@@ -1766,16 +1766,31 @@ writes `heavy:nix-build:<attr>`, and a `heavy:lake`-only guard refused it.
 heavy --rsync -- lake build wiz tests      # writes the record for this sha
 heavy --sshfs -- lake test                 # also a build: it compiles, then runs
 heavy --sshfs -- nix build .#wiz .#tests --no-link
+heavy --rsync -- lake build wiz grail      # the compiler half, on its own slot
+heavy --rsync -- lake build tests          # the driver half
 python3 scripts/checks-ledger.py status    # what HEAD has (heavy:* rows included)
 ```
 
 What counts is the record's argv, not its name: a bare `lake build` (the default build),
-`lake build` with both `wiz` and `tests`, `lake test`, or `nix build`. A single target
-(`lake build Wiz.Lexer`) is a partial build and is refused, and `nix eval` is not a
-build at all. A `bash -c '...'` wrapper is refused too -- `heavy` names it `heavy:bash`,
-the element after `-c` is one string, and a shell script can run anything. Run the build
-directly; if a wrapper passes the words through as separate arguments, name the record
-yourself with `HEAVY_LEDGER_NAME=heavy:lake`.
+`lake test` (it compiles and links the driver before it runs a case), or `nix build`. A
+single module (`lake build Wiz.Lexer`) is a partial build and is refused, and `nix eval`
+is not a build at all. A `bash -c '...'` wrapper is refused too -- `heavy` names it
+`heavy:bash`, the element after `-c` is one string, and a shell script can run anything.
+Run the build directly; if a wrapper passes the words through as separate arguments, name
+the record yourself with `HEAVY_LEDGER_NAME=heavy:lake`.
+
+The whole sha is two halves, and the guard accepts them built separately, because a heavy
+slot is one job: `lake build wiz grail` (the compiler, which is also what `nix build .#wiz`
+does) and `lake build tests` (the driver). Both must be clean at the sha; with one of them
+the refusal says which part has no clean build (`partial-build (no clean build of: wiz)`).
+A record of a run that is not a build (`lake exe tests`, the binary after the build) is
+never evidence, and never turns a sha clean.
+
+Measured, by the lane that landed the guard (2026-11-24): `lake build wiz` alone took a
+heavy slot of about a quarter of an hour and was refused; a full `lake build` or
+`nix build .#wiz` satisfies the guard both ways. `lake test` writes one record that
+covers both halves, so a run of the suite before a push is the cheapest evidence there
+is -- and a sha pushed right after `lake test` green is an *accepted* push.
 
 The ledger is per-worktree, but a sha is a sha: `require` reads the records of every
 worktree of the checkout (`git worktree list`) and of every sibling lane checkout on
@@ -1785,12 +1800,29 @@ its own tree and the train is pushed from another one, and that must not be refu
 A dirty tree never counts: `heavy --rsync` copies the working tree, so a dirty run built
 something that is not the commit. "Dirty" includes untracked files, so a stray log or
 probe file is enough -- the refusal names the paths (`git status --porcelain`, including
-`??` entries) and says to commit, stash or `.gitignore` them. `git push --no-verify`
-still bypasses the hook (this is a guard against mistakes, not a security gate);
-`checks-ledger.py audit [--fetch]` lists the `origin/integration/*` tips that no
-worktree's ledger can explain and logs each once to `.checks/bypass.log` -- a lead to
-check, not a verdict: another machine may hold that sha's record. Enable the hook once
-per clone with `git config core.hooksPath .githooks`.
+`??` entries) and says to commit, stash or `.gitignore` them. Enable the hook once per
+clone with `git config core.hooksPath .githooks`.
+
+`git push --no-verify` still bypasses the hook: this is a guard against mistakes, not a
+security gate, and git offers no hook a way to see a push that skipped the hooks (the
+bypass is logged by `audit` afterwards, on the remote-tracking ref, not at the moment it
+happens). It has to stay that way -- a guard that cannot be escaped when it is wrong
+gets a different workflow (pushing from another machine) rather than a fix.
+
+`checks-ledger.py audit [--fetch]` is the record of a bypass: it lists the
+`origin/integration/*` tips that no worktree's ledger can explain and appends each once
+to `.checks/bypass.log`, one line per (ref, sha):
+
+```
+2026-11-24T04:51:44Z	76a6381f52465bc3fa77872e36b40ab01cab3ae7	refs/heads/integration/train12	missing
+```
+
+(the last field is `require`'s own reason: `missing`, `stale@COMMIT`, `dirty`, `failed`).
+The hook runs it on every push, so the log fills at the next push after the bypassed one;
+`python3 scripts/checks-ledger.py audit --fetch` is the manual sweep. A logged tip is a
+lead to check, not a verdict: another machine may hold that sha's record, and a history
+rewrite moves the tip without a push. The log is append-only, is not trusted by anything,
+and does not block anything. `require` still decides.
 
 `require` exits 1 for a red record, and that blocks. It exits 2 when it cannot answer
 (an unreadable `.checks`, git failing); the hook turns that into a loud warning and
