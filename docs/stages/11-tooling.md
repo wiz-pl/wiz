@@ -181,10 +181,20 @@ The policy is `--cache-verify off|warn|strict` (`--cache-verify=MODE` also works
 A manifest whose root does not validate, whose `valid-until` (or whose layer generation's)
 has passed, or whose entry digest does not match is a miss: it is not repaired in a
 read-only layer. `wiz cache verify [--strict]` scans every layer's manifests against the
-bytes (exit 1 on a mismatch, a missing file, an expired manifest, or — with
-`--strict`/`--cache-ro` — an unmanifested keyed file); `wiz cache manifest [--valid-days N]` rebuilds the generation
-index (`prev` chains it to the old one) and can set its expiry. `--cache-verify-stats`
+bytes (exit 1 on a mismatch, a missing file, an expired manifest, a manifest written by
+another toolchain, rig or target, or — with `--strict`/`--cache-ro` — an unmanifested keyed
+file); `wiz cache manifest [--valid-days N]` rebuilds the generation
+index (`prev` chains it to the old one) and can set its expiry, and leaves a foreign
+manifest out of it. `--cache-verify-stats`
 prints the per-run counts (manifests, verified entries/regions, mismatches).
+
+The scan says who is asking. A manifest records the SHA-256 of the executable that wrote it
+(`toolchain`), its rig and its target, and none of those come from the module key — so
+before this the scan compared a manifest with itself and a layer from another `wiz` (or
+another target) verified clean whenever its file digests matched. `cache verify` now asks
+with the running `wiz`'s identity and reports such manifests as **foreign** (a refusal
+counted separately from a byte mismatch), and an empty expectation refuses rather than
+skips the check.
 
 Compatibility: a write cache needs one cold pass to acquire manifests, and a
 `--cache-ro` layer is no longer used unless `--cache-ro-unsigned` follows it (or

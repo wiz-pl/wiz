@@ -34,12 +34,15 @@ never counts: `heavy` copies the working tree, so a dirty run built something
 that is not the commit.
 
 What counts as a build is decided from the record's own argv (`build_evidence`),
-because the name is only `heavy:<program>`: `lake build` with no target (the
-default build) or with both `wiz` and `tests`, `lake test` (it compiles and links
-the test driver before it runs anything) or `nix build` (every package in this
-flake either is, or depends on, the `unwrapped` derivation whose buildPhase is
-`lake build wiz grail tests`).  A single `lake build Wiz.Lexer` is a partial
-build and does not count.  A `bash -c '...'` wrapper is not read as a build: its
+because the name is only `heavy:<program>`.  The whole sha is two halves,
+`BUILD_PARTS`: the compiler (`wiz`, with `grail`) and the test driver (`tests`).  A
+record covers a half when its argv builds it -- `lake test` and `nix build` cover
+both (the driver links the compiler; every package is, or depends on, `unwrapped`,
+whose buildPhase is `lake build wiz grail tests`), a bare `lake build` covers the
+default targets, `lake build wiz grail` the compiler, `lake build tests` the driver.
+A sha is clean when one record covers both halves or when both halves have a clean
+record of their own (two heavy slots).  A single `lake build Wiz.Lexer` is a
+partial build, is not a half, and does not count.  A `bash -c '...'` wrapper is not read as a build: its
 argv has no `build` element, and a shell script can run anything.
 
 The ledger is per-worktree, but a sha is a sha: `require` reads every worktree of
@@ -80,10 +83,12 @@ Usage
         For each pushed ref whose *remote* name matches a `--for` glob, require a
         clean record for the sha being pushed (the new value of the ref) whose
         name matches a `--name` pattern and whose argv is a build of the whole
-        tree (`build_evidence`: the default `lake build`, `lake build wiz tests`,
-        `lake test`, or `nix build`).  Prints the sha and the best reason it has
-        (`missing`, `dirty`, `failed`, `stale@COMMIT`, `not-a-build`,
-        `partial-build`) and exits 1 when one is missing; refs outside the globs
+        tree (`build_evidence`: the default `lake build`, `lake test`, or
+        `nix build`), or one build of each half the whole sha is made of (`lake
+        build wiz grail` and `lake build tests`, both clean at the sha).  Prints
+        the sha and the best reason it has (`missing`, `dirty`, `failed`,
+        `stale@COMMIT`, `partial-build` with the part that has no clean build,
+        `not-a-build`) and exits 1 when one is missing; refs outside the globs
         are not checked.  The records come from every worktree of this checkout,
         keyed by commit, so the tree that built need not be the tree that pushes.
         The pre-push hook runs it for `refs/heads/integration/*` with the three
@@ -226,6 +231,10 @@ def read_ledger(path: Path) -> list[dict]:
             and isinstance(record.get("commit"), str)
             and isinstance(record.get("name"), str)
         ):
+            # The guard's brief (and `heavy`) write `ts`; this tool writes
+            # `timestamp`.  Keep the first timestamp under the tool's key.
+            if "timestamp" not in record and isinstance(record.get("ts"), str):
+                record["timestamp"] = record["ts"]
             records.append(record)
     return records
 
@@ -620,6 +629,60 @@ def record_argv(record: dict) -> list[str]:
 FULL_LAKE_TARGETS = ("wiz", "tests")
 
 
+def record_get(record: dict, key: str, default=None):
+    """A record field, under this ledger's key (`timestamp`) or the guard brief's
+    (`ts`): `heavy` writes `timestamp`, and an externally written record may use `ts`."""
+    if key in record:
+        return record[key]
+    alias = {"timestamp": "ts", "ts": "timestamp"}.get(key)
+    return record.get(alias, default) if alias else default
+
+
+# The parts of the whole-sha build: the compiler executable (with grail) and the test
+# driver.  A `heavy` build may be re-run per half -- `lake build wiz grail` here, `lake
+# build tests` on the other lane's slot -- and the two together are the build a push
+# needs.  Every one of them must be clean at the sha (see `required_state`).
+BUILD_PARTS: dict[str, tuple[str, frozenset[str]]] = {
+    "wiz": ("lake", frozenset({"wiz", "grail"})),
+    "tests": ("lake", frozenset({"tests"})),
+}
+
+
+def lake_targets(words: list[str]) -> set[str] | None:
+    """The targets of a `lake build`/`lake test` argv, or None when the argv is one."""
+    build = words.index("build")
+    return {
+        word.split(":", 1)[0]
+        for word in words[build + 1:]
+        if word != "--" and not word.startswith("-")
+    }
+
+
+def build_parts(record: dict) -> frozenset[str]:
+    """Which parts of the whole-sha build a record is evidence for (empty: none).
+
+    `lake test` and `nix build` build both (the driver links the compiler; every
+    package is, or depends on, `unwrapped`, whose buildPhase is `lake build wiz grail
+    tests`); a bare `lake build` builds the default targets, which is what the
+    packages do too.  `lake build wiz grail` claims `wiz` only; `lake build tests`,
+    `tests` only -- the same record does not cover the other half."""
+    argv = record_argv(record)
+    if not argv:
+        return frozenset()
+    program = Path(argv[0]).name
+    words = argv[1:]
+    if program == "lake" and words[:1] in (["test"], ["build"]):
+        targets = lake_targets(words) if words[:1] == ["build"] else set()
+        parts = set()
+        for name, (_, claims) in BUILD_PARTS.items():
+            if not targets or claims & targets:
+                parts.add(name)
+        return frozenset(parts)
+    if program == "nix" and "build" in words:
+        return frozenset(BUILD_PARTS)
+    return frozenset()
+
+
 def build_evidence(record: dict) -> str:
     """`build` when the record's own argv is a build of the whole tree, else why not.
 
@@ -628,10 +691,14 @@ def build_evidence(record: dict) -> str:
     and the argv is the evidence:
 
       * `lake test` compiles and links the test driver before it runs a case, so it
-        is a build and a stronger one than `lake build wiz` (R5);
+        is a build and a stronger one than `lake build wiz` (R5).  `lake build wiz`
+        alone is the compiler half, `lake build tests` the driver half; a push needs
+        both (`required_state` unions the clean records);
       * `lake build` with no target is the default build; with targets it must name
-        both `wiz` and `tests`.  `lake build Wiz.Lexer` (one module) or `lake build
-        wiz` alone is a `partial-build`, not evidence for the whole sha (A1);
+        every part of `BUILD_PARTS` (`wiz` with `grail`, and `tests`).  `lake build
+        Wiz.Lexer` (one module) or `lake build wiz` alone is a `partial-build`, not
+        evidence for the whole sha (A1).  Two builds -- one per part -- are the whole
+        sha and are accepted (`required_state` unions them);
       * `nix build` counts: every package in this flake either is, or depends on,
         `unwrapped`, whose buildPhase is `lake build wiz grail tests`.  Counting an
         attribute by name would need a fragile allowlist of a dependency graph;
@@ -642,21 +709,15 @@ def build_evidence(record: dict) -> str:
     argv = record_argv(record)
     if not argv:
         return "not-a-build"
-    program = Path(argv[0]).name
+    parts = build_parts(record)
+    if parts:
+        return "build" if parts == frozenset(BUILD_PARTS) else "partial-build"
     words = argv[1:]
-    if program == "lake" and words[:1] == ["test"]:
-        return "build"
-    if "build" not in words:
-        return "not-a-build"
-    if program == "nix":
-        return "build"
-    targets = [
-        word for word in words[words.index("build") + 1:]
-        if word != "--" and not word.startswith("-")
-    ]
-    if targets and not set(FULL_LAKE_TARGETS) <= {t.split(":", 1)[0] for t in targets}:
+    if "build" in words and Path(argv[0]).name in ("lake", "nix"):
+        # The right program and a build word, but not a shape of the whole build
+        # (`lake build -o out`; a `lake exe`/`nix eval` never gets here).
         return "partial-build"
-    return "build"
+    return "not-a-build"
 
 
 def is_build_record(record: dict) -> bool:
@@ -689,21 +750,44 @@ def required_state(records: list[dict], commit: str, patterns: list[str],
     # Newest first: the records come from many ledgers in directory order, so
     # `timestamp` (ISO-8601, so it sorts) is what says which run was last.
     here = sorted((r for r in records if r["commit"] == commit and named(r)),
-                  key=lambda r: str(r.get("timestamp", "")))
+                  key=lambda r: str(record_get(r, "timestamp", "")))
     if here:
+        # A whole-sha build first (one record that built every part); then the parts
+        # built separately, newest first, which together are the same evidence someone
+        # used their heavy slot for.  A part built twice (an amend rerun) is the newer
+        # record.
+        # A non-build is never evidence, even when a whole-sha build is also on
+        # record: `lake exe` is what you run *after* the build, and this held
+        # anyway when the build record came first.
+        whole = [r for r in reversed(here) if is_clean(r) and is_build_record(r)]
+        if whole:
+            return "clean", whole[0]
+        coverage: dict[str, dict] = {}
         for record in reversed(here):
-            if is_clean(record) and is_build_record(record):
-                return "clean", record
+            if not is_clean(record):
+                continue
+            for part in build_parts(record):
+                coverage.setdefault(part, record)
+        if set(coverage) == set(BUILD_PARTS):
+            newest = max(coverage.values(), key=lambda r: str(record_get(r, "timestamp", "")))
+            return "clean", newest
+        # A failed or dirty record is a red attempt at this sha; `is_clean` above
+        # skips such records for the parts, so they only decide the reason here.
+        for record in reversed(here):
+            if record.get("exit") != 0:
+                return f"failed (exit {record.get('exit', '?')})", record
+            if record.get("dirty") is not False:
+                return "dirty", record
         latest = here[-1]
-        if latest.get("exit") != 0:
-            return f"failed (exit {latest.get('exit', '?')})", latest
-        if latest.get("dirty") is not False:
-            return "dirty", latest
+        if coverage:
+            # One part is built and clean, the other has no clean record: say which.
+            missing = [part for part in BUILD_PARTS if part not in coverage]
+            return f"partial-build (no clean build of: {', '.join(missing)})", latest
         return build_evidence(latest), latest
     older = [r for r in records
              if named(r) and (history is None or r["commit"] in history)]
     if older:
-        newest = max(older, key=lambda r: str(r.get("timestamp", "")))
+        newest = max(older, key=lambda r: str(record_get(r, "timestamp", "")))
         return f"stale@{newest['commit'][:7]}", newest
     return "missing", None
 
@@ -774,7 +858,11 @@ def require_refs(root: Path, names: list[str], ref_globs: list[str]) -> int:
     records = read_all_records(root)
     refused: list[tuple[str, str, str, dict | None]] = []
     histories: dict[str, set[str]] = {}
-    for commit, remote_ref in pushed_refs(root, ref_globs):
+    pushed = pushed_refs(root, ref_globs)
+    # The records that count for a sha: a name `require` was given.  A `heavy:bash`
+    # record is not one, and would not appear in the acceptance it is part of.
+    named_records = [r for r in records if any(fnmatch.fnmatchcase(r["name"], n) for n in names)]
+    for commit, remote_ref in pushed:
         if commit not in histories:
             histories[commit] = recent_history(root, commit)
         detail, record = required_state(records, commit, names, histories[commit])
@@ -783,9 +871,22 @@ def require_refs(root: Path, names: list[str], ref_globs: list[str]) -> int:
             origin = ""
             if where and Path(where).resolve() != root.resolve():
                 origin = f" in {where}"
+            # A sha whose evidence is two records names both: the refusal lists every
+            # part, so the acceptance must name the record that supplied each one.
+            clean_builds = [
+                other for other in named_records
+                if other["commit"] == commit and is_clean(other) and build_parts(other)
+            ]
+            shown: list[dict] = []
+            for part in BUILD_PARTS:
+                for candidate in clean_builds:
+                    if part in build_parts(candidate) and candidate not in shown:
+                        shown.append(candidate)
+                        break
+            argv_lines = [f"{r['name']}, {shlex.join(record_argv(r))}" for r in shown]
             print(
                 f"checks-ledger: {commit[:7]} -> {remote_ref}: clean build record"
-                f" ({record['name']}, {shlex.join(record_argv(record))}){origin}",
+                f" ({'; '.join(dict.fromkeys(argv_lines))}){origin}",
                 file=sys.stderr,
             )
             continue
@@ -812,7 +913,11 @@ def require_refs(root: Path, names: list[str], ref_globs: list[str]) -> int:
         " runs the suite"
         "\n  heavy --sshfs -- nix build .#wiz .#tests --no-link"
         "\nA single target is not the whole sha: `lake build Wiz.Lexer` (or `lake build"
-        " wiz` alone) is a partial build and is not evidence.",
+        " wiz` alone) is a partial build and is not evidence.  The two halves are"
+        " one sha between them, so either single half is progress and both are the"
+        " answer:",
+        "\n  heavy --rsync -- lake build wiz grail      # the compiler half"
+        "\n  heavy --rsync -- lake build tests          # the test-driver half",
         file=sys.stderr,
     )
     print(
@@ -1134,31 +1239,64 @@ def self_test() -> int:
             _check(out.returncode == 1 and "failed" in (out.stdout + out.stderr),
                    "a failed build record -> push refused (failed)")
 
-            # ... evaluation and a test binary run are not builds: no `build` element.
+            # ... evaluation and a test binary run are not builds: no builder ran.
+            # A non-build cannot prove the sha alone (its argv has no build of the
+            # whole tree), and it never *drops* a sha below a build record either
+            # (7a' below); this commit's last record is still the failed build, which
+            # names the reason.
             _record(root, "heavy:lake", fourth, ["lake", "exe", "tests", "--", "=library"])
             out = _require(root, fourth, "refs/heads/integration/train9")
-            _check(out.returncode == 1 and "not-a-build" in (out.stdout + out.stderr),
-                   "a clean record of a non-build command -> push refused (not-a-build)")
+            _check(out.returncode == 1 and "failed" in (out.stdout + out.stderr),
+                   "a clean record of a non-build command -> still refused")
 
-            # ... a `bash -c` wrapper is not read as a build, even under the right
-            # name (R2): the element after `-c` is one string, and a shell can run
-            # anything.  The documented answer is HEAVY_LEDGER_NAME + no wrapper.
+            # A `bash -c` wrapper is not read as a build, even under the right name
+            # (R2): the element after `-c` is one string, and a shell can run anything.
+            # The documented answer is HEAVY_LEDGER_NAME + no wrapper.
             _record(root, "heavy:lake", fourth,
                     ["bash", "-c", "lake build wiz tests"])
             out = _require(root, fourth, "refs/heads/integration/train9")
-            _check(out.returncode == 1 and "not-a-build" in (out.stdout + out.stderr),
-                   "a bash -c wrapper -> still not-a-build (the matcher is not loosened)")
+            _check(out.returncode == 1,
+                   "a bash -c wrapper -> not evidence (the matcher is not loosened)")
 
             # ... a single target is not the whole sha (A1): the merge has to be built
             # as CI builds it, not as one file that happened to compile.
+            fourth = _commit(root, "fourth again")
             _record(root, "heavy:lake", fourth, ["lake", "build", "Wiz.Lexer"])
             out = _require(root, fourth, "refs/heads/integration/train9")
-            _check(out.returncode == 1 and "partial-build" in (out.stdout + out.stderr),
+            text = out.stdout + out.stderr
+            _check(out.returncode == 1 and "partial-build" in text,
                    "lake build Wiz.Lexer -> refused as partial-build (A1)")
-            _record(root, "heavy:lake", fourth, ["lake", "build", "wiz"])
-            out = _require(root, fourth, "refs/heads/integration/train9")
-            _check(out.returncode == 1 and "partial-build" in (out.stdout + out.stderr),
-                   "lake build wiz (no tests) -> refused as partial-build (A1)")
+
+            # 7a'. A record of a non-build (a test binary run, after the build) is not
+            # evidence for anything: the sha stays whatever it was without it.
+            args = (["heavy:other"], recent_history(root, fourth))
+            clean_before = required_state(
+                [{"commit": fourth, "name": "heavy:other", "exit": 0, "dirty": False,
+                  "command": ["lake", "build", "wiz", "tests"]}], fourth, *args)[0]
+            non_build = required_state(
+                [{"commit": fourth, "name": "heavy:other", "exit": 0, "dirty": False,
+                  "command": ["lake", "exe", "tests", "--", "=library"]}], fourth, *args)[0]
+            _check(clean_before == "clean" and non_build == "not-a-build",
+                   "a non-build is not evidence where a build of the same argv shape is"
+                   " (the readiness of the whole sha, not the row's timestamp)")
+
+            # 7a''. The two halves of the whole-sha build, each a `heavy` job of its
+            # own (the merge train builds `wiz` in one lane and `tests` in another):
+            # one half is a partial build that names the missing part, both are the
+            # whole sha.
+            halves = _commit(root, "halves")
+            _record(root, "heavy:lake", halves, ["lake", "build", "wiz", "grail"])
+            out = _require(root, halves, "refs/heads/integration/train9")
+            text = out.stdout + out.stderr
+            _check(out.returncode == 1 and "partial-build" in text and "tests" in text,
+                   "lake build wiz grail alone -> partial-build naming the tests half")
+            _record(root, "heavy:lake", halves, ["lake", "build", "tests"])
+            out = _require(root, halves, "refs/heads/integration/train9")
+            text = out.stdout + out.stderr
+            _check(out.returncode == 0,
+                   "the two halves, both clean at the sha -> push accepted")
+            _check("lake build wiz grail" in text and "lake build tests" in text,
+                   "... and the accepted push names both halves")
 
             # ... `lake test` compiles and links the driver before it runs a case, so
             # it is a build, and the stronger evidence (R5).
@@ -1238,6 +1376,26 @@ def self_test() -> int:
             _check(hook.returncode == 1,
                    "... while a red record still blocks (exit 1)")
 
+            # 7g. The acceptance sequences of Guard A's note, synthetically: a push
+            # 3 s before its own build starts (f0fc93c00) is refused; a push after a
+            # build of that exact sha (68d112f91) is accepted, and stays accepted when
+            # the build is rerun as two halves (`lake build wiz grail`, `lake build
+            # tests`) while the push waits.
+            late = _commit(root, "late")
+            _record(root, "heavy:lake", late, ["lake", "build"], code=124)  # killed
+            out = _require(root, late, "refs/heads/integration/train9")
+            _check(out.returncode == 1,
+                   "a killed build (exit 124) -> the push it was racing is refused")
+            _record(root, "heavy:lake", late, ["lake", "build", "wiz", "grail"])
+            _record(root, "heavy:lake", late, ["lake", "build", "tests"])
+            late_wt = base / "late-worktree"
+            _git(root, "worktree", "add", "-q", "-b", "late", str(late_wt))
+            _record(late_wt, "heavy:lake", late, ["lake", "build"])
+            out = _require(root, late, "refs/heads/integration/train9")
+            text = out.stdout + out.stderr
+            _check(out.returncode == 0 and "clean build record" in text,
+                   "a build at the sha before the push -> accepted")
+
             # 8. `audit` logs a remote tip that no clean record explains: the trace a
             # `--no-verify` push leaves behind.
             _tool_run(root, "audit", "--for", "refs/heads/integration/*", expect=0)
@@ -1247,6 +1405,38 @@ def self_test() -> int:
             _check(_tool_run(root, "audit", "--for", "refs/heads/integration/*",
                              expect=0).returncode == 0,
                    "audit still exits 0 (it may never block a push)")
+            # ... once per (ref, sha): the audit of the same tips again adds nothing.
+            logged = bypass.read_text(encoding="utf-8").splitlines()
+            _tool_run(root, "audit", "--for", "refs/heads/integration/*", expect=0)
+            _check(bypass.read_text(encoding="utf-8").splitlines() == logged,
+                   "audit logs each bypassed tip once (a second audit adds no line)")
+            # ... and the log is the shape `docs/building.md` documents:
+            # ISO-8601, sha, branch, why.
+            fields = logged[0].split("\t") if logged else []
+            _check(len(fields) == 4 and fields[2].startswith("refs/heads/integration/")
+                   and len(fields[1]) == 40,
+                   "the bypass log line is ts\tsha\tref\treason")
+            # ... a tip that DOES have a clean record is not a bypass: the log is
+            # evidence of a skipped check, not of "a push happened".
+            _git(root, "update-ref", "refs/remotes/origin/integration/train9", seventh)
+            before = bypass.read_text(encoding="utf-8").splitlines()
+            _tool_run(root, "audit", "--for", "refs/heads/integration/*", expect=0)
+            gained = bypass.read_text(encoding="utf-8").splitlines()[len(before):]
+            _check(not any(seventh in line for line in gained),
+                   "a remote tip with a clean build record is not logged as a bypass")
+            # ... and the `ts` key an external writer (the guard brief, `heavy`) uses
+            # is read as the timestamp: a record with only `ts` still counts, newest first.
+            ledger = root / ".checks" / "records.jsonl"
+            ninth = _commit(root, "ninth")
+            with ledger.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({
+                    "commit": ninth, "name": "heavy:lake", "exit": 0, "dirty": False,
+                    "argv": ["lake", "build", "wiz", "tests"],
+                    "ts": "2099-01-01T00:00:00Z",
+                }) + "\n")
+            out = _require(root, ninth, "refs/heads/integration/train9")
+            _check(out.returncode == 0,
+                   "a record written with `ts`/`argv` (the guard brief's shape) is read")
 
     except (AssertionError, Error, OSError, subprocess.SubprocessError) as exc:
         print(f"checks-ledger: self-test FAILED: {exc}", file=sys.stderr)
