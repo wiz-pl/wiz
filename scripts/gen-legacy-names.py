@@ -45,16 +45,27 @@ likewise `hdl/src/Hdl/Core.wiz` is `Hdl.Core`.
 Usage
   scripts/gen-legacy-names.py                     write legacy-names.tsv
   scripts/gen-legacy-names.py --quiet             write it, print the summary only
-  scripts/gen-legacy-names.py --check             fail if the file is stale
+  scripts/gen-legacy-names.py --check             fail if the file is stale (the gate)
   scripts/gen-legacy-names.py --root DIR          scan another module root (repeatable)
   scripts/gen-legacy-names.py --out FILE          write somewhere else
   scripts/gen-legacy-names.py --print-digest      print the SHA-256 only
   scripts/gen-legacy-names.py --update-digest     update Wiz/LegacyNames.lean's digest
+  scripts/gen-legacy-names.py --self-test         run the fixtures; scan no tree
 
 Exit status: 0 ok, 1 a duplicate declaration or a stale `--check`, 2 usage or
 I/O error.
 
+Self-test.  The generator's own path (`rows_for` -> `render` -> `digest_of` ->
+`main`) is run on `scripts/fixtures/legacy-names*`: every reason class, the
+`__root__` exemptions (a row per `namespace __root__` declaration is never
+emitted), the module name from the path, a duplicate declaration (exit 1), and
+the dev shell's `grail.local.wiz` not being a module.  The self-test never writes
+`legacy-names.tsv`; its last case scans the real tree (read-only) and fails when
+the committed file's digest or `Wiz/LegacyNames.lean`'s does not match the scan,
+which is the semantic half of `--check` (that one is the byte-level gate).
+
 CI (add to the `docs_style` job's run step in `.github/workflows/ci.yml`):
+  python3 scripts/gen-legacy-names.py --self-test
   python3 scripts/check-names.py --self-test
   python3 scripts/check-names.py --quiet
 The `--quiet` run fails on an unbaselined declaration and on a stale row (and on
@@ -62,7 +73,7 @@ a cache-digest mismatch), so a new declaration or a removed one cannot slip past
 the baseline.  `--strict-names` is the migration-completeness gate; it is
 expected to fail until stage 6.  `gen-legacy-names.py --check` is a local check
 that the file is byte-identical to a fresh generation (line numbers included); it
-need not run in CI.
+need not run in CI, and `--self-test` is what CI runs for this script.
 """
 
 from __future__ import annotations
@@ -135,7 +146,8 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO / "legacy-names.tsv"
 LEGACY_MODULE = REPO / "Wiz" / "LegacyNames.lean"
 HEADER = "# module\tname\treason\tfile\tline"
-DIGEST_RE = re.compile(r'(def digest : String :=\s*")[0-9a-f]*(")')
+DIGEST_RE = re.compile(r'(def digest : String :=\s*")[0-9a-f]*(")')  # rewrite
+RECORDED_DIGEST_RE = re.compile(r'def digest : String :=\s*"([0-9a-f]*)"')  # read
 
 
 def rows_for(roots: list[Path], repo: Path) -> tuple[list[tuple[str, str, str, str, int]], dict[str, int], list[str]]:
@@ -187,9 +199,12 @@ def digest_of(rows: list[tuple[str, str, str, str, int]]) -> str:
 
     The file also carries the source path and line for review, but a line shift
     must not invalidate every cache entry: the digest covers names and reason
-    classes only.  (The same function is in `scripts/check-names.py`.)
+    classes only.  The rows are used in the order given (`rows_for` has already
+    sorted them by `(module, name)`), so the digest also pins that order — it is
+    the file's content, and re-sorting here would hide a sort regression.
+    (The same function is in `scripts/check-names.py`.)
     """
-    lines = sorted(f"{module}\t{name}\t{reason}" for module, name, reason, _, _ in rows)
+    lines = [f"{module}\t{name}\t{reason}" for module, name, reason, _, _ in rows]
     return hashlib.sha256(("\n".join(lines) + "\n").encode("utf-8")).hexdigest()
 
 
@@ -226,10 +241,266 @@ def update_digest(path: Path, digest: str) -> bool:
     return False
 
 
+# --- self-test ---------------------------------------------------------------
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def run_cli_io(argv: list[str]) -> tuple[int, str, str]:
+    """Run `main` with stdout/stderr captured; for the self-test's exit codes."""
+    import contextlib
+    import io
+
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main(argv)
+        except SystemExit as exc:  # argparse errors
+            code = int(exc.code or 0)
+    return code, out.getvalue(), err.getvalue()
+
+
+def self_test() -> int:
+    """The generator's contract, driven through its own rows -> render -> digest.
+
+    Every case runs the function `main` runs; none of them scans the real tree or
+    writes `legacy-names.tsv` (`--out` names a temporary file), so the self-test is
+    safe in CI beside `check-names.py --self-test`.
+    """
+    failures: list[str] = []
+
+    def expect(ok: bool, message: str) -> None:
+        if not ok:
+            failures.append(message)
+
+    # 1. The reason classes, the module name from the path, and the exemptions, on
+    #    `Kit.wiz` (the full row set is pinned below, line numbers included).
+    case = FIXTURES / "legacy-names"
+    rows, per_root, errors = rows_for([case], REPO)
+    expect(not errors, f"kit: unexpected duplicate errors: {errors}")
+    # The scan order is the walk's; the file's order is the sort by (module, name).
+    # The fixture declares `zeta` first and `Earlier.prefixed` second, so the two
+    # orders differ and a lost sort shows up in the rendered rows below.
+    scanned = [f"{decl.module}.{decl.full}" for decl in collect([case], REPO).decls]
+    expect(
+        scanned != sorted(scanned),
+        "kit: the fixture no longer distinguishes scan order from the (module, name) sort",
+    )
+    kit = "scripts/fixtures/legacy-names/Kit.wiz"
+    expected = [
+        ("Kit", "Earlier.prefixed", "other-dotted", kit, 13),
+        ("Kit", "Inner.inNamespace", "other-dotted", kit, 20),
+        ("Kit", "Kit.prefixed", "module-prefixed", kit, 11),
+        ("Kit", "Leaf.prefixed", "other-dotted", kit, 15),
+        ("Kit", "other.dotted", "other-dotted", kit, 17),
+        ("Kit", "secret", "bare", kit, 28),
+        ("Kit", "zeta", "bare", kit, 9),
+        ("Zed", "alpha", "bare", "scripts/fixtures/legacy-names/Zed.wiz", 7),
+    ]
+    expect(rows == expected, f"kit: rows are {rows}, expected {expected}")
+    expect(
+        per_root == {"scripts/fixtures/legacy-names": 8},
+        f"kit: per-root counts are {per_root}, expected one root with 8",
+    )
+
+    # 1b. The `namespace __root__` declaration is exempt (no row).  `rooted` is the
+    #     row the exemption would produce: it must be absent, and `leaked` from the
+    #     dev shell's generated sibling must be absent too.
+    names = {name for _, name, _, _, _ in rows}
+    expect("rooted" not in names, "kit: a `namespace __root__` declaration got a row")
+    expect("leaked" not in names, "kit: the dev shell's `grail.local.wiz` was scanned")
+    expect(
+        not any(path.endswith("grail.local.wiz") for _, _, _, path, _ in rows),
+        "kit: a row names a `grail.local.wiz` file",
+    )
+
+    # 2. The rendered file: the header, one tab-separated row per declaration, and
+    #    the sort key `(module, name)`.
+    data = render(rows)
+    lines = data.decode("utf-8").splitlines()
+    expect(lines[0] == HEADER, f"render: header is {lines[0]!r}, expected {HEADER!r}")
+    expect(len(lines) == len(rows) + 1, f"render: {len(lines)} lines for {len(rows)} rows")
+    fields = [line.split("\t") for line in lines[1:]]
+    expect(
+        all(len(part) == 5 for part in fields),
+        f"render: a row does not have 5 tab-separated fields: {fields}",
+    )
+    expect(
+        [tuple(part[:2]) for part in fields] == sorted(tuple(part[:2]) for part in fields),
+        "render: rows are not sorted by (module, name)",
+    )
+    # `Zed`'s rows sort after every `Kit` row but its names before them: the module
+    # must be the primary sort key, not the name.
+    expect(
+        [part[0] for part in fields] == ["Kit"] * 7 + ["Zed"],
+        f"render: the module is not the primary sort key: {[part[0] for part in fields]}",
+    )
+    expect(data.endswith(b"\n"), "render: the file does not end with a newline")
+    expect(render(rows) == data, "render: two renders of one tree differ (not deterministic)")
+
+    # 3. The digest is over `(module, name, reason)` only: a line shift does not move
+    #    it, a reason or name change does, and it equals the committed file's digest.
+    moved = [(module, name, reason, path, line + 100) for module, name, reason, path, line in rows]
+    # The `bare`-class row is `zeta` (index 6); rename it, then re-class it.
+    renamed = rows[:6] + [("Kit", "zeta2", "bare", rows[6][3], rows[6][4])]
+    reversed_reason = rows[:6] + [("Kit", "zeta", "other-dotted", rows[6][3], rows[6][4])]
+    expect(digest_of(moved) == digest_of(rows), "digest: a line-number change moved the digest")
+    expect(digest_of(renamed) != digest_of(rows), "digest: a name change did not move the digest")
+    expect(
+        digest_of(reversed_reason) != digest_of(rows),
+        "digest: a reason-class change did not move the digest",
+    )
+    expect(digest_of([]) == hashlib.sha256(b"\n").hexdigest(), "digest: the empty set is not sha256(newline)")
+    digest = digest_of(rows)
+    expect(re.fullmatch(r"[0-9a-f]{64}", digest) is not None, f"digest: {digest!r} is not a SHA-256")
+
+    # 4. `main` end to end on the fixture: write, then `--check` is clean, then a
+    #    single-byte change to the file makes `--check` fail (exit 1) and says so.
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "legacy-names.tsv"
+        code, stdout, stderr = run_cli_io(["--root", str(case), "--out", str(out), "--quiet"])
+        expect(code == 0, f"main: writing the fixture exited {code}: {stderr}")
+        expect(digest in stdout, f"main: the summary did not print the digest {digest}: {stdout!r}")
+        expect(out.read_bytes() == data, "main: the written file is not `render(rows)`")
+        code, stdout, _ = run_cli_io(["--root", str(case), "--out", str(out), "--check"])
+        expect(code == 0, f"main: --check exited {code} on a file it just wrote")
+        expect("up to date" in stdout, f"main: --check did not say it is up to date: {stdout!r}")
+        out.write_bytes(out.read_bytes().replace(b"Kit\tzeta\t", b"Kit\tzeta \t", 1))
+        code, _, stderr = run_cli_io(["--root", str(case), "--out", str(out), "--check"])
+        expect(code == 1, f"main: --check exited {code} on a stale file, expected 1")
+        expect("stale" in stderr, f"main: --check did not report staleness: {stderr!r}")
+        missing = Path(td) / "absent.tsv"
+        code, _, _ = run_cli_io(["--root", str(case), "--out", str(missing), "--check"])
+        expect(code == 1, f"main: --check exited {code} on a missing file, expected 1")
+        code, stdout, _ = run_cli_io(["--root", str(case), "--out", str(out), "--print-digest"])
+        expect(
+            code == 0 and stdout.strip() == digest,
+            f"main: --print-digest printed {stdout.strip()!r}, expected {digest}",
+        )
+
+    # 5. A `--root` that is not a directory is exit 2, never an empty baseline.
+    code, _, stderr = run_cli_io(
+        ["--root", str(case / "no-such-root"), "--out", "/dev/null", "--quiet"]
+    )
+    expect(
+        "no-such-root" in stderr,
+        f"main: a missing --root did not name the path: {stderr[-300:]!r}",
+    )
+    expect(code == 2, f"main: a missing --root exited {code}, expected 2")
+
+    # 6. A duplicate `(module, name)` is an error (exit 1), and the duplicate fixture
+    #    is caught even beside the dev shell's generated `grail.local.wiz` (which
+    #    declares `same` a third time and must not be seen).
+    dup = FIXTURES / "legacy-names-duplicate"
+    dup_rows, _, dup_errors = rows_for([dup], REPO)
+    expect(len(dup_errors) == 1, f"duplicate: expected one error, got {dup_errors}")
+    expect(
+        "Two.wiz:4 and" in (dup_errors[0] if dup_errors else "")
+        and "Two.wiz:6" in (dup_errors[0] if dup_errors else ""),
+        f"duplicate: the error does not name both locations: {dup_errors}",
+    )
+    expect(
+        not any(path.endswith("grail.local.wiz") for _, _, _, path, _ in dup_rows),
+        "duplicate: the dev shell's `grail.local.wiz` was scanned",
+    )
+    code, _, stderr = run_cli_io(["--root", str(dup), "--out", "/dev/null", "--quiet"])
+    expect(code == 1, f"duplicate: main exited {code}, expected 1")
+    expect("duplicate declaration" in stderr, f"duplicate: main did not report it: {stderr!r}")
+
+    # 6b. The same-name pair the tree really has: one module name at two different
+    #     files with the same reason is emitted twice (not an error).
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        for package in ("tower", "selfhost"):
+            (repo / package).mkdir()
+            (repo / package / "Main.wiz").write_text("def main : Nat := 0\n", encoding="utf-8")
+        towers, _, pair_errors = rows_for([repo / "tower", repo / "selfhost"], repo)
+        expect(not pair_errors, f"pair: two packages' `Main` reported as duplicates: {pair_errors}")
+        expect(
+            len(towers) == 2 and {row[0] for row in towers} == {"Main"},
+            f"pair: expected two `Main` rows, got {towers}",
+        )
+
+    # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
+    #    repository without them falls back to the repository itself.
+    expect(
+        DEFAULT_ROOTS == ("lib", "scry/src", "scry/gen", "hdl/src", "tower", "web", "selfhost"),
+        f"roots: DEFAULT_ROOTS is {DEFAULT_ROOTS}",
+    )
+    with tempfile.TemporaryDirectory() as td:
+        expect(
+            default_roots(Path(td)) == [Path(td)],
+            "roots: a repository with none of the seven roots did not fall back to itself",
+        )
+
+    # 8. The scanner this generator shares with check-names has not drifted on the
+    #    real tree: regenerating from the default roots reproduces the committed
+    #    file's digest (`--check` is the byte-level gate; this is the semantic one,
+    #    so a shared-scanner change that reorders or drops a declaration shows up
+    #    even if the file was regenerated).  It runs the generator's own path and
+    #    writes nothing; on this repository it is ~1 s.
+    try:
+        tree_rows, _, tree_errors = rows_for(default_roots(REPO), REPO)
+        current = load_rows(DEFAULT_OUT)
+        recorded = recorded_digest(LEGACY_MODULE)
+    except OSError as exc:
+        failures.append(f"committed: cannot read the tree or the baseline: {exc}")
+    else:
+        expect(not tree_errors, f"committed: the tree has duplicate declarations: {tree_errors}")
+        expect(bool(current), f"committed: {DEFAULT_OUT} has no rows")
+        expect(
+            digest_of(current) == digest_of(tree_rows),
+            f"committed: {DEFAULT_OUT} digests {digest_of(current)}, but the tree scans to "
+            f"{digest_of(tree_rows)}; run scripts/gen-legacy-names.py",
+        )
+        expect(
+            recorded in (None, digest_of(tree_rows)),
+            f"committed: {LEGACY_MODULE.relative_to(REPO)} records {recorded}, "
+            f"but the tree scans to {digest_of(tree_rows)}",
+        )
+
+    if failures:
+        for failure in failures:
+            print(f"self-test FAIL: {failure}", file=sys.stderr)
+        return 1
+    print(
+        "gen-legacy-names self-test: ok (8 cases: the seven rows and their reason classes "
+        "and module name, the `__root__` exemptions and the dev-shell file skipped, "
+        "render's header and sort, the semantic digest, write/--check/--print-digest "
+        "through main, a missing root, a duplicate declaration, the two-package module "
+        "pair, the roots policy, the committed baseline against the tree)"
+    )
+    return 0
+
+
+def load_rows(path: Path) -> list[tuple[str, str, str, str, int]]:
+    """The rows of an existing `legacy-names.tsv` (its own generator's output)."""
+    text = path.read_text(encoding="utf-8")
+    rows: list[tuple[str, str, str, str, int]] = []
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        module, name, reason, file, line_text = line.split("\t")
+        rows.append((module, name, reason, file, int(line_text)))
+    return rows
+
+
+def recorded_digest(path: Path) -> str | None:
+    """The digest constant in `Wiz/LegacyNames.lean`, or None when it is absent."""
+    if not path.is_file():
+        return None
+    m = RECORDED_DIGEST_RE.search(path.read_text(encoding="utf-8"))
+    return m.group(1) if m else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate the namespace compatibility allowlist (legacy-names.tsv)."
     )
+    parser.add_argument("--self-test", action="store_true",
+                        help="run the fixtures instead of scanning the tree")
     parser.add_argument(
         "--root", type=Path, action="append", metavar="DIR",
         help="module root to scan (repeatable; default: lib, scry/src, scry/gen, hdl/src, tower, web, selfhost)",
@@ -244,6 +515,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--update-digest", action="store_true",
                         help="also update the digest in Wiz/LegacyNames.lean")
     args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
 
     if args.root:
         roots = [root.resolve() for root in args.root]

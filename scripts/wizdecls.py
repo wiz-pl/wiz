@@ -31,6 +31,11 @@ The scan model
 * `Decl.namespace` is the *resolved* namespace path at the declaration (a
   `__root__.` component contributes nothing), and `Decl.rooted` says whether
   an enclosing block was opened under `__root__`.
+* The dev shell's generated `grail.local.wiz` is never scanned.  The fixtures that
+  prove that must be *tracked*: `.gitignore` ignores the name project-wide, so
+  before its narrow negations existed the fixtures passed locally while untracked
+  and would have been absent from CI.  `collect` refuses a skipped file that is a
+  repository file git does not track (`expect_skipped`).
 
 `Decl.scope`/`Decl.key`/`Decl.migration`/`Decl.future_name`/`Decl.bare`
 are the model's views on one declaration; a tool uses the ones it needs.
@@ -465,6 +470,7 @@ def collect(
     repo: Path,
     *,
     skip_names: Iterable[str] = DEFAULT_SKIP_NAMES,
+    expect_skipped: bool = True,
 ) -> Scan:
     """Scan every `.wiz` file below `roots`, naming modules relative to each root.
 
@@ -475,6 +481,17 @@ def collect(
     module.  Each tool's *roots* remain its own (they are deliberately different
     between check-names and check-name-collisions), so they are an argument.
 
+    `expect_skipped` closes the gap the self-tests could not see: a skipped file
+    *missing* from the checkout looks exactly like a skip that worked (that is what
+    a clean clone of the pre-fix tree looked like, because `.gitignore`'s
+    project-wide `grail.local.wiz` rule had dropped the fixtures).  When it is set
+    and one of the default skip names was skipped, the skipped files must be
+    *tracked* repository files: a tracked file is in every clone, and the dev
+    shell's own file is untracked.  A fixture that is not tracked raises `OSError`
+    (the caller owns the message and the exit status); an untracked file that is
+    not `repo`-relative (a temporary fixture directory) is simply not checked.
+    Pass `False` when a scan is deliberately supposed to find none.
+
     A `root` that is not a directory is an `OSError`: the caller owns the message
     and the exit status.  A file is scanned once even if two roots overlap.
     """
@@ -482,6 +499,10 @@ def collect(
     skip = frozenset(skip_names)
     scan = Scan(decls=[], files=[], imports={}, modules={})
     seen: set[Path] = set()
+    # A skip name that is NOT overridden needs its fixtures to be present; an
+    # override replaces the default set (the self-test uses that).
+    check_presence = expect_skipped and any(name in skip for name in DEFAULT_SKIP_NAMES)
+    skipped: list[tuple[Path, str]] = []
 
     for root in roots:
         root = Path(root).resolve()
@@ -491,6 +512,8 @@ def collect(
             if any(part in SKIP_DIRS for part in hit.relative_to(root).parts):
                 continue
             if hit.name in skip:
+                if check_presence:
+                    skipped.append((hit, hit.name))
                 continue
             resolved = hit.resolve()
             if resolved in seen:
@@ -509,7 +532,78 @@ def collect(
             scan.imports[rel] = imports
             scan.modules.setdefault(module, []).append(rel)
 
+    if check_presence:
+        _require_tracked(repo, skipped)
     return scan
+
+
+def _require_tracked(repo: Path, skipped: list[tuple[Path, str]]) -> None:
+    """Raise `OSError` for a skipped file that is a repository file the clone lacks.
+
+    See `collect`'s `expect_skipped`: a skipped fixture that was never committed is
+    a fixture the test is not running, and the skip makes that silently green.
+    """
+    import subprocess
+
+    try:
+        current = Path.cwd().resolve()
+    except OSError:  # pragma: no cover - a deleted cwd
+        current = repo
+    candidates: list[tuple[Path, Path, str]] = []  # (file, rel to its repo, skip name)
+    for hit, name in skipped:
+        try:
+            rel = hit.resolve().relative_to(repo)
+        except (OSError, ValueError):
+            continue  # not a file of this checkout: a temp dir, not ours to check
+        candidates.append((hit.resolve(), rel, name))
+    if not candidates:
+        return
+
+    def tracked(root: Path) -> set[Path] | None:
+        """The files `HEAD` has, or None when `root` cannot answer (no git).
+
+        `git -C` walks *up* to the enclosing work tree, so the answer is pruned to
+        `root`: a file beside a repository must not be validated by that
+        repository's `HEAD`.
+        """
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(root), "ls-tree", "-r", "--name-only", "-z", "HEAD"],
+                capture_output=True, text=True, timeout=120, check=True,
+            ).stdout
+        except FileNotFoundError:
+            return None
+        except subprocess.SubprocessError:
+            return None
+        files = {(root / rel).resolve() for rel in out.split("\0") if rel}
+        # Only files below `root`; those outside are the enclosing work tree's.
+        return {path for path in files if path.is_relative_to(root)}
+
+    # The file's own checkout decides: a clean clone of it must have the file.
+    roots = [repo]
+    if current != repo and (current / ".git").exists():
+        roots.append(current)  # running a checkout's script from another worktree
+    any_answer = False
+    missing: list[str] = []
+    for root in roots:
+        known = tracked(root)
+        if known is None:
+            continue  # not a work tree (an exported tarball): try the next root
+        any_answer = True
+        missing = [
+            rel.as_posix() for path, rel, _ in candidates
+            if (root / rel).resolve() not in known
+        ]
+        if not missing:
+            return
+    if not any_answer:
+        return  # presence cannot be asserted, so do not fail a probe
+    raise OSError(
+        "a skipped file is not in HEAD, so a clean clone would not have it and the "
+        "skip would look correct without testing anything: "
+        + ", ".join(sorted(missing))
+        + " (commit it, or fix the .gitignore rule that drops it)"
+    )
 
 
 # --- self-test ---------------------------------------------------------------
@@ -521,6 +615,8 @@ def self_test() -> int:
     These are the bugs this module was extracted to fix, pinned here so a
     regression shows up even if a caller's fixture is edited later.
     """
+    import shutil
+    import subprocess
     import sys
     import tempfile
 
@@ -537,12 +633,87 @@ def self_test() -> int:
     if any(decl.source == "devOnly" for decl in scan.decls):
         failures.append("skip: the generated file's `devOnly` leaked into the scan")
 
+    # 1a. The fixture is present AND tracked.  This is the `.gitignore` trap: the
+    #     project-wide `grail.local.wiz` rule dropped both fixtures, so the skip
+    #     above passed against a file that a clean clone would not have.  A
+    #     missing fixture is a failure here, and so is an untracked one.
+    repo = Path(__file__).resolve().parent.parent
+    prefix = fixtures.relative_to(repo).as_posix() + "/"
+    on_disk = {p.relative_to(repo).as_posix() for p in fixtures.rglob("*.wiz")}
+    skipped = {p.relative_to(repo).as_posix() for p in fixtures.rglob("grail.local.wiz")}
+    if not skipped:
+        failures.append(f"fixture: none of the `grail.local.wiz` fixtures exist under {fixtures}")
+    # A fixture that `HEAD` has but this working tree does not is a deleted test,
+    # not a passing one: the skip has nothing left to prove.
+    try:
+        in_head = {
+            rel for rel in subprocess.run(
+                ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", prefix],
+                capture_output=True, text=True, timeout=60, check=True,
+            ).stdout.split("\0")
+            if rel.endswith(".wiz")  # the scanner's fixtures; other kinds are not its business
+        }
+    except (OSError, subprocess.SubprocessError) as exc:
+        failures.append(f"fixture: cannot list the fixtures in HEAD: {exc}")
+        in_head = set()
+    for rel in sorted(in_head - on_disk):
+        failures.append(f"fixture: {rel} is in HEAD but missing here (was it deleted?)")
+    if not any(rel in in_head for rel in skipped) and in_head:
+        failures.append(f"fixture: HEAD has no `grail.local.wiz` under {prefix} at all")
+    # Every fixture must be tracked, not only the skipped ones: an ignored `.wiz`
+    # fixture is the whole trap, and it reads as a passing test locally.
+    for rel in sorted(on_disk):
+        # `ls-files` would also list a file that is staged but ignored; the question
+        # is what a *clone* has, so ask `HEAD` (a fresh clone has HEAD's tree).
+        try:
+            listed = subprocess.run(
+                ["git", "-C", str(repo), "cat-file", "-e", f"HEAD:{rel}"],
+                capture_output=True, text=True, timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            failures.append(f"fixture: cannot ask git about {rel}: {exc}")
+            continue
+        if listed.returncode != 0:
+            extra = (
+                " (the skip is tested against nothing; .gitignore needs its negation)"
+                if rel in skipped
+                else ""
+            )
+            failures.append(
+                f"fixture: {rel} is not tracked, so a clean clone lacks it{extra}"
+            )
+
     # 1b. An explicit `skip_names` override replaces the default set.
     scan = collect(
-        [fixtures / "name-collisions" / "devshell"], fixtures, skip_names=("Mod.wiz",)
+        [fixtures / "name-collisions" / "devshell"],
+        fixtures,
+        skip_names=("Mod.wiz",),
+        expect_skipped=False,  # the default skip is overridden; nothing to require
     )
     if sorted(Path(f).name for f in scan.files) != ["grail.local.wiz"]:
         failures.append("skip_names: an explicit override did not replace the default")
+
+    # 1c. The presence rule itself: a skipped file inside `repo` that git does not
+    #     track raises.  The file is created in a temporary directory *inside* the
+    #     checkout so `collect` sees it as a repository file; `expect_skipped=False`
+    #     must switch the check off again.
+    probe = repo / ".wizdecls-selftest"
+    try:
+        (probe / "devshell").mkdir(parents=True, exist_ok=True)
+        (probe / "devshell" / "grail.local.wiz").write_text("def ghost : Nat := 0\n")
+        (probe / "devshell" / "Real.wiz").write_text("def real : Nat := 0\n")
+        try:
+            collect([probe / "devshell"], repo)
+        except OSError as exc:
+            if "is not in HEAD" not in str(exc):
+                failures.append(f"expect_skipped: raised an unexpected error: {exc}")
+        else:
+            failures.append("expect_skipped: an untracked skipped file inside the repo did not raise")
+        relaxed = collect([probe / "devshell"], repo, expect_skipped=False)
+        if [Path(f).name for f in relaxed.files] != ["Real.wiz"]:
+            failures.append("expect_skipped=False: the skip itself stopped working")
+    finally:
+        shutil.rmtree(probe, ignore_errors=True)
 
     # 2. A root that is not a directory raises, rather than silently scanning 0.
     for bad in (fixtures / "no-such-root", fixtures / "names" / "under" / "Thing.wiz"):
@@ -605,6 +776,7 @@ def self_test() -> int:
         return 1
     print(
         "wizdecls self-test: ok (grail.local.wiz skipped at any depth and overridable; "
+        "both fixtures present and tracked; a skipped untracked repo file raises; "
         "a missing or file root raises; `private mutual` scoping; the Decl derivations)"
     )
     return 0
