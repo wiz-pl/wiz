@@ -48,11 +48,11 @@ def wireGroup : Group where
           "#eval String.eq (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
           [".false", ".true"] },
     { name := "patch ops: every Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
-        okLoom ("import Web.Loom\n" ++
+        okLoom ("import Json\nimport Web.Loom\n" ++
           "def ps : List Loom.Patch :=\n" ++
           "  [.replace \"\" \"\", .text \"\" \"\", .setAttr \"\" \"\" \"\", .removeAttr \"\" \"\",\n" ++
           "   .insert \"\" 0 \"\", .remove \"\" 0, .move \"\" 0 0]\n" ++
-          "#eval List.map (fun p => p.op) ps\n" ++
+          "#eval Json.render (Json.mkArr (List.map Json.mkStr (List.map (fun p => p.op) ps)))\n" ++
           "#eval Loom.patchesJson ps")
           [r#""[""replace"",""text"",""setAttr"",""removeAttr"",""insert"",""remove"",""move""]""#,
            r#""[{\"op\":\"replace\",\"path\":\"\",\"html\":\"\"},{\"op\":\"text\",\"path\":\"\",\"text\":\"\"},{\"op\":\"setAttr\",\"path\":\"\",\"name\":\"\",\"value\":\"\"},{\"op\":\"removeAttr\",\"path\":\"\",\"name\":\"\"},{\"op\":\"insert\",\"path\":\"\",\"index\":0,\"html\":\"\"},{\"op\":\"remove\",\"path\":\"\",\"index\":0},{\"op\":\"move\",\"path\":\"\",\"src\":0,\"dst\":0}]""#] },
