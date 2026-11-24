@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/repo-subsets.py",
-  "git": "unstaged",
+  "git": "296f4ad1162d6901f52f4f095925a49b7df932fc",
   "subsets": {
     "docs": {
       "files": 119,
@@ -52,7 +52,7 @@
         "Tests/**",
         "web/**"
       ],
-      "sha256": "cb25a2f05a4b60e2bd04533d87fca14b566032813f2280eae8351a573f41ae0e"
+      "sha256": "1bea883d03fd11e872c7d8f24690a6b14c90670534cc3f6dd604f62c1960b028"
     },
     "wizlib": {
       "files": 112,
