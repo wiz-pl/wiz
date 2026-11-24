@@ -407,8 +407,37 @@ Every case line reports it:
 
 `scripts/ci.py timings LOG..` prints the same ratio from logs and `--timings` files and
 warns when a case used 80 % or more of its limit (`--max-ratio F` makes that a failure).
+The warning names the shard and the file the line came from, so it can be followed
+straight back to the case:
+
+```
+warning: hdl: the memory, simulation and protocol goldens used 2901.4 s of its 3600 s
+  limit (81 %) [shard 3; 3.jsonl]
+```
+
 That is what makes "raise the timeout" a decision someone sees: a raised timeout whose
-case still reports the old `limit` did not take effect.
+case still reports the old `limit` did not take effect. The tell to read first is a
+timeout at *exactly* the default (3600 s on a case that used to fail at 3000): that is a
+parsed-then-discarded flag -- an option placed after a subcommand, as in `9ee24e52b` --
+not a case that happens to take 59 minutes.
+
+The case line can only show the limit the *driver* gave a case. A case that wraps its
+own children in `timeout N` has a second bound, and if `N` is at or above the case's
+limit the outer `timeout` fires first and changing `N` is a no-op. That is the same
+finding one level down, and it is checked from the source rather than a log:
+
+```sh
+python3 scripts/ci.py timeouts --case-limit 3600 Tests/Groups/*.lean  # the sources
+python3 scripts/ci.py timeouts --intra-run logs/3.log                 # one run's log
+```
+
+The first form fails when a case's internal `timeout N` is above the case limit (it also
+fires on an internal bound above the limit, which is the same no-op written large). The
+second fails a run whose cases say `limit none` or name no limit at all: the
+`--test-timeout` never reached the driver, which is what "parsed then discarded" looks
+like from the outside. CI's per-shard Summary step runs the source sweep, so the
+check runs in the workflow rather than in review. `--self-test` proves both rules on
+synthetic inputs.
 
 ### Differential fuzzing for erasure and optimisation (`=diff-fuzz`)
 
@@ -1850,6 +1879,36 @@ evaluate at HEAD** -- an eval failure is the finding; then it builds each select
 smallest closure first, through `heavy`, one `heavy:nix-build:<attr>` record per build.
 Evaluation only proves selection: the build is what catches a `buildPhase` bug or a
 missing runtime flag.
+
+#### The drvPath selector vs the clock
+
+`flake.nix` puts the flake's own commit into every package: `revision` in each REVISION
+file and the documentation's `sourceUrl`, the commit time (`epoch`) in the release's
+mtimes and archive metadata. That is what makes an artifact say which commit it is. It
+also makes *every* drvPath different between any two commits, so a selector keyed on
+drvPath selected everything -- measured on this branch: 32 of 36 attributes for a
+one-directory commit, and 33 for another (`tree-sitter-c-sharp`, a pinned fetch, was the
+one attribute the clock does not reach).
+
+The flake's identity is now read into `let` bindings at the top of `outputs`
+(`flakeRev`, `epoch`), and nothing a normal build produces changes because of it:
+measured on a clean checkout, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and
+`lib.selfhostWith.compiler` were byte-identical before and after.
+
+One commit time is still not *enough* on its own. A comparison has to evaluate both
+sides through a single identity, and a dirty worktree has no identity to share: the
+selector copies its `ci-shaped.nix` into each side, the two copies have different hashes,
+and `release-*` read that hash through their source fileset -- so a comparison that is
+pinned to one epoch still reports `release-*` as changed for the copy, not for the
+commit. `--epoch=N` is the switch for a comparison whose two sides are committed with the
+same identity; the selector's default stays each side's own clock, which is exact and
+never wrong, just not selective.
+
+So what the selector is worth today is the half the night's reds needed: the `lib.*` call
+that does not evaluate at all (three of the five) is caught in seconds even when every
+drvPath differs, and the build of what it selects is what catches a `buildPhase` bug or a
+missing runtime flag. Selective-by-drvPath needs one more step (a comparison whose two
+sides share an identity); it is a flake-level decision, not a selector flag.
 
 ### Golden diffs
 
