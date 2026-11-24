@@ -17,8 +17,30 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  # `epoch` is the one value that makes *every* package a different derivation between
+  # two commits: the release's mtimes, the archive metadata and each package's
+  # REVISION all carry it.  It defaults to the flake's commit time, so nothing a
+  # normal build produces changes (`wiz`, `tests`, `scry`, `pages`, `unwrapped` and
+  # `lib.selfhostWith.compiler` were byte-identical when it became an argument), and a
+  # caller can pass another commit's time to compare two trees with one clock
+  # (`scripts/touched-derivations.sh` asks `flake.nix` through `touched-plan.nix`).
+  #
+  # It has to be the LAST argument: any argument before the inputs is read as a flake
+  # input (`flake:epoch` would have to be locked, and a plain `getFlake "…?epoch=N"`
+  # fails on it), so there is one, and `revision` (the commit itself) needs no second
+  # pin.  It is a `? default`, not a strict argument, so a flake that predates it (an
+  # older commit in a comparison) simply ignores it.
+  outputs = { self, nixpkgs, ... }@args:
     let
+      revision = self.rev or self.dirtyRev or "unknown";
+      # The commit time every package is built with: this flake's own by default, and
+      # whatever `import ./flake.nix { inherit epoch; }` passes for a comparison.  It
+      # is read from `args` because a default in the argument pattern (`epoch ?
+      # toString self.lastModified`) is a *lazy* pattern, and then Nix reads the
+      # default as a flake input (`flake:self`) -- the same trap as a non-final
+      # argument.  `...` keeps the argument optional, so a checkout that predates it
+      # and a caller that does not pass it both work.
+      epoch = args.epoch or toString self.lastModified;
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
@@ -82,8 +104,7 @@
           tc = toolchain pkgs;
           # The commit this evaluation is from: the release's REVISION file, the
           # documentation's source links, and the epoch the archive metadata uses.
-          revision = self.rev or self.dirtyRev or "unknown";
-          epoch = toString self.lastModified;
+          inherit revision epoch;
           sourceUrl = "https://github.com/wiz-pl/wiz/blob/${revision}";
 
           # every file the build reads: a change elsewhere (README, tests, Wiz programs)

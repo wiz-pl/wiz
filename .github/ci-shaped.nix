@@ -11,6 +11,8 @@
 # Inputs are the *pure* packages, not seeded store paths: `drvPath` is what this file
 # is for, and a pure derivation evaluates with nothing built or substituted.
 #
+# `flake` is the checkout the packages come from (`builtins.getFlake "<commit>"`).
+#
 # Evaluation only.  The selector evaluates it three ways:
 #   names:    nix eval --impure --json --expr 'builtins.attrNames (import …)' --apply …
 #   drvPaths: … --apply 'set: builtins.mapAttrs (n: v: v.drvPath) set'

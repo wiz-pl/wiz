@@ -80,7 +80,7 @@
                                      entry and recompiles what changed.
   scripts/ci.py check-ci-shaped [--self-test] [CI_YML] [CI_SHAPED]
                                      every `lib.` call in ci.yml has a row in
-                                     .github/ci-shaped.nix, the expression set
+                                     .github/touched-plan.nix, the expression set
                                      `scripts/touched-derivations.sh` selects from:
                                      CI calls `lib.selfhostWith { wiz; tests; }` and
                                      `lib.towerWith wiz`, and evaluating `.#X` never
@@ -195,7 +195,7 @@ SKIPS = os.path.join(ROOT, ".github", "skip-allowlist.json")
 EXCLUSIONS = os.path.join(ROOT, ".github", "test-shard-exclusions.json")
 REPO_SUBSETS = os.path.join(ROOT, ".github", "repo-subsets.json")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
-CI_SHAPED = os.path.join(ROOT, ".github", "ci-shaped.nix")
+CI_SHAPED = os.path.join(ROOT, ".github", "touched-plan.nix")
 DEFAULT_BIN = os.path.join(ROOT, ".lake/build/bin/tests")
 NOTE_USES = "uses "
 NOTE_BUILT = "built "
@@ -2299,9 +2299,9 @@ def rebalance(args):
 # `lib.towerWith`; the call is the last dotted component, which skips the system part.
 LIB_CALL = re.compile(
     r'\blib\.(?:\\?"[^"\\]*\\?"|[A-Za-z0-9_-]+)(?:\.(?:\\?"[^"\\]*\\?"|[A-Za-z0-9_-]+))*')
-# A row of ci-shaped.nix: `"lib-<call>-<what>" = …;`
+# A row of touched-plan.nix: `"lib-<call>-<what>" = …;`
 CI_SHAPED_ROW = re.compile(r'"lib-([A-Za-z0-9_-]+)"\s*=')
-# the other scripts that call `flake.lib` (their rows are not stale in ci-shaped.nix)
+# the other scripts that call `flake.lib` (their rows are not stale in touched-plan.nix)
 OTHER_CALL_FILES = [os.path.join(ROOT, "scripts", "lake-cache.sh")]
 
 
@@ -2316,12 +2316,12 @@ def lib_calls(text):
 
 
 def ci_shaped_rows(text):
-    """The `lib-<call>-<what>` row names of ci-shaped.nix (one row per CI call site)."""
+    """The `lib-<call>-<what>` row names of touched-plan.nix (one row per CI call site)."""
     return [m.group(1) for m in CI_SHAPED_ROW.finditer(text)]
 
 
 def check_ci_shaped(workflow=None, shaped=None):
-    """Every `lib.` call in ci.yml has a row in ci-shaped.nix: the selector
+    """Every `lib.` call in ci.yml has a row in touched-plan.nix: the selector
     `scripts/touched-derivations.sh` evaluates what this file names, so a call site
     with no row would be invisible to it -- a silent hole, not a failure.
     A row whose call no checkout script calls is stale and warned about (not an error:
@@ -2351,14 +2351,14 @@ def check_ci_shaped(workflow=None, shaped=None):
     stale = [row for row in rows if not any(row.startswith(name + "-") for name in known)]
     for name in missing:
         where = ", ".join(f"ci.yml:{line}" for line, n in calls if n == name)
-        error(f"the `lib.{name}` call at {where} has no row in .github/ci-shaped.nix;"
+        error(f"the `lib.{name}` call at {where} has no row in .github/touched-plan.nix;"
               f" add one (`\"lib-{name}-<what>\" = (lib.{name} …);`) or the touched-derivations"
               f" selector will never look at it", "ci-shaped")
     if stale:
-        warn(f"ci-shaped.nix rows no call site names: {', '.join(stale)}", "ci-shaped")
+        warn(f"touched-plan.nix rows no call site names: {', '.join(stale)}", "ci-shaped")
     if not missing:
         print(f"ci-shaped: {len(called)} `lib.` call(s) in ci.yml, {len(rows)} row(s) in"
-              f" .github/ci-shaped.nix — every call has a row")
+              f" .github/touched-plan.nix — every call has a row")
     return 1 if missing else 0
 
 
@@ -2400,7 +2400,7 @@ def check_ci_shaped_self_test():
         with open(wf, "w", encoding="utf-8") as f:
             f.write(workflow)
         for label, text, want in cases:
-            path = os.path.join(tmp, "ci-shaped.nix")
+            path = os.path.join(tmp, "touched-plan.nix")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
             rc = check_ci_shaped(wf, path)
