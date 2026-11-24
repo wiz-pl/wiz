@@ -212,9 +212,11 @@ still stands.
 ### 4.1 The morph fallback for a touching batch
 
 The keyed patch list is the fast path and stays so: a batch whose HTML-carrying
-`replace` does not remove the focused element is applied op by op, unchanged. A batch
-with a `replace` whose target **is** `document.activeElement` or contains it uses the
-morph path (`applyPatches` in `runtime.js`):
+`replace` does not remove the focused element is applied op by op. A batch with a
+`replace` whose target **is** `document.activeElement` or contains it uses the morph
+path (`applyPatches` in `runtime.js`): the same `OPS` table, with a `morph` entry for
+`replace` and `text` and the table's own entry for every other op, so the two paths
+cannot disagree outside the focus. It:
 
 * children are matched by `id`/`data-key` first and by position otherwise; a keyed child
   that moved is moved, not re-created;
@@ -250,7 +252,7 @@ agree.
 | 7 | semantic layer (runtime) | `Page.step`/`Page.effect`, `DocLive.effect` | handler index/event (`Loom.App.event`), draft/format, result shape | DOM | no state change |
 | 8 | span validator (runtime) | `Hover`/`Goals` span assembler | exact `wizHighlight` schema, monotone in-range spans, **eight** `hl-*` only, caps | token correctness | whole block plain text |
 | 9 | widget sanitiser (host) | `web/widgets.js` | elements, attributes, `javascript:`/`data:`/`url(...)`; class tokens `wz-*` + eight `hl-*` (P3) | appearance, whether a rule exists | whole payload refused, card |
-| 10 | patch pre-validator/applier (host) | `web/framework/runtime.js#applyPatches` | every path resolves, op known, index/depth in range | class semantics | discard batch + one `resync` |
+| 10 | patch pre-validator/applier (host) | `web/framework/runtime.js#applyPatches` (table `OPS`) | op known, every path resolves against the tree the earlier ops leave, every `remove`/`move` child present, batch ≤ `CAPS.patchOps` | class semantics | `PatchError` (op index), batch discarded, DOM untouched, one `resync` |
 | 11 | CSS generator (build) | `web/gen-styles.wiz` + `build-css.sh --check` | key prefix, collision gate, public names exactly the eight / `wz-` shape, no `url(`/`@import`/`style=`, contrast | page composition | build fails |
 | 12 | hover card renderer (runtime) | `Hover`/`Goals` | `safeUrl` for `definition.uri`, field caps, `Loom.text` only | prose | field dropped / no card |
 | 13 | adopt verifier (host) | `web/framework/adopt.js#decideAdopt` | normalised-tree hash equality (digest + witness), island/ABI presence | content, raw HTML spelling | replace (a collision too), or static DOM + text reason |
@@ -279,7 +281,15 @@ existing patch applier.
 * Never a hang: the runtime step is pure and total, no `Chan.recv`, no MVar, no blocking
   FFI. Every host wait has a deadline; every deadline has a `cancel`.
 * Never a partial DOM: every patch batch is pre-validated against the current tree
-  before any mutation; a failure discards the batch and requests one `resync`.
+  (and the tree the earlier ops of the same batch leave, `runtime.js#planPatches`)
+  before any mutation; a failure discards the batch and requests one `resync`. An
+  unknown op or a missing `remove`/`move` child is such a failure: it used to throw
+  after the earlier ops had mutated the page, or to be skipped silently
+  (`web/framework/applier_test.mjs` pins both).
+* The patch ops are one list: `Loom.Patch` (`lib/Web/Loom.wiz`, whose `opOf` names them
+  exhaustively and whose `toJson` writes `p.op`) and `OPS` (`runtime.js`, whose keys are
+  `PATCH_OPS`); the applier's two paths (fast, and the §4.1 morph) read that one table and
+  differ only in `replace`/`text` (`web/framework/patch_ops_test.mjs`).
 
 ## 7. Where the code and the model point
 
