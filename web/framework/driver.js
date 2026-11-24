@@ -65,6 +65,7 @@
 "use strict";
 import { applyPatches, delegate, mount } from "./runtime.js";
 import { decideAdopt } from "./adopt.js";
+import { CAPS } from "./wire.js";
 
 const big = (x) => (typeof x === "bigint" ? x : BigInt(x));   // wasm64: pointers are i64
 
@@ -175,7 +176,11 @@ export function start(wasm, root, { events, parse, onStep, adopt = true, warn } 
       warn: typeof warn === "function" ? warn : (m) => console.warn(m) })
     : { mode: "replace", reason: "adopt-disabled", hash: null };
   if (decision.mode === "replace") mount(root, first, parse);
-  globalThis.wizPatch = (json) => applyPatches(root, JSON.parse(json), parse);
+  // A batch is pre-validated and applied all-or-nothing (`runtime.js`): a batch that
+  // cannot be applied in full throws `PatchError` and leaves the DOM as it was, and the
+  // page's recovery is one `resync` — never a half-applied view. The caps are the wire's
+  // (row 10: `patchOps` bounds a batch, so a runaway list is a refusal, not a loop).
+  globalThis.wizPatch = (json) => applyPatches(root, JSON.parse(json), parse, { caps: CAPS });
   // The JS-on reload: re-render the current state and replace the container. It is the
   // recovery path behind the wire's `resync` (a dropped/gapped batch is one full
   // replace, never a partial adopt), and the same primitive the first mount uses.
