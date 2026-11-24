@@ -165,8 +165,8 @@ bothWays("a keyed reorder with a focused control elsewhere", "reorder", OPS_FOR.
 
 // ## 2. A batch is all or nothing
 
-// `bad(what, html, ops, index, wantOp)`: the batch throws PatchError at `index`, and the
-// tree is byte-identical to the HTML it started from — no earlier op landed.
+// `discard(what, html, ops, index, wantOp)`: the batch throws PatchError at `index`, and
+// the tree is byte-identical to the HTML it started from — no earlier op landed.
 const discard = (what, html, ops, index, wantOp, opts = {}) => {
   const root = parse(html);
   const before = serialize(root);
@@ -190,24 +190,24 @@ discard("unknown op mid-batch", "<div><p>old</p></div>", [
 
 // `remove` of a child that is not there: before the pre-pass this was skipped silently,
 // so a batch applied "successfully" with one op lost.
-discard("remove of a missing child", "<ul><li id=" + '"a"' + ">A</li></ul>", [
+discard("remove of a missing child", "<ul><li>A</li></ul>", [
   { op: "setAttr", path: "0", name: "class", value: "x" },
   { op: "remove", path: "0", index: 7 },
 ], 1, "remove");
 
 // `remove` of the child a previous `remove` in the same batch already took: the pre-pass
 // counts, so the second one is the missing child.
-discard("remove twice of one child", "<ul><li id=" + '"a"' + ">A</li></ul>", [
+discard("remove twice of one child", "<ul><li>A</li></ul>", [
   { op: "remove", path: "0", index: 0 },
   { op: "remove", path: "0", index: 0 },
 ], 1, "remove");
 
 // `move` of a child that is not there, by index and by key.
-discard("move of a missing src", "<ul><li id=" + '"a"' + ">A</li></ul>", [
+discard("move of a missing src", "<ul><li>A</li></ul>", [
   { op: "text", path: "0.0", text: "landed" },
   { op: "move", path: "0", src: 3, dst: 0 },
 ], 1, "move");
-discard("move of a missing key", "<ul><li id=" + '"a"' + ">A</li></ul>", [
+discard("move of a missing key", "<ul><li>A</li></ul>", [
   { op: "text", path: "0.0", text: "landed" },
   { op: "move", path: "0", key: "zz", dst: 0 },
 ], 1, "move");
@@ -218,8 +218,9 @@ discard("a path with no node", "<div><p>old</p></div>", [
   { op: "setAttr", path: "0.5", name: "class", value: "x" },
 ], 1, "setAttr");
 
-// A path into a removed child: after `remove` 0 the parent has one child, so "0.0.0" is
-// the second `<p>`, not the first — and "0.1" no longer exists.
+// A path that a `remove` earlier in the batch shifts out of range: after `remove` 0 the
+// parent has one child, so its first child (the old second `<p>`) is at "0.0" and the
+// path "0.1" no longer names a node.
 discard("a path shifted out of range by a remove", "<div><p>a</p><p>b</p></div>", [
   { op: "remove", path: "0", index: 0 },
   { op: "text", path: "0.1.0", text: "landed" },

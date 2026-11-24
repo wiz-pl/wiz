@@ -23,9 +23,10 @@
 //
 // The patch operations exist twice and only twice: as `Loom.Patch` in `lib/Web/Loom.wiz`
 // (whose `toJson` spells the `op` names) and as `OPS` below, the host half.
-// `PATCH_OPS` (`web/framework/wire.js`, row 10 of the validation table) is `OPS`'s keys,
-// and `Tests/Groups/Wire.lean` fails when a `Loom.Patch` constructor's `op` is not among
-// them.
+// `PATCH_OPS` (`web/framework/wire.js`, row 10 of the validation table) is `OPS`'s keys;
+// `web/framework/patch_ops_test.mjs` fails when a `Loom.Patch` constructor's op is not
+// among them (it reads `Patch.opOf` from the Wiz source), and `Tests/Groups/Wire.lean`
+// pins the Wiz list and the JSON itself.
 //
 // Both applier paths read this one table: the fast path calls an op's `run`, the morph
 // path calls its `morph` when it has one and `run` otherwise. Only `replace` and `text`
@@ -157,9 +158,7 @@ export class PatchError extends Error {
   }
 }
 
-// ## The pre-pass
-
-// ## The operations
+// ## What an op does
 
 // A textarea's text child is its *default* value: once the user has edited the control
 // (the HTML "dirty value flag"), replacing the child does not change the live value. A
@@ -202,8 +201,7 @@ function moveChild(parent, p) {
   parent.removeChild(n);
   parent.insertBefore(n, parent.childNodes[p.dst] || null);
 }
-
-
+// ## The pre-pass
 
 // Resolve every op of `patches`, in order, without mutating anything. A path is resolved
 // in the real tree, on the nodes an earlier op of this batch left — so an earlier
