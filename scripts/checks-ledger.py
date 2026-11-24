@@ -34,12 +34,15 @@ never counts: `heavy` copies the working tree, so a dirty run built something
 that is not the commit.
 
 What counts as a build is decided from the record's own argv (`build_evidence`),
-because the name is only `heavy:<program>`: `lake build` with no target (the
-default build) or with both `wiz` and `tests`, `lake test` (it compiles and links
-the test driver before it runs anything) or `nix build` (every package in this
-flake either is, or depends on, the `unwrapped` derivation whose buildPhase is
-`lake build wiz grail tests`).  A single `lake build Wiz.Lexer` is a partial
-build and does not count.  A `bash -c '...'` wrapper is not read as a build: its
+because the name is only `heavy:<program>`.  The whole sha is two halves,
+`BUILD_PARTS`: the compiler (`wiz`, with `grail`) and the test driver (`tests`).  A
+record covers a half when its argv builds it -- `lake test` and `nix build` cover
+both (the driver links the compiler; every package is, or depends on, `unwrapped`,
+whose buildPhase is `lake build wiz grail tests`), a bare `lake build` covers the
+default targets, `lake build wiz grail` the compiler, `lake build tests` the driver.
+A sha is clean when one record covers both halves or when both halves have a clean
+record of their own (two heavy slots).  A single `lake build Wiz.Lexer` is a
+partial build, is not a half, and does not count.  A `bash -c '...'` wrapper is not read as a build: its
 argv has no `build` element, and a shell script can run anything.
 
 The ledger is per-worktree, but a sha is a sha: `require` reads every worktree of
