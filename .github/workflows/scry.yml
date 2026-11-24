@@ -81,10 +81,12 @@ permissions:
   contents: read
 
 concurrency:
-  # A pull request's run is its own group (the run id), not the ref: these goldens take
-  # ~1h15m and a newer head used to cancel them mid-run, which throws the whole hour
-  # away. A master push still groups by sha, so a commit's run is never replaced.
-  group: scry-${{ github.ref }}-${{ github.event_name == 'pull_request' && format('run-{0}', github.run_id) || github.sha }}
+  # One group per ref, so a newer head supersedes an in-flight PR run: the old head can no
+  # longer merge, and on a one-runner fleet letting it finish is pure cost. `dc8d02a06`
+  # gave each PR run its own group after the `web` job was "cancelled" three times in one
+  # night; that was the job's own `timeout-minutes`, fixed in 47a804019 and 76a6381f5.
+  # A master push groups by sha, so a commit's run is never replaced.
+  group: scry-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
