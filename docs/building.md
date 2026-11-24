@@ -620,6 +620,36 @@ licence, in `share/wiz/cc/LICENSES/lean4-LICENSES` with Lean's third-party licen
 not bundled). A checkout uses `cc` and the system's GMP unless you pass
 `--cc`/`--cflags`/`--ldflags` (the Nix dev shell writes them to `grail.local.wiz`).
 
+**The build command is `lake build wiz tests`.** A bare `lake build` (the default build)
+does not build the test driver, and `lake build wiz` alone is a *partial* build: it
+leaves out `tests` (and `grail`), so it is not evidence for the commit, and the push
+guard (`scripts/checks-ledger.py require --pre-push`, `.githooks/pre-push`) classifies it
+as `partial-build` and refuses the push. Add `grail` when you need the tree's own Grail
+(`lake build wiz grail tests`). Through the job queue (`heavy`, from `wiz-tools`):
+
+```sh
+heavy --rsync -- lake build wiz tests           # the record the push guard wants
+heavy --rsync -- lake build wiz grail tests     # plus the tree's grail (scry goldens, libdiff)
+heavy --rsync --timeout 3600 -- lake build wiz tests   # a cold cache or a new toolchain
+```
+
+`scripts/checks-ledger.py status` prints what HEAD has. `--no-verify` still bypasses the
+hook, but it does not write a record: the commit stays `missing` for the next push (see
+"Build before a push to `integration/*`" below).
+
+**`scry/` is a package, not a `lake` target.** The analysis CLI is its own Grail
+package (`scry/grail.wiz`), so `lake build` — and `lake build wiz grail tests`, the build
+the push guard wants — compiles it not at all: `lake` sees the Lean modules of `Wiz/`,
+`Grail/` and `Tests/` only. The failure looks like a **green Lean build and an
+uncompiled scry package**: `lake build wiz grail tests` passes, the `scry` sources on the
+same commit are never elaborated, and the mistake surfaces later as a `=scry-*` case or a
+`scry.yml` failure on line 1 of a file that never compiled. A change under `scry/`
+therefore needs `grail build scry` in the *same* job as the Lean build — from a checkout
+`cd scry && ../.lake/build/bin/grail build scry` (the package's own `grail.wiz` checks
+`src/` and `gen/`); in CI that job is `.github/workflows/scry.yml`, a workflow of its
+own, not `CI`. A `lake`-only build record for a commit that edits `scry/` does not
+cover the edit.
+
 `wiz build FILE -o OUT --target wasm` is a third path (stage 8f,
 [08-backend/wasm.md](stages/08-backend/wasm.md)): it emits a binary WebAssembly module
 directly from the IR and does not invoke a C compiler, the C runtime or GMP. Values live
@@ -628,7 +658,12 @@ big integers as `BigInt`s and prints the result. It runs IO-less `main`s over `N
 closures, arrays and algebraic data; `wiz run FILE --target wasm` builds and runs it under
 Node. The subset boundary is checked at compile time and every module is structurally
 validated before it is written; the limits (no reference counting, no IO/FFI, no library
-target) are in that section. `--wasm` is the older spelling of the same target.
+target) are in that section. `--wasm` is the older spelling of the same target. A
+`host.` capability — an `extern "host.NAME"` such as those `lib/Host.wiz` declares — is
+**not** part of this target: Wasm refuses it at compile time and the C backend has no
+binding for it, so only `wiz build --target js` accepts one (it checks the page's
+registry before `main` runs). A program that calls a host capability is a JS-target
+program, not a portable one.
 
 **Licences of what is linked into your programs.** The Wiz Runtime Library Exception
 (COPYING.RUNTIME) lets you distribute programs compiled by Wiz under any terms, but it
@@ -1703,6 +1738,26 @@ the generated reference manual (`result/index.md`, and `result/site`).
   ships one in `$out/share/wiz/cache` and its wrappers pass both flags, so CI and
   users share a warm cache without a writable store path; a run with no write cache
   hashes the wiz executable each time instead of remembering it under `bin/`.
+  `--cache-verify MODE` is the per-read policy (`off`, `warn`, `strict`; the packaged
+  and read-only layers are `strict`), and `wiz cache verify [--strict]` is the audit of
+  every cache directory the invocation resolves (`--cache`, each `--cache-ro`): it
+  re-hashes each manifest's entries against the bytes and prints one line per layer —
+  `N modules, N entries, N regions, N mismatched, N missing, N expired, N foreign,
+  N unmanifested` — and exits 1 on a mismatch, a missing file, an expired manifest or a
+  foreign one, plus unmanifested entries with `--strict`, `--cache-verify strict` or a
+  read-only layer. **A foreign manifest is one written by another toolchain, another
+  rig or another target**: the
+  manifest records the SHA-256 of the executable, the rig and the target tag, and the
+  scan compares them with the running `wiz`'s, so a layer from a different `wiz` build
+  or a `--target wasm` run is counted and refused instead of passing because its file
+  digests happen to match. `wiz cache manifest [--valid-days N]` rebuilds a layer's
+  generation index and leaves a foreign manifest out of it. This identity check is
+  **new in the cache-manifest work and does not exist in a `wiz` built before it**
+  (`bd6a330df`, "cache: refuse foreign layers and unmanifested regions", in
+  `integration/train14`): before it the expected toolchain and rig were empty (read as
+  "do not check") and the target was the manifest's own tag, so `cache verify` reported
+  another toolchain's layer clean. Do not read a green `cache verify` from a binary
+  from an earlier train as a statement about the cache's origin.
 * **Storage.** CI no longer stores the build in the Actions cache: the build lives in the
   Nix store and is shared through Cachix (~350 MB for `wiz` plus its closure; the test
   driver is ~165 MB, with `wiz` in its closure, on x86_64-linux). The Actions cache now
