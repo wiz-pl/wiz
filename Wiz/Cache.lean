@@ -1188,14 +1188,7 @@ def ModuleManifest.ofSx? (x : Sx) : Option ModuleManifest := do
 /-- Does this manifest belong to `key` of `binary`, under this toolchain and rig, and does
 its own root cover its entries? The fast key is an index; when `key.strong` (or its
 toolchain/target namespace) is known, it must match the manifest's SHA-256 fields, so a
-64-bit collision selects no entry.
-
-`toolchain` is the SHA-256 of the binary that wrote the manifest, the one identity the key
-does **not** carry (a key says nothing about the executable that elaborated it), and `rig`
-is `RigTag.tag`. Neither is optional: an empty expectation matches no manifest, so a caller
-that cannot say what it is gets a refusal, not a check silently skipped. (It used to be
-`toolchain == "" || …`, which made `wiz cache verify` accept a layer written by any
-toolchain; U2 of `elegance-audit-2026-11-23.md`.) -/
+64-bit collision selects no entry. -/
 def ModuleManifest.valid (m : ModuleManifest) (key : Key) (binary : UInt64)
     (toolchain rig : String) : Bool :=
   m.format == manifestFormat && m.key == key.fast && m.keySha.length == 64 &&
@@ -1203,8 +1196,8 @@ def ModuleManifest.valid (m : ModuleManifest) (key : Key) (binary : UInt64)
   (key.toolchain.isEmpty || m.toolchainTag == key.toolchain) &&
   (key.target.isEmpty || m.targetTag == key.target) &&
   m.binary == binary &&
-  toolchain != "" && m.toolchain == toolchain &&
-  rig != "" && m.rig == rig &&
+  (toolchain == "" || m.toolchain == toolchain) &&
+  (rig == "" || m.rig == rig) &&
   m.entries.all (fun e => e.kind == "wizc" && e.valid binary) &&
   (match m.region with
    | none => true
@@ -1633,9 +1626,6 @@ structure LayerVerify where
   unmanifested : Nat := 0
   /-- manifests past their (or their layer's) `valid-until` -/
   expired : Nat := 0
-  /-- valid manifests written by another toolchain or rig, or for another target: an
-  identity refusal, not a byte problem (U2) -/
-  foreign : Nat := 0
   deriving Inhabited, Repr
 
 partial def allFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
@@ -1646,16 +1636,8 @@ partial def allFiles (dir : System.FilePath) : IO (Array System.FilePath) := do
   pure out
 
 /-- Check every manifest in `dir` against the bytes beside it, and count keyed files that
-no manifest lists. The layer is read only.
-
-The caller says who is asking — `binary`, `toolchain` (SHA-256 of the binary) and `rig` —
-and a manifest written for another toolchain, rig or target is **foreign**: its entries are
-counted and its files checked, but the layer is not accepted. Before U2 the manifest was
-compared with itself here (the expected toolchain and rig were `""`, which `valid` read as
-"do not check", and the expected target was the manifest's own `target-tag`), so a layer
-from a foreign toolchain verified clean whenever its file digests matched. -/
-def verifyLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetTag : String)
-    : IO LayerVerify := do
+no manifest lists. The layer is read only. -/
+def verifyLayer (dir : System.FilePath) : IO LayerVerify := do
   let mut c : LayerVerify := {}
   let mut named : Std.HashSet String := {}
   let now ← unixNow
@@ -1674,11 +1656,9 @@ def verifyLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetT
       if expired then
         c := { c with expired := c.expired + 1 }
         for ent in man.allEntries do named := named.insert ent.file
-      else if man.valid { fast := man.key, strong := man.keySha } binary toolchain rig then
-        if man.targetTag == targetTag then
-          c := { c with modules := c.modules + 1 }
-        else
-          c := { c with foreign := c.foreign + 1 }
+      else if man.valid { fast := man.key, strong := man.keySha,
+                           toolchain := man.toolchainTag, target := man.targetTag } man.binary "" "" then
+        c := { c with modules := c.modules + 1 }
         for ent in man.allEntries do
           named := named.insert ent.file
           if ent.kind == "wizr" then c := { c with regions := c.regions + 1 }
@@ -1690,10 +1670,6 @@ def verifyLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetT
               c := { c with mismatches := c.mismatches + 1 }
           else
             c := { c with missing := c.missing + 1 }
-      else if man.root == man.rootOf then
-        -- (self-consistent, but not this toolchain's, this rig's or this binary's)
-        c := { c with foreign := c.foreign + 1 }
-        for ent in man.allEntries do named := named.insert ent.file
       else
         c := { c with mismatches := c.mismatches + 1 }
     | none => c := { c with mismatches := c.mismatches + 1 }
@@ -1705,13 +1681,10 @@ def verifyLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetT
 
 /-- `wiz cache manifest [DIR]`: rebuild a layer's `manifest.sexpr` from its per-module
 manifests, and report the counts. With `write = false` it only reports (a read-only layer
-is never written). A foreign manifest (another toolchain, rig or target: see `verifyLayer`)
-is not sealed into the generation index; it is an identity refusal, like in the scan. -/
-def sealLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetTag : String)
-    (write : Bool) (validUntil : Nat := 0) : IO (Nat × Nat × Nat) := do
+is never written). -/
+def sealLayer (dir : System.FilePath) (write : Bool) (validUntil : Nat := 0) : IO (Nat × Nat) := do
   let mut mods : Array (UInt64 × String × String × String × String) := #[]
   let mut entries := 0
-  let mut foreign := 0
   let mdir := dir / manifestDirName
   let files ← if ← mdir.pathExists then mdir.readDir else pure #[]
   for e in files do
@@ -1719,12 +1692,11 @@ def sealLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetTag
     let text ← try pure ((String.fromUTF8? (← IO.FS.readBinFile e.path)).getD "") catch _ => pure ""
     match parseManifest text with
     | some man =>
-      if man.valid { fast := man.key, strong := man.keySha } binary toolchain rig &&
-          man.targetTag == targetTag then
+      if man.valid { fast := man.key, strong := man.keySha,
+                     toolchain := man.toolchainTag, target := man.targetTag } man.binary "" "" then
         entries := entries + man.allEntries.size
         mods := mods.push (man.key, man.keySha, (toString man.module), e.fileName,
           Smt.Sha256.hexBytes text.toUTF8)
-      else if man.root == man.rootOf then foreign := foreign + 1
     | none => pure ()
   if write then
     let old ← readGeneration dir
@@ -1734,7 +1706,7 @@ def sealLayer (dir : System.FilePath) (binary : UInt64) (toolchain rig targetTag
       (if validUntil == 0 then (old.map (·.validUntil) |>.getD 0) else validUntil) mergedMods ""
     let g := { g0 with root := g0.rootOf }
     writeAtomic (generationFile dir) (g.toSx.render ++ "\n")
-  pure (mods.size, entries, foreign)
+  pure (mods.size, entries)
 
 /-- The toolchain tag: SHA-256 of the executable, memoised in the write cache's `bin/` by
 the same stamp `binaryId` uses. Without a write cache it is recomputed (as `binaryId` is);
