@@ -1902,10 +1902,15 @@ Two things make a comparison mean "the source changed":
   `--keep-flake`), so the compared commit supplies sources and not the tool that
   measures them.
 
-Nothing a normal build produces changes: on a clean checkout at the commit that added
-the argument, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and
-`lib.selfhostWith.compiler` were byte-identical, and same tree + same epoch gives the
-identical 36-attribute map.
+Nothing a normal build produces changes for 33 of the 36 attributes: on a clean
+checkout, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and `lib.selfhostWith.compiler`
+were byte-identical, and same tree + same epoch gives the identical 36-attribute map.
+The three that *did* change are `release-bin`, `release-tarball` and `source-tarball`,
+and that change is the point: their `buildPhase` writes the release's epoch as a *shell*
+variable (`''${epoch}`), and once `epoch` was in scope in the Nix file, a plain
+`${epoch}` was Nix **interpolation** -- it substituted the value and the shell never saw
+a variable. That is the same class as 9105c0544 (an unquoted heredoc erasing `${…}`),
+and the guard found it on its first real use.
 
 What that selects, measured:
 
