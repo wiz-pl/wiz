@@ -127,8 +127,8 @@ def modulesGroup : Group where
           { module := "M", key := k1.fast, keySha := k1.strong, binary := 1,
             toolchainTag := k1.toolchain, targetTag := k1.target, entries := #[e] }
         let m := { m0 with root := m0.rootOf }
-        check (m.valid k1 1 invToolchain invTarget) "the manifest does not wake its own key"
-        check (!(m.valid k2 1 invToolchain invTarget)) "the same fast key with another SHA-256 key was accepted"
+        check (m.valid k1 1 "" "") "the manifest does not wake its own key"
+        check (!(m.valid k2 1 "" "")) "the same fast key with another SHA-256 key was accepted"
         check (!(m.valid { k1 with toolchain := "other" } 1 "" "")) "the toolchain tag was not checked"
         check (!(m.valid { k1 with target := "other" } 1 "" "")) "the target tag was not checked"
         check (Cache.manifestFileName 1 k1 != Cache.manifestFileName 1 k2)
