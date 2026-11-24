@@ -68,6 +68,14 @@ def invTamperRoot (f : System.FilePath) : IO Unit := do
     IO.FS.writeFile f (before ++ "(root " ++ bad ++ after.drop 1)
   | _ => throw (IO.userError s!"{f}: no root field")
 
+/-- The first `.wizc`/`.wizr` file in a layer (a tamper target, without depending on a
+manifest's field order). -/
+def invFirstKeyedFile (dir : System.FilePath) : IO (Option System.FilePath) := do
+  (← invEveryFile dir).foldlM (init := none) fun acc f => do
+    if acc.isSome then return acc
+    let n := f.fileName.getD ""
+    return if n.endsWith ".wizc" || n.endsWith ".wizr" then some f else none
+
 /-- A self-consistent manifest holding `entries` (and no region), with its root computed. -/
 def invManifest (binary : UInt64) (key : Cache.Key) (entries : Array Cache.ManifestEntry) :
     Cache.ModuleManifest :=
@@ -77,6 +85,12 @@ def invManifest (binary : UInt64) (key : Cache.Key) (entries : Array Cache.Manif
 
 /-- The `wiz` binary the suite builds. -/
 def invWiz : IO String := do pure (← IO.FS.realPath ".lake/build/bin/wiz").toString
+
+/-- Who is asking, for the calls that now have to say: a manifest's expected digest of the
+executable (`toolchain`) and target namespace (`targetTag`). U2 made these mandatory, so a
+caller cannot pass `""` and get the check skipped. -/
+def invToolchain : String := Smt.Sha256.hexFramed "wiz-toolchain-id-v1" ["a test toolchain"]
+def invTarget : String := Smt.Sha256.hexFramed "wiz-target-id-v1" ["a test target"]
 
 /-- A cold `elaborateCached` run into `cache` (warn, region cache on). -/
 def invCold (cache : System.FilePath) (src : String) (init : CommandState ZeroOneMany)
@@ -534,7 +548,7 @@ def cacheInvariantsGroup : Group where
         for (what, e) in bad do
           check (!e.valid binary) s!"{what}: the entry passed ManifestEntry.valid"
           let m := invManifest binary key #[e]
-          check (!m.valid key binary "" "") s!"{what}: the manifest passed ModuleManifest.valid"
+          check (!m.valid key binary invToolchain invTarget) s!"{what}: the manifest passed ModuleManifest.valid"
         -- (a loaded bad manifest poisons its key; nothing outside the layer is read)
         let m := invManifest binary key #[entry escapeFile "wizc"]
         IO.FS.createDirAll (cache / "manifest.d")
@@ -635,13 +649,14 @@ def cacheInvariantsGroup : Group where
           | throw (IO.userError "M's manifest does not parse")
         let man1 := { man with region := some ent }
         let man2 := { man1 with root := man1.rootOf }
-        check (man2.valid k binary "" rig) "the forged manifest is not self-consistent"
+        check (man2.valid k binary tag rig) "the forged manifest is not self-consistent"
         IO.FS.writeFile mf (man2.toSx.render ++ "\n")
         -- (a fresh store serves it: this is what a signature/key pin would have to stop)
         let warm ← invCold cache src init rig opts
         checkEq (some 3) (invNatValue? warm "x")
-        let c ← Cache.verifyLayer cache
+        let c ← Cache.verifyLayer cache binary tag rig man2.targetTag
         checkEq 0 c.mismatches
+        checkEq 0 c.foreign
         check (c.regions > 0) "the forged region was not scanned" },
     /- I12 (§1.4 option a) — poison is global per `Key.id`: a bad manifest in any searched
     layer hides that key in every layer, for both lookups (text and region), and for both
@@ -827,7 +842,108 @@ def cacheInvariantsGroup : Group where
         let opts : Cache.RegionOptions := { rig := "zero-one-many" }
         let storeR ← Cache.Store.layeredRegion (R := ZeroOneMany) none [ro] binary opts .warn
           "zero-one-many" none []
-        check (!(← storeR.seen k)) "layeredRegion's refused marker was seen" }
+        check (!(← storeR.seen k)) "layeredRegion's refused marker was seen" },
+    /- U2 (`elegance-audit-2026-11-23.md`) — the scan says who is asking. A layer written by
+    `wiz` verifies clean only under *that* binary's digest, *that* rig and *that* target; a
+    self-consistent manifest from any other is `foreign` and fails `wiz cache verify`. Before
+    this the scan compared the manifest with itself (toolchain `""`, rig `""`, and the
+    manifest's own `target-tag`), so it only ever checked file digests. -/
+    { name := "cache verify refuses a self-consistent layer from another toolchain, rig or target (U2)",
+      run := fun _ => do
+        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
+                          ("main.wiz", "import M\n#eval x\n")]
+        let cache ← IO.FS.createTempDir
+        let wiz ← invWiz
+        let cold ← IO.Process.output { cmd := wiz, cwd := some dir,
+          args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
+                    "--region-cache"] }
+        checkEq 0 cold.exitCode
+        checkEq "main.wiz:2:1: info: 2\n" cold.stdout
+        -- (the identities the layer was written with — what `wiz cache verify` asks with)
+        let binary ← Cache.binaryId (some cache)
+        let tag ← Cache.toolchainTag (some cache)
+        let rig := RigTag.tag (R := ZeroOneMany)
+        let targetTag := ({} : Toolchain).targetTag
+        let some mf ← manifestFor cache "M"
+          | throw (IO.userError "no manifest for M")
+        let some man := Cache.parseManifest (← IO.FS.readFile mf)
+          | throw (IO.userError "M's manifest does not parse")
+        checkEq tag man.toolchain
+        checkEq rig man.rig
+        checkEq targetTag man.targetTag
+        let scan (b : UInt64) (tc r t : String) := Cache.verifyLayer cache b tc r t
+        -- (control: its own identity is accepted, with no refusal counted)
+        let own ← scan binary tag rig targetTag
+        check (own.modules > 0 && own.mismatches == 0 && own.foreign == 0)
+          s!"the layer's own identity was refused: {repr own}"
+        -- (the file digests still matter: a flipped byte is a mismatch, not a refusal)
+        let some entryFile ← invFirstKeyedFile cache
+          | throw (IO.userError "no keyed file in the layer")
+        let before ← snapshot cache
+        let saved ← IO.FS.readBinFile entryFile
+        let _ ← flipByte entryFile
+        let bad ← scan binary tag rig targetTag
+        check (bad.mismatches > 0 && bad.foreign == 0) s!"a flipped byte was not a mismatch: {repr bad}"
+        -- (restored bytes only, so the identity cases below are not confused by the region's
+        -- separate `-region-repair` copy)
+        IO.FS.writeBinFile entryFile saved
+        checkEq before (← snapshot cache)
+        -- (each single difference is an identity refusal, not a byte problem)
+        let cases : List (String × UInt64 × String × String × String) :=
+          [("another toolchain", binary, invToolchain, rig, targetTag),
+           ("another rig", binary, tag, "another-rig", targetTag),
+           ("another target", binary, tag, rig, invTarget)]
+        for (what, b, tc, r, t) in cases do
+          let got ← scan b tc r t
+          check (got.foreign > 0 && got.mismatches == 0)
+            s!"{what}: not a foreign refusal: {repr got}"
+          check (got.modules == 0) s!"{what}: a foreign manifest was counted as a module: {repr got}"
+        -- (an empty expectation is not "no check": it matches nothing, so it refuses too)
+        for (what, tc, r) in [("an empty toolchain", "", rig), ("an empty rig", tag, "")] do
+          let got ← scan binary tc r targetTag
+          check (got.foreign > 0 && got.modules == 0)
+            s!"{what}: an empty expectation was silently skipped: {repr got}"
+        -- (`wiz cache verify` asks with the run's own identity, so its own layer passes ...)
+        let v ← IO.Process.output { cmd := wiz, args := #["cache", "verify", "--no-cache",
+          "--cache", cache.toString] }
+        checkEq 0 v.exitCode
+        check ((v.stdout.splitOn ", 0 foreign").length > 1) s!"no foreign field: {v.stdout}"
+        -- (... and a layer sealed by another toolchain is not sealed into the index)
+        let sealed ← IO.Process.output { cmd := wiz, args := #["cache", "manifest",
+          "--no-cache", "--cache", cache.toString] }
+        checkEq 0 sealed.exitCode
+        check (!((sealed.stdout.splitOn "foreign").length > 1)) s!"a foreign manifest was sealed: {sealed.stdout}" },
+    /- and the CLI refuses one, end to end: a layer copied after another toolchain wrote it is
+    a failure, not a clean report. The copy keeps every file's bytes, so only the identity
+    differs — which is exactly what the old scan could not see. -/
+    { name := "wiz cache verify fails on a layer whose toolchain tag is not this binary's", run := fun _ => do
+        let cache ← IO.FS.createTempDir
+        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
+                          ("main.wiz", "import M\n#eval x\n")]
+        let wiz ← invWiz
+        let cold ← IO.Process.output { cmd := wiz, cwd := some dir,
+          args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString] }
+        checkEq 0 cold.exitCode
+        checkEq 0 (← IO.Process.output { cmd := wiz,
+          args := #["cache", "verify", "--no-cache", "--cache", cache.toString] }).exitCode
+        let some mf ← manifestFor cache "M"
+          | throw (IO.userError "no manifest for M")
+        let text ← IO.FS.readFile mf
+        let some man := Cache.parseManifest text
+          | throw (IO.userError "M's manifest does not parse")
+        -- (rewrite the manifest for a different toolchain, then re-root it: every field is
+        -- self-consistent and every file digest still matches)
+        let other := invToolchain
+        check (other != man.toolchain) "the fixture toolchain is the layer's own"
+        let forged := { (man : Cache.ModuleManifest) with toolchain := other }
+        let forged := { forged with root := forged.rootOf }
+        IO.FS.writeFile mf (forged.toSx.render ++ "\n")
+        let v ← IO.Process.output { cmd := wiz,
+          args := #["cache", "verify", "--no-cache", "--cache", cache.toString] }
+        checkEq 1 v.exitCode
+        check ((v.stdout.splitOn ", 1 foreign").length > 1) s!"no refusal reported: {v.stdout}"
+        check ((v.stdout.splitOn ", 0 mismatched").length > 1)
+          s!"the refusal was reported as a byte mismatch, not an identity one: {v.stdout}" }
 
   ]
 

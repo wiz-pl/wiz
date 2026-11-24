@@ -737,14 +737,22 @@ def cacheVerifyCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     IO.eprintln "cache verify: no cache (--cache DIR, --cache-ro DIR)"
     return 2
   let mut bad := 0
+  -- (who is asking: a manifest written by another toolchain, for another rig or another
+  -- target is a refusal, not a byte mismatch — U2. `tc` here is the resolved toolchain,
+  -- with the `--target` entry's canonical name already in `backend`.)
+  let tag ← Cache.toolchainTag tc.cacheDir
+  let rig := RigTag.tag (R := ZeroOneMany)
+  let targetTag := tc.targetTag
   for dir in dirs do
-    let c ← Cache.verifyLayer dir
+    let c ← Cache.verifyLayer dir (← Cache.binaryId tc.cacheDir) tag rig targetTag
     let note := if tc.readCaches.any (·.toString == dir.toString) then
       " (read-only: a manifest is integrity, not authenticity)"
     else ""
     IO.println (s!"cache verify: {dir}: {c.modules} modules, {c.entries} entries, {c.regions} regions, " ++
-      s!"{c.mismatches} mismatched, {c.missing} missing, {c.expired} expired, {c.unmanifested} unmanifested" ++ note)
-    if c.mismatches + c.missing + c.expired > 0 || (requireManifest && c.unmanifested > 0) then bad := bad + 1
+      s!"{c.mismatches} mismatched, {c.missing} missing, {c.expired} expired, {c.foreign} foreign, " ++
+      s!"{c.unmanifested} unmanifested" ++ note)
+    if c.mismatches + c.missing + c.expired + c.foreign > 0 ||
+        (requireManifest && c.unmanifested > 0) then bad := bad + 1
   pure (if bad == 0 then 0 else 1)
 
 /-- `wiz cache manifest`: rebuild (or, for a read-only layer, report) the generation index
@@ -767,11 +775,15 @@ def cacheManifestCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   if dirs.isEmpty then
     IO.eprintln "cache manifest: no cache (--cache DIR, --cache-ro DIR)"
     return 2
+  let tag ← Cache.toolchainTag tc.cacheDir
+  let rig := RigTag.tag (R := ZeroOneMany)
   for dir in dirs do
     let write := some dir.toString == tc.cacheDir.map (·.toString)
-    let (mods, entries) ← Cache.sealLayer dir write validUntil
+    let (mods, entries, foreign) ← Cache.sealLayer dir (← Cache.binaryId tc.cacheDir) tag rig
+      tc.targetTag write validUntil
     let what := if write then "generation written" else "read-only"
-    IO.println s!"cache manifest: {dir}: {mods} modules, {entries} entries ({what})"
+    let skipped := if foreign == 0 then "" else s!", {foreign} foreign (another toolchain, rig or target: not sealed)"
+    IO.println s!"cache manifest: {dir}: {mods} modules, {entries} entries ({what}){skipped}"
   pure 0
 
 /-- Read the file a command names. A missing one is one diagnostic at `1:1` (the
