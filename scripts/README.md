@@ -142,7 +142,8 @@ reminder, never as a security or merge gate.
 | `GenSelfhost.lean` | writes the fixpoint inputs (`compiler.wiz`, `self.wiz`) into `$OUT` | `fixpoint.sh`, `bench/selfhost-build.sh` |
 | `GenSelfhostTables.lean` | the `genSelfhostTables` Lake target: regenerates `selfhost/Tables.wiz` from the grammar | `lakefile.lean` |
 | `gen-semantics-matrix.py` | regenerates `docs/semantics-matrix.md` and `Tests/Semantics/cells.tsv` from the stage rules | by hand (`docs/semantics-matrix.md`) |
-| `gen-legacy-names.py` | regenerates `legacy-names.tsv` (module, name, reason class, file, line) from the seven library/tool roots (`lib`, `scry/src`, `scry/gen`, `hdl/src`, `tower`, `web`, `selfhost`); `--check`, `--print-digest`, `--update-digest` | by hand (namespace compatibility baseline) |
+| `gen-legacy-names.py` | regenerates `legacy-names.tsv` (module, name, reason class, file, line) from the seven library/tool roots (`lib`, `scry/src`, `scry/gen`, `hdl/src`, `tower`, `web`, `selfhost`); `--self-test` (fixtures, no write), `--check` (the byte-level gate), `--print-digest`, `--update-digest` | by hand (namespace compatibility baseline) |
+| `wizdecls.py` | the one Wiz declaration scanner `check-names.py`, `gen-legacy-names.py` and `check-name-collisions.py` share (the comment/string blanker, the command parser, the namespace/section/mutual stack); `--self-test` | imported by those three |
 
 ## Wasm experiments
 

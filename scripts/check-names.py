@@ -543,6 +543,25 @@ def self_test() -> int:
             if code != 2:
                 failures.append(f"malformed ({label}): exited {code}, expected 2")
 
+    # 6b. The shared scan refuses a skipped file that git does not have in HEAD (the
+    #     `.gitignore` trap turned into a failure): a fixture missing from a clean
+    #     clone must not read as a passing skip.
+    try:
+        collect([FIXTURES / "devshell"], FIXTURES)
+    except OSError as exc:
+        failures.append(f"devshell: the fixture scan raised: {exc}")
+    # The skipped fixture is a tracked file of the repository (the `.gitignore`
+    # trap: an ignored fixture passed locally and was absent from CI), so asking
+    # `collect` for its own repository is clean; the opt-out must not change the
+    # scan either.
+    if not (FIXTURES / "devshell" / "grail.local.wiz").is_file():
+        failures.append("devshell: the skipped fixture is missing from the checkout")
+    probe = collect([FIXTURES / "devshell"], FIXTURES, expect_skipped=False)
+    if [Path(p).name for p in probe.files] != ["Thing.wiz"]:
+        failures.append(
+            f"devshell: expect_skipped=False changed the scan: {probe.files}"
+        )
+
     # 7. The digest covers names and reasons, not the review-only path and line.
     base_rows = [Row("Thing", "Other.f", "other-dotted", "dotted/Thing.wiz", 1)]
     moved = [Row("Thing", "Other.f", "other-dotted", "dotted/Thing.wiz", 99)]
