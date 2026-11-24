@@ -127,6 +127,11 @@ The baseline makes the `--quiet` run green today (13 entries); a stale or expire
 entry is still a failure.  A second, stricter job (recommended; no baseline, import
 graph only) is the truthful co-loadable check and is 0 today:
   python3 scripts/check-name-collisions.py --reachable --quiet
+
+The scanner is `scripts/wizdecls.py`, shared with `scripts/check-names.py` and
+`scripts/gen-legacy-names.py`.  Its policy here is the roots (deliberately
+narrower: lib, scry/src, hdl/src, selfhost) and the collision model above; the
+`global`/`migration`/`reachable` classes are this tool's own.
 """
 
 from __future__ import annotations
@@ -143,402 +148,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_BASELINE = REPO / ".github" / "name-collisions-baseline.json"
 
-DECL_KEYWORDS = (
-    "def",
-    "inductive",
-    "coinductive",
-    "structure",
-    "class",
-    "instance",
-    "axiom",
-    "extern",
-    "foreign_type",
-    "c_struct",
-    "glue",
-)
-# Forms that are not declarations but change the scope we are in.
-BLOCK_KEYWORDS = ("namespace", "section", "mutual")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wizdecls import Decl, Scan, collect  # noqa: E402  (see scripts/wizdecls.py)
 
-SKIP_DIRS = {".git", ".lake", "node_modules", "__pycache__", "build", "dist", "drafts"}
-
-MODIFIER_RE = re.compile(r"(private|sealed|local|partial)\b")
-KEYWORD_RE = re.compile(r"(%s)\b" % "|".join(DECL_KEYWORDS + BLOCK_KEYWORDS))
-NAME_RE = re.compile(r"([^\s:(\[\]]+)")
-NAMESPACE_RE = re.compile(r"namespace\s+(\S+)")
-SECTION_RE = re.compile(r"section\b(?:\s+\S+)?")
-END_RE = re.compile(r"end\b(?:\s+(\S+))?")
-OPEN_RE = re.compile(r"open\b")
-IMPORT_RE = re.compile(r"^import\b\s+(\S+)")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-
-
-@dataclass(frozen=True)
-class Decl:
-    """One declaration of a source name."""
-
-    keyword: str
-    source: str  # exactly as written: `x`, `Scry.x`, `__root__.x`
-    module: str  # module name relative to its --root
-    namespace: str  # explicit `namespace` path, "" at top level
-    path: str  # display path
-    rel: str  # repository-relative path (the baseline's identity)
-    line: int
-    private: bool
-    local: bool
-    rooted: bool = False  # inside `namespace __root__`: an explicitly global name
-
-    @property
-    def escaped(self) -> bool:
-        return self.source.startswith("__root__.")
-
-    @property
-    def explicit_root(self) -> bool:
-        """Written global: a `__root__.` name, or a `namespace __root__` body."""
-        return self.escaped or self.rooted
-
-    @property
-    def bare(self) -> str:
-        return self.source[len("__root__.") :] if self.escaped else self.source
-
-    @property
-    def scope(self) -> str:
-        """The effective *today* scope: explicit namespace, or the module if local."""
-        if self.escaped:
-            return ""
-        if self.private or self.local:
-            suffix = ("." + self.namespace) if self.namespace else ""
-            return "module-local:" + self.module + suffix
-        return self.namespace
-
-    @property
-    def key(self) -> tuple[str, str]:
-        return (self.scope, self.bare)
-
-    @property
-    def migration(self) -> bool:
-        """A dotted name that the module prefix would re-prefix."""
-        return not self.explicit_root and "." in self.source
-
-    @property
-    def future_name(self) -> str:
-        if self.explicit_root:
-            return (self.namespace + "." + self.source) if self.namespace else self.source
-        prefix = self.module + (("." + self.namespace) if self.namespace else "")
-        return prefix + "." + self.source
-
-
-def blank_comments_and_strings(text: str) -> str:
-    """Replace comments and double-quoted strings with spaces, keeping newlines.
-
-    Line numbers therefore stay those of the original file.
-    """
-    out = list(text)
-    n = len(text)
-
-    def wipe(a: int, b: int) -> None:
-        for k in range(a, min(b, n)):
-            if out[k] != "\n":
-                out[k] = " "
-
-    i = 0
-    while i < n:
-        c = text[i]
-        if text.startswith("--", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            wipe(i, j)
-            i = j
-        elif text.startswith("/-", i):
-            depth = 0
-            j = i
-            while j < n:
-                if text.startswith("/-", j):
-                    depth += 1
-                    j += 2
-                elif text.startswith("-/", j):
-                    depth -= 1
-                    j += 2
-                    if depth == 0:
-                        break
-                else:
-                    j += 1
-            wipe(i, j)
-            i = j
-        elif c == '"':
-            j = i + 1
-            while j < n:
-                if text[j] == "\\":
-                    j += 2
-                    continue
-                if text[j] == '"':
-                    j += 1
-                    break
-                j += 1
-            wipe(i, j)
-            i = j
-        else:
-            i += 1
-    return "".join(out)
-
-
-def skip_space(line: str, pos: int) -> int:
-    while pos < len(line) and line[pos] in " \t":
-        pos += 1
-    return pos
-
-
-def skip_balanced(line: str, pos: int, open_ch: str = "(", close_ch: str = ")") -> int:
-    """`line[pos]` is `open_ch`; return the index after its matching `close_ch`."""
-    depth = 0
-    while pos < len(line):
-        if line[pos] == open_ch:
-            depth += 1
-        elif line[pos] == close_ch:
-            depth -= 1
-            if depth == 0:
-                return pos + 1
-        pos += 1
-    return len(line)
-
-
-def consume_modifiers(line: str) -> tuple[int, bool, bool]:
-    """Skip leading modifiers; return (end position, saw `private`, saw `local`)."""
-    pos = 0
-    private = False
-    local = False
-    while True:
-        pos = skip_space(line, pos)
-        m = MODIFIER_RE.match(line, pos)
-        if not m:
-            return pos, private, local
-        if m.group(1) == "private":
-            private = True
-        elif m.group(1) == "local":
-            local = True
-        pos = m.end()
-        if m.group(1) == "partial":
-            j = skip_space(line, pos)
-            if j < len(line) and line[j] == "(":
-                pos = skip_balanced(line, j)
-            else:
-                pos = j
-        pos = skip_space(line, pos)
-        # A modifier must be followed by another modifier or a command keyword.
-        nxt = KEYWORD_RE.match(line, pos)
-        if nxt:
-            return pos, private, local
-
-
-def first_name(rest: str) -> str | None:
-    """The first source-name token of a declaration's remainder."""
-    m = NAME_RE.match(rest.lstrip())
-    if not m:
-        return None
-    name = m.group(1)
-    # `def f.{u}` writes universe parameters directly after the name.
-    name = name.split(".{", 1)[0]
-    return name or None
-
-
-def parse_decl(line: str) -> tuple[str, str | None, bool, bool] | None:
-    """Parse a top-level command line.
-
-    Returns `(keyword, name, private, local)` for a declaration, `(block, name,
-    private, local)` for `namespace`/`section`/`mutual`, `("end", name, False,
-    False)` for `end`, and `("open", None, False, False)` for `open`.  `None` means
-    no command starts here.
-    """
-    if not line or line[0] in " \t":
-        return None
-
-    # Blocks and directives are not declarations; handle them before modifiers.
-    m = END_RE.match(line)
-    if m:
-        return ("end", m.group(1), False, False)
-    m = NAMESPACE_RE.match(line)
-    if m:
-        return ("namespace", m.group(1), False, False)
-    if SECTION_RE.match(line):
-        return ("section", None, False, False)
-    if OPEN_RE.match(line):
-        return ("open", None, False, False)
-
-    pos, private, local = consume_modifiers(line)
-    m = KEYWORD_RE.match(line, pos)
-    if not m:
-        return None
-    keyword = m.group(1)
-    rest = line[m.end() :]
-
-    if keyword in BLOCK_KEYWORDS:
-        return (keyword, None, private, local)
-
-    if keyword == "instance":
-        # `instance [(priority := n)] [name] binders : T`
-        pos2 = skip_space(rest, 0)
-        if pos2 < len(rest) and rest[pos2] == "(":
-            pos2 = skip_space(rest, skip_balanced(rest, pos2))
-        if pos2 >= len(rest) or rest[pos2] in ":[({":
-            return ("instance", None, private, local)  # anonymous, no source name
-        return ("instance", first_name(rest[pos2:]), private, local)
-
-    if keyword in ("extern", "c_struct"):
-        # `extern "sym" [(header := "h")] name : T`
-        # `c_struct ["struct t"] [(header := "h")] T where ...`
-        # Strings were blanked to spaces, so only the optional (...) remains.
-        pos2 = skip_space(rest, 0)
-        if pos2 < len(rest) and rest[pos2] == "(":
-            pos2 = skip_space(rest, skip_balanced(rest, pos2))
-        return (keyword, first_name(rest[pos2:]), private, local)
-
-    return (keyword, first_name(rest), private, local)
-
-
-def scan_file(path: Path, module: str, display: str, rel: str) -> tuple[list[Decl], list[str]]:
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError) as exc:
-        print(f"check-name-collisions: cannot read {display}: {exc}", file=sys.stderr)
-        raise SystemExit(2)
-    lines = blank_comments_and_strings(text).splitlines()
-
-    # Stack of ("namespace"|"section"|"mutual", name, private, rooted).  A namespace
-    # name may be dotted; `namespace A.B` pushes the two components as one name and joins
-    # them into the namespace path.  A `__root__` component is the absolute root: it
-    # contributes nothing to the path, and the block is explicitly global (13v).
-    # `private` on a `mutual` block applies to its members.
-    stack: list[tuple[str, str | None, bool, bool]] = []
-    decls: list[Decl] = []
-    imports: list[str] = []
-
-    def ns_component(name: str) -> str:
-        if name == "__root__":
-            return ""
-        if name.startswith("__root__."):
-            return name[len("__root__.") :]
-        return name
-
-    def namespace_path() -> str:
-        parts: list[str] = []
-        for kind, name, _, _ in stack:
-            if kind == "namespace" and name:
-                part = ns_component(name)
-                if part:
-                    parts.append(part)
-        return ".".join(parts)
-
-    def enclosing_rooted() -> bool:
-        return any(rooted for _, _, _, rooted in stack)
-
-    for lineno, line in enumerate(lines, start=1):
-        m = IMPORT_RE.match(line)
-        if m:
-            imports.append(m.group(1))
-
-        parsed = parse_decl(line)
-        if parsed is None:
-            continue
-        kind, name, private, local = parsed
-
-        if kind == "end":
-            if not stack:
-                continue
-            if name:
-                # `end __root__` closes a `namespace __root__` block; otherwise `end Foo`
-                # closes the nearest matching namespace if there is one, else the
-                # innermost block.
-                if name == "__root__" and stack[-1][0] == "namespace" and ns_component(stack[-1][1] or "") == "":
-                    stack.pop()
-                    continue
-                for index in range(len(stack) - 1, -1, -1):
-                    if stack[index][0] == "namespace" and stack[index][1] == name:
-                        del stack[index:]
-                        break
-                else:
-                    stack.pop()
-            else:
-                stack.pop()
-            continue
-
-        if kind == "open":
-            continue
-
-        if kind in ("namespace", "section", "mutual"):
-            if kind == "namespace" and name:
-                rooted = enclosing_rooted() or name == "__root__" or name.startswith("__root__.")
-            else:
-                rooted = enclosing_rooted()
-            stack.append((kind, name if kind == "namespace" else None, private, rooted))
-            continue
-
-        if name is None or name == "_":
-            continue
-        # `private mutual ... end` makes every member private to the module.
-        in_private_mutual = any(
-            block_kind == "mutual" and block_private
-            for block_kind, _, block_private, _ in stack
-        )
-        private = private or in_private_mutual
-        decls.append(
-            Decl(
-                keyword=kind,
-                source=name,
-                module=module,
-                namespace=namespace_path(),
-                path=display,
-                rel=rel,
-                line=lineno,
-                private=private,
-                local=local,
-                rooted=enclosing_rooted(),
-            )
-        )
-
-    return decls, imports
-
-
-@dataclass
-class Scan:
-    """Everything one run needs: declarations plus the import graph's raw material."""
-
-    decls: list[Decl]
-    files: list[str]  # repository-relative paths
-    imports: dict[str, list[str]]  # rel -> imported module names
-    modules: dict[str, list[str]]  # module name -> rels (a name may repeat across roots)
-
-
-def collect(roots: list[Path], repo: Path) -> Scan:
-    repo = repo.resolve()
-    scan = Scan(decls=[], files=[], imports={}, modules={})
-    seen: set[Path] = set()
-
-    for root in roots:
-        root = root.resolve()
-        for hit in sorted(root.rglob("*.wiz")):
-            if any(part in SKIP_DIRS for part in hit.relative_to(root).parts):
-                continue
-            resolved = hit.resolve()
-            if resolved in seen:
-                continue
-            seen.add(resolved)
-
-            module = ".".join(hit.relative_to(root).with_suffix("").parts)
-            try:
-                rel = resolved.relative_to(repo).as_posix()
-            except ValueError:
-                rel = resolved.as_posix()
-            try:
-                display = str(hit.relative_to(Path.cwd()))
-            except ValueError:
-                display = str(hit)
-
-            decls, imports = scan_file(hit, module, display, rel)
-            scan.decls.extend(decls)
-            scan.files.append(rel)
-            scan.imports[rel] = imports
-            scan.modules.setdefault(module, []).append(rel)
-
-    return scan
 
 
 def group_collisions(decls: list[Decl]) -> dict[tuple[str, str], list[Decl]]:
@@ -594,7 +207,7 @@ def reachable_collisions(
         keep: set[Decl] = set()
         for index, left in enumerate(found):
             for right in found[index + 1 :]:
-                if importers.get(left.rel, {left.rel}) & importers.get(right.rel, {right.rel}):
+                if importers.get(left.path, {left.path}) & importers.get(right.path, {right.path}):
                     keep.add(left)
                     keep.add(right)
         if len(keep) >= 2:
@@ -718,7 +331,7 @@ def apply_baseline(
     """
     current: dict[tuple[str, str, tuple[str, ...]], list[Decl]] = {}
     for (scope, name), found in collisions.items():
-        modules = tuple(sorted({decl.rel for decl in found}))
+        modules = tuple(sorted({decl.path for decl in found}))
         current[(scope, name, modules)] = found
 
     scanned = set(scan.files)
@@ -853,7 +466,7 @@ def report(
 
     shown = failing if (quiet or reachable) else collisions
     for key, found in sorted(shown.items(), key=lambda kv: kv[0]):
-        modules = tuple(sorted({decl.rel for decl in found}))
+        modules = tuple(sorted({decl.path for decl in found}))
         entry = find_entry(baseline_entries or [], (key[0], key[1], modules))
         print_group(key, found, co_keys, entry)
 
@@ -937,6 +550,11 @@ SELF_TEST_CASES: tuple[
     ("namespace", {("A", "x"): 2}, {("A", "x"): 2}, 0),
     # Clean, and a private name in two modules is not a collision.
     ("clean", {}, {}, 0),
+    # The dev shell's `grail.local.wiz` is not a module: `shared` in `Mod.wiz` has
+    # no collision partner, `devOnly` is not a declaration, and the dotted name in
+    # the generated file is not a migration.  If the skip regressed this would be
+    # {("", "shared"): 2} with 1 migration.
+    ("devshell", {}, {}, 0),
     # x and y share the importer `all`; p imports q; z is independent.
     (
         "reachable",
@@ -1041,6 +659,29 @@ def baseline_self_test() -> list[str]:
     return failures
 
 
+def collect_self_test() -> list[str]:
+    """The scanner's root contract: a missing `--root` is an error, not a silent 0."""
+    failures: list[str] = []
+    missing = FIXTURES / "no-such-root"
+    try:
+        collect([missing], FIXTURES)
+    except OSError:
+        pass
+    else:
+        failures.append(
+            "collect: a nonexistent --root returned silently instead of raising OSError"
+        )
+    # A file root is not a directory either.
+    not_a_dir = FIXTURES / "collide" / "a.wiz"
+    try:
+        collect([not_a_dir], FIXTURES)
+    except OSError:
+        pass
+    else:
+        failures.append("collect: a file --root returned silently instead of raising OSError")
+    return failures
+
+
 def self_test() -> int:
     failures: list[str] = []
     for case_name, expected_project, expected_reachable, expected_migrations in SELF_TEST_CASES:
@@ -1063,6 +704,7 @@ def self_test() -> int:
                 f"got {migrations}"
             )
     failures.extend(baseline_self_test())
+    failures.extend(collect_self_test())
     # The repository's own baseline must load (owners, reasons, future expiry).
     try:
         real = load_baseline(DEFAULT_BASELINE)
@@ -1078,7 +720,8 @@ def self_test() -> int:
     print(
         f"check-name-collisions self-test: ok ({len(SELF_TEST_CASES)} fixtures: "
         "colliding pair, __root__ escape, dotted migration, mutual block, namespace body, "
-        "reachable import graph, clean; baseline valid/stale/expired/malformed)"
+        "reachable import graph, clean, dev-shell file skipped; "
+        "baseline valid/stale/expired/malformed; collect rejects a bad root)"
     )
     return 0
 
