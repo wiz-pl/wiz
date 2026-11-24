@@ -28,15 +28,25 @@
 , ...
 }:
 let
-  # `flake.nix` is an attribute set whose `outputs` is the function.  It is asked which
-  # arguments it takes: a checkout whose flake.nix predates the `epoch` argument (an
-  # older commit with `--keep-flake`) is called without it instead of failing.
+  # `flake.nix` is an attribute set whose `outputs` is the function.  The epoch is
+  # always passed: this branch's `flake.nix` reads it from `args`, and a checkout that
+  # predates the argument (`--keep-flake`) throws on it -- caught below, and reported as
+  # `__epoch = false`, which the selector treats as "cannot be pinned, so this is not a
+  # selection", never as a comparison of two clocks.
+  #
+  # (`builtins.functionArgs` cannot be asked: on `{ … }@args` it lists only the closed
+  # names, so it says `epoch` is absent even where the flake reads it.)
   flakeOutputs = import (flake + "/flake.nix");
-  declaresEpoch = (builtins.functionArgs flakeOutputs.outputs).epoch or false;
-  pinned = flakeOutputs.outputs
-    ({ self = flake; nixpkgs = flake.inputs.nixpkgs; } // (if declaresEpoch then { inherit epoch; } else { }));
-  pkgs = pinned.packages.${system};
-  lib = pinned.lib.${system};
+  attempt = builtins.tryEval
+    (flakeOutputs.outputs { self = flake; nixpkgs = flake.inputs.nixpkgs; inherit epoch; });
+  pinned = if attempt.success then attempt.value else { };
+  pinned_ok = attempt.success;
+  # A side that could not be pinned still needs a package set to be evaluated against
+  # (its drvPaths are reported, they are just not comparable).  That is the flake's own
+  # outputs, read the ordinary way.
+  fallback = if pinned_ok then pinned else flake;
+  pkgs = fallback.packages.${system};
+  lib = fallback.lib.${system};
 
   # The derivations of a package set, without nixpkgs: `builtins` has no filterAttrs,
   # and the flake's own nixpkgs is not an output.  `packages` also holds functions
@@ -51,11 +61,13 @@ let
   # The one place CI writes the two `lib.*With` calls (ci.yml lines ~594 and ~846).
   seeded = { wiz = pkgs.wiz; tests = pkgs.tests; };
 in
-  # `__epoch` is a string (not a derivation: the selector's filter and its `build` both
-  # skip it).  It says which commit time the packages above were really built with, so
-  # the selector can prove the pin arrived instead of presenting "every drvPath differs"
-  # as a filter that works.
-  { __epoch = epoch; } // derivations pkgs // {
+  # `__epoch`: the commit time the packages above were *really* built with -- `false`
+  # when this checkout's flake.nix takes no `epoch`, because then the pin above could
+  # not arrive and the packages were built at the flake's own clock.  A string is not a
+  # derivation, so the selector's filter and its `build` both skip it; the selector
+  # compares it to the epoch it asked for and refuses to call the result a selection
+  # when they differ (fail closed).
+  { __epoch = if pinned_ok then epoch else false; } // derivations pkgs // {
     # `nix build (…lib."$sys".selfhostWith { wiz = …; tests = …; }).compiler`
     "lib-selfhostWith-compiler" = (lib.selfhostWith seeded).compiler;
     "lib-selfhostWith-checker" = (lib.selfhostWith seeded).checker;

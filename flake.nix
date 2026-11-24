@@ -27,19 +27,17 @@
   #
   # It has to be the LAST argument: any argument before the inputs is read as a flake
   # input (`flake:epoch` would have to be locked, and a plain `getFlake "…?epoch=N"`
-  # fails on it), so there is one, and `revision` (the commit itself) needs no second
-  # pin.  It is a `? default`, not a strict argument, so a flake that predates it (an
-  # older commit in a comparison) simply ignores it.
+  # fails on it).  It is optional, so nothing that evaluates this flake today changes,
+  # and `revision` (the commit itself) needs no second pin.
+  # `epoch` is read from `args`, never written as a pattern default: a `?` default in
+  # the pattern is lazy, and Nix reads a lazy default as a flake input (`cannot find
+  # flake 'flake:self'`).  `args.epoch or …` is strict and optional at once.
   outputs = { self, nixpkgs, ... }@args:
     let
       revision = self.rev or self.dirtyRev or "unknown";
-      # The commit time every package is built with: this flake's own by default, and
-      # whatever `import ./flake.nix { inherit epoch; }` passes for a comparison.  It
-      # is read from `args` because a default in the argument pattern (`epoch ?
-      # toString self.lastModified`) is a *lazy* pattern, and then Nix reads the
-      # default as a flake input (`flake:self`) -- the same trap as a non-final
-      # argument.  `...` keeps the argument optional, so a checkout that predates it
-      # and a caller that does not pass it both work.
+      # `epoch` is read once here as a Nix string, so a caller can pin it.  The
+      # release's shell snippets carry their own `epoch` variable (passed on the
+      # command line below), written `''${epoch}` so Nix does not interpolate it.
       epoch = args.epoch or toString self.lastModified;
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -1177,7 +1175,7 @@ EOF
               # Package in buildPhase: stdenv runs checkPhase before installPhase, and
               # the check compares the packaged archive.
               mkdir -p package
-              RELEASE_SOURCE_DATE_EPOCH=${epoch} SOURCE_DATE_EPOCH=${epoch} \
+              RELEASE_SOURCE_DATE_EPOCH=''${epoch} SOURCE_DATE_EPOCH=''${epoch} \
                 sh ${./scripts}/release-tarball.sh \
                   "package/wiz-${releaseArch}-linux.tar.gz" bin "${revision}" "" \
                   ${wiz-web} ${releaseSrc} "$PWD/release-libs"
@@ -1191,7 +1189,7 @@ EOF
               done
               cp -R ${nixpkgs}/pkgs/development/compilers/gcc gcc-source/nixpkgs-gcc
               echo ${nixpkgs.rev} > gcc-source/NIXPKGS_REVISION
-              tar --sort=name --mtime=@${epoch} --owner=0 --group=0 \
+              tar --sort=name --mtime=@''${epoch} --owner=0 --group=0 \
                 --numeric-owner -cf - -C gcc-source . | gzip -n \
                 > package/gcc-16.2.0-nixpkgs-source.tar.gz
               ( cd package && sha256sum gcc-16.2.0-nixpkgs-source.tar.gz \
@@ -1219,12 +1217,12 @@ EOF
               done
               ( umask 022; HOME=$PWD/repro/a/home TMPDIR=$PWD/repro/a/tmp \
                   LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1111111111 \
-                  RELEASE_SOURCE_DATE_EPOCH=${epoch} \
+                  RELEASE_SOURCE_DATE_EPOCH=''${epoch} \
                   sh ${./scripts}/release-tarball.sh repro/a/out/$name.tar.gz \
                     repro/a/bin "${revision}" "" ${wiz-web} ${releaseSrc} "$PWD/release-libs" )
               ( umask 077; HOME=$PWD/repro/b/home TMPDIR=$PWD/repro/b/tmp \
                   LC_ALL=C.UTF-8 TZ=Asia/Tokyo SOURCE_DATE_EPOCH=1700000000 \
-                  RELEASE_SOURCE_DATE_EPOCH=${epoch} \
+                  RELEASE_SOURCE_DATE_EPOCH=''${epoch} \
                   sh ${./scripts}/release-tarball.sh repro/b/out/$name.tar.gz \
                     repro/b/bin "${revision}" "" ${wiz-web} ${releaseSrc} "$PWD/release-libs" )
               cmp repro/a/out/$name.tar.gz repro/b/out/$name.tar.gz
@@ -1239,7 +1237,7 @@ EOF
               done
               cp -R ${nixpkgs}/pkgs/development/compilers/gcc repro/gcc-source/nixpkgs-gcc
               echo ${nixpkgs.rev} > repro/gcc-source/NIXPKGS_REVISION
-              tar --sort=name --mtime=@${epoch} --owner=0 --group=0 \
+              tar --sort=name --mtime=@''${epoch} --owner=0 --group=0 \
                 --numeric-owner -cf - -C repro/gcc-source . | gzip -n \
                 > repro/gcc-source.tar.gz
               cmp package/gcc-16.2.0-nixpkgs-source.tar.gz repro/gcc-source.tar.gz
@@ -1269,7 +1267,7 @@ EOF
             } ''
               mkdir -p $out
               python3 ${./scripts}/source-tarball.py --root ${./.} --mode tree \
-                --out $out --revision ${lib.escapeShellArg revision} --epoch ${epoch}
+                --out $out --revision ${lib.escapeShellArg revision} --epoch ''${epoch}
             '';
 
           # The Neovim plugin (editors/nvim, docs/stages/11-tooling.md 11p), without its tests.
