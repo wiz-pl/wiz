@@ -1873,42 +1873,56 @@ scripts/touched-derivations.sh origin/integration/train13 --select-only   # seco
 scripts/touched-derivations.sh origin/integration/train13                 # from a clean tree at HEAD
 ```
 
-It compares `drvPath` at BASE and HEAD (both evaluated as committed trees, in throwaway
-worktrees) and selects every attribute whose derivation differs, is new, or **fails to
-evaluate at HEAD** -- an eval failure is the finding; then it builds each selected one,
-smallest closure first, through `heavy`, one `heavy:nix-build:<attr>` record per build.
-Evaluation only proves selection: the build is what catches a `buildPhase` bug or a
-missing runtime flag.
+It compares `drvPath` at BASE and HEAD (each a `git archive` of its commit, so both are
+committed trees and clean) and selects every attribute whose derivation differs, is new,
+or **fails to evaluate at HEAD** -- an eval failure is the finding; then it builds each
+selected one, smallest closure first, through `heavy`, one `heavy:nix-build:<attr>`
+record per build. Evaluation only proves selection: the build is what catches a
+`buildPhase` bug or a missing runtime flag.
 
 #### The drvPath selector vs the clock
 
 `flake.nix` puts the flake's own commit into every package: `revision` in each REVISION
 file and the documentation's `sourceUrl`, the commit time (`epoch`) in the release's
 mtimes and archive metadata. That is what makes an artifact say which commit it is. It
-also makes *every* drvPath different between any two commits, so a selector keyed on
-drvPath selected everything -- measured on this branch: 32 of 36 attributes for a
-one-directory commit, and 33 for another (`tree-sitter-c-sharp`, a pinned fetch, was the
-one attribute the clock does not reach).
+also made *every* drvPath different between any two commits, so a selector keyed on
+drvPath selected everything -- 32 of 36 attributes on its first real run, and only
+`tree-sitter-c-sharp` (a pinned fetch) survived.
 
-The flake's identity is now read into `let` bindings at the top of `outputs`
-(`flakeRev`, `epoch`), and nothing a normal build produces changes because of it:
-measured on a clean checkout, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and
-`lib.selfhostWith.compiler` were byte-identical before and after.
+Two things make a comparison mean "the source changed":
 
-One commit time is still not *enough* on its own. A comparison has to evaluate both
-sides through a single identity, and a dirty worktree has no identity to share: the
-selector copies its `ci-shaped.nix` into each side, the two copies have different hashes,
-and `release-*` read that hash through their source fileset -- so a comparison that is
-pinned to one epoch still reports `release-*` as changed for the copy, not for the
-commit. `--epoch=N` is the switch for a comparison whose two sides are committed with the
-same identity; the selector's default stays each side's own clock, which is exact and
-never wrong, just not selective.
+* **the epoch is an argument of `outputs`**, `{ self, nixpkgs, ... }@args` with
+  `epoch = args.epoch or toString self.lastModified`. The `...@args` spelling is not
+  decoration: a default *in the argument pattern* (`epoch ? …`) is lazy, and Nix reads a
+  lazy default as a flake input (`cannot find flake 'flake:self'`), and a second
+  argument fails the same way. Optional, strict, one value.
+* **the selector passes one epoch to both sides**: HEAD's commit time (`%ct`, what
+  `scripts/release-tarball.sh` calls the epoch), or `--epoch=N`. Both sides get this
+  worktree's `touched-plan.nix` and `flake.lock` (and `flake.nix`, unless
+  `--keep-flake`), so the compared commit supplies sources and not the tool that
+  measures them.
 
-So what the selector is worth today is the half the night's reds needed: the `lib.*` call
-that does not evaluate at all (three of the five) is caught in seconds even when every
-drvPath differs, and the build of what it selects is what catches a `buildPhase` bug or a
-missing runtime flag. Selective-by-drvPath needs one more step (a comparison whose two
-sides share an identity); it is a flake-level decision, not a selector flag.
+Nothing a normal build produces changes: on a clean checkout at the commit that added
+the argument, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and
+`lib.selfhostWith.compiler` were byte-identical, and same tree + same epoch gives the
+identical 36-attribute map.
+
+What that selects, measured:
+
+| diff | selected of 36 |
+|---|---|
+| docs only (`docs/building.md`) | `docs-lib`, `docs-site`, `pages`, `release-tarball`, `source-tarball` |
+| `Main.lean`, `Wiz/`, `Tests/` | 33 -- `wiz` and `docs-site` are inputs of nearly everything |
+
+The second row is the dependency graph, not the clock: `pages` composes `wiz`, `scry`
+and `docs-site`, so a change to the compiler is a change to it.
+
+**Fail closed.** `touched-plan.nix` reports `__epoch`, the commit time the packages were
+really built with, and the selector refuses to report a selection when a side says
+anything else: "selected everything" is then a statement about the clock, never a filter
+presented as having worked. The same refusal covers a flake that predates the argument
+(the selector asks `builtins.functionArgs` before passing it, so such a side is called
+without it rather than failing -- and is then reported, not trusted).
 
 ### Golden diffs
 
