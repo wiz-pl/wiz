@@ -182,8 +182,8 @@ def charsOf (s : String) : List Char := match s with
 def ch (n : Nat) : Char := Char.mk n
 def strEqC (c : Char) (n : Nat) : Bool := Nat.beq (Char.code c) n
 
--- (the compiler source has no `List.map`: the Prelude's is in `preludeText`, for the
--- programs it compiles)
+-- (the compiler source has no `List.map`: the Prelude's is for the programs it
+-- compiles, not for the compiler itself)
 def mapS (f : String → String) : List String → List String
   | .nil => .nil
   | .cons s rest => .cons (f s) (mapS f rest)
@@ -3083,7 +3083,7 @@ def lspHasChanges (o : Option J) : Bool := match o with
 -- ## The session
 
 -- elaborate the document and publish its diagnostics (`check`'s, on the buffer)
-def lspCheck (st : LspState) (doc : LspDoc) : IO LspState := do
+def lspCheck (sysArgs : List String) (st : LspState) (doc : LspDoc) : IO LspState := do
   hs ← moduleHeaderTexts doc.text;
   let roots := List.cons (lspDir doc.path) st.roots;
   tab ← moduleRootSourcesAs cats tokens roots "Main" doc.path doc.text;
@@ -3104,7 +3104,7 @@ def lspCheck (st : LspState) (doc : LspDoc) : IO LspState := do
     | .false => IO.pure ();
   IO.pure (LspState.mk (lspPut st.docs doc) st.roots st.elaborated session st.closed)
 
-def lspDidOpen (st : LspState) (msg : J) : IO LspState := do
+def lspDidOpen (sysArgs : List String) (st : LspState) (msg : J) : IO LspState := do
   let td := jAt msg (.cons "params" (.cons "textDocument" .nil));
   let uri := jStrOf (jGet td "uri");
   let text := jStrOf (jGet td "text");
@@ -3113,9 +3113,9 @@ def lspDidOpen (st : LspState) (msg : J) : IO LspState := do
   | .true => IO.pure st
   | .false => do
     let doc := LspDoc.mk uri (lspUriPath uri) text version (.nil : List LspEntry);
-    lspCheck (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
+    lspCheck sysArgs (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
 
-def lspDidChange (st : LspState) (msg : J) : IO LspState := do
+def lspDidChange (sysArgs : List String) (st : LspState) (msg : J) : IO LspState := do
   let td := jAt msg (.cons "params" (.cons "textDocument" .nil));
   let uri := jStrOf (jGet td "uri");
   let version := jNatOf (jGet td "version");
@@ -3125,7 +3125,7 @@ def lspDidChange (st : LspState) (msg : J) : IO LspState := do
   | .false => IO.pure st
   | .true => do
     let doc := LspDoc.mk uri (lspUriPath uri) (lspChangesText changes) version (.nil : List LspEntry);
-    lspCheck (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
+    lspCheck sysArgs (LspState.mk (lspPut st.docs doc) st.roots st.elaborated st.session st.closed) doc
 
 def lspIsDocMethod (method : String) : Bool :=
   Bool.or (strEq method "textDocument/hover")
@@ -3193,11 +3193,11 @@ def lspRequest (st : LspState) (id : J) (method : String) (msg : J) : IO LspStat
             lspSend (lspError id "-32601" (String.append "the self-hosted server has no " method));
             IO.pure st
 
-def lspNotify (st : LspState) (method : String) (msg : J) : IO LspState :=
+def lspNotify (sysArgs : List String) (st : LspState) (method : String) (msg : J) : IO LspState :=
   match strEq method "textDocument/didOpen" with
-  | .true => lspDidOpen st msg
+  | .true => lspDidOpen sysArgs st msg
   | .false => match strEq method "textDocument/didChange" with
-    | .true => lspDidChange st msg
+    | .true => lspDidChange sysArgs st msg
     | .false => match strEq method "textDocument/didClose" with
       | .true => do
         let uri := jStrOf (jAt msg (.cons "params" (.cons "textDocument" (.cons "uri" .nil))));
@@ -3206,30 +3206,31 @@ def lspNotify (st : LspState) (method : String) (msg : J) : IO LspState :=
         | .true => IO.pure (LspState.mk st.docs st.roots st.elaborated st.session .true)
         | .false => IO.pure st
 
-def lspHandle (st : LspState) (msg : J) : IO LspState :=
+def lspHandle (sysArgs : List String) (st : LspState) (msg : J) : IO LspState :=
   let method := jStrOf (jGet (.some msg) "method");
   match jGet (.some msg) "id" with
   | .some id => lspRequest st id method msg
-  | .none => lspNotify st method msg
+  | .none => lspNotify sysArgs st method msg
+
 
 def lspStart : LspState :=
   LspState.mk (.nil : List LspDoc) (.nil : List String) .false 0 .false
 
-partial def lspLoop (st : LspState) : IO Unit := do
+partial def lspLoop (sysArgs : List String) (st : LspState) : IO Unit := do
   mopt ← lspMessage;
   match mopt with
   | .none => IO.pure ()
   | .some body => match jValue (charsOf body) with
     | .none => do
       lspSend (lspError .jnull "-32700" "parse error");
-      lspLoop st
+      lspLoop sysArgs st
     | .some (.mk msg _) => do
-      st' ← lspHandle st msg;
+      st' ← lspHandle sysArgs st msg;
       match st'.closed with
       | .true => IO.pure ()
-      | .false => lspLoop st'
+      | .false => lspLoop sysArgs st'
 
-def lspCmd : IO Unit := lspLoop lspStart
+def lspCmd (args : List String) : IO Unit := lspLoop args lspStart
 
 -- ------------------------------------------------------------------------------------
 -- dispatch
@@ -3381,7 +3382,7 @@ def dispatch : List String → IO Unit
                           | .true => match lead with
                             | .cons f _ => usageError (String.append "unknown flag: " f)
                             | .nil => match rest3 with
-                              | .nil => lspCmd
+                              | .nil => lspCmd (.nil : List String)
                               | .cons x _ => match strStarts "-" x with
                                 | .true => usageError (String.append "unknown flag: " x)
                                 | .false => usageError (String.append "unknown command: " (argv (.cons "lsp" rest3)))

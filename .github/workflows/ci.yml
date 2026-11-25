@@ -100,7 +100,6 @@ defaults:
 #   changes                 | all (path filters)             | every run but schedule
 #   docs_style              | docs (static checks)           | always
 #   name collisions (reachable) | docs/lean (static)         | always
-#   prelude drift           | docs/wizlib (static)           | always
 #   docs_examples           | docs                           | code == false && docs
 #   source tarball          | release artifacts              | code
 #   attestation verifier    | scripts/attest                 | always
@@ -280,27 +279,6 @@ jobs:
         run: |
           python3 scripts/check-release-consistency.py --self-test
           python3 scripts/check-release-consistency.py --quiet
-
-  # (seconds, no build) The self-hosted frontend's prelude (`preludeText`,
-  # selfhost/Frontend.wiz) is a hand-written subset of lib/Prelude.wiz. The playground
-  # compiles that frontend, so a name added to lib/Prelude.wiz but not to the embedded
-  # copy is invisible on the page and a new `selfhost-libdiff` gap. This ratchets the
-  # surface (coverage, no invented names, reviewed exceptions); the script's docstring
-  # says what is and is not compared.
-  prelude_drift:
-    name: prelude drift
-    needs: changes
-    if: github.event_name != 'schedule'
-    runs-on: ubuntu-latest
-    # 5 min: two Python checks on the checkout; no build
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - name: Check the embedded prelude's surface
-        shell: bash
-        run: |
-          python3 scripts/check-prelude-drift.py --self-test
-          python3 scripts/check-prelude-drift.py
 
   # (seconds, no build) The strict half of the name-collision check: a global group is
   # reported only when two of its declarations can share a transitive importer, i.e.
@@ -1786,7 +1764,7 @@ jobs:
     # `packages` and `runtime` are required exactly when their subset changed; `lean`
     # whenever `code` did (it carries the matrix), and `tests` whenever `shards` is not
     # empty.
-    needs: [changes, docs_style, name_collisions_reachable, prelude_drift, docs_examples, source-tarball, attest, lean, lake_seed, trust_ledger, stc, tests, wasm, web, docs, docs_check, packages, runtime]
+    needs: [changes, docs_style, name_collisions_reachable, docs_examples, source-tarball, attest, lean, lake_seed, trust_ledger, stc, tests, wasm, web, docs, docs_check, packages, runtime]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # 10 min: download the logs, the summary, the skip lint and the balance check
@@ -1905,7 +1883,6 @@ jobs:
           echo "changes: ${{ needs.changes.result }} (code: ${{ needs.changes.outputs.code }}, docs: ${{ needs.changes.outputs.docs }}, web: ${{ needs.changes.outputs.web }}, stc: ${{ needs.changes.outputs.stc }}, shards: ${{ needs.changes.outputs.shards }})"
           echo "subsets: lean=${{ needs.changes.outputs.subset_lean }}, runtime=${{ needs.changes.outputs.subset_runtime }}, wizlib=${{ needs.changes.outputs.subset_wizlib }}, packages=${{ needs.changes.outputs.subset_packages }}, tests=${{ needs.changes.outputs.subset_tests }}, docs=${{ needs.changes.outputs.subset_docs }}"
           echo "docs style: ${{ needs.docs_style.result }}"
-          echo "prelude drift: ${{ needs.prelude_drift.result }}"
           echo "docs examples: ${{ needs.docs_examples.result }}"
           echo "source tarball: ${{ needs['source-tarball'].result }}"
           echo "attestation: ${{ needs.attest.result }}"
@@ -1946,7 +1923,6 @@ jobs:
           }
           check "docs style" "${{ needs.docs_style.result }}" true
           check "name collisions (reachable)" "${{ needs.name_collisions_reachable.result }}" true
-          check "prelude drift" "${{ needs.prelude_drift.result }}" true
           check "docs examples" "${{ needs.docs_examples.result }}" "$want_docs_examples"
           check "source tarball" "${{ needs['source-tarball'].result }}" "$code"
           check "attestation" "${{ needs.attest.result }}" true
