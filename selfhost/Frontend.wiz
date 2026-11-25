@@ -12789,7 +12789,7 @@ def moduleRootSourcesAs (libPrelude : Bool) (cats : List Cat) (tokens : List Str
     | .false => moduleImports cats tokens text);
   let tab0 : List ModSrc := .cons (ModSrc.mk "Prelude" "prelude" preludeText .nil) (.cons root .nil);
   match libPrelude with
-  | .true => IO.bind (modSeedLib tab0 cats tokens roots root) (fun tab => modDiscover cats tokens roots tab (modImports root))
+  | .true => IO.bind (modSeedLib tab0 cats tokens roots root) (fun tab => modDiscover cats tokens roots tab (modLibImports cats tokens text))
   | .false => modDiscover cats tokens roots tab0 (modImports root)
 
 -- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports
