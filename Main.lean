@@ -390,7 +390,7 @@ def initState (tc : Toolchain) (path : String) (input : String) (lint : LintOpti
   -- the C headers of the file and of the modules it imports
   let headers ← Build.preprocessHeaders tc (String.join (input :: lib.values))
   -- (9f) the `link_c` files, each relative to its own file
-  let sources ← Module.cSourceTable ((System.FilePath.mk path).parent.getD ".") input closure
+  let sources ← Module.cSourceTable tc.linkPath ((System.FilePath.mk path).parent.getD ".") input closure
   -- (include-str) the `include_str` files, each relative to its own file
   let includes ← Module.includeTable ((System.FilePath.mk path).parent.getD ".") input closure
   -- `builtin` registrations are trusted only in the toolchain's own library
@@ -1121,7 +1121,7 @@ def replInit (tc : Toolchain) : IO (CommandState ZeroOneMany) := do
   let all ← Module.loadAll roots
   let lib : Std.HashMap Name String := all.fold (fun m n (_, src) => m.insert n src) {}
   let headers ← Build.preprocessHeaders tc (String.join (all.values.map (·.2)))
-  let sources ← Module.cSourceTable "." "" all
+  let sources ← Module.cSourceTable tc.linkPath "." "" all
   let includes ← Module.includeTable "." "" all
   initStateOf tc lib headers (some (Module.cSourceResolver sources))
     (some (Module.includeResolver includes)) (Module.fromFirstRoot roots all)

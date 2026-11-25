@@ -14,5 +14,10 @@ The paths are relative to this file, in the same directory as `Scry/Native.wiz`.
 link_c "../../native/ts_shim.c"
 link_c "../../native/tree-sitter/lib/src/lib.c"
 link_c "../../native/tree-sitter-c/src/parser.c"
-link_c "../../native/tree-sitter-c-sharp/src/parser.c"
-link_c "../../native/tree-sitter-c-sharp/src/scanner.c"
+-- The C# grammar is **not** in the tree: `parser.c` is ~30 MB of generated code, so Nix
+-- builds it (`.#tree-sitter-c-sharp`). These two are plain names resolved along the
+-- toolchain's `linkPath` (`-L`), which the dev shell and CI point at
+-- `$(nix build .#tree-sitter-c-sharp --print-out-paths)/src`. Nothing is written into
+-- `scry/native/`, so the old `.gitignore`-d out-link is gone.
+link_c "tree-sitter-c-sharp/parser.c"
+link_c "tree-sitter-c-sharp/scanner.c"

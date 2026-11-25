@@ -180,7 +180,7 @@ def libDiffHostState (file : String) (input : String) : IO (CommandState ZeroOne
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, src) => m.insert n src) {}
   let headers ← Build.preprocessHeaders tc (String.join (input :: lib.values))
   let dir := (System.FilePath.mk file).parent.getD "."
-  let sources ← Module.cSourceTable dir input closure
+  let sources ← Module.cSourceTable tc.linkPath dir input closure
   let includes ← Module.includeTable dir input closure
   let own := Module.fromFirstRoot roots closure
   pure { loader := fun n => lib[n]?,

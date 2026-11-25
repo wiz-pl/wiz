@@ -35,8 +35,9 @@ recursive-descent parser in Wiz whose rows used tree-sitter-c-sharp's vocabulary
   not committed, so `flake.nix` fetches it (`fetchFromGitHub`, pinned commit and hash),
   applies the patch, regenerates the parser and builds it with the shim and the vendored
   runtime as `.#scry-native` (pushed to Cachix). A native scry
-  build compiles it through the uncommitted out-link `native/tree-sitter-c-sharp`
-  (`nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp`). `parser.c` is
+  build compiles it from the store: `NativeLink.wiz` names it as a plain `link_c` and the
+  build passes `-L "$(nix build .#tree-sitter-c-sharp --print-out-paths)/src"` (nothing is
+  written into the tree). `parser.c` is
   29.7 MB and compiles at `-O2` in about 1.5 s; it is not regenerated.
 * `ts_shim.c`'s `scry_parse` takes `"c_sharp"`; `Scry.Native.parseFile` picks the
   language by extension, so `scry-cst FILE.cs` spills a C# store.
@@ -287,7 +288,7 @@ Total ≈ 4 weeks, in line with §4.8.
 
 | file | contents |
 |---|---|
-| `flake.nix` (`tree-sitter-c-sharp`, `scry-native`) | the fetched grammar (v0.23.5, MIT) plus `tree-sitter-c-sharp-v0.23.5-fixes.patch` (both §8.2 gaps), regenerated at build time, and the Nix build of the native parse library; `scry/native/tree-sitter-c-sharp` is its uncommitted out-link |
+| `flake.nix` (`tree-sitter-c-sharp`, `scry-native`) | the fetched grammar (v0.23.5, MIT) plus `tree-sitter-c-sharp-v0.23.5-fixes.patch` (both §8.2 gaps), regenerated at build time, and the Nix build of the native parse library; the build passes it to `grail` as an `-L` link path |
 | `scry/native/ts_shim.c`, `scry/src/Scry/Native.wiz` | `scry_parse "c_sharp"`; `languageOf` picks C# for `*.cs`; `toCstStoreIn` records the spill's language |
 | `scry/tools/CstMain.wiz` | `scry-cst FILE.cs` spills a C# store (refuses a tree with `ERROR`/`MISSING` nodes, as for C) |
 | `scry/src/Scry/CsCst.wiz` | `Scry.Cs.ofStore` (store → the lowering's `Scry.Cst`, with the normalised fields), `Scry.Cs.renderSpill` (S-expression golden renderer) |

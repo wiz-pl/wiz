@@ -623,7 +623,7 @@ def elaborateExample (p : System.FilePath) (src : String) (trustNative : Bool) :
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, s) => m.insert n s) {}
   let headers ← Build.preprocessHeaders tc (String.join (src :: lib.values))
   let dir := p.parent.getD "."
-  let sources ← Module.cSourceTable dir src closure
+  let sources ← Module.cSourceTable tc.linkPath dir src closure
   let includes ← Module.includeTable dir src closure
   let own := Module.fromFirstRoot roots closure
   pure (runFrontend (R := ZeroOneMany) src

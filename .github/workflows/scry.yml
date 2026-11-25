@@ -14,7 +14,7 @@
 # with the scale golden, which self-caps at 300 s, as the slowest case).
 #
 # Two inputs are not optional and are set up below:
-# * `scry/native/tree-sitter-c-sharp` (the C# grammar out-link): without it
+# * the C# grammar on the `link_c` lookup path: without it
 #   `src/Scry/Native.wiz` fails `link_c` and 17 goldens cannot build;
 # * `.lake/build/bin/wiz` (the convention the tests use): `tests/repl-prelude.wiz` runs
 #   it, and its "skipped" fallback is not the golden's expected output.
@@ -126,9 +126,9 @@ jobs:
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           # `grail` is not a dev-shell package: the Nix-built one is what the next steps run
           echo "$wiz/bin" >> "$GITHUB_PATH"
-          # src/Scry/Native.wiz has `link_c ../../native/tree-sitter-c-sharp/src/…`; the
-          # out-link is gitignored and created here, as scry/native/README.md documents.
-          nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+          # src/Scry/NativeLink.wiz names the grammar as a plain `link_c`, resolved along
+          # `-L`; nothing is written into the tree (scry/native/README.md).
+          echo "SCRY_TS_CS_L=$(nix build .#tree-sitter-c-sharp --no-link --print-out-paths)/src" >> "$GITHUB_ENV"
           # tests/repl-prelude.wiz runs ../.lake/build/bin/wiz (what `lake test` provides).
           mkdir -p .lake/build/bin
           ln -sf "$wiz/bin/wiz" .lake/build/bin/wiz
@@ -140,7 +140,7 @@ jobs:
         run: |
           cd scry
           cp ../grail.local.wiz .   # this machine's toolchain, written by the dev shell
-          grail build scry
+          grail -L "$SCRY_TS_CS_L" build scry
       - name: The static source reader (`scry web` + the bundle acceptance)
         # The P0 reader's export path: `scry web` writes the bundle the browser host
         # serves, and `web/source_static_test.mjs` replays the SSR and every scripted

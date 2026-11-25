@@ -492,7 +492,7 @@ def elabTree (files : List (String × String)) : IO (CommandState ZeroOneMany ×
     IO.FS.writeFile f text
   let src ← IO.FS.readFile (dir / "main.wiz")
   let mods ← Module.loadClosure ["lib", dir] src
-  let sources ← Module.cSourceTable dir src mods
+  let sources ← Module.cSourceTable (← toolchain).linkPath dir src mods
   let includes ← Module.includeTable dir src mods
   let s := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), cSources := some (Module.cSourceResolver sources),
@@ -523,7 +523,7 @@ def elabTreeRoots (roots : List String) (files : List (String × String)) :
     IO.FS.writeFile f text
   let src ← IO.FS.readFile (dir / "main.wiz")
   let mods ← Module.loadClosure ((("lib" :: roots).map System.FilePath.mk) ++ [dir]) src
-  let sources ← Module.cSourceTable dir src mods
+  let sources ← Module.cSourceTable (← toolchain).linkPath dir src mods
   let includes ← Module.includeTable dir src mods
   let s := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), cSources := some (Module.cSourceResolver sources),

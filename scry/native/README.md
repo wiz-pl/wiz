@@ -43,17 +43,28 @@ The patch touches `grammar.js` only; `parser.c` is generated, not hand-edited, a
 generated tree stays ABI 15. `scry/CSHARP.md` §8.2 records the whole-tree before/after:
 16 files refused → 0.
 
-To compile scry's native code (`grail build`, `wiz build tools/CstMain.wiz`, …), make
-the out-link from the repository root first:
+To compile scry's native code (`grail build`, `wiz build tools/CstMain.wiz`, …), point the
+`link_c` **lookup path** at the grammar. Nothing is written into the checkout:
 
 ```sh
-nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+nix develop                                  # exports $SCRY_TREE_SITTER_C_SHARP
+cd scry && grail -L "$SCRY_TREE_SITTER_C_SHARP/src" build scry
 ```
 
-`scry/native/tree-sitter-c-sharp` is then a symlink into the store (and a GC root); it
-is gitignored. Without it, `wiz check` of `src/Scry/Native.wiz` reports
-`link_c: no file ../../native/tree-sitter-c-sharp/src/parser.c`. The Lean test groups
-don't need it: they read checked-in spills (`corpus/**/*.cst`).
+or, outside the dev shell:
+
+```sh
+TS_CS=$(nix build .#tree-sitter-c-sharp --print-out-paths)
+cd scry && grail -L "$TS_CS/src" build scry
+```
+
+`src/Scry/NativeLink.wiz` names the files with plain relative names,
+`link_c "tree-sitter-c-sharp/parser.c"` and `…/scanner.c`; `Wiz.Module.cSourceTable`
+resolves a `link_c` against its own file first and then along `-L` (`Toolchain.linkPath`).
+The *key* is still the path as written, so a changed store path never invalidates an
+elaborated result. Without a `-L`, `wiz check` of `src/Scry/Native.wiz` reports
+`link_c: no file tree-sitter-c-sharp/parser.c`. The Lean test groups don't need it: they
+read checked-in spills (`corpus/**/*.cst`).
 
 `.#scry-native` builds the whole native side in Nix, as `lib/libscry-ts.a`: the
 runtime, both grammars and the shim. Its check parses a C file and a C# file through
@@ -102,7 +113,7 @@ native/
 │   └── src/
 │       ├── parser.c                         generated parser (4.1 MB)
 │       └── tree_sitter/{alloc,array,parser}.h
-└── tree-sitter-c-sharp -> /nix/store/…-source   uncommitted out-link (above)
+└── (the C# grammar is NOT here: it is resolved along `-L`, see above)
 ```
 
 Two include-path adjustments are local to the vendored runtime (no source change); they let

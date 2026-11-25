@@ -1488,10 +1488,12 @@ def settings : Settings := Settings.empty
   |> Settings.set "cflags" "-I${lib.getDev pkgs.gmp}/include"
   |> Settings.set "ldflags" "-L${pkgs.gmp}/lib -Wl,-rpath,${pkgs.gmp}/lib"
 EOF
-              # the C/C# grammar the vendored shim links; the job did this with
-              # `nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp`
-              ln -s ${tree-sitter-c-sharp} scry/native/tree-sitter-c-sharp
-              ( cd scry && HOME=$TMPDIR ${wiz}/bin/grail build scry )
+              # the C# grammar the vendored shim links. It is NOT symlinked into
+              # `scry/native/`: `NativeLink.wiz` says `link_c "tree-sitter-c-sharp/parser.c"`
+              # and `-L` points the resolver at the store, so the tree stays free of
+              # build artifacts.
+              export SCRY_TREE_SITTER_C_SHARP=${tree-sitter-c-sharp}
+              ( cd scry && HOME=$TMPDIR ${wiz}/bin/grail -L ${tree-sitter-c-sharp}/src build scry )
               runHook postBuild
             '';
             installPhase = ''
@@ -1626,6 +1628,13 @@ EOF
             WIZ_LLC="${tc.llc}"
             WIZ_GC_CFLAGS="${tc.gc-cflags}"
             WIZ_GC_LDFLAGS="${tc.gc-ldflags}"
+            # (scry) the C# grammar is not vendored: `NativeLink.wiz` says
+            # `link_c "tree-sitter-c-sharp/parser.c"` and `-L` resolves it here, so
+            # nothing is written into `scry/native/`. Run scry builds as
+            #   grail -L "$SCRY_TREE_SITTER_C_SHARP/src" build scry
+            # (from scry/). `packagesFor` is this flake's own packages function, so the
+            # grammar is the exact one `. #tree-sitter-c-sharp` builds.
+            export SCRY_TREE_SITTER_C_SHARP="${(packagesFor pkgs).tree-sitter-c-sharp}"
             if [ -f grail.wiz ]; then
               local_wiz=$(printf '%s\n' \
                 '-- This machine'"'"'s toolchain, written by the nix dev shell (flake.nix); not committed.' \

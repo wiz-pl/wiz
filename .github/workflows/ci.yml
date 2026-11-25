@@ -836,12 +836,12 @@ jobs:
           GRAIL: ${{ steps.nix.outputs.wiz }}/bin/grail
         run: |
           nix build .#scry-native --no-link -L
-          # the C# native-link target reads this gitignored out-link (scry.yml does the
-          # same); without it the build fails on a missing grammar
-          nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+          # the C# native-link target names the grammar as a plain `link_c`, resolved
+          # along `-L` (nothing is written into the tree); substituted from Cachix.
+          TS_CS=$(nix build .#tree-sitter-c-sharp --no-link --print-out-paths)
           cd scry
           cp ../grail.local.wiz .
-          "$GRAIL" build scry
+          "$GRAIL" -L "$TS_CS/src" build scry
       - name: "tower is the third package build (seeded with the lean job's wiz)"
         if: matrix.package == 'tower'
         # `lib.towerWith (builtins.storePath <seeded wiz>)` makes the seeded compiler an
@@ -1201,12 +1201,11 @@ jobs:
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
           # `=scry-project` (and the other scry groups in the library shard) link against
-          # the C# grammar: `scry/src/Scry/NativeLink.wiz` has `link_c ../../native/
-          # tree-sitter-c-sharp/src/parser.c`. That out-link is gitignored, so a fresh
-          # checkout has no grammar and the case fails on a missing file instead of
-          # testing anything. Create it here, exactly as the scry workflow does; it is
-          # substituted from Cachix, so this is a link, not a build.
-          nix build .#tree-sitter-c-sharp -o scry/native/tree-sitter-c-sharp
+          # the C# grammar: `scry/src/Scry/NativeLink.wiz` has
+          # `link_c "tree-sitter-c-sharp/parser.c"`, resolved along `-L`. Nothing is
+          # written into the tree; the store path comes from Cachix.
+          export SCRY_TREE_SITTER_C_SHARP=$(nix build .#tree-sitter-c-sharp --no-link --print-out-paths)
+          echo "SCRY_TS_CS_L=$SCRY_TREE_SITTER_C_SHARP/src" >> "$GITHUB_ENV"
           # the suite and its helpers name the checkout's binaries (`.lake/build/bin/wiz`,
           # `.lake/build/bin/grail`, `scripts/trust-ledger.sh`); point them at the store.
           # No Lake build and no .lake cache: this is a directory of symlinks.
@@ -1328,7 +1327,8 @@ jobs:
           fi
           # the Nix-built driver, exactly as `lake test -- …` would run it; every case's
           # time as JSON lines (scripts/ci.py summary and baseline read them)
-          "${{ steps.nix.outputs.tests }}/bin/tests" --cache "$HOME/.cache/wiz" "${ro[@]}" "${allow[@]}" "${jobs[@]}" \
+          "${{ steps.nix.outputs.tests }}/bin/tests" -L "$SCRY_TS_CS_L" \
+            --cache "$HOME/.cache/wiz" "${ro[@]}" "${allow[@]}" "${jobs[@]}" \
             "${shflags[@]}" \
             --timings "logs/${{ matrix.shard.name }}.jsonl" \
             --shard "${{ matrix.shard.name }}" "${sel[@]}" 2>&1 | tee "logs/${{ matrix.shard.name }}.log"

@@ -43,6 +43,12 @@ structure Toolchain where
   regionStats : Bool := false
   /-- module roots searched after the standard library -/
   searchPath : List System.FilePath := []
+  /-- `-L DIR`: directories searched for `link_c` files that are not found relative to
+  their own source file. It is how a `link_c` names a generated C file that is not in the
+  tree (the C# grammar's `parser.c` is built by Nix), without either vendoring the file or
+  writing a symlink into the checkout. Not in `Toolchain.id`: the resolved *path* does not
+  enter the elaborated result (see `Wiz.Module.cSourceKey`). -/
+  linkPath : List System.FilePath := []
   /-- `--cache-verify off|warn|strict`: check cache output against its manifest (and
   write manifests to the write cache); default `warn`. It is not in `Toolchain.id` (a
   policy change must not invalidate entries). -/
@@ -160,6 +166,7 @@ partial def parseFlags (t : Toolchain) : List String → Toolchain × List Strin
     | some n => parseFlags { t with solverTimeout := some n } rest
     | none => let (t, r) := parseFlags t rest; (t, "--solver-timeout" :: ms :: r)
   | "-I" :: dir :: rest => parseFlags { t with searchPath := t.searchPath ++ [System.FilePath.mk dir] } rest
+  | "-L" :: dir :: rest => parseFlags { t with linkPath := t.linkPath ++ [System.FilePath.mk dir] } rest
   | flag :: v :: rest =>
     if flag.startsWith "--cache-verify=" then
       parseFlags { t with cacheVerify := (flag.drop 15).toString } (v :: rest)
@@ -188,6 +195,7 @@ def toFlags (t : Toolchain) : List String :=
   (if t.regionStats then ["--region-stats"] else []) ++
   (if t.cacheVerify == "warn" then [] else ["--cache-verify", t.cacheVerify]) ++
   t.searchPath.flatMap (fun d => ["-I", d.toString]) ++
+  t.linkPath.flatMap (fun d => ["-L", d.toString]) ++
   (if t.trustNative then ["--trust-native"] else []) ++
   (match t.nativeFuel with | some n => ["--native-fuel", toString n] | none => []) ++
   (match t.satSolver with | some c => ["--sat-solver", c] | none => []) ++
@@ -227,6 +235,7 @@ def render (t : Toolchain) : String :=
     s!"cache-ro {d}\n" ++ (if t.isUnsignedRead d then "cache-ro-unsigned\n" else "")) ++
   s!"cache {(t.cacheDir.map toString).getD "(off)"}\nregion-cache {t.regionCache}\nregion-stats {t.regionStats}\n" ++
   s!"roots {" ".intercalate (t.searchPath.map toString)}\n" ++
+  s!"link path {" ".intercalate (t.linkPath.map toString)}\n" ++
   s!"cache-verify {t.cacheVerify}\n"
 
 end Toolchain

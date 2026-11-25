@@ -38,8 +38,6 @@ bench/history.jsonl
 # benchmark build outputs
 bench/.build/
 
-# scry: the fetched C# grammar, an out-link to `nix build .#tree-sitter-c-sharp` (scry/native/README.md)
-/scry/native/tree-sitter-c-sharp
 .scratch-*.log
 
 # Ad-hoc run and build output at the repository root (repo audit 2026-11-22, F38):
