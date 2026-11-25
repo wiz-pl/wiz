@@ -66,21 +66,21 @@ def Scry.pointsTo (p : Wil.Program) : Scry.PtResult :=
 def Scry.pointsTo (p : Wil.Program) : Scry.PtResult :=
   Scry.pointsToBounded p .none
 
-/-- cs-perf2: `Scry.pointsToBounded` with the solve and the table build timed separately,
-both as `PHASE2` lines on stderr. -/
+/-- cs-perf2: `Scry.pointsToBounded` with the solve and the table build timed, as
+`PHASE2` lines on stderr (same steps, same order, same result). -/
 def Scry.pointsToStaged (p : Wil.Program) (maxRounds : Option Nat) : IO Scry.PtResult := do
   t0 ← Scry.nowMs;
   let gs := List.map Scry.flatten p.funcs;
   let solved := Scry.ptSolveGB p gs maxRounds;
-  t1 ← EIO.lift Scry.nowMs;
-  IO.ePrintln ("PHASE2 pt-solve " ++ Nat.repr (Nat.sub t1 t0) ++ " rounds "
+  t1 ← Scry.nowMs;
+  let _ := IO.ePrintln ("PHASE2 pt-solve " ++ Nat.repr (Nat.sub t1 t0) ++ " rounds "
     ++ Nat.repr solved.2.1 ++ " complete " ++ (if solved.2.2 then "yes" else "no")
     ++ " points " ++ Nat.repr (Scry.totalPoints p)
     ++ " gs " ++ Nat.repr (List.length gs));
   let st := solved.1;
   let locs := Scry.locSort (Scry.locTable st);
-  t2 ← EIO.lift Scry.nowMs;
-  IO.ePrintln ("PHASE2 pt-table " ++ Nat.repr (Nat.sub t2 t1) ++ " locs "
+  t2 ← Scry.nowMs;
+  let _ := IO.ePrintln ("PHASE2 pt-table " ++ Nat.repr (Nat.sub t2 t1) ++ " locs "
     ++ Nat.repr (List.length locs));
   let indirect := Scry.concatLists (fun g =>
     Scry.concatLists (fun n =>
@@ -96,7 +96,6 @@ def Scry.pointsToStaged (p : Wil.Program) (maxRounds : Option Nat) : IO Scry.PtR
     solved.2.1 solved.2.2)
 '''))
 
-# Interproc: the staged merged-program analysis.
 P.append(("Scry/Interproc.wiz", "imports", '''import Scry.RuleTaint
 import Scry.Analysis
 ''', '''import Scry.Budget
@@ -141,8 +140,8 @@ partial def Scry.summaryLoopStaged (p : Wil.Program) (pack : Scry.RulePack)
     let allMems := Scry.allMemSeeds sums;
     let results := Scry.resultsWithPlansIn ci prev allMems plans p.funcs;
     let next := Scry.growSummariesIn p pack ci prev results;
-    t1 ← EIO.lift Scry.nowMs;
-    IO.ePrintln ("PHASE2 round-" ++ Nat.repr round ++ " " ++ Nat.repr (Nat.sub t1 t0)
+    t1 ← Scry.nowMs;
+    let _ := IO.ePrintln ("PHASE2 round-" ++ Nat.repr round ++ " " ++ Nat.repr (Nat.sub t1 t0)
       ++ " funcs " ++ Nat.repr (List.length p.funcs));
     match Scry.summariesEqIn (Scry.summaryIndex next) sums with
     | .true => IO.pure next
