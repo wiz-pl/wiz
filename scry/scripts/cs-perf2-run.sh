@@ -103,7 +103,8 @@ if [ "$nobuild" = 0 ]; then
   st=$?
   echo "grail build scry exit $st"
   [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$out/build-scry.log" | head -60; tail -60 "$out/build-scry.log"; exit $st; }
-  rm -rf "$out/scry"; mkdir -p "$out/scry"; cp -a "$repo/scry/build" "$out/scry/build"
+  ls -la "$repo/scry/" | head -5
+  rm -rf "$out/scry"; mkdir -p "$out/scry"; cp -a "$repo/scry/build" "$out/scry/build" || { echo "no scry/build after a green build"; exit 3; }
 fi
 bin="$repo/scry/build/scry"
 [ -x "$bin" ] || bin="$out/scry/build/scry"

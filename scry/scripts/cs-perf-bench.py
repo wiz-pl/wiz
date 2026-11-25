@@ -53,7 +53,7 @@ def first_line(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--worktree", required=True)
+    ap.add_argument("--worktree", default=None, help="kept for older callers; unused")
     ap.add_argument("--bin", required=True)
     ap.add_argument("--corpus", default=None)
     ap.add_argument("--sizes", default="1,2,4,8,16,32")

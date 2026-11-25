@@ -46,7 +46,7 @@ def main(argv):
     edit(os.path.join(src, "Scry", "CsCmd.wiz"), [
         ("CS_KS",
          "import Scry.WebCmd\n",
-         "import Scry.WebCmd\nimport Clock\n"),
+         "import Scry.WebCmd\nimport Scry.Budget\n"),
         ("CS_K",
          "/-- One line of the report, on standard output. -/\n",
          """/-- cs-perf: one `PHASE <name> <ms>` line on stderr. -/
