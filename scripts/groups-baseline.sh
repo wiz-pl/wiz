@@ -14,9 +14,14 @@ printf '%s\n' "$out" | tail -20; echo "build rc=$rc"
 out=$(./.lake/build/bin/genSelfhostTables 2>&1); rc=$?
 printf '%s\n' "$out" | tail -3; echo "gen rc=$rc"
 [ "$rc" -ne 0 ] && exit "$rc"
+# Each group writes to its own log AS IT RUNS and is counted from that file. Capturing
+# into a shell variable hid everything: a group whose process died produced no output at
+# all, so a stall and a crash were indistinguishable.
 for g in "parser: commands and syntax" "lexer" "elab" "builtins" "feral" "selfhost"; do
-  out=$(./.lake/build/bin/tests "=$g" 2>&1); rc=$?
-  printf '%s\n' "$out" | grep -a 'Prelude:' | head -2 | cut -c1-140
+  f=.scratch/group-$(printf '%s' "$g" | tr ' :' '__').log
+  printf '=== %s -> %s\n' "$g" "$f"
+  ./.lake/build/bin/tests "=$g" > "$f" 2>&1
+  rc=$?
   printf 'GROUP %s: pass=%s fail=%s rc=%s\n' "$g" \
-    "$(printf '%s\n' "$out" | grep -c '✓')" "$(printf '%s\n' "$out" | grep -c '✗')" "$rc"
+    "$(grep -ac '✓' "$f")" "$(grep -ac '✗' "$f")" "$rc"
 done
