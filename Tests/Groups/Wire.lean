@@ -6,13 +6,22 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-! ## Web.Wire: the P0 wire constants and the adopt hash (lib/Web/Wire.wiz)
+/-! ## Web.Wire: the P0 wire constants, the adopt hash, the patch-op contract
 
 The JavaScript half of the wire and the adopt contract is `web/framework/wire.js` and
 `web/framework/adopt.js`; its browser-free test is `web/framework/wire_test.mjs`. These
-cases pin the two values that must agree across the boundary: the exact envelope version
-and the `data-wiz-ssr` hash. The hash is FNV-1a 32 over the UTF-8 bytes; the expected
-digits below are the vectors `wire_test.mjs` uses, so a change to one side fails both.
+cases pin the values that must agree across the boundary: the exact envelope version, the
+`data-wiz-ssr` hash (FNV-1a 32 over the UTF-8 bytes; the expected digits below are the
+vectors `wire_test.mjs` uses, so a change to one side fails both), and the patch op list.
+
+**The patch-op contract.** `Loom.Patch` (`lib/Web/Loom.wiz`) is the Wiz side: `toJson`
+writes `p.op`, whose names come from `Patch.opOf`, an exhaustive `match` — a new
+constructor without an `op` does not compile. The host side is `web/framework/runtime.js`
+`OPS`, whose keys `PATCH_OPS` (`wire.js`) and the applier both read. Cases 4 and 5 below
+pin the Wiz side, including the exact JSON the host is sent; the cross-boundary half —
+every op the Wiz side emits is in the host's table — is
+`web/framework/patch_ops_test.mjs`, because the full patch-op set is one JavaScript table
+and asserting it on the Lean side would need a second copy (the duplication this removes).
 
 The full Wiz monitor, protocol values and call/reply handlers are P1. The model and the
 single validation table are `docs/notes/loom-wire-protocol.md`. -/
@@ -21,7 +30,7 @@ def wirePrelude : String := "import Web.Wire\n"
 
 def wireGroup : Group where
   name := "wire"
-  exercise := "lib/Web/Wire.wiz (wire version + adopt hash)"
+  exercise := "lib/Web/Wire.wiz (wire version + adopt hash + patch ops)"
   cases := [
     { name := "version: the exact envelope version both sides use", run := fun _ =>
         okLoom (wirePrelude ++ "#eval Wire.version")
@@ -37,7 +46,16 @@ def wireGroup : Group where
         okLoom (wirePrelude ++
           "#eval String.eq (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
           "#eval String.eq (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
-          [".false", ".true"] }
+          [".false", ".true"] },
+    { name := "patch ops: every Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
+        okLoom ("import Json\nimport Web.Loom\n" ++
+          "def ps : List Loom.Patch :=\n" ++
+          "  [.replace \"\" \"\", .text \"\" \"\", .setAttr \"\" \"\" \"\", .removeAttr \"\" \"\",\n" ++
+          "   .insert \"\" 0 \"\", .remove \"\" 0, .move \"\" 0 0]\n" ++
+          "#eval Json.render (Json.mkArr (List.map Json.mkStr (List.map (fun p => p.op) ps)))\n" ++
+          "#eval Loom.patchesJson ps")
+          [r#""[""replace"",""text"",""setAttr"",""removeAttr"",""insert"",""remove"",""move""]""#,
+           r#""[{\"op\":\"replace\",\"path\":\"\",\"html\":\"\"},{\"op\":\"text\",\"path\":\"\",\"text\":\"\"},{\"op\":\"setAttr\",\"path\":\"\",\"name\":\"\",\"value\":\"\"},{\"op\":\"removeAttr\",\"path\":\"\",\"name\":\"\"},{\"op\":\"insert\",\"path\":\"\",\"index\":0,\"html\":\"\"},{\"op\":\"remove\",\"path\":\"\",\"index\":0},{\"op\":\"move\",\"path\":\"\",\"src\":0,\"dst\":0}]""#] },
   ]
 
 builtin_initialize registerGroup wireGroup

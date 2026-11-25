@@ -693,23 +693,41 @@ def Loom.map {A B : Type} (f : A → B) : List A → List B
   | .nil => .nil
   | .cons x xs => .cons (f x) (Loom.map f xs)
 
+/-- A patch's operation, the JSON `op` and the name it is dispatched on
+(`web/framework/runtime.js`'s `OPS` table). A new constructor must be given an `op`
+here, or `opOf` no longer covers it: `Tests/Groups/Wire.lean` requires every op of
+`Loom.Patch` to be one the host applier knows, so the Wiz side and the host side of this
+list fail together rather than drifting apart. -/
+def Loom.Patch.opOf (p : Loom.Patch) : String := match p with
+  | .replace _ _ => "replace"
+  | .text _ _ => "text"
+  | .setAttr _ _ _ => "setAttr"
+  | .removeAttr _ _ => "removeAttr"
+  | .insert _ _ _ => "insert"
+  | .remove _ _ => "remove"
+  | .move _ _ _ => "move"
+
+/-- The `op` field `toJson` writes: `opOf`, so the JSON name and the dispatch name are
+one spelling. -/
+def Loom.Patch.op (p : Loom.Patch) : String := p.opOf
+
 /-- One patch as JSON (`web/framework/runtime.js` applies it). -/
 def Loom.Patch.toJson (p : Loom.Patch) : Json := match p with
-  | .replace path html => Json.mkObj (.cons (Json.field "op" (Json.mkStr "replace"))
+  | .replace path html => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "html" (Json.mkStr html)) List.nil)))
-  | .text path s => Json.mkObj (.cons (Json.field "op" (Json.mkStr "text"))
+  | .text path s => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "text" (Json.mkStr s)) List.nil)))
-  | .setAttr path name value => Json.mkObj (.cons (Json.field "op" (Json.mkStr "setAttr"))
+  | .setAttr path name value => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "name" (Json.mkStr name))
         (.cons (Json.field "value" (Json.mkStr value)) List.nil))))
-  | .removeAttr path name => Json.mkObj (.cons (Json.field "op" (Json.mkStr "removeAttr"))
+  | .removeAttr path name => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "name" (Json.mkStr name)) List.nil)))
-  | .insert path index html => Json.mkObj (.cons (Json.field "op" (Json.mkStr "insert"))
+  | .insert path index html => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "index" (Json.ofNat index))
         (.cons (Json.field "html" (Json.mkStr html)) List.nil))))
-  | .remove path index => Json.mkObj (.cons (Json.field "op" (Json.mkStr "remove"))
+  | .remove path index => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "index" (Json.ofNat index)) List.nil)))
-  | .move path src dst => Json.mkObj (.cons (Json.field "op" (Json.mkStr "move"))
+  | .move path src dst => Json.mkObj (.cons (Json.field "op" (Json.mkStr p.op))
       (.cons (Json.field "path" (Json.mkStr path)) (.cons (Json.field "src" (Json.ofNat src))
         (.cons (Json.field "dst" (Json.ofNat dst)) List.nil))))
 

@@ -17,6 +17,15 @@ doc-site/
 # grail
 .grail/
 grail.local.wiz
+# ... except the scanner fixtures: those files exist to prove the skip, so they
+# must be tracked (scripts/wizdecls.py's self-test and every caller's fixtures).
+# The negation is per directory: a fixture in a new directory is dropped again,
+# so a new one needs its line here.  `wizdecls.py --self-test` (and the generator's
+# self-test) fail on a skipped fixture git does not track, rather than pass.
+!scripts/fixtures/names/devshell/grail.local.wiz
+!scripts/fixtures/name-collisions/devshell/grail.local.wiz
+!scripts/fixtures/legacy-names/grail.local.wiz
+!scripts/fixtures/legacy-names-duplicate/grail.local.wiz
 __pycache__/
 /Tests/Groups.lean
 

@@ -32,6 +32,12 @@ if [ -n "${WIZ_LDFLAGS:-}" ]; then set -- "$@" --ldflags "$WIZ_LDFLAGS"; fi
 node "$ROOT/web/framework/hash_test.mjs" "$OUT/hash.json"
 # The morph fallback (focus/selection/value preservation, keyed moves): Node only.
 node "$ROOT/web/framework/morph_test.mjs"
+# The applier's contract: one table, both paths giving one serialised DOM, and a batch
+# that cannot be applied in full discarded rather than half applied. Node only.
+node "$ROOT/web/framework/applier_test.mjs"
+# The patch-op contract across the boundary: every Loom.Patch op is a host PATCH_OPS
+# entry, read from lib/Web/Loom.wiz. Node only.
+node "$ROOT/web/framework/patch_ops_test.mjs"
 # The driver's ABI (event strings, payloads, onStep, js_patch): Node only, no wiz.
 node "$ROOT/web/framework/driver_test.mjs"
 # The i32 word entry (`wiz-web/1`, web/step.c): a runtime built from step_gen.wiz

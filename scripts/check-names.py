@@ -40,6 +40,11 @@ Modes
                   every declaration without a row is an error.  This is the
                   migration-completeness number, not a gate that is green today.
 
+The scanner itself is `scripts/wizdecls.py`, shared with
+`scripts/gen-legacy-names.py` and `scripts/check-name-collisions.py`: the
+generator and this checker must scan identically or the digest shows false drift.
+What stays here is this tool's policy: its roots and its allowlist rules.
+
 The baseline file is tab-separated, one row per declaration:
 `module<TAB>name<TAB>reason<TAB>file<TAB>line`.  Lines starting with `#` are
 comments.  A row with the wrong field count, an empty field, an unknown reason
@@ -80,34 +85,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-DECL_KEYWORDS = (
-    "def",
-    "inductive",
-    "coinductive",
-    "structure",
-    "class",
-    "instance",
-    "axiom",
-    "extern",
-    "foreign_type",
-    "c_struct",
-    "glue",
-)
-BLOCK_KEYWORDS = ("namespace", "section", "mutual")
-
-# Directories that never hold modules of the roots we scan.
-SKIP_DIRS = {".git", ".lake", "node_modules", "__pycache__", "build", "dist", "drafts"}
-
-MODIFIER_RE = re.compile(r"(private|sealed|local|partial)\b")
-KEYWORD_RE = re.compile(r"(%s)\b" % "|".join(DECL_KEYWORDS + BLOCK_KEYWORDS))
-NAME_RE = re.compile(r"([^\s:(\[\]]+)")
-NAMESPACE_RE = re.compile(r"namespace\s+(\S+)")
-SECTION_RE = re.compile(r"section\b(?:\s+\S+)?")
-END_RE = re.compile(r"end\b(?:\s+(\S+))?")
-OPEN_RE = re.compile(r"open\b")
-IMPORT_RE = re.compile(r"^import\b\s+(\S+)")
-
-ROOT_ESCAPE = "__root__"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wizdecls import Decl, collect  # noqa: E402  (one shared scanner; see scripts/wizdecls.py)
 
 # The reason classes of the namespace plan, §3.3.  `bare` covers a declaration
 # with no dot; the other five are the plan's names for the dotted classes.
@@ -121,362 +100,6 @@ REASON_CLASSES = (
 )
 
 
-@dataclass(frozen=True)
-class Decl:
-    """One declaration of a source name."""
-
-    keyword: str
-    source: str  # exactly as written: `x`, `Scry.x`, `__root__.x`
-    module: str  # module name relative to its root
-    namespace: str  # explicit `namespace` path (already root-resolved)
-    path: str  # repository-relative path
-    line: int  # 1-based
-    private: bool
-    local: bool
-    rooted: bool = False  # inside `namespace __root__`: an explicitly global name
-
-    @property
-    def escaped(self) -> bool:
-        return self.source == ROOT_ESCAPE or self.source.startswith(ROOT_ESCAPE + ".")
-
-    @property
-    def explicit_root(self) -> bool:
-        """Written global: a `__root__.` name, or a `namespace __root__` body."""
-        return self.escaped or self.rooted
-
-    @property
-    def bare(self) -> str:
-        """The written name with the `__root__.` escape removed."""
-        return self.source[len(ROOT_ESCAPE) + 1 :] if self.source.startswith(ROOT_ESCAPE + ".") else self.source
-
-    @property
-    def full(self) -> str:
-        """The absolute name the compiler gives this declaration today."""
-        if self.escaped:
-            return self.bare
-        return (self.namespace + "." + self.source) if self.namespace else self.source
-
-    @property
-    def future_name(self) -> str:
-        """The absolute name under the default module prefix, with no allowlist."""
-        return self.full if self.explicit_root else self.module + "." + self.full
-
-
-def blank_comments_and_strings(text: str) -> str:
-    """Replace comments and double-quoted strings with spaces, keeping newlines.
-
-    Line numbers therefore stay those of the original file.
-    """
-    out = list(text)
-    n = len(text)
-
-    def wipe(a: int, b: int) -> None:
-        for k in range(a, min(b, n)):
-            if out[k] != "\n":
-                out[k] = " "
-
-    i = 0
-    while i < n:
-        c = text[i]
-        if text.startswith("--", i):
-            j = text.find("\n", i)
-            j = n if j < 0 else j
-            wipe(i, j)
-            i = j
-        elif text.startswith("/-", i):
-            depth = 0
-            j = i
-            while j < n:
-                if text.startswith("/-", j):
-                    depth += 1
-                    j += 2
-                elif text.startswith("-/", j):
-                    depth -= 1
-                    j += 2
-                    if depth == 0:
-                        break
-                else:
-                    j += 1
-            wipe(i, j)
-            i = j
-        elif c == '"':
-            j = i + 1
-            while j < n:
-                if text[j] == "\\":
-                    j += 2
-                    continue
-                if text[j] == '"':
-                    j += 1
-                    break
-                j += 1
-            wipe(i, j)
-            i = j
-        else:
-            i += 1
-    return "".join(out)
-
-
-def skip_space(line: str, pos: int) -> int:
-    while pos < len(line) and line[pos] in " \t":
-        pos += 1
-    return pos
-
-
-def skip_balanced(line: str, pos: int, open_ch: str = "(", close_ch: str = ")") -> int:
-    """`line[pos]` is `open_ch`; return the index after its matching `close_ch`."""
-    depth = 0
-    while pos < len(line):
-        if line[pos] == open_ch:
-            depth += 1
-        elif line[pos] == close_ch:
-            depth -= 1
-            if depth == 0:
-                return pos + 1
-        pos += 1
-    return len(line)
-
-
-def consume_modifiers(line: str) -> tuple[int, bool, bool]:
-    """Skip leading modifiers; return (end position, saw `private`, saw `local`)."""
-    pos = 0
-    private = False
-    local = False
-    while True:
-        pos = skip_space(line, pos)
-        m = MODIFIER_RE.match(line, pos)
-        if not m:
-            return pos, private, local
-        if m.group(1) == "private":
-            private = True
-        elif m.group(1) == "local":
-            local = True
-        pos = m.end()
-        if m.group(1) == "partial":
-            j = skip_space(line, pos)
-            if j < len(line) and line[j] == "(":
-                pos = skip_balanced(line, j)
-            else:
-                pos = j
-        pos = skip_space(line, pos)
-        if KEYWORD_RE.match(line, pos):
-            return pos, private, local
-
-
-def first_name(rest: str) -> str | None:
-    """The first source-name token of a declaration's remainder."""
-    m = NAME_RE.match(rest.lstrip())
-    if not m:
-        return None
-    name = m.group(1)
-    # `def f.{u}` writes universe parameters directly after the name.
-    name = name.split(".{", 1)[0]
-    return name or None
-
-
-def parse_decl(line: str) -> tuple[str, str | None, bool, bool] | None:
-    """Parse a top-level command line.
-
-    Returns `(keyword, name, private, local)` for a declaration, `(block, name,
-    private, local)` for `namespace`/`section`/`mutual`, `("end", name, False,
-    False)` for `end`, and `("open", None, False, False)` for `open`.  `None`
-    means no command starts here.
-    """
-    if not line or line[0] in " \t":
-        return None
-
-    m = END_RE.match(line)
-    if m:
-        return ("end", m.group(1), False, False)
-    m = NAMESPACE_RE.match(line)
-    if m:
-        return ("namespace", m.group(1), False, False)
-    if SECTION_RE.match(line):
-        return ("section", None, False, False)
-    if OPEN_RE.match(line):
-        return ("open", None, False, False)
-
-    pos, private, local = consume_modifiers(line)
-    m = KEYWORD_RE.match(line, pos)
-    if not m:
-        return None
-    keyword = m.group(1)
-    rest = line[m.end() :]
-
-    if keyword in BLOCK_KEYWORDS:
-        return (keyword, None, private, local)
-
-    if keyword == "instance":
-        # `instance [(priority := n)] [name] binders : T`
-        pos2 = skip_space(rest, 0)
-        if pos2 < len(rest) and rest[pos2] == "(":
-            pos2 = skip_space(rest, skip_balanced(rest, pos2))
-        if pos2 >= len(rest) or rest[pos2] in ":[({":
-            return ("instance", None, private, local)  # anonymous, no source name
-        return ("instance", first_name(rest[pos2:]), private, local)
-
-    if keyword in ("extern", "c_struct"):
-        # `extern "sym" [(header := "h")] name : T`
-        # Strings were blanked to spaces, so only the optional (...) remains.
-        pos2 = skip_space(rest, 0)
-        if pos2 < len(rest) and rest[pos2] == "(":
-            pos2 = skip_space(rest, skip_balanced(rest, pos2))
-        return (keyword, first_name(rest[pos2:]), private, local)
-
-    return (keyword, first_name(rest), private, local)
-
-
-def apply_namespace_path(stack: list[tuple[str, str | None, bool, bool]], name: str) -> tuple[str, bool]:
-    """The absolute path and rootedness after opening `name` on `stack`.
-
-    A leading `__root__` (Lean's `_root_.`) resets the path and makes the block
-    explicitly global; otherwise the name is relative to the enclosing namespace
-    (and inherits the enclosing block's rootedness).
-    """
-    if name == ROOT_ESCAPE:
-        return "", True
-    if name.startswith(ROOT_ESCAPE + "."):
-        return name[len(ROOT_ESCAPE) + 1 :], True
-    base = current_namespace(stack)
-    return ((base + "." + name) if base else name), enclosing_rooted(stack)
-
-
-def enclosing_rooted(stack: list[tuple[str, str | None, bool, bool]]) -> bool:
-    """Whether the innermost enclosing block was opened under `namespace __root__`."""
-    return any(rooted for _, _, _, rooted in stack)
-
-
-def current_namespace(stack: list[tuple[str, str | None, bool, bool]]) -> str:
-    """The namespace path of the innermost open namespace on `stack`."""
-    for kind, name, _, _ in reversed(stack):
-        if kind == "namespace" and name is not None:
-            return name
-    return ""
-
-
-def scan_file(path: Path, module: str, rel: str) -> tuple[list[Decl], list[str]]:
-    """The declarations and `import` targets of one file."""
-    try:
-        text = path.read_text(encoding="utf-8-sig")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise OSError(f"cannot read {rel}: {exc}") from exc
-    lines = blank_comments_and_strings(text).splitlines()
-
-    # ("namespace"|"section"|"mutual", resolved namespace name, private, rooted)
-    stack: list[tuple[str, str | None, bool, bool]] = []
-    decls: list[Decl] = []
-    imports: list[str] = []
-
-    for lineno, line in enumerate(lines, start=1):
-        m = IMPORT_RE.match(line)
-        if m:
-            imports.append(m.group(1))
-
-        parsed = parse_decl(line)
-        if parsed is None:
-            continue
-        kind, name, private, local = parsed
-
-        if kind == "end":
-            if not stack:
-                continue
-            if name:
-                # `end __root__` closes a `namespace __root__` block; otherwise `end Foo`
-                # closes the nearest matching namespace if there is one, else the
-                # innermost block.
-                if name == ROOT_ESCAPE and stack[-1][0] == "namespace" and stack[-1][1] == "":
-                    stack.pop()
-                    continue
-                for index in range(len(stack) - 1, -1, -1):
-                    if stack[index][0] == "namespace" and stack[index][1] == name:
-                        del stack[index:]
-                        break
-                else:
-                    stack.pop()
-            else:
-                stack.pop()
-            continue
-
-        if kind == "open":
-            continue
-
-        if kind in ("namespace", "section", "mutual"):
-            if kind == "namespace" and name:
-                resolved, rooted = apply_namespace_path(stack, name)
-            else:
-                resolved, rooted = None, enclosing_rooted(stack)
-            stack.append((kind, resolved, private, rooted))
-            continue
-
-        if name is None or name == "_":
-            continue
-        in_private_mutual = any(
-            block_kind == "mutual" and block_private
-            for block_kind, _, block_private, _ in stack
-        )
-        private = private or in_private_mutual
-        decls.append(
-            Decl(
-                keyword=kind,
-                source=name,
-                module=module,
-                namespace=current_namespace(stack),
-                path=rel,
-                line=lineno,
-                private=private,
-                local=local,
-                rooted=enclosing_rooted(stack),
-            )
-        )
-
-    return decls, imports
-
-
-@dataclass
-class Scan:
-    """Everything a check needs: declarations, and the files they came from."""
-
-    decls: list[Decl]
-    files: list[str]  # repository-relative paths
-
-    @property
-    def modules(self) -> dict[str, str]:
-        return {decl.path: decl.module for decl in self.decls}
-
-
-def collect(roots: list[Path], repo: Path) -> Scan:
-    """Scan every `.wiz` file below `roots`, naming modules relative to each root."""
-    repo = repo.resolve()
-    scan = Scan(decls=[], files=[])
-    seen: set[Path] = set()
-
-    for root in roots:
-        root = root.resolve()
-        if not root.is_dir():
-            raise OSError(f"{root} is not a directory")
-        for hit in sorted(root.rglob("*.wiz")):
-            if any(part in SKIP_DIRS for part in hit.relative_to(root).parts):
-                continue
-            # the dev shell writes this beside a package manifest; it is not a module
-            if hit.name == "grail.local.wiz":
-                continue
-            resolved = hit.resolve()
-            if resolved in seen:
-                continue
-            seen.add(resolved)
-
-            module = ".".join(hit.relative_to(root).with_suffix("").parts)
-            try:
-                rel = resolved.relative_to(repo).as_posix()
-            except ValueError:
-                rel = resolved.as_posix()
-
-            decls, _imports = scan_file(hit, module, rel)
-            scan.decls.extend(decls)
-            scan.files.append(rel)
-
-    return scan
-
-
 def under_module_prefix(decl: Decl) -> bool:
     """Does today's full name already sit under the module's own prefix?
 
@@ -487,6 +110,8 @@ def under_module_prefix(decl: Decl) -> bool:
     return decl.full.startswith(decl.module + ".")
 
 
+# This tool's roots: the library/tool trees the plan's baseline covers.  The
+# scanner is shared; the roots are policy and stay here (and in gen-legacy-names).
 DEFAULT_ROOTS = ("lib", "scry/src", "scry/gen", "hdl/src", "tower", "web", "selfhost")
 
 
@@ -494,7 +119,6 @@ def default_roots(repo: Path) -> list[Path]:
     """The library/tool roots the plan's baseline covers, present in `repo`."""
     present = [repo / name for name in DEFAULT_ROOTS if (repo / name).is_dir()]
     return present or [repo]
-
 
 
 REPO = Path(__file__).resolve().parent.parent
@@ -842,6 +466,19 @@ def self_test() -> int:
             f"{len(result.violations)} violation(s), {len(result.missing)} missing"
         )
 
+    # 3c. The dev shell's generated `grail.local.wiz` is not a module.  This
+    #     fixture has one `other-dotted` violation and a sibling generated file
+    #     that would add two more declarations if it were scanned.
+    result, case, _ = analyse_case("devshell", None)
+    if len(result.violations) != 1 or len(result.missing) != 1:
+        failures.append(
+            f"devshell: expected exactly one violation and one missing row (scanning "
+            f"`grail.local.wiz` would raise both), got {len(result.violations)} "
+            f"violation(s), {len(result.missing)} missing"
+        )
+    if any(decl.path.endswith("grail.local.wiz") for decl in result.missing):
+        failures.append("devshell: a `grail.local.wiz` declaration was scanned")
+
     # 4. A baseline row suppresses the warning: same declaration as `dotted`,
     #    now baselined.  Normal mode is clean; strict mode still fails.
     row = ("Thing", "Other.f", "other-dotted", "dotted/Thing.wiz", 1)
@@ -906,6 +543,25 @@ def self_test() -> int:
             if code != 2:
                 failures.append(f"malformed ({label}): exited {code}, expected 2")
 
+    # 6b. The shared scan refuses a skipped file that git does not have in HEAD (the
+    #     `.gitignore` trap turned into a failure): a fixture missing from a clean
+    #     clone must not read as a passing skip.
+    try:
+        collect([FIXTURES / "devshell"], FIXTURES)
+    except OSError as exc:
+        failures.append(f"devshell: the fixture scan raised: {exc}")
+    # The skipped fixture is a tracked file of the repository (the `.gitignore`
+    # trap: an ignored fixture passed locally and was absent from CI), so asking
+    # `collect` for its own repository is clean; the opt-out must not change the
+    # scan either.
+    if not (FIXTURES / "devshell" / "grail.local.wiz").is_file():
+        failures.append("devshell: the skipped fixture is missing from the checkout")
+    probe = collect([FIXTURES / "devshell"], FIXTURES, expect_skipped=False)
+    if [Path(p).name for p in probe.files] != ["Thing.wiz"]:
+        failures.append(
+            f"devshell: expect_skipped=False changed the scan: {probe.files}"
+        )
+
     # 7. The digest covers names and reasons, not the review-only path and line.
     base_rows = [Row("Thing", "Other.f", "other-dotted", "dotted/Thing.wiz", 1)]
     moved = [Row("Thing", "Other.f", "other-dotted", "dotted/Thing.wiz", 99)]
@@ -935,8 +591,9 @@ def self_test() -> int:
             print(f"self-test FAIL: {failure}", file=sys.stderr)
         return 1
     print(
-        "check-names self-test: ok (9 cases: name under its prefix, dotted name outside it, "
-        "__root__ escape, a `namespace __root__` body, baseline row suppresses the report, "
+        "check-names self-test: ok (10 cases: name under its prefix, dotted name outside it, "
+        "__root__ escape, a `namespace __root__` body, a dev-shell `grail.local.wiz` skipped, "
+        "baseline row suppresses the report, "
         "stale row, three malformed baselines, the semantic digest, the repository baseline)"
     )
     return 0

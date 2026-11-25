@@ -407,8 +407,37 @@ Every case line reports it:
 
 `scripts/ci.py timings LOG..` prints the same ratio from logs and `--timings` files and
 warns when a case used 80 % or more of its limit (`--max-ratio F` makes that a failure).
+The warning names the shard and the file the line came from, so it can be followed
+straight back to the case:
+
+```
+warning: hdl: the memory, simulation and protocol goldens used 2901.4 s of its 3600 s
+  limit (81 %) [shard 3; 3.jsonl]
+```
+
 That is what makes "raise the timeout" a decision someone sees: a raised timeout whose
-case still reports the old `limit` did not take effect.
+case still reports the old `limit` did not take effect. The tell to read first is a
+timeout at *exactly* the default (3600 s on a case that used to fail at 3000): that is a
+parsed-then-discarded flag -- an option placed after a subcommand, as in `9ee24e52b` --
+not a case that happens to take 59 minutes.
+
+The case line can only show the limit the *driver* gave a case. A case that wraps its
+own children in `timeout N` has a second bound, and if `N` is at or above the case's
+limit the outer `timeout` fires first and changing `N` is a no-op. That is the same
+finding one level down, and it is checked from the source rather than a log:
+
+```sh
+python3 scripts/ci.py timeouts --case-limit 3600 Tests/Groups/*.lean  # the sources
+python3 scripts/ci.py timeouts --intra-run logs/3.log                 # one run's log
+```
+
+The first form fails when a case's internal `timeout N` is above the case limit (it also
+fires on an internal bound above the limit, which is the same no-op written large). The
+second fails a run whose cases say `limit none` or name no limit at all: the
+`--test-timeout` never reached the driver, which is what "parsed then discarded" looks
+like from the outside. CI's per-shard Summary step runs the source sweep, so the
+check runs in the workflow rather than in review. `--self-test` proves both rules on
+synthetic inputs.
 
 ### Differential fuzzing for erasure and optimisation (`=diff-fuzz`)
 
@@ -1766,16 +1795,31 @@ writes `heavy:nix-build:<attr>`, and a `heavy:lake`-only guard refused it.
 heavy --rsync -- lake build wiz tests      # writes the record for this sha
 heavy --sshfs -- lake test                 # also a build: it compiles, then runs
 heavy --sshfs -- nix build .#wiz .#tests --no-link
+heavy --rsync -- lake build wiz grail      # the compiler half, on its own slot
+heavy --rsync -- lake build tests          # the driver half
 python3 scripts/checks-ledger.py status    # what HEAD has (heavy:* rows included)
 ```
 
 What counts is the record's argv, not its name: a bare `lake build` (the default build),
-`lake build` with both `wiz` and `tests`, `lake test`, or `nix build`. A single target
-(`lake build Wiz.Lexer`) is a partial build and is refused, and `nix eval` is not a
-build at all. A `bash -c '...'` wrapper is refused too -- `heavy` names it `heavy:bash`,
-the element after `-c` is one string, and a shell script can run anything. Run the build
-directly; if a wrapper passes the words through as separate arguments, name the record
-yourself with `HEAVY_LEDGER_NAME=heavy:lake`.
+`lake test` (it compiles and links the driver before it runs a case), or `nix build`. A
+single module (`lake build Wiz.Lexer`) is a partial build and is refused, and `nix eval`
+is not a build at all. A `bash -c '...'` wrapper is refused too -- `heavy` names it
+`heavy:bash`, the element after `-c` is one string, and a shell script can run anything.
+Run the build directly; if a wrapper passes the words through as separate arguments, name
+the record yourself with `HEAVY_LEDGER_NAME=heavy:lake`.
+
+The whole sha is two halves, and the guard accepts them built separately, because a heavy
+slot is one job: `lake build wiz grail` (the compiler, which is also what `nix build .#wiz`
+does) and `lake build tests` (the driver). Both must be clean at the sha; with one of them
+the refusal says which part has no clean build (`partial-build (no clean build of: wiz)`).
+A record of a run that is not a build (`lake exe tests`, the binary after the build) is
+never evidence, and never turns a sha clean.
+
+Measured, by the lane that landed the guard (2026-11-24): `lake build wiz` alone took a
+heavy slot of about a quarter of an hour and was refused; a full `lake build` or
+`nix build .#wiz` satisfies the guard both ways. `lake test` writes one record that
+covers both halves, so a run of the suite before a push is the cheapest evidence there
+is -- and a sha pushed right after `lake test` green is an *accepted* push.
 
 The ledger is per-worktree, but a sha is a sha: `require` reads the records of every
 worktree of the checkout (`git worktree list`) and of every sibling lane checkout on
@@ -1785,12 +1829,29 @@ its own tree and the train is pushed from another one, and that must not be refu
 A dirty tree never counts: `heavy --rsync` copies the working tree, so a dirty run built
 something that is not the commit. "Dirty" includes untracked files, so a stray log or
 probe file is enough -- the refusal names the paths (`git status --porcelain`, including
-`??` entries) and says to commit, stash or `.gitignore` them. `git push --no-verify`
-still bypasses the hook (this is a guard against mistakes, not a security gate);
-`checks-ledger.py audit [--fetch]` lists the `origin/integration/*` tips that no
-worktree's ledger can explain and logs each once to `.checks/bypass.log` -- a lead to
-check, not a verdict: another machine may hold that sha's record. Enable the hook once
-per clone with `git config core.hooksPath .githooks`.
+`??` entries) and says to commit, stash or `.gitignore` them. Enable the hook once per
+clone with `git config core.hooksPath .githooks`.
+
+`git push --no-verify` still bypasses the hook: this is a guard against mistakes, not a
+security gate, and git offers no hook a way to see a push that skipped the hooks (the
+bypass is logged by `audit` afterwards, on the remote-tracking ref, not at the moment it
+happens). It has to stay that way -- a guard that cannot be escaped when it is wrong
+gets a different workflow (pushing from another machine) rather than a fix.
+
+`checks-ledger.py audit [--fetch]` is the record of a bypass: it lists the
+`origin/integration/*` tips that no worktree's ledger can explain and appends each once
+to `.checks/bypass.log`, one line per (ref, sha):
+
+```
+2026-11-24T04:51:44Z	76a6381f52465bc3fa77872e36b40ab01cab3ae7	refs/heads/integration/train12	missing
+```
+
+(the last field is `require`'s own reason: `missing`, `stale@COMMIT`, `dirty`, `failed`).
+The hook runs it on every push, so the log fills at the next push after the bypassed one;
+`python3 scripts/checks-ledger.py audit --fetch` is the manual sweep. A logged tip is a
+lead to check, not a verdict: another machine may hold that sha's record, and a history
+rewrite moves the tip without a push. The log is append-only, is not trusted by anything,
+and does not block anything. `require` still decides.
 
 `require` exits 1 for a red record, and that blocks. It exits 2 when it cannot answer
 (an unreadable `.checks`, git failing); the hook turns that into a loud warning and
@@ -1812,12 +1873,61 @@ scripts/touched-derivations.sh origin/integration/train13 --select-only   # seco
 scripts/touched-derivations.sh origin/integration/train13                 # from a clean tree at HEAD
 ```
 
-It compares `drvPath` at BASE and HEAD (both evaluated as committed trees, in throwaway
-worktrees) and selects every attribute whose derivation differs, is new, or **fails to
-evaluate at HEAD** -- an eval failure is the finding; then it builds each selected one,
-smallest closure first, through `heavy`, one `heavy:nix-build:<attr>` record per build.
-Evaluation only proves selection: the build is what catches a `buildPhase` bug or a
-missing runtime flag.
+It compares `drvPath` at BASE and HEAD (each a `git archive` of its commit, so both are
+committed trees and clean) and selects every attribute whose derivation differs, is new,
+or **fails to evaluate at HEAD** -- an eval failure is the finding; then it builds each
+selected one, smallest closure first, through `heavy`, one `heavy:nix-build:<attr>`
+record per build. Evaluation only proves selection: the build is what catches a
+`buildPhase` bug or a missing runtime flag.
+
+#### The drvPath selector vs the clock
+
+`flake.nix` puts the flake's own commit into every package: `revision` in each REVISION
+file and the documentation's `sourceUrl`, the commit time (`epoch`) in the release's
+mtimes and archive metadata. That is what makes an artifact say which commit it is. It
+also made *every* drvPath different between any two commits, so a selector keyed on
+drvPath selected everything -- 32 of 36 attributes on its first real run, and only
+`tree-sitter-c-sharp` (a pinned fetch) survived.
+
+Two things make a comparison mean "the source changed":
+
+* **the epoch is an argument of `outputs`**, `{ self, nixpkgs, ... }@args` with
+  `epoch = args.epoch or toString self.lastModified`. The `...@args` spelling is not
+  decoration: a default *in the argument pattern* (`epoch ? …`) is lazy, and Nix reads a
+  lazy default as a flake input (`cannot find flake 'flake:self'`), and a second
+  argument fails the same way. Optional, strict, one value.
+* **the selector passes one epoch to both sides**: HEAD's commit time (`%ct`, what
+  `scripts/release-tarball.sh` calls the epoch), or `--epoch=N`. Both sides get this
+  worktree's `touched-plan.nix` and `flake.lock` (and `flake.nix`, unless
+  `--keep-flake`), so the compared commit supplies sources and not the tool that
+  measures them.
+
+Nothing a normal build produces changes for 33 of the 36 attributes: on a clean
+checkout, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and `lib.selfhostWith.compiler`
+were byte-identical, and same tree + same epoch gives the identical 36-attribute map.
+The three that *did* change are `release-bin`, `release-tarball` and `source-tarball`,
+and that change is the point: their `buildPhase` writes the release's epoch as a *shell*
+variable (`''${epoch}`), and once `epoch` was in scope in the Nix file, a plain
+`${epoch}` was Nix **interpolation** -- it substituted the value and the shell never saw
+a variable. That is the same class as 9105c0544 (an unquoted heredoc erasing `${…}`),
+and the guard found it on its first real use.
+
+What that selects, measured:
+
+| diff | selected of 36 |
+|---|---|
+| docs only (`docs/building.md`) | `docs-lib`, `docs-site`, `pages`, `release-tarball`, `source-tarball` |
+| `Main.lean`, `Wiz/`, `Tests/` | 33 -- `wiz` and `docs-site` are inputs of nearly everything |
+
+The second row is the dependency graph, not the clock: `pages` composes `wiz`, `scry`
+and `docs-site`, so a change to the compiler is a change to it.
+
+**Fail closed.** `touched-plan.nix` reports `__epoch`, the commit time the packages were
+really built with, and the selector refuses to report a selection when a side says
+anything else: "selected everything" is then a statement about the clock, never a filter
+presented as having worked. The same refusal covers a flake that predates the argument
+(the selector asks `builtins.functionArgs` before passing it, so such a side is called
+without it rather than failing -- and is then reported, not trusted).
 
 ### Golden diffs
 
