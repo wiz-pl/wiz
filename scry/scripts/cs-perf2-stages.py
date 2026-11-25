@@ -201,9 +201,9 @@ def Scry.Cs.taintOn (opts : Scry.Cs.Opts) (clock : Scry.Cs.Clock) (t : Scry.Cs.T
   match funcs with
   | .nil =>
     Scry.Cs.finish opts t run0.results
-      (Scry.Cs.Analysis.mk [] (.some path) 0
+      (Scry.Cs.emptyAnalysis
         [Scry.Cs.Diag.mk .note "taint not run: no functions lowered" "(none)" ""]
-        [] [] [] p)
+        (.some path) 0 p)
       run0.refused (.not (List.isEmpty run0.refused))
   | _ => do
     expired ← Scry.Cs.Clock.expired clock;
@@ -226,7 +226,7 @@ def Scry.Cs.taintOn (opts : Scry.Cs.Opts) (clock : Scry.Cs.Clock) (t : Scry.Cs.T
           (Scry.pointsToBudgetNotes opts.maxRounds pr.pointsTo));
       Scry.Cs.finish opts t run0.results (Scry.Cs.Analysis.mk
         (Scry.Cs.findingRows m raw)
-        (.some path) (List.length p.rules) [] raw [] m p)
+        (.some path) (List.length p.rules) rows raw (List.map (fun _ => .false) raw) m p)
         (List.append run0.refused rows) (.not (List.isEmpty run0.refused))
 
 def Scry.Cs.run (args : List String) : EIO Nat := do

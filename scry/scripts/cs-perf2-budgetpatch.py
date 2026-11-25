@@ -163,24 +163,24 @@ def Scry.Cs.parseFailOn (s : String) : Except String Scry.Severity :='''))
 
 P.append(("parse", '''    | "--rules" => match rest with
       | .cons v r => Scry.Cs.parseArgsGo target { o with rules := .some v } r
-      | .nil => .error ("--rules needs a FILE\\n" ++ Scry.Cs.usage)
+      | .nil => .error ("--rules needs a FILE\n" ++ Scry.Cs.usage)
 ''', '''    | "--rules" => match rest with
       | .cons v r => Scry.Cs.parseArgsGo target { o with rules := .some v } r
-      | .nil => .error ("--rules needs a FILE\\n" ++ Scry.Cs.usage)
+      | .nil => .error ("--rules needs a FILE\n" ++ Scry.Cs.usage)
     | "--timeout" => match rest with
       | .cons v r => match Scry.Cs.parseNat v with
         | .some n => Scry.Cs.parseArgsGo target { o with timeoutSecs := .some n } r
-        | .none => .error ("--timeout needs a number of seconds, not \\"" ++ v ++ "\\"")
+        | .none => .error ("--timeout needs a number of seconds, not \"" ++ v ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
       | .cons v r => match Scry.Cs.parseNat v with
         | .some n => Scry.Cs.parseArgsGo target { o with maxNodes := .some n } r
-        | .none => .error ("--max-nodes needs a node count, not \\"" ++ v ++ "\\"")
+        | .none => .error ("--max-nodes needs a node count, not \"" ++ v ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
       | .cons v r => match Scry.Cs.parseNat v with
         | .some n => Scry.Cs.parseArgsGo target { o with maxRounds := .some n } r
-        | .none => .error ("--max-rounds needs a number of rounds, not \\"" ++ v ++ "\\"")
+        | .none => .error ("--max-rounds needs a number of rounds, not \"" ++ v ++ "\"")
       | .nil => .error "--max-rounds needs a number of rounds"
     | "--progress" => Scry.Cs.parseArgsGo target { o with progress := .true } rest
     | _ => Scry.Cs.parseOther target o rest a

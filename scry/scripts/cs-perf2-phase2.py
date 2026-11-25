@@ -109,6 +109,19 @@ import Scry.RuleTaint
 import Scry.Analysis
 '''))
 
+P.append(("Scry/Interproc.wiz", "drop-old-result", '''structure Scry.ProgramResult where
+  results : List Scry.FuncResult
+  summaries : List Scry.Summary
+  graph : Scry.CallGraph
+  /-- The points-to solution the memory rows came from. -/
+  pointsTo : Scry.PtResult
+  /-- Memory diagnostics (unknown target, use after free, unresolved indirect call). -/
+  warnings : List Scry.MemWarning
+  /-- Findings of `kind memory` pack rules (the CWE-416 lifetime rule). -/
+  memoryFindings : List Scry.RuleFinding
+
+''', ''''''))
+
 P.append(("Scry/Interproc.wiz", "staged-loop", '''partial def Scry.summaryLoopWithEntriesModelsIn (models : Scry.ModelPack) (p : Wil.Program)
     (pack : Scry.RulePack) (ci : Scry.CallIndex) (pt : Scry.PtResult) (fuel : Nat)
     (sums : List Scry.Summary) (entries : List (String × Nat)) : List Scry.Summary :=
@@ -139,6 +152,16 @@ partial def Scry.summaryLoopStaged (p : Wil.Program) (pack : Scry.RulePack)
     match Scry.summariesEqIn (Scry.summaryIndex next) sums with
     | .true => IO.pure next
     | .false => Scry.summaryLoopStaged p pack ci plans k (Nat.succ round) next
+
+/-- cs-perf2: `Scry.ProgramResult` moved up from the module's tail, so the timed analysis
+can return the driver's own shape (same fields, same order). -/
+structure Scry.ProgramResult where
+  results : List Scry.FuncResult
+  summaries : List Scry.Summary
+  graph : Scry.CallGraph
+  pointsTo : Scry.PtResult
+  warnings : List Scry.MemWarning
+  memoryFindings : List Scry.RuleFinding
 
 /-- cs-perf2: `Scry.analyzeCoreBoundedModels` with each merged-program step timed, as
 `PHASE2` lines on stderr. Same steps, same order, same result. -/
