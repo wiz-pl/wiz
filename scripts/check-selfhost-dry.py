@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Catch, before a heavy build, the three mistakes that have each cost one:
+"""Catch, before a heavy build, two of the mistakes that have each cost one:
 
 1. **undefined names** — a name the build's copy writes but no `selfhost/*.wiz` declares
    (`unknown identifier: did you mean …`);
 2. **declaration order** — in one file, a `def` body that names a definition declared
-   *later* (Wiz has no forward references outside `mutual`);
+   *later* (`Frontend.wiz` and `Cli.wiz` have no forward references outside `mutual`).
+
+**Its limits matter as much as what it checks.** It is lookup and order only: a *value*
+applied to arguments (`function expected`), and an argument list in the wrong order for
+a declaration that exists, both pass it and fail the build. It complements a build; it
+does not replace one. Two of the four builds this lane lost were of the second kind.
 The list of names to check is `selfhost/DryCheck.input` (one identifier per line); the
 call-graph edges that cross files or must be ordered are not modelable from the sources
 alone, so (2) is reported only for a name used in a file *before its own declaration in
