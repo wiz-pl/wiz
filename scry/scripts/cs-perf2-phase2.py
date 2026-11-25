@@ -173,28 +173,28 @@ partial def Scry.analyzeCModelsStaged (models : Scry.ModelPack) (p : Wil.Program
   t1 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 pt " ++ Nat.repr (Nat.sub t1 t0));
   let graph := Scry.callGraph p pt;
-  t2 ← Scry.Cs.clock;
+  t2 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 graph " ++ Nat.repr (Nat.sub t2 t1));
   let entries := Scry.entrySources p graph;
   let sums0 := List.map (fun fn => Scry.Summary.mk fn.name .nil .false .nil) p.funcs;
   let fuel := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs) (Scry.totalParams p.funcs))
     (Scry.ptLocCount pt));
   let plans := Scry.prepareAllWithEntriesModels models p pack pt entries;
-  t3 ← Scry.Cs.clock;
+  t3 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 plans " ++ Nat.repr (Nat.sub t3 t2) ++ " plans " ++ Nat.repr (List.length plans));
   let ci := Scry.callIndex graph;
   sums ← Scry.summaryLoopStaged p pack ci plans fuel 0 sums0;
-  t4 ← Scry.Cs.clock;
+  t4 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 summaries " ++ Nat.repr (Nat.sub t4 t3));
   results ← (Scry.resultsWithEntriesModelsIn models p pack pt ci (Scry.summaryIndex sums)
     (Scry.allMemSeeds sums) entries);
-  t5 ← Scry.Cs.clock;
+  t5 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 results " ++ Nat.repr (Nat.sub t5 t4));
   let hasLifetime : Bool := match pack.memoryRuleFor "use-after-free" with
     | .some _ => .true
     | .none => .false;
   let analyses := Scry.runAnalyses Scry.analyses models pack p pt results;
-  t6 ← Scry.Cs.clock;
+  t6 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 analyses " ++ Nat.repr (Nat.sub t6 t5));
   let pix := Wil.indexProgram p;
   let warnings := Scry.dedupWarnings (List.append
