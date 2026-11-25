@@ -135,13 +135,6 @@ def Scry.Cs.tooManyNodesRow (o : Scry.Cs.Opts) (rel : String) (nodes : Nat) :
         (rel ++ ": " ++ Nat.repr nodes ++ " CST nodes exceeds --max-nodes "
           ++ Nat.repr limit ++ "; not lowered (raise --max-nodes)"))
 
-/-- The fixpoint rows `--max-rounds` earns: the points-to and summary notes `scry taint`
-reports, as coverage rows (the first example is the flag they came from). -/
-def Scry.Cs.fixpointRows (maxRounds : Option Nat) (pt : Scry.PtResult) (rounds : Nat)
-    (complete : Bool) : List Scry.Cs.Diag :=
-  List.map (fun n => Scry.Cs.Diag.mk .warning n.rule "(analysis)" n.message)
-    (List.append (Scry.pointsToBudgetNotes maxRounds pt)
-      (Scry.summariesBudgetNotes maxRounds rounds complete))
 '''))
 
 P.append(("report-refused", '''  findings : List Scry.Cs.FindingRow
@@ -190,6 +183,7 @@ P.append(("parse", '''    | "--rules" => match rest with
         | .none => .error ("--max-rounds needs a number of rounds, not \\"" ++ v ++ "\\"")
       | .nil => .error "--max-rounds needs a number of rounds"
     | "--progress" => Scry.Cs.parseArgsGo target { o with progress := .true } rest
+    | _ => Scry.Cs.parseOther target o rest a
 '''))
 
 P.append(("usage", '''  ++ "  exit: 0 clean, 1 at/above --fail-on, 2 usage/IO, 3 nothing analysed.\\n"
@@ -216,6 +210,17 @@ P.append(("finish", '''def Scry.Cs.finish (opts : Scry.Cs.Opts) (t : Scry.Cs.Tar
     analysis.ruleCount analysis.findings extra;
   let status := Scry.Cs.statusOf (.report { r with refused := refused } opts.failOn);
 '''))
+
+P.append(("parseOther", '''def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :=''', '''/-- The classifier\'s last clause: an unknown flag, or the one PATH. -/
+def Scry.Cs.parseOther (target : Option String) (o : Scry.Cs.Opts) (rest : List String)
+    (a : String) : Except String Scry.Cs.Opts :=
+  match String.startsWith a "-" with
+  | .true => .error ("unknown option \"" ++ a ++ "\"\n" ++ Scry.Cs.usage)
+  | .false => match target with
+    | .some _ => .error ("scry cs takes one PATH\n" ++ Scry.Cs.usage)
+    | .none => Scry.Cs.parseArgsGo (.some a) o rest
+
+def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :='''))
 
 P.append(("parseArgs", '''def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :=
   Scry.Cs.parseArgsGo .none
