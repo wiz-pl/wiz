@@ -1,0 +1,244 @@
+-- test: the `ast` fact columns, checked against the per-node walk they replace.
+import Scry.CstStore
+import Scry.CsCmd
+import Text
+-- The `ast` rows `scry cs --bundle` writes are tabulated once per file (`Scry.Cs.factsOf`:
+-- one unit-table pass over the text, one id-order pass over the nodes, a level walk for
+-- the cap) instead of per node (`unitOfByte`, `nodeDepth`, `nodeSlot` and `nodeTitle` per
+-- node – the O(nodes²) that made a big tree's bundle superlinear). The rewrite is sound
+-- only if it gives the **same rows** as the old per-node walk, so this test keeps that
+-- walk as an oracle and checks every kept row's id, parent, order, depth and span, in the
+-- same order, with the same cap count. The oracle shares no code with the path under
+-- test: it calls `Scry.Cs.nodeSpan` (the walk) for the span and has its own depth walk,
+-- slot walk and insertion sort, written out as the old code wrote them
+-- (`nodeDepthFrom 512`, `nodeSlotFrom`, `insertAstKey`).
+--
+-- The stores come from `Scry.Facts.ofText` (the loader every `scry-cst` spill goes
+-- through), over three trees:
+--
+-- * `nested`: four levels, two children at each level, so `order` and `depth` are
+--   non-trivial and the cap keeps everything;
+-- * `unicode`: a two-byte `é` before the last node, whose byte end falls inside it – that
+--   node must be **left out** (the `unitOfByte` rule), the one place the table's binary
+--   search could disagree with the walk;
+-- * `deep`: a chain deeper than the old 512-level bound, where the walk gives up and the
+--   old row wrote the sort-bound depth while the table has a real number. Its spans,
+--   order and count are checked, and the depth is checked to differ **only** there.
+
+/-- `k` copies of `x`. -/
+def fills (x : String) (k : Nat) : String :=
+  String.join (List.map (fun _ => x) (Scry.range k))
+
+/-- `f` over the elements with their indices. -/
+partial def indexGo {A B : Type} (f : Nat → A → B) : Nat → List A → List B
+  | _, .nil => .nil
+  | i, .cons x rest => List.cons (f i x) (indexGo f (Nat.succ i) rest)
+
+def withIndex {A B : Type} (f : Nat → A → B) (xs : List A) : List B :=
+  indexGo f 0 xs
+
+/-- The first element of every pair for which `f` gives `some`. -/
+partial def pickGo {A B : Type} (f : A → Option B) : List A → List B
+  | .nil => .nil
+  | .cons x rest => match f x with
+    | .some y => List.cons y (pickGo f rest)
+    | .none => pickGo f rest
+
+def jsonEscape (s : String) : String :=
+  String.join (List.map (fun c => match Char.eq c (Char.mk 34) with
+    | .true => "\\\""
+    | .false => String.mk [c]) (String.chars s))
+
+/-- A `scry-facts` document from `(id, kind, parent, start, stop)` rows: one file, one
+"child" edge per non-root node, no relations. -/
+def factsJson (path : String) (rows : List (Nat × String × Nat × Nat × Nat)) : String :=
+  let bytes := List.foldl (fun m r => Nat.max m r.2.2.2.2) 0 rows;
+  let nodeJson := fun r =>
+    "{\"id\":" ++ Nat.repr r.1 ++ ",\"kind\":\"" ++ r.2.1 ++ "\","
+    ++ (match r.2.2.1 with
+      | 0 => ""
+      | p => "\"parent\":" ++ Nat.repr (Nat.sub p 1) ++ ",")
+    ++ "\"span\":[" ++ Nat.repr r.2.2.2.1 ++ "," ++ Nat.repr r.2.2.2.2 ++ "]}";
+  let edges := List.filter (fun r => Nat.lt 0 r.2.2.1) rows;
+  let edgeJson := fun p =>
+    "{\"id\":" ++ Nat.repr p.1 ++ ",\"src\":" ++ Nat.repr (Nat.sub p.2.2.1 1)
+    ++ ",\"dst\":" ++ Nat.repr p.2.1 ++ ",\"label\":\"child\"}";
+  "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"csharp\","
+  ++ "\"files\":[{\"id\":0,\"path\":\"" ++ jsonEscape path ++ "\",\"bytes\":"
+  ++ Nat.repr bytes ++ "}],"
+  ++ "\"nodes\":[" ++ String.intercalate "," (List.map nodeJson rows) ++ "],"
+  ++ "\"edges\":[" ++ String.intercalate ","
+    (List.map edgeJson (withIndex (fun i r => (i, r)) edges)) ++ "],\"relations\":[]}"
+
+-- `root(0-4) → a(0-4), b(0-2), e(2-4); b → c(0-1), d(1-2); c → f(2-3)`.
+def nestedText : String := "abcd"
+def nestedRows : List (Nat × String × Nat × Nat × Nat) :=
+  [ (0, "root", 0, 0, 4)
+  , (1, "a", 1, 0, 4)
+  , (2, "b", 1, 0, 2)
+  , (3, "c", 2, 0, 1)
+  , (4, "d", 2, 1, 2)
+  , (5, "e", 1, 2, 4)
+  , (6, "f", 3, 2, 3) ]
+
+-- `"aéb"` in bytes is `61 C3 A9 62`; node 2's stop (3) is inside `é`, so it is
+-- unplaceable. Nodes 1 (`a`) and 3 (`b`) are fine.
+def unicodeText : String := "a" ++ String.mk [Char.mk 0xE9] ++ "b"
+def unicodeRows : List (Nat × String × Nat × Nat × Nat) :=
+  [ (0, "root", 0, 0, 4)
+  , (1, "a", 1, 0, 1)
+  , (2, "b", 1, 0, 3)
+  , (3, "c", 1, 3, 4) ]
+
+/-- A chain `0 → 1 → … → n-1`, each node one byte. -/
+def deepRows (n : Nat) : List (Nat × String × Nat × Nat × Nat) :=
+  withIndex (fun i _ => (i, "k" ++ Nat.repr i, (if Nat.beq i 0 then 0 else i), i, Nat.add i 1))
+    (Scry.range n)
+
+/-- A chain's text: one byte per node. -/
+def deepText (n : Nat) : String := fills "x" n
+
+/-- One placeable node's oracle row: id, parent (`""` for a root), order, the `depth`
+string the old walk wrote, and the reader span. -/
+structure Oracle where
+  id : Nat
+  parent : String
+  order : Nat
+  depth : String
+  start : Nat
+  stop : Nat
+
+/-- The oracle's depth walk: `Scry.Cs.nodeDepthFrom 512 0 i`, with `none` past the bound. -/
+partial def depthWalk (s : Scry.CstStore) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => .none
+  | Nat.succ k, n, j => match Scry.CstStore.parentOf s j with
+    | .some p => depthWalk s k (Nat.succ n) p.n
+    | .none => .some n
+
+/-- The oracle's slot walk: exactly the old `Scry.Cs.nodeSlot`. -/
+partial def slotWalk (i : Nat) : List Scry.NodeId → Nat → Nat
+  | .nil, n => n
+  | .cons j rest, n => match Nat.beq j.n i with
+    | .true => n
+    | .false => slotWalk i rest (Nat.succ n)
+
+/-- Every placeable node's oracle row, in id order. -/
+partial def oracleGo (s : Scry.CstStore) (text : String) : Nat → List Oracle
+  | i =>
+    if Nat.lt i (Scry.CstStore.nodeCount s) then
+      match Scry.Cs.nodeSpan text (Scry.CstStore.spanOf s i) with
+      | .none => oracleGo s text (Nat.succ i)
+      | .some sp =>
+        let po := Scry.CstStore.parentOf s i;
+        let parent := match po with
+          | .some p => "n" ++ Nat.repr p.n
+          | .none => "";
+        let order := match po with
+          | .some p => slotWalk i (Scry.CstStore.childrenOf s p.n) 0
+          | .none => 0;
+        let depth := match depthWalk s 513 0 i with
+          | .some d => Nat.repr d
+          | .none => "1000000";
+        List.cons (Oracle.mk i parent order depth sp.start sp.stop)
+          (oracleGo s text (Nat.succ i))
+    else .nil
+
+/-- `a` before `b` for the cap: shallower first, then id (the old `astKeyBefore`). -/
+def keyBefore (a b : Nat × Nat) : Bool :=
+  match Nat.lt a.1 b.1, Nat.lt b.1 a.1 with
+  | .true, _ => .true
+  | .false, .true => .false
+  | .false, .false => Nat.lt a.2 b.2
+
+/-- The old cap's sort: every key inserted into a sorted list. -/
+def insertKey (k : Nat × Nat) : List (Nat × Nat) → List (Nat × Nat)
+  | .nil => List.cons k .nil
+  | .cons x rest => match keyBefore k x with
+    | .true => List.cons k (List.cons x rest)
+    | .false => List.cons x (insertKey k rest)
+
+def sortByKey : List (Nat × Nat) → List (Nat × Nat)
+  | .nil => .nil
+  | .cons k rest => insertKey k (sortByKey rest)
+
+/-- A row's depth as the cap's sort key (the old `astDepthOf`). -/
+def depthKey (r : Oracle) : Nat :=
+  match String.toNat? r.depth with
+  | .some d => d
+  | .none => 0
+
+/-- The oracle's kept rows, in the export's order: the capped sort (depth, then id), then
+back into id order (the parse's order, which is what `astRowsGo` writes). -/
+def sortedRows (all : List Oracle) : List Oracle :=
+  let keys := List.take Scry.Cs.astFactCap
+    (sortByKey (List.map (fun r => (depthKey r, r.id)) all));
+  pickGo (fun k => List.find (fun r => Nat.beq r.id k.2) all) keys
+
+/-- A line on stdout. -/
+def say (s : String) : EIO Unit := EIO.lift (IO.println s)
+
+/-- A row's column `k` (`""` when absent). -/
+def col (r : Source.FactRow) (k : String) : String :=
+  match List.find (fun p => String.eq p.1 k) r.columns with
+  | .some p => p.2
+  | .none => "<missing " ++ k ++ ">"
+
+def numOf (s : String) : Nat :=
+  match String.toNat? s with
+  | .some n => n
+  | .none => 0
+
+def rowId (r : Source.FactRow) : Nat :=
+  match String.stripPrefix r.id "n" with
+    | .some rest => numOf rest
+    | .none => 0
+
+def check (label : String) (ok : Bool) : EIO Unit :=
+  EIO.lift (match ok with
+    | .true => IO.println (label ++ ": ok")
+    | .false => IO.bind (IO.ePrintln (label ++ ": FAILED"))
+        (fun _ => Process.exit 1))
+
+/-- One row against its oracle: id, parent, order and span. -/
+def rowOk (r : Source.FactRow) (o : Oracle) : Bool :=
+  Bool.and (String.eq (col r "parent") o.parent)
+    (Bool.and (Nat.beq (numOf (col r "order")) o.order)
+      (Bool.and (Nat.beq (numOf r.span.start) o.start)
+        (Bool.and (Nat.beq (numOf r.span.stop) o.stop) (Nat.beq (rowId r) o.id))))
+
+/-- The cases of one store, against the oracle. `checkDepth` is off for the tree whose
+depth goes past the old walk's bound (there the two answers differ by construction). -/
+def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat × Nat))
+    (checkDepth : Bool) : EIO Unit :=
+  match Scry.Facts.ofText (factsJson label rows) with
+  | .error e => EIO.lift (IO.println (label ++ ": FAILED (facts: " ++ e ++ ")"))
+  | .ok facts => do
+    let s := Scry.CstStore.ofFacts facts;
+    let all := oracleGo s text 0;
+    let want := sortedRows all;
+    let got := Scry.Cs.factsOf s text label 0;
+    say (label ++ ": nodes " ++ Nat.repr (Scry.CstStore.nodeCount s) ++ ", placeable "
+      ++ Nat.repr (List.length all) ++ ", kept " ++ Nat.repr (List.length want)
+      ++ ", tabulated " ++ Nat.repr (List.length got.1) ++ ", leftOut " ++ Nat.repr got.2);
+    check (label ++ ": keeps exactly the oracle's rows, in the parse's order, with the same"
+        ++ " ids, parents, orders and spans")
+      (Bool.and (Nat.lt 0 (List.length want))
+        (Bool.and (Nat.beq (List.length got.1) (List.length want))
+          (List.all (fun p => rowOk p.1 p.2) (List.zip got.1 want))));
+    check (label ++ ": the truncated count is the rows the cap left out")
+      (Nat.beq got.2 (Nat.sub (List.length all) (List.length want)));
+    match checkDepth with
+    | .true =>
+      check (label ++ ": every depth is the old walk's")
+        (List.all (fun p => String.eq (col p.1 "depth") p.2.depth) (List.zip got.1 want))
+    | .false =>
+      -- Past the old 512-level bound the walk wrote `1000000`; the table has the real
+      -- depth, so the rows must differ exactly there and not elsewhere.
+      check (label ++ ": past the old depth bound the table has the number the walk gave up on")
+        (List.all (fun p => match String.eq p.2.depth "1000000" with
+            | .true => Bool.not (String.eq (col p.1 "depth") "1000000")
+            | .false => String.eq (col p.1 "depth") p.2.depth) (List.zip got.1 want))
+
+sameAsOracle "nested" nestedText nestedRows .true
+sameAsOracle "unicode" unicodeText unicodeRows .true
+sameAsOracle "deep" (deepText 600) (deepRows 600) .false
