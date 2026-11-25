@@ -44,11 +44,23 @@ git -C "$repo" status --porcelain | head -5
 
 grail=${GRAIL:-}
 # Build a scratch copy with patches applied: build_scratch <dir> <copy-from> <patch>...
+# build_scratch <dest> <copy-from (a tree holding scry/)> <setup command|-> [<patch>...]
+# The setup runs in <dest>'s root before the patches: `base` materialises the base commit's
+# `scry/src` + `gen` (the tree the fix is written against) and keeps this tree's `native/`
+# (the grammar) and the rest of the package; `keep` uses the copied tree as it is.
 build_scratch() {
-  local d=$1 from=$2; shift 2
+  local d=$1 from=$2 setup=$3; shift 3
   rm -rf "$d"; mkdir -p "$d"
   cp -a "$from/scry" "$d/scry"
   rm -rf "$d/scry/build" "$d/scry/.grail"
+  case "$setup" in
+    base)
+      rm -rf "$d/scry/src"
+      ( cd "$out/base-scry" && tar -c src ) | tar -x -C "$d/scry" || return 4
+      ;;
+    keep) ;;
+    *) echo "build_scratch: unknown setup $setup"; return 4;;
+  esac
   local p
   for p in "$@"; do python3 "$p" "$d/scry/src" || return 4; done
   ( cd "$d/scry" && "$grail" --std "$repo/lib" build scry ) > "$d.build.log" 2>&1
@@ -57,6 +69,11 @@ build_scratch() {
   [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$d.build.log" | head -60; tail -60 "$d.build.log"; return $st; }
   return 0
 }
+
+# The base commit's `scry/src` (the tree the fix's patches are written against), from git.
+mkdir -p "$out/base-scry"; rm -rf "$out/base-scry/src"
+git -C "$repo" archive "${CS_PERF_BASE:-agent/web-cs}" scry/src \
+  | tar -x -C "$out/base-scry" --strip-components=1
 
 # Phase attribution of one build over every corpus size: the table, then the lines in
 # order (`PHASE2` shows each fixpoint round; `PHASE` the phases `Scry.Cs` sees).
@@ -119,14 +136,13 @@ if [ "$patchedonly" = 0 ]; then
   if [ "$phases" != 0 ]; then
     patches=("$repo/scry/scripts/cs-perf-phase-patch.py")
     [ "$phases" = 2 ] && patches+=("$repo/scry/scripts/cs-perf2-phase2.py")
-    build_scratch "$out/phase" "$repo" "${patches[@]}" || exit 4
+    build_scratch "$out/phase" "$repo" base "${patches[@]}" || exit 4
     phase_runs "$out/phase/scry/.grail/bin/scry" phase
   fi
 fi
 if [ "$patched" = 1 ]; then
-  rm -rf "$out/patched-base"; mkdir -p "$out/patched-base"
-  cp -a "$repo/scry" "$out/patched-base/scry"; rm -rf "$out/patched-base/scry/build" "$out/patched-base/scry/.grail"
-  python3 "$repo/scry/scripts/cs-perf2-patch.py" "$out/patched-base/scry/src" all || exit 4
+  build_scratch "$out/patched-base" "$repo" base "$repo/scry/scripts/cs-perf2-patch.py" || exit 4
+  python3 "$repo/scry/scripts/cs-perf2-patch.py" "$out/patched-base/scry/src" all >/dev/null || exit 4
   ( cd "$out/patched-base/scry" && "$grail" --std "$repo/lib" build scry ) > "$out/build-patched.log" 2>&1
   st=$?
   echo "build patched exit $st"
@@ -134,7 +150,7 @@ if [ "$patched" = 1 ]; then
   python3 "$repo/scry/scripts/cs-perf-bench.py" --bin "$out/patched-base/scry/.grail/bin/scry" \
     --sizes "$sizes" --label after --timeout "${CS_PERF_TIMEOUT:-600}" $big
   echo "bench after exit $?"
-  build_scratch "$out/after" "$out/patched-base" \
+  build_scratch "$out/after" "$out/patched-base" keep \
     "$repo/scry/scripts/cs-perf-phase-patch.py" "$repo/scry/scripts/cs-perf2-phase2.py" || exit 4
   phase_runs "$out/after/scry/.grail/bin/scry" after
 fi
