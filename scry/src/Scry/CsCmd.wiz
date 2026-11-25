@@ -618,24 +618,6 @@ partial def Scry.Cs.unitAtFrom (t : Scry.Cs.UnitTable) (b : Nat) (lo hi : Nat) :
 def Scry.Cs.unitAt (t : Scry.Cs.UnitTable) (b : Nat) : Option Nat :=
   Scry.Cs.unitAtFrom t b 0 (U32Array.size t.starts)
 
-/-- A node's title from the file's unit table and a reader span: its kind, plus its text
-when its kind holds a value, clipped at 40 units - the answer `Scry.Cs.nodeTitle` gives,
-without rebuilding the text's index per node. -/
-def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Source.Span) (kind : String) : String :=
-  let valueKind : Bool := List.any (fun k => String.eq kind k)
-    ["identifier", "integer_literal", "real_literal", "string_literal",
-     "verbatim_string_literal", "character_literal", "operator", "predefined_type"];
-  match valueKind with
-  | .false => kind
-  | .true =>
-    let text := Scry.Cs.sliceUnits t span.start span.stop;
-    let clipped := match Nat.le 40 (String.length text) with
-      | .true => String.append (String.take 40 text) "..."
-      | .false => text;
-    match String.eq clipped "" with
-    | .true => kind
-    | .false => kind ++ " " ++ clipped
-
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
 not), exactly as `Scry.Cs.nodeSpan` decides. -/
@@ -711,63 +693,24 @@ def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
       (Scry.Cs.unitsRangeGo t from to (Scry.Cs.firstUnitIn t 0 (U32Array.size t.starts) from)
         (.nil : List Nat))
 
-/-- The reader's span for a parse node: `some` when both ends land on characters of
-`text`. -/
-def Scry.Cs.nodeSpan (text : String) (sp : Scry.Span) : Option Source.Span :=
-  match Scry.Cs.unitOfByte text sp.start, Scry.Cs.unitOfByte text sp.stop with
-  | .some a, .some b => .some (Source.Span.make a b)
-  | _, _ => .none
-
-/-- A node's title for the infotree: its kind, plus its text when its kind holds a value
-(an identifier, a literal, an operator), so a method's row is not the whole method and a
-`local_variable_declaration` is not its initialiser. The text is sliced by UTF-16 units
-through the reader's index and clipped at 40 units: a title is a label, not a copy of the
-source. -/
-def Scry.Cs.nodeTitle (store : Scry.CstStore) (text : String) (i : Nat) : String :=
-  let kind := Scry.CstStore.kindName store i;
+/-- A node's title from the file's unit table and a reader span: its kind, plus its text
+when its kind holds a value, clipped at 40 units. The old title path rebuilt
+`EditorModel.index text` (the whole file) per node; this reads the file's unit table
+instead, which `factsOf` builds once. -/
+def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Source.Span) (kind : String) : String :=
   let valueKind : Bool := List.any (fun k => String.eq kind k)
     ["identifier", "integer_literal", "real_literal", "string_literal",
      "verbatim_string_literal", "character_literal", "operator", "predefined_type"];
   match valueKind with
   | .false => kind
   | .true =>
-    match Scry.Cs.nodeSpan text (Scry.CstStore.spanOf store i) with
-    | .none => kind
-    | .some span =>
-      let t := EditorModel.slice (EditorModel.index text) span.start span.stop;
-      let clipped := match Nat.le 40 (String.length t) with
-        | .true => String.append (String.take 40 t) "..."
-        | .false => t;
-      match String.eq clipped "" with
-      | .true => kind
-      | .false => kind ++ " " ++ clipped
-
-/-- `i`'s slot among its parent's children (its index in the parent's child list): the
-tree order the info view shows a node's siblings in. -/
-def Scry.Cs.nodeSlotFrom (i : Nat) : List Scry.NodeId → Nat → Nat
-  | .nil, n => n
-  | .cons j rest, n => match Nat.beq j.n i with
-    | .true => n
-    | .false => Scry.Cs.nodeSlotFrom i rest (Nat.succ n)
-
-def Scry.Cs.nodeSlot (store : Scry.CstStore) (p i : Nat) : Nat :=
-  Scry.Cs.nodeSlotFrom i (Scry.CstStore.childrenOf store p) 0
-
-/-- `i`'s depth (how many parents it has), or `none` past a 512-level bound: a parse of
-broken input could otherwise make this walk loop, and a depth is a display field. The
-export sorts `ast` rows by it so the cap in `Scry.Cs.factsOf` keeps the tree's skeleton
-(shallow rows) first. -/
-partial def Scry.Cs.nodeDepthFrom (store : Scry.CstStore) (fuel n j : Nat) : Option Nat :=
-  match fuel with
-  | 0 => .none
-  | _ => match Scry.CstStore.parentOf store j with
-    | .some p => Scry.Cs.nodeDepthFrom store (Nat.sub fuel 1) (Nat.succ n) p.n
-    | .none => .some n
-
-def Scry.Cs.nodeDepth (store : Scry.CstStore) (i : Nat) : Option Nat :=
-  Scry.Cs.nodeDepthFrom store 512 0 i
-
--- ## The reader's facts (`--bundle`)
+    let text := Scry.Cs.sliceUnits t span.start span.stop;
+    let clipped := match Nat.le 40 (String.length text) with
+      | .true => String.append (String.take 40 text) "..."
+      | .false => text;
+    match String.eq clipped "" with
+    | .true => kind
+    | .false => kind ++ " " ++ clipped
 
 /-- The most `ast` rows written for one file. The info view shows the rows whose span
 holds an offset and the tree is read top-down, so the shallowest rows are kept: a huge
