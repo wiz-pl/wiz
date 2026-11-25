@@ -169,7 +169,7 @@ partial def Scry.analyzeCModelsStaged (models : Scry.ModelPack) (p : Wil.Program
     (pack0 : Scry.RulePack) : EIO Scry.ProgramResult := do
   let pack := Scry.RulePack.withModels pack0;
   t0 ← Scry.nowMs;
-  pt ← (Scry.pointsToStaged p .none : IO Scry.PtResult);
+  pt ← EIO.lift (Scry.pointsToStaged p .none);
   t1 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 pt " ++ Nat.repr (Nat.sub t1 t0));
   let graph := Scry.callGraph p pt;
@@ -183,7 +183,7 @@ partial def Scry.analyzeCModelsStaged (models : Scry.ModelPack) (p : Wil.Program
   t3 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 plans " ++ Nat.repr (Nat.sub t3 t2) ++ " plans " ++ Nat.repr (List.length plans));
   let ci := Scry.callIndex graph;
-  sums ← Scry.summaryLoopStaged p pack ci plans fuel 0 sums0;
+  sums ← EIO.lift (Scry.summaryLoopStaged p pack ci plans fuel 0 sums0);
   t4 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 summaries " ++ Nat.repr (Nat.sub t4 t3));
   results ← (Scry.resultsWithEntriesModelsIn models p pack pt ci (Scry.summaryIndex sums)
