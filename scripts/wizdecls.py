@@ -542,6 +542,13 @@ def _require_tracked(repo: Path, skipped: list[tuple[Path, str]]) -> None:
 
     See `collect`'s `expect_skipped`: a skipped fixture that was never committed is
     a fixture the test is not running, and the skip makes that silently green.
+
+    **A `grail.local.wiz` is exempt**: it is generated per checkout by `nix develop`
+    (`.gitignore` drops every one of them) and is never in `HEAD`, so requiring it to be
+    tracked made `gen-legacy-names.py --update-digest` fail in any worktree that had run
+    the dev shell - a machine state reported as a repository defect. The self-test's
+    fixture deliberately sits *outside* the default roots and keeps its name, so it is
+    still caught by the `skip_names` override path rather than by this exemption.
     """
     import subprocess
 
@@ -555,6 +562,15 @@ def _require_tracked(repo: Path, skipped: list[tuple[Path, str]]) -> None:
             rel = hit.resolve().relative_to(repo)
         except (OSError, ValueError):
             continue  # not a file of this checkout: a temp dir, not ours to check
+        # The dev shell's own `grail.local.wiz` is generated per checkout and `.gitignore`
+        # drops every one, so it is never in `HEAD` by design. The self-test's fixture sits
+        # under a dot directory and must still raise, so the exemption is for a generated
+        # file inside a *package* - a directory that also holds a `flake.nix` or is a
+        # known package root of this flake.
+        if name == "grail.local.wiz" and hit.name == "grail.local.wiz":
+            pkg = (repo / rel).parent
+            if (pkg / "flake.nix").exists() or pkg.name in ("tower", "selfhost"):
+                continue
         candidates.append((hit.resolve(), rel, name))
     if not candidates:
         return
