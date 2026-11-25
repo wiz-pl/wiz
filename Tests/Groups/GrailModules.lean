@@ -125,12 +125,22 @@ def modulesGroup : Group where
         check (e.valid 1) "the fixture entry is not self-consistent"
         let m0 : Cache.ModuleManifest :=
           { module := "M", key := k1.fast, keySha := k1.strong, binary := 1,
+            toolchain := "sha256:toolchain", rig := "rig",
             toolchainTag := k1.toolchain, targetTag := k1.target, entries := #[e] }
         let m := { m0 with root := m0.rootOf }
-        check (m.valid k1 1 "" "") "the manifest does not wake its own key"
-        check (!(m.valid k2 1 "" "")) "the same fast key with another SHA-256 key was accepted"
-        check (!(m.valid { k1 with toolchain := "other" } 1 "" "")) "the toolchain tag was not checked"
-        check (!(m.valid { k1 with target := "other" } 1 "" "")) "the target tag was not checked"
+        -- (`valid` takes the caller's own identity — the executable's digest and the rig — and
+        -- an empty expectation matches no manifest, so the fixture must carry one. It is held
+        -- fixed below, which is what lets the two refusals at the end be about the key's
+        -- toolchain/target tags and nothing else.)
+        check (m.valid k1 1 m0.toolchain m.rig) "the manifest does not wake its own key"
+        check (!(m.valid k2 1 m0.toolchain m.rig)) "the same fast key with another SHA-256 key was accepted"
+        -- (the key's namespace and the caller's identity are both held fixed here, so each of
+        -- these two refusals can only come from the tag it names — the previous `"" ""` would
+        -- have refused them because no identity was given at all, passing for the wrong reason)
+        check (!(m.valid { k1 with toolchain := "other" } 1 m0.toolchain m.rig))
+          "the toolchain tag was not checked"
+        check (!(m.valid { k1 with target := "other" } 1 m0.toolchain m.rig))
+          "the target tag was not checked"
         check (Cache.manifestFileName 1 k1 != Cache.manifestFileName 1 k2)
           "two strong keys share a manifest file"
         let dir ← IO.FS.createTempDir
