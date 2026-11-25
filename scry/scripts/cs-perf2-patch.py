@@ -7,8 +7,9 @@ The steps are separate scripts because they were written and justified separatel
 `cs-perf2-factpatch.py` (the per-file fact tables), `cs-perf2-optpatch.py` (the slot and
 `storeFits` follow-ups), `cs-perf2-budgetpatch.py` (--timeout/--max-nodes/--max-rounds)
 and `cs-perf2-stages.py` (the driver's stages, where the budget acts). `all` runs them in
-that order; each refuses to run if one of its anchors is missing, so a re-run on an
-already patched tree fails loudly instead of half-applying.
+that order; each refuses to run if one of its anchors is missing. The fact table is the
+first step, so `all` runs on the tree **before** it: take a copy of the base commit
+(`git show <base>:scry/src/Scry/CsCmd.wiz`), not of the working tree.
 """
 import os
 import subprocess

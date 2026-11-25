@@ -163,7 +163,7 @@ def Scry.Cs.parseFailOn (s : String) : Except String Scry.Severity :='''))
 
 P.append(("parse", '''    | "--rules" => match rest with
       | .cons v r => Scry.Cs.parseArgsGo target { o with rules := .some v } r
-      | .nil => .error ("--rules needs a FILE\n" ++ Scry.Cs.usage)
+      | .nil => .error ("--rules needs a FILE\\n" ++ Scry.Cs.usage)
 ''', '''    | "--rules" => match rest with
       | .cons v r => Scry.Cs.parseArgsGo target { o with rules := .some v } r
       | .nil => .error ("--rules needs a FILE\n" ++ Scry.Cs.usage)
