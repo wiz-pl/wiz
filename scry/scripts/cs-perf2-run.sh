@@ -72,6 +72,7 @@ phase_runs() {
   done
 }
 
+cd "$out" || exit 2
 if [ "$nobuild" = 0 ]; then
   nix build "$repo#wiz" --no-link --print-out-paths -L > "$out/build-wiz.log" 2>&1
   st=$?
