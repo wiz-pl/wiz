@@ -12795,14 +12795,21 @@ def moduleRootSourcesAs (libPrelude : Bool) (cats : List Cat) (tokens : List Str
   | .false => modDiscover cats tokens roots tab0 (modImports root)
 
 -- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports.
--- `libPrelude` reaches the frontend's own driver (`moduleMain`) as a `let`, so the flag
--- is one bit of data here, not a choice of function: a function whose *whole
--- definition* tests its argument fails in `checker.wiz`
--- (`expected: Bool, inferred: List Cat` at the `moduleRootSources cats tokens …` that
--- `moduleMain` (Frontend.wiz:12819) writes), while an argument on the call does not.
-def moduleRootSources (libPrelude : Bool) (cats : List Cat) (tokens : List String) (roots : List String)
+-- (`--lib-prelude`) `moduleRootSourcesLib` is the same with the flag set: the frontend's
+-- own driver (`moduleMain`) and `legacyCmd` choose between them at the call, and neither
+-- takes a `Bool`. A `libPrelude` parameter here failed in the composed copy
+-- (`checker.wiz:20288:27: error: type mismatch`, bare — no shapes — at the call
+-- `moduleRootSources cats tokens (modRoots args) text` that `moduleMain` writes), with the
+-- call-site arity verified. If the flag has to reach the frontend's driver later, give it
+-- its own parameter or a second driver, not this one's.
+def moduleRootSources (cats : List Cat) (tokens : List String) (roots : List String)
     (text : String) : IO (List ModSrc) :=
-  moduleRootSourcesAs libPrelude cats tokens roots "Main" "input.wiz" text
+  moduleRootSourcesAs .false cats tokens roots "Main" "input.wiz" text
+
+-- (`--lib-prelude`) as `moduleRootSources`, with the library's five modules as the seed
+def moduleRootSourcesLib (cats : List Cat) (tokens : List String) (roots : List String)
+    (text : String) : IO (List ModSrc) :=
+  moduleRootSourcesAs .true cats tokens roots "Main" "input.wiz" text
 
 partial def modPrint : List String → IO Unit
   | .nil => IO.pure ()

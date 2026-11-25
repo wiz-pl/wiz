@@ -1173,7 +1173,7 @@ def isBackendFlag (a : String) : Bool :=
       (Bool.or (strEq a "--no-main") (strEq a "--header"))))))
 
 -- `--lib-prelude` (also with `lsp`): `import Prelude` in every graph is the library's
--- (`loadGraph`, `moduleRootSources`)
+-- (`loadGraph`, `moduleRootSources`, `moduleRootSourcesLib`)
 
 -- a word in a list
 def listHas (s : String) : List String → Bool
@@ -2080,7 +2080,9 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
 def legacyCmd (args : List String) : IO Unit := do
   text ← IO.readFile "input.wiz";
   hs ← moduleHeaderTexts text;
-  tab ← moduleRootSources (libPreludeOn args) cats tokens (modRoots args) text;
+  tab ← match libPreludeOn args with
+    | .true => moduleRootSourcesLib cats tokens (modRoots args) text
+    | .false => moduleRootSources cats tokens (modRoots args) text;
   -- (27a) the one-shot mode reads `--trust-native` too (the frontend's
   -- `Globals.trustNative`; `genProgramArgs` ignores the flag itself); (C15) it reads
   -- `--trust-smt` as well (the `smt` refusal)
