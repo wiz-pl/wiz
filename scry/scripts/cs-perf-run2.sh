@@ -22,6 +22,7 @@ label=run; phases=0; big=""
 for a in "$@"; do
   case "$a" in
     --phases) phases=1;;
+    --phases2) phases=2;;
     --big) big=--big;;
     --label=*) label=${a#--label=};;
   esac
@@ -79,12 +80,17 @@ st=$?
 echo "bench exit $st"
 
 # --- the phase build --------------------------------------------------------------------
-if [ "$phases" = 1 ] && [ -n "$grail" ]; then
+if [ "$phases" != 0 ] && [ -n "$grail" ]; then
+  # `--phases` = phase 1 only (the phases `Scry.Cs` sees); `--phases2` = phase 1 then the
+  # per-step attribution inside the merged pass (`cs-perf2-phase2.py`).
   scratch="$out/phase-tree"
   rm -rf "$scratch"; mkdir -p "$scratch"
   cp -a "$repo/scry" "$scratch/scry"
   rm -rf "$scratch/scry/build" "$scratch/scry/.grail"
   python3 "$script_dir/cs-perf-phase-patch.py" "$scratch/scry/src" || exit 4
+  if [ "$phases" = 2 ]; then
+    python3 "$script_dir/cs-perf2-phase2.py" "$scratch/scry/src" || exit 4
+  fi
   mkdir -p "$scratch/.lake/build/bin"
   ln -sf "$grail" "$scratch/.lake/build/bin/grail"
   echo "== phase build $(date -Is)"
@@ -100,7 +106,11 @@ if [ "$phases" = 1 ] && [ -n "$grail" ]; then
       "$out/corpus/$last" > "$log" 2>&1
     echo "phase run exit $?"
     echo "-- phase summary (size $last):"
-    grep '^PHASE' "$log" | python3 "$script_dir/cs-perf-phase-summary.py"
+    grep '^PHASE' "$log" | grep -v '^PHASE2' | python3 "$script_dir/cs-perf-phase-summary.py"
+    if [ "$phases" = 2 ]; then
+      echo "-- phase2 summary (size $last):"
+      python3 "$script_dir/cs-perf-phase-merge.py" < "$log"
+    fi
   fi
 fi
 echo "== done $(date -Is)"
