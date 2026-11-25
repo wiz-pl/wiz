@@ -3628,6 +3628,51 @@ def argSpans (sp : Option SpT) (i : Nat) : List (Option SpT) := spKidsOpt (spKid
 inductive TE where
   | ok (t : Tm) (ty : Val) (es : ES)
   | err (msg : String)
+-- **A node-kind dispatch table** (generalisation #1 of
+-- `wiz-notes/lean-wiz-elaboration-comparison-2026-11-25.md`): the shape the Lean-side
+-- frontend already has for its registered elaborators (Lean's
+-- `termElabAttribute.getEntries`; this repo's host keeps the same table in
+-- `Wiz/Elab/Term.lean`), and that this frontend wrote as 24-columns-deep
+-- `match strEq (kindOf s) "term.k" with | .true => … | .false => …` chains. One entry
+-- replaces one chain arm, with the arm's body unchanged: a handler takes the node and
+-- returns its result, so the table decides *which* arm runs and nothing else.
+--
+-- A lookup is one string comparison (`StrMap.findD`), the same test the arm it replaces
+-- made. A kind with no key gets the `none` handler `kindEntryInfer`/`kindEntryCheck`
+-- pass to `StrMap.findD`, which answers "not mine" for every query, so the caller's
+-- fallthrough runs exactly as the last arm's `.false` did.
+--
+-- What the table cannot express is a chain whose *order* is load-bearing — `checkT0`'s
+-- constructor/`if` rewrite before any kind is tested, and the
+-- `term.app`/`term.unitVal`/`inferT` group whose result is unified last. Those chains
+-- are left as chains, and say so where they are.
+-- an entry is a pair, `(infer, check)`: a `structure` would add its field count to
+-- `mk`, and every entry would have to carry it
+-- two aliases rather than one pair type: an inference entry and a checking entry never
+-- live in the same list, so each table's `StrMap` has its own element type (and a pair
+-- type would also need the `mk` the inferencer will not infer for it here)
+def InferEntry : Type := Globals → ES → Cx → Syntax → Option SpT → Option TE
+def CheckEntry : Type := Globals → ES → Cx → Syntax → Val → Option SpT → Option TE
+def kindTableGoInfer (entries : List (String × InferEntry)) (m : StrMap InferEntry) : StrMap InferEntry :=
+  match entries with
+  | .nil => m
+  | .cons pair rest => match pair with
+    | (k, f) => kindTableGoInfer rest (StrMap.insert m (Str.ofString k) f)
+def kindTableInfer (entries : List (String × InferEntry)) : StrMap InferEntry := kindTableGoInfer entries StrMap.empty
+def kindTableGoCheck (entries : List (String × CheckEntry)) (m : StrMap CheckEntry) : StrMap CheckEntry :=
+  match entries with
+  | .nil => m
+  | .cons pair rest => match pair with
+    | (k, f) => kindTableGoCheck rest (StrMap.insert m (Str.ofString k) f)
+def kindTableCheck (entries : List (String × CheckEntry)) : StrMap CheckEntry := kindTableGoCheck entries StrMap.empty
+def kindEntryCheck (tab : StrMap CheckEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Option SpT) (d : TE) : TE :=
+  match StrMap.findD tab (Str.ofString k) (fun _ _ _ _ _ _ => .none) gs es cx s ty sp with
+  | .some r => r
+  | .none => d
+def kindEntryInfer (tab : StrMap InferEntry) (k : String) (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) (d : TE) : TE :=
+  match StrMap.findD tab (Str.ofString k) (fun _ _ _ _ _ => .none) gs es cx s sp with
+  | .some r => r
+  | .none => d
 -- (D6) the term-level entry points attach the current syntax node's start to an error
 -- that has no position yet (the innermost failing node wins; see `errMarkIf`)
 def markTE (sp : Option SpT) : TE → TE
@@ -5236,6 +5281,10 @@ def inferT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : 
     | .ok t ty es' m => insertImplicits gs es' cx t ty m
     | .err msg => .err msg)
 -- an application's head: the term, its type and the implicit mask that remains
+-- (not table-driven: the three arms differ in more than the node's kind -- the first
+-- reads `s`'s syntax constructor, the last *wraps* `inferT1`'s answer in `HE` -- and
+-- `term.ident`/`term.identUniv` share the `k` the first test computes. Flattening these
+-- would be a different function, not the same one)
 def inferHead (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : HE :=
   let k := kindOf s;
   match s with
@@ -5728,140 +5777,34 @@ def checkBuiltin (gs : Globals) (es : ES) (cx : Cx) (n : String) (args : List Sy
       | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) d (quote d (force es1 ty))))
           (String.append ", got " (show (scopeNames (Cx.sc cx)) d (quote d (force es1 ty')))))
 -- the other forms
+-- The kind `inferT1` gates on (its one arm, `term.letUnit` to the inferred `letUnitT`,
+-- reached before `inferT1_0` is entered at all); `inferT1`'s fallthrough is `inferT1_0`.
+-- The same kind is also an entry of `inferT1Kinds`, as it was an arm of both chains.
+def inferT1Kinds1 : StrMap InferEntry :=
+  kindTableInfer [
+    ("term.letUnit", fun gs es cx s _ => .some (letUnitT gs es cx s .none))
+  ]
+-- The kind `checkT` dispatches on (its four arms, before `checkT0` is entered at all).
+-- `term.letPat` is here although `checkT0` also has an arm for it: the two chains shared
+-- the kind, and `checkT0`'s chain keeps its copy.
+def checkTKinds : StrMap CheckEntry :=
+  kindTableCheck [
+    ("term.letUnit", fun gs es cx s ty _ => .some (letUnitT gs es cx s (.some ty))),
+    ("term.letPair", fun gs es cx s ty _ => .some (letPairT gs es cx s ty)),
+    ("term.letTuple", fun gs es cx s ty _ => .some (letPairT gs es cx (letTupleToPairs s) ty)),
+    ("term.letPat", fun gs es cx s ty _ => .some (letPatT gs es cx s (.some ty)))
+  ]
 def inferT1 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : TE :=
-  match strEq (kindOf s) "term.letUnit" with
-  | .true => letUnitT gs es cx s .none
-  | .false => inferT1_0 gs es cx s sp0
+  kindEntryInfer inferT1Kinds1 (kindOf s) gs es cx s sp0 (inferT1_0 gs es cx s sp0)
 def inferT1_0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : TE :=
   let sp := spCheck sp0 s;
-  let k := kindOf s;
-  match strEq k "term.hole" with
+  match strEq (kindOf s) "term.hole" with
   | .true => match newMeta es cx (.vsort (.lnum 1)) with
     | .mk mt es1 =>
       let T := eval (TCtx.env (Cx.c cx)) mt;
       match newMeta es1 cx T with
       | .mk m es2 => .ok m T es2
-  | .false => match strEq k "term.by" with
-  | .true => match newMeta es cx (.vsort (.lnum 1)) with
-    | .mk mt es1 =>
-      let T := eval (TCtx.env (Cx.c cx)) mt;
-      match elabBy gs es1 cx s T sp with
-      | .ok t _ es2 => .ok t (force es2 T) es2
-      | e => e
-  | .false => match strEq k "term.paren" with
-  | .true => inferT gs es cx (kid s 1) (spKid sp 1)
-  | .false => match strEq k "term.num" with
-    | .true => match numTooBig s with
-      | .true => .err "the numeral does not fit in 63 bits (numbers are 63-bit words here)"
-      | .false => numeral gs es cx (numValue s)
-    | .false => match strEq k "term.str" with
-    | .true => stringLit gs es cx (strValue s)
-    | .false => match strEq k "term.unitVal" with
-    | .true => .ok .star (.vunit (ln 1)) es
-    | .false => match strEq k "term.type" with
-    | .true => match levelArg es s (.lnum 0) with
-      | .err m => .err m
-      | .ok l es1 => .ok (lvlTypeTm l) (lvlTypeSort l) es1
-    | .false => match strEq k "term.sort" with
-    | .true => match levelArg es s (.lnum 0) with
-      | .err m => .err m
-      | .ok l es1 => .ok (lvlSortTm l) (lvlSortSort l) es1
-    | .false => match strEq k "term.prop" with
-    | .true => .ok .prop (.vsort (.lnum 1)) es
-    | .false => match strEq k "term.eq" with
-    | .true => inferEq gs es cx s sp
-    | .false => match strEq k "term.refl" with
-    | .true => inferRefl gs es cx s sp
-    | .false => match strEq k "term.cast" with
-    | .true => inferCast gs es cx s sp
-    | .false => match strEq k "term.transp" with
-    | .true => inferTransp gs es cx s sp
-    | .false => match strEq k "term.nativeRefl" with
-    -- (C14) `native_refl` is only a definition's whole body: it has no type of its own
-    | .true => .err "native_refl can only be the whole body of a definition"
-    | .false => match strEq k "term.rfl" with
-    | .true => .err "cannot infer the type of rfl; add a type ascription"
-    | .false => match strEq k "term.app" with
-      | .true => match builtinApp gs cx s with
-        | .some (.mk n args) => inferBuiltin gs es cx n args
-        | .none => match inferHead gs es cx (kid s 0) (spKid sp 0) with
-          | .ok f fty es' m => appArgsNamed gs es' cx (kid s 0) f fty m (kids (kid s 1)) .nil .none .nil (argSpans sp 1)
-          | .err msg => .err msg
-      | .false => match strEq k "term.arrow" with
-        | .true => match inferType gs es cx (kid s 0) with
-          | .ok a la es1 => match inferType gs es1 (Cx.bind cx "_" (eval (TCtx.env (Cx.c cx)) a)) (kid s 2) with
-            | .ok b lb es2 => .ok (piSorted es2 a b la lb) (.vsort (.limax (sortLvl es2 la) (sortLvl es2 lb))) es2
-            | e => e
-          | e => e
-        | .false => match strEq k "term.depArrow" with
-          | .true => match binderType (kid s 0) with
-            | .some aStx => match binderQ (kid s 0) with
-              | .some q => depPis gs es cx (binderDflt (kid s 0)) q (binderNames (kid s 0)) aStx (kid s 2)
-              | .none => .err qtyErr
-            | .none => .err "a Π needs a binder type"
-          | .false => match strEq k "term.ascription" with
-            | .true => match inferType gs es cx (kid s 3) with
-              | .ok T _ es1 =>
-                let Tv := eval (TCtx.env (Cx.c cx)) T;
-                match checkT gs es1 cx (kid s 1) Tv (spKid sp 1) with
-                | .ok t _ es2 => .ok (.ann t T) Tv es2
-                | e => e
-              | e => e
-            | .false => match strEq k "term.let" with
-              | .true => letT gs es cx s .none sp
-              | .false => match strEq k "term.letUnit" with
-              | .true => inferLetUnit gs es cx s
-              | .false => match strEq k "term.letPair" with
-              | .true => inferLetPair gs es cx s
-              | .false => match strEq k "term.letTuple" with
-              | .true => inferLetPair gs es cx s
-              | .false => match strEq k "term.letPat" with
-              | .true => letPatT gs es cx s .none
-              | .false => match strEq k "term.anon" with
-              | .true => .err "cannot infer the type of an anonymous constructor ⟨…⟩; add a type ascription"
-              | .false => match strEq k "term.asPat" with
-              | .true => .err "an as-pattern `x@p` is only allowed in a pattern"
-              | .false => match strEq k "term.field" with
-              | .true => match inferT gs es cx (kid s 0) (spKid sp 0) with
-                | .ok t ty es1 => match projT gs es1 cx t ty (match kid s 2 with
-                    | .ident f => f
-                    | _ => "_") with
-                  | .ok t' ty' es2 _ => .ok t' ty' es2
-                  | .err m => .err m
-                | e => e
-              | .false => match strEq k "term.fun" with
-                | .true => match Nat.beq (lenL (binders (kids (kid s 1)))) (lenL (fieldsOf (kids (kid s 1)))) with
-                  | .true => match binderQs (kids (kid s 1)) with
-                    | .some qs => inferLams gs es cx (binderDflts (kids (kid s 1))) qs (fieldsOf (kids (kid s 1))) (kid s 3) (spKid sp 3)
-                    | .none => .err qtyErr
-                  | .false => .err "cannot infer the type of a λ; add a type ascription"
-                | .false => match strEq k "term.structUpdate" with
-                  | .true => structUpdT gs es cx s
-                  | .false => match strEq k "term.szInf" with
-                    | .true => .ok .szInf .vsize es
-                    | .false => match strEq k "term.szSuc" with
-                      | .true => match checkT gs es cx (kid s 1) .vsize (spKid sp 1) with
-                        | .ok s0 _ es1 => .ok (.szSuc s0) .vsize es1
-                        | e => e
-                      | .false => match strEq k "term.sizeLt" with
-                        | .true => match checkT gs es cx (kid s 1) .vsize (spKid sp 1) with
-                          | .ok s0 _ es1 => .ok (.sizeLt s0) (.vsort (.lnum 1)) es1
-                          | e => e
-                        | .false => match strEq k "term.sized" with
-                          | .true => let d := Cx.lvl cx;
-                            match inferT gs es cx (kid s 0) (spKid sp 0) with
-                            | .err m => .err m
-                            | .ok t0 ty0 es1 => match checkT gs es1 cx (kid s 2) .vsize (spKid sp 2) with
-                              | .err m => .err m
-                              | .ok sz0 _ es2 => match whnf (force es2 (eval (TCtx.env (Cx.c cx)) t0)) with
-                                -- (`ty0` is the head's own type (a sort), as in the Lean
-                                -- frontend's `term.sized`; the sized type is not its own
-                                -- sort, `T^s : Sort (l+1)` when `T : Sort (l+1)`)
-                                | .vmu l I D i _ => .ok (.mus l (quote d I) (quote d D) (quote d i) sz0) ty0 es2
-                                | .vnu l I D i _ => .ok (.nu l (quote d I) (quote d D) (quote d i) sz0) ty0 es2
-                                | v => .err (String.append "only inductive and coinductive types have sizes, not "
-                                    (show (scopeNames (Cx.sc cx)) d (quote d v)))
-                          | .false => inferT2 gs es cx s sp
+  | .false => kindEntryInfer inferT1Kinds (kindOf s) gs es cx s sp (inferT2 gs es cx s sp)
 -- `{ s with … }` (13i, 13p): `let upd✝ := s; S.mk …` (`updArgs`), checked against the
 -- type of `s`
 def structUpdT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) : TE :=
@@ -5899,38 +5842,7 @@ def structUpdT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) : TE :=
 def inferT2 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : TE :=
   let sp := spCheck sp0 s;
   let k := kindOf s;
-  match strEq k "term.prod" with
-  | .true => match inferType gs es cx (kid s 0) with
-    | .ok a la es1 => match inferType gs es1 (Cx.bind cx "_" (eval (TCtx.env (Cx.c cx)) a)) (kid s 2) with
-      | .ok b lb es2 => .ok (sigmaSorted .qw es2 a b la lb) (.vsort (.lmax (sortLvl es2 la) (sortLvl es2 lb))) es2
-      | e => e
-    | e => e
-  | .false => match strEq k "term.depSigma" with
-    | .true => match binderType (kid s 0) with
-      | .some aStx => match binderQ (kid s 0) with
-        | .some q => depSigmas gs es cx q (binderNames (kid s 0)) aStx (kid s 2)
-        | .none => .err qtyErr
-      | .none => .err "a Σ needs a binder type"
-    | .false => match strEq k "term.forall" with
-      | .true => forallPis gs es cx (kids (kid s 1)) (kid s 3)
-      | .false => match strEq k "term.proj" with
-        | .true => match inferT gs es cx (kid s 0) (spKid sp 0) with
-          | .ok t ty es1 => match whnf (force es1 ty) with
-            | .vsigma _ _ _ A env B => match Nat.beq (numValue (kid s 2)) 1 with
-              | .true => .ok (.fst t) A es1
-              | .false => match Nat.beq (numValue (kid s 2)) 2 with
-                | .true => .ok (.snd t) (eval (.cons (vfst (eval (TCtx.env (Cx.c cx)) t)) env) B) es1
-                | .false => .err "a projection is .1 or .2"
-            | _ => .err (String.append "cannot project from a value of type " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es1 ty))))
-          | e => e
-        | .false => match strEq k "term.tuple" with
-          | .true => inferTuple gs es cx (tupleItems s)
-          | .false => match strEq k "term.hole" with
-            | .true => match newMeta es cx (.vsort (.lnum 1)) with
-              | .mk mt es1 => .ok mt (.vsort (.lnum 1)) es1
-            | .false => match strEq k "term.namedArg" with
-              | .true => .err "a named argument `(x := e)` is only allowed as an argument of an application"
-              | .false => .err (String.append "unsupported syntax " k)
+  kindEntryInfer inferT2Kinds k gs es cx s sp (.err (String.append "unsupported syntax " k))
 -- `(x y : A) × B`
 def depSigmas (gs : Globals) (es : ES) (cx : Cx) (q : Q) (xs : List String) (aStx body : Syntax) : TE := match xs with
   | .nil => inferType gs es cx body
@@ -5954,6 +5866,162 @@ def forallNames (gs : Globals) (es : ES) (cx : Cx) (d : Bool) (q : Q) (xs : List
       | .ok b lb es2 => .ok (piSortedQ (implicitQ d q es1 (eval (TCtx.env (Cx.c cx)) a) la) es2 a b la lb) (.vsort (.limax (sortLvl es2 la) (sortLvl es2 lb))) es2
       | e => e
     | e => e
+-- The kind `inferT1_0` dispatches on (generalisation #1): one table entry per arm, in
+-- the chain's order, each handler being that arm's body unchanged -- the arm's `s`, the
+-- `let k := kindOf s` it read, and the `sp := spCheck sp0 s` before them, become the
+-- handler's parameters. `inferT1_0` looks the entry up once per node and answers the
+-- table's `none` with `inferT2` (its last arm's `.false`).
+--
+-- `term.hole` is not an entry: its arm is `inferT1_0`'s, not a handler's (an unused
+-- `let k` in front of the lookup would not be a refactor). A kind with no entry falls
+-- through, which is what the chain's last `.false` did.
+--
+-- The list is written `((kind, handler) :: …)`: a `.cons` block cannot end without its
+-- own `)`, and `.nil` cannot take a `)` of its own on the next line (the parser reads a
+-- leading `)` as a new command), so the infix form is the one that nests cleanly here.
+def inferT1Kinds : StrMap InferEntry :=
+  kindTableInfer [
+    ("term.by",
+        fun gs es cx s sp => match newMeta es cx (.vsort (.lnum 1)) with
+          | .mk mt es1 =>
+            let T := eval (TCtx.env (Cx.c cx)) mt;
+            match elabBy gs es1 cx s T sp with
+            | .ok t _ es2 => .some (.ok t (force es2 T) es2)
+            | e => .some e),
+    ("term.paren", fun gs es cx s sp => .some (inferT gs es cx (kid s 1) (spKid sp 1))),
+    ("term.num",
+        fun gs es cx s _ => match numTooBig s with
+          | .true => .some (.err "the numeral does not fit in 63 bits (numbers are 63-bit words here)")
+          | .false => .some (numeral gs es cx (numValue s))),
+    ("term.str", fun gs es cx s _ => .some (stringLit gs es cx (strValue s))),
+    ("term.unitVal", fun _ es _ _ _ => .some (.ok .star (.vunit (ln 1)) es)),
+    ("term.type",
+        fun _ es _ s _ => match levelArg es s (.lnum 0) with
+          | .err m => .some (.err m)
+          | .ok l es1 => .some (.ok (lvlTypeTm l) (lvlTypeSort l) es1)),
+    ("term.sort",
+        fun _ es _ s _ => match levelArg es s (.lnum 0) with
+          | .err m => .some (.err m)
+          | .ok l es1 => .some (.ok (lvlSortTm l) (lvlSortSort l) es1)),
+    ("term.prop", fun _ es _ _ _ => .some (.ok .prop (.vsort (.lnum 1)) es)),
+    ("term.eq", fun gs es cx s sp => .some (inferEq gs es cx s sp)),
+    ("term.refl", fun gs es cx s sp => .some (inferRefl gs es cx s sp)),
+    ("term.cast", fun gs es cx s sp => .some (inferCast gs es cx s sp)),
+    ("term.transp", fun gs es cx s sp => .some (inferTransp gs es cx s sp)),
+    -- (C14) `native_refl` is only a definition's whole body: it has no type of its own
+    ("term.nativeRefl", fun _ _ _ _ _ => .some (.err "native_refl can only be the whole body of a definition")),
+    ("term.rfl", fun _ _ _ _ _ => .some (.err "cannot infer the type of rfl; add a type ascription")),
+    ("term.app",
+        fun gs es cx s sp => match builtinApp gs cx s with
+          | .some (.mk n args) => .some (inferBuiltin gs es cx n args)
+          | .none => match inferHead gs es cx (kid s 0) (spKid sp 0) with
+            | .ok f fty es' m => .some (appArgsNamed gs es' cx (kid s 0) f fty m (kids (kid s 1)) .nil .none .nil (argSpans sp 1))
+            | .err msg => .some (.err msg)),
+    ("term.arrow",
+        fun gs es cx s _ => match inferType gs es cx (kid s 0) with
+          | .ok a la es1 => match inferType gs es1 (Cx.bind cx "_" (eval (TCtx.env (Cx.c cx)) a)) (kid s 2) with
+            | .ok b lb es2 => .some (.ok (piSorted es2 a b la lb) (.vsort (.limax (sortLvl es2 la) (sortLvl es2 lb))) es2)
+            | e => .some e
+          | e => .some e),
+    ("term.depArrow",
+        fun gs es cx s _ => match binderType (kid s 0) with
+          | .some aStx => match binderQ (kid s 0) with
+            | .some q => .some (depPis gs es cx (binderDflt (kid s 0)) q (binderNames (kid s 0)) aStx (kid s 2))
+            | .none => .some (.err qtyErr)
+          | .none => .some (.err "a Π needs a binder type")),
+    ("term.ascription",
+        fun gs es cx s sp => match inferType gs es cx (kid s 3) with
+          | .ok T _ es1 =>
+            let Tv := eval (TCtx.env (Cx.c cx)) T;
+            match checkT gs es1 cx (kid s 1) Tv (spKid sp 1) with
+            | .ok t _ es2 => .some (.ok (.ann t T) Tv es2)
+            | e => .some e
+          | e => .some e),
+    ("term.let", fun gs es cx s sp => .some (letT gs es cx s .none sp)),
+    ("term.letUnit", fun gs es cx s _ => .some (inferLetUnit gs es cx s)),
+    ("term.letPair", fun gs es cx s _ => .some (inferLetPair gs es cx s)),
+    ("term.letTuple", fun gs es cx s _ => .some (inferLetPair gs es cx s)),
+    ("term.letPat", fun gs es cx s _ => .some (letPatT gs es cx s .none)),
+    ("term.anon", fun _ _ _ _ _ => .some (.err "cannot infer the type of an anonymous constructor ⟨…⟩; add a type ascription")),
+    ("term.asPat", fun _ _ _ _ _ => .some (.err "an as-pattern `x@p` is only allowed in a pattern")),
+    ("term.field",
+        fun gs es cx s sp => match inferT gs es cx (kid s 0) (spKid sp 0) with
+          | .ok t ty es1 => match projT gs es1 cx t ty (match kid s 2 with
+              | .ident f => f
+              | _ => "_") with
+            | .ok t' ty' es2 _ => .some (.ok t' ty' es2)
+            | .err m => .some (.err m)
+          | e => .some e),
+    ("term.fun",
+        fun gs es cx s sp => match Nat.beq (lenL (binders (kids (kid s 1)))) (lenL (fieldsOf (kids (kid s 1)))) with
+          | .true => match binderQs (kids (kid s 1)) with
+            | .some qs => .some (inferLams gs es cx (binderDflts (kids (kid s 1))) qs (fieldsOf (kids (kid s 1))) (kid s 3) (spKid sp 3))
+            | .none => .some (.err qtyErr)
+          | .false => .some (.err "cannot infer the type of a λ; add a type ascription")),
+    ("term.structUpdate", fun gs es cx s _ => .some (structUpdT gs es cx s)),
+    ("term.szInf", fun _ es _ _ _ => .some (.ok .szInf .vsize es)),
+    ("term.szSuc",
+        fun gs es cx s sp => match checkT gs es cx (kid s 1) .vsize (spKid sp 1) with
+          | .ok s0 _ es1 => .some (.ok (.szSuc s0) .vsize es1)
+          | e => .some e),
+    ("term.sizeLt",
+        fun gs es cx s sp => match checkT gs es cx (kid s 1) .vsize (spKid sp 1) with
+          | .ok s0 _ es1 => .some (.ok (.sizeLt s0) (.vsort (.lnum 1)) es1)
+          | e => .some e),
+    ("term.sized",
+        fun gs es cx s sp => let d := Cx.lvl cx;
+          match inferT gs es cx (kid s 0) (spKid sp 0) with
+          | .err m => .some (.err m)
+          | .ok t0 ty0 es1 => match checkT gs es1 cx (kid s 2) .vsize (spKid sp 2) with
+            | .err m => .some (.err m)
+            | .ok sz0 _ es2 => match whnf (force es2 (eval (TCtx.env (Cx.c cx)) t0)) with
+              -- (`ty0` is the head's own type (a sort), as in the Lean
+              -- frontend's `term.sized`; the sized type is not its own
+              -- sort, `T^s : Sort (l+1)` when `T : Sort (l+1)`)
+              | .vmu l I D i _ => .some (.ok (.mus l (quote d I) (quote d D) (quote d i) sz0) ty0 es2)
+              | .vnu l I D i _ => .some (.ok (.nu l (quote d I) (quote d D) (quote d i) sz0) ty0 es2)
+              | v => .some (.err (String.append "only inductive and coinductive types have sizes, not "
+                  (show (scopeNames (Cx.sc cx)) d (quote d v)))))
+  ]
+
+-- The kind `inferT2` dispatches on: the chain's arms as table entries, in its order,
+-- each handler being that arm's body unchanged. `inferT1_0` falls through to `inferT2`,
+-- and `inferT2`'s last `.false` is the "unsupported syntax" error, which is the
+-- fallthrough `inferT2` passes to the lookup.
+def inferT2Kinds : StrMap InferEntry :=
+  kindTableInfer [
+    ("term.prod",
+        fun gs es cx s _ => match inferType gs es cx (kid s 0) with
+          | .ok a la es1 => match inferType gs es1 (Cx.bind cx "_" (eval (TCtx.env (Cx.c cx)) a)) (kid s 2) with
+            | .ok b lb es2 => .some (.ok (sigmaSorted .qw es2 a b la lb) (.vsort (.lmax (sortLvl es2 la) (sortLvl es2 lb))) es2)
+            | e => .some e
+          | e => .some e),
+    ("term.depSigma",
+        fun gs es cx s _ => match binderType (kid s 0) with
+          | .some aStx => match binderQ (kid s 0) with
+            | .some q => .some (depSigmas gs es cx q (binderNames (kid s 0)) aStx (kid s 2))
+            | .none => .some (.err qtyErr)
+          | .none => .some (.err "a Σ needs a binder type")),
+    ("term.forall", fun gs es cx s _ => .some (forallPis gs es cx (kids (kid s 1)) (kid s 3))),
+    ("term.proj",
+        fun gs es cx s sp => match inferT gs es cx (kid s 0) (spKid sp 0) with
+          | .ok t ty es1 => match whnf (force es1 ty) with
+            | .vsigma _ _ _ A env B => match Nat.beq (numValue (kid s 2)) 1 with
+              | .true => .some (.ok (.fst t) A es1)
+              | .false => match Nat.beq (numValue (kid s 2)) 2 with
+                | .true => .some (.ok (.snd t) (eval (.cons (vfst (eval (TCtx.env (Cx.c cx)) t)) env) B) es1)
+                | .false => .some (.err "a projection is .1 or .2")
+            | _ => .some (.err (String.append "cannot project from a value of type " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es1 ty)))))
+          | e => .some e),
+    ("term.tuple", fun gs es cx s _ => .some (inferTuple gs es cx (tupleItems s))),
+    -- (the chain has a second `term.hole` arm; it is unreachable, since `inferT1_0`
+    -- returns for `term.hole` before falling through. Kept: a refactor, not a repair)
+    ("term.hole",
+        fun _ es cx _ _ => match newMeta es cx (.vsort (.lnum 1)) with
+          | .mk mt es1 => .some (.ok mt (.vsort (.lnum 1)) es1)),
+    ("term.namedArg", fun _ _ _ _ _ => .some (.err "a named argument `(x := e)` is only allowed as an argument of an application"))
+  ]
+
 -- `(a, b, c)` without an expected type: `A × (B × C)`
 def inferTuple (gs : Globals) (es : ES) (cx : Cx) (items : List Syntax) : TE := match items with
   | .nil => .ok .star (.vunit (ln 1)) es
@@ -6429,15 +6497,7 @@ def checkT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Opt
   let sp := spCheck sp0 s;
   let es := recordTerm gs es sp cx ty;
   let k := kindOf s;
-  markTE sp (match strEq k "term.letUnit" with
-  | .true => letUnitT gs es cx s (.some ty)
-  | .false => match strEq k "term.letPair" with
-    | .true => letPairT gs es cx s ty
-    | .false => match strEq k "term.letTuple" with
-      | .true => letPairT gs es cx (letTupleToPairs s) ty
-      | .false => match strEq k "term.letPat" with
-        | .true => letPatT gs es cx s (.some ty)
-        | .false => checkT0 gs es cx s ty sp0)
+  markTE sp (kindEntryCheck checkTKinds k gs es cx s ty sp0 (checkT0 gs es cx s ty sp0))
 def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Option SpT) : TE :=
   let sp := spCheck sp0 s;
   let k := kindOf s;
