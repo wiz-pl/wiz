@@ -168,9 +168,9 @@ structure Scry.ProgramResult where
 partial def Scry.analyzeCModelsStaged (models : Scry.ModelPack) (p : Wil.Program)
     (pack0 : Scry.RulePack) : EIO Scry.ProgramResult := do
   let pack := Scry.RulePack.withModels pack0;
-  t0 ← Scry.Cs.clock;
+  t0 ← Scry.nowMs;
   pt ← (Scry.pointsToStaged p .none : IO Scry.PtResult);
-  t1 ← Scry.Cs.clock;
+  t1 ← Scry.nowMs;
   IO.ePrintln ("PHASE2 pt " ++ Nat.repr (Nat.sub t1 t0));
   let graph := Scry.callGraph p pt;
   t2 ← Scry.Cs.clock;
