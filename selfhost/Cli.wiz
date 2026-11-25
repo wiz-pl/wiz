@@ -121,14 +121,11 @@ structure Opts where
   -- (C15) the host's `--trust-smt`: accepted, and it selects the `smt` refusal (the
   -- frontend has no solver; see `smtUnsupported`); it is in the cache key when set
   trustSmt : Bool
-  -- `--lib-prelude`: `import Prelude` is the library's `lib/Prelude.wiz` (with `IO`,
-  -- `Text`, `Std` and `Sys`) instead of the embedded `preludeText`
-  libPrelude : Bool
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    .nil .nil "warn" .none .false .false .false
+    .nil .nil "warn" .none .false .false
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
@@ -185,8 +182,8 @@ def charsOf (s : String) : List Char := match s with
 def ch (n : Nat) : Char := Char.mk n
 def strEqC (c : Char) (n : Nat) : Bool := Nat.beq (Char.code c) n
 
--- (the compiler source has no `List.map`: the Prelude's is in `preludeText`, for the
--- programs it compiles)
+-- (the compiler source has no `List.map`: the Prelude's is for the programs it
+-- compiles, not for the compiler itself)
 def mapS (f : String → String) : List String → List String
   | .nil => .nil
   | .cons s rest => .cons (f s) (mapS f rest)
@@ -303,11 +300,11 @@ def noneGraph : IO (Option Graph) := IO.pure (.none : Option Graph)
 
 -- the frontend's loader (A14): `import M` is `M.wiz` under the `-I` roots, then the
 -- working directory; the root module is `Main`, its path the FILE the user named
-def loadGraph (libPrelude : Bool) (roots : List String) (file : String) : IO (Option Graph) :=
+def loadGraph (roots : List String) (file : String) : IO (Option Graph) :=
   IO.bind (readIf file) (fun t => match t with
     | .none => noneGraph
     | .some text => IO.bind (moduleHeaderTexts text) (fun hs =>
-        IO.bind (moduleRootSourcesAs libPrelude cats tokens roots "Main" file text) (fun tab =>
+        IO.bind (moduleRootSourcesAs cats tokens roots "Main" file text) (fun tab =>
           someGraph (Graph.mk tab hs))))
 
 -- (27a) `trust` is the run's `--trust-native`: it is handed to the frontend's
@@ -318,8 +315,8 @@ def runGraph (trust smtTrust : Bool) (g : Graph) : Prepared := match g with
     | .mk run _ _ order _ flat => Prepared.mk tab run order flat
 
 -- the whole program: the loader, every module checked, and the run it produced
-def prepare (libPrelude trust smtTrust : Bool) (roots : List String) (file : String) : IO (Option Prepared) :=
-  IO.bind (loadGraph libPrelude roots file) (fun g => match g with
+def prepare (trust smtTrust : Bool) (roots : List String) (file : String) : IO (Option Prepared) :=
+  IO.bind (loadGraph roots file) (fun g => match g with
     | .none => nonePrepared
     | .some g => somePrepared (runGraph trust smtTrust g))
 -- the module `name`'s path (for a diagnostic; the name itself when there is no entry)
@@ -1172,17 +1169,12 @@ def isBackendFlag (a : String) : Bool :=
     (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
       (Bool.or (strEq a "--no-main") (strEq a "--header"))))))
 
--- `--lib-prelude` (also with `lsp`): `import Prelude` in every graph is the library's
--- (`loadGraph`, `moduleRootSources`, `moduleRootSourcesLib`)
-
 -- a word in a list
 def listHas (s : String) : List String → Bool
   | .nil => .false
   | .cons x rest => match strEq s x with
     | .true => .true
     | .false => listHas s rest
-
-def libPreludeOn (args : List String) : Bool := modHasFlag args "--lib-prelude"
 
 -- `--target`: the host knows c, llvm, wasm, bpf, js and the tracing alias `ebpf`; the
 -- self-hosted backend emits C and, for C5's first slice, LLVM (a closed `main : Nat`,
@@ -1321,9 +1313,7 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                                                 | .cons n r2 => .fail (String.append "unsupported --split " (String.append n ": the self-hosted backend emits one C unit (C5)"))
                                               | .false => match strEq a "--trust-smt" with
                                                 | .true => parseOptsGo rest { o with trustSmt := .true } file extra
-                                                | .false => match strEq a "--lib-prelude" with
-                                                  | .true => parseOptsGo rest { o with libPrelude := .true } file extra
-                                                  | .false => match isBackendFlag a with
+                                                | .false => match isBackendFlag a with
                                                   | .true => parseOptsGo rest { o with backend := List.append o.backend (singleton a) } file extra
                                                   | .false => match strStarts "-" a with
                                                     -- (A14) a root with its directory attached: `-IDIR`,
@@ -1372,8 +1362,6 @@ def usageText : String :=
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" +++
   "  b, not by the kernel; `#print axioms` lists the axiom it adds. There is no\n" +++
   "  --native-fuel: the self-hosted evaluator has no step counter),\n" +++
-  "  --lib-prelude (an `import Prelude` is the library's lib/Prelude.wiz, with IO,\n" +++
-  "  Text, Std and Sys, instead of the embedded prelude),\n" +++
   "  --cc PATH, --llc PATH (one executable each, not a command line), --rt DIR (the\n" +++
   "  selfhost runtime, default selfhost), --cflags FLAGS, --ldflags FLAGS (word\n" +++
   "  lists, as the host reads them), --trust-smt (the `smt` tactic is refused: no\n" +++
@@ -1600,7 +1588,7 @@ def missingFile (file : String) : IO Unit := do
   Process.exit 1
 
 def checkCmd (o : Opts) (file : String) : IO Unit := do
-  gopt ← loadGraph o.libPrelude o.roots file;
+  gopt ← loadGraph o.roots file;
   match gopt with
   | .none => missingFile file
   | .some g => checkGraph o g
@@ -1901,7 +1889,7 @@ def buildCmd (o : Opts) (file : String) : IO Unit :=
       IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
       Process.exit 1
     | .false => do
-      gopt ← loadGraph o.libPrelude o.roots file;
+      gopt ← loadGraph o.roots file;
       match gopt with
       | .none => missingFile file
       | .some g => match libMode o with
@@ -2037,7 +2025,7 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
           runText o cKey ctext extra
 
 def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
-  gopt ← loadGraph o.libPrelude o.roots file;
+  gopt ← loadGraph o.roots file;
   match gopt with
   | .none => missingFile file
   | .some g => match cacheOn o with
@@ -2080,9 +2068,7 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
 def legacyCmd (args : List String) : IO Unit := do
   text ← IO.readFile "input.wiz";
   hs ← moduleHeaderTexts text;
-  tab ← match libPreludeOn args with
-    | .true => moduleRootSourcesLib cats tokens (modRoots args) text
-    | .false => moduleRootSources cats tokens (modRoots args) text;
+  tab ← moduleRootSources cats tokens (modRoots args) text;
   -- (27a) the one-shot mode reads `--trust-native` too (the frontend's
   -- `Globals.trustNative`; `genProgramArgs` ignores the flag itself); (C15) it reads
   -- `--trust-smt` as well (the `smt` refusal)
@@ -3100,7 +3086,7 @@ def lspHasChanges (o : Option J) : Bool := match o with
 def lspCheck (sysArgs : List String) (st : LspState) (doc : LspDoc) : IO LspState := do
   hs ← moduleHeaderTexts doc.text;
   let roots := List.cons (lspDir doc.path) st.roots;
-  tab ← moduleRootSourcesAs (libPreludeOn (modRoots sysArgs)) cats tokens roots "Main" doc.path doc.text;
+  tab ← moduleRootSourcesAs cats tokens roots "Main" doc.path doc.text;
   let run := match modCheckRunHLsp cats tokens hs tab (.cons "Main" .nil) with
     | .mk r _ _ _ _ _ => r;
   -- (D8 goals) the document's entries: its body expected types and tactic snapshots
