@@ -12,7 +12,7 @@
 # `cs-perf-corpus.py`, so the only variable between rows is the file count and the only
 # variable between the two tables is the fix.
 #
-#   before        `scry/build/scry` — this commit
+#   before        `scry/.grail/bin/scry` — this commit
 #   phase         a copy with `cs-perf-phase-patch.py` (+ `cs-perf2-phase2.py` with
 #                 `--phases2`): the phases `Scry.Cs` sees, and each step of the merged pass
 #   patched       a copy with the whole fix (`cs-perf2-patch.py all`) — the after table
@@ -51,8 +51,6 @@ build_scratch() {
   rm -rf "$d/scry/build" "$d/scry/.grail"
   local p
   for p in "$@"; do python3 "$p" "$d/scry/src" || return 4; done
-  mkdir -p "$d/.lake/build/bin"
-  ln -sf "$grail" "$d/.lake/build/bin/grail"
   ( cd "$d/scry" && "$grail" --std "$repo/lib" build scry ) > "$d.build.log" 2>&1
   local st=$?
   echo "build $(basename "$d") exit $st"
@@ -103,11 +101,14 @@ if [ "$nobuild" = 0 ]; then
   st=$?
   echo "grail build scry exit $st"
   [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$out/build-scry.log" | head -60; tail -60 "$out/build-scry.log"; exit $st; }
-  ls -la "$repo/scry/" | head -5
-  rm -rf "$out/scry"; mkdir -p "$out/scry"; cp -a "$repo/scry/build" "$out/scry/build" || { echo "no scry/build after a green build"; exit 3; }
+  # `grail build scry` installs the binary in `scry/.grail/bin` (build outputs stay in
+  # `scry/build/` only for the commands this package lists).
+  bin="$repo/scry/.grail/bin/scry"
+  [ -x "$bin" ] || bin="$repo/scry/build/scry"
+  [ -x "$bin" ] || { echo "no scry binary after a green build"; ls "$repo/scry/.grail/bin" 2>&1 | head; exit 3; }
+  rm -rf "$out/scry"; mkdir -p "$out/scry/.grail/bin"; cp -a "$bin" "$out/scry/.grail/bin/scry"
 fi
-bin="$repo/scry/build/scry"
-[ -x "$bin" ] || bin="$out/scry/build/scry"
+[ -x "$bin" ] || { bin="$repo/scry/.grail/bin/scry"; [ -x "$bin" ] || bin="$out/scry/.grail/bin/scry"; }
 echo "bin=$bin"
 
 if [ "$patchedonly" = 0 ]; then
@@ -118,7 +119,7 @@ if [ "$patchedonly" = 0 ]; then
     patches=("$repo/scry/scripts/cs-perf-phase-patch.py")
     [ "$phases" = 2 ] && patches+=("$repo/scry/scripts/cs-perf2-phase2.py")
     build_scratch "$out/phase" "$repo" "${patches[@]}" || exit 4
-    phase_runs "$out/phase/scry/build/scry" phase
+    phase_runs "$out/phase/scry/.grail/bin/scry" phase
   fi
 fi
 if [ "$patched" = 1 ]; then
@@ -128,11 +129,11 @@ if [ "$patched" = 1 ]; then
   st=$?
   echo "build patched exit $st"
   [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$out/build-patched.log" | head -60; tail -60 "$out/build-patched.log"; exit $st; }
-  python3 "$repo/scry/scripts/cs-perf-bench.py" --bin "$out/patched-base/scry/build/scry" \
+  python3 "$repo/scry/scripts/cs-perf-bench.py" --bin "$out/patched-base/scry/.grail/bin/scry" \
     --sizes "$sizes" --label after --timeout "${CS_PERF_TIMEOUT:-600}" $big
   echo "bench after exit $?"
   build_scratch "$out/after" "$out/patched-base" \
     "$repo/scry/scripts/cs-perf-phase-patch.py" "$repo/scry/scripts/cs-perf2-phase2.py" || exit 4
-  phase_runs "$out/after/scry/build/scry" after
+  phase_runs "$out/after/scry/.grail/bin/scry" after
 fi
 echo "== done $(date -Is)"
