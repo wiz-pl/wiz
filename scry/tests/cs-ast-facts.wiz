@@ -7,11 +7,11 @@ import Text
 -- the cap) instead of per node (`unitOfByte`, `nodeDepth`, `nodeSlot` and `nodeTitle` per
 -- node – the O(nodes²) that made a big tree's bundle superlinear). The rewrite is sound
 -- only if it gives the **same rows** as the old per-node walk, so this test keeps that
--- walk as an oracle and checks every kept row's id, parent, order, span and the cap's
--- count. The oracle shares no code with the path under test: it calls `Scry.Cs.nodeSpan`
--- (the walk) for the span and has its own depth walk, slot walk and insertion sort,
--- written out as the old code wrote them (`nodeDepthFrom 512`, `nodeSlotFrom`,
--- `insertAstKey`).
+-- walk as an oracle and checks every kept row's id, parent, order, depth and span, in the
+-- same order, with the same cap count. The oracle shares no code with the path under
+-- test: it calls `Scry.Cs.nodeSpan` (the walk) for the span and has its own depth walk,
+-- slot walk and insertion sort, written out as the old code wrote them
+-- (`nodeDepthFrom 512`, `nodeSlotFrom`, `insertAstKey`).
 --
 -- The stores come from `Scry.Facts.ofText` (the loader every `scry-cst` spill goes
 -- through), over three trees:
@@ -23,7 +23,7 @@ import Text
 --   search could disagree with the walk;
 -- * `deep`: a chain deeper than the old 512-level bound, where the walk gives up and the
 --   old row wrote the sort-bound depth while the table has a real number. Its spans,
---   order and count are checked; the depth in that region is pinned to differ.
+--   order and count are checked, and the depth is checked to differ **only** there.
 
 /-- `k` copies of `x`. -/
 def fills (x : String) (k : Nat) : String :=
@@ -108,8 +108,7 @@ structure Oracle where
   start : Nat
   stop : Nat
 
-/-- The oracle's depth walk: exactly the old `Scry.Cs.nodeDepth` (512 levels of fuel;
-`nodeDepthFrom` counts 512 as a level, so the fuel is 513 here). -/
+/-- The oracle's depth walk: `Scry.Cs.nodeDepthFrom 512 0 i`, with `none` past the bound. -/
 partial def depthWalk (s : Scry.CstStore) : Nat → Nat → Nat → Option Nat
   | 0, _, _ => .none
   | Nat.succ k, n, j => match Scry.CstStore.parentOf s j with
@@ -137,7 +136,6 @@ partial def oracleGo (s : Scry.CstStore) (text : String) : Nat → List Oracle
         let order := match po with
           | .some p => slotWalk i (Scry.CstStore.childrenOf s p.n) 0
           | .none => 0;
-        -- `nodeDepthFrom 512 0 i` at most 512 parents; 513 of fuel is the same answer.
         let depth := match depthWalk s 513 0 i with
           | .some d => Nat.repr d
           | .none => "1000000";
@@ -174,8 +172,7 @@ back into id order (the parse's order, which is what `astRowsGo` writes). -/
 def sortedRows (all : List Oracle) : List Oracle :=
   let keys := List.take Scry.Cs.astFactCap
     (sortByKey (List.map (fun r => (depthKey r, r.id)) all));
-  let chosen := pickGo (fun k => List.find (fun r => Nat.beq r.id k.2) all) keys;
-  pickGo (fun r => .some r) chosen
+  pickGo (fun k => List.find (fun r => Nat.beq r.id k.2) all) keys
 
 /-- A line on stdout. -/
 def say (s : String) : EIO Unit := EIO.lift (IO.println s)
@@ -237,8 +234,7 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
     | .false =>
       -- Past the old 512-level bound the walk wrote `1000000`; the table has the real
       -- depth, so the rows must differ exactly there and not elsewhere.
-      check (label ++ ": past the old depth bound the table has a number where the walk"
-          ++ " gave up")
+      check (label ++ ": past the old depth bound the table has the number the walk gave up on")
         (List.all (fun p => match String.eq p.2.depth "1000000" with
             | .true => Bool.not (String.eq (col p.1 "depth") "1000000")
             | .false => String.eq (col p.1 "depth") p.2.depth) (List.zip got.1 want))
