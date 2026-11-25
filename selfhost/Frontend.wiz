@@ -12794,7 +12794,12 @@ def moduleRootSourcesAs (libPrelude : Bool) (cats : List Cat) (tokens : List Str
   | .true => IO.bind (modSeedLib tab0 cats tokens roots root) (fun tab => modDiscover cats tokens roots tab (modLibImports cats tokens text))
   | .false => modDiscover cats tokens roots tab0 (modImports root)
 
--- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports
+-- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports.
+-- `libPrelude` reaches the frontend's own driver (`moduleMain`) as a `let`, so the flag
+-- is one bit of data here, not a choice of function: a function whose *whole
+-- definition* tests its argument fails in `checker.wiz`
+-- (`expected: Bool, inferred: List Cat` at the `moduleRootSources cats tokens …` that
+-- `moduleMain` (Frontend.wiz:12819) writes), while an argument on the call does not.
 def moduleRootSources (libPrelude : Bool) (cats : List Cat) (tokens : List String) (roots : List String)
     (text : String) : IO (List ModSrc) :=
   moduleRootSourcesAs libPrelude cats tokens roots "Main" "input.wiz" text

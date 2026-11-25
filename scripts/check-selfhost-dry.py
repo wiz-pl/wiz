@@ -6,10 +6,16 @@
 2. **declaration order** — in one file, a `def` body that names a definition declared
    *later* (`Frontend.wiz` and `Cli.wiz` have no forward references outside `mutual`).
 
-**Its limits matter as much as what it checks.** It is lookup and order only: a *value*
-applied to arguments (`function expected`), and an argument list in the wrong order for
-a declaration that exists, both pass it and fail the build. It complements a build; it
-does not replace one. Two of the four builds this lane lost were of the second kind.
+**Its limits matter as much as what it checks.** It is lookup and order only. It does
+not check argument counts or order: a declaration's arity is not reliably recoverable
+from the source without a parser (a returning function type such as
+`List String → String → Bool` is indistinguishable from parameters, and a declaration
+can run over several lines), so an attempt at an arity check here reported ~1 000 false
+positives on this tree and was dropped. A *value* applied to arguments
+(`function expected`), and a call with the right arguments in the wrong order (a type
+mismatch, which Wiz prints *without* "expected X, got Y"), are also invisible here.
+It complements a build; it does not replace one. Three of the six builds this lane lost
+were of those kinds.
 The list of names to check is `selfhost/DryCheck.input` (one identifier per line); the
 call-graph edges that cross files or must be ordered are not modelable from the sources
 alone, so (2) is reported only for a name used in a file *before its own declaration in
