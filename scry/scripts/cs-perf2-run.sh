@@ -56,7 +56,7 @@ build_scratch() {
   ( cd "$d/scry" && "$grail" --std "$repo/lib" build scry ) > "$d.build.log" 2>&1
   local st=$?
   echo "build $(basename "$d") exit $st"
-  [ $st -eq 0 ] || { tail -40 "$d.build.log"; return $st; }
+  [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$d.build.log" | head -60; tail -60 "$d.build.log"; return $st; }
   return 0
 }
 
@@ -102,7 +102,7 @@ if [ "$nobuild" = 0 ]; then
   ( cd "$repo/scry" && "$grail" --std "$repo/lib" build scry ) > "$out/build-scry.log" 2>&1
   st=$?
   echo "grail build scry exit $st"
-  [ $st -eq 0 ] || { tail -40 "$out/build-scry.log"; exit $st; }
+  [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$out/build-scry.log" | head -60; tail -60 "$out/build-scry.log"; exit $st; }
   rm -rf "$out/scry"; mkdir -p "$out/scry"; cp -a "$repo/scry/build" "$out/scry/build"
 fi
 bin="$repo/scry/build/scry"
@@ -126,7 +126,7 @@ if [ "$patched" = 1 ]; then
   ( cd "$out/patched-base/scry" && "$grail" --std "$repo/lib" build scry ) > "$out/build-patched.log" 2>&1
   st=$?
   echo "build patched exit $st"
-  [ $st -eq 0 ] || { tail -40 "$out/build-patched.log"; exit $st; }
+  [ $st -eq 0 ] || { grep -n -B 2 -A 8 'error\|Error' "$out/build-patched.log" | head -60; tail -60 "$out/build-patched.log"; exit $st; }
   python3 "$repo/scry/scripts/cs-perf-bench.py" --bin "$out/patched-base/scry/build/scry" \
     --sizes "$sizes" --label after --timeout "${CS_PERF_TIMEOUT:-600}" $big
   echo "bench after exit $?"
