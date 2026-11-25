@@ -12729,8 +12729,8 @@ partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List
 end
 
 -- (`--lib-prelude`) where the library prelude is read from when a module root has no
--- `lib/Prelude.wiz`: the compiler's own `lib/` directory, then `/usr/share/wiz`.
-def modLibFallback : List String := .cons "lib" (.cons "/usr/share/wiz" .nil)
+-- `lib/Prelude.wiz`: beside the working directory, then `/usr/share/wiz`
+def modLibFallbacks : List String := .cons "lib" (.cons "/usr/share/wiz" .nil)
 
 -- (`--lib-prelude`) `name.wiz` and `lib/name.wiz` under `dir`
 def modLibPaths (dir name : String) : List String :=
@@ -12773,7 +12773,7 @@ end
 -- embedded prelude (`preludeText`) when the library is not found.
 def modSeedLib (t : List ModSrc) (cats : List Cat) (tokens : List String) (roots : List String)
     (root : ModSrc) : IO (List ModSrc) :=
-  IO.bind (modLibLoad cats tokens (List.append roots (modLibFallback roots)) modLibOrder .nil) (fun ms =>
+  IO.bind (modLibLoad cats tokens (List.append roots modLibFallbacks) modLibOrder .nil) (fun ms =>
     match ms with
     | .none => IO.pure t
     | .some ls => IO.pure (List.append ls (.cons root .nil)))
