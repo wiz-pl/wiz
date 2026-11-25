@@ -1172,12 +1172,17 @@ def isBackendFlag (a : String) : Bool :=
     (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
       (Bool.or (strEq a "--no-main") (strEq a "--header"))))))
 
+-- `--lib-prelude` (also with `lsp`): `import Prelude` in every graph is the library's
+-- (`loadGraph`, `moduleRootSources`)
+
 -- a word in a list
 def listHas (s : String) : List String → Bool
   | .nil => .false
   | .cons x rest => match strEq s x with
     | .true => .true
     | .false => listHas s rest
+
+def libPreludeOn (args : List String) : Bool := modHasFlag args "--lib-prelude"
 
 -- `--target`: the host knows c, llvm, wasm, bpf, js and the tracing alias `ebpf`; the
 -- self-hosted backend emits C and, for C5's first slice, LLVM (a closed `main : Nat`,
@@ -3219,9 +3224,6 @@ def lspHandle (sysArgs : List String) (st : LspState) (msg : J) : IO LspState :=
   | .some id => lspRequest st id method msg
   | .none => lspNotify sysArgs st method msg
 
--- `--lib-prelude` (also with `lsp`): `import Prelude` in every graph is the library's
--- (`loadGraph`, `moduleRootSources`)
-def libPreludeOn (args : List String) : Bool := modHasFlag args "--lib-prelude"
 
 def lspStart : LspState :=
   LspState.mk (.nil : List LspDoc) (.nil : List String) .false 0 .false

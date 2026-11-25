@@ -12281,7 +12281,9 @@ def moduleImports (cats : List Cat) (tokens : List String) (text : String) : Lis
   let input := String.codes text;
   modImportsAt cats tokens input (columns input) 0
 
--- (`--lib-prelude`) the same, with `IO`/`Std`/`Sys` as the library's own modules
+-- (`--lib-prelude`) the top-level `import`s of a text, in source order, as written: the
+-- same grammar as `modImportsAt`, without `modCanonical` (`IO`, `Std` and `Sys` are the
+-- library's modules then, not the embedded prelude)
 partial def modLibImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
   match Nat.lt (skipWs input pos) (Array.size input) with
   | .false => .nil
@@ -12291,7 +12293,7 @@ partial def modLibImportsAt (cats : List Cat) (tokens : List String) (input : Ar
       | .true => .cons (identOf'' (kid stx 1)) (modLibImportsAt cats tokens input cols stop)
       | .false => .nil
 
-def moduleLibImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
+def modLibImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
   let input := String.codes text;
   modLibImportsAt cats tokens input (columns input) 0
 
@@ -12744,7 +12746,7 @@ partial def modLibTests : List Cat → List String → String → List String �
   | _, _, _, .nil => IO.pure .none
   | cats, tokens, name, .cons p ps => IO.bind (IO.readFile p) (fun t =>
       if modEmpty t then modLibTests cats tokens name ps
-      else IO.pure (.some (.mk name p t (moduleLibImports cats tokens t))))
+      else IO.pure (.some (.mk name p t (modLibImports cats tokens t))))
 partial def modLibOne : List Cat → List String → String → List String → IO (Option ModSrc)
   | _, _, _, .nil => IO.pure .none
   | cats, tokens, name, .cons d ds => IO.bind (modLibTests cats tokens name (modLibPaths d name)) (fun m =>
@@ -12785,7 +12787,7 @@ def modSeedLib (t : List ModSrc) (cats : List Cat) (tokens : List String) (roots
 def moduleRootSourcesAs (libPrelude : Bool) (cats : List Cat) (tokens : List String) (roots : List String)
     (name path text : String) : IO (List ModSrc) :=
   let root : ModSrc := ModSrc.mk name path text (match libPrelude with
-    | .true => moduleLibImports cats tokens text
+    | .true => modLibImports cats tokens text
     | .false => moduleImports cats tokens text);
   let tab0 : List ModSrc := .cons (ModSrc.mk "Prelude" "prelude" preludeText .nil) (.cons root .nil);
   match libPrelude with
