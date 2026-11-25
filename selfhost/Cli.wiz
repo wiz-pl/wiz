@@ -3221,7 +3221,7 @@ def lspHandle (sysArgs : List String) (st : LspState) (msg : J) : IO LspState :=
 
 -- `--lib-prelude` (also with `lsp`): `import Prelude` in every graph is the library's
 -- (`loadGraph`, `moduleRootSources`)
-def libPreludeOn (args : List String) : Bool := listHas "--lib-prelude" args
+def libPreludeOn (args : List String) : Bool := modHasFlag args "--lib-prelude"
 
 def lspStart : LspState :=
   LspState.mk (.nil : List LspDoc) (.nil : List String) .false 0 .false
