@@ -12281,6 +12281,20 @@ def moduleImports (cats : List Cat) (tokens : List String) (text : String) : Lis
   let input := String.codes text;
   modImportsAt cats tokens input (columns input) 0
 
+-- (`--lib-prelude`) the same, with `IO`/`Std`/`Sys` as the library's own modules
+partial def modLibImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
+  match Nat.lt (skipWs input pos) (Array.size input) with
+  | .false => .nil
+  | .true => match parseCommandAtLines cats tokens input cols pos with
+    | .err _ => .nil
+    | .ok stx stop => match strEq (kindOf stx) "command.import" with
+      | .true => .cons (identOf'' (kid stx 1)) (modLibImportsAt cats tokens input cols stop)
+      | .false => .nil
+
+def moduleLibImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
+  let input := String.codes text;
+  modLibImportsAt cats tokens input (columns input) 0
+
 -- the module an import is written in (the head of the loader's stack; `Main` at the top)
 def modImporting : List String → String
   | .nil => "Main"
@@ -12714,18 +12728,74 @@ partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List
   else modDiscover cats tokens roots (.cons m tab) (List.append rest (modImports m))
 end
 
+-- (`--lib-prelude`) where the library prelude is read from when a module root has no
+-- `lib/Prelude.wiz`: the compiler's own `lib/` directory, then `/usr/share/wiz`.
+def modLibFallback : List String := .cons "lib" (.cons "/usr/share/wiz" .nil)
+
+-- (`--lib-prelude`) `name.wiz` and `lib/name.wiz` under `dir`
+def modLibPaths (dir name : String) : List String :=
+  List.append (mapL (fun s => String.append s (String.append "/" (String.append name ".wiz"))) (.cons dir .nil))
+    (mapL (fun s => String.append s (String.append "/lib/" (String.append name ".wiz"))) (.cons dir .nil))
+
+-- (`--lib-prelude`) the `name.wiz` from the first root that has one (`none` when no root
+-- does)
+mutual
+partial def modLibTests : List Cat → List String → String → List String → IO (Option ModSrc)
+  | _, _, _, .nil => IO.pure .none
+  | cats, tokens, name, .cons p ps => IO.bind (IO.readFile p) (fun t =>
+      if modEmpty t then modLibTests cats tokens name ps
+      else IO.pure (.some (.mk name p t (moduleLibImports cats tokens t))))
+partial def modLibOne : List Cat → List String → String → List String → IO (Option ModSrc)
+  | _, _, _, .nil => IO.pure .none
+  | cats, tokens, name, .cons d ds => IO.bind (modLibTests cats tokens name (modLibPaths d name)) (fun m =>
+      match m with
+      | .none => modLibOne cats tokens name ds
+      | .some f => IO.pure (.some f))
+end
+
+-- (`--lib-prelude`) `[Prelude, IO, Text, Std, Sys]`: the library modules the frontend
+-- loads, each as the same-named module, in this order. `Prelude` has no imports; `IO`
+-- and `Text` import it; `Std` and `Sys` import `IO`.
+def modLibOrder : List String := .cons "Prelude" (.cons "IO" (.cons "Text" (.cons "Std" (.cons "Sys" .nil))))
+
+-- (`--lib-prelude`) every module of `modLibOrder`, each from the first root (then the
+-- fallback) that has it; `none` when one of them is missing
+mutual
+partial def modLibLoad : List Cat → List String → List String → List String → List ModSrc → IO (Option (List ModSrc))
+  | _, _, _, .nil, acc => IO.pure (.some (List.reverseOf acc .nil))
+  | cats, tokens, where1, .cons name rest, acc => IO.bind (modLibOne cats tokens name where1) (fun m =>
+      match m with
+      | .none => IO.pure .none
+      | .some f => modLibLoad cats tokens where1 rest (.cons f acc))
+end
+
+-- (`--lib-prelude`) the seed table: the library's five modules followed by the root; the
+-- embedded prelude (`preludeText`) when the library is not found.
+def modSeedLib (t : List ModSrc) (cats : List Cat) (tokens : List String) (roots : List String)
+    (root : ModSrc) : IO (List ModSrc) :=
+  IO.bind (modLibLoad cats tokens (List.append roots (modLibFallback roots)) modLibOrder .nil) (fun ms =>
+    match ms with
+    | .none => IO.pure t
+    | .some ls => IO.pure (List.append ls (.cons root .nil)))
+
 -- the root module and, from it, the modules it imports: its name and the path its
--- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`)
-def moduleRootSourcesAs (cats : List Cat) (tokens : List String) (roots : List String)
-    (name path text : String) : IO (List ModSrc) := do
-  let root : ModSrc := ModSrc.mk name path text (moduleImports cats tokens text);
+-- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`). (`--lib-prelude`)
+-- the seed table is the library's five modules (`modSeedLib`) when the flag is on, the
+-- embedded prelude (`preludeText`) otherwise.
+def moduleRootSourcesAs (libPrelude : Bool) (cats : List Cat) (tokens : List String) (roots : List String)
+    (name path text : String) : IO (List ModSrc) :=
+  let root : ModSrc := ModSrc.mk name path text (match libPrelude with
+    | .true => moduleLibImports cats tokens text
+    | .false => moduleImports cats tokens text);
   let tab0 : List ModSrc := .cons (ModSrc.mk "Prelude" "prelude" preludeText .nil) (.cons root .nil);
-  modDiscover cats tokens roots tab0 (modImports root)
+  match libPrelude with
+  | .true => IO.bind (modSeedLib tab0 cats tokens roots root) (fun tab => modDiscover cats tokens roots tab (modImports root))
+  | .false => modDiscover cats tokens roots tab0 (modImports root)
 
 -- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports
-def moduleRootSources (cats : List Cat) (tokens : List String) (roots : List String)
+def moduleRootSources (libPrelude : Bool) (cats : List Cat) (tokens : List String) (roots : List String)
     (text : String) : IO (List ModSrc) :=
-  moduleRootSourcesAs cats tokens roots "Main" "input.wiz" text
+  moduleRootSourcesAs libPrelude cats tokens roots "Main" "input.wiz" text
 
 partial def modPrint : List String → IO Unit
   | .nil => IO.pure ()
