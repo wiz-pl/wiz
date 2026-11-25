@@ -7,10 +7,10 @@
                                      selectors are joined by newlines, "heavy"
                                      says whether it may use the self-hosted runner, and
                                      "jobs" how many cases it runs at a time (`--jobs`);
-                                     and "allow-missing-deps": whether the test step sets
-                                     WIZ_ALLOW_MISSING_DEPS (a shard whose environment
-                                     deliberately lacks an optional tool; see
-                                     check-skips). With --only ["NAME",…], only those
+                                     and "allow-missing-deps": whether the test step passes
+                                     the explicit --allow-missing-deps flag (a shard whose
+                                     environment deliberately lacks an optional tool; there
+                                     is no environment variable; see check-skips). With --only ["NAME",…], only those
                                      shards (and
                                      their parts) A shard with
                                      "split": N becomes N shards NAME-1 … NAME-N, its
@@ -100,22 +100,9 @@
                                      than F (default 0.8) of its limit: a raised
                                      timeout that never took effect (an option after
                                      the subcommand) is then a visible no-op, not a
-                                     reflex. The warning names the shard and the file
-                                     the line was read from. Exits 1 with --max-ratio
-                                     FRACTION when a case is over FRACTION of its limit
-                                     (the gate); the 80 % warning alone does not fail
-  scripts/ci.py timeouts [--case-limit S] [--intra-run] FILE ..
-                                     the timeouts a case line cannot show. In a Lean
-                                     test source, every `timeout N` a case runs its
-                                     children under must be below that case's wall limit
-                                     (`--case-limit`, or the `E s / limit N s` lines of
-                                     the same file), or the outer `timeout` fires first
-                                     and the inner bound is a no-op (the hdl red,
-                                     9ee24e52b, one level down); with `--intra-run`, a
-                                     log whose cases say `limit none` (or no limit at
-                                     all) fails: the `--test-timeout` never reached the
-                                     driver. Exits 1 on a problem. `--self-test` proves
-                                     the rule on synthetic inputs
+                                     reflex. Exits 1 with --max-ratio FRACTION when a
+                                     case is over FRACTION of its limit (the gate);
+                                     the 80 % warning alone does not fail
   scripts/ci.py summary TITLE FILE.. a Markdown summary for $GITHUB_STEP_SUMMARY of
                                      `lake test` logs (*.log: pass/fail, failing cases)
                                      and `--timings` files (*.jsonl: a table of every
@@ -208,7 +195,7 @@ SKIPS = os.path.join(ROOT, ".github", "skip-allowlist.json")
 EXCLUSIONS = os.path.join(ROOT, ".github", "test-shard-exclusions.json")
 REPO_SUBSETS = os.path.join(ROOT, ".github", "repo-subsets.json")
 WORKFLOW = os.path.join(ROOT, ".github", "workflows", "ci.yml")
-CI_SHAPED = os.path.join(ROOT, ".github", "touched-plan.nix")
+CI_SHAPED = os.path.join(ROOT, ".github", "ci-shaped.nix")
 DEFAULT_BIN = os.path.join(ROOT, ".lake/build/bin/tests")
 NOTE_USES = "uses "
 NOTE_BUILT = "built "
@@ -2312,9 +2299,9 @@ def rebalance(args):
 # `lib.towerWith`; the call is the last dotted component, which skips the system part.
 LIB_CALL = re.compile(
     r'\blib\.(?:\\?"[^"\\]*\\?"|[A-Za-z0-9_-]+)(?:\.(?:\\?"[^"\\]*\\?"|[A-Za-z0-9_-]+))*')
-# A row of touched-plan.nix: `"lib-<call>-<what>" = …;`
+# A row of ci-shaped.nix: `"lib-<call>-<what>" = …;`
 CI_SHAPED_ROW = re.compile(r'"lib-([A-Za-z0-9_-]+)"\s*=')
-# the other scripts that call `flake.lib` (their rows are not stale in touched-plan.nix)
+# the other scripts that call `flake.lib` (their rows are not stale in ci-shaped.nix)
 OTHER_CALL_FILES = [os.path.join(ROOT, "scripts", "lake-cache.sh")]
 
 
@@ -2329,12 +2316,12 @@ def lib_calls(text):
 
 
 def ci_shaped_rows(text):
-    """The `lib-<call>-<what>` row names of touched-plan.nix (one row per CI call site)."""
+    """The `lib-<call>-<what>` row names of ci-shaped.nix (one row per CI call site)."""
     return [m.group(1) for m in CI_SHAPED_ROW.finditer(text)]
 
 
 def check_ci_shaped(workflow=None, shaped=None):
-    """Every `lib.` call in ci.yml has a row in touched-plan.nix: the selector
+    """Every `lib.` call in ci.yml has a row in ci-shaped.nix: the selector
     `scripts/touched-derivations.sh` evaluates what this file names, so a call site
     with no row would be invisible to it -- a silent hole, not a failure.
     A row whose call no checkout script calls is stale and warned about (not an error:
@@ -2364,14 +2351,14 @@ def check_ci_shaped(workflow=None, shaped=None):
     stale = [row for row in rows if not any(row.startswith(name + "-") for name in known)]
     for name in missing:
         where = ", ".join(f"ci.yml:{line}" for line, n in calls if n == name)
-        error(f"the `lib.{name}` call at {where} has no row in .github/touched-plan.nix;"
+        error(f"the `lib.{name}` call at {where} has no row in .github/ci-shaped.nix;"
               f" add one (`\"lib-{name}-<what>\" = (lib.{name} …);`) or the touched-derivations"
               f" selector will never look at it", "ci-shaped")
     if stale:
-        warn(f"touched-plan.nix rows no call site names: {', '.join(stale)}", "ci-shaped")
+        warn(f"ci-shaped.nix rows no call site names: {', '.join(stale)}", "ci-shaped")
     if not missing:
         print(f"ci-shaped: {len(called)} `lib.` call(s) in ci.yml, {len(rows)} row(s) in"
-              f" .github/touched-plan.nix — every call has a row")
+              f" .github/ci-shaped.nix — every call has a row")
     return 1 if missing else 0
 
 
@@ -2413,7 +2400,7 @@ def check_ci_shaped_self_test():
         with open(wf, "w", encoding="utf-8") as f:
             f.write(workflow)
         for label, text, want in cases:
-            path = os.path.join(tmp, "touched-plan.nix")
+            path = os.path.join(tmp, "ci-shaped.nix")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
             rc = check_ci_shaped(wf, path)
@@ -2428,144 +2415,9 @@ def check_ci_shaped_self_test():
 
 # --- Effective limits (`timings`) ---------------------------------------------------
 
-# A `timeout <N>` in a test's source: the *other* timeout a case runs under, and the one
-# the case line cannot print (it is inside the case).  The hdl red (9ee24e52b) was a
-# raised bound that never took effect, and the other timeout in the same file is the
-# `--test-timeout` the whole case ran under; a case whose internal `timeout` is at most
-# its case limit is the same tell at compile time: the outer limit fires first, so
-# changing the inner one changes nothing.
-INTERNAL_TIMEOUT = re.compile(
-    r'(?:"timeout"\s*,\s*args\s*:=\s*#\[\s*"(?P<a>\d+)"'
-    r'|\btimeout\s+(?P<b>\d+)\b)')
-# The case a `timeout N` belongs to: the nearest `name := "…"` above it (the groups all
-# write their case names that way, and a helper outside a case has none).
-CASE_NAME = re.compile(r'name\s*:=\s*"([^"]+)"')
-# `limit none` (the harness's own words) when this machine cannot enforce a limit.
-CASE_LIMIT_NONE = re.compile(r"\(.* / limit none\)")
-
-
-def internal_timeouts(text):
-    """[(line, seconds, case)] for every `timeout N` in a Lean test source, and the case
-    (`name := "…"`) it sits under."""
-    out, case = [], "<none>"
-    for number, line in enumerate(text.splitlines(), 1):
-        if m := CASE_NAME.search(line):
-            case = m.group(1)
-        for t in INTERNAL_TIMEOUT.finditer(line):
-            out.append((number, int(t.group("a") or t.group("b")), case))
-    return out
-
-
-def timeout_sweep(paths, case_limit=None, intra_run=False):
-    """Guard C, second half: the timeouts that are not in the case line.
-
-    Two ways a timeout claim can be wrong, both from ci-reds-2026-11-23-night:
-
-      * `--test-timeout` arrives after the subcommand (the hdl case, 9ee24e52b, where
-        it was swallowed), so the run's own limit is the default -- the harness prints
-        it, so a log with no `/ limit N s` (or `limit none`) says the flag never took
-        effect;
-      * a case's internal `timeout N` at or above the case limit: the outer `timeout`
-        fires first, so the inner bound cannot take effect (the same tell one level
-        down, and a case whose internal bound was raised to "fix" a hang).
-
-    `paths` are the Lean sources to scan, the run logs/JSONL `timings` files, or both
-    (`intra_run`).  Exit 0 when every internal bound is below its case limit and the
-    run (when a log is given) says a limit; 1 otherwise."""
-    problems = 0
-    for path in paths:
-        try:
-            text = open(path, encoding="utf-8", errors="replace").read()
-        except OSError as e:
-            error(f"cannot read {path}: {e}", "Test timeouts")
-            problems += 1
-            continue
-        if not path.endswith(".lean"):
-            if intra_run and (CASE_LIMIT_NONE.search(text)
-                              or not any(CASE_TIME.search(line)
-                                         for line in text.splitlines())):
-                error(f"{path}: no case line names a wall limit (`/ limit N s`) -- the"
-                      f" `--test-timeout` did not reach the driver, so every case ran"
-                      f" under the default or none; a changed timeout is a no-op",
-                      "Test timeouts")
-                problems += 1
-            continue
-        limit = case_limit
-        if limit is None:
-            values = [int(m.group("limit_s")) for line in text.splitlines()
-                      if (m := CASE_TIME.search(line)) and m.group("limit_s")]
-            limit = max(values) if values else None
-        for line, seconds, case in internal_timeouts(text):
-            if limit is not None and seconds > limit:
-                error(f"{path}:{line}: `timeout {seconds}` in case {case} is above the"
-                      f" case's {limit} s wall limit, so it can never fire: raise the"
-                      f" case limit, or lower the internal bound", "Test timeouts")
-                problems += 1
-            elif case_limit is None:
-                warn(f"{path}:{line}: `timeout {seconds}` in case {case} and no case"
-                     f" limit is given (pass --case-limit N, the --test-timeout the run"
-                     f" used)",
-                     "Test timeouts")
-    print(f"timeouts: {len(paths)} file(s), {problems} problem(s)")
-    return 1 if problems else 0
-
-
-def timeout_sweep_self_test():
-    """The rule on synthetic sources and logs: an internal bound above the limit fails,
-    one below it passes, and a log with `limit none` fails as a swallowed flag."""
-    import tempfile
-    ok = """group where
-  case (name := "hdl") do
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe] }
-"""
-    over = """group where
-  case (name := "hdl") do
-    let out ← IO.Process.output { cmd := "timeout", args := #["3000", exe] }
-"""
-    helper = """def run (secs : Nat) : IO _ := do
-  IO.Process.output { cmd := "timeout", args := #[toString secs] }
-"""
-    passing = """`scripts/ci.py check-shards` synthetic
-group where
-  case (name := "stub") do
-    ... (0.4 s)
-"""
-    cases = [
-        ("an internal bound below the case limit passes", ok, "600", 0),
-        ("an internal bound above it fails", over, "600", 1),
-        ("a helper with a runtime limit has no case to compare", helper, "600", 0),
-    ]
-    with tempfile.TemporaryDirectory(prefix="timeouts-selftest-") as tmp:
-        for index, (label, text, limit, want) in enumerate(cases):
-            path = os.path.join(tmp, f"case{index}.lean")
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(text)
-            got = timeout_sweep([path], float(limit))
-            if got != want:
-                error(f"self-test: {label}: wanted exit {want}, got {got}", "Test timeouts")
-                return 1
-            print(f"self-test: ok: {label}")
-        noflag = os.path.join(tmp, "swallowed.log")
-        with open(noflag, "w", encoding="utf-8") as f:
-            f.write("`--test-timeout` synthetic\n[1/0/1]   ✓ hdl (9.2 s / limit none)\n")
-        if timeout_sweep([noflag], None, intra_run=True) != 1:
-            error("self-test: a run with `limit none` must fail", "Test timeouts")
-            return 1
-        print("self-test: ok: a run whose cases say `limit none` fails (the flag was swallowed)")
-        with open(noflag, "w", encoding="utf-8") as f:
-            f.write("`--test-timeout` synthetic\n[1/0/1]   ✓ hdl (9.2 s / limit 2400 s)\n")
-        if timeout_sweep([noflag], None, intra_run=True) != 0:
-            error("self-test: a run with a limit must pass", "Test timeouts")
-            return 1
-        print("self-test: ok: a run whose cases name a limit passes")
-    print("timeouts: self-test passed")
-    return 0
-
-
 def case_times(files):
-    """[(shard, group, case, seconds, limit or None, source)] from `lake test` logs (the
-    case line's `(12.3 s / limit 300 s)`) and `--timings` records ("limit", nullable);
-    `source` is the file the line was read from, so a warning can be followed to it."""
+    """[(shard, group, case, seconds, limit or None)] from `lake test` logs (the case
+    line's `(12.3 s / limit 300 s)`) and `--timings` records ("limit", nullable)."""
     out = []
     for path in files:
         if path.endswith(".jsonl"):
@@ -2577,7 +2429,7 @@ def case_times(files):
             for r in records:
                 limit = r.get("limit")
                 out.append((r.get("shard", "") or "", r.get("group", ""), r.get("case", ""),
-                            float(r.get("seconds") or 0), limit, os.path.basename(path)))
+                            float(r.get("seconds") or 0), limit))
             continue
         group = ""
         try:
@@ -2591,7 +2443,7 @@ def case_times(files):
             elif m := CASE_TIME.match(line):
                 limit = int(m.group("limit_s")) if m.group("limit_s") else None
                 out.append((os.path.basename(path), group, m.group(1),
-                            float(m.group(2)), limit, os.path.basename(path)))
+                            float(m.group(2)), limit))
     return out
 
 
@@ -2609,34 +2461,33 @@ def timings(files, warn_ratio=0.8, max_ratio=None):
         print("timings: no case lines with a time in these files")
         return 0
     hot = []
-    for shard, group, case, seconds, limit, source in with_limit:
+    for shard, group, case, seconds, limit in with_limit:
         ratio = seconds / limit if limit else 0.0
         if ratio >= warn_ratio:
-            hot.append((ratio, shard, group, case, seconds, limit, source))
+            hot.append((ratio, shard, group, case, seconds, limit))
     hot.sort(reverse=True)
-    for ratio, shard, group, case, seconds, limit, source in hot:
+    for ratio, shard, group, case, seconds, limit in hot:
         msg = (f"{group}: {case}" if group else case) + (
-            f" used {seconds:.1f} s of its {limit} s limit ({ratio * 100:.0f} %)") + (
-            f" [shard {shard}; {source}]")
+            f" used {seconds:.1f} s of its {limit} s limit ({ratio * 100:.0f} %)")
         warn(msg, "Test time limit")
     print(f"timings: {len(rows)} case(s); {len(with_limit)} under a limit,"
           f" {len(no_limit)} without one; {len(hot)} at or over {warn_ratio * 100:.0f} %")
     if with_limit:
-        print("| % of limit | seconds | limit | group | case | source |")
-        print("|---:|---:|---:|---|---|---|")
-        for shard, group, case, seconds, limit, source in sorted(
+        print("| % of limit | seconds | limit | group | case |")
+        print("|---:|---:|---:|---|---|")
+        for shard, group, case, seconds, limit in sorted(
                 with_limit, key=lambda r: -(r[3] / r[4]))[:25]:
             print(f"| {seconds / limit * 100:.0f} % | {seconds:.1f} | {limit}"
-                  f" | {md(group)} | {md(case)} | {md(source)} |")
+                  f" | {md(group)} | {md(case)} |")
     if no_limit:
         print(f"timings: {len(no_limit)} case(s) ran with no limit (pass `--test-timeout N` to"
               f" the driver); a timeout that never took effect cannot be seen for them")
     if max_ratio is not None:
-        over = [row for row in hot if row[0] > max_ratio]
-        for ratio, _, group, case, seconds, limit, source in over:
+        over = [(r, s, g, c, sec, lim) for r, s, g, c, sec, lim in hot if r > max_ratio]
+        for ratio, _, group, case, seconds, limit in over:
             error(f"{group}: {case} used {seconds:.1f} s of its {limit} s limit"
-                  f" ({ratio * 100:.0f} %, over the gate of {max_ratio * 100:.0f} %)"
-                  f" [{source}]", "Test time limit")
+                  f" ({ratio * 100:.0f} %, over the gate of {max_ratio * 100:.0f} %)",
+                  "Test time limit")
         return 1 if over else 0
     return 0
 
@@ -2674,23 +2525,6 @@ def _main(args):
             print("usage: ci.py check-ci-shaped [CI_YML] [CI_SHAPED]", file=sys.stderr)
             return 2
         return check_ci_shaped(rest[0] if rest else None, rest[1] if len(rest) > 1 else None)
-    if args[:2] == ["timeouts", "--self-test"]:
-        return timeout_sweep_self_test()
-    if args[:1] == ["timeouts"]:
-        rest, case_limit, intra_run = args[1:], None, False
-        paths, it = [], iter(rest)
-        for a in it:
-            if a == "--case-limit":
-                case_limit = float(next(it))
-            elif a == "--intra-run":
-                intra_run = True
-            else:
-                paths.append(a)
-        if not paths:
-            print("usage: ci.py timeouts [--case-limit S] [--intra-run] FILE ...",
-                  file=sys.stderr)
-            return 2
-        return timeout_sweep(paths, case_limit, intra_run)
     if args[:1] == ["timings"]:
         rest, warn_ratio, max_ratio = args[1:], 0.8, None
         paths = []

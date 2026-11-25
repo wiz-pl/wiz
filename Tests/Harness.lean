@@ -209,7 +209,8 @@ def skip (reason : String) : IO Unit := note s!"skipped {reason}"
 
 /-- Whether a missing dependency may be reported as a skip rather than a failure. Set by
 `Tests/Main.lean` from `--allow-missing-deps` or the environment variable
-`WIZ_ALLOW_MISSING_DEPS`; both are explicit, and neither is on by default. -/
+`--allow-missing-deps` only: it is explicit, visible in the argv of the run that used it,
+and off by default. There is no environment variable. -/
 initialize allowMissingDepsRef : IO.Ref Bool ← IO.mkRef false
 
 def setAllowMissingDeps (on : Bool) : IO Unit := allowMissingDepsRef.set on
@@ -227,16 +228,18 @@ def missingDepMarker : String := "missing-dep "
 /-- A case that cannot run because a dependency is absent (no `cc`, GMP, Boehm GC,
 `node`, `yosys`, `iverilog`, `z3`, `llc`, a `wiz`/`grail` binary, a self-host toolchain,
 ...). By default this **fails**, naming the dependency: a green suite must not be green
-because the machine could not run the test. `--allow-missing-deps` (or
-`WIZ_ALLOW_MISSING_DEPS=1`) turns it into a reported skip --- the shard driver sets that
-only for a shard whose environment lacks a documented optional tool, and the skip lint
-still requires an allow-list entry for it. A declared gap stays `skip`, not this. -/
+because the machine could not run the test. The explicit `--allow-missing-deps` flag turns
+it into a reported skip --- the shard driver sets that only for a shard whose environment
+lacks a documented optional tool, and the skip lint still requires an allow-list entry for
+it. There is no environment variable: a variable that can turn a failure into a skip is the
+same defect as a `PATH` that silently finds the wrong compiler. A declared gap stays
+`skip`, not this. -/
 def skipMissing (reason : String) : IO Unit := do
   if ← allowMissingDeps then
     note s!"skipped {reason}"
     note (missingDepMarker ++ reason)
   else
-    throw (IO.userError s!"missing dependency: {reason}\n      this case cannot run without it; install it, or pass --allow-missing-deps (or set WIZ_ALLOW_MISSING_DEPS=1) to report it as a skip")
+    throw (IO.userError s!"missing dependency: {reason}\n      this case cannot run without it; install it, or pass --allow-missing-deps to report it as a skip")
 
 /-- The reason a passing case's process gave for skipping: its `skipped` note, or a line
 in the old style (`(skipped: REASON)`, `(no X: skipped)`) that a case printed itself. -/
@@ -359,12 +362,31 @@ def caseResult (c : Case) (index : Nat) (exitCode : UInt32) (stdout stderr : Str
   let lines := stdout.splitOn "\n"
   let notes := lines.filterMap fun l => if l.startsWith noteMarker then some (l.drop noteMarker.length).toString else none
   let stdoutText := "\n".intercalate (lines.filter (!·.startsWith noteMarker))
-  let skipped := if exitCode == 0 then skipReason notes stdoutText else none
-  let output := if exitCode == 0 then "" else
+  -- A skip is only ever a case that **passed cleanly and declared it** - and a case that
+  -- declared a skip *and* printed a diagnostic is a **failure**, not a pass. Both halves
+  -- matter: merely dropping the skip (the first version of this guard) turned
+  -- `selfhost-2`'s `unknown identifier Desc` from a red into a green ✓ with exit 0, which
+  -- is worse than the skip it replaced.
+  -- What makes it a failure is a diagnostic **before the skip was declared**: a case that
+  -- could not run prints nothing, so `error:` then `skipped …` means the case ran, failed,
+  -- and then reported a missing dependency. A diagnostic *after* a legitimate skip is
+  -- untouched (a case that declares a gap and then prints its diagnosis is still a skip),
+  -- and so is a case whose own output merely contains `error:` without ever skipping.
+  -- `stdoutText` has the note lines stripped out, so the split must be on the **raw**
+  -- stdout: the skip note's position in it is what says whether the case ran first.
+  let beforeSkip := match stdout.splitOn noteMarker with
+    | first :: _ => first
+    | [] => stdout
+  let diagnosedFirst := (stderr ++ beforeSkip).contains "error:"
+  let declaredSkip := skipReason notes stdoutText
+  let skipAbsorbedError := exitCode == 0 && diagnosedFirst && declaredSkip.isSome
+  let ok := exitCode == 0 && !skipAbsorbedError
+  let skipped := if ok then declaredSkip else none
+  let output := if ok then "" else
     if (stderr ++ stdoutText).contains "executed 'sorry'" then
       "not implemented yet (hit a `sorry`)"
     else (stderr ++ stdoutText).trimAscii.toString.replace "\n" "\n      "
-  { index, name := c.name, ok := exitCode == 0, ms, notes, skipped, output }
+  { index, name := c.name, ok, ms, notes, skipped, output }
 
 /-- (13b) The `--trace-guess-fallback` lines of a case's process (its stderr), on the
 driver's stderr, with the case's own file (module `_`) named `GROUP#INDEX`:
@@ -553,8 +575,19 @@ def driverFixtures : Group where
     { name := "fixture: skips", run := fun _ => skip "fixture reason" },
     { name := "fixture: skips (old style)", run := fun _ => IO.println "    (skipped: old fixture reason)" },
     -- the environment-skip policy: a missing dependency fails by default and is a
-    -- reported skip only under `--allow-missing-deps` / `WIZ_ALLOW_MISSING_DEPS`
-    { name := "fixture: missing dependency", run := fun _ => skipMissing "no fixture-dep on PATH" }
+    -- reported skip only under the explicit `--allow-missing-deps` flag
+    { name := "fixture: missing dependency", run := fun _ => skipMissing "no fixture-dep on PATH" },
+    -- a case that *ran*, failed, and then claimed a missing dependency: the diagnostic
+    -- precedes the skip note, so it is a failure even with `--allow-missing-deps`. This is
+    -- the `selfhost-2` shape (`unknown identifier Desc` x6, then a skip).
+    { name := "fixture: a skip after a diagnostic is a failure", run := fun _ => do
+        IO.eprintln "error: unknown identifier Desc"
+        skipMissing "no fixture-dep on PATH" },
+    -- the inverse, and the reason the guard is narrow: a case that declares its gap and
+    -- *then* prints a diagnosis is an honest skip, not a swallowed failure.
+    { name := "fixture: a diagnosis after a declared skip is still a skip", run := fun _ => do
+        skip "fixture reason"
+        IO.println "error: this line is output, not a failure" }
   ]
 
 end Tests

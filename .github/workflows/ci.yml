@@ -41,15 +41,14 @@ on:
         type: boolean
         default: false
 
-# Concurrency: one group per ref, except that a push to master carries its commit sha
-# (and a manual run its id) so no run ever cancels or replaces another:
-#   * pull_request: a newer commit on the same PR supersedes the old head, and the old
-#     head can no longer merge, so cancelling it is genuinely safe (and shortens the
-#     single-runner queue). Merging master into the branch restarts the run: that is the
-#     one case where in-flight work is discarded.
-#     (dc8d02a06 gave each PR run its own group for a week's worth of "cancelled" `web`
-#     jobs; those were the job's own `timeout-minutes`, not a supersede - see
-#     76a6381f5. On a one-runner fleet an in-flight run for a stale head is pure cost.)
+# Concurrency: one group per ref, except that a pull request carries its RUN id, a push to
+# master its commit sha (and a manual run its id), so no run ever cancels or replaces
+# another:
+#   * pull_request: the run id, not the ref. A PR run has 43 jobs and takes over an hour;
+#     a newer head used to cancel it, and a cancelled shard's verdict is a wasted hour of
+#     runner time (three runs tonight ended that way, one of them mid-`web`). The old head
+#     can no longer merge, so nothing is lost by letting it finish: the `changes` job and
+#     `CI result` still report per-run, and `gh pr checks` shows the newest run.
 #   * push to master: NOT cancelled. Every master commit needs its own complete run:
 #     nightly.yml moves `nightly` only to a commit whose CI passed, and release.yml
 #     publishes a snapshot for every commit (review ci-04/ci-06). The sha in the group
@@ -59,7 +58,7 @@ on:
 #   * schedule: the weekly fixpoint has its own group (`-fixpoint`) and is never cancelled
 #     by a merge.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}-${{ github.event_name == 'schedule' && 'fixpoint' || 'checks' }}${{ github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && format('run-{0}', github.run_id) || github.sha }}-${{ github.event_name == 'schedule' && 'fixpoint' || 'checks' }}${{ github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integration/') }}
 
 # Least privilege: this workflow only reads the repository. The Cachix push uses the
@@ -1291,13 +1290,15 @@ jobs:
           # A missing dependency is a failure (Tests.skipMissing) unless the shard is one
           # whose environment deliberately lacks an optional tool: only `library` sets
           # "allow-missing-deps" in .github/test-shards.json, for iverilog (the one Icarus
-          # case) and the tower "from source" case's Lake toolchain. The flag is the
-          # driver's `--allow-missing-deps` by another name; every skip it allows still
-          # needs an .github/skip-allowlist.json entry (`scripts/ci.py check-skips`), so it
-          # cannot hide an unexpected missing cc, node, yosys, ...
+          # case) and the tower "from source" case's Lake toolchain. The opt-out is the
+          # driver's **explicit flag** and nothing else - there is no
+          # WIZ_ALLOW_MISSING_DEPS variable any more, because a variable that can turn a
+          # failure into a skip is the same defect as a PATH that silently finds the wrong
+          # compiler. Every skip the flag allows still needs an
+          # .github/skip-allowlist.json entry (`scripts/ci.py check-skips`), so it cannot
+          # hide an unexpected missing cc, node, yosys, ...
           allow=()
           if [ "$ALLOW_MISSING_DEPS" = "true" ]; then
-            export WIZ_ALLOW_MISSING_DEPS=1
             allow=(--allow-missing-deps)
           fi
           echo "allow-missing-deps: ${ALLOW_MISSING_DEPS:-false}"
@@ -1352,11 +1353,8 @@ jobs:
           # The cases' effective wall limits (`--timings` "limit", printed in every case
           # line): a case at 80 % of its limit is a warning annotation, so raising a
           # timeout that never took effect (an option after the subcommand, 9ee24e52b)
-          # is visible instead of looking like a fix, and the warning names the shard
-          # and the file. An internal `timeout N` at or above a case's limit is the
-          # same tell one level down, and `timeouts` reports it.
+          # is visible instead of looking like a fix.
           python3 scripts/ci.py timings logs/${{ matrix.shard.name }}.jsonl >> "$GITHUB_STEP_SUMMARY" || true
-          python3 scripts/ci.py timeouts --case-limit 3600 Tests/Groups/*.lean >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -1456,21 +1454,42 @@ jobs:
           # not fit a 16 GB runner). `--max-jobs 1`: one at a time, for the same reason.
           # `wiz` and emscripten are substitutes.
           if [ "${{ github.event_name }}" = pull_request ]; then
-            # a pull request: build from the seed (its own lean subset cache first, the
-            # base commit's substituted store path second, else empty) so `wiz` is this
-            # branch's seeded build, not a cold rebuild. `wiz-source-ui` is built the
-            # same way, so it uses the seeded compiler too (a pure `.#wiz-source-ui`
-            # would drag in a cold pure `.#wiz`).
-            seed=$(scripts/lake-cache.sh choose .subset-cache/lean \
-              "${{ steps.lake-trusted.outputs.seed }}")
-            echo "seed: $seed"
-            LAKE_CACHE_NIX_ARGS='--max-jobs 1' \
-              scripts/lake-cache.sh build "$seed" wiz-web wiz-playground wiz-playground-ui wiz-source-ui \
-              | tee web-paths
-            web=$(sed -n 's/^wiz-web=//p' web-paths)
-            playground=$(sed -n 's/^wiz-playground=//p' web-paths)
-            ui=$(sed -n 's/^wiz-playground-ui=//p' web-paths)
-            source_ui=$(sed -n 's/^wiz-source-ui=//p' web-paths)
+            # A pull request builds the four web packages **with the lean job's seeded
+            # compiler**, through `lib.webWith (builtins.storePath <wiz>)`. Without it
+            # every derivation falls back to the pure `.#wiz`, which instantiates
+            # `wiz-unwrapped`: run 45433827374 spent 31 minutes on
+            # `wiz-unwrapped-0.1.0.drv` (17:26:10-17:57:23), started `wiz-0.1.0.drv` at
+            # 17:57:23, and the job was killed at the 75-minute wall before it finished.
+            # The seeded path is a store input, so Nix substitutes it instead.
+            wiz='${{ needs.lean.outputs.wiz }}'
+            if [ -z "$wiz" ]; then
+              echo "::error title=wasm::the lean job produced no wiz store path"
+              exit 1
+            fi
+            if ! nix build --no-link "$wiz" --option max-jobs 0; then
+              echo "::error title=wasm::the seeded wiz $wiz is not substitutable; refusing a cold build"
+              exit 1
+            fi
+            sys=$(nix eval --impure --raw --expr builtins.currentSystem)
+            expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith (builtins.storePath \"$wiz\")"
+            # Prove on the derivation graph that none of the four builds a `wiz`, before
+            # building any of them (the same guard `packages` uses for tower).
+            for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui; do
+              drv=$(nix eval --impure --raw --expr "($expr).$attr.drvPath")
+              nix derivation show "$drv" > "$RUNNER_TEMP/$attr.json"
+              python3 scripts/check-seeded-wiz.py "$RUNNER_TEMP/$attr.json" "$wiz"
+            done
+            # Build each attribute on its own and ask for *its* path. `nix build` over
+            # several attrs prints the store paths **sorted by hash**, not in argument
+            # order, so `sed -n 1p` named the wrong module and the `web` job then failed
+            # with "…wiz-source-ui… has no wiz-infoview.mjs" (run 45499005660).
+            nix build --impure --no-link --max-jobs 1 -L \
+              --expr "($expr).wiz-web" --expr "($expr).wiz-playground" \
+              --expr "($expr).wiz-playground-ui" --expr "($expr).wiz-source-ui"
+            web=$(nix eval --impure --raw --expr "(($expr).wiz-web).outPath")
+            playground=$(nix eval --impure --raw --expr "(($expr).wiz-playground).outPath")
+            ui=$(nix eval --impure --raw --expr "(($expr).wiz-playground-ui).outPath")
+            source_ui=$(nix eval --impure --raw --expr "(($expr).wiz-source-ui).outPath")
           else
             nix build .#wiz-web .#wiz-playground .#wiz-playground-ui .#wiz-source-ui --no-link -L --max-jobs 1
             web=$(nix path-info .#wiz-web)

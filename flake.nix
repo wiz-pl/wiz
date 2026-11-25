@@ -17,28 +17,8 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  # `epoch` is the one value that makes *every* package a different derivation between
-  # two commits: the release's mtimes, the archive metadata and each package's
-  # REVISION all carry it.  It defaults to the flake's commit time, so nothing a
-  # normal build produces changes (`wiz`, `tests`, `scry`, `pages`, `unwrapped` and
-  # `lib.selfhostWith.compiler` were byte-identical when it became an argument), and a
-  # caller can pass another commit's time to compare two trees with one clock
-  # (`scripts/touched-derivations.sh` asks `flake.nix` through `touched-plan.nix`).
-  #
-  # It has to be the LAST argument: any argument before the inputs is read as a flake
-  # input (`flake:epoch` would have to be locked, and a plain `getFlake "…?epoch=N"`
-  # fails on it).  It is optional, so nothing that evaluates this flake today changes,
-  # and `revision` (the commit itself) needs no second pin.
-  # `epoch` is read from `args`, never written as a pattern default: a `?` default in
-  # the pattern is lazy, and Nix reads a lazy default as a flake input (`cannot find
-  # flake 'flake:self'`).  `args.epoch or …` is strict and optional at once.
-  outputs = { self, nixpkgs, ... }@args:
+  outputs = { self, nixpkgs }:
     let
-      revision = self.rev or self.dirtyRev or "unknown";
-      # `epoch` is read once here as a Nix string, so a caller can pin it.  The
-      # release's shell snippets carry their own `epoch` variable (passed on the
-      # command line below), written `''${epoch}` so Nix does not interpolate it.
-      epoch = args.epoch or toString self.lastModified;
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
@@ -93,7 +73,16 @@
       # A flake output cannot be a function in `packages`, but `lib` may hold one.
       withLakeCache = pkgs: lakeCache: packagesWith pkgs lakeCache;
 
-      packagesWith = pkgs: lakeCache:
+      packagesWith = pkgs: lakeCache: packagesWithNse pkgs lakeCache { };
+
+      # `wizOverride` is the seeded compiler for the web packages (`lib.webWith`, CI's
+      # `builtins.storePath`). Without it they take the pure `wiz`, which instantiates
+      # `wiz-unwrapped` — the cold compile the `web` job fell into on every pull request.
+      # `wizOverride` is the compiler the web packages run. It is used **as an identifier**
+      # in `nativeBuildInputs = [ wc … ]` - never through a conditional or a function
+      # application, which Nix cannot coerce to a derivation and reports as "expected a set
+      # but found a string with context: /nix/store/…". `null` means "the tree's own `wiz`".
+      packagesWithNse = pkgs: lakeCache: { wizOverride ? null }:
         let
           lib = pkgs.lib;
           fs = lib.fileset;
@@ -102,7 +91,8 @@
           tc = toolchain pkgs;
           # The commit this evaluation is from: the release's REVISION file, the
           # documentation's source links, and the epoch the archive metadata uses.
-          inherit revision epoch;
+          revision = self.rev or self.dirtyRev or "unknown";
+          epoch = toString self.lastModified;
           sourceUrl = "https://github.com/wiz-pl/wiz/blob/${revision}";
 
           # every file the build reads: a change elsewhere (README, tests, Wiz programs)
@@ -348,6 +338,17 @@ EOF
               platforms = systems;
             };
           };
+          # The compiler the web packages run (`WIZ=…` and their `nativeBuildInputs`).
+          # `lib.webWith <store path>` sets it to the lean job's seeded build, so a pull
+          # request substitutes it instead of cold-building `wiz-unwrapped` — the same
+          # mechanism as `towerFor`. `null` means the tree's own `wiz`; a seeded
+          # `builtins.storePath` is a *string with context*, which `nativeBuildInputs`
+          # accepts exactly as `towerFor`'s `wizPkg` does. Three earlier attempts in this
+          # expression (a flag, an attribute selection, a function application) were chasing
+          # a bug that was never here: the failure was `.wiz-source-ui` binding inside the
+          # `webWith` *argument* at the call site in `ci.yml`, and it fails identically with
+          # a derivation argument.
+          wc = if wizOverride == null then wiz else wizOverride;
           # The test driver (`tests --list`, `tests --run GROUP INDEX`), from the same
           # build as wiz and grail (so `nix build .#wiz` builds it too). The driver looks
           # for `wiz`/`grail` beside itself (`IO.appPath.parent` in Tests/Grail.lean), so
@@ -441,10 +442,10 @@ EOF
                 ./web/build-infoview-ui.sh ./web/build-docs-ui.sh ./web/build-doc-live-ui.sh
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -499,10 +500,10 @@ EOF
               ];
             };
             # node: web/playground_static.mjs fills the static-complete page.
-            nativeBuildInputs = [ wiz pkgs.emscripten pkgs.nodejs ];
+            nativeBuildInputs = [ wc pkgs.emscripten pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               # -O1: emcc runs binaryen's `wasm-opt` at -O2 and up, and on this module that
               # stage peaks at 16.9 GiB (measured 2026-11-18) — it is SIGKILLed on a 16 GB
               # CI runner. -O1 (LLVM's, without binaryen) is 2.3 GiB and ~3 min faster, for
@@ -543,10 +544,10 @@ EOF
                 ./lib
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build-playground-ui.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -581,10 +582,10 @@ EOF
                 ./lib
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build-landing-ui.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -620,10 +621,10 @@ EOF
                 ./lib
               ];
             };
-            nativeBuildInputs = [ wiz pkgs.emscripten ];
+            nativeBuildInputs = [ wc pkgs.emscripten ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wiz}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               sh web/build-source-ui.sh out --gmp-src ${pkgs.gmp.src}
               runHook postBuild
             '';
@@ -727,7 +728,7 @@ EOF
               root = ./.;
               fileset = fs.unions [ ./scripts/wasm-fixtures ./web/wasm-host.mjs ];
             };
-            nativeBuildInputs = [ wiz pkgs.nodejs ];
+            nativeBuildInputs = [ wc pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
@@ -887,7 +888,7 @@ EOF
               # `landing.css` onto itself and `cp` refuses
               # ("... landing.css and ... landing.css are the same file").
               cp -R --no-preserve=mode ${web-bundle}/. site-web/
-              WIZ=${wiz}/bin/wiz sh web/build-landing.sh site-web
+              WIZ=${wc}/bin/wiz sh web/build-landing.sh site-web
               mkdir -p site-web/landing
               cp -R --no-preserve=mode ${wiz-landing-ui}/. site-web/landing/
               WIZ_SOURCE_URL=${lib.escapeShellArg sourceUrl} \
@@ -1175,7 +1176,7 @@ EOF
               # Package in buildPhase: stdenv runs checkPhase before installPhase, and
               # the check compares the packaged archive.
               mkdir -p package
-              RELEASE_SOURCE_DATE_EPOCH=''${epoch} SOURCE_DATE_EPOCH=''${epoch} \
+              RELEASE_SOURCE_DATE_EPOCH=${epoch} SOURCE_DATE_EPOCH=${epoch} \
                 sh ${./scripts}/release-tarball.sh \
                   "package/wiz-${releaseArch}-linux.tar.gz" bin "${revision}" "" \
                   ${wiz-web} ${releaseSrc} "$PWD/release-libs"
@@ -1189,7 +1190,7 @@ EOF
               done
               cp -R ${nixpkgs}/pkgs/development/compilers/gcc gcc-source/nixpkgs-gcc
               echo ${nixpkgs.rev} > gcc-source/NIXPKGS_REVISION
-              tar --sort=name --mtime=@''${epoch} --owner=0 --group=0 \
+              tar --sort=name --mtime=@${epoch} --owner=0 --group=0 \
                 --numeric-owner -cf - -C gcc-source . | gzip -n \
                 > package/gcc-16.2.0-nixpkgs-source.tar.gz
               ( cd package && sha256sum gcc-16.2.0-nixpkgs-source.tar.gz \
@@ -1217,12 +1218,12 @@ EOF
               done
               ( umask 022; HOME=$PWD/repro/a/home TMPDIR=$PWD/repro/a/tmp \
                   LC_ALL=C TZ=UTC SOURCE_DATE_EPOCH=1111111111 \
-                  RELEASE_SOURCE_DATE_EPOCH=''${epoch} \
+                  RELEASE_SOURCE_DATE_EPOCH=${epoch} \
                   sh ${./scripts}/release-tarball.sh repro/a/out/$name.tar.gz \
                     repro/a/bin "${revision}" "" ${wiz-web} ${releaseSrc} "$PWD/release-libs" )
               ( umask 077; HOME=$PWD/repro/b/home TMPDIR=$PWD/repro/b/tmp \
                   LC_ALL=C.UTF-8 TZ=Asia/Tokyo SOURCE_DATE_EPOCH=1700000000 \
-                  RELEASE_SOURCE_DATE_EPOCH=''${epoch} \
+                  RELEASE_SOURCE_DATE_EPOCH=${epoch} \
                   sh ${./scripts}/release-tarball.sh repro/b/out/$name.tar.gz \
                     repro/b/bin "${revision}" "" ${wiz-web} ${releaseSrc} "$PWD/release-libs" )
               cmp repro/a/out/$name.tar.gz repro/b/out/$name.tar.gz
@@ -1237,7 +1238,7 @@ EOF
               done
               cp -R ${nixpkgs}/pkgs/development/compilers/gcc repro/gcc-source/nixpkgs-gcc
               echo ${nixpkgs.rev} > repro/gcc-source/NIXPKGS_REVISION
-              tar --sort=name --mtime=@''${epoch} --owner=0 --group=0 \
+              tar --sort=name --mtime=@${epoch} --owner=0 --group=0 \
                 --numeric-owner -cf - -C repro/gcc-source . | gzip -n \
                 > repro/gcc-source.tar.gz
               cmp package/gcc-16.2.0-nixpkgs-source.tar.gz repro/gcc-source.tar.gz
@@ -1267,7 +1268,7 @@ EOF
             } ''
               mkdir -p $out
               python3 ${./scripts}/source-tarball.py --root ${./.} --mode tree \
-                --out $out --revision ${lib.escapeShellArg revision} --epoch ''${epoch}
+                --out $out --revision ${lib.escapeShellArg revision} --epoch ${epoch}
             '';
 
           # The Neovim plugin (editors/nvim, docs/stages/11-tooling.md 11p), without its tests.
@@ -1568,6 +1569,16 @@ EOF
         # the lean job's store path through `builtins.storePath`, so the seeded compiler
         # is a build input and `wiz-unwrapped` is never instantiated.
         towerWith = wizPkg: (packagesWith pkgs null).towerFor wizPkg;
+        # `lib.webWith wizPkg` is the same web packages (`wiz-web`, `wiz-playground`,
+        # `wiz-playground-ui`, `wiz-source-ui`, `wasm-fixtures`, `site`) built with that
+        # `wiz`. CI passes the lean job's store path, so the `web` job substitutes the
+        # compiler instead of rebuilding `wiz-unwrapped` for every web derivation.
+        webWith = wizPkg:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; };
+          in {
+            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui;
+          };
       });
 
       apps = forAll (pkgs:
