@@ -12787,9 +12787,37 @@ partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List
   else modDiscover cats tokens roots (.cons m tab) (List.append rest (modImports m))
 end
 
--- where the library prelude is read from when a module root has no
--- `lib/Prelude.wiz`: beside the working directory, then `/usr/share/wiz`
-def modLibFallbacks : List String := .cons "lib" (.cons "/usr/share/wiz" .nil)
+-- the directory part of a path (`/a/b/c` becomes `/a/b`; a bare name has none)
+def modDirOf (path : String) : String :=
+  let s := String.dropRightFrom path 1;
+  match lastIndexOf "/" s with
+  | .none => ""
+  | .some i => match Nat.beq i 0 with
+    | .true => "/"
+    | .false => String.dropRightFrom s (Nat.sub (String.length s) i)
+
+-- where the library prelude is read from when no module root has a `lib/Prelude.wiz`.
+-- The first entry is **beside the running binary**, as the host resolves its own library
+-- (`Wiz/Module.lean:191`, `toolchainLib`): with the checked-in `wiz` at
+-- `<checkout>/.lake/build/bin/wiz`, the checkout's `lib` is four directories up. A relative
+-- `lib` alone was wrong, because a program run from another directory (a test harness in
+-- `/tmp`) then looks for `/tmp/lib` and finds nothing — which is exactly what a program
+-- with no `-I` root and no embedded prelude did.
+def modLibFallbacks : IO (List String) := do
+  exe ← IO.exePath;
+  let d1 := modDirOf exe;
+  let d2 := modDirOf d1;
+  let d3 := modDirOf d2;
+  let d4 := modDirOf d3;
+  let guess := String.append d4 "/lib";
+  -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
+  -- question about a path, not about its contents
+  found ← pathExists (String.append guess "/Prelude.wiz");
+  IO.pure (List.append
+    (match found with
+      | .true => .cons guess .nil
+      | .false => .nil)
+    (.cons "lib" (.cons "/usr/share/wiz" .nil)))
 
 -- `name.wiz` and `lib/name.wiz` under `dir`
 def modLibPaths (dir name : String) : List String :=
@@ -12833,10 +12861,11 @@ end
 -- library module is an error the caller reports.
 def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
     (root : ModSrc) : IO (List ModSrc) :=
-  IO.bind (modLibLoad cats tokens (List.append roots modLibFallbacks) modLibOrder .nil) (fun ms =>
-    match ms with
-    | .none => IO.pure (.cons root .nil)
-    | .some ls => IO.pure (List.append ls (.cons root .nil)))
+  IO.bind modLibFallbacks (fun fb =>
+    IO.bind (modLibLoad cats tokens (List.append roots fb) modLibOrder .nil) (fun ms =>
+      match ms with
+      | .none => IO.pure (.cons root .nil)
+      | .some ls => IO.pure (List.append ls (.cons root .nil))))
 
 -- the root module and, from it, the modules it imports: its name and the path its
 -- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`). The seed

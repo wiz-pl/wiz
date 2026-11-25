@@ -225,6 +225,9 @@ extern "wiz_io_arg_count" IO.argCount : IO Nat
 /-- The command-line argument at an index, counting from 0 (the program's name is not
 one). -/
 extern "wiz_io_arg" IO.arg : Nat → IO String
+/-- The running program's own path, as launched (`argv[0]`). Used to find the library beside
+the binary when no `-I` root says where it is; the host's counterpart is `IO.appPath`. -/
+extern "wiz_io_exe" IO.exePath : IO String
 /-- `IO.argsFrom k i`: the `k` arguments from index `i` on (a helper of `IO.args`). -/
 def IO.argsFrom : Nat → Nat → IO (List String)
   | .zero, _ => IO.pure .nil

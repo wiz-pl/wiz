@@ -300,6 +300,9 @@ WIZ_API const char *wiz_io_read_file(const char *path);
 WIZ_API void wiz_set_args(int argc, char **argv);
 WIZ_API uint64_t wiz_io_arg_count(void);
 WIZ_API const char *wiz_io_arg(uint64_t i);
+/* The running program's own path (`argv[0]` as launched). The self-hosted frontend needs
+   it to find its library beside the binary, as the host's `IO.appPath` does. */
+WIZ_API const char *wiz_io_exe(void);
 WIZ_API void wiz_io_println(const char *s);
 WIZ_API void wiz_io_print(const char *s);
 WIZ_API uint64_t wiz_u64_id(uint64_t a);

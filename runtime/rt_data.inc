@@ -914,6 +914,7 @@ static int wiz_argc;
 static char **wiz_argv;
 WIZ_API void wiz_set_args(int argc, char **argv) { wiz_argc = argc; wiz_argv = argv; }
 WIZ_API uint64_t wiz_io_arg_count(void) { return wiz_argc > 1 ? (uint64_t)(wiz_argc - 1) : 0; }
+WIZ_API const char *wiz_io_exe(void) { return (wiz_argc > 0 && wiz_argv) ? wiz_argv[0] : ""; }
 WIZ_API const char *wiz_io_arg(uint64_t i) {
   /* `i + 1` overflows at 2^64-1: compare against the count instead (and never index
      past argv) */
