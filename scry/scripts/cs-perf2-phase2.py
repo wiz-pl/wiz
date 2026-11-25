@@ -54,12 +54,6 @@ P.append(("Scry/CsCmd.wiz", "resolve", '''          let pr := Scry.analyzeCModel
             (Scry.Cs.resolveCalls (Wil.program funcs)) p;''', '''          let resolved := Scry.Cs.resolveCalls (Wil.program funcs);
           let pr := Scry.analyzeCModelsStaged Scry.csModels resolved p;'''))
 
-P.append(("Scry/CsCmd.wiz", "call", '''          let pr := Scry.analyzeCModels Scry.csModels
-            (Scry.Cs.resolveCalls (Wil.program funcs)) p;''',
-          '''          let resolved := Scry.Cs.resolveCalls (Wil.program funcs);
-          let pr := Scry.analyzeCModelsStaged Scry.csModels resolved p;'''))
-
-# PointsTo: the same function with each step timed.
 P.append(("Scry/PointsTo.wiz", "imports", '''import Scry.Wil
 ''', '''import Scry.Budget
 import Scry.Wil
