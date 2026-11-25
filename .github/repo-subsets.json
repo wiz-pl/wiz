@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "40c7e0a82bc2a4d29164426be65a4126c507292ca2fbfdd735ba5140ace3e99c"
+      "sha256": "bedf3be4ac5c07bb8b42ea3d0c787a6c13caf0dfba312b526647ff75a14c102d"
     },
     "lean": {
       "files": 167,
