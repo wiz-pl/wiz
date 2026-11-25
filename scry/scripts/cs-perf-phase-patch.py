@@ -51,9 +51,8 @@ def main(argv):
          "/-- One line of the report, on standard output. -/\n",
          """/-- cs-perf: one `PHASE <name> <ms>` line on stderr. -/
 def Scry.Cs.phase (name : String) (t0 : Nat) : EIO Unit := do
-  t1 ← EIO.lift Clock.monotonic;
-  EIO.lift (IO.ePrintln (String.append (String.append (String.append "PHASE " name) " ")
-    (Nat.repr (Duration.toMillis (Duration.sub t1 t0)))))
+  t1 ← EIO.lift Scry.nowMs;
+  EIO.lift (IO.ePrintln ("PHASE " ++ name ++ " " ++ Nat.repr (Nat.sub t1 t0)))
 
 /-- One line of the report, on standard output. -/
 """),
@@ -71,14 +70,14 @@ def Scry.Cs.phase (name : String) (t0 : Nat) : EIO Unit := do
   | .true => do
     let l := lower ();""",
          """def Scry.Cs.analyseFile (rel full : String) (wantStore : Bool) : EIO Scry.Cs.FileResult := do
-  p0 ← EIO.lift Clock.monotonic;
+  p0 ← EIO.lift Scry.nowMs;
   text ← FS.readFile full;
-  p1 ← EIO.lift Clock.monotonic;
+  p1 ← EIO.lift Scry.nowMs;
   Scry.Cs.phase "read" p0;
   st ← Scry.Native.parse "c_sharp" text;
   let errs := Scry.Native.errorCount st;
   cst ← EIO.lift (Scry.Native.toCstStoreIn "c_sharp" rel st);
-  p2 ← EIO.lift Clock.monotonic;
+  p2 ← EIO.lift Scry.nowMs;
   Scry.Cs.phase "parse" p1;
   EIO.lift (IO.ePrintln (String.append (String.append (String.append "PHASE node " rel) " ")
     (Nat.repr (Scry.CstStore.nodeCount cst))));
@@ -88,7 +87,7 @@ def Scry.Cs.phase (name : String) (t0 : Nat) : EIO Unit := do
   match Nat.beq errs 0 with
   | .true => do
     let l := lower ();
-    p3 ← EIO.lift Clock.monotonic;
+    p3 ← EIO.lift Scry.nowMs;
     Scry.Cs.phase "lower" p2;"""),
         # the merged-program taint pass
         ("CS_TAINT",
@@ -96,21 +95,21 @@ def Scry.Cs.phase (name : String) (t0 : Nat) : EIO Unit := do
             (Scry.Cs.resolveCalls (Wil.program funcs)) p;
           let raw := Scry.programFindings pr;
           let m := Scry.Cs.originMapOf results;""",
-         """          t0 ← EIO.lift Clock.monotonic;
+         """          t0 ← EIO.lift Scry.nowMs;
           let pr := Scry.analyzeCModels Scry.csModels
             (Scry.Cs.resolveCalls (Wil.program funcs)) p;
-          t1 ← EIO.lift Clock.monotonic;
+          t1 ← EIO.lift Scry.nowMs;
           Scry.Cs.phase "taint" t0;
           let raw := Scry.programFindings pr;
-          t2 ← EIO.lift Clock.monotonic;
+          t2 ← EIO.lift Scry.nowMs;
           let m := Scry.Cs.originMapOf results;
-          t3 ← EIO.lift Clock.monotonic;
+          t3 ← EIO.lift Scry.nowMs;
           Scry.Cs.phase "origins" t2;"""),
         # factsOf per file
         ("CS_FACTS",
          """  | .some (.ok store) => let f := Scry.Cs.factsOf store r.text rel base;""",
          """  | .some (.ok store) => do
-    f0 ← EIO.lift Clock.monotonic;
+    f0 ← EIO.lift Scry.nowMs;
     let f := Scry.Cs.factsOf store r.text rel base;
     Scry.Cs.phase "facts" f0;"""),
         ("CS_FACTS_RET",
@@ -125,14 +124,14 @@ def Scry.Cs.phase (name : String) (t0 : Nat) : EIO Unit := do
          """def Scry.Cs.writeBundleOr (opts : Scry.Cs.Opts) (out : String) (t : Scry.Cs.Target)
     (results : List Scry.Cs.FileResult) (analysis : Scry.Cs.Analysis)
     (r : Scry.Cs.Report) (writeSarif : EIO Nat) : EIO Nat := do
-  b0 ← EIO.lift Clock.monotonic;
+  b0 ← EIO.lift Scry.nowMs;
   w ← Scry.Cs.attempt (Scry.Cs.writeBundle opts.assets opts.ui out t results analysis r);
   Scry.Cs.phase "bundle" b0;"""),
         ("CS_REPORT",
          """  let extra := Scry.Cs.coverageOfDiags analysis.coverage;
   let r := Scry.Cs.reportOf opts.target t.kind t.walk results analysis.rulesPath""",
          """  let extra := Scry.Cs.coverageOfDiags analysis.coverage;
-  q0 ← EIO.lift Clock.monotonic;
+  q0 ← EIO.lift Scry.nowMs;
   let r := Scry.Cs.reportOf opts.target t.kind t.walk results analysis.rulesPath"""),
         ("CS_REPORT2",
          """  let status := Scry.Cs.statusOf (.report r opts.failOn);""",

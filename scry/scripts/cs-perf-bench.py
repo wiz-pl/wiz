@@ -29,13 +29,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def run(cmd, log, timeout, env=None):
+    # `timeout` wraps the run as well as subprocess's own: a hung child that ignores the
+    # parent is what this script measures, and Popen's timeout kills only the parent.
     t0 = time.monotonic()
-    try:
-        with open(log, "w") as f:
-            st = subprocess.call(cmd, stdout=f, stderr=subprocess.STDOUT,
-                                 timeout=timeout, env=env)
-    except subprocess.TimeoutExpired:
-        st = 124
+    with open(log, "w") as f:
+        try:
+            # stdin from /dev/null: a child that reads stdin behind sshfs sits in an
+            # uninterruptible wait (a timeout then measures the mount, not `scry`).
+            p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f,
+                                 stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        except OSError as e:
+            f.write(f"exec failed: {e}\n")
+            return time.monotonic() - t0, 127
+        try:
+            p.wait(timeout=timeout)
+            st = p.returncode
+        except subprocess.TimeoutExpired:
+            st = 124
+            try:
+                os.killpg(p.pid, 9)
+            except OSError:
+                p.kill()
+            p.wait()
     return time.monotonic() - t0, st
 
 

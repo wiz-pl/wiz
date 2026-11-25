@@ -66,7 +66,7 @@ phase_runs() {
     log="$out/$pre-$n.log"
     echo "== $pre phase run size $n $(date -Is)"
     timeout "${CS_PERF_TIMEOUT:-600}" "$pbin" cs --bundle "$out/$pre-$n.bundle" "$out/corpus/$n" \
-      > "$log" 2>&1
+      < /dev/null > "$log" 2>&1
     echo "$pre phase run $n exit $?"
     python3 "$repo/scry/scripts/cs-perf-phase-merge.py" < "$log"
   done
@@ -123,7 +123,8 @@ if [ "$patchedonly" = 0 ]; then
   fi
 fi
 if [ "$patched" = 1 ]; then
-  build_scratch "$out/patched-base" "$repo" /dev/null || exit 4
+  rm -rf "$out/patched-base"; mkdir -p "$out/patched-base"
+  cp -a "$repo/scry" "$out/patched-base/scry"; rm -rf "$out/patched-base/scry/build" "$out/patched-base/scry/.grail"
   python3 "$repo/scry/scripts/cs-perf2-patch.py" "$out/patched-base/scry/src" all || exit 4
   ( cd "$out/patched-base/scry" && "$grail" --std "$repo/lib" build scry ) > "$out/build-patched.log" 2>&1
   st=$?
