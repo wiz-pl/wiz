@@ -12813,19 +12813,26 @@ def modDropTrail : List Char → List Char
     | .false => .cons c .nil
   | .cons c cs => .cons c (modDropTrail cs)
 
-def modDirOfGo : List Char → List Char → List Char → List Char
-  | .nil, prefix, _comp => modDropTrail prefix
-  | .cons c cs, prefix, comp => match Nat.beq (Char.code c) 47 with
-    | .true => modDirOfGo cs (modAppend prefix (.cons c comp)) .nil
-    | .false => modDirOfGo cs prefix (.cons c comp)
+-- The directory part of a path: the characters before its LAST `/`.
+--
+-- Two trivial passes rather than one clever one. `lastSlash` walks forwards keeping the
+-- index of the last separator (or `0` when there is none, which yields `""`), and
+-- `List.takeN` takes that many characters. Seven earlier versions were wrong — file name
+-- for directory, `""` for an absolute path, doubled separator, one level too deep, the
+-- result reversed twice over — and five of them compiled. Every one was found by printing
+-- the value, none by reading the code.
+partial def modLastSlash : Nat → Nat → List Char → Nat
+  | .zero, last, _ => last
+  | .succ k, last, cs => match cs with
+    | .nil => last
+    | .cons c rest => match Nat.beq (Char.code c) 47 with
+      | .true => modLastSlash k (Nat.succ last) rest
+      | .false => modLastSlash k (Nat.succ last) rest
 
 def modDirOf (path : String) : String :=
   let cs : List Char := match path with
     | .mk l => l
-  -- the walk accumulates characters in reverse (each is consed on the front as the list is
-  -- read forwards), which the diagnostic showed as `//ecapskrow/tw/41niart/liarg`: the
-  -- directory spelled backwards. Reverse once at the end.
-  String.mk (List.reverseOf (modDirOfGo cs .nil .nil) .nil)
+  String.mk (List.takeN (modLastSlash (List.length cs) 0 cs) cs)
 
 -- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
 -- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
