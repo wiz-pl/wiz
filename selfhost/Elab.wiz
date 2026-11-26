@@ -821,12 +821,21 @@ def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
         | .ok t _ _ _ => .some t
         | .err _ => .none
     | _ => .none;
-  match gs.builtinOf "nat", gs.builtinOf "nat.zero", gs.builtinOf "nat.succ" with
-  | .some tn, .some zn, .some sn =>
-    match tmOf tn, tmOf zn, tmOf sn with
-    | .some ty, .some z, .some sc => .some (.mk ty z sc)
-    | _, _, _ => .none
-  | _, _, _ => .none
+  -- (nested, not a tuple of scrutinees: the frontend cannot infer `.some`'s type in a
+  -- multi-scrutinee match, and each of these is an `Option String` anyway)
+  match gs.builtinOf "nat" with
+  | .none => .none
+  | .some tn => match gs.builtinOf "nat.zero" with
+    | .none => .none
+    | .some zn => match gs.builtinOf "nat.succ" with
+      | .none => .none
+      | .some sn => match tmOf tn with
+        | .none => .none
+        | .some ty => match tmOf zn with
+          | .none => .none
+          | .some z => match tmOf sn with
+            | .none => .none
+            | .some sc => .some (.mk ty z sc)
 
 partial def reflectExpr (gs : Globals) (es : ES) (cx : Cx) (e : Expr) : REF := match e with
   | .var i => .ok (.var i) es
