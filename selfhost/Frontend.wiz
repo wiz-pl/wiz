@@ -10837,9 +10837,10 @@ def identOf'' (s : Syntax) : String := match s with
 -- rules — the same reason `listLitStx`/`notStx`/`exStx` exist — so the rules are here, one
 -- per rule and in the same order. `m`/`b` are `Monad`/`bind` or `Monad1`/`bind1`.
 --
--- The `let` forms (`do let x := e; …`) are *not* rewritten: the prelude keeps the `let` and
--- recurses, and a `doSeq.letBind` node reaching the term elaborator reports itself instead of
--- being compiled into something that only looks equivalent.
+-- The `let` forms are the prelude's rules too (`do let x := e; rest` is
+-- `let x := e; do rest`; the `let` stays, the *rest* recurses). Without them a
+-- `doSeq.letBind` node reached the term elaborator ("unsupported syntax"), which is what
+-- `instance : Monad IO where bind := …` and any `do` block with a `let` hit.
 def doBind (m b : String) (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
   -- `Monad.bind`: ONE identifier — `m.b` is a global name (the class projection), and
   -- `bind` alone is not in scope. (`term.app (ident Monad) (ident bind)` elaborated
@@ -10857,7 +10858,23 @@ partial def expandDo (m b : String) (s : Syntax) : Syntax :=
     | .true => doBind m b (kid s 0) "_" (expandDo m b (kid s 2))
     | .false => match strEq k "doSeq.last" with
       | .true => kid s 0
-      | .false => s
+      | .false => match strEq k "doSeq.letBind" with
+        -- the prelude's rule `do let x := e; rest => let x := e; do rest`. The `term.let`
+        -- node is the selfhost parser's shape (`letT` reads q=1, name=2, value=5, body=7:
+        -- `let`, quantity, name, type, `:=`, value, `;`, body)
+        | .true => mkNode "term.let" (.cons (.atom "let") (.cons (mkNull .nil) (.cons (.ident (identOf'' (kid s 1)))
+            (.cons (mkNull .nil) (.cons (.atom ":=") (.cons (kid s 3) (.cons (.atom ";") (one (expandDo m b (kid s 5))))))))))
+        | .false => match strEq k "doSeq.letBindT" with
+          | .true => mkNode "term.let" (.cons (.atom "let") (.cons (mkNull .nil) (.cons (.ident (identOf'' (kid s 1)))
+              (.cons (mkNode "null" (.cons (.atom ":") (one (kid s 3)))) (.cons (.atom ":=") (.cons (kid s 5) (.cons (.atom ";") (one (expandDo m b (kid s 7))))))))))
+          | .false => match strEq k "doSeq.letBindP" with
+            | .true => mkNode "term.letPair" (.cons (.atom "let") (.cons (mkNull .nil)
+                (.cons (.atom "(") (.cons (.ident (identOf'' (kid s 2))) (.cons (.atom ",") (.cons (.ident (identOf'' (kid s 4)))
+                  (.cons (.atom ")") (.cons (.atom ":=") (.cons (kid s 7) (.cons (.atom ";") (one (expandDo m b (kid s 9)))))))))))))
+            | .false => match strEq k "doSeq.letBindW" with
+              | .true => mkNode "term.let" (.cons (.atom "let") (.cons (mkNull .nil) (.cons (.ident (identOf'' (kid s 2)))
+                  (.cons (mkNull .nil) (.cons (.atom ":=") (.cons (kid s 4) (.cons (.atom ";") (one (expandDo m b (kid s 6))))))))))
+              | .false => s
 -- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`: the host
 -- gets this from lib/Prelude.wiz's `term.listLit` macro, which this frontend does not
 -- run (the embedded prelude declares no such macro), so the node is rewritten here. The
