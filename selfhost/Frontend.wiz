@@ -732,6 +732,8 @@ def builtinKeyOf (v : String) : List (String × String) → Option String
     | .false => builtinKeyOf v rest
 def Globals.builtinKeyOf (gs : Globals) (v : String) : Option String := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => builtinKeyOf v bt
+def Globals.simpSetOf (gs : Globals) : List String := match gs with
+  | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ simps => simps
 def Globals.addBuiltin (gs : Globals) (k n : String) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt =>
     .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 (.cons (.mk k n) bt)

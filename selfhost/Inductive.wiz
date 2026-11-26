@@ -1442,6 +1442,8 @@ def STacState.addGoal (st : STacState) (gl : TacGoal) : STacState × Nat := matc
     (.mk (List.append gs (.cons gl .nil)) op un, n)
 def STacState.replaceGoal (st : STacState) (g : Nat) (gl : TacGoal) : STacState := match st with
   | .mk gs op un => .mk (setGoalAt gs g gl) op un
+def STacState.setOpen (st : STacState) (gs : List Nat) : STacState := match st with
+  | .mk gls _ u => .mk gls gs u
 def STacState.solve (st : STacState) (g : Nat) : STacState := match st with
   | .mk gs op un => .mk gs (openRemove g op) un
 def STacState.pushUnchecked (st : STacState) (u : SUnchecked) : STacState := match st with

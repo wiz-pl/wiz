@@ -291,6 +291,13 @@ def indCtorsOf (gs : Globals) : Val → List String
     | .none => indCtorsOf gs (u ())
   | .vglued _ _ u => indCtorsOf gs (u ())
   | _ => .nil
+-- (D6) the source names of a *type's* constructors (`T.c`), from the declaration
+-- (`indCtorsOf` reads the same list off a *type value*)
+def ctorNamesOfType (gs : Globals) (T : String) : Option (List String) :=
+  match Globals.ind gs T with
+  | .some (.mk _ _ _ _ _ cs _ _ _) => .some (ctorNamesOf (privBase T) cs)
+  | .none => .none
+
 def tryCtors (gs : Globals) (es : ES) (st : STacState) (g : Nat) (cx : Cx) : List String → STacR
   | .nil => .err "constructor: no constructor applies"
   | .cons n rest => match inferT gs es cx (.ident n) .none with

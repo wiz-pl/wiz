@@ -1124,6 +1124,18 @@ partial def hypsEx (names : List String) (types : List Val) (d : Nat) : Nat → 
           | .none => .star)))
       (hypsEx names types d (j + 1))
 
+-- The `[simp]` set as `Expr`s: each name elaborated in the goal's context (`identHead`,
+-- so a namespaced or opened name resolves as a term's would), then reified.
+inductive SMP where
+  | ok (ls : List (String × Expr)) (es : ES)
+  | err (msg : String)
+partial def simpLemmaExs (gs : Globals) (es : ES) (cx : Cx) (d : Nat) (names : List String)
+    (acc : List (String × Expr)) : SMP := match names with
+  | .nil => .ok (List.reverseOf acc .nil) es
+  | .cons n rest => match identHead gs es cx n with
+    | .err m => .err m
+    | .ok t _ es1 _ => simpLemmaExs gs es1 cx d rest (.cons (.mk n (reifyTm d t)) acc)
+
 partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .done => .ok st es
   | .fail m => .err m
@@ -1165,6 +1177,61 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   -- is left is the `Expr`-taking *writes* — `change`, `unfold`, `rewrite`, `assign`, `isDefEq`,
   -- `inferType` — which need `Expr` → `Tm` (and, for a `pi`, its sorts in the goal's context);
   -- they fall through to the error below rather than being answered with the wrong thing.)
+  -- ("this syntax is not mine": the term-elaborator list falls through to the next one for
+  -- the same kind, discarding this attempt's state and messages — `Tac.unsupported`, tag 45)
+  | .unsupported m => .err m
+  -- the goal list, raw and settable (`getOpen` is above; the host filters solved goals in
+  -- `getGoals`, which the ops already do)
+  -- (the request's goal list is `gls`: `gs` is the globals it shadows otherwise)
+  | .setGoals gls next => runTacAll gs es (STacState.setOpen st gls) next
+  -- `TacticM.catch`: the handler runs on the *state before* the failed attempt
+  | .catch body handler next => match runTacAll gs es st body with
+    | .err m => runTacAll gs es st (handler m)
+    | .ok st1 es1 => runTacAll gs es1 st1 next
+  -- `TacticM.elabInfer`: elaborate the syntax at the goal, hand back (term, type) as `Expr`s
+  | .elabInfer g stx k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match inferT gs es cx stx .none with
+      | .err m => .err m
+      | .ok t ty es1 => runTacAll gs es1 st (k (.mk (reifyTm d t) (reifyTm d (quote d ty))))
+  -- (28b) `eqView`: inside an equation — its type, whnf'd, is `vEq A a b`
+  | .eqView g e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      let re (v : Val) : Expr := reifyTm d (quote d v);
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => match infer (Cx.c cx) t with
+        | .err _ => runTacAll gs es1 st (k .none)
+        | .ok ty _ => match whnf ty with
+          | .vEq A a b => runTacAll gs es1 st (k (.some (.mk (re A) (re a) (re b))))
+          | _ => runTacAll gs es1 st (k .none)
+  -- (6h S2) the default `simp` set: the registered names, each as the goal's `Expr`
+  -- (the driver owns the order, as on the host)
+  | .getSimpLemmas g k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match simpLemmaExs gs es cx d (Globals.simpSetOf gs) .nil with
+      | .ok ls es1 => runTacAll gs es1 st (k ls)
+      | .err m => .err m
+  -- (D6) `constructor`'s names: a type's constructors, in declaration order
+  | .ctorNames n k => match resolveNameV (Globals.scope gs) gs n with
+    | .ok i => runTacAll gs es st (k (ctorNamesOfType gs (globalNameOf gs i)))
+    | _ => runTacAll gs es st (k .none)
+  -- (P0) `auto`'s `[hint]` database: this frontend records no hints, so it is empty
+  -- (an honest empty list, not a missing request)
+  | .getHints _ k => runTacAll gs es st (k .nil)
+  -- (28c) `assignLate`: the term is checked with the declaration instead of now; this
+  -- frontend's `assignInto` already defers a term with holes, and checking now is stricter
+  | .assignLate g e next => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => match reflectExpr gs es (TacGoal.cx gl) e with
+      | .err m => .err m
+      | .ok t es1 => bindR (assignInto es1 st g t) (fun st1 es2 => runTacAll gs es2 st1 next)
   -- (reflection) the `Expr`-shaped reads and the decision: reflect, run the kernel, reify back
   | .whnf g e k => match STacState.getGoal st g with
     | .none => .err "no such goal"
