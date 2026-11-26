@@ -3754,6 +3754,13 @@ partial def asNames (p : Syntax) : List String := match strEq (kindOf (unparen p
 partial def asInner (p : Syntax) : Syntax := match strEq (kindOf (unparen p)) "term.asPat" with
   | .true => asInner (kid (unparen p) 2)
   | .false => unparen p
+-- The heads of an addition, as `lib/Prelude.wiz`'s `Expr.addPair` counts them (that is the
+-- prelude's own list): `infixl:65 " + " => HAdd.hAdd`, with `Nat.add`/`Add.add` the monomorphic
+-- spellings. Recognizing `Nat.add` ALONE is what `+` meant in the embedded prelude, so with the
+-- real one a `p + k` pattern is not recognized: it falls through as an application pattern, its
+-- variable is never bound, and the clause reports `unknown identifier p`.
+def addHead (h : String) : Bool :=
+  Bool.or (strEq h "Nat.add") (Bool.or (strEq h "Add.add") (strEq h "HAdd.hAdd"))
 -- `x@p` matches `p` and also binds `x` to the scrutinee
 partial def patOf (gs : Globals) (T : String) (p : Syntax) : Pat := match strEq (kindOf (unparen p)) "term.asPat" with
   | .true => patOf gs T (kid (unparen p) 2)
@@ -3767,7 +3774,7 @@ partial def patOf (gs : Globals) (T : String) (p : Syntax) : Pat := match strEq 
     | .zero => .ctor "zero" .nil
     | .succ k => .ctor "succ" (one (mkNode "term.num" (one (.atom (Nat.toString k)))))
   | .false => match strEq (kindOf p) "term.app" with
-    | .true => match strEq (identOf (kid p 0)) "Nat.add" with
+    | .true => match addHead (identOf (kid p 0)) with
       -- `a + (k + 1)` (from `infixl " + " => Nat.add`) is `.succ (a + k)`
       | .true => match kids (kid p 1) with
         | .cons a (.cons b .nil) => match strEq (kindOf b) "term.num" with
@@ -4233,7 +4240,7 @@ partial def preArgs (es : ES) (cx : Cx) (fty : Val) (m : List BKind) (args : Lis
 -- another literal `.false` (keeping theirs), and catch-all rows `_`. Literals don't
 -- cover a type, so the column needs a catch-all row.
 def isLitPat (p : Syntax) : Bool := Bool.or (is (asInner p) "term.num") (is (asInner p) "term.str")
-def isPlusPat (p : Syntax) : Bool := Bool.and (is (asInner p) "term.app") (strEq (identOf (kid (asInner p) 0)) "Nat.add")
+def isPlusPat (p : Syntax) : Bool := Bool.and (is (asInner p) "term.app") (addHead (identOf (kid (asInner p) 0)))
 -- `p + k` without a numeral `k`
 def plusBad (p : Syntax) : Bool := match isPlusPat p with
   | .true => match kids (kid (asInner p) 1) with
