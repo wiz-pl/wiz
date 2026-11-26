@@ -459,7 +459,7 @@ end
 def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust)
-    cats (List.append surfaceTokens tokens) .nil) StrMap.empty .nil .nil .nil .nil) roots
+    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
 -- (C14) `--trust-native` alone: the branch's driver and tests use this name
 def modCheckRunHTrust (cats : List Cat) (tokens : List String) (trust : Bool) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
@@ -477,7 +477,7 @@ def modCheckRunH (cats : List Cat) (tokens : List String) (headers : List Header
 def modCheckRunHLsp (cats : List Cat) (tokens : List String) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.withLsp (Globals.withHeaders Globals.empty headers))
-    cats (List.append surfaceTokens tokens) .nil) StrMap.empty .nil .nil .nil .nil) roots
+    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
 def modCheckRun (cats : List Cat) (tokens : List String) (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil Globals.empty cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
 -- the `import_c "…"` header names of a source text, in order (no preprocessor)

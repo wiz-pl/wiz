@@ -563,11 +563,10 @@ def registerLeading (cats : List Cat) (cat : String) (l : Leading) : List Cat :=
 def registerTrailing (cats : List Cat) (cat : String) (t : Trailing) : List Cat :=
   addTrailingTo cat t cats
 
--- `if`/`then`/`else` are reserved too: as identifiers, the condition's application
--- would swallow `then` (the host's `syntax` reserves them the same way)
-def surfaceTokens : List String :=
-  .cons "if" (.cons "then" (.cons "else" (.cons "!" (.cons "&&" (.cons "||"
-    (.cons "¬" (.cons "∃" .nil)))))))
+-- (`surfaceTokens` lived here: `if`/`then`/`else`/`!`/`&&`/`||`/`¬`/`∃` reserved by hand.
+-- They are reserved by the rules themselves — `notation`/`syntax` run `addTokensPD` on
+-- their pattern when the library declares them, and `reservesKeywords "term"` is true — so
+-- the list was a second copy of what the loaded prelude gives. Removed with `surfaceCats`.)
 
 -- ## Spans (playground LSP, stage 2)
 

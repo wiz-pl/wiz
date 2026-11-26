@@ -1938,7 +1938,7 @@ def tagOne (name : String) (off : Nat) (s : String) : String :=
 -- so visible throughout the file, as in the Lean frontend's single-file mode).
 def checkFileOpts (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (text : String) : List String :=
   let input := String.codes text;
-  match runCommands .true cats (List.append surfaceTokens tokens) .nil
+  match runCommands .true cats tokens .nil
       input (columns input) 0
       (Globals.withSmtTrust (Globals.withTrust (Globals.setModule Globals.empty "input") trust) smtTrust) .nil with
   | .mk out _ _ _ _ => stripAts (List.reverseOf out .nil)
