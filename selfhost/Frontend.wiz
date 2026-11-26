@@ -11345,11 +11345,9 @@ def attrStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
             | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
           | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
         | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
-      | .false => match strEq a "default_instance" with
-        | .true => match kid stx 5 with
-          | .ident f => LinkR.mk .none (Globals.markDefaultInst gs f)
-          | _ => LinkR.mk (.some "error: attribute [default_instance] needs an instance name") gs
-        | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
+      -- (`default_instance` is NOT here: the grammar gives it its own command kind,
+      -- `command.attrDefaultInstance`, so this name switch never sees it — see the dispatch chain)
+      | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
             +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
     | _ => LinkR.mk (.some "error: an attribute needs a name") gs)
   | .false => match strEq (kindOf stx) "command.attrDeriver" with
@@ -12155,7 +12153,15 @@ def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
             | .true => instanceCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.axiom" with
           | .true => axiomCmd gs0 stx
-          | .false => match strEq (kindOf stx) "command.extern" with
+          | .false => match strEq (kindOf stx) "command.attrDefaultInstance" with
+            -- (default_instance) The GRAMMAR gives `attribute [default_instance] f` its own command
+            -- kind, so it never reaches `attrStep`'s name switch — and it had no case here at all,
+            -- which is why `lib/Prelude.wiz`'s five lines were `unsupported command` and discarded
+            -- with the module's output.
+            | .true => (match kid stx 5 with
+                | .ident f => .mk "" (Globals.markDefaultInst gs0 f)
+                | _ => errStep gs0 "attribute [default_instance] needs an instance name")
+            | .false => match strEq (kindOf stx) "command.extern" with
             -- (to the checker, a foreign function is an axiom)
             | .true => externCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.foreignType" with
