@@ -210,7 +210,9 @@ def testRunnerGroup : Group where
         let speaks ← try
             let p ← IO.FS.realPath self
             let v ← IO.Process.output { cmd := p.toString, args := #["--grail-job", "probe"] }
-            pure (((v.stdout ++ v.stderr).splitOn "bad job").length > 1)
+            -- `decide`: `>` on `Nat` is a `Prop`, and a `Prop` bound with `let` cannot be
+            -- decided at `unless` (the build said "failed to synthesize Decidable speaks")
+            pure (decide (((v.stdout ++ v.stderr).splitOn "bad job").length > 1))
           catch _ => pure false
         unless speaks do
           skipMissing s!"the supervisor {self} does not speak `--grail-job` (its answer is not `bad job …`)"
