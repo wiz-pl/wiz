@@ -500,9 +500,10 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
         | .ok ty _ => match strEq (kindOf stx) "command.check" with
           | .true => .mk (show .nil 0 (quote 0 ty)) gsI
           | .false => match Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.eval") with
-            -- (`quoteM .true`: `#reduce` prints the normal form — a glued registered operation
-            -- (`Nat.beq` on a constructor numeral) must compute, as the host's `nf` does)
-            | .true => .mk (show .nil 0 (quoteM .true .true 0 (eval .nil (inlineTm gs t)))) gsI
+            -- (`whnf` first: a glued registered operation (`Nat.beq` on a constructor numeral)
+            -- must compute, as the host's `nf` does; `quote` then reads the value back
+            -- without normalizing the types inside its proof arguments)
+            | .true => .mk (show .nil 0 (quote 0 (whnf (eval .nil (inlineTm gs t))))) gsI
             | .false => errStep gs (String.append "unsupported command " (kindOf stx))
   --|ex
   --| errStep gs "not implemented"
