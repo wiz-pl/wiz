@@ -39,6 +39,54 @@ inductive ETms where
   | cons (t : ETm) (rest : ETms)
 end
 
+-- ## λ-lifting (the first half of `Lower.lean`'s closure conversion)
+
+-- A nested `lam` cannot be lowered: the slice rejects it with "needs λ-lifting and closure
+-- conversion". These are the two pure pieces that lift needs — the free variables of a term and a
+-- shift — so the pass itself is a rewrite rather than a search.
+--
+-- Free variables are de Bruijn indices **relative to the term's own binders**, so under a `lam` the
+-- bound index vanishes and the rest move down one (`etmFVShift`).
+partial def etmFV : ETm → List Nat
+  | .erased => .nil
+  | .var i => .cons i .nil
+  | .glob _ => .nil
+  | .nat _ => .nil
+  | .lam b => etmFVShift (etmFV b)
+  | .app f a => List.append (etmFV f) (etmFV a)
+  | .letE v b => List.append (etmFV v) (etmFVShift (etmFV b))
+  | .obj _ fs => etmFVEs fs
+  | .proj _ t => etmFV t
+  | .case sc brs => List.append (etmFV sc) (etmFVEs brs)
+  | .prim _ as => etmFVEs as
+partial def etmFVEs : ETms → List Nat
+  | .nil => .nil
+  | .cons e rest => List.append (etmFV e) (etmFVEs rest)
+def etmFVShift : List Nat → List Nat
+  | .nil => .nil
+  | .cons i rest => match i with
+    | .zero => etmFVShift rest
+    | .succ j => .cons j (etmFVShift rest)
+-- shift the free indices (those at or above `k`) by `d`, as closure conversion needs when a
+-- lambda's captured variables are prepended to its parameters
+partial def etmShift (d k : Nat) : ETm → ETm
+  | .erased => .erased
+  | .var i => match Nat.lt i k with
+    | .true => .var i
+    | .false => .var (Nat.add i d)
+  | .glob n => .glob n
+  | .nat n => .nat n
+  | .lam b => .lam (etmShift d (Nat.add k 1) b)
+  | .app f a => .app (etmShift d k f) (etmShift d k a)
+  | .letE v b => .letE (etmShift d k v) (etmShift d (Nat.add k 1) b)
+  | .obj tag fs => .obj tag (etmShiftEs d k fs)
+  | .proj i t => .proj i (etmShift d k t)
+  | .case sc brs => .case (etmShift d k sc) (etmShiftEs d k brs)
+  | .prim op as => .prim op (etmShiftEs d k as)
+partial def etmShiftEs (d k : Nat) : ETms → ETms
+  | .nil => .nil
+  | .cons e rest => .cons (etmShift d k e) (etmShiftEs d k rest)
+
 def etms1 (a : ETm) : ETms := .cons a .nil
 def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
 def etms4 (a b c d : ETm) : ETms := .cons a (.cons b (etms2 c d))
