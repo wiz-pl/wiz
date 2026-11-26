@@ -557,7 +557,11 @@ inductive ClassInfo where
 -- instances may not have definitionally equal types (our duplicate check); so priority
 -- does not choose between overlapping candidates yet.
 inductive InstInfo where
-  | mk (cls : String) (name : String) (prio : Nat) (order : Nat)
+  -- (default_instance) `isDefault`: marked by `attribute [default_instance] f`. Like Lean's
+  -- `defaultInstanceExtension`, such an instance is NOT an ordinary candidate — it is used only
+  -- when the ordinary ones fail, which is what lets the prelude's arithmetic instances resolve a
+  -- goal whose type is not otherwise determined.
+  | mk (cls : String) (name : String) (prio : Nat) (order : Nat) (isDefault : Bool)
 -- a global: its name, its universe-level parameters, type, and value as closed terms
 -- (other globals are constants in them), its value with every global inlined (for
 -- `#reduce`, since `quote` doesn't unfold constants), its parameters' binder kinds, and
@@ -849,6 +853,15 @@ def Globals.insts : Globals → List InstInfo
   | .mk _ _ _ _ _ ins _ _ _ _ _ _ _ _ _ _ => ins
 def Globals.addInst (gs : Globals) (i : InstInfo) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l => .mk all sc inds ffi cls (.cons i ins) hs p d np o a st t s l
+-- (default_instance) `attribute [default_instance] f`: mark the instance `f`
+def markDefaultGo (n : String) : List InstInfo → List InstInfo
+  | .nil => .nil
+  | .cons (.mk c nm p o _) rest => match strEq nm n with
+    | .true => .cons (.mk c nm p o .true) rest
+    | .false => .cons (.mk c nm p o .false) (markDefaultGo n rest)
+def Globals.markDefaultInst (gs : Globals) (n : String) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l =>
+    .mk all sc inds ffi cls (markDefaultGo n ins) hs p d np o a st t s l
 -- (A10) a global's parameter kinds replaced (a class's type former inserts its
 -- instance parameters at every use, as in Lean)
 def Globals.setMask (gs : Globals) (n : String) (m : List BKind) : Globals := match gs with
@@ -859,8 +872,8 @@ def Globals.setMask (gs : Globals) (n : String) (m : List BKind) : Globals := ma
 -- the instances of class `C`, the latest first
 def instsOf : String → List InstInfo → List InstInfo
   | _, .nil => .nil
-  | C, .cons (.mk cls n p o) rest => match strEq C cls with
-    | .true => .cons (.mk cls n p o) (instsOf C rest)
+  | C, .cons (.mk cls n p o d) rest => match strEq C cls with
+    | .true => .cons (.mk cls n p o d) (instsOf C rest)
     | .false => instsOf C rest
 -- the global at index `i` (the latest is `0`): a constant, or its value inlined
 def globalTm (inline : Bool) (gs : Globals) (i : Nat) : Tm := match gs with
@@ -4609,9 +4622,28 @@ partial def tryLocals (gs : Globals) (es : ES) (cx : Cx) (goal : Val) (i : Nat) 
     | .some es' => .ok es' (.var i)
     | .none => tryLocals gs es cx goal (i + 1)
 def prioOf : InstInfo → Nat
-  | .mk _ _ p _ => p
+  | .mk _ _ p _ _ => p
 def nameOf : InstInfo → String
-  | .mk _ n _ _ => n
+  | .mk _ n _ _ _ => n
+def isDefaultInst : InstInfo → Bool
+  | .mk _ _ _ _ d => d
+-- (default_instance) the ordinary candidates, then the defaults
+def instsOrdinary : String → List InstInfo → List InstInfo
+  | C, .nil => .nil
+  | C, .cons i rest => match isDefaultInst i with
+    | .true => instsOrdinary C rest
+    | .false => match instsOrdinary C rest with
+      | .nil => .cons i .nil
+      | .cons j js => .cons i (.cons j js)
+def instsDefault : String → List InstInfo → List InstInfo
+  | C, .nil => .nil
+  | C, .cons i rest => match strEq C (match i with | .mk c _ _ _ _ => c) with
+    | .false => instsDefault C rest
+    | .true => match isDefaultInst i with
+      | .false => instsDefault C rest
+      | .true => match instsDefault C rest with
+        | .nil => .cons i .nil
+        | .cons j js => .cons i (.cons j js)
 -- priority descending, and (the list being latest first) latest first among equals
 def insertInst (i : InstInfo) : List InstInfo → List InstInfo
   | .nil => .cons i .nil
@@ -4691,9 +4723,14 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes := match p with
         | .false => .wait es
         | .true => match tryLocals gs es cx ty 0 with
           | .ok es1 t => commit es1 t
-          | .no => match tryGlobals gs es cx ty (sortInsts (instsOf C (Globals.insts gs))) with
+          | .no => match tryGlobals gs es cx ty
+              (sortInsts (instsOrdinary C (Globals.insts gs))) with
             | .ok es1 t => commit es1 t
-            | .no => .err (missingMsg p)
+            -- (default_instance) only now, as Lean's `defaultInstanceExtension` is consulted
+            | .no => match tryGlobals gs es cx ty
+                (sortInsts (instsDefault C (Globals.insts gs))) with
+              | .ok es1 t => commit es1 t
+              | .no => .err (missingMsg p)
 -- one pass over the problems: the ready ones are solved, the ones whose inputs are still
 -- metavariables are collected; `progress` says whether anything was solved in the pass
 -- put the deferred problems back (no `List.foldl`: that is `lib/List.wiz`, and this program is
@@ -10098,7 +10135,7 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
                     | .bad m => errStep gs m
                     | .good v => .mk (String.append name (String.append " : " (show .nil 0 tyT)))
                         (Globals.addInst (Globals.add gs (.mk name .nil tyT v (inlineTm gs v) (paramMask bs) (binderParamNames bs)))
-                          (.mk C name prio (List.length (Globals.insts gs))))
+                          (.mk C name prio (List.length (Globals.insts gs)) .false))
 
 -- (stage 21r) `c_struct ["ctype"] [(header := "h")] T where fields` (`command.cStruct`):
 -- the structure `T` (`structCmd`), standing for the C struct `ctype` (by default
@@ -11308,8 +11345,12 @@ def attrStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
             | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
           | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
         | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
-      | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
-          +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
+      | .false => match strEq a "default_instance" with
+        | .true => match kid stx 5 with
+          | .ident f => LinkR.mk .none (Globals.markDefaultInst gs f)
+          | _ => LinkR.mk (.some "error: attribute [default_instance] needs an instance name") gs
+        | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
+            +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
     | _ => LinkR.mk (.some "error: an attribute needs a name") gs)
   | .false => match strEq (kindOf stx) "command.attrDeriver" with
     | .true => .some (deriverCmd gs stx)
