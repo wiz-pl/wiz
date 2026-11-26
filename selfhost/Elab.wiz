@@ -352,13 +352,6 @@ partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := matc
       | _ => quote d (whnf (eval env t))
   | t => tmMapChildren (fun inc ch => unfoldInV key (d + inc) (extEnv d inc env) ch) t
 
--- (6h) an equation's three pieces, read off a term
-inductive EqT where
-  | none
-  | some (A : Tm) (a : Tm) (b : Tm)
-def eqOfTm (ty : Tm) : EqT := match ty with
-  | .eq A a b => .some A a b
-  | _ => .none
 -- the telescope of a rule, stripped: the equation, and the metavariables the binders
 -- became (`metas` newest first; `pairs` is each binder's domain with its argument)
 inductive Stripped where
@@ -368,9 +361,9 @@ inductive Stripped where
 -- make a fresh metavariable otherwise, until the type is an equation
 partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List Tm)
     (metas : List Tm) (pairs : List (Tm × Tm)) : Stripped := match fuel with
-  | .zero => match eqOfTm ty with
-    | .some A a b => .ok A a b metas pairs es
-    | .none => .none
+  | .zero => match ty with
+    | .eq A a b => .ok A a b metas pairs es
+    | _ => .none
   | .succ f => match ty with
     | .pi _ _ _ dom cod => match args with
       | .cons a rest => stripArgsV es cx f (instAt a 0 cod) rest metas (.cons (dom, a) pairs)
@@ -380,9 +373,9 @@ partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List T
         | .mk m es1 => stripArgsV es1 cx f (instAt m 0 cod) .nil (.cons m metas) (.cons (dom, m) pairs)
     | .eq A a b => .ok A a b metas pairs es
     | _ => let ty' := quote (Cx.lvl cx) (whnf (eval (TCtx.env (Cx.c cx)) ty));
-      match eqOfTm ty' with
-      | .some A a b => .ok A a b metas pairs es
-      | .none => match ty' with
+      match ty' with
+      | .eq A a b => .ok A a b metas pairs es
+      | _ => match ty' with
         | .pi _ _ _ _ _ => stripArgsV es cx f ty' args metas pairs
         | _ => .none
 -- (`ruleType?` in the host) the type of a rule term **as written**: for a constant head,
