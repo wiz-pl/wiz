@@ -2755,7 +2755,15 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         match r with
         | .ok g' => g := g'
         | .error e => reportKernel d.info name e; return
-      | (.error e, hv) => addInfos hv; reportErr e; return
+      | (.error e, hv) =>
+        addInfos hv
+        -- a `partial` has no forward references: its body is elaborated where it is
+        -- written, so a call to another `partial` declared *below* is an unknown
+        -- identifier, and the bare message hides the fix (a `mutual` block)
+        if e.code == "unknown-identifier" then
+          report .error e.info s!"{e.msg}\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
+        else reportErr e
+        return
     modify fun s => { s with globals := g }
   | "command.check" =>
     let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
