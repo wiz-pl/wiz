@@ -1,83 +1,175 @@
 import Prelude
 
 namespace __root__
--- The JavaScript backend, over the LOWERED IR (`IREx`/`IRB`/`IRDecl`, `Backend.wiz:3252`), which is
--- target-neutral — the same one `llvmProgram` prints. Emission mirrors `Wiz/Compiler/Js.lean` so
--- the SAME runtime serves both (`web/wiz-js-runtime.mjs`: `wizCtor`, `wizTag`, `wizProj`,
+-- The JavaScript backend, over the LOWERED IR (`IREx`/`IRB`/`IRDecl`), which is
+-- target-neutral — the same one `llvmProgram` prints. Emission mirrors `Wiz/Compiler/Js.lean`
+-- so the SAME runtime serves both (`web/wiz-js-runtime.mjs`: `wizCtor`, `wizTag`, `wizProj`,
 -- `wizApply`, `wizClo`, `wizExtern`, `wizReset`, `wizReuse`, `WizJmp`, `wizRunCli`).
 --
--- Why the lowered IR and not `ETm`: the high-level operations (`ind`, `natPack`, `lazy`, `memo`,
--- `hypAt`, `wiz.self`) do not exist below the lowering — `Lower.lean` removes them on the Lean side
--- and `lowerE` here does the same where its slice covers them. Printing `ETm` would re-implement
--- them per backend, which is what the C emitter does and what this backend will not do.
+-- Why the lowered IR and not `ETm`: the high-level operations (`ind`, `natPack`, `memo`,
+-- `wiz.self`) do not exist below the lowering — `Lower.lean` removes them on the Lean side
+-- and `lower` here does the same where its cases cover them. Printing `ETm` would
+-- re-implement them per backend, which is what the C emitter does and what this will not do.
 --
--- Values: a Nat is a BigInt (`42n`), a constructor with fields is `wizCtor(t, […])`, one without is
--- its tag NUMBER, `case` dispatches on `wizTag(x)`, `proj` is `wizProj`.
+-- Values: a Nat is a BigInt (`42n`), a constructor with fields is `wizCtor(t, […])`, one
+-- without is its tag NUMBER, `case` dispatches on `wizTag(x)`, `proj` is `wizProj`.
+--
+-- The one representation difference from the host's JS backend is the payload layout: this
+-- frontend's erasure produces the C runtime's *flat* payloads (a tag-0 object whose first
+-- field is the constructor's tag object and whose last field is `◾`), read with the C
+-- runtime's `fld` (a projection of a tag-0 object yields the rest of the fields). So `proj`
+-- here is `wizFld`, not `wizProj`, and a case's tag is `wizTag` on the *value* only.
+
+-- A JavaScript string literal (the four characters that must be escaped, and the rest as
+-- they are: the generated text contains Wiz names and messages, not arbitrary binary).
+def jsChar (c : Char) : String :=
+  let k := Char.code c;
+  match Nat.beq k 34 with
+  | .true => "\\\""
+  | .false => match Nat.beq k 92 with
+    | .true => "\\\\"
+    | .false => match Nat.beq k 10 with
+      | .true => "\\n"
+      | .false => match Nat.beq k 13 with
+        | .true => "\\r"
+        | .false => match Nat.beq k 9 with
+          | .true => "\\t"
+          | .false => String.mk (.cons c .nil)
+def jsLitGo : List Char → String
+  | .nil => ""
+  | .cons c rest => jsChar c +++ jsLitGo rest
+def jsLit (s : String) : String := "\"" +++ jsLitGo (strChars s) +++ "\""
+
+-- The JS name of a Wiz function: a prefix so a Wiz name can never be a JavaScript keyword,
+-- then the C backend's mangling.
+def jsName (n : String) : String := "w_" +++ mangle n
 def jv (x : Nat) : String := "v" +++ Nat.toString x
 def jsVars : List Nat → String
   | .nil => ""
   | .cons x rest => (match rest with | .nil => "" | _ => ", ") +++ jv x +++ jsVars rest
-def jsDigits (n : Nat) : String := Nat.toString n
+def jsParams (xs : List Nat) : String := jsVars xs
 def jsArityOf : List (String × Nat) → String → Nat
   | .nil, _ => 0
   | .cons (.mk n k) rest, f => match strEq n f with
     | .true => k
     | .false => jsArityOf rest f
+
+-- The runtime function a closed primitive calls. `nat.*` is the C runtime's naming
+-- (`wiz_nat_add`, …); the self-hosted frontend's own primitives (`ind`, `natPack`, `memo`,
+-- …) are the ones `selfhost/rt.c` implements, under `wiz_p_*`.
+def jsPrimName (op : String) : Option String :=
+  match dropPrefix (strChars "nat.") (strChars op) with
+  | .some rest => .some ("wiz_nat_" +++ String.mk rest)
+  | .none => match strEq op "tag" with
+    | .true => .some "wiz_tag_of"
+    | .false => match strEq op "natTag" with
+      | .true => .some "wiz_nat_tag"
+      | .false => match strEq op "fieldAt" with
+        | .true => .some "wiz_field_at"
+        | .false => match strEq op "mkObj" with
+          | .true => .some "wiz_mk_obj"
+          | .false => match strEq op "lazyTag" with
+            | .true => .some "wiz_lazy_tag"
+            | .false => match strEq op "lazySet" with
+              | .true => .some "wiz_lazy_set"
+              | .false => match strEq op "ind" with
+                | .true => .some "wiz_p_ind"
+                | .false => match strEq op "indv" with
+                  | .true => .some "wiz_p_indv"
+                  | .false => match strEq op "hypAt" with
+                    | .true => .some "wiz_p_hypAt"
+                    | .false => match strEq op "natPack" with
+                      | .true => .some "wiz_p_natPack"
+                      | .false => match strEq op "natUnpack" with
+                        | .true => .some "wiz_p_natUnpack"
+                        | .false => match strEq op "natSucc" with
+                          | .true => .some "wiz_p_natSucc"
+                          | .false => match strEq op "memo" with
+                            | .true => .some "wiz_p_memo"
+                            | .false => match strEq op "lazy" with
+                              | .true => .some "wiz_p_lazy"
+                              | .false => match strEq op "lazyInl" with
+                                | .true => .some "wiz_p_lazy"
+                                | .false => .none
+
+def jsCall (f : String) (args : List Nat) : String := f +++ "(" +++ jsVars args +++ ")"
+
 def jsEx (ar : List (String × Nat)) : IREx → String
   | .erased => "null"
-  | .lit n => jsDigits n +++ "n"
+  | .lit n => Nat.toString n +++ "n"
   | .ctor tag args => match args with
-    | .nil => jsDigits tag
-    | _ => "wizCtor(" +++ jsDigits tag +++ ", [" +++ jsVars args +++ "])"
-  | .proj i x => "wizProj(" +++ jv x +++ ", " +++ jsDigits i +++ ")"
-  | .fap f args => "$" +++ f +++ "(" +++ jsVars args +++ ")"
-  -- a partial application is ONE closure holding the function, its arity and the arguments given
-  | .pap f args => "wizClo($" +++ f +++ ", " +++ jsDigits (jsArityOf ar f) +++ ", [" +++ jsVars args +++ "])"
+    | .nil => Nat.toString tag
+    | _ => "wizCtor(" +++ Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
+  | .proj i x => "wizFld(" +++ jv x +++ ", " +++ Nat.toString i +++ ")"
+  | .fap f args => jsCall (jsName f) args
+  -- a partial application is ONE closure holding the function, its arity and the arguments
+  | .pap f args => "wizClo(" +++ jsName f +++ ", " +++ Nat.toString (jsArityOf ar f) +++ ", [" +++ jsVars args +++ "])"
   | .ap f args => "wizApply(" +++ jv f +++ ", [" +++ jsVars args +++ "])"
-  | .prim op args => op +++ "(" +++ jsVars args +++ ")"
+  | .prim op args => match dropPrefix (strChars "extern:") (strChars op) with
+    -- (`ffi`'s `extern` entry carries the signature a native call is marshalled by; the
+    -- erased term only names the global, so this backend cannot marshal it yet)
+    | .some g => "(() => { throw new Error(" +++ jsLit ("wiz: the JavaScript backend cannot marshal the foreign function " +++ String.mk g) +++ "); })()"
+    | .none => match jsPrimName op with
+      | .some f => jsCall f args
+      | .none => "(() => { throw new Error(" +++ jsLit ("wiz: no JavaScript runtime for the primitive " +++ op) +++ "); })()"
   | .reset x => "wizReset(" +++ jv x +++ ")"
-  | .reuse tok tag args => "wizReuse(" +++ jv tok +++ ", " +++ jsDigits tag +++ ", [" +++ jsVars args +++ "])"
-def jsAlts : List IRB → String
-  | .nil => ""
-  | .cons b rest => (match rest with | .nil => "" | _ => ", ") +++ "(_) => " +++ jsBody b +++ jsAlts rest
-partial def jsBody : IRB → String
-  | .vdecl x e b => jv x +++ " = " +++ jsEx .nil e +++ ";\n" +++ jsBody b
-  | .case x alts =>
-    -- (one arrow per constructor, in tag order; `wizTag` handles both the number and the object)
-    "switch (wizTag(" +++ jv x +++ ")) {\n" +++ jsCases alts 0 +++ "}\n"
+  | .reuse tok tag args => "wizReuse(" +++ jv tok +++ ", " +++ Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
+
+mutual
+
+partial def jsBody (ar : List (String × Nat)) : IRB → String
+  | .vdecl x e b => "let " +++ jv x +++ " = " +++ jsEx ar e +++ ";\n" +++ jsBody ar b
+  | .case x alts => "switch (wizTag(" +++ jv x +++ ")) {\n" +++ jsCases ar alts 0 +++ "}\n"
   | .ret x => "return " +++ jv x +++ ";\n"
   | .jdecl j ps body k =>
-    -- (the C backend's `goto`: a join point becomes a function plus a driver loop, so a jump is
-    -- constant stack)
-    "const j" +++ jsDigits j +++ " = (" +++ jsVars ps +++ ") => {\n" +++ jsBody body +++ "};\n" +++
-      "let r" +++ jsDigits j +++ " = (() => {\n" +++ jsBody k +++ "})();\n" +++
-      "while (r" +++ jsDigits j +++ " instanceof WizJmp) {\n" +++
-      "  if (r" +++ jsDigits j +++ ".id === " +++ jsDigits j +++ ") { r" +++ jsDigits j +++ " = j" +++ jsDigits j +++ "(...r" +++ jsDigits j +++ ".args); }\n" +++
-      "  else { return r" +++ jsDigits j +++ "; }\n}\n" +++
-      "return r" +++ jsDigits j +++ ";\n"
-  | .jmp j as => "return new WizJmp(" +++ jsDigits j +++ ", [" +++ jsVars as +++ "]);\n"
-  | .dupB _ b => jsBody b
-  | .dropB _ b => jsBody b
+    -- (the C backend's `goto`: a join point becomes a function plus a driver loop, so a jump
+    -- is constant stack; a jump to an outer join escapes this loop's `return`)
+    "const " +++ jsJoin j +++ " = (" +++ jsParams ps +++ ") => {\n" +++ jsBody ar body +++ "};\n" +++
+      "let r" +++ Nat.toString j +++ " = (() => {\n" +++ jsBody ar k +++ "})();\n" +++
+      "while (r" +++ Nat.toString j +++ " instanceof WizJmp) {\n" +++
+      "  if (r" +++ Nat.toString j +++ ".id === " +++ Nat.toString j +++ ") { r" +++ Nat.toString j +++ " = " +++ jsJoin j +++ "(...r" +++ Nat.toString j +++ ".args); }\n" +++
+      "  else { return r" +++ Nat.toString j +++ "; }\n}\n" +++
+      "return r" +++ Nat.toString j +++ ";\n"
+  | .jmp j as => "return new WizJmp(" +++ Nat.toString j +++ ", [" +++ jsVars as +++ "]);\n"
+  | .dupB _ b => jsBody ar b
+  | .dropB _ b => jsBody ar b
   | .unreachable => "throw new Error('wiz: unreachable');\n"
-partial def jsCases : IRBs → Nat → String
+
+partial def jsCases (ar : List (String × Nat)) : IRBs → Nat → String
   | .nil, _ => ""
-  | .cons b rest, i =>
-    "case " +++ jsDigits i +++ ": {\n" +++ jsBody b +++ "}\n" +++ jsCases rest (i + 1)
-partial def jsDecls (ar : List (String × Nat)) : List IRDecl → String
+  | .cons b rest, i => "case " +++ Nat.toString i +++ ": {\n" +++ jsBody ar b +++ "}\n" +++ jsCases ar rest (i + 1)
+
+end
+
+def jsJoin (j : Nat) : String := "j" +++ Nat.toString j
+
+def jsDecl (ar : List (String × Nat)) : IRDecl → String
+  | .mk n ps b => "function " +++ jsName n +++ "(" +++ jsParams ps +++ ") {\n" +++ jsBody ar b +++ "}\n"
+
+def jsDecls (ar : List (String × Nat)) : List IRDecl → String
   | .nil => ""
-  | .cons (.mk n ps b) rest =>
-    "function $" +++ n +++ "(" +++ jsVars ps +++ ") {\n" +++ jsBody b +++ "}\n" +++ jsDecls ar rest
+  | .cons d rest => jsDecl ar d +++ jsDecls ar rest
+
+-- The whole module. `runtime` is `web/wiz-js-runtime.mjs`'s text (pasted at the top, as the
+-- host's `Js.program` does); the module is self-contained and exports `main`.
 def jsProgram (runtime : String) (gs : Globals) : String := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => "// error: " +++ m +++ "\n"
-    | .ok es => match lowerReachGo (liftAll es) (.cons "main" .nil) .nil with
+    | .ok es0 =>
+      let es := liftAll es0;
+      match lowerReachGo es (reachGo es (.cons "main" .nil) .nil) .nil with
       | .err m => "// error: " +++ m +++ "\n"
-      | .ok ds =>
-        "/* generated by the self-hosted compiler; the runtime is web/wiz-js-runtime.mjs */\n" +++
-        runtime +++ "\n/* ---- generated ---- */\n" +++
-        jsDecls (irArities ds) ds +++
-        "export function main() { return $main(); }\n"
+      | .ok ds => match entryDecl es with
+        | .err m => "// error: " +++ m +++ "\n"
+        | .ok d =>
+          let all := List.append ds (.cons d .nil);
+          "/* generated by the self-hosted compiler (`--target js`); the runtime is\n" +++
+          "   web/wiz-js-runtime.mjs, pasted here so the module is self-contained. */\n\n" +++
+          runtime +++ "\n/* ---- generated ---- */\n\n" +++
+          jsDecls (irArities all) all +++
+          "\nexport function main() { return " +++ jsName "wiz.entry" +++ "(); }\n"
+
 def jsTargetText (args : List String) (gs : Globals) : Option String :=
   match targetOf args with
   | .some t => match strEq t "js" with

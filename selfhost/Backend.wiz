@@ -39,29 +39,36 @@ inductive ETms where
   | cons (t : ETm) (rest : ETms)
 end
 
--- ## λ-lifting (the first half of `Lower.lean`'s closure conversion)
+-- ## λ-lifting (`Lower.lean`'s closure conversion)
 
--- A nested `lam` cannot be lowered: the slice rejects it with "needs λ-lifting and closure
--- conversion". These are the two pure pieces that lift needs — the free variables of a term and a
--- shift — so the pass itself is a rewrite rather than a search.
+-- `liftAll` is the pass: every nested `lam` becomes a top-level function of its captured
+-- variables and its own parameter, and the `lam` in place becomes a closure over it. These are
+-- the pure pieces it is built from.
 --
 -- Free variables are de Bruijn indices **relative to the term's own binders**, so under a `lam` the
--- bound index vanishes and the rest move down one (`etmFVShift`).
+-- bound index vanishes and the rest move down one (`etmFVShift`). They are a set (a variable used
+-- twice is one capture).
+def fvIns (x : Nat) (xs : List Nat) : List Nat := match elemNat x xs with
+  | .true => xs
+  | .false => .cons x xs
+def fvUnion : List Nat → List Nat → List Nat
+  | .nil, acc => acc
+  | .cons x rest, acc => fvUnion rest (fvIns x acc)
 partial def etmFV : ETm → List Nat
   | .erased => .nil
   | .var i => .cons i .nil
   | .glob _ => .nil
   | .nat _ => .nil
   | .lam b => etmFVShift (etmFV b)
-  | .app f a => List.append (etmFV f) (etmFV a)
-  | .letE v b => List.append (etmFV v) (etmFVShift (etmFV b))
+  | .app f a => fvUnion (etmFV f) (etmFV a)
+  | .letE v b => fvUnion (etmFV v) (etmFVShift (etmFV b))
   | .obj _ fs => etmFVEs fs
   | .proj _ t => etmFV t
-  | .case sc brs => List.append (etmFV sc) (etmFVEs brs)
+  | .case sc brs => fvUnion (etmFV sc) (etmFVEs brs)
   | .prim _ as => etmFVEs as
 partial def etmFVEs : ETms → List Nat
   | .nil => .nil
-  | .cons e rest => List.append (etmFV e) (etmFVEs rest)
+  | .cons e rest => fvUnion (etmFV e) (etmFVEs rest)
 def etmFVShift : List Nat → List Nat
   | .nil => .nil
   | .cons i rest => match i with
@@ -155,6 +162,11 @@ partial def etmSubstEs (n : Nat) (caps : List Nat) (d : Nat) : ETms → Option E
 def liftArgs : List Nat → List ETm
   | .nil => .nil
   | .cons j rest => .cons (.var j) (liftArgs rest)
+-- the lifted definition's parameters (its captures, then its own): `n` lambdas around a body
+-- that already numbers them as its binders
+def addLams : Nat → ETm → ETm
+  | .zero, b => b
+  | .succ k, b => .lam (addLams k b)
 inductive LiftR where
   | mk (e : ETm) (k : Nat) (ds : List Erased)
 partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
@@ -162,13 +174,15 @@ partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
     -- (the body first, so a nested `λ` inside it is already lifted and `etmFV` sees no `λ`s)
     match liftGo (owner +++ "_b") k ds body with
     | .mk b k1 ds1 =>
-      let caps := etmFVShift (etmFV (.lam b))
+      -- (`etmFV` of the `lam` already drops its own binder and renumbers the rest: the
+      -- captures are indices into the scope the closure is built in)
+      let caps := etmFV (.lam b)
       let n := List.length caps
       let nm := owner +++ "lam" +++ Nat.toString k1
       match etmSubst n caps 0 b with
       | .none => .mk (.lam b) k1 ds1
       | .some b2 => .mk (.app (.glob nm) (liftArgs caps)) (Nat.add k1 1)
-          (.cons (.mk nm (.lam b2)) ds1)
+          (.cons (.mk nm (addLams (Nat.add n 1) b2)) ds1)
   | .app f a => match liftGo owner k ds f with
     | .mk f1 k1 ds1 => match liftGo owner k1 ds1 a with
       | .mk a1 k2 ds2 => .mk (.app f1 a1) k2 ds2
@@ -3453,89 +3467,13 @@ def irOpArity (op : String) : Nat := match strEq op "nat.zero" with
       | .true => 1
       | .false => 2
 
--- A closed numeral as the frontend builds it: `Nat.zero`, `Nat.succ`, and the binary
--- `Nat.mul`/`Nat.add` of stage 19f (no wrapping: `natConst`'s word arithmetic is the C
--- backend's; a numeral here is only accepted while it is a scalar, below 2^62).
-partial def numeralOf (t : ETm) : Option Nat := match t with
-  | .nat n => .some n
-  | .glob g => match strEq g "Nat.zero" with
-    | .true => .some 0
-    | .false => .none
-  | .app f a => match f with
-    | .glob g => match strEq g "Nat.succ" with
-      | .true => match numeralOf a with
-        | .some n => .some (n + 1)
-        | .none => .none
-      | .false => .none
-    | .app h x => match h with
-      | .glob g => match Bool.or (strEq g "Nat.add") (strEq g "Nat.mul") with
-        | .true => match numeralOf x with
-          | .some m => match numeralOf a with
-            | .some n => .some (match strEq g "Nat.mul" with
-              | .true => m * n
-              | .false => m + n)
-            | .none => .none
-          | .none => .none
-        | .false => .none
-      | _ => .none
-    | _ => .none
-  | _ => .none
-
--- 2^62: a larger literal is a big-number object in the host's LLVM backend
--- (`wiz_nat_lit`), i.e. an allocation.
-def irScalarLimit : Nat := 4611686018427387904
-
--- The erased definition of a global, if it has one (natives and axioms have none).
-def llvmEntry : String → List Erased → Option ETm
-  | _, .nil => .none
-  | n, .cons (.mk m e) rest => match strEq n m with
-    | .true => .some e
-    | .false => llvmEntry n rest
-
-def irArityIn (es : List Erased) (g : String) : Option Nat := match llvmEntry g es with
-  | .some e => .some (lamsOf e)
-  | .none => .none
-
-def lstNat : List Nat → Nat → Option Nat
-  | .nil, _ => .none
-  | .cons x rest, i => match i with
-    | .zero => .some x
-    | .succ j => lstNat rest j
-
--- ------------------------------------------------------------------------------------
--- Lowering: `ETm` → `IRDecl` (A-normal form; `Lower.lean`'s `lower` without the λs)
-
-inductive LB where
-  | mk (next : Nat) (binds : List (Nat × IREx)) (lits : List (Nat × Nat))
-
-def lbFresh (st : LB) : Nat × LB := match st with
-  | .mk n bs ls => (n, .mk (n + 1) bs ls)
-
-def lbEmit (st : LB) (x : Nat) (e : IREx) : LB := match st with
-  | .mk n bs ls => .mk n (.cons (x, e) bs) (match e with
-    | .lit v => .cons (x, v) ls
-    | _ => ls)
-
-def lbLitGo (x : Nat) : List (Nat × Nat) → Option Nat
-  | .nil => .none
-  | .cons p rest => match Nat.beq x p.1 with
-    | .true => .some p.2
-    | .false => lbLitGo x rest
-
-def lbLit (st : LB) (x : Nat) : Option Nat := match st with
-  | .mk _ _ ls => lbLitGo x ls
-
-def lbLitsOf (st : LB) (xs : List Nat) : Option (List Nat) := match xs with
-  | .nil => .some .nil
-  | .cons x rest => match lbLit st x with
-    | .none => .none
-    | .some v => match lbLitsOf st rest with
-      | .none => .none
-      | .some vs => .some (.cons v vs)
-
--- `Simp.lean`'s `foldNat`, for the slice's operations. `Nat.sub` truncates, as the
--- prelude's does; `Nat.beq`/`Nat.blt` are the nullary `Bool` constructors (tags 0/1).
+-- `Simp.lean`'s `foldNat` for the slice's operations: a closed native operation on literals
+-- is the literal (`Nat.sub` truncates, as the prelude's does; `Nat.beq`/`Nat.blt` are the
+-- nullary `Bool` constructors, tags 0/1).
 def irFoldOp (op : String) (ns : List Nat) : Option IREx := match ns with
+  | .nil => match strEq op "nat.zero" with
+    | .true => .some (.lit 0)
+    | .false => .none
   | .cons a .nil => match strEq op "nat.succ" with
     | .true => .some (.lit (a + 1))
     | .false => match strEq op "nat.pred" with
@@ -3558,114 +3496,193 @@ def irFoldOp (op : String) (ns : List Nat) : Option IREx := match ns with
             | .false => .none
   | _ => .none
 
-inductive LRes where
-  | ok (x : Nat) (st : LB)
-  | err (msg : String)
+-- The erased definition of a global, if it has one (natives and axioms have none).
+def llvmEntry : String → List Erased → Option ETm
+  | _, .nil => .none
+  | n, .cons (.mk m e) rest => match strEq n m with
+    | .true => .some e
+    | .false => llvmEntry n rest
 
-inductive LArgs where
-  | ok (xs : List Nat) (st : LB)
-  | err (msg : String)
+def irArityIn (es : List Erased) (g : String) : Option Nat := match llvmEntry g es with
+  | .some e => .some (lamsOf e)
+  | .none => .none
 
-inductive LDecl where
-  | ok (d : IRDecl)
-  | err (msg : String)
+def lstNat : List Nat → Nat → Option Nat
+  | .nil, _ => .none
+  | .cons x rest, i => match i with
+    | .zero => .some x
+    | .succ j => lstNat rest j
 
-def irSliceErr : String → String := fun m =>
-  "the LLVM backend's first slice (C5) " +++ m
+-- ------------------------------------------------------------------------------------
+-- Lowering: `ETm` → `IRDecl`
+--
+-- The port of `Wiz/Compiler/Lower.lean` for the shapes this frontend produces. The
+-- λ-lifting is a pass over the erased program (`liftAll`), so what arrives here has no
+-- `lam`; this is the A-normal form (every intermediate gets a variable), a **join point**
+-- for the continuation of a `case` that is not in tail position (so the alternative's
+-- body jumps back with the result and the variables the continuation uses), and the
+-- call forms (`fap` saturated, `pap` under-applied, `ap` over-applied).
+--
+-- The primitives are NOT implemented here: the runtime implements `ind`, `natPack`,
+-- `memo`, … (`selfhost/rt.c` for C, the same names in the JS runtime). What the lowering
+-- owns is the IR: `obj` is an allocation (`ctor`), `proj`/`case` are `IREx`/`IRB`.
 
--- A native operation on literals: fold it (`Simp.lean`), or refuse. A surviving `prim`
--- would be a call into the runtime, whose arithmetic may allocate a big number.
-def lowerPrim (st : LB) (op : String) (xs : List Nat) : LRes :=
-  let p := lbFresh st;
-  match lbLitsOf p.2 xs with
-  | .some ns => match irFoldOp op ns with
-    | .some ex => .ok p.1 (lbEmit p.2 p.1 ex)
-    | .none => .err (irSliceErr ("cannot fold `" +++ op +++ "` (the slice folds nat.succ, nat.pred, nat.add, nat.sub, nat.mul, nat.beq and nat.blt)"))
-  | .none => .err (irSliceErr ("applies `" +++ op +++ "` to a value that is not a literal: the runtime's arithmetic (`wiz_nat_…`) may allocate a big number, so it needs reference counting"))
+inductive LB where
+  | mk (next : Nat) (lits : List (Nat × Nat)) (joins : Nat)
 
-mutual
+def lbFresh (st : LB) : Nat × LB := match st with
+  | .mk n ls j => (n, .mk (n + 1) ls j)
 
--- Lower `e` to one value variable (the bindings accumulate in `st`).
-def lowerE (es : List Erased) (st : LB) (env : List Nat) (e : ETm) : LRes := match e with
-  | .erased => let p := lbFresh st; .ok p.1 (lbEmit p.2 p.1 .erased)
-  | .nat n => match Nat.lt n irScalarLimit with
-    | .true => let p := lbFresh st; .ok p.1 (lbEmit p.2 p.1 (.lit n))
-    | .false => .err (irSliceErr ("has a numeral of " +++ Nat.toString n +++ ", a big-number object at runtime: it needs reference counting"))
-  | .var i => match lstNat env i with
-    | .some x => .ok x st
-    | .none => .err (irSliceErr "lowered an unbound variable")
-  | .glob g => lowerGlobal es st g
-  | .lam _ => .err (irSliceErr "needs λ-lifting and closure conversion (`Lower.lean`), which this slice does not build")
-  | .app _ _ => lowerApp es st env e
-  | .letE v b => match lowerE es st env v with
-    | .err m => .err m
-    | .ok x st1 => lowerE es st1 (.cons x env) b
-  | .obj k fs => match fs with
-    | .nil => let p := lbFresh st; .ok p.1 (lbEmit p.2 p.1 (.ctor k .nil))
-    | .cons _ _ => .err (irSliceErr "has an object with fields (`ctor` with arguments): it allocates, so it needs reference counting")
-  | .proj _ _ => .err (irSliceErr "has a projection: it is a runtime call (`wiz_proj`) on an object, which needs reference counting")
-  | .case _ _ => .err (irSliceErr "has a `case`: it needs the host's A-normalisation (join points) and reference counting")
-  | .prim op _ => .err (irSliceErr ("has the erased primitive `" +++ op +++ "`, which walks a description (objects): `PrimCode.lean` and reference counting"))
+def lbFreshN : Nat → LB → List Nat × LB
+  | .zero, st => (.nil, st)
+  | .succ k, st => match lbFresh st with
+    | .mk x st1 => match lbFreshN k st1 with
+      | .mk xs st2 => (.cons x xs, st2)
 
--- A global used as a value.
-def lowerGlobal (es : List Erased) (st : LB) (g : String) : LRes :=
-  match irNatOp g with
-  | .some op => match irOpArity op with
-    | .zero => let p := lbFresh st; .ok p.1 (lbEmit p.2 p.1 (.lit 0))
-    | _ => .err (irSliceErr ("uses the native `" +++ g +++ "` as a value: that is a closure (`wiz.native.…` via `pap`), which this slice does not build"))
-  | .none => match irArityIn es g with
-    | .some k => match k with
-      | .zero => let p := lbFresh st; .ok p.1 (lbEmit p.2 p.1 (.fap g .nil))
-      | .succ _ => .err (irSliceErr ("uses the function `" +++ g +++ "` as a value: that is a closure (`pap`), which this slice does not build"))
-    | .none => .err (irSliceErr ("refers to `" +++ g +++ "`, which has no definition here (a foreign function or an axiom): its call needs the runtime"))
+def lbEmit (st : LB) (x : Nat) (e : IREx) : LB := match st with
+  | .mk n ls j => .mk n (match e with
+      | .lit v => .cons (x, v) ls
+      | _ => ls) j
 
--- The arguments of an application, left to right. A closed numeral is one `lit`, as
--- the host's frontend gives `Lower.lean` a `natLit` (so the variable numbers agree).
-def lowerArgs (es : List Erased) (st : LB) (env : List Nat) (args : List ETm) : LArgs := match args with
-  | .nil => .ok .nil st
-  | .cons a rest => match numeralOf a with
-    | .some n => match Nat.lt n irScalarLimit with
-      | .false => .err (irSliceErr ("has a numeral of " +++ Nat.toString n +++ " in argument position: a big-number object at runtime"))
-      | .true => let p := lbFresh st; match lowerArgs es (lbEmit p.2 p.1 (.lit n)) env rest with
-        | .err m => .err m
-        | .ok xs st2 => .ok (.cons p.1 xs) st2
-    | .none => match lowerE es st env a with
-      | .err m => .err m
-      | .ok x st1 => match lowerArgs es st1 env rest with
-        | .err m => .err m
-        | .ok xs st2 => .ok (.cons x xs) st2
+def lbNextJoin (st : LB) : Nat × LB := match st with
+  | .mk n ls j => (j, .mk n ls (j + 1))
 
--- An application: a native operation, or a full call of a known function.
-def lowerApp (es : List Erased) (st : LB) (env : List Nat) (e : ETm) : LRes := match spineE e .nil with
-  | .mk h args => match h with
-    | .glob g => match irNatOp g with
-      | .some op => match lowerArgs es st env args with
-        | .err m => .err m
-        | .ok xs st1 => match Nat.beq (lenL xs) (irOpArity op) with
-          | .true => lowerPrim st1 op xs
-          | .false => .err (irSliceErr ("applies `" +++ g +++ "` to " +++ Nat.toString (lenL xs) +++ " arguments; its arity is " +++ Nat.toString (irOpArity op) +++ " (a partial application is a closure)"))
-      | .none => match irArityIn es g with
-        | .some k => match lowerArgs es st env args with
-          | .err m => .err m
-          | .ok xs st1 => match Nat.beq (lenL xs) k with
-            | .true => let p := lbFresh st1; .ok p.1 (lbEmit p.2 p.1 (.fap g xs))
-            | .false => .err (irSliceErr ("applies `" +++ g +++ "` to " +++ Nat.toString (lenL xs) +++ " arguments; its arity is " +++ Nat.toString k +++ " (a partial or over-application is a closure)"))
-        | .none => .err (irSliceErr ("calls `" +++ g +++ "`, which has no definition here (a foreign function or an axiom): it needs the runtime"))
-    | _ => .err (irSliceErr "applies a value (a closure, `ap`): that needs closure conversion and reference counting")
+def lbLitGo (x : Nat) : List (Nat × Nat) → Option Nat
+  | .nil => .none
+  | .cons y rest => match Nat.beq x y.1 with
+    | .true => .some y.2
+    | .false => lbLitGo x rest
 
-end
+def lbLit (st : LB) (x : Nat) : Option Nat := match st with
+  | .mk _ ls _ => lbLitGo x ls
 
--- The parameters of a decl: `[0, 1, …, k-1]`; the environment is innermost-first.
+def lbLitsOf (st : LB) (xs : List Nat) : Option (List Nat) := match xs with
+  | .nil => .some .nil
+  | .cons x rest => match lbLit st x with
+    | .none => .none
+    | .some v => match lbLitsOf st rest with
+      | .none => .none
+      | .some vs => .some (.cons v vs)
+
+-- `[i, i+1, …, k-1]`: a definition's parameters in argument order (`lbRange` is the
+-- reverse, which is the environment order: de Bruijn 0 is the last parameter)
+def rangeUp : Nat → Nat → List Nat
+  | .zero, _ => .nil
+  | .succ j, i => .cons i (rangeUp j (i + 1))
+
+-- the environment of a definition's body: `[k-1, …, 0]`, so de Bruijn 0 (the last
+-- parameter) is the first entry (`lstNat`)
 def lbRange : Nat → List Nat
   | .zero => .nil
   | .succ j => .cons j (lbRange j)
 
-def lbBinds : List (Nat × IREx) → IRB → IRB
-  | .nil, acc => acc
-  | .cons p rest, acc => lbBinds rest (.vdecl p.1 p.2 acc)
+-- A finished body (with the state after it), or why it could not be built.
+inductive BC where
+  | ok (body : IRB) (st : LB)
+  | err (msg : String)
 
-def lbBodyOf (st : LB) (x : Nat) : IRB := match st with
-  | .mk _ bs _ => lbBinds (List.reverseOf bs .nil) (.ret x)
+-- What to do with a value: it is returned (tail position), or the continuation runs.
+inductive Cont where
+  | ret
+  | fn (k : Nat → LB → BC)
+
+def finish (k : Cont) (x : Nat) (st : LB) : BC := match k with
+  | .ret => .ok (.ret x) st
+  | .fn f => f x st
+
+-- `let x := e; <continuation x>` (the host's `bind`)
+def lbBind (st : LB) (e : IREx) (k : Cont) : BC :=
+  match lbFresh st with
+  | .mk x st1 => match finish k x (lbEmit st1 x e) with
+    | .ok b st2 => .ok (.vdecl x e b) st2
+    | .err m => .err m
+
+-- ------------------------------------------------------------------------------------
+-- The free variables of an `IRB` (the join point's captured set)
+
+def fvDel (x : Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons y ys => match Nat.beq x y with
+    | .true => fvDel x ys
+    | .false => .cons y (fvDel x ys)
+
+def fvAddAll : List Nat → List Nat → List Nat
+  | .nil, acc => acc
+  | .cons x rest, acc => fvAddAll rest (addVar x acc)
+
+def fvDelAll : List Nat → List Nat → List Nat
+  | .nil, acc => acc
+  | .cons x rest, acc => fvDelAll rest (fvDel x acc)
+
+mutual
+
+partial def irFV : IRB → List Nat
+  | .vdecl x e b => fvAddAll (irExArgs e) (fvDel x (irFV b))
+  | .case x alts => addVar x (irFVEs alts)
+  | .ret x => .cons x .nil
+  | .jdecl _ ps body k => fvAddAll (irFV k) (fvDelAll ps (irFV body))
+  | .jmp _ as => as
+  | .dupB x b => addVar x (irFV b)
+  | .dropB x b => addVar x (irFV b)
+  | .unreachable => .nil
+
+partial def irFVEs : IRBs → List Nat
+  | .nil => .nil
+  | .cons b rest => fvAddAll (irFV b) (irFVEs rest)
+
+end
+
+-- the index of `x` in `xs`, if it occurs
+def posNatGo (x : Nat) (i : Nat) : List Nat → Option Nat
+  | .nil => .none
+  | .cons y rest => match Nat.beq x y with
+    | .true => .some i
+    | .false => posNatGo x (i + 1) rest
+
+def posNat (x : Nat) (xs : List Nat) : Option Nat := posNatGo x 0 xs
+
+-- A join body's variables: the captured outer variables become the join's parameters
+-- (`captured[i] ↦ base + i`); everything else is untouched. The captured set and the
+-- variables bound inside the body are disjoint (the latter are allocated later), so a
+-- straight rename is sound.
+def renVar (cap : List Nat) (base : Nat) (x : Nat) : Nat :=
+  match posNat x cap with
+  | .some i => base + i
+  | .none => x
+
+def renList (cap : List Nat) (base : Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons x rest => .cons (renVar cap base x) (renList cap base rest)
+
+def renEx (cap : List Nat) (base : Nat) : IREx → IREx
+  | .erased => .erased
+  | .lit n => .lit n
+  | .ctor t as => .ctor t (renList cap base as)
+  | .proj i x => .proj i (renVar cap base x)
+  | .fap f as => .fap f (renList cap base as)
+  | .pap f as => .pap f (renList cap base as)
+  | .ap f as => .ap (renVar cap base f) (renList cap base as)
+  | .prim op as => .prim op (renList cap base as)
+  | .reset x => .reset (renVar cap base x)
+  | .reuse tok t as => .reuse (renVar cap base tok) t (renList cap base as)
+
+mutual
+
+partial def lbRename (cap : List Nat) (base : Nat) : IRB → IRB
+  | .vdecl x e b => .vdecl (renVar cap base x) (renEx cap base e) (lbRename cap base b)
+  | .case x alts => .case (renVar cap base x) (lbRenameEs cap base alts)
+  | .ret x => .ret (renVar cap base x)
+  | .jdecl j ps body k => .jdecl j (renList cap base ps) (lbRename cap base body) (lbRename cap base k)
+  | .jmp j as => .jmp j (renList cap base as)
+  | .dupB x b => .dupB (renVar cap base x) (lbRename cap base b)
+  | .dropB x b => .dropB (renVar cap base x) (lbRename cap base b)
+  | .unreachable => .unreachable
+
+partial def lbRenameEs (cap : List Nat) (base : Nat) : IRBs → IRBs
+  | .nil => .nil
+  | .cons b rest => .cons (lbRename cap base b) (lbRenameEs cap base rest)
+
+end
 
 -- ------------------------------------------------------------------------------------
 -- `Reuse.lean`'s `elimDead` (the bindings the constant folding left unused)
@@ -3685,20 +3702,6 @@ def irPure : IREx → Bool
         | .none => .false
   | _ => .false
 
-def fvDel (x : Nat) : List Nat → List Nat
-  | .nil => .nil
-  | .cons y ys => match Nat.beq x y with
-    | .true => fvDel x ys
-    | .false => .cons y (fvDel x ys)
-
-def fvAddAll : List Nat → List Nat → List Nat
-  | .nil, acc => acc
-  | .cons x rest, acc => fvAddAll rest (addVar x acc)
-
-def fvDelAll : List Nat → List Nat → List Nat
-  | .nil, acc => acc
-  | .cons x rest, acc => fvDelAll rest (fvDel x acc)
-
 inductive LDead where
   | mk (body : IRB) (fv : List Nat)
 
@@ -3706,20 +3709,6 @@ inductive LDeadEs where
   | mk (alts : IRBs) (fv : List Nat)
 
 mutual
-
-partial def irFV : IRB → List Nat
-  | .vdecl x e b => fvAddAll (irExArgs e) (fvDel x (irFV b))
-  | .case x alts => addVar x (irFVEs alts)
-  | .ret x => .cons x .nil
-  | .jdecl _ ps body k => fvAddAll (irFV k) (fvDelAll ps (irFV body))
-  | .jmp _ as => as
-  | .dupB x b => addVar x (irFV b)
-  | .dropB x b => addVar x (irFV b)
-  | .unreachable => .nil
-
-partial def irFVEs : IRBs → List Nat
-  | .nil => .nil
-  | .cons b rest => fvAddAll (irFV b) (irFVEs rest)
 
 partial def lbElimDead : IRB → LDead
   | .vdecl x e rest => match lbElimDead rest with
@@ -3747,22 +3736,178 @@ partial def lbElimDeadEs : IRBs → LDeadEs
 
 end
 
+-- ------------------------------------------------------------------------------------
+-- The lowering
+
+inductive LDecl where
+  | ok (d : IRDecl)
+  | err (msg : String)
+
+def irbsOf : List IRB → IRBs
+  | .nil => .nil
+  | .cons b rest => .cons b (irbsOf rest)
+
+inductive BRs where
+  | ok (bs : IRBs) (st : LB)
+  | err (msg : String)
+
+mutual
+
+partial def lower (es : List Erased) (st : LB) (env : List Nat) (e : ETm) (k : Cont) : BC :=
+  match e with
+  | .erased => lbBind st .erased k
+  | .var i => match lstNat env i with
+    | .some x => finish k x st
+    | .none => .err "lowering: an unbound variable"
+  | .glob g => lowerGlobal es st g k
+  | .nat n => lbBind st (.lit n) k
+  -- (`liftAll` removes every `λ`; one that survives it names a variable its capture list
+  -- did not carry, and lifting it anyway would compile a wrong index)
+  | .lam _ => .err "lowering: a λ survived λ-lifting (its capture list was incomplete)"
+  | .app _ _ => lowerApp es st env e k
+  | .letE v b => lower es st env v (.fn fun x st1 => lower es st1 (.cons x env) b k)
+  | .obj tag fs => lowerArgs es st env fs (fun xs st1 => lbBind st1 (.ctor tag xs) k)
+  | .proj i t => lower es st env t (.fn fun x st1 => lbBind st1 (.proj i x) k)
+  | .case s bs => lower es st env s (.fn fun x st1 => lowerCase es st1 env x bs k)
+  | .prim op args => lowerPrim es st env op args k
+
+-- The arguments, left to right (`k` receives them in argument order).
+partial def lowerArgs (es : List Erased) (st : LB) (env : List Nat) (args : ETms)
+    (k : List Nat → LB → BC) : BC :=
+  match args with
+  | .nil => k .nil st
+  | .cons a rest => lower es st env a (.fn fun x st1 =>
+      lowerArgs es st1 env rest (fun xs st2 => k (.cons x xs) st2))
+
+-- `case` in tail position is the IR's `case`; otherwise the continuation is a join point
+-- whose parameters are the result and every variable it uses (so a join body is closed).
+partial def lowerCase (es : List Erased) (st : LB) (env : List Nat) (x : Nat) (bs : ETms)
+    (k : Cont) : BC :=
+  match k with
+  | .ret => match lowerBranches es st env bs .nil with
+    | .ok alts st1 => .ok (.case x alts) st1
+    | .err m => .err m
+  | .fn _ => match lbFresh st with
+    | .mk r st1 => match finish k r st1 with
+      | .err m => .err m
+      | .ok kb st2 =>
+        let captured := fvDel r (irFV kb);
+        match lbFreshN (lenL captured) st2 with
+        | .mk params st3 =>
+          let base := match params with
+            | .nil => 0
+            | .cons p _ => p;
+          match lbNextJoin st3 with
+          | .mk j st4 => match lowerBranchesJmp es st4 env j captured bs .nil with
+            | .err m => .err m
+            | .ok alts st5 =>
+              .ok (.jdecl j (.cons r params) (lbRename captured base kb) (.case x alts)) st5
+
+-- A `case` in tail position: every alternative is a complete body.
+partial def lowerBranches (es : List Erased) (st : LB) (env : List Nat) : ETms → List IRB → BRs
+  | .nil, acc => .ok (irbsOf (List.reverseOf acc .nil)) st
+  | .cons b rest, acc => match lower es st env b .ret with
+    | .err m => .err m
+    | .ok body st1 => lowerBranches es st1 env rest (.cons body acc)
+
+-- A `case` whose result goes to a join point: each alternative jumps with its value.
+partial def lowerBranchesJmp (es : List Erased) (st : LB) (env : List Nat) (j : Nat)
+    (captured : List Nat) : ETms → List IRB → BRs
+  | .nil, acc => .ok (irbsOf (List.reverseOf acc .nil)) st
+  | .cons b rest, acc => match lower es st env b (.fn fun v st1 => .ok (.jmp j (.cons v captured)) st1) with
+    | .err m => .err m
+    | .ok body st1 => lowerBranchesJmp es st1 env j captured rest (.cons body acc)
+
+-- A global used as a value: `nat.zero` is the number 0; a definition is a call (nullary)
+-- or a closure; a native operation is not a closure here, and neither is a foreign
+-- function (erasure only produces saturated applications of those).
+partial def lowerGlobal (es : List Erased) (st : LB) (g : String) (k : Cont) : BC :=
+  match irNatOp g with
+  | .some op => match strEq op "nat.zero" with
+    | .true => lbBind st (.lit 0) k
+    | .false => .err ("lowering: uses the native `" +++ g +++ "` as a value; only its saturated call has a lowering")
+  | .none => match irArityIn es g with
+    | .some a => match a with
+      | .zero => lbBind st (.fap g .nil) k
+      | .succ _ => lbBind st (.pap g .nil) k
+    | .none => .err ("lowering: `" +++ g +++ "` has no definition here (a foreign function used as a value)")
+
+-- An application: `spineE` gives the head and the arguments. A known function is called
+-- directly when saturated, closed over when under-applied, and called-then-applied when
+-- over-applied (the host's `lowerApp`).
+partial def lowerAppGlob (es : List Erased) (st : LB) (env : List Nat) (g : String) (args : ETms)
+    (k : Cont) : BC :=
+  match irNatOp g with
+  | .some op =>
+    let a := irOpArity op;
+    lowerArgs es st env args (fun xs st1 => match Nat.beq (lenL xs) a with
+      | .true => lowerFold st1 op xs k
+      | .false => match Nat.lt (lenL xs) a with
+        | .true => .err ("lowering: applies the native `" +++ g +++ "` to " +++ Nat.toString (lenL xs) +++ " of its " +++ Nat.toString a +++ " arguments")
+        | .false => match lbFresh st1 with
+          | .mk x st2 => match lbBind st2 (.ap x (dropL a xs)) k with
+            | .err m => .err m
+            | .ok b st3 => .ok (.vdecl x (.prim op (takeL a xs)) b) st3)
+  | .none => match irArityIn es g with
+    | .some a =>
+      lowerArgs es st env args (fun xs st1 => match Nat.beq (lenL xs) a with
+        | .true => lbBind st1 (.fap g xs) k
+        | .false => match Nat.lt (lenL xs) a with
+          | .true => lbBind st1 (.pap g xs) k
+          | .false => match lbFresh st1 with
+            | .mk x st2 => match lbBind st2 (.ap x (dropL a xs)) k with
+              | .err m => .err m
+              | .ok b st3 => .ok (.vdecl x (.fap g (takeL a xs)) b) st3)
+    | .none => lowerArgs es st env args (fun xs st1 => lbBind st1 (.prim ("extern:" +++ g) xs) k)
+
+partial def lowerApp (es : List Erased) (st : LB) (env : List Nat) (e : ETm) (k : Cont) : BC :=
+  match spineE e .nil with
+  | .mk h args => match h with
+    | .glob g => lowerAppGlob es st env g args k
+    | _ => lower es st env h (.fn fun f st1 =>
+        lowerArgs es st1 env args (fun xs st2 => lbBind st2 (.ap f xs) k))
+
+-- A closed native operation is folded when its arguments are literals (`Simp.lean`'s
+-- `foldNat`); otherwise the runtime's function is the call.
+partial def lowerFold (st : LB) (op : String) (xs : List Nat) (k : Cont) : BC :=
+  match lbLitsOf st xs with
+  | .some ns => match irFoldOp op ns with
+    | .some ex => lbBind st ex k
+    | .none => lbBind st (.prim op xs) k
+  | .none => lbBind st (.prim op xs) k
+
+partial def lowerPrim (es : List Erased) (st : LB) (env : List Nat) (op : String) (args : ETms)
+    (k : Cont) : BC :=
+  match strEq op "unreachable" with
+  | .true => .ok .unreachable st
+  | .false => match strEq op "wiz.self" with
+    -- (a saturated self call, marked by `markSelf`: the same direct call as `glob g`)
+    | .true => match args with
+      | .cons (.glob g) rest => lowerAppGlob es st env g rest k
+      | _ => .err "lowering: `wiz.self` without a global"
+    | .false => lowerArgs es st env args (fun xs st1 => lbBind st1 (.prim op xs) k)
+
+end
+
 def lowerDeclAt (es : List Erased) (n : String) (k : Nat) (e : ETm) : LDecl :=
-  match lowerE es (.mk k .nil .nil) (lbRange k) (underLams k e) with
+  match lower es (.mk k .nil 0) (lbRange k) (underLams k e) .ret with
   | .err m => .err (n +++ ": " +++ m)
-  | .ok x st => match lbElimDead (lbBodyOf st x) with
-    | .mk b _ => .ok (.mk n (List.reverseOf (lbRange k) .nil) b)
+  | .ok b _ => match lbElimDead b with
+    | .mk b' _ => .ok (.mk n (rangeUp k 0) b')
 
 def lowerDecl (es : List Erased) (n : String) : LDecl := match llvmEntry n es with
-  | .none => .err (irSliceErr ("has no erased definition for `" +++ n +++ "`"))
-  | .some e => match lamsOf e with
-    -- (a zero-parameter definition may be a CAF: the host decides with `IR.cafs` and
-    -- caches it in a slot built by `wiz_caf_init`; the slice does not decide that and
-    -- carries no runtime, so only the entry itself is lowered)
-    | .zero => match strEq n "main" with
-      | .true => lowerDeclAt es n .zero e
-      | .false => .err (irSliceErr ("refers to the closed definition `" +++ n +++ "`: a zero-parameter definition may be a CAF, which the host caches through the runtime (`wiz_caf_init`), so the slice lowers only the entry"))
-    | .succ k => lowerDeclAt es n (.succ k) e
+  | .none => .err ("lowering: no erased definition for `" +++ n +++ "`")
+  | .some e => lowerDeclAt es n (lamsOf e) e
+
+-- `wiz.entry`: `main` applied to one `◾` per argument (a `main : IO Unit` takes the
+-- world; a closed `main : Nat` takes none and is the value itself).
+def entryBody (i k : Nat) : IRB := match Nat.beq i k with
+  | .true => .vdecl k (.fap "main" (rangeUp k 0)) (.ret k)
+  | .false => .vdecl i .erased (entryBody (i + 1) k)
+
+def entryDecl (es : List Erased) : LDecl := match irArityIn es "main" with
+  | .none => .err "lowering: the program has no `main`"
+  | .some k => .ok (.mk "wiz.entry" .nil (entryBody 0 k))
 
 -- ------------------------------------------------------------------------------------
 -- `LLVM.lean`'s emitter: `expr`, `body`, `decl`, `program`
@@ -4074,17 +4219,6 @@ def flagValue (name : String) : List String → Option String
       | .cons v _ => .some v
     | .false => flagValue name rest
 def targetOf (args : List String) : Option String := flagValue "--target" args
--- `--target llvm`: the LLVM slice this frontend already has (`lowerReachGo` from `main`), as a
--- module. It is a SLICE (closed literal arithmetic, no allocation — `llvmProgram`'s own header
--- says so), which is why it is a separate entry point rather than a parameter of the C emitters.
-def llvmTargetText (gs : Globals) : Option String := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
-    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
-    | .err _ => .none
-    | .ok es => match lowerReachGo (liftAll es) (.cons "main" .nil) .nil with
-      | .ok ds => .some (llvmProgram ds)
-      | .err _ => .none
-
 def llvmProgram (decls : List IRDecl) : String :=
   let ar := irArities decls;
   let fns := irDeclTexts ar decls;
@@ -4167,23 +4301,36 @@ def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
   match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => .err ("the erasure failed: " +++ m)
     | .ok es => match llvmEntry "main" es with
-      | .none => .err "the LLVM backend's first slice (C5) needs a definition `main`"
+      | .none => .err "the LLVM backend needs a definition `main`"
       | .some body => match lamsOf body with
-        | .succ _ => .err (irSliceErr "compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and reference counting")
+        | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
         | .zero =>
           let names := reachGo es (.cons "main" .nil) .nil;
           match lowerReachGo es names .nil with
           | .err m => .err m
-          | .ok ds => match lowerE es (.mk 0 .nil .nil) .nil (.glob "main") with
-            | .err m => .err (irSliceErr ("could not lower the entry: " +++ m))
-            | .ok x st => match lbElimDead (lbBodyOf st x) with
-              | .mk b _ => .ok (llvmProgram (List.append ds (.cons (.mk "wiz.entry" .nil b) .nil)))
+          | .ok ds => match entryDecl es with
+            | .err m => .err m
+            | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
 
 -- The LLVM text of the program, or why this program is outside the slice
 def genLLVM (gs : Globals) : LLVMR := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ => match irAnyLink ffi with
-    | .true => .err (irSliceErr "has a `link_c`/`link_lib` file: the slice emits one textual module and links no C")
+    | .true => .err "the LLVM backend has a `link_c`/`link_lib` file, but its slice emits one textual module and links no C"
     | .false => genLLVMCore all ffi
+
+-- `--target llvm`: the reachable definitions and the entry, printed by the LLVM emitter.
+-- (A slice: closed literal arithmetic, no allocation or closures — `llvmProgram` says so.)
+def llvmTargetText (gs : Globals) : Option String := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
+    | .err _ => .none
+    | .ok es0 =>
+      let es := liftAll es0;
+      match lowerReachGo es (reachGo es (.cons "main" .nil) .nil) .nil with
+      | .err _ => .none
+      | .ok ds => match entryDecl es with
+        | .err _ => .none
+        | .ok d => .some (llvmProgram (List.append ds (.cons d .nil)))
 
 -- (stage 21t) The `link_c` files that don't exist, each the error of `command.linkC`, in
 -- order. The frontend is pure, so the driver checks them before it prints the C (as the
