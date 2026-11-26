@@ -159,7 +159,7 @@ def rule150_term_proj : Trailing := Trailing.mk "term.proj" 1024 1024 0 (PD.seq 
 def rule151_term_field : Trailing := Trailing.mk "term.field" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.ident)))
 def rule152_term_sized : Trailing := Trailing.mk "term.sized" 1024 1024 1 (PD.seq PD.noWs (PD.seq (PD.atom "^") (PD.cat "term" 1024)))
 def rule153_term_asPat : Trailing := Trailing.mk "term.asPat" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom "@") (PD.seq PD.noWs (PD.cat "term" 1024))))
-def cats0 : List Cat := List.map (fun n => Cat.mk n .nil .nil) (.cons "command" (.cons "level" (.cons "stx" (.cons "tactic" (.cons "term" .nil)))))
+def cats0 : List Cat := (.cons (Cat.mk "command" .nil .nil) (.cons (Cat.mk "level" .nil .nil) (.cons (Cat.mk "stx" .nil .nil) (.cons (Cat.mk "tactic" .nil .nil) (.cons (Cat.mk "term" .nil .nil) .nil)))))
 def cats1 : List Cat := registerLeading cats0 "command" rule0_command_attr
 def cats2 : List Cat := registerLeading cats1 "command" rule1_command_def
 def cats3 : List Cat := registerLeading cats2 "command" rule2_command_defEqns

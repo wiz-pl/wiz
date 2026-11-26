@@ -2137,7 +2137,7 @@ def selfhostHostGuard : IO Unit := do
   let check (what : String) (files : List String) (source : List String → String) : IO (List String) := do
     let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
     checkProg what (source srcs)
-  let bad ← check "compiler" Selfhost.compilerFiles Selfhost.compilerSource
+  let bad ← check "compiler" Selfhost.compilerFiles (fun srcs => Selfhost.compilerSource srcs "")
   -- (`Check.wiz` is the only file of the checker's buffer the compiler's does not have)
   let bad ← if bad.isEmpty then check "checker" Selfhost.checkerFiles Selfhost.checkerSource
     else pure bad

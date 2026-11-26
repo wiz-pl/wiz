@@ -547,8 +547,11 @@ def List.reverseOf {A : Type} : List A → List A → List A
 -- (A10) a class: its name and its methods, in field order. The class itself is an
 -- ordinary structure (an inductive with one constructor `mk`); a method `C.f` is the
 -- projection with an instance binder for its `self` argument.
+-- (outParam) `outParams` marks the parameters declared `(C : outParam Type)`: an instance
+-- FIXES them, so a class problem with a hole there is still solvable (the host's
+-- `ClassInfo.outParams`, `Wiz/Elab/Basic.lean:37`, computed the same way at `class`).
 inductive ClassInfo where
-  | mk (methods : List String)
+  | mk (methods : List String) (outParams : List Bool)
 -- (A10) an instance: the class it is for, its global's name, its priority (as
 -- `(priority := n)`, 1000 by default) and its declaration order (later first). Two
 -- instances may not have definitionally equal types (our duplicate check); so priority
@@ -4555,9 +4558,16 @@ def goalOf (es : ES) (ty : Val) : Goal := match forceHead es ty with
 def closedVal (es : ES) (d : Nat) (v : Val) : Bool := match zonk es d (quote d v) with
   | .some _ => .true
   | .none => .false
-def allClosed (es : ES) (d : Nat) : List Val → Bool
-  | .nil => .true
-  | .cons v rest => Bool.and (closedVal es d v) (allClosed es d rest)
+-- (outParam) the arguments that must be known before the search may commit: every class
+-- parameter except the declared `outParam` ones, which the instance is there to FIX. Asking
+-- for all of them (as this did) makes `2 + 3 * 2` — `HMul Nat Nat ?γ`, with `?γ` the output —
+-- "stuck" although exactly one instance applies.
+def inputsClosed (es : ES) (d : Nat) : List Bool → List Val → Bool
+  | .nil, .nil => .true
+  | .nil, .cons v vs => Bool.and (closedVal es d v) (inputsClosed es d .nil vs)
+  | .cons _ _, .nil => .true
+  | .cons .true ms, .cons _ vs => inputsClosed es d ms vs
+  | .cons .false ms, .cons v vs => Bool.and (closedVal es d v) (inputsClosed es d ms vs)
 -- a candidate: the metavariables after applying it, and its term
 inductive InstCand where
   | ok (es : ES) (t : Tm)
@@ -4632,7 +4642,7 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes := match p with
     | .other => .err (stuckMsg p)
     | .mk C args => match Globals.class gs C with
       | .none => .err (String.append (String.append C " is not a class: ") (goalShow p))
-      | .some _ => match allClosed es d args with
+      | .some (.mk _ outs) => match inputsClosed es d outs args with
         | .false => .err (stuckMsg p)
         | .true => match tryLocals gs es cx ty 0 with
           | .ok es1 t => commit es1 t
@@ -9814,6 +9824,22 @@ def classFieldErr : List Syntax → Option String
     | .true => .some (String.append (String.append "class field " (fieldName f))
         " cannot be private: a class's fields are its methods, visible wherever the class is")
     | .false => classFieldErr rest
+-- (outParam) one `Bool` per binder a parameter list declares: is its type `outParam …`?
+def repB : Nat → Bool → List Bool
+  | .zero, _ => .nil
+  | .succ k, b => .cons b (repB k b)
+def isOutParamTy (ty : Syntax) : Bool :=
+  let t := asInner ty;
+  match kindOf t with
+  | "term.app" => strEq (identOf (kid t 0)) "outParam"
+  | _ => strEq (identOf t) "outParam"
+def outMask : List Syntax → List Bool
+  | .nil => .nil
+  | .cons b bs =>
+    let n := List.length (binderNames b);
+    List.append (match binderType b with
+      | .some ty => repB n (isOutParamTy ty)
+      | .none => repB n .false) (outMask bs)
 def classCmd (gs : Globals) (stx : Syntax) : Step :=
   let T := identOf' (kid stx 1);
   let bs := kids (kid stx 3);
@@ -9833,7 +9859,7 @@ def classCmd (gs : Globals) (stx : Syntax) : Step :=
     -- (the class type former keeps its binders' kinds: an instance parameter of the
     -- class is a class problem at every use, `MyCommute e₁ e₂ m`)
     | .mk out gs' => .mk out (Globals.addClass (Globals.setMask (Globals.markStruct gs' T) T (paramMask bs))
-        T (.mk (classFieldNames fs)))
+        T (.mk (classFieldNames fs) (outMask bs)))
 
 -- (A10) Instances. `instance [priority] [name] {bs} : C a… := v` (or `where f := v …`) is
 -- an ordinary definition of the class type `C a…`: the dictionary. It is checked to be a
@@ -11776,7 +11802,7 @@ def deriveClassOn (gs : Globals) (C T : String) : DerivedR := match Globals.deri
   | .none => .err ("error: no deriver for " +++ C +++ " (register one with `attribute [deriver " +++ C +++ "] f`)")
   | .some ref => match Globals.class gs C with
     | .none => deriveErr C T (C +++ " is not a class (declare it with `class`)")
-    | .some (.mk methods) => match Nat.beq (classArity gs C) 1 with
+    | .some (.mk methods _) => match Nat.beq (classArity gs C) 1 with
       | .false => deriveErr C T ("the class takes " +++ Nat.toString (classArity gs C)
           +++ " parameters; a derived instance is for a class of one type parameter")
       | .true => match Globals.ind gs T with

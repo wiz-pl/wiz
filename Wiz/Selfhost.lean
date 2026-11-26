@@ -219,9 +219,17 @@ an error too (stage 21t, `missingLinks`).
 
 `wizVersion` and `toolchainId` are the build's identity, not Wiz source: the release
 string and a hash of these sources, which the driver keys its cache on. They are the one
-thing the build has to pass in (the tables are `selfhost/Tables.wiz`). -/
-def compilerSource (srcs : List String) : String :=
+thing the build has to pass in (the tables are `selfhost/Tables.wiz`).
+
+`defaultLibRoot` is the library root `modLibFallbacks` tries FIRST, and it must be defined for
+this program too: the frontend is shared with the checker and refers to it. `""` (the default)
+means "no root baked in": a compiler that runs from the checkout finds `lib/` by searching the
+ancestors of its own executable, which is what the grail target does. A caller that builds the
+compiler somewhere else (the tests build it into the `/tmp` cache) passes the absolute root, as
+the checker always does — it is copied away from the checkout before it runs. -/
+def compilerSource (srcs : List String) (libRoot : String := "") : String :=
   "import IO\nimport Std\nimport Sys\n" ++
+    "def defaultLibRoot : String := " ++ wizLit libRoot ++ "\n" ++
     "def wizVersion : String := " ++ wizLit Wiz.version ++ "\n" ++
     "def toolchainId : String := " ++ wizLit (toolchainId srcs) ++ "\n" ++
     "\n".intercalate (srcs.map strip)
@@ -229,6 +237,6 @@ def compilerSource (srcs : List String) : String :=
 /-- The toolchain as its own input (for the bootstrap check): the compiler's source, with
 `import Prelude` (the self-hosted frontend's prelude) instead of the Lean libraries. -/
 def selfSource (srcs : List String) : String :=
-  "import Prelude\n" ++ strip (compilerSource srcs)
+  "import Prelude\n" ++ strip (compilerSource srcs "")
 
 end Wiz.Selfhost

@@ -322,7 +322,7 @@ def mainImpl (args : List String) : IO UInt32 := do
   -- composition; a derivation cannot call Lean, so the driver prints it).
   | ["--selfhost-source", name] =>
     let (files, render) ← match name with
-      | "compiler" => pure (Wiz.Selfhost.compilerFiles, Wiz.Selfhost.compilerSource)
+      | "compiler" => pure (Wiz.Selfhost.compilerFiles, fun srcs => Wiz.Selfhost.compilerSource srcs "")
       | "checker" => pure (Wiz.Selfhost.checkerFiles, Wiz.Selfhost.checkerSource)
       | _ => do
         IO.eprintln s!"--selfhost-source: 'compiler' or 'checker', not '{name}'"

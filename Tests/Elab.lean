@@ -2141,7 +2141,10 @@ def selfhostCompiler : IO (Except String System.FilePath) := do
   if let some exe ← selfhostBinaryOverride "compiler" (Selfhost.toolchainId src) then
     note "uses compiler"
     return .ok exe
-  match ← buildSelfhostProgram "compiler" (Selfhost.compilerSource src) with
+  -- the absolute `lib/` of this checkout: the compiler is built into the `/tmp` cache, so
+  -- the frontend's ancestor search would find nothing
+  let cwd ← IO.currentDir
+  match ← buildSelfhostProgram "compiler" (Selfhost.compilerSource src s!"{cwd}/lib") with
   | .error e => return .error e
   | .ok (exe, _) =>
     reportEffectiveValue "compiler" "build" exe.toString "-"
