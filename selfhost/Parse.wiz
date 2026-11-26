@@ -530,10 +530,20 @@ def dropKindL (k : String) : List Leading → List Leading
   | .cons (.mk k' pr prio p) rest => match strEq k' k with
     | .true => dropKindL k rest
     | .false => .cons (.mk k' pr prio p) (dropKindL k rest)
-def addLeadingTo (cat : String) (l : Leading) : List Cat → List Cat
+-- (the initialiser) Lean's `builtin_initialize` APPENDS a builtin rule, and a later
+-- `syntax` REPLACES a declaration. Both behaviours are needed: `antiquot` is registered twice
+-- on purpose (two different rules, one kind — `$x` and `$x:term`), so a blanket
+-- replace-by-kind would delete `$x`. So `addLeadingTo` appends, as the builtin walk does, and
+-- `registerSyntax` (used by the `syntax` command's path) replaces.
+def addLeadingReplacing (cat : String) (l : Leading) : List Cat → List Cat
   | .nil => .nil
   | .cons (.mk n ls ts) rest => match strEq n cat with
     | .true => .cons (.mk n (List.append (dropKindL (match l with | .mk k _ _ _ => k) ls) (.cons l .nil)) ts) rest
+    | .false => .cons (.mk n ls ts) (addLeadingReplacing cat l rest)
+def addLeadingTo (cat : String) (l : Leading) : List Cat → List Cat
+  | .nil => .nil
+  | .cons (.mk n ls ts) rest => match strEq n cat with
+    | .true => .cons (.mk n (List.append ls (.cons l .nil)) ts) rest
     | .false => .cons (.mk n ls ts) (addLeadingTo cat l rest)
 
 -- (the initialiser) Lean registers its grammar at startup: `@[builtin_term_parser] def

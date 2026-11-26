@@ -10764,7 +10764,7 @@ def addTokensPD (tokens : List String) (cat : String) (p : PD) : List String :=
     | .false => pdUnreserve p))
 def addLeadingU (cat : String) (l : Leading) : List Cat → List Cat :=
   match l with
-  | .mk k pr prio p => addLeadingTo cat (.mk k pr prio (match reservesKeywords cat with
+  | .mk k pr prio p => addLeadingReplacing cat (.mk k pr prio (match reservesKeywords cat with
       | .true => p
       | .false => pdUnreserve p))
 def addTrailingU (cat : String) (t : Trailing) : List Cat → List Cat :=
