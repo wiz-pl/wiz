@@ -11083,8 +11083,12 @@ def addTrailingU (cat : String) (t : Trailing) : List Cat → List Cat :=
 def addMetaParsers (c : String) (cats : List Cat) : List Cat :=
   let plain : PD := .seq (.atom "$") (.seq .noWs .ident);
   let annotated : PD := .seq (.atom "$") (.seq .noWs (.seq .ident (.seq .noWs (.seq (.atom ":") (.seq .noWs (.nonReserved c))))));
-  let cats := addLeadingU c (.mk "antiquot" 1024 1000 plain) cats;
-  let cats := addLeadingU c (.mk "antiquot" 1024 1000 annotated) cats;
+  -- (the two antiquot rules share one kind and must coexist: `addLeadingU` replaces by
+  -- kind, so `$x` was deleted when `$x:term` was added and the Prelude's `do` rules
+  -- (`| `(term| do $x ← $e; …)`) failed to parse. Append, as `Parse.wiz` says; only the
+  -- `quote.<c>` rule below replaces.)
+  let cats := addLeadingTo c (.mk "antiquot" 1024 1000 plain) cats;
+  let cats := addLeadingTo c (.mk "antiquot" 1024 1000 annotated) cats;
   addLeadingU "term" (.mk ("quote." +++ c) 1024 0
     (.seq (.atom "`(") (.seq (.nonReserved c) (.seq (.atom "|") (.seq (.withoutPosition (.cat c 0)) (.atom ")")))))) cats
 -- the host's start-up registration (`Wiz/Parser/Builtin.lean`:
