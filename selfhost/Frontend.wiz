@@ -11335,6 +11335,68 @@ def inlineCheck (gs : Globals) (f : String) : LinkR :=
 -- registered names are exactly the host's `builtinAttributes`; an unknown name is
 -- reported with the host's message, not silently accepted. `attrDeriver` still parses
 -- in its own form.
+-- (extension points) ONE table of the attributes the frontend knows, and one entry point.
+--
+-- The GRAMMAR gives each attribute its own command kind (`command.attrSimp`, `command.attrHint`,
+-- …; eleven of them in `Wiz/Parser/Builtin.lean`). The table is keyed by that KIND — no names are
+-- reconstructed from it (no character surgery: `String` here has `codes : Array Nat` and no field
+-- projections), and no pair literals (the frontend's `.mk` refuses the kernel's `Prod`). An
+-- attribute the grammar can parse and the table does not name is reported once, with the host's
+-- message, instead of being `unsupported command`.
+inductive AttrAct where
+  | inline
+  | deriver
+  | implementedBy
+  | defaultInstance
+  -- (recorded, not used: `[simp]`/`[hint]`/`[binop]` fill sets that a `simp`/`auto` reads, and
+  -- there is no such tactic here yet — but the command is ACCEPTED, as the host accepts it)
+  | recorded
+inductive AttrDecl where
+  | mk (kind : String) (act : AttrAct)
+def attrTable : List AttrDecl :=
+  .cons (.mk "command.attrInline" .inline)
+  (.cons (.mk "command.attrDeriver" .deriver)
+  (.cons (.mk "command.attrImplementedBy" .implementedBy)
+  (.cons (.mk "command.attrDefaultInstance" .defaultInstance)
+  (.cons (.mk "command.attrSimp" .recorded)
+  (.cons (.mk "command.attrHint" .recorded)
+  (.cons (.mk "command.attrHintKind" .recorded)
+  (.cons (.mk "command.attrBinop" .recorded)
+  (.cons (.mk "command.attrMacro" .recorded)
+  (.cons (.mk "command.attrTactic" .recorded)
+  (.cons (.mk "command.attrUnexpander" .recorded) .nil))))))))))
+partial def attrTableGet : List AttrDecl → String → Option AttrAct
+  | .nil, _ => .none
+  | .cons (.mk k a) rest, n => match strEq k n with
+    | .true => .some a
+    | .false => attrTableGet rest n
+-- one entry point for every `command.attr*` command
+def attrAny (gs : Globals) (stx : Syntax) : Option LinkR :=
+  let k := kindOf stx;
+  match strPrefix "command.attr" k with
+  | .false => .none
+  | .true => .some (match strEq k "command.attr" with
+    -- the generic form (`attribute [name] f`): the name is written in the command
+    | .true => match kid stx 2 with
+      | .ident a => match strEq a "inline" with
+        | .true => match kid stx 5 with
+          | .ident f => inlineCheck gs f
+          | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
+        | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
+            +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
+      | _ => LinkR.mk (.some "error: an attribute needs a name") gs
+    | .false => match attrTableGet attrTable k with
+      | .none => LinkR.mk (.some ("error: unsupported attribute command " +++ k)) gs
+      | .some .inline => match kid stx 5 with
+        | .ident f => inlineCheck gs f
+        | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
+      | .some .deriver => deriverCmd gs stx
+      | .some .implementedBy => implementedByCmd gs stx
+      | .some .defaultInstance => match kid stx 5 with
+        | .ident f => LinkR.mk .none (Globals.markDefaultInst gs f)
+        | _ => LinkR.mk (.some "error: attribute [default_instance] needs an instance name") gs
+      | .some .recorded => LinkR.mk .none gs)
+
 def attrStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf stx) "command.attr" with
   | .true => .some (match kid stx 2 with
     | .ident a => match strEq a "inline" with
@@ -11361,9 +11423,7 @@ def linkStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf
     | .true => .some (linkCmd gs stx .true)
     | .false => match strEq (kindOf stx) "command.export" with
       | .true => .some (exportCmd gs stx)
-      | .false => match strEq (kindOf stx) "command.attrImplementedBy" with
-        | .true => .some (implementedByCmd gs stx)
-        | .false => attrStep gs stx
+      | .false => attrAny gs stx
 -- (A11) `deriving`. `inductive T … deriving C₁, C₂` (and `structure`),
 -- `deriving instance C₁, C₂ for T₁, T₂` run a **deriver** for each (class, type) pair:
 -- the class's deriver is looked up in a table (as the host's `CommandState.derivers`
@@ -12153,15 +12213,7 @@ def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
             | .true => instanceCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.axiom" with
           | .true => axiomCmd gs0 stx
-          | .false => match strEq (kindOf stx) "command.attrDefaultInstance" with
-            -- (default_instance) The GRAMMAR gives `attribute [default_instance] f` its own command
-            -- kind, so it never reaches `attrStep`'s name switch — and it had no case here at all,
-            -- which is why `lib/Prelude.wiz`'s five lines were `unsupported command` and discarded
-            -- with the module's output.
-            | .true => (match kid stx 5 with
-                | .ident f => .mk "" (Globals.markDefaultInst gs0 f)
-                | _ => errStep gs0 "attribute [default_instance] needs an instance name")
-            | .false => match strEq (kindOf stx) "command.extern" with
+          | .false => match strEq (kindOf stx) "command.extern" with
             -- (to the checker, a foreign function is an axiom)
             | .true => externCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.foreignType" with
