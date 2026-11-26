@@ -12803,21 +12803,30 @@ def modDirOf (path : String) : String :=
 -- `lib` alone was wrong, because a program run from another directory (a test harness in
 -- `/tmp`) then looks for `/tmp/lib` and finds nothing — which is exactly what a program
 -- with no `-I` root and no embedded prelude did.
+-- the first candidate that has a `Prelude.wiz` (`none` when none does)
+partial def firstLib : List String → IO (List String)
+  | .nil => IO.pure .nil
+  | .cons d ds => IO.bind (pathExists (String.append d "/Prelude.wiz")) (fun ok =>
+    match ok with
+    | .true => IO.pure (.cons d .nil)
+    | .false => firstLib ds)
+
 def modLibFallbacks : IO (List String) := do
   exe ← IO.exePath;
-  let d1 := modDirOf exe;
-  let d2 := modDirOf d1;
-  let d3 := modDirOf d2;
-  let d4 := modDirOf d3;
-  let guess := String.append d4 "/lib";
+  -- Try `lib` at each ancestor rather than assuming a fixed depth: the same frontend is
+  -- built into `<checkout>/.lake/build/bin/` (four levels up) and `<checkout>/.grail/bin/`
+  -- (two levels up), and a Nix install is `<store>/bin/` (one). Assuming one depth put the
+  -- guess above the checkout and the loader found nothing.
+  let c1 := modDirOf exe;
+  let c2 := modDirOf c1;
+  let c3 := modDirOf c2;
+  let c4 := modDirOf c3;
+  let candidates := .cons (String.append c1 "/lib") (.cons (String.append c2 "/lib")
+    (.cons (String.append c3 "/lib") (.cons (String.append c4 "/lib") .nil)));
   -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
   -- question about a path, not about its contents
-  found ← pathExists (String.append guess "/Prelude.wiz");
-  IO.pure (List.append
-    (match found with
-      | .true => .cons guess .nil
-      | .false => .nil)
-    (.cons "lib" (.cons "/usr/share/wiz" .nil)))
+  found ← firstLib candidates;
+  IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
 
 -- `name.wiz` and `lib/name.wiz` under `dir`
 def modLibPaths (dir name : String) : List String :=
