@@ -199,22 +199,21 @@ def testRunnerGroup : Group where
         -- `IO.appPath` = the `tests` binary, and `tests --grail-job …` dies instantly.
         let self : System.FilePath := ".lake/build/bin/grail"
         unless ← self.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
-        -- `skipMissing`, not a red: a supervisor built from a *different* revision does not
-        -- speak the job protocol (`--grail-job`), answers with its usage text and the jobs
+        -- `skipMissing`, not a red: a supervisor that does not speak the job protocol
+        -- (`--grail-job`, the first argument) answers with its **usage** text and the jobs
         -- never run — which is what CI's `obj tests/slow.wiz: no such file …/main.c` was
-        -- (run 45611948102). The revision is in `--version`, and `tests` knows the line its
-        -- own build would print, so an out-of-date supervisor is named instead of blamed on
-        -- the flag. (`WIZ_DEBUG_CHECKKEY` was proposed for this and is withdrawn: the key's
-        -- components are not what decides whether the jobs run.)
-        let supVersion ← try
+        -- (run 45611948102). Probe it directly: a malformed job must reach `jobMain`, whose
+        -- answer is `bad job …`; the usage text means the binary does not know the flag.
+        -- (The version line cannot tell builds apart: `revision?` is empty in a checkout, so
+        -- both binaries print the same `0.1.0-dev`. `WIZ_DEBUG_CHECKKEY` is withdrawn for
+        -- the same reason the key is irrelevant here: the protocol is the question.)
+        let speaks ← try
             let p ← IO.FS.realPath self
-            let v ← IO.Process.output { cmd := p.toString, args := #["--version"] }
-            pure (some v.stdout.trimAsciiEnd.toString)
-          catch _ => pure none
-        let mine ← Wiz.versionLine "grail"
-        if let some v := supVersion then
-          unless v == mine do
-            skipMissing s!"the supervisor is not this build: {self} prints `{v}`, this tree `{mine}`"
+            let v ← IO.Process.output { cmd := p.toString, args := #["--grail-job", "probe"] }
+            pure ((v.stdout ++ v.stderr).splitOn "bad job").length > 1
+          catch _ => pure false
+        unless speaks do
+          skipMissing s!"the supervisor {self} does not speak `--grail-job` (its answer is not `bad job …`)"
         let ok ← Grail.cliMain ["-C", dir.toString, "--test-timeout", "900", "test"] (some self)
         -- Every job of the inner run is spawned as `<supervisor> --grail-job …`, and `self` is a
         -- RELATIVE path resolved against this process's working directory. When the control run
