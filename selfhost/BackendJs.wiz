@@ -115,11 +115,14 @@ def jsEx (ar : List (String × Nat)) : IREx → String
   | .reset x => "wizReset(" +++ jv x +++ ")"
   | .reuse tok tag args => "wizReuse(" +++ jv tok +++ ", " +++ Nat.toString tag +++ ", [" +++ jsVars args +++ "])"
 
+def jsJoin (j : Nat) : String := "j" +++ Nat.toString j
+
 mutual
 
 partial def jsBody (ar : List (String × Nat)) : IRB → String
   | .vdecl x e b => "let " +++ jv x +++ " = " +++ jsEx ar e +++ ";\n" +++ jsBody ar b
-  | .case x alts => "switch (wizTag(" +++ jv x +++ ")) {\n" +++ jsCases ar alts 0 +++ "}\n"
+  | .case x alts => "switch (wizTag(" +++ jv x +++ ")) {\n" +++ jsCases ar alts 0 +++
+      "default: throw new Error('wiz: no case for tag ' + wizTag(" +++ jv x +++ "));\n}\n"
   | .ret x => "return " +++ jv x +++ ";\n"
   | .jdecl j ps body k =>
     -- (the C backend's `goto`: a join point becomes a function plus a driver loop, so a jump
@@ -140,8 +143,6 @@ partial def jsCases (ar : List (String × Nat)) : IRBs → Nat → String
   | .cons b rest, i => "case " +++ Nat.toString i +++ ": {\n" +++ jsBody ar b +++ "}\n" +++ jsCases ar rest (i + 1)
 
 end
-
-def jsJoin (j : Nat) : String := "j" +++ Nat.toString j
 
 def jsDecl (ar : List (String × Nat)) : IRDecl → String
   | .mk n ps b => "function " +++ jsName n +++ "(" +++ jsParams ps +++ ") {\n" +++ jsBody ar b +++ "}\n"
