@@ -12829,8 +12829,13 @@ def modLibFallbacks : IO (List String) := do
   let c2 := modDirOf c1;
   let c3 := modDirOf c2;
   let c4 := modDirOf c3;
-  let candidates := .cons (String.append c1 "/lib") (.cons (String.append c2 "/lib")
-    (.cons (String.append c3 "/lib") (.cons (String.append c4 "/lib") .nil)));
+  -- (gap A18) inside a `do` block there is no expected type for a bare constructor, so the
+  -- list is built with its type written out and its elements bound first
+  let l1 := String.append c1 "/lib";
+  let l2 := String.append c2 "/lib";
+  let l3 := String.append c3 "/lib";
+  let l4 := String.append c4 "/lib";
+  let candidates : List String := [l1, l2, l3, l4];
   -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
   -- question about a path, not about its contents
   found ← firstLib candidates;
