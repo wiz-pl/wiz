@@ -12610,10 +12610,13 @@ def modRunBody (r : Run) (name : String) (text : String) : Run :=
   -- the hand-threaded token list worked around an ordering problem that is not there — the
   -- only uses of `do` above the declaration are inside doc comments (`Prelude.wiz:641`,
   -- `:785`, both in ``` fences).
-  -- `Prelude` still needs its own lines discarded: it declares the ambient names and is not
-  -- part of the program's output. Only the *grammar* seeding is gone (the prelude declares
-  -- `doSeq` and `do` itself); the output rule is a different thing and stays.
-  let r' := match strEq name "Prelude" with
+  -- The LIBRARY's modules need their own lines discarded: they declare the ambient names and
+  -- are not part of the program's output. This used to name `Prelude` alone, because it was
+  -- the only module a program could reach by name; with the embedded prelude gone the program
+  -- imports `IO`/`Text`/`Std`/`Sys` like any other module, and the host prints nothing for
+  -- them either. `modLibOrder` is the list the loader already uses, so a sixth library module
+  -- cannot be forgotten here.
+  let r' := match elemStr name modLibOrder with
     | .true => match runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
         input cols 0 gs0 .nil with
       | .mk _ gs' cats' tokens' notes' => .mk (Run.out r) gs' cats' tokens' notes'
