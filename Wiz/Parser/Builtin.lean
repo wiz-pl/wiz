@@ -573,6 +573,13 @@ def tables : ParserTables :=
   -- fixed header (`importDescr`), parsed by `parseCommand` before the command category,
   -- and `def import := 1` is an error as before.
   let t := t.addTokens ["import"]
+  -- `do` and `←` are the same case as `import`: `lib/Prelude.wiz` declares them
+  -- (`declare_syntax_cat doSeq`, `syntax "do" doSeq`, `syntax (name := bind) ident "←" …`),
+  -- but `readToken` can only read a token that is ALREADY in the table — so the prelude's own
+  -- declarations cannot be read, and its `def`s that use `do` fail with `unknown identifier do`
+  -- (measured: deleting the selfhost's hand-written seed took `=selfhost` from 231/0 to 93/138).
+  -- The token has to come from the fixed table; only the *rules* belong in the prelude.
+  let t := t.addTokens ["do", "←"]
   ["term", "command", "level", "tactic"].foldl addMetaParsers t
 
 /-- The number of children a descriptor adds to its node, when that is fixed. -/
