@@ -240,7 +240,7 @@ def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
 -- in the goal's type. The occurrence test is syntactic; the kernel checks the resulting
 -- term at the end of the block, as it does for `change`.
 -- (`partial`: the recursion is under `tmMapChildren`, not on a field)
-partial def unfoldOne (gs : Globals) (n : String) (t : Tm) : Tm := match t with
+def unfoldOne (gs : Globals) (n : String) (t : Tm) : Tm := match t with
   | .const m ps ls v _ => match strEq m n with
     | .true => substIfAny ps ls v
     | .false => t
@@ -330,7 +330,7 @@ def mapTmList (f : Tm → Tm) : List Tm → List Tm
 def extEnv (d : Nat) (inc : Nat) (env : Env) : Env := match inc with
   | .zero => env
   | .succ k => .cons (fresh (d + k)) (extEnv d k env)
-partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := match t with
+def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := match t with
   -- the whole application at a time: `tmSpine` gives the head and every argument, so
   -- `f a` in `f a b` is never treated as an occurrence of its own
   | .app _ _ => match tmSpine t with
@@ -359,7 +359,7 @@ inductive Stripped where
   | none
 -- the host's `stripArgs`: take arguments from `args` where the rule is already applied and
 -- make a fresh metavariable otherwise, until the type is an equation
-partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List Tm)
+def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List Tm)
     (metas : List Tm) (pairs : List (Tm × Tm)) : Stripped := match fuel with
   | .zero => match ty with
     | .eq A a b => .ok A a b metas pairs es
@@ -398,7 +398,7 @@ def ruleTypeV (gs : Globals) (es : ES) (cx : Cx) (h : Tm) : RuleR :=
     | _ => .none
 -- (the host's `stripRule`) the same for a term that is not a constant: whnf the type,
 -- making a fresh metavariable per `∀` binder
-partial def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List Tm) : Stripped :=
+def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List Tm) : Stripped :=
   match fuel with
   | .zero => .none
   | .succ f => match whnf ty with
@@ -430,10 +430,10 @@ def isConValV : Val → Bool
   | _ => .false
 -- does the term mention any metavariable?
 mutual
-partial def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
+def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
   | .mk _ _ => .true
   | .none => anyMetaKids (tmKidsI t)
-partial def anyMetaKids : List (Nat × Tm) → Bool
+def anyMetaKids : List (Nat × Tm) → Bool
   | .nil => .false
   | .cons (inc, c) rest => match hasMetaTm c with
     | .true => .true
@@ -2787,13 +2787,13 @@ def baseName (n : String) : String := match n with
 
 -- the first leaf of the command's span tree whose source text is `name`
 mutual
-partial def spFindName (input : Array Nat) (name : String) : SpT → Option SpT
+def spFindName (input : Array Nat) (name : String) : SpT → Option SpT
   | .leaf s e => match strEq (String.mk (slice (Nat.sub e s) input s)) name with
     | .true => .some (.leaf s e)
     | .false => .none
   | .node _ _ _ ks => spFindList input name (spList ks)
   | .missing => .none
-partial def spFindList (input : Array Nat) (name : String) : List SpT → Option SpT
+def spFindList (input : Array Nat) (name : String) : List SpT → Option SpT
   | .nil => .none
   | .cons t rest => match spFindName input name t with
     | .some x => .some x

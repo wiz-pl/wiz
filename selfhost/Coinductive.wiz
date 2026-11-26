@@ -919,7 +919,7 @@ def tmOfKidsI (t : Tm) (ks : List Tm) : Tm := match t with
 -- occurrence selection `rewriteAt` transports with). The state is (was one replaced,
 -- occurrences so far).
 mutual
-partial def abstractOccAt (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
+def abstractOccAt (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
     (acc : Bool × Nat) : Tm × (Bool × Nat) :=
   match acc with
   | (found, i) => match tmEq t (shiftTm depth 0 a) with
@@ -929,7 +929,7 @@ partial def abstractOccAt (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
         | .true => (.var depth, (.true, i + 1))
         | .false => abstractOccKids a occ depth t (found, i + 1)
     | .false => abstractOccKids a occ depth t acc
-partial def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
+def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
     (acc : Bool × Nat) : Tm × (Bool × Nat) := match t with
   | .var j => (.var (match Nat.lt j depth with
       | .true => j
@@ -937,7 +937,7 @@ partial def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
   | t => match abstractOccList a occ depth (tmKidsI t) acc with
     -- the children mapped, the node rebuilt (the kids' order is `tmOfKidsI`'s)
     | (ks, acc2) => (tmOfKidsI t ks, acc2)
-partial def abstractOccList (a : Tm) (occ : Option Nat) (depth : Nat) : List (Nat × Tm) → (Bool × Nat) → List Tm × (Bool × Nat)
+def abstractOccList (a : Tm) (occ : Option Nat) (depth : Nat) : List (Nat × Tm) → (Bool × Nat) → List Tm × (Bool × Nat)
   | .nil, acc => (.nil, acc)
   | .cons (inc, c) rest, acc => match abstractOccAt a occ (depth + inc) c acc with
     | (c', acc1) => match abstractOccList a occ depth rest acc1 with

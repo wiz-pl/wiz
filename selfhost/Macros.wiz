@@ -34,7 +34,7 @@ def antiquotName (s : Syntax) : Option String := match s with
   | _ => .none
 -- the pattern matches a node structurally; `$x` binds a whole subtree
 mutual
-partial def matchPat (pat stx : Syntax) (acc : List MBind) : Option (List MBind) :=
+def matchPat (pat stx : Syntax) (acc : List MBind) : Option (List MBind) :=
   match antiquotName pat with
   | .some x => .some (.cons (.mk x stx) acc)
   | .none => match pat with
@@ -57,7 +57,7 @@ partial def matchPat (pat stx : Syntax) (acc : List MBind) : Option (List MBind)
       | .missing => .some acc
       | _ => .none
     | _ => .none
-partial def matchPatArgs : List Syntax → List Syntax → List MBind → Option (List MBind)
+def matchPatArgs : List Syntax → List Syntax → List MBind → Option (List MBind)
   | .nil, .nil, acc => .some acc
   | .cons p ps, .cons s ss, acc => match matchPat p s acc with
     | .some acc1 => matchPatArgs ps ss acc1
@@ -76,7 +76,7 @@ def hasDot (s : String) : Bool := match s with
 def unscopedParent (k : String) : Bool := Bool.or (Bool.or (strEq k "term.dotIdent") (strEq k "term.field"))
   (Bool.or (strEq k "level.param") (strEq k "term.syntheticHole"))
 mutual
-partial def instTmpl (binds : List MBind) (vars : List String) (scope : Nat) (parent : String) (t : Syntax) : Syntax :=
+def instTmpl (binds : List MBind) (vars : List String) (scope : Nat) (parent : String) (t : Syntax) : Syntax :=
   match antiquotName t with
   | .some x => match lookupBind binds x with
     | .some v => v
@@ -99,7 +99,7 @@ partial def instTmpl (binds : List MBind) (vars : List String) (scope : Nat) (pa
         | .true => t
         | .false => .ident (scopeName n scope)
     | s => s
-partial def instTmplArgs (binds : List MBind) (vars : List String) (scope : Nat) (parent : String) : SyntaxF .false → SyntaxF .false
+def instTmplArgs (binds : List MBind) (vars : List String) (scope : Nat) (parent : String) : SyntaxF .false → SyntaxF .false
   | .nil => .nil
   | .cons s rest => .cons (instTmpl binds vars scope parent s) (instTmplArgs binds vars scope parent rest)
 end
@@ -227,7 +227,7 @@ partial def expandTop (notes : List Note) (fuel : Nat) (scope : Nat) (s : Syntax
 -- expand every node, outermost first; each node is rewritten to a fixed point, then its
 -- children are expanded (so a spliced argument is expanded like any other node)
 mutual
-partial def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
+def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
   match s with
   | .node k args => match expandTop notes 64 scope s with
     | .node k2 args2 =>
@@ -253,7 +253,7 @@ partial def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax 
                 | .false => s'
     | other => other
   | _ => s
-partial def expandNotesArgs (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
+def expandNotesArgs (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
   | .nil => .nil
   | .cons s rest => .cons (expandNotes notes scope s) (expandNotesArgs notes scope rest)
 end
@@ -413,7 +413,7 @@ inductive SRs where
   | ok (ps : List PD)
   | err (msg : String)
 mutual
-partial def stxToDescr (cats : List Cat) (s : Syntax) : SR :=
+def stxToDescr (cats : List Cat) (s : Syntax) : SR :=
   let k := kindOf s;
   match strEq k "stx.atom" with
   | .true => .ok (.atom (trimStr (strValue (kid s 0))))
@@ -465,14 +465,14 @@ partial def stxToDescr (cats : List Cat) (s : Syntax) : SR :=
                     | .ok p => .ok (.optional p)
                     | .err e => .err e
                   | .false => .err ("unexpected syntax item of kind " +++ k)
-partial def stxItems (cats : List Cat) : List Syntax → SRs
+def stxItems (cats : List Cat) : List Syntax → SRs
   | .nil => .ok .nil
   | .cons s rest => match stxToDescr cats s with
     | .err e => .err e
     | .ok p => match stxItems cats rest with
       | .err e => .err e
       | .ok ps => .ok (.cons p ps)
-partial def stxSep (cats : List Cat) (s : Syntax) (one1 : Bool) : SR :=
+def stxSep (cats : List Cat) (s : Syntax) (one1 : Bool) : SR :=
   match stxItems cats (kids (kid s 2)) with
   | .err e => .err e
   | .ok ps => match one1 with
@@ -1160,8 +1160,8 @@ def introNameV (taken : List String) (base : String) : String := introNameVGo ta
 -- built-in grammar is the one a printed term is guaranteed to parse with). A form that does
 -- not print back is `_`, as on the host.
 mutual
-partial def maxDepthAt (t : Tm) (d : Nat) : Nat := maxKidsAt d (tmKidsI t)
-partial def maxKidsAt (d : Nat) (ks : List (Nat × Tm)) : Nat := match ks with
+def maxDepthAt (t : Tm) (d : Nat) : Nat := maxKidsAt d (tmKidsI t)
+def maxKidsAt (d : Nat) (ks : List (Nat × Tm)) : Nat := match ks with
   | .nil => d
   | .cons (inc, c) rest => Nat.max (maxDepthAt c (d + inc)) (maxKidsAt d rest)
 end

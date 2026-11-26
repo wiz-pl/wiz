@@ -459,7 +459,7 @@ def sigLevel (stx : Syntax) : Option Lvl := match kids (kid stx 4) with
 -- level `k - 1` (`predLvl`) — `Lean`'s `predBound` — so `{A : Type} → A → A`, whose sort is
 -- 2, needs level 1, while `Nat → Nat`, whose sort is 1, needs level 0.
 mutual
-partial def sortOfSyn : Syntax → Lvl
+def sortOfSyn : Syntax → Lvl
   | s => match strEq (kindOf s) "term.type" with
     | .true => .lsucc (.lsucc (levelArgSyntax s (.lnum 0)))
     | .false => match strEq (kindOf s) "term.sort" with
@@ -473,11 +473,11 @@ partial def sortOfSyn : Syntax → Lvl
             | .false => match strEq (kindOf s) "term.paren" with
               | .true => sortOfSyn (kid s 1)
               | .false => .lnum 1
-partial def sortOfBinder : Syntax → Lvl
+def sortOfBinder : Syntax → Lvl
   | b => match binderType b with
     | .some t => sortOfSyn t
     | .none => .lnum 1
-partial def sortOfBinders : List Syntax → Lvl
+def sortOfBinders : List Syntax → Lvl
   | .nil => .lnum 0
   | .cons b rest => .lmax (sortOfBinder b) (sortOfBinders rest)
 end
