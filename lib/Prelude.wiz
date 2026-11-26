@@ -632,6 +632,11 @@ inductive Tac where
   -- (P0) the raw open goals, including the main goal a tactic has just solved: what
   -- `replaceMainGoal` replaces (so it does not drop the next goal)
   | getOpen (k : List Nat → Tac)
+  -- (elab list) "this syntax is not mine": a term elaborator registered for a kind the
+  -- `syntax` rule also covers declines, and the NEXT registration for the same kind is
+  -- tried (Lean's `unsupportedSyntaxException` in `elabUsingElabFnsAux`). Any other
+  -- failure stops the search; a declined attempt's state and messages are discarded.
+  | unsupported (msg : String)
 
 /-- The metaprogramming monad: requests to the elaborator (`Tac`) in
 continuation-passing style, so `bind` is just composition. Macros (`MacroM`) and
@@ -652,6 +657,11 @@ def TacticM.bind {A B : Type} (x : TacticM A) (f : A → TacticM B) : TacticM B 
 def TacticM.run (t : TacticM Unit) : Tac := t (fun _ => Tac.done)
 /-- Fail with the error message `msg` (caught by `TacticM.tryCatch`, `try`, `first`). -/
 def TacticM.fail {A : Type} (msg : String) : TacticM A := fun _ => Tac.fail msg
+/-- Decline: this tactic (or term elaborator) is not the one for this syntax, so the next
+registration for the same kind is tried. It reaches the elaborator as
+`unsupported-syntax`, the code only an elaborator *list* consults; `TacticM.fail` stops the
+search instead. What a declined attempt did is undone, as Lean's `s.restore` does. -/
+def TacticM.unsupportedSyntax {A : Type} (msg : String) : TacticM A := fun _ => Tac.unsupported msg
 /-- Show `msg` as an info message at the tactic. -/
 def TacticM.trace (msg : String) : TacticM Unit := fun k => Tac.trace msg (k ())
 /-- A fresh number, different from every earlier one (for fresh names in macros). -/

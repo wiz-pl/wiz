@@ -4240,6 +4240,11 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   if tag == TacTag.done then return st
   if tag == TacTag.result then throwAt info "a tactic may not return syntax"
   if tag == TacTag.fail then throwAt info (((fld 0).toString?).getD "tactic failed") ErrorCode.tacticFailed
+  -- (elab list) `unsupportedSyntax`: not this elaborator's syntax. Its own code, so the list
+  -- can tell this apart from a real failure — which stops the search, as Lean's does.
+  if tag == TacTag.unsupported then
+    throwAt info (((fld 0).toString?).getD "this syntax is not this elaborator's")
+      ErrorCode.unsupportedSyntax
   if tag == TacTag.trace then
     pushTrace info (((fld 0).toString?).getD "")
     return ← runTac code info st (fld 1)
@@ -4734,11 +4739,12 @@ partial def elabTermElabOne (ctx : LocalCtx R) (f : Name) (stx : Syntax) (expect
     | .error e => throwAt ctx.info s!"term_elab {f}: assign: {e}" ErrorCode.tacticFailed
   pure (some m)
 
-/-- Try each registered elaborator for the kind, in order. As
-`elabUsingElabFnsAux` (`Lean/Elab/Term/TermElabM.lean:1694-1730`) does: an elaborator that
-reports `unsupportedSyntax` falls through to the next, the state it touched discarded; any
-other error stops the search. When every registration has declined, the kind is reported as
-unimplemented — Lean's `"elaboration function for `{k}` has not been implemented"`. -/
+/-- Try each registered elaborator for the kind, in order. As `elabUsingElabFnsAux`
+(`Lean/Elab/Term/TermElabM.lean:1643-1690`) does: an elaborator that declines — Wiz's
+`TacticM.unsupportedSyntax`, Lean's `unsupportedSyntaxException` — falls through to the next,
+`s.restore`-style (the state and the messages of the attempt are discarded); any other error
+stops the search. When every registration has declined, the kind is reported as unimplemented
+— Lean's `"elaboration function for `{k}` has not been implemented"`. -/
 partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
     ElabM R (Option (Term R)) := do
   let fs := termElabsFor (← get).termElabs stx.kind

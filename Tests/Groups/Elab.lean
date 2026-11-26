@@ -275,6 +275,30 @@ def usesInferred (n : Nat) : Nat := inferred n
         let (e3, i3) ← run "import Demo\ndef t : Nat := τ\n#eval t"
         unless e3.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e3}")
         checkEq (repr i3).pretty (repr ["0"]).pretty },
+    { name := "term_elab: one kind holds a LIST of elaborators, newest first, and one may decline", run := fun _ => do
+        -- Lean's `termElabAttribute` is a `KeyedDeclsAttribute`: a list per node kind, and
+        -- `elabUsingElabFnsAux` tries them in order, restoring the state on `unsupportedSyntax`
+        -- only. Wiz kept ONE name per kind, so a second registration silently replaced the
+        -- first and there was no way to write a fallback.
+        let zero : String := "g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")"
+        let base : String := "import Prelude\nsyntax \"τ\" : term\nsyntax \"β\" : term\n" ++
+          "def old : TermElab := fun stx => do\n  " ++ zero ++ "\n" ++
+          "def fresh : TermElab := fun stx => do\n  TacticM.unsupportedSyntax \"fresh: not mine\"\n" ++
+          "def b1 : TermElab := fun stx => do\n  " ++ zero ++ "\n" ++
+          "def b2 : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n" ++
+          "  TacticM.assign g (Expr.const \"Bool.true\")"
+        -- (1) `old` survives the later registration for the SAME kind: with one slot per kind
+        -- it would be gone and `τ` unhandled. The declinature is what reaches it.
+        okLib (base ++ "\nattribute [term_elab term.τ] old\nattribute [term_elab term.τ] fresh\n" ++
+          "def t : Nat := τ\n#eval t") ["0"]
+        -- (2) the NEWEST registration is tried first: `b2` assigns a `Bool` where a `Nat` is
+        -- expected, so its failure is what the declaration reports
+        failsLib (base ++ "\nattribute [term_elab term.β] b1\nattribute [term_elab term.β] b2\n" ++
+          "def u : Nat := β") "type mismatch"
+        -- (3) a real failure is not a declinature: it stops the search rather than falling
+        -- through to `old` (which would have made `τ` elaborate), so the error is `b2`'s
+        failsLib (base ++ "\nattribute [term_elab term.τ] old\nattribute [term_elab term.τ] b2\n" ++
+          "def t : Nat := τ") "type mismatch" },
     { name := "term_elab: the handler's term is still checked against the expected type", run := fun _ =>
         failsLib ("import Prelude\nsyntax \"τ\" : term\n" ++
           "def tauElab : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")\n" ++
