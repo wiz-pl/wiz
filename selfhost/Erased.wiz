@@ -41,11 +41,11 @@ inductive ETm where
 inductive ETms where
   | nil
   | cons (t : ETm) (rest : ETms)
+end
 
 -- an erased definition: its name and body (`Erased.lean`'s `ErasedDef`)
 inductive Erased where
   | mk (name : String) (e : ETm)
-end
 
 -- ## λ-lifting (`Lower.lean`'s closure conversion)
 
@@ -169,7 +169,11 @@ end
 -- place, a closure `pap f fvs`"). At the `ETm` level the closure is `.app (.glob name) caps`, which
 -- `lowerE` already turns into a `fap`/`pap`, so the lowering's own `.lam` arm stays an error for
 -- anything this cannot lift.
-def liftArgs : List Nat → List ETm
+-- (the closure applies the lifted global to its captures: `eapps` folds the applications)
+def eapps : ETm → ETms → ETm
+  | f, .nil => f
+  | f, .cons a rest => eapps (.app f a) rest
+def liftArgs : List Nat → ETms
   | .nil => .nil
   | .cons j rest => .cons (.var j) (liftArgs rest)
 -- the lifted definition's parameters (its captures, then its own): `n` lambdas around a body
@@ -179,7 +183,8 @@ def addLams : Nat → ETm → ETm
   | .succ k, b => .lam (addLams k b)
 inductive LiftR where
   | mk (e : ETm) (k : Nat) (ds : List Erased)
-partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
+mutual
+def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
   | .lam body =>
     -- (the body first, so a nested `λ` inside it is already lifted and `etmFV` sees no `λ`s)
     match liftGo (owner +++ "_b") k ds body with
@@ -191,7 +196,7 @@ partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
       let nm := owner +++ "lam" +++ Nat.toString k1
       match etmSubst n caps 0 b with
       | .none => .mk (.lam b) k1 ds1
-      | .some b2 => .mk (.app (.glob nm) (liftArgs caps)) (Nat.add k1 1)
+      | .some b2 => .mk (eapps (.glob nm) (liftArgs caps)) (Nat.add k1 1)
           (.cons (.mk nm (addLams (Nat.add n 1) b2)) ds1)
   | .app f a => match liftGo owner k ds f with
     | .mk f1 k1 ds1 => match liftGo owner k1 ds1 a with
@@ -209,11 +214,13 @@ partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
   | .prim op as => match liftGoEs owner k ds as with
     | .mk as1 k1 ds1 => .mk (.prim op as1) k1 ds1
   | e => .mk e k ds
-partial def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftR
+def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftR
   | .nil => .mk .nil k ds
   | .cons e rest => match liftGo owner k ds e with
     | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 rest with
       | .mk rest1 k2 ds2 => .mk (.cons e1 rest1) k2 ds2
+end
+
 -- every global's body lifted, and the lifted declarations appended (they are reached from their
 -- `glob`s, so `lowerReachGo` finds them)
 partial def liftAllGo : List Erased → List Erased → Nat → List Erased
@@ -227,9 +234,6 @@ def etms1 (a : ETm) : ETms := .cons a .nil
 def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
 def etms4 (a b c d : ETm) : ETms := .cons a (.cons b (etms2 c d))
 def epair (a b : ETm) : ETm := .obj 0 (etms2 a b)
-def eapps : ETm → ETms → ETm
-  | f, .nil => f
-  | f, .cons a rest => eapps (.app f a) rest
 
 mutual
 def showE : ETm → String

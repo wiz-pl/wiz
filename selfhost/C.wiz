@@ -1974,7 +1974,7 @@ end
 partial def globNamesAll : List Erased → List String
   | .nil => .nil
   | .cons (.mk _ e) rest => etmGlobNames e (globNamesAll rest)
-partial def usedFFI (names : List String) (ffi : List Foreign) : List Foreign
+partial def usedFFI (names : List String) : List Foreign → List Foreign
   | .nil => .nil
   | .cons f rest => match f with
     -- (a native is the runtime's, under its Wiz name: `selfhost/rt.c`'s `NATIVE(...)` /
