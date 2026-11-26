@@ -1712,7 +1712,7 @@ partial def headIndex (all : Array Global) (i : Nat) (m : StrMap (List Nat)) : S
     | .none => m
     | .some h => StrMap.insert m (Str.ofString h) (.cons j (StrMap.findD m (Str.ofString h) .nil)))
 def WEnv.of (gs : Globals) : WEnv := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => .mk all (headIndex all (Array.size all) StrMap.empty)
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => .mk all (headIndex all (Array.size all) StrMap.empty)
 def WEnv.global (we : WEnv) (i : Nat) : Global := match we with
   | .mk all _ => Array.getD all i (.mk "?" .nil .star .star .star .nil .nil)
 def WEnv.cands (we : WEnv) (h : HeadArgs) : List Nat := match we with
@@ -2050,6 +2050,17 @@ def isNativeC (cname : String) : Bool := match "wiz_" with
     | .mk cs => match dropPrefix ps cs with
       | .some _ => .true
       | .none => .false
+-- `builtin key := name` (`lib/Prelude.wiz`: `builtin nat := Nat`, `nat.zero := Nat.zero`, …):
+-- recorded, not elaborated. Nothing is added to the environment — the name must exist — and
+-- what the key *means* is the trust ledger's `builtin` rows; this is the table the frontend
+-- reads back (`Globals.builtinOf`).
+def builtinCmd (gs : Globals) (stx : Syntax) : Step :=
+  let key := identOf' (kid stx 1)
+  let n := identOf' (kid stx 3)
+  match resolveNameV (Globals.scope gs) gs n with
+  | .ok i => .mk "" (Globals.addBuiltin gs key (globalNameOf gs i))
+  | _ => errStep gs (String.append "builtin: unknown identifier " n)
+
 def externCmd (gs : Globals) (stx : Syntax) : Step :=
   let name := match kid stx 3 with
     | .ident n => n
@@ -2059,8 +2070,8 @@ def externCmd (gs : Globals) (stx : Syntax) : Step :=
   match axiomCmd gs (mkNode "command.axiom" (.cons (.atom "axiom") (.cons (kid stx 3)
       (.cons (mkNull .nil) (.cons (mkNull .nil) (one (mkNull (.cons (.atom ":") (one (kid stx 5)))))))))) with
   | .mk line gs' => match gs' with
-    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Nat.beq (Array.size all) (match gs with
-      | .mk all0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => Array.size all0) with
+    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Nat.beq (Array.size all) (match gs with
+      | .mk all0 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => Array.size all0) with
       | .true => .mk line gs'
       | .false => match Array.getD all (Array.size all - 1) (.mk "?" .nil .star .star .star .nil .nil) with
         | .mk _ _ ty _ _ _ _ => match ffiSig (Globals.ffi gs) (isNativeC cname) ty with
@@ -2127,7 +2138,7 @@ def exportedAs (cname : String) : List Foreign → Bool
 def globalTyOf (gs : Globals) (f : String) : Option Tm := match Scope.lookup (Globals.scope gs) f with
   | .none => .none
   | .some i => match gs with
-    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
       | .mk _ _ ty _ _ _ _ => .some ty
 -- `export "c_name" f (: T)?` (stage 21o, as `command.export` in the Lean frontend)
 def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=

@@ -9,13 +9,13 @@ def Globals.addCoind (gs : Globals) (T : String) (info : IndInfo) : Globals :=
 def Globals.coind (gs : Globals) (T : String) : Option IndInfo :=
   Globals.ind gs (String.append "coinductive " T)
 def Globals.ffi : Globals → List Foreign
-  | .mk _ _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ => ffi
+  | .mk _ _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ bt => ffi
 def Globals.addFFI (gs : Globals) (f : Foreign) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => .mk all sc inds (.cons f ffi) cls ins hs p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds (.cons f ffi) cls ins hs p d np o a st t s l simps0 bt
 def Globals.headers : Globals → List Header
-  | .mk _ _ _ _ _ _ hs _ _ _ _ _ _ _ _ _ _ => hs
+  | .mk _ _ _ _ _ _ hs _ _ _ _ _ _ _ _ _ _ bt => hs
 def Globals.addHeader (gs : Globals) (name text : String) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => .mk all sc inds ffi cls ins (.cons (Header.mk name text) hs) p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins (.cons (Header.mk name text) hs) p d np o a st t s l simps0 bt
 def headerGo (name : String) : List Header → Option String
   | .nil => .none
   | .cons e rest => match strEq e.name name with
@@ -24,27 +24,27 @@ def headerGo (name : String) : List Header → Option String
 def Globals.header (gs : Globals) (name : String) : Option String :=
   headerGo name (Globals.headers gs)
 def Globals.withHeaders (gs : Globals) (hs : List Header) : Globals := match gs with
-  | .mk all sc inds ffi cls ins _ p d np o a st t s l simps0 => .mk all sc inds ffi cls ins hs p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins _ p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt
 -- (A10) the classes by name
 def Globals.class (gs : Globals) (T : String) : Option ClassInfo := match gs with
-  | .mk _ _ _ _ cls _ _ _ _ _ _ _ _ _ _ _ _ => match StrMap.findD cls (Str.ofString T) .none with
+  | .mk _ _ _ _ cls _ _ _ _ _ _ _ _ _ _ _ _ bt => match StrMap.findD cls (Str.ofString T) .none with
     | .some info => .some info
     | .none => .none
 def Globals.addClass (gs : Globals) (T : String) (info : ClassInfo) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => .mk all sc inds ffi (StrMap.insert cls (Str.ofString T) (.some info)) ins hs p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi (StrMap.insert cls (Str.ofString T) (.some info)) ins hs p d np o a st t s l simps0 bt
 -- (A11, D1) the deriver registered for a class (`deriving C` runs it), by class name:
 -- a built-in kind or a user declaration, never a bare name
 def Globals.deriver (gs : Globals) (C : String) : Option DeriverRef := match gs with
-  | .mk _ _ _ _ _ _ _ _ ders _ _ _ _ _ _ _ _ => match StrMap.findD ders (Str.ofString C) .none with
+  | .mk _ _ _ _ _ _ _ _ ders _ _ _ _ _ _ _ _ bt => match StrMap.findD ders (Str.ofString C) .none with
     | .some f => .some f
     | .none => .none
 def Globals.addDeriver (gs : Globals) (C : String) (r : DeriverRef) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => .mk all sc inds ffi cls ins hs p (StrMap.insert d (Str.ofString C) (.some r)) np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins hs p (StrMap.insert d (Str.ofString C) (.some r)) np o a st t s l simps0 bt
 -- (A10) the instances, the latest first
 def Globals.insts : Globals → List InstInfo
-  | .mk _ _ _ _ _ ins _ _ _ _ _ _ _ _ _ _ _ => ins
+  | .mk _ _ _ _ _ ins _ _ _ _ _ _ _ _ _ _ _ bt => ins
 def Globals.addInst (gs : Globals) (i : InstInfo) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => .mk all sc inds ffi cls (.cons i ins) hs p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls (.cons i ins) hs p d np o a st t s l simps0 bt
 -- (default_instance) `attribute [default_instance] f`: mark the instance `f`
 def markDefaultGo (n : String) : List InstInfo → List InstInfo
   | .nil => .nil
@@ -53,18 +53,18 @@ def markDefaultGo (n : String) : List InstInfo → List InstInfo
     | .false => .cons (.mk c nm p o .false) (markDefaultGo n rest)
 -- (extension points) `attribute [simp] f`: the lemma set `simp` rewrites with
 def Globals.addSimp (gs : Globals) (n : String) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l sp =>
-    .mk all sc inds ffi cls ins hs p d np o a st t s l (.cons n sp)
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l sp bt =>
+    .mk all sc inds ffi cls ins hs p d np o a st t s l (.cons n sp) bt
 def Globals.markDefaultInst (gs : Globals) (n : String) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 =>
-    .mk all sc inds ffi cls (markDefaultGo n ins) hs p d np o a st t s l simps0
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt =>
+    .mk all sc inds ffi cls (markDefaultGo n ins) hs p d np o a st t s l simps0 bt
 -- (A10) a global's parameter kinds replaced (a class's type former inserts its
 -- instance parameters at every use, as in Lean)
 def Globals.setMask (gs : Globals) (n : String) (m : List BKind) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 => match Scope.lookup sc n with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => match Scope.lookup sc n with
     | .none => gs
     | .some i => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
-      | .mk nm ps ty v iv _ ns => .mk (Array.set all (Array.size all - 1 - i) (.mk nm ps ty v iv m ns)) sc inds ffi cls ins hs p d np o a st t s l simps0
+      | .mk nm ps ty v iv _ ns => .mk (Array.set all (Array.size all - 1 - i) (.mk nm ps ty v iv m ns)) sc inds ffi cls ins hs p d np o a st t s l simps0 bt
 -- the instances of class `C`, the latest first
 def instsOf : String → List InstInfo → List InstInfo
   | _, .nil => .nil
@@ -73,13 +73,13 @@ def instsOf : String → List InstInfo → List InstInfo
     | .false => instsOf C rest
 -- the global at index `i` (the latest is `0`): a constant, or its value inlined
 def globalTm (inline : Bool) (gs : Globals) (i : Nat) : Tm := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk n _ ty v iv _ _ => match inline with
       | .true => iv
       | .false => .const n .nil .nil v ty
 -- the universe parameters a global declares (none at all before U1 for every definition)
 def globalParams (gs : Globals) (i : Nat) : List String := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk _ ps _ _ _ _ _ => ps
 -- a global's own parameters as levels (`fun u => .lparam u`, for a polymorphic global
 -- used where no level syntax is available)
@@ -91,11 +91,11 @@ def lparamLvls : List String → List Lvl
 def globalKeyOf (gs : Globals) (f : String) : String := match Scope.lookup (Globals.scope gs) f with
   | .none => f
   | .some i => match gs with
-    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
       | .mk k _ _ _ _ _ _ => k
 -- (13t) the kernel name at index `i` (the latest is `0`)
 def globalNameOf (gs : Globals) (i : Nat) : String := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk k _ _ _ _ _ _ => k
 -- (13t) a string's length (`lib/Prelude.wiz` has no `String.length`)
 def lenChars : List Char → Nat
@@ -115,7 +115,7 @@ partial def nameHasPrefix (all : Array Global) (i : Nat) (p : String) : Bool := 
   | .succ j => match Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk n _ _ _ _ _ _ => Bool.or (startsWithS p n) (nameHasPrefix all j p)
 def Globals.hasDeclUnder (gs : Globals) (n : String) : Bool := match gs with
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => nameHasPrefix all (Array.size all) (n +++ ".")
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => nameHasPrefix all (Array.size all) (n +++ ".")
 
 -- (13t) **Names in a namespace.** `x` as written denotes: a local binder, else (in
 -- `namespace Foo`) `Foo.x`, else the module's own `x`, else `M.x` for each `open M`; two
@@ -356,7 +356,7 @@ inductive Step where
 -- added may be in scope before it, or twice among them. One exception: a partial
 -- definition's signature (an axiom) is followed, once, by its body under the same name.
 def Globals.all : Globals → Array Global
-  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => all
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => all
 inductive Seen where
   | mk (name : String) (axiomOnly : Bool)
 def isAxiomTm : Tm → Bool

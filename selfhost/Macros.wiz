@@ -1724,7 +1724,11 @@ def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
             | .true => instanceCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.axiom" with
           | .true => axiomCmd gs0 stx
-          | .false => match strEq (kindOf stx) "command.extern" with
+          | .false => match strEq (kindOf stx) "command.builtin" with
+            -- `builtin key := name`: the registration numerals read (`Globals.builtinOf`);
+            -- nothing is declared, so the prelude's twenty lines are not errors
+            | .true => builtinCmd gs0 stx
+            | .false => match strEq (kindOf stx) "command.extern" with
             -- (to the checker, a foreign function is an axiom)
             | .true => externCmd gs0 stx
             | .false => match strEq (kindOf stx) "command.foreignType" with

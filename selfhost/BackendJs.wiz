@@ -160,7 +160,7 @@ inductive JSR where
 -- pasted at the top, as the host's `Js.program` does, so the module is self-contained. It
 -- exports `main` and runs it when Node executes the file directly (the host's `__wizIsCli`).
 def jsProgram (gs : Globals) : JSR := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ bt =>
     match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => .err m
     | .ok es0 =>

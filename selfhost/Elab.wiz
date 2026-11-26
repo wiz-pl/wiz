@@ -637,7 +637,25 @@ def projT (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) 
   projTGo gs es cx bt bty (splitDots f)
 -- a numeral `n`: `Nat.succ` applied `n` times to `Nat.zero` (stage 18f; there are no
 -- number literals in the kernel)
-def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match identHead gs es cx "Nat.zero" with
+-- (E-K) the registration a numeral needs: the `nat` type and its two constructors, from
+-- `builtin nat := Nat`, `nat.zero`, `nat.succ` (`Globals.builtinOf` — the prelude's own
+-- registrations, keyed by the keys the kernel's operations use). `none` when the module did
+-- not register them; numerals then fall back to the unary encoding.
+def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
+  match gs.builtinOf "nat", gs.builtinOf "nat.zero", gs.builtinOf "nat.succ" with
+  | .some tn, .some zn, .some sn =>
+    match identHead gs es cx tn, identHead gs es cx zn, identHead gs es cx sn with
+    | .ok ty _ _ _, .ok z _ _ _, .ok sc _ _ _ => .some (.mk ty z sc)
+    | _, _, _ => .none
+  | _, _, _ => .none
+
+def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match natBOf gs es cx with
+  -- (E-K) a literal: exact, and the registered operations compute on it natively
+  -- (`natLitTm`/`natRegistered` in `Kernel.wiz`). The kernel carries the registration in the
+  -- term (`NatB`), so no table is threaded into it.
+  | .some nb => .ok (natLitTm nb n) (natTyOf nb) es
+  | .none => numeralUnary gs es cx n
+def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match identHead gs es cx "Nat.zero" with
   | .ok z zty _ _ => match identHead gs es cx "Nat.succ" with
     | .ok sc _ _ _ => match identHead gs es cx "Nat.mul" with
       | .ok mul _ _ _ => .ok (binNat sc z mul n) zty es
