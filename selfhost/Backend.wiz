@@ -2441,7 +2441,7 @@ def callIntoWiz (rc : Bool) (f : String) (ps : List String) (r : String) (io : B
     | .nil => f
     | .cons _ _ => "apn(" +++ f +++ ", " +++ Nat.toString (lenL args) +++ ", (V[]){" +++ commaSep args +++ "})";
   let res := match io with
-    | .true => "V pr = " +++ call +++ "; V r = fld(fld(pr, 1), 0); " +++ (match rc with
+    | .true => "V pr = " +++ call +++ "; V r = fld(pr, 0); " +++ (match rc with
       | .true => "inc(r); dec(pr); "
       | .false => "")
     | .false => "V r = " +++ call +++ "; ";

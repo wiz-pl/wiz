@@ -425,7 +425,13 @@ static V boolv(int b) { return pair(BOX(b ? 1 : 0), BOX(0)); }
 static V flat3(V a, V b, V t) { V fs[3] = {a, b, t}; return mkobj(0, 3, fs); }
 static V flat4(V a, V b, V c, V t) { V fs[4] = {a, b, c, t}; return mkobj(0, 4, fs); }
 /* `Prod.mk a b`: the payload `(tag 0, (a, (b, ◾)))` */
-static V prodv(V a, V b) { return flat4(BOX(0), a, b, BOX(0)); }
+/* the `(value, world)` pair an IO native returns: a two-field object, the shape
+   the backend gives `(a, b)` (`mkobj(0, 2, …)`, e.g. `IO.pure`) and `IO.bind`
+   destructures with `fld(p, 0)` / `fld(p, 1)`. `flat4(BOX(0), a, b, BOX(0))` was
+   a four-field spine: `fld(p, 0)` read its sentinel (0) and `fld(p, 1)` a cursor,
+   so every value-returning native gave the program 0 and a bogus world (Unit
+   actions still looked fine: their value is 0 and the world is only threaded). */
+static V prodv(V a, V b) { return mkobj(0, 2, (V[]){a, b}); }
 static V nilv(void) {
 #ifdef WIZ_RC
   return nul(0);

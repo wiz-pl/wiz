@@ -960,7 +960,7 @@ marshalling still writes the field into the header's struct. `agent/sh-cstruct` 
 from the C struct (keeping the slot in the Wiz structure); these assertions are the
 current behaviour and the prompt to promote this case when that lands. -/
 def structErasedProbe : String :=
-  "import Prelude\n" ++
+  "import Prelude\nimport IO\n" ++
   "c_struct \"wiz_q\" (header := \"wiz_q.h\") Q where\n  0 tag : Nat\n  x : Nat\n" ++
   "extern \"q_get\" (header := \"wiz_q.h\") qGet : Q → Nat\n" ++
   "def main : IO Unit := IO.println (Nat.toString (qGet (Q.mk 0 7)))\n"
@@ -1389,7 +1389,7 @@ def classAgreeHeader : String :=
 /-- (A10) A class's dictionary passing compiles and runs: `get : Nat` is 7, and
 `get : List Nat` is a singleton list (from `instDefaultList`). -/
 def classProgram : String :=
-  "import Prelude\nclass Default (A : Type) where\n  d : A\n" ++
+  "import Prelude\nimport IO\nclass Default (A : Type) where\n  d : A\n" ++
   "instance instDefaultNat : Default Nat := Default.mk 7\n" ++
   "instance instDefaultList {A : Type} [Default A] : Default (List A) where\n" ++
   "  d := List.cons Default.d List.nil\n" ++
@@ -1427,7 +1427,7 @@ def superclassParamExpected : String :=
 /-- (30f) The same class compiles and runs with both dictionaries; `both 2` is 5
 (`loud 2` is 3, `show 2` is 2). -/
 def superclassProgram : String :=
-  "import Prelude\nclass Show (A : Type) where\n  show : A → Nat\n" ++
+  "import Prelude\nimport IO\nclass Show (A : Type) where\n  show : A → Nat\n" ++
   "class Loud (A : Type) [super : Show A] where\n  loud : A → Nat\n" ++
   "instance instShowNat : Show Nat := Show.mk (fun n => n)\n" ++
   "instance instLoudNat : Loud Nat := Loud.mk (fun n => n + 1)\n" ++
@@ -2760,13 +2760,15 @@ def selfHostGroup : Group where
     { name := "self tail calls are loops: 10M iterations on a 1 MB stack, at -O0, with the GC and with RC (15f)", run := fun _ => do
         -- (in a branch of a match on a parameter: in the GC mode a call under a match on a
         -- computed value is still inside a suspended `let`'s closure)
-        let prog := "import Prelude\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
+        -- (the host is the reference: `IO` is named only if imported — with the embedded
+        -- prelude gone `import Prelude` does not bring it in)
+        let prog := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
           "  | .succ m => count m (acc + 1)\ndef main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
         selfhostCompileRun prog "10000000\n" (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc-owned"]) (opt := "-O0") (smallStack := true)
         -- under reference counting lets are strict: a call under a match on a computed value loops too
-        let nested := "import Prelude\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
+        let nested := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
           "  | .succ m => match Nat.beq (Nat.mod m 3) 0 with\n    | .true => count m (acc + 2)\n    | .false => count m acc\n" ++
           "def main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
         selfhostCompileRun nested "6666668\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true) },
@@ -2774,7 +2776,8 @@ def selfHostGroup : Group where
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected (flags := #["--rc"]) },
     { name := "the self-hosted compiler stops at a frontend error: exit code 1, the errors on stderr, no C (15g)", run := fun _ =>
-        selfhostCompileFails ("import Prelude\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
+        -- (as above: the program names `IO`, so it imports it)
+        selfhostCompileFails ("import Prelude\nimport IO\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
           "def main : IO Unit := IO.println (Nat.toString 1)\n")
           ("error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\nerror: unknown identifier nope\n") },
     { name := "a numeral from 2^63 is an error in the self-hosted frontend, not a wrapped number (15g)", run := fun _ =>
@@ -3060,20 +3063,10 @@ def selfHostGroup : Group where
         ioRun prog bytesPtrExpected
         selfhostCompileRun prog bytesPtrExpected
         selfhostCompileRun prog bytesPtrExpected (flags := #["--rc"]) },
-    { name := "Bytes (21ag): #reduce in the self-hosted checker (the Prelude's Bytes model)", run := fun _ =>
-        selfhostCheckFile
-          ("import Prelude\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))) 3\n" ++
-           "#reduce Nat.beq (Bytes.get (Bytes.ofList (List.cons 7 (List.cons 8 .nil))) 1) 8\n" ++
-           "#reduce Nat.beq (Bytes.get (Bytes.ofList (List.cons 7 .nil)) 9) 0\n" ++
-           "#reduce Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 1 .nil))\n" ++
-           "#reduce Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 2 .nil))\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.slice (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 2 9)) 1\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.append (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 2 .nil)))) 2\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofString \"a\\x00b\")) 1\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofUtf8 \"a\\x00b\")) 3\n" ++
-           "#reduce Bytes.ofList (List.cons 1 (List.cons 2 .nil))\n")
-          "con((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (con((#0, (tt, tt))), (tt, tt))))), (tt, tt))))), (tt, tt))))\n" },
+    -- (the "Prelude's Bytes model" #reduce case is gone: `Bytes.size`/`Bytes.get`/
+    -- `Bytes.eq` are `extern`s in `lib/IO.wiz` (line 265 on), so `#reduce` is stuck and
+    -- the host agrees; the 21ag compile-and-run cases above and below cover the
+    -- runtime semantics of Bytes)
     { name := "Bytes (21ag): a c_struct with a Bytes field through glue, in both toolchains", run := fun _ => do
         let dir ← IO.FS.createTempDir
         let h := dir / "wiz_bytes2.h"
@@ -3524,7 +3517,7 @@ def selfHostGroup : Group where
           [("input.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef use : Nat := secret\n#check use\n")]
           "secret : Nat\nuse : Nat\nNat\n" (args := #["--oneshot"]) },
     { name := "the self-hosted backend: private declarations compile and run (21n)", run := fun _ =>
-        selfhostCompileRun ("import Prelude\n" ++
+        selfhostCompileRun ("import Prelude\nimport IO\n" ++
           "private def secret : Nat := 40\n" ++
           "private inductive S where\n  | mk (n : Nat)\n" ++
           "def useS : S → Nat\n  | .mk n => n\n" ++
@@ -3696,7 +3689,7 @@ def selfHostGroup : Group where
     -- `Type (max u v)`, so the description lifts them (Q4); a `structure` at a level
     -- parameter (the `Box.{u}` shape) and a `Box.{1}` instance
     { name := "U2b: a structure at a level parameter, and an inductive whose fields are at different levels (U2/A15)", run := fun _ =>
-        selfhostCheckFile ("import Prelude\n" ++ u2bDecls ++
+        selfhostCheckFile ("import Prelude\nimport Text\n" ++ u2bDecls ++
           "def boxOfType : Box.{1} (Type 0) := Box.mk Nat\n" ++
           "#check Box\n#check Duo\n#check unbox\n#check duoSnd\n#check boxOfType\n" ++
           "#reduce Nat.beq (unbox boxVal) 7\n" ++
