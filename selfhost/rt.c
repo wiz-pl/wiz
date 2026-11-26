@@ -926,6 +926,28 @@ NATIVE(Str_46_ofString, 1, return mkstr(cstr(a[0]));)
 NATIVE(Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free(s); return r;)
 #endif
 
+
+/* `lib/Std.wiz`'s `Str.empty` and `Str.append` externs. `Str` is the runtime's UTF-8
+   text (`mkstr`); the FFI hands both operands over (the wrapper passes the `V` through:
+   `Str` is a `w`-kind, not a C `char *`), so `append` consumes them. */
+static V wiz_str_empty(void) { return mkstr(""); }
+static V wiz_str_append(V a, V b) {
+  Str *x = (Str *)a, *y = (Str *)b;
+  size_t nx = x->len, ny = y->len;
+#ifndef WIZ_RC
+  Str *t = (Str *)GC_MALLOC_ATOMIC(sizeof(Str) + nx + ny + 1);
+#else
+  Str *t = (Str *)rt_alloc(sizeof(Str) + nx + ny + 1);
+#endif
+  t->h.rc = 1; t->h.tag = T_STR; t->h.size = 0; t->len = nx + ny;
+  memcpy(t->data, x->data, nx);
+  memcpy(t->data + nx, y->data, ny + 1);
+#ifdef WIZ_RC
+  dec(a); dec(b);
+#endif
+  return (V)t;
+}
+
 #ifndef WIZ_RC
 /* Arrays: persistent, Baker's trick. The newest version holds the vector; an older one
    is a difference from a newer one, and is made the holder again when it is used. */
