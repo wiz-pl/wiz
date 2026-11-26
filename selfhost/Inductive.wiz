@@ -1199,6 +1199,37 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
         | .none => .none
       | .false => .none
     | _ => unifyConv es cx a b
+  -- an applied inductive family is a `vmu`/`vnu` whose description and index contain the
+  -- metavariables (`Vec ?A 0` vs `Vec ?B Nat.zero`): a conversion check cannot solve them,
+  -- so unify the components. The index's numeral vs constructor (`0` vs `Nat.zero`) has no
+  -- metavariables to solve and falls back to the kernel's conversion at the family's index
+  -- type.
+  | .vmu l I D i s => match b with
+    | .vmu l' I' D' i' s' => match Bool.and (lvlEquiv l l') (sizeEq s s') with
+      | .true => match unify es cx I I' with
+        | .some es1 => match unify es1 cx D D' with
+          | .some es2 => match unify es2 cx i i' with
+            | .some es3 => .some es3
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
+              | .true => .some es2
+              | .false => .none
+          | .none => .none
+        | .none => .none
+      | .false => unifyConv es cx a b
+    | _ => unifyConv es cx a b
+  | .vnu l I D i s => match b with
+    | .vnu l' I' D' i' s' => match Bool.and (lvlEquiv l l') (sizeEq s s') with
+      | .true => match unify es cx I I' with
+        | .some es1 => match unify es1 cx D D' with
+          | .some es2 => match unify es2 cx i i' with
+            | .some es3 => .some es3
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
+              | .true => .some es2
+              | .false => .none
+          | .none => .none
+        | .none => .none
+      | .false => unifyConv es cx a b
+    | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match convHead (Cx.c cx) h h' with
       | .true => unifySpine es cx sp sp'

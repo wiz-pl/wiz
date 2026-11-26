@@ -991,7 +991,7 @@ marshalling still writes the field into the header's struct. `agent/sh-cstruct` 
 from the C struct (keeping the slot in the Wiz structure); these assertions are the
 current behaviour and the prompt to promote this case when that lands. -/
 def structErasedProbe : String :=
-  "import Prelude\n" ++
+  "import Prelude\nimport IO\n" ++
   "c_struct \"wiz_q\" (header := \"wiz_q.h\") Q where\n  0 tag : Nat\n  x : Nat\n" ++
   "extern \"q_get\" (header := \"wiz_q.h\") qGet : Q → Nat\n" ++
   "def main : IO Unit := IO.println (Nat.toString (qGet (Q.mk 0 7)))\n"
@@ -1420,7 +1420,7 @@ def classAgreeHeader : String :=
 /-- (A10) A class's dictionary passing compiles and runs: `get : Nat` is 7, and
 `get : List Nat` is a singleton list (from `instDefaultList`). -/
 def classProgram : String :=
-  "import Prelude\nclass Default (A : Type) where\n  d : A\n" ++
+  "import Prelude\nimport IO\nclass Default (A : Type) where\n  d : A\n" ++
   "instance instDefaultNat : Default Nat := Default.mk 7\n" ++
   "instance instDefaultList {A : Type} [Default A] : Default (List A) where\n" ++
   "  d := List.cons Default.d List.nil\n" ++
@@ -1458,7 +1458,7 @@ def superclassParamExpected : String :=
 /-- (30f) The same class compiles and runs with both dictionaries; `both 2` is 5
 (`loud 2` is 3, `show 2` is 2). -/
 def superclassProgram : String :=
-  "import Prelude\nclass Show (A : Type) where\n  show : A → Nat\n" ++
+  "import Prelude\nimport IO\nclass Show (A : Type) where\n  show : A → Nat\n" ++
   "class Loud (A : Type) [super : Show A] where\n  loud : A → Nat\n" ++
   "instance instShowNat : Show Nat := Show.mk (fun n => n)\n" ++
   "instance instLoudNat : Loud Nat := Loud.mk (fun n => n + 1)\n" ++
@@ -2748,7 +2748,7 @@ def selfHostGroup : Group where
           "leaf : Syntax\nkindOf : (x0 : Syntax) → String\ncon((#1, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nargCount : (x0 : Bool) → (x1 : (SyntaxF x0)) → Nat\ncon((#1, (tt, tt)))\nCat : U0\nfind : (x0 : (List Cat)) → (x1 : String) → (Option Cat)\nm : (StrMap Nat)\n" },
     { name := "function fields and catch-alls on mutual types, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Tm where\n  | lit (n : Nat)\n  | app (f : Tm) (a : Tm)\n  | many (ts : Tms)\ninductive Tms where\n  | nil\n  | cons (t : Tm) (ts : Tms)\nend\ndef litOr : Tm → Tm\n  | .lit n => .lit (n + 1)\n  | t => t\n#reduce litOr (.lit 1)\n#reduce litOr (.many .nil)\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\npartial def force : Val → Val\n  | .vlazy v => force (v ())\n  | v => v\ndef unwrap : Val → Val\n  | .vlazy v => v ()\n  | v => v\n#reduce unwrap (Val.vlazy (fun _ => Val.vnat 3))\ndef big (n : Nat) : Nat := Nat.max n 3\n#reduce Nat.beq (big 1) 3\n"
-          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
+          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (2, (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (3, (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "recursion through function fields, reordered parameters, big numerals, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vsuc (v : Val)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\ndef whnf : Val → Val\n  | .vlazy v => whnf (v ())\n  | v => v\ndef depth : Val → Nat\n  | .vsuc v => depth v + 1\n  | .vlazy v => depth (v ())\n  | _ => 0\n#reduce Nat.beq (depth (whnf (Val.vlazy (fun _ => Val.vlazy (fun _ => Val.vnat 3))))) 0\n#reduce Nat.beq (depth (Val.vsuc (Val.vlazy (fun _ => Val.vsuc (Val.vnat 0))))) 2\ndef apps : Nat → List Nat → Nat\n  | f, .nil => f\n  | f, .cons a rest => apps (f + a) rest\n#reduce Nat.beq (apps 1 (List.cons 2 (List.cons 3 .nil))) 6\ndef big : Nat := 100000\n#check big\ndef bigger : Nat := 1000000000\n#reduce Nat.beq (Nat.sub 1000 999) 1\n"
           "Val : U0\nBox : U0\nwhnf : (x0 : Val) → Val\ndepth : (x0 : Val) → Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\napps : (x0 : Nat) → (x1 : (List Nat)) → Nat\ncon((#1, (tt, tt)))\nbig : Nat\nNat\nbigger : Nat\ncon((#1, (tt, tt)))\n" },
@@ -2794,13 +2794,15 @@ def selfHostGroup : Group where
     { name := "self tail calls are loops: 10M iterations on a 1 MB stack, at -O0, with the GC and with RC (15f)", run := fun _ => do
         -- (in a branch of a match on a parameter: in the GC mode a call under a match on a
         -- computed value is still inside a suspended `let`'s closure)
-        let prog := "import Prelude\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
+        -- (the host is the reference: `IO` is named only if imported — with the embedded
+        -- prelude gone `import Prelude` does not bring it in)
+        let prog := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
           "  | .succ m => count m (acc + 1)\ndef main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
         selfhostCompileRun prog "10000000\n" (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true)
         selfhostCompileRun prog "10000000\n" (flags := #["--rc-owned"]) (opt := "-O0") (smallStack := true)
         -- under reference counting lets are strict: a call under a match on a computed value loops too
-        let nested := "import Prelude\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
+        let nested := "import Prelude\nimport IO\npartial def count (n acc : Nat) : Nat := match n with\n  | .zero => acc\n" ++
           "  | .succ m => match Nat.beq (Nat.mod m 3) 0 with\n    | .true => count m (acc + 2)\n    | .false => count m acc\n" ++
           "def main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
         selfhostCompileRun nested "6666668\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true) },
@@ -2808,7 +2810,8 @@ def selfHostGroup : Group where
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected (flags := #["--rc"]) },
     { name := "the self-hosted compiler stops at a frontend error: exit code 1, the errors on stderr, no C (15g)", run := fun _ =>
-        selfhostCompileFails ("import Prelude\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
+        -- (as above: the program names `IO`, so it imports it)
+        selfhostCompileFails ("import Prelude\nimport IO\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
           "def main : IO Unit := IO.println (Nat.toString 1)\n")
           ("error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\nerror: unknown identifier nope\n") },
     { name := "a numeral from 2^63 is an error in the self-hosted frontend, not a wrapped number (15g)", run := fun _ =>
