@@ -1114,7 +1114,8 @@ partial def reifyTm (d : Nat) (t : Tm) : Expr := match t with
 -- the hypotheses of a goal, innermost first (so `Expr.var j` is the `j`-th entry), each with
 -- its name: `scopeNames` is outermost-first and `TCtx.types` innermost-first, so the pairing
 -- reverses one of them (`goalShowHyps` in `Inductive.wiz` prints the same pairing).
-def hypsEx (names : List String) (types : List Val) (d : Nat) : Nat → List (String × Expr)
+-- (`partial`: the recursion is on a counter, not on a field — the same reason `reifyTm` is)
+partial def hypsEx (names : List String) (types : List Val) (d : Nat) : Nat → List (String × Expr)
   | j => match Nat.lt j d with
     | .false => .nil
     | .true => .cons (.mk (nthStr names (d - 1 - j))
