@@ -1091,6 +1091,18 @@ def bindR (r : STacR) (k : STacState → ES → STacR) : STacR := match r with
 elaborator's state and the continuation applied to the answer (`runMacroTac` grown to the tactic
 requests). One interpreter serves macros, derivers and tactics — the host's `runTac`, at the
 source level, because `Tac` is a Wiz inductive both implementations declare between them. -/
+-- the hypotheses of a goal, innermost first (so `Expr.var j` is the `j`-th entry), each with
+-- its name: `scopeNames` is outermost-first and `TCtx.types` innermost-first, so the pairing
+-- reverses one of them (`goalShowHyps` in `Inductive.wiz` prints the same pairing).
+def hypsEx (names : List String) (types : List Val) (d : Nat) : Nat → List (String × Expr)
+  | j => match Nat.lt j d with
+    | .false => .nil
+    | .true => .cons (.mk (nthStr names (d - 1 - j))
+        (reifyTm d (match nthVal types j with
+          | .some v => quote d v
+          | .none => .star)))
+      (hypsEx names types d (j + 1))
+
 -- (reflection) a kernel `Tm`, at `d` bound variables, as the prelude's `Expr`: the host's
 -- `reflect` (`Wiz/Elab/Tactic.lean`), for the forms `Expr` has constructors for. A form with
 -- no `Expr` constructor is `opaque 0` — lossy (two distinct forms compare equal in
@@ -1127,6 +1139,15 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .goalExpr g k => match STacState.getGoal st g with
     | .some gl => let d := Cx.lvl (TacGoal.cx gl);
       runTacAll gs es st (k (reifyTm d (TacGoal.tm gl)))
+    | .none => .err "no such goal"
+  | .ppGoal g k => match STacState.getGoal st g with
+    | .some gl => let cx := TacGoal.cx gl;
+      runTacAll gs es st (k (goalShowCtx (scopeNames (Cx.sc cx)) (Cx.c cx) (TacGoal.ty gl)))
+    | .none => .err "no such goal"
+  | .goalHyps g k => match STacState.getGoal st g with
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      runTacAll gs es st (k (hypsEx (scopeNames (Cx.sc cx)) (envToList (TCtx.types (Cx.c cx))) d 0))
     | .none => .err "no such goal"
   | .getGoals k => runTacAll gs es st (k (List.reverseOf (STacState.open st) .nil))
   | .getOpen k => runTacAll gs es st (k (STacState.open st))
