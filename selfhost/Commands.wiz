@@ -2363,7 +2363,7 @@ def hasImportCmd : List Syntax → Bool
     | .true => .true
     | .false => hasImportCmd rest
 -- an output line with an error (the structure's lines, one per declaration)
-def errStart (cs : List Char) : Bool := match dropPrefix (strChars "error") cs with
+def errStart (cs : List Char) : Bool := match dropPrefix (toChars "error") cs with
   | .some _ => .true
   | .none => .false
 def errLineAt : List Char → Bool
@@ -2371,7 +2371,7 @@ def errLineAt : List Char → Bool
   | .cons c cs => match Nat.beq (Char.code c) 10 with
     | .true => Bool.or (errStart cs) (errLineAt cs)
     | .false => errLineAt cs
-def hasErrLine (s : String) : Bool := Bool.or (errStart (strChars s)) (errLineAt (strChars s))
+def hasErrLine (s : String) : Bool := Bool.or (errStart (toChars s)) (errLineAt (toChars s))
 
 def partialCmd (gs : Globals) (defs : List Syntax) : Step := match hasImportCmd defs with
   | .true => errStep gs "`import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command"
