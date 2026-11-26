@@ -12824,6 +12824,16 @@ def modDirOf (path : String) : String :=
     | .mk l => l
   String.mk (modDirOfGo cs .nil .nil)
 
+-- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
+-- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
+-- already asks the file itself (`modLibTests` does the same), so this does too.
+partial def firstLib : List String → IO (List String)
+  | .nil => IO.pure .nil
+  | .cons d ds => IO.bind (IO.readFile (String.append d "/Prelude.wiz")) (fun t =>
+    match modEmpty t with
+    | .false => IO.pure (.cons d .nil)
+    | .true => firstLib ds)
+
 def modLibFallbacks : IO (List String) := do
   exe ← IO.exePath;
   -- Try `lib` at each ancestor rather than assuming a fixed depth: the same frontend is
