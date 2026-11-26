@@ -1,15 +1,16 @@
 import Prelude
 
 namespace __root__
--- The JavaScript backend. Two halves, as the C one has: `jsOf` prints one `ETm` (the IR that
--- `Backend.wiz` defines and `eraseGlobals`/`pushGlobals` produce), and `jsProgram` walks the
+-- The JavaScript backend. Two halves, as the C one has: `jsOf` prints one `ETm` (the IR
+-- `Backend.wiz` defines; `eraseGlobals`/`pushGlobals` produce it), and `jsProgram` walks the
 -- erased globals into a module and calls `main`.
 --
--- Calling convention: everything is curried — `ETm.app f a` is `f(a)`, and a global is a
--- function of one argument returning a function (`jsOf`'s `.lam`). That is the straightforward
--- encoding; the C backend additionally lifts lambdas into n-ary functions (its `arities`), which
--- is an optimisation this backend does not do yet, and the reason a JS program here allocates a
--- closure per partial application.
+-- The ARITY machinery is shared with the C backend, not reimplemented: `lamsOf` (how many `λ`s a
+-- global is), `arities` (name → that count, over the erased program) and `ffiArities` (the same for
+-- foreign functions) are pure functions over `ETm`/`List Erased`/`List Foreign`, so a global is
+-- emitted as an `n`-ary function and a call of exactly `n` arguments is a direct call. Anything
+-- shorter is a partial application and falls back to the curried shape below — which is correct
+-- for any arity, so the two paths cannot disagree about a call's meaning.
 --
 -- Values mirror the C runtime's objects: a Nat is a number, a String a string, an object is an
 -- array whose element 0 is the tag — `proj i` is `x[i + 1]`, `case` dispatches on `x[0]`, and
@@ -17,39 +18,89 @@ namespace __root__
 --
 -- Binders are named by depth: the binder introduced at depth `d` is `x<d>`, so `.var i` at depth
 -- `d` is `x<d - 1 - i>`.
+def jsArity (ar : StrMap Nat) (n : String) : Nat :=
+  match StrMap.find? ar (Str.ofString n) with
+  | .some k => match Nat.beq k 0 with
+    | .true => 1
+    | .false => k
+  | .none => 1
+partial def jsSpine : ETm → ETm × List ETm
+  | .app f a => match jsSpine f with
+    | .mk h as => .mk h (List.append as (.cons a .nil))
+  | e => .mk e .nil
+-- A call of the `k`-ary global `n`, with `as` arguments, in the three shapes that matter:
+-- `k` arguments are a direct call; FEWER build the partial application as ONE closure over the
+-- arguments given (`RT.pap` — Lean's `pap` node: one object holding the arguments and the arity
+-- left), rather than `m` nested `function (x) { … }`s; MORE call directly and apply the rest to
+-- the result.
+def jsSplitAt : Nat → List ETm → List ETm × List ETm
+  | _, .nil => .mk .nil .nil
+  | .zero, as => .mk .nil as
+  | .succ k, .cons a rest => match jsSplitAt k rest with
+    | .mk x y => .mk (.cons a x) y
+partial def jsArgList (ar : StrMap Nat) (d : Nat) (as : List ETm) : String := match as with
+  | .nil => ""
+  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf ar d a +++ jsArgList ar d rest
+partial def jsApplies (ar : StrMap Nat) (d : Nat) (base : String) (as : List ETm) : String := match as with
+  | .nil => base
+  | .cons a rest => jsApplies ar d (base +++ "(" +++ jsOf ar d a +++ ")") rest
+def jsGlobalCall (ar : StrMap Nat) (d : Nat) (n : String) (k : Nat) (as : List ETm) : String :=
+  match jsSplitAt k as with
+  | .mk given rest => match rest with
+    | .nil => match Nat.beq (List.length given) k with
+      | .true => "$" +++ n +++ "(" +++ jsArgList ar d given +++ ")"
+      -- fewer: ONE closure, holding what was given; `RT.pap(f, args)` returns `(…more) => f(…args, …more)`
+      | .false => "RT.pap($" +++ n +++ ", [" +++ jsArgList ar d given +++ "])"
+    | _ => jsApplies ar d ("$" +++ n +++ "(" +++ jsArgList ar d given +++ ")") rest
 def jsVar (i d : Nat) : String := "x" +++ Nat.toString (d - 1 - i)
-partial def jsOf (d : Nat) (e : ETm) : String := match e with
+partial def jsOf (ar : StrMap Nat) (d : Nat) (e : ETm) : String := match e with
   | .erased => "null"
   | .var i => jsVar i d
   | .glob n => "$" +++ n
-  | .lam body => "(function (x" +++ Nat.toString d +++ ") { return " +++ jsOf (d + 1) body +++ "; })"
-  | .app f a => jsOf d f +++ "(" +++ jsOf d a +++ ")"
-  | .letE v b => "(function () { var x" +++ Nat.toString d +++ " = " +++ jsOf d v
-      +++ "; return " +++ jsOf (d + 1) b +++ "; })()"
-  | .obj tag fields => "[" +++ Nat.toString tag +++ jsFields d fields
-  | .proj i t => "(" +++ jsOf d t +++ ")[" +++ Nat.toString (i + 1) +++ "]"
-  | .case scrut brs => "RT.caseBranch(" +++ jsOf d scrut +++ ", [" +++ jsBranches d brs 0 +++ "])"
+  | .lam body => "(function (x" +++ Nat.toString d +++ ") { return " +++ jsOf ar (d + 1) body +++ "; })"
+  | .app _ _ => match jsSpine e with
+    | .mk (.glob n) as => jsGlobalCall ar d n (jsArity ar n) as
+    | .mk f as => jsOf ar d f +++ "(" +++ jsArgs ar d as
+  | .letE v b => "(function () { var x" +++ Nat.toString d +++ " = " +++ jsOf ar d v
+      +++ "; return " +++ jsOf ar (d + 1) b +++ "; })()"
+  | .obj tag fields => "[" +++ Nat.toString tag +++ jsFields ar d fields
+  | .proj i t => "(" +++ jsOf ar d t +++ ")[" +++ Nat.toString (i + 1) +++ "]"
+  | .case scrut brs => "RT.caseBranch(" +++ jsOf ar d scrut +++ ", [" +++ jsBranches ar d brs 0 +++ "])"
   | .nat n => Nat.toString n
-  | .prim op args => "RT." +++ op +++ "(" +++ jsArgs d args
-partial def jsFields (d : Nat) : ETms → String
+  | .prim op args => "RT." +++ op +++ "(" +++ jsArgs ar d args
+partial def jsFields (ar : StrMap Nat) (d : Nat) : ETms → String
   | .nil => "]"
-  | .cons a rest => ", " +++ jsOf d a +++ jsFields d rest
-partial def jsArgs (d : Nat) : ETms → String
+  | .cons a rest => ", " +++ jsOf ar d a +++ jsFields ar d rest
+partial def jsArgs (ar : StrMap Nat) (d : Nat) : List ETm → String
   | .nil => ")"
-  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf d a +++ jsArgs d rest
-partial def jsBranches (d : Nat) : ETms → Nat → String
+  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf ar d a +++ jsArgs ar d rest
+partial def jsBranches (ar : StrMap Nat) (d : Nat) : ETms → Nat → String
   | .nil, _ => ""
-  | .cons b rest, i => "(_ => " +++ jsOf d b +++ ")" +++
-      (match i with | .zero => "" | _ => ", ") +++ jsBranches d rest (i + 1)
--- One `function $<name>(x0) { return <body>; }` per erased global, then `main`.
-partial def jsGlobals : List Erased → String
+  | .cons b rest, i => "(_ => " +++ jsOf ar d b +++ ")"
+      +++ (match i with | .zero => "" | _ => ", ") +++ jsBranches ar d rest (i + 1)
+-- the parameters of an `n`-ary global: `(x0, x1, …)`
+partial def jsParamsGo (k i : Nat) : String := match Nat.beq i k with
+  | .true => ""
+  | .false => (match i with | .zero => "" | _ => ", ") +++ "x" +++ Nat.toString i +++ jsParamsGo k (i + 1)
+def jsParams (k : Nat) : String := match k with
+  | .zero => "()"
+  | _ => "(" +++ jsParamsGo k 0 +++ ")"
+def jsUnlam : Nat → ETm → ETm
+  | .zero, e => e
+  | .succ j, .lam b => jsUnlam j b
+  | _, e => e
+def jsGlobals (ar : StrMap Nat) : List Erased → String
   | .nil => ""
   | .cons (.mk n e) rest =>
-    "function $" +++ n +++ "(x0) { return " +++ jsOf 1 e +++ "; }\n" +++ jsGlobals rest
+    let k := lamsOf e;
+    "function $" +++ n +++ jsParams k +++ " { return " +++ jsOf ar k (jsUnlam k e) +++ "; }\n"
+      +++ jsGlobals ar rest
 def jsProgram (gs : Globals) : String := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => "// error: " +++ m +++ "\n"
-    | .ok es => jsGlobals (pushGlobals es) +++
-        "RT.run($main(), globalThis);\n"
+    | .ok es0 =>
+      let es := pushGlobals es0;
+      jsGlobals (arities (ffiArities StrMap.empty ffi) es) es
+        +++ "RT.run($main(), globalThis);\n"
 end
