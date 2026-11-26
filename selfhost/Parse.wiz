@@ -520,10 +520,20 @@ def addTrailingTo (cat : String) (t : Trailing) : List Cat → List Cat
   | .cons (.mk n ls ts) rest => match strEq n cat with
     | .true => .cons (.mk n ls (List.append ts (.cons t .nil))) rest
     | .false => .cons (.mk n ls ts) (addTrailingTo cat t rest)
+-- replace any rule of the same KIND rather than appending beside it: `Tables.wiz` already
+-- holds the Lean builtin rules, and 17 of them (`tactic.exact`, `tactic.simp`, …) are also
+-- declared by `lib/Prelude.wiz`. Appending gave the category two rules with one kind, and
+-- whichever happened to come first won — so the prelude's declaration could be shadowed by a
+-- stale copy without anything failing.
+def dropKindL (k : String) : List Leading → List Leading
+  | .nil => .nil
+  | .cons (.mk k' pr prio p) rest => match strEq k' k with
+    | .true => dropKindL k rest
+    | .false => .cons (.mk k' pr prio p) (dropKindL k rest)
 def addLeadingTo (cat : String) (l : Leading) : List Cat → List Cat
   | .nil => .nil
   | .cons (.mk n ls ts) rest => match strEq n cat with
-    | .true => .cons (.mk n (List.append ls (.cons l .nil)) ts) rest
+    | .true => .cons (.mk n (List.append (dropKindL (match l with | .mk k _ _ _ => k) ls) (.cons l .nil)) ts) rest
     | .false => .cons (.mk n ls ts) (addLeadingTo cat l rest)
 
 -- The surface forms the self-hosted frontend adds to the tables it is given: `if`, `!`,
