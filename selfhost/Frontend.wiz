@@ -4666,6 +4666,11 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes := match p with
             | .no => .err (missingMsg p)
 -- one pass over the problems: the ready ones are solved, the ones whose inputs are still
 -- metavariables are collected; `progress` says whether anything was solved in the pass
+-- put the deferred problems back (no `List.foldl`: that is `lib/List.wiz`, and this program is
+-- checked with `import Prelude` alone)
+def ES.readd (es : ES) : List PInst → ES
+  | .nil => es
+  | .cons p ps => ES.readd (ES.pinst es p) ps
 inductive PassR where
   | ok (es : ES) (waiting : List PInst) (progress : Bool)
   | err (msg : String)
@@ -4689,7 +4694,7 @@ partial def resolveAll (gs : Globals) (es : ES) (fuel : Nat) : InstRes := match 
       | .nil => .ok es'
       | .cons p _ => match pr with
         | .false => .err (stuckMsg p)
-        | .true => resolveAll gs (List.foldl ES.pinst es' waiting) f
+        | .true => resolveAll gs (ES.readd es' waiting) f
 
 -- (A9) named arguments `f a (x := e) b`. The kernel's `Tm`/`Val` carry no binder
 -- names, so a global keeps its parameters' names beside their binder kinds. A call
