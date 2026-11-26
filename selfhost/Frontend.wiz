@@ -10981,7 +10981,11 @@ def addSyntaxCmd (cats : List Cat) (tokens : List String) (cmd : Syntax) : Tab0 
             let kind := match nameOpt with
               | .ident n => cat +++ "." +++ n
               | _ => mkKindName cats cat p;
-            match isTrailing with
+            -- (protected syntax, the host's rule in `Wiz/Parser/SyntaxCmd.lean`) the header is
+            -- parsed before any module is loaded, so a rule cannot take `import` away
+            match containsStr protectedKinds kind with
+            | .true => .mk cats tokens .nil (.some ("syntax: `" +++ kind +++ "` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"))
+            | .false => match isTrailing with
             | .true => let lp := match isNilS (kids (kid first 1)) with
                 | .true => 0
                 | .false => match precValue (kid (kid first 1) 1) with

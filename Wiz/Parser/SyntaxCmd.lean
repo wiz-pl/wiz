@@ -110,6 +110,17 @@ def addSyntax (tables : ParserTables) (cmd : Syntax) : Except String ParserTable
   let kind := match nameOpt.getArg 3 |>.getId? with
     | some n => cat ++ "." ++ n
     | none => mkKindName tables cat p
+  -- (protected syntax) a rule may not take away something the header needs before any module
+  -- is loaded. The KIND is refused outright; a TOKEN is refused only where the header
+  -- competes, i.e. as the first item of a `command` rule.
+  if tables.protectedKinds.contains kind then
+    throw s!"syntax: `{kind}` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"
+  if cat == "command" && !isTrailing then
+    match ps[0]?.map (fun d => d.tokens) with
+    | some toks =>
+      if let some bad := toks.find? (fun t => tables.protectedTokens.contains t) then
+        throw s!"syntax: `{bad}` is protected: it names the fixed header, parsed before any module is loaded, so a `command` rule cannot start with it"
+    | none => pure ()
   if isTrailing then
     let lhsOpt := first.getArg 1
     let lhsPrec ← if lhsOpt.isNone then pure 0 else precValue (lhsOpt.getArg 1)

@@ -233,6 +233,49 @@ def usesInferred (n : Nat) : Nat := inferred n
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["0 : Nat", "0 : Nat"]).pretty
           (repr (s.messages.toList.map (·.text))).pretty },
+    { name := "protected syntax: `import` cannot be taken by a `command` rule or kind", run := fun _ => do
+        -- The header is parsed before any module is loaded, so an importer must be readable
+        -- without already having elaborated its dependencies. A `command` rule that starts
+        -- with `import`, or one that names the `command.import` kind, would break that; the
+        -- mechanism is `ParserTables.protectedTokens`/`protectedKinds`, and `import` is its
+        -- first user (`Wiz/Parser/Builtin.lean`).
+        failsLib "import Prelude\nsyntax \"import\" ident : command\ndef t := 1" "is protected"
+        failsLib "import Prelude\nsyntax (name := import) \"foo\" : command\ndef t := 1" "is protected"
+        -- a rule that merely *mentions* the word elsewhere is not affected
+        ok ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
+    { name := "term_elab: `local attribute` is visible in its module and gone outside it", run := fun _ => do
+        -- Lean's `term_elab` extension is a `ScopedEnvExtension`, so a `local` registration
+        -- is visible only in the module that made it. Wiz refused `local` outright
+        -- (`only a no-op attribute can be local`), and `endModule` had no list to truncate.
+        let loader ← libLoader
+        let demo := "import Prelude" ++ "\n" ++
+          "syntax \"τ\" : term" ++ "\n" ++
+          "def tauElab : TermElab := fun stx => do" ++ "\n" ++
+          "  g ← TacticM.mainGoal;" ++ "\n" ++
+          "  TacticM.assign g (Expr.const \"Nat.zero\")" ++ "\n" ++
+          "attribute [term_elab term.τ] tauElab"
+        let loc := "import Demo" ++ "\n" ++
+          "syntax \"σ\" : term" ++ "\n" ++
+          "def sigElab : TermElab := fun stx => do" ++ "\n" ++
+          "  g ← TacticM.mainGoal;" ++ "\n" ++
+          "  TacticM.assign g (Expr.const \"Nat.succ Nat.zero\")" ++ "\n" ++
+          "local attribute [term_elab term.σ] sigElab" ++ "\n" ++
+          "def inside : Nat := σ"
+        let src := "import Loc\n#check inside\n"
+        let ld := fun m => if m == "Demo" then some demo else if m == "Loc" then some loc else loader m
+        let s := runFrontend (R := ZeroOneMany) src { loader := ld, trustedModule := Tests.libModule }
+        let errs := (s.messages.filter (·.severity == .error)).map (·.render src)
+        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+        -- and with the registration gone, the kind has no elaborator at all: the error
+        -- names the kind rather than silently falling back to another strategy
+        failsLib ("import Prelude" ++ "\n" ++
+          "syntax \"σ\" : term" ++ "\n" ++
+          "def sigElab : TermElab := fun stx => do" ++ "\n" ++
+          "  g ← TacticM.mainGoal;" ++ "\n" ++
+          "  TacticM.assign g (Expr.const \"Nat.succ Nat.zero\")" ++ "\n" ++
+          "local attribute [term_elab term.σ] sigElab" ++ "\n" ++
+          "end Test" ++ "\n" ++
+          "def after : Nat := σ") "elaboration function for" },
     { name := "term_elab: the handler's term is still checked against the expected type", run := fun _ =>
         failsLib ("import Prelude\nsyntax \"τ\" : term\n" ++
           "def tauElab : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")\n" ++

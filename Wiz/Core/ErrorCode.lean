@@ -37,6 +37,10 @@ def moduleErrors := "module-errors"
 def noSuchFile := "no-such-file"
 /-- an `import` after a declaration, or nested in a command (the header is fixed) -/
 def importOrder := "import-order"
+/-- (Lean's `unsupportedSyntaxException`) the syntax this kind names is **not** this
+elaborator's: try the next registered elaborator for the same kind. Any other error stops the
+search, as Lean's `elabUsingElabFnsAux` does (`Lean/Elab/Term/TermElabM.lean:1694-1730`). -/
+def unsupportedSyntax := "unsupported-syntax"
 /-- a `match` (or equations) that misses constructors -/
 def missingCase := "missing-case"
 /-- a copattern definition that misses an observation -/
@@ -108,7 +112,7 @@ def all : List String :=
    noSuchFile, importOrder,
    missingCase, missingCopattern, missingField, typeMismatch, notDefeq, wrongArgumentCount,
    unknownParameter, namedArgument, unsolvedHole, unsolvedLevel, cannotInfer, unsolvedGoals,
-   tacticFailed, typeExpected, binderMismatch, private_, duplicateDeclaration,
+   tacticFailed, typeExpected, binderMismatch, private_, duplicateDeclaration, unsupportedSyntax,
    duplicateHypothesis, duplicateConstructor, shadowedRecursive, notStructural, unknownSyntax, unknownClass,
    unknownDeclaration, simpLemmaNotEquation, simpLemmaConditional, quantity, kernelRejected, parseError]
 

@@ -572,6 +572,11 @@ def tables : ParserTables :=
   -- `import` is no longer a `command` rule, but it stays reserved: it is a keyword of the
   -- fixed header (`importDescr`), parsed by `parseCommand` before the command category,
   -- and `def import := 1` is an error as before.
+  -- `import` is PROTECTED, not merely reserved: the header is parsed before any module is
+  -- loaded, so a `syntax` rule claiming `import` (or the `command.import` kind) would make an
+  -- importer unreadable until its dependencies had been elaborated — exactly what the header
+  -- avoids. This is the generic mechanism, and `import` is its first user; `addSyntax`
+  -- enforces it (`Wiz/Parser/SyntaxCmd.lean`).
   let t := t.addTokens ["import"]
   -- `do` and `←` are the same case as `import`: `lib/Prelude.wiz` declares them
   -- (`declare_syntax_cat doSeq`, `syntax "do" doSeq`, `syntax (name := bind) ident "←" …`),
@@ -580,6 +585,9 @@ def tables : ParserTables :=
   -- (measured: deleting the selfhost's hand-written seed took `=selfhost` from 231/0 to 93/138).
   -- The token has to come from the fixed table; only the *rules* belong in the prelude.
   let t := t.addTokens ["do", "←"]
+  let t := { t with
+    protectedTokens := t.protectedTokens.push "import"
+    protectedKinds := t.protectedKinds.push "command.import" }
   ["term", "command", "level", "tactic"].foldl addMetaParsers t
 
 /-- The number of children a descriptor adds to its node, when that is fixed. -/

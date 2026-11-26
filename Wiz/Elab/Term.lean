@@ -4681,6 +4681,13 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   --| sorry
   --sol>
 
+/-- The registered term elaborators for `stx`'s kind, newest first. Lean keeps a LIST per
+syntax kind (`termElabAttribute.getEntries` is `table.findD key []`,
+`Lean/KeyedDeclsAttribute.lean`) and walks it in order; one registration per kind could not
+express a fallback, and a second `attribute [term_elab k]` silently replaced the first. -/
+partial def termElabsFor (l : List (Name × Name)) (k : Name) : List Name :=
+  l.filterMap fun (k', f) => if k' == k then some f else none
+
 /-- (B1) Run the term elaborator registered for `stx.kind` (`attribute [term_elab k] f`)
 against `expected`, if any: a goal whose hole is a fresh meta of `expected`, the handler
 `f stx : TacticM Unit`, then the end-of-block checks `elabBy` makes — every goal it leaves
@@ -4689,13 +4696,14 @@ the term is the goal's meta. The handler runs in the interpreter over the same `
 requests as a tactic (including `TacticM.exact`, which re-enters `check`), so it builds a
 term with `Expr`/`elabInfer`/`assign`, and it must not elaborate its own node again.
 
-A handler is a registration like `[tactic]`: it is not `local`, and `attribute` is not a
-cacheable command, so an importing module replays it rather than taking a cached
-declaration that was elaborated with a different table. -/
-partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
+A handler is a registration like `[tactic]`: `attribute` is not a cacheable command, so an
+importing module replays it rather than taking a cached declaration that was elaborated with a
+different table. It CAN be `local` — Lean's `term_elab` extension is a `ScopedEnvExtension`, so
+a `local` registration is visible only in its own module; `endModule` truncates `termElabs` by
+the positions `localTermElabs` records. -/
+partial def elabTermElabOne (ctx : LocalCtx R) (f : Name) (stx : Syntax) (expected : VTy R) :
     ElabM R (Option (Term R)) := do
   let s ← get
-  let some f := s.termElabs.lookup stx.kind | return none
   let code ← match s.compileCode ("TacticM.run" :: (s.tactics ++ s.termElabs).map (·.2)) with
     | .ok c => pure c
     | .error e => throwAt ctx.info s!"term_elab {f}: {e}"
@@ -4725,6 +4733,31 @@ partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
     | .ok ty => unifyAt gl.ctx stx gl.ty ty
     | .error e => throwAt ctx.info s!"term_elab {f}: assign: {e}" ErrorCode.tacticFailed
   pure (some m)
+
+/-- Try each registered elaborator for the kind, in order. As
+`elabUsingElabFnsAux` (`Lean/Elab/Term/TermElabM.lean:1694-1730`) does: an elaborator that
+reports `unsupportedSyntax` falls through to the next, the state it touched discarded; any
+other error stops the search. When every registration has declined, the kind is reported as
+unimplemented — Lean's `"elaboration function for `{k}` has not been implemented"`. -/
+partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
+    ElabM R (Option (Term R)) := do
+  let fs := termElabsFor (← get).termElabs stx.kind
+  if fs.isEmpty then return none
+  let rec go (rest : List Name) (last : Option String) : ElabM R (Option (Term R)) := do
+    match rest with
+    | [] =>
+      -- every registration declined: say so rather than returning `none`, which would read as
+      -- "no elaborator for this kind" and leave the caller searching the other strategies
+      throwAt ctx.info s!"elaboration function for `{stx.kind}` has not been implemented{"".append (match last with | some m => s!": {m}" | none => "")}" ErrorCode.unsupportedSyntax
+    | f :: more =>
+      let saved ← get
+      try elabTermElabOne ctx f stx expected
+      catch e =>
+        if e.code == ErrorCode.unsupportedSyntax then
+          set saved
+          go more (some e.msg)
+        else throw e
+  go fs none
 
 /-- `by tac₁; tac₂ …`: a hole of the expected type, filled by running the tactics. -/
 partial def elabBy (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do
