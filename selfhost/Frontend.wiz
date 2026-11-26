@@ -12840,6 +12840,10 @@ def modLibFallbacks : IO (List String) := do
   let candidates : List String := [l1, l2, l3, l4];
   -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
   -- question about a path, not about its contents
+  -- TEMPORARY diagnostic (removed once the loader works): print what the program thinks
+  -- its own path is, and the candidates derived from it.
+  IO.bind (IO.ePrintln (String.append "FELLBACK exe=" exe)) (fun _ => IO.pure .true);
+  IO.bind (IO.ePrintln (String.append "FELLBACK c2=" c2)) (fun _ => IO.pure .true);
   found ← firstLib candidates;
   IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
 
