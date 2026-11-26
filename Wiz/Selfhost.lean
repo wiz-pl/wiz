@@ -94,13 +94,22 @@ def libraryKinds (before after : ParserTables) : List Name := Id.run do
     match t.cats[n]? with
     | none => []
     | some c => c.trailing.toList.map ruleTextT
+  -- a kind the seed already has is never excluded: the exclusion is by kind, and a kind
+  -- can be shared between a seed rule and a library rule of another category. That is the
+  -- case for `antiquot`: the seed registers `$x`/`$x:term` for `term`/`command`/`level`/
+  -- `tactic` (`Builtin.parserTables`), while the library's `declare_syntax_cat doSeq`
+  -- adds `$x:doSeq` at load time — excluding the kind dropped the seed's antiquots too,
+  -- and `` `(term| do $e:term)`` then failed in the Prelude.
+  let seedKinds : List String :=
+    before.cats.toList.flatMap fun (_, c) =>
+      c.leading.toList.map (·.kind) ++ c.trailing.toList.map (·.kind)
   for (n, c) in after.cats.toList do
     let bl := leadOf before n
     let bt := trailOf before n
     for lp in c.leading.toList do
-      unless bl.contains (ruleTextL lp) do out := out ++ [lp.kind]
+      unless bl.contains (ruleTextL lp) || seedKinds.contains lp.kind do out := out ++ [lp.kind]
     for tp in c.trailing.toList do
-      unless bt.contains (ruleTextT tp) do out := out ++ [tp.kind]
+      unless bt.contains (ruleTextT tp) || seedKinds.contains tp.kind do out := out ++ [tp.kind]
   pure out
 
 def wizTables (t : ParserTables) (excluded : List Name := []) (pfx : String := "") : String := Id.run do
