@@ -244,38 +244,37 @@ def usesInferred (n : Nat) : Nat := inferred n
         -- a rule that merely *mentions* the word elsewhere is not affected
         ok ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
     { name := "term_elab: `local attribute` is visible in its module and gone outside it", run := fun _ => do
-        -- Lean's `term_elab` extension is a `ScopedEnvExtension`, so a `local` registration
-        -- is visible only in the module that made it. Wiz refused `local` outright
-        -- (`only a no-op attribute can be local`), and `endModule` had no list to truncate.
-        let loader ← libLoader
-        let demo := "import Prelude" ++ "\n" ++
-          "syntax \"τ\" : term" ++ "\n" ++
-          "def tauElab : TermElab := fun stx => do" ++ "\n" ++
-          "  g ← TacticM.mainGoal;" ++ "\n" ++
-          "  TacticM.assign g (Expr.const \"Nat.zero\")" ++ "\n" ++
-          "attribute [term_elab term.τ] tauElab"
-        let loc := "import Demo" ++ "\n" ++
-          "syntax \"σ\" : term" ++ "\n" ++
-          "def sigElab : TermElab := fun stx => do" ++ "\n" ++
-          "  g ← TacticM.mainGoal;" ++ "\n" ++
-          "  TacticM.assign g (Expr.const \"Nat.succ Nat.zero\")" ++ "\n" ++
-          "local attribute [term_elab term.σ] sigElab" ++ "\n" ++
-          "def inside : Nat := σ"
-        let src := "import Loc\n#check inside\n"
-        let ld := fun m => if m == "Demo" then some demo else if m == "Loc" then some loc else loader m
-        let s := runFrontend (R := ZeroOneMany) src { loader := ld, trustedModule := Tests.libModule }
-        let errs := (s.messages.filter (·.severity == .error)).map (·.render src)
-        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
-        -- and with the registration gone, the kind has no elaborator at all: the error
-        -- names the kind rather than silently falling back to another strategy
-        failsLib ("import Prelude" ++ "\n" ++
-          "syntax \"σ\" : term" ++ "\n" ++
-          "def sigElab : TermElab := fun stx => do" ++ "\n" ++
-          "  g ← TacticM.mainGoal;" ++ "\n" ++
-          "  TacticM.assign g (Expr.const \"Nat.succ Nat.zero\")" ++ "\n" ++
-          "local attribute [term_elab term.σ] sigElab" ++ "\n" ++
-          "end Test" ++ "\n" ++
-          "def after : Nat := σ") "elaboration function for" },
+        -- Lean's `term_elab` extension is a `ScopedEnvExtension`, so a `local` registration is
+        -- visible only in the module that made it. Wiz refused `local` outright ("only a no-op
+        -- attribute can be `local`"), and `endModule` had no list to truncate.
+        let body : String := "def h : TermElab := fun stx => do\n" ++
+          "  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")"
+        let demo := "import Prelude\nsyntax \"τ\" : term\n" ++ body ++
+          "\nattribute [term_elab term.τ] h"
+        let loc := "import Prelude\nsyntax \"σ\" : term\n" ++ body ++
+          "\nlocal attribute [term_elab term.σ] h\ndef inside : Nat := σ"
+        let run (src : String) : IO (List String × List String) := do
+          let base ← Tests.libLoader
+          let ld := fun m => if m == "Demo" then some demo
+                             else if m == "Loc" then some loc else base m
+          let s := runFrontend (R := ZeroOneMany) src { loader := ld, trustedModule := Tests.libModule }
+          pure ((s.messages.filter (·.severity == .error)).map (·.render src) |>.toList,
+                (s.messages.filter (·.severity != .error)).map (·.text) |>.toList)
+        -- the registration is legal in its own module, and the term elaborates there
+        let (e1, i1) ← run "import Loc\ndef t : Nat := σ\n#eval inside\n#eval t"
+        unless e1.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e1}")
+        checkEq (repr i1).pretty (repr ["0", "0"]).pretty
+        -- an importer keeps the syntax (`syntax` is not local) but not the registration
+        let (e2, _) ← run "import Loc\ndef after : Nat := σ"
+        unless e2.length == 1 do
+          throw (IO.userError s!"expected one error, got {e2.length}: {e2}")
+        unless (e2.head!.splitOn "the syntax term.σ has no meaning").length > 1 do
+          throw (IO.userError s!"wrong error: {e2.head!}")
+        -- contrast: a plain registration IS replayed by the importer, so the drop above is the
+        -- `local` and not the import mechanism
+        let (e3, i3) ← run "import Demo\ndef t : Nat := τ\n#eval t"
+        unless e3.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e3}")
+        checkEq (repr i3).pretty (repr ["0"]).pretty },
     { name := "term_elab: the handler's term is still checked against the expected type", run := fun _ =>
         failsLib ("import Prelude\nsyntax \"τ\" : term\n" ++
           "def tauElab : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")\n" ++
