@@ -1291,7 +1291,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .ok t es1 => let Tv := eval (TCtx.env (Cx.c cx)) t;
         match newMeta es1 cx Tv with
         | .mk m es2 => match STacState.addGoal st (TacGoal.mk cx Tv m) with
-          | .mk st1 id => runTacAll gs es2 st1 (k id)
+          | (st1, id) => runTacAll gs es2 st1 (k id)
   -- `Tactics.instantiate`: `body` with its head binder applied to `arg` — evaluated (the
   -- kernel's β) rather than substituted syntactically, so the result is already normal
   | .instantiate g body arg k => match STacState.getGoal st g with
@@ -1319,7 +1319,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .false => .err "rename: no such hypothesis"
       | .true => match STacState.addGoal st
           (TacGoal.mk (Cx.setLocal (TacGoal.cx gl) i x) (TacGoal.ty gl) (TacGoal.tm gl)) with
-        | .mk st1 id => runTacAll gs es st1 (k id)
+        | (st1, id) => runTacAll gs es st1 (k id)
   -- (`Tactics.unfold`) every application of the definition unfolded once, innermost first.
   -- The name is resolved as a term would be (opens and privacy included), and the term
   -- carries its own kernel name and value: a constructor, an axiom or an unknown name has
@@ -1376,7 +1376,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
               match newMeta es1 cx newTy with
               | .mk m es2 => match assignInto es2 st g (.coe newT goalT pf m) with
                 | .ok st1 es3 => match STacState.addGoal st1 (TacGoal.mk cx newTy m) with
-                  | .mk st2 id => runTacAll gs es3 st2 (k id)
+                  | (st2, id) => runTacAll gs es3 st2 (k id)
                 | .err mm => .err mm
                 | .abort mm => .abort mm
           | _ => .err "rewrite: not an equation between two terms"
@@ -1429,7 +1429,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                   match newMeta es3 cx newTy with
                   | .mk m es4 => match assignInto es4 st g (.coe newT goalT pf m) with
                     | .ok st1 es5 => match STacState.addGoal st1 (TacGoal.mk cx newTy m) with
-                      | .mk st2 id => runTacAll gs es5 st2 (k (.rewritten id (reifyTm d newT)))
+                      | (st2, id) => runTacAll gs es5 st2 (k (.rewritten id (reifyTm d newT)))
                     | .err mm => .err mm
                     | .abort mm => .abort mm
   -- (6j) `Tactics.byCases`: `e : Bool` splits into the two branches, each with its
@@ -1479,8 +1479,8 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                         let tyTv := eval (TCtx.env (Cx.c cxT)) (liftTm 1 0 goalT);
                         let tyFv := eval (TCtx.env (Cx.c cxF)) (liftTm 1 0 goalT);
                         match STacState.addGoal st1 (TacGoal.mk cxT tyTv mT) with
-                        | .mk st2 idT => match STacState.addGoal st2 (TacGoal.mk cxF tyFv mF) with
-                          | .mk st3 idF => runTacAll gs es9 st3 (k (.cons idT (.cons idF .nil)))
+                        | (st2, idT) => match STacState.addGoal st2 (TacGoal.mk cxF tyFv mF) with
+                          | (st3, idF) => runTacAll gs es9 st3 (k (.cons idT (.cons idF .nil)))
                       | .err mm => .err mm
                       | .abort mm => .abort mm
   -- (the host's `MacroM.getType`) a global's type as syntax: resolved as a term would be,

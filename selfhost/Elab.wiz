@@ -874,7 +874,10 @@ def isDefEqEx (gs : Globals) (es : ES) (cx : Cx) (a b : Expr) : Bool :=
   | .ok ta _ => match reflectExpr gs es cx b with
     | .err _ => .false
     | .ok tb _ => match infer (Cx.c cx) ta with
-      | .ok ty _ => conv (Cx.c cx) ty ta tb
+      | .ok ty _ =>
+        -- the kernel compares *values*: evaluate both sides in the goal's context
+        let env := TCtx.env (Cx.c cx);
+        conv (Cx.c cx) ty (eval env ta) (eval env tb)
       | .err _ => .false
 
 -- (E-K) a use of a registered number operation is the kernel's `natFn` (`natRegistered`):
