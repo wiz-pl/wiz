@@ -1140,6 +1140,13 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
     | .some gl => let d := Cx.lvl (TacGoal.cx gl);
       runTacAll gs es st (k (reifyTm d (TacGoal.tm gl)))
     | .none => .err "no such goal"
+  | .ppExpr g e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => runTacAll gs es1 st (k (show (scopeNames (Cx.sc cx)) d t))
   | .ppGoal g k => match STacState.getGoal st g with
     | .some gl => let cx := TacGoal.cx gl;
       runTacAll gs es st (k (goalShowCtx (scopeNames (Cx.sc cx)) (Cx.c cx) (TacGoal.ty gl)))
