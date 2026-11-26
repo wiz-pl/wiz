@@ -342,6 +342,7 @@ partial def unfoldSpineV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm :=
         | _ => quote d (whnf (eval env (appsL h args')))
       | .false => appsL h args'
     | _ => appsL (unfoldInV key d env h) args'
+
 partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := match t with
   | .app _ _ => unfoldSpineV key d env t
   | .const _ _ _ _ _ => unfoldSpineV key d env t
@@ -409,7 +410,7 @@ partial def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List
       match newMeta es cx dom with
       | .mk m es1 =>
         stripRuleV es1 cx f (whnf (eval (.cons (eval (TCtx.env (Cx.c cx)) m) env) cod)) (.cons m metas)
-    | .vEqLit A a b => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
+    | .vne (.heq A a b) .snil => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
     | _ => .none
 -- (`prepareIn` in the host) a rule's equation and its applied form
 inductive PrepR where
@@ -1785,8 +1786,10 @@ def resolvePosts (gs : Globals) (es : ES) (cx : Cx) : List Post → Option ES
         | .ok t _ es2 => postSolve es2 cx mt t
         | .err _ => .none
     | .none => .none
--- the arguments still waiting, while some can be done
-def drainList (gs : Globals) : ES → Bool → List Pend → DR
+-- the arguments still waiting, while some can be done (`drain` and `drainList` are mutual:
+-- draining one pending argument can solve another)
+mutual
+partial def drainList (gs : Globals) : ES → Bool → List Pend → DR
   | es, pr, .nil => .ok es pr
   | es, pr, .cons (.mk a dom mt cx) rest => match isMetaApp es dom with
     | .true => drainList gs (ES.pend es (.mk a dom mt cx)) pr rest
@@ -1804,6 +1807,7 @@ partial def drain (gs : Globals) (es : ES) : Option ES := match es with
         | .true => drain gs es'
         | .false => .none
       | .err => .none
+end
 
 -- `let x : A := v; b`, inferred or checked
 -- (`let q x := v; b`, stage 21m: a `letq` unless `q` is ω: `letTm`)

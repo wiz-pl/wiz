@@ -1251,7 +1251,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .ok t es1 => match infer (Cx.c cx) t with
         | .err _ => runTacAll gs es1 st (k .none)
         | .ok ty _ => match whnf ty with
-          | .vEqLit A a b => runTacAll gs es1 st (k (.some ((re A), (re a), (re b))))
+          | .vne (.heq A a b) .snil => runTacAll gs es1 st (k (.some ((re A), (re a), (re b))))
           | _ => runTacAll gs es1 st (k .none)
   -- (6h S2) the default `simp` set: the registered names, each as the goal's `Expr`
   -- (the driver owns the order, as on the host)
@@ -1352,7 +1352,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .ok t es1 => match infer (Cx.c cx) t with
         | .err m => .err (String.append "rewrite: " m)
         | .ok hty _ => match whnf hty with
-          | .vEq A a b =>
+          | .vne (.heq A a b) .snil =>
             let Aq := quote d A;
             let aq := quote d a;
             let bq := quote d b;

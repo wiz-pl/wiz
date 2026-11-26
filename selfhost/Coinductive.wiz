@@ -934,7 +934,9 @@ partial def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
   | .var j => (.var (match Nat.lt j depth with
       | .true => j
       | .false => j + 1), acc)
-  | t => abstractOccList a occ depth (tmKidsI t) acc
+  | t => match abstractOccList a occ depth (tmKidsI t) acc with
+    -- the children mapped, the node rebuilt (the kids' order is `tmOfKidsI`'s)
+    | (ks, acc2) => (tmOfKidsI t ks, acc2)
 partial def abstractOccList (a : Tm) (occ : Option Nat) (depth : Nat) : List (Nat × Tm) → (Bool × Nat) → List Tm × (Bool × Nat)
   | .nil, acc => (.nil, acc)
   | .cons (inc, c) rest, acc => match abstractOccAt a occ (depth + inc) c acc with
