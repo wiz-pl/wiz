@@ -7,11 +7,14 @@
 set -uo pipefail
 cd "$1" || exit 2
 
-lake build wiz grail genSelfhostTables 2>&1 | tail -20
-echo "lake rc="
-[ "" -ne 0 ] && exit 1
+out=$(lake build wiz grail genSelfhostTables 2>&1)
+lake_rc=$?
+printf '%s\n' "$out" | tail -20
+echo "lake rc=$lake_rc"
+[ "$lake_rc" -ne 0 ] && exit 1
 
-./.lake/build/bin/genSelfhostTables >/dev/null 2>&1; echo "gen rc=$?"
+./.lake/build/bin/genSelfhostTables >/dev/null 2>&1
+echo "gen rc=$?"
 
 ./.lake/build/bin/grail build selfhost-checker > .scratch/checker-build.log 2>&1
 rc=$?
@@ -19,8 +22,14 @@ echo "grail rc=$rc"
 grep -aE 'error' .scratch/checker-build.log | head -8 | cut -c1-170
 
 ck=.grail/bin/selfhost-checker
-[ "$rc" -ne 0 ] && { echo "REFUSING to test: the build failed"; exit 1; }
-grep -q 'def defaultLibRoot' .grail/gen/checker.wiz || { echo "REFUSING: the generated program has no defaultLibRoot"; exit 1; }
+if [ "$rc" -ne 0 ]; then
+  echo "REFUSING to test: the build failed"
+  exit 1
+fi
+if ! grep -q 'def defaultLibRoot' .grail/gen/checker.wiz; then
+  echo "REFUSING: the generated program has no defaultLibRoot (stale grail?)"
+  exit 1
+fi
 
 d=$(mktemp -d /tmp/libfb.XXXXXX)
 printf 'import Prelude\n\ndef main : Nat := Nat.add 20 22\n' > "$d/input.wiz"
