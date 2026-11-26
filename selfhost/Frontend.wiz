@@ -11087,6 +11087,14 @@ def addMetaParsers (c : String) (cats : List Cat) : List Cat :=
   let cats := addLeadingU c (.mk "antiquot" 1024 1000 annotated) cats;
   addLeadingU "term" (.mk ("quote." +++ c) 1024 0
     (.seq (.atom "`(") (.seq (.nonReserved c) (.seq (.atom "|") (.seq (.withoutPosition (.cat c 0)) (.atom ")")))))) cats
+-- the host's start-up registration (`Wiz/Parser/Builtin.lean`:
+-- `["term", "command", "level", "tactic"].foldl addMetaParsers`): every module parse goes
+-- through `moduleRootSourcesAs`, which applies this first. The generated `Tables.wiz` must
+-- carry the same rules, but the parse does not depend on the generator for them. (The
+-- cache's prelude carries no macro rules, and without `$x:term` the prelude's own do
+-- macros do not parse — the whole library after line 926 is lost.)
+def withMetaParsers (cats : List Cat) : List Cat :=
+  addMetaParsers "term" (addMetaParsers "command" (addMetaParsers "level" (addMetaParsers "tactic" cats)))
 -- `prec := num | max | arg | lead | min`
 def precName (n : String) : Option Nat := match strEq n "max" with
   | .true => .some 1024
@@ -13232,8 +13240,9 @@ def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
 -- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`). The seed
 -- table is the library's five modules (`modSeedLib`); the prelude is `lib/Prelude.wiz`,
 -- not a copy compiled into this file.
-def moduleRootSourcesAs (cats : List Cat) (tokens : List String) (roots : List String)
+def moduleRootSourcesAs (cats0 : List Cat) (tokens : List String) (roots : List String)
     (name path text : String) : IO (List ModSrc) :=
+  let cats := withMetaParsers cats0;
   let root : ModSrc := ModSrc.mk name path text (modLibImports cats tokens text);
   IO.bind (modSeedLib cats tokens roots root) (fun tab =>
     modDiscover cats tokens roots tab (modLibImports cats tokens text))
@@ -13251,7 +13260,8 @@ partial def modPrint : List String → IO Unit
 
 -- (A14) the checker's driver: read `input.wiz` and its modules (with `-I` roots), check
 -- the graph and print the output lines; `--key` prints the graph's cache key instead
-def moduleMain (cats : List Cat) (tokens : List String) : IO Unit := do
+def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
+  let cats := withMetaParsers cats0;
   args ← IO.args;
   text ← IO.readFile "input.wiz";
   hs ← moduleHeaderTexts text;
