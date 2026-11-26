@@ -4870,6 +4870,9 @@ def selfHostHostGroup : Group where
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
         -- when `Wiz/Parser/*` changes)
+        let b ← IO.FS.readFile "selfhost/Builtin.wiz"
+        unless b == Selfhost.builtinFile do
+          throw (IO.userError s!"selfhost/Builtin.wiz is stale: run `lake build genSelfhostTables` and commit it (file {b.length} bytes; it is the built-in grammar `Tac.getType` parses a printed term back with)")
         let prot ← IO.FS.readFile "selfhost/Protected.wiz"
         unless prot == Selfhost.protectedFile do
           throw (IO.userError s!"selfhost/Protected.wiz is stale: run `lake build genSelfhostTables` and commit it ({prot.length} bytes)")

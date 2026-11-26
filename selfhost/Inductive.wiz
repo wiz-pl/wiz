@@ -712,6 +712,8 @@ def Cx.sc : Cx → Scope
 def Cx.tele : Cx → List (Unit → Tm)
   | .mk _ _ t => t
 def Cx.lvl (cx : Cx) : Nat := TCtx.lvl (Cx.c cx)
+def Cx.setLocal (cx : Cx) (i : Nat) (x : String) : Cx := match cx with
+  | .mk c sc tele => .mk c (Scope.setLocal sc i x) tele
 def Cx.bind (cx : Cx) (x : String) (ty : Val) : Cx := match cx with
   | .mk c sc t =>
     let d := TCtx.lvl c;

@@ -131,9 +131,10 @@ def identOf'' (s : Syntax) : String := match s with
 -- recurses, and a `doSeq.letBind` node reaching the term elaborator reports itself instead of
 -- being compiled into something that only looks equivalent.
 def doBind (m b : String) (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
-  -- `Monad.bind` (`m.b` as a global name)
-  let head := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident m)))
-    (one (mkNull (one (mkNode "term.ident" (one (.ident b)))))));
+  -- `Monad.bind`: ONE identifier — `m.b` is a global name (the class projection), and
+  -- `bind` alone is not in scope. (`term.app (ident Monad) (ident bind)` elaborated
+  -- `Monad` applied to `bind`, which is where "unknown identifier bind" came from.)
+  let head := mkNode "term.ident" (one (.ident (String.append (String.append m ".") b)));
   -- `fun x => rest`
   let fn := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident x)))
     (.cons (.atom "=>") (one rest))));
@@ -1145,6 +1146,40 @@ def isDefnVal (v : Tm) : Bool := match tmLamsBody v with
   | .axiomC _ _ => .false
   | _ => .true
 
+-- a fresh hypothesis name: `base`, then `base'`, ... until it is not taken (`introName`
+-- in the host, which also avoids the *global* names; a goal's context is what a tactic names)
+partial def introNameVGo (taken : List String) (x : String) : String :=
+  match indexOf taken x 0 with
+  | .some _ => introNameVGo taken (String.append x "'")
+  | .none => x
+def introNameV (taken : List String) (base : String) : String := introNameVGo taken base
+
+-- (the host's `termSyntax`) a term as the prelude's `Syntax`: printed with names for its
+-- binders (`show`) and parsed back with the *built-in* grammar (`bcats`/`btokens`, generated
+-- from `Wiz.Parser.Builtin.tables`; the printer never uses the library's notation, so the
+-- built-in grammar is the one a printed term is guaranteed to parse with). A form that does
+-- not print back is `_`, as on the host.
+mutual
+partial def maxDepthAt (t : Tm) (d : Nat) : Nat := maxKidsAt d (tmKidsI t)
+partial def maxKidsAt (d : Nat) (ks : List (Nat × Tm)) : Nat := match ks with
+  | .nil => d
+  | .cons (.mk inc c) rest => Nat.max (maxDepthAt c (d + inc)) (maxKidsAt d rest)
+end
+def nmFrom (i : Nat) : String := String.append "x" (Nat.toString i)
+def nmNames (i : Nat) (n : Nat) : List String := match n with
+  | .zero => .nil
+  | .succ k => .cons (nmFrom i) (nmNames (i + 1) k)
+def tmSyntaxOf (t : Tm) : Syntax := match t with
+  -- the kernel's printer spells an equation `Eq(A, a, b)` (`show`'s arm); the surface form
+  -- is `a = b`, and that is the one a splice site elaborates (`A` is inferred there, as it
+  -- is from the host's `prettyPrec` output). Every other type former prints as surface
+  -- syntax already; a form that does not print back is `_`, as on the host.
+  | .eq _ a b => mkNode "term.eq" (.cons (tmSyntaxOf a) (.cons (.atom "=") (one (tmSyntaxOf b))))
+  | t => let d := maxDepthAt t 0;
+    match parseSyntax bcats btokens "term" (show (nmNames 0 (d + 1)) 0 t) with
+    | .ok stx => stx
+    | .err _ => holeStx
+
 partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .done => .ok st es
   | .fail m => .err m
@@ -1227,7 +1262,11 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       match simpLemmaExs gs es cx d (Globals.simpSetOf gs) .nil with
       | .ok ls es1 => runTacAll gs es1 st (k ls)
       | .err m => .err m
-  | .ctorInfo n k => runTacAll gs es st (k (ctorInfoOf gs n))
+  | .ctorInfo n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
+    | .err _ => runTacAll gs es st (k .none)
+    | .ok h _ es1 _ => match h with
+      | .const key _ _ _ _ => runTacAll gs es1 st (k (ctorInfoOf gs key))
+      | _ => runTacAll gs es1 st (k .none)
   -- the external solvers and the trusted evaluator: this frontend has none of them, and
   -- the host refuses them too unless `--trust-smt`/`--trust-native` (a tactic that asks
   -- must fail, not hang or pretend)
@@ -1267,14 +1306,196 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
           runTacAll gs es2 st (k (reifyTm d (quote d v)))
   -- `Tactics.isDefinition`: a constructor's value is a λ chain ending in `.con`, an axiom's
   -- is `.axiomC`; anything else is a definition (`unfold` can unfold it)
-  | .isDefinition n k => match resolveNameV (Globals.scope gs) gs n with
-    | .ok i => match Array.getD (Globals.all gs) i (.mk "?" .nil .star .star .star .nil .nil) with
-      | .mk _ _ _ v _ _ _ => runTacAll gs es st (k (.some (isDefnVal v)))
-    | _ => runTacAll gs es st (k .none)
+  | .isDefinition n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
+    | .err _ => runTacAll gs es st (k .none)
+    | .ok h _ es1 _ => match h with
+      | .const _ _ _ v _ => runTacAll gs es1 st (k (.some (isDefnVal v)))
+      | _ => runTacAll gs es1 st (k .none)
+  -- (`Tactics.rename`: names are not part of terms — the same hole, in a context that
+  -- differs in a name; a new goal carries it, as on the host)
+  | .rename g i x k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => match Nat.lt i (Cx.lvl (TacGoal.cx gl)) with
+      | .false => .err "rename: no such hypothesis"
+      | .true => match STacState.addGoal st
+          (TacGoal.mk (Cx.setLocal (TacGoal.cx gl) i x) (TacGoal.ty gl) (TacGoal.tm gl)) with
+        | .mk st1 id => runTacAll gs es st1 (k id)
+  -- (`Tactics.unfold`) every application of the definition unfolded once, innermost first.
+  -- The name is resolved as a term would be (opens and privacy included), and the term
+  -- carries its own kernel name and value: a constructor, an axiom or an unknown name has
+  -- nothing to unfold and the term comes back unchanged (a library may try it without
+  -- catching; the `unfold` tactic reports the reason through `Tactics.isDefinition`)
+  | .unfold g n e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => match identHead gs es1 cx n with
+        | .err _ => runTacAll gs es1 st (k (reifyTm d t))
+        | .ok h _ es2 _ => match h with
+          | .const key _ _ v _ => match v with
+            | .star => runTacAll gs es2 st (k (reifyTm d t))
+            | _ => runTacAll gs es2 st (k (reifyTm d (unfoldInV key d (TCtx.env (Cx.c cx)) t)))
+          | _ => runTacAll gs es2 st (k (reifyTm d t))
+  -- (`Tactics.rewrite`) `h : a = b` replaces the occurrences of `a` in the goal by `b`;
+  -- the old goal is solved by a cast along the one-hole context, built with the transport
+  -- `h` supplies (the prelude's `Eq.substBack` is the same construction)
+  | .rewrite g h rtl k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      let env := TCtx.env (Cx.c cx);
+      let goalT := quote d (TacGoal.ty gl);
+      match reflectExpr gs es cx h with
+      | .err m => .err m
+      | .ok t es1 => match infer (Cx.c cx) t with
+        | .err m => .err (String.append "rewrite: " m)
+        | .ok hty _ => match whnf hty with
+          | .vEq A a b =>
+            let Aq := quote d A;
+            let aq := quote d a;
+            let bq := quote d b;
+            let old := match rtl with
+              | .true => bq
+              | .false => aq;
+            let new := match rtl with
+              | .true => aq
+              | .false => bq;
+            let body := abstractOcc old goalT 0;
+            match usesVar 0 body with
+            | .false => .err "rewrite: the goal does not mention the term to replace"
+            | .true =>
+              let newT := instAt new 0 body;
+              let Ga := instAt aq 0 body;
+              let P := .lam (.lam (match rtl with
+                  | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 body)
+                  | .false => .eqTy (liftTm 1 0 body) (liftTm 2 0 Ga)));
+              let pf := .subst Aq aq P (.tyRefl Ga) bq t;
+              let newTy := eval env newT;
+              match newMeta es1 cx newTy with
+              | .mk m es2 => match assignInto es2 st g (.coe newT goalT pf m) with
+                | .ok st1 es3 => match STacState.addGoal st1 (TacGoal.mk cx newTy m) with
+                  | .mk st2 id => runTacAll gs es3 st2 (k id)
+                | .err mm => .err mm
+                | .abort mm => .abort mm
+          | _ => .err "rewrite: not an equation between two terms"
+  -- (6h) `Tactics.rewriteAt`: match a rule's `∀` telescope and rewrite an occurrence of its
+  -- left side; the answer is a `RewriteResult` (no match, a new goal and its type, or a
+  -- malformed rule). The walk descends through binders (a subterm under one is a candidate
+  -- only if it can be strengthened), so the replacement may mention the bound variable.
+  | .rewriteAt g lemma rtl all k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      let env := TCtx.env (Cx.c cx);
+      let goalT := quote d (TacGoal.ty gl);
+      match reflectExpr gs es cx lemma with
+      | .err m => runTacAll gs es st (k (.error m))
+      | .ok t es1 => match prepareInV gs es1 cx t with
+        | .err m => runTacAll gs es1 st (k (.error m))
+        | .none => runTacAll gs es1 st (k .noMatch)
+        | .ok A lhs rhs happ pairs es2 =>
+          let pat := match rtl with
+            | .true => rhs
+            | .false => lhs;
+          match rewriteDeepV gs es2 cx A lhs rhs happ pat pairs goalT with
+          | .none => runTacAll gs es2 st (k .noMatch)
+          | .ok A' a' b' app' cand es3 =>
+            let repl := match rtl with
+              | .true => a'
+              | .false => b';
+            let occ := match all with
+              | .true => .none
+              | .false => .some 0;
+            match abstractOccAtT cand occ goalT with
+            | (abstr, found) => match found with
+              | .false => runTacAll gs es3 st (k .noMatch)
+              | .true =>
+                let newT := instAt repl 0 abstr;
+                -- a rule that rewrites a term to itself is not a step
+                match tmEq newT goalT with
+                | .true => runTacAll gs es3 st (k .noMatch)
+                | .false =>
+                  -- for `← h` the abstraction puts back the replacement, as `rewrite` does
+                  let Ga := instAt (match rtl with
+                    | .true => repl
+                    | .false => cand) 0 abstr;
+                  let P := .lam (.lam (match rtl with
+                      | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 abstr)
+                      | .false => .eqTy (liftTm 1 0 abstr) (liftTm 2 0 Ga)));
+                  let pf := .subst A' a' P (.tyRefl Ga) b' app';
+                  let newTy := eval env newT;
+                  match newMeta es3 cx newTy with
+                  | .mk m es4 => match assignInto es4 st g (.coe newT goalT pf m) with
+                    | .ok st1 es5 => match STacState.addGoal st1 (TacGoal.mk cx newTy m) with
+                      | .mk st2 id => runTacAll gs es5 st2 (k (.rewritten id (reifyTm d newT)))
+                    | .err mm => .err mm
+                    | .abort mm => .abort mm
+  -- (6j) `Tactics.byCases`: `e : Bool` splits into the two branches, each with its
+  -- hypothesis `e = false` / `e = true`. The proof is the case analysis of `Bool` (an
+  -- enumeration in this kernel: `ecase`), with the motive `fun b => e = b → G`.
+  | .byCases g e ty hint k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      let env := TCtx.env (Cx.c cx);
+      let goalT := quote d (TacGoal.ty gl);
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok eT es1 => match reflectExpr gs es1 cx ty with
+        | .err m => .err m
+        | .ok tyT es2 => match identHead gs es2 cx "Bool" with
+          | .err m => .err m
+          | .ok boolT _ es3 _ => match unify es3 cx (eval env tyT) (eval env boolT) with
+            | .none => .err "by_cases: expected a Bool expression"
+            | .some es4 =>
+              let taken := Scope.localNames (Cx.sc cx);
+              let base := match strEq hint "" with
+                | .true => "h"
+                | .false => hint;
+              let hf := introNameV taken base;
+              let ht := introNameV taken base;
+              match identHead gs es4 cx "Bool.false" with
+              | .err m => .err m
+              | .ok fT _ es5 _ => match identHead gs es5 cx "Bool.true" with
+                | .err m => .err m
+                | .ok tT _ es6 _ =>
+                  let tyF := eval env (.eq boolT eT fT);
+                  let cxF := Cx.bind cx hf tyF;
+                  match newMeta es6 cxF (eval (TCtx.env (Cx.c cxF)) (liftTm 1 0 goalT)) with
+                  | .mk mF es7 =>
+                    let tyT' := eval env (.eq boolT eT tT);
+                    let cxT := Cx.bind cx ht tyT';
+                    match newMeta es7 cxT (eval (TCtx.env (Cx.c cxT)) (liftTm 1 0 goalT)) with
+                    | .mk mT es8 =>
+                      let motive := .lam (.pi .qw .lhole .lhole
+                        (.eq boolT (liftTm 1 0 eT) (.var 0)) (liftTm 2 0 goalT));
+                      let proof := .app
+                        (.ecase motive eT (.tcons (.lam mF) (.tcons (.lam mT) .tnil)))
+                        (.eqRefl boolT eT);
+                      match assignInto es8 st g proof with
+                      | .ok st1 es9 =>
+                        let tyTv := eval (TCtx.env (Cx.c cxT)) (liftTm 1 0 goalT);
+                        let tyFv := eval (TCtx.env (Cx.c cxF)) (liftTm 1 0 goalT);
+                        match STacState.addGoal st1 (TacGoal.mk cxT tyTv mT) with
+                        | .mk st2 idT => match STacState.addGoal st2 (TacGoal.mk cxF tyFv mF) with
+                          | .mk st3 idF => runTacAll gs es9 st3 (k (.cons idT (.cons idF .nil)))
+                      | .err mm => .err mm
+                      | .abort mm => .abort mm
+  -- (the host's `MacroM.getType`) a global's type as syntax: resolved as a term would be,
+  -- then printed and parsed back (`tmSyntaxOf`). A name that is not a global has none.
+  | .getType n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
+    | .err _ => runTacAll gs es st (k .none)
+    | .ok h hty es1 _ => runTacAll gs es1 st (k (.some (tmSyntaxOf (quote 0 hty))))
   -- (D6) `constructor`'s names: a type's constructors, in declaration order
-  | .ctorNames n k => match resolveNameV (Globals.scope gs) gs n with
-    | .ok i => runTacAll gs es st (k (ctorNamesOfType gs (globalNameOf gs i)))
-    | _ => runTacAll gs es st (k .none)
+  -- (the name is resolved as a term's would be: opens, aliases and privacy included, and
+  -- the term carries its own kernel name)
+  | .ctorNames n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
+    | .err _ => runTacAll gs es st (k .none)
+    | .ok h _ es1 _ => match h with
+      | .const key _ _ _ _ => runTacAll gs es1 st (k (ctorNamesOfType gs key))
+      | _ => runTacAll gs es1 st (k .none)
   -- (P0) `auto`'s `[hint]` database: this frontend records no hints, so it is empty
   -- (an honest empty list, not a missing request)
   | .getHints _ k => runTacAll gs es st (k .nil)

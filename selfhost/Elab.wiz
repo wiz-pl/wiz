@@ -315,6 +315,209 @@ def ctorNamesOfType (gs : Globals) (T : String) : Option (List String) :=
   | .some (.mk _ _ _ _ _ cs _ _ _) => .some (ctorNamesOf (privBase T) cs)
   | .none => .none
 
+-- (`Tactics.unfold`) `t` with every application of the definition `key` unfolded once,
+-- innermost first: the whole application at a time (`f a` in `f a b` is not an occurrence
+-- of its own), as the host's `unfoldIn`. The unfolded application is evaluated at the head
+-- and re-quoted (the kernel's δ+β), so a definition by cases on a literal shows its result
+-- and a recursive call stays a call (`quote` reads a glued application back as its
+-- constant, so the host's `foldRec` folding has no counterpart to do here).
+def appsL (f : Tm) : List Tm → Tm
+  | .nil => f
+  | .cons a rest => appsL (.app f a) rest
+def mapTmList (f : Tm → Tm) : List Tm → List Tm
+  | .nil => .nil
+  | .cons a rest => .cons (f a) (mapTmList f rest)
+-- `env` with `inc` more (distinct) variables in front: the context of a term `inc` binders
+-- deeper than the one `env` closes over
+def extEnv (d : Nat) (inc : Nat) (env : Env) : Env := match inc with
+  | .zero => env
+  | .succ k => .cons (fresh (d + k)) (extEnv d k env)
+partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := match t with
+  | .app _ _ | .const _ _ _ _ _ =>
+    match tmSpine t with
+    | (h, args) =>
+      let args' := mapTmList (unfoldInV key d env) args;
+      match h with
+      | .const m ps ls v ty => match strEq m key with
+        | .true => match v with
+          -- a name with no value (an axiom): nothing to unfold
+          | .star => appsL h args'
+          | _ => quote d (whnf (eval env (appsL h args')))
+        | .false => appsL h args'
+      | _ => appsL (unfoldInV key d env h) args'
+  | t => tmMapChildren (fun inc ch => unfoldInV key (d + inc) (extEnv d inc env) ch) t
+
+-- (6h) an equation's three pieces, read off a term
+inductive EqT where
+  | none
+  | some (A : Tm) (a : Tm) (b : Tm)
+def eqOfTm (ty : Tm) : EqT := match ty with
+  | .eq A a b => .some A a b
+  | _ => .none
+-- the telescope of a rule, stripped: the equation, and the metavariables the binders
+-- became (`metas` newest first; `pairs` is each binder's domain with its argument)
+inductive Stripped where
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (metas : List Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | none
+-- the host's `stripArgs`: take arguments from `args` where the rule is already applied and
+-- make a fresh metavariable otherwise, until the type is an equation
+partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List Tm)
+    (metas : List Tm) (pairs : List (Tm × Tm)) : Stripped := match fuel with
+  | .zero => match eqOfTm ty with
+    | .some A a b => .ok A a b metas pairs es
+    | .none => .none
+  | .succ f => match ty with
+    | .pi _ _ _ dom cod => match args with
+      | .cons a rest => stripArgsV es cx f (instAt a 0 cod) rest metas (.cons (.mk dom a) pairs)
+      | .nil => let d := Cx.lvl cx;
+        let av := eval (TCtx.env (Cx.c cx)) dom;
+        match newMeta es cx av with
+        | .mk m es1 => stripArgsV es1 cx f (instAt m 0 cod) .nil (.cons m metas) (.cons (.mk dom m) pairs)
+    | .eq A a b => .ok A a b metas pairs es
+    | _ => let ty' := quote (Cx.lvl cx) (whnf (eval (TCtx.env (Cx.c cx)) ty));
+      match eqOfTm ty' with
+      | .some A a b => .ok A a b metas pairs es
+      | .none => match ty' with
+        | .pi _ _ _ _ _ => stripArgsV es cx f ty' args metas pairs
+        | _ => .none
+-- (`ruleType?` in the host) the type of a rule term **as written**: for a constant head,
+-- its declaration's type with the levels and already-applied arguments substituted, and a
+-- fresh metavariable per remaining `∀` binder. This is what keeps `Nat.pow_zero`
+-- (`b ^ 0 = 1`, whose evaluated type is `1 = 1`) and `List.map_cons` usable: the equation
+-- is read before computation erases its sides.
+inductive RuleR where
+  | none
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | bad (msg : String)
+def ruleTypeV (gs : Globals) (es : ES) (cx : Cx) (h : Tm) : RuleR :=
+  match tmSpine h with
+  | (head, args) => match head with
+    | .const n ps ls v ty =>
+      match stripArgsV es cx 64 (tmSubst ps ls ty) args .nil .nil with
+      | .ok A lhs rhs metas pairs es1 =>
+        .ok A lhs rhs (appsL h (List.reverseOf metas .nil)) pairs es1
+      | .none => .bad "not an equation"
+    | _ => .none
+-- (the host's `stripRule`) the same for a term that is not a constant: whnf the type,
+-- making a fresh metavariable per `∀` binder
+partial def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List Tm) : Stripped :=
+  match fuel with
+  | .zero => .none
+  | .succ f => match whnf ty with
+    | .vpi q i j dom env cod =>
+      let d := Cx.lvl cx;
+      match newMeta es cx dom with
+      | .mk m es1 =>
+        stripRuleV es1 cx f (whnf (eval (.cons (eval (TCtx.env (Cx.c cx)) m) env) cod)) (.cons m metas)
+    | .vEq A a b => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
+    | _ => .none
+-- (`prepareIn` in the host) a rule's equation and its applied form
+inductive PrepR where
+  | none
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | err (msg : String)
+def prepareInV (gs : Globals) (es : ES) (cx : Cx) (h : Tm) : PrepR :=
+  match ruleTypeV gs es cx h with
+  | .ok A lhs rhs happ pairs es1 => .ok A lhs rhs happ pairs es1
+  | .bad m => .err m
+  | .none => match infer (Cx.c cx) h with
+    | .err m => .err (String.append "rewrite: " m)
+    | .ok hty _ => match stripRuleV es cx 64 hty .nil with
+      | .ok A lhs rhs _ _ es1 => .ok A lhs rhs h .nil es1
+      | .none => .err "not an equation"
+
+-- is this value a data value (a constructor payload)?
+def isConValV : Val → Bool
+  | .vcon _ => .true
+  | _ => .false
+-- does the term mention any metavariable?
+mutual
+partial def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
+  | .mk _ _ => .true
+  | .none => anyMetaKids (tmKidsI t)
+partial def anyMetaKids : List (Nat × Tm) → Bool
+  | .nil => .false
+  | .cons (.mk inc c) rest => match hasMetaTm c with
+    | .true => .true
+    | .false => anyMetaKids rest
+end
+-- the arguments' types solve the implicit parameters that matching a value does not reach;
+-- a unification failure refuses the candidate (the host's `try` around the whole match)
+def solvePairsV (es : ES) (cx : Cx) (pairs : List (Tm × Tm)) : Option ES := match pairs with
+  | .nil => .some es
+  | .cons (.mk dom arg) rest => match zonk es (Cx.lvl cx) arg with
+    | .none => .none
+    | .some arg' => match hasMetaTm arg' with
+      | .true => solvePairsV es cx rest
+      | .false => match infer (Cx.c cx) arg' with
+        | .err _ => solvePairsV es cx rest
+        | .ok ty _ => match unify es cx (eval (TCtx.env (Cx.c cx)) dom) ty with
+          | .none => .none
+          | .some es1 => solvePairsV es1 cx rest
+-- (`matchRule`/`matchCand` in the host) one candidate: unify the rule's pattern side with
+-- it, solve the pairs, and require the instantiation to determine every rule variable. The
+-- result is the *zonked* equation, the instantiated lemma, and the subterm the goal has.
+inductive MatchR where
+  | none
+  | ok (A : Tm) (a : Tm) (b : Tm) (app : Tm) (cand : Tm) (es : ES)
+def matchCandV (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
+    (pairs : List (Tm × Tm)) (cand : Tm) : MatchR :=
+  let env := TCtx.env (Cx.c cx);
+  let d := Cx.lvl cx;
+  let pvRaw := eval env pat;
+  let pvF := whnf pvRaw;
+  let conPat := isConValV pvF;
+  match Bool.and conPat (hasMetaTm pat) with
+  -- a data value with rule variables has already computed in the goal: such a rule is
+  -- refused (asking the unifier about it can force an ill-typed application)
+  | .true => .none
+  | .false =>
+    let pv := match conPat with
+      | .true => pvF
+      | .false => pvRaw;
+    let cv := eval env cand;
+    match Bool.and conPat (Bool.not (isConValV cv)) with
+    | .true => .none
+    | .false => match unify es cx pv cv with
+      | .none => .none
+      | .some es1 => match solvePairsV es1 cx pairs with
+        | .none => .none
+        | .some es2 => match zonk es2 d A with
+          | .none => .none
+          | .some A' => match zonk es2 d lhs with
+            | .none => .none
+            | .some a' => match zonk es2 d rhs with
+              | .none => .none
+              | .some b' => match zonk es2 d happ with
+                | .none => .none
+                | .some app' =>
+                  match Bool.or (Bool.or (hasMetaTm A') (hasMetaTm a')) (Bool.or (hasMetaTm b') (hasMetaTm app')) with
+                  | .true => .none
+                  -- a rule that rewrites a term to itself is not a step
+                  | .false => match tmEq a' b' with
+                    | .true => .none
+                    | .false => .ok A' a' b' app' cand es2
+-- the subterms of the goal in pre-order, each with its binder depth (the host's `kidsOf`)
+def kidsDepth (d : Nat) : List (Nat × Tm) → List (Tm × Nat)
+  | .nil => .nil
+  | .cons (.mk inc c) rest => .cons (.mk c (d + inc)) (kidsDepth d rest)
+-- (`rewriteDeep`) the first subterm of the goal the rule matches **in the goal's context**:
+-- a subterm under a binder is a candidate only if it can be strengthened (it does not
+-- mention the bound variables), so the replacement may still mention them
+partial def deepGo (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
+    (pairs : List (Tm × Tm)) (work : List (Tm × Nat)) : MatchR := match work with
+  | .nil => .none
+  | .cons (.mk t depth) rest =>
+    let next := List.append (kidsDepth depth (tmKidsI t)) rest;
+    match strengthenN depth t with
+    | .none => deepGo gs es cx A lhs rhs happ pat pairs next
+    | .some cand => match matchCandV gs es cx A lhs rhs happ pat pairs cand with
+      | .none => deepGo gs es cx A lhs rhs happ pat pairs next
+      | .ok A' a' b' app' cand' es2 => .ok A' a' b' app' cand' es2
+def rewriteDeepV (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
+    (pairs : List (Tm × Tm)) (goalT : Tm) : MatchR :=
+  deepGo gs es cx A lhs rhs happ pat pairs (.cons (.mk goalT 0) .nil)
+
 def tryCtors (gs : Globals) (es : ES) (st : STacState) (g : Nat) (cx : Cx) : List String → STacR
   | .nil => .err "constructor: no constructor applies"
   | .cons n rest => match inferT gs es cx (.ident n) .none with

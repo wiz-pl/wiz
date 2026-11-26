@@ -104,6 +104,14 @@ inductive Scope where
 def Scope.empty : Scope := .mk .nil 0 StrMap.empty StrMap.empty .nil "" 0
 def Scope.bind (sc : Scope) (x : String) : Scope := match sc with
   | .mk ls d gs nms pvs cur n => .mk (.cons x ls) (d + 1) gs nms pvs cur n
+-- the `i`-th local binder renamed (the goal rename of `Tactics.rename`)
+def setNthS (i : Nat) (x : String) : List String → List String
+  | .nil => .nil
+  | .cons y ys => match Nat.beq i 0 with
+    | .true => .cons x ys
+    | .false => .cons y (setNthS (i - 1) x ys)
+def Scope.setLocal (sc : Scope) (i : Nat) (x : String) : Scope := match sc with
+  | .mk ls d gs nms pvs cur n => .mk (setNthS i x ls) d gs nms pvs cur n
 -- the module being checked (`private` is module-scoped)
 def Scope.setModule (sc : Scope) (m : String) : Scope := match sc with
   | .mk ls d gs nms pvs _ n => .mk ls d gs nms pvs m n
