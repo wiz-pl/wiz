@@ -169,6 +169,13 @@ def group : Group where
         okLibs ("import Prelude\ndef nilPat : List Nat := []\nattribute [match_pattern] nilPat\n" ++
           "def g (xs : List Nat) : Nat := match xs with\n  | nilPat => 1\n  | _ => 0\n#eval g []\n#eval g [2]\n")
           ["1", "0"]
+        -- the equation form (`def f … | p => …`) goes through the same pattern pass, and a
+        -- match_pattern can be nested inside a constructor pattern
+        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "attribute [match_pattern] pairPat\ndef k : List Nat → Nat\n  | pairPat x y => x * 10 + y\n  | _ => 0\n" ++
+          "#eval k [3, 4]\ndef nested (xs : List (List Nat)) : Nat := match xs with\n" ++
+          "  | List.cons (pairPat a b) _ => a + b\n  | _ => 0\n#eval nested [[5, 6]]\n")
+          ["34", "11"]
         failsLibs "import Prelude\ndef add1 (n : Nat) : Nat := n + 1\nattribute [match_pattern] add1"
           "cannot be used as a pattern: its body is not a constructor application"
         failsLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
