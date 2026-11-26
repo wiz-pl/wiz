@@ -13218,4 +13218,21 @@ def moduleMain (cats : List Cat) (tokens : List String) : IO Unit := do
     | .mk run _ _ order _ _ => match modHasFlag args "--key" with
       | .true => IO.println (Nat.toString (moduleGraphKey order tab))
       | .false => modPrint (List.reverseOf (Run.out run) .nil)
+-- (the tactic monad) The TAG of a `Tac` constructor, read from the inductive instead of written
+-- down. A constructor's runtime tag is its position in the declaration (`Kernel.wiz`'s
+-- `tag?`/`vInd` use that order), so `Tac.exact`'s tag is wherever `exact` sits in
+-- `lib/Prelude.wiz`'s `inductive Tac` — the same fact the host keeps by hand in
+-- `Wiz/Elab/Tactic.lean`'s `TacTag`. Deriving it here means the two implementations cannot
+-- disagree about a tag when the prelude's `Tac` grows a constructor: the host's hand table would
+-- go stale silently, this cannot.
+partial def tacTagGo (n : String) : Nat → List Ctor → Option Nat
+  | _, .nil => .none
+  | i, .cons c rest => match strEq (ctorNameOf c) n with
+    | .true => .some i
+    | .false => tacTagGo n (i + 1) rest
+def tacTagOfName (gs : Globals) (n : String) : Option Nat :=
+  match Globals.ind gs "Tac" with
+  | .none => .none
+  | .some (.mk _ _ _ _ ctors _ _ _) => tacTagGo n 0 ctors
+
 end
