@@ -576,6 +576,37 @@ def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
     | _, _, _ => .none
   | _, _, _ => .none
 
+-- (reflection, the write direction) a tactic's `Expr` back as a kernel `Tm`: the host's
+-- `reify` (`Wiz/Elab/Tactic.lean`). The forms a tactic *builds* in practice — a variable, a
+-- constant, a sort, a literal, an application — go back faithfully; a `λ` needs its binder's
+-- type (the prelude's `lam` does not carry one) and an `opaque` handle needs the handle table,
+-- so those are refused with the reason rather than reflected into the wrong term. A `π` needs
+-- the codomain's sort (`infer`), and is refused for now for the same reason: no guess.
+inductive REF where
+  | ok (t : Tm) (es : ES)
+  | err (msg : String)
+partial def reflectExpr (gs : Globals) (es : ES) (cx : Cx) (e : Expr) : REF := match e with
+  | .var i => .ok (.var i) es
+  | .const n => match resolveNameV (Cx.sc cx) gs n with
+    | .ok i => match Nat.lt i (Cx.lvl cx) with
+      | .true => .err (String.append "a tactic's `Expr.const` names a constant, but " (String.append n " is a local variable"))
+      | .false => match globalUse gs es cx (i - Cx.lvl cx) .nil with
+        | .ok t _ es1 _ => .ok t es1
+        | .err m => .err m
+    | _ => .err (String.append "unknown constant " n)
+  | .sort u => .ok (.sortL (.lnum u)) es
+  | .lit n => match natBOf gs es cx with
+    | .some nb => .ok (natLitTm nb n) es
+    | .none => .err "a tactic's literal needs the `nat` registration (`builtin nat := Nat`)"
+  | .app f a => match reflectExpr gs es cx f with
+    | .ok tf es1 => match reflectExpr gs es1 cx a with
+      | .ok ta es2 => .ok (.app tf ta) es2
+      | e => e
+    | e => e
+  | .pi _ _ _ _ _ => .err "a tactic's `Expr.pi` needs its codomain's sort, which this bridge does not infer yet"
+  | .lam _ _ => .err "a tactic's `Expr.lam` needs its binder's type (the prelude's `Expr.lam` does not carry one)"
+  | .opaque _ => .err "a tactic's `opaque` handle has no term to reflect (this frontend keeps no handle table)"
+
 -- (E-K) a use of a registered number operation is the kernel's `natFn` (`natRegistered`):
 -- the kernel has no table of globals, so the registration rides in the term — that is what
 -- lets it compute on literals (`nat.add 2 3` reduces natively rather than by unary δ-steps).

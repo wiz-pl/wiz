@@ -1157,6 +1157,11 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   -- is left is the `Expr`-taking *writes* — `change`, `unfold`, `rewrite`, `assign`, `isDefEq`,
   -- `inferType` — which need `Expr` → `Tm` (and, for a `pi`, its sorts in the goal's context);
   -- they fall through to the error below rather than being answered with the wrong thing.)
+  | .assign g e next => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => match reflectExpr gs es (TacGoal.cx gl) e with
+      | .err m => .err m
+      | .ok t es1 => bindR (assignInto es1 st g t) (fun st1 es2 => runTacAll gs es2 st1 next)
   | .intro g x k => bindR (runOpAt gs es st g (.intro x)) (fun st1 es1 =>
       runTacAll gs es1 st1 (k (match mainGoalId st1 with | .some g' => g' | .none => 0)))
   | .introFresh g _ _ k => bindR (runOpAt gs es st g .introFresh) (fun st1 es1 =>
