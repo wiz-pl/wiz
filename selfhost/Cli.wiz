@@ -2060,7 +2060,11 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
   match List.append (errLines lines) missing with
   | .nil => do
     printAll (commentLines (mapS (fun l => stripAt l) lines));
-    printDocs (genProgramArgs args text gs)
+    -- (`--target js`: the JavaScript backend's program instead of the C one; the choice is made
+    -- in one place, `jsTargetText`, and the C path is the default)
+    match jsTargetText args gs with
+    | .some js => IO.print js
+    | .none => printDocs (genProgramArgs args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1

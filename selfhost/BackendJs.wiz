@@ -103,4 +103,10 @@ def jsProgram (gs : Globals) : String := match gs with
       let es := pushGlobals es0;
       jsGlobals (arities (ffiArities StrMap.empty ffi) es) es
         +++ "RT.run($main(), globalThis);\n"
+-- `--target js`: the program as JavaScript instead of C. The driver asks for this before it
+-- falls back to the C emitters (`genProgramArgs`), so the two backends are chosen in one place.
+def jsTargetText (args : List String) (gs : Globals) : Option String :=
+  match elemStr "--target" args with
+  | .true => .some (jsProgram gs)
+  | .false => .none
 end
