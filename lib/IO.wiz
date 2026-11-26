@@ -138,11 +138,15 @@ def Float64.scale : Nat → Float64 → Float64
   | .zero, x => x
   | .succ k, x => Float64.scale k (Float64.add x x)
 /-- The `Float64` nearest a `Nat`: round to nearest, ties to even.  `ofNatU64` covers
-`n < 2^64`; above that the 53-bit mantissa is taken from `Nat.log2` and the dropped
+`n < 2^63 - 1`; from there the 53-bit mantissa is taken from `Nat.log2` and the dropped
 bits decide the rounding, so the result is correctly rounded for every `Nat` (and
-`inf` from `2^1024` on). -/
+`inf` from `2^1024` on). The threshold is `2^63 - 1`, not `2^64`: the self-hosted
+frontend's words are 63 bits (`9223372036854775808` is an error there), and a library
+module it cannot parse would leave `Float64.ofNat` — and with it every float literal,
+through the `OfNat Float64` instance — undefined in self-hosted programs. Above the
+threshold the two paths agree, so the host only takes the slower one for the top word. -/
 def Float64.ofNat (n : Nat) : Float64 :=
-  match Nat.lt n 18446744073709551616 with
+  match Nat.lt n 9223372036854775807 with
   | .true => Float64.ofNatU64 n
   | .false =>
     let k := Nat.log2 n;
