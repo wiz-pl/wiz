@@ -321,9 +321,6 @@ def ctorNamesOfType (gs : Globals) (T : String) : Option (List String) :=
 -- and re-quoted (the kernel's δ+β), so a definition by cases on a literal shows its result
 -- and a recursive call stays a call (`quote` reads a glued application back as its
 -- constant, so the host's `foldRec` folding has no counterpart to do here).
-def appsL (f : Tm) : List Tm → Tm
-  | .nil => f
-  | .cons a rest => appsL (.app f a) rest
 def mapTmList (f : Tm → Tm) : List Tm → List Tm
   | .nil => .nil
   | .cons a rest => .cons (f a) (mapTmList f rest)

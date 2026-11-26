@@ -6,11 +6,11 @@
       "name": "Goal",
       "modules": [
         "lib/Infoview.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Match.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Infoview.wiz (the infoview protocol) and selfhost/Frontend.wiz (the self-hosted frontend) are independent programs. Neither imports the other, transitively, and no scanned module imports both, so Goal cannot be loaded twice in one run.",
-      "owner": "Infoview (lib/Infoview.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: lib/Infoview.wiz (the infoview protocol) and selfhost/Match.wiz (the self-hosted frontend) are independent programs. Neither imports the other, transitively, and no scanned module imports both, so Goal cannot be loaded twice in one run.",
+      "owner": "Infoview (lib/Infoview.wiz) and the self-hosted frontend (selfhost/Match.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -54,11 +54,11 @@
       "name": "Step",
       "modules": [
         "lib/Grail.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Coinductive.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Grail.wiz (the tactic framework) and selfhost/Frontend.wiz (the self-hosted frontend) are independent: neither imports the other and no scanned module imports both.",
-      "owner": "Grail (lib/Grail.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: lib/Grail.wiz (the tactic framework) and selfhost/Coinductive.wiz (the self-hosted frontend) are independent: neither imports the other and no scanned module imports both.",
+      "owner": "Grail (lib/Grail.wiz) and the self-hosted frontend (selfhost/Coinductive.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -66,11 +66,11 @@
       "name": "branches",
       "modules": [
         "selfhost/Cof.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Elab.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: selfhost/Cof.wiz is not in the self-hosted compiler's module graph with selfhost/Frontend.wiz. There is no import path between them and no common scanned importer, so neither branches function is loaded by the other's program.",
-      "owner": "Self-hosted Cof (selfhost/Cof.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: selfhost/Cof.wiz is not in the self-hosted compiler's module graph with selfhost/Elab.wiz. There is no import path between them and no common scanned importer, so neither branches function is loaded by the other's program.",
+      "owner": "Self-hosted Cof (selfhost/Cof.wiz) and the self-hosted frontend (selfhost/Elab.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -78,11 +78,11 @@
       "name": "deriveBEq",
       "modules": [
         "lib/Deriving.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Macros.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Frontend.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveBEq and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
-      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Macros.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveBEq and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
+      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Macros.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -90,11 +90,11 @@
       "name": "deriveDecidableEq",
       "modules": [
         "lib/Deriving.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Macros.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Frontend.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveDecidableEq and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
-      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Macros.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveDecidableEq and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
+      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Macros.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -102,11 +102,11 @@
       "name": "deriveRepr",
       "modules": [
         "lib/Deriving.wiz",
-        "selfhost/Frontend.wiz"
+        "selfhost/Macros.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Frontend.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveRepr and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
-      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "reason": "project-wide only: lib/Deriving.wiz and selfhost/Macros.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveRepr and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
+      "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Macros.wiz)",
       "expires": "2027-05-01"
     },
     {
@@ -150,10 +150,10 @@
       "name": "Plan",
       "modules": [
         "lib/Scry/QuireCompact.wiz",
-        "selfhost/Backend.wiz"
+        "selfhost/C.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Scry/QuireCompact.wiz (the storage engine's plan type) and selfhost/Backend.wiz are independent programs; neither imports the other transitively and no scanned module imports both, so Plan cannot be loaded twice in one run.",
+      "reason": "project-wide only: lib/Scry/QuireCompact.wiz (the storage engine's plan type) and selfhost/C.wiz are independent programs; neither imports the other transitively and no scanned module imports both, so Plan cannot be loaded twice in one run.",
       "owner": "Scry storage engine (lib/Scry/Quire*) and the self-hosted toolchain",
       "expires": "2027-05-01"
     },
