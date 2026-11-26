@@ -122,18 +122,6 @@ Machine settings (where GMP lives) go in an uncommitted grail.local.wiz:
   import Grail
   def settings : Settings := Settings.empty |> Settings.set \"cflags\" \"-I…\""
 
-/-- The identity a cache key mixes in: **the sources that decide a verdict**, not the bytes of
-the binary that happens to be running.
-
-It used to be `Cache.binaryId` — a hash of the executable — so *any* rebuild, even a relink
-that changed no source, invalidated every cached check, build and test. That made `grail test`
-depend on having a recent build: the cache was only ever valid within one binary, and CI (which
-links a fresh `grail` every run) could never reuse a result.
-
-The sources that can change what a test means are the Wiz elaborator, kernel and backends
-(`Wiz/**`), the library (`lib/**`), the runtime (`runtime/**`), and the toolchain's own version.
-`Cache.binaryId` stays the fallback when there is no checkout to read (a release tarball): there
-the binary IS the identity. -/
 /-- Whether a tracked path is part of what decides a verdict.
 
 This is **by extension, not by directory**: a source file can change what a test means wherever
@@ -147,6 +135,8 @@ def isSource (path : String) : Bool :=
   exts.any (fun e => path.endsWith e)
     || path == "lean-toolchain" || path == "lakefile.lean" || path == "lake-manifest.json"
 
+/-- The hash of the sources of this checkout, or `none` when there is no checkout to read.
+See `binaryId`, its only caller. -/
 def sourceId : IO (Option UInt64) := do
   let files ←
     try
@@ -156,10 +146,11 @@ def sourceId : IO (Option UInt64) := do
     catch _ => pure []
   if files.isEmpty then return none
   let mut h : UInt64 := hash Wiz.version
-  for f in files.toList do
-    match ← (IO.FS.readFile f).toBaseIO with
-    | .ok c => h := mixHash h (hash (f ++ "\x00" ++ c))
-    | .error _ => pure ()
+  for f in files do
+    try
+      let c ← IO.FS.readFile f
+      h := mixHash h (hash (f ++ "\x00" ++ c))
+    catch _ => pure ()
   return some h
 
 /-- What identifies this grail for caching: `sourceId` (the sources) when there is a checkout,
