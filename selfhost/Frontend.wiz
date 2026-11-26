@@ -1990,18 +1990,54 @@ def sigLevel (stx : Syntax) : Option Lvl := match kids (kid stx 4) with
     | .indexed _ => typeLevel (kid ty 2)
     | .bad => .none
   | _ => .none
--- (U2) without a written result universe the data type's level is the largest one a
--- `Type u` in the declaration mentions (as Lean infers it); a closed one is `0`
-partial def maxTypeLvl (acc : Lvl) (ws : List Syntax) : Lvl := match ws with
+-- (U2) A field type's sort, read from the syntax. `Lean`'s `fieldLevels` gets it by
+-- elaborating the field telescope; this is the syntax-directed version, so a field typed by a
+-- *definition* whose type is a large `Type` is still read as `Type`-sized.
+--
+-- In `Sort` terms: `Type u` is `Sort (u+1)`, and that lives in `Sort (u+2)`; `Sort u` in
+-- `Sort (u+1)`; a `Π`/arrow in `max` of its domain's and codomain's sorts; anything else (a
+-- variable, `Nat`, a parameter) is `Type`-sized. A field in `Sort k` needs the data type at
+-- level `k - 1` (`predLvl`) — `Lean`'s `predBound` — so `{A : Type} → A → A`, whose sort is
+-- 2, needs level 1, while `Nat → Nat`, whose sort is 1, needs level 0.
+partial def sortOfSyn (s : Syntax) : Lvl :=
+  match strEq (kindOf s) "term.type" with
+  | .true => .lsucc (.lsucc (levelArgSyntax s (.lnum 0)))
+  | .false => match strEq (kindOf s) "term.sort" with
+    | .true => .lsucc (levelArgSyntax s (.lnum 0))
+    | .false => match strEq (kindOf s) "term.arrow" with
+      | .true => .lmax (sortOfSyn (kid s 0)) (sortOfSyn (kid s 2))
+      | .false => match strEq (kindOf s) "term.depArrow" with
+        | .true => .lmax (sortOfBinder (kid s 0)) (sortOfSyn (kid s 2))
+        | .false => match strEq (kindOf s) "term.forall" with
+          | .true => .lmax (sortOfBinders (kids (kid s 1))) (sortOfSyn (kid s 3))
+          | .false => match strEq (kindOf s) "term.paren" with
+            | .true => sortOfSyn (kid s 1)
+            | .false => .lnum 1
+partial def sortOfBinder (b : Syntax) : Lvl := match binderType b with
+  | .some t => sortOfSyn t
+  | .none => .lnum 1
+partial def sortOfBinders : List Syntax → Lvl
+  | .nil => .lnum 0
+  | .cons b rest => .lmax (sortOfBinder b) (sortOfBinders rest)
+-- `k - 1` (`predBound`): the level a field in `Sort k` needs
+def predLvl : Lvl → Lvl
+  | .lsucc l => l
+  | .lnum n => .lnum (Nat.sub n 1)
+  | .lmax a b => .lmax (predLvl a) (predLvl b)
+  -- `imax 0 b = b`, so `imax a b - 1 = max a b - 1`
+  | .limax a b => predLvl (.lmax a b)
+  | l => l
+-- (U2) without a written result universe the data type's level is the largest one a field
+-- needs (`Lean` infers it the same way, from the elaborated field sorts); a closed one is `0`
+partial def fieldLevels (acc : Lvl) : List Field → Lvl
   | .nil => acc
-  | .cons s rest => match s with
-    | .node k args => match strEq k "term.type" with
-      | .true => maxTypeLvl (.lmax acc (levelArgSyntax s (.lnum 0))) rest
-      | .false => maxTypeLvl acc (List.append (argsOf args) rest)
-    | _ => maxTypeLvl acc rest
+  | .cons (.mk _ _ _ ty) rest => fieldLevels (.lmax acc (predLvl (sortOfSyn ty))) rest
+partial def ctorLevels (acc : Lvl) : List Syntax → Lvl
+  | .nil => acc
+  | .cons c rest => ctorLevels (fieldLevels acc (ctorFields c)) rest
 def dataLevel (stx : Syntax) : Lvl := match sigLevel stx with
   | .some l => l
-  | .none => maxTypeLvl (.lnum 0) (.cons stx .nil)
+  | .none => ctorLevels (.lnum 0) (kids (kid stx 6))
 -- in an indexed family `T : I → Type`, an index `.c` (the last argument of `T …` in the
 -- constructors) is `I.c`: the constructors are scope-checked, not typed (stage 19d)
 def takeS : Nat → List Syntax → List Syntax
@@ -10721,19 +10757,32 @@ def expandRule (notes : List Note) (stx : Syntax) (scope : Nat) : Option ERule :
 def identOf'' (s : Syntax) : String := match s with
   | .ident n => n
   | _ => "_"
-def ioBind (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
-  mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "IO.bind"))) (one (mkNull (.cons e
-    (one (mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident x))) (.cons (.atom "=>") (one rest))))))))))
-partial def expandDo (s : Syntax) : Syntax :=
+-- `do`/`do1`: the prelude's `macro_rules` (`lib/Prelude.wiz`: `do $e` is `$e`,
+-- `do $x ← $e; $r` is `Monad.bind $e (fun $x => do $r)`, `do $e; $r` binds `_`) as a
+-- rewrite. This frontend loads the prelude from the checker cache, which carries no macro
+-- rules — the same reason `listLitStx`/`notStx`/`exStx` exist — so the rules are here, one
+-- per rule and in the same order. `m`/`b` are `Monad`/`bind` or `Monad1`/`bind1`.
+--
+-- The `let` forms (`do let x := e; …`) are *not* rewritten: the prelude keeps the `let` and
+-- recurses, and a `doSeq.letBind` node reaching the term elaborator reports itself instead of
+-- being compiled into something that only looks equivalent.
+def doBind (m b : String) (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
+  -- `Monad.bind` (`m.b` as a global name)
+  let head := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident m)))
+    (one (mkNull (one (mkNode "term.ident" (one (.ident b)))))));
+  -- `fun x => rest`
+  let fn := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident x)))
+    (.cons (.atom "=>") (one rest))));
+  mkNode "term.app" (.cons head (one (mkNull (.cons e (one fn)))))
+partial def expandDo (m b : String) (s : Syntax) : Syntax :=
   let k := kindOf s;
   match strEq k "doSeq.bind" with
-  | .true => ioBind (kid s 2) (identOf'' (kid s 0)) (expandDo (kid s 4))
+  | .true => doBind m b (kid s 2) (identOf'' (kid s 0)) (expandDo m b (kid s 4))
   | .false => match strEq k "doSeq.seq" with
-    | .true => ioBind (kid s 0) "_" (expandDo (kid s 2))
-    | .false => match strEq k "doSeq.let" with
-      | .true => ioBind (mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "IO.pure"))) (one (mkNull (one (kid s 3))))))
-          (identOf'' (kid s 1)) (expandDo (kid s 5))
-      | .false => kid s 0
+    | .true => doBind m b (kid s 0) "_" (expandDo m b (kid s 2))
+    | .false => match strEq k "doSeq.last" with
+      | .true => kid s 0
+      | .false => s
 -- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`: the host
 -- gets this from lib/Prelude.wiz's `term.listLit` macro, which this frontend does not
 -- run (the embedded prelude declares no such macro), so the node is rewritten here. The
@@ -10791,9 +10840,11 @@ partial def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax 
   | .node k args => match expandTop notes 64 scope s with
     | .node k2 args2 =>
       let s' : Syntax := .node k2 (expandNotesArgs notes (scope + 1) args2);
-      match strEq k2 "term.do" with
-      | .true => expandDo (kid s' 1)
-      | .false => match strEq k2 "term.listLit" with
+      match strEq k2 "term.block" with
+      | .true => expandDo "Monad" "bind" (kid s' 1)
+      | .false => match strEq k2 "term.block1" with
+        | .true => expandDo "Monad1" "bind1" (kid s' 1)
+        | .false => match strEq k2 "term.listLit" with
         | .true => listLitStx (kids (kid s' 1))
         | .false => match strEq k2 "term.boolAnd" with
         -- `a && b` and `a || b` are the short-circuiting `if`s the host's macros make
