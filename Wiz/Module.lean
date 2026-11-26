@@ -135,7 +135,9 @@ that appears later does too). Mixed into the key of the module, and of the main 
 the cache (`Cache.moduleKeys`, `Cache.elaborateWith`) and the isolated-module cache
 (`Frontend.isoKey`). -/
 def includesKey (resolve : String → String → Except String String) (m : Name) (src : String) : UInt64 :=
-  (includesOf src).foldl (fun k rel => mixHash k (hash (match resolve m rel with
+  -- sorted: the files a module `include_str`s are a set, so a hash over the order they are
+  -- mentioned in would be a key for the spelling, not for the module
+  (includesOf src).mergeSort (· < ·) |>.foldl (fun k rel => mixHash k (hash (match resolve m rel with
     | .ok text => "include-ok\x00" ++ text
     | .error e => "include-error\x00" ++ e))) (hash "include_str")
 
