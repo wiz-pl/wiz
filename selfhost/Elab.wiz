@@ -736,9 +736,15 @@ def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match natBOf gs
   -- term (`NatB`), so no table is threaded into it.
   | .some nb => .ok (natLitTm nb n) (natTyOf nb) es
   | .none => numeralUnary gs es cx n
-def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match identHead gs es cx "Nat.zero" with
-  | .ok z zty _ _ => match identHead gs es cx "Nat.succ" with
-    | .ok sc _ _ _ => match identHead gs es cx "Nat.mul" with
+def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE :=
+  -- (the registration's *names*, when there is one: `builtin nat.zero := Zero` must work; the
+  -- canonical names are the last resort for a module that registers nothing)
+  let nameOf (k dflt : String) : String := match gs.builtinOf k with
+    | .some v => v
+    | .none => dflt;
+  match identHead gs es cx (nameOf "nat.zero" "Nat.zero") with
+  | .ok z zty _ _ => match identHead gs es cx (nameOf "nat.succ" "Nat.succ") with
+    | .ok sc _ _ _ => match identHead gs es cx (nameOf "nat.mul" "Nat.mul") with
       | .ok mul _ _ _ => .ok (binNat sc z mul n) zty es
       | .err _ => .ok (iterApp sc n z) zty es
     | .err m => .err m
