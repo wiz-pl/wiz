@@ -1119,7 +1119,7 @@ partial def reifyTm (d : Nat) (t : Tm) : Expr := match t with
 partial def hypsEx (names : List String) (types : List Val) (d : Nat) : Nat → List (String × Expr)
   | j => match Nat.lt j d with
     | .false => .nil
-    | .true => .cons (.mk (nthStr names (d - 1 - j))
+    | .true => .cons ((nthStr names (d - 1 - j)),
         (reifyTm d (match nthVal types j with
           | .some v => quote d v
           | .none => .star)))
@@ -1135,7 +1135,7 @@ partial def simpLemmaExs (gs : Globals) (es : ES) (cx : Cx) (d : Nat) (names : L
   | .nil => .ok (List.reverseOf acc .nil) es
   | .cons n rest => match identHead gs es cx n with
     | .err m => .err m
-    | .ok t _ es1 _ => simpLemmaExs gs es1 cx d rest (.cons (.mk n (reifyTm d t)) acc)
+    | .ok t _ es1 _ => simpLemmaExs gs es1 cx d rest (.cons (n, reifyTm d t) acc)
 
 -- The body of a definition's λ chain (a constructor's marks the end as `.con`)
 partial def tmLamsBody : Tm → Tm
@@ -1163,7 +1163,7 @@ mutual
 partial def maxDepthAt (t : Tm) (d : Nat) : Nat := maxKidsAt d (tmKidsI t)
 partial def maxKidsAt (d : Nat) (ks : List (Nat × Tm)) : Nat := match ks with
   | .nil => d
-  | .cons (.mk inc c) rest => Nat.max (maxDepthAt c (d + inc)) (maxKidsAt d rest)
+  | .cons (inc, c) rest => Nat.max (maxDepthAt c (d + inc)) (maxKidsAt d rest)
 end
 def nmFrom (i : Nat) : String := String.append "x" (Nat.toString i)
 def nmNames (i : Nat) (n : Nat) : List String := match n with
@@ -1239,19 +1239,19 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       let d := Cx.lvl cx;
       match inferT gs es cx stx .none with
       | .err m => .err m
-      | .ok t ty es1 => runTacAll gs es1 st (k (.mk (reifyTm d t) (reifyTm d (quote d ty))))
+      | .ok t ty es1 => runTacAll gs es1 st (k ((reifyTm d t), (reifyTm d (quote d ty))))
   -- (28b) `eqView`: inside an equation — its type, whnf'd, is `vEq A a b`
   | .eqView g e k => match STacState.getGoal st g with
     | .none => .err "no such goal"
     | .some gl => let cx := TacGoal.cx gl;
       let d := Cx.lvl cx;
-      let re (v : Val) : Expr := reifyTm d (quote d v);
+      let re := fun (v : Val) => reifyTm d (quote d v);
       match reflectExpr gs es cx e with
       | .err m => .err m
       | .ok t es1 => match infer (Cx.c cx) t with
         | .err _ => runTacAll gs es1 st (k .none)
         | .ok ty _ => match whnf ty with
-          | .vEq A a b => runTacAll gs es1 st (k (.some (.mk (re A) (re a) (re b))))
+          | .vEqLit A a b => runTacAll gs es1 st (k (.some ((re A), (re a), (re b))))
           | _ => runTacAll gs es1 st (k .none)
   -- (6h S2) the default `simp` set: the registered names, each as the goal's `Expr`
   -- (the driver owns the order, as on the host)

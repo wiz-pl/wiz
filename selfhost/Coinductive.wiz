@@ -542,52 +542,52 @@ def tmMapChildren (f : Nat → Tm → Tm) (t : Tm) : Tm := match t with
 -- here too (the rewriter's scan and occurrence selection need the list form).
 def tmsKidsI (inc : Nat) : Tms → List (Nat × Tm)
   | .tnil => .nil
-  | .tcons t rest => .cons (.mk inc t) (tmsKidsI inc rest)
+  | .tcons t rest => .cons (inc, t) (tmsKidsI inc rest)
 def tmKidsI (t : Tm) : List (Nat × Tm) := match t with
-  | .pi q i j a b => .cons (.mk 0 a) (.cons (.mk 1 b) (.nil))
-  | .lam b => .cons (.mk 1 b) (.nil)
-  | .app g a => .cons (.mk 0 g) (.cons (.mk 0 a) (.nil))
-  | .letE ty v b => .cons (.mk 0 ty) (.cons (.mk 0 v) (.cons (.mk 1 b) (.nil)))
-  | .ann x ty => .cons (.mk 0 x) (.cons (.mk 0 ty) (.nil))
-  | .letq q ty v b => .cons (.mk 0 ty) (.cons (.mk 0 v) (.cons (.mk 1 b) (.nil)))
-  | .sigma q i j a b => .cons (.mk 0 a) (.cons (.mk 1 b) (.nil))
-  | .sigmaQ q i j a b => .cons (.mk 0 q) (.cons (.mk 0 a) (.cons (.mk 1 b) (.nil)))
-  | .pair a b => .cons (.mk 0 a) (.cons (.mk 0 b) (.nil))
-  | .fst x => .cons (.mk 0 x) (.nil)
-  | .snd x => .cons (.mk 0 x) (.nil)
-  | .exfalso m x => .cons (.mk 0 m) (.cons (.mk 0 x) (.nil))
-  | .letUnit u b => .cons (.mk 0 u) (.cons (.mk 0 b) (.nil))
-  | .split q s m b => .cons (.mk 0 s) (.cons (.mk 1 m) (.cons (.mk 2 b) (.nil)))
-  | .ecase m sc bs => .cons (.mk 1 m) (.cons (.mk 0 sc) ((tmsKidsI 0 bs)))
-  | .eq a b c => .cons (.mk 0 a) (.cons (.mk 0 b) (.cons (.mk 0 c) (.nil)))
-  | .eqTy a b => .cons (.mk 0 a) (.cons (.mk 0 b) (.nil))
-  | .eqRefl a b => .cons (.mk 0 a) (.cons (.mk 0 b) (.nil))
-  | .tyRefl a => .cons (.mk 0 a) (.nil)
-  | .coe a b e x => .cons (.mk 0 a) (.cons (.mk 0 b) (.cons (.mk 0 e) (.cons (.mk 0 x) (.nil))))
-  | .subst a b p q c e => .cons (.mk 0 a) (.cons (.mk 0 b) (.cons (.mk 0 p) (.cons (.mk 0 q) (.cons (.mk 0 c) (.cons (.mk 0 e) (.nil))))))
-  | .descr l i => .cons (.mk 0 i) (.nil)
-  | .dret i => .cons (.mk 0 i) (.nil)
-  | .darg q s d => .cons (.mk 0 s) (.cons (.mk 0 d) (.nil))
-  | .drec q j d => .cons (.mk 0 j) (.cons (.mk 0 d) (.nil))
-  | .dhrec q h j d => .cons (.mk 0 h) (.cons (.mk 0 j) (.cons (.mk 0 d) (.nil)))
-  | .delim v p r a b c d => .cons (.mk 0 p) (.cons (.mk 0 r) (.cons (.mk 0 a) (.cons (.mk 0 b) (.cons (.mk 0 c) (.cons (.mk 0 d) (.nil))))))
-  | .mu l i d j => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 j) (.nil)))
-  | .con x => .cons (.mk 0 x) (.nil)
-  | .szSuc s => .cons (.mk 0 s) (.nil)
-  | .sizeLt s => .cons (.mk 0 s) (.nil)
-  | .mus l i d j s => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 j) (.cons (.mk 0 s) (.nil))))
-  | .nu l i d j s => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 j) (.cons (.mk 0 s) (.nil))))
-  | .out x => .cons (.mk 0 x) (.nil)
-  | .cocon x => .cons (.mk 0 x) (.nil)
-  | .sfix l i d v p fn s j x => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 p) (.cons (.mk 0 fn) (.cons (.mk 0 s) (.cons (.mk 0 j) (.cons (.mk 0 x) (.nil)))))))
-  | .scase l q i d v p m s j x => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 p) (.cons (.mk 0 m) (.cons (.mk 0 s) (.cons (.mk 0 j) (.cons (.mk 0 x) (.nil)))))))
-  | .scofix l i d a fn s j x => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 a) (.cons (.mk 0 fn) (.cons (.mk 0 s) (.cons (.mk 0 j) (.cons (.mk 0 x) (.nil)))))))
-  | .coit l i d s st j x => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 s) (.cons (.mk 0 st) (.cons (.mk 0 j) (.cons (.mk 0 x) (.nil))))))
-  | .ind l i d v p m j x => .cons (.mk 0 i) (.cons (.mk 0 d) (.cons (.mk 0 p) (.cons (.mk 0 m) (.cons (.mk 0 j) (.cons (.mk 0 x) (.nil))))))
-  | .ulift k l a => .cons (.mk 0 a) (.nil)
-  | .up a => .cons (.mk 0 a) (.nil)
-  | .down a => .cons (.mk 0 a) (.nil)
-  | .prf l x => .cons (.mk 0 x) (.nil)
+  | .pi q i j a b => .cons (0, a) (.cons (1, b) (.nil))
+  | .lam b => .cons (1, b) (.nil)
+  | .app g a => .cons (0, g) (.cons (0, a) (.nil))
+  | .letE ty v b => .cons (0, ty) (.cons (0, v) (.cons (1, b) (.nil)))
+  | .ann x ty => .cons (0, x) (.cons (0, ty) (.nil))
+  | .letq q ty v b => .cons (0, ty) (.cons (0, v) (.cons (1, b) (.nil)))
+  | .sigma q i j a b => .cons (0, a) (.cons (1, b) (.nil))
+  | .sigmaQ q i j a b => .cons (0, q) (.cons (0, a) (.cons (1, b) (.nil)))
+  | .pair a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .fst x => .cons (0, x) (.nil)
+  | .snd x => .cons (0, x) (.nil)
+  | .exfalso m x => .cons (0, m) (.cons (0, x) (.nil))
+  | .letUnit u b => .cons (0, u) (.cons (0, b) (.nil))
+  | .split q s m b => .cons (0, s) (.cons (1, m) (.cons (2, b) (.nil)))
+  | .ecase m sc bs => .cons (1, m) (.cons (0, sc) ((tmsKidsI 0 bs)))
+  | .eq a b c => .cons (0, a) (.cons (0, b) (.cons (0, c) (.nil)))
+  | .eqTy a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .eqRefl a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .tyRefl a => .cons (0, a) (.nil)
+  | .coe a b e x => .cons (0, a) (.cons (0, b) (.cons (0, e) (.cons (0, x) (.nil))))
+  | .subst a b p q c e => .cons (0, a) (.cons (0, b) (.cons (0, p) (.cons (0, q) (.cons (0, c) (.cons (0, e) (.nil))))))
+  | .descr l i => .cons (0, i) (.nil)
+  | .dret i => .cons (0, i) (.nil)
+  | .darg q s d => .cons (0, s) (.cons (0, d) (.nil))
+  | .drec q j d => .cons (0, j) (.cons (0, d) (.nil))
+  | .dhrec q h j d => .cons (0, h) (.cons (0, j) (.cons (0, d) (.nil)))
+  | .delim v p r a b c d => .cons (0, p) (.cons (0, r) (.cons (0, a) (.cons (0, b) (.cons (0, c) (.cons (0, d) (.nil))))))
+  | .mu l i d j => .cons (0, i) (.cons (0, d) (.cons (0, j) (.nil)))
+  | .con x => .cons (0, x) (.nil)
+  | .szSuc s => .cons (0, s) (.nil)
+  | .sizeLt s => .cons (0, s) (.nil)
+  | .mus l i d j s => .cons (0, i) (.cons (0, d) (.cons (0, j) (.cons (0, s) (.nil))))
+  | .nu l i d j s => .cons (0, i) (.cons (0, d) (.cons (0, j) (.cons (0, s) (.nil))))
+  | .out x => .cons (0, x) (.nil)
+  | .cocon x => .cons (0, x) (.nil)
+  | .sfix l i d v p fn s j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, fn) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .scase l q i d v p m s j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, m) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .scofix l i d a fn s j x => .cons (0, i) (.cons (0, d) (.cons (0, a) (.cons (0, fn) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .coit l i d s st j x => .cons (0, i) (.cons (0, d) (.cons (0, s) (.cons (0, st) (.cons (0, j) (.cons (0, x) (.nil))))))
+  | .ind l i d v p m j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, m) (.cons (0, j) (.cons (0, x) (.nil))))))
+  | .ulift k l a => .cons (0, a) (.nil)
+  | .up a => .cons (0, a) (.nil)
+  | .down a => .cons (0, a) (.nil)
+  | .prf l x => .cons (0, x) (.nil)
   | _ => .nil
 def tmsOfList : List Tm → Tms
   | .nil => .tnil
@@ -667,7 +667,7 @@ def tmOfKidsI (t : Tm) (ks : List Tm) : Tm := match t with
     | _ => t
   | .ecase m sc bs => match ks with
     | .cons k0 rest0 => match rest0 with
-      | .cons k1 rest1 => .ecase (k0) (k1) (tmsOfList rest)
+      | .cons k1 rest1 => .ecase (k0) (k1) (tmsOfList rest1)
       | _ => t
     | _ => t
   | .eq a b c => match ks with
@@ -881,12 +881,12 @@ mutual
 partial def abstractOccAt (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
     (acc : Bool × Nat) : Tm × (Bool × Nat) :=
   match acc with
-  | .mk found i => match tmEq t (shiftTm depth 0 a) with
+  | (found, i) => match tmEq t (shiftTm depth 0 a) with
     | .true => match occ with
-      | .none => (.var depth, .mk .true (i + 1))
+      | .none => (.var depth, (.true, i + 1))
       | .some n => match Nat.beq i n with
-        | .true => (.var depth, .mk .true (i + 1))
-        | .false => abstractOccKids a occ depth t (.mk found (i + 1))
+        | .true => (.var depth, (.true, i + 1))
+        | .false => abstractOccKids a occ depth t (found, i + 1)
     | .false => abstractOccKids a occ depth t acc
 partial def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
     (acc : Bool × Nat) : Tm × (Bool × Nat) := match t with
@@ -896,14 +896,14 @@ partial def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
   | t => abstractOccList a occ depth (tmKidsI t) acc
 partial def abstractOccList (a : Tm) (occ : Option Nat) (depth : Nat) : List (Nat × Tm) → (Bool × Nat) → List Tm × (Bool × Nat)
   | .nil, acc => (.nil, acc)
-  | .cons (.mk inc c) rest, acc => match abstractOccAt a occ (depth + inc) c acc with
-    | .mk c' acc1 => match abstractOccList a occ depth rest acc1 with
-      | .mk cs acc2 => (.cons c' cs, acc2)
+  | .cons (inc, c) rest, acc => match abstractOccAt a occ (depth + inc) c acc with
+    | (c', acc1) => match abstractOccList a occ depth rest acc1 with
+      | (cs, acc2) => (.cons c' cs, acc2)
 end
 -- the whole term at depth 0; the Bool says whether an occurrence was replaced
 def abstractOccAtT (a : Tm) (occ : Option Nat) (t : Tm) : Tm × Bool :=
   match abstractOccAt a occ 0 t (.false, 0) with
-  | .mk t' (.mk found _) => (t', found)
+  | (t', (found, _)) => (t', found)
 
 -- `t` with every variable `≥ cut` moved down by `k` (`strengthenN`'s shifting)
 partial def lowerCut (k : Nat) (c : Nat) (t : Tm) : Tm := match t with

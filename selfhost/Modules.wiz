@@ -728,6 +728,6 @@ partial def tacTagGo (n : String) : Nat → List Ctor → Option Nat
 def tacTagOfName (gs : Globals) (n : String) : Option Nat :=
   match Globals.ind gs "Tac" with
   | .none => .none
-  | .some (.mk _ _ _ _ ctors _ _ _ _) => tacTagGo n 0 ctors
+  | .some (.mk _ _ _ _ _ ctors _ _ _) => tacTagGo n 0 ctors
 
 end

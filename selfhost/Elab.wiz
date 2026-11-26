@@ -239,7 +239,8 @@ def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
 -- (A13) `unfold f, g`: replace the applications of each definition by its value, once,
 -- in the goal's type. The occurrence test is syntactic; the kernel checks the resulting
 -- term at the end of the block, as it does for `change`.
-def unfoldOne (gs : Globals) (n : String) (t : Tm) : Tm := match t with
+-- (`partial`: the recursion is under `tmMapChildren`, not on a field)
+partial def unfoldOne (gs : Globals) (n : String) (t : Tm) : Tm := match t with
   | .const m ps ls v _ => match strEq m n with
     | .true => substIfAny ps ls v
     | .false => t
@@ -293,17 +294,17 @@ def indCtorsOf (gs : Globals) : Val → List String
   | _ => .nil
 -- (`Tactics.ctorInfo`): a constructor's type, parameter and field counts, from the type's
 -- `IndInfo` (`ctors` is the declaration's list, `np` its parameter count)
+-- a constructor's field count, by its short name
+def ctorFieldCount (c : String) : List Ctor → Option Nat
+  | .nil => .none
+  | .cons (.mk nm fs _ _ _ _) rest => match strEq nm c with
+    | .true => .some (lenL fs)
+    | .false => ctorFieldCount c rest
 def ctorInfoOf (gs : Globals) (n : String) : Option (String × Nat × Nat) :=
   match splitLast n with
-  | .some (.mk T c) => match Globals.ind gs T with
-    | .some (.mk np _ _ _ _ cs _ _ _) =>
-      let rec find (cs : List Ctor) : Option Nat := match cs with
-        | .nil => .none
-        | .cons (.mk nm fs _ _ _ _) rest => match strEq nm c with
-          | .true => .some (lenL fs)
-          | .false => find rest;
-      match find cs with
-      | .some k => .some (.mk T np k)
+  | .some (T, c) => match Globals.ind gs T with
+    | .some (.mk np _ _ _ _ cs _ _ _) => match ctorFieldCount c cs with
+      | .some k => .some (T, np, k)
       | .none => .none
     | .none => .none
   | .none => .none
@@ -365,11 +366,11 @@ partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List T
     | .none => .none
   | .succ f => match ty with
     | .pi _ _ _ dom cod => match args with
-      | .cons a rest => stripArgsV es cx f (instAt a 0 cod) rest metas (.cons (.mk dom a) pairs)
+      | .cons a rest => stripArgsV es cx f (instAt a 0 cod) rest metas (.cons (dom, a) pairs)
       | .nil => let d := Cx.lvl cx;
         let av := eval (TCtx.env (Cx.c cx)) dom;
         match newMeta es cx av with
-        | .mk m es1 => stripArgsV es1 cx f (instAt m 0 cod) .nil (.cons m metas) (.cons (.mk dom m) pairs)
+        | .mk m es1 => stripArgsV es1 cx f (instAt m 0 cod) .nil (.cons m metas) (.cons (dom, m) pairs)
     | .eq A a b => .ok A a b metas pairs es
     | _ => let ty' := quote (Cx.lvl cx) (whnf (eval (TCtx.env (Cx.c cx)) ty));
       match eqOfTm ty' with
@@ -406,7 +407,7 @@ partial def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List
       match newMeta es cx dom with
       | .mk m es1 =>
         stripRuleV es1 cx f (whnf (eval (.cons (eval (TCtx.env (Cx.c cx)) m) env) cod)) (.cons m metas)
-    | .vEq A a b => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
+    | .vEqLit A a b => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
     | _ => .none
 -- (`prepareIn` in the host) a rule's equation and its applied form
 inductive PrepR where
@@ -434,7 +435,7 @@ partial def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
   | .none => anyMetaKids (tmKidsI t)
 partial def anyMetaKids : List (Nat × Tm) → Bool
   | .nil => .false
-  | .cons (.mk inc c) rest => match hasMetaTm c with
+  | .cons (inc, c) rest => match hasMetaTm c with
     | .true => .true
     | .false => anyMetaKids rest
 end
@@ -442,7 +443,7 @@ end
 -- a unification failure refuses the candidate (the host's `try` around the whole match)
 def solvePairsV (es : ES) (cx : Cx) (pairs : List (Tm × Tm)) : Option ES := match pairs with
   | .nil => .some es
-  | .cons (.mk dom arg) rest => match zonk es (Cx.lvl cx) arg with
+  | .cons (dom, arg) rest => match zonk es (Cx.lvl cx) arg with
     | .none => .none
     | .some arg' => match hasMetaTm arg' with
       | .true => solvePairsV es cx rest
@@ -497,14 +498,14 @@ def matchCandV (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
 -- the subterms of the goal in pre-order, each with its binder depth (the host's `kidsOf`)
 def kidsDepth (d : Nat) : List (Nat × Tm) → List (Tm × Nat)
   | .nil => .nil
-  | .cons (.mk inc c) rest => .cons (.mk c (d + inc)) (kidsDepth d rest)
+  | .cons (inc, c) rest => .cons (c, d + inc) (kidsDepth d rest)
 -- (`rewriteDeep`) the first subterm of the goal the rule matches **in the goal's context**:
 -- a subterm under a binder is a candidate only if it can be strengthened (it does not
 -- mention the bound variables), so the replacement may still mention them
 partial def deepGo (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
     (pairs : List (Tm × Tm)) (work : List (Tm × Nat)) : MatchR := match work with
   | .nil => .none
-  | .cons (.mk t depth) rest =>
+  | .cons (t, depth) rest =>
     let next := List.append (kidsDepth depth (tmKidsI t)) rest;
     match strengthenN depth t with
     | .none => deepGo gs es cx A lhs rhs happ pat pairs next
@@ -513,7 +514,7 @@ partial def deepGo (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
       | .ok A' a' b' app' cand' es2 => .ok A' a' b' app' cand' es2
 def rewriteDeepV (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
     (pairs : List (Tm × Tm)) (goalT : Tm) : MatchR :=
-  deepGo gs es cx A lhs rhs happ pat pairs (.cons (.mk goalT 0) .nil)
+  deepGo gs es cx A lhs rhs happ pat pairs (.cons (goalT, 0) .nil)
 
 def tryCtors (gs : Globals) (es : ES) (st : STacState) (g : Nat) (cx : Cx) : List String → STacR
   | .nil => .err "constructor: no constructor applies"
@@ -801,7 +802,7 @@ def inferHead (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
 -- constructors are what the `NatB` records.
 def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
   let d := Cx.lvl cx;
-  let tmOf (n : String) : Option Tm := match resolveNameV (Cx.sc cx) gs n with
+  let tmOf := fun (n : String) => match resolveNameV (Cx.sc cx) gs n with
     | .ok i => match Nat.lt i d with
       | .true => .none
       | .false => match globalUse gs es cx (i - d) .nil with
@@ -963,7 +964,7 @@ def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match natBOf gs
 def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE :=
   -- (the registration's *names*, when there is one: `builtin nat.zero := Zero` must work; the
   -- canonical names are the last resort for a module that registers nothing)
-  let nameOf (k dflt : String) : String := match gs.builtinOf k with
+  let nameOf := fun (k dflt : String) => match gs.builtinOf k with
     | .some v => v
     | .none => dflt;
   match identHead gs es cx (nameOf "nat.zero" "Nat.zero") with
