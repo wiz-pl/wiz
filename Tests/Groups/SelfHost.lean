@@ -2381,10 +2381,11 @@ def surfaceAnonCases : List (String × Nat) :=
    ("firstOf ⟨1, 2⟩", 1), ("nested ⟨⟨1, 2⟩, 3⟩", 123), ("fromLet ⟨4, 5⟩", 9)]
 
 /-- (A17) `¬` and `∃`: the host gets both from lib/Logic.wiz's `notation`/`syntax:lead`
-rules, which this frontend does not load; the parser has their shapes and the frontend
-rewrites them to `Not`/`Ex` (`Parse.wiz` `surfaceCats`, `Frontend.wiz` `notStx`/`exStx`).
-The program declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion,
-so the rewrite is what is checked. -/
+rules. The self-hosted frontend parses them with the same rules (the loader applies the
+library's declarations like the host does) and expands them itself (`Macros.wiz`
+`notStx`/`exStx`), because the expansion is a macro *program* it cannot run yet. The program
+declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion, so the rewrite
+is what is checked. -/
 def surfaceNotExProgram : String :=
   "import Prelude\n" ++
   "axiom False : Prop\n" ++

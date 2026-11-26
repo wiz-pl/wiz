@@ -177,11 +177,15 @@ partial def listLitStx (args : List Syntax) : Syntax := match args with
   | .cons (.atom _) rest => listLitStx rest
   | .cons t rest => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "List.cons")))
       (one (mkNull (.cons t (one (listLitStx rest))))))
--- (A17) `¬ P` and `∃ x, P` are the host's `notation`/`syntax:lead` rules over `Not` and
--- `Ex` in lib/Logic.wiz; this frontend does not run those registrations, so the parser
--- has the shapes (`Parse.wiz`, `surfaceCats`) and the nodes are rewritten here to the
--- applications the host's macro produces: `Not P`, and one `Ex (fun …)` per binder (a
--- plain binder takes the trailing `: A`, a typed one its own, as `Ex.wrapBinders`).
+-- (A17) `¬ P` and `∃ x, P` are `notation`/`syntax:lead` rules in lib/Logic.wiz **whose
+-- expansion is a macro function** (`Not`/`Ex` applications, one `Ex (fun …)` per binder).
+-- The *rule* now comes from the library like any other — `Parse.wiz` no longer hand-lists it
+-- (`surfaceCats` is gone: the loader applies `syntax`/`notation` as it reads the prelude) —
+-- but the *expansion* is a Wiz program the selfhost cannot run (the elaboration-time
+-- evaluator is the missing piece), so the node is rewritten here: `Not P`, and one
+-- `Ex (fun …)` per binder (a plain binder takes the trailing `: A`, a typed one its own, as
+-- `Ex.wrapBinders`). Same for `term.listLit` above and `do` below: the hand rewrite is the
+-- evaluator gap, not a duplicate of a table.
 def notStx (p : Syntax) : Syntax :=
   mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "Not"))) (one (mkNull (one p))))
 def exFun (x : String) (A : Option Syntax) (body : Syntax) : Syntax :=
@@ -1934,7 +1938,7 @@ def tagOne (name : String) (off : Nat) (s : String) : String :=
 -- so visible throughout the file, as in the Lean frontend's single-file mode).
 def checkFileOpts (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (text : String) : List String :=
   let input := String.codes text;
-  match runCommands .true (surfaceCats cats) (List.append surfaceTokens tokens) .nil
+  match runCommands .true cats (List.append surfaceTokens tokens) .nil
       input (columns input) 0
       (Globals.withSmtTrust (Globals.withTrust (Globals.setModule Globals.empty "input") trust) smtTrust) .nil with
   | .mk out _ _ _ _ => stripAts (List.reverseOf out .nil)

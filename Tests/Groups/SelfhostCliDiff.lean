@@ -449,7 +449,8 @@ def cliDiffGroup : Group where
         let host ← cliDiffHost
         -- `smt` (stage 28a) is a library tactic: the host parses it, elaborates it, and
         -- refuses it unless `--trust-smt`; the self-hosted frontend parses the same tree
-        -- (Parse.wiz `surfaceCats`) and refuses it with the same message and exit code
+        -- (the rule comes from the loaded prelude, as on the host) and refuses it with the
+        -- same message and exit code
         let src := "import Prelude\ndef t (a b : Nat) : Nat.add a b = Nat.add b a := by smt\n"
         let spec : CliDiffSpec := { files := #[("f.wiz", src)], args := #["check", "f.wiz"] }
         let (h, s) ← cliDiffBoth host exe spec
