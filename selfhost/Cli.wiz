@@ -1183,7 +1183,7 @@ def listHas (s : String) : List String → Bool
 -- name is not a capability)
 def targetModes : List String := .cons "c" (.cons "llvm" (.cons "wasm" (.cons "bpf" (.cons "js" (.cons "ebpf" .nil)))))
 
-def targetOk (t : String) : Bool := Bool.or (strEq t "c") (strEq t "llvm")
+def targetOk (t : String) : Bool := Bool.or (strEq t "c") (Bool.or (strEq t "llvm") (strEq t "js"))
 def targetKnown (t : String) : Bool := listHas t targetModes
 
 -- `backend ebpf` (the tree spelling is `bpf`) reads `bpf-core/1`; the selfhost serialises
