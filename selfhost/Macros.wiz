@@ -1473,7 +1473,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                     | .mk mT es8 =>
                       let motive := Tm.lam (Tm.pi .qw .lhole .lhole
                         (.eq boolT (liftTm 1 0 eT) (.var 0)) (liftTm 2 0 goalT));
-                      let proof := .app
+                      let proof := Tm.app
                         (.ecase motive eT (.tcons (.lam mF) (.tcons (.lam mT) .tnil)))
                         (.eqRefl boolT eT);
                       match assignInto es8 st g proof with
