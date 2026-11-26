@@ -1181,6 +1181,12 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .ok t es1 => match infer (Cx.c cx) t with
         | .err m => .err m
         | .ok ty _ => runTacAll gs es1 st (k (reifyTm d (quote d ty)))
+  | .change g ty k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => match reflectExpr gs es (TacGoal.cx gl) ty with
+      | .err m => .err m
+      | .ok t es1 => bindR (runOpChangeTm es1 st g t) (fun st1 es2 =>
+          runTacAll gs es2 st1 (k (match mainGoalId st1 with | .some g' => g' | .none => 0)))
   | .isDefEq g a b k => match STacState.getGoal st g with
     | .none => .err "no such goal"
     | .some gl => runTacAll gs es st (k (isDefEqEx gs es (TacGoal.cx gl) a b))

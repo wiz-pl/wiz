@@ -221,6 +221,21 @@ def runOpChange (gs : Globals) (es : ES) (st : STacState) (g : Nat) (stx : Synta
           | .none => .err "change: the goal's hole does not accept the new goal"
           | .some es4 => .ok (STacState.replaceGoal st g (TacGoal.mk cx Av m)) es4
 
+-- `change` with a *term* (`Tac.change` carries an `Expr`): the type is taken as it is, so
+-- nothing is re-elaborated — the goal's type must be convertible with it.
+def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
+  match STacState.getGoal st g with
+  | .none => tacGoalError
+  | .some gl =>
+    let cx := TacGoal.cx gl;
+    let Tv := eval (TCtx.env (Cx.c cx)) T;
+    match unify es cx (force es (TacGoal.ty gl)) Tv with
+    | .none => .err "change: the new goal is not convertible with the old one"
+    | .some es2 => match newMeta es2 cx Tv with
+      | .mk m es3 => match tacGoalUnify es3 gl m with
+        | .none => .err "change: the goal's hole does not accept the new goal"
+        | .some es4 => .ok (STacState.replaceGoal st g (TacGoal.mk cx Tv m)) es4
+
 -- (A13) `unfold f, g`: replace the applications of each definition by its value, once,
 -- in the goal's type. The occurrence test is syntactic; the kernel checks the resulting
 -- term at the end of the block, as it does for `change`.
