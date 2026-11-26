@@ -3229,7 +3229,10 @@ def selfHostGroup : Group where
             if n.isEmpty then none else some n
           else none
         let isProjection (l : String) : Bool := structs.any fun T => l.startsWith (T ++ ".")
-        let some out ← selfhostOutputPeak ("import Prelude\n" ++ body) 4096 | pure ()
+        -- (the frontend files' own `import Prelude`/`IO`/`Std`/`Sys` lines are stripped
+        -- with the rest of the imports; give the one module back what the composition
+        -- imports, or `Array`/`StrMap`/`IO` are unknown)
+        let some out ← selfhostOutputPeak ("import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ body) 4096 | pure ()
         let lines := (out.splitOn "\n").filter (· != "")
         for l in lines do
           if l.startsWith "error" || l.startsWith "parse error" then throw (IO.userError l)
@@ -3257,7 +3260,7 @@ def selfHostGroup : Group where
         let lex ← IO.FS.readFile "selfhost/Lex.wiz"
         let parse ← IO.FS.readFile "selfhost/Parse.wiz"
         let parseHead := (parse.splitOn "\ndef sexpr").headD parse
-        let src := "import Prelude\n" ++ dropFinalEnd (strip lex) ++ "\n" ++ strip parseHead
+        let src := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ dropFinalEnd (strip lex) ++ "\n" ++ strip parseHead
         let some out ← selfhostOutputPeak src 512
           | pure ()
         for l in out.splitOn "\n" do
@@ -3414,7 +3417,7 @@ def selfHostGroup : Group where
         selfhostCheckModules files "one : Nat\ntwo : Nat\n" (args := #["--include=sub"]) },
     { name := "modules: the compiler driver resolves its -I and --include roots", run := fun _ => do
         let files := [("sub/B.wiz", "import Prelude\ndef one : Nat := 41\n"),
-                      ("input.wiz", "import Prelude\nimport B\ndef main : IO Unit := IO.println (Nat.toString (one + 1))\n")]
+                      ("input.wiz", "import IO\nimport B\ndef main : IO Unit := IO.println (Nat.toString (one + 1))\n")]
         for args in [#["-I", "sub"], #["-Isub"], #["--include", "sub"], #["--include=sub"]] do
           let some c ← selfhostModuleC files args | return
           unless (c.splitOn "/* one : Nat */\n").length > 1 do
