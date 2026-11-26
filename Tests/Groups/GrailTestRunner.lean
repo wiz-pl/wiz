@@ -199,6 +199,22 @@ def testRunnerGroup : Group where
         -- `IO.appPath` = the `tests` binary, and `tests --grail-job …` dies instantly.
         let self : System.FilePath := ".lake/build/bin/grail"
         unless ← self.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
+        -- `skipMissing`, not a red: a supervisor built from a *different* revision does not
+        -- speak the job protocol (`--grail-job`), answers with its usage text and the jobs
+        -- never run — which is what CI's `obj tests/slow.wiz: no such file …/main.c` was
+        -- (run 45611948102). The revision is in `--version`, and `tests` knows the line its
+        -- own build would print, so an out-of-date supervisor is named instead of blamed on
+        -- the flag. (`WIZ_DEBUG_CHECKKEY` was proposed for this and is withdrawn: the key's
+        -- components are not what decides whether the jobs run.)
+        let supVersion ← try
+            let p ← IO.FS.realPath self
+            let v ← IO.Process.output { cmd := p.toString, args := #["--version"] }
+            pure (some v.stdout.trimAsciiEnd.toString)
+          catch _ => pure none
+        let mine ← Wiz.versionLine "grail"
+        if let some v := supVersion then
+          unless v == mine do
+            skipMissing s!"the supervisor is not this build: {self} prints `{v}`, this tree `{mine}`"
         let ok ← Grail.cliMain ["-C", dir.toString, "--test-timeout", "900", "test"] (some self)
         -- Every job of the inner run is spawned as `<supervisor> --grail-job …`, and `self` is a
         -- RELATIVE path resolved against this process's working directory. When the control run
