@@ -554,6 +554,41 @@ def inferHead (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
       | .false => match inferT1 gs es cx s sp with
         | .ok t ty es' => HE.ok t ty es' .nil
         | .err m => HE.err m
+-- (E-K) the registration a numeral needs: the `nat` type and its two constructors, from
+-- `builtin nat := Nat`, `nat.zero`, `nat.succ` (`Globals.builtinOf` — the prelude's own
+-- registrations, keyed by the keys the kernel's operations use). `none` when the module did
+-- not register them; numerals then fall back to the unary encoding. The three constants are
+-- built *unwrapped* (`globalUse`, not `identHead`): `Nat.succ` is registered too, and the
+-- constructors are what the `NatB` records.
+def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
+  let d := Cx.lvl cx;
+  let tmOf (n : String) : Option Tm := match resolveNameV (Cx.sc cx) gs n with
+    | .ok i => match Nat.lt i d with
+      | .true => .none
+      | .false => match globalUse gs es cx (i - d) .nil with
+        | .ok t _ _ _ => .some t
+        | .err _ => .none
+    | _ => .none;
+  match gs.builtinOf "nat", gs.builtinOf "nat.zero", gs.builtinOf "nat.succ" with
+  | .some tn, .some zn, .some sn =>
+    match tmOf tn, tmOf zn, tmOf sn with
+    | .some ty, .some z, .some sc => .some (.mk ty z sc)
+    | _, _, _ => .none
+  | _, _, _ => .none
+
+-- (E-K) a use of a registered number operation is the kernel's `natFn` (`natRegistered`):
+-- the kernel has no table of globals, so the registration rides in the term — that is what
+-- lets it compute on literals (`nat.add 2 3` reduces natively rather than by unary δ-steps).
+-- A name registered under another key (`memo`, `string`) is left as it is.
+def natRegisterUse (gs : Globals) (es : ES) (cx : Cx) (nm : String) (r : HE) : HE :=
+  match r with
+  | .ok t ty es' m => match gs.builtinKeyOf nm with
+    | .some key => match natBOf gs es cx with
+      | .some nb => .ok (natRegistered nb key t) ty es' m
+      | .none => r
+    | .none => r
+  | .err e => r
+
 def identHead (gs : Globals) (es : ES) (cx : Cx) (n : String) : HE :=
   let d := Cx.lvl cx;
   match resolveNameV (Cx.sc cx) gs n with
@@ -582,9 +617,8 @@ def identHead (gs : Globals) (es : ES) (cx : Cx) (n : String) : HE :=
             | .false => .err (String.append "unknown identifier " n)
   | .ok i => match Nat.lt i d with
     | .true => .ok (.var i) (lookup (TCtx.types (Cx.c cx)) i) es .nil
-    | .false => match globalUse gs es cx (i - d) .nil with
-      | .ok t ty es' m => .ok t ty es' m
-      | .err msg => .err msg
+    | .false => natRegisterUse gs es cx (globalNameOf gs (i - d))
+      (globalUse gs es cx (i - d) .nil)
 -- `f.{l, …}`: a global at explicitly written levels (one per declaration parameter; `_` is
 -- a fresh level metavariable). A local variable has no levels.
 def identUnivHead (gs : Globals) (es : ES) (cx : Cx) (n : String) (ls : List Syntax) : HE :=
@@ -637,18 +671,6 @@ def projT (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) 
   projTGo gs es cx bt bty (splitDots f)
 -- a numeral `n`: `Nat.succ` applied `n` times to `Nat.zero` (stage 18f; there are no
 -- number literals in the kernel)
--- (E-K) the registration a numeral needs: the `nat` type and its two constructors, from
--- `builtin nat := Nat`, `nat.zero`, `nat.succ` (`Globals.builtinOf` — the prelude's own
--- registrations, keyed by the keys the kernel's operations use). `none` when the module did
--- not register them; numerals then fall back to the unary encoding.
-def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
-  match gs.builtinOf "nat", gs.builtinOf "nat.zero", gs.builtinOf "nat.succ" with
-  | .some tn, .some zn, .some sn =>
-    match identHead gs es cx tn, identHead gs es cx zn, identHead gs es cx sn with
-    | .ok ty _ _ _, .ok z _ _ _, .ok sc _ _ _ => .some (.mk ty z sc)
-    | _, _, _ => .none
-  | _, _, _ => .none
-
 def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match natBOf gs es cx with
   -- (E-K) a literal: exact, and the registered operations compute on it natively
   -- (`natLitTm`/`natRegistered` in `Kernel.wiz`). The kernel carries the registration in the

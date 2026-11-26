@@ -724,6 +724,14 @@ def builtinFind (k : String) : List (String × String) → Option String
     | .false => builtinFind k rest
 def Globals.builtinOf (gs : Globals) (k : String) : Option String := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => builtinFind k bt
+-- the key a *name* is registered under (the reverse of `builtinOf`): `Nat.add` is `nat.add`
+def builtinKeyOf (v : String) : List (String × String) → Option String
+  | .nil => .none
+  | .cons (.mk k v2) rest => match strEq v v2 with
+    | .true => .some k
+    | .false => builtinKeyOf v rest
+def Globals.builtinKeyOf (gs : Globals) (v : String) : Option String := match gs with
+  | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => builtinKeyOf v bt
 def Globals.addBuiltin (gs : Globals) (k n : String) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt =>
     .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 (.cons (.mk k n) bt)
