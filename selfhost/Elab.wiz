@@ -330,6 +330,9 @@ def mapTmList (f : Tm → Tm) : List Tm → List Tm
 def extEnv (d : Nat) (inc : Nat) (env : Env) : Env := match inc with
   | .zero => env
   | .succ k => .cons (fresh (d + k)) (extEnv d k env)
+-- (`mutual`: the two are mutually recursive — the spine case unfolds the head through
+-- `unfoldInV` — and two separate `partial def`s cannot refer to each other)
+mutual
 partial def unfoldSpineV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm :=
   match tmSpine t with
   | (h, args) =>
@@ -347,6 +350,7 @@ partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := matc
   | .app _ _ => unfoldSpineV key d env t
   | .const _ _ _ _ _ => unfoldSpineV key d env t
   | t => tmMapChildren (fun inc ch => unfoldInV key (d + inc) (extEnv d inc env) ch) t
+end
 
 -- (6h) an equation's three pieces, read off a term
 inductive EqT where
