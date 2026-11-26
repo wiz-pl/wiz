@@ -440,6 +440,10 @@ def commandLeading : List LeadingParser := [
   -- 6h (S2): `attribute [simp] f` (and `[simp 500] f`) puts a theorem in the default set
   { kind := "command.attrSimp", prec := maxPrec,
     p := seqs ["attribute", "[", nonReserved "simp", optional num, "]", ident] },
+  -- a definition may be used in pattern position (Lean's `match_pattern`): `match x with
+  -- | f p q => …` reads `f`'s body with `p`/`q` for its parameters
+  { kind := "command.attrMatchPattern", prec := maxPrec,
+    p := seqs ["attribute", "[", nonReserved "match_pattern", "]", ident] },
   -- P0: `attribute [hint] f`, `[hint 500] f` (priority) and `[hint intro] f` (kind)
   { kind := "command.attrHint", prec := maxPrec,
     p := seqs ["attribute", "[", nonReserved "hint", optional num, "]", ident] },

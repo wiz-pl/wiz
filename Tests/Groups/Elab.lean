@@ -158,6 +158,22 @@ def group : Group where
           "field 'hits' is updated twice"
         failsLibs "import Prelude\ndef f (n : Nat) : Nat := { n with hits := 1 }"
           "structure update needs a value of a structure type" },
+    { name := "match_pattern: a definition in pattern position (Lean's `[match_pattern]`)", run := fun _ => do
+        -- `attribute [match_pattern] f` lets `f p…` be a pattern: `f`'s body with `p…` for
+        -- its parameters (`expandPattern`). Lean needs the same permission; a plain def in
+        -- a pattern is refused by both.
+        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "attribute [match_pattern] pairPat\ndef f (xs : List Nat) : Nat := match xs with\n" ++
+          "  | pairPat x y => x + y\n  | _ => 0\n#eval f [3, 4]\n#eval f [5, 6, 7]\n")
+          ["7", "0"]
+        okLibs ("import Prelude\ndef nilPat : List Nat := []\nattribute [match_pattern] nilPat\n" ++
+          "def g (xs : List Nat) : Nat := match xs with\n  | nilPat => 1\n  | _ => 0\n#eval g []\n#eval g [2]\n")
+          ["1", "0"]
+        failsLibs "import Prelude\ndef add1 (n : Nat) : Nat := n + 1\nattribute [match_pattern] add1"
+          "cannot be used as a pattern: its body is not a constructor application"
+        failsLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "def f (xs : List Nat) : Nat := match xs with\n  | pairPat x y => x + y\n  | _ => 0")
+          "only constructors may be applied in patterns" },
     { name := "deriving DecidableEq: an enumeration and a single-constructor record", run := fun _ =>
         okLibs ("import Deriving\ninductive Status where\n  | pending\n  | completed\n  deriving DecidableEq\n" ++
           "#eval DecidableEq.decide Status.pending Status.pending\n" ++

@@ -297,6 +297,10 @@ structure ElabState (R : Type) where
   /-- (6h S2) the `[simp]` lemmas, latest first (`Tac.getSimpLemmas`; the Wiz driver
   owns the order, the priority and the policy) -/
   simpLemmas : List SimpLemma := []
+  /-- `attribute [match_pattern] f`: `f`'s parameters and its (constructor-shaped) body, so a
+  pattern `f p…` is read as the body with `p…` put for the parameters. A plain definition in
+  pattern position is refused, as in Lean; the attribute is the permission. -/
+  matchPats : List (Name × List Name × Syntax) := []
   /-- erase what is reachable from these globals, for the interpreter (supplied by the
   command elaborator) -/
   compileCode : List Name → Except String Code := fun _ => .error "tactics can't run here"

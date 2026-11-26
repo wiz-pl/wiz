@@ -326,9 +326,49 @@ def expand? (stx : Syntax) : ElabM R (Option Syntax) := do
 in: the pattern forms `patView` reads (constructors, applications, tuples, parentheses)
 are left as they are and their parts expanded. A pattern that is no macro stays as it
 is, for `patView` to accept or reject. -/
+/-- Put a `[match_pattern]` definition's body in place of a pattern `f p…`: the body with
+`p…` for the definition's parameters. Only the shapes `f` and `f p…` (a bare application) are
+rewritten; the body is a constructor application (`patView` still checks that). -/
+def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : Syntax :=
+  let rec go (t : Syntax) : Syntax := match t with
+    | .node i k as => .node i k (as.map go)
+    | .ident i n => match params.findIdx? (· == n) with
+      | some j => (args[j]?).getD t
+      | none => .ident i n
+    | t => t
+  go body
+
+/-- The `[match_pattern]` unfolding of `stx`, if it is one. -/
+def unfoldMatchPat (mps : List (Name × List Name × Syntax)) (stx : Syntax) : Option Syntax :=
+  match stx with
+  | .node _ k as =>
+    let headArgs :=
+      if k == "term.app" then
+        match as with
+        | #[h, a] => match h with
+          | .node _ "term.ident" #[.ident _ f] => some (f, a.args.toList)
+          | _ => none
+        | _ => none
+      else if k == "term.ident" then
+        match as with
+        | #[.ident _ f] => some (f, [])
+        | _ => none
+      else none
+    match headArgs with
+    | some (f, args) => match mps.find? (·.1 == f) with
+      | some (_, params, body) => if params.length == args.length then some (substPatParams params args body) else none
+      | none => none
+    | none => none
+  | _ => none
+
 partial def expandPattern (stx : Syntax) : ElabM R Syntax := do
   match stx with
   | .node info k args =>
+    -- a `[match_pattern]` definition in pattern position is its body (`attribute
+    -- [match_pattern] f` is the permission; `patView` refuses a def without it)
+    if k == "term.app" || k == "term.ident" then
+      if let some stx' := unfoldMatchPat (← get).matchPats stx then
+        return ← expandPattern stx'
     if k == "null" || k == "term.paren" || k == "term.tuple" || k == "term.app" || k == "term.anon" || k == "term.asPat" then
       return .node info k (← args.mapM expandPattern)
     if k == "term.ident" || k == "term.hole" || k == "term.dotIdent" then return stx
