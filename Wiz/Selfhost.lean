@@ -47,7 +47,22 @@ partial def wizPD : ParserDescr → String
 /-- A Wiz list literal. -/
 def wizList (xs : List String) : String := xs.foldr (fun x acc => s!"(.cons {x} {acc})") ".nil"
 
-/-- The parser tables as Wiz definitions: one per category, then `cats`. -/
+/-- The grammar as Wiz, in Lean's SHAPE: one `def` per rule, named by its kind, and a
+`builtinRules` list an initialiser folds into the categories.
+
+Lean has no table file at all: `@[builtin_term_parser] def depArrow := …` is compiled code, and
+`builtin_initialize registerBuiltinParserAttribute` walks those attributes at startup, keyed by
+`declName` (`Lean/Parser/Extension.lean:109-160`). Its `addLeadingParser` does
+`cat.kinds.insert declName`, so registering a declaration again REPLACES it.
+
+This emits the same shape: `rule_term_arrow : Leading`, …, and `builtinRules : List
+(Cat × Bool × . )` — a registration list rather than an opaque `catN` blob. The registration
+itself is `registerBuiltin` in `selfhost/Parse.wiz`, which replaces by kind exactly as Lean's
+does, so a rule declared again by `lib/Prelude.wiz` takes precedence instead of being shadowed
+by a stale copy from the generator. -/
+def ruleName (kind : String) : String :=
+  "rule_" ++ String.join (kind.toList.map fun c => if c == '.' || c == '\'' then "_" else c.toString)
+
 def wizTables (t : ParserTables) : String := Id.run do
   let names := (t.cats.toList.map (·.1)).toArray.qsort (· < ·)
   let mut out := ""
@@ -56,7 +71,19 @@ def wizTables (t : ParserTables) : String := Id.run do
     let cat := t.cats[n]!
     let ls := cat.leading.toList.map fun lp => s!"(Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p})"
     let ts := cat.trailing.toList.map fun tp => s!"(Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p})"
-    out := out ++ s!"def cat{i} : Cat := Cat.mk {wizLit n} {wizList ls} {wizList ts}\n"
+    -- one `def` per rule, named by its kind (Lean's `def depArrow`), then the category as a
+    -- registration list rather than a blob
+    let mut lnames : List String := []
+    for lp in cat.leading.toList do
+      let rn := ruleName lp.kind
+      out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"
+      lnames := lnames ++ [rn]
+    let mut tnames : List String := []
+    for tp in cat.trailing.toList do
+      let rn := ruleName tp.kind
+      out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
+      tnames := tnames ++ [rn]
+    out := out ++ s!"def cat{i} : Cat := Cat.mk {wizLit n} {wizList lnames} {wizList tnames}\n"
     i := i + 1
   out := out ++ s!"def cats : List Cat := {wizList ((List.range names.size).map (s!"cat{·}"))}\n"
   pure out
