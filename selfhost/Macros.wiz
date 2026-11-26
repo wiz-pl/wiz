@@ -387,6 +387,12 @@ def addMetaParsers (c : String) (cats : List Cat) : List Cat :=
   let cats := addLeadingU c (.mk "antiquot" 1024 1000 annotated) cats;
   addLeadingU "term" (.mk ("quote." +++ c) 1024 0
     (.seq (.atom "`(") (.seq (.nonReserved c) (.seq (.atom "|") (.seq (.withoutPosition (.cat c 0)) (.atom ")")))))) cats
+-- the host's start-up registration (`Wiz/Parser/Builtin.lean`:
+-- `["term", "command", "level", "tactic"].foldl addMetaParsers`): every module parse goes
+-- through `moduleRootSourcesAs`, which applies this first. The generated `Tables.wiz` must
+-- carry the same rules, but the parse does not depend on the generator for them.
+def withMetaParsers (cats : List Cat) : List Cat :=
+  addMetaParsers "term" (addMetaParsers "command" (addMetaParsers "level" (addMetaParsers "tactic" cats)))
 -- `prec := num | max | arg | lead | min`
 def precName (n : String) : Option Nat := match strEq n "max" with
   | .true => .some 1024
