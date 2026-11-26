@@ -4562,9 +4562,12 @@ def closedVal (es : ES) (d : Nat) (v : Val) : Bool := match zonk es d (quote d v
 -- parameter except the declared `outParam` ones, which the instance is there to FIX. Asking
 -- for all of them (as this did) makes `2 + 3 * 2` — `HMul Nat Nat ?γ`, with `?γ` the output —
 -- "stuck" although exactly one instance applies.
+def allClosed (es : ES) (d : Nat) : List Val → Bool
+  | .nil => .true
+  | .cons v rest => Bool.and (closedVal es d v) (allClosed es d rest)
+-- (a mask shorter than the spine: every remaining argument is an input)
 def inputsClosed (es : ES) (d : Nat) : List Bool → List Val → Bool
-  | .nil, .nil => .true
-  | .nil, .cons v vs => Bool.and (closedVal es d v) (inputsClosed es d .nil vs)
+  | .nil, vs => allClosed es d vs
   | .cons _ _, .nil => .true
   | .cons .true ms, .cons _ vs => inputsClosed es d ms vs
   | .cons .false ms, .cons v vs => Bool.and (closedVal es d v) (inputsClosed es d ms vs)
