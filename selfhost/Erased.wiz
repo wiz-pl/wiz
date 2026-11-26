@@ -685,6 +685,12 @@ def eraseInfer (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType 
           | .none => .ok (.proj 1 p')
         | e => e
       | .tag _ i => .ok (.obj i .nil)
+      -- (E-K) a literal: the runtime's numeral (the frontend only builds one while it fits
+      -- the 63-bit word; a big literal needs the backend's big-number object)
+      | .nlit n _ => .ok (.nat (knToNatL (knLimbs n)))
+      -- (E-K) `natFn` carries the operation's definition `d`: erasing that is erasing the
+      -- definition, so the program keeps its meaning without the kernel's native path
+      | .natFn _ _ d => eraseInfer ffi c d
       | .ecase m s bs => match eraseInfer ffi c s with
         | .ok s' => match eraseBranches ffi c m 0 bs with
           | .ok bs' => .ok (.case s' bs')
