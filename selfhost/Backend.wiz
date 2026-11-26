@@ -87,6 +87,63 @@ partial def etmShiftEs (d k : Nat) : ETms → ETms
   | .nil => .nil
   | .cons e rest => .cons (etmShift d k e) (etmShiftEs d k rest)
 
+-- The renaming closure conversion needs: a lifted `λ` whose body is rewritten so that its captures
+-- become the outermost parameters and its own parameter the innermost.
+--
+-- At depth `d` inside the body (d binders introduced below the lifted λ):
+--   i < d        a local binder — unchanged;
+--   i = d        the λ's own parameter — now the innermost function parameter, at index `d`;
+--   i > d        the enclosing variable `j = i - d - 1`, which is `caps[j]` (the j-th capture, so
+--                index `j` of `caps`) — now at `d + 1 + (n - 1 - j)`, since the captures are bound
+--                outermost-first in `caps` order.
+-- Anything not found is `none`: the term captured a variable the caller did not list, and pretending
+-- otherwise would compile to a wrong index.
+partial def etmSubst (n : Nat) (caps : List Nat) : Nat → ETm → Option ETm
+  | d, .erased => .some .erased
+  | d, .var i => match Nat.lt i d with
+    | .true => .some (.var i)
+    | .false => match Nat.beq i d with
+      | .true => .some (.var d)
+      | .false => match nthNat caps (Nat.sub (Nat.sub i d) 1) with
+        | .some j => .some (.var (Nat.add d (Nat.add 1 (Nat.sub (Nat.sub n 1) j))))
+        | .none => .none
+  | _, .glob g => .some (.glob g)
+  | _, .nat v => .some (.nat v)
+  | d, .lam b => match etmSubst n caps (Nat.add d 1) b with
+    | .some b' => .some (.lam b')
+    | .none => .none
+  | d, .app f a => match etmSubst n caps d f with
+    | .some f' => match etmSubst n caps d a with
+      | .some a' => .some (.app f' a')
+      | .none => .none
+    | .none => .none
+  | d, .letE v b => match etmSubst n caps d v with
+    | .some v' => match etmSubst n caps (Nat.add d 1) b with
+      | .some b' => .some (.letE v' b')
+      | .none => .none
+    | .none => .none
+  | d, .obj tag fs => match etmSubstEs n caps d fs with
+    | .some fs' => .some (.obj tag fs')
+    | .none => .none
+  | d, .proj i t => match etmSubst n caps d t with
+    | .some t' => .some (.proj i t')
+    | .none => .none
+  | d, .case sc brs => match etmSubst n caps d sc with
+    | .some sc' => match etmSubstEs n caps d brs with
+      | .some brs' => .some (.case sc' brs')
+      | .none => .none
+    | .none => .none
+  | d, .prim op as => match etmSubstEs n caps d as with
+    | .some as' => .some (.prim op as')
+    | .none => .none
+partial def etmSubstEs (n : Nat) (caps : List Nat) (d : Nat) : ETms → Option ETms
+  | .nil => .some .nil
+  | .cons e rest => match etmSubst n caps d e with
+    | .some e' => match etmSubstEs n caps d rest with
+      | .some rest' => .some (.cons e' rest')
+      | .none => .none
+    | .none => .none
+
 def etms1 (a : ETm) : ETms := .cons a .nil
 def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
 def etms4 (a b c d : ETm) : ETms := .cons a (.cons b (etms2 c d))
