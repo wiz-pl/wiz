@@ -8,11 +8,17 @@
 # which is why an earlier version reported gen rc=127 and silently measured the stale tables.
 set -uo pipefail
 cd "$1" || exit 2
-out=$(lake build wiz grail genSelfhostTables tests 2>&1); rc=$?
-printf '%s\n' "$out" | tail -20; echo "build rc=$rc"
-[ "$rc" -ne 0 ] && { printf '%s\n' "$out" | tail -25; exit "$rc"; }
-out=$(./.lake/build/bin/genSelfhostTables 2>&1); rc=$?
-printf '%s\n' "$out" | tail -3; echo "gen rc=$rc"
+mkdir -p .scratch
+# The build STREAMS to its log: capturing it into a variable (`out=$(…)`) showed nothing for
+# a twenty-minute build — it looked hung, and a failure printed only its last 20 lines with
+# the first error long gone. `.scratch/build.log` holds all of it, the tail is printed here.
+lake build wiz grail genSelfhostTables tests > .scratch/build.log 2>&1
+rc=$?
+tail -20 .scratch/build.log; echo "build rc=$rc (full log: .scratch/build.log)"
+[ "$rc" -ne 0 ] && { tail -25 .scratch/build.log; exit "$rc"; }
+./.lake/build/bin/genSelfhostTables > .scratch/gen.log 2>&1
+rc=$?
+tail -3 .scratch/gen.log; echo "gen rc=$rc (full log: .scratch/gen.log)"
 [ "$rc" -ne 0 ] && exit "$rc"
 # Each group writes to its own log AS IT RUNS and is counted from that file. Capturing
 # into a shell variable hid everything: a group whose process died produced no output at
