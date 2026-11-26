@@ -1,34 +1,55 @@
 import Prelude
 
 namespace __root__
--- The JavaScript backend: a printer over the same IR the C backend prints (`ETm`, `Backend.wiz`) —
--- the selfhost side of the split the Lean implementation already has (`Wiz/Compiler/IR.lean` +
--- `C.lean`/`Js.lean`). Every constructor of `ETm` is covered, so a new one fails to compile here
--- rather than producing a wrong program.
+-- The JavaScript backend. Two halves, as the C one has: `jsOf` prints one `ETm` (the IR that
+-- `Backend.wiz` defines and `eraseGlobals`/`pushGlobals` produce), and `jsProgram` walks the
+-- erased globals into a module and calls `main`.
 --
--- Representation, matching the C runtime's objects: a value is a JS number (Nat), a JS string
--- (String), or an array whose element 0 is the tag — `obj tag fields` is `[tag, f0, f1, …]`, so
--- `proj i` is `x[i + 1]` and `case` dispatches on `x[0]`. `prim op args` calls `RT.<op>`, the
--- runtime shim's surface.
-partial def jsOf (e : ETm) : String := match e with
-  | .erased => "0"
-  | .var i => "v" +++ Nat.toString i
+-- Calling convention: everything is curried — `ETm.app f a` is `f(a)`, and a global is a
+-- function of one argument returning a function (`jsOf`'s `.lam`). That is the straightforward
+-- encoding; the C backend additionally lifts lambdas into n-ary functions (its `arities`), which
+-- is an optimisation this backend does not do yet, and the reason a JS program here allocates a
+-- closure per partial application.
+--
+-- Values mirror the C runtime's objects: a Nat is a number, a String a string, an object is an
+-- array whose element 0 is the tag — `proj i` is `x[i + 1]`, `case` dispatches on `x[0]`, and
+-- `prim op args` calls `RT.<op>`.
+--
+-- Binders are named by depth: the binder introduced at depth `d` is `x<d>`, so `.var i` at depth
+-- `d` is `x<d - 1 - i>`.
+def jsVar (i d : Nat) : String := "x" +++ Nat.toString (d - 1 - i)
+partial def jsOf (d : Nat) (e : ETm) : String := match e with
+  | .erased => "null"
+  | .var i => jsVar i d
   | .glob n => "$" +++ n
-  | .lam body => "(function (x) { return " +++ jsOf body +++ "; })"
-  | .app f a => "(" +++ jsOf f +++ ")(" +++ jsOf a +++ ")"
-  | .letE v b => "(function () { var t = " +++ jsOf v +++ "; return " +++ jsOf b +++ "; })()"
-  | .obj tag fields => "[" +++ Nat.toString tag +++ jsFields fields
-  | .proj i t => "(" +++ jsOf t +++ ")[" +++ Nat.toString (i + 1) +++ "]"
-  | .case scrut brs => "caseBranch(" +++ jsOf scrut +++ ", [" +++ jsBranches brs 0 +++ "])"
+  | .lam body => "(function (x" +++ Nat.toString d +++ ") { return " +++ jsOf (d + 1) body +++ "; })"
+  | .app f a => jsOf d f +++ "(" +++ jsOf d a +++ ")"
+  | .letE v b => "(function () { var x" +++ Nat.toString d +++ " = " +++ jsOf d v
+      +++ "; return " +++ jsOf (d + 1) b +++ "; })()"
+  | .obj tag fields => "[" +++ Nat.toString tag +++ jsFields d fields
+  | .proj i t => "(" +++ jsOf d t +++ ")[" +++ Nat.toString (i + 1) +++ "]"
+  | .case scrut brs => "RT.caseBranch(" +++ jsOf d scrut +++ ", [" +++ jsBranches d brs 0 +++ "])"
   | .nat n => Nat.toString n
-  | .prim op args => "RT." +++ op +++ "(" +++ jsArgs args
-partial def jsFields : ETms → String
+  | .prim op args => "RT." +++ op +++ "(" +++ jsArgs d args
+partial def jsFields (d : Nat) : ETms → String
   | .nil => "]"
-  | .cons a rest => ", " +++ jsOf a +++ jsFields rest
-partial def jsArgs : ETms → String
+  | .cons a rest => ", " +++ jsOf d a +++ jsFields d rest
+partial def jsArgs (d : Nat) : ETms → String
   | .nil => ")"
-  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf a +++ jsArgs rest
-partial def jsBranches : ETms → Nat → String
+  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf d a +++ jsArgs d rest
+partial def jsBranches (d : Nat) : ETms → Nat → String
   | .nil, _ => ""
-  | .cons b rest, i => (match i with | .zero => "" | _ => ", ") +++ jsOf b +++ jsBranches rest (i + 1)
+  | .cons b rest, i => "(_ => " +++ jsOf d b +++ ")" +++
+      (match i with | .zero => "" | _ => ", ") +++ jsBranches d rest (i + 1)
+-- One `function $<name>(x0) { return <body>; }` per erased global, then `main`.
+partial def jsGlobals : List Erased → String
+  | .nil => ""
+  | .cons (.mk n e) rest =>
+    "function $" +++ n +++ "(x0) { return " +++ jsOf 1 e +++ "; }\n" +++ jsGlobals rest
+def jsProgram (gs : Globals) : String := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
+    | .err m => "// error: " +++ m +++ "\n"
+    | .ok es => jsGlobals (pushGlobals es) +++
+        "RT.run($main(), globalThis);\n"
 end
