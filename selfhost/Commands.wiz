@@ -2449,6 +2449,33 @@ def classMethBinders : List Syntax → List Syntax
   | .cons b rest => List.append (match isInstB b with
       | .true => List.cons b .nil
       | .false => implicitBinders (List.cons b .nil)) (classMethBinders rest)
+-- A type split at its leading binders: `{A B : Type} → m A → …` is one `term.forall` (or a
+-- `term.depArrow`); a type with none is its own result. The field's binders are part of the
+-- projection's *type* but were not part of its *binders*, so `Globals.add` recorded no
+-- implicits for them and every use site treated the first as an explicit argument —
+-- `Monad.bind e f` checked `e` against `{A : Type}`'s domain, `Type` ("expected U0").
+partial def fieldSplitGo (t : Syntax) (acc : List Syntax) : List Syntax × Syntax :=
+  match strEq (kindOf t) "term.forall" with
+  | .true => fieldSplitGo (kid t 3) (List.append acc (kids (kid t 1)))
+  | .false => match strEq (kindOf t) "term.depArrow" with
+    -- `{A B : Type} → {C} → …` is nested, so peel until the type is not a leading binder
+    | .true => fieldSplitGo (kid t 2) (List.append acc (.cons (kid t 0) .nil))
+    | .false => (acc, t)
+def fieldSplit (t : Syntax) : List Syntax × Syntax := fieldSplitGo t .nil
+-- the projection's implicits mask: the binders its `def` was given (the class's parameters
+-- made implicit, the instance `self✝`) followed by the field's own binders (`{A B}`, `(x)`),
+-- which live in the declared type only. Same order as the type's Π chain, so
+-- `insertImplicits` walks it correctly.
+def projMask (bs : List Syntax) (sTy : Syntax) (fbs : List Syntax) : List BKind :=
+  List.append (paramMask (List.append (classMethBinders bs)
+      (.cons (binderStx "[" "]" "self✝" sTy) .nil))) (paramMask fbs)
+def maskProjections (gs : Globals) (T : String) (bs : List Syntax) (sTy : Syntax) : List Syntax → Globals
+  | .nil => gs
+  | .cons f rest => match erasedField f with
+    | .true => maskProjections gs T bs sTy rest
+    | .false =>
+      let fs := fieldSplit (kid f 4);
+      maskProjections (Globals.setMask gs (String.append (String.append T ".") (fieldName f)) (projMask bs sTy fs.1)) T bs sTy rest
 -- the projections with an instance `self` (a class's methods)
 def instProjections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax) : List Syntax → List Syntax
   | .nil => .nil
@@ -2510,7 +2537,7 @@ def classCmd (gs : Globals) (stx : Syntax) : Step :=
     match defsSteps gs (.cons ind (instProjections T (kid stx 2) bs sTy pat fs)) with
     -- (the class type former keeps its binders' kinds: an instance parameter of the
     -- class is a class problem at every use, `MyCommute e₁ e₂ m`)
-    | .mk out gs' => .mk out (Globals.addClass (Globals.setMask (Globals.markStruct gs' T) T (paramMask bs))
+    | .mk out gs' => .mk out (Globals.addClass (Globals.setMask (maskProjections (Globals.markStruct gs' T) T bs sTy fs) T (paramMask bs))
         T (.mk (classFieldNames fs) (outMask bs)))
 
 -- (A10) Instances. `instance [priority] [name] {bs} : C a… := v` (or `where f := v …`) is
@@ -2609,6 +2636,36 @@ def instDuplicate (gs : Globals) (C : String) (ty : Tm) : Option InstInfo :=
 inductive SynR where
   | ok (s : Syntax)
   | err (msg : String)
+-- the leading implicit binders of a field's *type* (the `{A B}` of `pure : {A} → A → m A`):
+-- the projection `C.f`'s mask after the class parameters and the instance `self✝` (the
+-- first `.inst` entry). A written lambda does not bind them and the Π values do not carry
+-- the binder info, so an instance field's lambda is wrapped with them (the host's
+-- `checkFun`'s implicit-lambda rule).
+def dropThroughInst : List BKind → List BKind
+  | .nil => .nil
+  | .cons .inst rest => rest
+  | .cons _ rest => dropThroughInst rest
+def countImpl : List BKind → Nat
+  | .nil => 0
+  | .cons .impl rest => Nat.add 1 (countImpl rest)
+  | _ => 0
+def fieldImplCount (gs : Globals) (C f : String) : Nat :=
+  match Scope.lookup (Globals.scope gs) (String.append (String.append C ".") f) with
+  | .none => 0
+  | .some i => countImpl (dropThroughInst (globalMask gs i))
+def funWrapBinders : Nat → List Syntax → List Syntax
+  | .zero, acc => acc
+  | .succ k, acc => funWrapBinders k (.cons (mkNode "binder.implicit" (.cons (.atom "{")
+      (.cons (mkNull .nil) (.cons (mkNull (one (.ident "_"))) (.cons (mkNull .nil) (one (.atom "}"))))))) acc)
+def funWrap (n : Nat) (v : Syntax) : Syntax :=
+  mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (funWrapBinders n .nil)) (.cons (.atom "=>") (one v))))
+def wrapInstArgs (gs : Globals) (C : String) : List String → List Syntax → List Syntax
+  | .nil, _ => .nil
+  | .cons f fs, .cons v vs => .cons (match Bool.and (Nat.lt 0 (fieldImplCount gs C f))
+      (strEq (kindOf v) "term.fun") with
+    | .true => funWrap (fieldImplCount gs C f) v
+    | .false => v) (wrapInstArgs gs C fs vs)
+  | _, _ => .nil
 def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
   let bs := kids (kid stx 3);
   let tyS := kid stx 5;
@@ -2628,7 +2685,7 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
             | .some n => .err (String.append (String.append (String.append "unknown field '" n) "' for class ") C)
             | .none => match instArgs C (instFlds (kids (kid stx 7))) fs with
               | .err m => .err (String.append (String.append "instance for class " C) (String.append ": " m))
-              | .ok args => .ok (mkAppS C args)
+              | .ok args => .ok (mkAppS C (wrapInstArgs gs C fs args))
         | .false => .ok (kid stx 7);
       match vR with
       | .err m => errStep gs m

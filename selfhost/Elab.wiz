@@ -2092,6 +2092,23 @@ def checkUnitVal (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE
       | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty))))
           (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty')))))
     | e => e
+-- check a term already elaborated at type `ty'` against the expected `ty`
+def checkUnified (gs : Globals) (es : ES) (cx : Cx) (ty : Val) (ty' : Val) (t : Tm) : TE :=
+  match unify es cx ty' ty with
+  | .some es2 => .ok t ty es2
+  | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
+      (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
+-- a checked identifier: its *own* type first (with its implicit Π kept: `IO.pure` against
+-- `{A} → A → IO A`), then the inferred type with its implicits inserted (`List.length`
+-- against `List Nat → Nat`)
+def checkIdent (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) (ty : Val) : TE :=
+  match inferHead gs es cx s sp with
+  | .ok t ty0 es1 _ => match unify es1 cx ty0 ty with
+    | .some es2 => .ok t ty es2
+    | .none => match inferT gs es1 cx s sp with
+      | .ok t' ty' es' => checkUnified gs es' cx ty ty' t'
+      | .err m => .err m
+  | .err m => .err m
 -- check `s` against `ty`
 -- check `s` against `ty`; `sp` is `s`'s span from the parser's side table (playground LSP,
 -- stage 2), recorded with `ty` for `wiz/plainTermGoal`
@@ -2142,11 +2159,13 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
               | .err msg => TE.err msg
           | .false => match strEq k "term.unitVal" with
             | .true => checkUnitVal gs es cx s ty
-            | .false => inferT gs es cx s sp) with
-          | .ok t ty' es' => match unify es' cx ty' ty with
-            | .some es2 => .ok t ty es2
-            | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty))))
-                (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty')))))
+            | .false => match strEq k "term.ident" with
+              -- a checked identifier is tried at its *own* type first (`IO.pure` against
+              -- `{A} → A → IO A` must keep the field's implicit Π); the inferred type is
+              -- the fallback (`List.length` against `List Nat → Nat`)
+              | .true => checkIdent gs es cx s sp ty
+              | .false => inferT gs es cx s sp) with
+          | .ok t ty' es' => checkUnified gs es' cx ty ty' t
           | e => e
 -- a `match` as a term (stage 18g): its scrutinees are `let`-bound, then the clauses are
 -- compiled against the expected type (no recursion: that is a definition's)
