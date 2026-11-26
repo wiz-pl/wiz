@@ -1790,10 +1790,10 @@ def resolvePosts (gs : Globals) (es : ES) (cx : Cx) : List Post → Option ES
         | .ok t _ es2 => postSolve es2 cx mt t
         | .err _ => .none
     | .none => .none
--- the arguments still waiting, while some can be done (`drain` and `drainList` are mutual:
--- draining one pending argument can solve another)
-mutual
-partial def drainList (gs : Globals) : ES → Bool → List Pend → DR
+-- the arguments still waiting, while some can be done (`drainList` walks the list, the
+-- recursion is on it; `drain` then restarts on the state that changed — not mutual, so
+-- neither is `partial` inside a `mutual` block, which the language is moving away from)
+def drainList (gs : Globals) : ES → Bool → List Pend → DR
   | es, pr, .nil => .ok es pr
   | es, pr, .cons (.mk a dom mt cx) rest => match isMetaApp es dom with
     | .true => drainList gs (ES.pend es (.mk a dom mt cx)) pr rest
@@ -1811,7 +1811,6 @@ partial def drain (gs : Globals) (es : ES) : Option ES := match es with
         | .true => drain gs es'
         | .false => .none
       | .err => .none
-end
 
 -- `let x : A := v; b`, inferred or checked
 -- (`let q x := v; b`, stage 21m: a `letq` unless `q` is ω: `letTm`)
