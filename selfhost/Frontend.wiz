@@ -12842,8 +12842,8 @@ def modLibFallbacks : IO (List String) := do
   -- question about a path, not about its contents
   -- TEMPORARY diagnostic (removed once the loader works): print what the program thinks
   -- its own path is, and the candidates derived from it.
-  IO.bind (IO.println (String.append "FELLBACK exe=" exe)) (fun _ => IO.pure .true);
-  IO.bind (IO.println (String.append "FELLBACK c2=" c2)) (fun _ => IO.pure .true);
+  IO.bind (IO.println (String.append "FELLBACK exe=" exe)) (fun _ => IO.pure Bool.true);
+  IO.bind (IO.println (String.append "FELLBACK c2=" c2)) (fun _ => IO.pure Bool.true);
   found ← firstLib candidates;
   IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
 
