@@ -1136,6 +1136,15 @@ partial def simpLemmaExs (gs : Globals) (es : ES) (cx : Cx) (d : Nat) (names : L
     | .err m => .err m
     | .ok t _ es1 _ => simpLemmaExs gs es1 cx d rest (.cons (.mk n (reifyTm d t)) acc)
 
+-- The body of a definition's λ chain (a constructor's marks the end as `.con`)
+partial def tmLamsBody : Tm → Tm
+  | .lam b => tmLamsBody b
+  | t => t
+def isDefnVal (v : Tm) : Bool := match tmLamsBody v with
+  | .con _ => .false
+  | .axiomC _ _ => .false
+  | _ => .true
+
 partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .done => .ok st es
   | .fail m => .err m
@@ -1218,6 +1227,50 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       match simpLemmaExs gs es cx d (Globals.simpSetOf gs) .nil with
       | .ok ls es1 => runTacAll gs es1 st (k ls)
       | .err m => .err m
+  | .ctorInfo n k => runTacAll gs es st (k (ctorInfoOf gs n))
+  -- the external solvers and the trusted evaluator: this frontend has none of them, and
+  -- the host refuses them too unless `--trust-smt`/`--trust-native` (a tactic that asks
+  -- must fail, not hang or pretend)
+  | .satSolve _ _ _ => .err "satSolve: the self-hosted runner has no SAT solver"
+  | .smt _ _ => .err "smt: the self-hosted runner has no SMT solver (and no `--trust-smt`)"
+  | .nativeDecide _ _ _ => .err "nativeDecide: the self-hosted runner has no native evaluator"
+  -- (28c) a side declaration (`X.def✝k`) in the goal's context: this frontend keeps no
+  -- side declarations, which is what `define` builds
+  | .define _ _ _ _ => .err "define: the self-hosted runner keeps no side declarations"
+  -- (`Tactics`' `fresh`: a fresh number for hygiene. This frontend keeps no macro-scope
+  -- counter, and a *level metavariable's* id is the one counter that is always advancing)
+  | .fresh k => match newLvl es with
+    | .mk l es1 => match l with
+      | .lmvar i => runTacAll gs es1 st (k i)
+      | _ => .err "fresh: no fresh number"
+  -- `Tactics.newGoal`: a new goal of type `ty` (the old one stays), its number handed back
+  | .newGoal g ty k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      match reflectExpr gs es cx ty with
+      | .err m => .err m
+      | .ok t es1 => let Tv := eval (TCtx.env (Cx.c cx)) t;
+        match newMeta es1 cx Tv with
+        | .mk m es2 => match STacState.addGoal st (TacGoal.mk cx Tv m) with
+          | .mk st1 id => runTacAll gs es2 st1 (k id)
+  -- `Tactics.instantiate`: `body` with its head binder applied to `arg` — evaluated (the
+  -- kernel's β) rather than substituted syntactically, so the result is already normal
+  | .instantiate g body arg k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx body with
+      | .err m => .err m
+      | .ok tb es1 => match reflectExpr gs es1 cx arg with
+        | .err m => .err m
+        | .ok ta es2 => let v := eval (.cons (eval (TCtx.env (Cx.c cx)) ta) (TCtx.env (Cx.c cx))) tb;
+          runTacAll gs es2 st (k (reifyTm d (quote d v)))
+  -- `Tactics.isDefinition`: a constructor's value is a λ chain ending in `.con`, an axiom's
+  -- is `.axiomC`; anything else is a definition (`unfold` can unfold it)
+  | .isDefinition n k => match resolveNameV (Globals.scope gs) gs n with
+    | .ok i => match Array.getD (Globals.all gs) i (.mk "?" .nil .star .star .star .nil .nil) with
+      | .mk _ _ _ v _ _ _ => runTacAll gs es st (k (.some (isDefnVal v)))
+    | _ => runTacAll gs es st (k .none)
   -- (D6) `constructor`'s names: a type's constructors, in declaration order
   | .ctorNames n k => match resolveNameV (Globals.scope gs) gs n with
     | .ok i => runTacAll gs es st (k (ctorNamesOfType gs (globalNameOf gs i)))

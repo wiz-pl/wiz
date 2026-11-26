@@ -291,6 +291,23 @@ def indCtorsOf (gs : Globals) : Val → List String
     | .none => indCtorsOf gs (u ())
   | .vglued _ _ u => indCtorsOf gs (u ())
   | _ => .nil
+-- (`Tactics.ctorInfo`): a constructor's type, parameter and field counts, from the type's
+-- `IndInfo` (`ctors` is the declaration's list, `np` its parameter count)
+def ctorInfoOf (gs : Globals) (n : String) : Option (String × Nat × Nat) :=
+  match splitLast n with
+  | .some (.mk T c) => match Globals.ind gs T with
+    | .some (.mk np _ _ _ _ cs _ _ _) =>
+      let rec find (cs : List Ctor) : Option Nat := match cs with
+        | .nil => .none
+        | .cons (.mk nm fs _ _ _ _) rest => match strEq nm c with
+          | .true => .some (lenL fs)
+          | .false => find rest;
+      match find cs with
+      | .some k => .some (.mk T np k)
+      | .none => .none
+    | .none => .none
+  | .none => .none
+
 -- (D6) the source names of a *type's* constructors (`T.c`), from the declaration
 -- (`indCtorsOf` reads the same list off a *type value*)
 def ctorNamesOfType (gs : Globals) (T : String) : Option (List String) :=
