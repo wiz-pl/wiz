@@ -2,13 +2,13 @@
 # The property the fix must establish: a program with NO `-I` root still resolves
 # `Prelude`, run from a directory that is not a checkout (the harness uses /tmp).
 #
-# The build is STREAMED, not captured. Six times today a `$()` capture made a working
-# build look identical to a dead one, because it prints nothing until it finishes; the
-# symptom is an empty log for an hour.
+# The checker is REBUILT here. `lake build` does not produce `.grail/bin/selfhost-checker`;
+# that comes from `grail build selfhost-checker`. Two probes reported "cannot find module
+# Prelude" from a checker binary hours older than the fix, so they measured the old code.
 set -uo pipefail
 cd "$1" || exit 2
 
-lake build wiz tests genSelfhostTables 2>&1 | tail -40
+lake build wiz grail genSelfhostTables 2>&1 | tail -30
 rc=${PIPESTATUS[0]}
 echo "build rc=$rc"
 [ "$rc" -ne 0 ] && exit "$rc"
@@ -16,9 +16,13 @@ echo "build rc=$rc"
 ./.lake/build/bin/genSelfhostTables >/dev/null 2>&1
 echo "gen rc=$?"
 
-ck=$(ls .grail/bin/selfhost-checker 2>/dev/null)
-echo "checker: ${ck:-none}"
-[ -z "$ck" ] && { echo "no checker binary: build it first"; exit 2; }
+echo "--- rebuilding the self-hosted checker (not built by \`lake\`)"
+./.lake/build/bin/grail build selfhost-checker 2>&1 | tail -6
+echo "checker build rc=${PIPESTATUS[0]}"
+
+ck=.grail/bin/selfhost-checker
+ls -la "$ck" 2>/dev/null | awk '{print "checker:", $6, $7, $8, $5, "bytes"}'
+[ -x "$ck" ] || { echo "no runnable checker: the build did not produce one"; exit 2; }
 
 # A directory that is NOT a checkout, which is how the harness runs the checker.
 d=$(mktemp -d /tmp/libfallback.XXXXXX)
