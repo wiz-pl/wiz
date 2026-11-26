@@ -91,7 +91,9 @@ def wizTables (t : ParserTables) : String := Id.run do
       tsteps := tsteps ++ [(n, rn, "registerTrailing")]
   -- the categories, empty, then one registration step per rule, in order: an appended rule
   -- comes after the ones before it, and two rules of one kind both stay
-  out := out ++ s!"def cats0 : List Cat := List.map (fun n => Cat.mk n .nil .nil) {wizList (names.toList.map wizLit)}\n"
+  -- the categories, empty, one `Cat.mk` each: NOT `List.map` — that is `lib/Text.wiz`, and the
+  -- checker program has only `import Prelude`
+  out := out ++ s!"def cats0 : List Cat := {wizList (names.toList.map (fun n => s!"(Cat.mk {wizLit n} .nil .nil)"))}\n"
   let mut prev := "cats0"
   let mut k := 1
   for (n, rn, fn) in lsteps ++ tsteps do
