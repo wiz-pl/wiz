@@ -724,6 +724,12 @@ where
                 s!"includes:{includesKeyStrong includes m src}",
                 s!"legacy-names:{Wiz.LegacyNames.digest}"] ++ headerFields)
             toolchain := strongToolchain, target := targetTag }
+        -- The imports are mixed in SOURCE order, deliberately: an import list is ORDERED, not a
+        -- set. Instances are resolved by priority and then by registration order, which is the
+        -- order the importing modules ran in, and an `open import` decides what is in scope — so
+        -- two orderings are two modules and must not share a key. (A previous commit sorted them
+        -- here on the "unordered items are sorted before hashing" rule; that rule is right, and
+        -- this list is not one of the unordered ones.)
         let (k, memo) := (Module.importsOf src).foldl (fun (k, memo) n =>
           let (kn, memo) := go (m :: stack) n memo
           (k.mixKey kn, memo)) (k₀, memo)
