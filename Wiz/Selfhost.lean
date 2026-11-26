@@ -221,7 +221,8 @@ self-hosted tree global when the module path becomes the default prefix, and a t
 different shape would be a second kind of source. -/
 def tablesFileCurrent : IO String := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
-  let loader : Name → Option String := fun m => if m == `Prelude then some prelude else none
+  -- (`Name` here is the parser's name (`String`); the frontend's loader is keyed by `Lean.Name`)
+  let loader : Lean.Name → Option String := fun m => if m == `Prelude then some prelude else none
   let st := runFrontend "import Prelude" ({ loader := loader } : CommandState ZeroOneMany)
   pure (tablesFile (libraryKinds selfhostTables st.tables))
 
@@ -242,7 +243,17 @@ point. Probes that build their own `main` use this list; the programs use
 `checkerFiles`/`compilerFiles`. -/
 def frontendFiles : List String :=
   ["selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
-   "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz"]
+   "selfhost/CParse.wiz", "selfhost/CGlue.wiz",
+   "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
+   "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
+   "selfhost/Macros.wiz", "selfhost/Modules.wiz"]
+
+/-- The backend: the erased language and the erasure (`Erased.wiz`), the C emitter and its
+passes (`C.wiz`), the IR and the lowering (`Ir.wiz`), the LLVM printer and the target drivers
+(`Llvm.wiz`). They are one module when concatenated (`compilerFiles`), in this order; the JS
+target is `BackendJs.wiz` (over `Ir.wiz`'s IR) and its runtime `Runtime.wiz`. -/
+def backendFiles : List String :=
+  ["selfhost/Erased.wiz", "selfhost/C.wiz", "selfhost/Ir.wiz", "selfhost/Llvm.wiz"]
 
 /-- The generated tables (checked in: `selfhost/Tables.wiz`), read as a module like any
 other; it defines `cats` and `tokens`. -/
@@ -264,7 +275,7 @@ the driver's `dispatch`. Last, so everything it uses is before it. -/
 def mainFiles : List String := ["selfhost/Main.wiz"]
 
 def compilerFiles : List String :=
-  frontendFiles ++ ["selfhost/Backend.wiz", "selfhost/Runtime.wiz", "selfhost/BackendJs.wiz"]
+  frontendFiles ++ backendFiles ++ ["selfhost/Runtime.wiz", "selfhost/BackendJs.wiz"]
     ++ tableFiles ++ driverFiles ++ mainFiles
 
 /-- The toolchain's identity, for the driver's cache key (source + toolchain): the

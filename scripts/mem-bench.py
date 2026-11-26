@@ -62,13 +62,19 @@ KIB = 1024
 MIB = 1024
 
 CHECKER_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
+    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
+    "selfhost/CParse.wiz", "selfhost/CGlue.wiz",
+    "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
+    "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
+    "selfhost/Macros.wiz", "selfhost/Modules.wiz",
     "selfhost/Tables.wiz", "selfhost/Check.wiz",
 ]
 FRONTEND_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
+    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
+    "selfhost/CParse.wiz", "selfhost/CGlue.wiz",
+    "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
+    "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
+    "selfhost/Macros.wiz", "selfhost/Modules.wiz",
 ]
 
 # name, argv template, cap in MiB, what it is

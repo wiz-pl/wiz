@@ -1,0 +1,431 @@
+namespace __root__
+-- ------------------------------------------------------------------------------------
+-- `LLVM.lean`'s emitter: `expr`, `body`, `decl`, `program`
+
+inductive LS where
+  | mk (lines : List String) (next : Nat) (joins : List (Nat × List Nat))
+
+def lsLines : LS → List String
+  | .mk ls _ _ => ls
+
+def lsEmit (st : LS) (line : String) : LS := match st with
+  | .mk ls n js => .mk (.cons line ls) n js
+
+def lsFresh (st : LS) (base : String) : String × LS := match st with
+  | .mk ls n js => ("%" +++ base +++ "." +++ Nat.toString n, .mk ls (n + 1) js)
+
+def lsJoinAdd (st : LS) (j : Nat) (ps : List Nat) : LS := match st with
+  | .mk ls n js => .mk ls n (.cons (j, ps) js)
+
+def lsJoinGo (j : Nat) : List (Nat × List Nat) → List Nat
+  | .nil => .nil
+  | .cons p rest => match Nat.beq j p.1 with
+    | .true => p.2
+    | .false => lsJoinGo j rest
+
+def lsJoin (st : LS) (j : Nat) : List Nat := match st with
+  | .mk _ _ js => lsJoinGo j js
+
+-- The C `mangle` of `C.lean`: `w_` and each non-alphanumeric character as `_hex_`.
+def irHexDigit (n : Nat) : Char := match Nat.lt n 10 with
+  | .true => Char.mk (48 + n)
+  | .false => Char.mk (87 + n)
+
+partial def irHexChars (n : Nat) : List Char := match Nat.lt n 16 with
+  | .true => .cons (irHexDigit n) .nil
+  | .false => List.append (irHexChars (Nat.div n 16)) (.cons (irHexDigit (Nat.mod n 16)) .nil)
+
+def llvmNameChars : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => let k := Char.code c;
+    match Bool.or (Bool.or (between k 48 57) (between k 65 90)) (between k 97 122) with
+    | .true => .cons c (llvmNameChars cs)
+    | .false => List.append (.cons (Char.mk 95) (List.append (irHexChars k) (.cons (Char.mk 95) .nil))) (llvmNameChars cs)
+
+def llvmMangle (n : String) : String := "w_" +++ (match n with
+  | .mk cs => String.mk (llvmNameChars cs))
+
+def fnName (n : String) : String := "@" +++ llvmMangle n
+
+def lsValGo (x : Nat) : List (Nat × String) → String
+  | .nil => "%x" +++ Nat.toString x
+  | .cons p rest => match Nat.beq x p.1 with
+    | .true => p.2
+    | .false => lsValGo x rest
+
+def lsVal (env : List (Nat × String)) (x : Nat) : String := lsValGo x env
+
+inductive LBind where
+  | mk (env : List (Nat × String)) (name : String) (st : LS)
+
+def lsBind (st : LS) (env : List (Nat × String)) (x : Nat) : LBind :=
+  let p := lsFresh st ("x" +++ Nat.toString x);
+  .mk (.cons (x, p.1) env) p.1 p.2
+
+def irCommaJoin : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => x +++ ", " +++ irCommaJoin rest
+
+def irValueArgsGo (env : List (Nat × String)) (xs : List Nat) : List String := match xs with
+  | .nil => .nil
+  | .cons x rest => .cons ("i64 " +++ lsVal env x) (irValueArgsGo env rest)
+
+def irValueArgs (env : List (Nat × String)) (xs : List Nat) : String :=
+  irCommaJoin (irValueArgsGo env xs)
+
+inductive LArr where
+  | mk (arr : String) (st : LS)
+
+def irArrayGo (env : List (Nat × String)) (xs : List Nat) (i : Nat) (n : Nat) (arr : String) (st : LS) : LS := match xs with
+  | .nil => st
+  | .cons x rest => let q := lsFresh st "p";
+    let p := q.1; let st1 := q.2;
+    irArrayGo env rest (i + 1) n arr (lsEmit (lsEmit st1
+      ("  " +++ p +++ " = getelementptr [" +++ Nat.toString n +++ " x i64], ptr " +++ arr +++ ", i64 0, i64 " +++ Nat.toString i))
+      ("  store i64 " +++ lsVal env x +++ ", ptr " +++ p))
+
+def irArray (env : List (Nat × String)) (xs : List Nat) (st : LS) : LArr := match xs with
+  | .nil => .mk "null" st
+  | .cons _ _ => let q := lsFresh st "arr";
+    let arr := q.1; let st1 := q.2;
+    .mk arr (irArrayGo env xs 0 (lenL xs) arr
+      (lsEmit st1 ("  " +++ arr +++ " = alloca [" +++ Nat.toString (lenL xs) +++ " x i64]")))
+
+def llvmPrim (op : String) : String :=
+  match strEq op "nat.succ" with
+  | .true => "wiz_nat_succ"
+  | .false => match strEq op "nat.pred" with
+    | .true => "wiz_nat_pred"
+    | .false => match strEq op "nat.add" with
+      | .true => "wiz_nat_add"
+      | .false => match strEq op "nat.sub" with
+        | .true => "wiz_nat_sub"
+        | .false => match strEq op "nat.mul" with
+          | .true => "wiz_nat_mul"
+          | .false => match strEq op "nat.beq" with
+            | .true => "wiz_nat_beq"
+            | .false => match strEq op "nat.blt" with
+              | .true => "wiz_nat_blt"
+              | .false => match strEq op "lazyTag" with
+                | .true => "wiz_lazy_tag"
+                | .false => match strEq op "lazySet" with
+                  | .true => "wiz_lazy_set"
+                  | .false => match strEq op "memo" with
+                    | .true => "wiz_memo"
+                    | .false => match strEq op "tag" with
+                      | .true => "wiz_tag_of"
+                      | .false => match strEq op "natTag" with
+                        | .true => "wiz_nat_tag"
+                        | .false => match strEq op "fieldAt" with
+                          | .true => "wiz_field_at"
+                          | .false => match strEq op "mkObj" with
+                            | .true => "wiz_mk_obj"
+                            | .false => match strEq op "dropMoved" with
+                              | .true => "wiz_drop_moved"
+                              | .false => match dropPrefix (strChars "nat.") (strChars op) with
+                                | .some rest => "wiz_nat_" +++ String.mk rest
+                                | .none => "wiz_unknown_prim"
+
+def irArityOf : List (String × Nat) → String → Nat
+  | .nil, _ => 0
+  | .cons p rest, g => match strEq p.1 g with
+    | .true => p.2
+    | .false => irArityOf rest g
+
+-- `ctor`/`reuse` write each field after the allocation.
+def irCtorSets (x : String) (env : List (Nat × String)) (as : List Nat) (i : Nat) (st : LS) : LS := match as with
+  | .nil => st
+  | .cons a rest => irCtorSets x env rest (i + 1) (lsEmit st
+      ("  call void @wiz_set(i64 " +++ x +++ ", i32 " +++ Nat.toString i +++ ", i64 " +++ lsVal env a +++ ")"))
+
+def irExText (ar : List (String × Nat)) (env : List (Nat × String)) (st : LS) (x : String) (e : IREx) : LS := match e with
+  | .erased => lsEmit st ("  " +++ x +++ " = add i64 0, 1")
+  | .lit n => lsEmit st ("  " +++ x +++ " = add i64 0, " +++ Nat.toString (2 * n + 1))
+  | .ctor t as => match as with
+    | .nil => lsEmit st ("  " +++ x +++ " = add i64 0, " +++ Nat.toString (2 * t + 1))
+    | .cons _ _ => irCtorSets x env as 0 (lsEmit st
+        ("  " +++ x +++ " = call i64 @wiz_ctor_new(i32 " +++ Nat.toString t +++ ", i32 " +++ Nat.toString (lenL as) +++ ")"))
+  | .proj i y => lsEmit st ("  " +++ x +++ " = call i64 @wiz_proj(i64 " +++ lsVal env y +++ ", i32 " +++ Nat.toString i +++ ")")
+  | .fap f as => lsEmit st ("  " +++ x +++ " = call i64 " +++ fnName f +++ "(" +++ irValueArgs env as +++ ")")
+  | .pap f as => match irArray env as st with
+    | .mk arr st1 => lsEmit st1 ("  " +++ x +++ " = call i64 @wiz_clo_new(ptr " +++ fnName f +++ "_boxed, i32 " +++ Nat.toString (irArityOf ar f) +++ ", i32 " +++ Nat.toString (lenL as) +++ ", ptr " +++ arr +++ ")")
+  | .ap f as => match irArray env as st with
+    | .mk arr st1 => lsEmit st1 ("  " +++ x +++ " = call i64 @wiz_apply(i64 " +++ lsVal env f +++ ", i32 " +++ Nat.toString (lenL as) +++ ", ptr " +++ arr +++ ")")
+  | .prim op as => lsEmit st ("  " +++ x +++ " = call i64 @" +++ llvmPrim op +++ "(" +++ irValueArgs env as +++ ")")
+  | .reset y => lsEmit st ("  " +++ x +++ " = call i64 @wiz_reset(i64 " +++ lsVal env y +++ ")")
+  | .reuse tok t as => irCtorSets x env as 0 (lsEmit st
+      ("  " +++ x +++ " = call i64 @wiz_reuse(i64 " +++ lsVal env tok +++ ", i32 " +++ Nat.toString t +++ ", i32 " +++ Nat.toString (lenL as) +++ ")"))
+
+def irNoPct (s : String) : String := match s with
+  | .mk (.cons _ cs) => String.mk cs
+  | _ => s
+
+inductive LLabels where
+  | mk (labels : List String) (st : LS)
+
+def irLabelsGo (alts : IRBs) (labels : List String) (st : LS) : LLabels := match alts with
+  | .nil => .mk (List.reverseOf labels .nil) st
+  | .cons _ rest => let q := lsFresh st "case";
+    let l := q.1; let st1 := q.2;
+    irLabelsGo rest (.cons l labels) st1
+
+def irSwitchCases : List String → Nat → List String
+  | .nil, _ => .nil
+  | .cons l rest, i => .cons ("i32 " +++ Nat.toString i +++ ", label " +++ l) (irSwitchCases rest (i + 1))
+
+def irSwitchSpaced : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => x +++ " " +++ irSwitchSpaced rest
+
+def irJmpStores (ps : List Nat) (as : List Nat) (env : List (Nat × String)) (st : LS) : LS := match ps with
+  | .nil => st
+  | .cons p rest => match as with
+    | .nil => st
+    | .cons a more => irJmpStores rest more env (lsEmit st
+        ("  store i64 " +++ lsVal env a +++ ", ptr %jp" +++ Nat.toString p))
+
+def irLoadParams (ps : List Nat) (env : List (Nat × String)) (st : LS) : LBind := match ps with
+  | .nil => .mk env "" st
+  | .cons p rest => match lsBind st env p with
+    | .mk env1 name st1 => irLoadParams rest env1 (lsEmit st1
+        ("  " +++ name +++ " = load i64, ptr %jp" +++ Nat.toString p))
+
+mutual
+
+partial def irCaseGo (ar : List (String × Nat)) (env : List (Nat × String)) (alts : IRBs) (labels : List String) (dflt : String) (st : LS) : LS := match alts with
+  | .nil => lsEmit (lsEmit (lsEmit st (dflt +++ ":")) "  call void @wiz_unreachable()") "  unreachable"
+  | .cons a rest => match labels with
+    | .nil => st
+    | .cons l ls => irCaseGo ar env rest ls dflt (irBodyText ar env a (lsEmit st (irNoPct l +++ ":")))
+
+partial def irBodyText (ar : List (String × Nat)) (env : List (Nat × String)) (b : IRB) (st : LS) : LS := match b with
+  | .vdecl x e rest => match lsBind st env x with
+    | .mk env1 name st1 => irBodyText ar env1 rest (irExText ar env1 st1 name e)
+  | .case x alts => let qt := lsFresh st "tag";
+    let t := qt.1; let st1 := qt.2;
+    let qd := lsFresh st1 "default";
+    let dflt := qd.1; let st2 := qd.2;
+    match irLabelsGo alts .nil st2 with
+    | .mk labels st3 =>
+      let sw := "  " +++ t +++ " = call i32 @wiz_tag(i64 " +++ lsVal env x +++ ")"
+      let br := "  switch i32 " +++ t +++ ", label " +++ dflt +++ " [ "
+        +++ irSwitchSpaced (irSwitchCases labels 0) +++ " ]"
+      irCaseGo ar env alts labels dflt (lsEmit (lsEmit st3 sw) br)
+  | .ret x => lsEmit st ("  ret i64 " +++ lsVal env x)
+  | .jdecl j ps body k => match irBodyText ar env k (lsJoinAdd st j ps) with
+    | st1 => match irLoadParams ps .nil (lsEmit st1 ("j" +++ Nat.toString j +++ ":")) with
+      | .mk env2 _ st2 => irBodyText ar env2 body st2
+  | .jmp j as => lsEmit (irJmpStores (lsJoin st j) as env st) ("  br label %j" +++ Nat.toString j)
+  | .dupB x rest => irBodyText ar env rest (lsEmit st ("  call void @wiz_inc(i64 " +++ lsVal env x +++ ")"))
+  | .dropB x rest => irBodyText ar env rest (lsEmit st ("  call void @wiz_dec(i64 " +++ lsVal env x +++ ")"))
+  | .unreachable => lsEmit (lsEmit st "  call void @wiz_unreachable()") "  unreachable"
+
+end
+
+mutual
+
+partial def irJoinParams : IRB → List Nat
+  | .vdecl _ _ b => irJoinParams b
+  | .dupB _ b => irJoinParams b
+  | .dropB _ b => irJoinParams b
+  | .case _ alts => irJoinParamsEs alts
+  | .jdecl _ ps jb k => List.append ps (List.append (irJoinParams jb) (irJoinParams k))
+  | _ => .nil
+
+partial def irJoinParamsEs : IRBs → List Nat
+  | .nil => .nil
+  | .cons b rest => List.append (irJoinParams b) (irJoinParamsEs rest)
+
+end
+
+def irAllocas (ps : List Nat) (st : LS) : LS := match ps with
+  | .nil => st
+  | .cons p rest => irAllocas rest (lsEmit st ("  %jp" +++ Nat.toString p +++ " = alloca i64"))
+
+def irParamsText : List Nat → String
+  | .nil => ""
+  | .cons p rest => match rest with
+    | .nil => "i64 %x" +++ Nat.toString p
+    | .cons _ _ => "i64 %x" +++ Nat.toString p +++ ", " +++ irParamsText rest
+
+def irParamsCount : List Nat → Nat
+  | .nil => 0
+  | .cons _ rest => irParamsCount rest + 1
+
+def irBoxedArgs : List Nat → Nat → List String
+  | .nil, _ => .nil
+  | .cons _ rest, i => .cons ("i64 %a" +++ Nat.toString i) (irBoxedArgs rest (i + 1))
+
+def irBoxedLoads : Nat → List String
+  | .zero => .nil
+  | .succ k => List.append (irBoxedLoads k) (.cons
+      ("  %p" +++ Nat.toString k +++ " = getelementptr i64, ptr %a, i64 " +++ Nat.toString k)
+      (.cons ("  %a" +++ Nat.toString k +++ " = load i64, ptr %p" +++ Nat.toString k) .nil))
+
+def irDeclText (ar : List (String × Nat)) (d : IRDecl) : List String := match d with
+  | .mk name params body =>
+    let ps := irJoinParams body;
+    let st := irBodyText ar .nil body (irAllocas ps (.mk .nil 0 .nil));
+    let bodyLines := List.reverseOf (lsLines st) .nil;
+    let loads := irBoxedLoads (irParamsCount params);
+    let loadLines : List String := match loads with
+      | .nil => .cons "" .nil
+      | _ => loads;
+    List.append
+      (.cons ("define internal i64 " +++ fnName name +++ "(" +++ irParamsText params +++ ") {")
+        (.cons "entry:" (List.append bodyLines (.cons "}" .nil))))
+      (.cons ("define internal i64 " +++ fnName name +++ "_boxed(ptr %a) {")
+        (List.append loadLines (.cons
+          ("  %r = call i64 " +++ fnName name +++ "(" +++ irCommaJoin (irBoxedArgs params 0) +++ ")")
+          (.cons "  ret i64 %r" (.cons "}" .nil)))))
+
+def irDeclName : IRDecl → String
+  | .mk name _ _ => name
+
+def irDeclArity : IRDecl → Nat
+  | .mk _ params _ => irParamsCount params
+
+def irArities : List IRDecl → List (String × Nat)
+  | .nil => .nil
+  | .cons d rest => .cons (irDeclName d, irDeclArity d) (irArities rest)
+
+def irDeclTexts (ar : List (String × Nat)) (ds : List IRDecl) : List String := match ds with
+  | .nil => .nil
+  | .cons d rest => List.append (irDeclText ar d) (irDeclTexts ar rest)
+
+-- The whole module: the program's functions, then a `main` that calls `wiz.entry` and
+-- prints the scalar (`2n+1`) as a decimal `Nat`. (The host's `main` calls
+-- `wiz_run_main`, the runtime's result protocol: C5's next blocker.)
+-- The value after a flag (`--target js` → `js`), and the target a command line asks for.
+def flagValue (name : String) : List String → Option String
+  | .nil => .none
+  | .cons a rest => match strEq a name with
+    | .true => match rest with
+      | .nil => .none
+      | .cons v _ => .some v
+    | .false => flagValue name rest
+def targetOf (args : List String) : Option String := flagValue "--target" args
+def llvmProgram (decls : List IRDecl) : String :=
+  let ar := irArities decls;
+  let fns := irDeclTexts ar decls;
+  let header :=
+    "; generated by `wiz-selfhost --target llvm` (C5, first slice)\n" +++
+    "; `main : Nat`'s erased term was lowered to the host's A-normal-form IR and printed\n" +++
+    "; by the port of `Wiz/Compiler/LLVM.lean`; closed literal arithmetic only, no allocation.\n" +++
+    "@wiz.out = private constant [5 x i8] c\"%lu\\0A\\00\"\n" +++
+    "declare i32 @printf(ptr, ...)\n";
+  let tail :=
+    "define i32 @main() {\n" +++
+    "entry:\n" +++
+    "  %v = call i64 " +++ fnName "wiz.entry" +++ "()\n" +++
+    "  %n = sub i64 %v, 1\n" +++
+    "  %h = lshr i64 %n, 1\n" +++
+    "  %r = call i32 (ptr, ...) @printf(ptr @wiz.out, i64 %h)\n" +++
+    "  ret i32 0\n" +++
+    "}\n";
+  header +++ joinLines fns +++ "\n" +++ tail
+
+-- ------------------------------------------------------------------------------------
+-- The reachable definitions and the driver
+
+def llvmAddName (n : String) : List String → List String
+  | .nil => .cons n .nil
+  | .cons m rest => match strEq n m with
+    | .true => .cons m rest
+    | .false => .cons m (llvmAddName n rest)
+
+mutual
+
+partial def globRefs (e : ETm) (acc : List String) : List String := match e with
+  | .erased => acc
+  | .var _ => acc
+  | .nat _ => acc
+  | .glob g => match isNative g with
+    | .true => acc
+    | .false => llvmAddName g acc
+  | .lam b => globRefs b acc
+  | .app f a => globRefs a (globRefs f acc)
+  | .letE v b => globRefs b (globRefs v acc)
+  | .obj _ fs => globRefsEs fs acc
+  | .proj _ t => globRefs t acc
+  | .case s bs => globRefsEs bs (globRefs s acc)
+  | .prim _ as => globRefsEs as acc
+
+partial def globRefsEs (es : ETms) (acc : List String) : List String := match es with
+  | .nil => acc
+  | .cons e rest => globRefsEs rest (globRefs e acc)
+
+end
+
+partial def reachGo (es : List Erased) (todo : List String) (seen : List String) : List String := match todo with
+  | .nil => List.reverseOf seen .nil
+  | .cons n rest => match elemStr n seen with
+    | .true => reachGo es rest seen
+    | .false => match llvmEntry n es with
+      | .none => reachGo es rest (.cons n seen)
+      | .some e => reachGo es (globRefs e rest) (.cons n seen)
+
+inductive LDecls where
+  | ok (ds : List IRDecl)
+  | err (msg : String)
+
+partial def lowerReachGo (es : List Erased) (names : List String) (acc : List IRDecl) : LDecls := match names with
+  | .nil => .ok (List.reverseOf acc .nil)
+  | .cons n rest => match lowerDecl es n with
+    | .err m => .err m
+    | .ok d => lowerReachGo es rest (.cons d acc)
+
+-- (`link_c`/`link_lib`: C files and libraries, which the slice does not compile or link)
+def irAnyLink : List Foreign → Bool
+  | .nil => .false
+  | .cons f rest => match f with
+    | .link _ _ => .true
+    | _ => irAnyLink rest
+
+def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
+  -- (22i's `unbox` is the C backend's: the LLVM slice does not unbox)
+  match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
+    | .err m => .err ("the erasure failed: " +++ m)
+    | .ok es0 => match llvmEntry "main" es0 with
+      | .none => .err "the LLVM backend needs a definition `main`"
+      | .some body => match lamsOf body with
+        | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
+        | .zero =>
+          -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
+          let es := liftAll es0;
+          let names := reachGo es (.cons "main" .nil) .nil;
+          match lowerReachGo es names .nil with
+          | .err m => .err m
+          | .ok ds => match entryDecl es with
+            | .err m => .err m
+            | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
+
+-- The LLVM text of the program, or why this program is outside the slice
+def genLLVM (gs : Globals) : LLVMR := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ => match irAnyLink ffi with
+    | .true => .err "the LLVM backend has a `link_c`/`link_lib` file, but its slice emits one textual module and links no C"
+    | .false => genLLVMCore all ffi
+
+-- `--target llvm`: `genLLVM`, which carries the reason when the program is outside the slice
+-- (so the driver reports it instead of silently printing C).
+def llvmTargetText (gs : Globals) : LLVMR := genLLVM gs
+
+-- (stage 21t) The `link_c` files that don't exist, each the error of `command.linkC`, in
+-- order. The frontend is pure, so the driver checks them before it prints the C (as the
+-- Lean command line resolves the paths before elaboration); a path is relative to the
+-- input's directory, the working directory. (`access` is 0 for a file that exists.)
+extern "access" (header := "unistd.h") cAccessFails : String → Nat → IO Bool
+def missingLinks : List Foreign → IO (List String)
+  | .nil => IO.pure .nil
+  | .cons f rest => IO.bind (missingLinks rest) (fun more => match f with
+    | .link p lib => (match lib with
+      | .true => IO.pure more
+      | .false => IO.bind (cAccessFails p 0) (fun bad => IO.pure (match bad with
+        | .true => List.cons (String.append "error: link_c: no file " (String.append p " (paths are relative to the .wiz file)")) more
+        | .false => more)))
+    | _ => IO.pure more)
+end

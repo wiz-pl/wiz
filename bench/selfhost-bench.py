@@ -63,7 +63,7 @@ TIME = shutil.which("time") or "/run/current-system/sw/bin/time"
 CORPUS = [
     ("selfhost/Lex.wiz", "small"),
     ("selfhost/Kernel.wiz", "medium"),
-    ("bench/.build/selfhost-all.wiz", "large (Lex+Parse+Kernel+CParse+CGlue+Frontend)"),
+    ("bench/.build/selfhost-all.wiz", "large (the checker's modules: Lex … Modules)"),
     ("bench/.build/compiler.wiz", "xlarge (the whole toolchain)"),
 ]
 
@@ -82,9 +82,13 @@ REJECTED = [
 ]
 
 # `Selfhost.checkerSource` in Wiz/Selfhost.lean: the files it concatenates, in order.
+# (must match `Selfhost.checkerFiles`: frontendFiles ++ tableFiles ++ checkEntryFiles)
 SELFHOST_ALL_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
+    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
+    "selfhost/CParse.wiz", "selfhost/CGlue.wiz",
+    "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
+    "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
+    "selfhost/Macros.wiz", "selfhost/Modules.wiz",
     "selfhost/Tables.wiz", "selfhost/Check.wiz",
 ]
 SELFHOST_ALL = os.path.join("bench", ".build", "selfhost-all.wiz")
