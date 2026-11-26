@@ -145,8 +145,10 @@ def sourceId : IO (Option UInt64) := do
         pure (out.stdout.splitOn "\n" |>.filter (fun l => (isSource l)))
     catch _ => pure []
   if files.isEmpty then return none
+  -- sorted, not in the order `git ls-files` prints: the file set is unordered, so the hash must
+  -- not depend on the listing's order (it happens to be sorted today; that is not a promise)
   let mut h : UInt64 := hash Wiz.version
-  for f in files do
+  for f in files.qsort (· < ·) do
     try
       let c ← IO.FS.readFile f
       h := mixHash h (hash (f ++ "\x00" ++ c))
