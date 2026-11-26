@@ -8,15 +8,6 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-- Is `node` on the PATH? The JS backend's smoke tests run the emitted module under it. -/
-def jsNodeAvailable : IO Bool := do
-  -- (`lake test` runs with Lean's LD_LIBRARY_PATH, whose libgcc shadows the system's for
-  -- Node: run Node without it)
-  try
-    let out ← IO.Process.output { cmd := "node", args := #["--version"], env := #[("LD_LIBRARY_PATH", none)] }
-    pure (out.exitCode == 0)
-  catch _ => pure false
-
 /-- The runtime shim the emitted module pastes in. A checkout has it at `web/`; a test
 without it fails rather than pretending to test the backend. -/
 def jsRuntimeText : IO String := do

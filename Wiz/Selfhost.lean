@@ -221,8 +221,8 @@ self-hosted tree global when the module path becomes the default prefix, and a t
 different shape would be a second kind of source. -/
 def tablesFileCurrent : IO String := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
-  -- (`Name` here is the parser's name (`String`); the frontend's loader is keyed by `Lean.Name`)
-  let loader : Lean.Name → Option String := fun m => if m == `Prelude then some prelude else none
+  -- (`Wiz`'s `Name` is `String`: the loader is keyed by the module name as the source writes it)
+  let loader : Name → Option String := fun m => if m == "Prelude" then some prelude else none
   let st := runFrontend "import Prelude" ({ loader := loader } : CommandState ZeroOneMany)
   pure (tablesFile (libraryKinds selfhostTables st.tables))
 

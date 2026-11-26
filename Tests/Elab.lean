@@ -437,6 +437,16 @@ def zeroFieldDecls : String :=
   "def e3 : Nat := match S1.mk (loop ()) with\n  | _ => 9\n" ++
   "def e4 : Nat := len (L.cons (ghost := loop ()) 1 (L.cons (ghost := loop ()) 2 L.nil))\n"
 
+/-- Is `node` on the PATH? The JS backend's tests run the emitted module under it (the
+host's and the self-hosted compiler's alike). -/
+def jsNodeAvailable : IO Bool := do
+  -- (`lake test` runs with Lean's LD_LIBRARY_PATH, whose libgcc shadows the system's for
+  -- Node: run Node without it)
+  try
+    let out ← IO.Process.output { cmd := "node", args := #["--version"], env := #[("LD_LIBRARY_PATH", none)] }
+    pure (out.exitCode == 0)
+  catch _ => pure false
+
 /-- Build `main : IO _` with the C backend (and the `IO` library), run it, and hand its
 output to `k`. -/
 def ioRunWith (src : String) (k : String → IO Unit) (args : Array String := #[]) (llvm : Bool := false)
