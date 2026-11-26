@@ -202,27 +202,28 @@ def protectedFile : String :=
     "-- rule may not take away (`import` is the first): the header is parsed before any module is\n" ++
     "-- loaded, so it must parse without evaluating anything.\n" ++
     protectedSource selfhostTables ++ "end\n"
-/-- `selfhost/Tables.wiz`: the tables as a checked-in Wiz source file, which the
-self-hosted programs read as one more module (the fixpoint's input set therefore holds
-no generated Wiz text). `lake build genSelfhostTables` regenerates it and the `selfhost`
-group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The file is
-wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
-1 keeps the whole self-hosted tree global when the module path becomes the default
-prefix, and a table file with a different shape would be a second kind of source. -/
+/-- `selfhost/Tables.wiz` with `excluded`'s rules left out (the file's rendering). -/
+def tablesFile (excluded : List Name := []) : String :=
+  "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
+
 /-- `selfhost/Tables.wiz` as it should be NOW: the seed minus the kinds the library itself
 declares. The library is the source of truth for its own `syntax`/`notation` commands, and a copy
 of them in the table is a second declaration of the same kind that the loader has to arbitrate
 (`selfhost/Parse.wiz:523`). `libraryKinds` derives the set by comparing the two tables, so nothing
 is listed by hand; this is the one place that reads `lib/Prelude.wiz`, and both the generator and
-the staleness case use it. -/
+the staleness case use it.
+
+The file itself is checked in and read by the self-hosted programs as one more module (so the
+fixpoint's input set holds no generated Wiz text). `lake build genSelfhostTables` regenerates it and
+the `selfhost` group fails when it is stale (`selfhost/Tables.wiz` vs this function). (13v) It is
+wrapped in `namespace __root__` … `end`, like the hand-written sources: batch 1 keeps the whole
+self-hosted tree global when the module path becomes the default prefix, and a table file with a
+different shape would be a second kind of source. -/
 def tablesFileCurrent : IO String := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let loader : Name → Option String := fun m => if m == `Prelude then some prelude else none
   let st := runFrontend "import Prelude" ({ loader := loader } : CommandState ZeroOneMany)
   pure (tablesFile (libraryKinds selfhostTables st.tables))
-
-def tablesFile (excluded : List Name := []) : String :=
-  "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
 
 /-- `selfhost/Runtime.wiz`: the JavaScript runtime `--target js` pastes into a module, as a
 checked-in Wiz source file — one more generated module, like the tables. `jsTargetText` reads
