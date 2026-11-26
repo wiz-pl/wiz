@@ -4637,6 +4637,9 @@ def goalShow : PInst → String
   | .mk _ ty cx => show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) ty)
 inductive InstRes where
   | ok (es : ES)
+  -- a problem whose INPUT arguments are still metavariables: it may become solvable once the
+  -- others are, so it waits for the next pass instead of failing the command
+  | wait (es : ES)
   | err (msg : String)
 def stuckMsg (p : PInst) : String := String.append "type class problem is stuck: " (goalShow p)
 def missingMsg (p : PInst) : String := String.append "failed to synthesize an instance of " (goalShow p)
@@ -4653,20 +4656,40 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes := match p with
     | .mk C args => match Globals.class gs C with
       | .none => .err (String.append (String.append C " is not a class: ") (goalShow p))
       | .some (.mk _ outs) => match inputsClosed es d outs args with
-        | .false => .err (stuckMsg p)
+        -- (`let m := n + n; m + n`: the second `+` is `HAdd ?γ Nat ?δ` until the first problem
+        -- fixes `?γ`, so it waits rather than failing the declaration)
+        | .false => .wait es
         | .true => match tryLocals gs es cx ty 0 with
           | .ok es1 t => commit es1 t
           | .no => match tryGlobals gs es cx ty (sortInsts (instsOf C (Globals.insts gs))) with
             | .ok es1 t => commit es1 t
             | .no => .err (missingMsg p)
--- all the problems, each after the ones it creates (the step budget catches cycles)
-partial def resolveAll (gs : Globals) (es : ES) (fuel : Nat) : InstRes := match es with
+-- one pass over the problems: the ready ones are solved, the ones whose inputs are still
+-- metavariables are collected; `progress` says whether anything was solved in the pass
+inductive PassR where
+  | ok (es : ES) (waiting : List PInst) (progress : Bool)
+  | err (msg : String)
+partial def resolvePass (gs : Globals) (es : ES) (fuel : Nat) (waiting : List PInst) (progress : Bool) :
+    PassR := match es with
   | .mk ms ps ls lps (.cons p rest) sn => match fuel with
-    | .zero => .err (String.append "instance search did not finish in 100 steps (a cyclic instance?): " (goalShow p))
+    | .zero => .err (String.append "instance search did not finish in 200 steps (a cyclic instance?): " (goalShow p))
     | .succ f => match resolveOne gs (.mk ms ps ls lps rest sn) p with
       | .err m => .err m
-      | .ok es' => resolveAll gs es' f
-  | _ => .ok es
+      | .wait es' => resolvePass gs es' f (.cons p waiting) progress
+      | .ok es' => resolvePass gs es' f waiting .true
+  | .mk ms ps ls lps .nil sn => .ok (.mk ms ps ls lps .nil sn) waiting progress
+-- all the problems, each after the ones it creates (the step budget catches cycles), in passes:
+-- a problem that waited is retried once the others have been solved, and a pass that solved
+-- nothing is a genuine stall, reported with the message it would have had
+partial def resolveAll (gs : Globals) (es : ES) (fuel : Nat) : InstRes := match fuel with
+  | .zero => .err "instance search did not finish (a cyclic instance?)"
+  | .succ f => match resolvePass gs es 200 .nil .false with
+    | .err m => .err m
+    | .ok es' waiting pr => match waiting with
+      | .nil => .ok es'
+      | .cons p _ => match pr with
+        | .false => .err (stuckMsg p)
+        | .true => resolveAll gs (List.foldl ES.pinst es' waiting) f
 
 -- (A9) named arguments `f a (x := e) b`. The kernel's `Tm`/`Val` carry no binder
 -- names, so a global keeps its parameters' names beside their binder kinds. A call
@@ -6630,6 +6653,7 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
       | .none => .err "could not elaborate a constructor argument"
       | .some es1 => match resolveAll gs es1 100 with
       | .err m => .err m
+      | .wait _ => .err "an instance problem was left waiting"
       | .ok es' => match zonk es' (Cx.lvl cx') b with
         | .none => .err "could not infer an implicit argument"
         | .some b' => .ok (bindLetsT b' cx binds') es'
@@ -6649,6 +6673,7 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
             | .none => .err "could not elaborate a constructor argument"
             | .some es0' => match resolveAll gs es0' 100 with
             | .err m => .err m
+            | .wait _ => .err "an instance problem was left waiting"
             | .ok es1 => match zonk es1 (Cx.lvl cx') b with
               | .none => .err "could not infer an implicit argument"
               | .some b' =>
@@ -6805,6 +6830,7 @@ def litTest (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) 
                 | .none => .err "could not elaborate a constructor argument"
                 | .some es1' => match resolveAll gs es1' 100 with
                 | .err m => .err m
+                | .wait _ => .err "an instance problem was left waiting"
                 | .ok es2 => match zonk es2 (d + 1) tt with
                   | .none => .err "could not infer an implicit argument"
                   | .some tt' =>
@@ -7070,6 +7096,9 @@ partial def finishRounds (gs : Globals) (es : ES) : Nat → InstRes
       | .mk _ _ _ _ .nil _ => .ok es1
       | _ => match resolveAll gs es1 100 with
         | .err m => .err m
+        -- `resolveAll` never returns a wait: it retries them, and a pass with no progress is
+        -- stuck above. This branch exists so the match is total.
+        | .wait _ => .err "an instance problem was left waiting"
         | .ok es2 => finishRounds gs es2 k
 def finishElab (gs : Globals) (es : ES) : InstRes := finishRounds gs es 8
 
