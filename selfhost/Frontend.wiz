@@ -12858,7 +12858,6 @@ def modLibFallbacks : IO (List String) := do
   IO.bind (IO.println (String.append "FELLBACK exe=" exe)) (fun _ => IO.pure Bool.true);
   IO.bind (IO.println (String.append "FELLBACK c1=" c1)) (fun _ => IO.pure Bool.true);
   IO.bind (IO.println (String.append "FELLBACK c2=" c2)) (fun _ => IO.pure Bool.true);
-  IO.bind (IO.println (String.append "FELLBACK len=" (Nat.toString (String.length exe)))) (fun _ => IO.pure Bool.true);
   found ← firstLib candidates;
   IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
 
