@@ -514,7 +514,7 @@ partial def lowerAppGlob (es : List Erased) (st : LB) (env : List Nat) (g : Stri
 
 partial def lowerApp (es : List Erased) (st : LB) (env : List Nat) (e : ETm) (k : Cont) : BC :=
   match spineE e .nil with
-  | .mk h args => match h with
+  | .mk h args0 => let args := etmsOfList args0; match h with
     | .glob g => lowerAppGlob es st env g args k
     | _ => lower es st env h (.fn fun f st1 =>
         lowerArgs es st1 env args (fun xs st2 => lbBind st2 (.ap f xs) k))

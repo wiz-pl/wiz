@@ -183,6 +183,9 @@ def addLams : Nat → ETm → ETm
   | .succ k, b => .lam (addLams k b)
 inductive LiftR where
   | mk (e : ETm) (k : Nat) (ds : List Erased)
+-- the lift of a term *list* (an `ETms`), which cannot go through `LiftR` (`e : ETm`)
+inductive LiftRE where
+  | mk (es : ETms) (k : Nat) (ds : List Erased)
 mutual
 def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
   | .lam body =>
@@ -214,7 +217,7 @@ def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
   | .prim op as => match liftGoEs owner k ds as with
     | .mk as1 k1 ds1 => .mk (.prim op as1) k1 ds1
   | e => .mk e k ds
-def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftR
+def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftRE
   | .nil => .mk .nil k ds
   | .cons e rest => match liftGo owner k ds e with
     | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 rest with
