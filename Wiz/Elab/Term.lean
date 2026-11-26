@@ -322,10 +322,6 @@ def expand? (stx : Syntax) : ElabM R (Option Syntax) := do
       pure (some stx')
     | .error e => throwAt stx.info e
 
-/-- Expand the macros in a pattern (a list literal `[x, y]`, a user notation), outside
-in: the pattern forms `patView` reads (constructors, applications, tuples, parentheses)
-are left as they are and their parts expanded. A pattern that is no macro stays as it
-is, for `patView` to accept or reject. -/
 /-- Put a `[match_pattern]` definition's body in place of a pattern `f p…`: the body with
 `p…` for the definition's parameters. Only the shapes `f` and `f p…` (a bare application) are
 rewritten; the body is a constructor application (`patView` still checks that). -/
@@ -361,6 +357,10 @@ def unfoldMatchPat (mps : List (Name × List Name × Syntax)) (stx : Syntax) : O
     | none => none
   | _ => none
 
+/-- Expand the macros in a pattern (a list literal `[x, y]`, a user notation), outside
+in: the pattern forms `patView` reads (constructors, applications, tuples, parentheses)
+are left as they are and their parts expanded. A pattern that is no macro stays as it
+is, for `patView` to accept or reject. -/
 partial def expandPattern (stx : Syntax) : ElabM R Syntax := do
   match stx with
   | .node info k args =>
