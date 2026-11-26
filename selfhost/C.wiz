@@ -442,7 +442,10 @@ def cgE (st : CG) (names : List String) : ETm → CR
     | .mk h args => match h with
       | .glob g =>
         let k := CG.arity st g;
-        match Bool.and (Nat.lt 0 k) (Nat.le k (lenL args)) with
+        -- (a native is the runtime's: `NATIVE(...)` defines `nf_g`/`get_g`, not `d_g`, so a
+        -- "saturated call" to one would be an undefined symbol. It is applied as its
+        -- closure, `get_g()`, which checks the runtime's arity.)
+        match Bool.and (Nat.lt 0 k) (Bool.and (Nat.le k (lenL args)) (Bool.not (isNative g))) with
         -- a saturated call: `d_g(…)`, then the rest applied
         | .true => match cgList st names (takeL k args) with
           | .mk acs st1 => cgApps st1 names (.t ("d_" +++ mangle g +++ "(") ⧺ acs ⧺ .t ")") (dropL k args)
@@ -1179,8 +1182,9 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
         | .mk h args => match h with
           | .glob g =>
             let k := CG.arity st g;
-            match Bool.and (Nat.lt 0 k) (Nat.le k (lenL args)) with
-            -- a saturated call `d_g(…)`, then the rest applied
+            match Bool.and (Nat.lt 0 k) (Bool.and (Nat.le k (lenL args)) (Bool.not (isNative g))) with
+            -- a saturated call `d_g(…)`, then the rest applied (a native's value is its
+            -- closure: `get_g()`; see `cgE`)
             | .true => rcCall re st names d live g k args
             | .false => rcApply re st names d live h args
           | _ => rcApply re st names d live h args

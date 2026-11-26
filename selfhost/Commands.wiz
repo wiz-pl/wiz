@@ -2359,11 +2359,26 @@ def hasImportCmd : List Syntax → Bool
   | .cons s rest => match strEq (kindOf s) "command.import" with
     | .true => .true
     | .false => hasImportCmd rest
+-- an output line with an error (the structure's lines, one per declaration)
+def errStart (cs : List Char) : Bool := match dropPrefix (strChars "error") cs with
+  | .some _ => .true
+  | .none => .false
+def errLineAt : List Char → Bool
+  | .nil => .false
+  | .cons c cs => match Nat.beq (Char.code c) 10 with
+    | .true => Bool.or (errStart cs) (errLineAt cs)
+    | .false => errLineAt cs
+def hasErrLine (s : String) : Bool := Bool.or (errStart (strChars s)) (errLineAt (strChars s))
+
 def partialCmd (gs : Globals) (defs : List Syntax) : Step := match hasImportCmd defs with
   | .true => errStep gs "`import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command"
   | .false => match addPartials gs defs with
     | .err m => errStep gs m
-    | .ok gs1 => defsSteps gs1 (unwrapDefs defs)
+    | .ok gs1 => match defsSteps gs1 (unwrapDefs defs) with
+      -- a failed def discards the block's state (the pre-registered axioms included)
+      | .mk line gs2 => match hasErrLine line with
+        | .true => .mk line gs
+        | .false => .mk line gs2
 
 -- Structures (stage 18e): `structure T (ps) where f₁ : A₁ …` is the inductive type
 -- `T (ps) where | mk (f₁ : A₁) …` and a projection `T.fᵢ {ps} (s : T ps) : Aᵢ` for each
@@ -2784,16 +2799,6 @@ def cFieldKinds (gs : Globals) (header : String) : List Syntax → FieldKs
         | .some k => match cFieldKinds gs header rest with
           | .ok ns ks => .ok (.cons fname ns) (.cons k ks)
           | .err m => .err m
--- an output line with an error (the structure's lines, one per declaration)
-def errStart (cs : List Char) : Bool := match dropPrefix (strChars "error") cs with
-  | .some _ => .true
-  | .none => .false
-def errLineAt : List Char → Bool
-  | .nil => .false
-  | .cons c cs => match Nat.beq (Char.code c) 10 with
-    | .true => Bool.or (errStart cs) (errLineAt cs)
-    | .false => errLineAt cs
-def hasErrLine (s : String) : Bool := Bool.or (errStart (strChars s)) (errLineAt (strChars s))
 def cStructCmd (gs : Globals) (stx : Syntax) : Step :=
   let T := identOf' (kid stx 3);
   let header := strValue (kid (kid stx 2) 3);
