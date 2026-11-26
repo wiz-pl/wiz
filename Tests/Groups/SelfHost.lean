@@ -4839,6 +4839,9 @@ def selfHostHostGroup : Group where
         let prot ← IO.FS.readFile "selfhost/Protected.wiz"
         unless prot == Selfhost.protectedFile do
           throw (IO.userError s!"selfhost/Protected.wiz is stale: run `lake build genSelfhostTables` and commit it ({prot.length} bytes)")
+        let rt ← IO.FS.readFile "selfhost/Runtime.wiz"
+        unless rt == (← Selfhost.runtimeFile) do
+          throw (IO.userError "selfhost/Runtime.wiz is stale: run `lake build genSelfhostTables` and commit it (it is web/wiz-js-runtime.mjs)")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
