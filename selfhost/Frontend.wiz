@@ -12787,39 +12787,42 @@ partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List
   else modDiscover cats tokens roots (.cons m tab) (List.append rest (modImports m))
 end
 
--- the directory part of a path (`/a/b/c` becomes `/a/b`; a bare name has none).
--- `String.dropRightFrom` is a host library function and is NOT in the composed checker, so
--- this is built from `String.chars`/`String.mk`, which are.
--- The directory part of `path`: everything before its LAST `/`.
--- `kept` is the prefix already accepted, `acc` the prefix including the candidate separator,
--- and `tail` what is left; at the end `kept` is the answer (the previous version returned
--- `acc`, which is the *file name* — so the loader looked for `lib` beside a file name).
+-- The directory part of a path: everything before its LAST `/` (`""` when there is none).
+--
+-- Built from `String.chars`/`String.mk` only: `String.dropRightFrom` is a host library
+-- function and the composed checker does not have it.
+--
+-- Forward walk with two accumulators: `prefix` is everything accepted up to and including
+-- the last separator seen, `comp` is the component being read. On each separator the
+-- component joins the prefix; at the end the prefix, minus its trailing separator, is the
+-- directory. `/a/b/c` -> prefix `/a/b/` -> answer `/a/b`.
+--
+-- Two earlier versions were wrong in different ways and both compiled: one returned the
+-- text after the last separator (the file name), one started its accumulator empty so the
+-- leading `/` of an absolute path produced `""`. A wrong answer that compiles is why this
+-- is now verified by running the checker, not by reading the code.
+def modAppend : List Char → List Char → List Char
+  | .nil, b => b
+  | .cons a as, b => .cons a (modAppend as b)
+
+-- drop a trailing `/` if there is one
+def modDropTrail : List Char → List Char
+  | .nil => .nil
+  | .cons c .nil => match strEq (String.mk (.cons c .nil)) "/" with
+    | .true => .nil
+    | .false => .cons c .nil
+  | .cons c cs => .cons c (modDropTrail cs)
+
 def modDirOfGo : List Char → List Char → List Char → List Char
-  | .nil, kept, _ => kept
-  | .cons c cs, kept, acc => match strEq (String.mk (.cons c .nil)) "/" with
-    | .true => modDirOfGo cs acc acc      -- a new separator: keep the prefix up to here
-    | .false => modDirOfGo cs kept acc
+  | .nil, prefix, _comp => modDropTrail prefix
+  | .cons c cs, prefix, comp => match strEq (String.mk (.cons c .nil)) "/" with
+    | .true => modDirOfGo cs (modAppend prefix (.cons c comp)) .nil
+    | .false => modDirOfGo cs prefix (.cons c comp)
+
 def modDirOf (path : String) : String :=
   let cs : List Char := match path with
     | .mk l => l
   String.mk (modDirOfGo cs .nil .nil)
-
--- where the library prelude is read from when no module root has a `lib/Prelude.wiz`.
--- The first entry is **beside the running binary**, as the host resolves its own library
--- (`Wiz/Module.lean:191`, `toolchainLib`): with the checked-in `wiz` at
--- `<checkout>/.lake/build/bin/wiz`, the checkout's `lib` is four directories up. A relative
--- `lib` alone was wrong, because a program run from another directory (a test harness in
--- `/tmp`) then looks for `/tmp/lib` and finds nothing — which is exactly what a program
--- with no `-I` root and no embedded prelude did.
--- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
--- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
--- already asks the file itself (`modLibTests` does the same), so this does too.
-partial def firstLib : List String → IO (List String)
-  | .nil => IO.pure .nil
-  | .cons d ds => IO.bind (IO.readFile (String.append d "/Prelude.wiz")) (fun t =>
-    match modEmpty t with
-    | .false => IO.pure (.cons d .nil)
-    | .true => firstLib ds)
 
 def modLibFallbacks : IO (List String) := do
   exe ← IO.exePath;
