@@ -821,7 +821,12 @@ NATIVE(Nat_46_xor, 2, return BOX(UNBOX(a[0]) ^ UNBOX(a[1]));)
 NATIVE(Nat_46_shiftLeft, 2, return BOX(UNBOX(a[1]) >= 64 ? 0 : UNBOX(a[0]) << UNBOX(a[1]));)
 NATIVE(Nat_46_shiftRight, 2, return BOX(UNBOX(a[1]) >= 64 ? 0 : UNBOX(a[0]) >> UNBOX(a[1]));)
 NATIVE(Nat_46_log2, 1, uintptr_t x = UNBOX(a[0]); return BOX(x ? 63 - __builtin_clzll((unsigned long long)x) : 0);)
-NATIVE(Nat_46_toString, 1, char b[32]; int n = snprintf(b, sizeof b, "%lu", (unsigned long)UNBOX(a[0])); return wstr(b, (size_t)n);)
+NATIVE(Nat_46_toString, 1, char b[32]; int n = snprintf(b, sizeof b, "%lu", (unsigned long)UNBOX(a[0])); return wstr(b, (size_t)n);
+/* `lib/IO.wiz`'s extern `Nat.toStringSmall : Nat -> String` is the host runtime's
+   `wiz_nat_show` (runtime/rt_data.inc): the same C name, because the emitted wrapper calls
+   it and `ffiDecls` skips a `wiz_` name's prototype on the assumption that the runtime
+   declares it. Thread-local: the caller copies it out (`rt_out_str`). */
+const char *wiz_nat_show(uint64_t a) { static __thread char buf[32]; snprintf(buf, sizeof buf, "%lu", (unsigned long)a); return buf; })
 /* the program's arguments, without its name (stage 21k; `rt_start` saves them) */
 static int rt_argc; static char **rt_argv;
 NATIVE(IO_46_argCount, 1, return prodv(BOX((uintptr_t)(rt_argc > 1 ? rt_argc - 1 : 0)), a[0]);)
