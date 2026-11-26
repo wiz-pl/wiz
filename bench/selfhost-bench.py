@@ -84,7 +84,8 @@ REJECTED = [
 # `Selfhost.checkerSource` in Wiz/Selfhost.lean: the files it concatenates, in order.
 SELFHOST_ALL_FILES = [
     "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Frontend.wiz",
+    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
+    "selfhost/Frontend.wiz",
     "selfhost/Tables.wiz", "selfhost/Check.wiz",
 ]
 SELFHOST_ALL = os.path.join("bench", ".build", "selfhost-all.wiz")

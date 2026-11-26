@@ -470,7 +470,8 @@ EOF
                 # the module list the script reads from the Lean side, one source for both
                 ./Wiz/Selfhost.lean
                 ./selfhost/Lex.wiz ./selfhost/Parse.wiz ./selfhost/Kernel.wiz
-                ./selfhost/CParse.wiz ./selfhost/CGlue.wiz ./selfhost/Frontend.wiz
+                ./selfhost/CParse.wiz ./selfhost/CGlue.wiz ./selfhost/Natives.wiz
+                ./selfhost/Frontend.wiz
                 ./selfhost/Tables.wiz
                 # the page files the script copies into OUT, and the generator that
                 # fills the static-complete page (the same Loom renderer as the runtime)

@@ -9631,11 +9631,13 @@ def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=
 -- from. Deriving them means giving `Globals` a builtins table (filled by a `command.builtin`
 -- handler this frontend does not have, and carried by the cache); until then they are here, and
 -- the host's copy of the same fact is `Wiz/Elab/Command.lean`'s `known` key list.
-def nativeNames : List String :=
-  .cons "Nat.zero" (.cons "Nat.succ" (.cons "Nat.add" (.cons "Nat.sub" (.cons "Nat.mul" (.cons "Nat.pred"
-  (.cons "Nat.beq" (.cons "Nat.blt" (.cons "Nat.lt" (.cons "Nat.le" (.cons "Nat.toString"
-  (.cons "memo" (.cons "Nat.div" (.cons "Nat.mod" (.cons "Nat.pow" (.cons "Nat.land" (.cons "Nat.lor" (.cons "Nat.xor"
-  (.cons "Nat.shiftLeft" (.cons "Nat.shiftRight" (.cons "Nat.log2" .nil))))))))))))))))))))
+-- (the runtime's natives) `nativeNames` is EXACTLY the table `selfhost/rt.c` dispatches on
+-- (`NATIVE(<name>, …)` and `V get_<name>(void)`), generated into `selfhost/Natives.wiz`.
+-- Every entry is a global the runtime implements, with a runtime function to call; the
+-- hand list this replaces was the same table, minus `Nat.zero` and plus nothing — the
+-- `extern`-declared half (`Array.*`, `StrMap.*`, `Bytes.*`, `IO.*`, `Process.*`,
+-- `Str.ofString`) is answered by `externNamed`, which is why it was already gone.
+def nativeNames : List String := runtimeNatives
 def externNamed (n : String) : List Foreign → Bool
   | .nil => .false
   | .cons f rest => match f with
