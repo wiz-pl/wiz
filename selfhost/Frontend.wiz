@@ -9833,9 +9833,10 @@ def repB : Nat → Bool → List Bool
   | .succ k, b => .cons b (repB k b)
 def isOutParamTy (ty : Syntax) : Bool :=
   let t := asInner ty;
-  match kindOf t with
-  | "term.app" => strEq (identOf (kid t 0)) "outParam"
-  | _ => strEq (identOf t) "outParam"
+  -- (no string literal patterns: a literal pattern needs `T.beq`, and `String` has none)
+  match strEq (kindOf t) "term.app" with
+  | .true => strEq (identOf (kid t 0)) "outParam"
+  | .false => strEq (identOf t) "outParam"
 def outMask : List Syntax → List Bool
   | .nil => .nil
   | .cons b bs =>
