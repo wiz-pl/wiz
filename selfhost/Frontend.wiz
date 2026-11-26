@@ -9903,11 +9903,12 @@ def hasImportCmd : List Syntax → Bool
 -- and `strChars` comes later, so the scan is on the char codes.
 def blockErrPrefix : List Nat := .cons 101 (.cons 114 (.cons 114 (.cons 111 (.cons 114 (.cons 58 .nil)))))
 def startsErrCodes : List Char → List Nat → Bool
-  | .nil, .nil => .true
+  -- (the prefix's exhaustion is success: the line is *longer* than "error: ")
+  | _, .nil => .true
   | .cons c cs, .cons n ns => match Nat.beq (Char.code c) n with
     | .true => startsErrCodes cs ns
     | .false => .false
-  | _, _ => .false
+  | .nil, .cons _ _ => .false
 partial def anyErrLine : List Char → Bool
   | .nil => .false
   | .cons c cs => match Nat.beq (Char.code c) 10 with
