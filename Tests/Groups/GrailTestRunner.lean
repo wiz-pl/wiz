@@ -200,7 +200,17 @@ def testRunnerGroup : Group where
         let self : System.FilePath := ".lake/build/bin/grail"
         unless ← self.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
         let ok ← Grail.cliMain ["-C", dir.toString, "--test-timeout", "900", "test"] (some self)
-        check (ok == 0) s!"the 900 s run must pass (rc {ok}), or this test proves nothing"
+        -- Every job of the inner run is spawned as `<supervisor> --grail-job …`, and `self` is a
+        -- RELATIVE path resolved against this process's working directory. When the control run
+        -- fails, the first question is which binary was the supervisor: a grail older than the
+        -- job protocol answers `--grail-job` with its usage text and the jobs never run
+        -- (test (library-11), CI run 45611948102). Name it, resolved, in the failure.
+        let who ← try
+            let p ← IO.FS.realPath self
+            let v ← IO.Process.output { cmd := p.toString, args := #["--version"] }
+            pure s!"supervisor {p} ({v.stdout.trimAsciiEnd.toString})"
+          catch e => pure s!"supervisor {self} (could not run it: {e})"
+        check (ok == 0) s!"the 900 s run must pass (rc {ok}), or this test proves nothing [{who}]"
         -- (ii) with the 1 s limit the case must fail. A failure is only accepted as proof
         -- because (i) passed: the two runs differ in the flag alone.
         let dir2 ← mkSlow
