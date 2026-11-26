@@ -144,6 +144,61 @@ partial def etmSubstEs (n : Nat) (caps : List Nat) (d : Nat) : ETms → Option E
       | .none => .none
     | .none => .none
 
+-- ## λ-lifting, the rewrite
+
+-- A nested `λ` becomes a top-level function whose parameters are its captures (in `caps` order) and
+-- then its own parameter; in place, the closure is that function applied to the captures
+-- (`Lower.lean`: "a `lam` becomes a new top-level function taking its free variables first; in
+-- place, a closure `pap f fvs`"). At the `ETm` level the closure is `.app (.glob name) caps`, which
+-- `lowerE` already turns into a `fap`/`pap`, so the lowering's own `.lam` arm stays an error for
+-- anything this cannot lift.
+def liftArgs : List Nat → List ETm
+  | .nil => .nil
+  | .cons j rest => .cons (.var j) (liftArgs rest)
+inductive LiftR where
+  | mk (e : ETm) (k : Nat) (ds : List Erased)
+partial def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
+  | .lam body =>
+    -- (the body first, so a nested `λ` inside it is already lifted and `etmFV` sees no `λ`s)
+    match liftGo (owner +++ "_b") k ds body with
+    | .mk b k1 ds1 =>
+      let caps := etmFVShift (etmFV (.lam b))
+      let n := List.length caps
+      let nm := owner +++ "lam" +++ Nat.toString k1
+      match etmSubst n caps 0 b with
+      | .none => .mk (.lam b) k1 ds1
+      | .some b2 => .mk (.app (.glob nm) (liftArgs caps)) (Nat.add k1 1)
+          (.cons (.mk nm (.lam b2)) ds1)
+  | .app f a => match liftGo owner k ds f with
+    | .mk f1 k1 ds1 => match liftGo owner k1 ds1 a with
+      | .mk a1 k2 ds2 => .mk (.app f1 a1) k2 ds2
+  | .letE v b => match liftGo owner k ds v with
+    | .mk v1 k1 ds1 => match liftGo owner k1 ds1 b with
+      | .mk b1 k2 ds2 => .mk (.letE v1 b1) k2 ds2
+  | .obj tag fs => match liftGoEs owner k ds fs with
+    | .mk fs1 k1 ds1 => .mk (.obj tag fs1) k1 ds1
+  | .proj i t => match liftGo owner k ds t with
+    | .mk t1 k1 ds1 => .mk (.proj i t1) k1 ds1
+  | .case sc brs => match liftGo owner k ds sc with
+    | .mk sc1 k1 ds1 => match liftGoEs owner k1 ds1 brs with
+      | .mk brs1 k2 ds2 => .mk (.case sc1 brs1) k2 ds2
+  | .prim op as => match liftGoEs owner k ds as with
+    | .mk as1 k1 ds1 => .mk (.prim op as1) k1 ds1
+  | e => .mk e k ds
+partial def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftR
+  | .nil => .mk .nil k ds
+  | .cons e rest => match liftGo owner k ds e with
+    | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 rest with
+      | .mk rest1 k2 ds2 => .mk (.cons e1 rest1) k2 ds2
+-- every global's body lifted, and the lifted declarations appended (they are reached from their
+-- `glob`s, so `lowerReachGo` finds them)
+partial def liftAllGo : List Erased → List Erased → Nat → List Erased
+  | .nil, acc, _ => acc
+  | .cons (.mk n e) rest, acc, k =>
+    match liftGo n k .nil e with
+    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n e1) ds1)) k1
+def liftAll (es : List Erased) : List Erased := liftAllGo es .nil 0
+
 def etms1 (a : ETm) : ETms := .cons a .nil
 def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
 def etms4 (a b c d : ETm) : ETms := .cons a (.cons b (etms2 c d))
@@ -4026,7 +4081,7 @@ def llvmTargetText (gs : Globals) : Option String := match gs with
   | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
     match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err _ => .none
-    | .ok es => match lowerReachGo es (.cons "main" .nil) .nil with
+    | .ok es => match lowerReachGo (liftAll es) (.cons "main" .nil) .nil with
       | .ok ds => .some (llvmProgram ds)
       | .err _ => .none
 
