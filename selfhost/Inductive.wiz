@@ -1143,7 +1143,7 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
     | .none => match metaExtra es a' with
       -- `?m ctx… a… =?= b`: `?m` is a function of the extra arguments; solve it with `b`'s
       -- head and unify the arguments pairwise (`Monad.bind e f` needs `m A =?= IO Unit`)
-      | .some (i, k, xs) => match rigidHead b' with
+      | .some (i, k, xs) => match rigidHead b with
         | .some (bh, ys) => match Nat.beq (List.length xs) (List.length ys) with
           | .true => match solve es cx i k (headVal bh) with
             | .some es1 => unifyArgs es1 cx xs ys
@@ -1151,7 +1151,7 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
           | .false => unifyW es cx a' b'
         | .none => unifyW es cx a' b'
       | .none => match metaExtra es b' with
-        | .some (j, k, ys) => match rigidHead a' with
+        | .some (j, k, ys) => match rigidHead a with
           | .some (ah, xs) => match Nat.beq (List.length ys) (List.length xs) with
             | .true => match solve es cx j k (headVal ah) with
               | .some es1 => unifyArgs es1 cx xs ys
