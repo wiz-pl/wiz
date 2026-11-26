@@ -2612,6 +2612,32 @@ def solveTm (es0 : ES) (cx : Cx) (i k : Nat) (tm0 : Tm) (tv : Unit → Val) : Op
     | .none => .none
 -- the same with a value `t`, read back first
 def solve (es0 : ES) (cx : Cx) (i k : Nat) (t : Val) : Option ES := solveTm es0 cx i k (quote (Cx.lvl cx) t) (fun _ => t)
+-- the head of an application as a value on its own (`IO` in `IO Unit`): a function, so a
+-- metavariable applied to arguments can be solved with it
+def headVal : Head → Val
+  | .hconst n ps ls v ty => .vglued (.hconst n ps ls v ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls v)))
+  | h => .vne h .snil
+-- a rigid application's head and arguments
+def rigidHead (v : Val) : Option (Head × List Val) := match v with
+  | .vglued h sp _ => match spineArgs sp with
+    | .some as => .some (h, as)
+    | .none => .none
+  | .vne h sp => match spineArgs sp with
+    | .some as => .some (h, as)
+    | .none => .none
+  | _ => .none
+-- a metavariable applied to more arguments than its context: the extra arguments
+def metaExtra (es : ES) (v : Val) : Option (Nat × Nat × List Val) := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k .none _ => match spineArgs sp with
+        | .some as => match Nat.lt k (List.length as) with
+          | .true => .some (i, k, dropL k as)
+          | .false => .none
+        | .none => .none
+      | _ => .none
+    | .none => .none
+  | _ => .none
 mutual
 -- unify two values (types, mostly) at depth `cx`, solving metavariables
 def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
@@ -2625,7 +2651,26 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
     | .none => solve es cx i k b'
   | .none => match metaApp es b' with
     | .mk j k => solve es cx j k a'
-    | .none => unifyW es cx a' b'
+    | .none => match metaExtra es a' with
+      -- `?m ctx… a… =?= b`: `?m` is a function of the extra arguments; solve it with `b`'s
+      -- head and unify the arguments pairwise (`Monad.bind e f` needs `m A =?= IO Unit`).
+      -- The *un-forced* side keeps its head: `force` unfolds `IO Unit` to a Π.
+      | .some (i, k, xs) => match rigidHead b with
+        | .some (bh, ys) => match Nat.beq (List.length xs) (List.length ys) with
+          | .true => match solve es cx i k (headVal bh) with
+            | .some es1 => unifyArgs es1 cx xs ys
+            | .none => unifyW es cx a' b'
+          | .false => unifyW es cx a' b'
+        | .none => unifyW es cx a' b'
+      | .none => match metaExtra es b' with
+        | .some (j, k, ys) => match rigidHead a with
+          | .some (ah, xs) => match Nat.beq (List.length ys) (List.length xs) with
+            | .true => match solve es cx j k (headVal ah) with
+              | .some es1 => unifyArgs es1 cx xs ys
+              | .none => unifyW es cx a' b'
+            | .false => unifyW es cx a' b'
+          | .none => unifyW es cx a' b'
+        | .none => unifyW es cx a' b'
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vglued h sp va => match b with
     | .vglued h' sp' vb => match unifyHead es (Cx.c cx) h h' with
@@ -2654,6 +2699,18 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
         | .none => .none
       | .false => .none
     | _ => unifyConv es cx a b
+  -- a Σ type: the first component's type and the second under one binder (the `IO A`
+  -- unfolding is `World → A × World`, so without this a *type* argument inside a Σ is
+  -- never solved — `ap (IO.println "x")`'s `?A := Unit`)
+  | .vsigma q _ _ A e B => match b with
+    | .vsigma q' _ _ A' e' B' => match qEq q q' with
+      | .true => match unify es cx A A' with
+        | .some es1 =>
+          let x := fresh (Cx.lvl cx);
+          unify es1 (Cx.bind cx "_" A) (eval (.cons x e) B) (eval (.cons x e') B')
+        | .none => .none
+      | .false => .none
+    | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match convHead (Cx.c cx) h h' with
       | .true => unifySpine es cx sp sp'
@@ -2674,6 +2731,12 @@ def unifySpine (es : ES) (cx : Cx) (sp sp' : Spine) : Option ES := match sp with
       | .none => .none
     | _ => .none
   | _ => .none
+def unifyArgs (es : ES) (cx : Cx) : List Val → List Val → Option ES
+  | .nil, .nil => .some es
+  | .cons x xs, .cons y ys => match unify es cx x y with
+    | .some es1 => unifyArgs es1 cx xs ys
+    | .none => .none
+  | _, _ => .none
 end
 
 -- put the solutions into a term (at depth `d`): `none` if a metavariable is unsolved
