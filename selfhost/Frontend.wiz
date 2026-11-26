@@ -11643,13 +11643,49 @@ def Globals.view (gs : Globals) (T : String) : Option IndView := match Globals.i
 inductive MOut where
   | ok (cmds : List Syntax)
   | err (msg : String)
+/-- Run a `Tac` continuation-style result into the next request: the shape nearly every arm
+below has (`the op succeeded → run the continuation`). -/
+def bindR (r : STacR) (k : STacState → ES → STacR) : STacR := match r with
+  | .ok st es => k st es
+  | .err m => .err m
+  | .abort m => .abort m
+/-- The prelude's `Tac` monad, interpreted: every constructor is a request answered with the
+elaborator's state and the continuation applied to the answer (`runMacroTac` grown to the tactic
+requests). One interpreter serves macros, derivers and tactics — the host's `runTac`, at the
+source level, because `Tac` is a Wiz inductive both implementations declare between them. -/
+partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
+  | .done => .ok st es
+  | .fail m => .err m
+  | .result _ => .err "a tactic may not return syntax"
+  | .trace _ next => runTacAll gs es st next
+  | .getInductive n k => runTacAll gs es st (k (Globals.view gs n))
+  | .getGoals k => runTacAll gs es st (k (List.reverseOf (STacState.open st) .nil))
+  | .getOpen k => runTacAll gs es st (k (STacState.open st))
+  | .evalTactic stx next => bindR (evalTacticStx gs es st stx) (fun st1 es1 => runTacAll gs es1 st1 next)
+  -- (`intro`/`exact` are the two requests whose arguments are already what this frontend's ops
+  -- take: a goal number and a SYNTAX. The rest — `change`, `unfold`, `rewrite`, `assign`,
+  -- `isDefEq`, `inferType` — carry `Expr`s, and turning a runtime `Expr` back into the parser's
+  -- `Syntax` (the host's `decodeSyntax`) is the reflection bridge this frontend does not have yet;
+  -- they fall through to the error below rather than being answered with the wrong thing.)
+  | .intro g x k => bindR (runOpAt gs es st g (.intro x)) (fun st1 es1 =>
+      runTacAll gs es1 st1 (k (match mainGoalId st1 with | .some g' => g' | .none => 0)))
+  | .introFresh g _ _ k => bindR (runOpAt gs es st g .introFresh) (fun st1 es1 =>
+      runTacAll gs es1 st1 (k ("_", (match mainGoalId st1 with | .some g' => g' | .none => 0))))
+  | .exact g stx next => bindR (runOpAt gs es st g (.exact stx)) (fun st1 es1 => runTacAll gs es1 st1 next)
+  | _ => .err "the self-hosted runner does not answer this `Tac` request yet"
+
 partial def runMacroTac (gs : Globals) : Tac → MOut
+  -- (a macro/deriver ANSWERS with `Tac.result`; that is the one request `runTacAll` does not
+  -- serve, because a tactic has no result of its own)
   | .result stx => .ok (kids stx)
   | .fail msg => .err msg
   | .trace _ next => runMacroTac gs next
-  | .getInductive n k => runMacroTac gs (k (Globals.view gs n))
   | .done => .ok .nil
-  | _ => .err "the deriver asked for a request the self-hosted runner does not answer yet (only getInductive is served)"
+  -- everything else is the interpreter's: the same requests a tactic may make, with no goals
+  | t => match runTacAll gs ES.empty (.mk .nil .nil .nil) t with
+    | .ok _ _ => .ok .nil
+    | .err m => .err m
+    | .abort m => .err m
 def runDeriver (f : Deriver) (gs : Globals) (T : String) : MOut :=
   runMacroTac gs (f T (fun cmds => Tac.result (Syntax.mkNode "null" cmds)))
 def nthBool : List Bool → Nat → Bool
