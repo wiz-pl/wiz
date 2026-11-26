@@ -12787,14 +12787,20 @@ partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List
   else modDiscover cats tokens roots (.cons m tab) (List.append rest (modImports m))
 end
 
--- the directory part of a path (`/a/b/c` becomes `/a/b`; a bare name has none)
+-- the directory part of a path (`/a/b/c` becomes `/a/b`; a bare name has none).
+-- `String.dropRightFrom` is a host library function and is NOT in the composed checker, so
+-- this is built from `String.chars`/`String.mk`, which are.
+def modDirOfChars : List Char → List Char → List Char
+  | .nil, acc => acc
+  | .cons c cs, acc => match strEqC c 47 with
+    | .true => modDirOfChars cs cs        -- a `/`: whatever followed is the last component
+    | .false => modDirOfChars cs acc
 def modDirOf (path : String) : String :=
-  let s := String.dropRightFrom path 1;
-  match lastIndexOf "/" s with
-  | .none => ""
-  | .some i => match Nat.beq i 0 with
-    | .true => "/"
-    | .false => String.dropRightFrom s (Nat.sub (String.length s) i)
+  let cs : List Char := match path with
+    | .mk l => l
+  match cs with
+  | .nil => ""
+  | .cons _ rest => String.mk (modDirOfChars rest .nil)
 
 -- where the library prelude is read from when no module root has a `lib/Prelude.wiz`.
 -- The first entry is **beside the running binary**, as the host resolves its own library
@@ -12803,13 +12809,15 @@ def modDirOf (path : String) : String :=
 -- `lib` alone was wrong, because a program run from another directory (a test harness in
 -- `/tmp`) then looks for `/tmp/lib` and finds nothing — which is exactly what a program
 -- with no `-I` root and no embedded prelude did.
--- the first candidate that has a `Prelude.wiz` (`none` when none does)
+-- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
+-- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
+-- already asks the file itself (`modLibTests` does the same), so this does too.
 partial def firstLib : List String → IO (List String)
   | .nil => IO.pure .nil
-  | .cons d ds => IO.bind (pathExists (String.append d "/Prelude.wiz")) (fun ok =>
-    match ok with
-    | .true => IO.pure (.cons d .nil)
-    | .false => firstLib ds)
+  | .cons d ds => IO.bind (IO.readFile (String.append d "/Prelude.wiz")) (fun t =>
+    match modEmpty t with
+    | .false => IO.pure (.cons d .nil)
+    | .true => firstLib ds)
 
 def modLibFallbacks : IO (List String) := do
   exe ← IO.exePath;
