@@ -12584,8 +12584,15 @@ def modRunBody (r : Run) (name : String) (text : String) : Run :=
   -- the hand-threaded token list worked around an ordering problem that is not there — the
   -- only uses of `do` above the declaration are inside doc comments (`Prelude.wiz:641`,
   -- `:785`, both in ``` fences).
-  let r' := runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
-      input cols 0 gs0 (Run.out r);
+  -- `Prelude` still needs its own lines discarded: it declares the ambient names and is not
+  -- part of the program's output. Only the *grammar* seeding is gone (the prelude declares
+  -- `doSeq` and `do` itself); the output rule is a different thing and stays.
+  let r' := match strEq name "Prelude" with
+    | .true => match runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
+        input cols 0 gs0 .nil with
+      | .mk _ gs' cats' tokens' notes' => .mk (Run.out r) gs' cats' tokens' notes'
+    | .false => runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
+        input cols 0 gs0 (Run.out r);
   match r' with
   | .mk out gs' cats' tokens' notes' =>
     .mk (tagFirst name (Nat.sub (List.length out) (List.length (Run.out r))) out) gs' cats' tokens' notes'
