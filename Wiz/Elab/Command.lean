@@ -270,6 +270,13 @@ structure CommandState (R : Type) where
   /-- (6h S2) `local attribute [simp]` registrations: their positions in `simpLemmas`
   (numbered from the oldest) -/
   localSimps : List Nat := []
+  /-- `local attribute [term_elab k] f` registrations: their positions in `termElabs`. Lean's
+  registry is a `ScopedEnvExtension`, so a term elaborator registered `local` is visible only
+  in its own module; without this the attribute was refused outright. -/
+  localTermElabs : List Nat := []
+  /-- `local attribute [tactic k] f` registrations: their positions in `tactics` (the same
+  scoped behaviour, for the sibling registry). -/
+  localTactics : List Nat := []
 
   /-- the attribute registry, latest first: the built-in names and user no-ops
   (`register_attribute`). `[inline]` and every no-op application are looked up here. -/
@@ -1933,6 +1940,8 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let procs := inner.localProcs.take (inner.localProcs.length - outer.localProcs.length)
   let insts := inner.localInsts.take (inner.localInsts.length - outer.localInsts.length)
   let simps := inner.localSimps.take (inner.localSimps.length - outer.localSimps.length)
+  let telabs := inner.localTermElabs.take (inner.localTermElabs.length - outer.localTermElabs.length)
+  let tacs := inner.localTactics.take (inner.localTactics.length - outer.localTactics.length)
   let pps := inner.localPP.take (inner.localPP.length - outer.localPP.length)
   let useIxs := inner.localAttrUses.take (inner.localAttrUses.length - outer.localAttrUses.length)
   let regAttrs := inner.localAttrDecls.take (inner.localAttrDecls.length - outer.localAttrDecls.length)
@@ -1951,6 +1960,7 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let reset := { inner with localKinds := outer.localKinds, localCats := outer.localCats,
                             localRules := outer.localRules, localProcs := outer.localProcs,
                             localInsts := outer.localInsts, localSimps := outer.localSimps,
+                            localTermElabs := outer.localTermElabs, localTactics := outer.localTactics,
                             localPP := outer.localPP,
                             localAttrUses := outer.localAttrUses,
                             localAttrDecls := outer.localAttrDecls,
@@ -1981,6 +1991,7 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let reset := if insts.isEmpty then reset else
     { reset with instances := (reset.instances.zipIdx.filter fun (_, i) => !insts.contains i).map (·.1) }
   if kinds.isEmpty && cats.isEmpty && rules.isEmpty && procs.isEmpty && pps.isEmpty && simps.isEmpty &&
+      telabs.isEmpty && tacs.isEmpty &&
       useIxs.isEmpty && regAttrs.isEmpty && regOpts.isEmpty then reset else
   let t := inner.tables
   let cats' := t.cats.fold (init := ({} : Std.HashMap Name Category)) fun acc c cat =>
@@ -1994,11 +2005,17 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let keep {α : Type} (key : α → Name) (xs : List α) (dropped : List Nat) : List α :=
     let n := xs.length
     (xs.zipIdx.filter fun (x, i) => !kinds.contains (key x) && !dropped.contains (n - 1 - i)).map (·.1)
+  -- (the same drop, by position only: `termElabs` and `tactics` have no kind to key on that
+  -- would not also drop a global registration of the same kind)
+  let keepPos {α : Type} (xs : List α) (dropped : List Nat) : List α :=
+    let n := xs.length
+    (xs.zipIdx.filter fun (_, i) => !dropped.contains (n - 1 - i)).map (·.1)
   let s' := { reset with
     tables := { t with cats := cats', tokens := t.tokens.filter used.contains }
     macros := keep (·.kind) inner.macros rules
     procMacros := keep (·.1) inner.procMacros procs
-    tactics := inner.tactics.filter (!kinds.contains ·.1)
+    tactics := (keepPos inner.tactics tacs).filter (!kinds.contains ·.1)
+    termElabs := keepPos inner.termElabs telabs
     simpLemmas := keep (·.name) inner.simpLemmas simps
     cmdMacros := inner.cmdMacros.filter (!kinds.contains ·.1)
     ppUser := keep (·.head) inner.ppUser pps }
@@ -2486,17 +2503,19 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     if ← rejectImportIn "`local`" inner then return
     unless ["command.syntax", "command.declareSyntaxCat", "command.notation", "command.infix",
             "command.macroRules", "command.attrMacro", "command.attrSimp", "command.attrHint",
-            "command.attrHintKind", "command.attr", "command.instance",
+            "command.attrHintKind", "command.attr", "command.attrTactic", "command.instance",
             "command.appUnexpander", "command.attrUnexpander",
             "command.registerAttribute", "command.registerOption", "command.setOption"].contains inner.kind do
       report .error cmd.info "only `syntax`, `declare_syntax_cat`, `notation`, `infixl`/`infixr`/`infix`, `macro_rules`, `attribute [macro …]`/`[simp]`/`[hint]`/a no-op attribute, `register_attribute`/`register_option`, `set_option`, `instance` and unexpanders can be `local`"
       return
     -- (TT-04) a semantic attribute (`[inline]`, `[macro]`, …) cannot be undone by
-    -- `endModule`; only a no-op registration records data that can be dropped
+    -- `endModule`; a no-op registration records data that can be dropped — and so does a
+    -- registration whose registry has a `local*` list to truncate. Lean's `term_elab`
+    -- extension is a `ScopedEnvExtension`, so `local attribute [term_elab k] f` is legal there.
     if inner.isOfKind "command.attr" then
       match s.attrDecl? ((inner.getArg 2).getId?.getD "_") with
       | some d =>
-        unless d.action == .noop do
+        unless d.action == .noop || d.action == .termElab || d.action == .tactic do
           report .error inner.info s!"only a no-op attribute can be `local`; '{d.name}' has an effect that outlives its module"
           return
       | none => pure ()
@@ -2510,6 +2529,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                localProcs := (List.range' before.procMacros.length (s.procMacros.length - before.procMacros.length)).reverse ++ s.localProcs
                localInsts := (List.range' before.instances.size (s.instances.size - before.instances.size)).reverse ++ s.localInsts
                localSimps := (List.range' before.simpLemmas.length (s.simpLemmas.length - before.simpLemmas.length)).reverse ++ s.localSimps
+               localTermElabs := (List.range' before.termElabs.length (s.termElabs.length - before.termElabs.length)).reverse ++ s.localTermElabs
+               localTactics := (List.range' before.tactics.length (s.tactics.length - before.tactics.length)).reverse ++ s.localTactics
                localPP := (List.range' before.ppUser.length (s.ppUser.length - before.ppUser.length)).reverse ++ s.localPP
                localAttrUses := (List.range' before.attrUses.length (s.attrUses.length - before.attrUses.length)).reverse ++ s.localAttrUses
                localAttrDecls := (List.range' before.attrDecls.length (s.attrDecls.length - before.attrDecls.length)).reverse ++ s.localAttrDecls

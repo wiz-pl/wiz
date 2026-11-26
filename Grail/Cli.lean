@@ -122,9 +122,45 @@ Machine settings (where GMP lives) go in an uncommitted grail.local.wiz:
   import Grail
   def settings : Settings := Settings.empty |> Settings.set \"cflags\" \"-I…\""
 
-/-- What identifies this binary (so a new elaborator or backend rebuilds everything):
-`Cache.binaryId`, remembered under the write cache directory (never a read-only one). -/
-def binaryId (cacheDir : Option System.FilePath) : IO UInt64 := Cache.binaryId cacheDir
+/-- Whether a tracked path is part of what decides a verdict.
+
+This is **by extension, not by directory**: a source file can change what a test means wherever
+it lives — the elaborator is `Wiz/`, the prelude is `lib/`, the selfhost checker is `selfhost/`,
+the C runtime is `runtime/`, the harness is `Grail/`. Naming the directories would be a
+hand-maintained table that silently goes stale the day a directory is added (a directory that is
+not listed keeps a stale verdict, which is the bug this identity exists to prevent). Every
+over-approximation here costs nothing but a cache line; every omission costs correctness. -/
+def isSource (path : String) : Bool :=
+  let exts := [".lean", ".wiz", ".c", ".h", ".s", ".S", ".py", ".sh"]
+  exts.any (fun e => path.endsWith e)
+    || path == "lean-toolchain" || path == "lakefile.lean" || path == "lake-manifest.json"
+
+/-- The hash of the sources of this checkout, or `none` when there is no checkout to read.
+See `binaryId`, its only caller. -/
+def sourceId : IO (Option UInt64) := do
+  let files ←
+    try
+      let out ← IO.Process.output { cmd := "git", args := #["ls-files"] }
+      if out.exitCode != 0 then pure [] else
+        pure (out.stdout.splitOn "\n" |>.filter (fun l => (isSource l)))
+    catch _ => pure []
+  if files.isEmpty then return none
+  -- sorted, not in the order `git ls-files` prints: the file set is unordered, so the hash must
+  -- not depend on the listing's order (it happens to be sorted today; that is not a promise)
+  let mut h : UInt64 := hash Wiz.version
+  for f in files.qsort (· < ·) do
+    try
+      let c ← IO.FS.readFile f
+      h := mixHash h (hash (f ++ "\x00" ++ c))
+    catch _ => pure ()
+  return some h
+
+/-- What identifies this grail for caching: `sourceId` (the sources) when there is a checkout,
+`Cache.binaryId` (the binary) otherwise. -/
+def binaryId (cacheDir : Option System.FilePath) : IO UInt64 := do
+  match ← sourceId with
+  | some h => return h
+  | none => Cache.binaryId cacheDir
 
 structure Opts where
   dir : Option String := none

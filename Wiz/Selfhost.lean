@@ -89,11 +89,14 @@ def wizTables (t : ParserTables) : String := Id.run do
       i := i + 1
       out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
       tsteps := tsteps ++ [(n, rn, "registerTrailing")]
-  -- the categories, empty, then one registration step per rule, in order: an appended rule
-  -- comes after the ones before it, and two rules of one kind both stay
   -- the categories, empty, one `Cat.mk` each: NOT `List.map` — that is `lib/Text.wiz`, and the
   -- checker program has only `import Prelude`
   out := out ++ s!"def cats0 : List Cat := {wizList (names.toList.map (fun n => s!"(Cat.mk {wizLit n} .nil .nil)"))}\n"
+  -- (protected syntax) the tokens and kinds a `syntax` rule may not take away: the header is
+  -- parsed before any module is loaded, so `import` must parse without evaluating anything
+  out := out ++ s!"def protectedTokens : List String := {wizList (t.protectedTokens.toList.map wizLit)}\n"
+  out := out ++ s!"def protectedKinds : List String := {wizList (t.protectedKinds.toList.map (fun n => wizLit n))}\n"
+  -- one registration step per rule, in order; two rules of one kind both stay (append)
   let mut prev := "cats0"
   let mut k := 1
   for (n, rn, fn) in lsteps ++ tsteps do
