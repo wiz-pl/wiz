@@ -9894,11 +9894,37 @@ def hasImportCmd : List Syntax → Bool
   | .cons s rest => match strEq (kindOf s) "command.import" with
     | .true => .true
     | .false => hasImportCmd rest
+-- `error:` at the start of one of `defsSteps`' joined lines. A def in the block failed;
+-- the whole block is invalid, and the axioms `addPartials` pre-registered for recursion
+-- must not survive it. (They did: a later definition could reference one — the axiom has
+-- the declared type — and the C backend, which emits no getter for an axiom, called a
+-- getter that was never defined. `TacticM.applyLoop` failing made every program's C
+-- reference `get_TacticM_46_autoGoals`.) The monolith has no `toChars` before this point
+-- and `strChars` comes later, so the scan is on the char codes.
+def blockErrPrefix : List Nat := .cons 101 (.cons 114 (.cons 114 (.cons 111 (.cons 114 (.cons 58 .nil)))))
+def startsErrCodes : List Char → List Nat → Bool
+  | .nil, .nil => .true
+  | .cons c cs, .cons n ns => match Nat.beq (Char.code c) n with
+    | .true => startsErrCodes cs ns
+    | .false => .false
+  | _, _ => .false
+partial def anyErrLine : List Char → Bool
+  | .nil => .false
+  | .cons c cs => match Nat.beq (Char.code c) 10 with
+    | .true => Bool.or (startsErrCodes cs blockErrPrefix) (anyErrLine cs)
+    | .false => anyErrLine cs
+def blockHasError (s : String) : Bool := match s with
+  | .mk cs => Bool.or (startsErrCodes cs blockErrPrefix) (anyErrLine cs)
+
 def partialCmd (gs : Globals) (defs : List Syntax) : Step := match hasImportCmd defs with
   | .true => errStep gs "`import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command"
   | .false => match addPartials gs defs with
     | .err m => errStep gs m
-    | .ok gs1 => defsSteps gs1 (unwrapDefs defs)
+    | .ok gs1 => match defsSteps gs1 (unwrapDefs defs) with
+      -- a failed def discards the block's state (the pre-registered axioms included)
+      | .mk line gs2 => match blockHasError line with
+        | .true => .mk line gs
+        | .false => .mk line gs2
 
 -- Structures (stage 18e): `structure T (ps) where f₁ : A₁ …` is the inductive type
 -- `T (ps) where | mk (f₁ : A₁) …` and a projection `T.fᵢ {ps} (s : T ps) : Aᵢ` for each
