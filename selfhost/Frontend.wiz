@@ -12815,7 +12815,7 @@ def modDropTrail : List Char → List Char
 
 def modDirOfGo : List Char → List Char → List Char → List Char
   | .nil, prefix, _comp => modDropTrail prefix
-  | .cons c cs, prefix, comp => match strEq (String.mk (.cons c .nil)) "/" with
+  | .cons c cs, prefix, comp => match Nat.beq (Char.code c) 47 with
     | .true => modDirOfGo cs (modAppend prefix (.cons c comp)) .nil
     | .false => modDirOfGo cs prefix (.cons c comp)
 
