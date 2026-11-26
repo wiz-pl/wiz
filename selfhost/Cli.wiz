@@ -2060,17 +2060,20 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
   match List.append (errLines lines) missing with
   | .nil => do
     printAll (commentLines (mapS (fun l => stripAt l) lines));
-    -- (`--target js`: the JavaScript backend's program instead of the C one; the choice is made
-    -- in one place, `jsTargetText`, and the C path is the default)
-    match jsTargetText args gs with
-    | .some js => IO.print js
-    | .none => match llvmTargetText gs with
-      | .some ll => match targetOf args with
-        | .some t => match strEq t "llvm" with
-          | .true => IO.print ll
-          | .false => printDocs (genProgramArgs args text gs)
-        | .none => printDocs (genProgramArgs args text gs)
-      | .none => printDocs (genProgramArgs args text gs)
+    -- (`--target <val>` picks the backend: `js` and `llvm` print a module, the default prints the
+    -- C. A program outside a backend's subset reports that backend's reason — never a silent
+    -- fallback to C, which would look like success for the wrong target.)
+    match targetOf args with
+    | .some t => match strEq t "js" with
+      | .true => match jsTargetText gs with
+        | .ok js => IO.print js
+        | .err m => IO.print ("error: --target js: " +++ m)
+      | .false => match strEq t "llvm" with
+        | .true => match llvmTargetText gs with
+          | .ok ll => IO.print ll
+          | .err m => IO.print ("error: --target llvm: " +++ m)
+        | .false => printDocs (genProgramArgs args text gs)
+    | .none => printDocs (genProgramArgs args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1

@@ -4300,11 +4300,13 @@ def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
   -- (22i's `unbox` is the C backend's: the LLVM slice does not unbox)
   match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => .err ("the erasure failed: " +++ m)
-    | .ok es => match llvmEntry "main" es with
+    | .ok es0 => match llvmEntry "main" es0 with
       | .none => .err "the LLVM backend needs a definition `main`"
       | .some body => match lamsOf body with
         | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
         | .zero =>
+          -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
+          let es := liftAll es0;
           let names := reachGo es (.cons "main" .nil) .nil;
           match lowerReachGo es names .nil with
           | .err m => .err m
@@ -4318,19 +4320,9 @@ def genLLVM (gs : Globals) : LLVMR := match gs with
     | .true => .err "the LLVM backend has a `link_c`/`link_lib` file, but its slice emits one textual module and links no C"
     | .false => genLLVMCore all ffi
 
--- `--target llvm`: the reachable definitions and the entry, printed by the LLVM emitter.
--- (A slice: closed literal arithmetic, no allocation or closures — `llvmProgram` says so.)
-def llvmTargetText (gs : Globals) : Option String := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
-    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
-    | .err _ => .none
-    | .ok es0 =>
-      let es := liftAll es0;
-      match lowerReachGo es (reachGo es (.cons "main" .nil) .nil) .nil with
-      | .err _ => .none
-      | .ok ds => match entryDecl es with
-        | .err _ => .none
-        | .ok d => .some (llvmProgram (List.append ds (.cons d .nil)))
+-- `--target llvm`: `genLLVM`, which carries the reason when the program is outside the slice
+-- (so the driver reports it instead of silently printing C).
+def llvmTargetText (gs : Globals) : LLVMR := genLLVM gs
 
 -- (stage 21t) The `link_c` files that don't exist, each the error of `command.linkC`, in
 -- order. The frontend is pure, so the driver checks them before it prints the C (as the
