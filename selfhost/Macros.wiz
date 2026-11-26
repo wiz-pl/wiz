@@ -1091,12 +1091,43 @@ def bindR (r : STacR) (k : STacState → ES → STacR) : STacR := match r with
 elaborator's state and the continuation applied to the answer (`runMacroTac` grown to the tactic
 requests). One interpreter serves macros, derivers and tactics — the host's `runTac`, at the
 source level, because `Tac` is a Wiz inductive both implementations declare between them. -/
+-- (reflection) a kernel `Tm`, at `d` bound variables, as the prelude's `Expr`: the host's
+-- `reflect` (`Wiz/Elab/Tactic.lean`), for the forms `Expr` has constructors for. A form with
+-- no `Expr` constructor is `opaque 0` — lossy (two distinct forms compare equal in
+-- `Expr.beq`), which costs a tactic a *failed* proof, never a wrong one: every `assign` is
+-- checked by the kernel.
+def lvlExpr (l : Lvl) : Expr := match l with
+  | .lnum k => .sort k
+  | _ => .opaque 0
+partial def reifyTm (d : Nat) (t : Tm) : Expr := match t with
+  | .var i => .var i
+  | .const n _ _ _ _ => .const n
+  | .univ n => .sort (n + 1)
+  | .prop => .sort 0
+  | .sortL l => lvlExpr l
+  | .pi _ i _ dom cod => .pi "_" .false (lvlExpr i) (reifyTm d dom) (reifyTm (d + 1) cod)
+  | .lam b => .lam "_" (reifyTm (d + 1) b)
+  | .app f a => .app (reifyTm d f) (reifyTm d a)
+  | .nlit n _ => .lit (knToNatL (knLimbs n))
+  | _ => .opaque 0
+
 partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .done => .ok st es
   | .fail m => .err m
   | .result _ => .err "a tactic may not return syntax"
   | .trace _ next => runTacAll gs es st next
   | .getInductive n k => runTacAll gs es st (k (Globals.view gs n))
+  -- the goal *read* back as the prelude's `Expr` (`reifyTm`): a tactic that inspects the
+  -- goal (`eqView`, `whnf`, `appOf`, …) can run on a real one. The `Expr`-taking *writes*
+  -- (`change`, `unfold`, `rewrite`, `assign`, `isDefEq`) still need the other direction.
+  | .goalType g k => match STacState.getGoal st g with
+    | .some gl => let d := Cx.lvl (TacGoal.cx gl);
+      runTacAll gs es st (k (reifyTm d (quote d (TacGoal.ty gl))))
+    | .none => .err "no such goal"
+  | .goalExpr g k => match STacState.getGoal st g with
+    | .some gl => let d := Cx.lvl (TacGoal.cx gl);
+      runTacAll gs es st (k (reifyTm d (TacGoal.tm gl)))
+    | .none => .err "no such goal"
   | .getGoals k => runTacAll gs es st (k (List.reverseOf (STacState.open st) .nil))
   | .getOpen k => runTacAll gs es st (k (STacState.open st))
   | .evalTactic stx next => bindR (evalTacticStx gs es st stx) (fun st1 es1 => runTacAll gs es1 st1 next)
