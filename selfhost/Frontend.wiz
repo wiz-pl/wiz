@@ -10696,9 +10696,10 @@ def identOf'' (s : Syntax) : String := match s with
 -- recurses, and a `doSeq.letBind` node reaching the term elaborator reports itself instead of
 -- being compiled into something that only looks equivalent.
 def doBind (m b : String) (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
-  -- `Monad.bind` (`m.b` as a global name)
-  let head := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident m)))
-    (one (mkNull (one (mkNode "term.ident" (one (.ident b)))))));
+  -- `Monad.bind`: ONE identifier — `m.b` is a global name (the class projection), and
+  -- `bind` alone is not in scope. (`term.app (ident Monad) (ident bind)` elaborated
+  -- `Monad` applied to `bind`, which is where "unknown identifier bind" came from.)
+  let head := mkNode "term.ident" (one (.ident (String.append (String.append m ".") b)));
   -- `fun x => rest`
   let fn := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident x)))
     (.cons (.atom "=>") (one rest))));
