@@ -1168,7 +1168,7 @@ inductive Kind where
 def isBackendFlag (a : String) : Bool :=
   Bool.or (strEq a "--rc") (Bool.or (strEq a "--rc-owned") (Bool.or (strEq a "--gc")
     (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
-      (Bool.or (strEq a "--no-main") (strEq a "--header"))))))
+      (Bool.or (strEq a "--no-main") (Bool.or (strEq a "--header") (strEq a "--target")))))))
 
 -- a word in a list
 def listHas (s : String) : List String → Bool
