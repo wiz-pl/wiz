@@ -1771,8 +1771,9 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
         | .mk h args => match h with
           | .glob g =>
             let k := CG.arity st g;
-            match Bool.and (Nat.lt 0 k) (Nat.le k (lenL args)) with
-            -- a saturated call `d_g(…)`, then the rest applied
+            match Bool.and (Nat.lt 0 k) (Bool.and (Nat.le k (lenL args)) (Bool.not (isNative g))) with
+            -- a saturated call `d_g(…)`, then the rest applied (a native's value is its
+            -- closure, `get_g()`, which checks the runtime's arity; see `cgE`)
             | .true => rcCall re st names d live g k args
             | .false => rcApply re st names d live h args
           | _ => rcApply re st names d live h args
