@@ -469,8 +469,14 @@ EOF
                 ./web/build-playground.sh ./web/playground-exports.wiz
                 # the module list the script reads from the Lean side, one source for both
                 ./Wiz/Selfhost.lean
-                ./selfhost/Lex.wiz ./selfhost/Parse.wiz ./selfhost/Kernel.wiz
-                ./selfhost/CParse.wiz ./selfhost/CGlue.wiz ./selfhost/Frontend.wiz
+                # (every file `frontendFiles` names: `build-playground.sh` reads that list
+                # out of `Wiz/Selfhost.lean`, so a module missing here is a missing file in
+                # the sandbox, not a smaller build)
+                ./selfhost/Lex.wiz ./selfhost/Parse.wiz ./selfhost/Protected.wiz
+                ./selfhost/Kernel.wiz ./selfhost/CParse.wiz ./selfhost/CGlue.wiz
+                ./selfhost/Frontend.wiz ./selfhost/Coinductive.wiz ./selfhost/Inductive.wiz
+                ./selfhost/Match.wiz ./selfhost/Elab.wiz ./selfhost/Commands.wiz
+                ./selfhost/Macros.wiz ./selfhost/Modules.wiz
                 ./selfhost/Tables.wiz
                 # the page files the script copies into OUT, and the generator that
                 # fills the static-complete page (the same Loom renderer as the runtime)
