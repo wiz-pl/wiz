@@ -12792,7 +12792,7 @@ end
 -- this is built from `String.chars`/`String.mk`, which are.
 def modDirOfChars : List Char → List Char → List Char
   | .nil, acc => acc
-  | .cons c cs, acc => match strEqC c 47 with
+  | .cons c cs, acc => match strEq (String.mk (.cons c .nil)) "/" with
     | .true => modDirOfChars cs cs        -- a `/`: whatever followed is the last component
     | .false => modDirOfChars cs acc
 def modDirOf (path : String) : String :=
