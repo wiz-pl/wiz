@@ -694,7 +694,13 @@ partial def modPrint : List String → IO Unit
 
 -- (A14) the checker's driver: read `input.wiz` and its modules (with `-I` roots), check
 -- the graph and print the output lines; `--key` prints the graph's cache key instead
-def moduleMain (cats : List Cat) (tokens : List String) : IO Unit := do
+def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
+  -- the host's `Builtin.parserTables` registers the meta parsers (`$x` / `$x:c` and the
+  -- quotation) for these four built-in categories (`Wiz/Parser/Builtin.lean`);
+  -- `selfhost/Tables.wiz` is generated from the seed and must keep them too, but the
+  -- entry can register them itself and does not depend on the generator for the parse.
+  let cats := addMetaParsers "term" (addMetaParsers "command"
+    (addMetaParsers "level" (addMetaParsers "tactic" cats0)));
   args ← IO.args;
   text ← IO.readFile "input.wiz";
   hs ← moduleHeaderTexts text;
