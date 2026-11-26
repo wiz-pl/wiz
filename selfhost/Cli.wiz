@@ -2064,7 +2064,13 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
     -- in one place, `jsTargetText`, and the C path is the default)
     match jsTargetText args gs with
     | .some js => IO.print js
-    | .none => printDocs (genProgramArgs args text gs)
+    | .none => match llvmTargetText gs with
+      | .some ll => match targetOf args with
+        | .some t => match strEq t "llvm" with
+          | .true => IO.print ll
+          | .false => printDocs (genProgramArgs args text gs)
+        | .none => printDocs (genProgramArgs args text gs)
+      | .none => printDocs (genProgramArgs args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1

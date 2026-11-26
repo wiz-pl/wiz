@@ -110,7 +110,9 @@ def jsProgram (runtime : String) (gs : Globals) : String := match gs with
 -- not self-contained", which is the honest state until the driver can read the file — see the
 -- note in `jsProgram`.)
 def jsTargetText (args : List String) (gs : Globals) : Option String :=
-  match elemStr "--target" args with
-  | .true => .some (jsProgram "" gs)
-  | .false => .none
+  match targetOf args with
+  | .some t => match strEq t "js" with
+    | .true => .some (jsProgram "" gs)
+    | .false => .none
+  | .none => .none
 end

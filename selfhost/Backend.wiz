@@ -3905,6 +3905,26 @@ def irDeclTexts (ar : List (String × Nat)) (ds : List IRDecl) : List String := 
 -- The whole module: the program's functions, then a `main` that calls `wiz.entry` and
 -- prints the scalar (`2n+1`) as a decimal `Nat`. (The host's `main` calls
 -- `wiz_run_main`, the runtime's result protocol: C5's next blocker.)
+-- The value after a flag (`--target js` → `js`), and the target a command line asks for.
+def flagValue (name : String) : List String → Option String
+  | .nil => .none
+  | .cons a rest => match strEq a name with
+    | .true => match rest with
+      | .nil => .none
+      | .cons v _ => .some v
+    | .false => flagValue name rest
+def targetOf (args : List String) : Option String := flagValue "--target" args
+-- `--target llvm`: the LLVM slice this frontend already has (`lowerReachGo` from `main`), as a
+-- module. It is a SLICE (closed literal arithmetic, no allocation — `llvmProgram`'s own header
+-- says so), which is why it is a separate entry point rather than a parameter of the C emitters.
+def llvmTargetText (gs : Globals) : Option String := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ =>
+    match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
+    | .err _ => .none
+    | .ok es => match lowerReachGo es (.cons "main" .nil) .nil with
+      | .ok ds => .some (llvmProgram ds)
+      | .err _ => .none
+
 def llvmProgram (decls : List IRDecl) : String :=
   let ar := irArities decls;
   let fns := irDeclTexts ar decls;
