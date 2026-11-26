@@ -536,6 +536,47 @@ def tmMapChildren (f : Nat → Tm → Tm) (t : Tm) : Tm := match t with
   | .down a => .down (f 0 a)
   | .prf l x => .prf l (f 0 x)
   | t => t
+-- shift the variables from `c` on of a scope-checked term by `k`
+partial def shiftTm (k : Nat) (c : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i c with
+    | .true => .var i
+    | .false => .var (i + k)
+  | t => tmMapChildren (fun inc child => shiftTm k (c + inc) child) t
+-- `t` with the occurrences of `a` replaced by the variable `depth` (the other variables
+-- making room for it): `usesVar depth` on the result says whether there was one. This is
+-- the syntactic occurrence test `rw` uses (host `abstractOcc`).
+partial def abstractOcc (a : Tm) (t : Tm) (depth : Nat) : Tm :=
+  match tmEq t (shiftTm depth 0 a) with
+  | .true => .var depth
+  | .false => match t with
+    | .var i => .var (match Nat.lt i depth with
+        | .true => i
+        | .false => i + 1)
+    | t => tmMapChildren (fun inc child => abstractOcc a child (depth + inc)) t
+-- instantiate the variable `depth` of `t` with `arg` (the variable itself: `instAt arg 0`)
+partial def instAt (arg : Tm) (d : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.beq i d with
+    | .true => shiftTm d 0 arg
+    | .false => match Nat.lt d i with
+      | .true => .var (i - 1)
+      | .false => .var i
+  | t => tmMapChildren (fun inc child => instAt arg (d + inc) child) t
+def substNthTm : List Tm → Nat → Option Tm
+  | .nil, _ => .none
+  | .cons t rest, n => match n with
+    | .zero => .some t
+    | .succ k => substNthTm rest k
+-- substitute the first `k` variables of `t` (at depth `k`) with `args`, whose index `i`
+-- is the value of variable `i`; the result is at the depth the arguments are (`d` binders
+-- crossed). A metavariable made in a context that later grew a `let` is applied to the
+-- let's value, not to its variable; `zonk` needs this, not just a shift.
+partial def substArgs (args : List Tm) (d : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i d with
+    | .true => .var i
+    | .false => match substNthTm args (i - d) with
+      | .some a => shiftTm d 0 a
+      | .none => .var (i - d)
+  | t => tmMapChildren (fun inc child => substArgs args (d + inc) child) t
 -- (the tactic engine) the children of a term with the binder increments `tmMapChildren`
 -- maps them at, and the inverse: a node rebuilt from a list of (mapped) children. One
 -- arm per composite constructor, as `tmMapChildren` has — a constructor added there goes
@@ -925,47 +966,6 @@ def strengthenN (n : Nat) (t : Tm) : Option Tm := match noVarBelow n t with
   | .false => .none
 
 
--- shift the variables from `c` on of a scope-checked term by `k`
-partial def shiftTm (k : Nat) (c : Nat) (t : Tm) : Tm := match t with
-  | .var i => match Nat.lt i c with
-    | .true => .var i
-    | .false => .var (i + k)
-  | t => tmMapChildren (fun inc child => shiftTm k (c + inc) child) t
--- `t` with the occurrences of `a` replaced by the variable `depth` (the other variables
--- making room for it): `usesVar depth` on the result says whether there was one. This is
--- the syntactic occurrence test `rw` uses (host `abstractOcc`).
-partial def abstractOcc (a : Tm) (t : Tm) (depth : Nat) : Tm :=
-  match tmEq t (shiftTm depth 0 a) with
-  | .true => .var depth
-  | .false => match t with
-    | .var i => .var (match Nat.lt i depth with
-        | .true => i
-        | .false => i + 1)
-    | t => tmMapChildren (fun inc child => abstractOcc a child (depth + inc)) t
--- instantiate the variable `depth` of `t` with `arg` (the variable itself: `instAt arg 0`)
-partial def instAt (arg : Tm) (d : Nat) (t : Tm) : Tm := match t with
-  | .var i => match Nat.beq i d with
-    | .true => shiftTm d 0 arg
-    | .false => match Nat.lt d i with
-      | .true => .var (i - 1)
-      | .false => .var i
-  | t => tmMapChildren (fun inc child => instAt arg (d + inc) child) t
-def substNthTm : List Tm → Nat → Option Tm
-  | .nil, _ => .none
-  | .cons t rest, n => match n with
-    | .zero => .some t
-    | .succ k => substNthTm rest k
--- substitute the first `k` variables of `t` (at depth `k`) with `args`, whose index `i`
--- is the value of variable `i`; the result is at the depth the arguments are (`d` binders
--- crossed). A metavariable made in a context that later grew a `let` is applied to the
--- let's value, not to its variable; `zonk` needs this, not just a shift.
-partial def substArgs (args : List Tm) (d : Nat) (t : Tm) : Tm := match t with
-  | .var i => match Nat.lt i d with
-    | .true => .var i
-    | .false => match substNthTm args (i - d) with
-      | .some a => shiftTm d 0 a
-      | .none => .var (i - d)
-  | t => tmMapChildren (fun inc child => substArgs args (d + inc) child) t
 inductive TmsR where
   | ok (ts : Tms)
   | err (msg : String)

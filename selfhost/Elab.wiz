@@ -302,7 +302,7 @@ def ctorFieldCount (c : String) : List Ctor → Option Nat
     | .false => ctorFieldCount c rest
 def ctorInfoOf (gs : Globals) (n : String) : Option (String × Nat × Nat) :=
   match splitLast n with
-  | .some (T, c) => match Globals.ind gs T with
+  | .some (.mk T c) => match Globals.ind gs T with
     | .some (.mk np _ _ _ _ cs _ _ _) => match ctorFieldCount c cs with
       | .some k => .some (T, np, k)
       | .none => .none
@@ -330,19 +330,21 @@ def mapTmList (f : Tm → Tm) : List Tm → List Tm
 def extEnv (d : Nat) (inc : Nat) (env : Env) : Env := match inc with
   | .zero => env
   | .succ k => .cons (fresh (d + k)) (extEnv d k env)
+partial def unfoldSpineV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm :=
+  match tmSpine t with
+  | (h, args) =>
+    let args' := mapTmList (unfoldInV key d env) args;
+    match h with
+    | .const m ps ls v ty => match strEq m key with
+      | .true => match v with
+        -- a name with no value (an axiom): nothing to unfold
+        | .star => appsL h args'
+        | _ => quote d (whnf (eval env (appsL h args')))
+      | .false => appsL h args'
+    | _ => appsL (unfoldInV key d env h) args'
 partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := match t with
-  | .app _ _ | .const _ _ _ _ _ =>
-    match tmSpine t with
-    | (h, args) =>
-      let args' := mapTmList (unfoldInV key d env) args;
-      match h with
-      | .const m ps ls v ty => match strEq m key with
-        | .true => match v with
-          -- a name with no value (an axiom): nothing to unfold
-          | .star => appsL h args'
-          | _ => quote d (whnf (eval env (appsL h args')))
-        | .false => appsL h args'
-      | _ => appsL (unfoldInV key d env h) args'
+  | .app _ _ => unfoldSpineV key d env t
+  | .const _ _ _ _ _ => unfoldSpineV key d env t
   | t => tmMapChildren (fun inc ch => unfoldInV key (d + inc) (extEnv d inc env) ch) t
 
 -- (6h) an equation's three pieces, read off a term
@@ -1793,7 +1795,8 @@ def drainList (gs : Globals) : ES → Bool → List Pend → DR
         | .some es3 => drainList gs es3 .true rest
         | .none => .err
       | .err _ => .err
-def drain (gs : Globals) (es : ES) : Option ES := match es with
+-- (`partial`: the recursion is on the drained state, not on a field)
+partial def drain (gs : Globals) (es : ES) : Option ES := match es with
   | .mk ms ps ls lps ins sn => match ps with
     | .nil => .some es
     | .cons _ _ => match drainList gs (.mk ms .nil ls lps ins sn) .false ps with
