@@ -12822,7 +12822,10 @@ def modDirOfGo : List Char → List Char → List Char → List Char
 def modDirOf (path : String) : String :=
   let cs : List Char := match path with
     | .mk l => l
-  String.mk (modDirOfGo cs .nil .nil)
+  -- the walk accumulates characters in reverse (each is consed on the front as the list is
+  -- read forwards), which the diagnostic showed as `//ecapskrow/tw/41niart/liarg`: the
+  -- directory spelled backwards. Reverse once at the end.
+  String.mk (List.reverseOf (modDirOfGo cs .nil .nil) .nil)
 
 -- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
 -- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
