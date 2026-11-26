@@ -770,3 +770,4 @@ def eraseArgs (ffi : List Foreign) (c : TCtx) (f : ETm) (fty : Val) : List Tm â†
     | _ => .err "erasure: applying a non-function"
 
 end
+end
