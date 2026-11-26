@@ -724,14 +724,9 @@ where
                 s!"includes:{includesKeyStrong includes m src}",
                 s!"legacy-names:{Wiz.LegacyNames.digest}"] ++ headerFields)
             toolchain := strongToolchain, target := targetTag }
-        -- A module's imports are a SET: `import A` then `import B` elaborates what `import B`
-        -- then `import A` does. So they are sorted before they are mixed — a hash over the
-        -- source order would give two spellings of the same module two keys, and the second
-        -- one silently re-elaborates (the same rule as a directory's files: sort, then hash).
-        let (k, memo) := (Module.importsOf src).toArray.qsort (fun a b => a.toString < b.toString)
-          |>.toList |>.foldl (fun (k, memo) n =>
-            let (kn, memo) := go (m :: stack) n memo
-            (k.mixKey kn, memo)) (k₀, memo)
+        let (k, memo) := (Module.importsOf src).foldl (fun (k, memo) n =>
+          let (kn, memo) := go (m :: stack) n memo
+          (k.mixKey kn, memo)) (k₀, memo)
         (k, memo.insert m k)
 
 /-- The key of every module reachable from `ms` (see above), as the fast 64-bit map used by
