@@ -3097,20 +3097,10 @@ def selfHostGroup : Group where
         ioRun prog bytesPtrExpected
         selfhostCompileRun prog bytesPtrExpected
         selfhostCompileRun prog bytesPtrExpected (flags := #["--rc"]) },
-    { name := "Bytes (21ag): #reduce in the self-hosted checker (the Prelude's Bytes model)", run := fun _ =>
-        selfhostCheckFile
-          ("import Prelude\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 300 .nil))))) 3\n" ++
-           "#reduce Nat.beq (Bytes.get (Bytes.ofList (List.cons 7 (List.cons 8 .nil))) 1) 8\n" ++
-           "#reduce Nat.beq (Bytes.get (Bytes.ofList (List.cons 7 .nil)) 9) 0\n" ++
-           "#reduce Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 1 .nil))\n" ++
-           "#reduce Bytes.eq (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 2 .nil))\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.slice (Bytes.ofList (List.cons 1 (List.cons 2 (List.cons 3 .nil)))) 2 9)) 1\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.append (Bytes.ofList (List.cons 1 .nil)) (Bytes.ofList (List.cons 2 .nil)))) 2\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofString \"a\\x00b\")) 1\n" ++
-           "#reduce Nat.beq (Bytes.size (Bytes.ofUtf8 \"a\\x00b\")) 3\n" ++
-           "#reduce Bytes.ofList (List.cons 1 (List.cons 2 .nil))\n")
-          "con((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (con((#0, (tt, tt))), (tt, tt))))), (tt, tt))))), (tt, tt))))\n" },
+    -- (the "Prelude's Bytes model" #reduce case is gone: `Bytes.size`/`Bytes.get`/
+    -- `Bytes.eq` are `extern`s in `lib/IO.wiz` (line 265 on), so `#reduce` is stuck and
+    -- the host agrees; the 21ag compile-and-run cases above and below cover the
+    -- runtime semantics of Bytes)
     { name := "Bytes (21ag): a c_struct with a Bytes field through glue, in both toolchains", run := fun _ => do
         let dir ← IO.FS.createTempDir
         let h := dir / "wiz_bytes2.h"
@@ -3561,7 +3551,7 @@ def selfHostGroup : Group where
           [("input.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef use : Nat := secret\n#check use\n")]
           "secret : Nat\nuse : Nat\nNat\n" (args := #["--oneshot"]) },
     { name := "the self-hosted backend: private declarations compile and run (21n)", run := fun _ =>
-        selfhostCompileRun ("import Prelude\n" ++
+        selfhostCompileRun ("import Prelude\nimport IO\n" ++
           "private def secret : Nat := 40\n" ++
           "private inductive S where\n  | mk (n : Nat)\n" ++
           "def useS : S → Nat\n  | .mk n => n\n" ++
@@ -3733,7 +3723,7 @@ def selfHostGroup : Group where
     -- `Type (max u v)`, so the description lifts them (Q4); a `structure` at a level
     -- parameter (the `Box.{u}` shape) and a `Box.{1}` instance
     { name := "U2b: a structure at a level parameter, and an inductive whose fields are at different levels (U2/A15)", run := fun _ =>
-        selfhostCheckFile ("import Prelude\n" ++ u2bDecls ++
+        selfhostCheckFile ("import Prelude\nimport Text\n" ++ u2bDecls ++
           "def boxOfType : Box.{1} (Type 0) := Box.mk Nat\n" ++
           "#check Box\n#check Duo\n#check unbox\n#check duoSnd\n#check boxOfType\n" ++
           "#reduce Nat.beq (unbox boxVal) 7\n" ++
