@@ -66,26 +66,31 @@ def ruleName (kind : String) : String :=
 def wizTables (t : ParserTables) : String := Id.run do
   let names := (t.cats.toList.map (·.1)).toArray.qsort (· < ·)
   let mut out := ""
-  let mut i := 0
+  let mut lreg : List String := []
+  let mut treg : List String := []
   for n in names do
     let cat := t.cats[n]!
     let ls := cat.leading.toList.map fun lp => s!"(Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p})"
     let ts := cat.trailing.toList.map fun tp => s!"(Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p})"
     -- one `def` per rule, named by its kind (Lean's `def depArrow`), then the category as a
     -- registration list rather than a blob
-    let mut lnames : List String := []
     for lp in cat.leading.toList do
       let rn := ruleName lp.kind
       out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"
-      lnames := lnames ++ [rn]
-    let mut tnames : List String := []
     for tp in cat.trailing.toList do
       let rn := ruleName tp.kind
       out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
-      tnames := tnames ++ [rn]
-    out := out ++ s!"def cat{i} : Cat := Cat.mk {wizLit n} {wizList lnames} {wizList tnames}\n"
-    i := i + 1
-  out := out ++ s!"def cats : List Cat := {wizList ((List.range names.size).map (s!"cat{·}"))}\n"
+    -- the registration lists, not a pre-built table: `registerBuiltin` folds them at startup
+    -- and replaces a rule of the same kind, as Lean's attribute walk does
+    for lp in cat.leading.toList do
+      lreg := lreg ++ [s!"(.mk {wizLit n} {ruleName lp.kind})"]
+    for tp in cat.trailing.toList do
+      treg := treg ++ [s!"(.mk {wizLit n} {ruleName tp.kind})"]
+  out := out ++ s!"def leadingRegs : List (String × Leading) := {wizList lreg}\n"
+  out := out ++ s!"def trailingRegs : List (String × Trailing) := {wizList treg}\n"
+  -- `cats` is now COMPUTED by the initialiser: start from the empty categories the rules name,
+  -- then register every rule in order, so the last declaration of a kind wins.
+  out := out ++ s!"def cats : List Cat := registerBuiltin (List.map (fun n => Cat.mk n .nil .nil) {wizList (names.toList.map wizLit)}) leadingRegs trailingRegs\n"
   pure out
 
 /-- A source without its `import` lines. -/
