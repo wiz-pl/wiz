@@ -236,13 +236,13 @@ while the runtime grew `IO.*`, `Array.*`, `Bytes.*`, `Str`/`StrMap` and `Process
 def runtimeNatives : IO (List String) := do
   let src ← IO.FS.readFile "selfhost/rt.c"
   let upTo (s : String) (stop : Char) : String :=
-    String.mk (s.toList.takeWhile (· != stop))
+    String.ofList (s.toList.takeWhile (· != stop))
   let unmangle (s : String) : String := ".".intercalate (s.splitOn "_46_")
   let mut out : List String := []
   for line in src.splitOn "\n" do
     let raw :=
-      if line.startsWith "NATIVE(" then some (upTo (line.drop 7) ',')
-      else if line.startsWith "V get_" then some (upTo (line.drop 6) '(')
+      if line.startsWith "NATIVE(" then some (upTo ((line.drop 7).toString) ',')
+      else if line.startsWith "V get_" then some (upTo ((line.drop 6).toString) '(')
       else none
     if let some r := raw then
       let n := unmangle r.trimAscii.toString
