@@ -4836,6 +4836,9 @@ def selfHostHostGroup : Group where
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
         -- when `Wiz/Parser/*` changes)
+        let prot ← IO.FS.readFile "selfhost/Protected.wiz"
+        unless prot == Selfhost.protectedFile do
+          throw (IO.userError s!"selfhost/Protected.wiz is stale: run `lake build genSelfhostTables` and commit it ({prot.length} bytes)")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == Selfhost.tablesFile do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
