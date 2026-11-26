@@ -987,6 +987,13 @@ def lowerTm (k : Nat) : Nat → Tm → Option Tm
   | _, .star => .some .star
   | _, .enum k => .some (.enum k)
   | _, .tag k i => .some (.tag k i)
+  -- (E-K) the literal forms: a literal lowering leaves its registration as it is (the
+  -- registration's `Nat`, `zero` and `succ` are global constants, not context variables);
+  -- the operation in `natFn` is a term and lowers like any other
+  | _, .nlit n nb => .some (.nlit n nb)
+  | c, .natFn op nb d => match lowerTm k c d with
+    | .some d' => .some (.natFn op nb d')
+    | .none => .none
   | _, _ => .none
 -- does the term mention metavariable `i`?
 def mentions (i : Nat) : Tm → Bool
