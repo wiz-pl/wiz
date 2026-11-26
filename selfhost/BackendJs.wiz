@@ -39,7 +39,31 @@ partial def jsOf (ar : StrMap Nat) (d : Nat) (e : ETm) : String := match e with
   | .proj i t => "wizProj(" +++ jsOf ar d t +++ ", " +++ Nat.toString (i + 1) +++ ")"
   | .case scrut brs => "wizCase(" +++ jsOf ar d scrut +++ ", [" +++ jsBranches ar d brs 0 +++ "])"
   | .nat n => jsNat n
-  | .prim op args => op +++ "(" +++ jsArgList ar d args
+  | .prim op args => jsPrim ar d op args
+-- The high-level primitive operations. Until the shared lowering exists (`Lower.lean` on the Lean
+-- side removes these before any backend runs), each backend carries its own semantics for them —
+-- the C emitter has a case for each. The ones whose meaning JavaScript can express are written out
+-- here; the rest throw, naming the missing piece, so a program that reaches one fails loudly
+-- instead of calling a function no runtime has.
+partial def jsPrim (ar : StrMap Nat) (d : Nat) (op : String) (args : ETms) : String :=
+  match strEq op "unreachable" with
+  | .true => "(() => { throw new Error('wiz: unreachable'); })()"
+  | .false => match strEq op "hypAt" with
+    | .true => "(() => { throw new Error('wiz: a hypothesis was read at runtime (erasure should have removed it)'); })()"
+    | .false => match strEq op "lazy" with
+      | .true => match args with
+        | .cons th _ => "(th => th())(" +++ jsOf ar d th +++ ")"
+        | .nil => "null"
+      | .false => match strEq op "lazyInl" with
+        | .true => match args with
+          | .cons th _ => "(th => th())(" +++ jsOf ar d th +++ ")"
+          | .nil => "null"
+        | .false => match strEq op "memo" with
+          | .true => match args with
+            | .cons f _ => "(f => { const c = new Map(); return (k) => { if (!c.has(k)) c.set(k, f(k)); return c.get(k); }; })(" +++ jsOf ar d f +++ ")"
+            | .nil => "null"
+          | .false => "(() => { throw new Error('wiz: the backend needs the shared lowering for ' + " +++ jsLit op +++ "); })()"
+
 partial def jsObjFields (ar : StrMap Nat) (d : Nat) : ETms → String
   | .nil => ""
   | .cons a rest => jsOf ar d a +++ (match rest with | .nil => "" | _ => ", ") +++ jsObjFields ar d rest
