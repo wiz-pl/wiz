@@ -395,6 +395,16 @@ def bindQ (ctx : LocalCtx R) (x : Name) (ty : VTy R) (q : Option R) : LocalCtx R
   | some r => if r != 0 && QRig.many? != some r then { c with linearLvls := ctx.lvl :: c.linearLvls } else c
   | none => c
 
+/-- Drop the newest `k` binders (the innermost ones: a telescope's last `k`). Their types
+are not used after this, and nothing older can mention them. -/
+def dropNewest (ctx : LocalCtx R) (k : Nat) : LocalCtx R :=
+  let l := ctx.lvl - k
+  { ctx with
+    env := ctx.env.drop k, names := ctx.names.drop k, types := ctx.types.drop k
+    bound := ctx.bound.drop k, lvl := l
+    erasedLvls := ctx.erasedLvls.filter (· < l)
+    linearLvls := ctx.linearLvls.filter (· < l) }
+
 def withInfo (ctx : LocalCtx R) (stx : Syntax) : LocalCtx R :=
   -- (11q) a macro's output keeps the range of the nearest syntax the user wrote
   if stx.info.stop == 0 || stx.info.synthetic then ctx else { ctx with info := stx.info }

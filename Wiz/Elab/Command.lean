@@ -914,6 +914,31 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
   let clauses : List (MClause R) ← alts.toList.mapM fun a => do
     pure { pats := ← ((a.getArg 1).args.filter (!· matches .atom ..)).toList.mapM expandPattern, rhs := a.getArg 3 }
   let n := (clauses.head?.map (·.pats.length)).getD 0
+  -- The alternatives match the last `n` arguments (Lean's rule). If the type after the
+  -- binders has fewer Pis than there are patterns, the missing arguments are the
+  -- signature's trailing binders: `def f (a : A) (b : B) : C | .mk … =>` matches `b`.
+  -- Move them into the type, so that the introduction below sees arrows only.
+  let (ctx, tele, ty) ← do
+    if n == 0 then pure (ctx, tele, ty) else do
+      let mut c := ctx
+      let mut tv ← evalIn ctx ty
+      let mut pis := 0
+      for _ in [0:n] do
+        match ← force tv with
+        | .pi _ _ _ A B _ =>
+          tv ← instM B (Val.var c.lvl)
+          c := c.bind "_" A
+          pis := pis + 1
+        | _ => pure ()
+      let k := n - pis
+      if k == 0 then pure (ctx, tele, ty)
+      else if k > tele.size then
+        throwAt tyStx.info s!"{name} takes fewer than {n} arguments" ErrorCode.wrongArgumentCount
+      else
+        let kept := tele.extract 0 (tele.size - k)
+        let moved := tele.extract (tele.size - k) tele.size
+        pure (ctx.dropNewest k, kept,
+          moved.foldr (fun (x, bi, q, a) b => Term.pi x bi q a b .hole) ty)
   -- introduce `n` arguments of the type
   let mut ctx' := ctx
   let mut tyv ← if clauses.any fun c => hasNamedMatch c.rhs then evalExpected ctx ty else evalIn ctx ty
