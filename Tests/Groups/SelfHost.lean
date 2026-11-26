@@ -184,6 +184,38 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
+/-- (25x) The self-hosted compiler's `--target js` module for a program, run under Node: the
+program is pure (`main : Nat`), so no foreign marshalling is needed and the module's CLI
+runner prints the result (as the host's `--target js` does). Node runs without Lean's
+`LD_LIBRARY_PATH`, whose libgcc shadows the system's. -/
+def selfhostJsRun (file expected : String) : IO Unit := do
+  match ← selfhostCompiler with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let dir ← IO.FS.createTempDir
+    IO.FS.writeFile (dir / "input.wiz") file
+    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString, "--target", "js"], cwd := dir }
+    unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
+    unless (out.stdout.splitOn "export function main").length > 1 do
+      throw (IO.userError s!"no JS module: {out.stdout.take 1500}")
+    IO.FS.writeFile (dir / "prog.mjs") out.stdout
+    let run ← IO.Process.output { cmd := "node", args := #[s!"{dir}/prog.mjs"],
+      env := #[("LD_LIBRARY_PATH", none)] }
+    unless run.exitCode == 0 do
+      throw (IO.userError s!"the JS program failed ({run.exitCode}): {run.stderr.take 1500}")
+    checkEq expected run.stdout
+
+/-- A pure program for `--target js`: `ind` on a Nat (`sumTo`), a closure over two functions
+(`compose`, a `pap`), a pair and a projection — the lowering's `case`/`ctor`/`proj`, the
+runtime's `wiz_p_ind`. Prints `111`. -/
+def selfhostJsProgram : String :=
+  "import Prelude\n" ++
+  "def sumTo : Nat → Nat\n  | .zero => 0\n  | .succ k => sumTo k + k + 1\n" ++
+  "def compose (f g : Nat → Nat) (x : Nat) : Nat := f (g x)\n" ++
+  "def first (p : Nat × Nat) : Nat := p.1\n" ++
+  "def main : Nat := first (compose (fun x => x + 1) (fun y => y * 2) (sumTo 10), 7)\n"
+
 /-- (A14) The C the self-hosted compiler's driver writes for a set of module files
 (`build input.wiz -o out.c`): `input.wiz` is the root module, the others are written
 beside it (subdirectories included); `args` go to the driver after the command (`-I DIR`,
@@ -2733,6 +2765,8 @@ def selfHostGroup : Group where
     { name := "the self-hosted backend compiles and runs a program", run := fun _ =>
         selfhostCompileRun selfhostProgram1
           "6765\n5050\n1989\n2\nyes, ünïcode\n2\n5\n" },
+    { name := "the self-hosted compiler's JavaScript target runs a pure program (Node)", run := fun _ => do
+        if ← jsNodeAvailable then selfhostJsRun selfhostJsProgram "111\n" else skipMissing "no node" },
     -- (erasure audit) a function into `Unit` (`(0 x : D) → … → Unit`) has one inhabitant
     -- up to η, so its value has no runtime content (`erasedFunTy`). The self-hosted
     -- backend's `erasable` lacked that case, so `ghost` survived as a closure and
