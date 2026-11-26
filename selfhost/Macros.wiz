@@ -1232,6 +1232,8 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .catch body handler next => match runTacAll gs es st body with
     | .err m => runTacAll gs es st (handler m)
     | .ok st1 es1 => runTacAll gs es1 st1 next
+    -- an `abort` is not a failure: it leaves the block, and a handler must not catch it
+    | .abort m => .abort m
   -- `TacticM.elabInfer`: elaborate the syntax at the goal, hand back (term, type) as `Expr`s
   | .elabInfer g stx k => match STacState.getGoal st g with
     | .none => .err "no such goal"
@@ -1371,7 +1373,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
               let P := .lam (.lam (match rtl with
                   | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 body)
                   | .false => .eqTy (liftTm 1 0 body) (liftTm 2 0 Ga)));
-              let pf := .subst Aq aq P (.tyRefl Ga) bq t;
+              let pf := Tm.subst Aq aq P (.tyRefl Ga) bq t;
               let newTy := eval env newT;
               match newMeta es1 cx newTy with
               | .mk m es2 => match assignInto es2 st g (.coe newT goalT pf m) with
@@ -1424,7 +1426,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                   let P := .lam (.lam (match rtl with
                       | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 abstr)
                       | .false => .eqTy (liftTm 1 0 abstr) (liftTm 2 0 Ga)));
-                  let pf := .subst A' a' P (.tyRefl Ga) b' app';
+                  let pf := Tm.subst A' a' P (.tyRefl Ga) b' app';
                   let newTy := eval env newT;
                   match newMeta es3 cx newTy with
                   | .mk m es4 => match assignInto es4 st g (.coe newT goalT pf m) with
@@ -1469,7 +1471,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                     let cxT := Cx.bind cx ht tyT';
                     match newMeta es7 cxT (eval (TCtx.env (Cx.c cxT)) (liftTm 1 0 goalT)) with
                     | .mk mT es8 =>
-                      let motive := .lam (.pi .qw .lhole .lhole
+                      let motive := Tm.lam (Tm.pi .qw .lhole .lhole
                         (.eq boolT (liftTm 1 0 eT) (.var 0)) (liftTm 2 0 goalT));
                       let proof := .app
                         (.ecase motive eT (.tcons (.lam mF) (.tcons (.lam mT) .tnil)))
