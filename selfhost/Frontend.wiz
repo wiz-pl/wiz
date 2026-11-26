@@ -11127,15 +11127,11 @@ def protectedRefusal (cat : String) (isTrailing : Bool) (kind : String) (ps : Li
     Option String :=
   match containsStr protectedKinds kind with
   | .true => .some ("syntax: `" +++ kind +++ "` is protected: it is parsed before any module is loaded, so a rule cannot redefine it")
-  | .false => match strEq cat "command" with
-    | .false => .none
-    | .true => match isTrailing with
-      | .true => .none
-      | .false => match ps with
-        | .nil => .none
-        | .cons p0 _ => match findProtected (pdTokens p0) protectedTokens with
-          | .some bad => .some ("syntax: `" +++ bad +++ "` is protected: it names the fixed header, parsed before any module is loaded, so a `command` rule cannot start with it")
-          | .none => .none
+  -- (the TOKEN half is gone: `import` is a reserved word, so the parser rejects it as a rule item
+  -- before this runs — `unexpected 'import'; expected identifier ('import' is a keyword)` — and
+  -- every reserved token is unwritable as an item for the same reason. The kind check is the live
+  -- half: a rule can still claim `command.import`.)
+  | .false => .none
 -- the `syntax` command (`Wiz/Parser/SyntaxCmd.lean`'s `addSyntax`)
 def addSyntaxCmd (cats : List Cat) (tokens : List String) (cmd : Syntax) : Tab0 :=
   match kid cmd 6 with

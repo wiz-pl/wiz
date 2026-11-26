@@ -1,3 +1,4 @@
+import Wiz.Frontend.Frontend
 import Wiz.Parser.Builtin
 import Wiz.Version
 
@@ -194,7 +195,6 @@ is concatenated BEFORE the table (which cannot come earlier — it needs `Cat`/`
 `Parse.wiz`), so putting them in the table was a forward reference. This module sits between
 `Parse.wiz` and `Kernel.wiz`. -/
 def protectedSource (t : ParserTables) : String :=
-  s!"def protectedTokens : List String := {wizList (t.protectedTokens.toList.map wizLit)}\n" ++
   s!"def protectedKinds : List String := {wizList (t.protectedKinds.toList.map (fun n => wizLit n))}\n"
 def protectedFile : String :=
   "namespace __root__\n" ++
@@ -209,6 +209,18 @@ group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The 
 wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
 1 keeps the whole self-hosted tree global when the module path becomes the default
 prefix, and a table file with a different shape would be a second kind of source. -/
+/-- `selfhost/Tables.wiz` as it should be NOW: the seed minus the kinds the library itself
+declares. The library is the source of truth for its own `syntax`/`notation` commands, and a copy
+of them in the table is a second declaration of the same kind that the loader has to arbitrate
+(`selfhost/Parse.wiz:523`). `libraryKinds` derives the set by comparing the two tables, so nothing
+is listed by hand; this is the one place that reads `lib/Prelude.wiz`, and both the generator and
+the staleness case use it. -/
+def tablesFileCurrent : IO String := do
+  let prelude ← IO.FS.readFile "lib/Prelude.wiz"
+  let loader : Name → Option String := fun m => if m == `Prelude then some prelude else none
+  let st := runFrontend "import Prelude" ({ loader := loader } : CommandState ZeroOneMany)
+  pure (tablesFile (libraryKinds selfhostTables st.tables))
+
 def tablesFile (excluded : List Name := []) : String :=
   "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
 

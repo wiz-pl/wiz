@@ -115,12 +115,6 @@ def addSyntax (tables : ParserTables) (cmd : Syntax) : Except String ParserTable
   -- competes, i.e. as the first item of a `command` rule.
   if tables.protectedKinds.contains kind then
     throw s!"syntax: `{kind}` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"
-  if cat == "command" && !isTrailing then
-    match ps[0]?.map (fun d => d.tokens) with
-    | some toks =>
-      if let some bad := toks.find? (fun t => tables.protectedTokens.contains t) then
-        throw s!"syntax: `{bad}` is protected: it names the fixed header, parsed before any module is loaded, so a `command` rule cannot start with it"
-    | none => pure ()
   if isTrailing then
     let lhsOpt := first.getArg 1
     let lhsPrec ← if lhsOpt.isNone then pure 0 else precValue (lhsOpt.getArg 1)

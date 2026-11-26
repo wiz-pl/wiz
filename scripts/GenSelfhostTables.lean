@@ -21,5 +21,5 @@ is the same group's parse differential case.
 -/
 
 def main : IO Unit := do
-  IO.FS.writeFile "selfhost/Tables.wiz" Wiz.Selfhost.tablesFile
+  IO.FS.writeFile "selfhost/Tables.wiz" (← Wiz.Selfhost.tablesFileCurrent)
   IO.FS.writeFile "selfhost/Protected.wiz" Wiz.Selfhost.protectedFile
