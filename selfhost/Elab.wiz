@@ -5,6 +5,42 @@ namespace __root__
 inductive BApp where
   | mk (name : String) (args : List Syntax)
 
+-- the telescope of a rule, stripped: the equation, and the metavariables the binders
+-- became (`metas` newest first; `pairs` is each binder's domain with its argument)
+inductive Stripped where
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (metas : List Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | none
+-- (`ruleType?` in the host) the type of a rule term **as written**: for a constant head,
+-- its declaration's type with the levels and already-applied arguments substituted, and a
+-- fresh metavariable per remaining `∀` binder. This is what keeps `Nat.pow_zero`
+-- (`b ^ 0 = 1`, whose evaluated type is `1 = 1`) and `List.map_cons` usable: the equation
+-- is read before computation erases its sides.
+inductive RuleR where
+  | none
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | bad (msg : String)
+-- (`prepareIn` in the host) a rule's equation and its applied form
+inductive PrepR where
+  | none
+  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
+  | err (msg : String)
+-- (`matchRule`/`matchCand` in the host) one candidate: unify the rule's pattern side with
+-- it, solve the pairs, and require the instantiation to determine every rule variable. The
+-- result is the *zonked* equation, the instantiated lemma, and the subterm the goal has.
+inductive MatchR where
+  | none
+  | ok (A : Tm) (a : Tm) (b : Tm) (app : Tm) (cand : Tm) (es : ES)
+
+-- (reflection, the write direction) a tactic's `Expr` back as a kernel `Tm`: the host's
+-- `reify` (`Wiz/Elab/Tactic.lean`). The forms a tactic *builds* in practice — a variable, a
+-- constant, a sort, a literal, an application — go back faithfully; a `λ` needs its binder's
+-- type (the prelude's `lam` does not carry one) and an `opaque` handle needs the handle table,
+-- so those are refused with the reason rather than reflected into the wrong term. A `π` needs
+-- the codomain's sort (`infer`), and is refused for now for the same reason: no guess.
+inductive REF where
+  | ok (t : Tm) (es : ES)
+  | err (msg : String)
+
 mutual
 -- ------------------------------------------------------------------------------------
 -- (A13) The tactic interpreter. Each request either updates the goal state or reports a
@@ -235,7 +271,6 @@ def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
       | .mk m es3 => match tacGoalUnify es3 gl m with
         | .none => .err "change: the goal's hole does not accept the new goal"
         | .some es4 => .ok (STacState.replaceGoal st g (TacGoal.mk cx Tv m)) es4
-end
 
 -- (A13) `unfold f, g`: replace the applications of each definition by its value, once,
 -- in the goal's type. The occurrence test is syntactic; the kernel checks the resulting
@@ -353,11 +388,6 @@ partial def unfoldInV (key : String) (d : Nat) (env : Env) (t : Tm) : Tm := matc
       | _ => quote d (whnf (eval env t))
   | t => tmMapChildren (fun inc ch => unfoldInV key (d + inc) (extEnv d inc env) ch) t
 
--- the telescope of a rule, stripped: the equation, and the metavariables the binders
--- became (`metas` newest first; `pairs` is each binder's domain with its argument)
-inductive Stripped where
-  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (metas : List Tm) (pairs : List (Tm × Tm)) (es : ES)
-  | none
 -- the host's `stripArgs`: take arguments from `args` where the rule is already applied and
 -- make a fresh metavariable otherwise, until the type is an equation
 partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List Tm)
@@ -379,15 +409,6 @@ partial def stripArgsV (es : ES) (cx : Cx) (fuel : Nat) (ty : Tm) (args : List T
       | _ => match ty' with
         | .pi _ _ _ _ _ => stripArgsV es cx f ty' args metas pairs
         | _ => .none
--- (`ruleType?` in the host) the type of a rule term **as written**: for a constant head,
--- its declaration's type with the levels and already-applied arguments substituted, and a
--- fresh metavariable per remaining `∀` binder. This is what keeps `Nat.pow_zero`
--- (`b ^ 0 = 1`, whose evaluated type is `1 = 1`) and `List.map_cons` usable: the equation
--- is read before computation erases its sides.
-inductive RuleR where
-  | none
-  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
-  | bad (msg : String)
 def ruleTypeV (gs : Globals) (es : ES) (cx : Cx) (h : Tm) : RuleR :=
   match tmSpine h with
   | (head, args) => match head with
@@ -410,11 +431,6 @@ partial def stripRuleV (es : ES) (cx : Cx) (fuel : Nat) (ty : Val) (metas : List
         stripRuleV es1 cx f (whnf (eval (.cons (eval (TCtx.env (Cx.c cx)) m) env) cod)) (.cons m metas)
     | .vne (.heq A a b) .snil => .ok (quote (Cx.lvl cx) A) (quote (Cx.lvl cx) a) (quote (Cx.lvl cx) b) metas .nil es
     | _ => .none
--- (`prepareIn` in the host) a rule's equation and its applied form
-inductive PrepR where
-  | none
-  | ok (A : Tm) (lhs : Tm) (rhs : Tm) (happ : Tm) (pairs : List (Tm × Tm)) (es : ES)
-  | err (msg : String)
 def prepareInV (gs : Globals) (es : ES) (cx : Cx) (h : Tm) : PrepR :=
   match ruleTypeV gs es cx h with
   | .ok A lhs rhs happ pairs es1 => .ok A lhs rhs happ pairs es1
@@ -430,16 +446,17 @@ def isConValV : Val → Bool
   | .vcon _ => .true
   | _ => .false
 -- does the term mention any metavariable?
-mutual
-def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
-  | .mk _ _ => .true
-  | .none => anyMetaKids (tmKidsI t)
-def anyMetaKids : List (Nat × Tm) → Bool
+-- does the term mention any metavariable? (`anyMetaKids` takes `hasMetaTm` as a parameter:
+-- a `mutual` cannot nest inside the elaborator's big one, and the walk is structural on the
+-- list anyway)
+def anyMetaKids (has : Tm → Bool) : List (Nat × Tm) → Bool
   | .nil => .false
-  | .cons (inc, c) rest => match hasMetaTm c with
+  | .cons (inc, c) rest => match has c with
     | .true => .true
-    | .false => anyMetaKids rest
-end
+    | .false => anyMetaKids has rest
+partial def hasMetaTm (t : Tm) : Bool := match metaHead t 0 with
+  | .mk _ _ => .true
+  | .none => anyMetaKids hasMetaTm (tmKidsI t)
 -- the arguments' types solve the implicit parameters that matching a value does not reach;
 -- a unification failure refuses the candidate (the host's `try` around the whole match)
 def solvePairsV (es : ES) (cx : Cx) (pairs : List (Tm × Tm)) : Option ES := match pairs with
@@ -453,12 +470,6 @@ def solvePairsV (es : ES) (cx : Cx) (pairs : List (Tm × Tm)) : Option ES := mat
         | .ok ty _ => match unify es cx (eval (TCtx.env (Cx.c cx)) dom) ty with
           | .none => .none
           | .some es1 => solvePairsV es1 cx rest
--- (`matchRule`/`matchCand` in the host) one candidate: unify the rule's pattern side with
--- it, solve the pairs, and require the instantiation to determine every rule variable. The
--- result is the *zonked* equation, the instantiated lemma, and the subterm the goal has.
-inductive MatchR where
-  | none
-  | ok (A : Tm) (a : Tm) (b : Tm) (app : Tm) (cand : Tm) (es : ES)
 def matchCandV (gs : Globals) (es : ES) (cx : Cx) (A lhs rhs happ pat : Tm)
     (pairs : List (Tm × Tm)) (cand : Tm) : MatchR :=
   let env := TCtx.env (Cx.c cx);
@@ -817,15 +828,6 @@ def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
     | _, _, _ => .none
   | _, _, _ => .none
 
--- (reflection, the write direction) a tactic's `Expr` back as a kernel `Tm`: the host's
--- `reify` (`Wiz/Elab/Tactic.lean`). The forms a tactic *builds* in practice — a variable, a
--- constant, a sort, a literal, an application — go back faithfully; a `λ` needs its binder's
--- type (the prelude's `lam` does not carry one) and an `opaque` handle needs the handle table,
--- so those are refused with the reason rather than reflected into the wrong term. A `π` needs
--- the codomain's sort (`infer`), and is refused for now for the same reason: no guess.
-inductive REF where
-  | ok (t : Tm) (es : ES)
-  | err (msg : String)
 partial def reflectExpr (gs : Globals) (es : ES) (cx : Cx) (e : Expr) : REF := match e with
   | .var i => .ok (.var i) es
   | .const n => match resolveNameV (Cx.sc cx) gs n with
