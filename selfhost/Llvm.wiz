@@ -340,6 +340,9 @@ def llvmAddName (n : String) : List String → List String
 
 mutual
 
+-- Every global a term names (in the term's own order, `acc` after): the C backend uses it to
+-- wrap only the foreign functions a program calls (`usedFFI`), and the LLVM driver to walk
+-- the reachable definitions.
 partial def globRefs (e : ETm) (acc : List String) : List String := match e with
   | .erased => acc
   | .var _ => acc
@@ -358,8 +361,6 @@ partial def globRefs (e : ETm) (acc : List String) : List String := match e with
 partial def globRefsEs (es : ETms) (acc : List String) : List String := match es with
   | .nil => acc
   | .cons e rest => globRefsEs rest (globRefs e acc)
-
-end
 
 partial def reachGo (es : List Erased) (todo : List String) (seen : List String) : List String := match todo with
   | .nil => List.reverseOf seen .nil

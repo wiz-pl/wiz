@@ -85,7 +85,7 @@ REJECTED = [
 # (must match `Selfhost.checkerFiles`: frontendFiles ++ tableFiles ++ checkEntryFiles)
 SELFHOST_ALL_FILES = [
     "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz",
+    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
     "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
     "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
     "selfhost/Macros.wiz", "selfhost/Modules.wiz",

@@ -168,10 +168,12 @@ partial def expandDo (m b : String) (s : Syntax) : Syntax :=
             | .false => match strEq k "doSeq.letBindP" with
               | .true => doLetPair (kid s 2) (kid s 4) (kid s 7) (expandDo m b (kid s 9))
               | .false => s
--- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`: the host
--- gets this from lib/Prelude.wiz's `term.listLit` macro, which this frontend does not
--- run (the embedded prelude declares no such macro), so the node is rewritten here. The
--- children are the `sepBy(term, ",")` list: terms with `,` atoms between them.
+-- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`. The *rule* comes
+-- from lib/Prelude.wiz's `syntax (name := listLit)` like any other (the loader applies the
+-- library's declarations); the *expansion* is `attribute [macro term.listLit] ListLit.expand`,
+-- a Wiz function this frontend cannot run (no elaboration-time evaluator), so the node is
+-- rewritten here. The children are the `sepBy(term, ",")` list: terms with `,` atoms between
+-- them.
 partial def listLitStx (args : List Syntax) : Syntax := match args with
   | .nil => mkNode "term.ident" (one (.ident "List.nil"))
   | .cons (.atom _) rest => listLitStx rest
@@ -1932,8 +1934,8 @@ def tagFirst (name : String) : Nat → List String → List String
 def tagOne (name : String) (off : Nat) (s : String) : String :=
   String.append "@" (String.append name (String.append ":" (String.append (Nat.toString off) (String.append " " s))))
 
--- (A14) one file, with each `import` loading the embedded Prelude inline (the compiler
--- driver and `checkFile` keep this path; the module loader is `moduleCheck` below).
+-- (A14) one file, with each `import` loading its module inline (the compiler driver and
+-- `checkFile` keep this path; the module loader is `moduleCheck` below).
 -- (21n) the one-shot file is one module, `input`: a `private` name is private to it (and
 -- so visible throughout the file, as in the Lean frontend's single-file mode).
 def checkFileOpts (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (text : String) : List String :=

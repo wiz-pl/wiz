@@ -72,11 +72,12 @@ def modCandidates (roots : List String) (name : String) : List String :=
 -- the top-level `import`s of a text, in source order (a parse error here is reported when
 -- the module is elaborated: its imports are then what was read before the error)
 --
--- The names the self-hosted toolchain's own drivers use (`IO`, `Std`, `Sys`) all mean the
--- embedded prelude until `lib/` can be checked by this frontend: the prelude declares the
--- `IO` names, and a real `IO.wiz` cannot be checked today (A9-A23). This is the one place
--- module names are canonicalised, so a program importing `IO` and `Prelude` loads one
--- prelude.
+-- `IO`, `Std` and `Sys` are canonicalised to `Prelude`: this was added when `lib/` could not
+-- be checked by this frontend at all, and it is the one place module names are rewritten, so a
+-- program importing `IO` and `Prelude` loads one prelude. It also means `import IO` never loads
+-- `lib/IO.wiz`, so `IO.println` and the rest are not in scope through it — the workaround is
+-- visible in any program that prints. Deleting it is the next step (see the note
+-- `wiz-notes/module-canonicalisation-2026-11-27.md`).
 def modCanonical (name : String) : String :=
   match strEq name "IO" with
   | .true => "Prelude"

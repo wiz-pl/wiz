@@ -128,9 +128,9 @@ partial def asInner (p : Syntax) : Syntax := match strEq (kindOf (unparen p)) "t
   | .false => unparen p
 -- The heads of an addition, as `lib/Prelude.wiz`'s `Expr.addPair` counts them (that is the
 -- prelude's own list): `infixl:65 " + " => HAdd.hAdd`, with `Nat.add`/`Add.add` the monomorphic
--- spellings. Recognizing `Nat.add` ALONE is what `+` meant in the embedded prelude, so with the
--- real one a `p + k` pattern is not recognized: it falls through as an application pattern, its
--- variable is never bound, and the clause reports `unknown identifier p`.
+-- spellings. `p + k` parses as `HAdd.hAdd`, so a matcher that knew only `Nat.add` would not
+-- recognize it: the pattern falls through as an application, its variable is never bound, and
+-- the clause reports `unknown identifier p`.
 def addHead (h : String) : Bool :=
   Bool.or (strEq h "Nat.add") (Bool.or (strEq h "Add.add") (strEq h "HAdd.hAdd"))
 -- `x@p` matches `p` and also binds `x` to the scrutinee

@@ -4877,6 +4877,9 @@ def selfHostHostGroup : Group where
         let rt ← IO.FS.readFile "selfhost/Runtime.wiz"
         unless rt == (← Selfhost.runtimeFile) do
           throw (IO.userError "selfhost/Runtime.wiz is stale: run `lake build genSelfhostTables` and commit it (it is web/wiz-js-runtime.mjs)")
+        let nat ← IO.FS.readFile "selfhost/Natives.wiz"
+        unless nat == (← Selfhost.nativesFile) do
+          throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE list)")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
