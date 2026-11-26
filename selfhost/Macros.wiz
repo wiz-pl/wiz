@@ -1152,10 +1152,10 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   | .getGoals k => runTacAll gs es st (k (List.reverseOf (STacState.open st) .nil))
   | .getOpen k => runTacAll gs es st (k (STacState.open st))
   | .evalTactic stx next => bindR (evalTacticStx gs es st stx) (fun st1 es1 => runTacAll gs es1 st1 next)
-  -- (`intro`/`exact` are the two requests whose arguments are already what this frontend's ops
-  -- take: a goal number and a SYNTAX. The rest — `change`, `unfold`, `rewrite`, `assign`,
-  -- `isDefEq`, `inferType` — carry `Expr`s, and turning a runtime `Expr` back into the parser's
-  -- `Syntax` (the host's `decodeSyntax`) is the reflection bridge this frontend does not have yet;
+  -- (`intro`/`exact` are the requests whose arguments are already what this frontend's ops take:
+  -- a goal number and a SYNTAX. The reads above go the other way (`Tm` → `Expr`, `reifyTm`). What
+  -- is left is the `Expr`-taking *writes* — `change`, `unfold`, `rewrite`, `assign`, `isDefEq`,
+  -- `inferType` — which need `Expr` → `Tm` (and, for a `pi`, its sorts in the goal's context);
   -- they fall through to the error below rather than being answered with the wrong thing.)
   | .intro g x k => bindR (runOpAt gs es st g (.intro x)) (fun st1 es1 =>
       runTacAll gs es1 st1 (k (match mainGoalId st1 with | .some g' => g' | .none => 0)))
