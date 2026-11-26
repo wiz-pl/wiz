@@ -200,8 +200,7 @@ def selfhostJsRun (file expected : String) : IO Unit := do
     unless (out.stdout.splitOn "export function main").length > 1 do
       throw (IO.userError s!"no JS module: {out.stdout.take 1500}")
     IO.FS.writeFile (dir / "prog.mjs") out.stdout
-    let run ← IO.Process.output { cmd := "node", args := #[s!"{dir}/prog.mjs"],
-      env := #[("LD_LIBRARY_PATH", none)] }
+    let run ← IO.Process.output { cmd := "node", args := #[s!"{dir}/prog.mjs"], env := #[("LD_LIBRARY_PATH", none)] }
     unless run.exitCode == 0 do
       throw (IO.userError s!"the JS program failed ({run.exitCode}): {run.stderr.take 1500}")
     checkEq expected run.stdout
