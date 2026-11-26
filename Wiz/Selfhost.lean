@@ -73,9 +73,9 @@ def ruleName (i : Nat) (kind : String) : String :=
 
 /-- One rule's text, as `wizTables` emits it: the unit of comparison for "the library declares
 this kind". -/
-def ruleTextL (lp : Leading) : String :=
+def ruleTextL (lp : LeadingParser) : String :=
   s!"(Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}"
-def ruleTextT (tp : Trailing) : String :=
+def ruleTextT (tp : TrailingParser) : String :=
   s!"(Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}"
 
 /-- The kinds a library's `syntax`/`notation` commands DICTATE: those whose rule the library
@@ -83,8 +83,8 @@ changed, or that it added. `before` is the seed's table, `after` the same table 
 has run. Such a kind must not be in `Tables.wiz`: a copy there is a second declaration of the same
 kind, and whichever the loader meets first wins — the shadowing `selfhost/Parse.wiz:523` records.
 Derived by comparing what the two tables say, so no list of the kinds is kept. -/
-def libraryKinds (before after : ParserTables) : List String := Id.run do
-  let mut out : List String := []
+def libraryKinds (before after : ParserTables) : List Name := Id.run do
+  let mut out : List Name := []
   let leadOf (t : ParserTables) (n : Name) : List String :=
     match t.cats[n]? with
     | none => []
@@ -102,7 +102,7 @@ def libraryKinds (before after : ParserTables) : List String := Id.run do
       unless bt.contains (ruleTextT tp) do out := out ++ [tp.kind]
   pure out
 
-def wizTables (t : ParserTables) (excluded : List String := []) : String := Id.run do
+def wizTables (t : ParserTables) (excluded : List Name := []) : String := Id.run do
   let names := (t.cats.toList.map (·.1)).toArray.qsort (· < ·)
   let mut out := ""
   let mut i := 0
@@ -177,7 +177,7 @@ def selfhostTables : ParserTables :=
   selfhostTacticRules.foldl (fun t lp => t.addLeading "tactic" lp) Builtin.tables
 
 /-- The tables and the token list, as Wiz. -/
-def tablesSource (excluded : List String := []) : String :=
+def tablesSource (excluded : List Name := []) : String :=
   let t := selfhostTables
   wizTables t excluded ++ s!"def tokens : List String := {wizList (t.tokens.toList.map wizLit)}\n"
 
@@ -200,7 +200,7 @@ group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The 
 wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
 1 keeps the whole self-hosted tree global when the module path becomes the default
 prefix, and a table file with a different shape would be a second kind of source. -/
-def tablesFile (excluded : List String := []) : String :=
+def tablesFile (excluded : List Name := []) : String :=
   "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
 
 /-- The language: the modules the self-hosted frontend is made of, without an entry
