@@ -72,27 +72,17 @@ def modCandidates (roots : List String) (name : String) : List String :=
 -- the top-level `import`s of a text, in source order (a parse error here is reported when
 -- the module is elaborated: its imports are then what was read before the error)
 --
--- `IO`, `Std` and `Sys` are canonicalised to `Prelude`: this was added when `lib/` could not
--- be checked by this frontend at all, and it is the one place module names are rewritten, so a
--- program importing `IO` and `Prelude` loads one prelude. It also means `import IO` never loads
--- `lib/IO.wiz`, so `IO.println` and the rest are not in scope through it — the workaround is
--- visible in any program that prints. Deleting it is the next step (see the note
--- `wiz-notes/module-canonicalisation-2026-11-27.md`).
-def modCanonical (name : String) : String :=
-  match strEq name "IO" with
-  | .true => "Prelude"
-  | .false => match strEq name "Std" with
-    | .true => "Prelude"
-    | .false => match strEq name "Sys" with
-      | .true => "Prelude"
-      | .false => name
+-- (Module names are read as written. `IO`, `Std` and `Sys` were once canonicalised to
+-- `Prelude` — a workaround from when `lib/` could not be checked by this frontend, which made a
+-- transitive `import IO` load the prelude instead of `lib/IO.wiz`. The library's modules are in
+-- the seed (`modSeedLib`), so the alias only ever hid them.)
 partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
   match Nat.lt (skipWs input pos) (Array.size input) with
   | .false => .nil
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => .nil
     | .ok stx stop => match strEq (kindOf stx) "command.import" with
-      | .true => .cons (modCanonical (identOf'' (kid stx 1))) (modImportsAt cats tokens input cols stop)
+      | .true => .cons (identOf'' (kid stx 1)) (modImportsAt cats tokens input cols stop)
       -- the header is fixed: the first command that is not an import ends it, so the
       -- graph never depends on an import written after a declaration
       | .false => .nil
@@ -100,22 +90,6 @@ partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Array
 def moduleImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
   let input := String.codes text;
   modImportsAt cats tokens input (columns input) 0
-
--- the top-level `import`s of a text, in source order, as written: the
--- same grammar as `modImportsAt`, without `modCanonical` (`IO`, `Std` and `Sys` are the
--- library's modules then, not the embedded prelude)
-partial def modLibImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
-  match Nat.lt (skipWs input pos) (Array.size input) with
-  | .false => .nil
-  | .true => match parseCommandAtLines cats tokens input cols pos with
-    | .err _ => .nil
-    | .ok stx stop => match strEq (kindOf stx) "command.import" with
-      | .true => .cons (identOf'' (kid stx 1)) (modLibImportsAt cats tokens input cols stop)
-      | .false => .nil
-
-def modLibImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
-  let input := String.codes text;
-  modLibImportsAt cats tokens input (columns input) 0
 
 -- the module an import is written in (the head of the loader's stack; `Main` at the top)
 def modImporting : List String → String
@@ -131,7 +105,7 @@ partial def modImportAt (cats : List Cat) (tokens : List String) (input : Array 
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => 0
     | .ok stx stop => match strEq (kindOf stx) "command.import" with
-      | .true => match strEq (modCanonical (identOf'' (kid stx 1))) name with
+      | .true => match strEq (identOf'' (kid stx 1)) name with
         | .true => skipWs input pos
         | .false => modImportAt cats tokens input cols stop name
       | .false => modImportAt cats tokens input cols stop name
@@ -665,7 +639,7 @@ partial def modLibTests : List Cat → List String → String → List String �
   | _, _, _, .nil => IO.pure .none
   | cats, tokens, name, .cons p ps => IO.bind (IO.readFile p) (fun t =>
       if modEmpty t then modLibTests cats tokens name ps
-      else IO.pure (.some (.mk name p t (modLibImports cats tokens t))))
+      else IO.pure (.some (.mk name p t (moduleImports cats tokens t))))
 partial def modLibOne : List Cat → List String → String → List String → IO (Option ModSrc)
   | _, _, _, .nil => IO.pure .none
   | cats, tokens, name, .cons d ds => IO.bind (modLibTests cats tokens name (modLibPaths d name)) (fun m =>
@@ -703,9 +677,9 @@ def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
 -- not a copy compiled into this file.
 def moduleRootSourcesAs (cats : List Cat) (tokens : List String) (roots : List String)
     (name path text : String) : IO (List ModSrc) :=
-  let root : ModSrc := ModSrc.mk name path text (modLibImports cats tokens text);
+  let root : ModSrc := ModSrc.mk name path text (moduleImports cats tokens text);
   IO.bind (modSeedLib cats tokens roots root) (fun tab =>
-    modDiscover cats tokens roots tab (modLibImports cats tokens text))
+    modDiscover cats tokens roots tab (moduleImports cats tokens text))
 
 -- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports.
 def moduleRootSources (cats : List Cat) (tokens : List String) (roots : List String)
