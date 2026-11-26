@@ -10174,6 +10174,36 @@ def instDuplicate (gs : Globals) (C : String) (ty : Tm) : Option InstInfo :=
 inductive SynR where
   | ok (s : Syntax)
   | err (msg : String)
+-- the leading implicit binders of a field's *type* (the `{A B}` of
+-- `pure : {A} → A → m A`): the projection `C.f`'s mask after the class parameters and the
+-- instance `self✝` (the first `.inst` entry). A written lambda does not bind them, and the
+-- selfhost's Π values do not carry the binder info, so the instance field is wrapped with
+-- them (the host's `checkFun`'s implicit-lambda rule).
+def dropThroughInst : List BKind → List BKind
+  | .nil => .nil
+  | .cons .inst rest => rest
+  | .cons _ rest => dropThroughInst rest
+def countImpl : List BKind → Nat
+  | .nil => 0
+  | .cons .impl rest => Nat.add 1 (countImpl rest)
+  | _ => 0
+def fieldImplCount (gs : Globals) (C f : String) : Nat :=
+  match Scope.lookup (Globals.scope gs) (String.append (String.append C ".") f) with
+  | .none => 0
+  | .some i => countImpl (dropThroughInst (globalMask gs i))
+def funWrapBinders : Nat → List Syntax → List Syntax
+  | .zero, acc => acc
+  | .succ k, acc => funWrapBinders k (.cons (mkNode "binder.implicit" (.cons (.atom "{")
+      (.cons (mkNull .nil) (.cons (mkNull (one (.ident "_"))) (.cons (mkNull .nil) (one (.atom "}"))))))) acc)
+def funWrap (n : Nat) (v : Syntax) : Syntax :=
+  mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (funWrapBinders n .nil)) (.cons (.atom "=>") (one v))))
+def wrapInstArgs (gs : Globals) (C : String) : List String → List Syntax → List Syntax
+  | .nil, _ => .nil
+  | .cons f fs, .cons v vs => .cons (match Bool.and (Nat.lt 0 (fieldImplCount gs C f))
+      (strEq (kindOf v) "term.fun") with
+    | .true => funWrap (fieldImplCount gs C f) v
+    | .false => v) (wrapInstArgs gs C fs vs)
+  | _, _ => .nil
 def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
   let bs := kids (kid stx 3);
   let tyS := kid stx 5;
@@ -10193,7 +10223,7 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
             | .some n => .err (String.append (String.append (String.append "unknown field '" n) "' for class ") C)
             | .none => match instArgs C (instFlds (kids (kid stx 7))) fs with
               | .err m => .err (String.append (String.append "instance for class " C) (String.append ": " m))
-              | .ok args => .ok (mkAppS C args)
+              | .ok args => .ok (mkAppS C (wrapInstArgs gs C fs args))
         | .false => .ok (kid stx 7);
       match vR with
       | .err m => errStep gs m
