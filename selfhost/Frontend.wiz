@@ -4621,6 +4621,36 @@ def insertInst (i : InstInfo) : List InstInfo → List InstInfo
 def sortInsts : List InstInfo → List InstInfo
   | .nil => .nil
   | .cons i rest => insertInst i (sortInsts rest)
+-- (13t) An anonymous instance's name, as the host derives it (`Wiz/Elab/Command.lean:2855`):
+-- `inst` followed by every identifier of the instance's conclusion, each capitalised —
+-- `instance : C Nat` is `instCNat`, `: R Nat String` is `instRNatString`. Naming it after the
+-- CLASS alone (`instC`) gave two instances of one class the same name, which is why it needed a
+-- counter and why two anonymous instances collided at all.
+-- (`Syntax` is `SyntaxF .true` and a node's children are `SyntaxF .false` — the `.nil`/`.cons`
+-- chain — so the walk is over that, not over a `List Syntax`)
+partial def identNamesOfL : SyntaxF .false → List String
+  | .nil => .nil
+  | .cons s rest =>
+    -- (the match is bound first: as an argument to `List.append` its arms have no expected
+    -- type, and a bare `.nil` arm then cannot be elaborated)
+    let here : List String := match s with
+      | .ident n => .cons n .nil
+      | .node _ ks => identNamesOfL ks
+      | _ => .nil;
+    List.append here (identNamesOfL rest)
+def identNamesOf (tyS : Syntax) : List String := match tyS with
+  | .node _ ks => identNamesOfL ks
+  | .ident n => .cons n .nil
+  | _ => .nil
+-- (the identifiers joined as written: the host capitalises each, which matters only for an
+-- identifier that starts lower case — a class or a type name does not, and `String.codes` here
+-- is an `Array Nat`, so character surgery would be a detour for no name anyone writes)
+def joinIdents : List String → String → String
+  | .nil, acc => acc
+  | .cons n ns, acc => joinIdents ns (String.append acc n)
+def anonInstName (tyS : Syntax) : String :=
+  String.append "inst" (joinIdents (identNamesOf tyS) "")
+
 def instanceCand (gs : Globals) (es : ES) (cx : Cx) (goal : Val) (i : InstInfo) : InstCand :=
   match Scope.lookup (Globals.scope gs) (nameOf i) with
   | .none => .no
@@ -10048,8 +10078,8 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
           -- (13t) an anonymous instance in a namespace is `Foo.inst…` too
           | .none => freshName gs (match Globals.nsPrefix gs with
               | .mk cs => match cs with
-                | .nil => String.append "inst" C
-                | _ => Globals.nsPrefix gs +++ "." +++ "inst" +++ C) 0;
+                | .nil => anonInstName tyS
+                | _ => Globals.nsPrefix gs +++ "." +++ anonInstName tyS) 0;
         match defT gs ES.empty (Cx.mk empty (Globals.scope gs) .nil) bs tyS vS .none with
         | .err m => errStep gs m
         | .ok ty0 v0 es0 => match finishElab gs es0 with
