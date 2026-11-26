@@ -338,6 +338,10 @@ def llvmAddName (n : String) : List String → List String
     | .true => .cons m rest
     | .false => .cons m (llvmAddName n rest)
 
+inductive LDecls where
+  | ok (ds : List IRDecl)
+  | err (msg : String)
+
 mutual
 
 -- Every global a term names (in the term's own order, `acc` after): the C backend uses it to
@@ -369,10 +373,6 @@ partial def reachGo (es : List Erased) (todo : List String) (seen : List String)
     | .false => match llvmEntry n es with
       | .none => reachGo es rest (.cons n seen)
       | .some e => reachGo es (globRefs e rest) (.cons n seen)
-
-inductive LDecls where
-  | ok (ds : List IRDecl)
-  | err (msg : String)
 
 partial def lowerReachGo (es : List Erased) (names : List String) (acc : List IRDecl) : LDecls := match names with
   | .nil => .ok (List.reverseOf acc .nil)

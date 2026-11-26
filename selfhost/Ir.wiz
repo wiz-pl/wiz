@@ -188,8 +188,8 @@ def lbFresh (st : LB) : Nat × LB := match st with
 def lbFreshN : Nat → LB → List Nat × LB
   | .zero, st => (.nil, st)
   | .succ k, st => match lbFresh st with
-    | .mk x st1 => match lbFreshN k st1 with
-      | .mk xs st2 => (.cons x xs, st2)
+    | (x, st1) => match lbFreshN k st1 with
+      | (xs, st2) => (.cons x xs, st2)
 
 def lbEmit (st : LB) (x : Nat) (e : IREx) : LB := match st with
   | .mk n ls j => .mk n (match e with
@@ -245,7 +245,7 @@ def finish (k : Cont) (x : Nat) (st : LB) : BC := match k with
 -- `let x := e; <continuation x>` (the host's `bind`)
 def lbBind (st : LB) (e : IREx) (k : Cont) : BC :=
   match lbFresh st with
-  | .mk x st1 => match finish k x (lbEmit st1 x e) with
+  | (x, st1) => match finish k x (lbEmit st1 x e) with
     | .ok b st2 => .ok (.vdecl x e b) st2
     | .err m => .err m
 
@@ -440,17 +440,17 @@ partial def lowerCase (es : List Erased) (st : LB) (env : List Nat) (x : Nat) (b
     | .ok alts st1 => .ok (.case x alts) st1
     | .err m => .err m
   | .fn _ => match lbFresh st with
-    | .mk r st1 => match finish k r st1 with
+    | (r, st1) => match finish k r st1 with
       | .err m => .err m
       | .ok kb st2 =>
         let captured := fvDel r (irFV kb);
         match lbFreshN (lenL captured) st2 with
-        | .mk params st3 =>
+        | (params, st3) =>
           let base := match params with
             | .nil => 0
             | .cons p _ => p;
           match lbNextJoin st3 with
-          | .mk j st4 => match lowerBranchesJmp es st4 env j captured bs .nil with
+          | (j, st4) => match lowerBranchesJmp es st4 env j captured bs .nil with
             | .err m => .err m
             | .ok alts st5 =>
               .ok (.jdecl j (.cons r params) (lbRename captured base kb) (.case x alts)) st5
@@ -497,7 +497,7 @@ partial def lowerAppGlob (es : List Erased) (st : LB) (env : List Nat) (g : Stri
       | .false => match Nat.lt (lenL xs) a with
         | .true => .err ("lowering: applies the native `" +++ g +++ "` to " +++ Nat.toString (lenL xs) +++ " of its " +++ Nat.toString a +++ " arguments")
         | .false => match lbFresh st1 with
-          | .mk x st2 => match lbBind st2 (.ap x (dropL a xs)) k with
+          | (x, st2) => match lbBind st2 (.ap x (dropL a xs)) k with
             | .err m => .err m
             | .ok b st3 => .ok (.vdecl x (.prim op (takeL a xs)) b) st3)
   | .none => match irArityIn es g with
@@ -507,7 +507,7 @@ partial def lowerAppGlob (es : List Erased) (st : LB) (env : List Nat) (g : Stri
         | .false => match Nat.lt (lenL xs) a with
           | .true => lbBind st1 (.pap g xs) k
           | .false => match lbFresh st1 with
-            | .mk x st2 => match lbBind st2 (.ap x (dropL a xs)) k with
+            | (x, st2) => match lbBind st2 (.ap x (dropL a xs)) k with
               | .err m => .err m
               | .ok b st3 => .ok (.vdecl x (.fap g (takeL a xs)) b) st3)
     | .none => lowerArgs es st env args (fun xs st1 => lbBind st1 (.prim ("extern:" +++ g) xs) k)
@@ -553,12 +553,14 @@ def lowerDecl (es : List Erased) (n : String) : LDecl := match llvmEntry n es wi
 
 -- `wiz.entry`: `main` applied to one `◾` per argument (a `main : IO Unit` takes the
 -- world; a closed `main : Nat` takes none and is the value itself).
-def entryBody (i k : Nat) : IRB := match Nat.beq i k with
-  | .true => .vdecl k (.fap "main" (rangeUp k 0)) (.ret k)
-  | .false => .vdecl i .erased (entryBody (i + 1) k)
+-- `k - i` steps, counted down: the loop is bounded, so it is total (and computes)
+def entryBodyGo : Nat → Nat → IRB
+  | .zero, i => .vdecl i (.fap "main" (rangeUp i 0)) (.ret i)
+  | .succ d, i => .vdecl i .erased (entryBodyGo d (i + 1))
+def entryBody (k : Nat) : IRB := entryBodyGo k 0
 
 def entryDecl (es : List Erased) : LDecl := match irArityIn es "main" with
   | .none => .err "lowering: the program has no `main`"
-  | .some k => .ok (.mk "wiz.entry" .nil (entryBody 0 k))
+  | .some k => .ok (.mk "wiz.entry" .nil (entryBody k))
 
 end

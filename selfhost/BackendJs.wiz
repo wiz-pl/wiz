@@ -50,7 +50,7 @@ def jsVars : List Nat → String
 def jsParams (xs : List Nat) : String := jsVars xs
 def jsArityOf : List (String × Nat) → String → Nat
   | .nil, _ => 0
-  | .cons (.mk n k) rest, f => match strEq n f with
+  | .cons (n, k) rest, f => match strEq n f with
     | .true => k
     | .false => jsArityOf rest f
 
