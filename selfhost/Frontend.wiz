@@ -12790,17 +12790,19 @@ end
 -- the directory part of a path (`/a/b/c` becomes `/a/b`; a bare name has none).
 -- `String.dropRightFrom` is a host library function and is NOT in the composed checker, so
 -- this is built from `String.chars`/`String.mk`, which are.
-def modDirOfChars : List Char → List Char → List Char
-  | .nil, acc => acc
-  | .cons c cs, acc => match strEq (String.mk (.cons c .nil)) "/" with
-    | .true => modDirOfChars cs cs        -- a `/`: whatever followed is the last component
-    | .false => modDirOfChars cs acc
+-- The directory part of `path`: everything before its LAST `/`.
+-- `kept` is the prefix already accepted, `acc` the prefix including the candidate separator,
+-- and `tail` what is left; at the end `kept` is the answer (the previous version returned
+-- `acc`, which is the *file name* — so the loader looked for `lib` beside a file name).
+def modDirOfGo : List Char → List Char → List Char → List Char
+  | .nil, kept, _ => kept
+  | .cons c cs, kept, acc => match strEq (String.mk (.cons c .nil)) "/" with
+    | .true => modDirOfGo cs acc acc      -- a new separator: keep the prefix up to here
+    | .false => modDirOfGo cs kept acc
 def modDirOf (path : String) : String :=
   let cs : List Char := match path with
     | .mk l => l
-  match cs with
-  | .nil => ""
-  | .cons _ rest => String.mk (modDirOfChars rest .nil)
+  String.mk (modDirOfGo cs .nil .nil)
 
 -- where the library prelude is read from when no module root has a `lib/Prelude.wiz`.
 -- The first entry is **beside the running binary**, as the host resolves its own library
