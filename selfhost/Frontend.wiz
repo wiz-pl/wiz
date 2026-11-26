@@ -9523,21 +9523,28 @@ def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=
 -- code runs `g` wherever it would run `f`; the kernel keeps `f`'s definition. The Lean
 -- frontend's checks and messages; a native representation (`implemented_by mk get` on
 -- a constructor, 22d) is not supported here.
--- the globals the runtime provides (the backend's natives; moved here for
--- `implemented_by`, stage 21t): the `Bytes` operations (stage 30, `C11`) are the
--- runtime's `wiz_bytes_*`, as `Array`'s are the runtime's arrays
-def bytesNatives : List String :=
-  .cons "Bytes.empty" (.cons "Bytes.push" (.cons "Bytes.size" (.cons "Bytes.get"
-  (.cons "Bytes.ofString" (.cons "Bytes.toString" (.cons "Bytes.slice" (.cons "Bytes.append"
-  (.cons "Bytes.eq" .nil))))))))
+-- The names the BACKEND implements with no declaration anywhere: the `Nat` machine
+-- operations and `memo`. `attribute [implemented_by g] f` refuses them (stage 21t: `f` already
+-- has an implementation).
+--
+-- This list is only that remainder. A name declared `extern` is `Globals.ffi`'s business —
+-- `externCmd` records it and the check consults `externNamed` beside this list — so
+-- `Array.*`/`StrMap.*` (`lib/Std.wiz`) and `Bytes.*` (`lib/IO.wiz`) are NOT here: they were, as
+-- a hand copy of a table the declarations already give, and a copy that could go stale (an
+-- extern added later would silently stop being protected from `implemented_by`). They are gone.
+--
+-- The `Nat` half cannot be derived *here*. `lib/Prelude.wiz` declares each of them with
+-- `builtin nat.add := Nat.add`, and the HOST reads that table (`Globals.builtinOf?`,
+-- `CommandState.builtins`); this frontend never sees those commands — the prelude arrives
+-- already elaborated (the checker cache) and its `Globals` carries no builtin table to read them
+-- from. Deriving them means giving `Globals` a builtins table (filled by a `command.builtin`
+-- handler this frontend does not have, and carried by the cache); until then they are here, and
+-- the host's copy of the same fact is `Wiz/Elab/Command.lean`'s `known` key list.
 def nativeNames : List String :=
-  List.append bytesNatives
-  (.cons "Nat.zero" (.cons "Nat.succ" (.cons "Nat.add" (.cons "Nat.sub" (.cons "Nat.mul" (.cons "Nat.pred"
+  .cons "Nat.zero" (.cons "Nat.succ" (.cons "Nat.add" (.cons "Nat.sub" (.cons "Nat.mul" (.cons "Nat.pred"
   (.cons "Nat.beq" (.cons "Nat.blt" (.cons "Nat.lt" (.cons "Nat.le" (.cons "Nat.toString"
-  (.cons "Array.empty" (.cons "Array.push" (.cons "Array.size" (.cons "Array.getD" (.cons "Array.set"
-  (.cons "StrMap.empty" (.cons "StrMap.insert" (.cons "StrMap.findD" (.cons "StrMap.size" (.cons "memo"
-  (.cons "Nat.div" (.cons "Nat.mod" (.cons "Nat.pow" (.cons "Nat.land" (.cons "Nat.lor" (.cons "Nat.xor"
-  (.cons "Nat.shiftLeft" (.cons "Nat.shiftRight" (.cons "Nat.log2" .nil))))))))))))))))))))))))))))))
+  (.cons "memo" (.cons "Nat.div" (.cons "Nat.mod" (.cons "Nat.pow" (.cons "Nat.land" (.cons "Nat.lor" (.cons "Nat.xor"
+  (.cons "Nat.shiftLeft" (.cons "Nat.shiftRight" (.cons "Nat.log2" .nil))))))))))))))))))))
 def externNamed (n : String) : List Foreign → Bool
   | .nil => .false
   | .cons f rest => match f with
@@ -12599,6 +12606,13 @@ inductive ModLoad where
 -- names, it is not part of the program's output). A module's lines
 -- are tagged with its name (`tagFirst`, D6), so a driver can put each diagnostic in the
 -- file it came from; `stripAt` removes the tag for the checker's own output.
+-- `[Prelude, IO, Text, Std, Sys]`: the library modules the frontend loads, each as the
+-- same-named module, in this order. `Prelude` has no imports; `IO` and `Text` import it; `Std`
+-- and `Sys` import `IO`. It sits here (before `modRunBody`) because BOTH the loader and the
+-- output rule read it: a library module declares the ambient names, so its own lines are not
+-- the program's output.
+def modLibOrder : List String := .cons "Prelude" (.cons "IO" (.cons "Text" (.cons "Std" (.cons "Sys" .nil))))
+
 def modRunBody (r : Run) (name : String) (text : String) : Run :=
   -- (21n) the module's commands run with `name` as the current module: its `private`
   -- declarations are private to it, and every name it declares is marked in its name.
@@ -12921,10 +12935,6 @@ partial def modLibOne : List Cat → List String → String → List String → 
       | .some f => IO.pure (.some f))
 end
 
--- `[Prelude, IO, Text, Std, Sys]`: the library modules the frontend
--- loads, each as the same-named module, in this order. `Prelude` has no imports; `IO`
--- and `Text` import it; `Std` and `Sys` import `IO`.
-def modLibOrder : List String := .cons "Prelude" (.cons "IO" (.cons "Text" (.cons "Std" (.cons "Sys" .nil))))
 
 -- every module of `modLibOrder`, each from the first root (then the
 -- fallback) that has it; `none` when one of them is missing
