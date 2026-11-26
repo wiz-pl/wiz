@@ -9521,11 +9521,10 @@ def nativeNames : List String :=
   List.append bytesNatives
   (.cons "Nat.zero" (.cons "Nat.succ" (.cons "Nat.add" (.cons "Nat.sub" (.cons "Nat.mul" (.cons "Nat.pred"
   (.cons "Nat.beq" (.cons "Nat.blt" (.cons "Nat.lt" (.cons "Nat.le" (.cons "Nat.toString"
-  (.cons "IO.ePrintln" (.cons "Process.exit" (.cons "IO.println" (.cons "IO.print" (.cons "IO.readFile" (.cons "IO.argCount" (.cons "IO.arg" (.cons "IO.exePath" (.cons "Str.ofString"
   (.cons "Array.empty" (.cons "Array.push" (.cons "Array.size" (.cons "Array.getD" (.cons "Array.set"
   (.cons "StrMap.empty" (.cons "StrMap.insert" (.cons "StrMap.findD" (.cons "StrMap.size" (.cons "memo"
   (.cons "Nat.div" (.cons "Nat.mod" (.cons "Nat.pow" (.cons "Nat.land" (.cons "Nat.lor" (.cons "Nat.xor"
-  (.cons "Nat.shiftLeft" (.cons "Nat.shiftRight" (.cons "Nat.log2" .nil)))))))))))))))))))))))))))))))))))))))
+  (.cons "Nat.shiftLeft" (.cons "Nat.shiftRight" (.cons "Nat.log2" .nil))))))))))))))))))))))))))))))
 def externNamed (n : String) : List Foreign → Bool
   | .nil => .false
   | .cons f rest => match f with
@@ -11102,14 +11101,6 @@ def tabStep (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Synta
                   | .false => match strEq k "command.setOption" with
                     | .true => .some (setOptionCmd cats tokens stx)
                     | .false => .none
--- the `do` grammar: a category `doSeq`, and `do doSeq` a term
-def thenRest (p : PD) : PD := .seq p (.seq (.atom ";") (.cat "doSeq" 0))
-def doCats (cats : List Cat) : List Cat :=
-  addLeadingTo "term" (.mk "term.do" 1024 0 (.seq (.atom "do") (.cat "doSeq" 0)))
-    (List.append cats (.cons (.mk "doSeq" (.cons (.mk "doSeq.last" 1024 0 (.cat "term" 0))
-      (.cons (.mk "doSeq.bind" 1024 0 (.seq .ident (.seq (.atom "←") (thenRest (.cat "term" 0)))))
-      (.cons (.mk "doSeq.seq" 1024 0 (thenRest (.cat "term" 0)))
-      (.cons (.mk "doSeq.let" 1024 0 (.seq (.atom "let") (.seq .ident (.seq (.atom ":=") (thenRest (.cat "term" 0)))))) .nil)))) .nil) .nil))
 -- (stage 21n) a `private` command is the command (one module: see `stepCommand`)
 def unwrapPrivate (s : Syntax) : Syntax := match strEq (kindOf s) "command.private" with
   | .true => kid s 1
@@ -12587,12 +12578,14 @@ def modRunBody (r : Run) (name : String) (text : String) : Run :=
   let gs0 := Globals.atModuleStart (Globals.lspReset (Globals.setModule (Run.gs r) name));
   let input := String.codes text;
   let cols := columns input;
-  let r' := match strEq name "Prelude" with
-    | .true => match runCommands .true (doCats (Run.catsOf r)) (.cons "←" (.cons "do" (Run.tokensOf r)))
-        (Run.notesOf r) input cols 0 gs0 .nil with
-      | .mk _ gs' cats' tokens' notes' => .mk (Run.out r) gs' cats' tokens' notes'
-    | .false => runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
-        input cols 0 gs0 (Run.out r);
+  -- No seeded `do` grammar, no injected tokens, no special case for `Prelude`:
+  -- `lib/Prelude.wiz` declares `declare_syntax_cat doSeq` and `syntax "do" doSeq` itself, and
+  -- parsing is incremental, so every command after that declaration sees them. `doCats` and
+  -- the hand-threaded token list worked around an ordering problem that is not there — the
+  -- only uses of `do` above the declaration are inside doc comments (`Prelude.wiz:641`,
+  -- `:785`, both in ``` fences).
+  let r' := runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
+      input cols 0 gs0 (Run.out r);
   match r' with
   | .mk out gs' cats' tokens' notes' =>
     .mk (tagFirst name (Nat.sub (List.length out) (List.length (Run.out r))) out) gs' cats' tokens' notes'
