@@ -8036,7 +8036,7 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
         | .ok ty _ => match strEq (kindOf stx) "command.check" with
           | .true => .mk (show .nil 0 (quote 0 ty)) gsI
           | .false => match Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.eval") with
-            | .true => .mk (show .nil 0 (quoteM .true .true 0 (eval .nil (inlineTm gs t)))) gsI
+            | .true => .mk (show .nil 0 (quote 0 (whnf (eval .nil (inlineTm gs t))))) gsI
             | .false => errStep gs (String.append "unsupported command " (kindOf stx))
   --|ex
   --| errStep gs "not implemented"
