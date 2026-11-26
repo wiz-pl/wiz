@@ -239,7 +239,8 @@ the driver's `dispatch`. Last, so everything it uses is before it. -/
 def mainFiles : List String := ["selfhost/Main.wiz"]
 
 def compilerFiles : List String :=
-  frontendFiles ++ ["selfhost/Backend.wiz"] ++ tableFiles ++ driverFiles ++ mainFiles
+  frontendFiles ++ ["selfhost/Backend.wiz", "selfhost/BackendJs.wiz"] ++ tableFiles ++ driverFiles
+    ++ mainFiles
 
 /-- The toolchain's identity, for the driver's cache key (source + toolchain): the
 version (`Wiz.Version.version`, one source for every tool) and the sources themselves.
