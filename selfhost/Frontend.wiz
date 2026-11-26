@@ -10950,6 +10950,28 @@ def notationCmd (cats : List Cat) (tokens : List String) (cmd : Syntax) : Tab0 :
           let kind := mkKindName cats "term" pdesc;
           let note := Note.mk kind (mkNode kind (nItemPatAll items)) (kid cmd 4) (nItemVars items);
           .mk (addLeadingU "term" (.mk kind pr 0 pdesc) cats) (addTokensPD tokens "term" pdesc) (.cons note .nil) .none
+-- (protected syntax, the host's `Wiz/Parser/SyntaxCmd.lean`) `import` must parse before any
+-- module is loaded — that is what makes an importer readable without its dependencies — so no
+-- `syntax` rule may take it away. A protected KIND is refused outright; a protected TOKEN is
+-- refused only where the header competes, i.e. as the first item of a `command` rule.
+def findProtected : List String → List String → Option String
+  | .nil, _ => .none
+  | .cons x xs, prot => match containsStr prot x with
+    | .true => .some x
+    | .false => findProtected xs prot
+def protectedRefusal (cat : String) (isTrailing : Bool) (kind : String) (ps : List PD) :
+    Option String :=
+  match containsStr protectedKinds kind with
+  | .true => .some ("syntax: `" +++ kind +++ "` is protected: it is parsed before any module is loaded, so a rule cannot redefine it")
+  | .false => match strEq cat "command" with
+    | .false => .none
+    | .true => match isTrailing with
+      | .true => .none
+      | .false => match ps with
+        | .nil => .none
+        | .cons p0 _ => match findProtected (pdTokens p0) protectedTokens with
+          | .some bad => .some ("syntax: `" +++ bad +++ "` is protected: it names the fixed header, parsed before any module is loaded, so a `command` rule cannot start with it")
+          | .none => .none
 -- the `syntax` command (`Wiz/Parser/SyntaxCmd.lean`'s `addSyntax`)
 def addSyntaxCmd (cats : List Cat) (tokens : List String) (cmd : Syntax) : Tab0 :=
   match kid cmd 6 with
@@ -10981,18 +11003,17 @@ def addSyntaxCmd (cats : List Cat) (tokens : List String) (cmd : Syntax) : Tab0 
             let kind := match nameOpt with
               | .ident n => cat +++ "." +++ n
               | _ => mkKindName cats cat p;
-            -- (protected syntax, the host's rule in `Wiz/Parser/SyntaxCmd.lean`) the header is
-            -- parsed before any module is loaded, so a rule cannot take `import` away
-            match containsStr protectedKinds kind with
-            | .true => .mk cats tokens .nil (.some ("syntax: `" +++ kind +++ "` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"))
-            | .false => match isTrailing with
-            | .true => let lp := match isNilS (kids (kid first 1)) with
-                | .true => 0
-                | .false => match precValue (kid (kid first 1) 1) with
-                  | .some q => q
-                  | .none => 0;
-              .mk (addTrailingU cat (.mk kind pr lp prio p) cats) (addTokensPD tokens cat p) .nil .none
-            | .false => .mk (addLeadingU cat (.mk kind pr prio p) cats) (addTokensPD tokens cat p) .nil .none
+            match protectedRefusal cat isTrailing kind ps with
+            | .some e => .mk cats tokens .nil (.some e)
+            | .none =>
+              match isTrailing with
+              | .true => let lp := match isNilS (kids (kid first 1)) with
+                  | .true => 0
+                  | .false => match precValue (kid (kid first 1) 1) with
+                    | .some q => q
+                    | .none => 0;
+                .mk (addTrailingU cat (.mk kind pr lp prio p) cats) (addTokensPD tokens cat p) .nil .none
+              | .false => .mk (addLeadingU cat (.mk kind pr prio p) cats) (addTokensPD tokens cat p) .nil .none
   | _ => .mk cats tokens .nil (.some "malformed syntax command")
 -- `macro_rules | `(c| pattern) => `(c| template)` (the host's `command.macroRules`): one
 -- rule per alternative, the latest first
