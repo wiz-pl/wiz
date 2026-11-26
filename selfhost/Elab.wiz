@@ -607,6 +607,19 @@ partial def reflectExpr (gs : Globals) (es : ES) (cx : Cx) (e : Expr) : REF := m
   | .lam _ _ => .err "a tactic's `Expr.lam` needs its binder's type (the prelude's `Expr.lam` does not carry one)"
   | .opaque _ => .err "a tactic's `opaque` handle has no term to reflect (this frontend keeps no handle table)"
 
+-- `isDefEq`: are the two `Expr`s convertible? Reflected first (`reflectExpr`), then the
+-- kernel's conversion at the *first* one's type. A `false` is conservative: a term this
+-- bridge cannot reflect, or whose type does not infer, is "not decided", and a tactic that
+-- asks takes the other branch — never a wrong proof, since every `assign` is checked.
+def isDefEqEx (gs : Globals) (es : ES) (cx : Cx) (a b : Expr) : Bool :=
+  match reflectExpr gs es cx a with
+  | .err _ => .false
+  | .ok ta _ => match reflectExpr gs es cx b with
+    | .err _ => .false
+    | .ok tb _ => match infer (Cx.c cx) ta with
+      | .ok ty _ => conv (Cx.c cx) ty ta tb
+      | .err _ => .false
+
 -- (E-K) a use of a registered number operation is the kernel's `natFn` (`natRegistered`):
 -- the kernel has no table of globals, so the registration rides in the term — that is what
 -- lets it compute on literals (`nat.add 2 3` reduces natively rather than by unary δ-steps).

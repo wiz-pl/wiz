@@ -1157,6 +1157,33 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   -- is left is the `Expr`-taking *writes* — `change`, `unfold`, `rewrite`, `assign`, `isDefEq`,
   -- `inferType` — which need `Expr` → `Tm` (and, for a `pi`, its sorts in the goal's context);
   -- they fall through to the error below rather than being answered with the wrong thing.)
+  -- (reflection) the `Expr`-shaped reads and the decision: reflect, run the kernel, reify back
+  | .whnf g e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => runTacAll gs es1 st (k (reifyTm d (quote d (whnf (eval (TCtx.env (Cx.c cx)) t)))))
+  | .normalize g e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => runTacAll gs es1 st (k (reifyTm d (quote d (eval (TCtx.env (Cx.c cx)) t))))
+  | .inferType g e k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => let cx := TacGoal.cx gl;
+      let d := Cx.lvl cx;
+      match reflectExpr gs es cx e with
+      | .err m => .err m
+      | .ok t es1 => match infer (Cx.c cx) t with
+        | .err m => .err m
+        | .ok ty _ => runTacAll gs es1 st (k (reifyTm d (quote d ty)))
+  | .isDefEq g a b k => match STacState.getGoal st g with
+    | .none => .err "no such goal"
+    | .some gl => runTacAll gs es st (k (isDefEqEx gs es (TacGoal.cx gl) a b))
   | .assign g e next => match STacState.getGoal st g with
     | .none => .err "no such goal"
     | .some gl => match reflectExpr gs es (TacGoal.cx gl) e with
