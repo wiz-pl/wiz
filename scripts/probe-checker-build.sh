@@ -1,32 +1,28 @@
 #!/usr/bin/env bash
-# Just the checker build, with every line, and a REFUSAL to test a stale binary.
+# Build the checker from the CURRENT sources, and refuse to test a stale binary.
 #
-# Three times tonight a "result" came from a checker built before the change: `grail build`
-# fails, the old `.grail/bin/selfhost-checker` is still there, and the test runs it. So this
-# compares the binary's mtime with the newest source file it is built from and refuses.
+# `grail` itself generates `.grail/gen/checker.wiz` from `Wiz/Selfhost.lean`, so `grail`
+# must be rebuilt BEFORE it is asked to build the checker — otherwise the generated program
+# comes from the previous `grail`. That is what left `defaultLibRoot` undefined once.
 set -uo pipefail
 cd "$1" || exit 2
+
+lake build wiz grail genSelfhostTables 2>&1 | tail -20
+echo "lake rc="
+[ "" -ne 0 ] && exit 1
+
+./.lake/build/bin/genSelfhostTables >/dev/null 2>&1; echo "gen rc=$?"
 
 ./.lake/build/bin/grail build selfhost-checker > .scratch/checker-build.log 2>&1
 rc=$?
 echo "grail rc=$rc"
-grep -aE 'error' .scratch/checker-build.log | head -10 | cut -c1-170
+grep -aE 'error' .scratch/checker-build.log | head -8 | cut -c1-170
 
 ck=.grail/bin/selfhost-checker
-newest=$(ls -t selfhost/*.wiz Wiz/Selfhost.lean 2>/dev/null | head -1)
-echo "checker: $(stat -c '%y %s' "$ck" 2>/dev/null)"
-echo "newest source: $(stat -c '%y' "$newest" 2>/dev/null) ($newest)"
-if [ "$rc" -ne 0 ]; then
-  echo "REFUSING to test: the build failed, so $ck is stale"
-  exit 1
-fi
-if [ "$ck" -ot "$newest" ]; then
-  echo "REFUSING to test: $ck is older than $newest"
-  exit 1
-fi
+[ "$rc" -ne 0 ] && { echo "REFUSING to test: the build failed"; exit 1; }
+grep -q 'def defaultLibRoot' .grail/gen/checker.wiz || { echo "REFUSING: the generated program has no defaultLibRoot"; exit 1; }
 
 d=$(mktemp -d /tmp/libfb.XXXXXX)
 printf 'import Prelude\n\ndef main : Nat := Nat.add 20 22\n' > "$d/input.wiz"
 echo "--- running in $d with no -I root"
-( cd "$d" && "$1/$ck" 2>&1 | head -8 | cut -c1-150 )
-echo "--- must NOT contain 'cannot find module Prelude'"
+( cd "$d" && "$1/$ck" 2>&1 | head -6 | cut -c1-140 )
