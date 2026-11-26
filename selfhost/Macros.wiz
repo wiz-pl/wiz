@@ -1251,10 +1251,10 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       match reflectExpr gs es cx e with
       | .err m => .err m
       | .ok t es1 => match infer (Cx.c cx) t with
-        | .err _ => runTacAll gs es1 st (k .none)
+        | .err _ => runTacAll gs es1 st (k Option.none)
         | .ok ty _ => match whnf ty with
-          | .vne (.heq A a b) .snil => runTacAll gs es1 st (k (.some ((re A), (re a), (re b))))
-          | _ => runTacAll gs es1 st (k .none)
+          | .vne (.heq A a b) .snil => runTacAll gs es1 st (k (Option.some ((re A), (re a), (re b))))
+          | _ => runTacAll gs es1 st (k Option.none)
   -- (6h S2) the default `simp` set: the registered names, each as the goal's `Expr`
   -- (the driver owns the order, as on the host)
   | .getSimpLemmas g k => match STacState.getGoal st g with
@@ -1265,10 +1265,10 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       | .ok ls es1 => runTacAll gs es1 st (k ls)
       | .err m => .err m
   | .ctorInfo n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
-    | .err _ => runTacAll gs es st (k .none)
+    | .err _ => runTacAll gs es st (k Option.none)
     | .ok h _ es1 _ => match h with
       | .const key _ _ _ _ => runTacAll gs es1 st (k (ctorInfoOf gs key))
-      | _ => runTacAll gs es1 st (k .none)
+      | _ => runTacAll gs es1 st (k Option.none)
   -- the external solvers and the trusted evaluator: this frontend has none of them, and
   -- the host refuses them too unless `--trust-smt`/`--trust-native` (a tactic that asks
   -- must fail, not hang or pretend)
@@ -1309,10 +1309,10 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   -- `Tactics.isDefinition`: a constructor's value is a λ chain ending in `.con`, an axiom's
   -- is `.axiomC`; anything else is a definition (`unfold` can unfold it)
   | .isDefinition n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
-    | .err _ => runTacAll gs es st (k .none)
+    | .err _ => runTacAll gs es st (k Option.none)
     | .ok h _ es1 _ => match h with
-      | .const _ _ _ v _ => runTacAll gs es1 st (k (.some (isDefnVal v)))
-      | _ => runTacAll gs es1 st (k .none)
+      | .const _ _ _ v _ => runTacAll gs es1 st (k (Option.some (isDefnVal v)))
+      | _ => runTacAll gs es1 st (k Option.none)
   -- (`Tactics.rename`: names are not part of terms — the same hole, in a context that
   -- differs in a name; a new goal carries it, as on the host)
   | .rename g i x k => match STacState.getGoal st g with
@@ -1370,7 +1370,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
             | .true =>
               let newT := instAt new 0 body;
               let Ga := instAt aq 0 body;
-              let P := .lam (.lam (match rtl with
+              let P := Tm.lam (Tm.lam (match rtl with
                   | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 body)
                   | .false => .eqTy (liftTm 1 0 body) (liftTm 2 0 Ga)));
               let pf := Tm.subst Aq aq P (.tyRefl Ga) bq t;
@@ -1393,37 +1393,37 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
       let env := TCtx.env (Cx.c cx);
       let goalT := quote d (TacGoal.ty gl);
       match reflectExpr gs es cx lemma with
-      | .err m => runTacAll gs es st (k (.error m))
+      | .err m => runTacAll gs es st (k (RewriteResult.error m))
       | .ok t es1 => match prepareInV gs es1 cx t with
-        | .err m => runTacAll gs es1 st (k (.error m))
-        | .none => runTacAll gs es1 st (k .noMatch)
+        | .err m => runTacAll gs es1 st (k (RewriteResult.error m))
+        | .none => runTacAll gs es1 st (k RewriteResult.noMatch)
         | .ok A lhs rhs happ pairs es2 =>
           let pat := match rtl with
             | .true => rhs
             | .false => lhs;
           match rewriteDeepV gs es2 cx A lhs rhs happ pat pairs goalT with
-          | .none => runTacAll gs es2 st (k .noMatch)
+          | .none => runTacAll gs es2 st (k RewriteResult.noMatch)
           | .ok A' a' b' app' cand es3 =>
             let repl := match rtl with
               | .true => a'
               | .false => b';
             let occ := match all with
-              | .true => .none
-              | .false => .some 0;
+              | .true => Option.none
+              | .false => Option.some 0;
             match abstractOccAtT cand occ goalT with
             | (abstr, found) => match found with
-              | .false => runTacAll gs es3 st (k .noMatch)
+              | .false => runTacAll gs es3 st (k RewriteResult.noMatch)
               | .true =>
                 let newT := instAt repl 0 abstr;
                 -- a rule that rewrites a term to itself is not a step
                 match tmEq newT goalT with
-                | .true => runTacAll gs es3 st (k .noMatch)
+                | .true => runTacAll gs es3 st (k RewriteResult.noMatch)
                 | .false =>
                   -- for `← h` the abstraction puts back the replacement, as `rewrite` does
                   let Ga := instAt (match rtl with
                     | .true => repl
                     | .false => cand) 0 abstr;
-                  let P := .lam (.lam (match rtl with
+                  let P := Tm.lam (Tm.lam (match rtl with
                       | .true => .eqTy (liftTm 2 0 Ga) (liftTm 1 0 abstr)
                       | .false => .eqTy (liftTm 1 0 abstr) (liftTm 2 0 Ga)));
                   let pf := Tm.subst A' a' P (.tyRefl Ga) b' app';
@@ -1431,7 +1431,7 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
                   match newMeta es3 cx newTy with
                   | .mk m es4 => match assignInto es4 st g (.coe newT goalT pf m) with
                     | .ok st1 es5 => match STacState.addGoal st1 (TacGoal.mk cx newTy m) with
-                      | (st2, id) => runTacAll gs es5 st2 (k (.rewritten id (reifyTm d newT)))
+                      | (st2, id) => runTacAll gs es5 st2 (k (RewriteResult.rewritten id (reifyTm d newT)))
                     | .err mm => .err mm
                     | .abort mm => .abort mm
   -- (6j) `Tactics.byCases`: `e : Bool` splits into the two branches, each with its
@@ -1488,16 +1488,16 @@ partial def runTacAll (gs : Globals) (es : ES) (st : STacState) : Tac → STacR
   -- (the host's `MacroM.getType`) a global's type as syntax: resolved as a term would be,
   -- then printed and parsed back (`tmSyntaxOf`). A name that is not a global has none.
   | .getType n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
-    | .err _ => runTacAll gs es st (k .none)
-    | .ok h hty es1 _ => runTacAll gs es1 st (k (.some (tmSyntaxOf (quote 0 hty))))
+    | .err _ => runTacAll gs es st (k Option.none)
+    | .ok h hty es1 _ => runTacAll gs es1 st (k (Option.some (tmSyntaxOf (quote 0 hty))))
   -- (D6) `constructor`'s names: a type's constructors, in declaration order
   -- (the name is resolved as a term's would be: opens, aliases and privacy included, and
   -- the term carries its own kernel name)
   | .ctorNames n k => match identHead gs es (Cx.mk empty (Globals.scope gs) .nil) n with
-    | .err _ => runTacAll gs es st (k .none)
+    | .err _ => runTacAll gs es st (k Option.none)
     | .ok h _ es1 _ => match h with
       | .const key _ _ _ _ => runTacAll gs es1 st (k (ctorNamesOfType gs key))
-      | _ => runTacAll gs es1 st (k .none)
+      | _ => runTacAll gs es1 st (k Option.none)
   -- (P0) `auto`'s `[hint]` database: this frontend records no hints, so it is empty
   -- (an honest empty list, not a missing request)
   | .getHints _ k => runTacAll gs es st (k .nil)
