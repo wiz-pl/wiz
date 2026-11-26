@@ -549,26 +549,19 @@ def addLeadingTo (cat : String) (l : Leading) : List Cat → List Cat
 -- (the initialiser) Lean registers its grammar at startup: `@[builtin_term_parser] def
 -- depArrow := …` are compiled definitions, and `builtin_initialize registerBuiltinParserAttribute`
 -- walks them into the parser extension, keyed by declaration name
--- (`Lean/Parser/Extension.lean:109-160`). `addLeadingParser` there does
--- `cat.kinds.insert declName`, so registering a declaration again REPLACES it.
+-- (`Lean/Parser/Extension.lean:109-160`).
 --
--- `registerBuiltin` is the same step here: it takes the rules as data and folds them into the
--- categories, replacing any rule of the same kind. So the table file is a registration LIST,
--- not a pre-built table, and a rule declared again later (by `lib/Prelude.wiz`) takes
--- precedence instead of being shadowed by the seed's copy.
+-- `registerLeading`/`registerTrailing` are that step here: one call per rule, in the order the
+-- rules are declared. A rule of a kind already present is APPENDED beside it — Wiz has two
+-- `antiquot` rules of one kind on purpose, and the earlier one must survive. Replacing is the
+-- `syntax` path's job (`addLeadingReplacing`), not the initialiser's.
+--
+-- Two rules of one kind therefore coexist; which one a parse prefers is decided downstream.
 def registerLeading (cats : List Cat) (cat : String) (l : Leading) : List Cat :=
   addLeadingTo cat l cats
 
 def registerTrailing (cats : List Cat) (cat : String) (t : Trailing) : List Cat :=
   addTrailingTo cat t cats
-
-/-- Fold a registration list into the categories. Each entry is `(category, kind, leading?)`
-plus the rule; the fold is left to right, so the LAST registration of a kind wins — the same
-order Lean's attribute walk gives. -/
-def registerBuiltin (start : List Cat) (ls : List (String × Leading)) (ts : List (String × Trailing)) : List Cat :=
-  let withLeading := List.foldl (fun acc e => match e with | .mk c l => registerLeading acc c l) start ls;
-  List.foldl (fun acc e => match e with | .mk c t => registerTrailing acc c t) withLeading ts
-
 
 -- The surface forms the self-hosted frontend adds to the tables it is given: `if`, `!`,
 -- `&&` and `||` (the host gets them from `lib/Prelude.wiz`'s `syntax`/`notation`, which

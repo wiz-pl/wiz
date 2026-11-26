@@ -47,50 +47,59 @@ partial def wizPD : ParserDescr → String
 /-- A Wiz list literal. -/
 def wizList (xs : List String) : String := xs.foldr (fun x acc => s!"(.cons {x} {acc})") ".nil"
 
-/-- The grammar as Wiz, in Lean's SHAPE: one `def` per rule, named by its kind, and a
-`builtinRules` list an initialiser folds into the categories.
+/-- The grammar as Wiz, in Lean's SHAPE: one `def` per rule and one registration step per
+rule, so the table is built by a sequence of declarations rather than shipped as a blob.
 
 Lean has no table file at all: `@[builtin_term_parser] def depArrow := …` is compiled code, and
 `builtin_initialize registerBuiltinParserAttribute` walks those attributes at startup, keyed by
-`declName` (`Lean/Parser/Extension.lean:109-160`). Its `addLeadingParser` does
-`cat.kinds.insert declName`, so registering a declaration again REPLACES it.
+`declName` (`Lean/Parser/Extension.lean:109-160`). Two rules of one KIND both stay (Wiz has two
+`antiquot` rules), and a later `syntax` REPLACES by kind (`addLeadingReplacing`).
 
-This emits the same shape: `rule_term_arrow : Leading`, …, and `builtinRules : List
-(Cat × Bool × . )` — a registration list rather than an opaque `catN` blob. The registration
-itself is `registerBuiltin` in `selfhost/Parse.wiz`, which replaces by kind exactly as Lean's
-does, so a rule declared again by `lib/Prelude.wiz` takes precedence instead of being shadowed
-by a stale copy from the generator. -/
-def ruleName (kind : String) : String :=
-  "rule_" ++ String.join (kind.toList.map fun c => if c == '.' || c == '\'' then "_" else c.toString)
+So this emits `rule0_command_attr : Leading`, …, then `cats1 := registerLeading cats0 …`, one
+line per registration, ending in `cats : List Cat := cats<n>`. A rule declared again later by
+`lib/Prelude.wiz` then takes precedence instead of being shadowed by a stale copy.
+
+Two shapes were tried first and are wrong here, both because the file is checked by the
+self-hosted frontend, whose prelude is far smaller than the library's:
+
+* `.mk` pairs in a `List (String × Leading)` — the frontend's `.mk` refuses to build the kernel's
+  `Prod`, so a pair literal is not available to this generator at all;
+* folding those pairs with `List.foldl` — `List.foldl` is `lib/List.wiz`, and the checker program
+  has only `import Prelude`.
+
+A call per registration has neither problem, and it reads like Lean's attribute walk. -/
+def ruleName (i : Nat) (kind : String) : String :=
+  s!"rule{i}_" ++ String.join (kind.toList.map fun c => if c == '.' || c == '\'' then "_" else c.toString)
 
 def wizTables (t : ParserTables) : String := Id.run do
   let names := (t.cats.toList.map (·.1)).toArray.qsort (· < ·)
   let mut out := ""
-  let mut lreg : List String := []
-  let mut treg : List String := []
+  let mut i := 0
+  let mut lsteps : List (String × String × String) := []
+  let mut tsteps : List (String × String × String) := []
   for n in names do
     let cat := t.cats[n]!
-    let ls := cat.leading.toList.map fun lp => s!"(Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p})"
-    let ts := cat.trailing.toList.map fun tp => s!"(Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p})"
-    -- one `def` per rule, named by its kind (Lean's `def depArrow`), then the category as a
-    -- registration list rather than a blob
     for lp in cat.leading.toList do
-      let rn := ruleName lp.kind
+      let rn := ruleName i lp.kind
+      i := i + 1
       out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"
+      lsteps := lsteps ++ [(n, rn, "registerLeading")]
     for tp in cat.trailing.toList do
-      let rn := ruleName tp.kind
+      let rn := ruleName i tp.kind
+      i := i + 1
       out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
-    -- the registration lists, not a pre-built table: `registerBuiltin` folds them at startup
-    -- and replaces a rule of the same kind, as Lean's attribute walk does
-    for lp in cat.leading.toList do
-      lreg := lreg ++ [s!"(.mk {wizLit n} {ruleName lp.kind})"]
-    for tp in cat.trailing.toList do
-      treg := treg ++ [s!"(.mk {wizLit n} {ruleName tp.kind})"]
-  out := out ++ s!"def leadingRegs : List (String × Leading) := {wizList lreg}\n"
-  out := out ++ s!"def trailingRegs : List (String × Trailing) := {wizList treg}\n"
-  -- `cats` is now COMPUTED by the initialiser: start from the empty categories the rules name,
-  -- then register every rule in order, so the last declaration of a kind wins.
-  out := out ++ s!"def cats : List Cat := registerBuiltin (List.map (fun n => Cat.mk n .nil .nil) {wizList (names.toList.map wizLit)}) leadingRegs trailingRegs\n"
+      tsteps := tsteps ++ [(n, rn, "registerTrailing")]
+  -- the categories, empty, then one registration step per rule, in order: an appended rule
+  -- comes after the ones before it, and two rules of one kind both stay
+  out := out ++ s!"def cats0 : List Cat := List.map (fun n => Cat.mk n .nil .nil) {wizList (names.toList.map wizLit)}\n"
+  let mut prev := "cats0"
+  let mut k := 1
+  for (n, rn, fn) in lsteps ++ tsteps do
+    let cur := s!"cats{k}"
+    out := out ++ s!"def {cur} : List Cat := {fn} {prev} {wizLit n} {rn}\n"
+    prev := cur
+    k := k + 1
+  out := out ++ s!"def cats : List Cat := {prev}\n"
   pure out
 
 /-- A source without its `import` lines. -/
