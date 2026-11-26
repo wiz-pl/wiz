@@ -1,36 +1,34 @@
 import Prelude
 
 namespace __root__
--- The JavaScript backend: a printer over the same IR the C backend prints (`ETm`, `Backend.wiz`)
--- — the selfhost side of the split the Lean implementation already has (`Wiz/Compiler/IR.lean` +
--- `C.lean`/`Js.lean`). Every constructor of `ETm` is covered, so a new one is a compile error here
--- rather than a wrong program.
+-- The JavaScript backend: a printer over the same IR the C backend prints (`ETm`, `Backend.wiz`) —
+-- the selfhost side of the split the Lean implementation already has (`Wiz/Compiler/IR.lean` +
+-- `C.lean`/`Js.lean`). Every constructor of `ETm` is covered, so a new one fails to compile here
+-- rather than producing a wrong program.
 --
 -- Representation, matching the C runtime's objects: a value is a JS number (Nat), a JS string
 -- (String), or an array whose element 0 is the tag — `obj tag fields` is `[tag, f0, f1, …]`, so
--- `proj i` is `x[i + 1]` and a `case` dispatches on `x[0]`.
-def jsCat : List String → String
-  | .nil => ""
-  | .cons x xs => String.append x (jsCat xs)
+-- `proj i` is `x[i + 1]` and `case` dispatches on `x[0]`. `prim op args` calls `RT.<op>`, the
+-- runtime shim's surface.
 partial def jsOf (e : ETm) : String := match e with
   | .erased => "0"
-  | .var i => jsCat ["v", Nat.toString i]
-  | .glob n => jsCat ["$", n]
-  | .lam body => jsCat ["(function (x) { return ", jsOf body, "; })"]
-  | .app f a => jsCat ["(", jsOf f, ")(", jsOf a, ")"]
-  | .letE v b => jsCat ["(function () { var t = ", jsOf v, "; return ", jsOf b, "; })()"]
-  | .obj tag fields => jsCat ["[", Nat.toString tag, jsFields fields]
-  | .proj i t => jsCat ["(", jsOf t, ")[", Nat.toString (i + 1), "]"]
-  | .case scrut brs => jsCat ["caseBranch(", jsOf scrut, ", [", jsBranches brs 0, "])"]
+  | .var i => "v" +++ Nat.toString i
+  | .glob n => "$" +++ n
+  | .lam body => "(function (x) { return " +++ jsOf body +++ "; })"
+  | .app f a => "(" +++ jsOf f +++ ")(" +++ jsOf a +++ ")"
+  | .letE v b => "(function () { var t = " +++ jsOf v +++ "; return " +++ jsOf b +++ "; })()"
+  | .obj tag fields => "[" +++ Nat.toString tag +++ jsFields fields
+  | .proj i t => "(" +++ jsOf t +++ ")[" +++ Nat.toString (i + 1) +++ "]"
+  | .case scrut brs => "caseBranch(" +++ jsOf scrut +++ ", [" +++ jsBranches brs 0 +++ "])"
   | .nat n => Nat.toString n
-  | .prim op args => jsCat ["RT.", op, "(", jsArgs args]
+  | .prim op args => "RT." +++ op +++ "(" +++ jsArgs args
 partial def jsFields : ETms → String
   | .nil => "]"
-  | .cons a rest => jsCat [", ", jsOf a, jsFields rest]
+  | .cons a rest => ", " +++ jsOf a +++ jsFields rest
 partial def jsArgs : ETms → String
   | .nil => ")"
-  | .cons a rest => jsCat [(match rest with | .nil => "" | _ => ", "), jsOf a, jsArgs rest]
+  | .cons a rest => (match rest with | .nil => "" | _ => ", ") +++ jsOf a +++ jsArgs rest
 partial def jsBranches : ETms → Nat → String
   | .nil, _ => ""
-  | .cons b rest, i => jsCat [(match i with | .zero => "" | _ => ", "), jsOf b, jsBranches rest (i + 1)]
+  | .cons b rest, i => (match i with | .zero => "" | _ => ", ") +++ jsOf b +++ jsBranches rest (i + 1)
 end

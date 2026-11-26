@@ -137,7 +137,6 @@ syntax (name := feral) "feral" feral_item* "end" : command
 syntax (name := feralLower) "#lower" "feral" feral_item* "end" : command
 syntax (name := feralUnchecked) "#unchecked" "feral" feral_item* "end" : command
 -- ## Small utilities (lib/Text.wiz has the list and string helpers; Feral keeps what it lacks)
-local infixr:60 " +++ " => String.append
 /-- `x.f.g` ↦ (`x`, `f.g`); no dot: (`x`, ""). `acc` is the prefix read so far, reversed. -/
 def Fe.splitGo : List Char → List Char → String × String
   | acc, .nil => (String.mk (List.reverse acc), "")

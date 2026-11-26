@@ -189,13 +189,6 @@ def tablesFileHeader : String :=
   "-- `PD.*` of `selfhost/Parse.wiz`): a seed parses this file with its own tables, so the\n" ++
   "-- constructors may not change without a seed bump (wiz-notes/post-lean-workflow.md §1.6, §5.1).\n"
 
-/-- `selfhost/Tables.wiz`: the tables as a checked-in Wiz source file, which the
-self-hosted programs read as one more module (the fixpoint's input set therefore holds
-no generated Wiz text). `lake build genSelfhostTables` regenerates it and the `selfhost`
-group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The file is
-wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
-1 keeps the whole self-hosted tree global when the module path becomes the default
-prefix, and a table file with a different shape would be a second kind of source. -/
 /-- The protected lists, as their own generated module: `selfhost/Frontend.wiz` reads them, and it
 is concatenated BEFORE the table (which cannot come earlier — it needs `Cat`/`Leading` from
 `Parse.wiz`), so putting them in the table was a forward reference. This module sits between
@@ -209,6 +202,13 @@ def protectedFile : String :=
     "-- rule may not take away (`import` is the first): the header is parsed before any module is\n" ++
     "-- loaded, so it must parse without evaluating anything.\n" ++
     protectedSource selfhostTables ++ "end\n"
+/-- `selfhost/Tables.wiz`: the tables as a checked-in Wiz source file, which the
+self-hosted programs read as one more module (the fixpoint's input set therefore holds
+no generated Wiz text). `lake build genSelfhostTables` regenerates it and the `selfhost`
+group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The file is
+wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
+1 keeps the whole self-hosted tree global when the module path becomes the default
+prefix, and a table file with a different shape would be a second kind of source. -/
 def tablesFile (excluded : List Name := []) : String :=
   "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
 
