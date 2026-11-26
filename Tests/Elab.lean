@@ -2125,7 +2125,10 @@ def selfhostChecker : IO (Except String System.FilePath) := do
   if let some exe ← selfhostBinaryOverride "checker" (Selfhost.toolchainId src) then
     note "uses checker"
     return .ok exe
-  match ← buildSelfhostProgram "checker" (Selfhost.checkerSource src) with
+  -- the absolute `lib/` of this checkout: the checker runs from `/tmp`, so the library has
+  -- to be named rather than found (the `preludeText` removal made this load-bearing)
+  let cwd ← IO.currentDir
+  match ← buildSelfhostProgram "checker" (Selfhost.checkerSource src s!"{cwd}/lib") with
   | .error e => return .error e
   | .ok (exe, _) =>
     reportEffectiveValue "checker" "build" exe.toString "-"

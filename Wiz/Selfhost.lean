@@ -158,8 +158,13 @@ def toolchainId (srcs : List String) : String :=
 /-- The self-hosted checker: reads `input.wiz` (and the modules it imports, with `-I`
 roots) and prints what the frontend makes of them. `srcs` is `checkerFiles`: the language,
 the tables and `selfhost/Check.wiz`'s `main`. -/
-def checkerSource (srcs : List String) : String :=
-  "import IO\nimport Std\n" ++ "\n".intercalate (srcs.map strip)
+def checkerSource (srcs : List String) (libRoot : String := "lib") : String :=
+  "import IO\nimport Std\n" ++
+    -- The library root, baked in at build time. The self-hosted checker is copied into
+    -- `/tmp/wiz-selfhost-KEY/` before it runs (Tests/Elab.lean `buildSelfhostProgram`), so
+    -- "beside the binary" cannot find `lib/`; the build knows where the checkout is.
+    "def defaultLibRoot : String := " ++ wizLit libRoot ++ "\n" ++
+    "\n".intercalate (srcs.map strip)
 
 /-- The self-hosted compiler, with the driver (`selfhost/Cli.wiz`) and then the entry
 point (`selfhost/Main.wiz`) last: `--rc` (or `--rc-owned`, `--gc`) on its command line

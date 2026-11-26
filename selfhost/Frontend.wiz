@@ -12859,7 +12859,9 @@ def modLibFallbacks : IO (List String) := do
   let l2 := String.append c2 "/lib";
   let l3 := String.append c3 "/lib";
   let l4 := String.append c4 "/lib";
-  let candidates : List String := [l1, l2, l3, l4];
+  -- the build-time library root first: the checker is copied to `/tmp` before it runs, so
+  -- neither its own directory nor an ancestor of it is the checkout
+  let candidates : List String := [defaultLibRoot, l1, l2, l3, l4];
   -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
   -- question about a path, not about its contents
   found ← firstLib candidates;

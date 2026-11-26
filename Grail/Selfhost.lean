@@ -28,7 +28,10 @@ open Wiz
 def Runner.selfhostSources (r : Runner) (role : String) : IO (String × String) := do
   let files := if role == "checker" then Selfhost.checkerFiles else Selfhost.compilerFiles
   let srcs ← files.mapM fun (f : String) => IO.FS.readFile (r.ctx.dir / f)
-  let prog := if role == "checker" then Selfhost.checkerSource srcs else Selfhost.compilerSource srcs
+  -- the library root is baked into the checker: it is copied to `/tmp` before it runs
+  let cwd ← IO.currentDir
+  let prog := if role == "checker" then Selfhost.checkerSource srcs s!"{cwd}/lib"
+    else Selfhost.compilerSource srcs
   pure (prog, Selfhost.selfSource srcs)
 
 /-- Where the generated program for `role` is installed, relative to the package. -/
