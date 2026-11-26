@@ -12821,18 +12821,17 @@ def modDropTrail : List Char → List Char
 -- for directory, `""` for an absolute path, doubled separator, one level too deep, the
 -- result reversed twice over — and five of them compiled. Every one was found by printing
 -- the value, none by reading the code.
+-- index (0-based) one past the LAST `/`, or 0 when there is none
 partial def modLastSlash : Nat → Nat → List Char → Nat
-  | .zero, last, _ => last
-  | .succ k, last, cs => match cs with
-    | .nil => last
-    | .cons c rest => match Nat.beq (Char.code c) 47 with
-      | .true => modLastSlash k (Nat.succ last) rest
-      | .false => modLastSlash k (Nat.succ last) rest
+  | i, best, .nil => best
+  | i, best, .cons c rest => match Nat.beq (Char.code c) 47 with
+    | .true => modLastSlash (Nat.succ i) i rest   -- this slash is at index `i`
+    | .false => modLastSlash (Nat.succ i) best rest
 
 def modDirOf (path : String) : String :=
   let cs : List Char := match path with
     | .mk l => l
-  String.mk (List.takeN (modLastSlash (List.length cs) 0 cs) cs)
+  String.mk (List.takeN (modLastSlash 0 0 cs) cs)
 
 -- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
 -- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
