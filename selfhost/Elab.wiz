@@ -812,15 +812,20 @@ def inferHead (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
 -- not register them; numerals then fall back to the unary encoding. The three constants are
 -- built *unwrapped* (`globalUse`, not `identHead`): `Nat.succ` is registered too, and the
 -- constructors are what the `NatB` records.
+-- the unwrapped term a registration names (`globalUse`, not `identHead`: `Nat.succ` is
+-- registered too, and the constructors are what `NatB` records); a separate definition, not
+-- a `let`-bound `fun`: a bare `fun … => match` has no result type for `.some`/`.none` to
+-- infer from
+def natTmOf (gs : Globals) (es : ES) (cx : Cx) (d : Nat) (n : String) : Option Tm :=
+  match resolveNameV (Cx.sc cx) gs n with
+  | .ok i => match Nat.lt i d with
+    | .true => .none
+    | .false => match globalUse gs es cx (i - d) .nil with
+      | .ok t _ _ _ => .some t
+      | .err _ => .none
+  | _ => .none
 def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
   let d := Cx.lvl cx;
-  let tmOf := fun (n : String) => match resolveNameV (Cx.sc cx) gs n with
-    | .ok i => match Nat.lt i d with
-      | .true => .none
-      | .false => match globalUse gs es cx (i - d) .nil with
-        | .ok t _ _ _ => .some t
-        | .err _ => .none
-    | _ => .none;
   -- (nested, not a tuple of scrutinees: the frontend cannot infer `.some`'s type in a
   -- multi-scrutinee match, and each of these is an `Option String` anyway)
   match gs.builtinOf "nat" with
@@ -829,11 +834,11 @@ def natBOf (gs : Globals) (es : ES) (cx : Cx) : Option NatB :=
     | .none => .none
     | .some zn => match gs.builtinOf "nat.succ" with
       | .none => .none
-      | .some sn => match tmOf tn with
+      | .some sn => match natTmOf gs es cx d tn with
         | .none => .none
-        | .some ty => match tmOf zn with
+        | .some ty => match natTmOf gs es cx d zn with
           | .none => .none
-          | .some z => match tmOf sn with
+          | .some z => match natTmOf gs es cx d sn with
             | .none => .none
             | .some sc => .some (.mk ty z sc)
 
