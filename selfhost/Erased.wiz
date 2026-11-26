@@ -41,6 +41,10 @@ inductive ETm where
 inductive ETms where
   | nil
   | cons (t : ETm) (rest : ETms)
+
+-- an erased definition: its name and body (`Erased.lean`'s `ErasedDef`)
+inductive Erased where
+  | mk (name : String) (e : ETm)
 end
 
 -- ## λ-lifting (`Lower.lean`'s closure conversion)

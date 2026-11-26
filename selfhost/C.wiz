@@ -1422,8 +1422,6 @@ def markSelfEs (g : String) (k : Nat) (sig : List Bool) (bor : List Nat) (d : Na
   | .cons t rest => .cons (markSelf g k sig bor d t) (markSelfEs g k sig bor d rest)
 end
 
-inductive Erased where
-  | mk (name : String) (e : ETm)
 inductive EraseR where
   | ok (gs : List Erased)
   | err (msg : String)
