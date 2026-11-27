@@ -32,10 +32,17 @@ exit status: 0 clean, 1 a problem, 2 usage.
 """
 from __future__ import annotations
 
+import glob
+import os
 import re
 import sys
 
-FILES = ["Tables.wiz", "Parse.wiz", "Lex.wiz", "Kernel.wiz", "Backend.wiz", "Frontend.wiz", "Cli.wiz", "Main.wiz"]
+def files(root: str) -> list[str]:
+    """The selfhost sources a build sees: every `.wiz` under `selfhost/`. (This was the
+    monolith's eight names; a module added or renamed — the split's `Inductive.wiz`,
+    `Elab.wiz`, `Ir.wiz`, … and `Backend.wiz`'s retirement — silently fell out of the
+    check, so the list is derived now.)"""
+    return sorted(os.path.basename(p) for p in glob.glob(f"{root}/selfhost/*.wiz"))
 
 # `def`-like declaration heads at the start of a line
 DECL = re.compile(r"^(?:partial )?(?:def|inductive|structure|class|axiom|opaque|external)\s+([A-Za-z_][\w'.]*)")
@@ -77,10 +84,10 @@ def strip(s: str) -> str:
     return "".join(out)
 
 
-def declared(root: str):
+def declared(root: str, fs: list[str]):
     """name -> (file, line), the first declaration of each name."""
     d = {}
-    for f in FILES:
+    for f in fs:
         try:
             text = strip(open(f"{root}/selfhost/{f}").read())
         except FileNotFoundError:
@@ -92,10 +99,10 @@ def declared(root: str):
     return d
 
 
-def mutual_blocks(root: str):
+def mutual_blocks(root: str, fs: list[str]):
     """{(file, line) -> in a social `mutual` block} — a name may be used there in any order."""
     inside = {}
-    for f in FILES:
+    for f in fs:
         try:
             text = strip(open(f"{root}/selfhost/{f}").read())
         except FileNotFoundError:
@@ -112,11 +119,12 @@ def mutual_blocks(root: str):
     return inside
 
 
-def check_order(root: str, d) -> list[str]:
+def check_order(root: str, fs: list[str], d) -> list[str]:
     """In one file, a body naming a definition of the same file declared later."""
-    inside = mutual_blocks(root)
+    fs_used = fs
+    inside = mutual_blocks(root, fs)
     problems = []
-    for f in FILES:
+    for f in fs:
         try:
             text = strip(open(f"{root}/selfhost/{f}").read())
         except FileNotFoundError:
@@ -162,9 +170,10 @@ def main() -> int:
     except FileNotFoundError:
         print(f"{root}/selfhost/DryCheck.input is missing; run --write-input on a build log", file=sys.stderr)
         return 2
-    d = declared(root)
+    fs = files(root)
+    d = declared(root, fs)
     missing = [w for w in wanted if w not in d]
-    order = check_order(root, d)
+    order = check_order(root, fs, d)
     for w in wanted:
         loc = "NOT DECLARED" if w in missing else f"{d[w][0]}:{d[w][1] + 1}"
         print(f"{w:28} {loc}")
