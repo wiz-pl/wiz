@@ -304,6 +304,23 @@ def group : Group where
           let d := "\n".intercalate ((s2.messages.filter (·.severity == .error)).toList.map (describe src2))
           throw (IO.userError s!"warm: the use of the failed `uses` in `uses2` is not `failed-declaration`{d}")
         cliCheck src [] true },
+    -- (diagnostics, P1) a failed *type* explains its constructors/projections: after a
+    -- failed `inductive T`, a use of `T.mk` is `failed-declaration` naming `T`, not
+    -- `unknown identifier` (the exact-name path is the case above; this is the prefix one).
+    { name := "diagnostics: a use of a failed type's constructor is a failed declaration (the prefix lookup)"
+      run := fun _ => do
+        let src := prelude ++ "inductive T where\n  | mk : Nat\ndef u := T.mk\n"
+        let s ← frontend src
+        let errs := s.messages.filter (·.severity == .error)
+        let described := "\n".intercalate (errs.toList.map (describe src))
+        let unknown := errs.filter fun m => m.text.contains "unknown identifier"
+        unless unknown.isEmpty do
+          throw (IO.userError s!"a use of the failed type's constructor is unknown{described}")
+        let named := errs.any fun m =>
+          m.code == "failed-declaration" && m.text.contains "'T.mk' failed to elaborate" &&
+          m.text.contains "its declaration 'T'" && spanPointsAt src m "T.mk"
+        unless named do
+          throw (IO.userError s!"no `failed-declaration` at `T.mk` naming its type `T`{described}") },
     rejected "attribute: unknown attribute"
       (prelude ++ "def f (n : Nat) : Nat := n\nattribute [bogus] f\n")
       none "bogus" "unknown attribute" (cli := true),
