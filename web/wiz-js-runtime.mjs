@@ -734,10 +734,15 @@ export function wizFld(v, i) {
   return i < f.length ? f[i] : 0n;
 }
 
-/* `p_natUnpack`: a number's payload for a match — `⟨⟨0⟩ ⟨◾ ◾⟩⟩` or `⟨⟨1⟩ ⟨n-1 ⟨◾ ◾⟩⟩⟩` */
+/* `p_natUnpack`: a number's payload for a match — `⟨⟨0⟩ ⟨◾ ◾⟩⟩` or `⟨⟨1⟩ ⟨n-1 ⟨◾ ◾⟩⟩⟩`.
+ * The **tag** is a Number, as `BOX(k)` is in `selfhost/rt.c` (`tagof` of a boxed number is
+ * its value); a BigInt tag made `wizTag` answer 0/1 for every number. The *field* (the
+ * predecessor) stays a BigInt: it is the number's payload. The `◾`/rest markers stay
+ * `0n`, which is what `wizHyps` uses for "no hypothesis" — `wizFld`/`wizTag` read a
+ * Number and a BigInt the same way (`0n`/0). */
 export function wiz_p_natUnpack(n) {
   const k = typeof n === "bigint" ? n : BigInt(n);
-  return k === 0n ? wizPair(0n, 0n) : wizFlat3(1n, k - 1n, 0n);
+  return k === 0n ? wizPair(0, 0n) : wizFlat3(1, k - 1n, 0n);
 }
 
 /* `p_natPack`: a payload back to the number it came from */
@@ -753,25 +758,35 @@ function wizHyp(thunk, rest) {
 }
 
 /* `hyps D m d pl`: the induction hypotheses along `d` and `pl`
- * (`⟨1 ◾ F⟩` arg, `⟨2 j E⟩` rec, `⟨3 ◾ j E⟩` hrec, `⟨5 F⟩`/`⟨6 j⟩`/`⟨7 j⟩` the last field) */
+ * (`⟨1 ◾ F⟩` arg, `⟨2 j E⟩` rec, `⟨3 ◾ j E⟩` hrec, `⟨5 F⟩`/`⟨6 j⟩`/`⟨7 j⟩` the last field).
+ *
+ * A recursive field's hypothesis is a *suspended* value, and the chain head is that value
+ * itself (`lazyHyp` in `selfhost/rt.c`: a `T_HYP` whose field 1 is the rest), so the
+ * erased program reads it with one projection (`fst ih`) and `wizFld` forces it there.
+ * Wrapping it in a `wizPair` instead left field 0 of the chain an *unforced* closure: a
+ * program that matched on a recursive `Nat` then added a closure to a number
+ * ("Cannot mix BigInt and other types", `sumTo`). A higher-order recursive field is a
+ * *function* of the chain (`hrecFn` in `rt.c`), so its chain head is a `wizPair` of that
+ * closure and the rest, with no forcing. */
+function wizHrec(nat, D, m, j, y) {
+  return (h) => wiz_p_ind(nat, D, m, wizApply(j, [h]), wizApply(y, [h]));
+}
 function wizHyps(nat, D, m, d, pl) {
   switch (wizTag(d)) {
   case 1:
     return wizHyps(nat, D, m, wizApply(wizFld(d, 1), [wizFld(pl, 0)]), wizFld(pl, 1));
   case 2:
-    return wizPair(
-      wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), wizFld(pl, 0)), null),
+    return wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), wizFld(pl, 0)),
       wizHyps(nat, D, m, wizFld(d, 1), wizFld(pl, 1)));
   case 3:
-    return wizPair(
-      wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 1), wizFld(pl, 0)), null),
+    return wizPair(wizHrec(nat, D, m, wizFld(d, 1), wizFld(pl, 0)),
       wizHyps(nat, D, m, wizFld(d, 2), wizFld(pl, 1)));
   case 5:
     return 0n;
   case 6:
-    return wizPair(wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), pl), null), 0n);
+    return wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 0), pl), 0n);
   case 7:
-    return wizPair(wizHyp(() => wiz_p_ind(nat, D, m, wizFld(d, 1), pl), null), 0n);
+    return wizPair(wizHrec(nat, D, m, wizFld(d, 1), pl), 0n);
   default:
     return 0n;
   }
