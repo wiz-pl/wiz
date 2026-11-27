@@ -1969,9 +1969,12 @@ def selfhostDeriving : String :=
   "#reduce BEq.beq t1 t2\n" ++
   "#reduce BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
   "#reduce BEq.beq (Box.mk 3) (Box.mk 4)\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (R2.mk 1 .true) 0)) 9\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (R2.mk 1 .true) 1024)) 11\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (RT.node RT.leaf 1) 0)) 17\n"
+  -- (`String.length` is `lib/Text.wiz`, which cannot be imported here: this program
+  -- declares its own `Repr`; the checks match `String.mk` and use `List.length`, both
+  -- in `Prelude`)
+  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 9)\n" ++
+  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 11)\n" ++
+  "#reduce (match Repr.reprPrec (RT.node RT.leaf 1) 0 with | .mk cs => Nat.beq (List.length cs) 17)\n"
 
 def selfhostDerivingExpected : String :=
   "BEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstBEqNat : (BEq Nat)\nBool.beqEq : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqBool : (BEq Bool)\nZero : U0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Bool\nThree : U0\nThree.a : (x0 : Three) → Nat\nThree.b : (x0 : Three) → Bool\nThree.c : (x0 : Three) → Nat\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nR2 : U0\nR2.a : (x0 : R2) → Nat\nR2.b : (x0 : R2) → Bool\nRT : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
@@ -2005,7 +2008,9 @@ an `inductive` and on a `structure`, `deriving instance C for T`, several classe
 several types in one instance, and a built-in re-registered for another class with
 `attribute [deriver …]`. Every result is reduced. -/
 def selfhostDerivingTable : String :=
-  "import Prelude\nimport Text\n" ++ derivingSelfHeader ++
+  -- (the header declares its own `Repr`, so no `import Text`, which declares one: the
+  -- three display checks match `String.mk` and `List.length` instead of `String.length`)
+  "import Prelude\n" ++ derivingSelfHeader ++
   "def ordIs (o : Ordering) : Nat := match o with\n  | .lt => 1\n  | .eq => 2\n  | .gt => 3\n" ++
   "inductive Color where\n  | red\n  | green\n  | blue\n  deriving Inhabited, BEq, Repr, DecidableEq, Compare\n" ++
   "structure Point where\n  x : Nat\n  y : Bool\n  deriving Inhabited, BEq, Repr, DecidableEq, Compare\n" ++
@@ -2039,9 +2044,9 @@ def selfhostDerivingTable : String :=
   "#reduce BEq.beq (Two.mk 1 0) (Two.mk 1 0)\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.on\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.off\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Point.mk 1 .true) 0)) 12\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Point.mk 1 .true) 1024)) 14\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Box.mk 7) 0)) 8\n"
+  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 12)\n" ++
+  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 14)\n" ++
+  "#reduce (match Repr.reprPrec (Box.mk 7) 0 with | .mk cs => Nat.beq (List.length cs) 8)\n"
 
 def selfhostDerivingTableExpected : String :=
   "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabitedNat : (Inhabited Nat)\ninstInhabitedBool : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqNat : (BEq Nat)\ninstBEqBool : (BEq Bool)\ninstDecidableEqNat : (DecidableEq Nat)\ninstDecidableEqBool : (DecidableEq Bool)\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nordIs : (x0 : Ordering) → Nat\nColor : U0\nPoint : U0\nPoint.x : (x0 : Point) → Nat\nPoint.y : (x0 : Point) → Bool\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Nat\nEq2 : (x0 : U0) → U0\nEq2.decide : (x0 :0 U0) → (x1 : (Eq2 x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstEq2Nat : (Eq2 Nat)\nSwatch : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
@@ -3403,7 +3408,7 @@ def selfHostGroup : Group where
         unless k1 == k1' do throw (IO.userError s!"the key is not stable: {k1} / {k1'}")
         if k1 == k2 then throw (IO.userError s!"the key ignores an imported module's text: {k1}")
         unless k1 == k3 do throw (IO.userError s!"the key depends on a module outside the graph: {k1} / {k3}") },
-    { name := "modules: IO, Std and Sys load the embedded Prelude once", run := fun _ =>
+    { name := "modules: IO, Std and Sys load the library prelude once", run := fun _ =>
         selfhostCheckModules
           [("B.wiz", "import IO\nimport Std\ndef y : Nat := 1\n"),
            ("input.wiz", "import Prelude\nimport IO\nimport Std\nimport Sys\nimport B\ndef x : Nat := y\n")]
@@ -3552,10 +3557,6 @@ def selfHostGroup : Group where
         -- (the checker's pinned output is the test above; the compiler reports the same
         -- error, and writes no C)
         selfhostModuleCompileFails files [phrase] },
-    { name := "the one-shot path (checkFile) is one module, input (21n)", run := fun _ =>
-        selfhostCheckModules
-          [("input.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef use : Nat := secret\n#check use\n")]
-          "secret : Nat\nuse : Nat\nNat\n" (args := #["--oneshot"]) },
     { name := "the self-hosted backend: private declarations compile and run (21n)", run := fun _ =>
         selfhostCompileRun ("import Prelude\nimport IO\n" ++
           "private def secret : Nat := 40\n" ++
@@ -3733,12 +3734,15 @@ def selfHostGroup : Group where
     -- `Type (max u v)`, so the description lifts them (Q4); a `structure` at a level
     -- parameter (the `Box.{u}` shape) and a `Box.{1}` instance
     { name := "U2b: a structure at a level parameter, and an inductive whose fields are at different levels (U2/A15)", run := fun _ =>
-        selfhostCheckFile ("import Prelude\nimport Text\n" ++ u2bDecls ++
+        -- (the program declares its own `Repr`/`Inhabited`, so it cannot import `Text`, which
+        -- declares both; the two string checks match `String.mk` and `List.length` — the
+        -- definition of `String.length` (`lib/Text.wiz`) — instead of importing it)
+        selfhostCheckFile ("import Prelude\n" ++ u2bDecls ++
           "def boxOfType : Box.{1} (Type 0) := Box.mk Nat\n" ++
           "#check Box\n#check Duo\n#check unbox\n#check duoSnd\n#check boxOfType\n" ++
           "#reduce Nat.beq (unbox boxVal) 7\n" ++
-          "#reduce Nat.beq (String.length (duoSnd duoVal)) 2\n" ++
-          "#reduce Nat.beq (String.length (duoSnd (Duo.mk 1 \"abc\"))) 3\n" ++
+          "#reduce (match duoSnd duoVal with | .mk cs => Nat.beq (List.length cs) 2)\n" ++
+          "#reduce (match duoSnd (Duo.mk 1 \"abc\") with | .mk cs => Nat.beq (List.length cs) 3)\n" ++
           "#reduce Nat.beq duoBUp 5\n")
           "Box : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nBox.val : (x0 :0 Sort((u)+1)) → (x1 : (Box.{u} x0)) → x0\nDuo : (x0 : Sort((u)+1)) → (x1 : Sort((v)+1)) → Sort((max(u, v))+1)\nunbox : (x0 :0 Sort((u)+1)) → (x1 : (Box.{u} x0)) → x0\nduoSnd : (x0 :0 Sort((u)+1)) → (x1 :0 Sort((v)+1)) → (x2 : ((Duo.{u, v} x0) x1)) → x1\nduoUp : ((Duo.{1, 0} U0) Nat)\nduoBUp : Nat\nRepr : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nRepr.repr : (x0 :0 Sort((u)+1)) → (x1 : (Repr.{u} x0)) → (x2 : x0) → Nat\ninstReprNat : (Repr.{0} Nat)\ninstReprType : (Repr.{1} U0)\ntypeRepr : Nat\nsumRepr : (x0 :0 U0) → (x1 : (Repr.{0} x0)) → (x2 : (List x0)) → Nat\ninstReprList : (x0 :0 U0) → (x1 : (Repr.{0} x0)) → (Repr.{max(0, 0)} (List x0))\nInhabited : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nInhabited.default : (x0 :0 Sort((u)+1)) → (x1 : (Inhabited.{u} x0)) → x0\ninstInhabitedNat : (Inhabited.{0} Nat)\ninstInhabitedOption : (x0 :0 U0) → (x1 : (Inhabited.{0} x0)) → (Inhabited.{max(0, 0)} (Option x0))\ninstInhabitedList : (x0 :0 U0) → (x1 : (Inhabited.{0} x0)) → (Inhabited.{max(0, 0)} (List x0))\nduoVal : ((Duo.{0, 0} Nat) String)\nboxVal : (Box.{0} Nat)\noptDefault : Nat\nlistDefault : Nat\nboxOfType : (Box.{1} U0)\n(x0 : Sort((?u0)+1)) → Sort((max(0, ?u0))+1)\n(x0 : Sort((?u0)+1)) → (x1 : Sort((?u1)+1)) → Sort((max(?u0, ?u1))+1)\n(x0 :0 Sort((?u0)+1)) → (x1 : (Box.{?u0} x0)) → x0\n(x0 :0 Sort((?u0)+1)) → (x1 :0 Sort((?u1)+1)) → (x2 : ((Duo.{?u0, ?u1} x0) x1)) → x1\n(Box.{1} U0)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n" },
     -- (U2b) a polymorphic class and generic instances: `Repr (List A)` from `[Repr A]`,

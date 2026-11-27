@@ -1083,6 +1083,12 @@ The trust-ledger counts below are generated from `.github/trust-baseline.tsv` by
   `clipSpans`, is the total proof — so reach for `partial` only after checking whether
   `List.find`/`map`/`filter` already has the shape (case 18 green).
 
+* selfhost: the pre-loader `--oneshot`/`checkFile` path is retired. It ran the file's
+  commands without the module loader, so after the embedded prelude went (A9–A23) it
+  could not check a program that named a prelude declaration — its only caller was the
+  case that pinned it. A single file is the root module `Main`, checked through the
+  loader like every other program.
+
 ## [0.1.0] - unreleased (draft)
 
 The first tagged release. Everything below is new in it; it collects the stage docs 1–30
