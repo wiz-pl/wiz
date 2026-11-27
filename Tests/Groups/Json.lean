@@ -25,17 +25,17 @@ def doc : Json := Json.mkObj (.cons ("id", Json.ofNat 1234567890123) (.cons ("ok
 def rt (s : String) : String := match Json.parse s with
   | .ok j => Json.render j
   | .error e => e
-#eval Json.render doc
-#eval Json.renderAscii doc
-#eval rt (Json.render doc)
+#term Json.render doc
+#term Json.renderAscii doc
+#term rt (Json.render doc)
 "#
         okLibs src [r#""{\"id\":1234567890123,\"ok\":true,\"xs\":[-2,0,-0.25E-3,3.5e10],\"s\":\"λ😀\\n\\t\\\"\\\\\",\"o\":{\"k\":null},\"e\":[],\"z\":0}""#,
      r#""{\"id\":1234567890123,\"ok\":true,\"xs\":[-2,0,-0.25E-3,3.5e10],\"s\":\"\\u03bb\\ud83d\\ude00\\n\\t\\\"\\\\\",\"o\":{\"k\":null},\"e\":[],\"z\":0}""#,
      r#""{\"id\":1234567890123,\"ok\":true,\"xs\":[-2,0,-0.25E-3,3.5e10],\"s\":\"λ😀\\n\\t\\\"\\\\\",\"o\":{\"k\":null},\"e\":[],\"z\":0}""#] },
     { name := "the four hex digits of \\u escapes: 4095, 4096 and 65535 render in place", run := fun _ =>
         let src := r#"import Json
-#eval Json.render (Json.mkArr (.cons (Json.ofNat 4095) (.cons (Json.ofNat 4096) (.cons (Json.ofNat 65535) .nil))))
-#eval match Json.parse "\"\\uFFFF\\u0000\\u0010\\u0100\\u1000\\ud800\\udc00\\udbff\\udfff\"" with
+#term Json.render (Json.mkArr (.cons (Json.ofNat 4095) (.cons (Json.ofNat 4096) (.cons (Json.ofNat 65535) .nil))))
+#term match Json.parse "\"\\uFFFF\\u0000\\u0010\\u0100\\u1000\\ud800\\udc00\\udbff\\udfff\"" with
   | .ok j => Json.renderAscii j
   | .error e => e
 "#
@@ -46,8 +46,8 @@ def rt (s : String) : String := match Json.parse s with
 def rt (s : String) : String := match Json.parse s with
   | .ok j => Json.render j
   | .error e => e
-#eval rt "{\"a\": [1, -2, 3.5e10, -0.25E-3, true, null, {}], \"b\": \"\\u03bb\\ud83d\\ude00\\/\\t\", \"c\": []}"
-#eval rt " { \"deep\": [[[[{\"n\": 1}]]]] } "
+#term rt "{\"a\": [1, -2, 3.5e10, -0.25E-3, true, null, {}], \"b\": \"\\u03bb\\ud83d\\ude00\\/\\t\", \"c\": []}"
+#term rt " { \"deep\": [[[[{\"n\": 1}]]]] } "
 "#
         okLibs src [r#""{\"a\":[1,-2,3.5e10,-0.25E-3,true,null,{}],\"b\":\"λ😀/\\t\",\"c\":[]}""#,
      r#""{\"deep\":[[[[{\"n\":1}]]]]}""#] },
@@ -58,13 +58,13 @@ partial def rep (n : Nat) (s : String) : String :=
   | .zero => ""
   | .succ k => String.append s (rep k s)
 def nest (n : Nat) : String := String.append (rep n "[") (rep n "]")
-#eval match Json.parse (nest 60000) with
+#term match Json.parse (nest 60000) with
   | .ok _ => "parsed"
   | .error e => e
-#eval match Json.parse (nest 512) with
+#term match Json.parse (nest 512) with
   | .ok _ => "512 deep ok"
   | .error e => e
-#eval match Json.parse (nest 3) with
+#term match Json.parse (nest 3) with
   | .ok j => Json.render j
   | .error e => e
 "#

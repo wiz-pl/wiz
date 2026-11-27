@@ -16,7 +16,7 @@ Main definitions: the type `Int`, its arithmetic (`Int.add`, `Int.mul`, `Int.div
 import Int
 
 def ex : (-3 : Int) * 4 + 2 = -10 := rfl   -- the kernel computes it
-#eval Int.div (-7) 2   -- -3
+#term Int.div (-7) 2   -- -3
 ```
 -/
 /-- An integer: `ofNat n` is `n`, `negSucc n` is `-(n + 1)`. Every integer has exactly

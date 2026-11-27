@@ -41,6 +41,13 @@ The trust-ledger counts below are generated from `.github/trust-baseline.tsv` by
   `term-elab-capability` and `duplicate-term-elab` are pinned in `=ext`. No request set,
   payload or cache key changes; the attribute handlers are still registered in
   `CommandState` (the remaining G1 registration work).
+* `#eval` prints through the value's `Repr` instance in both frontends
+  (`Repr.reprPrec t 0`), so `#eval 2` is `2` and `#eval "a"` is `"a"`; a type with no
+  instance is a positioned refusal (`failed to synthesize an instance of (Repr T)`),
+  not the kernel term — in the Lean frontend too, where the old readback fallback is
+  gone. The kernel term is the new `#term t` (the evaluated value read back, what
+  `#eval` printed before). Pinned by the `selfhost` group's 21u case (through `Repr` at
+  `Nat` and `String`, `#term`'s `con(…)` tree, the missing-instance refusals).
 * diagnostics: a declaration that fails to elaborate is no longer reported as
   `unknown identifier` at every later use. The frontend records it (name, declaration
   span, `line:col`) and a use is a `failed-declaration` — "'broken' failed to elaborate

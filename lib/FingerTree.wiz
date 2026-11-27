@@ -42,9 +42,9 @@ the same for `FT.size`, the `Nat` count of leaves. `Seq` wraps level `0`.
 import FingerTree
 
 def q : Seq Nat := Seq.push (Seq.push (Seq.push Seq.empty 1) 2) 3
-#eval Seq.toList q               -- [1, 2, 3]
-#eval Seq.size q                 -- 3
-#eval Seq.get q 1                -- some 2
+#term Seq.toList q               -- [1, 2, 3]
+#term Seq.size q                 -- 3
+#term Seq.get q 1                -- some 2
 ```
 
 The laws are in the second half of the file (search for `## Laws`).
@@ -789,12 +789,12 @@ def ftExamplePopFront : Option (List Nat × Nat) :=
   | .some (t, x) => .some (Seq.toList t, x)
   | .none => .none
 
-#eval Seq.toList ftExample
-#eval Seq.size ftExample
-#eval Seq.get ftExample 1
-#eval Seq.toList (Seq.pushFront ftExample 0)
-#eval Seq.toList (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-#eval Seq.size (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-#eval ftExamplePop
-#eval ftExamplePopFront
-#eval Seq.toList (Seq.append ftExample (Seq.ofList [4, 5]))
+#term Seq.toList ftExample
+#term Seq.size ftExample
+#term Seq.get ftExample 1
+#term Seq.toList (Seq.pushFront ftExample 0)
+#term Seq.toList (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+#term Seq.size (Seq.ofList [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+#term ftExamplePop
+#term ftExamplePopFront
+#term Seq.toList (Seq.append ftExample (Seq.ofList [4, 5]))

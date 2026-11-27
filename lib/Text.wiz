@@ -32,9 +32,9 @@ Main definitions: list functions (`List.map`, `List.filter`, `List.foldr`,
 ```
 import Text
 
-#eval String.splitOn "a,b,,c" ","                   -- ["a", "b", "", "c"]
-#eval String.intercalate ", " ["x", "y", "z"]        -- "x, y, z"
-#eval String.parseNat (String.trim "  42 ")          -- some 42
+#term String.splitOn "a,b,,c" ","                   -- ["a", "b", "", "c"]
+#term String.intercalate ", " ["x", "y", "z"]        -- "x, y, z"
+#term String.parseNat (String.trim "  42 ")          -- some 42
 ```
 -/
 

@@ -136,7 +136,7 @@ def group : Group where
         fails "def a : Type 1 := Type\ndef a : Type 1 := Type" "already been declared" },
     -- 13i: structure update
     { name := "structure update { s with f := v }: fields, nested values, a polymorphic structure", run := fun _ =>
-        okLibs ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++
+        okLibs ("import Prelude\nimport Deriving\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++
           "def bump (s : Stats) : Stats := { s with hits := Nat.succ s.hits }\n" ++
           "#eval (bump (Stats.mk 3 4)).hits\n#eval (bump (Stats.mk 3 4)).misses\n" ++
           "def both (s : Stats) : Stats := { s with hits := 0, misses := 10 }\n" ++
@@ -275,9 +275,9 @@ def usesInferred (n : Nat) : Nat := inferred n
         -- attribute can be `local`"), and `endModule` had no list to truncate.
         let body : String := "def h : TermElab := fun stx => do\n" ++
           "  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")"
-        let demo := "import Prelude\nsyntax \"τ\" : term\n" ++ body ++
+        let demo := "import Prelude\nimport Deriving\nsyntax \"τ\" : term\n" ++ body ++
           "\nattribute [term_elab term.τ] h"
-        let loc := "import Prelude\nsyntax \"σ\" : term\n" ++ body ++
+        let loc := "import Prelude\nimport Deriving\nsyntax \"σ\" : term\n" ++ body ++
           "\nlocal attribute [term_elab term.σ] h\ndef inside : Nat := σ"
         let run (src : String) : IO (List String × List String) := do
           let base ← Tests.libLoader
@@ -316,7 +316,7 @@ def usesInferred (n : Nat) : Nat := inferred n
         -- (1) `old` survives the later registration for the SAME kind: with one slot per kind
         -- it would be gone and `τ` unhandled. The declinature is what reaches it.
         okLib (base ++ "\nattribute [term_elab term.τ] old\nattribute [term_elab term.τ] fresh\n" ++
-          "def t : Nat := τ\n#eval t") ["0"]
+          "def t : Nat := τ\n#term t") ["0"]
         -- (2) the NEWEST registration is tried first: `b2` assigns a `Bool` where a `Nat` is
         -- expected, so its failure is what the declaration reports
         failsLib (base ++ "\nattribute [term_elab term.β] b1\nattribute [term_elab term.β] b2\n" ++

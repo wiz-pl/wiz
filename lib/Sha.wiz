@@ -27,8 +27,8 @@ message, `"abc"`, and the 448-bit `"abcdbcde…"` message).
 ```
 import Sha
 
-#eval Sha.sha256Hex .nil                                    -- "e3b0c442…b855"
-#eval Sha.sha256Hex (.cons 97 (.cons 98 (.cons 99 .nil)))    -- "ba7816bf…15ad"
+#term Sha.sha256Hex .nil                                    -- "e3b0c442…b855"
+#term Sha.sha256Hex (.cons 97 (.cons 98 (.cons 99 .nil)))    -- "ba7816bf…15ad"
 ```
 -/
 

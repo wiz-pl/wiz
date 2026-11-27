@@ -76,7 +76,7 @@ def app : Loom.App Model Msg := Loom.App.mk (Model.mk 0)
     | .dec => Loom.setState countL (fun n => Nat.sub n 1) s)
   view
 
-#eval (Loom.App.render app (Model.mk 2)).html   -- the HTML string
+#term (Loom.App.render app (Model.mk 2)).html   -- the HTML string
 ```
 -/
 

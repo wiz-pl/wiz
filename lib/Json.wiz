@@ -19,9 +19,9 @@ exactly; other numbers keep their text (`Json.dec`).
 Everything is pure, so `#eval` runs it:
 
 ```
-#eval Json.render (Json.mkObj [("id", Json.ofNat 1), ("ok", Json.mkBool .true)])
+#term Json.render (Json.mkObj [("id", Json.ofNat 1), ("ok", Json.mkBool .true)])
 -- {"id":1,"ok":true}
-#eval match Json.parse "{\"a\": [1, 2]}" with
+#term match Json.parse "{\"a\": [1, 2]}" with
   | .ok j => Json.render j
   | .error e => e
 -- {"a":[1,2]}

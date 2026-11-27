@@ -157,6 +157,7 @@ def failsLib (input : String) (fragment : String) : IO Unit := do
     throw (IO.userError s!"error does not mention '{fragment}':\n{errs[0]!}")
 
 def treePrelude : String := "import Prelude
+import Deriving
 inductive Tree where
   | leaf
   | node (k : Nat → Tree)
@@ -165,20 +166,24 @@ def Tree.depthAt : Tree → Nat → Nat
   | .node k, n => Tree.depthAt (k n) n + 1
 "
 
-/-- `import Prelude`, `import Word`, `import Functor` and `import Logic`. -/
+/-- `import Prelude`, `import Word`, `import Functor`, `import Logic` and `import
+Deriving` (21u: `#eval` prints through a `Repr` instance, and the prelude's live in
+Deriving; a source that wants `#eval` says so with the import). -/
 def preludeLoader : IO (Name → Option String) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let word ← IO.FS.readFile "lib/Word.wiz"
   let functor ← IO.FS.readFile "lib/Functor.wiz"
   let logic ← IO.FS.readFile "lib/Logic.wiz"
   let text ← IO.FS.readFile "lib/Text.wiz"
+  let derivingLib ← IO.FS.readFile "lib/Deriving.wiz"
   -- (`IO`, `Std` and `Sys`: `#eval`/`#run` of a `Bytes` value needs `lib/IO.wiz`)
   let io ← IO.FS.readFile "lib/IO.wiz"
   let std ← IO.FS.readFile "lib/Std.wiz"
   let sys ← IO.FS.readFile "lib/Sys.wiz"
   pure fun m => if m == "Prelude" then some prelude else if m == "Word" then some word
     else if m == "Functor" then some functor else if m == "Logic" then some logic
-    else if m == "Text" then some text else if m == "IO" then some io
+    else if m == "Text" then some text else if m == "Deriving" then some derivingLib
+    else if m == "IO" then some io
     else if m == "Std" then some std else if m == "Sys" then some sys else none
 
 /-- `ok`, with `lib/` available to `import` (the tests run from the package root). -/

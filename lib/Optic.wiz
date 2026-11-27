@@ -44,10 +44,10 @@ predicates are in lib/Data/Result.wiz.
 import Optic
 
 def p : Pair2 Nat Nat := Pair2.mk 1 2
-#eval view fstL ((1, Bool.true) : Nat × Bool)           -- 1
-#eval over fstL Nat.succ ((1, Bool.true) : Nat × Bool)  -- (2, .true)
-#eval Lens.get Pair2.fstL p                             -- 1
-#eval Result.map Store.pos (List.atL 1 [7, 8])   -- .ok 8
+#term view fstL ((1, Bool.true) : Nat × Bool)           -- 1
+#term over fstL Nat.succ ((1, Bool.true) : Nat × Bool)  -- (2, .true)
+#term Lens.get Pair2.fstL p                             -- 1
+#term Result.map Store.pos (List.atL 1 [7, 8])   -- .ok 8
 ```
 -/
 

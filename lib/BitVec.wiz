@@ -29,8 +29,8 @@ operations of hardware (`BitVec.concat`, `BitVec.extract`, `BitVec.zeroExtend`,
 ```
 import BitVec
 
-#eval BitVec.toNat (BitVec.add (BitVec.ofNat 4 15) (BitVec.ofNat 4 1))   -- 0, it wraps
-#eval BitVec.toNat (BitVec.extract 3 2 (BitVec.ofNat 8 12))              -- 3
+#term BitVec.toNat (BitVec.add (BitVec.ofNat 4 15) (BitVec.ofNat 4 1))   -- 0, it wraps
+#term BitVec.toNat (BitVec.extract 3 2 (BitVec.ofNat 8 12))              -- 3
 ```
 -/
 
