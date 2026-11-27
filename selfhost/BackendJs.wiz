@@ -44,9 +44,12 @@ def jsLit (s : String) : String := "\"" +++ jsLitGo (strChars s) +++ "\""
 -- then the C backend's mangling.
 def jsName (n : String) : String := "w_" +++ mangle n
 def jv (x : Nat) : String := "v" +++ Nat.toString x
+-- (`"a, b"`: the separator goes *between* the elements — before each element it emitted
+-- `", a, bc"`, so every call or parameter list of two or more was invalid JavaScript:
+-- `wiz_nat_mul(, v2v3)`)
 def jsVars : List Nat → String
   | .nil => ""
-  | .cons x rest => (match rest with | .nil => "" | _ => ", ") +++ jv x +++ jsVars rest
+  | .cons x rest => jv x +++ (match rest with | .nil => "" | _ => ", ") +++ jsVars rest
 def jsParams (xs : List Nat) : String := jsVars xs
 def jsArityOf : List (String × Nat) → String → Nat
   | .nil, _ => 0
