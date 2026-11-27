@@ -1250,6 +1250,8 @@ def renameLeaf (m : Nat) : Tm → RenR
   | .qlit q => .ok (.qlit q)
   | .size => .ok .size
   | .szInf => .ok .szInf
+  -- (a numeral is closed: a solution may be a literal, as `lowerTm` allowed)
+  | .nlit n nb => .ok (.nlit n nb)
   | _ => .none
 -- **Renaming a term into the solution's context** (`rename` in `Elab/Unify.lean`): the
 -- term is at the depth of `cx` (`base`), `bnd` binders have been crossed, `m` is the
