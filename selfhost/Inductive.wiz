@@ -1127,29 +1127,9 @@ def metaExtra (es : ES) (v : Val) : Option (Nat × Nat × List Val) := match v w
       | _ => .none
     | .none => .none
   | _ => .none
--- a literal against a constructor: look one step inside the literal, as the host's
--- `unify` does with `vNatView` (`0` against `Nat.zero`). The kernel's conversion refuses a
--- literal against a constructor head, so an applied family's index (`Vec ?A 0` against
--- `Vec ?B Nat.zero`) never matches without this.
-def natLitView (a b : Val) : Option (Val × Val) := match a with
-  | .vnat _ _ => match b with
-    | .vcon _ => .some (natView a, b)
-    | _ => .none
-  | .vcon _ => match b with
-    | .vnat _ _ => .some (a, natView b)
-    | _ => .none
-  | _ => .none
-
 mutual
 -- unify two values (types, mostly) at depth `cx`, solving metavariables
--- the entry: the numeral view first (the host's `vNatView`), then the dispatch
 def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
-  let a' := force es a;
-  let b' := force es b;
-  match natLitView a' b' with
-  | .some (u, u') => unifyV es cx u u'
-  | .none => unifyV es cx a' b'
-def unifyV (es : ES) (cx : Cx) (a b : Val) : Option ES :=
   let a' := force es a;
   let b' := force es b;
   match metaApp es a' with
@@ -1194,12 +1174,7 @@ def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
           | _ => unifyS es cx (whnf a) (whnf b)
     | _ => unifyS es cx (whnf a) (whnf b)
   | _ => unifyS es cx (whnf a) (whnf b)
--- the same numeral view on this path: `unifyW` unfolds a glued value and calls here, so a
--- literal against a constructor can arrive without passing `unify`'s entry
-def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match natLitView a b with
-  | .some (u, u') => unify es cx u u'
-  | .none => unifyS0 es cx a b
-def unifyS0 (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
+def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vsort l => match b with
     | .vsort l' => unifyLevel es l l'
     | _ => unifyConv es cx a b
@@ -1235,9 +1210,7 @@ def unifyS0 (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
         | .some es1 => match unify es1 cx D D' with
           | .some es2 => match unify es2 cx i i' with
             | .some es3 => .some es3
-            -- two data values of the family: the kernel's own comparison (a literal
-            -- against its constructor, `0` against `Nat.zero`)
-            | .none => match convMu (Cx.c cx) l I D i i i' with
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
               | .true => .some es2
               | .false => .none
           | .none => .none
@@ -1250,114 +1223,12 @@ def unifyS0 (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
         | .some es1 => match unify es1 cx D D' with
           | .some es2 => match unify es2 cx i i' with
             | .some es3 => .some es3
-            -- two data values of the family: the kernel's own comparison (a literal
-            -- against its constructor, `0` against `Nat.zero`)
-            | .none => match convMu (Cx.c cx) l I D i i i' with
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
               | .true => .some es2
               | .false => .none
           | .none => .none
         | .none => .none
       | .false => unifyConv es cx a b
-    | _ => unifyConv es cx a b
-  -- two constructors: their payloads (the host's `.con x, .con y` case)
-  | .vcon x => match b with
-    | .vcon y => unify es cx x y
-    | _ => unifyConv es cx a b
-  | .vpair x y => match b with
-    | .vpair x' y' => match unify es cx x x' with
-      | .some es1 => unify es1 cx y y'
-      | .none => .none
-    | _ => unifyConv es cx a b
-  | .vtt => match b with
-    | .vtt => .some es
-    | _ => unifyConv es cx a b
-  -- a constructor's tag: its index (the host compares only that too)
-  | .vtag _ k => match b with
-    | .vtag _ k' => match Nat.beq k k' with
-      | .true => .some es
-      | .false => .none
-    | _ => unifyConv es cx a b
-  -- the descriptions (an applied family's parameter part), the coinductive unfoldings,
-  -- the lifted types and the sizes: the host's `unify` dispatch covers all of them, and a
-  -- `Vec`'s `D` is a `.vdesc`, so without these the μ case stops at the description
-  | .vdesc l I => match b with
-    | .vdesc l' I' => match lvlEquiv l l' with
-      | .true => unify es cx I I'
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vdret i => match b with
-    | .vdret i' => unify es cx i i'
-    | _ => unifyConv es cx a b
-  | .vdarg q S E => match b with
-    | .vdarg q' S' E' => match unify es cx q q' with
-      | .some es1 => unifyArgs es1 cx (.cons S (.cons E .nil)) (.cons S' (.cons E' .nil))
-      | .none => .none
-    | _ => unifyConv es cx a b
-  | .vdrec q j E => match b with
-    | .vdrec q' j' E' => match unify es cx q q' with
-      | .some es1 => unifyArgs es1 cx (.cons j (.cons E .nil)) (.cons j' (.cons E' .nil))
-      | .none => .none
-    | _ => unifyConv es cx a b
-  | .vdhrec q H j E => match b with
-    | .vdhrec q' H' j' E' => match unify es cx q q' with
-      | .some es1 => unifyArgs es1 cx (.cons H (.cons j (.cons E .nil))) (.cons H' (.cons j' (.cons E' .nil)))
-      | .none => .none
-    | _ => unifyConv es cx a b
-  | .vscofix l I D A f sz i a => match b with
-    | .vscofix l' I' D' A' f' sz' i' a' => match lvlEquiv l l' with
-      | .true => unifyArgs es cx (.cons I (.cons D (.cons A (.cons f (.cons sz (.cons i (.cons a .nil)))))))
-          (.cons I' (.cons D' (.cons A' (.cons f' (.cons sz' (.cons i' (.cons a' .nil)))))))
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vcoit l I D S st i s => match b with
-    | .vcoit l' I' D' S' st' i' s' => match lvlEquiv l l' with
-      | .true => unifyArgs es cx (.cons I (.cons D (.cons S (.cons st (.cons i (.cons s .nil))))))
-          (.cons I' (.cons D' (.cons S' (.cons st' (.cons i' (.cons s' .nil))))))
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vulift k l A => match b with
-    | .vulift k' l' A' => match lvlEquiv k k' with
-      | .true => match lvlEquiv l l' with
-        | .true => unify es cx A A'
-        | .false => .none
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vup x => match b with
-    | .vup y => unify es cx x y
-    | _ => unifyConv es cx a b
-  | .vcocon x => match b with
-    | .vcocon y => unify es cx x y
-    | _ => unifyConv es cx a b
-  | .vunit l => match b with
-    | .vunit l' => unifyLevel es l l'
-    | _ => unifyConv es cx a b
-  | .vempty l => match b with
-    | .vempty l' => unifyLevel es l l'
-    | _ => unifyConv es cx a b
-  | .venum k => match b with
-    | .venum k' => match Nat.beq k k' with
-      | .true => .some es
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vqty => match b with
-    | .vqty => .some es
-    | _ => unifyConv es cx a b
-  | .vqlit q => match b with
-    | .vqlit q' => match qEq q q' with
-      | .true => .some es
-      | .false => .none
-    | _ => unifyConv es cx a b
-  | .vsize => match b with
-    | .vsize => .some es
-    | _ => unifyConv es cx a b
-  | .vszInf => match b with
-    | .vszInf => .some es
-    | _ => unifyConv es cx a b
-  | .vszSuc s => match b with
-    | .vszSuc s' => unify es cx s s'
-    | _ => unifyConv es cx a b
-  | .vsizeLt s => match b with
-    | .vsizeLt s' => unify es cx s s'
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match convHead (Cx.c cx) h h' with
