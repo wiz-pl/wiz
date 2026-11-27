@@ -240,18 +240,38 @@ def selfhostModuleC (files : List (String × String)) (args : Array String := #[
     return some (← IO.FS.readFile (dir / "out.c"))
 
 /-- The self-hosted compiler rejects a program: exit code 1, the errors on standard
-error, and no C (15g). -/
-def selfhostCompileFails (file : String) (errors : String) : IO Unit := do
+error, and no C (15g). `flags` go to the compiler before its input (the one-shot mode
+reads `input.wiz` and takes flags only). -/
+def selfhostCompileFails (file : String) (errors : String) (flags : Array String := #[]) : IO Unit := do
   match ← selfhostCompiler with
   | .error e =>
     if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
     checkEq (1 : UInt32) out.exitCode
     checkEq errors out.stderr
     checkEq "" out.stdout
+
+/-- (C6) The self-hosted driver refuses a `build` invocation: exit code 1, the error on
+standard error, and no `out.c`. -/
+def selfhostBuildFails (files : List (String × String)) (args : Array String)
+    (errors : String) : IO Unit := do
+  match ← selfhostCompiler with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let dir ← IO.FS.createTempDir
+    for (name, text) in files do
+      IO.FS.writeFile (dir / name) text
+    let cmdArgs := #["300", exe.toString, "build", "input.wiz", "-o", "out.c", "--no-cache"] ++ args
+    let out ← IO.Process.output { cmd := "timeout", args := cmdArgs, cwd := dir }
+    if out.exitCode != 1 then
+      throw (IO.userError s!"the compiler exited {out.exitCode}, not 1: {out.stderr}{out.stdout}")
+    checkEq errors out.stderr
+    let wrote ← (dir / "out.c").pathExists
+    if wrote then throw (IO.userError "out.c was written")
 
 /-- (D6, A11) The self-hosted CLI's `check` subcommand reports a frontend error with the
 command's `file:line:col`, and prints no C. -/
@@ -2841,6 +2861,44 @@ def selfHostGroup : Group where
           "def f : Nat := 0009223372036854775807\n")
           ("a : Nat\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++
             "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "f : Nat\n") },
+    { name := "a backend flag the chosen target does not implement is refused, not ignored (C6)", run := fun _ => do
+        -- (the one-shot mode: `--target js`/`llvm` used to drop these flags and print a module)
+        let prog := "import IO\ndef main : IO Unit := IO.println \"x\"\n"
+        selfhostCompileFails prog
+          "error: --target js: --rc is not supported (the target has no reference counting; its runtime collects garbage)\n"
+          (flags := #["--target", "js", "--rc"])
+        selfhostCompileFails prog
+          "error: --target llvm: --unbox-structs is not supported (the target does not unbox structure fields)\n"
+          (flags := #["--target", "llvm", "--unbox-structs"])
+        selfhostCompileFails prog
+          "error: --target js: --lib is not supported (the target emits a runnable module, not a library)\n"
+          (flags := #["--target", "js", "--lib"])
+        -- (`--gc` names what the js/llvm runtimes do already: not a refusal; a pure
+        -- program is inside the JavaScript slice, so this prints its module)
+        let pure := "import Prelude\ndef main : Nat := 41 + 1\n"
+        let _ ← selfhostC pure (flags := #["--target", "js", "--gc"])
+        -- (a target the one-shot mode does not have is refused by the driver's parser,
+        -- by name, before any C would be printed: `targetOk` allows c/js/llvm only)
+        selfhostCompileFails prog
+          "unsupported target wasm: the self-hosted backend emits C and LLVM (C5)\n"
+          (flags := #["--target", "wasm"])
+        -- (`build`/`run` write and compile C: `--target js` there was C under a js flag)
+        selfhostBuildFails [("input.wiz", prog)] #["--target", "js"]
+          "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)\n" },
+    { name := "the IR-based C backend (--rc-ir) compiles and runs a program with reference counting (C7)", run := fun _ => do
+        -- (constructors, `case`, `ind`, closures (`adder`/`twice`), a lifted λ, natives;
+        -- the runtime's `rt_finish` exits 4 on a leak, so finishing is a leak check too)
+        let prog := "import IO\n" ++
+          "inductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\n" ++
+          "def sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\n" ++
+          "def twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\n" ++
+          "def adder (n : Nat) : Nat → Nat := fun x => x + n\n" ++
+          "def main : IO Unit := do\n" ++
+          "  let t := T.node (T.leaf 1) (T.node (T.leaf 2) (T.leaf 3));\n" ++
+          "  IO.println (Nat.toString (sumT t));\n" ++
+          "  IO.println (Nat.toString (twice (adder 20) 2));\n" ++
+          "  IO.println (Nat.toString (List.length (List.cons 1 (List.cons 2 .nil))))\n"
+        selfhostCompileRun prog "6\n42\n2\n" (flags := #["--rc-ir"]) },
     { name := "dead lets without effects are not computed (15e)", run := fun _ =>
         selfhostCompileRun ("import IO\ndef f (n : Nat) : Nat :=\n  let unused := List.cons n (List.cons 2 .nil);\n" ++
           "  let alsoUnused := List.cons unused .nil;\n  n + 1\ndef main : IO Unit := IO.println (Nat.toString (f 41))\n") "42\n" (flags := #["--rc"]) },

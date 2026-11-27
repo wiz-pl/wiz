@@ -1167,9 +1167,9 @@ inductive Kind where
   | eval
 
 def isBackendFlag (a : String) : Bool :=
-  Bool.or (strEq a "--rc") (Bool.or (strEq a "--rc-owned") (Bool.or (strEq a "--gc")
-    (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
-      (Bool.or (strEq a "--no-main") (Bool.or (strEq a "--header") (strEq a "--target")))))))
+  Bool.or (strEq a "--rc") (Bool.or (strEq a "--rc-owned") (Bool.or (strEq a "--rc-ir")
+    (Bool.or (strEq a "--gc") (Bool.or (strEq a "--unbox-structs") (Bool.or (strEq a "--lib")
+      (Bool.or (strEq a "--no-main") (Bool.or (strEq a "--header") (strEq a "--target"))))))))
 
 -- a word in a list
 def listHas (s : String) : List String → Bool
@@ -1368,7 +1368,7 @@ def usageText : String :=
   "  selfhost runtime, default selfhost), --cflags FLAGS, --ldflags FLAGS (word\n" +++
   "  lists, as the host reads them), --trust-smt (the `smt` tactic is refused: no\n" +++
   "  solver here, C15);\n" +++
-  "  backend: --rc, --rc-owned, --gc, --unbox-structs, --lib, --no-main, --header\n" +++
+  "  backend: --rc, --rc-owned, --rc-ir, --gc, --unbox-structs, --lib, --no-main, --header\n" +++
   "\n" +++
   "without a command: input.wiz in the working directory to standard output\n"
 
@@ -1645,10 +1645,71 @@ def withExtension (p ext : String) : String :=
         | .nil => .nil
         | .cons _ _ => List.append (.cons (ch 46) .nil) (charsOf ext))))
 
+-- ------------------------------------------------------------------------------------
+-- (C6) A backend flag or target the chosen backend does not implement is **refused**,
+-- not ignored. The one-shot mode used to consult `--target` alone, so `--rc`,
+-- `--unbox-structs`, `--lib`, `--no-main` and `--header` on a `js` or `llvm` module were
+-- silently dropped (a program compiled in a different mode than the one asked for), and
+-- a target it did not know printed C. `--gc` is not refused: a JavaScript or LLVM
+-- module's runtime collects garbage already, so there it names what happens anyway.
+-- (`build`/`run` select a backend in `cOf`/`runPrepared`, where `--target llvm` already
+-- refuses backend flags; `--target js` is refused there too, by `refuseJsTarget`.)
+def targetFlagReason (flag : String) : Option String := match strEq flag "--rc" with
+  | .true => .some "the target has no reference counting; its runtime collects garbage"
+  | .false => match strEq flag "--rc-owned" with
+    | .true => .some "the target has no reference counting; its runtime collects garbage"
+    | .false => match strEq flag "--rc-ir" with
+      | .true => .some "the target has no reference counting; its runtime collects garbage"
+      | .false => match strEq flag "--unbox-structs" with
+        | .true => .some "the target does not unbox structure fields"
+        | .false => match strEq flag "--lib" with
+          | .true => .some "the target emits a runnable module, not a library"
+          | .false => match strEq flag "--no-main" with
+            | .true => .some "the target emits a runnable module, not a library"
+            | .false => match strEq flag "--header" with
+              | .true => .some "the target has no export header"
+              | .false => .none
+
+-- the first flag of `args` that `t` does not implement, as the error line
+def targetFlagRefusal (t : String) : List String → Option String
+  | .nil => .none
+  | .cons a rest => match targetFlagReason a with
+    | .some why => .some ("error: --target " +++ t +++ ": " +++ a +++ " is not supported (" +++ why +++ ")")
+    | .none => targetFlagRefusal t rest
+
+-- before anything is printed: the target's flags, and the target itself
+def legacyRefuse (args : List String) : IO Unit := match targetOf args with
+  | .none => IO.pure ()
+  | .some t => match targetFlagRefusal t args with
+    | .some m => do IO.ePrintln m; Process.exit 1
+    | .none => match Bool.or (strEq t "c") (Bool.or (strEq t "js") (strEq t "llvm")) with
+      | .true => IO.pure ()
+      | .false => do
+        IO.ePrintln (match targetKnown t with
+          | .true => "error: unsupported target " +++ t +++ ": this toolchain emits C, a JavaScript module (js) and an LLVM module (llvm)"
+          | .false => "error: unknown target " +++ t +++ " (choose c, js or llvm)");
+        Process.exit 1
+
+-- (`--target js` is the one-shot mode's module; `build`/`run` write and compile C)
+def refuseJsTarget (o : Opts) : IO Unit := match strEq (targetName o) "js" with
+  | .true => do
+    IO.ePrintln "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)";
+    Process.exit 1
+  | .false => IO.pure ()
+
+-- (C7) The backend's text: `--rc-ir` is the C printer over the IR (RC only, the
+-- destination), anything else is the ETm printer (`genProgramArgs`: `--rc`, `--rc-owned`,
+-- `--gc`). Its flags are read here because the old entry reads them itself.
+def backendText (args : List String) (text : String) (gs : Globals) : List Doc :=
+  match elemStr "--rc-ir" args with
+  | .true => genProgramIR (elemStr "--header" args)
+      (Bool.or (elemStr "--lib" args) (elemStr "--no-main" args)) (elemStr "--unbox-structs" args) gs
+  | .false => genProgramArgs args text gs
+
 -- the C the backend emits for `p` (the frontend's output as comments, then the program)
 def cText (o : Opts) (p : Prepared) (lines : List String) : String :=
   String.append (commentsOf (mapS (fun l => stripAt l) lines))
-    (docsText (genProgramArgs o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)))
+    (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)))
 
 -- (C5) The LLVM text for `p`: the first slice (`genLLVM`), or the error that says why
 -- this program is outside it. The `link_c` files are C, so the slice refuses them too.
@@ -1883,7 +1944,8 @@ def buildLibWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheO
       plan ← planOf o g;
       buildLibMiss o .true plan key out (runGraph o.trustNative o.trustSmt g)
 
-def buildCmd (o : Opts) (file : String) : IO Unit :=
+def buildCmd (o : Opts) (file : String) : IO Unit := do
+  refuseJsTarget o;
   match o.out with
   | .none => usageError "build needs -o OUT"
   | .some out => match Bool.and (targetIsLLVM o) (libMode o) with
@@ -2022,11 +2084,12 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
         | .cons _ _ => do ePrintAll missing; Process.exit 1
         | .nil => do
           let ctext := String.append (commentsOf (mapS (fun l => stripAt l) lines))
-            (docsText (genProgramArgs o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
+            (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
           cacheWriteIf o useCache cKey cExt 0 ctext;
           runText o cKey ctext extra
 
 def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
+  refuseJsTarget o;
   gopt ← loadGraph o.roots file;
   match gopt with
   | .none => missingFile file
@@ -2058,6 +2121,7 @@ def errLines : List String → List String
     | .false => errLines rest
 
 def legacyFinish (args : List String) (text : String) (lines : List String) (gs : Globals) : IO Unit := do
+  legacyRefuse args;
   missing ← missingLinks (List.reverseOf (Globals.ffi gs) .nil);
   match List.append (errLines lines) missing with
   | .nil => do
@@ -2074,8 +2138,8 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
         | .true => match llvmTargetText gs with
           | .ok ll => IO.print ll
           | .err m => IO.print ("error: --target llvm: " +++ m)
-        | .false => printDocs (genProgramArgs args text gs)
-    | .none => printDocs (genProgramArgs args text gs)
+        | .false => printDocs (backendText args text gs)
+    | .none => printDocs (backendText args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1

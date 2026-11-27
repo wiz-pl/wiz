@@ -18,8 +18,6 @@ def mangleChars : List Char → List Char
 def mangle (n : String) : String := match n with
   | .mk cs => .mk (mangleChars cs)
 
-def isNative (n : String) : Bool := elemStr n nativeNames
-
 -- the free variables of a term (indices at its top, each once)
 def addVar (i : Nat) : List Nat → List Nat
   | .nil => .cons i .nil
@@ -92,21 +90,6 @@ def CG.pe (st : CG) : PE := match st with
   | .mk _ _ _ _ pe => pe
 def CG.setPe (st : CG) (pe : PE) : CG := match st with
   | .mk fns n ar p _ => .mk fns n ar p pe
--- an application's head and arguments
-inductive ESpine where
-  | mk (head : ETm) (args : List ETm)
-def spineE : ETm → List ETm → ESpine
-  | .app f a, acc => spineE f (.cons a acc)
-  | t, acc => .mk t acc
-def lamsOf : ETm → Nat
-  | .lam b => lamsOf b + 1
-  | _ => 0
-def underLams : Nat → ETm → ETm
-  | .zero, t => t
-  | .succ k, t => match t with
-    | .lam b => underLams k b
-    | _ => t
-
 -- the C expression of variable `i`: `names` are the C names of the variables in scope,
 -- innermost first
 def nthName' : List String → Nat → String
@@ -245,12 +228,6 @@ def stringConst (t : ETm) : Option (List Nat) := match t with
 -- stack, whatever the C compiler does. Under reference counting, an argument in a
 -- borrowed position must be a borrowed parameter (else it would need releasing after
 -- the call); otherwise the call stays a call.
-def etmsList : ETms → List ETm
-  | .nil => .nil
-  | .cons t rest => .cons t (etmsList rest)
-def etmsOfList : List ETm → ETms
-  | .nil => .nil
-  | .cons t rest => .cons t (etmsOfList rest)
 def selfTemps : Nat → List Doc → Doc
   | _, .nil => .t ""
   | i, .cons a rest => .t ("V tc_" +++ Nat.toString i +++ " = ") ⧺ a ⧺ .t "; " ⧺ selfTemps (i + 1) rest
@@ -544,126 +521,6 @@ def cgHead (st : CG) (names : List String) (pe0 : PE) (t : ETm) : CR := match cs
         | .cons _ _ _ _ => .t "({ " ⧺ emDeclsG names (lenL names) em ⧺ c ⧺ .t "; })") (CG.setPe st1 (CG.pe st))
 end
 
-mutual
--- the body of `let` with variable `c` (at this depth) replaced by `v` (a term at the
--- `let`'s depth), and the variables above it moved down
-def substE (v : ETm) (c : Nat) : ETm → ETm
-  | .var i => match Nat.lt i c with
-    | .true => .var i
-    | .false => match Nat.beq i c with
-      | .true => liftE c 0 v
-      | .false => .var (i - 1)
-  | .lam b => .lam (substE v (c + 1) b)
-  | .app f a => .app (substE v c f) (substE v c a)
-  | .letE x b => .letE (substE v c x) (substE v (c + 1) b)
-  | .obj t fs => .obj t (substEs v c fs)
-  | .proj i t => .proj i (substE v c t)
-  | .case s bs => .case (substE v c s) (substEs v c bs)
-  | .prim op as => .prim op (substEs v c as)
-  | t => t
-def substEs (v : ETm) (c : Nat) : ETms → ETms
-  | .nil => .nil
-  | .cons t rest => .cons (substE v c t) (substEs v c rest)
-end
-def cheapE : ETm → Bool
-  | .var _ => .true
-  | .glob _ => .true
-  | .erased => .true
-  | .nat _ => .true
-  | .proj _ t => cheapE t
-  | .obj _ fs => match fs with
-    | .nil => .true
-    | .cons _ _ => .false
-  | _ => .false
--- `f a` with `f` a lambda is a let (strict, as the application was), or `a` put in
--- place when cheap: a `match` is a method applied to the payload (`m ◾ i payload`), and
--- the closure built and called for every match was most of the allocation
-def betaE : ETm → ETm → ETm
-  | .lam b, a => match cheapE a with
-    | .true => substE a 0 b
-    | .false => .letE a b
-  | .letE v b, a => .letE v (betaE b (liftE 1 0 a))
-  | f, a => .app f a
--- **Strict `let`s** (reference counting mode): a `let` whose variable every path of its
--- body evaluates (not under a `λ`) is evaluated where it stands: suspending it costs a
--- thunk and gains nothing. (`unreachable` counts as using everything.)
-mutual
-def neededE (c : Nat) : ETm → Bool
-  | .var i => Nat.beq i c
-  | .app f a => match neededE c f with
-    | .true => .true
-    | .false => neededE c a
-  | .letE v b => match neededE c v with
-    | .true => .true
-    | .false => neededE (c + 1) b
-  | .obj _ fs => neededAny c fs
-  | .proj _ t => neededE c t
-  | .case s bs => match neededE c s with
-    | .true => .true
-    | .false => neededAll c bs
-  | .prim op as => match strEq op "unreachable" with
-    | .true => .true
-    | .false => neededAny c as
-  | _ => .false
-def neededAny (c : Nat) : ETms → Bool
-  | .nil => .false
-  | .cons t rest => match neededE c t with
-    | .true => .true
-    | .false => neededAny c rest
-def neededAll (c : Nat) : ETms → Bool
-  | .nil => .true
-  | .cons t rest => match neededE c t with
-    | .true => neededAll c rest
-    | .false => .false
-end
--- (`sl`: strict `let`s, in the reference counting mode)
-def strictLet (sl : Bool) (b : ETm) : Bool := match sl with
-  | .true => neededE 0 b
-  | .false => .false
-mutual
-def lazyLets (sl : Bool) : ETm → ETm
-  | .letE v b =>
-    let v' := lazyLets sl v;
-    let b' := lazyLets sl b;
-    match cheapE v' with
-    | .true => substE v' 0 b'
-    | .false => match strictLet sl b' with
-      | .true => .letE v' b'
-      -- `let x := memo (λ _. v); b[x ◾ / x]`
-      | .false => .letE (.prim "memo" (etms1 (.lam (liftE 1 0 v')))) (substE (.app (.var 0) .erased) 0 (liftE 1 1 b'))
-  | .lam b => .lam (lazyLets sl b)
-  | .app f a => betaE (lazyLets sl f) (lazyLets sl a)
-  | .obj t fs => .obj t (lazyLetsEs sl fs)
-  | .proj i t => .proj i (lazyLets sl t)
-  | .case s bs => .case (lazyLets sl s) (lazyLetsEs sl bs)
-  | .prim op as => .prim op (lazyLetsEs sl as)
-  | t => t
-def lazyLetsEs (sl : Bool) : ETms → ETms
-  | .nil => .nil
-  | .cons t rest => .cons (lazyLets sl t) (lazyLetsEs sl rest)
-end
--- (reference counting mode) the same, but a source `let` that isn't put in place is only
--- marked, `let (lazy v); b`: whether it is strict, suspended or dropped is decided after
--- pushing and inlining (`decideLets`), with the whole program in view
-mutual
-def markLets : ETm → ETm
-  | .letE v b =>
-    let v' := markLets v;
-    let b' := markLets b;
-    match cheapE v' with
-    | .true => substE v' 0 b'
-    | .false => .letE (.prim "lazy" (etms1 v')) b'
-  | .lam b => .lam (markLets b)
-  | .app f a => betaE (markLets f) (markLets a)
-  | .obj t fs => .obj t (markLetsEs fs)
-  | .proj i t => .proj i (markLets t)
-  | .case s bs => .case (markLets s) (markLetsEs bs)
-  | .prim op as => .prim op (markLetsEs as)
-  | t => t
-def markLetsEs : ETms → ETms
-  | .nil => .nil
-  | .cons t rest => .cons (markLets t) (markLetsEs rest)
-end
 -- a marked `let`'s value
 def lazyVal : ETm → Option ETm
   | .prim op as => match strEq op "lazy" with
@@ -1439,39 +1296,7 @@ def markSelfEs (g : String) (k : Nat) (sig : List Bool) (bor : List Nat) (d : Na
   | .cons t rest => .cons (markSelf g k sig bor d t) (markSelfEs g k sig bor d rest)
 end
 
-inductive EraseR where
-  | ok (gs : List Erased)
-  | err (msg : String)
--- (stage 21t) the implementation `attribute [implemented_by g] f` gives `f` (the latest)
-def implOf (n : String) : List Foreign → Option String
-  | .nil => .none
-  | .cons f rest => match f with
-    | .impl m g => match strEq m n with
-      | .true => .some g
-      | .false => implOf n rest
-    | _ => implOf n rest
-partial def eraseGlobals (sl unbox : Bool) (ffi : List Foreign) (all : Array Global) (seen : List String) (acc : List Erased) : Nat → EraseR
-  -- (stage 22i: the dictionaries of class instances inlined away, before λ-lifting;
-  -- every backend takes its program from here)
-  | .zero => .ok (inlineDicts acc)
-  | .succ k => match Array.getD all k (.mk "?" .nil .star .star .star .nil .nil) with
-    | .mk n _ ty v _ _ _ => match Bool.or (elemStr n seen) (isNative n) with
-      | .true => eraseGlobals sl unbox ffi all seen acc k
-      -- (an implemented definition's code is its implementation's)
-      | .false => match implOf n ffi with
-      | .some g => eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n (.glob g)) acc) k
-      | .none => match v with
-        | .axiomC _ _ => eraseGlobals sl unbox ffi all (.cons n seen) acc k
-        | _ => match eraseCheck ffi (TCtx.mk .nil .nil 0 .false 0 .false .false .none unbox) v (eval .nil ty) with
-          | .err m => .err (n +++ ": " +++ m)
-          | .ok e =>
-            let e' := match sl with
-              | .true => markLets e
-              | .false => lazyLets .false e;
-            eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n e') acc) k
-def arities : StrMap Nat → List Erased → StrMap Nat
-  | ar, .nil => ar
-  | ar, .cons (.mk n e) rest => arities (StrMap.insert ar (Str.ofString n) (lamsOf e)) rest
+
 def paramNames (k : Nat) : Nat → List String
   | .zero => .nil
   | .succ i => .cons ("p" +++ Nat.toString i) (paramNames k i)
