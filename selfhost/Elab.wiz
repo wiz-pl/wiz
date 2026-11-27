@@ -2241,9 +2241,9 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
       | .some es1 => match resolveAll gs es1 100 with
       -- an unsolved problem may belong to the *enclosing* application (`HAdd ?α ?β
       -- Nat` at the clause's expected type); if the clause's own term zonks, defer it
-      | .err _ => match zonk es1 (Cx.lvl cx') b with
+      | .err m => match zonk es1 (Cx.lvl cx') b with
         | .some b' => .ok (bindLetsT b' cx binds') es1
-        | .none => .err "could not infer an implicit argument"
+        | .none => .err m
       | .wait _ => .err "an instance problem was left waiting"
       | .ok es' => match zonk es' (Cx.lvl cx') b with
         | .none => .err "could not infer an implicit argument"
@@ -2263,9 +2263,9 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
           | .ok b _ es0 => match drain gs es0 with
             | .none => .err "could not elaborate a constructor argument"
             | .some es0' => match resolveAll gs es0' 100 with
-            | .err _ => match zonk es0' (Cx.lvl cx') b with
+            | .err m => match zonk es0' (Cx.lvl cx') b with
               | .some b' => .ok (bindLetsT b' cx binds') es0'
-              | .none => .err "could not infer an implicit argument"
+              | .none => .err m
             | .wait _ => .err "an instance problem was left waiting"
             | .ok es1 => match zonk es1 (Cx.lvl cx') b with
               | .none => .err "could not infer an implicit argument"
@@ -2695,6 +2695,13 @@ partial def finishRounds (gs : Globals) (es : ES) : Nat → InstRes
         | .ok es2 => finishRounds gs es2 k
 def finishElab (gs : Globals) (es : ES) : InstRes := finishRounds gs es 8
 
+-- The type's instance problems are resolved *before* the body is checked, as the host's
+-- `synthDefaults` does (`Wiz/Elab/Command.lean:620-631`) — `theorem t : 1 + 1 = 2 := rfl`
+-- needs `?C := Nat` from the type, not from the body. Best effort: a type whose class the
+-- body determines keeps its problem, and the existing deferral handles it.
+def resolveTypeBest (gs : Globals) (es : ES) : ES := match resolveAll gs es 100 with
+  | .ok es2 => es2
+  | _ => es
 -- a definition `(binders) : T := v`: its type and value (zonked later)
 inductive DefR where
   | ok (ty v : Tm) (es : ES)
@@ -2702,7 +2709,7 @@ inductive DefR where
 mutual
 def defT (gs : Globals) (es : ES) (cx : Cx) (bs : List Syntax) (tyS vS : Syntax) (spv : Option SpT) : DefR := match bs with
   | .nil => match inferType gs es cx tyS with
-    | .ok R _ es1 => match checkT gs es1 cx vS (eval (TCtx.env (Cx.c cx)) R) spv with
+    | .ok R _ es1 => match checkT gs (resolveTypeBest gs es1) cx vS (eval (TCtx.env (Cx.c cx)) R) spv with
       | .ok v _ es2 => .ok R v es2
       | .err m => .err m
     | .err m => .err m
