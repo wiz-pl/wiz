@@ -1506,28 +1506,36 @@ def bodyOf (i d : Nat) (r : PRen) (tm : Tm) : BodyR := match r with
       | .ok body => match mentions i body with
         | .true => .none
         | .false => .ok body
+-- store `body` as `?m`'s solution (and the implicit type argument's sort, if any)
+def storeSol (es1 : ES) (cx : Cx) (i k : Nat) (body : Tm) (tv : Unit → Val) : Option ES :=
+  match es1 with
+  | .mk ms ps ls lps ins sn pn =>
+    let sc := metaSconstr es1 i;
+    let mt := metaTy es1 i;
+    let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
+    -- (an implicit type argument's sort: the solution must be in it, which solves the
+    -- universe level it mentions)
+    match sc with
+    | .none => .some es2
+    | .some l => match sortOf (Cx.c cx) (tv ()) with
+      | .none => .none
+      | .some sl => unifyLevel es2 sl l
 def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
   let d := Cx.lvl cx;
   match pr with
   | .none => .none
   | .mk dom ren downs =>
-    -- (a metavariable that lives deeper than the solution's context is pruned first:
-    -- stage 20a)
-    match pruneTm dom d es0 tm0 with
-    | .mk es1 tm1 => match bodyOf i d (.mk dom ren downs) tm1 with
-      | .none => .none
-      | .ok body => match es1 with
-        | .mk ms ps ls lps ins sn pn =>
-          let sc := metaSconstr es1 i;
-          let mt := metaTy es1 i;
-          let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
-          -- (an implicit type argument's sort: the solution must be in it, which solves
-          -- the universe level it mentions)
-          match sc with
-          | .none => .some es2
-          | .some l => match sortOf (Cx.c cx) (tv ()) with
-            | .none => .none
-            | .some sl => unifyLevel es2 sl l
+    -- (the term first: pruning a metavariable under a binder it is *not* under in the
+    -- solution - `?m0 := fun x => ?m1 x`, then `?m1 := x` - would replace it with one at
+    -- the solution's depth and lose the solve. The pre-port code pruned only when
+    -- `lowerTm` could not lower the term, i.e. when the renamer refuses it: the failure
+    -- of `bodyOf` is that condition now.)
+    match bodyOf i d (.mk dom ren downs) tm0 with
+    | .ok body => storeSol es0 cx i k body tv
+    | .none => match pruneTm k d es0 tm0 with
+      | .mk es1 tm1 => match bodyOf i d (.mk dom ren downs) tm1 with
+        | .none => .none
+        | .ok body => storeSol es1 cx i k body tv
 -- a spine that is a pattern solved with a value: the whole spine is inverted (every
 -- argument a distinct variable)
 def solveSpine (es0 : ES) (cx : Cx) (i k : Nat) (sp : List Val) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
