@@ -297,6 +297,10 @@ structure ElabState (R : Type) where
   /-- (6h S2) the `[simp]` lemmas, latest first (`Tac.getSimpLemmas`; the Wiz driver
   owns the order, the priority and the policy) -/
   simpLemmas : List SimpLemma := []
+  /-- `attribute [match_pattern] f`: `f`'s parameters and its (constructor-shaped) body, so a
+  pattern `f p…` is read as the body with `p…` put for the parameters. A plain definition in
+  pattern position is refused, as in Lean; the attribute is the permission. -/
+  matchPats : List (Name × List Name × Syntax) := []
   /-- erase what is reachable from these globals, for the interpreter (supplied by the
   command elaborator) -/
   compileCode : List Name → Except String Code := fun _ => .error "tactics can't run here"
@@ -390,6 +394,16 @@ def bindQ (ctx : LocalCtx R) (x : Name) (ty : VTy R) (q : Option R) : LocalCtx R
   match q with
   | some r => if r != 0 && QRig.many? != some r then { c with linearLvls := ctx.lvl :: c.linearLvls } else c
   | none => c
+
+/-- Drop the newest `k` binders (the innermost ones: a telescope's last `k`). Their types
+are not used after this, and nothing older can mention them. -/
+def dropNewest (ctx : LocalCtx R) (k : Nat) : LocalCtx R :=
+  let l := ctx.lvl - k
+  { ctx with
+    env := ctx.env.drop k, names := ctx.names.drop k, types := ctx.types.drop k
+    bound := ctx.bound.drop k, lvl := l
+    erasedLvls := ctx.erasedLvls.filter (· < l)
+    linearLvls := ctx.linearLvls.filter (· < l) }
 
 def withInfo (ctx : LocalCtx R) (stx : Syntax) : LocalCtx R :=
   -- (11q) a macro's output keeps the range of the nearest syntax the user wrote

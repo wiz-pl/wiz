@@ -158,6 +158,29 @@ def group : Group where
           "field 'hits' is updated twice"
         failsLibs "import Prelude\ndef f (n : Nat) : Nat := { n with hits := 1 }"
           "structure update needs a value of a structure type" },
+    { name := "match_pattern: a definition in pattern position (Lean's `[match_pattern]`)", run := fun _ => do
+        -- `attribute [match_pattern] f` lets `f p…` be a pattern: `f`'s body with `p…` for
+        -- its parameters (`expandPattern`). Lean needs the same permission; a plain def in
+        -- a pattern is refused by both.
+        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "attribute [match_pattern] pairPat\ndef f (xs : List Nat) : Nat := match xs with\n" ++
+          "  | pairPat x y => x + y\n  | _ => 0\n#eval f [3, 4]\n#eval f [5, 6, 7]\n")
+          ["7", "0"]
+        okLibs ("import Prelude\ndef nilPat : List Nat := []\nattribute [match_pattern] nilPat\n" ++
+          "def g (xs : List Nat) : Nat := match xs with\n  | nilPat => 1\n  | _ => 0\n#eval g []\n#eval g [2]\n")
+          ["1", "0"]
+        -- the equation form (`def f … | p => …`) goes through the same pattern pass, and a
+        -- match_pattern can be nested inside a constructor pattern
+        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "attribute [match_pattern] pairPat\ndef k : List Nat → Nat\n  | pairPat x y => x * 10 + y\n  | _ => 0\n" ++
+          "#eval k [3, 4]\ndef nested (xs : List (List Nat)) : Nat := match xs with\n" ++
+          "  | List.cons (pairPat a b) _ => a + b\n  | _ => 0\n#eval nested [[5, 6]]\n")
+          ["34", "11"]
+        failsLibs "import Prelude\ndef add1 (n : Nat) : Nat := n + 1\nattribute [match_pattern] add1"
+          "cannot be used as a pattern: its body is not a constructor application"
+        failsLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+          "def f (xs : List Nat) : Nat := match xs with\n  | pairPat x y => x + y\n  | _ => 0")
+          "only constructors may be applied in patterns" },
     { name := "deriving DecidableEq: an enumeration and a single-constructor record", run := fun _ =>
         okLibs ("import Deriving\ninductive Status where\n  | pending\n  | completed\n  deriving DecidableEq\n" ++
           "#eval DecidableEq.decide Status.pending Status.pending\n" ++
@@ -233,6 +256,75 @@ def usesInferred (n : Nat) : Nat := inferred n
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["0 : Nat", "0 : Nat"]).pretty
           (repr (s.messages.toList.map (·.text))).pretty },
+    { name := "protected syntax: `import` cannot be taken by a `command` rule or kind", run := fun _ => do
+        -- The header is parsed before any module is loaded, so an importer must be readable
+        -- without already having elaborated its dependencies. A `command` rule that starts
+        -- with `import`, or one that names the `command.import` kind, would break that; the
+        -- mechanism is `ParserTables.protectedTokens`/`protectedKinds`, and `import` is its
+        -- first user (`Wiz/Parser/Builtin.lean`).
+        -- (`import` is also a RESERVED token, so a rule cannot even be written with it: the parser
+        -- rejects the word before `addSyntax` runs. The protected-KIND check is what a rule can
+        -- still try to take, and that is the assertion below.)
+        failsLib "import Prelude\nsyntax \"import\" ident : command\ndef t := 1" "is a keyword"
+        failsLib "import Prelude\nsyntax (name := import) \"foo\" : command\ndef t := 1" "is protected"
+        -- a rule that merely *mentions* the word elsewhere is not affected
+        ok ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
+    { name := "term_elab: `local attribute` is visible in its module and gone outside it", run := fun _ => do
+        -- Lean's `term_elab` extension is a `ScopedEnvExtension`, so a `local` registration is
+        -- visible only in the module that made it. Wiz refused `local` outright ("only a no-op
+        -- attribute can be `local`"), and `endModule` had no list to truncate.
+        let body : String := "def h : TermElab := fun stx => do\n" ++
+          "  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")"
+        let demo := "import Prelude\nsyntax \"τ\" : term\n" ++ body ++
+          "\nattribute [term_elab term.τ] h"
+        let loc := "import Prelude\nsyntax \"σ\" : term\n" ++ body ++
+          "\nlocal attribute [term_elab term.σ] h\ndef inside : Nat := σ"
+        let run (src : String) : IO (List String × List String) := do
+          let base ← Tests.libLoader
+          let ld := fun m => if m == "Demo" then some demo
+                             else if m == "Loc" then some loc else base m
+          let s := runFrontend (R := ZeroOneMany) src { loader := ld, trustedModule := Tests.libModule }
+          pure ((s.messages.filter (·.severity == .error)).map (·.render src) |>.toList,
+                (s.messages.filter (·.severity != .error)).map (·.text) |>.toList)
+        -- the registration is legal in its own module, and the term elaborates there
+        let (e1, i1) ← run "import Loc\n#eval inside"
+        unless e1.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e1}")
+        checkEq (repr i1).pretty (repr ["0"]).pretty
+        -- an importer keeps the syntax (`syntax` is not local) but not the registration
+        let (e2, _) ← run "import Loc\ndef after : Nat := σ"
+        unless e2.length == 1 do
+          throw (IO.userError s!"expected one error, got {e2.length}: {e2}")
+        unless (e2.head!.splitOn "the syntax term.σ has no meaning").length > 1 do
+          throw (IO.userError s!"wrong error: {e2.head!}")
+        -- contrast: a plain registration IS replayed by the importer, so the drop above is the
+        -- `local` and not the import mechanism
+        let (e3, i3) ← run "import Demo\ndef t : Nat := τ\n#eval t"
+        unless e3.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate e3}")
+        checkEq (repr i3).pretty (repr ["0"]).pretty },
+    { name := "term_elab: one kind holds a LIST of elaborators, newest first, and one may decline", run := fun _ => do
+        -- Lean's `termElabAttribute` is a `KeyedDeclsAttribute`: a list per node kind, and
+        -- `elabUsingElabFnsAux` tries them in order, restoring the state on `unsupportedSyntax`
+        -- only. Wiz kept ONE name per kind, so a second registration silently replaced the
+        -- first and there was no way to write a fallback.
+        let zero : String := "g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")"
+        let base : String := "import Prelude\nsyntax \"τ\" : term\nsyntax \"β\" : term\n" ++
+          "def old : TermElab := fun stx => do\n  " ++ zero ++ "\n" ++
+          "def fresh : TermElab := fun stx => do\n  TacticM.unsupportedSyntax \"fresh: not mine\"\n" ++
+          "def b1 : TermElab := fun stx => do\n  " ++ zero ++ "\n" ++
+          "def b2 : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n" ++
+          "  TacticM.assign g (Expr.const \"Bool.true\")"
+        -- (1) `old` survives the later registration for the SAME kind: with one slot per kind
+        -- it would be gone and `τ` unhandled. The declinature is what reaches it.
+        okLib (base ++ "\nattribute [term_elab term.τ] old\nattribute [term_elab term.τ] fresh\n" ++
+          "def t : Nat := τ\n#eval t") ["0"]
+        -- (2) the NEWEST registration is tried first: `b2` assigns a `Bool` where a `Nat` is
+        -- expected, so its failure is what the declaration reports
+        failsLib (base ++ "\nattribute [term_elab term.β] b1\nattribute [term_elab term.β] b2\n" ++
+          "def u : Nat := β") "type mismatch"
+        -- (3) a real failure is not a declinature: it stops the search rather than falling
+        -- through to `old` (which would have made `τ` elaborate), so the error is `b2`'s
+        failsLib (base ++ "\nattribute [term_elab term.τ] old\nattribute [term_elab term.τ] b2\n" ++
+          "def t : Nat := τ") "type mismatch" },
     { name := "term_elab: the handler's term is still checked against the expected type", run := fun _ =>
         failsLib ("import Prelude\nsyntax \"τ\" : term\n" ++
           "def tauElab : TermElab := fun stx => do\n  g ← TacticM.mainGoal;\n  TacticM.assign g (Expr.const \"Nat.zero\")\n" ++

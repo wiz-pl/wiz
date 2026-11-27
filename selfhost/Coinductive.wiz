@@ -1,0 +1,1122 @@
+namespace __root__
+-- **Coinductive types (A19/B4)**. A coinductive type is not an inductive one for the
+-- match compiler (`Globals.ind` must not find it), so its `IndInfo` lives under
+-- `coinductive T` (the trick `structFields` plays with `structure T`). Its one `Ctor`
+-- holds the observations, in order, `isRec` saying whether the observation is the type
+-- itself.
+def Globals.addCoind (gs : Globals) (T : String) (info : IndInfo) : Globals :=
+  Globals.addInd gs (String.append "coinductive " T) info
+def Globals.coind (gs : Globals) (T : String) : Option IndInfo :=
+  Globals.ind gs (String.append "coinductive " T)
+def Globals.ffi : Globals → List Foreign
+  | .mk _ _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ bt => ffi
+def Globals.addFFI (gs : Globals) (f : Foreign) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds (.cons f ffi) cls ins hs p d np o a st t s l simps0 bt
+def Globals.headers : Globals → List Header
+  | .mk _ _ _ _ _ _ hs _ _ _ _ _ _ _ _ _ _ bt => hs
+def Globals.addHeader (gs : Globals) (name text : String) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins (.cons (Header.mk name text) hs) p d np o a st t s l simps0 bt
+def headerGo (name : String) : List Header → Option String
+  | .nil => .none
+  | .cons e rest => match strEq e.name name with
+    | .true => .some e.text
+    | .false => headerGo name rest
+def Globals.header (gs : Globals) (name : String) : Option String :=
+  headerGo name (Globals.headers gs)
+def Globals.withHeaders (gs : Globals) (hs : List Header) : Globals := match gs with
+  | .mk all sc inds ffi cls ins _ p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt
+-- (A10) the classes by name
+def Globals.class (gs : Globals) (T : String) : Option ClassInfo := match gs with
+  | .mk _ _ _ _ cls _ _ _ _ _ _ _ _ _ _ _ _ bt => match StrMap.findD cls (Str.ofString T) .none with
+    | .some info => .some info
+    | .none => .none
+def Globals.addClass (gs : Globals) (T : String) (info : ClassInfo) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi (StrMap.insert cls (Str.ofString T) (.some info)) ins hs p d np o a st t s l simps0 bt
+-- (A11, D1) the deriver registered for a class (`deriving C` runs it), by class name:
+-- a built-in kind or a user declaration, never a bare name
+def Globals.deriver (gs : Globals) (C : String) : Option DeriverRef := match gs with
+  | .mk _ _ _ _ _ _ _ _ ders _ _ _ _ _ _ _ _ bt => match StrMap.findD ders (Str.ofString C) .none with
+    | .some f => .some f
+    | .none => .none
+def Globals.addDeriver (gs : Globals) (C : String) (r : DeriverRef) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls ins hs p (StrMap.insert d (Str.ofString C) (.some r)) np o a st t s l simps0 bt
+-- (A10) the instances, the latest first
+def Globals.insts : Globals → List InstInfo
+  | .mk _ _ _ _ _ ins _ _ _ _ _ _ _ _ _ _ _ bt => ins
+def Globals.addInst (gs : Globals) (i : InstInfo) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => .mk all sc inds ffi cls (.cons i ins) hs p d np o a st t s l simps0 bt
+-- (default_instance) `attribute [default_instance] f`: mark the instance `f`
+def markDefaultGo (n : String) : List InstInfo → List InstInfo
+  | .nil => .nil
+  | .cons (.mk c nm p o _) rest => match strEq nm n with
+    | .true => .cons (.mk c nm p o .true) rest
+    | .false => .cons (.mk c nm p o .false) (markDefaultGo n rest)
+-- (extension points) `attribute [simp] f`: the lemma set `simp` rewrites with
+def Globals.addSimp (gs : Globals) (n : String) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l sp bt =>
+    .mk all sc inds ffi cls ins hs p d np o a st t s l (.cons n sp) bt
+def Globals.markDefaultInst (gs : Globals) (n : String) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt =>
+    .mk all sc inds ffi cls (markDefaultGo n ins) hs p d np o a st t s l simps0 bt
+-- (A10) a global's parameter kinds replaced (a class's type former inserts its
+-- instance parameters at every use, as in Lean)
+def Globals.setMask (gs : Globals) (n : String) (m : List BKind) : Globals := match gs with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt => match Scope.lookup sc n with
+    | .none => gs
+    | .some i => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+      | .mk nm ps ty v iv _ ns => .mk (Array.set all (Array.size all - 1 - i) (.mk nm ps ty v iv m ns)) sc inds ffi cls ins hs p d np o a st t s l simps0 bt
+-- the instances of class `C`, the latest first
+def instsOf : String → List InstInfo → List InstInfo
+  | _, .nil => .nil
+  | C, .cons (.mk cls n p o d) rest => match strEq C cls with
+    | .true => .cons (.mk cls n p o d) (instsOf C rest)
+    | .false => instsOf C rest
+-- the global at index `i` (the latest is `0`): a constant, or its value inlined
+def globalTm (inline : Bool) (gs : Globals) (i : Nat) : Tm := match gs with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk n _ ty v iv _ _ => match inline with
+      | .true => iv
+      | .false => .const n .nil .nil v ty
+-- the universe parameters a global declares (none at all before U1 for every definition)
+def globalParams (gs : Globals) (i : Nat) : List String := match gs with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk _ ps _ _ _ _ _ => ps
+-- a global's own parameters as levels (`fun u => .lparam u`, for a polymorphic global
+-- used where no level syntax is available)
+def lparamLvls : List String → List Lvl
+  | .nil => .nil
+  | .cons p rest => .cons (.lparam p) (lparamLvls rest)
+-- the kernel name of a declaration by its source name (`Foreign` records these, and a
+-- term's constants carry them: stage 21n)
+def globalKeyOf (gs : Globals) (f : String) : String := match Scope.lookup (Globals.scope gs) f with
+  | .none => f
+  | .some i => match gs with
+    | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+      | .mk k _ _ _ _ _ _ => k
+-- (13t) the kernel name at index `i` (the latest is `0`)
+def globalNameOf (gs : Globals) (i : Nat) : String := match gs with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk k _ _ _ _ _ _ => k
+-- (13t) a string's length (`lib/Prelude.wiz` has no `String.length`)
+def lenChars : List Char → Nat
+  | .nil => 0
+  | .cons _ cs => 1 + lenChars cs
+def lenStr (s : String) : Nat := match s with
+  | .mk cs => lenChars cs
+-- (13t) `p` a prefix of `s`
+def startsWithS (p s : String) : Bool := match p with
+  | .mk ps => match s with
+    | .mk ss => match matchPrefix ps ss with
+      | .some _ => .true
+      | .none => .false
+-- (13t) whether a namespace has any (public) declaration `n.…`: what `open n` needs
+partial def nameHasPrefix (all : Array Global) (i : Nat) (p : String) : Bool := match i with
+  | .zero => .false
+  | .succ j => match Array.getD all j (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk n _ _ _ _ _ _ => Bool.or (startsWithS p n) (nameHasPrefix all j p)
+def Globals.hasDeclUnder (gs : Globals) (n : String) : Bool := match gs with
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => nameHasPrefix all (Array.size all) (n +++ ".")
+
+-- (13t) **Names in a namespace.** `x` as written denotes: a local binder, else (in
+-- `namespace Foo`) `Foo.x`, else the module's own `x`, else `M.x` for each `open M`; two
+-- *different* declarations are an error naming both (`ambiguous-name`), never a
+-- silent last-wins. A qualified name (`A.x`) is used as written, after the longest
+-- `open … as` alias maps its prefix (`Al.x` is `A.x`); inside a namespace, `B.x` that
+-- names nothing is also tried as `Foo.B.x`. This is the host's `Globals.resolveName`
+-- (`Wiz/Core/Term.lean`) over this frontend's scope.
+inductive NameRes where
+  | ok (i : Nat)
+  | privTo (mod name : String)
+  | missing
+  | ambiguous (names : List String)
+-- `dropL` is defined later in this file; `Cli.wiz` has a `dropChars` of its own (the
+-- compiler is one source, so the names must differ)
+def dropNChars : Nat → List Char → List Char
+  | .zero, cs => cs
+  | .succ _, .nil => .nil
+  | .succ k, .cons _ cs => dropNChars k cs
+-- (13v) a `String` with its first nine characters dropped (the `__root__.` escape)
+def drop9S (n : String) : String := match n with
+  | .mk cs => .mk (dropNChars 9 cs)
+def hasDotC : List Char → Bool
+  | .nil => .false
+  | .cons c cs => Bool.or (Nat.beq (Char.code c) 46) (hasDotC cs)
+def memIdx (x : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons y ys => Bool.or (Nat.beq x y) (memIdx x ys)
+def strLtChars : List Char → List Char → Bool
+  | .nil, .nil => .false
+  | .nil, _ => .true
+  | .cons _ _, .nil => .false
+  | .cons a as, .cons b bs => match Nat.lt (Char.code a) (Char.code b) with
+    | .true => .true
+    | .false => match Nat.beq (Char.code a) (Char.code b) with
+      | .true => strLtChars as bs
+      | .false => .false
+def strLtS (a b : String) : Bool := match a with
+  | .mk as => match b with
+    | .mk bs => strLtChars as bs
+def insertStr (x : String) : List String → List String
+  | .nil => .cons x .nil
+  | .cons y ys => match strLtS x y with
+    | .true => .cons x (.cons y ys)
+    | .false => .cons y (insertStr x ys)
+def sortStr : List String → List String
+  | .nil => .nil
+  | .cons x xs => insertStr x (sortStr xs)
+def joinCommaStrs : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => x +++ ", " +++ joinCommaStrs rest
+def quoteStr : List String → List String
+  | .nil => .nil
+  | .cons x rest => .cons ("'" +++ x +++ "'") (quoteStr rest)
+def ambiguousMsg (x : String) (names : List String) : String :=
+  "'" +++ x +++ "' is ambiguous: it refers to " +++ joinCommaStrs (quoteStr names)
+    +++ "; qualify it with a namespace"
+-- the longest `open … as` alias whose prefix matches `x`
+def aliasBest (x : String) : List NsAlias → Option NsAlias
+  | .nil => .none
+  | .cons (.mk a m) rest =>
+    let best := aliasBest x rest;
+    match Bool.and (startsWithS (a +++ ".") x) (match best with
+      | .none => .true
+      | .some (.mk b _) => Nat.lt (lenStr a) (lenStr b)) with
+    | .true => .some (.mk a m)
+    | .false => best
+def expandAliases (gs : Globals) (x : String) : String := match aliasBest x (Globals.aliases gs) with
+  | .none => x
+  | .some (.mk a m) => m +++ String.mk (dropNChars (lenStr a) (match x with | .mk cs => cs))
+def prefixOpens : List String → String → List String
+  | .nil, _ => .nil
+  | .cons m ms, x => .cons (m +++ "." +++ x) (prefixOpens ms x)
+-- the names an unqualified `x` may denote, in the host's order
+def nsCandidates (gs : Globals) (x : String) : List String :=
+  let p := Globals.nsPrefix gs;
+  let here : List String := match p with
+    | .mk cs => match cs with
+      | .nil => .nil
+      | _ => .cons (p +++ "." +++ x) .nil;
+  List.append here (.cons x (prefixOpens (Globals.opens gs) x))
+def candOf (sc : Scope) (acc : List Nat) (n : String) : List Nat := match lookupExact sc n with
+  | .ok i => match memIdx i acc with
+    | .true => acc
+    | .false => .cons i acc
+  | _ => acc
+partial def candsOf (sc : Scope) (acc : List Nat) : List String → List Nat
+  | .nil => acc
+  | .cons x xs => candsOf sc (candOf sc acc x) xs
+def nameOfIdx (gs : Globals) : List Nat → List String
+  | .nil => .nil
+  | .cons i is => .cons (privBase (globalNameOf gs i)) (nameOfIdx gs is)
+-- the scope-free name: a qualified one as written (after the longest alias), an
+-- unqualified one through the namespace/open candidates
+def resolvePlainRel (sc : Scope) (gs : Globals) (x : String) : NameRes := match x with
+  | .mk cs => match hasDotC cs with
+    | .true =>
+      let y := expandAliases gs x;
+      match lookupExact sc y with
+      | .ok i => .ok i
+      | .privTo m => .privTo m y
+      | .missing =>
+        let p := Globals.nsPrefix gs;
+        match p with
+        | .mk ps => match ps with
+          | .nil => .missing
+          | _ => (match lookupExact sc (p +++ "." +++ y) with
+            | .ok i => .ok i
+            | .privTo m => .privTo m (p +++ "." +++ y)
+            | .missing => .missing)
+    | .false => match candsOf sc .nil (nsCandidates gs x) with
+      | .nil => match lookupExact sc x with
+        -- the bare name is another module's private declaration: name the module (an
+        -- `open` cannot reach it, so a name found only through one is just unknown)
+        | .privTo m => .privTo m x
+        | _ => .missing
+      | .cons i .nil => .ok i
+      | found => .ambiguous (sortStr (nameOfIdx gs found))
+-- (13v) `__root__.x` is exactly the global `x`: no relative or alias fallback
+def resolvePlain (sc : Scope) (gs : Globals) (x : String) : NameRes :=
+  match startsWithS "__root__." x with
+  | .true => let y := drop9S x;
+    match lookupExact sc y with
+    | .ok i => .ok i
+    | .privTo m => .privTo m y
+    | .missing => .missing
+  | .false => resolvePlainRel sc gs x
+def resolveNameV (sc : Scope) (gs : Globals) (n : String) : NameRes :=
+  match indexOf (Scope.localNames sc) n 0 with
+  | .some i => .ok i
+  -- (13t) a helper this frontend generated keeps its `✝` in its name (`f✝s`, the
+  -- reordered structural parameter): its declaration is exactly that name, so it is
+  -- tried before the scope-free spelling; a macro's template is looked up stripped
+  | .none => match strEq n (stripScope n) with
+    | .false => match lookupExact sc n with
+      | .ok i => .ok i
+      | .privTo m => .privTo m n
+      | .missing => resolvePlain sc gs (stripScope n)
+    | .true => resolvePlain sc gs n
+
+-- close a scope-checked term: the variables beyond the `d` binders it is under are
+-- globals (each command is checked in the empty context, so usage vectors and lookups
+-- don't grow with the number of globals)
+def closeG (inline : Bool) (gs : Globals) : Nat → Tm → Tm
+  | d, .var i => match Nat.lt i d with
+    | .true => .var i
+    | .false => match inline with
+      | .true => globalTm .true gs (i - d)
+      -- (a polymorphic global is used at its own parameters: a field or a match's type
+      -- has no level syntax of its own)
+      | .false => let ps := globalParams gs (i - d); match globalTm .false gs (i - d) with
+        | .const n _ _ v ty => .const n ps (lparamLvls ps) v ty
+        | t => t
+  | d, .pi q i j a b => .pi q i j (closeG inline gs d a) (closeG inline gs (d + 1) b)
+  | d, .lam b => .lam (closeG inline gs (d + 1) b)
+  | d, .app f a => .app (closeG inline gs d f) (closeG inline gs d a)
+  | d, .letE ty v b => .letE (closeG inline gs d ty) (closeG inline gs d v) (closeG inline gs (d + 1) b)
+  | d, .ann t ty => .ann (closeG inline gs d t) (closeG inline gs d ty)
+  -- (21an) `A × B` is a `.sigma`, whose second component is under the pair's binder:
+  -- both sides are scope indices here (`elab` names a global by its index), so they must
+  -- be closed too — a field type like `String × Nat` was left with `var String` and
+  -- failed the kernel's check with "a variable out of scope"
+  | d, .sigma q i j a b => .sigma q i j (closeG inline gs d a) (closeG inline gs (d + 1) b)
+  -- (every other form `elab` produces is closed above; it builds no other `Tm`)
+  | _, t => t
+
+def tmsToList : Tms → List Tm
+  | .tnil => .nil
+  | .tcons t rest => .cons t (tmsToList rest)
+
+def mapL {A B : Type} (f : A → B) : List A → List B
+  | .nil => .nil
+  | .cons x xs => .cons (f x) (mapL f xs)
+
+-- (U2b) whether each field of a constructor's description is a lifted one (`darg` at a
+-- `ULift`, or an infinitary field at a lifted domain): `FieldLift`/`descFieldLifts`
+def descLifts : Tm → List Bool
+  | .lam D => descLifts D
+  | .darg _ S D => .cons (match S with
+      | .ulift _ _ _ => .true
+      | _ => .false) (descLifts D)
+  | .drec _ _ D => .cons .false (descLifts D)
+  | .dhrec _ H _ D => .cons (match H with
+      | .ulift _ _ _ => .true
+      | _ => .false) (descLifts D)
+  | _ => .nil
+
+-- (U2b) the lifted fields of every constructor, from the data type's description
+-- (`darg tag (lam (ecase … D₁ … Dₙ))`)
+def descLiftsAll (D : Tm) : List (List Bool) := match D with
+  | .darg _ _ (.lam (.ecase _ _ ds)) => mapL (fun d => descLifts d) (tmsToList ds)
+  | _ => .nil
+
+-- (D6) the position of the failing **term**. An error message carries the offset of the
+-- term that failed as a trailing `"\x01<offset>"` mark: the term-level entry points
+-- (`inferT`/`checkT`) add the current syntax node's start when the message has none yet,
+-- so the innermost failing node wins (a wrapper keeps the mark it was given). The mark is
+-- internal: `atLine` turns it into the command line's `@OFFSET` and strips it, so no
+-- output ever carries one. (A message without a mark keeps the command's start: the
+-- failing position is not always known — a binder's type, a lookup before a term exists.)
+def errDigit (c : Char) : Bool := Bool.and (Nat.lt 47 (Char.code c)) (Nat.lt (Char.code c) 58)
+def errDigits : List Char → Nat → Nat
+  | .nil, acc => acc
+  | .cons c cs, acc => errDigits cs (Nat.add (Nat.mul acc 10) (Nat.sub (Char.code c) 48))
+-- scan the message backwards: the digits, then `\x01`, then the message
+def errMarkScan : List Char → List Char → Option (Nat × String)
+  | .nil, _ => .none
+  | .cons c cs, ds => match errDigit c with
+    | .true => errMarkScan cs (.cons c ds)
+    | .false => match Nat.beq (Char.code c) 1 with
+      | .true => match ds with
+        | .nil => .none
+        | .cons _ _ => .some (errDigits ds 0, String.mk (List.reverseOf cs .nil))
+      | .false => .none
+def errSplit (m : String) : Option (Nat × String) := match m with
+  | .mk cs => errMarkScan (List.reverseOf cs .nil) .nil
+def errMark (p : Nat) (m : String) : String :=
+  String.append m (String.append "\x01" (Nat.toString p))
+-- the innermost placement wins: a message that already names a position keeps it
+def errMarkIf (sp : Option SpT) (m : String) : String := match errSplit m with
+  | .some _ => m
+  | .none => match sp with
+    | .some t => errMark (SpT.start t) m
+    | .none => m
+-- attach a span's start when it is known (a command-level failure: a declared name)
+def errMarkAt (sp : Option SpT) (m : String) : String := errMarkIf sp m
+
+-- the output of a command, and the globals after it
+inductive Step where
+  | mk (out : String) (gs : Globals)
+
+-- Names are unique: the kernel compares two glued constants by their names
+-- (`convHead`, `tmEq`, `headSame` in Kernel.wiz), and a constant carries its value, so a
+-- second declaration of a name would be identified with the first wherever both stay
+-- folded (`def T := Nat; def a : Box T := …; def T := Empty; def c : Box T := a`).
+-- Checked in one place, for every command (`stepCommand`): none of the globals a command
+-- added may be in scope before it, or twice among them. One exception: a partial
+-- definition's signature (an axiom) is followed, once, by its body under the same name.
+def Globals.all : Globals → Array Global
+  | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => all
+inductive Seen where
+  | mk (name : String) (axiomOnly : Bool)
+def isAxiomTm : Tm → Bool
+  | .axiomC _ _ => .true
+  | _ => .false
+-- `.none`: a first occurrence; else whether the name was seen as an axiom only
+def seenAs : List Seen → String → Option Bool
+  | .nil, _ => .none
+  | .cons (.mk n ax) rest, x => match strEq n x with
+    | .true => .some ax
+    | .false => seenAs rest x
+-- the first name declared twice among the globals `i, i + 1, …` (`fuel` of them).
+-- Kernel names are compared (so two modules' private `x`s are different names), and a
+-- source name may be declared only once per module (`Scope.declaredIn`: a private `x`
+-- and a public `x` in the same module clash, as in the Lean frontend); other modules'
+-- declarations of the name do not count.
+def dupFrom (old : Scope) (all : Array Global) : Nat → Nat → List Seen → Option String
+  | .zero, _, _ => .none
+  | .succ fuel, i, seen => match Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk x _ _ v _ _ _ =>
+      let base := privBase x;
+      let owner := match privMod x with
+        | .some m => m
+        | .none => Scope.cur old;
+      match Scope.find old x with
+      | .some _ => .some base
+      | .none => match Scope.declaredIn old owner base with
+        | .true => .some base
+        | .false => match seenAs seen x with
+          | .none => dupFrom old all fuel (i + 1) (.cons (.mk x (isAxiomTm v)) seen)
+          | .some ax => match Bool.and ax (Bool.not (isAxiomTm v)) with
+            | .true => dupFrom old all fuel (i + 1) (.cons (.mk x .false) seen)
+            | .false => .some base
+def newDuplicate (gs gs' : Globals) : Option String :=
+  let n := Array.size (Globals.all gs);
+  dupFrom (Globals.scope gs) (Globals.all gs') (Array.size (Globals.all gs') - n) n .nil
+
+def errStep (gs : Globals) (m : String) : Step := .mk (String.append "error: " m) gs
+
+
+-- Inductive types (stage 16a): `inductive T where | c (x : A) (y : T) …`, without
+-- parameters or indices, in `Type`. `T` is the constant `μ D tt` for the description
+--   D := darg ω (Enum k) (fun t => ecase t [D₁, …, Dₖ])
+-- and each constructor `T.c` the constant `fun fields => con (tag, fields…, tt, tt)`.
+
+-- a binder of a telescope (a constructor's field, a parameter): its name, its quantity
+-- (the default filled in: ω explicit, 0 implicit; 21x), its binder kind (explicit,
+-- implicit `{…}` or instance `[…]`; 22a), and its type
+inductive Field where
+  | mk (name : String) (q : Q) (kind : BKind) (ty : Syntax)
+-- the kinds of a constructor's parameters (all implicit)
+def impls : Nat → List BKind
+  | .zero => .nil
+  | .succ k => .cons .impl (impls k)
+-- a field's binder kind, as the constructor's implicit-argument mask (an instance field
+-- is resolved, an implicit one inserted, an explicit one written)
+def fieldKind (b : Syntax) : BKind := match isImplicitB b with
+  | .true => .impl
+  | .false => match isInstB b with
+    | .true => .inst
+    | .false => .dflt
+def fieldKinds : List Field → List BKind
+  | .nil => .nil
+  | .cons (.mk _ _ k _) rest => .cons k (fieldKinds rest)
+-- which parameters are implicit (`{x : A}`) or instance (`[i : C A]`), one per name
+def paramMask : List Syntax → List BKind
+  | .nil => .nil
+  | .cons b bs =>
+    let n := List.length (binderNames b);
+    List.append (match strEq (kindOf b) "binder.implicit" with
+      | .true => implKinds n
+      | .false => match isInstB b with
+        | .true => instKinds n
+        | .false => dfltKinds n) (paramMask bs)
+-- the names a list of binders introduces, in order (A9: named arguments)
+def binderParamNames : List Syntax → List String
+  | .nil => .nil
+  | .cons b bs => List.append (binderNames b) (binderParamNames bs)
+-- (A9) the names a type's leading Π binders introduce: a declaration may write its
+-- parameters in its type (`axiom f : {A : Type} → …`, `extern … : {A : Type} → …`)
+partial def typeBinderNames : Syntax → List String
+  | s => match strEq (kindOf s) "term.depArrow" with
+    | .true => List.append (binderNames (kid s 0)) (typeBinderNames (kid s 2))
+    | .false => match strEq (kindOf s) "term.arrow" with
+      | .true => .cons "_" (typeBinderNames (kid s 2))
+      | .false => .nil
+-- the kinds of a type's leading Π binders (as `paramMask`): a declaration may write
+-- its parameters in its type (`axiom f : {A : Type} → …`, `extern … : {A : Type} → …`),
+-- and its implicit arguments are inserted at the uses from this mask
+def binderKindOf (b : Syntax) : BKind := match strEq (kindOf b) "binder.implicit" with
+  | .true => .impl
+  | .false => match isInstB b with
+    | .true => .inst
+    | .false => .dflt
+def kindN (k : BKind) : Nat → List BKind
+  | .zero => .nil
+  | .succ n => .cons k (kindN k n)
+partial def typeBinderMask : Syntax → List BKind
+  | s => match strEq (kindOf s) "term.depArrow" with
+    | .true => List.append (kindN (binderKindOf (kid s 0)) (List.length (binderNames (kid s 0)))) (typeBinderMask (kid s 2))
+    | .false => match strEq (kindOf s) "term.arrow" with
+      | .true => .cons .dflt (typeBinderMask (kid s 2))
+      | .false => .nil
+-- a declaration's parameter kinds: its written binders, else its type's Π binders
+def declParamMask (d : Syntax) : List BKind := match paramMask (kids (kid d 3)) with
+  | .nil => match kids (kid d 4) with
+    | .cons _ (.cons ty _) => typeBinderMask ty
+    | _ => .nil
+  | m => m
+-- a declaration's parameter names: its written binders, else its type's Π binders
+def declParamNames (d : Syntax) : List String := match binderParamNames (kids (kid d 3)) with
+  | .nil => match kids (kid d 4) with
+    | .cons _ (.cons ty _) => typeBinderNames ty
+    | _ => .nil
+  | ns => ns
+
+def fieldsNamed (q : Q) (kind : BKind) (ty : Syntax) : List String → List Field
+  | .nil => .nil
+  | .cons x xs => .cons (.mk x q kind ty) (fieldsNamed q kind ty xs)
+def fieldsOf : List Syntax → List Field
+  | .nil => .nil
+  | .cons b bs => match binderType b with
+    | .none => fieldsOf bs
+    -- (a bad quantity is an error before: `ctorQtyErr`)
+    | .some ty => List.append (fieldsNamed (match binderQ b with
+        | .some q => q
+        | .none => .qw) (fieldKind b) ty (binderNames b)) (fieldsOf bs)
+-- map every term position of a term: `f k c` is the child under `k` more binders
+def tmsMapWith (f : Nat → Tm → Tm) : Tms → Tms
+  | .tnil => .tnil
+  | .tcons t rest => .tcons (f 0 t) (tmsMapWith f rest)
+-- (the tactic engine traverses arbitrary goal types: `shiftTm`, `abstractOcc` and
+-- `instAt` all use one traversal, so a constructor added to `Tm` has one place to go)
+def tmMapChildren (f : Nat → Tm → Tm) (t : Tm) : Tm := match t with
+  | .pi q i j a b => .pi q i j (f 0 a) (f 1 b)
+  | .lam b => .lam (f 1 b)
+  | .app g a => .app (f 0 g) (f 0 a)
+  | .letE ty v b => .letE (f 0 ty) (f 0 v) (f 1 b)
+  | .ann x ty => .ann (f 0 x) (f 0 ty)
+  | .letq q ty v b => .letq q (f 0 ty) (f 0 v) (f 1 b)
+  | .sigma q i j a b => .sigma q i j (f 0 a) (f 1 b)
+  | .sigmaQ q i j a b => .sigmaQ (f 0 q) i j (f 0 a) (f 1 b)
+  | .pair a b => .pair (f 0 a) (f 0 b)
+  | .fst x => .fst (f 0 x)
+  | .snd x => .snd (f 0 x)
+  | .exfalso m x => .exfalso (f 0 m) (f 0 x)
+  | .letUnit u b => .letUnit (f 0 u) (f 0 b)
+  | .split q s m b => .split q (f 0 s) (f 1 m) (f 2 b)
+  | .ecase m sc bs => .ecase (f 1 m) (f 0 sc) (tmsMapWith f bs)
+  | .eq a b c => .eq (f 0 a) (f 0 b) (f 0 c)
+  | .eqTy a b => .eqTy (f 0 a) (f 0 b)
+  | .eqRefl a b => .eqRefl (f 0 a) (f 0 b)
+  | .tyRefl a => .tyRefl (f 0 a)
+  | .coe a b e x => .coe (f 0 a) (f 0 b) (f 0 e) (f 0 x)
+  | .subst a b p q c e => .subst (f 0 a) (f 0 b) (f 0 p) (f 0 q) (f 0 c) (f 0 e)
+  | .descr l i => .descr l (f 0 i)
+  | .dret i => .dret (f 0 i)
+  | .darg q s d => .darg q (f 0 s) (f 0 d)
+  | .drec q j d => .drec q (f 0 j) (f 0 d)
+  | .dhrec q h j d => .dhrec q (f 0 h) (f 0 j) (f 0 d)
+  | .delim v p r a b c d => .delim v (f 0 p) (f 0 r) (f 0 a) (f 0 b) (f 0 c) (f 0 d)
+  | .mu l i d j => .mu l (f 0 i) (f 0 d) (f 0 j)
+  | .con x => .con (f 0 x)
+  | .szSuc s => .szSuc (f 0 s)
+  | .sizeLt s => .sizeLt (f 0 s)
+  | .mus l i d j s => .mus l (f 0 i) (f 0 d) (f 0 j) (f 0 s)
+  | .nu l i d j s => .nu l (f 0 i) (f 0 d) (f 0 j) (f 0 s)
+  | .out x => .out (f 0 x)
+  | .cocon x => .cocon (f 0 x)
+  | .sfix l i d v p fn s j x => .sfix l (f 0 i) (f 0 d) v (f 0 p) (f 0 fn) (f 0 s) (f 0 j) (f 0 x)
+  | .scase l q i d v p m s j x => .scase l q (f 0 i) (f 0 d) v (f 0 p) (f 0 m) (f 0 s) (f 0 j) (f 0 x)
+  | .scofix l i d a fn s j x => .scofix l (f 0 i) (f 0 d) (f 0 a) (f 0 fn) (f 0 s) (f 0 j) (f 0 x)
+  | .coit l i d s st j x => .coit l (f 0 i) (f 0 d) (f 0 s) (f 0 st) (f 0 j) (f 0 x)
+  | .ind l i d v p m j x => .ind l (f 0 i) (f 0 d) v (f 0 p) (f 0 m) (f 0 j) (f 0 x)
+  | .ulift k l a => .ulift k l (f 0 a)
+  | .up a => .up (f 0 a)
+  | .down a => .down (f 0 a)
+  | .prf l x => .prf l (f 0 x)
+  | t => t
+-- shift the variables from `c` on of a scope-checked term by `k`
+partial def shiftTm (k : Nat) (c : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i c with
+    | .true => .var i
+    | .false => .var (i + k)
+  | t => tmMapChildren (fun inc child => shiftTm k (c + inc) child) t
+-- `t` with the occurrences of `a` replaced by the variable `depth` (the other variables
+-- making room for it): `usesVar depth` on the result says whether there was one. This is
+-- the syntactic occurrence test `rw` uses (host `abstractOcc`).
+partial def abstractOcc (a : Tm) (t : Tm) (depth : Nat) : Tm :=
+  match tmEq t (shiftTm depth 0 a) with
+  | .true => .var depth
+  | .false => match t with
+    | .var i => .var (match Nat.lt i depth with
+        | .true => i
+        | .false => i + 1)
+    | t => tmMapChildren (fun inc child => abstractOcc a child (depth + inc)) t
+-- instantiate the variable `depth` of `t` with `arg` (the variable itself: `instAt arg 0`)
+partial def instAt (arg : Tm) (d : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.beq i d with
+    | .true => shiftTm d 0 arg
+    | .false => match Nat.lt d i with
+      | .true => .var (i - 1)
+      | .false => .var i
+  | t => tmMapChildren (fun inc child => instAt arg (d + inc) child) t
+def substNthTm : List Tm → Nat → Option Tm
+  | .nil, _ => .none
+  | .cons t rest, n => match n with
+    | .zero => .some t
+    | .succ k => substNthTm rest k
+-- substitute the first `k` variables of `t` (at depth `k`) with `args`, whose index `i`
+-- is the value of variable `i`; the result is at the depth the arguments are (`d` binders
+-- crossed). A metavariable made in a context that later grew a `let` is applied to the
+-- let's value, not to its variable; `zonk` needs this, not just a shift.
+partial def substArgs (args : List Tm) (d : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i d with
+    | .true => .var i
+    | .false => match substNthTm args (i - d) with
+      | .some a => shiftTm d 0 a
+      | .none => .var (i - d)
+  | t => tmMapChildren (fun inc child => substArgs args (d + inc) child) t
+-- (the tactic engine) the children of a term with the binder increments `tmMapChildren`
+-- maps them at, and the inverse: a node rebuilt from a list of (mapped) children. One
+-- arm per composite constructor, as `tmMapChildren` has — a constructor added there goes
+-- here too (the rewriter's scan and occurrence selection need the list form).
+def tmsKidsI (inc : Nat) : Tms → List (Nat × Tm)
+  | .tnil => .nil
+  | .tcons t rest => .cons (inc, t) (tmsKidsI inc rest)
+def tmKidsI (t : Tm) : List (Nat × Tm) := match t with
+  | .pi q i j a b => .cons (0, a) (.cons (1, b) (.nil))
+  | .lam b => .cons (1, b) (.nil)
+  | .app g a => .cons (0, g) (.cons (0, a) (.nil))
+  | .letE ty v b => .cons (0, ty) (.cons (0, v) (.cons (1, b) (.nil)))
+  | .ann x ty => .cons (0, x) (.cons (0, ty) (.nil))
+  | .letq q ty v b => .cons (0, ty) (.cons (0, v) (.cons (1, b) (.nil)))
+  | .sigma q i j a b => .cons (0, a) (.cons (1, b) (.nil))
+  | .sigmaQ q i j a b => .cons (0, q) (.cons (0, a) (.cons (1, b) (.nil)))
+  | .pair a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .fst x => .cons (0, x) (.nil)
+  | .snd x => .cons (0, x) (.nil)
+  | .exfalso m x => .cons (0, m) (.cons (0, x) (.nil))
+  | .letUnit u b => .cons (0, u) (.cons (0, b) (.nil))
+  | .split q s m b => .cons (0, s) (.cons (1, m) (.cons (2, b) (.nil)))
+  | .ecase m sc bs => .cons (1, m) (.cons (0, sc) ((tmsKidsI 0 bs)))
+  | .eq a b c => .cons (0, a) (.cons (0, b) (.cons (0, c) (.nil)))
+  | .eqTy a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .eqRefl a b => .cons (0, a) (.cons (0, b) (.nil))
+  | .tyRefl a => .cons (0, a) (.nil)
+  | .coe a b e x => .cons (0, a) (.cons (0, b) (.cons (0, e) (.cons (0, x) (.nil))))
+  | .subst a b p q c e => .cons (0, a) (.cons (0, b) (.cons (0, p) (.cons (0, q) (.cons (0, c) (.cons (0, e) (.nil))))))
+  | .descr l i => .cons (0, i) (.nil)
+  | .dret i => .cons (0, i) (.nil)
+  | .darg q s d => .cons (0, s) (.cons (0, d) (.nil))
+  | .drec q j d => .cons (0, j) (.cons (0, d) (.nil))
+  | .dhrec q h j d => .cons (0, h) (.cons (0, j) (.cons (0, d) (.nil)))
+  | .delim v p r a b c d => .cons (0, p) (.cons (0, r) (.cons (0, a) (.cons (0, b) (.cons (0, c) (.cons (0, d) (.nil))))))
+  | .mu l i d j => .cons (0, i) (.cons (0, d) (.cons (0, j) (.nil)))
+  | .con x => .cons (0, x) (.nil)
+  | .szSuc s => .cons (0, s) (.nil)
+  | .sizeLt s => .cons (0, s) (.nil)
+  | .mus l i d j s => .cons (0, i) (.cons (0, d) (.cons (0, j) (.cons (0, s) (.nil))))
+  | .nu l i d j s => .cons (0, i) (.cons (0, d) (.cons (0, j) (.cons (0, s) (.nil))))
+  | .out x => .cons (0, x) (.nil)
+  | .cocon x => .cons (0, x) (.nil)
+  | .sfix l i d v p fn s j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, fn) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .scase l q i d v p m s j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, m) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .scofix l i d a fn s j x => .cons (0, i) (.cons (0, d) (.cons (0, a) (.cons (0, fn) (.cons (0, s) (.cons (0, j) (.cons (0, x) (.nil)))))))
+  | .coit l i d s st j x => .cons (0, i) (.cons (0, d) (.cons (0, s) (.cons (0, st) (.cons (0, j) (.cons (0, x) (.nil))))))
+  | .ind l i d v p m j x => .cons (0, i) (.cons (0, d) (.cons (0, p) (.cons (0, m) (.cons (0, j) (.cons (0, x) (.nil))))))
+  | .ulift k l a => .cons (0, a) (.nil)
+  | .up a => .cons (0, a) (.nil)
+  | .down a => .cons (0, a) (.nil)
+  | .prf l x => .cons (0, x) (.nil)
+  | _ => .nil
+def tmsOfList : List Tm → Tms
+  | .nil => .tnil
+  | .cons t rest => .tcons t (tmsOfList rest)
+def tmOfKidsI (t : Tm) (ks : List Tm) : Tm := match t with
+  | .pi q i j a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .pi q i j (k0) (k1)
+      | _ => t
+    | _ => t
+  | .lam b => match ks with
+    | .cons k0 rest0 => .lam (k0)
+    | _ => t
+  | .app g a => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .app (k0) (k1)
+      | _ => t
+    | _ => t
+  | .letE ty v b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .letE (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .ann x ty => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .ann (k0) (k1)
+      | _ => t
+    | _ => t
+  | .letq q ty v b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .letq q (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .sigma q i j a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .sigma q i j (k0) (k1)
+      | _ => t
+    | _ => t
+  | .sigmaQ q i j a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .sigmaQ (k0) i j (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .pair a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .pair (k0) (k1)
+      | _ => t
+    | _ => t
+  | .fst x => match ks with
+    | .cons k0 rest0 => .fst (k0)
+    | _ => t
+  | .snd x => match ks with
+    | .cons k0 rest0 => .snd (k0)
+    | _ => t
+  | .exfalso m x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .exfalso (k0) (k1)
+      | _ => t
+    | _ => t
+  | .letUnit u b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .letUnit (k0) (k1)
+      | _ => t
+    | _ => t
+  | .split q s m b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .split q (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .ecase m sc bs => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .ecase (k0) (k1) (tmsOfList rest1)
+      | _ => t
+    | _ => t
+  | .eq a b c => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .eq (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .eqTy a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .eqTy (k0) (k1)
+      | _ => t
+    | _ => t
+  | .eqRefl a b => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .eqRefl (k0) (k1)
+      | _ => t
+    | _ => t
+  | .tyRefl a => match ks with
+    | .cons k0 rest0 => .tyRefl (k0)
+    | _ => t
+  | .coe a b e x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => .coe (k0) (k1) (k2) (k3)
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .subst a b p q c e => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => .subst (k0) (k1) (k2) (k3) (k4) (k5)
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .descr l i => match ks with
+    | .cons k0 rest0 => .descr l (k0)
+    | _ => t
+  | .dret i => match ks with
+    | .cons k0 rest0 => .dret (k0)
+    | _ => t
+  | .darg q s d => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .darg q (k0) (k1)
+      | _ => t
+    | _ => t
+  | .drec q j d => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => .drec q (k0) (k1)
+      | _ => t
+    | _ => t
+  | .dhrec q h j d => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .dhrec q (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .delim v p r a b c d => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => .delim v (k0) (k1) (k2) (k3) (k4) (k5)
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .mu l i d j => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => .mu l (k0) (k1) (k2)
+        | _ => t
+      | _ => t
+    | _ => t
+  | .con x => match ks with
+    | .cons k0 rest0 => .con (k0)
+    | _ => t
+  | .szSuc s => match ks with
+    | .cons k0 rest0 => .szSuc (k0)
+    | _ => t
+  | .sizeLt s => match ks with
+    | .cons k0 rest0 => .sizeLt (k0)
+    | _ => t
+  | .mus l i d j s => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => .mus l (k0) (k1) (k2) (k3)
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .nu l i d j s => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => .nu l (k0) (k1) (k2) (k3)
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .out x => match ks with
+    | .cons k0 rest0 => .out (k0)
+    | _ => t
+  | .cocon x => match ks with
+    | .cons k0 rest0 => .cocon (k0)
+    | _ => t
+  | .sfix l i d v p fn s j x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => match rest5 with
+                | .cons k6 rest6 => .sfix l (k0) (k1) v (k2) (k3) (k4) (k5) (k6)
+                | _ => t
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .scase l q i d v p m s j x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => match rest5 with
+                | .cons k6 rest6 => .scase l q (k0) (k1) v (k2) (k3) (k4) (k5) (k6)
+                | _ => t
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .scofix l i d a fn s j x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => match rest5 with
+                | .cons k6 rest6 => .scofix l (k0) (k1) (k2) (k3) (k4) (k5) (k6)
+                | _ => t
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .coit l i d s st j x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => .coit l (k0) (k1) (k2) (k3) (k4) (k5)
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .ind l i d v p m j x => match ks with
+    | .cons k0 rest0 => match rest0 with
+      | .cons k1 rest1 => match rest1 with
+        | .cons k2 rest2 => match rest2 with
+          | .cons k3 rest3 => match rest3 with
+            | .cons k4 rest4 => match rest4 with
+              | .cons k5 rest5 => .ind l (k0) (k1) v (k2) (k3) (k4) (k5)
+              | _ => t
+            | _ => t
+          | _ => t
+        | _ => t
+      | _ => t
+    | _ => t
+  | .ulift k l a => match ks with
+    | .cons k0 rest0 => .ulift k l (k0)
+    | _ => t
+  | .up a => match ks with
+    | .cons k0 rest0 => .up (k0)
+    | _ => t
+  | .down a => match ks with
+    | .cons k0 rest0 => .down (k0)
+    | _ => t
+  | .prf l x => match ks with
+    | .cons k0 rest0 => .prf l (k0)
+    | _ => t
+  | _ => t
+
+-- `t` with the occurrences of `a` replaced by `var depth` — every one, or the `n`th in
+-- pre-order (`abstractOcc` is the `none` case; this is the host's `abstractOccAt`, the
+-- occurrence selection `rewriteAt` transports with). The state is (was one replaced,
+-- occurrences so far).
+mutual
+def abstractOccAt (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
+    (acc : Bool × Nat) : Tm × (Bool × Nat) :=
+  match acc with
+  | (found, i) => match tmEq t (shiftTm depth 0 a) with
+    | .true => match occ with
+      | .none => (.var depth, (.true, i + 1))
+      | .some n => match Nat.beq i n with
+        | .true => (.var depth, (.true, i + 1))
+        | .false => abstractOccKids a occ depth t (found, i + 1)
+    | .false => abstractOccKids a occ depth t acc
+def abstractOccKids (a : Tm) (occ : Option Nat) (depth : Nat) (t : Tm)
+    (acc : Bool × Nat) : Tm × (Bool × Nat) := match t with
+  | .var j => (.var (match Nat.lt j depth with
+      | .true => j
+      | .false => j + 1), acc)
+  | t => match abstractOccList a occ depth (tmKidsI t) acc with
+    -- the children mapped, the node rebuilt (the kids' order is `tmOfKidsI`'s)
+    | (ks, acc2) => (tmOfKidsI t ks, acc2)
+def abstractOccList (a : Tm) (occ : Option Nat) (depth : Nat) : List (Nat × Tm) → (Bool × Nat) → List Tm × (Bool × Nat)
+  | .nil, acc => (.nil, acc)
+  | .cons (inc, c) rest, acc => match abstractOccAt a occ (depth + inc) c acc with
+    | (c', acc1) => match abstractOccList a occ depth rest acc1 with
+      | (cs, acc2) => (.cons c' cs, acc2)
+end
+-- the whole term at depth 0; the Bool says whether an occurrence was replaced
+def abstractOccAtT (a : Tm) (occ : Option Nat) (t : Tm) : Tm × Bool :=
+  match abstractOccAt a occ 0 t (.false, 0) with
+  | (t', (found, _)) => (t', found)
+
+-- `t` with every variable `≥ cut` moved down by `k` (`strengthenN`'s shifting)
+partial def lowerCut (k : Nat) (c : Nat) (t : Tm) : Tm := match t with
+  | .var i => match Nat.lt i c with
+    | .true => .var i
+    | .false => .var (i - k)
+  | t => tmMapChildren (fun inc ch => lowerCut k (c + inc) ch) t
+-- does `t` mention any of the `n` innermost variables? (`usesVar` is conservative: a
+-- form it does not list counts as mentioning them)
+def noVarBelow (n : Nat) (t : Tm) : Bool := match n with
+  | .zero => .true
+  | .succ m => match usesVar m t with
+    | .true => .false
+    | .false => noVarBelow m t
+-- `t` strengthened by dropping its `n` innermost bound variables, if it does not mention
+-- them (a subterm under a binder that a match in the goal's context can name)
+def strengthenN (n : Nat) (t : Tm) : Option Tm := match noVarBelow n t with
+  | .true => .some (lowerCut n 0 t)
+  | .false => .none
+
+
+inductive TmsR where
+  | ok (ts : Tms)
+  | err (msg : String)
+-- the normal form of a term under `d` binders (to reduce applied templates: the kernel
+-- can't infer the type of a λ applied to arguments)
+def freshEnv : Nat → Env
+  | .zero => .nil
+  | .succ k => .cons (fresh k) (freshEnv k)
+def nfAt (d : Nat) (t : Tm) : Tm := quote d (eval (freshEnv d) t)
+-- (U2b) replace the innermost variable (0) by `down 0`, in a term with `n` free
+-- variables: the body of a lifted description field, whose dependencies were elaborated
+-- at the field's own type (`FieldLift`/`downVar0` in `Inductive.lean`)
+def downVar0 (n : Nat) (D : Tm) : Tm :=
+  quote n (eval (.cons (vdown (fresh (n - 1))) (freshEnv (n - 1))) D)
+def identOf (s : Syntax) : String := match strEq (kindOf s) "term.ident" with
+  | .true => match kid s 0 with
+    | .ident n => n
+    | _ => "_"
+  | .false => "_"
+def bindAll : Scope → List String → Scope
+  | sc, .nil => sc
+  | sc, .cons x xs => bindAll (Scope.bind sc x) xs
+def argsAre : List Syntax → List String → Bool
+  | .nil, .nil => .true
+  | .cons a as, .cons p ps => Bool.and (strEq (identOf a) p) (argsAre as ps)
+  | _, _ => .false
+-- a recursive field's type is `T` applied to the parameters `ps` (and, for an indexed
+-- type, an index: `isRecField` gives it)
+inductive RecF where
+  | no
+  | yes (idx : Option Syntax)
+def lastS : List Syntax → Syntax
+  | .nil => .missing
+  | .cons s rest => match rest with
+    | .nil => s
+    | .cons _ _ => lastS rest
+def argsPrefix : List Syntax → List String → Bool
+  | _, .nil => .true
+  | .cons a as, .cons p ps => Bool.and (strEq (identOf a) p) (argsPrefix as ps)
+  | .nil, .cons _ _ => .false
+def recField (T : String) (ps : List String) (nidx : Nat) (ty : Syntax) : RecF := match strEq (kindOf ty) "term.ident" with
+  | .true => match Bool.and (strEq (identOf ty) T) (Bool.and (argsAre .nil ps) (Nat.beq nidx 0)) with
+    | .true => .yes .none
+    | .false => .no
+  | .false => match strEq (kindOf ty) "term.app" with
+    | .true =>
+      let as := kids (kid ty 1);
+      match Bool.and (strEq (identOf (kid ty 0)) T) (Bool.and (argsPrefix as ps) (Nat.beq (List.length as) (List.length ps + nidx))) with
+      | .true => .yes (match nidx with
+        | .zero => .none
+        | .succ _ => .some (lastS as))
+      | .false => .no
+    | .false => .no
+def isRecField (T : String) (ps : List String) (ty : Syntax) : Bool := match recField T ps 0 ty with
+  | .yes _ => .true
+  | .no => .false
+-- (19e, F48) An **infinitary** recursive field of a plain `inductive`: its type is a
+-- function into `T` itself, `(h : H) → T ps i` (or `H → T ps i`), the shape Lean's
+-- `Desc.hrec` encodes (`lib/Prelude.wiz`'s `Tac.getInductive (k : Option IndView → Tac)`
+-- is one). The value is the domain, the binders the recursive occurrence's index lives
+-- under, and that index (`none` for a type without indices). `H` may not mention `T`
+-- (positivity, as for a recursive field's arguments).
+inductive HRecF where
+  | yes (H : Syntax) (binds : List String) (idx : Option Syntax)
+  | no
+def hrecField (T : String) (ps : List String) (nidx : Nat) (ty : Syntax) : HRecF :=
+  match strEq (kindOf ty) "term.arrow" with
+  | .true => match recField T ps nidx (kid ty 2) with
+    | .yes i => .yes (kid ty 0) (.cons "_" .nil) i
+    | .no => .no
+  | .false => match strEq (kindOf ty) "term.depArrow" with
+    -- a named arrow is one `Π`; a binder with several names is several nested `Π`s, and
+    -- its recursive occurrence would need the product of their domains (the host has no
+    -- `hrec` view of that either: its `Π` spine sees another `Π`)
+    | .true => match binderType (kid ty 0) with
+      | .some H => match binderNames (kid ty 0) with
+        | .cons b .nil => match recField T ps nidx (kid ty 2) with
+          | .yes i => .yes H (.cons b .nil) i
+          | .no => .no
+        | _ => .no
+      | .none => .no
+    | .false => .no
+-- the parameters as variables at depth `d`: `var (d - 1), …, var (d - np)`
+def pvars : Nat → Nat → Tms
+  | .zero, _ => .tnil
+  | .succ k, d => .tcons (.var (d - 1)) (pvars k (d - 1))
+def tmsDrop : Nat → Tms → Tms
+  | .zero, ts => ts
+  | .succ k, ts => match ts with
+    | .tnil => .tnil
+    | .tcons _ rest => tmsDrop k rest
+def tmsTake : Nat → Tms → Tms
+  | .zero, _ => .tnil
+  | .succ k, ts => match ts with
+    | .tnil => .tnil
+    | .tcons t rest => .tcons t (tmsTake k rest)
+def tmsLenF : Tms → Nat
+  | .tnil => 0
+  | .tcons _ rest => tmsLenF rest + 1
+def tmsAppend : Tms → Tms → Tms
+  | .tnil, b => b
+  | .tcons t rest, b => .tcons t (tmsAppend rest b)
+def shiftTms (k : Nat) : Tms → Tms
+  | .tnil => .tnil
+  | .tcons t rest => .tcons (shiftTm k 0 t) (shiftTms k rest)
+-- `Π (x₁ : A₁) … B` for a telescope of types
+-- a telescope with a quantity for each binder (the missing ones ω)
+def piTeleQ : List Q → Tms → Tm → Tm
+  | _, .tnil, b => b
+  | qs, .tcons a rest, b => piTm (headQ qs) a (piTeleQ (tailQ qs) rest b)
+-- a constructor's parameters: implicit, at 0 (as in the Lean elaborator's `implicitΔ`)
+def piTeleZ : Tms → Tm → Tm
+  | .tnil, b => b
+  | .tcons a rest, b => piTm .qz a (piTeleZ rest b)
+def piTele : Tms → Tm → Tm
+  | .tnil, b => b
+  | .tcons a rest, b => piH a (piTele rest b)
+def fieldNames : List Field → List String
+  | .nil => .nil
+  | .cons (.mk x _ _ _) rest => .cons x (fieldNames rest)
+-- (13b: a constructor is "|" ["private"] ident binders [":" T]; privacy is the
+-- Lean elaborator's, the self-hosted frontend ignores it)
+def ctorName (c : Syntax) : String := match kid c 2 with
+  | .ident n => n
+  | _ => "_"
+def ctorFields (c : Syntax) : List Field := fieldsOf (kids (kid c 3))
+-- (positivity) does the type being defined occur as an identifier in a field's type?
+-- `T` may only occur as a recursive field (`T args`, which `recField` turns into
+-- `drec`) or in the result; any other occurrence is a negative or non-strictly-positive
+-- one (the Lean frontend's `ctorDesc` message, `Inductive.lean`).
+mutual
+def typeOccurs (T : String) (s : Syntax) : Bool := match s with
+  | .ident n => strEq n T
+  | .node _ args => typeOccursArgs T args
+  | _ => .false
+def typeOccursArgs (T : String) : SyntaxF .false → Bool
+  | .nil => .false
+  | .cons s rest => Bool.or (typeOccurs T s) (typeOccursArgs T rest)
+end
+def typeOccursAny (Ts : List String) (s : Syntax) : Bool := match Ts with
+  | .nil => .false
+  | .cons t rest => Bool.or (typeOccurs t s) (typeOccursAny rest s)
+def positivityError : String :=
+  "the type being defined may only occur as the type of a recursive field or the result"
+
+-- an index (`tt` without one), scope-checked in `sc` and closed at depth `d`
+def idxTm (inline : Bool) (gs : Globals) (sc : Scope) (d : Nat) : Option Syntax → Elab
+  | .none => .ok .star
+  | .some s => match elab sc s with
+    | .ok t => .ok (closeG inline gs d t)
+    | e => e
+end

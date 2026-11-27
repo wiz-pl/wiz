@@ -1,0 +1,735 @@
+namespace __root__
+-- (A14) Modules. `import M` loads the module `M`: the file `M.wiz` under the first `-I`
+-- root that has it, else in the working directory (`A.B` is `A/B.wiz`). Each module is
+-- elaborated once, before the modules that import it, into the same globals (`Globals`)
+-- and parser tables, so an importer sees the declarations of the modules it imports.
+-- `Prelude` is the library's `lib/Prelude.wiz`, loaded like any other module: there is
+-- no embedded prelude (A9-A23). A module's **header**
+-- imports (before its first declaration) are loaded (and the modules checked) before any
+-- other command of the module, in source order; the module's own declarations keep their
+-- source order. An `import` after a declaration is an error (`imports must precede
+-- declarations`, 13u), never a dependency the loader silently drops.
+--
+-- The loader is pure: the driver reads the files (moduleRootSources) and `moduleCheck`
+-- builds the dependency graph from the sources. A cycle is an error naming the cycle, and
+-- a module that cannot be found is an error naming it. (stage 21n) `private` is
+-- module-scoped: `modRunBody` sets the module being checked (`Globals.setModule`), a
+-- private declaration's kernel name carries its module (`privName`), and a lookup from
+-- another module is `'x' is private to module M` (`Scope.lookupV`); a module's exported
+-- set is every public name it declares, so a private name is not re-exported through a
+-- module that imports it. The one-shot path (`checkFile`, `--oneshot`) is one module,
+-- `input` (docs/stages/21-bootstrap.md, 21n).
+
+-- a module's source: its name (`B`), the path it was read from ("" when missing), its
+-- text, and the modules it imports (in source order)
+inductive ModSrc where
+  | mk (name : String) (path : String) (text : String) (imports : List String)
+def modName : ModSrc → String
+  | .mk n _ _ _ => n
+def modPath : ModSrc → String
+  | .mk _ p _ _ => p
+def modText : ModSrc → String
+  | .mk _ _ t _ => t
+def modImports : ModSrc → List String
+  | .mk _ _ _ is => is
+-- (the cache key) every module in the discovery table, by name. The table exists before
+-- elaboration, so a cache lookup can key on it; the elaboration order is only known
+-- after the modules have been checked.
+def tabNames : List ModSrc → List String
+  | .nil => .nil
+  | .cons (.mk n _ _ _) rest => .cons n (tabNames rest)
+-- the module `m` among `tab`, if present
+def modFind : List ModSrc → String → Option ModSrc
+  | .nil, _ => .none
+  | .cons (.mk n p t is) rest, m => match strEq n m with
+    | .true => .some (.mk n p t is)
+    | .false => modFind rest m
+
+-- a module name as a file path: `A.B` is `A/B.wiz` (`.` becomes `/`)
+def modRelChars : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => .cons (match Nat.beq (Char.code c) 46 with
+      | .true => Char.mk 47
+      | .false => c) (modRelChars cs)
+def modRelPath (name : String) : String :=
+  String.append (String.mk (modRelChars (match name with | .mk cs => cs))) ".wiz"
+-- whether a string is empty (the Prelude has no `String.length`; `Text.wiz` does)
+def modEmpty (s : String) : Bool := match s with
+  | .mk cs => match cs with
+    | .nil => .true
+    | .cons _ _ => .false
+-- `root/rel` (just `rel` when the root is "", the working directory)
+def modJoin (root rel : String) : String := match modEmpty root with
+  | .true => rel
+  | .false => String.append root (String.append "/" rel)
+-- the paths a module may be at: the `-I` roots in order, then the working directory
+def modPaths : List String → String → List String
+  | .nil, rel => .cons rel .nil
+  | .cons r rs, rel => .cons (modJoin r rel) (modPaths rs rel)
+def modCandidates (roots : List String) (name : String) : List String :=
+  modPaths roots (modRelPath name)
+
+-- the top-level `import`s of a text, in source order (a parse error here is reported when
+-- the module is elaborated: its imports are then what was read before the error)
+--
+-- (Module names are read as written. `IO`, `Std` and `Sys` were once canonicalised to
+-- `Prelude` — a workaround from when `lib/` could not be checked by this frontend, which made a
+-- transitive `import IO` load the prelude instead of `lib/IO.wiz`. The library's modules are in
+-- the seed (`modSeedLib`), so the alias only ever hid them.)
+partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : List String :=
+  match Nat.lt (skipWs input pos) (Array.size input) with
+  | .false => .nil
+  | .true => match parseCommandAtLines cats tokens input cols pos with
+    | .err _ => .nil
+    | .ok stx stop => match strEq (kindOf stx) "command.import" with
+      | .true => .cons (identOf'' (kid stx 1)) (modImportsAt cats tokens input cols stop)
+      -- the header is fixed: the first command that is not an import ends it, so the
+      -- graph never depends on an import written after a declaration
+      | .false => .nil
+
+def moduleImports (cats : List Cat) (tokens : List String) (text : String) : List String :=
+  let input := String.codes text;
+  modImportsAt cats tokens input (columns input) 0
+
+-- the module an import is written in (the head of the loader's stack; `Main` at the top)
+def modImporting : List String → String
+  | .nil => "Main"
+  | .cons x _ => x
+
+-- the offset of the `import M` command that named `name` (0 when it is not found: the
+-- loader's own errors — a missing module, a cycle — are reported at that import, D6)
+partial def modImportAt (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat)
+    (name : String) : Nat :=
+  match Nat.lt (skipWs input pos) (Array.size input) with
+  | .false => 0
+  | .true => match parseCommandAtLines cats tokens input cols pos with
+    | .err _ => 0
+    | .ok stx stop => match strEq (kindOf stx) "command.import" with
+      | .true => match strEq (identOf'' (kid stx 1)) name with
+        | .true => skipWs input pos
+        | .false => modImportAt cats tokens input cols stop name
+      | .false => modImportAt cats tokens input cols stop name
+
+-- the offset of the import of `name` in the module at the head of the loader's stack
+def modImportOffset (tab : List ModSrc) (run : Run) (stack : List String) (name : String) : Nat :=
+  match modFind tab (modImporting stack) with
+  | .none => 0
+  | .some (.mk _ _ t _) =>
+    let input := String.codes t;
+    modImportAt (Run.catsOf run) (Run.tokensOf run) input (columns input) 0 name
+
+-- (the cache key) the modules in load order: each module's name and text, mixed into a
+-- number (a rolling hash; the real cache, D5, also keys on the frontend's version)
+def modOrder : List String → List ModSrc → List ModSrc
+  | .nil, _ => .nil
+  | .cons n ns, tab => match modFind tab n with
+    | .some m => .cons m (modOrder ns tab)
+    | .none => modOrder ns tab
+def modHashChars : List Char → Nat → Nat
+  | .nil, h => h
+  | .cons c cs, h => modHashChars cs (Nat.mod (Nat.add (Nat.mul h 33) (Char.code c)) 2147483647)
+def modHash (h : Nat) (s : String) : Nat :=
+  modHashChars (match s with | .mk cs => cs) h
+def modGraphHash : Nat → List ModSrc → Nat
+  | h, .nil => h
+  | h, .cons (.mk n _ t _) rest => modGraphHash (modHash (modHash (Nat.add h 1) n) t) rest
+def moduleGraphKey (order : List String) (tab : List ModSrc) : Nat :=
+  modGraphHash 17 (modOrder order tab)
+
+-- a module's state in the graph: not visited, on the current import path, or loaded
+inductive ModState where
+  | unseen
+  | loading
+  | loaded
+def modStateOf (vis : StrMap Nat) (name : String) : ModState :=
+  match StrMap.findD vis (Str.ofString name) 0 with
+  | .zero => .unseen
+  | .succ k => match k with
+    | .zero => .loading
+    | _ => .loaded
+def modMark (vis : StrMap Nat) (name : String) (v : Nat) : StrMap Nat :=
+  StrMap.insert vis (Str.ofString name) v
+
+def modJoinArrows : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => String.append x (String.append " -> " (modJoinArrows rest))
+-- the import path from `name` (re-entered) to the current module: the head of the stack is
+-- the current module, so `B -> C -> B` when C imports B while B is loading
+def modTakeTo : List String → String → List String
+  | .nil, _ => .nil
+  | .cons x rest, n => match strEq x n with
+    | .true => .cons x .nil
+    | .false => .cons x (modTakeTo rest n)
+def modCycleMsg (stack : List String) (name : String) : String :=
+  String.append "error: import cycle: "
+    (modJoinArrows (List.append (List.reverseOf (modTakeTo stack name) .nil) (.cons name .nil)))
+
+-- (D6) a module's errors, for its importer's `module M has errors:` block. `own` is
+-- the module's own error lines, already rendered as the host renders them
+-- (`M:line:col: error: …`); `through` is the blocks it got from its own imports, already
+-- rendered and prefixed. The host lists a module's own errors at each import of it, and
+-- passes a deeper module's block on as `imported module M → …` (never nested twice).
+inductive ModBlock where
+  | mk (name : String) (own : List String) (through : List String)
+
+def blockFind : List ModBlock → String → Option ModBlock
+  | .nil, _ => .none
+  | .cons b rest, n => match b with
+    | .mk m _ _ => match strEq m n with
+      | .true => .some b
+      | .false => blockFind rest n
+def blockWithout : List ModBlock → String → List ModBlock
+  | .nil, _ => .nil
+  | .cons b rest, n => match b with
+    | .mk m _ _ => match strEq m n with
+      | .true => blockWithout rest n
+      | .false => .cons b (blockWithout rest n)
+def blockPut (bs : List ModBlock) (b : ModBlock) : List ModBlock := match b with
+  | .mk n _ _ => .cons b (blockWithout bs n)
+
+-- (D6) the nested block is one output *line* in the frontend's stream: its line breaks
+-- are `\x02`, which the driver expands when it prints (`selfhost/Cli.wiz`, `diagLine`).
+def nestSep : String := "\x02"
+def nestExpandChars : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => match Nat.beq (Char.code c) 2 with
+    | .true => .cons (Char.mk 10) (nestExpandChars cs)
+    | .false => .cons c (nestExpandChars cs)
+def expandNest (s : String) : String := match s with
+  | .mk cs => .mk (nestExpandChars cs)
+def nestJoin : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => String.append x (String.append nestSep (nestJoin rest))
+def nestIndent : List String → List String
+  | .nil => .nil
+  | .cons l rest => .cons (String.append "  " l) (nestIndent rest)
+def blockRender (b : ModBlock) : Option String := match b with
+  | .mk name own through =>
+    let ownPart : List String := match own with
+      | .nil => .nil
+      | .cons _ _ => .cons (String.append "module " (String.append name " has errors:")) (nestIndent own)
+    let throughPart := mapL (fun t => String.append "imported module " (String.append name (String.append " → " t))) through
+    match List.append ownPart throughPart with
+    | .nil => .none
+    | .cons _ _ => .some (nestJoin (List.append ownPart throughPart))
+
+-- (the cache payload of the run) the list helpers the loader needs
+def listTake : Nat → List String → List String
+  | .zero, _ => .nil
+  | .succ k, .nil => .nil
+  | .succ k, .cons x xs => .cons x (listTake k xs)
+def listDrop : Nat → List String → List String
+  | .zero, xs => xs
+  | .succ k, .nil => .nil
+  | .succ k, .cons _ xs => listDrop k xs
+def Run.withOut (r : Run) (out : List String) : Run := match r with
+  | .mk _ gs cats tokens notes => .mk out gs cats tokens notes
+
+-- `@NAME:OFFSET text` (a line the loader tagged, D6) → its module, offset and text
+inductive TLine where
+  | mk (name : String) (off : Nat) (text : String)
+def tlName : List Char → List Char → Option (List Char × List Char)
+  | .nil, _ => .none
+  | .cons c cs, acc => match Nat.beq (Char.code c) 58 with
+    | .true => .some (List.reverseOf acc .nil, cs)
+    | .false => tlName cs (.cons c acc)
+def tlOff : List Char → Nat → Option (Nat × List Char)
+  | .nil, _ => .none
+  | .cons c cs, acc => match Nat.beq (Char.code c) 32 with
+    | .true => .some (acc, cs)
+    | .false => match Bool.and (Nat.lt 47 (Char.code c)) (Nat.lt (Char.code c) 58) with
+      | .true => tlOff cs (Nat.add (Nat.mul acc 10) (Nat.sub (Char.code c) 48))
+      | .false => .none
+def tlOf (s : String) : Option TLine := match s with
+  | .mk cs => match cs with
+    | .cons c rest => match Nat.beq (Char.code c) 64 with
+      | .true => match tlName rest .nil with
+        | .some (nm, after) => match tlOff after 0 with
+          | .some (off, txt) => .some (.mk (String.mk nm) off (String.mk txt))
+          | .none => .none
+        | .none => .none
+      | .false => .none
+    | .nil => .none
+
+-- (D6) an error line; a module's own errors are nested into its importer's report and
+-- its other lines (a `#check`'s info) stay at their own position
+def lineIsErr (l : String) : Bool := match tlOf l with
+  | .none => .false
+  | .some (.mk _ _ msg) => match dropPrefix (strChars "error: ") (strChars msg) with
+    | .some _ => .true
+    | .none => .false
+def keepNonErr : List String → List String
+  | .nil => .nil
+  | .cons l rest => match lineIsErr l with
+    | .true => keepNonErr rest
+    | .false => .cons l (keepNonErr rest)
+
+-- the 1-based line and column of a 0-based offset (the host's `Msg.render`)
+inductive LCP where
+  | mk (ln : Nat) (col : Nat)
+def lcScan : List Char → Nat → Nat → Nat → Nat → LCP
+  | .nil, _, _, ln, col => .mk ln col
+  | .cons c cs, i, off, ln, col => match Nat.lt i off with
+    | .false => .mk ln col
+    | .true => match Nat.beq (Char.code c) 10 with
+      | .true => lcScan cs (Nat.succ i) off (Nat.succ ln) 1
+      | .false => lcScan cs (Nat.succ i) off ln (Nat.succ col)
+def lineColAt (text : String) (off : Nat) : LCP := match text with
+  | .mk cs => lcScan cs 0 off 1 1
+
+-- the module's error lines among `ls` (newest first), as `M:line:col: error: …`
+def ownErrs (mName text : String) : List String → List String
+  | .nil => .nil
+  | .cons l rest => match tlOf l with
+    | .none => ownErrs mName text rest
+    | .some (.mk _ off msg) => match dropPrefix (strChars "error: ") (strChars msg) with
+      | .none => ownErrs mName text rest
+      | .some _ => match lineColAt text off with
+        | .mk ln col => .cons (mName +++ ":" +++ Nat.toString ln +++ ":" +++ Nat.toString col +++ ": " +++ msg)
+            (ownErrs mName text rest)
+
+-- the lines among `ls` tagged to module `m` (the loader errors of its own imports; a
+-- dependency's kept info line is already in `flat` through the dependency)
+def onlyMod (m : String) : List String → List String
+  | .nil => .nil
+  | .cons l rest => match tlOf l with
+    | .some (.mk n _ _) => match strEq n m with
+      | .true => .cons l (onlyMod m rest)
+      | .false => onlyMod m rest
+    | .none => onlyMod m rest
+
+-- the loader's state: the output, globals and tables (`Run`), each module's state, the
+-- current import path, the modules loaded so far (in load order), each module's error
+-- block (D6), and every module's lines before nesting (`flat`, the per-module cache's
+-- payload: D5)
+inductive ModLoad where
+  | mk (run : Run) (vis : StrMap Nat) (stack : List String) (order : List String)
+       (blocks : List ModBlock) (flat : List String)
+
+-- one module's commands, its imports already loaded (skipped). The `Prelude` branch below
+-- injects the `do` grammar and the `←` token by hand. That is a HAND-SPELLED TOKEN TABLE
+-- and it must go: `lib/Prelude.wiz`'s own `syntax` rules should register `←`, once
+-- `Descr.tokens` reads `ident`-position literals (lane `agent/tokens-fix`). Until then
+-- the injection is what makes the library prelude parse at all, so it stays — but it is
+-- a dependency on that lane, not a design. Its output is silent (it declares the ambient
+-- names, it is not part of the program's output). A module's lines
+-- are tagged with its name (`tagFirst`, D6), so a driver can put each diagnostic in the
+-- file it came from; `stripAt` removes the tag for the checker's own output.
+-- `[Prelude, IO, Text, Std, Sys]`: the library modules the frontend loads, each as the
+-- same-named module, in this order. `Prelude` has no imports; `IO` and `Text` import it; `Std`
+-- and `Sys` import `IO`. It sits here (before `modRunBody`) because BOTH the loader and the
+-- output rule read it: a library module declares the ambient names, so its own lines are not
+-- the program's output.
+def modLibOrder : List String := .cons "Prelude" (.cons "IO" (.cons "Text" (.cons "Std" (.cons "Sys" .nil))))
+
+def modRunBody (r : Run) (name : String) (text : String) : Run :=
+  -- (21n) the module's commands run with `name` as the current module: its `private`
+  -- declarations are private to it, and every name it declares is marked in its name.
+  -- (D8 goals) each module's entries start empty; the root (`Main`) is loaded last, so
+  -- the graph's globals end with the document's own entries.
+  -- (13t) its namespaces and opens are its own: an `open` does not reach an importer
+  let gs0 := Globals.atModuleStart (Globals.lspReset (Globals.setModule (Run.gs r) name));
+  let input := String.codes text;
+  let cols := columns input;
+  -- No seeded `do` grammar, no injected tokens, no special case for `Prelude`:
+  -- `lib/Prelude.wiz` declares `declare_syntax_cat doSeq` and `syntax "do" doSeq` itself, and
+  -- parsing is incremental, so every command after that declaration sees them. `doCats` and
+  -- the hand-threaded token list worked around an ordering problem that is not there — the
+  -- only uses of `do` above the declaration are inside doc comments (`Prelude.wiz:641`,
+  -- `:785`, both in ``` fences).
+  -- The LIBRARY's modules need their own lines discarded: they declare the ambient names and
+  -- are not part of the program's output. This used to name `Prelude` alone, because it was
+  -- the only module a program could reach by name; with the embedded prelude gone the program
+  -- imports `IO`/`Text`/`Std`/`Sys` like any other module, and the host prints nothing for
+  -- them either. `modLibOrder` is the list the loader already uses, so a sixth library module
+  -- cannot be forgotten here.
+  let r' := match elemStr name modLibOrder with
+    | .true => match runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
+        input cols 0 gs0 .nil with
+      | .mk _ gs' cats' tokens' notes' => .mk (Run.out r) gs' cats' tokens' notes'
+    | .false => runCommands .true (Run.catsOf r) (Run.tokensOf r) (Run.notesOf r)
+        input cols 0 gs0 (Run.out r);
+  match r' with
+  | .mk out gs' cats' tokens' notes' =>
+    .mk (tagFirst name (Nat.sub (List.length out) (List.length (Run.out r))) out) gs' cats' tokens' notes'
+
+-- (D6) emit one nesting line per broken direct import of `name`, at the `import`'s own
+-- offset, tagged to `name`; returns the run and the rendered blocks for `name`'s own
+-- block (`through`: the host's `imported module name → …` entries).
+inductive NestR where
+  | mk (run : Run) (through : List String)
+partial def nestImportsGo (tab : List ModSrc) (run : Run) (stack : List String) (name : String)
+    (blocks : List ModBlock) : List String → NestR
+  | .nil => NestR.mk run .nil
+  | .cons m ms => match blockFind blocks m with
+    | .none => nestImportsGo tab run stack name blocks ms
+    | .some b => match blockRender b with
+      | .none => nestImportsGo tab run stack name blocks ms
+      | .some txt =>
+        let off := modImportOffset tab run (.cons name stack) m;
+        let run1 := Run.addLine run (tagOne name off (String.append "error: " txt));
+        match nestImportsGo tab run1 stack name blocks ms with
+        | .mk r2 ts => .mk r2 (.cons txt ts)
+
+mutual
+def modLoadOne (tab : List ModSrc) (l : ModLoad) (name : String) : ModLoad :=
+  match l with
+  | .mk run vis stack order blocks flat => match modStateOf vis name with
+    | .loaded => l
+    | .loading => .mk (Run.addLine run (tagOne (modImporting stack) (modImportOffset tab run stack name)
+          (modCycleMsg stack name))) vis stack order blocks flat
+    | .unseen => match modFind tab name with
+      | .none => .mk (Run.addLine run (tagOne (modImporting stack) (modImportOffset tab run stack name)
+            (String.append "error: cannot find module " name)))
+          (modMark vis name 2) stack order blocks flat
+      | .some (.mk n p t is) => match modEmpty p with
+        -- the driver found no file: a `ModSrc` with path "" (or the caller had no entry)
+        | .true => .mk (Run.addLine run (tagOne (modImporting stack) (modImportOffset tab run stack name)
+              (String.append "error: cannot find module " n)))
+            (modMark vis name 2) stack order blocks flat
+        | .false =>
+          let entryLen := List.length (Run.out run);
+          let l1 : ModLoad := .mk run (modMark vis name 1) (.cons name stack) order blocks flat;
+          match modLoadAll tab l1 is with
+          | .mk run2 vis2 _ order2 blocks2 flat2 =>
+            -- (D6) the module's imports: nest each broken one under its `import`
+            let nest := nestImportsGo tab run2 (.cons name stack) name blocks2 is;
+            let run2b := match nest with | .mk r _ => r;
+            let body := modRunBody run2b name t;
+            let loaderN := Nat.sub (List.length (Run.out run2)) entryLen;
+            let bodyN := Nat.sub (List.length (Run.out body)) (List.length (Run.out run2b));
+            let loaderAll := listTake loaderN (Run.out run2);
+            let loaderRaw := onlyMod name loaderAll;
+            let bodyRaw := listTake bodyN (Run.out body);
+            -- (D5) the module's own lines in source order, before nesting (a dependency's
+            -- kept info line is already in `flat2`, not a line of this module)
+            let flat3 := List.append flat2 (List.append (List.reverseOf loaderRaw .nil) (List.reverseOf bodyRaw .nil));
+            -- a module that fails to load one of its imports reports that at the import
+            -- too; it is the module's own error, not a nesting line
+            let loaderErrs := ownErrs name t (List.reverseOf loaderRaw .nil);
+            let bodyErrs := ownErrs name t (List.reverseOf bodyRaw .nil);
+            let blk : ModBlock := .mk name (List.append loaderErrs bodyErrs) (match nest with | .mk _ t => t);
+            match stack with
+            -- the root: its own lines (and its imports' blocks) are the program's output
+            | .nil => .mk body (modMark vis2 name 2) stack (.cons name order2) blocks2 flat3
+            -- a module: its own errors are nested into its importer's report; its other
+            -- lines (a `#check`'s info) stay at their own position
+            | .cons _ _ =>
+              let newTotal := Nat.sub (List.length (Run.out body)) entryLen;
+              .mk (Run.withOut body (List.append (keepNonErr (listTake newTotal (Run.out body)))
+                    (listDrop newTotal (Run.out body))))
+                (modMark vis2 name 2) stack (.cons name order2) (blockPut blocks2 blk) flat3
+def modLoadAll (tab : List ModSrc) (l : ModLoad) : List String → ModLoad
+  | .nil => l
+  | .cons n ns => modLoadAll tab (modLoadOne tab l n) ns
+end
+
+-- the whole graph from `roots`, in order: dependencies first, each module once; its
+-- output lines, globals and tables (the load order is in `order`)
+-- both flags of a run: (C14) `--trust-native` and (C15) `--trust-smt`
+def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (headers : List Header)
+    (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modLoadAll tab (.mk (Run.mk .nil (Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust)
+    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+-- (C14) `--trust-native` alone: the branch's driver and tests use this name
+def modCheckRunHTrust (cats : List Cat) (tokens : List String) (trust : Bool) (headers : List Header)
+    (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modCheckRunHT cats tokens trust .false headers tab roots
+-- (C15) `--trust-smt` first: master's driver uses this name
+def modCheckRunT (smtTrust : Bool) (cats : List Cat) (tokens : List String) (headers : List Header)
+    (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modCheckRunHT cats tokens .false smtTrust headers tab roots
+def modCheckRunH (cats : List Cat) (tokens : List String) (headers : List Header)
+    (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modCheckRunHT cats tokens .false .false headers tab roots
+-- (D8 goals) the language server's check: the same graph, with the infoview's entries
+-- collected. Only this path pays for them; `check` uses `modCheckRunH` and skips every
+-- goal rendering and entry (`Globals.lspOn` is false there).
+def modCheckRunHLsp (cats : List Cat) (tokens : List String) (headers : List Header)
+    (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modLoadAll tab (.mk (Run.mk .nil (Globals.withLsp (Globals.withHeaders Globals.empty headers))
+    cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+def modCheckRun (cats : List Cat) (tokens : List String) (tab : List ModSrc) (roots : List String) : ModLoad :=
+  modLoadAll tab (.mk (Run.mk .nil Globals.empty cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+-- the `import_c "…"` header names of a source text, in order (no preprocessor)
+partial def modHeaderNamesAt : List Char → List String
+  | .nil => .nil
+  | .cons c rest =>
+    let cs : List Char := .cons c rest; if cStarts (toChars "import_c \"") cs then (
+      let after := cDrop 10 cs
+      let r := cTakeWhile (fun d => Bool.not (Nat.beq (Char.code d) 34)) after
+      .cons (String.mk r.1) (modHeaderNamesAt (cDrop 1 r.2)))
+    else modHeaderNamesAt rest
+def modHeaderNames (text : String) : List String := match text with
+  | .mk cs => modHeaderNamesAt cs
+mutual
+partial def modHeaderTexts (names : List String) : IO (List Header) := match names with
+  | .nil => IO.pure .nil
+  | .cons n rest => IO.bind (IO.readFile n) (fun t => modHeaderTextsGo n t rest)
+partial def modHeaderTextsGo (n t : String) (rest : List String) : IO (List Header) :=
+  if modEmpty t then modHeaderTexts rest
+  else IO.bind (modHeaderTexts rest) (fun more => IO.pure (.cons (Header.mk n t) more))
+end
+def moduleHeaderTexts (text : String) : IO (List Header) :=
+  modHeaderTexts (modHeaderNames text)
+-- the output lines of the graph (each module's `#check`s and errors, in load order),
+def moduleCheck (cats : List Cat) (tokens : List String) (tab : List ModSrc) (roots : List String) : List String :=
+  match modCheckRun cats tokens tab roots with
+  | .mk run _ _ _ _ _ => stripAts (List.reverseOf (Run.out run) .nil)
+
+-- `s` after `p` when `s` starts with `p`; `none` when it does not or nothing is left
+def modAfterPrefix (p s : String) : Option String := match p with
+  | .mk ps => match s with
+    | .mk cs => match dropPrefix ps cs with
+      | .none => .none
+      | .some rest => match rest with
+        | .nil => .none
+        | .cons _ _ => .some (.mk rest)
+
+-- a module root written with its directory: `-IDIR`, `-I=DIR`, `--include=DIR`
+def modAttachedRoot (a : String) : Option String :=
+  match modAfterPrefix "-I" a with
+  | .some d => match modAfterPrefix "=" d with
+    | .some e => .some e
+    | .none => match strEq d "=" with
+      | .true => .none
+      | .false => .some d
+  | .none => modAfterPrefix "--include=" a
+
+-- the driver: the `-I` roots (`-I DIR`, `-IDIR`, `--include DIR`, `--include=DIR`) and
+-- `--key` among the command-line arguments
+partial def modRoots : List String → List String
+  | .nil => .nil
+  | .cons a rest => match strEq a "-I" with
+    | .true => match rest with
+      | .nil => .nil
+      | .cons d ds => .cons d (modRoots ds)
+    | .false => match strEq a "--include" with
+      | .true => match rest with
+        | .nil => .nil
+        | .cons d ds => .cons d (modRoots ds)
+      | .false => match modAttachedRoot a with
+        | .some d => .cons d (modRoots rest)
+        | .none => modRoots rest
+def modHasFlag : List String → String → Bool
+  | .nil, _ => .false
+  | .cons a rest, f => match strEq a f with
+    | .true => .true
+    | .false => modHasFlag rest f
+
+-- the first candidate path of `name` with text ("" when none: with `IO.readFile` an empty
+-- file and a missing one look alike)
+mutual
+partial def modProbeAt (cats : List Cat) (tokens : List String) (name : String) : List String → IO ModSrc
+  | .nil => IO.pure (ModSrc.mk name "" "" .nil)
+  | .cons p ps => IO.bind (IO.readFile p) (fun t => modProbeGo cats tokens name p t ps)
+partial def modProbeGo (cats : List Cat) (tokens : List String) (name p t : String) (ps : List String) : IO ModSrc :=
+  if modEmpty t then modProbeAt cats tokens name ps
+  else IO.pure (ModSrc.mk name p t (moduleImports cats tokens t))
+end
+-- read `name`, and then (breadth first) the modules it imports, once each
+mutual
+partial def modDiscover (cats : List Cat) (tokens : List String) (roots : List String)
+    (tab : List ModSrc) (queue : List String) : IO (List ModSrc) :=
+  match queue with
+  | .nil => IO.pure tab
+  | .cons name rest => match modFind tab name with
+    | .some _ => modDiscover cats tokens roots tab rest
+    | .none => IO.bind (modProbeAt cats tokens name (modCandidates roots name)) (fun m =>
+      modDiscoverGo cats tokens roots tab m rest)
+partial def modDiscoverGo (cats : List Cat) (tokens : List String) (roots : List String)
+    (tab : List ModSrc) (m : ModSrc) (rest : List String) : IO (List ModSrc) :=
+  if modEmpty (modText m) then modDiscover cats tokens roots (.cons m tab) rest
+  else modDiscover cats tokens roots (.cons m tab) (List.append rest (modImports m))
+end
+
+-- The directory part of a path: everything before its LAST `/` (`""` when there is none).
+--
+-- Built from `String.chars`/`String.mk` only: `String.dropRightFrom` is a host library
+-- function and the composed checker does not have it.
+--
+-- Forward walk with two accumulators: `prefix` is everything accepted up to and including
+-- the last separator seen, `comp` is the component being read. On each separator the
+-- component joins the prefix; at the end the prefix, minus its trailing separator, is the
+-- directory. `/a/b/c` -> prefix `/a/b/` -> answer `/a/b`.
+--
+-- Two earlier versions were wrong in different ways and both compiled: one returned the
+-- text after the last separator (the file name), one started its accumulator empty so the
+-- leading `/` of an absolute path produced `""`. A wrong answer that compiles is why this
+-- is now verified by running the checker, not by reading the code.
+def modAppend : List Char → List Char → List Char
+  | .nil, b => b
+  | .cons a as, b => .cons a (modAppend as b)
+
+-- drop a trailing `/` if there is one
+def modDropTrail : List Char → List Char
+  | .nil => .nil
+  | .cons c .nil => match Nat.beq (Char.code c) 47 with
+    | .true => .nil
+    | .false => .cons c .nil
+  | .cons c cs => .cons c (modDropTrail cs)
+
+-- The directory part of a path: the characters before its LAST `/`.
+--
+-- Two trivial passes rather than one clever one. `lastSlash` walks forwards keeping the
+-- index of the last separator (or `0` when there is none, which yields `""`), and
+-- `List.takeN` takes that many characters. Seven earlier versions were wrong — file name
+-- for directory, `""` for an absolute path, doubled separator, one level too deep, the
+-- result reversed twice over — and five of them compiled. Every one was found by printing
+-- the value, none by reading the code.
+-- index (0-based) one past the LAST `/`, or 0 when there is none
+partial def modLastSlash : Nat → Nat → List Char → Nat
+  | i, best, .nil => best
+  | i, best, .cons c rest => match Nat.beq (Char.code c) 47 with
+    | .true => modLastSlash (Nat.succ i) i rest   -- this slash is at index `i`
+    | .false => modLastSlash (Nat.succ i) best rest
+
+def modDirOf (path : String) : String :=
+  let cs : List Char := match path with
+    | .mk l => l
+  String.mk (List.takeN (modLastSlash 0 0 cs) cs)
+
+-- the first candidate whose `Prelude.wiz` reads back non-empty (`none` when none does).
+-- `pathExists` lives in `Cli.wiz`, which the composed checker does not include; the loader
+-- already asks the file itself (`modLibTests` does the same), so this does too.
+partial def firstLib : List String → IO (List String)
+  | .nil => IO.pure .nil
+  | .cons d ds => IO.bind (IO.readFile (String.append d "/Prelude.wiz")) (fun t =>
+    match modEmpty t with
+    | .false => IO.pure (.cons d .nil)
+    | .true => firstLib ds)
+
+def modLibFallbacks : IO (List String) := do
+  exe ← IO.exePath;
+  -- Try `lib` at each ancestor rather than assuming a fixed depth: the same frontend is
+  -- built into `<checkout>/.lake/build/bin/` (four levels up) and `<checkout>/.grail/bin/`
+  -- (two levels up), and a Nix install is `<store>/bin/` (one). Assuming one depth put the
+  -- guess above the checkout and the loader found nothing.
+  let c1 := modDirOf exe;
+  let c2 := modDirOf c1;
+  let c3 := modDirOf c2;
+  let c4 := modDirOf c3;
+  -- (gap A18) inside a `do` block there is no expected type for a bare constructor, so the
+  -- list is built with its type written out and its elements bound first
+  let l1 := String.append c1 "/lib";
+  let l2 := String.append c2 "/lib";
+  let l3 := String.append c3 "/lib";
+  let l4 := String.append c4 "/lib";
+  -- the build-time library root first: the checker is copied to `/tmp` before it runs, so
+  -- neither its own directory nor an ancestor of it is the checkout
+  let candidates : List String := [defaultLibRoot, l1, l2, l3, l4];
+  -- `pathExists`, not a read: a missing file would throw, and "is the library there" is a
+  -- question about a path, not about its contents
+  found ← firstLib candidates;
+  IO.pure (List.append found (.cons "lib" (.cons "/usr/share/wiz" .nil)))
+
+-- `name.wiz` and `lib/name.wiz` under `dir`
+def modLibPaths (dir name : String) : List String :=
+  List.append (mapL (fun s => String.append s (String.append "/" (String.append name ".wiz"))) (.cons dir .nil))
+    (mapL (fun s => String.append s (String.append "/lib/" (String.append name ".wiz"))) (.cons dir .nil))
+
+-- the `name.wiz` from the first root that has one (`none` when no root
+-- does)
+mutual
+partial def modLibTests : List Cat → List String → String → List String → IO (Option ModSrc)
+  | _, _, _, .nil => IO.pure .none
+  | cats, tokens, name, .cons p ps => IO.bind (IO.readFile p) (fun t =>
+      if modEmpty t then modLibTests cats tokens name ps
+      else IO.pure (.some (.mk name p t (moduleImports cats tokens t))))
+partial def modLibOne : List Cat → List String → String → List String → IO (Option ModSrc)
+  | _, _, _, .nil => IO.pure .none
+  | cats, tokens, name, .cons d ds => IO.bind (modLibTests cats tokens name (modLibPaths d name)) (fun m =>
+      match m with
+      | .none => modLibOne cats tokens name ds
+      | .some f => IO.pure (.some f))
+end
+
+
+-- every module of `modLibOrder`, each from the first root (then the
+-- fallback) that has it; `none` when one of them is missing
+mutual
+partial def modLibLoad : List Cat → List String → List String → List String → List ModSrc → IO (Option (List ModSrc))
+  | _, _, _, .nil, acc => IO.pure (.some (List.reverseOf acc .nil))
+  | cats, tokens, where1, .cons name rest, acc => IO.bind (modLibOne cats tokens name where1) (fun m =>
+      match m with
+      | .none => IO.pure .none
+      | .some f => modLibLoad cats tokens where1 rest (.cons f acc))
+end
+
+-- the seed table: the library's five modules (`lib/Prelude.wiz`, `IO`, `Text`, `Std`,
+-- `Sys`) followed by the root. There is no embedded prelude to fall back to: a missing
+-- library module is an error the caller reports.
+def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
+    (root : ModSrc) : IO (List ModSrc) :=
+  IO.bind modLibFallbacks (fun fb =>
+    IO.bind (modLibLoad cats tokens (List.append roots fb) modLibOrder .nil) (fun ms =>
+      match ms with
+      | .none => IO.pure (.cons root .nil)
+      | .some ls => IO.pure (List.append ls (.cons root .nil))))
+
+-- the root module and, from it, the modules it imports: its name and the path its
+-- diagnostics are reported at (the driver's FILE; the checker's `input.wiz`). The seed
+-- table is the library's five modules (`modSeedLib`); the prelude is `lib/Prelude.wiz`,
+-- not a copy compiled into this file.
+def moduleRootSourcesAs (cats0 : List Cat) (tokens : List String) (roots : List String)
+    (name path text : String) : IO (List ModSrc) :=
+  let cats := withMetaParsers cats0;
+  let root : ModSrc := ModSrc.mk name path text (moduleImports cats tokens text);
+  IO.bind (modSeedLib cats tokens roots root) (fun tab =>
+    modDiscover cats tokens roots tab (moduleImports cats tokens text))
+
+-- the root module (`Main` is the file `input.wiz`) and, from it, the modules it imports.
+def moduleRootSources (cats : List Cat) (tokens : List String) (roots : List String)
+    (text : String) : IO (List ModSrc) :=
+  moduleRootSourcesAs cats tokens roots "Main" "input.wiz" text
+
+partial def modPrint : List String → IO Unit
+  | .nil => IO.pure ()
+  | .cons s ss => do
+    IO.println (expandNest (stripAt s));
+    modPrint ss
+
+-- (A14) the checker's driver: read `input.wiz` and its modules (with `-I` roots), check
+-- the graph and print the output lines; `--key` prints the graph's cache key instead
+def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
+  let cats := withMetaParsers cats0;
+  args ← IO.args;
+  text ← IO.readFile "input.wiz";
+  hs ← moduleHeaderTexts text;
+  tab ← moduleRootSources cats tokens (modRoots args) text;
+  -- (C14) `--trust-native`: `native_refl` may decide an equation by running it, as the
+  -- host's `wiz --trust-native` (a flag of the run, never a property of the source)
+  let trust := modHasFlag args "--trust-native";
+  -- (C15) `--trust-smt` changes the `smt` refusal (the host accepts the flag; this
+  -- frontend has no solver, so the flag selects the message)
+  let trustSmt := modHasFlag args "--trust-smt";
+  match modHasFlag args "--oneshot" with
+  -- (21n) the one-shot path (`checkFile`: the embedded Prelude inline, one module
+  -- `input`), kept reachable for the checker's own tests; the loader is the default
+  | .true => modPrint (checkFileOpts cats tokens trust trustSmt text)
+  | .false => match modCheckRunHT cats tokens trust trustSmt hs tab (.cons "Main" .nil) with
+    | .mk run _ _ order _ _ => match modHasFlag args "--key" with
+      | .true => IO.println (Nat.toString (moduleGraphKey order tab))
+      | .false => modPrint (List.reverseOf (Run.out run) .nil)
+-- (the tactic monad) The TAG of a `Tac` constructor, read from the inductive instead of written
+-- down. A constructor's runtime tag is its position in the declaration (`Kernel.wiz`'s
+-- `tag?`/`vInd` use that order), so `Tac.exact`'s tag is wherever `exact` sits in
+-- `lib/Prelude.wiz`'s `inductive Tac` — the same fact the host keeps by hand in
+-- `Wiz/Elab/Tactic.lean`'s `TacTag`. Deriving it here means the two implementations cannot
+-- disagree about a tag when the prelude's `Tac` grows a constructor: the host's hand table would
+-- go stale silently, this cannot.
+partial def tacTagGo (n : String) : Nat → List Ctor → Option Nat
+  | _, .nil => .none
+  | i, .cons c rest => match strEq (ctorNameOf c) n with
+    | .true => .some i
+    | .false => tacTagGo n (i + 1) rest
+def tacTagOfName (gs : Globals) (n : String) : Option Nat :=
+  match Globals.ind gs "Tac" with
+  | .none => .none
+  | .some (.mk _ _ _ _ _ ctors _ _ _) => tacTagGo n 0 ctors
+
+end

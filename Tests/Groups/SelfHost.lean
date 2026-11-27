@@ -184,6 +184,37 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
+/-- (25x) The self-hosted compiler's `--target js` module for a program, run under Node: the
+program is pure (`main : Nat`), so no foreign marshalling is needed and the module's CLI
+runner prints the result (as the host's `--target js` does). Node runs without Lean's
+`LD_LIBRARY_PATH`, whose libgcc shadows the system's. -/
+def selfhostJsRun (file expected : String) : IO Unit := do
+  match ← selfhostCompiler with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let dir ← IO.FS.createTempDir
+    IO.FS.writeFile (dir / "input.wiz") file
+    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString, "--target", "js"], cwd := dir }
+    unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
+    unless (out.stdout.splitOn "export function main").length > 1 do
+      throw (IO.userError s!"no JS module: {out.stdout.take 1500}")
+    IO.FS.writeFile (dir / "prog.mjs") out.stdout
+    let run ← IO.Process.output { cmd := "node", args := #[s!"{dir}/prog.mjs"], env := #[("LD_LIBRARY_PATH", none)] }
+    unless run.exitCode == 0 do
+      throw (IO.userError s!"the JS program failed ({run.exitCode}): {run.stderr.take 1500}")
+    checkEq expected run.stdout
+
+/-- A pure program for `--target js`: `ind` on a Nat (`sumTo`), a closure over two functions
+(`compose`, a `pap`), a pair and a projection — the lowering's `case`/`ctor`/`proj`, the
+runtime's `wiz_p_ind`. Prints `111`. -/
+def selfhostJsProgram : String :=
+  "import Prelude\n" ++
+  "def sumTo : Nat → Nat\n  | .zero => 0\n  | .succ k => sumTo k + k + 1\n" ++
+  "def compose (f g : Nat → Nat) (x : Nat) : Nat := f (g x)\n" ++
+  "def first (p : Nat × Nat) : Nat := p.1\n" ++
+  "def main : Nat := first (compose (fun x => x + 1) (fun y => y * 2) (sumTo 10), 7)\n"
+
 /-- (A14) The C the self-hosted compiler's driver writes for a set of module files
 (`build input.wiz -o out.c`): `input.wiz` is the root module, the others are written
 beside it (subdirectories included); `args` go to the driver after the command (`-I DIR`,
@@ -2350,10 +2381,11 @@ def surfaceAnonCases : List (String × Nat) :=
    ("firstOf ⟨1, 2⟩", 1), ("nested ⟨⟨1, 2⟩, 3⟩", 123), ("fromLet ⟨4, 5⟩", 9)]
 
 /-- (A17) `¬` and `∃`: the host gets both from lib/Logic.wiz's `notation`/`syntax:lead`
-rules, which this frontend does not load; the parser has their shapes and the frontend
-rewrites them to `Not`/`Ex` (`Parse.wiz` `surfaceCats`, `Frontend.wiz` `notStx`/`exStx`).
-The program declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion,
-so the rewrite is what is checked. -/
+rules. The self-hosted frontend parses them with the same rules (the loader applies the
+library's declarations like the host does) and expands them itself (`Macros.wiz`
+`notStx`/`exStx`), because the expansion is a macro *program* it cannot run yet. The program
+declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion, so the rewrite
+is what is checked. -/
 def surfaceNotExProgram : String :=
   "import Prelude\n" ++
   "axiom False : Prop\n" ++
@@ -2702,7 +2734,7 @@ def selfHostGroup : Group where
         -- constructor, not by a projection: `String` is an `inductive`, and the library module
         -- is silent in the output — the prelude and the library declare the ambient names)
         selfhostCheckFile "import Prelude\nimport Text\n#check Nat.add\ndef three : Nat := Nat.add 1 2\n#reduce Nat.beq three 3\ndef min (m n : Nat) : Nat := if Nat.lt m n then m else n\n#reduce min 2 1\ndef hi : String := \"hi\"\n#reduce String.length (String.append hi \"!\")\ndef firstCode (s : String) : Nat := match s with\n  | .mk cs => match cs with\n    | .cons c _ => Char.code c\n    | .nil => 0\n#reduce Nat.beq (firstCode \"A\") 65\n"
-          "(x0 : Nat) → (x1 : Nat) → Nat\nthree : Nat\ncon((#1, (tt, tt)))\nmin : (x0 : Nat) → (x1 : Nat) → Nat\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\nhi : String\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nfirstCode : (x0 : String) → Nat\ncon((#1, (tt, tt)))\n" },
+          "(x0 : Nat) → (x1 : Nat) → Nat\nthree : Nat\ncon((#1, (tt, tt)))\nmin : (x0 : Nat) → (x1 : Nat) → Nat\n1\nhi : String\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nfirstCode : (x0 : String) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "infix operators, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\n#reduce Nat.beq (2 + 3 * 2) 8\ndef pred2 : Nat → Nat\n  | n + 2 => n\n  | _ => 0\n#reduce Nat.beq (pred2 5) 3\n#reduce Nat.beq (10 - 3 - 2) 5\ninfixr:50 \" ⊕ \" => Bool.or\n#reduce .false ⊕ .false ⊕ .true\ndef len3 : Nat := List.length (List.cons 1 .nil ++ List.cons 2 (List.cons 3 .nil))\n#reduce Nat.beq len3 3\n#reduce Nat.le 3 3\n"
           "con((#1, (tt, tt)))\npred2 : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\nlen3 : Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n" },
@@ -2716,7 +2748,7 @@ def selfHostGroup : Group where
           "leaf : Syntax\nkindOf : (x0 : Syntax) → String\ncon((#1, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nargCount : (x0 : Bool) → (x1 : (SyntaxF x0)) → Nat\ncon((#1, (tt, tt)))\nCat : U0\nfind : (x0 : (List Cat)) → (x1 : String) → (Option Cat)\nm : (StrMap Nat)\n" },
     { name := "function fields and catch-alls on mutual types, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Tm where\n  | lit (n : Nat)\n  | app (f : Tm) (a : Tm)\n  | many (ts : Tms)\ninductive Tms where\n  | nil\n  | cons (t : Tm) (ts : Tms)\nend\ndef litOr : Tm → Tm\n  | .lit n => .lit (n + 1)\n  | t => t\n#reduce litOr (.lit 1)\n#reduce litOr (.many .nil)\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\npartial def force : Val → Val\n  | .vlazy v => force (v ())\n  | v => v\ndef unwrap : Val → Val\n  | .vlazy v => v ()\n  | v => v\n#reduce unwrap (Val.vlazy (fun _ => Val.vnat 3))\ndef big (n : Nat) : Nat := Nat.max n 3\n#reduce Nat.beq (big 1) 3\n"
-          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
+          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (2, (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (3, (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "recursion through function fields, reordered parameters, big numerals, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vsuc (v : Val)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\ndef whnf : Val → Val\n  | .vlazy v => whnf (v ())\n  | v => v\ndef depth : Val → Nat\n  | .vsuc v => depth v + 1\n  | .vlazy v => depth (v ())\n  | _ => 0\n#reduce Nat.beq (depth (whnf (Val.vlazy (fun _ => Val.vlazy (fun _ => Val.vnat 3))))) 0\n#reduce Nat.beq (depth (Val.vsuc (Val.vlazy (fun _ => Val.vsuc (Val.vnat 0))))) 2\ndef apps : Nat → List Nat → Nat\n  | f, .nil => f\n  | f, .cons a rest => apps (f + a) rest\n#reduce Nat.beq (apps 1 (List.cons 2 (List.cons 3 .nil))) 6\ndef big : Nat := 100000\n#check big\ndef bigger : Nat := 1000000000\n#reduce Nat.beq (Nat.sub 1000 999) 1\n"
           "Val : U0\nBox : U0\nwhnf : (x0 : Val) → Val\ndepth : (x0 : Val) → Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\napps : (x0 : Nat) → (x1 : (List Nat)) → Nat\ncon((#1, (tt, tt)))\nbig : Nat\nNat\nbigger : Nat\ncon((#1, (tt, tt)))\n" },
@@ -2734,6 +2766,8 @@ def selfHostGroup : Group where
     { name := "the self-hosted backend compiles and runs a program", run := fun _ =>
         selfhostCompileRun selfhostProgram1
           "6765\n5050\n1989\n2\nyes, ünïcode\n2\n5\n" },
+    { name := "the self-hosted compiler's JavaScript target runs a pure program (Node)", run := fun _ => do
+        if ← jsNodeAvailable then selfhostJsRun selfhostJsProgram "111\n" else skipMissing "no node" },
     -- (erasure audit) a function into `Unit` (`(0 x : D) → … → Unit`) has one inhabitant
     -- up to η, so its value has no runtime content (`erasedFunTy`). The self-hosted
     -- backend's `erasable` lacked that case, so `ghost` survived as a closure and
@@ -4512,7 +4546,7 @@ def selfHostGroup : Group where
     { name := "Backend.wiz erases the value of a let at 0, and keeps it at 1 and ω", run := fun _ => do
         -- the backend test does not need the CLI driver (which expects the generated
         -- parser tables and toolchain constants): checker + Backend only
-        let src ← (Selfhost.frontendFiles ++ ["selfhost/Backend.wiz"]).mapM (fun (f : String) => IO.FS.readFile f)
+        let src ← (Selfhost.frontendFiles ++ Selfhost.backendFiles).mapM (fun (f : String) => IO.FS.readFile f)
         let show1 (q : String) := s!"(match eraseCheck .nil empty (.letq {q} (.enum 2) (.tag 2 0) (.tag 2 1)) (.venum 2) with\n    | .ok e => showE e\n    | .err m => String.append \"error: \" m)"
         let prog := "import IO\nimport Std\n" ++ "\n".intercalate (src.map Selfhost.strip) ++ "\n" ++
           s!"def main : IO Unit := do\n  IO.println {show1 ".qz"};\n  IO.println {show1 ".qo"};\n  IO.println {show1 ".qw"}\n"
@@ -4833,11 +4867,20 @@ def selfHostHostGroup : Group where
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
         -- when `Wiz/Parser/*` changes)
+        let b ← IO.FS.readFile "selfhost/Builtin.wiz"
+        unless b == Selfhost.builtinFile do
+          throw (IO.userError s!"selfhost/Builtin.wiz is stale: run `lake build genSelfhostTables` and commit it (file {b.length} bytes; it is the built-in grammar `Tac.getType` parses a printed term back with)")
+        let prot ← IO.FS.readFile "selfhost/Protected.wiz"
+        unless prot == Selfhost.protectedFile do
+          throw (IO.userError s!"selfhost/Protected.wiz is stale: run `lake build genSelfhostTables` and commit it ({prot.length} bytes)")
+        let rt ← IO.FS.readFile "selfhost/Runtime.wiz"
+        unless rt == (← Selfhost.runtimeFile) do
+          throw (IO.userError "selfhost/Runtime.wiz is stale: run `lake build genSelfhostTables` and commit it (it is web/wiz-js-runtime.mjs)")
         let nat ← IO.FS.readFile "selfhost/Natives.wiz"
         unless nat == (← Selfhost.nativesFile) do
-          throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE table)")
+          throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE list)")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
-        unless file == Selfhost.tablesFile do
+        unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
     { name := "both kernels compare propositions by equivalence (and agree on it below)", run := fun _ => do
         -- the domains' equation is an equivalence, not `False`

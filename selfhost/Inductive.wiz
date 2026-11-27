@@ -1,0 +1,2254 @@
+namespace __root__
+-- **Exercise 16.1.** The description of a constructor's fields (`ctorDesc` in
+-- `Inductive.lean`): a field `(q x : A)` is `darg q A (fun x => …)`, a recursive one (of
+-- type `T ps j`, `recField`) is `drec q j …`, and the end is `dret i`, `i` the
+-- constructor's index `res` (`idxTm`: `tt` for a type without indices). A recursive
+-- field binds no variable. `sc` is the scope (the globals, then the parameters, `t✝`
+-- and the fields so far that are bound) and `d` the number of those binders, for
+-- closing a field's type over the globals (`closeG inline gs d`).
+--
+-- (U2b) A field must live exactly in `Sort (lv+1)`, where `lv` is the description's
+-- level (universes aren't cumulative). A field in a smaller universe — a proof field of a
+-- type in `Type`, or `B : Type v` of a type in `Type (max u v)` — is wrapped in
+-- `ULift.{lv+1}` as in the Lean frontend (`FieldLift` in `Inductive.lean`); the
+-- constructor still takes the field itself (it puts `up x` in the payload), and the
+-- match compiler reads it back with `down` (`fieldCols`). `c` is the kernel context of
+-- the parameters and the fields so far, to read a field's sort.
+def ctorDesc (inline : Bool) (gs : Globals) (T : String) (ps : List String) (nidx : Nat) (res : Option Syntax)
+    (lv : Lvl) : TCtx → Scope → Nat → List Field → Elab
+  --<sol
+  | _, sc, d, .nil => match idxTm inline gs sc d res with
+    | .ok i => .ok (.dret i)
+    | e => e
+  | c, sc, d, .cons (.mk x q _ ty) rest => match recField T ps nidx ty with
+    | .yes j => match idxTm inline gs sc d j with
+      | .err m => .err m
+      | .ok jt => match ctorDesc inline gs T ps nidx res lv c sc d rest with
+        | .ok D => .ok (.drec (.qlit q) jt D)
+        | e => e
+    | .no => match hrecField T ps nidx ty with
+      -- (19e, F48) `(h : H) → T ps i`: the description's infinitary field `dhrec`. Its
+      -- continuation `D` is *not* under the field (the field is a function value and the
+      -- fields after it may not depend on it, as the host's `strengthen`); the branch
+      -- function `fun h => i` is under the arrow's binder, so the index is closed one
+      -- binder deeper than the domain.
+      | .yes H binds idx => match typeOccurs T H with
+        | .true => .err positivityError
+        | .false => match elab sc H with
+          | .err m => .err m
+          | .ok Ht =>
+            let scB := bindAll sc binds;
+            let jR : Elab := match idx with
+              | .none => .ok (.lam .star)
+              | .some i => match idxTm inline gs scB (d + List.length binds) (.some i) with
+                | .ok it => .ok (.lam it)
+                | e => e;
+            match jR with
+            | .err m => .err m
+            | .ok jt => match ctorDesc inline gs T ps nidx res lv c sc d rest with
+              | .err m => .err m
+              | .ok D => .ok (.dhrec (.qlit q) (closeG inline gs d Ht) jt D)
+      | .no => match typeOccurs T ty with
+        | .true => .err positivityError
+        | .false => match elab sc ty with
+          | .err m => .err m
+          | .ok A =>
+            let Acl : Tm := closeG .false gs d A;
+            let k : Option Lvl := sortOf c (eval (TCtx.env c) Acl);
+            let lifted : Bool := match k with
+              | .some k' => Bool.not (lvlEquiv k' (lsucc lv))
+              | .none => .false;
+            match ctorDesc inline gs T ps nidx res lv (TCtx.bind c (eval (TCtx.env c) Acl)) (Scope.bind sc x) (d + 1) rest with
+            | .err m => .err m
+            | .ok D => match lifted with
+              | .true => .ok (.darg (.qlit q) (.ulift (match k with
+                  | .some k' => k'
+                  | .none => .lhole) (lsucc lv) (closeG inline gs d A)) (.lam (downVar0 (d + 1) D)))
+              | .false => .ok (.darg (.qlit q) (closeG inline gs d A) (.lam D))
+  --|ex
+  --| | _, _, _, _ => .err "not implemented"
+  --sol>
+-- a constructor's index: the last argument of its result type `T ps i`
+def ctorRes (nidx : Nat) (c : Syntax) : Option Syntax := match nidx with
+  | .zero => .none
+  | .succ _ => match kids (kid c 4) with
+    | .cons _ (.cons ty _) => .some (lastS (kids (kid ty 1)))
+    | _ => .none
+
+-- the context of the parameters (their types, each over the ones before)
+def paramCtx : TCtx → Tms → TCtx
+  | c, .tnil => c
+  | c, .tcons A rest => paramCtx (TCtx.bind c (eval (TCtx.env c) A)) rest
+-- (rule b) one flag per field (as `fieldsOf`): an implicit field with no quantity written
+def fieldDflts : List Syntax → List Bool
+  | .nil => .nil
+  | .cons b bs => match binderType b with
+    | .none => fieldDflts bs
+    | .some _ => List.append (bsFor (binderDflt b) (binderNames b)) (fieldDflts bs)
+-- (rule b) a constructor's fields, an implicit field with no quantity written at the
+-- quantity its type gives (`typeQC`), as the Lean elaborator's `elabTelescope`: each
+-- type scope-checked as `ctorFieldTys` does (`sc` the globals, the parameters and the
+-- fields before, `d` their number) and evaluated in `c` (the parameters' context, then
+-- the fields before). A recursive field (`isRec`) has the type being defined: data (ω).
+def resolveFields (gs : Globals) (isRec : Syntax → Bool) : TCtx → Scope → Nat → List Bool → List Field → List Field
+  | _, _, _, _, .nil => .nil
+  | c, sc, d, ds, .cons (.mk x q impl ty) rest =>
+    let Ao : Option Tm := match isRec ty with
+      | .true => .none
+      | .false => match elab sc ty with
+        | .ok A => .some (closeG .false gs d A)
+        | .err _ => .none;
+    let Av : Val := match Ao with
+      | .some A => eval (TCtx.env c) A
+      | .none => .vunit (ln 0);
+    let q' := match headB ds with
+      | .true => (match Ao with
+        | .some _ => typeQC c Av
+        | .none => .qw)
+      | .false => q;
+    .cons (.mk x q' impl ty) (resolveFields gs isRec (TCtx.bind c Av) (Scope.bind sc x) (d + 1) (tailB ds) rest)
+def isYesRF : RecF → Bool
+  | .yes _ => .true
+  | .no => .false
+-- a constructor's fields, their quantities by rule (b) (`pts` the parameters' types)
+def ctorFieldsQ (gs : Globals) (T : String) (ps : List String) (nidx : Nat) (pts : Tms) (c : Syntax) : List Field :=
+  resolveFields gs (fun (ty : Syntax) => isYesRF (recField T ps nidx ty)) (paramCtx empty pts)
+    (bindAll (Globals.scope gs) ps) (List.length ps) (fieldDflts (kids (kid c 3))) (ctorFields c)
+-- the constructors' descriptions, under the binder `t✝` of the tag
+inductive Descs where
+  | ok (ds : Tms)
+  | err (msg : String)
+def ctorDescs (inline : Bool) (gs : Globals) (T : String) (ps : List String) (pts : Tms) (nidx : Nat) (lv : Lvl) (cx : TCtx) : List Syntax → Descs
+  | .nil => .ok .tnil
+  | .cons c cs => match ctorDesc inline gs T ps nidx (ctorRes nidx c) lv cx (Scope.bind (bindAll (Globals.scope gs) ps) "t✝") (List.length ps + 1) (ctorFieldsQ gs T ps nidx pts c) with
+    | .err m => .err m
+    | .ok D => match ctorDescs inline gs T ps pts nidx lv cx cs with
+      | .ok ds => .ok (.tcons D ds)
+      | e => e
+-- a constructor's fields with their types, every field bound in the later ones
+inductive CFields where
+  | ok (fs : List CField)
+  | err (msg : String)
+def idxArgs (gs : Globals) (sc : Scope) (d : Nat) : Option Syntax → TmsR
+  | .none => .ok .tnil
+  | .some s => match elab sc s with
+    | .ok t => .ok (.tcons (closeG .false gs d t) .tnil)
+    | .err m => .err m
+def ctorFieldTys (gs : Globals) (T : String) (ps : List String) (nidx : Nat) (Tc TcI : Tm) : Scope → Nat → List Field → CFields
+  | _, _, .nil => .ok .nil
+  | sc, d, .cons (.mk x _ _ ty) rest =>
+    let np := List.length ps;
+    let A : CFields := match recField T ps nidx ty with
+      | .yes j => match idxArgs gs sc d j with
+        | .ok js => .ok (.cons (.mk x .true (tApps Tc (tmsAppend (pvars np d) js)) (tApps TcI (tmsAppend (pvars np d) js))) .nil)
+        | .err m => .err m
+      | .no => match elab sc ty with
+        | .ok A => .ok (.cons (.mk x .false (closeG .false gs d A) (closeG .true gs d A)) .nil)
+        | .err m => .err m;
+    match A with
+    | .err m => .err m
+    | .ok f => match ctorFieldTys gs T ps nidx Tc TcI (Scope.bind sc x) (d + 1) rest with
+      | .ok fs => .ok (List.append f fs)
+      | e => e
+-- a constructor's type: `(fields) → T`
+def ctorType (Tc : Tm) : List Q → List CField → Tm
+  | _, .nil => Tc
+  | qs, .cons (.mk _ _ A _) rest => piTm (headQ qs) A (ctorType Tc (tailQ qs) rest)
+-- (21x) the fields' quantities, and which are not explicit (skipped by a pattern, 22a)
+def fieldQs : List Field → List Q
+  | .nil => .nil
+  | .cons (.mk _ q _ _) rest => .cons q (fieldQs rest)
+def fieldImpl : List Field → List Bool
+  | .nil => .nil
+  | .cons (.mk _ _ k _) rest => .cons (match k with
+      | .dflt => .false
+      | _ => .true) (fieldImpl rest)
+-- the payload `(field₁, …, (tt, tt))`, the first field being `var (n - 1)`
+def payloadTm : Nat → Nat → Tm
+  | .zero, _ => .pair .star .star
+  | .succ r, i => .pair (.var i) (payloadTm r (i - 1))
+-- add the constructors from the `i`th on, collecting their fields
+inductive Added where
+  | ok (gs : Globals) (ctors : List Ctor)
+  | err
+-- the payload `(field₁, …, (p, tt))`, the first field being `var (n - 1)`, `p` the
+-- proof that the index is the constructor's
+def payloadP (p : Tm) : Nat → Nat → Tm
+  | .zero, _ => .pair p .star
+  | .succ r, i => .pair (.var i) (payloadP p r (i - 1))
+-- (U2b) the same, with the lifted fields boxed (`up x`, `FieldLift.wrap`)
+def upIfT (b : Bool) (t : Tm) : Tm := match b with
+  | .true => .up t
+  | .false => t
+def payloadPL (p : Tm) : List Bool → Nat → Nat → Tm
+  | .nil, .zero, _ => .pair p .star
+  | .cons b bs, .succ r, i => .pair (upIfT b (.var i)) (payloadPL p bs r (i - 1))
+  | _, _, _ => .pair p .star
+def liftHead : List (List Bool) → List Bool
+  | .nil => .nil
+  | .cons l _ => l
+def liftTail : List (List Bool) → List (List Bool)
+  | .nil => .nil
+  | .cons _ r => r
+-- (`headB`/`tailB` are defined above with rule (b)'s binder flags; the same `List Bool`)
+-- A type with the sorts of the `Π`/`Σ` in its spine filled in where they are known
+-- (`Sorts.type` in the Lean elaborator), and its sort: the types of declarations are
+-- built without them (telescopes, constructor types), and type equality waits on a
+-- `Π`/`Σ` without its sort. A sort is only written when the kernel's `sortOf` knows it.
+inductive STm where
+  | mk (t : Tm) (s : Option Lvl)
+def STm.tm : STm → Tm
+  | .mk t _ => t
+-- (a defined type's sort comes from its declared type: unfolding it, as `sortOf` does,
+-- would evaluate its whole description)
+def leafSort (c : TCtx) (v : Val) : Option Lvl := match v with
+  | .vglued h sp _ => match whnf (typeOfNe c h sp) with
+    | .vsort l => .some l
+    | _ => sortOf c v
+  | v => sortOf c v
+def sortLeaf (c : TCtx) (t : Tm) : STm := .mk t (leafSort c (eval (TCtx.env c) t))
+def binTm (isPi : Bool) (q : Q) (a b : Tm) : Tm := match isPi with
+  | .true => piTm q a b
+  | .false => sigmaTm q a b
+-- (a closed level is kept a number: a chain of `imax`es along a telescope would cost
+-- the kernel's level normalization dearly)
+def closedLvl (l : Lvl) : Lvl := match lvlClosed l with
+  | .some n => .lnum n
+  | .none => l
+def binLvl (isPi : Bool) (i j : Lvl) : Lvl := match isPi with
+  | .true => closedLvl (.limax i j)
+  | .false => closedLvl (.lmax i j)
+-- (mandatory sorts: the components' sorts are written, a hole where one is not known; the
+-- sorts pass fills the rest, `sortsTy`)
+def binSorted (isPi : Bool) (q : Q) (i j : Lvl) (a b : Tm) : Tm := match isPi with
+  | .true => .pi q i j a b
+  | .false => .sigma q i j a b
+def sortJoin (isPi : Bool) (q : Q) (a b : STm) : STm := match a, b with
+  | .mk a' (.some i), .mk b' (.some j) => .mk (binSorted isPi q (closedLvl i) (closedLvl j) a' b') (.some (binLvl isPi i j))
+  | .mk a' (.some i), .mk b' _ => .mk (binSorted isPi q (closedLvl i) .lhole a' b') .none
+  | .mk a' _, .mk b' (.some j) => .mk (binSorted isPi q .lhole (closedLvl j) a' b') .none
+  | .mk a' _, .mk b' _ => .mk (binTm isPi q a' b') .none
+def sortUnder (c : TCtx) (a : STm) : TCtx := TCtx.bind c (eval (TCtx.env c) (STm.tm a))
+-- (a component sort already written is kept)
+def keepLvl (l : Lvl) (s : Option Lvl) : Option Lvl := match lvlHasHole l with
+  | .true => s
+  | .false => .some l
+def sortJoinK (isPi : Bool) (q : Q) (i j : Lvl) (a b : STm) : STm := match a, b with
+  | .mk a' si, .mk b' sj => sortJoin isPi q (.mk a' (keepLvl i si)) (.mk b' (keepLvl j sj))
+def sortSpine : TCtx → Tm → STm
+  | c, .pi q i j a b => let sa := sortSpine c a; sortJoinK .true q i j sa (sortSpine (sortUnder c sa) b)
+  | c, .sigma q i j a b => let sa := sortSpine c a; sortJoinK .false q i j sa (sortSpine (sortUnder c sa) b)
+  | c, t => sortLeaf c t
+-- a closed type with its sorts (`sortSpine`, then the sorts pass for what it left)
+def sortTy (t : Tm) : Tm := sortsTy (STm.tm (sortSpine empty t))
+-- **Phantom parameters** (stage 21i; `phantomTail` in `Elab/Inductive.lean`, README
+-- 22e). Types are structural, so a parameter no constructor mentions would be forgotten
+-- (`UIntN 8` and `UIntN 16` one type, `w` never inferred). For each such parameter
+-- `p : P` the index type `Unit` becomes `(0 _ : D) → … → Unit`, with `D := p` for a
+-- type and `D := (0 x : P) × (x = p)` otherwise; the indices are its one value
+-- `fun _ => tt`. Proofs and sizes get none, nor does a parameter whose `D` would raise
+-- the index type's universe. Erasure drops the tail (`erasedFunTy`: a function whose
+-- binders are all at 0 and that ends in `Unit` has one inhabitant up to η, so its value
+-- `fun _ => tt` has no runtime content; `erasable` in `Backend.wiz`). An indexed family
+-- with such a parameter is rejected (the Lean frontend pairs the index with the tail;
+-- not mirrored yet).
+mutual
+-- does `t` mention the variable `i`? (exact on the forms of field types and
+-- descriptions; any other form counts as a mention)
+def occurs : Nat → Tm → Bool
+  | i, .var j => Nat.beq i j
+  | i, .pi _ _ _ a b => Bool.or (occurs i a) (occurs (i + 1) b)
+  | i, .sigma _ _ _ a b => Bool.or (occurs i a) (occurs (i + 1) b)
+  | i, .lam b => occurs (i + 1) b
+  | i, .app f a => Bool.or (occurs i f) (occurs i a)
+  | i, .letE ty v b => Bool.or (occurs i ty) (Bool.or (occurs i v) (occurs (i + 1) b))
+  | i, .letq _ ty v b => Bool.or (occurs i ty) (Bool.or (occurs i v) (occurs (i + 1) b))
+  | i, .ann t ty => Bool.or (occurs i t) (occurs i ty)
+  | i, .pair a b => Bool.or (occurs i a) (occurs i b)
+  | i, .fst t => occurs i t
+  | i, .snd t => occurs i t
+  | i, .con t => occurs i t
+  | i, .eq A a b => Bool.or (occurs i A) (Bool.or (occurs i a) (occurs i b))
+  | i, .eqRefl A a => Bool.or (occurs i A) (occurs i a)
+  | i, .descr _ I => occurs i I
+  | i, .dret x => occurs i x
+  | i, .darg _ S D => Bool.or (occurs i S) (occurs i D)
+  | i, .drec _ j D => Bool.or (occurs i j) (occurs i D)
+  | i, .dhrec _ H j D => Bool.or (occurs i H) (Bool.or (occurs i j) (occurs i D))
+  | i, .ecase m s bs => Bool.or (occurs (i + 1) m) (Bool.or (occurs i s) (occursTms i bs))
+  | i, .mu _ I D x => Bool.or (occurs i I) (Bool.or (occurs i D) (occurs i x))
+  | _, .const _ _ _ _ _ => .false
+  | _, .axiomC _ _ => .false
+  | _, .univ _ => .false
+  | _, .prop => .false
+  | _, .sortL _ => .false
+  | _, .unit _ => .false
+  | _, .star => .false
+  | _, .empty _ => .false
+  | _, .enum _ => .false
+  | _, .tag _ _ => .false
+  | _, _ => .true
+def occursTms : Nat → Tms → Bool
+  | _, .tnil => .false
+  | i, .tcons t rest => Bool.or (occurs i t) (occursTms i rest)
+end
+-- the phantom domain `D` of the parameter `k` of `np` (its type `A` over the ones
+-- before), at depth `np` in the parameters' context `c`, for a data type at `l`;
+-- `none` if it gets none or its `D` would raise the tail's universe `l + 1` (as
+-- `phantomTail` in `Elab/Inductive.lean`, which is called at `.succ l`)
+def phantomDom (c : TCtx) (l : Lvl) (np k : Nat) (A : Tm) : Option Tm :=
+  let P := shiftTm (np - k) 0 A;
+  let p : Tm := .var (np - 1 - k);
+  let vP := eval (TCtx.env c) P;
+  let D : Option Tm := match whnf vP with
+    | .vsort _ => .some p
+    | .vsize => .none
+    | .vsizeLt _ => .none
+    | _ => match isProp c vP with
+      | .true => .none
+      | .false => .some (sigmaTm .qz P (.eq (shiftTm 1 0 P) (.var 0) (shiftTm 1 0 p)));
+  match D with
+  | .none => .none
+  | .some D' => match inferUniv c (sortsTyIn c (piTm .qz D' (.unit (lsucc l)))) with
+    | .ok ty _ => match ty with
+      | .vsort lI => match lvlEquiv lI (lsucc l) with
+        | .true => .some D'
+        | .false => .none
+      | _ => .none
+    | .err _ => .none
+-- the phantom domains of the parameters from the `k`th on that `used` doesn't mention
+def phantomDoms (c : TCtx) (l : Lvl) (np : Nat) (used : Nat → Bool) : Nat → Tms → Tms
+  | _, .tnil => .tnil
+  | k, .tcons A rest =>
+    let more := phantomDoms c l np used (k + 1) rest;
+    match used k with
+    | .true => more
+    | .false => match phantomDom c l np k A with
+      | .some D => .tcons D more
+      | .none => more
+-- the tail `(0 _ : D₁) → … → Unit` at universe `u` (the `i` domains before already bound)
+def phantomTy (u : Lvl) : Nat → Tms → Tm
+  | _, .tnil => .unit u
+  | i, .tcons D rest => piTm .qz (shiftTm i 0 D) (phantomTy u (i + 1) rest)
+-- the index of a type without indices: the tail's value `fun _ … _ => tt` (`tt` for `Unit`)
+partial def phantomVal (I : Tm) : Tm := match I with
+  | .pi .qz _ _ _ b => .lam (phantomVal b)
+  | .pi .qo _ _ _ b => .lam (phantomVal b)
+  | _ => .star
+-- a constructor's description with the indices (all `tt`) replaced by the tail's value
+partial def retail (v : Tm) (D : Tm) : Tm := match D with
+  | .darg q S F => match F with
+    | .lam B => .darg q S (.lam (retail v B))
+    | _ => D
+  | .drec q _ E => .drec q v (retail v E)
+  | .dret _ => .dret v
+  | _ => D
+def retailTms (v : Tm) : Tms → Tms
+  | .tnil => .tnil
+  | .tcons D rest => .tcons (retail v D) (retailTms v rest)
+-- (`strct`: a structure's constructor, 18e. The Lean elaborator takes a structure apart
+-- by projections at ω, `structPattern?`: so a match binds a linear field at ω, 21x; a
+-- field at 0 stays at 0, so that the projections of the others, which are matches here,
+-- are accepted)
+def structBindQs : List Q → List Q
+  | .nil => .nil
+  | .cons q rest => .cons (match q with
+    | .qz => .qz
+    | _ => .qw) (structBindQs rest)
+-- (U2/Q4) a data type above `Type 0` has its tag in `Sort 1`, so the description's tag
+-- field is lifted to the type's universe (`ULift (Enum k)`), as in the Lean frontend
+def tagLifted (lv : Lvl) : Bool := Bool.not (lvlEquiv (lsucc lv) (ln 1))
+def tagFieldTy (lv : Lvl) (k : Nat) : Tm := match tagLifted lv with
+  | .true => .ulift (ln 1) (lsucc lv) (.enum k)
+  | .false => .enum k
+def tagTm (lv : Lvl) (k i : Nat) : Tm := match tagLifted lv with
+  | .true => .up (.tag k i)
+  | .false => .tag k i
+def tagValTm (lv : Lvl) (k i : Nat) : Val := match tagLifted lv with
+  | .true => .vup (.vtag k i)
+  | .false => .vtag k i
+-- (U2) the tag at a *use* of a data type is lifted iff the declaration lifted it: the
+-- description was built at the declaration's (symbolic) level, so a level expression
+-- that happens to be 0 after substitution (e.g. `max 0 u` at `u := 0`) still stores the
+-- lifted tag. The match compiler must follow the declaration, not the instantiation.
+def tagTmB (lifted : Bool) (k i : Nat) : Tm := match lifted with
+  | .true => .up (.tag k i)
+  | .false => .tag k i
+def tagValTmB (lifted : Bool) (k i : Nat) : Val := match lifted with
+  | .true => .vup (.vtag k i)
+  | .false => .vtag k i
+def addCtors (T : String) (us : List String) (lv : Lvl) (ps : List String) (pts : Tms) (nidx : Nat) (I : Tm) (Tc TcI : Tm) (k : Nat) (strct : Bool) : List (List Bool) → Globals → Nat → List Syntax → Added
+  | _, gs, _, .nil => .ok gs .nil
+  | lifts, gs, i, .cons c cs =>
+    let ls := liftHead lifts;
+    let cfs := ctorFieldsQ gs T ps nidx pts c;
+    let n := List.length cfs;
+    let np := List.length ps;
+    let scF := bindAll (bindAll (Globals.scope gs) ps) (fieldNames cfs);
+    match ctorFieldTys gs T ps nidx Tc TcI (bindAll (Globals.scope gs) ps) np cfs with
+    | .err _ => .err
+    | .ok fs => match idxArgs gs scF (np + n) (ctorRes nidx c) with
+      | .err _ => .err
+      | .ok ics =>
+        let qs := fieldQs cfs;
+        let ty := sortTy (piTeleZ pts (ctorType (tApps Tc (tmsAppend (pvars np (np + n)) ics)) qs fs));
+        -- (without an index: `tt`, or `refl` at a phantom tail)
+        let proof : Tm := match ics with
+          | .tcons ic _ => .eqRefl (shiftTm n 0 I) ic
+          | .tnil => match I with
+            | .unit _ => .star
+            | _ => .eqRefl (shiftTm n 0 I) (phantomVal I);
+        -- (the index equation's proof gets its marker, P2)
+        let v := markClosed (tLams (np + n) (.con (.pair (tagTm lv k i) (payloadPL proof ls n (n - 1))))) ty;
+        match check empty v (eval .nil ty) with
+        | .err _ => .err
+        | .ok _ _ => match addCtors T us lv ps pts nidx I Tc TcI k strct (liftTail lifts) (Globals.add gs (.mk (String.append (String.append T ".") (ctorName c)) us ty v v
+          (List.append (impls np) (fieldKinds (ctorFields c)))
+          (List.append ps (fieldNames cfs)))) (i + 1) cs with
+        | .ok gs' rest => .ok gs' (.cons (.mk (ctorName c) fs (match ics with
+          | .tcons ic _ => ic
+          | .tnil => .star) (match strct with
+            | .true => structBindQs qs
+            | .false => qs) (fieldImpl cfs) ls) rest)
+        | .err => .err
+-- the types of a telescope, each over the ones before
+def elabTele (gs : Globals) : Scope → Nat → List Field → TmsR
+  | _, _, .nil => .ok .tnil
+  | sc, d, .cons (.mk x _ _ ty) rest => match elab sc ty with
+    | .err m => .err m
+    | .ok A => match elabTele gs (Scope.bind sc x) (d + 1) rest with
+      | .ok ts => .ok (.tcons (closeG .false gs d A) ts)
+      | e => e
+-- the index type of a signature `I → Type` (or `(i : I) → Type`); `none` for `Type`
+inductive Sig where
+  | plain
+  | indexed (I : Syntax)
+  | bad
+-- (U2) the universe written in a signature's result (`Type <l>`)
+def typeLevel (t : Syntax) : Option Lvl := match strEq (kindOf t) "term.type" with
+  | .true => .some (levelArgSyntax t (.lnum 0))
+  | .false => .none
+def sigOf (stx : Syntax) : Sig := match kids (kid stx 4) with
+  | .cons _ (.cons ty _) => match strEq (kindOf ty) "term.type" with
+    | .true => .plain
+    | .false => match strEq (kindOf ty) "term.arrow" with
+      | .true => match strEq (kindOf (kid ty 2)) "term.type" with
+        | .true => .indexed (kid ty 0)
+        | .false => .bad
+      | .false => match strEq (kindOf ty) "term.depArrow" with
+        | .true => match binderType (kid ty 0) with
+          | .some I => match strEq (kindOf (kid ty 2)) "term.type" with
+            | .true => .indexed I
+            | .false => .bad
+          | .none => .bad
+        | .false => .bad
+  | _ => .plain
+def sigLevel (stx : Syntax) : Option Lvl := match kids (kid stx 4) with
+  | .cons _ (.cons ty _) => match sigOf stx with
+    | .plain => typeLevel ty
+    | .indexed _ => typeLevel (kid ty 2)
+    | .bad => .none
+  | _ => .none
+-- (U2) A field type's sort, read from the syntax. `Lean`'s `fieldLevels` gets it by
+-- elaborating the field telescope; this is the syntax-directed version, so a field typed by a
+-- *definition* whose type is a large `Type` is still read as `Type`-sized.
+--
+-- In `Sort` terms: `Type u` is `Sort (u+1)`, and that lives in `Sort (u+2)`; `Sort u` in
+-- `Sort (u+1)`; a `Π`/arrow in `max` of its domain's and codomain's sorts; anything else (a
+-- variable, `Nat`, a parameter) is `Type`-sized. A field in `Sort k` needs the data type at
+-- level `k - 1` (`predLvl`) — `Lean`'s `predBound` — so `{A : Type} → A → A`, whose sort is
+-- 2, needs level 1, while `Nat → Nat`, whose sort is 1, needs level 0.
+mutual
+def sortOfSyn : Syntax → Lvl
+  | s => match strEq (kindOf s) "term.type" with
+    | .true => .lsucc (.lsucc (levelArgSyntax s (.lnum 0)))
+    | .false => match strEq (kindOf s) "term.sort" with
+      | .true => .lsucc (levelArgSyntax s (.lnum 0))
+      | .false => match strEq (kindOf s) "term.arrow" with
+        | .true => .lmax (sortOfSyn (kid s 0)) (sortOfSyn (kid s 2))
+        | .false => match strEq (kindOf s) "term.depArrow" with
+          | .true => .lmax (sortOfBinder (kid s 0)) (sortOfSyn (kid s 2))
+          | .false => match strEq (kindOf s) "term.forall" with
+            | .true => .lmax (sortOfBinders (kids (kid s 1))) (sortOfSyn (kid s 3))
+            | .false => match strEq (kindOf s) "term.paren" with
+              | .true => sortOfSyn (kid s 1)
+              | .false => .lnum 1
+def sortOfBinder : Syntax → Lvl
+  | b => match binderType b with
+    | .some t => sortOfSyn t
+    | .none => .lnum 1
+def sortOfBinders : List Syntax → Lvl
+  | .nil => .lnum 0
+  | .cons b rest => .lmax (sortOfBinder b) (sortOfBinders rest)
+end
+-- `k - 1` (`predBound`): the level a field in `Sort k` needs
+def predLvl : Lvl → Lvl
+  | .lsucc l => l
+  | .lnum n => .lnum (Nat.sub n 1)
+  | .lmax a b => .lmax (predLvl a) (predLvl b)
+  -- `imax 0 b = b`, so `imax a b - 1 = max a b - 1`; on the fields, so the recursion is
+  -- structural (`predLvl (.lmax a b)` is not)
+  | .limax a b => .lmax (predLvl a) (predLvl b)
+  | l => l
+-- (U2) without a written result universe the data type's level is the largest one a field
+-- needs (`Lean` infers it the same way, from the elaborated field sorts); a closed one is `0`
+partial def fieldLevels (acc : Lvl) : List Field → Lvl
+  | .nil => acc
+  | .cons (.mk _ _ _ ty) rest => fieldLevels (.lmax acc (predLvl (sortOfSyn ty))) rest
+partial def ctorLevels (acc : Lvl) : List Syntax → Lvl
+  | .nil => acc
+  | .cons c rest => ctorLevels (fieldLevels acc (ctorFields c)) rest
+def dataLevel (stx : Syntax) : Lvl := match sigLevel stx with
+  | .some l => l
+  | .none => ctorLevels (.lnum 0) (kids (kid stx 6))
+-- in an indexed family `T : I → Type`, an index `.c` (the last argument of `T …` in the
+-- constructors) is `I.c`: the constructors are scope-checked, not typed (stage 19d)
+def takeS : Nat → List Syntax → List Syntax
+  | .zero, _ => .nil
+  | .succ n, xs => match xs with
+    | .nil => .nil
+    | .cons x rest => .cons x (takeS n rest)
+def lastS' : List Syntax → Syntax
+  | .nil => .missing
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => lastS' rest
+def lastIdx : List Syntax → Nat → Nat
+  | .nil, _ => 0
+  | .cons _ rest, i => match rest with
+    | .nil => i
+    | .cons _ _ => lastIdx rest (i + 1)
+-- (stage 21m, 21x) A constructor field's quantity is its description's (`darg q S D`,
+-- `Desc.arg q S D` in the Lean kernel): written, or by default ω for an explicit field
+-- and rule (b) for an implicit one (`ctorFieldsQ`: ω for data such as `{n : Nat}`, 0 for a
+-- sort or a proposition; `{0 n : Nat}` erases it), as `elabTelescope` gives it. A bad quantity
+-- (`2`, `%t`) on a field or a parameter is an error.
+def fieldQtyErr : List Syntax → Option String
+  | .nil => .none
+  | .cons b bs => match binderW b with
+    | .bad => .some qtyErr
+    | _ => fieldQtyErr bs
+def ctorsQtyErr : List Syntax → Option String
+  | .nil => .none
+  | .cons c cs => match fieldQtyErr (kids (kid c 3)) with
+    | .some m => .some m
+    | .none => ctorsQtyErr cs
+def ctorQtyErr (params ctors : List Syntax) : Option String := match binderQs params with
+  | .none => .some qtyErr
+  | .some _ => ctorsQtyErr ctors
+mutual
+def fixDots (T I : String) (s : Syntax) : Syntax := match s with
+  | .node k args =>
+    let s' : Syntax := .node k (fixDotsArgs T I args);
+    match Bool.and (strEq k "term.app") (strEq (identOf (kid s' 0)) T) with
+    | .true =>
+      let as := kids (kid s' 1);
+      let n := lastIdx as 0;
+      let a := lastS' as;
+      match strEq (kindOf a) "term.dotIdent" with
+      | .true => match kid a 1 with
+        | .ident c => mkNode "term.app" (.cons (kid s' 0) (one (mkNull (List.append (takeS n as)
+            (one (mkNode "term.ident" (one (.ident (String.append (String.append I ".") c)))))))))
+        | _ => s'
+      | .false => s'
+    | .false => s'
+  | s => s
+def fixDotsArgs (T I : String) : SyntaxF .false → SyntaxF .false
+  | .nil => .nil
+  | .cons s rest => .cons (fixDots T I s) (fixDotsArgs T I rest)
+end
+-- (21x) the inductive command a `structure` makes is marked (`structCmd`)
+def isStructCmd (stx : Syntax) : Bool := match kid stx 7 with
+  | .atom _ => .true
+  | _ => .false
+-- (`seal`: the seal axiom of a `sealed inductive`, 22k, the first domain of the index tail)
+def inductiveCmdL (gs : Globals) (stx0 : Syntax) (seal : Option Tm) : Step := match ctorQtyErr (kids (kid stx0 3)) (kids (kid stx0 6)) with
+  | .some m => errStep gs m
+  | .none => match kid stx0 1 with
+  | .ident T =>
+    let stx := match sigOf stx0 with
+      | .indexed I => match strEq (kindOf I) "term.ident" with
+        | .true => fixDots T (identOf I) stx0
+        | .false => stx0
+      | _ => stx0;
+    let params := fieldsOf (kids (kid stx 3));
+    let ps := fieldNames params;
+    let np := List.length ps;
+    let ctors := kids (kid stx 6);
+    let k := List.length ctors;
+    -- (22i) a structure with fields marks its tail, so that erasure can unbox its
+    -- last field (a structure without fields has none to unbox)
+    let strct0 := Bool.and (isStructCmd stx0) (match kids (kid stx 6) with
+      | .cons c _ => Bool.not (Nat.beq (List.length (ctorFields c)) 0)
+      | _ => .false);
+    let sig := sigOf stx;
+    let nidx := match sig with
+      | .indexed _ => 1
+      | _ => 0;
+    let us := univParamsOf stx0;
+    let lv := dataLevel stx0;
+    match elabTele gs (Globals.scope gs) 0 params with
+    | .err m => errStep gs m
+    | .ok pts =>
+      -- the index type, over the parameters
+      let Ir : Elab := match sig with
+        | .indexed I => match elab (bindAll (Globals.scope gs) ps) I with
+          | .ok t => .ok (closeG .false gs np t)
+          | e => e
+        | .plain => .ok (.unit (lsucc lv))
+        | .bad => .err "an inductive type's signature must be Type or I → Type";
+      match Ir with
+      | .err m => errStep gs m
+      | .ok I0 =>
+        -- (U2b) the context of the parameters and the tag binder `t✝` (which `ctorDesc`
+        -- is under: its var 0), for reading a field's sort
+        let cxP := TCtx.bind (paramCtx empty pts) (.vunit (ln 1));
+        match ctorDescs .false gs T ps pts nidx lv cxP ctors with
+        | .err m => errStep gs m
+        | .ok ds0 => match ctorDescs .true gs T ps pts nidx lv cxP ctors with
+          | .err m => errStep gs m
+          | .ok dsI0 =>
+            -- phantom parameters: those that neither a constructor nor the index type
+            -- mentions (in the descriptions, under `t✝`, the parameter `k` is `np - k`)
+            let cP := paramCtx empty pts;
+            let doms0 := phantomDoms cP lv np (fun (j : Nat) => Bool.or (occursTms (np - j) ds0) (occurs (np - 1 - j) I0)) 0 pts;
+            -- (22i) a structure with fields ends in the marker `(0 _ : Enum 1) → Unit`,
+            -- after its phantom tail (`structTailDom` in the Lean frontend; there the
+            -- marker's domain is `Enum [fields✝]`, here it is the same type by length)
+            let doms1 : Tms := match strct0 with
+              | .true => .tcons (.enum 1) doms0
+              | .false => doms0;
+            let doms : Tms := match seal with
+              | .some K => .tcons K doms1
+              | .none => doms1;
+            let I : Tm := match doms with
+              | .tnil => I0
+              | .tcons _ _ => STm.tm (sortSpine cP (phantomTy (lsucc lv) 0 doms));
+            let tl := phantomVal I;
+            let ds := match doms with
+              | .tnil => ds0
+              | .tcons _ _ => retailTms tl ds0;
+            let dsI := match doms with
+              | .tnil => dsI0
+              | .tcons _ _ => retailTms tl dsI0;
+            -- (the motive is under the tag's binder and its own)
+            let mkD := fun (ds : Tms) => (.darg (.qlit .qw) (tagFieldTy lv k) (.lam (.ecase (.descr lv (shiftTm 2 0 I)) (match tagLifted lv with
+              | .true => .down (.var 0)
+              | .false => .var 0) ds)) : Tm);
+            match Bool.and (Nat.beq nidx 1) (Bool.not (Nat.beq (tmsLenF doms) 0)) with
+            | .true => errStep gs "a parameter that no constructor mentions (a phantom parameter) of an indexed family is not supported by the self-hosted frontend"
+            | .false =>
+              -- `fun ps => μ D tt`, or `fun ps i => μ D i`
+              let body := fun (D : Tm) => (match sig with
+                | .indexed _ => .lam (.mu lv (shiftTm 1 0 I) (nfAt (np + 1) (tApps (tLams np D) (pvars np (np + 1)))) (.var 0))
+                | _ => .mu lv I D tl : Tm);
+              let ty := sortTy (piTeleQ (resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
+                | .some qs => qs
+                | .none => .nil) pts) pts (match sig with
+                | .indexed _ => piH I (.sortL (lsucc lv))
+                | _ => .sortL (lsucc lv)));
+              let val := markClosed (tLams np (body (mkD ds))) ty;
+              match check empty val (eval .nil ty) with
+              | .err m => errStep gs m
+              | .ok _ _ =>
+                let valI := markClosed (tLams np (body (mkD dsI))) ty;
+                -- (stage 21n: a private declaration's kernel name, in the terms it is
+                -- built into)
+                let Tn := Globals.declName gs T;
+                let gs1 := Globals.add gs (.mk T us ty val valI .nil .nil);
+                let Tc : Tm := .const Tn us (lvlArgs us) val ty;
+                -- (U2b) which fields the description lifted
+                let lifts := descLiftsAll (mkD ds);
+                match addCtors T us lv ps pts nidx I Tc valI k strct0 lifts gs1 0 ctors with
+                | .err => errStep gs "ill-typed constructor"
+                | .ok gs2 cs => .mk (String.append T (String.append " : " (show .nil 0 ty)))
+                    (Globals.addInd gs2 T (.mk np lv I (mkD ds) (mkD dsI) cs .none Tc (kids (kid stx 3))))
+  | _ => errStep gs "an inductive type needs a name"
+
+-- (U2) symbolic levels in a data type's description: `inductive T.{u} (A : Type u) : Type u`
+def inductiveCmdS0 (gs : Globals) (stx0 : Syntax) (seal : Option Tm) : Step :=
+  let us := univParamsOf stx0;
+  let lv := dataLevel stx0;
+  match lvlDeclared us lv with
+  | .false => errStep gs (String.append (String.append "the data type's universe must be a declared universe parameter, not " (lvlShow lv))
+      (match us with
+       | .nil => " (declare one: `inductive T.{u}`)"
+       | .cons _ _ => ""))
+  | .true => inductiveCmdL gs stx0 seal
+def inductiveCmdS (gs : Globals) (stx0 : Syntax) (seal : Option Tm) : Step :=
+  inductiveCmdS0 gs stx0 seal
+
+def sndN : Nat → Tm → Tm
+  | .zero, t => t
+  | .succ n, t => sndN n (.snd t)
+
+def takeL {A : Type} : Nat → List A → List A
+  | .zero, _ => .nil
+  | .succ k, xs => match xs with
+    | .nil => .nil
+    | .cons x rest => .cons x (takeL k rest)
+def dropL {A : Type} : Nat → List A → List A
+  | .zero, xs => xs
+  | .succ k, xs => match xs with
+    | .nil => .nil
+    | .cons _ rest => dropL k rest
+
+-- Typed elaboration (stage 17): implicit arguments. A metavariable `?mN` is an opaque
+-- constant (the kernel's `axiomC`) of type `Π Γ. A`, applied to the variables of the
+-- context `Γ` where it was made, so a solution is a term over `Γ`. Unification solves
+-- `?mN Γ =?= t` when `t` lives in `Γ`; elaborated terms are zonked (the solutions put
+-- in) before the kernel checks them.
+
+-- an elaboration context: the kernel's (values, types) and the names
+-- (and the binders' types quoted, latest first, each when first needed: a new
+-- metavariable's type is a Π over the whole context, and quoting every type again for
+-- each one made big definitions run out of memory: stage 20b)
+inductive Cx where
+  | mk (c : TCtx) (sc : Scope) (tele : List (Unit → Tm))
+def Cx.c : Cx → TCtx
+  | .mk c _ _ => c
+def Cx.sc : Cx → Scope
+  | .mk _ sc _ => sc
+def Cx.tele : Cx → List (Unit → Tm)
+  | .mk _ _ t => t
+def Cx.lvl (cx : Cx) : Nat := TCtx.lvl (Cx.c cx)
+def Cx.setLocal (cx : Cx) (i : Nat) (x : String) : Cx := match cx with
+  | .mk c sc tele => .mk c (Scope.setLocal sc i x) tele
+def Cx.bind (cx : Cx) (x : String) (ty : Val) : Cx := match cx with
+  | .mk c sc t =>
+    let d := TCtx.lvl c;
+    .mk (TCtx.bind c ty) (Scope.bind sc x) (.cons (memo (fun _ => quote d ty)) t)
+-- (a `let`'s variable is glued to its value: it quotes back as the variable, so the
+-- metavariables applied to the context don't carry every `let`'s value along)
+-- (#422) a `let`-bound variable whose value is computed only when something looks through
+-- it (`whnf`): the value of a `let`, a `match` scrutinee or a shared clause body is a term
+-- the program computes at run time, and evaluating it here would run it while compiling
+-- (a `match` on a closed scrutinee, say, evaluates in full)
+def Cx.defineL (cx : Cx) (x : String) (v : Unit → Val) (ty : Val) : Cx := match cx with
+  | .mk c sc t =>
+    let d := TCtx.lvl c;
+    .mk (TCtx.define c (.vglued (.hvar d) .snil (memo v)) ty) (Scope.bind sc x) (.cons (memo (fun _ => quote d ty)) t)
+def Cx.define (cx : Cx) (x : String) (v ty : Val) : Cx := Cx.defineL cx x (fun _ => v) ty
+-- (#422) a Π's codomain (`cod` under `env`) at the argument `a`, a term at the depth of
+-- `cx`: `a` is evaluated only if the codomain mentions it, as the kernel's `infer` does
+-- for an application. An argument is an elaborated term (a `match` on a closed scrutinee,
+-- say), and evaluating it would run it while compiling.
+def codAt (cx : Cx) (env : Env) (cod : Tm) (a : Tm) : Val := match usesVar 0 cod with
+  | .true => eval (.cons (eval (TCtx.env (Cx.c cx)) a) env) cod
+  | .false => eval (.cons .vtt env) cod
+-- the metavariables: the depth each was made at, its solution (a term at that depth),
+-- and, for an implicit argument that is a type (`{A : Type u}`), the sort its solution
+-- must be in (`noteImplicitType` in `Elab/Term.lean`: the level constraint that solves
+-- `?u` once the argument is known, as in `id 5`)
+inductive MetaInfo where
+  | mk (depth : Nat) (sol : Option Tm) (sconstr : Option Lvl)
+-- a postponed argument: its syntax, type and context, and the metavariable standing for it
+inductive Pend where
+  | mk (s : Syntax) (dom : Val) (m : Tm) (cx : Cx)
+-- (A10) a class problem: the metavariable standing for the instance, the class type
+-- `C a…` it must have (at the context `cx`), and that context (for local instances and
+-- error messages). Resolution (`resolveInstances`) solves them before a command ends.
+inductive PInst where
+  | mk (hole : Tm) (ty : Val) (cx : Cx)
+-- the elaborator's state: the term metavariables, the postponed arguments, the level
+-- metavariables (U1: their solution, `none` while unsolved), the current
+-- declaration's universe parameters (`._ {u}` on it), (A10) the class problems, and
+-- (D8 goals) the tactic snapshots collected while a `by` block runs
+inductive ES where
+  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry)
+def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil
+def ES.get (es : ES) (i : Nat) : MetaInfo := match es with
+  | .mk ms _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none)
+-- an implicit type argument's sort constraint (see `MetaInfo`)
+def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
+  | .mk _ _ sc => sc
+def ES.pend (es : ES) (p : Pend) : ES := match es with
+  | .mk ms ps ls lps ins sn => .mk ms (.cons p ps) ls lps ins sn
+-- (A10) a new class problem
+def ES.pinst (es : ES) (p : PInst) : ES := match es with
+  | .mk ms ps ls lps ins sn => .mk ms ps ls lps (.cons p ins) sn
+def ES.insts : ES → List PInst
+  | .mk _ _ _ _ ins _ => ins
+def ES.noInst : ES → ES
+  | .mk ms ps ls lps _ sn => .mk ms ps ls lps .nil sn
+-- (D8 goals) the tactic snapshots a `by` block recorded
+def ES.snaps : ES → List LspEntry
+  | .mk _ _ _ _ _ sn => sn
+def ES.addSnap (es : ES) (e : LspEntry) : ES := match es with
+  | .mk ms ps ls lps ins sn => .mk ms ps ls lps ins (.cons e sn)
+-- a level metavariable's solution (`none` while unsolved)
+def ES.getLvl (es : ES) (i : Nat) : Option Lvl := match es with
+  | .mk _ _ ls _ _ _ => Array.getD ls i .none
+def ES.setLvl (es : ES) (i : Nat) (l : Lvl) : ES := match es with
+  | .mk ms ps ls lps ins sn => .mk ms ps (Array.set ls i (.some l)) lps ins sn
+-- solving a level metavariable (a later `zonk` puts its solution in)
+def ES.solveLvl (es : ES) (i : Nat) (l : Lvl) : ES := ES.setLvl es i l
+-- the universe parameters of the declaration being elaborated (`.{u, v}`)
+def ES.params (es : ES) : List String := match es with
+  | .mk _ _ _ lps _ _ => lps
+def ES.withParams (es : ES) (ps : List String) : ES := match es with
+  | .mk ms pend ls _ ins sn => .mk ms pend ls ps ins sn
+-- a fresh level metavariable
+inductive LvlR where
+  | mk (l : Lvl) (es : ES)
+def newLvl (es : ES) : LvlR := match es with
+  | .mk ms ps ls lps ins sn =>
+    let id := Array.size ls;
+    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn)
+-- `n` fresh level metavariables
+inductive LvlsR where
+  | mk (ls : List Lvl) (es : ES)
+def freshLvls : ES → Nat → LvlsR
+  | es, .zero => .mk .nil es
+  | es, .succ n => match newLvl es with
+    | .mk l es1 => match freshLvls es1 n with
+      | .mk rest es2 => .mk (.cons l rest) es2
+-- the solutions of the level metavariables put in (a solved one is replaced by its
+-- solution; an unsolved one stays, for `zonk` to report)
+partial def instLvl (es : ES) : Lvl → Lvl
+  | .lmvar i => match ES.getLvl es i with
+    | .some l => instLvl es l
+    | .none => .lmvar i
+  | .lsucc l => .lsucc (instLvl es l)
+  | .lmax a b => .lmax (instLvl es a) (instLvl es b)
+  | .limax a b => .limax (instLvl es a) (instLvl es b)
+  | l => l
+def instLvls (es : ES) : List Lvl → List Lvl
+  | .nil => .nil
+  | .cons l rest => .cons (instLvl es l) (instLvls es rest)
+-- does the level mention metavariable `i`?
+def lvlOccurs (i : Nat) : Lvl → Bool
+  | .lmvar j => Nat.beq i j
+  | .lsucc l => lvlOccurs i l
+  | .lmax a b => Bool.or (lvlOccurs i a) (lvlOccurs i b)
+  | .limax a b => Bool.or (lvlOccurs i a) (lvlOccurs i b)
+  | _ => .false
+-- `l` as `l' + 1` (`1` is `succ 0`: numerals are not `succ` chains)
+def lvlSucc : Lvl → Option Lvl
+  | .lnum n => match n with
+    | .zero => .none
+    | .succ m => .some (.lnum m)
+  | .lsucc l => .some l
+  | _ => .none
+-- unify two levels (`unifyLevel` in `Elab/Unify.lean`): equivalent levels succeed, a lone
+-- metavariable is assigned, `a+1 =?= b+1` recurses, and anything else is a mismatch. (A
+-- metavariable is never split: `max ?u ?v =?= 1` fails, as in the self-hosted port's
+-- documented subset.)
+partial def unifyLevel (es : ES) (a b : Lvl) : Option ES :=
+  let a' := instLvl es a;
+  let b' := instLvl es b;
+  match lvlEquiv a' b' with
+  | .true => .some es
+  | .false => match a' with
+    | .lmvar m => match lvlOccurs m b' with
+      | .true => .none
+      | .false => .some (ES.solveLvl es m b')
+    | _ => match b' with
+      | .lmvar m => match lvlOccurs m a' with
+        | .true => .none
+        | .false => .some (ES.solveLvl es m a')
+      | _ => match lvlSucc a' with
+        | .some x => match lvlSucc b' with
+          | .some y => unifyLevel es x y
+          | .none => .none
+        | .none => .none
+-- (U2) unify two level lists (a constant's instantiation), left to right
+def unifyLvls : List Lvl → List Lvl → ES → Option ES
+  | .nil, .nil, es => .some es
+  | .cons a as, .cons b bs, es => match unifyLevel es a b with
+    | .some es' => unifyLvls as bs es'
+    | .none => .none
+  | _, _, _ => .none
+-- (U2) two stuck heads, solving the level metavariables of constants
+def unifyHead (es : ES) (c : TCtx) : Head → Head → Option ES
+  | .hconst n _ ls _ _, .hconst n' _ ls' _ _ => match kStrEq n n' with
+    | .true => unifyLvls ls ls' es
+    | .false => .none
+  | a, b => match convHead c a b with
+    | .true => .some es
+    | .false => .none
+-- `l + n`
+def addLvl : Lvl → Nat → Lvl
+  | l, .zero => l
+  | l, .succ n => .lsucc (addLvl l n)
+def metaName (i : Nat) : String := String.append "?m" (Nat.toString i)
+-- the number of a metavariable's name
+def metaId (n : String) : Option Nat := match n with
+  | .mk cs => match cs with
+    | .cons a (.cons b rest) => match Bool.and (Nat.beq (Char.code a) 63) (Nat.beq (Char.code b) 109) with
+      | .true => .some (digits rest 0)
+      | .false => .none
+    | _ => .none
+-- the types of the context's variables as a telescope, from level `l` on
+def teleOf : List (Unit → Tm) → Tms → Tms
+  | .nil, acc => acc
+  | .cons t rest, acc => teleOf rest (.tcons (t ()) acc)
+-- a new metavariable of type `A`, as a term: `?mN x₀ … xₙ₋₁`
+inductive MetaR where
+  | mk (t : Tm) (es : ES)
+def newMetaS (es : ES) (cx : Cx) (A : Val) (sc : Option Lvl) : MetaR := match es with
+  | .mk ms ps ls lps ins sn =>
+    let d := Cx.lvl cx;
+    let id := Array.size ms;
+    let ty := piTele (teleOf (Cx.tele cx) .tnil) (quote d A);
+    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc)) ps ls lps ins sn)
+def newMeta (es : ES) (cx : Cx) (A : Val) : MetaR := newMetaS es cx A .none
+
+-- a spine's arguments, first first (`none` if it isn't only applications)
+def spineArgs : Spine → Option (List Val)
+  | .snil => .some .nil
+  | .sapp sp a => match spineArgs sp with
+    | .some as => .some (List.append as (.cons a .nil))
+    | .none => .none
+  | _ => .none
+def envOf : List Val → Env → Env
+  | .nil, acc => acc
+  | .cons a rest, acc => envOf rest (.cons a acc)
+def applyAll : Val → List Val → Val
+  | f, .nil => f
+  | f, .cons a rest => applyAll (vapp f a) rest
+-- a solved metavariable's application, replaced by its solution. Level metavariables are
+-- solved after the values that mention them were built, so a forced value is rebuilt
+-- with their solutions in every level it carries (the frontend's `instLevel`).
+partial def force (es : ES) (v : Val) : Val := match whnf v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k (.some sol) _ => match spineArgs sp with
+        | .some as => force es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
+        | .none => v
+      | _ => v
+    | .none => v
+  | .vsort l => .vsort (instLvl es l)
+  | .vglued (.hconst n ps ls val ty) sp _ =>
+    let ls' := instLvls es ls;
+    match lvlsEq ls ls' with
+    | .true => v
+    | .false => .vglued (.hconst n ps ls' val ty) sp (memo (fun _ => eval .nil (substIfAny ps ls' val)))
+  | .vpi q i j dom env cod => .vpi q (instLvl es i) (instLvl es j) dom env cod
+  | .vsigma q i j fst env snd => .vsigma q (instLvl es i) (instLvl es j) fst env snd
+  | _ => v
+-- an unsolved metavariable applied to its context: its number and depth
+inductive MetaApp where
+  | mk (i k : Nat)
+  | none
+def metaApp (es : ES) (v : Val) : MetaApp := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k .none _ => match spineArgs sp with
+        | .some as => match Nat.beq (List.length as) k with
+          | .true => .mk i k
+          | .false => .none
+        | .none => .none
+      | _ => .none
+    | .none => .none
+  | _ => .none
+-- a term at depth `d` moved to depth `d - k`, if it doesn't use the `k` variables in
+-- between (only for the forms solutions take)
+def lowerTm (k : Nat) : Nat → Tm → Option Tm
+  | c, .var i => match Nat.lt i c with
+    | .true => .some (.var i)
+    | .false => match Nat.lt (i - c) k with
+      | .true => .none
+      | .false => .some (.var (i - k))
+  | c, .pi q i j a b => match lowerTm k c a with
+    | .some a' => match lowerTm k (c + 1) b with
+      | .some b' => .some (.pi q i j a' b')
+      | .none => .none
+    | .none => .none
+  | c, .lam b => match lowerTm k (c + 1) b with
+    | .some b' => .some (.lam b')
+    | .none => .none
+  | c, .app f a => match lowerTm k c f with
+    | .some f' => match lowerTm k c a with
+      | .some a' => .some (.app f' a')
+      | .none => .none
+    | .none => .none
+  -- (projections and pairs: the fields of a pattern are projections of its payload)
+  | c, .fst t => match lowerTm k c t with
+    | .some t' => .some (.fst t')
+    | .none => .none
+  | c, .snd t => match lowerTm k c t with
+    | .some t' => .some (.snd t')
+    | .none => .none
+  | c, .con t => match lowerTm k c t with
+    | .some t' => .some (.con t')
+    | .none => .none
+  | c, .pair a b => match lowerTm k c a with
+    | .some a' => match lowerTm k c b with
+      | .some b' => .some (.pair a' b')
+      | .none => .none
+    | .none => .none
+  | _, .const n ps ls v ty => .some (.const n ps ls v ty)
+  | _, .axiomC n ty => .some (.axiomC n ty)
+  | _, .univ n => .some (.univ n)
+  | _, .prop => .some .prop
+  | _, .sortL l => .some (.sortL l)
+  | _, .unit n => .some (.unit n)
+  | _, .star => .some .star
+  | _, .enum k => .some (.enum k)
+  | _, .tag k i => .some (.tag k i)
+  -- (E-K) the literal forms: a literal lowering leaves its registration as it is (the
+  -- registration's `Nat`, `zero` and `succ` are global constants, not context variables);
+  -- the operation in `natFn` is a term and lowers like any other
+  | _, .nlit n nb => .some (.nlit n nb)
+  | c, .natFn op nb d => match lowerTm k c d with
+    | .some d' => .some (.natFn op nb d')
+    | .none => .none
+  | _, _ => .none
+-- does the term mention metavariable `i`?
+def mentions (i : Nat) : Tm → Bool
+  | .axiomC n _ => match metaId n with
+    | .some j => Nat.beq i j
+    | .none => .false
+  | .pi _ _ _ a b => Bool.or (mentions i a) (mentions i b)
+  | .lam b => mentions i b
+  | .app f a => Bool.or (mentions i f) (mentions i a)
+  | .fst t => mentions i t
+  | .snd t => mentions i t
+  | .con t => mentions i t
+  | .pair a b => Bool.or (mentions i a) (mentions i b)
+  | _ => .false
+-- Pruning (stage 20a): a solution at depth `k` that mentions a metavariable of a deeper
+-- context (`?m := List ?n` with `?n` made under more `let`s) can't be lowered; when that
+-- metavariable's type doesn't depend on the deeper variables, it is solved by a new one
+-- at depth `k`, applied to the first `k` variables, and the solution is lowered again
+def piCod : Nat → Tm → Option Tm
+  | .zero, t => .some t
+  | .succ n, t => match t with
+    | .pi .qw _ _ _ b => piCod n b
+    | _ => .none
+def piPrefix : Nat → Tm → Tm → Option Tm
+  | .zero, _, B => .some B
+  | .succ n, t, B => match t with
+    | .pi .qw i j a b => match piPrefix n b B with
+      | .some r => .some (.pi .qw i j a r)
+      | .none => .none
+    | _ => .none
+def spineHead : Tm → Tm
+  | .app f _ => spineHead f
+  | t => t
+def spineArgsTm : Tm → List Tm → List Tm
+  | .app f a, acc => spineArgsTm f (.cons a acc)
+  | _, acc => acc
+def appsL : Tm → List Tm → Tm
+  | f, .nil => f
+  | f, .cons a rest => appsL (.app f a) rest
+inductive Pruned where
+  | mk (es : ES) (t : Tm)
+-- prune the deeper metavariables in `t` (applications, Π types and the like)
+partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t with
+  | .axiomC n ty => match metaId n with
+    | .some j => match ES.get es j with
+      -- (a solved one is replaced by its solution first)
+      | .mk _ (.some _) _ => pruneTm k d es (quote d (force es (eval (freshEnv d) t)))
+      | .mk kj .none sc => match Nat.lt k kj with
+        | .true => match piCod kj ty with
+          | .some A => match lowerTm (kj - k) 0 A with
+            | .some Ak => match piPrefix k ty Ak with
+              | .some nty => match es with
+                | .mk ms ps ls lps ins sn =>
+                  let id := Array.size ms;
+                  let fresh : Tm := .axiomC (metaName id) nty;
+                  let ms1 := Array.push ms (.mk k .none .none);
+                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc)) ps ls lps ins sn)
+                    (appsL fresh (takeL k (spineArgsTm t .nil)))
+              | .none => .mk es t
+            | .none => .mk es t
+          | .none => .mk es t
+        | .false => .mk es t
+      | _ => .mk es t
+    | .none => .mk es t
+  | _ => match t with
+    | .app f a => match pruneTm k d es f with
+      | .mk es1 f' => match pruneTm k d es1 a with
+        | .mk es2 a' => .mk es2 (.app f' a')
+    | .pi q i j a b => match pruneTm k d es a with
+      | .mk es1 a' => match pruneTm k (d + 1) es1 b with
+        | .mk es2 b' => .mk es2 (.pi q i j a' b')
+    | .lam b => match pruneTm k (d + 1) es b with
+      | .mk es1 b' => .mk es1 (.lam b')
+    | t' => .mk es t'
+-- solve the unsolved metavariable `i` (applied to its `k` context variables) with `tm0`, a
+-- term at the depth of `cx`; `tv` is its value, needed only for an implicit type
+-- argument's sort. (#422) A postponed argument's elaborated term is taken as it is
+-- (`postSolve`), not evaluated and read back: that would run a `match` on a closed
+-- scrutinee while compiling, and put its result in the program.
+def solveTm (es0 : ES) (cx : Cx) (i k : Nat) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
+  let d := Cx.lvl cx;
+  let pr := match lowerTm (d - k) 0 tm0 with
+    | .some _ => Pruned.mk es0 tm0
+    | .none => pruneTm k d es0 tm0;
+  match pr with
+  | .mk es tm =>
+  match mentions i tm with
+  | .true => .none
+  -- (at the metavariable's own depth nothing is lowered: any term will do, like a
+  -- postponed `match` argument's: stage 20a)
+  | .false => match (match Nat.beq d k with
+      | .true => Option.some tm
+      | .false => lowerTm (d - k) 0 tm) with
+    | .some sol => match es with
+      | .mk ms ps ls lps ins sn =>
+        let sc := metaSconstr es i;
+        let es1 : ES := .mk (Array.set ms i (.mk k (.some sol) sc)) ps ls lps ins sn;
+        -- (an implicit type argument's sort: the solution must be in it, which solves
+        -- the universe level it mentions)
+        match sc with
+        | .none => .some es1
+        | .some l => match sortOf (Cx.c cx) (tv ()) with
+          | .none => .none
+          | .some sl => unifyLevel es1 sl l
+    | .none => .none
+-- the same with a value `t`, read back first
+def solve (es0 : ES) (cx : Cx) (i k : Nat) (t : Val) : Option ES := solveTm es0 cx i k (quote (Cx.lvl cx) t) (fun _ => t)
+-- the head of an application as a value on its own (`IO` in `IO Unit`): a function, so a
+-- metavariable applied to arguments can be solved with it
+def headVal : Head → Val
+  | .hconst n ps ls v ty => .vglued (.hconst n ps ls v ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls v)))
+  | h => .vne h .snil
+-- a rigid application's head and arguments
+def rigidHead (v : Val) : Option (Head × List Val) := match v with
+  | .vglued h sp _ => match spineArgs sp with
+    | .some as => .some (h, as)
+    | .none => .none
+  | .vne h sp => match spineArgs sp with
+    | .some as => .some (h, as)
+    | .none => .none
+  | _ => .none
+-- a metavariable applied to more arguments than its context: the extra arguments
+def metaExtra (es : ES) (v : Val) : Option (Nat × Nat × List Val) := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k .none _ => match spineArgs sp with
+        | .some as => match Nat.lt k (List.length as) with
+          | .true => .some (i, k, dropL k as)
+          | .false => .none
+        | .none => .none
+      | _ => .none
+    | .none => .none
+  | _ => .none
+mutual
+-- unify two values (types, mostly) at depth `cx`, solving metavariables
+def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
+  let a' := force es a;
+  let b' := force es b;
+  match metaApp es a' with
+  | .mk i k => match metaApp es b' with
+    | .mk j _ => match Nat.beq i j with
+      | .true => .some es
+      | .false => solve es cx i k b'
+    | .none => solve es cx i k b'
+  | .none => match metaApp es b' with
+    | .mk j k => solve es cx j k a'
+    | .none => match metaExtra es a' with
+      -- `?m ctx… a… =?= b`: `?m` is a function of the extra arguments; solve it with `b`'s
+      -- head and unify the arguments pairwise (`Monad.bind e f` needs `m A =?= IO Unit`)
+      | .some (i, k, xs) => match rigidHead b with
+        | .some (bh, ys) => match Nat.beq (List.length xs) (List.length ys) with
+          | .true => match solve es cx i k (headVal bh) with
+            | .some es1 => unifyArgs es1 cx xs ys
+            | .none => unifyW es cx a' b'
+          | .false => unifyW es cx a' b'
+        | .none => unifyW es cx a' b'
+      | .none => match metaExtra es b' with
+        | .some (j, k, ys) => match rigidHead a with
+          | .some (ah, xs) => match Nat.beq (List.length ys) (List.length xs) with
+            | .true => match solve es cx j k (headVal ah) with
+              | .some es1 => unifyArgs es1 cx xs ys
+              | .none => unifyW es cx a' b'
+            | .false => unifyW es cx a' b'
+          | .none => unifyW es cx a' b'
+        | .none => unifyW es cx a' b'
+def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
+  | .vglued h sp va => match b with
+    | .vglued h' sp' vb => match unifyHead es (Cx.c cx) h h' with
+      | .some es0 => match unifySpine es0 cx sp sp' with
+        | .some es' => .some es'
+        | .none => unifyS es0 cx (whnf a) (whnf b)
+      -- different definitions: unfold one step while one side unfolds to another
+      -- definition (`Syntax` is `SyntaxF .true`: stage 19d)
+      | .none => match va () with
+        | .vglued _ _ _ => unifyW es cx (va ()) b
+        | _ => match vb () with
+          | .vglued _ _ _ => unifyW es cx a (vb ())
+          | _ => unifyS es cx (whnf a) (whnf b)
+    | _ => unifyS es cx (whnf a) (whnf b)
+  | _ => unifyS es cx (whnf a) (whnf b)
+def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
+  | .vsort l => match b with
+    | .vsort l' => unifyLevel es l l'
+    | _ => unifyConv es cx a b
+  | .vpi q _ _ A e B => match b with
+    | .vpi q' _ _ A' e' B' => match qEq q q' with
+      | .true => match unify es cx A A' with
+        | .some es1 =>
+          let x := fresh (Cx.lvl cx);
+          unify es1 (Cx.bind cx "_" A) (eval (.cons x e) B) (eval (.cons x e') B')
+        | .none => .none
+      | .false => .none
+    | _ => unifyConv es cx a b
+  -- a Σ type: the first component's type and the second under one binder (the `IO A`
+  -- unfolding is `World → A × World`, so without this a *type* argument inside a Σ is
+  -- never solved — `ap (IO.println "x")`'s `?A := Unit`)
+  | .vsigma q _ _ A e B => match b with
+    | .vsigma q' _ _ A' e' B' => match qEq q q' with
+      | .true => match unify es cx A A' with
+        | .some es1 =>
+          let x := fresh (Cx.lvl cx);
+          unify es1 (Cx.bind cx "_" A) (eval (.cons x e) B) (eval (.cons x e') B')
+        | .none => .none
+      | .false => .none
+    | _ => unifyConv es cx a b
+  -- an applied inductive family is a `vmu`/`vnu` whose description and index contain the
+  -- metavariables (`Vec ?A 0` vs `Vec ?B Nat.zero`): a conversion check cannot solve them,
+  -- so unify the components. The index's numeral vs constructor (`0` vs `Nat.zero`) has no
+  -- metavariables to solve and falls back to the kernel's conversion at the family's index
+  -- type.
+  | .vmu l I D i s => match b with
+    | .vmu l' I' D' i' s' => match Bool.and (lvlEquiv l l') (sizeEq s s') with
+      | .true => match unify es cx I I' with
+        | .some es1 => match unify es1 cx D D' with
+          | .some es2 => match unify es2 cx i i' with
+            | .some es3 => .some es3
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
+              | .true => .some es2
+              | .false => .none
+          | .none => .none
+        | .none => .none
+      | .false => unifyConv es cx a b
+    | _ => unifyConv es cx a b
+  | .vnu l I D i s => match b with
+    | .vnu l' I' D' i' s' => match Bool.and (lvlEquiv l l') (sizeEq s s') with
+      | .true => match unify es cx I I' with
+        | .some es1 => match unify es1 cx D D' with
+          | .some es2 => match unify es2 cx i i' with
+            | .some es3 => .some es3
+            | .none => match conv (Cx.c cx) (force es2 I) i i' with
+              | .true => .some es2
+              | .false => .none
+          | .none => .none
+        | .none => .none
+      | .false => unifyConv es cx a b
+    | _ => unifyConv es cx a b
+  | .vne h sp => match b with
+    | .vne h' sp' => match convHead (Cx.c cx) h h' with
+      | .true => unifySpine es cx sp sp'
+      | .false => .none
+    | _ => unifyConv es cx a b
+  | _ => unifyConv es cx a b
+-- (no metavariables left to solve: the kernel's conversion)
+def unifyConv (es : ES) (cx : Cx) (a b : Val) : Option ES := match convTy (Cx.c cx) a b with
+  | .true => .some es
+  | .false => .none
+def unifySpine (es : ES) (cx : Cx) (sp sp' : Spine) : Option ES := match sp with
+  | .snil => match sp' with
+    | .snil => .some es
+    | _ => .none
+  | .sapp r a => match sp' with
+    | .sapp r' a' => match unifySpine es cx r r' with
+      | .some es1 => unify es1 cx a a'
+      | .none => .none
+    | _ => .none
+  | _ => .none
+def unifyArgs (es : ES) (cx : Cx) : List Val → List Val → Option ES
+  | .nil, .nil => .some es
+  | .cons x xs, .cons y ys => match unify es cx x y with
+    | .some es1 => unifyArgs es1 cx xs ys
+    | .none => .none
+  | _, _ => .none
+end
+
+-- put the solutions into a term (at depth `d`): `none` if a metavariable is unsolved
+inductive MH where
+  | mk (i n : Nat)
+  | none
+def metaHead : Tm → Nat → MH
+  | .axiomC n _, k => match metaId n with
+    | .some i => .mk i k
+    | .none => .none
+  | .app f _, k => metaHead f (k + 1)
+  | _, _ => .none
+def appArgs : Tm → List Tm → List Tm
+  | .app f a, acc => appArgs f (.cons a acc)
+  | _, acc => acc
+def tAppsL : Tm → List Tm → Tm
+  | f, .nil => f
+  | f, .cons a rest => tAppsL (.app f a) rest
+def tms6 (a b c e f g : Tm) : Tms := .tcons a (.tcons b (.tcons c (.tcons e (.tcons f (.tcons g .tnil)))))
+mutual
+def zonk (es : ES) (d : Nat) (t : Tm) : Option Tm := match metaHead t 0 with
+  | .mk i _ => match ES.get es i with
+    | .mk k (.some sol) _ => match zonk es k sol with
+      | .some sol' =>
+        let args := appArgs t .nil;
+        let ctxArgs := takeL k args;
+        let extra := dropL k args;
+        match zonkAll es d ctxArgs with
+        | .none => .none
+        | .some ctxArgs' =>
+          let sol'' := substArgs (List.reverseOf ctxArgs' .nil) 0 sol';
+          match extra with
+          | .nil => .some sol''
+          | _ => match zonkAll es d extra with
+            | .some extra' => .some (nfAt d (tAppsL sol'' extra'))
+            | .none => .none
+      | .none => .none
+    | _ => .none
+  | .none => match t with
+    | .pi q i j a b => match zonk es d a with
+      | .some a' => match zonk es (d + 1) b with
+        | .some b' => .some (.pi q (instLvl es i) (instLvl es j) a' b')
+        | .none => .none
+      | .none => .none
+    | .lam b => match zonk es (d + 1) b with
+      | .some b' => .some (.lam b')
+      | .none => .none
+    | .app f a => match zonk es d f with
+      | .some f' => match zonk es d a with
+        | .some a' => .some (.app f' a')
+        | .none => .none
+      | .none => .none
+    | .letE ty v b => match zonk es d ty with
+      | .some ty' => match zonk es d v with
+        | .some v' => match zonk es (d + 1) b with
+          | .some b' => .some (.letE ty' v' b')
+          | .none => .none
+        | .none => .none
+      | .none => .none
+    | .ann x ty => match zonk es d x with
+      | .some x' => match zonk es d ty with
+        | .some ty' => .some (.ann x' ty')
+        | .none => .none
+      | .none => .none
+    -- (the other forms a match or a postponed argument leaves: stage 20a)
+    | .sigma q i j a b => match zonk es d a with
+      | .some a' => match zonk es (d + 1) b with
+        | .some b' => .some (.sigma q (instLvl es i) (instLvl es j) a' b')
+        | .none => .none
+      | .none => .none
+    | .letq q ty v b => match zonk es d ty with
+      | .some ty' => match zonk es d v with
+        | .some v' => match zonk es (d + 1) b with
+          | .some b' => .some (.letq q ty' v' b')
+          | .none => .none
+        | .none => .none
+      | .none => .none
+    | .ecase m sc bs => match zonk es (d + 1) m with
+      | .some m' => match zonk es d sc with
+        | .some sc' => match zonkTms es d bs with
+          | .some bs' => .some (.ecase m' sc' bs')
+          | .none => .none
+        | .none => .none
+      | .none => .none
+    | .ind l I D v P m i x => match zonkTms es d (tms6 I D P m i x) with
+      | .some ts => match ts with
+        | .tcons I' (.tcons D' (.tcons P' (.tcons m' (.tcons i' (.tcons x' _))))) => .some (.ind l I' D' v P' m' i' x')
+        | _ => .none
+      | .none => .none
+    | .scase l q I D v P m sz i x => match zonkTms es d (.tcons sz (tms6 I D P m i x)) with
+      | .some ts => match ts with
+        | .tcons sz' (.tcons I' (.tcons D' (.tcons P' (.tcons m' (.tcons i' (.tcons x' _)))))) => .some (.scase l q I' D' v P' m' sz' i' x')
+        | _ => .none
+      | .none => .none
+    | t' => match zonkSub es d t' with
+      | .some t'' => .some t''
+      | .none => .none
+-- the forms whose parts are all at the same depth
+def zonkSub (es : ES) (d : Nat) (t : Tm) : Option Tm := match t with
+  | .fst x => zonk1 es d x (fun x' => .fst x')
+  | .snd x => zonk1 es d x (fun x' => .snd x')
+  | .con x => zonk1 es d x (fun x' => .con x')
+  | .dret i => zonk1 es d i (fun i' => .dret i')
+  | .tyRefl X => zonk1 es d X (fun X' => .tyRefl X')
+  | .pair a b => zonk2 es d a b (fun a' b' => .pair a' b')
+  | .darg q S D => zonk2 es d S D (fun S' D' => .darg q S' D')
+  | .sigmaQ q i j a b => match zonkTms es d (.tcons q (.tcons a (.tcons b .tnil))) with
+    | .some (.tcons q' (.tcons a' (.tcons b' _))) => .some (.sigmaQ q' (instLvl es i) (instLvl es j) a' b')
+    | _ => .none
+  | .sortL l => .some (.sortL (instLvl es l))
+  | .const n ps ls v ty => .some (.const n ps (instLvls es ls) v ty)
+  | .prf l x => zonk1 es d x (fun x' => .prf (instLvl es l) x')
+  | .drec q j D => zonk2 es d j D (fun j' D' => .drec q j' D')
+  | .eqTy A B => zonk2 es d A B (fun A' B' => .eqTy A' B')
+  | .eqRefl A a => zonk2 es d A a (fun A' a' => .eqRefl A' a')
+  | .exfalso m x => zonk2 es d m x (fun m' x' => .exfalso m' x')
+  | .letUnit u b => zonk2 es d u b (fun u' b' => .letUnit u' b')
+  | .split q s m b => match zonk es d s with
+    | .some s' => match zonk es (d + 1) m with
+      | .some m' => match zonk es (d + 2) b with
+        | .some b' => .some (.split q s' m' b')
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | .eq A a b => match zonkTms es d (.tcons A (.tcons a (.tcons b .tnil))) with
+    | .some (.tcons A' (.tcons a' (.tcons b' _))) => .some (.eq A' a' b')
+    | _ => .none
+  | .mu l I D i => match zonkTms es d (.tcons I (.tcons D (.tcons i .tnil))) with
+    | .some (.tcons I' (.tcons D' (.tcons i' _))) => .some (.mu l I' D' i')
+    | _ => .none
+  | .coe A B e x => match zonkTms es d (.tcons A (.tcons B (.tcons e (.tcons x .tnil)))) with
+    | .some (.tcons A' (.tcons B' (.tcons e' (.tcons x' _)))) => .some (.coe A' B' e' x')
+    | _ => .none
+  | .out x => zonk1 es d x (fun x' => .out x')
+  | .cocon x => zonk1 es d x (fun x' => .cocon x')
+  | .delim v P mr ma mc mh D => match zonkTms es d (tms6 P mr ma mc mh D) with
+    | .some (.tcons P' (.tcons mr' (.tcons ma' (.tcons mc' (.tcons mh' (.tcons D' _)))))) => .some (.delim v P' mr' ma' mc' mh' D')
+    | _ => .none
+  | .nu l I D i sz => match zonkTms es d (.tcons I (.tcons D (.tcons i (.tcons sz .tnil)))) with
+    | .some (.tcons I' (.tcons D' (.tcons i' (.tcons sz' _)))) => .some (.nu l I' D' i' sz')
+    | _ => .none
+  | .szSuc x => zonk1 es d x (fun x' => .szSuc x')
+  | .sizeLt x => zonk1 es d x (fun x' => .sizeLt x')
+  | .descr l I => zonk1 es d I (fun I' => .descr l I')
+  | .dhrec q H j D => match zonkTms es d (.tcons H (.tcons j (.tcons D .tnil))) with
+    | .some (.tcons H' (.tcons j' (.tcons D' _))) => .some (.dhrec q H' j' D')
+    | _ => .none
+  | .mus l I D i sz => match zonkTms es d (.tcons I (.tcons D (.tcons i (.tcons sz .tnil)))) with
+    | .some (.tcons I' (.tcons D' (.tcons i' (.tcons sz' _)))) => .some (.mus l I' D' i' sz')
+    | _ => .none
+  | .subst A a P p b e => match zonkTms es d (tms6 A a P p b e) with
+    | .some (.tcons A' (.tcons a' (.tcons P' (.tcons p' (.tcons b' (.tcons e' _)))))) => .some (.subst A' a' P' p' b' e')
+    | _ => .none
+  | t' => .some t'
+def zonk1 (es : ES) (d : Nat) (x : Tm) (k : Tm → Tm) : Option Tm := match zonk es d x with
+  | .some x' => .some (k x')
+  | .none => .none
+def zonk2 (es : ES) (d : Nat) (x y : Tm) (k : Tm → Tm → Tm) : Option Tm := match zonk es d x with
+  | .some x' => match zonk es d y with
+    | .some y' => .some (k x' y')
+    | .none => .none
+  | .none => .none
+def zonkTms (es : ES) (d : Nat) : Tms → Option Tms
+  | .tnil => .some .tnil
+  | .tcons t rest => match zonk es d t with
+    | .some t' => match zonkTms es d rest with
+      | .some r => .some (.tcons t' r)
+      | .none => .none
+    | .none => .none
+def zonkAll (es : ES) (d : Nat) : List Tm → Option (List Tm)
+  | .nil => .some .nil
+  | .cons t rest => match zonk es d t with
+    | .some t' => match zonkAll es d rest with
+      | .some r => .some (.cons t' r)
+      | .none => .none
+    | .none => .none
+end
+
+-- ------------------------------------------------------------------------------------
+-- (A13) The core tactic engine: goals, the `STac` request monad, and its state.
+--
+-- A goal is the expected type, the metavariable that fills it, and the local context
+-- (the kernel's `TCtx` and the scope that names its variables). `by` makes one, runs the
+-- script, and reports the goals that are left; a solved block is an ordinary term, so the
+-- kernel checks it as it checks any other.
+
+inductive TacGoal where
+  | mk (cx : Cx) (ty : Val) (tm : Tm)
+def TacGoal.cx : TacGoal → Cx
+  | .mk cx _ _ => cx
+def TacGoal.ty : TacGoal → Val
+  | .mk _ ty _ => ty
+def TacGoal.tm : TacGoal → Tm
+  | .mk _ _ tm => tm
+
+-- a term `assign` accepted while it still had holes: its type is inferred and compared
+-- with the goal at the end of the block (the host's `unchecked`)
+inductive SUnchecked where
+  | mk (gl : TacGoal) (t : Tm)
+
+-- the requests: one tactic operation, with the goal taken from the open list when the
+-- interpreter runs it. (The self-hosted frontend has no inductive field that recurses
+-- through a function type, so the host's continuation encoding has to be a command tree:
+-- `seq`, `try`, `first` and `repeat` are constructors, not continuations.)
+inductive STacOp where
+  | intro (x : String)
+  | introFresh
+  | intros
+  | exact (stx : Syntax)
+  | apply (stx : Syntax)
+  | assumption
+  | closeRfl
+  | change (stx : Syntax)
+  | unfold (names : List String)
+  | constructor
+  | rw (stx : Syntax) (rtl : Bool)
+  | calc (stx : Syntax)
+  | have (x : String) (tyStx : Syntax) (valStx : Option Syntax)
+  | suffices (x : String) (tyStx : Syntax)
+  | obtain (x : String) (y : String) (eStx : Syntax)
+  | trace (msg : String)
+inductive STac where
+  | done
+  | fail (msg : String)
+  -- (C15) a refusal that is not about the goal state: the host's `smt` error is an
+  -- elaboration error, not a tactic failure, so no goals are listed after it
+  | abort (msg : String)
+  | op (o : STacOp)
+  | eval (stx : Syntax)
+  | seq (a b : STac)
+  | tryTac (body : STac)
+  | firstTac (a b : STac)
+  | repeatTac (body : STac)
+
+inductive STacState where
+  | mk (goals : List TacGoal) (open : List Nat) (unchecked : List SUnchecked)
+def STacState.goals : STacState → List TacGoal
+  | .mk g _ _ => g
+def STacState.open : STacState → List Nat
+  | .mk _ o _ => o
+def STacState.unchecked : STacState → List SUnchecked
+  | .mk _ _ u => u
+
+def nthNat : List Nat → Nat → Option Nat
+  | .nil, _ => .none
+  | .cons x rest, n => match n with
+    | .zero => .some x
+    | .succ k => nthNat rest k
+def nthGoal : List TacGoal → Nat → Option TacGoal
+  | .nil, _ => .none
+  | .cons x rest, n => match n with
+    | .zero => .some x
+    | .succ k => nthGoal rest k
+def setGoalAt : List TacGoal → Nat → TacGoal → List TacGoal
+  | .nil, _, _ => .nil
+  | .cons x rest, n, y => match n with
+    | .zero => .cons y rest
+    | .succ k => .cons x (setGoalAt rest k y)
+def nthStr : List String → Nat → String
+  | .nil, _ => "x"
+  | .cons x rest, n => match n with
+    | .zero => x
+    | .succ k => nthStr rest k
+def envToList : Env → List Val
+  | .nil => .nil
+  | .cons v rest => .cons v (envToList rest)
+def nthVal : List Val → Nat → Option Val
+  | .nil, _ => .none
+  | .cons x rest, n => match n with
+    | .zero => .some x
+    | .succ k => nthVal rest k
+def openRemove (g : Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons x rest => match Nat.beq x g with
+    | .true => rest
+    | .false => .cons x (openRemove g rest)
+-- replace `g` in the open list by the goals `new` (in order)
+def openReplace (g : Nat) (new : List Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons x rest => match Nat.beq x g with
+    | .true => List.append new rest
+    | .false => .cons x (openReplace g new rest)
+def STacState.addGoal (st : STacState) (gl : TacGoal) : STacState × Nat := match st with
+  | .mk gs op un =>
+    let n := List.length gs;
+    (.mk (List.append gs (.cons gl .nil)) op un, n)
+def STacState.replaceGoal (st : STacState) (g : Nat) (gl : TacGoal) : STacState := match st with
+  | .mk gs op un => .mk (setGoalAt gs g gl) op un
+def STacState.setOpen (st : STacState) (gs : List Nat) : STacState := match st with
+  | .mk gls _ u => .mk gls gs u
+def STacState.solve (st : STacState) (g : Nat) : STacState := match st with
+  | .mk gs op un => .mk gs (openRemove g op) un
+def STacState.pushUnchecked (st : STacState) (u : SUnchecked) : STacState := match st with
+  | .mk gs op us => .mk gs op (List.append us (.cons u .nil))
+
+def tacGoalNames (gl : TacGoal) : List String := Scope.localNames (Cx.sc (TacGoal.cx gl))
+-- `show` names its variables by level, outermost first
+def tacGoalNamesOuter (gl : TacGoal) : List String :=
+  List.reverseOf (Scope.localNames (Cx.sc (TacGoal.cx gl))) .nil
+-- the type of the `j`th context variable, quoted at the goal's depth (`TCtx.types` holds
+-- each value as it was when its variable was introduced)
+def tacGoalHypType (es : ES) (gl : TacGoal) (j : Nat) : Tm :=
+  let d := Cx.lvl (TacGoal.cx gl);
+  match nthVal (envToList (TCtx.types (Cx.c (TacGoal.cx gl)))) j with
+  | .some v => match zonk es d (quote d v) with
+    | .some t => t
+    | .none => quote d v
+  | .none => .star
+partial def tacGoalShowStep (es : ES) (gl : TacGoal) (d : Nat) (names : List String) : Nat → String → String
+  | i, acc => match Nat.lt i d with
+    | .false => acc
+    | .true =>
+      let j := d - 1 - i;
+      let line := String.append (String.append (nthStr names (d - 1 - j)) " : ")
+        (show names d (tacGoalHypType es gl j));
+      let acc' := match strEq acc "" with
+        | .true => line
+        | .false => String.append (String.append acc "\n") line;
+      tacGoalShowStep es gl d names (i + 1) acc'
+def tacGoalShow (es : ES) (gl : TacGoal) : String :=
+  let d := Cx.lvl (TacGoal.cx gl);
+  let names := tacGoalNamesOuter gl;
+  let body := match zonk es d (quote d (TacGoal.ty gl)) with
+    | .some t => show names d t
+    | .none => show names d (quote d (TacGoal.ty gl));
+  let ctx := tacGoalShowStep es gl d names 0 "";
+  match strEq ctx "" with
+  | .true => String.append "⊢ " body
+  | .false => String.append (String.append ctx "\n⊢ ") body
+-- a goal is open while its metavariable is unsolved (unification can solve a subgoal
+-- that a later argument determined; it is then closed, as in the host)
+def goalIsOpen (es : ES) (gl : TacGoal) : Bool :=
+  match zonk es (Cx.lvl (TacGoal.cx gl)) (TacGoal.tm gl) with
+  | .some _ => .false
+  | .none => .true
+def goalListOpen (es : ES) (st : STacState) : List Nat → List Nat
+  | .nil => .nil
+  | .cons g rest => match nthGoal (STacState.goals st) g with
+    | .some gl => match goalIsOpen es gl with
+      | .true => .cons g (goalListOpen es st rest)
+      | .false => goalListOpen es st rest
+    | .none => goalListOpen es st rest
+def tacGoalsShowGo (es : ES) (st : STacState) : List Nat → String → String
+  | .nil, acc => acc
+  | .cons g rest, acc => match nthGoal (STacState.goals st) g with
+    | .none => tacGoalsShowGo es st rest acc
+    | .some gl => match goalIsOpen es gl with
+      | .false => tacGoalsShowGo es st rest acc
+      | .true =>
+        let s := tacGoalShow es gl;
+        let acc' := match strEq acc "" with
+          | .true => s
+          | .false => String.append (String.append acc "\n\n") s;
+        tacGoalsShowGo es st rest acc'
+def tacGoalsShow (es : ES) (st : STacState) : String :=
+  let s := tacGoalsShowGo es st (STacState.open st) "";
+  match strEq s "" with
+  | .true => "no goals"
+  | .false => s
+def unsolvedGoals (es : ES) (st : STacState) : String :=
+  String.append "unsolved goals:\n" (tacGoalsShow es st)
+
+-- (D8 goals) the open goals as the infoview's `goals` array (the strings `unsolved
+-- goals` prints, in order: one per open goal)
+def tacGoalsListGo (es : ES) (st : STacState) : List Nat → List String
+  | .nil => .nil
+  | .cons g rest => match nthGoal (STacState.goals st) g with
+    | .none => tacGoalsListGo es st rest
+    | .some gl => match goalIsOpen es gl with
+      | .false => tacGoalsListGo es st rest
+      | .true => .cons (tacGoalShow es gl) (tacGoalsListGo es st rest)
+def tacGoalsList (es : ES) (st : STacState) : List String :=
+  tacGoalsListGo es st (STacState.open st)
+
+-- the monad is the command tree (`Unit`-valued: a tactic script is a sequence of
+-- requests). `seq` is `bind`, `fail` is `STac.fail`, and `try`/`first` are the
+-- backtracking constructors (their failed branch's state changes are dropped).
+def STacticM (A : Type) : Type := STac
+def STacticM.pure {A : Type} (_ : A) : STacticM A := .done
+def STacticM.fail {A : Type} (msg : String) : STacticM A := .fail msg
+def STacticM.op (o : STacOp) : STac := .op o
+def STacticM.eval (stx : Syntax) : STac := .eval stx
+def STacticM.catch (body : STac) (_ : String → STac) : STac := .tryTac body
+def STacticM.repeatN (n : Nat) (stx : Syntax) : STac := match n with
+  | .zero => .done
+  | .succ k => .tryTac (.seq (.eval stx) (STacticM.repeatN k stx))
+
+def identNameOf : Syntax → Option String
+  | .ident n => .some n
+  | _ => .none
+-- the identifiers of a `sepBy1 ident ","` node (`unfold f, g`)
+mutual
+def tacticIdentsOf (s : Syntax) : List String := match s with
+  | .ident n => .cons n .nil
+  | .node _ _ => tacticIdentsOfL (kids s)
+  | _ => .nil
+def tacticIdentsOfL : List Syntax → List String
+  | .nil => .nil
+  | .cons s rest => List.append (tacticIdentsOf s) (tacticIdentsOfL rest)
+end
+def strPrefix (p s : String) : Bool := match p with
+  | .mk ps => match s with
+    | .mk ss => match matchPrefix ps ss with
+      | .some _ => .true
+      | .none => .false
+def isTacticSyntax (s : Syntax) : Bool := strPrefix "tactic." (kindOf s)
+mutual
+def firstTactic (s : Syntax) : Option Syntax :=
+  match isTacticSyntax s with
+  | .true => .some s
+  | .false => firstTacticList (kids s)
+def firstTacticList : List Syntax → Option Syntax
+  | .nil => .none
+  | .cons s rest => match firstTactic s with
+    | .some t => .some t
+    | .none => firstTacticList rest
+end
+def tacticKids (s : Syntax) : List Syntax := match strEq (kindOf s) "null" with
+  | .true => kids s
+  | .false => .cons s .nil
+def tacticStepsGo : List Syntax → List Syntax → List Syntax
+  | .nil, acc => acc
+  | .cons x rest, acc => match firstTactic x with
+    | .some t => tacticStepsGo rest (List.append acc (.cons t .nil))
+    | .none => tacticStepsGo rest acc
+def tacticSteps (stx : Syntax) : List Syntax := tacticStepsGo (kids (kid stx 1)) .nil
+-- (playground LSP, stage 3) the same steps with their spans: `firstTactic` descends into a
+-- kid that is not a tactic itself, so the spans descend with it (a step's span is the
+-- tactic the interpreter runs); the two lists stay the same length
+inductive SpStep where
+  | mk (stx : Syntax) (sp : Option SpT)
+mutual
+def firstTacticSp (sp : Option SpT) (s : Syntax) : Option SpStep :=
+  match isTacticSyntax s with
+  | .true => .some (.mk s sp)
+  | .false => firstTacticSpList (kids s) (spKidsOpt sp)
+def firstTacticSpList : List Syntax → List (Option SpT) → Option SpStep
+  | .nil, _ => .none
+  | .cons s rest, sps => match firstTacticSp (spHead sps) s with
+    | .some t => .some t
+    | .none => firstTacticSpList rest (spTail sps)
+end
+def tacticStepsSpGo : List Syntax → List (Option SpT) → List (Option SpT) → List (Option SpT)
+  | .nil, _, acc => acc
+  | .cons x rest, sps, acc => match firstTacticSp (spHead sps) x with
+    | .some (.mk _ sp) => tacticStepsSpGo rest (spTail sps) (List.append acc (.cons sp .nil))
+    | .none => tacticStepsSpGo rest (spTail sps) acc
+def tacticStepsSp (sp : Option SpT) (stx : Syntax) : List (Option SpT) :=
+  tacticStepsSpGo (kids (kid stx 1)) (spKidsOpt (spKid sp 1)) .nil
+def optionalTerm (s : Syntax) : Option Syntax := match strEq (kindOf s) "null" with
+  | .true => match kids s with
+    | .nil => .none
+    | .cons _ (.cons t _) => .some t
+    | .cons t _ => .some t
+  | .false => .some s
+
+-- (C15) `smt` (stage 28a) is a library tactic: `lib/Prelude.wiz` declares the syntax and
+-- `Tactic.smt` sends the request `Tac.smt`. This frontend has no SMT translation, solver
+-- or answer cache, so it refuses. Without `--trust-smt` the host refuses at the same
+-- point with this message; with the flag it would ask the solver and add an axiom (out
+-- of reach here, so the message says what is missing). `sat_decide` (28b) is not even
+-- syntax here: it comes from `lib/SatTactic.wiz` and needs `Tac.satSolve`.
+def smtRefusal : String := "SMT solving is not enabled: `smt` closes a goal on an SMT solver's word, which the kernel does not check; run with --trust-smt to allow it"
+def smtUnsupported : String := "smt: the self-hosted toolchain has no SMT translation or solver (C15); --trust-smt cannot close a goal here"
+def smtRefusalFor (gs : Globals) : String := match Globals.smtTrust gs with
+  | .true => smtUnsupported
+  | .false => smtRefusal
+-- one tactic of a script, as a request
+mutual
+def tacOfStx (gs : Globals) (stx : Syntax) : STac :=
+  let k := kindOf stx;
+  match strEq k "tactic.smt" with
+  | .true => STac.abort (smtRefusalFor gs)
+  | .false => tacOfStxCore k stx
+def tacOfStxCore (k : String) (stx : Syntax) : STac :=
+  match strEq k "tactic.intro" with
+  | .true => match identNameOf (kid stx 1) with
+    | .some x => STacticM.op (STacOp.intro x)
+    | .none => STac.fail "intro needs an identifier"
+  | .false => match strEq k "tactic.intros" with
+    | .true => STacticM.op STacOp.intros
+    | .false => match strEq k "tactic.exact" with
+      | .true => STacticM.op (STacOp.exact (kid stx 1))
+      | .false => match strEq k "tactic.apply" with
+        | .true => STacticM.op (STacOp.apply (kid stx 1))
+        | .false => match strEq k "tactic.assumption" with
+          | .true => STacticM.op STacOp.assumption
+          | .false => match strEq k "tactic.rfl" with
+            | .true => STacticM.op STacOp.closeRfl
+            | .false => match strEq k "tactic.change" with
+              | .true => STacticM.op (STacOp.change (kid stx 1))
+              | .false => match strEq k "tactic.unfold" with
+                | .true => STacticM.op (STacOp.unfold (tacticIdentsOf (kid stx 1)))
+                | .false => match strEq k "tactic.constructor" with
+                  | .true => STacticM.op STacOp.constructor
+                  | .false => match strEq k "tactic.rw" with
+                | .true => STacticM.op (STacOp.rw (kid stx 1) .false)
+                | .false => match strEq k "tactic.rwBack" with
+                  | .true => STacticM.op (STacOp.rw (kid stx 2) .true)
+                  | .false => match strEq k "tactic.calc" with
+                    | .true => STacticM.op (STacOp.calc stx)
+                    | .false => match strEq k "tactic.have" with
+                      | .true => match identNameOf (kid stx 1) with
+                        | .some x => STacticM.op (STacOp.have x (kid stx 3) (optionalTerm (kid stx 4)))
+                        | .none => STac.fail "have needs an identifier"
+                      | .false => match strEq k "tactic.suffices" with
+                        | .true => match identNameOf (kid stx 1) with
+                          | .some x => STacticM.op (STacOp.suffices x (kid stx 3))
+                          | .none => STac.fail "suffices needs an identifier"
+                        | .false => match strEq k "tactic.obtain" with
+                          | .true => match identNameOf (kid stx 2) with
+                            | .some x => match identNameOf (kid stx 4) with
+                              | .some y => STacticM.op (STacOp.obtain x y (kid stx 7))
+                              | .none => STac.fail "obtain needs two identifiers"
+                            | .none => STac.fail "obtain needs two identifiers"
+                          | .false => match strEq k "tactic.try" with
+                            | .true => STacticM.catch (STacticM.eval (kid stx 1)) (fun _ => STacticM.pure ())
+                            | .false => match strEq k "tactic.first" with
+                              | .true => .firstTac (STacticM.eval (kid stx 2)) (STacticM.eval (kid stx 4))
+                              | .false => match strEq k "tactic.repeat" with
+                                | .true => STacticM.repeatN 64 (kid stx 1)
+                                | .false => match strEq k "tactic.paren" with
+                                  | .true => tacticSeq (tacticKids (kid stx 1))
+                                  | .false => STac.fail (String.append "the tactic syntax "
+                                      (String.append k " has no meaning (the self-hosted frontend has the core tactics only)"))
+def tacticSeq (xs : List Syntax) : STac := match xs with
+  | .nil => .done
+  | .cons x rest => match isTacticSyntax x with
+    | .true => .seq (.eval x) (tacticSeq rest)
+    | .false => tacticSeq rest
+end
+
+-- what an interpreter step answered: the state and the elaborator state, or a failure
+-- (`err`: a tactic failure, which lists the remaining goals; `abort`: a refusal that is
+-- the host's elaboration error, printed alone)
+inductive STacR where
+  | ok (st : STacState) (es : ES)
+  | err (msg : String)
+  | abort (msg : String)
+-- the endpoints of a `calc` step's equation
+inductive CalcEnd where
+  | mk (A a b : Tm)
+-- a `calc` chain's accumulated relation: `startA`, its left endpoint, the current right
+-- endpoint, the proof so far, and the current relation's type
+inductive CalcAcc where
+  | mk (startA startLhs prevRhs : Tm) (pf : Tm) (ty : Val)
+inductive CalcR where
+  | ok (pf : Tm) (ty : Val) (es : ES)
+  | err (msg : String)
+def STacState.getGoal (st : STacState) (g : Nat) : Option TacGoal :=
+  nthGoal (STacState.goals st) g
+def tacGoalUnify (es : ES) (gl : TacGoal) (t : Tm) : Option ES :=
+  let cx := TacGoal.cx gl;
+  unify es cx (eval (TCtx.env (Cx.c cx)) (TacGoal.tm gl)) (eval (TCtx.env (Cx.c cx)) t)
+def tacGoalError : STacR := .err "tactic: unknown goal"
+-- the unchecked-solution path (`assign`): a term with holes is checked against its goal
+-- at the end of the block, a term without holes now
+def assignInto (es : ES) (st : STacState) (g : Nat) (t : Tm) : STacR :=
+  match STacState.getGoal st g with
+  | .none => tacGoalError
+  | .some gl =>
+    let st' := match tmHasHole t with
+      | .true => STacState.pushUnchecked st (SUnchecked.mk gl t)
+      | .false => st;
+    let checked : Option ES := match tmHasHole t with
+      | .true => .some es
+      | .false => match infer (Cx.c (TacGoal.cx gl)) t with
+        | .ok ty _ => unify es (TacGoal.cx gl) (force es (TacGoal.ty gl)) ty
+        | .err m => .none;
+    match checked with
+    | .none => .err "assign: the term does not have the goal's type"
+    | .some es' => match tacGoalUnify es' gl t with
+      | .none => .err "assign: the term does not have the goal's type"
+      | .some es'' => .ok (STacState.solve st' g) es''
+def goalIntro (es : ES) (st : STacState) (g : Nat) (x : String) : STacR :=
+  match STacState.getGoal st g with
+  | .none => tacGoalError
+  | .some gl =>
+    let cx := TacGoal.cx gl;
+    let lvl := Cx.lvl cx;
+    match whnf (force es (TacGoal.ty gl)) with
+    | .vpi q i j dom env cod =>
+      let cx' := Cx.bind cx x dom;
+      let body := eval (.cons (fresh lvl) env) cod;
+      match newMeta es cx' body with
+      | .mk mt es' => match tacGoalUnify es' gl (.lam mt) with
+        | .none => .err "intro: the goal's hole does not accept a λ"
+        | .some es'' => .ok (STacState.replaceGoal st g (TacGoal.mk cx' body mt)) es''
+    | _ => .err "intro: the goal is not a function type"
+def nameTaken (x : String) : List String → Bool
+  | .nil => .false
+  | .cons y rest => match strEq x y with
+    | .true => .true
+    | .false => nameTaken x rest
+partial def freshHypNameS (taken : List String) (base : String) (cand : String) (n : Nat) : String :=
+  let next := String.append cand (Nat.toString n);
+  match nameTaken next taken with
+  | .false => next
+  | .true => freshHypNameS taken base cand (n + 1)
+partial def freshHypName (taken : List String) (base : String) : String :=
+  let cand := String.append base "✝";
+  match nameTaken cand taken with
+  | .false => cand
+  | .true => freshHypNameS taken base cand 1
+def goalIntroFresh (es : ES) (st : STacState) (g : Nat) : STacR :=
+  match STacState.getGoal st g with
+  | .none => tacGoalError
+  | .some gl =>
+    let cx := TacGoal.cx gl;
+    let lvl := Cx.lvl cx;
+    let names := tacGoalNames gl;
+    match whnf (force es (TacGoal.ty gl)) with
+    | .vpi q i j dom env cod =>
+      let x := freshHypName names (match isProp (Cx.c cx) dom with
+        | .true => "h"
+        | .false => "x");
+      let cx' := Cx.bind cx x dom;
+      let body := eval (.cons (fresh lvl) env) cod;
+      match newMeta es cx' body with
+      | .mk mt es' => match tacGoalUnify es' gl (.lam mt) with
+        | .none => .err "intros: the goal's hole does not accept a λ"
+        | .some es'' => .ok (STacState.replaceGoal st g (TacGoal.mk cx' body mt)) es''
+    | _ => .err "intros: the goal is not a function type"
+partial def goalIntros (es : ES) (st : STacState) (g : Nat) (fuel : Nat) : STacR :=
+  match fuel with
+  | .zero => .ok st es
+  | .succ k => match STacState.getGoal st g with
+    | .none => tacGoalError
+    | .some gl => match whnf (force es (TacGoal.ty gl)) with
+      | .vpi _ _ _ _ _ _ => match goalIntroFresh es st g with
+        | .ok st' es' => goalIntros es' st' g k
+        | .err m => .err m
+        -- (`goalIntroFresh` never aborts; the case is here because `STacR` is total)
+        | .abort m => .abort m
+      | _ => .ok st es
+partial def goalApply (es : ES) (st : STacState) (g : Nat) (f : Tm) (ty : Val) (fuel : Nat)
+    (acc : List Nat) : STacR :=
+  match Nat.beq fuel 0 with
+  | .true => .err "apply: too many arguments"
+  | .false => match STacState.getGoal st g with
+    | .none => tacGoalError
+    | .some gl =>
+      let cx := TacGoal.cx gl;
+      match whnf (force es ty) with
+      | .vpi q i j dom env cod =>
+        match newMeta es cx dom with
+        | .mk mt es' =>
+          let body := eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod;
+          let st1 := STacState.addGoal st (TacGoal.mk cx dom mt);
+          let id := st1.2;
+          goalApply es' st1.1 g (.app f mt) body (fuel - 1) (List.append acc (.cons id .nil))
+      | _ => match unify es cx (force es ty) (force es (TacGoal.ty gl)) with
+        | .none => .err "apply: the result type does not match the goal"
+        | .some es' => match assignInto es' st g f with
+          | .ok st' es'' => .ok (STacState.mk (STacState.goals st') (openReplace g acc (STacState.open st)) (STacState.unchecked st')) es''
+          | .err m => .err m
+          | .abort m => .abort m
+def checkUncheckedGo : List SUnchecked → ES → Option String
+  | .nil, _ => .none
+  | .cons (.mk gl t) rest, es =>
+    let d := Cx.lvl (TacGoal.cx gl);
+    match zonk es d t with
+    | .none => .some "assign: the assigned term still has holes at the end of the tactic block"
+    | .some tz => match infer (Cx.c (TacGoal.cx gl)) tz with
+      | .err m => .some (String.append "assign: " m)
+      | .ok ty _ => match unify es (TacGoal.cx gl) (force es (TacGoal.ty gl)) ty with
+        | .none => .some "assign: the assigned term does not have the goal's type"
+        | .some es' => checkUncheckedGo rest es'
+def checkUnchecked (es : ES) (st : STacState) : Option String :=
+  checkUncheckedGo (STacState.unchecked st) es
+
+inductive HE where
+  | ok (t : Tm) (ty : Val) (es : ES) (mask : List BKind)
+  | err (msg : String)
+-- the arguments of `if`: before `then`, between `then` and `else`, after `else`
+inductive IfParts where
+  | mk (c a b : List Syntax)
+def isNilS : List Syntax → Bool
+  | .nil => .true
+  | .cons _ _ => .false
+inductive Two where
+  | mk (a b : List Syntax)
+-- the `else` of the `if` whose `then` has just been read. A nested unparenthesised
+-- `if … then … else …` in the then branch owns its `else` (the dangling else), so skip
+-- it: the flat application spine has no other nesting information.
+partial def splitElse (depth : Nat) : List Syntax → List Syntax → Option Two
+  | .nil, _ => .none
+  | .cons x rest, acc => match strEq (identOf x) "if" with
+    | .true => splitElse (depth + 1) rest (.cons x acc)
+    | .false => match strEq (identOf x) "else" with
+      | .true => match Nat.beq depth 0 with
+        | .true => .some (.mk (List.reverseOf acc .nil) rest)
+        | .false => splitElse (depth - 1) rest (.cons x acc)
+      | .false => splitElse depth rest (.cons x acc)
+-- the `then` of the `if` whose condition is being read: a nested `if … then … else …`
+-- in the condition is skipped whole
+partial def findThen (depth : Nat) : List Syntax → List Syntax → Option Two
+  | .nil, _ => .none
+  | .cons x rest, acc => match strEq (identOf x) "then" with
+    | .true => match Nat.beq depth 0 with
+      | .true => .some (.mk (List.reverseOf acc .nil) rest)
+      | .false => findThen depth rest (.cons x acc)
+    | .false => match strEq (identOf x) "if" with
+      | .true => findThen (depth + 1) rest (.cons x acc)
+      | .false => match strEq (identOf x) "else" with
+        | .true => match Nat.beq depth 0 with
+          | .true => .none
+          | .false => findThen (depth - 1) rest (.cons x acc)
+        | .false => findThen depth rest (.cons x acc)
+def splitIf (tokens : List Syntax) : Option IfParts :=
+  match findThen 0 tokens .nil with
+  | .some (.mk cs rest) => match splitElse 0 rest .nil with
+    | .some (.mk a b) => .some (.mk cs a b)
+    | .none => .none
+  | .none => .none
+-- one term, or the application of the first to the rest
+def appOf : List Syntax → Syntax
+  | .nil => .missing
+  | .cons f rest => match rest with
+    | .nil => f
+    | .cons _ _ => mkNode "term.app" (.cons f (one (mkNull rest)))
+-- `if c then a else b` is `match c with | .true => a | .false => b` (stage 19a)
+def iteMatch (c a b : Syntax) : Syntax :=
+  let alt := fun (ctor : String) (rhs : Syntax) => mkNode "match.alt" (.cons (.atom "|")
+    (.cons (mkNull (one (mkNode "term.dotIdent" (.cons (.atom ".") (one (.ident ctor)))))) (.cons (.atom "=>") (one rhs))));
+  mkNode "term.match" (.cons (.atom "match") (.cons (mkNull (one c)) (.cons (.atom "with")
+    (one (mkNull (.cons (alt "true" a) (one (alt "false" b))))))))
+-- The grammar's `if` (`term.ite`: `"if" term "then" term "else" term`), and the older
+-- application form (when the surface rule is not in the tables), are both accepted.
+def ifMatch (s : Syntax) : Option Syntax := match strEq (kindOf s) "term.ite" with
+  | .true => .some (iteMatch (kid s 1) (kid s 3) (kid s 5))
+  | .false => match Bool.and (strEq (kindOf s) "term.app") (strEq (identOf (kid s 0)) "if") with
+    | .false => .none
+    | .true => match splitIf (kids (kid s 1)) with
+      | .some (.mk cs as bs) => match Bool.and (Bool.not (isNilS cs)) (Bool.and (Bool.not (isNilS as)) (Bool.not (isNilS bs))) with
+        | .true => .some (iteMatch (appOf cs) (appOf as) (appOf bs))
+        | .false => .none
+      | _ => .none
+-- a string literal's text (the first atom inside)
+partial def strValue (s : Syntax) : String := match s with
+  | .atom v => v
+  | .node _ _ => strValue (kid s 0)
+  | _ => ""
+-- a numeral's value (its digits are the first atom inside)
+partial def numValue (s : Syntax) : Nat := match s with
+  | .atom d => match d with
+    | .mk cs => digits cs 0
+  | .node _ _ => numValue (kid s 0)
+  | _ => 0
+-- A numeral from 2^63 is an error: the numbers of a program this compiler compiles (and
+-- of the compiler itself, once it has compiled itself) are 63-bit words, so the numeral
+-- would silently be its value modulo 2^63. Decided on the digits, not on the value, which
+-- has wrapped already when the compiler's own numbers are words (stage 15g).
+partial def numDigits (s : Syntax) : List Char := match s with
+  | .atom d => match d with
+    | .mk cs => cs
+  | .node _ _ => numDigits (kid s 0)
+  | _ => .nil
+def dropZeros : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => match Nat.beq (Char.code c) 48 with
+    | .true => dropZeros cs
+    | .false => .cons c cs
+-- `xs > ys`, for digits of the same length
+def digitsGt : List Char → List Char → Bool
+  | .cons x xs, .cons y ys => match Nat.lt (Char.code y) (Char.code x) with
+    | .true => .true
+    | .false => match Nat.lt (Char.code x) (Char.code y) with
+      | .true => .false
+      | .false => digitsGt xs ys
+  | _, _ => .false
+def numTooBig (s : Syntax) : Bool :=
+  let ds := dropZeros (numDigits s);
+  let n := List.length ds;
+  match Nat.lt 19 n with
+  | .true => .true
+  | .false => match Nat.beq n 19 with
+    | .true => match "9223372036854775807" with
+      | .mk m => digitsGt ds m
+    | .false => .false
+def iterApp (f : Tm) : Nat → Tm → Tm
+  | .zero, t => t
+  | .succ k, t => iterApp f k (.app f t)
+-- (a big numeral is built in binary when `Nat.mul` is there: `2 * (n / 2)`, plus one if
+-- `n` is odd; `succ` applied 100000 times would be a term of that depth: stage 19f.
+-- The half is `Nat.div`, a native operation in both compilers: halving by recursion on
+-- `succ (succ j)` was `n / 2` frames deep, and a numeral like 1000000000 overflowed the
+-- stack of the compiler compiling it: stage 15g)
+partial def binNat (sc z mul : Tm) (n : Nat) : Tm := match Nat.lt n 16 with
+  | .true => iterApp sc n z
+  | .false =>
+    let h := Nat.div n 2;
+    let t : Tm := .app (.app mul (iterApp sc 2 z)) (binNat sc z mul h);
+    match Nat.beq (h + h) n with
+    | .true => t
+    | .false => .app sc t
+-- `a.b.c` as `a.b` and `c`
+inductive Split where
+  | mk (base field : String)
+def lastDot : List Char → Nat → Option Nat → Option Nat
+  | .nil, _, best => best
+  | .cons c rest, i, best => lastDot rest (i + 1) (match Nat.beq (Char.code c) 46 with
+    | .true => .some i
+    | .false => best)
+def splitLast (n : String) : Option Split := match n with
+  | .mk cs => match lastDot cs 0 .none with
+    | .some i => match Nat.lt 0 i with
+      | .true => .some (.mk (.mk (takeL i cs)) (.mk (dropL (i + 1) cs)))
+      | .false => .none
+    | .none => .none
+-- the arguments still waiting, while some can be done
+inductive DR where
+  | ok (es : ES) (progress : Bool)
+  | err
+-- a postponed argument: its syntax, type, and the metavariable standing for it
+inductive Post where
+  | mk (s : Syntax) (dom : Val) (m : Tm)
+partial def unparen (s : Syntax) : Syntax := match strEq (kindOf s) "term.paren" with
+  | .true => unparen (kid s 1)
+  | .false => s
+partial def isDotStx (s : Syntax) : Bool := match strEq (kindOf s) "term.paren" with
+  | .true => isDotStx (kid s 1)
+  | .false => match strEq (kindOf s) "term.dotIdent" with
+    | .true => .true
+    | .false => Bool.and (strEq (kindOf s) "term.app") (strEq (kindOf (kid s 0)) "term.dotIdent")
+-- an argument that needs its expected type: `.c …`, and (stage 20a) a `match` or a `fun`
+def postponable (a : Syntax) : Bool := Bool.or (isDotStx a) (Bool.or (strEq (kindOf (unparen a)) "term.match")
+  (strEq (kindOf (unparen a)) "term.fun"))
+def isMetaApp (es : ES) (ty : Val) : Bool := match metaApp es (force es ty) with
+  | .mk _ _ => .true
+  | .none => .false
+-- a `fun` against a function type whose domain isn't known yet waits too: the other
+-- arguments may fix it (`zipWith3 (fun b x y => …) c t e`; elab-postpone-lambdas)
+def funDomMeta (es : ES) (a : Syntax) (ty : Val) : Bool := match strEq (kindOf (unparen a)) "term.fun" with
+  | .true => match whnf (force es ty) with
+    | .vpi _ _ _ d _ _ => isMetaApp es d
+    | _ => .false
+  | .false => .false
+-- `.c` (or `.c a …`) against a type `T …`: `T.c`
+-- (a type that is a definition, like `Syntax := SyntaxF .true`, is unfolded: stage 19d)
+partial def dotName (gs : Globals) (es : ES) (ty : Val) (c : String) : Option String := match force es ty with
+  | .vglued (.hconst T _ _ _ _) _ v => match Globals.ind gs T with
+    | .some _ => .some (String.append (String.append T ".") c)
+    | .none => match v () with
+      | .vglued _ _ _ => dotName gs es (v ()) c
+      | _ => .some (String.append (String.append T ".") c)
+  | _ => .none
+def dotCtor (gs : Globals) (es : ES) (ty : Val) (s : Syntax) : Option Syntax :=
+  let ident := fun (n : String) => mkNode "term.ident" (one (.ident n));
+  match strEq (kindOf s) "term.dotIdent" with
+  | .true => match kid s 1 with
+    | .ident c => match dotName gs es ty c with
+      | .some n => .some (ident n)
+      | .none => .none
+    | _ => .none
+  | .false => match Bool.and (strEq (kindOf s) "term.app") (strEq (kindOf (kid s 0)) "term.dotIdent") with
+    | .true => match kid (kid s 0) 1 with
+      | .ident c => match dotName gs es ty c with
+        | .some n => .some (mkNode "term.app" (.cons (ident n) (one (kid s 1))))
+        | .none => .none
+      | _ => .none
+    | .false => .none
+-- the level of a sort
+def sortLvl (es : ES) (ty : Val) : Lvl := match whnf (force es ty) with
+  | .vsort l => l
+  | _ => .lnum 0
+-- (rule b) the quantity of a binder elaborated at type `A` in the sort `la` (as
+-- `inferType` gives them): `q`, or for an implicit with none written (`d`) the
+-- quantity its type gives (`typeQ`)
+def implicitQ (d : Bool) (q : Q) (es : ES) (A la : Val) : Q := match d with
+  | .true => typeQ (force es A) (match whnf (force es la) with
+    | .vsort l => .some l
+    | _ => .none)
+  | .false => q
+-- an implicit argument's metavariable; when its type is a sort (`{A : Type u}`), the
+-- solution's own sort is recorded, which solves the level (`id 5` has `?u = 0`)
+def newImplicit (es : ES) (cx : Cx) (dom : Val) : MetaR := match whnf (force es dom) with
+  | .vsort l => newMetaS es cx dom (.some l)
+  | _ => newMeta es cx dom
+-- ---------------------------------------------------------------------------------------
+-- Universe levels (U1; `elabLevel` in `Elab/Term.lean`): `Type [l]`, `Sort [l]`, `Prop`
+-- and a constant's `.{l, …}`. A `level.param` must be one of the declaration's universe
+-- parameters (`.{u}` after its name); `_` is a fresh level metavariable.
+inductive LR where
+  | ok (l : Lvl) (es : ES)
+  | err (msg : String)
+partial def elabLevel (es : ES) (s : Syntax) : LR :=
+  let k := kindOf s;
+  match strEq k "level.num" with
+  | .true => .ok (.lnum (numValue s)) es
+  | .false => match strEq k "level.param" with
+    | .true => match kid s 0 with
+      | .ident u => match indexOf (ES.params es) u 0 with
+        | .some _ => .ok (.lparam u) es
+        | .none => .err (String.append (String.append "unknown universe level '" u) "'")
+      | _ => .err "a universe level must be a name"
+    | .false => match strEq k "level.hole" with
+      | .true => match newLvl es with
+        | .mk l es' => .ok l es'
+      | .false => match strEq k "level.paren" with
+        | .true => elabLevel es (kid s 1)
+        | .false => match strEq k "level.max" with
+          | .true => match elabLevel es (kid s 1) with
+            | .err m => .err m
+            | .ok a es1 => match elabLevel es1 (kid s 2) with
+              | .err m => .err m
+              | .ok b es2 => .ok (.lmax a b) es2
+          | .false => match strEq k "level.imax" with
+            | .true => match elabLevel es (kid s 1) with
+              | .err m => .err m
+              | .ok a es1 => match elabLevel es1 (kid s 2) with
+                | .err m => .err m
+                | .ok b es2 => .ok (.limax a b) es2
+            | .false => match strEq k "level.add" with
+              | .true => match elabLevel es (kid s 0) with
+                | .err m => .err m
+                | .ok a es1 => .ok (addLvl a (numValue (kid s 2))) es1
+              | .false => .err (String.append "unsupported level syntax " k)
+-- a list of explicit levels (`f.{l₁, …, lₙ}`)
+inductive LvlsE where
+  | ok (ls : List Lvl) (es : ES)
+  | err (msg : String)
+partial def elabLvls (es : ES) : List Syntax → LvlsE
+  | .nil => .ok .nil es
+  | .cons s rest => match elabLevel es s with
+    | .err m => .err m
+    | .ok l es1 => match elabLvls es1 rest with
+      | .err m => .err m
+      | .ok ls es2 => .ok (.cons l ls) es2
+-- the level argument of `Type l`/`Sort l` (absent: `dflt`)
+def levelArg (es : ES) (s : Syntax) (dflt : Lvl) : LR := match kids (kid s 1) with
+  | .nil => .ok dflt es
+  | .cons l _ => elabLevel es l
+-- `(x : a) → b` with its components' sorts, where known (a hole for the others)
+def sortOrHole (es : ES) (l : Val) : Lvl := match whnf (force es l) with
+  | .vsort s => s
+  | _ => .lhole
+def piSortedQ (q : Q) (es : ES) (a b : Tm) (la lb : Val) : Tm := .pi q (sortOrHole es la) (sortOrHole es lb) a b
+def piSorted (es : ES) (a b : Tm) (la lb : Val) : Tm := piSortedQ .qw es a b la lb
+-- `(x : a) × b` with its sort, when both parts' sorts are known
+def sigmaSorted (q : Q) (es : ES) (a b : Tm) (la lb : Val) : Tm := match whnf (force es la) with
+  | .vsort l1 => match whnf (force es lb) with
+    | .vsort l2 => .sigma q l1 l2 a b
+    | _ => sigmaTm q a b
+  | _ => sigmaTm q a b
+def tailKinds : List BKind → List BKind
+  | .nil => .nil
+  | .cons _ rest => rest
+def scopeNames : Scope → List String
+  | .mk ls _ _ _ _ _ _ => List.reverseOf ls .nil
+
+-- (D8 goals) a goal as `GoalView.show` prints it (`x : T` per hypothesis, then `⊢ T`).
+-- From a context and its target: the body's expected-type view (`lspAddCommand` peels a
+-- declaration's type at its body) and a checked node's expected type (`recordTerm`) both
+-- render through it, so `plainTermGoal` answers with the host's full goal text.
+partial def goalShowHyps (names : List String) (types : List Val) (d : Nat) : Nat → Bool → String → String
+  | i, first, acc => match Nat.lt i d with
+    | .false => acc
+    | .true =>
+      let line := String.append (String.append (nthStr names i) " : ")
+        (show names d (match nthVal types (d - 1 - i) with
+          | .some v => quote d v
+          | .none => .star));
+      let acc' := match first with
+        | .true => line
+        | .false => String.append (String.append acc "\n") line;
+      goalShowHyps names types d (i + 1) .false acc'
+def goalShowCtx (names : List String) (c : TCtx) (target : Val) : String :=
+  let d := TCtx.lvl c;
+  let ctx := goalShowHyps names (envToList (TCtx.types c)) d 0 .true "";
+  let body := String.append "⊢ " (show names d (quote d target));
+  match strEq ctx "" with
+  | .true => body
+  | .false => String.append (String.append ctx "\n") body
+
+-- (playground LSP, stage 2) record a checked node's expected type for the position index.
+-- `sp` is the node's span from the parser's side table; `none` (spans off, or a node the
+-- parser did not build — a macro expansion, a rewrite) records nothing. For the server
+-- (`lspOn`) the text is the full goal `GoalView.show` prints in the node's own context
+-- (`n : Nat` per hypothesis, then `⊢ Nat`), which is what `plainTermGoal` shows; the
+-- playground's index wants just the expected type. Entries are kept in `ES` and end up
+-- in the language server's entries when the command succeeds.
+def recordTerm (gs : Globals) (es : ES) (sp : Option SpT) (cx : Cx) (ty : Val) : ES :=
+  match Bool.or (Globals.lspOn gs) (Globals.watch gs) with
+  | .false => es
+  | .true => match sp with
+    | .none => es
+    | .some t => ES.addSnap es (.term (SpT.start t) (SpT.stop t)
+        (match Globals.lspOn gs with
+          | .true => goalShowCtx (scopeNames (Cx.sc cx)) (Cx.c cx) ty
+          | .false => show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) ty)))
+-- the spans of the arguments of a node's `i`th child (the `null` of an application, say),
+-- one per argument; empty when the node has no span
+def argSpans (sp : Option SpT) (i : Nat) : List (Option SpT) := spKidsOpt (spKid sp i)
+
+end

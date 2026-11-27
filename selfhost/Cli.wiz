@@ -40,10 +40,11 @@ namespace __root__
 --
 -- Modules: the frontend's loader (A14, `moduleCheck`) does the work. `import M` is
 -- `M.wiz` under each `-I` root in order, then the working directory (dotted names are
--- directories); the root module is `Main`, its path the FILE named. `Prelude` is the
--- embedded prelude and `IO`/`Std`/`Sys` are canonicalised to it. The driver reads the
--- files (`moduleRootSourcesAs`) and names the root; dependencies are elaborated once,
--- before their importers, into the same globals and tables.
+-- directories); the root module is `Main`, its path the FILE named. `Prelude` is
+-- `lib/Prelude.wiz`, loaded like any other module, and so are `IO`, `Text`, `Std` and `Sys`
+-- (the seed table). Module names are read as written. The driver reads the files
+-- (`moduleRootSourcesAs`) and names the root; dependencies are elaborated once, before their
+-- importers, into the same globals and tables.
 --
 -- Diagnostics: the frontend reports one line per command, prefixed with the offset of
 -- its command (`@N text`, `atLine` in `Frontend.wiz`), and the loader names the module
@@ -1182,7 +1183,7 @@ def listHas (s : String) : List String → Bool
 -- name is not a capability)
 def targetModes : List String := .cons "c" (.cons "llvm" (.cons "wasm" (.cons "bpf" (.cons "js" (.cons "ebpf" .nil)))))
 
-def targetOk (t : String) : Bool := Bool.or (strEq t "c") (strEq t "llvm")
+def targetOk (t : String) : Bool := Bool.or (strEq t "c") (Bool.or (strEq t "llvm") (strEq t "js"))
 def targetKnown (t : String) : Bool := listHas t targetModes
 
 -- `backend ebpf` (the tree spelling is `bpf`) reads `bpf-core/1`; the selfhost serialises
@@ -2043,7 +2044,7 @@ def runCmd (o : Opts) (file : String) (extra : List String) : IO Unit := do
 
 -- ------------------------------------------------------------------------------------
 -- the one-shot mode: input.wiz → standard output (the fixpoint and the tests), the
--- module loader with `-I` roots and the embedded Prelude
+-- module loader with `-I` roots and `lib/Prelude.wiz`
 
 def commentLines : List String → List String
   | .nil => .nil
@@ -2060,7 +2061,20 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
   match List.append (errLines lines) missing with
   | .nil => do
     printAll (commentLines (mapS (fun l => stripAt l) lines));
-    printDocs (genProgramArgs args text gs)
+    -- (`--target <val>` picks the backend: `js` and `llvm` print a module, the default prints the
+    -- C. A program outside a backend's subset reports that backend's reason — never a silent
+    -- fallback to C, which would look like success for the wrong target.)
+    match targetOf args with
+    | .some t => match strEq t "js" with
+      | .true => match jsTargetText gs with
+        | .ok js => IO.print js
+        | .err m => IO.print ("error: --target js: " +++ m)
+      | .false => match strEq t "llvm" with
+        | .true => match llvmTargetText gs with
+          | .ok ll => IO.print ll
+          | .err m => IO.print ("error: --target llvm: " +++ m)
+        | .false => printDocs (genProgramArgs args text gs)
+    | .none => printDocs (genProgramArgs args text gs)
   | .cons e es => do
     ePrintAll (.cons e es);
     Process.exit 1

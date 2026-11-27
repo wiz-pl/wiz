@@ -1,0 +1,786 @@
+namespace __root__
+-- The backend's first half, in Wiz (stage 21): from the kernel terms the self-hosted
+-- frontend checks, the erased program (`ETm`) and its λ-lifting. Load it after
+-- `Frontend.wiz`. The rest of the backend is `C.wiz` (the C emitter and its passes),
+-- `Ir.wiz` (the target-neutral IR and the lowering) and `Llvm.wiz` (the LLVM printer);
+-- `BackendJs.wiz` prints `Ir.wiz`'s IR as JavaScript.
+--
+-- (No reference counting here: the runtime collects garbage; payloads are nested pairs,
+-- though the runtime keeps a chain of them as one object (`chainE`).)
+--
+-- **Erasure** (21a) follows `Wiz/Compiler/Erase.lean`: a checked term becomes an
+-- untyped program (`ETm`) without what has no runtime content. Types (anything whose
+-- type is a sort), proofs (anything whose type is a proposition) and sizes become `◾`,
+-- and so do the arguments and the first components of quantity `0`. Binders are kept
+-- (an erased argument is passed as `◾`), so de Bruijn indices don't change. Erasure is
+-- type directed: `eraseCheck` knows the expected type, `eraseInfer` computes it.
+--
+-- **Data.** A value of `μ D i` is its payload, nested pairs `(tag, (f₁, … ◾))`, except
+-- for a type shaped like the natural numbers (two constructors, the second with one
+-- recursive field, no index): its values are native numbers, and a match on one first
+-- unpacks it (`natUnpack`). Descriptions are runtime data (`ret i` is `⟨0 i⟩`, `arg S F`
+-- is `⟨1 ◾ F⟩`, `rec j E` is `⟨2 j E⟩`, `hrec H j E` is `⟨3 ◾ j E⟩`): the runtime's `ind`
+-- walks them to compute the induction hypotheses.
+
+mutual
+inductive ETm where
+  | erased
+  | var (i : Nat)
+  | glob (name : String)
+  | lam (body : ETm)
+  | app (f a : ETm)
+  | letE (val body : ETm)
+  -- an object: a tag and fields (a pair is `obj 0 [a, b]`, a tag `obj k []`)
+  | obj (tag : Nat) (fields : ETms)
+  | proj (i : Nat) (t : ETm)
+  -- branch on the tag of a value
+  | case (scrut : ETm) (branches : ETms)
+  | nat (n : Nat)
+  -- a runtime operation: `ind`, `natSucc`, `natUnpack`, `natPack`, `unreachable`
+  | prim (op : String) (args : ETms)
+inductive ETms where
+  | nil
+  | cons (t : ETm) (rest : ETms)
+end
+
+-- an erased definition: its name and body (`Erased.lean`'s `ErasedDef`)
+inductive Erased where
+  | mk (name : String) (e : ETm)
+
+-- ## λ-lifting (`Lower.lean`'s closure conversion)
+
+-- `liftAll` is the pass: every nested `lam` becomes a top-level function of its captured
+-- variables and its own parameter, and the `lam` in place becomes a closure over it. These are
+-- the pure pieces it is built from.
+--
+-- Free variables are de Bruijn indices **relative to the term's own binders**, so under a `lam` the
+-- bound index vanishes and the rest move down one (`etmFVShift`). They are a set (a variable used
+-- twice is one capture).
+def fvIns (x : Nat) (xs : List Nat) : List Nat := match elemNat x xs with
+  | .true => xs
+  | .false => .cons x xs
+def fvUnion : List Nat → List Nat → List Nat
+  | .nil, acc => acc
+  | .cons x rest, acc => fvUnion rest (fvIns x acc)
+mutual
+def etmFV : ETm → List Nat
+  | .erased => .nil
+  | .var i => .cons i .nil
+  | .glob _ => .nil
+  | .nat _ => .nil
+  | .lam b => etmFVShift (etmFV b)
+  | .app f a => fvUnion (etmFV f) (etmFV a)
+  | .letE v b => fvUnion (etmFV v) (etmFVShift (etmFV b))
+  | .obj _ fs => etmFVEs fs
+  | .proj _ t => etmFV t
+  | .case sc brs => fvUnion (etmFV sc) (etmFVEs brs)
+  | .prim _ as => etmFVEs as
+def etmFVEs : ETms → List Nat
+  | .nil => .nil
+  | .cons e rest => fvUnion (etmFV e) (etmFVEs rest)
+def etmFVShift : List Nat → List Nat
+  | .nil => .nil
+  | .cons i rest => match i with
+    | .zero => etmFVShift rest
+    | .succ j => .cons j (etmFVShift rest)
+-- shift the free indices (those at or above `k`) by `d`, as closure conversion needs when a
+-- lambda's captured variables are prepended to its parameters
+def etmShift (d k : Nat) : ETm → ETm
+  | .erased => .erased
+  | .var i => match Nat.lt i k with
+    | .true => .var i
+    | .false => .var (Nat.add i d)
+  | .glob n => .glob n
+  | .nat n => .nat n
+  | .lam b => .lam (etmShift d (Nat.add k 1) b)
+  | .app f a => .app (etmShift d k f) (etmShift d k a)
+  | .letE v b => .letE (etmShift d k v) (etmShift d (Nat.add k 1) b)
+  | .obj tag fs => .obj tag (etmShiftEs d k fs)
+  | .proj i t => .proj i (etmShift d k t)
+  | .case sc brs => .case (etmShift d k sc) (etmShiftEs d k brs)
+  | .prim op as => .prim op (etmShiftEs d k as)
+def etmShiftEs (d k : Nat) : ETms → ETms
+  | .nil => .nil
+  | .cons e rest => .cons (etmShift d k e) (etmShiftEs d k rest)
+
+-- The renaming closure conversion needs: a lifted `λ` whose body is rewritten so that its captures
+-- become the outermost parameters and its own parameter the innermost.
+--
+-- At depth `d` inside the body (d binders introduced below the lifted λ):
+--   i < d        a local binder — unchanged;
+--   i = d        the λ's own parameter — now the innermost function parameter, at index `d`;
+--   i > d        the enclosing variable `j = i - d - 1`, which is `caps[j]` (the j-th capture, so
+--                index `j` of `caps`) — now at `d + 1 + (n - 1 - j)`, since the captures are bound
+--                outermost-first in `caps` order.
+-- Anything not found is `none`: the term captured a variable the caller did not list, and pretending
+-- otherwise would compile to a wrong index.
+def etmSubst (n : Nat) (caps : List Nat) : Nat → ETm → Option ETm
+  | d, .erased => .some .erased
+  | d, .var i => match Nat.lt i d with
+    | .true => .some (.var i)
+    | .false => match Nat.beq i d with
+      | .true => .some (.var d)
+      | .false => match nthNat caps (Nat.sub (Nat.sub i d) 1) with
+        | .some j => .some (.var (Nat.add d (Nat.add 1 (Nat.sub (Nat.sub n 1) j))))
+        | .none => .none
+  | _, .glob g => .some (.glob g)
+  | _, .nat v => .some (.nat v)
+  | d, .lam b => match etmSubst n caps (Nat.add d 1) b with
+    | .some b' => .some (.lam b')
+    | .none => .none
+  | d, .app f a => match etmSubst n caps d f with
+    | .some f' => match etmSubst n caps d a with
+      | .some a' => .some (.app f' a')
+      | .none => .none
+    | .none => .none
+  | d, .letE v b => match etmSubst n caps d v with
+    | .some v' => match etmSubst n caps (Nat.add d 1) b with
+      | .some b' => .some (.letE v' b')
+      | .none => .none
+    | .none => .none
+  | d, .obj tag fs => match etmSubstEs n caps d fs with
+    | .some fs' => .some (.obj tag fs')
+    | .none => .none
+  | d, .proj i t => match etmSubst n caps d t with
+    | .some t' => .some (.proj i t')
+    | .none => .none
+  | d, .case sc brs => match etmSubst n caps d sc with
+    | .some sc' => match etmSubstEs n caps d brs with
+      | .some brs' => .some (.case sc' brs')
+      | .none => .none
+    | .none => .none
+  | d, .prim op as => match etmSubstEs n caps d as with
+    | .some as' => .some (.prim op as')
+    | .none => .none
+def etmSubstEs (n : Nat) (caps : List Nat) (d : Nat) : ETms → Option ETms
+  | .nil => .some .nil
+  | .cons e rest => match etmSubst n caps d e with
+    | .some e' => match etmSubstEs n caps d rest with
+      | .some rest' => .some (.cons e' rest')
+      | .none => .none
+    | .none => .none
+end
+
+-- ## λ-lifting, the rewrite
+
+-- A nested `λ` becomes a top-level function whose parameters are its captures (in `caps` order) and
+-- then its own parameter; in place, the closure is that function applied to the captures
+-- (`Lower.lean`: "a `lam` becomes a new top-level function taking its free variables first; in
+-- place, a closure `pap f fvs`"). At the `ETm` level the closure is `.app (.glob name) caps`, which
+-- `lowerE` already turns into a `fap`/`pap`, so the lowering's own `.lam` arm stays an error for
+-- anything this cannot lift.
+-- (the closure applies the lifted global to its captures: `eapps` folds the applications)
+def eapps : ETm → ETms → ETm
+  | f, .nil => f
+  | f, .cons a rest => eapps (.app f a) rest
+def liftArgs : List Nat → ETms
+  | .nil => .nil
+  | .cons j rest => .cons (.var j) (liftArgs rest)
+-- the lifted definition's parameters (its captures, then its own): `n` lambdas around a body
+-- that already numbers them as its binders
+def addLams : Nat → ETm → ETm
+  | .zero, b => b
+  | .succ k, b => .lam (addLams k b)
+inductive LiftR where
+  | mk (e : ETm) (k : Nat) (ds : List Erased)
+-- the lift of a term *list* (an `ETms`), which cannot go through `LiftR` (`e : ETm`)
+inductive LiftRE where
+  | mk (es : ETms) (k : Nat) (ds : List Erased)
+mutual
+def liftGo (owner : String) (k : Nat) (ds : List Erased) : ETm → LiftR
+  | .lam body =>
+    -- (the body first, so a nested `λ` inside it is already lifted and `etmFV` sees no `λ`s)
+    match liftGo (owner +++ "_b") k ds body with
+    | .mk b k1 ds1 =>
+      -- (`etmFV` of the `lam` already drops its own binder and renumbers the rest: the
+      -- captures are indices into the scope the closure is built in)
+      let caps := etmFV (.lam b)
+      let n := List.length caps
+      let nm := owner +++ "lam" +++ Nat.toString k1
+      match etmSubst n caps 0 b with
+      | .none => .mk (.lam b) k1 ds1
+      | .some b2 => .mk (eapps (.glob nm) (liftArgs caps)) (Nat.add k1 1)
+          (.cons (.mk nm (addLams (Nat.add n 1) b2)) ds1)
+  | .app f a => match liftGo owner k ds f with
+    | .mk f1 k1 ds1 => match liftGo owner k1 ds1 a with
+      | .mk a1 k2 ds2 => .mk (.app f1 a1) k2 ds2
+  | .letE v b => match liftGo owner k ds v with
+    | .mk v1 k1 ds1 => match liftGo owner k1 ds1 b with
+      | .mk b1 k2 ds2 => .mk (.letE v1 b1) k2 ds2
+  | .obj tag fs => match liftGoEs owner k ds fs with
+    | .mk fs1 k1 ds1 => .mk (.obj tag fs1) k1 ds1
+  | .proj i t => match liftGo owner k ds t with
+    | .mk t1 k1 ds1 => .mk (.proj i t1) k1 ds1
+  | .case sc brs => match liftGo owner k ds sc with
+    | .mk sc1 k1 ds1 => match liftGoEs owner k1 ds1 brs with
+      | .mk brs1 k2 ds2 => .mk (.case sc1 brs1) k2 ds2
+  | .prim op as => match liftGoEs owner k ds as with
+    | .mk as1 k1 ds1 => .mk (.prim op as1) k1 ds1
+  | e => .mk e k ds
+def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftRE
+  | .nil => .mk .nil k ds
+  | .cons e rest => match liftGo owner k ds e with
+    | .mk e1 k1 ds1 => match liftGoEs owner k1 ds1 rest with
+      | .mk rest1 k2 ds2 => .mk (.cons e1 rest1) k2 ds2
+end
+
+-- every global's body lifted, and the lifted declarations appended (they are reached from their
+-- `glob`s, so `lowerReachGo` finds them)
+partial def liftAllGo : List Erased → List Erased → Nat → List Erased
+  | .nil, acc, _ => acc
+  | .cons (.mk n e) rest, acc, k =>
+    match liftGo n k .nil e with
+    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n e1) ds1)) k1
+def liftAll (es : List Erased) : List Erased := liftAllGo es .nil 0
+
+def etms1 (a : ETm) : ETms := .cons a .nil
+def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
+def etms4 (a b c d : ETm) : ETms := .cons a (.cons b (etms2 c d))
+def epair (a b : ETm) : ETm := .obj 0 (etms2 a b)
+
+mutual
+def showE : ETm → String
+  | .erased => "◾"
+  | .var i => String.append "#" (Nat.toString i)
+  | .glob n => n
+  | .lam b => String.append "(λ " (String.append (showE b) ")")
+  | .app f a => String.append "(" (String.append (showE f) (String.append " " (String.append (showE a) ")")))
+  | .letE v b => String.append "(let " (String.append (showE v) (String.append "; " (String.append (showE b) ")")))
+  | .obj t fs => String.append "⟨" (String.append (Nat.toString t) (String.append (showEs fs) "⟩"))
+  | .proj i t => String.append (showE t) (String.append "." (Nat.toString i))
+  | .case s bs => String.append "(case " (String.append (showE s) (String.append " [" (String.append (showEs bs) "])")))
+  | .nat n => Nat.toString n
+  | .prim op as => String.append "(" (String.append op (String.append (showEs as) ")"))
+def showEs : ETms → String
+  | .nil => ""
+  | .cons t rest => String.append " " (String.append (showE t) (showEs rest))
+end
+
+-- Is `ty` an **erased function into `Unit`**, `(0 x₁ : D₁) → … → (0 xₙ : Dₙ) → Unit`
+-- with `n ≥ 1` (or `n ≥ 0` with `allowUnit`)? Such a type has one inhabitant up to η,
+-- `fun _ … _ => ()`, so its values have no runtime content (`erasedFunTy` in
+-- `Wiz/Compiler/Erase.lean`, stage 22e): a phantom tail and a structure's marker are of
+-- this shape. A bare `Unit` is not erasable (`allowUnit`): the first binder is required.
+partial def erasedFunTy (c : TCtx) (ty : Val) (lvl : Nat) (allowUnit : Bool) : Bool :=
+  match whnf ty with
+  | .vunit _ => allowUnit
+  | .vpi q _ _ _ env cod => match q with
+    | .qz => erasedFunTy c (eval (.cons (fresh lvl) env) cod) (lvl + 1) .true
+    | _ => .false
+  | _ => .false
+
+-- Has a value of this type no runtime content? (types, proofs, sizes, quantities,
+-- erased functions into `Unit`, and their lifts)
+partial def erasable (c : TCtx) (ty : Val) : Bool := match whnf ty with
+  | .vsort _ => .true
+  | .vsize => .true
+  | .vsizeLt _ => .true
+  | .vqty => .true
+  | .vulift _ _ A => erasable c A
+  | t => match t with
+    | .vpi _ _ _ _ _ _ => Bool.or (erasedFunTy c t (TCtx.lvl c) .false) (isProp c t)
+    | _ => isProp c t
+
+-- (22i) a structure's marker tail, `(0 _ : Enum 1) → Unit` (`structTailDom` in the
+-- Lean frontend; the shape only, since `Enum` is a length here). A structure with
+-- fields ends in it, so erasure can tell a structure's last field from an ordinary
+-- pair. Only a tail with no phantom parameter before the marker is recognised: the
+-- smallest set (a structure with no phantom parameter; the rest is deferred).
+def isStructTail (I : Val) : Bool := match whnf I with
+  | .vpi _ _ _ dom env cod => match whnf dom with
+    | .venum k => Bool.and (Nat.beq k 1) (match whnf (eval (.cons .vtt env) cod) with
+      | .vunit _ => Bool.true
+      | _ => Bool.false)
+    | _ => Bool.false
+  | _ => Bool.false
+
+-- (22i) the last field of a structure, at run time: the pair `Σ f. (I = i × Unit)`
+-- whose index type is a structure marker (the description's `ret`, `Templates.mret`).
+-- There the pair is not a pair: the field is the value (`unboxedSigma` in
+-- `Compiler/Erase.lean`, whose `Σ` is the structure itself; here a structure is an
+-- inductive, so the marker shows in the `ret`'s index type).
+def unboxedLast (c : TCtx) (ty : Val) : Bool := Bool.and (TCtx.unbox c) (match whnf ty with
+  | .vsigma _ _ _ _ env snd =>
+    match whnf (eval (.cons (.vne (.hvar (TCtx.lvl c)) .snil) env) snd) with
+    | .vsigma _ _ _ E envB sndB =>
+      Bool.or
+        (match whnf E with
+          | .vne (.heq I _ _) _ => isStructTail I
+          | _ => Bool.false)
+        -- the structure tail `Σ (I = i) Unit`: its second component is the erased `Unit`
+        -- (the host's `unboxedSigma` asks `erasedFunTy`, not for the marker alone)
+        (match whnf (eval (.cons .vtt envB) sndB) with
+          | .vunit _ => Bool.true
+          | _ => Bool.false)
+    -- the last field: the second component *is* the tail function `(0 _ : Enum 1) → Unit`
+    -- (not a `Σ` wrapping it), and keeping this pair left the constructor's value one
+    -- field longer than `wiz_sout`'s, so `fld(v,1)` handed the tail to `rt_in_nat`
+    | B => isStructTail B
+  | _ => Bool.false)
+
+-- Is this `μ` shaped like the natural numbers? Its values are numbers at runtime.
+def isNatDesc (D : Val) : Bool := match whnf D with
+  | .vdarg _ S F => match whnf S with
+    | .venum k => match Nat.beq k 2 with
+      | .true => match whnf (vapp F (.vtag 2 0)) with
+        | .vdret _ => match whnf (vapp F (.vtag 2 1)) with
+          | .vdrec _ _ E => match whnf E with
+            | .vdret _ => .true
+            | _ => .false
+          | _ => .false
+        | _ => .false
+      | .false => .false
+    | _ => .false
+  | _ => .false
+def isNatTy (ty : Val) : Bool := match whnf ty with
+  | .vmu _ I D _ _ => match whnf I with
+    | .vunit _ => isNatDesc D
+    | _ => .false
+  | _ => .false
+
+-- (the kernel has accepted the term: nothing to require of its proof markers, `inProof`)
+def inferTy (c : TCtx) (t : Tm) : Option Val := match infer (TCtx.inProof c) t with
+  | .ok ty _ => .some ty
+  | .err _ => .none
+-- the type of a term already known to be well typed, without checking it again: along
+-- an elimination spine, else by the kernel's `infer` (erasure asks for the type of
+-- every subterm; a full `infer` at each would be quadratic in the nesting depth)
+partial def quickType (c : TCtx) (t : Tm) : Option Val := match t with
+  | .var i => .some (lookup (TCtx.types c) i)
+  | .const _ ps ls _ ty => .some (eval .nil (substIfAny ps ls ty))
+  | .app f a => match quickType c f with
+    | .some fty => match whnf fty with
+      -- (the argument evaluated only if the codomain mentions it, as in the kernel)
+      | .vpi _ _ _ _ env cod => .some (eval (.cons (match usesVar 0 cod with
+          | .true => eval (TCtx.env c) a
+          | .false => .vtt) env) cod)
+      | _ => inferTy c t
+    | .none => .none
+  | .fst p => match quickType c p with
+    | .some pty => match whnf pty with
+      | .vsigma _ _ _ A _ _ => .some A
+      | _ => inferTy c t
+    | .none => .none
+  | .snd p => match quickType c p with
+    | .some pty => match whnf pty with
+      | .vsigma _ _ _ _ env B => .some (eval (.cons (vfst (eval (TCtx.env c) p)) env) B)
+      | _ => inferTy c t
+    | .none => .none
+  | .ann _ ty => .some (eval (TCtx.env c) ty)
+  | .ecase m s _ => .some (eval (.cons (eval (TCtx.env c) s) (TCtx.env c)) m)
+  | .ind _ _ _ _ P _ i x => .some (vapp (vapp (eval (TCtx.env c) P) (eval (TCtx.env c) i)) (eval (TCtx.env c) x))
+  -- (the forms a match leaves: without these, erasing a match inferred the whole match
+  -- again at every nested split)
+  | .scase _ _ _ _ _ P _ _ i x => .some (vapp (vapp (eval (TCtx.env c) P) (eval (TCtx.env c) i)) (eval (TCtx.env c) x))
+  | .exfalso m _ => .some (eval (TCtx.env c) m)
+  | .coe _ B _ _ => .some (eval (TCtx.env c) B)
+  | .tag k _ => .some (.venum k)
+  | .star => .some (.vunit (ln 1))
+  | .letE A v b => quickType (TCtx.define c (eval (TCtx.env c) v) (eval (TCtx.env c) A)) b
+  | .letq _ A v b => quickType (TCtx.define c (eval (TCtx.env c) v) (eval (TCtx.env c) A)) b
+  | .letUnit _ b => quickType c b
+  | .split _ s m _ => .some (eval (.cons (eval (TCtx.env c) s) (TCtx.env c)) m)
+  | .down x => match quickType c x with
+    | .some xty => match whnf xty with
+      | .vulift _ _ A => .some A
+      | _ => inferTy c t
+    | .none => .none
+  | _ => inferTy c t
+
+-- (B12) a native representation (`attribute [implemented_by mk get] T.mk`): compiled
+-- code builds a value of `T` with `mk` (which has the constructor's type) and reads its
+-- one runtime field with `get`, as the host's `ReprInfo` (`Wiz/Compiler/Erase.lean`).
+-- `mkImpl` and `getImpl` are kernel names; `tag`, `nfields` and `r` describe the model's
+-- constructor (the field chain a match walks), `mkArity`/`p` place the runtime field
+-- among `mk`'s arguments, and `getArity` is `get`'s telescope length.
+inductive ReprInfo where
+  | mk (mkImpl getImpl : String) (tag nfields r mkArity p getArity : Nat)
+-- the representation of the type named `T`, if one is registered
+def reprOf (T : String) : List Foreign → Option ReprInfo
+  | .nil => (.none : Option ReprInfo)
+  | .cons f rest => match f with
+    | .repr T' _ m g tag nf r ma p ga => match strEq T T' with
+      | .true => .some (.mk m g tag nf r ma p ga)
+      | .false => reprOf T rest
+    | _ => reprOf T rest
+-- `mk ◾ … f … ◾`: `mk` at the constructor's arity, the runtime field at position `p`
+def reprMkArgs : Nat → Nat → Nat → ETm → ETms
+  | _, .zero, _, _ => .nil
+  | i, .succ k, p, f => .cons (match Nat.beq i p with
+    | .true => f
+    | .false => .erased) (reprMkArgs (i + 1) k p f)
+def reprMkApp (ri : ReprInfo) (f : ETm) : ETm := match ri with
+  | .mk m _ _ _ _ ma p _ => eapps (.glob m) (reprMkArgs 0 ma p f)
+-- `get ◾ … x`
+def reprGetArgs : Nat → ETm → ETms
+  | .zero, x => .cons x .nil
+  | .succ k, x => .cons .erased (reprGetArgs k x)
+def reprGetApp (ri : ReprInfo) (x : ETm) : ETm := match ri with
+  | .mk _ g _ _ _ _ _ ga => eapps (.glob g) (reprGetArgs (ga - 1) x)
+-- the model's payload of a native value: the constructor's tag and field chain, with the
+-- one runtime field read back by `get` and the fields erasure dropped as `◾` (this
+-- backend's payloads put the tag first, see `natOf` and the runtime's `hyps`)
+def reprModelFrom (ri : ReprInfo) (x : ETm) : Nat → Nat → ETm
+  | .zero, _ => .erased
+  | .succ k, i => match ri with
+    | .mk _ _ _ _ r _ _ _ => match Nat.beq i r with
+      | .true => epair (reprGetApp ri x) (reprModelFrom ri x k (i + 1))
+      | .false => epair .erased (reprModelFrom ri x k (i + 1))
+def reprModel (ri : ReprInfo) (x : ETm) : ETm := match ri with
+  | .mk _ _ tag nf _ _ _ _ => epair (.obj tag .nil) (reprModelFrom ri x nf 0)
+-- field `i` of an erased payload literal: a nested pair chain `⟨0 f₀ ⟨0 f₁ …⟩⟩`
+def payloadFieldE : Nat → ETm → Option ETm
+  | .zero, .obj 0 (.cons f _) => .some f
+  | .succ k, .obj 0 (.cons _ (.cons rest _)) => payloadFieldE k rest
+  | _, _ => .none
+-- field `r` of the erased constructor payload by projection (its fields follow the
+-- payload's tag, as in `natOf`)
+def payloadField : Nat → ETm → ETm
+  | .zero, x => .proj 0 x
+  | .succ k, x => payloadField k (.proj 1 x)
+-- field `r` of the erased constructor payload, read off the literal when it is one (a
+-- constructor's body builds a pair chain, and the other fields are erased anyway)
+def reprFieldOf (ri : ReprInfo) (x : ETm) : ETm := match ri with
+  | .mk _ _ _ _ r _ _ _ => match x with
+    | .obj 0 (.cons _ (.cons rest _)) => match payloadFieldE r rest with
+      | .some f => f
+      | .none => payloadField r (.proj 1 x)
+    | _ => payloadField r (.proj 1 x)
+-- the native representation of a type, if it has one (its sealed type, by the seal)
+def reprOfTy (ffi : List Foreign) (ty : Val) : Option ReprInfo := match whnf ty with
+  | .vmu _ I _ _ _ => match sealName 1000 I with
+    | .some T => reprOf T ffi
+    | .none => (.none : Option ReprInfo)
+  | _ => (.none : Option ReprInfo)
+
+-- the payload of a value of `ty` for a match: the model's field chain for a native value
+-- (its runtime field read with `get`), else unpacked from a number
+def payloadOf (ffi : List Foreign) (ty : Val) (x : ETm) : ETm := match reprOfTy ffi ty with
+  | .some ri => reprModel ri x
+  | .none => match isNatTy ty with
+    | .true => .prim "natUnpack" (etms1 x)
+    | .false => x
+
+-- the result of erasing: the term, or why it failed
+inductive ER where
+  | ok (t : ETm)
+  | err (msg : String)
+inductive ERs where
+  | ok (ts : ETms)
+  | err (msg : String)
+
+-- a literal payload `(tag k, rest)` of a natural number: `0` or the successor of the
+-- field in `rest` (else the generic `natPack`)
+def natOf (x : Tm) (x' : ETm) : ETm := match x' with
+  | .obj _ fs => match fs with
+    | .cons tg rest => match tg with
+      | .obj k _ => match k with
+        | .zero => .nat 0
+        | .succ _ => match rest with
+          | .cons r _ => match r with
+            | .obj _ gs => match gs with
+              | .cons f _ => .prim "natSucc" (etms1 f)
+              | .nil => .prim "natPack" (etms1 x')
+            | _ => .prim "natPack" (etms1 x')
+          | .nil => .prim "natPack" (etms1 x')
+      | _ => .prim "natPack" (etms1 x')
+    | .nil => .prim "natPack" (etms1 x')
+  | _ => .prim "natPack" (etms1 x')
+
+
+
+-- **Lazy `let`s.** The match compiler binds with `let`s things only some branches use:
+-- a shared catch-all (`dflt✝`), the hypotheses of `ind` (each the result of a recursive
+-- call). Evaluated eagerly they cost every call a full walk of its argument, or worse.
+-- A cheap value (a variable, a global, projections of a variable) is substituted at its
+-- uses; any other is suspended (`memo`) and forced where it is used.
+mutual
+def liftE (k c : Nat) : ETm → ETm
+  | .var i => match Nat.lt i c with
+    | .true => .var i
+    | .false => .var (i + k)
+  | .lam b => .lam (liftE k (c + 1) b)
+  | .app f a => .app (liftE k c f) (liftE k c a)
+  | .letE v b => .letE (liftE k c v) (liftE k (c + 1) b)
+  | .obj t fs => .obj t (liftEs k c fs)
+  | .proj i t => .proj i (liftE k c t)
+  | .case s bs => .case (liftE k c s) (liftEs k c bs)
+  | .prim op as => .prim op (liftEs k c as)
+  | t => t
+def liftEs (k c : Nat) : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (liftE k c t) (liftEs k c rest)
+end
+
+mutual
+-- **Exercise 21.1.** Erase `t`, checking it against `ty` (`eraseCheck` in `Erase.lean`):
+-- an erasable type gives `◾`; `fun` against a Π erases the body under the binder; a
+-- pair against a Σ is `⟨0 a b⟩` (`a` erased for quantity `0`); `con x` against `μ D i`
+-- is the erased payload (a number for a type shaped like the naturals: `natOf`); the
+-- descriptions are objects (see above); `tt` is `◾`; a `let` keeps its binder;
+-- anything else is inferred (`eraseInfer`).
+def eraseCheck (ffi : List Foreign) (c : TCtx) (t : Tm) (ty : Val) : ER := match erasable c ty with
+  | .true => .ok .erased
+  | .false =>
+  --<sol
+  match t with
+  | .lam b => match whnf ty with
+    | .vpi _ _ _ dom env cod => match eraseCheck ffi (TCtx.bind c dom) b (eval (.cons (fresh (TCtx.lvl c)) env) cod) with
+      | .ok b' => .ok (.lam b')
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .pair a b => match whnf ty with
+    | .vsigma q _ _ A env B =>
+      let ar : ER := match q with
+        | .qz => .ok .erased
+        | _ => eraseCheck ffi c a A;
+      match ar with
+      | .ok a' =>
+        -- (22i) the last field of a structure: the pair is its first component
+        match unboxedLast c ty with
+        | .true => .ok a'
+        | .false => match eraseCheck ffi c b (eval (.cons (eval (TCtx.env c) a) env) B) with
+          | .ok b' => .ok (epair a' b')
+          | e => e
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .con x => match whnf ty with
+    | .vmu l I D i sz => match eraseCheck ffi c x (vInterp l I D (muFamilyAt l I D (sizePredOrInf sz)) i) with
+      | .ok x' => match reprOfTy ffi ty with
+        -- (B12) a native value: `mk` applied to the constructor's runtime field
+        | .some ri => .ok (reprMkApp ri (reprFieldOf ri x'))
+        | .none => match isNatTy ty with
+          | .true => .ok (natOf x x')
+          | .false => .ok x'
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .dret i => match whnf ty with
+    | .vdesc _ I => match eraseCheck ffi c i I with
+      | .ok i' => .ok (.obj 0 (etms1 i'))
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .darg _ S D => match whnf ty with
+    | .vdesc l I => match eraseCheck ffi c D (.vpi .qw (lsucc l) (lsucc (lsucc l)) (eval (TCtx.env c) S) (.cons I .nil) (.descr l (.var 1))) with
+      | .ok D' =>
+        -- (22i) a structure's last field: its description has its own tag (5), so the
+        -- runtime reads the payload itself (`hyps` in rt.c)
+        let last := match D with
+          | .lam b => match b with
+            | .dret _ => Bool.and (TCtx.unbox c) (isStructTail I)
+            | _ => Bool.false
+          | _ => Bool.false;
+        .ok (.obj (match last with | .true => 5 | .false => 1) (etms2 .erased D'))
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .drec _ j D => match whnf ty with
+    | .vdesc _ I => match eraseCheck ffi c j I with
+      | .ok j' => match eraseCheck ffi c D ty with
+        | .ok D' =>
+          let last := match D with
+            | .dret _ => Bool.and (TCtx.unbox c) (isStructTail I)
+            | _ => Bool.false;
+          .ok (.obj (match last with | .true => 6 | .false => 2) (etms2 j' D'))
+        | e => e
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .dhrec _ H j D => match whnf ty with
+    | .vdesc l I => match eraseCheck ffi c j (.vpi .qw (lsucc l) (lsucc l) (eval (TCtx.env c) H) (.cons I .nil) (.var 1)) with
+      | .ok j' => match eraseCheck ffi c D ty with
+        | .ok D' =>
+          let last := match D with
+            | .dret _ => Bool.and (TCtx.unbox c) (isStructTail I)
+            | _ => Bool.false;
+          .ok (.obj (match last with | .true => 7 | .false => 3) (.cons .erased (etms2 j' D')))
+        | e => e
+      | e => e
+    | _ => eraseInfer ffi c t
+  | .star => .ok .erased
+  -- (P2) a marked proof is erased; a marker at another level is transparent
+  | .prf l x => match lvlIsZero l with
+    | .true => .ok .erased
+    | .false => eraseCheck ffi c x ty
+  -- (Q4) `ULift` has no runtime content
+  | .up a => match whnf ty with
+    | .vulift _ _ A => eraseCheck ffi c a A
+    | _ => eraseInfer ffi c t
+  | .letE A v b =>
+    let vA := eval (TCtx.env c) A;
+    match eraseCheck ffi c v vA with
+    | .ok v' => match eraseCheck ffi (TCtx.define c (eval (TCtx.env c) v) vA) b ty with
+      | .ok b' => .ok (.letE v' b')
+      | e => e
+    | e => e
+  -- a `let` at a quantity: at 0 the value is never computed (the kernel checks it as an
+  -- erased position, so it may only be valid erased). The frontend produces it for a
+  -- `let` with a written quantity (stage 21m)
+  | .letq q A v b =>
+    let vA := eval (TCtx.env c) A;
+    let vr : ER := match q with
+      | .qz => .ok .erased
+      | _ => eraseCheck ffi c v vA;
+    match vr with
+    | .ok v' => match eraseCheck ffi (TCtx.define c (eval (TCtx.env c) v) vA) b ty with
+      | .ok b' => .ok (.letE v' b')
+      | e => e
+    | e => e
+  -- (linear-case stage 2) `let () := u; b`: `u` is evaluated, then `b` (a `let` whose
+  -- variable `b` doesn't use; it is a strict let in the generated C: `u` is a call, not a
+  -- pure value, unless it is `()` itself)
+  | .letUnit u b =>
+    let ur : ER := match u with
+      | .star => .ok .erased
+      | _ => eraseInfer ffi c u;
+    match ur with
+    | .ok u' => match eraseCheck ffi c b ty with
+      | .ok b' => .ok (.letE u' (liftE 1 0 b'))
+      | e => e
+    | e => e
+  -- `let q (x, y) := s; b`: `let s := s'; let x := s.0; let y := s.1; b` (at 0, all
+  -- three values are erased: the kernel checks the scrutinee and the body as erased).
+  | .split q s m b =>
+    let sty : Val := match quickType c s with
+      | .some v => v
+      | .none => match inferTy c s with
+        | .some v => v
+        | .none => .vunit (ln 1);
+    match whnf sty with
+    | .vsigma _ _ _ A env B =>
+      let zero := qEq q .qz;
+      let sr : ER := match zero with
+        | .true => .ok .erased
+        | .false => eraseCheck ffi c s sty;
+      match sr with
+      | .ok s' =>
+        let l := TCtx.lvl c;
+        let vx := fresh l;
+        let vy := fresh (l + 1);
+        let byTy := eval (.cons vx env) B;
+        let bty := eval (.cons (.vpair vx vy) (TCtx.env c)) m;
+        match eraseCheck ffi (TCtx.bind (TCtx.bind c A) byTy) b bty with
+        | .ok b' =>
+          let bx := liftE 1 2 b';
+          match zero with
+          | .true => .ok (.letE .erased (.letE .erased (.letE .erased bx)))
+          | .false => .ok (.letE s' (.letE (.proj 0 (.var 0)) (.letE (.proj 1 (.var 1)) bx)))
+        | e => e
+      | e => e
+    | _ => .err "erasure: split of a non-pair"
+  | _ => eraseInfer ffi c t
+  --|ex
+  --| .err "not implemented"
+  --sol>
+-- erase `t`, computing its type
+def eraseInfer (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType c t with
+  | .none => .err "erasure: an ill-typed term"
+  | .some ty => match erasable c ty with
+    | .true => .ok .erased
+    | .false => match t with
+      | .var i => .ok (.var i)
+      | .const n _ _ _ _ => .ok (.glob n)
+      | .app _ _ => eraseApp ffi c t
+      | .ann x A => eraseCheck ffi c x (eval (TCtx.env c) A)
+      | .letE _ _ _ => eraseCheck ffi c t ty
+      | .letq _ _ _ _ => eraseCheck ffi c t ty
+      | .letUnit _ _ => eraseCheck ffi c t ty
+      | .split _ _ _ _ => eraseCheck ffi c t ty
+      | .fst p => match eraseInfer ffi c p with
+        | .ok p' => match quickType c p with
+          | .some pty => .ok (match unboxedLast c pty with
+            | .true => p'
+            | .false => .proj 0 p')
+          | .none => .ok (.proj 0 p')
+        | e => e
+      | .snd p => match eraseInfer ffi c p with
+        | .ok p' => match quickType c p with
+          | .some pty => .ok (match unboxedLast c pty with
+            | .true => .erased
+            | .false => .proj 1 p')
+          | .none => .ok (.proj 1 p')
+        | e => e
+      | .tag _ i => .ok (.obj i .nil)
+      -- (E-K) a literal: the runtime's numeral (the frontend only builds one while it fits
+      -- the 63-bit word; a big literal needs the backend's big-number object)
+      | .nlit n _ => .ok (.nat (knToNatL (knLimbs n)))
+      -- (E-K) `natFn` carries the operation's definition `d`: erasing that is erasing the
+      -- definition, so the program keeps its meaning without the kernel's native path
+      | .natFn _ _ d => eraseInfer ffi c d
+      | .ecase m s bs => match eraseInfer ffi c s with
+        | .ok s' => match eraseBranches ffi c m 0 bs with
+          | .ok bs' => .ok (.case s' bs')
+          | .err msg => .err msg
+        | e => e
+      | .coe A _ _ x => eraseCheck ffi c x (eval (TCtx.env c) A)   -- (a function under a cast is checked)
+      | .exfalso _ _ => .ok (.prim "unreachable" .nil)
+      | .down x => eraseInfer ffi c x
+      | .prf _ x => eraseInfer ffi c x
+      | .ind l I D v P m i x =>
+        let vI := eval (TCtx.env c) I;
+        let vD := eval (TCtx.env c) D;
+        let vP := eval (TCtx.env c) P;
+        let nty : Val := .vmu l vI vD (eval (TCtx.env c) i) .vszInf;
+        match eraseCheck ffi c m (indMethodTy l v vI vD vP) with
+        | .ok m' => match eraseCheck ffi c D (.vdesc l vI) with
+          | .ok D' => match eraseCheck ffi c i vI with
+            | .ok i' => match eraseInfer ffi c x with
+              | .ok x' =>
+                -- (B12) a native value: the generic eliminator walks the model's chain
+                let x'' := match reprOfTy ffi nty with
+                  | .some ri => reprModel ri x'
+                  | .none => x';
+                let nat := match reprOfTy ffi nty with
+                  | .some _ => 0
+                  | .none => match isNatTy nty with
+                    | .true => 1
+                    | .false => 0;
+                .ok (.prim "ind" (.cons (.nat nat) (etms4 D' m' i' x'')))
+              | e => e
+            | e => e
+          | e => e
+        | e => e
+      | .scase l q I D v P m sz i x =>
+        -- `m ◾ i payload` (K1: a case at 0 has an erased scrutinee, whose payload is ◾)
+        let vI := eval (TCtx.env c) I;
+        let vD := eval (TCtx.env c) D;
+        match eraseCheck ffi c m (scaseMethodTy l v q vI vD (eval (TCtx.env c) P) (eval (TCtx.env c) sz)) with
+        | .ok m' => match eraseCheck ffi c i vI with
+          | .ok i' => match q with
+            | .qz => .ok (eapps m' (.cons .erased (etms2 i' .erased)))
+            | _ => match eraseInfer ffi c x with
+              | .ok x' => .ok (eapps m' (.cons .erased (etms2 i' (payloadOf ffi (.vmu l vI vD (eval (TCtx.env c) i) .vszInf) x'))))
+              | e => e
+          | e => e
+        | e => e
+      | _ => .err "erasure: unsupported term"
+-- the branches of an `ecase` with motive `m` (under the tag's binder), from tag `k`
+def eraseBranches (ffi : List Foreign) (c : TCtx) (m : Tm) (k : Nat) : Tms → ERs
+  | .tnil => .ok .nil
+  | .tcons b rest => match eraseCheck ffi c b (eval (.cons (.vtag (k + 1 + tmsLen rest) k) (TCtx.env c)) m) with
+    | .ok b' => match eraseBranches ffi c m (k + 1) rest with
+      | .ok bs => .ok (.cons b' bs)
+      | e => e
+    | .err msg => .err msg
+-- an application: the head and the arguments, each erased against the head's type (an
+-- argument of quantity `0`, or of an erasable type, is `◾`). An erased head (a function
+-- into `Unit`, a proof) applied is `◾`: nothing to run, as in `eraseSpine` (`Erase.lean`)
+def eraseApp (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType c (spineHead t) with
+  | .none => .err "erasure: an ill-typed head"
+  | .some hty => match eraseInfer ffi c (spineHead t) with
+    | .ok .erased => .ok .erased
+    | .ok h' => eraseArgs ffi c h' hty (spineArgsTm t .nil)
+    | e => e
+def eraseArgs (ffi : List Foreign) (c : TCtx) (f : ETm) (fty : Val) : List Tm → ER
+  | .nil => .ok f
+  | .cons a rest => match whnf fty with
+    | .vpi q _ _ dom env cod =>
+      let ar : ER := match q with
+        | .qz => .ok .erased
+        | _ => eraseCheck ffi c a dom;
+      match ar with
+      | .ok a' => eraseArgs ffi c (.app f a') (eval (.cons (match usesVar 0 cod with
+          | .true => eval (TCtx.env c) a
+          | .false => .vtt) env) cod) rest
+      | e => e
+    | _ => .err "erasure: applying a non-function"
+
+end
+end

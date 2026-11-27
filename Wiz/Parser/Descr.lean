@@ -111,6 +111,13 @@ structure ParserTables where
   cats : Std.HashMap Name Category := {}
   /-- reserved tokens; a list is fine at our scale (see the optional trie exercise) -/
   tokens : Array String := #[]
+  /-- Syntax that must parse **without evaluating any dependency**, so no `syntax`
+  declaration may take it away. `import` is the first user: the header is parsed before any
+  module is loaded, so a rule claiming `import` would make an importer unreadable until its
+  own dependencies had been elaborated — the thing the header exists to avoid.
+  A protected KIND cannot be registered at all; a protected TOKEN cannot be claimed as the
+  first item of a `command` rule (that is where the header competes). -/
+  protectedKinds : Array Name := #[]
   /-- every node kind in use, so generated kind names stay unique -/
   kinds : Std.HashMap Name Unit := {}
   /-- keyword scopes (13j): the words that are not identifiers inside the categories of a

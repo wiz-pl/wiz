@@ -831,10 +831,7 @@ NATIVE(Nat_46_toString, 1, char b[32]; int n = snprintf(b, sizeof b, "%lu", (uns
 /* `lib/IO.wiz`'s extern `Nat.toStringSmall : Nat -> String` is the host runtime's
    `wiz_nat_show` (runtime/rt_data.inc): the same C name, because the emitted wrapper calls
    it and `ffiDecls` skips a `wiz_` name's prototype on the assumption that the runtime
-   declares it. Thread-local: the caller copies it out (`rt_out_str`). (This definition was
-   inserted *inside* the `NATIVE(Nat_46_toString, …)` call above — its closing paren ended up
-   after the definition, so the function was a GCC nested function and no file-scope symbol
-   existed: every self-host-compiled program calling it got `implicit declaration`.) */
+   declares it. Thread-local: the caller copies it out (`rt_out_str`). */
 static const char *wiz_nat_show(uint64_t a) { static __thread char buf[32]; snprintf(buf, sizeof buf, "%lu", (unsigned long)a); return buf; }
 /* the program's arguments, without its name (stage 21k; `rt_start` saves them) */
 static int rt_argc; static char **rt_argv;
