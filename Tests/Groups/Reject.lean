@@ -96,7 +96,7 @@ def group : Group where
       (some "unknown-class") "instance : Nat := 0" "not a class",
     rejected "instance: a cycle is tabulated, not followed"
       (prelude ++ "class Loop (A : Type) where\n  x : A\n" ++
-       "instance {A : Type} [Loop A] : Loop A := Loop.mk Loop.x\n#eval (Loop.x : Nat)\n")
+       "instance {A : Type} [Loop A] : Loop A := Loop.mk Loop.x\n#term (Loop.x : Nat)\n")
       none "Loop.x" "failed to synthesize an instance of Loop Nat",
     rejected "instance: missing field"
       (prelude ++ "class C (A : Type) where\n  x : A\n  y : Nat\n" ++
@@ -120,7 +120,7 @@ def group : Group where
     accepted "accept: a later instance wins"
       (prelude ++ "class Inhabited (A : Type) where\n  default : A\n" ++
        "instance : Inhabited Nat := Inhabited.mk 1\ninstance : Inhabited Nat := Inhabited.mk 2\n" ++
-       "#eval (Inhabited.default : Nat)\n") (cli := true),
+       "#term (Inhabited.default : Nat)\n") (cli := true),
     accepted "accept: a complete instance"
       (prelude ++ "class C (A : Type) where\n  x : A\n  y : Nat\n" ++
        "instance : C Nat where\n  x := 1\n  y := 2\n"),
@@ -150,7 +150,7 @@ def group : Group where
       none "Nat.add" "already has an implementation",
     accepted "accept: a well-typed implementation"
       (prelude ++ "def f (n : Nat) : Nat := n\ndef g (n : Nat) : Nat := Nat.succ n\n" ++
-       "attribute [implemented_by g] f\n#eval f 3\n"),
+       "attribute [implemented_by g] f\n#term f 3\n"),
 
     -- non-structural recursion
     rejected "recursion: not structural" "import Prelude\ndef f : Nat → Nat\n  | n => f n\n"
@@ -168,7 +168,7 @@ def group : Group where
       "import Prelude\ndef f (f : Nat) : Nat → Nat\n  | .zero => f\n  | .succ n => f n\n"
       (some "not-structural") "f" "rename a local variable",
     accepted "accept: structural recursion through a list"
-      "import Prelude\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n#eval len (.cons 1 (.cons 2 .nil))\n" (cli := true),
+      "import Prelude\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n#term len (.cons 1 (.cons 2 .nil))\n" (cli := true),
     accepted "accept: an explicit partial definition"
       "import Prelude\npartial def f : Nat → Nat\n  | n => f n\n",
     accepted "accept: a mutual block is general recursion"
@@ -196,7 +196,7 @@ def group : Group where
     accepted "accept: a catch-all covers the rest"
       "import Prelude\ndef f (b : Bool) : Nat := match b with\n  | .true => 1\n  | _ => 0\n",
     accepted "accept: complete equations"
-      "import Prelude\ndef f : Bool → Nat\n  | .true => 1\n  | .false => 0\n#eval f .true\n",
+      "import Prelude\ndef f : Bool → Nat\n  | .true => 1\n  | .false => 0\n#term f .true\n",
 
     -- quantities
     rejected "quantity: a linear value is used twice"
@@ -401,7 +401,7 @@ def group : Group where
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
        "def sel {F : Pos Nat → Type} (p : Pos Nat) (w : F p) : Pos Nat := p\n" ++
        "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n" ++
-       "#eval (forge (Look.mk 11)).val\n")
+       "#term (forge (Look.mk 11)).val\n")
       (some "private") "G.mk x" "hidden outside its module"
       [("Priv", privMod)],
     -- (13b) the message shows the hole, the guess and both types, as a type mismatch does
@@ -438,7 +438,7 @@ def group : Group where
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
     accepted "accept: a module's own private names, through its public API"
-      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#eval x\n") [("Priv", privMod)] (cli := true),
+      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)] (cli := true),
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
@@ -451,7 +451,7 @@ def group : Group where
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
        "def sel {F : Look Nat → Type} (p : Look Nat) (w : F p) : Look Nat := p\n" ++
        "def forge (x : Look Nat) : Look Nat := sel _ (G.mk x)\n" ++
-       "#eval (forge (Look.mk 11)).val\n") [("Priv", privMod)] (cli := true),
+       "#term (forge (Look.mk 11)).val\n") [("Priv", privMod)] (cli := true),
     -- (#411) where `?F x y := G` is guessed, `?F`'s type is `?A x y → Pos Nat → Type`: the
     -- comparison with `Look Nat → Look Nat → Type` solves `?A` and then fails, so it met a
     -- hole and is not final. It is made again at the end of the declaration, after `q`
@@ -475,14 +475,14 @@ def group : Group where
        "def sel {A : Type} {b : Bool} {F : A → Wrap b → Type} (a : A) (p : Wrap b) (w : F a p) " ++
        "(q : A) (c : Bool) (e : b = c) : Nat := 0\n" ++
        "def ok (x y : Look Nat) : Nat := sel _ _ (G.mk x y) x .true rfl\n" ++
-       "#eval ok (Look.mk 1) (Look.mk 2)\n") [("Priv", privMod)],
+       "#term ok (Look.mk 1) (Look.mk 2)\n") [("Priv", privMod)],
     rejected "inductive props: large elimination of a non-singleton proposition"
       (prelude ++ "inductive Le : Nat → Nat → Prop where\n  | refl (n : Nat) : Le n n\n  | step {n m : Nat} (h : Le n m) : Le n (.succ m)\n" ++
        "def bad (h : Le 0 0) : Nat := match h with\n  | .refl _ => 0\n  | .step _ => 0\n")
       none ".refl _" "large elimination",
     accepted "accept: singleton elimination of an inductive proposition"
       (prelude ++ "inductive EqP {A : Type} (a : A) : A → Prop where\n  | refl : EqP a a\n" ++
-       "def out {A : Type} {a : A} (h : EqP a a) : Nat :=\n  EqP.rec (fun _ _ => Nat) 3 h\n#eval out (A := Nat) (a := 0) EqP.refl\n"),
+       "def out {A : Type} {a : A} (h : EqP a a) : Nat :=\n  EqP.rec (fun _ _ => Nat) 3 h\n#term out (A := Nat) (a := 0) EqP.refl\n"),
     { name := "modules: two modules declaring one name"
       run := fun _ => do
         let dir ← IO.FS.createTempDir
