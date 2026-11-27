@@ -1572,6 +1572,10 @@ partial def runMacroTac (gs : Globals) : Tac → MOut
   | .fail msg => .err msg
   | .trace _ next => runMacroTac gs next
   | .done => .ok .nil
+  -- a `MacroM` request that takes a continuation (the `Inhabited` deriver's
+  -- `getInductive`): the continuation must stay in *macro* mode, or its `Tac.result` answer
+  -- is read by `runTacAll` and refused with "a tactic may not return syntax"
+  | .getInductive n k => runMacroTac gs (k (Globals.view gs n))
   -- everything else is the interpreter's: the same requests a tactic may make, with no goals
   | t => match runTacAll gs ES.empty (.mk .nil .nil .nil) t with
     | .ok _ _ => .ok .nil

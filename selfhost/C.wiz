@@ -1438,7 +1438,9 @@ def implOf (n : String) : List Foreign → Option String
       | .false => implOf n rest
     | _ => implOf n rest
 partial def eraseGlobals (sl unbox : Bool) (ffi : List Foreign) (all : Array Global) (seen : List String) (acc : List Erased) : Nat → EraseR
-  | .zero => .ok acc
+  -- (stage 22i: the dictionaries of class instances inlined away, before λ-lifting;
+  -- every backend takes its program from here)
+  | .zero => .ok (inlineDicts acc)
   | .succ k => match Array.getD all k (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk n _ ty v _ _ _ => match Bool.or (elemStr n seen) (isNative n) with
       | .true => eraseGlobals sl unbox ffi all seen acc k
