@@ -2277,4 +2277,20 @@ def recordTerm (gs : Globals) (es : ES) (sp : Option SpT) (cx : Cx) (ty : Val) :
 -- one per argument; empty when the node has no span
 def argSpans (sp : Option SpT) (i : Nat) : List (Option SpT) := spKidsOpt (spKid sp i)
 
+-- a constructor's TAG: its position in the inductive type's declaration order, the fact
+-- `Kernel.wiz`'s `tag?`/`vInd` and the description's payload use. Read from the globals,
+-- never written down as a table: a type that grows a constructor cannot make its users'
+-- tags silently wrong (`tacTagOfName` in Modules.wiz reads the tactic monad's the same
+-- way). `none` when the type or the constructor is not declared.
+def ctorTagGo (ctor : String) : Nat → List Ctor → Option Nat
+  | _, .nil => .none
+  | i, .cons c rest => match c with
+    | .mk cn _ _ _ _ _ => match strEq cn ctor with
+      | .true => .some i
+      | .false => ctorTagGo ctor (Nat.succ i) rest
+def ctorTagOf (gs : Globals) (ty ctor : String) : Option Nat :=
+  match Globals.ind gs ty with
+  | .none => .none
+  | .some (.mk _ _ _ _ _ ctors _ _ _) => ctorTagGo ctor 0 ctors
+
 end

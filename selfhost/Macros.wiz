@@ -2033,7 +2033,8 @@ def mutualDeriving : List Syntax → Option String
         +++ ": a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand")
 
 
--- the commands `defStep` elaborates (`#eval` is `#reduce` here, stage 21u)
+-- the commands `defStep` elaborates (`#eval` prints through a `Repr` instance and `#term`
+-- prints the kernel term, stage 21u)
 -- (13t) `namespace`/`open`/`end` print no line (an error is a line of its own)
 def quietCommand (k : String) : Bool := Bool.or (strEq k "command.namespace")
   (Bool.or (strEq k "command.open") (strEq k "command.end"))
@@ -2142,7 +2143,7 @@ def nsUnclosedLines : List NsFrame → List String
 def knownCommand (k : String) : Bool := Bool.or (Bool.or (strEq k "command.def") (strEq k "command.defEqns"))
   (Bool.or (Bool.or (strEq k "command.inductive") (strEq k "command.coinductive")) (Bool.or (strEq k "command.check")
     (Bool.or (strEq k "command.reduce") (Bool.or (strEq k "command.eval")
-      (strEq k "command.printAxioms")))))
+      (Bool.or (strEq k "command.term") (strEq k "command.printAxioms"))))))
 -- the output so far, the globals, and the parser's tables and notations
 inductive Run where
   | mk (out : List String) (gs : Globals) (cats : List Cat) (tokens : List String) (notes : List Note)
@@ -2219,12 +2220,13 @@ def commandStep (gs0 : Globals) (stx : Syntax) (sp : Option SpT) : Step :=
 -- (`lib/BitVecAdd.wiz`). A command that reaches the budget is reported as an error, not
 -- crashed: the same bounding principle as the proof read-back's (P2) budget.
 def kernelSteps : Nat := 200000
--- (`#reduce`/`#eval` compute a value in the kernel; the Prelude's Bytes model needs more
--- than 3.6M structural steps for three characters, so a value-level command gets a
--- larger budget than a declaration's type check)
+-- (`#reduce`/`#eval`/`#term` compute a value in the kernel; the Prelude's Bytes model
+-- needs more than 3.6M structural steps for three characters, so a value-level command
+-- gets a larger budget than a declaration's type check)
 def kernelStepsReduce : Nat := 4000000
 def commandSteps (stx : Syntax) : Nat :=
-  match Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.eval") with
+  match Bool.or (Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.eval"))
+      (strEq (kindOf stx) "command.term") with
   | .true => kernelStepsReduce
   | .false => kernelSteps
 def kernelBudgetMsg (steps : Nat) : String :=

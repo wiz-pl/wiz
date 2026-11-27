@@ -21,7 +21,7 @@ Instances are provided for `Nat` (through the native `Nat.lt`/`Nat.beq`), `U64`
 ```
 import Compare
 
-#eval Compare.compare 2 3      -- Ordering.lt
+#term Compare.compare 2 3      -- Ordering.lt
 ```
 -/
 

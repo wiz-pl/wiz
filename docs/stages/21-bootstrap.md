@@ -532,8 +532,13 @@ inferred as `A × (B × …)` and annotated, since the kernel can't infer a pair
 hole, a metavariable in `Type`). A hole `_` in a type position is now a metavariable too.
 There is still no `let (x, y) := …` (`Kernel.wiz` has no `split`, §7.1 of CoreSpec).
 
-`#eval t` is `#reduce t` (the value is printed as the kernel's normal form, not as the
-Lean toolchain prints it), and `attribute [inline] f` is checked as in the Lean frontend
+`#eval t` prints the value through its `Repr` instance, as the Lean toolchain does
+(`Repr.reprPrec t 0`, so `#eval 2` prints `2`); a type with no `Repr` instance is a
+refusal (`failed to synthesize an instance of (Repr T)`) in both frontends, never the
+term printer. `#term t` prints the kernel term — what `#eval` printed before: the
+evaluated value read back (`quote`) and `show`n, so a constructor value is its unary
+`con(…)` tree (a source numeral is a kernel literal, and reads back as its digits).
+`attribute [inline] f` is checked as in the Lean frontend
 (`f` must be a declaration with a definition) and otherwise ignored: inlining is a hint
 to the Lean compiler. `[inline]` now parses in the host's generic `command.attr` form
 (TT-04), so this frontend also reports the host's `unknown attribute '<a>' (registered:
@@ -544,7 +549,8 @@ library that uses one is host-only until FeEval. Not checked here: a second
 `attribute [inline]` of the same name (an error in the Lean frontend).
 
 **Tests** (group `selfhost`): 10 Σ/∀ declarations with the same verdicts in both
-frontends; `#eval` and `attribute [inline]` (5 verdicts and one output).
+frontends; `#eval` (through `Repr`), `#term` (the kernel term) and `attribute [inline]`
+(6 verdicts and two outputs, plus the missing-instance refusal).
 
 ## 21v: a linear variable in every branch of a `match` (`T.casesOnA`)
 
@@ -1448,7 +1454,8 @@ partial file checks that a partial definition's body is reached only as an imple
   goes from `Tm` through erasure (`eraseCheck`) straight to C (`Backend.wiz`); there is
   no `lowerProgram`, optimizer or IR printer.
 * `#run`: no IR interpreter or reference-counted checked heap; `#run` runs the host's IR
-  (`IR.runProgram`), which this frontend does not have. `#eval` is `#reduce` here (21u).
+  (`IR.runProgram`), which this frontend does not have. `#eval` prints through `Repr`
+  here too (and `#term` the kernel term, 21u).
 * `#print` (plain), `#guard` and `example`: no such host commands
   (`Wiz/Parser/Builtin.lean` has `#print` only as `#print axioms`), so there is no host
   behaviour to match.

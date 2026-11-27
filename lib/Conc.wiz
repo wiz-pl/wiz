@@ -25,8 +25,8 @@ def counter : Conc Nat Nat := do
   Conc.take d1;
   Conc.take d2;
   Conc.take c
-#eval Conc.Outcome.show Nat.repr (Conc.runRR 0 100 counter).outcome   -- "done 2"
-#eval Conc.Report.show Nat.repr
+#term Conc.Outcome.show Nat.repr (Conc.runRR 0 100 counter).outcome   -- "done 2"
+#term Conc.Report.show Nat.repr
   (Conc.check (Conc.Cfg.mk 0 100 1000) counter (Conc.returns (fun v => Nat.beq v 2)))
   -- "ok: 39 runs, every interleaving"
 ```

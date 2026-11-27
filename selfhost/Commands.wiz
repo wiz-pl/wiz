@@ -432,6 +432,156 @@ def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
               (String.append (commaJoin as) "]")) note2) gs
   | _ => errStep gs "a #print axioms needs a name"
 
+-- (21u) `#eval` prints through a `Repr` instance, as the Lean frontend does: the term is
+-- evaluated, and the instance's method (`Repr.reprPrec`, lib/Text.wiz) turns the value
+-- into the text that is printed. The kernel term a value reads back as is `#term`'s job,
+-- so a type with no `Repr` instance is refused (`failed to synthesize an instance of
+-- (Repr T)`) instead of falling back to the term printer: `#eval` at `Nat` prints `2`,
+-- and `#term` prints the kernel term (a constructor value as its `con(…)` tree, a source
+-- numeral — a kernel literal — as its digits).
+-- The text of a `String` value: the Prelude's `String.mk (List Char)`, each character a
+-- `Char.mk n`, as the instance's method returns it. A constructor's payload ends with the
+-- index proof (`.pair p .star`, `Inductive.wiz`'s `payloadPL`); a literal `Nat` (`.vnat`)
+-- is a code too. The constructors' tags are read from the inductive declarations
+-- (`ctorTagOf`), not written down: a tag is the constructor's declaration position, and a
+-- table here would go stale silently if the Prelude grew a constructor.
+def conParts (v : Val) : Option (Nat × Val) := match whnf v with
+  | .vcon x => match whnf x with
+    | .vpair t fs => match whnf t with
+      | .vtag _ i => .some (i, fs)
+      | _ => .none
+    | _ => .none
+  | _ => .none
+def pairFst (v : Val) : Option Val := match whnf v with
+  | .vpair a _ => .some a
+  | _ => .none
+def pairSnd (v : Val) : Option Val := match whnf v with
+  | .vpair _ b => .some b
+  | _ => .none
+-- the Prelude constructors the decoder reads, by tag
+structure Ctors where
+  stringMk : Nat
+  listNil : Nat
+  listCons : Nat
+  charMk : Nat
+  natZero : Nat
+  natSucc : Nat
+inductive CtorsR where
+  | ok (c : Ctors)
+  | err (msg : String)
+def missingCtor (ty ctor : String) : String :=
+  String.append (String.append (String.append "the Prelude's `" ty) "` has no constructor `")
+    (String.append ctor "`")
+def ctorsOf (gs : Globals) : CtorsR := match ctorTagOf gs "String" "mk" with
+  | .none => .err (missingCtor "String" "mk")
+  | .some sm => match ctorTagOf gs "List" "nil" with
+    | .none => .err (missingCtor "List" "nil")
+    | .some ln => match ctorTagOf gs "List" "cons" with
+      | .none => .err (missingCtor "List" "cons")
+      | .some lc => match ctorTagOf gs "Char" "mk" with
+        | .none => .err (missingCtor "Char" "mk")
+        | .some cm => match ctorTagOf gs "Nat" "zero" with
+          | .none => .err (missingCtor "Nat" "zero")
+          | .some nz => match ctorTagOf gs "Nat" "succ" with
+            | .none => .err (missingCtor "Nat" "succ")
+            | .some sc => .ok (Ctors.mk sm ln lc cm nz sc)
+partial def natVal (c : Ctors) (v : Val) : Option Nat := match whnf v with
+  | .vnat n _ => .some (knToNatL (knLimbs n))
+  | v' => match conParts v' with
+    | .some (i, fs) => match Nat.beq i c.natZero with
+      | .true => .some 0
+      | .false => match Nat.beq i c.natSucc with
+        | .true => match pairFst fs with
+          | .some f => match natVal c f with
+            | .some k => .some (Nat.add k 1)
+            | .none => .none
+          | .none => .none
+        | .false => .none
+    | .none => .none
+def charVal (c : Ctors) (v : Val) : Option Char := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.charMk with
+    | .true => match pairFst fs with
+      | .some n => match natVal c n with
+        | .some k => .some (Char.mk k)
+        | .none => .none
+      | .none => .none
+    | .false => .none
+  | .none => .none
+partial def charsVal (c : Ctors) (v : Val) : Option (List Char) := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.listNil with
+    | .true => .some .nil
+    | .false => match Nat.beq i c.listCons with
+      | .true => match pairFst fs with
+        | .some h => match charVal c h with
+          | .some ch => match pairSnd fs with
+            | .some tl => match pairFst tl with
+              | .some t => match charsVal c t with
+                | .some cs => .some (.cons ch cs)
+                | .none => .none
+              | .none => .none
+            | .none => .none
+          | .none => .none
+        | .none => .none
+      | .false => .none
+  | .none => .none
+def stringVal (c : Ctors) (v : Val) : Option String := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.stringMk with
+    | .true => match pairFst fs with
+      | .some d => match charsVal c d with
+        | .some cs => .some (String.mk cs)
+        | .none => .none
+      | .none => .none
+    | .false => .none
+  | .none => .none
+-- the `Repr` class's method, `Repr.reprPrec`
+def reprMethod (gs : Globals) : Option String := match Globals.class gs "Repr" with
+  | .some (.mk methods _) => match methods with
+    | .nil => .none
+    | .cons m _ => .some (String.append "Repr." m)
+  | .none => .none
+-- the refusal: no `Repr` instance for the term's type (`(Repr T)`, as the instance
+-- search's own message writes the goal). The host's wording is `failed to synthesize an
+-- instance of …`.
+def noReprMsg (ty : Val) : String :=
+  String.append "failed to synthesize an instance of "
+    (show .nil 0 (.app (.const "Repr" .nil .nil .star .star) (quote 0 ty)))
+-- `Repr.reprPrec t 0`: the `Repr` wrapper, elaborated in its own run. The method's
+-- instance argument is inserted as a metavariable by `insertImplicits` (`Elab.wiz`'s
+-- `.inst` case: an `ES.pinst`), and `finishElab`/`resolveAll` solve it from the term's
+-- type — so the method that runs is the one the `Repr A` instance provides, and a missing
+-- instance is a `failed to synthesize` refusal naming the term's type (`noReprMsg`: the
+-- search's own message can still show the problem's unsolved metavariables). `Repr.repr` is
+-- `Repr.reprPrec a 0`, which is the precedence the prelude's instances expect at the top
+-- level (`Repr.addAppParen` parenthesizes at 1024, an argument position). The wrapper
+-- is then evaluated and printed as the `String` its method returns.
+def evalRepr (gs gsI : Globals) (sp : Option SpT) (tStx : Syntax) (ty : Val) : Step :=
+  match reprMethod gs with
+  | .none => errStep gs (errMarkIf (spKid sp 1) (noReprMsg ty))
+  | .some m =>
+    let reprStx : Syntax := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident m)))
+      (one (mkNull (.cons tStx (.cons (mkNode "term.num" (one (.atom "0"))) .nil)))));
+    let cx := Cx.mk empty (Globals.scope gs) .nil;
+    match inferT gs ES.empty cx reprStx .none with
+    | .err e => errStep gs (errMarkIf (spKid sp 1) e)
+    | .ok t _ es => match finishElab gs es with
+      -- (the search's message can name metavariables — `(Repr.{?u0} ?m0)` — because the
+      -- problem's type was built before the term's type solved them; name the term's
+      -- actual type instead)
+      | .err e => errStep gs (errMarkIf (spKid sp 1) (match startsWithS "failed to synthesize an instance of " e with
+          | .true => noReprMsg ty
+          | .false => e))
+      | .wait _ => errStep gs "an instance problem was left waiting"
+      | .ok es' => match zonk es' 0 t with
+        | .none => errStep gs "could not infer an implicit argument"
+        | .some tz =>
+          let v := whnf (eval .nil (inlineTm gs (MR.tm (markInfer empty tz))));
+          match ctorsOf gs with
+          | .err e => errStep gs (errMarkIf (spKid sp 1) e)
+          | .ok ctors => match stringVal ctors v with
+            | .some s => .mk s gsI
+            | .none => errStep gs (errMarkIf (spKid sp 1) (String.append
+                "the Repr instance's result is not a string literal: " (show .nil 0 (quote 0 v))))
+
 def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
   --<sol
   let cx0 := Cx.mk empty (Globals.scope gs) .nil;
@@ -499,12 +649,16 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
         | .err m => errStep gs m
         | .ok ty _ => match strEq (kindOf stx) "command.check" with
           | .true => .mk (show .nil 0 (quote 0 ty)) gsI
-          | .false => match Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.eval") with
-            -- (`whnf` first: a glued registered operation (`Nat.beq` on a constructor numeral)
-            -- must compute, as the host's `nf` does; `quote` then reads the value back
-            -- without normalizing the types inside its proof arguments)
-            | .true => .mk (show .nil 0 (quote 0 (whnf (eval .nil (inlineTm gs t))))) gsI
-            | .false => errStep gs (String.append "unsupported command " (kindOf stx))
+          -- (21u) `#eval` prints the value through its `Repr` instance; a type with no
+          -- instance is refused (never the term printer's tree).
+          | .false => match strEq (kindOf stx) "command.eval" with
+            | .true => evalRepr gs gsI sp (kid stx 1) ty
+            | .false => match Bool.or (strEq (kindOf stx) "command.reduce") (strEq (kindOf stx) "command.term") with
+              -- (`whnf` first: a glued registered operation (`Nat.beq` on a constructor numeral)
+              -- must compute, as the host's `nf` does; `quote` then reads the value back
+              -- without normalizing the types inside its proof arguments)
+              | .true => .mk (show .nil 0 (quote 0 (whnf (eval .nil (inlineTm gs t))))) gsI
+              | .false => errStep gs (String.append "unsupported command " (kindOf stx))
   --|ex
   --| errStep gs "not implemented"
   --sol>

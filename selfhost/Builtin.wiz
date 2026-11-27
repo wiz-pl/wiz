@@ -19,126 +19,127 @@ def brule12_command_check : Leading := Leading.mk "command.check" 1024 0 (PD.seq
 def brule13_command_printAxioms : Leading := Leading.mk "command.printAxioms" 1024 0 (PD.seq (PD.atom "#print") (PD.seq (PD.nonReserved "axioms") PD.ident))
 def brule14_command_reduce : Leading := Leading.mk "command.reduce" 1024 0 (PD.seq (PD.atom "#reduce") (PD.cat "term" 0))
 def brule15_command_eval : Leading := Leading.mk "command.eval" 1024 0 (PD.seq (PD.atom "#eval") (PD.cat "term" 0))
-def brule16_command_plot : Leading := Leading.mk "command.plot" 1024 0 (PD.seq (PD.atom "#plot") (PD.cat "term" 0))
-def brule17_command_erase : Leading := Leading.mk "command.erase" 1024 0 (PD.seq (PD.atom "#erase") PD.ident)
-def brule18_command_run : Leading := Leading.mk "command.run" 1024 0 (PD.seq (PD.atom "#run") (PD.cat "term" 0))
-def brule19_command_ir : Leading := Leading.mk "command.ir" 1024 0 (PD.seq (PD.atom "#ir") PD.ident)
-def brule20_command_builtin : Leading := Leading.mk "command.builtin" 1024 0 (PD.seq (PD.atom "builtin") (PD.seq PD.ident (PD.seq (PD.atom ":=") PD.ident)))
-def brule21_command_glue : Leading := Leading.mk "command.glue" 1024 0 (PD.seq (PD.atom "glue") (PD.seq PD.ident (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.atom ":") (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":=") PD.str))))))
-def brule22_command_foreignType : Leading := Leading.mk "command.foreignType" 1024 0 (PD.seq (PD.atom "foreign_type") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "finalizer") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "c") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))))))
-def brule23_command_importC : Leading := Leading.mk "command.importC" 1024 0 (PD.seq (PD.atom "import_c") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "pure") (PD.atom ")")))) (PD.many (PD.node "importC.opt" (PD.seq (PD.atom "(") (PD.seq (PD.orelse (PD.seq (PD.nonReserved "skip") (PD.seq (PD.atom ":=") PD.str)) (PD.nonReserved "no_auto")) (PD.atom ")"))))))))
-def brule24_command_cStruct : Leading := Leading.mk "command.cStruct" 1024 0 (PD.seq (PD.atom "c_struct") (PD.seq (PD.optional PD.str) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "header") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.seq PD.ident (PD.seq (PD.atom "where") (PD.seq (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false)))))))))
-def brule25_command_linkC : Leading := Leading.mk "command.linkC" 1024 0 (PD.seq (PD.atom "link_c") PD.str)
-def brule26_command_linkLib : Leading := Leading.mk "command.linkLib" 1024 0 (PD.seq (PD.atom "link_lib") PD.str)
-def brule27_command_extern : Leading := Leading.mk "command.extern" 1024 0 (PD.seq (PD.atom "extern") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "header") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))
-def brule28_command_export : Leading := Leading.mk "command.export" 1024 0 (PD.seq (PD.atom "export") (PD.seq PD.str (PD.seq PD.ident (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))))))
-def brule29_command_lintSet : Leading := Leading.mk "command.lintSet" 1024 0 (PD.seq (PD.atom "lint-set") (PD.seq PD.str (PD.seq PD.str (PD.node "lint.caps" (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]")))))))
-def brule30_command_lint : Leading := Leading.mk "command.lint" 1024 0 (PD.seq (PD.nonReserved "lint") (PD.seq PD.ident (PD.seq PD.str (PD.seq PD.ident (PD.seq PD.ident (PD.seq PD.ident (PD.seq (PD.node "lint.caps" (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]")))) PD.ident)))))))
-def brule31_command_attrMacro : Leading := Leading.mk "command.attrMacro" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "macro") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
-def brule32_command_attrTactic : Leading := Leading.mk "command.attrTactic" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "tactic") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
-def brule33_command_attrImplementedBy : Leading := Leading.mk "command.attrImplementedBy" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "implemented_by") (PD.seq PD.ident (PD.seq (PD.optional PD.ident) (PD.seq (PD.atom "]") PD.ident))))))
-def brule34_command_attrDefaultInstance : Leading := Leading.mk "command.attrDefaultInstance" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "default_instance") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
-def brule35_command_attrBinop : Leading := Leading.mk "command.attrBinop" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "binop") (PD.seq (PD.atom "]") PD.ident))))
-def brule36_command_attrSimp : Leading := Leading.mk "command.attrSimp" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "simp") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
-def brule37_command_attrMatchPattern : Leading := Leading.mk "command.attrMatchPattern" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "match_pattern") (PD.seq (PD.atom "]") PD.ident))))
-def brule38_command_attrHint : Leading := Leading.mk "command.attrHint" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "hint") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
-def brule39_command_attrHintKind : Leading := Leading.mk "command.attrHintKind" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "hint") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
-def brule40_command_attrDeriver : Leading := Leading.mk "command.attrDeriver" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "deriver") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
-def brule41_command_registerAttribute : Leading := Leading.mk "command.registerAttribute" 1024 0 (PD.seq (PD.atom "register_attribute") PD.ident)
-def brule42_command_registerOption : Leading := Leading.mk "command.registerOption" 1024 0 (PD.seq (PD.atom "register_option") (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.orelse PD.ident (PD.orelse PD.num PD.str)))))))
-def brule43_command_deriving : Leading := Leading.mk "command.deriving" 1024 0 (PD.seq (PD.atom "deriving") (PD.seq (PD.atom "instance") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.seq (PD.nonReserved "for") (PD.sepBy1 PD.ident "," .false)))))
-def brule44_command_declareSyntaxCat : Leading := Leading.mk "command.declareSyntaxCat" 1024 0 (PD.seq (PD.atom "declare_syntax_cat") (PD.seq PD.ident (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "keywords") (PD.seq (PD.atom ":=") (PD.seq PD.ident (PD.atom ")"))))))))
-def brule45_command_syntax : Leading := Leading.mk "command.syntax" 1024 0 (PD.seq (PD.atom "syntax") (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "name") (PD.seq (PD.atom ":=") (PD.seq PD.ident (PD.atom ")")))))) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "priority") (PD.seq (PD.atom ":=") (PD.seq PD.num (PD.atom ")")))))) (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ":") PD.ident))))))
-def brule46_command_inductive : Leading := Leading.mk "command.inductive" 1024 0 (PD.seq (PD.atom "inductive") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.seq (PD.many (PD.node "inductive.ctor" (PD.seq (PD.atom "|") (PD.seq (PD.optional (PD.atom "private")) (PD.seq PD.ident (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false))))))))))
-def brule47_command_structure : Leading := Leading.mk "command.structure" 1024 0 (PD.seq (PD.atom "structure") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.node "structure.where" (PD.seq (PD.atom "where") (PD.optional (PD.seq (PD.optional (PD.atom "private")) (PD.seq PD.ident (PD.atom "::")))))) (PD.seq (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false))))))))))
-def brule48_command_class : Leading := Leading.mk "command.class" 1024 0 (PD.seq (PD.atom "class") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))))))))
-def brule49_command_instance : Leading := Leading.mk "command.instance" 1024 0 (PD.seq (PD.atom "instance") (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "priority") (PD.seq (PD.atom ":=") (PD.seq PD.num (PD.atom ")")))))) (PD.seq (PD.optional PD.ident) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.atom ":") (PD.seq (PD.cat "term" 0) (PD.orelse (PD.seq (PD.atom ":=") (PD.cat "term" 0)) (PD.seq (PD.atom "where") (PD.withPosition (PD.many1 (PD.node "instance.field" (PD.seq PD.colGe (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))))))))))))
-def brule50_command_coinductive : Leading := Leading.mk "command.coinductive" 1024 0 (PD.seq (PD.atom "coinductive") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))))))))
-def brule51_command_macroRules : Leading := Leading.mk "command.macroRules" 1024 0 (PD.seq (PD.atom "macro_rules") (PD.many1 (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0)))))))
-def brule52_command_notation : Leading := Leading.mk "command.notation" 1024 0 (PD.seq (PD.atom "notation") (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))) (PD.seq (PD.many1 (PD.node "notation.item" (PD.orelse PD.str (PD.seq PD.ident (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))))))) (PD.seq (PD.atom "=>") (PD.cat "term" 0)))))
-def brule53_command_infix : Leading := Leading.mk "command.infix" 1024 0 (PD.seq (PD.orelse (PD.atom "infixl") (PD.orelse (PD.atom "infixr") (PD.atom "infix"))) (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.seq PD.num (PD.seq PD.str (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))
-def brule54_command_appUnexpander : Leading := Leading.mk "command.appUnexpander" 1024 0 (PD.seq (PD.atom "app_unexpander") (PD.seq PD.ident (PD.many1 (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))
-def brule55_command_attrUnexpander : Leading := Leading.mk "command.attrUnexpander" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "app_unexpander") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
-def brule56_command_setOption : Leading := Leading.mk "command.setOption" 1024 0 (PD.seq (PD.atom "set_option") (PD.seq PD.ident (PD.orelse PD.ident (PD.orelse PD.num PD.str))))
-def brule57_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
-def brule58_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "command")))))))
-def brule59_level_num : Leading := Leading.mk "level.num" 1024 0 PD.num
-def brule60_level_param : Leading := Leading.mk "level.param" 1024 0 PD.ident
-def brule61_level_hole : Leading := Leading.mk "level.hole" 1024 0 (PD.nonReserved "_")
-def brule62_level_paren : Leading := Leading.mk "level.paren" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "level" 0)) (PD.atom ")")))
-def brule63_level_max : Leading := Leading.mk "level.max" 1022 0 (PD.seq (PD.nonReserved "max") (PD.seq (PD.cat "level" 1024) (PD.cat "level" 1024)))
-def brule64_level_imax : Leading := Leading.mk "level.imax" 1022 0 (PD.seq (PD.nonReserved "imax") (PD.seq (PD.cat "level" 1024) (PD.cat "level" 1024)))
-def brule65_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
-def brule66_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "level")))))))
-def brule67_level_add : Trailing := Trailing.mk "level.add" 65 65 0 (PD.seq (PD.atom "+") PD.num)
-def brule68_stx_atom : Leading := Leading.mk "stx.atom" 1024 0 PD.str
-def brule69_stx_cat : Leading := Leading.mk "stx.cat" 1024 0 (PD.seq PD.ident (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))))
-def brule70_stx_group : Leading := Leading.mk "stx.group" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.atom ")")))
-def brule71_stx_sepBy : Leading := Leading.mk "stx.sepBy" 1024 0 (PD.seq (PD.nonReserved "sepBy") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ",") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom ",") (PD.nonReserved "allowTrailingSep"))) (PD.atom ")"))))))))
-def brule72_stx_sepBy1 : Leading := Leading.mk "stx.sepBy1" 1024 0 (PD.seq (PD.nonReserved "sepBy1") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ",") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom ",") (PD.nonReserved "allowTrailingSep"))) (PD.atom ")"))))))))
-def brule73_stx_withPosition : Leading := Leading.mk "stx.withPosition" 1024 0 (PD.seq (PD.nonReserved "withPosition") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.atom ")")))))
-def brule74_stx_many : Trailing := Trailing.mk "stx.many" 1024 1024 0 (PD.seq PD.noWs (PD.atom "*"))
-def brule75_stx_many1 : Trailing := Trailing.mk "stx.many1" 1024 1024 0 (PD.seq PD.noWs (PD.atom "+"))
-def brule76_stx_optional : Trailing := Trailing.mk "stx.optional" 1024 1024 0 (PD.seq PD.noWs (PD.atom "?"))
-def brule77_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
-def brule78_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "tactic")))))))
-def brule79_term_ident : Leading := Leading.mk "term.ident" 1024 0 PD.ident
-def brule80_term_num : Leading := Leading.mk "term.num" 1024 0 PD.num
-def brule81_term_omega : Leading := Leading.mk "term.omega" 1024 0 (PD.atom "ω")
-def brule82_term_str : Leading := Leading.mk "term.str" 1024 0 PD.str
-def brule83_term_includeStr : Leading := Leading.mk "term.includeStr" 1024 0 (PD.seq (PD.atom "include_str") PD.str)
-def brule84_term_type : Leading := Leading.mk "term.type" 1024 0 (PD.seq (PD.atom "Type") (PD.optional (PD.seq (PD.checkPrec 1022) (PD.seq PD.colGt (PD.cat "level" 1024)))))
-def brule85_term_sort : Leading := Leading.mk "term.sort" 1024 0 (PD.seq (PD.atom "Sort") (PD.optional (PD.seq (PD.checkPrec 1022) (PD.seq PD.colGt (PD.cat "level" 1024)))))
-def brule86_term_prop : Leading := Leading.mk "term.prop" 1024 0 (PD.atom "Prop")
-def brule87_term_identUniv : Leading := Leading.mk "term.identUniv" 1024 0 (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 (PD.cat "level" 0) "," .false) (PD.atom "}")))))
-def brule88_term_hole : Leading := Leading.mk "term.hole" 1024 0 (PD.atom "_")
-def brule89_term_syntheticHole : Leading := Leading.mk "term.syntheticHole" 1024 0 (PD.seq (PD.atom "?") (PD.seq PD.noWs PD.ident))
-def brule90_term_paren : Leading := Leading.mk "term.paren" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))
-def brule91_term_namedArg : Leading := Leading.mk "term.namedArg" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))) (PD.atom ")")))
-def brule92_term_ascription : Leading := Leading.mk "term.ascription" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":") (PD.cat "term" 0)))) (PD.atom ")")))
-def brule93_term_explicit : Leading := Leading.mk "term.explicit" 1024 0 (PD.seq (PD.atom "@") (PD.seq PD.noWs PD.ident))
-def brule94_term_fun : Leading := Leading.mk "term.fun" 1024 0 (PD.seq (PD.orelse (PD.atom "fun") (PD.atom "λ")) (PD.seq (PD.many1 (PD.orelse (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_"))))) (PD.seq (PD.orelse (PD.atom "=>") (PD.atom "↦")) (PD.cat "term" 0))))
-def brule95_term_let : Leading := Leading.mk "term.let" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom ":=") (PD.cat "term" 0))))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
-def brule96_term_forall : Leading := Leading.mk "term.forall" 1022 0 (PD.seq (PD.orelse (PD.atom "∀") (PD.atom "forall")) (PD.seq (PD.many1 (PD.orelse (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_"))))) (PD.seq (PD.atom ",") (PD.cat "term" 0))))
-def brule97_term_depArrow : Leading := Leading.mk "term.depArrow" 25 0 (PD.seq (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.seq (PD.orelse (PD.atom "→") (PD.atom "->")) (PD.cat "term" 25)))
-def brule98_term_depSigma : Leading := Leading.mk "term.depSigma" 35 0 (PD.seq (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.seq (PD.atom "×") (PD.cat "term" 35)))
-def brule99_term_tuple : Leading := Leading.mk "term.tuple" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.sepBy1 (PD.cat "term" 0) "," .false)))) (PD.atom ")")))
-def brule100_term_unitVal : Leading := Leading.mk "term.unitVal" 1024 0 (PD.seq (PD.atom "(") (PD.atom ")"))
-def brule101_term_letUnit : Leading := Leading.mk "term.letUnit" 1022 0 (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.atom "(") (PD.seq (PD.atom ")") (PD.seq (PD.atom ":=") (PD.seq (PD.cat "term" 0) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0))))))))
-def brule102_term_letPair : Leading := Leading.mk "term.letPair" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.atom "(") (PD.seq PD.ident (PD.seq (PD.atom ",") (PD.seq PD.ident (PD.seq (PD.atom ")") (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
-def brule103_term_absurd : Leading := Leading.mk "term.absurd" 1022 0 (PD.seq (PD.atom "absurd") (PD.cat "term" 1024))
-def brule104_term_refl : Leading := Leading.mk "term.refl" 1022 0 (PD.seq (PD.nonReserved "refl") (PD.cat "term" 1024))
-def brule105_term_rfl : Leading := Leading.mk "term.rfl" 1024 0 (PD.atom "rfl")
-def brule106_term_nativeRefl : Leading := Leading.mk "term.nativeRefl" 1024 0 (PD.atom "native_refl")
-def brule107_term_cast : Leading := Leading.mk "term.cast" 1022 0 (PD.seq (PD.atom "cast") (PD.seq (PD.cat "term" 1024) (PD.cat "term" 1024)))
-def brule108_term_transp : Leading := Leading.mk "term.transp" 1022 0 (PD.seq (PD.atom "transp") (PD.seq (PD.cat "term" 1024) (PD.seq (PD.cat "term" 1024) (PD.cat "term" 1024))))
-def brule109_term_enum : Leading := Leading.mk "term.enum" 1024 0 (PD.seq (PD.nonReserved "Enum") (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]"))))
-def brule110_term_tag : Leading := Leading.mk "term.tag" 1024 0 (PD.seq (PD.atom "'") (PD.seq PD.noWs PD.ident))
-def brule111_term_dotIdent : Leading := Leading.mk "term.dotIdent" 1024 0 (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.ident))
-def brule112_term_anon : Leading := Leading.mk "term.anon" 1024 0 (PD.seq (PD.atom "⟨") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "⟩")))
-def brule113_term_letPat : Leading := Leading.mk "term.letPat" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.orelse (PD.node "term.anon" (PD.seq (PD.atom "⟨") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "⟩")))) (PD.orelse (PD.node "term.paren" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))) (PD.node "term.tuplePat" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.sepBy1 (PD.cat "term" 0) "," .false)))))) (PD.atom ")")))))) (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
-def brule114_term_structUpdate : Leading := Leading.mk "term.structUpdate" 1024 0 (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom "with") (PD.sepBy1 (PD.node "structUpdate.field" (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))) "," .false)))) (PD.atom "}")))
-def brule115_term_szInf : Leading := Leading.mk "term.szInf" 1024 0 (PD.atom "∞")
-def brule116_term_szSuc : Leading := Leading.mk "term.szSuc" 1024 0 (PD.seq (PD.atom "↑") (PD.cat "term" 1024))
-def brule117_term_sizeLt : Leading := Leading.mk "term.sizeLt" 1022 0 (PD.seq (PD.atom "Size<") (PD.cat "term" 1024))
-def brule118_term_match : Leading := Leading.mk "term.match" 1022 0 (PD.seq (PD.atom "match") (PD.seq (PD.sepBy1 (PD.orelse (PD.node "match.scrut" (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))) (PD.cat "term" 0)) "," .false) (PD.seq (PD.atom "with") (PD.withPosition (PD.many (PD.seq PD.colGe (PD.orelse (PD.node "match.altEq" (PD.seq (PD.atom "|") (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))) (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))))))
-def brule119_term_by : Leading := Leading.mk "term.by" 1022 0 (PD.seq (PD.atom "by") (PD.withPosition (PD.many1 (PD.seq PD.colGe (PD.seq (PD.cat "tactic" 0) (PD.optional (PD.atom ";")))))))
-def brule120_term_calc : Leading := Leading.mk "term.calc" 1022 0 (PD.seq (PD.nonReserved "calc") (PD.withPosition (PD.many1 (PD.seq PD.colGe (PD.node "calc.step" (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":=") (PD.cat "term" 0))))))))
-def brule121_term_ecase : Leading := Leading.mk "term.ecase" 1022 0 (PD.seq (PD.nonReserved "ecase") (PD.seq (PD.cat "term" 1024) (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "]")))))
-def brule122_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
-def brule123_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "term")))))))
-def brule124_quote_term : Leading := Leading.mk "quote.term" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "term") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))))
-def brule125_quote_command : Leading := Leading.mk "quote.command" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "command") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "command" 0)) (PD.atom ")")))))
-def brule126_quote_level : Leading := Leading.mk "quote.level" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "level") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "level" 0)) (PD.atom ")")))))
-def brule127_quote_tactic : Leading := Leading.mk "quote.tactic" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "tactic") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "tactic" 0)) (PD.atom ")")))))
-def brule128_term_app : Trailing := Trailing.mk "term.app" 1022 1024 0 (PD.many1 (PD.seq PD.colGt (PD.cat "term" 1023)))
-def brule129_term_arrow : Trailing := Trailing.mk "term.arrow" 25 26 0 (PD.seq (PD.orelse (PD.atom "→") (PD.atom "->")) (PD.cat "term" 25))
-def brule130_term_prod : Trailing := Trailing.mk "term.prod" 35 36 0 (PD.seq (PD.atom "×") (PD.cat "term" 35))
-def brule131_term_eq : Trailing := Trailing.mk "term.eq" 50 51 0 (PD.seq (PD.atom "=") (PD.cat "term" 51))
-def brule132_term_proj : Trailing := Trailing.mk "term.proj" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.num)))
-def brule133_term_field : Trailing := Trailing.mk "term.field" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.ident)))
-def brule134_term_sized : Trailing := Trailing.mk "term.sized" 1024 1024 1 (PD.seq PD.noWs (PD.seq (PD.atom "^") (PD.cat "term" 1024)))
-def brule135_term_asPat : Trailing := Trailing.mk "term.asPat" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom "@") (PD.seq PD.noWs (PD.cat "term" 1024))))
+def brule16_command_term : Leading := Leading.mk "command.term" 1024 0 (PD.seq (PD.atom "#term") (PD.cat "term" 0))
+def brule17_command_plot : Leading := Leading.mk "command.plot" 1024 0 (PD.seq (PD.atom "#plot") (PD.cat "term" 0))
+def brule18_command_erase : Leading := Leading.mk "command.erase" 1024 0 (PD.seq (PD.atom "#erase") PD.ident)
+def brule19_command_run : Leading := Leading.mk "command.run" 1024 0 (PD.seq (PD.atom "#run") (PD.cat "term" 0))
+def brule20_command_ir : Leading := Leading.mk "command.ir" 1024 0 (PD.seq (PD.atom "#ir") PD.ident)
+def brule21_command_builtin : Leading := Leading.mk "command.builtin" 1024 0 (PD.seq (PD.atom "builtin") (PD.seq PD.ident (PD.seq (PD.atom ":=") PD.ident)))
+def brule22_command_glue : Leading := Leading.mk "command.glue" 1024 0 (PD.seq (PD.atom "glue") (PD.seq PD.ident (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.atom ":") (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":=") PD.str))))))
+def brule23_command_foreignType : Leading := Leading.mk "command.foreignType" 1024 0 (PD.seq (PD.atom "foreign_type") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "finalizer") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "c") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))))))
+def brule24_command_importC : Leading := Leading.mk "command.importC" 1024 0 (PD.seq (PD.atom "import_c") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "pure") (PD.atom ")")))) (PD.many (PD.node "importC.opt" (PD.seq (PD.atom "(") (PD.seq (PD.orelse (PD.seq (PD.nonReserved "skip") (PD.seq (PD.atom ":=") PD.str)) (PD.nonReserved "no_auto")) (PD.atom ")"))))))))
+def brule25_command_cStruct : Leading := Leading.mk "command.cStruct" 1024 0 (PD.seq (PD.atom "c_struct") (PD.seq (PD.optional PD.str) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "header") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.seq PD.ident (PD.seq (PD.atom "where") (PD.seq (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false)))))))))
+def brule26_command_linkC : Leading := Leading.mk "command.linkC" 1024 0 (PD.seq (PD.atom "link_c") PD.str)
+def brule27_command_linkLib : Leading := Leading.mk "command.linkLib" 1024 0 (PD.seq (PD.atom "link_lib") PD.str)
+def brule28_command_extern : Leading := Leading.mk "command.extern" 1024 0 (PD.seq (PD.atom "extern") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "header") (PD.seq (PD.atom ":=") (PD.seq PD.str (PD.atom ")")))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))
+def brule29_command_export : Leading := Leading.mk "command.export" 1024 0 (PD.seq (PD.atom "export") (PD.seq PD.str (PD.seq PD.ident (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))))))
+def brule30_command_lintSet : Leading := Leading.mk "command.lintSet" 1024 0 (PD.seq (PD.atom "lint-set") (PD.seq PD.str (PD.seq PD.str (PD.node "lint.caps" (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]")))))))
+def brule31_command_lint : Leading := Leading.mk "command.lint" 1024 0 (PD.seq (PD.nonReserved "lint") (PD.seq PD.ident (PD.seq PD.str (PD.seq PD.ident (PD.seq PD.ident (PD.seq PD.ident (PD.seq (PD.node "lint.caps" (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]")))) PD.ident)))))))
+def brule32_command_attrMacro : Leading := Leading.mk "command.attrMacro" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "macro") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
+def brule33_command_attrTactic : Leading := Leading.mk "command.attrTactic" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "tactic") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
+def brule34_command_attrImplementedBy : Leading := Leading.mk "command.attrImplementedBy" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "implemented_by") (PD.seq PD.ident (PD.seq (PD.optional PD.ident) (PD.seq (PD.atom "]") PD.ident))))))
+def brule35_command_attrDefaultInstance : Leading := Leading.mk "command.attrDefaultInstance" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "default_instance") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
+def brule36_command_attrBinop : Leading := Leading.mk "command.attrBinop" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "binop") (PD.seq (PD.atom "]") PD.ident))))
+def brule37_command_attrSimp : Leading := Leading.mk "command.attrSimp" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "simp") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
+def brule38_command_attrMatchPattern : Leading := Leading.mk "command.attrMatchPattern" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "match_pattern") (PD.seq (PD.atom "]") PD.ident))))
+def brule39_command_attrHint : Leading := Leading.mk "command.attrHint" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "hint") (PD.seq (PD.optional PD.num) (PD.seq (PD.atom "]") PD.ident)))))
+def brule40_command_attrHintKind : Leading := Leading.mk "command.attrHintKind" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "hint") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
+def brule41_command_attrDeriver : Leading := Leading.mk "command.attrDeriver" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "deriver") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
+def brule42_command_registerAttribute : Leading := Leading.mk "command.registerAttribute" 1024 0 (PD.seq (PD.atom "register_attribute") PD.ident)
+def brule43_command_registerOption : Leading := Leading.mk "command.registerOption" 1024 0 (PD.seq (PD.atom "register_option") (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.orelse PD.ident (PD.orelse PD.num PD.str)))))))
+def brule44_command_deriving : Leading := Leading.mk "command.deriving" 1024 0 (PD.seq (PD.atom "deriving") (PD.seq (PD.atom "instance") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.seq (PD.nonReserved "for") (PD.sepBy1 PD.ident "," .false)))))
+def brule45_command_declareSyntaxCat : Leading := Leading.mk "command.declareSyntaxCat" 1024 0 (PD.seq (PD.atom "declare_syntax_cat") (PD.seq PD.ident (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "keywords") (PD.seq (PD.atom ":=") (PD.seq PD.ident (PD.atom ")"))))))))
+def brule46_command_syntax : Leading := Leading.mk "command.syntax" 1024 0 (PD.seq (PD.atom "syntax") (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "name") (PD.seq (PD.atom ":=") (PD.seq PD.ident (PD.atom ")")))))) (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "priority") (PD.seq (PD.atom ":=") (PD.seq PD.num (PD.atom ")")))))) (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ":") PD.ident))))))
+def brule47_command_inductive : Leading := Leading.mk "command.inductive" 1024 0 (PD.seq (PD.atom "inductive") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.seq (PD.many (PD.node "inductive.ctor" (PD.seq (PD.atom "|") (PD.seq (PD.optional (PD.atom "private")) (PD.seq PD.ident (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false))))))))))
+def brule48_command_structure : Leading := Leading.mk "command.structure" 1024 0 (PD.seq (PD.atom "structure") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.node "structure.where" (PD.seq (PD.atom "where") (PD.optional (PD.seq (PD.optional (PD.atom "private")) (PD.seq PD.ident (PD.atom "::")))))) (PD.seq (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))))))) (PD.optional (PD.seq (PD.atom "deriving") (PD.sepBy1 PD.ident "," .false))))))))))
+def brule49_command_class : Leading := Leading.mk "command.class" 1024 0 (PD.seq (PD.atom "class") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))))))))
+def brule50_command_instance : Leading := Leading.mk "command.instance" 1024 0 (PD.seq (PD.atom "instance") (PD.seq (PD.optional (PD.seq (PD.atom "(") (PD.seq (PD.nonReserved "priority") (PD.seq (PD.atom ":=") (PD.seq PD.num (PD.atom ")")))))) (PD.seq (PD.optional PD.ident) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.atom ":") (PD.seq (PD.cat "term" 0) (PD.orelse (PD.seq (PD.atom ":=") (PD.cat "term" 0)) (PD.seq (PD.atom "where") (PD.withPosition (PD.many1 (PD.node "instance.field" (PD.seq PD.colGe (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))))))))))))
+def brule51_command_coinductive : Leading := Leading.mk "command.coinductive" 1024 0 (PD.seq (PD.atom "coinductive") (PD.seq PD.ident (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 PD.ident "," .false) (PD.atom "}"))))) (PD.seq (PD.many (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]"))))))) (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom "where") (PD.many (PD.node "structure.field" (PD.withPosition (PD.seq (PD.optional (PD.atom "private")) (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0))))))))))))))
+def brule52_command_macroRules : Leading := Leading.mk "command.macroRules" 1024 0 (PD.seq (PD.atom "macro_rules") (PD.many1 (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0)))))))
+def brule53_command_notation : Leading := Leading.mk "command.notation" 1024 0 (PD.seq (PD.atom "notation") (PD.seq (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))) (PD.seq (PD.many1 (PD.node "notation.item" (PD.orelse PD.str (PD.seq PD.ident (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))))))) (PD.seq (PD.atom "=>") (PD.cat "term" 0)))))
+def brule54_command_infix : Leading := Leading.mk "command.infix" 1024 0 (PD.seq (PD.orelse (PD.atom "infixl") (PD.orelse (PD.atom "infixr") (PD.atom "infix"))) (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.seq PD.num (PD.seq PD.str (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))
+def brule55_command_appUnexpander : Leading := Leading.mk "command.appUnexpander" 1024 0 (PD.seq (PD.atom "app_unexpander") (PD.seq PD.ident (PD.many1 (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))
+def brule56_command_attrUnexpander : Leading := Leading.mk "command.attrUnexpander" 1024 0 (PD.seq (PD.atom "attribute") (PD.seq (PD.atom "[") (PD.seq (PD.nonReserved "app_unexpander") (PD.seq PD.ident (PD.seq (PD.atom "]") PD.ident)))))
+def brule57_command_setOption : Leading := Leading.mk "command.setOption" 1024 0 (PD.seq (PD.atom "set_option") (PD.seq PD.ident (PD.orelse PD.ident (PD.orelse PD.num PD.str))))
+def brule58_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
+def brule59_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "command")))))))
+def brule60_level_num : Leading := Leading.mk "level.num" 1024 0 PD.num
+def brule61_level_param : Leading := Leading.mk "level.param" 1024 0 PD.ident
+def brule62_level_hole : Leading := Leading.mk "level.hole" 1024 0 (PD.nonReserved "_")
+def brule63_level_paren : Leading := Leading.mk "level.paren" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "level" 0)) (PD.atom ")")))
+def brule64_level_max : Leading := Leading.mk "level.max" 1022 0 (PD.seq (PD.nonReserved "max") (PD.seq (PD.cat "level" 1024) (PD.cat "level" 1024)))
+def brule65_level_imax : Leading := Leading.mk "level.imax" 1022 0 (PD.seq (PD.nonReserved "imax") (PD.seq (PD.cat "level" 1024) (PD.cat "level" 1024)))
+def brule66_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
+def brule67_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "level")))))))
+def brule68_level_add : Trailing := Trailing.mk "level.add" 65 65 0 (PD.seq (PD.atom "+") PD.num)
+def brule69_stx_atom : Leading := Leading.mk "stx.atom" 1024 0 PD.str
+def brule70_stx_cat : Leading := Leading.mk "stx.cat" 1024 0 (PD.seq PD.ident (PD.optional (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.node "prec" (PD.orelse PD.num PD.ident)))))))
+def brule71_stx_group : Leading := Leading.mk "stx.group" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.atom ")")))
+def brule72_stx_sepBy : Leading := Leading.mk "stx.sepBy" 1024 0 (PD.seq (PD.nonReserved "sepBy") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ",") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom ",") (PD.nonReserved "allowTrailingSep"))) (PD.atom ")"))))))))
+def brule73_stx_sepBy1 : Leading := Leading.mk "stx.sepBy1" 1024 0 (PD.seq (PD.nonReserved "sepBy1") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.seq (PD.atom ",") (PD.seq PD.str (PD.seq (PD.optional (PD.seq (PD.atom ",") (PD.nonReserved "allowTrailingSep"))) (PD.atom ")"))))))))
+def brule74_stx_withPosition : Leading := Leading.mk "stx.withPosition" 1024 0 (PD.seq (PD.nonReserved "withPosition") (PD.seq PD.noWs (PD.seq (PD.atom "(") (PD.seq (PD.many1 (PD.cat "stx" 0)) (PD.atom ")")))))
+def brule75_stx_many : Trailing := Trailing.mk "stx.many" 1024 1024 0 (PD.seq PD.noWs (PD.atom "*"))
+def brule76_stx_many1 : Trailing := Trailing.mk "stx.many1" 1024 1024 0 (PD.seq PD.noWs (PD.atom "+"))
+def brule77_stx_optional : Trailing := Trailing.mk "stx.optional" 1024 1024 0 (PD.seq PD.noWs (PD.atom "?"))
+def brule78_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
+def brule79_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "tactic")))))))
+def brule80_term_ident : Leading := Leading.mk "term.ident" 1024 0 PD.ident
+def brule81_term_num : Leading := Leading.mk "term.num" 1024 0 PD.num
+def brule82_term_omega : Leading := Leading.mk "term.omega" 1024 0 (PD.atom "ω")
+def brule83_term_str : Leading := Leading.mk "term.str" 1024 0 PD.str
+def brule84_term_includeStr : Leading := Leading.mk "term.includeStr" 1024 0 (PD.seq (PD.atom "include_str") PD.str)
+def brule85_term_type : Leading := Leading.mk "term.type" 1024 0 (PD.seq (PD.atom "Type") (PD.optional (PD.seq (PD.checkPrec 1022) (PD.seq PD.colGt (PD.cat "level" 1024)))))
+def brule86_term_sort : Leading := Leading.mk "term.sort" 1024 0 (PD.seq (PD.atom "Sort") (PD.optional (PD.seq (PD.checkPrec 1022) (PD.seq PD.colGt (PD.cat "level" 1024)))))
+def brule87_term_prop : Leading := Leading.mk "term.prop" 1024 0 (PD.atom "Prop")
+def brule88_term_identUniv : Leading := Leading.mk "term.identUniv" 1024 0 (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ".{") (PD.seq (PD.sepBy1 (PD.cat "level" 0) "," .false) (PD.atom "}")))))
+def brule89_term_hole : Leading := Leading.mk "term.hole" 1024 0 (PD.atom "_")
+def brule90_term_syntheticHole : Leading := Leading.mk "term.syntheticHole" 1024 0 (PD.seq (PD.atom "?") (PD.seq PD.noWs PD.ident))
+def brule91_term_paren : Leading := Leading.mk "term.paren" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))
+def brule92_term_namedArg : Leading := Leading.mk "term.namedArg" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))) (PD.atom ")")))
+def brule93_term_ascription : Leading := Leading.mk "term.ascription" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":") (PD.cat "term" 0)))) (PD.atom ")")))
+def brule94_term_explicit : Leading := Leading.mk "term.explicit" 1024 0 (PD.seq (PD.atom "@") (PD.seq PD.noWs PD.ident))
+def brule95_term_fun : Leading := Leading.mk "term.fun" 1024 0 (PD.seq (PD.orelse (PD.atom "fun") (PD.atom "λ")) (PD.seq (PD.many1 (PD.orelse (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_"))))) (PD.seq (PD.orelse (PD.atom "=>") (PD.atom "↦")) (PD.cat "term" 0))))
+def brule96_term_let : Leading := Leading.mk "term.let" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq PD.ident (PD.seq (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0))) (PD.seq (PD.atom ":=") (PD.cat "term" 0))))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
+def brule97_term_forall : Leading := Leading.mk "term.forall" 1022 0 (PD.seq (PD.orelse (PD.atom "∀") (PD.atom "forall")) (PD.seq (PD.many1 (PD.orelse (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.optional (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_"))))) (PD.seq (PD.atom ",") (PD.cat "term" 0))))
+def brule98_term_depArrow : Leading := Leading.mk "term.depArrow" 25 0 (PD.seq (PD.orelse (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.orelse (PD.node "binder.implicit" (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom "}")))) (PD.node "binder.inst" (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.seq PD.ident (PD.atom ":"))) (PD.cat "term" 0))) (PD.atom "]")))))) (PD.seq (PD.orelse (PD.atom "→") (PD.atom "->")) (PD.cat "term" 25)))
+def brule99_term_depSigma : Leading := Leading.mk "term.depSigma" 35 0 (PD.seq (PD.node "binder.explicit" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.many1 (PD.orelse PD.ident (PD.node "term.hole" (PD.atom "_")))) (PD.node "null" (PD.seq (PD.atom ":") (PD.cat "term" 0)))))) (PD.atom ")")))) (PD.seq (PD.atom "×") (PD.cat "term" 35)))
+def brule100_term_tuple : Leading := Leading.mk "term.tuple" 1024 0 (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.sepBy1 (PD.cat "term" 0) "," .false)))) (PD.atom ")")))
+def brule101_term_unitVal : Leading := Leading.mk "term.unitVal" 1024 0 (PD.seq (PD.atom "(") (PD.atom ")"))
+def brule102_term_letUnit : Leading := Leading.mk "term.letUnit" 1022 0 (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.atom "(") (PD.seq (PD.atom ")") (PD.seq (PD.atom ":=") (PD.seq (PD.cat "term" 0) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0))))))))
+def brule103_term_letPair : Leading := Leading.mk "term.letPair" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.atom "(") (PD.seq PD.ident (PD.seq (PD.atom ",") (PD.seq PD.ident (PD.seq (PD.atom ")") (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
+def brule104_term_absurd : Leading := Leading.mk "term.absurd" 1022 0 (PD.seq (PD.atom "absurd") (PD.cat "term" 1024))
+def brule105_term_refl : Leading := Leading.mk "term.refl" 1022 0 (PD.seq (PD.nonReserved "refl") (PD.cat "term" 1024))
+def brule106_term_rfl : Leading := Leading.mk "term.rfl" 1024 0 (PD.atom "rfl")
+def brule107_term_nativeRefl : Leading := Leading.mk "term.nativeRefl" 1024 0 (PD.atom "native_refl")
+def brule108_term_cast : Leading := Leading.mk "term.cast" 1022 0 (PD.seq (PD.atom "cast") (PD.seq (PD.cat "term" 1024) (PD.cat "term" 1024)))
+def brule109_term_transp : Leading := Leading.mk "term.transp" 1022 0 (PD.seq (PD.atom "transp") (PD.seq (PD.cat "term" 1024) (PD.seq (PD.cat "term" 1024) (PD.cat "term" 1024))))
+def brule110_term_enum : Leading := Leading.mk "term.enum" 1024 0 (PD.seq (PD.nonReserved "Enum") (PD.seq (PD.atom "[") (PD.seq (PD.sepBy PD.ident "," .false) (PD.atom "]"))))
+def brule111_term_tag : Leading := Leading.mk "term.tag" 1024 0 (PD.seq (PD.atom "'") (PD.seq PD.noWs PD.ident))
+def brule112_term_dotIdent : Leading := Leading.mk "term.dotIdent" 1024 0 (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.ident))
+def brule113_term_anon : Leading := Leading.mk "term.anon" 1024 0 (PD.seq (PD.atom "⟨") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "⟩")))
+def brule114_term_letPat : Leading := Leading.mk "term.letPat" 1022 0 (PD.seq (PD.withPosition (PD.seq (PD.atom "let") (PD.seq (PD.optional (PD.node "quantity" (PD.orelse PD.num (PD.orelse (PD.atom "ω") (PD.seq (PD.atom "%") (PD.seq PD.noWs (PD.cat "term" 1024))))))) (PD.seq (PD.orelse (PD.node "term.anon" (PD.seq (PD.atom "⟨") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "⟩")))) (PD.orelse (PD.node "term.paren" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))) (PD.node "term.tuplePat" (PD.seq (PD.atom "(") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ",") (PD.sepBy1 (PD.cat "term" 0) "," .false)))))) (PD.atom ")")))))) (PD.seq (PD.atom ":=") (PD.cat "term" 0)))))) (PD.seq (PD.optional (PD.atom ";")) (PD.cat "term" 0)))
+def brule115_term_structUpdate : Leading := Leading.mk "term.structUpdate" 1024 0 (PD.seq (PD.atom "{") (PD.seq (PD.withoutPosition (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom "with") (PD.sepBy1 (PD.node "structUpdate.field" (PD.seq PD.ident (PD.seq (PD.atom ":=") (PD.cat "term" 0)))) "," .false)))) (PD.atom "}")))
+def brule116_term_szInf : Leading := Leading.mk "term.szInf" 1024 0 (PD.atom "∞")
+def brule117_term_szSuc : Leading := Leading.mk "term.szSuc" 1024 0 (PD.seq (PD.atom "↑") (PD.cat "term" 1024))
+def brule118_term_sizeLt : Leading := Leading.mk "term.sizeLt" 1022 0 (PD.seq (PD.atom "Size<") (PD.cat "term" 1024))
+def brule119_term_match : Leading := Leading.mk "term.match" 1022 0 (PD.seq (PD.atom "match") (PD.seq (PD.sepBy1 (PD.orelse (PD.node "match.scrut" (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.cat "term" 0)))) (PD.cat "term" 0)) "," .false) (PD.seq (PD.atom "with") (PD.withPosition (PD.many (PD.seq PD.colGe (PD.orelse (PD.node "match.altEq" (PD.seq (PD.atom "|") (PD.seq PD.ident (PD.seq (PD.atom ":") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))) (PD.node "match.alt" (PD.seq (PD.atom "|") (PD.seq (PD.sepBy1 (PD.cat "term" 0) "," .false) (PD.seq (PD.atom "=>") (PD.cat "term" 0))))))))))))
+def brule120_term_by : Leading := Leading.mk "term.by" 1022 0 (PD.seq (PD.atom "by") (PD.withPosition (PD.many1 (PD.seq PD.colGe (PD.seq (PD.cat "tactic" 0) (PD.optional (PD.atom ";")))))))
+def brule121_term_calc : Leading := Leading.mk "term.calc" 1022 0 (PD.seq (PD.nonReserved "calc") (PD.withPosition (PD.many1 (PD.seq PD.colGe (PD.node "calc.step" (PD.seq (PD.cat "term" 0) (PD.seq (PD.atom ":=") (PD.cat "term" 0))))))))
+def brule122_term_ecase : Leading := Leading.mk "term.ecase" 1022 0 (PD.seq (PD.nonReserved "ecase") (PD.seq (PD.cat "term" 1024) (PD.seq (PD.atom "[") (PD.seq (PD.withoutPosition (PD.sepBy (PD.cat "term" 0) "," .false)) (PD.atom "]")))))
+def brule123_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs PD.ident))
+def brule124_antiquot : Leading := Leading.mk "antiquot" 1024 1000 (PD.seq (PD.atom "$") (PD.seq PD.noWs (PD.seq PD.ident (PD.seq PD.noWs (PD.seq (PD.atom ":") (PD.seq PD.noWs (PD.nonReserved "term")))))))
+def brule125_quote_term : Leading := Leading.mk "quote.term" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "term") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "term" 0)) (PD.atom ")")))))
+def brule126_quote_command : Leading := Leading.mk "quote.command" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "command") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "command" 0)) (PD.atom ")")))))
+def brule127_quote_level : Leading := Leading.mk "quote.level" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "level") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "level" 0)) (PD.atom ")")))))
+def brule128_quote_tactic : Leading := Leading.mk "quote.tactic" 1024 0 (PD.seq (PD.atom "`(") (PD.seq (PD.nonReserved "tactic") (PD.seq (PD.atom "|") (PD.seq (PD.withoutPosition (PD.cat "tactic" 0)) (PD.atom ")")))))
+def brule129_term_app : Trailing := Trailing.mk "term.app" 1022 1024 0 (PD.many1 (PD.seq PD.colGt (PD.cat "term" 1023)))
+def brule130_term_arrow : Trailing := Trailing.mk "term.arrow" 25 26 0 (PD.seq (PD.orelse (PD.atom "→") (PD.atom "->")) (PD.cat "term" 25))
+def brule131_term_prod : Trailing := Trailing.mk "term.prod" 35 36 0 (PD.seq (PD.atom "×") (PD.cat "term" 35))
+def brule132_term_eq : Trailing := Trailing.mk "term.eq" 50 51 0 (PD.seq (PD.atom "=") (PD.cat "term" 51))
+def brule133_term_proj : Trailing := Trailing.mk "term.proj" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.num)))
+def brule134_term_field : Trailing := Trailing.mk "term.field" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom ".") (PD.seq PD.noWs PD.ident)))
+def brule135_term_sized : Trailing := Trailing.mk "term.sized" 1024 1024 1 (PD.seq PD.noWs (PD.seq (PD.atom "^") (PD.cat "term" 1024)))
+def brule136_term_asPat : Trailing := Trailing.mk "term.asPat" 1024 1024 0 (PD.seq PD.noWs (PD.seq (PD.atom "@") (PD.seq PD.noWs (PD.cat "term" 1024))))
 def bcats0 : List Cat := (.cons (Cat.mk "command" .nil .nil) (.cons (Cat.mk "level" .nil .nil) (.cons (Cat.mk "stx" .nil .nil) (.cons (Cat.mk "tactic" .nil .nil) (.cons (Cat.mk "term" .nil .nil) .nil)))))
 def bcats1 : List Cat := registerLeading bcats0 "command" brule0_command_attr
 def bcats2 : List Cat := registerLeading bcats1 "command" brule1_command_def
@@ -156,126 +157,127 @@ def bcats13 : List Cat := registerLeading bcats12 "command" brule12_command_chec
 def bcats14 : List Cat := registerLeading bcats13 "command" brule13_command_printAxioms
 def bcats15 : List Cat := registerLeading bcats14 "command" brule14_command_reduce
 def bcats16 : List Cat := registerLeading bcats15 "command" brule15_command_eval
-def bcats17 : List Cat := registerLeading bcats16 "command" brule16_command_plot
-def bcats18 : List Cat := registerLeading bcats17 "command" brule17_command_erase
-def bcats19 : List Cat := registerLeading bcats18 "command" brule18_command_run
-def bcats20 : List Cat := registerLeading bcats19 "command" brule19_command_ir
-def bcats21 : List Cat := registerLeading bcats20 "command" brule20_command_builtin
-def bcats22 : List Cat := registerLeading bcats21 "command" brule21_command_glue
-def bcats23 : List Cat := registerLeading bcats22 "command" brule22_command_foreignType
-def bcats24 : List Cat := registerLeading bcats23 "command" brule23_command_importC
-def bcats25 : List Cat := registerLeading bcats24 "command" brule24_command_cStruct
-def bcats26 : List Cat := registerLeading bcats25 "command" brule25_command_linkC
-def bcats27 : List Cat := registerLeading bcats26 "command" brule26_command_linkLib
-def bcats28 : List Cat := registerLeading bcats27 "command" brule27_command_extern
-def bcats29 : List Cat := registerLeading bcats28 "command" brule28_command_export
-def bcats30 : List Cat := registerLeading bcats29 "command" brule29_command_lintSet
-def bcats31 : List Cat := registerLeading bcats30 "command" brule30_command_lint
-def bcats32 : List Cat := registerLeading bcats31 "command" brule31_command_attrMacro
-def bcats33 : List Cat := registerLeading bcats32 "command" brule32_command_attrTactic
-def bcats34 : List Cat := registerLeading bcats33 "command" brule33_command_attrImplementedBy
-def bcats35 : List Cat := registerLeading bcats34 "command" brule34_command_attrDefaultInstance
-def bcats36 : List Cat := registerLeading bcats35 "command" brule35_command_attrBinop
-def bcats37 : List Cat := registerLeading bcats36 "command" brule36_command_attrSimp
-def bcats38 : List Cat := registerLeading bcats37 "command" brule37_command_attrMatchPattern
-def bcats39 : List Cat := registerLeading bcats38 "command" brule38_command_attrHint
-def bcats40 : List Cat := registerLeading bcats39 "command" brule39_command_attrHintKind
-def bcats41 : List Cat := registerLeading bcats40 "command" brule40_command_attrDeriver
-def bcats42 : List Cat := registerLeading bcats41 "command" brule41_command_registerAttribute
-def bcats43 : List Cat := registerLeading bcats42 "command" brule42_command_registerOption
-def bcats44 : List Cat := registerLeading bcats43 "command" brule43_command_deriving
-def bcats45 : List Cat := registerLeading bcats44 "command" brule44_command_declareSyntaxCat
-def bcats46 : List Cat := registerLeading bcats45 "command" brule45_command_syntax
-def bcats47 : List Cat := registerLeading bcats46 "command" brule46_command_inductive
-def bcats48 : List Cat := registerLeading bcats47 "command" brule47_command_structure
-def bcats49 : List Cat := registerLeading bcats48 "command" brule48_command_class
-def bcats50 : List Cat := registerLeading bcats49 "command" brule49_command_instance
-def bcats51 : List Cat := registerLeading bcats50 "command" brule50_command_coinductive
-def bcats52 : List Cat := registerLeading bcats51 "command" brule51_command_macroRules
-def bcats53 : List Cat := registerLeading bcats52 "command" brule52_command_notation
-def bcats54 : List Cat := registerLeading bcats53 "command" brule53_command_infix
-def bcats55 : List Cat := registerLeading bcats54 "command" brule54_command_appUnexpander
-def bcats56 : List Cat := registerLeading bcats55 "command" brule55_command_attrUnexpander
-def bcats57 : List Cat := registerLeading bcats56 "command" brule56_command_setOption
-def bcats58 : List Cat := registerLeading bcats57 "command" brule57_antiquot
+def bcats17 : List Cat := registerLeading bcats16 "command" brule16_command_term
+def bcats18 : List Cat := registerLeading bcats17 "command" brule17_command_plot
+def bcats19 : List Cat := registerLeading bcats18 "command" brule18_command_erase
+def bcats20 : List Cat := registerLeading bcats19 "command" brule19_command_run
+def bcats21 : List Cat := registerLeading bcats20 "command" brule20_command_ir
+def bcats22 : List Cat := registerLeading bcats21 "command" brule21_command_builtin
+def bcats23 : List Cat := registerLeading bcats22 "command" brule22_command_glue
+def bcats24 : List Cat := registerLeading bcats23 "command" brule23_command_foreignType
+def bcats25 : List Cat := registerLeading bcats24 "command" brule24_command_importC
+def bcats26 : List Cat := registerLeading bcats25 "command" brule25_command_cStruct
+def bcats27 : List Cat := registerLeading bcats26 "command" brule26_command_linkC
+def bcats28 : List Cat := registerLeading bcats27 "command" brule27_command_linkLib
+def bcats29 : List Cat := registerLeading bcats28 "command" brule28_command_extern
+def bcats30 : List Cat := registerLeading bcats29 "command" brule29_command_export
+def bcats31 : List Cat := registerLeading bcats30 "command" brule30_command_lintSet
+def bcats32 : List Cat := registerLeading bcats31 "command" brule31_command_lint
+def bcats33 : List Cat := registerLeading bcats32 "command" brule32_command_attrMacro
+def bcats34 : List Cat := registerLeading bcats33 "command" brule33_command_attrTactic
+def bcats35 : List Cat := registerLeading bcats34 "command" brule34_command_attrImplementedBy
+def bcats36 : List Cat := registerLeading bcats35 "command" brule35_command_attrDefaultInstance
+def bcats37 : List Cat := registerLeading bcats36 "command" brule36_command_attrBinop
+def bcats38 : List Cat := registerLeading bcats37 "command" brule37_command_attrSimp
+def bcats39 : List Cat := registerLeading bcats38 "command" brule38_command_attrMatchPattern
+def bcats40 : List Cat := registerLeading bcats39 "command" brule39_command_attrHint
+def bcats41 : List Cat := registerLeading bcats40 "command" brule40_command_attrHintKind
+def bcats42 : List Cat := registerLeading bcats41 "command" brule41_command_attrDeriver
+def bcats43 : List Cat := registerLeading bcats42 "command" brule42_command_registerAttribute
+def bcats44 : List Cat := registerLeading bcats43 "command" brule43_command_registerOption
+def bcats45 : List Cat := registerLeading bcats44 "command" brule44_command_deriving
+def bcats46 : List Cat := registerLeading bcats45 "command" brule45_command_declareSyntaxCat
+def bcats47 : List Cat := registerLeading bcats46 "command" brule46_command_syntax
+def bcats48 : List Cat := registerLeading bcats47 "command" brule47_command_inductive
+def bcats49 : List Cat := registerLeading bcats48 "command" brule48_command_structure
+def bcats50 : List Cat := registerLeading bcats49 "command" brule49_command_class
+def bcats51 : List Cat := registerLeading bcats50 "command" brule50_command_instance
+def bcats52 : List Cat := registerLeading bcats51 "command" brule51_command_coinductive
+def bcats53 : List Cat := registerLeading bcats52 "command" brule52_command_macroRules
+def bcats54 : List Cat := registerLeading bcats53 "command" brule53_command_notation
+def bcats55 : List Cat := registerLeading bcats54 "command" brule54_command_infix
+def bcats56 : List Cat := registerLeading bcats55 "command" brule55_command_appUnexpander
+def bcats57 : List Cat := registerLeading bcats56 "command" brule56_command_attrUnexpander
+def bcats58 : List Cat := registerLeading bcats57 "command" brule57_command_setOption
 def bcats59 : List Cat := registerLeading bcats58 "command" brule58_antiquot
-def bcats60 : List Cat := registerLeading bcats59 "level" brule59_level_num
-def bcats61 : List Cat := registerLeading bcats60 "level" brule60_level_param
-def bcats62 : List Cat := registerLeading bcats61 "level" brule61_level_hole
-def bcats63 : List Cat := registerLeading bcats62 "level" brule62_level_paren
-def bcats64 : List Cat := registerLeading bcats63 "level" brule63_level_max
-def bcats65 : List Cat := registerLeading bcats64 "level" brule64_level_imax
-def bcats66 : List Cat := registerLeading bcats65 "level" brule65_antiquot
+def bcats60 : List Cat := registerLeading bcats59 "command" brule59_antiquot
+def bcats61 : List Cat := registerLeading bcats60 "level" brule60_level_num
+def bcats62 : List Cat := registerLeading bcats61 "level" brule61_level_param
+def bcats63 : List Cat := registerLeading bcats62 "level" brule62_level_hole
+def bcats64 : List Cat := registerLeading bcats63 "level" brule63_level_paren
+def bcats65 : List Cat := registerLeading bcats64 "level" brule64_level_max
+def bcats66 : List Cat := registerLeading bcats65 "level" brule65_level_imax
 def bcats67 : List Cat := registerLeading bcats66 "level" brule66_antiquot
-def bcats68 : List Cat := registerLeading bcats67 "stx" brule68_stx_atom
-def bcats69 : List Cat := registerLeading bcats68 "stx" brule69_stx_cat
-def bcats70 : List Cat := registerLeading bcats69 "stx" brule70_stx_group
-def bcats71 : List Cat := registerLeading bcats70 "stx" brule71_stx_sepBy
-def bcats72 : List Cat := registerLeading bcats71 "stx" brule72_stx_sepBy1
-def bcats73 : List Cat := registerLeading bcats72 "stx" brule73_stx_withPosition
-def bcats74 : List Cat := registerLeading bcats73 "tactic" brule77_antiquot
+def bcats68 : List Cat := registerLeading bcats67 "level" brule67_antiquot
+def bcats69 : List Cat := registerLeading bcats68 "stx" brule69_stx_atom
+def bcats70 : List Cat := registerLeading bcats69 "stx" brule70_stx_cat
+def bcats71 : List Cat := registerLeading bcats70 "stx" brule71_stx_group
+def bcats72 : List Cat := registerLeading bcats71 "stx" brule72_stx_sepBy
+def bcats73 : List Cat := registerLeading bcats72 "stx" brule73_stx_sepBy1
+def bcats74 : List Cat := registerLeading bcats73 "stx" brule74_stx_withPosition
 def bcats75 : List Cat := registerLeading bcats74 "tactic" brule78_antiquot
-def bcats76 : List Cat := registerLeading bcats75 "term" brule79_term_ident
-def bcats77 : List Cat := registerLeading bcats76 "term" brule80_term_num
-def bcats78 : List Cat := registerLeading bcats77 "term" brule81_term_omega
-def bcats79 : List Cat := registerLeading bcats78 "term" brule82_term_str
-def bcats80 : List Cat := registerLeading bcats79 "term" brule83_term_includeStr
-def bcats81 : List Cat := registerLeading bcats80 "term" brule84_term_type
-def bcats82 : List Cat := registerLeading bcats81 "term" brule85_term_sort
-def bcats83 : List Cat := registerLeading bcats82 "term" brule86_term_prop
-def bcats84 : List Cat := registerLeading bcats83 "term" brule87_term_identUniv
-def bcats85 : List Cat := registerLeading bcats84 "term" brule88_term_hole
-def bcats86 : List Cat := registerLeading bcats85 "term" brule89_term_syntheticHole
-def bcats87 : List Cat := registerLeading bcats86 "term" brule90_term_paren
-def bcats88 : List Cat := registerLeading bcats87 "term" brule91_term_namedArg
-def bcats89 : List Cat := registerLeading bcats88 "term" brule92_term_ascription
-def bcats90 : List Cat := registerLeading bcats89 "term" brule93_term_explicit
-def bcats91 : List Cat := registerLeading bcats90 "term" brule94_term_fun
-def bcats92 : List Cat := registerLeading bcats91 "term" brule95_term_let
-def bcats93 : List Cat := registerLeading bcats92 "term" brule96_term_forall
-def bcats94 : List Cat := registerLeading bcats93 "term" brule97_term_depArrow
-def bcats95 : List Cat := registerLeading bcats94 "term" brule98_term_depSigma
-def bcats96 : List Cat := registerLeading bcats95 "term" brule99_term_tuple
-def bcats97 : List Cat := registerLeading bcats96 "term" brule100_term_unitVal
-def bcats98 : List Cat := registerLeading bcats97 "term" brule101_term_letUnit
-def bcats99 : List Cat := registerLeading bcats98 "term" brule102_term_letPair
-def bcats100 : List Cat := registerLeading bcats99 "term" brule103_term_absurd
-def bcats101 : List Cat := registerLeading bcats100 "term" brule104_term_refl
-def bcats102 : List Cat := registerLeading bcats101 "term" brule105_term_rfl
-def bcats103 : List Cat := registerLeading bcats102 "term" brule106_term_nativeRefl
-def bcats104 : List Cat := registerLeading bcats103 "term" brule107_term_cast
-def bcats105 : List Cat := registerLeading bcats104 "term" brule108_term_transp
-def bcats106 : List Cat := registerLeading bcats105 "term" brule109_term_enum
-def bcats107 : List Cat := registerLeading bcats106 "term" brule110_term_tag
-def bcats108 : List Cat := registerLeading bcats107 "term" brule111_term_dotIdent
-def bcats109 : List Cat := registerLeading bcats108 "term" brule112_term_anon
-def bcats110 : List Cat := registerLeading bcats109 "term" brule113_term_letPat
-def bcats111 : List Cat := registerLeading bcats110 "term" brule114_term_structUpdate
-def bcats112 : List Cat := registerLeading bcats111 "term" brule115_term_szInf
-def bcats113 : List Cat := registerLeading bcats112 "term" brule116_term_szSuc
-def bcats114 : List Cat := registerLeading bcats113 "term" brule117_term_sizeLt
-def bcats115 : List Cat := registerLeading bcats114 "term" brule118_term_match
-def bcats116 : List Cat := registerLeading bcats115 "term" brule119_term_by
-def bcats117 : List Cat := registerLeading bcats116 "term" brule120_term_calc
-def bcats118 : List Cat := registerLeading bcats117 "term" brule121_term_ecase
-def bcats119 : List Cat := registerLeading bcats118 "term" brule122_antiquot
+def bcats76 : List Cat := registerLeading bcats75 "tactic" brule79_antiquot
+def bcats77 : List Cat := registerLeading bcats76 "term" brule80_term_ident
+def bcats78 : List Cat := registerLeading bcats77 "term" brule81_term_num
+def bcats79 : List Cat := registerLeading bcats78 "term" brule82_term_omega
+def bcats80 : List Cat := registerLeading bcats79 "term" brule83_term_str
+def bcats81 : List Cat := registerLeading bcats80 "term" brule84_term_includeStr
+def bcats82 : List Cat := registerLeading bcats81 "term" brule85_term_type
+def bcats83 : List Cat := registerLeading bcats82 "term" brule86_term_sort
+def bcats84 : List Cat := registerLeading bcats83 "term" brule87_term_prop
+def bcats85 : List Cat := registerLeading bcats84 "term" brule88_term_identUniv
+def bcats86 : List Cat := registerLeading bcats85 "term" brule89_term_hole
+def bcats87 : List Cat := registerLeading bcats86 "term" brule90_term_syntheticHole
+def bcats88 : List Cat := registerLeading bcats87 "term" brule91_term_paren
+def bcats89 : List Cat := registerLeading bcats88 "term" brule92_term_namedArg
+def bcats90 : List Cat := registerLeading bcats89 "term" brule93_term_ascription
+def bcats91 : List Cat := registerLeading bcats90 "term" brule94_term_explicit
+def bcats92 : List Cat := registerLeading bcats91 "term" brule95_term_fun
+def bcats93 : List Cat := registerLeading bcats92 "term" brule96_term_let
+def bcats94 : List Cat := registerLeading bcats93 "term" brule97_term_forall
+def bcats95 : List Cat := registerLeading bcats94 "term" brule98_term_depArrow
+def bcats96 : List Cat := registerLeading bcats95 "term" brule99_term_depSigma
+def bcats97 : List Cat := registerLeading bcats96 "term" brule100_term_tuple
+def bcats98 : List Cat := registerLeading bcats97 "term" brule101_term_unitVal
+def bcats99 : List Cat := registerLeading bcats98 "term" brule102_term_letUnit
+def bcats100 : List Cat := registerLeading bcats99 "term" brule103_term_letPair
+def bcats101 : List Cat := registerLeading bcats100 "term" brule104_term_absurd
+def bcats102 : List Cat := registerLeading bcats101 "term" brule105_term_refl
+def bcats103 : List Cat := registerLeading bcats102 "term" brule106_term_rfl
+def bcats104 : List Cat := registerLeading bcats103 "term" brule107_term_nativeRefl
+def bcats105 : List Cat := registerLeading bcats104 "term" brule108_term_cast
+def bcats106 : List Cat := registerLeading bcats105 "term" brule109_term_transp
+def bcats107 : List Cat := registerLeading bcats106 "term" brule110_term_enum
+def bcats108 : List Cat := registerLeading bcats107 "term" brule111_term_tag
+def bcats109 : List Cat := registerLeading bcats108 "term" brule112_term_dotIdent
+def bcats110 : List Cat := registerLeading bcats109 "term" brule113_term_anon
+def bcats111 : List Cat := registerLeading bcats110 "term" brule114_term_letPat
+def bcats112 : List Cat := registerLeading bcats111 "term" brule115_term_structUpdate
+def bcats113 : List Cat := registerLeading bcats112 "term" brule116_term_szInf
+def bcats114 : List Cat := registerLeading bcats113 "term" brule117_term_szSuc
+def bcats115 : List Cat := registerLeading bcats114 "term" brule118_term_sizeLt
+def bcats116 : List Cat := registerLeading bcats115 "term" brule119_term_match
+def bcats117 : List Cat := registerLeading bcats116 "term" brule120_term_by
+def bcats118 : List Cat := registerLeading bcats117 "term" brule121_term_calc
+def bcats119 : List Cat := registerLeading bcats118 "term" brule122_term_ecase
 def bcats120 : List Cat := registerLeading bcats119 "term" brule123_antiquot
-def bcats121 : List Cat := registerLeading bcats120 "term" brule124_quote_term
-def bcats122 : List Cat := registerLeading bcats121 "term" brule125_quote_command
-def bcats123 : List Cat := registerLeading bcats122 "term" brule126_quote_level
-def bcats124 : List Cat := registerLeading bcats123 "term" brule127_quote_tactic
-def bcats125 : List Cat := registerTrailing bcats124 "level" brule67_level_add
-def bcats126 : List Cat := registerTrailing bcats125 "stx" brule74_stx_many
-def bcats127 : List Cat := registerTrailing bcats126 "stx" brule75_stx_many1
-def bcats128 : List Cat := registerTrailing bcats127 "stx" brule76_stx_optional
-def bcats129 : List Cat := registerTrailing bcats128 "term" brule128_term_app
-def bcats130 : List Cat := registerTrailing bcats129 "term" brule129_term_arrow
-def bcats131 : List Cat := registerTrailing bcats130 "term" brule130_term_prod
-def bcats132 : List Cat := registerTrailing bcats131 "term" brule131_term_eq
-def bcats133 : List Cat := registerTrailing bcats132 "term" brule132_term_proj
-def bcats134 : List Cat := registerTrailing bcats133 "term" brule133_term_field
-def bcats135 : List Cat := registerTrailing bcats134 "term" brule134_term_sized
-def bcats136 : List Cat := registerTrailing bcats135 "term" brule135_term_asPat
-def bcats : List Cat := bcats136
-def btokens : List String := (.cons "(" (.cons ")" (.cons "+" (.cons "ω" (.cons "include_str" (.cons "Type" (.cons "Sort" (.cons "Prop" (.cons ".{" (.cons "," (.cons "}" (.cons "_" (.cons "?" (.cons ":=" (.cons ":" (.cons "@" (.cons "fun" (.cons "λ" (.cons "%" (.cons "{" (.cons "[" (.cons "]" (.cons "=>" (.cons "↦" (.cons "let" (.cons ";" (.cons "∀" (.cons "forall" (.cons "→" (.cons "->" (.cons "×" (.cons "absurd" (.cons "rfl" (.cons "native_refl" (.cons "cast" (.cons "transp" (.cons "'" (.cons "." (.cons "⟨" (.cons "⟩" (.cons "with" (.cons "∞" (.cons "↑" (.cons "Size<" (.cons "match" (.cons "|" (.cons "by" (.cons "=" (.cons "^" (.cons "attribute" (.cons "def" (.cons "private" (.cons "import" (.cons "sealed" (.cons "partial" (.cons "mutual" (.cons "end" (.cons "axiom" (.cons "#check" (.cons "#print" (.cons "#reduce" (.cons "#eval" (.cons "#plot" (.cons "#erase" (.cons "#run" (.cons "#ir" (.cons "builtin" (.cons "glue" (.cons "foreign_type" (.cons "import_c" (.cons "c_struct" (.cons "where" (.cons "deriving" (.cons "link_c" (.cons "link_lib" (.cons "extern" (.cons "export" (.cons "lint-set" (.cons "register_attribute" (.cons "register_option" (.cons "instance" (.cons "declare_syntax_cat" (.cons "syntax" (.cons "inductive" (.cons "structure" (.cons "::" (.cons "class" (.cons "coinductive" (.cons "*" (.cons "macro_rules" (.cons "notation" (.cons "infixl" (.cons "infixr" (.cons "infix" (.cons "app_unexpander" (.cons "set_option" (.cons "do" (.cons "←" (.cons "$" (.cons "`(" .nil))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+def bcats121 : List Cat := registerLeading bcats120 "term" brule124_antiquot
+def bcats122 : List Cat := registerLeading bcats121 "term" brule125_quote_term
+def bcats123 : List Cat := registerLeading bcats122 "term" brule126_quote_command
+def bcats124 : List Cat := registerLeading bcats123 "term" brule127_quote_level
+def bcats125 : List Cat := registerLeading bcats124 "term" brule128_quote_tactic
+def bcats126 : List Cat := registerTrailing bcats125 "level" brule68_level_add
+def bcats127 : List Cat := registerTrailing bcats126 "stx" brule75_stx_many
+def bcats128 : List Cat := registerTrailing bcats127 "stx" brule76_stx_many1
+def bcats129 : List Cat := registerTrailing bcats128 "stx" brule77_stx_optional
+def bcats130 : List Cat := registerTrailing bcats129 "term" brule129_term_app
+def bcats131 : List Cat := registerTrailing bcats130 "term" brule130_term_arrow
+def bcats132 : List Cat := registerTrailing bcats131 "term" brule131_term_prod
+def bcats133 : List Cat := registerTrailing bcats132 "term" brule132_term_eq
+def bcats134 : List Cat := registerTrailing bcats133 "term" brule133_term_proj
+def bcats135 : List Cat := registerTrailing bcats134 "term" brule134_term_field
+def bcats136 : List Cat := registerTrailing bcats135 "term" brule135_term_sized
+def bcats137 : List Cat := registerTrailing bcats136 "term" brule136_term_asPat
+def bcats : List Cat := bcats137
+def btokens : List String := (.cons "(" (.cons ")" (.cons "+" (.cons "ω" (.cons "include_str" (.cons "Type" (.cons "Sort" (.cons "Prop" (.cons ".{" (.cons "," (.cons "}" (.cons "_" (.cons "?" (.cons ":=" (.cons ":" (.cons "@" (.cons "fun" (.cons "λ" (.cons "%" (.cons "{" (.cons "[" (.cons "]" (.cons "=>" (.cons "↦" (.cons "let" (.cons ";" (.cons "∀" (.cons "forall" (.cons "→" (.cons "->" (.cons "×" (.cons "absurd" (.cons "rfl" (.cons "native_refl" (.cons "cast" (.cons "transp" (.cons "'" (.cons "." (.cons "⟨" (.cons "⟩" (.cons "with" (.cons "∞" (.cons "↑" (.cons "Size<" (.cons "match" (.cons "|" (.cons "by" (.cons "=" (.cons "^" (.cons "attribute" (.cons "def" (.cons "private" (.cons "import" (.cons "sealed" (.cons "partial" (.cons "mutual" (.cons "end" (.cons "axiom" (.cons "#check" (.cons "#print" (.cons "#reduce" (.cons "#eval" (.cons "#term" (.cons "#plot" (.cons "#erase" (.cons "#run" (.cons "#ir" (.cons "builtin" (.cons "glue" (.cons "foreign_type" (.cons "import_c" (.cons "c_struct" (.cons "where" (.cons "deriving" (.cons "link_c" (.cons "link_lib" (.cons "extern" (.cons "export" (.cons "lint-set" (.cons "register_attribute" (.cons "register_option" (.cons "instance" (.cons "declare_syntax_cat" (.cons "syntax" (.cons "inductive" (.cons "structure" (.cons "::" (.cons "class" (.cons "coinductive" (.cons "*" (.cons "macro_rules" (.cons "notation" (.cons "infixl" (.cons "infixr" (.cons "infix" (.cons "app_unexpander" (.cons "set_option" (.cons "do" (.cons "←" (.cons "$" (.cons "`(" .nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 end

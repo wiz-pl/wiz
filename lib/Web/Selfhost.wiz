@@ -135,7 +135,7 @@ def Selfhost.isSilent (s : String) : Bool :=
 
 /-- What the frontend prints for these is a result worth showing as information. -/
 def Selfhost.isResult (s : String) : Bool :=
-  Selfhost.oneOfWords s ["#check", "#eval", "#reduce", "#print"]
+  Selfhost.oneOfWords s ["#check", "#eval", "#reduce", "#print", "#term"]
 
 /-- A `--` on the line (after any indentation) starts a line comment. -/
 def Selfhost.isLineComment (line : String) : Bool :=
@@ -406,7 +406,7 @@ def Selfhost.preludeJson (text : String) : String :=
 
 /-- The diagnostics for `text` (the editor's) given `output`, the engine's answer for
 `withPrelude(text).source`. Errors and warnings always; the result of a
-`#check`/`#eval`/`#reduce`/`#print` as information when its command is known. -/
+`#check`/`#eval`/`#reduce`/`#term`/`#print` as information when its command is known. -/
 partial def Selfhost.diagnosticsOutputGo (i : EditorModel.PositionIndex) (text : String)
     (commands : List Selfhost.Command) (aligned : Bool) (placed : Nat)
     (k : Nat) (lines : List String) (acc : List Json) : List Json :=

@@ -16,11 +16,11 @@ or passed to generic code, so erasure may choose a representation only by what c
 (and substitution) can see: never by a binder name, an `Enum` label or the display name
 on a `μ`. -/
 
-/-- `#eval main`, `#run main` (the IR interpreter), and `main` compiled by the C and the
+/-- `#term main`, `#run main` (the IR interpreter), and `main` compiled by the C and the
 LLVM backends all give `expected`. `unbox`: with `--unbox-structs`. -/
 def reprAll (src expected : String) (unbox : Bool := false) (libs : Bool := false)
     (extra : Name → Option String := fun _ => none) : IO Unit := do
-  let full := src ++ "\n#eval main\n#run main\n"
+  let full := src ++ "\n#term main\n#run main\n"
   let loader ← if libs then libLoader else preludeLoader
   let loader := fun m => extra m <|> loader m
   let s := runFrontend (R := ZeroOneMany) full
@@ -234,7 +234,7 @@ def reprGroup : Group where
     { name := "a pair of proofs projected by code generic in the sorts: a projection of ◾ is ◾", run := fun _ =>
         reprAll r3SortPolyPair "4" },
     { name := "a description whose first field has an abstract type is refused, not miscompiled", run := fun _ => do
-        failsLib (r3DescMark ++ "#eval main\n") "cannot compile a description"
+        failsLib (r3DescMark ++ "#term main\n") "cannot compile a description"
         let s := runFrontend (R := ZeroOneMany) r3DescMark { trustedModule := Tests.libModule, loader := ← preludeLoader }
         match Build.cProgram s "main" with
         | .ok _ => throw (IO.userError "it compiled")
@@ -260,7 +260,7 @@ def reprGroup : Group where
         reprAll src (toString total) (unbox := true) },
     { name := "22k: a sealed type: a look-alike, another sealed type, another width are other types", run := fun _ => do
         let hdr := "import Prelude\n" ++ sealHeader
-        okLib (hdr ++ "def same (x : W 8) : W 8 := x\ndef get {w : Nat} : W w → Nat\n  | .mk n => n\n#eval get (W.mk 5 : W 8)\n#print axioms same\n")
+        okLib (hdr ++ "def same (x : W 8) : W 8 := x\ndef get {w : Nat} : W w → Nat\n  | .mk n => n\n#term get (W.mk 5 : W 8)\n#print axioms same\n")
           ["5", "'same' depends on axioms: [W.seal✝]"]
         for d in ["def bad (x : L 8) : W 8 := x", "def bad (x : W 8) : L 8 := x", "def bad (x : V 8) : W 8 := x",
             "def bad (x : W 8) : W 16 := x"] do
@@ -289,7 +289,7 @@ def reprGroup : Group where
           sealFails ("import Word\n" ++ d ++ "\n") "type mismatch"
         sealFails "import Word\ndef e : UIntN 8 = IntN 8 := rfl\n" "not definitionally equal"
         -- the conversions are the identity on the bits
-        okLib "import Word\n#eval (UIntN.toIntN (UIntN.ofNat 8 200)).toNat\n#eval (IntN.toUIntN (IntN.ofNeg 8 1)).toNat\n" ["200", "255"] },
+        okLib "import Word\n#term (UIntN.toIntN (UIntN.ofNat 8 200)).toNat\n#term (IntN.toUIntN (IntN.ofNeg 8 1)).toNat\n" ["200", "255"] },
     { name := "22k: a native representation needs a sealed type and a private constructor", run := fun _ => do
         let natives := "extern \"wiz_word_of_bits\" W.ofBits : NatObj → W\nextern \"wiz_word_to_bits\" W.toBits : W → NatObj\n" ++
           "attribute [implemented_by W.ofBits W.toBits] W.mk\n"

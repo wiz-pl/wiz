@@ -16,8 +16,8 @@ def sales : Plot.Frame := Plot.frame [
 
 def chart : Plot.Chart := Plot.labels "quarter" "units" (Plot.chart "Sales" sales)
 #plot chart                 -- an infoview widget (a WIZ_WIDGET: Plot.html bundle)
-#eval Plot.svg chart       -- one deterministic SVG document
-#eval Json.render (Plot.render chart)   -- a Jupyter mime bundle
+#term Plot.svg chart       -- one deterministic SVG document
+#term Json.render (Plot.render chart)   -- a Jupyter mime bundle
 ```
 
 **Arithmetic.** Every number here is exact: `Q` (`lib/Rat.wiz`) over `Int`, and integer

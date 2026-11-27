@@ -24,8 +24,8 @@ inductive Color where
   | red | green | blue
   deriving Inhabited, BEq, Repr
 
-#eval Repr.repr (Inhabited.default : Color)   -- "Color.red"
-#eval BEq.beq Color.red Color.blue            -- .false
+#term Repr.repr (Inhabited.default : Color)   -- "Color.red"
+#term BEq.beq Color.red Color.blue            -- .false
 ```
 -/
 

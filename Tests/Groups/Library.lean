@@ -19,6 +19,7 @@ def libraryGroup : Group where
   cases := [
     { name := "sha256: the empty message, \"abc\", the 448-bit message, 64 bytes (FIPS 180-4)", run := fun _ =>
         let src := r#"import Sha
+import Deriving
 def toBytes : List Char → List U8
   | .nil => .nil
   | .cons c cs => .cons (U8.ofNat (Char.code c)) (toBytes cs)
@@ -39,6 +40,7 @@ def b (s : String) : List U8 := toBytes (String.chars s)
           "32"] },
     { name := "encoding: hex and base64 both ways; every invalid input is an error", run := fun _ =>
         let src := r#"import Encoding
+import Deriving
 def showDec (r : Except String (List U8)) : String := match r with
   | .ok bs => Encoding.hexEncode bs
   | .error e => e

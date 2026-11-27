@@ -25,8 +25,8 @@ shifts; `UIntN.resize`/`IntN.resize` between widths; the operator instances (`+`
 ```
 import Word
 
-#eval UIntN.toNat (UIntN.add (U8.ofNat 250) (U8.ofNat 10))       -- 4, it wraps
-#eval IntN.toNat (IntN.div (I8.ofNeg 7) (I8.ofNat 2))            -- 253, the bits of -3
+#term UIntN.toNat (UIntN.add (U8.ofNat 250) (U8.ofNat 10))       -- 4, it wraps
+#term IntN.toNat (IntN.div (I8.ofNeg 7) (I8.ofNat 2))            -- 253, the bits of -3
 ```
 -/
 
