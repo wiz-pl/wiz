@@ -344,8 +344,11 @@ self-hosted frontend does the first of those, and only for the ordinary declarat
 * **Re-export is not attempted.** A module's public names are its exported set; a
   private name is never visible through an importer, nor through a public definition that
   mentions it (the imported *term* works, the name does not).
-* **One-shot mode.** `checkFile` (the checker's `--oneshot`, and the old single-file
-  behaviour) is one module, `input`: private names are visible throughout the file.
+* **No single-file mode.** The pre-loader `checkFile`/`--oneshot` path is **retired**: it
+  ran the commands without the loader, so after the embedded prelude went (A9-A23) it
+  could not check any program that named a prelude declaration — its only caller was the
+  case that pinned it. Every check goes through the module loader; a single file is the
+  root module (`Main`).
 * **Cache.** A module's elaborated output is unchanged, so the cache's module key/graph
   key (`moduleGraphKey`, a hash of the modules' names and texts) stays as it is; the
   visibility check is a lookup on every elaboration, so a warm cache hit replays the
@@ -418,8 +421,7 @@ UInt64 is unaffected (its large values are objects).
 checker: a private name used in its module and rejected in an importer (naming the
 module), a private type and constructor rejected in an importer, two modules' private
 names of one spelling allowed, a source name declared once per module (private or
-public), a public name shadowing another module's private one, and the one-shot
-`checkFile` path; group `selfhost-cli`: a private diagnostic cold and warm in the
+public), and a public name shadowing another module's private one; group `selfhost-cli`: a private diagnostic cold and warm in the
 driver's cache; unknown commands named in the error; the
 `export`/`link_lib` checks (9 declarations, same verdicts); one program with exports
 (numbers, strings both ways, `Bool`, `IO`) called from a `link_c` file and `link_lib
@@ -800,8 +802,9 @@ rejected across modules as within one (the same `newDuplicate` check).
 The cache key (`moduleGraphKey`) is a rolling hash of the loaded modules' names and
 texts in load order; the checker prints it with `--key`. It follows a transitive change
 (a dependency's text) and ignores a file that no module imports. The real cache (D5)
-will key on it, plus the frontend's version. The checker's `--oneshot` runs the
-pre-loader single-file path (`checkFile`) instead, for the old behaviour's own tests.
+will key on it, plus the frontend's version. (The pre-loader `--oneshot` path was
+retired with the embedded prelude: no program naming a prelude declaration could be
+checked through it, and its only caller was its own test.)
 
 **Not done.** `private` is module-scoped now (21n), but only at the declaration level:
 constructor- and field-level `private` is stripped, and a type with private parts is not
@@ -819,7 +822,7 @@ and the cache key (stable for one graph, different when a module's text changes)
 dotted imports (`A.B.C` is `A/B/C.wiz`), `-I` order (the first root with the file wins,
 a root without it is skipped), a cycle through three modules, a duplicate name in two
 imported modules, a transitive cache-key change (and no change for an unimported file),
-`IO`/`Std`/`Sys` loading the embedded Prelude once, the CLI root spellings, and the
+`IO`/`Std`/`Sys` loading the library prelude once, the CLI root spellings, and the
 compiler driver resolving its roots too. `wiz check` of the generated self-hosted
 sources passes, and the self-hosted frontend still checks itself.
 
