@@ -1744,9 +1744,18 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
       | _ => .err "too many implicit arguments"
     | _ => match whnf (force es fty) with
       | .vpi _ _ _ dom env cod => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
-        | .true => match newMeta es cx dom with
-          | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-              (.cons (.mk a dom mt) post) expected pre (spTail sps)
+        | .true => match strEq (kindOf (unparen a)) "term.match" with
+          -- a `match` is checked at its position: its type comes from its leaves, so the
+          -- check solves the expected metavariable (`(match k with …) + 1` is
+          -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
+          | .true => match checkT gs es cx a dom (spHead sps) with
+            | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
+            | .err _ => match newMeta es cx dom with
+              | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                  (.cons (.mk a dom mt) post) expected pre (spTail sps)
+          | .false => match newMeta es cx dom with
+            | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                (.cons (.mk a dom mt) post) expected pre (spTail sps)
         | .false => match checkT gs es cx a dom (spHead sps) with
           | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
           | e => e
@@ -2230,7 +2239,11 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
       | .ok b _ es0 => match drain gs es0 with
       | .none => .err "could not elaborate a constructor argument"
       | .some es1 => match resolveAll gs es1 100 with
-      | .err m => .err m
+      -- an unsolved problem may belong to the *enclosing* application (`HAdd ?α ?β
+      -- Nat` at the clause's expected type); if the clause's own term zonks, defer it
+      | .err _ => match zonk es1 (Cx.lvl cx') b with
+        | .some b' => .ok (bindLetsT b' cx binds') es1
+        | .none => .err "could not infer an implicit argument"
       | .wait _ => .err "an instance problem was left waiting"
       | .ok es' => match zonk es' (Cx.lvl cx') b with
         | .none => .err "could not infer an implicit argument"
@@ -2250,7 +2263,9 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
           | .ok b _ es0 => match drain gs es0 with
             | .none => .err "could not elaborate a constructor argument"
             | .some es0' => match resolveAll gs es0' 100 with
-            | .err m => .err m
+            | .err _ => match zonk es0' (Cx.lvl cx') b with
+              | .some b' => .ok (bindLetsT b' cx binds') es0'
+              | .none => .err "could not infer an implicit argument"
             | .wait _ => .err "an instance problem was left waiting"
             | .ok es1 => match zonk es1 (Cx.lvl cx') b with
               | .none => .err "could not infer an implicit argument"
