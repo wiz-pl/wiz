@@ -1488,6 +1488,24 @@ def evalList (env : Env) : List Tm → List Val
 -- context applies it. (#422) A postponed argument's elaborated term is taken as it is
 -- (`postSolve`), not evaluated and read back: that would run a `match` on a closed
 -- scrutinee while compiling, and put its result in the program.
+-- the solution's body: at the hole's own depth (`dom == d`) the term is already over the
+-- hole's context, so it is used as it is (the pre-port rule — which is what lets a
+-- postponed argument whose term the renamer does not handle, `match`/`ind` say, through);
+-- elsewhere it is renamed into the hole's context (the pattern solve's case).
+inductive BodyR where
+  | ok (t : Tm)
+  | none
+def bodyOf (i d : Nat) (r : PRen) (tm : Tm) : BodyR := match r with
+  | .none => .none
+  | .mk dom ren downs => match Nat.beq dom d with
+    | .true => match mentions i tm with
+      | .true => .none
+      | .false => .ok tm
+    | .false => match renameTm i d r 0 tm with
+      | .none => .none
+      | .ok body => match mentions i body with
+        | .true => .none
+        | .false => .ok body
 def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
   let d := Cx.lvl cx;
   match pr with
@@ -1496,22 +1514,20 @@ def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit
     -- (a metavariable that lives deeper than the solution's context is pruned first:
     -- stage 20a)
     match pruneTm dom d es0 tm0 with
-    | .mk es1 tm1 => match renameTm i d (.mk dom ren downs) 0 tm1 with
+    | .mk es1 tm1 => match bodyOf i d (.mk dom ren downs) tm1 with
       | .none => .none
-      | .ok body => match mentions i body with
-        | .true => .none
-        | .false => match es1 with
-          | .mk ms ps ls lps ins sn pn =>
-            let sc := metaSconstr es1 i;
-            let mt := metaTy es1 i;
-            let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
-            -- (an implicit type argument's sort: the solution must be in it, which solves
-            -- the universe level it mentions)
-            match sc with
-            | .none => .some es2
-            | .some l => match sortOf (Cx.c cx) (tv ()) with
-              | .none => .none
-              | .some sl => unifyLevel es2 sl l
+      | .ok body => match es1 with
+        | .mk ms ps ls lps ins sn pn =>
+          let sc := metaSconstr es1 i;
+          let mt := metaTy es1 i;
+          let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
+          -- (an implicit type argument's sort: the solution must be in it, which solves
+          -- the universe level it mentions)
+          match sc with
+          | .none => .some es2
+          | .some l => match sortOf (Cx.c cx) (tv ()) with
+            | .none => .none
+            | .some sl => unifyLevel es2 sl l
 -- a spine that is a pattern solved with a value: the whole spine is inverted (every
 -- argument a distinct variable)
 def solveSpine (es0 : ES) (cx : Cx) (i k : Nat) (sp : List Val) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
