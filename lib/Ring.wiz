@@ -387,7 +387,7 @@ def Ring.Reify.expandWith (pre : String) (prove : String) (stx : Syntax) : Macro
       let rhs := SyntaxF.nth args 2;
       -- the first two `rfl`s check that `e₁`, `e₂` evaluate to the sides, the third
       -- that their normal forms agree
-      let r3 : List Syntax := .cons `(term| rfl) (.cons `(term| rfl) (.cons `(term| rfl) .nil));
+      let r3 := [`(term| rfl), `(term| rfl), `(term| rfl)];
       let pr := Syntax.mkApp (Ring.Reify.ctor pre prove) (.cons lhs (.cons rhs (.cons ρ (.cons el (.cons er r3)))));
       MacroM.pure pr
     else MacroM.throw "ring!: expected an equation `lhs = rhs`"

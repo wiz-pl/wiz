@@ -312,6 +312,7 @@ continue onto a line starting at the command's column.
 | `command.axiom`              | "axiom" ident [".{" [us] "}"] [binders] ":" T |
 | `command.check`              | "#check" term |
 | `command.reduce`             | "#reduce" term |
+| `command.term`               | "#term" term (`#eval`'s old printer: the kernel term, stage 21u) |
 | `command.declareSyntaxCat`   | "declare_syntax_cat" ident ["(" "keywords" ":=" ident ")"] |
 | `command.syntax`             | "syntax" [":" prec] [name] [priority] [stx+] ":" ident |
 | `command.inductive`          | "inductive" ident [".{" us "}"] [binders] [":" T] "where" [ctors] ["deriving" C,+] |
@@ -383,6 +384,8 @@ def commandLeading : List LeadingParser := [
   { kind := "command.printAxioms", prec := maxPrec, p := seqs ["#print", nonReserved "axioms", ident] },
   { kind := "command.reduce", prec := maxPrec, p := seqs ["#reduce", term] },
   { kind := "command.eval", prec := maxPrec, p := seqs ["#eval", term] },
+  -- (21u) the kernel term: what `#eval` printed before it printed through `Repr`
+  { kind := "command.term", prec := maxPrec, p := seqs ["#term", term] },
   -- `#plot expr`: evaluate a `Plot.Chart` and emit its infoview widget (lib/Plot.wiz)
   { kind := "command.plot", prec := maxPrec, p := seqs ["#plot", term] },
   { kind := "command.erase", prec := maxPrec, p := seqs ["#erase", ident] },

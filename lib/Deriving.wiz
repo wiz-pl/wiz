@@ -24,8 +24,8 @@ inductive Color where
   | red | green | blue
   deriving Inhabited, BEq, Repr
 
-#eval Repr.repr (Inhabited.default : Color)   -- "Color.red"
-#eval BEq.beq Color.red Color.blue            -- .false
+#term Repr.repr (Inhabited.default : Color)   -- "Color.red"
+#term BEq.beq Color.red Color.blue            -- .false
 ```
 -/
 
@@ -70,7 +70,7 @@ instance : Repr String := Repr.mk (fun s _ =>
 /-- The elements of a list as `x, y, z` (no brackets), each at the top level. -/
 def List.reprItems {A : Type} [Repr A] : List A → String
   | .nil => ""
-  | .cons x .nil => Repr.reprPrec x 0
+  | [x] => Repr.reprPrec x 0
   | .cons x xs => String.append (Repr.reprPrec x 0) (String.append ", " (List.reprItems xs))
 /-- A list as `[x, y, z]`: the `Repr` instance's method for `List A` (so `#eval [1, 2, 3]`
 prints a list literal, not `List.cons 1 …`). -/
@@ -414,7 +414,7 @@ def Derive.nonRecursive : List FieldView → Bool
 def Derive.isEnum (v : IndView) : Bool := Derive.allNoFields (IndView.ctors v)
 /-- A single constructor, with no recursive field. -/
 def Derive.isRecord (v : IndView) : Bool := match IndView.ctors v with
-  | .cons c .nil => Derive.nonRecursive (CtorView.fields c)
+  | [c] => Derive.nonRecursive (CtorView.fields c)
   | _ => .false
 
 /-- Field `i` (`f✝i` against `g✝i`) compared with `DecidableEq.decide`. -/

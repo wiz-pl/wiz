@@ -32,26 +32,26 @@ def idle : HwTy.El Ddr.Req.code := req 0 0 0 0 0
 
 -- four full writes, then two masked writes to the same address (bytes 0-7, then 8-15)
 def writes : List (HwTy.El Ddr.Req.code) :=
-  .cons (req 1 1 256 (word 1) 65535)
-  (.cons (req 1 1 257 (word 2) 65535)
-  (.cons (req 1 1 258 (word 3) 65535)
-  (.cons (req 1 1 259 (word 4) 65535)
-  (.cons (req 1 1 512 (word 0) 255)
-  (.cons (req 1 1 512 0 65280) .nil)))))
+  [req 1 1 256 (word 1) 65535,
+   req 1 1 257 (word 2) 65535,
+   req 1 1 258 (word 3) 65535,
+   req 1 1 259 (word 4) 65535,
+   req 1 1 512 (word 0) 255,
+   req 1 1 512 0 65280]
 
 -- five reads, each with an idle cycle while its response is presented
 def reads : List (HwTy.El Ddr.Req.code) :=
-  .cons (req 1 0 256 0 0)
-  (.cons idle
-  (.cons (req 1 0 257 0 0)
-  (.cons idle
-  (.cons (req 1 0 258 0 0)
-  (.cons idle
-  (.cons (req 1 0 259 0 0)
-  (.cons idle
-  (.cons (req 1 0 512 0 0)
-  (.cons idle
-  (.cons idle .nil))))))))))
+  [req 1 0 256 0 0,
+   idle,
+   req 1 0 257 0 0,
+   idle,
+   req 1 0 258 0 0,
+   idle,
+   req 1 0 259 0 0,
+   idle,
+   req 1 0 512 0 0,
+   idle,
+   idle]
 
 def ins : List (HwTy.El Ddr.Req.code) := List.append writes reads
 
@@ -83,7 +83,7 @@ def accepted : List (HwTy.El Ddr.Req.code) → List (List Nat) → Nat
   | _, _ => 0
 
 def expect : List Nat :=
-  .cons (word 1) (.cons (word 2) (.cons (word 3) (.cons (word 4) (.cons (Nat.pow 2 64 - 1) .nil))))
+  [word 1, word 2, word 3, word 4, Nat.pow 2 64 - 1]
 
 def main : IO Unit := do
   let c := Ddr.modelC;

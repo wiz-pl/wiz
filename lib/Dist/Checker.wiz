@@ -127,7 +127,7 @@ def Checker.frontierStates_append {S : Type} (f g : List (S × List S)) :
 
 /-- The initial frontier of a list of states: each with itself as its path. -/
 def Checker.initFrontierOf {S : Type} (l : List S) : List (S × List S) :=
-  List.map (fun (s : S) => (s, List.cons s List.nil)) l
+  List.map (fun (s : S) => (s, [s])) l
 
 /-- The initial frontier: every initial state, with itself as its path. -/
 def Checker.initFrontier {S : Type} (m : Checker.Model S) : List (S × List S) :=
@@ -195,7 +195,7 @@ def Checker.addNew_complete {S : Type} (m : Checker.Model S) (seen : List S) (pa
 /-- An execution from an initial state to the current state, the current state first. -/
 inductive Checker.RPath {S : Type} (m : Checker.Model S) : S → List S → Prop where
   /-- Start at an initial state. -/
-  | here (s : S) (h : s ∈ m.init) : Checker.RPath m s (List.cons s List.nil)
+  | here (s : S) (h : s ∈ m.init) : Checker.RPath m s [s]
   /-- Follow a successor, extending the path. -/
   | step (s t : S) (path : List S) (hp : Checker.RPath m s path) (h : t ∈ m.next s) :
       Checker.RPath m t (List.cons t path)
@@ -291,12 +291,12 @@ def Checker.initQueueInv {S : Type} (m : Checker.Model S) :
 def Checker.initPathInv {S : Type} (m : Checker.Model S) :
     Checker.PathInv m (Checker.initFrontier m) :=
   fun (q : S × List S) (h : q ∈ Checker.initFrontier m) =>
-    Ex.elim (List.mem_of_mem_map (fun (x : S) => (x, List.cons x List.nil)) q m.init h)
-      (fun (x : S) (hx : x ∈ m.init ∧ (x, List.cons x List.nil) = q) =>
+    Ex.elim (List.mem_of_mem_map (fun (x : S) => (x, [x])) q m.init h)
+      (fun (x : S) (hx : x ∈ m.init ∧ (x, [x]) = q) =>
         Eq.substProp (fun (z : S) => Checker.RPath m z q.2)
-          (Checker.pair_eq_fst x q.1 (List.cons x List.nil) q.2 hx.2)
+          (Checker.pair_eq_fst x q.1 [x] q.2 hx.2)
           (Eq.substProp (fun (r : List S) => Checker.RPath m x r)
-            (Checker.pair_eq_snd x q.1 (List.cons x List.nil) q.2 hx.2)
+            (Checker.pair_eq_snd x q.1 [x] q.2 hx.2)
             (Checker.RPath.here x hx.1)))
 
 /-- A successor of the current state is in the new `seen` or the new frontier. -/

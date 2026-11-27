@@ -17,8 +17,10 @@ namespace __root__
 -- private declaration's kernel name carries its module (`privName`), and a lookup from
 -- another module is `'x' is private to module M` (`Scope.lookupV`); a module's exported
 -- set is every public name it declares, so a private name is not re-exported through a
--- module that imports it. The one-shot path (`checkFile`, `--oneshot`) is one module,
--- `input` (docs/stages/21-bootstrap.md, 21n).
+-- module that imports it. (There is no single-file path: the pre-loader `--oneshot` mode
+-- and `checkFile` were retired with the embedded prelude — they ran `runCommands` without
+-- the loader, so no program naming a prelude declaration could be checked through them,
+-- and their only caller was the case that pinned them.)
 
 -- a module's source: its name (`B`), the path it was read from ("" when missing), its
 -- text, and the modules it imports (in source order)
@@ -707,29 +709,18 @@ def moduleMain (cats0 : List Cat) (tokens : List String) : IO Unit := do
   -- (C15) `--trust-smt` changes the `smt` refusal (the host accepts the flag; this
   -- frontend has no solver, so the flag selects the message)
   let trustSmt := modHasFlag args "--trust-smt";
-  match modHasFlag args "--oneshot" with
-  -- (21n) the one-shot path (`checkFile`: the embedded Prelude inline, one module
-  -- `input`), kept reachable for the checker's own tests; the loader is the default
-  | .true => modPrint (checkFileOpts cats tokens trust trustSmt text)
-  | .false => match modCheckRunHT cats tokens trust trustSmt hs tab (.cons "Main" .nil) with
-    | .mk run _ _ order _ _ => match modHasFlag args "--key" with
-      | .true => IO.println (Nat.toString (moduleGraphKey order tab))
-      | .false => modPrint (List.reverseOf (Run.out run) .nil)
+  match modCheckRunHT cats tokens trust trustSmt hs tab (.cons "Main" .nil) with
+  | .mk run _ _ order _ _ => match modHasFlag args "--key" with
+    | .true => IO.println (Nat.toString (moduleGraphKey order tab))
+    | .false => modPrint (List.reverseOf (Run.out run) .nil)
 -- (the tactic monad) The TAG of a `Tac` constructor, read from the inductive instead of written
 -- down. A constructor's runtime tag is its position in the declaration (`Kernel.wiz`'s
 -- `tag?`/`vInd` use that order), so `Tac.exact`'s tag is wherever `exact` sits in
 -- `lib/Prelude.wiz`'s `inductive Tac` — the same fact the host keeps by hand in
--- `Wiz/Elab/Tactic.lean`'s `TacTag`. Deriving it here means the two implementations cannot
--- disagree about a tag when the prelude's `Tac` grows a constructor: the host's hand table would
--- go stale silently, this cannot.
-partial def tacTagGo (n : String) : Nat → List Ctor → Option Nat
-  | _, .nil => .none
-  | i, .cons c rest => match strEq (ctorNameOf c) n with
-    | .true => .some i
-    | .false => tacTagGo n (i + 1) rest
-def tacTagOfName (gs : Globals) (n : String) : Option Nat :=
-  match Globals.ind gs "Tac" with
-  | .none => .none
-  | .some (.mk _ _ _ _ _ ctors _ _ _) => tacTagGo n 0 ctors
+-- `Wiz/Elab/Tactic.lean`'s `TacTag`. Deriving it (`Inductive.wiz`'s `ctorTagOf`, which
+-- the checker's `String` decoder reads the Prelude's constructors with too) means the two
+-- implementations cannot disagree about a tag when the prelude's `Tac` grows a
+-- constructor: the host's hand table would go stale silently, this cannot.
+def tacTagOfName (gs : Globals) (n : String) : Option Nat := ctorTagOf gs "Tac" n
 
 end

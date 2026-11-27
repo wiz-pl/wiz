@@ -20,8 +20,8 @@ Main definitions: `Fin` (`Fin.of`, `Fin.zero`, `Fin.succ`, `Fin.last`), `Vec` wi
 import Vec
 
 def v : Vec Nat 3 := Vec.fromList [1, 2, 3]
-#eval Vec.get v (Fin.of 3 1 rfl)          -- 2
-#eval Vec.toList (Vec.map Nat.succ v)     -- [2, 3, 4]
+#term Vec.get v (Fin.of 3 1 rfl)          -- 2
+#term Vec.toList (Vec.map Nat.succ v)     -- [2, 3, 4]
 ```
 -/
 

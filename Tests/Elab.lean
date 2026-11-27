@@ -157,6 +157,7 @@ def failsLib (input : String) (fragment : String) : IO Unit := do
     throw (IO.userError s!"error does not mention '{fragment}':\n{errs[0]!}")
 
 def treePrelude : String := "import Prelude
+import Deriving
 inductive Tree where
   | leaf
   | node (k : Nat → Tree)
@@ -165,20 +166,24 @@ def Tree.depthAt : Tree → Nat → Nat
   | .node k, n => Tree.depthAt (k n) n + 1
 "
 
-/-- `import Prelude`, `import Word`, `import Functor` and `import Logic`. -/
+/-- `import Prelude`, `import Word`, `import Functor`, `import Logic` and `import
+Deriving` (21u: `#eval` prints through a `Repr` instance, and the prelude's live in
+Deriving; a source that wants `#eval` says so with the import). -/
 def preludeLoader : IO (Name → Option String) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let word ← IO.FS.readFile "lib/Word.wiz"
   let functor ← IO.FS.readFile "lib/Functor.wiz"
   let logic ← IO.FS.readFile "lib/Logic.wiz"
   let text ← IO.FS.readFile "lib/Text.wiz"
+  let derivingLib ← IO.FS.readFile "lib/Deriving.wiz"
   -- (`IO`, `Std` and `Sys`: `#eval`/`#run` of a `Bytes` value needs `lib/IO.wiz`)
   let io ← IO.FS.readFile "lib/IO.wiz"
   let std ← IO.FS.readFile "lib/Std.wiz"
   let sys ← IO.FS.readFile "lib/Sys.wiz"
   pure fun m => if m == "Prelude" then some prelude else if m == "Word" then some word
     else if m == "Functor" then some functor else if m == "Logic" then some logic
-    else if m == "Text" then some text else if m == "IO" then some io
+    else if m == "Text" then some text else if m == "Deriving" then some derivingLib
+    else if m == "IO" then some io
     else if m == "Std" then some std else if m == "Sys" then some sys else none
 
 /-- `ok`, with `lib/` available to `import` (the tests run from the package root). -/
@@ -2160,6 +2165,13 @@ def selfhostCompiler : IO (Except String System.FilePath) := do
     reportEffectiveValue "compiler" "build" exe.toString "-"
     return .ok exe
 
+/-- The checkout's `lib/` as a module root for the compiled checker: it runs from a temporary
+directory, and the library root baked into it is only the *seed* search — `import Logic` (or any
+library module outside the five seeded ones) is discovered through `-I` only. -/
+def libRootArgs : IO (Array String) := do
+  let cwd ← IO.currentDir
+  pure #["-I", s!"{cwd}/lib"]
+
 /-- Check a file of commands with the whole self-hosted pipeline (compiled), and compare
 its output. -/
 def selfhostCheckFile (file expected : String) : IO Unit := do
@@ -2169,7 +2181,7 @@ def selfhostCheckFile (file expected : String) : IO Unit := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     checkEq expected out.stdout
 
@@ -2184,7 +2196,7 @@ def selfhostOutput (file : String) : IO (Option String) := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
@@ -2246,7 +2258,7 @@ def selfhostModuleOutput (files : List (String × String)) (args : Array String 
     for (name, text) in files do
       if let some parent := (dir / name).parent then IO.FS.createDirAll parent
       IO.FS.writeFile (dir / name) text
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ args, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ (← libRootArgs) ++ args, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 

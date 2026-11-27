@@ -9,7 +9,7 @@ composition is by declaring an instance (as `Append` does for `++`, 13l).
 
 ```
 import Compose
-#eval (Nat.succ ∘ Nat.succ) 0          -- 2
+#term (Nat.succ ∘ Nat.succ) 0          -- 2
 def twice : Nat → Nat := Nat.succ ∘ Nat.succ
 ```
 

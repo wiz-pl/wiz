@@ -726,7 +726,20 @@ def decideLets (d : Nat) : ETm → ETm
   | .obj t fs => .obj t (decideLetsEs d fs)
   | .proj i t => .proj i (decideLets d t)
   | .case s bs => .case (decideLets d s) (decideLetsEs d bs)
-  | .prim op as => .prim op (decideLetsEs d as)
+  | .prim op as => match strEq op "lazy" with
+    -- a *bare* marked value (a let that a later pass moved or unwrapped): it is still a
+    -- suspension of the value, so force it where it stands. Without this it reached the
+    -- printer as `p_lazy`, which the runtime does not define (the RC cases 33-45)
+    | .true => match as with
+      | .cons v rest => match rest with
+        -- (a bare marked value: bind the thunk and force it once, as `suspendLet` does
+        -- for a live let's body. `suspendLet v .erased` would drop the value — its body
+        -- would be `erased`, not a use of the variable)
+        | .nil => .letE (.prim "memo" (etms1 (.lam (liftE 1 0 (decideLets d v)))))
+            (.app (.var 0) .erased)
+        | .cons _ _ => .prim op (decideLetsEs d as)
+      | .nil => .prim op (decideLetsEs d as)
+    | .false => .prim op (decideLetsEs d as)
   | t => t
 def decideLetsEs (d : Nat) : ETms → ETms
   | .nil => .nil
@@ -1282,6 +1295,7 @@ def markSelfEs (g : String) (k : Nat) (sig : List Bool) (bor : List Nat) (d : Na
   | .nil => .nil
   | .cons t rest => .cons (markSelf g k sig bor d t) (markSelfEs g k sig bor d rest)
 end
+
 
 def paramNames (k : Nat) : Nat → List String
   | .zero => .nil

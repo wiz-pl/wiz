@@ -131,13 +131,19 @@ def etmShiftEs (d k : Nat) : ETms → ETms
   | .nil => .nil
   | .cons e rest => .cons (etmShift d k e) (etmShiftEs d k rest)
 
--- the position of `x` in a capture list (0-based): `liftArgs` passes the captures in that order,
--- so a capture's *position* is its parameter, not its value
-def etmPos (x : Nat) : List Nat → Nat → Option Nat
-  | .nil, _ => .none
-  | .cons y rest, i => match Nat.beq x y with
-    | .true => .some i
-    | .false => etmPos x rest (i + 1)
+-- The position of `x` in the capture list (`none`: `x` is not a capture). The renaming
+-- below needs the *position* of an enclosing variable, not the value stored at that
+-- position: the captures of a `λ` need not be a dense prefix (`λ x. ⟨x, #2⟩` captures
+-- only the enclosing #1), and the old `nthNat caps j` misread a gapped list — it
+-- answered `none` for `caps = [1]` and `#2` was left unrenamed, so λ-lifting left the
+-- `λ` in place ("a λ survived λ-lifting", `Ir.wiz`'s `lower`).
+def capPos (x : Nat) : List Nat → Option Nat
+  | .nil => .none
+  | .cons y rest => match Nat.beq x y with
+    | .true => .some 0
+    | .false => match capPos x rest with
+      | .some k => .some (Nat.add k 1)
+      | .none => .none
 
 -- The renaming closure conversion needs: a lifted `λ` whose body is rewritten so that its captures
 -- become the outermost parameters and its own parameter the innermost.
@@ -145,9 +151,9 @@ def etmPos (x : Nat) : List Nat → Nat → Option Nat
 -- At depth `d` inside the body (d binders introduced below the lifted λ):
 --   i < d        a local binder — unchanged;
 --   i = d        the λ's own parameter — now the innermost function parameter, at index `d`;
---   i > d        the enclosing variable `j = i - d - 1`, which is `caps[j]` (the j-th capture, so
---                index `j` of `caps`) — now at `d + 1 + (n - 1 - j)`, since the captures are bound
---                outermost-first in `caps` order.
+--   i > d        the enclosing variable `j = i - d - 1`, whose position in `caps` is `k`
+--                (`capPos`) — now at `d + (n - k)`: the captures are bound outermost-first
+--                in `caps` order, so capture `k` is the `k`-th argument.
 -- Anything not found is `none`: the term captured a variable the caller did not list, and pretending
 -- otherwise would compile to a wrong index.
 def etmSubst (n : Nat) (caps : List Nat) : Nat → ETm → Option ETm
@@ -156,10 +162,9 @@ def etmSubst (n : Nat) (caps : List Nat) : Nat → ETm → Option ETm
     | .true => .some (.var i)
     | .false => match Nat.beq i d with
       | .true => .some (.var d)
-      | .false => match etmPos (Nat.sub (Nat.sub i d) 1) caps 0 with
-        -- (`p` is the capture's position: capture 0 is the outermost parameter, the last
-        -- capture the innermost, so position `p` is binder index `d + 1 + (n-1-p)`)
-        | .some p => .some (.var (Nat.add d (Nat.add 1 (Nat.sub (Nat.sub n 1) p))))
+      | .false => match capPos (Nat.sub (Nat.sub i d) 1) caps with
+        | .some k => .some (.var (Nat.add d (Nat.sub n k)))
+
         | .none => .none
   | _, .glob g => .some (.glob g)
   | _, .nat v => .some (.nat v)
@@ -275,6 +280,351 @@ partial def liftAllGo : List Erased → List Erased → Nat → List Erased
     match liftGo n k .nil (underLams d e) with
     | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n (addLams d e1)) ds1)) k1
 def liftAll (es : List Erased) : List Erased := liftAllGo es .nil 0
+
+-- ## Dictionary inlining (stage 22i: the host's `dict?`, `Wiz/Compiler/Inline.lean`)
+
+-- A class's methods are `match`es on the dictionary (`Add.add` is
+-- `λ A self. match self with | Add.mk add => add`), and an instance is an object that
+-- *holds* the field (`instAddNat` is `⟨Add.mk Nat.add⟩`). So `2 + 3` at `Nat` erases to
+-- `HAdd.hAdd (instHAdd instAddNat) 2 3`, and the JavaScript and LLVM targets refuse the
+-- `Nat.add` such a dictionary holds *as a value* (`Ir.wiz`'s `lowerGlobal`: a native
+-- operation has a lowering only where it is saturated). The host (HD9) inlines a
+-- projection of a *known* dictionary (`Add.add instAddNat a b` is `Nat.add a b`) and
+-- leaves a dictionary that is passed on as one shared object. This is that pass: one
+-- rewriter over the erased program, run before λ-lifting (`eraseGlobals` calls it), so
+-- every backend sees the same program.
+--
+-- A definition is *known* when its body, under its `λ`s, only selects — parameters,
+-- globals, `◾`, numerals, object literals, and applications, projections, `case`s and
+-- `let`s of those — and is small (`selTerm`, `eNodes`). Class methods, instances and
+-- forwarders (`instAddNat` is `Nat.add`) are of that shape. A body with a primitive
+-- (`ind`, `natPack`, …) is not: a match on a data value stays a match.
+--
+-- The rewriter only *reduces*: `(λ x. b) a…` is `let x := a; …`, a `let` of a cheap or
+-- once-used value is substituted, a projection of a computed object is its field (only
+-- when the fields it drops are values, so no work is lost), and a `case` on a computed
+-- tag is that branch (the others are closures: none of them runs). Every step preserves
+-- the meaning of the program, so the C backend is transformed by it too, not changed.
+
+-- (the definitions this pass reads: a name and its erased body, when it may inline it)
+def Bodies : Type := StrMap (Option ETm)
+
+def nthOpt {A : Type} : List A → Nat → Option A
+  | .nil, _ => .none
+  | .cons x _, .zero => .some x
+  | .cons _ rest, .succ k => nthOpt rest k
+
+def nthEs : ETms → Nat → Option ETm
+  | .nil, _ => .none
+  | .cons x _, .zero => .some x
+  | .cons _ rest, .succ k => nthEs rest k
+
+def nthEnv (env : List (Option ETm)) (i : Nat) : Option ETm := match nthOpt env i with
+  | .none => .none
+  | .some v => v
+
+def etmsOfL : List ETm → ETms
+  | .nil => .nil
+  | .cons t rest => .cons t (etmsOfL rest)
+
+-- (no free variable: it may be moved under any binder, and duplicating it does no work)
+def eClosed (t : ETm) : Bool := match etmFV t with
+  | .nil => .true
+  | _ => .false
+def eClosedL : List ETm → Bool
+  | .nil => .true
+  | .cons t rest => Bool.and (eClosed t) (eClosedL rest)
+
+-- how many `λ`s a term binds
+def eLams : ETm → Nat
+  | .lam b => Nat.succ (eLams b)
+  | _ => .zero
+
+-- the nodes of a term (a bound on what inlining a body can copy)
+mutual
+def eNodes : ETm → Nat
+  | .erased => 1
+  | .var _ => 1
+  | .glob _ => 1
+  | .nat _ => 1
+  | .lam b => Nat.succ (eNodes b)
+  | .app f a => Nat.succ (Nat.add (eNodes f) (eNodes a))
+  | .letE v b => Nat.succ (Nat.add (eNodes v) (eNodes b))
+  | .obj _ fs => Nat.succ (eNodesEs fs)
+  | .proj _ t => Nat.succ (eNodes t)
+  | .case s bs => Nat.succ (Nat.add (eNodes s) (eNodesEs bs))
+  | .prim _ as => Nat.succ (eNodesEs as)
+def eNodesEs : ETms → Nat
+  | .nil => 0
+  | .cons t rest => Nat.add (eNodes t) (eNodesEs rest)
+end
+
+def addU (p q : Nat × Bool) : Nat × Bool := match p with
+  | (a, b) => match q with
+    | (c, d) => (Nat.add a c, Bool.or b d)
+-- how many times the variable `k` occurs, and whether (once) under a `λ`
+mutual
+def eUses (k : Nat) : ETm → Nat × Bool
+  | .erased => (0, .false)
+  | .var i => match Nat.beq i k with
+    | .true => (1, .false)
+    | .false => (0, .false)
+  | .glob _ => (0, .false)
+  | .nat _ => (0, .false)
+  | .lam b => match eUses (Nat.add k 1) b with
+    | (n, _) => (n, Nat.lt 0 n)
+  | .app f a => addU (eUses k f) (eUses k a)
+  | .letE v b => addU (eUses k v) (eUses (Nat.add k 1) b)
+  | .obj _ fs => eUsesEs k fs
+  | .proj _ t => eUses k t
+  | .case s bs => addU (eUses k s) (eUsesEs k bs)
+  | .prim _ as => eUsesEs k as
+def eUsesEs (k : Nat) : ETms → Nat × Bool
+  | .nil => (0, .false)
+  | .cons t rest => addU (eUses k t) (eUsesEs k rest)
+end
+
+-- substitute `v` for the variable `k`, removing the binder (`inlineSimp`'s `subst`:
+-- under `k` binders `v` is lifted by `k`, so it stays in the context it came from)
+mutual
+partial def eSubst (k : Nat) (v : ETm) : ETm → ETm
+  | .erased => .erased
+  | .var i => match Nat.beq i k with
+    | .true => etmShift k 0 v
+    | .false => match Nat.lt k i with
+      | .true => .var (i - 1)
+      | .false => .var i
+  | .glob n => .glob n
+  | .nat n => .nat n
+  | .lam b => .lam (eSubst (Nat.add k 1) v b)
+  | .app f a => .app (eSubst k v f) (eSubst k v a)
+  | .letE a b => .letE (eSubst k v a) (eSubst (Nat.add k 1) v b)
+  | .obj tag fs => .obj tag (eSubstEs k v fs)
+  | .proj i t => .proj i (eSubst k v t)
+  | .case s bs => .case (eSubst k v s) (eSubstEs k v bs)
+  | .prim op as => .prim op (eSubstEs k v as)
+partial def eSubstEs (k : Nat) (v : ETm) : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (eSubst k v t) (eSubstEs k v rest)
+end
+
+-- (a name: copying it is free)
+def atomE : ETm → Bool
+  | .var _ => .true
+  | .glob _ => .true
+  | .erased => .true
+  | .nat _ => .true
+  | _ => .false
+
+-- (a field that may be dropped without losing work: nothing to run)
+mutual
+def valE : ETm → Bool
+  | .var _ => .true
+  | .glob _ => .true
+  | .erased => .true
+  | .nat _ => .true
+  | .lam _ => .true
+  | .obj _ fs => valEs fs
+  | _ => .false
+def valEs : ETms → Bool
+  | .nil => .true
+  | .cons t rest => Bool.and (valE t) (valEs rest)
+end
+
+-- every field but the `i`th is a value
+def valExceptE (i : Nat) : ETms → Nat → Bool
+  | .nil, _ => .true
+  | .cons t rest, j => Bool.and (match Nat.beq i j with
+      | .true => .true
+      | .false => valE t) (valExceptE i rest (Nat.add j 1))
+
+-- Under its `λ`s, a term that only selects: no primitive, and every work item is a
+-- call, a projection or a `case` that the projection may consume. (A class method, an
+-- instance's object literal and a forwarder are of this shape; a match on a data value
+-- is not — it has `ind`/`natPack`.)
+mutual
+def selTerm : ETm → Bool
+  | .erased => .true
+  | .var _ => .true
+  | .glob _ => .true
+  | .nat _ => .true
+  | .lam b => selTerm b
+  | .app f a => Bool.and (selTerm f) (selTerm a)
+  | .letE v b => Bool.and (selTerm v) (selTerm b)
+  | .proj _ t => selTerm t
+  | .case s bs => Bool.and (selTerm s) (selEs bs)
+  | .obj _ fs => selEs fs
+  | .prim _ _ => .false
+def selEs : ETms → Bool
+  | .nil => .true
+  | .cons t rest => Bool.and (selTerm t) (selEs rest)
+end
+
+-- the head and the arguments of an application
+def eSpineGo (t : ETm) (acc : List ETm) : ETm × List ETm := match t with
+  | .app f a => eSpineGo f (.cons a acc)
+  | _ => (t, acc)
+
+-- `(λ x… . b) a…` as `let x := a; …` (the arguments lifted past the earlier `let`s)
+mutual
+def toLetsE : ETm → List ETm → Nat → ETm
+  | .lam b, .cons a rest, k => .letE (etmShift k 0 a) (toLetsE b rest (Nat.add k 1))
+  | b, .nil, _ => b
+  | b, as, k => eapps b (etmsShiftL k as)
+def etmsShiftL (k : Nat) : List ETm → ETms
+  | .nil => .nil
+  | .cons a rest => .cons (etmShift k 0 a) (etmsShiftL k rest)
+end
+
+def eLookup (bs : Bodies) (n : String) : Option ETm :=
+  StrMap.findD bs (Str.ofString n) .none
+
+-- The value a term denotes, if the known definitions and the environment of `let`-bound
+-- values determine it. Only closed results are returned: a value is moved under the
+-- binders of the site that needs it, so its free variables must not exist.
+partial def eValOf (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (t : ETm) : Option ETm :=
+  match fuel with
+  | .zero => .none
+  | .succ f => match t with
+    | .var i => match nthEnv env i with
+      | .some v => eValOf bs env f v
+      | .none => .none
+    | .glob n => match eLookup bs n with
+      | .some b => eValOf bs env f b
+      -- (a name with no body here is a *value*, not a failure: a native such as
+      -- `Nat.add`, or a definition the pass does not inline. It is the *reading of a
+      -- field of it* that is unknown, and the arms below answer `none` there.)
+      | .none => .some t
+    | .obj _ _ => match eClosed t with
+      | .true => .some t
+      | .false => .none
+    | .erased => .some t
+    | .nat _ => .some t
+    | .lam _ => match eClosed t with
+      | .true => .some t
+      | .false => .none
+    | .letE v b => match eValOf bs env f v with
+      | .some v' => eValOf bs env f (eSubst 0 v' b)
+      | .none => .none
+    | .proj i s => match eValOf bs env f s with
+      | .some (.obj _ fs) => match nthEs fs i with
+        | .some g => eValOf bs env f g
+        | .none => .none
+      | _ => .none
+    | .case s bs' => match eValOf bs env f s with
+      | .some (.obj tag _) => match nthEs bs' tag with
+        | .some b => eValOf bs env f b
+        | .none => .none
+      | _ => .none
+    | .app _ _ => match eSpineGo t .nil with
+      | (h, args) => match h with
+        | .glob n => match eLookup bs n with
+          | .some b => match Nat.beq (eLams b) (List.length args) with
+            | .true => match eClosedL args with
+              | .true => eValOf bs env f (toLetsE b args 0)
+              | .false => .none
+            | .false => .none
+          | .none => .none
+        | _ => .none
+    | .prim _ _ => .none
+
+mutual
+partial def eInl (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (t : ETm) : ETm :=
+  match t with
+  | .app _ _ => eInlApp bs env fuel t
+  | .letE v b => eInlLet bs env fuel v b
+  | .lam b => .lam (eInl bs (.cons .none env) fuel b)
+  | .obj tag fs => .obj tag (eInlEs bs env fuel fs)
+  | .proj i s => eInlProj bs env fuel i s
+  | .case s bs' => eInlCase bs env fuel s bs'
+  | .prim op as => .prim op (eInlEs bs env fuel as)
+  | t => t
+partial def eInlEs (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (eInl bs env fuel t) (eInlEs bs env fuel rest)
+partial def eInlL (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) : List ETm → List ETm
+  | .nil => .nil
+  | .cons t rest => .cons (eInl bs env fuel t) (eInlL bs env fuel rest)
+partial def eInlApp (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (t : ETm) : ETm :=
+  match eSpineGo t .nil with
+  | (h, args) =>
+    let args' : List ETm := eInlL bs env fuel args;
+    let rebuild : ETm := eapps h (etmsOfL args');
+    match h with
+    | .glob n => match eLookup bs n with
+      | .some b => match Nat.le (eLams b) (List.length args') with
+        -- (a known definition applied to all its arguments: its body, in place)
+        | .true => match Nat.lt 0 fuel with
+          | .true => eInl bs env (fuel - 1) (toLetsE b args' 0)
+          | .false => rebuild
+        | .false => rebuild
+      | .none => eapps (eInl bs env fuel h) (etmsOfL args')
+    | _ => match eInl bs env fuel h with
+      | h' => match h' with
+        -- (`(λ x. b) a` is `let x := a; b`)
+        | .lam _ => match Nat.lt 0 fuel with
+          | .true => eInl bs env (fuel - 1) (toLetsE h' args' 0)
+          | .false => eapps h' (etmsOfL args')
+        | _ => eapps h' (etmsOfL args')
+partial def eInlProj (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (i : Nat) (s : ETm) : ETm :=
+  match eValOf bs env 32 s with
+  | .some (.obj _ fs) => match valExceptE i fs 0 with
+    | .true => match nthEs fs i with
+      | .some g => eInl bs env fuel g
+      | .none => .proj i (eInl bs env fuel s)
+    | .false => .proj i (eInl bs env fuel s)
+  | _ => .proj i (eInl bs env fuel s)
+partial def eInlCase (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (s : ETm) (brs : ETms) : ETm :=
+  let s' : ETm := eInl bs env fuel s;
+  let brs' : ETms := eInlEs bs env fuel brs;
+  match eValOf bs env 32 s' with
+  | .some (.obj tag _) => match nthEs brs' tag with
+    | .some b => b
+    | .none => .case s' brs'
+  | _ => .case s' brs'
+partial def eInlLet (bs : Bodies) (env : List (Option ETm)) (fuel : Nat) (v : ETm) (b : ETm) : ETm :=
+  let v' : ETm := eInl bs env fuel v;
+  -- (only a closed value is known to the body: it is the only kind that may move)
+  let env' : List (Option ETm) := match eClosed v' with
+    | .true => .cons (.some v') env
+    | .false => .cons .none env;
+  let b' : ETm := eInl bs env' fuel b;
+  match eUses 0 b' with
+  | (n, under) => match Nat.beq n 0 with
+    -- (`eSubst` removes the binder too; dropping the `let` alone would leave the body's
+    -- indices past it. A closed value nobody uses is dead: it is dropped.)
+    | .true => match eClosed v' with
+      | .true => eInl bs env fuel (eSubst 0 v' b')
+      | .false => .letE v' b'
+    | .false => match Nat.beq n 1 with
+      | .true => match under with
+        | .false => eInl bs env fuel (eSubst 0 v' b')
+        | .true => match atomE v' with
+          | .true => eInl bs env fuel (eSubst 0 v' b')
+          | .false => .letE v' b'
+      -- (a name may be copied; anything else is kept as one `let`)
+      | .false => match atomE v' with
+        | .true => eInl bs env fuel (eSubst 0 v' b')
+        | .false => .letE v' b'
+end
+
+-- the definitions the pass may substitute (small, and only selecting)
+def knownBodies : List Erased → Bodies
+  | .nil => StrMap.empty
+  | .cons (.mk n e) rest =>
+    let m := knownBodies rest;
+    match selTerm e with
+    | .true => match Nat.le (eNodes e) 48 with
+      | .true => StrMap.insert m (Str.ofString n) (.some e)
+      | .false => m
+    | .false => m
+def inlBodies (bs : Bodies) : List Erased → List Erased
+  | .nil => .nil
+  | .cons (.mk n e) rest =>
+    -- (a definition is not inlined into itself: `fuel` alone would copy it 8 deep)
+    let m := StrMap.insert bs (Str.ofString n) .none;
+    .cons (.mk n (eInl m .nil 8 e)) (inlBodies bs rest)
+def inlineDicts (es : List Erased) : List Erased := inlBodies (knownBodies es) es
 
 def etms1 (a : ETm) : ETms := .cons a .nil
 def etms2 (a b : ETm) : ETms := .cons a (etms1 b)
@@ -974,7 +1324,9 @@ def implOf (n : String) : List Foreign → Option String
       | .false => implOf n rest
     | _ => implOf n rest
 partial def eraseGlobals (sl unbox : Bool) (ffi : List Foreign) (all : Array Global) (seen : List String) (acc : List Erased) : Nat → EraseR
-  | .zero => .ok acc
+  -- (stage 22i: the dictionaries of class instances inlined away, before λ-lifting;
+  -- every backend takes its program from here)
+  | .zero => .ok (inlineDicts acc)
   | .succ k => match Array.getD all k (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk n _ ty v _ _ _ => match Bool.or (elemStr n seen) (isNative n) with
       | .true => eraseGlobals sl unbox ffi all seen acc k

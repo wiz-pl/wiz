@@ -26,12 +26,12 @@ bytes or the reason the text is not valid.
 ```
 import Encoding
 
-#eval Encoding.hexEncode (.cons 0xDE (.cons 0xAD (.cons 0xBE (.cons 0xEF .nil))))
+#term Encoding.hexEncode (.cons 0xDE (.cons 0xAD (.cons 0xBE (.cons 0xEF .nil))))
 -- "deadbeef"
-#eval Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F (.cons 0x62 (.cons 0x61 (.cons 0x72 .nil))))))
+#term Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F (.cons 0x62 (.cons 0x61 (.cons 0x72 .nil))))))
 -- "Zm9vYmFy"
-#eval Encoding.hexDecode "6A"                                   -- .ok (.cons 0x6A .nil)
-#eval Encoding.base64Decode "QQ"                                -- .error "base64: …"
+#term Encoding.hexDecode "6A"                                   -- .ok (.cons 0x6A .nil)
+#term Encoding.base64Decode "QQ"                                -- .error "base64: …"
 ```
 -/
 
