@@ -452,12 +452,16 @@ def selfhostVerdicts (header : String) (decls : List (String × Bool × Bool)) :
 Lean frontend (through a `Repr Nat` instance: `#eval` refuses a type with none, 21u), and
 `#reduce Nat.beq (e) n` compute `.true` in the self-hosted one (whose output is the
 kernel's normal form). Both frontends report no errors. -/
-def selfhostSameNats (header : String) (cases : List (String × Nat)) : IO Unit := do
+def selfhostSameNats (header : String) (cases : List (String × Nat))
+    (hostHeader : Option String := none) : IO Unit := do
   let loader ← preludeLoader
   -- (21u) the host's `#eval` prints through `Repr`: `Repr Nat` is the instance the
-  -- prelude alone does not have, and a declaration is silent in the host's output
+  -- prelude alone does not have, and a declaration is silent in the host's output.
+  -- `Text` declares the ambient classes, so a case whose header declares one of them
+  -- (a local `String.beq`) passes a Text-safe `hostHeader` (the self-hosted side uses
+  -- `Prelude` only and keeps the local declaration).
   let src := "import Prelude\nimport Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
-    header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
+    hostHeader.getD header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
   let s := runFrontend (R := ZeroOneMany) src { loader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"the Lean frontend rejects:\n{"\n".intercalate errs.toList}")
@@ -490,13 +494,19 @@ def selfhostSameLines (src : String) : IO Unit := do
 
 /-- (13q) Literal patterns: a `String.beq` both frontends have (`lib/Text.wiz` isn't the
 self-hosted frontend's). -/
-def litHeader : String :=
+def litChEq : String :=
   "def chEq : List Char → List Char → Bool\n  | .nil, .nil => .true\n" ++
-  "  | .cons a as, .cons b bs => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq as bs)\n  | _, _ => .false\n" ++
-  "def String.beq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n" ++
+  "  | .cons a as, .cons b bs => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq as bs)\n  | _, _ => .false\n"
+-- (the local equality test the *self-hosted* literal-pattern compiler looks up as `String.beq`;
+-- the host imports `Text`, which declares it, so its header uses the library's instead)
+def litEq : String :=
+  "def String.beq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n"
+def litTail : String :=
   "def sLen : String → Nat\n  | .mk cs => List.length cs\n" ++
   "def Name : Type := String\n" ++
   "inductive Color where\n  | red\n  | green\n"
+def litHeader : String := litChEq ++ litEq ++ litTail
+def litHeaderHost : String := litChEq ++ litTail
 
 def litProgram : String :=
   "def s : String → Nat\n  | \"a\" => 1\n  | \"bc\" => 2\n  | _ => 0\n" ++
@@ -3234,7 +3244,7 @@ def selfHostGroup : Group where
               "def g (x : Nat) : Tagged .true := Tagged.mk (Nat.succ x)\n", true),
            ("def bad : Tagged .false := Tagged.mk 3\n", false)] },
     { name := "the self-hosted frontend: literal patterns at other types, hex and binary numerals, as in the Lean frontend (13q)", run := fun _ =>
-        selfhostSameNats (litHeader ++ litProgram) litCases },
+        selfhostSameNats (litHeader ++ litProgram) litCases (hostHeader := some (litHeaderHost ++ litProgram)) },
     { name := "the self-hosted frontend: literal pattern verdicts, as in the Lean frontend (13q)", run := fun _ =>
         selfhostAgrees litHeader litDecls },
     { name := "the self-hosted frontend: `x :: xs` is List.cons, as in the Lean frontend (13k)", run := fun _ => do
