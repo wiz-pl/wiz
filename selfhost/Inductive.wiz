@@ -498,9 +498,35 @@ partial def fieldLevels (acc : Lvl) : List Field → Lvl
 partial def ctorLevels (acc : Lvl) : List Syntax → Lvl
   | .nil => acc
   | .cons c rest => ctorLevels (fieldLevels acc (ctorFields c)) rest
+-- (U2) a written `Type u` anywhere in the declaration is part of the level a data type needs
+-- (the parameter binders included: `structure Wrap.{u} (A : Type u)`), as in Lean, which
+-- infers it from the elaborated telescope. The per-field scan above stays: it is what gets a
+-- class field's Π-domain (`{A : Type} → A → A`) right. `b05324765` replaced the whole-syntax
+-- scan with the field scan and lost the binders; this is both.
+partial def maxTypeLvl (acc : Lvl) (ws : List Syntax) : Lvl := match ws with
+  | .nil => acc
+  | .cons s rest => match s with
+    | .node k args => match strEq k "term.type" with
+      | .true => maxTypeLvl (.lmax acc (levelArgSyntax s (.lnum 0))) rest
+      | .false => maxTypeLvl acc (List.append (argsOf args) rest)
+    | _ => maxTypeLvl acc rest
+-- a level that is only zeros (`max(0, 0)` from a closed field)
+partial def lvlZero : Lvl → Bool
+  | .lnum n => Nat.beq n 0
+  | .lmax x y => Bool.and (lvlZero x) (lvlZero y)
+  | _ => .false
+-- `max a b`, without the artefact of `max(max(0, 0), max(0, u))`: a zero side contributes
+-- nothing, and equal sides are one side
+def joinLvl (a b : Lvl) : Lvl := match lvlZero a with
+  | .true => b
+  | .false => match lvlZero b with
+    | .true => a
+    | .false => match lvlEquiv a b with
+      | .true => a
+      | .false => .lmax a b
 def dataLevel (stx : Syntax) : Lvl := match sigLevel stx with
   | .some l => l
-  | .none => ctorLevels (.lnum 0) (kids (kid stx 6))
+  | .none => joinLvl (ctorLevels (.lnum 0) (kids (kid stx 6))) (maxTypeLvl (.lnum 0) (.cons stx .nil))
 -- in an indexed family `T : I → Type`, an index `.c` (the last argument of `T …` in the
 -- constructors) is `I.c`: the constructors are scope-checked, not typed (stage 19d)
 def takeS : Nat → List Syntax → List Syntax
