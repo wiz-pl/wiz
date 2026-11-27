@@ -1940,7 +1940,7 @@ def selfhostLevelErrors (decls : List (String × String)) : IO Unit := do
 prelude has none). A 0-field type, 1/2/3-field structures, a recursive polymorphic
 inductive and an after-the-fact instance. -/
 def selfhostDeriving : String :=
-  "import Prelude\nimport Text\nclass BEq (A : Type) where\n  beq : A → A → Bool\n" ++
+  "import Prelude\nclass BEq (A : Type) where\n  beq : A → A → Bool\n" ++
   "instance : BEq Nat := BEq.mk Nat.beq\n" ++
   "def Bool.beqEq : Bool → Bool → Bool\n  | .true, .true => .true\n  | .false, .false => .true\n" ++
   "  | _, _ => .false\ninstance : BEq Bool := BEq.mk Bool.beqEq\n" ++
