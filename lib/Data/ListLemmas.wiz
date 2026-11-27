@@ -264,13 +264,13 @@ def List.filter_sound {A : Type} (p : A → Bool) (x : A) :
         (Bool.cases (p y))
         (fun hp =>
           let h' := @Eq.mp' (List A) (List.filter p (List.cons y ys)) (List.cons y (List.filter p ys))
-            (fun t => x ∈ t) (@List.filter_cons_true A p y ys hp) h;
+            (fun t => x ∈ t) (List.filter_cons_true p y ys hp) h;
           Or.elim h'
             (fun e => And.intro (Or.inl e) (Eq.trans (Eq.congrArg p e) hp))
             (fun h'' => let ih := List.filter_sound p x ys h''; And.intro (Or.inr ih.1) ih.2))
         (fun hp =>
           let h' := @Eq.mp' (List A) (List.filter p (List.cons y ys)) (List.filter p ys)
-            (fun t => x ∈ t) (@List.filter_cons_false A p y ys hp) h;
+            (fun t => x ∈ t) (List.filter_cons_false p y ys hp) h;
           let ih := List.filter_sound p x ys h';
           And.intro (Or.inr ih.1) ih.2)
 
@@ -286,13 +286,13 @@ def List.filter_complete {A : Type} (p : A → Bool) (x : A) :
             (fun e => Or.inl e)
             (fun hy => Or.inr (List.filter_complete p x ys hy hp));
           @Eq.mpr' (List A) (List.filter p (List.cons y ys)) (List.cons y (List.filter p ys))
-            (fun t => x ∈ t) (@List.filter_cons_true A p y ys hpy) h')
+            (fun t => x ∈ t) (List.filter_cons_true p y ys hpy) h')
         (fun hpy =>
           let h' := Or.elim h
             (fun e => False.elim (Bool.trueNeFalse (Eq.trans (Eq.symm hp) (Eq.trans (Eq.congrArg p e) hpy))))
             (fun hy => List.filter_complete p x ys hy hp);
           @Eq.mpr' (List A) (List.filter p (List.cons y ys)) (List.filter p ys)
-            (fun t => x ∈ t) (@List.filter_cons_false A p y ys hpy) h')
+            (fun t => x ∈ t) (List.filter_cons_false p y ys hpy) h')
 
 /-- Membership after `filter`, both directions: soundness and completeness. -/
 def List.mem_filter {A : Type} (p : A → Bool) (x : A) (l : List A) :
@@ -307,12 +307,12 @@ def List.filter_map {A B : Type} (f : A → B) (q : B → Bool) : (l : List A) �
       (fun hq =>
         let lhs1 := @List.filter_cons_true B q (f x) (List.map f xs) hq;
         let lhs2 := Eq.congrArg (List.cons (f x)) (List.filter_map f q xs);
-        let rhs1 := Eq.congrArg (List.map f) (@List.filter_cons_true A (fun y => q (f y)) x xs hq);
+        let rhs1 := Eq.congrArg (List.map f) (List.filter_cons_true (fun y => q (f y)) x xs hq);
         Eq.trans (Eq.trans lhs1 lhs2) (Eq.symm (Eq.trans rhs1 rfl)))
       (fun hq =>
         let lhs1 := @List.filter_cons_false B q (f x) (List.map f xs) hq;
         let lhs2 := List.filter_map f q xs;
-        let rhs1 := Eq.congrArg (List.map f) (@List.filter_cons_false A (fun y => q (f y)) x xs hq);
+        let rhs1 := Eq.congrArg (List.map f) (List.filter_cons_false (fun y => q (f y)) x xs hq);
         Eq.trans (Eq.trans lhs1 lhs2) (Eq.symm rhs1))
 
 /-- Two `filter`s: the second predicate is tested first (`&&` is `Bool.and`). -/
@@ -322,23 +322,23 @@ def List.filter_filter {A : Type} (p q : A → Bool) : (l : List A) →
   | .cons x xs => Or.elim (Bool.cases (q x))
       (fun hq => Or.elim (Bool.cases (p x))
         (fun hp =>
-          let lhs1 := Eq.congrArg (List.filter p) (@List.filter_cons_true A q x xs hq);
-          let lhs2 := @List.filter_cons_true A p x (List.filter q xs) hp;
+          let lhs1 := Eq.congrArg (List.filter p) (List.filter_cons_true q x xs hq);
+          let lhs2 := List.filter_cons_true p x (List.filter q xs) hp;
           let lhs3 := Eq.congrArg (List.cons x) (List.filter_filter p q xs);
-          let rhs1 := @List.filter_cons_true A (fun y => Bool.and (q y) (p y)) x xs
+          let rhs1 := List.filter_cons_true (fun y => Bool.and (q y) (p y)) x xs
             ((Bool.and_eq_true (q x) (p x)).2 (And.intro hq hp));
           Eq.trans (Eq.trans lhs1 (Eq.trans lhs2 lhs3)) (Eq.symm rhs1))
         (fun hp =>
-          let lhs1 := Eq.congrArg (List.filter p) (@List.filter_cons_true A q x xs hq);
-          let lhs2 := @List.filter_cons_false A p x (List.filter q xs) hp;
+          let lhs1 := Eq.congrArg (List.filter p) (List.filter_cons_true q x xs hq);
+          let lhs2 := List.filter_cons_false p x (List.filter q xs) hp;
           let lhs3 := List.filter_filter p q xs;
-          let rhs1 := @List.filter_cons_false A (fun y => Bool.and (q y) (p y)) x xs
+          let rhs1 := List.filter_cons_false (fun y => Bool.and (q y) (p y)) x xs
             ((Bool.and_eq_false (q x) (p x)).2 (Or.inr hp));
           Eq.trans (Eq.trans lhs1 (Eq.trans lhs2 lhs3)) (Eq.symm rhs1)))
       (fun hq =>
-        let lhs1 := Eq.congrArg (List.filter p) (@List.filter_cons_false A q x xs hq);
+        let lhs1 := Eq.congrArg (List.filter p) (List.filter_cons_false q x xs hq);
         let lhs2 := List.filter_filter p q xs;
-        let rhs1 := @List.filter_cons_false A (fun y => Bool.and (q y) (p y)) x xs
+        let rhs1 := List.filter_cons_false (fun y => Bool.and (q y) (p y)) x xs
           ((Bool.and_eq_false (q x) (p x)).2 (Or.inl hq));
         Eq.trans (Eq.trans lhs1 lhs2) (Eq.symm rhs1))
 
@@ -366,12 +366,12 @@ def List.any_append {A : Type} (p : A → Bool) : (l m : List A) →
         (List.any p (List.append (List.cons x xs) m) = Bool.or (List.any p (List.cons x xs)) (List.any p m))
         (Bool.cases (p x))
         (fun hp =>
-          let lhs := @List.any_cons_true A p x (List.append xs m) hp;
-          let rhs := Eq.congrArg (fun t => Bool.or t (List.any p m)) (@List.any_cons_true A p x xs hp);
+          let lhs := List.any_cons_true p x (List.append xs m) hp;
+          let rhs := Eq.congrArg (fun t => Bool.or t (List.any p m)) (List.any_cons_true p x xs hp);
           Eq.trans lhs (Eq.symm rhs))
         (fun hp =>
-          let lhs := Eq.trans (@List.any_cons_false A p x (List.append xs m) hp) (List.any_append p xs m);
-          let rhs := Eq.congrArg (fun t => Bool.or t (List.any p m)) (@List.any_cons_false A p x xs hp);
+          let lhs := Eq.trans (List.any_cons_false p x (List.append xs m) hp) (List.any_append p xs m);
+          let rhs := Eq.congrArg (fun t => Bool.or t (List.any p m)) (List.any_cons_false p x xs hp);
           Eq.trans lhs (Eq.symm rhs))
 
 /-- `all` over `++` is the `Bool.and` of the two. -/
@@ -383,12 +383,12 @@ def List.all_append {A : Type} (p : A → Bool) : (l m : List A) →
         (List.all p (List.append (List.cons x xs) m) = Bool.and (List.all p (List.cons x xs)) (List.all p m))
         (Bool.cases (p x))
         (fun hp =>
-          let lhs := Eq.trans (@List.all_cons_true A p x (List.append xs m) hp) (List.all_append p xs m);
-          let rhs := Eq.congrArg (fun t => Bool.and t (List.all p m)) (@List.all_cons_true A p x xs hp);
+          let lhs := Eq.trans (List.all_cons_true p x (List.append xs m) hp) (List.all_append p xs m);
+          let rhs := Eq.congrArg (fun t => Bool.and t (List.all p m)) (List.all_cons_true p x xs hp);
           Eq.trans lhs (Eq.symm rhs))
         (fun hp =>
-          let lhs := @List.all_cons_false A p x (List.append xs m) hp;
-          let rhs := Eq.congrArg (fun t => Bool.and t (List.all p m)) (@List.all_cons_false A p x xs hp);
+          let lhs := List.all_cons_false p x (List.append xs m) hp;
+          let rhs := Eq.congrArg (fun t => Bool.and t (List.all p m)) (List.all_cons_false p x xs hp);
           Eq.trans lhs (Eq.symm rhs))
 
 /-- `any p l` is true exactly when some element satisfies `p`. -/
@@ -406,12 +406,12 @@ def List.any_eq_true {A : Type} (p : A → Bool) : (l : List A) →
           Iff.intro
             (fun h => Ex.intro (fun (x : A) => x ∈ List.cons y ys ∧ p x = .true) y
               (And.intro (Or.inl (refl y)) hp))
-            (fun h => @List.any_cons_true A p y ys hp))
+            (fun h => List.any_cons_true p y ys hp))
         (fun hp =>
           Iff.intro
             (fun h =>
               let h' := @Eq.mp' Bool (List.any p (List.cons y ys)) (List.any p ys)
-                (fun t => t = .true) (@List.any_cons_false A p y ys hp) h;
+                (fun t => t = .true) (List.any_cons_false p y ys hp) h;
               Ex.elim ((List.any_eq_true p ys).1 h')
                 (fun x hx => Ex.intro (fun (z : A) => z ∈ List.cons y ys ∧ p z = .true) x
                   (And.intro (Or.inr hx.1) hx.2)))
@@ -423,7 +423,7 @@ def List.any_eq_true {A : Type} (p : A → Bool) : (l : List A) →
                   (fun hy => Ex.intro (fun (z : A) => z ∈ ys ∧ p z = .true) x
                     (And.intro hy hx.2)));
               @Eq.mpr' Bool (List.any p (List.cons y ys)) (List.any p ys)
-                (fun t => t = .true) (@List.any_cons_false A p y ys hp)
+                (fun t => t = .true) (List.any_cons_false p y ys hp)
                 ((List.any_eq_true p ys).2 h')))
 
 /-- `all p l` is true exactly when every element satisfies `p`. -/
@@ -441,19 +441,19 @@ def List.all_eq_true {A : Type} (p : A → Bool) : (l : List A) →
           Iff.intro
             (fun h =>
               let h' := @Eq.mp' Bool (List.all p (List.cons y ys)) (List.all p ys)
-                (fun t => t = .true) (@List.all_cons_true A p y ys hp) h;
+                (fun t => t = .true) (List.all_cons_true p y ys hp) h;
               fun x hx => Or.elim hx
                 (fun e => Eq.trans (Eq.congrArg p e) hp)
                 (fun hy => (List.all_eq_true p ys).1 h' x hy))
             (fun h =>
               @Eq.mpr' Bool (List.all p (List.cons y ys)) (List.all p ys)
-                (fun t => t = .true) (@List.all_cons_true A p y ys hp)
+                (fun t => t = .true) (List.all_cons_true p y ys hp)
                 ((List.all_eq_true p ys).2 (fun x hx => h x (Or.inr hx)))))
         (fun hp =>
           Iff.intro
             (fun h =>
               let h' := @Eq.mp' Bool (List.all p (List.cons y ys)) .false
-                (fun t => t = .true) (@List.all_cons_false A p y ys hp) h;
+                (fun t => t = .true) (List.all_cons_false p y ys hp) h;
               fun x hx => False.elim h'.1)
             (fun h =>
               False.elim (Bool.trueNeFalse
