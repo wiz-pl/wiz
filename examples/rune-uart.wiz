@@ -147,8 +147,8 @@ def rxReport (label : String) (w n : Nat) (datas : List Nat) : String :=
 def main : IO Unit := do
   IO.println (baudReport 8);
   IO.println (baudReport 16);
-  IO.println (loopReport 8 (.cons 85 (.cons 165 (.cons 0 (.cons 255 .nil)))));
-  IO.println (loopReport 16 (.cons 85 (.cons 165 (.cons 0 (.cons 255 .nil)))));
+  IO.println (loopReport 8 [85, 165, 0, 255]);
+  IO.println (loopReport 16 [85, 165, 0, 255]);
   IO.println (baudReportW "baud 7-bit" Uart.cntW7 1);
   IO.println (baudReportW "baud 7-bit" Uart.cntW7 128);
   IO.println (baudReportW "baud 10-bit" Uart.cntW10 1);
@@ -156,9 +156,9 @@ def main : IO Unit := do
   IO.println (baudReportW "baud 16-bit" Uart.cntW 1);
   IO.println (baudLast "baud 16-bit" Uart.cntW 65536);
   IO.println (loopReportW "uart 7-bit" Uart.cntW7 104
-    (.cons 85 (.cons 165 (.cons 0 (.cons 255 .nil)))));
+    [85, 165, 0, 255]);
   IO.println (loopReportW "uart 10-bit" Uart.cntW10 866
-    (.cons 85 (.cons 165 (.cons 0 (.cons 255 .nil)))));
+    [85, 165, 0, 255]);
   IO.println (loopReportW "uart 16-bit" Uart.cntW 5
-    (.cons 85 (.cons 165 (.cons 0 (.cons 255 .nil)))));
-  IO.println (rxReport "reset/CDC rx 7-bit" Uart.cntW7 5 (.cons 85 (.cons 165 .nil)))
+    [85, 165, 0, 255]);
+  IO.println (rxReport "reset/CDC rx 7-bit" Uart.cntW7 5 [85, 165])
