@@ -2386,18 +2386,20 @@ library's declarations like the host does) and expands them itself (`Macros.wiz`
 `notStx`/`exStx`), because the expansion is a macro *program* it cannot run yet. The program
 declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion, so the rewrite
 is what is checked. -/
+-- (`¬` and `∃` are **library** notations (`lib/Logic.wiz`), not builtins of the parser: the
+-- host has no rule for those tokens, and this frontend reads the library's rule and template
+-- like any other module's. So the program imports `Logic` and uses its `Not`/`Ex` — a program
+-- that declares its own would collide with the library's, which is what the old version did.)
 def surfaceNotExProgram : String :=
-  "import Prelude\n" ++
-  "axiom False : Prop\n" ++
-  "def Not (P : Prop) : Prop := P → False\n" ++
-  "def Ex {A : Type} (P : A → Prop) : Prop := (R : Prop) → ((a : A) → P a → R) → R\n" ++
-  "def notEq (P : Prop) : ¬ P = (P → False) := rfl\n" ++
-  "def exEq (P : Nat → Prop) : (∃ x : Nat, P x) = Ex (fun (x : Nat) => P x) := rfl\n" ++
-  "def exTwo (P : Nat → Nat → Prop) : (∃ x y : Nat, P x y) =\n" ++
-  "  Ex (fun (x : Nat) => Ex (fun (y : Nat) => P x y)) := rfl\n" ++
-  "def exParen (P : Nat → Prop) : (∃ (x : Nat), P x) = Ex (fun (x : Nat) => P x) := rfl\n" ++
+  "import Logic\n" ++
   "def notIntro (P : Prop) (h : P → False) : ¬ P := h\n" ++
-  "def useNot (P : Prop) (h : ¬ P) : P → False := h\n"
+  "def useNot (P : Prop) (h : ¬ P) : P → False := h\n" ++
+  "def exIntro (P : Nat → Prop) (a : Nat) (p : P a) : (∃ x : Nat, P x) := Ex.intro P a p\n" ++
+  "def exParen (P : Nat → Prop) (a : Nat) (p : P a) : (∃ (x : Nat), P x) := Ex.intro P a p\n" ++
+  "def exTwo (P : Nat → Nat → Prop) (a b : Nat) (p : P a b) : (∃ x y : Nat, P x y) :=\n" ++
+  "  Ex.intro (fun x => ∃ y, P x y) a (Ex.intro (fun y => P a y) b p)\n" ++
+  "def exUse (P : Nat → Prop) (R : Prop) (h : ∃ x : Nat, P x) (k : (a : Nat) → P a → R) : R :=\n" ++
+  "  Ex.elim h k\n"
 
 /-- (E-K) A natural-number type for `Kernel.wiz`'s number literals, written as kernel terms:
 `N` (the description `arg Enum2 [ret, rec ret]`), its constructors, and definitions by
@@ -3439,7 +3441,7 @@ def selfHostGroup : Group where
         selfhostAgreesHost surfaceLetUnitProgram },
     { name := "A17: `⟨…⟩` terms and patterns (a structure, a one-constructor data type, a pair, nested, `let ⟨a, b⟩`) agree with the host", run := fun _ =>
         selfhostSameNats surfaceAnonHeader surfaceAnonCases },
-    { name := "A17: `¬` and `∃` elaborate in the self-hosted frontend (the builtin rules over `Not`/`Ex`)", run := fun _ => do
+    { name := "A17: `¬` and `∃` are `lib/Logic.wiz`'s notations, and elaborate in the self-hosted frontend", run := fun _ => do
         let some out ← selfhostOutput surfaceNotExProgram | return
         let bad := (out.splitOn "\n").filter fun l => l.startsWith "error" || l.startsWith "parse error"
         unless bad.isEmpty do
@@ -3594,13 +3596,17 @@ def selfHostGroup : Group where
           ("class Two (A : Type) where\n  one : A\n  two : A\ninstance instTwoNat : Two Nat := Two.mk 1 2 3\n", false),
           ("def Nat.f (n : Nat) : Nat := n\ninstance instNat : Nat.f := instNat\n", false),
           ("class Default (A : Type) where\n  d : A\ndef get {A : Type} [Default A] : A := Default.d\ndef bad : Bool := get\n", false)] },
-    { name := "type class verdicts pinned against the Lean frontend (A10: duplicate instances, outParam)", run := fun _ =>
+    { name := "type class verdicts pinned against the Lean frontend (A10: duplicate instances)", run := fun _ =>
         selfhostVerdicts "" [
           -- (both instances are ordinary candidates in Lean; the self-hosted frontend
           -- rejects two with definitionally equal types, since it has no priorities)
-          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, false),
-          -- (an output parameter rewrites a class parameter's type; not implemented here)
-          ("class MyAdd (A B : Type) (C : outParam Type) where\n  add : A → B → C\ninstance instMyAdd : MyAdd Nat Nat Nat := MyAdd.mk Nat.add\ndef three : Nat := MyAdd.add 1 2\n", true, false)] },
+          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, false)] },
+    -- (`outParam` used to be a pinned difference too: an output parameter rewrites a class
+    -- parameter's type, and the self-hosted frontend now does it — the program below checks
+    -- `MyAdd.add 1 2` at `Nat`.)
+    { name := "`outParam` rewrites a class parameter in the self-hosted frontend too (it was a pinned difference)", run := fun _ =>
+        selfhostVerdicts "" [
+          ("class MyAdd (A B : Type) (C : outParam Type) where\n  add : A → B → C\ninstance instMyAdd : MyAdd Nat Nat Nat := MyAdd.mk Nat.add\ndef three : Nat := MyAdd.add 1 2\n", true, true)] },
     { name := "the self-hosted frontend: `++` is `Append` on String and List, as in the Lean frontend (String ++)", run := fun _ => do
         selfhostAgrees appendHeader [
           ("def s : String := \"a\" ++ \"b\"\n", true),

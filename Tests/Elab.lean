@@ -2160,6 +2160,13 @@ def selfhostCompiler : IO (Except String System.FilePath) := do
     reportEffectiveValue "compiler" "build" exe.toString "-"
     return .ok exe
 
+/-- The checkout's `lib/` as a module root for the compiled checker: it runs from a temporary
+directory, and the library root baked into it is only the *seed* search — `import Logic` (or any
+library module outside the five seeded ones) is discovered through `-I` only. -/
+def libRootArgs : IO (Array String) := do
+  let cwd ← IO.currentDir
+  pure #["-I", s!"{cwd}/lib"]
+
 /-- Check a file of commands with the whole self-hosted pipeline (compiled), and compare
 its output. -/
 def selfhostCheckFile (file expected : String) : IO Unit := do
@@ -2169,7 +2176,7 @@ def selfhostCheckFile (file expected : String) : IO Unit := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     checkEq expected out.stdout
 
@@ -2184,7 +2191,7 @@ def selfhostOutput (file : String) : IO (Option String) := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
@@ -2246,7 +2253,7 @@ def selfhostModuleOutput (files : List (String × String)) (args : Array String 
     for (name, text) in files do
       if let some parent := (dir / name).parent then IO.FS.createDirAll parent
       IO.FS.writeFile (dir / name) text
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ args, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ (← libRootArgs) ++ args, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
