@@ -1102,13 +1102,13 @@ inductive PassR where
   | err (msg : String)
 partial def resolvePass (gs : Globals) (es : ES) (fuel : Nat) (waiting : List PInst) (progress : Bool) :
     PassR := match es with
-  | .mk ms ps ls lps (.cons p rest) sn => match fuel with
+  | .mk ms ps ls lps (.cons p rest) sn pn => match fuel with
     | .zero => .err (String.append "instance search did not finish in 200 steps (a cyclic instance?): " (goalShow p))
-    | .succ f => match resolveOne gs (.mk ms ps ls lps rest sn) p with
+    | .succ f => match resolveOne gs (.mk ms ps ls lps rest sn pn) p with
       | .err m => .err m
       | .wait es' => resolvePass gs es' f (.cons p waiting) progress
       | .ok es' => resolvePass gs es' f waiting .true
-  | .mk ms ps ls lps .nil sn => .ok (.mk ms ps ls lps .nil sn) waiting progress
+  | .mk ms ps ls lps .nil sn pn => .ok (.mk ms ps ls lps .nil sn pn) waiting progress
 -- all the problems, each after the ones it creates (the step budget catches cycles), in passes:
 -- a problem that waited is retried once the others have been solved, and a pass that solved
 -- nothing is a genuine stall, reported with the message it would have had

@@ -1826,9 +1826,9 @@ def drainList (gs : Globals) : ES → Bool → List Pend → DR
       | .err _ => .err
 -- (`partial`: the recursion is on the drained state, not on a field)
 partial def drain (gs : Globals) (es : ES) : Option ES := match es with
-  | .mk ms ps ls lps ins sn => match ps with
+  | .mk ms ps ls lps ins sn pn => match ps with
     | .nil => .some es
-    | .cons _ _ => match drainList gs (.mk ms .nil ls lps ins sn) .false ps with
+    | .cons _ _ => match drainList gs (.mk ms .nil ls lps ins sn pn) .false ps with
       | .ok es' pr => match pr with
         | .true => drain gs es'
         | .false => .none
@@ -2101,9 +2101,11 @@ def checkUnitVal (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE
       | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty))))
           (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es' ty')))))
     | e => e
--- check a term already elaborated at type `ty'` against the expected `ty`
+-- check a term already elaborated at type `ty'` against the expected `ty`; a failure
+-- that mentions an unsolved metavariable is *postponed* (`unifyLater`, retried by
+-- `finishElab`), not committed to: an enclosing elaboration may still solve it
 def checkUnified (gs : Globals) (es : ES) (cx : Cx) (ty : Val) (ty' : Val) (t : Tm) : TE :=
-  match unify es cx ty' ty with
+  match unifyLater es cx ty ty' with
   | .some es2 => .ok t ty es2
   | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
       (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
@@ -2681,18 +2683,27 @@ end
 
 -- `drain` and instance resolution alternate: solving a problem can solve a postponed
 -- argument's type, and checking a postponed argument can make a problem ready
+-- the message of a postponed unification problem that the declaration did not solve
+def puniMsg (es : ES) (p : PUni) : String := match p with
+  | .mk a b cx => String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es a))))
+    (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es b))))
 partial def finishRounds (gs : Globals) (es : ES) : Nat → InstRes
   | .zero => .err "could not finish the instance problems of a command"
   | .succ k => match drain gs es with
     | .none => .err "could not elaborate a constructor argument"
-    | .some es1 => match es1 with
-      | .mk _ _ _ _ .nil _ => .ok es1
-      | _ => match resolveAll gs es1 100 with
-        | .err m => .err m
-        -- `resolveAll` never returns a wait: it retries them, and a pass with no progress is
-        -- stuck above. This branch exists so the match is total.
-        | .wait _ => .err "an instance problem was left waiting"
-        | .ok es2 => finishRounds gs es2 k
+    -- class problems first (solving one may solve a hole a postponed unification problem
+    -- waited on), then the unification problems, and again while either changes
+    | .some es1 => match resolveAll gs es1 100 with
+      | .err m => .err m
+      -- `resolveAll` never returns a wait: it retries them, and a pass with no progress is
+      -- stuck above. This branch exists so the match is total.
+      | .wait _ => .err "an instance problem was left waiting"
+      | .ok es2 => match retryPunis es2 8 with
+        | .mk es3 rest _ => match rest with
+          | .cons p _ => .err (puniMsg es3 p)
+          | .nil => match es3 with
+            | .mk _ _ _ _ .nil _ _ => .ok es3
+            | _ => finishRounds gs es3 k
 def finishElab (gs : Globals) (es : ES) : InstRes := finishRounds gs es 8
 
 -- The type's instance problems are resolved *before* the body is checked, as the host's

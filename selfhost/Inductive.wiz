@@ -777,15 +777,22 @@ inductive Pend where
 -- error messages). Resolution (`resolveInstances`) solves them before a command ends.
 inductive PInst where
   | mk (hole : Tm) (ty : Val) (cx : Cx)
+-- a postponed unification problem: two types that could not be made equal *yet* (an
+-- unsolved metavariable in either may still be solved by an enclosing elaboration, as in
+-- `Logic`'s `?m7 P a b p b =?= P a b` before the lambda's codomain is known), and the
+-- context they were posed in. Retried when the declaration's type settles (`finishElab`).
+inductive PUni where
+  | mk (a : Val) (b : Val) (cx : Cx)
 -- the elaborator's state: the term metavariables, the postponed arguments, the level
 -- metavariables (U1: their solution, `none` while unsolved), the current
--- declaration's universe parameters (`._ {u}` on it), (A10) the class problems, and
--- (D8 goals) the tactic snapshots collected while a `by` block runs
+-- declaration's universe parameters (`._ {u}` on it), (A10) the class problems,
+-- (D8 goals) the tactic snapshots collected while a `by` block runs, and the postponed
+-- unification problems
 inductive ES where
-  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry)
-def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil
+  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry) (upens : List PUni)
+def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil .nil
 def ES.get (es : ES) (i : Nat) : MetaInfo := match es with
-  | .mk ms _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
+  | .mk ms _ _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
 -- an implicit type argument's sort constraint (see `MetaInfo`)
 def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
   | .mk _ _ sc _ => sc
@@ -793,38 +800,45 @@ def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
 def metaTy (es : ES) (i : Nat) : Option Tm := match ES.get es i with
   | .mk _ _ _ ty => ty
 def ES.pend (es : ES) (p : Pend) : ES := match es with
-  | .mk ms ps ls lps ins sn => .mk ms (.cons p ps) ls lps ins sn
+  | .mk ms ps ls lps ins sn pn => .mk ms (.cons p ps) ls lps ins sn pn
 -- (A10) a new class problem
 def ES.pinst (es : ES) (p : PInst) : ES := match es with
-  | .mk ms ps ls lps ins sn => .mk ms ps ls lps (.cons p ins) sn
+  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps (.cons p ins) sn pn
 def ES.insts : ES → List PInst
-  | .mk _ _ _ _ ins _ => ins
+  | .mk _ _ _ _ ins _ _ => ins
 def ES.noInst : ES → ES
-  | .mk ms ps ls lps _ sn => .mk ms ps ls lps .nil sn
+  | .mk ms ps ls lps _ sn pn => .mk ms ps ls lps .nil sn pn
+-- a postponed unification problem, and the table's accessors
+def ES.puni (es : ES) (p : PUni) : ES := match es with
+  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps ins sn (.cons p pn)
+def ES.punis : ES → List PUni
+  | .mk _ _ _ _ _ _ pn => pn
+def ES.setPunis (es : ES) (pn : List PUni) : ES := match es with
+  | .mk ms ps ls lps ins sn _ => .mk ms ps ls lps ins sn pn
 -- (D8 goals) the tactic snapshots a `by` block recorded
 def ES.snaps : ES → List LspEntry
-  | .mk _ _ _ _ _ sn => sn
+  | .mk _ _ _ _ _ sn _ => sn
 def ES.addSnap (es : ES) (e : LspEntry) : ES := match es with
-  | .mk ms ps ls lps ins sn => .mk ms ps ls lps ins (.cons e sn)
+  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps ins (.cons e sn) pn
 -- a level metavariable's solution (`none` while unsolved)
 def ES.getLvl (es : ES) (i : Nat) : Option Lvl := match es with
-  | .mk _ _ ls _ _ _ => Array.getD ls i .none
+  | .mk _ _ ls _ _ _ _ => Array.getD ls i .none
 def ES.setLvl (es : ES) (i : Nat) (l : Lvl) : ES := match es with
-  | .mk ms ps ls lps ins sn => .mk ms ps (Array.set ls i (.some l)) lps ins sn
+  | .mk ms ps ls lps ins sn pn => .mk ms ps (Array.set ls i (.some l)) lps ins sn pn
 -- solving a level metavariable (a later `zonk` puts its solution in)
 def ES.solveLvl (es : ES) (i : Nat) (l : Lvl) : ES := ES.setLvl es i l
 -- the universe parameters of the declaration being elaborated (`.{u, v}`)
 def ES.params (es : ES) : List String := match es with
-  | .mk _ _ _ lps _ _ => lps
+  | .mk _ _ _ lps _ _ _ => lps
 def ES.withParams (es : ES) (ps : List String) : ES := match es with
-  | .mk ms pend ls _ ins sn => .mk ms pend ls ps ins sn
+  | .mk ms pend ls _ ins sn pn => .mk ms pend ls ps ins sn pn
 -- a fresh level metavariable
 inductive LvlR where
   | mk (l : Lvl) (es : ES)
 def newLvl (es : ES) : LvlR := match es with
-  | .mk ms ps ls lps ins sn =>
+  | .mk ms ps ls lps ins sn pn =>
     let id := Array.size ls;
-    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn)
+    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn pn)
 -- `n` fresh level metavariables
 inductive LvlsR where
   | mk (ls : List Lvl) (es : ES)
@@ -917,11 +931,11 @@ def teleOf : List (Unit → Tm) → Tms → Tms
 inductive MetaR where
   | mk (t : Tm) (es : ES)
 def newMetaS (es : ES) (cx : Cx) (A : Val) (sc : Option Lvl) : MetaR := match es with
-  | .mk ms ps ls lps ins sn =>
+  | .mk ms ps ls lps ins sn pn =>
     let d := Cx.lvl cx;
     let id := Array.size ms;
     let ty := piTele (teleOf (Cx.tele cx) .tnil) (quote d A);
-    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn)
+    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn pn)
 def newMeta (es : ES) (cx : Cx) (A : Val) : MetaR := newMetaS es cx A .none
 
 -- a spine's arguments, first first (`none` if it isn't only applications)
@@ -1076,11 +1090,11 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
           | .some A => match lowerTm (kj - k) 0 A with
             | .some Ak => match piPrefix k ty Ak with
               | .some nty => match es with
-                | .mk ms ps ls lps ins sn =>
+                | .mk ms ps ls lps ins sn pn =>
                   let id := Array.size ms;
                   let fresh : Tm := .axiomC (metaName id) nty;
                   let ms1 := Array.push ms (.mk k .none .none (.some nty));
-                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn)
+                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn pn)
                     (appsL fresh (takeL k (spineArgsTm t .nil)))
               | .none => .mk es t
             | .none => .mk es t
@@ -1485,10 +1499,10 @@ def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit
       | .ok body => match mentions i body with
         | .true => .none
         | .false => match es1 with
-          | .mk ms ps ls lps ins sn =>
+          | .mk ms ps ls lps ins sn pn =>
             let sc := metaSconstr es1 i;
             let mt := metaTy es1 i;
-            let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn;
+            let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
             -- (an implicit type argument's sort: the solution must be in it, which solves
             -- the universe level it mentions)
             match sc with
@@ -1742,6 +1756,48 @@ def unifyArgs (es : ES) (cx : Cx) : List Val → List Val → Option ES
     | .none => .none
   | _, _ => .none
 end
+
+-- does a term mention an unsolved metavariable?
+def anyKid (f : Tm → Bool) : List (Nat × Tm) → Bool
+  | .nil => .false
+  | .cons (_, c) rest => match f c with
+    | .true => .true
+    | .false => anyKid f rest
+partial def hasUnsolvTm (es : ES) (t : Tm) : Bool := match t with
+  | .axiomC n _ => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk _ .none _ _ => .true
+      | _ => anyKid (hasUnsolvTm es) (tmKidsI t)
+    | .none => anyKid (hasUnsolvTm es) (tmKidsI t)
+  | t' => anyKid (hasUnsolvTm es) (tmKidsI t')
+def hasUnsolvVal (es : ES) (d : Nat) (v : Val) : Bool := hasUnsolvTm es (quoteM .false .false d v)
+-- unify, or postpone: a failure that met an unsolved metavariable may be decided by the
+-- elaboration still to come (`Logic`'s `?m7 P a b p b =?= P a b`, committed before an
+-- enclosing lambda's codomain is known). A failure with no hole in sight is final.
+def unifyLater (es : ES) (cx : Cx) (a b : Val) : Option ES :=
+  match unify es cx a b with
+  | .some es1 => .some es1
+  | .none => match Bool.or (hasUnsolvVal es (Cx.lvl cx) a) (hasUnsolvVal es (Cx.lvl cx) b) with
+    | .true => .some (ES.puni es (.mk a b cx))
+    | .false => .none
+inductive PPRes where
+  | mk (es : ES) (rest : List PUni) (prog : Bool)
+-- one pass over the table, retrying each problem with what the state learnt since
+def retryPuniPass (es : ES) : List PUni → List PUni → Bool → PPRes
+  | .nil, acc, prog => .mk es (List.reverseOf acc .nil) prog
+  | .cons p rest, acc, prog => match p with
+    | .mk a b cx => match unify es cx a b with
+      | .some es1 => retryPuniPass es1 rest acc .true
+      | .none => retryPuniPass es rest (.cons p acc) prog
+-- retry until a pass makes no progress: the remaining problems are stuck
+partial def retryPunis (es : ES) : Nat → PPRes
+  | .zero => .mk es (ES.punis es) .false
+  | .succ n => match retryPuniPass es (ES.punis es) .nil .false with
+    | .mk es1 rest prog => match rest with
+      | .nil => .mk es1 .nil .true
+      | _ => match prog with
+        | .true => retryPunis (ES.setPunis es1 rest) n
+        | .false => .mk es1 rest .false
 
 -- put the solutions into a term (at depth `d`): `none` if a metavariable is unsolved
 inductive MH where
