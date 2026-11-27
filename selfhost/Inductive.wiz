@@ -765,9 +765,10 @@ def codAt (cx : Cx) (env : Env) (cod : Tm) (a : Tm) : Val := match usesVar 0 cod
 -- the metavariables: the depth each was made at, its solution (a term at that depth),
 -- and, for an implicit argument that is a type (`{A : Type u}`), the sort its solution
 -- must be in (`noteImplicitType` in `Elab/Term.lean`: the level constraint that solves
--- `?u` once the argument is known, as in `id 5`)
+-- `?u` once the argument is known, as in `id 5`), and the hole's type (recorded for a
+-- type check of a guess; the check itself cannot run in this frontend, see the note)
 inductive MetaInfo where
-  | mk (depth : Nat) (sol : Option Tm) (sconstr : Option Lvl)
+  | mk (depth : Nat) (sol : Option Tm) (sconstr : Option Lvl) (ty : Option Tm)
 -- a postponed argument: its syntax, type and context, and the metavariable standing for it
 inductive Pend where
   | mk (s : Syntax) (dom : Val) (m : Tm) (cx : Cx)
@@ -784,10 +785,13 @@ inductive ES where
   | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry)
 def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil
 def ES.get (es : ES) (i : Nat) : MetaInfo := match es with
-  | .mk ms _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none)
+  | .mk ms _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
 -- an implicit type argument's sort constraint (see `MetaInfo`)
 def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
-  | .mk _ _ sc => sc
+  | .mk _ _ sc _ => sc
+-- the hole's type (a `Π` over its context telescope, then the type of its result)
+def metaTy (es : ES) (i : Nat) : Option Tm := match ES.get es i with
+  | .mk _ _ _ ty => ty
 def ES.pend (es : ES) (p : Pend) : ES := match es with
   | .mk ms ps ls lps ins sn => .mk ms (.cons p ps) ls lps ins sn
 -- (A10) a new class problem
@@ -917,7 +921,7 @@ def newMetaS (es : ES) (cx : Cx) (A : Val) (sc : Option Lvl) : MetaR := match es
     let d := Cx.lvl cx;
     let id := Array.size ms;
     let ty := piTele (teleOf (Cx.tele cx) .tnil) (quote d A);
-    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc)) ps ls lps ins sn)
+    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn)
 def newMeta (es : ES) (cx : Cx) (A : Val) : MetaR := newMetaS es cx A .none
 
 -- a spine's arguments, first first (`none` if it isn't only applications)
@@ -939,7 +943,7 @@ def applyAll : Val → List Val → Val
 partial def force (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ => match spineArgs sp with
+      | .mk k (.some sol) _ _ => match spineArgs sp with
         | .some as => force es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
         | .none => v
       | _ => v
@@ -960,7 +964,7 @@ inductive MetaApp where
 def metaApp (es : ES) (v : Val) : MetaApp := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k .none _ => match spineArgs sp with
+      | .mk k .none _ _ => match spineArgs sp with
         | .some as => match Nat.beq (List.length as) k with
           | .true => .mk i k
           | .false => .none
@@ -1066,8 +1070,8 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
   | .axiomC n ty => match metaId n with
     | .some j => match ES.get es j with
       -- (a solved one is replaced by its solution first)
-      | .mk _ (.some _) _ => pruneTm k d es (quote d (force es (eval (freshEnv d) t)))
-      | .mk kj .none sc => match Nat.lt k kj with
+      | .mk _ (.some _) _ _ => pruneTm k d es (quote d (force es (eval (freshEnv d) t)))
+      | .mk kj .none sc _ => match Nat.lt k kj with
         | .true => match piCod kj ty with
           | .some A => match lowerTm (kj - k) 0 A with
             | .some Ak => match piPrefix k ty Ak with
@@ -1075,8 +1079,8 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
                 | .mk ms ps ls lps ins sn =>
                   let id := Array.size ms;
                   let fresh : Tm := .axiomC (metaName id) nty;
-                  let ms1 := Array.push ms (.mk k .none .none);
-                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc)) ps ls lps ins sn)
+                  let ms1 := Array.push ms (.mk k .none .none (.some nty));
+                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn)
                     (appsL fresh (takeL k (spineArgsTm t .nil)))
               | .none => .mk es t
             | .none => .mk es t
@@ -1094,39 +1098,426 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
     | .lam b => match pruneTm k (d + 1) es b with
       | .mk es1 b' => .mk es1 (.lam b')
     | t' => .mk es t'
--- solve the unsolved metavariable `i` (applied to its `k` context variables) with `tm0`, a
--- term at the depth of `cx`; `tv` is its value, needed only for an implicit type
--- argument's sort. (#422) A postponed argument's elaborated term is taken as it is
+-- **Inverting a spine** (`invert` in `Elab/Unify.lean`). `?m sp` is a *pattern* when every
+-- argument after the hole's own context (its first `arity` entries) is a local variable,
+-- bare or projected with `down`; then the spine gives a partial renaming into the
+-- solution's context: the argument at position `p` is variable `p` there, a `down x`
+-- argument goes to `downs` (so a solution that mentions `x` must be `down`/`up` of it), and
+-- a repeated *argument* is pruned (erased from the renaming, so a solution that would need
+-- it fails the scope check rather than picking one occurrence). Anything else is outside
+-- the pattern fragment: the distinguishable failure the first-order approximation needs.
+inductive PRen where
+  | mk (dom : Nat) (ren : List (Nat × Nat)) (downs : List (Nat × Nat))
+  | none
+def renLook : List (Nat × Nat) → Nat → Option Nat
+  | .nil, _ => .none
+  | .cons y rest, x => match Nat.beq y.1 x with
+    | .true => .some y.2
+    | .false => renLook rest x
+def renDel : List (Nat × Nat) → Nat → List (Nat × Nat)
+  | .nil, _ => .nil
+  | .cons y rest, x => match Nat.beq y.1 x with
+    | .true => renDel rest x
+    | .false => .cons y (renDel rest x)
+-- the last binding for `x` wins (a variable seen twice in a spine maps to the later entry,
+-- which `invert` then erases at the end for a repeated one)
+def renSet (xs : List (Nat × Nat)) (x y : Nat) : List (Nat × Nat) := .cons (x, y) (renDel xs x)
+def renDelAll : List (Nat × Nat) → List Nat → List (Nat × Nat)
+  | xs, .nil => xs
+  | xs, .cons x rest => renDelAll (renDel xs x) rest
+def listMem : Nat → List Nat → Bool
+  | _, .nil => .false
+  | x, .cons y rest => match Nat.beq x y with
+    | .true => .true
+    | .false => listMem x rest
+-- the argument at a spine position: a local variable (bare, or `down x`), or outside the
+-- pattern fragment. A `let`-bound variable is glued to itself, so it is a variable too.
+inductive VK where
+  | vkVar (lvl : Nat)
+  | vkDown (lvl : Nat)
+  | vkOther
+-- the head of a metavariable application, solved metavariables unfolded (a solved one is
+-- the value it stands for: `forceHead` in `Match.wiz`, whose `hconst` arm would unfold a
+-- definition — a `let`-bound variable must stay a variable here)
+partial def forceSolved (es : ES) (v : Val) : Val := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk k (.some sol) _ _ => match spineArgs sp with
+        | .some as => forceSolved es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
+        | .none => v
+      | _ => v
+    | .none => v
+  | _ => v
+def varKind (v : Val) : VK := match v with
+  | .vne (.hvar x) .snil => .vkVar x
+  | .vne (.hvar x) (.sdown .snil) => .vkDown x
+  | .vglued (.hvar x) .snil _ => .vkVar x
+  | .vglued (.hvar x) (.sdown .snil) _ => .vkDown x
+  | _ => .vkOther
+inductive InvR where
+  | ok (dom : Nat) (ren : List (Nat × Nat)) (downs : List (Nat × Nat)) (rep : List Nat)
+  | none
+-- `i` the argument's position, `dom` the position in the solution's context (equal to `i`
+-- when every entry is an argument), `seen`/`rep` the argument variables and the repeated
+-- ones. Every entry it is given must be a local variable: a *pattern* solve hands it the
+-- whole spine, the first-order approximation the entries up to its pivot (the rest are not
+-- part of the solution's context: they are applied to the guessed head afterwards).
+def invertGo (es : ES) (arity : Nat) : Nat → Nat → List (Nat × Nat) → List (Nat × Nat) → List Nat → List Nat → List Val → InvR
+  | i, dom, ren, downs, seen, rep, .nil => .ok dom ren downs rep
+  | i, dom, ren, downs, seen, rep, .cons a rest =>
+    let isCtx := Nat.lt i arity;
+    match varKind (forceSolved es a) with
+    | .vkOther => .none
+    | .vkVar x =>
+      let seen1 := match isCtx with
+        | .true => seen
+        | .false => match listMem x seen with
+          | .true => seen
+          | .false => List.cons x seen;
+      let rep1 := match isCtx with
+        | .true => rep
+        | .false => match listMem x seen with
+          | .true => List.cons x rep
+          | .false => rep;
+      let downs1 := match isCtx with
+        | .true => downs
+        | .false => match listMem x seen with
+          | .true => downs
+          | .false => renDel downs x;
+      invertGo es arity (i + 1) (dom + 1) (renSet ren x dom) downs1 seen1 rep1 rest
+    | .vkDown x =>
+      let seen1 := match isCtx with
+        | .true => seen
+        | .false => match listMem x seen with
+          | .true => seen
+          | .false => List.cons x seen;
+      let rep1 := match isCtx with
+        | .true => rep
+        | .false => match listMem x seen with
+          | .true => List.cons x rep
+          | .false => rep;
+      let ren1 := match isCtx with
+        | .true => ren
+        | .false => match listMem x seen with
+          | .true => ren
+          | .false => renDel ren x;
+      invertGo es arity (i + 1) (dom + 1) ren1 (renSet downs x dom) seen1 rep1 rest
+def invertSpine (es : ES) (arity : Nat) (sp : List Val) : PRen := match invertGo es arity 0 0 .nil .nil .nil .nil sp with
+  | .none => .none
+  | .ok dom ren downs rep => .mk dom (renDelAll ren rep) (renDelAll downs rep)
+-- go under a binder: the new variable is at level `src`, the innermost position of the
+-- renamed term (host: `PRen.lift`)
+def renLift (r : PRen) (src : Nat) : PRen := match r with
+  | .mk dom ren downs => .mk (dom + 1) (renSet ren src dom) downs
+  | .none => .none
+inductive RenR where
+  | ok (t : Tm)
+  | none
+-- the leaf forms: a constant's (closed) value is kept, a metavariable occurrence is the
+-- occurs check
+def renameLeaf (m : Nat) : Tm → RenR
+  | .const n ps ls v ty => .ok (.const n ps ls v ty)
+  | .axiomC n ty => match metaId n with
+    | .some j => match Nat.beq j m with
+      | .true => .none
+      | .false => .ok (.axiomC n ty)
+    | .none => .ok (.axiomC n ty)
+  | .univ n => .ok (.univ n)
+  | .prop => .ok .prop
+  | .sortL l => .ok (.sortL l)
+  | .unit l => .ok (.unit l)
+  | .star => .ok .star
+  | .empty l => .ok (.empty l)
+  | .ptrue => .ok .ptrue
+  | .pfalse => .ok .pfalse
+  | .enum k => .ok (.enum k)
+  | .tag k i => .ok (.tag k i)
+  | .qty => .ok .qty
+  | .qlit q => .ok (.qlit q)
+  | .size => .ok .size
+  | .szInf => .ok .szInf
+  | _ => .none
+-- **Renaming a term into the solution's context** (`rename` in `Elab/Unify.lean`): the
+-- term is at the depth of `cx` (`base`), `bnd` binders have been crossed, `m` is the
+-- metavariable being solved (an occurs check: its own application would make the type
+-- infinite), and a variable not in the renaming escapes the hole's scope. A `down x` is
+-- the parameter `y`; a bare `x` seen `down` is `up y`. (As `lowerTm` before it, the forms
+-- the solutions take: a `match` expression or an elimination is not renamed.)
+partial def renameTm (m base : Nat) (r : PRen) (bnd : Nat) (t : Tm) : RenR := match r with
+  | .none => .none
+  | .mk dom ren downs => match t with
+    | .var i => match Nat.lt i bnd with
+      | .true => .ok (.var i)
+      | .false => match renLook ren (base + bnd - i - 1) with
+        | .some l => .ok (.var (dom - l - 1))
+        | .none => match renLook downs (base + bnd - i - 1) with
+          | .some l => .ok (.up (.var (dom - l - 1)))
+          | .none => .none
+    | .down t0 => match t0 with
+      | .var i => match Nat.lt i bnd with
+        | .true => .ok (.down (.var i))
+        | .false => match renLook downs (base + bnd - i - 1) with
+          | .some l => .ok (.var (dom - l - 1))
+          | .none => match renLook ren (base + bnd - i - 1) with
+            | .some l => .ok (.down (.var (dom - l - 1)))
+            | .none => .none
+      | _ => match renameTm m base r bnd t0 with
+        | .ok t0' => .ok (.down t0')
+        | .none => .none
+    | .app f a => match renameTm m base r bnd f with
+      | .none => .none
+      | .ok f' => match renameTm m base r bnd a with
+        | .none => .none
+        | .ok a' => .ok (.app f' a')
+    | .lam b => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+      | .none => .none
+      | .ok b' => .ok (.lam b')
+    | .pi q i j a b => match renameTm m base r bnd a with
+      | .none => .none
+      | .ok a' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+        | .none => .none
+        | .ok b' => .ok (.pi q i j a' b')
+    | .sigma q i j a b => match renameTm m base r bnd a with
+      | .none => .none
+      | .ok a' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+        | .none => .none
+        | .ok b' => .ok (.sigma q i j a' b')
+    | .sigmaQ q i j a b => match renameTm m base r bnd q with
+      | .none => .none
+      | .ok q' => match renameTm m base r bnd a with
+        | .none => .none
+        | .ok a' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+          | .none => .none
+          | .ok b' => .ok (.sigmaQ q' i j a' b')
+    | .letE ty v b => match renameTm m base r bnd ty with
+      | .none => .none
+      | .ok ty' => match renameTm m base r bnd v with
+        | .none => .none
+        | .ok v' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+          | .none => .none
+          | .ok b' => .ok (.letE ty' v' b')
+    | .letq q ty v b => match renameTm m base r bnd ty with
+      | .none => .none
+      | .ok ty' => match renameTm m base r bnd v with
+        | .none => .none
+        | .ok v' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) b with
+          | .none => .none
+          | .ok b' => .ok (.letq q ty' v' b')
+    | .ann x ty => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => match renameTm m base r bnd ty with
+        | .none => .none
+        | .ok ty' => .ok (.ann x' ty')
+    | .pair a b => match renameTm m base r bnd a with
+      | .none => .none
+      | .ok a' => match renameTm m base r bnd b with
+        | .none => .none
+        | .ok b' => .ok (.pair a' b')
+    | .fst x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.fst x')
+    | .snd x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.snd x')
+    | .con x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.con x')
+    | .exfalso mo x => match renameTm m base r bnd mo with
+      | .none => .none
+      | .ok mo' => match renameTm m base r bnd x with
+        | .none => .none
+        | .ok x' => .ok (.exfalso mo' x')
+    | .letUnit u b => match renameTm m base r bnd u with
+      | .none => .none
+      | .ok u' => match renameTm m base r bnd b with
+        | .none => .none
+        | .ok b' => .ok (.letUnit u' b')
+    | .split q sc mo b => match renameTm m base r bnd sc with
+      | .none => .none
+      | .ok sc' => match renameTm m base (renLift r (base + bnd)) (bnd + 1) mo with
+        | .none => .none
+        | .ok mo' => match renameTm m base (renLift (renLift r (base + bnd)) (base + bnd + 1)) (bnd + 2) b with
+          | .none => .none
+          | .ok b' => .ok (.split q sc' mo' b')
+    | .prf l x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.prf l x')
+    | .natFn op nb d => match renameTm m base r bnd d with
+      | .none => .none
+      | .ok d' => .ok (.natFn op nb d')
+    | .szSuc s => match renameTm m base r bnd s with
+      | .none => .none
+      | .ok s' => .ok (.szSuc s')
+    | .sizeLt s => match renameTm m base r bnd s with
+      | .none => .none
+      | .ok s' => .ok (.sizeLt s')
+    | .dret i => match renameTm m base r bnd i with
+      | .none => .none
+      | .ok i' => .ok (.dret i')
+    | .darg q S D => match renameTm m base r bnd q with
+      | .none => .none
+      | .ok q' => match renameTm m base r bnd S with
+        | .none => .none
+        | .ok S' => match renameTm m base r bnd D with
+          | .none => .none
+          | .ok D' => .ok (.darg q' S' D')
+    | .drec q j D => match renameTm m base r bnd q with
+      | .none => .none
+      | .ok q' => match renameTm m base r bnd j with
+        | .none => .none
+        | .ok j' => match renameTm m base r bnd D with
+          | .none => .none
+          | .ok D' => .ok (.drec q' j' D')
+    | .dhrec q H j D => match renameTm m base r bnd q with
+      | .none => .none
+      | .ok q' => match renameTm m base r bnd H with
+        | .none => .none
+        | .ok H' => match renameTm m base r bnd j with
+          | .none => .none
+          | .ok j' => match renameTm m base r bnd D with
+            | .none => .none
+            | .ok D' => .ok (.dhrec q' H' j' D')
+    | .descr l I => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => .ok (.descr l I')
+    | .mu l I D i => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => match renameTm m base r bnd D with
+        | .none => .none
+        | .ok D' => match renameTm m base r bnd i with
+          | .none => .none
+          | .ok i' => .ok (.mu l I' D' i')
+    | .mus l I D i sz => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => match renameTm m base r bnd D with
+        | .none => .none
+        | .ok D' => match renameTm m base r bnd i with
+          | .none => .none
+          | .ok i' => match renameTm m base r bnd sz with
+            | .none => .none
+            | .ok sz' => .ok (.mus l I' D' i' sz')
+    | .nu l I D i sz => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => match renameTm m base r bnd D with
+        | .none => .none
+        | .ok D' => match renameTm m base r bnd i with
+          | .none => .none
+          | .ok i' => match renameTm m base r bnd sz with
+            | .none => .none
+            | .ok sz' => .ok (.nu l I' D' i' sz')
+    | .out x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.out x')
+    | .cocon x => match renameTm m base r bnd x with
+      | .none => .none
+      | .ok x' => .ok (.cocon x')
+    | .ulift k l A => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => .ok (.ulift k l A')
+    | .up a => match renameTm m base r bnd a with
+      | .none => .none
+      | .ok a' => .ok (.up a')
+    | .eq A a b => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => match renameTm m base r bnd a with
+        | .none => .none
+        | .ok a' => match renameTm m base r bnd b with
+          | .none => .none
+          | .ok b' => .ok (.eq A' a' b')
+    | .eqTy A B => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => match renameTm m base r bnd B with
+        | .none => .none
+        | .ok B' => .ok (.eqTy A' B')
+    | .eqRefl A a => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => match renameTm m base r bnd a with
+        | .none => .none
+        | .ok a' => .ok (.eqRefl A' a')
+    | .tyRefl X => match renameTm m base r bnd X with
+      | .none => .none
+      | .ok X' => .ok (.tyRefl X')
+    | .coe A B e t => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => match renameTm m base r bnd B with
+        | .none => .none
+        | .ok B' => match renameTm m base r bnd e with
+          | .none => .none
+          | .ok e' => match renameTm m base r bnd t with
+            | .none => .none
+            | .ok t' => .ok (.coe A' B' e' t')
+    | .subst A a P p b e => match renameTm m base r bnd A with
+      | .none => .none
+      | .ok A' => match renameTm m base r bnd a with
+        | .none => .none
+        | .ok a' => match renameTm m base r bnd P with
+          | .none => .none
+          | .ok P' => match renameTm m base r bnd p with
+            | .none => .none
+            | .ok p' => match renameTm m base r bnd b with
+              | .none => .none
+              | .ok b' => match renameTm m base r bnd e with
+                | .none => .none
+                | .ok e' => .ok (.subst A' a' P' p' b' e')
+    | _ => renameLeaf m t
+-- a list of terms evaluated in `env`
+def evalList (env : Env) : List Tm → List Val
+  | .nil => .nil
+  | .cons t rest => .cons (eval env t) (evalList env rest)
+-- solve the unsolved metavariable `i` (at depth `k`, applied to `sp`: its context and then
+-- its arguments) with `tm0`, a term at the depth of `cx`; `tv` is its value, needed only
+-- for an implicit type argument's sort. The spine is inverted into a renaming and the term
+-- is renamed into the hole's context (`renameTm`); the arguments after the context become
+-- binders of the solution, so `?m Γ x` is `fun x => …` and `force`'s substitution of the
+-- context applies it. (#422) A postponed argument's elaborated term is taken as it is
 -- (`postSolve`), not evaluated and read back: that would run a `match` on a closed
 -- scrutinee while compiling, and put its result in the program.
-def solveTm (es0 : ES) (cx : Cx) (i k : Nat) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
+def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
   let d := Cx.lvl cx;
-  let pr := match lowerTm (d - k) 0 tm0 with
-    | .some _ => Pruned.mk es0 tm0
-    | .none => pruneTm k d es0 tm0;
   match pr with
-  | .mk es tm =>
-  match mentions i tm with
-  | .true => .none
-  -- (at the metavariable's own depth nothing is lowered: any term will do, like a
-  -- postponed `match` argument's: stage 20a)
-  | .false => match (match Nat.beq d k with
-      | .true => Option.some tm
-      | .false => lowerTm (d - k) 0 tm) with
-    | .some sol => match es with
-      | .mk ms ps ls lps ins sn =>
-        let sc := metaSconstr es i;
-        let es1 : ES := .mk (Array.set ms i (.mk k (.some sol) sc)) ps ls lps ins sn;
-        -- (an implicit type argument's sort: the solution must be in it, which solves
-        -- the universe level it mentions)
-        match sc with
-        | .none => .some es1
-        | .some l => match sortOf (Cx.c cx) (tv ()) with
-          | .none => .none
-          | .some sl => unifyLevel es1 sl l
-    | .none => .none
+  | .none => .none
+  | .mk dom ren downs =>
+    -- (a metavariable that lives deeper than the solution's context is pruned first:
+    -- stage 20a)
+    match pruneTm dom d es0 tm0 with
+    | .mk es1 tm1 => match renameTm i d (.mk dom ren downs) 0 tm1 with
+      | .none => .none
+      | .ok body => match mentions i body with
+        | .true => .none
+        | .false => match es1 with
+          | .mk ms ps ls lps ins sn =>
+            let sc := metaSconstr es1 i;
+            let mt := metaTy es1 i;
+            let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn;
+            -- (an implicit type argument's sort: the solution must be in it, which solves
+            -- the universe level it mentions)
+            match sc with
+            | .none => .some es2
+            | .some l => match sortOf (Cx.c cx) (tv ()) with
+              | .none => .none
+              | .some sl => unifyLevel es2 sl l
+-- a spine that is a pattern solved with a value: the whole spine is inverted (every
+-- argument a distinct variable)
+def solveSpine (es0 : ES) (cx : Cx) (i k : Nat) (sp : List Val) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
+  solveWith es0 cx i k (invertSpine es0 k sp) tm0 tv
 -- the same with a value `t`, read back first
-def solve (es0 : ES) (cx : Cx) (i k : Nat) (t : Val) : Option ES := solveTm es0 cx i k (quote (Cx.lvl cx) t) (fun _ => t)
+def solve (es0 : ES) (cx : Cx) (i k : Nat) (sp : List Val) (t : Val) : Option ES :=
+  solveSpine es0 cx i k sp (quote (Cx.lvl cx) t) (fun _ => t)
+-- a possible solution at the metavariable's own depth: its context is a prefix of `cx`
+-- (a postponed argument's elaborated term, `postSolve`)
+def solveTm (es0 : ES) (cx : Cx) (i k : Nat) (spm : List Tm) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
+  let env := TCtx.env (Cx.c cx);
+  solveSpine es0 cx i k (evalList env spm) tm0 tv
+-- the pivot of a flex-flex problem: the longest prefix of distinct bound variables (the
+-- arguments after it are compared pairwise, the holes over the ones before it)
+def varPivotGo (es : ES) : List Nat → List Val → Nat
+  | _, .nil => 0
+  | seen, .cons a rest => match varKind (forceSolved es a) with
+    | .vkVar x => match listMem x seen with
+      | .true => 0
+      | .false => 1 + varPivotGo es (List.cons x seen) rest
+    | _ => 0
+def varPivot (es : ES) (sp : List Val) : Nat := varPivotGo es .nil sp
 -- the head of an application as a value on its own (`IO` in `IO Unit`): a function, so a
 -- metavariable applied to arguments can be solved with it
 def headVal : Head → Val
@@ -1141,53 +1532,121 @@ def rigidHead (v : Val) : Option (Head × List Val) := match v with
     | .some as => .some (h, as)
     | .none => .none
   | _ => .none
--- a metavariable applied to more arguments than its context: the extra arguments
-def metaExtra (es : ES) (v : Val) : Option (Nat × Nat × List Val) := match v with
+-- a spine from a list of arguments (the last one outermost, as `?m a b` applies `b` last)
+def spineOf (acc : Spine) : List Val → Spine
+  | .nil => acc
+  | .cons a rest => spineOf (.sapp acc a) rest
+-- an unsolved metavariable applied to at least its own context: its number, its depth, and
+-- the whole spine (context first, then the arguments it is applied to)
+inductive Flex where
+  | flex (i k : Nat) (sp : List Val)
+  | none
+def flexOf (es : ES) (v : Val) : Flex := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k .none _ => match spineArgs sp with
-        | .some as => match Nat.lt k (List.length as) with
-          | .true => .some (i, k, dropL k as)
+      | .mk k .none _ _ => match spineArgs sp with
+        | .some as => match Nat.le k (List.length as) with
+          | .true => .flex i k as
           | .false => .none
         | .none => .none
       | _ => .none
     | .none => .none
   | _ => .none
+-- a metavariable applied to a spine, as a value (for a flex-flex problem)
+def metaVal (es : ES) (i : Nat) (sp : List Val) : Val := match metaTy es i with
+  | .some ty => .vne (.haxiom (metaName i) ty) (spineOf .snil sp)
+  | .none => .vne (.haxiom (metaName i) .star) (spineOf .snil sp)
 mutual
+-- two stuck heads, their components unified (`unifyHead` in `Elab/Unify.lean`): an
+-- equation's sides and type, a type equation's, a cast's. `convHead`'s comparison is the
+-- kernel's view (metavariables rigid), so `Eq ?A ?a ?b =?= Eq A a b` (a transport's motive)
+-- was a rigid mismatch; the host unifies the components. A component comparison that fails
+-- falls back to `convHead` (components can be convertible without being unifiable).
+def unifyHeadsGo (es : ES) (cx : Cx) (h h' : Head) : Option ES := match h, h' with
+  | .heq A a b, .heq A' a' b' => match unify es cx A A' with
+    | .none => .none
+    | .some es1 => match unify es1 cx a a' with
+      | .none => .none
+      | .some es2 => unify es2 cx b b'
+  | .heqTy A B, .heqTy A' B' => match unify es cx A A' with
+    | .none => .none
+    | .some es1 => unify es1 cx B B'
+  | .hcast A B e t, .hcast A' B' e' t' => match unify es cx A A' with
+    | .none => .none
+    | .some es1 => match unify es1 cx B B' with
+      | .none => .none
+      | .some es2 => match unify es2 cx t t' with
+        | .none => .none
+        | .some es3 => unify es3 cx e e'
+  | a, b => unifyHead es (Cx.c cx) a b
+def unifyHeads (es : ES) (cx : Cx) (h h' : Head) : Option ES :=
+  match unifyHeadsGo es cx h h' with
+  | .some es1 => .some es1
+  | .none => match convHead (Cx.c cx) h h' with
+    | .true => .some es
+    | .false => .none
+-- the approximation (the pre-port rule, unchanged in behaviour): `?m Γ a… =?= rigid`, so
+-- `?m` is solved with the rigid side's *head* at its context, and its extra arguments are
+-- compared with all of the rigid side's arguments, pairwise.
+def approximateOld (es : ES) (cx : Cx) (i k : Nat) (sp : List Val) (rigid : Val) : Option ES :=
+  match rigidHead rigid with
+  | .none => .none
+  | .some (h, xs) => match Nat.beq (List.length sp - k) (List.length xs) with
+    | .false => .none
+    | .true =>
+      let head := headVal h;
+      match solveSpine es cx i k (takeL k sp) (quote (Cx.lvl cx) head) (fun _ => head) with
+      | .none => .none
+      | .some es1 => unifyArgs es1 cx xs (dropL k sp)
+-- flex-flex, neither side a pattern: the arguments after the pivot are compared pairwise,
+-- and then the holes over their prefixes (which may solve either one). As the host's last
+-- resort, not the first rule.
+def flexFlex (es : ES) (cx : Cx) (i k : Nat) (sp : List Val) (j k2 : Nat) (sp2 : List Val) : Option ES :=
+  let kp := varPivot es sp;
+  let kp2 := varPivot es sp2;
+  let rest := dropL kp sp;
+  let rest2 := dropL kp2 sp2;
+  match Bool.and (Nat.lt 0 (List.length rest)) (Nat.beq (List.length rest) (List.length rest2)) with
+  | .false => .none
+  | .true => match unifyArgs es cx rest rest2 with
+    | .none => .none
+    | .some es1 => unify es1 cx (metaVal es1 i (takeL kp sp)) (metaVal es1 j (takeL kp2 sp2))
 -- unify two values (types, mostly) at depth `cx`, solving metavariables
 def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
   let a' := force es a;
   let b' := force es b;
-  match metaApp es a' with
-  | .mk i k => match metaApp es b' with
-    | .mk j _ => match Nat.beq i j with
-      | .true => .some es
-      | .false => solve es cx i k b'
-    | .none => solve es cx i k b'
-  | .none => match metaApp es b' with
-    | .mk j k => solve es cx j k a'
-    | .none => match metaExtra es a' with
-      -- `?m ctx… a… =?= b`: `?m` is a function of the extra arguments; solve it with `b`'s
-      -- head and unify the arguments pairwise (`Monad.bind e f` needs `m A =?= IO Unit`)
-      | .some (i, k, xs) => match rigidHead b with
-        | .some (bh, ys) => match Nat.beq (List.length xs) (List.length ys) with
-          | .true => match solve es cx i k (headVal bh) with
-            | .some es1 => unifyArgs es1 cx xs ys
-            | .none => unifyW es cx a' b'
-          | .false => unifyW es cx a' b'
+  match flexOf es a' with
+  | .flex i k sp => match flexOf es b' with
+    | .flex j k2 sp2 => match Nat.beq i j with
+      -- (the same hole on both sides: its arguments, pairwise)
+      | .true => unifySpine es cx (spineOf .snil sp) (spineOf .snil sp2)
+      | .false =>
+        -- (one side may be the pattern the other is not: try both orientations, the
+        -- immutable state making the undo free)
+        match solve es cx i k sp b' with
+        | .some es1 => .some es1
+        | .none => match solve es cx j k2 sp2 a' with
+          | .some es1 => .some es1
+          | .none => flexFlex es cx i k sp j k2 sp2
+    | .none => match Nat.beq k (List.length sp) with
+      -- (a pattern: the spine is exactly the hole's own context)
+      | .true => solve es cx i k sp b'
+      -- (arguments: the approximation, on the value *as written* — a definition's head is
+      -- still `IO`, not its unfolding, which is what makes `?m ?A =?= IO Unit` guess
+      -- `?m := IO`)
+      | .false => match approximateOld es cx i k sp b with
+        | .some es1 => .some es1
         | .none => unifyW es cx a' b'
-      | .none => match metaExtra es b' with
-        | .some (j, k, ys) => match rigidHead a with
-          | .some (ah, xs) => match Nat.beq (List.length ys) (List.length xs) with
-            | .true => match solve es cx j k (headVal ah) with
-              | .some es1 => unifyArgs es1 cx xs ys
-              | .none => unifyW es cx a' b'
-            | .false => unifyW es cx a' b'
-          | .none => unifyW es cx a' b'
+  | .none => match flexOf es b' with
+    | .flex j k2 sp2 => match Nat.beq k2 (List.length sp2) with
+      | .true => solve es cx j k2 sp2 a'
+      | .false => match approximateOld es cx j k2 sp2 a with
+        | .some es1 => .some es1
         | .none => unifyW es cx a' b'
+    | .none => unifyW es cx a' b'
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vglued h sp va => match b with
-    | .vglued h' sp' vb => match unifyHead es (Cx.c cx) h h' with
+    | .vglued h' sp' vb => match unifyHeads es cx h h' with
       | .some es0 => match unifySpine es0 cx sp sp' with
         | .some es' => .some es'
         | .none => unifyS es0 cx (whnf a) (whnf b)
@@ -1257,9 +1716,9 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
       | .false => unifyConv es cx a b
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
-    | .vne h' sp' => match convHead (Cx.c cx) h h' with
-      | .true => unifySpine es cx sp sp'
-      | .false => .none
+    | .vne h' sp' => match unifyHeads es cx h h' with
+      | .some es1 => unifySpine es1 cx sp sp'
+      | .none => .none
     | _ => unifyConv es cx a b
   | _ => unifyConv es cx a b
 -- (no metavariables left to solve: the kernel's conversion)
@@ -1304,7 +1763,7 @@ def tms6 (a b c e f g : Tm) : Tms := .tcons a (.tcons b (.tcons c (.tcons e (.tc
 mutual
 def zonk (es : ES) (d : Nat) (t : Tm) : Option Tm := match metaHead t 0 with
   | .mk i _ => match ES.get es i with
-    | .mk k (.some sol) _ => match zonk es k sol with
+    | .mk k (.some sol) _ _ => match zonk es k sol with
       | .some sol' =>
         let args := appArgs t .nil;
         let ctxArgs := takeL k args;

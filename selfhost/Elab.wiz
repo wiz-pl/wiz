@@ -1798,7 +1798,7 @@ def postSolve (es : ES) (cx : Cx) (mt t : Tm) : Option ES :=
   let env := TCtx.env (Cx.c cx);
   match metaApp es (force es (eval env mt)) with
   | .mk i k => match Nat.beq k (Cx.lvl cx) with
-    | .true => solveTm es cx i k t (fun _ => eval env t)
+    | .true => solveTm es cx i k (appArgs mt .nil) t (fun _ => eval env t)
     | .false => unify es cx (eval env mt) (eval env t)
   | .none => unify es cx (eval env mt) (eval env t)
 -- the postponed arguments, each unified with its metavariable (one whose type is

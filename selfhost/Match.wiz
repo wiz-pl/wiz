@@ -922,7 +922,7 @@ inductive Goal where
 partial def forceHead (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ => match spineArgs sp with
+      | .mk k (.some sol) _ _ => match spineArgs sp with
         | .some as => forceHead es (applyAll (eval (envOf (takeL k as) .nil) sol) (dropL k as))
         | .none => v
       | _ => v
