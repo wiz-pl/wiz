@@ -352,10 +352,13 @@ def group : Group where
     rejected "term_elab: a declaration that is not a TermElab is refused"
       (prelude ++ "syntax \"τ\" : term\nattribute [term_elab term.τ] Nat.zero\n")
       (some "type-mismatch") "attribute [term_elab term.τ] Nat.zero" "is not a term elaborator",
-    rejected "term_elab: a local registration is refused (the effect outlives its module)"
+    -- (`local attribute [term_elab …]` is a **scoped** registration now (Lean's
+    -- `ScopedEnvExtension`), not a refusal: the old rule was "only a no-op attribute can be
+    -- `local`". The scope's end is pinned in `=elab`'s `localTermElabs` case, so this only
+    -- checks that the program is accepted.)
+    accepted "term_elab: a local registration is accepted (the extension is scoped)"
       (prelude ++ "syntax \"τ\" : term\ndef f (stx : Syntax) : TacticM Unit := fun k => Tac.done\n" ++
-       "local attribute [term_elab term.τ] f\n")
-      none "attribute [term_elab term.τ] f" "only a no-op attribute can be `local`",
+       "local attribute [term_elab term.τ] f\n"),
 
     -- deriving
     rejected "deriving: no deriver for the class"
