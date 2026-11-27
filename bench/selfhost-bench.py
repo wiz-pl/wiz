@@ -81,17 +81,13 @@ REJECTED = [
     ("examples/std.wiz", "unknown identifier Str.append"),
 ]
 
-# `Selfhost.checkerSource` in Wiz/Selfhost.lean: the files it concatenates, in order.
-# (must match `Selfhost.checkerFiles`: frontendFiles ++ tableFiles ++ checkEntryFiles)
-SELFHOST_ALL_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Builtin.wiz",
-    "selfhost/Natives.wiz",
-    "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
-    "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
-    "selfhost/Macros.wiz", "selfhost/Modules.wiz",
-    "selfhost/Tables.wiz", "selfhost/Check.wiz",
-]
+# `Selfhost.checkerSource` in Wiz/Selfhost.lean concatenates `Selfhost.checkerFiles`
+# (frontendFiles ++ tableFiles ++ checkEntryFiles), in order.  Read it from there: the
+# hand copy that used to live here said "must match" and had already drifted in order.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import selfhost_files
+
+SELFHOST_ALL_FILES = selfhost_files.files("checkerFiles")
 SELFHOST_ALL = os.path.join("bench", ".build", "selfhost-all.wiz")
 
 MODES = ("cold", "warm")
