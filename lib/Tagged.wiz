@@ -21,8 +21,8 @@ share it. Pure functions; the programs do the input and output.
 -- `Nat → Nat`, with the whole type and the first `Nat` tagged
 def t : TT := .tag 0 "pi" "" (.append (.cons (.tag 1 "const" "Nat" (.text "Nat"))
   (.cons (.text " → Nat") .nil)))
-#eval TT.toString t   -- "Nat → Nat"
-#eval TT.toHtml 2 t   -- the `Nat` span carries the class `sel`
+#term TT.toString t   -- "Nat → Nat"
+#term TT.toHtml 2 t   -- the `Nat` span carries the class `sel`
 ```
 -/
 

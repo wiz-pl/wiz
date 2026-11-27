@@ -3910,8 +3910,8 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
     -- say which declaration failed and where, instead of blaming the use ("unknown
     -- identifier"). The root error is reported once, at the declaration.
     let failedDecl (n : Name) : ElabM R Unit := do
-      if let some d := (← getGlobals).failedDecl? n then
-        throwAt ctx.info s!"'{n}' failed to elaborate (its declaration at {d.pos} has an error; fix that one)"
+      if let some (dn, d) := (← getGlobals).failedDecl? n then
+        throwAt ctx.info s!"'{n}' failed to elaborate (its declaration '{dn}' at {d.pos} has an error; fix that one)"
           ErrorCode.failedDeclaration
     if explicitLevels.isNone then
       if let some (ix, ty) := lookupLocal ctx x then

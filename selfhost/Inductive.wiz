@@ -1712,27 +1712,27 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | .vdret j => unify es cx i j
     | _ => unifyConv es cx a b
   | .vdarg q S E => match b with
-    | .vdarg q' S' E' => match qEq q q' with
-      | .true => match unify es cx S S' with
+    | .vdarg q' S' E' => match unify es cx q q' with
+      | .some es0 => match unify es0 cx S S' with
         | .some es1 => unify es1 cx E E'
         | .none => .none
-      | .false => .none
+      | .none => .none
     | _ => unifyConv es cx a b
   | .vdrec q j E => match b with
-    | .vdrec q' j' E' => match qEq q q' with
-      | .true => match unify es cx j j' with
+    | .vdrec q' j' E' => match unify es cx q q' with
+      | .some es0 => match unify es0 cx j j' with
         | .some es1 => unify es1 cx E E'
         | .none => .none
-      | .false => .none
+      | .none => .none
     | _ => unifyConv es cx a b
   | .vdhrec q H j E => match b with
-    | .vdhrec q' H' j' E' => match qEq q q' with
-      | .true => match unify es cx H H' with
+    | .vdhrec q' H' j' E' => match unify es cx q q' with
+      | .some es0 => match unify es0 cx H H' with
         | .some es1 => match unify es1 cx j j' with
           | .some es2 => unify es2 cx E E'
           | .none => .none
         | .none => .none
-      | .false => .none
+      | .none => .none
     | _ => unifyConv es cx a b
   -- an applied inductive family is a `vmu`/`vnu` whose description and index contain the
   -- metavariables (`Vec ?A 0` vs `Vec ?B Nat.zero`): a conversion check cannot solve them,
@@ -2827,5 +2827,21 @@ def recordTerm (gs : Globals) (es : ES) (sp : Option SpT) (cx : Cx) (ty : Val) :
 -- the spans of the arguments of a node's `i`th child (the `null` of an application, say),
 -- one per argument; empty when the node has no span
 def argSpans (sp : Option SpT) (i : Nat) : List (Option SpT) := spKidsOpt (spKid sp i)
+
+-- a constructor's TAG: its position in the inductive type's declaration order, the fact
+-- `Kernel.wiz`'s `tag?`/`vInd` and the description's payload use. Read from the globals,
+-- never written down as a table: a type that grows a constructor cannot make its users'
+-- tags silently wrong (`tacTagOfName` in Modules.wiz reads the tactic monad's the same
+-- way). `none` when the type or the constructor is not declared.
+def ctorTagGo (ctor : String) : Nat → List Ctor → Option Nat
+  | _, .nil => .none
+  | i, .cons c rest => match c with
+    | .mk cn _ _ _ _ _ => match strEq cn ctor with
+      | .true => .some i
+      | .false => ctorTagGo ctor (Nat.succ i) rest
+def ctorTagOf (gs : Globals) (ty ctor : String) : Option Nat :=
+  match Globals.ind gs ty with
+  | .none => .none
+  | .some (.mk _ _ _ _ _ ctors _ _ _) => ctorTagGo ctor 0 ctors
 
 end

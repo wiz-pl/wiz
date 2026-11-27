@@ -2197,8 +2197,10 @@ default, ω for data and 0 for a sort or a proposition, inserted at the call and
 by patterns; write `{0 n : A}` for an erased index), a match binds each field at its
 quantity (`T.casesOn`'s
 method does), and a structure's field at 0 has no projection.
-Commands: `#eval` is `#reduce` here, and `attribute [inline]` is checked and ignored
-(21u); classes and instances, the other attributes and `import_c` are errors.
+Commands: `#eval` prints through a `Repr` instance here too, and refuses a type with
+none (as the Lean frontend now does); `#term` prints the kernel term (21u).
+`attribute [inline]` is checked and ignored (21u); classes and instances, the other
+attributes and `import_c` are errors.
 
 | program | Lean frontend | self-hosted frontend |
 |---|---|---|

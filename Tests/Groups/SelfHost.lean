@@ -449,11 +449,15 @@ def selfhostVerdicts (header : String) (decls : List (String × Bool × Bool)) :
       throw (IO.userError s!"the self-hosted frontend {if errs.isEmpty then "accepts" else "rejects"}:\n{d}\n{out}")
 
 /-- (13i, 13p, 13q) Same outputs: after `header`, each `(e, n)` has `#eval e` print `n` in the
-Lean frontend, and `#reduce Nat.beq (e) n` compute `.true` in the self-hosted one (whose
-output is the kernel's normal form). Both frontends report no errors. -/
+Lean frontend (through a `Repr Nat` instance: `#eval` refuses a type with none, 21u), and
+`#reduce Nat.beq (e) n` compute `.true` in the self-hosted one (whose output is the
+kernel's normal form). Both frontends report no errors. -/
 def selfhostSameNats (header : String) (cases : List (String × Nat)) : IO Unit := do
   let loader ← preludeLoader
-  let src := "import Prelude\n" ++ header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
+  -- (21u) the host's `#eval` prints through `Repr`: `Repr Nat` is the instance the
+  -- prelude alone does not have, and a declaration is silent in the host's output
+  let src := "import Prelude\nimport Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+    header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
   let s := runFrontend (R := ZeroOneMany) src { loader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"the Lean frontend rejects:\n{"\n".intercalate errs.toList}")
@@ -2998,12 +3002,34 @@ def selfHostGroup : Group where
     { name := "`builtin` registers a type the self-hosted frontend can use as well (it was a pinned difference)", run := fun _ =>
         selfhostVerdicts "" [
           ("inductive MyInt where\n  | mk\nbuiltin int := MyInt\n", true, true)] },
-    { name := "the self-hosted frontend: #eval and attribute [inline], as in the Lean frontend (21u)", run := fun _ => do
-        selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval Nat.add f f\nattribute [inline] f\ndef g : Nat := f\n"
-          "f : Nat\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ng : Nat\n"
-        selfhostAgrees "def f : Nat := 1\naxiom a : Nat\n" [
+    { name := "the self-hosted frontend: #eval prints through Repr, #term the kernel term, as in the Lean frontend (21u)", run := fun _ => do
+        -- (`#eval` at `Nat` prints `2` (the `Repr Nat` instance), a computed `String` its
+        -- text, and the kernel term is `#term`'s (`con(…)` tree); a type with no instance
+        -- is refused, never printed as a term. Source numerals are kernel literals here,
+        -- so a `Nat` term reads back as its digits; a constructor value shows the tree.)
+        selfhostCheckFile ("import Prelude\nimport Text\n" ++
+          "instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+          "instance : Repr String := Repr.mk (fun s _ => s)\n" ++
+          "def f : Nat := 1\n#eval Nat.add f f\n#eval String.append \"a\" \"b\"\n" ++
+          "#term Bool.true\nattribute [inline] f\ndef g : Nat := f\n")
+          ("instReprNat : (Repr.{0} Nat)\ninstReprString : (Repr.{0} String)\nf : Nat\n2\nab\n" ++
+           "con((#1, (tt, tt)))\ng : Nat\n")
+        -- (no `Repr` class at all, and a class with no instance for the type: both are
+        -- the instance search's wording, naming the term's type. The checker's own output
+        -- strips positions; the compiler's `check` below pins the term's position.)
+        selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval f\n"
+          "f : Nat\nerror: failed to synthesize an instance of (Repr Nat)\n"
+        selfhostCheckFile "import Prelude\nimport Text\n#eval (List.cons 1 List.nil)\n"
+          "error: failed to synthesize an instance of (Repr (List Nat))\n"
+        selfhostCheckFails "import Prelude\ndef f : Nat := 1\n#eval f\n"
+          "input.wiz:3:7: error: failed to synthesize an instance of (Repr Nat)\n"
+        -- the Lean frontend refuses too (21u): the readback fallback is gone, and the
+        -- refusal names the term's type
+        failsLib "import Prelude\ndef f : Nat := 1\n#eval f" "failed to synthesize an instance of (Repr Nat)"
+        selfhostAgrees ("import Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+          "def f : Nat := 1\naxiom a : Nat\n") [
           ("attribute [inline] f\n", true), ("attribute [inline] a\n", false), ("attribute [inline] nope\n", false),
-          ("#eval Nat.add f f\n", true), ("#eval nope\n", false)] },
+          ("#eval Nat.add f f\n", true), ("#term Nat.add f f\n", true), ("#eval nope\n", false)] },
     { name := "the self-hosted frontend: export and link_lib are checked as in the Lean frontend (21o)", run := fun _ =>
         selfhostAgrees exportHeader exportDecls },
     { name := "export, link_c and link_lib: the Lean and the self-hosted compilers agree (21o)", run := fun _ => do
@@ -3214,7 +3240,7 @@ def selfHostGroup : Group where
     { name := "the self-hosted frontend: `x :: xs` is List.cons, as in the Lean frontend (13k)", run := fun _ => do
         let header := "def len : List Nat → Nat\n  | .nil => 0\n  | x :: xs => Nat.succ (len xs)\n"
         selfhostAgrees header [
-          ("def ys : List Nat := 1 :: 2 :: List.nil\n#eval len ys\n", true),
+          ("def ys : List Nat := 1 :: 2 :: List.nil\n#reduce Nat.beq (len ys) 3\n", true),
           ("def bad : List Nat := 1 :: 2\n", false)]
         selfhostSameNats header [("len (1 :: 2 :: List.cons 3 List.nil)", 3)] },
     { name := "the self-hosted frontend: structure update, plain and nested, as in the Lean frontend (13i, 13p)", run := fun _ =>

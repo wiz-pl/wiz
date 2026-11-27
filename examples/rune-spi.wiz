@@ -135,8 +135,8 @@ def uniq (xs : List Nat) : List Nat := uniqGo 0 .false xs
 
 def reportCS : String :=
   let spacing := 2 * 8 * 1 + 8;
-  let datas : List Nat := .cons 90 (.cons 165 (.cons 60 .nil));
-  let sels : List Nat := .cons 0 (.cons 1 (.cons 2 .nil));
+  let datas : List Nat := [90, 165, 60];
+  let sels : List Nat := [0, 1, 2];
   let cycles := List.length datas * spacing;
   let ins := Hdl.map (fun (k : Nat) => cmdAtW 8 3 spacing datas sels k) (Hdl.upto cycles 0);
   let c := Spi.loopCW 8 16 3 1;
@@ -144,16 +144,16 @@ def reportCS : String :=
   let patterns := uniq (busyCS outs);
   "spi cs ncs=3: sim " <+> yes (BEq.beq outs (Circuit.simFast c ins))
     <+> ", patterns " <+> shows patterns
-    <+> ", ok " <+> yes (BEq.beq patterns (.cons 6 (.cons 5 (.cons 3 .nil))))
+    <+> ", ok " <+> yes (BEq.beq patterns [6, 5, 3])
     <+> ", well formed " <+> yes (Netlist.wellFormed (Circuit.netlist "spiCS" c))
 
 def main : IO Unit := do
-  IO.println (report 1 (.cons 129 (.cons 1 .nil)));
-  IO.println (report 3 (.cons 129 (.cons 1 .nil)));
-  IO.println (reportCompat 1 (.cons 129 (.cons 1 .nil)));
-  IO.println (reportCompat 3 (.cons 129 (.cons 1 .nil)));
-  IO.println (reportW 4 16 1 1 (.cons 10 .nil) (.cons 0 .nil));
-  IO.println (reportW 16 16 1 1 (.cons 4660 .nil) (.cons 0 .nil));
-  IO.println (reportW 8 16 1 1 (.cons 150 .nil) (.cons 0 .nil));
-  IO.println (reportW 8 8 1 3 (.cons 150 (.cons 165 (.cons 60 .nil))) (.cons 0 (.cons 0 (.cons 0 .nil))));
+  IO.println (report 1 [129, 1]);
+  IO.println (report 3 [129, 1]);
+  IO.println (reportCompat 1 [129, 1]);
+  IO.println (reportCompat 3 [129, 1]);
+  IO.println (reportW 4 16 1 1 [10] [0]);
+  IO.println (reportW 16 16 1 1 [4660] [0]);
+  IO.println (reportW 8 16 1 1 [150] [0]);
+  IO.println (reportW 8 8 1 3 [150, 165, 60] [0, 0, 0]);
   IO.println (reportCS)

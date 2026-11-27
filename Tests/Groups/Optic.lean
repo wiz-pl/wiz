@@ -28,15 +28,15 @@ def opticGroup : Group where
            -- the store lens is small: the borrow lowering stores and returns it
            "Lens : Type → Type → Type"] },
     { name := "lenses get, put and compose", run := fun _ =>
-        okOptic ("import Optic\n#eval Lens.set Pair2.fstL (Pair2.mk 1 2) 5\n" ++
-          "#eval Lens.over (Lens.comp Pair2.sndL Pair2.fstL) Nat.succ (Pair2.mk 1 (Pair2.mk 10 20))\n" ++
-          "#eval Result.map (fun (st : Store Nat (List Nat)) => st.2 42) (List.atL 1 (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))\n" ++
-          "#eval Result.map Store.extract (List.atL 5 (List.cons 1 List.nil))")
+        okOptic ("import Optic\n#term Lens.set Pair2.fstL (Pair2.mk 1 2) 5\n" ++
+          "#term Lens.over (Lens.comp Pair2.sndL Pair2.fstL) Nat.succ (Pair2.mk 1 (Pair2.mk 10 20))\n" ++
+          "#term Result.map (fun (st : Store Nat (List Nat)) => st.2 42) (List.atL 1 (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))\n" ++
+          "#term Result.map Store.extract (List.atL 5 (List.cons 1 List.nil))")
           ["(5, 2, ())", "(1, (11, 20, ()), ())", ".ok (.cons 1 (.cons 42 (.cons 3 .nil)))", ".err .outOfBounds"] },
     { name := "zoom, affine borrows and traversals", run := fun _ =>
-        okOptic ("import Optic\n#eval zoom Pair2.fstL (fun (n : Nat) => Result.ok (n, n + 1)) (Pair2.mk 7 8)\n" ++
-          "#eval Affine.over Nat.succ (Affine.comp (Affine.some (Pair2.mk 1 2) (fun p => p)) (fun p => Affine.some p.fst (fun a => Pair2.mk a p.snd)))\n" ++
-          "#eval TraverseMut.traverseM (fun (x : Nat) (acc : Nat) => Result.ok (x * 2, acc + x)) (List.cons 1 (List.cons 2 List.nil)) 0")
+        okOptic ("import Optic\n#term zoom Pair2.fstL (fun (n : Nat) => Result.ok (n, n + 1)) (Pair2.mk 7 8)\n" ++
+          "#term Affine.over Nat.succ (Affine.comp (Affine.some (Pair2.mk 1 2) (fun p => p)) (fun p => Affine.some p.fst (fun a => Pair2.mk a p.snd)))\n" ++
+          "#term TraverseMut.traverseM (fun (x : Nat) (acc : Nat) => Result.ok (x * 2, acc + x)) (List.cons 1 (List.cons 2 List.nil)) 0")
           [".ok (7, 8, 8, ())", "(2, 2, ())", ".ok (.cons 2 (.cons 4 .nil), 3)"] },
     { name := "an unlawful lens has no GetPut proof", run := fun _ =>
         failsOptic ("import Optic\ndef bad : Lens (List Nat) Nat := fun s => match s with\n" ++
@@ -60,12 +60,12 @@ def opticGroup : Group where
           "  zoom.frame Pair2.fstL Pair2.sndL Pair2.indep m s") "type mismatch" },
     { name := "profunctor optics: one optic, five interpretations, and the class laws", run := fun _ =>
         okOptic ("import Optic\n" ++
-          "#eval view fstL ((7 : Nat), Bool.true)\n" ++
-          "#eval over fstL Nat.succ ((1 : Nat), Bool.true)\n" ++
-          "#eval toListOf (listT (A := Nat)) (List.cons 1 (List.cons 2 List.nil))\n" ++
-          "#eval List.length (overT (listT (A := Nat)) Nat.succ (List.cons 1 (List.cons 2 List.nil)))\n" ++
-          "#eval preview headP (List.cons 5 List.nil)\n" ++
-          "#eval List.length (overWrite (listT (A := Nat)) (fun n => (n + 1, List.cons n List.nil)) (List.cons 1 (List.cons 2 List.nil))).2\n" ++
+          "#term view fstL ((7 : Nat), Bool.true)\n" ++
+          "#term over fstL Nat.succ ((1 : Nat), Bool.true)\n" ++
+          "#term toListOf (listT (A := Nat)) (List.cons 1 (List.cons 2 List.nil))\n" ++
+          "#term List.length (overT (listT (A := Nat)) Nat.succ (List.cons 1 (List.cons 2 List.nil)))\n" ++
+          "#term preview headP (List.cons 5 List.nil)\n" ++
+          "#term List.length (overWrite (listT (A := Nat)) (fun n => (n + 1, List.cons n List.nil)) (List.cons 1 (List.cons 2 List.nil))).2\n" ++
           "def lawUse : LensP.Lawful (S := Nat × Bool) (A := Nat) fstL := fstL_lawful\n" ++
           "def classUse : Profunctor.Lawful Hom := Hom.profunctorLawful\n" ++
           "def classUse2 {R : Type} : Profunctor.Lawful (ForgetList R) := ForgetList.profunctorLawful\n")
@@ -76,13 +76,13 @@ def opticGroup : Group where
         okOptic ("import Optic\n" ++
           "def bucket : TraversalP (List (Nat × Nat)) (List (Nat × Nat)) (Nat × Nat) (Nat × Nat) :=\n" ++
           "  listWhereT (fun p => Nat.beq p.1 1)\n" ++
-          "#eval toListOf bucket [(1, 7), (2, 8), (1, 9)]\n" ++
-          "#eval overT bucket (fun p => (p.1, p.2 + 10)) [(1, 7), (2, 8), (1, 9)]\n" ++
-          "#eval List.length (overWrite bucket (fun p => ((p.1, p.2 + 1), List.cons p.1 List.nil)) [(1, 7), (2, 8), (1, 9)]).2\n" ++
+          "#term toListOf bucket [(1, 7), (2, 8), (1, 9)]\n" ++
+          "#term overT bucket (fun p => (p.1, p.2 + 10)) [(1, 7), (2, 8), (1, 9)]\n" ++
+          "#term List.length (overWrite bucket (fun p => ((p.1, p.2 + 1), List.cons p.1 List.nil)) [(1, 7), (2, 8), (1, 9)]).2\n" ++
           -- the store lens lifts, and over/view agree with the store forms
           "def pairP : LensP (Pair2 Nat Nat) (Pair2 Nat Nat) Nat Nat := LensP.ofLens Pair2.fstL\n" ++
-          "#eval Nat.beq (view pairP (Pair2.mk 1 2)) 1\n" ++
-          "#eval Nat.beq (Lens.get Pair2.fstL (over pairP Nat.succ (Pair2.mk 1 2))) (Lens.get Pair2.fstL (Lens.over Pair2.fstL Nat.succ (Pair2.mk 1 2)))\n")
+          "#term Nat.beq (view pairP (Pair2.mk 1 2)) 1\n" ++
+          "#term Nat.beq (Lens.get Pair2.fstL (over pairP Nat.succ (Pair2.mk 1 2))) (Lens.get Pair2.fstL (Lens.over Pair2.fstL Nat.succ (Pair2.mk 1 2)))\n")
           [".cons (1, 7) (.cons (1, 9) .nil)",
            ".cons (1, 17) (.cons (2, 8) (.cons (1, 19) .nil))",
            "2", ".true", ".true"] },
@@ -90,12 +90,12 @@ def opticGroup : Group where
         okOptic ("import Optic\n" ++
           "def pairP : LensP (Pair2 Nat Nat) (Pair2 Nat Nat) Nat Nat := LensP.ofLens Pair2.fstL\n" ++
           "def pairS : Lens (Pair2 Nat Nat) Nat := LensP.toLens pairP\n" ++
-          "#eval Lens.get pairS (Pair2.mk 1 2)\n" ++
-          "#eval Lens.set pairS (Pair2.mk 1 2) 5\n" ++
+          "#term Lens.get pairS (Pair2.mk 1 2)\n" ++
+          "#term Lens.set pairS (Pair2.mk 1 2) 5\n" ++
           "def indepP : LensP.Indep pairP (LensP.ofLens Pair2.sndL) := LensP.ofLens_indep Pair2.fstL Pair2.sndL Pair2.indep\n" ++
           "def listS : Traversal (List Nat) Nat := Traversal.ofP (listT (A := Nat))\n" ++
-          "#eval Traversal.view listS (List.cons 1 (List.cons 2 List.nil))\n" ++
-          "#eval toListOf (listT (A := Nat)) (List.cons 1 (List.cons 2 List.nil))\n")
+          "#term Traversal.view listS (List.cons 1 (List.cons 2 List.nil))\n" ++
+          "#term toListOf (listT (A := Nat)) (List.cons 1 (List.cons 2 List.nil))\n")
           ["1", "(5, 2, ())", ".cons 1 (.cons 2 .nil)", ".cons 1 (.cons 2 .nil)"] }
   ]
 
