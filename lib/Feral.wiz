@@ -3143,8 +3143,8 @@ def Fe.specBorrow (sig : Fe.Sig) (cls : List (Nat × Syntax))
   | _, .mutb _ a s, .cons _ .nil, .nil =>
     (match Fe.paramNames sig sig.lenders with
     | .cons l .nil =>
-      let vs : List String := List.cons l List.nil;
-      let fin : List (String × String) := List.cons ("result", "fin") (List.cons (l, "r.2") List.nil);
+      let vs := [l];
+      let fin := [("result", "fin"), (l, "r.2")];
       let res := "r.1";
       let reqs := Fe.clauses sig.params vs fin res "feral_clause.req" cls;
       let enss := Fe.clauses sig.params vs fin res "feral_clause.ens" cls;
