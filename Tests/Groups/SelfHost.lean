@@ -3403,7 +3403,7 @@ def selfHostGroup : Group where
         unless k1 == k1' do throw (IO.userError s!"the key is not stable: {k1} / {k1'}")
         if k1 == k2 then throw (IO.userError s!"the key ignores an imported module's text: {k1}")
         unless k1 == k3 do throw (IO.userError s!"the key depends on a module outside the graph: {k1} / {k3}") },
-    { name := "modules: IO, Std and Sys load the embedded Prelude once", run := fun _ =>
+    { name := "modules: IO, Std and Sys load the library prelude once", run := fun _ =>
         selfhostCheckModules
           [("B.wiz", "import IO\nimport Std\ndef y : Nat := 1\n"),
            ("input.wiz", "import Prelude\nimport IO\nimport Std\nimport Sys\nimport B\ndef x : Nat := y\n")]
@@ -3552,10 +3552,6 @@ def selfHostGroup : Group where
         -- (the checker's pinned output is the test above; the compiler reports the same
         -- error, and writes no C)
         selfhostModuleCompileFails files [phrase] },
-    { name := "the one-shot path (checkFile) is one module, input (21n)", run := fun _ =>
-        selfhostCheckModules
-          [("input.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef use : Nat := secret\n#check use\n")]
-          "secret : Nat\nuse : Nat\nNat\n" (args := #["--oneshot"]) },
     { name := "the self-hosted backend: private declarations compile and run (21n)", run := fun _ =>
         selfhostCompileRun ("import Prelude\nimport IO\n" ++
           "private def secret : Nat := 40\n" ++

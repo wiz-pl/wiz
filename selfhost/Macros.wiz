@@ -2114,8 +2114,8 @@ def nsCommand (gs : Globals) (stx : Syntax) (start : Nat) : Option Step :=
                   (List.append (Globals.opens gs) (.cons n .nil)) (Globals.aliases gs) (Globals.nsStack gs)))
       | .false => .none
 -- (D6) every output line names the offset of the command that produced it, as
--- `@OFFSET text`; the driver (`selfhost/Cli.wiz`) turns that into `file:line:col`, and
--- `checkFile` strips it again, so `checkFile`'s output is unchanged. (The one place a
+-- `@OFFSET text`; the loader (`selfhost/Modules.wiz`) tags it with the module and the
+-- driver (`selfhost/Cli.wiz`) turns that into `file:line:col`. (The one place a
 -- line leaves `stepCommand`: the driver entry.) An error line that carries the offset of
 -- the failing term (the `\x01` mark, `errMarkIf`) is reported there instead of at the
 -- command's start. (13t) the namespace errors and this loop use it too.
@@ -2394,24 +2394,5 @@ def tagFirst (name : String) : Nat → List String → List String
 
 def tagOne (name : String) (off : Nat) (s : String) : String :=
   String.append "@" (String.append name (String.append ":" (String.append (Nat.toString off) (String.append " " s))))
-
--- (A14) one file, with each `import` loading its module inline (the compiler driver and
--- `checkFile` keep this path; the module loader is `moduleCheck` below).
--- (21n) the one-shot file is one module, `input`: a `private` name is private to it (and
--- so visible throughout the file, as in the Lean frontend's single-file mode).
-def checkFileOpts (cats : List Cat) (tokens : List String) (trust smtTrust : Bool) (text : String) : List String :=
-  let input := String.codes text;
-  match runCommands .true cats tokens .nil
-      input (columns input) 0
-      (Globals.withSmtTrust (Globals.withTrust (Globals.setModule Globals.empty "input") trust) smtTrust) .nil with
-  | .mk out _ _ _ _ => stripAts (List.reverseOf out .nil)
--- (C14) `--trust-native` alone: the branch's checker tests use this name
-def checkFileTrust (cats : List Cat) (tokens : List String) (trust : Bool) (text : String) : List String :=
-  checkFileOpts cats tokens trust .false text
--- (C15) `--trust-smt` first: master's checker tests use this name
-def checkFileWith (smtTrust : Bool) (cats : List Cat) (tokens : List String) (text : String) : List String :=
-  checkFileOpts cats tokens .false smtTrust text
-def checkFile (cats : List Cat) (tokens : List String) (text : String) : List String :=
-  checkFileOpts cats tokens .false .false text
 
 end

@@ -229,7 +229,7 @@ global: no axiom, no new kernel rule, no change to the trust ledger.
   and `deriving BEq` on a mutual block are therefore pinned differences (the host accepts
   both).
 * **Positions.** A derivation error is the command's line, so the driver's diagnostics
-  position it (`file:line:col`); the checker's own output (`checkFile`) strips the offset
+  position it (`file:line:col`); the checker's own output strips the loader's offset tag
   like every other command's. The host positions the error at the class name inside the
   command (`4:19`); this frontend's diagnostics are command-granular (D6).
 * **Structural types meet the duplicate check.** Data types are descriptions, so two
