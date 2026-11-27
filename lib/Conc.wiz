@@ -606,7 +606,7 @@ def Conc.Ev.show {V : Type} (sh : V → String) : Conc.Ev V → String
 /-- A list of strings, joined with `sep`. -/
 def Conc.join (sep : String) : List String → String
   | .nil => ""
-  | .cons s .nil => s
+  | [s] => s
   | .cons s ss => s ++ sep ++ Conc.join sep ss
 
 /-- An outcome as text. -/

@@ -47,7 +47,7 @@ def p : Pair2 Nat Nat := Pair2.mk 1 2
 #eval view fstL ((1, Bool.true) : Nat × Bool)           -- 1
 #eval over fstL Nat.succ ((1, Bool.true) : Nat × Bool)  -- (2, .true)
 #eval Lens.get Pair2.fstL p                             -- 1
-#eval Result.map Store.pos (List.atL 1 (List.cons 7 (List.cons 8 List.nil)))   -- .ok 8
+#eval Result.map Store.pos (List.atL 1 [7, 8])   -- .ok 8
 ```
 -/
 
@@ -133,7 +133,7 @@ structure Traversal (S A : Type) where
 
 /-- The one-focus traversal induced by a lens. -/
 def Traversal.ofLens {S A : Type} (l : Lens S A) : Traversal S A :=
-  Traversal.mk (fun s => List.cons (Lens.get l s) List.nil)
+  Traversal.mk (fun s => [Lens.get l s])
     (fun f s => Lens.over l f s)
 
 -- ## zoom: run a state transformer through a place
@@ -660,10 +660,10 @@ def set {S T A B : Type} (l : LensP S T A B) (b : B) (s : S) : T :=
   over l (fun a => b) s
 /-- `toListOf` for a traversal: run it at `ForgetList`. -/
 def toListOf {S T B : Type} {ω A : Type} (tr : TraversalP S T A B) (s : S) : List A :=
-  tr (P := ForgetList A) (fun a => List.cons a List.nil) s
+  tr (P := ForgetList A) (fun a => [a]) s
 /-- `toListOf` for a prism: the same `ForgetList` interpretation, typed at `PrismP`. -/
 def toListOfP {S T B : Type} {ω A : Type} (pr : PrismP S T A B) (s : S) : List A :=
-  pr (P := ForgetList A) (fun a => List.cons a List.nil) s
+  pr (P := ForgetList A) (fun a => [a]) s
 /-- `preview`: run a prism at `ForgetOpt`. -/
 def preview {S : Type} {ω A : Type} (pr : PrismP S S A A) (s : S) : Option A :=
   pr (P := ForgetOpt A) (fun a => Option.some a) s
@@ -749,7 +749,7 @@ def headP {A : Type} : PrismP (List A) (List A) A A :=
     (fun s => match s with
       | .nil => .inr List.nil
       | .cons x xs => .inl x)
-    (fun a => List.cons a List.nil)
+    (fun a => [a])
 
 /-- Every element of a list that satisfies `keep`, as a traversal (the shape of an index
 bucket: the predicate chooses the entries in the bucket). -/
