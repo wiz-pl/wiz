@@ -2977,14 +2977,18 @@ def selfHostGroup : Group where
           let bad := (out.splitOn "\n").filter fun l => l.startsWith "error" || l.startsWith "parse error"
           if bad.isEmpty then
             throw (IO.userError s!"the self-hosted frontend accepts {d}:\n{out}") },
-    { name := "A23: `#erase`, `#ir`, `#run` and `builtin` are host commands the self-hosted frontend does not run (pinned differences)", run := fun _ =>
+    { name := "A23: `#erase`, `#ir` and `#run` are host commands the self-hosted frontend does not run (pinned differences)", run := fun _ =>
         selfhostVerdicts "" [
           ("def f (n : Nat) : Nat := n\n#erase f\n", true, false),
           ("def f (n : Nat) : Nat := n\n#ir f\n", true, false),
-          ("#run 1 + 1\n", true, false),
-          -- (`memo`/`nat` are already registered by `import Prelude`; use `int`, which
-          -- `lib/Int.wiz` registers and this file does not import, so the host accepts it)
-          ("inductive MyInt where\n  | mk\nbuiltin int := MyInt\n", true, false)] },
+          ("#run 1 + 1\n", true, false)] },
+    -- (`builtin` used to be a pinned difference too: the self-hosted frontend now registers
+    -- the type, as the host does. `memo`/`nat` are registered by `import Prelude`; `int` is
+    -- registered by `lib/Int.wiz`, which this program does not import, so the host accepts
+    -- the registration here and so must the self-hosted frontend.)
+    { name := "`builtin` registers a type the self-hosted frontend can use as well (it was a pinned difference)", run := fun _ =>
+        selfhostVerdicts "" [
+          ("inductive MyInt where\n  | mk\nbuiltin int := MyInt\n", true, true)] },
     { name := "the self-hosted frontend: #eval and attribute [inline], as in the Lean frontend (21u)", run := fun _ => do
         selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval Nat.add f f\nattribute [inline] f\ndef g : Nat := f\n"
           "f : Nat\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ng : Nat\n"
