@@ -477,12 +477,17 @@ partial def lowerGlobal (es : List Erased) (st : LB) (g : String) (k : Cont) : B
   match irNatOp g with
   | .some op => match strEq op "nat.zero" with
     | .true => lbBind st (.lit 0) k
-    | .false => .err ("lowering: uses the native `" +++ g +++ "` as a value; only its saturated call has a lowering")
+    -- (a native operation used as a value is the runtime's closure, `get_Nat_46_…()`;
+    -- `instAddNat`'s body is exactly this, and the host inlines it away instead)
+    | .false => lbBind st (.prim ("externval:" +++ g) .nil) k
   | .none => match irArityIn es g with
     | .some a => match a with
       | .zero => lbBind st (.fap g .nil) k
       | .succ _ => lbBind st (.pap g .nil) k
-    | .none => .err ("lowering: `" +++ g +++ "` has no definition here (a foreign function used as a value)")
+    -- (a native used as a value: the runtime's closure for it)
+    | .none => match isNative g with
+      | .true => lbBind st (.prim ("externval:" +++ g) .nil) k
+      | .false => .err ("lowering: `" +++ g +++ "` has no definition here (a foreign function used as a value)")
 
 -- An application: `spineE` gives the head and the arguments. A known function is called
 -- directly when saturated, closed over when under-applied, and called-then-applied when
@@ -495,7 +500,9 @@ partial def lowerAppGlob (es : List Erased) (st : LB) (env : List Nat) (g : Stri
     lowerArgs es st env args (fun xs st1 => match Nat.beq (lenL xs) a with
       | .true => lowerFold st1 op xs k
       | .false => match Nat.lt (lenL xs) a with
-        | .true => .err ("lowering: applies the native `" +++ g +++ "` to " +++ Nat.toString (lenL xs) +++ " of its " +++ Nat.toString a +++ " arguments")
+        -- (under-applied: the closure of the runtime's native, applied to what it has)
+        | .true => lbBind st1 (.prim ("externval:" +++ g) .nil)
+            (.fn fun f st2 => lbBind st2 (.ap f xs) k)
         | .false => match lbFresh st1 with
           | (x, st2) => match lbBind st2 (.ap x (dropL a xs)) k with
             | .err m => .err m

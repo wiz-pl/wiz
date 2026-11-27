@@ -307,12 +307,15 @@ def frontendFiles : List String :=
    "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
    "selfhost/Macros.wiz", "selfhost/Modules.wiz"]
 
-/-- The backend: the erased language and the erasure (`Erased.wiz`), the C emitter and its
-passes (`C.wiz`), the IR and the lowering (`Ir.wiz`), the LLVM printer and the target drivers
-(`Llvm.wiz`). They are one module when concatenated (`compilerFiles`), in this order; the JS
-target is `BackendJs.wiz` (over `Ir.wiz`'s IR) and its runtime `Runtime.wiz`. -/
+/-- The backend: the erased language and the shared erasure driver (`Erased.wiz`), the
+ETm-level C emitter and its passes (`C.wiz`), the IR and the lowering (`Ir.wiz`), the
+ownership pass over the IR (`Rc.wiz`), the LLVM printer and the target drivers
+(`Llvm.wiz`), and the C printer over the IR (`BackendC.wiz`, `--rc-ir`). They are one
+module when concatenated (`compilerFiles`), in this order; the JS target is
+`BackendJs.wiz` (over `Ir.wiz`'s IR) and its runtime `Runtime.wiz`. -/
 def backendFiles : List String :=
-  ["selfhost/Erased.wiz", "selfhost/C.wiz", "selfhost/Ir.wiz", "selfhost/Llvm.wiz"]
+  ["selfhost/Erased.wiz", "selfhost/C.wiz", "selfhost/Ir.wiz", "selfhost/Rc.wiz",
+   "selfhost/Llvm.wiz", "selfhost/BackendC.wiz"]
 
 /-- The generated tables (checked in: `selfhost/Tables.wiz`), read as a module like any
 other; it defines `cats` and `tokens`. -/

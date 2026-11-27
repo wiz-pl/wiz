@@ -1,9 +1,12 @@
 namespace __root__
 -- The backend's first half, in Wiz (stage 21): from the kernel terms the self-hosted
--- frontend checks, the erased program (`ETm`) and its λ-lifting. Load it after
--- `Frontend.wiz`. The rest of the backend is `C.wiz` (the C emitter and its passes),
--- `Ir.wiz` (the target-neutral IR and the lowering) and `Llvm.wiz` (the LLVM printer);
--- `BackendJs.wiz` prints `Ir.wiz`'s IR as JavaScript.
+-- frontend checks, the erased program (`ETm`), its λ-lifting, and the **shared erasure
+-- driver** every backend calls (`eraseGlobals`, at the end of this file; it used to be
+-- `C.wiz`'s). Load it after `Frontend.wiz`. The rest of the backend is `C.wiz` (the
+-- ETm-level C emitter and its passes, `--rc`/`--gc`), `Ir.wiz` (the target-neutral IR and
+-- the lowering), `Rc.wiz` (the ownership pass over the IR), `Llvm.wiz` (the LLVM printer)
+-- and `BackendC.wiz` (the C printer over the IR, `--rc-ir`); `BackendJs.wiz` prints
+-- `Ir.wiz`'s IR as JavaScript.
 --
 -- (No reference counting here: the runtime collects garbage; payloads are nested pairs,
 -- though the runtime keeps a chain of them as one object (`chainE`).)
@@ -46,6 +49,31 @@ end
 -- an erased definition: its name and body (`Erased.lean`'s `ErasedDef`)
 inductive Erased where
   | mk (name : String) (e : ETm)
+
+-- the shared term helpers every backend and the driver use: an application's head and
+-- arguments, a definition's λ-chain (its arity), and the `ETms` ↔ `List ETm` conversions
+inductive ESpine where
+  | mk (head : ETm) (args : List ETm)
+def spineE : ETm → List ETm → ESpine
+  | .app f a, acc => spineE f (.cons a acc)
+  | t, acc => .mk t acc
+def lamsOf : ETm → Nat
+  | .lam b => lamsOf b + 1
+  | _ => 0
+def underLams : Nat → ETm → ETm
+  | .zero, t => t
+  | .succ k, t => match t with
+    | .lam b => underLams k b
+    | _ => t
+
+def isNative (n : String) : Bool := elemStr n nativeNames
+
+def etmsList : ETms → List ETm
+  | .nil => .nil
+  | .cons t rest => .cons t (etmsList rest)
+def etmsOfList : List ETm → ETms
+  | .nil => .nil
+  | .cons t rest => .cons t (etmsOfList rest)
 
 -- ## λ-lifting (`Lower.lean`'s closure conversion)
 
@@ -103,6 +131,14 @@ def etmShiftEs (d k : Nat) : ETms → ETms
   | .nil => .nil
   | .cons e rest => .cons (etmShift d k e) (etmShiftEs d k rest)
 
+-- the position of `x` in a capture list (0-based): `liftArgs` passes the captures in that order,
+-- so a capture's *position* is its parameter, not its value
+def etmPos (x : Nat) : List Nat → Nat → Option Nat
+  | .nil, _ => .none
+  | .cons y rest, i => match Nat.beq x y with
+    | .true => .some i
+    | .false => etmPos x rest (i + 1)
+
 -- The renaming closure conversion needs: a lifted `λ` whose body is rewritten so that its captures
 -- become the outermost parameters and its own parameter the innermost.
 --
@@ -120,8 +156,10 @@ def etmSubst (n : Nat) (caps : List Nat) : Nat → ETm → Option ETm
     | .true => .some (.var i)
     | .false => match Nat.beq i d with
       | .true => .some (.var d)
-      | .false => match nthNat caps (Nat.sub (Nat.sub i d) 1) with
-        | .some j => .some (.var (Nat.add d (Nat.add 1 (Nat.sub (Nat.sub n 1) j))))
+      | .false => match etmPos (Nat.sub (Nat.sub i d) 1) caps 0 with
+        -- (`p` is the capture's position: capture 0 is the outermost parameter, the last
+        -- capture the innermost, so position `p` is binder index `d + 1 + (n-1-p)`)
+        | .some p => .some (.var (Nat.add d (Nat.add 1 (Nat.sub (Nat.sub n 1) p))))
         | .none => .none
   | _, .glob g => .some (.glob g)
   | _, .nat v => .some (.nat v)
@@ -224,13 +262,18 @@ def liftGoEs (owner : String) (k : Nat) (ds : List Erased) : ETms → LiftRE
       | .mk rest1 k2 ds2 => .mk (.cons e1 rest1) k2 ds2
 end
 
--- every global's body lifted, and the lifted declarations appended (they are reached from their
--- `glob`s, so `lowerReachGo` finds them)
+-- what the lowering needs: no `λ` **inside** a definition's body. A definition's own `λ` chain
+-- stays (it is the function's parameters: its arity is what `fap`/`pap` and the C printer's
+-- `pap` arity read, and turning the definition into a nullary constant holding a closure made
+-- every call a CAF lookup and every partial application arity 0); the lambdas nested in the
+-- body become top-level functions, and the lifted declarations are appended (they are reached
+-- from their `glob`s, so `lowerReachGo` finds them)
 partial def liftAllGo : List Erased → List Erased → Nat → List Erased
   | .nil, acc, _ => acc
   | .cons (.mk n e) rest, acc, k =>
-    match liftGo n k .nil e with
-    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n e1) ds1)) k1
+    let d := lamsOf e;
+    match liftGo n k .nil (underLams d e) with
+    | .mk e1 k1 ds1 => liftAllGo rest (List.append acc (.cons (.mk n (addLams d e1)) ds1)) k1
 def liftAll (es : List Erased) : List Erased := liftAllGo es .nil 0
 
 def etms1 (a : ETm) : ETms := .cons a .nil
@@ -783,4 +826,171 @@ def eraseArgs (ffi : List Foreign) (c : TCtx) (f : ETm) (fty : Val) : List Tm �
     | _ => .err "erasure: applying a non-function"
 
 end
+
+-- ------------------------------------------------------------------------------------
+-- **The shared erasure driver.** `eraseGlobals` erases every non-native global of a
+-- checked program (the last of each name, `implemented_by` applied) and hands the erased
+-- definitions to whichever backend asked. It used to live in `C.wiz`, so the C printer
+-- owned the front half of every target; the two parameters are the C backend's own
+-- (`sl`: the reference-counting `let` marking; `unbox`: `--unbox-structs`), and every
+-- caller passes them (`BackendJs`/`Llvm`: `.false`, `.false`). The passes it runs after
+-- erasure -- putting cheap `let`s in place, suspending or marking the rest -- are
+-- `ETm`-level too, so they live here beside it.
+--
+-- (`markLets` is the RC pipeline's marker, decided later by `decideLets`; when the RC
+-- path moves over the IR this pair becomes the IR ownership passes instead.)
+
+
+mutual
+-- the body of `let` with variable `c` (at this depth) replaced by `v` (a term at the
+-- `let`'s depth), and the variables above it moved down
+def substE (v : ETm) (c : Nat) : ETm → ETm
+  | .var i => match Nat.lt i c with
+    | .true => .var i
+    | .false => match Nat.beq i c with
+      | .true => liftE c 0 v
+      | .false => .var (i - 1)
+  | .lam b => .lam (substE v (c + 1) b)
+  | .app f a => .app (substE v c f) (substE v c a)
+  | .letE x b => .letE (substE v c x) (substE v (c + 1) b)
+  | .obj t fs => .obj t (substEs v c fs)
+  | .proj i t => .proj i (substE v c t)
+  | .case s bs => .case (substE v c s) (substEs v c bs)
+  | .prim op as => .prim op (substEs v c as)
+  | t => t
+def substEs (v : ETm) (c : Nat) : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (substE v c t) (substEs v c rest)
+end
+def cheapE : ETm → Bool
+  | .var _ => .true
+  | .glob _ => .true
+  | .erased => .true
+  | .nat _ => .true
+  | .proj _ t => cheapE t
+  | .obj _ fs => match fs with
+    | .nil => .true
+    | .cons _ _ => .false
+  | _ => .false
+-- `f a` with `f` a lambda is a let (strict, as the application was), or `a` put in
+-- place when cheap: a `match` is a method applied to the payload (`m ◾ i payload`), and
+-- the closure built and called for every match was most of the allocation
+def betaE : ETm → ETm → ETm
+  | .lam b, a => match cheapE a with
+    | .true => substE a 0 b
+    | .false => .letE a b
+  | .letE v b, a => .letE v (betaE b (liftE 1 0 a))
+  | f, a => .app f a
+-- **Strict `let`s** (reference counting mode): a `let` whose variable every path of its
+-- body evaluates (not under a `λ`) is evaluated where it stands: suspending it costs a
+-- thunk and gains nothing. (`unreachable` counts as using everything.)
+mutual
+def neededE (c : Nat) : ETm → Bool
+  | .var i => Nat.beq i c
+  | .app f a => match neededE c f with
+    | .true => .true
+    | .false => neededE c a
+  | .letE v b => match neededE c v with
+    | .true => .true
+    | .false => neededE (c + 1) b
+  | .obj _ fs => neededAny c fs
+  | .proj _ t => neededE c t
+  | .case s bs => match neededE c s with
+    | .true => .true
+    | .false => neededAll c bs
+  | .prim op as => match strEq op "unreachable" with
+    | .true => .true
+    | .false => neededAny c as
+  | _ => .false
+def neededAny (c : Nat) : ETms → Bool
+  | .nil => .false
+  | .cons t rest => match neededE c t with
+    | .true => .true
+    | .false => neededAny c rest
+def neededAll (c : Nat) : ETms → Bool
+  | .nil => .true
+  | .cons t rest => match neededE c t with
+    | .true => neededAll c rest
+    | .false => .false
+end
+-- (`sl`: strict `let`s, in the reference counting mode)
+def strictLet (sl : Bool) (b : ETm) : Bool := match sl with
+  | .true => neededE 0 b
+  | .false => .false
+mutual
+def lazyLets (sl : Bool) : ETm → ETm
+  | .letE v b =>
+    let v' := lazyLets sl v;
+    let b' := lazyLets sl b;
+    match cheapE v' with
+    | .true => substE v' 0 b'
+    | .false => match strictLet sl b' with
+      | .true => .letE v' b'
+      -- `let x := memo (λ _. v); b[x ◾ / x]`
+      | .false => .letE (.prim "memo" (etms1 (.lam (liftE 1 0 v')))) (substE (.app (.var 0) .erased) 0 (liftE 1 1 b'))
+  | .lam b => .lam (lazyLets sl b)
+  | .app f a => betaE (lazyLets sl f) (lazyLets sl a)
+  | .obj t fs => .obj t (lazyLetsEs sl fs)
+  | .proj i t => .proj i (lazyLets sl t)
+  | .case s bs => .case (lazyLets sl s) (lazyLetsEs sl bs)
+  | .prim op as => .prim op (lazyLetsEs sl as)
+  | t => t
+def lazyLetsEs (sl : Bool) : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (lazyLets sl t) (lazyLetsEs sl rest)
+end
+-- (reference counting mode) the same, but a source `let` that isn't put in place is only
+-- marked, `let (lazy v); b`: whether it is strict, suspended or dropped is decided after
+-- pushing and inlining (`decideLets`), with the whole program in view
+mutual
+def markLets : ETm → ETm
+  | .letE v b =>
+    let v' := markLets v;
+    let b' := markLets b;
+    match cheapE v' with
+    | .true => substE v' 0 b'
+    | .false => .letE (.prim "lazy" (etms1 v')) b'
+  | .lam b => .lam (markLets b)
+  | .app f a => betaE (markLets f) (markLets a)
+  | .obj t fs => .obj t (markLetsEs fs)
+  | .proj i t => .proj i (markLets t)
+  | .case s bs => .case (markLets s) (markLetsEs bs)
+  | .prim op as => .prim op (markLetsEs as)
+  | t => t
+def markLetsEs : ETms → ETms
+  | .nil => .nil
+  | .cons t rest => .cons (markLets t) (markLetsEs rest)
+end
+
+inductive EraseR where
+  | ok (gs : List Erased)
+  | err (msg : String)
+-- (stage 21t) the implementation `attribute [implemented_by g] f` gives `f` (the latest)
+def implOf (n : String) : List Foreign → Option String
+  | .nil => .none
+  | .cons f rest => match f with
+    | .impl m g => match strEq m n with
+      | .true => .some g
+      | .false => implOf n rest
+    | _ => implOf n rest
+partial def eraseGlobals (sl unbox : Bool) (ffi : List Foreign) (all : Array Global) (seen : List String) (acc : List Erased) : Nat → EraseR
+  | .zero => .ok acc
+  | .succ k => match Array.getD all k (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk n _ ty v _ _ _ => match Bool.or (elemStr n seen) (isNative n) with
+      | .true => eraseGlobals sl unbox ffi all seen acc k
+      -- (an implemented definition's code is its implementation's)
+      | .false => match implOf n ffi with
+      | .some g => eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n (.glob g)) acc) k
+      | .none => match v with
+        | .axiomC _ _ => eraseGlobals sl unbox ffi all (.cons n seen) acc k
+        | _ => match eraseCheck ffi (TCtx.mk .nil .nil 0 .false 0 .false .false .none unbox) v (eval .nil ty) with
+          | .err m => .err (n +++ ": " +++ m)
+          | .ok e =>
+            let e' := match sl with
+              | .true => markLets e
+              | .false => lazyLets .false e;
+            eraseGlobals sl unbox ffi all (.cons n seen) (.cons (.mk n e') acc) k
+def arities : StrMap Nat → List Erased → StrMap Nat
+  | ar, .nil => ar
+  | ar, .cons (.mk n e) rest => arities (StrMap.insert ar (Str.ofString n) (lamsOf e)) rest
 end

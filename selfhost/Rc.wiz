@@ -1,0 +1,196 @@
+namespace __root__
+-- ------------------------------------------------------------------------------------
+-- **Reference counting over the IR** (C7). The C backend's destination is one RC
+-- emitter over `Ir.wiz`'s target-neutral `IRB`; this is its ownership pass, the port of
+-- `Wiz/Compiler/RC.lean`'s `RCFast` (`ownedVars`/`go`/`consume`): every variable holding
+-- a reference is consumed exactly once, by a `dupB` where it is used again and a `dropB`
+-- where it dies. This slice has **no borrow inference yet** (`Borrow.lean`): every
+-- parameter is owned, which is the `--rc-owned` calling convention, so the printer needs
+-- no lent/borrowed positions and no `_owned` wrappers. Reuse (`Reuse.lean`'s
+-- `reset`/`reuse`) is a later pass; without it the code is correct and allocates more.
+--
+-- The observation that makes it one pass: whether a variable holds a reference is fixed
+-- where it is bound (a reference only moves at a variable's last use, so a variable still
+-- live has not lost it), so each node needs only the free variables of its continuation,
+-- which the bottom-up walk returns.
+--
+-- Input: the decls `Ir.lower` produced, with no `dupB`/`dropB`. Output: decls whose
+-- bodies carry them. (`Rc.wiz` replaces the ETm-level `markLets`/`decideLets`/`rcE`
+-- machinery for the IR path; `--rc` stays on that until `--rc-ir` passes the same cases.)
+
+-- a variable set: unique, in insertion order (`addVar` from `C.wiz` adds an absent one)
+def rcMem (x : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons y rest => match Nat.beq x y with
+    | .true => .true
+    | .false => rcMem x rest
+
+def rcAddAll : List Nat → List Nat → List Nat
+  | .nil, acc => acc
+  | .cons x rest, acc => rcAddAll rest (addVar x acc)
+
+-- `a` without the variables of `b`
+def rcMinus : List Nat → List Nat → List Nat
+  | .nil, _ => .nil
+  | .cons x rest, b => match rcMem x b with
+    | .true => rcMinus rest b
+    | .false => .cons x (rcMinus rest b)
+
+-- `a` without the variables of `b`, duplicates removed
+def rcFilterOut (b : List Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons x rest => match rcMem x b with
+    | .true => rcFilterOut b rest
+    | .false => addVar x (rcFilterOut b rest)
+
+-- the variables of `a` that are in `b` (a set)
+def rcKeep (b : List Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons x rest => match rcMem x b with
+    | .true => addVar x (rcKeep b rest)
+    | .false => rcKeep b rest
+
+def rcDups : List Nat → IRB → IRB
+  | .nil, b => b
+  | .cons x rest, b => .dupB x (rcDups rest b)
+
+def rcDrops : List Nat → IRB → IRB
+  | .nil, b => b
+  | .cons x rest, b => .dropB x (rcDrops rest b)
+
+-- ------------------------------------------------------------------------------------
+-- The variables that hold a reference where they are bound.
+mutual
+
+partial def rcOwned (b : IRB) (acc : List Nat) : List Nat := match b with
+  | .vdecl x (.proj _ y) rest => rcOwned rest (match rcMem y acc with
+    | .true => addVar x acc
+    | .false => acc)
+  | .vdecl x _ rest => rcOwned rest (addVar x acc)
+  | .case _ alts => rcOwnedEs alts acc
+  | .jdecl _ ps body k => rcOwned k (rcOwned body (rcAddAll ps acc))
+  | .dupB _ b => rcOwned b acc
+  | .dropB _ b => rcOwned b acc
+  | _ => acc
+
+partial def rcOwnedEs (bs : IRBs) (acc : List Nat) : List Nat := match bs with
+  | .nil => acc
+  | .cons b rest => rcOwnedEs rest (rcOwned b acc)
+
+end
+
+-- ------------------------------------------------------------------------------------
+-- The pass.
+
+-- the arguments an expression consumes (owns) and those it only borrows (lends)
+def rcSplit (e : IREx) : List Nat × List Nat := match e with
+  | .proj _ _ => (.nil, .nil)
+  | .prim op as => match strEq op "nat.beq" with
+    | .true => (.nil, as)
+    | .false => match strEq op "nat.blt" with
+      | .true => (.nil, as)
+      | .false => match strEq op "tag" with
+        | .true => (.nil, as)
+        | .false => match strEq op "natTag" with
+          | .true => (.nil, as)
+          | .false => (as, .nil)
+  | e => (irExArgs e, .nil)
+
+-- `consume`: walk the consumed arguments left to right; one that is not owned, is still
+-- live after the node, or appears again later gets a `dup` first, else its reference
+-- moves into the call. Returns the variables to `dup` and those that moved.
+partial def rcConsume (own live : List Nat) (as : List Nat) (i : Nat)
+    (moved dups : List Nat) : List Nat × List Nat := match as with
+  | .nil => (moved, dups)
+  | .cons a rest =>
+    let usedLater := Bool.or (rcMem a live) (rcMem a (dropL (i + 1) as));
+    match Bool.and (rcMem a own) (Bool.and (Bool.not (rcMem a moved)) (Bool.not usedLater)) with
+    | .true => rcConsume own live rest (i + 1) (addVar a moved) dups
+    | .false => rcConsume own live rest (i + 1) moved (addVar a dups)
+
+-- the owned arguments (plus `x`, the binding's own variable) that die here
+def rcDead (own live moved : List Nat) : List Nat → List Nat
+  | .nil => .nil
+  | .cons v rest => match Bool.and (rcMem v own) (Bool.and (Bool.not (rcMem v live)) (Bool.not (rcMem v moved))) with
+    | .true => addVar v (rcDead own live moved rest)
+    | .false => rcDead own live moved rest
+
+inductive RCB where
+  | mk (b : IRB) (fv : List Nat)
+
+def rcFvsUnion : List (IRB × List Nat) → List Nat
+  | .nil => .nil
+  | .cons p rest => rcAddAll p.2 (rcFvsUnion rest)
+
+def rcDropsAlts (ownedHere : List Nat) : List (IRB × List Nat) → List IRB
+  | .nil => .nil
+  | .cons p rest => .cons (rcDrops (rcMinus ownedHere p.2) p.1) (rcDropsAlts ownedHere rest)
+
+mutual
+
+partial def rcGoEs (own : List Nat) : IRBs → List (IRB × List Nat)
+  | .nil => .nil
+  | .cons b rest => match rcGo own b with
+    | .mk b' fv => .cons (b', fv) (rcGoEs own rest)
+
+partial def rcGo (own : List Nat) (b : IRB) : RCB := match b with
+  -- a projection: the field of an owned object is `dup`ed before the object may be
+  -- dropped; the object dies here if the continuation does not use it
+  | .vdecl x (.proj i y) rest => match rcGo own rest with
+    | .mk rest' fv =>
+      let mine := Bool.and (rcMem y own) (rcMem x fv);
+      let rest1 := match Bool.and (rcMem y own) (Bool.not (rcMem y fv)) with
+        | .true => .dropB y rest'
+        | .false => rest';
+      let rest2 := match mine with
+        | .true => .dupB x rest1
+        | .false => rest1;
+      .mk (.vdecl x (.proj i y) rest2) (addVar y (fvDel x fv))
+  | .vdecl x e rest => match rcGo own rest with
+    | .mk rest' fv =>
+      let sp := rcSplit e;
+      let consumed := sp.1;
+      let lent := sp.2;
+      let live := rcAddAll lent fv;
+      let cs := rcConsume own live consumed 0 .nil .nil;
+      let dead := rcDead own fv cs.1 (addVar x (irExArgs e));
+      let rest2 := rcDrops dead rest';
+      .mk (rcDups cs.2 (.vdecl x e rest2)) (rcAddAll (irExArgs e) (fvDel x fv))
+  | .case x alts =>
+    let rs := rcGoEs own alts;
+    let fv := addVar x (rcFvsUnion rs);
+    let ownedHere := rcKeep own fv;
+    .mk (.case x (irbsOf (rcDropsAlts ownedHere rs))) fv
+  | .ret x => .mk (match rcMem x own with
+    | .true => .ret x
+    | .false => .dupB x (.ret x)) (.cons x .nil)
+  | .jdecl j ps body k => match rcGo own body with
+    | .mk body' fvB =>
+      let body2 := rcDrops (rcMinus ps fvB) body';
+      match rcGo own k with
+      | .mk k' fv => .mk (.jdecl j ps body2 k') (rcAddAll (rcMinus fvB ps) fv)
+  | .jmp j as =>
+    let cs := rcConsume own .nil as 0 .nil .nil;
+    let dead := rcMinus (rcKeep own (rcFilterOut .nil as)) cs.1;
+    .mk (rcDups cs.2 (rcDrops dead (.jmp j as))) (rcAddAll as .nil)
+  | .dupB x b => match rcGo own b with
+    | .mk b' fv => .mk (.dupB x b') (addVar x fv)
+  | .dropB x b => match rcGo own b with
+    | .mk b' fv => .mk (.dropB x b') (addVar x fv)
+  | .unreachable => .mk .unreachable .nil
+
+end
+
+-- a whole declaration: its parameters are owned (no borrow inference yet); those its
+-- body does not use are dropped at its start
+def irRcDecl (d : IRDecl) : IRDecl := match d with
+  | .mk n ps body =>
+    let own := rcOwned body (rcAddAll ps .nil);
+    match rcGo own body with
+    | .mk body' fv => .mk n ps (rcDrops (rcMinus ps fv) body')
+
+def irRcProgram (ds : List IRDecl) : List IRDecl := match ds with
+  | .nil => .nil
+  | .cons d rest => .cons (irRcDecl d) (irRcProgram rest)
+
+end
