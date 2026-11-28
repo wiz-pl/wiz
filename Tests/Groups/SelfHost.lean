@@ -4711,14 +4711,20 @@ def selfHostGroup : Group where
     -- Then the recovery path: add/mul and 2^62/2^63 leave the equation stuck on a value
     -- the evaluator stopped on, whose unary constructors made the old error printer
     -- quadratic (a hang past 30 s and a SIGSEGV, exit 139).
-    { name := "(F43) the budget is armed before the command and its recovery path returns the positioned error for add/mul and 2^62/2^63 (no hang, no SIGSEGV)", run := fun _ => do
-        let budget := "input.wiz:2:1: error: the kernel evaluation hit its 200000-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here\n"
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 63 = 0 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.add 1000000 1000000 = 2000000 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.mul 1000000 1000000 = 1000000000000 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 62 = 4611686018427387904 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.add 4611686018427387904 4611686018427387904 = Nat.pow 2 63 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.mul 4611686018427387904 2 = Nat.pow 2 63 := rfl\n" budget 15 },
+    -- (F43, E-K) These are the reductions that needed the 200000-step budget before the
+    -- numeral registration: `Nat.pow`/`add`/`mul` are `natFn` operations now, so they
+    -- compute natively and the verdicts are the host's (`rfl` refutes only the first).
+    -- The budget's *own* coverage is the step-budget case above; this case no longer tries
+    -- to force a unary reduction through a registered operation (it cannot: registration
+    -- makes it native), and a hang here would still fail the case's 3600 s limit.
+    { name := "(F43) big `Nat.add`/`mul`/`pow` are decided natively (E-K) and agree with the host; the equations that needed the step budget before", run := fun _ =>
+        selfhostAgrees "import Prelude\n" [
+          ("def t : Nat.pow 2 63 = 0 := rfl", false),
+          ("def t : Nat.add 1000000 1000000 = 2000000 := rfl", true),
+          ("def t : Nat.mul 1000000 1000000 = 1000000000000 := rfl", true),
+          ("def t : Nat.pow 2 62 = 4611686018427387904 := rfl", true),
+          ("def t : Nat.add 4611686018427387904 4611686018427387904 = Nat.pow 2 63 := rfl", true),
+          ("def t : Nat.mul 4611686018427387904 2 = Nat.pow 2 63 := rfl", true)] },
 
   ]
 
