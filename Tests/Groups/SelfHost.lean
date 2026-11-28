@@ -2486,6 +2486,9 @@ def ekNatDefs : String :=
   "def divC : Tm := .axiomC \"N.div\" (sortsTy n3n)\n" ++
   "def modC : Tm := .axiomC \"N.mod\" (sortsTy n3n)\n" ++
   "def npowC : Tm := .axiomC \"N.pow\" (sortsTy n3n)\n" ++
+  "def landC : Tm := .axiomC \"N.land\" (sortsTy n3n)\n" ++
+  "def lorC : Tm := .axiomC \"N.lor\" (sortsTy n3n)\n" ++
+  "def xorC : Tm := .axiomC \"N.xor\" (sortsTy n3n)\n" ++
   "def op (o : NatOp) : Tm := match o with\n" ++
   "  | .nsucc => .natFn o nb sC\n" ++
   "  | .npred => .natFn o nb predC\n" ++
@@ -2497,6 +2500,9 @@ def ekNatDefs : String :=
   "  | .nbeq => .natFn o nb beqC\n" ++
   "  | .nblt => .natFn o nb bltC\n" ++
   "  | .npow => .natFn o nb npowC\n" ++
+  "  | .nland => .natFn o nb landC\n" ++
+  "  | .nlor => .natFn o nb lorC\n" ++
+  "  | .nxor => .natFn o nb xorC\n" ++
   "def op2 (o : NatOp) (a b : Tm) : Tm := app2 (op o) a b\n" ++
   "def verdict (r : TyRes) : String := match r with\n" ++
   "  | .ok ty _ => show .nil 0 (quote 0 ty)\n" ++
@@ -2566,8 +2572,11 @@ def ekArithCalls : List String :=
      "nf (.app (op .nsucc) (unary 1))",
      "nf (.app (op .nadd) (lit 2))",
      "nf (.ann (.lam (op2 .nsub (.var 0) (lit 3))) n2n)",
-     "nf (op2 .npow (lit 2) (lit 63))"]
-def ekArithExpected : String := "N\n5\n42\n0\n6\n3\n2\n0\n7\n#0\n#1\n#0\n#1\n10\n0\n18446744073709551616\n18446744073709551615\n121932631137021795226185032733622923332237463801111263526900\n123456789012345678901234567890\n1\n0\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (3, (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n(N.add 2)\nλx0. ((N.sub x0) 3)\n9223372036854775808\n"
+     "nf (op2 .npow (lit 2) (lit 63))",
+     "nf (op2 .nland (lit 12) (lit 10))",
+     "nf (op2 .nlor (lit 12) (lit 10))",
+     "nf (op2 .nxor (lit 12) (lit 10))"]
+def ekArithExpected : String := "N\n5\n42\n0\n6\n3\n2\n0\n7\n#0\n#1\n#0\n#1\n10\n0\n18446744073709551616\n18446744073709551615\n121932631137021795226185032733622923332237463801111263526900\n123456789012345678901234567890\n1\n0\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (3, (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n(N.add 2)\nλx0. ((N.sub x0) 3)\n9223372036854775808\n8\n14\n6\n"
 
 /-- (E-K) Literals and unary numerals are convertible both ways: the equation, conversion
 (a neutral `Vec n`), and the eliminators looking inside a literal. -/

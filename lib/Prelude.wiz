@@ -95,6 +95,13 @@ def Nat.subFrom : Nat → Nat → Nat
 def Nat.sub (n m : Nat) : Nat := Nat.subFrom m n
 
 /-- Whether two numbers are equal, as a `Bool`: `Nat.beq 2 2 = .true`. -/
+-- **(E-K) machine-word bitwise on limbs.** The kernel's limb operations run inside the
+-- self-hosted frontend, whose programs import `Prelude` only (`UInt64` is in `IO` and out of
+-- scope there). A limb is below `knBase` (2^24), so the runtime's 64-bit op is exact.
+extern "wiz_u64_and" Nat.landRaw : Nat → Nat → Nat
+extern "wiz_u64_or" Nat.lorRaw : Nat → Nat → Nat
+extern "wiz_u64_xor" Nat.xorRaw : Nat → Nat → Nat
+
 def Nat.beq : Nat → Nat → Bool
   | .zero, .zero => .true
   | .succ m, .succ n => Nat.beq m n
