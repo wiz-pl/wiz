@@ -292,6 +292,13 @@ def cmdGroup : Group where
            "syntax:lead \"ga \" a : term\nsyntax:lead \"gb \" b : term\n" ++
            "#check ga f x\n#check gb f y")
         checkEq 10 r.commands.size },
+    { name := "left-recursive category: seed-growing a leading self-reference", run := fun _ => do
+        let r ← parseFileOk ("declare_syntax_cat c\nsyntax num : c\nsyntax c? \"+\" num : c\n" ++
+          "syntax \"go \" c : term\n#check go 1 + 2 + 3")
+        -- two `c.+` nodes: `((1 + 2) + 3)`, the seed grown twice (the parse itself is
+        -- checked by `parseFileOk`; the tree shape is the left nesting)
+        let sx := r.commands[4]!.toSExpr
+        checkEq 2 ((sx.splitOn "c.+").length - 1) },
     { name := "new keywords are reserved afterwards", run := fun _ => do
         let r := parseFile "syntax \"if\" term \"then\" term \"else\" term : term\ndef if := x"
         checkEq 1 r.messages.size },
