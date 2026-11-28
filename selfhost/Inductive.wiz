@@ -1596,6 +1596,18 @@ def flexOf (es : ES) (v : Val) : Flex := match v with
 def metaVal (es : ES) (i : Nat) (sp : List Val) : Val := match metaTy es i with
   | .some ty => .vne (.haxiom (metaName i) ty) (spineOf .snil sp)
   | .none => .vne (.haxiom (metaName i) .star) (spineOf .snil sp)
+-- δ at the head of a stuck constant application: a `.const` carries its value, but
+-- applying one to arguments yields a neutral (`vapp` does not unfold a glue), and `whnf`
+-- only unfolds a `.vglued` at the top — so `(Stream A)` stays a `.vne` while the *same*
+-- type at a check appears as the unfolded ν. One step: the value applied to the spine's
+-- arguments. Used only when the other side is already an applied family (μ/ν), so a
+-- comparison of two constants keeps its spine rule.
+def headUnfold (v : Val) : Option Val := match v with
+  | .vne (.hconst n ps ls val ty) sp => match spineArgs sp with
+    | .some as => .some (applyAll (eval .nil (substIfAny ps ls val)) as)
+    | .none => .none
+  | _ => .none
+
 mutual
 -- two stuck heads, their components unified (`unifyHead` in `Elab/Unify.lean`): an
 -- equation's sides and type, a type equation's, a cast's. `convHead`'s comparison is the
@@ -1684,6 +1696,14 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
         | .some es1 => .some es1
         | .none => unifyW es cx a' b'
     | .none => unifyW es cx a' b'
+-- the other side of a μ/ν comparison: a stuck constant application unfolds one step
+-- (`headUnfold`), else the kernel's conversion
+def unifyFamOther (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfold b with
+  | .some u => unify es cx a u
+  | .none => unifyConv es cx a b
+def unifyOtherFam (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfold a with
+  | .some u => unify es cx u b
+  | .none => unifyConv es cx a b
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vglued h sp va => match b with
     | .vglued h' sp' vb => match unifyHeads es cx h h' with
@@ -1777,7 +1797,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
           | .none => .none
         | .none => .none
       | .false => unifyConv es cx a b
-    | _ => unifyConv es cx a b
+    | _ => unifyFamOther es cx a b
   | .vnu l I D i s => match b with
     | .vnu l' I' D' i' s' => match Bool.and (lvlEquiv l l') (sizeEq s s') with
       | .true => match unify es cx I I' with
@@ -1790,11 +1810,13 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
           | .none => .none
         | .none => .none
       | .false => unifyConv es cx a b
-    | _ => unifyConv es cx a b
+    | _ => unifyFamOther es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
       | .some es1 => unifySpine es1 cx sp sp'
       | .none => .none
+    | .vmu _ _ _ _ _ => unifyOtherFam es cx a b
+    | .vnu _ _ _ _ _ => unifyOtherFam es cx a b
     | _ => unifyConv es cx a b
   | _ => unifyConv es cx a b
 -- (no metavariables left to solve: the kernel's conversion)
