@@ -2293,8 +2293,12 @@ frontend starts emitting literals, `#reduce 2` prints `2` and this case fails (p
 and extend the backend, which has no `nlit` case yet). -/
 def numeralSourceProgram : String := "import Prelude\n#reduce 2\n"
 
-def numeralSourceExpected : String :=
-  "con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n"
+-- (B13, E-K) The Prelude registers `builtin nat := Nat` / `nat.zero` / `nat.succ`, so a
+-- source numeral elaborates as the kernel's `Term.natLit` (`.nlit`) and `#reduce` prints its
+-- decimal, as the host's `#reduce 2` does. Before the E-K registration this case pinned the
+-- old difference (a successor tree); the kernel's literal rules are covered by the (E-K)
+-- cases above, and the unary rules still apply inside a literal (`natView`).
+def numeralSourceExpected : String := "2\n"
 
 /-- (C14, D9) The driver's side of the trust flag: the one-shot compiler's driver takes no
 `--trust-native`, so a `native_refl` body is refused by default. `--trust-native` is a
@@ -4153,7 +4157,7 @@ def selfHostGroup : Group where
         -- budget, and the ratio above is the host build's claim anyway)
         selfhostCompileRun (kernel ++ "\n" ++ ekNatDefs ++ ekTimingDefs ++ ekMain ["prfOk litWork"])
           "True\n" (opt := "-O0") },
-    { name := "(B13) source numerals still elaborate as successor trees, not `nlit`/`natFn` (the kernel literal rules are covered separately)", run := fun _ =>
+    { name := "(B13) a source numeral elaborates as the kernel's `nlit` (E-K) and prints as the host prints it", run := fun _ =>
         selfhostCheckFile numeralSourceProgram numeralSourceExpected },
     { name := "the lexer in Wiz agrees with the Lean lexer", run := fun _ => do
         let lexSrc ← IO.FS.readFile "selfhost/Lex.wiz"
