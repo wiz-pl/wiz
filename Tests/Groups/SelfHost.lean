@@ -4083,8 +4083,12 @@ def selfHostGroup : Group where
     -- unary Nat until `ulimit -v` failed the allocation (exit 3) or the 1 GiB evaluator
     -- stack overflowed (SIGSEGV, exit 139). The per-command step budget stops it with a
     -- diagnostic; the module is the smallest one that reaches it.
-    { name := "a kernel reduction needing billions of unary Nat steps is stopped by the step budget, not by an out-of-memory (lib/BitVecAdd.wiz)", run := fun _ =>
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 32 = 4294967296 := rfl\n"
+    -- (E-K) the witness is a *library* recursion over a literal that is not a registered
+    -- operation (`Nat.subFrom`, 300k successors > the 200000-step declaration budget, and
+    -- the result is 0 so nothing is allocated): `Nat.pow` is a registered operation now and
+    -- computes natively, so the old witness was accepted (measured: `got 0`).
+    { name := "a kernel reduction over more successors than the declaration budget is stopped by the step budget, not by an out-of-memory (a library recursion, lib/BitVecAdd.wiz)", run := fun _ =>
+        selfhostCheckFails "import Prelude\ndef t : Nat.subFrom 300000 0 = 0 := rfl\n"
           "input.wiz:2:1: error: the kernel evaluation hit its 200000-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here\n" },
     -- (C14) `native_refl` behind `--trust-native` (the host's stage 27a): the decision is
     -- recorded as the axiom `X.native✝`, never as a kernel-checked `refl`, and the
