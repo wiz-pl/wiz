@@ -2222,6 +2222,138 @@ def CommandState.checkUnclosedNamespaces (s : CommandState R) : CommandState R :
       { info, severity := .error, code := ErrorCode.unclosedNamespace
         text := s!"namespace {shown} is not closed: add `end` (or `end {short}`)" } }
 
+/-! ## (mutual) The group structural check -/
+
+/-- (mutual) The outcome of the first version of the group structural check.
+`notApplicable`: the group's shape is outside this version (not equation-style, a
+column other than the first, an `@` call, …); the caller keeps the current partial
+path. -/
+private inductive MutualCheck where
+  | notApplicable
+  | ok
+  | failed (msg : String)
+
+/-- (mutual) The number of leading explicit `→`s in a type written with arrows. Any
+other leading form (a `∀`/implicit binder, a plain type) gives `none`, so that the
+call's argument positions are known exactly. -/
+private partial def arrowCount : Syntax → Option Nat
+  | .node _ "term.arrow" as => match as[2]? with
+    | some b => (arrowCount b).map (· + 1)
+    | none => none
+  | .node _ "term.paren" as => match as[1]? with
+    | some b => arrowCount b
+    | none => none
+  | _ => some 0
+
+/-- (mutual) The variables of a right-hand side that are structurally smaller than the
+clause's matched structural argument: the clause pattern's fields, plus the fields of a
+`match` whose scrutinee is already one of them (a nested match on a smaller value). -/
+private partial def smallerVars (g : Globals R) (small : List Name) (stx : Syntax) : List Name :=
+  match stx with
+  | .node _ k as =>
+    let small :=
+      if k == "term.match" && as.size >= 4 then
+        let scruts := (as[1]!).args.filter (!· matches .atom ..)
+        let onSmall := scruts.size == 1 &&
+          (scruts[0]!.isOfKind "term.ident" &&
+            (match (scruts[0]!.getArg 0).getId? with
+             | some x => small.contains x
+             | none => false))
+        if onSmall then
+          (as[3]!).args.toList.flatMap (fun a =>
+            (a.getArg 1).args.toList.flatMap (fun p => patBoundNames g p)) ++ small
+        else small
+      else small
+    as.foldl (fun acc s => smallerVars g acc s) small
+  | _ => small
+
+/-- (mutual) The calls to a member of `group` in a right-hand side: the member and the
+application's explicit arguments. `none` for an `@f` call to a member: the check does
+not know which arguments are implicit there, so the group is left to the partial path
+rather than accepting an unchecked call. -/
+private partial def memberCallsIn (group : List Name) (stx : Syntax) :
+    Option (List (Name × Array Syntax)) :=
+  match stx with
+  | .node _ k as =>
+    let here : Option (List (Name × Array Syntax)) :=
+      if k == "term.app" && as.size == 2 then
+        if as[0]!.isOfKind "term.ident" then
+          match (as[0]!.getArg 0).getId? with
+          | some n => some (if group.contains n then [(n, (as[1]!).args)] else [])
+          | none => some []
+        else if as[0]!.isOfKind "term.explicit" && (as[0]!.getArg 1).isOfKind "term.ident" then
+          let n := (as[0]!.getArg 1).getId?.getD ""
+          if group.contains n then none else some []
+        else some []
+      else some []
+    match here with
+    | none => none
+    | some hs => do
+      let rest ← as.toList.mapM (fun s => memberCallsIn group s)
+      pure (hs ++ rest.flatten)
+  | _ => some []
+
+/-- (mutual) The first version of the mutual termination check. It applies when every
+plain member is an equation-style definition (`def f : … | …`) whose matched arguments
+are the type's leading explicit arrows and whose structural column is the first; then
+every call to a plain member must pass, at the callee's first matched argument, a
+variable that is structurally smaller in the caller (a field of the caller's first
+pattern, or a field of a nested `match` on one). A group that passes is structurally
+terminating. `notApplicable` for any other shape; the caller keeps the current partial
+path, so this version can only reject groups it fully understands. -/
+private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck := Id.run do
+  let patsOf (a : Syntax) : List Syntax :=
+    (a.getArg 1).args.filter (!· matches .atom ..) |>.toList
+  let mut infos : List (Name × Nat × List (List Syntax × Syntax)) := []
+  for d in defs do
+    if !d.isOfKind "command.defEqns" then return .notApplicable
+    let name := ((d.getArg 1).getId?).getD "_"
+    let binders := (d.getArg 3).args.flatMap binderViews
+    unless binders.all (·.bi == .default) do return .notApplicable
+    let some nArrows := arrowCount ((d.getArg 4).getArg 1) | return .notApplicable
+    let alts := (d.getArg 5).args
+    if alts.isEmpty then return .notApplicable
+    let cls := alts.toList.map (fun a => (patsOf a, a.getArg 3))
+    if cls.any (fun (ps, _) => ps.length != nArrows) then return .notApplicable
+    let some first := cls.head? | return .notApplicable
+    -- the structural column is the first argument the first clause matches
+    let pos := (first.1.findIdx? (patIsCtor g)).getD 0
+    if pos != 0 then return .notApplicable
+    infos := infos ++ [(name, binders.size, cls)]
+  let group := infos.map (·.1)
+  for (name, nParams, cls) in infos do
+    for (pats, rhs) in cls do
+      let some p0 := pats[0]? | return .notApplicable
+      let small := smallerVars g (patBoundNames g p0) rhs
+      let some calls ← memberCallsIn group rhs | return .notApplicable
+      for (m, args) in calls do
+        let some (_, mParams, _) := infos.find? (fun i => i.1 == m) | continue
+        let some a := args[mParams]? | return .failed s!"mutual structural recursion: the call to {m} in {name} does not pass its first argument"
+        let a := if a.isOfKind "term.paren" then a.getArg 1 else a
+        let isSmall := a.isOfKind "term.ident" && (match (a.getArg 0).getId? with
+          | some y => small.contains y
+          | none => false)
+        if !isSmall then
+          -- an application the check cannot see through (`kid s 0`, `spList ks`: a
+          -- function of a field) is not a proof of non-decrease: leave the group to the
+          -- partial path, which the comment on this function promises. A constructor
+          -- application (`N.s m`) is provably not smaller, and stays an error.
+          let head? : Option Name :=
+            if a.isOfKind "term.app" then
+              if (a.getArg 0).isOfKind "term.ident" then ((a.getArg 0).getArg 0).getId?
+              else if (a.getArg 0).isOfKind "term.dotIdent" then ((a.getArg 0).getArg 1).getId?
+              else none
+            else none
+          match head? with
+          | some h =>
+            if (ctorInfo? g h).isSome then
+              return .failed s!"mutual structural recursion: the call to {m} in {name} passes {a.reprint}, which is a constructor applied to a field, not a smaller field\n  (a mutual block is checked like a `def`: a recursive call must be on a field of the matched constructor; for any other recursion, mark the member `partial def`)"
+            else return .notApplicable
+          | none =>
+            if a.isOfKind "term.app" then return .notApplicable
+            else return .failed s!"mutual structural recursion: the call to {m} in {name} passes {a.reprint}, which is not a field of the matched argument\n  (a mutual block is checked like a `def`: a recursive call must be on a field of the matched constructor; for any other recursion, mark the member `partial def`)"
+  return .ok
+
 /-- Elaborate one command, updating the state and adding messages. -/
 partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
   -- (13v) `__root__` is a leading segment only: a declaration named exactly `__root__`,
@@ -2718,6 +2850,16 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         modify fun s => { s with mutualCtors := false }
       | .error e => report .error cmd.info e
       return
+    -- a plain `mutual` block is checked structurally (the first version: every member
+    -- equation-style, first column); `partial` members are exempt, and any shape the
+    -- check does not cover keeps the partial path below
+    if cmd.isOfKind "command.mutual" then
+      let plain := (cmd.getArg 1).args.filterMap fun d =>
+        if d.isOfKind "command.partial" then none else some d
+      if !plain.isEmpty then
+        match checkMutualGroup s.globals plain with
+        | .failed msg => report .error cmd.info msg; return
+        | _ => pure ()
     let typeOf (d : Syntax) : Option Syntax :=
       if d.isOfKind "command.defEqns" then some ((d.getArg 4).getArg 1) else (d.getArg 4).args[1]?
     -- the signatures first, as axioms (so the bodies can call each other)
