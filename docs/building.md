@@ -439,6 +439,23 @@ like from the outside. CI's per-shard Summary step runs the source sweep, so the
 check runs in the workflow rather than in review. `--self-test` proves both rules on
 synthetic inputs.
 
+### Shrinking a selfhost-checker failure (`scripts/delta-wiz.py`)
+
+The selfhost checker reads `input.wiz` from its working directory and takes `-I DIR`, so a
+failing module can be shrunk with no build: the script removes top-level chunks
+(declarations, comments, commands) and keeps a removal while the checker still prints the
+chosen marker. Take the checker path from the failing case's
+`selfhost-override checker source=build path=…` line.
+
+```sh
+python3 scripts/delta-wiz.py --checker /tmp/wiz-selfhost-…/checker --lib lib \
+  --input /tmp/a17-repro.wiz --marker "expected Eq(" --out /tmp/a17-min.wiz
+```
+
+First use: an A17 `Logic` prefix reduced from 215 to 11 lines (`Eq.trans`, `Eq.congrArg`
+and the failing application) in 62 rounds. Keep the marker in the *error text* of the
+failure you are chasing, not a line number (removals shift them).
+
 ### Differential fuzzing for erasure and optimisation (`=diff-fuzz`)
 
 `scripts/diff-fuzz.py` generates closed Wiz programs from a seed and checks that the
