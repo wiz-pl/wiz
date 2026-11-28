@@ -3608,6 +3608,12 @@ def selfHostGroup : Group where
            ("def bad (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => (bad n).tail\n", false),
            ("def bad : Nat := cocon (0, ())\n", false),
            ("def good (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => good (n + 1)\n", true)] },
+    { name := "A20: a left-recursive syntax category parses in both frontends (seed-growing)", run := fun _ =>
+        selfhostAgrees
+          ("declare_syntax_cat lrec\nsyntax num : lrec\nsyntax lrec? \"+\" num : lrec\n" ++
+           "syntax:lead (name := goL) \"go \" lrec : term\n" ++
+           "macro_rules\n  | `(term| go $x) => `(term| 0)\n")
+          [("def chain : Nat := go 1 + 2 + 3 + 4\n", true)] },
     { name := "A19: surface sizes (∞, ↑, Size<, `T^s`) are accepted and printed by the self-hosted frontend", run := fun _ =>
         -- (the source is the host's surface: `T^s` has no space before `^` (with one it
         -- parses as `HPow`'s exponent, and `∞` is not a `Nat`), and a `coinductive`'s
