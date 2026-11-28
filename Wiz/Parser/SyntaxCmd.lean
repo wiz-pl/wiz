@@ -14,7 +14,9 @@ translates the parsed declaration into a `ParserDescr` and registers it.
 * If the first item is the target category itself (`term:65` above), the rule is
   **trailing**: that item is the left-hand side, its precedence is `lhsPrec`, and the
   rest of the items form the parser.
-* Otherwise it is **leading**.
+* Otherwise it is **leading**. A leading rule that can start with its own category in a
+  wrapped form (`syntax c? "+" num : c`) is left-recursive; `categoryParser` parses it by
+  seed-growing, so the chain is consumed rather than overflowing the stack.
 * The rule's own precedence is `syntax:prec`, defaulting to `maxPrec`.
 * Atoms are trimmed, since `" + "` is written with spaces for readability.
 * The node kind is the given `name`, or else generated from the category and atoms,
