@@ -1,4 +1,5 @@
 import Wiz
+import Wiz.LegacyNamesData
 import Wiz.Attest
 import Wiz.Version
 import Wiz.Doc.Build
@@ -372,6 +373,7 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
       messages,
       globals := { regularity, predicativeProp, lazyProofs, inertReg, unboxStructs, proofSteps, traceProofSteps,
                    strictPrivacy := ← strictPrivacyOpt.get, pp := { useNotation := !(← ppAllOpt.get) } },
+      modulePrefix := true, legacy := Wiz.LegacyNames.legacy,
       trustedModule := own.contains, trustNative := tc.trustNative,
       nativeFuel := tc.nativeFuel.getD NativeRun.defaultFuel, smt := ← tc.smt.resolve,
       lintEnabled := lint.enabled, lintPath := lint.path,
