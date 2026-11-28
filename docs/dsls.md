@@ -93,6 +93,12 @@ mismatch: expected Bool, found U64`, E0499 …); an x-tactic's failure starts wi
 2. **Entering**: notation by import; a language with its own grammar by one block
    command, with every category in one keyword scope:
    `declare_syntax_cat mydsl_expr (keywords := mydsl_kw)`.
+   Categories are independent grammars: a DSL that wants function application writes the
+   juxtaposition rule itself, exactly as Feral does —
+   `syntax:lead (name := app) mydsl_expr:max (colGt mydsl_expr:max)+ : mydsl_expr`.
+   The same notation (even the same explicit kind name) may be declared in several
+   categories; the enclosing syntax selects the category, so there is no global conflict.
+   `colGt`/precedence are what bound the arguments.
 3. **Scoping**: what users write is exported, helpers are `local`. A new symbol must not
    already mean something else in lib/ (the table above) or something well known
    elsewhere. Export one spelling per constant (plus an ASCII one, declared first).
