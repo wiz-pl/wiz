@@ -264,6 +264,18 @@ def languageGroup : Group where
           "def isOdd : Nat → Bool\n  | .zero => .false\n  | .succ n => isEven n\nend\n#term isOdd 7\n" ++
           "partial def down (n : Nat) : Nat := match n with\n  | .zero => 0\n  | .succ m => down m\n#term down 5")
           [".true", "0"] },
+    { name := "mutual: a call that passes a constructor is rejected; a nested-match field is accepted", run := fun _ => do
+        failsLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ n => g (.succ n)\ndef g : Nat → Nat\n  | .zero => .zero\n  | .succ n => f n\nend")
+          "mutual structural recursion"
+        okLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ m => match m with\n    | .zero => .zero\n    | .succ k => g k\n" ++
+          "def g : Nat → Nat\n  | .zero => .zero\n  | .succ k => f k\nend") [] },
+    { name := "mutual: a nested-match call that passes the outer field is rejected", run := fun _ =>
+        failsLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ m => match m with\n    | .zero => .zero\n    | .succ k => g (.succ m)\n" ++
+          "def g : Nat → Nat\n  | .zero => .zero\n  | .succ k => f k\nend")
+          "mutual structural recursion" },
     -- the linear fixpoint: a recursive consumer threads a `1`-quantity value through its
     -- recursive call. The *body* already follows the application and `casesOn1` rules; the
     -- blocker was the `partial` witness (it ignored the linear parameter, so the kernel
