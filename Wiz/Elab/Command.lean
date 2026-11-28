@@ -2293,6 +2293,22 @@ private partial def memberCallsIn (group : List Name) (stx : Syntax) :
       pure (hs ++ rest.flatten)
   | _ => some []
 
+/-- (mutual) The head constant of a type syntax: `Nat` from `Nat`, `Nat` from
+`Nat → Nat` and `List` from `List α`; `none` for anything else. It qualifies a dotted
+constructor in a recursive call's argument (`.succ n` is `Nat.succ`). -/
+private partial def typeHead : Syntax → Option Name
+  | .node _ "term.paren" as => match as[1]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.arrow" as => match as[0]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.app" as => match as[0]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.ident" as => (as[0]?).bind Syntax.getId?
+  | _ => none
+
 /-- (mutual) The first version of the mutual termination check. It applies when every
 plain member is an equation-style definition (`def f : … | …`) whose matched arguments
 are the type's leading explicit arrows and whose structural column is the first; then
@@ -2304,7 +2320,7 @@ path, so this version can only reject groups it fully understands. -/
 private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck := Id.run do
   let patsOf (a : Syntax) : List Syntax :=
     (a.getArg 1).args.filter (!· matches .atom ..) |>.toList
-  let mut infos : List (Name × Nat × List (List Syntax × Syntax)) := []
+  let mut infos : List (Name × Nat × Option Name × List (List Syntax × Syntax)) := []
   for d in defs do
     if !d.isOfKind "command.defEqns" then return .notApplicable
     let name := ((d.getArg 1).getId?).getD "_"
@@ -2319,15 +2335,17 @@ private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck
     -- the structural column is the first argument the first clause matches
     let pos := (first.1.findIdx? (patIsCtor g)).getD 0
     if pos != 0 then return .notApplicable
-    infos := infos ++ [(name, binders.size, cls)]
+    -- the structural argument's type head, for qualifying a dotted constructor
+    let domHead := typeHead ((d.getArg 4).getArg 1)
+    infos := infos ++ [(name, binders.size, domHead, cls)]
   let group := infos.map (·.1)
-  for (name, nParams, cls) in infos do
+  for (name, nParams, _, cls) in infos do
     for (pats, rhs) in cls do
       let some p0 := pats[0]? | return .notApplicable
       let small := smallerVars g (patBoundNames g p0) rhs
       let some calls ← memberCallsIn group rhs | return .notApplicable
       for (m, args) in calls do
-        let some (_, mParams, _) := infos.find? (fun i => i.1 == m) | continue
+        let some (_, mParams, mDom, _) := infos.find? (fun i => i.1 == m) | continue
         let some a := args[mParams]? | return .failed s!"mutual structural recursion: the call to {m} in {name} does not pass its first argument"
         let a := if a.isOfKind "term.paren" then a.getArg 1 else a
         let isSmall := a.isOfKind "term.ident" && (match (a.getArg 0).getId? with
@@ -2346,6 +2364,13 @@ private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck
             else none
           match head? with
           | some h =>
+            -- `.succ n` at a `Nat` column is `Nat.succ`: qualify a dotted head with
+            -- the callee's structural type
+            let h := if (a.getArg 0).isOfKind "term.dotIdent" then
+                match mDom with
+                | some T => T ++ "." ++ h
+                | none => h
+              else h
             if (ctorInfo? g h).isSome then
               return .failed s!"mutual structural recursion: the call to {m} in {name} passes {a.reprint}, which is a constructor applied to a field, not a smaller field\n  (a mutual block is checked like a `def`: a recursive call must be on a field of the matched constructor; for any other recursion, mark the member `partial def`)"
             else return .notApplicable
