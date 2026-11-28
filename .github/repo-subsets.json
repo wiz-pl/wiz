@@ -3,7 +3,7 @@
   "git": "unstaged",
   "subsets": {
     "docs": {
-      "files": 119,
+      "files": 121,
       "paths": [
         "docs/**",
         "README.md",
@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "5f371f513b39bfb6bf7fd039c70aed983eddceb0827856f8b10c9a5914df3331"
+      "sha256": "58f27f0fbc51b5332598fbde82f0a8074bc2022f83b534b39ea072a0a6f6ac10"
     },
     "lean": {
       "files": 167,
