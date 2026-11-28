@@ -4128,19 +4128,19 @@ def selfHostGroup : Group where
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekArithCalls
         ioRun prog ekArithExpected (split := 8)
-        selfhostCompileRun prog ekArithExpected (opt := "-O0") },
+        selfhostCompileRun prog ekArithExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: a literal and its unary numeral are convertible both ways (the equation, conversion, ind looking inside a literal)", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekConvCalls
         ioRun prog ekConvExpected (split := 8)
-        selfhostCompileRun prog ekConvExpected (opt := "-O0") },
+        selfhostCompileRun prog ekConvExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: different numbers, a literal at another type and ill-typed registrations are rejected", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekRejectCalls
         ioRun prog ekRejectExpected (split := 8)
-        selfhostCompileRun prog ekRejectExpected (opt := "-O0") },
+        selfhostCompileRun prog ekRejectExpected (flags := #["--rc"]) (opt := "-O0") },
 
     -- (B13) parity with the host's `vNatOp` rules (`kernel-lazy-let.md` §8.1, §8.4,
     -- §9.3): a big literal is exact; an operation on a definition's glued value stays
@@ -4150,7 +4150,7 @@ def selfHostGroup : Group where
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekLazyCalls
         ioRun prog ekLazyExpected (split := 8)
-        selfhostCompileRun prog ekLazyExpected (opt := "-O0") },
+        selfhostCompileRun prog ekLazyExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: 77 * 130 + 3 = 10013 by literals is at least 10 times faster than by unary numerals", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
