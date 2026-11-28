@@ -196,6 +196,17 @@ def knDiv (a b : KNat) : KNat := match knDivMod a b with
   | .mk q _ => q
 def knMod (a b : KNat) : KNat := match knDivMod a b with
   | .mk _ r => r
+-- `a ^ e` by repeated squaring (the exponent halves each step; the limbs are arbitrary
+-- precision, so intermediate squares are exact). `Nat.pow` is a registered operation in the
+-- Prelude (`builtin nat.pow := Nat.pow`), so the kernel must be able to compute it natively
+-- like `mul` — without this the registration is inert and `Nat.pow 2 63` runs the unary
+-- definition into the step budget.
+partial def knPowGo (acc base e : KNat) : KNat := match knIsZero e with
+  | .true => acc
+  | .false => match knIsZero (knMod e (knOfNat 2)) with
+    | .true => knPowGo acc (knMul base base) (knDiv e (knOfNat 2))
+    | .false => knPowGo (knMul acc base) (knMul base base) (knDiv e (knOfNat 2))
+def knPow (a e : KNat) : KNat := knPowGo (knOfNat 1) a e
 -- a small `KNat` as a machine number (the caller knows it is small)
 def knToNatL : List Nat → Nat
   | .nil => 0
@@ -227,6 +238,7 @@ inductive NatOp where
   | nmod
   | nbeq
   | nblt
+  | npow
 def natOpCode : NatOp → Nat
   | .nsucc => 0
   | .npred => 1
@@ -237,6 +249,7 @@ def natOpCode : NatOp → Nat
   | .nmod => 6
   | .nbeq => 7
   | .nblt => 8
+  | .npow => 9
 def natOpEq (a b : NatOp) : Bool := Nat.beq (natOpCode a) (natOpCode b)
 def natOpArity : NatOp → Nat
   | .nsucc => 1
@@ -252,6 +265,7 @@ def natOpKey : NatOp → String
   | .nmod => "nat.mod"
   | .nbeq => "nat.beq"
   | .nblt => "nat.blt"
+  | .npow => "nat.pow"
 
 mutual
 inductive Tm where
@@ -1683,6 +1697,7 @@ def natNative (op : NatOp) (nb : NatB) (d : Tm) (x y : KNat) : Val := match op w
   | .nblt => whnf (vapp (natDefApp d (.vnat knZero nb)) (.vnat (match knLt x y with
       | .true => knOne
       | .false => knZero) nb))
+  | .npow => .vnat (knPow x y) nb
   | _ => vapp (natDefApp d (.vnat x nb)) (.vnat y nb)
 def natUnfold (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natStuckSub op nb a b with
   | .true => (match d with
@@ -5357,7 +5372,9 @@ def natOpOfKey (k : String) : Option NatOp := match kStrEq k "nat.succ" with
                 | .true => .some .nbeq
                 | .false => match kStrEq k "nat.blt" with
                   | .true => .some .nblt
-                  | .false => .none
+                  | .false => match kStrEq k "nat.pow" with
+                    | .true => .some .npow
+                    | .false => .none
 def natLitTm (nb : NatB) (n : Nat) : Tm := .nlit (knOfNat n) nb
 def natLitDigits (nb : NatB) (digits : String) : Tm := .nlit (knOfDigits digits) nb
 def natRegistered (nb : NatB) (key : String) (c : Tm) : Tm := match natOpOfKey key with
