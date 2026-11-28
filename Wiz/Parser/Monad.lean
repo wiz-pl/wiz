@@ -103,6 +103,13 @@ structure PState where
   last offset whose column is known instead of walking back to the start of the line
   (`colOf` in `Wiz.Parser.Interp`) -/
   cols : Std.HashMap Nat Nat := {}
+  /-- **left recursion** (packrat seed-growing): a key whose category parse is in
+  progress, with the best result so far (`none` on the first pass). A recursive call at
+  the same key gets the seed instead of re-entering the category. -/
+  seeds : Std.HashMap MemoKey (Option (Syntax × Nat)) := {}
+  /-- the seeds a recursive call actually used: only then does the category loop need
+  the growing iterations (an ordinary grammar runs once) -/
+  seedsUsed : Std.HashMap MemoKey Unit := {}
 
 inductive PResult (α : Type) where
   | ok (a : α) (s : PState)
@@ -181,6 +188,29 @@ def memoLookup (k : MemoKey) : P (Option (Option (Syntax × Nat))) := fun _ s =>
 
 def memoStore (k : MemoKey) (v : Option (Syntax × Nat)) : P Unit := fun _ s =>
   .ok () { s with memo := s.memo.insert k v }
+
+/-- Drop the packrat cache (keeping the token and column caches). The growing
+iterations of a left-recursive category must not reuse entries computed with a shorter
+seed. -/
+def resetMemo : P Unit := fun _ s => .ok () { s with memo := {} }
+
+/-- The seed of a category parse in progress. -/
+def seedLookup (k : MemoKey) : P (Option (Option (Syntax × Nat))) := fun _ s =>
+  .ok s.seeds[k]? s
+
+def seedStore (k : MemoKey) (v : Option (Syntax × Nat)) : P Unit := fun _ s =>
+  .ok () { s with seeds := s.seeds.insert k v }
+
+def seedErase (k : MemoKey) : P Unit := fun _ s =>
+  .ok () { s with seeds := s.seeds.erase k }
+
+/-- A recursive call at a growing key returns its seed: mark that the key is
+left-recursive, so the loop keeps growing instead of accepting the first result. -/
+def markSeedUsed (k : MemoKey) : P Unit := fun _ s =>
+  .ok () { s with seedsUsed := s.seedsUsed.insert k () }
+
+def seedWasUsed (k : MemoKey) : P Bool := fun _ s =>
+  .ok (s.seedsUsed.contains k) s
 
 /-- Offset of the next significant character. -/
 def nextPos : P Nat := do
