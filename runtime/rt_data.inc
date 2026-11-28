@@ -932,6 +932,9 @@ WIZ_API uint64_t wiz_u64_div(uint64_t a, uint64_t b) { return b ? a / b : 0; }
 WIZ_API uint64_t wiz_u64_mod(uint64_t a, uint64_t b) { return b ? a % b : a; }
 WIZ_API int wiz_u64_lt(uint64_t a, uint64_t b) { return a < b; }
 WIZ_API int wiz_u64_eq(uint64_t a, uint64_t b) { return a == b; }
+WIZ_API uint64_t wiz_u64_and(uint64_t a, uint64_t b) { return a & b; }
+WIZ_API uint64_t wiz_u64_or(uint64_t a, uint64_t b) { return a | b; }
+WIZ_API uint64_t wiz_u64_xor(uint64_t a, uint64_t b) { return a ^ b; }
 WIZ_API double wiz_f64_of_nat(uint64_t a) { return (double)a; }
 WIZ_API double wiz_f64_add(double a, double b) { return a + b; }
 WIZ_API double wiz_f64_sub(double a, double b) { return a - b; }
