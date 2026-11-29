@@ -46,11 +46,10 @@ def jsRunText (text : String) : IO String := do
 /-- The interpreter's answer for `main`: append `#eval main` and take its one info
 message. This is the oracle for a pure `main` (C/Wasm/JS must print the same tree). -/
 def jsNative (src : String) : IO String := do
-  -- `#eval` prints through `Repr` (21u), and the fixtures import `Prelude` only; the
-  -- oracle needs the library's instances (`Repr Nat`, `Repr String`, `Repr (List A)`, …),
-  -- which live in `Deriving` (and `Repr Int` in `Int`).
-  let src := "import Deriving\n" ++ src
-  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval main\n")
+  -- The oracle is the interpreter's readback tree (`#term`), the same function the JS
+  -- side is compared with; `#eval` prints through `Repr` (21u), whose list syntax
+  -- (`[…]`) is not the backends' tree form (`.cons …`).
+  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#term main\n")
     { loader := ← libLoader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
