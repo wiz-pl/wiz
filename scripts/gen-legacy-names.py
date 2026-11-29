@@ -95,6 +95,7 @@ from wizdecls import Decl, collect  # noqa: E402  (one shared scanner; see scrip
 # The reason classes of the namespace plan, §3.3.  `bare` covers a declaration
 # with no dot; the other five are the plan's names for the dotted classes.
 REASON_CLASSES = (
+    "module-stripped",   # a neutral-strip row: the old name, not a legacy exemption
     "module-prefixed",
     "first-prefixed",
     "leaf-prefixed",
@@ -153,7 +154,29 @@ DIGEST_RE = re.compile(r'(def digest : String :=\s*")[0-9a-f]*(")')  # rewrite
 RECORDED_DIGEST_RE = re.compile(r'def digest : String :=\s*"([0-9a-f]*)"')  # read
 
 
-def rows_for(roots: list[Path], repo: Path) -> tuple[list[tuple[str, str, str, str, int]], dict[str, int], list[str]]:
+def read_neutral(path: Path) -> set[tuple[str, str, str]]:
+    """The `module-stripped` rows of an existing baseline: `(module, old name, file)`.
+
+    A neutral row is not an exemption: it records that a declaration written `f` in
+    module `M` used to be `M.f` and that the current prefix produces the same name. The
+    generator preserves these rows across regenerations; the elaborator's allowlist
+    (`write_lean`) excludes them.
+    """
+    if not path.is_file():
+        return set()
+    neutral: set[tuple[str, str, str]] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) >= 5 and fields[2] == "module-stripped":
+            neutral.add((fields[0], fields[1], fields[3]))
+    return neutral
+
+
+def rows_for(roots: list[Path], repo: Path,
+             neutral: set[tuple[str, str, str]] | None = None
+             ) -> tuple[list[tuple[str, str, str, str, int]], dict[str, int], list[str]]:
     """All baseline rows, per-root counts, and duplicate errors."""
     rows: list[tuple[str, str, str, str, int]] = []
     per_root: dict[str, int] = {}
@@ -165,6 +188,15 @@ def rows_for(roots: list[Path], repo: Path) -> tuple[list[tuple[str, str, str, s
         count = 0
         for decl in scan.decls:
             if decl.explicit_root:
+                continue
+            if "." not in decl.full and neutral and \
+                    (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
+                # a source strip: the declaration was `M.f`, is written `f`, and the
+                # prefix gives `M.f` again. Keep the old name as a neutral row so the
+                # checker and the collision model know it was not originally bare.
+                rows.append((decl.module, decl.module + "." + decl.full,
+                             "module-stripped", decl.path, decl.line))
+                count += 1
                 continue
             if not decl.namespace and under_module_prefix(decl):
                 # The prefix is a no-op for this name (`prefixDeclName` keeps a written
@@ -234,7 +266,7 @@ def summary(rows: list[tuple[str, str, str, str, int]], per_root: dict[str, int]
 def write_lean(path: Path, rows: list[tuple[str, str, str, str, int]], digest: str) -> None:
     """Write the allowlist as a Lean module (stage 3): a sorted key array
     `module ++ "\t" ++ written name` and a binary search."""
-    keys = sorted({f"{m}\t{n}" for m, n, _r, _f, _l in rows})
+    keys = sorted({f"{m}\t{n}" for m, n, r, _f, _l in rows if r != "module-stripped"})
 
     # Lean elaborates one array literal recursively; a 12.8k-element literal exceeds the
     # recursion depth, so emit chunks and append them.
@@ -349,6 +381,18 @@ def self_test() -> int:
         ("Zed", "alpha", "bare", "scripts/fixtures/legacy-names/Zed.wiz", 7),
     ]
     expect(rows == expected, f"kit: rows are {rows}, expected {expected}")
+    # 1c. A neutral-strip row: `Kit.zeta` written bare, with the old name `Kit.zeta`;
+    #     the row keeps the old name and is not emitted as a `bare` exemption.
+    neutral_rows, _, _ = rows_for([case], REPO, {("Kit", "Kit.zeta", kit)})
+    neutral_zeta = [r for r in neutral_rows if r[1] == "Kit.zeta"]
+    expect(
+        neutral_zeta == [("Kit", "Kit.zeta", "module-stripped", kit, 9)],
+        f"kit: the neutral-strip row is {neutral_zeta}",
+    )
+    expect(
+        not any(r[1] == "zeta" for r in neutral_rows),
+        "kit: a neutral-stripped declaration got a `bare` row",
+    )
     expect(
         per_root == {"scripts/fixtures/legacy-names": 7},
         f"kit: per-root counts are {per_root}, expected one root with 7",
@@ -493,7 +537,7 @@ def self_test() -> int:
     #    even if the file was regenerated).  It runs the generator's own path and
     #    writes nothing; on this repository it is ~1 s.
     try:
-        tree_rows, _, tree_errors = rows_for(default_roots(REPO), REPO)
+        tree_rows, _, tree_errors = rows_for(default_roots(REPO), REPO, read_neutral(DEFAULT_OUT))
         current = load_rows(DEFAULT_OUT)
         recorded = recorded_digest(LEGACY_MODULE)
     except OSError as exc:
@@ -558,6 +602,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, metavar="FILE",
                         help="output file (default: legacy-names.tsv)")
+    parser.add_argument("--previous", type=Path, metavar="FILE",
+                        help="the baseline whose `module-stripped` rows are preserved "
+                             "(default: the output file)")
     parser.add_argument("--quiet", action="store_true", help="print the summary only")
     parser.add_argument("--check", action="store_true",
                         help="do not write; fail if the file differs from the tree")
@@ -582,7 +629,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"gen-legacy-names: --root {root} is not a directory", file=sys.stderr)
             return 2
 
-    rows, per_root, errors = rows_for(roots, REPO)
+    neutral = read_neutral(args.previous or args.out)
+    rows, per_root, errors = rows_for(roots, REPO, neutral)
     if errors:
         for error in errors:
             print(f"gen-legacy-names: {error}", file=sys.stderr)

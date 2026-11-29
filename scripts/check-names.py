@@ -91,6 +91,7 @@ from wizdecls import Decl, collect  # noqa: E402  (one shared scanner; see scrip
 # The reason classes of the namespace plan, §3.3.  `bare` covers a declaration
 # with no dot; the other five are the plan's names for the dotted classes.
 REASON_CLASSES = (
+    "module-stripped",
     "module-prefixed",
     "first-prefixed",
     "leaf-prefixed",
@@ -222,6 +223,10 @@ def load_baseline(path: Path) -> list[Row]:
 def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
     """Compare the declarations with the baseline."""
     keys = {row.key for row in rows}
+    # A neutral-strip row records the old name (`M.f`) of a declaration now written `f`;
+    # its module prefix produces that name, so it is neither a violation nor missing.
+    neutral = {(row.module, row.name, row.path)
+               for row in rows if row.reason == "module-stripped"}
     current: set[tuple[str, str]] = set()
     violations: list[Decl] = []
     missing: list[Decl] = []
@@ -231,6 +236,10 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
         if decl.explicit_root:
             continue  # a `__root__.` or `namespace __root__` declaration is exempt
         key = (decl.module, decl.full)
+        if "." not in decl.full and key not in keys and \
+                (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
+            current.add((decl.module, decl.module + "." + decl.full))
+            continue
         current.add(key)
         if not under_module_prefix(decl):
             violations.append(decl)
@@ -434,6 +443,29 @@ def self_test() -> int:
             f"under-no-row: expected no violation and no missing row, got "
             f"{len(result.violations)} violation(s), {len(result.missing)} missing"
         )
+
+    # 1c. A neutral-strip row: `def f` in module M with a `module-stripped` row for
+    #     the old name `M.f`. The prefix produces it, so the declaration is neither a
+    #     violation nor missing, and the row is not stale.
+    with tempfile.TemporaryDirectory() as td:
+        case = Path(td)
+        (case / "M.wiz").write_text("def f : Nat := 0\n", encoding="utf-8")
+        baseline = case / "neutral.tsv"
+        write_baseline(baseline, [("M", "M.f", "module-stripped", "M.wiz", 1)])
+        result = evaluate(collect([case], case).decls, load_baseline(baseline))
+        if result.violations or result.missing or result.stale:
+            failures.append(
+                "neutral: expected a clean result, got "
+                f"{len(result.violations)} violation(s), {len(result.missing)} missing, "
+                f"{len(result.stale)} stale")
+        # The CLI's `--root` is outside the repository, so its declaration paths are
+        # absolute; the baseline must use the same spelling.
+        cli_baseline = case / "neutral-cli.tsv"
+        write_baseline(cli_baseline, [("M", "M.f", "module-stripped",
+                                       str(case / "M.wiz"), 1)])
+        code = run_cli(["--root", str(case), "--baseline", str(cli_baseline), "--quiet"])
+        if code != 0:
+            failures.append(f"neutral: --quiet exited {code}, expected 0")
 
     # 2. A dotted name outside the prefix: module Thing, `def Other.f`, no row.
     result, case, rows = analyse_case("dotted", None)
