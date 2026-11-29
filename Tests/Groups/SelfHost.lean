@@ -4835,7 +4835,7 @@ def selfHostGroup : Group where
            "class MyC (A : Type) where\n  default : A\n" ++
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
-           "deriving instance MyC for T\n", true)] },
+           "deriving instance MyC for T\n", true)] }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
