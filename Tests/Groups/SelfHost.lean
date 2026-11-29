@@ -4836,21 +4836,6 @@ def selfHostGroup : Group where
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
-    -- (DIAG) is `Nat.succ 0` the numeral `1` at elaboration time (indexed ctor check)?
-    { name := "DIAG: numeral vs succ in an index", run := fun _ => do
-        let snips : List (String × String) := [
-          ("vec zero ctor", "inductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A Nat.zero\n  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)\ndef t : Vec Nat Nat.zero := Vec.nil\n"),
-          ("vec zero pnum", "inductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A Nat.zero\n  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)\ndef t : Vec Nat 0 := Vec.nil\n"),
-          ("vec succ", "inductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A Nat.zero\n  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)\ndef t : Vec Nat 1 := Vec.cons 0 5 Vec.nil\n"),
-          ("vec explicit", "inductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A Nat.zero\n  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)\ndef t : Vec Nat Nat.zero := Vec.nil (A := Nat)\n")]
-        let mut bad : List String := []
-        for (n, sn) in snips do
-          match ← selfhostOutput ("import Prelude\n" ++ sn) with
-          | none => bad := (n ++ " [no checker]") :: bad
-          | some out =>
-            if (out.splitOn "error").length > 1 then
-              bad := (n ++ " :: " ++ ((out.splitOn "\n").filter (fun l => l.startsWith "error")).headD "?") :: bad
-        throw (IO.userError s!"{bad.length}/{snips.length} reject: {String.intercalate " || " bad.reverse}") }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
