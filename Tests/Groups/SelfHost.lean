@@ -4839,11 +4839,11 @@ def selfHostGroup : Group where
     -- (DIAG) is `Nat.succ 0` the numeral `1` at elaboration time (indexed ctor check)?
     { name := "DIAG: numeral vs succ in an index", run := fun _ => do
         let snips : List (String × String) := [
-          ("nat rfl", "def e : (Nat.succ 0) = 1 := rfl\n"),
-          ("index one", "inductive W (n : Nat) : Type where\n  | mk : W 1\ndef w : W 1 := W.mk\n"),
-          ("index succ", "inductive W (n : Nat) : Type where\n  | mk : W 1\ndef w : W (Nat.succ 0) := W.mk\n"),
-          ("index succ2", "inductive W (n : Nat) : Type where\n  | mk : W (Nat.succ 0)\ndef w : W 1 := W.mk\n"),
-          ("plain eq", "def e : Nat.succ 0 = 1 := rfl\n")]
+          ("param index", "inductive V (A : Type) : Nat → Type where\n  | mk : V A 1\ndef v : V Nat (Nat.succ 0) := V.mk\n"),
+          ("param index ctl", "inductive V (A : Type) : Nat → Type where\n  | mk : V A 1\ndef v : V Nat 1 := V.mk\n"),
+          ("two params", "inductive W (A : Type) (n : Nat) : Type where\n  | mk : W A 1\ndef w : W Nat (Nat.succ 0) := W.mk\n"),
+          ("ctor succ", "inductive V (A : Type) : Nat → Type where\n  | mk : V A (Nat.succ 0)\ndef v : V Nat 1 := V.mk\n"),
+          ("cons shape", "inductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A Nat.zero\n  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)\ndef t : Vec Nat 1 := Vec.cons 0 5 Vec.nil\n")]
         let mut bad : List String := []
         for (n, sn) in snips do
           match ← selfhostOutput ("import Prelude\n" ++ sn) with
