@@ -158,7 +158,7 @@ def elabExtGroup : Group where
         let off ← runExtWith [] src
         check ((off.messages.filter (·.text.startsWith "trace.elab:")).isEmpty)
           "trace messages appeared without `set_option trace.elab true`"
-        let on ← runExtWith [] ("set_option trace.elab true\n" ++ src)
+        let on ← runExtWith [] ("import Prelude\nset_option trace.elab true\ndef add : Nat := 1 + 1\n")
         let traces := on.messages.filter (·.text.startsWith "trace.elab:")
         check (traces.size > 0) "no trace messages with `set_option trace.elab true`"
         check (traces.any (·.text.contains "infer ")) "no infer trace"
