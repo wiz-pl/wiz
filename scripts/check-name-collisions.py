@@ -154,10 +154,33 @@ from wizdecls import Decl, Scan, collect  # noqa: E402  (see scripts/wizdecls.py
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def group_collisions(decls: list[Decl]) -> dict[tuple[str, str], list[Decl]]:
+def absolute_name(decl: Decl, legacy: set[tuple[str, str]]) -> str:
+    """The declaration's *global* name under the stage-3 module prefix.
+
+    An explicit `__root__` name keeps its written name. A public top-level declaration
+    whose written name is already under the module path keeps it (`def Args.Flag` in
+    module `Args` is `Args.Flag`); a name with a stage-0 allowlist row keeps the written
+    name (the row is the exemption); every other name is prefixed with the module path.
+    A private/local declaration is module-local and never in the global scope.
+    """
+    if decl.explicit_root:
+        return decl.bare
+    if decl.private or decl.local:
+        return decl.bare
+    written = decl.bare
+    if (decl.module, written) in legacy:
+        return written
+    if written.startswith(decl.module + "."):
+        return written
+    return decl.module + "." + written
+
+
+def group_collisions(decls: list[Decl], legacy: set[tuple[str, str]] | None = None
+                     ) -> dict[tuple[str, str], list[Decl]]:
     groups: dict[tuple[str, str], list[Decl]] = {}
     for decl in decls:
-        groups.setdefault(decl.key, []).append(decl)
+        key = decl.key if legacy is None else (decl.scope, absolute_name(decl, legacy))
+        groups.setdefault(key, []).append(decl)
     return {key: found for key, found in groups.items() if len(found) > 1}
 
 
@@ -401,6 +424,18 @@ def print_group(
         )
 
 
+def load_legacy(path: Path) -> set[tuple[str, str]]:
+    """The `(module, name)` rows of the stage-0 allowlist (the names the prefix keeps)."""
+    rows: set[tuple[str, str]] = set()
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) >= 2:
+            rows.add((fields[0], fields[1]))
+    return rows
+
+
 def report(
     scan: Scan,
     roots: list[Path],
@@ -408,8 +443,9 @@ def report(
     reachable: bool,
     baseline_entries: list[BaselineEntry] | None,
     baseline_path: Path | None,
+    legacy: set[tuple[str, str]] | None = None,
 ) -> int:
-    collisions = group_collisions(scan.decls)
+    collisions = group_collisions(scan.decls, legacy)
     importers = importer_closures(import_edges(scan))
     co_groups = reachable_collisions(collisions, importers)
     co_keys = set(co_groups)
@@ -682,6 +718,42 @@ def collect_self_test() -> list[str]:
     return failures
 
 
+def prefix_self_test() -> list[str]:
+    """`--module-prefix`: the absolute name the stage-3 resolver gives a declaration."""
+    failures: list[str] = []
+
+    def decl(source: str, module: str = "Thing", **kw) -> Decl:
+        fields = dict(keyword="def", source=source, module=module, namespace="",
+                      path=f"{module}.wiz", line=1, private=False, local=False)
+        fields.update(kw)
+        return Decl(**fields)
+
+    cases = [
+        ("a bare name", decl("f"), set(), "Thing.f"),
+        ("a bare name with an allowlist row", decl("f"), {("Thing", "f")}, "f"),
+        ("a name already under the prefix", decl("Thing.f"), set(), "Thing.f"),
+        ("a dotted name outside the prefix", decl("Other.f"), set(), "Thing.Other.f"),
+        ("a __root__ declaration", decl("f", rooted=True), set(), "f"),
+        ("a private name (module-local)", decl("f", private=True), set(), "f"),
+        ("a local name (module-local)", decl("f", local=True), set(), "f"),
+    ]
+    for name, d, legacy, expected in cases:
+        got = absolute_name(d, legacy)
+        if got != expected:
+            failures.append(f"prefix: {name}: expected {expected!r}, got {got!r}")
+
+    # Two modules' bare `f`s are not a collision under the prefix; two root `f`s are.
+    a = decl("f", module="A")
+    b = decl("f", module="B")
+    if group_collisions([a, b], set()):
+        failures.append("prefix: two module-prefixed names collided")
+    ra = decl("f", module="A", rooted=True)
+    rb = decl("f", module="B", rooted=True)
+    if len(group_collisions([ra, rb], set())) != 1:
+        failures.append("prefix: two __root__ names did not collide")
+    return failures
+
+
 def self_test() -> int:
     failures: list[str] = []
     for case_name, expected_project, expected_reachable, expected_migrations in SELF_TEST_CASES:
@@ -705,6 +777,7 @@ def self_test() -> int:
             )
     failures.extend(baseline_self_test())
     failures.extend(collect_self_test())
+    failures.extend(prefix_self_test())
     # The repository's own baseline must load (owners, reasons, future expiry).
     try:
         real = load_baseline(DEFAULT_BASELINE)
@@ -779,6 +852,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="ignore the baseline and fail on every global group",
     )
+    parser.add_argument(
+        "--module-prefix",
+        action="store_true",
+        help="model stage 3: a public declaration's global name is its module-prefixed "
+             "name unless a stage-0 allowlist row (--legacy) keeps the written name",
+    )
+    parser.add_argument(
+        "--legacy",
+        type=Path,
+        metavar="FILE",
+        help="the stage-0 allowlist for --module-prefix (default: legacy-names.tsv)",
+    )
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -797,6 +882,14 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             print(f"check-name-collisions: --root {root} is not a directory", file=sys.stderr)
             return 2
+
+    legacy: set[tuple[str, str]] | None = None
+    if args.module_prefix:
+        legacy_path = (args.legacy or (repo / "legacy-names.tsv")).resolve()
+        if not legacy_path.is_file():
+            print(f"check-name-collisions: --legacy {legacy_path} is not a file", file=sys.stderr)
+            return 2
+        legacy = load_legacy(legacy_path)
 
     baseline_entries: list[BaselineEntry] | None = None
     baseline_path: Path | None = None
@@ -823,7 +916,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    return report(scan, roots, args.quiet, args.reachable, baseline_entries, baseline_path)
+    return report(scan, roots, args.quiet, args.reachable, baseline_entries, baseline_path, legacy)
 
 
 if __name__ == "__main__":
