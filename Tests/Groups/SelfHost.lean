@@ -3336,7 +3336,9 @@ def selfHostGroup : Group where
         selfhostAgrees updHeader updDecls },
     { name := "the self-hosted frontend checks itself (Lex, Parse, Kernel, CParse, CGlue and Frontend.wiz)", run := fun _ => do
         let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let src := "\n".intercalate srcs
+        -- the build injects this before the sources (`Selfhost.checkerSource`); without it
+        -- `Modules.wiz`'s `modLibFallbacks` has an unknown identifier
+        let src := "def defaultLibRoot : String := \"lib\"\n" ++ "\n".intercalate srcs
         let body := "\n".intercalate ((src.splitOn "\n").filter (!·.startsWith "import"))
         -- every declaration is reported, none with an error
         let decls := (src.splitOn "\n").filter fun l =>
