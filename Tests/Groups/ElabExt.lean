@@ -162,7 +162,7 @@ def elabExtGroup : Group where
         let traces := on.messages.filter (·.text.startsWith "trace.elab:")
         check (traces.size > 0) "no trace messages with `set_option trace.elab true`"
         check (traces.any (·.text.contains "infer ")) "no infer trace"
-        check (extErrors on src).isEmpty "unexpected errors" }
+        check (extErrors on src).isEmpty s!"unexpected errors: {extErrors on src}" }
   ]
 
 builtin_initialize registerGroup elabExtGroup
