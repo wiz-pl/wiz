@@ -467,11 +467,11 @@ def eSpineGo (t : ETm) (acc : List ETm) : ETm × List ETm := match t with
 
 -- `(λ x… . b) a…` as `let x := a; …` (the arguments lifted past the earlier `let`s)
 mutual
-def toLetsE : ETm → List ETm → Nat → ETm
+partial def toLetsE : ETm → List ETm → Nat → ETm
   | .lam b, .cons a rest, k => .letE (etmShift k 0 a) (toLetsE b rest (Nat.add k 1))
   | b, .nil, _ => b
   | b, as, k => eapps b (etmsShiftL k as)
-def etmsShiftL (k : Nat) : List ETm → ETms
+partial def etmsShiftL (k : Nat) : List ETm → ETms
   | .nil => .nil
   | .cons a rest => .cons (etmShift k 0 a) (etmsShiftL k rest)
 end
