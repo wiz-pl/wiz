@@ -1989,12 +1989,11 @@ def deriveRepr (gs : Globals) (C m T : String) (info : IndInfo) : DerivedR := ma
 def elabDerivedGo : List Syntax → Globals → DerivedR
   | .nil, gs => .ok gs ""
   | .cons c cs, gs =>
-    -- the host elaborates whatever commands a deriver returns; route them through the
-    -- same dispatcher a source command takes (a command kind the frontend does not know
-    -- is refused there, with its own message)
     let r : Step := match strEq (kindOf c) "command.instance" with
       | .true => instanceCmd gs c
-      | .false => commandStep gs c .none;
+      | .false => match strEq (kindOf c) "command.defEqns" with
+        | .true => defStep gs c .none
+        | .false => errStep gs ("a deriver emitted a " +++ kindOf c +++ " command, which the runner cannot elaborate yet");
     match r with
     | .mk line gs1 => match stepFailed line with
       | .true => .err line
