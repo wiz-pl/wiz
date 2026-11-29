@@ -885,14 +885,14 @@ def isDefEqEx (gs : Globals) (es : ES) (cx : Cx) (a b : Expr) : Bool :=
 -- the kernel has no table of globals, so the registration rides in the term — that is what
 -- lets it compute on literals (`nat.add 2 3` reduces natively rather than by unary δ-steps).
 -- A name registered under another key (`memo`, `string`) is left as it is.
-def natRegisterUse (gs : Globals) (es : ES) (cx : Cx) (nm : String) (r : HE) : HE :=
+def natRegisterUse (gs : Globals) (es : ES) (cx : Cx) (nm : String) (r : GL) : HE :=
   match r with
   | .ok t ty es' m => match gs.builtinKeyOf nm with
     | .some key => match natBOf gs es cx with
       | .some nb => .ok (natRegistered nb key t) ty es' m
-      | .none => r
-    | .none => r
-  | .err e => r
+      | .none => .ok t ty es' m
+    | .none => .ok t ty es' m
+  | .err e => .err e
 
 def identHead (gs : Globals) (es : ES) (cx : Cx) (n : String) : HE :=
   let d := Cx.lvl cx;
