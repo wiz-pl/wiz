@@ -236,7 +236,7 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
         if decl.explicit_root:
             continue  # a `__root__.` or `namespace __root__` declaration is exempt
         key = (decl.module, decl.full)
-        if "." not in decl.full and key not in keys and \
+        if key not in keys and \
                 (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
             current.add((decl.module, decl.module + "." + decl.full))
             continue
@@ -466,6 +466,20 @@ def self_test() -> int:
         code = run_cli(["--root", str(case), "--baseline", str(cli_baseline), "--quiet"])
         if code != 0:
             failures.append(f"neutral: --quiet exited {code}, expected 0")
+
+    # 1d. A dotted neutral strip: `def f.g` in module M, old name `M.f.g`; the prefix
+    #     produces it, so it needs no exemption and the row is not stale.
+    with tempfile.TemporaryDirectory() as td:
+        case = Path(td)
+        (case / "M.wiz").write_text("def f.g : Nat := 0\n", encoding="utf-8")
+        baseline = case / "dotted-neutral.tsv"
+        write_baseline(baseline, [("M", "M.f.g", "module-stripped", "M.wiz", 1)])
+        result = evaluate(collect([case], case).decls, load_baseline(baseline))
+        if result.violations or result.missing or result.stale:
+            failures.append(
+                "dotted-neutral: expected a clean result, got "
+                f"{len(result.violations)} violation(s), {len(result.missing)} missing, "
+                f"{len(result.stale)} stale")
 
     # 2. A dotted name outside the prefix: module Thing, `def Other.f`, no row.
     result, case, rows = analyse_case("dotted", None)

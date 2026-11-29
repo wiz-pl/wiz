@@ -189,7 +189,7 @@ def rows_for(roots: list[Path], repo: Path,
         for decl in scan.decls:
             if decl.explicit_root:
                 continue
-            if "." not in decl.full and neutral and \
+            if neutral and \
                     (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
                 # a source strip: the declaration was `M.f`, is written `f`, and the
                 # prefix gives `M.f` again. Keep the old name as a neutral row so the
@@ -392,6 +392,13 @@ def self_test() -> int:
     expect(
         not any(r[1] == "zeta" for r in neutral_rows),
         "kit: a neutral-stripped declaration got a `bare` row",
+    )
+    # 1d. The same for a dotted declaration (`other.dotted` -> `Kit.other.dotted`).
+    dotted_rows, _, _ = rows_for([case], REPO, {("Kit", "Kit.other.dotted", kit)})
+    dotted = [r for r in dotted_rows if r[1] == "Kit.other.dotted"]
+    expect(
+        dotted == [("Kit", "Kit.other.dotted", "module-stripped", kit, 17)],
+        f"kit: the dotted neutral-strip row is {dotted}",
     )
     expect(
         per_root == {"scripts/fixtures/legacy-names": 7},
