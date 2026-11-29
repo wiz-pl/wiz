@@ -571,9 +571,9 @@ def runOpAt (gs : Globals) (es : ES) (st : STacState) (g : Nat) (o : STacOp) : S
   | .have x ty val => runOpHave gs es st g x ty val
   | .suffices x ty => runOpSuffices gs es st g x ty
   | .obtain x y e => runOpObtain gs es st g x y e
-  | .trace _ => .ok st es
+  | .trace msg => .ok st (traceElab gs es msg)
 def runOp (gs : Globals) (es : ES) (st : STacState) (o : STacOp) : STacR := match o with
-  | .trace _ => .ok st es
+  | .trace msg => .ok st (traceElab gs es msg)
   | _ => match mainGoalId st with
     | .none => .err "no goals"
     | .some g => runOpAt gs es st g o
@@ -766,6 +766,7 @@ def elabBy (gs : Globals) (es : ES) (cx : Cx) (stx : Syntax) (expected : Val) (s
 
 -- infer the type of `s` (an identifier's leading implicit arguments are inserted)
 def inferT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : TE :=
+  let es := traceElab gs es (String.append "infer " (kindOf s));
   -- a `match` (or `if`) without an expected type: against a new metavariable, a type
   -- (stage 20a)
   let sp := spCheck sp0 s;
@@ -1826,9 +1827,9 @@ def drainList (gs : Globals) : ES → Bool → List Pend → DR
       | .err _ => .err
 -- (`partial`: the recursion is on the drained state, not on a field)
 partial def drain (gs : Globals) (es : ES) : Option ES := match es with
-  | .mk ms ps ls lps ins sn pn => match ps with
+  | .mk ms ps ls lps ins sn pn tr => match ps with
     | .nil => .some es
-    | .cons _ _ => match drainList gs (.mk ms .nil ls lps ins sn pn) .false ps with
+    | .cons _ _ => match drainList gs (.mk ms .nil ls lps ins sn pn tr) .false ps with
       | .ok es' pr => match pr with
         | .true => drain gs es'
         | .false => .none
@@ -2124,6 +2125,7 @@ def checkIdent (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT)
 -- check `s` against `ty`; `sp` is `s`'s span from the parser's side table (playground LSP,
 -- stage 2), recorded with `ty` for `wiz/plainTermGoal`
 def checkT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Option SpT) : TE :=
+  let es := traceElab gs es (String.append "check " (kindOf s));
   let sp := spCheck sp0 s;
   let es := recordTerm gs es sp cx ty;
   let k := kindOf s;
@@ -3011,11 +3013,11 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
                           | .none => clausesMention f cls;
                         match compileM gs mc ES.empty cxP (eval (TCtx.env (Cx.c cxP)) R) cols useInd .nil cls with
                         | .err m => errStep gs m
-                        | .ok t _ =>
+                        | .ok t esT =>
                           -- (with its proof markers, if the kernel asks for them)
                           match checkMarkingParams us (tLams n t) tyT with
                           | .bad m => errStep gs m
-                          | .good fn => .mk (String.append f (String.append " : " (show .nil 0 tyT)))
+                          | .good fn => .mk (withTraces (String.append f (String.append " : " (show .nil 0 tyT))) esT)
                               (Globals.add gs (.mk f us tyT fn (inlineTm gs fn) (declParamMask stx)
                                 (declParamNames stx)))
     | _ => errStep gs "a definition needs a type"

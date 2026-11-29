@@ -2283,6 +2283,16 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
       -- command is parsed with, and add macro rules.
       let stx0a := unwrapLocal stx0;
       let spA := unwrapSp sp0 stx0 "command.local";
+      -- (`set_option trace.elab true|false`) the flag lives in the globals' builtin list
+      let gs := match strEq (kindOf stx0a) "command.setOption" with
+        | .true => match kid stx0a 1 with
+          | .ident o => match strEq o "trace.elab" with
+            | .true => match kid stx0a 2 with
+              | .ident v => Globals.addBuiltin gs "trace.elab" v
+              | _ => gs
+            | .false => gs
+          | _ => gs
+        | .false => gs;
       match tabStep gs cats tokens stx0a with
       | .some (.mk cats' tokens' notes' err) => match err with
         | .some e => .next (atLine start (.some (String.append "error: " e))) stop gs cats tokens notes

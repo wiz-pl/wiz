@@ -789,10 +789,25 @@ inductive PUni where
 -- (D8 goals) the tactic snapshots collected while a `by` block runs, and the postponed
 -- unification problems
 inductive ES where
-  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry) (upens : List PUni)
-def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil .nil
+  | mk (metas : Array MetaInfo) (pending : List Pend) (lmetas : Array (Option Lvl)) (lparams : List String) (insts : List PInst) (snaps : List LspEntry) (upens : List PUni) (traces : List String)
+def ES.empty : ES := .mk Array.empty .nil Array.empty .nil .nil .nil .nil .nil
+def ES.traces : ES → List String
+  | .mk _ _ _ _ _ _ _ tr => tr
+def ES.trace (es : ES) (msg : String) : ES := match es with
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps ins sn pn (.cons msg tr)
+-- (`trace.elab`) an elaboration trace; the flag rides the globals' builtin list, the
+-- lines ride the ES so they reach the command that produced them
+def traceElab (gs : Globals) (es : ES) (msg : String) : ES := match Globals.traceOn gs with
+  | .true => ES.trace es (String.append "trace.elab: " msg)
+  | .false => es
+def traceLinesGo : List String → String → String
+  | .nil, acc => acc
+  | .cons l rest, acc => traceLinesGo rest (String.append acc (String.append "\n" l))
+def withTraces (line : String) (es : ES) : String := match ES.traces es with
+  | .nil => line
+  | _ => traceLinesGo (List.reverseOf (ES.traces es) .nil) line
 def ES.get (es : ES) (i : Nat) : MetaInfo := match es with
-  | .mk ms _ _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
+  | .mk ms _ _ _ _ _ _ _ => Array.getD ms i (.mk 0 .none .none .none)
 -- an implicit type argument's sort constraint (see `MetaInfo`)
 def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
   | .mk _ _ sc _ => sc
@@ -800,31 +815,31 @@ def metaSconstr (es : ES) (i : Nat) : Option Lvl := match ES.get es i with
 def metaTy (es : ES) (i : Nat) : Option Tm := match ES.get es i with
   | .mk _ _ _ ty => ty
 def ES.pend (es : ES) (p : Pend) : ES := match es with
-  | .mk ms ps ls lps ins sn pn => .mk ms (.cons p ps) ls lps ins sn pn
+  | .mk ms ps ls lps ins sn pn tr => .mk ms (.cons p ps) ls lps ins sn pn tr
 -- (A10) a new class problem
 def ES.pinst (es : ES) (p : PInst) : ES := match es with
-  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps (.cons p ins) sn pn
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps (.cons p ins) sn pn tr
 def ES.insts : ES → List PInst
-  | .mk _ _ _ _ ins _ _ => ins
+  | .mk _ _ _ _ ins _ _ _ => ins
 def ES.noInst : ES → ES
-  | .mk ms ps ls lps _ sn pn => .mk ms ps ls lps .nil sn pn
+  | .mk ms ps ls lps _ sn pn tr => .mk ms ps ls lps .nil sn pn tr
 -- a postponed unification problem, and the table's accessors
 def ES.puni (es : ES) (p : PUni) : ES := match es with
-  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps ins sn (.cons p pn)
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps ins sn (.cons p pn) tr
 def ES.punis : ES → List PUni
-  | .mk _ _ _ _ _ _ pn => pn
+  | .mk _ _ _ _ _ _ pn _ => pn
 def ES.setPunis (es : ES) (pn : List PUni) : ES := match es with
-  | .mk ms ps ls lps ins sn _ => .mk ms ps ls lps ins sn pn
+  | .mk ms ps ls lps ins sn _ tr => .mk ms ps ls lps ins sn pn tr
 -- (D8 goals) the tactic snapshots a `by` block recorded
 def ES.snaps : ES → List LspEntry
   | .mk _ _ _ _ _ sn _ => sn
 def ES.addSnap (es : ES) (e : LspEntry) : ES := match es with
-  | .mk ms ps ls lps ins sn pn => .mk ms ps ls lps ins (.cons e sn) pn
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps ins (.cons e sn) pn tr
 -- a level metavariable's solution (`none` while unsolved)
 def ES.getLvl (es : ES) (i : Nat) : Option Lvl := match es with
   | .mk _ _ ls _ _ _ _ => Array.getD ls i .none
 def ES.setLvl (es : ES) (i : Nat) (l : Lvl) : ES := match es with
-  | .mk ms ps ls lps ins sn pn => .mk ms ps (Array.set ls i (.some l)) lps ins sn pn
+  | .mk ms ps ls lps ins sn pn tr => .mk ms ps (Array.set ls i (.some l)) lps ins sn pn tr
 -- solving a level metavariable (a later `zonk` puts its solution in)
 def ES.solveLvl (es : ES) (i : Nat) (l : Lvl) : ES := ES.setLvl es i l
 -- the universe parameters of the declaration being elaborated (`.{u, v}`)
@@ -836,9 +851,9 @@ def ES.withParams (es : ES) (ps : List String) : ES := match es with
 inductive LvlR where
   | mk (l : Lvl) (es : ES)
 def newLvl (es : ES) : LvlR := match es with
-  | .mk ms ps ls lps ins sn pn =>
+  | .mk ms ps ls lps ins sn pn tr =>
     let id := Array.size ls;
-    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn pn)
+    .mk (.lmvar id) (.mk ms ps (Array.push ls .none) lps ins sn pn tr)
 -- `n` fresh level metavariables
 inductive LvlsR where
   | mk (ls : List Lvl) (es : ES)
@@ -931,11 +946,11 @@ def teleOf : List (Unit → Tm) → Tms → Tms
 inductive MetaR where
   | mk (t : Tm) (es : ES)
 def newMetaS (es : ES) (cx : Cx) (A : Val) (sc : Option Lvl) : MetaR := match es with
-  | .mk ms ps ls lps ins sn pn =>
+  | .mk ms ps ls lps ins sn pn tr =>
     let d := Cx.lvl cx;
     let id := Array.size ms;
     let ty := piTele (teleOf (Cx.tele cx) .tnil) (quote d A);
-    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn pn)
+    .mk (tApps (.axiomC (metaName id) ty) (pvars d d)) (.mk (Array.push ms (.mk d .none sc (.some ty))) ps ls lps ins sn pn tr)
 def newMeta (es : ES) (cx : Cx) (A : Val) : MetaR := newMetaS es cx A .none
 
 -- a spine's arguments, first first (`none` if it isn't only applications)
@@ -1090,11 +1105,11 @@ partial def pruneTm (k d : Nat) (es : ES) (t : Tm) : Pruned := match spineHead t
           | .some A => match lowerTm (kj - k) 0 A with
             | .some Ak => match piPrefix k ty Ak with
               | .some nty => match es with
-                | .mk ms ps ls lps ins sn pn =>
+                | .mk ms ps ls lps ins sn pn tr =>
                   let id := Array.size ms;
                   let fresh : Tm := .axiomC (metaName id) nty;
                   let ms1 := Array.push ms (.mk k .none .none (.some nty));
-                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn pn)
+                  .mk (.mk (Array.set ms1 j (.mk kj (.some (tApps fresh (pvars k kj))) sc (.none))) ps ls lps ins sn pn tr)
                     (appsL fresh (takeL k (spineArgsTm t .nil)))
               | .none => .mk es t
             | .none => .mk es t
@@ -1509,10 +1524,10 @@ def bodyOf (i d : Nat) (r : PRen) (tm : Tm) : BodyR := match r with
 -- store `body` as `?m`'s solution (and the implicit type argument's sort, if any)
 def storeSol (es1 : ES) (cx : Cx) (i k : Nat) (body : Tm) (tv : Unit → Val) : Option ES :=
   match es1 with
-  | .mk ms ps ls lps ins sn pn =>
+  | .mk ms ps ls lps ins sn pn tr =>
     let sc := metaSconstr es1 i;
     let mt := metaTy es1 i;
-    let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn;
+    let es2 : ES := .mk (Array.set ms i (.mk k (.some body) sc mt)) ps ls lps ins sn pn tr;
     -- (an implicit type argument's sort: the solution must be in it, which solves the
     -- universe level it mentions)
     match sc with
