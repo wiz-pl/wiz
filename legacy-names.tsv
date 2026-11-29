@@ -3718,7 +3718,7 @@ Infoview	View.ofTacState	other-dotted	lib/Infoview.wiz	414
 Infoview	View.tags	other-dotted	lib/Infoview.wiz	438
 Infoview	Wrap	bare	lib/Infoview.wiz	161
 Infoview	Wrap.break	other-dotted	lib/Infoview.wiz	171
-Int	Int	principal	lib/Int.wiz	24
+Int	Int	principal	lib/Int.wiz	25
 IntOrder	Int.Le	other-dotted	lib/IntOrder.wiz	29
 IntOrder	Int.Le.congr	other-dotted	lib/IntOrder.wiz	44
 IntOrder	Int.Lt	other-dotted	lib/IntOrder.wiz	31

@@ -67,10 +67,14 @@ the dev shell's `grail.local.wiz` not being a module.  The self-test never write
 the committed file's digest or `Wiz/LegacyNames.lean`'s does not match the scan,
 which is the semantic half of `--check` (that one is the byte-level gate).
 
-CI (add to the `docs_style` job's run step in `.github/workflows/ci.yml`):
+CI (the `docs_style` job's run step in `.github/workflows/ci.yml`):
   python3 scripts/gen-legacy-names.py --self-test
   python3 scripts/check-names.py --self-test
   python3 scripts/check-names.py --quiet
+
+The generated companions (`Wiz/LegacyNamesData.lean`, `selfhost/LegacyNames.wiz`) are
+compared byte-for-byte with a fresh rendering by `scripts/check-companion-lists.py`,
+which CI already runs; the self-test does not duplicate that.
 The `--quiet` run fails on an unbaselined declaration and on a stale row (and on
 a cache-digest mismatch), so a new declaration or a removed one cannot slip past
 the baseline.  `--strict-names` is the migration-completeness gate; it is
