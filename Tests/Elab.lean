@@ -176,6 +176,7 @@ def preludeLoader : IO (Name → Option String) := do
   let logic ← IO.FS.readFile "lib/Logic.wiz"
   let text ← IO.FS.readFile "lib/Text.wiz"
   let derivingLib ← IO.FS.readFile "lib/Deriving.wiz"
+  let intLib ← IO.FS.readFile "lib/Int.wiz"
   -- (`IO`, `Std` and `Sys`: `#eval`/`#run` of a `Bytes` value needs `lib/IO.wiz`)
   let io ← IO.FS.readFile "lib/IO.wiz"
   let std ← IO.FS.readFile "lib/Std.wiz"
@@ -183,6 +184,7 @@ def preludeLoader : IO (Name → Option String) := do
   pure fun m => if m == "Prelude" then some prelude else if m == "Word" then some word
     else if m == "Functor" then some functor else if m == "Logic" then some logic
     else if m == "Text" then some text else if m == "Deriving" then some derivingLib
+    else if m == "Int" then some intLib
     else if m == "IO" then some io
     else if m == "Std" then some std else if m == "Sys" then some sys else none
 
