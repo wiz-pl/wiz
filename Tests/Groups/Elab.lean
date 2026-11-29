@@ -396,24 +396,7 @@ def usesInferred (n : Nat) : Nat := inferred n
         let errs := errors src
         unless errs.size == 1 do throw (IO.userError s!"expected one error, got {errs.size}: {errs}")
         unless (errs[0]!.splitOn "builtin char").length > 1 do
-          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") },
-    { name := "DIAG: the host's A3 deriver rejection", run := fun _ => do
-        let src := "import Prelude\n" ++
-          "def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
-          "  let ty := Syntax.mkNode \"null\" [.atom \":\", Syntax.mkVar \"Nat\"];\n" ++
-          "  MacroM.pure [Syntax.mkNode \"command.def\" [\n" ++
-          "    .atom \"def\", .ident \"T.five\", Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [],\n" ++
-          "    ty, .atom \":=\", Syntax.mkNode \"term.num\" [.atom \"5\"]]]\n" ++
-          "class MyC (A : Type) where\n  default : A\n" ++
-          "inductive T where\n  | mk\n" ++
-          "attribute [deriver MyC] myDeriver\n" ++
-          "deriving instance MyC for T\n" ++
-          "def check : T.five = 5 := rfl\n"
-        let s := runFrontend (R := ZeroOneMany) src { loader := ← preludeLoader, trustedModule := Tests.libModule }
-        for m in s.messages do
-          if m.severity == .error then IO.eprintln s!"DIAG {m.text}"
-        pure () },
-
+          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") }
   ]
 
 builtin_initialize registerGroup group
