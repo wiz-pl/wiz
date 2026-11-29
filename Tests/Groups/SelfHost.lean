@@ -4834,6 +4834,30 @@ def selfHostGroup : Group where
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
+    -- (DIAG) the first file prefix of the self-check input the selfhost rejects.
+    { name := "DIAG: the first selfhost file prefix the self-check rejects", run := fun _ => do
+        let files := Selfhost.frontendFiles
+        let strip := fun (s : String) => "\n".intercalate ((s.splitOn "\n").filter (!·.startsWith "import"))
+        let check (n : Nat) : IO Bool := do
+          let srcs ← (files.take n).mapM (fun (f : String) => IO.FS.readFile f)
+          let src := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ "\n".intercalate (srcs.map strip)
+          match ← selfhostOutputPeak src 4096 with
+          | none => pure false
+          | some out => pure ((out.splitOn "\n").filter (fun l => l.startsWith "error")).length > 0
+        let rec go (lo hi : Nat) : IO Nat := do
+          if hi <= lo + 1 then pure hi
+          else
+            let mid := (lo + hi) / 2
+            match ← check mid with
+            | true => go lo mid
+            | false => go mid hi
+        match ← check files.length with
+        | false => throw (IO.userError "the full input does not error")
+        | true => match ← check 1 with
+          | true => throw (IO.userError "prefix 1 errors")
+          | false => do
+            let n ← go 1 files.length
+            throw (IO.userError s!"FIRST prefix {n}: {(files.drop (n - 1)).headD "?"}") }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
