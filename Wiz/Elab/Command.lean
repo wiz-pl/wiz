@@ -369,6 +369,7 @@ def CommandState.setOptValue (s : CommandState R) (d : OptDecl) (v : OptValue) :
   match d.action, v with
   | .ppNotation, .bool b => { s with globals := { s.globals with pp := { s.globals.pp with useNotation := b } } }
   | .ppAll, .bool b => { s with globals := { s.globals with pp := { s.globals.pp with useNotation := !b } } }
+  | .elabTrace, .bool b => { s with globals := { s.globals with traceElab := b } }
   | _, _ => s
 
 /-- "'n' has already been declared", naming the module that declared it if that is not

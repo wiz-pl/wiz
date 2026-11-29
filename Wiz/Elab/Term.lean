@@ -1571,6 +1571,7 @@ partial def elabSection (ctx : LocalCtx R) (body : Syntax) (expected : VTy R) : 
 partial def check (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do
   let ctx := ctx.withInfo stx
   recordExpected ctx stx expected
+  traceElab stx.info s!"check {stx.kind}"
   if let some stx' ← expand? stx then return ← check ctx stx' expected
   -- (B1) a registered term elaborator for this syntax kind, before the built-in kinds
   if let some t ← elabTermElab? ctx stx expected then return t
@@ -3889,6 +3890,7 @@ partial def elabQuote (ctx : LocalCtx R) (syntaxTy : VTy R) (parent : Name) (stx
 /-- Infer the type of `stx`. -/
 partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) := do
   let ctx := ctx.withInfo stx
+  traceElab stx.info s!"infer {stx.kind}"
   if let some stx' ← expand? stx then return ← infer ctx stx'
   -- (B1) a registered term elaborator for this syntax kind, with a fresh type
   -- metavariable as the goal's type (what `#check τ` uses)

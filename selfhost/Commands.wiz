@@ -624,7 +624,7 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
                   let gs2 := match Globals.watch gs with
                     | .true => lspAddSnaps (ES.snaps es) gs1
                     | .false => gs1;
-                  .mk (String.append x (String.append " : " (show .nil 0 tyT)))
+                  .mk (withTraces (String.append x (String.append " : " (show .nil 0 tyT))) es)
                     (lspAddCommand gs2 stx tyT es)
         | _ => errStep gs "a definition needs a type"
     | _ => errStep gs "a definition needs a name"
@@ -1707,7 +1707,7 @@ def copatternDef (gs : Globals) (stx : Syntax) : Option Step :=
                 | .none => .some (errStep gs "could not infer an implicit argument")
                 | .some v => match checkMarkingParams (univParamsOf stx) v ty with
                   | .bad m => .some (errStep gs m)
-                  | .good v' => .some (.mk (String.append f (String.append " : " (show .nil 0 ty)))
+                  | .good v' => .some (.mk (withTraces (String.append f (String.append " : " (show .nil 0 ty))) es')
                       (Globals.add gs (.mk f (univParamsOf stx) ty v' (inlineTm gs v') (paramMask (kids (kid stx 3)))
                         (declParamNames stx))))
         | .none => .none

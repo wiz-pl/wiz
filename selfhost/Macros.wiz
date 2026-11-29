@@ -694,10 +694,13 @@ def attrRegCmd (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Sy
     | .true => .mk cats tokens .nil .none
     | .false => .mk cats tokens .nil (.some ("unknown declaration " +++ f))
   | _ => .mk cats tokens .nil (.some "an attribute needs a name")
--- (A23) `set_option o v` (`command.setOption` in `Elab/Command.lean`): the two printing
--- options the host has, with a boolean value. The option is the module's own in the host
--- (`pp.notation` off, `pp.all` = `pp.notation` off); this frontend's printer has no
--- notation to switch, so both are accepted and validated, and change nothing.
+-- (A23) `set_option o v` (`command.setOption` in `Elab/Command.lean`): the printing
+-- options the host has, plus `trace.elab`, with a boolean value. The option is the
+-- module's own in the host (`pp.notation` off, `pp.all` = `pp.notation` off); this
+-- frontend's printer has no notation to switch, so the printing options are accepted and
+-- validated and change nothing. `trace.elab` is accepted for source parity; emitting the
+-- traces needs a per-command output channel this frontend does not have yet (a
+-- `StepR.next` carries one line).
 def setOptionBool : Syntax → Option Bool
   | .ident v => match strEq v "true" with
     | .true => .some .true
@@ -707,11 +710,11 @@ def setOptionBool : Syntax → Option Bool
   | _ => .none
 def setOptionCmd (cats : List Cat) (tokens : List String) (stx : Syntax) : Tab0 :=
   match kid stx 1 with
-  | .ident o => match Bool.or (strEq o "pp.notation") (strEq o "pp.all") with
+  | .ident o => match Bool.or (Bool.or (strEq o "pp.notation") (strEq o "pp.all")) (strEq o "trace.elab") with
     | .true => match setOptionBool (kid stx 2) with
       | .some _ => .mk cats tokens .nil .none
       | .none => .mk cats tokens .nil (.some ("option '" +++ o +++ "' expects `true` or `false`"))
-    | .false => .mk cats tokens .nil (.some ("unknown option '" +++ o +++ "' (registered: pp.notation, pp.all)"))
+    | .false => .mk cats tokens .nil (.some ("unknown option '" +++ o +++ "' (registered: pp.notation, pp.all, trace.elab)"))
   | _ => .mk cats tokens .nil (.some "a set_option needs an option name")
 def unwrapLocal (s : Syntax) : Syntax := match strEq (kindOf s) "command.local" with
   | .true => kid s 1
@@ -2280,6 +2283,16 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
       -- command is parsed with, and add macro rules.
       let stx0a := unwrapLocal stx0;
       let spA := unwrapSp sp0 stx0 "command.local";
+      -- (`set_option trace.elab true|false`) the flag lives in the globals' builtin list
+      let gs := match strEq (kindOf stx0a) "command.setOption" with
+        | .true => match kid stx0a 1 with
+          | .ident o => match strEq o "trace.elab" with
+            | .true => match kid stx0a 2 with
+              | .ident v => Globals.addBuiltin gs "trace.elab" v
+              | _ => gs
+            | .false => gs
+          | _ => gs
+        | .false => gs;
       match tabStep gs cats tokens stx0a with
       | .some (.mk cats' tokens' notes' err) => match err with
         | .some e => .next (atLine start (.some (String.append "error: " e))) stop gs cats tokens notes

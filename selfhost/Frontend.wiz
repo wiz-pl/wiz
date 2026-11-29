@@ -732,6 +732,11 @@ def builtinFind (k : String) : List (String × String) → Option String
     | .false => builtinFind k rest
 def Globals.builtinOf (gs : Globals) (k : String) : Option String := match gs with
   | .mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt => builtinFind k bt
+-- (`set_option trace.elab true` is stored in the builtin key-value list; the elaborator
+-- reads it, and every command reads the same globals)
+def Globals.traceOn (gs : Globals) : Bool := match Globals.builtinOf gs "trace.elab" with
+  | .some v => strEq v "true"
+  | .none => .false
 -- the key a *name* is registered under (the reverse of `builtinOf`): `Nat.add` is `nat.add`
 def builtinKeyOf (v : String) : List (String × String) → Option String
   | .nil => .none
