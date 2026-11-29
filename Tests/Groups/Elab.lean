@@ -409,7 +409,7 @@ def usesInferred (n : Nat) : Nat := inferred n
           "attribute [deriver MyC] myDeriver\n" ++
           "deriving instance MyC for T\n" ++
           "def check : T.five = 5 := rfl\n"
-        let s := runFrontend (R := ZeroOneMany) src { loader := ← libLoader, trustedModule := Tests.libModule }
+        let s := runFrontend (R := ZeroOneMany) src { loader := ← preludeLoader, trustedModule := Tests.libModule }
         for m in s.messages do
           if m.severity == .error then IO.eprintln s!"DIAG {m.text}"
         pure () },
