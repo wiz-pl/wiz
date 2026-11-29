@@ -715,7 +715,7 @@ def placeIn (d : Nat) (v : ETm) (i j : Nat) (bs : ETms) : ETms := match bs with
 end
 mutual
 -- (in a scope of `d` variables)
-def decideLets (d : Nat) : ETm → ETm
+partial def decideLets (d : Nat) : ETm → ETm
   | .letE v b =>
     let b' := decideLets (d + 1) b;
     match lazyVal v with
