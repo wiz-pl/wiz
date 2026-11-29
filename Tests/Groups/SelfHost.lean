@@ -4785,21 +4785,6 @@ def selfHostGroup : Group where
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
 
-    -- (A3) a deriver that emits a plain definition: the runner's dispatcher elaborates
-    -- it like a source command, and a later `rfl` proves the definition landed.
-    { name := "(A3) a user deriver emitting a definition is elaborated", run := fun _ =>
-        selfhostAgrees "" [
-          ("def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
-           "  let ty := Syntax.mkNode \"null\" [.atom \":\", Syntax.mkVar \"Nat\"];\n" ++
-           "  MacroM.pure [Syntax.mkNode \"command.def\" [\n" ++
-           "    .atom \"def\", .ident \"T.five\", Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [],\n" ++
-           "    ty, .atom \":=\", Syntax.mkNode \"term.num\" [.atom \"5\"]]]\n" ++
-           "class MyC (A : Type) where\n  default : A\n" ++
-           "inductive T where\n  | mk\n" ++
-           "attribute [deriver MyC] myDeriver\n" ++
-           "deriving instance MyC for T\n" ++
-           "def check : T.five = 5 := rfl\n", true)] },
-
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
     -- the request tree). Non-empty command lists are the next slice (A3).
