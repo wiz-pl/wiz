@@ -646,6 +646,10 @@ structure Globals (R : Type) where
   budget : Option Budget := none
   /-- (P2, `--trace-proof-steps`) print the steps each read-back of a proof took (stderr) -/
   traceProofSteps : Bool := false
+  /-- (`set_option trace.elab true`) print elaboration steps as info messages: hole
+  creation, instance-search goals, unsolved holes. Off by default; a trace is an ordinary
+  info in the info tree, so a backtracked branch's traces are dropped with it. -/
+  traceElab : Bool := false
   /-- (tests only; off) the checker skips a hole in a `Π`/`Σ`/`ULift` sort instead of
   rejecting it: for the differential tests' pre-check of a raw random term, which must be
   known to be well typed before the sorts pass (which evaluates it) may run on it -/

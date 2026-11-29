@@ -149,7 +149,20 @@ def elabExtGroup : Group where
           check (st.optDecl? "mine").isSome s!"{how}: the imported option registration was lost"
           check (st.optValue? "mine" == some (.bool false)) s!"{how}: the imported option value leaked"
         IO.FS.removeDirAll dir
-        IO.FS.removeDirAll dir2 }
+        IO.FS.removeDirAll dir2 },
+
+    -- (trace.elab) elaboration tracing: off by default, on with the option; the traces
+    -- are ordinary info messages (hole creation, instance goals, unsolved holes)
+    { name := "trace.elab: hole traces are off by default and on with the option", run := fun _ => do
+        let src := "import Prelude\ndef f {A : Type} (x : A) : A := x\n"
+        let off ← runExtWith [] src
+        check ((off.messages.filter (·.text.startsWith "trace.elab:")).isEmpty)
+          "trace messages appeared without `set_option trace.elab true`"
+        let on ← runExtWith [] ("set_option trace.elab true\n" ++ src)
+        let traces := on.messages.filter (·.text.startsWith "trace.elab:")
+        check (traces.size > 0) "no trace messages with `set_option trace.elab true`"
+        check (traces.any (·.text.contains "hole")) "the traces do not name a hole"
+        check (extErrors on src).isEmpty "unexpected errors" }
   ]
 
 builtin_initialize registerGroup elabExtGroup

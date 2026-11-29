@@ -507,6 +507,12 @@ error are still shown (the error carries the state). -/
 def pushTrace (info : SourceInfo) (text : String) : ElabM R Unit :=
   pushInfo (.done (.trace info text))
 
+/-- (`set_option trace.elab true`) an elaboration trace at `info`: an info message only
+when the option is on. It rides the same info tree as `pushTrace`, so a trace in a branch
+that backtracks (a failed `try`/`first`, a unification attempt) goes with it. -/
+def traceElab (info : SourceInfo) (text : String) : ElabM R Unit := do
+  if (← get).globals.traceElab then pushTrace info ("trace.elab: " ++ text)
+
 /-- (11q) A binder or pattern variable `x : ty` the user wrote at `info`, bound in `ctx`
 (for a pattern variable, the context of its arm): its type for hovers, and (with
 `termInfo`) the context for the infoview, as a goal `ctx ⊢ ty`. -/
@@ -650,6 +656,7 @@ def freshMeta (ctx : LocalCtx R) (desc : String := "_") (ty : Option (VTy R) := 
   let m := (← get).metas.size
   let arity := (ctx.bound.filter id).length
   modify fun s => { s with metas := s.metas.push { info := ctx.info, desc, arity, type? := ty.map (ctx, ·) } }
+  traceElab ctx.info s!"hole ?{m} ({desc})"
   pure (metaApp ctx m)
 
 /-- Record that the hole `t` (in `ctx`) must have type `Sort l`. -/
@@ -667,6 +674,7 @@ def freshLevelMeta (info : SourceInfo := {}) (desc : String := "") : ElabM R Lev
   let m := (← get).levelMetas.size
   modify fun s => { s with levelMetas := s.levelMetas.push none,
                            levelMetaInfo := s.levelMetaInfo.push (info, desc) }
+  traceElab info s!"level hole ?u{m} ({desc})"
   pure (.mvar m)
 
 /-- (13b) A fresh hole for a type: its recorded type is `Sort ?u` (`MetaEntry.type?`),

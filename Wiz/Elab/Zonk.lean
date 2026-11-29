@@ -132,6 +132,7 @@ def ensureNoMVars (t : Term R) (info : SourceInfo := {}) : ElabM R Unit := do
       else if e.desc.startsWith "implicit argument " then
         s!"; give it by name, as in f ({e.desc.drop 18} := …), or add a type ascription"
       else ""
+    traceElab e.info s!"unsolved hole: {e.desc}"
     throwAt e.info s!"could not infer {e.desc}{hint}" ErrorCode.unsolvedHole
   if t.hasLevelMVar then
     -- point at the constant whose universe parameter it is, if known
@@ -144,6 +145,7 @@ def ensureNoMVars (t : Term R) (info : SourceInfo := {}) : ElabM R Unit := do
       if let some (i, desc) := infos[m]? then
         if desc != "" && i.stop != 0 then
           throwAt i s!"could not infer {desc}; add a universe parameter or annotation" ErrorCode.unsolvedLevel
+    traceElab info "unsolved universe level"
     throwAt info "could not infer a universe level; add a universe parameter or annotation" ErrorCode.unsolvedLevel
 
 end Wiz
