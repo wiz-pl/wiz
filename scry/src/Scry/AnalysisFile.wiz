@@ -8,7 +8,7 @@ import Scry.Identity
 
 This module is the **pure** half of "a scry run is a Wiz file" (`wiz-notes/scry-as-wiz.md`).
 An `analysis.wiz` imports it, declares its ingestion with `#ingest`, loads a graph (from
-Quire, through `drafts/scry-analysis/QuireGraph.wiz`), states a claim and renders the
+Quire, through `Tests/fixtures/scry-analysis/QuireGraph.wiz`), states a claim and renders the
 result as a widget bundle.
 
 Two corrections shape this module:
@@ -18,7 +18,7 @@ Two corrections shape this module:
   or a git commit), the Quire generation, and the tables needed to read the graph. The
   analysis compares the manifest with the tree on disk and reports **stale** with both
   revisions rather than analysing the wrong code. A writer lock, if one is needed at
-  all, is a separate mechanism (`drafts/scry-analysis/Ingest.wiz`, `WriterLock`).
+  all, is a separate mechanism (`Tests/fixtures/scry-analysis/Ingest.wiz`, `WriterLock`).
 * **the graph is Quire.** The manifest names the Quire file, the snapshot generation and
   the encoding tables. A re-ingest is a *new commit* (new generation and root) in the
   same store; the old snapshot stays readable to a reader that holds it.

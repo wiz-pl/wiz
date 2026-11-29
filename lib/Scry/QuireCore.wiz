@@ -144,7 +144,7 @@ def KeyRange.tighten (r : KeyRange) (p : KeyPred) : KeyRange :=
   KeyRange.intersect r (KeyPred.toRange p)
 
 /-- Whether to keep going after a step (early exit is `stop`). The pure cursor
-(`drafts/storage-engine/Cursor.wiz`) and the page cursor (`Scry.QuireCursor`) share it,
+(`Tests/fixtures/storage-engine/Cursor.wiz`) and the page cursor (`Scry.QuireCursor`) share it,
 and it lives in the engine-wide module so the page cursor does not depend on the draft
 slice. -/
 inductive Control (b : Type) where

@@ -61,7 +61,7 @@ the group, is what takes the time.
 package's `hdl/src` (which resolves `Hdl.*` from the `hdl/src/Hdl` tree; it is a pending
 walk root, see `libDiffPendingRoots`, not a corpus root yet). -/
 def libDiffRoots : List String :=
-  ["lib", "drafts/feral/lib", "scry/src", "scry/gen", "scry", "scry/tests", "scry/tools",
+  ["lib", "Tests/fixtures/feral/lib", "scry/src", "scry/gen", "scry", "scry/tests", "scry/tools",
    "hdl/src"]
 
 /-- Every `*.wiz` under `dir`, recursively. -/

@@ -224,7 +224,7 @@ def bad {ρ : Region} (x : Shr ρ U64) : Result (Shr ρ U64) :=
 ```
 
 `lib/Region.wiz` (`import Region`) is the lifetime layer of Feral's lowering
-(`drafts/feral/`, RD12). A lifetime is an erased `ρ : Region`, and the borrow handles are
+(`Tests/fixtures/feral/`, RD12). A lifetime is an erased `ρ : Region`, and the borrow handles are
 declared types, so with phantom parameters (22e) the region is part of their identity
 and is inferred: `Shr ρ A` (`&'a A`), `Uniq ρ A` (`&'a mut A` passed in and handed back),
 `Mut ρ A S` (a returned `&'a mut A` with its backward function to the lender `S`),
@@ -247,12 +247,12 @@ typing:
   `'a : 'b` bounds (erased proof arguments); `Outlives` is opaque, so there is no other
   way to get one. A function returning one of two `&mut` arguments moves both into a
   `Mut ρb A (Uniq ρa A × Uniq ρb A)` (`Mut.ofUniq`, `Mut.mapBack`, `Mut.finish`) and
-  needs `'a : 'b` for the first (`drafts/feral/lowered/12_pick.wiz`).
+  needs `'a : 'b` for the first (`Tests/fixtures/feral/lowered/12_pick.wiz`).
 
 Scopes run their body at the enclosing region (regions are erased, so this is sound);
 the separation comes from the rank-2 result type **and** the `RegionFree B` side
-condition, not from parametricity alone. `drafts/feral/rejected/` has the classic
-errors, lowered, each rejected (`sh drafts/feral/check.sh`); test group `regions`.
+condition, not from parametricity alone. `Tests/fixtures/feral/rejected/` has the classic
+errors, lowered, each rejected (`sh Tests/fixtures/feral/check.sh`); test group `regions`.
 The constructors of the handles are private to the module ([13b](13-language.md)), so
 hand-written Wiz can't forge a handle either.
 
@@ -320,7 +320,7 @@ blocked: a phantom parameter whose phantom would raise the type's universe gets 
 
 The lowering's residual obligations — the properties the kernel does **not** prove about
 the Rust source — are the checked list in
-[`drafts/feral/OBLIGATIONS.md`](../../drafts/feral/OBLIGATIONS.md): E0502 (front end and
+[`Tests/fixtures/feral/OBLIGATIONS.md`](../../Tests/fixtures/feral/OBLIGATIONS.md): E0502 (front end and
 lowering), the packed region (now kernel types), one use per handle (kernel types), and
 the per-scope `RegionFree` instance, each with the negative test that pins it. The
 related E0515/E0597/E0499/E0506 errors are in the same ledger; E0506 is covered by the
@@ -431,7 +431,7 @@ Objects allocated on `#run`'s checked heap (`tests --allocs FILE ENTRY…`, a me
 mode of the test driver), before → after (the "unbox" columns are with `--unbox-structs`;
 the default has 22i's inlining on the boxed layout, not measured here):
 
-| program (`drafts/feral/lowered`) | before | unboxed | + inline |
+| program (`Tests/fixtures/feral/lowered`) | before | unboxed | + inline |
 |---|---|---|---|
 | 01 `main` (swap two `U64`s) | 12 | 6 | 4 |
 | 01 `swapLists` | 11 | 7 | 5 |
@@ -489,7 +489,7 @@ loops, `?`, `U64`, and functions that return borrows.
     Result.ok ((), (x, y))
   ```
   and `main` is two nested `Uniq.borrow` scopes around the call. The rules are
-  `drafts/feral/LOWERING.md` (L1–L23), cited in the code.
+  `Tests/fixtures/feral/LOWERING.md` (L1–L23), cited in the code.
 * **The checker's types carry regions.** The lowering is type-directed (`*x` is `x.val`
   on an argument borrow and `Mut.get` on a returned one), so the front end infers types,
   with regions as part of them, exactly as lib/Region.wiz has them: a borrow opens a
@@ -543,7 +543,7 @@ loops, `?`, `U64`, and functions that return borrows.
   Since M4b-3d, linear mode is the only mode: every block lowers to the linear handles
   (renamed `Uniq`, `Mut`, `MutOpt`, 22g), the `-- linear handles` marker is gone, and
   FeralCore's `&mut` functions (`Vec.push`, `Vec.get_mut`) take linear handles. The
-  hand-lowered drafts (`drafts/feral/lowered`, `rejected`) use the same API. Specs read
+  hand-lowered drafts (`Tests/fixtures/feral/lowered`, `rejected`) use the same API. Specs read
   handles at ω through `Uniq.get`/`Mut.store` (03's `final` spec is stated on the place's
   store).
 * **Located output for command macros.** Runtime `Syntax` has no positions. A command
@@ -580,7 +580,7 @@ scopes hand back; see [Resources in Wiz](../resources.md).
 Limitations: the fragment (LOWERING.md §1a); loop invariants, `decreases` and `final result`
 (a returned borrow) in specs are not supported, nor (with linear handles) a spec for a
 function with an outlives bound or three or more `&mut` arguments; `U64` and `Vec`
-are the stand-ins of `drafts/feral/lib/FeralCore.wiz`; keywords such as `if` and `mut`
+are the stand-ins of `Tests/fixtures/feral/lib/FeralCore.wiz`; keywords such as `if` and `mut`
 are reserved only inside `feral … end` (13j), and only `feral` itself elsewhere; one borrow error per function; stricter than rustc where a `&mut` would be
 implicitly reborrowed at a shorter lifetime.
 

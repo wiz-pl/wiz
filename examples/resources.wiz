@@ -7,7 +7,7 @@ import HoareExamples
 -- heap cells and verified with the separation-logic `x`-tactics (lib/HoareTactics.wiz)
 -- through the bridge lib/HeapBorrow.wiz. Checked by test group `feral`.
 
--- ## 1. The surface: two `&mut` borrows (drafts/feral/surface/01_swap.wiz)
+-- ## 1. The surface: two `&mut` borrows (Tests/fixtures/feral/surface/01_swap.wiz)
 
 feral
   fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := {

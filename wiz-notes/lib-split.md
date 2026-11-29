@@ -59,7 +59,7 @@ Lines are source lines; "core deps" is the transitive closure outside the area.
 | HDL (`Hdl.*`) | 31 | 12,567 | Prelude, Word, Logic, Nat, Vec, BitVec, Text, Deriving, OpticDerive, Std, Trace |
 | Scry (`Scry.*`) | 42 | 21,193 | Prelude, Word, Logic, Nat, Text, Deriving, Json, Functor, WordArray, WordMap |
 | Web (`Web.*`) | 4 | 1,417 | Prelude, IO, Logic, Text, Json, Optic, Tagged |
-| `Feral` | 1 | 3,212 | Prelude, Text, Logic, Deriving, Optic, OpticDerive, Data.Result (+ `FeralCore` from `drafts/feral/lib`) |
+| `Feral` | 1 | 3,212 | Prelude, Text, Logic, Deriving, Optic, OpticDerive, Data.Result (+ `FeralCore` from `Tests/fixtures/feral/lib`) |
 | `Plot` | 1 | 1,017 | the whole Rat/Int/Ring/Json/Text cone (11 modules) |
 | `Grail` | 1 | 337 | Prelude |
 
@@ -128,7 +128,7 @@ import one of its modules.
 |---:|---|---:|---:|---:|---|---|---|
 | 1 | **Plot** | 1 | 1,017 | 0 | Rat/Int/Ring/Json/Text cone | none | clean; the prototype |
 | 2 | **Scry** | 42 | 21,193 | 0 | Text, Word, WordMap, WordArray, Json, Logic, Deriving, Functor | none | clean; already a `grail` package (`scry/grail.wiz`); largest win |
-| 3 | **Feral** | 1 (+`FeralCore` in `drafts/feral/lib`) | 3,212 | 0 | Text, OpticDerive, Optic, Deriving, Data.Result | none | clean for the host; custom `command`/syntax means the self-hosted frontend cannot check it |
+| 3 | **Feral** | 1 (+`FeralCore` in `Tests/fixtures/feral/lib`) | 3,212 | 0 | Text, OpticDerive, Optic, Deriving, Data.Result | none | clean for the host; custom `command`/syntax means the self-hosted frontend cannot check it |
 | 4 | **Web** | 4 | 1,417 | 0 | Json, Optic, Tagged, Text, IO | none | clean |
 | 5 | **Optics** (`Optic`, `OpticDerive`) | 2 | 500 | 5 | Deriving, Logic, Data.Result, Text | none | clean; `[deriver]` is already a user hook |
 | 6 | **Data structures** (`FingerTree`, `Data.PMap`, `Data.ListLemmas`, `Data.Order`, `Data.Result`, `Intern`, `Tagged`, `WordMap`, `WordArray`) | 9 | 2,632 | 15 | Json, Text, Word, Logic, Nat | none | clean; the three natives (`WordMap`, `WordArray`, `Intern`) take their runtime ABI and trust-ledger rows with them |
@@ -159,7 +159,7 @@ Ranking notes:
   natives, and a dependency cone that exercises the Rat → Int → Ring → Json → Text
   path. It is the prototype in §4.
 * **Feral already proves a cross-root import inside the repo**: `lib/Feral.wiz`
-  imports `FeralCore`, which lives in `drafts/feral/lib` and is declared as a
+  imports `FeralCore`, which lives in `Tests/fixtures/feral/lib` and is declared as a
   separate `Package.lib` in the repository's `grail.wiz`. That is the package story
   working for a 3.2k-line module with a custom grammar and command macros.
 * **Hdl.Core is the one large module that is genuinely compiler-facing.** Its 4.2k
@@ -291,7 +291,7 @@ are resolved relative to the declaring module, not the main file:
 `Module.cSourcesOf`/`cSourceTable` (`Wiz/Module.lean:132-157`), the check-time
 header table (`Main.lean:275-315`), and `grail`'s link job
 (`Wiz/Compiler/Build.lean:46-99`). This already works from any root: `lib/Feral.wiz`
-imports `drafts/feral/lib/FeralCore.wiz`, and `scry/src/Scry/Native.wiz:37-41`
+imports `Tests/fixtures/feral/lib/FeralCore.wiz`, and `scry/src/Scry/Native.wiz:37-41`
 links `../../native/*.c`.
 
 *Missing.* The runtime ABI (`runtime/wiz_rt.h` and `runtime/rt_*.inc`, embedded in
@@ -441,7 +441,7 @@ consumer cannot swap `Prelude` or `Word` for a different file by passing `-I`.
 
 Two existing precedents already in the tree:
 
-* `lib/Feral.wiz` imports `FeralCore` from `drafts/feral/lib`, declared as a
+* `lib/Feral.wiz` imports `FeralCore` from `Tests/fixtures/feral/lib`, declared as a
   `Package.lib` target in `grail.wiz`; the import works because the package root is
   in `Ctx.roots`.
 * `scry/grail.wiz` already builds a separate package against `lib/` via

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "6a07c75a20beeb8b865469a523b68ab54d50585f53525b29ec57c0e395b41120"
+def sourceDigest : String := "c52c87646a0f444174374402a590d0d7244551d2b499e9aa9753f4d25fb59027"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -11467,6 +11467,7 @@ def keys : Array String :=
     "landing_ui	patched",
     "playground-exports	PgcTag",
     "playground-exports	pgJoin",
+    "playground-exports	pgRoot",
     "playground-exports	pgStopCode",
     "playground-exports	pgStopRun",
     "playground-exports	pgcDigits",
@@ -11607,9 +11608,9 @@ def keys : Array String :=
     "source_fixture_gen	main",
     "source_fixture_gen	page0",
     "source_fixture_gen	sinkSpan",
-    "source_fixture_gen	stepJson",
-    "source_fixture_gen	text"] ++
-  #["widget.gen	button",
+    "source_fixture_gen	stepJson"] ++
+  #["source_fixture_gen	text",
+    "widget.gen	button",
     "widget.gen	edited",
     "widget.gen	fields",
     "widget.gen	jbool",

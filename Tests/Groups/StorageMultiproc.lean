@@ -7,7 +7,7 @@ set_option compiler.extract_closed false
 /-!
 # Storage slice 3b: one writer, many readers
 
-`drafts/storage-engine/Multiproc.wiz` adds `flock`-based sharing to the durable store:
+`Tests/fixtures/storage-engine/Multiproc.wiz` adds `flock`-based sharing to the durable store:
 a reader takes `LOCK_SH` for the meta handshake and then holds a snapshot lease (root +
 descriptor) for its cursor, the writer holds `LOCK_EX` for the commit section only, and
 validation runs inside that section. `MultiprocTest.wiz` exercises it with two open file
@@ -47,11 +47,11 @@ def dropImports (src : String) : String :=
 def storageMultiprocBody : IO String := do
   let files := ["lib/Scry/QuireCore.wiz",
     "lib/Scry/QuireStorage.wiz",
-    "drafts/storage-engine/Cursor.wiz",
+    "Tests/fixtures/storage-engine/Cursor.wiz",
     "lib/Scry/QuireRegistry.wiz",
     "lib/Scry/QuireDurable.wiz",
-    "drafts/storage-engine/Multiproc.wiz",
-    "drafts/storage-engine/MultiprocTest.wiz"]
+    "Tests/fixtures/storage-engine/Multiproc.wiz",
+    "Tests/fixtures/storage-engine/MultiprocTest.wiz"]
   let mut body := storageMultiprocImports
   for f in files do
     body := body ++ dropImports (← IO.FS.readFile f) ++ "\n"

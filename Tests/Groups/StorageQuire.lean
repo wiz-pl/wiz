@@ -10,7 +10,7 @@ set_option compiler.extract_closed false
 The engine is `lib/Scry/Quire.wiz` (the constant-page commit/open engine: a two-level
 directory, index fact chains, format 2) and `lib/Scry/QuireCursor.wiz` (the page cursor:
 `indexCursor`/`filterKey`, `Cost.pages`). The test body is
-`drafts/storage-engine/QuireTest.wiz`: a batched seed, an update through the lens, a
+`Tests/fixtures/storage-engine/QuireTest.wiz`: a batched seed, an update through the lens, a
 delete, stale/unique rejection, reopen, the page counts (equality reads one slot's pages,
 a full scan reads every slot's, a range reads its values' slots, and an index-only scan
 reads no primary page), and group commit (`putMany`: one generation for a batch, the crash
@@ -35,7 +35,7 @@ def dropImportsQ (src : String) : String :=
   "\n".intercalate ((src.splitOn "\n").filter (fun l => !(l.startsWith "import ")))
 
 def storageQuireSource : IO String := do
-  let body ← IO.FS.readFile "drafts/storage-engine/QuireTest.wiz"
+  let body ← IO.FS.readFile "Tests/fixtures/storage-engine/QuireTest.wiz"
   pure (storageQuireImports ++ dropImportsQ body ++ "\n")
 
 def storageQuireExpected : String :=

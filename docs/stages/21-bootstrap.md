@@ -1207,7 +1207,7 @@ once" exercises the lock with two `--selfhost-cache-probe` children.
 
 The matrix above counts **features**; this measures the **library**. A new group,
 `selfhost-libdiff`, runs both compilers on every `*.wiz` under `lib/` and `scry/` (the
-file as a root module, its imports under `lib/`, `drafts/feral/lib` and the `scry/`
+file as a root module, its imports under `lib/`, `Tests/fixtures/feral/lib` and the `scry/`
 package roots) and compares
 
 * **acceptance** (does the frontend report an error at all),

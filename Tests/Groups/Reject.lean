@@ -530,7 +530,7 @@ def group : Group where
         -- `μ (UIntN.desc 1) …`, which has no name once `UIntN` (a sealed type of another
         -- module) has no definition. This is the "legitimate proof that computes through
         -- a library operation" the documentation says the flag is off for (13b; the file
-        -- it names, `drafts/feral/lowered/03_get_mut.wiz`, no longer triggers).
+        -- it names, `Tests/fixtures/feral/lowered/03_get_mut.wiz`, no longer triggers).
         let mem : System.FilePath := System.FilePath.mk "hdl/src/Hdl/Mem.wiz"
         let some _ ← cliRun ["--cache", cacheDir.toString, "-I", "hdl/src"] mem false | return
         let some out ← cliRun ["--strict-privacy", "-I", "hdl/src"] mem true | return
