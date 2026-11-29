@@ -67,6 +67,11 @@ fi
 ENGINE="$OUT/playground.wiz"
 {
   printf 'import IO\nimport Std\n'
+  # `defaultLibRoot` is build-provided (Wiz/Selfhost.lean injects it for the checker and
+  # the compiler, and `modLibFallbacks` reads it); the playground has no filesystem, so
+  # the empty string means "no root baked in". Without the line the engine does not
+  # elaborate at all (`unknown identifier 'defaultLibRoot'`).
+  printf 'def defaultLibRoot : String := ""\n'
   # The frontend's modules, in order, from the one list the Lean side uses
   # (`frontendFiles` in Wiz/Selfhost.lean), so a new module can't be left out here.
   FILES=$(sed -n '/^def frontendFiles/,/\]/p' "$ROOT/Wiz/Selfhost.lean" | grep -o 'selfhost/[A-Za-z0-9_]*\.wiz')
