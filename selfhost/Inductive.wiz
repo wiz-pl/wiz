@@ -832,21 +832,21 @@ def ES.setPunis (es : ES) (pn : List PUni) : ES := match es with
   | .mk ms ps ls lps ins sn _ tr => .mk ms ps ls lps ins sn pn tr
 -- (D8 goals) the tactic snapshots a `by` block recorded
 def ES.snaps : ES → List LspEntry
-  | .mk _ _ _ _ _ sn _ => sn
+  | .mk _ _ _ _ _ sn _ _ => sn
 def ES.addSnap (es : ES) (e : LspEntry) : ES := match es with
   | .mk ms ps ls lps ins sn pn tr => .mk ms ps ls lps ins (.cons e sn) pn tr
 -- a level metavariable's solution (`none` while unsolved)
 def ES.getLvl (es : ES) (i : Nat) : Option Lvl := match es with
-  | .mk _ _ ls _ _ _ _ => Array.getD ls i .none
+  | .mk _ _ ls _ _ _ _ _ => Array.getD ls i .none
 def ES.setLvl (es : ES) (i : Nat) (l : Lvl) : ES := match es with
   | .mk ms ps ls lps ins sn pn tr => .mk ms ps (Array.set ls i (.some l)) lps ins sn pn tr
 -- solving a level metavariable (a later `zonk` puts its solution in)
 def ES.solveLvl (es : ES) (i : Nat) (l : Lvl) : ES := ES.setLvl es i l
 -- the universe parameters of the declaration being elaborated (`.{u, v}`)
 def ES.params (es : ES) : List String := match es with
-  | .mk _ _ _ lps _ _ _ => lps
+  | .mk _ _ _ lps _ _ _ _ => lps
 def ES.withParams (es : ES) (ps : List String) : ES := match es with
-  | .mk ms pend ls _ ins sn pn => .mk ms pend ls ps ins sn pn
+  | .mk ms pend ls _ ins sn pn tr => .mk ms pend ls ps ins sn pn tr
 -- a fresh level metavariable
 inductive LvlR where
   | mk (l : Lvl) (es : ES)
