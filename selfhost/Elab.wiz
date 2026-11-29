@@ -571,9 +571,9 @@ def runOpAt (gs : Globals) (es : ES) (st : STacState) (g : Nat) (o : STacOp) : S
   | .have x ty val => runOpHave gs es st g x ty val
   | .suffices x ty => runOpSuffices gs es st g x ty
   | .obtain x y e => runOpObtain gs es st g x y e
-  | .trace msg => .ok st (traceElab gs es msg)
+  | .trace msg => .ok st (ES.trace es msg)
 def runOp (gs : Globals) (es : ES) (st : STacState) (o : STacOp) : STacR := match o with
-  | .trace msg => .ok st (traceElab gs es msg)
+  | .trace msg => .ok st (ES.trace es msg)
   | _ => match mainGoalId st with
     | .none => .err "no goals"
     | .some g => runOpAt gs es st g o

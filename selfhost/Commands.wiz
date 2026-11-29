@@ -624,7 +624,7 @@ def command (gs : Globals) (stx : Syntax) (sp0 : Option SpT) : Step :=
                   let gs2 := match Globals.watch gs with
                     | .true => lspAddSnaps (ES.snaps es) gs1
                     | .false => gs1;
-                  .mk (String.append x (String.append " : " (show .nil 0 tyT)))
+                  .mk (withTraces (String.append x (String.append " : " (show .nil 0 tyT))) es)
                     (lspAddCommand gs2 stx tyT es)
         | _ => errStep gs "a definition needs a type"
     | _ => errStep gs "a definition needs a name"
