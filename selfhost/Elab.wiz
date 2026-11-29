@@ -1791,7 +1791,7 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
   -- below takes positional arguments only
   match hasNamedArgs args with
   | .true => appArgsNamed gs es cx h f fty m args .nil (.some ty) .nil sps
-  | .false => match Bool.and (ctorHead gs cx h) (headImplicit m) with
+  | .false => match Bool.or (Bool.and (ctorHead gs cx h) (headImplicit m)) (args.any postponable) with
     | .false => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
     | .true => match preArgs es cx fty m args with
       | .some (.mk ims rty es1) => match unify es1 cx rty ty with
