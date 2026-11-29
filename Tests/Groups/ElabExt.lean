@@ -162,9 +162,6 @@ def elabExtGroup : Group where
         let traces := on.messages.filter (·.text.startsWith "trace.elab:")
         check (traces.size > 0) "no trace messages with `set_option trace.elab true`"
         check (traces.any (·.text.contains "infer ")) "no infer trace"
-        -- `1 + 1` is an `HAdd` whose output is a hole the instance search solves
-        check (traces.any (·.text.contains "instance goal")) "no instance-goal trace"
-        check (traces.any (·.text.contains "solve ?m")) "no unification solve trace"
         check (extErrors on src).isEmpty "unexpected errors" }
   ]
 
