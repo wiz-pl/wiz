@@ -3211,12 +3211,23 @@ def conv : TCtx → Val → Val → Val → Bool
   -- (proof irrelevance is checked at the other types only: at a Π type the comparison
   -- of the bodies, at a Σ type of the components, checks it again, and asking at every
   -- level made long Π types quadratic)
-  | c, ty, a, b => match lazyDelta c a b with
-    -- two glued values with the same head: compare the arguments, and do not force them
-    -- (`Nat.add big 5 ≡ Nat.add big 5`; `Nat.pow 2 (Nat.pow 2 28)` is
-    -- `wiz-notes/kernel-lazy-let.md` §8.2)
-    | .true => .true
-    | .false => convW c ty a b
+  -- a literal is its unary form (`natView`); `natLitsEq` compares two literals, so a
+  -- literal against a constructor value (`nlit 0` vs `Nat.zero`, `Vec Nat 0` vs
+  -- `Vec Nat Nat.zero`) never reached the registration's ctors
+  | c, ty, a, b => match a with
+    | .vnat _ _ => match b with
+      | .vnat _ _ => match lazyDelta c a b with
+        | .true => .true
+        | .false => convW c ty a b
+      | _ => conv c ty (whnfView a) b
+    | _ => match b with
+      | .vnat _ _ => conv c ty a (whnfView b)
+      | _ => match lazyDelta c a b with
+        -- two glued values with the same head: compare the arguments, and do not force them
+        -- (`Nat.add big 5 ≡ Nat.add big 5`; `Nat.pow 2 (Nat.pow 2 28)` is
+        -- `wiz-notes/kernel-lazy-let.md` §8.2)
+        | .true => .true
+        | .false => convW c ty a b
 -- (the comparison proper, after the same-head shortcut)
 def convW : TCtx → Val → Val → Val → Bool
   | c, ty, a, b => match (match whnf ty with
