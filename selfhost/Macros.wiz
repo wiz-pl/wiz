@@ -1586,6 +1586,59 @@ partial def runMacroTac (gs : Globals) : Tac → MOut
     | .abort m => .err m
 def runDeriver (f : Deriver) (gs : Globals) (T : String) : MOut :=
   runMacroTac gs (f T (fun cmds => Tac.result (Syntax.mkNode "null" cmds)))
+-- (SH-2.1) a source-written deriver: apply the global's value to the type name and the
+-- `CommandMacro.run` continuation, decode the resulting `Tac` from the kernel's value and
+-- run it. The decoder is `tacVal`/`syntaxVal` (Commands.wiz); the tags come from the
+-- declarations.
+-- (SH-2.1) the elaboration-time evaluator, first primitives: a global's value, applied
+-- to an argument and normalised by the kernel's own evaluator (`eval`; a constant term
+-- carries its value, so no global table is threaded). A source-written deriver is a
+-- `String → MacroM (List Syntax)` value; the remaining slice is decoding the `Tac`/`Syntax`
+-- values this produces back into the frontend's types (today only `Deriver` *values*,
+-- like `deriveInhabitedV`, can be run).
+def Globals.valueOf (gs : Globals) (n : String) : Option Tm :=
+  match Scope.find (Globals.scope gs) n with
+  -- `globalTm` is the accessor the elaborator uses: `Scope.find`'s index is counted from
+  -- the END of the table (`n - 1 - p`), and `globalTm` reverses it (`size - 1 - i`).
+  -- Indexing `Globals.all` with `i` directly reads a different global.
+  | .some i => .some (globalTm .false gs i)
+  | .none => .none
+def emptyEnv : Env := .nil
+def evalClosed (t : Tm) : Tm := quote 0 (eval emptyEnv t)
+def evalApp (f a : Tm) : Tm := evalClosed (.app f a)
+-- how many tags `Tac` has: the first argument of a tag term (`tag k i`); the decoder reads
+-- only `i`, but the value shape is the one the ctor builder makes (`tagTm`)
+def tacTagK (gs : Globals) : Nat := match Globals.ind gs "Tac" with
+  | .some (.mk _ _ _ _ _ cs _ _ _) => lenL cs
+  | .none => 0
+def Globals.userDeriver (gs : Globals) (f T : String) : Option (List Syntax) :=
+  match Globals.valueOf gs f with
+  | .none => .none
+  | .some v =>
+    match ctorTagOf gs "Tac" "result" with
+    | .none => .none
+    | .some tag =>
+      match Globals.valueOf gs "Syntax.mkNode" with
+      | .none => .none
+      | .some mk =>
+        match stringLit gs ES.empty (Cx.mk empty (Globals.scope gs) .nil) "null" with
+        | .err _ => .none
+        | .ok nullTm _ _ =>
+          match stringLit gs ES.empty (Cx.mk empty (Globals.scope gs) .nil) T with
+          | .err _ => .none
+          | .ok arg _ _ =>
+            -- a ctor value is `con (pair tag (pair field (pair proof star)))`
+            -- (`Inductive.wiz`'s `payloadPL`); `Tac` is not indexed, so the proof is `star`
+            let payload := Tm.pair (Tm.app (Tm.app mk nullTm) (Tm.var 0)) (Tm.pair Tm.star Tm.star);
+            let cont := Tm.lam (Tm.con (Tm.pair (Tm.tag (tacTagK gs) tag) payload));
+            let tacTm := evalApp (evalApp v arg) cont;
+            match ctorsOf gs with
+            | .err _ => .none
+            | .ok c => match tacVal gs c (eval emptyEnv tacTm) with
+              | .none => .none
+              | .some tac => match runMacroTac gs tac with
+                | .ok cs => .some cs
+                | .err _ => .none
 def nthBool : List Bool → Nat → Bool
   | .nil, _ => .false
   | .cons b _, .zero => b
@@ -1973,9 +2026,10 @@ def deriveClassOn (gs : Globals) (C T : String) : DerivedR := match Globals.deri
         | .some info => match methods with
           | .nil => deriveErr C T "the class has no methods"
           | .cons m _ => match ref with
-            | .user f => .err ("error: deriving " +++ C +++ " for " +++ T
-                +++ ": entry-unsupported: the deriver " +++ f
-                +++ " is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)")
+            | .user f => match Globals.userDeriver gs f T with
+              | .some cs => elabDerivedGo cs gs
+              | .none => .err ("error: deriving " +++ C +++ " for " +++ T
+                  +++ ": the deriver " +++ f +++ " could not be evaluated")
             | .builtinDeriver k => match k with
               | .succ (.zero) => deriveInhabitedR gs C T
               | .succ (.succ (.zero)) => deriveBEq gs C m T info

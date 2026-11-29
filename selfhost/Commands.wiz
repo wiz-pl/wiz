@@ -533,6 +533,81 @@ def stringVal (c : Ctors) (v : Val) : Option String := match conParts v with
       | .none => .none
     | .false => .none
   | .none => .none
+-- (SH-2.1) the value side of the elaboration-time evaluator: `Syntax` and `Tac` out of
+-- the kernel's values, built on `conParts`/`stringVal`; the tags are read from the
+-- declarations (`ctorTagOf`), never written down.
+def tagIs (gs : Globals) (ty ctor : String) (i : Nat) : Bool := match ctorTagOf gs ty ctor with
+  | .some t => Nat.beq i t
+  | .none => .false
+mutual
+partial def syntaxArgsVal (gs : Globals) (c : Ctors) (v : Val) : Option (SyntaxF .false) :=
+  match conParts v with
+  | .some (i, fs) => match tagIs gs "SyntaxF" "nil" i with
+    | .true => .some .nil
+    | .false => match tagIs gs "SyntaxF" "cons" i with
+      | .true => match pairFst fs, pairSnd fs with
+        | .some h, .some tl => match syntaxVal gs c h, pairFst tl with
+          | .some hs, .some t => match syntaxArgsVal gs c t with
+            | .some ts => .some (.cons hs ts)
+            | .none => .none
+          | _, _ => .none
+        | _, _ => .none
+      | .false => .none
+  | .none => .none
+partial def syntaxVal (gs : Globals) (c : Ctors) (v : Val) : Option Syntax :=
+  match conParts v with
+  | .some (i, fs) => match tagIs gs "SyntaxF" "missing" i with
+    | .true => .some .missing
+    | .false => match tagIs gs "SyntaxF" "atom" i with
+      | .true => match pairFst fs with
+        | .some s => match stringVal c s with
+          | .some str => .some (.atom str)
+          | .none => .none
+        | .none => .none
+      | .false => match tagIs gs "SyntaxF" "ident" i with
+        | .true => match pairFst fs with
+          | .some s => match stringVal c s with
+            | .some str => .some (.ident str)
+            | .none => .none
+          | .none => .none
+        | .false => match tagIs gs "SyntaxF" "node" i with
+          | .true => match pairFst fs, pairSnd fs with
+            | .some s, .some tl => match stringVal c s, pairFst tl with
+              | .some k, .some ar => match syntaxArgsVal gs c ar with
+                | .some as => .some (.node k as)
+                | .none => .none
+              | _, _ => .none
+            | _, _ => .none
+          | .false => .none
+  | .none => .none
+end
+partial def tacVal (gs : Globals) (c : Ctors) (v : Val) : Option Tac := match whnf v with
+  | .venum i => match tagIs gs "Tac" "done" i with
+    | .true => .some .done
+    | .false => .none
+  | v' => match conParts v' with
+    | .some (i, fs) => match tagIs gs "Tac" "result" i with
+      | .true => match pairFst fs with
+        | .some s => match syntaxVal gs c s with
+          | .some sx => .some (.result sx)
+          | .none => .none
+        | .none => .none
+      | .false => match tagIs gs "Tac" "fail" i with
+        | .true => match pairFst fs with
+          | .some s => match stringVal c s with
+            | .some m => .some (.fail m)
+            | .none => .none
+          | .none => .none
+        | .false => match tagIs gs "Tac" "trace" i with
+          | .true => match pairFst fs, pairSnd fs with
+            | .some s, .some tl => match stringVal c s, pairFst tl with
+              | .some m, .some nx => match tacVal gs c nx with
+                | .some t => .some (.trace m t)
+                | .none => .none
+              | _, _ => .none
+            | _, _ => .none
+          | .false => .none
+    | .none => .none
 -- the `Repr` class's method, `Repr.reprPrec`
 def reprMethod (gs : Globals) : Option String := match Globals.class gs "Repr" with
   | .some (.mk methods _) => match methods with
