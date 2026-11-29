@@ -173,7 +173,7 @@ private def takeToQuote (s : String) : String :=
 
 private def tableEntry (line : String) : Option String :=
   let t := line.trimAscii.toString
-  if t.startsWith "wiz_" && t.endsWith "," then some (t.dropRight 1).toString else none
+  if t.startsWith "wiz_" && t.endsWith "," then some ((t.take (t.length - 1)).toString) else none
 
 /-- The foreign functions the pasted runtime implements, read from the runtime text
 itself: every `wizNative("NAME", …)` registration and every `NAME,` entry of the
@@ -183,7 +183,7 @@ until it was replaced by this). (`wiz_io_read_file` and `wiz_io_write_file` are
 deliberately absent from the runtime: there is no filesystem in a browser, and this
 prototype does not pretend there is one in Node either.) -/
 def runtimeNativeNames (runtime : String) : List String :=
-  let literal := (runtime.splitOn "wizNative(\"").drop 1 |>.map takeToQuote)
+  let literal := (runtime.splitOn "wizNative(\"" |>.drop 1 |>.map takeToQuote)
   let fromTable :=
     match (runtime.splitOn "Object.entries({").drop 1 with
     | [] => []
