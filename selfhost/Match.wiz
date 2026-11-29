@@ -1080,8 +1080,16 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes :=
       | .none => .err (String.append (String.append C " is not a class: ") (goalShow p))
       | .some (.mk _ outs) => match inputsClosed es d outs args with
         -- (`let m := n + n; m + n`: the second `+` is `HAdd ?γ Nat ?δ` until the first problem
-        -- fixes `?γ`, so it waits rather than failing the declaration)
-        | .false => .wait es
+        -- fixes `?γ`, so it waits rather than failing the declaration). A DEFAULT
+        -- instance's own type can fix the open inputs (`instHMul : HMul A A A` turns
+        -- `HMul Nat ?B ?C` into `?B := Nat`), which is what the host's search does; try
+        -- those in a trial and only commit when the hole unifies, else wait as before.
+        | .false => match tryGlobals gs es cx ty
+            (sortInsts (instsDefault C (Globals.insts gs))) with
+          | .ok es1 t => match unify es1 cx (eval env hole) (eval env t) with
+            | .some es2 => .ok es2
+            | .none => .wait es
+          | .no => .wait es
         | .true => match tryLocals gs es cx ty 0 with
           | .ok es1 t => commit es1 t
           | .no => match tryGlobals gs es cx ty
