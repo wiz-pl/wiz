@@ -64,6 +64,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CORPUS = ".github/libdiff-corpus.txt"
 OLD_NAMES = "legacy-names.tsv"
 LEGACY_MODULE = "Wiz/LegacyNames.lean"
+LEGACY_DATA = "Wiz/LegacyNamesData.lean"
 COLLISIONS = ".github/name-collisions-baseline.json"
 SUBSETS = ".github/repo-subsets.json"
 CSPILLS = "scry/corpus/csharp/**/*.cs (a sibling .cst each)"
@@ -189,6 +190,37 @@ def check_corpus() -> list[str]:
 def check_legacy() -> list[str]:
     proc = run("python3", "scripts/check-names.py", "--quiet")
     return [] if proc.returncode == 0 else parse_legacy(proc.stdout, proc.stderr)
+
+
+def check_legacy_data() -> list[str]:
+    """The stage-3 allowlist data module is exactly what the generator emits."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        tsv = os.path.join(d, "legacy-names.tsv")
+        lean = os.path.join(d, "LegacyNamesData.lean")
+        proc = run(
+            "python3", "scripts/gen-legacy-names.py", "--lean", lean, "--out", tsv, "--quiet"
+        )
+        if proc.returncode != 0:
+            return [
+                "companion drift: gen-legacy-names.py failed while checking "
+                f"{LEGACY_DATA}: {(proc.stdout + proc.stderr).strip()[:200]}"
+            ]
+        try:
+            generated = open(lean, "rb").read()
+        except OSError as exc:
+            return [f"companion drift: cannot read the generated {LEGACY_DATA}: {exc}"]
+    try:
+        current = (ROOT / LEGACY_DATA).read_bytes()
+    except OSError as exc:
+        return [f"companion drift: {LEGACY_DATA} is missing ({exc}); run scripts/gen-legacy-names.py --lean {LEGACY_DATA}"]
+    if generated != current:
+        return [
+            f"companion drift: {LEGACY_DATA} is stale; run "
+            f"scripts/gen-legacy-names.py --lean {LEGACY_DATA}"
+        ]
+    return []
 
 
 def check_collisions() -> list[str]:
@@ -347,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
     checks = (
         (CORPUS, check_corpus),
         (f"{OLD_NAMES} + {LEGACY_MODULE}", check_legacy),
+        (LEGACY_DATA, check_legacy_data),
         (COLLISIONS, check_collisions),
         (CSPILLS, check_csharp_spills),
         (SUBSETS, check_subsets),
