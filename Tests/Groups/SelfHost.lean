@@ -4857,7 +4857,7 @@ def selfHostGroup : Group where
           | true => throw (IO.userError "prefix 1 errors")
           | false => do
             let n ← go 1 files.length
-            throw (IO.userError s!"FIRST prefix {n}: {(files.drop (n - 1)).headD "?"}") }
+            throw (IO.userError s!"FIRST prefix {n}: {(files.drop (n - 1)).headD "?"}") },
     -- (DIAG) which declaration of Modules.wiz does the drain reject? Prefixes at the
     -- file's namespace depth, each re-closed with the final `end`; binary search.
     { name := "DIAG: the first Modules.wiz declaration the self-check rejects", run := fun _ => do
