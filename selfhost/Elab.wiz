@@ -1785,13 +1785,16 @@ def appArgsNamed (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty :
 -- `Nat.lt 3 5 = .true`). The placeholders are dropped: `appArgsT` checks the
 -- arguments, with the implicit metavariables made here. Without a solution, the
 -- arguments come first, as before.
+def anyPostponable : List Syntax → Bool
+  | .nil => .false
+  | .cons a rest => Bool.or (postponable a) (anyPostponable rest)
 def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (ty : Val)
     (sps : List (Option SpT)) : TE :=
   -- (A9) named arguments are rewritten first; the constructor-parameter optimization
   -- below takes positional arguments only
   match hasNamedArgs args with
   | .true => appArgsNamed gs es cx h f fty m args .nil (.some ty) .nil sps
-  | .false => match Bool.or (Bool.and (ctorHead gs cx h) (headImplicit m)) (args.any postponable) with
+  | .false => match Bool.or (Bool.and (ctorHead gs cx h) (headImplicit m)) (anyPostponable args) with
     | .false => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
     | .true => match preArgs es cx fty m args with
       | .some (.mk ims rty es1) => match unify es1 cx rty ty with
