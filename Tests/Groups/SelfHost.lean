@@ -4858,6 +4858,57 @@ def selfHostGroup : Group where
           | false => do
             let n ← go 1 files.length
             throw (IO.userError s!"FIRST prefix {n}: {(files.drop (n - 1)).headD "?"}") }
+    -- (DIAG) which declaration of Modules.wiz does the drain reject? Prefixes at the
+    -- file's namespace depth, each re-closed with the final `end`; binary search.
+    { name := "DIAG: the first Modules.wiz declaration the self-check rejects", run := fun _ => do
+        let files := Selfhost.frontendFiles
+        let strip := fun (s : String) => "\n".intercalate ((s.splitOn "\n").filter (!·.startsWith "import"))
+        let pre ← (files.take 15).mapM (fun (f : String) => IO.FS.readFile f)
+        let preBody := strip ("\n".intercalate pre)
+        let mw ← IO.FS.readFile "selfhost/Modules.wiz"
+        let ml := mw.splitOn "\n"
+        let opens := fun (l : String) => l.startsWith "mutual" || l.startsWith "namespace " || l.startsWith "section"
+        let isDecl := fun (l : String) => l.startsWith "def " || l.startsWith "partial def " || l.startsWith "inductive " || l.startsWith "structure " || l.startsWith "mutual" || l.startsWith "namespace " || l.startsWith "section"
+        let rec cuts (i depth : Nat) (ls : List String) (acc : List Nat) : List Nat :=
+          match ls with
+          | [] => acc.reverse
+          | l :: rest =>
+            let depth' := if l.startsWith "end" then (if depth == 0 then 0 else depth - 1) else depth
+            let acc' := if isDecl l && depth == 1 then i :: acc else acc
+            let depth'' := if opens l then depth' + 1 else depth'
+            cuts (i + 1) depth'' rest acc'
+        let cs := cuts 0 0 ml []
+        let tailEnd := ((ml.reverse.dropWhile (fun l => l == "")).headD "")
+        let check (k : Nat) : IO (Option String) := do
+          let kept := ml.take k
+          let lastLine := ((kept.reverse.dropWhile (fun l => l == "")).headD "")
+          let closed := if lastLine == tailEnd then "" else "\n" ++ tailEnd
+          let src := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ preBody ++ "\n" ++ strip ("\n".intercalate kept) ++ closed
+          let some out ← selfhostOutputPeak src 4096 | pure none
+          match (out.splitOn "\n").filter (fun l => l.startsWith "error") with
+          | [] => pure none
+          | l :: _ => pure (some l)
+        let idx (j : Nat) : IO (Option String) := do
+          match cs.drop j with
+          | [] => pure none
+          | k :: _ => check k
+        match ← idx (cs.length - 1) with
+        | none => throw (IO.userError "the full Modules.wiz prefix does not error")
+        | some _ =>
+          let rec go (lo hi : Nat) : IO Unit := do
+            if hi <= lo + 1 then
+              let dl := (cs.drop (hi - 1)).headD 0
+              match ← idx hi with
+              | some m => throw (IO.userError s!"CUT {dl}: {((ml.drop dl).headD "").take 100} :: {m}")
+              | none => throw (IO.userError "bisect lost the error")
+            else
+              let mid := (lo + hi) / 2
+              match ← idx mid with
+              | none => go mid hi
+              | some _ => go lo mid
+          match ← idx 0 with
+          | some m => throw (IO.userError s!"first cut errors: {m}")
+          | none => go 0 (cs.length - 1) }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
