@@ -154,15 +154,16 @@ def elabExtGroup : Group where
     -- (trace.elab) elaboration tracing: off by default, on with the option; the traces
     -- are ordinary info messages (hole creation, instance goals, unsolved holes)
     { name := "trace.elab: hole traces are off by default and on with the option", run := fun _ => do
-        let src := "import Prelude\ndef f {A : Type} (x : A) : A := x\n"
+        let src := "import Prelude\ndef add : Nat := 1 + 1\n"
         let off ← runExtWith [] src
         check ((off.messages.filter (·.text.startsWith "trace.elab:")).isEmpty)
           "trace messages appeared without `set_option trace.elab true`"
         let on ← runExtWith [] ("set_option trace.elab true\n" ++ src)
         let traces := on.messages.filter (·.text.startsWith "trace.elab:")
         check (traces.size > 0) "no trace messages with `set_option trace.elab true`"
-        check (traces.any (·.text.contains "hole")) "the traces do not name a hole"
-        -- the implicit `A` is solved by `x`, so unification's `solve` trace must appear
+        check (traces.any (·.text.contains "infer ")) "no infer trace"
+        -- `1 + 1` is an `HAdd` whose output is a hole the instance search solves
+        check (traces.any (·.text.contains "instance goal")) "no instance-goal trace"
         check (traces.any (·.text.contains "solve ?m")) "no unification solve trace"
         check (extErrors on src).isEmpty "unexpected errors" }
   ]
