@@ -4767,7 +4767,18 @@ def selfHostGroup : Group where
         match ← selfhostOutput src2 with
         | none => pure ()
         | some out =>
-          check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" }
+          check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" },
+
+    -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
+    -- no commands must be accepted (the evaluator applies it to the type name and runs
+    -- the request tree). Non-empty command lists are the next slice (A3).
+    { name := "a user deriver returning no commands is accepted (elaboration-time Wiz)", run := fun _ =>
+        selfhostAgrees "" [
+          ("def myDeriver (n : String) : MacroM (List Syntax) := MacroM.pure .nil\n" ++
+           "class MyC (A : Type) where\n  default : A\n" ++
+           "inductive T where\n  | mk\n" ++
+           "attribute [deriver MyC] myDeriver\n" ++
+           "deriving instance MyC for T\n", true)] },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
