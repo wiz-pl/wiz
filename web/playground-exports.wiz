@@ -160,7 +160,10 @@ def pgiEntries : List LspEntry → String
 -- `match` at command indentation, where the layout parser wants it.)
 def playgroundCheckText (text : String) : String :=
   let input := String.codes text;
-  match runCommands .true .true (surfaceCats cats) (List.append surfaceTokens tokens) .nil
+  -- (`runCommands`'s trust flag moved into `Globals`, and `surfaceCats`/`surfaceTokens`
+  -- were removed as a second copy of what the loaded prelude gives — Macros.wiz:186,
+  -- Parse.wiz:622. The parser tables are the ones the engine already has.)
+  match runCommands .true cats tokens .nil
       input (columns input) 0 (Globals.watching (Globals.setModule Globals.empty "input")) .nil with
   | .mk out gs _ _ _ =>
     let lines := pgcLines (List.reverseOf out .nil);
