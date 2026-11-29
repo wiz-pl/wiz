@@ -103,7 +103,14 @@ def sumTo (n : Nat) : Nat :=
 #eval sumTo 6
 #eval sumTo 0
 "#
-        okLibs src ["21", "0"] }
+        okLibs src ["21", "0"] },
+    { name := "wf: division by strong recursion on the measure, no fuel (Wf)", run := fun _ =>
+        let src := r#"import Wf
+import Deriving
+#eval Nat.divWf 7 2
+#eval Nat.divWf 10 3
+"#
+        okLibs src ["3", "3"] }
   ]
 
 builtin_initialize registerGroup libraryGroup
