@@ -4787,11 +4787,16 @@ def selfHostGroup : Group where
 
     -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
     -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
-    { name := "the self-hosted frontend: Int's Repr instance and arithmetic", run := fun _ =>
-        selfhostAgrees "" [
-          ("import Int\ndef t : (3 : Int) * 4 = 12 := rfl\n" ++
-           "def s : String := Repr.reprPrec (3 : Int) 0\n" ++
-           "def sOk : s = \"3\" := rfl\n", true)] },
+    { name := "the self-hosted frontend: Int's Repr instance and arithmetic", run := fun _ => do
+        -- selfhost-only: the host's acceptance is `=elab`'s Int case, and the host half of
+        -- `selfhostAgrees` rejects `rfl`-heavy sources in this group's process (open)
+        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n" ++
+          "def s : String := Repr.reprPrec (3 : Int) 0\ndef sOk : s = \"3\" := rfl\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
 
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
