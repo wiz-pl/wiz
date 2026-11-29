@@ -4888,27 +4888,27 @@ def selfHostGroup : Group where
           match (out.splitOn "\n").filter (fun l => l.startsWith "error") with
           | [] => pure none
           | l :: _ => pure (some l)
-        let idx (j : Nat) : IO (Option String) := do
+        let midx (j : Nat) : IO (Option String) := do
           match cs.drop j with
           | [] => pure none
           | k :: _ => check k
-        match ← idx (cs.length - 1) with
+        match ← midx (cs.length - 1) with
         | none => throw (IO.userError "the full Modules.wiz prefix does not error")
         | some _ =>
-          let rec go (lo hi : Nat) : IO Unit := do
+          let rec mgo (lo hi : Nat) : IO Unit := do
             if hi <= lo + 1 then
               let dl := (cs.drop (hi - 1)).headD 0
-              match ← idx hi with
+              match ← midx hi with
               | some m => throw (IO.userError s!"CUT {dl}: {((ml.drop dl).headD "").take 100} :: {m}")
               | none => throw (IO.userError "bisect lost the error")
             else
               let mid := (lo + hi) / 2
-              match ← idx mid with
-              | none => go mid hi
-              | some _ => go lo mid
-          match ← idx 0 with
+              match ← midx mid with
+              | none => mgo mid hi
+              | some _ => mgo lo mid
+          match ← midx 0 with
           | some m => throw (IO.userError s!"first cut errors: {m}")
-          | none => go 0 (cs.length - 1) }
+          | none => mgo 0 (cs.length - 1) }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
