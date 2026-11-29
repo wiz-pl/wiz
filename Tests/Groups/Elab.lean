@@ -396,7 +396,13 @@ def usesInferred (n : Nat) : Nat := inferred n
         let errs := errors src
         unless errs.size == 1 do throw (IO.userError s!"expected one error, got {errs.size}: {errs}")
         unless (errs[0]!.splitOn "builtin char").length > 1 do
-          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") }
+          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") },
+    { name := "DIAG: the Int fixture on the host", run := fun _ => do
+        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\ndef s : String := Repr.reprPrec (3 : Int) 0\ndef sOk : s = \"3\" := rfl\n"
+        let s := runFrontend (R := ZeroOneMany) src { loader := ← preludeLoader, trustedModule := Tests.libModule }
+        for m in s.messages do
+          if m.severity == .error then IO.eprintln s!"DIAG {m.text}"
+        pure () },
   ]
 
 builtin_initialize registerGroup group
