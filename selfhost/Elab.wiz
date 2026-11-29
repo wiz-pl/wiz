@@ -1715,13 +1715,7 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           | .some e => e
           | .none => es1
         | .none => es1;
-      -- the postponed arguments may need an instance problem solved first: a dot
-      -- constructor as an operator operand (`m * .succ n`) is at `HMul`'s `?B`, which
-      -- only the instance problem fixes
-      let es2' := match resolveAll gs es2 100 with
-        | .ok e => e
-        | _ => es2;
-      match resolvePosts gs es2' cx post with
+      match resolvePosts gs es2 cx post with
       | .some es3 => .ok f' fty' es3
       | .none => .err "could not elaborate a constructor argument"
     | e => e
