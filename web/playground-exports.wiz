@@ -3,10 +3,11 @@
 -- with the parser tables (`web/selfhost-tables.wiz`) and this file, then
 -- `wiz build --no-main` turns it into the WebAssembly module `web/out/wiz-playground.mjs`.
 --
--- `checkFile` is the self-hosted frontend's one-file entry (the embedded Prelude plus
--- the text): it returns one output line per command, so a definition gives its
--- signature, `#check` a type, `#eval`/`#reduce` the kernel's normal form, and errors
--- start with `error:` or `parse error`. The page only moves text in and lines out.
+-- The entry is the loader's, with the text as the root module `Main` (the pre-loader
+-- `checkFile` was retired in `5d99caed`): it returns one output line per command, so a
+-- definition gives its signature, `#check` a type, `#eval`/`#reduce` the kernel's normal
+-- form, and errors start with `error:` or `parse error`. The page only moves text in and
+-- lines out.
 
 -- (engine-trampoline) A clean stop is how a program finishes, not a fault. The runtime's
 -- `wiz_stop_run` arms a `setjmp` and applies the closure; `Process.exit`, the
@@ -22,8 +23,16 @@ def pgJoin : List String → String
   | .nil => ""
   | .cons s ss => String.append s (String.append "\n" (pgJoin ss))
 
+-- `checkFile` (the pre-loader single-file path) was retired in `5d99caed`: since the
+-- embedded prelude went, a single file is the root module `Main`, checked through the
+-- loader like every other program. The playground has no filesystem, so `roots` is empty
+-- and a snippet that imports a module reports the loader's error, which is what the page
+-- shows (nothing is embedded). `moduleCheck` strips the `@OFFSET` tags, as `checkFile`
+-- did: the page moves text in and lines out.
+def pgRoot (text : String) : List ModSrc := .cons (.mk "Main" "" text .nil) .nil
+
 def playgroundEval (text : String) : String :=
-  pgStopRun (fun _ => pgJoin (checkFile cats tokens text))
+  pgStopRun (fun _ => pgJoin (moduleCheck cats tokens (pgRoot text) .nil))
 
 export "wiz_playground_eval" playgroundEval
 
