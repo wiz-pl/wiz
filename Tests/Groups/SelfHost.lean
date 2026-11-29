@@ -4785,6 +4785,14 @@ def selfHostGroup : Group where
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
 
+    -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
+    -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
+    { name := "the self-hosted frontend: Int's Repr instance and arithmetic", run := fun _ =>
+        selfhostAgrees "" [
+          ("import Int\ndef t : (3 : Int) * 4 = 12 := rfl\n" ++
+           "def s : String := Repr.reprPrec (3 : Int) 0\n" ++
+           "def sOk : s = \"3\" := rfl\n", true)] },
+
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
     -- the request tree). Non-empty command lists are the next slice (A3).
