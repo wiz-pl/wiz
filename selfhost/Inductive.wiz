@@ -2411,7 +2411,14 @@ def tacOfStxCore (k : String) (stx : Syntax) : STac :=
                               | .some y => STacticM.op (STacOp.obtain x y (kid stx 7))
                               | .none => STac.fail "obtain needs two identifiers"
                             | .none => STac.fail "obtain needs two identifiers"
-                          | .false => match strEq k "tactic.try" with
+                          | .false => match strEq k "tactic.trace" with
+                            | .true => match kid stx 1 with
+                              | .atom m => STacticM.op (STacOp.trace m)
+                              | .node _ _ => match kid (kid stx 1) 0 with
+                                | .atom m => STacticM.op (STacOp.trace m)
+                                | _ => STac.fail "trace needs a string"
+                              | _ => STac.fail "trace needs a string"
+                            | .false => match strEq k "tactic.try" with
                             | .true => STacticM.catch (STacticM.eval (kid stx 1)) (fun _ => STacticM.pure ())
                             | .false => match strEq k "tactic.first" with
                               | .true => .firstTac (STacticM.eval (kid stx 2)) (STacticM.eval (kid stx 4))
