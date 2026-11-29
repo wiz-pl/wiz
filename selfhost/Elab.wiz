@@ -2704,7 +2704,7 @@ partial def finishRounds (gs : Globals) (es : ES) : Nat → InstRes
         | .mk es3 rest _ => match rest with
           | .cons p _ => .err (puniMsg es3 p)
           | .nil => match es3 with
-            | .mk _ _ _ _ .nil _ _ => .ok es3
+            | .mk _ _ _ _ .nil _ _ _ => .ok es3
             | _ => finishRounds gs es3 k
 def finishElab (gs : Globals) (es : ES) : InstRes := finishRounds gs es 8
 
