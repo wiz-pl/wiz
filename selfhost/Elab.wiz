@@ -1820,14 +1820,7 @@ def resolvePosts (gs : Globals) (es : ES) (cx : Cx) : List Post → Option ES
       | .true => .some (ES.pend es1 (.mk a dom mt cx))
       | .false => match checkT gs es1 cx a dom .none with
         | .ok t _ es2 => postSolve es2 cx mt t
-        -- a `fun`/`match` against a metavariable the other arguments never fixed
-        -- (`IO.bind x (fun t => match …)`: the continuation's `IO ?B`): infer it and
-        -- unify its type with the expected one, as the host's elaboration does
-        | .err _ => match inferT gs es1 cx a .none with
-          | .ok t ty es2 => match unify es2 cx ty dom with
-            | .some es3 => postSolve es3 cx mt t
-            | .none => .none
-          | .err _ => .none
+        | .err _ => .none
     | .none => .none
 -- the arguments still waiting, while some can be done (`drainList` walks the list, the
 -- recursion is on it; `drain` then restarts on the state that changed — not mutual, so
@@ -1840,14 +1833,7 @@ def drainList (gs : Globals) : ES → Bool → List Pend → DR
       | .ok t _ es2 => match postSolve es2 cx mt t with
         | .some es3 => drainList gs es3 .true rest
         | .none => .err
-      -- infer the argument and unify with the expected type, as the host does
-      | .err _ => match inferT gs es cx a .none with
-        | .ok t ty es2 => match unify es2 cx ty dom with
-          | .some es3 => match postSolve es3 cx mt t with
-            | .some es4 => drainList gs es4 .true rest
-            | .none => .err
-          | .none => .err
-        | .err _ => .err
+      | .err _ => .err
 -- (`partial`: the recursion is on the drained state, not on a field)
 partial def drain (gs : Globals) (es : ES) : Option ES := match es with
   | .mk ms ps ls lps ins sn pn tr => match ps with
