@@ -236,7 +236,9 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
             violations.append(decl)
             if key in keys:
                 baselined.add(key)
-        if key not in keys:
+        if key not in keys and not under_module_prefix(decl):
+            # A name already under its module's prefix is not moved (`prefixDeclName`
+            # keeps it); it needs no row and is not a migration gap.
             missing.append(decl)
 
     stale = [row for row in rows if row.key not in current]
@@ -421,6 +423,15 @@ def self_test() -> int:
     if result.violations or result.missing:
         failures.append(
             f"under: expected no violation and no missing row, got "
+            f"{len(result.violations)} violation(s), {len(result.missing)} missing"
+        )
+
+    # 1b. The same name with no row: the prefix keeps it, so it is neither a
+    #     violation nor a missing row.
+    result, case, _ = analyse_case("under", None)
+    if result.violations or result.missing:
+        failures.append(
+            f"under-no-row: expected no violation and no missing row, got "
             f"{len(result.violations)} violation(s), {len(result.missing)} missing"
         )
 

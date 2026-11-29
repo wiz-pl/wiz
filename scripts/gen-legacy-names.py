@@ -3,9 +3,12 @@
 
 Wiz's default namespace will be the module path (`lib/Scry/CstStore.wiz` is
 module `Scry.CstStore`, so `def lineIndexGo` becomes `Scry.CstStore.lineIndexGo`).
-Stage 0 makes that change safe without a flag day: every declaration that exists
-today gets one row in `legacy-names.tsv`, and the row says "this declaration
-keeps its current absolute name until its migration batch deletes the row".
+Stage 0 makes that change safe without a flag day: every declaration whose absolute
+name the prefix would *move* gets one row in `legacy-names.tsv`, and the row says
+"this declaration keeps its current absolute name until its migration batch deletes
+the row".  A name already under the module's own prefix (`def Args.Flag` in module
+`Args`) is not moved: `prefixDeclName` keeps it, so it needs no row (the retired
+`module-prefixed` class).
 The file is the input to `scripts/check-names.py` and, from stage 3 on, to the
 elaborator; its digest is mixed into the cache key (`Wiz/LegacyNames.lean`,
 `Wiz/Cache.lean`, `Wiz/Frontend/Frontend.lean`).
@@ -162,6 +165,13 @@ def rows_for(roots: list[Path], repo: Path) -> tuple[list[tuple[str, str, str, s
         count = 0
         for decl in scan.decls:
             if decl.explicit_root:
+                continue
+            if not decl.namespace and under_module_prefix(decl):
+                # The prefix is a no-op for this name (`prefixDeclName` keeps a written
+                # name already under the module path), so it needs no exemption. A name
+                # inside an explicit `namespace` has a longer prefix (`module.ns`); the
+                # written-name rule there would be a different test, and the tree has no
+                # such declarations, so leave the row path alone rather than guess.
                 continue
             key = (decl.module, decl.full)
             reason = reason_class(decl)
@@ -332,7 +342,6 @@ def self_test() -> int:
     expected = [
         ("Kit", "Earlier.prefixed", "other-dotted", kit, 13),
         ("Kit", "Inner.inNamespace", "other-dotted", kit, 20),
-        ("Kit", "Kit.prefixed", "module-prefixed", kit, 11),
         ("Kit", "Leaf.prefixed", "other-dotted", kit, 15),
         ("Kit", "other.dotted", "other-dotted", kit, 17),
         ("Kit", "secret", "bare", kit, 28),
@@ -341,8 +350,8 @@ def self_test() -> int:
     ]
     expect(rows == expected, f"kit: rows are {rows}, expected {expected}")
     expect(
-        per_root == {"scripts/fixtures/legacy-names": 8},
-        f"kit: per-root counts are {per_root}, expected one root with 8",
+        per_root == {"scripts/fixtures/legacy-names": 7},
+        f"kit: per-root counts are {per_root}, expected one root with 7",
     )
 
     # 1b. The `namespace __root__` declaration is exempt (no row).  `rooted` is the
@@ -374,7 +383,7 @@ def self_test() -> int:
     # `Zed`'s rows sort after every `Kit` row but its names before them: the module
     # must be the primary sort key, not the name.
     expect(
-        [part[0] for part in fields] == ["Kit"] * 7 + ["Zed"],
+        [part[0] for part in fields] == ["Kit"] * 6 + ["Zed"],
         f"render: the module is not the primary sort key: {[part[0] for part in fields]}",
     )
     expect(data.endswith(b"\n"), "render: the file does not end with a newline")

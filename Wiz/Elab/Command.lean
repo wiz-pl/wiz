@@ -2152,6 +2152,11 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     else if n.startsWith (rootEscape ++ ".") then
       (n.drop (rootEscape.length + 1)).toString
     else if (n.splitOn rootEscape).length > 1 then n
+    -- A written name already under this module's prefix is the prefixed name: `def
+    -- Args.Flag` in module `Args` must stay `Args.Flag`, not become `Args.Args.Flag`.
+    -- This is what the `module-prefixed` allowlist rows had to say one name at a time;
+    -- the rule replaces the class, and a batch deletes its rows without touching source.
+    else if n.startsWith (p ++ ".") then n
     else if legacy module n then n
     else if p.isEmpty then n else p ++ "." ++ n
   let namedAt (i : Nat) : Syntax :=

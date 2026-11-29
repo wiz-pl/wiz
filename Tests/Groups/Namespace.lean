@@ -166,6 +166,11 @@ guarded (`modulePrefix`) because it renames every existing declaration unless th
 allowlist (`legacy`) keeps them. -/
 def prefixedMod : String := "def f : Unit := ()\n"
 
+/-- (13t) stage 3: a declaration already written under the module's own prefix. The
+prefix must be a no-op, not a doubling (`P.f` must not become `P.P.f`), so it needs no
+allowlist row. -/
+def alreadyPrefixedMod : String := "def P.f : Unit := ()\n"
+
 /-- A module's name is not a namespace: its declarations are named as written in it. -/
 def plainMod : String := "def double (n : Unit) : Unit := n\n"
 
@@ -230,6 +235,20 @@ def namespaceGroup : Group where
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["M.f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
+    { name := "(13t) stage 3: a written name already under the module's prefix is not doubled", run := fun _ => do
+        let loader : Name → Option String := fun m => if m == "P" then some alreadyPrefixedMod else none
+        let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
+        let src := "import P\n#check P.f\n"
+        let s := runFrontend (R := ZeroOneMany) src st
+        let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
+        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+        checkEq (repr ["P.f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty
+        -- and the doubled name is not a declaration
+        let bad := "import P\n#check P.P.f\n"
+        let s2 := runFrontend (R := ZeroOneMany) bad st
+        let badErrs := (s2.messages.filter (·.severity == .error)).map fun m => m.render bad
+        check (badErrs.any fun e => e.startsWith "unknown identifier 'P.P.f'")
+          s!"the doubled name must not exist; errors: {badErrs}" },
     { name := "(13t) stage 3: an allowlist row keeps the old absolute name", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some prefixedMod else none
         let st : CommandState ZeroOneMany := { loader, modulePrefix := true, legacy := fun m n => m == "M" && n == "f" }
