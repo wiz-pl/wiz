@@ -8,15 +8,6 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-- Is `node` on the PATH? The JS backend's smoke tests run the emitted module under it. -/
-def jsNodeAvailable : IO Bool := do
-  -- (`lake test` runs with Lean's LD_LIBRARY_PATH, whose libgcc shadows the system's for
-  -- Node: run Node without it)
-  try
-    let out ← IO.Process.output { cmd := "node", args := #["--version"], env := #[("LD_LIBRARY_PATH", none)] }
-    pure (out.exitCode == 0)
-  catch _ => pure false
-
 /-- The runtime shim the emitted module pastes in. A checkout has it at `web/`; a test
 without it fails rather than pretending to test the backend. -/
 def jsRuntimeText : IO String := do
@@ -52,10 +43,14 @@ def jsRunText (text : String) : IO String := do
     throw (IO.userError s!"the JS program failed ({out.exitCode}): {out.stderr.take 1500}")
   pure out.stdout
 
-/-- The interpreter's answer for `main`: append `#eval main` and take its one info
-message. This is the oracle for a pure `main` (C/Wasm/JS must print the same tree). -/
+/-- The interpreter's answer for `main`: append `#term main` and take its one info
+message (the readback tree). This is the oracle for a pure `main` (C/Wasm/JS must print
+the same tree). -/
 def jsNative (src : String) : IO String := do
-  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval main\n")
+  -- The oracle is the interpreter's readback tree (`#term`), the same function the JS
+  -- side is compared with; `#eval` prints through `Repr` (21u), whose list syntax
+  -- (`[…]`) is not the backends' tree form (`.cons …`).
+  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#term main\n")
     { loader := ← libLoader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")

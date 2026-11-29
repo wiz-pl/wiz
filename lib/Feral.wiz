@@ -137,7 +137,6 @@ syntax (name := feral) "feral" feral_item* "end" : command
 syntax (name := feralLower) "#lower" "feral" feral_item* "end" : command
 syntax (name := feralUnchecked) "#unchecked" "feral" feral_item* "end" : command
 -- ## Small utilities (lib/Text.wiz has the list and string helpers; Feral keeps what it lacks)
-local infixr:60 " +++ " => String.append
 /-- `x.f.g` ↦ (`x`, `f.g`); no dot: (`x`, ""). `acc` is the prefix read so far, reversed. -/
 def Fe.splitGo : List Char → List Char → String × String
   | acc, .nil => (String.mk (List.reverse acc), "")
@@ -3144,8 +3143,8 @@ def Fe.specBorrow (sig : Fe.Sig) (cls : List (Nat × Syntax))
   | _, .mutb _ a s, .cons _ .nil, .nil =>
     (match Fe.paramNames sig sig.lenders with
     | .cons l .nil =>
-      let vs : List String := List.cons l List.nil;
-      let fin : List (String × String) := List.cons ("result", "fin") (List.cons (l, "r.2") List.nil);
+      let vs := [l];
+      let fin := [("result", "fin"), (l, "r.2")];
       let res := "r.1";
       let reqs := Fe.clauses sig.params vs fin res "feral_clause.req" cls;
       let enss := Fe.clauses sig.params vs fin res "feral_clause.ens" cls;

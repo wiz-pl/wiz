@@ -344,8 +344,11 @@ self-hosted frontend does the first of those, and only for the ordinary declarat
 * **Re-export is not attempted.** A module's public names are its exported set; a
   private name is never visible through an importer, nor through a public definition that
   mentions it (the imported *term* works, the name does not).
-* **One-shot mode.** `checkFile` (the checker's `--oneshot`, and the old single-file
-  behaviour) is one module, `input`: private names are visible throughout the file.
+* **No single-file mode.** The pre-loader `checkFile`/`--oneshot` path is **retired**: it
+  ran the commands without the loader, so after the embedded prelude went (A9-A23) it
+  could not check any program that named a prelude declaration — its only caller was the
+  case that pinned it. Every check goes through the module loader; a single file is the
+  root module (`Main`).
 * **Cache.** A module's elaborated output is unchanged, so the cache's module key/graph
   key (`moduleGraphKey`, a hash of the modules' names and texts) stays as it is; the
   visibility check is a lookup on every elaboration, so a warm cache hit replays the
@@ -418,8 +421,7 @@ UInt64 is unaffected (its large values are objects).
 checker: a private name used in its module and rejected in an importer (naming the
 module), a private type and constructor rejected in an importer, two modules' private
 names of one spelling allowed, a source name declared once per module (private or
-public), a public name shadowing another module's private one, and the one-shot
-`checkFile` path; group `selfhost-cli`: a private diagnostic cold and warm in the
+public), and a public name shadowing another module's private one; group `selfhost-cli`: a private diagnostic cold and warm in the
 driver's cache; unknown commands named in the error; the
 `export`/`link_lib` checks (9 declarations, same verdicts); one program with exports
 (numbers, strings both ways, `Bool`, `IO`) called from a `link_c` file and `link_lib
@@ -532,8 +534,13 @@ inferred as `A × (B × …)` and annotated, since the kernel can't infer a pair
 hole, a metavariable in `Type`). A hole `_` in a type position is now a metavariable too.
 There is still no `let (x, y) := …` (`Kernel.wiz` has no `split`, §7.1 of CoreSpec).
 
-`#eval t` is `#reduce t` (the value is printed as the kernel's normal form, not as the
-Lean toolchain prints it), and `attribute [inline] f` is checked as in the Lean frontend
+`#eval t` prints the value through its `Repr` instance, as the Lean toolchain does
+(`Repr.reprPrec t 0`, so `#eval 2` prints `2`); a type with no `Repr` instance is a
+refusal (`failed to synthesize an instance of (Repr T)`) in both frontends, never the
+term printer. `#term t` prints the kernel term — what `#eval` printed before: the
+evaluated value read back (`quote`) and `show`n, so a constructor value is its unary
+`con(…)` tree (a source numeral is a kernel literal, and reads back as its digits).
+`attribute [inline] f` is checked as in the Lean frontend
 (`f` must be a declaration with a definition) and otherwise ignored: inlining is a hint
 to the Lean compiler. `[inline]` now parses in the host's generic `command.attr` form
 (TT-04), so this frontend also reports the host's `unknown attribute '<a>' (registered:
@@ -544,7 +551,8 @@ library that uses one is host-only until FeEval. Not checked here: a second
 `attribute [inline]` of the same name (an error in the Lean frontend).
 
 **Tests** (group `selfhost`): 10 Σ/∀ declarations with the same verdicts in both
-frontends; `#eval` and `attribute [inline]` (5 verdicts and one output).
+frontends; `#eval` (through `Repr`), `#term` (the kernel term) and `attribute [inline]`
+(6 verdicts and two outputs, plus the missing-instance refusal).
 
 ## 21v: a linear variable in every branch of a `match` (`T.casesOnA`)
 
@@ -800,8 +808,9 @@ rejected across modules as within one (the same `newDuplicate` check).
 The cache key (`moduleGraphKey`) is a rolling hash of the loaded modules' names and
 texts in load order; the checker prints it with `--key`. It follows a transitive change
 (a dependency's text) and ignores a file that no module imports. The real cache (D5)
-will key on it, plus the frontend's version. The checker's `--oneshot` runs the
-pre-loader single-file path (`checkFile`) instead, for the old behaviour's own tests.
+will key on it, plus the frontend's version. (The pre-loader `--oneshot` path was
+retired with the embedded prelude: no program naming a prelude declaration could be
+checked through it, and its only caller was its own test.)
 
 **Not done.** `private` is module-scoped now (21n), but only at the declaration level:
 constructor- and field-level `private` is stripped, and a type with private parts is not
@@ -819,7 +828,7 @@ and the cache key (stable for one graph, different when a module's text changes)
 dotted imports (`A.B.C` is `A/B/C.wiz`), `-I` order (the first root with the file wins,
 a root without it is skipped), a cycle through three modules, a duplicate name in two
 imported modules, a transitive cache-key change (and no change for an unimported file),
-`IO`/`Std`/`Sys` loading the embedded Prelude once, the CLI root spellings, and the
+`IO`/`Std`/`Sys` loading the library prelude once, the CLI root spellings, and the
 compiler driver resolving its roots too. `wiz check` of the generated self-hosted
 sources passes, and the self-hosted frontend still checks itself.
 
@@ -1448,7 +1457,8 @@ partial file checks that a partial definition's body is reached only as an imple
   goes from `Tm` through erasure (`eraseCheck`) straight to C (`Backend.wiz`); there is
   no `lowerProgram`, optimizer or IR printer.
 * `#run`: no IR interpreter or reference-counted checked heap; `#run` runs the host's IR
-  (`IR.runProgram`), which this frontend does not have. `#eval` is `#reduce` here (21u).
+  (`IR.runProgram`), which this frontend does not have. `#eval` prints through `Repr`
+  here too (and `#term` the kernel term, 21u).
 * `#print` (plain), `#guard` and `example`: no such host commands
   (`Wiz/Parser/Builtin.lean` has `#print` only as `#print axioms`), so there is no host
   behaviour to match.

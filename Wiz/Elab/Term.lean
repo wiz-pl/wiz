@@ -322,6 +322,41 @@ def expand? (stx : Syntax) : ElabM R (Option Syntax) := do
       pure (some stx')
     | .error e => throwAt stx.info e
 
+/-- Put a `[match_pattern]` definition's body in place of a pattern `f p…`: the body with
+`p…` for the definition's parameters. Only the shapes `f` and `f p…` (a bare application) are
+rewritten; the body is a constructor application (`patView` still checks that). -/
+def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : Syntax :=
+  let rec go (t : Syntax) : Syntax := match t with
+    | .node i k as => .node i k (as.map go)
+    | .ident i n => match params.findIdx? (· == n) with
+      | some j => (args[j]?).getD t
+      | none => .ident i n
+    | t => t
+  go body
+
+/-- The `[match_pattern]` unfolding of `stx`, if it is one. -/
+def unfoldMatchPat (mps : List (Name × List Name × Syntax)) (stx : Syntax) : Option Syntax :=
+  match stx with
+  | .node _ k as =>
+    let headArgs :=
+      if k == "term.app" then
+        match as with
+        | #[h, a] => match h with
+          | .node _ "term.ident" #[.ident _ f] => some (f, a.args.toList)
+          | _ => none
+        | _ => none
+      else if k == "term.ident" then
+        match as with
+        | #[.ident _ f] => some (f, [])
+        | _ => none
+      else none
+    match headArgs with
+    | some (f, args) => match mps.find? (·.1 == f) with
+      | some (_, params, body) => if params.length == args.length then some (substPatParams params args body) else none
+      | none => none
+    | none => none
+  | _ => none
+
 /-- Expand the macros in a pattern (a list literal `[x, y]`, a user notation), outside
 in: the pattern forms `patView` reads (constructors, applications, tuples, parentheses)
 are left as they are and their parts expanded. A pattern that is no macro stays as it
@@ -329,6 +364,11 @@ is, for `patView` to accept or reject. -/
 partial def expandPattern (stx : Syntax) : ElabM R Syntax := do
   match stx with
   | .node info k args =>
+    -- a `[match_pattern]` definition in pattern position is its body (`attribute
+    -- [match_pattern] f` is the permission; `patView` refuses a def without it)
+    if k == "term.app" || k == "term.ident" then
+      if let some stx' := unfoldMatchPat (← get).matchPats stx then
+        return ← expandPattern stx'
     if k == "null" || k == "term.paren" || k == "term.tuple" || k == "term.app" || k == "term.anon" || k == "term.asPat" then
       return .node info k (← args.mapM expandPattern)
     if k == "term.ident" || k == "term.hole" || k == "term.dotIdent" then return stx
@@ -1531,6 +1571,7 @@ partial def elabSection (ctx : LocalCtx R) (body : Syntax) (expected : VTy R) : 
 partial def check (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do
   let ctx := ctx.withInfo stx
   recordExpected ctx stx expected
+  traceElab stx.info s!"check {stx.kind}"
   if let some stx' ← expand? stx then return ← check ctx stx' expected
   -- (B1) a registered term elaborator for this syntax kind, before the built-in kinds
   if let some t ← elabTermElab? ctx stx expected then return t
@@ -3849,6 +3890,7 @@ partial def elabQuote (ctx : LocalCtx R) (syntaxTy : VTy R) (parent : Name) (stx
 /-- Infer the type of `stx`. -/
 partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) := do
   let ctx := ctx.withInfo stx
+  traceElab stx.info s!"infer {stx.kind}"
   if let some stx' ← expand? stx then return ← infer ctx stx'
   -- (B1) a registered term elaborator for this syntax kind, with a fresh type
   -- metavariable as the goal's type (what `#check τ` uses)
@@ -3870,8 +3912,8 @@ partial def infer (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy R) 
     -- say which declaration failed and where, instead of blaming the use ("unknown
     -- identifier"). The root error is reported once, at the declaration.
     let failedDecl (n : Name) : ElabM R Unit := do
-      if let some d := (← getGlobals).failedDecl? n then
-        throwAt ctx.info s!"'{n}' failed to elaborate (its declaration at {d.pos} has an error; fix that one)"
+      if let some (dn, d) := (← getGlobals).failedDecl? n then
+        throwAt ctx.info s!"'{n}' failed to elaborate (its declaration '{dn}' at {d.pos} has an error; fix that one)"
           ErrorCode.failedDeclaration
     if explicitLevels.isNone then
       if let some (ix, ty) := lookupLocal ctx x then
@@ -4240,6 +4282,11 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   if tag == TacTag.done then return st
   if tag == TacTag.result then throwAt info "a tactic may not return syntax"
   if tag == TacTag.fail then throwAt info (((fld 0).toString?).getD "tactic failed") ErrorCode.tacticFailed
+  -- (elab list) `unsupportedSyntax`: not this elaborator's syntax. Its own code, so the list
+  -- can tell this apart from a real failure — which stops the search, as Lean's does.
+  if tag == TacTag.unsupported then
+    throwAt info (((fld 0).toString?).getD "this syntax is not this elaborator's")
+      ErrorCode.unsupportedSyntax
   if tag == TacTag.trace then
     pushTrace info (((fld 0).toString?).getD "")
     return ← runTac code info st (fld 1)
@@ -4681,6 +4728,13 @@ partial def runTac (code : Code) (info : SourceInfo) (st : TacState R) (v : RVal
   --| sorry
   --sol>
 
+/-- The registered term elaborators for `stx`'s kind, newest first. Lean keeps a LIST per
+syntax kind (`termElabAttribute.getEntries` is `table.findD key []`,
+`Lean/KeyedDeclsAttribute.lean`) and walks it in order; one registration per kind could not
+express a fallback, and a second `attribute [term_elab k]` silently replaced the first. -/
+partial def termElabsFor (l : List (Name × Name)) (k : Name) : List Name :=
+  l.filterMap fun (k', f) => if k' == k then some f else none
+
 /-- (B1) Run the term elaborator registered for `stx.kind` (`attribute [term_elab k] f`)
 against `expected`, if any: a goal whose hole is a fresh meta of `expected`, the handler
 `f stx : TacticM Unit`, then the end-of-block checks `elabBy` makes — every goal it leaves
@@ -4689,13 +4743,14 @@ the term is the goal's meta. The handler runs in the interpreter over the same `
 requests as a tactic (including `TacticM.exact`, which re-enters `check`), so it builds a
 term with `Expr`/`elabInfer`/`assign`, and it must not elaborate its own node again.
 
-A handler is a registration like `[tactic]`: it is not `local`, and `attribute` is not a
-cacheable command, so an importing module replays it rather than taking a cached
-declaration that was elaborated with a different table. -/
-partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
+A handler is a registration like `[tactic]`: `attribute` is not a cacheable command, so an
+importing module replays it rather than taking a cached declaration that was elaborated with a
+different table. It CAN be `local` — Lean's `term_elab` extension is a `ScopedEnvExtension`, so
+a `local` registration is visible only in its own module; `endModule` truncates `termElabs` by
+the positions `localTermElabs` records. -/
+partial def elabTermElabOne (ctx : LocalCtx R) (f : Name) (stx : Syntax) (expected : VTy R) :
     ElabM R (Option (Term R)) := do
   let s ← get
-  let some f := s.termElabs.lookup stx.kind | return none
   let code ← match s.compileCode ("TacticM.run" :: (s.tactics ++ s.termElabs).map (·.2)) with
     | .ok c => pure c
     | .error e => throwAt ctx.info s!"term_elab {f}: {e}"
@@ -4725,6 +4780,32 @@ partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
     | .ok ty => unifyAt gl.ctx stx gl.ty ty
     | .error e => throwAt ctx.info s!"term_elab {f}: assign: {e}" ErrorCode.tacticFailed
   pure (some m)
+
+/-- Try each registered elaborator for the kind, in order. As `elabUsingElabFnsAux`
+(`Lean/Elab/Term/TermElabM.lean:1643-1690`) does: an elaborator that declines — Wiz's
+`TacticM.unsupportedSyntax`, Lean's `unsupportedSyntaxException` — falls through to the next,
+`s.restore`-style (the state and the messages of the attempt are discarded); any other error
+stops the search. When every registration has declined, the kind is reported as unimplemented
+— Lean's `"elaboration function for `{k}` has not been implemented"`. -/
+partial def elabTermElab? (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) :
+    ElabM R (Option (Term R)) := do
+  let fs := termElabsFor (← get).termElabs stx.kind
+  if fs.isEmpty then return none
+  let rec go (rest : List Name) (last : Option String) : ElabM R (Option (Term R)) := do
+    match rest with
+    | [] =>
+      -- every registration declined: say so rather than returning `none`, which would read as
+      -- "no elaborator for this kind" and leave the caller searching the other strategies
+      throwAt ctx.info s!"elaboration function for `{stx.kind}` has not been implemented{"".append (match last with | some m => s!": {m}" | none => "")}" ErrorCode.unsupportedSyntax
+    | f :: more =>
+      let saved ← get
+      try elabTermElabOne ctx f stx expected
+      catch e =>
+        if e.code == ErrorCode.unsupportedSyntax then
+          set saved
+          go more (some e.msg)
+        else throw e
+  go fs none
 
 /-- `by tac₁; tac₂ …`: a hole of the expected type, filled by running the tactics. -/
 partial def elabBy (ctx : LocalCtx R) (stx : Syntax) (expected : VTy R) : ElabM R (Term R) := do

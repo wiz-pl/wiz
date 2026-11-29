@@ -409,6 +409,8 @@ def solve (gamma : Lvl) (m : Nat) (sp : Array (Elim R)) (rhs : Val R) : ElabM R 
       | none => s!"x{j}"
     | _ => s!"x{j}"
   let sol := (List.range sp.size).foldl (fun t i => Term.lam (nameOf (sp.size - i - 1)) t) body
+  let entry ← lookupMeta m
+  traceElab entry.info s!"solve ?m{m} := {showTerm { info := entry.info } sol}"
   solveMeta m (eval (← getGlobals) [] sol)
   --|ex
   --| sorry
@@ -533,10 +535,14 @@ partial def unifyLevel (a b : Level) : ElabM R Unit := do
   if a.equiv b then return
   match a, b with
   | .mvar m, l | l, .mvar m =>
-    if Level.occurs m l then throwAt {} s!"universe level mismatch: {a} vs {b}"
+    if Level.occurs m l then
+      traceElab {} s!"universe level mismatch: {a} vs {b}"
+      throwAt {} s!"universe level mismatch: {a} vs {b}"
     modify fun s => { s with levelMetas := s.levelMetas.set! m (some l) }
   | .succ a', .succ b' => unifyLevel a' b'
-  | _, _ => throwAt {} s!"universe level mismatch: {a} vs {b}"
+  | _, _ =>
+    traceElab {} s!"universe level mismatch: {a} vs {b}"
+    throwAt {} s!"universe level mismatch: {a} vs {b}"
   --|ex
   --| sorry
   --sol>
@@ -730,6 +736,7 @@ def guessFailed (l : Lvl) (tys : Array (VTy R)) (inferred expected : VTy R)
   let hole := pretty (.neutral (.mvar m) sp) ++ (if desc == "_" then "" else s!" ({desc})")
   -- (#412) the reason first, with the hole named by what it was made for; then the hole,
   -- the guess and both types, as a type mismatch shows them
+  traceElab {} s!"unify: {hole} can't be {pretty guess}"
   throwAt {} (s!"{holePhrase desc} can't be {pretty guess}: the two types agree only through " ++
     s!"the definition of {", ".intercalate (used.map show1)}, " ++
     "hidden outside its module (it has private parts)\n" ++

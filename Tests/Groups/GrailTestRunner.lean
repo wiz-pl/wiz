@@ -199,6 +199,23 @@ def testRunnerGroup : Group where
         -- `IO.appPath` = the `tests` binary, and `tests --grail-job …` dies instantly.
         let self : System.FilePath := ".lake/build/bin/grail"
         unless ← self.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
+        -- `skipMissing`, not a red: a supervisor that does not speak the job protocol
+        -- (`--grail-job`, the first argument) answers with its **usage** text and the jobs
+        -- never run — which is what CI's `obj tests/slow.wiz: no such file …/main.c` was
+        -- (run 45611948102). Probe it directly: a malformed job must reach `jobMain`, whose
+        -- answer is `bad job …`; the usage text means the binary does not know the flag.
+        -- (The version line cannot tell builds apart: `revision?` is empty in a checkout, so
+        -- both binaries print the same `0.1.0-dev`. `WIZ_DEBUG_CHECKKEY` is withdrawn for
+        -- the same reason the key is irrelevant here: the protocol is the question.)
+        let speaks ← try
+            let p ← IO.FS.realPath self
+            let v ← IO.Process.output { cmd := p.toString, args := #["--grail-job", "probe"] }
+            -- `decide`: `>` on `Nat` is a `Prop`, and a `Prop` bound with `let` cannot be
+            -- decided at `unless` (the build said "failed to synthesize Decidable speaks")
+            pure (decide (((v.stdout ++ v.stderr).splitOn "bad job").length > 1))
+          catch _ => pure false
+        unless speaks do
+          skipMissing s!"the supervisor {self} does not speak `--grail-job` (its answer is not `bad job …`)"
         let ok ← Grail.cliMain ["-C", dir.toString, "--test-timeout", "900", "test"] (some self)
         -- Every job of the inner run is spawned as `<supervisor> --grail-job …`, and `self` is a
         -- RELATIVE path resolved against this process's working directory. When the control run

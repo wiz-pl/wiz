@@ -63,7 +63,7 @@ TIME = shutil.which("time") or "/run/current-system/sw/bin/time"
 CORPUS = [
     ("selfhost/Lex.wiz", "small"),
     ("selfhost/Kernel.wiz", "medium"),
-    ("bench/.build/selfhost-all.wiz", "large (Lex+Parse+Kernel+CParse+CGlue+Frontend)"),
+    ("bench/.build/selfhost-all.wiz", "large (the checker's modules: Lex … Modules)"),
     ("bench/.build/compiler.wiz", "xlarge (the whole toolchain)"),
 ]
 
@@ -81,13 +81,13 @@ REJECTED = [
     ("examples/std.wiz", "unknown identifier Str.append"),
 ]
 
-# `Selfhost.checkerSource` in Wiz/Selfhost.lean: the files it concatenates, in order.
-SELFHOST_ALL_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
-    "selfhost/Frontend.wiz",
-    "selfhost/Tables.wiz", "selfhost/Check.wiz",
-]
+# `Selfhost.checkerSource` in Wiz/Selfhost.lean concatenates `Selfhost.checkerFiles`
+# (frontendFiles ++ tableFiles ++ checkEntryFiles), in order.  Read it from there: the
+# hand copy that used to live here said "must match" and had already drifted in order.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import selfhost_files
+
+SELFHOST_ALL_FILES = selfhost_files.files("checkerFiles")
 SELFHOST_ALL = os.path.join("bench", ".build", "selfhost-all.wiz")
 
 MODES = ("cold", "warm")

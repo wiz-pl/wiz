@@ -196,6 +196,29 @@ def knDiv (a b : KNat) : KNat := match knDivMod a b with
   | .mk q _ => q
 def knMod (a b : KNat) : KNat := match knDivMod a b with
   | .mk _ r => r
+-- `a ^ e` by repeated squaring (the exponent halves each step; the limbs are arbitrary
+-- precision, so intermediate squares are exact). `Nat.pow` is a registered operation in the
+-- Prelude (`builtin nat.pow := Nat.pow`), so the kernel must be able to compute it natively
+-- like `mul` — without this the registration is inert and `Nat.pow 2 63` runs the unary
+-- definition into the step budget.
+partial def knPowGo (acc base e : KNat) : KNat := match knIsZero e with
+  | .true => acc
+  | .false => match knIsZero (knMod e (knOfNat 2)) with
+    | .true => knPowGo acc (knMul base base) (knDiv e (knOfNat 2))
+    | .false => knPowGo (knMul acc base) (knMul base base) (knDiv e (knOfNat 2))
+def knPow (a e : KNat) : KNat := knPowGo (knOfNat 1) a e
+-- **(E-K) bitwise on limbs.** A limb is below `knBase` (2^24), so a 64-bit `and`/`or`/`xor`
+-- per limb is exact (the result is below 2^24 too, and `knTrim` drops a zero top limb); a
+-- shorter operand is zero-extended. The library's `Nat.land` is the unary definition, so
+-- the kernel cannot call it — the runtime primitive is the only native route.
+partial def knBit (f : Nat → Nat → Nat) : List Nat → List Nat → List Nat
+  | .nil, .nil => .nil
+  | .cons a as, .nil => .cons (f a 0) (knBit f as .nil)
+  | .nil, .cons b bs => .cons (f 0 b) (knBit f .nil bs)
+  | .cons a as, .cons b bs => .cons (f a b) (knBit f as bs)
+def knLand (a b : KNat) : KNat := .mk (knTrim (knBit Nat.landRaw (knLimbs a) (knLimbs b)))
+def knLor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.lorRaw (knLimbs a) (knLimbs b)))
+def knXor (a b : KNat) : KNat := .mk (knTrim (knBit Nat.xorRaw (knLimbs a) (knLimbs b)))
 -- a small `KNat` as a machine number (the caller knows it is small)
 def knToNatL : List Nat → Nat
   | .nil => 0
@@ -227,6 +250,10 @@ inductive NatOp where
   | nmod
   | nbeq
   | nblt
+  | npow
+  | nland
+  | nlor
+  | nxor
 def natOpCode : NatOp → Nat
   | .nsucc => 0
   | .npred => 1
@@ -237,6 +264,10 @@ def natOpCode : NatOp → Nat
   | .nmod => 6
   | .nbeq => 7
   | .nblt => 8
+  | .npow => 9
+  | .nland => 10
+  | .nlor => 11
+  | .nxor => 12
 def natOpEq (a b : NatOp) : Bool := Nat.beq (natOpCode a) (natOpCode b)
 def natOpArity : NatOp → Nat
   | .nsucc => 1
@@ -252,6 +283,10 @@ def natOpKey : NatOp → String
   | .nmod => "nat.mod"
   | .nbeq => "nat.beq"
   | .nblt => "nat.blt"
+  | .npow => "nat.pow"
+  | .nland => "nat.land"
+  | .nlor => "nat.lor"
+  | .nxor => "nat.xor"
 
 mutual
 inductive Tm where
@@ -1683,6 +1718,10 @@ def natNative (op : NatOp) (nb : NatB) (d : Tm) (x y : KNat) : Val := match op w
   | .nblt => whnf (vapp (natDefApp d (.vnat knZero nb)) (.vnat (match knLt x y with
       | .true => knOne
       | .false => knZero) nb))
+  | .npow => .vnat (knPow x y) nb
+  | .nland => .vnat (knLand x y) nb
+  | .nlor => .vnat (knLor x y) nb
+  | .nxor => .vnat (knXor x y) nb
   | _ => vapp (natDefApp d (.vnat x nb)) (.vnat y nb)
 def natUnfold (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natStuckSub op nb a b with
   | .true => (match d with
@@ -5357,7 +5396,15 @@ def natOpOfKey (k : String) : Option NatOp := match kStrEq k "nat.succ" with
                 | .true => .some .nbeq
                 | .false => match kStrEq k "nat.blt" with
                   | .true => .some .nblt
-                  | .false => .none
+                  | .false => match kStrEq k "nat.pow" with
+                    | .true => .some .npow
+                    | .false => match kStrEq k "nat.land" with
+                      | .true => .some .nland
+                      | .false => match kStrEq k "nat.lor" with
+                        | .true => .some .nlor
+                        | .false => match kStrEq k "nat.xor" with
+                          | .true => .some .nxor
+                          | .false => .none
 def natLitTm (nb : NatB) (n : Nat) : Tm := .nlit (knOfNat n) nb
 def natLitDigits (nb : NatB) (digits : String) : Tm := .nlit (knOfDigits digits) nb
 def natRegistered (nb : NatB) (key : String) (c : Tm) : Tm := match natOpOfKey key with

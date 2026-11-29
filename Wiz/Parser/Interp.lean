@@ -110,12 +110,13 @@ def tryAlternative (p : P Syntax) (prec priority index : Nat) : P (Option Candid
       let cols := s'.cols
       let state := { s' with memo := {}, toks := {} }
       .ok (some { stx, stop := s'.pos, prec, priority, index, state })
-        { s₀ with err := s'.err, memo, toks, cols }
-    | .error s' => .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols }
+        { s₀ with err := s'.err, memo, toks, cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed }
+    | .error s' =>
+      .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed }
 
 /-- Commit to a candidate's state, keeping the accumulated errors and memo. -/
 def commit (cand : Candidate) : P Unit := fun _ s =>
-  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks }
+  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks, seeds := s.seeds, seedsUsed := s.seedsUsed }
 
 mutual
 
@@ -334,10 +335,55 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
   | some (some (stx, stop)) => setPos stop; pure stx
   | some none => failAt (← nextPos) c
   | none =>
-    let reserved := (← ctx).tables.reservedIn c
-    match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
-    | some stx => memoStore key (some (stx, (← state).pos)); pure stx
-    | none => memoStore key none; failAt (← nextPos) c
+    -- a category parse already growing at this key: a left-recursive call. Give it the
+    -- seed (the best parse so far, `none` on the first pass) instead of re-entering.
+    match ← seedLookup key with
+    | some seed =>
+      markSeedUsed key
+      match seed with
+      | some (stx, stop) => setPos stop; pure stx
+      | none => failAt (← nextPos) c
+    | none =>
+      let reserved := (← ctx).tables.reservedIn c
+      let start := (← state).pos
+      seedStore key none
+      let mut best : Option (Syntax × Nat) := none
+      let mut lastRes : Option (Syntax × Nat) := none
+      let mut more := true
+      -- seed-growing: re-run the category body until its result stops consuming more
+      -- input. An ordinary (non-left-recursive) category runs once: `seedWasUsed` is
+      -- false, so the first result is the answer.
+      while more do
+        resetMemo
+        setPos start
+        match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
+        | none => more := false
+        | some stx =>
+          let stop := (← state).pos
+          -- an ordinary (non-left-recursive) category never used a seed: one pass is
+          -- the answer, and re-running would only double every parse
+          let usedNow ← seedWasUsed key
+          match best with
+          | none =>
+            best := some (stx, stop)
+            seedStore key best
+            unless usedNow do more := false
+          | some (_, bstop) =>
+            if stop > bstop then
+              best := some (stx, stop)
+              seedStore key best
+            else
+              -- equal: the new tree is as good (prefer it); shorter: a non-growing pass
+              -- may pick a *different*, shorter leading alternative (the `num` at the
+              -- start after the chain), and the seed remains the longest parse
+              if stop == bstop then lastRes := some (stx, stop)
+              more := false
+      let used ← seedWasUsed key
+      seedErase key
+      let result := if used && lastRes.isSome then lastRes else best
+      match result with
+      | some (stx, stop) => memoStore key (some (stx, stop)); setPos stop; pure stx
+      | none => memoStore key none; failAt (← nextPos) c
 
 end
 

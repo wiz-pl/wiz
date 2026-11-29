@@ -20,30 +20,33 @@ def BitVec.toNat_ofNat (w n : Nat) : (BitVec.ofNat w n).toNat = Nat.mod n (Nat.p
 def Bits.low_shift : (w j a : Nat) →
     Bits.low (Nat.add w j) (Nat.mul a (Nat.pow 2 j)) = Nat.mul (Bits.low w a) (Nat.pow 2 j)
   | w, .zero, a =>
-    Eq.trans
-      (Bits.congr (fun t => Bits.low (Nat.add w 0) t) (Bits.mul_one_r a))
-      (Eq.trans
-        (Bits.congr (fun t => Bits.low t a) (Bits.add_zero w))
-        (Eq.symm (Bits.mul_one_r (Bits.low w a))))
+    calc Bits.low (Nat.add w 0) (Nat.mul a (Nat.pow 2 0))
+        = Bits.low (Nat.add w 0) a :=
+          Bits.congr (fun t => Bits.low (Nat.add w 0) t) (Bits.mul_one_r a)
+         _ = Bits.low w a :=
+          Bits.congr (fun t => Bits.low t a) (Bits.add_zero w)
+         _ = Nat.mul (Bits.low w a) (Nat.pow 2 0) :=
+          Eq.symm (Bits.mul_one_r (Bits.low w a))
   | w, .succ j, a =>
     let W := Nat.add w j;
     let q := Nat.mul a (Nat.pow 2 j);
-    let e1 : Bits.low (Nat.add w (Nat.succ j)) (Nat.mul a (Nat.pow 2 (Nat.succ j)))
-        = Bits.low (Nat.succ W) (Nat.mul 2 q) :=
-      Eq.trans
-        (Bits.congr (fun t => Bits.low t (Nat.mul a (Nat.pow 2 (Nat.succ j)))) (Bits.add_succ w j))
-        (Bits.congr (fun t => Bits.low (Nat.succ W) t)
-          (nat_ring! a * (2 * Nat.pow 2 j) = 2 * (a * Nat.pow 2 j)));
-    let e2 : Bits.low (Nat.succ W) (Nat.mul 2 q) = Nat.mul 2 (Bits.low W q) :=
-      Eq.trans
-        (Bits.congr (fun t => Bits.cons t (Bits.low W (Nat.div (Nat.mul 2 q) 2)))
-          (Bits.isOdd_cons .false q))
-        (Bits.congr (fun t => Bits.cons .false (Bits.low W t)) (Bits.div_cons .false q));
-    let e3 : Nat.mul 2 (Bits.low W q) = Nat.mul (Bits.low w a) (Nat.pow 2 (Nat.succ j)) :=
-      Eq.trans
-        (Bits.congr (Nat.mul 2) (Bits.low_shift w j a))
-        (nat_ring! 2 * (Bits.low w a * Nat.pow 2 j) = Bits.low w a * (2 * Nat.pow 2 j));
-    Eq.trans (Eq.trans e1 e2) e3
+    calc Bits.low (Nat.add w (Nat.succ j)) (Nat.mul a (Nat.pow 2 (Nat.succ j)))
+        = Bits.low (Nat.succ W) (Nat.mul a (Nat.pow 2 (Nat.succ j))) :=
+          Bits.congr (fun t => Bits.low t (Nat.mul a (Nat.pow 2 (Nat.succ j)))) (Bits.add_succ w j)
+         _ = Bits.low (Nat.succ W) (Nat.mul 2 q) :=
+          Bits.congr (fun t => Bits.low (Nat.succ W) t)
+            (nat_ring! a * (2 * Nat.pow 2 j) = 2 * (a * Nat.pow 2 j))
+         _ = Bits.cons (Nat.isOdd (Nat.mul 2 q)) (Bits.low W (Nat.div (Nat.mul 2 q) 2)) := rfl
+         _ = Bits.cons .false (Bits.low W (Nat.div (Nat.mul 2 q) 2)) :=
+          Bits.congr (fun t => Bits.cons t (Bits.low W (Nat.div (Nat.mul 2 q) 2)))
+            (Bits.isOdd_cons .false q)
+         _ = Bits.cons .false (Bits.low W q) :=
+          Bits.congr (fun t => Bits.cons .false (Bits.low W t)) (Bits.div_cons .false q)
+         _ = Nat.mul 2 (Bits.low W q) := rfl
+         _ = Nat.mul 2 (Nat.mul (Bits.low w a) (Nat.pow 2 j)) :=
+          Bits.congr (Nat.mul 2) (Bits.low_shift w j a)
+         _ = Nat.mul (Bits.low w a) (Nat.pow 2 (Nat.succ j)) :=
+          nat_ring! 2 * (Bits.low w a * Nat.pow 2 j) = Bits.low w a * (2 * Nat.pow 2 j)
 
 -- a zero word's bits are zero. (`low (succ w) 0` is `2 * low w 0` by computation, so the
 -- step is the induction hypothesis under `2 * _`; stating the intermediate `2 * 0 = 0`

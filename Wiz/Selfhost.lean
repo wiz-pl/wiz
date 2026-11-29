@@ -1,3 +1,4 @@
+import Wiz.Frontend.Frontend
 import Wiz.Parser.Builtin
 import Wiz.Version
 
@@ -71,7 +72,47 @@ A call per registration has neither problem, and it reads like Lean's attribute 
 def ruleName (i : Nat) (kind : String) : String :=
   s!"rule{i}_" ++ String.join (kind.toList.map fun c => if c == '.' || c == '\'' then "_" else c.toString)
 
-def wizTables (t : ParserTables) : String := Id.run do
+/-- One rule's text, as `wizTables` emits it: the unit of comparison for "the library declares
+this kind". -/
+def ruleTextL (lp : LeadingParser) : String :=
+  s!"(Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}"
+def ruleTextT (tp : TrailingParser) : String :=
+  s!"(Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}"
+
+/-- The kinds a library's `syntax`/`notation` commands DICTATE: those whose rule the library
+changed, or that it added. `before` is the seed's table, `after` the same table once the library
+has run. Such a kind must not be in `Tables.wiz`: a copy there is a second declaration of the same
+kind, and whichever the loader meets first wins — the shadowing `selfhost/Parse.wiz:523` records.
+Derived by comparing what the two tables say, so no list of the kinds is kept. -/
+def libraryKinds (before after : ParserTables) : List Name := Id.run do
+  let mut out : List Name := []
+  let leadOf (t : ParserTables) (n : Name) : List String :=
+    match t.cats[n]? with
+    | none => []
+    | some c => c.leading.toList.map ruleTextL
+  let trailOf (t : ParserTables) (n : Name) : List String :=
+    match t.cats[n]? with
+    | none => []
+    | some c => c.trailing.toList.map ruleTextT
+  -- a kind the seed already has is never excluded: the exclusion is by kind, and a kind
+  -- can be shared between a seed rule and a library rule of another category. That is the
+  -- case for `antiquot`: the seed registers `$x`/`$x:term` for `term`/`command`/`level`/
+  -- `tactic` (`Builtin.parserTables`), while the library's `declare_syntax_cat doSeq`
+  -- adds `$x:doSeq` at load time — excluding the kind dropped the seed's antiquots too,
+  -- and `` `(term| do $e:term)`` then failed in the Prelude.
+  let seedKinds : List String :=
+    before.cats.toList.flatMap fun (_, c) =>
+      c.leading.toList.map (·.kind) ++ c.trailing.toList.map (·.kind)
+  for (n, c) in after.cats.toList do
+    let bl := leadOf before n
+    let bt := trailOf before n
+    for lp in c.leading.toList do
+      unless bl.contains (ruleTextL lp) || seedKinds.contains lp.kind do out := out ++ [lp.kind]
+    for tp in c.trailing.toList do
+      unless bt.contains (ruleTextT tp) || seedKinds.contains tp.kind do out := out ++ [tp.kind]
+  pure out
+
+def wizTables (t : ParserTables) (excluded : List Name := []) (pfx : String := "") : String := Id.run do
   let names := (t.cats.toList.map (·.1)).toArray.qsort (· < ·)
   let mut out := ""
   let mut i := 0
@@ -80,28 +121,29 @@ def wizTables (t : ParserTables) : String := Id.run do
   for n in names do
     let cat := t.cats[n]!
     for lp in cat.leading.toList do
-      let rn := ruleName i lp.kind
+      if excluded.contains lp.kind then continue
+      let rn := pfx ++ ruleName i lp.kind
       i := i + 1
       out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"
       lsteps := lsteps ++ [(n, rn, "registerLeading")]
     for tp in cat.trailing.toList do
-      let rn := ruleName i tp.kind
+      if excluded.contains tp.kind then continue
+      let rn := pfx ++ ruleName i tp.kind
       i := i + 1
       out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
       tsteps := tsteps ++ [(n, rn, "registerTrailing")]
-  -- the categories, empty, then one registration step per rule, in order: an appended rule
-  -- comes after the ones before it, and two rules of one kind both stay
   -- the categories, empty, one `Cat.mk` each: NOT `List.map` — that is `lib/Text.wiz`, and the
   -- checker program has only `import Prelude`
-  out := out ++ s!"def cats0 : List Cat := {wizList (names.toList.map (fun n => s!"(Cat.mk {wizLit n} .nil .nil)"))}\n"
-  let mut prev := "cats0"
+  out := out ++ s!"def {pfx}cats0 : List Cat := {wizList (names.toList.map (fun n => s!"(Cat.mk {wizLit n} .nil .nil)"))}\n"
+  -- one registration step per rule, in order; two rules of one kind both stay (append)
+  let mut prev := s!"{pfx}cats0"
   let mut k := 1
   for (n, rn, fn) in lsteps ++ tsteps do
-    let cur := s!"cats{k}"
+    let cur := s!"{pfx}cats{k}"
     out := out ++ s!"def {cur} : List Cat := {fn} {prev} {wizLit n} {rn}\n"
     prev := cur
     k := k + 1
-  out := out ++ s!"def cats : List Cat := {prev}\n"
+  out := out ++ s!"def {pfx}cats : List Cat := {prev}\n"
   pure out
 
 /-- A source without its `import` lines. -/
@@ -141,27 +183,84 @@ def selfhostTables : ParserTables :=
   selfhostTacticRules.foldl (fun t lp => t.addLeading "tactic" lp) Builtin.tables
 
 /-- The tables and the token list, as Wiz. -/
-def tablesSource : String :=
+def tablesSource (excluded : List Name := []) : String :=
   let t := selfhostTables
-  wizTables t ++ s!"def tokens : List String := {wizList (t.tokens.toList.map wizLit)}\n"
+  wizTables t excluded ++ s!"def tokens : List String := {wizList (t.tokens.toList.map wizLit)}\n"
 
 /-- The header of `selfhost/Tables.wiz`: the generator, and what the file is. -/
 def tablesFileHeader : String :=
   "-- Generated by `lake build genSelfhostTables` (`scripts/GenSelfhostTables.lean`); do not edit.\n" ++
-  "-- The parser's grammar tables (`Wiz.Parser.Builtin.tables`), as Wiz data: one `catN`\n" ++
-  "-- per category (sorted by name), then `cats` and `tokens`. The format is bootstrap\n" ++
-  "-- ABI (`Cat`, `Leading`, `Trailing`, `PD.*` of `selfhost/Parse.wiz`): a seed parses\n" ++
-  "-- this file with its own tables, so the constructors may not change without a seed\n" ++
-  "-- bump (wiz-notes/post-lean-workflow.md §1.6, §5.1).\n"
+  "-- The SEED grammar (`Wiz.Parser.Builtin.tables`) in Lean's SHAPE: one `def rule<i>_<kind> :\n" ++
+  "-- Leading|Trailing` per rule, then one `cats<n> := registerLeading cats<n-1> …` per\n" ++
+  "-- registration, ending in `cats` — the shape Lean's `builtin_initialize` walks. Rules the\n" ++
+  "-- library declares are NOT here: `lib/Prelude.wiz`'s `syntax`/`notation` commands are the\n" ++
+  "-- source of truth for those, and a copy in the table could shadow them at load time\n" ++
+  "-- (`selfhost/Parse.wiz:523`). The format is bootstrap ABI (`Cat`, `Leading`, `Trailing`,\n" ++
+  "-- `PD.*` of `selfhost/Parse.wiz`): a seed parses this file with its own tables, so the\n" ++
+  "-- constructors may not change without a seed bump (wiz-notes/post-lean-workflow.md §1.6, §5.1).\n"
 
-/-- `selfhost/Tables.wiz`: the tables as a checked-in Wiz source file, which the
-self-hosted programs read as one more module (the fixpoint's input set therefore holds
-no generated Wiz text). `lake build genSelfhostTables` regenerates it and the `selfhost`
-group fails when it is stale (`selfhost/Tables.wiz` vs `tablesFile`). (13v) The file is
-wrapped in `namespace __root__` ... `end`, like the hand-written selfhost sources: batch
-1 keeps the whole self-hosted tree global when the module path becomes the default
-prefix, and a table file with a different shape would be a second kind of source. -/
-def tablesFile : String := "namespace __root__\n" ++ tablesFileHeader ++ tablesSource ++ "end\n"
+/-- The protected lists, as their own generated module: `selfhost/Frontend.wiz` reads them, and it
+is concatenated BEFORE the table (which cannot come earlier — it needs `Cat`/`Leading` from
+`Parse.wiz`), so putting them in the table was a forward reference. This module sits between
+`Parse.wiz` and `Kernel.wiz`. -/
+def protectedSource (t : ParserTables) : String :=
+  s!"def protectedKinds : List String := {wizList (t.protectedKinds.toList.map (fun n => wizLit n))}\n"
+def protectedFile : String :=
+  "namespace __root__\n" ++
+    "-- Generated by `lake build genSelfhostTables`; do not edit. The tokens and kinds a `syntax`\n" ++
+    "-- rule may not take away (`import` is the first): the header is parsed before any module is\n" ++
+    "-- loaded, so it must parse without evaluating anything.\n" ++
+    protectedSource selfhostTables ++ "end\n"
+/-- `selfhost/Tables.wiz` with `excluded`'s rules left out (the file's rendering). -/
+def tablesFile (excluded : List Name := []) : String :=
+  "namespace __root__\n" ++ tablesFileHeader ++ tablesSource excluded ++ "end\n"
+
+/-- `selfhost/Tables.wiz` as it should be NOW: the seed minus the kinds the library itself
+declares. The library is the source of truth for its own `syntax`/`notation` commands, and a copy
+of them in the table is a second declaration of the same kind that the loader has to arbitrate
+(`selfhost/Parse.wiz:523`). `libraryKinds` derives the set by comparing the two tables, so nothing
+is listed by hand; this is the one place that reads `lib/Prelude.wiz`, and both the generator and
+the staleness case use it.
+
+The file itself is checked in and read by the self-hosted programs as one more module (so the
+fixpoint's input set holds no generated Wiz text). `lake build genSelfhostTables` regenerates it and
+the `selfhost` group fails when it is stale (`selfhost/Tables.wiz` vs this function). (13v) It is
+wrapped in `namespace __root__` … `end`, like the hand-written sources: batch 1 keeps the whole
+self-hosted tree global when the module path becomes the default prefix, and a table file with a
+different shape would be a second kind of source. -/
+def tablesFileCurrent : IO String := do
+  let prelude ← IO.FS.readFile "lib/Prelude.wiz"
+  -- (`Wiz`'s `Name` is `String`: the loader is keyed by the module name as the source writes it)
+  let loader : Name → Option String := fun m => if m == "Prelude" then some prelude else none
+  let st := runFrontend "import Prelude" ({ loader := loader } : CommandState ZeroOneMany)
+  pure (tablesFile (libraryKinds selfhostTables st.tables))
+
+/-- `selfhost/Builtin.wiz`: the *built-in* grammar (`Wiz.Parser.Builtin.tables`), the one
+`Term.prettyPrec`'s output parses back with on the host (`termSyntax` in `Elab/Reflect.lean`).
+A tactic that turns a term into syntax (`Tac.getType`, and a field's type in the reflection
+view) needs exactly that: the printer never uses the library's notation, so the built-in
+grammar suffices, and using it means the answer does not depend on what a module declared.
+The names are prefixed (`bcats`, `btokens`, `brule…`) because `Tables.wiz` carries the same
+rules again, after the prelude's. -/
+def builtinFile : String := "namespace __root__\n" ++
+  "-- Generated by `lake build genSelfhostTables`; do not edit. The built-in grammar\n" ++
+  "-- (`Wiz.Parser.Builtin.tables`): what a printed term parses back with, exactly as the\n" ++
+  "-- host's `termSyntax` parses with `Builtin.tables`. Prefixed so `Tables.wiz`'s full\n" ++
+  "-- grammar (the same rules plus the prelude's) can live in the same program.\n" ++
+  wizTables Builtin.tables [] "b" ++
+  s!"def btokens : List String := {wizList (Builtin.tables.tokens.toList.map wizLit)}\nend\n"
+
+/-- `selfhost/Runtime.wiz`: the JavaScript runtime `--target js` pastes into a module, as a
+checked-in Wiz source file — one more generated module, like the tables. `jsTargetText` reads
+`jsRuntime`; the generator and the staleness case both call `runtimeFile`, so the file and its
+guard cannot disagree. (Pasting is what makes the emitted module self-contained, exactly as the
+host's `Js.program` does it: the host reads the same file when it compiles.) -/
+def runtimeFile : IO String := do
+  let js ← IO.FS.readFile "web/wiz-js-runtime.mjs"
+  pure ("namespace __root__\n" ++
+    "-- Generated by `lake build genSelfhostTables`; do not edit. The text of\n" ++
+    "-- `web/wiz-js-runtime.mjs`, which every `--target js` module pastes at its top.\n" ++
+    "def jsRuntime : String := " ++ wizLit js ++ "\nend\n")
 
 /-- The globals `selfhost/rt.c` implements natively: every `NATIVE(<name>, …)` and every
 `V get_<name>(void)` (a constant the runtime builds), with the C mangling `_46_` read back
@@ -198,8 +297,21 @@ def nativesFile : IO String := do
 point. Probes that build their own `main` use this list; the programs use
 `checkerFiles`/`compilerFiles`. -/
 def frontendFiles : List String :=
-  ["selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz", "selfhost/CParse.wiz",
-   "selfhost/CGlue.wiz", "selfhost/Natives.wiz", "selfhost/Frontend.wiz"]
+  ["selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Builtin.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
+   "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
+   "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
+   "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
+   "selfhost/Macros.wiz", "selfhost/Modules.wiz"]
+
+/-- The backend: the erased language and the shared erasure driver (`Erased.wiz`), the
+ETm-level C emitter and its passes (`C.wiz`), the IR and the lowering (`Ir.wiz`), the
+ownership pass over the IR (`Rc.wiz`), the LLVM printer and the target drivers
+(`Llvm.wiz`), and the C printer over the IR (`BackendC.wiz`, `--rc-ir`). They are one
+module when concatenated (`compilerFiles`), in this order; the JS target is
+`BackendJs.wiz` (over `Ir.wiz`'s IR) and its runtime `Runtime.wiz`. -/
+def backendFiles : List String :=
+  ["selfhost/Erased.wiz", "selfhost/C.wiz", "selfhost/Ir.wiz", "selfhost/Rc.wiz",
+   "selfhost/Llvm.wiz", "selfhost/BackendC.wiz"]
 
 /-- The generated tables (checked in: `selfhost/Tables.wiz`), read as a module like any
 other; it defines `cats` and `tokens`. -/
@@ -221,7 +333,8 @@ the driver's `dispatch`. Last, so everything it uses is before it. -/
 def mainFiles : List String := ["selfhost/Main.wiz"]
 
 def compilerFiles : List String :=
-  frontendFiles ++ ["selfhost/Backend.wiz"] ++ tableFiles ++ driverFiles ++ mainFiles
+  frontendFiles ++ backendFiles ++ ["selfhost/Runtime.wiz", "selfhost/BackendJs.wiz"]
+    ++ tableFiles ++ driverFiles ++ mainFiles
 
 /-- The toolchain's identity, for the driver's cache key (source + toolchain): the
 version (`Wiz.Version.version`, one source for every tool) and the sources themselves.

@@ -13,7 +13,7 @@ def Prog.swap_spec (p q a b : Nat) :
     Triple ((p ↦ a) ⋆ (q ↦ b)) (Prog.swap p q) (fun _ => (p ↦ b) ⋆ (q ↦ a)) := by
   xgo
 -- [1, 2] at 0 and 1, swapped: some ((), [some 2, some 1])
-#eval Prog.show (Prog.swap 0 1) (Heap.ofList [1, 2] 0) 2 2
+#term Prog.show (Prog.swap 0 1) (Heap.ofList [1, 2] 0) 2 2
 ``` -/
 
 -- ## Swapping two cells

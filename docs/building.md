@@ -439,6 +439,23 @@ like from the outside. CI's per-shard Summary step runs the source sweep, so the
 check runs in the workflow rather than in review. `--self-test` proves both rules on
 synthetic inputs.
 
+### Shrinking a selfhost-checker failure (`scripts/delta-wiz.py`)
+
+The selfhost checker reads `input.wiz` from its working directory and takes `-I DIR`, so a
+failing module can be shrunk with no build: the script removes top-level chunks
+(declarations, comments, commands) and keeps a removal while the checker still prints the
+chosen marker. Take the checker path from the failing case's
+`selfhost-override checker source=build path=…` line.
+
+```sh
+python3 scripts/delta-wiz.py --checker /tmp/wiz-selfhost-…/checker --lib lib \
+  --input /tmp/a17-repro.wiz --marker "expected Eq(" --out /tmp/a17-min.wiz
+```
+
+First use: an A17 `Logic` prefix reduced from 215 to 11 lines (`Eq.trans`, `Eq.congrArg`
+and the failing application) in 62 rounds. Keep the marker in the *error text* of the
+failure you are chasing, not a line number (removals shift them).
+
 ### Differential fuzzing for erasure and optimisation (`=diff-fuzz`)
 
 `scripts/diff-fuzz.py` generates closed Wiz programs from a seed and checks that the
@@ -1549,12 +1566,16 @@ setup action keeps the elan cache for those
   does not show that the C is correct (it is compiled with `-w`), that the compiled
   toolchain behaves correctly (the test suite covers that), or anything about other
   inputs, flags, C compilers or GC versions.
-  The self-compile needs about 6 GiB; the script names that requirement if a stage is
-  killed for memory (exit 137). Run it locally with `nix develop -c
-  scripts/fixpoint.sh` and a 6 GiB reservation.
+  The self-compile needs about 7 GiB (stage 2 peaked at 6.3 GiB); the script names that
+  requirement if a stage is killed for memory (exit 137). Run it locally with
+  `nix develop -c scripts/fixpoint.sh` and a 7 GiB reservation.
+  The script resolves the devShell's `WIZ_*` toolchain flags itself
+  (`scripts/wiz-env.sh`): `nix develop --command` does not run the shellHook, so it
+  reads the generated `grail.local.wiz` or the flake's `packages.wiz-env`, and an
+  absent variable is an error before the first build (`--check-env`, `--self-test`).
   The weekly `fixpoint` job in `ci.yml` runs it on `ubuntu-latest`. The separate
   `.github/workflows/fixpoint.yml` runs it nightly on `master` and from "Run workflow" on
-  the self-hosted runner named by `WIZ_RUNNER_HEAVY`; it checks for 6 GiB free, is skipped
+  the self-hosted runner named by `WIZ_RUNNER_HEAVY`; it checks for 7 GiB free, is skipped
   when the variable is unset, and is not part of `CI result`.
 * **The compiler's own reproducibility** (`.github/workflows/repro.yml`) runs
   `scripts/check-repro.sh --compiler` nightly on `master` on the same self-hosted runner
@@ -1582,6 +1603,18 @@ setup action keeps the elan cache for those
   the build with itself, and "Run workflow" with `bootstrap: true` does that again
   after a deliberate change to the benchmark program. The JSONs, `bench/history.jsonl`
   (one line per run) and the baseline executable are artifacts, not committed files.
+* **The nightly complexity gate** (`.github/workflows/perf.yml`) runs on the same
+  runner and never on a pull request. `scripts/perf-report.py` measures the three
+  cx size sweeps (structure fields, inductive constructors, match columns) at `n`
+  and `2n`, best of three with the start-up floor subtracted, and gates
+  `t(2n)/t(n)`; it also times `scry taint` on the vendored parser, `wiz doc` on one
+  module and `trust-ledger --lib-only` against absolute guards. A ratio row is
+  **red** when it is over its rule (3× per doubling is linear) and fails the gate
+  only when it is over its recorded ceiling, so the known superlinear cases are
+  reported honestly without failing every night. The measurement takes about
+  6 minutes; the workflow substitutes `.#wiz` and `.#tests`, then builds `scry`.
+  The report is a job-summary table and a `perf-report` artifact, not a commit.
+  See [perf.md](perf.md).
 * **The Nix package** (the `lean` job; the old separate `nix package` job is folded
   into it): `nix build .#wiz .#tests` builds `wiz` and `grail` with Lake in the Nix
   sandbox and nixpkgs' Lean (the flake checks that it is the version in `lean-toolchain`)

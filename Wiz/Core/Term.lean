@@ -646,6 +646,10 @@ structure Globals (R : Type) where
   budget : Option Budget := none
   /-- (P2, `--trace-proof-steps`) print the steps each read-back of a proof took (stderr) -/
   traceProofSteps : Bool := false
+  /-- (`set_option trace.elab true`) print elaboration steps as info messages: hole
+  creation, instance-search goals, unsolved holes. Off by default; a trace is an ordinary
+  info in the info tree, so a backtracked branch's traces are dropped with it. -/
+  traceElab : Bool := false
   /-- (tests only; off) the checker skips a hole in a `Π`/`Σ`/`ULift` sort instead of
   rejecting it: for the differential tests' pre-check of a raw random term, which must be
   known to be well typed before the sorts pass (which evaluates it) may run on it -/
@@ -923,14 +927,26 @@ def resolveName (g : Globals R) (x : Name) : Except String Name :=
       .error s!"'{x}' is ambiguous: it refers to {", ".intercalate (names.map (s!"'{·}'"))}; \
 qualify it with a namespace"
 
+/-- (diagnostics) The proper dot-prefixes of `x`, longest first: `A.B.c` → `["A.B", "A"]`.
+A failed declaration `T` explains a use `T.c` (a constructor/projection it never declared), and
+a failed `A.B` explains `A.B.c`. -/
+def namePrefixes (x : Name) : List Name :=
+  let parts := x.splitOn "."
+  ((List.range parts.length).drop 1).map (fun k => ".".intercalate (parts.take k)) |>.reverse
+
 /-- (diagnostics) The failed declaration an unresolved identifier `x` refers to, if any:
 the same candidates `resolveName` tries for an unqualified name (the current namespace,
 then the root, then each `open`), so that `broken` inside `namespace A` finds the failed
-`A.broken`. A use of such a name is `failed-declaration`, not `unknown identifier`. -/
-def failedDecl? (g : Globals R) (x : Name) : Option FailedDecl :=
-  let cands := (if g.namespacePrefix.isEmpty then [] else [g.namespacePrefix ++ "." ++ x])
-    ++ [x] ++ g.opens.map (· ++ "." ++ x)
-  ((dedupNames cands).filterMap (fun n => g.failedDecls[n]?)).head?
+`A.broken`. A use of a *prefix* of `x` is also tried (`T.c` after a failed `T`), longest
+prefix first. A use of such a name is `failed-declaration`, not `unknown identifier`; the
+result carries the declaration's name so the message can name it. -/
+def failedDecl? (g : Globals R) (x : Name) : Option (Name × FailedDecl) :=
+  let bases := (if g.namespacePrefix.isEmpty then [] else [g.namespacePrefix])
+    ++ [""] ++ g.opens
+  let under (b p : Name) : Name := if b.isEmpty then p else b ++ "." ++ p
+  let cands := bases.map (fun b => under b x)
+    ++ bases.flatMap (fun b => (namePrefixes x).map (fun p => under b p))
+  ((dedupNames cands).filterMap (fun n => (g.failedDecls[n]?).map (fun d => (n, d)))).head?
 
 end Globals
 

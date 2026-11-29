@@ -184,6 +184,37 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
+/-- (25x) The self-hosted compiler's `--target js` module for a program, run under Node: the
+program is pure (`main : Nat`), so no foreign marshalling is needed and the module's CLI
+runner prints the result (as the host's `--target js` does). Node runs without Lean's
+`LD_LIBRARY_PATH`, whose libgcc shadows the system's. -/
+def selfhostJsRun (file expected : String) : IO Unit := do
+  match ← selfhostCompiler with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let dir ← IO.FS.createTempDir
+    IO.FS.writeFile (dir / "input.wiz") file
+    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString, "--target", "js"], cwd := dir }
+    unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
+    unless (out.stdout.splitOn "export function main").length > 1 do
+      throw (IO.userError s!"no JS module: {out.stdout.take 1500}")
+    IO.FS.writeFile (dir / "prog.mjs") out.stdout
+    let run ← IO.Process.output { cmd := "node", args := #[s!"{dir}/prog.mjs"], env := #[("LD_LIBRARY_PATH", none)] }
+    unless run.exitCode == 0 do
+      throw (IO.userError s!"the JS program failed ({run.exitCode}): {run.stderr.take 1500}")
+    checkEq expected run.stdout
+
+/-- A pure program for `--target js`: `ind` on a Nat (`sumTo`), a closure over two functions
+(`compose`, a `pap`), a pair and a projection — the lowering's `case`/`ctor`/`proj`, the
+runtime's `wiz_p_ind`. Prints `111`. -/
+def selfhostJsProgram : String :=
+  "import Prelude\n" ++
+  "def sumTo : Nat → Nat\n  | .zero => 0\n  | .succ k => sumTo k + k + 1\n" ++
+  "def compose (f g : Nat → Nat) (x : Nat) : Nat := f (g x)\n" ++
+  "def first (p : Nat × Nat) : Nat := p.1\n" ++
+  "def main : Nat := first (compose (fun x => x + 1) (fun y => y * 2) (sumTo 10), 7)\n"
+
 /-- (A14) The C the self-hosted compiler's driver writes for a set of module files
 (`build input.wiz -o out.c`): `input.wiz` is the root module, the others are written
 beside it (subdirectories included); `args` go to the driver after the command (`-I DIR`,
@@ -209,18 +240,38 @@ def selfhostModuleC (files : List (String × String)) (args : Array String := #[
     return some (← IO.FS.readFile (dir / "out.c"))
 
 /-- The self-hosted compiler rejects a program: exit code 1, the errors on standard
-error, and no C (15g). -/
-def selfhostCompileFails (file : String) (errors : String) : IO Unit := do
+error, and no C (15g). `flags` go to the compiler before its input (the one-shot mode
+reads `input.wiz` and takes flags only). -/
+def selfhostCompileFails (file : String) (errors : String) (flags : Array String := #[]) : IO Unit := do
   match ← selfhostCompiler with
   | .error e =>
     if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
     checkEq (1 : UInt32) out.exitCode
     checkEq errors out.stderr
     checkEq "" out.stdout
+
+/-- (C6) The self-hosted driver refuses a `build` invocation: exit code 1, the error on
+standard error, and no `out.c`. -/
+def selfhostBuildFails (files : List (String × String)) (args : Array String)
+    (errors : String) : IO Unit := do
+  match ← selfhostCompiler with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let dir ← IO.FS.createTempDir
+    for (name, text) in files do
+      IO.FS.writeFile (dir / name) text
+    let cmdArgs := #["300", exe.toString, "build", "input.wiz", "-o", "out.c", "--no-cache"] ++ args
+    let out ← IO.Process.output { cmd := "timeout", args := cmdArgs, cwd := dir }
+    if out.exitCode != 1 then
+      throw (IO.userError s!"the compiler exited {out.exitCode}, not 1: {out.stderr}{out.stdout}")
+    checkEq errors out.stderr
+    let wrote ← (dir / "out.c").pathExists
+    if wrote then throw (IO.userError "out.c was written")
 
 /-- (D6, A11) The self-hosted CLI's `check` subcommand reports a frontend error with the
 command's `file:line:col`, and prints no C. -/
@@ -418,11 +469,19 @@ def selfhostVerdicts (header : String) (decls : List (String × Bool × Bool)) :
       throw (IO.userError s!"the self-hosted frontend {if errs.isEmpty then "accepts" else "rejects"}:\n{d}\n{out}")
 
 /-- (13i, 13p, 13q) Same outputs: after `header`, each `(e, n)` has `#eval e` print `n` in the
-Lean frontend, and `#reduce Nat.beq (e) n` compute `.true` in the self-hosted one (whose
-output is the kernel's normal form). Both frontends report no errors. -/
-def selfhostSameNats (header : String) (cases : List (String × Nat)) : IO Unit := do
+Lean frontend (through a `Repr Nat` instance: `#eval` refuses a type with none, 21u), and
+`#reduce Nat.beq (e) n` compute `.true` in the self-hosted one (whose output is the
+kernel's normal form). Both frontends report no errors. -/
+def selfhostSameNats (header : String) (cases : List (String × Nat))
+    (hostHeader : Option String := none) : IO Unit := do
   let loader ← preludeLoader
-  let src := "import Prelude\n" ++ header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
+  -- (21u) the host's `#eval` prints through `Repr`: `Repr Nat` is the instance the
+  -- prelude alone does not have, and a declaration is silent in the host's output.
+  -- `Text` declares the ambient classes, so a case whose header declares one of them
+  -- (a local `String.beq`) passes a Text-safe `hostHeader` (the self-hosted side uses
+  -- `Prelude` only and keeps the local declaration).
+  let src := "import Prelude\nimport Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+    hostHeader.getD header ++ String.join (cases.map fun (e, _) => s!"#eval {e}\n")
   let s := runFrontend (R := ZeroOneMany) src { loader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"the Lean frontend rejects:\n{"\n".intercalate errs.toList}")
@@ -455,13 +514,19 @@ def selfhostSameLines (src : String) : IO Unit := do
 
 /-- (13q) Literal patterns: a `String.beq` both frontends have (`lib/Text.wiz` isn't the
 self-hosted frontend's). -/
-def litHeader : String :=
+def litChEq : String :=
   "def chEq : List Char → List Char → Bool\n  | .nil, .nil => .true\n" ++
-  "  | .cons a as, .cons b bs => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq as bs)\n  | _, _ => .false\n" ++
-  "def String.beq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n" ++
+  "  | .cons a as, .cons b bs => Bool.and (Nat.beq (Char.code a) (Char.code b)) (chEq as bs)\n  | _, _ => .false\n"
+-- (the local equality test the *self-hosted* literal-pattern compiler looks up as `String.beq`;
+-- the host imports `Text`, which declares it, so its header uses the library's instead)
+def litEq : String :=
+  "def String.beq : String → String → Bool\n  | .mk a, .mk b => chEq a b\n"
+def litTail : String :=
   "def sLen : String → Nat\n  | .mk cs => List.length cs\n" ++
   "def Name : Type := String\n" ++
   "inductive Color where\n  | red\n  | green\n"
+def litHeader : String := litChEq ++ litEq ++ litTail
+def litHeaderHost : String := litChEq ++ litTail
 
 def litProgram : String :=
   "def s : String → Nat\n  | \"a\" => 1\n  | \"bc\" => 2\n  | _ => 0\n" ++
@@ -1938,12 +2003,15 @@ def selfhostDeriving : String :=
   "#reduce BEq.beq t1 t2\n" ++
   "#reduce BEq.beq (Box.mk 3) (Box.mk 3)\n" ++
   "#reduce BEq.beq (Box.mk 3) (Box.mk 4)\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (R2.mk 1 .true) 0)) 9\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (R2.mk 1 .true) 1024)) 11\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (RT.node RT.leaf 1) 0)) 17\n"
+  -- (`String.length` is `lib/Text.wiz`, which cannot be imported here: this program
+  -- declares its own `Repr`; the checks match `String.mk` and use `List.length`, both
+  -- in `Prelude`)
+  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 9)\n" ++
+  "#reduce (match Repr.reprPrec (R2.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 11)\n" ++
+  "#reduce (match Repr.reprPrec (RT.node RT.leaf 1) 0 with | .mk cs => Nat.beq (List.length cs) 17)\n"
 
 def selfhostDerivingExpected : String :=
-  "BEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstBEq : (BEq Nat)\nBool.beqEq : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEq1 : (BEq Bool)\nZero : U0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Bool\nThree : U0\nThree.a : (x0 : Three) → Nat\nThree.b : (x0 : Three) → Bool\nThree.c : (x0 : Three) → Nat\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\ninstRepr : (Repr Nat)\ninstRepr1 : (Repr Bool)\nR2 : U0\nR2.a : (x0 : R2) → Nat\nR2.b : (x0 : R2) → Bool\nRT : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
+  "BEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstBEqNat : (BEq Nat)\nBool.beqEq : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqBool : (BEq Bool)\nZero : U0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Bool\nThree : U0\nThree.a : (x0 : Three) → Nat\nThree.b : (x0 : Three) → Bool\nThree.c : (x0 : Three) → Nat\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nR2 : U0\nR2.a : (x0 : R2) → Nat\nR2.b : (x0 : R2) → Bool\nRT : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
 
 /-- (A11) The five classes `lib/Deriving.wiz` gives derivers to, declared in the file:
 the self-hosted prelude has no classes, so a `deriving` case writes them out. -/
@@ -1974,6 +2042,8 @@ an `inductive` and on a `structure`, `deriving instance C for T`, several classe
 several types in one instance, and a built-in re-registered for another class with
 `attribute [deriver …]`. Every result is reduced. -/
 def selfhostDerivingTable : String :=
+  -- (the header declares its own `Repr`, so no `import Text`, which declares one: the
+  -- three display checks match `String.mk` and `List.length` instead of `String.length`)
   "import Prelude\n" ++ derivingSelfHeader ++
   "def ordIs (o : Ordering) : Nat := match o with\n  | .lt => 1\n  | .eq => 2\n  | .gt => 3\n" ++
   "inductive Color where\n  | red\n  | green\n  | blue\n  deriving Inhabited, BEq, Repr, DecidableEq, Compare\n" ++
@@ -2008,12 +2078,15 @@ def selfhostDerivingTable : String :=
   "#reduce BEq.beq (Two.mk 1 0) (Two.mk 1 0)\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.on\n" ++
   "#reduce Eq2.decide Swatch.on Swatch.off\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Point.mk 1 .true) 0)) 12\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Point.mk 1 .true) 1024)) 14\n" ++
-  "#reduce Nat.beq (String.length (Repr.reprPrec (Box.mk 7) 0)) 8\n"
+  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 0 with | .mk cs => Nat.beq (List.length cs) 12)\n" ++
+  "#reduce (match Repr.reprPrec (Point.mk 1 .true) 1024 with | .mk cs => Nat.beq (List.length cs) 14)\n" ++
+  "#reduce (match Repr.reprPrec (Box.mk 7) 0 with | .mk cs => Nat.beq (List.length cs) 8)\n"
 
+-- (A11) The `Compare` deriver's `Ordering` results are E-K literal decimals, as the host
+-- prints them (`3`, `1`, `2`), not the pre-E-K successor trees; the table is otherwise
+-- the derived instance names and signatures.
 def selfhostDerivingTableExpected : String :=
-  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabited : (Inhabited Nat)\ninstInhabited1 : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEq : (BEq Nat)\ninstBEq1 : (BEq Bool)\ninstDecidableEq : (DecidableEq Nat)\ninstDecidableEq1 : (DecidableEq Bool)\ninstRepr : (Repr Nat)\ninstRepr1 : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompare : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompare1 : (Compare Bool)\nordIs : (x0 : Ordering) → Nat\nColor : U0\nPoint : U0\nPoint.x : (x0 : Point) → Nat\nPoint.y : (x0 : Point) → Bool\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Nat\nEq2 : (x0 : U0) → U0\nEq2.decide : (x0 :0 U0) → (x1 : (Eq2 x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstEq2 : (Eq2 Nat)\nSwatch : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
+  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabitedNat : (Inhabited Nat)\ninstInhabitedBool : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqNat : (BEq Nat)\ninstBEqBool : (BEq Bool)\ninstDecidableEqNat : (DecidableEq Nat)\ninstDecidableEqBool : (DecidableEq Bool)\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nordIs : (x0 : Ordering) → Nat\nColor : U0\nPoint : U0\nPoint.x : (x0 : Point) → Nat\nPoint.y : (x0 : Point) → Bool\nTree : (x0 : U0) → U0\nBox : (x0 : U0) → U0\nBox.val : (x0 :0 U0) → (x1 : (Box x0)) → x0\nOne : U0\nOne.a : (x0 : One) → Nat\nTwo : U0\nTwo.a : (x0 : Two) → Nat\nTwo.b : (x0 : Two) → Nat\nEq2 : (x0 : U0) → U0\nEq2.decide : (x0 :0 U0) → (x1 : (Eq2 x0)) → (x2 : x0) → (x3 : x0) → Bool\ninstEq2Nat : (Eq2 Nat)\nSwatch : U0\nt1 : (Tree Nat)\nt2 : (Tree Nat)\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n3\n1\n2\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#0, (tt, tt)))\n1\n3\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\n1\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#0, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n"
 
 /-- (A11) The deriver table's errors: a class with no deriver, a type a deriver rejects
 (an indexed family, an all-recursive constructor, a recursive field for `DecidableEq`), a
@@ -2034,7 +2107,7 @@ def selfhostDerivingNeg : String :=
   "mutual\ninductive A where\n  | a\ninductive B where\n  | b (x : A)\n  deriving BEq\nend\n"
 
 def selfhostDerivingNegExpected : String :=
-  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabited : (Inhabited Nat)\ninstInhabited1 : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEq : (BEq Nat)\ninstBEq1 : (BEq Bool)\ninstDecidableEq : (DecidableEq Nat)\ninstDecidableEq1 : (DecidableEq Bool)\ninstRepr : (Repr Nat)\ninstRepr1 : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompare : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompare1 : (Compare Bool)\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\nerror: deriving BEq for Vec: indexed families are not supported\nerror: deriving DecidableEq for L: DecidableEq is derived for an enumeration or a single-constructor record only, and L\nerror: deriving Inhabited for R: every constructor of R is recursive or has a proof field\nmyD : (x0 : String) → (x1 : String) → String\nerror: myD is not a deriver: it takes 2 arguments, expected one (String → MacroM (List Syntax))\nBar : (x0 : U0) → U0\nBar.bar : (x0 :0 U0) → (x1 : (Bar x0)) → (x2 : x0) → Nat\nmyDeriver : (x0 : String) → String\nerror: deriving Bar for Nat: entry-unsupported: the deriver myDeriver is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)\nerror: deriving BEq for B: a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand\n"
+  "Inhabited : (x0 : U0) → U0\nInhabited.default : (x0 :0 U0) → (x1 : (Inhabited x0)) → x0\nBEq : (x0 : U0) → U0\nBEq.beq : (x0 :0 U0) → (x1 : (BEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nRepr : (x0 : U0) → U0\nRepr.reprPrec : (x0 :0 U0) → (x1 : (Repr x0)) → (x2 : x0) → (x3 : Nat) → String\nDecidableEq : (x0 : U0) → U0\nDecidableEq.decide : (x0 :0 U0) → (x1 : (DecidableEq x0)) → (x2 : x0) → (x3 : x0) → Bool\nOrdering : U0\nCompare : (x0 : U0) → U0\nCompare.compare : (x0 :0 U0) → (x1 : (Compare x0)) → (x2 : x0) → (x3 : x0) → Ordering\ninstInhabitedNat : (Inhabited Nat)\ninstInhabitedBool : (Inhabited Bool)\nBool.beqE : (x0 : Bool) → (x1 : Bool) → Bool\ninstBEqNat : (BEq Nat)\ninstBEqBool : (BEq Bool)\ninstDecidableEqNat : (DecidableEq Nat)\ninstDecidableEqBool : (DecidableEq Bool)\ninstReprNat : (Repr Nat)\ninstReprBool : (Repr Bool)\nNat.compare : (x0 : Nat) → (x1 : Nat) → Ordering\ninstCompareNat : (Compare Nat)\nBool.cmp : (x0 : Bool) → (x1 : Bool) → Ordering\ninstCompareBool : (Compare Bool)\nSize : (x0 : U0) → U0\nSize.size : (x0 :0 U0) → (x1 : (Size x0)) → (x2 : x0) → Nat\nerror: no deriver for Size (register one with `attribute [deriver Size] f`)\nerror: deriving BEq for Vec: indexed families are not supported\nerror: deriving DecidableEq for L: DecidableEq is derived for an enumeration or a single-constructor record only, and L\nerror: deriving Inhabited for R: every constructor of R is recursive or has a proof field\nmyD : (x0 : String) → (x1 : String) → String\nerror: myD is not a deriver: it takes 2 arguments, expected one (String → MacroM (List Syntax))\nBar : (x0 : U0) → U0\nBar.bar : (x0 :0 U0) → (x1 : (Bar x0)) → (x2 : x0) → Nat\nmyDeriver : (x0 : String) → String\nerror: deriving Bar for Nat: entry-unsupported: the deriver myDeriver is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)\nerror: deriving BEq for B: a mutual inductive is not supported (the host derives for the joint family, an indexed family); derive each member's instances by hand\n"
 
 /-- (A11, D1) A user declaration whose *name* is a built-in deriver's spelling. The
 registry stores the declaration (`DeriverRef.user`), so `deriving BEq` must refuse with
@@ -2223,8 +2296,12 @@ frontend starts emitting literals, `#reduce 2` prints `2` and this case fails (p
 and extend the backend, which has no `nlit` case yet). -/
 def numeralSourceProgram : String := "import Prelude\n#reduce 2\n"
 
-def numeralSourceExpected : String :=
-  "con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n"
+-- (B13, E-K) The Prelude registers `builtin nat := Nat` / `nat.zero` / `nat.succ`, so a
+-- source numeral elaborates as the kernel's `Term.natLit` (`.nlit`) and `#reduce` prints its
+-- decimal, as the host's `#reduce 2` does. Before the E-K registration this case pinned the
+-- old difference (a successor tree); the kernel's literal rules are covered by the (E-K)
+-- cases above, and the unary rules still apply inside a literal (`natView`).
+def numeralSourceExpected : String := "2\n"
 
 /-- (C14, D9) The driver's side of the trust flag: the one-shot compiler's driver takes no
 `--trust-native`, so a `native_refl` body is refused by default. `--trust-native` is a
@@ -2350,22 +2427,25 @@ def surfaceAnonCases : List (String × Nat) :=
    ("firstOf ⟨1, 2⟩", 1), ("nested ⟨⟨1, 2⟩, 3⟩", 123), ("fromLet ⟨4, 5⟩", 9)]
 
 /-- (A17) `¬` and `∃`: the host gets both from lib/Logic.wiz's `notation`/`syntax:lead`
-rules, which this frontend does not load; the parser has their shapes and the frontend
-rewrites them to `Not`/`Ex` (`Parse.wiz` `surfaceCats`, `Frontend.wiz` `notStx`/`exStx`).
-The program declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion,
-so the rewrite is what is checked. -/
+rules. The self-hosted frontend parses them with the same rules (the loader applies the
+library's declarations like the host does) and expands them itself (`Macros.wiz`
+`notStx`/`exStx`), because the expansion is a macro *program* it cannot run yet. The program
+declares `Not`/`Ex` itself, and each equation is `rfl` against the expansion, so the rewrite
+is what is checked. -/
+-- (`¬` and `∃` are **library** notations (`lib/Logic.wiz`), not builtins of the parser: the
+-- host has no rule for those tokens, and this frontend reads the library's rule and template
+-- like any other module's. So the program imports `Logic` and uses its `Not`/`Ex` — a program
+-- that declares its own would collide with the library's, which is what the old version did.)
 def surfaceNotExProgram : String :=
-  "import Prelude\n" ++
-  "axiom False : Prop\n" ++
-  "def Not (P : Prop) : Prop := P → False\n" ++
-  "def Ex {A : Type} (P : A → Prop) : Prop := (R : Prop) → ((a : A) → P a → R) → R\n" ++
-  "def notEq (P : Prop) : ¬ P = (P → False) := rfl\n" ++
-  "def exEq (P : Nat → Prop) : (∃ x : Nat, P x) = Ex (fun (x : Nat) => P x) := rfl\n" ++
-  "def exTwo (P : Nat → Nat → Prop) : (∃ x y : Nat, P x y) =\n" ++
-  "  Ex (fun (x : Nat) => Ex (fun (y : Nat) => P x y)) := rfl\n" ++
-  "def exParen (P : Nat → Prop) : (∃ (x : Nat), P x) = Ex (fun (x : Nat) => P x) := rfl\n" ++
+  "import Logic\n" ++
   "def notIntro (P : Prop) (h : P → False) : ¬ P := h\n" ++
-  "def useNot (P : Prop) (h : ¬ P) : P → False := h\n"
+  "def useNot (P : Prop) (h : ¬ P) : P → False := h\n" ++
+  "def exIntro (P : Nat → Prop) (a : Nat) (p : P a) : (∃ x : Nat, P x) := Ex.intro P a p\n" ++
+  "def exParen (P : Nat → Prop) (a : Nat) (p : P a) : (∃ (x : Nat), P x) := Ex.intro P a p\n" ++
+  "def exTwo (P : Nat → Nat → Prop) (a b : Nat) (p : P a b) : (∃ x y : Nat, P x y) :=\n" ++
+  "  Ex.intro (fun x => ∃ y, P x y) a (Ex.intro (fun y => P a y) b p)\n" ++
+  "def exUse (P : Nat → Prop) (R : Prop) (h : ∃ x : Nat, P x) (k : (a : Nat) → P a → R) : R :=\n" ++
+  "  Ex.elim h k\n"
 
 /-- (E-K) A natural-number type for `Kernel.wiz`'s number literals, written as kernel terms:
 `N` (the description `arg Enum2 [ret, rec ret]`), its constructors, and definitions by
@@ -2405,6 +2485,10 @@ def ekNatDefs : String :=
   "def bltC : Tm := mkC \"N.blt\" (.lam (.lam (.app isZeroC (app2 subC (.app sC (.var 1)) (.var 0))))) (piH nC (piH nC (.enum 2)))\n" ++
   "def divC : Tm := .axiomC \"N.div\" (sortsTy n3n)\n" ++
   "def modC : Tm := .axiomC \"N.mod\" (sortsTy n3n)\n" ++
+  "def npowC : Tm := .axiomC \"N.pow\" (sortsTy n3n)\n" ++
+  "def landC : Tm := .axiomC \"N.land\" (sortsTy n3n)\n" ++
+  "def lorC : Tm := .axiomC \"N.lor\" (sortsTy n3n)\n" ++
+  "def xorC : Tm := .axiomC \"N.xor\" (sortsTy n3n)\n" ++
   "def op (o : NatOp) : Tm := match o with\n" ++
   "  | .nsucc => .natFn o nb sC\n" ++
   "  | .npred => .natFn o nb predC\n" ++
@@ -2415,6 +2499,10 @@ def ekNatDefs : String :=
   "  | .nmod => .natFn o nb modC\n" ++
   "  | .nbeq => .natFn o nb beqC\n" ++
   "  | .nblt => .natFn o nb bltC\n" ++
+  "  | .npow => .natFn o nb npowC\n" ++
+  "  | .nland => .natFn o nb landC\n" ++
+  "  | .nlor => .natFn o nb lorC\n" ++
+  "  | .nxor => .natFn o nb xorC\n" ++
   "def op2 (o : NatOp) (a b : Tm) : Tm := app2 (op o) a b\n" ++
   "def verdict (r : TyRes) : String := match r with\n" ++
   "  | .ok ty _ => show .nil 0 (quote 0 ty)\n" ++
@@ -2483,8 +2571,12 @@ def ekArithCalls : List String :=
      "nf (op2 .nadd (unary 2) (lit 3))",
      "nf (.app (op .nsucc) (unary 1))",
      "nf (.app (op .nadd) (lit 2))",
-     "nf (.ann (.lam (op2 .nsub (.var 0) (lit 3))) n2n)"]
-def ekArithExpected : String := "N\n5\n42\n0\n6\n3\n2\n0\n7\n#0\n#1\n#0\n#1\n10\n0\n18446744073709551616\n18446744073709551615\n121932631137021795226185032733622923332237463801111263526900\n123456789012345678901234567890\n1\n0\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (3, (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n(N.add 2)\nλx0. ((N.sub x0) 3)\n"
+     "nf (.ann (.lam (op2 .nsub (.var 0) (lit 3))) n2n)",
+     "nf (op2 .npow (lit 2) (lit 63))",
+     "nf (op2 .nland (lit 12) (lit 10))",
+     "nf (op2 .nlor (lit 12) (lit 10))",
+     "nf (op2 .nxor (lit 12) (lit 10))"]
+def ekArithExpected : String := "N\n5\n42\n0\n6\n3\n2\n0\n7\n#0\n#1\n#0\n#1\n10\n0\n18446744073709551616\n18446744073709551615\n121932631137021795226185032733622923332237463801111263526900\n123456789012345678901234567890\n1\n0\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (3, (tt, tt)))), (tt, tt))))\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\n(N.add 2)\nλx0. ((N.sub x0) 3)\n9223372036854775808\n8\n14\n6\n"
 
 /-- (E-K) Literals and unary numerals are convertible both ways: the equation, conversion
 (a neutral `Vec n`), and the eliminators looking inside a literal. -/
@@ -2702,7 +2794,7 @@ def selfHostGroup : Group where
         -- constructor, not by a projection: `String` is an `inductive`, and the library module
         -- is silent in the output — the prelude and the library declare the ambient names)
         selfhostCheckFile "import Prelude\nimport Text\n#check Nat.add\ndef three : Nat := Nat.add 1 2\n#reduce Nat.beq three 3\ndef min (m n : Nat) : Nat := if Nat.lt m n then m else n\n#reduce min 2 1\ndef hi : String := \"hi\"\n#reduce String.length (String.append hi \"!\")\ndef firstCode (s : String) : Nat := match s with\n  | .mk cs => match cs with\n    | .cons c _ => Char.code c\n    | .nil => 0\n#reduce Nat.beq (firstCode \"A\") 65\n"
-          "(x0 : Nat) → (x1 : Nat) → Nat\nthree : Nat\ncon((#1, (tt, tt)))\nmin : (x0 : Nat) → (x1 : Nat) → Nat\ncon((#1, (con((#0, (tt, tt))), (tt, tt))))\nhi : String\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nfirstCode : (x0 : String) → Nat\ncon((#1, (tt, tt)))\n" },
+          "(x0 : Nat) → (x1 : Nat) → Nat\nthree : Nat\ncon((#1, (tt, tt)))\nmin : (x0 : Nat) → (x1 : Nat) → Nat\n1\nhi : String\ncon((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nfirstCode : (x0 : String) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "infix operators, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\n#reduce Nat.beq (2 + 3 * 2) 8\ndef pred2 : Nat → Nat\n  | n + 2 => n\n  | _ => 0\n#reduce Nat.beq (pred2 5) 3\n#reduce Nat.beq (10 - 3 - 2) 5\ninfixr:50 \" ⊕ \" => Bool.or\n#reduce .false ⊕ .false ⊕ .true\ndef len3 : Nat := List.length (List.cons 1 .nil ++ List.cons 2 (List.cons 3 .nil))\n#reduce Nat.beq len3 3\n#reduce Nat.le 3 3\n"
           "con((#1, (tt, tt)))\npred2 : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\nlen3 : Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n" },
@@ -2716,7 +2808,7 @@ def selfHostGroup : Group where
           "leaf : Syntax\nkindOf : (x0 : Syntax) → String\ncon((#1, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (tt, tt))))\nargCount : (x0 : Bool) → (x1 : (SyntaxF x0)) → Nat\ncon((#1, (tt, tt)))\nCat : U0\nfind : (x0 : (List Cat)) → (x1 : String) → (Option Cat)\nm : (StrMap Nat)\n" },
     { name := "function fields and catch-alls on mutual types, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Tm where\n  | lit (n : Nat)\n  | app (f : Tm) (a : Tm)\n  | many (ts : Tms)\ninductive Tms where\n  | nil\n  | cons (t : Tm) (ts : Tms)\nend\ndef litOr : Tm → Tm\n  | .lit n => .lit (n + 1)\n  | t => t\n#reduce litOr (.lit 1)\n#reduce litOr (.many .nil)\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\npartial def force : Val → Val\n  | .vlazy v => force (v ())\n  | v => v\ndef unwrap : Val → Val\n  | .vlazy v => v ()\n  | v => v\n#reduce unwrap (Val.vlazy (fun _ => Val.vnat 3))\ndef big (n : Nat) : Nat := Nat.max n 3\n#reduce Nat.beq (big 1) 3\n"
-          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (con((#1, (con((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt)))), (tt, tt)))), (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
+          "Tm : U0\nTms : U0\nlitOr : (x0 : Tm) → Tm\ncon((#0, (2, (refl(Enum2, #0), tt))))\ncon((#2, (con((#3, (refl(Enum2, #1), tt))), (refl(Enum2, #0), tt))))\nVal : U0\nBox : U0\nforce : (x0 : Val) → Val\nunwrap : (x0 : Val) → Val\ncon((#0, (3, (refl(Enum2, #0), tt))))\nbig : (x0 : Nat) → Nat\ncon((#1, (tt, tt)))\n" },
     { name := "recursion through function fields, reordered parameters, big numerals, checked in Wiz", run := fun _ =>
         selfhostCheckFile "import Prelude\nmutual\ninductive Val where\n  | vnat (n : Nat)\n  | vsuc (v : Val)\n  | vlazy (v : Unit → Val)\n  | vbox (b : Box)\ninductive Box where\n  | mk (v : Val)\nend\ndef whnf : Val → Val\n  | .vlazy v => whnf (v ())\n  | v => v\ndef depth : Val → Nat\n  | .vsuc v => depth v + 1\n  | .vlazy v => depth (v ())\n  | _ => 0\n#reduce Nat.beq (depth (whnf (Val.vlazy (fun _ => Val.vlazy (fun _ => Val.vnat 3))))) 0\n#reduce Nat.beq (depth (Val.vsuc (Val.vlazy (fun _ => Val.vsuc (Val.vnat 0))))) 2\ndef apps : Nat → List Nat → Nat\n  | f, .nil => f\n  | f, .cons a rest => apps (f + a) rest\n#reduce Nat.beq (apps 1 (List.cons 2 (List.cons 3 .nil))) 6\ndef big : Nat := 100000\n#check big\ndef bigger : Nat := 1000000000\n#reduce Nat.beq (Nat.sub 1000 999) 1\n"
           "Val : U0\nBox : U0\nwhnf : (x0 : Val) → Val\ndepth : (x0 : Val) → Nat\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\napps : (x0 : Nat) → (x1 : (List Nat)) → Nat\ncon((#1, (tt, tt)))\nbig : Nat\nNat\nbigger : Nat\ncon((#1, (tt, tt)))\n" },
@@ -2734,6 +2826,8 @@ def selfHostGroup : Group where
     { name := "the self-hosted backend compiles and runs a program", run := fun _ =>
         selfhostCompileRun selfhostProgram1
           "6765\n5050\n1989\n2\nyes, ünïcode\n2\n5\n" },
+    { name := "the self-hosted compiler's JavaScript target runs a pure program (Node)", run := fun _ => do
+        if ← jsNodeAvailable then selfhostJsRun selfhostJsProgram "111\n" else skipMissing "no node" },
     -- (erasure audit) a function into `Unit` (`(0 x : D) → … → Unit`) has one inhabitant
     -- up to η, so its value has no runtime content (`erasedFunTy`). The self-hosted
     -- backend's `erasable` lacked that case, so `ghost` survived as a closure and
@@ -2786,6 +2880,44 @@ def selfHostGroup : Group where
           "def f : Nat := 0009223372036854775807\n")
           ("a : Nat\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++
             "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "f : Nat\n") },
+    { name := "a backend flag the chosen target does not implement is refused, not ignored (C6)", run := fun _ => do
+        -- (the one-shot mode: `--target js`/`llvm` used to drop these flags and print a module)
+        let prog := "import IO\ndef main : IO Unit := IO.println \"x\"\n"
+        selfhostCompileFails prog
+          "error: --target js: --rc is not supported (the target has no reference counting; its runtime collects garbage)\n"
+          (flags := #["--target", "js", "--rc"])
+        selfhostCompileFails prog
+          "error: --target llvm: --unbox-structs is not supported (the target does not unbox structure fields)\n"
+          (flags := #["--target", "llvm", "--unbox-structs"])
+        selfhostCompileFails prog
+          "error: --target js: --lib is not supported (the target emits a runnable module, not a library)\n"
+          (flags := #["--target", "js", "--lib"])
+        -- (`--gc` names what the js/llvm runtimes do already: not a refusal; a pure
+        -- program is inside the JavaScript slice, so this prints its module)
+        let pure := "import Prelude\ndef main : Nat := 41 + 1\n"
+        let _ ← selfhostC pure (flags := #["--target", "js", "--gc"])
+        -- (a target the one-shot mode does not have is refused by the driver's parser,
+        -- by name, before any C would be printed: `targetOk` allows c/js/llvm only)
+        selfhostCompileFails prog
+          "unsupported target wasm: the self-hosted backend emits C and LLVM (C5)\n"
+          (flags := #["--target", "wasm"])
+        -- (`build`/`run` write and compile C: `--target js` there was C under a js flag)
+        selfhostBuildFails [("input.wiz", prog)] #["--target", "js"]
+          "error: unsupported target js in `build`/`run`: they write and compile C; the JavaScript module is the one-shot mode's (`wiz --target js`, with input.wiz in the working directory)\n" },
+    { name := "the IR-based C backend (--rc-ir) compiles and runs a program with reference counting (C7)", run := fun _ => do
+        -- (constructors, `case`, `ind`, closures (`adder`/`twice`), a lifted λ, natives;
+        -- the runtime's `rt_finish` exits 4 on a leak, so finishing is a leak check too)
+        let prog := "import IO\n" ++
+          "inductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\n" ++
+          "def sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\n" ++
+          "def twice (f : Nat → Nat) (x : Nat) : Nat := f (f x)\n" ++
+          "def adder (n : Nat) : Nat → Nat := fun x => x + n\n" ++
+          "def main : IO Unit := do\n" ++
+          "  let t := T.node (T.leaf 1) (T.node (T.leaf 2) (T.leaf 3));\n" ++
+          "  IO.println (Nat.toString (sumT t));\n" ++
+          "  IO.println (Nat.toString (twice (adder 20) 2));\n" ++
+          "  IO.println (Nat.toString (List.length (List.cons 1 (List.cons 2 .nil))))\n"
+        selfhostCompileRun prog "6\n42\n2\n" (flags := #["--rc-ir"]) },
     { name := "dead lets without effects are not computed (15e)", run := fun _ =>
         selfhostCompileRun ("import IO\ndef f (n : Nat) : Nat :=\n  let unused := List.cons n (List.cons 2 .nil);\n" ++
           "  let alsoUnused := List.cons unused .nil;\n  n + 1\ndef main : IO Unit := IO.println (Nat.toString (f 41))\n") "42\n" (flags := #["--rc"]) },
@@ -2838,7 +2970,9 @@ def selfHostGroup : Group where
           "def N.toNat {w : Nat} : N w → Nat\n  | .z => 0\n  | .s n => N.toNat n + 1\n#reduce Nat.beq (N.toNat (.s (.s .z) : N 3)) 2\n" ++
           "inductive V (w : Nat) (A : Type) : Nat → Type where\n  | nil : V w A .zero\n")
           ("UIntN : (x0 : Nat) → U0\nProxy : (x0 : U0) → U0\nS : (x0 : Nat) → U0\nS.x : (x0 :0 Nat) → (x1 : (S x0)) → Nat\nN : (x0 : Nat) → U0\n" ++
-          "width : (x0 : Nat) → (x1 : (UIntN x0)) → Nat\nu8 : (UIntN (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ (Nat.succ Nat.zero)))))))))\n" ++
+          -- (the host prints `u8 : UIntN 8` too: `wiz check` of the same program, measured; the
+          -- unary spelling was the pre-numeral-elaboration output)
+          "width : (x0 : Nat) → (x1 : (UIntN x0)) → Nat\nu8 : (UIntN 8)\n" ++
           "con((#1, (tt, tt)))\ncon((#1, (tt, tt)))\nN.toNat : (x0 : Nat) → (x1 : (N x0)) → Nat\ncon((#1, (tt, tt)))\n" ++
           "error: a parameter that no constructor mentions (a phantom parameter) of an indexed family is not supported by the self-hosted frontend\n") },
     { name := "the self-hosted backend: shared projection prefixes, with the collector and with reference counting (15j)", run := fun _ => do
@@ -2943,20 +3077,46 @@ def selfHostGroup : Group where
           let bad := (out.splitOn "\n").filter fun l => l.startsWith "error" || l.startsWith "parse error"
           if bad.isEmpty then
             throw (IO.userError s!"the self-hosted frontend accepts {d}:\n{out}") },
-    { name := "A23: `#erase`, `#ir`, `#run` and `builtin` are host commands the self-hosted frontend does not run (pinned differences)", run := fun _ =>
+    { name := "A23: `#erase`, `#ir` and `#run` are host commands the self-hosted frontend does not run (pinned differences)", run := fun _ =>
         selfhostVerdicts "" [
           ("def f (n : Nat) : Nat := n\n#erase f\n", true, false),
           ("def f (n : Nat) : Nat := n\n#ir f\n", true, false),
-          ("#run 1 + 1\n", true, false),
-          -- (`memo`/`nat` are already registered by `import Prelude`; use `int`, which
-          -- `lib/Int.wiz` registers and this file does not import, so the host accepts it)
-          ("inductive MyInt where\n  | mk\nbuiltin int := MyInt\n", true, false)] },
-    { name := "the self-hosted frontend: #eval and attribute [inline], as in the Lean frontend (21u)", run := fun _ => do
-        selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval Nat.add f f\nattribute [inline] f\ndef g : Nat := f\n"
-          "f : Nat\ncon((#1, (con((#1, (con((#0, (tt, tt))), (tt, tt)))), (tt, tt))))\ng : Nat\n"
-        selfhostAgrees "def f : Nat := 1\naxiom a : Nat\n" [
+          ("#run 1 + 1\n", true, false)] },
+    -- (`builtin` used to be a pinned difference too: the self-hosted frontend now registers
+    -- the type, as the host does. `memo`/`nat` are registered by `import Prelude`; `int` is
+    -- registered by `lib/Int.wiz`, which this program does not import, so the host accepts
+    -- the registration here and so must the self-hosted frontend.)
+    { name := "`builtin` registers a type the self-hosted frontend can use as well (it was a pinned difference)", run := fun _ =>
+        selfhostVerdicts "" [
+          ("inductive MyInt where\n  | mk\nbuiltin int := MyInt\n", true, true)] },
+    { name := "the self-hosted frontend: #eval prints through Repr, #term the kernel term, as in the Lean frontend (21u)", run := fun _ => do
+        -- (`#eval` at `Nat` prints `2` (the `Repr Nat` instance), a computed `String` its
+        -- text, and the kernel term is `#term`'s (`con(…)` tree); a type with no instance
+        -- is refused, never printed as a term. Source numerals are kernel literals here,
+        -- so a `Nat` term reads back as its digits; a constructor value shows the tree.)
+        selfhostCheckFile ("import Prelude\nimport Text\n" ++
+          "instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+          "instance : Repr String := Repr.mk (fun s _ => s)\n" ++
+          "def f : Nat := 1\n#eval Nat.add f f\n#eval String.append \"a\" \"b\"\n" ++
+          "#term Bool.true\nattribute [inline] f\ndef g : Nat := f\n")
+          ("instReprNat : (Repr.{0} Nat)\ninstReprString : (Repr.{0} String)\nf : Nat\n2\nab\n" ++
+           "con((#1, (tt, tt)))\ng : Nat\n")
+        -- (no `Repr` class at all, and a class with no instance for the type: both are
+        -- the instance search's wording, naming the term's type. The checker's own output
+        -- strips positions; the compiler's `check` below pins the term's position.)
+        selfhostCheckFile "import Prelude\ndef f : Nat := 1\n#eval f\n"
+          "f : Nat\nerror: failed to synthesize an instance of (Repr Nat)\n"
+        selfhostCheckFile "import Prelude\nimport Text\n#eval (List.cons 1 List.nil)\n"
+          "error: failed to synthesize an instance of (Repr (List Nat))\n"
+        selfhostCheckFails "import Prelude\ndef f : Nat := 1\n#eval f\n"
+          "input.wiz:3:7: error: failed to synthesize an instance of (Repr Nat)\n"
+        -- the Lean frontend refuses too (21u): the readback fallback is gone, and the
+        -- refusal names the term's type
+        failsLib "import Prelude\ndef f : Nat := 1\n#eval f" "failed to synthesize an instance of (Repr Nat)"
+        selfhostAgrees ("import Text\ninstance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)\n" ++
+          "def f : Nat := 1\naxiom a : Nat\n") [
           ("attribute [inline] f\n", true), ("attribute [inline] a\n", false), ("attribute [inline] nope\n", false),
-          ("#eval Nat.add f f\n", true), ("#eval nope\n", false)] },
+          ("#eval Nat.add f f\n", true), ("#term Nat.add f f\n", true), ("#eval nope\n", false)] },
     { name := "the self-hosted frontend: export and link_lib are checked as in the Lean frontend (21o)", run := fun _ =>
         selfhostAgrees exportHeader exportDecls },
     { name := "export, link_c and link_lib: the Lean and the self-hosted compilers agree (21o)", run := fun _ => do
@@ -3161,13 +3321,13 @@ def selfHostGroup : Group where
               "def g (x : Nat) : Tagged .true := Tagged.mk (Nat.succ x)\n", true),
            ("def bad : Tagged .false := Tagged.mk 3\n", false)] },
     { name := "the self-hosted frontend: literal patterns at other types, hex and binary numerals, as in the Lean frontend (13q)", run := fun _ =>
-        selfhostSameNats (litHeader ++ litProgram) litCases },
+        selfhostSameNats (litHeader ++ litProgram) litCases (hostHeader := some (litHeaderHost ++ litProgram)) },
     { name := "the self-hosted frontend: literal pattern verdicts, as in the Lean frontend (13q)", run := fun _ =>
         selfhostAgrees litHeader litDecls },
     { name := "the self-hosted frontend: `x :: xs` is List.cons, as in the Lean frontend (13k)", run := fun _ => do
         let header := "def len : List Nat → Nat\n  | .nil => 0\n  | x :: xs => Nat.succ (len xs)\n"
         selfhostAgrees header [
-          ("def ys : List Nat := 1 :: 2 :: List.nil\n#eval len ys\n", true),
+          ("def ys : List Nat := 1 :: 2 :: List.nil\n#reduce Nat.beq (len ys) 3\n", true),
           ("def bad : List Nat := 1 :: 2\n", false)]
         selfhostSameNats header [("len (1 :: 2 :: List.cons 3 List.nil)", 3)] },
     { name := "the self-hosted frontend: structure update, plain and nested, as in the Lean frontend (13i, 13p)", run := fun _ =>
@@ -3176,7 +3336,9 @@ def selfHostGroup : Group where
         selfhostAgrees updHeader updDecls },
     { name := "the self-hosted frontend checks itself (Lex, Parse, Kernel, CParse, CGlue and Frontend.wiz)", run := fun _ => do
         let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let src := "\n".intercalate srcs
+        -- the build injects this before the sources (`Selfhost.checkerSource`); without it
+        -- `Modules.wiz`'s `modLibFallbacks` has an unknown identifier
+        let src := "def defaultLibRoot : String := \"lib\"\n" ++ "\n".intercalate srcs
         let body := "\n".intercalate ((src.splitOn "\n").filter (!·.startsWith "import"))
         -- every declaration is reported, none with an error
         let decls := (src.splitOn "\n").filter fun l =>
@@ -3363,7 +3525,7 @@ def selfHostGroup : Group where
         unless k1 == k1' do throw (IO.userError s!"the key is not stable: {k1} / {k1'}")
         if k1 == k2 then throw (IO.userError s!"the key ignores an imported module's text: {k1}")
         unless k1 == k3 do throw (IO.userError s!"the key depends on a module outside the graph: {k1} / {k3}") },
-    { name := "modules: IO, Std and Sys load the embedded Prelude once", run := fun _ =>
+    { name := "modules: IO, Std and Sys load the library prelude once", run := fun _ =>
         selfhostCheckModules
           [("B.wiz", "import IO\nimport Std\ndef y : Nat := 1\n"),
            ("input.wiz", "import Prelude\nimport IO\nimport Std\nimport Sys\nimport B\ndef x : Nat := y\n")]
@@ -3401,7 +3563,7 @@ def selfHostGroup : Group where
         selfhostAgreesHost surfaceLetUnitProgram },
     { name := "A17: `⟨…⟩` terms and patterns (a structure, a one-constructor data type, a pair, nested, `let ⟨a, b⟩`) agree with the host", run := fun _ =>
         selfhostSameNats surfaceAnonHeader surfaceAnonCases },
-    { name := "A17: `¬` and `∃` elaborate in the self-hosted frontend (the builtin rules over `Not`/`Ex`)", run := fun _ => do
+    { name := "A17: `¬` and `∃` are `lib/Logic.wiz`'s notations, and elaborate in the self-hosted frontend", run := fun _ => do
         let some out ← selfhostOutput surfaceNotExProgram | return
         let bad := (out.splitOn "\n").filter fun l => l.startsWith "error" || l.startsWith "parse error"
         unless bad.isEmpty do
@@ -3448,6 +3610,12 @@ def selfHostGroup : Group where
            ("def bad (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => (bad n).tail\n", false),
            ("def bad : Nat := cocon (0, ())\n", false),
            ("def good (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => good (n + 1)\n", true)] },
+    { name := "A20: a left-recursive syntax category parses in both frontends (seed-growing)", run := fun _ =>
+        selfhostAgrees
+          ("declare_syntax_cat lrec\nsyntax num : lrec\nsyntax lrec? \"+\" num : lrec\n" ++
+           "syntax:lead (name := goL) \"go \" lrec : term\n" ++
+           "macro_rules\n  | `(term| go $x) => `(term| 0)\n")
+          [("def chain : Nat := go 1 + 2 + 3 + 4\n", true)] },
     { name := "A19: surface sizes (∞, ↑, Size<, `T^s`) are accepted and printed by the self-hosted frontend", run := fun _ =>
         -- (the source is the host's surface: `T^s` has no space before `^` (with one it
         -- parses as `HPow`'s exponent, and `∞` is not a `Nat`), and a `coinductive`'s
@@ -3512,10 +3680,6 @@ def selfHostGroup : Group where
         -- (the checker's pinned output is the test above; the compiler reports the same
         -- error, and writes no C)
         selfhostModuleCompileFails files [phrase] },
-    { name := "the one-shot path (checkFile) is one module, input (21n)", run := fun _ =>
-        selfhostCheckModules
-          [("input.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef use : Nat := secret\n#check use\n")]
-          "secret : Nat\nuse : Nat\nNat\n" (args := #["--oneshot"]) },
     { name := "the self-hosted backend: private declarations compile and run (21n)", run := fun _ =>
         selfhostCompileRun ("import Prelude\nimport IO\n" ++
           "private def secret : Nat := 40\n" ++
@@ -3556,13 +3720,17 @@ def selfHostGroup : Group where
           ("class Two (A : Type) where\n  one : A\n  two : A\ninstance instTwoNat : Two Nat := Two.mk 1 2 3\n", false),
           ("def Nat.f (n : Nat) : Nat := n\ninstance instNat : Nat.f := instNat\n", false),
           ("class Default (A : Type) where\n  d : A\ndef get {A : Type} [Default A] : A := Default.d\ndef bad : Bool := get\n", false)] },
-    { name := "type class verdicts pinned against the Lean frontend (A10: duplicate instances, outParam)", run := fun _ =>
+    { name := "type class verdicts pinned against the Lean frontend (A10: duplicate instances)", run := fun _ =>
         selfhostVerdicts "" [
           -- (both instances are ordinary candidates in Lean; the self-hosted frontend
           -- rejects two with definitionally equal types, since it has no priorities)
-          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, false),
-          -- (an output parameter rewrites a class parameter's type; not implemented here)
-          ("class MyAdd (A B : Type) (C : outParam Type) where\n  add : A → B → C\ninstance instMyAdd : MyAdd Nat Nat Nat := MyAdd.mk Nat.add\ndef three : Nat := MyAdd.add 1 2\n", true, false)] },
+          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, false)] },
+    -- (`outParam` used to be a pinned difference too: an output parameter rewrites a class
+    -- parameter's type, and the self-hosted frontend now does it — the program below checks
+    -- `MyAdd.add 1 2` at `Nat`.)
+    { name := "`outParam` rewrites a class parameter in the self-hosted frontend too (it was a pinned difference)", run := fun _ =>
+        selfhostVerdicts "" [
+          ("class MyAdd (A B : Type) (C : outParam Type) where\n  add : A → B → C\ninstance instMyAdd : MyAdd Nat Nat Nat := MyAdd.mk Nat.add\ndef three : Nat := MyAdd.add 1 2\n", true, true)] },
     { name := "the self-hosted frontend: `++` is `Append` on String and List, as in the Lean frontend (String ++)", run := fun _ => do
         selfhostAgrees appendHeader [
           ("def s : String := \"a\" ++ \"b\"\n", true),
@@ -3689,12 +3857,15 @@ def selfHostGroup : Group where
     -- `Type (max u v)`, so the description lifts them (Q4); a `structure` at a level
     -- parameter (the `Box.{u}` shape) and a `Box.{1}` instance
     { name := "U2b: a structure at a level parameter, and an inductive whose fields are at different levels (U2/A15)", run := fun _ =>
-        selfhostCheckFile ("import Prelude\nimport Text\n" ++ u2bDecls ++
+        -- (the program declares its own `Repr`/`Inhabited`, so it cannot import `Text`, which
+        -- declares both; the two string checks match `String.mk` and `List.length` — the
+        -- definition of `String.length` (`lib/Text.wiz`) — instead of importing it)
+        selfhostCheckFile ("import Prelude\n" ++ u2bDecls ++
           "def boxOfType : Box.{1} (Type 0) := Box.mk Nat\n" ++
           "#check Box\n#check Duo\n#check unbox\n#check duoSnd\n#check boxOfType\n" ++
           "#reduce Nat.beq (unbox boxVal) 7\n" ++
-          "#reduce Nat.beq (String.length (duoSnd duoVal)) 2\n" ++
-          "#reduce Nat.beq (String.length (duoSnd (Duo.mk 1 \"abc\"))) 3\n" ++
+          "#reduce (match duoSnd duoVal with | .mk cs => Nat.beq (List.length cs) 2)\n" ++
+          "#reduce (match duoSnd (Duo.mk 1 \"abc\") with | .mk cs => Nat.beq (List.length cs) 3)\n" ++
           "#reduce Nat.beq duoBUp 5\n")
           "Box : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nBox.val : (x0 :0 Sort((u)+1)) → (x1 : (Box.{u} x0)) → x0\nDuo : (x0 : Sort((u)+1)) → (x1 : Sort((v)+1)) → Sort((max(u, v))+1)\nunbox : (x0 :0 Sort((u)+1)) → (x1 : (Box.{u} x0)) → x0\nduoSnd : (x0 :0 Sort((u)+1)) → (x1 :0 Sort((v)+1)) → (x2 : ((Duo.{u, v} x0) x1)) → x1\nduoUp : ((Duo.{1, 0} U0) Nat)\nduoBUp : Nat\nRepr : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nRepr.repr : (x0 :0 Sort((u)+1)) → (x1 : (Repr.{u} x0)) → (x2 : x0) → Nat\ninstReprNat : (Repr.{0} Nat)\ninstReprType : (Repr.{1} U0)\ntypeRepr : Nat\nsumRepr : (x0 :0 U0) → (x1 : (Repr.{0} x0)) → (x2 : (List x0)) → Nat\ninstReprList : (x0 :0 U0) → (x1 : (Repr.{0} x0)) → (Repr.{max(0, 0)} (List x0))\nInhabited : (x0 : Sort((u)+1)) → Sort((max(0, u))+1)\nInhabited.default : (x0 :0 Sort((u)+1)) → (x1 : (Inhabited.{u} x0)) → x0\ninstInhabitedNat : (Inhabited.{0} Nat)\ninstInhabitedOption : (x0 :0 U0) → (x1 : (Inhabited.{0} x0)) → (Inhabited.{max(0, 0)} (Option x0))\ninstInhabitedList : (x0 :0 U0) → (x1 : (Inhabited.{0} x0)) → (Inhabited.{max(0, 0)} (List x0))\nduoVal : ((Duo.{0, 0} Nat) String)\nboxVal : (Box.{0} Nat)\noptDefault : Nat\nlistDefault : Nat\nboxOfType : (Box.{1} U0)\n(x0 : Sort((?u0)+1)) → Sort((max(0, ?u0))+1)\n(x0 : Sort((?u0)+1)) → (x1 : Sort((?u1)+1)) → Sort((max(?u0, ?u1))+1)\n(x0 :0 Sort((?u0)+1)) → (x1 : (Box.{?u0} x0)) → x0\n(x0 :0 Sort((?u0)+1)) → (x1 :0 Sort((?u1)+1)) → (x2 : ((Duo.{?u0, ?u1} x0) x1)) → x1\n(Box.{1} U0)\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\ncon((#1, (tt, tt)))\n" },
     -- (U2b) a polymorphic class and generic instances: `Repr (List A)` from `[Repr A]`,
@@ -3932,8 +4103,12 @@ def selfHostGroup : Group where
     -- unary Nat until `ulimit -v` failed the allocation (exit 3) or the 1 GiB evaluator
     -- stack overflowed (SIGSEGV, exit 139). The per-command step budget stops it with a
     -- diagnostic; the module is the smallest one that reaches it.
-    { name := "a kernel reduction needing billions of unary Nat steps is stopped by the step budget, not by an out-of-memory (lib/BitVecAdd.wiz)", run := fun _ =>
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 32 = 4294967296 := rfl\n"
+    -- (E-K) the witness is a *library* recursion over a literal that is not a registered
+    -- operation (`Nat.subFrom`, 300k successors > the 200000-step declaration budget, and
+    -- the result is 0 so nothing is allocated): `Nat.pow` is a registered operation now and
+    -- computes natively, so the old witness was accepted (measured: `got 0`).
+    { name := "a kernel reduction over more successors than the declaration budget is stopped by the step budget, not by an out-of-memory (a library recursion, lib/BitVecAdd.wiz)", run := fun _ =>
+        selfhostCheckFails "import Prelude\ndef t : Nat.subFrom 300000 0 = 0 := rfl\n"
           "input.wiz:2:1: error: the kernel evaluation hit its 200000-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here\n" },
     -- (C14) `native_refl` behind `--trust-native` (the host's stage 27a): the decision is
     -- recorded as the axiom `X.native✝`, never as a kernel-checked `refl`, and the
@@ -3974,19 +4149,19 @@ def selfHostGroup : Group where
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekArithCalls
         ioRun prog ekArithExpected (split := 8)
-        selfhostCompileRun prog ekArithExpected (opt := "-O0") },
+        selfhostCompileRun prog ekArithExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: a literal and its unary numeral are convertible both ways (the equation, conversion, ind looking inside a literal)", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekConvCalls
         ioRun prog ekConvExpected (split := 8)
-        selfhostCompileRun prog ekConvExpected (opt := "-O0") },
+        selfhostCompileRun prog ekConvExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: different numbers, a literal at another type and ill-typed registrations are rejected", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekRejectCalls
         ioRun prog ekRejectExpected (split := 8)
-        selfhostCompileRun prog ekRejectExpected (opt := "-O0") },
+        selfhostCompileRun prog ekRejectExpected (flags := #["--rc"]) (opt := "-O0") },
 
     -- (B13) parity with the host's `vNatOp` rules (`kernel-lazy-let.md` §8.1, §8.4,
     -- §9.3): a big literal is exact; an operation on a definition's glued value stays
@@ -3996,7 +4171,7 @@ def selfHostGroup : Group where
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekLazyCalls
         ioRun prog ekLazyExpected (split := 8)
-        selfhostCompileRun prog ekLazyExpected (opt := "-O0") },
+        selfhostCompileRun prog ekLazyExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: 77 * 130 + 3 = 10013 by literals is at least 10 times faster than by unary numerals", run := fun _ => do
         let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
@@ -4009,7 +4184,7 @@ def selfHostGroup : Group where
         -- budget, and the ratio above is the host build's claim anyway)
         selfhostCompileRun (kernel ++ "\n" ++ ekNatDefs ++ ekTimingDefs ++ ekMain ["prfOk litWork"])
           "True\n" (opt := "-O0") },
-    { name := "(B13) source numerals still elaborate as successor trees, not `nlit`/`natFn` (the kernel literal rules are covered separately)", run := fun _ =>
+    { name := "(B13) a source numeral elaborates as the kernel's `nlit` (E-K) and prints as the host prints it", run := fun _ =>
         selfhostCheckFile numeralSourceProgram numeralSourceExpected },
     { name := "the lexer in Wiz agrees with the Lean lexer", run := fun _ => do
         let lexSrc ← IO.FS.readFile "selfhost/Lex.wiz"
@@ -4512,7 +4687,7 @@ def selfHostGroup : Group where
     { name := "Backend.wiz erases the value of a let at 0, and keeps it at 1 and ω", run := fun _ => do
         -- the backend test does not need the CLI driver (which expects the generated
         -- parser tables and toolchain constants): checker + Backend only
-        let src ← (Selfhost.frontendFiles ++ ["selfhost/Backend.wiz"]).mapM (fun (f : String) => IO.FS.readFile f)
+        let src ← (Selfhost.frontendFiles ++ Selfhost.backendFiles).mapM (fun (f : String) => IO.FS.readFile f)
         let show1 (q : String) := s!"(match eraseCheck .nil empty (.letq {q} (.enum 2) (.tag 2 0) (.tag 2 1)) (.venum 2) with\n    | .ok e => showE e\n    | .err m => String.append \"error: \" m)"
         let prog := "import IO\nimport Std\n" ++ "\n".intercalate (src.map Selfhost.strip) ++ "\n" ++
           s!"def main : IO Unit := do\n  IO.println {show1 ".qz"};\n  IO.println {show1 ".qo"};\n  IO.println {show1 ".qw"}\n"
@@ -4560,15 +4735,107 @@ def selfHostGroup : Group where
     -- Then the recovery path: add/mul and 2^62/2^63 leave the equation stuck on a value
     -- the evaluator stopped on, whose unary constructors made the old error printer
     -- quadratic (a hang past 30 s and a SIGSEGV, exit 139).
-    { name := "(F43) the budget is armed before the command and its recovery path returns the positioned error for add/mul and 2^62/2^63 (no hang, no SIGSEGV)", run := fun _ => do
-        let budget := "input.wiz:2:1: error: the kernel evaluation hit its 200000-step budget: this kernel computes Nat one successor at a time, so a large numeral operation (for example Nat.pow 2 32) cannot be decided here\n"
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 63 = 0 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.add 1000000 1000000 = 2000000 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.mul 1000000 1000000 = 1000000000000 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.pow 2 62 = 4611686018427387904 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.add 4611686018427387904 4611686018427387904 = Nat.pow 2 63 := rfl\n" budget 15
-        selfhostCheckFails "import Prelude\ndef t : Nat.mul 4611686018427387904 2 = Nat.pow 2 63 := rfl\n" budget 15 },
+    -- (F43, E-K) These are the reductions that needed the 200000-step budget before the
+    -- numeral registration: `Nat.pow`/`add`/`mul` are `natFn` operations now, so they
+    -- compute natively and the verdicts are the host's (`rfl` refutes only the first).
+    -- The budget's *own* coverage is the step-budget case above; this case no longer tries
+    -- to force a unary reduction through a registered operation (it cannot: registration
+    -- makes it native), and a hang here would still fail the case's 3600 s limit.
+    { name := "(F43) big `Nat.add`/`mul`/`pow` are decided natively (E-K) and agree with the host; the equations that needed the step budget before", run := fun _ =>
+        selfhostAgrees "import Prelude\n" [
+          ("def t : Nat.pow 2 63 = 0 := rfl", false),
+          ("def t : Nat.add 1000000 1000000 = 2000000 := rfl", true),
+          ("def t : Nat.mul 1000000 1000000 = 1000000000000 := rfl", true),
+          ("def t : Nat.pow 2 62 = 4611686018427387904 := rfl", true),
+          ("def t : Nat.add 4611686018427387904 4611686018427387904 = Nat.pow 2 63 := rfl", true),
+          ("def t : Nat.mul 4611686018427387904 2 = Nat.pow 2 63 := rfl", true)] },
 
+    -- (A17) a result type whose class argument only the instance search fixes: the
+    -- equations form must run `finishElab` before the type's `zonk` (the clauses start
+    -- from an empty `ES`).
+    { name := "A17: an instance problem in the equations form's result type (HAdd) is solved before the clauses", run := fun _ =>
+        selfhostAgrees "" [
+          ("def hAddEq : (n : Nat) → n + 0 = n + 0\n  | .zero => rfl\n  | .succ n => rfl\n", true)] },
+
+    -- (trace.elab) the selfhost prints the tactic's message and an elaboration trace, the
+    -- same way the host does; the trace buffer rides the ES into the command's output
+    { name := "trace/trace.elab: the selfhost prints the tactic message and elaboration traces", run := fun _ => do
+        let src := "import Prelude\ndef f : Nat := by\n  trace \"hello\"\n  exact 1\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          check ((out.splitOn "hello").length > 1) "the tactic `trace` printed nothing"
+        let src2 := "set_option trace.elab true\ndef g {A : Type} (x : A) : A := x\n"
+        match ← selfhostOutput src2 with
+        | none => pure ()
+        | some out =>
+          check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" },
+
+    -- (A2) a user deriver that emits a real instance command: the deriver builds the
+    -- same `command.instance` tree `Macros.wiz`'s `instanceStx` builds, and the runner
+    -- elaborates it (`instance : MyC T where default := T.mk`).
+    { name := "(A2) a user deriver emitting an instance is elaborated", run := fun _ =>
+        selfhostAgrees "" [
+          ("def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
+           "  let ty := Syntax.mkApp (Syntax.mkVar \"MyC\") [Syntax.mkVar n];\n" ++
+           "  let fld := Syntax.mkNode \"instance.field\" [.ident \"default\", .atom \":=\", Syntax.mkVar \"T.mk\"];\n" ++
+           "  MacroM.pure [Syntax.mkNode \"command.instance\" [\n" ++
+           "    .atom \"instance\", Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [],\n" ++
+           "    .atom \":\", ty, .atom \"where\", Syntax.mkNode \"null\" [fld]]]\n" ++
+           "class MyC (A : Type) where\n  default : A\n" ++
+           "inductive T where\n  | mk\n" ++
+           "attribute [deriver MyC] myDeriver\n" ++
+           "deriving instance MyC for T\n", true)] },
+
+    -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
+    -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
+    -- PINNED: `lib/Int.wiz` still fails at `Int.mul` (`m * .succ n`, the dot-operand
+    -- drain bug); the scrutinee fix got it past `Int.subNatNat`. Green while the gap is
+    -- open, red when the selfhost accepts Int (then unpin and assert acceptance).
+    { name := "PINNED: the selfhost cannot yet check lib/Int.wiz", run := fun _ => do
+        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          unless (out.splitOn "module Int has errors").length > 1 do
+            throw (IO.userError s!"the selfhost accepted lib/Int.wiz: unpin and assert acceptance\n{out}") },
+
+    { name := "the self-hosted frontend: a match on the result of + or -", run := fun _ => do
+        let src := "import Prelude\ndef f (m n : Nat) : Nat := match n - m with\n  | .zero => 0\n  | .succ k => k\n" ++
+          "def g (m n : Nat) : Nat := match n + m with\n  | .zero => 0\n  | .succ k => k\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
+
+    -- PINNED: a dot constructor as an operator operand (`m * .succ n`) still fails in
+    -- the drain; the control (`let k := m + n; k + n`, an open-input deferral) must stay
+    -- accepted. Green while the gap is open, red when the dot is accepted (then unpin).
+    { name := "PINNED: a dot constructor as an operator operand", run := fun _ => do
+        let dot := "import Prelude\ndef f (m n : Nat) : Nat := m * .succ n\n"
+        match ← selfhostOutput dot with
+        | none => pure ()
+        | some out =>
+          unless (out.splitOn "could not elaborate a constructor argument").length > 1 do
+            throw (IO.userError s!"the dot operand is accepted: unpin it\n{out}")
+        let ctl := "import Prelude\ndef c (m n : Nat) : Nat := let k := m + n; k + n\n"
+        match ← selfhostOutput ctl with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the control is rejected: {es}") },
+
+    -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
+    -- no commands must be accepted (the evaluator applies it to the type name and runs
+    -- the request tree). Non-empty command lists are the next slice (A3).
+    { name := "a user deriver returning no commands is accepted (elaboration-time Wiz)", run := fun _ =>
+        selfhostAgrees "" [
+          ("def myDeriver (n : String) : MacroM (List Syntax) := MacroM.pure .nil\n" ++
+           "class MyC (A : Type) where\n  default : A\n" ++
+           "inductive T where\n  | mk\n" ++
+           "attribute [deriver MyC] myDeriver\n" ++
+           "deriving instance MyC for T\n", true)] },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
@@ -4833,11 +5100,20 @@ def selfHostHostGroup : Group where
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
         -- when `Wiz/Parser/*` changes)
+        let b ← IO.FS.readFile "selfhost/Builtin.wiz"
+        unless b == Selfhost.builtinFile do
+          throw (IO.userError s!"selfhost/Builtin.wiz is stale: run `lake build genSelfhostTables` and commit it (file {b.length} bytes; it is the built-in grammar `Tac.getType` parses a printed term back with)")
+        let prot ← IO.FS.readFile "selfhost/Protected.wiz"
+        unless prot == Selfhost.protectedFile do
+          throw (IO.userError s!"selfhost/Protected.wiz is stale: run `lake build genSelfhostTables` and commit it ({prot.length} bytes)")
+        let rt ← IO.FS.readFile "selfhost/Runtime.wiz"
+        unless rt == (← Selfhost.runtimeFile) do
+          throw (IO.userError "selfhost/Runtime.wiz is stale: run `lake build genSelfhostTables` and commit it (it is web/wiz-js-runtime.mjs)")
         let nat ← IO.FS.readFile "selfhost/Natives.wiz"
         unless nat == (← Selfhost.nativesFile) do
-          throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE table)")
+          throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE list)")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
-        unless file == Selfhost.tablesFile do
+        unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
     { name := "both kernels compare propositions by equivalence (and agree on it below)", run := fun _ => do
         -- the domains' equation is an equivalence, not `False`

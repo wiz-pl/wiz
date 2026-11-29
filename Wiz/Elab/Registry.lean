@@ -125,6 +125,8 @@ inductive OptAction where
   | none
   | ppNotation
   | ppAll
+  /-- `trace.elab`: set `Globals.traceElab` -/
+  | elabTrace
   deriving Repr, BEq, Inhabited
 
 structure OptDecl where
@@ -147,6 +149,7 @@ def OptDecl.validate (d : OptDecl) (v : OptValue) : Except String Unit :=
 /-- The built-in options, latest first. -/
 def builtinOptions : List OptDecl :=
   [ { name := "pp.notation", kind := .boolean, default := .bool true, action := .ppNotation }
-  , { name := "pp.all", kind := .boolean, default := .bool false, action := .ppAll } ]
+  , { name := "pp.all", kind := .boolean, default := .bool false, action := .ppAll }
+  , { name := "trace.elab", kind := .boolean, default := .bool false, action := .elabTrace } ]
 
 end Wiz

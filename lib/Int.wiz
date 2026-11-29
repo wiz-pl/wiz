@@ -1,4 +1,5 @@
 import Prelude
+import Text
 /-!
 # Int
 
@@ -16,7 +17,7 @@ Main definitions: the type `Int`, its arithmetic (`Int.add`, `Int.mul`, `Int.div
 import Int
 
 def ex : (-3 : Int) * 4 + 2 = -10 := rfl   -- the kernel computes it
-#eval Int.div (-7) 2   -- -3
+#term Int.div (-7) 2   -- -3
 ```
 -/
 /-- An integer: `ofNat n` is `n`, `negSucc n` is `-(n + 1)`. Every integer has exactly
@@ -27,6 +28,11 @@ inductive Int where
   /-- `-(n + 1)` -/
   | negSucc (n : Nat)
 builtin int := Int
+/-- Integers print as numerals: `#eval (-5 : Int)` is `-5`, not `.negSucc 4` (the
+`builtin int` printer's form, so the `Repr` output and the readback agree). -/
+instance : Repr Int := Repr.mk (fun i _ => match i with
+  | .ofNat n => Nat.repr n
+  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n)))
 
 /-- `-n` for a natural number `n`: `Int.negOfNat 3 = -3`, `Int.negOfNat 0 = 0`. -/
 def Int.negOfNat : Nat → Int

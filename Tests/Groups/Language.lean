@@ -84,7 +84,7 @@ def languageGroup : Group where
   parallel := true
   cases := [
     { name := "string escapes: \\r, \\t, \\0, \\\\, \\\", \\', \\xHH, \\u{H}; a bad one is reported where it is", run := fun _ => do
-        okLib "import Prelude\n#eval \"a\\rb\\t\\0\\'\\x41\\u{3bb}\\\\\\\"\"" ["\"a\\x0db\\t\\x00'Aλ\\\\\\\"\""]
+        okLib "import Prelude\n#term \"a\\rb\\t\\0\\'\\x41\\u{3bb}\\\\\\\"\"" ["\"a\\x0db\\t\\x00'Aλ\\\\\\\"\""]
         failsLib "import Prelude\ndef s : String := \"ab\\qc\"" "2:22: error: unknown escape sequence \\q"
         failsLib "import Prelude\ndef s : String := \"ab\\x4\"" "2:22: error: the escape \\x needs two hexadecimal digits"
         failsLib "import Prelude\ndef s : String := \"\\u{110000}\"" "2:20: error: the escape \\u{H} is not a Unicode scalar value"
@@ -93,7 +93,7 @@ def languageGroup : Group where
         failsLib "import Prelude\ndef s : String := \"abc" "2:19: error: unterminated string literal" },
     { name := "named arguments: a constructor's parameters and fields (13a)", run := fun _ => do
         let p := "import Prelude\ninductive P where\n  | mk (x : Nat) (y : Nat)\n"
-        okLib (p ++ "def a : P := P.mk (y := 2) (x := 1)\ndef getX : P → Nat\n  | .mk x _ => x\n#eval getX a") ["1"]
+        okLib (p ++ "def a : P := P.mk (y := 2) (x := 1)\ndef getX : P → Nat\n  | .mk x _ => x\n#term getX a") ["1"]
         failsLib (p ++ "def b : P := P.mk (x := 1)") "type mismatch"
         failsLib (p ++ "def c : P := P.mk (z := 1)") "no parameter named 'z'"
         failsLib (p ++ "def d : P := P.mk (x := 1) (x := 2)") "already given" },
@@ -192,11 +192,11 @@ def languageGroup : Group where
         failsLib (r1Header ++ "def use0 {A : Type} (1 p : A × Tok) : A × (A × Tok) := let 0 a : A := p.1; (a, p)") "variable a declared with quantity 0"
         failsLib (r1Header ++ "def use00 {A : Type} (1 p : A × Tok) : A × (A × Tok) := let 0 (a, t) := p; (a, p)") "variable a declared with quantity 0"
         failsLib (r1Header ++ "def run0 {A : Type} (0 p : A × Tok) : A := p.1") "a projection needs an unrestricted pair" },
-    { name := "... a 0 position is never evaluated: #eval of a let at 0, a 0 field, a split at 0, a 0 argument", run := fun _ =>
+    { name := "... a 0 position is never evaluated: #term of a let at 0, a 0 field, a split at 0, a 0 argument", run := fun _ =>
         okLib ("import Prelude\npartial def loop (u : Unit) : Nat × Nat := loop u\n" ++
           "def a : Nat := let 0 x : Nat := (loop ()).1; 1\ndef b : (0 x : Nat) × Nat := ((loop ()).1, 2)\n" ++
           "def c : Nat := let 0 (x, y) := loop (); 3\ndef d (f : (0 x : Nat) → Nat) : Nat := f (loop ()).1\n" ++
-          "#eval a\n#eval b.2\n#eval c\n#eval d (fun _ => 4)") ["1", "2", "3", "4"] },
+          "#term a\n#term b.2\n#term c\n#term d (fun _ => 4)") ["1", "2", "3", "4"] },
     { name := "... a structure can't be held at quantity 1 yet: no field access, no match, no nested split (R1)", run := fun _ => do
         let guard := r1Header ++ "structure Guard where\n  n : Nat\n  tok : Tok\n"
         okLib (guard ++ "def readω (g : Guard) : Nat × Tok := (g.n, g.tok)\ndef pass (1 g : Guard) : Guard := g")
@@ -219,7 +219,7 @@ def languageGroup : Group where
           "variable t declared with quantity 1 but used ω"
         okLib (box ++ "def dupω (b : Box) : Tok × Tok := ind (fun _ _ => Tok × Tok) (fun i xs ih => (xs.1, xs.1)) b") },
     { name := "a 0 position is never evaluated: a constructor field at 0, a 0 field of a structure (#eval)", run := fun _ =>
-        okLib ("import Prelude\n" ++ zeroFieldDecls ++ "#eval e1\n#eval e2\n#eval e3\n#eval e4") ["7", "8", "9", "2"] },
+        okLib ("import Prelude\n" ++ zeroFieldDecls ++ "#term e1\n#term e2\n#term e3\n#term e4") ["7", "8", "9", "2"] },
     { name := "castRefl: a propositional regularity axiom in the Prelude; it doesn't compute (D1)", run := fun _ =>
         okLib ("import Prelude\ndef r (A : Type) (e : A = A) (a : A) : (cast e a : A) = a := castRefl e a\n" ++
           "#reduce fun (A : Type) (e : A = A) (a : A) => castRefl e a")
@@ -235,7 +235,7 @@ def languageGroup : Group where
         okLib ("import Prelude\ndef addE (w : Nat) : List Nat → List Nat\n  | .nil => .cons w .nil\n" ++
           "  | .cons x xs => .cons x (addE w xs)\ndef app2 : Nat → List Nat → List Nat → List Nat\n" ++
           "  | k, .nil, ys => ys\n  | k, .cons x xs, ys => .cons (Nat.add x k) (app2 k xs ys)\n" ++
-          "#eval addE 9 (.cons 1 .nil)\n#eval app2 10 (.cons 1 .nil) (.cons 7 .nil)")
+          "#term addE 9 (.cons 1 .nil)\n#term app2 10 (.cons 1 .nil) (.cons 7 .nil)")
           [".cons 1 (.cons 9 .nil)", ".cons 11 (.cons 7 .nil)"] },
     { name := "a parameter before the colon that a recursive call changes is elaborated after it", run := fun _ =>
         -- (fixed-params) Lean's rule: a parameter before the colon is only fixed if no
@@ -243,15 +243,15 @@ def languageGroup : Group where
         -- hypothesis takes its value
         okLib ("import Prelude\ndef count (acc : Nat) : List Nat → Nat\n  | .nil => acc\n" ++
           "  | .cons _ xs => count (acc + 1) xs\n" ++
-          "#eval count 0 (.cons 1 (.cons 2 (.cons 3 .nil)))\n" ++
+          "#term count 0 (.cons 1 (.cons 2 (.cons 3 .nil)))\n" ++
           -- a later structural column, and a parameter that stays fixed (`n`)
           "def upTo (n p : Nat) : Nat → List Nat → List Nat\n  | .zero, acc => acc\n" ++
           "  | .succ fuel, acc => upTo n (p * 2) fuel (.cons p acc)\n" ++
-          "#eval upTo 100 1 2 .nil\n" ++
+          "#term upTo 100 1 2 .nil\n" ++
           -- two changed parameters, through an `@f` call
           "def count2 (acc : Nat) (k : Nat) : List Nat → Nat\n  | .nil => acc + k\n" ++
           "  | .cons _ xs => @count2 (acc + 1) (k * 2) xs\n" ++
-          "#eval count2 0 1 (.cons 1 (.cons 2 .nil))")
+          "#term count2 0 1 (.cons 1 (.cons 2 .nil))")
           ["3", ".cons 2 (.cons 1 .nil)", "6"] },
     { name := "... but a fixed parameter changed in an @f call is still an error", run := fun _ =>
         -- an implicit parameter is not one of the changed ones (a call that omits it has
@@ -261,9 +261,21 @@ def languageGroup : Group where
           "must pass the parameter n unchanged" },
     { name := "mutual (partial) definitions", run := fun _ =>
         okLib ("import Prelude\nmutual\ndef isEven : Nat → Bool\n  | .zero => .true\n  | .succ n => isOdd n\n" ++
-          "def isOdd : Nat → Bool\n  | .zero => .false\n  | .succ n => isEven n\nend\n#eval isOdd 7\n" ++
-          "partial def down (n : Nat) : Nat := match n with\n  | .zero => 0\n  | .succ m => down m\n#eval down 5")
+          "def isOdd : Nat → Bool\n  | .zero => .false\n  | .succ n => isEven n\nend\n#term isOdd 7\n" ++
+          "partial def down (n : Nat) : Nat := match n with\n  | .zero => 0\n  | .succ m => down m\n#term down 5")
           [".true", "0"] },
+    { name := "mutual: a call that passes a constructor is rejected; a nested-match field is accepted", run := fun _ => do
+        failsLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ n => g (.succ n)\ndef g : Nat → Nat\n  | .zero => .zero\n  | .succ n => f n\nend")
+          "mutual structural recursion"
+        okLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ m => match m with\n    | .zero => .zero\n    | .succ k => g k\n" ++
+          "def g : Nat → Nat\n  | .zero => .zero\n  | .succ k => f k\nend") [] },
+    { name := "mutual: a nested-match call that passes the outer field is rejected", run := fun _ =>
+        failsLib ("import Prelude\nmutual\ndef f : Nat → Nat\n  | .zero => .zero\n" ++
+          "  | .succ m => match m with\n    | .zero => .zero\n    | .succ k => g (.succ m)\n" ++
+          "def g : Nat → Nat\n  | .zero => .zero\n  | .succ k => f k\nend")
+          "mutual structural recursion" },
     -- the linear fixpoint: a recursive consumer threads a `1`-quantity value through its
     -- recursive call. The *body* already follows the application and `casesOn1` rules; the
     -- blocker was the `partial` witness (it ignored the linear parameter, so the kernel
@@ -281,9 +293,9 @@ def languageGroup : Group where
           "  match Cursor.next c with\n  | .done => 0\n  | .more _ c' => Cursor.altB c'\n" ++
           "def Cursor.altB {a : Type} (1 c : Cursor a) : Nat :=\n" ++
           "  match Cursor.next c with\n  | .done => 1\n  | .more _ c' => Cursor.altA c'\nend\n" ++
-          "#eval Cursor.count (Cursor.mk (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))) 0\n" ++
-          "#eval Cursor.every (Cursor.mk (List.cons 1 List.nil)) (fun _ => Bool.true) Bool.true\n" ++
-          "#eval Cursor.altA (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))")
+          "#term Cursor.count (Cursor.mk (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))) 0\n" ++
+          "#term Cursor.every (Cursor.mk (List.cons 1 List.nil)) (fun _ => Bool.true) Bool.true\n" ++
+          "#term Cursor.altA (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))")
           ["3", ".true", "0"] },
     { name := "... and the result of a recursive call may be used at ω when it carries no linear content (\"consumed but not contained\")", run := fun _ =>
         okLib (cursorHeader ++
@@ -310,8 +322,8 @@ def languageGroup : Group where
           "  match Cursor.next c with\n  | .done => Option.none\n  | .more _ c' =>\n" ++
           "    let r := Cursor.optLen c';\n    match r with\n" ++
           "    | .none => Option.some 0\n    | .some n => Option.some (Nat.succ n)\n" ++
-          "#eval Cursor.length (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))\n" ++
-          "#eval Cursor.lengthAdd (Cursor.mk (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))")
+          "#term Cursor.length (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))\n" ++
+          "#term Cursor.lengthAdd (Cursor.mk (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))")
           ["2", "3"] },
     { name := "... but a result type that contains the linear parameter stays rejected", run := fun _ =>
         failsLib (cursorHeader ++
@@ -355,7 +367,7 @@ def languageGroup : Group where
           "  | c, .nil, acc => Cursor.closeThen c acc\n" ++
           "  | c, .cons _ rest, acc => match Cursor.next c with\n" ++
           "    | .done => acc\n    | .more _ c' => Cursor.countFuel c' rest (Nat.succ acc)\n" ++
-          "#eval Cursor.countFuel (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))\n" ++
+          "#term Cursor.countFuel (Cursor.mk (List.cons 1 (List.cons 2 List.nil)))\n" ++
           "  (List.cons () (List.cons () (List.cons () List.nil))) 0")
           ["2"] },
     { name := "a partial definition needs an inhabited type", run := fun _ =>
@@ -363,7 +375,7 @@ def languageGroup : Group where
           "no witness found" },
     { name := "match without an expected type", run := fun _ =>
         okLib ("import Prelude\ndef f (b : Bool) (n : Nat) : Nat :=\n  let k := match b with\n    | .true => n\n" ++
-          "    | .false => 0;\n  Nat.add k 1\n#eval f .true 4") ["5"] },
+          "    | .false => 0;\n  Nat.add k 1\n#term f .true 4") ["5"] },
     -- `match h : e with`: the branch's equation is `h : e = p`, usable in a proof and
     -- after an unnamed column; a plain match has no hypothesis, and an indexed value
     -- (whose split refines the index) is rejected rather than ill typed.
@@ -384,7 +396,7 @@ def languageGroup : Group where
           "  | .true, .false => useEq n .false h\n" ++
           "  | .false, .true => useEq n .true h\n" ++
           "  | .false, .false => useEq n .false h\n" ++
-          "#eval mixed 0 .true\n#eval mixed 1 .true") ["1", "0"]
+          "#term mixed 0 .true\n#term mixed 1 .true") ["1", "0"]
         failsLib ("import Prelude\n" ++
           "def isZero (n : Nat) : Bool := match n with\n  | 0 => .true\n  | _ => .false\n" ++
           "def noEq (n : Nat) : Bool := match isZero n with\n  | .true => h\n  | .false => .false")
@@ -396,9 +408,9 @@ def languageGroup : Group where
     { name := "tuple patterns", run := fun _ =>
         okLib ("import Prelude\ndef sum3 : Nat × Nat × Nat → Nat\n  | (a, b, c) => Nat.add a (Nat.add b c)\n" ++
           "def firstZero : Nat × Nat → Bool\n  | (.zero, _) => .true\n  | p => .false\n" ++
-          "#eval sum3 (1, 2, 3)\n#eval firstZero (0, 5)\n#eval firstZero (2, 5)") ["6", ".true", ".false"] },
+          "#term sum3 (1, 2, 3)\n#term firstZero (0, 5)\n#term firstZero (2, 5)") ["6", ".true", ".false"] },
     { name := "the pipe operator", run := fun _ =>
-        okLib "import Prelude\n#eval 3 |> Nat.succ |> Nat.succ" ["5"] },
+        okLib "import Prelude\n#term 3 |> Nat.succ |> Nat.succ" ["5"] },
     -- (`String ++`) the host side of the selfhost regression: `++` is `HAppend.hAppend`,
     -- whose default instance is `Append.append`, so the operands pick `String.append` or
     -- `List.append`; a string append is not a list append.
@@ -408,10 +420,10 @@ def languageGroup : Group where
     -- 13g
     { name := "as-patterns: x@p binds the matched value, and recursion on it is structural", run := fun _ =>
         okLib ("import Prelude\ndef last (A : Type) (d : A) : List A → A\n  | .nil => d\n  | .cons x .nil => x\n" ++
-          "  | .cons _ xs@(.cons _ _) => last A d xs\n#eval last Nat 0 (.cons 1 (.cons 2 (.cons 3 .nil)))\n" ++
-          "def dup : List Nat → List Nat\n  | .nil => .nil\n  | l@(.cons x _) => .cons x l\n#eval dup (.cons 1 (.cons 2 .nil))\n" ++
-          "def both (p : Nat × Nat) : Nat := match p with\n  | q@(a, b) => Nat.add (Nat.add a b) q.1\n#eval both (1, 2)\n" ++
-          "def nm : Nat → Nat\n  | n@m@(.succ _) => Nat.add n m\n  | z@_ => z\n#eval nm 3\n#eval nm 0")
+          "  | .cons _ xs@(.cons _ _) => last A d xs\n#term last Nat 0 (.cons 1 (.cons 2 (.cons 3 .nil)))\n" ++
+          "def dup : List Nat → List Nat\n  | .nil => .nil\n  | l@(.cons x _) => .cons x l\n#term dup (.cons 1 (.cons 2 .nil))\n" ++
+          "def both (p : Nat × Nat) : Nat := match p with\n  | q@(a, b) => Nat.add (Nat.add a b) q.1\n#term both (1, 2)\n" ++
+          "def nm : Nat → Nat\n  | n@m@(.succ _) => Nat.add n m\n  | z@_ => z\n#term nm 3\n#term nm 0")
           ["3", ".cons 1 (.cons 1 (.cons 2 .nil))", "4", "6", "0"] },
     { name := "as-patterns: the name must be a variable; not a term", run := fun _ => do
         failsLib "import Prelude\ndef f : Nat → Nat\n  | (.succ k)@n => n\n  | _ => 0" "an as-pattern is `x@p` with a variable"
@@ -423,11 +435,11 @@ def languageGroup : Group where
           "def t1 (s : Stats) : Nat := match s with\n  | .mk h m => Nat.add h m\n" ++
           "def t2 : Stats → Nat\n  | Stats.mk h m => Nat.add h m\n" ++
           "def t3 (s : Stats) : Nat := match s with\n  | ⟨h, m⟩ => Nat.add h m\n" ++
-          "#eval t1 (Stats.mk 3 4)\n#eval t2 (Stats.mk 3 4)\n#eval t3 (Stats.mk 3 4)\n" ++
-          "structure Box (A : Type) where\n  val : A\ndef unbox {A : Type} : Box A → A\n  | .mk a => a\n#eval unbox (Box.mk 7)\n" ++
+          "#term t1 (Stats.mk 3 4)\n#term t2 (Stats.mk 3 4)\n#term t3 (Stats.mk 3 4)\n" ++
+          "structure Box (A : Type) where\n  val : A\ndef unbox {A : Type} : Box A → A\n  | .mk a => a\n#term unbox (Box.mk 7)\n" ++
           "def nested (p : Stats × Nat) : Nat := match p with\n  | (.mk (.succ h) _, k) => Nat.add h k\n" ++
-          "  | (s@(.mk _ m), _) => Nat.add m s.hits\n#eval nested (Stats.mk 3 4, 10)\n#eval nested (Stats.mk 0 5, 10)\n" ++
-          "structure Unit' where\ndef u (x : Unit') : Nat := match x with\n  | .mk => 1\n#eval u Unit'.mk")
+          "  | (s@(.mk _ m), _) => Nat.add m s.hits\n#term nested (Stats.mk 3 4, 10)\n#term nested (Stats.mk 0 5, 10)\n" ++
+          "structure Unit' where\ndef u (x : Unit') : Nat := match x with\n  | .mk => 1\n#term u Unit'.mk")
           ["7", "7", "7", "7", "12", "5", "1"] },
     { name := "structure patterns: wrong constructor, wrong number of fields", run := fun _ => do
         failsLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def f (s : Stats) : Nat := match s with\n  | .mk h => h")
@@ -437,10 +449,10 @@ def languageGroup : Group where
         failsLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def f (n : Nat) : Nat := match n with\n  | ⟨h, m⟩ => h")
           "needs a type with one constructor, and Nat has 2" },
     { name := "anonymous constructors: a structure, a pair, a one-constructor data type; as terms and patterns", run := fun _ =>
-        okLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def s0 : Stats := ⟨3, 4⟩\n#eval s0.misses\n" ++
-          "def swap (p : Nat × Bool) : Bool × Nat := match p with\n  | ⟨a, b⟩ => ⟨b, a⟩\n#eval (swap (1, .true)).2\n" ++
+        okLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def s0 : Stats := ⟨3, 4⟩\n#term s0.misses\n" ++
+          "def swap (p : Nat × Bool) : Bool × Nat := match p with\n  | ⟨a, b⟩ => ⟨b, a⟩\n#term (swap (1, .true)).2\n" ++
           "inductive Wrap where\n  | wrap (n : Nat) (b : Bool)\ndef w0 : Wrap := ⟨5, .true⟩\n" ++
-          "def unwrap (w : Wrap) : Nat := match w with\n  | ⟨n, _⟩ => n\n#eval unwrap w0")
+          "def unwrap (w : Wrap) : Nat := match w with\n  | ⟨n, _⟩ => n\n#term unwrap w0")
           ["4", "1", "5"] },
     { name := "anonymous constructors need an expected type with one constructor", run := fun _ => do
         failsLib "import Prelude\ndef f := ⟨1, 2⟩" "needs a structure, a pair or a data type with one constructor"
@@ -450,8 +462,8 @@ def languageGroup : Group where
         okLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def t4 (s : Stats) : Nat :=\n  let ⟨h, m⟩ := s\n  Nat.add h m\n" ++
           "def t5 (s : Stats) : Nat :=\n  let (.mk h m) := s;\n  Nat.add h m\n" ++
           "def t6 (s : Stats) := let ⟨h, _⟩ := s; Nat.succ h\n" ++
-          "#eval t4 (Stats.mk 3 4)\n#eval t5 (Stats.mk 3 4)\n#eval t6 (Stats.mk 3 4)\n" ++
-          "def t7 (s : Stats) : Nat :=\n  let ω ⟨h, m⟩ := s\n  Nat.add h m\n#eval t7 (Stats.mk 1 1)\n" ++
+          "#term t4 (Stats.mk 3 4)\n#term t5 (Stats.mk 3 4)\n#term t6 (Stats.mk 3 4)\n" ++
+          "def t7 (s : Stats) : Nat :=\n  let ω ⟨h, m⟩ := s\n  Nat.add h m\n#term t7 (Stats.mk 1 1)\n" ++
           "axiom Tok : Type\naxiom Tok.close : (1 t : Tok) → Unit\n" ++
           "def lin3 (1 p : Nat × Tok × Tok) : Unit × Unit :=\n  let 1 ⟨n, s, t⟩ := p\n  (Tok.close s, Tok.close t)\n")
           ["7", "7", "4", "2"] },
@@ -470,13 +482,13 @@ def languageGroup : Group where
     -- 13i
     { name := "structure update: named fields replaced, the others projected", run := fun _ =>
         okLib ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++ "def bump (s : Stats) : Stats := { s with hits := Nat.succ s.hits }\n" ++
-          "#eval (bump (Stats.mk 3 4)).hits\n#eval (bump (Stats.mk 3 4)).misses\n" ++
+          "#term (bump (Stats.mk 3 4)).hits\n#term (bump (Stats.mk 3 4)).misses\n" ++
           "def both (s : Stats) : Stats := { { s with hits := 0 } with misses := 10, hits := 1 }\n" ++
-          "#eval Nat.add (both (Stats.mk 3 4)).hits (both (Stats.mk 3 4)).misses\n" ++
+          "#term Nat.add (both (Stats.mk 3 4)).hits (both (Stats.mk 3 4)).misses\n" ++
           "structure Box (A : Type) where\n  val : A\n  tag : Nat\n" ++
-          "def retag {A : Type} (b : Box A) (n : Nat) : Box A := { b with tag := n }\n#eval (retag (Box.mk Bool.true 1) 9).tag\n" ++
+          "def retag {A : Type} (b : Box A) (n : Nat) : Box A := { b with tag := n }\n#term (retag (Box.mk Bool.true 1) 9).tag\n" ++
           "structure D where\n  n : Nat\n  p : n = 0\n" ++
-          "def d2 (d : D) : D := { d with n := 0, p := rfl }\n#eval (d2 (D.mk 0 rfl)).n\n" ++
+          "def d2 (d : D) : D := { d with n := 0, p := rfl }\n#term (d2 (D.mk 0 rfl)).n\n" ++
           "def t (s : Stats) : (bump s).misses = s.misses := rfl")
           ["4", "4", "11", "9", "0"] },
     { name := "structure update: unknown and repeated fields, a non-structure, a kept dependent field", run := fun _ => do
@@ -493,14 +505,14 @@ def languageGroup : Group where
         okLib ("import Prelude\nstructure In where\n  x : Nat\n  y : Nat\nstructure Out where\n  i : In\n  n : Nat\n" ++
           "def o0 : Out := ⟨⟨1, 2⟩, 3⟩\ndef o1 : Out := { o0 with i.x := 10, n := 4 }\n" ++
           "def o2 : Out := { o0 with i.x := 5, i.y := 6 }\n" ++
-          "#eval o1.i.x\n#eval o1.i.y\n#eval o1.n\n#eval Nat.add o2.i.x o2.i.y\n" ++
+          "#term o1.i.x\n#term o1.i.y\n#term o1.n\n#term Nat.add o2.i.x o2.i.y\n" ++
           "def t (o : Out) (v : Nat) : In.x (Out.i { o with i.y := v }) = In.x (Out.i o) := rfl\n" ++
-          "structure Deep where\n  o : Out\ndef d (e : Deep) : Deep := { e with o.i.y := 0 }\n#eval (d ⟨o0⟩).o.i.y\n#eval (d ⟨o0⟩).o.i.x")
+          "structure Deep where\n  o : Out\ndef d (e : Deep) : Deep := { e with o.i.y := 0 }\n#term (d ⟨o0⟩).o.i.y\n#term (d ⟨o0⟩).o.i.x")
           ["10", "2", "4", "11", "0", "1"] },
     { name := "13p: structure update of a bundle (a structure over a representation)", run := fun _ =>
         okLib ("import Prelude\nstructure Tx (r : Type → Type) where\n  line : r Bool\n  busy : r Nat\n" ++
           "def setBusy {r : Type → Type} (s : Tx r) (b : r Nat) : Tx r := { s with busy := b }\n" ++
-          "def Id' (A : Type) : Type := A\ndef t0 : Tx Id' := ⟨.true, 1⟩\n#eval (setBusy t0 5).busy\n#eval (setBusy t0 5).line")
+          "def Id' (A : Type) : Type := A\ndef t0 : Tx Id' := ⟨.true, 1⟩\n#term (setBusy t0 5).busy\n#term (setBusy t0 5).line")
           ["5", ".true"] },
     { name := "13p: nested structure update errors", run := fun _ => do
         failsLib ("import Prelude\nstructure In where\n  x : Nat\n  y : Nat\nstructure Out where\n  i : In\n  n : Nat\ndef f (o : Out) : Out := { o with i.z := 1 }")
@@ -524,20 +536,20 @@ def languageGroup : Group where
            "fun s => Stats.mk 0 s.2.1 : Stats → Stats"] },
     { name := "13q: numeral patterns at Nat: 0, 1, n+2; structural recursion through n+1", run := fun _ =>
         okLib ("import Prelude\ndef cls : Nat → Nat\n  | 0 => 10\n  | 1 => 11\n  | n+2 => n\n" ++
-          "#eval cls 0\n#eval cls 1\n#eval cls 7\ndef t : cls 7 = 5 := rfl\n" ++
-          "def sum : Nat → Nat\n  | 0 => 0\n  | n + 1 => n + 1 + sum n\n#eval sum 4\n" ++
+          "#term cls 0\n#term cls 1\n#term cls 7\ndef t : cls 7 = 5 := rfl\n" ++
+          "def sum : Nat → Nat\n  | 0 => 0\n  | n + 1 => n + 1 + sum n\n#term sum 4\n" ++
           "def m (p : Nat × Nat) : Nat := match p with\n  | (0, k) => k\n  | (n@(_ + 3), _) => n\n  | _ => 1\n" ++
-          "#eval m (0, 5)\n#eval m (4, 0)\n#eval m (2, 0)\n" ++
-          "def h : Nat → Nat\n  | 0x10 => 1\n  | 0b11 => 2\n  | .succ .zero => 3\n  | _ => 0\n#eval h 16\n#eval h 3\n#eval h 1\n#eval h 4\n" ++
+          "#term m (0, 5)\n#term m (4, 0)\n#term m (2, 0)\n" ++
+          "def h : Nat → Nat\n  | 0x10 => 1\n  | 0b11 => 2\n  | .succ .zero => 3\n  | _ => 0\n#term h 16\n#term h 3\n#term h 1\n#term h 4\n" ++
           "def F : Nat → Type\n  | 0 => Bool\n  | _ => Nat\ndef f0 : F 0 := .true\ndef f5 : F 5 := 7")
           ["10", "11", "5", "10", "5", "4", "1", "1", "2", "3", "0"] },
     { name := "13q: literal patterns on words (UIntN, a definition of it) and strings, with a catch-all", run := fun _ =>
         okLib ("import Word\nimport Text\ndef op (b : U8) : Nat := match b with\n  | 0x3F => 1\n  | 0 => 2\n  | _ => 3\n" ++
-          "#eval op 63\n#eval op 0\n#eval op 9\n" ++
-          "def BV (n : Nat) : Type := UIntN n\ndef g : BV 4 → Nat\n  | 15 => 1\n  | x => Nat.add 100 x.toNat\n#eval g 15\n#eval g 3\n" ++
+          "#term op 63\n#term op 0\n#term op 9\n" ++
+          "def BV (n : Nat) : Type := UIntN n\ndef g : BV 4 → Nat\n  | 15 => 1\n  | x => Nat.add 100 x.toNat\n#term g 15\n#term g 3\n" ++
           "def two (a : U8) (n : Nat) : Nat := match a, n with\n  | 1, 0 => 10\n  | 1, k+1 => k\n  | _, _ => 0\n" ++
-          "#eval two 1 0\n#eval two 1 5\n#eval two 2 0\n" ++
-          "def s : String → Nat\n  | \"a\" => 1\n  | \"bc\" => 2\n  | _ => 0\n#eval s \"bc\"\n#eval s \"b\"")
+          "#term two 1 0\n#term two 1 5\n#term two 2 0\n" ++
+          "def s : String → Nat\n  | \"a\" => 1\n  | \"bc\" => 2\n  | _ => 0\n#term s \"bc\"\n#term s \"b\"")
           ["1", "2", "3", "1", "103", "10", "4", "0", "2", "0"] },
     { name := "13q: literal pattern errors", run := fun _ => do
         failsLibW "import Word\ndef f (b : U8) : Nat := match b with\n  | 0 => 1\n  | 1 => 2"
@@ -556,18 +568,18 @@ def languageGroup : Group where
           "can't be mixed with other patterns" },
     { name := "recursion over a family at a concrete index", run := fun _ =>
         okLib ("import Prelude\ndef len : SyntaxF .false → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n" ++
-          "#eval len (.cons .missing (.cons .missing .nil))") ["2"] },
+          "#term len (.cons .missing (.cons .missing .nil))") ["2"] },
     { name := "mutual inductive types", run := fun _ =>
         okLib ("import Prelude\nmutual\ninductive Tm where\n  | var (i : Nat)\n  | lam (body : Tm)\n  | app (f : Tm) (args : Tms)\n" ++
           "inductive Tms where\n  | nil\n  | cons (t : Tm) (ts : Tms)\nend\nmutual\ndef size : Tm → Nat\n  | .var _ => 1\n" ++
           "  | .lam b => Nat.succ (size b)\n  | .app f args => Nat.add (size f) (sizes args)\ndef sizes : Tms → Nat\n" ++
           "  | .nil => 0\n  | .cons t ts => Nat.add (size t) (sizes ts)\nend\n" ++
-          "#eval size (.app (.lam (.var 0)) (.cons (.var 1) (.cons (.var 2) .nil)))") ["4"] },
+          "#term size (.app (.lam (.var 0)) (.cons (.var 1) (.cons (.var 2) .nil)))") ["4"] },
     { name := "the constructors of mutual types are named per type: Ev.s and Od.s", run := fun _ => do
         okLib ("import Prelude\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\ninductive Od where\n  | s (e : Ev)\nend\n#check Ev.z\n#check Od.s\n" ++
           "def two : Ev := .s (.s .z)\ndef three : Od := Od.s (Ev.s (.s Ev.z))\n" ++
           "mutual\ndef evN : Ev → Nat\n  | .z => 0\n  | Ev.s o => Nat.succ (odN o)\ndef odN : Od → Nat\n  | .s e => Nat.succ (evN e)\nend\n" ++
-          "#eval evN two\n#eval odN three\n#eval two")
+          "#term evN two\n#term odN three\n#term two")
           ["Ev.z : Ev_Od .Ev", "Od.s : Ev_Od .Ev → Ev_Od .Od", "2", "3", ".s (.s .z)"]
         failsLib ("import Prelude\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\ninductive Od where\n  | s (e : Ev)\nend\ndef bad : Od := .z") "Ev_Od .Od has no constructor z"
         failsLib ("import Prelude\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\ninductive Od where\n  | s (e : Ev)\nend\ndef f : Ev → Nat\n  | .s _ => 1") "missing case for constructor Ev.z"
@@ -586,20 +598,20 @@ def languageGroup : Group where
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n"
         ioRun src "10\nEv.s (Od.s Ev.z)\nOd.s Ev.z\n" (llvm := true) },
     { name := "tactic keywords are not reserved", run := fun _ =>
-        okLib "import Prelude\ndef f (first exact : Nat) : Nat := Nat.add first exact\n#eval f 1 2\ndef t : Nat := by exact 3" ["3"] },
+        okLib "import Prelude\ndef f (first exact : Nat) : Nat := Nat.add first exact\n#term f 1 2\ndef t : Nat := by exact 3" ["3"] },
     { name := "a catch-all of a recursive definition is the value at hand", run := fun _ =>
         okLib ("import Prelude\ndef g : Nat → Nat\n  | .succ k => g k\n  | x => Nat.succ x\n" ++
-          "def t : g 3 = 1 := rfl\n#eval g 3") ["1"] },
+          "def t : g 3 = 1 := rfl\n#term g 3") ["1"] },
     { name := "structural recursion through a function field of a mutual family", run := fun _ =>
         okLib ("import Prelude\nmutual\ninductive A where\n  | a0\n  | a1 (f : Unit → A)\n" ++
           "inductive B where\n  | b0\n  | b1 (x : A)\nend\n" ++
           "def depthA : A → Nat\n  | .a1 f => Nat.succ (depthA (f ()))\n  | .a0 => 0\n" ++
-          "#eval depthA (.a1 (fun _ => .a1 (fun _ => .a0)))") ["2"] },
+          "#term depthA (.a1 (fun _ => .a1 (fun _ => .a0)))") ["2"] },
     { name := "13c: if, &&, || and ! in the Prelude", run := fun _ =>
-        okLib ("import Prelude\ndef f (b : Bool) (n : Nat) : Nat := if b then n + 1 else 0\n#eval f .true 3\n" ++
-          "#eval if Nat.beq 1 1 && !(Nat.beq 2 3) then \"yes\" else \"no\"\n" ++
-          "#eval Nat.beq 1 1 && !(Nat.beq 2 3) || Bool.false\n#eval (Bool.false || Bool.true) && Bool.false\n" ++
-          "def nested (n : Nat) : Nat := match n with\n  | .zero => if Nat.beq n 0 then 1 else 2\n  | .succ m => m\n#eval nested 0\n" ++
+        okLib ("import Prelude\ndef f (b : Bool) (n : Nat) : Nat := if b then n + 1 else 0\n#term f .true 3\n" ++
+          "#term if Nat.beq 1 1 && !(Nat.beq 2 3) then \"yes\" else \"no\"\n" ++
+          "#term Nat.beq 1 1 && !(Nat.beq 2 3) || Bool.false\n#term (Bool.false || Bool.true) && Bool.false\n" ++
+          "def nested (n : Nat) : Nat := match n with\n  | .zero => if Nat.beq n 0 then 1 else 2\n  | .succ m => m\n#term nested 0\n" ++
           "def t1 (b : Bool) : (Bool.true && b) = b := rfl\ndef t2 (b : Bool) : (Bool.false || b) = b := rfl\n")
           ["4", "\"yes\"", ".true", ".false", "1"] },
     { name := "13c: && and || short-circuit in compiled code", run := fun _ =>
@@ -607,10 +619,10 @@ def languageGroup : Group where
           "def main : IO Unit := IO.println (if Bool.false && spin 0 then \"bad\" else if Bool.true || spin 1 then \"lazy ok\" else \"bad\")")
           "lazy ok\n" },
     { name := "13d: Functor and Applicative (import Functor)", run := fun _ =>
-        okLib ("import Functor\n#eval Nat.add <$> Option.some 1 <*> Option.some 2\n" ++
-          "#eval (fun (a b : Nat) => (a, b)) <$> List.cons 1 (List.cons 2 .nil) <*> List.cons 3 .nil\n" ++
-          "#eval Nat.succ <$> List.cons 1 (List.cons 2 .nil)\n#eval Nat.succ <$> (Except.error \"e\" : Except String Nat)\n" ++
-          "def addOpt (x y : Option Nat) : Option Nat := do\n  a ← x;\n  b ← y;\n  Monad.pure (a + b)\n#eval addOpt (.some 1) (.some 2)\n" ++
+        okLib ("import Functor\n#term Nat.add <$> Option.some 1 <*> Option.some 2\n" ++
+          "#term (fun (a b : Nat) => (a, b)) <$> List.cons 1 (List.cons 2 .nil) <*> List.cons 3 .nil\n" ++
+          "#term Nat.succ <$> List.cons 1 (List.cons 2 .nil)\n#term Nat.succ <$> (Except.error \"e\" : Except String Nat)\n" ++
+          "def addOpt (x y : Option Nat) : Option Nat := do\n  a ← x;\n  b ← y;\n  Monad.pure (a + b)\n#term addOpt (.some 1) (.some 2)\n" ++
           "def pairT : TacticM (Nat × Nat) := (fun (a b : Nat) => (a, b)) <$> TacticM.pure 1 <*> TacticM.pure 2\n")
           [".some 3", ".cons (1, 3) (.cons (2, 3) .nil)", ".cons 2 (.cons 3 .nil)", ".error \"e\"", ".some 3"] },
     { name := "13d: <$> and <*> for IO, from its Monad instance", run := fun _ =>
@@ -628,10 +640,10 @@ def languageGroup : Group where
           "def t8 {P Q : Prop} (h : P <-> Q) (p : P) : (Q /\\ P) \\/ False := Or.inl (h.1 p, p)\n#check t5")
           ["t5 : ∃ n, ∃ m, n = m ∧ m = n"] },
     { name := "13f: let with a tuple pattern of three or more names", run := fun _ =>
-        okLib ("import Prelude\ndef f (p : Nat × Nat × Nat) : Nat := let (a, b, c) := p; a + b * c\n#eval f (1, 2, 3)\n" ++
+        okLib ("import Prelude\ndef f (p : Nat × Nat × Nat) : Nat := let (a, b, c) := p; a + b * c\n#term f (1, 2, 3)\n" ++
           "def g (p : Nat × Bool × Nat × Nat) : Nat := let (a, b, c, d) := p; match b with\n  | .true => a + c + d\n  | .false => 0\n" ++
-          "#eval g (1, .true, 3, 4)\ndef tuple : Nat := 7\ndef noCapture (p : Nat × Nat × Nat) : Nat := let (a, b, c) := p; tuple\n" ++
-          "#eval noCapture (1, 2, 3)\naxiom Tok : Type\naxiom Tok.close : (1 t : Tok) → Unit\n" ++
+          "#term g (1, .true, 3, 4)\ndef tuple : Nat := 7\ndef noCapture (p : Nat × Nat × Nat) : Nat := let (a, b, c) := p; tuple\n" ++
+          "#term noCapture (1, 2, 3)\naxiom Tok : Type\naxiom Tok.close : (1 t : Tok) → Unit\n" ++
           "def lin (1 p : Nat × Tok × Tok) : Unit × Unit :=\n  let 1 (n, s, t) := p;\n  (Tok.close s, Tok.close t)\n")
           ["7", "8", "7"] },
     { name := "... and a linear one still binds each component once", run := fun _ =>
@@ -642,9 +654,9 @@ def languageGroup : Group where
     -- three-name tuple was an elaborator special case; `tuplePat` is a tuple pattern)
     { name := "13f: a `let` tuple pattern takes patterns, not only names (nested tuple, `_`)", run := fun _ => do
         okLib ("import Prelude\ndef f (p : (Nat × Nat) × Nat × Nat) : Nat := let ((a, b), c, d) := p; a + b + c + d\n" ++
-          "#eval f ((1, 2), 3, 4)\n" ++
+          "#term f ((1, 2), 3, 4)\n" ++
           "def g (p : Nat × Nat × Nat) : Nat := let (a, _, c) := p; a + c\n" ++
-          "#eval g (4, 9, 5)")
+          "#term g (4, 9, 5)")
           ["10", "9"]
         -- with a quantity the components are still names: one split each
         failsLib ("import Prelude\ndef f (1 p : (Nat × Nat) × Nat × Nat) : Nat :=\n  let 1 ((a, b), c, d) := p;\n  a")
@@ -654,7 +666,7 @@ def languageGroup : Group where
         okLib ("import Prelude\ndef xs : List Nat := [1, 2, 3]\ndef ys : List String := []\n" ++
           "def zs : List (List Nat) := [[], [1], [Nat.add 1 1, 3]]\ndef ws : List Nat := [\n  4,\n  5\n]\n" ++
           "def t : List.length [1, 2, 3] = 3 := rfl\n" ++
-          "#eval xs\n#eval ys\n#eval zs\n#eval ws ++ [6]\n#eval List.length ([] : List Nat)")
+          "#term xs\n#term ys\n#term zs\n#term ws ++ [6]\n#term List.length ([] : List Nat)")
           [".cons 1 (.cons 2 (.cons 3 .nil))", ".nil", ".cons .nil (.cons (.cons 1 .nil) (.cons (.cons 2 (.cons 3 .nil)) .nil))",
            ".cons 4 (.cons 5 (.cons 6 .nil))", "0"] },
     { name := "... in patterns: [], [x], [x, y], inside tuples, constructors, ⟨…⟩ and x@p", run := fun _ =>
@@ -664,14 +676,14 @@ def languageGroup : Group where
           "def g : List (List Nat) → Nat\n  | .cons [x] _ => x\n  | _ => 0\n" ++
           "structure P where\n  a : List Nat\n  b : Nat\ndef h : P → Nat\n  | ⟨[x], _⟩ => x\n  | _ => 0\n" ++
           "def k : List Nat → List Nat\n  | xs@[_] => xs ++ xs\n  | xs => xs\n" ++
-          "#eval len []\n#eval len [5]\n#eval len [5, 6]\n#eval len [5, 6, 7]\n#eval f ([1], [2, 3])\n#eval g [[7]]\n" ++
-          "#eval h ⟨[8], 0⟩\n#eval k [9]")
+          "#term len []\n#term len [5]\n#term len [5, 6]\n#term len [5, 6, 7]\n#term f ([1], [2, 3])\n#term g [[7]]\n" ++
+          "#term h ⟨[8], 0⟩\n#term k [9]")
           ["0", "1", "2", "9", "6", "7", "8", ".cons 9 (.cons 9 .nil)"] },
     { name := "... numerals in a list literal are elaborated at the element type (7e)", run := fun _ => do
         let lib ← preludeLoader
         let int ← IO.FS.readFile "lib/Int.wiz"
-        let input := "import Word\nimport Int\n#eval ([1, 2] : List U8)\n#eval ([1, 2] : List Int)\n" ++
-          "def w : List U8 := [255, 1 + 2]\n#eval w"
+        let input := "import Word\nimport Int\n#term ([1, 2] : List U8)\n#term ([1, 2] : List Int)\n" ++
+          "def w : List U8 := [255, 1 + 2]\n#term w"
         let s := runFrontend (R := ZeroOneMany) input { trustedModule := Tests.libModule, loader := fun m => if m == "Int" then some int else lib m }
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render input
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
@@ -685,14 +697,14 @@ def languageGroup : Group where
     { name := "++ appends lists and strings (class Append)", run := fun _ =>
         okLib ("import Prelude\ndef a (ys : List Nat) : List Nat := .cons 1 .nil ++ ys ++ .nil\n" ++
           "def b {A : Type} (xs : List A) : List A := xs ++ xs\ndef c (s : String) : String := \"<\" ++ s ++ \">\"\n" ++
-          "#eval a [2]\n#eval b [1]\n#eval c \"x\"")
+          "#term a [2]\n#term b [1]\n#term c \"x\"")
           [".cons 1 (.cons 2 .nil)", ".cons 1 (.cons 1 .nil)", "\"<x>\""] },
     -- (13k) `x :: xs` is `List.cons x xs`
     { name := "13k: x :: xs is List.cons: right-associative, in patterns, printed back", run := fun _ =>
-        okLib ("import Prelude\n#eval 1 :: [2]\ndef ys : List Nat := 1 :: 2 :: [3]\n#eval ys\n" ++
-          "def len : List Nat → Nat\n  | [] => 0\n  | x :: xs => Nat.succ (len xs)\n#eval len ys\n" ++
+        okLib ("import Prelude\n#term 1 :: [2]\ndef ys : List Nat := 1 :: 2 :: [3]\n#term ys\n" ++
+          "def len : List Nat → Nat\n  | [] => 0\n  | x :: xs => Nat.succ (len xs)\n#term len ys\n" ++
           "def prepend (x : Nat) (xs ys : List Nat) : List Nat := x :: xs ++ ys\n" ++
-          "#eval prepend 0 [1] [2, 3]\n" ++
+          "#term prepend 0 [1] [2, 3]\n" ++
           "#check fun (x : Nat) (xs ys : List Nat) => x :: xs ++ ys\n" ++
           "#check fun (x : Nat) (xs : List Nat) => List.cons x xs")
           [".cons 1 (.cons 2 .nil)", ".cons 1 (.cons 2 (.cons 3 .nil))", "3",
@@ -701,30 +713,30 @@ def languageGroup : Group where
            "fun x xs => x :: xs : Nat → List Nat → List Nat"] },
     -- (13m) `local` notation
     { name := "local notation is used in its module and not seen by importers", run := fun _ => do
-        okLoc locMod "import Loc\n#eval greet \"a\" &&& \"b\"\n#eval three" ["\"hi a!b\"", ".cons 1 (.cons 2 (.cons 3 .nil))"]
+        okLoc locMod "import Loc\n#term greet \"a\" &&& \"b\"\n#term three" ["\"hi a!b\"", ".cons 1 (.cons 2 (.cons 3 .nil))"]
         failsLoc locMod "import Loc\ndef x : String := \"a\" & \"b\"" "unexpected character '&'"
         -- the local keyword is an identifier again
-        okLoc locMod "import Loc\ndef shout : Nat := 4\n#eval shout" ["4"] },
+        okLoc locMod "import Loc\ndef shout : Nat := 4\n#term shout" ["4"] },
     { name := "... an importer may define the same notation at another meaning", run := fun _ =>
-        okLoc locMod "import Loc\ninfixr:67 \" & \" => List.append\n#eval [1] & [2]\nsyntax (name := shout) \"shout\" term : term\nmacro_rules\n  | `(term| shout $x) => `(term| [$x])\n#eval shout 1"
+        okLoc locMod "import Loc\ninfixr:67 \" & \" => List.append\n#term [1] & [2]\nsyntax (name := shout) \"shout\" term : term\nmacro_rules\n  | `(term| shout $x) => `(term| [$x])\n#term shout 1"
           [".cons 1 (.cons 2 .nil)", ".cons 1 .nil"] },
     { name := "local instance: found in its module, not by importers (11w)", run := fun _ => do
         let m := "import Prelude\nclass Dflt (A : Type) where\n  dflt : A\nlocal instance : Dflt Nat := Dflt.mk 7\ndef seven : Nat := Dflt.dflt\n"
-        okLoc m "import Loc\n#eval seven" ["7"]
+        okLoc m "import Loc\n#term seven" ["7"]
         failsLoc m "import Loc\ndef x : Nat := Dflt.dflt" "failed to synthesize an instance of Dflt Nat"
         -- the importer may give its own
-        okLoc m "import Loc\ninstance : Dflt Nat := Dflt.mk 3\n#eval (Dflt.dflt : Nat)" ["3"] },
+        okLoc m "import Loc\ninstance : Dflt Nat := Dflt.mk 3\n#term (Dflt.dflt : Nat)" ["3"] },
     { name := "... in the main file it is ordinary notation; only grammar commands can be local", run := fun _ => do
-        okLib "import Prelude\nlocal infixl:65 \" +! \" => Nat.add\n#eval 1 +! 2" ["3"]
+        okLib "import Prelude\nlocal infixl:65 \" +! \" => Nat.add\n#term 1 +! 2" ["3"]
         failsLib "import Prelude\nlocal def x : Nat := 1" "can be `local`" },
     -- keyword scopes (13j): `when`/`yes`/`no` are keywords inside `run_calc … done` only
     -- (not `if`/`then`/`else`: the Prelude's `if` (13c) reserves those in every file)
     { name := "keyword scope: a DSL's keywords are identifiers outside it (13j)", run := fun _ =>
         okLib (calcDsl " (keywords := calc_kw)" ++
-          "#eval run_calc when [isZero] [0] yes [no] [yes] no [no (no yes)] done\n" ++
-          "#eval run_calc when [isZero] [yes] yes [5] no [no 7] done") ["2", "8"] },
+          "#term run_calc when [isZero] [0] yes [no] [yes] no [no (no yes)] done\n" ++
+          "#term run_calc when [isZero] [yes] yes [5] no [no 7] done") ["2", "8"] },
     { name := "... and not its own identifiers", run := fun _ =>
-        failsLib (calcDsl " (keywords := calc_kw)" ++ "#eval run_calc [no] yes done")
+        failsLib (calcDsl " (keywords := calc_kw)" ++ "#term run_calc [no] yes done")
           "identifier ('yes' is a keyword here)" },
     { name := "13o: a word reserved by a notation is an error that names the notation", run := fun _ =>
         failsLib "import Prelude\nsyntax:lead (name := shout) \"shout\" term : term\ndef shout : Nat := 1"
@@ -734,7 +746,7 @@ def languageGroup : Group where
           "the value matched has type Nat, which has no constructor .true (its constructors: .zero, .succ); the condition of `if`" },
     { name := "... without the scope the DSL's `when` is an application", run := fun _ => do
         let prelude ← IO.FS.readFile "lib/Prelude.wiz"
-        let input := calcDsl "" ++ "#eval run_calc when [isZero] [0] yes [no] [yes] no [no (no yes)] done"
+        let input := calcDsl "" ++ "#term run_calc when [isZero] [0] yes [no] [yes] no [no (no yes)] done"
         let s := runFrontend (R := ZeroOneMany) input { trustedModule := Tests.libModule, loader := fun m => if m == "Prelude" then some prelude else none }
         check ((s.messages.filter (·.severity == .error)).size > 0) "expected errors" },
     { name := "notation prints as notation: arithmetic, lists, Booleans, logic (11r)", run := fun _ =>
@@ -771,10 +783,10 @@ def languageGroup : Group where
     -- the import header (13u): imports first, top level only, not producible by an extension
     { name := "13u: the header is comments and imports, then declarations (accepted)", run := fun _ =>
         okLib ("-- a leading comment\n/- a block comment /- nested -/ -/\nimport Prelude\n-- between imports\nimport Logic\n" ++
-          "def two : Nat := 1 + 1\n#eval two") ["2"] },
+          "def two : Nat := 1 + 1\n#term two") ["2"] },
     { name := "13u: an import after a declaration is an error", run := fun _ =>
         failsLoc "def locVal : Nat := 1\n"
-          "import Prelude\ndef two : Nat := 1 + 1\nimport Loc\n#eval two" "imports must precede declarations" },
+          "import Prelude\ndef two : Nat := 1 + 1\nimport Loc\n#term two" "imports must precede declarations" },
     { name := "13u: an import inside `mutual` is an error naming the block", run := fun _ =>
         failsLoc "def locVal : Nat := 1\n"
           "import Prelude\nmutual\nimport Loc\ndef two : Nat := 1 + 1\nend"
@@ -791,9 +803,9 @@ def languageGroup : Group where
           "expected" },
     -- 13t: `<|`, `|>.` and `·` sections
     { name := "13t: `f <| x` is `f x` (right associative), `x |> f` is `f x` (left associative)", run := fun _ => do
-        okLib ("import Prelude\n#eval Nat.succ <| 4\n#eval Nat.succ <| Nat.succ <| 5\n" ++
-          "def sq (n : Nat) : Nat := n * n\n#eval sq <| 1 + 2\n" ++
-          "#eval (fun (f : Nat → Nat) => f 1) <| Nat.succ\n" ++
+        okLib ("import Prelude\n#term Nat.succ <| 4\n#term Nat.succ <| Nat.succ <| 5\n" ++
+          "def sq (n : Nat) : Nat := n * n\n#term sq <| 1 + 2\n" ++
+          "#term (fun (f : Nat → Nat) => f 1) <| Nat.succ\n" ++
           "#check fun (x : Nat) => x |> Nat.succ |> Nat.succ\n" ++
           "#check fun (x : Nat) => Nat.succ <| Nat.succ <| x")
           ["5", "7", "9", "2", "fun x => x |> Nat.succ |> Nat.succ : Nat → Nat",
@@ -803,25 +815,25 @@ def languageGroup : Group where
           "structure Out where\n  i : In\n  n : Nat\n" ++
           "def o : Out := Out.mk (In.mk 1 2) 3\n" ++
           "def mk (n : Nat) : Out := Out.mk (In.mk n 0) n\n"
-        okLib (decls ++ "#eval o |>.n\n#eval o |>.i.x\n#eval o |>.i.y\n#eval (mk 7) |>.n\n" ++
+        okLib (decls ++ "#term o |>.n\n#term o |>.i.x\n#term o |>.i.y\n#term (mk 7) |>.n\n" ++
           "#check o.n\n#check o |>.n\n#check o.i.y\n#check o |>.i.y\n" ++
           "#check fun (p : Out) => p |>.i.y")
           ["3", "1", "2", "7", "o.2.1 : Nat", "o.2.1 : Nat", "o.1.2.1 : Nat", "o.1.2.1 : Nat",
            "fun p => p.1.2.1 : Out → Nat"]
-        failsLib (decls ++ "#eval o |>.z") "has no field 'z'"
+        failsLib (decls ++ "#term o |>.z") "has no field 'z'"
         -- `|>.` needs the dot: `|>` is still the operator
-        failsLib "import Prelude\n#eval 1 |>.x" "no field 'x'" },
+        failsLib "import Prelude\n#term 1 |>.x" "no field 'x'" },
     { name := "13t: `(· + 1)` is a lambda whose parameters come from the expected type", run := fun _ => do
-        okLib ("import Prelude\nimport Text\n#eval List.length (List.map (· + 1) [1, 2, 3])\n" ++
-          "def inc : Nat → Nat := (1 + ·)\n#eval inc 4\ndef mul : Nat → Nat → Nat := (· * ·)\n#eval mul 3 4\n" ++
-          "def twice : Nat → Nat := (· * 2)\n#eval twice 5\ndef addN : Nat → Nat → Nat := (· + ·)\n#eval addN 3 4\n" ++
+        okLib ("import Prelude\nimport Text\n#term List.length (List.map (· + 1) [1, 2, 3])\n" ++
+          "def inc : Nat → Nat := (1 + ·)\n#term inc 4\ndef mul : Nat → Nat → Nat := (· * ·)\n#term mul 3 4\n" ++
+          "def twice : Nat → Nat := (· * 2)\n#term twice 5\ndef addN : Nat → Nat → Nat := (· + ·)\n#term addN 3 4\n" ++
           "#check ((· + 1) : Nat → Nat)")
           ["3", "5", "12", "10", "7", "fun x => x + 1 : Nat → Nat"]
         failsLib "import Prelude\n#check (· + 1)" "needs a function type"
         failsLib "import Prelude\ndef x := (· + 1)" "needs a function type"
         -- the hole is never a term on its own, and a nested paren is its own section
-        failsLib "import Prelude\n#eval · + 1" "write it inside parentheses"
-        failsLib "import Prelude\n#eval (· + 1) + 1" "a `·` section is a lambda" }
+        failsLib "import Prelude\n#term · + 1" "write it inside parentheses"
+        failsLib "import Prelude\n#term (· + 1) + 1" "a `·` section is a lambda" }
   ]
 
 builtin_initialize registerGroup languageGroup

@@ -15,13 +15,15 @@
 #            diverse check). Each night's tarball is kept as the workflow artifact
 #            `wizc-nightly` and, when the step check PASSed, its fixed-output store path
 #            is pushed to Cachix, so the next night fetches it by (commit, hash); it is
-#            never committed. About 1 h, 3 GB.
+#            never committed. Measured self+cross on ubuntu-latest: 35.7-92.6 min
+#            (92.6 min on a new commit, 2026-11-22), 2-3 GB; the static musl cc is
+#            single-core, and the job timeout is 240 min, about 2.6x the worst run.
 #
 # Nothing is published from a run that did not pass: every Cachix push is gated (the
 # release on the triggering CI run's conclusion, the chain on `chain-step-check: PASS`
 # with no DIFFER). The builds and the artifact uploads stay ungated, so a failing round
 # is still inspectable.
-#
+
 # A DIFFER fails this workflow, which blocks declaring a chain root
 # (docs/bootstrap-chain.md, "The root", requirement 8) but not merges: it is not part
 # of `CI result` and not a required check.
@@ -133,7 +135,11 @@ jobs:
     name: chain step check (self, cross)
     if: github.event_name != 'workflow_run'
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    # 240 min: measured self+cross is 35.7-92.6 min on ubuntu-latest (92.6 min on a new
+    # commit, 2026-11-22). The 180 min this used to be was only 1.9x the worst run; the
+    # static musl cc is single-core, so a 2x slower runner would have hit it. 240 min is
+    # ~2.6x and bounds a hung run.
+    timeout-minutes: 240
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}

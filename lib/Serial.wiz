@@ -50,9 +50,8 @@ def Baud.toIndex : Baud → Nat
   | .b57600 => 6 | .b115200 => 7 | .b230400 => 8 | .b460800 => 9 | .b921600 => 10
   | .b1000000 => 11 | .b2000000 => 12 | .b3000000 => 13
 /-- Every rate, slowest first. -/
-def Baud.all : List Baud := .cons .b1200 (.cons .b2400 (.cons .b4800 (.cons .b9600 (.cons .b19200
-  (.cons .b38400 (.cons .b57600 (.cons .b115200 (.cons .b230400 (.cons .b460800 (.cons .b921600
-  (.cons .b1000000 (.cons .b2000000 (.cons .b3000000 .nil)))))))))))))
+def Baud.all : List Baud := [.b1200, .b2400, .b4800, .b9600, .b19200, .b38400, .b57600, .b115200,
+   .b230400, .b460800, .b921600, .b1000000, .b2000000, .b3000000]
 /-- The rate at position `i` of a list of rates, if there is one. -/
 def Baud.ofIndexIn : List Baud → Nat → Option Baud
   | .nil, _ => .none

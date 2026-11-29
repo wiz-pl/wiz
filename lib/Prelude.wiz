@@ -95,6 +95,13 @@ def Nat.subFrom : Nat → Nat → Nat
 def Nat.sub (n m : Nat) : Nat := Nat.subFrom m n
 
 /-- Whether two numbers are equal, as a `Bool`: `Nat.beq 2 2 = .true`. -/
+-- **(E-K) machine-word bitwise on limbs.** The kernel's limb operations run inside the
+-- self-hosted frontend, whose programs import `Prelude` only (`UInt64` is in `IO` and out of
+-- scope there). A limb is below `knBase` (2^24), so the runtime's 64-bit op is exact.
+extern "wiz_u64_and" Nat.landRaw : Nat → Nat → Nat
+extern "wiz_u64_or" Nat.lorRaw : Nat → Nat → Nat
+extern "wiz_u64_xor" Nat.xorRaw : Nat → Nat → Nat
+
 def Nat.beq : Nat → Nat → Bool
   | .zero, .zero => .true
   | .succ m, .succ n => Nat.beq m n
@@ -145,6 +152,10 @@ left while its argument runs to the end of the line, `Nat.succ <| xs |> List.len
 At any universe, like `pipe`. -/
 def apply.{u, v} {A : Sort u} {B : Sort v} (f : A → B) (a : A) : B := f a
 infixr:10 " <| " => apply
+/-- `a +++ b` is `String.append a b`, right associative: `"a" +++ x +++ "b"` reads as the three
+pieces in order. It was a LOCAL notation in `lib/Feral.wiz`, so no other module could use it —
+`selfhost/BackendJs.wiz` paid for that with a `jsCat` helper. One notation, in the prelude. -/
+infixr:60 " +++ " => String.append
 
 /-- Syntax trees, as one indexed family (descriptions have no nested inductives yet):
 index `true` is a tree, `false` a list of trees. A tree is `missing`, an `atom` (a
@@ -632,6 +643,11 @@ inductive Tac where
   -- (P0) the raw open goals, including the main goal a tactic has just solved: what
   -- `replaceMainGoal` replaces (so it does not drop the next goal)
   | getOpen (k : List Nat → Tac)
+  -- (elab list) "this syntax is not mine": a term elaborator registered for a kind the
+  -- `syntax` rule also covers declines, and the NEXT registration for the same kind is
+  -- tried (Lean's `unsupportedSyntaxException` in `elabUsingElabFnsAux`). Any other
+  -- failure stops the search; a declined attempt's state and messages are discarded.
+  | unsupported (msg : String)
 
 /-- The metaprogramming monad: requests to the elaborator (`Tac`) in
 continuation-passing style, so `bind` is just composition. Macros (`MacroM`) and
@@ -652,6 +668,11 @@ def TacticM.bind {A B : Type} (x : TacticM A) (f : A → TacticM B) : TacticM B 
 def TacticM.run (t : TacticM Unit) : Tac := t (fun _ => Tac.done)
 /-- Fail with the error message `msg` (caught by `TacticM.tryCatch`, `try`, `first`). -/
 def TacticM.fail {A : Type} (msg : String) : TacticM A := fun _ => Tac.fail msg
+/-- Decline: this tactic (or term elaborator) is not the one for this syntax, so the next
+registration for the same kind is tried. It reaches the elaborator as
+`unsupported-syntax`, the code only an elaborator *list* consults; `TacticM.fail` stops the
+search instead. What a declined attempt did is undone, as Lean's `s.restore` does. -/
+def TacticM.unsupportedSyntax {A : Type} (msg : String) : TacticM A := fun _ => Tac.unsupported msg
 /-- Show `msg` as an info message at the tactic. -/
 def TacticM.trace (msg : String) : TacticM Unit := fun k => Tac.trace msg (k ())
 /-- A fresh number, different from every earlier one (for fresh names in macros). -/

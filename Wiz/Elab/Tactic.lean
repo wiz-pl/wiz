@@ -90,6 +90,8 @@ def byCases := 42
 def getHints := 43
 -- (P0) the raw open-goal list (before filtering solved goals), for `replaceMainGoal`
 def getOpen := 44
+-- (elab list) this syntax is not this elaborator's: try the next one for the same kind
+def unsupported := 45
 end TacTag
 
 structure Goal (R : Type) where

@@ -1,0 +1,282 @@
+namespace __root__
+-- ------------------------------------------------------------------------------------
+-- **The C printer over the IR** (C7). The destination of this backend is one printer
+-- from `Ir.wiz`'s target-neutral `IRB` (with `Rc.wiz`'s `dupB`/`dropB`) to the C that
+-- `selfhost/rt.c` implements: `d_g` for a function, `mk_g`/`get_g` for its closure (a
+-- zero-parameter definition is a cached `init_g` slot), `mkobj`/`fld`/`tagof` for data,
+-- `inc`/`dec` for the reference counts, labels and `goto` for join points. It replaces
+-- `cgE`/`rcE` (the ETm printers); `--rc-ir` selects it while `--rc` keeps the old
+-- emitter, until this one passes the same cases.
+--
+-- The subset this slice proves: `main : IO Unit`, Wiz functions (including the lifted
+-- `λ`s), data, `case`, join points, the natives (`extern:` prims call `get_g`, the
+-- runtime's own closures), the frontend's primitives (`ind`, `natUnpack`, … are `p_`
+-- functions) and the `nat.*` operations (`Nat_46_*`). Refused with `#error`: `--lib`
+-- (exports still come from the old emitter), `--header`, a closed `main : Nat`, and the
+-- reuse constructs (`reset`/`reuse`), which the RC pass does not produce yet.
+--
+-- **Projections are stepwise.** The old emitter flattened a pair chain into one object
+-- (`chainE`) because `fld(x, i)` reads field `i` of a *flat* object; here `proj i x` is
+-- `i` nested `fld(·, 1)`s (the payload is "the rest" after `i` pairs), which is what
+-- `fld` means on a nested pair and on a flat chain alike. No flattening pass is needed
+-- for correctness; the flattened representation remains an allocation win.
+
+-- the C name of an IR variable (variables are unique within a declaration)
+def cirVar (x : Nat) : String := "x" +++ Nat.toString x
+
+def cirDName (n : String) : String := "d_" +++ mangle n
+def cirWName (n : String) : String := "w_" +++ mangle n
+def cirMkName (n : String) : String := "mk_" +++ mangle n
+def cirGetName (n : String) : String := "get_" +++ mangle n
+
+def cirArityIn (ar : List (String × Nat)) (g : String) : Nat := match ar with
+  | .nil => 0
+  | .cons p rest => match strEq p.1 g with
+    | .true => p.2
+    | .false => cirArityIn rest g
+
+def cirVars : List Nat → List String
+  | .nil => .nil
+  | .cons x rest => .cons (cirVar x) (cirVars rest)
+
+def cirComma : List String → String
+  | .nil => ""
+  | .cons x rest => match rest with
+    | .nil => x
+    | .cons _ _ => x +++ ", " +++ cirComma rest
+
+-- a call's arguments as a `(V[]){…}` array (`NULL` when there are none)
+def cirArr (xs : List Nat) : String := match xs with
+  | .nil => "NULL"
+  | .cons _ _ => "(V[]){" +++ cirComma (cirVars xs) +++ "}"
+
+def cirApply (f : String) (xs : List Nat) : String := match xs with
+  | .nil => f
+  | .cons a .nil => "ap(" +++ f +++ ", " +++ cirVar a +++ ")"
+  | .cons _ _ => "apn(" +++ f +++ ", " +++ Nat.toString (lenL xs) +++ ", " +++ cirArr xs +++ ")"
+
+-- `proj i x`: `i` seconds (a payload's field `k` is `proj 0` of `k` seconds)
+def cirTails : Nat → String → String
+  | .zero, x => x
+  | .succ k, x => cirTails k ("fld(" +++ x +++ ", 1)")
+
+def cirProj (i : Nat) (x : String) : String := match i with
+  | .zero => "fld(" +++ x +++ ", 0)"
+  | .succ k => cirTails (.succ k) x
+
+partial def cirEx (ar : List (String × Nat)) (e : IREx) : String := match e with
+  | .erased => "BOX(0)"
+  -- (the runtime's Nat is a 63-bit word and its arithmetic wraps: a constant folded
+  -- from literals must wrap the same way, as the ETm printer's `natConst` does)
+  | .lit n => "BOX(" +++ Nat.toString (natWord n) +++ "UL)"
+  | .ctor t as => match as with
+    | .nil => "BOX(" +++ Nat.toString t +++ ")"
+    | .cons _ _ => "mkobj(" +++ Nat.toString t +++ ", " +++ Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
+  | .proj i y => cirProj i (cirVar y)
+  | .fap f as => match cirArityIn ar f with
+    | .zero => cirGetName f +++ "()"
+    | .succ _ => cirDName f +++ "(" +++ cirComma (cirVars as) +++ ")"
+  | .pap f as => "mkfun(" +++ cirWName f +++ ", " +++ Nat.toString (cirArityIn ar f) +++ ", " +++
+      Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
+  | .ap f as => cirApply (cirVar f) as
+  | .prim op as => match dropPrefix (strChars "externval:") (strChars op) with
+    -- a native used as a value: the runtime's closure for it (`get_g()`), no application
+    | .some g => cirGetName (String.mk g) +++ "()"
+    | .none => match dropPrefix (strChars "extern:") (strChars op) with
+    -- a foreign function or a native: its wrapper's closure (`get_g`), applied; the
+    -- wrapper owns its arguments and does the marshalling
+    | .some g => cirApply (cirGetName (String.mk g) +++ "()") as
+    | .none => match dropPrefix (strChars "nat.") (strChars op) with
+      | .some rest => match strEq op "nat.zero" with
+        -- (the runtime's zero is a value; the rest are its `NATIVE` closures)
+        | .true => "BOX(0)"
+        | .false => match rest with
+          | .nil => "unreach()"
+          | .cons _ _ => cirApply ("get_Nat_46_" +++ String.mk rest +++ "()") as
+      | .none => "p_" +++ mangle op +++ "(" +++ cirComma (cirVars as) +++ ")"
+  -- (no pass produces these yet; a later reuse pass turns them into `reset`/`reuseobj`)
+  | .reset _ => "unreach()"
+  | .reuse _ _ _ => "unreach()"
+
+-- the variables a body binds, in first-occurrence order (`addVar` dedupes)
+mutual
+
+partial def cirBound (b : IRB) (acc : List Nat) : List Nat := match b with
+  | .vdecl x _ rest => cirBound rest (addVar x acc)
+  | .case _ alts => cirBoundEs alts acc
+  | .jdecl _ ps body k => cirBound k (cirBound body (cirBoundPs ps acc))
+  | .dupB x b => cirBound b (addVar x acc)
+  | .dropB x b => cirBound b (addVar x acc)
+  | _ => acc
+
+partial def cirBoundEs (bs : IRBs) (acc : List Nat) : List Nat := match bs with
+  | .nil => acc
+  | .cons b rest => cirBoundEs rest (cirBound b acc)
+
+def cirBoundPs (ps : List Nat) (acc : List Nat) : List Nat := match ps with
+  | .nil => acc
+  | .cons p rest => cirBoundPs rest (addVar p acc)
+
+end
+
+def cirParamDecls : List Nat → String
+  | .nil => "void"
+  | .cons p rest => "V " +++ cirVar p +++ (match rest with
+    | .nil => ""
+    | .cons _ _ => ", " +++ cirParamDecls rest)
+
+def cirArgList (i : Nat) : List Nat → String
+  | .nil => ""
+  | .cons _ rest => (match i with
+    | .zero => ""
+    | .succ _ => ", ") +++ "a[" +++ Nat.toString i +++ "]" +++ cirArgList (i + 1) rest
+
+-- a jump's parameters assigned from the jump's arguments through temporaries (an
+-- argument may be a parameter)
+def cirTemps (i : Nat) (as : List Nat) : String := match as with
+  | .nil => ""
+  | .cons a rest => "V tc_" +++ Nat.toString i +++ " = " +++ cirVar a +++ "; " +++ cirTemps (i + 1) rest
+def cirSets (i : Nat) : List Nat → String
+  | .nil => ""
+  | .cons p rest => cirVar p +++ " = tc_" +++ Nat.toString i +++ "; " +++ cirSets (i + 1) rest
+
+def cirJoinGo (j : Nat) : List (Nat × List Nat) → List Nat
+  | .nil => .nil
+  | .cons p rest => match Nat.beq j p.1 with
+    | .true => p.2
+    | .false => cirJoinGo j rest
+def cirJoin (js : List (Nat × List Nat)) (j : Nat) : List Nat := cirJoinGo j js
+
+inductive IS where
+  | mk (n : Nat)
+
+def cirFresh (st : IS) (base : String) : String × IS := match st with
+  | .mk n => (base +++ Nat.toString n, .mk (n + 1))
+
+inductive IBR where
+  | mk (code : Doc) (st : IS)
+
+mutual
+
+partial def cirCases (ar : List (String × Nat)) (self : String) (ps : List Nat)
+    (js : List (Nat × List Nat)) (st : IS) (k : Nat) : IRBs → IBR
+  | .nil => .mk (.t "") st
+  | .cons b rest => match cirBody ar self ps js st b with
+    | .mk bc st1 => match cirCases ar self ps js st1 (k + 1) rest with
+      | .mk rc st2 => .mk (.t ("case " +++ Nat.toString k +++ ": { ") ⧺ bc ⧺ .t "break; } " ⧺ rc) st2
+
+partial def cirBody (ar : List (String × Nat)) (self : String) (ps : List Nat)
+    (js : List (Nat × List Nat)) (st : IS) (b : IRB) : IBR := match b with
+  -- the self tail call the RC pass leaves in tail position: the arguments into
+  -- temporaries, the parameters reassigned, a jump to the function's start
+  | .vdecl x (.fap g as) (.ret y) => match Bool.and (strEq g self) (Nat.beq x y) with
+    | .true => .mk (.t ("{ " +++ cirTemps 0 as +++ cirSets 0 ps +++ "goto top_; } ")) st
+    | .false => match cirVdecl ar self ps js st x (.fap g as) (.ret y) with
+      | .mk c st1 => .mk c st1
+  | .vdecl x e rest => match cirVdecl ar self ps js st x e rest with
+    | .mk c st1 => .mk c st1
+  | .case x alts => match cirCases ar self ps js st 0 alts with
+    | .mk bcs st1 => .mk (.t ("switch (tagof(" +++ cirVar x +++ ")) { ") ⧺ bcs ⧺
+        .t "default: return unreach(); } ") st1
+  | .ret x => .mk (.t ("return " +++ cirVar x +++ "; ")) st
+  | .jdecl j jps body k =>
+    -- (the jumps live in the continuation, so the join is in scope for both: the
+    -- continuation is printed first, then the label its jumps reach)
+    let js2 := List.cons (j, jps) js;
+    match cirBody ar self ps js2 st k with
+    | .mk kc st1 => match cirBody ar self ps js2 st1 body with
+      | .mk bc st2 => .mk (kc ⧺ .t ("j" +++ Nat.toString j +++ ": { ") ⧺ bc ⧺ .t "} ") st2
+  | .jmp j as => .mk (.t ("{ " +++ cirTemps 0 as +++ cirSets 0 (cirJoin js j) +++ "goto j" +++
+        Nat.toString j +++ "; } ")) st
+  | .dupB x rest => match cirBody ar self ps js st rest with
+    | .mk rc st1 => .mk (.t ("inc(" +++ cirVar x +++ "); ") ⧺ rc) st1
+  | .dropB x rest => match cirBody ar self ps js st rest with
+    | .mk rc st1 => .mk (.t ("dec(" +++ cirVar x +++ "); ") ⧺ rc) st1
+  | .unreachable => .mk (.t "return unreach(); ") st
+
+-- (a declaration's variables are declared once at its start, `cirDeclDocs`; an assignment
+-- here, so a `case` branch may bind the same function-scope locals without shadowing)
+partial def cirVdecl (ar : List (String × Nat)) (self : String) (ps : List Nat)
+    (js : List (Nat × List Nat)) (st : IS) (x : Nat) (e : IREx) (rest : IRB) : IBR :=
+  match cirBody ar self ps js st rest with
+  | .mk rc st1 => .mk (.t (cirVar x +++ " = " +++ cirEx ar e +++ "; ") ⧺ rc) st1
+
+end
+
+-- the declaration's C text: a function, its boxed wrapper and its closure, or a cached
+-- constant slot for a zero-parameter definition
+def cirDeclDocs (ar : List (String × Nat)) (d : IRDecl) : List Doc := match d with
+  | .mk n ps body =>
+    let m := mangle n;
+    let locals := rcMinus (cirBound body .nil) ps;
+    let decls := match locals with
+      | .nil => ""
+      | .cons _ _ => "V " +++ cirComma (cirVars locals) +++ "; ";
+    match cirBody ar n ps .nil (.mk 0) body with
+    | .mk bc _ => match ps with
+      | .nil =>
+        .cons (.t ("static V g_" +++ m +++ "; static V init_" +++ m +++ "(void) { " +++ decls +++ "top_: ; ") ⧺ bc ⧺ .t "}")
+          (.cons (.t ("V get_" +++ m +++ "(void) { return rt_caf(&g_" +++ m +++ ", init_" +++ m +++ "); }")) .nil)
+      | .cons _ _ =>
+        .cons (.t ("V d_" +++ m +++ "(" +++ cirParamDecls ps +++ ") { " +++ decls +++ "top_: ; ") ⧺ bc ⧺ .t "}")
+          (.cons (.t ("static V w_" +++ m +++ "(V *a) { return d_" +++ m +++ "(" +++ cirArgList 0 ps +++ "); }"))
+            (.cons (.t ("static V mk_" +++ m +++ "(void) { return native(w_" +++ m +++ ", " +++ Nat.toString (lenL ps) +++ "); }"))
+              (.cons (.t ("V get_" +++ m +++ "(void) { static V c = 0; return rt_caf(&c, mk_" +++ m +++ "); }")) .nil)))
+
+def cirDeclDocsAll (ar : List (String × Nat)) : List IRDecl → List Doc
+  | .nil => .nil
+  | .cons d rest => List.append (cirDeclDocs ar d) (cirDeclDocsAll ar rest)
+
+def cirProtos : List IRDecl → List Doc
+  | .nil => .nil
+  | .cons d rest => match d with
+    | .mk n ps _ => .cons (.t (match ps with
+        | .nil => "V " +++ cirGetName n +++ "(void);"
+        | .cons _ _ => "V " +++ cirDName n +++ "(" +++ cirParamDecls ps +++ "); static V " +++
+            cirWName n +++ "(V *a); V " +++ cirGetName n +++ "(void);")) (cirProtos rest)
+
+def cirArities : List IRDecl → List (String × Nat)
+  | .nil => .nil
+  | .cons d rest => match d with
+    | .mk n ps _ => .cons (n, lenL ps) (cirArities rest)
+
+def cirErr (m : String) : List Doc := .cons (.t ("#error " +++ m)) .nil
+
+-- the reachable names that have an erased definition (a foreign function or a native is
+-- named by a term but is not lowered: `reachGo` keeps it, `llvmEntry` has none)
+def cirDefined (es : List Erased) : List String → List String
+  | .nil => .nil
+  | .cons n rest => match llvmEntry n es with
+    | .some _ => .cons n (cirDefined es rest)
+    | .none => cirDefined es rest
+
+-- The program's C: the runtime (RC), the foreign wrappers the program names, the lifted
+-- functions, and a `main` that runs the Wiz `main` on the world and checks for leaks.
+def genProgramIR (header lib unbox : Bool) (gs : Globals) : List Doc := match gs with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match header with
+    | .true => cirErr "--rc-ir: no --header in this slice (exports keep the old --rc emitter)"
+    | .false => match lib with
+      | .true => cirErr "--rc-ir: no --lib/--no-main in this slice (exports keep the old --rc emitter)"
+      | .false => match eraseGlobals .false unbox ffi all .nil .nil (Array.size all) with
+        | .err m => cirErr m
+        | .ok es0 =>
+          let es := liftAll es0;
+          match reachGo es (.cons "main" .nil) .nil with
+          | names => match lowerReachGo es (cirDefined es names) .nil with
+            | .err m => cirErr m
+            | .ok ds => match entryDecl es with
+              | .err m => cirErr m
+              | .ok d =>
+                -- (`get_main()` is applied to the world, as the ETm C printer's main does:
+                -- `main : IO Unit` is either a λ or a value of function type, and both apply)
+                let dsAll := irRcProgram (List.append ds (.cons d .nil));
+                let ar := cirArities dsAll;
+                List.append (linkDocs (List.reverseOf ffi .nil))
+                  (.cons (.t "#define WIZ_RC 1")
+                    (.cons (.t "#include \"rt.c\"")
+                      (List.append (ffiDocs .true unbox (usedFFI (globNamesAll es) ffi))
+                        (List.append (cirProtos dsAll)
+                          (List.append (cirDeclDocsAll ar dsAll)
+                            (.cons (.t "int main(int argc, char **argv) { (void)argc; rt_start(argv); dec(ap(get_main(), BOX(0))); rt_finish(); return 0; }") .nil))))))
+
+end

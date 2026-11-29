@@ -111,6 +111,7 @@ extern "wiz_u64_lt" UInt64.lt : UInt64 → UInt64 → Bool
 /-- Equality. -/
 extern "wiz_u64_eq" UInt64.eq : UInt64 → UInt64 → Bool
 
+
 /-- Double-precision (IEEE 754) floating-point numbers: opaque to the kernel, native at
 runtime. -/
 axiom Float64 : Type

@@ -61,16 +61,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIB = 1024
 MIB = 1024
 
-CHECKER_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
-    "selfhost/Frontend.wiz", "selfhost/Tables.wiz", "selfhost/Check.wiz",
-]
-FRONTEND_FILES = [
-    "selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Kernel.wiz",
-    "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz",
-    "selfhost/Frontend.wiz",
-]
+# The toolchain's module lists are the ones `Wiz/Selfhost.lean` concatenates; derive
+# them instead of keeping a second copy (the copies here had drifted in order).
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import selfhost_files
+
+CHECKER_FILES = selfhost_files.files("checkerFiles")
+FRONTEND_FILES = selfhost_files.files("frontendFiles")
 
 # name, argv template, cap in MiB, what it is
 #   {wiz}     the compiler under test

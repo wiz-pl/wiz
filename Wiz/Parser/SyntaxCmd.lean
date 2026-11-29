@@ -14,7 +14,9 @@ translates the parsed declaration into a `ParserDescr` and registers it.
 * If the first item is the target category itself (`term:65` above), the rule is
   **trailing**: that item is the left-hand side, its precedence is `lhsPrec`, and the
   rest of the items form the parser.
-* Otherwise it is **leading**.
+* Otherwise it is **leading**. A leading rule that can start with its own category in a
+  wrapped form (`syntax c? "+" num : c`) is left-recursive; `categoryParser` parses it by
+  seed-growing, so the chain is consumed rather than overflowing the stack.
 * The rule's own precedence is `syntax:prec`, defaulting to `maxPrec`.
 * Atoms are trimmed, since `" + "` is written with spaces for readability.
 * The node kind is the given `name`, or else generated from the category and atoms,
@@ -110,6 +112,11 @@ def addSyntax (tables : ParserTables) (cmd : Syntax) : Except String ParserTable
   let kind := match nameOpt.getArg 3 |>.getId? with
     | some n => cat ++ "." ++ n
     | none => mkKindName tables cat p
+  -- (protected syntax) a rule may not take away something the header needs before any module
+  -- is loaded. The KIND is refused outright; a TOKEN is refused only where the header
+  -- competes, i.e. as the first item of a `command` rule.
+  if tables.protectedKinds.contains kind then
+    throw s!"syntax: `{kind}` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"
   if isTrailing then
     let lhsOpt := first.getArg 1
     let lhsPrec ← if lhsOpt.isNone then pure 0 else precValue (lhsOpt.getArg 1)

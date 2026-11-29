@@ -297,6 +297,10 @@ structure ElabState (R : Type) where
   /-- (6h S2) the `[simp]` lemmas, latest first (`Tac.getSimpLemmas`; the Wiz driver
   owns the order, the priority and the policy) -/
   simpLemmas : List SimpLemma := []
+  /-- `attribute [match_pattern] f`: `f`'s parameters and its (constructor-shaped) body, so a
+  pattern `f p…` is read as the body with `p…` put for the parameters. A plain definition in
+  pattern position is refused, as in Lean; the attribute is the permission. -/
+  matchPats : List (Name × List Name × Syntax) := []
   /-- erase what is reachable from these globals, for the interpreter (supplied by the
   command elaborator) -/
   compileCode : List Name → Except String Code := fun _ => .error "tactics can't run here"
@@ -390,6 +394,16 @@ def bindQ (ctx : LocalCtx R) (x : Name) (ty : VTy R) (q : Option R) : LocalCtx R
   match q with
   | some r => if r != 0 && QRig.many? != some r then { c with linearLvls := ctx.lvl :: c.linearLvls } else c
   | none => c
+
+/-- Drop the newest `k` binders (the innermost ones: a telescope's last `k`). Their types
+are not used after this, and nothing older can mention them. -/
+def dropNewest (ctx : LocalCtx R) (k : Nat) : LocalCtx R :=
+  let l := ctx.lvl - k
+  { ctx with
+    env := ctx.env.drop k, names := ctx.names.drop k, types := ctx.types.drop k
+    bound := ctx.bound.drop k, lvl := l
+    erasedLvls := ctx.erasedLvls.filter (· < l)
+    linearLvls := ctx.linearLvls.filter (· < l) }
 
 def withInfo (ctx : LocalCtx R) (stx : Syntax) : LocalCtx R :=
   -- (11q) a macro's output keeps the range of the nearest syntax the user wrote
@@ -492,6 +506,12 @@ part of the elaborator state, so a trace in a branch that fails and is caught (`
 error are still shown (the error carries the state). -/
 def pushTrace (info : SourceInfo) (text : String) : ElabM R Unit :=
   pushInfo (.done (.trace info text))
+
+/-- (`set_option trace.elab true`) an elaboration trace at `info`: an info message only
+when the option is on. It rides the same info tree as `pushTrace`, so a trace in a branch
+that backtracks (a failed `try`/`first`, a unification attempt) goes with it. -/
+def traceElab (info : SourceInfo) (text : String) : ElabM R Unit := do
+  if (← get).globals.traceElab then pushTrace info ("trace.elab: " ++ text)
 
 /-- (11q) A binder or pattern variable `x : ty` the user wrote at `info`, bound in `ctx`
 (for a pattern variable, the context of its arm): its type for hovers, and (with
@@ -636,6 +656,7 @@ def freshMeta (ctx : LocalCtx R) (desc : String := "_") (ty : Option (VTy R) := 
   let m := (← get).metas.size
   let arity := (ctx.bound.filter id).length
   modify fun s => { s with metas := s.metas.push { info := ctx.info, desc, arity, type? := ty.map (ctx, ·) } }
+  traceElab ctx.info s!"hole ?{m} ({desc})"
   pure (metaApp ctx m)
 
 /-- Record that the hole `t` (in `ctx`) must have type `Sort l`. -/
@@ -653,6 +674,7 @@ def freshLevelMeta (info : SourceInfo := {}) (desc : String := "") : ElabM R Lev
   let m := (← get).levelMetas.size
   modify fun s => { s with levelMetas := s.levelMetas.push none,
                            levelMetaInfo := s.levelMetaInfo.push (info, desc) }
+  traceElab info s!"level hole ?u{m} ({desc})"
   pure (.mvar m)
 
 /-- (13b) A fresh hole for a type: its recorded type is `Sort ?u` (`MetaEntry.type?`),
