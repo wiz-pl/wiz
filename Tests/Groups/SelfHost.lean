@@ -4808,6 +4808,16 @@ def selfHostGroup : Group where
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
 
+    -- a dot constructor as an operator operand: its expected type is the operator's
+    -- metavariable, which the *default* instance's type fixes (`instHMul : HMul A A A`);
+    -- the last function is the open-input deferral control (`let k := m + n; k + n`).
+    { name := "the self-hosted frontend: a dot constructor as an operator operand", run := fun _ =>
+        selfhostAgrees "" [
+          ("def f (m n : Nat) : Nat := m * .succ n\n" ++
+           "def g (m n : Nat) : Nat := .succ m * n\n" ++
+           "def h (m n : Nat) : Nat := m + .succ n\n" ++
+           "def c (m n : Nat) : Nat := let k := m + n; k + n\n", true)] },
+
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
     -- the request tree). Non-empty command lists are the next slice (A3).
