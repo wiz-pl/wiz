@@ -2982,39 +2982,42 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
         | .err m => errStep gs m
         | .ok cols => match inferType gs (ES.withParams ES.empty us) cxP0 rStx with
           | .err m => errStep gs m
-          | .ok RE0 _ esR => match zonk esR n RE0 with
-          | .none => errStep gs "could not infer an implicit argument"
-          | .some RE =>
-            let tyT := sortTy (piTeleQ (resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
-              | .some qs => qs
-              | .none => .nil) pts) pts RE);
-            let sc := bindAll (Globals.scope gs) params;
-            match peelCtx n empty (eval .nil tyT) with
-              | .mk c Rv => match sortOf c Rv with
-                | .none => errStep gs "the result is not a type"
-                | .some v =>
-                    let cls := clausesOf (kids (kid body 3));
-                    -- the structural parameter: the leftmost one a clause splits
-                    let p := match structuralCol cls (lenL cols) 0 with
-                      | .some k => colLvl (nthCol cols k)
-                      | .none => 0;
-                    let R := RE;
-                    let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx);
-                    let cxP := bindParams (Cx.mk empty (Globals.scope gs) .nil) 0 params pts;
-                    -- induction only for a definition that calls itself (a partial one calls
-                    -- its axiom); else every split is case analysis (stage 19e)
-                    let useInd := match Scope.lookup (Globals.scope gs) f with
-                      | .some _ => Bool.false
-                      | .none => clausesMention f cls;
-                    match compileM gs mc ES.empty cxP (eval (TCtx.env (Cx.c cxP)) R) cols useInd .nil cls with
-                    | .err m => errStep gs m
-                    | .ok t _ =>
-                      -- (with its proof markers, if the kernel asks for them)
-                      match checkMarkingParams us (tLams n t) tyT with
-                      | .bad m => errStep gs m
-                      | .good fn => .mk (String.append f (String.append " : " (show .nil 0 tyT)))
-                          (Globals.add gs (.mk f us tyT fn (inlineTm gs fn) (declParamMask stx)
-                            (declParamNames stx)))
+          | .ok RE0 _ esR => match finishElab gs esR with
+            | .err m => errStep gs m
+            | .wait _ => errStep gs "an instance problem was left waiting"
+            | .ok esR' => match zonk esR' n RE0 with
+              | .none => errStep gs "could not infer an implicit argument"
+              | .some RE =>
+                let tyT := sortTy (piTeleQ (resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
+                  | .some qs => qs
+                  | .none => .nil) pts) pts RE);
+                let sc := bindAll (Globals.scope gs) params;
+                match peelCtx n empty (eval .nil tyT) with
+                  | .mk c Rv => match sortOf c Rv with
+                    | .none => errStep gs "the result is not a type"
+                    | .some v =>
+                        let cls := clausesOf (kids (kid body 3));
+                        -- the structural parameter: the leftmost one a clause splits
+                        let p := match structuralCol cls (lenL cols) 0 with
+                          | .some k => colLvl (nthCol cols k)
+                          | .none => 0;
+                        let R := RE;
+                        let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx);
+                        let cxP := bindParams (Cx.mk empty (Globals.scope gs) .nil) 0 params pts;
+                        -- induction only for a definition that calls itself (a partial one calls
+                        -- its axiom); else every split is case analysis (stage 19e)
+                        let useInd := match Scope.lookup (Globals.scope gs) f with
+                          | .some _ => Bool.false
+                          | .none => clausesMention f cls;
+                        match compileM gs mc ES.empty cxP (eval (TCtx.env (Cx.c cxP)) R) cols useInd .nil cls with
+                        | .err m => errStep gs m
+                        | .ok t _ =>
+                          -- (with its proof markers, if the kernel asks for them)
+                          match checkMarkingParams us (tLams n t) tyT with
+                          | .bad m => errStep gs m
+                          | .good fn => .mk (String.append f (String.append " : " (show .nil 0 tyT)))
+                              (Globals.add gs (.mk f us tyT fn (inlineTm gs fn) (declParamMask stx)
+                                (declParamNames stx)))
     | _ => errStep gs "a definition needs a type"
   | _ => errStep gs "a definition needs a name"
 

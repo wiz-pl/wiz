@@ -4748,6 +4748,13 @@ def selfHostGroup : Group where
           ("def t : Nat.add 4611686018427387904 4611686018427387904 = Nat.pow 2 63 := rfl", true),
           ("def t : Nat.mul 4611686018427387904 2 = Nat.pow 2 63 := rfl", true)] },
 
+    -- (A17) a result type whose class argument only the instance search fixes: the
+    -- equations form must run `finishElab` before the type's `zonk` (the clauses start
+    -- from an empty `ES`).
+    { name := "A17: an instance problem in the equations form's result type (HAdd) is solved before the clauses", run := fun _ =>
+        selfhostAgrees "" [
+          ("def hAddEq : (n : Nat) → n + 0 = n + 0\n  | .zero => rfl\n  | .succ n => rfl\n", true)] },
+
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
