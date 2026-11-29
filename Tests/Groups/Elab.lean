@@ -396,7 +396,7 @@ def usesInferred (n : Nat) : Nat := inferred n
         let errs := errors src
         unless errs.size == 1 do throw (IO.userError s!"expected one error, got {errs.size}: {errs}")
         unless (errs[0]!.splitOn "builtin char").length > 1 do
-          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") }
+          throw (IO.userError s!"the error does not name the primitives:\n{errs[0]!}") },
     { name := "DIAG: the host's A3 deriver rejection", run := fun _ => do
         let src := "import Prelude\n" ++
           "def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
