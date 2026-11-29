@@ -4836,24 +4836,17 @@ def selfHostGroup : Group where
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
-    -- (DIAG) the A9 named-constructor shape, isolated.
-    { name := "DIAG: Vec.cons named arguments variants", run := fun _ => do
-        let hdr := "inductive Vec (A : Type) : Nat → Type where
-  | nil : Vec A Nat.zero
-  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)
-def vhead : Vec Nat 1 → Nat
-  | .cons _ a _ => a
-"
+    -- (DIAG) is `Nat.succ 0` the numeral `1` at elaboration time (indexed ctor check)?
+    { name := "DIAG: numeral vs succ in an index", run := fun _ => do
         let snips : List (String × String) := [
-          ("named as in the case", "vhead (Vec.cons (v := Vec.nil) (n := 0) (a := 5))\n"),
-          ("named ordered", "vhead (Vec.cons (n := 0) (a := 5) (v := Vec.nil))\n"),
-          ("positional", "vhead (Vec.cons 0 5 Vec.nil)\n"),
-          ("direct", "def t : Vec Nat 1 := Vec.cons 0 5 Vec.nil\n"),
-          ("direct named", "def t : Vec Nat 1 := Vec.cons (n := 0) (a := 5) (v := Vec.nil)\n"),
-          ("direct nat two", "def t : Vec Nat 2 := Vec.cons 1 7 (Vec.cons 0 5 Vec.nil)\n")]
+          ("nat rfl", "def e : (Nat.succ 0) = 1 := rfl\n"),
+          ("index one", "inductive W (n : Nat) : Type where\n  | mk : W 1\ndef w : W 1 := W.mk\n"),
+          ("index succ", "inductive W (n : Nat) : Type where\n  | mk : W 1\ndef w : W (Nat.succ 0) := W.mk\n"),
+          ("index succ2", "inductive W (n : Nat) : Type where\n  | mk : W (Nat.succ 0)\ndef w : W 1 := W.mk\n"),
+          ("plain eq", "def e : Nat.succ 0 = 1 := rfl\n")]
         let mut bad : List String := []
         for (n, sn) in snips do
-          match ← selfhostOutput ("import Prelude\n" ++ hdr ++ sn) with
+          match ← selfhostOutput ("import Prelude\n" ++ sn) with
           | none => bad := (n ++ " [no checker]") :: bad
           | some out =>
             if (out.splitOn "error").length > 1 then
