@@ -43,8 +43,9 @@ def jsRunText (text : String) : IO String := do
     throw (IO.userError s!"the JS program failed ({out.exitCode}): {out.stderr.take 1500}")
   pure out.stdout
 
-/-- The interpreter's answer for `main`: append `#eval main` and take its one info
-message. This is the oracle for a pure `main` (C/Wasm/JS must print the same tree). -/
+/-- The interpreter's answer for `main`: append `#term main` and take its one info
+message (the readback tree). This is the oracle for a pure `main` (C/Wasm/JS must print
+the same tree). -/
 def jsNative (src : String) : IO String := do
   -- The oracle is the interpreter's readback tree (`#term`), the same function the JS
   -- side is compared with; `#eval` prints through `Repr` (21u), whose list syntax
