@@ -167,6 +167,14 @@ def simpleOrCallback (cname : String) (kind : String) : Bool :=
   | 'k' :: '[' :: _ | 'K' :: '[' :: _ => cname.startsWith "js." || cname.startsWith "host."
   | _ => false
 
+/-- The text between a `wizNative("` marker and the closing quote. -/
+private def takeToQuote (s : String) : String :=
+  String.ofList (s.toList.takeWhile (fun c => c != '"'))
+
+private def tableEntry (line : String) : Option String :=
+  let t := line.trimAscii.toString
+  if t.startsWith "wiz_" && t.endsWith "," then some (t.dropRight 1).toString else none
+
 /-- The foreign functions the pasted runtime implements, read from the runtime text
 itself: every `wizNative("NAME", …)` registration and every `NAME,` entry of the
 `Object.entries({ … })` table the loop registers. `program` pastes that same text into the
@@ -175,17 +183,11 @@ until it was replaced by this). (`wiz_io_read_file` and `wiz_io_write_file` are
 deliberately absent from the runtime: there is no filesystem in a browser, and this
 prototype does not pretend there is one in Node either.) -/
 def runtimeNativeNames (runtime : String) : List String :=
-  let literal := (runtime.splitOn "wizNative(\"").drop 1).map (fun s =>
-    String.ofList (s.toList.takeWhile (fun c => c != '"')))
+  let literal := (runtime.splitOn "wizNative(\"").drop 1 |>.map takeToQuote)
   let fromTable :=
     match (runtime.splitOn "Object.entries({").drop 1 with
     | [] => []
-    | s :: _ =>
-      (((s.splitOn "})) {").headD "").splitOn "\n").filterMap (fun line =>
-        let t := line.trimAscii.toString
-        if t.startsWith "wiz_" && t.endsWith "," then
-          some (t.dropRight 1).toString
-        else none)
+    | s :: _ => ((s.splitOn "})) {").headD "").splitOn "\n" |>.filterMap tableEntry
   (literal ++ fromTable).eraseDups
 
 def checkExtern (nativeNames : List String) (key : Name) : Except String Unit :=
