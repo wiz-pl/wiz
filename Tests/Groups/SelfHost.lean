@@ -4769,6 +4769,22 @@ def selfHostGroup : Group where
         | some out =>
           check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" },
 
+    -- (A2) a user deriver that emits a real instance command: the deriver builds the
+    -- same `command.instance` tree `Macros.wiz`'s `instanceStx` builds, and the runner
+    -- elaborates it (`instance : MyC T where default := T.mk`).
+    { name := "(A2) a user deriver emitting an instance is elaborated", run := fun _ =>
+        selfhostAgrees "" [
+          ("def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
+           "  let ty := Syntax.mkApp (Syntax.mkVar \"MyC\") [Syntax.mkVar n];\n" ++
+           "  let fld := Syntax.mkNode \"instance.field\" [.ident \"default\", .atom \":=\", Syntax.mkVar \"T.mk\"];\n" ++
+           "  MacroM.pure [Syntax.mkNode \"command.instance\" [\n" ++
+           "    .atom \"instance\", Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [], Syntax.mkNode \"null\" [],\n" ++
+           "    .atom \":\", ty, .atom \"where\", Syntax.mkNode \"null\" [fld]]]\n" ++
+           "class MyC (A : Type) where\n  default : A\n" ++
+           "inductive T where\n  | mk\n" ++
+           "attribute [deriver MyC] myDeriver\n" ++
+           "deriving instance MyC for T\n", true)] },
+
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
     -- the request tree). Non-empty command lists are the next slice (A3).
