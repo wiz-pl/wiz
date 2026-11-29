@@ -1,0 +1,88 @@
+import Prelude
+import Nat
+import Logic
+
+/-!
+# Well-founded and course-of-values recursion (`import Wf`)
+
+`Nat.strongRec` is the first slice of well-founded recursion: a function may call
+itself on any *smaller* `Nat` (by `Nat.Lt`), not only on a constructor field, and the
+termination argument is a proof, not a fuel parameter.
+
+It is built on `Acc`, the accessibility predicate, as an **indexed `Type` inductive with
+an `hrec` field** (Wiz has no inductive propositions, and the curried field
+`(y) → R y x → Acc y` is rejected by the description's positivity check; the Σ domain is
+what makes it a single infinitary recursive field):
+
+```wiz
+inductive Acc (A : Type) (R : A → A → Prop) : A → Type where
+  | intro (x : A) (f : (h : (y : A) × R y x) → Acc A R h.1) : Acc A R x
+```
+
+`Nat.lt_wf` proves `Acc Nat Nat.Lt n` for every `n` by recursion on `n`, using
+`Acc.inv` for the smaller values. `Nat.strongRec` is the recursor:
+
+```wiz
+def sumTo (n : Nat) : Nat :=
+  Nat.strongRec (C := fun _ => Nat)
+    (fun (n : Nat) (rec : (m : Nat) → Nat.Lt m n → Nat) =>
+      match h : Nat.lt 0 n with
+      | .true => Nat.add n (rec (Nat.pred n) (Nat.lt_pred n h))
+      | .false => 0)
+    n
+-- #reduce sumTo 6 = 21
+```
+
+The step's recursive calls carry a proof of `Nat.Lt m n`; the `Acc` recursor checks the
+descent. A future `termination_by` clause turns a measure expression into such a
+`Nat.strongRec` and asks for the `Nat.Lt` proofs (or discharges them with `omega`).
+-/
+
+namespace __root__
+
+/-- Accessibility: every value below `x` is accessible. The field is uncurried into a
+Σ so that it is one `hrec` field (the curried form is rejected by positivity). -/
+inductive Acc (A : Type) (R : A → A → Prop) : A → Type where
+  | intro (x : A) (f : (h : (y : A) × R y x) → Acc A R h.1) : Acc A R x
+
+/-- The field of an accessibility proof, at a smaller value. -/
+def Acc.inv {A : Type} {R : A → A → Prop} {x : A} (a : Acc A R x) (y : A) (h : R y x) : Acc A R y :=
+  Acc.casesOn (motive := fun (x : A) (_ : Acc A R x) => (y : A) → R y x → Acc A R y)
+    (fun (x : A) (f : (h : (y : A) × R y x) → Acc A R h.1) (y : A) (h : R y x) => f (y, h)) a y h
+
+/-- The motive `n ↦ Acc Nat Nat.Lt n`, named so the universe is inferred once. -/
+private def AccAt (n : Nat) : Type := Acc Nat Nat.Lt n
+
+/-- `a ≤ b` and `a ≠ b` give `a < b` (in the `Nat.Le`/`Nat.Lt` form). -/
+def Nat.lt_of_le_of_beq_false : (a b : Nat) → Nat.Le a b → Nat.beq a b = .false → Nat.Lt a b
+  | .zero, .zero, _, h => absurd (Bool.trueNeFalse h)
+  | .zero, .succ _, _, _ => rfl
+  | .succ _, .zero, h, _ => absurd (Nat.not_succ_le_zero _ h)
+  | .succ a, .succ b, h, h' => Nat.lt_of_le_of_beq_false a b h h'
+
+/-- Every natural is accessible under `<`. -/
+def Nat.lt_wf : (n : Nat) → Acc Nat Nat.Lt n
+  | .zero => Acc.intro 0 (fun h => absurd (Nat.not_succ_le_zero h.1 h.2))
+  | .succ n =>
+    let ih := Nat.lt_wf n
+    Acc.intro (Nat.succ n) (fun h =>
+      match hb : Nat.beq h.1 n with
+      | .true => Eq.substBack AccAt (Nat.beq_eq h.1 n hb) ih
+      | .false => Acc.inv ih h.1 (Nat.lt_of_le_of_beq_false h.1 n h.2 hb))
+
+/-- Strong (course-of-values) recursion on `Nat`: `step n rec` may call `rec m h` for
+every `h : Nat.Lt m n`. -/
+def Nat.strongRec {C : Nat → Type}
+    (step : (n : Nat) → ((m : Nat) → Nat.Lt m n → C m) → C n) (n : Nat) : C n :=
+  Acc.rec (motive := fun (x : Nat) (_ : Acc Nat Nat.Lt x) => C x)
+    (fun (x : Nat) (f : (h : (y : Nat) × Nat.Lt y x) → Acc Nat Nat.Lt h.1)
+      (ih : (h : (y : Nat) × Nat.Lt y x) → C h.1) =>
+      step x (fun (m : Nat) (hm : Nat.Lt m x) => ih (m, hm)))
+    (Nat.lt_wf n)
+
+/-- `Nat.pred n < n` for a positive `n`. -/
+def Nat.lt_pred (n : Nat) (h : Nat.lt 0 n = .true) : Nat.Lt (Nat.pred n) n
+  | .zero, h => absurd (Bool.trueNeFalse (Eq.symm h))
+  | .succ k, _ => Nat.lt_succ_self k
+
+end

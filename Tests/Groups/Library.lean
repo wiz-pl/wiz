@@ -89,7 +89,21 @@ def showDec (r : Except String (List U8)) : String := match r with
           "\"base64: data after padding\"",
           "\"base64: misplaced padding\"",
           "\"base64: invalid character\"",
-          "\"base64: misplaced padding\""] }
+          "\"base64: misplaced padding\""] },
+    { name := "wf: strong recursion (course-of-values) on Nat, no fuel (Wf)", run := fun _ =>
+        let src := r#"import Wf
+import Deriving
+def sumTo (n : Nat) : Nat :=
+  Nat.strongRec (C := fun _ => Nat)
+    (fun (n : Nat) (rec : (m : Nat) → Nat.Lt m n → Nat) =>
+      match h : Nat.lt 0 n with
+      | .true => Nat.add n (rec (Nat.pred n) (Nat.lt_pred n h))
+      | .false => 0)
+    n
+#eval sumTo 6
+#eval sumTo 0
+"#
+        okLibs src ["21", "0"] }
   ]
 
 builtin_initialize registerGroup libraryGroup

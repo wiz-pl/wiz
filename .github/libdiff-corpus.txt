@@ -105,6 +105,7 @@ lib/Web/Source/View.wiz
 lib/Web/Style.wiz
 lib/Web/Widget.wiz
 lib/Web/Wire.wiz
+lib/Wf.wiz
 lib/Word.wiz
 lib/WordArray.wiz
 lib/WordMap.wiz
