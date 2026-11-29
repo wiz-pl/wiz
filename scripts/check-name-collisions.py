@@ -425,12 +425,19 @@ def print_group(
 
 
 def load_legacy(path: Path) -> set[tuple[str, str]]:
-    """The `(module, name)` rows of the stage-0 allowlist (the names the prefix keeps)."""
+    """The `(module, name)` rows of the stage-0 allowlist (the names the prefix keeps).
+
+    A `module-stripped` row is a neutral-strip witness, not an exemption: its name is
+    the *old* name of a declaration now written bare, and the prefix produces it. It is
+    never a kept written name, so it is skipped here.
+    """
     rows: set[tuple[str, str]] = set()
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line or line.startswith("#"):
             continue
         fields = line.split("\t")
+        if len(fields) >= 3 and fields[2] == "module-stripped":
+            continue
         if len(fields) >= 2:
             rows.add((fields[0], fields[1]))
     return rows
