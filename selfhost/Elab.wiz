@@ -2210,10 +2210,16 @@ def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
     | .err m => .err m
     | .ok t xty es1 =>
       -- the scrutinee's instance problems must be solved before its type is quoted: an
-      -- operator's result type is a metavariable (`match n + m with` has `HAdd Nat Nat ?C`)
-      let es1' := match resolveAll gs es1 100 with
-        | .ok e => e
-        | _ => es1;
+      -- operator's result type is a metavariable (`match n + m with` has `HAdd Nat Nat ?C`).
+      -- Only when it *is* still a metavariable: `resolveAll` can evaluate the scrutinee to
+      -- decide an instance, and a closed expensive one (`match Nat.beq (fib 18 1) 0 with`)
+      -- is then computed at compile time — the #422 cost this case bounds (13 s on
+      -- train14, >25 min on this line before the guard).
+      let es1' := match isMetaApp es1 xty with
+        | .true => match resolveAll gs es1 100 with
+          | .ok e => e
+          | _ => es1
+        | .false => es1;
       let d := Cx.lvl cx;
       let A := quote d (force es1' xty);
       match scrutLets gs es1' (Cx.defineL cx "x✝" (fun _ => eval (TCtx.env (Cx.c cx)) t) xty) rest with
