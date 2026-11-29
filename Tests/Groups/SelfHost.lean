@@ -4787,17 +4787,26 @@ def selfHostGroup : Group where
 
     -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
     -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
-    -- PINNED: the selfhost rejects `lib/Int.wiz` (`module Int has errors: type mismatch:
-    -- expected Int, got Nat`), a pre-existing conformance gap; the host checks it and
-    -- `=elab` covers `#eval (-5 : Int)`. This case stays green while the gap is open and
-    -- fails once the selfhost accepts Int (then unpin it and assert acceptance).
-    { name := "PINNED: the selfhost cannot yet check lib/Int.wiz", run := fun _ => do
-        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n"
+    -- `lib/Int.wiz` loads and computes under the selfhost (it imports `Text` for the
+    -- `Repr Int` instance); `match n - m` in `Int.subNatNat` was the rejection the
+    -- scrutinee-type fix removed.
+    { name := "the self-hosted frontend: lib/Int.wiz loads and computes", run := fun _ => do
+        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n" ++
+          "def s : String := Repr.reprPrec (3 : Int) 0\ndef sOk : s = \"3\" := rfl\n"
         match ← selfhostOutput src with
         | none => pure ()
         | some out =>
-          unless (out.splitOn "module Int has errors").length > 1 do
-            throw (IO.userError s!"the selfhost accepted lib/Int.wiz: unpin and assert acceptance\n{out}") },
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
+
+    { name := "the self-hosted frontend: a match on the result of + or -", run := fun _ => do
+        let src := "import Prelude\ndef f (m n : Nat) : Nat := match n - m with\n  | .zero => 0\n  | .succ k => k\n" ++
+          "def g (m n : Nat) : Nat := match n + m with\n  | .zero => 0\n  | .succ k => k\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
 
     -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
     -- no commands must be accepted (the evaluator applies it to the type name and runs
