@@ -2215,7 +2215,13 @@ def selfhostHostGuard : IO Unit := do
     let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
     let tables ← IO.FS.readFile "selfhost/Tables.wiz"
     let exports ← IO.FS.readFile "web/playground-exports.wiz"
-    let prog := "import IO\nimport Std\n" ++ String.join (srcs.map Selfhost.strip) ++ tables ++ exports
+    -- `defaultLibRoot` is build-provided (Wiz/Selfhost.lean injects it for the checker
+    -- and the compiler); the playground has no filesystem, so its value is the empty
+    -- string, which `modLibFallbacks` reads as "no root baked in". Without the line the
+    -- frontend does not elaborate at all (`unknown identifier 'defaultLibRoot'`) — the
+    -- guard caught this as 10 errors in the playground export.
+    let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++
+      String.join (srcs.map Selfhost.strip) ++ tables ++ exports
     checkProg "playground export" prog
     else pure bad
   unless bad.isEmpty do throw (IO.userError ("\n".intercalate bad))
@@ -4291,7 +4297,7 @@ def selfHostGroup : Group where
         -- in where none were written (`normalize` runs it), so both are the same
         let src ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
         let body := "\n".intercalate (src.map fun f => "\n".intercalate ((f.splitOn "\n").filter (!·.startsWith "import")))
-        let prog := "import IO\nimport Std\n" ++ body ++ "\n" ++
+        let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++ body ++ "\n" ++
           "def gTy (X : Tm) : Tm := piH X (.unit (ln 1))\n" ++
           "def eqn (s : Bool) : Tm := match s with\n" ++
           "  | .true => .eqTy (sortTy (gTy .ptrue)) (sortTy (gTy (piH .ptrue .ptrue)))\n" ++
@@ -4309,7 +4315,7 @@ def selfHostGroup : Group where
         let cases := ["(fun A x => x : (A : Type) → A → A)", "Type 2", "let T : Type 1 := Type; (fun x => x : T → T)",
           "fun x => x", "y", "(fun f x => f x : (Type → Type) → Type → Type)", bad]
         let calls := cases.map fun c => s!"(checkText cats tokens {wizLit c})"
-        let prog := "import IO\nimport Std\n" ++ body ++ "\n" ++ wizTables t ++
+        let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++ body ++ "\n" ++ wizTables t ++
           s!"def tokens : List String := {wizList (t.tokens.toList.map wizLit)}\n" ++
           s!"def main : IO Unit := printAll {wizList calls}\n"
         selfhostCompileRun prog ("(x0 : U0) → (x1 : x0) → x0\nU3\n(x0 : U0) → U0\n" ++
@@ -4689,7 +4695,7 @@ def selfHostGroup : Group where
         -- parser tables and toolchain constants): checker + Backend only
         let src ← (Selfhost.frontendFiles ++ Selfhost.backendFiles).mapM (fun (f : String) => IO.FS.readFile f)
         let show1 (q : String) := s!"(match eraseCheck .nil empty (.letq {q} (.enum 2) (.tag 2 0) (.tag 2 1)) (.venum 2) with\n    | .ok e => showE e\n    | .err m => String.append \"error: \" m)"
-        let prog := "import IO\nimport Std\n" ++ "\n".intercalate (src.map Selfhost.strip) ++ "\n" ++
+        let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++ "\n".intercalate (src.map Selfhost.strip) ++ "\n" ++
           s!"def main : IO Unit := do\n  IO.println {show1 ".qz"};\n  IO.println {show1 ".qo"};\n  IO.println {show1 ".qw"}\n"
         let kept := "(let " ++ "#0" ++ "; "
         selfhostRunWith prog fun out => do
