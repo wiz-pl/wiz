@@ -4836,6 +4836,29 @@ def selfHostGroup : Group where
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true)] },
+    -- (DIAG) the A9 named-constructor shape, isolated.
+    { name := "DIAG: Vec.cons named arguments variants", run := fun _ => do
+        let hdr := "inductive Vec (A : Type) : Nat → Type where
+  | nil : Vec A Nat.zero
+  | cons (n : Nat) (a : A) (v : Vec A n) : Vec A (Nat.succ n)
+def vhead : Vec Nat 1 → Nat
+  | .cons _ a _ => a
+"
+        let snips : List (String × String) := [
+          ("named as in the case", "vhead (Vec.cons (v := Vec.nil) (n := 0) (a := 5))\n"),
+          ("named ordered", "vhead (Vec.cons (n := 0) (a := 5) (v := Vec.nil))\n"),
+          ("positional", "vhead (Vec.cons 0 5 Vec.nil)\n"),
+          ("direct", "def t : Vec Nat 1 := Vec.cons 0 5 Vec.nil\n"),
+          ("direct named", "def t : Vec Nat 1 := Vec.cons (n := 0) (a := 5) (v := Vec.nil)\n"),
+          ("direct nat two", "def t : Vec Nat 2 := Vec.cons 1 7 (Vec.cons 0 5 Vec.nil)\n")]
+        let mut bad : List String := []
+        for (n, sn) in snips do
+          match ← selfhostOutput ("import Prelude\n" ++ hdr ++ sn) with
+          | none => bad := (n ++ " [no checker]") :: bad
+          | some out =>
+            if (out.splitOn "error").length > 1 then
+              bad := (n ++ " :: " ++ ((out.splitOn "\n").filter (fun l => l.startsWith "error")).headD "?") :: bad
+        throw (IO.userError s!"{bad.length}/{snips.length} reject: {String.intercalate " || " bad.reverse}") }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
