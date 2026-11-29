@@ -413,6 +413,7 @@ def usesInferred (n : Nat) : Nat := inferred n
         for m in s.messages do
           if m.severity == .error then IO.eprintln s!"DIAG {m.text}"
         pure () },
+
   ]
 
 builtin_initialize registerGroup group
