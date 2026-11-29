@@ -338,7 +338,7 @@ def Lens.comp_lawful {S A B : Type} (l : Lens S A) (m : Lens A B)
        (hl.2.2 s ((m (l s).1).2 b) ((m (l s).1).2 c))))
 
 /-- GetPut for two independent places borrowed at once. (PutGet and PutPut hold too, by
-`Indep`; their proofs are in drafts/feral/Optic.wiz until the elaborator compares an
+`Indep`; their proofs are in Tests/fixtures/feral/Optic.wiz until the elaborator compares an
 equation of pairs with its computed form; `Lens.pair_putGet` is PutGet.) -/
 def Lens.pair_getPut {S A B : Type} (l : Lens S A) (m : Lens S B) (hl : Lens.Lawful l) (hm : Lens.Lawful m) :
     Lens.GetPut (Lens.pair l m) := fun s =>

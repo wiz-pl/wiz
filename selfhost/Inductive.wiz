@@ -1837,6 +1837,16 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vup x => match b with
     | .vup y => unify es cx x y
     | _ => unifyConv es cx a b
+  -- a constructor value (`vcon`) holds the constructor's term, head included
+  -- (`quoteM`: `.vcon x` quotes as `.con (quote x)`), so two of them are compared by
+  -- unifying that term: the payload may carry a metavariable (`Nat.succ ?n` against
+  -- `Nat.succ 0`, the index of a family whose argument is written as a literal — A9's
+  -- `Vec Nat 2 := Vec.cons (v := …) (n := 1) (a := 7)`, and `V.cons 5 V.nil`).
+  -- `conv` cannot decide that (it is a decision), and two *different* constructors fail
+  -- here at their heads, so this is sound.
+  | .vcon x => match b with
+    | .vcon y => unify es cx x y
+    | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
       | .some es1 => unifySpine es1 cx sp sp'

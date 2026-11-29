@@ -67,7 +67,7 @@ def isZero : Nat → Bool
 /-- (R1) A linear token, for the projection tests. -/
 def r1Header : String := "import Prelude\naxiom Tok : Type\n"
 
-/-- The storage engine prototype's linear cursor (`drafts/storage-engine/Cursor.wiz`),
+/-- The storage engine prototype's linear cursor (`Tests/fixtures/storage-engine/Cursor.wiz`),
 for the recursive-consumer tests: `next` consumes the handle and returns the end or a
 value and the linear continuation. -/
 def cursorHeader : String :=

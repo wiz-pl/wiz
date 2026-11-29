@@ -1220,7 +1220,7 @@ setup action keeps the elan cache for those
   the shape its marker produces: program output (such as a bare digest) under a check
   marker, check messages under a run marker, a check-message path that names another
   file, or a missing `.expected`. The shard runs when `examples/`, `lib/` or
-  `drafts/feral/lib/` changes, and (like every shard) when the Lean sources or the
+  `Tests/fixtures/feral/lib/` changes, and (like every shard) when the Lean sources or the
   harness change.
 * **The Hdl package's goldens** (the `hdl` shard, group `hdl-examples`): `hdl/` is a
   package of its own (`hdl/grail.wiz`, `Package.tests "examples" "examples"`), so

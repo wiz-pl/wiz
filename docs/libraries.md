@@ -2149,7 +2149,7 @@ The one exception is the **Quire storage engine** (`lib/Scry/Quire.wiz`,
 not part of the analyser: the suite's module loader and the toolchain's `lib` root serve
 `lib/`, and the engine has no scry dependency (it imports `Sys`, `Word`, `WordMap`,
 `Optic` and friends). Its only consumer is the scry package's project cache
-(`scry/src/Scry/ProjectCache.wiz`); `drafts/storage-engine/README.md` maps the files and
+(`scry/src/Scry/ProjectCache.wiz`); `Tests/fixtures/storage-engine/README.md` maps the files and
 `wiz-notes/storage-engine.md` and `wiz-notes/quire-perf.md` are the design and
 measurements.
 

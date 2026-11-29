@@ -10,7 +10,7 @@ import Scry.QuireCursor
 
 The project driver (`Scry.ProjectIO`) computes findings that its report renders from
 JSON. This module is the **index** over those findings, in the shape the benchmark
-measured (`drafts/storage-engine/bench/`): a finding is a 32-byte `Node`
+measured (`Tests/fixtures/storage-engine/bench/`): a finding is a 32-byte `Node`
 
 | field | value |
 |---|---|

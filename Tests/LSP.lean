@@ -1522,7 +1522,7 @@ def serverGroup : Group where
         -- Deriving arrive with the cohesion stack); a module whose file is absent is skipped
         for (m, p) in [("Optic", "lib/Optic.wiz"), ("Functor", "lib/Functor.wiz"),
                        ("Region", "lib/Region.wiz"), ("Text", "lib/Text.wiz"),
-                       ("Feral", "lib/Feral.wiz"), ("FeralCore", "drafts/feral/lib/FeralCore.wiz"),
+                       ("Feral", "lib/Feral.wiz"), ("FeralCore", "Tests/fixtures/feral/lib/FeralCore.wiz"),
                        ("Data.Result", "lib/Data/Result.wiz"), ("Logic", "lib/Logic.wiz"),
                        ("OpticDerive", "lib/OpticDerive.wiz"), ("Deriving", "lib/Deriving.wiz")] do
           if ← System.FilePath.pathExists p then
@@ -1549,7 +1549,7 @@ def serverGroup : Group where
         checkEq 3 (LSP.getNat r ["range", "start", "line"])
         checkEq 2 (LSP.getNat r ["range", "start", "character"])
         -- a type error of the lowering (unchecked) is at the expression, line 13 (not the item, line 8)
-        let bad ← IO.FS.readFile "drafts/feral/rejected/surface/E0499_two_mut.wiz"
+        let bad ← IO.FS.readFile "Tests/fixtures/feral/rejected/surface/E0499_two_mut.wiz"
         let bad := bad.replace "\nferal\n" "\n#unchecked feral\n"
         let msg := Lean.Json.mkObj [("jsonrpc", "2.0"), ("method", "textDocument/didChange"),
           ("params", Lean.Json.mkObj [("textDocument", Lean.Json.mkObj [("uri", "file:///t.wiz"), ("version", (2 : Nat))]),

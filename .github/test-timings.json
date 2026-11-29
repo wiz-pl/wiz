@@ -2109,7 +2109,7 @@
    "errors point into the block: the line and column of the offending expression": {
     "seconds": 55.195
    },
-   "every program of drafts/feral/surface and rejected/surface is tested": {
+   "every program of Tests/fixtures/feral/surface and rejected/surface is tested": {
     "seconds": 0.125
    },
    "examples/resources.wiz: Feral's swap on heap cells, verified with the x-tactics through lib/HeapBorrow.wiz": {

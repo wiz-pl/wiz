@@ -6,7 +6,7 @@ import Text
 Feral (docs/stages/22-numbers.md, 22j) is a small Rust inside Wiz:
 
 ```
-import FeralCore                 -- the runtime of lowered code (drafts/feral/lib, for now)
+import FeralCore                 -- the runtime of lowered code (Tests/fixtures/feral/lib, for now)
 import Feral
 feral
   fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := { let t := *x; *x := *y; *y := t }
@@ -23,7 +23,7 @@ requests (`Fe.Req`), the lowering (`Fe.expr`, `Fe.scopeOne`, …), items (`Fe.si
 `feral … end` is a command macro written in Wiz (this file): it type-checks the items
 with a checker whose types carry regions, and lowers each to Wiz source, which the
 elaborator and the kernel then check as usual. `#lower feral … end` also shows the
-generated Wiz. The lowering rules are drafts/feral/LOWERING.md (L1 … L22; the comments
+generated Wiz. The lowering rules are Tests/fixtures/feral/LOWERING.md (L1 … L22; the comments
 below cite them); the generated code uses lib/Region.wiz, lib/Optic.wiz and, for a
 `structure`'s field lenses, lib/OpticDerive.wiz.
 
@@ -657,7 +657,7 @@ def Fe.appN : Fe.Ty → List Fe.Ty → Fe.Ty
   | f, .nil => f
   | f, .cons a as => Fe.appN (.app f a) as
 
-/-- the library (drafts/feral/lib/FeralCore.wiz): std names by Wiz's dot style -/
+/-- the library (Tests/fixtures/feral/lib/FeralCore.wiz): std names by Wiz's dot style -/
 def Fe.rA : Fe.Ty := .rg "ρ"
 /-- The type parameter `A`, as used in the library's signatures. -/
 def Fe.cA : Fe.Ty := .con "A"
@@ -666,7 +666,7 @@ def Fe.vecA : Fe.Ty := Fe.tApp1 "Vec" Fe.cA
 /-- The signature of a checked arithmetic operation `U64 → U64 → U64` (fallible: it may panic). -/
 def Fe.binop (n : String) : Fe.Sig :=
   Fe.Sig.mk n .nil .nil .nil (.cons ("a", Fe.tU64) (.cons ("b", Fe.tU64) .nil)) Fe.tU64 .true .nil .nil
-/-- The library's functions (drafts/feral/lib/FeralCore.wiz) by Wiz's dot style:
+/-- The library's functions (Tests/fixtures/feral/lib/FeralCore.wiz) by Wiz's dot style:
 `Vec.new`, `Vec.push`, `Vec.len`, `Vec.get_mut`, `U64.checkedAdd`, `Option.ok_or`, and
 the arithmetic operators. -/
 def Fe.libSigs : List Fe.Sig :=
@@ -1270,7 +1270,7 @@ def Fe.stmtReqs (cx : Fe.Cx) (env : Fe.Env) (p : List Nat) (st : Syntax) : Fe.M 
       | .true, .false => Fe.pure (Fe.nameReq (Fe.id (Fe.arg st 2)) (Fe.sub p 2) (Fe.rq cx s env init .nil))
       | _, _ => Fe.pure (Fe.rq cx s env init .nil)))
 
--- ## The lowering (drafts/feral/LOWERING.md; rule numbers in comments)
+-- ## The lowering (Tests/fixtures/feral/LOWERING.md; rule numbers in comments)
 /-- A block's continuation: the number of statements left outside its scopes, then its
 value, type and environment (L20). -/
 def Fe.Fin : Type := Nat → Fe.Out → Fe.Ty → Fe.Env → Fe.M Fe.Out

@@ -3,8 +3,8 @@ import Optic
 # Region
 
 Regions (Rust lifetimes) and borrow handles for Feral's lowering (RD12).
-Plan: wiz-notes/rust-dsl-plan.md; rules: drafts/feral/LOWERING.md (L1, L3,
-L4, L12, L17, L20–L22); hand-lowered programs: drafts/feral/lowered/.
+Plan: wiz-notes/rust-dsl-plan.md; rules: Tests/fixtures/feral/LOWERING.md (L1, L3,
+L4, L12, L17, L20–L22); hand-lowered programs: Tests/fixtures/feral/lowered/.
 
 A lifetime `'a` lowers to an erased variable `ρ : Region`. Every handle type below is a
 `structure` or an `inductive` with `ρ` as a parameter, so `ρ` is part of the type's

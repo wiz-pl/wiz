@@ -16,7 +16,7 @@ The pure half of "a scry run is an ordinary Wiz file" (`wiz-notes/scry-as-wiz.md
   `wiz.widget/1` bundle with the `scry.analysis/1` extension.
 
 The Quire half (encoding, `openQ`/`getQ`/`putQ`, snapshots, the writer lock) is compiled
-code and is tested by `drafts/scry-analysis/tests/effect-test.wiz`.
+code and is tested by `Tests/fixtures/scry-analysis/tests/effect-test.wiz`.
 -/
 
 open Wiz
@@ -42,7 +42,7 @@ def runProbe (body : String) : IO (List String) := do
 def evalTexts (body : String) (expected : List String) : IO Unit := do
   checkEq expected (← runProbe body)
 
-/-- The fixture graph (the same stores as `drafts/scry-analysis/fixtures`), as Wiz
+/-- The fixture graph (the same stores as `Tests/fixtures/scry-analysis/fixtures`), as Wiz
 constructors, and the view/claim over it. -/
 def fixtures : String :=
   "def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=\n" ++

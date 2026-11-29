@@ -11,9 +11,9 @@ set_option compiler.extract_closed false
 /-!
 # Feral: the surface language (lib/Feral.wiz), docs/stages/22-numbers.md, 22j
 
-* every program of `drafts/feral/surface` lowers to Wiz that checks, and its `#eval`s give
-  what its hand-lowered counterpart in `drafts/feral/lowered` gives;
-* every program of `drafts/feral/rejected/surface` is rejected **both ways**: by the front
+* every program of `Tests/fixtures/feral/surface` lowers to Wiz that checks, and its `#eval`s give
+  what its hand-lowered counterpart in `Tests/fixtures/feral/lowered` gives;
+* every program of `Tests/fixtures/feral/rejected/surface` is rejected **both ways**: by the front
   end's region-carrying checker, at the Feral source line with the rustc error class its
   header names, and by the kernel on the lowering of the same program (`#unchecked
   feral`). A disagreement between the two verdicts is a failure.
@@ -21,10 +21,10 @@ set_option compiler.extract_closed false
 
 namespace Tests.Feral
 
-/-- `lib/` plus the runtime stand-ins of `drafts/feral/lib`. -/
+/-- `lib/` plus the runtime stand-ins of `Tests/fixtures/feral/lib`. -/
 def loader : IO (Name → Option String) := do
   let lib ← Tests.Elab.libLoader
-  let core ← IO.FS.readFile "drafts/feral/lib/FeralCore.wiz"
+  let core ← IO.FS.readFile "Tests/fixtures/feral/lib/FeralCore.wiz"
   pure fun n => if n == "FeralCore" then some core else lib n
 
 def frontend (src : String) : IO (CommandState ZeroOneMany) := do
@@ -41,13 +41,13 @@ def has (s frag : String) : Bool := (s.splitOn frag).length > 1
 /-- A surface program is accepted (the front end and then the kernel on what it lowers
 to), and every `#eval` of it is one of the results of the hand-lowered program. -/
 def accepted (name : String) : IO Unit := do
-  let src ← IO.FS.readFile s!"drafts/feral/surface/{name}.wiz"
+  let src ← IO.FS.readFile s!"Tests/fixtures/feral/surface/{name}.wiz"
   let s ← frontend src
   let errs := errorsOf s src
   unless errs.isEmpty do throw (IO.userError s!"the surface program is not accepted:\n{"\n".intercalate errs}")
   let got := infosOf s
   check (!got.isEmpty) "the surface program evaluates nothing"
-  let hand ← IO.FS.readFile s!"drafts/feral/lowered/{name}.wiz"
+  let hand ← IO.FS.readFile s!"Tests/fixtures/feral/lowered/{name}.wiz"
   let h ← frontend hand
   let herrs := errorsOf h hand
   unless herrs.isEmpty do throw (IO.userError s!"the hand-lowered program does not check:\n{"\n".intercalate herrs}")
@@ -65,7 +65,7 @@ def expectation (src : String) : IO (String × Nat) := do
 
 /-- A rejected program, both ways. -/
 def rejected (name : String) : IO Unit := do
-  let src ← IO.FS.readFile s!"drafts/feral/rejected/surface/{name}.wiz"
+  let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/surface/{name}.wiz"
   let (frag, line) ← expectation src
   -- the front end's verdict, at the Feral source
   let s ← frontend src
@@ -83,8 +83,8 @@ def rejected (name : String) : IO Unit := do
   check ((infosOf u).any (has · frag)) s!"#unchecked does not report the front end's verdict ({frag}): {infosOf u}"
   check (uerrs.any (has · "the generated source was rejected"))
     s!"the two verdicts differ: the front end rejects the program, the kernel accepts its lowering ({uerrs})"
-  -- and the hand-written lowering of drafts/feral/rejected is still rejected
-  let hand ← IO.FS.readFile s!"drafts/feral/rejected/{name}.wiz"
+  -- and the hand-written lowering of Tests/fixtures/feral/rejected is still rejected
+  let hand ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{name}.wiz"
   let h ← frontend hand
   check (!(errorsOf h hand).isEmpty) "the hand-lowered program is accepted"
 
@@ -145,15 +145,15 @@ def group : Group where
   cases :=
     surfaceNames.map (fun n => { name := s!"surface/{n} lowers, checks, and behaves like lowered/{n}", run := fun _ => accepted n }) ++
     rejectedNames.map (fun n => { name := s!"rejected/{n}: rejected by the front end and by the kernel", run := fun _ => rejected n }) ++ [
-    { name := "every program of drafts/feral/surface and rejected/surface is tested", run := fun _ => do
+    { name := "every program of Tests/fixtures/feral/surface and rejected/surface is tested", run := fun _ => do
         let listed (dir : String) : IO (List String) := do
           let es ← System.FilePath.readDir dir
           pure ((es.toList.filter (·.path.extension == some "wiz")).map (·.path.fileStem.getD "")).mergeSort
-        checkEq (toString surfaceNames.mergeSort) (toString (← listed "drafts/feral/surface"))
-        checkEq (toString rejectedNames.mergeSort) (toString (← listed "drafts/feral/rejected/surface")) },
+        checkEq (toString surfaceNames.mergeSort) (toString (← listed "Tests/fixtures/feral/surface"))
+        checkEq (toString rejectedNames.mergeSort) (toString (← listed "Tests/fixtures/feral/rejected/surface")) },
     { name := "hand-written Wiz against lib/Region.wiz: a forged handle and a lengthened borrow are rejected", run := fun _ => do
         for n in ["forge_handle", "lengthen_borrow"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           check (!(errorsOf (← frontend src) src).isEmpty) s!"{n} is accepted" },
     { name := "linear mode (M4b-1): a join and an error path hand the handle back", run := fun _ => do
         let src := pre ++ "feral\n  fn bump {'a} (x : &'a mut U64) (c : Bool) : Unit := {\n    if c then { *x := *x + 1 } else { () };\n    *x := *x + 1\n  }\n  fn twice (n : U64) : U64 := {\n    let mut v := n;\n    bump (&mut v) (U64.lt n 5);\n    v\n  }\nend\n#eval Result.map (fun (u : U64) => u.val) (twice (U64.lit 3))\n#eval Result.map (fun (u : U64) => u.val) (twice (U64.lit 7))\n"
@@ -285,7 +285,7 @@ def group : Group where
         checkEq "[]" (toString (errorsOf r run))
         checkEq "[.ok (3, 9)]" (toString (infosOf r))
         -- the previously-rejected shape (03_get_mut) lowers, and the program still runs
-        let gm ← IO.FS.readFile "drafts/feral/surface/03_get_mut.wiz"
+        let gm ← IO.FS.readFile "Tests/fixtures/feral/surface/03_get_mut.wiz"
         let lum := gm.replace "\nferal\n" "\n#lower feral\n"
         let gl ← frontend lum
         checkEq "[]" (toString (errorsOf gl lum))
@@ -420,7 +420,7 @@ def group : Group where
         | none => throw (IO.userError "no definition for `double`")
         -- the kernel's verdict on an unchecked lowering is at the expression it is about
         -- (E0499_two_mut: `r2.push 2` gets the handle of a borrow of the token, line 13)
-        let src ← IO.FS.readFile "drafts/feral/rejected/surface/E0499_two_mut.wiz"
+        let src ← IO.FS.readFile "Tests/fixtures/feral/rejected/surface/E0499_two_mut.wiz"
         let un := src.replace "\nferal\n" "\n#unchecked feral\n"
         let errs := errorsOf (← frontend un) un
         check (errs.any fun e => !has e "generated source" && e.startsWith "13:5: ") (toString errs) },
@@ -455,15 +455,15 @@ def group : Group where
           (toString (infosOf s)) },
     { name := "hand-written Wiz against lib/Region.wiz: a duplicated handle and a packed region are rejected", run := fun _ => do
         for n in ["dup_handle", "region_pack_shr", "region_pack_scope"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           let errs := errorsOf (← frontend src) src
           check (!errs.isEmpty) s!"{n} is accepted"
         -- the packed-region programs fail on the scope's `RegionFree` side condition;
         -- the duplicated handle fails on quantity 1 (the two are different obligations)
         for n in ["region_pack_shr", "region_pack_scope"] do
-          let src ← IO.FS.readFile s!"drafts/feral/rejected/{n}.wiz"
+          let src ← IO.FS.readFile s!"Tests/fixtures/feral/rejected/{n}.wiz"
           check ((errorsOf (← frontend src) src).any (has · "RegionFree")) s!"{n} is not a RegionFree rejection"
-        let d ← IO.FS.readFile "drafts/feral/rejected/dup_handle.wiz"
+        let d ← IO.FS.readFile "Tests/fixtures/feral/rejected/dup_handle.wiz"
         check ((errorsOf (← frontend d) d).any (has · "quantity")) "dup_handle is not a quantity rejection" }
   ]
 

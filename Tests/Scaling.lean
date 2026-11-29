@@ -599,7 +599,7 @@ def exampleModeAt (p : System.FilePath) : IO ExampleMode := do
   | .error e => throw (IO.userError s!"{p}: {e}")
 
 /-- The toolchain with the root package's settings, and its module roots (`lib/` and
-`drafts/feral/lib/` for `feral-core`), as the examples group's runner gets them. -/
+`Tests/fixtures/feral/lib/` for `feral-core`), as the examples group's runner gets them. -/
 def exampleEnv : IO (Toolchain × List System.FilePath) := do
   let tc ← toolchain
   match ← Grail.readConfig tc (← Tests.Grail.binId tc) "lib" "." with
