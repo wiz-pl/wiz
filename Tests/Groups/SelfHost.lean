@@ -4755,6 +4755,19 @@ def selfHostGroup : Group where
         selfhostAgrees "" [
           ("def hAddEq : (n : Nat) → n + 0 = n + 0\n  | .zero => rfl\n  | .succ n => rfl\n", true)] },
 
+    -- (trace.elab) the selfhost prints the tactic's message and an elaboration trace, the
+    -- same way the host does; the trace buffer rides the ES into the command's output
+    { name := "trace/trace.elab: the selfhost prints the tactic message and elaboration traces", run := fun _ => do
+        let src := "import Prelude\ndef f : Nat := by\n  trace \"hello\"\n  exact 1\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          check ((out.splitOn "hello").length > 1) "the tactic `trace` printed nothing"
+        let src2 := "set_option trace.elab true\ndef g {A : Type} (x : A) : A := x\n"
+        match ← selfhostOutput src2 with
+        | none => pure ()
+        | some out =>
+          check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
