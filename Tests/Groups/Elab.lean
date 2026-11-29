@@ -149,6 +149,11 @@ def group : Group where
           "#eval (retag (Box.mk Bool.true 1) 9).tag\n" ++
           "def keeps (s : Stats) : (bump s).misses = s.misses := rfl")
           ["4", "4", "0", "10", "1", "2", "9"] },
+    -- (21u) `#eval` prints through `Repr`, and `import Int` promises the numeral form
+    -- (`lib/Int.wiz`'s doc block: `#eval (-5 : Int)` is `-5`); the instance lives there.
+    { name := "`#eval` prints an Int as a numeral after just `import Int`", run := fun _ =>
+        okLibs ("import Prelude\nimport Int\n#eval (-5 : Int)\n#eval ((3 : Int) * 4)\n")
+          ["-5", "12"] },
     { name := "structure update: an unknown field, a repeated field, and a non-structure are errors", run := fun _ => do
         failsLibs ("import Prelude\nstructure Stats where\n  hits : Nat\n  misses : Nat\n" ++
           "def f (s : Stats) : Stats := { s with hit := 1 }")
