@@ -4843,7 +4843,7 @@ def selfHostGroup : Group where
           let src := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++ "\n".intercalate (srcs.map strip)
           match ← selfhostOutputPeak src 4096 with
           | none => pure false
-          | some out => pure ((out.splitOn "\n").filter (fun l => l.startsWith "error")).length > 0
+          | some out => pure (((out.splitOn "\n").filter (fun l => l.startsWith "error")).length > 0)
         let rec go (lo hi : Nat) : IO Nat := do
           if hi <= lo + 1 then pure hi
           else
