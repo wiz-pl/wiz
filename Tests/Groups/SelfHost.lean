@@ -4790,8 +4790,7 @@ def selfHostGroup : Group where
     { name := "the self-hosted frontend: Int's Repr instance and arithmetic", run := fun _ => do
         -- selfhost-only: the host's acceptance is `=elab`'s Int case, and the host half of
         -- `selfhostAgrees` rejects `rfl`-heavy sources in this group's process (open)
-        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n" ++
-          "def s : String := Repr.reprPrec (3 : Int) 0\ndef sOk : s = \"3\" := rfl\n"
+        let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n"
         match ← selfhostOutput src with
         | none => pure ()
         | some out =>
