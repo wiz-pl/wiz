@@ -447,15 +447,17 @@ static V wcodes(const uint32_t *cps, size_t k) {
 /* ---- primitives the erased code uses ---- */
 
 static V p_unreachable(void) { return unreach(); }
-static V p_natSucc(V n) { return BOX(UNBOX(n) + 1); }
+static V p_natSucc(V n) { return wiz_nat_succ(n); }
 /* a number's payload for a match: `(tag 0, ◾)` or `(tag 1, (n - 1, ◾))` */
 static V p_natUnpack(V n) {
-  uintptr_t k = UNBOX(n);
-  if (k == 0) return nul(0);
-  return ctorv1(BOX(1), BOX(k - 1));
+  /* the match payload: the zero ctor (`◾`), or the succ ctor with the predecessor */
+  if (n == BOX(0)) return nul(0);
+  return ctorv1(BOX(1), wiz_nat_pred(n));
 }
 static V p_natPack(V p) {
-  V r = tagof(fld(p, 0)) == 0 ? BOX(0) : BOX(UNBOX(fld(fld(p, 1), 0)) + 1);
+  V r;
+  if (tagof(fld(p, 0)) == 0) r = BOX(0);
+  else { V pr = fld(fld(p, 1), 0); inc(pr); r = wiz_nat_succ(pr); }
   dec(p);
   return r;
 }
@@ -692,25 +694,28 @@ static V rt_peek(V *slot) { return __atomic_load_n(slot, __ATOMIC_ACQUIRE); }
   V get_##name(void) { static V c = 0; return rt_caf(&c, mk_##name); }
 
 V get_Nat_46_zero(void) { return BOX(0); }
-NATIVE(Nat_46_succ, 1, return BOX(UNBOX(a[0]) + 1);)
-NATIVE(Nat_46_pred, 1, return UNBOX(a[0]) ? BOX(UNBOX(a[0]) - 1) : BOX(0);)
-NATIVE(Nat_46_add, 2, return BOX(UNBOX(a[0]) + UNBOX(a[1]));)
-NATIVE(Nat_46_sub, 2, return UNBOX(a[0]) > UNBOX(a[1]) ? BOX(UNBOX(a[0]) - UNBOX(a[1])) : BOX(0);)
-NATIVE(Nat_46_mul, 2, return BOX(UNBOX(a[0]) * UNBOX(a[1]));)
-NATIVE(Nat_46_beq, 2, return boolv(UNBOX(a[0]) == UNBOX(a[1]));)
-NATIVE(Nat_46_blt, 2, return boolv(UNBOX(a[0]) < UNBOX(a[1]));)
-NATIVE(Nat_46_lt, 2, return boolv(UNBOX(a[0]) < UNBOX(a[1]));)
-NATIVE(Nat_46_le, 2, return boolv(UNBOX(a[0]) <= UNBOX(a[1]));)
+/* (one runtime) The number operations are the host runtime's (`runtime/rt_num.inc`):
+   62-bit scalars and GMP objects, so they do not wrap. `wiz_nat_*` consume their
+   arguments, as the natives do. */
+NATIVE(Nat_46_succ, 1, return wiz_nat_succ(a[0]);)
+NATIVE(Nat_46_pred, 1, return wiz_nat_pred(a[0]);)
+NATIVE(Nat_46_add, 2, return wiz_nat_add(a[0], a[1]);)
+NATIVE(Nat_46_sub, 2, return wiz_nat_sub(a[0], a[1]);)
+NATIVE(Nat_46_mul, 2, return wiz_nat_mul(a[0], a[1]);)
+NATIVE(Nat_46_beq, 2, return wiz_nat_beq(a[0], a[1]);)
+NATIVE(Nat_46_blt, 2, return wiz_nat_blt(a[0], a[1]);)
+NATIVE(Nat_46_lt, 2, return wiz_nat_blt(a[0], a[1]);)
+NATIVE(Nat_46_le, 2, V r = wiz_nat_blt(a[1], a[0]); return BOX(UNBOX(r) ? 0 : 1);)
 /* as the Prelude defines them: n / 0 = 0, n % 0 = n, log2 0 = 0 (words wrap, as in `mul`) */
-NATIVE(Nat_46_div, 2, return BOX(UNBOX(a[1]) ? UNBOX(a[0]) / UNBOX(a[1]) : 0);)
-NATIVE(Nat_46_mod, 2, return BOX(UNBOX(a[1]) ? UNBOX(a[0]) % UNBOX(a[1]) : UNBOX(a[0]));)
-NATIVE(Nat_46_pow, 2, uintptr_t r = 1, b = UNBOX(a[0]); for (uintptr_t e = UNBOX(a[1]); e; e >>= 1, b *= b) if (e & 1) r *= b; return BOX(r);)
-NATIVE(Nat_46_land, 2, return BOX(UNBOX(a[0]) & UNBOX(a[1]));)
-NATIVE(Nat_46_lor, 2, return BOX(UNBOX(a[0]) | UNBOX(a[1]));)
-NATIVE(Nat_46_xor, 2, return BOX(UNBOX(a[0]) ^ UNBOX(a[1]));)
-NATIVE(Nat_46_shiftLeft, 2, return BOX(UNBOX(a[1]) >= 64 ? 0 : UNBOX(a[0]) << UNBOX(a[1]));)
-NATIVE(Nat_46_shiftRight, 2, return BOX(UNBOX(a[1]) >= 64 ? 0 : UNBOX(a[0]) >> UNBOX(a[1]));)
-NATIVE(Nat_46_log2, 1, uintptr_t x = UNBOX(a[0]); return BOX(x ? 63 - __builtin_clzll((unsigned long long)x) : 0);)
+NATIVE(Nat_46_div, 2, return wiz_nat_div(a[0], a[1]);)
+NATIVE(Nat_46_mod, 2, return wiz_nat_mod(a[0], a[1]);)
+NATIVE(Nat_46_pow, 2, return wiz_nat_pow(a[0], a[1]);)
+NATIVE(Nat_46_land, 2, return wiz_nat_land(a[0], a[1]);)
+NATIVE(Nat_46_lor, 2, return wiz_nat_lor(a[0], a[1]);)
+NATIVE(Nat_46_xor, 2, return wiz_nat_xor(a[0], a[1]);)
+NATIVE(Nat_46_shiftLeft, 2, return wiz_nat_shiftLeft(a[0], a[1]);)
+NATIVE(Nat_46_shiftRight, 2, return wiz_nat_shiftRight(a[0], a[1]);)
+NATIVE(Nat_46_log2, 1, return wiz_nat_log2(a[0]);)
 NATIVE(Nat_46_toString, 1, char b[32]; int n = snprintf(b, sizeof b, "%lu", (unsigned long)UNBOX(a[0])); return wstr(b, (size_t)n);)
 /* `lib/IO.wiz`'s extern `Nat.toStringSmall : Nat -> String` is the host runtime's
    `wiz_nat_show` (runtime/rt_data.inc): the same C name, because the emitted wrapper calls

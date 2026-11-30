@@ -1068,6 +1068,15 @@ def eraseCheck (ffi : List Foreign) (c : TCtx) (t : Tm) (ty : Val) : ER := match
   --| .err "not implemented"
   --sol>
 -- erase `t`, computing its type
+-- the Wiz global a registered number operation's native implements (the builtin key
+-- `nat.add` is the lib's `Nat.add`; the literal `NATIVE(Nat_46_add, …)` naming)
+def dropCharN : Nat → List Char → List Char
+  | .zero, cs => cs
+  | .succ _, .nil => .nil
+  | .succ k, .cons _ r => dropCharN k r
+def natOpGlobal (op : NatOp) : String := match natOpKey op with
+  | .mk cs => String.append "Nat." (String.mk (dropCharN 4 cs))
+
 def eraseInfer (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType c t with
   | .none => .err "erasure: an ill-typed term"
   | .some ty => match erasable c ty with
@@ -1099,9 +1108,10 @@ def eraseInfer (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType 
       -- (E-K) a literal: the runtime's numeral (the frontend only builds one while it fits
       -- the 63-bit word; a big literal needs the backend's big-number object)
       | .nlit n _ => .ok (.nat (knToNatL (knLimbs n)))
-      -- (E-K) `natFn` carries the operation's definition `d`: erasing that is erasing the
-      -- definition, so the program keeps its meaning without the kernel's native path
-      | .natFn _ _ d => eraseInfer ffi c d
+      -- (E-K) a registered number operation: the runtime implements the Wiz global of
+      -- the same name (`NATIVE(Nat_46_add, …)` is `Nat.add`), the host runtime's
+      -- GMP-backed operation. The emitter sees the native and applies `get_Nat_46_add()`.
+      | .natFn op _ _ => .ok (.glob (natOpGlobal op))
       | .ecase m s bs => match eraseInfer ffi c s with
         | .ok s' => match eraseBranches ffi c m 0 bs with
           | .ok bs' => .ok (.case s' bs')
