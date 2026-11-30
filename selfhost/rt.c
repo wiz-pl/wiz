@@ -31,6 +31,7 @@
 #include <string.h>
 #include <stddef.h>
 #include <alloca.h>
+#include <gmp.h>
 
 /* ---- the shared value representation ----
    The same as `runtime/wiz.c` (and its header half `runtime/wiz_rt.h`, once the
@@ -76,6 +77,8 @@ typedef struct Arr { VHdr h; size_t len, cap; V *data; } Arr;
 /* a hash map from text to values: `wiz_map` (open addressing, keys are `Str` objects,
    0 marks an empty slot) */
 typedef struct Map { VHdr h; size_t count, cap; V *keys; V *vals; } Map;
+/* a big number (`wiz_big` in `runtime/wiz_rt.h`): an `mpz_t` payload */
+typedef struct { VHdr h; mpz_t z; } wiz_big;
 
 /* the layouts above are `wiz_hdr`, `wiz_ctor`, `wiz_clo`, `wiz_thunk`, `wiz_ext`,
    `wiz_str`, `wiz_array` and `wiz_map`; these checks fail if one drifts */
@@ -274,7 +277,10 @@ static void rt_thunk_unlock(void) {}
 #define WIZ_TAG_CLO T_CLO
 #define WIZ_TAG_THUNK T_THUNK
 #define WIZ_BOX(n) BOX(n)
+#define WIZ_UNBOX(v) UNBOX(v)
 #define WIZ_IS_SCALAR(v) ISBOX(v)
+#define WIZ_TAG_BIG T_BIG
+#define WIZ_MAX_SMALL (((uintptr_t)1 << 62) - 1)
 #define WIZ_API static
 #define WIZ_RC(h) ((h)->rc)
 #define wiz_panic die
@@ -310,6 +316,7 @@ static void *wiz_xrealloc(void *p, size_t n) {
 }
 static inline void wiz_inc(V v) { inc(v); }
 static inline void wiz_dec(V v) { dec(v); }
+#include "../runtime/rt_num.inc"
 #include "../runtime/rt_apply.inc"
 
 /* the generated code's names (`mkfun`, `ap`, `apn`) are the shared definitions */
@@ -876,6 +883,7 @@ static size_t rt_size(Obj *o) {
   case T_THUNK: return sizeof(Thunk);
   case T_EXT: return sizeof(Ext);
   case T_STR: return sizeof(Str) + ((Str *)o)->len + 1;
+  case T_BIG: return sizeof(wiz_big);
   case T_ARR: return sizeof(Arr);
   case T_BYTES: return sizeof(wiz_bytes);
   case T_MAP: return sizeof(Map);
@@ -924,6 +932,10 @@ static void rt_drain(void) {
       /* a foreign pointer: its finalizer runs with the last reference */
       Ext *e = (Ext *)x;
       if (e->ptr && e->fin) e->fin(e->ptr);
+    }
+    else if (t == T_BIG) {
+      /* a big number's limbs are GMP's */
+      mpz_clear(((wiz_big *)x)->z);
     }
     rt_freeShell(x);
   }
