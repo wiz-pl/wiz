@@ -972,7 +972,17 @@ partial def applyCand (gs : Globals) (es : ES) (cx : Cx) (t : Tm) (ty : Val) (m 
   -- candidate's value)
   | .nil => match unify es cx ty goal with
     | .some es' => .ok es' t
-    | .none => .no
+    -- `unify` has no lambda-eta rule (it has no types to direct one), so a conclusion that
+    -- differs from the goal only by a *definitional* unfolding of an argument is `none`
+    -- there: `Monad TacticM` against `Monad MacroM` (`MacroM A := TacticM A`) is exactly
+    -- that, and the class problem comes from a `do` block (`lib/Deriving.wiz`). Fall back
+    -- to conversion at the goal's sort, which compares the class arguments at their own
+    -- types (`convSpineW`'s `typeOfNe`) and so sees the unfolding.
+    | .none => match sortOf (Cx.c cx) goal with
+      | .none => .no
+      | .some l => match conv (Cx.c cx) (.vsort l) ty goal with
+        | .true => .ok es t
+        | .false => .no
 -- the local hypotheses, innermost first
 partial def tryLocals (gs : Globals) (es : ES) (cx : Cx) (goal : Val) (i : Nat) : InstCand :=
   match Nat.lt i (Cx.lvl cx) with

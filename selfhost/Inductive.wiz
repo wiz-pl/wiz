@@ -1739,7 +1739,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | .vsort l' => unifyLevel es l l'
     | _ => unifyConv es cx a b
   | .vpi q _ _ A e B => match b with
-    | .vpi q' _ _ A' e' B' => match qEq q q' with
+    | .vpi q' _ _ A' e' B' => match Bool.or (qEq q q') (isProp (Cx.c cx) A) with
       | .true => match unify es cx A A' with
         | .some es1 =>
           let x := fresh (Cx.lvl cx);
@@ -1751,7 +1751,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   -- unfolding is `World → A × World`, so without this a *type* argument inside a Σ is
   -- never solved — `ap (IO.println "x")`'s `?A := Unit`)
   | .vsigma q _ _ A e B => match b with
-    | .vsigma q' _ _ A' e' B' => match qEq q q' with
+    | .vsigma q' _ _ A' e' B' => match Bool.or (qEq q q') (isProp (Cx.c cx) A) with
       | .true => match unify es cx A A' with
         | .some es1 =>
           let x := fresh (Cx.lvl cx);
