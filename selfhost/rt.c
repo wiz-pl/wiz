@@ -1081,10 +1081,10 @@ static void rt_finish(void) {
 
 /* ---- the C FFI (stage 21l): what the wrappers of `extern` functions call ----
    The wrappers own their arguments (`rt_drop` releases one under reference counting).
-   `Nat` is a scalar of 63 bits (a bigger C result is cut to them); `UInt64` and
-   `Float64` (its bits) are scalars when the top bit is clear, else a `T_RAW` object; a
-   foreign pointer is a `T_EXT` object whose finalizer runs when it is freed (under the
-   collector: when it is collected; `rt_finishGC` collects once more at exit). */
+   `Nat` is the host runtime's number: a boxed scalar, or a GMP big (`wiz_in_nat`/
+   `wiz_out_nat` in `rt_words.inc` are the same rules); `UInt64` and `Float64` (its
+   bits) are scalars when the top bit is clear, else a `T_RAW` object; a foreign
+   pointer is a `T_EXT` object whose finalizer runs when it is freed. */
 INLINE void rt_drop(V v) {
   dec(v);
 }
@@ -1092,11 +1092,21 @@ INLINE void rt_drop(V v) {
 INLINE void rt_dup(V v) {
   inc(v);
 }
-static uint64_t rt_in_nat(V v) { return ISBOX(v) ? (uint64_t)UNBOX(v) : 0; }
-/* (21p) a `Nat` here is 63 bits: a C number that doesn't fit is an error, not cut */
+/* (21p, one runtime) a `Nat` argument to C: a scalar, or a big that fits in 64 bits
+   (`wiz_in_nat`'s rules; the value is owned and released here, as the other `rt_in_*`) */
+static uint64_t rt_in_nat(V v) {
+  if (ISBOX(v)) return (uint64_t)UNBOX(v);
+  if (mpz_sizeinbase(((wiz_big *)v)->z, 2) > 64) die("a number is too big for a C integer");
+  uint64_t r = (uint64_t)mpz_get_ui(((wiz_big *)v)->z);
+  rt_drop(v);
+  return r;
+}
+/* (21p, one runtime) a C integer as a `Nat`: a boxed scalar, or a big (`wiz_out_nat`) */
 static V rt_out_nat(uint64_t n) {
-  if (n >> 63) die("a foreign function's Nat does not fit in 63 bits (the self-hosted runtime's Nat)");
-  return BOX(n);
+  if (n <= WIZ_MAX_SMALL) return BOX(n);
+  mpz_t z;
+  mpz_init_set_ui(z, n);
+  return wiz_big_norm(z);
 }
 static uint64_t rt_in_u64(V v) {
   if (ISBOX(v)) return (uint64_t)UNBOX(v);

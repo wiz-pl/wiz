@@ -3293,12 +3293,12 @@ def selfHostGroup : Group where
         unless errs.any (fun e => (e.splitOn "link_c: no file c/nope.c").length > 1) do
           throw (IO.userError s!"the Lean frontend: {errs}")
         selfhostCompileFails prog "error: link_c: no file c/nope.c (paths are relative to the .wiz file)\n" },
-    { name := "a C Nat that does not fit the self-hosted runtime's 63 bits is an error, not cut (21p)", run := fun _ => do
+    { name := "a C Nat beyond 63 bits is the host's big number, in both runtimes (21p)", run := fun _ => do
         let prog := "import IO\ndef main : IO Unit := do\n  IO.println (Nat.toString (UInt64.toNat (UInt64.ofNat 1000000)));\n" ++
           "  IO.println (Nat.toString (UInt64.toNat (UInt64.sub (UInt64.ofNat 0) (UInt64.ofNat 1))))\n"
         ioRun prog "1000000\n18446744073709551615\n"
-        selfhostLinkRun [("main.wiz", prog)] "1000000\n" (fails := some "does not fit in 63 bits")
-        selfhostLinkRun [("main.wiz", prog)] "1000000\n" (flags := #["--rc"]) (fails := some "does not fit in 63 bits") },
+        selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n"
+        selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n" (flags := #["--rc"]) },
     { name := "the self-hosted frontend: a sealed type has no look-alikes, as in the Lean frontend (22k)", run := fun _ =>
         selfhostAgrees sealHeader [
           ("def same (x : W 8) : W 8 := x\ndef get {w : Nat} : W w → Nat\n  | .mk n => n\ndef five : Nat := get (W.mk 5 : W 8)\n", true),
