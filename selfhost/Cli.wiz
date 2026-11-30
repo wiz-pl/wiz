@@ -268,9 +268,11 @@ def docText : Doc → String
 
 -- (perf) The program's text. `String.append` copies its **left** side, so the
 -- right-nested `d ++ "\n" ++ rest` below is linear (a left fold over the same pieces
--- would copy the growing accumulator). `Str.append` is only in place under RC; the
--- compiler itself runs under the GC runtime (`selfhost/rt.c`), where it copies both
--- operands, so a `Str` fold is quadratic there and must not be used here.
+-- would copy the growing accumulator). A `Str` fold is in place only when the value is
+-- unique **and** the buffer can grow: the host runtime (`runtime/`) does that, but the
+-- selfhost RC runtime (`selfhost/rt.c`) has no capacity word and copies both operands,
+-- so a `Str` fold is quadratic for programs it emits. The compiler's own binary runs
+-- the host runtime, but this helper must be linear in both.
 def docsText : List Doc → String
   | .nil => ""
   | .cons d rest => String.append (docText d) (String.append "\n" (docsText rest))
