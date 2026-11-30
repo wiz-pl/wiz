@@ -205,6 +205,23 @@ def privOnlyMod : String :=
 
 def privOnlyOpen : String := "import PrivOnly\ndef a : Unit := shown\n#check a\n"
 
+/-- The module names of the library tree: `lib/*.wiz` and `lib/*/*.wiz` (the two levels it
+uses). The check this feeds is the "normal Prelude" gate: every library module must load
+as an ordinary module, not only as a main file. -/
+def libModuleNames : IO (List String) := do
+  let root : System.FilePath := "lib"
+  let entries ← root.readDir
+  let mut out : List String := []
+  for e in entries do
+    if e.path.extension == some "wiz" then
+      out := out ++ [e.path.fileStem.getD ""]
+  for e in entries do
+    if ← e.path.isDir then
+      for f in ← e.path.readDir do
+        if f.path.extension == some "wiz" then
+          out := out ++ [e.fileName.getD "" ++ "." ++ f.path.fileStem.getD ""]
+  pure out
+
 /-- (13t) A module opens itself: inside `M`, the unqualified `f` is `M.f`. The declaration
 is not in `decls` while its own body is elaborated, so the unqualified *fallback* has to
 produce the module-prefixed name (the qualified spelling never asks whether it exists). -/
@@ -252,6 +269,14 @@ def namespaceGroup : Group where
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["M.f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
+    { name := "every `lib/` module loads as an ordinary module (the normal-Prelude gate)", run := fun _ => do
+        let mods ← libModuleNames
+        let mut n := 0
+        for m in mods do
+          discard <| Tests.Reject.cliCheckWith [] ("import " ++ m ++ "\n") [] false
+          n := n + 1
+        unless n == mods.length do
+          throw (IO.userError s!"checked {n} modules of {mods.length}") },
     { name := "(13t) a legacy-kept prefix keeps its children absolute", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some legacyChildMod else none
         let st : CommandState ZeroOneMany := { loader, modulePrefix := true, legacy := fun m n => m == "M" && n == "A" }
