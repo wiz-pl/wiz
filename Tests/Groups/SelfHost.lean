@@ -13,6 +13,9 @@ namespace Tests.Elab
 wraps, also when the backend folds it at compile time. -/
 def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
 
+/-- The two Nat arguments of the `id64` case (2^64-1 and a 64-bit value below it). -/
+def natArgExpected : String := "18446744073709551615\n12345678901234567890\n"
+
 def selfhostBigLitsExpected : String :=
   -- (the runtime's numbers are the host's: 2^63-1 + 1 is 2^63, and 2^64 + 2^32 is exact, not the 63-bit wraps)
   "1000000000\n2147483648\n4294967296\n4611686018427387904\n9223372036854775807\n9223372036854775808\n18446744078004518912\n"
@@ -3299,6 +3302,19 @@ def selfHostGroup : Group where
         ioRun prog "1000000\n18446744073709551615\n"
         selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n"
         selfhostLinkRun [("main.wiz", prog)] "1000000\n18446744073709551615\n" (flags := #["--rc"]) },
+    -- the other direction of the same conversion (`rt_in_nat`/`wiz_in_nat`): a big Nat
+    -- *argument* to C. It used to be 0 in the self-hosted runtime (and leaked); both
+    -- runtimes must pass the 64-bit value through unchanged.
+    { name := "a C function's Nat argument above 63 bits is the host's number, in both runtimes (21p)", run := fun _ => do
+        let csrc := "#include <stdint.h>\nuint64_t id64(uint64_t n) { return n; }\n"
+        let body := "def main : IO Unit := do\n" ++
+          "  IO.println (Nat.toString (id64 (UInt64.toNat (UInt64.sub (UInt64.ofNat 0) (UInt64.ofNat 1)))));\n" ++
+          "  IO.println (Nat.toString (id64 12345678901234567890))\n"
+        ioRunC ("import IO\nextern \"id64\" id64 : Nat → Nat\n" ++ body) csrc natArgExpected
+        selfhostLinkRun [("main.wiz", "import IO\nlink_c \"c/natarg.c\"\nextern \"id64\" id64 : Nat → Nat\n" ++ body),
+          ("c/natarg.c", csrc)] natArgExpected
+        selfhostLinkRun [("main.wiz", "import IO\nlink_c \"c/natarg.c\"\nextern \"id64\" id64 : Nat → Nat\n" ++ body),
+          ("c/natarg.c", csrc)] natArgExpected (flags := #["--rc"]) },
     { name := "the self-hosted frontend: a sealed type has no look-alikes, as in the Lean frontend (22k)", run := fun _ =>
         selfhostAgrees sealHeader [
           ("def same (x : W 8) : W 8 := x\ndef get {w : Nat} : W w → Nat\n  | .mk n => n\ndef five : Nat := get (W.mk 5 : W 8)\n", true),
