@@ -30,6 +30,10 @@ def antiquotName (s : Syntax) : Option String := match s with
   | _ => .none
 def kindOf : Syntax → String
   | .node k _ => k
+  -- the grammar's own kind for a bare identifier (`Builtin.wiz`'s `term.ident` rule:
+  -- `PD.ident` is the constructor, not a node). A token (symbol/keyword) answers "" and
+  -- that is the only meaning of "": every *term form* has its kind here.
+  | .ident _ => "term.ident"
   | _ => ""
 def is (s : Syntax) (k : String) : Bool := strEq (kindOf s) k
 -- the universe parameters written after a command's name (`def f.{u, v} …`): the
