@@ -205,11 +205,18 @@ def prefixOpens : List String → String → List String
 -- the names an unqualified `x` may denote, in the host's order
 def nsCandidates (gs : Globals) (x : String) : List String :=
   let p := Globals.nsPrefix gs;
+  -- (13t) a module implicitly opens itself: inside `M`, `x` may be `M.x` (the host's
+  -- `resolveName` tries it first, and a module's declaration carries its name)
+  let m := Scope.cur (Globals.scope gs);
+  let modHere : List String := match m with
+    | .mk cs => match cs with
+      | .nil => .nil
+      | _ => .cons (m +++ "." +++ x) .nil;
   let here : List String := match p with
     | .mk cs => match cs with
       | .nil => .nil
       | _ => .cons (p +++ "." +++ x) .nil;
-  List.append here (.cons x (prefixOpens (Globals.opens gs) x))
+  List.append modHere (List.append here (.cons x (prefixOpens (Globals.opens gs) x)))
 def candOf (sc : Scope) (acc : List Nat) (n : String) : List Nat := match lookupExact sc n with
   | .ok i => match memIdx i acc with
     | .true => acc
