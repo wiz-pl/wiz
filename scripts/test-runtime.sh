@@ -37,11 +37,17 @@ cflags=${WIZ_CFLAGS:-}
 
 cat > "$tmp/runtime.c" <<'EOF'
 /* The runtime as one translation unit: the ABI header, then the areas in the order of
-   the old runtime/wiz.c. */
+   `runtime/WizRuntime.lean` (`Wiz.C.runtime`, what every generated program pastes). */
 #include "wiz_rt.h"
 #include "rt_core.inc"
 #include "rt_num.inc"
+#include "rt_apply.inc"
 #include "rt_words.inc"
+#include "rt_ryu.inc"
+#include "rt_str.inc"
+#include "rt_array.inc"
+#include "rt_map.inc"
+#include "rt_bytes.inc"
 #include "rt_data.inc"
 #include "rt_sys.inc"
 #include "rt_storage.inc"
