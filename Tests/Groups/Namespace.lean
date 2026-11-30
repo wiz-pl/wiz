@@ -205,23 +205,6 @@ def privOnlyMod : String :=
 
 def privOnlyOpen : String := "import PrivOnly\ndef a : Unit := shown\n#check a\n"
 
-/-- The module names of the library tree: `lib/*.wiz` and `lib/*/*.wiz` (the two levels it
-uses). The check this feeds is the "normal Prelude" gate: every library module must load
-as an ordinary module, not only as a main file. -/
-def libModuleNames : IO (List String) := do
-  let root : System.FilePath := "lib"
-  let entries ← root.readDir
-  let mut out : List String := []
-  for e in entries do
-    if e.path.extension == some "wiz" then
-      out := out ++ [e.path.fileStem.getD ""]
-  for e in entries do
-    if ← e.path.isDir then
-      for f in ← e.path.readDir do
-        if f.path.extension == some "wiz" then
-          out := out ++ [e.fileName.getD "" ++ "." ++ f.path.fileStem.getD ""]
-  pure out
-
 /-- (13t) A module opens itself: inside `M`, the unqualified `f` is `M.f`. The declaration
 is not in `decls` while its own body is elaborated, so the unqualified *fallback* has to
 produce the module-prefixed name (the qualified spelling never asks whether it exists). -/
