@@ -1853,7 +1853,16 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
-      | .some es1 => unifySpine es1 cx sp sp'
+      | .some es1 => match unifySpine es1 cx sp sp' with
+        | .some es2 => .some es2
+        -- the spines' arguments are not *unifiable* but the applications are still
+        -- *convertible*: a stuck definition among them (`1 + 1` through the instance
+        -- projection in `change`) needs the kernel's typed conversion, which compares each
+        -- argument at the head's Π domain (`convSpine`'s `typeOfNe`), not as two neutrals.
+        -- The same values are convertible (`exact rfl` at `1 + 1 = 2` passes), so this is
+        -- the untyped pass's gap, not a new decision: no metavariables are left to solve
+        -- here, and the conversion is the kernel's.
+        | .none => unifyConv es1 cx a b
       | .none => .none
     | .vmu _ _ _ _ _ => unifyOtherFam es cx a b
     | .vnu _ _ _ _ _ => unifyOtherFam es cx a b
