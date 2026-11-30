@@ -649,7 +649,9 @@ def tabStep (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Synta
           | .false => match strEq k "command.attrMacro" with
             | .true => .some (attrMacroCmd gs cats tokens stx)
             | .false => match strEq k "command.attrTactic" with
-              | .true => .some (attrRegCmd gs cats tokens stx)
+              -- recorded in `Globals.tacs` by `attrAny` (the LinkR path): a `Tab0` has no
+              -- globals to carry the registration
+              | .true => .none
               | .false => match strEq k "command.appUnexpander" with
                 | .true => .some (.mk cats tokens .nil .none)
                 | .false => match strEq k "command.attrUnexpander" with
@@ -796,7 +798,15 @@ def attrAny (gs : Globals) (stx : Syntax) : Option LinkR :=
         | .ident f => LinkR.mk .none (Globals.markDefaultInst gs f)
         | _ => LinkR.mk (.some "error: attribute [default_instance] needs an instance name") gs
       | .some .recorded => match strEq k "command.attrSimp" with
-        | .false => LinkR.mk .none gs
+        | .false => match strEq k "command.attrTactic" with
+          -- `attribute [tactic K] f`: `Globals.tacs` (the host's `Scope.tactics`); `elabBy`
+          -- will run `f` once the value-side helpers move before the elaborator
+          | .true => match kid stx 3, kid stx 5 with
+            | .ident kind, .ident f => match declExists gs f with
+              | .true => LinkR.mk .none (Globals.addTactic gs kind f)
+              | .false => LinkR.mk (.some ("error: unknown declaration " +++ f)) gs
+            | _, _ => LinkR.mk (.some "error: attribute [tactic] needs a kind and a name") gs
+          | .false => LinkR.mk .none gs
         | .true => match kid stx 5 with
           | .ident f => LinkR.mk .none (Globals.addSimp gs f)
           | _ => LinkR.mk (.some "error: attribute [simp] needs a lemma name") gs)
