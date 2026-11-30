@@ -24,14 +24,6 @@ def lookupBind : List MBind → String → Option Syntax
   | .cons (.mk y v) rest, x => match strEq x y with
     | .true => .some v
     | .false => lookupBind rest x
--- `$x` (the quotation parser's `antiquot` node)
-def antiquotName (s : Syntax) : Option String := match s with
-  | .node k _ => match strEq k "antiquot" with
-    | .true => match kid s 1 with
-      | .ident n => .some n
-      | _ => .none
-    | .false => .none
-  | _ => .none
 -- the pattern matches a node structurally; `$x` binds a whole subtree
 mutual
 def matchPat (pat stx : Syntax) (acc : List MBind) : Option (List MBind) :=
