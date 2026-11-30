@@ -1073,7 +1073,7 @@ global yet); its equations are structurally recursive. `none` if the body has an
 shape: it is then elaborated as it is. -/
 def defMatchAsEqns? (name written : Name) (cmd : Syntax) : Option Syntax := do
   let val := cmd.getArg 6
-  -- the body may write the definiton qualified (`M.f`) or as it reads in the module (`f`)
+  -- the body may write the definition qualified (`M.f`) or as it reads in the module (`f`)
   guard (syntaxMentions name val || syntaxMentions written val)
   let tyStx ← (cmd.getArg 4).args[1]?
   -- the def's binders, one per name: (name, the binder for it alone, explicit with a type)
