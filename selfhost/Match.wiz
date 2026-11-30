@@ -266,7 +266,7 @@ def nthKind : List BKind → Nat → BKind
   | .cons b rest, i => match i with
     | .zero => b
     | .succ j => nthKind rest j
-partial def recCallIH (params : List String) (mask : List BKind) (binds : List Bind) (p : Nat) (ihs : List IHName) : List Syntax → Nat → Option String
+partial def recCallIH (params : List String) (colsIdx : List Nat) (mask : List BKind) (binds : List Bind) (p : Nat) (ihs : List IHName) : List Syntax → Nat → Option String
   | args, i => match Nat.lt i (List.length params) with
     | .false => match args with
       | .nil => .some ""
@@ -284,9 +284,13 @@ partial def recCallIH (params : List String) (mask : List BKind) (binds : List B
                 | .false => identOf a) ihs
             | .false => match Nat.lt p i with
               | .true => .some h
-              | .false => match isParamArg params binds i a with
+              | .false => match memIdx i colsIdx with
+                -- a matched column before the structural one may be given a new value:
+                -- the hypothesis takes it (the motive reverts every column)
                 | .true => .some h
-                | .false => .none
+                | .false => match isParamArg params binds i a with
+                  | .true => .some h
+                  | .false => .none
 def nthS' : List Syntax → Nat → Syntax
   | .nil, _ => .missing
   | .cons s rest, i => match i with
@@ -304,13 +308,16 @@ def explicitUpTo : List BKind → Nat → Nat
 -- result type `R` (over the `n` parameters), the motive's universe `v`
 inductive MatchCtx where
   | mk (f : String) (params : List String) (p n : Nat) (v : Lvl) (R RI : Tm) (pts ptsI : Tms) (mask : List BKind)
+      -- the param indices of the matched columns; a recursive call may pass a new value
+      -- for any of them (the motive abstracts all n columns)
+      (colsIdx : List Nat)
 mutual
 -- replace the recursive calls `f …` by hypotheses
 def rewriteRec (mc : MatchCtx) (binds : List Bind) (ihs : List IHName) (stx : Syntax) : Syntax :=
   match mc with
-  | .mk f params p _ _ _ _ _ _ mask => match stx with
+  | .mk f params p _ _ _ _ _ _ mask colsIdx => match stx with
     | .node k args => match Bool.and (strEq k "term.app") (strEq (identOf (kid stx 0)) f) with
-      | .true => match recCallIH params mask binds p ihs (kids (kid stx 1)) 0 with
+      | .true => match recCallIH params colsIdx mask binds p ihs (kids (kid stx 1)) 0 with
         | .some h => match strEq h "" with
           | .true => .node k (rewriteArgs mc binds ihs args)
           | .false =>
