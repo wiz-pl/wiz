@@ -1,4 +1,5 @@
--- test: the `ast` fact columns, checked against the per-node walk they replace.
+-- test: run
+-- The `ast` fact columns, checked against the per-node walk they replace.
 import Scry.CstStore
 import Scry.CsCmd
 import Text
@@ -239,6 +240,8 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
             | .true => Bool.not (String.eq (col p.1 "depth") "1000000")
             | .false => String.eq (col p.1 "depth") p.2.depth) (List.zip got.1 want))
 
-sameAsOracle "nested" nestedText nestedRows .true
-sameAsOracle "unicode" unicodeText unicodeRows .true
-sameAsOracle "deep" (deepText 600) (deepRows 600) .false
+/-- Run the three stores against the oracle. -/
+def main : IO Unit := EIO.toIO (do
+  sameAsOracle "nested" nestedText nestedRows .true
+  sameAsOracle "unicode" unicodeText unicodeRows .true
+  sameAsOracle "deep" (deepText 600) (deepRows 600) .false)
