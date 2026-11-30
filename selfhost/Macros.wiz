@@ -121,50 +121,11 @@ def noteFn : List Note → String → Option String
       | .true => .some f
       | .false => noteFn rest k
     | .mk _ _ _ _ => noteFn rest k
--- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`. The *rule* comes
--- from lib/Prelude.wiz's `syntax (name := listLit)` like any other (the loader applies the
--- library's declarations); the *expansion* is `attribute [macro term.listLit] ListLit.expand`,
--- a Wiz function this frontend cannot run (no elaboration-time evaluator), so the node is
--- rewritten here. The children are the `sepBy(term, ",")` list: terms with `,` atoms between
--- them.
-partial def listLitStx (args : List Syntax) : Syntax := match args with
-  | .nil => mkNode "term.ident" (one (.ident "List.nil"))
-  | .cons (.atom _) rest => listLitStx rest
-  | .cons t rest => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "List.cons")))
-      (one (mkNull (.cons t (one (listLitStx rest))))))
--- (A17) `∃ x, P` is `syntax:lead (name := ex)` in lib/Logic.wiz, *whose expansion is a
--- macro function* (`attribute [macro term.ex] Ex.binderMacro`): one `Ex (fun …)` per binder,
--- a plain binder taking the trailing `: A` and a typed one its own (as `Ex.wrapBinders`).
--- The rule comes from the library like any other; the *expansion* is a Wiz program this
--- frontend cannot run (no elaborator for a Wiz function at elaboration time), so the node
--- is rewritten here. `¬`, `!`, `&&`, `||` are `notation`/`macro_rules` — the prelude's own
--- *templates*, which the expander runs (`¬` needs no hand path at all: no `term.not` kind is
--- ever made). `term.exAscii` is the same macro under its ASCII kind.
-def exFun (x : String) (A : Option Syntax) (body : Syntax) : Syntax :=
-  let binder := mkNode "binder.explicit" (.cons (.atom "(") (.cons (mkNull .nil)
-    (.cons (mkNull (one (.ident x))) (.cons (match A with
-      | .some a => mkNull (.cons (.atom ":") (one a))
-      | .none => mkNull .nil) (one (.atom ")"))))));
-  let fn := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one binder))
-    (.cons (.atom "=>") (one body))));
-  mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "Ex"))) (one (mkNull (one fn))))
-def exIds (A : Option Syntax) (body : Syntax) : List String → Syntax
-  | .nil => body
-  | .cons x xs => exFun x A (exIds A body xs)
-def exBinderStx (ty : Option Syntax) (b : Syntax) (body : Syntax) : Syntax :=
-  match strEq (kindOf b) "typed" with
-  | .true => exIds (.some (kid b 3)) body (identNames (nonAtoms (kids (kid b 1))))
-  | .false => exIds ty body (identNames (one (kid b 0)))
-def exBindersStx (ty : Option Syntax) (bs : List Syntax) (body : Syntax) : Syntax :=
-  match bs with
-  | .nil => body
-  | .cons b rest => exBinderStx ty b (exBindersStx ty rest body)
--- the optional `: A` of `∃ x : A, P` (a `null`: `[":", A]` or empty)
-def exBinderTy (opt : Syntax) : Option Syntax := match kids opt with
-  | .cons _ (.cons t _) => .some t
-  | _ => .none
-def exStx (s : Syntax) : Syntax :=
-  exBindersStx (exBinderTy (kid s 2)) (kids (kid s 1)) (kid s 4)
+-- (A17) `[a, b, c]` and `∃ x, P` are `syntax` declarations whose expansion is a **macro
+-- function** (`attribute [macro term.listLit] ListLit.expand`, `[macro term.ex]
+-- Ex.binderMacro`): the expander runs them (`Note.fn` → `Globals.userMacro`), so there is
+-- no hand rewrite here. `¬`, `!`, `&&`, `||` are `notation`/`macro_rules` — the prelude's
+-- *templates*, which `expandRule` runs.
 -- rewrite `s` while a rule matches it (a template may introduce a rule head); `fuel`
 -- only bounds a rewrite loop at one position, so restructuring a subtree never runs out
 partial def expandTop (runMacro : String → Syntax → Option Syntax) (notes : List Note) (fuel : Nat) (scope : Nat) (s : Syntax) : Syntax :=
@@ -190,15 +151,7 @@ def expandNotes (runMacro : String → Syntax → Option Syntax) (notes : List N
   | .node k args => match expandTop runMacro notes 64 scope s with
     | .node k2 args2 =>
       let s' : Syntax := .node k2 (expandNotesArgs runMacro notes (scope + 1) args2);
-      match strEq k2 "term.listLit" with
-        | .true => listLitStx (kids (kid s' 1))
-        | .false => match strEq k2 "term.ex" with
-          | .true => exStx s'
-          | .false => match strEq k2 "term.exAscii" with
-            -- the ASCII spelling of `∃` is the same macro (`Ex.binderMacro` is registered
-            -- for both kinds in Logic.wiz); the hand rewrite had only the Unicode one
-            | .true => exStx s'
-            | .false => s'
+      s'
     | other => other
   | _ => s
 def expandNotesArgs (runMacro : String → Syntax → Option Syntax) (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
