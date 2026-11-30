@@ -2204,9 +2204,9 @@ def selfhostHostGuard : IO Unit := do
     let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
     checkProg what (source srcs)
   let bad ← check "compiler" Selfhost.compilerFiles (fun srcs => Selfhost.compilerSource srcs "")
-  -- (`Check.wiz` is the only file of the checker's buffer the compiler's does not have)
-  let bad ← if bad.isEmpty then check "checker" Selfhost.checkerFiles Selfhost.checkerSource
-    else pure bad
+  -- (the checker was a separate buffer — `Check.wiz` alone on top of the frontend — until
+  -- the two roles became one program: `checkerFiles`/`checkerSource` are the compiler's
+  -- now, so the compiler's half above is the check)
   -- (`web/playground-exports.wiz` is built only by the `wiz-playground` derivation:
   -- neither `lake build` nor `=selfhost` sees it, so a frontend signature change can
   -- leave it behind. Check the engine's exact buffer here, as `build-playground.sh`

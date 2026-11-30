@@ -16,17 +16,17 @@ echo "lake rc=$lake_rc"
 ./.lake/build/bin/genSelfhostTables >/dev/null 2>&1
 echo "gen rc=$?"
 
-./.lake/build/bin/grail build selfhost-checker > .scratch/checker-build.log 2>&1
+./.lake/build/bin/grail build selfhost-compiler > .scratch/checker-build.log 2>&1
 rc=$?
 echo "grail rc=$rc"
 grep -aE 'error' .scratch/checker-build.log | head -8 | cut -c1-170
 
-ck=.grail/bin/selfhost-checker
+ck=.grail/bin/selfhost-compiler
 if [ "$rc" -ne 0 ]; then
   echo "REFUSING to test: the build failed"
   exit 1
 fi
-if ! grep -q 'def defaultLibRoot' .grail/gen/checker.wiz; then
+if ! grep -q 'def defaultLibRoot' .grail/gen/compiler.wiz; then
   echo "REFUSING: the generated program has no defaultLibRoot (stale grail?)"
   exit 1
 fi
@@ -34,4 +34,4 @@ fi
 d=$(mktemp -d /tmp/libfb.XXXXXX)
 printf 'import Prelude\n\ndef main : Nat := Nat.add 20 22\n' > "$d/input.wiz"
 echo "--- running in $d with no -I root"
-( cd "$d" && "$1/$ck" 2>&1 | head -6 | cut -c1-140 )
+( cd "$d" && "$1/$ck" check --plain 2>&1 | head -6 | cut -c1-140 )
