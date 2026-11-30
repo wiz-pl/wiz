@@ -2184,7 +2184,7 @@ def selfhostCheckFile (file expected : String) : IO Unit := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain"] ++ (← libRootArgs), cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     checkEq expected out.stdout
 
@@ -2199,7 +2199,7 @@ def selfhostOutput (file : String) : IO (Option String) := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString, "check", "--plain"] ++ (← libRootArgs), cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
@@ -2261,7 +2261,7 @@ def selfhostModuleOutput (files : List (String × String)) (args : Array String 
     for (name, text) in files do
       if let some parent := (dir / name).parent then IO.FS.createDirAll parent
       IO.FS.writeFile (dir / name) text
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain"] ++ (← libRootArgs) ++ args, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs) ++ args, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
