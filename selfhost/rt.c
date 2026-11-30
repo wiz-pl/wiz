@@ -64,7 +64,7 @@ typedef struct { VHdr h; V f[]; } Obj;
 /* a closure: `wiz_clo` (`size` = captured arguments, `arity` = all of them). `fn` gets
    the captured arguments followed by the applied ones, as one array. */
 typedef V (*Fn)(V *a);
-typedef struct { VHdr h; Fn fn; uint32_t arity; V env[]; } Clo;
+typedef struct { VHdr h; Fn fn; uint32_t arity; V args[]; } Clo;
 /* a memoised suspension: `wiz_thunk` (`fn` is 0 once forced) */
 typedef struct { VHdr h; V fn; V val; } Thunk;
 /* a foreign pointer: `wiz_ext` */
@@ -81,7 +81,7 @@ typedef struct Map { VHdr h; size_t count, cap; V *keys; V *vals; } Map;
    `wiz_str`, `wiz_array` and `wiz_map`; these checks fail if one drifts */
 _Static_assert(sizeof(VHdr) == 16 && offsetof(VHdr, tag) == 8 && offsetof(VHdr, size) == 12, "VHdr != wiz_hdr");
 _Static_assert(sizeof(Obj) == 16 && offsetof(Obj, f) == 16, "Obj != wiz_ctor");
-_Static_assert(sizeof(Clo) == 32 && offsetof(Clo, env) == 32, "Clo != wiz_clo");
+_Static_assert(sizeof(Clo) == 32 && offsetof(Clo, args) == 32, "Clo != wiz_clo");
 _Static_assert(sizeof(Thunk) == 32, "Thunk != wiz_thunk");
 _Static_assert(sizeof(Ext) == 32, "Ext != wiz_ext");
 _Static_assert(sizeof(Str) == 24 && offsetof(Str, len) == 16, "Str != wiz_str");
@@ -230,19 +230,12 @@ INLINE V mkclo(Fn fn, uint32_t n, V *env) {
   Clo *c = (Clo *)MALLOC_OBJ(sizeof(Clo) + n * sizeof(V));
   if (!c) die("out of memory");
   c->h.rc = 1; c->h.tag = T_CLO; c->h.size = n; c->fn = fn; c->arity = n + 1;
-  copyV(c->env, env, n);
+  copyV(c->args, env, n);
   return (V)c;
 }
 /* a function closure (`runtime/wiz.c`'s `wiz_clo_new`): `arity` arguments in all, `n`
    captured, `fn` called with the whole array */
-INLINE V mkfun(Fn f, uint32_t arity, uint32_t n, V *args) {
-  STAT(rt_nfun++); STAT(rt_nfun0 += n == 0);
-  Clo *c = (Clo *)MALLOC_OBJ(sizeof(Clo) + n * sizeof(V));
-  if (!c) die("out of memory");
-  c->h.rc = 1; c->h.tag = T_CLO; c->h.size = n; c->fn = f; c->arity = arity;
-  copyV(c->env, args, n);
-  return (V)c;
-}
+
 /* `f a₁ … aₙ`: the function is called once it has all its arguments (as
    `wiz_apply` in `runtime/wiz.c`). */
 /* a thunk shared between threads (`rc < 0`, or immortal `rc == 0` in a constant every
@@ -268,57 +261,61 @@ static void rt_thunk_lock(void) {}
 static void rt_thunk_unlock(void) {}
 #endif
 
-/* `ap`/`apn` consume the function and its arguments. A unique closure's captured
-   values move into the call; a shared or immortal one's are shared and its reference
-   released. */
-static void rt_freeShell(Obj *o);
-static void takeArgs(Clo *c, V *to) {
-  uint32_t have = SIZE(c);
-  copyV(to, c->env, have);
-  if (RC(c) == 1) rt_freeShell((Obj *)c);
-  else { for (uint32_t j = 0; j < have; j++) inc(to[j]); dec((V)c); }
-}
-static V apn(V f, uint32_t n, V *args) {
-  uint32_t i = 0;
-  while (i < n) {
-    if (f == BOX(0)) { for (; i < n; i++) dec(args[i]); return f; }
-    if (ISBOX(f)) die("applying a non-function");
-    Obj *o = OBJ(f);
-    if (TAG(o) == T_THUNK) {
-      Thunk *t = (Thunk *)o;
-      int64_t rc = RC(t);
-      int shared = rc <= 0;
-      if (shared) rt_thunk_lock();
-      if (t->fn) {
-        V g = t->fn; t->fn = 0;
-        V u = BOX(0);
-        t->val = apn(g, 1, &u);
-        if (rc < 0) rt_mark_mt(t->val); else if (rc == 0) rt_immortal(t->val);
-      } else dec(args[i]);
-      V r = t->val; inc(r); dec(f);
-      if (shared) rt_thunk_unlock();
-      f = r; i++;
-      continue;
-    }
-    if (TAG(o) != T_CLO) die("applying a non-function");
-    Clo *c = (Clo *)o;
-    Fn fn = c->fn;
-    uint32_t have = SIZE(c), ar = c->arity, rem = ar - have;
-    if (n - i < rem) {
-      V *all = (V *)alloca((have + (n - i)) * sizeof(V));
-      takeArgs(c, all);
-      copyV(all + have, args + i, n - i);
-      return mkfun(fn, ar, have + (n - i), all);
-    }
-    V *all = (V *)alloca(ar * sizeof(V));
-    takeArgs(c, all);
-    copyV(all + have, args + i, rem);
-    f = fn(all);
-    i += rem;
+/* (one runtime) The shim for the shared runtime sources. The apply (here) and the
+   data structures (below) are the host runtime's files; these names map them onto
+   this runtime's types, allocator and thread rules. `T_STR` is malloc'd because its
+   buffer grows in place (the size-class pool cannot realloc); `rt_freeShell` frees it
+   by tag. */
+#define wiz_val V
+#define wiz_hdr VHdr
+#define wiz_clo Clo
+#define wiz_thunk Thunk
+#define wiz_boxed_fn Fn
+#define WIZ_TAG_CLO T_CLO
+#define WIZ_TAG_THUNK T_THUNK
+#define WIZ_BOX(n) BOX(n)
+#define WIZ_IS_SCALAR(v) ISBOX(v)
+#define WIZ_API static
+#define WIZ_RC(h) ((h)->rc)
+#define wiz_panic die
+#define wiz_thunk_lock rt_thunk_lock
+#define wiz_thunk_unlock rt_thunk_unlock
+#define wiz_mark_mt rt_mark_mt
+#define wiz_immortal rt_immortal
+static void rt_freeShell(Obj *o); /* defined with the worklist freeing below */
+#define WIZ_APPLY_UNIQUE_CLO(c) rt_freeShell((Obj *)(c))
+static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
+  void *o;
+  if (tag == T_STR) {
+    o = malloc(bytes);
+    if (!o) die("out of memory");
+    ((VHdr *)o)->rc = 1; ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
+    rt_live++;
+    STAT((rt_nalloc++, rt_live > rt_peak ? rt_peak = rt_live : 0));
+    return o;
   }
-  return f;
+  o = rt_alloc(bytes);
+  ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
+  return o;
 }
-static V ap(V f, V a) { return apn(f, 1, &a); }
+static void *wiz_xmalloc(size_t n) {
+  void *p = malloc(n);
+  if (!p) die("out of memory");
+  return p;
+}
+static void *wiz_xrealloc(void *p, size_t n) {
+  void *q = realloc(p, n);
+  if (!q) die("out of memory");
+  return q;
+}
+static inline void wiz_inc(V v) { inc(v); }
+static inline void wiz_dec(V v) { dec(v); }
+#include "../runtime/rt_apply.inc"
+
+/* the generated code's names (`mkfun`, `ap`, `apn`) are the shared definitions */
+static V mkfun(Fn f, uint32_t arity, uint32_t n, V *args) { return wiz_clo_new(f, arity, n, args); }
+static V ap(V f, V a) { return wiz_apply(f, 1, &a); }
+static V apn(V f, uint32_t n, V *args) { return wiz_apply(f, n, args); }
 /* a field (of `◾`, an erased payload, `◾` again). A hypothesis of `ind` (`T_HYP`:
    `[suspension, rest, done]`) is computed when its field is first read. (Under
    reference counting the field is borrowed: the caller `inc`s it to keep it.) */
@@ -629,7 +626,7 @@ static void rt_immortal(V v) {
     rt_live--;
     uint32_t t = TAG(h);
     if (t < T_CLO || t == T_HYP) { for (uint32_t i = 0; i < SIZE(h); i++) RT_PUSH_IM(h->f[i]); }
-    else if (t == T_CLO) { Clo *c = (Clo *)h; for (uint32_t i = 0; i < SIZE(c); i++) RT_PUSH_IM(c->env[i]); }
+    else if (t == T_CLO) { Clo *c = (Clo *)h; for (uint32_t i = 0; i < SIZE(c); i++) RT_PUSH_IM(c->args[i]); }
     else if (t == T_THUNK) { Thunk *th = (Thunk *)h; RT_PUSH_IM(th->fn ? th->fn : th->val); }
     else if (t == T_ARR) { Arr *a = (Arr *)h; for (size_t i = 0; i < a->len; i++) RT_PUSH_IM(a->data[i]); }
     else if (t == T_MAP) { Map *m = (Map *)h;
@@ -766,8 +763,6 @@ NATIVE(memo, 2, return mkthunk_val(a[1]);)
    types and allocator. A `T_STR` is `malloc`ed: its buffer grows in place (capacity
    in the header's `size` word), which the size-class pool cannot do; `rt_freeShell`
    frees it by tag. The shared code was the same 121 lines, minus this shim. */
-#define wiz_val V
-#define wiz_hdr VHdr
 #define wiz_str Str
 #define wiz_array Arr
 #define wiz_map Map
@@ -775,34 +770,6 @@ NATIVE(memo, 2, return mkthunk_val(a[1]);)
 #define WIZ_TAG_ARRAY T_ARR
 #define WIZ_TAG_MAP T_MAP
 #define WIZ_TAG_BYTES T_BYTES
-#define WIZ_API static
-#define WIZ_RC(h) ((h)->rc)
-static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
-  void *o;
-  if (tag == T_STR) {
-    o = malloc(bytes);
-    if (!o) die("out of memory");
-    ((VHdr *)o)->rc = 1; ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
-    rt_live++;
-    STAT((rt_nalloc++, rt_live > rt_peak ? rt_peak = rt_live : 0));
-    return o;
-  }
-  o = rt_alloc(bytes);
-  ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
-  return o;
-}
-static void *wiz_xmalloc(size_t n) {
-  void *p = malloc(n);
-  if (!p) die("out of memory");
-  return p;
-}
-static void *wiz_xrealloc(void *p, size_t n) {
-  void *q = realloc(p, n);
-  if (!q) die("out of memory");
-  return q;
-}
-static inline void wiz_inc(V v) { inc(v); }
-static inline void wiz_dec(V v) { dec(v); }
 #include "../runtime/rt_str.inc"
 #include "../runtime/rt_array.inc"
 #include "../runtime/rt_map.inc"
@@ -938,7 +905,7 @@ static void rt_drain(void) {
     if (t < T_CLO || t == T_HYP) { for (uint32_t i = 0; i < SIZE(x); i++) rt_decChild(x->f[i]); }
     else if (t == T_CLO) {
       Clo *c = (Clo *)x;
-      for (uint32_t i = 0; i < SIZE(c); i++) rt_decChild(c->env[i]);
+      for (uint32_t i = 0; i < SIZE(c); i++) rt_decChild(c->args[i]);
     } else if (t == T_THUNK) {
       Thunk *th = (Thunk *)x;
       rt_decChild(th->fn ? th->fn : th->val);
@@ -1142,7 +1109,7 @@ static void rt_mark_mt(V v) {
     h->h.rc = -h->h.rc;
     uint32_t t = TAG(h);
     if (t < T_CLO || t == T_HYP) { for (uint32_t i = 0; i < SIZE(h); i++) RT_PUSH_MT(h->f[i]); }
-    else if (t == T_CLO) { Clo *c = (Clo *)h; for (uint32_t i = 0; i < SIZE(c); i++) RT_PUSH_MT(c->env[i]); }
+    else if (t == T_CLO) { Clo *c = (Clo *)h; for (uint32_t i = 0; i < SIZE(c); i++) RT_PUSH_MT(c->args[i]); }
     else if (t == T_THUNK) { Thunk *th = (Thunk *)h; RT_PUSH_MT(th->fn ? th->fn : th->val); }
     else if (t == T_ARR) { Arr *a = (Arr *)h; for (size_t i = 0; i < a->len; i++) RT_PUSH_MT(a->data[i]); }
     else if (t == T_MAP) { Map *m = (Map *)h;
@@ -1513,7 +1480,7 @@ static size_t rt_rooted(void) {
     if (t < T_CLO || t == T_HYP) { for (uint32_t i = 0; i < SIZE(x); i++) rt_visit(x->f[i]); }
     else if (t == T_CLO) {
       Clo *c = (Clo *)x;
-      for (uint32_t i = 0; i < SIZE(c); i++) rt_visit(c->env[i]);
+      for (uint32_t i = 0; i < SIZE(c); i++) rt_visit(c->args[i]);
     } else if (t == T_THUNK) {
       Thunk *th = (Thunk *)x;
       rt_visit(th->fn ? th->fn : th->val);
