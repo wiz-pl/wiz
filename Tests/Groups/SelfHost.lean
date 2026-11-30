@@ -4841,7 +4841,34 @@ def selfHostGroup : Group where
            "class MyC (A : Type) where\n  default : A\n" ++
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
-           "deriving instance MyC for T\n", true)] }
+           "deriving instance MyC for T\n", true)] },
+    -- a move between the self-hosted sources cannot leave a stale copy: Wiz has one
+    -- namespace, so a name the generated program declares twice either fails to
+    -- elaborate ("already declared") or, when the stale copy comes first, hides the real
+    -- definition and every use says `unknown identifier` (the tactic-runner move did
+    -- exactly that with `Commands.wiz`'s `exportCmd`/`sealBase`). The same scan as
+    -- `scripts/selfhost_files.py --dups`, checked here before any C toolchain.
+    { name := "the composed program declares no top-level name twice", run := fun _ => do
+        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let prog := Selfhost.compilerSource srcs
+        let mut seen : Std.HashMap String (List Nat) := {}
+        let mut i := 0
+        for line in prog.splitOn "\n" do
+          i := i + 1
+          let t := line.trimAscii.toString
+          let rest : Option String :=
+            if t.startsWith "partial def " then some ((t.drop "partial def ".length).toString)
+            else if t.startsWith "inductive " then some ((t.drop "inductive ".length).toString)
+            else if t.startsWith "structure " then some ((t.drop "structure ".length).toString)
+            else if t.startsWith "def " then some ((t.drop "def ".length).toString)
+            else none
+          if let some r := rest then
+            let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
+            if !name.isEmpty then
+              seen := seen.insert name ((seen.getD name []) ++ [i])
+        let dups := seen.toList.filter fun (_, ls) => ls.length > 1
+        unless dups.isEmpty do
+          throw (IO.userError s!"declared twice in the composed program: {dups.map fun (n, ls) => s!"{n} at lines {ls}"}") }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and

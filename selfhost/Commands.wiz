@@ -2265,11 +2265,6 @@ partial def erasableTy (ty : Val) : Bool := match whnf ty with
   | .vsizeLt _ => .true
   | .vulift _ _ A => erasableTy A
   | t => isProp empty t
--- a dummy value for each of the `d` binders a field's type is over: the sorts are what
--- a proof test reads (`isProp`), and a stuck value of the right shape does for that
-def dummyEnv : Nat → Env
-  | .zero => .nil
-  | .succ k => .cons .vtt (dummyEnv k)
 def nthQ : List Q → Nat → Q
   | .nil, _ => .qw
   | .cons q _, .zero => q

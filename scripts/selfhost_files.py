@@ -130,6 +130,24 @@ def source(name: str, lib_root: str = "", wiz_version: str = "bench",
             + "\n".join(parts))
 
 
+_DECL = re.compile(r"(?m)^(?:partial )?(?:inductive |structure )?def ([A-Za-z_][A-Za-z0-9_'.]*)")
+
+
+def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
+    """Top-level names the generated program declares twice (the same name in two files).
+
+    Wiz has one namespace: a definition that a move put into two files fails to
+    elaborate with `... has already been declared`, and a *stale* copy in an earlier file
+    fails with `unknown identifier` at every use that needs a later definition. Both
+    happened while moving the tactic runner; this is the check that names the pair.
+    """
+    text = source(name, lean=lean)
+    seen: dict = {}
+    for m in _DECL.finditer(text):
+        seen.setdefault(m.group(1), []).append(text.count("\n", 0, m.start()) + 1)
+    return [(n, ls) for n, ls in seen.items() if len(ls) > 1]
+
+
 def files(name: str, lean: Path = LEAN) -> list:
     """The list `name` (`checkerFiles`, `frontendFiles`, …), in order."""
     env = lists(lean)
@@ -142,6 +160,11 @@ if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--print":
         for p in files(sys.argv[2]):
             print(p)
+    elif len(sys.argv) == 2 and sys.argv[1] == "--dups":
+        dups = duplicates()
+        for n, ls in dups:
+            print(f"{n}: generated lines {', '.join(map(str, ls))}")
+        sys.exit(1 if dups else 0)
     elif len(sys.argv) == 1:
         env = lists()
         for name, value in env.items():

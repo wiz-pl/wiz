@@ -78,6 +78,12 @@ def globalTm (inline : Bool) (gs : Globals) (i : Nat) : Tm := match gs with
       | .true => iv
       | .false => .const n .nil .nil v ty
 -- the universe parameters a global declares (none at all before U1 for every definition)
+-- a dummy value for each of the `d` binders a field's type is over: the sorts are what
+-- a proof test reads (`isProp`), and a stuck value of the right shape does for that
+def dummyEnv : Nat → Env
+  | .zero => .nil
+  | .succ k => .cons .vtt (dummyEnv k)
+
 def globalTyOf (gs : Globals) (f : String) : Option Tm := match Scope.lookup (Globals.scope gs) f with
   | .none => .none
   | .some i => match gs with
