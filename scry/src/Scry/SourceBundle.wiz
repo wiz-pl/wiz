@@ -252,17 +252,38 @@ def Scry.bundleFindingsOf (rf : Scry.ReportFile) (i : EditorModel.PositionIndex)
     (fun r => r.rejected) rf.findings));
   (List.append own.1 rejected, own.2.1, own.2.2)
 
-/-- `facts` with their node ids shifted so the first is `start` (`n<start>`, `n<start+1>`, …).
-The rows' other columns are untouched: a reader keys a tree by `node`, so one file's ids
-must be one sequence - the findings' rows first, the caller's `ast` rows after them. -/
-partial def Scry.renumberFactsGo (n : Nat) : List Source.FactRow → List Source.FactRow
+/-- `facts` with their node ids shifted so the first is `start` (`n<start>`, `n<start+1>`, …),
+and their `parent` references shifted by the same start. A reader keys a tree by `node`,
+so one file's ids must be one sequence - the findings' rows first, the caller's `ast` rows
+after them - and a parent must name a row of the same sequence. -/
+/-- Shift a fact row's `parent` reference by `start`: the row ids are contiguous from 0 in
+list order (the C# export's `reportFileOf … 0`), so a parent `n<p>` becomes `n<start+p>`.
+(The old renumber changed `node` only, so every renumbered `ast` row's parent named an id
+that was not in the file — the reader's tree had no edges.) -/
+/-- Decimal digits as a `Nat`, for shifting an `n<id>` reference. (`String.parseNat` is
+the Wiz spelling; the Lean `String.toNat?` does not exist in this language.) -/
+def Scry.optNat (s : String) : Option Nat := String.parseNat s
+
+def Scry.renumberId (start : Nat) (s : String) : String :=
+  let rest := String.drop 1 s;
+  match String.startsWith s "n" with
+  | .false => s
+  | .true => match Scry.optNat rest with
+    | .some k => String.append "n" (Nat.repr (Nat.add start k))
+    | .none => s
+
+partial def Scry.renumberFactsGo (start n : Nat) : List Source.FactRow → List Source.FactRow
   | .nil => []
   | .cons r rest =>
-    List.cons { r with node := String.append "n" (Nat.repr n) }
-      (Scry.renumberFactsGo (Nat.add n 1) rest)
+    let columns := List.map (fun c =>
+      match String.eq c.1 "parent" with
+      | .true => (c.1, Scry.renumberId start c.2)
+      | .false => c) r.columns;
+    List.cons { r with node := String.append "n" (Nat.repr n), columns := columns }
+      (Scry.renumberFactsGo start (Nat.add n 1) rest)
 
 def Scry.renumberFacts (start : Nat) (facts : List Source.FactRow) : List Source.FactRow :=
-  Scry.renumberFactsGo start facts
+  Scry.renumberFactsGo start start facts
 
 /-- One file's reader model from its findings and its fact rows. The facts are numbered
 after the finding rows (`after`), so the file's node ids are one sequence.
