@@ -59,11 +59,11 @@ cd scry && grail -L "$TS_CS/src" build scry
 ```
 
 `src/Scry/NativeLink.wiz` names the files with plain relative names,
-`link_c "tree-sitter-c-sharp/parser.c"` and `…/scanner.c`; `Wiz.Module.cSourceTable`
+`link_c "parser.c"` and `link_c "scanner.c"`; `Wiz.Module.cSourceTable`
 resolves a `link_c` against its own file first and then along `-L` (`Toolchain.linkPath`).
 The *key* is still the path as written, so a changed store path never invalidates an
-elaborated result. Without a `-L`, `wiz check` of `src/Scry/Native.wiz` reports
-`link_c: no file tree-sitter-c-sharp/parser.c`. The Lean test groups don't need it: they
+elaborated result. Without a `-L`, `wiz check` of `src/Scry/NativeLink.wiz` reports
+`link_c: no file parser.c`. The Lean test groups don't need it: they
 read checked-in spills (`corpus/**/*.cst`).
 
 `.#scry-native` builds the whole native side in Nix, as `lib/libscry-ts.a`: the
