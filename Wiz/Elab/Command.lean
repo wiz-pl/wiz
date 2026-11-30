@@ -728,8 +728,11 @@ def elabSizedDef (name written : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele :
   let fTyV ← evalIn ctxX fTyTm
   let fValV ← evalIn ctxX fValTm
   let ctxL0 := ctxX.define written fTyV fValV
-  let ctxL := if written == name then ctxL0
-    else ctxL0.define name (← evalIn ctxL0 (fTyTm.lift 1)) (← evalIn ctxL0 (fValTm.lift 1))
+  let ctxL ← if written == name then pure ctxL0
+    else do
+      let ty ← evalIn ctxL0 (fTyTm.lift 1)
+      let v ← evalIn ctxL0 (fValTm.lift 1)
+      pure (ctxL0.define name ty v)
   -- introduce the remaining arguments
   let mut ctx' := ctxL
   let mut goal := goalP
