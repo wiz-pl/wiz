@@ -96,9 +96,10 @@ would cost more than the parse it protects. Bumping the constant is the contract
 golden pins it.
 -/
 
-/-- The findings index's storage backend (see `Scry.QuireFindings`). `json` is the
-default: the document a reader can inspect, and the format the driver had before the
-index existed. `quire` is the page-backed store (`--cache-backend=quire`). -/
+/-- The findings index's storage backend (see `Scry.QuireFindings`). `quire` is the
+default: one page-backed file, one commit, and a warm read that is a meta pick. `json`
+is the inspectable export (`--cache-backend=json`), not a second store; both are written
+from the same report rows, and the report never reads either one back. -/
 inductive Scry.CacheBackend where
   | json
   | quire
@@ -127,7 +128,7 @@ structure Scry.CacheOpts where
   backend : Scry.CacheBackend
 
 def Scry.CacheOpts.none : Scry.CacheOpts :=
-  Scry.CacheOpts.mk .false ".scry-project-cache" .json
+  Scry.CacheOpts.mk .false ".scry-project-cache" .quire
 
 /-- Cache policy and statistics. `reason` is `cold`, `hit`, `miss`, `corrupt` or
 `disabled` (the first event of the last TU, for the human line). The `lower*` counters

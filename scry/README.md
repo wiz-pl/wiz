@@ -98,7 +98,7 @@ grouped as the CLI groups them, are:
 | `dynamic` | `FILE` + `--cc PATH`, `--json`, `--sarif OUT`, `--timeout SECS`, `--no-coverage`, `--witness FILE`, `--keep`, `--work-dir DIR`, `--no-static` |
 | `bench` | `--corpus DIR`, `--baseline FILE`, `--extra DIR` (repeatable), `--json OUT` (`-` = stdout), `--markdown OUT`, `--update-baseline FILE`, `--no-baseline`, `--no-timing`, `--quiet`, `--fail-on-regression`, `--baseline-bootstrap`, `--dynamic`, `--cc PATH`, `--no-coverage` |
 | `report` | `FILE.c\|DIR` + `--out FILE` (`report.html`), `--rules FILE`, `--allow-errors`, `--diff BASE\|all`, `--changed-lines FILE`, `--diff-context N`, `--timeout SECS` (300), `--max-nodes N` (2 000 000), `--max-rounds N` |
-| `project` | `DIR` + `--compdb FILE`, `--cc CMD` (`cc`), `--allow-errors`, `--facts OUT`, `--taint`, `--rules FILE`, `--json`, `--sarif OUT`, `--cache[=DIR]` or `--cache-dir DIR` (`.scry-project-cache`), `--cache-stats`, `--fail-on-finding`, `--keep-system-headers`, `--skip-broken`, and `-I DIR`/`-IDIR`, `-D X`/`-DX`, `-U X`/`-UX`, `-include FILE` |
+| `project` | `DIR` + `--compdb FILE`, `--cc CMD` (`cc`), `--allow-errors`, `--facts OUT`, `--taint`, `--rules FILE`, `--json`, `--sarif OUT`, `--cache[=DIR]` or `--cache-dir DIR` (`.scry-project-cache`), `--cache-backend=quire|json`, `--cache-stats`, `--fail-on-finding`, `--keep-system-headers`, `--skip-broken`, and `-I DIR`/`-IDIR`, `-D X`/`-DX`, `-U X`/`-UX`, `-include FILE` |
 | `project query` | `DIR` + `--rel NAME` or `--func NAME` (the same parser as `project`) |
 | `findings scan` | `FILE.c…` + `--rules FILE`, `--db FILE`, `--artifacts DIR`, `--allow-errors`, `--smt-model FILE`, `--json`, `--quiet` |
 | `findings list` | `--db FILE`, `--state STATE`, `--json` |
@@ -535,6 +535,13 @@ older entry is rewritten; a corrupt or truncated entry is recomputed. A rule pac
 keyed (findings are recomputed from the cached CST), so a warm cache with a changed pack
 reports the new findings. `--cache-stats` adds hit/miss/write/corrupt counts and implies
 `--cache`.
+
+The **findings index** written after a `--taint` run is one Quire file per project id
+(`findings-<id>.quire`) by default; `--cache-backend=json` writes the same rows as an
+inspectable `scry-findings-index/1` document instead. The index is a derived projection
+of the report (row id, rule, severity, file, line): a cold or corrupt index is rewritten,
+and the report is never read back from it.
+
 `--fail-on-finding` returns exit 1 when a finding, boundary warning or memory warning is
 reported.
 `--skip-broken` records a TU whose `cc -E`/parse fails in the `skipped` list and analyses
