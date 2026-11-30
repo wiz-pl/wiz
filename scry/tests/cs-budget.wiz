@@ -109,6 +109,5 @@ def main : EIO Unit := do
   -- a generous cap and a zero timeout: the same analysis, no budget row
   big ← run ["cs", target, "--max-nodes", "2000000", "--timeout", "0", "--json"];
   check "cs budget: a generous --max-nodes with --timeout 0 analyses the file"
-    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/")));
+    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/")))
 
-main
