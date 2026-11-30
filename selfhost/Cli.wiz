@@ -1382,7 +1382,8 @@ def usageText : String :=
   "  selfhost runtime, default selfhost), --cflags FLAGS, --ldflags FLAGS (word\n" +++
   "  lists, as the host reads them), --trust-smt (the `smt` tactic is refused: no\n" +++
   "  solver here, C15);\n" +++
-  "  backend: --rc, --rc-owned, --rc-ir, --gc, --unbox-structs, --lib, --no-main, --header\n" +++
+  "  backend: --rc, --rc-owned, --rc-ir, --unbox-structs, --lib, --no-main, --header\n" +++
+  "           (--gc is withdrawn: the runtime is reference-counted)\n" +++
   "\n" +++
   "without a command: input.wiz in the working directory to standard output\n"
 
