@@ -344,13 +344,6 @@ Any change to the selfhost sources makes the cache cold. -/
 def toolchainId (srcs : List String) : String :=
   s!"{hash (Wiz.version ++ "\n".intercalate srcs)}"
 
-/-- The checker role of the one program: `check --plain` prints what the frontend makes of
-`input.wiz` and its `-I` modules. `srcs` is `checkerFiles` (= `compilerFiles`); the library
-root is baked in because the binary is copied into `/tmp/wiz-selfhost-KEY/` before it runs
-(`Tests/Elab.lean` `buildSelfhostProgram`), so "beside the binary" cannot find `lib/`. -/
-def checkerSource (srcs : List String) (libRoot : String := "lib") : String :=
-  compilerSource srcs libRoot
-
 /-- The self-hosted compiler, with the driver (`selfhost/Cli.wiz`) and then the entry
 point (`selfhost/Main.wiz`) last: `--rc` (or `--rc-owned`, `--gc`) on its command line
 picks the backend's mode (stage 21k; `genProgramArgs`). The driver's `main` is the
@@ -375,6 +368,13 @@ def compilerSource (srcs : List String) (libRoot : String := "") : String :=
     "def wizVersion : String := " ++ wizLit Wiz.version ++ "\n" ++
     "def toolchainId : String := " ++ wizLit (toolchainId srcs) ++ "\n" ++
     "\n".intercalate (srcs.map strip)
+
+/-- The checker role of the one program: `check --plain` prints what the frontend makes of
+`input.wiz` and its `-I` modules. `srcs` is `checkerFiles` (= `compilerFiles`); the library
+root is baked in because the binary is copied into `/tmp/wiz-selfhost-KEY/` before it runs
+(`Tests/Elab.lean` `buildSelfhostProgram`), so "beside the binary" cannot find `lib/`. -/
+def checkerSource (srcs : List String) (libRoot : String := "lib") : String :=
+  compilerSource srcs libRoot
 
 /-- The toolchain as its own input (for the bootstrap check): the compiler's source, with
 `import Prelude` (the self-hosted frontend's prelude) instead of the Lean libraries. -/
