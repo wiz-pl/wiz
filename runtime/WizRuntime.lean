@@ -57,6 +57,7 @@ def runtime : String :=
     (include_str "rt_str.inc") ++
     (include_str "rt_array.inc") ++
     (include_str "rt_map.inc") ++
+    (include_str "rt_bytes.inc") ++
     (include_str "rt_data.inc") ++
     (include_str "rt_sys.inc") ++
     (include_str "rt_storage.inc") ++
