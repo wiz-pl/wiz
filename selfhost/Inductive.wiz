@@ -1845,7 +1845,11 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   -- `conv` cannot decide that (it is a decision), and two *different* constructors fail
   -- here at their heads, so this is sound.
   | .vcon x => match b with
-    | .vcon y => unify es cx x y
+    | .vcon y => match unify es cx x y with
+      | .some es1 => .some es1
+      -- convertible but not unifiable (a cast, a glued definition inside the payload):
+      -- the comparison is still the kernel's to decide
+      | .none => unifyConv es cx a b
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
