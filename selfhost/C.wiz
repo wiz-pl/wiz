@@ -1553,7 +1553,8 @@ def structIn (ffi : List Foreign) (unbox : Bool) : Nat → Nat → List String �
     let lhs := "c->" +++ f;
     let dup := fun (conv : String) => "{ V t = " +++ x +++ "; rt_dup(t); " +++ lhs +++ " = " +++ conv +++ "(t); } ";
     (match strEq k "n" with
-    | .true => lhs +++ " = rt_in_nat(" +++ x +++ "); "
+    -- (the conversion consumes, the field is borrowed: as the host's `wiz_sin_*`)
+    | .true => dup "rt_in_nat"
     | .false => match strEq k "p" with
     | .true => lhs +++ " = rt_in_ptr(" +++ x +++ "); "
     | .false => match strEq k "u" with
