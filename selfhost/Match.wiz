@@ -723,21 +723,6 @@ def Globals.markStruct (gs : Globals) (T : String) : Globals := match Globals.in
   | .some info => Globals.addInd gs (String.append "structure " T) info
   | .none => gs
 -- a structure's fields (`none` if `T` isn't a structure)
-def cfieldNames : List CField → List String
-  | .nil => .nil
-  | .cons (.mk x _ _ _) rest => .cons x (cfieldNames rest)
-def structFieldsOf (info : IndInfo) : Option (List String) := match info with
-  | .mk _ _ _ _ _ ctors _ _ _ => match ctors with
-    | .cons (.mk _ fs _ _ _ _) _ => .some (cfieldNames fs)
-    | .nil => .some .nil
--- a structure's fields; `T` is a source name, or a term's kernel name (then its module
--- is the marker's too, stage 21n)
-def Globals.structFields (gs : Globals) (T : String) : Option (List String) := match privSplit T with
-  | .some (.mk m base) => match gs with
-    | .mk _ _ inds _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ =>
-      match StrMap.findD inds (Str.ofString (privName m ("structure " +++ base))) .none with
-      | .some info => structFieldsOf info
-      | .none => .none
   | .none => match Globals.ind gs (String.append "structure " T) with
     | .some info => structFieldsOf info
     | .none => .none
