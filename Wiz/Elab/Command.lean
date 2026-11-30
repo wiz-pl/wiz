@@ -2177,7 +2177,7 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
   -- a derivable fact.
   let legacyUnder (n : Name) : Bool :=
     let parts := n.splitOn "."
-    (List.range (parts.length - 1)).any fun k => legacy module ".".intercalate (parts.take (k + 1))
+    (List.range (parts.length - 1)).any fun k => legacy module (String.intercalate "." (parts.take (k + 1)))
   let prefixed (n : Name) : Name :=
     if n == rootEscape then n
     else if n.startsWith (rootEscape ++ ".") then
