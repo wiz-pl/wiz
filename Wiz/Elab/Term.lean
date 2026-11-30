@@ -616,6 +616,9 @@ the colon) unchanged, and recurses on its argument number `pos` (after the param
 its other arguments go to the hypothesis. -/
 structure RecCtx where
   fn : Name
+  /-- (recursive-name) the name a recursive call is *written* with in the body: `f` for a
+  declaration named `M.f` (or `M.N.f`), because `prefixDeclName` leaves bodies alone -/
+  written : Name := ""
   ihs : List (Lvl × Lvl) := []
   /-- the parameters that stay fixed: changed ones are `changed` instead -/
   params : List Name := []
@@ -886,8 +889,9 @@ the explicit parameters)`. `fields` are the variables of the clause's structural
 pattern. A call passes the parameters when it has an argument after them and the
 argument at the structural column's position is one of `fields`; the parameter at
 position `i` is changed when that argument is not `p` itself. -/
-private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) (pos cols : Nat)
+private partial def changedInCall (fn written : Name) (allParams : List (Name × Bool)) (pos cols : Nat)
     (colExplicit : List Bool) (fields : List Name) (stx : Syntax) : List (Name × Nat) :=
+  let isRec (id : Option Name) : Bool := id == some fn || id == some written
   let expl : List Name := allParams.filterMap fun (p, e) => if e then some p else none
   let nP := expl.length
   let explicitCols : List Nat := (List.range cols).filter fun i => colExplicit[i]?.getD true
@@ -903,8 +907,8 @@ private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) 
   match stx with
   | .node _ k as =>
     let here := if k == "term.app" && as.size == 2 &&
-        (as[0]!.isOfKind "term.ident" && (as[0]!.getArg 0).getId? == some fn ||
-          as[0]!.isOfKind "term.explicit" && (as[0]!.getArg 1).getId? == some fn) then
+        (as[0]!.isOfKind "term.ident" && isRec (as[0]!.getArg 0).getId? ||
+          as[0]!.isOfKind "term.explicit" && isRec (as[0]!.getArg 1).getId?) then
       let atF := as[0]!.isOfKind "term.explicit"
       let posE := if atF then some pos else explicitCols.idxOf? pos
       let args := norm atF (as[1]!.args)
@@ -916,7 +920,7 @@ private partial def changedInCall (fn : Name) (allParams : List (Name × Bool)) 
         else []
       | none => []
     else []
-    here ++ as.toList.flatMap (changedInCall fn allParams pos cols colExplicit fields)
+    here ++ as.toList.flatMap (changedInCall fn written allParams pos cols colExplicit fields)
   | _ => []
 
 /-- (fixed-params) The parameters a definition's recursive calls change, as `(name,
@@ -928,7 +932,7 @@ def changedParams (g : Globals R) (rc : RecCtx) (clauses : List (MClause R)) :
     let fields := match c.pats[rc.pos]? with
       | some p => patBoundNames g p
       | none => []
-    changedInCall rc.fn rc.allParams rc.pos rc.cols rc.colExplicit fields c.rhs
+      changedInCall rc.fn rc.written rc.allParams rc.pos rc.cols rc.colExplicit fields c.rhs
 
 /-- Replace recursive calls `f y a…` (with `y` a field that has a hypothesis `h`) by
 `h a…`, and `f (k e) a…` (with `k` an infinitary field) by `h e a…`. Returns the
@@ -936,8 +940,11 @@ rewritten syntax and the hypothesis bindings it needs. -/
 partial def rewriteRecCalls (g : Globals R) (rc : RecCtx) (binds : List (Name × VTy R × Val R))
     (ihType : Lvl → Option (VTy R)) (lvl : Lvl) (tys : Array (VTy R)) (stx : Syntax) :
     Except String (Syntax × List (Name × VTy R × Val R)) := do
-  let isF (h : Syntax) := h.isOfKind "term.ident" && (h.getArg 0).getId? == some rc.fn
-  let isExplicitF (h : Syntax) := h.isOfKind "term.explicit" && (h.getArg 1).getId? == some rc.fn
+  -- a recursive call is written either as the declaration's full name (`M.f`) or as its
+  -- source name (`f`); both are this definition
+  let isRec (id : Option Name) : Bool := id == some rc.fn || id == some rc.written
+  let isF (h : Syntax) := h.isOfKind "term.ident" && isRec (h.getArg 0).getId?
+  let isExplicitF (h : Syntax) := h.isOfKind "term.explicit" && isRec (h.getArg 1).getId?
   if stx.isOfKind "term.app" && (isF (stx.getArg 0) || isExplicitF (stx.getArg 0)) then
     let mut args := (stx.getArg 1).args
     if isExplicitF (stx.getArg 0) then
@@ -1050,7 +1057,8 @@ partial def rewriteRecCalls (g : Globals R) (rc : RecCtx) (binds : List (Name ×
     -- (`term.recCall`: the hypothesis, after checking that no local variable named like
     -- the definition is in scope, see `infer`)
     let ident : Syntax := .node a.info "term.recCall"
-      #[.ident (stx.getArg 0).info rc.fn, .node a.info "term.ident" #[.ident a.info ihName]]
+      #[.ident (stx.getArg 0).info (if rc.written.isEmpty then rc.fn else rc.written),
+        .node a.info "term.ident" #[.ident a.info ihName]]
     -- the other columns' arguments, in order: `_` for an implicit column, none for a
     -- column the hypothesis doesn't take; then any further arguments
     let mut others0 : Array Syntax := #[]

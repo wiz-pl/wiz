@@ -195,6 +195,13 @@ def privOnlyMod : String :=
 
 def privOnlyOpen : String := "import PrivOnly\ndef a : Unit := shown\n#check a\n"
 
+/-- (13t) A module opens itself: inside `M`, the unqualified `f` is `M.f`. The declaration
+is not in `decls` while its own body is elaborated, so the unqualified *fallback* has to
+produce the module-prefixed name (the qualified spelling never asks whether it exists). -/
+def recursiveMod : String :=
+  "inductive N where\n  | zero\n  | succ (n : N)\n\n" ++
+  "def f (n : N) : N :=\n  match n with\n  | .zero => .zero\n  | .succ m => f m\n"
+
 def namespaceGroup : Group where
   name := "namespace"
   exercise := "Stage 13t"
@@ -235,6 +242,15 @@ def namespaceGroup : Group where
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["M.f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
+    { name := "(13t) a module opens itself: an unqualified recursive reference in its own body", run := fun _ => do
+        let loader : Name → Option String := fun m => if m == "M" then some recursiveMod else none
+        let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
+        let src := "import M\n#check M.f\n"
+        let s := runFrontend (R := ZeroOneMany) src st
+        let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
+        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+        check (((s.messages.filter (·.severity == .info)).toList.map (·.text)).any (fun t => t.startsWith "M.f : "))
+          s!"the import must expose M.f; info: {(s.messages.filter (·.severity == .info)).toList.map (·.text)}" },
     { name := "(13t) stage 3: a written name already under the module's prefix is not doubled", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "P" then some alreadyPrefixedMod else none
         let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
