@@ -407,7 +407,7 @@ def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
 
 -- The LLVM text of the program, or why this program is outside the slice
 def genLLVM (gs : Globals) : LLVMR := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match irAnyLink ffi with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match irAnyLink ffi with
     | .true => .err "the LLVM backend has a `link_c`/`link_lib` file, but its slice emits one textual module and links no C"
     | .false => genLLVMCore all ffi
 
