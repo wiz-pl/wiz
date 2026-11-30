@@ -1856,9 +1856,21 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | _ => unifyConv es cx a b
   | _ => unifyConv es cx a b
 -- (no metavariables left to solve: the kernel's conversion)
+-- A literal is its unary form (`natView`), so `1` and `Nat.succ 0` are the same number
+-- although `conv` (whose literal rule compares two literals) does not decide it. Viewing
+-- exactly one literal side and unifying again is sound (the forms are convertible) and
+-- terminates (`natView` strictly decreases the literal). This is the single place every
+-- arm of `unifyS` funnels into, so an index reaches it whatever the value's shape — and a
+-- constructor *value* on the other side (`.vcon`) then meets its `.vcon` form.
 def unifyConv (es : ES) (cx : Cx) (a b : Val) : Option ES := match convTy (Cx.c cx) a b with
   | .true => .some es
-  | .false => .none
+  | .false => match a with
+    | .vnat _ _ => match b with
+      | .vnat _ _ => .none
+      | _ => unify es cx (natView a) b
+    | _ => match b with
+      | .vnat _ _ => unify es cx a (natView b)
+      | _ => .none
 def unifySpine (es : ES) (cx : Cx) (sp sp' : Spine) : Option ES := match sp with
   | .snil => match sp' with
     | .snil => .some es
