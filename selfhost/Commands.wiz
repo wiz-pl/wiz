@@ -1642,14 +1642,20 @@ def funBinderNames : List Syntax → Option (List String)
   | .cons b rest => match funBinderNames rest with
     | .none => .none
     | .some ns =>
-      let names := binderNames b;
-      match Nat.beq (lenL names) 1 with
-      | .true => match names with
-        | .cons n _ => match strEq n "_" with
-          | .true => .none
-          | .false => .some (.cons n ns)
-        | .nil => .none
+      -- only a bare name or an explicit binder is moved: a `{}`/`[]` binder carries a
+      -- kind the moved (explicit) binder would lose
+      let simple := Bool.or (strEq (kindOf b) "term.ident") (strEq (kindOf b) "binder.explicit");
+      match simple with
       | .false => .none
+      | .true =>
+        let names := binderNames b;
+        match Nat.beq (lenL names) 1 with
+        | .true => match names with
+          | .cons n _ => match strEq n "_" with
+            | .true => .none
+            | .false => .some (.cons n ns)
+          | .nil => .none
+        | .false => .none
 
 inductive FunPeel where
   | mk (names : List String) (body : Syntax)
