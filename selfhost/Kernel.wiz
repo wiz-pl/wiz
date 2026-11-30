@@ -1556,6 +1556,24 @@ def vsnd : Val → Val
   --|ex
   --| | v => v
   --sol>
+-- a constructor value's tag and payload (`con (pair tag payload)`), and the pair's
+-- components: the value side of the frontend's own decoder (`Commands.wiz`'s `#term`), and
+-- what the elaboration-time evaluator reads (`Macros.wiz`'s `tacVal`); here because both
+-- only need `Val` and `whnf`.
+def conParts (v : Val) : Option (Nat × Val) := match whnf v with
+  | .vcon x => match whnf x with
+    | .vpair t fs => match whnf t with
+      | .vtag _ i => .some (i, fs)
+      | _ => .none
+    | _ => .none
+  | _ => .none
+def pairFst (v : Val) : Option Val := match whnf v with
+  | .vpair a _ => .some a
+  | _ => .none
+def pairSnd (v : Val) : Option Val := match whnf v with
+  | .vpair _ b => .some b
+  | _ => .none
+
 -- (Q4) `down (up a) ↦ a`
 def vdown : Val → Val
   | .vglued h sp v => .vglued h (.sdown sp) (memo (fun _ => vdown (v ())))

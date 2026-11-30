@@ -2952,3 +2952,157 @@ def ctorTagOf (gs : Globals) (ty ctor : String) : Option Nat :=
   | .some (.mk _ _ _ _ _ ctors _ _ _) => ctorTagGo ctor 0 ctors
 
 end
+
+-- The value side of the elaboration-time evaluator: a `Syntax` value (a `SyntaxF` tree)
+-- and a `Tac` request, read out of the kernel values with the tags from `ctorTagOf`
+-- (never written down). The `#term` decoder in `Commands.wiz` uses the same functions;
+-- they live here because the tactic runner (`Elab.wiz`) needs them before the elaborator.
+structure Ctors where
+  stringMk : Nat
+  listNil : Nat
+  listCons : Nat
+  charMk : Nat
+  natZero : Nat
+  natSucc : Nat
+inductive CtorsR where
+  | ok (c : Ctors)
+  | err (msg : String)
+def missingCtor (ty ctor : String) : String :=
+  String.append (String.append (String.append "the Prelude's `" ty) "` has no constructor `")
+    (String.append ctor "`")
+def ctorsOf (gs : Globals) : CtorsR := match ctorTagOf gs "String" "mk" with
+  | .none => .err (missingCtor "String" "mk")
+  | .some sm => match ctorTagOf gs "List" "nil" with
+    | .none => .err (missingCtor "List" "nil")
+    | .some ln => match ctorTagOf gs "List" "cons" with
+      | .none => .err (missingCtor "List" "cons")
+      | .some lc => match ctorTagOf gs "Char" "mk" with
+        | .none => .err (missingCtor "Char" "mk")
+        | .some cm => match ctorTagOf gs "Nat" "zero" with
+          | .none => .err (missingCtor "Nat" "zero")
+          | .some nz => match ctorTagOf gs "Nat" "succ" with
+            | .none => .err (missingCtor "Nat" "succ")
+            | .some sc => .ok (Ctors.mk sm ln lc cm nz sc)
+partial def natVal (c : Ctors) (v : Val) : Option Nat := match whnf v with
+  | .vnat n _ => .some (knToNatL (knLimbs n))
+  | v' => match conParts v' with
+    | .some (i, fs) => match Nat.beq i c.natZero with
+      | .true => .some 0
+      | .false => match Nat.beq i c.natSucc with
+        | .true => match pairFst fs with
+          | .some f => match natVal c f with
+            | .some k => .some (Nat.add k 1)
+            | .none => .none
+          | .none => .none
+        | .false => .none
+    | .none => .none
+def charVal (c : Ctors) (v : Val) : Option Char := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.charMk with
+    | .true => match pairFst fs with
+      | .some n => match natVal c n with
+        | .some k => .some (Char.mk k)
+        | .none => .none
+      | .none => .none
+    | .false => .none
+  | .none => .none
+partial def charsVal (c : Ctors) (v : Val) : Option (List Char) := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.listNil with
+    | .true => .some .nil
+    | .false => match Nat.beq i c.listCons with
+      | .true => match pairFst fs with
+        | .some h => match charVal c h with
+          | .some ch => match pairSnd fs with
+            | .some tl => match pairFst tl with
+              | .some t => match charsVal c t with
+                | .some cs => .some (.cons ch cs)
+                | .none => .none
+              | .none => .none
+            | .none => .none
+          | .none => .none
+        | .none => .none
+      | .false => .none
+  | .none => .none
+def stringVal (c : Ctors) (v : Val) : Option String := match conParts v with
+  | .some (i, fs) => match Nat.beq i c.stringMk with
+    | .true => match pairFst fs with
+      | .some d => match charsVal c d with
+        | .some cs => .some (String.mk cs)
+        | .none => .none
+      | .none => .none
+    | .false => .none
+  | .none => .none
+-- (SH-2.1) the value side of the elaboration-time evaluator: `Syntax` and `Tac` out of
+-- the kernel's values, built on `conParts`/`stringVal`; the tags are read from the
+-- declarations (`ctorTagOf`), never written down.
+def tagIs (gs : Globals) (ty ctor : String) (i : Nat) : Bool := match ctorTagOf gs ty ctor with
+  | .some t => Nat.beq i t
+  | .none => .false
+mutual
+partial def syntaxArgsVal (gs : Globals) (c : Ctors) (v : Val) : Option (SyntaxF .false) :=
+  match conParts v with
+  | .some (i, fs) => match tagIs gs "SyntaxF" "nil" i with
+    | .true => .some .nil
+    | .false => match tagIs gs "SyntaxF" "cons" i with
+      | .true => match pairFst fs, pairSnd fs with
+        | .some h, .some tl => match syntaxVal gs c h, pairFst tl with
+          | .some hs, .some t => match syntaxArgsVal gs c t with
+            | .some ts => .some (.cons hs ts)
+            | .none => .none
+          | _, _ => .none
+        | _, _ => .none
+      | .false => .none
+  | .none => .none
+partial def syntaxVal (gs : Globals) (c : Ctors) (v : Val) : Option Syntax :=
+  match conParts v with
+  | .some (i, fs) => match tagIs gs "SyntaxF" "missing" i with
+    | .true => .some .missing
+    | .false => match tagIs gs "SyntaxF" "atom" i with
+      | .true => match pairFst fs with
+        | .some s => match stringVal c s with
+          | .some str => .some (.atom str)
+          | .none => .none
+        | .none => .none
+      | .false => match tagIs gs "SyntaxF" "ident" i with
+        | .true => match pairFst fs with
+          | .some s => match stringVal c s with
+            | .some str => .some (.ident str)
+            | .none => .none
+          | .none => .none
+        | .false => match tagIs gs "SyntaxF" "node" i with
+          | .true => match pairFst fs, pairSnd fs with
+            | .some s, .some tl => match stringVal c s, pairFst tl with
+              | .some k, .some ar => match syntaxArgsVal gs c ar with
+                | .some as => .some (.node k as)
+                | .none => .none
+              | _, _ => .none
+            | _, _ => .none
+          | .false => .none
+  | .none => .none
+end
+partial def tacVal (gs : Globals) (c : Ctors) (v : Val) : Option Tac := match whnf v with
+  | .venum i => match tagIs gs "Tac" "done" i with
+    | .true => .some .done
+    | .false => .none
+  | v' => match conParts v' with
+    | .some (i, fs) => match tagIs gs "Tac" "result" i with
+      | .true => match pairFst fs with
+        | .some s => match syntaxVal gs c s with
+          | .some sx => .some (.result sx)
+          | .none => .none
+        | .none => .none
+      | .false => match tagIs gs "Tac" "fail" i with
+        | .true => match pairFst fs with
+          | .some s => match stringVal c s with
+            | .some m => .some (.fail m)
+            | .none => .none
+          | .none => .none
+        | .false => match tagIs gs "Tac" "trace" i with
+          | .true => match pairFst fs, pairSnd fs with
+            | .some s, .some tl => match stringVal c s, pairFst tl with
+              | .some m, .some nx => match tacVal gs c nx with
+                | .some t => .some (.trace m t)
+                | .none => .none
+              | _, _ => .none
+            | _, _ => .none
+          | .false => .none
+    | .none => .none
