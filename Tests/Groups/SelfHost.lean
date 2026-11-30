@@ -14,8 +14,8 @@ wraps, also when the backend folds it at compile time. -/
 def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
 
 def selfhostBigLitsExpected : String :=
-  -- (the runtime's numbers are the host's: 2^63-1 + 1 is 2^63, not the 63-bit wrap 0)
-  "1000000000\n2147483648\n4294967296\n4611686018427387904\n9223372036854775807\n9223372036854775808\n4294967296\n"
+  -- (the runtime's numbers are the host's: 2^63-1 + 1 is 2^63, and 2^64 + 2^32 is exact, not the 63-bit wraps)
+  "1000000000\n2147483648\n4294967296\n4611686018427387904\n9223372036854775807\n9223372036854775808\n18446744078004518912\n"
 
 /-- Tokens as the Lean lexer reads them, as `kind:text` lines. -/
 partial def leanTokens (tokens : Array String) (input : String) : List String :=
