@@ -354,11 +354,15 @@ static void rt_nulInit(void) {
   for (uint32_t k = 0; k < RT_NNUL; k++) { rt_nul[k].h.rc = 0; rt_nul[k].h.tag = 0; rt_nul[k].h.size = 2; rt_nul[k].f[0] = BOX(k); rt_nul[k].f[1] = BOX(0); }
 }
 INLINE V nul(uint32_t k) { return (V)&rt_nul[k]; }
-/* a Bool value, in the representation the emitter builds a constructor with (the
-   `(tag, payload)` object the case reads as `tagof(fld(x, 0))`; `Bool.true` is the
-   emitted `[1, ◾]`), not the host runtime's scalar `WIZ_BOX(0/1)`: the shared
-   `wiz_nat_beq` and friends return the host's scalar, the wrappers convert. */
-static V boolv(int b) { return pair(BOX(b ? 1 : 0), BOX(0)); }
+/* a Bool value: the emitter's constructor object (the `(tag, payload)` the case reads
+   as `tagof(fld(x, 0))`), i.e. the program's own `Bool.true`/`Bool.false` globals —
+   shared (CAF) values, so a case's reuse never takes a unique cell it might not
+   consume (the unique pair leaked: case 48, `4 objects leaked`). The shared
+   `wiz_nat_beq` and friends return the host's scalar; the wrappers convert through
+   this. */
+static V get_Bool_46_true(void);
+static V get_Bool_46_false(void);
+static V boolv(int b) { return b ? get_Bool_46_true() : get_Bool_46_false(); }
 /* (the old flat spines `[tag, a, b, ◾]` are gone with the pair chains: the emitter
    builds a constructor as `[tag, [f0, [f1, … tt]]]`, and `fld` is a flat field read;
    `cstr`/`wstr` walk exactly that shape) */
