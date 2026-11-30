@@ -924,7 +924,11 @@ def resolveName (g : Globals R) (x : Name) : Except String Name :=
         let k := g.resolve n
         if g.decls.contains k && (g.privateTo? k).isNone then some k else none
     match dedupNames found with
-    | [] => .ok (g.resolve x)
+    -- (13t) nothing declared *yet*: inside a module, an unqualified `x` is `M.x` — the
+    -- declaration being elaborated is not in `decls` until its body is checked, and a
+    -- recursive reference must resolve to it (the kernel checks the name at the end)
+    | [] => if g.module.isEmpty then .ok (g.resolve x)
+            else .ok (g.resolve (g.module ++ "." ++ x))
     | [n] => .ok n
     | ns =>
       let names := ns.map privateBase |>.mergeSort
