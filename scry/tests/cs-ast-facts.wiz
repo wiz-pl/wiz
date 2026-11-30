@@ -53,15 +53,15 @@ def jsonEscape (s : String) : String :=
 /-- A `scry-facts` document from `(id, kind, parent, start, stop)` rows: one file, one
 "child" edge per non-root node, no relations. -/
 def factsJson (path : String) (rows : List (Nat × String × Nat × Nat × Nat)) : String :=
-  let bytes := List.foldl (fun m r => Nat.max m r.2.2.2.2) 0 rows;
-  let nodeJson := fun r =>
+  let bytes := List.foldl (fun (m : Nat) (r : Nat × String × Nat × Nat × Nat) => Nat.max m r.2.2.2.2) 0 rows;
+  let nodeJson : Nat × String × Nat × Nat × Nat → String := fun r =>
     "{\"id\":" ++ Nat.repr r.1 ++ ",\"kind\":\"" ++ r.2.1 ++ "\","
     ++ (match r.2.2.1 with
       | 0 => ""
       | p => "\"parent\":" ++ Nat.repr (Nat.sub p 1) ++ ",")
     ++ "\"span\":[" ++ Nat.repr r.2.2.2.1 ++ "," ++ Nat.repr r.2.2.2.2 ++ "]}";
   let edges := List.filter (fun r => Nat.lt 0 r.2.2.1) rows;
-  let edgeJson := fun p =>
+  let edgeJson : Nat × String × Nat × Nat × Nat → String := fun p =>
     "{\"id\":" ++ Nat.repr p.1 ++ ",\"src\":" ++ Nat.repr (Nat.sub p.2.2.1 1)
     ++ ",\"dst\":" ++ Nat.repr p.2.1 ++ ",\"label\":\"child\"}";
   "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"csharp\","
@@ -116,6 +116,14 @@ partial def depthWalk (s : Scry.CstStore) : Nat → Nat → Nat → Option Nat
     | .some p => depthWalk s k (Nat.succ n) p.n
     | .none => .some n
 
+/-- The oracle's span conversion: exactly the removed `Scry.Cs.nodeSpan` — `unitOfByte` at
+each end of the byte span, which walks the text per call (that is the old cost, and it is the
+point: this path shares nothing with the table under test). -/
+def oracleSpan (text : String) (sp : Scry.Span) : Option Source.Span :=
+  match Scry.Cs.unitOfByte text sp.start, Scry.Cs.unitOfByte text sp.stop with
+  | .some a, .some b => .some (Source.Span.make a b)
+  | _, _ => .none
+
 /-- The oracle's slot walk: exactly the old `Scry.Cs.nodeSlot`. -/
 partial def slotWalk (i : Nat) : List Scry.NodeId → Nat → Nat
   | .nil, n => n
@@ -127,7 +135,7 @@ partial def slotWalk (i : Nat) : List Scry.NodeId → Nat → Nat
 partial def oracleGo (s : Scry.CstStore) (text : String) : Nat → List Oracle
   | i =>
     if Nat.lt i (Scry.CstStore.nodeCount s) then
-      match Scry.Cs.nodeSpan text (Scry.CstStore.spanOf s i) with
+      match oracleSpan text (Scry.CstStore.spanOf s i) with
       | .none => oracleGo s text (Nat.succ i)
       | .some sp =>
         let po := Scry.CstStore.parentOf s i;
@@ -164,7 +172,7 @@ def sortByKey : List (Nat × Nat) → List (Nat × Nat)
 
 /-- A row's depth as the cap's sort key (the old `astDepthOf`). -/
 def depthKey (r : Oracle) : Nat :=
-  match String.toNat? r.depth with
+  match String.parseNat r.depth with
   | .some d => d
   | .none => 0
 
@@ -185,12 +193,12 @@ def col (r : Source.FactRow) (k : String) : String :=
   | .none => "<missing " ++ k ++ ">"
 
 def numOf (s : String) : Nat :=
-  match String.toNat? s with
+  match String.parseNat s with
   | .some n => n
   | .none => 0
 
 def rowId (r : Source.FactRow) : Nat :=
-  match String.stripPrefix r.id "n" with
+  match String.stripPrefix r.node "n" with
     | .some rest => numOf rest
     | .none => 0
 
@@ -242,7 +250,7 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
 
 -- A `-- test: run` test executes `main` (the grail runner reads `main`), so the three
 -- comparisons are its body rather than top-level expressions that only elaborate.
-def main : EIO Unit := do
+def main : IO Unit := EIO.toIO (do
   sameAsOracle "nested" nestedText nestedRows .true;
   sameAsOracle "unicode" unicodeText unicodeRows .true;
-  sameAsOracle "deep" (deepText 600) (deepRows 600) .false
+  sameAsOracle "deep" (deepText 600) (deepRows 600) .false)

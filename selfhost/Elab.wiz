@@ -2712,7 +2712,13 @@ def puniMsg (es : ES) (p : PUni) : String := match p with
 partial def finishRounds (gs : Globals) (es : ES) : Nat → InstRes
   | .zero => .err "could not finish the instance problems of a command"
   | .succ k => match drain gs es with
-    | .none => .err "could not elaborate a constructor argument"
+    -- a postponed unification problem is the specific diagnosis: the drain failing on an
+    -- argument it was waiting for is the same thing seen from further away, and
+    -- `puniMsg` names the two types (`hasUnsolvTm` postpones, so the generic message
+    -- would otherwise hide the mismatch from the user)
+    | .none => match ES.punis es with
+      | .cons p _ => .err (puniMsg es p)
+      | .nil => .err "could not elaborate a constructor argument"
     -- class problems first (solving one may solve a hole a postponed unification problem
     -- waited on), then the unification problems, and again while either changes
     | .some es1 => match resolveAll gs es1 100 with

@@ -67,7 +67,7 @@ def say (s : String) : EIO Unit := EIO.lift (IO.println s)
 something to analyse and a budget row has something to refuse. -/
 def target : String := "corpus/csharp/repo/src/Clean.cs"
 
-def main : EIO Unit := do
+def main : IO Unit := EIO.toIO (do
   -- the usage text names both defaults
   u ← run ["cs", "--max-nodes", "abc", target];
   check "cs budget: a bad --max-nodes is usage (exit 2)" (Nat.beq u.code 2);
@@ -109,5 +109,5 @@ def main : EIO Unit := do
   -- a generous cap and a zero timeout: the same analysis, no budget row
   big ← run ["cs", target, "--max-nodes", "2000000", "--timeout", "0", "--json"];
   check "cs budget: a generous --max-nodes with --timeout 0 analyses the file"
-    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/")))
+    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/"))))
 
