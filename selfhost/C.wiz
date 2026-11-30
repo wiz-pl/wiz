@@ -150,7 +150,9 @@ def etmsLen : ETms → Nat
 -- (A number of this runtime is a 63-bit word, and its arithmetic wraps. The constant is
 -- computed the same way, whatever numbers the compiler itself runs on: built by the Lean
 -- compiler its numbers are unbounded, and `BOX(18446744073709551616UL)` is not C.)
-def natWord (n : Nat) : Nat := Nat.land n 9223372036854775807
+-- (the runtime's numbers are the host's: 62-bit scalars and GMP objects, no wraparound;
+-- a constant folded from literals is exact, and `natLitC` picks the scalar/big form)
+def natWord (n : Nat) : Nat := n
 partial def natConst (t : ETm) : Option Nat := match t with
   | .nat n => .some (natWord n)
   | .glob g => match strEq g "Nat.zero" with
@@ -391,9 +393,10 @@ mutual
 -- larger one is the shared runtime's big-number object (`wiz_nat_lit`), or the emitted
 -- program would truncate it to 62 bits.
 def natFits (n : Nat) : Bool := Nat.lt n 4611686018427387904
-def natLitDoc (n : Nat) : Doc := match natFits n with
-  | .true => .t ("BOX(" +++ Nat.toString n +++ "UL)")
-  | .false => .t ("wiz_nat_lit(\"" +++ Nat.toString n +++ "\")")
+def natLitC (n : Nat) : String := match natFits n with
+  | .true => "BOX(" +++ Nat.toString n +++ "UL)"
+  | .false => "wiz_nat_lit(\"" +++ Nat.toString n +++ "\")"
+def natLitDoc (n : Nat) : Doc := .t (natLitC n)
 
 def cgE (st : CG) (names : List String) : ETm → CR
   --<sol
@@ -409,7 +412,7 @@ def cgE (st : CG) (names : List String) : ETm → CR
             | .nil => "0"
             | .cons _ _ => "") +++ "}, " +++ Nat.toString (lenL cs) +++ "); " +++ x +++ "; })")) st1
     | .none => match natConst (.app f a) with
-    | .some n => .mk (.t "BOX(" ⧺ Doc.nat n ⧺ .t "UL)") st
+    | .some n => .mk (natLitDoc n) st
     | .none => match spineE f (.cons a .nil) with
     | .mk h args => match h with
       | .glob g =>
@@ -1042,7 +1045,7 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
             | .nil => "0"
             | .cons _ _ => "") +++ "}, " +++ Nat.toString (lenL cs) +++ "); rt_mark_mt(" +++ x +++ "); rt_root(&" +++ x +++ "); } rt_caf_unlock(); } inc(rt_peek(&" +++ x +++ ")); ")) (.t x) live st1
     | .none => match natConst t with
-      | .some n => .mk (.t "") (.t "BOX(" ⧺ Doc.nat n ⧺ .t "UL)") live st
+      | .some n => .mk (.t "") (natLitDoc n) live st
       | .none => match spineE f (.cons a .nil) with
         | .mk h args => match h with
           | .glob g =>
