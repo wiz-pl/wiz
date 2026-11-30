@@ -69,7 +69,7 @@ typedef struct { VHdr h; Fn fn; uint32_t arity; V env[]; } Clo;
 typedef struct { VHdr h; V fn; V val; } Thunk;
 /* a foreign pointer: `wiz_ext` */
 typedef struct { VHdr h; void *ptr; void (*fin)(void *); } Ext;
-/* UTF-8 text: `wiz_str` (`size` is 0, `len` the byte count) */
+/* UTF-8 text: `wiz_str` (`size` is its capacity word, `len` the byte count) */
 typedef struct { VHdr h; size_t len; char data[]; } Str;
 /* an array of values: `wiz_array` */
 typedef struct Arr { VHdr h; size_t len, cap; V *data; } Arr;
@@ -771,31 +771,47 @@ INLINE V mkthunk(NF f, uint32_t nc, V *caps) {
 }
 NATIVE(memo, 2, return mkthunk_val(a[1]);)
 
-/* `Str`: immutable UTF-8 text (`wiz_str`: `size` is 0, `len` the byte count) */
-static V mkstr(const char *s) {
-  size_t n = strlen(s);
-  Str *t = (Str *)rt_alloc(sizeof(Str) + n + 1);
-  t->h.rc = 1; t->h.tag = T_STR; t->h.size = 0; t->len = n;
-  memcpy(t->data, s, n + 1);
-  return (V)t;
+/* (one runtime) The `Str` operations are the host runtime's (`runtime/rt_str.inc`,
+   embedded there; included here). The shim maps the host names onto this runtime's
+   types and allocator. A `T_STR` is `malloc`ed: its buffer grows in place (capacity
+   in the header's `size` word), which the size-class pool cannot do; `rt_freeShell`
+   frees it by tag. The shared code was the same 121 lines, minus this shim. */
+#define wiz_val V
+#define wiz_hdr VHdr
+#define wiz_str Str
+#define WIZ_TAG_STR T_STR
+#define WIZ_API static
+#define WIZ_RC(h) ((h)->rc)
+static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
+  void *o;
+  if (tag == T_STR) {
+    o = malloc(bytes);
+    if (!o) die("out of memory");
+    ((VHdr *)o)->rc = 1; ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
+    rt_live++;
+    STAT((rt_nalloc++, rt_live > rt_peak ? rt_peak = rt_live : 0));
+    return o;
+  }
+  o = rt_alloc(bytes);
+  ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
+  return o;
 }
+static void *wiz_xrealloc(void *p, size_t n) {
+  void *q = realloc(p, n);
+  if (!q) die("out of memory");
+  return q;
+}
+static inline void wiz_inc(V v) { inc(v); }
+static inline void wiz_dec(V v) { dec(v); }
+#include "../runtime/rt_str.inc"
+
+/* the `Str` constructor from a C string, now the shared one (`wiz_str_of_cstr`) */
+static V mkstr(const char *s) { return wiz_str_of_cstr(s); }
 NATIVE(Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free(s); return r;)
 
 
-/* `lib/Std.wiz`'s `Str.empty` and `Str.append` externs. `Str` is the runtime's UTF-8
-   text (`mkstr`); the FFI hands both operands over (the wrapper passes the `V` through:
-   `Str` is a `w`-kind, not a C `char *`), so `append` consumes them. */
-static V wiz_str_empty(void) { return mkstr(""); }
-static V wiz_str_append(V a, V b) {
-  Str *x = (Str *)a, *y = (Str *)b;
-  size_t nx = x->len, ny = y->len;
-  Str *t = (Str *)rt_alloc(sizeof(Str) + nx + ny + 1);
-  t->h.rc = 1; t->h.tag = T_STR; t->h.size = 0; t->len = nx + ny;
-  memcpy(t->data, x->data, nx);
-  memcpy(t->data + nx, y->data, ny + 1);
-  dec(a); dec(b);
-  return (V)t;
-}
+/* `Str.empty`/`Str.append` are the shared `rt_str.inc` definitions above. */
+
 
 /* Arrays under reference counting: updated in place when unique, else copied (as in
    Lean). Baker's versions point from old to new, so an array stored in its own
@@ -1053,6 +1069,9 @@ static size_t rt_size(Obj *o) {
   }
 }
 static void rt_freeShell(Obj *o) {
+  /* the shared `Str` allocates its buffer with `malloc` (capacity/grow); the pool
+     cannot realloc, so it is freed by tag, not by size class */
+  if (TAG(o) == T_STR) { free(o); rt_live--; return; }
   size_t c = (rt_size(o) + 15) >> 4;
   if (c <= RT_NCLS) { *(void **)o = rt_fl[c]; rt_fl[c] = o; } else free(o);
   rt_live--;
