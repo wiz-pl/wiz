@@ -669,7 +669,7 @@ so a recursive call type-checks only on an argument of a smaller size: that is t
 termination check. Nested matches give fields of ever smaller sizes, so
 course-of-values recursion (`fib (n + 2) = fib n + fib (n + 1)`) works. (Non-indexed
 types only, for now.) -/
-def elabSizedDef (name : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (Name × BinderInfo × Term R × Term R))
+def elabSizedDef (name written : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (Name × BinderInfo × Term R × Term R))
     (ty : Term R) (si : Lvl) (clauses : List (MClause R)) : ElabM R (Term R × Term R) := do
   let info := cmd.info
   let g ← getGlobals
@@ -723,7 +723,13 @@ def elabSizedDef (name : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (
   -- β-reduce `P () y` (the kernel can't infer the type of an applied lambda)
   let fTyTm := quote g L (← evalIn ctxX fTyTm)
   let fValTm : Term R := .lam "j" (.lam "y" (.app (.app (.app (recT.lift 2) (.var 1)) ((q ctxX idx).lift 2)) (.var 0)))
-  let ctxL := ctxX.define name (← evalIn ctxX fTyTm) (← evalIn ctxX fValTm)
+  -- the body writes the *source* name for a recursive call: bind that (and the full name
+  -- too, for a body that writes it qualified); one extra local, same value
+  let fTyV ← evalIn ctxX fTyTm
+  let fValV ← evalIn ctxX fValTm
+  let ctxL0 := ctxX.define written fTyV fValV
+  let ctxL := if written == name then ctxL0
+    else ctxL0.define name (← evalIn ctxL0 (fTyTm.lift 1)) (← evalIn ctxL0 (fValTm.lift 1))
   -- introduce the remaining arguments
   let mut ctx' := ctxL
   let mut goal := goalP
@@ -906,7 +912,7 @@ def indexEscapes (g : Globals R) (val : Term R) : Bool :=
 
 /-- `def f binders : T | p… => rhs …`: the alternatives match the leading explicit
 arguments of `T`; a right-hand side that calls `f` makes it structurally recursive. -/
-def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
+def elabDefEqns (name written : Name) (cmd : Syntax) (isPartial : Bool := false) :
     ElabM R (Term R × Term R × Option (Term R)) := do
   let info := cmd.info
   let (ctx, tele) ← elabTelescope { info } (((cmd.getArg 3).args.flatMap binderViews)).toList
@@ -960,7 +966,9 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
     if ((Val.toPoly? xq).bind (·.isConst?)) == some 0 then
       ctx' := { ctx' with erasedLvls := ctx'.lvl :: ctx'.erasedLvls }
     ctx' := ctx'.bindQ x A ((Val.toPoly? xq).bind (·.isConst?))
-  let mentions (stx : Syntax) : Bool := syntaxMentions name stx
+  -- (recursive-name) a call written `f` (the module's own spelling) is as recursive as
+  -- one written `M.f`
+  let mentions (stx : Syntax) : Bool := syntaxMentions name stx || syntaxMentions written stx
   -- (a partial definition calls itself as a declared constant instead)
   let recursive := !isPartial && clauses.any (fun c => mentions c.rhs)
   -- structural recursion is on the first argument the first clause matches: put its
@@ -982,11 +990,11 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
   let fixedOf (ch : List (Name × Nat)) : List Name :=
     params.filter fun p => !ch.any (·.1 == p)
   let found := if recursive then
-      changedParams g ({ fn := name, params, pos, cols := n, allParams, colExplicit } : RecCtx) clauses
+      changedParams g ({ fn := name, written, params, pos, cols := n, allParams, colExplicit } : RecCtx) clauses
     else []
   let changed := params.zipIdx.filterMap fun (p, i) => if found.any (·.1 == p) then some (p, i) else none
   let rc : Option RecCtx := if recursive then
-    some { fn := name, params := fixedOf changed, pos, cols := n, allParams, colExplicit, changed }
+    some { fn := name, written, params := fixedOf changed, pos, cols := n, allParams, colExplicit, changed }
     else none
   if let some x := vars.head? then recordMatch cmd.info alts clauses ctx'.types[ctx'.lvl - x - 1]! ctx'.types.reverse.toArray
   -- a recursive definition whose first argument has a size-variable size: compile to `sfix`
@@ -994,7 +1002,7 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
     if let some x0 := vars.head? then
       if let .mu _ _ _ _ (.neutral (.local si) #[]) _ _ ← force ctx'.types[ctx'.lvl - x0 - 1]! then
         if si < ctx.lvl then
-          let (t, v) ← elabSizedDef name cmd ctx tele ty si clauses
+          let (t, v) ← elabSizedDef name written cmd ctx tele ty si clauses
           return (t, v, none)
   -- (fixed-params) the changed parameters join the matched arguments (after them): the
   -- motive reverts them, and the recursor is applied to their value, so that a recursive
@@ -1044,6 +1052,14 @@ partial def peelFunBinders (t : Syntax) (acc : Array Name := #[]) : Option (Arra
     peelFunBinders (t.getArg 3) acc
   else some (acc, t)
 
+/-- (recursive-name) The name a definition's body writes for a recursive call: the
+declaration is prefixed (`M.f`, `M.N.f`) by `prefixDeclName`, but bodies are untouched,
+so every self-reference test must accept `f` as well as `M.f`. Derived from the same
+prefix, so it cannot drift from the naming rule. -/
+def writtenName (namespacePrefix name : Name) : Name :=
+  if namespacePrefix.isEmpty || !name.startsWith (namespacePrefix ++ ".") then name
+  else (name.drop (namespacePrefix.length + 1)).toString
+
 /-- A recursive `def f bs : T := fun ys => match x₁, …, xₖ with | p… => rhs …` whose
 scrutinees are parameters (of `bs` or `ys`), as the equations it means:
 `def f bs₀ : (bs₁) → T | q… => rhs …`, where `bs₁` are the parameters from the first
@@ -1052,9 +1068,10 @@ alternative's pattern for a scrutinee (`x@p` if the right-hand side mentions `x`
 variable itself for any other parameter. A plain `def` can't call itself (it is no
 global yet); its equations are structurally recursive. `none` if the body has another
 shape: it is then elaborated as it is. -/
-def defMatchAsEqns? (name : Name) (cmd : Syntax) : Option Syntax := do
+def defMatchAsEqns? (name written : Name) (cmd : Syntax) : Option Syntax := do
   let val := cmd.getArg 6
-  guard (syntaxMentions name val)
+  -- the body may write the definiton qualified (`M.f`) or as it reads in the module (`f`)
+  guard (syntaxMentions name val || syntaxMentions written val)
   let tyStx ← (cmd.getArg 4).args[1]?
   -- the def's binders, one per name: (name, the binder for it alone, explicit with a type)
   let mut items : Array (Name × Option Syntax × Bool) := #[]
@@ -1126,9 +1143,10 @@ def copatternAlt? (alts : List Syntax) (o : Name) : Option Syntax :=
     | none => false
 
 /-- Is `rhs` a corecursive call `f e…` (or a bare `f`)? -/
-def isCorecCall (name : Name) (rhs : Syntax) : Bool :=
+def isCorecCall (name written : Name) (rhs : Syntax) : Bool :=
   let h := if rhs.isOfKind "term.app" then rhs.getArg 0 else rhs
-  h.isOfKind "term.ident" && (h.getArg 0).getId? == some name
+  h.isOfKind "term.ident" &&
+    ((h.getArg 0).getId? == some name || (h.getArg 0).getId? == some written)
 
 /-! ### Sized copatterns → `scofix`
 
@@ -1568,8 +1586,10 @@ def elabCopatterns (name : Name) (cmd : Syntax) (obs : List (Name × Bool)) : El
   let alts := (cmd.getArg 5).args.toList
   for (o, _) in obs do
     if (copatternAlt? alts o).isNone then throwAt cmd.info s!"missing copattern .{o}" ErrorCode.missingCopattern
+  let g ← getGlobals
+  let written := writtenName g.namespacePrefix name
   let corecursive := obs.any fun (o, isRec) =>
-    isRec && ((copatternAlt? alts o).map fun a => isCorecCall name (a.getArg 3)).getD false
+    isRec && ((copatternAlt? alts o).map fun a => isCorecCall name written (a.getArg 3)).getD false
   let sized := corecursive && sizedVarSyntax? ((cmd.getArg 4).getArg 1)
   let r ← if sized then elabCopatternsScofix name cmd obs
     else if corecursive then elabCopatternsCoit name cmd obs else elabCopatternsCocon name cmd obs
@@ -2749,6 +2769,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                localOptDecls := (List.range' before.optDecls.length (s.optDecls.length - before.optDecls.length)).reverse ++ s.localOptDecls }
   | "command.def" | "command.axiom" =>
     let name := ((cmd.getArg 1).getId?).getD "_"
+    let written := writtenName s.globals.namespacePrefix name
     let levelParams := ((cmd.getArg 2).getArg 1).args.toList.filterMap Syntax.getId?
     let binders := (cmd.getArg 3).args
     let typeStx := (cmd.getArg 4).args[1]?
@@ -2761,7 +2782,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         let params := ((cmd.getArg 3).args.flatMap binderViews).toList.map (·.name)
         modify fun s => { s with matchPatDefs := (name, params, v) :: s.matchPatDefs }
     -- a recursive `:= match` on the parameters: the equations it means
-    if let some eqns := (if cmd.isOfKind "command.def" && !s.globals.contains name then defMatchAsEqns? name cmd else none) then
+    if let some eqns := (if cmd.isOfKind "command.def" && !s.globals.contains name then defMatchAsEqns? name written cmd else none) then
       elabCommand eqns
       return
     if s.globals.contains name then
@@ -2937,7 +2958,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     for (d, name, levelParams) in sigs do
       let body : ElabM R (Term R) :=
         if d.isOfKind "command.defEqns" then do
-          let (_, v, _) ← elabDefEqns name d (isPartial := true)
+          let (_, v, _) ← elabDefEqns name (writtenName (s.globals.namespacePrefix) name) d (isPartial := true)
           pure v
         else do
           let (_, v) ← elabDeclTerms (d.getArg 3).args (typeOf d) (some (d.getArg 6)) d.info
@@ -3005,6 +3026,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | .error e => reportErr e
   | "command.defEqns" =>
     let name := ((cmd.getArg 1).getId?).getD "_"
+    let written := writtenName s.globals.namespacePrefix name
     let levelParams := ((cmd.getArg 2).getArg 1).args.toList.filterMap Syntax.getId?
     if s.globals.contains name then
       reportDup (cmd.getArg 1).info name
@@ -3039,7 +3061,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           return
       let r := match coinductiveOf?.map (·.2) with
         | some obs => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (do let (t, v) ← elabCopatterns name cmd obs; pure (t, v, none)) levelParams
-        | none => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDefEqns name cmd) levelParams
+        | none => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDefEqns name written cmd) levelParams
       match r with
       | (.ok (ty, val, impl), hv) =>
         addInfos hv
