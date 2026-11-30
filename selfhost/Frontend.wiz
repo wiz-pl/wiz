@@ -820,8 +820,8 @@ def Globals.setCmd (gs : Globals) (src : Array Nat) (start stop : Nat) : Globals
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs =>
     .mk all sc inds ffi cls ins hs p d np o a st t s (.mk (LspCtx.on l) (LspCtx.watch l) src start stop (LspCtx.entries l)) simps0 bt tacs
 def Globals.addLsp (gs : Globals) (e : LspEntry) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt _ => match Bool.or (LspCtx.on l) (LspCtx.watch l) with
-    | .true => .mk all sc inds ffi cls ins hs p d np o a st t s (.mk (LspCtx.on l) (LspCtx.watch l) (LspCtx.src l) (LspCtx.cmdStart l) (LspCtx.cmdStop l) (.cons e (LspCtx.entries l))) simps0 bt
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs => match Bool.or (LspCtx.on l) (LspCtx.watch l) with
+    | .true => .mk all sc inds ffi cls ins hs p d np o a st t s (.mk (LspCtx.on l) (LspCtx.watch l) (LspCtx.src l) (LspCtx.cmdStart l) (LspCtx.cmdStop l) (.cons e (LspCtx.entries l))) simps0 bt tacs
     | .false => gs
 def Globals.withLsp (gs : Globals) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs => .mk all sc inds ffi cls ins hs p d np o a st t s (.mk .true (LspCtx.watch l) (LspCtx.src l) (LspCtx.cmdStart l) (LspCtx.cmdStop l) (LspCtx.entries l)) simps0 bt tacs
