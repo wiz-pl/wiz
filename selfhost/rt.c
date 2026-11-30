@@ -355,8 +355,11 @@ static void rt_nulInit(void) {
 }
 INLINE V nul(uint32_t k) { return (V)&rt_nul[k]; }
 static V boolv(int b) { return nul(b ? 1 : 0); }
-static V flat3(V a, V b, V t) { V fs[3] = {a, b, t}; return mkobj(0, 3, fs); }
-static V flat4(V a, V b, V c, V t) { V fs[4] = {a, b, c, t}; return mkobj(0, 4, fs); }
+/* (the old flat spines `[tag, a, b, ◾]` are gone with the pair chains: the emitter
+   builds a constructor as `[tag, [f0, [f1, … tt]]]`, and `fld` is a flat field read;
+   `cstr`/`wstr` walk exactly that shape) */
+static V ctorv1(V tag, V f0) { return pair(tag, pair(f0, BOX(0))); }
+static V ctorv2(V tag, V f0, V f1) { return pair(tag, pair(f0, pair(f1, BOX(0)))); }
 /* `Prod.mk a b`: the payload `(tag 0, (a, (b, ◾)))` */
 /* the `(value, world)` pair an IO native returns: a two-field object, the shape
    the backend gives `(a, b)` (`mkobj(0, 2, …)`, e.g. `IO.pure`) and `IO.bind`
@@ -368,9 +371,9 @@ static V prodv(V a, V b) { return mkobj(0, 2, (V[]){a, b}); }
 static V nilv(void) {
   return nul(0);
 }
-static V consv(V h, V t) { return flat4(BOX(1), h, t, BOX(0)); }
-static V charv(uint32_t c) { return flat3(BOX(0), BOX(c), BOX(0)); }
-static V stringv(V list) { return flat3(BOX(0), list, BOX(0)); }
+static V consv(V h, V t) { return ctorv2(BOX(1), h, t); }
+static V charv(uint32_t c) { return ctorv1(BOX(0), BOX(c)); }
+static V stringv(V list) { return ctorv1(BOX(0), list); }
 
 /* ---- UTF-8: the same rule as `runtime/rt_data.inc` and `Bytes.toUtf8`
    (docs/libraries.md, "Byte buffers"). The lead byte's top bits give the length
@@ -449,7 +452,7 @@ static V p_natSucc(V n) { return BOX(UNBOX(n) + 1); }
 static V p_natUnpack(V n) {
   uintptr_t k = UNBOX(n);
   if (k == 0) return nul(0);
-  return k == 0 ? pair(BOX(0), BOX(0)) : flat3(BOX(1), BOX(k - 1), BOX(0));
+  return ctorv1(BOX(1), BOX(k - 1));
 }
 static V p_natPack(V p) {
   V r = tagof(fld(p, 0)) == 0 ? BOX(0) : BOX(UNBOX(fld(fld(p, 1), 0)) + 1);
