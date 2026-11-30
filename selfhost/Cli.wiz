@@ -129,8 +129,10 @@ structure Opts where
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
+  -- (the runtime is reference-counted and its numbers are GMP-backed, as the host's:
+  -- `run` links `-lgmp` by default; `--ldflags` adds to it)
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    .nil .nil "warn" .none .false .false .false
+    (.cons "-lgmp" .nil) .nil "warn" .none .false .false .false
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
