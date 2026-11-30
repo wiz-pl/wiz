@@ -10,7 +10,8 @@ import Text
 --
 -- * `--max-nodes N` below a fixture file's CST size: that file is a `scry/budget/max-nodes`
 --   coverage row, it is **not** lowered ("no functions lowered" comes with it), the run
---   still exits 0 (a refusal is reported, not a crash) and the report names the limit;
+--   exits 3 (nothing analysed, by the command's contract; a refusal is reported, not a
+--   crash) and the report names the limit;
 -- * `--max-nodes` large enough: the same tree is analysed and no budget row appears;
 -- * `--timeout 0`: disables the limit (the same run succeeds);
 -- * `--max-nodes abc` / `--timeout x`: usage, exit 2, naming the flag;
@@ -67,7 +68,7 @@ def say (s : String) : EIO Unit := EIO.lift (IO.println s)
 something to analyse and a budget row has something to refuse. -/
 def target : String := "corpus/csharp/repo/src/Clean.cs"
 
-def main : EIO Unit := do
+def main : IO Unit := EIO.toIO (do
   -- the usage text names both defaults
   u ← run ["cs", "--max-nodes", "abc", target];
   check "cs budget: a bad --max-nodes is usage (exit 2)" (Nat.beq u.code 2);
@@ -100,8 +101,11 @@ def main : EIO Unit := do
   say ("--max-nodes 1: exit " ++ Nat.repr one.code ++ ", functions "
     ++ Nat.repr (jNat oj ["functions"]) ++ ", rows "
     ++ Nat.repr (List.length (jList oj ["coverage"])));
-  check "cs budget: a file over --max-nodes is a coverage row, not a crash (exit 0)"
-    (Nat.beq one.code 0);
+  -- A refusal is a reported row, not a crash; but if the only file was refused,
+  -- nothing was analysed, which is exit 3 by the command's own contract (0 would
+  -- make a fully-refused run look clean).
+  check "cs budget: a file over --max-nodes is a coverage row, not a crash (exit 3)"
+    (Nat.beq one.code 3);
   check "cs budget: the row names the limit"
     (Bool.and (has one.out "scry/budget/max-nodes") (has one.out "--max-nodes 1"));
   check "cs budget: the refused file is not lowered" (Nat.beq (jNat oj ["functions"]) 0);
@@ -109,6 +113,4 @@ def main : EIO Unit := do
   -- a generous cap and a zero timeout: the same analysis, no budget row
   big ← run ["cs", target, "--max-nodes", "2000000", "--timeout", "0", "--json"];
   check "cs budget: a generous --max-nodes with --timeout 0 analyses the file"
-    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/")));
-
-main
+    (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/"))))

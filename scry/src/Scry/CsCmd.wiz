@@ -577,6 +577,8 @@ structure Scry.Cs.UnitTable where
   units : U32Array
   widths : U32Array
   size : Nat
+  /-- The file's characters, in order (the same list the columns were built from). -/
+  chars : List Char
 
 /-- The table's row for character `k` (`none` past the last character): its first byte, its
 UTF-16 offset and its UTF-16 width. -/
@@ -641,14 +643,16 @@ def Scry.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat × Nat) 
     Scry.Cs.unitRowsGo rest (Nat.add bytes step) (Nat.add units w)
       (List.cons (bytes, units, w) out)
 
-/-- The unit table of `text` (one pass over its characters). -/
+/-- The unit table of `text` (one pass over its characters; the characters are kept so a
+title slice reads them, not their unit offsets). -/
 def Scry.Cs.unitTable (text : String) : Scry.Cs.UnitTable :=
-  let rows := Scry.Cs.unitRowsGo (String.chars text) 0 0 (.nil : List (Nat × Nat × Nat));
+  let cs := String.chars text;
+  let rows := Scry.Cs.unitRowsGo cs 0 0 (.nil : List (Nat × Nat × Nat));
   Scry.Cs.UnitTable.mk
     (U32Array.ofList (List.map (fun r => U32.ofNat r.1) rows.1))
     (U32Array.ofList (List.map (fun r => U32.ofNat r.2.1) rows.1))
     (U32Array.ofList (List.map (fun r => U32.ofNat r.2.2) rows.1))
-    rows.2
+    rows.2 cs
 
 /-- The first character (in `[lo, hi)`) whose UTF-16 range reaches unit `u`, by binary
 search over the non-decreasing `units` column. -/
@@ -663,36 +667,32 @@ partial def Scry.Cs.firstUnitIn (t : Scry.Cs.UnitTable) (lo hi : Nat) (u : Nat) 
       | .true => Scry.Cs.firstUnitIn t mid hi u
       | .false => Scry.Cs.firstUnitIn t lo mid u
 
-/-- The units of one character's range that land in `[from, to)`. -/
-partial def Scry.Cs.unitsOfChar (from to base : Nat) : Nat → List Nat → List Nat
-  | .zero, acc => List.reverse acc
-  | .succ n, acc =>
-    let x := Nat.add base n;
-    match Bool.and (Nat.le from x) (Nat.lt x to) with
-    | .true => Scry.Cs.unitsOfChar from to base n (List.cons x acc)
-    | .false => Scry.Cs.unitsOfChar from to base n acc
-
-/-- The UTF-16 units `[from, to)` of the file, from the unit table starting at character
-`k`: one character's range at a time, stopping at the first character that starts at or
-after `to`. One span's slice is a few dozen units, so this costs the span's length, not the
-text's. -/
-partial def Scry.Cs.unitsRangeGo (t : Scry.Cs.UnitTable) (from to k : Nat)
-    (acc : List Nat) : List Nat :=
-  match Scry.Cs.unitRow t k with
-  | .none => List.reverse acc
-  | .some r => match Nat.lt to r.2.1 with
-    | .true => List.reverse acc
-    | .false =>
-      Scry.Cs.unitsRangeGo t from to (Nat.succ k)
-        (List.append acc (Scry.Cs.unitsOfChar from to r.2.1 r.2.2 (.nil : List Nat)))
+/-- The characters of `s` whose UTF-16 range is inside `[from, to)`, starting at unit
+offset `units`. This is a **character** slice of the source, not a decode of unit
+indices: the old code emitted each character's unit *offsets* and passed them to
+`EditorModel.stringOfUnits` as if they were code units, which is only right while every
+byte, character and unit agree (pure ASCII). On a file with any non-ASCII text the title
+came out as unrelated Greek/Cyrillic letters. -/
+partial def Scry.Cs.sliceCharsFrom (from to : Nat) (units : Nat) : List Char → String
+  | .nil => ""
+  | .cons c rest =>
+    let w := List.length (EditorModel.unitsOf c);
+    let inside := Bool.and (Nat.le from units) (Nat.le (Nat.add units w) to);
+    String.append (match inside with
+        | .true => String.mk [c]
+        | .false => "")
+      (Scry.Cs.sliceCharsFrom from to (Nat.add units w) rest)
 
 /-- The text between two UTF-16 unit offsets, from the unit table. -/
 def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
   match Nat.le to from with
   | .true => ""
-  | .false => EditorModel.stringOfUnits
-      (Scry.Cs.unitsRangeGo t from to (Scry.Cs.firstUnitIn t 0 (U32Array.size t.starts) from)
-        (.nil : List Nat))
+  | .false =>
+    let k := Scry.Cs.firstUnitIn t 0 (U32Array.size t.starts) from;
+    let units := match Scry.Cs.unitRow t k with
+      | .some r => r.2.1
+      | .none => from;
+    Scry.Cs.sliceCharsFrom from to units (List.drop k t.chars)
 
 /-- A node's title from the file's unit table and a reader span: its kind, plus its text
 when its kind holds a value, clipped at 40 units. The old title path rebuilt
@@ -759,7 +759,7 @@ def Scry.Cs.placeOf (store : Scry.CstStore) (t : Scry.Cs.UnitTable)
       | .false => .some (Nat.sub p 1);
     let depth := match parent with
       | .none => 0
-      | .some pi => match List.getD places pi .none with
+      | .some pi => match List.getD places (Nat.sub i (Nat.succ pi)) .none with
         | .some pl => Nat.succ pl.depth
         | .none => 999999;
     let slot := match parent with
@@ -775,17 +775,6 @@ partial def Scry.Cs.placesFrom (store : Scry.CstStore) (t : Scry.Cs.UnitTable)
   | 0 => List.reverse acc
   | _ => Scry.Cs.placesFrom store t n (Nat.succ k)
       (List.cons (Scry.Cs.placeOf store t acc k) acc)
-
-/-- The cap's selection, first half: the places at depth `≤ cut`, `none` for the rest. The
-caller has chosen `cut` so those are at least `cap` (or `cut` is the deepest level). -/
-partial def Scry.Cs.capCut (cut : Nat) :
-    List (Option Scry.Cs.NodePlace) → List (Option Scry.Cs.NodePlace)
-  | .nil => .nil
-  | .cons p rest => match p with
-    | .none => List.cons .none (Scry.Cs.capCut cut rest)
-    | .some pl => match Nat.le pl.depth cut with
-      | .true => List.cons p (Scry.Cs.capCut cut rest)
-      | .false => List.cons .none (Scry.Cs.capCut cut rest)
 
 /-- The number of placeable nodes at depth `≤ cut`. -/
 def Scry.Cs.depthCount (cut : Nat) (places : List (Option Scry.Cs.NodePlace)) : Nat :=
@@ -816,10 +805,13 @@ partial def Scry.Cs.capLevel (d room : Nat) :
       | .false, .false => List.cons .none (Scry.Cs.capLevel d room rest r)
 
 /-- Walk the depths lowest first until the places at `≤ d` reach `cap`: that level is the
-threshold, and the rows below it are all kept. At most one `depthCount` per level. -/
+threshold, and the rows below it are all kept. At most one `depthCount` per level. A tree
+under the cap (the walk reaches `nil`) keeps **every** place: the old fallback was a
+depth-0 cut, which kept only the root, so every under-cap file's reader tree was one row
+while the manifest said the cap had left out the rest. -/
 partial def Scry.Cs.capFrom (cap : Nat) :
     List Nat → List (Option Scry.Cs.NodePlace) → List (Option Scry.Cs.NodePlace)
-  | .nil, places => Scry.Cs.capCut 0 places
+  | .nil, places => places
   | .cons d rest, places => match Nat.le cap (Scry.Cs.depthCount d places) with
     | .true =>
       let room := Nat.sub cap (Scry.Cs.depthCount (Nat.sub d 1) places);
@@ -1602,7 +1594,8 @@ def Scry.Cs.usage : String :=
   ++ "                and names this command.\n"
   ++ "  --assets DIR  the checkout's web/ directory whose host files the bundle copies\n"
   ++ "                (default: the first web/ found from here up).\n"
-  ++ "  limits, as `scry taint`: --timeout SECS (whole run), --max-nodes N (CST size),
+  ++ "  limits, as `scry taint`: default --timeout 900 --max-nodes 2000000;
+  --timeout SECS (whole run), --max-nodes N (CST size),
   --max-rounds N (points-to/summary fixpoints; a partial, `truncated` result). 0
   disables a limit. Without reading a decision the whole walk is unbounded, which is
   how a large tree looked like a hang.\n"
@@ -1670,7 +1663,8 @@ partial def Scry.Cs.parseArgsGo (target : Option String) (o : Scry.Cs.Opts) :
 
 def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :=
   Scry.Cs.parseArgsGo .none
-    (Scry.Cs.Opts.mk "" .false .none .none .true .none .none .none .none .none .none .none) args
+    (Scry.Cs.Opts.mk "" .false .none .none .true .none .none .none .none
+      (.some 900) (.some 2000000) .none) args
 
 def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.RunBudget :=
   Scry.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
@@ -1693,11 +1687,11 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   match Scry.Budget.tooManyNodes b rel nodes with
   | .some why =>
     EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
-      [Scry.Cs.Diag.mk .error "max-nodes exceeded" rel why] .none)
+      [Scry.Cs.Diag.mk .error "scry/budget/max-nodes" rel why] .none)
   | .none => match Scry.Budget.expired b startMs now with
     | .true =>
       EIO.pure (Scry.Cs.FileResult.mk rel .false nodes .nil text
-        [Scry.Cs.Diag.mk .error "timeout" rel
+        [Scry.Cs.Diag.mk .error "scry/budget/timeout" rel
           ("--timeout expired before this file was lowered; nothing here was analysed")]
         .none)
     | .false => match Nat.beq errs 0 with
