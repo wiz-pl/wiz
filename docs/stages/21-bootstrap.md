@@ -188,9 +188,12 @@ first, as before.
 `IO.args : IO (List String)` built from them, in `lib/IO.wiz` and in the self-hosted
 Prelude (`selfhost/rt.c`'s natives read the `argv` that `rt_start` saves). The arguments
 exclude the program's name; `#eval`/`#run` can't call them (they are C). With them the
-self-hosted compiler takes its backend mode as a flag: `--rc`, `--rc-owned` or `--gc`
-(`genProgramArgs`). The first-line pragma `-- wiz: rc` still works when no flag is
-given, for one release. `scripts/fixpoint.sh --rc` runs the bootstrap in that mode.
+self-hosted compiler takes its backend mode as a flag: `--rc` or `--rc-owned`
+(`genProgramArgs`). `--gc` was withdrawn on 2026-11-30 — the runtime is
+reference-counted (the host `runtime/` always was), so the no-flag/no-pragma default is
+now the borrowed RC form and `--gc` emits a C `#error`. The first-line pragma
+`-- wiz: rc` still works when no flag is given, for one release. `scripts/fixpoint.sh
+--rc` runs the bootstrap in that mode.
 
 ## 21l: foreign functions and foreign types, self-hosted
 
