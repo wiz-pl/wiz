@@ -865,18 +865,18 @@ def Globals.declName (gs : Globals) (x : String) : String := match gs with
     | .true => privName (Scope.cur sc) x
     | .false => x
 def Globals.add (gs : Globals) (g : Global) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt _ => match g with
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs => match g with
     | .mk x ps ty v iv im ns =>
       let k := match p with
         | .true => privName (Scope.cur sc) x
         | .false => x;
-      .mk (Array.push all (.mk k ps ty v iv im ns)) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt
+      .mk (Array.push all (.mk k ps ty v iv im ns)) (Scope.addGlobal sc k x (Scope.cur sc) p) inds ffi cls ins hs p d np o a st t s l simps0 bt tacs
 def Globals.addInd (gs : Globals) (T : String) (info : IndInfo) : Globals := match gs with
-  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt _ =>
+  | .mk all sc inds ffi cls ins hs p d np o a st t s l simps0 bt tacs =>
     let k := match p with
       | .true => privName (Scope.cur sc) T
       | .false => T;
-    .mk all sc (StrMap.insert inds (Str.ofString k) (.some info)) ffi cls ins hs p d np o a st t s l simps0 bt
+    .mk all sc (StrMap.insert inds (Str.ofString k) (.some info)) ffi cls ins hs p d np o a st t s l simps0 bt tacs
 -- an inductive type by its name (`T`, a source name, or a term's kernel name)
 def Globals.ind (gs : Globals) (T : String) : Option IndInfo := match gs with
   | .mk _ sc inds _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match StrMap.findD inds (Str.ofString (privName (Scope.cur sc) T)) .none with
