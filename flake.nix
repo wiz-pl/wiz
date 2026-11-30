@@ -1495,7 +1495,9 @@ EOF
           selfhostProgram = name: from:
             selfhostProgramWith { wizPkg = wiz; testsPkg = tests; } name from;
           selfhost-compiler = selfhostProgram "compiler" "selfhost-compiler";
-          selfhost-checker = selfhostProgram "checker" "selfhost-checker";
+          # one program: the checker role is the compiler's `check --plain`, so this is the
+          # same derivation (same name, same source), not a second build of a second binary
+          selfhost-checker = selfhostProgram "compiler" "selfhost-compiler";
           scry = pkgs.stdenv.mkDerivation {
             pname = "scry";
             inherit (unwrapped) version;
@@ -1593,8 +1595,9 @@ EOF
         selfhostWith = { wiz, tests }: {
           compiler = (packagesWith pkgs null).selfhostProgramWith
             { wizPkg = wiz; testsPkg = tests; } "compiler" "selfhost-compiler";
+          # the checker role is `check --plain` on the same program (one binary)
           checker = (packagesWith pkgs null).selfhostProgramWith
-            { wizPkg = wiz; testsPkg = tests; } "checker" "selfhost-checker";
+            { wizPkg = wiz; testsPkg = tests; } "compiler" "selfhost-compiler";
         };
         # `lib.towerWith wizPkg` is `.#tower` built with that `wiz` package. CI passes
         # the lean job's store path through `builtins.storePath`, so the seeded compiler

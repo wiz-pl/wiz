@@ -25,34 +25,36 @@ programs the case used and built (`Tests.note`: `uses checker`, `built checker 3
 the self-hosted checker and compiler are built by the first case that needs them and
 kept under `/tmp`, unless the run is handed them as flags — the three below).
 
-**The self-hosted programs.** The suite composes the self-hosted frontend into two
-programs (`selfhost/*.wiz` checked and built by this toolchain) and runs them in the
-`selfhost` and differential-sweep cases: the *compiler* and the *checker*. Three flags
-decide where they come from, and each wins over the `WIZ_SELFHOST_*` environment
-variable of the same name (the `_COMPILER`/`_CHECKER` variables stay for the case that
-sets one on a child process; `WIZ_SELFHOST_CACHE` is a general fallback):
+**The self-hosted program.** The suite composes the self-hosted frontend into **one**
+program (`selfhost/*.wiz` checked and built by this toolchain) and runs it in the
+`selfhost` and differential-sweep cases: the *compiler*, whose `check --plain` is the
+*checker* role (the output the retired `selfhost/Check.wiz` printed). Three flags decide
+where it comes from, and each wins over the `WIZ_SELFHOST_*` environment variable of the
+same name (the `_COMPILER`/`_CHECKER` variables stay for the case that sets one on a
+child process; both name the one binary; `WIZ_SELFHOST_CACHE` is a general fallback):
 
 * `--selfhost-cache DIR` builds and keeps them in `DIR` instead of `/tmp`
   (`WIZ_SELFHOST_CACHE`). The value is passed on to every case's process, so a run
   cannot end up with cases using different caches.
 * `--selfhost-compiler PATH` / `--selfhost-checker PATH` use that binary instead of
-  building one (`WIZ_SELFHOST_COMPILER`/`_CHECKER`). The path is a *store path* the
-  caller promised exists: a path that is not there is an error naming it, not a case
-  that "could not run".
+  building one (`WIZ_SELFHOST_COMPILER`/`_CHECKER`); with one program they are the same
+  path. The path is a *store path* the caller promised exists: a path that is not there
+  is an error naming it, not a case that "could not run".
 * `--selfhost-source compiler|checker` is the driver's own mode, not a test selection:
   it prints the composed program as source and exits. It exists because a derivation
-  cannot call Lean, so `.#selfhost-compiler`/`.#selfhost-checker` build exactly what it
-  prints.
+  cannot call Lean, so `.#selfhost-compiler` (and `.#selfhost-checker`, the same
+  derivation) build exactly what it prints.
 
-The flags are the reason CI builds the two programs once: the `lean` job builds them
-(`nix build .#selfhost-compiler .#selfhost-checker` on a master push;
+The flags are the reason CI builds the program once: the `lean` job builds it
+(`nix build .#selfhost-compiler` on a master push; `.#selfhost-checker` is the same
+derivation, kept as the role's name;
 `lib.selfhostWith { wiz; tests; }` over its seeded build on a pull request or an
 integration push) and passes the store paths to every shard as
 `--selfhost-compiler`/`--selfhost-checker`, instead of each fresh runner rebuilding them
 in `/tmp` (9,257 s, 9.8 % of a suite run; perf H2). A local run can do the same:
 `lake test -- --selfhost-compiler "$(nix build .#selfhost-compiler
 --no-link --print-out-paths)/bin/compiler" --selfhost-checker "$(nix build
-.#selfhost-checker --no-link --print-out-paths)/bin/checker"`.
+.#selfhost-checker --no-link --print-out-paths)/bin/compiler"`.
 
 An unimplemented exercise shows up as `✗ ... not implemented yet (hit a sorry)`. A case
 that cannot run here because a dependency is absent (no C toolchain, no `nix`, …) calls
@@ -800,7 +802,7 @@ python3 scripts/mem-bench.py --from-json bench/mem-bench.json --check  # re-chec
 | `check-json` | `wiz check --no-cache lib/Json.wiz` | 1 GiB |
 | `check-example-hdl` | `wiz check --no-cache -I hdl/src hdl/examples/hdl-temporal.wiz` (a large temporal-properties example) | 2 GiB |
 | `build-stdlib-bench` | `wiz build --no-cache bench/stdlib-bench.wiz -o bench-out/stdlib-bench` (elaborate, lower, C, `cc`) | 2 GiB |
-| `selfhost-checker` | the self-hosted checker checking the whole frontend | 1 GiB |
+| `selfhost-checker` | the self-hosted toolchain's `check --plain` on the whole frontend | 1 GiB |
 
 The `build-stdlib-bench` row is `scripts/mem-bench.py`'s own invocation (its `{out}` is a
 temporary path), and `wiz build` accepts only `FILE -o OUT` (`Main.lean`).
