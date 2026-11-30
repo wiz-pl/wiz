@@ -1043,7 +1043,7 @@ def quoteCtor (gs : Globals) (es : ES) (cx : Cx) (n : String) : Option (Tm × ES
   | .ok t _ es1 _ => .some (t, es1)
   | .err _ => .none
 partial def stxQuoteSpine (gs : Globals) (es : ES) (cx : Cx) (sy : Val) (parent : String)
-    (xs : List Syntax) : TE := match xs with
+    (xs : SyntaxF .false) : TE := match xs with
   | .nil => match quoteCtor gs es cx "SyntaxF.nil" with
     | .some p => .ok p.1 sy p.2
     | .none => .err "quotations need the Prelude"
