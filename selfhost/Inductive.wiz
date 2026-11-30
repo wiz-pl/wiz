@@ -3115,3 +3115,82 @@ partial def tacVal (gs : Globals) (c : Ctors) (v : Val) : Option Tac := match wh
             | _, _ => .none
           | .false => .none
     | .none => .none
+
+-- a type's leading Πs (its parameters, and an index)
+partial def piArity : Tm → Nat
+  | .pi _ _ _ _ b => Nat.succ (piArity b)
+  | _ => 0
+
+-- (A11) the reflection view a deriver reads (`MacroM.getInductive`): the prelude's
+-- `IndView` built from the elaborated `IndInfo`. `runTacAll` answers the request from
+-- here, and `Elab.wiz` comes after this file.
+def fieldIsProof (np i : Nat) (f : CField) : Bool := match f with
+  | .mk _ _ ty _ => isProp empty (eval (dummyEnv (np + i)) ty)
+
+-- (A11, HD8) The reflection view a deriver reads is the prelude's `IndView`
+-- (`lib/Prelude.wiz:538`, the host's `Elab/Reflect.lean:17` shape): the parameters,
+-- constructors and fields, with the parameter types as **syntax**. `Globals.view`
+-- builds it from the already-elaborated `IndInfo`, so a deriver never sees `Tm`.
+--
+-- Two parts of the host's view are not reflected yet: a field's type and a
+-- constructor's result indices are `.missing`/empty, because reflecting them means
+-- printing a `Tm` under its binder names and re-parsing the text (`termSyntax` in the
+-- host), which this frontend does not do. Every deriver reads only the flags below;
+-- the index *count* is kept (`Globals.view`), which is what "indexed families are not
+-- supported" needs.
+--
+-- (The prelude's `ParamView.name`/`kind`/`type`, `FieldView.*` and `IndView.*` are the
+-- accessors; only the builders are here.)
+def binderKindV (b : Syntax) : BinderKind := match strEq (kindOf b) "binder.implicit" with
+  | .true => .implicit
+  | .false => match isInstB b with
+    | .true => .instImplicit
+    | .false => .default
+-- one `ParamView` per name a binder introduces (`(a b : A)` is two)
+def paramViewsGo (k : BinderKind) (t : Syntax) : List String → List ParamView
+  | .nil => .nil
+  | .cons x xs => .cons (.mk x k t) (paramViewsGo k t xs)
+def paramViews : List Syntax → List ParamView
+  | .nil => .nil
+  | .cons b bs =>
+    let t : Syntax := match binderType b with
+      | .some x => x
+      | .none => .missing;
+    List.append (paramViewsGo (binderKindV b) t (binderNames b)) (paramViews bs)
+-- the parameters of a type as the deriver names them (`Derive.paramVars`)
+def paramViewNames : List ParamView → List String
+  | .nil => .nil
+  | .cons p ps => .cons (ParamView.name p) (paramViewNames ps)
+-- a constructor's fields as the view spells them (`impl` is the field's implicit mask)
+def fieldViewOf (np i : Nat) (f : CField) (im : Bool) : FieldView := match f with
+  | .mk n r ty _ => .mk n (match im with
+      | .true => .implicit
+      | .false => .default) .missing r (fieldIsProof np i f)
+def fieldViews (np : Nat) : Nat → List CField → List Bool → List FieldView
+  | _, .nil, _ => .nil
+  | i, .cons f fs, .cons im rest => .cons (fieldViewOf np i f im) (fieldViews np (i + 1) fs rest)
+  | i, .cons f fs, .nil => .cons (fieldViewOf np i f .false) (fieldViews np (i + 1) fs .nil)
+def ctorViews (np : Nat) : List Ctor → List CtorView
+  | .nil => .nil
+  | .cons c cs => match c with
+    | .mk n fs _ _ impl _ => .cons (.mk n (fieldViews np 0 fs impl) .nil) (ctorViews np cs)
+-- the indices as their number: each is a `.missing`-typed anonymous parameter (the host
+-- reflects the real ones; the derivers reject or ignore them for now)
+def idxViews : Nat → List ParamView
+  | .zero => .nil
+  | .succ k => .cons (.mk "i✝" .default .missing) (idxViews k)
+-- (A11) the reflection `MacroM.getInductive` answers with, for `T`: `none` when `T` is
+-- not an inductive type or structure (the host's `inductiveView`), including a member of
+-- a `mutual` block, which the host has no view of either
+def Globals.view (gs : Globals) (T : String) : Option IndView := match Globals.ind gs T with
+  | .none => .none
+  | .some (.mk np _ _ _ _ ctors fixed _ params) => match fixed with
+    | .some _ => .none
+    | .none =>
+      let nidx := match globalTyOf gs T with
+        | .some ty => Nat.sub (piArity ty) np
+        | .none => 0;
+      .some (.mk T .nil (paramViews params) (idxViews nidx) (ctorViews np ctors)
+        (match Globals.structFields gs T with
+          | .some _ => .true
+          | .none => .false))
