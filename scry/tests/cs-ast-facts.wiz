@@ -53,15 +53,15 @@ def jsonEscape (s : String) : String :=
 /-- A `scry-facts` document from `(id, kind, parent, start, stop)` rows: one file, one
 "child" edge per non-root node, no relations. -/
 def factsJson (path : String) (rows : List (Nat × String × Nat × Nat × Nat)) : String :=
-  let bytes := List.foldl (fun m r => Nat.max m r.2.2.2.2) 0 rows;
-  let nodeJson := fun r =>
+  let bytes := List.foldl (fun (m : Nat) (r : Nat × String × Nat × Nat × Nat) => Nat.max m r.2.2.2.2) 0 rows;
+  let nodeJson : Nat × String × Nat × Nat × Nat → String := fun r =>
     "{\"id\":" ++ Nat.repr r.1 ++ ",\"kind\":\"" ++ r.2.1 ++ "\","
     ++ (match r.2.2.1 with
       | 0 => ""
       | p => "\"parent\":" ++ Nat.repr (Nat.sub p 1) ++ ",")
     ++ "\"span\":[" ++ Nat.repr r.2.2.2.1 ++ "," ++ Nat.repr r.2.2.2.2 ++ "]}";
   let edges := List.filter (fun r => Nat.lt 0 r.2.2.1) rows;
-  let edgeJson := fun p =>
+  let edgeJson : Nat × String × Nat × Nat × Nat → String := fun p =>
     "{\"id\":" ++ Nat.repr p.1 ++ ",\"src\":" ++ Nat.repr (Nat.sub p.2.2.1 1)
     ++ ",\"dst\":" ++ Nat.repr p.2.1 ++ ",\"label\":\"child\"}";
   "{\"format\":\"scry-facts\",\"version\":1,\"language\":\"csharp\","
