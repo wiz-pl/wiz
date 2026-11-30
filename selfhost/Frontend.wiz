@@ -19,6 +19,15 @@ def kids : Syntax → List Syntax
   | .node _ args => argsOf args
   | _ => .nil
 def kid (s : Syntax) (i : Nat) : Syntax := Syntax.getArg s i
+-- `$x` (the quotation parser's `antiquot` node), read by `Elab.wiz`'s quotations and
+-- `Macros.wiz`'s rules
+def antiquotName (s : Syntax) : Option String := match s with
+  | .node k _ => match strEq k "antiquot" with
+    | .true => match kid s 1 with
+      | .ident n => .some n
+      | _ => .none
+    | .false => .none
+  | _ => .none
 def kindOf : Syntax → String
   | .node k _ => k
   | _ => ""

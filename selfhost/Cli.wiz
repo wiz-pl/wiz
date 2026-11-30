@@ -1573,7 +1573,7 @@ def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
       -- when the frontend reported errors — the caller reads the lines
       match o.plain with
       | .true => modPrint (List.reverseOf (Run.out p.run) .nil)
-      | .false =>
+      | .false => do
         let ds := diagsOf p.tab (linesOf p.run);
         let st := statusOf ds;
         emitDiags o ds;
