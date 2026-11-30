@@ -3132,6 +3132,9 @@ def Globals.structFields (gs : Globals) (T : String) : Option (List String) := m
       match StrMap.findD inds (Str.ofString (privName m ("structure " +++ base))) .none with
       | .some info => structFieldsOf info
       | .none => .none
+  | .none => match Globals.ind gs (String.append "structure " T) with
+    | .some info => structFieldsOf info
+    | .none => .none
 
 partial def piArity : Tm → Nat
   | .pi _ _ _ _ b => Nat.succ (piArity b)
