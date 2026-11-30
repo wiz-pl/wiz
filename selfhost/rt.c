@@ -716,7 +716,16 @@ NATIVE(Nat_46_xor, 2, return wiz_nat_xor(a[0], a[1]);)
 NATIVE(Nat_46_shiftLeft, 2, return wiz_nat_shiftLeft(a[0], a[1]);)
 NATIVE(Nat_46_shiftRight, 2, return wiz_nat_shiftRight(a[0], a[1]);)
 NATIVE(Nat_46_log2, 1, return wiz_nat_log2(a[0]);)
-NATIVE(Nat_46_toString, 1, char b[32]; int n = snprintf(b, sizeof b, "%lu", (unsigned long)UNBOX(a[0])); return wstr(b, (size_t)n);)
+NATIVE(Nat_46_toString, 1,
+  /* a big number's decimal comes from GMP (the shared runtime's representation) */
+  if (!ISBOX(a[0])) {
+    char *s = mpz_get_str(NULL, 10, ((wiz_big *)a[0])->z);
+    V r = wstr(s, strlen(s));
+    free(s);
+    dec(a[0]);
+    return r;
+  }
+  { char b[32]; int n = snprintf(b, sizeof b, "%lu", (unsigned long)UNBOX(a[0])); return wstr(b, (size_t)n); })
 /* `lib/IO.wiz`'s extern `Nat.toStringSmall : Nat -> String` is the host runtime's
    `wiz_nat_show` (runtime/rt_data.inc): the same C name, because the emitted wrapper calls
    it and `ffiDecls` skips a `wiz_` name's prototype on the assumption that the runtime
