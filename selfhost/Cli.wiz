@@ -275,32 +275,19 @@ def docText : Doc → String
   | .t s => s
   | .c a b => String.append (docText a) (docText b)
 
--- (perf) The program's text, without the quadratic right-nested append: a chunk of
--- `n` docs is rendered by splitting the list in half and appending the halves, so each
--- character is copied log n times instead of being copied again by every enclosing
--- append. The frontend's own sources are ~40 MB of C, so the old right fold is a
--- quadratic share of the `build` path's backend (the one-shot mode streams through
--- `printDocs` and does not build this string; the `WIZ_TIME=1` split measures the
--- backend's share — `=selfhost#217`/#218/#232 compile through `build`).
-def docsLen : List Doc → Nat
-  | .nil => 0
-  | .cons _ rest => Nat.succ (docsLen rest)
-def docsTake : Nat → List Doc → List Doc
-  | .zero, _ => .nil
-  | .succ _, .nil => .nil
-  | .succ k, .cons d rest => .cons d (docsTake k rest)
-def docsDrop : Nat → List Doc → List Doc
-  | .zero, ds => ds
-  | .succ _, .nil => .nil
-  | .succ k, .cons _ rest => docsDrop k rest
--- (`partial`: the recursion is on the halves, not on a constructor's field; the text is
--- unchanged, the old form's `d ++ "\n" ++ rest` for every doc including the last)
-partial def docsText : List Doc → String
-  | .nil => ""
-  | .cons d .nil => String.append (docText d) "\n"
-  | ds =>
-    let h := Nat.div (docsLen ds) 2;
-    String.append (docsText (docsTake h ds)) (docsText (docsDrop h ds))
+-- (perf) The program's text. `String.append` copies its left side, so the old
+-- right-nested `d ++ "\n" ++ rest` was quadratic in the output — the frontend's own
+-- sources are ~40 MB of C, and `=selfhost#217`/#218/#232 compile through `build`.
+-- `Str` is the runtime's buffer: `Str.append` extends it in place when it is unique
+-- (the `Str.joinGo` pattern), so folding left to right is amortised linear and
+-- `Str.toString` copies once. The backend's `Doc` rope keeps the pieces; this is the
+-- join. Text is byte-identical to the old form (checked on the host over 0/7/1000
+-- docs with empty and nested docs: `.scratch/docs_eq.wiz`).
+def docsGo : Str → List Doc → Str
+  | acc, .nil => acc
+  | acc, .cons d rest =>
+    docsGo (Str.append (Str.append acc (Str.ofString (docText d))) (Str.ofString "\n")) rest
+def docsText (ds : List Doc) : String := Str.toString (docsGo Str.empty ds)
 
 -- the frontend's output as C comments, before the program (as the one-shot mode prints
 -- it, so `-o` is the one-shot output)
