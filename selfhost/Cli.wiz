@@ -122,11 +122,15 @@ structure Opts where
   -- (C15) the host's `--trust-smt`: accepted, and it selects the `smt` refusal (the
   -- frontend has no solver; see `smtUnsupported`); it is in the cache key when set
   trustSmt : Bool
+  -- `--plain`: `check` prints the frontend's output lines as they are (`modPrint`, the
+  -- retired checker's format) instead of the diagnostics `emitDiags` renders. The two
+  -- binaries are one; this is the flag that keeps the checker's byte-for-byte output
+  plain : Bool
 -- (the cache directory is `$HOME/.cache/wiz` unless `--cache` says otherwise; the
 -- `.cache/wiz` here is the fallback for a process without `HOME`, as the host's is)
 def optsDefault : Opts :=
   Opts.mk .nil (.some ".cache/wiz") .nil .none .none .false .false "cc" "llc" "selfhost" .nil
-    .nil .nil "warn" .none .false .false
+    .nil .nil "warn" .none .false .false .false
 -- ------------------------------------------------------------------------------------
 -- The file system (whole-file read and write, directories; `access` is `Backend.wiz`'s
 -- `cAccessFails`)
@@ -1269,7 +1273,9 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                   | .true => parseOptsGo rest { o with cache := .none, cacheRo := .nil } file extra
                   | .false => match strEq a "-v" with
                     | .true => parseOptsGo rest { o with verbose := .true } file extra
-                    | .false => match strEq a "--verbose" with
+                    | .false => match strEq a "--plain" with
+                      | .true => parseOptsGo rest { o with plain := .true } file extra
+                      | .false => match strEq a "--verbose" with
                       | .true => parseOptsGo rest { o with verbose := .true } file extra
                       | .false => match strEq a "--types" with
                         | .true => parseOptsGo rest { o with types := .true } file extra
@@ -1556,17 +1562,24 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
     | .false => Process.exit 1
 
 def checkGraph (o : Opts) (g : Graph) : IO Unit := match g with
-  | .mk tab _ => match cacheOn o with
+  -- `--plain` bypasses the cache: its payload is the *diagnostics* text, so a plain run
+  -- must not read it (nor write one under the same key)
+  | .mk tab _ => match Bool.and (cacheOn o) (Bool.not o.plain) with
     -- no cache: do not even build the keys (they hash every module's text)
     | .false => do
       cacheMissMsg o .false "";
       let p := runGraph o.trustNative o.trustSmt g;
-      let ds := diagsOf p.tab (linesOf p.run);
-      let st := statusOf ds;
-      emitDiags o ds;
-      match Nat.beq st 0 with
-      | .true => IO.pure ()
-      | .false => Process.exit 1
+      -- `--plain`: the retired checker's format (its `modPrint`), and, like it, exit 0
+      -- when the frontend reported errors — the caller reads the lines
+      match o.plain with
+      | .true => modPrint (List.reverseOf (Run.out p.run) .nil)
+      | .false =>
+        let ds := diagsOf p.tab (linesOf p.run);
+        let st := statusOf ds;
+        emitDiags o ds;
+        match Nat.beq st 0 with
+        | .true => IO.pure ()
+        | .false => Process.exit 1
     | .true => do
       plan ← planOf o g;
       match CachePlan.simple plan with
@@ -3395,7 +3408,7 @@ def knownTopFlag (a : String) : Bool :=
   | .none => Bool.or (takesValueFlag a) (Bool.or (strEq a "--no-cache") (Bool.or (strEq a "-v")
     (Bool.or (strEq a "--verbose") (Bool.or (strEq a "--types")
       (Bool.or (strEq a "--llvm") (Bool.or (strEq a "--wasm")
-        (Bool.or (strEq a "--trust-native") (strEq a "--trust-smt"))))))))
+        (Bool.or (strEq a "--trust-native") (Bool.or (strEq a "--trust-smt") (strEq a "--plain")))))))))
 inductive LeadSplit where
   | mk (lead : List String) (rest : List String)
 
