@@ -465,16 +465,21 @@ def eSpineGo (t : ETm) (acc : List ETm) : ETm × List ETm := match t with
   | .app f a => eSpineGo f (.cons a acc)
   | _ => (t, acc)
 
+-- `etmsShiftL` is a structural walk of its own list and needs only `etmShift`, so it is a
+-- plain `def` *before* the lift: the `mutual` was a definition-order accident (the block
+-- existed so `toLetsE` could mention it), and its members had to be `partial` — a `partial`
+-- call goes through the declared constant, not a direct recursive call, and on the
+-- compiler's own hot path that is the difference between a linear erasure pass and an
+-- exponential one (#97's per-`let` cost).
+def etmsShiftL (k : Nat) : List ETm → ETms
+  | .nil => .nil
+  | .cons a rest => .cons (etmShift k 0 a) (etmsShiftL k rest)
+
 -- `(λ x… . b) a…` as `let x := a; …` (the arguments lifted past the earlier `let`s)
-mutual
-partial def toLetsE : ETm → List ETm → Nat → ETm
+def toLetsE : ETm → List ETm → Nat → ETm
   | .lam b, .cons a rest, k => .letE (etmShift k 0 a) (toLetsE b rest (Nat.add k 1))
   | b, .nil, _ => b
   | b, as, k => eapps b (etmsShiftL k as)
-partial def etmsShiftL (k : Nat) : List ETm → ETms
-  | .nil => .nil
-  | .cons a rest => .cons (etmShift k 0 a) (etmsShiftL k rest)
-end
 
 def eLookup (bs : Bodies) (n : String) : Option ETm :=
   StrMap.findD bs (Str.ofString n) .none
