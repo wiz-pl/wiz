@@ -14,7 +14,8 @@ wraps, also when the backend folds it at compile time. -/
 def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
 
 def selfhostBigLitsExpected : String :=
-  "1000000000\n2147483648\n4294967296\n4611686018427387904\n9223372036854775807\n0\n4294967296\n"
+  -- (the runtime's numbers are the host's: 2^63-1 + 1 is 2^63, not the 63-bit wrap 0)
+  "1000000000\n2147483648\n4294967296\n4611686018427387904\n9223372036854775807\n9223372036854775808\n4294967296\n"
 
 /-- Tokens as the Lean lexer reads them, as `kind:text` lines. -/
 partial def leanTokens (tokens : Array String) (input : String) : List String :=
@@ -2872,7 +2873,7 @@ def selfHostGroup : Group where
           "  | .succ m => match Nat.beq (Nat.mod m 3) 0 with\n    | .true => count m (acc + 2)\n    | .false => count m acc\n" ++
           "def main : IO Unit := IO.println (Nat.toString (count 10000000 0))\n"
         selfhostCompileRun nested "6666668\n" (flags := #["--rc"]) (opt := "-O0") (smallStack := true) },
-    { name := "big numerals with the self-hosted compiler: no deep recursion, 63-bit words (15g)", run := fun _ => do
+    { name := "big numerals with the self-hosted compiler: no deep recursion, the host's arbitrary-precision numbers (15g)", run := fun _ => do
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected
         selfhostCompileRun selfhostBigLits selfhostBigLitsExpected (flags := #["--rc"]) },
     { name := "the self-hosted compiler stops at a frontend error: exit code 1, the errors on stderr, no C (15g)", run := fun _ =>
