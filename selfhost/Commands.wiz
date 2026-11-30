@@ -1698,18 +1698,26 @@ def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "comma
   | .false => .none
   | .true => match strEq (kindOf (kid stx 6)) "term.fun" with
     | .false => .none
-    | .true => match peelFun (kid stx 6) with
-      | .none => .none
-      | .some (.mk names body) => match strEq (kindOf body) "term.match" with
+    -- only a *recursive* definition needs the equations path (the rewrite of its own
+    -- calls); a non-recursive `fun … => match …` is a term, and elaborating it as
+    -- equations costs the self-check minutes of compile time (measured: >30 min
+    -- against ~100 s for Lex/Parse/Kernel/CParse/CGlue/Frontend)
+    | .true => match kid stx 1 with
+      | .ident f => match mentionsIdent f (kid stx 6) with
         | .false => .none
-        | .true => match kids (kid stx 4) with
-          | .cons _ (.cons ty _) => match peelNamed names ty with
-            | .fail => .none
-            | .mk bs _ res => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
-                  (.cons (mkNull (List.append (kids (kid stx 3)) bs))
-                    (.cons (mkNull (.cons (.atom ":") (one res)))
-                      (.cons (.atom ":=") (one body))))))))
-          | _ => .none
+        | .true => match peelFun (kid stx 6) with
+          | .none => .none
+          | .some (.mk names body) => match strEq (kindOf body) "term.match" with
+            | .false => .none
+            | .true => match kids (kid stx 4) with
+              | .cons _ (.cons ty _) => match peelNamed names ty with
+                | .fail => .none
+                | .mk bs _ res => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
+                    (.cons (mkNull (List.append (kids (kid stx 3)) bs))
+                      (.cons (mkNull (.cons (.atom ":") (one res)))
+                        (.cons (.atom ":=") (one body))))))))
+              | _ => .none
+      | _ => .none
 
 def defStep (gs : Globals) (stx : Syntax) (sp : Option SpT) : Step := match strEq (kindOf stx) "command.inductive" with
   | .true => inductiveCmd gs stx

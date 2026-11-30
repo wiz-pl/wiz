@@ -3361,7 +3361,10 @@ def neutralsAgree (c : TCtx) (a b : Val) : Bool := match whnf a with
   | _ => .false
 def convNe (c : TCtx) (a b : Val) : Bool := match lazyDelta c a b with
   | .true => .true
-  | .false => convNeW c (whnf a) (whnf b)
+  -- an operation on literals is *equal* to the literal it computes to (`1 + 1 ≡ 2` in a
+  -- `change`): the same-head shortcut above deliberately leaves expansive ops glued, but
+  -- at *different* heads the numeral view decides (`whnfNumeral`, as `vEqLit` uses)
+  | .false => convNeW c (whnfNumeral (whnf a)) (whnfNumeral (whnf b))
 def convNeW : TCtx → Val → Val → Bool
   | _, .vtag _ i, .vtag _ j => Nat.beq i j
   -- (E-K) two literals of one registration
