@@ -2431,10 +2431,13 @@ def genProgramFor (lib unbox : Bool) (text : String) (gs : Globals) : List Doc :
   | .true => genProgramRC lib (match text with
     | .mk cs => match "-- wiz: rc-owned" with
       | .mk ps => Bool.not (charsPrefix ps cs)) unbox gs
-  | .false => genProgram lib unbox gs
+  -- (the GC mode is withdrawn: the runtime is reference-counted, as `runtime/` is; a
+  -- program without the pragma gets the borrowed RC form, the same as `--rc`)
+  | .false => genProgramRC lib .true unbox gs
 -- (stage 21k) the backend the command line asks for: `--rc` (reference counting),
--- `--rc-owned` (every parameter owned, no borrowing) or `--gc`; without one, the first
--- line's pragma (`genProgramFor`, kept as a fallback for one release). (Stage 21s)
+-- `--rc-owned` (every parameter owned, no borrowing); `--gc` is withdrawn (the
+-- runtime is reference-counted). Without a flag, the first line's pragma decides
+-- (`genProgramFor`), and its absence is the borrowed RC form. (Stage 21s)
 -- `--lib` or `--no-main`: the program without a C `main` (its exports, for C code to
 -- call); `--header`: instead of the C, the header of the exports (`wiz build --lib`'s
 -- `.h`).
@@ -2450,7 +2453,8 @@ def genProgramArgs (args : List String) (text : String) (gs : Globals) : List Do
   | .false => match elemStr "--rc" args with
     | .true => genProgramRC lib .true unbox gs
     | .false => match elemStr "--gc" args with
-      | .true => genProgram lib unbox gs
+      -- withdrawn: one memory model (reference counting) for every program
+      | .true => .cons (.t "#error --gc: the runtime is reference-counted; use --rc or --rc-owned") .nil
       | .false => genProgramFor lib unbox text gs
 
 -- printing a program: each line's pieces, then a newline
