@@ -26,3 +26,4 @@ def main : IO Unit := do
   IO.FS.writeFile "selfhost/Protected.wiz" Wiz.Selfhost.protectedFile
   IO.FS.writeFile "selfhost/Runtime.wiz" (← Wiz.Selfhost.runtimeFile)
   IO.FS.writeFile "selfhost/Natives.wiz" (← Wiz.Selfhost.nativesFile)
+  IO.FS.writeFile "selfhost/DescNames.wiz" Wiz.Selfhost.descBuiltinFile

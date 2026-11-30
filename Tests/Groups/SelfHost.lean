@@ -5142,7 +5142,7 @@ def selfHostHostGroup : Group where
         unless passed.isEmpty do
           throw (IO.userError s!"{passed.size} of {selfHostGroup.cases.length} =selfhost cases pass with a stub compiler/checker that echoes its input; they do not test the pipeline:\n{"\n".intercalate passed.toList}\n{log}")
         note s!"all {selfHostGroup.cases.length} =selfhost cases failed with the echo stub" },
-    { name := "selfhost/Tables.wiz is current (regenerate with `lake build genSelfhostTables`)", run := fun _ => do
+    { name := "the generated selfhost tables are current (regenerate with `lake build genSelfhostTables`)", run := fun _ => do
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
         -- when `Wiz/Parser/*` changes)
@@ -5158,6 +5158,14 @@ def selfHostHostGroup : Group where
         let nat ← IO.FS.readFile "selfhost/Natives.wiz"
         unless nat == (← Selfhost.nativesFile) do
           throw (IO.userError "selfhost/Natives.wiz is stale: run `lake build genSelfhostTables` and commit it (it is selfhost/rt.c's NATIVE list)")
+        let desc ← IO.FS.readFile "selfhost/DescNames.wiz"
+        unless desc == Selfhost.descBuiltinFile do
+          throw (IO.userError s!"selfhost/DescNames.wiz is stale: run `lake build genSelfhostTables` and commit it (file {desc.length} bytes; it is Wiz.Elab.builtinNames minus the unimplemented forms)")
+        -- the exclusion list must name real built-ins: a host rename would otherwise leave
+        -- a stale name that silently no longer excludes anything
+        for n in Selfhost.descBuiltinNotImplemented do
+          unless Selfhost.hostBuiltinNames.contains n do
+            throw (IO.userError s!"the self-hosted frontend's excluded built-in {n} is not in Wiz.Elab.builtinNames: update the exclusion list in Wiz/Selfhost.lean")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
