@@ -278,9 +278,10 @@ def docText : Doc → String
 -- (perf) The program's text, without the quadratic right-nested append: a chunk of
 -- `n` docs is rendered by splitting the list in half and appending the halves, so each
 -- character is copied log n times instead of being copied again by every enclosing
--- append (the frontend's own sources are ~40 MB of C: the old right fold made the
--- backend of `=selfhost#217`/`#218`/`#232` hit the 300 s compiler cap on `docsText`
--- alone, while `printDocs` in the one-shot mode streams and does not build it).
+-- append. The frontend's own sources are ~40 MB of C, so the old right fold is a
+-- quadratic share of the `build` path's backend (the one-shot mode streams through
+-- `printDocs` and does not build this string; the `WIZ_TIME=1` split measures the
+-- backend's share — `=selfhost#217`/#218/#232 compile through `build`).
 def docsLen : List Doc → Nat
   | .nil => 0
   | .cons _ rest => Nat.succ (docsLen rest)
