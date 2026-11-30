@@ -2146,7 +2146,9 @@ def selfhostChecker : IO (Except String System.FilePath) := do
   -- the absolute `lib/` of this checkout: the checker runs from `/tmp`, so the library has
   -- to be named rather than found (the `preludeText` removal made this load-bearing)
   let cwd ← IO.currentDir
-  match ← buildSelfhostProgram "checker" (Selfhost.checkerSource src s!"{cwd}/lib") with
+  -- built as the **compiler** (the one program): the checker role is its `check --plain`, so
+  -- the two roles share one cache entry (the key is the program text) and one build
+  match ← buildSelfhostProgram "compiler" (Selfhost.compilerSource src s!"{cwd}/lib") with
   | .error e => return .error e
   | .ok (exe, _) =>
     reportEffectiveValue "checker" "build" exe.toString "-"
