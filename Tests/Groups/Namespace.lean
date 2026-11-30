@@ -153,6 +153,11 @@ def mathMod : String :=
 def openAcrossModules : String :=
   "import Math\nopen M\ndef use : Unit := double ()\n#check use\n"
 
+/-- A legacy-kept name's subtree is kept too: `A` (a `bare` row) stands for the old
+world's `A.f`, which is how a generated or dotted child is written at every use. -/
+def legacyChildMod : String :=
+  "def A : Unit := ()\ndef A.f : Unit := ()\n"
+
 /-- The CLI runs modules with `modulePrefix`, so a namespace declared inside module `Math`
 is `Math.M`; the frontend case above runs with `modulePrefix := false`, where it is `M`. -/
 def openAcrossModulesCli : String :=
@@ -247,6 +252,15 @@ def namespaceGroup : Group where
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["M.f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
+    { name := "(13t) a legacy-kept prefix keeps its children absolute", run := fun _ => do
+        let loader : Name → Option String := fun m => if m == "M" then some legacyChildMod else none
+        let st : CommandState ZeroOneMany := { loader, modulePrefix := true, legacy := fun m n => m == "M" && n == "A" }
+        let src := "import M\n#check A.f\n"
+        let s := runFrontend (R := ZeroOneMany) src st
+        let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
+        unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+        check (((s.messages.filter (·.severity == .info)).toList.map (·.text)).any (fun t => t.startsWith "A.f : "))
+          s!"A.f must stay absolute; info: {(s.messages.filter (·.severity == .info)).toList.map (·.text)}" },
     { name := "(13t) a module opens itself: an unqualified recursive reference in its own body", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some recursiveMod else none
         let st : CommandState ZeroOneMany := { loader, modulePrefix := true }
