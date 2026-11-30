@@ -10,8 +10,10 @@ imports dropped: they are concatenated) — including the parser tables
 (`selfhost/Tables.wiz`, a checked-in file generated from the Lean parser's tables by
 `scripts/GenSelfhostTables.lean`) and the driver (`selfhost/Cli.wiz`, stage 21 D2-D7:
 subcommands, module roots, `-o`, a cache, positioned diagnostics, exit codes) — and a
-`main` (`selfhost/Main.wiz`, `selfhost/Check.wiz`). The tests (`Tests/Elab.lean`) and
-grail (`Grail/Selfhost.lean`) both build them from here.
+`main` (`selfhost/Main.wiz`). It is **one program**: the checker role is its
+`check --plain` (the output the retired `selfhost/Check.wiz` printed), so there is one
+source list, one build and one binary (`checkerFiles`/`checkerSource` alias the compiler's).
+The tests (`Tests/Elab.lean`) and grail (`Grail/Selfhost.lean`) both build it from here.
 -/
 
 namespace Wiz.Selfhost
