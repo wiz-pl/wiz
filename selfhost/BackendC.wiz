@@ -253,7 +253,7 @@ def cirDefined (es : List Erased) : List String → List String
 -- The program's C: the runtime (RC), the foreign wrappers the program names, the lifted
 -- functions, and a `main` that runs the Wiz `main` on the world and checks for leaks.
 def genProgramIR (header lib unbox : Bool) (gs : Globals) : List Doc := match gs with
-  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match header with
+  | .mk all _ _ ffi _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => match header with
     | .true => cirErr "--rc-ir: no --header in this slice (exports keep the old --rc emitter)"
     | .false => match lib with
       | .true => cirErr "--rc-ir: no --lib/--no-main in this slice (exports keep the old --rc emitter)"
