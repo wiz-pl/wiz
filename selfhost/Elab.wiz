@@ -1042,12 +1042,12 @@ def quoteCtor (gs : Globals) (es : ES) (cx : Cx) (n : String) : Option (Tm × ES
   match identHead gs es cx n with
   | .ok t _ es1 _ => .some (.mk t es1)
   | .err _ => .none
-partial def quoteSpine (gs : Globals) (es : ES) (cx : Cx) (sy : Val) (parent : String)
+partial def stxQuoteSpine (gs : Globals) (es : ES) (cx : Cx) (sy : Val) (parent : String)
     (xs : List Syntax) : TE := match xs with
   | .nil => match quoteCtor gs es cx "SyntaxF.nil" with
     | .some (.mk c es1) => .ok c sy es1
     | .none => .err "quotations need the Prelude"
-  | .cons x rest => match quoteSpine gs es cx sy parent rest with
+  | .cons x rest => match stxQuoteSpine gs es cx sy parent rest with
     | .ok tl _ es1 => match elabQuote gs es1 cx sy parent x with
       | .ok h _ es2 => match quoteCtor gs es2 cx "SyntaxF.cons" with
         | .some (.mk c es3) => .ok (.app (.app c h) tl) sy es3
@@ -1074,7 +1074,7 @@ partial def elabQuote (gs : Globals) (es : ES) (cx : Cx) (sy : Val) (parent : St
         | .none => .err "quotations need the Prelude"
       | .err m => .err m
     | .node k args => match stringLit gs es cx k with
-      | .ok sk _ es1 => match quoteSpine gs es1 cx sy k args with
+      | .ok sk _ es1 => match stxQuoteSpine gs es1 cx sy k args with
         | .ok sp _ es2 => match quoteCtor gs es2 cx "SyntaxF.node" with
           | .some (.mk c es3) => .ok (.app (.app c sk) sp) sy es3
           | .none => .err "quotations need the Prelude"
