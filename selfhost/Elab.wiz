@@ -2442,7 +2442,7 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
         -- the first split is on the structural column
         let k' := match top with
           | .true => match mc with
-            | .mk _ _ p _ _ _ _ _ _ _ => colIndex p cols 0 k
+            | .mk _ _ p _ _ _ _ _ _ _ _ => colIndex p cols 0 k
           | .false => k;
         splitCol gs mc es cx expected cols top ihLvls cls k'
 -- the index of the column at level `l` (else `dflt`)
@@ -2602,7 +2602,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
     | .mk T lvs args => match Globals.ind gs T with
       | .none => .err (String.append "not an inductive type: " T)
       | .some (.mk np lv0 I0 D0 _ ctors fixed fam0 _) => match mc with
-        | .mk _ params p n v R _ pts _ _ =>
+        | .mk _ params p n v R _ pts _ _ _ =>
           -- (U2) the family at the scrutinee's level instantiation: its description and
           -- index type have the declaration's level parameters substituted
           let lps : List String := match Scope.lookup (Globals.scope gs) T with
@@ -2757,7 +2757,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
           let ihLvls' := List.append ihLvls recsT;
           match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols cx6 0 recsT with
           | .mk wrapIH cx7 => match mc with
-            | .mk _ params p n _ _ _ pts ptsI _ =>
+            | .mk _ params p n _ _ _ pts ptsI _ _ =>
               let base := d0 + F + Rc;
               let cols' := List.append (takeL k cols) (List.append fcols (dropL (k + 1) cols));
               -- at the structural split, the method also runs for the hypotheses: a
