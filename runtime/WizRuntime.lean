@@ -44,13 +44,16 @@ def inlineHeader : String :=
   | _ => panic! "runtime/wiz_rt.h: the 'declarations for embedders' marker is missing"
 
 /-- The runtime, as it is pasted at the top of every generated C program: the header's
-representation part, then the seven area files in the old order. (Each `include_str` is
-parenthesized: unparenthesized, its argument runs to the end of the expression.) -/
+representation part, then the area files in the old order (`rt_ryu.inc` is the shared
+Ryu printer, before `rt_data.inc`'s `wiz_f64_show`; the selfhost runtime includes the
+same file). (Each `include_str` is parenthesized: unparenthesized, its argument runs to
+the end of the expression.) -/
 def runtime : String :=
   inlineHeader ++
     (include_str "rt_core.inc") ++
     (include_str "rt_num.inc") ++
     (include_str "rt_words.inc") ++
+    (include_str "rt_ryu.inc") ++
     (include_str "rt_data.inc") ++
     (include_str "rt_sys.inc") ++
     (include_str "rt_storage.inc") ++

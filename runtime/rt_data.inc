@@ -941,7 +941,9 @@ WIZ_API double wiz_f64_sub(double a, double b) { return a - b; }
 WIZ_API double wiz_f64_mul(double a, double b) { return a * b; }
 WIZ_API double wiz_f64_div(double a, double b) { return a / b; }
 WIZ_API int wiz_f64_lt(double a, double b) { return a < b; }
-#include "rt_ryu.inc"
+/* `wiz_f64_show` below uses the Ryu printer in `rt_ryu.inc`: the host runtime embeds
+   that file before this one (`runtime/WizRuntime.lean`), the selfhost `rt.c` includes
+   it. */
 
 WIZ_API const char *wiz_f64_show(double a) {
   static __thread char buf[40];
