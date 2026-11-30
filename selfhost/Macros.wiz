@@ -1564,6 +1564,73 @@ def Globals.userDeriver (gs : Globals) (f T : String) : Option (List Syntax) :=
               | .some tac => match runMacroTac gs tac with
                 | .ok cs => .some cs
                 | .err _ => .none
+-- (A17 / SH-2.1) a source `Syntax` as the **term** of its value: `SyntaxF`'s constructors
+-- applied to the fields (`elabQuote` builds the same shape for a quotation, but with the
+-- `✝` decoration a macro's *input* must not have). `ES.empty` is enough — the constructors
+-- and `stringLit`'s helpers are monomorphic, so no level metavariable is made.
+def emptyCxOf (gs : Globals) : Cx := Cx.mk empty (Globals.scope gs) .nil
+def syntaxCtor (gs : Globals) (n : String) : Option Tm :=
+  match identHead gs ES.empty (emptyCxOf gs) n with
+  | .ok t _ _ _ => .some t
+  | .err _ => .none
+mutual
+partial def syntaxSpineTm (gs : Globals) (xs : SyntaxF .false) : Option Tm :=
+  match xs with
+  | .nil => syntaxCtor gs "SyntaxF.nil"
+  | .cons x rest => match syntaxSpineTm gs rest with
+    | .some tl => match syntaxTm gs x with
+      | .some h => match syntaxCtor gs "SyntaxF.cons" with
+        | .some c => .some (.app (.app c h) tl)
+        | .none => .none
+      | .none => .none
+    | .none => .none
+def syntaxStr (gs : Globals) (v c : String) : Option Tm :=
+  match stringLit gs ES.empty (emptyCxOf gs) v with
+  | .ok sv _ _ => match syntaxCtor gs c with
+    | .some f => .some (.app f sv)
+    | .none => .none
+  | .err _ => .none
+partial def syntaxTm (gs : Globals) (s : Syntax) : Option Tm :=
+  match s with
+  | .missing => syntaxCtor gs "SyntaxF.missing"
+  | .atom v => syntaxStr gs v "SyntaxF.atom"
+  | .ident n => syntaxStr gs n "SyntaxF.ident"
+  | .node k args => match stringLit gs ES.empty (emptyCxOf gs) k with
+    | .ok sk _ _ => match syntaxSpineTm gs args with
+      | .some sp => match syntaxCtor gs "SyntaxF.node" with
+        | .some c => .some (.app (.app c sk) sp)
+        | .none => .none
+      | .none => .none
+    | .err _ => .none
+end
+
+-- (SH-2.1) a source-written macro, run the way `Globals.userDeriver` runs a deriver: the
+-- global's value applied to the *syntax value* and to the `Macro.run` continuation
+-- (`fun s => Tac.result (null [s])`, so the answer decodes as the one-element list
+-- `runMacroTac` returns), then the `Tac` decoded (`tacVal`) and interpreted
+-- (`runMacroTac`). `none` when it cannot run (no Prelude, no `Tac`, an unreadable global).
+def Globals.userMacro (gs : Globals) (f : String) (stx : Syntax) : Option Syntax :=
+  match Globals.valueOf gs f with
+  | .none => .none
+  | .some v => match syntaxTm gs stx with
+    | .none => .none
+    | .some arg => match ctorTagOf gs "Tac" "result" with
+      | .none => .none
+      | .some tag => match Globals.valueOf gs "Syntax.mkNode" with
+        | .none => .none
+        | .some mk => match stringLit gs ES.empty (emptyCxOf gs) "null" with
+          | .err _ => .none
+          | .ok nullTm _ _ =>
+            let payload := Tm.pair (.app (.app mk nullTm) (.var 0)) (Tm.pair Tm.star Tm.star);
+            let cont := Tm.lam (.con (Tm.pair (Tm.tag (tacTagK gs) tag) payload));
+            let tacTm := evalApp (evalApp v arg) cont;
+            match ctorsOf gs with
+            | .err _ => .none
+            | .ok c => match tacVal gs c (eval emptyEnv tacTm) with
+              | .some tac => match runMacroTac gs tac with
+                | .ok (.cons out _) => .some out
+                | _ => .none
+              | .none => .none
 def nthBool : List Bool → Nat → Bool
   | .nil, _ => .false
   | .cons b _, .zero => b
