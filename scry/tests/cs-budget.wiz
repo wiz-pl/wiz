@@ -111,4 +111,3 @@ def main : EIO Unit := do
   check "cs budget: a generous --max-nodes with --timeout 0 analyses the file"
     (Bool.and (Nat.beq big.code 0) (Bool.not (has big.out "scry/budget/")));
 
-main
