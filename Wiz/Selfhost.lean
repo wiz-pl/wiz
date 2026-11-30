@@ -317,12 +317,6 @@ def backendFiles : List String :=
 other; it defines `cats` and `tokens`. -/
 def tableFiles : List String := ["selfhost/Tables.wiz"]
 
-/-- The checker's entry point (`selfhost/Check.wiz`): `moduleMain cats tokens`. -/
-def checkEntryFiles : List String := ["selfhost/Check.wiz"]
-
-/-- The self-hosted checker's sources: the language, the tables and the entry point. -/
-def checkerFiles : List String := frontendFiles ++ tableFiles ++ checkEntryFiles
-
 /-- The driver (stage 21 D2-D7): the command line, as real Wiz source rather than
 generated strings. It comes last but one in `compilerFiles` (before `Main.wiz`), so
 `compilerSource` can put it after the parser tables (`cats`, `tokens`). -/
@@ -336,22 +330,24 @@ def compilerFiles : List String :=
   frontendFiles ++ backendFiles ++ ["selfhost/Runtime.wiz", "selfhost/BackendJs.wiz"]
     ++ tableFiles ++ driverFiles ++ mainFiles
 
+/-- The self-hosted toolchain is **one program** (`compilerFiles`): its `check --plain`
+prints exactly what the retired checker printed (`selfhost/Check.wiz`'s `moduleMain`), so
+there is no second source list, no second build and no second binary. The name stays as the
+tests' and scripts' way of asking for that role. -/
+def checkerFiles : List String := compilerFiles
+
 /-- The toolchain's identity, for the driver's cache key (source + toolchain): the
 version (`Wiz.Version.version`, one source for every tool) and the sources themselves.
 Any change to the selfhost sources makes the cache cold. -/
 def toolchainId (srcs : List String) : String :=
   s!"{hash (Wiz.version ++ "\n".intercalate srcs)}"
 
-/-- The self-hosted checker: reads `input.wiz` (and the modules it imports, with `-I`
-roots) and prints what the frontend makes of them. `srcs` is `checkerFiles`: the language,
-the tables and `selfhost/Check.wiz`'s `main`. -/
+/-- The checker role of the one program: `check --plain` prints what the frontend makes of
+`input.wiz` and its `-I` modules. `srcs` is `checkerFiles` (= `compilerFiles`); the library
+root is baked in because the binary is copied into `/tmp/wiz-selfhost-KEY/` before it runs
+(`Tests/Elab.lean` `buildSelfhostProgram`), so "beside the binary" cannot find `lib/`. -/
 def checkerSource (srcs : List String) (libRoot : String := "lib") : String :=
-  "import IO\nimport Std\n" ++
-    -- The library root, baked in at build time. The self-hosted checker is copied into
-    -- `/tmp/wiz-selfhost-KEY/` before it runs (Tests/Elab.lean `buildSelfhostProgram`), so
-    -- "beside the binary" cannot find `lib/`; the build knows where the checkout is.
-    "def defaultLibRoot : String := " ++ wizLit libRoot ++ "\n" ++
-    "\n".intercalate (srcs.map strip)
+  compilerSource srcs libRoot
 
 /-- The self-hosted compiler, with the driver (`selfhost/Cli.wiz`) and then the entry
 point (`selfhost/Main.wiz`) last: `--rc` (or `--rc-owned`, `--gc`) on its command line
