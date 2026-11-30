@@ -77,40 +77,11 @@ def globalTm (inline : Bool) (gs : Globals) (i : Nat) : Tm := match gs with
     | .mk n _ ty v iv _ _ => match inline with
       | .true => iv
       | .false => .const n .nil .nil v ty
--- the universe parameters a global declares (none at all before U1 for every definition)
 def globalTyOf (gs : Globals) (f : String) : Option Tm := match Scope.lookup (Globals.scope gs) f with
   | .none => .none
   | .some i => match gs with
     | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
       | .mk _ _ ty _ _ _ _ => .some ty
--- `export "c_name" f (: T)?` (stage 21o, as `command.export` in the Lean frontend)
-def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=
-  let cname := strValue (kid stx 1);
-  let f := identOf' (kid stx 2);
-  let err := fun (m : String) => (LinkR.mk (Option.some (String.append "error: " m)) gs : LinkR);
-  match globalTyOf gs f with
-  | .none => err (String.append "unknown declaration " f)
-  | .some ty =>
-    let tyOk : Option String := match kids (kid stx 3) with
-      | .cons _ (.cons tS _) => match inferType gs ES.empty (Cx.mk empty (Globals.scope gs) .nil) tS with
-        | .err m => .some m
-        | .ok T0 _ es => match zonk es 0 T0 with
-          | .none => .some "could not infer an implicit argument"
-          | .some T => match convTy empty (eval .nil ty) (eval .nil T) with
-            | .true => .none
-            | .false => .some (String.append (String.append (String.append f " has type ") (show .nil 0 ty))
-                (String.append ", not " (show .nil 0 T)))
-      | _ => .none;
-    match tyOk with
-    | .some m => err m
-    | .none => match isCIdent cname with
-      | .false => err (String.append cname " is not a C identifier")
-      | .true => match exportedAs cname (Globals.ffi gs) with
-        | .true => err (String.append cname " is exported already")
-        -- (the kinds of a function C calls: as a callback's, `callSig`)
-        | .false => match callSig (Globals.ffi gs) ty with
-          | .mk ks r io => LinkR.mk .none (Globals.addFFI gs (.exported (globalKeyOf gs f) cname ks r io))
-          | .bad => err "an exported function's arguments must be Nat, UInt64, Float64, String, Bool, a foreign pointer or a Wiz data type, and its result one of those (not a foreign pointer) or Unit, maybe in IO"
 -- (stage 21t) `attribute [implemented_by g] f` (`command.attrImplementedBy`): compiled
 -- code runs `g` wherever it would run `f`; the kernel keeps `f`'s definition. The Lean
 -- frontend's checks and messages; a native representation (`implemented_by mk get` on
@@ -1124,6 +1095,7 @@ def glueCmd (gs : Globals) (stx : Syntax) : Step :=
 
 end
 
+-- the universe parameters a global declares (none at all before U1 for every definition)
 def globalParams (gs : Globals) (i : Nat) : List String := match gs with
   | .mk all _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ bt _ => match Array.getD all (Array.size all - 1 - i) (.mk "?" .nil .star .star .star .nil .nil) with
     | .mk _ ps _ _ _ _ _ => ps
