@@ -445,19 +445,6 @@ def printAxiomsCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 2 with
 -- is a code too. The constructors' tags are read from the inductive declarations
 -- (`ctorTagOf`), not written down: a tag is the constructor's declaration position, and a
 -- table here would go stale silently if the Prelude grew a constructor.
-def conParts (v : Val) : Option (Nat × Val) := match whnf v with
-  | .vcon x => match whnf x with
-    | .vpair t fs => match whnf t with
-      | .vtag _ i => .some (i, fs)
-      | _ => .none
-    | _ => .none
-  | _ => .none
-def pairFst (v : Val) : Option Val := match whnf v with
-  | .vpair a _ => .some a
-  | _ => .none
-def pairSnd (v : Val) : Option Val := match whnf v with
-  | .vpair _ b => .some b
-  | _ => .none
 -- the Prelude constructors the decoder reads, by tag
 structure Ctors where
   stringMk : Nat
