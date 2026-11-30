@@ -2,7 +2,7 @@
 """The self-hosted toolchain's module lists, derived from `Wiz/Selfhost.lean`.
 
 `Wiz/Selfhost.lean` is the one source of truth: `frontendFiles`, `backendFiles`,
-`tableFiles`, `checkEntryFiles`, `driverFiles`, `mainFiles`, `checkerFiles` and
+`tableFiles`, `driverFiles`, `mainFiles`, `checkerFiles` (now the compiler's list) and
 `compilerFiles`.  The bench harnesses used to keep hand copies of the checker's list
 (one even said "must match `Selfhost.checkerFiles`" and had already drifted in order),
 which is the manual-table defect: a new module had to be added in three places.
@@ -96,6 +96,38 @@ def lists(lean: Path = LEAN) -> dict:
             raise ValueError("cannot resolve: " + ", ".join(n for n, _ in rest))
         pending = rest
     return env
+
+
+def source(name: str, lib_root: str = "", wiz_version: str = "bench",
+           toolchain_id: str = "bench", lean: Path = LEAN) -> str:
+    """The program `Selfhost.compilerSource` writes: the preamble it injects, then `name`.
+
+    The benches build the self-hosted program themselves (with the `wiz` under test), and
+    used to concatenate the modules with a hand copy of the preamble — which went stale
+    when `defaultLibRoot`/`wizVersion`/`toolchainId` were added, so the program did not
+    build. The values are the bench's own (`bench` as the version and toolchain id); only
+    the *names* are load-bearing, and they are checked against `compilerSource` here.
+    """
+    env = lists(lean)
+    if name not in env:
+        raise KeyError(f"{name!r} is not a List String in {lean}")
+    text = (lean.read_text(encoding="utf-8"))
+    body = text[text.index("def compilerSource"):]
+    for injected in ("defaultLibRoot", "wizVersion", "toolchainId"):
+        if f'"def {injected} :' not in body:
+            raise ValueError(
+                f"`compilerSource` does not inject `{injected}` any more; "
+                "update selfhost_files.source() with it")
+    parts = []
+    for path in env[name]:
+        with open(lean.parent.parent / path, encoding="utf-8") as f:
+            parts.append("\n".join(l for l in f.read().split("\n")
+                                   if not l.startswith("import")))
+    return ("import IO\nimport Std\nimport Sys\n"
+            f'def defaultLibRoot : String := "{lib_root}"\n'
+            f'def wizVersion : String := "{wiz_version}"\n'
+            f'def toolchainId : String := "{toolchain_id}"\n'
+            + "\n".join(parts))
 
 
 def files(name: str, lean: Path = LEAN) -> list:

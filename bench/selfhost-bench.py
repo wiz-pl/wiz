@@ -81,9 +81,10 @@ REJECTED = [
     ("examples/std.wiz", "unknown identifier Str.append"),
 ]
 
-# `Selfhost.checkerSource` in Wiz/Selfhost.lean concatenates `Selfhost.checkerFiles`
-# (frontendFiles ++ tableFiles ++ checkEntryFiles), in order.  Read it from there: the
-# hand copy that used to live here said "must match" and had already drifted in order.
+# `Selfhost.checkerFiles` (the one program: it is `compilerFiles` — the checker role is
+# its `check --plain`) is the list `Selfhost.checkerSource` concatenates, in order.  Read it
+# from there: the hand copy that used to live here said "must match" and had already
+# drifted in order.
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import selfhost_files
 
