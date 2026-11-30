@@ -1804,7 +1804,15 @@ def inferLams (gs : Globals) (es : ES) (cx : Cx) (ds : List Bool) (qs : List Q) 
 def inferType (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) : TE := match inferT gs es cx s .none with
   | .ok t ty es' => match whnf (force es' ty) with
     | .vsort _ => .ok t ty es'
-    | _ => .err (String.append "not a type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) t))
+    -- the type is an unsolved metavariable (a neutral `mvar`, possibly over-applied): the
+    -- host's `checkType` unifies it with a fresh sort (`unifyAt ctx stx (.sort u) ty`), so a
+    -- type whose sort is only known later is accepted here and solved by `resolveAll`
+    | _ => match headMeta es' ty with
+      | .true => match newLvl es' with
+        | .mk l es2 => match unify es2 cx ty (.vsort l) with
+          | .some es3 => .ok t ty es3
+          | .none => .err (String.append "not a type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) t))
+      | .false => .err (String.append "not a type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) t))
   | e => e
 -- `(x y : A) → B`
 def depPis (gs : Globals) (es : ES) (cx : Cx) (d : Bool) (q : Q) (xs : List String) (aStx body : Syntax) : TE := match xs with
