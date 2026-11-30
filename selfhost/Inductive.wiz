@@ -1903,10 +1903,6 @@ partial def hasUnsolvTm (es : ES) (t : Tm) : Bool := match t with
   | .axiomC n _ => match metaId n with
     | .some i => match ES.get es i with
       | .mk _ .none _ _ => .true
-      -- a *solved* meta may be solved to another unsolved one (`?m1 := ?m0`), and then
-      -- the value does mention a hole: follow the solution, or `unifyLater` commits a
-      -- failure the elaboration could still decide (the host's `noteMeta` postpones it)
-      | .mk _ (.some sol) _ _ => Bool.or (hasUnsolvTm es sol) (anyKid (hasUnsolvTm es) (tmKidsI t))
       | _ => anyKid (hasUnsolvTm es) (tmKidsI t)
     | .none => anyKid (hasUnsolvTm es) (tmKidsI t)
   | t' => anyKid (hasUnsolvTm es) (tmKidsI t')
