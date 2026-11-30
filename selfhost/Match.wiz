@@ -722,10 +722,6 @@ def updsOf : List Syntax → List Upd
 def Globals.markStruct (gs : Globals) (T : String) : Globals := match Globals.ind gs T with
   | .some info => Globals.addInd gs (String.append "structure " T) info
   | .none => gs
--- a structure's fields (`none` if `T` isn't a structure)
-  | .none => match Globals.ind gs (String.append "structure " T) with
-    | .some info => structFieldsOf info
-    | .none => .none
 -- the observations of a coinductive type, in declaration order, with whether each is
 -- recursive (`T` itself): `(name, isRec)`
 def coindFieldsOf (info : IndInfo) : Option (List (String × Bool)) := match info with

@@ -915,7 +915,11 @@ def resolveName (g : Globals R) (x : Name) : Except String Name :=
     let kp := g.resolve (g.namespacePrefix ++ "." ++ x)
     if g.decls.contains kp then .ok kp else .ok k
   else
-    let found := ((if g.namespacePrefix.isEmpty then [] else [g.namespacePrefix ++ "." ++ x])
+    -- (13t) a module implicitly opens itself: inside `M`, the unqualified `x` is `M.x`
+    -- (the declaration a module's commands add carries its name; a recursive reference
+    -- must resolve while the declaration itself is being elaborated)
+    let found := ((if g.module.isEmpty then [] else [g.module ++ "." ++ x])
+      ++ (if g.namespacePrefix.isEmpty then [] else [g.namespacePrefix ++ "." ++ x])
       ++ [x] ++ g.opens.map (· ++ "." ++ x)).filterMap fun n =>
         let k := g.resolve n
         if g.decls.contains k && (g.privateTo? k).isNone then some k else none
