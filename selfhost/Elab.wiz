@@ -1011,14 +1011,19 @@ def projTGo (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) : List Stri
     | _ => .err (String.append "no field " f)
 def projT (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) : HE :=
   projTGo gs es cx bt bty (splitDots f)
--- a numeral `n`: `Nat.succ` applied `n` times to `Nat.zero` (stage 18f; there are no
--- number literals in the kernel)
+-- a numeral `n`: an exact kernel literal when the type has a `builtin nat` registration
+-- (`natLitTm`), else `Nat.succ` applied `n` times to `Nat.zero` (the unary encoding)
 def numeral (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE := match natBOf gs es cx with
   -- (E-K) a literal: exact, and the registered operations compute on it natively
   -- (`natLitTm`/`natRegistered` in `Kernel.wiz`). The kernel carries the registration in the
   -- term (`NatB`), so no table is threaded into it.
   | .some nb => .ok (natLitTm nb n) (natTyOf nb) es
-  | .none => numeralUnary gs es cx n
+  -- a numeral at an unregistered `nat` is unary: a 2^63 `succ` chain is not a term anyone
+  -- can hold, so it is refused with the encoding as the reason. The registered path above
+  -- is an exact kernel literal (`natLitTm`), arbitrary precision, and has no such bound.
+  | .none => match Nat.lt 9223372036854775807 n with
+    | .true => .err "the numeral is too large for the unary encoding (no `builtin nat` is registered)"
+    | .false => numeralUnary gs es cx n
 def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE :=
   -- (the registration's *names*, when there is one: `builtin nat.zero := Zero` must work; the
   -- canonical names are the last resort for a module that registers nothing)
@@ -1591,10 +1596,7 @@ def inferT1Kinds : StrMap InferEntry :=
             | .ok t _ es2 => .some (.ok t (force es2 T) es2)
             | e => .some e),
     ("term.paren", fun gs es cx s sp => .some (inferT gs es cx (kid s 1) (spKid sp 1))),
-    ("term.num",
-        fun gs es cx s _ => match numTooBig s with
-          | .true => .some (.err "the numeral does not fit in 63 bits (numbers are 63-bit words here)")
-          | .false => .some (numeral gs es cx (numValue s))),
+    ("term.num", fun gs es cx s _ => .some (numeral gs es cx (numValue s))),
     ("term.str", fun gs es cx s _ => .some (stringLit gs es cx (strValue s))),
     ("term.unitVal", fun _ es _ _ _ => .some (.ok .star (.vunit (ln 1)) es)),
     ("term.type",
