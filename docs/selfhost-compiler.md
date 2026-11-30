@@ -190,3 +190,19 @@ lake test -- '=selfhost-libdiff'  # the library sweep (writes .lake/libdiff/)
 FILE` for a focused run or a comparison against a recorded baseline
 (`Tests/Groups/SelfhostLibDiff.lean`). A toolchain problem is reported as a skip, the
 way the selfhost group skips (`Tests/Groups/SelfhostLibDiff.lean`).
+
+### Where the compile time goes
+
+A slow compile is attributed before it is guessed at. With `WIZ_TIME` non-empty the
+compiler prints one stderr line per phase of `build`:
+
+    wiz-time elaborate 812
+    wiz-time backend 1804
+    wiz-time write 96
+
+`elaborate` is `runGraph` (load the modules, check them, run the frontend), `backend` is
+`cOf` (erasure and the C emission), `write` is the output and cache writes. Without the
+variable nothing is printed and nothing is timed, so a measured build is the same build.
+The phase lines come from the driver's own clock and environment externs
+(`selfhost/Cli.wiz`, `timeOn`/`nowMs`/`phase`), and their sum is the compile time the
+harness reports — compare against it before trusting a split.
