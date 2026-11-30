@@ -784,6 +784,7 @@ NATIVE(memo, 2, return mkthunk_val(a[1]);)
 #define WIZ_TAG_STR T_STR
 #define WIZ_TAG_ARRAY T_ARR
 #define WIZ_TAG_MAP T_MAP
+#define WIZ_TAG_BYTES T_BYTES
 #define WIZ_API static
 #define WIZ_RC(h) ((h)->rc)
 static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
@@ -799,6 +800,11 @@ static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
   o = rt_alloc(bytes);
   ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
   return o;
+}
+static void *wiz_xmalloc(size_t n) {
+  void *p = malloc(n);
+  if (!p) die("out of memory");
+  return p;
 }
 static void *wiz_xrealloc(void *p, size_t n) {
   void *q = realloc(p, n);
@@ -846,78 +852,36 @@ NATIVE(StrMap_46_size, 2, return BOX(wiz_map_size(a[1]));)
 typedef struct { VHdr h; size_t len, cap; unsigned char *data; } wiz_bytes;
 _Static_assert(sizeof(wiz_bytes) == 40 && offsetof(wiz_bytes, len) == 16 && offsetof(wiz_bytes, data) == 32,
                "wiz_bytes != runtime/wiz_rt.h");
-static wiz_bytes *bytesNew(size_t cap) {
-  wiz_bytes *b = (wiz_bytes *)MALLOC_OBJ(sizeof(wiz_bytes));
-  b->h.rc = 1; b->h.tag = T_BYTES; b->h.size = 0;
-  b->len = 0; b->cap = cap;
-  b->data = cap ? (unsigned char *)MALLOC_BUF(cap) : NULL;
-  if (cap && !b->data) die("out of memory");
-  return b;
-}
-static void bytesGrow(wiz_bytes *b, size_t need) {
-  size_t cap = b->cap ? b->cap : 8;
-  while (cap < need) cap *= 2;
-  b->data = (unsigned char *)realloc(b->data, cap);
-  if (!b->data) die("out of memory");
-  b->cap = cap;
-}
-/* a copy of `b` with room for `need` bytes (its length is kept) */
-static wiz_bytes *bytesCopyOf(wiz_bytes *b, size_t need) {
-  wiz_bytes *c = bytesNew(need);
-  c->len = b->len;
-  if (b->len) memcpy(c->data, b->data, b->len);
-  return c;
-}
-/* the buffer `v` (owned) to write in, with room for `need` bytes: itself if unique,
-   else a copy (`v` released). Under the collector there is no reference count, so a
-   shared buffer cannot be told from a unique one and it is always copied: `Bytes` is
-   functional, and in-place update of a shared buffer would be observably different
-   (the reference-counted compiler updates in place only when unique, as the host). */
-static wiz_bytes *bytesMut(V v, size_t need) {
-  wiz_bytes *b = (wiz_bytes *)v;
-  if (RC(b) == 1) return b;
-  wiz_bytes *c = bytesCopyOf(b, need);
-  dec(v);
-  return c;
-}
-/* a buffer argument the native is done with (nothing to do under the collector) */
-static inline void bdrop(V v) {
-  dec(v);
-}
+/* `Bytes` is the shared `rt_bytes.inc` (the host's `wiz_bytes_*`; the struct is the
+   same, asserted above). The natives unpack arguments; `toString` builds a Wiz
+   `String` directly (the host's `wiz_bytes_to_string` returns a C string for its
+   FFI). */
+#include "../runtime/rt_bytes.inc"
+
+static inline void bdrop(V v) { dec(v); }
 /* `n` bytes at `p` as a new buffer (a `c_struct` field by value) */
 static V rt_bytes_new(const void *p, size_t n) {
-  wiz_bytes *b = bytesNew(n);
-  b->len = n;
-  if (n) { if (p) memcpy(b->data, p, n); else memset(b->data, 0, n); }
+  wiz_bytes *b = (wiz_bytes *)wiz_bytes_empty();
+  if (n) {
+    b->data = (unsigned char *)malloc(n);
+    if (!b->data) die("out of memory");
+    if (p) memcpy(b->data, p, n); else memset(b->data, 0, n);
+  }
+  b->len = n; b->cap = n;
   return (V)b;
 }
-V get_Bytes_46_empty(void) { return (V)bytesNew(0); }
-NATIVE(Bytes_46_push, 2,
-  wiz_bytes *b = bytesMut(a[0], ((wiz_bytes *)a[0])->len + 1);
-  if (b->len == b->cap) bytesGrow(b, b->len + 1);
-  b->data[b->len++] = (unsigned char)UNBOX(a[1]);
-  return (V)b;)
-NATIVE(Bytes_46_size, 1, V r = BOX(((wiz_bytes *)a[0])->len); bdrop(a[0]); return r;)
-NATIVE(Bytes_46_get, 2,
-  wiz_bytes *b = (wiz_bytes *)a[0];
-  uintptr_t i = UNBOX(a[1]);
-  V r = BOX(i < b->len ? b->data[i] : 0);
-  bdrop(a[0]);
-  return r;)
-/* the bytes of a string, through a C string: it stops at a NUL byte (as
-   `wiz_bytes_of_string`) */
+V get_Bytes_46_empty(void) { return wiz_bytes_empty(); }
+NATIVE(Bytes_46_push, 2, return wiz_bytes_push(a[0], UNBOX(a[1]));)
+NATIVE(Bytes_46_size, 1, return BOX(wiz_bytes_size(a[0]));)
+NATIVE(Bytes_46_get, 2, return BOX(wiz_bytes_get(a[0], UNBOX(a[1])));)
 NATIVE(Bytes_46_ofString, 1,
   char *s = cstr(a[0]);
-  wiz_bytes *b = bytesNew(0);
-  for (char *p = s; *p; p++) {
-    if (b->len == b->cap) bytesGrow(b, b->len + 1);
-    b->data[b->len++] = (unsigned char)*p;
-  }
-  FREE_BUF(s);
+  V r = wiz_bytes_of_string(s);
+  free(s);
   bdrop(a[0]);
-  return (V)b;)
+  return r;)
 /* the bytes as a string, through a C string: it stops at a NUL byte, and UTF-8 is
-   decoded as `rt_out_str` does (as `wiz_bytes_to_string`) */
+   decoded as `rt_out_str` does (the host's conversion is the same rule) */
 NATIVE(Bytes_46_toString, 1,
   wiz_bytes *b = (wiz_bytes *)a[0];
   size_t n = 0;
@@ -925,30 +889,9 @@ NATIVE(Bytes_46_toString, 1,
   V r = wstr(b->data ? (const char *)b->data : "", n);
   bdrop(a[0]);
   return r;)
-NATIVE(Bytes_46_slice, 3,
-  wiz_bytes *b = (wiz_bytes *)a[0];
-  size_t s = UNBOX(a[1]) < b->len ? UNBOX(a[1]) : b->len;
-  size_t n = UNBOX(a[2]) < b->len - s ? UNBOX(a[2]) : b->len - s;
-  wiz_bytes *r = bytesNew(n);
-  r->len = n;
-  if (n) memcpy(r->data, b->data + s, n);
-  bdrop(a[0]);
-  return (V)r;)
-NATIVE(Bytes_46_append, 2,
-  wiz_bytes *y = (wiz_bytes *)a[1];
-  if (y->len == 0) { bdrop(a[1]); return a[0]; }
-  wiz_bytes *b = bytesMut(a[0], ((wiz_bytes *)a[0])->len + y->len);
-  if (b->len + y->len > b->cap) bytesGrow(b, b->len + y->len);
-  memcpy(b->data + b->len, y->data, y->len);
-  b->len += y->len;
-  bdrop(a[1]);
-  return (V)b;)
-NATIVE(Bytes_46_eq, 2,
-  wiz_bytes *x = (wiz_bytes *)a[0], *y = (wiz_bytes *)a[1];
-  int e = x->len == y->len && (x->len == 0 || memcmp(x->data, y->data, x->len) == 0);
-  V r = boolv(e);
-  bdrop(a[0]); bdrop(a[1]);
-  return r;)
+NATIVE(Bytes_46_slice, 3, return wiz_bytes_slice(a[0], UNBOX(a[1]), UNBOX(a[2]));)
+NATIVE(Bytes_46_append, 2, return wiz_bytes_append(a[0], a[1]);)
+NATIVE(Bytes_46_eq, 2, return boolv(wiz_bytes_eq(a[0], a[1]));)
 
 /* ---- freeing: a worklist, not recursion (a list a million long is no deeper) ---- */
 

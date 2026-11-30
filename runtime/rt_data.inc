@@ -130,41 +130,8 @@ WIZ_API wiz_val wiz_out_ptr(void *p, void (*fin)(void *)) {
   return (wiz_val)e;
 }
 
-/* byte buffers: functional, but updated in place when unique (Perceus) */
-WIZ_API wiz_val wiz_bytes_empty(void) {
-  wiz_bytes *b = (wiz_bytes *)wiz_alloc(sizeof(wiz_bytes), WIZ_TAG_BYTES, 0);
-  b->len = 0; b->cap = 0; b->data = NULL;
-  return (wiz_val)b;
-}
-static wiz_val wiz_bytes_unique(wiz_val v) {
-  wiz_bytes *b = (wiz_bytes *)v;
-  if (WIZ_RC(&b->h) == 1) return v;
-  wiz_bytes *c = (wiz_bytes *)wiz_bytes_empty();
-  c->len = c->cap = b->len;
-  c->data = (unsigned char *)malloc(b->len ? b->len : 1);
-  memcpy(c->data, b->data, b->len);
-  wiz_dec(v);
-  return (wiz_val)c;
-}
-WIZ_API wiz_val wiz_bytes_push(wiz_val v, uint64_t x) {
-  v = wiz_bytes_unique(v);
-  wiz_bytes *b = (wiz_bytes *)v;
-  if (b->len == b->cap) { b->cap = b->cap ? 2 * b->cap : 8; b->data = (unsigned char *)realloc(b->data, b->cap); }
-  b->data[b->len++] = (unsigned char)x;
-  return v;
-}
-WIZ_API uint64_t wiz_bytes_size(wiz_val v) { uint64_t n = ((wiz_bytes *)v)->len; wiz_dec(v); return n; }
-WIZ_API uint64_t wiz_bytes_get(wiz_val v, uint64_t i) {
-  wiz_bytes *b = (wiz_bytes *)v;
-  uint64_t r = i < b->len ? b->data[i] : 0;
-  wiz_dec(v);
-  return r;
-}
-WIZ_API wiz_val wiz_bytes_of_string(const char *s) {
-  wiz_val v = wiz_bytes_empty();
-  for (const char *p = s; *p; p++) v = wiz_bytes_push(v, (unsigned char)*p);
-  return v;
-}
+/* the byte buffers are in `rt_bytes.inc` (embedded before this file); `wiz_scratch`
+   and `wiz_bytes_to_string` below are the C-ABI view, kept here. */
 static __thread char *wiz_scratch = NULL;
 WIZ_API const char *wiz_bytes_to_string(wiz_val v) {
   wiz_bytes *b = (wiz_bytes *)v;
