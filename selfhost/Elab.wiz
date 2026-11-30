@@ -1251,9 +1251,10 @@ def inferTransp (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT
 -- `ind` and `scofix` are in the Lean table but not implemented here: they are left out
 -- of this list (a source that writes one gets "unknown identifier", not a half-checked
 -- term; the gap is stated in `docs/stages/21-bootstrap.md` 21as).
-def builtinNames3 : List String := .cons "Desc" (.cons "Desc.ret" (.cons "Desc.arg"
-  (.cons "Desc.rec" (.cons "Desc.hrec" (.cons "μ" (.cons "ν" (.cons "out"
-  (.cons "coit" (.cons "cocon" .nil)))))))))
+-- (the list is `selfhost/DescNames.wiz`, generated from the host's `builtinNames`: a name
+-- added to the host's table cannot silently disappear here; the unimplemented ones are a
+-- stated exclusion in `Wiz/Selfhost.lean`)
+def builtinNames3 : List String := surfaceBuiltinNames
 def builtinName : List String → String → Bool
   | .nil, _ => .false
   | .cons x xs, n => match strEq x n with
