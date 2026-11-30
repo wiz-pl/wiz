@@ -779,7 +779,11 @@ NATIVE(memo, 2, return mkthunk_val(a[1]);)
 #define wiz_val V
 #define wiz_hdr VHdr
 #define wiz_str Str
+#define wiz_array Arr
+#define wiz_map Map
 #define WIZ_TAG_STR T_STR
+#define WIZ_TAG_ARRAY T_ARR
+#define WIZ_TAG_MAP T_MAP
 #define WIZ_API static
 #define WIZ_RC(h) ((h)->rc)
 static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
@@ -804,6 +808,8 @@ static void *wiz_xrealloc(void *p, size_t n) {
 static inline void wiz_inc(V v) { inc(v); }
 static inline void wiz_dec(V v) { dec(v); }
 #include "../runtime/rt_str.inc"
+#include "../runtime/rt_array.inc"
+#include "../runtime/rt_map.inc"
 
 /* the `Str` constructor from a C string, now the shared one (`wiz_str_of_cstr`) */
 static V mkstr(const char *s) { return wiz_str_of_cstr(s); }
@@ -813,113 +819,21 @@ NATIVE(Str_46_ofString, 1, char *s = cstr(a[0]); dec(a[0]); V r = mkstr(s); free
 /* `Str.empty`/`Str.append` are the shared `rt_str.inc` definitions above. */
 
 
-/* Arrays under reference counting: updated in place when unique, else copied (as in
-   Lean). Baker's versions point from old to new, so an array stored in its own
-   successor would be a cycle; and the count already tells when an update can be in
-   place. */
-typedef struct Arr Arr;
-static Arr *arrNew(size_t cap) {
-  Arr *r = (Arr *)rt_alloc(sizeof(Arr));
-  r->h.rc = 1; r->h.tag = T_ARR; r->h.size = 0;
-  r->len = 0; r->cap = cap;
-  r->data = cap ? (V *)malloc(cap * sizeof(V)) : NULL;
-  if (cap && !r->data) die("out of memory");
-  return r;
-}
-/* an array to update: `v` itself if unique, else a copy (and `v` released) */
-static Arr *arrMut(V v, size_t extra) {
-  Arr *a = (Arr *)v;
-  if (RC(a) == 1) return a;
-  Arr *r = arrNew(a->len + extra);
-  memcpy(r->data, a->data, a->len * sizeof(V));
-  r->len = a->len;
-  for (size_t i = 0; i < r->len; i++) inc(r->data[i]);
-  dec(v);
-  return r;
-}
-NATIVE(Array_46_empty, 1, return (V)arrNew(0);)
-NATIVE(Array_46_size, 2, V n = BOX(((Arr *)a[1])->len); dec(a[1]); return n;)
-NATIVE(Array_46_getD, 4,
-  Arr *r = (Arr *)a[1]; uintptr_t i = UNBOX(a[2]);
-  if (i < r->len) { V x = r->data[i]; inc(x); dec(a[1]); dec(a[3]); return x; }
-  dec(a[1]); return a[3];)
-NATIVE(Array_46_push, 3,
-  Arr *r = arrMut(a[1], 1);
-  if (r->len == r->cap) {
-    size_t cap = r->cap ? 2 * r->cap : 8;
-    r->data = (V *)realloc(r->data, cap * sizeof(V));
-    if (!r->data) die("out of memory");
-    r->cap = cap;
-  }
-  r->data[r->len++] = a[2];
-  return (V)r;)
-NATIVE(Array_46_set, 4,
-  uintptr_t i = UNBOX(a[2]);
-  if (i >= ((Arr *)a[1])->len) { dec(a[3]); return a[1]; }
-  Arr *r = arrMut(a[1], 0);
-  dec(r->data[i]);
-  r->data[i] = a[3];
-  return (V)r;)
+/* `Array` is the shared `rt_array.inc` (the host's `wiz_array_*`; the shim maps
+   `wiz_array` onto this runtime's `Arr`, the same layout). The natives only unpack
+   the arguments: the shared operations already follow the same ownership rules. */
+NATIVE(Array_46_empty, 1, return wiz_array_empty();)
+NATIVE(Array_46_size, 2, return BOX(wiz_array_size(a[1]));)
+NATIVE(Array_46_getD, 4, return wiz_array_get(a[1], UNBOX(a[2]), a[3]);)
+NATIVE(Array_46_push, 3, return wiz_array_push(a[1], a[2]);)
+NATIVE(Array_46_set, 4, return wiz_array_set(a[1], UNBOX(a[2]), a[3]);)
 
-/* StrMap under reference counting: `wiz_map` as in `runtime/wiz.c` (open addressing,
-   updated in place when unique, else copied) */
-static uint64_t strhash(Str *t) {
-  uint64_t h = 1469598103934665603ULL;
-  for (size_t i = 0; i < t->len; i++) { h ^= (unsigned char)t->data[i]; h *= 1099511628211ULL; }
-  return h;
-}
-static int strsame(Str *x, Str *y) { return x->len == y->len && memcmp(x->data, y->data, x->len) == 0; }
-static Map *mapNew(size_t cap) {
-  Map *m = (Map *)rt_alloc(sizeof(Map));
-  m->h.rc = 1; m->h.tag = T_MAP; m->h.size = 0;
-  m->count = 0; m->cap = cap;
-  m->keys = (V *)calloc(cap, sizeof(V));
-  m->vals = (V *)calloc(cap, sizeof(V));
-  if (!m->keys || !m->vals) die("out of memory");
-  return m;
-}
-static void mapPut(Map *m, V k, V x) {
-  size_t i = strhash((Str *)k) & (m->cap - 1);
-  while (m->keys[i] && !strsame((Str *)m->keys[i], (Str *)k)) i = (i + 1) & (m->cap - 1);
-  if (m->keys[i]) { dec(m->keys[i]); dec(m->vals[i]); } else m->count++;
-  m->keys[i] = k; m->vals[i] = x;
-}
-static Map *mapUnique(V v) {
-  Map *m = (Map *)v;
-  if (RC(m) == 1) return m;
-  Map *c = mapNew(m->cap);
-  c->count = m->count;
-  for (size_t i = 0; i < m->cap; i++)
-    if (m->keys[i]) { c->keys[i] = m->keys[i]; c->vals[i] = m->vals[i]; inc(m->keys[i]); inc(m->vals[i]); }
-  dec(v);
-  return c;
-}
-NATIVE(StrMap_46_empty, 1, return (V)mapNew(8);)
-NATIVE(StrMap_46_insert, 4,
-  Map *m = mapUnique(a[1]);
-  if (2 * (m->count + 1) > m->cap) {
-    size_t oc = m->cap;
-    V *ok = m->keys, *ov = m->vals;
-    m->cap *= 2; m->count = 0;
-    m->keys = (V *)calloc(m->cap, sizeof(V));
-    m->vals = (V *)calloc(m->cap, sizeof(V));
-    if (!m->keys || !m->vals) die("out of memory");
-    for (size_t i = 0; i < oc; i++) if (ok[i]) mapPut(m, ok[i], ov[i]);
-    free(ok); free(ov);
-  }
-  mapPut(m, a[2], a[3]);
-  return (V)m;)
-NATIVE(StrMap_46_findD, 4,
-  Map *m = (Map *)a[1];
-  size_t i = strhash((Str *)a[2]) & (m->cap - 1);
-  V r = a[3];
-  while (m->keys[i]) {
-    if (strsame((Str *)m->keys[i], (Str *)a[2])) { r = m->vals[i]; inc(r); dec(a[3]); break; }
-    i = (i + 1) & (m->cap - 1);
-  }
-  dec(a[1]); dec(a[2]);
-  return r;)
-NATIVE(StrMap_46_size, 2, V n = BOX(((Map *)a[1])->count); dec(a[1]); return n;)
+/* `StrMap` is the shared `rt_map.inc` (the host's `wiz_map_*`; the shim maps
+   `wiz_map` onto this runtime's `Map`, the same layout and the same algorithm). */
+NATIVE(StrMap_46_empty, 1, return wiz_map_empty();)
+NATIVE(StrMap_46_insert, 4, return wiz_map_insert(a[1], a[2], a[3]);)
+NATIVE(StrMap_46_findD, 4, return wiz_map_find(a[1], a[2], a[3]);)
+NATIVE(StrMap_46_size, 2, return BOX(wiz_map_size(a[1]));)
 
 /* ---- byte buffers (`Bytes`, C11) ----
    `wiz_bytes` as `runtime/wiz_rt.h`: functional, but under reference counting `push`
