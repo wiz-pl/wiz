@@ -130,7 +130,7 @@ def source(name: str, lib_root: str = "", wiz_version: str = "bench",
             + "\n".join(parts))
 
 
-_DECL = re.compile(r"(?m)^(?:partial )?(?:inductive |structure )?def ([A-Za-z_][A-Za-z0-9_']*)")
+_DECL = re.compile(r"(?m)^(?:partial )?(?:inductive |structure )?def ([A-Za-z_][A-Za-z0-9_'.]*)")
 
 
 def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
