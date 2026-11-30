@@ -1628,10 +1628,10 @@ partial def syntaxTm (gs : Globals) (s : Syntax) : Option Tm :=
 end
 
 -- (SH-2.1) a source-written macro, run the way `Globals.userDeriver` runs a deriver: the
--- global's value applied to the *syntax value* and to the `Macro.run` continuation
--- (`fun s => Tac.result (null [s])`, so the answer decodes as the one-element list
--- `runMacroTac` returns), then the `Tac` decoded (`tacVal`) and interpreted
--- (`runMacroTac`). `none` when it cannot run (no Prelude, no `Tac`, an unreadable global).
+-- global's value applied to the *syntax value* and to the `Macro.run` continuation. A
+-- term macro's continuation receives **one** `Syntax`, and `runMacroTac`'s `.result` reads
+-- `kids`, so the continuation wraps it in a `null` node — built from the `SyntaxF`
+-- constructors (monomorphic, unlike `List.cons`, whose type parameter is implicit).
 def Globals.userMacro (gs : Globals) (f : String) (stx : Syntax) : Option Syntax :=
   match Globals.valueOf gs f with
   | .none => .none
@@ -1639,13 +1639,15 @@ def Globals.userMacro (gs : Globals) (f : String) (stx : Syntax) : Option Syntax
     | .none => .none
     | .some arg => match ctorTagOf gs "Tac" "result" with
       | .none => .none
-      | .some tag => match Globals.valueOf gs "Syntax.mkNode" with
-        | .none => .none
-        | .some mk => match stringLit gs ES.empty (emptyCxOf gs) "null" with
+      | .some tag => match syntaxCtor gs "SyntaxF.node", syntaxCtor gs "SyntaxF.cons",
+          syntaxCtor gs "SyntaxF.nil" with
+        | .some nodeC, .some consC, .some nilC =>
+          match stringLit gs ES.empty (emptyCxOf gs) "null" with
           | .err _ => .none
-          | .ok nullTm _ _ =>
-            let payload := Tm.pair (.app (.app mk nullTm) (.var 0)) (Tm.pair Tm.star Tm.star);
-            let cont := Tm.lam (.con (Tm.pair (Tm.tag (tacTagK gs) tag) payload));
+          | .ok kindTm _ _ =>
+            let spine := Tm.app (Tm.app consC (.var 0)) nilC;
+            let payload := Tm.pair (Tm.app (Tm.app nodeC kindTm) spine) (Tm.pair Tm.star Tm.star);
+            let cont := Tm.lam (Tm.con (Tm.pair (Tm.tag (tacTagK gs) tag) payload));
             let tacTm := evalApp (evalApp v arg) cont;
             match ctorsOf gs with
             | .err _ => .none
@@ -1654,6 +1656,8 @@ def Globals.userMacro (gs : Globals) (f : String) (stx : Syntax) : Option Syntax
                 | .ok (.cons out _) => .some out
                 | _ => .none
               | .none => .none
+        | _, _, _ => .none
+
 def nthBool : List Bool → Nat → Bool
   | .nil, _ => .false
   | .cons b _, .zero => b
