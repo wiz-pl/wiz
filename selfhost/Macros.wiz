@@ -595,6 +595,18 @@ def attrRegCmd (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Sy
     | .true => .mk cats tokens .nil .none
     | .false => .mk cats tokens .nil (.some ("unknown declaration " +++ f))
   | _ => .mk cats tokens .nil (.some "an attribute needs a name")
+-- (A17/SH-2.1) `attribute [macro K] f` is a **registration**: `f` is a Wiz function
+-- (`K`'s `Macro`) the expander runs when a node of kind `K` is met (`Note.fn`). It used to
+-- be checked and dropped (`attrRegCmd`), which is why the expander had hand rewrites for
+-- the kinds whose macro is a function (`term.listLit`, `term.ex`).
+def attrMacroCmd (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Syntax) : Tab0 :=
+  match kid stx 5 with
+  | .ident f => match declExists gs f with
+    | .true => match kid stx 3 with
+      | .ident k => .mk cats tokens (.cons (Note.fn k f) .nil) .none
+      | _ => .mk cats tokens .nil (.some "a macro attribute needs a syntax kind")
+    | .false => .mk cats tokens .nil (.some ("unknown declaration " +++ f))
+  | _ => .mk cats tokens .nil (.some "an attribute needs a name")
 -- (A23) `set_option o v` (`command.setOption` in `Elab/Command.lean`): the printing
 -- options the host has, plus `trace.elab`, with a boolean value. The option is the
 -- module's own in the host (`pp.notation` off, `pp.all` = `pp.notation` off); this
