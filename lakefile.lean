@@ -114,6 +114,10 @@ input_file wizRuntimeRyu where
   path := "runtime/rt_ryu.inc"
   text := true
 
+input_file wizRuntimeStr where
+  path := "runtime/rt_str.inc"
+  text := true
+
 input_file wizRuntimeData where
   path := "runtime/rt_data.inc"
   text := true
