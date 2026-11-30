@@ -66,9 +66,9 @@ def cirProj (i : Nat) (x : String) : String := match i with
 
 partial def cirEx (ar : List (String × Nat)) (e : IREx) : String := match e with
   | .erased => "BOX(0)"
-  -- (the runtime's Nat is a 63-bit word and its arithmetic wraps: a constant folded
-  -- from literals must wrap the same way, as the ETm printer's `natConst` does)
-  | .lit n => "BOX(" +++ Nat.toString (natWord n) +++ "UL)"
+  -- (the runtime's numbers are the host's: a scalar below 2^62, else the shared
+  -- big-number object; the folded constant is exact)
+  | .lit n => natLitC n
   | .ctor t as => match as with
     | .nil => "BOX(" +++ Nat.toString t +++ ")"
     | .cons _ _ => "mkobj(" +++ Nat.toString t +++ ", " +++ Nat.toString (lenL as) +++ ", " +++ cirArr as +++ ")"
