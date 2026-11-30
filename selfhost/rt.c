@@ -149,12 +149,26 @@ static void rt_cv_wait(rt_cond *c, rt_mutex *m) { pthread_cond_wait(c, m); }
    at exit under reference counting) */
 #ifdef WIZ_STATS
 static size_t rt_nalloc, rt_nreuse, rt_peak, rt_nobj, rt_nclo, rt_nfun, rt_nthunk, rt_nhyp, rt_nforced, rt_nfun0;
+/* live objects by kind at exit: a leak's total alone does not say what leaked */
+static size_t rt_live_kind[12];
+static const char *const rt_kind_name[12] = {"clo","thunk","str","array","map","bytes","big","raw","ext","hyp","ctor","other"};
+static int rt_kind(uint32_t t) {
+  switch (t) {
+  case T_CLO: return 0; case T_THUNK: return 1; case T_STR: return 2; case T_ARR: return 3;
+  case T_MAP: return 4; case T_BYTES: return 5; case T_BIG: return 6; case T_RAW: return 7;
+  case T_EXT: return 8; case T_HYP: return 9; default: return t < T_CLO ? 10 : 11;
+  }
+}
+#define BORN(t) (rt_live_kind[rt_kind(t)]++)
+#define DIED(t) (rt_live_kind[rt_kind(t)]--)
 #define STAT(x) (x)
 static size_t hypSlot(V m);
 #define HYPT 8192
 static uintptr_t hypKey[HYPT]; static size_t hypMade[HYPT], hypForced[HYPT];
 #else
 #define STAT(x) ((void)0)
+#define BORN(t) ((void)0)
+#define DIED(t) ((void)0)
 #endif
 
 /* ---- reference counting ---- */
@@ -224,6 +238,7 @@ INLINE V mkobj(uint32_t t, uint32_t n, V *fs) {
   Obj *o = (Obj *)MALLOC_OBJ(sizeof(Obj) + n * sizeof(V));
   if (!o) die("out of memory");
   o->h.rc = 1; o->h.tag = t; o->h.size = n;
+  STAT(BORN(t));
   copyV(o->f, fs, n);
   return (V)o;
 }
@@ -233,6 +248,7 @@ INLINE V mkclo(Fn fn, uint32_t n, V *env) {
   Clo *c = (Clo *)MALLOC_OBJ(sizeof(Clo) + n * sizeof(V));
   if (!c) die("out of memory");
   c->h.rc = 1; c->h.tag = T_CLO; c->h.size = n; c->fn = fn; c->arity = n + 1;
+  STAT(BORN(T_CLO));
   copyV(c->args, env, n);
   return (V)c;
 }
@@ -297,11 +313,12 @@ static void *wiz_alloc(size_t bytes, uint32_t tag, uint32_t size) {
     if (!o) die("out of memory");
     ((VHdr *)o)->rc = 1; ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
     rt_live++;
-    STAT((rt_nalloc++, rt_live > rt_peak ? rt_peak = rt_live : 0));
+    STAT((rt_nalloc++, rt_live > rt_peak ? rt_peak = rt_live : 0, BORN(tag)));
     return o;
   }
   o = rt_alloc(bytes);
   ((VHdr *)o)->tag = tag; ((VHdr *)o)->size = size;
+  STAT(BORN(tag));
   return o;
 }
 static void *wiz_xmalloc(size_t n) {
@@ -645,6 +662,7 @@ static void rt_immortal(V v) {
     h->h.rc = 0;
     rt_live--;
     uint32_t t = TAG(h);
+    STAT(DIED(t));
     if (t < T_CLO || t == T_HYP) { for (uint32_t i = 0; i < SIZE(h); i++) RT_PUSH_IM(h->f[i]); }
     else if (t == T_CLO) { Clo *c = (Clo *)h; for (uint32_t i = 0; i < SIZE(c); i++) RT_PUSH_IM(c->args[i]); }
     else if (t == T_THUNK) { Thunk *th = (Thunk *)h; RT_PUSH_IM(th->fn ? th->fn : th->val); }
@@ -779,6 +797,7 @@ static V mkthunk_val(V f) {
   Thunk *t = (Thunk *)MALLOC_OBJ(sizeof(Thunk));
   if (!t) die("out of memory");
   t->h.rc = 1; t->h.tag = T_THUNK; t->h.size = 0;
+  STAT(BORN(T_THUNK));
   t->fn = f; t->val = BOX(0);
   return (V)t;
 }
@@ -918,10 +937,11 @@ static size_t rt_size(Obj *o) {
 static void rt_freeShell(Obj *o) {
   /* the shared `Str` allocates its buffer with `malloc` (capacity/grow); the pool
      cannot realloc, so it is freed by tag, not by size class */
-  if (TAG(o) == T_STR) { free(o); rt_live--; return; }
+  if (TAG(o) == T_STR) { free(o); rt_live--; STAT(DIED(T_STR)); return; }
   size_t c = (rt_size(o) + 15) >> 4;
   if (c <= RT_NCLS) { *(void **)o = rt_fl[c]; rt_fl[c] = o; } else free(o);
   rt_live--;
+  STAT(DIED(TAG(o)));
 }
 static __thread int rt_freeing;
 static void rt_drain(void);
@@ -1047,7 +1067,16 @@ static void rt_finish(void) {
 #endif
   for (size_t i = rt_nroots; i > 0; i--) dec(*rt_roots[i - 1]);
   int64_t leaked = (int64_t)rt_live + rt_live_exited;
-  if (leaked != 0) { fflush(stdout); fprintf(stderr, "wiz: %ld objects leaked\n", (long)leaked); exit(4); }
+  if (leaked != 0) {
+    fflush(stdout);
+    fprintf(stderr, "wiz: %ld objects leaked\n", (long)leaked);
+#ifdef WIZ_STATS
+    fprintf(stderr, "wiz: leaked by kind:");
+    for (int i = 0; i < 12; i++) if (rt_live_kind[i]) fprintf(stderr, " %s %zu", rt_kind_name[i], rt_live_kind[i]);
+    fprintf(stderr, "\n");
+#endif
+    exit(4);
+  }
 }
 
 /* ---- the C FFI (stage 21l): what the wrappers of `extern` functions call ----
