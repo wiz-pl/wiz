@@ -2173,6 +2173,18 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
         | .true => letPatT gs es cx s (.some ty)
         | .false => match strEq k "term.rfl" with
         | .true => checkRfl gs es cx (force es ty)
+        | .false => match strEq k "term.absurd" with
+        -- `absurd h`: `h` is a proof of `False`/`Empty` and the expected type is what the
+        -- proof eliminates into (`exfalso`). The host's rule (`Term.lean:1741`): infer the
+        -- argument, demand an empty value, and use the expected type as the motive. `lib/
+        -- Logic.wiz`'s `False.elim` is `absurd h`, which is why the selfhost could not check
+        -- the module at all (A17).
+        | .true => match inferT gs es cx (kid s 1) .none with
+          | .ok t tyArg es1 => match whnf (force es1 tyArg) with
+            | .vempty _ => .ok (.exfalso (quote (Cx.lvl cx) ty) t) ty es1
+            | _ => .err (String.append "absurd expects a proof of False or Empty, got "
+                 (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) t))
+          | e => e
         | .false => match (match strEq k "term.app" with
           | .true => match builtinApp gs cx s with
             | .some (.mk n args) => checkBuiltin gs es cx n args ty
