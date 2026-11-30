@@ -4851,7 +4851,7 @@ def selfHostGroup : Group where
     Case.mk "the composed program declares no top-level name twice" (fun _ => do
         let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
         let prog := Selfhost.compilerSource srcs
-        let mut seen : Std.HashMap String (List Nat) := Std.HashMap.empty
+        let mut seen : Std.HashMap String (List Nat) := {}
         let mut i := 0
         for line in prog.splitOn "\n" do
           i := i + 1
@@ -4865,7 +4865,7 @@ def selfHostGroup : Group where
           if let some r := rest then
             let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
             if !name.isEmpty then
-              seen := seen.insert name ((seen.getD name []) ++ [i])
+              seen := seen.insert name ((seen[name]? |>.getD []) ++ [i])
         let dups := seen.toList.filter fun (_, ls) => ls.length > 1
         unless dups.isEmpty do
           let parts := dups.map fun (n, ls) => s!"{n} at lines {ls}"
