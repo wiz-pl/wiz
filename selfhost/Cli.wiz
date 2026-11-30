@@ -151,6 +151,18 @@ extern "wiz_sys_stat" cStat : String → Bool → IO (List Nat)
 extern "wiz_sys_unlink" cUnlink : String → IO Nat
 extern "wiz_sys_clock_ns" cClockNs : Nat → IO Nat
 
+-- (perf) `WIZ_TIME=1`: phase timings on stderr as `wiz-time <phase> <ms>`, so a slow
+-- compile is attributed without a bespoke probe. Off unless the variable is non-empty.
+-- The clock and the environment are the same externs the cache uses (`cClockNs`,
+-- `cGetenv`), so this adds no runtime surface.
+def timeOn : IO Bool := IO.bind (cGetenv "WIZ_TIME") (fun v => IO.pure (Bool.not (strEq v "")))
+def nowMs : IO Nat := IO.bind (cClockNs 1) (fun ns => IO.pure (Nat.div ns 1000000))
+def phase (on : Bool) (name : String) (t0 : Nat) : IO Unit := match on with
+  | .false => IO.pure ()
+  | .true => IO.bind nowMs (fun t1 =>
+    IO.ePrintln (String.append "wiz-time " (String.append name
+      (String.append " " (Nat.toString (Nat.sub t1 t0))))))
+
 -- the default cache directory: `$HOME/.cache/wiz` (the Lean-hosted toolchain's), or
 -- `./.cache/wiz` in the working directory when there is no `HOME` (the host reads
 -- `$HOME` with `.` as its default too: `Main.lean`)
@@ -1885,18 +1897,27 @@ def emptyPlan : CachePlan := CachePlan.mk .nil StrMap.empty "" .false
 
 def buildMiss (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) (out : String)
     (p : Prepared) : IO Unit := do
+  on ← timeOn;
+  t0 ← nowMs;
   c ← cOf o p;
+  phase on "backend" t0;
   match c with
   | .none => Process.exit 1
   | .some ctext => do
+    t1 ← nowMs;
     if useCache then writeModuleEntries o plan p.flat else IO.pure ();
     cacheWriteIf o useCache cKey cExt 0 ctext;
-    writeOut out ctext
+    writeOut out ctext;
+    phase on "write" t1
 
 def buildWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheOn o with
   | .false => do
     cacheMissMsg o .false "";
-    buildMiss o .false emptyPlan "" out (runGraph o.trustNative o.trustSmt g)
+    on ← timeOn;
+    t0 ← nowMs;
+    p ← runGraph o.trustNative o.trustSmt g;
+    phase on "elaborate" t0;
+    buildMiss o .false emptyPlan "" out p
   | .true => do
     let key := keyOfGraph o "c" g;
     cached ← cacheRead o key cExt;
