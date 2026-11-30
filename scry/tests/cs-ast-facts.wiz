@@ -242,7 +242,7 @@ def sameAsOracle (label text : String) (rows : List (Nat × String × Nat × Nat
 
 -- A `-- test: run` test executes `main` (the grail runner reads `main`), so the three
 -- comparisons are its body rather than top-level expressions that only elaborate.
-def main : EIO Unit := do
+def main : IO Unit := EIO.toIO (do
   sameAsOracle "nested" nestedText nestedRows .true;
   sameAsOracle "unicode" unicodeText unicodeRows .true;
-  sameAsOracle "deep" (deepText 600) (deepRows 600) .false
+  sameAsOracle "deep" (deepText 600) (deepRows 600) .false)
