@@ -107,60 +107,6 @@ def expandRule (notes : List Note) (stx : Syntax) (scope : Nat) : Option ERule :
       | .mk _ pat tmpl vars => match matchPat pat stx .nil with
         | .some binds => .some (ERule.mk (instTmpl binds vars scope "" tmpl) n)
         | .none => expandRule rest stx scope
--- `do` (stage 19c, for `IO` only: there are no type classes): `do x ← e; rest` is
--- `IO.bind e (fun x => do rest)`, `do e; rest` is `IO.bind e (fun _ => do rest)`,
--- `do let x := v; rest` is `IO.bind (IO.pure v) (fun x => do rest)`, `do e` is `e`
-def identOf'' (s : Syntax) : String := match s with
-  | .ident n => n
-  | _ => "_"
--- `do`/`do1`: the prelude's `macro_rules` (`lib/Prelude.wiz`: `do $e` is `$e`,
--- `do $x ← $e; $r` is `Monad.bind $e (fun $x => do $r)`, `do $e; $r` binds `_`) as a
--- rewrite. This frontend loads the prelude from the checker cache, which carries no macro
--- rules — the same reason `listLitStx`/`notStx`/`exStx` exist — so the rules are here, one
--- per rule and in the same order. `m`/`b` are `Monad`/`bind` or `Monad1`/`bind1`.
---
--- The `let` forms (`do let x := e; …`) are *not* rewritten: the prelude keeps the `let` and
--- recurses, and a `doSeq.letBind` node reaching the term elaborator reports itself instead of
--- being compiled into something that only looks equivalent.
-def doBind (m b : String) (e : Syntax) (x : String) (rest : Syntax) : Syntax :=
-  -- `Monad.bind`: ONE identifier — `m.b` is a global name (the class projection), and
-  -- `bind` alone is not in scope. (`term.app (ident Monad) (ident bind)` elaborated
-  -- `Monad` applied to `bind`, which is where "unknown identifier bind" came from.)
-  let head := mkNode "term.ident" (one (.ident (String.append (String.append m ".") b)));
-  -- `fun x => rest`
-  let fn := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident x)))
-    (.cons (.atom "=>") (one rest))));
-  mkNode "term.app" (.cons head (one (mkNull (.cons e (one fn)))))
--- `let x[: T] := v; rest` as the term the prelude's rule produces (its children, in the
--- parser's order: `let`, quantity, name, `: T`, `:=`, value, `;`, body)
-def doLet (x : Syntax) (ty : Option Syntax) (v : Syntax) (rest : Syntax) : Syntax :=
-  mkNode "term.let" (.cons (.atom "let") (.cons (mkNull .nil) (.cons x (.cons (match ty with
-      | .some t => mkNull (.cons (.atom ":") (one t))
-      | .none => mkNull .nil)
-    (.cons (.atom ":=") (.cons v (.cons (.atom ";") (one rest))))))))
--- `let (x, y) := v; rest` (`term.letPair`'s eleven children)
-def doLetPair (x y : Syntax) (v rest : Syntax) : Syntax :=
-  mkNode "term.letPair" (.cons (.atom "let") (.cons (mkNull .nil) (.cons (.atom "(")
-    (.cons x (.cons (.atom ",") (.cons y (.cons (.atom ")") (.cons (.atom ":=")
-      (.cons v (.cons (.atom ";") (one rest)))))))))))
-partial def expandDo (m b : String) (s : Syntax) : Syntax :=
-  let k := kindOf s;
-  match strEq k "doSeq.bind" with
-  | .true => doBind m b (kid s 2) (identOf'' (kid s 0)) (expandDo m b (kid s 4))
-  | .false => match strEq k "doSeq.seq" with
-    | .true => doBind m b (kid s 0) "_" (expandDo m b (kid s 2))
-    | .false => match strEq k "doSeq.last" with
-      | .true => kid s 0
-      | .false => match strEq k "doSeq.letBind" with
-        | .true => doLet (kid s 1) .none (kid s 3) (expandDo m b (kid s 5))
-        -- (`let ω x := e`: ω is an explicit binder's default quantity)
-        | .false => match strEq k "doSeq.letBindW" with
-          | .true => doLet (kid s 2) .none (kid s 4) (expandDo m b (kid s 6))
-          | .false => match strEq k "doSeq.letBindT" with
-            | .true => doLet (kid s 1) (.some (kid s 3)) (kid s 5) (expandDo m b (kid s 7))
-            | .false => match strEq k "doSeq.letBindP" with
-              | .true => doLetPair (kid s 2) (kid s 4) (kid s 7) (expandDo m b (kid s 9))
-              | .false => s
 -- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`. The *rule* comes
 -- from lib/Prelude.wiz's `syntax (name := listLit)` like any other (the loader applies the
 -- library's declarations); the *expansion* is `attribute [macro term.listLit] ListLit.expand`,
@@ -224,11 +170,7 @@ def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
   | .node k args => match expandTop notes 64 scope s with
     | .node k2 args2 =>
       let s' : Syntax := .node k2 (expandNotesArgs notes (scope + 1) args2);
-      match strEq k2 "term.block" with
-      | .true => expandDo "Monad" "bind" (kid s' 1)
-      | .false => match strEq k2 "term.block1" with
-        | .true => expandDo "Monad1" "bind1" (kid s' 1)
-        | .false => match strEq k2 "term.listLit" with
+      match strEq k2 "term.listLit" with
         | .true => listLitStx (kids (kid s' 1))
         | .false => match strEq k2 "term.boolAnd" with
         -- `a && b` and `a || b` are the short-circuiting `if`s the host's macros make
