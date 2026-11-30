@@ -15,11 +15,11 @@ namespace __root__
 -- (exports still come from the old emitter), `--header`, a closed `main : Nat`, and the
 -- reuse constructs (`reset`/`reuse`), which the RC pass does not produce yet.
 --
--- **Projections are stepwise.** The old emitter flattened a pair chain into one object
--- (`chainE`) because `fld(x, i)` reads field `i` of a *flat* object; here `proj i x` is
--- `i` nested `fld(·, 1)`s (the payload is "the rest" after `i` pairs), which is what
--- `fld` means on a nested pair and on a flat chain alike. No flattening pass is needed
--- for correctness; the flattened representation remains an allocation win.
+-- **Projections are stepwise.** `proj i x` is `i` nested `fld(·, 1)`s (the payload is
+-- "the rest" after `i` pairs), which is what `fld` means on the nested pairs this
+-- emitter builds. (The old emitter flattened a pair chain into one object; that
+-- representation was removed on 2026-11-30 — both emitters now use the host runtime's
+-- nested pairs.)
 
 -- the C name of an IR variable (variables are unique within a declaration)
 def cirVar (x : Nat) : String := "x" +++ Nat.toString x

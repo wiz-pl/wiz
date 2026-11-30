@@ -8,8 +8,8 @@ namespace __root__
 -- and `BackendC.wiz` (the C printer over the IR, `--rc-ir`); `BackendJs.wiz` prints
 -- `Ir.wiz`'s IR as JavaScript.
 --
--- (No reference counting here: the runtime collects garbage; payloads are nested pairs,
--- though the runtime keeps a chain of them as one object (`chainE`).)
+-- (Reference-counted, as `runtime/`; payloads are nested pairs — the host runtime's
+-- representation (the old chain flattening is gone).)
 --
 -- **Erasure** (21a) follows `Wiz/Compiler/Erase.lean`: a checked term becomes an
 -- untyped program (`ETm`) without what has no runtime content. Types (anything whose
