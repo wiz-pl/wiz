@@ -331,12 +331,12 @@ def Omega.direct (g : Nat) (i : Nat) (lhs rhs : Expr) : List (String Ã— Expr) â†
         | .none => Omega.direct g (Nat.succ i) lhs rhs hs
         | .some q => match q with
           | (_, u, v) =>
-            let direct : Option Omega.Cert := match Bool.and (Expr.beq u lhs) (Expr.beq v rhs) with
+            let found : Option Omega.Cert := match Bool.and (Expr.beq u lhs) (Expr.beq v rhs) with
               | .true => .some (.hypEq i .true)
               | .false => match Bool.and (Expr.beq v lhs) (Expr.beq u rhs) with
                 | .true => .some (.hypEq i .false)
                 | .false => .none;
-            match direct with
+            match found with
             | .some c => TacticM.pure (.some c)
             | .none => match Expr.addPair u with
               | .some (a, k) => match Bool.and (Expr.beq a lhs) (Expr.beq v rhs) with
