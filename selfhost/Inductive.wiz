@@ -2771,6 +2771,15 @@ def postponable (a : Syntax) : Bool := Bool.or (isDotStx a) (Bool.or (strEq (kin
 def isMetaApp (es : ES) (ty : Val) : Bool := match metaApp es (force es ty) with
   | .mk _ _ => .true
   | .none => .false
+-- the type's *head* is an unsolved metavariable, however many arguments it is applied to
+-- (an over-application of a function-typed meta: `metaApp` only accepts the exact context
+-- spine). What a consumer of "the type is not known yet" means: `checkTuple`'s Σ check
+-- (`Ex.intro`'s `(p, h.2)` sees `?m a`, a meta over-applied by one).
+def headMeta (es : ES) (ty : Val) : Bool := match force es ty with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some _ => .true
+    | .none => .false
+  | _ => .false
 -- a `fun` against a function type whose domain isn't known yet waits too: the other
 -- arguments may fix it (`zipWith3 (fun b x y => …) c t e`; elab-postpone-lambdas)
 def funDomMeta (es : ES) (a : Syntax) (ty : Val) : Bool := match strEq (kindOf (unparen a)) "term.fun" with

@@ -114,12 +114,19 @@ The gaps are documented, tracked and ordinary:
 * **Coverage.** The library sweep's gap list is the live measure; the documented
   construction gaps include type classes (a first milestone: default instances,
   `binop` and `outParam` are missing — `docs/stages/30-selfhost-typeclasses.md`), the
-  full `Tac`/`Expr` layer the simplifier needs (`docs/stages/06-macros/simp.md`), the
-  FFI and library surface (`selfhost/rt.c` has its own FFI and not `lib/Sys` —
-  `docs/stages/09-ffi.md`), and privacy beyond names: a type with private parts is
-  opaque in the Lean frontend, while the self-hosted one only makes the private names
-  private, for the declarations in its slice (`docs/stages/21-bootstrap.md`, 21n;
-  `docs/stages/13-language.md`'s table row).
+  reflection *writes* the simplifier still needs (`change`/`unfold`/`rewrite` take a
+  prelude `Expr` and reflect it back to a kernel term; the `Tac` interpreter itself is in
+  — `docs/stages/06-macros/simp.md`), the FFI and library surface (`selfhost/rt.c` has its
+  own FFI and not `lib/Sys` — `docs/stages/09-ffi.md`), and privacy beyond names: a type
+  with private parts is opaque in the Lean frontend, while the self-hosted one only makes
+  the private names private, for the declarations in its slice
+  (`docs/stages/21-bootstrap.md`, 21n; `docs/stages/13-language.md`'s table row).
+* **Elaboration-time Wiz code runs.** `attribute [macro K] f` and `attribute [tactic K] f`
+  are recorded (`Notes`, `Globals.tacs`) and the frontend **runs** the Wiz function: the
+  macro's answer / the tactic's `Tac` requests are decoded from the kernel's values
+  (`syntaxVal`/`tacVal`, tags read from the declarations, never written down) and
+  interpreted (`runMacroTac`/`runTacAll`). `term.listLit` and `term.ex` are the proof —
+  their hand rewrites are gone, they expand by running `ListLit.expand`/`Ex.binderMacro`.
 * **A rejected file is not a bug in the same way.** The library sweep counts the files
   whose verdicts differ separately from the files both reject, so the gap list stays
   actionable (`Tests/Groups/SelfhostLibDiff.lean`).
