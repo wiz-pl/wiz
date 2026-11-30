@@ -2880,13 +2880,13 @@ def selfHostGroup : Group where
         -- (as above: the program names `IO`, so it imports it)
         selfhostCompileFails ("import Prelude\nimport IO\ndef a : Nat := 9223372036854775808\ndef b : Nat := nope\n" ++
           "def main : IO Unit := IO.println (Nat.toString 1)\n")
-          ("error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\nerror: unknown identifier nope\n") },
-    { name := "a numeral from 2^63 is an error in the self-hosted frontend, not a wrapped number (15g)", run := fun _ =>
+          -- (the runtime's numbers are the host's: a numeral from 2^63 is legal now)
+          ("error: unknown identifier nope\n") },
+    { name := "a numeral from 2^63 is supported by the self-hosted frontend (the host's numbers), not wrapped (15g)", run := fun _ =>
         selfhostCheckFile ("import Prelude\ndef a : Nat := 9223372036854775807\ndef b : Nat := 9223372036854775808\n" ++
           "def c : Nat := 18446744073709551616\ndef d : Nat := 18446744073709551617\ndef e : Nat := 1000000000000000000000000000000\n" ++
           "def f : Nat := 0009223372036854775807\n")
-          ("a : Nat\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++
-            "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "error: the numeral does not fit in 63 bits (numbers are 63-bit words here)\n" ++ "f : Nat\n") },
+          ("a : Nat\nb : Nat\nc : Nat\nd : Nat\ne : Nat\nf : Nat\n") },
     { name := "a backend flag the chosen target does not implement is refused, not ignored (C6)", run := fun _ => do
         -- (the one-shot mode: `--target js`/`llvm` used to drop these flags and print a module)
         let prog := "import IO\ndef main : IO Unit := IO.println \"x\"\n"
