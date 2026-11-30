@@ -1915,7 +1915,10 @@ def buildWith (o : Opts) (out : String) (g : Graph) : IO Unit := match cacheOn o
     cacheMissMsg o .false "";
     on ← timeOn;
     t0 ← nowMs;
-    p ← runGraph o.trustNative o.trustSmt g;
+    -- `runGraph` is a value (`Bool → Bool → Graph → Prepared`), not an `IO` action: bind it
+    -- with `let`, or the elaborator unifies an action type with `Prepared` (the generated
+    -- compiler failed to build, which is how this was found)
+    let p := runGraph o.trustNative o.trustSmt g;
     phase on "elaborate" t0;
     buildMiss o .false emptyPlan "" out p
   | .true => do
