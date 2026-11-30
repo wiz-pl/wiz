@@ -2413,10 +2413,13 @@ def exportCmd (gs : Globals) (stx : Syntax) : LinkR :=
 -- which this runtime does not define — and `attribute [implemented_by g] f` refuses them
 -- (stage 21t: `f` already has an implementation), as `externCmd` does for the declared ones.
 --
--- (`Nat.*` also has `builtin nat.add := Nat.add` in `lib/Prelude.wiz`, which the host reads
--- from `CommandState.builtins`; this frontend's `Globals` carries no builtins table and the
--- prelude arrives from the cache, so that route is closed — the runtime's
--- `NATIVE(Nat_46_add, …)` is the same fact, read from the file that acts on it.)
+-- (`Nat.*` also has `builtin nat.add := Nat.add` in `lib/Prelude.wiz`; this frontend records
+-- those in `Globals.bt` (`Globals.builtinOf`, read for numerals). `nativeNames` answers a
+-- different question — which globals the **runtime** implements — and `selfhost/rt.c` is the
+-- only place that knows, because the two sides name the same global differently: `lib/IO.wiz`
+-- declares `extern "wiz_io_println" IO.println`, while the runtime implements
+-- `NATIVE(IO_46_println, …)`. The generated list is that fact, read from the file that acts
+-- on it.)
 def nativeNames : List String := runtimeNatives
 def externNamed (n : String) : List Foreign → Bool
   | .nil => .false
