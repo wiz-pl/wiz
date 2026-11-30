@@ -1634,6 +1634,77 @@ def sealedCmd (gs : Globals) (stx : Syntax) : Step :=
       inductiveCmdS (Globals.add gs (.mk K .nil (.univ 0) ax ax .nil .nil)) inner (.some ax)
     | _ => errStep gs "an inductive type needs a name"
 -- one definition (or inductive type), by its form
+-- (recursive-name) The binders of a `fun`, in order, for `def f … := fun x => match x …`:
+-- only plain single names are moved (a `_` or a pattern binder leaves the definition as
+-- written). Mirrors the host's `peelFunBinders`/`defMatchAsEqns?`.
+def funBinderNames : List Syntax → Option (List String)
+  | .nil => .some .nil
+  | .cons b rest => match funBinderNames rest with
+    | .none => .none
+    | .some ns =>
+      let names := binderNames b;
+      match Nat.beq (lenL names) 1 with
+      | .true => match names with
+        | .cons n _ => match strEq n "_" with
+          | .true => .none
+          | .false => .some (.cons n ns)
+        | .nil => .none
+      | .false => .none
+
+inductive FunPeel where
+  | mk (names : List String) (body : Syntax)
+
+def peelFun : Syntax → Option FunPeel := fun t => match strEq (kindOf t) "term.fun" with
+  | .false => .some (.mk .nil t)
+  | .true => match peelFun (kid t 3) with
+    | .none => .none
+    | .some (.mk ns body) => match funBinderNames (nonAtoms (kids (kid t 1))) with
+      | .none => .none
+      | .some names => .some (.mk (List.append names ns) body)
+
+def mkExplicitBinder (n : String) (A : Syntax) : Syntax := mkNode "binder.explicit" (.cons (.atom "(")
+  (.cons (mkNull .nil) (.cons (mkNull (one (.ident n))) (.cons (mkNull (.cons (.atom ":") (one A))) (one (.atom ")"))))))
+
+-- the arrows of the declared type, named after the `fun` binders: `Nat → Nat` with `n`
+-- is `(n : Nat) → Nat`. A dependent arrow is moved only when its binder already names
+-- the `fun` binder (renaming it would leave the codomain's `x` unbound).
+def peelNamed : List String → Syntax → Option Peel
+  | .nil, ty => .some (.mk .nil .nil ty)
+  | .cons n ns, ty => match strEq (kindOf ty) "term.arrow" with
+    | .true => match peelNamed ns (kid ty 2) with
+      | .some (.mk bs xs res) => .some (.mk (.cons (mkExplicitBinder n (kid ty 0)) bs) xs res)
+      | .none => .none
+    | .false => match strEq (kindOf ty) "term.depArrow" with
+      | .true => match binderType (kid ty 0) with
+        | .some A => match elemStr n (binderNames (kid ty 0)) with
+          | .true => match peelNamed ns (kid ty 2) with
+            | .some (.mk bs xs res) => .some (.mk (.cons (mkExplicitBinder n A) bs) xs res)
+            | .none => .none
+          | .false => .none
+        | .none => .none
+      | .false => .none
+
+-- `def f : T := fun x => match x with …` as `def f (x : …) : … := match x with …`, so the
+-- match is on parameters and the equations compiler's recursion rewrite applies (it
+-- needs the call and the parameters in one syntax). `none` when the shape is anything
+-- else; the definition is then elaborated as written.
+def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "command.def" with
+  | .false => .none
+  | .true => match strEq (kindOf (kid stx 6)) "term.fun" with
+    | .false => .none
+    | .true => match peelFun (kid stx 6) with
+      | .none => .none
+      | .some (.mk names body) => match strEq (kindOf body) "term.match" with
+        | .false => .none
+        | .true => match kids (kid stx 4) with
+          | .cons _ (.cons ty _) => match peelNamed names ty with
+            | .none => .none
+            | .some (.mk bs _ res) => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
+                  (.cons (mkNull (List.append (kids (kid stx 3)) bs))
+                    (.cons (mkNull (.cons (.atom ":") (one res)))
+                      (.cons (.atom ":=") (one body))))))))
+          | _ => .none
+
 def defStep (gs : Globals) (stx : Syntax) (sp : Option SpT) : Step := match strEq (kindOf stx) "command.inductive" with
   | .true => inductiveCmd gs stx
   | .false => match strEq (kindOf stx) "command.coinductive" with
@@ -1642,7 +1713,11 @@ def defStep (gs : Globals) (stx : Syntax) (sp : Option SpT) : Step := match strE
       | .none => Bool.true
       | .some _ => Bool.false) with
   | .true => errStep gs qtyErr
-  | .false => match Bool.and (strEq (kindOf stx) "command.def") (Bool.and (strEq (kindOf (kid stx 6)) "term.match")
+  | .false =>
+    let stx := match funToMatch stx with
+      | .some d => d
+      | .none => stx;
+    match Bool.and (strEq (kindOf stx) "command.def") (Bool.and (strEq (kindOf (kid stx 6)) "term.match")
       (scrutsAreParams (fieldNames (fieldsOf (kids (kid stx 3)))) (nonAtoms (kids (kid (kid stx 6) 1))))) with
     | .true => withDefault gs stx
     | .false => match strEq (kindOf stx) "command.defEqns" with
