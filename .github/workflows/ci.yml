@@ -1296,8 +1296,10 @@ jobs:
           # can run without it), in which case the driver builds as before.
           shflags=()
           if [ -n "$SELFHOST_COMPILER" ] && [ -n "$SELFHOST_CHECKER" ]; then
+            # one program: the checker role is its `check --plain`, and the lean job's two
+            # outputs are the same store path (the binary is `compiler`)
             shflags=(--selfhost-compiler "$SELFHOST_COMPILER/bin/compiler" \
-                     --selfhost-checker "$SELFHOST_CHECKER/bin/checker")
+                     --selfhost-checker "$SELFHOST_CHECKER/bin/compiler")
           else
             # Loud on purpose: the shard still runs, but it pays the `/tmp` build this
             # change exists to remove (perf H2), so a silent fallback would hide a

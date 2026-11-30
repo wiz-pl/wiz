@@ -84,7 +84,7 @@ partial def modImportsAt (cats : List Cat) (tokens : List String) (input : Array
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => .nil
     | .ok stx stop => match strEq (kindOf stx) "command.import" with
-      | .true => .cons (identOf'' (kid stx 1)) (modImportsAt cats tokens input cols stop)
+      | .true => .cons (identOf' (kid stx 1)) (modImportsAt cats tokens input cols stop)
       -- the header is fixed: the first command that is not an import ends it, so the
       -- graph never depends on an import written after a declaration
       | .false => .nil
@@ -107,7 +107,7 @@ partial def modImportAt (cats : List Cat) (tokens : List String) (input : Array 
   | .true => match parseCommandAtLines cats tokens input cols pos with
     | .err _ => 0
     | .ok stx stop => match strEq (kindOf stx) "command.import" with
-      | .true => match strEq (identOf'' (kid stx 1)) name with
+      | .true => match strEq (identOf' (kid stx 1)) name with
         | .true => skipWs input pos
         | .false => modImportAt cats tokens input cols stop name
       | .false => modImportAt cats tokens input cols stop name
