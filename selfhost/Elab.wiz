@@ -2333,7 +2333,7 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
     | .none => .err "the type of a match must be a type"
     | .some v =>
         let R := quote d ty;
-        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil;
+        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
         match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
         | .ok t es2 => .ok (wrap t) ty es2
         | .err m => .err m
@@ -3776,7 +3776,7 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
                           | .some k => colLvl (nthCol cols k)
                           | .none => 0;
                         let R := RE;
-                        let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx);
+                        let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx) (mapL colLvl cols);
                         let cxP := bindParams (Cx.mk empty (Globals.scope gs) .nil) 0 params pts;
                         -- induction only for a definition that calls itself (a partial one calls
                         -- its axiom); else every split is case analysis (stage 19e)
