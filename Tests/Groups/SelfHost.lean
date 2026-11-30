@@ -4869,6 +4869,17 @@ def selfHostGroup : Group where
         let dups := seen.toList.filter fun (_, ls) => ls.length > 1
         unless dups.isEmpty do
           throw (IO.userError s!"declared twice in the composed program: {dups.map fun (n, ls) => s!"{n} at lines {ls}"}") }
+    -- and the *real* check the duplicate scan approximates: the host frontend elaborates
+    -- the composed program. A moved definition that still needs a name from a later file
+    -- (or a stale second copy) fails here in two minutes instead of after the C build.
+    { name := "the composed program elaborates in the host frontend (no file-order dependency left)", run := fun _ => do
+        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let prog := Selfhost.compilerSource srcs
+        let loader ← selfhostLoader
+        let st := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
+        let errs := ((st.messages.filter (·.severity == .error)).map fun m => m.render prog).toList
+        unless errs.isEmpty do
+          throw (IO.userError s!"the host frontend rejects the composed program:\n{"\n".intercalate (errs.take 8)}") }
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
