@@ -1686,7 +1686,9 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
   | .flex i k sp => match flexOf es b' with
     | .flex j k2 sp2 => match Nat.beq i j with
       -- (the same hole on both sides: its arguments, pairwise)
-      | .true => unifySpine es cx (spineOf .snil sp) (spineOf .snil sp2)
+      | .true => match a' with
+        | .vne h _ => unifySpine es cx h (spineOf .snil sp) (spineOf .snil sp2)
+        | _ => .none
       | .false =>
         -- (one side may be the pattern the other is not: try both orientations, the
         -- immutable state making the undo free)
@@ -1722,7 +1724,7 @@ def unifyOtherFam (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfol
 def unifyW (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vglued h sp va => match b with
     | .vglued h' sp' vb => match unifyHeads es cx h h' with
-      | .some es0 => match unifySpine es0 cx sp sp' with
+      | .some es0 => match unifySpine es0 cx h sp sp' with
         | .some es' => .some es'
         | .none => unifyS es0 cx (whnf a) (whnf b)
       -- different definitions: unfold one step while one side unfolds to another
@@ -1853,7 +1855,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
-      | .some es1 => match unifySpine es1 cx sp sp' with
+      | .some es1 => match unifySpine es1 cx h sp sp' with
         | .some es2 => .some es2
         -- the spines' arguments are not *unifiable* but the applications are still
         -- *convertible*: a stuck definition among them (`1 + 1` through the instance
@@ -1884,13 +1886,25 @@ def unifyConv (es : ES) (cx : Cx) (a b : Val) : Option ES := match convTy (Cx.c 
     | _ => match b with
       | .vnat _ _ => unify es cx a (natView b)
       | _ => .none
-def unifySpine (es : ES) (cx : Cx) (sp sp' : Spine) : Option ES := match sp with
+-- the arguments' spine, pairwise. `x` is the head the spine applies (its Π domains
+-- type the arguments); on a failure to *unify* two arguments the comparison still
+-- succeeds when the kernel's conversion does at that domain — a stuck case or definition
+-- (`1 + 1` through the instance projection in `change`) is convertible without being
+-- unifiable. Nothing is solved by the conversion (the state is as it was); the remaining
+-- arguments still unify normally.
+def unifySpine (es : ES) (cx : Cx) (x : Head) (sp sp' : Spine) : Option ES := match sp with
   | .snil => match sp' with
     | .snil => .some es
     | _ => .none
   | .sapp r a => match sp' with
-    | .sapp r' a' => match unifySpine es cx r r' with
-      | .some es1 => unify es1 cx a a'
+    | .sapp r' a' => match unifySpine es cx x r r' with
+      | .some es1 => match unify es1 cx a a' with
+        | .some es2 => .some es2
+        | .none => match whnf (typeOfNe (Cx.c cx) x r) with
+          | .vpi _ _ _ dom _ _ => match conv (Cx.c cx) dom a a' with
+            | .true => .some es1
+            | .false => .none
+          | _ => .none
       | .none => .none
     | _ => .none
   | _ => .none
