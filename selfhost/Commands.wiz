@@ -1654,7 +1654,7 @@ def funBinderNames : List Syntax → Option (List String)
 inductive FunPeel where
   | mk (names : List String) (body : Syntax)
 
-def peelFun : Syntax → Option FunPeel := fun t => match strEq (kindOf t) "term.fun" with
+partial def peelFun : Syntax → Option FunPeel := fun t => match strEq (kindOf t) "term.fun" with
   | .false => .some (.mk .nil t)
   | .true => match peelFun (kid t 3) with
     | .none => .none
