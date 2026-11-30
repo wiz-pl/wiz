@@ -118,17 +118,14 @@ partial def listLitStx (args : List Syntax) : Syntax := match args with
   | .cons (.atom _) rest => listLitStx rest
   | .cons t rest => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "List.cons")))
       (one (mkNull (.cons t (one (listLitStx rest))))))
--- (A17) `¬ P` and `∃ x, P` are `notation`/`syntax:lead` rules in lib/Logic.wiz **whose
--- expansion is a macro function** (`Not`/`Ex` applications, one `Ex (fun …)` per binder).
--- The *rule* now comes from the library like any other — `Parse.wiz` no longer hand-lists it
--- (`surfaceCats` is gone: the loader applies `syntax`/`notation` as it reads the prelude) —
--- but the *expansion* is a Wiz program the selfhost cannot run (the elaboration-time
--- evaluator is the missing piece), so the node is rewritten here: `Not P`, and one
--- `Ex (fun …)` per binder (a plain binder takes the trailing `: A`, a typed one its own, as
--- `Ex.wrapBinders`). Same for `term.listLit` above and `do` below: the hand rewrite is the
--- evaluator gap, not a duplicate of a table.
-def notStx (p : Syntax) : Syntax :=
-  mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "Not"))) (one (mkNull (one p))))
+-- (A17) `∃ x, P` is `syntax:lead (name := ex)` in lib/Logic.wiz, *whose expansion is a
+-- macro function* (`attribute [macro term.ex] Ex.binderMacro`): one `Ex (fun …)` per binder,
+-- a plain binder taking the trailing `: A` and a typed one its own (as `Ex.wrapBinders`).
+-- The rule comes from the library like any other; the *expansion* is a Wiz program this
+-- frontend cannot run (no elaborator for a Wiz function at elaboration time), so the node
+-- is rewritten here. `¬`, `!`, `&&`, `||` are `notation`/`macro_rules` — the prelude's own
+-- *templates*, which the expander runs (`¬` needs no hand path at all: no `term.not` kind is
+-- ever made). `term.exAscii` is the same macro under its ASCII kind.
 def exFun (x : String) (A : Option Syntax) (body : Syntax) : Syntax :=
   let binder := mkNode "binder.explicit" (.cons (.atom "(") (.cons (mkNull .nil)
     (.cons (mkNull (one (.ident x))) (.cons (match A with
@@ -172,19 +169,13 @@ def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
       let s' : Syntax := .node k2 (expandNotesArgs notes (scope + 1) args2);
       match strEq k2 "term.listLit" with
         | .true => listLitStx (kids (kid s' 1))
-        | .false => match strEq k2 "term.boolAnd" with
-        -- `a && b` and `a || b` are the short-circuiting `if`s the host's macros make
-        | .true => iteMatch (kid s' 0) (kid s' 2) (boolVal "false")
-        | .false => match strEq k2 "term.boolOr" with
-          | .true => iteMatch (kid s' 0) (boolVal "true") (kid s' 2)
-          | .false => match strEq k2 "term.!" with
-            | .true => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident "Bool.not")))
-                (one (mkNull (one (kid s' 1)))))
-            | .false => match strEq k2 "term.not" with
-              | .true => notStx (kid s' 1)
-              | .false => match strEq k2 "term.ex" with
-                | .true => exStx s'
-                | .false => s'
+        | .false => match strEq k2 "term.ex" with
+          | .true => exStx s'
+          | .false => match strEq k2 "term.exAscii" with
+            -- the ASCII spelling of `∃` is the same macro (`Ex.binderMacro` is registered
+            -- for both kinds in Logic.wiz); the hand rewrite had only the Unicode one
+            | .true => exStx s'
+            | .false => s'
     | other => other
   | _ => s
 def expandNotesArgs (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
