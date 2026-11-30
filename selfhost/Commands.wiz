@@ -1642,20 +1642,24 @@ def funBinderNames : List Syntax → Option (List String)
   | .cons b rest => match funBinderNames rest with
     | .none => .none
     | .some ns =>
-      -- only a bare name or an explicit binder is moved: a `{}`/`[]` binder carries a
-      -- kind the moved (explicit) binder would lose
-      let simple := Bool.or (strEq (kindOf b) "term.ident") (strEq (kindOf b) "binder.explicit");
-      match simple with
-      | .false => .none
-      | .true =>
-        let names := binderNames b;
-        match Nat.beq (lenL names) 1 with
-        | .true => match names with
-          | .cons n _ => match strEq n "_" with
-            | .true => .none
-            | .false => .some (.cons n ns)
-          | .nil => .none
+      -- a bare binder is the `.ident` *constructor* (`kindOf` is "" for it, not
+      -- "term.ident"); an explicit binder is the `binder.explicit` node. Any other kind
+      -- (`{}`/`[]`) is left as written: the moved binder would lose its kind.
+      match b with
+      | .ident n => match strEq n "_" with
+        | .true => .none
+        | .false => .some (.cons n ns)
+      | _ => match strEq (kindOf b) "binder.explicit" with
         | .false => .none
+        | .true =>
+          let names := binderNames b;
+          match Nat.beq (lenL names) 1 with
+          | .true => match names with
+            | .cons n _ => match strEq n "_" with
+              | .true => .none
+              | .false => .some (.cons n ns)
+            | .nil => .none
+          | .false => .none
 
 inductive FunPeel where
   | mk (names : List String) (body : Syntax)
