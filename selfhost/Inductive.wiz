@@ -2698,28 +2698,6 @@ partial def numDigits (s : Syntax) : List Char := match s with
     | .mk cs => cs
   | .node _ _ => numDigits (kid s 0)
   | _ => .nil
-def dropZeros : List Char → List Char
-  | .nil => .nil
-  | .cons c cs => match Nat.beq (Char.code c) 48 with
-    | .true => dropZeros cs
-    | .false => .cons c cs
--- `xs > ys`, for digits of the same length
-def digitsGt : List Char → List Char → Bool
-  | .cons x xs, .cons y ys => match Nat.lt (Char.code y) (Char.code x) with
-    | .true => .true
-    | .false => match Nat.lt (Char.code x) (Char.code y) with
-      | .true => .false
-      | .false => digitsGt xs ys
-  | _, _ => .false
-def numTooBig (s : Syntax) : Bool :=
-  let ds := dropZeros (numDigits s);
-  let n := List.length ds;
-  match Nat.lt 19 n with
-  | .true => .true
-  | .false => match Nat.beq n 19 with
-    | .true => match "9223372036854775807" with
-      | .mk m => digitsGt ds m
-    | .false => .false
 def iterApp (f : Tm) : Nat → Tm → Tm
   | .zero, t => t
   | .succ k, t => iterApp f k (.app f t)
