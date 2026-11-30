@@ -116,6 +116,14 @@ partial def depthWalk (s : Scry.CstStore) : Nat → Nat → Nat → Option Nat
     | .some p => depthWalk s k (Nat.succ n) p.n
     | .none => .some n
 
+/-- The oracle's span conversion: exactly the removed `Scry.Cs.nodeSpan` — `unitOfByte` at
+each end of the byte span, which walks the text per call (that is the old cost, and it is the
+point: this path shares nothing with the table under test). -/
+def oracleSpan (text : String) (sp : Scry.Span) : Option Source.Span :=
+  match Scry.Cs.unitOfByte text sp.start, Scry.Cs.unitOfByte text sp.stop with
+  | .some a, .some b => .some (Source.Span.make a b)
+  | _, _ => .none
+
 /-- The oracle's slot walk: exactly the old `Scry.Cs.nodeSlot`. -/
 partial def slotWalk (i : Nat) : List Scry.NodeId → Nat → Nat
   | .nil, n => n
@@ -127,7 +135,7 @@ partial def slotWalk (i : Nat) : List Scry.NodeId → Nat → Nat
 partial def oracleGo (s : Scry.CstStore) (text : String) : Nat → List Oracle
   | i =>
     if Nat.lt i (Scry.CstStore.nodeCount s) then
-      match Scry.Cs.nodeSpan text (Scry.CstStore.spanOf s i) with
+      match oracleSpan text (Scry.CstStore.spanOf s i) with
       | .none => oracleGo s text (Nat.succ i)
       | .some sp =>
         let po := Scry.CstStore.parentOf s i;
@@ -164,7 +172,7 @@ def sortByKey : List (Nat × Nat) → List (Nat × Nat)
 
 /-- A row's depth as the cap's sort key (the old `astDepthOf`). -/
 def depthKey (r : Oracle) : Nat :=
-  match String.toNat? r.depth with
+  match String.parseNat r.depth with
   | .some d => d
   | .none => 0
 
@@ -185,12 +193,12 @@ def col (r : Source.FactRow) (k : String) : String :=
   | .none => "<missing " ++ k ++ ">"
 
 def numOf (s : String) : Nat :=
-  match String.toNat? s with
+  match String.parseNat s with
   | .some n => n
   | .none => 0
 
 def rowId (r : Source.FactRow) : Nat :=
-  match String.stripPrefix r.id "n" with
+  match String.stripPrefix r.node "n" with
     | .some rest => numOf rest
     | .none => 0
 
