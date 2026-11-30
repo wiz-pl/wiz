@@ -149,12 +149,15 @@ structure Scry.Cs.FileResult where
   do not index its text (the construction that pairs them checks that). -/
   store : Option (Except String Scry.CstStore)
 
-/-- One aggregate coverage row: a construct, how many times it was seen, one example. -/
+/-- One aggregate coverage row: a construct, how many times it was seen, one example, and
+the first diagnostic's message (JSON's `detail`, which names the limit or error behind the
+row). -/
 structure Scry.Cs.CoverRow where
   level : Scry.Severity
   construct : String
   count : Nat
   example : String
+  detail : String
 
 /-- One aggregate finding row: a rule with its severity, count and one sink location. -/
 structure Scry.Cs.FindingRow where
@@ -1314,7 +1317,7 @@ never merged: a count of "16 parse failure" with one example hides fifteen files
 point of the coverage section is to name every file that was not analysed. Warnings still
 aggregate, because one construct repeated in a file is one construct. -/
 def Scry.Cs.addDiag (d : Scry.Cs.Diag) : List Scry.Cs.CoverRow → List Scry.Cs.CoverRow
-  | .nil => [Scry.Cs.CoverRow.mk d.level d.construct 1 d.location]
+  | .nil => [Scry.Cs.CoverRow.mk d.level d.construct 1 d.location d.detail]
   | .cons r rest => match d.level, String.eq r.construct d.construct with
     | .error, _ => List.cons r (Scry.Cs.addDiag d rest)
     | _, .true => List.cons { r with count := Nat.succ r.count } rest
@@ -1330,10 +1333,11 @@ def Scry.Cs.coverageOfDiags (diags : List Scry.Cs.Diag) : List Scry.Cs.CoverRow 
   List.foldl (fun rows d => Scry.Cs.addDiag d rows) (.nil : List Scry.Cs.CoverRow) diags
 
 def Scry.Cs.excludedRows (rules : List (String × Nat × String)) : List Scry.Cs.CoverRow :=
-  List.map (fun t => Scry.Cs.CoverRow.mk .note ("excluded: " ++ t.1) t.2.1 t.2.2) rules
+  List.map (fun t => Scry.Cs.CoverRow.mk .note ("excluded: " ++ t.1) t.2.1 t.2.2 t.2.2)
+    rules
 
 def Scry.Cs.errorRows (errors : List (String × String)) : List Scry.Cs.CoverRow :=
-  List.map (fun e => Scry.Cs.CoverRow.mk .error "walk error" 1 e.1) errors
+  List.map (fun e => Scry.Cs.CoverRow.mk .error "walk error" 1 e.1 e.2) errors
 
 /-- Rows come out most severe first, then most frequent, then by name. -/
 def Scry.Cs.rowBefore (a b : Scry.Cs.CoverRow) : Bool :=
@@ -1489,7 +1493,7 @@ def Scry.Cs.render (r : Scry.Cs.Report) : String :=
 def Scry.Cs.coverageJson (r : Scry.Cs.CoverRow) : Json :=
   Json.mkObj [("severity", Json.ofString (Scry.Severity.show r.level)),
     ("construct", Json.ofString r.construct), ("count", Json.ofNat r.count),
-    ("example", Json.ofString r.example)]
+    ("example", Json.ofString r.example), ("detail", Json.ofString r.detail)]
 
 def Scry.Cs.findingJson (r : Scry.Cs.FindingRow) : Json :=
   Json.mkObj [("rule", Json.ofString r.rule),

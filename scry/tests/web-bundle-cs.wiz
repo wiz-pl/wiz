@@ -526,11 +526,10 @@ def main : IO Unit := EIO.toIO (do
     match capDir with
     | .true => EIO.pure ()
     | .false => FS.createDir "build/cs-cap";
-    -- The seed is about 9 CST nodes a line (measured: 211 nodes for its 24 lines), so
-    -- `cap * 3 / 20` copies is a tree about 1.5x the cap - enough for the last copies to fall
-    -- to the cap, without writing 16x the cap by accident (2,000 nodes and the seed's 211:
-    -- `cap / 4 + 8` writes 37k rows per file and makes this case the test's slowest).
-    let copies := Nat.add (Nat.div (Nat.mul cap 3) 20) 8;
+    -- The seed is ~211 CST nodes for its 24 lines, so 3/2 x the cap needs ~15 copies.
+    -- The old `cap*3/20` was 308 *copies* (about 65,000 nodes, 30x the cap), which made
+    -- this case outlive its 900 s timeout instead of exercising the cap.
+    let copies := Nat.add (Nat.div (Nat.mul cap 3) (Nat.mul 2 211)) 2;
     copyPadded "tests/fixtures/report-cs/cap/Overflow.cs" "build/cs-cap/Overflow.cs" copies;
     rc ← run ["cs", "build/cs-cap", "--bundle", "build/web-bundle-cs-cap",
       "--assets", "../web"];
