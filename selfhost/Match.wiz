@@ -272,11 +272,11 @@ partial def recCallIH (params : List String) (colsIdx : List Nat) (mask : List B
       | .nil => .some ""
       | .cons _ _ => .none
     | .true => match nthKind mask i with
-      | .impl => recCallIH params mask binds p ihs args (i + 1)
-      | .inst => recCallIH params mask binds p ihs args (i + 1)
+      | .impl => recCallIH params colsIdx mask binds p ihs args (i + 1)
+      | .inst => recCallIH params colsIdx mask binds p ihs args (i + 1)
       | .dflt => match args with
         | .nil => .none
-        | .cons a rest => match recCallIH params mask binds p ihs rest (i + 1) with
+        | .cons a rest => match recCallIH params colsIdx mask binds p ihs rest (i + 1) with
           | .none => .none
           | .some h => match Nat.beq i p with
             | .true => ihFor (match strEq (kindOf (unparen a)) "term.app" with
