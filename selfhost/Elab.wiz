@@ -1711,7 +1711,18 @@ def checkTuple (gs : Globals) (es : ES) (cx : Cx) (items : List Syntax) (ty : Va
         | .ok tb _ es2 => .ok (.pair ta tb) ty es2
         | e => e
       | e => e
-    | _ => .err (String.append "a tuple against a type that isn't a Σ type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
+    -- an expected type that is still a metavariable: infer the tuple's Σ (it is what the
+    -- host's `elabTuple` does without an expected type — `(a, b) : A × B`) and unify. The
+    -- tuple then *solves* the metavariable, which is how `∃`'s `Ex.intro (fun a => P a ∧ Q)
+    -- a (p, h.2)` reaches the tuple: the *domain* `P a` is the meta until the lambda is
+    -- applied to it (`lib/Logic.wiz`'s `Ex.andRight`).
+    | _ => match isMetaApp es ty with
+      | .true => match inferTuple gs es cx (.cons a rest) with
+        | .ok tup tty es1 => match unify es1 cx ty tty with
+          | .some es2 => .ok tup ty es2
+          | .none => .err (String.append "a tuple against a type that isn't a Σ type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
+        | .err m => .err m
+      | .false => .err (String.append "a tuple against a type that isn't a Σ type: " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
 -- (A17) `⟨e₁, …, eₙ⟩` against a structure `S` (`S.mk …`), a pair (the tuple) or a data
 -- type with one constructor `c` (`.c …`), as `elabAnon` in the Lean frontend. It is
 -- check-only on the host too: `inferT1` has the host's cannot-infer message.
