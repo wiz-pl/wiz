@@ -1181,7 +1181,7 @@ jobs:
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
           # `=scry-project` (and the other scry groups in the library shard) link against
           # the C# grammar: `scry/src/Scry/NativeLink.wiz` has
-          # `link_c "tree-sitter-c-sharp/parser.c"`, resolved along `-L`. Nothing is
+          # `link_c "parser.c"`, resolved along `-L`. Nothing is
           # written into the tree; the store path comes from Cachix.
           export SCRY_TREE_SITTER_C_SHARP=$(nix build .#tree-sitter-c-sharp --no-link --print-out-paths)
           echo "SCRY_TS_CS_L=$SCRY_TREE_SITTER_C_SHARP/src" >> "$GITHUB_ENV"
