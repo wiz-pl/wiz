@@ -110,18 +110,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "selfhost/Check.wiz",
-      "name": "main",
-      "modules": [
-        "selfhost/Check.wiz",
-        "selfhost/Main.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: selfhost/Check.wiz and selfhost/Main.wiz are alternative entry points (the checker and the compiler). Nothing imports both, so the two main definitions are never linked into one program.",
-      "owner": "Self-hosted entry points (selfhost/Check.wiz, selfhost/Main.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Scope.wiz",
       "name": "Scope",
       "modules": [
