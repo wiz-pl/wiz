@@ -354,7 +354,11 @@ static void rt_nulInit(void) {
   for (uint32_t k = 0; k < RT_NNUL; k++) { rt_nul[k].h.rc = 0; rt_nul[k].h.tag = 0; rt_nul[k].h.size = 2; rt_nul[k].f[0] = BOX(k); rt_nul[k].f[1] = BOX(0); }
 }
 INLINE V nul(uint32_t k) { return (V)&rt_nul[k]; }
-static V boolv(int b) { return nul(b ? 1 : 0); }
+/* a Bool value, in the representation the emitter builds a constructor with (the
+   `(tag, payload)` object the case reads as `tagof(fld(x, 0))`; `Bool.true` is the
+   emitted `[1, ◾]`), not the host runtime's scalar `WIZ_BOX(0/1)`: the shared
+   `wiz_nat_beq` and friends return the host's scalar, the wrappers convert. */
+static V boolv(int b) { return pair(BOX(b ? 1 : 0), BOX(0)); }
 /* (the old flat spines `[tag, a, b, ◾]` are gone with the pair chains: the emitter
    builds a constructor as `[tag, [f0, [f1, … tt]]]`, and `fld` is a flat field read;
    `cstr`/`wstr` walk exactly that shape) */
@@ -702,10 +706,10 @@ NATIVE(Nat_46_pred, 1, return wiz_nat_pred(a[0]);)
 NATIVE(Nat_46_add, 2, return wiz_nat_add(a[0], a[1]);)
 NATIVE(Nat_46_sub, 2, return wiz_nat_sub(a[0], a[1]);)
 NATIVE(Nat_46_mul, 2, return wiz_nat_mul(a[0], a[1]);)
-NATIVE(Nat_46_beq, 2, return wiz_nat_beq(a[0], a[1]);)
-NATIVE(Nat_46_blt, 2, return wiz_nat_blt(a[0], a[1]);)
-NATIVE(Nat_46_lt, 2, return wiz_nat_blt(a[0], a[1]);)
-NATIVE(Nat_46_le, 2, V r = wiz_nat_blt(a[1], a[0]); return BOX(UNBOX(r) ? 0 : 1);)
+NATIVE(Nat_46_beq, 2, V r = wiz_nat_beq(a[0], a[1]); return boolv(UNBOX(r));)
+NATIVE(Nat_46_blt, 2, V r = wiz_nat_blt(a[0], a[1]); return boolv(UNBOX(r));)
+NATIVE(Nat_46_lt, 2, V r = wiz_nat_blt(a[0], a[1]); return boolv(UNBOX(r));)
+NATIVE(Nat_46_le, 2, V r = wiz_nat_blt(a[1], a[0]); return boolv(UNBOX(r) ? 0 : 1);)
 /* as the Prelude defines them: n / 0 = 0, n % 0 = n, log2 0 = 0 (words wrap, as in `mul`) */
 NATIVE(Nat_46_div, 2, return wiz_nat_div(a[0], a[1]);)
 NATIVE(Nat_46_mod, 2, return wiz_nat_mod(a[0], a[1]);)
