@@ -11,8 +11,11 @@ the compaction policy are now library modules, so a package can `import` them:
 | `Scry.QuireCore` | `lib/Scry/QuireCore.wiz` (`Cost`, `Entry`, `KeyRange`, `Control`, …) |
 | `Scry.QuireRegistry` | `lib/Scry/QuireRegistry.wiz` (the retention registry) |
 | `Scry.QuireMmap` | `lib/Scry/QuireMmap.wiz` (the mapping, page header, meta pick) |
-| `Scry.QuireDurable` | `lib/Scry/QuireDurable.wiz` (slice 2, the whole-chain predecessor) |
-| `Scry.QuireCompact` | `lib/Scry/QuireCompact.wiz` (the two-file compaction) |
+
+The slice-2 whole-chain writer (`Scry.QuireDurable`) and its two-file compactor
+(`Scry.QuireCompact`) are **retired**: `Quire` with `flock` is the only writer, and
+`compactQ` is the one compactor. Their sources and the drafts/harnesses that imported
+them are quarantined under `retired/`, with no test or build target.
 
 The page seal is `lib/Scry/quire_seal.c` (linked by `Scry.Quire` from its own directory;
 the C name has no `wiz_` prefix, so the compiler emits its prototype and there is no
@@ -26,18 +29,20 @@ index).
 
 What stays in this directory:
 
-* `QuireTest.wiz`, `DurableTest.wiz`, `CompactTest.wiz`, `RegistryTest.wiz`,
-  `MultiprocTest.wiz`, `MmapTest.wiz` — the runtime tests, now importing the `Scry.Quire*`
-  modules;
+* `QuireTest.wiz`, `MmapTest.wiz` — the runtime tests, importing `Scry.Quire*`; the
+  multiprocess contract (two file descriptions, flock, refresh, busy `tryPutQ`, refusing
+  compaction) is part of `QuireTest.wiz` and the `=storage-quire` group;
 * `QuireFindingsTest.wiz` — the project findings index without the project driver: both
   backends round-trip the same rows, the severity index, duplicate-id collapse, and the
   corrupt/truncated cases (the `=scry-project` group covers the real driver in CI);
 * `Cursor.wiz`, `StorageCursor.wiz`, `CursorLoop.wiz`, `CursorRecursive.wiz`,
-  `CursorReject.wiz`, `Tests.wiz`, `CompactPure.wiz` — the draft-only pure cursor and its
-  `#eval` cases;
-* `Multiproc.wiz`, `CompatSeed.wiz`, `CompatRead.wiz`, `CrashHarness.wiz` and the shell
-  harnesses;
+  `CursorReject.wiz`, `Tests.wiz` — the draft-only pure cursor and its `#eval` cases;
 * `bench/` — the JSON-vs-Quire findings benchmark (see `bench/README.md`).
+
+`retired/` is a quarantine, not a module root: it holds the slice-2 writer/compactor,
+their tests and crash harness, the `scry-quire` prototype (superseded by the workflow
+store on Quire in `scry/src/Scry/WorkflowCmd.wiz`), and the old multiproc concatenation.
+Nothing there is built or checked.
 
 Design and measurements: `wiz-notes/storage-engine.md` (the layout and the commit
 protocol), `wiz-notes/quire-perf.md` (the benchmark and group commit),

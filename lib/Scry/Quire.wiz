@@ -18,8 +18,8 @@ walks the in-memory `U64Map` index. Quire is the engine the benchmark needs: a c
 query walks index pages and nothing else.
 
 The page constants and the 32-byte `Rec` encoding are shared in `QuireStorage.wiz`; this
-module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which remains
-only for its own format and the compaction prototype.
+module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which is
+retired under `drafts/storage-engine/retired/` with the drafts that used it.
 
 ## Format (version 2)
 

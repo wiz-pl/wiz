@@ -191,7 +191,6 @@
       "=list-lemmas",
       "=scry-modules",
       "=storage-mmap",
-      "=storage-multiproc",
       "=storage-quire",
       "=dist-proofs",
       "bpf"

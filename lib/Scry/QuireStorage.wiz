@@ -62,10 +62,10 @@ def Node.field (n : Node) : Nat → U64
 
 -- ## The on-disk record format
 --
--- These are the physical constants and encodings the page-backed formats share: the
--- `Quire` COW store and the older whole-rewrite `QuireDurable` writer both write 4 KiB
+-- These are the physical constants and encodings the page-backed format uses: 4 KiB
 -- pages of 32-byte records. They live here, next to `Node`, so the live store does not
--- depend on the obsolete writer for its record type.
+-- depend on the retired whole-rewrite writer (`drafts/storage-engine/retired/`) for its
+-- record type.
 
 /-- The unit of paging, checksum and mapping. -/
 def pageSize : Nat := 4096
