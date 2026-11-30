@@ -118,6 +118,14 @@ input_file wizRuntimeStr where
   path := "runtime/rt_str.inc"
   text := true
 
+input_file wizRuntimeArray where
+  path := "runtime/rt_array.inc"
+  text := true
+
+input_file wizRuntimeMap where
+  path := "runtime/rt_map.inc"
+  text := true
+
 input_file wizRuntimeData where
   path := "runtime/rt_data.inc"
   text := true

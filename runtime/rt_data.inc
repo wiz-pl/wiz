@@ -176,47 +176,7 @@ WIZ_API const char *wiz_bytes_to_string(wiz_val v) {
   return wiz_scratch;
 }
 
-/* ---- arrays: functional, updated in place when unique ---- */
-
-WIZ_API wiz_val wiz_array_empty(void) {
-  wiz_array *a = (wiz_array *)wiz_alloc(sizeof(wiz_array), WIZ_TAG_ARRAY, 0);
-  a->len = a->cap = 0; a->data = NULL;
-  return (wiz_val)a;
-}
-static wiz_val wiz_array_unique(wiz_val v) {
-  wiz_array *a = (wiz_array *)v;
-  if (WIZ_RC(&a->h) == 1) return v;
-  wiz_array *c = (wiz_array *)wiz_array_empty();
-  c->len = c->cap = a->len;
-  c->data = (wiz_val *)malloc((a->len ? a->len : 1) * sizeof(wiz_val));
-  for (size_t i = 0; i < a->len; i++) { c->data[i] = a->data[i]; wiz_inc(a->data[i]); }
-  wiz_dec(v);
-  return (wiz_val)c;
-}
-WIZ_API wiz_val wiz_array_push(wiz_val v, wiz_val x) {
-  v = wiz_array_unique(v);
-  wiz_array *a = (wiz_array *)v;
-  if (a->len == a->cap) { a->cap = a->cap ? 2 * a->cap : 8; a->data = (wiz_val *)realloc(a->data, a->cap * sizeof(wiz_val)); }
-  a->data[a->len++] = x;
-  return v;
-}
-WIZ_API uint64_t wiz_array_size(wiz_val v) { uint64_t n = ((wiz_array *)v)->len; wiz_dec(v); return n; }
-/* the element at i (a new reference), or the default */
-WIZ_API wiz_val wiz_array_get(wiz_val v, uint64_t i, wiz_val dflt) {
-  wiz_array *a = (wiz_array *)v;
-  wiz_val r;
-  if (i < a->len) { r = a->data[i]; wiz_inc(r); wiz_dec(dflt); } else r = dflt;
-  wiz_dec(v);
-  return r;
-}
-WIZ_API wiz_val wiz_array_set(wiz_val v, uint64_t i, wiz_val x) {
-  if (i >= ((wiz_array *)v)->len) { wiz_dec(x); return v; }
-  v = wiz_array_unique(v);
-  wiz_array *a = (wiz_array *)v;
-  wiz_dec(a->data[i]);
-  a->data[i] = x;
-  return v;
-}
+/* `Array` is in `rt_array.inc` (embedded before this file). */
 
 /* `wiz_str_to_cstr` (the C-ABI view of a `Str`) stays here: it uses `wiz_scratch`.
    The `Str` operations are in `rt_str.inc`, embedded before this file. */
@@ -228,67 +188,7 @@ WIZ_API const char *wiz_str_to_cstr(wiz_val v) {
   wiz_dec(v);
   return wiz_scratch;
 }
-/* ---- maps from text: functional, updated in place when unique ---- */
-
-static uint64_t wiz_str_hash(wiz_str *t) {
-  uint64_t h = 1469598103934665603ULL;
-  for (size_t i = 0; i < t->len; i++) { h ^= (unsigned char)t->data[i]; h *= 1099511628211ULL; }
-  return h;
-}
-static int wiz_str_same(wiz_str *x, wiz_str *y) { return x->len == y->len && memcmp(x->data, y->data, x->len) == 0; }
-WIZ_API wiz_val wiz_map_empty(void) {
-  wiz_map *m = (wiz_map *)wiz_alloc(sizeof(wiz_map), WIZ_TAG_MAP, 0);
-  m->count = 0; m->cap = 8;
-  m->keys = (wiz_val *)calloc(8, sizeof(wiz_val));
-  m->vals = (wiz_val *)calloc(8, sizeof(wiz_val));
-  return (wiz_val)m;
-}
-static wiz_val wiz_map_unique(wiz_val v) {
-  wiz_map *m = (wiz_map *)v;
-  if (WIZ_RC(&m->h) == 1) return v;
-  wiz_map *c = (wiz_map *)wiz_alloc(sizeof(wiz_map), WIZ_TAG_MAP, 0);
-  c->count = m->count; c->cap = m->cap;
-  c->keys = (wiz_val *)calloc(m->cap, sizeof(wiz_val));
-  c->vals = (wiz_val *)calloc(m->cap, sizeof(wiz_val));
-  for (size_t i = 0; i < m->cap; i++)
-    if (m->keys[i]) { c->keys[i] = m->keys[i]; c->vals[i] = m->vals[i]; wiz_inc(m->keys[i]); wiz_inc(m->vals[i]); }
-  wiz_dec(v);
-  return (wiz_val)c;
-}
-static void wiz_map_put(wiz_map *m, wiz_val k, wiz_val x) {
-  size_t i = wiz_str_hash((wiz_str *)k) & (m->cap - 1);
-  while (m->keys[i] && !wiz_str_same((wiz_str *)m->keys[i], (wiz_str *)k)) i = (i + 1) & (m->cap - 1);
-  if (m->keys[i]) { wiz_dec(m->keys[i]); wiz_dec(m->vals[i]); } else m->count++;
-  m->keys[i] = k; m->vals[i] = x;
-}
-WIZ_API wiz_val wiz_map_insert(wiz_val v, wiz_val k, wiz_val x) {
-  v = wiz_map_unique(v);
-  wiz_map *m = (wiz_map *)v;
-  if (2 * (m->count + 1) > m->cap) {
-    size_t oc = m->cap;
-    wiz_val *ok = m->keys, *ov = m->vals;
-    m->cap *= 2; m->count = 0;
-    m->keys = (wiz_val *)calloc(m->cap, sizeof(wiz_val));
-    m->vals = (wiz_val *)calloc(m->cap, sizeof(wiz_val));
-    for (size_t i = 0; i < oc; i++) if (ok[i]) wiz_map_put(m, ok[i], ov[i]);
-    free(ok); free(ov);
-  }
-  wiz_map_put(m, k, x);
-  return v;
-}
-/* the value for k (a new reference), or the default */
-WIZ_API wiz_val wiz_map_find(wiz_val v, wiz_val k, wiz_val dflt) {
-  wiz_map *m = (wiz_map *)v;
-  size_t i = wiz_str_hash((wiz_str *)k) & (m->cap - 1);
-  wiz_val r = dflt;
-  while (m->keys[i]) {
-    if (wiz_str_same((wiz_str *)m->keys[i], (wiz_str *)k)) { r = m->vals[i]; wiz_inc(r); wiz_dec(dflt); break; }
-    i = (i + 1) & (m->cap - 1);
-  }
-  wiz_dec(v); wiz_dec(k);
-  return r;
-}
-WIZ_API uint64_t wiz_map_size(wiz_val v) { uint64_t n = ((wiz_map *)v)->count; wiz_dec(v); return n; }
+/* `StrMap` is in `rt_map.inc` (embedded before this file). */
 
 /* ---- unboxed arrays of words (lib/WordArray.wiz): functional, updated in place when
    unique ----
