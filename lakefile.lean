@@ -110,6 +110,10 @@ input_file wizRuntimeWords where
   path := "runtime/rt_words.inc"
   text := true
 
+input_file wizRuntimeRyu where
+  path := "runtime/rt_ryu.inc"
+  text := true
+
 input_file wizRuntimeData where
   path := "runtime/rt_data.inc"
   text := true
