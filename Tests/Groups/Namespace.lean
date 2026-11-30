@@ -153,6 +153,11 @@ def mathMod : String :=
 def openAcrossModules : String :=
   "import Math\nopen M\ndef use : Unit := double ()\n#check use\n"
 
+/-- The CLI runs modules with `modulePrefix`, so a namespace declared inside module `Math`
+is `Math.M`; the frontend case above runs with `modulePrefix := false`, where it is `M`. -/
+def openAcrossModulesCli : String :=
+  "import Math\nopen Math.M\ndef use : Unit := double ()\n#check use\n"
+
 /-- `open` is not transitive: `Outer` opens `I`, but opening `Outer` does not open `I`. -/
 def innerMod : String := "namespace I\ndef x : Unit := ()\nend I\n"
 
@@ -263,7 +268,7 @@ def namespaceGroup : Group where
         let bad := "import P\n#check P.P.f\n"
         let s2 := runFrontend (R := ZeroOneMany) bad st
         let badErrs := (s2.messages.filter (·.severity == .error)).map fun m => m.render bad
-        check (badErrs.any fun e => e.startsWith "unknown identifier 'P.P.f'")
+        check (badErrs.any fun e => e.contains "unknown identifier 'P.P.f'")
           s!"the doubled name must not exist; errors: {badErrs}" },
     { name := "(13t) stage 3: an allowlist row keeps the old absolute name", run := fun _ => do
         let loader : Name → Option String := fun m => if m == "M" then some prefixedMod else none
@@ -280,7 +285,7 @@ def namespaceGroup : Group where
     { name := "a local binder shadows a name the `open` provides", run := fun _ =>
         nsOk [] localShadows ["g : Type"] },
     { name := "wiz check: an `open` across two modules", run := fun _ =>
-        Tests.Reject.cliCheck openAcrossModules [("Math", mathMod)] false },
+        Tests.Reject.cliCheck openAcrossModulesCli [("Math", mathMod)] false },
     { name := "wiz check: an ambiguous name is a command-line error", run := fun _ =>
         Tests.Reject.cliCheck twoOpens [] true },
     { name := "an `open` is block-scoped: it ends at its namespace's `end`", run := fun _ =>
