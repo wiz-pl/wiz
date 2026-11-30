@@ -172,7 +172,7 @@ def sortByKey : List (Nat × Nat) → List (Nat × Nat)
 
 /-- A row's depth as the cap's sort key (the old `astDepthOf`). -/
 def depthKey (r : Oracle) : Nat :=
-  match String.parseNat r.depth with
+  match String.parseNat (r.depth) with
   | .some d => d
   | .none => 0
 
@@ -193,7 +193,7 @@ def col (r : Source.FactRow) (k : String) : String :=
   | .none => "<missing " ++ k ++ ">"
 
 def numOf (s : String) : Nat :=
-  match String.parseNat s with
+  match String.parseNat (s) with
   | .some n => n
   | .none => 0
 
