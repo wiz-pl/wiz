@@ -4,6 +4,7 @@ import Word
 import Text
 import WordMap
 import Functor
+import IO
 import Scry.QuireCore
 /-!
 # Storage engine, pure half: recording optics, indices, patches
@@ -58,6 +59,80 @@ def Node.field (n : Node) : Nat → U64
   | 0 => UIntN.resize 64 n.kind
   | 1 => n.count
   | _ => UIntN.resize 64 n.label
+
+-- ## The on-disk record format
+--
+-- These are the physical constants and encodings the page-backed formats share: the
+-- `Quire` COW store and the older whole-rewrite `QuireDurable` writer both write 4 KiB
+-- pages of 32-byte records. They live here, next to `Node`, so the live store does not
+-- depend on the obsolete writer for its record type.
+
+/-- The unit of paging, checksum and mapping. -/
+def pageSize : Nat := 4096
+/-- The page header's size in bytes. -/
+def pageHeaderSize : Nat := 32
+/-- A primary node record's size in bytes. -/
+def recordSize : Nat := 32
+/-- Records that fit on a data page: `(4096 - 32) / 32`. -/
+def recordsPerPage : Nat := 127
+
+/-- The accumulator of `LE.push`: the low byte first, then the next one. -/
+def LE.pushAux : Nat → Bytes → Nat → Bytes
+  | .zero, b, _ => b
+  | .succ k, b, x =>
+    LE.pushAux k (Bytes.push b (Nat.mod x 256)) (Nat.div x 256)
+
+/-- `b` with `n` bytes of `x` pushed, least significant first. -/
+def LE.push (b : Bytes) (n x : Nat) : Bytes := LE.pushAux n b x
+
+/-- A 64-bit word, little-endian. -/
+def LE.u64 (b : Bytes) (x : U64) : Bytes := LE.push b 8 x.toNat
+/-- A 32-bit word, little-endian. -/
+def LE.u32 (b : Bytes) (x : U32) : Bytes := LE.push b 4 x.toNat
+/-- A 16-bit word, little-endian. -/
+def LE.u16 (b : Bytes) (x : Nat) : Bytes := LE.push b 2 x
+
+/-- The helper of `LE.read`: `acc` already holds the bytes above the next one. -/
+def LE.readAux (b : Bytes) (off : Nat) : Nat → Nat → Nat
+  | .zero, acc => acc
+  | .succ k, acc => LE.readAux b off k (acc * 256 + Bytes.get b (Nat.add off k))
+/-- The low `n` bytes at `off`, little-endian (`0` past the end). -/
+def LE.read (b : Bytes) (off n : Nat) : Nat := LE.readAux b off n 0
+
+/-- `b` with the 8 bytes at `off` replaced by `x` (little-endian). -/
+def LE.setU64 (b : Bytes) (off : Nat) (x : U64) : Bytes :=
+  Bytes.append
+    (Bytes.append (Bytes.take b off) (LE.u64 Bytes.empty x))
+    (Bytes.drop b (Nat.add off 8))
+
+/-- `n` zero bytes. -/
+def Bytes.zerosAux : Nat → Bytes → Bytes
+  | .zero, b => b
+  | .succ k, b => Bytes.zerosAux k (Bytes.push b 0)
+def Bytes.zeros (n : Nat) : Bytes := Bytes.zerosAux n Bytes.empty
+
+/-- One fixed-size node record, with the generation of its last write. -/
+structure Rec where
+  id : U64
+  node : Node
+  version : U64
+
+/-- A 32-byte record. -/
+def Rec.encode (b : Bytes) (r : Rec) : Bytes :=
+  let b := LE.u64 b r.id;
+  let b := LE.u32 b r.node.kind;
+  let b := LE.u32 b r.node.label;
+  let b := LE.u64 b r.node.count;
+  LE.u64 b r.version
+
+/-- Read the record at byte `off` (32 bytes are available). -/
+def Rec.decodeAt (b : Bytes) (off : Nat) : Rec :=
+  let id := U64.ofNat (LE.read b off 8);
+  let kind := U32.ofNat (LE.read b (Nat.add off 8) 4);
+  let label := U32.ofNat (LE.read b (Nat.add off 12) 4);
+  let count := U64.ofNat (LE.read b (Nat.add off 16) 8);
+  let version := U64.ofNat (LE.read b (Nat.add off 24) 8);
+  Rec.mk id (Node.mk kind count label) version
 
 -- ## The write-set: the transaction is a diff
 

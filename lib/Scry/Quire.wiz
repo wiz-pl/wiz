@@ -7,7 +7,6 @@ import MVar
 import Scry.QuireStorage
 import Scry.QuireCore
 import Scry.QuireMmap
-import Scry.QuireDurable
 /-!
 # Quire: the page-backed durable store
 
@@ -17,6 +16,10 @@ read pages but the writer never publishes a root it can use, and `StorageCursor.
 walks the in-memory `U64Map` index. Quire is the engine the benchmark needs: a commit is
 `O(1)` pages, an open is a meta pick (no map materialisation, no index rebuild), and a
 query walks index pages and nothing else.
+
+The page constants and the 32-byte `Rec` encoding are shared in `QuireStorage.wiz`; this
+module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which remains
+only for its own format and the compaction prototype.
 
 ## Format (version 2)
 
