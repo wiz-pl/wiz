@@ -199,15 +199,6 @@ def charsOf (s : String) : List Char := match s with
 def ch (n : Nat) : Char := Char.mk n
 def strEqC (c : Char) (n : Nat) : Bool := Nat.beq (Char.code c) n
 
--- (the compiler source has no `List.map`: the Prelude's is for the programs it
--- compiles, not for the compiler itself)
-def mapS (f : String → String) : List String → List String
-  | .nil => .nil
-  | .cons s rest => .cons (f s) (mapS f rest)
-def mapChars (f : List Char → String) : List (List Char) → List String
-  | .nil => .nil
-  | .cons cs rest => .cons (f cs) (mapChars f rest)
-
 def takeN : List Char → Nat → List Char
   | .nil, _ => .nil
   | _, .zero => .nil
@@ -275,19 +266,14 @@ def docText : Doc → String
   | .t s => s
   | .c a b => String.append (docText a) (docText b)
 
--- (perf) The program's text. `String.append` copies its left side, so the old
--- right-nested `d ++ "\n" ++ rest` was quadratic in the output — the frontend's own
--- sources are ~40 MB of C, and `=selfhost#217`/#218/#232 compile through `build`.
--- `Str` is the runtime's buffer: `Str.append` extends it in place when it is unique
--- (the `Str.joinGo` pattern), so folding left to right is amortised linear and
--- `Str.toString` copies once. The backend's `Doc` rope keeps the pieces; this is the
--- join. Text is byte-identical to the old form (checked on the host over 0/7/1000
--- docs with empty and nested docs: `.scratch/docs_eq.wiz`).
-def docsGo : Str → List Doc → Str
-  | acc, .nil => acc
-  | acc, .cons d rest =>
-    docsGo (Str.append (Str.append acc (Str.ofString (docText d))) (Str.ofString "\n")) rest
-def docsText (ds : List Doc) : String := Str.toString (docsGo Str.empty ds)
+-- (perf) The program's text. `String.append` copies its **left** side, so the
+-- right-nested `d ++ "\n" ++ rest` below is linear (a left fold over the same pieces
+-- would copy the growing accumulator). `Str.append` is only in place under RC; the
+-- compiler itself runs under the GC runtime (`selfhost/rt.c`), where it copies both
+-- operands, so a `Str` fold is quadratic there and must not be used here.
+def docsText : List Doc → String
+  | .nil => ""
+  | .cons d rest => String.append (docText d) (String.append "\n" (docsText rest))
 
 -- the frontend's output as C comments, before the program (as the one-shot mode prints
 -- it, so `-o` is the one-shot output)
@@ -296,7 +282,7 @@ def commentLine (l : String) : String := String.append "/* " (String.append l " 
 def commentsOf (lines : List String) : String :=
   match lines with
   | .nil => ""
-  | .cons _ _ => String.append (linesPayload (mapS commentLine lines)) "\n"
+  | .cons _ _ => String.append (linesPayload (mapL commentLine lines)) "\n"
 
 -- ------------------------------------------------------------------------------------
 -- Modules and the prepared source
@@ -1524,7 +1510,7 @@ def readModuleEntriesGo (o : Opts) (keys : StrMap String) :
             | .false => dir
           | .false => dir;
         readModuleEntriesGo o keys rest (StrMap.insert acc (Str.ofString name)
-          (mapChars (fun cs => String.mk cs) (splitLines payload))) st' ro' dir')
+          (mapL (fun cs => String.mk cs) (splitLines payload))) st' ro' dir')
 
 def readModuleEntries (o : Opts) (p : CachePlan) : IO (Option ModuleCache) := match p with
   | .mk order keys _ _ => readModuleEntriesGo o keys order StrMap.empty 0 .false ""
@@ -1554,7 +1540,7 @@ def checkGraphRaw (o : Opts) (g : Graph) (tab : List ModSrc) (p : CachePlan) : I
   match cached with
   | .some (.mk st payload from ro) => do
     cacheHitMsg o key from ro;
-    let ds := diagsOf tab (mapChars (fun cs => String.mk cs) (splitLines payload));
+    let ds := diagsOf tab (mapL (fun cs => String.mk cs) (splitLines payload));
     emitDiags o ds;
     match Nat.beq st 0 with
     | .true => IO.pure ()
@@ -1743,7 +1729,7 @@ def backendText (args : List String) (text : String) (gs : Globals) : List Doc :
 
 -- the C the backend emits for `p` (the frontend's output as comments, then the program)
 def cText (o : Opts) (p : Prepared) (lines : List String) : String :=
-  String.append (commentsOf (mapS (fun l => stripAt l) lines))
+  String.append (commentsOf (mapL (fun l => stripAt l) lines))
     (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)))
 
 -- (C5) The LLVM text for `p`: the first slice (`genLLVM`), or the error that says why
@@ -2130,7 +2116,7 @@ def runPrepared (o : Opts) (useCache : Bool) (plan : CachePlan) (cKey : String) 
         match missing with
         | .cons _ _ => do ePrintAll missing; Process.exit 1
         | .nil => do
-          let ctext := String.append (commentsOf (mapS (fun l => stripAt l) lines))
+          let ctext := String.append (commentsOf (mapL (fun l => stripAt l) lines))
             (docsText (backendText o.backend (modTextOr p.tab "Main" "") (Run.gs p.run)));
           cacheWriteIf o useCache cKey cExt 0 ctext;
           runText o cKey ctext extra
@@ -2172,7 +2158,7 @@ def legacyFinish (args : List String) (text : String) (lines : List String) (gs 
   missing ← missingLinks (List.reverseOf (Globals.ffi gs) .nil);
   match List.append (errLines lines) missing with
   | .nil => do
-    printAll (commentLines (mapS (fun l => stripAt l) lines));
+    printAll (commentLines (mapL (fun l => stripAt l) lines));
     -- (`--target <val>` picks the backend: `js` and `llvm` print a module, the default prints the
     -- C. A program outside a backend's subset reports that backend's reason — never a silent
     -- fallback to C, which would look like success for the wrong target.)
