@@ -4851,7 +4851,7 @@ def selfHostGroup : Group where
     { name := "the composed program declares no top-level name twice", run := fun _ => do
         let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
         let prog := Selfhost.compilerSource srcs
-        let mut seen : Std.HashMap String (List Nat) := {}
+        let mut seen : Std.HashMap String (List Nat) := Std.HashMap.empty
         let mut i := 0
         for line in prog.splitOn "\n" do
           i := i + 1
@@ -4868,7 +4868,8 @@ def selfHostGroup : Group where
               seen := seen.insert name ((seen.getD name []) ++ [i])
         let dups := seen.toList.filter fun (_, ls) => ls.length > 1
         unless dups.isEmpty do
-          throw (IO.userError s!"declared twice in the composed program: {dups.map fun (n, ls) => s!"{n} at lines {ls}"}") }
+          let parts := dups.map fun (n, ls) => s!"{n} at lines {ls}"
+          throw (IO.userError s!"declared twice in the composed program: {", ".intercalate parts}") }
     -- and the *real* check the duplicate scan approximates: the host frontend elaborates
     -- the composed program. A moved definition that still needs a name from a later file
     -- (or a stale second copy) fails here in two minutes instead of after the C build.
