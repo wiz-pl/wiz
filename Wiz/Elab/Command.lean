@@ -2171,6 +2171,13 @@ and references to `bar` in the body resolve through `Globals.namespacePrefix`
 that declare no name (`open`, `end`, `#check`, …) are unchanged; a command that declares
 several names has one in the position handled here (`mutual` recurses into its members). -/
 partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String → Bool) (cmd : Syntax) : Syntax :=
+  -- (13t) a name *under* a legacy-kept declaration keeps its absolute name too: the row
+  -- `Node` (bare) means the old world's `Node` subtree, and a derived `Node.countL` is
+  -- written that way at every use. One row per generated declaration would be a table of
+  -- a derivable fact.
+  let legacyUnder (n : Name) : Bool :=
+    let parts := n.splitOn "."
+    (List.range (parts.length - 1)).any fun k => legacy module ".".intercalate (parts.take (k + 1))
   let prefixed (n : Name) : Name :=
     if n == rootEscape then n
     else if n.startsWith (rootEscape ++ ".") then
@@ -2182,6 +2189,7 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     -- the rule replaces the class, and a batch deletes its rows without touching source.
     else if n.startsWith (p ++ ".") then n
     else if legacy module n then n
+    else if legacyUnder n then n
     else if p.isEmpty then n else p ++ "." ++ n
   let namedAt (i : Nat) : Syntax :=
     match (cmd.getArg i).getId? with
