@@ -54,7 +54,7 @@ end
 inductive Doc where
   | t (s : String)
   | c (a b : Doc)
-infixl:65 " ⧺ " => Doc.c
+infixr:65 " ⧺ " => Doc.c
 def Doc.nat (n : Nat) : Doc := .t (Nat.toString n)
 
 -- the code so far: the lifted functions (latest first), a counter for names, and the

@@ -9,7 +9,7 @@ namespace __root__
 -- The interpreter is a `mutual` block of partial definitions, like the Lean version.
 -- Sequences are binary (`seq`), since inductive types can't nest a `List` of themselves.
 
-infixl:65 " +++ " => String.append
+infixr:65 " +++ " => String.append
 
 def charsEq : List Char → List Char → Bool
   | .nil, .nil => .true
