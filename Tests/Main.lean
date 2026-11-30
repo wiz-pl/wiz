@@ -184,9 +184,21 @@ def localToolchain : IO Wiz.Toolchain := do
 
 /-- The suite's toolchain: `grail.local.wiz`, then the toolchain flags given to
 `lake test -- …`, which win. The top-level run reads the file and passes the result to
-each case's process as flags (`readLocal := false` there). -/
+each case's process as flags (`readLocal := false` there).
+
+The C# grammar is served through a **link path**: `scry/src/Scry/NativeLink.wiz` names
+`parser.c`/`scanner.c` and the dev shell exports `SCRY_TREE_SITTER_C_SHARP` (the Nix
+derivation root, whose `src/` holds them). A test that imports `Scry.NativeLink` (the
+project suite) needs that `-L`; without it the base's linkPath change leaves the group
+red even though `grail build scry` passes. -/
+def grammarLinkPath (tc : Wiz.Toolchain) : IO Wiz.Toolchain := do
+  match ← IO.getEnv "SCRY_TREE_SITTER_C_SHARP" with
+  | some d => pure { tc with linkPath := tc.linkPath ++ [System.FilePath.mk s!"{d}/src"] }
+  | none => pure tc
+
 def suiteToolchain (args : List String) (readLocal : Bool) : IO (Wiz.Toolchain × List String) := do
   let base ← if readLocal then localToolchain else pure {}
+  let base ← grammarLinkPath base
   pure (base.parseFlags args)
 
 /-- `lake test` runs everything; `lake test -- conv rig` runs only groups whose name
