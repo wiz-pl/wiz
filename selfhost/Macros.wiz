@@ -14,8 +14,13 @@ namespace __root__
 -- `Scope.lookupV` here falls back to the stripped name for the same effect.)
 inductive Note where
   | mk (kind : String) (pat : Syntax) (tmpl : Syntax) (vars : List String)
+  -- a *procedural* macro: `attribute [macro kind] f` (the host's `MacroEntry` function
+  -- form). The expander runs `f` (a Wiz function) instead of matching a template; it is
+  -- in the same list because both answer "how does a node of this kind rewrite".
+  | fn (kind : String) (f : String)
 def noteKind : Note → String
   | .mk k _ _ _ => k
+  | .fn k _ => k
 -- a pattern variable's binding
 inductive MBind where
   | mk (name : String) (s : Syntax)
@@ -107,6 +112,15 @@ def expandRule (notes : List Note) (stx : Syntax) (scope : Nat) : Option ERule :
       | .mk _ pat tmpl vars => match matchPat pat stx .nil with
         | .some binds => .some (ERule.mk (instTmpl binds vars scope "" tmpl) n)
         | .none => expandRule rest stx scope
+      | .fn _ _ => expandRule rest stx scope
+-- the function registered for `k`, if any (the first, like `expandRule`'s first match)
+def noteFn : List Note → String → Option String
+  | .nil, _ => .none
+  | .cons n rest, k => match n with
+    | .fn kind f => match strEq kind k with
+      | .true => .some f
+      | .false => noteFn rest k
+    | .mk _ _ _ _ => noteFn rest k
 -- (A17) `[a, b, c]` is `List.cons a (List.cons b (List.cons c List.nil))`. The *rule* comes
 -- from lib/Prelude.wiz's `syntax (name := listLit)` like any other (the loader applies the
 -- library's declarations); the *expansion* is `attribute [macro term.listLit] ListLit.expand`,
@@ -153,20 +167,29 @@ def exStx (s : Syntax) : Syntax :=
   exBindersStx (exBinderTy (kid s 2)) (kids (kid s 1)) (kid s 4)
 -- rewrite `s` while a rule matches it (a template may introduce a rule head); `fuel`
 -- only bounds a rewrite loop at one position, so restructuring a subtree never runs out
-partial def expandTop (notes : List Note) (fuel : Nat) (scope : Nat) (s : Syntax) : Syntax :=
+partial def expandTop (runMacro : String → Syntax → Option Syntax) (notes : List Note) (fuel : Nat) (scope : Nat) (s : Syntax) : Syntax :=
   match fuel with
   | .zero => s
-  | .succ f => match expandRule notes s scope with
-    | .some (.mk s' _) => expandTop notes f (scope + 1) s'
-    | .none => s
+  | .succ f => match noteFn notes (kindOf s) with
+    -- a *procedural* macro: run the Wiz function on the node's value (`Globals.userMacro`).
+    -- Only term macros: a command macro's answer is a *list* of commands, which the driver's
+    -- command loop would have to splice (it takes one command at a time).
+    | .some fn => match strPrefix "term." (kindOf s) with
+      | .true => match runMacro fn s with
+        | .some s' => expandTop runMacro notes f (scope + 1) s'
+        | .none => s
+      | .false => s
+    | .none => match expandRule notes s scope with
+      | .some (.mk s' _) => expandTop runMacro notes f (scope + 1) s'
+      | .none => s
 -- expand every node, outermost first; each node is rewritten to a fixed point, then its
 -- children are expanded (so a spliced argument is expanded like any other node)
 mutual
-def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
+def expandNotes (runMacro : String → Syntax → Option Syntax) (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
   match s with
-  | .node k args => match expandTop notes 64 scope s with
+  | .node k args => match expandTop runMacro notes 64 scope s with
     | .node k2 args2 =>
-      let s' : Syntax := .node k2 (expandNotesArgs notes (scope + 1) args2);
+      let s' : Syntax := .node k2 (expandNotesArgs runMacro notes (scope + 1) args2);
       match strEq k2 "term.listLit" with
         | .true => listLitStx (kids (kid s' 1))
         | .false => match strEq k2 "term.ex" with
@@ -178,9 +201,9 @@ def expandNotes (notes : List Note) (scope : Nat) (s : Syntax) : Syntax :=
             | .false => s'
     | other => other
   | _ => s
-def expandNotesArgs (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
+def expandNotesArgs (runMacro : String → Syntax → Option Syntax) (notes : List Note) (scope : Nat) : SyntaxF .false → SyntaxF .false
   | .nil => .nil
-  | .cons s rest => .cons (expandNotes notes scope s) (expandNotesArgs notes scope rest)
+  | .cons s rest => .cons (expandNotes runMacro notes scope s) (expandNotesArgs runMacro notes scope rest)
 end
 def dropSp : List Char → List Char
   | .nil => .nil
@@ -659,7 +682,7 @@ def tabStep (gs : Globals) (cats : List Cat) (tokens : List String) (stx : Synta
         | .false => match strEq k "command.macroRules" with
           | .true => .some (macroRulesCmd cats tokens stx)
           | .false => match strEq k "command.attrMacro" with
-            | .true => .some (attrRegCmd gs cats tokens stx)
+            | .true => .some (attrMacroCmd gs cats tokens stx)
             | .false => match strEq k "command.attrTactic" with
               | .true => .some (attrRegCmd gs cats tokens stx)
               | .false => match strEq k "command.appUnexpander" with
@@ -2346,7 +2369,7 @@ def stepCommand (header : Bool) (cats : List Cat) (tokens : List String) (notes 
       | .none =>
       -- (A12) expand the command's macro rules (term and command rules) before it is
       -- elaborated; 64 expansions are plenty for a rule that rewrites into another
-      let stx1 := expandNotes notes 0 stx0a;
+      let stx1 := expandNotes (fun f s => Globals.userMacro gs f s) notes 0 stx0a;
       -- (stage 21n) `private def …` declares the same names in the current module, and
       -- they are private to it: `Globals.add` gives them the module's kernel names
       -- (`privName`), and `stepCommand` clears the flag again after this command
