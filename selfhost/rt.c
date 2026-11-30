@@ -89,15 +89,11 @@ _Static_assert(sizeof(Arr) == 40 && offsetof(Arr, len) == 16 && offsetof(Arr, da
 _Static_assert(sizeof(Map) == 48 && offsetof(Map, count) == 16 && offsetof(Map, vals) == 40, "Map != wiz_map");
 
 /* ---- self-hosted extensions (not in `runtime/wiz_rt.h`) ----
-   * Constructor payloads: a value of `μ D i` is `(tag, fields…)`, a tag-0 object whose
-     first field is the constructor tag (flat chains below), and a match reads
-     `tagof(fld(x, 0))`. `runtime/wiz.c` uses flat constructors (tag = index).
-   * Flat chains of pairs: `(e₀, (e₁, … (eₘ₋₁, t)))` is one object with tag 0 and
-     fields `e₀ … eₘ₋₁ t` (a pair is the case m = 1). Its tail `(eᵢ, …)` is the same
-     pointer with `i` in bits 1–3 (objects are 16-byte aligned; bit 0 marks a scalar),
-     so taking the second component allocates nothing. A list cell is one object
-     instead of three. (`runtime/wiz.c` has no offset chains; removing them is the
-     next representation step, not this one.)
+   * Constructor payloads: a value of `μ D i` is `(tag, fields…)`, the host runtime's
+     flat object (`mkobj(tag, n, …)`; tag 0 is a pair), and a match reads `tagof(x)`.
+     Pairs are nested two-field objects, as in `runtime/`: the old chain flattening
+     (`chainE`, offsets in bits 1–3) was removed on 2026-11-30 so the representation is
+     one. (`runtime/wiz.c` never had chains.)
    * `T_HYP`, the suspension of `ind`.
    * 63-bit `Nat` scalars with wrapping arithmetic (the Lean runtime has 62-bit scalars
      and GMP objects; the self-hosted tests rely on `2^63 - 1`). */
@@ -329,12 +325,6 @@ static V ap(V f, V a) { return apn(f, 1, &a); }
 static V fld(V o, int i) {
   if (ISBOX(o)) return BOX(0);
   Obj *p = OBJ(o);
-  if (TAG(p) == 0 && SIZE(p) >= 2) {
-    unsigned off = OFF(o);
-    if (i == 0) return p->f[off];
-    if (off + 1 < SIZE(p) - 1) return (V)p | ((V)(off + 1) << 1);
-    return p->f[SIZE(p) - 1];
-  }
   if (TAG(p) == T_HYP && i == 0) {
     if (p->f[2] == BOX(0)) {
       STAT(rt_nforced++); STAT(hypForced[hypSlot(p->f[0])]++);

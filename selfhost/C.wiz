@@ -139,21 +139,8 @@ def etmsLen : ETms → Nat
   | .nil => 0
   | .cons _ rest => etmsLen rest + 1
 
--- a chain of pairs `(e₀, (e₁, … t))` as its elements, at most `k` of them, then its tail
--- (`[t]` when `t` is not a pair): the runtime keeps a chain as one object
-def chainE : Nat → ETm → ETms
-  | .zero, t => etms1 t
-  | .succ k, t => match t with
-    | .obj tg fs => match tg with
-      | .zero => match fs with
-        | .cons a r => match r with
-          | .cons b r2 => match r2 with
-            | .nil => .cons a (chainE k b)
-            | .cons _ _ => etms1 t
-          | .nil => etms1 t
-        | .nil => etms1 t
-      | .succ _ => etms1 t
-    | _ => etms1 t
+-- (pairs are the host runtime's nested two-field objects: no chain flattening; the same
+-- representation as `runtime/`, so `fld` is a flat field read)
 
 -- **Constants.** A numeral the frontend built from `Nat.zero`, `Nat.succ` and `Nat.mul`
 -- (binary numerals), and a string literal (`String.mk` of a list of `Char.mk` codes),
@@ -437,7 +424,7 @@ def cgE (st : CG) (names : List String) : ETm → CR
     | .nil => .mk (.t "BOX(" ⧺ Doc.nat k ⧺ .t ")") st
     | .cons _ _ =>
       -- a chain of pairs is one object, its elements and then its tail
-      let cs : ETms := chainE 8 (.obj k fs);
+      let cs : ETms := etms1 (.obj k fs);
       match Nat.lt 1 (etmsLen cs) with
       | .true => match cgEs st names cs with
         | .mk fcs st1 => .mk (.t "mkobj(0, " ⧺ Doc.nat (etmsLen cs) ⧺ .t ", (V[]){" ⧺ fcs ⧺ .t "})") st1
@@ -1080,7 +1067,7 @@ def rcE (re : RE) (st : CG) (names : List String) (d : Nat) (live : List Nat) (t
     | .nil => .mk (.t "") (.t "BOX(" ⧺ Doc.nat k ⧺ .t ")") live st
     | .cons _ _ =>
       -- a chain of pairs is one object, its elements and then its tail
-      let cs : ETms := chainE 8 t;
+      let cs : ETms := etms1 t;
       let isChain := Nat.lt 1 (etmsLen cs);
       let items : ETms := match isChain with
         | .true => cs
