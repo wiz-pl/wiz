@@ -43,13 +43,11 @@ tests that need the rows) walks the tree.
 
 -- ## Hashing (the record's numeric columns)
 
-/-- FNV-1a-64 over a string, wrapping at 64 bits. The workflow store's own hash
-(`Scry.Identity.fnv`) is the precedent; this copy keeps the module in `lib/` without a
-dependency on the scry package. -/
+/-- FNV-1a-64 over a string, wrapping at 64 bits. This is `Scry.QuireMmap`'s store hash
+(`Store.fnvByte`/`Store.fnvOffset`), the one the page checksums use; the workflow
+store's `Scry.Identity.fnv` is the same function in the scry package. -/
 def Scry.fiFnv (s : String) : U64 :=
-  List.foldl (fun h c =>
-      UIntN.mul (UIntN.xor h (U64.ofNat (Char.code c))) (U64.ofNat 1099511628211))
-    (U64.ofNat 14695981039346656037) (String.chars s)
+  List.foldl (fun h c => Store.fnvByte h (Char.code c)) Store.fnvOffset (String.chars s)
 
 /-- The low 32 bits of `fiFnv`, the record's `kind`/file column. -/
 def Scry.fiHash32 (s : String) : U32 := U32.ofNat (UIntN.toNat (Scry.fiFnv s))
@@ -174,13 +172,28 @@ def Scry.fiStr (j : Json) (key : String) : Option String :=
   | .some v => Json.asString v
   | .none => .none
 
-/-- Parse one row; `none` for a malformed record (the caller calls the file corrupt). -/
+/-- A required non-negative integer field. `Json.getNat` alone would read a missing
+field as 0, which for `id` would land in the sentinel range and for a line would move a
+finding to the top of the file: a malformed record is `none` (the file is corrupt). -/
+def Scry.fiNatField (j : Json) (key : String) : Option Nat :=
+  match Json.get j key with
+  | .some v => Json.asNat v
+  | .none => .none
+
+/-- Parse one row; `none` for a malformed record (the caller calls the file corrupt).
+Every field is required, and `id` must be outside the sentinel range (`fiReserve` never
+writes 0 or 1). -/
 def Scry.findingRowOfJson (j : Json) : Option Scry.FindingsIndexRow :=
   match Scry.fiStr j "rule", Scry.fiStr j "file", Scry.fiStr j "function",
       Scry.fiStr j "message" with
   | .some rule, .some file, .some function, .some message =>
-    .some (Scry.FindingsIndexRow.mk (U64.ofNat (Json.getNat j "id")) rule
-      (Json.getNat j "severity") file (Json.getNat j "line") function message)
+    match Scry.fiNatField j "id", Scry.fiNatField j "severity",
+        Scry.fiNatField j "line" with
+    | .some id, .some severity, .some line => match Nat.lt 1 id with
+      | .true => .some (Scry.FindingsIndexRow.mk (U64.ofNat id) rule severity file line
+          function message)
+      | .false => .none
+    | _, _, _ => .none
   | _, _, _, _ => .none
 
 /-- `List.filterMap` (lib's `List` has no `filterMap`). -/
