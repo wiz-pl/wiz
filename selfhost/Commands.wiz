@@ -1674,21 +1674,21 @@ def mkExplicitBinder (n : String) (A : Syntax) : Syntax := mkNode "binder.explic
 -- the arrows of the declared type, named after the `fun` binders: `Nat → Nat` with `n`
 -- is `(n : Nat) → Nat`. A dependent arrow is moved only when its binder already names
 -- the `fun` binder (renaming it would leave the codomain's `x` unbound).
-def peelNamed : List String → Syntax → Option Peel
-  | .nil, ty => .some (.mk .nil .nil ty)
+def peelNamed : List String → Syntax → Peel
+  | .nil, ty => .mk .nil .nil ty
   | .cons n ns, ty => match strEq (kindOf ty) "term.arrow" with
     | .true => match peelNamed ns (kid ty 2) with
-      | .some (.mk bs xs res) => .some (.mk (.cons (mkExplicitBinder n (kid ty 0)) bs) xs res)
-      | .none => .none
+      | .mk bs xs res => .mk (.cons (mkExplicitBinder n (kid ty 0)) bs) xs res
+      | .fail => .fail
     | .false => match strEq (kindOf ty) "term.depArrow" with
       | .true => match binderType (kid ty 0) with
         | .some A => match elemStr n (binderNames (kid ty 0)) with
           | .true => match peelNamed ns (kid ty 2) with
-            | .some (.mk bs xs res) => .some (.mk (.cons (mkExplicitBinder n A) bs) xs res)
-            | .none => .none
-          | .false => .none
-        | .none => .none
-      | .false => .none
+            | .mk bs xs res => .mk (.cons (mkExplicitBinder n A) bs) xs res
+            | .fail => .fail
+          | .false => .fail
+        | .none => .fail
+      | .false => .fail
 
 -- `def f : T := fun x => match x with …` as `def f (x : …) : … := match x with …`, so the
 -- match is on parameters and the equations compiler's recursion rewrite applies (it
@@ -1704,8 +1704,8 @@ def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "comma
         | .false => .none
         | .true => match kids (kid stx 4) with
           | .cons _ (.cons ty _) => match peelNamed names ty with
-            | .none => .none
-            | .some (.mk bs _ res) => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
+            | .fail => .none
+            | .mk bs _ res => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
                   (.cons (mkNull (List.append (kids (kid stx 3)) bs))
                     (.cons (mkNull (.cons (.atom ":") (one res)))
                       (.cons (.atom ":=") (one body))))))))
