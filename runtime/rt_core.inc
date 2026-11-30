@@ -63,6 +63,9 @@ static void wiz_track_(void *p) {
   wiz_track_n++;
 }
 static void wiz_untrack_(void *p);
+/* the release of a unique closure's cell (`rt_apply.inc`): its args were moved out */
+#define WIZ_APPLY_UNIQUE_CLO(c) do { wiz_live--; wiz_untrack(c); free(c); } while (0)
+
 static void wiz_untrack(void *p) {
   if (wiz_leaks != 1) return;
   pthread_mutex_lock(&wiz_track_mu);

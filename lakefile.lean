@@ -106,6 +106,10 @@ input_file wizRuntimeNum where
   path := "runtime/rt_num.inc"
   text := true
 
+input_file wizRuntimeApply where
+  path := "runtime/rt_apply.inc"
+  text := true
+
 input_file wizRuntimeWords where
   path := "runtime/rt_words.inc"
   text := true

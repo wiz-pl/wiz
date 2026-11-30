@@ -52,6 +52,7 @@ def runtime : String :=
   inlineHeader ++
     (include_str "rt_core.inc") ++
     (include_str "rt_num.inc") ++
+    (include_str "rt_apply.inc") ++
     (include_str "rt_words.inc") ++
     (include_str "rt_ryu.inc") ++
     (include_str "rt_str.inc") ++
