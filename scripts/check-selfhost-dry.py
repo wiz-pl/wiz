@@ -21,7 +21,7 @@ call-graph edges that cross files or must be ordered are not modelable from the 
 alone, so (2) is reported only for a name used in a file *before its own declaration in
 that file*, and a use that is only declared in a later file is reported by (1) instead.
 
-`grail build selfhost-checker` reports these too, but only after a full Lean compile and
+`grail build selfhost-compiler` reports these too, but only after a full Lean compile and
 the generated `checker.wiz`: this runs in a second.
 
 usage
