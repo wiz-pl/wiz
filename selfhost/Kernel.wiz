@@ -3314,9 +3314,9 @@ def convNatArgs (c : TCtx) (nb : NatB) : Env → Env → Bool
 def convTyW : TCtx → Val → Val → Bool
   --<sol
   -- (mandatory sorts: the components' sorts are compared too, as in `Conv.lean`)
-  | c, .vpi q i j a e b, .vpi q' i' j' a' e' b' => Bool.and (Bool.and (qEq q q') (sameSorts i j i' j')) (Bool.and (convTy c a a')
+  | c, .vpi q i j a e b, .vpi q' i' j' a' e' b' => Bool.and (Bool.and (Bool.or (qEq q q') (isProp c a)) (sameSorts i j i' j')) (Bool.and (convTy c a a')
       (convTy (TCtx.bind c a) (eval (.cons (fresh (TCtx.lvl c)) e) b) (eval (.cons (fresh (TCtx.lvl c)) e') b')))
-  | c, .vsigma q i j a e b, .vsigma q' i' j' a' e' b' => Bool.and (Bool.and (qEq q q') (sameSorts i j i' j')) (Bool.and (convTy c a a')
+  | c, .vsigma q i j a e b, .vsigma q' i' j' a' e' b' => Bool.and (Bool.and (Bool.or (qEq q q') (isProp c a)) (sameSorts i j i' j')) (Bool.and (convTy c a a')
       (convTy (TCtx.bind c a) (eval (.cons (fresh (TCtx.lvl c)) e) b) (eval (.cons (fresh (TCtx.lvl c)) e') b')))
   | _, .vsort l, .vsort l' => lvlEquiv l l'
   | _, .vunit l, .vunit l' => lvlEquiv l l'
