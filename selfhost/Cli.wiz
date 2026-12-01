@@ -1397,7 +1397,12 @@ partial def parseOptsGo : List String → Opts → Option String → List String
                                                       -- unknown flag, and so does this)
                                                       | .none => match strEq a "--trust-native" with
                                                         | .true => parseOptsGo rest { o with trustNative := .true } file extra
-                                                        | .false => .err (String.append "unknown flag: " a)
+                                                        | .false => match strEq a "--key" with
+                                                          -- (A14) the module graph's cache key, as the host's
+                                                          -- `wiz check --key`: `moduleMain` reads it from `IO.args`;
+                                                          -- the parser only has to accept it
+                                                          | .true => parseOptsGo rest o file extra
+                                                          | .false => .err (String.append "unknown flag: " a)
                                                     | .false => match file with
                                                       | .none => parseOptsGo rest o (.some a) extra
                                                       | .some _ => parseOptsGo rest o file (.cons a extra)
@@ -1429,6 +1434,7 @@ def usageText : String :=
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" +++
   "  --wasm/--split are the host's and are refused),\n" +++
   "  -v (cache hits and misses), --types (each declaration's type),\n" +++
+  "  --key (A14) print the module graph's cache key instead of the output lines,\n" +++
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" +++
   "  b, not by the kernel; `#print axioms` lists the axiom it adds. There is no\n" +++
   "  --native-fuel: the self-hosted evaluator has no step counter),\n" +++
