@@ -27,9 +27,12 @@ loaded unit from an ordinary language.
 
 The session state is a small cache under `.scry-repl/` (relative to the working
 directory): `state.json` names the loaded source files and their cached CST columns,
-`uN.cst` holds `Scry.CstStore.render`'s spill format, `findings.json` is the workflow
-store, `taint.json` is the last report, and `config.json` holds the JSON-mode and diff
-settings. `load` parses a file with tree-sitter once and writes the columns; `facts`,
+`uN.cst` holds `Scry.CstStore.render`'s spill format, `findings.quire` is the Quire
+workflow store (each row's body is `.scry-repl/<id>/finding.json`, the same rule the
+`scry-workflow` store uses), `taint.json` is the last report, and `config.json` holds the
+JSON-mode and diff settings. A legacy `findings.json` is migrated once on first use
+(the rows are committed in one batch and `.scry-repl/artifacts/<id>` is moved to
+`.scry-repl/<id>`); the old JSON stays as an export. `load` parses a file with tree-sitter once and writes the columns; `facts`,
 `query`, `functions`, `calls` and `callers` read those columns and never re-parse the C.
 `taint` lowers the cached columns once and records the findings; `findings`,
 `taintPaths`, `show`, `triage` and `repro` read that record. Calling `load` again replaces
@@ -48,7 +51,9 @@ empty value, so a REPL session continues.
 def Scry.Repl.dir : String := ".scry-repl"
 def Scry.Repl.statePath : String := ".scry-repl/state.json"
 def Scry.Repl.taintPath : String := ".scry-repl/taint.json"
-def Scry.Repl.findingsPath : String := ".scry-repl/findings.json"
+def Scry.Repl.findingsPath : String := ".scry-repl/findings.quire"
+/-- The pre-P4 REPL store, migrated on first use. -/
+def Scry.Repl.legacyFindingsPath : String := ".scry-repl/findings.json"
 def Scry.Repl.configPath : String := ".scry-repl/config.json"
 def Scry.Repl.diffPath : String := ".scry-repl/diff.json"
 
@@ -440,7 +445,7 @@ def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
     | .some r => r.history
     | .none => [Scry.WfHistory.mk .new now "scry repl" "first seen by Scry.Repl.taint"];
   let state := match old with | .some r => r.state | .none => (.new : Scry.WfState);
-  let artifacts := Scry.Repl.pjoin (Scry.Repl.pjoin Scry.Repl.dir "artifacts") id;
+  let artifacts := Scry.Repl.pjoin Scry.Repl.dir id;
   (finding, Scry.WfRecord.mk id key lineHash state history rep.file .none .false finding
     artifacts .none .none .none .none .none firstSeen now)
 
@@ -515,6 +520,7 @@ partial def Scry.Repl.runTaintUnits (rules : Option String) (st : Scry.WfStore) 
       IO.pure (List.cons (Scry.Repl.ReportUnit.mk u.source rep) rs, st2)
 
 def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO Unit := do
+  Scry.Repl.ensureDir Scry.Repl.dir;
   Scry.Repl.write Scry.Repl.taintPath (String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl-taint/1")
     , ("units", Json.mkArr (List.map Scry.Repl.taintJson rus)) ])) "\n")
@@ -522,6 +528,60 @@ def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO Unit := do
 def Scry.Repl.renderFindingLine (rep : Scry.TaintReport) (f : Scry.RuleFinding)
     (checked : Bool) : String :=
   Scry.renderFinding rep.origins f checked
+
+/-- Move one record's evidence to the store's `<dir>/<id>` layout and point the record at
+it. A missing old directory is fine: the body is written from the record either way. -/
+def Scry.Repl.migrateRecord (r : Scry.WfRecord) : IO Scry.WfRecord := do
+  let want := Scry.Repl.pjoin Scry.Repl.dir r.id;
+  match String.eq r.artifacts want with
+  | .true => IO.pure r
+  | .false => do
+    old ← FS.exists r.artifacts;
+    fresh ← FS.exists want;
+    match old, fresh with
+    | .true, .false =>
+      Scry.Repl.ioOr ("findings migrate " ++ r.id) () (FS.rename r.artifacts want)
+    | _, _ => IO.pure ();
+    IO.pure { r with artifacts := want }
+
+partial def Scry.Repl.migrateRecords : List Scry.WfRecord → IO (List Scry.WfRecord)
+  | .nil => IO.pure .nil
+  | .cons r rest => do
+    r' ← Scry.Repl.migrateRecord r;
+    more ← Scry.Repl.migrateRecords rest;
+    IO.pure (List.cons r' more)
+
+/-- First use of the Quire REPL store: import a legacy `.scry-repl/findings.json` in one
+batch, moving each record's evidence to `.scry-repl/<id>` (P4's body rule). The old JSON
+is left in place as the inspectable export. -/
+def Scry.Repl.migrateStore : IO Unit := do
+  let there := Scry.Repl.findingsPath;
+  haveNew ← FS.exists there;
+  match haveNew with
+  | .true => IO.pure ()
+  | .false => do
+    haveOld ← FS.exists Scry.Repl.legacyFindingsPath;
+    match haveOld with
+    | .false => IO.pure ()
+    | .true => do
+      st ← Scry.Repl.ioOr "findings" Scry.wfEmptyStore
+        (Scry.wfLoadStore Scry.Repl.legacyFindingsPath);
+      recs ← Scry.Repl.migrateRecords st.findings;
+      Scry.Repl.ensureDir Scry.Repl.dir;
+      Scry.Repl.ioOr "findings migrate" ()
+        (Scry.wfSaveAll there (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+          (Scry.WfStore.mk recs))
+
+def Scry.Repl.saveStore (st : Scry.WfStore) : IO Unit := do
+  Scry.Repl.ensureDir Scry.Repl.dir;
+  Scry.Repl.migrateStore;
+  Scry.Repl.ioOr "findings" ()
+    (Scry.wfSaveAll Scry.Repl.findingsPath (Scry.WfLoaded.mk Scry.wfEmptyStore .none) st)
+
+def Scry.Repl.findingsStore : IO Scry.WfStore := do
+  Scry.Repl.migrateStore;
+  Scry.Repl.ioOr "findings" Scry.wfEmptyStore
+    (EIO.bind (Scry.wfLoadDb Scry.Repl.findingsPath) (fun l => EIO.pure l.store))
 
 /-- Run the taint pipeline over every loaded unit (from the cached CST, never re-parsing
 the C), record the findings in the workflow store, and return the finding count. -/
@@ -536,13 +596,12 @@ def Scry.Repl.taintWith (rules : Option String) : IO Nat := do
     IO.pure 0
   | _ => do
     now ← IO.bind Clock.wall (fun d => IO.pure d.ns);
-    st0 ← Scry.Repl.ioOr "findings" Scry.wfEmptyStore (Scry.wfLoadStore Scry.Repl.findingsPath);
+    st0 ← Scry.Repl.findingsStore;
     pair ← Scry.Repl.runTaintUnits rules st0 now us;
     let rus := pair.1;
     let st := pair.2;
     Scry.Repl.saveTaint rus;
-    Scry.Repl.ensureDir Scry.Repl.dir;
-    Scry.Repl.write Scry.Repl.findingsPath (Scry.wfStoreText st);
+    Scry.Repl.saveStore st;
     let reports := List.map (fun r => r.report) rus;
     let findings := List.concat (List.map (fun r => r.findings) reports);
     let checks := List.concat (List.map (fun r => r.checks) reports);
@@ -616,12 +675,6 @@ structure Scry.Repl.Finding where
   location : Json
   path : List Scry.PathNode
 
-def Scry.Repl.saveStore (st : Scry.WfStore) : IO Unit :=
-  Scry.Repl.write Scry.Repl.findingsPath (Scry.wfStoreText st)
-
-def Scry.Repl.findingsStore : IO Scry.WfStore :=
-  Scry.Repl.ioOr "findings" Scry.wfEmptyStore (Scry.wfLoadStore Scry.Repl.findingsPath)
-
 def Scry.Repl.recordLine (r : Scry.WfRecord) : String :=
   r.id ++ "  " ++ Scry.WfState.show r.state ++ "  "
   ++ Json.getStr r.finding "rule" ++ "  " ++ Json.getStr r.finding "callee"
@@ -678,7 +731,7 @@ def Scry.Repl.triage (id : String) (state : String) : IO Unit := do
       match Scry.wfTriage r to "scry repl" "" now with
       | .error e => IO.println ("triage: " ++ e)
       | .ok r' => do
-        Scry.Repl.write Scry.Repl.findingsPath (Scry.wfStoreText (Scry.wfUpsert st r'));
+        Scry.Repl.saveStore (Scry.wfUpsert st r');
         Scry.Repl.emit (r'.id ++ ": " ++ Scry.WfState.show r.state ++ " -> "
           ++ Scry.WfState.show r'.state)
           (Json.mkObj [("schema", Json.mkStr "scry-repl/1"),

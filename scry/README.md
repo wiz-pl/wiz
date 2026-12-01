@@ -154,8 +154,12 @@ scry repl --script SESSION.wiz            # one command per line, for tests/CI
 ```
 
 The module is `scry/src/Scry/Repl.wiz`, imported as `Scry.Repl`. Its state is a small
-cache under `.scry-repl/` (`state.json`, the cached CST columns `uN.cst`, `findings.json`,
-`taint.json`, `config.json`). `load` parses a C file with tree-sitter **once** and writes
+cache under `.scry-repl/` (`state.json`, the cached CST columns `uN.cst`,
+`findings.quire` — the same Quire workflow store as `scry-workflow/findings.quire`, with
+each body in `.scry-repl/<id>/finding.json` — `taint.json`, `config.json`). A legacy
+`findings.json` is migrated once on first use: its rows are committed in one batch and
+`.scry-repl/artifacts/<id>` is moved to `.scry-repl/<id>`; the old JSON stays as an
+export. `load` parses a C file with tree-sitter **once** and writes
 the columns; `facts`, `queryKind`/`queryEdge`/`queryRel`/`queryEdgeSrc`, `functions`,
 `calls` and `callers` read those columns and never re-parse the C. `taint` lowers the
 cached columns once and records the findings; `taintPaths`, `findings`, `show`, `triage`

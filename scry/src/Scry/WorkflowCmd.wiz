@@ -379,10 +379,16 @@ def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : EIO Json := do
         , "Hashes are fnv1a64 content/identity hashes, not cryptographic signatures."
         , "A concolic witness slot exists for a future S6a result; this prototype does not run symbolic execution." ]) ])
 
-def Scry.wfWriteBundle (r : Scry.WfRecord) : EIO Unit := do
-  env ← Scry.wfEnvironmentJson;
+/-- Write one record's body with an environment already built. A batch save builds the
+environment once (it runs `uname`/`appPath`), not once per finding. -/
+def Scry.wfWriteBundleWith (r : Scry.WfRecord) (env : Json) : EIO Unit := do
+  step ← Scry.wfEnsureDir r.artifacts;
   bundle ← Scry.wfRootBundle r env;
   Scry.wfWrite (Path.join r.artifacts "finding.json") (String.append (Json.render bundle) "\n")
+
+def Scry.wfWriteBundle (r : Scry.WfRecord) : EIO Unit := do
+  env ← Scry.wfEnvironmentJson;
+  Scry.wfWriteBundleWith r env
 
 -- ## The durable store: a Quire index and `finding.json` bodies
 
@@ -615,11 +621,15 @@ def Scry.wqCommitted : List Outcome → Nat
     | .committed _ => Nat.succ (Scry.wqCommitted rest)
     | .rejected _ => Scry.wqCommitted rest
 
-partial def Scry.wqBodiesWrite : List Scry.WfRecord → EIO Unit
+partial def Scry.wqBodiesWriteEnv (env : Json) : List Scry.WfRecord → EIO Unit
   | .nil => EIO.pure ()
   | .cons r rest => do
-    step ← Scry.wfWriteBundle r;
-    Scry.wqBodiesWrite rest
+    step ← Scry.wfWriteBundleWith r env;
+    Scry.wqBodiesWriteEnv env rest
+
+partial def Scry.wqBodiesWrite (rs : List Scry.WfRecord) : EIO Unit := do
+  env ← Scry.wfEnvironmentJson;
+  Scry.wqBodiesWriteEnv env rs
 
 partial def Scry.wqTxsOf (base : QSnapshot) : List Scry.WfRecord → EIO (List QSnapshot)
   | .nil => EIO.pure .nil

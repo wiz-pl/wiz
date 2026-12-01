@@ -225,6 +225,7 @@ scry/tests/project.wiz
 scry/tests/registry.wiz
 scry/tests/relations.wiz
 scry/tests/repl-prelude.wiz
+scry/tests/repl-store.wiz
 scry/tests/repl.wiz
 scry/tests/report-pure.wiz
 scry/tests/report.wiz
