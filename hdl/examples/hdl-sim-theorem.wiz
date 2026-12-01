@@ -26,7 +26,7 @@ def delayLaw (xs : List (HwTy.El Bit)) :
 def delayTraceLaw (xs : Trace (HwTy.El Bit)) (k : Nat) :
     Netlist.simulate delayN (Hdl.map (HwTy.leaves Bit) (Trace.take k xs)) =
       Hdl.map (HwTy.leaves Bit) (Trace.take k (Circuit.trace delayC xs)) :=
-  Circuit.Simulates.trace_take delaySim xs k
+  Hdl.Temporal.Circuit.Simulates.trace_take delaySim xs k
 
 def ins : List (HwTy.El Bit) :=
   List.cons (BitVec.ofNat 1 1)

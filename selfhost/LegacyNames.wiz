@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "94f116c6cb3e6513693a7a55663b444f74e7cfcf92bc65b99fcef1593d2ae4a9"
+def legacySourceDigest : String := "3474ba390f7eff97b8bd7c6da4a28e79f23885779bd094ce6dd2df4a2b09e7c7"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -2992,23 +2992,6 @@ def legacyNameKeys : List String := [
   "Hdl.SpiLaw#Spi.Law.slaveDoneSeen",
   "Hdl.SpiLaw#Spi.Law.transferLoop_165",
   "Hdl.SpiLaw#Spi.Law.transferLoop_ff",
-  "Hdl.Temporal#Bool.or_true",
-  "Hdl.Temporal#Circuit.Simulates.trace_take",
-  "Hdl.Temporal#Mealy.Fixed",
-  "Hdl.Temporal#Mealy.Reaches",
-  "Hdl.Temporal#Mealy.always_settled",
-  "Hdl.Temporal#Mealy.always_settled_const",
-  "Hdl.Temporal#Mealy.checkFrom",
-  "Hdl.Temporal#Mealy.checkFrom_during",
-  "Hdl.Temporal#Mealy.checkFrom_spec",
-  "Hdl.Temporal#Mealy.findFrom",
-  "Hdl.Temporal#Mealy.findFrom_spec",
-  "Hdl.Temporal#Mealy.findFrom_within",
-  "Hdl.Temporal#Mealy.refinesStut",
-  "Hdl.Temporal#Mealy.settles",
-  "Hdl.Temporal#Trace.From",
-  "Hdl.Temporal#Trace.once_from",
-  "Hdl.Temporal#Trace.once_late",
   "Hdl.Uart#Uart.B4",
   "Hdl.Uart#Uart.B8",
   "Hdl.Uart#Uart.B9",

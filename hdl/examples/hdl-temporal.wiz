@@ -115,16 +115,16 @@ def loopIdle (b : Nat) : HwTy.El loopback.st := (txIdle, Bundle.toEl Rx.bundle (
 
 -- Both are fixed points under quiet input, for every `b` (the receiver's byte is a
 -- variable here: it only passes through), and the atoms hold there.
-def txIdle_fixed : Mealy.Fixed txM txIdle quiet := refl txIdle
+def txIdle_fixed : Hdl.Temporal.Mealy.Fixed txM txIdle quiet := refl txIdle
 def txIdle_ok : txIdleLineHigh txIdle quiet = .true := rfl
-def loopIdle_fixed (b : Nat) : Mealy.Fixed loopM (loopIdle b) quiet := refl (loopIdle b)
+def loopIdle_fixed (b : Nat) : Hdl.Temporal.Mealy.Fixed loopM (loopIdle b) quiet := refl (loopIdle b)
 def loopIdle_ok (b : Nat) : onlyByte b (loopIdle b) quiet = .true := rfl
 
 -- The frame takes 1 + 10·4 cycles; after 48 cycles both parts are idle.
 def F : Nat := Nat.succ 47
 
 -- after cycle 0 the input is quiet
-def sendOnce_from (b : Nat) : Trace.From (sendOnce b) F quiet := Trace.once_from (sendByte b) quiet 47
+def sendOnce_from (b : Nat) : Hdl.Temporal.Trace.From (sendOnce b) F quiet := Hdl.Temporal.Trace.once_from (sendByte b) quiet 47
 
 -- The theorems, for two bytes. Each is a generic rule (hdl/src/Hdl/Temporal.wiz) applied to
 -- facts about the first F cycles, which the kernel evaluates (`refl` with the value).
@@ -137,28 +137,28 @@ def sendOnce_from (b : Nat) : Trace.From (sendOnce b) F quiet := Trace.once_from
 -- "The line is idle-high outside frames", at every cycle, when the byte is sent.
 def Uart.idleHigh_a5 :
     TL.always (TL.nowB (fun (o : HwTy.El txC.st × HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Mealy.obs txM txC.init (sendOnce 165)) 0 :=
-  Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 165) quiet F txIdle
+  Hdl.Temporal.Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 165) quiet F txIdle
     (sendOnce_from 165) (refl Bool.true) (refl txIdle) txIdle_fixed txIdle_ok
 def Uart.idleHigh_00 :
     TL.always (TL.nowB (fun (o : HwTy.El txC.st × HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Mealy.obs txM txC.init (sendOnce 0)) 0 :=
-  Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 0) quiet F txIdle
+  Hdl.Temporal.Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 0) quiet F txIdle
     (sendOnce_from 0) (refl Bool.true) (refl txIdle) txIdle_fixed txIdle_ok
 
 -- "Every byte sent is received within 45 cycles", and "every byte reported is that byte",
 -- for ever.
 def Uart.delivers_a5 :
     TL.within 45 (TL.nowB (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 165 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
-  Mealy.findFrom_within loopM (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 165 o.1 o.2) 45 loopback.init (sendOnce 165) (refl .true)
+  Hdl.Temporal.Mealy.findFrom_within loopM (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 165 o.1 o.2) 45 loopback.init (sendOnce 165) (refl .true)
 def Uart.delivers_00 :
     TL.within 45 (TL.nowB (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 0 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
-  Mealy.findFrom_within loopM (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 0 o.1 o.2) 45 loopback.init (sendOnce 0) (refl .true)
+  Hdl.Temporal.Mealy.findFrom_within loopM (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => gotByte 0 o.1 o.2) 45 loopback.init (sendOnce 0) (refl .true)
 def Uart.onlyThat_a5 :
     TL.always (TL.nowB (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => onlyByte 165 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
-  Mealy.always_settled_const loopM (onlyByte 165) loopback.init (sendOnce 165) quiet F (loopIdle 165)
+  Hdl.Temporal.Mealy.always_settled_const loopM (onlyByte 165) loopback.init (sendOnce 165) quiet F (loopIdle 165)
     (sendOnce_from 165) (refl Bool.true) (refl (loopIdle 165)) (loopIdle_fixed 165) (loopIdle_ok 165)
 def Uart.onlyThat_00 :
     TL.always (TL.nowB (fun (o : HwTy.El loopback.st × HwTy.El Send.code) => onlyByte 0 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
-  Mealy.always_settled_const loopM (onlyByte 0) loopback.init (sendOnce 0) quiet F (loopIdle 0)
+  Hdl.Temporal.Mealy.always_settled_const loopM (onlyByte 0) loopback.init (sendOnce 0) quiet F (loopIdle 0)
     (sendOnce_from 0) (refl Bool.true) (refl (loopIdle 0)) (loopIdle_fixed 0) (loopIdle_ok 0)
 
 -- The finite simulation is a prefix of the trace (what `Circuit.run` shows is what the
