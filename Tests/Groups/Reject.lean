@@ -441,7 +441,7 @@ def group : Group where
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
     accepted "accept: a module's own private names, through its public API"
-      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)] (cli := true),
+      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)] (cli := true),
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
@@ -532,7 +532,8 @@ def group : Group where
         -- a library operation" the documentation says the flag is off for (13b; the file
         -- it names, `Tests/fixtures/feral/lowered/03_get_mut.wiz`, no longer triggers).
         let mem : System.FilePath := System.FilePath.mk "hdl/src/Hdl/Mem.wiz"
-        let some _ ← cliRun ["--cache", cacheDir.toString, "-I", "hdl/src"] mem false | return
+        let cache ← corpusCache
+        let some _ ← cliRun ["--cache", cache.toString, "-I", "hdl/src"] mem false | return
         let some out ← cliRun ["--strict-privacy", "-I", "hdl/src"] mem true | return
         check (out.contains "Mem.ram1_write_read depends on the definition of UIntN (module Word), which is hidden outside its module")
           s!"the --strict-privacy message changed:\n{out}" },
@@ -542,7 +543,7 @@ def group : Group where
         -- one; since a guessed solution is type-checked where it is made, the default
         -- elaborator rejects it, so the flag never gets a declaration to check. Pinned
         -- both ways: the verdict and message are the same with and without it.
-        let src := "import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
+        let src := "open import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
           "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
           "def sel {F : Pos Nat → Type} (p : Pos Nat) (w : F p) : Pos Nat := p\n" ++
           "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n"

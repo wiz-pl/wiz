@@ -44,14 +44,26 @@ def stateFor (extra : List (Name × String) := []) : IO (CommandState ZeroOneMan
   for (n, text) in extra do table := table.insert n text
   pure { loader := fun m => table[m]?, trustedModule := Tests.libModule }
 
-/-- A cache the group's cases share: the first one elaborates the library, the rest
-deserialize it (`wiz check` uses the same cache path in a run, one process per case). -/
-def cacheDir : System.FilePath := "/tmp/wiz-reject-corpus-cache"
+/-- A cache the group's cases share **within one test process**: the first one elaborates
+the library, the rest deserialize it. It is a fresh directory per process, not a fixed
+`/tmp` path: the cache key covers the sources and the allowlist digest, not the frontend
+code, so a fixed path replays entries elaborated by an older `wiz` binary — that made
+`=reject#97` report a stale `unknown identifier` for a fixture the same command accepts by
+hand. -/
+initialize corpusCacheRef : IO.Ref (Option System.FilePath) ← IO.mkRef none
+
+def corpusCache : IO System.FilePath := do
+  if let some d ← corpusCacheRef.get then pure d
+  else
+    let d ← IO.FS.createTempDir
+    corpusCacheRef.set (some d)
+    pure d
 
 /-- The frontend's result for a program, through the shared cache. -/
 def frontend (src : String) (extra : List (Name × String) := []) : IO (CommandState ZeroOneMany) := do
-  IO.FS.createDirAll cacheDir
-  let (s, _) ← Cache.elaborateCached (some cacheDir) [] src (← stateFor extra) 0
+  let cache ← corpusCache
+  IO.FS.createDirAll cache
+  let (s, _) ← Cache.elaborateCached (some cache) [] src (← stateFor extra) 0
   pure s
 
 /-- The source text under a message's span. -/
@@ -130,8 +142,9 @@ def cliCheckWith (args : List String) (src : String) (extra : List (Name × Stri
     let p := dir / Module.relPath n
     if let some d := p.parent then IO.FS.createDirAll d
     IO.FS.writeFile p text
-  IO.FS.createDirAll cacheDir
-  cliRun (args ++ ["-I", dir.toString, "--cache", cacheDir.toString]) (dir / "main.wiz") wantReject
+  let cache ← corpusCache
+  IO.FS.createDirAll cache
+  cliRun (args ++ ["-I", dir.toString, "--cache", cache.toString]) (dir / "main.wiz") wantReject
 
 /-- Write the program (and its modules) to a fresh directory and run `wiz check` on it:
 `wantReject` says whether the compiler must exit nonzero. -/
