@@ -264,9 +264,21 @@ def joinSpaces : List String → String
     | .nil => s
     | .cons _ _ => String.append s (String.append " " (joinSpaces rest))
 
-def docText : Doc → String
-  | .t s => s
-  | .c a b => String.append (docText a) (docText b)
+-- (perf) The rope's leaves in **reverse** order, and the join over them appending each
+-- leaf to the accumulated **right** side: `append` copies its left operand and shares the
+-- right one, so this is linear however the rope is shaped. The old flattening appended
+-- left-to-right and copied the accumulated left side at every level, which is quadratic
+-- in a deep expression's code — a constructor chain's code is left-nested (`bindTo`'s
+-- `code ⧺ …`), and the frontend's own C is one such chain: `build` of an 800-deep list
+-- literal took 2 → 43 s of backend. (Reverse order also keeps the join a tail call: a
+-- program's C has millions of leaves, far more than the stack.)
+partial def docLeaves : Doc → List String → List String
+  | .t s, acc => .cons s acc
+  | .c a b, acc => docLeaves b (docLeaves a acc)
+partial def docJoin : List String → String → String
+  | .nil, acc => acc
+  | .cons s rest, acc => docJoin rest (String.append s acc)
+def docText (d : Doc) : String := docJoin (docLeaves d .nil) ""
 
 -- (perf) The program's text. `String.append` copies its **left** side, so the
 -- right-nested `d ++ "\n" ++ rest` below is linear (a left fold over the same pieces
@@ -275,9 +287,10 @@ def docText : Doc → String
 -- selfhost RC runtime (`selfhost/rt.c`) has no capacity word and copies both operands,
 -- so a `Str` fold is quadratic for programs it emits. The compiler's own binary runs
 -- the host runtime, but this helper must be linear in both.
-def docsText : List Doc → String
-  | .nil => ""
-  | .cons d rest => String.append (docText d) (String.append "\n" (docsText rest))
+partial def docsLeaves : List Doc → List String → List String
+  | .nil, acc => acc
+  | .cons d rest, acc => docsLeaves rest (docLeaves d (.cons "\n" acc))
+def docsText (ds : List Doc) : String := docJoin (docsLeaves ds .nil) ""
 
 -- the frontend's output as C comments, before the program (as the one-shot mode prints
 -- it, so `-o` is the one-shot output)
