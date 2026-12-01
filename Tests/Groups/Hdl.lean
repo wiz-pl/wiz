@@ -283,9 +283,9 @@ def hdlGroup : Group where
         -- and payloads pinned, the round trip on every small value and on samples, and
         -- `Instr.lit` as a decoder constant in a circuit
         okLibs (← Tests.hdlRead "examples/hdl-bitpack.wiz")
-          ["(2, 18, 0, 18)",
-           "(7, 3, 4)",
-           "(5, 1, 4)",
+          ["(2, (18, (0, 18)))",
+           "(7, (3, 4))",
+           "(5, (1, 4))",
            "9",
            "51",
            "64",
@@ -294,7 +294,7 @@ def hdlGroup : Group where
            "(Bool.true, (Bool.true, Bool.true))",
            "[Bool.true, Bool.true, Bool.true, Bool.true]",
            "[0, 0, 1, 0]",
-           "(8, 6, 4)",
+           "(8, (6, 4))",
            "(165, 90)",
            "53",
            "(0, 13)",
