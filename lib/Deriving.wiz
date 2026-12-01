@@ -78,6 +78,13 @@ def List.reprPrec {A : Type} [Repr A] (xs : List A) (_ : Nat) : String :=
   String.append "[" (String.append (List.reprItems xs) "]")
 /-- Lists of showable elements, as `[1, 2, 3]`. -/
 instance {A : Type} [Repr A] : Repr (List A) := Repr.mk List.reprPrec
+/-- A pair, as `(a, b)`: the product's `Repr`. The class's universe is written out
+(`Repr.{0}`): an unannotated `Repr` unifies at the wrong level for a product and the
+synthesis fails (`expected: Type ?u0, inferred: Type`) even though `Repr (List A)` above
+needs no annotation. -/
+def pairReprPrec {A B : Type} [Repr A] [Repr B] (p : A × B) (_ : Nat) : String :=
+  String.append "(" (String.append (Repr.reprPrec p.1 0) (String.append ", " (String.append (Repr.reprPrec p.2 0) ")")))
+instance {A B : Type} [Repr A] [Repr B] : Repr.{0} (A × B) := Repr.mk pairReprPrec
 /-- Componentwise equality of options (there is no deriver for a recursive type). -/
 def Option.decEq {A : Type} [DecidableEq A] (a b : Option A) : Bool := match a, b with
   | .none, .none => .true
