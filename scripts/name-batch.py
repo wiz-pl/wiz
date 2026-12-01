@@ -62,7 +62,7 @@ def target(module: str, name: str) -> str:
     return module + "." + name
 
 
-def rename_lean_strings(s: str, pairs) -> str:
+def rename_lean_strings(s: str, pairs, module: str) -> str:
     """Rename inside Lean string literals, except a case's `name := "..."`.
 
     Test drivers embed Wiz programs and their expected output as Lean strings, so a
@@ -103,8 +103,16 @@ def rename_lean_strings(s: str, pairs) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            else:
+            elif re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit):
+                # A *program* literal is renamed only when it imports the module. A file
+                # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
+                # only, and its own `class ShareLet` is not Core's, but a file-level
+                # `import Hdl.Core` (in other literals) once renamed it into
+                # `Hdl.Core.ShareLet` and broke the case. Expected outputs are left stale
+                # on purpose: the group's got-list blesser regenerates them.
                 lit = pat.sub(lambda m: mapping[m.group(0)], lit)
+                out.append(lit)
+            else:
                 out.append(lit)
             i = j + 1; continue
         out.append(s[i]); i += 1
@@ -207,7 +215,7 @@ def main() -> int:
             # (testing `lib/Web/Wire.wiz`), and `HdlSignal.lean` uses lib's `BitVec`.
             if not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
                 continue
-            t = rename_lean_strings(s, pairs)
+            t = rename_lean_strings(s, pairs, module)
             if t != s:
                 cnt = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", s))
                           for name, _ in pairs)
