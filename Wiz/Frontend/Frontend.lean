@@ -1,6 +1,7 @@
 import Wiz.Elab.Command
 import Wiz.Module
 import Wiz.LegacyNames
+import Wiz.LegacyNamesData
 import Wiz.Rig.Instances
 import Wiz.Parser.DocComment
 import Wiz.Lint
@@ -13,6 +14,23 @@ so a `syntax` command affects everything after it.
 -/
 
 namespace Wiz
+
+/-- The stage-0 allowlist as the membership test `CommandState.legacy` takes: `keys` is
+`module\twrittenName`, generated in sorted order, so a binary search is exact and
+O(log n) over the 11.6k rows. A *prefix* of a dotted name counts too — the caller
+(`prefixDeclName`'s `legacyUnder`) tests prefixes — so this only answers the exact key. -/
+partial def legacyAllowedFrom (key : String) (lo hi : Nat) : Bool :=
+  if lo >= hi then false
+  else
+    let mid := (lo + hi) / 2
+    match Wiz.LegacyNames.keys[mid]? with
+    | none => false
+    | some k => if k == key then true else if k < key then legacyAllowedFrom key (mid + 1) hi else legacyAllowedFrom key lo mid
+
+def legacyAllowed (module written : String) : Bool :=
+  -- (`Name` is `abbrev Name := String`: the caller's `CommandState.legacy` is
+  -- `Name → String → Bool`, so this is the same function type)
+  legacyAllowedFrom (module ++ "\t" ++ written) 0 Wiz.LegacyNames.keys.size
 
 variable {R : Type} [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R]
 

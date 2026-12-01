@@ -332,6 +332,14 @@ def namespaceGroup : Group where
         nsOk [] rootBlock ["r : Unit", "A.x : Unit"] },
     { name := "(13v) `namespace __root__.P` is the root-level P; a namespace nested in a root block is root-level", run := fun _ =>
         nsOk [] rootDotted ["Shared.g : Unit", "Inner.h : Unit", "use : Unit"] },
+    { name := "(13t) the legacy allowlist is a sorted membership test (the stage-3 input)", run := fun _ => do
+        -- the 11.6k-row table turns on with `modulePrefix`; it must answer exactly, or a
+        -- declaration silently changes its absolute name (and `Args.Flag`-style names that
+        -- are already under the module prefix need no row at all)
+        check (legacyAllowed "BitBlast" "Bits.addStmt") "a baselined declaration is in the allowlist"
+        check (!legacyAllowed "BitBlast" "Bits.nope") "an unknown name in a known module is not"
+        check (!legacyAllowed "Nope" "Bits.addStmt") "a known name in an unknown module is not"
+        check (!legacyAllowed "Args" "Args.Flag") "a name-preserving declaration has no row" },
     { name := "(13v) `def __root__.x` declares the true global x, reachable as x and as __root__.x", run := fun _ =>
         nsOk [] rootDecl ["x : Unit", "x : Unit"] },
     { name := "(13v) `__root__` not as the first segment of a name is an error", run := fun _ =>

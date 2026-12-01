@@ -21,12 +21,14 @@ This check has two jobs:
                fails (the collision baseline's rule).  A declaration with no row
                is reported as unbaselined; `--strict-names` makes it an error.
 
-The allowlist covers *every* declaration, not only the violating ones: a
-name-preserving `def Scry.CstStore.f` also needs its row until batch 2 strips
-the module prefix, or the default prefix would make it
-`Scry.CstStore.Scry.CstStore.f`.  The checker therefore also reports
-declarations with no row (they would move when the prefix flips), but in normal
-mode that is a report, not a failure, exactly like a violation.
+The allowlist covers the declarations the prefix would *move*, and only those:
+a name already written under its module's prefix (`def Args.Flag` in module
+`Args`) is the prefixed name and needs no row — `prefixDeclName` keeps it
+(`n.startsWith (p ++ ".")`), which is the rule the retired `module-prefixed`
+class used to state one row at a time, so batch 2 deletes those rows without
+touching source.  The checker reports a declaration with no row only when it
+would move (a new legacy name); in normal mode that is a report, not a failure,
+exactly like a violation.
 
 Modes
   normal          Print every unbaselined violation and a summary.  A row
