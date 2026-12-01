@@ -5180,7 +5180,7 @@ def selfHostHostGroup : Group where
         -- the exclusion list must name real built-ins: a host rename would otherwise leave
         -- a stale name that silently no longer excludes anything
         for n in Selfhost.descBuiltinNotImplemented do
-          unless Selfhost.hostBuiltinNames.any (fun m => m.toString == n) do
+          unless Selfhost.hostBuiltinNames.any (fun m => toString m == n) do
             throw (IO.userError s!"the self-hosted frontend's excluded built-in {n} is not in Wiz.Elab.builtinNames: update the exclusion list in Wiz/Selfhost.lean")
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == (← Selfhost.tablesFileCurrent) do
