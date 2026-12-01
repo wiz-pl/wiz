@@ -651,7 +651,7 @@ def hdlGroup : Group where
           "fun p q => p |>> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 B8",
           "fun p q => p *** q : Pipe B8 B8 → Pipe B8 B8 → Pipe (.prod B8 B8) (.prod B8 B8)",
           "fun p q => p &> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 (.prod B8 B8)",
-          "fun p i => Pipe.loop B8 B8 B8 p i : Pipe (.prod B8 B8) (.prod B8 B8) → HwTy.El B8 → Pipe B8 B8",
+          "fun p i => Hdl.Pipe.loop B8 B8 B8 p i : Pipe (.prod B8 B8) (.prod B8 B8) → HwTy.El B8 → Pipe B8 B8",
           "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil)))))))), .cons 0 (.cons 254 (.cons 254 (.cons 63 (.cons 68 (.cons 73 (.cons 78 (.cons 83 (.cons 88 .nil)))))))))",
           "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))), .cons 0 (.cons 254 (.cons 254 (.cons 13 (.cons 13 (.cons 13 (.cons 18 (.cons 23 (.cons 28 (.cons 33 (.cons 38 (.cons 43 .nil))))))))))))",
           "[13, 18, 23, 28, 33, 38, 43]",
