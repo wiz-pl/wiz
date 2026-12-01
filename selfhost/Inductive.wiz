@@ -1713,6 +1713,30 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
         | .some es1 => .some es1
         | .none => unifyW es cx a' b'
     | .none => unifyW es cx a' b'
+-- a description's continuation is a λ: compare the bodies with the bound variable at
+-- `dom` (the field's type). `unify` has no λ case because this port's context needs a
+-- binder *type*, and only the caller knows it; `convTy` has no λ arm either, so without
+-- this two *identical* families (`ν (Unit0) (arg(Nat, λx0. rec(…))) tt ∞`) do not unify,
+-- which is the A19 red (a copattern step and a `cocon` payload are checked against the
+-- unfolded `⟦D⟧ S i`). The domain is forced: a meta solved by the component before it
+-- must not enter the context telescope unsolved.
+def unifyLam (es : ES) (cx : Cx) (dom : Val) (a b : Val) : Option ES :=
+  let a' := whnf (force es a);
+  let b' := whnf (force es b);
+  match a' with
+    | .vlam e t => match b' with
+      | .vlam e' t' =>
+        let x := fresh (Cx.lvl cx);
+        unify es (Cx.bind cx "_" (force es dom)) (eval (.cons x e) t) (eval (.cons x e') t')
+      | _ => .none
+    | _ => .none
+-- a continuation that is not a λ (a stuck neutral, a glued definition) is compared by
+-- `unify` as before: the λ rule is an *addition*, not a replacement
+def unifyCont (es : ES) (cx : Cx) (dom : Val) (a b : Val) : Option ES :=
+  match unifyLam es cx dom a b with
+  | .some es1 => .some es1
+  | .none => unify es cx a b
+
 -- the other side of a μ/ν comparison: a stuck constant application unfolds one step
 -- (`headUnfold`), else the kernel's conversion
 def unifyFamOther (es : ES) (cx : Cx) (a b : Val) : Option ES := match headUnfold b with
@@ -1777,14 +1801,14 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vdarg q S E => match b with
     | .vdarg q' S' E' => match unify es cx q q' with
       | .some es0 => match unify es0 cx S S' with
-        | .some es1 => unify es1 cx E E'
+        | .some es1 => unifyCont es1 cx S E E'
         | .none => .none
       | .none => .none
     | _ => unifyConv es cx a b
   | .vdrec q j E => match b with
     | .vdrec q' j' E' => match unify es cx q q' with
       | .some es0 => match unify es0 cx j j' with
-        | .some es1 => unify es1 cx E E'
+        | .some es1 => unifyCont es1 cx j E E'
         | .none => .none
       | .none => .none
     | _ => unifyConv es cx a b
@@ -1792,7 +1816,7 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | .vdhrec q' H' j' E' => match unify es cx q q' with
       | .some es0 => match unify es0 cx H H' with
         | .some es1 => match unify es1 cx j j' with
-          | .some es2 => unify es2 cx E E'
+          | .some es2 => unifyCont es2 cx j E E'
           | .none => .none
         | .none => .none
       | .none => .none
@@ -1852,6 +1876,18 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
       -- convertible but not unifiable (a cast, a glued definition inside the payload):
       -- the comparison is still the kernel's to decide
       | .none => unifyConv es cx a b
+    | _ => unifyConv es cx a b
+  -- a description's quantity is a `Val` (`.vqlit` for a written one, `.vqty` for the
+  -- family's), so it is compared as one: without this the `.vdarg`/`.vdrec`/`.vdhrec` arms
+  -- stop at `q` and never reach the field type or the continuation (measured: a description
+  -- compared with itself fails at `q`, `convTy`/`convNe` have no `.vqlit` arm)
+  | .vqty => match b with
+    | .vqty => .some es
+    | _ => unifyConv es cx a b
+  | .vqlit q => match b with
+    | .vqlit q' => match qEq q q' with
+      | .true => .some es
+      | .false => .none
     | _ => unifyConv es cx a b
   | .vne h sp => match b with
     | .vne h' sp' => match unifyHeads es cx h h' with
@@ -2091,6 +2127,12 @@ def zonkSub (es : ES) (d : Nat) (t : Tm) : Option Tm := match t with
     | _ => .none
   | .out x => zonk1 es d x (fun x' => .out x')
   | .cocon x => zonk1 es d x (fun x' => .cocon x')
+  -- (`coit` was missing here: its step and state are ordinary terms, and a copattern
+  -- definition's value is a `coit`, so every metavariable inside a copattern step survived
+  -- the final zonk and the kernel saw `?m` where the elaborator had solved it)
+  | .coit l I D S st j x => match zonkTms es d (tms6 I D S st j x) with
+    | .some (.tcons I' (.tcons D' (.tcons S' (.tcons st' (.tcons j' (.tcons x' _)))))) => .some (.coit l I' D' S' st' j' x')
+    | _ => .none
   | .delim v P mr ma mc mh D => match zonkTms es d (tms6 P mr ma mc mh D) with
     | .some (.tcons P' (.tcons mr' (.tcons ma' (.tcons mc' (.tcons mh' (.tcons D' _)))))) => .some (.delim v P' mr' ma' mc' mh' D')
     | _ => .none
