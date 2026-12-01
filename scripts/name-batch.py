@@ -62,15 +62,70 @@ def target(module: str, name: str) -> str:
     return module + "." + name
 
 
+def rename_lean_strings(s: str, pairs) -> str:
+    """Rename inside Lean string literals, except a case's `name := "..."`.
+
+    Test drivers embed Wiz programs and their expected output as Lean strings, so a
+    declaration rename must reach those literals too. Comments and the `name :=` field
+    (a case's title) are left alone: the Pipe batch corrupted `pipeline arrows (Pipe/Flow)`
+    that way, and prose in `--` comments is not code.
+    """
+    # One alternation, longest name first: the per-pair `re.sub` loop was O(pairs) per
+    # *literal* and a 663-name batch over Tests/ took twenty minutes.
+    names = sorted((name for name, _ in pairs), key=len, reverse=True)
+    # A preceding `/` means a path segment, not a declaration: `lib/Web/Wire.wiz` names
+    # the Web package's Wire, not Hdl.Core's (the same class of lookalike as `Flow`).
+    pat = re.compile(r"(?<![A-Za-z0-9_./-])(?:" + "|".join(re.escape(n) for n in names) + r")(?![A-Za-z0-9_])")
+    mapping = dict(pairs)
+    out = []
+    i, n = 0, len(s)
+    while i < n:
+        if s.startswith('--', i):
+            j = s.find('\n', i)
+            j = n if j < 0 else j
+            out.append(s[i:j]); i = j; continue
+        if s.startswith('/-', i):
+            j = s.find('-/', i + 2)
+            j = n if j < 0 else j + 2
+            out.append(s[i:j]); i = j; continue
+        if s[i] == '"':
+            j = i + 1
+            while j < n:
+                if s[j] == '\\':
+                    j += 2
+                elif s[j] == '"':
+                    break
+                else:
+                    j += 1
+            j = min(j, n - 1)
+            lit = s[i:j + 1]
+            line_start = s.rfind('\n', 0, i) + 1
+            prefix = s[line_start:i]
+            if re.search(r'name\s*:=\s*$', prefix):
+                out.append(lit)  # the case title, not a program
+            else:
+                lit = pat.sub(lambda m: mapping[m.group(0)], lit)
+                out.append(lit)
+            i = j + 1; continue
+        out.append(s[i]); i += 1
+    return ''.join(out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("file")
     ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--lean-strings", action="store_true",
+                    help="also rename inside Lean string literals (not case names/prose)")
     ap.add_argument("--roots", default="lib,scry,hdl,tower,web,selfhost,Tests,docs")
+    ap.add_argument("--allowlist", default=None,
+                    help="read rows from this file instead of legacy-names.tsv (the old table "
+                         "after the batch's own rows were regenerated away)")
     args = ap.parse_args()
 
     rows = []
-    for line in (ROOT / "legacy-names.tsv").read_text(encoding="utf-8").splitlines():
+    allowlist = pathlib.Path(args.allowlist) if args.allowlist else ROOT / "legacy-names.tsv"
+    for line in allowlist.read_text(encoding="utf-8").splitlines():
         if line.startswith("#") or not line.strip():
             continue
         f = line.split("\t")
@@ -141,6 +196,24 @@ def main() -> int:
             changed.append((p.relative_to(ROOT).as_posix(), n))
             if args.apply:
                 p.write_text(s, encoding="utf-8")
+    if args.lean_strings:
+        for p in (q for q in files if q.suffix == '.lean'):
+            try:
+                s = p.read_text(encoding='utf-8')
+            except (OSError, UnicodeDecodeError):
+                continue
+            # Only a driver whose embedded programs import the module can mean *its*
+            # declarations: `Tests/Groups/Wire.lean` exercises the Web package's `Wire`
+            # (testing `lib/Web/Wire.wiz`), and `HdlSignal.lean` uses lib's `BitVec`.
+            if not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
+                continue
+            t = rename_lean_strings(s, pairs)
+            if t != s:
+                cnt = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", s))
+                          for name, _ in pairs)
+                changed.append((p.relative_to(ROOT).as_posix(), cnt))
+                if args.apply:
+                    p.write_text(t, encoding='utf-8')
     for p, n in changed[:12]:
         print(f"  {'rewrote' if args.apply else 'would rewrite'} {p} ({n} occurrence(s))")
     if len(changed) > 12:
