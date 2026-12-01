@@ -7,7 +7,7 @@ import Tower.Install
 -- or `wiz-toolchain` file in it (the local one first), else the default. The shims are shell scripts that ask `tower resolve` for the
 -- toolchain's directory and `exec` its `bin/TOOL`.
 
-def Tower.usage : String := "tower: Wiz toolchains (stage 26)
+def Tower.Cli.usage : String := "tower: Wiz toolchains (stage 26)
 
 usage: tower [--home DIR] COMMAND
 
@@ -38,41 +38,41 @@ A `wiz-toolchain.local` next to it (not committed) overrides it: a SPEC, or a pa
 "
 
 -- the tools that get a shim
-def Tower.tools : List String := "wiz" :> "grail" :> .nil
+def Tower.Cli.tools : List String := "wiz" :> "grail" :> .nil
 
-def Tower.isComment (l : String) : Bool :=
+def Tower.Cli.isComment (l : String) : Bool :=
   Bool.or (String.isEmpty l) (Bool.or (String.startsWith l "#") (String.startsWith l "--"))
 -- the spec in a `wiz-toolchain` file: its first line that isn't blank or a comment
-def Tower.readToolchainFile (f : String) : EIO (Option String) := do
+def Tower.Cli.readToolchainFile (f : String) : EIO (Option String) := do
   t ← FS.readFile f;
-  EIO.pure (List.find (fun (l : String) => Bool.not (Tower.isComment l)) (List.map String.trim (String.splitOn t "\n")))
+  EIO.pure (List.find (fun (l : String) => Bool.not (Tower.Cli.isComment l)) (List.map String.trim (String.splitOn t "\n")))
 
 -- is a line of `wiz-toolchain.local` a path rather than a spec? (a bare `a/b` is a branch)
-def Tower.isPathEntry (l : String) : Bool :=
+def Tower.Cli.isPathEntry (l : String) : Bool :=
   Bool.or (String.startsWith l "/") (Bool.or (String.startsWith l "./") (Bool.or (String.startsWith l "../")
     (Bool.or (String.eq l ".") (Bool.or (String.eq l "..") (String.startsWith l "~/")))))
 -- a spec that is a toolchain directory: an absolute path
-def Tower.isPathSpec (spec : String) : Bool := String.startsWith spec "/"
+def Tower.Cli.isPathSpec (spec : String) : Bool := String.startsWith spec "/"
 -- does `dir` hold a toolchain that `link` takes (a built checkout or a toolchain layout)?
-def Tower.isToolchainDir (dir : String) : EIO Bool := do
+def Tower.Cli.isToolchainDir (dir : String) : EIO Bool := do
   a ← EIO.lift (FS.exists (Path.join dir ".lake/build/bin/wiz"));
   b ← EIO.lift (FS.exists (Path.join dir "bin/wiz"));
   EIO.pure (Bool.or a b)
-def Tower.notToolchain (dir : String) : String :=
+def Tower.Cli.notToolchain (dir : String) : String :=
   dir & " is not a toolchain: neither a built checkout (.lake/build/bin/wiz) nor a toolchain directory (bin/wiz)"
 -- `/` joined by hand (`Path.join "/" "x"` is `//x`)
-def Tower.under (d x : String) : String := match String.eq d "/" with
+def Tower.Cli.under (d x : String) : String := match String.eq d "/" with
   | .true => "/" & x
   | .false => Path.join d x
 
 -- The spec in a `wiz-toolchain.local` file: a spec, or a path to a toolchain directory
 -- (relative to the file's directory, absolute, or under `~/`), as its real absolute path.
 -- A path that isn't a toolchain is an error that names the file.
-def Tower.readLocalFile (f : String) : EIO (Option String) := do
-  found ← Tower.readToolchainFile f;
+def Tower.Cli.readLocalFile (f : String) : EIO (Option String) := do
+  found ← Tower.Cli.readToolchainFile f;
   match found with
   | .none => EIO.pure .none
-  | .some l => match Tower.isPathEntry l with
+  | .some l => match Tower.Cli.isPathEntry l with
     | .false => EIO.pure (.some l)
     | .true => do
       home ← EIO.lift (Env.get "HOME");
@@ -86,25 +86,25 @@ def Tower.readLocalFile (f : String) : EIO (Option String) := do
       | .false => EIO.fail (f & ": " & l & ": no such directory")
       | .true => do
         r ← Tower.Basic.realPath p;
-        ok ← Tower.isToolchainDir r;
+        ok ← Tower.Cli.isToolchainDir r;
         match ok with
-        | .false => EIO.fail (f & ": " & Tower.notToolchain r)
+        | .false => EIO.fail (f & ": " & Tower.Cli.notToolchain r)
         | .true => EIO.pure (.some r)
 
 -- the toolchain for `d` and its parents, and why
-partial def Tower.activeGo (s : Tower.Basic.Settings) (d : String) : EIO (Option (String × String)) :=
+partial def Tower.Cli.activeGo (s : Tower.Basic.Settings) (d : String) : EIO (Option (String × String)) :=
   match String.lookup d s.overrides with
   | .some spec => EIO.pure (.some (spec, "override for " & d))
   | .none => do
-    let f := Tower.under d "wiz-toolchain";
-    let lf := Tower.under d "wiz-toolchain.local";
+    let f := Tower.Cli.under d "wiz-toolchain";
+    let lf := Tower.Cli.under d "wiz-toolchain.local";
     ex ← EIO.lift (FS.isFile f);
     lex ← EIO.lift (FS.isFile lf);
     loc ← (match lex with
-      | .true => Tower.readLocalFile lf
+      | .true => Tower.Cli.readLocalFile lf
       | .false => EIO.pure .none : EIO (Option String));
     base ← (match ex with
-      | .true => Tower.readToolchainFile f
+      | .true => Tower.Cli.readToolchainFile f
       | .false => EIO.pure .none : EIO (Option String));
     match loc with
     | .some spec => EIO.pure (.some (spec, lf & " (local override: " & (match base with
@@ -115,13 +115,13 @@ partial def Tower.activeGo (s : Tower.Basic.Settings) (d : String) : EIO (Option
     | .none => match Tower.Basic.parent d with
       | .some p => match String.eq p d with
         | .true => EIO.pure .none
-        | .false => Tower.activeGo s p
+        | .false => Tower.Cli.activeGo s p
       | .none => EIO.pure .none
 -- (`Path.join "/" "x"` is `//x`: the root's children are joined by hand)
-def Tower.active (e : Tower.Basic.TEnv) (dir : String) : EIO (Option (String × String)) := do
+def Tower.Cli.active (e : Tower.Basic.TEnv) (dir : String) : EIO (Option (String × String)) := do
   s ← Tower.Basic.TEnv.settings e;
   d ← Tower.Basic.realPath dir;
-  r ← Tower.activeGo s d;
+  r ← Tower.Cli.activeGo s d;
   match r with
   | .some x => EIO.pure (.some x)
   | .none => match s.default with
@@ -129,7 +129,7 @@ def Tower.active (e : Tower.Basic.TEnv) (dir : String) : EIO (Option (String × 
     | .none => EIO.pure .none
 
 -- is `d` the linked toolchain of `dir`?
-def Tower.linkedTo (d dir : String) : EIO Bool := do
+def Tower.Cli.linkedTo (d dir : String) : EIO Bool := do
   mi ← Tower.Basic.readInfo d;
   match mi with
   | .none => EIO.pure .false
@@ -140,18 +140,18 @@ def Tower.linkedTo (d dir : String) : EIO Bool := do
 -- The toolchain for a directory (a path spec): a linked toolchain named by its path,
 -- linked on first use (`Tower.Install.link`, with the settings' flags) and again when it points
 -- elsewhere.
-def Tower.ensurePath (e : Tower.Basic.TEnv) (spec : String) : EIO String := do
+def Tower.Cli.ensurePath (e : Tower.Basic.TEnv) (spec : String) : EIO String := do
   isd ← EIO.lift (FS.isDir spec);
   match isd with
   | .false => EIO.fail (spec & ": no such directory")
   | .true => do
     dir ← Tower.Basic.realPath spec;
-    ok ← Tower.isToolchainDir dir;
+    ok ← Tower.Cli.isToolchainDir dir;
     match ok with
-    | .false => EIO.fail (Tower.notToolchain dir)
+    | .false => EIO.fail (Tower.Cli.notToolchain dir)
     | .true => do
       let d := Tower.Basic.TEnv.tcDir e dir;
-      already ← Tower.linkedTo d dir;
+      already ← Tower.Cli.linkedTo d dir;
       match already with
       | .true => EIO.pure d
       | .false => do
@@ -163,13 +163,13 @@ def Tower.ensurePath (e : Tower.Basic.TEnv) (spec : String) : EIO String := do
           EIO.pure d2
         -- (another shim linked it at the same time)
         | .error m => do
-          again ← Tower.linkedTo d dir;
+          again ← Tower.Cli.linkedTo d dir;
           match again with
           | .true => EIO.pure d
           | .false => EIO.fail m
 
 -- the toolchain directory for a spec, installing it if allowed
-def Tower.ensureSpec (e : Tower.Basic.TEnv) (spec : String) (allowInstall : Bool) : EIO String := do
+def Tower.Cli.ensureSpec (e : Tower.Basic.TEnv) (spec : String) (allowInstall : Bool) : EIO String := do
   let d := Tower.Basic.TEnv.tcDir e spec;
   ex ← EIO.lift (FS.exists (Path.join d "tower.info"));
   match ex with
@@ -180,43 +180,43 @@ def Tower.ensureSpec (e : Tower.Basic.TEnv) (spec : String) (allowInstall : Bool
       Tower.Basic.note ("toolchain " & spec & " is not installed; installing it");
       Tower.Install.install e spec .none .false .nil
 -- (a path spec is a toolchain directory)
-def Tower.ensure (e : Tower.Basic.TEnv) (spec : String) (allowInstall : Bool) : EIO String := match Tower.isPathSpec spec with
-  | .true => Tower.ensurePath e spec
-  | .false => Tower.ensureSpec e spec allowInstall
+def Tower.Cli.ensure (e : Tower.Basic.TEnv) (spec : String) (allowInstall : Bool) : EIO String := match Tower.Cli.isPathSpec spec with
+  | .true => Tower.Cli.ensurePath e spec
+  | .false => Tower.Cli.ensureSpec e spec allowInstall
 
 -- Exit codes: commands return one.
-def Tower.fail (m : String) : EIO Nat := do
+def Tower.Cli.fail (m : String) : EIO Nat := do
   Tower.Basic.note m;
   EIO.pure 1
-def Tower.usageFail : EIO Nat := do
-  EIO.lift (IO.bind File.stderr (fun f => IO.bind (File.write f Tower.usage) (fun r => IO.pure ())));
+def Tower.Cli.usageFail : EIO Nat := do
+  EIO.lift (IO.bind File.stderr (fun f => IO.bind (File.write f Tower.Cli.usage) (fun r => IO.pure ())));
   EIO.pure 2
 
 -- `--flag VALUE` toolchain flags, `--source X`, `--force`, and the rest
-structure Opts where
+structure Tower.Cli.Opts where
   flags : List (String × String)
   source : Option String
   force : Bool
   rest : List String
 
-partial def Tower.installOpts : List String → Opts
-  | .nil => Opts.mk .nil .none .false .nil
-  | .cons a .nil => Opts.mk .nil .none .false (a :> .nil)
+partial def Tower.Cli.installOpts : List String → Tower.Cli.Opts
+  | .nil => Tower.Cli.Opts.mk .nil .none .false .nil
+  | .cons a .nil => Tower.Cli.Opts.mk .nil .none .false (a :> .nil)
   | .cons a (.cons v more) => match String.eq a "--source" with
-    | .true => let o := Tower.installOpts more; Opts.mk o.flags (.some v) o.force o.rest
+    | .true => let o := Tower.Cli.installOpts more; Tower.Cli.Opts.mk o.flags (.some v) o.force o.rest
     | .false => match String.eq a "--force" with
-      | .true => let o := Tower.installOpts (v :> more); Opts.mk o.flags o.source .true o.rest
+      | .true => let o := Tower.Cli.installOpts (v :> more); Tower.Cli.Opts.mk o.flags o.source .true o.rest
       | .false => match Bool.and (String.startsWith a "--") (String.elem (String.drop 2 a) Tower.Basic.flagKeys) with
-        | .true => let o := Tower.installOpts more; Opts.mk ((String.drop 2 a, v) :> o.flags) o.source o.force o.rest
-        | .false => let o := Tower.installOpts (v :> more); Opts.mk o.flags o.source o.force (a :> o.rest)
+        | .true => let o := Tower.Cli.installOpts more; Tower.Cli.Opts.mk ((String.drop 2 a, v) :> o.flags) o.source o.force o.rest
+        | .false => let o := Tower.Cli.installOpts (v :> more); Tower.Cli.Opts.mk o.flags o.source o.force (a :> o.rest)
 -- (a lone `--force` at the end)
-def Tower.opts (args : List String) : Opts := match List.reverse args with
+def Tower.Cli.opts (args : List String) : Tower.Cli.Opts := match List.reverse args with
   | .cons last init => match String.eq last "--force" with
-    | .true => let o := Tower.installOpts (List.reverse init); Opts.mk o.flags o.source .true o.rest
-    | .false => Tower.installOpts args
-  | .nil => Tower.installOpts args
+    | .true => let o := Tower.Cli.installOpts (List.reverse init); Tower.Cli.Opts.mk o.flags o.source .true o.rest
+    | .false => Tower.Cli.installOpts args
+  | .nil => Tower.Cli.installOpts args
 
-def Tower.shimText (e : Tower.Basic.TEnv) (tool : String) : String :=
+def Tower.Cli.shimText (e : Tower.Basic.TEnv) (tool : String) : String :=
   let self := String.intercalate " " (List.map Tower.Basic.shQuote e.self) & " --home " & Tower.Basic.shQuote e.home;
   "#!/bin/sh
 # tower shim: runs `" & tool & "` of the toolchain for this directory (`tower show`).
@@ -228,14 +228,14 @@ esac
 exec \"$tc/bin/" & tool & "\" \"$@\"
 "
 
-def Tower.writeShimsGo (e : Tower.Basic.TEnv) : List String → EIO Unit
+def Tower.Cli.writeShimsGo (e : Tower.Basic.TEnv) : List String → EIO Unit
   | .nil => EIO.pure ()
   | .cons t rest => do
-    Tower.Basic.writeScript (Path.join (Tower.Basic.TEnv.binDir e) t) (Tower.shimText e t);
-    Tower.writeShimsGo e rest
-def Tower.writeShims (e : Tower.Basic.TEnv) : EIO Unit := Tower.writeShimsGo e Tower.tools
+    Tower.Basic.writeScript (Path.join (Tower.Basic.TEnv.binDir e) t) (Tower.Cli.shimText e t);
+    Tower.Cli.writeShimsGo e rest
+def Tower.Cli.writeShims (e : Tower.Basic.TEnv) : EIO Unit := Tower.Cli.writeShimsGo e Tower.Cli.tools
 
-def Tower.describe (e : Tower.Basic.TEnv) (name : String) (s : Tower.Basic.Settings) (here : Option String) : EIO String := do
+def Tower.Cli.describe (e : Tower.Basic.TEnv) (name : String) (s : Tower.Basic.Settings) (here : Option String) : EIO String := do
   i ← Tower.Basic.readInfo (Path.join (Tower.Basic.TEnv.toolchains e) name);
   let what := (match i with
     | .some i => match String.eq i.source "link" with
@@ -253,18 +253,18 @@ def Tower.describe (e : Tower.Basic.TEnv) (name : String) (s : Tower.Basic.Setti
     | .false => "" : String);
   EIO.pure (spec & "  [" & what & "]" & mark1 & mark2)
 
-def Tower.installEach (e : Tower.Basic.TEnv) (o : Opts) : List String → Nat → EIO Nat
+def Tower.Cli.installEach (e : Tower.Basic.TEnv) (o : Tower.Cli.Opts) : List String → Nat → EIO Nat
   | .nil, status => EIO.pure status
   | .cons spec rest, status => do
     r ← EIO.lift (Tower.Install.install e spec o.source o.force o.flags);
     match r with
     | .ok d => do
       Tower.Basic.say d;
-      Tower.installEach e o rest status
+      Tower.Cli.installEach e o rest status
     | .error m => do
       Tower.Basic.note (spec & ": " & m);
-      Tower.installEach e o rest 1
-def Tower.uninstallEach (e : Tower.Basic.TEnv) : List String → Nat → EIO Nat
+      Tower.Cli.installEach e o rest 1
+def Tower.Cli.uninstallEach (e : Tower.Basic.TEnv) : List String → Nat → EIO Nat
   | .nil, status => EIO.pure status
   | .cons n rest, status => do
     let d := Tower.Basic.TEnv.tcDir e n;
@@ -273,50 +273,50 @@ def Tower.uninstallEach (e : Tower.Basic.TEnv) : List String → Nat → EIO Nat
     | .true => do
       Tower.Basic.removeAll d;
       Tower.Basic.note ("removed " & n);
-      Tower.uninstallEach e rest status
+      Tower.Cli.uninstallEach e rest status
     | .false => do
       Tower.Basic.note (n & " is not installed");
-      Tower.uninstallEach e rest 1
-def Tower.listEach (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) (here : Option String) : List String → EIO Unit
+      Tower.Cli.uninstallEach e rest 1
+def Tower.Cli.listEach (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) (here : Option String) : List String → EIO Unit
   | .nil => EIO.pure ()
   | .cons n rest => do
-    l ← Tower.describe e n s here;
+    l ← Tower.Cli.describe e n s here;
     Tower.Basic.say l;
-    Tower.listEach e s here rest
+    Tower.Cli.listEach e s here rest
 
-def Tower.hereSpec (e : Tower.Basic.TEnv) : EIO (Option String) := do
+def Tower.Cli.hereSpec (e : Tower.Basic.TEnv) : EIO (Option String) := do
   cwd ← FS.currentDir;
-  a ← Tower.active e cwd;
+  a ← Tower.Cli.active e cwd;
   match a with
   | .some p => EIO.pure (.some p.1)
   | .none => EIO.pure .none
 -- ... or none when that fails (a bad wiz-toolchain.local)
-def Tower.hereSpecD (e : Tower.Basic.TEnv) : EIO (Option String) := do
-  r ← EIO.lift (Tower.hereSpec e);
+def Tower.Cli.hereSpecD (e : Tower.Basic.TEnv) : EIO (Option String) := do
+  r ← EIO.lift (Tower.Cli.hereSpec e);
   match r with
   | .ok h => EIO.pure h
   | .error m => EIO.pure .none
 
-def Tower.toolchainCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
-  | .nil => Tower.usageFail
+def Tower.Cli.toolchainCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
+  | .nil => Tower.Cli.usageFail
   | .cons cmd rest => match String.eq cmd "install" with
     | .true =>
-      let o := Tower.opts rest;
+      let o := Tower.Cli.opts rest;
       match o.rest with
-      | .nil => Tower.fail "toolchain install: which toolchain?"
-      | .cons _ _ => Tower.installEach e o o.rest 0
+      | .nil => Tower.Cli.fail "toolchain install: which toolchain?"
+      | .cons _ _ => Tower.Cli.installEach e o o.rest 0
     | .false => match String.eq cmd "uninstall" with
-    | .true => Tower.uninstallEach e rest 0
+    | .true => Tower.Cli.uninstallEach e rest 0
     | .false => match Bool.and (String.eq cmd "list") (List.isEmpty rest) with
     | .true => do
       s ← Tower.Basic.TEnv.settings e;
-      here ← Tower.hereSpecD e;
+      here ← Tower.Cli.hereSpecD e;
       names ← Tower.Basic.TEnv.installed e;
-      Tower.listEach e s here names;
+      Tower.Cli.listEach e s here names;
       EIO.pure 0
     | .false => match String.eq cmd "link" with
     | .true =>
-      let o := Tower.opts rest;
+      let o := Tower.Cli.opts rest;
       match o.rest with
       | .cons name (.cons dir .nil) => do
         r ← EIO.lift (Tower.Install.link e name dir o.flags);
@@ -324,33 +324,33 @@ def Tower.toolchainCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := 
         | .ok d => do
           Tower.Basic.say d;
           EIO.pure 0
-        | .error m => Tower.fail m
-      | _ => Tower.fail "toolchain link NAME DIR"
-    | .false => Tower.usageFail
+        | .error m => Tower.Cli.fail m
+      | _ => Tower.Cli.fail "toolchain link NAME DIR"
+    | .false => Tower.Cli.usageFail
 
 -- a directory argument, or here
-def Tower.dirArg (rest : List String) : EIO String := match rest with
+def Tower.Cli.dirArg (rest : List String) : EIO String := match rest with
   | .cons d _ => Tower.Basic.realPath d
   | .nil => do
     c ← FS.currentDir;
     Tower.Basic.realPath c
 
-def Tower.overrideCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
+def Tower.Cli.overrideCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
   | .cons cmd rest => match Bool.and (String.eq cmd "set") (Bool.not (List.isEmpty rest)) with
     | .true => match rest with
       | .cons spec more => do
-        dir ← Tower.dirArg more;
+        dir ← Tower.Cli.dirArg more;
         s ← Tower.Basic.TEnv.settings e;
         Tower.Basic.TEnv.saveSettings e (Tower.Basic.Settings.setOverrides s (Tower.Basic.snoc (Tower.Basic.without dir s.overrides) (dir, spec)));
         Tower.Basic.note (dir & " uses " & spec);
         EIO.pure 0
-      | .nil => Tower.usageFail
+      | .nil => Tower.Cli.usageFail
     | .false => match String.eq cmd "unset" with
     | .true => do
-      dir ← Tower.dirArg rest;
+      dir ← Tower.Cli.dirArg rest;
       s ← Tower.Basic.TEnv.settings e;
       match String.lookup dir s.overrides with
-      | .none => Tower.fail ("no override for " & dir)
+      | .none => Tower.Cli.fail ("no override for " & dir)
       | .some x => do
         Tower.Basic.TEnv.saveSettings e (Tower.Basic.Settings.setOverrides s (Tower.Basic.without dir s.overrides));
         EIO.pure 0
@@ -359,36 +359,36 @@ def Tower.overrideCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := m
       s ← Tower.Basic.TEnv.settings e;
       Tower.Basic.sayAll (List.map (fun (p : String × String) => p.1 & "  " & p.2) s.overrides);
       EIO.pure 0
-    | .false => Tower.usageFail
-  | .nil => Tower.usageFail
+    | .false => Tower.Cli.usageFail
+  | .nil => Tower.Cli.usageFail
 
 -- the spec for the shims: `+SPEC`, or the one for the current directory
-def Tower.specHere (e : Tower.Basic.TEnv) (plus : Option String) : EIO String := match plus with
+def Tower.Cli.specHere (e : Tower.Basic.TEnv) (plus : Option String) : EIO String := match plus with
   | .some p => EIO.pure (String.drop 1 p)
   | .none => do
-    h ← Tower.hereSpec e;
+    h ← Tower.Cli.hereSpec e;
     match h with
     | .some s => EIO.pure s
     | .none => EIO.fail "no toolchain here: no wiz-toolchain(.local) file, override or default (tower default nightly)"
 
-def Tower.isPinned (spec : String) : Bool := Nat.beq (List.length (String.splitOn spec "@")) 2
+def Tower.Cli.isPinned (spec : String) : Bool := Nat.beq (List.length (String.splitOn spec "@")) 2
 
-def Tower.updateEach (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : List String → Nat → EIO Nat
+def Tower.Cli.updateEach (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : List String → Nat → EIO Nat
   | .nil, status => EIO.pure status
   | .cons n rest, status => do
     mi ← Tower.Basic.readInfo (Path.join (Tower.Basic.TEnv.toolchains e) n);
     match mi with
     | .none => do
       Tower.Basic.note (n & " is not installed");
-      Tower.updateEach e s rest 1
-    | .some i => match Bool.or (String.eq i.source "link") (Tower.isPinned i.spec) with
-      | .true => Tower.updateEach e s rest status
+      Tower.Cli.updateEach e s rest 1
+    | .some i => match Bool.or (String.eq i.source "link") (Tower.Cli.isPinned i.spec) with
+      | .true => Tower.Cli.updateEach e s rest status
       | .false => do
         w ← EIO.lift (Tower.Install.resolveSpec s i.spec);
         match w with
         | .error m => do
           Tower.Basic.note (n & ": " & m);
-          Tower.updateEach e s rest 1
+          Tower.Cli.updateEach e s rest 1
         -- a release install of nightly follows the tag nightly (its snapshot), not the branch
         | .ok w => match Tower.Basic.optEq (match String.eq i.source "release" with
             | .true => (match w.snapshot with
@@ -397,48 +397,48 @@ def Tower.updateEach (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : List St
             | .false => w.commit : Option String) (.some i.commit) with
           | .true => do
             Tower.Basic.say (i.spec & ": up to date");
-            Tower.updateEach e s rest status
+            Tower.Cli.updateEach e s rest status
           | .false => do
             r ← EIO.lift (Tower.Install.install e i.spec (.some i.source) .true i.flags);
             match r with
-            | .ok d => Tower.updateEach e s rest status
+            | .ok d => Tower.Cli.updateEach e s rest status
             | .error m => do
               Tower.Basic.note (n & ": " & m);
-              Tower.updateEach e s rest 1
+              Tower.Cli.updateEach e s rest 1
 
-def Tower.update (e : Tower.Basic.TEnv) (names : List String) : EIO Nat := do
+def Tower.Cli.update (e : Tower.Basic.TEnv) (names : List String) : EIO Nat := do
   s ← Tower.Basic.TEnv.settings e;
   all ← Tower.Basic.TEnv.installed e;
-  Tower.updateEach e s (match names with
+  Tower.Cli.updateEach e s (match names with
     | .nil => all
     | .cons _ _ => names) 0
 
-partial def Tower.globalOpts (e : Tower.Basic.TEnv) : List String → Tower.Basic.TEnv × List String
+partial def Tower.Cli.globalOpts (e : Tower.Basic.TEnv) : List String → Tower.Basic.TEnv × List String
   | .cons a (.cons v rest) => match String.eq a "--home" with
-    | .true => Tower.globalOpts (Tower.Basic.TEnv.mk v e.self) rest
+    | .true => Tower.Cli.globalOpts (Tower.Basic.TEnv.mk v e.self) rest
     | .false => match String.eq a "--self" with
-      | .true => Tower.globalOpts (Tower.Basic.TEnv.mk e.home (v :> .nil)) rest
+      | .true => Tower.Cli.globalOpts (Tower.Basic.TEnv.mk e.home (v :> .nil)) rest
       | .false => match String.eq a "--self-arg" with
-        | .true => Tower.globalOpts (Tower.Basic.TEnv.mk e.home (Tower.Basic.snoc e.self v)) rest
+        | .true => Tower.Cli.globalOpts (Tower.Basic.TEnv.mk e.home (Tower.Basic.snoc e.self v)) rest
         | .false => (e, a :> v :> rest)
   | rest => (e, rest)
 
-def Tower.exitCode : ExitStatus → Nat
+def Tower.Cli.exitCode : ExitStatus → Nat
   | .exited c => c
   | .signaled n => 128 + n
 
 -- run `cmd` with the toolchain's `bin/` first on `PATH`
-def Tower.runWith (dir cmd : String) (args : List String) : EIO Nat := do
+def Tower.Cli.runWith (dir cmd : String) (args : List String) : EIO Nat := do
   path ← EIO.lift (Env.get "PATH");
   Env.set "PATH" (Path.join dir "bin" & ":" & Tower.Basic.getD path "");
   st ← Process.run cmd args;
-  EIO.pure (Tower.exitCode st)
+  EIO.pure (Tower.Cli.exitCode st)
 
-def Tower.selfCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
+def Tower.Cli.selfCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
   | .cons cmd .nil => match String.eq cmd "shims" with
     | .true => do
-      Tower.writeShims e;
-      Tower.Basic.note ("shims for " & String.intercalate ", " Tower.tools & " in " & Tower.Basic.TEnv.binDir e & "; put it first on PATH");
+      Tower.Cli.writeShims e;
+      Tower.Basic.note ("shims for " & String.intercalate ", " Tower.Cli.tools & " in " & Tower.Basic.TEnv.binDir e & "; put it first on PATH");
       EIO.pure 0
     | .false => match String.eq cmd "install" with
       | .true => do
@@ -458,96 +458,96 @@ def Tower.selfCmd (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match
                 Tower.Basic.makeExecutable tmp;
                 FS.rename tmp dst : EIO Unit);
             EIO.pure (Tower.Basic.TEnv.mk e.home (dst :> .nil)) : EIO Tower.Basic.TEnv);
-        Tower.writeShims e2;
+        Tower.Cli.writeShims e2;
         Tower.Basic.note ("tower and shims in " & Tower.Basic.TEnv.binDir e2 & ": add it to PATH, e.g. export PATH=\"" & Tower.Basic.TEnv.binDir e2 & ":$PATH\"");
         EIO.pure 0
-      | .false => Tower.usageFail
-  | _ => Tower.usageFail
+      | .false => Tower.Cli.usageFail
+  | _ => Tower.Cli.usageFail
 
-def Tower.showCmd (e : Tower.Basic.TEnv) : EIO Nat := do
+def Tower.Cli.showCmd (e : Tower.Basic.TEnv) : EIO Nat := do
   cwd ← FS.currentDir;
-  a ← Tower.active e cwd;
+  a ← Tower.Cli.active e cwd;
   match a with
-  | .none => Tower.fail "no toolchain here (no wiz-toolchain(.local) file, override or default)"
+  | .none => Tower.Cli.fail "no toolchain here (no wiz-toolchain(.local) file, override or default)"
   | .some p => do
     let d := Tower.Basic.TEnv.tcDir e p.1;
     ex ← EIO.lift (FS.exists (Path.join d "tower.info"));
     Tower.Basic.say (p.1 & "\n  from " & p.2 & "\n  " & (match ex with
       | .true => d
-      | .false => match Tower.isPathSpec p.1 with
+      | .false => match Tower.Cli.isPathSpec p.1 with
         | .true => "not linked yet (linked on first use)"
         | .false => "not installed"));
     EIO.pure 0
 
-def Tower.setCmd (e : Tower.Basic.TEnv) (k v : String) : EIO Nat := do
+def Tower.Cli.setCmd (e : Tower.Basic.TEnv) (k v : String) : EIO Nat := do
   s ← Tower.Basic.TEnv.settings e;
   match Tower.Basic.Settings.set s k v with
   | .ok s2 => do
     Tower.Basic.TEnv.saveSettings e s2;
     EIO.pure 0
-  | .error m => Tower.fail m
+  | .error m => Tower.Cli.fail m
 
-def Tower.is (a : String) (args : List String) (n : Nat) : Bool := match args with
+def Tower.Cli.is (a : String) (args : List String) (n : Nat) : Bool := match args with
   | .cons x rest => Bool.and (String.eq x a) (Nat.beq (List.length rest) n)
   | .nil => .false
 
-def Tower.dispatch (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
+def Tower.Cli.dispatch (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := match args with
   | .nil => do
-    EIO.lift (IO.print Tower.usage);
+    EIO.lift (IO.print Tower.Cli.usage);
     EIO.pure 0
   | .cons cmd rest =>
   match String.eq cmd "toolchain" with
-  | .true => Tower.toolchainCmd e rest
+  | .true => Tower.Cli.toolchainCmd e rest
   | .false => match String.elem cmd ("install" :> "uninstall" :> "link" :> .nil) with
-  | .true => Tower.toolchainCmd e args
-  | .false => match Tower.is "list" args 0 with
-  | .true => Tower.toolchainCmd e args
-  | .false => match Tower.is "default" args 0 with
+  | .true => Tower.Cli.toolchainCmd e args
+  | .false => match Tower.Cli.is "list" args 0 with
+  | .true => Tower.Cli.toolchainCmd e args
+  | .false => match Tower.Cli.is "default" args 0 with
   | .true => do
     s ← Tower.Basic.TEnv.settings e;
     match s.default with
     | .some d => do
       Tower.Basic.say d;
       EIO.pure 0
-    | .none => Tower.fail "no default toolchain (tower default nightly)"
-  | .false => match Tower.is "default" args 1 with
+    | .none => Tower.Cli.fail "no default toolchain (tower default nightly)"
+  | .false => match Tower.Cli.is "default" args 1 with
   | .true => do
     let spec := Tower.Basic.getD (List.head rest) "";
-    r ← EIO.lift (Tower.ensure e spec .true);
+    r ← EIO.lift (Tower.Cli.ensure e spec .true);
     match r with
-    | .error m => Tower.fail m
+    | .error m => Tower.Cli.fail m
     | .ok d => do
       s ← Tower.Basic.TEnv.settings e;
       Tower.Basic.TEnv.saveSettings e (Tower.Basic.Settings.setDefault s (.some spec));
       Tower.Basic.note ("default toolchain: " & spec);
       EIO.pure 0
   | .false => match String.eq cmd "override" with
-  | .true => Tower.overrideCmd e rest
-  | .false => match Tower.is "show" args 0 with
-  | .true => Tower.showCmd e
+  | .true => Tower.Cli.overrideCmd e rest
+  | .false => match Tower.Cli.is "show" args 0 with
+  | .true => Tower.Cli.showCmd e
   | .false => match String.eq cmd "resolve" with
   | .true => do
-    sp ← EIO.lift (Tower.specHere e (List.head rest));
+    sp ← EIO.lift (Tower.Cli.specHere e (List.head rest));
     match sp with
-    | .error m => Tower.fail m
+    | .error m => Tower.Cli.fail m
     | .ok spec => do
       s ← Tower.Basic.TEnv.settings e;
-      r ← EIO.lift (Tower.ensure e spec s.autoInstall);
+      r ← EIO.lift (Tower.Cli.ensure e spec s.autoInstall);
       match r with
       | .ok d => do
         Tower.Basic.say d;
         EIO.pure 0
-      | .error m => Tower.fail m
-  | .false => match Tower.is "which" args 1 with
+      | .error m => Tower.Cli.fail m
+  | .false => match Tower.Cli.is "which" args 1 with
   | .true => do
-    sp ← EIO.lift (Tower.specHere e .none);
+    sp ← EIO.lift (Tower.Cli.specHere e .none);
     match sp with
-    | .error m => Tower.fail m
+    | .error m => Tower.Cli.fail m
     | .ok spec => do
       s ← Tower.Basic.TEnv.settings e;
-      r ← EIO.lift (Tower.ensure e spec s.autoInstall);
+      r ← EIO.lift (Tower.Cli.ensure e spec s.autoInstall);
       match r with
-      | .error m => Tower.fail m
+      | .error m => Tower.Cli.fail m
       | .ok d => do
         let tool := Tower.Basic.getD (List.head rest) "";
         let p := Path.join (Path.join d "bin") tool;
@@ -556,7 +556,7 @@ def Tower.dispatch (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := matc
         | .true => do
           Tower.Basic.say p;
           EIO.pure 0
-        | .false => Tower.fail (spec & " has no " & tool)
+        | .false => Tower.Cli.fail (spec & " has no " & tool)
   | .false => match Bool.and (String.eq cmd "run") (Bool.not (List.isEmpty rest)) with
   | .true => match rest with
     | .cons spec more =>
@@ -566,48 +566,48 @@ def Tower.dispatch (e : Tower.Basic.TEnv) (args : List String) : EIO Nat := matc
           | .false => more
         | .nil => .nil : List String);
       match c with
-      | .nil => Tower.fail "run SPEC -- CMD ARGS…"
+      | .nil => Tower.Cli.fail "run SPEC -- CMD ARGS…"
       | .cons prog pargs => do
         s ← Tower.Basic.TEnv.settings e;
-        r ← EIO.lift (Tower.ensure e spec s.autoInstall);
+        r ← EIO.lift (Tower.Cli.ensure e spec s.autoInstall);
         match r with
-        | .ok d => Tower.runWith d prog pargs
-        | .error m => Tower.fail m
-    | .nil => Tower.usageFail
+        | .ok d => Tower.Cli.runWith d prog pargs
+        | .error m => Tower.Cli.fail m
+    | .nil => Tower.Cli.usageFail
   | .false => match String.eq cmd "update" with
-  | .true => Tower.update e rest
-  | .false => match Tower.is "set" args 1 with
-  | .true => Tower.setCmd e (Tower.Basic.getD (List.head rest) "") ""
+  | .true => Tower.Cli.update e rest
+  | .false => match Tower.Cli.is "set" args 1 with
+  | .true => Tower.Cli.setCmd e (Tower.Basic.getD (List.head rest) "") ""
   | .false => match Bool.and (String.eq cmd "set") (Nat.lt 1 (List.length rest)) with
   | .true => match rest with
-    | .cons k v => Tower.setCmd e k (String.intercalate " " v)
-    | .nil => Tower.usageFail
-  | .false => match Tower.is "settings" args 0 with
+    | .cons k v => Tower.Cli.setCmd e k (String.intercalate " " v)
+    | .nil => Tower.Cli.usageFail
+  | .false => match Tower.Cli.is "settings" args 0 with
   | .true => do
     s ← Tower.Basic.TEnv.settings e;
     EIO.lift (IO.print (Tower.Basic.Settings.render s));
     EIO.pure 0
   | .false => match String.eq cmd "self" with
-  | .true => Tower.selfCmd e rest
+  | .true => Tower.Cli.selfCmd e rest
   | .false => match Bool.and (Bool.or (String.eq cmd "--help") (String.eq cmd "help")) (List.isEmpty rest) with
   | .true => do
-    EIO.lift (IO.print Tower.usage);
+    EIO.lift (IO.print Tower.Cli.usage);
     EIO.pure 0
   | .false => match Bool.and (String.eq cmd "--version") (List.isEmpty rest) with
   | .true => do
     Tower.Basic.say "tower 0.1.0-dev";
     EIO.pure 0
-  | .false => Tower.usageFail
+  | .false => Tower.Cli.usageFail
 
 -- run tower with these arguments, and exit with its status
-def Tower.main (e0 : Tower.Basic.TEnv) (args0 : List String) : IO Unit :=
-  let p := Tower.globalOpts e0 args0;
-  IO.bind (Tower.dispatch p.1 p.2) (fun r => match r with
+def Tower.Cli.main (e0 : Tower.Basic.TEnv) (args0 : List String) : IO Unit :=
+  let p := Tower.Cli.globalOpts e0 args0;
+  IO.bind (Tower.Cli.dispatch p.1 p.2) (fun r => match r with
     | .ok n => Process.exit n
     | .error m => IO.bind (IO.ePrintln ("tower: " & m)) (fun u => Process.exit 1))
 
 -- The environment of a `tower` process: `~/.tower`, and this binary for the shims.
-def Tower.defaultEnv : IO Tower.Basic.TEnv :=
+def Tower.Cli.defaultEnv : IO Tower.Basic.TEnv :=
   IO.bind (Env.get "HOME") (fun home => IO.bind Tower.Basic.appPath (fun exe =>
     IO.pure (Tower.Basic.TEnv.mk (Path.join (Tower.Basic.getD home ".") ".tower") (match exe with
       | .ok p => p :> .nil

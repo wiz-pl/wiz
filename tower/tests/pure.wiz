@@ -15,7 +15,7 @@ import Tower.Cli
   | .ok s => "parsed"
   | .error e => e
 #eval Tower.Basic.Info.render (Tower.Basic.Info.parse (Tower.Basic.Info.render (Tower.Basic.Info.mk "v1" "source" "v1" "abc" "" (("cc", "gcc") :> .nil))))
-#eval Tower.opts ("v1" :> "--source" :> "release" :> "--cc" :> "gcc" :> "--force" :> .nil)
+#eval Tower.Cli.opts ("v1" :> "--source" :> "release" :> "--cc" :> "gcc" :> "--force" :> .nil)
 #eval Tower.Install.flagWords (("root", "/r") :> ("region-cache", "true") :> ("cache-ro", "/a") :> ("cache-ro", "/b") :> .nil)
 #eval Tower.Install.safeMemberName "wiz-x86_64-linux/bin/wiz"
 #eval Tower.Install.safeMemberName "../escape"
