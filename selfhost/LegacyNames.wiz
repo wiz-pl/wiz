@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "a9f2a1b21de54dc527a33d59c73bf0efd2764b1177b69013401965a9b67266be"
+def legacySourceDigest : String := "108cd14ff3e482b66ef4a05923cae8ea037c6448b7b417714e84c8b0c32daec2"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1291,16 +1291,16 @@ def legacyNameKeys : List String := [
   "Grail#Part.render",
   "Grail#Req",
   "Grail#Setting",
+  "Grail#Settings",
+  "Grail#Settings.empty",
+  "Grail#Settings.render",
+  "Grail#Settings.set",
   "Grail#Step",
   "Grail#Step.render",
   "Grail#Target",
   "Grail#Target.render",
   "Grail#Tool",
   "Grail#Tool.render",
-  "Grail#Tower.Basic.Settings",
-  "Grail#Tower.Basic.Settings.empty",
-  "Grail#Tower.Basic.Settings.render",
-  "Grail#Tower.Basic.Settings.set",
   "HProp#Entails",
   "HProp#Entails.antisym",
   "HProp#Entails.ofEq",

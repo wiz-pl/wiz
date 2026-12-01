@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "a9f2a1b21de54dc527a33d59c73bf0efd2764b1177b69013401965a9b67266be"
+def sourceDigest : String := "108cd14ff3e482b66ef4a05923cae8ea037c6448b7b417714e84c8b0c32daec2"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -1290,16 +1290,16 @@ def keys : Array String :=
     "Grail	Part.render",
     "Grail	Req",
     "Grail	Setting",
+    "Grail	Settings",
+    "Grail	Settings.empty",
+    "Grail	Settings.render",
+    "Grail	Settings.set",
     "Grail	Step",
     "Grail	Step.render",
     "Grail	Target",
     "Grail	Target.render",
     "Grail	Tool",
     "Grail	Tool.render",
-    "Grail	Tower.Basic.Settings",
-    "Grail	Tower.Basic.Settings.empty",
-    "Grail	Tower.Basic.Settings.render",
-    "Grail	Tower.Basic.Settings.set",
     "HProp	Entails",
     "HProp	Entails.antisym",
     "HProp	Entails.ofEq",
