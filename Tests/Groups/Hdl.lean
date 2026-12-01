@@ -501,7 +501,7 @@ def hdlGroup : Group where
           "\"$timescale 1ns $end\\n$scope module counter $end\\n$var wire 1 ! clk $end\\n$var wire 1 \\\" go $end\\n$var wire 4 # leds $end\\n$var wire 1 $ top $end\\n$var wire 4 % count $end\\n$var wire 1 & up $end\\n$upscope $end\\n$enddefinitions $end\\n#0\\n0!\\n0\\\"\\nb0000 #\\n0$\\nb0000 %\\n1&\\n#1\\n1!\\n#2\\n0!\\n#3\\n1!\\n#4\\n0!\\n#5\\n1!\\n#6\\n0!\\n1\\\"\\n#7\\n1!\\n#8\\n\"",
           "[17, 5, 4]"] },
     { name := "traces: refinement and case-analysis tools (Mealy.follows, Mealy.seq, Nat.All, Bool.forall9, simulatesInv)", run := fun _ =>
-        okLibs ("import Trace\n" ++
+        okLibs ("import Trace\nimport Deriving\n" ++
           "def cnt : Mealy Nat Bool Nat := fun (s : Nat) (b : Bool) => (match b with | .true => Nat.succ s | .false => s, s)\n" ++
           "def up : Trace Bool := Trace.const .true\n" ++
           "def steps : Nat.All (fun (k : Nat) => (cnt k .true).1 = Nat.succ k) 3 := And.intro (And.intro (And.intro True.intro rfl) rfl) rfl\n" ++
