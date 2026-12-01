@@ -25,13 +25,11 @@ cd "$root"
 bidir=${BENCH_BIN_DIR:-$out}
 if [ -z "${BENCH_SKIP_BUILD:-}" ]; then
   bidir=$out
-  echo "bench: building the three programs" >&2
+  echo "bench: building the two programs" >&2
   "$wiz" build -I Tests/fixtures/storage-engine --cflags "$CF" --ldflags "$LF" \
     Tests/fixtures/storage-engine/bench/QuireBench.wiz -o "$bidir/quire-bench"
   "$wiz" build -I Tests/fixtures/storage-engine --cflags "$CF" --ldflags "$LF" \
     Tests/fixtures/storage-engine/bench/JsonBench.wiz -o "$bidir/json-bench"
-  "$wiz" build -I Tests/fixtures/storage-engine --cflags "$CF" --ldflags "$LF" \
-    Tests/fixtures/storage-engine/bench/BeforeBench.wiz -o "$bidir/before-bench"
 fi
 
 tsv="$out/results.tsv"
@@ -94,21 +92,8 @@ for n in $ns; do
   rm -f "$QA"
 done
 
-# The engine Quire replaces: train7's Durable (whole-chain rewrite on every commit).
-# Its append is O(n^2) pages, so only the small Ns are feasible.
-bns=${BENCH_BEFORE_NS:-1000 10000}
-for n in $bns; do
-  B="$out/before-$n.db"
-  BU="$out/before-$n-update.db"
-  run_one before append "$n" "$bidir/before-bench" "$B"
-  run_one before reopen "$n" "$bidir/before-bench" "$B" keep
-  run_one before query  "$n" "$bidir/before-bench" "$B" keep
-  if [ "$n" = "1000" ]; then
-    run_one before update "$n" "$bidir/before-bench" "$BU" "$B"
-    rm -f "$BU"
-  fi
-  rm -f "$B"
-done
+# The train7 `Durable` baseline (whole-chain commits) was retired with
+# `QuireDurable`; the benchmark no longer builds it.
 
 echo
 echo "=== results (one heavy job; harness wall time, VmHWM, stat size) ==="
@@ -132,16 +117,6 @@ END {
     printf "%-6s %-7s | %10d %9d %10d | %10d %9d %10d | %7.2fx\n",
       n, op, jt[k], jr[k], js[k], qt[k], qr[k], qs[k], sp
   }
-}' "$tsv"
-
-echo
-echo "=== before (train7 Durable: whole-chain commits; small N only) ==="
-awk -F '\t' '
-BEGIN {
-  printf "%-6s %-7s | %10s %9s %10s\n", "N", "op", "before_us", "before_kB", "before_B"
-}
-$1 == "before" {
-  printf "%-6s %-7s | %10d %9d %10d\n", $3, $2, $4, $6, $7
 }' "$tsv"
 
 echo
