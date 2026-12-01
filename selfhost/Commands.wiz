@@ -3121,9 +3121,10 @@ def zipKinds : List String → List String → List KN
 -- `const unsigned char *`): one `Bytes` parameter, as `Elab/Command.lean`'s `import_c`
 -- takes a buffer and the length parameter right after it (only when that is named n,
 -- len, nbytes or length, with or without `__`).
-def lenParamNames : List String :=
-  .cons "n" (.cons "__n" (.cons "len" (.cons "__len" (.cons "nbytes" (.cons "__nbytes"
-  (.cons "length" (.cons "__length" .nil)))))))
+-- (the four base names are the host's convention; the `__` forms are derived from them —
+-- the list used to repeat all eight)
+def lenBaseNames : List String := .cons "n" (.cons "len" (.cons "nbytes" (.cons "length" .nil)))
+def lenParamNames : List String := List.append lenBaseNames (mapL (fun s => String.append "__" s) lenBaseNames)
 -- (21ag) a `char`, `unsigned char` or `signed char` (`uint8_t` resolves to the last),
 -- with or without a `const`
 def isCharTy : CTy → Bool
