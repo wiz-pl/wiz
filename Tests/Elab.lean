@@ -2081,7 +2081,18 @@ def buildSelfhostProgram (name prog : String) : IO (Except String (System.FilePa
   let lock ← IO.FS.Handle.mk (dir / ".lock") .append
   lock.lock
   try
-    if ← exe.pathExists then return .ok (exe, false)
+    if ← exe.pathExists then
+      -- The cache directory lives in the worktree (`.scratch/shc*`) and is shared by
+      -- every node; an executable built on one node *exists* on another but cannot run
+      -- there (its ELF interpreter is a per-node Nix path: exit 127 "No such file or
+      -- directory"), which is how a lane's group run died with 127 on every case. Probe
+      -- the cached binary and rebuild it when it cannot run here.
+      let runs ← try
+          let v ← IO.Process.output { cmd := exe.toString, args := #["version"] }
+          pure (v.exitCode == 0 && !v.stdout.trimAscii.toString.isEmpty)
+        catch _ => pure false
+      if runs then return .ok (exe, false)
+      else (try IO.FS.removeFile exe catch _ => pure ())
     let start ← IO.monoMsNow
     let loader ← selfhostLoader
     let s := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
