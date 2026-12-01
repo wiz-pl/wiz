@@ -88,7 +88,7 @@ def hdlArtyXdc : IO Unit := do
     checkEq (repr (["\"set_property -dict { PACKAGE_PIN E3 IOSTANDARD LVCMOS33 } [get_ports {clk}]\\ncreate_clock -period 10.000 [get_ports {clk}]\\nset_property -dict { PACKAGE_PIN D9 IOSTANDARD LVCMOS33 } [get_ports {btn[0]}]\\nset_property -dict { PACKAGE_PIN C9 IOSTANDARD LVCMOS33 } [get_ports {btn[1]}]\\nset_property -dict { PACKAGE_PIN B9 IOSTANDARD LVCMOS33 } [get_ports {btn[2]}]\\nset_property -dict { PACKAGE_PIN B8 IOSTANDARD LVCMOS33 } [get_ports {btn[3]}]\\nset_property -dict { PACKAGE_PIN A9 IOSTANDARD LVCMOS33 } [get_ports {uart_rx}]\\nset_property -dict { PACKAGE_PIN H5 IOSTANDARD LVCMOS33 } [get_ports {led[0]}]\\nset_property -dict { PACKAGE_PIN J5 IOSTANDARD LVCMOS33 } [get_ports {led[1]}]\\nset_property -dict { PACKAGE_PIN T9 IOSTANDARD LVCMOS33 } [get_ports {led[2]}]\\nset_property -dict { PACKAGE_PIN T10 IOSTANDARD LVCMOS33 } [get_ports {led[3]}]\\nset_property -dict { PACKAGE_PIN D10 IOSTANDARD LVCMOS33 } [get_ports {uart_tx}]\\n\"",
       "[]",
       "[\"no pin for port btn\", \"no pin for port uart_rx\", \"port led has 4 bits, the board's led 2\", \"no pin for port uart_tx\"]",
-      ".cons (\"xc7a35ticsg324-1L\", \"xc7a35tcsg324-1\") (.cons (\"xc7a100tcsg324-1\", \"xc7a100tcsg324-1\") .nil)"] : List String)).pretty
+      "[(\"xc7a35ticsg324-1L\", \"xc7a35tcsg324-1\"), (\"xc7a100tcsg324-1\", \"xc7a100tcsg324-1\")]"] : List String)).pretty
       (repr (texts.take 4)).pretty
 
 /-- yosys's synth_xilinx on the Verilog of hdl/examples/hdl-arty.wiz: the RAMs become a
@@ -246,34 +246,34 @@ def hdlGroup : Group where
           [
           "(Bool.true, (Bool.true, Bool.true))",
           "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]",
-          "((72, 25), (201, 201), 0, 0)",
+          "((72, 25), ((201, 201), (0, 0)))",
           "\"module count(input clk, input [0:0] x, output [3:0] y);\\n  reg [3:0] r; initial r = 4'd0;\\n  wire [0:0] n3 = r == 4'd9;\\n  wire [3:0] n6 = r + 4'd1;\\n  wire [3:0] n7 = n3 ? 4'd0 : n6;\\n  always @(posedge clk) r <= n7;\\n  assign y = r;\\nendmodule\\n\"",
           "fun c x y => if c then x + 1 &&& ~~~y else x <<< 2 ||| y >>> 3 : Wire Bit → Wire B8 → Wire B8 → Wire B8",
           "fun x y => x === y ||| x <ᵤ 3 : Wire B8 → Wire B8 → Wire HwTy.bit",
           "fun c x => if c then x else 0 : Wire Bit → Wire B8 → Wire B8",
-          "(1, 24, 14)"] },
+          "(1, (24, 14))"] },
     { name := "S4: shifts by a signal, signed comparisons, && and || on bits, deriving BitPack, registers with reset and enable", run := fun _ => do
         -- hdl/examples/hdl-gaps.wiz: the values against lib/BitVec.wiz (every 8-bit value),
         -- netlist simulations = values (shifter, comparisons, gates, a phase register, a
         -- bundle in one register, the registers with rst/en), operator twins' Verilog,
         -- printing, enum and bundle encodings, the reset/enable Verilog
         okLibs (← Tests.hdlRead "examples/hdl-gaps.wiz")
-          ["(.true, .true)",
-           "(.true, 12)",
-           "(.true, .true)",
+          ["(Bool.true, Bool.true)",
+           "(Bool.true, 12)",
+           "(Bool.true, Bool.true)",
            "\"module shifts(input clk, input [7:0] x_0, input [3:0] x_1, output [7:0] y_0, output [7:0] y_1, output [7:0] y_2, output [7:0] y_3);\\n  wire [7:0] n3 = x_0 << x_1;\\n  wire [7:0] n4 = x_0 >> x_1;\\n  wire [7:0] n5 = $signed(x_0) >>> x_1;\\n  wire [0:0] n6 = x_0[7:7];\\n  wire [2:0] n9 = n6 ? 3'd7 : 3'd0;\\n  wire [10:0] n10 = {n9, x_0};\\n  wire [7:0] n11 = n10[10:3];\\n  assign y_0 = n3;\\n  assign y_1 = n4;\\n  assign y_2 = n5;\\n  assign y_3 = n11;\\nendmodule\\n\"",
            "fun x s => x <<< s ||| x >>> s ^^^ x >>>ₛ s ^^^ x >>>ₛ 2 : Wire B8 → Wire B3 → Wire (.bits 8)",
            "fun x y => x <ₛ y ||| x ≥ₛ 2 : Wire B8 → Wire B8 → Wire HwTy.bit",
-           "(.true, .true)",
+           "(Bool.true, Bool.true)",
            "fun a b => a &&& b ||| b : Wire Bit → Wire Bit → Wire Bit",
-           "(.false, .true)",
-           "(2, .cons 0 (.cons 1 (.cons 2 (.cons 3 .nil))), 7, 5)",
+           "(Bool.false, Bool.true)",
+           "(2, ([0, 1, 2, 3], (7, 5)))",
            "83",
            ".true",
-           "(.true, .cons 9 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 0 (.cons 1 (.cons 2 .nil)))))))))))))))))))))",
-           "(.true, .cons 10 (.cons 83 (.cons 0 (.cons 95 (.cons 9 (.cons 120 (.cons 5 (.cons 81 (.cons 108 (.cons 56 (.cons 115 (.cons 60 (.cons 104 .nil)))))))))))))",
+           "(Bool.true, [9, 0, 0, 1, 1, 2, 3, 0, 0, 0, 1, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2])",
+           "(Bool.true, [10, 83, 0, 95, 9, 120, 5, 81, 108, 56, 115, 60, 104])",
            "\"module phase(input clk, input [0:0] x, output [1:0] y);\\n  reg [1:0] r; initial r = 2'd0;\\n  wire [0:0] n3 = r == 2'd3;\\n  wire [1:0] n6 = r + 2'd1;\\n  wire [1:0] n7 = n3 ? 2'd0 : n6;\\n  wire [1:0] n8 = x ? n7 : r;\\n  always @(posedge clk) r <= n8;\\n  assign y = r;\\nendmodule\\n\"",
-           "((.true, .cons 4 (.cons 42 (.cons 42 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 116 (.cons 87 (.cons 87 (.cons 87 (.cons 87 (.cons 42 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 58 (.cons 58 (.cons 58 .nil))))))))))))))))))))))))))))))))))))))))), (.true, .cons 5 (.cons 0 (.cons 0 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 174 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 34 (.cons 121 (.cons 121 (.cons 121 (.cons 121 (.cons 0 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 203 (.cons 5 (.cons 5 (.cons 63 .nil))))))))))))))))))))))))))))))))))))))))), .true, .true)",
+           "((Bool.true, [4, 42, 42, 174, 174, 174, 174, 174, 174, 174, 174, 174, 116, 116, 116, 116, 116, 116, 116, 116, 116, 116, 87, 87, 87, 87, 42, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 58, 58, 58]), ((Bool.true, [5, 0, 0, 174, 174, 174, 174, 174, 174, 174, 174, 174, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 121, 121, 121, 121, 0, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 203, 5, 5, 63]), (Bool.true, Bool.true)))",
            ".true",
            "\"module reg_(input clk, input [0:0] rst, input [0:0] en, input [7:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd42;\\n  always @(posedge clk) if (rst) r <= 8'd42; else if (en) r <= x;\\n  assign y = r;\\nendmodule\\n\""] },
     { name := "S4: deriving BitPack for inductives with fields and a plain structure (TxState, Instr), the tag/payload layout, samples by refl; non-packable fields and no constructors rejected", run := fun _ => do
@@ -346,7 +346,7 @@ def hdlGroup : Group where
         -- simulations (hash-consed, naive). q1: the chain at k = 20 (nodes, adders, builder
         -- work). q2: the chain at k = 3 simulated. q3: the chain without sharing (`let ω`) at
         -- k = 10 (nodes, work, naive nodes). Last: (x + y) * (y + x) has one adder.
-        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), .cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))))", "((7, 7), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))), .cons 250 (.cons 251 (.cons 252 (.cons 253 (.cons 254 (.cons 255 .nil))))))", "((28, 35), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))), .cons 1 (.cons 1 (.cons 2 (.cons 1 (.cons 3 (.cons 3 .nil))))))", "((8, 9), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))), .cons 1 (.cons 4 (.cons 9 (.cons 15 (.cons 216 (.cons 162 .nil))))))", "(22, 20, 22)", "(.cons 8 (.cons 16 (.cons 24 (.cons 32 (.cons 64 (.cons 56 .nil))))), .cons 8 (.cons 16 (.cons 24 (.cons 32 (.cons 64 (.cons 56 .nil))))))", "(11, 2047, 2047)", "4"] },
+        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 22))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
         okLibs ("import Hdl.Core\ndef f {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) : r (HwTy.bits 8) := let y := Hw.add x x; Hw.add y y\n" ++
           "def g {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) (k : Nat) : r (HwTy.bits 8) := let j := Nat.succ k; Hw.lit 8 j\n#erase f\n#erase g")
@@ -366,7 +366,7 @@ def hdlGroup : Group where
     { name := "Xilinx 7-series: yosys synth_xilinx maps two RAMs, a 1024-byte ROM and a multiply to RAMB18E1, RAMB36E1 and DSP48E1 (skipped without yosys)", run := fun _ => hdlArtyTools },
     { name := "optics: deriving Lens on structures and bundles (laws, independence by rfl); a step zoomed into a field, the frame rule", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-optic.wiz")
-          ["(.cons 1 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 0 .nil))))))))))), .true)"]
+          ["([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0], Bool.true)"]
         okLibs ("import OpticDerive\nstructure P where\n  x : Nat\n  y : Bool\n  z : Nat\n  deriving Lens\n" ++
           "structure Q (A : Type) (n : Nat) where\n  a : A\n  b : List A\n  deriving Lens\n" ++
           -- (t1 is general: the closed `Lens.get … = .true` reduces to `True`, so it
@@ -387,13 +387,13 @@ def hdlGroup : Group where
            "t4 : (1, .cons 2 .nil, fun phantom✝ fields✝ => ()) = (1, .cons 2 .nil, fun phantom✝ fields✝ => ())",
            "t5 : {A : Type} → {n : Nat} → Lens.Lawful (Q A n) A (Q.aL A n)"] },
     { name := "docs/hardware.md's example: a circuit refines a specification; a temporal property of every run; simulation agrees", run := fun _ => do
-        okLibs (← IO.FS.readFile "examples/hardware-tour.wiz") ["(.cons 2 (.cons 0 (.cons 0 (.cons 1 (.cons 2 (.cons 0 .nil))))), .true)"] },
+        okLibs (← IO.FS.readFile "examples/hardware-tour.wiz") ["([2, 0, 0, 1, 2, 0], Bool.true)"] },
     { name := "memories: RAM with a registered read, ROM, enable and reset; values = netlist; read/write lemmas; misuse reported; Verilog arrays", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-mem.wiz")
           [
-          "(.cons 0 (.cons 0 (.cons 42 (.cons 99 (.cons 13 (.cons 99 (.cons 0 .nil)))))), .true)",
-          "(.cons 0 (.cons 9 (.cons 225 (.cons 0 (.cons 49 .nil)))), .true)",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 42 .nil)))), .true)",
+          "([0, 0, 42, 99, 13, 99, 0], Bool.true)",
+          "([0, 9, 225, 0, 49], Bool.true)",
+          "([0, 0, 0, 0, 42], Bool.true)",
           "[\"a choice between two different memories (a memory can only be written, not chosen)\"]",
           "\"module ram(input clk, input [0:0] we, input [3:0] waddr, input [7:0] wdata, input [3:0] raddr, output [7:0] y);\\n  reg [7:0] q; initial q = 8'd0;\\n  reg [7:0] cells [0:15];\\n  initial begin\\n    cells[0] = 8'd0;\\n    cells[1] = 8'd0;\\n    cells[2] = 8'd0;\\n    cells[3] = 8'd0;\\n    cells[4] = 8'd0;\\n    cells[5] = 8'd0;\\n    cells[6] = 8'd0;\\n    cells[7] = 8'd0;\\n    cells[8] = 8'd0;\\n    cells[9] = 8'd0;\\n    cells[10] = 8'd0;\\n    cells[11] = 8'd0;\\n    cells[12] = 8'd0;\\n    cells[13] = 8'd0;\\n    cells[14] = 8'd0;\\n    cells[15] = 8'd0;\\n  end\\n  wire [7:0] n5 = cells[raddr];\\n  always @(posedge clk) q <= n5;\\n  always @(posedge clk) begin\\n    if (we) cells[waddr] <= wdata;\\n  end\\n  assign y = q;\\nendmodule\\n\""] },
     { name := "memories in Verilog: Icarus replays the RAM's test bench; yosys maps RAM and a 256-word ROM to SB_RAM40_4K (skipped without the tools)", run := fun _ => hdlMemTools },
@@ -445,7 +445,7 @@ def hdlGroup : Group where
           "  Circuit.mk (HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
           "    (fun s x => Hw.pair s (Hw.prim oddrP (Hw.pair (Hw.clockOf d2) (Hw.pair (Hw.lit 1 0) (Hw.lit 1 1)))))\n" ++
           "#eval Verilog.emit (Circuit.netlistIn d2 \"dom3\" primC)\n")
-          [".cons (\"clk2\", 0) .nil",
+          ["[(\"clk2\", 0)]",
            "\"module dom2(input clk2, input [0:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd250;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk2) r <= n3;\\n  assign y = r;\\nendmodule\\n\"",
            "\"module dom3(input clk2, input [7:0] x, output [0:0] y);\\n  reg [7:0] r; initial r = 8'd0;\\n  wire [0:0] n6;\\n  ODDR u5 (.C(clk2), .D1(1'd0), .D2(1'd1), .Q(n6));\\n  always @(posedge clk2) r <= r;\\n  assign y = n6;\\nendmodule\\n\""] },
     { name := "C2/C3: clock domains: a synchronised crossing accepted, an unsynchronised one rejected; Multi parts and wires; Clocking.domains; XDC/PCF periods; BUFG output domain; runners refuse two clocks", run := fun _ => do
@@ -489,12 +489,12 @@ def hdlGroup : Group where
         -- the problems of a bad pin list, a waveform, and the sizes of a list of designs
         okLibs (← Tests.hdlRead "examples/hdl-compose.wiz")
           [
-          "(.true, .cons 17 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 4 (.cons 6 (.cons 8 (.cons 8 (.cons 10 (.cons 10 (.cons 10 (.cons 12 (.cons 14 (.cons 14 (.cons 14 (.cons 16 (.cons 19 (.cons 16 (.cons 14 (.cons 12 (.cons 12 (.cons 12 (.cons 12 (.cons 10 (.cons 8 (.cons 6 (.cons 6 (.cons 4 (.cons 2 .nil)))))))))))))))))))))))))))))))",
-          "(.true, .cons 5 (.cons 9 (.cons 7 (.cons 0 (.cons 0 (.cons 140 (.cons 173 (.cons 172 (.cons 30 (.cons 11 (.cons 226 (.cons 250 (.cons 211 .nil)))))))))))))",
-          "(.true, .cons 9 (.cons 2389 (.cons 1798 (.cons 150 (.cons 40 (.cons 17709 (.cons 24795 (.cons 35041 (.cons 43032 .nil)))))))))",
-          "(.true, .cons 4 (.cons 1 (.cons 1 (.cons 26 (.cons 128 (.cons 123 (.cons 250 (.cons 41 (.cons 185 .nil)))))))))",
-          "(.true, .cons 29 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 .nil)))))))))))))))))))))))))))))))))))))))))",
-          "(.true, .cons 19 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 0 (.cons 0 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 2 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 .nil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))",
+          "(Bool.true, [17, 0, 0, 0, 0, 2, 4, 6, 8, 8, 10, 10, 10, 12, 14, 14, 14, 16, 19, 16, 14, 12, 12, 12, 12, 10, 8, 6, 6, 4, 2])",
+          "(Bool.true, [5, 9, 7, 0, 0, 140, 173, 172, 30, 11, 226, 250, 211])",
+          "(Bool.true, [9, 2389, 1798, 150, 40, 17709, 24795, 35041, 43032])",
+          "(Bool.true, [4, 1, 1, 26, 128, 123, 250, 41, 185])",
+          "(Bool.true, [29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2])",
+          "(Bool.true, [19, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 2, 2, 0, 0, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])",
           "\"module counter(input clk, input [0:0] rst, input [0:0] en, input [0:0] go, output [3:0] leds, output [0:0] top);\\n  reg [3:0] count; initial count = 4'd0;\\n  reg [0:0] up; initial up = 1'd1;\\n  wire [3:0] n6 = count + 4'd1;\\n  wire [3:0] n7 = count - 4'd1;\\n  wire [3:0] n8 = up ? n6 : n7;\\n  wire [3:0] next = go ? n8 : count;\\n  wire [0:0] n11 = next == 4'd9;\\n  wire [0:0] n13 = next == 4'd0;\\n  wire [0:0] n16 = n13 ? 1'd1 : up;\\n  wire [0:0] n17 = n11 ? 1'd0 : n16;\\n  wire [0:0] n18 = count == 4'd9;\\n  always @(posedge clk) if (rst) count <= 4'd0; else if (en) count <= next;\\n  always @(posedge clk) if (rst) up <= 1'd1; else if (en) up <= n17;\\n  assign leds = count;\\n  assign top = n18;\\nendmodule\\n\"",
           "\"set_io clk 21\\nset_io rst 1\\nset_io en 2\\nset_io go 3\\nset_io leds[0] 99\\nset_io leds[1] 98\\nset_io leds[2] 97\\nset_io leds[3] 96\\nset_io top 95\\nset_frequency clk 100\\n\"",
           "[\"no pin for port rst\", \"no pin for port en\", \"port leds has 4 bits, one pin given\", \"no pin for port top\", \"pin for no port: led\"]",
@@ -645,19 +645,19 @@ def hdlGroup : Group where
     { name := "H14 S5: pipeline arrows (Pipe/Flow): latency, identity/associativity laws, throughput, stalls, reset; values = netlist; notation round-trip", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-pipe.wiz")
           [
-          "(1, 2, 3)",
+          "(1, (2, 3))",
           "[0, 254, 254, 13, 18, 23, 28, 33, 38]",
           ".true",
           "fun p q => p |>> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 B8",
           "fun p q => p *** q : Pipe B8 B8 → Pipe B8 B8 → Pipe (.prod B8 B8) (.prod B8 B8)",
           "fun p q => p &> q : Pipe B8 B8 → Pipe B8 B8 → Pipe B8 (.prod B8 B8)",
           "fun p i => Hdl.Pipe.loop B8 B8 B8 p i : Pipe (.prod B8 B8) (.prod B8 B8) → HwTy.El B8 → Pipe B8 B8",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil)))))))), .cons 0 (.cons 254 (.cons 254 (.cons 63 (.cons 68 (.cons 73 (.cons 78 (.cons 83 (.cons 88 .nil)))))))))",
-          "(.cons 0 (.cons 0 (.cons 0 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 (.cons 1 .nil))))))))))), .cons 0 (.cons 254 (.cons 254 (.cons 13 (.cons 13 (.cons 13 (.cons 18 (.cons 23 (.cons 28 (.cons 33 (.cons 38 (.cons 43 .nil))))))))))))",
+          "([0, 0, 0, 1, 1, 1, 1, 1, 1], [0, 254, 254, 63, 68, 73, 78, 83, 88])",
+          "([0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1], [0, 254, 254, 13, 13, 13, 18, 23, 28, 33, 38, 43])",
           "[13, 18, 23, 28, 33, 38, 43]",
           ".true",
           "[1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]",
-          ".cons (0, 0, 1) (.cons (0, 0, 1) (.cons (0, 0, 1) (.cons (254, 0, 1) (.cons (254, 0, 1) (.cons (163, 1, 1) .nil)))))"] },
+          "[(0, (0, 1)), (0, (0, 1)), (0, (0, 1)), (254, (0, 1)), (254, (0, 1)), (163, (1, 1))]"] },
     { name := "H14 S5: yosys check -assert on the data-path and flow pipeline Verilog (skipped without yosys)", run := fun _ => hdlPipeTools },
     { name := "H14 S5: simFast = Circuit.run = netlist for the pipelines (compiled; skipped without a C toolchain)", run := fun _ => do
         let has (c : String) : IO Bool := (do let o ← IO.Process.output { cmd := c, args := #["--version"] }; pure (o.exitCode == 0)) <|> pure false
@@ -670,9 +670,9 @@ def hdlGroup : Group where
         -- `Hdl.Signal.Sig`; and the sized surface (`mapS`, `Hdl.Signal.fix`, the Clash counter
         -- and baud generator) compiled to `scofix`.
         okLibs (← Tests.hdlRead "examples/hdl-l3.wiz")
-          [".cons (3, 0) (.cons (3, 0) (.cons (3, 0) .nil))",
-           ".cons (0, 1) (.cons (0, 1) .nil)",
-           ".cons (2, 0) (.cons (2, 0) .nil)",
+          ["[(3, 0), (3, 0), (3, 0)]",
+           "[(0, 1), (0, 1)]",
+           "[(2, 0), (2, 0)]",
            "[251, 251, 251, 251, 251]",
            "[7, 7, 7]",
            "[5, 5, 5]",
