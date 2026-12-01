@@ -1198,15 +1198,35 @@ def listHas (s : String) : List String → Bool
 -- self-hosted backend emits C and, for C5's first slice, LLVM (a closed `main : Nat`,
 -- `genLLVM`), so wasm and js are C5 gaps and bpf/ebpf are refused as probes (a known
 -- name is not a capability)
-def targetModes : List String := .cons "c" (.cons "llvm" (.cons "wasm" (.cons "bpf" (.cons "js" (.cons "ebpf" .nil)))))
-
-def targetOk (t : String) : Bool := Bool.or (strEq t "c") (Bool.or (strEq t "llvm") (strEq t "js"))
-def targetKnown (t : String) : Bool := listHas t targetModes
+-- one table: the class is this toolchain's capability declaration for the name, and the
+-- three predicates are derived from it (they used to repeat the names in three lists,
+-- which had to agree: `c`/`llvm`/`js` are emitted, `bpf`/`ebpf` are refused probes, and
+-- `wasm` is a C5 gap)
+inductive TClass where
+  | ok
+  | probe
+  | gap
+def targets : List (String × TClass) :=
+  .cons ("c", .ok) (.cons ("llvm", .ok) (.cons ("js", .ok) (.cons ("bpf", .probe)
+  (.cons ("ebpf", .probe) (.cons ("wasm", .gap) .nil)))))
+def targetClass (t : String) : Option TClass := match targets with
+  | .nil => .none
+  | .cons (n, c) rest => match strEq t n with
+    | .true => .some c
+    | .false => targetClass t rest
+def targetOk (t : String) : Bool := match targetClass t with
+  | .some .ok => .true
+  | _ => .false
+def targetKnown (t : String) : Bool := match targetClass t with
+  | .some _ => .true
+  | .none => .false
 
 -- `backend ebpf` (the tree spelling is `bpf`) reads `bpf-core/1`; the selfhost serialises
 -- no program and emits `c-text/1` only. This is a refusal, not a C fallback
 -- (`wiz-notes/ebpf-dynamic.md` §5; `wiz-notes/targets-ext.md` §4).
-def targetIsProbe (t : String) : Bool := Bool.or (strEq t "bpf") (strEq t "ebpf")
+def targetIsProbe (t : String) : Bool := match targetClass t with
+  | .some .probe => .true
+  | _ => .false
 
 def probeRefusal : String := "unsupported-target: the backend 'ebpf' reads bpf-core/1. This toolchain emits c-text/1 and does not serialise its program (docs/selfhost-compiler.md:114). Build the probe with the host wiz."
 
