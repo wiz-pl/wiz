@@ -1,4 +1,5 @@
 import Json
+import Deriving
 import Functor
 import Scry.Schema
 /-!

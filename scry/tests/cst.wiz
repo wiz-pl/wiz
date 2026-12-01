@@ -1,5 +1,4 @@
 -- test: check
-import Deriving
 import Scry.Facts
 import Scry.NativeLink
 import Scry.CstStore

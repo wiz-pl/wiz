@@ -1,5 +1,4 @@
 -- test: check
-import Deriving
 import Text
 import Scry.Optics
 import Scry.NativeLink

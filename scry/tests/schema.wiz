@@ -1,5 +1,4 @@
 -- test: check
-import Deriving
 import Scry.Facts
 -- The loader's invariants, on a store written inline (the same shape as
 -- fixtures/demo.facts.json). The numbers are: files, nodes, edges, relations, tuples,
