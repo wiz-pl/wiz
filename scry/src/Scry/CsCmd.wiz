@@ -563,9 +563,14 @@ partial def Scry.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat → Optio
         Scry.Cs.unitOfByteGo b rest (Nat.add u (List.length (EditorModel.unitsOf c)))
           (Nat.add byte step)
 
-/-- The UTF-16 offset of the character at UTF-8 byte `b`. -/
+/-- The UTF-16 offset of the character at UTF-8 byte `b`; the end of the text
+(`b == the byte size`) is the end of its last character's units, the one position that is
+not a character start but is a valid span end (a root can stop there). -/
 def Scry.Cs.unitOfByte (text : String) (b : Nat) : Option Nat :=
-  Scry.Cs.unitOfByteGo b (String.chars text) 0 0
+  match Nat.beq b (Scry.webUtf8Size text) with
+  | .true => .some (List.foldl (fun u c => Nat.add u (List.length (EditorModel.unitsOf c)))
+      0 (String.chars text))
+  | .false => Scry.Cs.unitOfByteGo b (String.chars text) 0 0
 
 -- ## The per-file unit table (`--bundle`)
 
@@ -595,15 +600,15 @@ def Scry.Cs.unitRow (t : Scry.Cs.UnitTable) (k : Nat) : Option (Nat × Nat × Na
 most four characters from `lo` (the binary search above has narrowed the range to that). -/
 def Scry.Cs.unitAtLinear (t : Scry.Cs.UnitTable) (b k : Nat) :
     Nat → Option Nat → Option Nat
-  | .zero, best => best
-  | .succ m, best =>
+  | .zero, _ => .none
+  | .succ m, _ =>
     match Scry.Cs.unitRow t k with
-    | .none => best
-    | .some r => match Nat.le r.1 b with
-      | .false => best
-      | .true => match Nat.lt b (Nat.add r.1 r.2.2) with
-        | .true => .some r.2.1
-        | .false => Scry.Cs.unitAtLinear t b (Nat.succ k) m (.some r.2.1)
+    | .none => .none
+    | .some r => match Nat.beq r.1 b with
+      | .true => .some r.2.1
+      | .false => match Nat.lt b r.1 with
+        | .true => .none
+        | .false => Scry.Cs.unitAtLinear t b (Nat.succ k) m .none
 
 /-- The UTF-16 offset of the character at UTF-8 byte `b`, by binary search over `starts`
 (increasing): the character whose first byte is `b`, and `none` when `b` is not the start
@@ -621,8 +626,17 @@ partial def Scry.Cs.unitAtFrom (t : Scry.Cs.UnitTable) (b : Nat) (lo hi : Nat) :
       | .false => Scry.Cs.unitAtFrom t b lo mid
   | .false => Scry.Cs.unitAtLinear t b lo (Nat.sub hi lo) .none
 
+/-- The UTF-16 offset of the end of the text (the last character's start + width). -/
+def Scry.Cs.unitEnd (t : Scry.Cs.UnitTable) : Nat :=
+  match U32Array.size t.units with
+  | 0 => 0
+  | n => Nat.add (U32Array.get t.units (Nat.sub n 1)).toNat
+      (U32Array.get t.widths (Nat.sub n 1)).toNat
+
 def Scry.Cs.unitAt (t : Scry.Cs.UnitTable) (b : Nat) : Option Nat :=
-  Scry.Cs.unitAtFrom t b 0 (U32Array.size t.starts)
+  match Nat.beq b t.size with
+  | .true => .some (Scry.Cs.unitEnd t)
+  | .false => Scry.Cs.unitAtFrom t b 0 (U32Array.size t.starts)
 
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
