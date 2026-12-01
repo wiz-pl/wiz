@@ -664,10 +664,10 @@ def hdlGroup : Group where
         unless (← has "cc") do skipMissing "no cc"; return
         cRunLibs (← Tests.hdlRead "examples/hdl-pipe.wiz")
           "alu3: simFast = run = netlist: yes\nflow3: simFast = run = netlist: yes\n" },
-    { name := "L3: signals — sized `mapS`, the counter through `Signal.fix`, the baud generator, and `+`/`if` at a size (hdl/examples/hdl-l3.wiz)", run := fun _ => do
+    { name := "L3: signals — sized `mapS`, the counter through `Hdl.Signal.fix`, the baud generator, and `+`/`if` at a size (hdl/examples/hdl-l3.wiz)", run := fun _ => do
         -- lane L3 of the Clash HDL plan on lane L2: the applied former `(Signal d A)^i`
         -- and its one size bump `registerS`; a numeral at a size; `+`/`if` at size ∞ on
-        -- `Signal.Sig`; and the sized surface (`mapS`, `Signal.fix`, the Clash counter
+        -- `Hdl.Signal.Sig`; and the sized surface (`mapS`, `Hdl.Signal.fix`, the Clash counter
         -- and baud generator) compiled to `scofix`.
         okLibs (← Tests.hdlRead "examples/hdl-l3.wiz")
           [".cons (3, 0) (.cons (3, 0) (.cons (3, 0) .nil))",
