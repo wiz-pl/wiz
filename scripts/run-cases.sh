@@ -22,13 +22,16 @@ if [ -n "$last" ]; then
 else
   indices=$(printf '%s' "$first" | tr ',' ' ')
 fi
+fail=0
 for i in $indices; do
   log=".scratch/case-$group-$i.log"
   timeout 2400 ./.lake/build/bin/tests "=$group#$i" > "$log" 2>&1
   rc=$?
+  [ "$rc" -ne 0 ] && fail=1
   echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log")"
   grep -a -m1 -A10 '✗' "$log" | cut -c1-150
 done
 echo "=== logs begin ==="
 cat .scratch/case-$group-*.log
 echo "=== logs end ==="
+exit "$fail"

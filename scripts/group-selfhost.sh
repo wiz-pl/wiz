@@ -27,5 +27,9 @@ else
   echo "(detached checkout: generated tables not compared with a commit)"
 fi
 ./.lake/build/bin/tests "=selfhost" > .scratch/group-selfhost.log 2>&1
-echo "selfhost rc=$? pass=$(grep -ac '✓' .scratch/group-selfhost.log) fail=$(grep -ac '✗' .scratch/group-selfhost.log)"
+rc=$?
+echo "selfhost rc=$rc pass=$(grep -ac '✓' .scratch/group-selfhost.log) fail=$(grep -ac '✗' .scratch/group-selfhost.log)"
 grep -a -m1 -A14 '✗' .scratch/group-selfhost.log | cut -c1-160
+# (the ledger must not record a red or truncated group as clean; `grep` above exits 0
+# when it *finds* a failure, which is the opposite of what the job status should say)
+exit "$rc"
