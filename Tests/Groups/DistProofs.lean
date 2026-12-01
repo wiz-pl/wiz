@@ -130,6 +130,41 @@ def distProofsGroup : Group where
           [
             "\"bad: earned=1 pays=2 closed=2 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=0 closed=0 -> earned=1 pays=0 closed=0\"",
             "'Checker.Model.check_bad_spec' does not depend on any axioms"
+          ] },
+    { name := "settlement schedule: ingest, transcription and the bounded differential", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++
+          "def scheduleText : String := \"{\\\"schedules\\\":[{\\\"name\\\":\\\"synthetic-settlement\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},\\n{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":\\\"cycle.on-its-way-read\\\",\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}\\n]}]}\"\n" ++
+          "def sched := cxIngestSettlement scheduleText\n" ++
+          "def schedName : String := match sched with | .some s => s.name | .none => \"\"\n" ++
+          "def schedEvents : Nat := match sched with | .some s => List.length s.events | .none => 0\n" ++
+          "def transOk (s : CxSchedule) : Bool := match cxCheckSchedule (cxStep .true) s with | .none => .true | .some _ => .false\n" ++
+          "def transcription : Bool := match sched with | .some s => transOk s | .none => .false\n" ++
+          "def specOk : Bool := match sched with | .some s => (match cxSpecTraceCheck s with | .ok 7 => .true | _ => .false) | .none => .false\n" ++
+          "def codeBad : Bool := match sched with | .some s => (match cxCodeTraceCheck s with | .bad _ => .true | _ => .false) | .none => .false\n" ++
+          "def diverges : Bool := match sched with | .some s => cxDivergence (cxSpecTraceCheck s) (cxCodeTraceCheck s) | .none => .false\n" ++
+          "def jsonOk : Bool := match sched with | .some s => String.contains (cxDifferentialJson s (cxCheckSchedule (cxStep .true) s) (cxSpecTraceCheck s) (cxCodeTraceCheck s)) \"scry-correctness/1\" | .none => .false\n" ++
+          "def invSpecVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .true) (cxScheduleOps s) cxSettlementInv\n" ++
+          "def invCodeVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .false) (cxScheduleOps s) cxSettlementInv\n" ++
+          "def weakSpecVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .true) (cxScheduleOps s) cxWeakInv\n" ++
+          "def weakCodeVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .false) (cxScheduleOps s) cxWeakInv\n" ++
+          "def invSpec : Bool := match sched with | .some s => String.eq (invSpecVerdict s) \"ok\" | .none => .false\n" ++
+          "def invCode : Bool := match sched with | .some s => String.eq (invCodeVerdict s) \"forbidden state\" | .none => .false\n" ++
+          "def weakSpec : Bool := match sched with | .some s => String.eq (weakSpecVerdict s) \"ok\" | .none => .false\n" ++
+          "def weakCode : Bool := match sched with | .some s => String.eq (weakCodeVerdict s) \"forbidden state\" | .none => .false\n" ++
+          "#eval String.eq schedName \"synthetic-settlement\"\n" ++
+          "#eval Nat.beq schedEvents 4\n" ++
+          "#eval transcription\n" ++
+          "#eval specOk\n" ++
+          "#eval codeBad\n" ++
+          "#eval diverges\n" ++
+          "#eval jsonOk\n" ++
+          "#eval invSpec\n" ++
+          "#eval invCode\n" ++
+          "#eval weakSpec\n" ++
+          "#eval weakCode\n")
+          [
+            ".true", ".true", ".true", ".true", ".true", ".true", ".true",
+            ".true", ".true", ".true", ".true"
           ] }
   ]
 

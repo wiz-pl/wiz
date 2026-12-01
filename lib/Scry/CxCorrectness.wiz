@@ -1,0 +1,415 @@
+import Sys
+import Json
+import Int
+import Nat
+import Text
+import Scry.CxMachine
+import Dist.TwoPhaseFinite
+import Dist.Checker
+/-!
+# Scry.CxCorrectness: the settlement schedule ingest and the spec/code differential
+
+The corpus emits `replay/schedules.json`: a named schedule, its model, and events with
+the operations each event commits and the state the model says follows. This module
+reads the settlement schedule's events into `CxOp` observations, checks the observed
+states against the `cxStep` transcription, and runs the proved `Dist.Checker` over the
+observed operation list — once with the specification's order (`cxStep true`) and once
+with the code's order (`cxStep false`) — so a divergence is a concrete `bad path` on the
+code side and `ok` on the spec side.
+
+The check is bounded to the exported schedule: the trace model's `next` consumes exactly
+the schedule's operations, not the alphabet closure. A schedule the transcription cannot
+represent is rejected with its first mismatching event, not silently dropped.
+-/
+
+/-- The observation the corpus records after one event. -/
+structure CxObs where
+  earned : Int
+  paid : Int
+  inFlight : Int
+  posted : Int
+  payments : List CxPay
+  closed : List Nat
+  seen : Option Int
+
+/-- One event of the exported schedule. -/
+structure CxEvent where
+  actor : String
+  steps : List CxOp
+  point : Option String
+  state : Option CxObs
+
+/-- One named schedule. -/
+structure CxSchedule where
+  name : String
+  model : String
+  events : List CxEvent
+
+/-- The initial state of the exported schedule (the spec's `State.init`). -/
+def cxZeroInit : CxState := CxState.mk 0 (.nil : List CxPay) (.nil : List Nat) .none
+
+-- ## Parsing `schedules.json`
+
+def cxJsonInt (j : Json) : Int :=
+  match j with
+  | .int .false n => Int.ofNat n
+  | .int .true n => Int.negOfNat n
+  | _ => 0
+
+def cxJsonIntD (j : Json) (k : String) : Int := cxJsonInt (match Json.get j k with | .some x => x | .none => Json.mkNull)
+
+def cxParseStatus (s : String) : CxStatus :=
+  match s with
+  | "done" => .done
+  | "refused" => .refused
+  | _ => .inFlight
+
+def cxParsePay (j : Json) : CxPay :=
+  CxPay.mk (cxJsonIntD j "amount")
+    (cxParseStatus (Json.getStr j "status"))
+
+def cxParseOptInt (j : Json) : Option Int :=
+  match Json.get j "seen" with
+  | .some (.int .false n) => .some (Int.ofNat n)
+  | .some (.int .true n) => .some (Int.negOfNat n)
+  | _ => .none
+
+def cxParseObs (j : Json) : CxObs :=
+  CxObs.mk (cxJsonIntD j "earned") (cxJsonIntD j "paid")
+    (cxJsonIntD j "inFlight") (cxJsonIntD j "posted")
+    (List.map cxParsePay (Json.getList j "payments"))
+    (List.map (fun (x : Json) => match x with
+      | .int .false n => n
+      | _ => 0) (Json.getList j "closed"))
+    (cxParseOptInt j)
+
+def cxParseOp (j : Json) : Option CxOp :=
+  match Json.getStr j "op" with
+  | "earn" => .some (.earn (cxJsonIntD j "amount"))
+  | "readNet" => .some .readNet
+  | "settle" => .some (.settle (Json.getNat j "day"))
+  | "complete" => .some (.complete (Json.getNat j "index"))
+  | "refuse" => .some (.refuse (Json.getNat j "index"))
+  | _ => .none
+
+def cxFilterMap {A B : Type} (f : A → Option B) : List A → List B
+  | .nil => .nil
+  | .cons x xs =>
+    match f x with
+    | .some y => List.cons y (cxFilterMap f xs)
+    | .none => cxFilterMap f xs
+
+def cxConcatMap {A B : Type} (f : A → List B) : List A → List B
+  | .nil => .nil
+  | .cons x xs => List.append (f x) (cxConcatMap f xs)
+
+def cxParseEvent (j : Json) : CxEvent :=
+  CxEvent.mk (Json.getStr j "actor")
+    (cxFilterMap cxParseOp (Json.getList j "steps"))
+    (match Json.get j "point" with
+     | .some (.str p) => .some p
+     | _ => .none)
+    (match Json.get j "state" with
+     | .some s => .some (cxParseObs s)
+     | .none => .none)
+
+def cxParseSchedule (j : Json) : Option CxSchedule :=
+  match Json.getStr j "name" with
+  | "" => .none
+  | name => .some (CxSchedule.mk name (Json.getStr j "model")
+      (List.map cxParseEvent (Json.getList j "events")))
+
+/-- Read the first settlement schedule from the corpus file. -/
+def cxIngestSettlement (text : String) : Option CxSchedule :=
+  match Json.parse text with
+  | .error _ => .none
+  | .ok j =>
+    match Json.getList j "schedules" with
+    | .nil => .none
+    | .cons first _ => cxParseSchedule first
+
+/-- The operations of every event, in order. -/
+def cxScheduleOps (s : CxSchedule) : List CxOp :=
+  cxConcatMap (fun (e : CxEvent) => e.steps) s.events
+
+/-- The named pause points, in order. -/
+def cxSchedulePoints (s : CxSchedule) : List String :=
+  cxFilterMap (fun (e : CxEvent) => e.point) s.events
+
+-- ## Observations and the event-state check
+
+def cxObsOfState (s : CxState) : CxObs :=
+  CxObs.mk s.earned (cxPaidOut s) (cxInFlight s) (cxPosted s) s.pays s.closed s.seen
+
+def cxObsEq (a b : CxObs) : Bool :=
+  Bool.and (Int.beq a.earned b.earned)
+    (Bool.and (Int.beq a.paid b.paid)
+      (Bool.and (Int.beq a.inFlight b.inFlight)
+        (Bool.and (Int.beq a.posted b.posted)
+          (Bool.and (List.eqBy cxPayEq a.payments b.payments)
+            (Bool.and (List.eqBy Nat.beq a.closed b.closed)
+              (cxOptIntEq a.seen b.seen))))))
+
+def cxObsShowInt (a : Int) : String :=
+  match a with
+  | .ofNat n => Nat.repr n
+  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
+
+def cxShowPayments : List CxPay → String
+  | .nil => ""
+  | .cons p ps =>
+    String.append (String.append (cxObsShowInt p.amt) (match p.status with
+      | .inFlight => ":inFlight" | .done => ":done" | .refused => ":refused"))
+      (String.append " " (cxShowPayments ps))
+
+def cxShowObs (o : CxObs) : String :=
+  String.append "earned=" (String.append (cxObsShowInt o.earned)
+    (String.append " paid=" (String.append (cxObsShowInt o.paid)
+      (String.append " inFlight=" (String.append (cxObsShowInt o.inFlight)
+        (String.append " posted=" (String.append (cxObsShowInt o.posted)
+          (String.append " payments=[" (String.append (cxShowPayments o.payments)
+            (String.append "]" (String.append " closed=" (String.append (Nat.repr (List.length o.closed))
+              (String.append " seen=" (match o.seen with
+                | .none => "null"
+                | .some n => cxObsShowInt n))))))))))))))
+
+def cxRunFrom (step : CxState → CxOp → Option CxState) :
+    (s : CxState) → List CxOp → Option CxState
+  | s, .nil => .some s
+  | s, .cons o os =>
+    match step s o with
+    | .some s' => cxRunFrom step s' os
+    | .none => .none
+
+def cxRunEvents (step : CxState → CxOp → Option CxState) :
+    (s : CxState) → List CxEvent → Option (List CxState)
+  | _, .nil => .some .nil
+  | s, .cons e es =>
+    match cxRunFrom step s e.steps with
+    | .none => .none
+    | .some s' =>
+      match cxRunEvents step s' es with
+      | .none => .none
+      | .some ss => .some (List.cons s' ss)
+
+def cxCheckObsList : List CxState → List CxEvent → Option String
+  | .nil, .nil => .none
+  | .cons s ss, .cons e es =>
+    match e.state with
+    | .none => cxCheckObsList ss es
+    | .some want =>
+      let got := cxObsOfState s;
+      if cxObsEq want got then cxCheckObsList ss es
+      else .some (String.append "event " (String.append e.actor
+        (String.append ": the schedule says " (String.append (cxShowObs want)
+          (String.append ", the transcription gives " (cxShowObs got))))))
+  | _, _ => .some "the schedule has a different number of events than the run"
+
+/-- Replay the schedule under one order and compare every event's state. -/
+def cxCheckSchedule (step : CxState → CxOp → Option CxState) (s : CxSchedule) : Option String :=
+  match cxRunEvents step cxZeroInit s.events with
+  | .none => .some "an event's steps are not enabled in this machine"
+  | .some ss => cxCheckObsList ss s.events
+
+-- ## The trace model: `check` over the observed operations, not the closure
+
+/-- A position in the exported operation list and the state there. -/
+structure CxTraceState where
+  index : Nat
+  state : CxState
+
+def cxTraceStateEq (a b : CxTraceState) : Bool :=
+  Bool.and (Nat.beq a.index b.index) (cxStateEq a.state b.state)
+
+def cxTraceState_mk_congr (i i' : Nat) (s s' : CxState) (hi : i = i') (hs : s = s') :
+    CxTraceState.mk i s = CxTraceState.mk i' s' :=
+  Eq.trans (Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
+    (Eq.congrArg (fun (z : CxState) => CxTraceState.mk i' z) hs)
+
+def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
+  cxTraceState_mk_congr a.index b.index a.state b.state
+    (Nat.beq_eq a.index b.index (Bool.and_true_left (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+    (cxStateEq_sound a.state b.state
+      (Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+
+def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
+    (And.intro (TwoPC.natBeqRefl a.index) (cxStateEq_refl a.state))
+
+def cxTraceStateEq_complete (a b : CxTraceState) (h : a = b) : cxTraceStateEq a b = .true :=
+  Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
+    (cxTraceStateEq_refl a)
+
+def cxOpAt : List CxOp → Nat → Option CxOp
+  | .nil, _ => .none
+  | .cons o os, .zero => .some o
+  | .cons o os, .succ k => cxOpAt os k
+
+def cxTraceNext (step : CxState → CxOp → Option CxState) (ops : List CxOp)
+    (t : CxTraceState) : List CxTraceState :=
+  match cxOpAt ops t.index with
+  | .none => .nil
+  | .some o =>
+    match step t.state o with
+    | .none => .nil
+    | .some s' => List.cons (CxTraceState.mk (Nat.succ t.index) s') .nil
+
+/-- The model whose `next` is exactly the exported operation list. -/
+def cxTraceModel (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+    Checker.Model CxTraceState :=
+  Checker.Model.mk (List.cons (CxTraceState.mk 0 cxZeroInit) .nil)
+    (cxTraceNext step ops)
+    (fun (t : CxTraceState) => Bool.not (cxBad t.state))
+    cxTraceStateEq cxTraceStateEq_sound cxTraceStateEq_complete
+
+def cxTraceCheck (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+    Checker.Report CxTraceState :=
+  Checker.Model.check (cxTraceModel step ops) 1000
+
+def cxSpecTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
+  cxTraceCheck (cxStep .true) (cxScheduleOps s)
+
+def cxCodeTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
+  cxTraceCheck (cxStep .false) (cxScheduleOps s)
+
+-- ## Rendering the reports as JSON
+
+def cxJsonString (s : String) : String := Json.render (Json.str s)
+
+def cxShowStatus : CxStatus → String
+  | .inFlight => "inFlight"
+  | .done => "done"
+  | .refused => "refused"
+
+def cxPayJson (p : CxPay) : String :=
+  String.append "{\"amount\":" (String.append (cxObsShowInt p.amt)
+    (String.append ",\"status\":" (String.append (cxJsonString (cxShowStatus p.status)) "}")))
+
+def cxPaymentsJson (ps : List CxPay) : String :=
+  String.append "[" (String.append (String.intercalate "," (List.map cxPayJson ps)) "]")
+
+def cxClosedJson (xs : List Nat) : String :=
+  String.append "[" (String.append (String.intercalate "," (List.map Nat.repr xs)) "]")
+
+def cxStateJson (s : CxState) : String :=
+  "{\"earned\":" ++ cxObsShowInt s.earned
+    ++ ",\"paid\":" ++ cxObsShowInt (cxPaidOut s)
+    ++ ",\"inFlight\":" ++ cxObsShowInt (cxInFlight s)
+    ++ ",\"posted\":" ++ cxObsShowInt (cxPosted s)
+    ++ ",\"payments\":" ++ cxPaymentsJson s.pays
+    ++ ",\"closed\":" ++ cxClosedJson s.closed
+    ++ ",\"seen\":" ++ (match s.seen with
+      | .none => "null"
+      | .some n => cxObsShowInt n) ++ "}"
+
+def cxTraceStateJson (t : CxTraceState) : String := cxStateJson t.state
+
+def cxReportVerdict : Checker.Report CxTraceState → String
+  | .ok _ => "ok"
+  | .bad _ => "bad"
+  | .unknown _ => "unknown"
+
+def cxReportVisited : Checker.Report CxTraceState → Nat
+  | .ok n => n
+  | .bad _ => 0
+  | .unknown n => n
+
+def cxReportPath : Checker.Report CxTraceState → List CxTraceState
+  | .bad path => path
+  | .ok _ => .nil
+  | .unknown _ => .nil
+
+def cxPathJson (ts : List CxTraceState) : String :=
+  "[" ++ String.intercalate "," (List.map cxTraceStateJson ts) ++ "]"
+
+def cxReportJson (r : Checker.Report CxTraceState) : String :=
+  "{\"verdict\":" ++ cxJsonString (cxReportVerdict r)
+    ++ ",\"visited\":" ++ Nat.repr (cxReportVisited r)
+    ++ ",\"path\":" ++ cxPathJson (cxReportPath r) ++ "}"
+
+def cxDivergence (spec code : Checker.Report CxTraceState) : Bool :=
+  Bool.and (match spec with | .ok _ => .true | _ => .false)
+    (match code with | .bad _ => .true | _ => .false)
+
+def cxDifferentialJson (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
+  "{\"schema\":" ++ cxJsonString "scry-correctness/1"
+    ++ ",\"schedule\":" ++ cxJsonString s.name
+    ++ ",\"model\":" ++ cxJsonString s.model
+    ++ ",\"bounded\":true"
+    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => cxJsonString e)
+    ++ ",\"spec\":" ++ cxReportJson spec
+    ++ ",\"code\":" ++ cxReportJson code
+    ++ ",\"divergence\":" ++ (match cxDivergence spec code with
+      | .true => "true" | .false => "false") ++ "}"
+
+def cxDifferentialText (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
+  "schedule: " ++ s.name
+    ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
+    ++ "\nspec: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) spec
+    ++ "\ncode: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) code
+    ++ "\ndivergence: " ++ (match cxDivergence spec code with
+      | .true => "true" | .false => "false")
+
+def cxRunFile (file : String) (rest : List String) : EIO Nat := do
+  text ← FS.readFile file;
+  match cxIngestSettlement text with
+  | .none => EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
+  | .some s => do
+    let obs := cxCheckSchedule (cxStep .true) s;
+    let spec := cxSpecTraceCheck s;
+    let code := cxCodeTraceCheck s;
+    let json := List.any (fun (a : String) => String.eq a "--json") rest;
+    EIO.lift (IO.println (match json with
+      | .true => cxDifferentialJson s obs spec code
+      | .false => cxDifferentialText s obs spec code));
+    EIO.pure (match obs with
+      | .some _ => 2
+      | .none => match cxDivergence spec code with | .true => 0 | .false => 1)
+
+/-- The human-supplied settlement invariant: positive amounts, cover, at most one
+payment on its way, and no day closed twice. -/
+def cxSettlementInv (s : CxState) : Bool :=
+  Bool.and (cxAllPos s.pays)
+    (Bool.and (cxLe (cxPaidOut s + cxInFlight s) s.earned)
+      (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed)))
+
+/-- The same invariant without `cover`. -/
+def cxWeakInv (s : CxState) : Bool :=
+  Bool.and (cxAllPos s.pays)
+    (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed))
+
+def cxTraceStates (step : CxState → CxOp → Option CxState) : CxState → List CxOp → List CxState
+  | s, .nil => List.cons s .nil
+  | s, .cons o os =>
+    match step s o with
+    | .some s' => List.cons s (cxTraceStates step s' os)
+    | .none => List.cons s .nil
+
+def cxAnyBad : List CxState → Bool
+  | .nil => .false
+  | .cons s ss => Bool.or (cxBad s) (cxAnyBad ss)
+
+def cxAllInv (inv : CxState → Bool) : List CxState → Bool
+  | .nil => .true
+  | .cons s ss => Bool.and (inv s) (cxAllInv inv ss)
+
+/-- The invariant check on the observed trace: `ok`, `forbidden state`, or
+`invariant violated`. -/
+def cxInvVerdict (step : CxState → CxOp → Option CxState) (ops : List CxOp)
+    (inv : CxState → Bool) : String :=
+  let states := cxTraceStates step cxZeroInit ops;
+  match cxAnyBad states with
+  | .true => "forbidden state"
+  | .false => match cxAllInv inv states with
+    | .true => "ok"
+    | .false => "invariant violated"
+
+def cxCorrectnessUsage : String :=
+  "  correctness FILE [--json]  ingest a settlement schedule, check the spec and\n"
+  ++ "                              code orders over the observed operations, and\n"
+  ++ "                              print the bounded scry-correctness/1 differential\n"
+
+def cxCorrectnessRun (args : List String) : EIO Nat :=
+  match args with
+  | .nil => EIO.fail "usage: scry correctness FILE [--json]"
+  | .cons file rest => cxRunFile file rest

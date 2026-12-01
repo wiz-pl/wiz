@@ -59,6 +59,7 @@ lib/RingTactic.wiz
 lib/Sat.wiz
 lib/SatTactic.wiz
 lib/Scope.wiz
+lib/Scry/CxCorrectness.wiz
 lib/Scry/CxMachine.wiz
 lib/Scry/Quire.wiz
 lib/Scry/QuireCore.wiz
