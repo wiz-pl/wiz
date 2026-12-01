@@ -374,15 +374,24 @@ static void rt_nulInit(void) {
   for (uint32_t k = 0; k < RT_NNUL; k++) { rt_nul[k].h.rc = 0; rt_nul[k].h.tag = 0; rt_nul[k].h.size = 2; rt_nul[k].f[0] = BOX(k); rt_nul[k].f[1] = BOX(0); }
 }
 INLINE V nul(uint32_t k) { return (V)&rt_nul[k]; }
-/* a Bool value: the emitter's constructor object (the `(tag, payload)` the case reads
-   as `tagof(fld(x, 0))`), i.e. the program's own `Bool.true`/`Bool.false` globals —
-   shared (CAF) values, so a case's reuse never takes a unique cell it might not
-   consume (the unique pair leaked: case 48, `4 objects leaked`). The shared
-   `wiz_nat_beq` and friends return the host's scalar; the wrappers convert through
-   this. */
-static V get_Bool_46_true(void);
-static V get_Bool_46_false(void);
-static V boolv(int b) { return b ? get_Bool_46_true() : get_Bool_46_false(); }
+/* a Bool value: the emitter's constructor object — the `(tag, payload)` pair a case
+   reads as `tagof(fld(x, 0))` — built by the runtime, once per value, and immortal
+   (rc 0). It must not depend on the program's own `Bool` globals: the IR backend emits
+   no `get_Bool_46_true`, so referring to them was an undefined symbol at link (case 42).
+   An immortal object needs no ownership transfer: an owning use that drops it and a
+   borrowing use both leave it (case 48's leak was a *unique* pair a case did not
+   consume). The shared `wiz_nat_beq` and friends return the host's scalar; the wrappers
+   convert through this. */
+static V boolv(int b) {
+  static V t, f;
+  V *slot = b ? &t : &f;
+  if (*slot) return *slot;
+  rt_thunk_lock();
+  if (!*slot) { V v = pair(BOX(b ? 1 : 0), BOX(0)); rt_immortal(v); *slot = v; }
+  V r = *slot;
+  rt_thunk_unlock();
+  return r;
+}
 /* (the old flat spines `[tag, a, b, ◾]` are gone with the pair chains: the emitter
    builds a constructor as `[tag, [f0, [f1, … tt]]]`, and `fld` is a flat field read;
    `cstr`/`wstr` walk exactly that shape) */
