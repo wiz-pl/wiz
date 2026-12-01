@@ -86,6 +86,14 @@ IMPORT_RE = re.compile(r"^import\b\s+(\S+)")
 # --- the declaration record --------------------------------------------------
 
 
+# The driver's entry names: `main` is the program entry (`wiz run`/`build` look it up
+# unqualified in the target file, whose module is `""`) and `package` is a grail build
+# file's entry.  Neither is a module declaration the path prefix applies to, so the
+# allowlist must not ask them to migrate (they were `tower/Main.wiz`'s and
+# `tower/grail.wiz`'s last two rows).
+ENTRY_NAMES = ("main", "package")
+
+
 @dataclass(frozen=True)
 class Decl:
     """One declaration of a source name."""

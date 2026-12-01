@@ -2188,6 +2188,10 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     -- This is what the `module-prefixed` allowlist rows had to say one name at a time;
     -- the rule replaces the class, and a batch deletes its rows without touching source.
     else if n.startsWith (p ++ ".") then n
+    -- the driver's entry names stay bare: `main` is the program entry (looked up
+    -- unqualified in the target file) and `package` is a grail build file's entry; no
+    -- module path applies to either (see `wizdecls.ENTRY_NAMES` for the scanner's half)
+    else if n == "main" || n == "package" then n
     else if legacy module n then n
     else if legacyUnder n then n
     else if p.isEmpty then n else p ++ "." ++ n

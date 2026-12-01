@@ -3992,7 +3992,6 @@ MVar	Lock.release	other-dotted	lib/MVar.wiz	92
 MVar	Lock.releaseRaw	other-dotted	lib/MVar.wiz	86
 MVar	Lock.with	other-dotted	lib/MVar.wiz	95
 MVar	MVar	principal	lib/MVar.wiz	39
-Main	main	bare	tower/Main.wiz	3
 Nat	Ordering	bare	lib/Nat.wiz	149
 Nat	Ordering.andThen	other-dotted	lib/Nat.wiz	155
 Nat	Ordering.andThen_eq	other-dotted	lib/Nat.wiz	160
@@ -11187,7 +11186,6 @@ WordMap	U64Map.toList	other-dotted	lib/WordMap.wiz	60
 WordMap	U64Map.toListNative	other-dotted	lib/WordMap.wiz	86
 doc-live-gen	badPayload	bare	web/doc-live-gen.wiz	19
 doc-live-gen	docState	bare	web/doc-live-gen.wiz	34
-doc-live-gen	main	bare	web/doc-live-gen.wiz	40
 doc-live-gen	pageHighlight	bare	web/doc-live-gen.wiz	31
 doc-live-gen	payload	bare	web/doc-live-gen.wiz	15
 doc-live-gen	plainHover	bare	web/doc-live-gen.wiz	27
@@ -11231,7 +11229,6 @@ framework.gen	jbool	bare	web/framework/gen.wiz	91
 framework.gen	jstr	bare	web/framework/gen.wiz	90
 framework.gen	m0	bare	web/framework/gen.wiz	62
 framework.gen	m1	bare	web/framework/gen.wiz	63
-framework.gen	main	bare	web/framework/gen.wiz	116
 framework.gen	reordered	bare	web/framework/gen.wiz	64
 framework.gen	rotated	bare	web/framework/gen.wiz	66
 framework.gen	t0	bare	web/framework/gen.wiz	78
@@ -11245,19 +11242,15 @@ framework.hash_gen	fields	bare	web/framework/hash_gen.wiz	45
 framework.hash_gen	hashOf	bare	web/framework/hash_gen.wiz	40
 framework.hash_gen	keyA	bare	web/framework/hash_gen.wiz	25
 framework.hash_gen	keyB	bare	web/framework/hash_gen.wiz	28
-framework.hash_gen	main	bare	web/framework/hash_gen.wiz	62
 framework.hash_gen	nodesOf	bare	web/framework/hash_gen.wiz	42
 framework.hash_gen	orderAB	bare	web/framework/hash_gen.wiz	32
 framework.hash_gen	orderBA	bare	web/framework/hash_gen.wiz	36
 framework.step_gen	Step.probe	other-dotted	web/framework/step_gen.wiz	28
 framework.step_gen	loomStep	bare	web/framework/step_gen.wiz	32
-framework.step_gen	main	bare	web/framework/step_gen.wiz	37
 goals_gen	FixtureMsg	bare	web/goals_gen.wiz	12
 goals_gen	hoverJson	bare	web/goals_gen.wiz	22
-goals_gen	main	bare	web/goals_gen.wiz	24
 goals_gen	model	bare	web/goals_gen.wiz	20
 goals_gen	viewJson	bare	web/goals_gen.wiz	18
-grail	package	bare	tower/grail.wiz	4
 infoview-ui	Js.patch	other-dotted	web/infoview-ui.wiz	18
 infoview-ui	loomConsume	bare	web/infoview-ui.wiz	31
 infoview-ui	loomEffect	bare	web/infoview-ui.wiz	28
@@ -11270,7 +11263,6 @@ infoview-ui	patched	bare	web/infoview-ui.wiz	20
 landing.snippets.equality	funext	bare	web/landing/snippets/equality.wiz	4
 landing.snippets.equality	propext	bare	web/landing/snippets/equality.wiz	7
 landing.snippets.equality	twoPlusTwo	bare	web/landing/snippets/equality.wiz	10
-landing.snippets.native	main	bare	web/landing/snippets/native.wiz	5
 landing.snippets.quantities	dup	bare	web/landing/snippets/quantities.wiz	11
 landing.snippets.quantities	identity	bare	web/landing/snippets/quantities.wiz	9
 landing.snippets.quantities	ignore	bare	web/landing/snippets/quantities.wiz	7
@@ -11279,7 +11271,6 @@ landing.snippets.vectors	Vec.head	other-dotted	web/landing/snippets/vectors.wiz	
 landing.snippets.vectors	first	bare	web/landing/snippets/vectors.wiz	14
 landing.snippets.vectors	two	bare	web/landing/snippets/vectors.wiz	12
 landing.static_gen	fields	bare	web/landing/static_gen.wiz	18
-landing.static_gen	main	bare	web/landing/static_gen.wiz	25
 landing.static_gen	rendered	bare	web/landing/static_gen.wiz	16
 landing.static_gen	s0	bare	web/landing/static_gen.wiz	15
 landing_ui	Js.patch	other-dotted	web/landing_ui.wiz	18
@@ -11348,7 +11339,6 @@ playground_editor_gen	enabled	bare	web/playground_editor_gen.wiz	30
 playground_editor_gen	escaped	bare	web/playground_editor_gen.wiz	27
 playground_editor_gen	fields	bare	web/playground_editor_gen.wiz	40
 playground_editor_gen	jstr	bare	web/playground_editor_gen.wiz	14
-playground_editor_gen	main	bare	web/playground_editor_gen.wiz	59
 playground_editor_gen	multiline	bare	web/playground_editor_gen.wiz	28
 playground_editor_gen	program	bare	web/playground_editor_gen.wiz	17
 playground_editor_gen	s0	bare	web/playground_editor_gen.wiz	22
@@ -11364,7 +11354,6 @@ playground_loom_gen	failure	bare	web/playground_loom_gen.wiz	19
 playground_loom_gen	fields	bare	web/playground_loom_gen.wiz	69
 playground_loom_gen	jstr	bare	web/playground_loom_gen.wiz	13
 playground_loom_gen	lineJson	bare	web/playground_loom_gen.wiz	64
-playground_loom_gen	main	bare	web/playground_loom_gen.wiz	89
 playground_loom_gen	marked	bare	web/playground_loom_gen.wiz	23
 playground_loom_gen	nasty	bare	web/playground_loom_gen.wiz	26
 playground_loom_gen	nilV	bare	web/playground_loom_gen.wiz	38
@@ -11388,7 +11377,6 @@ playground_page_gen	jnat	bare	web/playground_page_gen.wiz	17
 playground_page_gen	jstr	bare	web/playground_page_gen.wiz	16
 playground_page_gen	listsState	bare	web/playground_page_gen.wiz	34
 playground_page_gen	loaded	bare	web/playground_page_gen.wiz	23
-playground_page_gen	main	bare	web/playground_page_gen.wiz	96
 playground_page_gen	nest	bare	web/playground_page_gen.wiz	66
 playground_page_gen	pageFields	bare	web/playground_page_gen.wiz	54
 playground_page_gen	reset	bare	web/playground_page_gen.wiz	44
@@ -11400,13 +11388,11 @@ playground_page_gen	staleIndex	bare	web/playground_page_gen.wiz	25
 playground_page_gen	tabbed	bare	web/playground_page_gen.wiz	48
 playground_page_gen	unknown	bare	web/playground_page_gen.wiz	24
 playground_static_gen	fields	bare	web/playground_static_gen.wiz	19
-playground_static_gen	main	bare	web/playground_static_gen.wiz	26
 playground_static_gen	rendered	bare	web/playground_static_gen.wiz	17
 playground_static_gen	s0	bare	web/playground_static_gen.wiz	16
 search_gen	M	bare	web/search_gen.wiz	8
 search_gen	html	bare	web/search_gen.wiz	15
 search_gen	index	bare	web/search_gen.wiz	11
-search_gen	main	bare	web/search_gen.wiz	17
 search_gen	model	bare	web/search_gen.wiz	13
 source-ui	Js.patch	other-dotted	web/source-ui.wiz	34
 source-ui	applyEffect	bare	web/source-ui.wiz	51
@@ -11428,7 +11414,6 @@ source_fixture_gen	file	bare	web/source_fixture_gen.wiz	20
 source_fixture_gen	finding	bare	web/source_fixture_gen.wiz	28
 source_fixture_gen	hoverJson	bare	web/source_fixture_gen.wiz	45
 source_fixture_gen	infoJson	bare	web/source_fixture_gen.wiz	58
-source_fixture_gen	main	bare	web/source_fixture_gen.wiz	87
 source_fixture_gen	page0	bare	web/source_fixture_gen.wiz	42
 source_fixture_gen	sinkSpan	bare	web/source_fixture_gen.wiz	25
 source_fixture_gen	stepJson	bare	web/source_fixture_gen.wiz	80
@@ -11437,7 +11422,6 @@ widget.gen	button	bare	web/widget/gen.wiz	19
 widget.gen	edited	bare	web/widget/gen.wiz	26
 widget.gen	fields	bare	web/widget/gen.wiz	31
 widget.gen	jbool	bare	web/widget/gen.wiz	29
-widget.gen	main	bare	web/widget/gen.wiz	51
 widget.gen	moved	bare	web/widget/gen.wiz	24
 widget.gen	onEvent	bare	web/widget/gen.wiz	13
 widget.gen	plot	bare	web/widget/gen.wiz	21

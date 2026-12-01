@@ -195,8 +195,8 @@ def rows_for(roots: list[Path], repo: Path,
         scan = collect([root], repo, skip_paths=FRAGMENTS)
         count = 0
         for decl in scan.decls:
-            if decl.explicit_root:
-                continue
+            if decl.explicit_root or decl.full in wizdecls.ENTRY_NAMES:
+                continue  # (`__root__`, or a driver entry name: no prefix, no row)
             if neutral and \
                     (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
                 # a source strip: the declaration was `M.f`, is written `f`, and the
@@ -586,15 +586,27 @@ def self_test() -> int:
     #     files with the same reason is emitted twice (not an error).
     with tempfile.TemporaryDirectory() as td:
         repo = Path(td)
-        for package in ("tower", "selfhost"):
+        for package in ("tower", "other"):  # (not `selfhost`: those paths are real fragments)
             (repo / package).mkdir()
-            (repo / package / "Main.wiz").write_text("def main : Nat := 0\n", encoding="utf-8")
-        towers, _, pair_errors = rows_for([repo / "tower", repo / "selfhost"], repo)
+            # (`f`, not `main`: entry names are exempt from rows, see 6c)
+            (repo / package / "Main.wiz").write_text("def f : Nat := 0\n", encoding="utf-8")
+        towers, _, pair_errors = rows_for([repo / "tower", repo / "other"], repo)
         expect(not pair_errors, f"pair: two packages' `Main` reported as duplicates: {pair_errors}")
         expect(
             len(towers) == 2 and {row[0] for row in towers} == {"Main"},
             f"pair: expected two `Main` rows, got {towers}",
         )
+
+    # 6c. The driver's entry names (`main`, `package`) never get a row: they are looked up
+    #     unqualified in a target file whose module is `""`, so no prefix applies.
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        (repo / "pkg").mkdir()
+        (repo / "pkg" / "Main.wiz").write_text(
+            "def main : Nat := 0\ndef package : Nat := 1\ndef f : Nat := 2\n", encoding="utf-8")
+        entry_rows, _, _ = rows_for([repo / "pkg"], repo)
+        expect([row[1] for row in entry_rows] == ["f"],
+               f"entry: expected only `f`, got {entry_rows}")
 
     # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
     #    repository without them falls back to the repository itself.

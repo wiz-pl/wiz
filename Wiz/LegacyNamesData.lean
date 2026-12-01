@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "b6f6a46caf6a15f60a12fd3ad0981d82114b86ab412e49a2a117854658430540"
+def sourceDigest : String := "e95e92e78e2ad3c7aeb86c907b05c59b304a8fd096d071deb58d38401dbb5d03"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -4002,15 +4002,14 @@ def keys : Array String :=
     "MVar	Lock.releaseRaw",
     "MVar	Lock.with",
     "MVar	MVar",
-    "Main	main",
     "Nat	Ordering",
     "Nat	Ordering.andThen",
     "Nat	Ordering.andThen_eq",
     "Nat	congrArg",
     "Nat	congrArg2",
-    "Omega	Nat.omegaFM"] ++
-  #["Omega	Tactic.omegaCert",
-    "Optic	ALens",
+    "Omega	Nat.omegaFM",
+    "Omega	Tactic.omegaCert"] ++
+  #["Optic	ALens",
     "Optic	Affine",
     "Optic	Affine.comp",
     "Optic	Affine.extract",
@@ -4408,9 +4407,9 @@ def keys : Array String :=
     "SatTactic	SatT.checkProof",
     "SatTactic	SatT.clauseCodes",
     "SatTactic	SatT.cnfCodes",
-    "SatTactic	SatT.decide"] ++
-  #["SatTactic	SatT.decideDag",
-    "SatTactic	SatT.decideDagFrom",
+    "SatTactic	SatT.decide",
+    "SatTactic	SatT.decideDag"] ++
+  #["SatTactic	SatT.decideDagFrom",
     "SatTactic	SatT.decideEq",
     "SatTactic	SatT.env",
     "SatTactic	SatT.exprsE",
@@ -4808,9 +4807,9 @@ def keys : Array String :=
     "Scry.Bench	Scry.benchBoolStr",
     "Scry.Bench	Scry.benchCaseJson",
     "Scry.Bench	Scry.benchCaseOfJson",
-    "Scry.Bench	Scry.benchCaseResult"] ++
-  #["Scry.Bench	Scry.benchChangeBrief",
-    "Scry.Bench	Scry.benchCompareCase",
+    "Scry.Bench	Scry.benchCaseResult",
+    "Scry.Bench	Scry.benchChangeBrief"] ++
+  #["Scry.Bench	Scry.benchCompareCase",
     "Scry.Bench	Scry.benchCompareOverall",
     "Scry.Bench	Scry.benchCount",
     "Scry.Bench	Scry.benchCountsOf",
@@ -5208,9 +5207,9 @@ def keys : Array String :=
     "Scry.CsCmd	Scry.Cs.UnitTable",
     "Scry.CsCmd	Scry.Cs.Walk",
     "Scry.CsCmd	Scry.Cs.Walk.addError",
-    "Scry.CsCmd	Scry.Cs.Walk.addExcluded"] ++
-  #["Scry.CsCmd	Scry.Cs.Walk.addExcludedN",
-    "Scry.CsCmd	Scry.Cs.Walk.addFile",
+    "Scry.CsCmd	Scry.Cs.Walk.addExcluded",
+    "Scry.CsCmd	Scry.Cs.Walk.addExcludedN"] ++
+  #["Scry.CsCmd	Scry.Cs.Walk.addFile",
     "Scry.CsCmd	Scry.Cs.Walk.empty",
     "Scry.CsCmd	Scry.Cs.Walk.finish",
     "Scry.CsCmd	Scry.Cs.Walk.merge",
@@ -5608,9 +5607,9 @@ def keys : Array String :=
     "Scry.CsLower	Scry.Cs.pointOfCode",
     "Scry.CsLower	Scry.Cs.posNullNames",
     "Scry.CsLower	Scry.Cs.posParams",
-    "Scry.CsLower	Scry.Cs.predefName"] ++
-  #["Scry.CsLower	Scry.Cs.programOf",
-    "Scry.CsLower	Scry.Cs.programOfWithModels",
+    "Scry.CsLower	Scry.Cs.predefName",
+    "Scry.CsLower	Scry.Cs.programOf"] ++
+  #["Scry.CsLower	Scry.Cs.programOfWithModels",
     "Scry.CsLower	Scry.Cs.propInit",
     "Scry.CsLower	Scry.Cs.pure",
     "Scry.CsLower	Scry.Cs.queryBody",
@@ -6008,9 +6007,9 @@ def keys : Array String :=
     "Scry.Egraph	Scry.EGraph.mergeFacts",
     "Scry.Egraph	Scry.EGraph.mergeRows",
     "Scry.Egraph	Scry.EGraph.mergeRowsGo",
-    "Scry.Egraph	Scry.EGraph.nodesOf"] ++
-  #["Scry.Egraph	Scry.EGraph.numClasses",
-    "Scry.Egraph	Scry.EGraph.numNodes",
+    "Scry.Egraph	Scry.EGraph.nodesOf",
+    "Scry.Egraph	Scry.EGraph.numClasses"] ++
+  #["Scry.Egraph	Scry.EGraph.numNodes",
     "Scry.Egraph	Scry.EGraph.rebuild",
     "Scry.Egraph	Scry.EGraph.rebuildLoop",
     "Scry.Egraph	Scry.EGraph.rebuildNodes",
@@ -6408,9 +6407,9 @@ def keys : Array String :=
     "Scry.Identity	Scry.normPath",
     "Scry.Identity	Scry.pathShape",
     "Scry.Identity	Scry.ruleNs",
-    "Scry.Identity	Scry.semanticId"] ++
-  #["Scry.Identity	Scry.semanticKey",
-    "Scry.Index	Scry.NameMap",
+    "Scry.Identity	Scry.semanticId",
+    "Scry.Identity	Scry.semanticKey"] ++
+  #["Scry.Index	Scry.NameMap",
     "Scry.Index	Scry.NameMap.contains",
     "Scry.Index	Scry.NameMap.empty",
     "Scry.Index	Scry.NameMap.find",
@@ -6808,9 +6807,9 @@ def keys : Array String :=
     "Scry.Lower	Scry.zipIdxGo",
     "Scry.Models	Scry.AllocShape",
     "Scry.Models	Scry.CopyShape",
-    "Scry.Models	Scry.CsExternal"] ++
-  #["Scry.Models	Scry.Effect",
-    "Scry.Models	Scry.Effect.render",
+    "Scry.Models	Scry.CsExternal",
+    "Scry.Models	Scry.Effect"] ++
+  #["Scry.Models	Scry.Effect.render",
     "Scry.Models	Scry.FnModel",
     "Scry.Models	Scry.FnModel.render",
     "Scry.Models	Scry.ModelEntry",
@@ -7208,9 +7207,9 @@ def keys : Array String :=
     "Scry.PointsTo	Scry.freedIds",
     "Scry.PointsTo	Scry.hasNonFn",
     "Scry.PointsTo	Scry.idLoc",
-    "Scry.PointsTo	Scry.idOverlap"] ++
-  #["Scry.PointsTo	Scry.indirectAt",
-    "Scry.PointsTo	Scry.isAliasArg0Call",
+    "Scry.PointsTo	Scry.idOverlap",
+    "Scry.PointsTo	Scry.indirectAt"] ++
+  #["Scry.PointsTo	Scry.isAliasArg0Call",
     "Scry.PointsTo	Scry.isFreshAllocCall",
     "Scry.PointsTo	Scry.isReallocCall",
     "Scry.PointsTo	Scry.locEq",
@@ -7608,9 +7607,9 @@ def keys : Array String :=
     "Scry.Prover	Scry.check",
     "Scry.Prover	Scry.checkAlertRules",
     "Scry.Prover	Scry.checkCut",
-    "Scry.Prover	Scry.checkCutPhantom"] ++
-  #["Scry.Prover	Scry.checkCutUse",
-    "Scry.Prover	Scry.checkLocRuleClosed",
+    "Scry.Prover	Scry.checkCutPhantom",
+    "Scry.Prover	Scry.checkCutUse"] ++
+  #["Scry.Prover	Scry.checkLocRuleClosed",
     "Scry.Prover	Scry.checkLocationsClosed",
     "Scry.Prover	Scry.checkRuleClosed",
     "Scry.Prover	Scry.checkRulesClosed",
@@ -8008,9 +8007,9 @@ def keys : Array String :=
     "Scry.QuireDurable	LE.readAux",
     "Scry.QuireDurable	LE.setU64",
     "Scry.QuireDurable	LE.u16",
-    "Scry.QuireDurable	LE.u32"] ++
-  #["Scry.QuireDurable	LE.u64",
-    "Scry.QuireDurable	Meta",
+    "Scry.QuireDurable	LE.u32",
+    "Scry.QuireDurable	LE.u64"] ++
+  #["Scry.QuireDurable	Meta",
     "Scry.QuireDurable	Meta.check",
     "Scry.QuireDurable	Meta.decode",
     "Scry.QuireDurable	Meta.encode",
@@ -8408,9 +8407,9 @@ def keys : Array String :=
     "Scry.ReportCmd	Scry.reportAbsPath",
     "Scry.ReportCmd	Scry.reportArgs",
     "Scry.ReportCmd	Scry.reportArgsGo",
-    "Scry.ReportCmd	Scry.reportCheckDiff"] ++
-  #["Scry.ReportCmd	Scry.reportCmd",
-    "Scry.ReportCmd	Scry.reportDiffLines",
+    "Scry.ReportCmd	Scry.reportCheckDiff",
+    "Scry.ReportCmd	Scry.reportCmd"] ++
+  #["Scry.ReportCmd	Scry.reportDiffLines",
     "Scry.ReportCmd	Scry.reportFileAnchor",
     "Scry.ReportCmd	Scry.reportFileOf",
     "Scry.ReportCmd	Scry.reportFilesGo",
@@ -8808,9 +8807,9 @@ def keys : Array String :=
     "Scry.SourceBundle	Scry.bundleIndexHtml",
     "Scry.SourceBundle	Scry.bundleManifestJson",
     "Scry.SourceBundle	Scry.bundleModelOf",
-    "Scry.SourceBundle	Scry.bundleRejectionFinding"] ++
-  #["Scry.SourceBundle	Scry.bundleRevision",
-    "Scry.SourceBundle	Scry.bundleStepsOf",
+    "Scry.SourceBundle	Scry.bundleRejectionFinding",
+    "Scry.SourceBundle	Scry.bundleRevision"] ++
+  #["Scry.SourceBundle	Scry.bundleStepsOf",
     "Scry.SourceBundle	Scry.bundleWarnLarge",
     "Scry.SourceBundle	Scry.bundleWriteData",
     "Scry.SourceBundle	Scry.bundleWriteFilesGo",
@@ -9208,9 +9207,9 @@ def keys : Array String :=
     "Scry.Wil	Wil.assume",
     "Scry.Wil	Wil.bindParams",
     "Scry.Wil	Wil.binop",
-    "Scry.Wil	Wil.block"] ++
-  #["Scry.Wil	Wil.branch",
-    "Scry.Wil	Wil.call",
+    "Scry.Wil	Wil.block",
+    "Scry.Wil	Wil.branch"] ++
+  #["Scry.Wil	Wil.call",
     "Scry.Wil	Wil.callIndirect",
     "Scry.Wil	Wil.centry",
     "Scry.Wil	Wil.condEq",
@@ -9608,9 +9607,9 @@ def keys : Array String :=
     "Sys	Child.readRaw",
     "Sys	Child.readStderr",
     "Sys	Child.readStdout",
-    "Sys	Child.takePipe"] ++
-  #["Sys	Child.takeRaw",
-    "Sys	Child.tryWait",
+    "Sys	Child.takePipe",
+    "Sys	Child.takeRaw"] ++
+  #["Sys	Child.tryWait",
     "Sys	Child.tryWaitRaw",
     "Sys	Child.wait",
     "Sys	Child.waitRaw",
@@ -10008,9 +10007,9 @@ def keys : Array String :=
     "Vec	Fin",
     "Vec	Fin.castSucc",
     "Vec	Fin.last",
-    "Vec	Fin.of"] ++
-  #["Vec	Fin.succ",
-    "Vec	Fin.val",
+    "Vec	Fin.of",
+    "Vec	Fin.succ"] ++
+  #["Vec	Fin.val",
     "Vec	Fin.zero",
     "Vec	Nat.lt_self",
     "Vec	Nat.lt_succ",
@@ -10408,9 +10407,9 @@ def keys : Array String :=
     "Web.InfoTree	InfoTree.safeUrl",
     "Web.InfoTree	InfoTree.spanAttrs",
     "Web.InfoTree	InfoTree.spanText",
-    "Web.InfoTree	InfoTree.strAt"] ++
-  #["Web.InfoTree	InfoTree.strings",
-    "Web.InfoTree	InfoTree.tagKind",
+    "Web.InfoTree	InfoTree.strAt",
+    "Web.InfoTree	InfoTree.strings"] ++
+  #["Web.InfoTree	InfoTree.tagKind",
     "Web.InfoTree	InfoTree.tagOf",
     "Web.InfoTree	InfoTree.tagParts",
     "Web.InfoTree	InfoTree.tagRange",
@@ -10808,9 +10807,9 @@ def keys : Array String :=
     "Web.Source.View	Source.View.fileRow",
     "Web.Source.View	Source.View.fileTree",
     "Web.Source.View	Source.View.findingCount",
-    "Web.Source.View	Source.View.findingList"] ++
-  #["Web.Source.View	Source.View.findingRow",
-    "Web.Source.View	Source.View.footer",
+    "Web.Source.View	Source.View.findingList",
+    "Web.Source.View	Source.View.findingRow"] ++
+  #["Web.Source.View	Source.View.footer",
     "Web.Source.View	Source.View.hoverPane",
     "Web.Source.View	Source.View.infoPane",
     "Web.Source.View	Source.View.insertSpan",
@@ -11197,7 +11196,6 @@ def keys : Array String :=
     "WordMap	U64Map.toListNative",
     "doc-live-gen	badPayload",
     "doc-live-gen	docState",
-    "doc-live-gen	main",
     "doc-live-gen	pageHighlight",
     "doc-live-gen	payload",
     "doc-live-gen	plainHover",
@@ -11208,10 +11206,10 @@ def keys : Array String :=
     "doc-live-ui	html",
     "doc-live-ui	init",
     "doc-live-ui	patched",
-    "doc-live-ui	requests"] ++
-  #["doc-live-ui	ssrHash",
-    "doc-live-ui	step",
-    "docs-ui	DocsMsg",
+    "doc-live-ui	requests",
+    "doc-live-ui	ssrHash",
+    "doc-live-ui	step"] ++
+  #["docs-ui	DocsMsg",
     "docs-ui	Js.patch",
     "docs-ui	app",
     "docs-ui	effect",
@@ -11241,7 +11239,6 @@ def keys : Array String :=
     "framework.gen	jstr",
     "framework.gen	m0",
     "framework.gen	m1",
-    "framework.gen	main",
     "framework.gen	reordered",
     "framework.gen	rotated",
     "framework.gen	t0",
@@ -11255,19 +11252,15 @@ def keys : Array String :=
     "framework.hash_gen	hashOf",
     "framework.hash_gen	keyA",
     "framework.hash_gen	keyB",
-    "framework.hash_gen	main",
     "framework.hash_gen	nodesOf",
     "framework.hash_gen	orderAB",
     "framework.hash_gen	orderBA",
     "framework.step_gen	Step.probe",
     "framework.step_gen	loomStep",
-    "framework.step_gen	main",
     "goals_gen	FixtureMsg",
     "goals_gen	hoverJson",
-    "goals_gen	main",
     "goals_gen	model",
     "goals_gen	viewJson",
-    "grail	package",
     "infoview-ui	Js.patch",
     "infoview-ui	loomConsume",
     "infoview-ui	loomEffect",
@@ -11280,7 +11273,6 @@ def keys : Array String :=
     "landing.snippets.equality	funext",
     "landing.snippets.equality	propext",
     "landing.snippets.equality	twoPlusTwo",
-    "landing.snippets.native	main",
     "landing.snippets.quantities	dup",
     "landing.snippets.quantities	identity",
     "landing.snippets.quantities	ignore",
@@ -11289,7 +11281,6 @@ def keys : Array String :=
     "landing.snippets.vectors	first",
     "landing.snippets.vectors	two",
     "landing.static_gen	fields",
-    "landing.static_gen	main",
     "landing.static_gen	rendered",
     "landing.static_gen	s0",
     "landing_ui	Js.patch",
@@ -11358,7 +11349,6 @@ def keys : Array String :=
     "playground_editor_gen	escaped",
     "playground_editor_gen	fields",
     "playground_editor_gen	jstr",
-    "playground_editor_gen	main",
     "playground_editor_gen	multiline",
     "playground_editor_gen	program",
     "playground_editor_gen	s0",
@@ -11374,7 +11364,6 @@ def keys : Array String :=
     "playground_loom_gen	fields",
     "playground_loom_gen	jstr",
     "playground_loom_gen	lineJson",
-    "playground_loom_gen	main",
     "playground_loom_gen	marked",
     "playground_loom_gen	nasty",
     "playground_loom_gen	nilV",
@@ -11398,7 +11387,6 @@ def keys : Array String :=
     "playground_page_gen	jstr",
     "playground_page_gen	listsState",
     "playground_page_gen	loaded",
-    "playground_page_gen	main",
     "playground_page_gen	nest",
     "playground_page_gen	pageFields",
     "playground_page_gen	reset",
@@ -11410,13 +11398,11 @@ def keys : Array String :=
     "playground_page_gen	tabbed",
     "playground_page_gen	unknown",
     "playground_static_gen	fields",
-    "playground_static_gen	main",
     "playground_static_gen	rendered",
     "playground_static_gen	s0",
     "search_gen	M",
     "search_gen	html",
     "search_gen	index",
-    "search_gen	main",
     "search_gen	model",
     "source-ui	Js.patch",
     "source-ui	applyEffect",
@@ -11438,7 +11424,6 @@ def keys : Array String :=
     "source_fixture_gen	finding",
     "source_fixture_gen	hoverJson",
     "source_fixture_gen	infoJson",
-    "source_fixture_gen	main",
     "source_fixture_gen	page0",
     "source_fixture_gen	sinkSpan",
     "source_fixture_gen	stepJson",
@@ -11447,7 +11432,6 @@ def keys : Array String :=
     "widget.gen	edited",
     "widget.gen	fields",
     "widget.gen	jbool",
-    "widget.gen	main",
     "widget.gen	moved",
     "widget.gen	onEvent",
     "widget.gen	plot",
