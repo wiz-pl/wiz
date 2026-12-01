@@ -120,12 +120,16 @@ def cliRun (args : List String) (path : System.FilePath) (wantReject : Bool) : I
   let output := out.stdout ++ out.stderr
   if output.toLower.contains "panic" then
     throw (IO.userError s!"wiz check panicked:\n{output}")
+  -- (the message names the child and its version: a case that fails inside the harness but
+  -- not by hand is usually a *different* `wiz` than the one under test — see `wizBinary`)
+  let version ← IO.Process.output { cmd := wiz.toString, args := #["--version"] }
+  let who := s!"\ncmd: {wiz} check {args}\nversion: {version.stdout.trimAscii.toString}"
   if wantReject then
     unless out.exitCode != 0 do
-      throw (IO.userError s!"wiz check accepted a program that must be rejected (exit 0):\n{output}")
+      throw (IO.userError s!"wiz check accepted a program that must be rejected (exit 0):{who}\n{output}")
   else
     unless out.exitCode == 0 do
-      throw (IO.userError s!"wiz check rejected a program that must stay accepted (exit {out.exitCode}):\n{output}")
+      throw (IO.userError s!"wiz check rejected a program that must stay accepted (exit {out.exitCode}):{who}\n{output}")
   pure (some output)
 
 /-- `cliCheck`, with experimental kernel flags before the path, returning the output so a
