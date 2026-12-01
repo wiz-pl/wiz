@@ -62,7 +62,7 @@ def target(module: str, name: str) -> str:
     return module + "." + name
 
 
-def rename_lean_strings(s: str, pairs, module: str) -> str:
+def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
     """Rename inside Lean string literals, except a case's `name := "..."`.
 
     Test drivers embed Wiz programs and their expected output as Lean strings, so a
@@ -103,7 +103,7 @@ def rename_lean_strings(s: str, pairs, module: str) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            elif re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit):
+            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit):
                 # A *program* literal is renamed only when it imports the module. A file
                 # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
                 # only, and its own `class ShareLet` is not Core's, but a file-level
@@ -129,6 +129,9 @@ def main() -> int:
     ap.add_argument("--allowlist", default=None,
                     help="read rows from this file instead of legacy-names.tsv (the old table "
                          "after the batch's own rows were regenerated away)")
+    ap.add_argument("--force-file", action="append", default=[],
+                    help="rename every non-title literal in this driver too (a program that "
+                         "sees the module's names through a re-export); repeatable")
     args = ap.parse_args()
 
     rows = []
@@ -205,17 +208,23 @@ def main() -> int:
             if args.apply:
                 p.write_text(s, encoding="utf-8")
     if args.lean_strings:
+        forced = set(args.force_file)
         for p in (q for q in files if q.suffix == '.lean'):
             try:
                 s = p.read_text(encoding='utf-8')
             except (OSError, UnicodeDecodeError):
                 continue
+            rel = p.relative_to(ROOT).as_posix()
+            force = rel in forced
             # Only a driver whose embedded programs import the module can mean *its*
             # declarations: `Tests/Groups/Wire.lean` exercises the Web package's `Wire`
             # (testing `lib/Web/Wire.wiz`), and `HdlSignal.lean` uses lib's `BitVec`.
-            if not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
+            # A forced driver names the module's declarations through a re-export
+            # (`Hdl.Signal`'s programs use `ClockDomain` from Hdl.Core without an
+            # `import Hdl.Core` literal).
+            if not force and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
                 continue
-            t = rename_lean_strings(s, pairs, module)
+            t = rename_lean_strings(s, pairs, module, force=force)
             if t != s:
                 cnt = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", s))
                           for name, _ in pairs)
