@@ -147,11 +147,10 @@ def etmsLen : ETms → Nat
 -- are recognised: a string becomes its code points in the C code, built once (strings
 -- are immutable). Spelled out, each character was a chain of applications (800 bytes of
 -- C), and the text was built again at every evaluation.
--- (A number of this runtime is a 63-bit word, and its arithmetic wraps. The constant is
--- computed the same way, whatever numbers the compiler itself runs on: built by the Lean
--- compiler its numbers are unbounded, and `BOX(18446744073709551616UL)` is not C.)
--- (the runtime's numbers are the host's: 62-bit scalars and GMP objects, no wraparound;
--- a constant folded from literals is exact, and `natLitC` picks the scalar/big form)
+-- (The runtime's numbers are the host's: 62-bit scalars and GMP objects, no wraparound,
+-- so a constant folded from literals is exact whatever numbers the compiler itself runs
+-- on — `natLitC` picks the scalar or big-object form; `BOX(18446744073709551616UL)` is
+-- not C, and the big form is why it need not be.)
 def natWord (n : Nat) : Nat := n
 partial def natConst (t : ETm) : Option Nat := match t with
   | .nat n => .some (natWord n)
