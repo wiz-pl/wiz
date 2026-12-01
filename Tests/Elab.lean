@@ -2221,9 +2221,14 @@ def selfhostOutputPeak (file : String) (boundMB : Nat) : IO (Option String) := d
     IO.FS.writeFile (dir / "input.wiz") file
     let outFile := dir / "out"
     let errFile := dir / "err"
+    -- `check --plain` is the retired checker's own output (the one-program change made it
+    -- `selfhost/Check.wiz`'s `moduleMain`); a bare invocation is the *legacy one-shot*
+    -- mode, which loads the module closure and checks the whole program — it is what made
+    -- the self-check take 2769 s and be killed for memory, while the same input through
+    -- `check --plain` is ~40 s and 670 MB.
     let child ← IO.Process.spawn
       { cmd := "sh",
-        args := #["-c", "exec \"$0\" > \"$1\" 2> \"$2\"", exe.toString, outFile.toString, errFile.toString],
+        args := #["-c", "exec \"$0\" check --plain input.wiz > \"$1\" 2> \"$2\"", exe.toString, outFile.toString, errFile.toString],
         cwd := dir, stdout := .null, stderr := .null }
     let mut code : Option UInt32 := none
     let mut peak := 0
