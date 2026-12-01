@@ -85,6 +85,13 @@ needs no annotation. -/
 def pairReprPrec {A B : Type} [Repr A] [Repr B] (p : A × B) (_ : Nat) : String :=
   String.append "(" (String.append (Repr.reprPrec p.1 0) (String.append ", " (String.append (Repr.reprPrec p.2 0) ")")))
 instance {A B : Type} [Repr A] [Repr B] : Repr.{0} (A × B) := Repr.mk pairReprPrec
+/-- `Except` as Wiz source: `Except.error e` / `Except.ok a`, in parentheses at argument
+position. The class's universe is written out for the same reason as the pair's. -/
+def exceptReprPrec {E A : Type} [Repr E] [Repr A] (e : Except E A) (p : Nat) : String :=
+  match e with
+  | .error x => Repr.addAppParen (String.append "Except.error " (Repr.reprPrec x 1024)) p
+  | .ok x => Repr.addAppParen (String.append "Except.ok " (Repr.reprPrec x 1024)) p
+instance {E A : Type} [Repr E] [Repr A] : Repr.{0} (Except E A) := Repr.mk exceptReprPrec
 /-- Componentwise equality of options (there is no deriver for a recursive type). -/
 def Option.decEq {A : Type} [DecidableEq A] (a b : Option A) : Bool := match a, b with
   | .none, .none => .true
