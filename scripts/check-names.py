@@ -241,6 +241,8 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
             continue  # a `__root__.` or `namespace __root__` declaration is exempt
         if decl.path in targets:
             continue  # a target file (it declares `main`/`package`): module `""`
+        if wizdecls.is_principal(decl.module, decl.full):
+            continue  # a principal name keeps its bare form (the plan's class)
         key = (decl.module, decl.full)
         if key not in keys and \
                 (decl.module, decl.module + "." + decl.full, decl.path) in neutral:

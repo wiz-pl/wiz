@@ -166,7 +166,6 @@ BitBlast	Bits.wshr_val	other-dotted	lib/BitBlast.wiz	683
 BitBlast	Bits.wsub_bit	other-dotted	lib/BitBlast.wiz	597
 BitBlast	Bits.wxor_bit	other-dotted	lib/BitBlast.wiz	276
 BitBlast	Bits.xor_bit	other-dotted	lib/BitBlast.wiz	222
-BitVec	BitVec	principal	lib/BitVec.wiz	38
 BitVec	UIntN.cases1	other-dotted	lib/BitVec.wiz	161
 BitVecAdd	BitVec.adc	other-dotted	lib/BitVecAdd.wiz	55
 BitVecAdd	BitVec.adcB	other-dotted	lib/BitVecAdd.wiz	46
@@ -318,13 +317,10 @@ C.Schema	C.supertypeCount	first-prefixed	scry/gen/C/Schema.wiz	956
 Class	Equiv	bare	lib/Class.wiz	30
 Class	LE	bare	lib/Class.wiz	23
 Class	LT	bare	lib/Class.wiz	26
-Compare	Compare	principal	lib/Compare.wiz	30
 Compare	Nat.compare	other-dotted	lib/Compare.wiz	35
 Compare	String.compare	other-dotted	lib/Compare.wiz	54
 Compare	U64.cmp	other-dotted	lib/Compare.wiz	44
-Compose	Compose	principal	lib/Compose.wiz	22
 Compose	id	bare	lib/Compose.wiz	33
-Conc	Conc	principal	lib/Conc.wiz	175
 Data.ListLemmas	List.All	other-dotted	lib/Data/ListLemmas.wiz	70
 Data.ListLemmas	List.Mem	other-dotted	lib/Data/ListLemmas.wiz	50
 Data.ListLemmas	List.all_append	other-dotted	lib/Data/ListLemmas.wiz	378
@@ -373,7 +369,6 @@ Data.ListLemmas	List.revApp_eq_append	other-dotted	lib/Data/ListLemmas.wiz	180
 Data.ListLemmas	List.reverse_append	other-dotted	lib/Data/ListLemmas.wiz	194
 Data.ListLemmas	List.reverse_cons	other-dotted	lib/Data/ListLemmas.wiz	190
 Data.ListLemmas	List.reverse_reverse	other-dotted	lib/Data/ListLemmas.wiz	201
-Data.PMap	PMap	principal	lib/Data/PMap.wiz	166
 Data.PMap	PMap.contains	leaf-prefixed	lib/Data/PMap.wiz	195
 Data.PMap	PMap.empty	leaf-prefixed	lib/Data/PMap.wiz	174
 Data.PMap	PMap.erase	leaf-prefixed	lib/Data/PMap.wiz	181
@@ -418,7 +413,6 @@ Data.PMap	Tree.rotateR	other-dotted	lib/Data/PMap.wiz	86
 Data.PMap	Tree.size	other-dotted	lib/Data/PMap.wiz	58
 Data.PMap	Tree.toListOnto	other-dotted	lib/Data/PMap.wiz	148
 Data.Result	Error	bare	lib/Data/Result.wiz	24
-Data.Result	Result	principal	lib/Data/Result.wiz	32
 Data.Result	Result.All	leaf-prefixed	lib/Data/Result.wiz	111
 Data.Result	Result.Holds	leaf-prefixed	lib/Data/Result.wiz	115
 Data.Result	Result.bind	leaf-prefixed	lib/Data/Result.wiz	92
@@ -568,7 +562,6 @@ Dist.Leader	Elect2.leader_after_advance	other-dotted	lib/Dist/Leader.wiz	352
 Dist.Leader	Elect2.live	other-dotted	lib/Dist/Leader.wiz	377
 Dist.Leader	Elect2.liveB	other-dotted	lib/Dist/Leader.wiz	363
 Dist.Leader	Elect2.lts	other-dotted	lib/Dist/Leader.wiz	346
-Dist.Leader	Leader	principal	lib/Dist/Leader.wiz	64
 Dist.Leader	Leader.Act	leaf-prefixed	lib/Dist/Leader.wiz	171
 Dist.Leader	Leader.HasLeader	leaf-prefixed	lib/Dist/Leader.wiz	151
 Dist.Leader	Leader.Inv	leaf-prefixed	lib/Dist/Leader.wiz	147
@@ -741,7 +734,6 @@ Dist.TwoPhaseFinite	TwoPC.SmallAct	other-dotted	lib/Dist/TwoPhaseFinite.wiz	85
 Eff	Commute	bare	lib/Eff.wiz	186
 Eff	Console	bare	lib/Eff.wiz	156
 Eff	ConsoleOp	bare	lib/Eff.wiz	153
-Eff	Eff	principal	lib/Eff.wiz	68
 Eff	Eff1	bare	lib/Eff.wiz	272
 Eff	Eff1.bind	other-dotted	lib/Eff.wiz	278
 Eff	Eff1.handle	other-dotted	lib/Eff.wiz	306
@@ -1237,7 +1229,6 @@ FingerTree	nodeDigit	bare	lib/FingerTree.wiz	299
 Functor	Applicative	bare	lib/Functor.wiz	36
 Functor	Except.bind	other-dotted	lib/Functor.wiz	77
 Functor	Except.map	other-dotted	lib/Functor.wiz	73
-Functor	Functor	principal	lib/Functor.wiz	32
 Functor	List.flatMap	other-dotted	lib/Functor.wiz	93
 Functor	Option.bind	other-dotted	lib/Functor.wiz	59
 Functor	Option.map	other-dotted	lib/Functor.wiz	55
@@ -1304,7 +1295,6 @@ HProp	Entails.antisym	other-dotted	lib/HProp.wiz	254
 HProp	Entails.ofEq	other-dotted	lib/HProp.wiz	257
 HProp	Entails.refl	other-dotted	lib/HProp.wiz	244
 HProp	Entails.trans	other-dotted	lib/HProp.wiz	246
-HProp	HProp	principal	lib/HProp.wiz	185
 HProp	Heap	bare	lib/HProp.wiz	94
 HProp	Heap.Disj	other-dotted	lib/HProp.wiz	103
 HProp	Heap.congrUnionL	other-dotted	lib/HProp.wiz	118
@@ -2777,7 +2767,6 @@ Hdl.Pipe	Flow.verilog	other-dotted	hdl/src/Hdl/Pipe.wiz	368
 Hdl.Pipe	FlowIn	bare	hdl/src/Hdl/Pipe.wiz	255
 Hdl.Pipe	FlowOut	bare	hdl/src/Hdl/Pipe.wiz	263
 Hdl.Pipe	Hdl.map_id	first-prefixed	hdl/src/Hdl/Pipe.wiz	186
-Hdl.Pipe	Pipe	principal	hdl/src/Hdl/Pipe.wiz	71
 Hdl.Pipe	Pipe.comb	leaf-prefixed	hdl/src/Hdl/Pipe.wiz	126
 Hdl.Pipe	Pipe.fanout	leaf-prefixed	hdl/src/Hdl/Pipe.wiz	101
 Hdl.Pipe	Pipe.feedback	leaf-prefixed	hdl/src/Hdl/Pipe.wiz	148
@@ -2902,7 +2891,6 @@ Hdl.ProtocolLaw	Wishbone.Law.stb	other-dotted	hdl/src/Hdl/ProtocolLaw.wiz	212
 Hdl.ProtocolLaw	Wishbone.Law.write	other-dotted	hdl/src/Hdl/ProtocolLaw.wiz	215
 Hdl.ProtocolLaw	Wishbone.respOfBus_ack	other-dotted	hdl/src/Hdl/ProtocolLaw.wiz	333
 Hdl.ProtocolLaw	Wishbone.toBusReq_valid	other-dotted	hdl/src/Hdl/ProtocolLaw.wiz	328
-Hdl.Signal	Signal	principal	hdl/src/Hdl/Signal.wiz	43
 Hdl.Signal	Signal.Eqv	leaf-prefixed	hdl/src/Hdl/Signal.wiz	285
 Hdl.Signal	Signal.Eqv.map	leaf-prefixed	hdl/src/Hdl/Signal.wiz	606
 Hdl.Signal	Signal.Eqv.mapS	leaf-prefixed	hdl/src/Hdl/Signal.wiz	630
@@ -3667,7 +3655,6 @@ IO	Float64.ofNatU64	other-dotted	lib/IO.wiz	120
 IO	Float64.scale	other-dotted	lib/IO.wiz	138
 IO	Float64.sub	other-dotted	lib/IO.wiz	124
 IO	Float64.toString	other-dotted	lib/IO.wiz	135
-IO	IO	principal	lib/IO.wiz	37
 IO	IO1	bare	lib/IO.wiz	67
 IO	IO1.bind	other-dotted	lib/IO.wiz	71
 IO	IO1.bindIO	other-dotted	lib/IO.wiz	74
@@ -3718,7 +3705,6 @@ Infoview	View.ofTacState	other-dotted	lib/Infoview.wiz	414
 Infoview	View.tags	other-dotted	lib/Infoview.wiz	438
 Infoview	Wrap	bare	lib/Infoview.wiz	161
 Infoview	Wrap.break	other-dotted	lib/Infoview.wiz	171
-Int	Int	principal	lib/Int.wiz	25
 IntOrder	Int.Le	other-dotted	lib/IntOrder.wiz	29
 IntOrder	Int.Le.congr	other-dotted	lib/IntOrder.wiz	44
 IntOrder	Int.Lt	other-dotted	lib/IntOrder.wiz	31
@@ -3887,7 +3873,6 @@ Json	JFields	bare	lib/Json.wiz	50
 Json	JFields.find	other-dotted	lib/Json.wiz	493
 Json	JFields.ofList	other-dotted	lib/Json.wiz	483
 Json	JParse	bare	lib/Json.wiz	163
-Json	Json	principal	lib/Json.wiz	36
 Json	Jsons	bare	lib/Json.wiz	45
 Json	Jsons.ofList	other-dotted	lib/Json.wiz	475
 Json	Jsons.toList	other-dotted	lib/Json.wiz	479
@@ -3991,7 +3976,6 @@ MVar	Lock.new	other-dotted	lib/MVar.wiz	81
 MVar	Lock.release	other-dotted	lib/MVar.wiz	92
 MVar	Lock.releaseRaw	other-dotted	lib/MVar.wiz	86
 MVar	Lock.with	other-dotted	lib/MVar.wiz	95
-MVar	MVar	principal	lib/MVar.wiz	39
 Nat	Ordering	bare	lib/Nat.wiz	149
 Nat	Ordering.andThen	other-dotted	lib/Nat.wiz	155
 Nat	Ordering.andThen_eq	other-dotted	lib/Nat.wiz	160
@@ -4300,7 +4284,6 @@ Region	Outlives	bare	lib/Region.wiz	33
 Region	Outlives.refl	other-dotted	lib/Region.wiz	35
 Region	Outlives.static	other-dotted	lib/Region.wiz	40
 Region	Outlives.trans	other-dotted	lib/Region.wiz	37
-Region	Region	principal	lib/Region.wiz	28
 Region	RegionFree	bare	lib/Region.wiz	55
 Region	Result1	bare	lib/Region.wiz	125
 Region	Result1.toResultH	other-dotted	lib/Region.wiz	142
@@ -4445,7 +4428,6 @@ SatTactic	Tactic.satDecideNative	other-dotted	lib/SatTactic.wiz	530
 Scope	Done	bare	lib/Scope.wiz	66
 Scope	Join	bare	lib/Scope.wiz	60
 Scope	Join.get	other-dotted	lib/Scope.wiz	87
-Scope	Scope	principal	lib/Scope.wiz	55
 Scry.AiCfg	ACfg	bare	scry/src/Scry/AiCfg.wiz	261
 Scry.AiCfg	ACfg.outEdges	other-dotted	scry/src/Scry/AiCfg.wiz	277
 Scry.AiCfg	ACfg.stmt	other-dotted	scry/src/Scry/AiCfg.wiz	274
@@ -5685,7 +5667,6 @@ Scry.CstOptics	Scry.Facts.relationF	first-prefixed	scry/src/Scry/CstOptics.wiz	9
 Scry.CstOptics	Scry.Facts.relationTuplesF	first-prefixed	scry/src/Scry/CstOptics.wiz	103
 Scry.CstOptics	Scry.Facts.relationsF	first-prefixed	scry/src/Scry/CstOptics.wiz	83
 Scry.CstStore	Scry.CstRel	first-prefixed	scry/src/Scry/CstStore.wiz	606
-Scry.CstStore	Scry.CstStore	principal	scry/src/Scry/CstStore.wiz	159
 Scry.CstStore	Scry.afterTab	first-prefixed	scry/src/Scry/CstStore.wiz	558
 Scry.CstStore	Scry.bytesText	first-prefixed	scry/src/Scry/CstStore.wiz	130
 Scry.CstStore	Scry.countLine	first-prefixed	scry/src/Scry/CstStore.wiz	564
@@ -7331,7 +7312,6 @@ Scry.Project	Scry.CompileCommand	first-prefixed	scry/src/Scry/Project.wiz	75
 Scry.Project	Scry.EdbParts	first-prefixed	scry/src/Scry/Project.wiz	617
 Scry.Project	Scry.FileTable	first-prefixed	scry/src/Scry/Project.wiz	375
 Scry.Project	Scry.FlagAction	first-prefixed	scry/src/Scry/Project.wiz	185
-Scry.Project	Scry.Project	principal	scry/src/Scry/Project.wiz	424
 Scry.Project	Scry.ProjectUnit	first-prefixed	scry/src/Scry/Project.wiz	354
 Scry.Project	Scry.Symbol	first-prefixed	scry/src/Scry/Project.wiz	410
 Scry.Project	Scry.addFile	first-prefixed	scry/src/Scry/Project.wiz	380
@@ -9842,7 +9822,6 @@ Tagged	TagInfo.kind	other-dotted	lib/Tagged.wiz	129
 Tagged	TagInfo.name	other-dotted	lib/Tagged.wiz	132
 Tagged	TagInfo.parent	other-dotted	lib/Tagged.wiz	123
 Tagged	TagInfo.ref	other-dotted	lib/Tagged.wiz	126
-Task	Task	principal	lib/Task.wiz	50
 Temporal	LTS	bare	lib/Temporal.wiz	215
 Temporal	LTS.Fair	other-dotted	lib/Temporal.wiz	250
 Temporal	LTS.Run	other-dotted	lib/Temporal.wiz	221
@@ -9993,7 +9972,6 @@ Trace	Nat.lt_self_succ	other-dotted	lib/Trace.wiz	138
 Trace	Nat.lt_succ_split	other-dotted	lib/Trace.wiz	151
 Trace	Nat.lt_to_succ	other-dotted	lib/Trace.wiz	157
 Trace	Nat.lt_zero_absurd	other-dotted	lib/Trace.wiz	129
-Trace	Trace	principal	lib/Trace.wiz	16
 Vec	Fin	bare	lib/Vec.wiz	40
 Vec	Fin.castSucc	other-dotted	lib/Vec.wiz	56
 Vec	Fin.last	other-dotted	lib/Vec.wiz	59
@@ -10003,7 +9981,6 @@ Vec	Fin.val	other-dotted	lib/Vec.wiz	45
 Vec	Fin.zero	other-dotted	lib/Vec.wiz	51
 Vec	Nat.lt_self	other-dotted	lib/Vec.wiz	29
 Vec	Nat.lt_succ	other-dotted	lib/Vec.wiz	33
-Vec	Vec	principal	lib/Vec.wiz	63
 Web	Doc.act	other-dotted	web/Web.wiz	216
 Web	Doc.step	other-dotted	web/Web.wiz	224
 Web	Js.go	other-dotted	web/Web.wiz	28
@@ -10028,7 +10005,6 @@ Web	WSt.setItems	other-dotted	web/Web.wiz	60
 Web	WSt.setSel	other-dotted	web/Web.wiz	57
 Web	WSt.setTerm	other-dotted	web/Web.wiz	55
 Web	WSt.view	other-dotted	web/Web.wiz	62
-Web.DocLive	DocLive	principal	lib/Web/DocLive.wiz	20
 Web.DocLive	DocLive.effect	leaf-prefixed	lib/Web/DocLive.wiz	129
 Web.DocLive	DocLive.hoverView	leaf-prefixed	lib/Web/DocLive.wiz	53
 Web.DocLive	DocLive.initial	leaf-prefixed	lib/Web/DocLive.wiz	37
@@ -10414,7 +10390,6 @@ Web.InfoTree	InfoTree.treeChildrenAll	leaf-prefixed	lib/Web/InfoTree.wiz	293
 Web.InfoTree	InfoTree.treeSection	leaf-prefixed	lib/Web/InfoTree.wiz	303
 Web.InfoTree	InfoTree.treeView	leaf-prefixed	lib/Web/InfoTree.wiz	259
 Web.InfoTree	InfoTree.view	leaf-prefixed	lib/Web/InfoTree.wiz	220
-Web.InfoviewPage	InfoviewPage	principal	lib/Web/InfoviewPage.wiz	18
 Web.InfoviewPage	InfoviewPage.Msg	leaf-prefixed	lib/Web/InfoviewPage.wiz	32
 Web.InfoviewPage	InfoviewPage.consume	leaf-prefixed	lib/Web/InfoviewPage.wiz	101
 Web.InfoviewPage	InfoviewPage.defaultText	leaf-prefixed	lib/Web/InfoviewPage.wiz	25
@@ -10818,7 +10793,6 @@ Web.Source.View	Source.View.sortSpans	other-dotted	lib/Web/Source/View.wiz	130
 Web.Source.View	Source.View.sourcePane	other-dotted	lib/Web/Source/View.wiz	224
 Web.Source.View	Source.View.spanText	other-dotted	lib/Web/Source/View.wiz	38
 Web.Source.View	Source.View.title	other-dotted	lib/Web/Source/View.wiz	29
-Web.Style	Style	principal	lib/Web/Style.wiz	260
 Web.Style	Style.Attach	leaf-prefixed	lib/Web/Style.wiz	249
 Web.Style	Style.Class	leaf-prefixed	lib/Web/Style.wiz	410
 Web.Style	Style.Class.all	leaf-prefixed	lib/Web/Style.wiz	448

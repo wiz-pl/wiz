@@ -2192,6 +2192,11 @@ partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String 
     -- unqualified in the target file) and `package` is a grail build file's entry; no
     -- module path applies to either (see `wizdecls.ENTRY_NAMES` for the scanner's half)
     else if n == "main" || n == "package" then n
+    -- a module's *principal* declaration keeps the bare name: a type named like the
+    -- module's leaf (`lib/BitVec.wiz`'s `BitVec`, `lib/Data/PMap.wiz`'s `PMap`) or like the
+    -- whole module path (`Scry.CstStore`) would otherwise become `M.M`; renaming `Int` to
+    -- `Int.Int` is not a migration, so the name is the rule (the plan's principal class)
+    else if n == p || (match (p.splitOn ".").reverse with | last :: _ => n == last | [] => false) then n
     else if legacy module n then n
     else if legacyUnder n then n
     else if p.isEmpty then n else p ++ "." ++ n

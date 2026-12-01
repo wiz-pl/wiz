@@ -202,6 +202,8 @@ def rows_for(roots: list[Path], repo: Path,
         for decl in scan.decls:
             if decl.explicit_root or decl.path in targets:
                 continue  # (`__root__`, or a target file: no prefix, no row)
+            if wizdecls.is_principal(decl.module, decl.full):
+                continue  # a principal name keeps its bare form (the plan's class)
             if neutral and \
                     (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
                 # a source strip: the declaration was `M.f`, is written `f`, and the
@@ -613,6 +615,15 @@ def self_test() -> int:
         entry_rows, _, _ = rows_for([repo / "pkg"], repo)
         expect([row[1] for row in entry_rows] == ["g"],
                f"entry: expected only the module's `g`, got {entry_rows}")
+
+    # 6d. A module's principal name (its leaf, or the whole module path) keeps its bare
+    #     form: the prefix would make it `M.M`, and `Int` -> `Int.Int` is not a migration.
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        (repo / "A").mkdir()
+        (repo / "A" / "Foo.wiz").write_text("structure Foo where\n  x : Nat\n", encoding="utf-8")
+        prow, _, _ = rows_for([repo / "A"], repo)
+        expect(prow == [], f"principal: expected no rows, got {prow}")
 
     # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
     #    repository without them falls back to the repository itself.

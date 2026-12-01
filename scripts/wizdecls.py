@@ -94,6 +94,17 @@ IMPORT_RE = re.compile(r"^import\b\s+(\S+)")
 ENTRY_NAMES = ("main", "package")
 
 
+def is_principal(module: str, full: str) -> bool:
+    """Is `full` its module's *principal* name?
+
+    A module's principal declaration is named like the module's leaf (`lib/BitVec.wiz`'s
+    `BitVec`, `lib/Data/PMap.wiz`'s `PMap`) or like the whole module path
+    (`scry/src/Scry/CstStore.wiz`'s `Scry.CstStore`).  The path prefix would make it `M.M`;
+    renaming `Int` to `Int.Int` is not a migration, so the name is the rule (the plan's
+    `principal` class)."""
+    return full == module or full == module.rsplit(".", 1)[-1]
+
+
 @dataclass(frozen=True)
 class Decl:
     """One declaration of a source name."""
