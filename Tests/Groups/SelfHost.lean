@@ -827,7 +827,7 @@ def selfhostLinkRun (files : List (String × String)) (expected : String) (flags
     let libs := lines.filterMap fun l => (l.dropPrefix? "// wiz-link-lib: ").map (s!"-l{·}")
     let rt := (← IO.currentDir) / "selfhost"
     let args := #["-O2", "-w", s!"-I{rt}", "-I."] ++ tc.gcCflags.toArray ++ #["out.c"] ++ cs.toArray ++ #["-o", "prog"] ++
-      tc.gcLdflags.toArray ++ libs.toArray
+      tc.gcLdflags.toArray ++ #["-lgmp"] ++ libs.toArray
     let cc ← IO.Process.output { cmd := tc.cc, args, cwd := dir }
     unless cc.exitCode == 0 do throw (IO.userError s!"cc failed: {cc.stderr.take 2000}")
     let run ← IO.Process.output { cmd := "timeout", args := #["60", (dir / "prog").toString], cwd := dir }
