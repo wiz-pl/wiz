@@ -235,11 +235,12 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
     missing: list[Decl] = []
     baselined: set[tuple[str, str]] = set()
 
+    targets = {d.path for d in decls if d.full in wizdecls.ENTRY_NAMES}
     for decl in decls:
         if decl.explicit_root:
             continue  # a `__root__.` or `namespace __root__` declaration is exempt
-        if decl.full in wizdecls.ENTRY_NAMES:
-            continue  # a driver entry (`main`, `package`): the prefix never applies
+        if decl.path in targets:
+            continue  # a target file (it declares `main`/`package`): module `""`
         key = (decl.module, decl.full)
         if key not in keys and \
                 (decl.module, decl.module + "." + decl.full, decl.path) in neutral:

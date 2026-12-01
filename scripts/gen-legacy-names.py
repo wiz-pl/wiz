@@ -193,10 +193,15 @@ def rows_for(roots: list[Path], repo: Path,
 
     for root in roots:
         scan = collect([root], repo, skip_paths=FRAGMENTS)
+        # A file that declares a driver entry (`main`, `package`) is a *target*, not a
+        # module: `wiz` compiles it with module `""`, so none of its declarations ever
+        # gets the path prefix — not just the entry itself. 138 rows came from the
+        # `web/*_gen.wiz` programs alone.
+        targets = {d.path for d in scan.decls if d.full in wizdecls.ENTRY_NAMES}
         count = 0
         for decl in scan.decls:
-            if decl.explicit_root or decl.full in wizdecls.ENTRY_NAMES:
-                continue  # (`__root__`, or a driver entry name: no prefix, no row)
+            if decl.explicit_root or decl.path in targets:
+                continue  # (`__root__`, or a target file: no prefix, no row)
             if neutral and \
                     (decl.module, decl.module + "." + decl.full, decl.path) in neutral:
                 # a source strip: the declaration was `M.f`, is written `f`, and the
@@ -603,10 +608,11 @@ def self_test() -> int:
         repo = Path(td)
         (repo / "pkg").mkdir()
         (repo / "pkg" / "Main.wiz").write_text(
-            "def main : Nat := 0\ndef package : Nat := 1\ndef f : Nat := 2\n", encoding="utf-8")
+            "def main : Nat := 0\ndef f : Nat := 2\n", encoding="utf-8")
+        (repo / "pkg" / "Lib.wiz").write_text("def g : Nat := 3\n", encoding="utf-8")
         entry_rows, _, _ = rows_for([repo / "pkg"], repo)
-        expect([row[1] for row in entry_rows] == ["f"],
-               f"entry: expected only `f`, got {entry_rows}")
+        expect([row[1] for row in entry_rows] == ["g"],
+               f"entry: expected only the module's `g`, got {entry_rows}")
 
     # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
     #    repository without them falls back to the repository itself.
