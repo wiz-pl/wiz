@@ -138,7 +138,7 @@ def Tower.linkedTo (d dir : String) : EIO Bool := do
     EIO.pure (Bool.and (Bool.and (String.eq i.source "link") (String.eq i.path dir)) b)
 
 -- The toolchain for a directory (a path spec): a linked toolchain named by its path,
--- linked on first use (`Tower.link`, with the settings' flags) and again when it points
+-- linked on first use (`Tower.Install.link`, with the settings' flags) and again when it points
 -- elsewhere.
 def Tower.ensurePath (e : TEnv) (spec : String) : EIO String := do
   isd ← EIO.lift (FS.isDir spec);
@@ -156,7 +156,7 @@ def Tower.ensurePath (e : TEnv) (spec : String) : EIO String := do
       | .true => EIO.pure d
       | .false => do
         s ← TEnv.settings e;
-        r ← EIO.lift (Tower.link e dir dir s.flags);
+        r ← EIO.lift (Tower.Install.link e dir dir s.flags);
         match r with
         | .ok d2 => do
           Tower.note ("linked " & dir);
@@ -178,7 +178,7 @@ def Tower.ensureSpec (e : TEnv) (spec : String) (allowInstall : Bool) : EIO Stri
     | .false => EIO.fail ("toolchain " & spec & " is not installed (tower toolchain install " & spec & ")")
     | .true => do
       Tower.note ("toolchain " & spec & " is not installed; installing it");
-      Tower.install e spec .none .false .nil
+      Tower.Install.install e spec .none .false .nil
 -- (a path spec is a toolchain directory)
 def Tower.ensure (e : TEnv) (spec : String) (allowInstall : Bool) : EIO String := match Tower.isPathSpec spec with
   | .true => Tower.ensurePath e spec
@@ -240,7 +240,7 @@ def Tower.describe (e : TEnv) (name : String) (s : Settings) (here : Option Stri
   let what := (match i with
     | .some i => match String.eq i.source "link" with
       | .true => "link " & i.path
-      | .false => i.source & ", " & i.ref & Tower.short i
+      | .false => i.source & ", " & i.ref & Tower.Install.short i
     | .none => "?" : String);
   let spec := (match i with
     | .some i => i.spec
@@ -256,7 +256,7 @@ def Tower.describe (e : TEnv) (name : String) (s : Settings) (here : Option Stri
 def Tower.installEach (e : TEnv) (o : Opts) : List String → Nat → EIO Nat
   | .nil, status => EIO.pure status
   | .cons spec rest, status => do
-    r ← EIO.lift (Tower.install e spec o.source o.force o.flags);
+    r ← EIO.lift (Tower.Install.install e spec o.source o.force o.flags);
     match r with
     | .ok d => do
       Tower.say d;
@@ -319,7 +319,7 @@ def Tower.toolchainCmd (e : TEnv) (args : List String) : EIO Nat := match args w
       let o := Tower.opts rest;
       match o.rest with
       | .cons name (.cons dir .nil) => do
-        r ← EIO.lift (Tower.link e name dir o.flags);
+        r ← EIO.lift (Tower.Install.link e name dir o.flags);
         match r with
         | .ok d => do
           Tower.say d;
@@ -384,7 +384,7 @@ def Tower.updateEach (e : TEnv) (s : Settings) : List String → Nat → EIO Nat
     | .some i => match Bool.or (String.eq i.source "link") (Tower.isPinned i.spec) with
       | .true => Tower.updateEach e s rest status
       | .false => do
-        w ← EIO.lift (Tower.resolveSpec s i.spec);
+        w ← EIO.lift (Tower.Install.resolveSpec s i.spec);
         match w with
         | .error m => do
           Tower.note (n & ": " & m);
@@ -399,7 +399,7 @@ def Tower.updateEach (e : TEnv) (s : Settings) : List String → Nat → EIO Nat
             Tower.say (i.spec & ": up to date");
             Tower.updateEach e s rest status
           | .false => do
-            r ← EIO.lift (Tower.install e i.spec (.some i.source) .true i.flags);
+            r ← EIO.lift (Tower.Install.install e i.spec (.some i.source) .true i.flags);
             match r with
             | .ok d => Tower.updateEach e s rest status
             | .error m => do
