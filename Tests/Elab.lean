@@ -487,6 +487,29 @@ def ioRun (src : String) (expected : String) (args : Array String := #[]) (llvm 
     (cflags : List String := []) (split : Nat := 0) : IO Unit :=
   ioRunWith src (checkEq expected ·) args llvm cflags (split := split)
 
+/-- Run a program through the CLI `wiz run` and compare its stdout. The in-process
+`runFrontend` evaluates closed `match` scrutinees while elaborating them (#422: 30+ min
+where the CLI takes 8 s), so a case whose program has many of those must use the CLI
+path — which is the host compiler's real entry point. `none` (the case should return)
+when there is no `wiz` binary. -/
+def cliIoRun (src : String) (expected : String) (timeoutSecs : Nat := 300) : IO Unit := do
+  let app ← IO.appPath
+  let candidates : List System.FilePath :=
+    [(app.parent.getD ".") / "wiz", System.FilePath.mk ".lake/build/bin/wiz"]
+  let mut wiz? : Option System.FilePath := none
+  for c in candidates do
+    if wiz?.isNone && (← c.pathExists) then wiz? := some c
+  let some wiz := wiz? | do
+    skipMissing "no wiz binary"
+    return
+  let dir ← IO.FS.createTempDir
+  IO.FS.writeFile (dir / "main.wiz") src
+  let out ← IO.Process.output
+    { cmd := "timeout", args := #[toString timeoutSecs, wiz.toString, "run", (dir / "main.wiz").toString, "-I", "lib"] }
+  unless out.exitCode == 0 do
+    throw (IO.userError s!"wiz run failed ({out.exitCode}):\n{out.stderr}")
+  checkEq expected out.stdout
+
 def ioFails (src : String) (fragment : String) : IO Unit := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let ioLib ← IO.FS.readFile "lib/IO.wiz"

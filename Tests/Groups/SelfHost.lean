@@ -334,8 +334,10 @@ def derivingAgrees (selfHeader : String) (decls : List (String × Bool)) : IO Un
 /-- (21l) A program with foreign functions gives the same output compiled by the Lean
 compiler and by the self-hosted one (with the collector unless `gc := false`, and with
 reference counting, which also checks that every object was freed). -/
-def ffiAgrees (src expected : String) (gc : Bool := true) : IO Unit := do
-  ioRun src expected
+def ffiAgrees (src expected : String) (gc : Bool := true) (hostViaCli : Bool := false) : IO Unit := do
+  -- `hostViaCli`: a program with many closed `match` scrutinees stalls the in-process
+  -- frontend (#422); the CLI runs the same host compiler and is the real entry point.
+  if hostViaCli then cliIoRun src expected else ioRun src expected
   if gc then selfhostCompileRun src expected
   selfhostCompileRun src expected (flags := #["--rc"])
 
@@ -3207,7 +3209,10 @@ def selfHostGroup : Group where
     { name := "Bytes (21ag): the encodings (ofUtf8/toUtf8, ofString/toString, ofLatin1/toLatin1), in both toolchains", run := fun _ =>
         ffiAgrees bytesEncProgram bytesEncExpected },
     { name := "Bytes (21ag): one UTF-8 rule — the differential table through both decoders and three encoders", run := fun _ =>
-        ffiAgrees utf8Program utf8Expected },
+        -- each row's `match` scrutinee is a closed `Bytes.toUtf8`/`Bytes.ofUtf8` term, the
+        -- #422 shape: the host half goes through the CLI (`wiz run`), the selfhost halves
+        -- stay as they are.
+        ffiAgrees utf8Program utf8Expected (hostViaCli := true) },
     -- (#422, expected slow) the pattern `bytesEncProgram` works around: a closed `match`
     -- scrutinee is evaluated while the self-hosted compiler compiles (about 2 s at
     -- `fib 16` and four times that per two more levels, against 0.4 s let-bound). Both
