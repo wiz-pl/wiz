@@ -2374,10 +2374,16 @@ state machine (with `false-positive` and reopen edges); the local JSON record/st
 shape; and the CWE tier names from
 `wiz-notes/prior-art/symbolic-execution.md` §11.5.
 
-`scry/src/Scry/WorkflowCmd.wiz` is `scry findings scan|list|show|triage|repro|verify`.
+`scry/src/Scry/WorkflowCmd.wiz` is
+`scry findings scan|list|show|triage|repro|verify|migrate|export`.
 `scan` calls `Scry.analyzeFile` — the same pipeline as `scry taint`, no second analysis —
-and writes `scry-workflow/findings.json` plus `scry-workflow/<id>/` (`static.json`,
-certificate, assumptions, boundaries, `finding.json`). `repro`
+and writes a Quire index, `scry-workflow/findings.quire` (id, rule/file hashes, triage
+state per row), plus `scry-workflow/<id>/` (`static.json`, certificate, assumptions,
+boundaries, `finding.json` — the row's body: finding, history, candidate, timestamps).
+The JSON document `scry-workflow-store/1` is the export (`findings export
+--format=findings-json`); `findings migrate` imports one in a single batch commit, and a
+first command against an absent Quire store imports a sibling `findings.json`
+automatically. `repro`
 (`scry/src/Scry/Repro.wiz`) selects/generates an input and harness, builds under
 ASAN/UBSAN when available (recording a fallback), runs under `timeout`, and stores the
 run as two records: `repro.json` (the recipe) and `dynamic.json` (the evidence), with

@@ -849,17 +849,25 @@ synthetic `scry bench` rates as a regression corpus, not as real-world recall.
 
 `scry findings` is the workflow/evidence layer over the existing analysis. `scan` calls
 `Scry.analyzeFile` (**the same pipeline as `scry taint`**, not a second analysis) and
-writes a local JSON store plus one artifact directory per finding:
+writes a local Quire store (`scry-workflow/findings.quire`: one row per finding's id,
+rule, file and triage state) plus one artifact directory per finding, whose
+`finding.json` is the row's body:
 
 ```sh
-grail run scry -- findings scan FILE.c --db scry-workflow/findings.json \
-  --artifacts scry-workflow
+grail run scry -- findings scan FILE.c              # scry-workflow/findings.quire
 grail run scry -- findings list --state confirmed
 grail run scry -- findings show f_0123456789abcdef
 grail run scry -- findings triage f_0123456789abcdef --state confirmed --reason 'ASAN repro'
 grail run scry -- findings repro f_0123456789abcdef --sanitize both
 grail run scry -- findings verify f_0123456789abcdef
+grail run scry -- findings export --format=findings-json --out findings.json
+grail run scry -- findings migrate --from findings.json   # one batch commit
 ```
+
+The JSON file is the inspectable export, not the store: `--db FILE.json` selects the
+legacy JSON store, and a Quire store that does not exist yet imports a sibling
+`findings.json` once on first use. A Quire store keeps its bodies in its own directory,
+so `--artifacts` must be that directory (the default for both is `scry-workflow`).
 
 The **semantic id** is `f_<16 hex>` over the rule id, normalized path, sink function,
 sink callee + argument and the coarse path shape. Line/column, program points,

@@ -1,0 +1,151 @@
+-- test: run
+import Sys
+import Json
+import Text
+-- `WorkflowCmd` pulls `Scry.Native`'s externs (through TaintCmd); this module supplies
+-- their C implementation, so the test links even though it only exercises the store.
+import Scry.NativeLink
+import Scry.Workflow
+import Scry.WorkflowCmd
+
+-- The workflow store's durable half, without an analysis: migration (one batch),
+-- the body/row split, export, triage through the Quire store, repair-on-open and the
+-- refusal paths. The full pipeline is workflow-e2e.wiz; this test is the store contract.
+
+def check (label : String) (ok : Bool) : EIO Unit := do
+  EIO.lift (match ok with
+    | .true => IO.println (label ++ ": ok")
+    | .false => IO.bind (IO.println (label ++ ": FAILED"))
+        (fun _ => Process.exit 1))
+
+/-- An `EIO` action's result as a value, so the test can assert that it failed. -/
+def attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+  IO.bind x (fun r => IO.pure (.ok r))
+
+def loadStore (db : String) : EIO Scry.WfStore := do
+  l ← Scry.wfLoadDb db;
+  EIO.pure l.store
+
+def bodyOf (db id : String) : EIO (Option Json) :=
+  Scry.wfReadJsonOpt (Path.join (Scry.wfParentDir db) (Path.join id "finding.json"))
+
+def lastState (j : Json) : String :=
+  match List.reverse (Json.getList j "history") with
+  | .nil => ""
+  | .cons h _ => Json.getStr h "state"
+
+def mkRecord (art id : String) (state : Scry.WfState) (at : Nat)
+    (history : List Scry.WfHistory) : Scry.WfRecord :=
+  Scry.WfRecord.mk id "key-of-the-fixture" "linehash" state history
+    "fixture.c" .none .false
+    (Json.mkObj [("rule", Json.mkStr "command-injection")]) art
+    .none .none .none .none .none at at
+
+def run : EIO Unit := do
+  dir ← FS.createTempDir;
+  let json := Path.join dir "findings.json";
+  let quire := Path.join dir "findings.quire";
+  let idA := "f_0000000000000011";
+  let idB := "f_ffffffffffffff22";
+  let artA := Path.join dir idA;
+  let artB := Path.join dir idB;
+  stepd ← Scry.wfEnsureDir artA;
+  stepd2 ← Scry.wfEnsureDir artB;
+  let recA := mkRecord artA idA .new 100 [Scry.WfHistory.mk .new 100 "tester" "first"];
+  let recB := mkRecord artB idB .confirmed 200
+    [Scry.WfHistory.mk .new 200 "tester" "first",
+     Scry.WfHistory.mk .confirmed 201 "tester" "confirmed"];
+  -- A JSON store in the shape the legacy commands wrote (bodies included).
+  stepw1 ← Scry.wfWriteBundle recA;
+  stepw2 ← Scry.wfWriteBundle recB;
+  FS.writeFile json (Scry.wfStoreText (Scry.WfStore.mk [recA, recB]));
+
+  -- 1. migrate: one batch commit, bodies next to the store.
+  nMig ← Scry.findingsCmd ["migrate", "--from", json, "--db", quire];
+  check "migrate: exit 0" (Nat.beq nMig 0);
+  st1 ← loadStore quire;
+  check "migrate: both rows load" (Nat.beq (List.length st1.findings) 2);
+  check "migrate: the ids are the parsed f_ values"
+    (Bool.and (match Scry.wfFind st1 idA with | .some _ => .true | .none => .false)
+      (match Scry.wfFind st1 idB with | .some _ => .true | .none => .false));
+  check "migrate: states survive"
+    (match Scry.wfFind st1 idB with
+      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+      | .none => .false);
+  check "migrate: history survives"
+    (match Scry.wfFind st1 idB with
+      | .some r => Nat.beq (List.length r.history) 2
+      | .none => .false);
+  jA ← bodyOf quire idA;
+  check "migrate: the body is written next to the store"
+    (match jA with
+      | .some j => String.eq (Json.getStr j "source") "fixture.c"
+      | .none => .false);
+
+  -- 2. triage through the Quire store: the row state is authoritative, the body gets
+  -- the history entry, and the JSON file is still the untouched legacy store.
+  nTri ← Scry.findingsCmd ["triage", idA, "--state", "confirmed", "--reason", "tested",
+    "--by", "tester", "--db", quire];
+  st2 ← loadStore quire;
+  check "triage: exit 0" (Nat.beq nTri 0);
+  check "triage: the row state is confirmed"
+    (match Scry.wfFind st2 idA with
+      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+      | .none => .false);
+  check "triage: the body history ends at confirmed"
+    (match Scry.wfFind st2 idA with
+      | .some r => Nat.beq (List.length r.history) 2
+      | .none => .false);
+  jA2 ← bodyOf quire idA;
+  check "triage: the body carries the new state" (String.eq (lastState (match jA2 with
+    | .some j => j | .none => Json.mkNull)) "confirmed");
+  legacy ← FS.readFile json;
+  match Scry.wfStoreOfText legacy with
+  | .error _ => check "triage: the JSON export is not the store" .false
+  | .ok stJ => check "triage: the JSON store is untouched (still new)"
+      (match Scry.wfFind stJ idA with
+        | .some r => String.eq (Scry.WfState.show r.state) "new"
+        | .none => .false);
+
+  -- 3. export: the Quire store renders as scry-workflow-store/1.
+  let out := Path.join dir "export.json";
+  nExp ← Scry.findingsCmd ["export", "--format=findings-json", "--db", quire,
+    "--out", out];
+  text ← FS.readFile out;
+  match Scry.wfStoreOfText text with
+  | .error e => check (String.append "export: parses: " e) .false
+  | .ok stX => do
+    check "export: exit 0" (Nat.beq nExp 0);
+    check "export: every record is present" (Nat.beq (List.length stX.findings) 2);
+    check "export: the triage state is projected"
+      (match Scry.wfFind stX idA with
+        | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+        | .none => .false);
+
+  -- 4. repair on open: a crash after the body write but before the row commit leaves
+  -- the body at the old state. The row wins, and a synthetic history entry records it.
+  stepb ← Scry.wfWriteBundle ({ recA with state := .new, history := recA.history });
+  st3 ← loadStore quire;
+  check "repair: the row state still wins"
+    (match Scry.wfFind st3 idA with
+      | .some r => String.eq (Scry.WfState.show r.state) "confirmed"
+      | .none => .false);
+  check "repair: a synthetic entry is appended"
+    (match Scry.wfFind st3 idA with
+      | .some r => Nat.beq (List.length r.history) 2
+      | .none => .false);
+
+  -- 5. a row without a body is an error, not an empty finding.
+  FS.removeAll artB;
+  missing ← attempt (loadStore quire);
+  check "missing body: the load is refused"
+    (match missing with | .error _ => .true | .ok _ => .false);
+  check "missing body: the message names the body"
+    (match missing with
+      | .error e => String.contains e idB
+      | .ok _ => .false);
+
+  FS.removeAll dir;
+  EIO.lift (IO.println "workflow store: all checks passed")
+
+def main : IO Unit := EIO.toIO run

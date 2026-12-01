@@ -60,10 +60,8 @@ lib/Sat.wiz
 lib/SatTactic.wiz
 lib/Scope.wiz
 lib/Scry/Quire.wiz
-lib/Scry/QuireCompact.wiz
 lib/Scry/QuireCore.wiz
 lib/Scry/QuireCursor.wiz
-lib/Scry/QuireDurable.wiz
 lib/Scry/QuireFindings.wiz
 lib/Scry/QuireMmap.wiz
 lib/Scry/QuireRegistry.wiz
@@ -238,6 +236,7 @@ scry/tests/web-bundle-cs.wiz
 scry/tests/web-bundle.wiz
 scry/tests/workflow-e2e.wiz
 scry/tests/workflow-records.wiz
+scry/tests/workflow-store.wiz
 scry/tests/workflow.wiz
 scry/tools/ArtifactsMain.wiz
 scry/tools/CsCover.wiz

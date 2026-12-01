@@ -1,0 +1,22 @@
+migrated 2 finding(s) from findings.json to findings.quire (one batch commit)
+migrate: exit 0: ok
+migrate: both rows load: ok
+migrate: the ids are the parsed f_ values: ok
+migrate: states survive: ok
+migrate: history survives: ok
+migrate: the body is written next to the store: ok
+f_0000000000000011: new -> confirmed
+triage: exit 0: ok
+triage: the row state is confirmed: ok
+triage: the body history ends at confirmed: ok
+triage: the body carries the new state: ok
+triage: the JSON store is untouched (still new): ok
+exported 2 finding(s) to export.json
+export: exit 0: ok
+export: every record is present: ok
+export: the triage state is projected: ok
+repair: the row state still wins: ok
+repair: a synthetic entry is appended: ok
+missing body: the load is refused: ok
+missing body: the message names the body: ok
+workflow store: all checks passed
