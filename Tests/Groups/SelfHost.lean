@@ -5199,6 +5199,33 @@ def selfHostHostGroup : Group where
         let file ← IO.FS.readFile "selfhost/Tables.wiz"
         unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
+    { name := "the unlisted-source rules: a fragment is reported, a listed file and a module are not", run := fun _ => do
+        -- the guard `buildSelfhostProgram` refuses with, on a synthetic tree: a `.wiz`
+        -- fragment that no list names is the stale-binary case; a *listed* file is fine
+        -- even when it starts with `import` (`BackendJs.wiz` is a fragment inside
+        -- `compilerFiles`, and a first-line rule alone once reported it); a standalone
+        -- module (`import …`) is checked by `scripts/selfhost-check.sh` instead.
+        let dir ← IO.FS.createTempDir
+        IO.FS.writeFile (dir / "Listed.wiz") "def x : Nat := 0\n"
+        IO.FS.writeFile (dir / "Fragment.wiz") "def y : Nat := 1\n"
+        IO.FS.writeFile (dir / "Module.wiz") "import Prelude\ndef z : Nat := 2\n"
+        IO.FS.writeFile (dir / "ListedJs.wiz") "import Prelude\ndef w : Nat := 3\n"
+        IO.FS.writeFile (dir / "Dead.wiz") "def d : Nat := 4\n"
+        let listed := [(dir / "Listed.wiz").toString, (dir / "ListedJs.wiz").toString]
+        let dead := [(dir / "Dead.wiz").toString]
+        let stray ← unlistedSourcesIn dir listed dead
+        checkEq #[(dir / "Fragment.wiz").toString] stray },
+    { name := "every selfhost source is in the compiler's file list or a standalone module", run := fun _ => do
+        -- `compilerSource` concatenates `Selfhost.compilerFiles`; a new `selfhost/*.wiz`
+        -- that nobody adds is silently absent from the built compiler, and a stale `tests`
+        -- binary then builds an older program (this is how a 00:13 `tests` reported
+        -- `unknown identifier 'surfaceBuiltinNames'`: its list predated `DescNames.wiz`).
+        -- A *module* (`import …` on its first line, e.g. `Cof.wiz`) is the one allowed
+        -- exception: `scripts/selfhost-check.sh` derives and checks those on their own.
+        -- the same derivation `buildSelfhostProgram` refuses to build with
+        let stray ← selfhostUnlistedSources
+        unless stray.isEmpty do
+          throw (IO.userError s!"{stray.size} selfhost source(s) are in neither compilerFiles nor a standalone module: {stray.toList}") },
     { name := "both kernels compare propositions by equivalence (and agree on it below)", run := fun _ => do
         -- the domains' equation is an equivalence, not `False`
         match MTm.propShapes.map leanVerdict with

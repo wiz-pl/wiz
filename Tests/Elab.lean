@@ -2062,6 +2062,28 @@ rebuild was cold). `C.runtime` is in the key because it is linked into the progr
 def selfhostCacheKey (name prog : String) (tc : Toolchain) : UInt64 :=
   hash (name ++ "\n" ++ toString tc.id ++ "\n" ++ toString (hash C.runtime) ++ "\n" ++ prog)
 
+/-- The `selfhost/*.wiz` files on disk that this binary's `Selfhost.compilerFiles` does not
+list and that are not standalone modules (a module starts with `import`, e.g.
+`selfhost/Cof.wiz`; `scripts/selfhost-check.sh` checks those on their own). A stale `tests`
+binary concatenates an older program: a 00:13 binary predated `DescNames.wiz`, so the host
+frontend reported `unknown identifier 'surfaceBuiltinNames'` while building the compiler. -/
+def unlistedSourcesIn (dir : System.FilePath) (listed dead : List String) : IO (Array String) := do
+  let mut stray : Array String := #[]
+  for e in ← dir.readDir do
+    let p := e.path.toString
+    if p.endsWith ".wiz" && !listed.contains p && !dead.contains p then
+      let first := ((← IO.FS.readFile e.path).splitOn "\n").headD ""
+      unless first.startsWith "import" do stray := stray.push p
+  pure stray
+
+def selfhostUnlistedSources : IO (Array String) := do
+  -- a declared-dead source that is gone must be removed from the declaration, not silently
+  -- stop being one
+  for d in Selfhost.selfhostDeadSources do
+    unless ← (System.FilePath.mk d).pathExists do
+      throw (IO.userError s!"declared-dead selfhost source {d} is gone; remove it from Selfhost.selfhostDeadSources")
+  unlistedSourcesIn "selfhost" Selfhost.compilerFiles Selfhost.selfhostDeadSources
+
 /-- Build one self-hosted program (`prog`) with the same frontend and C compiler the
 test driver uses, under `/tmp/wiz-selfhost-KEY/NAME`. The `(path, built)` result says
 whether this call built it or found the entry.
@@ -2073,6 +2095,11 @@ lock on every path (frontend error, compiler error, success); the executable app
 by an atomic `rename` of a fully built temporary, so a failed build leaves nothing that a
 later case would trust. -/
 def buildSelfhostProgram (name prog : String) : IO (Except String (System.FilePath × Bool)) := do
+  -- A stale binary would build the *older* program its compiled-in list names; say so
+  -- instead of reporting an error inside that program (see `selfhostUnlistedSources`).
+  let stray ← selfhostUnlistedSources
+  unless stray.isEmpty do
+    return .error s!"this tests binary's Selfhost.compilerFiles predates the tree ({stray.size} unlisted: {stray.toList}); rebuild tests"
   let tc ← toolchain
   let dir : System.FilePath := (← selfhostCacheDir) / s!"wiz-selfhost-{selfhostCacheKey name prog tc}"
   let exe := dir / name

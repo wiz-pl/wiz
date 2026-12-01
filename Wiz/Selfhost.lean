@@ -364,6 +364,14 @@ def compilerFiles : List String :=
   frontendFiles ++ backendFiles ++ ["selfhost/Runtime.wiz", "selfhost/BackendJs.wiz"]
     ++ tableFiles ++ driverFiles ++ mainFiles
 
+/-- Generated selfhost sources that no list names and no selfhost code reads *yet*: the
+legacy-name allowlist (`scripts/gen-legacy-names.py --selfhost`) that the selfhost resolver
+would consult for `legacyName`/`legacyNameKeys`. The host reads its own copy
+(`Wiz/LegacyNames.lean`); the selfhost frontend has no arm for it, so this is a **parity
+gap**, declared here rather than hidden: the unlisted-source check skips these, asserts
+each still exists (so the list cannot rot), and the count is the gap's size. -/
+def selfhostDeadSources : List String := ["selfhost/LegacyNames.wiz"]
+
 /-- The self-hosted toolchain is **one program** (`compilerFiles`): its `check --plain`
 prints exactly what the retired checker printed (`selfhost/Check.wiz`'s `moduleMain`), so
 there is no second source list, no second build and no second binary. The name stays as the
