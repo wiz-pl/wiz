@@ -17,7 +17,7 @@ The small alphabet and the initial credit make the reachable set finite, so the 
 `Dist.Checker` can settle the safe order (`ok`) and print the code order's counterexample
 (`bad path`).
 
-This module is the instantiation the crux-engine readiness report calls step 3. It does
+This module is the instantiation the readiness report calls step 3. It does
 not ingest `schedules.json` and does not compare the two machines' states; that is the
 `Correctness.wiz` differential (step 4).
 -/

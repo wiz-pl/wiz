@@ -165,6 +165,38 @@ def distProofsGroup : Group where
           [
             ".true", ".true", ".true", ".true", ".true", ".true", ".true",
             ".true", ".true", ".true", ".true"
+          ] },
+    { name := "reservation schedule: ingest, transcription and the bounded differential", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++
+          "def reservationText : String := \"{\\\"name\\\":\\\"synthetic-reservation\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":0},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":6,\\\"used\\\":6,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"idle\\\"}]}},\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":1},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":6,\\\"used\\\":6,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:6\\\"}]}},\\n{\\\"actor\\\":\\\"completion\\\",\\\"steps\\\":[{\\\"op\\\":\\\"land\\\",\\\"index\\\":0}],\\\"point\\\":\\\"reservation.gate\\\",\\\"state\\\":{\\\"posted\\\":6,\\\"incoming\\\":0,\\\"used\\\":6,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:6\\\"}]}},\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":1},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":6,\\\"incoming\\\":0,\\\"used\\\":6,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"done\\\"}]}}\\n]}\"\n" ++
+          "def rSched := hcIngestReservation reservationText\n" ++
+          "def rName : String := match rSched with | .some s => s.name | .none => \"\"\n" ++
+          "def rEvents : Nat := match rSched with | .some s => List.length s.events | .none => 0\n" ++
+          "def rTrans (s : HcSchedule) : Bool := match hcCheckSchedule (hcStep .holdsFirst 10 (fun _ => 6)) s with | .none => .true | .some _ => .false\n" ++
+          "def rTranscription : Bool := match rSched with | .some s => rTrans s | .none => .false\n" ++
+          "def rSpec (s : HcSchedule) : Bool := match hcSpecTraceCheckAt 10 (fun _ => 6) s with | .ok 10 => .true | _ => .false\n" ++
+          "def rSpecOk : Bool := match rSched with | .some s => rSpec s | .none => .false\n" ++
+          "def rCode (s : HcSchedule) : Bool := match hcCodeTraceCheckAt 10 (fun _ => 6) s with | .bad _ => .true | _ => .false\n" ++
+          "def rCodeBad : Bool := match rSched with | .some s => rCode s | .none => .false\n" ++
+          "def rDiv (s : HcSchedule) : Bool := hcDivergence (hcSpecTraceCheckAt 10 (fun _ => 6) s) (hcCodeTraceCheckAt 10 (fun _ => 6) s)\n" ++
+          "def rDiverges : Bool := match rSched with | .some s => rDiv s | .none => .false\n" ++
+          "def rInvSpec (s : HcSchedule) : Bool := String.eq (hcInvVerdictAt 10 (hcStep .holdsFirst 10 (fun _ => 6)) (hcScheduleOps s)) \"ok\"\n" ++
+          "def rInvSpecOk : Bool := match rSched with | .some s => rInvSpec s | .none => .false\n" ++
+          "def rInvCode (s : HcSchedule) : Bool := String.eq (hcInvVerdictAt 10 (hcStep .postedFirst 10 (fun _ => 6)) (hcScheduleOps s)) \"forbidden state\"\n" ++
+          "def rInvCodeBad : Bool := match rSched with | .some s => rInvCode s | .none => .false\n" ++
+          "def rJson (s : HcSchedule) : Bool := String.contains (hcDifferentialJson s (hcCheckSchedule (hcStep .holdsFirst 10 (fun _ => 6)) s) (hcSpecTraceCheckAt 10 (fun _ => 6) s) (hcCodeTraceCheckAt 10 (fun _ => 6) s)) \"scry-correctness/1\"\n" ++
+          "def rJsonOk : Bool := match rSched with | .some s => rJson s | .none => .false\n" ++
+          "#eval String.eq rName \"synthetic-reservation\"\n" ++
+          "#eval Nat.beq rEvents 4\n" ++
+          "#eval rTranscription\n" ++
+          "#eval rSpecOk\n" ++
+          "#eval rCodeBad\n" ++
+          "#eval rDiverges\n" ++
+          "#eval rInvSpecOk\n" ++
+          "#eval rInvCodeBad\n" ++
+          "#eval rJsonOk\n")
+          [
+            ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true"
           ] }
   ]
 
