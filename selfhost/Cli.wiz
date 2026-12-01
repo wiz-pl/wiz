@@ -1673,12 +1673,12 @@ def missingFile (file : String) : IO Unit := do
 
 def checkCmd (o : Opts) (file : String) : IO Unit := do
   gopt ← loadGraph o.roots file;
+  args ← IO.args;
   match gopt with
   | .none => missingFile file
-  | .some g => do
-    -- (A14) `--key`: print the graph's cache key instead of checking it, as the host's
-    -- `wiz check --key` (the key hashes every module's name and text)
-    match elemStr "--key" (← IO.args) with
+  -- (A14) `--key`: print the graph's cache key instead of checking it, as the host's
+  -- `wiz check --key` (the key hashes every module's name and text)
+  | .some g => match elemStr "--key" args with
     | .true => IO.println (keyOfGraph o "check" g)
     | .false => checkGraph o g
 
