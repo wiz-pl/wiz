@@ -223,8 +223,12 @@ def load_baseline(path: Path) -> list[Row]:
     return rows
 
 
-def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
-    """Compare the declarations with the baseline."""
+def evaluate(decls: list[Decl], rows: list[Row],
+             skip_paths: frozenset[str] = frozenset()) -> Result:
+    """Compare the declarations with the baseline.
+
+    `skip_paths` are files that are not modules (build targets and script fragments; see
+    `wizdecls.script_targets`): their declarations are neither violations nor missing."""
     keys = {row.key for row in rows}
     # A neutral-strip row records the old name (`M.f`) of a declaration now written `f`;
     # its module prefix produces that name, so it is neither a violation nor missing.
@@ -239,8 +243,8 @@ def evaluate(decls: list[Decl], rows: list[Row]) -> Result:
     for decl in decls:
         if decl.explicit_root:
             continue  # a `__root__.` or `namespace __root__` declaration is exempt
-        if decl.path in targets:
-            continue  # a target file (it declares `main`/`package`): module `""`
+        if decl.path in targets or decl.path in skip_paths:
+            continue  # a target file (it declares `main`/`package`, or a build script)
         if wizdecls.is_principal(decl.module, decl.full):
             continue  # a principal name keeps its bare form (the plan's class)
         key = (decl.module, decl.full)
@@ -730,7 +734,7 @@ def main(argv: list[str] | None = None) -> int:
                     "scripts/gen-legacy-names.py --update-digest"
                 )
 
-    result = evaluate(scan.decls, rows)
+    result = evaluate(scan.decls, rows, frozenset(wizdecls.script_targets(repo)))
     return report(
         result, rows, roots, args.quiet, args.strict_names, baseline_path, digest_problem
     )

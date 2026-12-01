@@ -484,6 +484,35 @@ class Scan:
         return {decl.path: decl.module for decl in self.decls}
 
 
+_BUILD_TARGET = re.compile(r'\bbuild\s+"?([A-Za-z0-9_./-]+\.wiz)"?\s[^)]*--no-main')
+_CAT_SOURCE = re.compile(r'\bcat\s+"?\$ROOT/([A-Za-z0-9_./-]+\.wiz)"?')
+
+
+def script_targets(repo: Path) -> set[str]:
+    """Repo-relative `.wiz` files the build scripts compile as **targets**, not modules.
+
+    Two forms, both read from the scripts that act on them (the invocation is the source
+    of truth, no file list here): `build FILE … --no-main` (a JS page: module `""`, so no
+    declaration gets the path prefix) and `cat "$ROOT/FILE"` (spliced into a generated
+    program — the same fragment rule as `selfhost.compilerFiles`).  122 allowlist rows came
+    from these (`web/*-ui.wiz`, `web/Web.wiz`, `web/playground-exports.wiz`)."""
+    out: set[str] = set()
+    scripts = sorted(repo.glob("*/build*.sh")) + sorted(repo.glob("scripts/*.sh"))
+    for sh in scripts:
+        try:
+            text = sh.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for line in text.splitlines():
+            if line.lstrip().startswith("#"):
+                continue
+            for rx in (_BUILD_TARGET, _CAT_SOURCE):
+                m = rx.search(line)
+                if m:
+                    out.add(m.group(1))
+    return out
+
+
 def selfhost_fragments() -> set[str]:
     """The `selfhost/*.wiz` files that are *concatenated* into one program
     (`Wiz.Selfhost.compilerFiles`), not modules compiled on their own.

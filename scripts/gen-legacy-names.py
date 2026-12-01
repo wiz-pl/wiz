@@ -197,7 +197,8 @@ def rows_for(roots: list[Path], repo: Path,
         # module: `wiz` compiles it with module `""`, so none of its declarations ever
         # gets the path prefix — not just the entry itself. 138 rows came from the
         # `web/*_gen.wiz` programs alone.
-        targets = {d.path for d in scan.decls if d.full in wizdecls.ENTRY_NAMES}
+        targets = ({d.path for d in scan.decls if d.full in wizdecls.ENTRY_NAMES}
+                   | wizdecls.script_targets(repo))
         count = 0
         for decl in scan.decls:
             if decl.explicit_root or decl.path in targets:
@@ -624,6 +625,20 @@ def self_test() -> int:
         (repo / "A" / "Foo.wiz").write_text("structure Foo where\n  x : Nat\n", encoding="utf-8")
         prow, _, _ = rows_for([repo / "A"], repo)
         expect(prow == [], f"principal: expected no rows, got {prow}")
+
+    # 6e. A file a build script compiles as a target (`build FILE … --no-main`) or splices
+    #     into a generated program (`cat "$ROOT/FILE"`) is not a module: no rows.
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        (repo / "web").mkdir()
+        (repo / "web" / "page.wiz").write_text("def helper : Nat := 0\n", encoding="utf-8")
+        (repo / "web" / "Spliced.wiz").write_text("def part : Nat := 1\n", encoding="utf-8")
+        (repo / "web" / "Lib.wiz").write_text("def kept : Nat := 2\n", encoding="utf-8")
+        (repo / "web" / "build-x.sh").write_text(
+            'build web/page.wiz -o "$OUT/x.mjs" --no-main\n'
+            'cat "$ROOT/web/Spliced.wiz" > "$OUT/gen.wiz"\n', encoding="utf-8")
+        srows, _, _ = rows_for([repo / "web"], repo)
+        expect([row[1] for row in srows] == ["kept"], f"script: expected only `kept`, got {srows}")
 
     # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
     #    repository without them falls back to the repository itself.
