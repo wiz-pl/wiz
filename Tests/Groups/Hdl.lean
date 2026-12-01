@@ -244,7 +244,7 @@ def hdlGroup : Group where
         -- in notation; `if` on a Bool, a dependent `if b then rfl else rfl`, Nat bitwise
         okLibs (← Tests.hdlRead "examples/hdl-operators.wiz")
           [
-          "(.true, .true, .true)",
+          "(Bool.true, (Bool.true, Bool.true))",
           "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1]",
           "((72, 25), (201, 201), 0, 0)",
           "\"module count(input clk, input [0:0] x, output [3:0] y);\\n  reg [3:0] r; initial r = 4'd0;\\n  wire [0:0] n3 = r == 4'd9;\\n  wire [3:0] n6 = r + 4'd1;\\n  wire [3:0] n7 = n3 ? 4'd0 : n6;\\n  always @(posedge clk) r <= n7;\\n  assign y = r;\\nendmodule\\n\"",
@@ -291,7 +291,7 @@ def hdlGroup : Group where
            "64",
            "19",
            "131372",
-           "(.true, .true, .true)",
+           "(Bool.true, (Bool.true, Bool.true))",
            "[Bool.true, Bool.true, Bool.true, Bool.true]",
            "[0, 0, 1, 0]",
            "(8, 6, 4)",
