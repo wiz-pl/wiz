@@ -119,6 +119,19 @@ def headCtor (gs : Globals) (T : String) (h : Syntax) : Option String := match s
   | .false => match resolveNameV (Globals.scope gs) gs (identOf h) with
     | .ok i => ctorOfName T (globalNameOf gs i)
     | _ => .none
+-- a pattern written with a dot is a *constructor* reference, never a binder: a Wiz
+-- binder is a plain name, so `List.nil`/`Nat.zero` can only name a constructor. `patOf`
+-- resolves such a name through the scope (`headCtor` → `resolveNameV` → `ctorOfName`);
+-- `isVarPat`/`isVarPatA` decide a column from the syntax alone, so without this they
+-- called `List.nil` a *variable* and the case tree disagreed with the pattern compiled
+-- for the same clause. Found from `lib/Args.wiz`'s `Args.longStep`, where `[name]`
+-- expands to `List.cons name List.nil` and the compiled term had the pattern in function
+-- position: `not a function: its type is <List String>`.
+def dottedIdent (p : Syntax) : Bool := match strEq (kindOf p) "term.ident" with
+  | .true => match identOf p with
+    | .mk cs => hasDotC cs
+  | .false => .false
+
 -- (A18) `x@y@p`: the names an as-pattern binds, and the pattern under them
 partial def asNames (p : Syntax) : List String := match strEq (kindOf (unparen p)) "term.asPat" with
   | .true => .cons (identOf (kid (unparen p) 0)) (asNames (kid (unparen p) 2))
@@ -162,13 +175,15 @@ partial def patOf (gs : Globals) (T : String) (p : Syntax) : Pat := match strEq 
         | .none => .any "_"
     | .false => match headCtor gs T p with
       | .some c => .ctor c .nil
-      | .none => .any (identOf p)
+      | .none => .any (match dottedIdent p with
+        | .true => "_"
+        | .false => identOf p)
 def isVarPat (p : Syntax) : Bool := match strEq (kindOf p) "term.ident" with
-  | .true => .true
+  | .true => Bool.not (dottedIdent p)
   | .false => strEq (kindOf p) "term.hole"
 -- (A18) a variable pattern, an as-pattern over one, or `_`
 def isVarPatA (p : Syntax) : Bool := match strEq (kindOf (asInner p)) "term.ident" with
-  | .true => .true
+  | .true => Bool.not (dottedIdent (asInner p))
   | .false => strEq (kindOf (asInner p)) "term.hole"
 
 -- a column: a variable (by level) and its type, with constants and inlined, over the

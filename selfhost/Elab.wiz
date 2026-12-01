@@ -2472,7 +2472,7 @@ def varBinds : List Syntax → List Col → List Bind
     let names := asNames p;
     let core := asInner p;
     let names' := match strEq (kindOf core) "term.ident" with
-      | .true => match strEq (identOf core) "_" with
+      | .true => match Bool.or (strEq (identOf core) "_") (dottedIdent core) with
         | .true => names
         | .false => List.append names (.cons (identOf core) .nil)
       | .false => names;
