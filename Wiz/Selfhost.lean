@@ -72,7 +72,12 @@ self-hosted frontend, whose prelude is far smaller than the library's:
 
 A call per registration has neither problem, and it reads like Lean's attribute walk. -/
 def ruleName (i : Nat) (kind : String) : String :=
-  s!"rule{i}_" ++ String.join (kind.toList.map fun c => if c == '.' || c == '\'' then "_" else c.toString)
+  -- every character a Wiz identifier cannot hold becomes `_`: a library `notation`/`infix`
+  -- gives its rule a kind like `term.~~~` or `term.|>`, and `rule173_term_~~~` does not
+  -- lex (`=selfhost-parse-diff` failed to build its driver at `1227:18: unexpected '~~~'`).
+  -- The `rule{i}_` prefix keeps the names unique, so the mapping cannot collide.
+  s!"rule{i}_" ++ String.join (kind.toList.map fun c =>
+    if c.isAlphanum || c == '_' then c.toString else "_")
 
 /-- One rule's text, as `wizTables` emits it: the unit of comparison for "the library declares
 this kind". -/
