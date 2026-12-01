@@ -11,6 +11,7 @@ namespace Tests.Elab
 /-- A user-declared `ShareLet` (no HDL library): the hook fires on a `let` in check mode
 with no explicit quantity, and only when an instance exists. -/
 def shareLetHook : String := "import Prelude
+import Deriving
 structure W where
   n : Nat
 class ShareLet (A B : Type) where
@@ -297,7 +298,6 @@ def hdlGroup : Group where
            "(165, 90)",
            "53",
            "(0, 13)",
-           "((), ())",
            ".true",
            ".true",
            "\"module point(input clk, input [3:0] x_0, input [3:0] x_1, output [7:0] y);\\n  wire [7:0] n3 = {x_0, x_1};\\n  assign y = n3;\\nendmodule\\n\""]

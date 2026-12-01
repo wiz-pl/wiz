@@ -120,8 +120,11 @@ inductive Maybe where
 -- Bool, enumeration and bit-vector fields: `true, data (2), 5` is 1·32 + 2·8 + 5
 #eval BitVec.toNat (Flags.pack (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5)))
 #eval (BitVec.toNat (Maybe.pack Maybe.none), BitVec.toNat (Maybe.pack (Maybe.some (BitVec.ofNat 3 5))))
-#eval (Point.pack_lt (Point.mk (BitVec.ofNat 4 10) (BitVec.ofNat 4 5)),
-       Flags.pack_lt (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5)))
+-- the packed values fit their width: the bound is a *proof*, checked here by the
+-- elaborator; 21u's `#eval` prints through `Repr`, which a `Prop` cannot have, so it is
+-- not evaluated (the tuple of `()` this printed was the old readback of two proofs).
+def pointPackedLt := Point.pack_lt (Point.mk (BitVec.ofNat 4 10) (BitVec.ofNat 4 5))
+def flagsPackedLt := Flags.pack_lt (Flags.mk Bool.true TxPhase.data (BitVec.ofNat 3 5))
 
 -- the layout the netlist sees: the Verilog concat of the fields, for every Point and
 -- for one Flags value. `Circuit.runPacked` is the value simulation, `Circuit.simNet`
