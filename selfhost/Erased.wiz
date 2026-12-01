@@ -1105,8 +1105,8 @@ def eraseInfer (ffi : List Foreign) (c : TCtx) (t : Tm) : ER := match quickType 
           | .none => .ok (.proj 1 p')
         | e => e
       | .tag _ i => .ok (.obj i .nil)
-      -- (E-K) a literal: the runtime's numeral (the frontend only builds one while it fits
-      -- the 63-bit word; a big literal needs the backend's big-number object)
+      -- (E-K) a literal: the runtime's numeral (the frontend builds it from the digits,
+      -- exactly; the backend's `natLitC` picks the boxed scalar or the big-number object)
       | .nlit n _ => .ok (.nat (knToNatL (knLimbs n)))
       -- (E-K) a registered number operation: the runtime implements the Wiz global of
       -- the same name (`NATIVE(Nat_46_add, …)` is `Nat.add`), the host runtime's

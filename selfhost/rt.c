@@ -6,8 +6,10 @@
 
    The representation is `runtime/wiz.c`'s (stage 21w): scalar boxing, tag numbers, the
    `wiz_hdr` header and the object layouts below are shared, so a runtime leaf written for
-   one runtime can serve the other. The self-hosted extensions — flat pair chains with
-   field offsets, `T_HYP`, and 63-bit `Nat` — are marked as such.
+   one runtime can serve the other. The self-hosted extension — `T_HYP`, the suspension
+   of `ind` (and the driver's own helpers) — is marked as such. (The old flat pair
+   chains and the 63-bit `Nat` were retired with the one representation and the one
+   runtime's numbers.)
 
    One way to manage memory (the Boehm GC mode was withdrawn on 2026-11-30): every object
    starts with a reference count, the generated code `inc`s and `dec`s precisely
@@ -98,8 +100,9 @@ _Static_assert(sizeof(Map) == 48 && offsetof(Map, count) == 16 && offsetof(Map, 
      (`chainE`, offsets in bits 1–3) was removed on 2026-11-30 so the representation is
      one. (`runtime/wiz.c` never had chains.)
    * `T_HYP`, the suspension of `ind`.
-   * 63-bit `Nat` scalars with wrapping arithmetic (the Lean runtime has 62-bit scalars
-     and GMP objects; the self-hosted tests rely on `2^63 - 1`). */
+   * the numbers are the host runtime's (`runtime/rt_num.inc`): 62-bit scalars and GMP
+     objects, exact — the old 63-bit wrapping words were retired with the one-runtime
+     numbers. */
 #define OBJ(v) ((Obj *)((v) & ~(V)0xE))
 #define OFF(v) ((unsigned)(((v) >> 1) & 7))
 

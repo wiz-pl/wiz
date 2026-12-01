@@ -8,9 +8,9 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-- (15g) Numerals for the self-hosted compiler, whose numbers are 63-bit words: up to
-`2^63 - 1` (and the compiler does not overflow its stack halving 1000000000); arithmetic
-wraps, also when the backend folds it at compile time. -/
+/-- (15g) Numerals for the self-hosted compiler, whose numbers are the host's (exact):
+including literals from `2^63`, and the compiler does not overflow its stack halving
+1000000000; a constant the backend folds is exact. -/
 def selfhostBigLits : String := "import Prelude\nimport IO\ndef printAll (ns : List Nat) : IO Unit := match ns with\n  | .nil => IO.pure ()\n  | .cons n rest => do\n    IO.println (Nat.toString n);\n    printAll rest\ndef main : IO Unit := printAll (.cons 1000000000 (.cons 2147483648 (.cons 4294967296 (.cons 4611686018427387904\n  (.cons 9223372036854775807 (.cons (4611686018427387904 + 4611686018427387904) (.cons (4294967296 * 4294967297) .nil)))))))\n"
 
 /-- The two Nat arguments of the `id64` case (2^64-1 and a 64-bit value below it). -/
