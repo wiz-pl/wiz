@@ -98,7 +98,7 @@ namespace __root__
 -- `verify` is `--cache-verify off|warn|strict`, the Lean-hosted `wiz`'s flag (D5);
 -- `cacheRo` are the read-only layers, in the order given (`--cache-ro`), and `prune` is
 -- `--cache-prune DAYS` (run before the command, never on a layer).
--- `target` is `--target c|llvm`: C is the whole backend, LLVM is C5's first slice (a
+-- `target` is `--target c|llvm|js`: C is the whole backend, LLVM is C5's first slice (a
 -- closed `main : Nat` lowered to the host's IR, `Backend.wiz` `genLLVM`); `llc` runs it.
 structure Opts where
   roots : List String
@@ -1214,6 +1214,14 @@ def targetClass (t : String) : Option TargetClass := match targets with
   | .cons (n, c) rest => match strEq t n with
     | .true => .some c
     | .false => targetClass t rest
+-- the names this toolchain emits, for the usage text (derived from the table: the usage
+-- said `c|llvm` by hand after the JS target landed, so it is not a second list)
+def targetOkGo : List (String × TargetClass) → List String
+  | .nil => .nil
+  | .cons (n, c) rest => match c with
+    | .ok => .cons n (targetOkGo rest)
+    | _ => targetOkGo rest
+def targetOkNames : List String := targetOkGo targets
 def targetOk (t : String) : Bool := match targetClass t with
   | .some .ok => .true
   | _ => .false
@@ -1395,7 +1403,7 @@ def usageText : String :=
   "  lists), --cache-prune DAYS (remove the write cache's keyed entries older than\n" +++
   "  DAYS days before the command; a layer is never pruned),\n" +++
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" +++
-  "  strict: only manifested entries), --target c|llvm (LLVM is a first slice, C5:\n" +++
+  "  strict: only manifested entries), --target " +++ String.intercalate "|" targetOkNames +++ " (LLVM is a first slice, C5:\n" +++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" +++
   "  --wasm/--split are the host's and are refused),\n" +++
   "  -v (cache hits and misses), --types (each declaration's type),\n" +++

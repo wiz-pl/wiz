@@ -356,7 +356,7 @@ def cliDiffDriverHelp : String :=
   "  lists), --cache-prune DAYS (remove the write cache's keyed entries older than\n" ++
   "  DAYS days before the command; a layer is never pruned),\n" ++
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" ++
-  "  strict: only manifested entries), --target c|llvm (LLVM is a first slice, C5:\n" ++
+  "  strict: only manifested entries), --target c|llvm|js (LLVM is a first slice, C5:\n" ++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" ++
   "  --wasm/--split are the host's and are refused),\n" ++
   "  -v (cache hits and misses), --types (each declaration's type),\n" ++
