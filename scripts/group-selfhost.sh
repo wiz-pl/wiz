@@ -19,7 +19,13 @@ fi
 # that is how the `#term` case failed in one gate.uild.log)"
 ./.lake/build/bin/genSelfhostTables > .scratch/gen.log 2>&1
 echo "gen rc=$?"
-git status --porcelain -- selfhost/Tables.wiz selfhost/Protected.wiz selfhost/Runtime.wiz selfhost/Natives.wiz | head -6
+# `heavy --rsync` runs a detached checkout with no .git: the generated tables cannot be
+# diffed against a commit there, so say so instead of printing git's fatal.
+if git rev-parse --git-dir > /dev/null 2>&1; then
+  git status --porcelain -- selfhost/Tables.wiz selfhost/Protected.wiz selfhost/Runtime.wiz selfhost/Natives.wiz | head -6
+else
+  echo "(detached checkout: generated tables not compared with a commit)"
+fi
 ./.lake/build/bin/tests "=selfhost" > .scratch/group-selfhost.log 2>&1
 echo "selfhost rc=$? pass=$(grep -ac '✓' .scratch/group-selfhost.log) fail=$(grep -ac '✗' .scratch/group-selfhost.log)"
 grep -a -m1 -A14 '✗' .scratch/group-selfhost.log | cut -c1-160
