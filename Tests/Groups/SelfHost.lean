@@ -3638,6 +3638,15 @@ def selfHostGroup : Group where
            ("def bad (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => (bad n).tail\n", false),
            ("def bad : Nat := cocon (0, ())\n", false),
            ("def good (n : Nat) : Stream Nat\n  | .head => n\n  | .tail => good (n + 1)\n", true)] },
+    -- (A19) the payload's *recursive* component is the unfolded family: `cocon`'s expected
+    -- type is `⟦Stream.desc⟧ (ν …)` and the state is written as `Stream Nat`, so the check
+    -- is a constant application against the ν. The class-free half of the `nats (n + 1)`
+    -- red above: `unify` reached the description comparison and had no λ rule for its
+    -- continuations (`unifyLam`), so the two forms of the same type were not equated.
+    { name := "A19: a cocon payload whose recursive component is a coit agrees with the host", run := fun _ =>
+        selfhostAgrees
+          ("coinductive Stream (A : Type) where\n  head : A\n  tail : Stream A\n")
+          [("def b : Stream Nat := cocon (7, coit (fun (_ : Unit) => Nat) (fun (i : Unit) (s : Nat) => (Nat.add s 1, s, (), ())) 0, (), ())\n", true)] },
     { name := "A20: a left-recursive syntax category parses in both frontends (seed-growing)", run := fun _ =>
         selfhostAgrees
           ("declare_syntax_cat lrec\nsyntax num : lrec\nsyntax lrec? \"+\" num : lrec\n" ++
