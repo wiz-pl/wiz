@@ -1209,11 +1209,14 @@ inductive TargetClass where
 def targets : List (String × TargetClass) :=
   .cons ("c", .ok) (.cons ("llvm", .ok) (.cons ("js", .ok) (.cons ("bpf", .probe)
   (.cons ("ebpf", .probe) (.cons ("wasm", .gap) .nil)))))
-def targetClass (t : String) : Option TargetClass := match targets with
+-- (the table is a *parameter*: recursion on a global `targets` is not structural, which
+-- Wiz's checker refuses — `targetClassGo t targets` is the same search structurally)
+def targetClassGo (t : String) : List (String × TargetClass) → Option TargetClass
   | .nil => .none
   | .cons (n, c) rest => match strEq t n with
     | .true => .some c
-    | .false => targetClass t rest
+    | .false => targetClassGo t rest
+def targetClass (t : String) : Option TargetClass := targetClassGo t targets
 -- the names this toolchain emits, for the usage text (derived from the table: the usage
 -- said `c|llvm` by hand after the JS target landed, so it is not a second list)
 def targetOkGo : List (String × TargetClass) → List String
@@ -1222,6 +1225,12 @@ def targetOkGo : List (String × TargetClass) → List String
     | .ok => .cons n (targetOkGo rest)
     | _ => targetOkGo rest
 def targetOkNames : List String := targetOkGo targets
+-- `a|b|c` (the selfhost prelude has `String.append`, not `String.intercalate`)
+def targetOkTextGo : List String → String
+  | .nil => ""
+  | .cons x .nil => x
+  | .cons x rest => String.append x (String.append "|" (targetOkTextGo rest))
+def targetOkText : String := targetOkTextGo targetOkNames
 def targetOk (t : String) : Bool := match targetClass t with
   | .some .ok => .true
   | _ => .false
@@ -1403,7 +1412,7 @@ def usageText : String :=
   "  lists), --cache-prune DAYS (remove the write cache's keyed entries older than\n" +++
   "  DAYS days before the command; a layer is never pruned),\n" +++
   "  --cache-verify off|warn|strict (check an entry against its output manifest;\n" +++
-  "  strict: only manifested entries), --target " +++ String.intercalate "|" targetOkNames +++ " (LLVM is a first slice, C5:\n" +++
+  "  strict: only manifested entries), --target " +++ targetOkText +++ " (LLVM is a first slice, C5:\n" +++
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" +++
   "  --wasm/--split are the host's and are refused),\n" +++
   "  -v (cache hits and misses), --types (each declaration's type),\n" +++
