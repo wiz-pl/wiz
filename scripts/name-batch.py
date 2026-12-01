@@ -130,8 +130,9 @@ def main() -> int:
                     help="read rows from this file instead of legacy-names.tsv (the old table "
                          "after the batch's own rows were regenerated away)")
     ap.add_argument("--force-file", action="append", default=[],
-                    help="rename every non-title literal in this driver too (a program that "
-                         "sees the module's names through a re-export); repeatable")
+                    help="rewrite this file even when it does not import the module (a .wiz "
+                         "example naming the module's declarations through a re-export, or a "
+                         ".lean driver's literals); repeatable")
     args = ap.parse_args()
 
     rows = []
@@ -183,6 +184,7 @@ def main() -> int:
                          and ".lake" not in p.parts and ".git" not in p.parts)
              if p.relative_to(ROOT).as_posix() not in generated]
     changed = []
+    forced = set(args.force_file)
     for p in files:
         try:
             s = p.read_text(encoding="utf-8")
@@ -194,7 +196,7 @@ def main() -> int:
         rel = p.relative_to(ROOT).as_posix()
         hits = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b))
                    for name, _ in pairs)
-        if rel not in scoped:
+        if rel not in scoped and rel not in forced:
             # prose and Lean lists can name a *different* module's identically named
             # declaration (`Flow` is Feral's too); only a file that imports the module is
             # rewritten, everything else is listed for review
