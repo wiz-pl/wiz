@@ -51,10 +51,10 @@ inductive Lvl where
 -- operations (`builtin nat.add := Nat.add`, …) compute on literals natively (`vNatOp`),
 -- as the Lean kernel's `natNative?` does.
 --
--- The numbers are **exact**, as the Lean kernel's are. They are not `Nat`: in the
--- self-hosted compiler's runtime (`selfhost/rt.c`) a `Nat` is a 63-bit word that wraps
--- (C13). So the kernel has its own bignum, `KNat`: little-endian limbs of 24 bits each, held
--- in `Nat`s. Every intermediate value (a limb product plus a carry) stays below `2^49`,
+-- The numbers are **exact**, as the Lean kernel's are. They are not `Nat`: the kernel
+-- has its own bignum, `KNat`: little-endian limbs of 24 bits each, held in `Nat`s. It
+-- predates the GMP runtime (`rt.c`'s `Nat` was a 63-bit wrapping word, C13) and stays
+-- the frontend's own exact form, independent of the runtime's representation. Every intermediate value (a limb product plus a carry) stays below `2^49`,
 -- so the limb arithmetic is exact under either runtime, and nothing here depends on
 -- `rt.c` or GMP. A `KNat` is normalised: no zero limb at the top, and `0` is no limbs.
 inductive KNat where

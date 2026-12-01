@@ -2712,15 +2712,6 @@ partial def numValue (s : Syntax) : Nat := match s with
     | .mk cs => digits cs 0
   | .node _ _ => numValue (kid s 0)
   | _ => 0
--- A numeral from 2^63 is an error: the numbers of a program this compiler compiles (and
--- of the compiler itself, once it has compiled itself) are 63-bit words, so the numeral
--- would silently be its value modulo 2^63. Decided on the digits, not on the value, which
--- has wrapped already when the compiler's own numbers are words (stage 15g).
-partial def numDigits (s : Syntax) : List Char := match s with
-  | .atom d => match d with
-    | .mk cs => cs
-  | .node _ _ => numDigits (kid s 0)
-  | _ => .nil
 def iterApp (f : Tm) : Nat → Tm → Tm
   | .zero, t => t
   | .succ k, t => iterApp f k (.app f t)
