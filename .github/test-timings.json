@@ -6729,7 +6729,7 @@
      "compiler"
     ]
    },
-   "a C Nat that does not fit the self-hosted runtime's 63 bits is an error, not cut (21p)": {
+   "a C Nat beyond 63 bits is the host's big number, in both runtimes (21p)": {
     "seconds": 11.127,
     "uses": [
      "compiler"
@@ -6783,7 +6783,7 @@
      "checker"
     ]
    },
-   "a numeral from 2^63 is an error in the self-hosted frontend, not a wrapped number (15g)": {
+   "a numeral from 2^63 is supported by the self-hosted frontend (the host's numbers), not wrapped (15g)": {
     "seconds": 0.706,
     "uses": [
      "checker"
@@ -6795,7 +6795,7 @@
      "checker"
     ]
    },
-   "big numerals with the self-hosted compiler: no deep recursion, 63-bit words (15g)": {
+   "big numerals with the self-hosted compiler: no deep recursion, the host's arbitrary-precision numbers (15g)": {
     "seconds": 12.402,
     "uses": [
      "compiler"
@@ -8139,7 +8139,7 @@
    "projections need an unrestricted pair; positions at 0 are erased; eliminators use their scrutinee \u03c9 times (R1; and both kernels agree on it below)": {
     "seconds": 0.136
    },
-   "selfhost/Tables.wiz is current (regenerate with `lake build genSelfhostTables`)": {
+   "the generated selfhost tables are current (regenerate with `lake build genSelfhostTables`)": {
     "seconds": 0.108
    },
    "the additive match (T.casesOnA) runs, compiled by the Lean compiler (21v)": {
