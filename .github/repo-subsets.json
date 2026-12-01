@@ -36,7 +36,7 @@
         "hdl/**",
         "tower/**"
       ],
-      "sha256": "80d1944bc2290dee8feefbe834cbb8e1494537ba482c9b794f0e6270c020b7da"
+      "sha256": "3a2fde4a7526a24942cffa39a52efb70ff52d87e27e29210eab8f3e427fc4d44"
     },
     "runtime": {
       "files": 17,
@@ -52,7 +52,7 @@
         "Tests/**",
         "web/**"
       ],
-      "sha256": "4e70b54174ec93fc74263af58be0ae698ffd173dfa98a82864820cba8cf97f6b"
+      "sha256": "08eea0a8986704d6f8a2a5cc7fc7e51c715fe82a8cf7745c85e0d4895b85f097"
     },
     "wizlib": {
       "files": 111,
