@@ -465,11 +465,26 @@ class Scan:
         return {decl.path: decl.module for decl in self.decls}
 
 
+def selfhost_fragments() -> set[str]:
+    """The `selfhost/*.wiz` files that are *concatenated* into one program
+    (`Wiz.Selfhost.compilerFiles`), not modules compiled on their own.
+
+    The namespace allowlist's module is the file path; a fragment has no such module, so
+    scanning it invents allowlist rows that no migration batch can ever delete (26 came from
+    `selfhost/Inductive.wiz` alone, whose declarations are outside `namespace __root__`).
+    Derived from `Wiz/Selfhost.lean`, not listed. (The one standalone module under
+    `selfhost/`, `Cof.wiz`, is not in that list and stays scanned; its declarations are
+    inside `namespace __root__`, which the row path already leaves alone.)"""
+    import selfhost_files  # same directory; reads Wiz/Selfhost.lean
+    return set(selfhost_files.files("compilerFiles"))
+
+
 def collect(
     roots: Iterable[Path],
     repo: Path,
     *,
     skip_names: Iterable[str] = DEFAULT_SKIP_NAMES,
+    skip_paths: Iterable[str] = (),
     expect_skipped: bool = True,
 ) -> Scan:
     """Scan every `.wiz` file below `roots`, naming modules relative to each root.
@@ -497,6 +512,7 @@ def collect(
     """
     repo = repo.resolve()
     skip = frozenset(skip_names)
+    skip_set = frozenset(skip_paths)
     scan = Scan(decls=[], files=[], imports={}, modules={})
     seen: set[Path] = set()
     # A skip name that is NOT overridden needs its fixtures to be present; an
@@ -525,6 +541,8 @@ def collect(
                 rel = resolved.relative_to(repo).as_posix()
             except ValueError:
                 rel = resolved.as_posix()
+            if rel in skip_set:
+                continue
 
             decls, imports = scan_file(hit, module, rel)
             scan.decls.extend(decls)

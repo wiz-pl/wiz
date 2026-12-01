@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "a8a5f8ea57e8aaf9a51c9eff2a0d3ee4d0eb87818413dc8f0127b3b162129b33"
+def legacySourceDigest : String := "5ffc723a07a232be33266775ea8d997fe003839f106384c0e8517a321e723267"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3699,32 +3699,6 @@ def legacyNameKeys : List String := [
   "IO#UInt64.sub",
   "IO#UInt64.toNat",
   "IO#World",
-  "Inductive#Ctors",
-  "Inductive#CtorsR",
-  "Inductive#Globals.structFields",
-  "Inductive#Globals.view",
-  "Inductive#binderKindV",
-  "Inductive#cfieldNames",
-  "Inductive#charVal",
-  "Inductive#charsVal",
-  "Inductive#ctorViews",
-  "Inductive#ctorsOf",
-  "Inductive#fieldIsProof",
-  "Inductive#fieldViewOf",
-  "Inductive#fieldViews",
-  "Inductive#idxViews",
-  "Inductive#missingCtor",
-  "Inductive#natVal",
-  "Inductive#paramViewNames",
-  "Inductive#paramViews",
-  "Inductive#paramViewsGo",
-  "Inductive#piArity",
-  "Inductive#stringVal",
-  "Inductive#structFieldsOf",
-  "Inductive#syntaxArgsVal",
-  "Inductive#syntaxVal",
-  "Inductive#tacVal",
-  "Inductive#tagIs",
   "Infoview#Goal",
   "Infoview#Goal.ofJson",
   "Infoview#Goals.ofJson",

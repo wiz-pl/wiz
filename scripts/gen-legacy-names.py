@@ -94,6 +94,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wizdecls  # the shared scanner, plus its selfhost-fragment rule
 from wizdecls import Decl, collect  # noqa: E402  (one shared scanner; see scripts/wizdecls.py)
 
 # The reason classes of the namespace plan, §3.3.  `bare` covers a declaration
@@ -143,6 +144,9 @@ def under_module_prefix(decl: Decl) -> bool:
 # scanner is shared; the roots are policy and stay here (and in check-names).
 DEFAULT_ROOTS = ("lib", "scry/src", "scry/gen", "hdl/src", "tower", "web", "selfhost")
 
+# (selfhost fragments are not modules; the scanner derives them from compilerFiles)
+FRAGMENTS = frozenset(wizdecls.selfhost_fragments())
+
 
 def default_roots(repo: Path) -> list[Path]:
     """The library/tool roots the plan's baseline covers, present in `repo`."""
@@ -188,7 +192,7 @@ def rows_for(roots: list[Path], repo: Path,
     seen: dict[tuple[str, str], tuple[str, str, int, str]] = {}
 
     for root in roots:
-        scan = collect([root], repo)
+        scan = collect([root], repo, skip_paths=FRAGMENTS)
         count = 0
         for decl in scan.decls:
             if decl.explicit_root:

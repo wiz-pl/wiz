@@ -88,6 +88,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import wizdecls  # the shared scanner, plus its selfhost-fragment rule
 from wizdecls import Decl, collect  # noqa: E402  (one shared scanner; see scripts/wizdecls.py)
 
 # The reason classes of the namespace plan, §3.3.  `bare` covers a declaration
@@ -697,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
         return exc.code
 
     try:
-        scan = collect(roots, repo)
+        scan = collect(roots, repo, skip_paths=wizdecls.selfhost_fragments())
     except OSError as exc:
         print(f"check-names: {exc}", file=sys.stderr)
         return 2
