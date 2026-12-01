@@ -734,7 +734,8 @@ def main(argv: list[str] | None = None) -> int:
                     "scripts/gen-legacy-names.py --update-digest"
                 )
 
-    result = evaluate(scan.decls, rows, frozenset(wizdecls.script_targets(repo)))
+    result = evaluate(scan.decls, rows,
+                     frozenset(wizdecls.script_targets(repo) | wizdecls.manifest_targets(repo)))
     return report(
         result, rows, roots, args.quiet, args.strict_names, baseline_path, digest_problem
     )

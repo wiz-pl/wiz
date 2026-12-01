@@ -43,6 +43,7 @@ are the model's views on one declaration; a tool uses the ones it needs.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -510,6 +511,33 @@ def script_targets(repo: Path) -> set[str]:
                 m = rx.search(line)
                 if m:
                     out.add(m.group(1))
+    return out
+
+
+def manifest_targets(repo: Path) -> set[str]:
+    """Files a page *manifest* lists as standalone examples.
+
+    `web/landing/snippets.json` names the landing page's snippets, and
+    `web/landing_check.py` compiles each with `wiz check -I lib` — a target, module `""`,
+    so none of its declarations gets the path prefix (the last 10 `web/` rows).  Derived
+    from the manifest, which is the page's own source of truth."""
+    out: set[str] = set()
+    for man in repo.glob("**/snippets.json"):
+        if ".lake" in man.parts or ".git" in man.parts:
+            continue
+        try:
+            data = json.loads(man.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        base = man.parent / "snippets"
+        for entry in data.get("snippets", []):
+            name = entry.get("file") if isinstance(entry, dict) else None
+            if not name:
+                continue
+            try:
+                out.add((base / name).resolve().relative_to(repo).as_posix())
+            except ValueError:
+                pass
     return out
 
 

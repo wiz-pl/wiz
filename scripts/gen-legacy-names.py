@@ -198,7 +198,7 @@ def rows_for(roots: list[Path], repo: Path,
         # gets the path prefix — not just the entry itself. 138 rows came from the
         # `web/*_gen.wiz` programs alone.
         targets = ({d.path for d in scan.decls if d.full in wizdecls.ENTRY_NAMES}
-                   | wizdecls.script_targets(repo))
+                   | wizdecls.script_targets(repo) | wizdecls.manifest_targets(repo))
         count = 0
         for decl in scan.decls:
             if decl.explicit_root or decl.path in targets:
@@ -639,6 +639,18 @@ def self_test() -> int:
             'cat "$ROOT/web/Spliced.wiz" > "$OUT/gen.wiz"\n', encoding="utf-8")
         srows, _, _ = rows_for([repo / "web"], repo)
         expect([row[1] for row in srows] == ["kept"], f"script: expected only `kept`, got {srows}")
+
+    # 6f. A page manifest's snippets are targets (`web/landing_check.py` compiles each
+    #     standalone with `wiz check -I lib`): no rows.
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        (repo / "web" / "landing" / "snippets").mkdir(parents=True)
+        (repo / "web" / "landing" / "snippets" / "a.wiz").write_text("def ex : Nat := 0\n", encoding="utf-8")
+        (repo / "web" / "landing" / "snippets.json").write_text(
+            '{"snippets": [{"file": "a.wiz"}]}\n', encoding="utf-8")
+        (repo / "web" / "Lib.wiz").write_text("def kept : Nat := 1\n", encoding="utf-8")
+        mrows, _, _ = rows_for([repo / "web"], repo)
+        expect([row[1] for row in mrows] == ["kept"], f"manifest: expected only `kept`, got {mrows}")
 
     # 7. The policy knobs stay policy: the default roots are the plan's seven, and a
     #    repository without them falls back to the repository itself.

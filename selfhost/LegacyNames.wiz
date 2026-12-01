@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "5569af30d8697ec15408af77207f54ce97a03a75b6abb82cfb10d47222158e2a"
+def legacySourceDigest : String := "a9f2a1b21de54dc527a33d59c73bf0efd2764b1177b69013401965a9b67266be"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -11144,17 +11144,7 @@ def legacyNameKeys : List String := [
   "WordMap#U64Map.size",
   "WordMap#U64Map.sizeNative",
   "WordMap#U64Map.toList",
-  "WordMap#U64Map.toListNative",
-  "landing.snippets.equality#funext",
-  "landing.snippets.equality#propext",
-  "landing.snippets.equality#twoPlusTwo",
-  "landing.snippets.quantities#dup",
-  "landing.snippets.quantities#identity",
-  "landing.snippets.quantities#ignore",
-  "landing.snippets.vectors#Vec",
-  "landing.snippets.vectors#Vec.head",
-  "landing.snippets.vectors#first",
-  "landing.snippets.vectors#two"
+  "WordMap#U64Map.toListNative"
 ]
 
 def legacyInsert (m : StrMap Bool) : List String → StrMap Bool

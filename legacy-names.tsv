@@ -11134,13 +11134,3 @@ WordMap	U64Map.size	other-dotted	lib/WordMap.wiz	76
 WordMap	U64Map.sizeNative	other-dotted	lib/WordMap.wiz	94
 WordMap	U64Map.toList	other-dotted	lib/WordMap.wiz	60
 WordMap	U64Map.toListNative	other-dotted	lib/WordMap.wiz	86
-landing.snippets.equality	funext	bare	web/landing/snippets/equality.wiz	4
-landing.snippets.equality	propext	bare	web/landing/snippets/equality.wiz	7
-landing.snippets.equality	twoPlusTwo	bare	web/landing/snippets/equality.wiz	10
-landing.snippets.quantities	dup	bare	web/landing/snippets/quantities.wiz	11
-landing.snippets.quantities	identity	bare	web/landing/snippets/quantities.wiz	9
-landing.snippets.quantities	ignore	bare	web/landing/snippets/quantities.wiz	7
-landing.snippets.vectors	Vec	bare	web/landing/snippets/vectors.wiz	4
-landing.snippets.vectors	Vec.head	other-dotted	web/landing/snippets/vectors.wiz	9
-landing.snippets.vectors	first	bare	web/landing/snippets/vectors.wiz	14
-landing.snippets.vectors	two	bare	web/landing/snippets/vectors.wiz	12

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "5569af30d8697ec15408af77207f54ce97a03a75b6abb82cfb10d47222158e2a"
+def sourceDigest : String := "a9f2a1b21de54dc527a33d59c73bf0efd2764b1177b69013401965a9b67266be"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -11143,17 +11143,7 @@ def keys : Array String :=
     "WordMap	U64Map.size",
     "WordMap	U64Map.sizeNative",
     "WordMap	U64Map.toList",
-    "WordMap	U64Map.toListNative",
-    "landing.snippets.equality	funext",
-    "landing.snippets.equality	propext",
-    "landing.snippets.equality	twoPlusTwo",
-    "landing.snippets.quantities	dup",
-    "landing.snippets.quantities	identity",
-    "landing.snippets.quantities	ignore",
-    "landing.snippets.vectors	Vec",
-    "landing.snippets.vectors	Vec.head",
-    "landing.snippets.vectors	first",
-    "landing.snippets.vectors	two"]
+    "WordMap	U64Map.toListNative"]
 
 /-- Is `(module, written name)` in the stage-0 allowlist? -/
 def legacy (module name : String) : Bool :=
