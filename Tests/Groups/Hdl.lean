@@ -29,15 +29,15 @@ def t3 : Nat := let y := 1; y
 /-- Circuits whose Verilog the `hdl` group looks at: a counter (non-zero initial value), a
 64-bit state (an initial value above 2^32) and a circuit with an input and a pair state. -/
 def hdlVerilogSrc : String := "import Hdl.Core
-def u8 : HwTy := HwTy.bits 8
-def c1 : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)
-def v1 : String := Verilog.emit (Circuit.netlist \"counter\" c1)
-def u64 : HwTy := HwTy.bits 64
-def c2 : Circuit u8 u64 := Circuit.mk u64 (BitVec.ofNat 64 13835062455471964160) (fun s x => Hw.pair (Hw.add s (Hw.lit 64 1)) s)
-def v2 : String := Verilog.emit (Circuit.netlist \"wide\" c2)
-def c3 : Circuit u8 u8 := Circuit.mk (HwTy.prod u8 u8) (BitVec.ofNat 8 1, BitVec.ofNat 8 2)
-  (fun s x => Hw.pair (Hw.pair x (Hw.fst s)) (Hw.mux (Hw.ult x (Hw.snd s)) (Hw.fst s) (Hw.sub x (Hw.snd s))))
-def v3 : String := Verilog.emit (Circuit.netlist \"pairs\" c3)
+def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def c1 : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)
+def v1 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"counter\" c1)
+def u64 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 64
+def c2 : Hdl.Core.Circuit u8 u64 := Hdl.Core.Circuit.mk u64 (BitVec.ofNat 64 13835062455471964160) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 64 1)) s)
+def v2 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"wide\" c2)
+def c3 : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk (Hdl.Core.HwTy.prod u8 u8) (BitVec.ofNat 8 1, BitVec.ofNat 8 2)
+  (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.pair x (Hdl.Core.Hw.fst s)) (Hdl.Core.Hw.mux (Hdl.Core.Hw.ult x (Hdl.Core.Hw.snd s)) (Hdl.Core.Hw.fst s) (Hdl.Core.Hw.sub x (Hdl.Core.Hw.snd s))))
+def v3 : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"pairs\" c3)
 "
 
 /-- The memories of hdl/examples/hdl-mem.wiz through Icarus (the RAM's test bench) and yosys
@@ -301,9 +301,9 @@ def hdlGroup : Group where
            ".true",
            ".true",
            "\"module point(input clk, input [3:0] x_0, input [3:0] x_1, output [7:0] y);\\n  wire [7:0] n3 = {x_0, x_1};\\n  assign y = n3;\\nendmodule\\n\""]
-        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving BitPack" "no BitPack"
-        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (b : Bad)\n  deriving BitPack" "recursive, implicit or a proof"
-        failsLibs "import Hdl.Core\ninductive Empty where\n  deriving BitPack" "no constructors"
+        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving Hdl.Core.BitPack" "no BitPack"
+        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (b : Bad)\n  deriving Hdl.Core.BitPack" "recursive, implicit or a proof"
+        failsLibs "import Hdl.Core\ninductive Empty where\n  deriving Hdl.Core.BitPack" "no constructors"
         -- the two width guards, called directly (a constructor payload wider than the
         -- declared payload width; a tag width too small for the constructors)
         failsLibs ("import Hdl.Core\n" ++
@@ -331,9 +331,9 @@ def hdlGroup : Group where
           "[1, 2]",
           "[5, 6, 1, 2, 3]",
           "[4, 5, 6, 7]"]
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ninductive P where | a | b | c\n  deriving BitPack\ndef f {r : HwTy → Type} [Hw r] (p : r P.code) : r B8 := match p with | .a => 0 | .b => 1" "not exhaustive"
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ndef f {r : HwTy → Type} [Hw r] (b : r HwTy.bit) : r B8 := match b with | .true => 1" "not exhaustive"
-        failsLibs "import Hdl.Core\ndef B8 : HwTy := HwTy.bits 8\ndef f {r : HwTy → Type} [Hw r] (x : r B8) : r B8 := match x with | 0 => 1 | _ => 0" "literal patterns" },
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ninductive P where | a | b | c\n  deriving Hdl.Core.BitPack\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (p : r P.code) : r B8 := match p with | .a => 0 | .b => 1" "not exhaustive"
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (b : r Hdl.Core.HwTy.bit) : r B8 := match b with | .true => 1" "not exhaustive"
+        failsLibs "import Hdl.Core\ndef B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B8) : r B8 := match x with | 0 => 1 | _ => 0" "literal patterns" },
     { name := "S2: if on a condition that is no signal takes the ordinary path (its messages)", run := fun _ => do
         failsLibs "import Prelude\ndef f (n : Nat) : Nat := if n then 1 else 2" "constructor"
         failsLibs "import Prelude\ndef f (A : Type) (a : A) : Nat := if a then 1 else 2" "cannot match on a value of type A"
@@ -348,12 +348,12 @@ def hdlGroup : Group where
         -- k = 10 (nodes, work, naive nodes). Last: (x + y) * (y + x) has one adder.
         okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 22))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
-        okLibs ("import Hdl.Core\ndef f {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) : r (HwTy.bits 8) := let y := Hw.add x x; Hw.add y y\n" ++
+        okLibs ("import Hdl.Core\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) : r (Hdl.Core.HwTy.bits 8) := let y := Hdl.Core.Hw.add x x; Hdl.Core.Hw.add y y\n" ++
           "def g {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) (k : Nat) : r (HwTy.bits 8) := let j := Nat.succ k; Hw.lit 8 j\n#erase f\n#erase g")
           ["f := (λr. (λinst✝. (λx. (((((ShareLet.share ◾) ◾) ((((instShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hw.add ◾) #2) 8) #0) #0))))))",
            "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hw.lit ◾) #3) 8) #0))))))"] },
     { name := "traces: a circuit's run along a trace (lib/Trace.wiz); the finite simulation is its prefix", run := fun _ =>
-        okLibs ("import Hdl.Core\ndef u8 : HwTy := HwTy.bits 8\n" ++
+        okLibs ("import Hdl.Core\ndef u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
           "def ctr : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)\n" ++
           "def xs : Trace (BitVec 1) := Trace.const (BitVec.ofNat 1 0)\n" ++
           "def t3 : Circuit.trace ctr xs 3 = BitVec.ofNat 8 253 := rfl\n" ++

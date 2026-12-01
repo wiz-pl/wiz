@@ -18,25 +18,25 @@ def n01 (b : Bool) : Nat := match b with
   | .true => 1
   | .false => 0
 
-def units (n : Nat) : List Nat := Hdl.upto n 0
+def units (n : Nat) : List Nat := Hdl.Core.upto n 0
 
 def allTrue : List Bool → Bool
   | .nil => .true
   | .cons b bs => Bool.and b (allTrue bs)
 
-def agree {ω i o : HwTy} (c : Circuit i o) (ins : List (HwTy.El i)) : Bool :=
-  let ω v := Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Circuit.simFast c ins))
-    (Bool.and (BEq.beq v (Circuit.simLeaves .true c ins)) (BEq.beq v (Circuit.simLeaves .false c ins)))
+def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
+  let ω v := Hdl.Core.Circuit.runLeaves c ins;
+  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+    (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
-def beatE (dw : Nat) (data valid last keep user ready : Nat) : HwTy.El (AxiStream.Beat.code dw) :=
-  Bundle.toEl (AxiStream.Beat.bundle dw)
+def beatE (dw : Nat) (data valid last keep user ready : Nat) : Hdl.Core.HwTy.El (AxiStream.Beat.code dw) :=
+  Hdl.Core.Bundle.toEl (AxiStream.Beat.bundle dw)
     (AxiStream.Beat.mk (BitVec.ofNat dw data) (BitVec.ofNat 1 valid) (BitVec.ofNat 1 last)
       (BitVec.ofNat (AxiStream.keepW dw) keep) (BitVec.ofNat 1 user) (BitVec.ofNat 1 ready))
 
 def txPayload (dw data valid last keep user : Nat) : Nat :=
-  HwTy.pack (AxiStream.Tx.code dw)
-    (AxiStream.Tx.pack dw (AxiStream.Tx.mk (dw := dw) (r := HwTy.El)
+  Hdl.Core.HwTy.pack (AxiStream.Tx.code dw)
+    (AxiStream.Tx.pack dw (AxiStream.Tx.mk (dw := dw) (r := Hdl.Core.HwTy.El)
       (BitVec.ofNat dw data) (BitVec.ofNat 1 valid) (BitVec.ofNat 1 last)
       (BitVec.ofNat (AxiStream.keepW dw) keep) (BitVec.ofNat 1 user)))
 
@@ -49,29 +49,29 @@ def stallReady (period k : Nat) : Nat :=
 -- on the last one.
 
 def pairOk (n period fuel : Nat) : Bool :=
-  let ins := Hdl.map (fun (_ : Nat) => HwTy.unpack (HwTy.bits 0) 0) (units fuel);
-  let outs := Circuit.run (AxiStream.pairC 8 n period) ins;
-  let x := AxiStream.PairOut.unpack 8 (Hdl.nthD (HwTy.unpack (AxiStream.PairOut.code 8) 0) outs (Nat.sub fuel 1));
+  let ins := Hdl.Core.map (fun (_ : Nat) => Hdl.Core.HwTy.unpack (Hdl.Core.HwTy.bits 0) 0) (units fuel);
+  let outs := Hdl.Core.Circuit.run (AxiStream.pairC 8 n period) ins;
+  let x := AxiStream.PairOut.unpack 8 (Hdl.Core.nthD (Hdl.Core.HwTy.unpack (AxiStream.PairOut.code 8) 0) outs (Nat.sub fuel 1));
   Bool.and (Nat.beq (BitVec.toNat x.count) n)
-    (Bool.and (BitVec.isTrue x.sawLast)
+    (Bool.and (Hdl.Core.BitVec.isTrue x.sawLast)
       (Bool.and (Nat.beq (BitVec.toNat x.lastData) (Nat.sub n 1))
         (Nat.beq (BitVec.toNat x.left) 0)))
 
 def pairAgree (n period fuel : Nat) : Bool :=
-  let ins := Hdl.map (fun (_ : Nat) => HwTy.unpack (HwTy.bits 0) 0) (units fuel);
+  let ins := Hdl.Core.map (fun (_ : Nat) => Hdl.Core.HwTy.unpack (Hdl.Core.HwTy.bits 0) 0) (units fuel);
   agree (AxiStream.pairC 8 n period) ins
 
 -- The source's own obligation: build the source beat trace with a stalling `tready`,
 -- and check that a beat offered while stalled is the same beat next cycle.
 def readies (period fuel : Nat) : List Nat :=
-  Hdl.map (fun (k : Nat) => stallReady period k) (units fuel)
+  Hdl.Core.map (fun (k : Nat) => stallReady period k) (units fuel)
 
-def sourceBeatTrace (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8)) :=
+def sourceBeatTrace (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
   let rs := readies period fuel;
-  let txs := Circuit.run (AxiStream.sourceC 8 n) (Hdl.map (fun (r : Nat) => BitVec.ofNat 1 r) rs);
-  Hdl.map (fun (k : Nat) =>
-    let t := AxiStream.Tx.unpack 8 (Hdl.nthD (HwTy.unpack (AxiStream.Tx.code 8) 0) txs k);
-    let r := Hdl.nthD 0 rs k;
+  let txs := Hdl.Core.Circuit.run (AxiStream.sourceC 8 n) (Hdl.Core.map (fun (r : Nat) => BitVec.ofNat 1 r) rs);
+  Hdl.Core.map (fun (k : Nat) =>
+    let t := AxiStream.Tx.unpack 8 (Hdl.Core.nthD (Hdl.Core.HwTy.unpack (AxiStream.Tx.code 8) 0) txs k);
+    let r := Hdl.Core.nthD 0 rs k;
     beatE 8 (BitVec.toNat t.tdata) (BitVec.toNat t.tvalid) (BitVec.toNat t.tlast)
       (BitVec.toNat t.tkeep) (BitVec.toNat t.tuser) r) (units fuel)
 
@@ -83,8 +83,8 @@ def sourceStable (n period fuel : Nat) : Bool :=
 -- slice's input-ready (the actual handshake), so a lost or duplicated beat is visible in
 -- the accepted sequences.
 
-def sliceGen (fuel k idx n period : Nat) (st : AxiStream.SliceSt 8 HwTy.El) :
-    List (HwTy.El (AxiStream.Beat.code 8) × HwTy.El (AxiStream.Beat.code 8)) :=
+def sliceGen (fuel k idx n period : Nat) (st : AxiStream.SliceSt 8 Hdl.Core.HwTy.El) :
+    List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8) × Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
   match fuel with
   | .zero => .nil
   | .succ f =>
@@ -93,33 +93,33 @@ def sliceGen (fuel k idx n period : Nat) (st : AxiStream.SliceSt 8 HwTy.El) :
     let last := n01 (Nat.beq idx (Nat.sub n 1));
     let x := beatE 8 idx valid last 1 0 ready;
     let ux := AxiStream.Beat.unpack 8 x;
-    let inReady := BitVec.isTrue (AxiStream.sliceInReady st ux.tready);
+    let inReady := Hdl.Core.BitVec.isTrue (AxiStream.sliceInReady st ux.tready);
     let step := AxiStream.sliceStep 8 st ux;
-    let st' := AxiStream.SliceSt.unpack 8 (Hw.fst step);
+    let st' := AxiStream.SliceSt.unpack 8 (Hdl.Core.Hw.fst step);
     let accepted := Bool.and (Nat.beq valid 1) inReady;
-    .cons (x, Hw.snd step)
+    .cons (x, Hdl.Core.Hw.snd step)
       (sliceGen f (Nat.succ k) (if accepted then Nat.succ idx else idx) n period st')
 
-def slicePairs (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8) × HwTy.El (AxiStream.Beat.code 8)) :=
+def slicePairs (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8) × Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
   sliceGen fuel 0 0 n period (AxiStream.sliceInit 8)
 
-def sliceIns (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8)) :=
-  Hdl.fsts (slicePairs n period fuel)
+def sliceIns (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
+  Hdl.Core.fsts (slicePairs n period fuel)
 
-def sliceRef (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8)) :=
-  Hdl.snds (slicePairs n period fuel)
+def sliceRef (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
+  Hdl.Core.snds (slicePairs n period fuel)
 
 -- The slice's accepted input payloads: the generator advances only after the slice's
 -- input-ready, so every one of the `n` beats is accepted once, in order.
 def sliceExpected (n : Nat) : List Nat :=
-  Hdl.map (fun (k : Nat) =>
+  Hdl.Core.map (fun (k : Nat) =>
     txPayload 8 k 1 (n01 (Nat.beq k (Nat.sub n 1))) 1 0) (units n)
 
 def sliceLawOk (n period fuel : Nat) : Bool :=
   let ins := sliceIns n period fuel;
-  let outs := Circuit.run (AxiStream.sliceC 8) ins;
-  Bool.and (BEq.beq (Hdl.map (HwTy.pack (AxiStream.Beat.code 8)) outs)
-      (Hdl.map (HwTy.pack (AxiStream.Beat.code 8)) (sliceRef n period fuel)))
+  let outs := Hdl.Core.Circuit.run (AxiStream.sliceC 8) ins;
+  Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 8)) outs)
+      (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 8)) (sliceRef n period fuel)))
     (AxiStream.Law.Order (sliceExpected n) outs)
 
 
@@ -130,8 +130,8 @@ def sliceAgree (n period fuel : Nat) : Bool :=
 -- 3. Upsize 8 -> 16 with a stalling sink. `ratio = 2`; the first narrow beat is the high
 -- byte of the wide beat, and the two keeps are the two bits of the wide keep.
 
-def upGen (fuel k idx n period : Nat) (st : AxiStream.UpSt 8 2 HwTy.El) :
-    List (HwTy.El (AxiStream.Beat.code 8) × HwTy.El (AxiStream.Beat.code 16)) :=
+def upGen (fuel k idx n period : Nat) (st : AxiStream.UpSt 8 2 Hdl.Core.HwTy.El) :
+    List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8) × Hdl.Core.HwTy.El (AxiStream.Beat.code 16)) :=
   match fuel with
   | .zero => .nil
   | .succ f =>
@@ -140,26 +140,26 @@ def upGen (fuel k idx n period : Nat) (st : AxiStream.UpSt 8 2 HwTy.El) :
     let last := n01 (Nat.beq idx (Nat.sub n 1));
     let x := beatE 8 idx valid last 1 0 ready;
     let ux := AxiStream.Beat.unpack 8 x;
-    let inReady := BitVec.isTrue (AxiStream.upInReady st);
+    let inReady := Hdl.Core.BitVec.isTrue (AxiStream.upInReady st);
     let step := AxiStream.upStep 8 2 st ux;
-    let st' := AxiStream.UpSt.unpack 8 2 (Hw.fst step);
+    let st' := AxiStream.UpSt.unpack 8 2 (Hdl.Core.Hw.fst step);
     let accepted := Bool.and (Nat.beq valid 1) inReady;
-    .cons (x, Hw.snd step)
+    .cons (x, Hdl.Core.Hw.snd step)
       (upGen f (Nat.succ k) (if accepted then Nat.succ idx else idx) n period st')
 
-def upPairs (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8) × HwTy.El (AxiStream.Beat.code 16)) :=
+def upPairs (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8) × Hdl.Core.HwTy.El (AxiStream.Beat.code 16)) :=
   upGen fuel 0 0 n period (AxiStream.upInit 8 2)
 
-def upIns (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8)) :=
-  Hdl.fsts (upPairs n period fuel)
+def upIns (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
+  Hdl.Core.fsts (upPairs n period fuel)
 
-def upRef (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 16)) :=
-  Hdl.snds (upPairs n period fuel)
+def upRef (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 16)) :=
+  Hdl.Core.snds (upPairs n period fuel)
 
 -- The accepted wide beats expected from narrow beats `0 … n-1`, all keeps set, `tlast` on
 -- the last narrow beat (n even in the tests).
 def upExpected (n : Nat) : List Nat :=
-  Hdl.map (fun (k : Nat) =>
+  Hdl.Core.map (fun (k : Nat) =>
     let a := Nat.mul 2 k;
     let b := Nat.add a 1;
     let last := n01 (Nat.beq b (Nat.sub n 1));
@@ -167,9 +167,9 @@ def upExpected (n : Nat) : List Nat :=
 
 def upLawOk (n period fuel : Nat) : Bool :=
   let ins := upIns n period fuel;
-  let outs := Circuit.run (AxiStream.upC 8 2) ins;
-  Bool.and (BEq.beq (Hdl.map (HwTy.pack (AxiStream.Beat.code 16)) outs)
-      (Hdl.map (HwTy.pack (AxiStream.Beat.code 16)) (upRef n period fuel)))
+  let outs := Hdl.Core.Circuit.run (AxiStream.upC 8 2) ins;
+  Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 16)) outs)
+      (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 16)) (upRef n period fuel)))
     (AxiStream.Law.Order (upExpected n) outs)
 
 
@@ -180,11 +180,11 @@ def upAgree (n period fuel : Nat) : Bool :=
 -- 4. Downsize 16 -> 8 with a stalling sink: each wide beat becomes two narrow beats
 -- (low half first), `tlast` only on the second, `tkeep` split into its two bits.
 
-def wideE (data last keep : Nat) : HwTy.El (AxiStream.Beat.code 16) :=
+def wideE (data last keep : Nat) : Hdl.Core.HwTy.El (AxiStream.Beat.code 16) :=
   beatE 16 data 1 last keep 0 1
 
-def downGen (fuel k idx n period : Nat) (st : AxiStream.DownSt 8 2 HwTy.El) :
-    List (HwTy.El (AxiStream.Beat.code 16) × HwTy.El (AxiStream.Beat.code 8)) :=
+def downGen (fuel k idx n period : Nat) (st : AxiStream.DownSt 8 2 Hdl.Core.HwTy.El) :
+    List (Hdl.Core.HwTy.El (AxiStream.Beat.code 16) × Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
   match fuel with
   | .zero => .nil
   | .succ f =>
@@ -194,26 +194,26 @@ def downGen (fuel k idx n period : Nat) (st : AxiStream.DownSt 8 2 HwTy.El) :
     let data := Nat.add (Nat.mul (Nat.succ idx) 256) (Nat.add (Nat.mul idx 17) 34);
     let x := beatE 16 data valid last 3 0 ready;
     let ux := AxiStream.Beat.unpack 16 x;
-    let inReady := BitVec.isTrue (AxiStream.downInReady st);
+    let inReady := Hdl.Core.BitVec.isTrue (AxiStream.downInReady st);
     let step := AxiStream.downStep 8 2 st ux;
-    let st' := AxiStream.DownSt.unpack 8 2 (Hw.fst step);
+    let st' := AxiStream.DownSt.unpack 8 2 (Hdl.Core.Hw.fst step);
     let accepted := Bool.and (Nat.beq valid 1) inReady;
-    .cons (x, Hw.snd step)
+    .cons (x, Hdl.Core.Hw.snd step)
       (downGen f (Nat.succ k) (if accepted then Nat.succ idx else idx) n period st')
 
-def downPairs (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 16) × HwTy.El (AxiStream.Beat.code 8)) :=
+def downPairs (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 16) × Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
   downGen fuel 0 0 n period (AxiStream.downInit 8 2)
 
-def downIns (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 16)) :=
-  Hdl.fsts (downPairs n period fuel)
+def downIns (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 16)) :=
+  Hdl.Core.fsts (downPairs n period fuel)
 
-def downRef (n period fuel : Nat) : List (HwTy.El (AxiStream.Beat.code 8)) :=
-  Hdl.snds (downPairs n period fuel)
+def downRef (n period fuel : Nat) : List (Hdl.Core.HwTy.El (AxiStream.Beat.code 8)) :=
+  Hdl.Core.snds (downPairs n period fuel)
 
 -- The narrow payloads expected from wide beat `k`: low byte then high byte, `tlast` on
 -- the second and keep bits 1 then 2 (the low and high keep bits).
 def downExpected (n : Nat) : List (Nat × Nat) :=
-  Hdl.map (fun (k : Nat) =>
+  Hdl.Core.map (fun (k : Nat) =>
     let data := Nat.add (Nat.mul (Nat.succ k) 256) (Nat.add (Nat.mul k 17) 34);
     let lo := Nat.mod data 256;
     let hi := Nat.div data 256;
@@ -221,14 +221,14 @@ def downExpected (n : Nat) : List (Nat × Nat) :=
     (txPayload 8 lo 1 0 1 0, txPayload 8 hi 1 last 1 0)) (units n)
 
 def downExpectedFlat (n : Nat) : List Nat :=
-  Hdl.concatLists (Hdl.map (fun (p : Nat × Nat) => [p.1, p.2])
+  Hdl.Core.concatLists (Hdl.Core.map (fun (p : Nat × Nat) => [p.1, p.2])
     (downExpected n))
 
 def downLawOk (n period fuel : Nat) : Bool :=
   let ins := downIns n period fuel;
-  let outs := Circuit.run (AxiStream.downC 8 2) ins;
-  Bool.and (BEq.beq (Hdl.map (HwTy.pack (AxiStream.Beat.code 8)) outs)
-      (Hdl.map (HwTy.pack (AxiStream.Beat.code 8)) (downRef n period fuel)))
+  let outs := Hdl.Core.Circuit.run (AxiStream.downC 8 2) ins;
+  Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 8)) outs)
+      (Hdl.Core.map (Hdl.Core.HwTy.pack (AxiStream.Beat.code 8)) (downRef n period fuel)))
     (AxiStream.Law.Order (downExpectedFlat n) outs)
 
 
@@ -238,20 +238,20 @@ def downAgree (n period fuel : Nat) : Bool :=
 ------------------------------------------------------------------------------------
 -- 5. Bundles and netlists.
 
-def beatBundleRoundTrip (dw : Nat) (x : HwTy.El (AxiStream.Beat.code dw)) : Bool :=
-  Nat.beq (HwTy.pack (AxiStream.Beat.code dw)
-      (Bundle.toEl (AxiStream.Beat.bundle dw) (Bundle.ofEl (AxiStream.Beat.bundle dw) x)))
-    (HwTy.pack (AxiStream.Beat.code dw) x)
+def beatBundleRoundTrip (dw : Nat) (x : Hdl.Core.HwTy.El (AxiStream.Beat.code dw)) : Bool :=
+  Nat.beq (Hdl.Core.HwTy.pack (AxiStream.Beat.code dw)
+      (Hdl.Core.Bundle.toEl (AxiStream.Beat.bundle dw) (Hdl.Core.Bundle.ofEl (AxiStream.Beat.bundle dw) x)))
+    (Hdl.Core.HwTy.pack (AxiStream.Beat.code dw) x)
 
 def streamBundlesOk : Bool :=
   Bool.and (beatBundleRoundTrip 8 (beatE 8 165 1 1 1 0 1))
     (beatBundleRoundTrip 16 (beatE 16 47806 1 0 3 0 1))
 
 def netWellFormed : Bool :=
-  Bool.and (Netlist.wellFormed (Circuit.netlist "stream_slice" (AxiStream.sliceC 8)))
-    (Bool.and (Netlist.wellFormed (Circuit.netlist "stream_up" (AxiStream.upC 8 2)))
-      (Bool.and (Netlist.wellFormed (Circuit.netlist "stream_down" (AxiStream.downC 8 2)))
-        (Netlist.wellFormed (Circuit.netlist "stream_pair" (AxiStream.pairC 8 6 3)))))
+  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_slice" (AxiStream.sliceC 8)))
+    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_up" (AxiStream.upC 8 2)))
+      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_down" (AxiStream.downC 8 2)))
+        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_pair" (AxiStream.pairC 8 6 3)))))
 
 ------------------------------------------------------------------------------------
 

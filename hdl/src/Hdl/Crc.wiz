@@ -19,8 +19,8 @@ The known-answer test is in the module (`Crc.checkDigits`, `Crc.checkValue`,
 `Crc.check_ok`): CRC-8/SMBUS of the ASCII `"123456789"` is `0xF4` = 244. The test group
 `bus-crc` (`examples/hdl-crc.wiz`) also compares the hardware with the specification on
 every `(crc, byte)` pair (65536 inputs), checks `Crc.hexDigit` against `Crc.hex` on all
-16 nibbles, and runs `Crc.crcC` through the value simulation, `Netlist.simulate` and
-`Circuit.simFast`.
+16 nibbles, and runs `Crc.crcC` through the value simulation, `Hdl.Core.Netlist.simulate` and
+`Hdl.Core.Circuit.simFast`.
 
 `Crc.protoC` is the line-framed CRC service of the iCEstick's `proto` design with the
 UART removed, so it sits behind any byte transport: input `valid`/`data`/`txIdle`,
@@ -34,36 +34,36 @@ is the kernel-checked on-the-wire known answer. The example `examples/hdl-crc-li
 -/
 
 /-- One bit. -/
-def Crc.Bit : HwTy := HwTy.bits 1
+def Crc.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
 /-- The CRC register's width (CRC-8). -/
-def Crc.B8 : HwTy := HwTy.bits 8
+def Crc.B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
 /-- A hexadecimal digit. -/
-def Crc.B4 : HwTy := HwTy.bits 4
+def Crc.B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
 
 /-- Shift an 8-bit register up by one place, zeros in at the bottom. -/
-def Crc.shl1 {r : HwTy → Type} [Hw r] (c : r Crc.B8) : r Crc.B8 :=
-  Hw.cat (Hw.slice 0 7 c) (Hw.lit 1 0)
+def Crc.shl1 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Crc.B8) : r Crc.B8 :=
+  Hdl.Core.Hw.cat (Hdl.Core.Hw.slice 0 7 c) (Hdl.Core.Hw.lit 1 0)
 
 /-- One bit of the hardware CRC: shift left, and subtract (xor) the polynomial if a one
 fell out of the top. -/
-def Crc.hwBit {r : HwTy → Type} [Hw r] (c : r Crc.B8) : r Crc.B8 :=
+def Crc.hwBit {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Crc.B8) : r Crc.B8 :=
   let sh := Crc.shl1 c;
-  if Hw.slice 7 1 c then Hw.xor sh (Hw.lit 8 7) else sh
+  if Hdl.Core.Hw.slice 7 1 c then Hdl.Core.Hw.xor sh (Hdl.Core.Hw.lit 8 7) else sh
 
 /-- `n` copies of `Crc.hwBit` (a meta-level recursion: the netlist has the copies, not a
 loop). -/
-def Crc.hwIter {r : HwTy → Type} [Hw r] : Nat → r Crc.B8 → r Crc.B8
+def Crc.hwIter {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] : Nat → r Crc.B8 → r Crc.B8
   | .zero, c => c
   | .succ k, c => Crc.hwIter k (Crc.hwBit c)
 
 /-- The CRC after one more byte `d`: eight copies of `Crc.hwBit`, unrolled, on `c XOR d`. -/
-def Crc.hwStep {r : HwTy → Type} [Hw r] (c d : r Crc.B8) : r Crc.B8 :=
-  Crc.hwIter 8 (Hw.xor c d)
+def Crc.hwStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c d : r Crc.B8) : r Crc.B8 :=
+  Crc.hwIter 8 (Hdl.Core.Hw.xor c d)
 
 /-- A nibble as an ASCII hexadecimal digit (upper case). -/
-def Crc.hexDigit {r : HwTy → Type} [Hw r] (nib : r Crc.B4) : r Crc.B8 :=
-  let z := Hw.cat (Hw.lit 4 0) nib;
-  if Hw.ult nib (Hw.lit 4 10) then Hw.add z (Hw.lit 8 48) else Hw.add z (Hw.lit 8 55)
+def Crc.hexDigit {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (nib : r Crc.B4) : r Crc.B8 :=
+  let z := Hdl.Core.Hw.cat (Hdl.Core.Hw.lit 4 0) nib;
+  if Hdl.Core.Hw.ult nib (Hdl.Core.Hw.lit 4 10) then Hdl.Core.Hw.add z (Hdl.Core.Hw.lit 8 48) else Hdl.Core.Hw.add z (Hdl.Core.Hw.lit 8 55)
 
 ------------------------------------------------------------------------------------
 -- The specification, on numbers.
@@ -106,31 +106,31 @@ def Crc.replies : List (List Nat) → List Nat
 -- The streaming circuit: a CRC register and an input/output handshake.
 
 /-- The CRC register. -/
-structure Crc.St (r : HwTy → Type) where
+structure Crc.St (r : Hdl.Core.HwTy → Type) where
   crc : r Crc.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A byte in: `valid`/`data`. -/
-structure Crc.In (r : HwTy → Type) where
+structure Crc.In (r : Hdl.Core.HwTy → Type) where
   valid : r Crc.Bit
   data : r Crc.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The CRC out: `valid` (this cycle accepted a byte) and the CRC after it. -/
-structure Crc.Out (r : HwTy → Type) where
+structure Crc.Out (r : Hdl.Core.HwTy → Type) where
   valid : r Crc.Bit
   crc : r Crc.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle: on `valid`, advance the CRC by `data`; the output shows the new value. -/
-def Crc.streamStep {r : HwTy → Type} [Hw r] (s : Crc.St r) (x : Crc.In r) :
-    r (HwTy.prod Crc.St.code Crc.Out.code) :=
-  let c := Hw.mux x.valid (Crc.hwStep s.crc x.data) s.crc;
-  Hw.pair (Crc.St.pack (Crc.St.mk c)) (Crc.Out.pack (Crc.Out.mk x.valid c))
+def Crc.streamStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Crc.St r) (x : Crc.In r) :
+    r (Hdl.Core.HwTy.prod Crc.St.code Crc.Out.code) :=
+  let c := Hdl.Core.Hw.mux x.valid (Crc.hwStep s.crc x.data) s.crc;
+  Hdl.Core.Hw.pair (Crc.St.pack (Crc.St.mk c)) (Crc.Out.pack (Crc.Out.mk x.valid c))
 
 /-- The streaming CRC-8 as a circuit. -/
-def Crc.crcC : Circuit Crc.In.code Crc.Out.code :=
-  Circuit.bundled Crc.St.bundle Crc.In.bundle Crc.Out.bundle (Crc.St.mk (BitVec.ofNat 8 0))
+def Crc.crcC : Hdl.Core.Circuit Crc.In.code Crc.Out.code :=
+  Hdl.Core.Circuit.bundled Crc.St.bundle Crc.In.bundle Crc.Out.bundle (Crc.St.mk (BitVec.ofNat 8 0))
     (fun s x => Crc.streamStep s x)
 
 ------------------------------------------------------------------------------------
@@ -149,45 +149,45 @@ def Crc.crcC : Circuit Crc.In.code Crc.Out.code :=
 /-- The service's state: the running CRC, the CRC being reported, the reply phase
 (0: accepting a line; 1, 2: the hex digits; 3: the reply's newline) and the number of
 lines answered. -/
-structure Crc.Proto (r : HwTy → Type) where
+structure Crc.Proto (r : Hdl.Core.HwTy → Type) where
   crc : r Crc.B8
   hold : r Crc.B8
-  phase : r (HwTy.bits 2)
-  lines : r (HwTy.bits 4)
-  deriving Bundle
+  phase : r (Hdl.Core.HwTy.bits 2)
+  lines : r (Hdl.Core.HwTy.bits 4)
+  deriving Hdl.Core.Bundle
 
 /-- The service's input: a received byte (`valid`/`data`) and whether the transmitter is
 idle (`txIdle`); a reply byte is offered only in an idle cycle. -/
-structure Crc.ProtoIn (r : HwTy → Type) where
+structure Crc.ProtoIn (r : Hdl.Core.HwTy → Type) where
   valid : r Crc.Bit
   data : r Crc.B8
   txIdle : r Crc.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The service's output: `ready` (no reply in flight: a new line may start), `valid`
 with `data` (a reply byte to send) and the line counter. -/
-structure Crc.ProtoOut (r : HwTy → Type) where
+structure Crc.ProtoOut (r : Hdl.Core.HwTy → Type) where
   ready : r Crc.Bit
   valid : r Crc.Bit
   data : r Crc.B8
-  lines : r (HwTy.bits 4)
-  deriving Bundle
+  lines : r (Hdl.Core.HwTy.bits 4)
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the CRC service. `accept` is `ready && valid`: while a reply is in
 flight the input is ignored. A data byte advances the CRC; an accepted newline starts
 the reply (phase 1) and keeps the CRC to report. A reply byte is sent when the phase is
 non-zero and `txIdle` is high; phase 3 sends the newline and wraps to 0. -/
-def Crc.protoStep {r : HwTy → Type} [Hw r] (s : Crc.Proto r) (x : Crc.ProtoIn r) :
-    r (HwTy.prod Crc.Proto.code Crc.ProtoOut.code) :=
+def Crc.protoStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Crc.Proto r) (x : Crc.ProtoIn r) :
+    r (Hdl.Core.HwTy.prod Crc.Proto.code Crc.ProtoOut.code) :=
   let free := s.phase === 0;
   let accept := free &&& x.valid;
   let newline := x.data === 10;
   let endLine := accept &&& newline;
   let dataByte := accept &&& ~~~newline;
   let send := (s.phase =/= 0) &&& x.txIdle;
-  let nib := if s.phase === 1 then Hw.slice 4 4 s.hold else Hw.slice 0 4 s.hold;
+  let nib := if s.phase === 1 then Hdl.Core.Hw.slice 4 4 s.hold else Hdl.Core.Hw.slice 0 4 s.hold;
   let ch := if s.phase === 3 then 10 else Crc.hexDigit nib;
-  Hw.pair
+  Hdl.Core.Hw.pair
     (Crc.Proto.pack (Crc.Proto.mk
       (if endLine then 0 else if dataByte then Crc.hwStep s.crc x.data else s.crc)
       (if endLine then s.crc else s.hold)
@@ -197,8 +197,8 @@ def Crc.protoStep {r : HwTy → Type} [Hw r] (s : Crc.Proto r) (x : Crc.ProtoIn 
 
 /-- The CRC service as a circuit: a byte stream in, a byte stream out, one line
 outstanding. -/
-def Crc.protoC : Circuit Crc.ProtoIn.code Crc.ProtoOut.code :=
-  Circuit.bundled Crc.Proto.bundle Crc.ProtoIn.bundle Crc.ProtoOut.bundle
+def Crc.protoC : Hdl.Core.Circuit Crc.ProtoIn.code Crc.ProtoOut.code :=
+  Hdl.Core.Circuit.bundled Crc.Proto.bundle Crc.ProtoIn.bundle Crc.ProtoOut.bundle
     (Crc.Proto.mk (BitVec.ofNat 8 0) (BitVec.ofNat 8 0) (BitVec.ofNat 2 0)
       (BitVec.ofNat 4 0))
     (fun s x => Crc.protoStep s x)

@@ -800,23 +800,23 @@ def hypUnderBinder : String :=
 
 /-- A circuit with a chain of 1500 adders and xors, and a counter on long traces. -/
 def hdlScaleSrc : String := "import Hdl.Core
-def u8 : HwTy := HwTy.bits 8
-def chainOf {r : HwTy → Type} [Hw r] : Nat → r u8 → r u8 → r u8
+def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def chainOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] : Nat → r u8 → r u8 → r u8
   | .zero, x, y => x
-  | .succ k, x, y => let z := Hw.xor (Hw.add x y) (Hw.lit 8 k); chainOf k z x
-def big : Circuit u8 u8 := Circuit.mk u8 (BitVec.ofNat 8 1) (fun s x => let y := chainOf 1500 s x; Hw.pair y y)
+  | .succ k, x, y => let z := Hdl.Core.Hw.xor (Hdl.Core.Hw.add x y) (Hdl.Core.Hw.lit 8 k); chainOf k z x
+def big : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 1) (fun s x => let y := chainOf 1500 s x; Hdl.Core.Hw.pair y y)
 def Rng.trace : Nat → Nat → List Nat
   | .zero, _ => .nil
   | .succ k, s => .cons (Nat.mod s 256) (Rng.trace k (Nat.mod (s * 1103515245 + 12345) 2147483648))
-def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Circuit.runPacked big xs) (Circuit.simNet .true big xs), Netlist.size (Circuit.netlist \"big\" big))
+def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Hdl.Core.Circuit.runPacked big xs) (Hdl.Core.Circuit.simNet .true big xs), Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist \"big\" big))
 #eval ok
-def ctr : Circuit u8 u8 := Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hw.pair (Hw.add s x) s)
-def Rep.go : Nat → List (HwTy.El u8) → List (HwTy.El u8)
+def ctr : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s x) s)
+def Rep.go : Nat → List (Hdl.Core.HwTy.El u8) → List (Hdl.Core.HwTy.El u8)
   | .zero, acc => acc
   | .succ k, acc => Rep.go k (List.cons (BitVec.ofNat 8 3) acc)
-def n : Nat := List.length (Circuit.run ctr (Rep.go 200000 List.nil))
+def n : Nat := List.length (Hdl.Core.Circuit.run ctr (Rep.go 200000 List.nil))
 #eval n
-def m : Nat := List.length (Netlist.simulate (Circuit.netlist \"c\" ctr) (Hdl.map (fun (v : HwTy.El u8) => List.cons (BitVec.toNat v) List.nil) (Rep.go 200000 List.nil)))
+def m : Nat := List.length (Hdl.Core.Netlist.simulate (Hdl.Core.Circuit.netlist \"c\" ctr) (Hdl.Core.map (fun (v : Hdl.Core.HwTy.El u8) => List.cons (BitVec.toNat v) List.nil) (Rep.go 200000 List.nil)))
 #eval m
 "
 
@@ -824,19 +824,19 @@ def m : Nat := List.length (Netlist.simulate (Circuit.netlist \"c\" ctr) (Hdl.ma
 the memory itself (no extra function per cycle), so each read costs the number of enabled
 writes, and the run is linear (it was quadratic: artix-target, wiz-rv). -/
 def hdlMemScaleSrc : String := "import Hdl.Core
-def m4 : HwTy := HwTy.mem 4 8
-def ram : Circuit (HwTy.prod (HwTy.bits 1) (HwTy.bits 8)) (HwTy.bits 8) :=
-  Circuit.mk m4 (fun (a : BitVec 4) => BitVec.ofNat 8 0)
-    (fun s x => Hw.pair (Hw.memWrite s (Hw.fst x) (Hw.lit 4 5) (Hw.snd x)) (Hw.memRead s (Hw.lit 4 5)))
-def off (m : HwTy.El m4) (a : BitVec 4) (d : BitVec 8) : HwTy.El.memWrite m (BitVec.ofNat 1 0) a d = m := rfl
-def Rep.go : Nat → List (HwTy.El (HwTy.prod (HwTy.bits 1) (HwTy.bits 8))) → List (HwTy.El (HwTy.prod (HwTy.bits 1) (HwTy.bits 8)))
+def m4 : Hdl.Core.HwTy := Hdl.Core.HwTy.mem 4 8
+def ram : Hdl.Core.Circuit (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8)) (Hdl.Core.HwTy.bits 8) :=
+  Hdl.Core.Circuit.mk m4 (fun (a : BitVec 4) => BitVec.ofNat 8 0)
+    (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.memWrite s (Hdl.Core.Hw.fst x) (Hdl.Core.Hw.lit 4 5) (Hdl.Core.Hw.snd x)) (Hdl.Core.Hw.memRead s (Hdl.Core.Hw.lit 4 5)))
+def off (m : Hdl.Core.HwTy.El m4) (a : BitVec 4) (d : BitVec 8) : Hdl.Core.HwTy.El.memWrite m (BitVec.ofNat 1 0) a d = m := rfl
+def Rep.go : Nat → List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8))) → List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 1) (Hdl.Core.HwTy.bits 8)))
   | .zero, acc => List.cons (BitVec.ofNat 1 1, BitVec.ofNat 8 42) acc
   | .succ k, acc => Rep.go k (List.cons (BitVec.ofNat 1 0, BitVec.ofNat 8 7) acc)
-def last : List (HwTy.El (HwTy.bits 8)) → Nat
+def last : List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits 8)) → Nat
   | .nil => 0
   | .cons x .nil => BitVec.toNat x
   | .cons _ xs => last xs
-def r : Nat := last (Circuit.run ram (Rep.go 50000 List.nil))
+def r : Nat := last (Hdl.Core.Circuit.run ram (Rep.go 50000 List.nil))
 #eval r
 "
 

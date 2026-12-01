@@ -5,7 +5,7 @@ import Hdl.Core
 Bit-level reasoning for circuits (`import Hdl.Bits`): the laws of one-bit signals at
 values, so that a proof does not dictate how control logic is written (finding C2 of
 the iCEstick toy CPU: `rfl` reduces a multiplexer on a known select, but not
-`Hw.and (Hw.lit 1 0) x` on a symbolic `x`). Design:
+`Hdl.Core.Hw.and (Hdl.Core.Hw.lit 1 0) x` on a symbolic `x`). Hdl.Core.Design:
 wiz-notes/cohesion-hardware.md, 2.3.
 
 * `Bit.ind`: a property of every bit is a property of 0 and of 1. With it, every
@@ -14,7 +14,7 @@ wiz-notes/cohesion-hardware.md, 2.3.
 * The laws as named lemmas (`Bit.and_zero`, `Bit.or_one`, `Bit.not_not`, …), and the
   multiplexer normal form: `Bit.and_mux` (`a & b = a ? b : 0`), `Bit.or_mux`,
   `Bit.not_mux`, so a proof can turn gate-level control logic into the multiplexers
-  that `rfl` reduces, or the other way round; `HwTy.El.mux_same` at any type.
+  that `rfl` reduces, or the other way round; `Hdl.Core.HwTy.El.mux_same` at any type.
 * The bridge to Booleans: `Bit.toBool` is a homomorphism (`Bit.toBool_and` …) and
   `Bit.eq_of_toBool` turns an equation of bits into one of Booleans, the goals that
   `sat_decide` (stage 28b) decides with a kernel-checked certificate.
@@ -137,36 +137,36 @@ def Hdl.boolSame {A : Type} : (c : Bool) → (x : A) → (match c with | .true =
   | .true, x => rfl
   | .false, x => rfl
 /-- `mux c x x = x`. -/
-def HwTy.El.mux_same {0 t : HwTy} (c : BitVec 1) (x : HwTy.El t) : @HwTy.El.mux t c x x = x :=
-  Hdl.boolSame (BitVec.isTrue c) x
+def Hdl.Core.HwTy.El.mux_same {0 t : Hdl.Core.HwTy} (c : BitVec 1) (x : Hdl.Core.HwTy.El t) : @Hdl.Core.HwTy.El.mux t c x x = x :=
+  Hdl.boolSame (Hdl.Core.BitVec.isTrue c) x
 /-- `mux 1 x y = x`. -/
-def HwTy.El.mux_one {0 t : HwTy} (x y : HwTy.El t) : @HwTy.El.mux t Bit.one x y = x := rfl
+def Hdl.Core.HwTy.El.mux_one {0 t : Hdl.Core.HwTy} (x y : Hdl.Core.HwTy.El t) : @Hdl.Core.HwTy.El.mux t Bit.one x y = x := rfl
 /-- `mux 0 x y = y`. -/
-def HwTy.El.mux_zero {0 t : HwTy} (x y : HwTy.El t) : @HwTy.El.mux t Bit.zero x y = y := rfl
+def Hdl.Core.HwTy.El.mux_zero {0 t : Hdl.Core.HwTy} (x y : Hdl.Core.HwTy.El t) : @Hdl.Core.HwTy.El.mux t Bit.zero x y = y := rfl
 /-- `mux (~~~c) x y = mux c y x`. -/
-def HwTy.El.mux_not {0 t : HwTy} (c : BitVec 1) (x y : HwTy.El t) : @HwTy.El.mux t ~~~c x y = @HwTy.El.mux t c y x :=
-  Bit.ind (fun (a : BitVec 1) => @HwTy.El.mux t ~~~a x y = @HwTy.El.mux t a y x) rfl rfl c
+def Hdl.Core.HwTy.El.mux_not {0 t : Hdl.Core.HwTy} (c : BitVec 1) (x y : Hdl.Core.HwTy.El t) : @Hdl.Core.HwTy.El.mux t ~~~c x y = @Hdl.Core.HwTy.El.mux t c y x :=
+  Bit.ind (fun (a : BitVec 1) => @Hdl.Core.HwTy.El.mux t ~~~a x y = @Hdl.Core.HwTy.El.mux t a y x) rfl rfl c
 
 /-- gates as multiplexers -/
-def Bit.and_mux (x y : BitVec 1) : x &&& y = @HwTy.El.mux HwTy.bit x y Bit.zero :=
-  Bit.ind2 (fun (a b : BitVec 1) => a &&& b = @HwTy.El.mux HwTy.bit a b Bit.zero) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
+def Bit.and_mux (x y : BitVec 1) : x &&& y = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit x y Bit.zero :=
+  Bit.ind2 (fun (a b : BitVec 1) => a &&& b = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit a b Bit.zero) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
 /-- `x ||| y = mux x 1 y`. -/
-def Bit.or_mux (x y : BitVec 1) : x ||| y = @HwTy.El.mux HwTy.bit x Bit.one y :=
-  Bit.ind2 (fun (a b : BitVec 1) => a ||| b = @HwTy.El.mux HwTy.bit a Bit.one b) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
+def Bit.or_mux (x y : BitVec 1) : x ||| y = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit x Bit.one y :=
+  Bit.ind2 (fun (a b : BitVec 1) => a ||| b = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit a Bit.one b) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
 /-- `~~~x = mux x 0 1`. -/
-def Bit.not_mux (x : BitVec 1) : ~~~x = @HwTy.El.mux HwTy.bit x Bit.zero Bit.one :=
-  Bit.ind (fun (a : BitVec 1) => ~~~a = @HwTy.El.mux HwTy.bit a Bit.zero Bit.one) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x
+def Bit.not_mux (x : BitVec 1) : ~~~x = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit x Bit.zero Bit.one :=
+  Bit.ind (fun (a : BitVec 1) => ~~~a = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit a Bit.zero Bit.one) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x
 /-- `x ^^^ y = mux x ~~~y y`. -/
-def Bit.xor_mux (x y : BitVec 1) : x ^^^ y = @HwTy.El.mux HwTy.bit x ~~~y y :=
-  Bit.ind2 (fun (a b : BitVec 1) => a ^^^ b = @HwTy.El.mux HwTy.bit a ~~~b b) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
+def Bit.xor_mux (x y : BitVec 1) : x ^^^ y = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit x ~~~y y :=
+  Bit.ind2 (fun (a b : BitVec 1) => a ^^^ b = @Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit a ~~~b b) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) (Bit.eqv _ _ rfl) x y
 
 ------------------------------------------------------------------------------------
 -- Booleans: the bridge to `sat_decide`
 
 /-- A bit as a Boolean (0 is false). -/
-def Bit.toBool (x : BitVec 1) : Bool := BitVec.isTrue x
-/-- A Boolean as a bit (`Bool.toBits`). -/
-def Bit.ofBool (b : Bool) : BitVec 1 := Bool.toBits b
+def Bit.toBool (x : BitVec 1) : Bool := Hdl.Core.BitVec.isTrue x
+/-- A Boolean as a bit (`Hdl.Core.Bool.toBits`). -/
+def Bit.ofBool (b : Bool) : BitVec 1 := Hdl.Core.Bool.toBits b
 
 /-- `toBool` and `ofBool` are inverse on Booleans. -/
 def Bit.toBool_ofBool : (b : Bool) → Bit.toBool (Bit.ofBool b) = b
@@ -193,7 +193,7 @@ def Bit.toBool_not (x : BitVec 1) : Bit.toBool ~~~x = Bool.not (Bit.toBool x) :=
   Bit.ind (fun (a : BitVec 1) => Bit.toBool ~~~a = Bool.not (Bit.toBool a)) rfl rfl x
 /-- `toBool` takes `mux` to the Boolean if-then-else. -/
 def Bit.toBool_mux (c x y : BitVec 1) :
-    Bit.toBool (@HwTy.El.mux HwTy.bit c x y) = Bool.or (Bool.and (Bit.toBool c) (Bit.toBool x)) (Bool.and (Bool.not (Bit.toBool c)) (Bit.toBool y)) :=
-  Bit.ind3 (fun (a b d : BitVec 1) => Bit.toBool (@HwTy.El.mux HwTy.bit a b d) =
+    Bit.toBool (@Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit c x y) = Bool.or (Bool.and (Bit.toBool c) (Bit.toBool x)) (Bool.and (Bool.not (Bit.toBool c)) (Bit.toBool y)) :=
+  Bit.ind3 (fun (a b d : BitVec 1) => Bit.toBool (@Hdl.Core.HwTy.El.mux Hdl.Core.HwTy.bit a b d) =
       Bool.or (Bool.and (Bit.toBool a) (Bit.toBool b)) (Bool.and (Bool.not (Bit.toBool a)) (Bit.toBool d)))
     rfl rfl rfl rfl rfl rfl rfl rfl c x y

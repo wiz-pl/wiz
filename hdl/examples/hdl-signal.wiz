@@ -1,5 +1,5 @@
 -- Clash-style signals (hdl/src/Hdl/Signal.wiz, stage 34a): counters as Mealy machines,
--- registers, combinational `Hw` code and bundles on signals, a temporal property, and
+-- registers, combinational `Hdl.Core.Hw` code and bundles on signals, a temporal property, and
 -- wiz-rv's baud generator driven as a signal through `Hdl.Signal.ofCircuit`. Checked by the
 -- `hdl-signal` test group, which also checks that a size-keeping register, a
 -- size-preserving `map` (until sized `scofix`, lane L2) and a domain mismatch are
@@ -9,30 +9,30 @@ import Hdl.Uart
 import Hdl.Signal
 import Nat
 
-def Sys : ClockDomain := ClockDomain.sys
+def Sys : Hdl.Core.ClockDomain := Hdl.Core.ClockDomain.sys
 
 ------------------------------------------------------------------------------------
 -- Counters
 
 -- an unbounded counter, as a Mealy machine with no input
-def natCounter {d : ClockDomain} : Signal d Nat :=
+def natCounter {d : Hdl.Core.ClockDomain} : Signal d Nat :=
   Hdl.Signal.mealy (fun (s : Nat) (u : Unit) => (Nat.succ s, s)) Nat.zero (Hdl.Signal.pure ())
 
 -- an 8-bit counter that wraps
-def counter8 {d : ClockDomain} : Signal d (BitVec 8) :=
+def counter8 {d : Hdl.Core.ClockDomain} : Signal d (BitVec 8) :=
   Hdl.Signal.mealy (fun (s : BitVec 8) (u : Unit) => (BitVec.add s (BitVec.ofNat 8 1), s)) (BitVec.ofNat 8 0) (Hdl.Signal.pure ())
 
-def natCounter_from {d : ClockDomain} : (t : Nat) → (s : Nat) →
+def natCounter_from {d : Hdl.Core.ClockDomain} : (t : Nat) → (s : Nat) →
     Hdl.Signal.at (Hdl.Signal.mealy (fun (s : Nat) (u : Unit) => (Nat.succ s, s)) s (Hdl.Signal.pure () : Signal d Unit)) t = Nat.add t s
   | .zero, s => rfl
   | .succ t, s => Eq.trans (natCounter_from t (Nat.succ s)) (Nat.add_succ t s)
 
 -- the counter is `t` at every cycle `t`
-def natCounter_at {d : ClockDomain} (t : Nat) : Hdl.Signal.at (natCounter : Signal d Nat) t = Nat.add t Nat.zero :=
+def natCounter_at {d : Hdl.Core.ClockDomain} (t : Nat) : Hdl.Signal.at (natCounter : Signal d Nat) t = Nat.add t Nat.zero :=
   natCounter_from t Nat.zero
 
 -- the same as a temporal property (hdl/src/Hdl/Temporal.wiz): always, the next value is one more
-def natCounter_steps {d : ClockDomain} :
+def natCounter_steps {d : Hdl.Core.ClockDomain} :
     Hdl.Signal.sat (natCounter : Signal d Nat) (TL.always (TL.act (fun (a b : Nat) => b = Nat.succ a))) :=
   fun (k : Nat) =>
     Eq.trans (natCounter_at (Nat.succ (Nat.add k 0))) (Eq.congrArg Nat.succ (Eq.symm (natCounter_at (Nat.add k 0))))
@@ -57,33 +57,33 @@ def b1 (n : Nat) : BitVec 1 := BitVec.ofNat 1 n
 -- enable low in cycles 0 and 1: the output stays 7 through cycle 2, then follows one cycle late
 #eval Hdl.Signal.sample 6 (Hdl.Signal.registerEn nat7 (Hdl.Signal.fromList (b1 1) (List.cons (b1 0) (List.cons (b1 0) List.nil))) (natCounter : Signal Sys Nat))
 
--- `register` is `Circuit.delay`, for every input
+-- `register` is `Hdl.Core.Circuit.delay`, for every input
 def delay8 (xs : Signal Sys (BitVec 8)) :
-    Hdl.Signal.Eqv (Hdl.Signal.ofCircuit (Circuit.delay (HwTy.bits 8) (BitVec.ofNat 8 5)) xs) (Hdl.Signal.register (BitVec.ofNat 8 5) xs) :=
-  Hdl.Signal.ofCircuit_delay (HwTy.bits 8) (BitVec.ofNat 8 5) xs
+    Hdl.Signal.Eqv (Hdl.Signal.ofCircuit (Hdl.Core.Circuit.delay (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 5)) xs) (Hdl.Signal.register (BitVec.ofNat 8 5) xs) :=
+  Hdl.Signal.ofCircuit_delay (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 5) xs
 
 ------------------------------------------------------------------------------------
--- Combinational `Hw` code on signals, and bundles
+-- Combinational `Hdl.Core.Hw` code on signals, and bundles
 
-def B8 : HwTy := HwTy.bits 8
-def Bit : HwTy := HwTy.bits 1
+def B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
 
 -- ordinary tagless hardware code: one more, and whether it is 3
-def incr {r : HwTy → Type} [Hw r] (x : r B8) : r B8 := Hw.add x (Hw.lit 8 1)
-def isThree {r : HwTy → Type} [Hw r] (x : r B8) : r Bit := Hw.eq x (Hw.lit 8 3)
+def incr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B8) : r B8 := Hdl.Core.Hw.add x (Hdl.Core.Hw.lit 8 1)
+def isThree {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B8) : r Bit := Hdl.Core.Hw.eq x (Hdl.Core.Hw.lit 8 3)
 
 #eval Hdl.Signal.sample 5 (Hdl.Signal.map BitVec.toNat (incr (r := Hdl.Signal.Sig Sys) counter8))
 #eval Hdl.Signal.sample 5 (Hdl.Signal.map BitVec.toNat (isThree (r := Hdl.Signal.Sig Sys) counter8))
 
 -- a structure of signals (Clash's unbundled record) and its bundle
-structure Pair8 (r : HwTy → Type) where
+structure Pair8 (r : Hdl.Core.HwTy → Type) where
   val : r B8
   hit : r Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 def pairs : Pair8 (Hdl.Signal.Sig Sys) := Pair8.mk (incr (r := Hdl.Signal.Sig Sys) counter8) (isThree (r := Hdl.Signal.Sig Sys) counter8)
 -- bundled into one signal of the structure's code, and back
-def packed : Signal Sys (HwTy.El Pair8.code) := Hdl.Signal.bundle Pair8.bundle pairs
+def packed : Signal Sys (Hdl.Core.HwTy.El Pair8.code) := Hdl.Signal.bundle Pair8.bundle pairs
 #eval Hdl.Signal.sample 5 (Hdl.Signal.map BitVec.toNat (Hdl.Signal.unbundle Pair8.bundle packed).hit)
 #eval Hdl.Signal.sample 3 (Hdl.Signal.map BitVec.toNat (Hdl.Signal.unbundle2 (Hdl.Signal.map (fun (n : BitVec 8) => (n, BitVec.add n n)) (counter8 : Signal Sys (BitVec 8)))).2)
 
@@ -91,19 +91,19 @@ def packed : Signal Sys (HwTy.El Pair8.code) := Hdl.Signal.bundle Pair8.bundle p
 -- The bridge: wiz-rv's baud generator (Rv.Uart.baudStep = Uart.baudStep Uart.cntW10)
 -- driven as a signal: a 10-bit counter, period 4, clock enable high.
 
-def ones {d : ClockDomain} : Signal d (BitVec 1) := Hdl.Signal.pure (BitVec.ofNat 1 1)
-def baud4 {d : ClockDomain} (ce : Signal d (BitVec 1)) : Signal d (BitVec 1) :=
+def ones {d : Hdl.Core.ClockDomain} : Signal d (BitVec 1) := Hdl.Signal.pure (BitVec.ofNat 1 1)
+def baud4 {d : Hdl.Core.ClockDomain} (ce : Signal d (BitVec 1)) : Signal d (BitVec 1) :=
   Hdl.Signal.ofCircuit (Uart.baudCw 10 4) ce
 
 -- the signal is the circuit's trace at every cycle, for every input
-def baud4_trace {d : ClockDomain} (ce : Signal d (BitVec 1)) (t : Nat) :
-    Hdl.Signal.at (baud4 ce) t = Circuit.trace (Uart.baudCw 10 4) (Hdl.Signal.toTrace ce) t :=
+def baud4_trace {d : Hdl.Core.ClockDomain} (ce : Signal d (BitVec 1)) (t : Nat) :
+    Hdl.Signal.at (baud4 ce) t = Hdl.Core.Circuit.trace (Uart.baudCw 10 4) (Hdl.Signal.toTrace ce) t :=
   Hdl.Signal.ofCircuit_at (Uart.baudCw 10 4) ce t
 
 -- and agrees with the list simulation on the first ten cycles (kernel-checked)
 def baud4_run :
-    Hdl.Signal.sample 10 (baud4 (ones : Signal Sys (BitVec 1))) = Circuit.run (Uart.baudCw 10 4) (Hdl.Signal.sample 10 (ones : Signal Sys (BitVec 1))) :=
+    Hdl.Signal.sample 10 (baud4 (ones : Signal Sys (BitVec 1))) = Hdl.Core.Circuit.run (Uart.baudCw 10 4) (Hdl.Signal.sample 10 (ones : Signal Sys (BitVec 1))) :=
   rfl
 
 #eval Hdl.Signal.sample 10 (Hdl.Signal.map BitVec.toNat (baud4 (ones : Signal Sys (BitVec 1))))
-#eval List.length (Circuit.netlist "baud" (Uart.baudCw 10 4)).nodes
+#eval List.length (Hdl.Core.Circuit.netlist "baud" (Uart.baudCw 10 4)).nodes

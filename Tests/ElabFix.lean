@@ -529,7 +529,7 @@ def group : Group where
     { name := "approximation: a repeated variable in a hole's spine (not a pattern) falls back to first order", run := fun _ =>
         -- `?m Γ i' =?= r i'` with `i'` in `Γ`: pruning the repeated `i'` loses it, so the
         -- solution is first-order from the repeated variable on (hdl-usability)
-        okLibs ("import Hdl.Core\nstructure CombT (i o : HwTy) where\n  run : {r : HwTy → Type} → [Hw r] → r i → r o\n" ++
+        okLibs ("import Hdl.Core\nstructure CombT (i o : Hdl.Core.HwTy) where\n  run : {r : Hdl.Core.HwTy → Type} → [Hdl.Core.Hw r] → r i → r o\n" ++
           "def mapIn {ω i' i o : HwTy} (f : CombT i' i) (c : Circuit i o) : Circuit i' o :=\n" ++
           "  Circuit.mk c.st c.init (fun s x => c.step s (f.run x))\n") },
     { name := "a hole applied to its own context variables is a pattern (`?p A B =?= A → B`)", run := fun _ =>
@@ -593,7 +593,7 @@ def group : Group where
           "def a : Nat := Q.origin.x\ndef b : Nat := Q.origin.sum\ndef c (p : P) : Nat := p.sum\n" ++
           "#eval a\n#eval b\n#eval c (P.mk 3 4)") ["1", "3", "7"] },
     { name := "dotted names through a derived definition: `Cnt.bundle.toEl` (cohesion-hardware)", run := fun _ =>
-        okLibs "import Hdl.Core\ndef B4 : HwTy := HwTy.bits 4\ndef Bit : HwTy := HwTy.bit\nstructure Cnt (r : HwTy → Type) where\n  count : r B4\n  up : r Bit\n  deriving Bundle\ndef z : Cnt HwTy.El := Cnt.mk (BitVec.ofNat 4 3) (BitVec.ofNat 1 1)\ndef e1 : HwTy.El Cnt.bundle.code := Bundle.toEl Cnt.bundle z\ndef e2 : HwTy.El Cnt.bundle.code := Cnt.bundle.toEl z\n" },
+        okLibs "import Hdl.Core\ndef B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4\ndef Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bit\nstructure Cnt (r : Hdl.Core.HwTy → Type) where\n  count : r B4\n  up : r Bit\n  deriving Hdl.Core.Bundle\ndef z : Cnt Hdl.Core.HwTy.El := Cnt.mk (BitVec.ofNat 4 3) (BitVec.ofNat 1 1)\ndef e1 : Hdl.Core.HwTy.El Cnt.bundle.code := Hdl.Core.Bundle.toEl Cnt.bundle z\ndef e2 : Hdl.Core.HwTy.El Cnt.bundle.code := Cnt.bundle.toEl z\n" },
     { name := "an equation at a product type: η for projected holes, stale casts (cohesion-hardware)", run := fun _ =>
         -- `Eq.congrArg f e`/`fstEq e` with `e : f y = (y, y)`: the expected `?p = ?q` computes
         -- to `(?p.1 = ?q.1) × …` and `?q.1 =?= y` is solved by η (`?q := (?a, ?b)`); a cast

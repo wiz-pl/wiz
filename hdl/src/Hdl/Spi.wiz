@@ -53,9 +53,9 @@ and the mock slave is a test part, not a full peripheral. What remains (see
 `miso` input synchroniser as a separate part.
 -/
 
-def Spi.Bit : HwTy := HwTy.bits 1
-def Spi.B4 : HwTy := HwTy.bits 4
-def Spi.B8 : HwTy := HwTy.bits 8
+def Spi.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def Spi.B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
+def Spi.B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
 
 /-- The half-period counter's width: a 16-bit counter covers 1 … 65536 cycles. -/
 def Spi.cntW : Nat := 16
@@ -66,49 +66,49 @@ def Spi.divN (div : Nat) : Nat := Nat.max 1 div
 /-- Shift a bit in at the bottom of an 8-bit register (`x << 1 | b`), so the first bit
 sampled (mode 0 samples the most significant bit first) ends at the top. This is the
 same order as the generic `Spi.shiftIn`. -/
-def Spi.shiftIn8 {r : HwTy → Type} [Hw r] (x : r Spi.B8) (b : r Spi.Bit) : r Spi.B8 :=
-  Hw.cat (Hw.slice 0 7 x) b
+def Spi.shiftIn8 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Spi.B8) (b : r Spi.Bit) : r Spi.B8 :=
+  Hdl.Core.Hw.cat (Hdl.Core.Hw.slice 0 7 x) b
 
 /-- The master's state: the pins are registers, plus the transfer's phase, its
 half-period counter, the number of bits left and the two shift registers. -/
-structure Spi.St (r : HwTy → Type) where
+structure Spi.St (r : Hdl.Core.HwTy → Type) where
   busy : r Spi.Bit
   phase : r Spi.Bit
-  cnt : r (HwTy.bits Spi.cntW)
+  cnt : r (Hdl.Core.HwTy.bits Spi.cntW)
   bits : r Spi.B4
   tx : r Spi.B8
   rx : r Spi.B8
   sclk : r Spi.Bit
   mosi : r Spi.Bit
   cs : r Spi.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master at rest: the clock low, `cs` high, not busy. -/
-def Spi.St.init : Spi.St HwTy.El :=
+def Spi.St.init : Spi.St Hdl.Core.HwTy.El :=
   Spi.St.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat Spi.cntW 0) (BitVec.ofNat 4 0)
     (BitVec.ofNat 8 0) (BitVec.ofNat 8 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 1)
 
 /-- The master's input: the slave's data line, and a start pulse with the byte to send. -/
-structure Spi.In (r : HwTy → Type) where
+structure Spi.In (r : Hdl.Core.HwTy → Type) where
   miso : r Spi.Bit
   start : r Spi.Bit
   data : r Spi.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master's output: the pins, the busy and done flags, and the byte received. -/
-structure Spi.Out (r : HwTy → Type) where
+structure Spi.Out (r : Hdl.Core.HwTy → Type) where
   sclk : r Spi.Bit
   mosi : r Spi.Bit
   cs : r Spi.Bit
   busy : r Spi.Bit
   done : r Spi.Bit
   data : r Spi.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the mode 0 master. -/
-def Spi.masterStep {r : HwTy → Type} [Hw r] (div : Nat) (s : Spi.St r) (x : Spi.In r) :
-    r (HwTy.prod Spi.St.code Spi.Out.code) :=
-  let last := s.cnt === Hw.ofNat (Spi.divN div - 1);
+def Spi.masterStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (div : Nat) (s : Spi.St r) (x : Spi.In r) :
+    r (Hdl.Core.HwTy.prod Spi.St.code Spi.Out.code) :=
+  let last := s.cnt === Hdl.Core.Hw.ofNat (Spi.divN div - 1);
   let lowEnd := s.busy &&& (~~~s.phase &&& last);
   let highEnd := s.busy &&& (s.phase &&& last);
   let go := ~~~s.busy &&& x.start;
@@ -117,35 +117,35 @@ def Spi.masterStep {r : HwTy → Type} [Hw r] (div : Nat) (s : Spi.St r) (x : Sp
   let phase := if go then 0 else if lowEnd then 1 else if highEnd then 0 else s.phase;
   let cnt := if go ||| (lowEnd ||| highEnd) then 0 else s.cnt + 1;
   let bits := if go then 8 else if highEnd then s.bits - 1 else s.bits;
-  let tx := if go then x.data else if highEnd then Hw.shl s.tx 1 else s.tx;
+  let tx := if go then x.data else if highEnd then Hdl.Core.Hw.shl s.tx 1 else s.tx;
   let rx := if go then 0 else if lowEnd then Spi.shiftIn8 s.rx x.miso else s.rx;
   let sclk := if go then 0 else if lowEnd then 1 else if highEnd then 0 else s.sclk;
-  let mosi := if go then Hw.slice 7 1 x.data
-    else if highEnd &&& ~~~fin then Hw.slice 6 1 s.tx else s.mosi;
+  let mosi := if go then Hdl.Core.Hw.slice 7 1 x.data
+    else if highEnd &&& ~~~fin then Hdl.Core.Hw.slice 6 1 s.tx else s.mosi;
   let cs := if go then 0 else if fin then 1 else s.cs;
-  Hw.pair (Spi.St.pack (Spi.St.mk busy phase cnt bits tx rx sclk mosi cs))
+  Hdl.Core.Hw.pair (Spi.St.pack (Spi.St.mk busy phase cnt bits tx rx sclk mosi cs))
     (Spi.Out.pack (Spi.Out.mk sclk mosi cs busy fin s.rx))
 
 /-- A mode 0 SPI master as a circuit, with `div` clocks in each half period. -/
-def Spi.masterC (div : Nat) : Circuit Spi.In.code Spi.Out.code :=
-  Circuit.bundled Spi.St.bundle Spi.In.bundle Spi.Out.bundle Spi.St.init
+def Spi.masterC (div : Nat) : Hdl.Core.Circuit Spi.In.code Spi.Out.code :=
+  Hdl.Core.Circuit.bundled Spi.St.bundle Spi.In.bundle Spi.Out.bundle Spi.St.init
     (fun s x => Spi.masterStep div s x)
 
 /-- The loopback's input: no `miso`, which the loopback wires from `mosi`. -/
-structure Spi.Cmd (r : HwTy → Type) where
+structure Spi.Cmd (r : Hdl.Core.HwTy → Type) where
   start : r Spi.Bit
   data : r Spi.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the master with its `mosi` fed back into `miso`. -/
-def Spi.loopStep {r : HwTy → Type} [Hw r] (div : Nat) (s : Spi.St r) (x : Spi.Cmd r) :
-    r (HwTy.prod Spi.St.code Spi.Out.code) :=
-  Circuit.inst (Spi.masterC div) (Spi.St.pack s) (Spi.In.pack (Spi.In.mk s.mosi x.start x.data))
+def Spi.loopStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (div : Nat) (s : Spi.St r) (x : Spi.Cmd r) :
+    r (Hdl.Core.HwTy.prod Spi.St.code Spi.Out.code) :=
+  Hdl.Core.Circuit.inst (Spi.masterC div) (Spi.St.pack s) (Spi.In.pack (Spi.In.mk s.mosi x.start x.data))
 
 /-- The loopback as a circuit: `mosi` wired to `miso`, so `data` comes back equal to the
 byte sent. -/
-def Spi.loopC (div : Nat) : Circuit Spi.Cmd.code Spi.Out.code :=
-  Circuit.bundled Spi.St.bundle Spi.Cmd.bundle Spi.Out.bundle Spi.St.init
+def Spi.loopC (div : Nat) : Hdl.Core.Circuit Spi.Cmd.code Spi.Out.code :=
+  Hdl.Core.Circuit.bundled Spi.St.bundle Spi.Cmd.bundle Spi.Out.bundle Spi.St.init
     (fun s x => Spi.loopStep div s x)
 
 --------------------------------------------------------------------------------
@@ -169,57 +169,57 @@ def Spi.allCS (ncs : Nat) : Nat := Nat.pow 2 ncs - 1
 /-- Shift a bit in at the bottom of a `w`-bit register: `x << 1 | b`, so the first bit
 sampled (the most significant of the word) ends at the top. `Spi.shiftIn8` uses the
 same order for 8 bits. -/
-def Spi.shiftIn {r : HwTy → Type} [Hw r] {ω w : Nat} (x : r (HwTy.bits w))
-    (b : r Spi.Bit) : r (HwTy.bits w) :=
-  Hw.or (Hw.shl x 1) (Hw.mux b (Hw.lit w 1) (Hw.lit w 0))
+def Spi.shiftIn {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω w : Nat} (x : r (Hdl.Core.HwTy.bits w))
+    (b : r Spi.Bit) : r (Hdl.Core.HwTy.bits w) :=
+  Hdl.Core.Hw.or (Hdl.Core.Hw.shl x 1) (Hdl.Core.Hw.mux b (Hdl.Core.Hw.lit w 1) (Hdl.Core.Hw.lit w 0))
 
 /-- The generic master's state: as `Spi.St`, with `w`-bit shift registers, a `cw`-bit
 counter, and one register per chip select. -/
-structure Spi.StW (w cw ncs : Nat) (r : HwTy → Type) where
+structure Spi.StW (w cw ncs : Nat) (r : Hdl.Core.HwTy → Type) where
   busy : r Spi.Bit
   phase : r Spi.Bit
-  cnt : r (HwTy.bits cw)
-  bits : r (HwTy.bits (Spi.bitsW w))
-  tx : r (HwTy.bits w)
-  rx : r (HwTy.bits w)
+  cnt : r (Hdl.Core.HwTy.bits cw)
+  bits : r (Hdl.Core.HwTy.bits (Spi.bitsW w))
+  tx : r (Hdl.Core.HwTy.bits w)
+  rx : r (Hdl.Core.HwTy.bits w)
   sclk : r Spi.Bit
   mosi : r Spi.Bit
-  cs : r (HwTy.bits ncs)
-  deriving Bundle
+  cs : r (Hdl.Core.HwTy.bits ncs)
+  deriving Hdl.Core.Bundle
 
 /-- The generic master at rest: clock low, every chip select high, not busy. -/
-def Spi.StW.init (w cw ncs : Nat) : Spi.StW w cw ncs HwTy.El :=
+def Spi.StW.init (w cw ncs : Nat) : Spi.StW w cw ncs Hdl.Core.HwTy.El :=
   Spi.StW.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat cw 0)
     (BitVec.ofNat (Spi.bitsW w) 0) (BitVec.ofNat w 0) (BitVec.ofNat w 0)
     (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat ncs (Spi.allCS ncs))
 
 /-- The generic master's input: `miso`, `start` and the `w`-bit `data`, plus the slave
 index `sel` (low selects chip select 0). -/
-structure Spi.InW (w ncs : Nat) (r : HwTy → Type) where
+structure Spi.InW (w ncs : Nat) (r : Hdl.Core.HwTy → Type) where
   miso : r Spi.Bit
   start : r Spi.Bit
-  data : r (HwTy.bits w)
-  sel : r (HwTy.bits (Spi.selW ncs))
-  deriving Bundle
+  data : r (Hdl.Core.HwTy.bits w)
+  sel : r (Hdl.Core.HwTy.bits (Spi.selW ncs))
+  deriving Hdl.Core.Bundle
 
 /-- The generic master's output: the pins (with `ncs` chip selects), the flags and the
 received `w`-bit word. -/
-structure Spi.OutW (w ncs : Nat) (r : HwTy → Type) where
+structure Spi.OutW (w ncs : Nat) (r : Hdl.Core.HwTy → Type) where
   sclk : r Spi.Bit
   mosi : r Spi.Bit
-  cs : r (HwTy.bits ncs)
+  cs : r (Hdl.Core.HwTy.bits ncs)
   busy : r Spi.Bit
   done : r Spi.Bit
-  data : r (HwTy.bits w)
-  deriving Bundle
+  data : r (Hdl.Core.HwTy.bits w)
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the generic mode 0 master. On `start` the selected chip select goes low
 and the top bit of `data` goes out; the last falling edge raises every chip select and
 pulses `done`, with the received word in `data`. -/
-def Spi.masterStepW (w cw ncs div : Nat) {r : HwTy → Type} [Hw r]
+def Spi.masterStepW (w cw ncs div : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Spi.StW w cw ncs r) (x : Spi.InW w ncs r) :
-    r (HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
-  let last := s.cnt === Hw.ofNat (Spi.divN div - 1);
+    r (Hdl.Core.HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
+  let last := s.cnt === Hdl.Core.Hw.ofNat (Spi.divN div - 1);
   let lowEnd := s.busy &&& (~~~s.phase &&& last);
   let highEnd := s.busy &&& (s.phase &&& last);
   let go := ~~~s.busy &&& x.start;
@@ -227,53 +227,53 @@ def Spi.masterStepW (w cw ncs div : Nat) {r : HwTy → Type} [Hw r]
   let busy := if go then 1 else if fin then 0 else s.busy;
   let phase := if go then 0 else if lowEnd then 1 else if highEnd then 0 else s.phase;
   let cnt := if go ||| (lowEnd ||| highEnd) then 0 else s.cnt + 1;
-  let bits := if go then Hw.ofNat w else if highEnd then s.bits - 1 else s.bits;
-  let tx := if go then x.data else if highEnd then Hw.shl s.tx 1 else s.tx;
+  let bits := if go then Hdl.Core.Hw.ofNat w else if highEnd then s.bits - 1 else s.bits;
+  let tx := if go then x.data else if highEnd then Hdl.Core.Hw.shl s.tx 1 else s.tx;
   let rx := if go then 0 else if lowEnd then Spi.shiftIn s.rx x.miso else s.rx;
   let sclk := if go then 0 else if lowEnd then 1 else if highEnd then 0 else s.sclk;
-  let mosi := if go then Hw.slice (w - 1) 1 x.data
-    else if highEnd &&& ~~~fin then Hw.slice (w - 2) 1 s.tx else s.mosi;
-  let cs := if go then ~~~ (Hw.shlBy (Hw.lit ncs 1) x.sel)
-    else if fin then Hw.lit ncs (Spi.allCS ncs)
+  let mosi := if go then Hdl.Core.Hw.slice (w - 1) 1 x.data
+    else if highEnd &&& ~~~fin then Hdl.Core.Hw.slice (w - 2) 1 s.tx else s.mosi;
+  let cs := if go then ~~~ (Hdl.Core.Hw.shlBy (Hdl.Core.Hw.lit ncs 1) x.sel)
+    else if fin then Hdl.Core.Hw.lit ncs (Spi.allCS ncs)
     else s.cs;
-  Hw.pair (Spi.StW.pack w cw ncs (Spi.StW.mk busy phase cnt bits tx rx sclk mosi cs))
+  Hdl.Core.Hw.pair (Spi.StW.pack w cw ncs (Spi.StW.mk busy phase cnt bits tx rx sclk mosi cs))
     (Spi.OutW.pack w ncs (Spi.OutW.mk sclk mosi cs busy fin s.rx))
 
 /-- A generic mode 0 master as a circuit: `w` bits a transfer, `cw` bits in the
 half-period counter (`div` clocks in each half period), `ncs` chip selects. -/
 def Spi.masterCW (w cw ncs div : Nat) :
-    Circuit (Spi.InW.code w ncs) (Spi.OutW.code w ncs) :=
-  Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.InW.bundle w ncs) (Spi.OutW.bundle w ncs)
+    Hdl.Core.Circuit (Spi.InW.code w ncs) (Spi.OutW.code w ncs) :=
+  Hdl.Core.Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.InW.bundle w ncs) (Spi.OutW.bundle w ncs)
     (Spi.StW.init w cw ncs) (fun s x => Spi.masterStepW w cw ncs div s x)
 
 /-- The generic loopback's input: `start`, `data` and the slave index, with `mosi` fed
 back into `miso`. -/
-structure Spi.CmdW (w ncs : Nat) (r : HwTy → Type) where
+structure Spi.CmdW (w ncs : Nat) (r : Hdl.Core.HwTy → Type) where
   start : r Spi.Bit
-  data : r (HwTy.bits w)
-  sel : r (HwTy.bits (Spi.selW ncs))
-  deriving Bundle
+  data : r (Hdl.Core.HwTy.bits w)
+  sel : r (Hdl.Core.HwTy.bits (Spi.selW ncs))
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the generic master with its `mosi` fed back into `miso`. -/
-def Spi.loopStepW (w cw ncs div : Nat) {r : HwTy → Type} [Hw r]
+def Spi.loopStepW (w cw ncs div : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Spi.StW w cw ncs r) (x : Spi.CmdW w ncs r) :
-    r (HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
-  Circuit.inst (Spi.masterCW w cw ncs div) (Spi.StW.pack w cw ncs s)
+    r (Hdl.Core.HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
+  Hdl.Core.Circuit.inst (Spi.masterCW w cw ncs div) (Spi.StW.pack w cw ncs s)
     (Spi.InW.pack w ncs (Spi.InW.mk s.mosi x.start x.data x.sel))
 
 /-- The generic loopback as a circuit: `mosi` wired to `miso`, so the word received is
 the word sent. -/
 def Spi.loopCW (w cw ncs div : Nat) :
-    Circuit (Spi.CmdW.code w ncs) (Spi.OutW.code w ncs) :=
-  Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.CmdW.bundle w ncs) (Spi.OutW.bundle w ncs)
+    Hdl.Core.Circuit (Spi.CmdW.code w ncs) (Spi.OutW.code w ncs) :=
+  Hdl.Core.Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.CmdW.bundle w ncs) (Spi.OutW.bundle w ncs)
     (Spi.StW.init w cw ncs) (fun s x => Spi.loopStepW w cw ncs div s x)
 
 /-- The 8-bit generic master with the default 16-bit half-period counter. -/
-def Spi.master8C (ncs div : Nat) : Circuit (Spi.InW.code 8 ncs) (Spi.OutW.code 8 ncs) :=
+def Spi.master8C (ncs div : Nat) : Hdl.Core.Circuit (Spi.InW.code 8 ncs) (Spi.OutW.code 8 ncs) :=
   Spi.masterCW 8 Spi.cntW ncs div
 
 /-- The 8-bit generic loopback with the default 16-bit half-period counter. -/
-def Spi.loop8C (ncs div : Nat) : Circuit (Spi.CmdW.code 8 ncs) (Spi.OutW.code 8 ncs) :=
+def Spi.loop8C (ncs div : Nat) : Hdl.Core.Circuit (Spi.CmdW.code 8 ncs) (Spi.OutW.code 8 ncs) :=
   Spi.loopCW 8 Spi.cntW ncs div
 
 ------------------------------------------------------------------------------------
@@ -315,64 +315,64 @@ def Spi.modeName (mode : Nat) : String :=
 
 /-- One cycle of the generic master in a CPOL/CPHA mode. The transfer is the same
 `w`-bit MSB-first shift as `Spi.masterStepW`; only when the sample and shift happen move. -/
-def Spi.masterPhaseStepW (w cw ncs cpol cpha div : Nat) {r : HwTy → Type} [Hw r]
+def Spi.masterPhaseStepW (w cw ncs cpol cpha div : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Spi.StW w cw ncs r) (x : Spi.InW w ncs r) :
-    r (HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
+    r (Hdl.Core.HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
   let pha := Nat.beq cpha 1;
-  let last := s.cnt === Hw.ofNat (Spi.divN div - 1);
+  let last := s.cnt === Hdl.Core.Hw.ofNat (Spi.divN div - 1);
   let lead := s.busy &&& (~~~s.phase &&& last);
   let trail := s.busy &&& (s.phase &&& last);
   let go := ~~~s.busy &&& x.start;
   let fin := trail &&& (s.bits === 1);
   let sample := if pha then trail else lead;
   let shift := if pha then lead else trail;
-  let idleLevel : r Spi.Bit := Hw.lit 1 cpol;
-  let activeLevel : r Spi.Bit := Hw.lit 1 (Nat.sub 1 cpol);
+  let idleLevel : r Spi.Bit := Hdl.Core.Hw.lit 1 cpol;
+  let activeLevel : r Spi.Bit := Hdl.Core.Hw.lit 1 (Nat.sub 1 cpol);
   let busy := if go then 1 else if fin then 0 else s.busy;
   let phase := if go then 0 else if lead then 1 else if trail then 0 else s.phase;
   let cnt := if go ||| (lead ||| trail) then 0 else s.cnt + 1;
-  let bits := if go then Hw.ofNat w else if trail then s.bits - 1 else s.bits;
-  let tx := if go then x.data else if shift then Hw.shl s.tx 1 else s.tx;
+  let bits := if go then Hdl.Core.Hw.ofNat w else if trail then s.bits - 1 else s.bits;
+  let tx := if go then x.data else if shift then Hdl.Core.Hw.shl s.tx 1 else s.tx;
   let rx := if go then 0 else if sample then Spi.shiftIn s.rx x.miso else s.rx;
   let sclk := if go then idleLevel else if lead then activeLevel else if trail then idleLevel else s.sclk;
-  let mosi := if go then (if pha then Hw.lit 1 0 else Hw.slice (w - 1) 1 x.data)
+  let mosi := if go then (if pha then Hdl.Core.Hw.lit 1 0 else Hdl.Core.Hw.slice (w - 1) 1 x.data)
     else if shift &&& ~~~fin then
-      (if pha then Hw.slice (w - 1) 1 s.tx else Hw.slice (w - 2) 1 s.tx)
+      (if pha then Hdl.Core.Hw.slice (w - 1) 1 s.tx else Hdl.Core.Hw.slice (w - 2) 1 s.tx)
     else s.mosi;
-  let cs := if go then ~~~ (Hw.shlBy (Hw.lit ncs 1) x.sel)
-    else if fin then Hw.lit ncs (Spi.allCS ncs)
+  let cs := if go then ~~~ (Hdl.Core.Hw.shlBy (Hdl.Core.Hw.lit ncs 1) x.sel)
+    else if fin then Hdl.Core.Hw.lit ncs (Spi.allCS ncs)
     else s.cs;
   let dataOut := if pha then rx else s.rx;
-  Hw.pair (Spi.StW.pack w cw ncs (Spi.StW.mk busy phase cnt bits tx rx sclk mosi cs))
+  Hdl.Core.Hw.pair (Spi.StW.pack w cw ncs (Spi.StW.mk busy phase cnt bits tx rx sclk mosi cs))
     (Spi.OutW.pack w ncs (Spi.OutW.mk sclk mosi cs busy fin dataOut))
 
 /-- A generic master in SPI mode `mode` (0 … 3), `w` bits a transfer, a `cw`-bit
 half-period counter, `ncs` selects, and `div` clocks in each half period. -/
 def Spi.masterModeCW (w cw ncs mode div : Nat) :
-    Circuit (Spi.InW.code w ncs) (Spi.OutW.code w ncs) :=
-  Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.InW.bundle w ncs) (Spi.OutW.bundle w ncs)
+    Hdl.Core.Circuit (Spi.InW.code w ncs) (Spi.OutW.code w ncs) :=
+  Hdl.Core.Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.InW.bundle w ncs) (Spi.OutW.bundle w ncs)
     (Spi.StW.init w cw ncs)
     (fun s x => Spi.masterPhaseStepW w cw ncs (Spi.modeCpol mode) (Spi.modeCpha mode) div s x)
 
 /-- The 8-bit mode master with the default 16-bit half-period counter and one select. -/
-def Spi.masterModeC (mode div : Nat) : Circuit (Spi.InW.code 8 1) (Spi.OutW.code 8 1) :=
+def Spi.masterModeC (mode div : Nat) : Hdl.Core.Circuit (Spi.InW.code 8 1) (Spi.OutW.code 8 1) :=
   Spi.masterModeCW 8 Spi.cntW 1 mode div
 
 /-- One cycle of a generic master with `mosi` fed back into `miso`, in mode `mode`. -/
-def Spi.loopModeStepW (w cw ncs mode div : Nat) {r : HwTy → Type} [Hw r]
+def Spi.loopModeStepW (w cw ncs mode div : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Spi.StW w cw ncs r) (x : Spi.CmdW w ncs r) :
-    r (HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
-  Circuit.inst (Spi.masterModeCW w cw ncs mode div) (Spi.StW.pack w cw ncs s)
+    r (Hdl.Core.HwTy.prod (Spi.StW.code w cw ncs) (Spi.OutW.code w ncs)) :=
+  Hdl.Core.Circuit.inst (Spi.masterModeCW w cw ncs mode div) (Spi.StW.pack w cw ncs s)
     (Spi.InW.pack w ncs (Spi.InW.mk s.mosi x.start x.data x.sel))
 
 /-- The generic loopback in mode `mode`: `mosi` wired to `miso`. -/
 def Spi.loopModeCW (w cw ncs mode div : Nat) :
-    Circuit (Spi.CmdW.code w ncs) (Spi.OutW.code w ncs) :=
-  Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.CmdW.bundle w ncs) (Spi.OutW.bundle w ncs)
+    Hdl.Core.Circuit (Spi.CmdW.code w ncs) (Spi.OutW.code w ncs) :=
+  Hdl.Core.Circuit.bundled (Spi.StW.bundle w cw ncs) (Spi.CmdW.bundle w ncs) (Spi.OutW.bundle w ncs)
     (Spi.StW.init w cw ncs) (fun s x => Spi.loopModeStepW w cw ncs mode div s x)
 
 /-- The 8-bit mode loopback with the default counter and one select. -/
-def Spi.loopModeC (mode div : Nat) : Circuit (Spi.CmdW.code 8 1) (Spi.OutW.code 8 1) :=
+def Spi.loopModeC (mode div : Nat) : Hdl.Core.Circuit (Spi.CmdW.code 8 1) (Spi.OutW.code 8 1) :=
   Spi.loopModeCW 8 Spi.cntW 1 mode div
 
 ------------------------------------------------------------------------------------
@@ -381,46 +381,46 @@ def Spi.loopModeC (mode div : Nat) : Circuit (Spi.CmdW.code 8 1) (Spi.OutW.code 
 
 /-- The mock slave's state: the reply shift register, the received byte, the bits left,
 the previous `sclk` (for edge detection) and whether a transfer is active. -/
-structure Spi.SlaveW (w : Nat) (r : HwTy → Type) where
-  sh : r (HwTy.bits w)
-  rx : r (HwTy.bits w)
-  bits : r (HwTy.bits (Spi.bitsW w))
+structure Spi.SlaveW (w : Nat) (r : Hdl.Core.HwTy → Type) where
+  sh : r (Hdl.Core.HwTy.bits w)
+  rx : r (Hdl.Core.HwTy.bits w)
+  bits : r (Hdl.Core.HwTy.bits (Spi.bitsW w))
   prev : r Spi.Bit
   active : r Spi.Bit
   csPrev : r Spi.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The mock slave at rest: no transfer, previous `sclk` low and `cs` high. -/
-def Spi.SlaveW.init (w : Nat) : Spi.SlaveW w HwTy.El :=
+def Spi.SlaveW.init (w : Nat) : Spi.SlaveW w Hdl.Core.HwTy.El :=
   Spi.SlaveW.mk (BitVec.ofNat w 0) (BitVec.ofNat w 0) (BitVec.ofNat (Spi.bitsW w) w)
     (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 1)
 
 /-- The mock slave's input: the three pins it sees and the byte to shift out. -/
-structure Spi.SlaveInW (w : Nat) (r : HwTy → Type) where
+structure Spi.SlaveInW (w : Nat) (r : Hdl.Core.HwTy → Type) where
   sclk : r Spi.Bit
   mosi : r Spi.Bit
   cs : r Spi.Bit
-  reply : r (HwTy.bits w)
-  deriving Bundle
+  reply : r (Hdl.Core.HwTy.bits w)
+  deriving Hdl.Core.Bundle
 
 /-- The mock slave's output: `miso`, the byte received, and the done/busy flags. -/
-structure Spi.SlaveOutW (w : Nat) (r : HwTy → Type) where
+structure Spi.SlaveOutW (w : Nat) (r : Hdl.Core.HwTy → Type) where
   miso : r Spi.Bit
-  data : r (HwTy.bits w)
+  data : r (Hdl.Core.HwTy.bits w)
   done : r Spi.Bit
   busy : r Spi.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the mock slave. `cs` low starts a transfer and captures `reply`; a
 sample edge shifts `mosi` into `rx`; a shift edge shifts `reply` out, except on the first
 leading edge of CPHA = 1 (where the MSB is already presented). -/
-def Spi.slaveStepW (w cpol cpha : Nat) {r : HwTy → Type} [Hw r]
+def Spi.slaveStepW (w cpol cpha : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Spi.SlaveW w r) (x : Spi.SlaveInW w r) :
-    r (HwTy.prod (Spi.SlaveW.code w) (Spi.SlaveOutW.code w)) :=
-  let sampleLvl : r Spi.Bit := Hw.lit 1 (Spi.sampleLevel cpol cpha);
-  let shiftLvl : r Spi.Bit := Hw.lit 1 (Spi.shiftLevel cpol cpha);
+    r (Hdl.Core.HwTy.prod (Spi.SlaveW.code w) (Spi.SlaveOutW.code w)) :=
+  let sampleLvl : r Spi.Bit := Hdl.Core.Hw.lit 1 (Spi.sampleLevel cpol cpha);
+  let shiftLvl : r Spi.Bit := Hdl.Core.Hw.lit 1 (Spi.shiftLevel cpol cpha);
   let start := s.csPrev &&& ~~~x.cs;
-  let edge := Hw.not (s.prev === x.sclk);
+  let edge := Hdl.Core.Hw.not (s.prev === x.sclk);
   let activeEdge := s.active &&& edge;
   let sampleEdge := activeEdge &&& (x.sclk === sampleLvl);
   let shiftEdge := activeEdge &&& (x.sclk === shiftLvl);
@@ -428,84 +428,84 @@ def Spi.slaveStepW (w cpol cpha : Nat) {r : HwTy → Type} [Hw r]
   let finish := sampleEdge &&& last;
   let doneCs := s.active &&& x.cs;
   let rx := if start then 0 else if sampleEdge then Spi.shiftIn s.rx x.mosi else s.rx;
-  let bits := if start then Hw.ofNat w else if sampleEdge then s.bits - 1 else s.bits;
-  let notFirst := Hw.not (s.bits === Hw.ofNat w);
+  let bits := if start then Hdl.Core.Hw.ofNat w else if sampleEdge then s.bits - 1 else s.bits;
+  let notFirst := Hdl.Core.Hw.not (s.bits === Hdl.Core.Hw.ofNat w);
   let sh := if start then x.reply
-    else if shiftEdge &&& notFirst then Hw.shl s.sh 1 else s.sh;
+    else if shiftEdge &&& notFirst then Hdl.Core.Hw.shl s.sh 1 else s.sh;
   let active := if start then 1 else if finish ||| doneCs then 0 else s.active;
-  let miso := Hw.slice (w - 1) 1 sh;
-  Hw.pair
+  let miso := Hdl.Core.Hw.slice (w - 1) 1 sh;
+  Hdl.Core.Hw.pair
     (Spi.SlaveW.pack w (Spi.SlaveW.mk sh rx bits x.sclk active x.cs))
     (Spi.SlaveOutW.pack w (Spi.SlaveOutW.mk miso rx finish active))
 
 /-- The mock slave as a circuit, in mode `mode` (CPOL/CPHA of the master it listens to). -/
-def Spi.slaveCW (w mode : Nat) : Circuit (Spi.SlaveInW.code w) (Spi.SlaveOutW.code w) :=
-  Circuit.bundled (Spi.SlaveW.bundle w) (Spi.SlaveInW.bundle w) (Spi.SlaveOutW.bundle w)
+def Spi.slaveCW (w mode : Nat) : Hdl.Core.Circuit (Spi.SlaveInW.code w) (Spi.SlaveOutW.code w) :=
+  Hdl.Core.Circuit.bundled (Spi.SlaveW.bundle w) (Spi.SlaveInW.bundle w) (Spi.SlaveOutW.bundle w)
     (Spi.SlaveW.init w)
     (fun s x => Spi.slaveStepW w (Spi.modeCpol mode) (Spi.modeCpha mode) s x)
 
 /-- The 8-bit mock slave. -/
-def Spi.slaveC (mode : Nat) : Circuit (Spi.SlaveInW.code 8) (Spi.SlaveOutW.code 8) :=
+def Spi.slaveC (mode : Nat) : Hdl.Core.Circuit (Spi.SlaveInW.code 8) (Spi.SlaveOutW.code 8) :=
   Spi.slaveCW 8 mode
 
 ------------------------------------------------------------------------------------
 -- Master and mock slave wired together: the test bench in one circuit.
 
 /-- The link's input: the master's `start`/`data` and the byte the mock slave replies. -/
-structure Spi.LinkInW (w : Nat) (r : HwTy → Type) where
+structure Spi.LinkInW (w : Nat) (r : Hdl.Core.HwTy → Type) where
   start : r Spi.Bit
-  data : r (HwTy.bits w)
-  reply : r (HwTy.bits w)
-  deriving Bundle
+  data : r (Hdl.Core.HwTy.bits w)
+  reply : r (Hdl.Core.HwTy.bits w)
+  deriving Hdl.Core.Bundle
 
 /-- The link's output: the pins, the master's flags and received byte, and the slave's
 received byte and done flag. -/
-structure Spi.LinkOutW (w : Nat) (r : HwTy → Type) where
+structure Spi.LinkOutW (w : Nat) (r : Hdl.Core.HwTy → Type) where
   sclk : r Spi.Bit
   mosi : r Spi.Bit
   cs : r Spi.Bit
   busy : r Spi.Bit
   done : r Spi.Bit
-  data : r (HwTy.bits w)
-  rx : r (HwTy.bits w)
+  data : r (Hdl.Core.HwTy.bits w)
+  rx : r (Hdl.Core.HwTy.bits w)
   slaveDone : r Spi.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The link's state: a one-select master and the mock slave. -/
-structure Spi.LinkStW (w cw : Nat) (r : HwTy → Type) where
+structure Spi.LinkStW (w cw : Nat) (r : Hdl.Core.HwTy → Type) where
   m : Spi.StW w cw 1 r
   s : Spi.SlaveW w r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the master + mock-slave link. The master's `cs` is the slave's `cs`
 (one select), its `sclk` and `mosi` are the slave's pins, and its `miso` is the slave's
 output. -/
-def Spi.linkStepW (w cw mode div : Nat) {r : HwTy → Type} [Hw r]
+def Spi.linkStepW (w cw mode div : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (st : Spi.LinkStW w cw r) (x : Spi.LinkInW w r) :
-    r (HwTy.prod (Spi.LinkStW.code w cw) (Spi.LinkOutW.code w)) :=
-  let ms := Circuit.inst (Spi.masterModeCW w cw 1 mode div) (Spi.StW.pack w cw 1 st.m)
-    (Spi.InW.pack w 1 (Spi.InW.mk (w := w) (ncs := 1) (Hw.slice (w - 1) 1 st.s.sh) x.start x.data
-      (Hw.lit (Spi.selW 1) 0)));
-  let mo := Spi.OutW.unpack w 1 (Hw.snd ms);
-  let ss := Circuit.inst (Spi.slaveCW w mode) (Spi.SlaveW.pack w st.s)
+    r (Hdl.Core.HwTy.prod (Spi.LinkStW.code w cw) (Spi.LinkOutW.code w)) :=
+  let ms := Hdl.Core.Circuit.inst (Spi.masterModeCW w cw 1 mode div) (Spi.StW.pack w cw 1 st.m)
+    (Spi.InW.pack w 1 (Spi.InW.mk (w := w) (ncs := 1) (Hdl.Core.Hw.slice (w - 1) 1 st.s.sh) x.start x.data
+      (Hdl.Core.Hw.lit (Spi.selW 1) 0)));
+  let mo := Spi.OutW.unpack w 1 (Hdl.Core.Hw.snd ms);
+  let ss := Hdl.Core.Circuit.inst (Spi.slaveCW w mode) (Spi.SlaveW.pack w st.s)
     (Spi.SlaveInW.pack w (Spi.SlaveInW.mk (w := w) mo.sclk mo.mosi mo.cs x.reply));
-  let so := Spi.SlaveOutW.unpack w (Hw.snd ss);
-  let m' := Spi.StW.unpack w cw 1 (Hw.fst ms);
-  let s' := Spi.SlaveW.unpack w (Hw.fst ss);
-  Hw.pair (Spi.LinkStW.pack w cw (Spi.LinkStW.mk m' s'))
+  let so := Spi.SlaveOutW.unpack w (Hdl.Core.Hw.snd ss);
+  let m' := Spi.StW.unpack w cw 1 (Hdl.Core.Hw.fst ms);
+  let s' := Spi.SlaveW.unpack w (Hdl.Core.Hw.fst ss);
+  Hdl.Core.Hw.pair (Spi.LinkStW.pack w cw (Spi.LinkStW.mk m' s'))
     (Spi.LinkOutW.pack w (Spi.LinkOutW.mk mo.sclk mo.mosi mo.cs mo.busy mo.done mo.data
       so.data so.done))
 
 /-- The master + mock-slave link as a circuit (`w` bits, `cw`-bit counter, mode `mode`,
 `div` clocks per half period). -/
 def Spi.linkCW (w cw mode div : Nat) :
-    Circuit (Spi.LinkInW.code w) (Spi.LinkOutW.code w) :=
-  Circuit.bundled (Spi.LinkStW.bundle w cw) (Spi.LinkInW.bundle w) (Spi.LinkOutW.bundle w)
+    Hdl.Core.Circuit (Spi.LinkInW.code w) (Spi.LinkOutW.code w) :=
+  Hdl.Core.Circuit.bundled (Spi.LinkStW.bundle w cw) (Spi.LinkInW.bundle w) (Spi.LinkOutW.bundle w)
     (Spi.LinkStW.mk (Spi.StW.init w cw 1) (Spi.SlaveW.init w))
     (fun st x => Spi.linkStepW w cw mode div st x)
 
 /-- The 8-bit link with the default 16-bit half-period counter. -/
-def Spi.linkC (mode div : Nat) : Circuit (Spi.LinkInW.code 8) (Spi.LinkOutW.code 8) :=
+def Spi.linkC (mode div : Nat) : Hdl.Core.Circuit (Spi.LinkInW.code 8) (Spi.LinkOutW.code 8) :=
   Spi.linkCW 8 Spi.cntW mode div
 
 ------------------------------------------------------------------------------------
@@ -517,7 +517,7 @@ def Spi.linkC (mode div : Nat) : Circuit (Spi.LinkInW.code 8) (Spi.LinkOutW.code
 
 /-- The MSB-first bit sequence of a byte. -/
 def Spi.bitsOf (x : U8) : List Bool :=
-  Hdl.map (fun (k : Nat) => BitVec.getBit x (Nat.sub 7 k)) (Hdl.upto 8 0)
+  Hdl.Core.map (fun (k : Nat) => BitVec.getBit x (Nat.sub 7 k)) (Hdl.Core.upto 8 0)
 
 /-- Shift the first `k` bits of `bs` into `acc`, MSB first. -/
 def Spi.receiveGo : Nat → Nat → List Bool → Nat

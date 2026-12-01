@@ -5,46 +5,46 @@ import Hdl.Prim
 
 Clock-domain crossings (`import Hdl.Cdc`).
 
-A `Circuit` has one clock domain: all its registers tick together and `Circuit.run` is
+A `Hdl.Core.Circuit` has one clock domain: all its registers tick together and `Hdl.Core.Circuit.run` is
 one step per input. A design with two clocks is a composition of such circuits, each
-clocked by its own domain, wired at the top: `ClockDomain` names the Verilog net, and
-`Circuit.netlistIn d name c` puts a circuit's registers on `d`.
+clocked by its own domain, wired at the top: `Hdl.Core.ClockDomain` names the Verilog net, and
+`Hdl.Core.Circuit.netlistIn d name c` puts a circuit's registers on `d`.
 
 Data that crosses from one domain into another must go through a synchroniser. `Cdc.sync2
 dst d` is two flops in the destination domain (`dst`'s), the first one sampling the
-asynchronous data `d`; it is a `Prim` declared with `Prim.declSync`, so
-`Netlist.domainErrors` lets its data come from exactly one other domain, puts its output
+asynchronous data `d`; it is a `Hdl.Core.Prim` declared with `Hdl.Core.Prim.declSync`, so
+`Hdl.Core.Netlist.domainErrors` lets its data come from exactly one other domain, puts its output
 in `dst`'s domain, and rejects every other crossing (a register sampling another domain,
 a combinational path that mixes domains, a memory written from another domain, ...).
 
 ```
-def d2 : ClockDomain := ClockDomain.named "clk2"
+def d2 : Hdl.Core.ClockDomain := Hdl.Core.ClockDomain.named "clk2"
 -- in the clk2 circuit: `d` (from the clk circuit) two clk2 edges later
-def synced {r : HwTy → Type} [Hw r] (d : r HwTy.bit) : r HwTy.bit :=
-  Cdc.sync2 (Hw.clockOf d2) d
+def synced {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (d : r Hdl.Core.HwTy.bit) : r Hdl.Core.HwTy.bit :=
+  Cdc.sync2 (Hdl.Core.Hw.clockOf d2) d
 ```
 
 The cell has no behavioural model (a model is one total function of its inputs, so a
 two-flop delay can only be written as the identity), and the checked runners refuse a
-multi-domain netlist anyway (`Netlist.domainRefusals`): a two-clock design needs an
-event schedule, which `Netlist.simulate` does not have. `Cdc.verilog` is the Verilog
+multi-domain netlist anyway (`Hdl.Core.Netlist.domainRefusals`): a two-clock design needs an
+event schedule, which `Hdl.Core.Netlist.simulate` does not have. `Cdc.verilog` is the Verilog
 module the emitted instance refers to; append its text to the module's file (the
 `async_reg` attributes keep the two flops together in synthesis).
 -/
 
 /-- The two-flop synchroniser's input: the destination clock and the asynchronous data. -/
-def Cdc.sync2In : HwTy := HwTy.prod HwTy.clock HwTy.bit
-/-- `wiz_sync2`: two flops in the destination clock's domain (`Prim.declSync`). -/
-def Cdc.sync2P : Prim Cdc.sync2In HwTy.bit :=
-  Prim.declSync "wiz_sync2" .nil (.cons "clk" (.cons "d" .nil)) (.cons "q" .nil) .none
+def Cdc.sync2In : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock Hdl.Core.HwTy.bit
+/-- `wiz_sync2`: two flops in the destination clock's domain (`Hdl.Core.Prim.declSync`). -/
+def Cdc.sync2P : Hdl.Core.Prim Cdc.sync2In Hdl.Core.HwTy.bit :=
+  Hdl.Core.Prim.declSync "wiz_sync2" .nil (.cons "clk" (.cons "d" .nil)) (.cons "q" .nil) .none
 /-- `Cdc.sync2 dst d`: `d` (a signal of another clock domain) through two flops clocked by
 `dst`. The result is in `dst`'s domain, two `dst` edges later. -/
-def Cdc.sync2 {r : HwTy → Type} [Hw r] (dst : r HwTy.clock) (d : r HwTy.bit) : r HwTy.bit :=
-  Hw.prim Cdc.sync2P (Hw.pair dst d)
-/-- A top-level `Multi` wire through `Cdc.sync2` into domain `dst`: the destination part's
+def Cdc.sync2 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (dst : r Hdl.Core.HwTy.clock) (d : r Hdl.Core.HwTy.bit) : r Hdl.Core.HwTy.bit :=
+  Hdl.Core.Hw.prim Cdc.sync2P (Hdl.Core.Hw.pair dst d)
+/-- A top-level `Hdl.Core.Multi` wire through `Cdc.sync2` into domain `dst`: the destination part's
 input `dstName` is the synchronised source `src` (two flops in `dst`). -/
-def Cdc.wire (dst : ClockDomain) (src dstName : String) : MultiWire :=
-  MultiWire.through (Prim.erase Cdc.sync2P) (.cons dst.name (.cons src .nil)) (.cons dstName .nil)
+def Cdc.wire (dst : Hdl.Core.ClockDomain) (src dstName : String) : Hdl.Core.MultiWire :=
+  Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase Cdc.sync2P) (.cons dst.name (.cons src .nil)) (.cons dstName .nil)
 /-- The Verilog module `wiz_sync2` that `Cdc.sync2P`'s instances refer to. -/
 def Cdc.verilog : String :=
   "module wiz_sync2(input clk, input d, output q);\n"

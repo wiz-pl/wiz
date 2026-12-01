@@ -36,9 +36,9 @@ There is one interface, four-wire SPI: neither the SSD1306 nor the SSD1331 sourc
 the OLED project has a parallel (8080/6800) path, so none is parameterised here. A
 board with a parallel panel can drive `Display.Ssd.bytes` / the command lists itself.
 
-Simulation: every part is a `Circuit` over bundles, polymorphic in the representation
+Simulation: every part is a `Hdl.Core.Circuit` over bundles, polymorphic in the representation
 like the rest of the HDL, so the same definitions simulate at values, run as netlists
-(`Netlist.simulate`, `Hdl.Sim`) and synthesise. The example `examples/hdl-display.wiz`
+(`Hdl.Core.Netlist.simulate`, `Hdl.Sim`) and synthesise. The example `examples/hdl-display.wiz`
 decodes the emitted pins back into command/data bytes and checks that the sequence, its
 D/C levels, the address window and the pixel helpers are the datasheet's.
 
@@ -48,12 +48,12 @@ delays), both of which are board-specific; the SSD1331's gentle power ramp; scro
 commands.
 -/
 
-def Display.B5 : HwTy := HwTy.bits 5
-def Display.B6 : HwTy := HwTy.bits 6
-def Display.B7 : HwTy := HwTy.bits 7
-def Display.B8 : HwTy := HwTy.bits 8
-def Display.B9 : HwTy := HwTy.bits 9
-def Display.B16 : HwTy := HwTy.bits 16
+def Display.B5 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 5
+def Display.B6 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 6
+def Display.B7 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 7
+def Display.B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def Display.B9 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 9
+def Display.B16 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
 
 /-- A `Nat` from a `Bool` (`Display.flag .true 1 0 = 1`). -/
 def Display.flag (b : Bool) (yes no : Nat) : Nat := match b with
@@ -73,25 +73,25 @@ def Display.ones (bits : Nat) : Nat := Nat.pow 2 bits - 1
 
 /-- RGB 565: red 5 bits, green 6, blue 5 (the SSD1331's 16-bit colour, high byte
 first on the wire). -/
-def Display.rgb565 {r : HwTy → Type} [Hw r] (red : r Display.B5) (green : r Display.B6)
+def Display.rgb565 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (red : r Display.B5) (green : r Display.B6)
     (blue : r Display.B5) : r Display.B16 :=
-  Hw.cat red (Hw.cat green blue)
+  Hdl.Core.Hw.cat red (Hdl.Core.Hw.cat green blue)
 
 /-- The red field of an RGB 565 colour (bits 15 … 11). -/
-def Display.S1331.red {r : HwTy → Type} [Hw r] (c : r Display.B16) : r Display.B5 :=
-  Hw.slice 11 5 c
+def Display.S1331.red {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Display.B16) : r Display.B5 :=
+  Hdl.Core.Hw.slice 11 5 c
 /-- The green field of an RGB 565 colour (bits 10 … 5). -/
-def Display.S1331.green {r : HwTy → Type} [Hw r] (c : r Display.B16) : r Display.B6 :=
-  Hw.slice 5 6 c
+def Display.S1331.green {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Display.B16) : r Display.B6 :=
+  Hdl.Core.Hw.slice 5 6 c
 /-- The blue field of an RGB 565 colour (bits 4 … 0). -/
-def Display.S1331.blue {r : HwTy → Type} [Hw r] (c : r Display.B16) : r Display.B5 :=
-  Hw.slice 0 5 c
+def Display.S1331.blue {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Display.B16) : r Display.B5 :=
+  Hdl.Core.Hw.slice 0 5 c
 /-- The high byte of a colour (sent first). -/
-def Display.S1331.highByte {r : HwTy → Type} [Hw r] (c : r Display.B16) : r Display.B8 :=
-  Hw.slice 8 8 c
+def Display.S1331.highByte {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Display.B16) : r Display.B8 :=
+  Hdl.Core.Hw.slice 8 8 c
 /-- The low byte of a colour. -/
-def Display.S1331.lowByte {r : HwTy → Type} [Hw r] (c : r Display.B16) : r Display.B8 :=
-  Hw.slice 0 8 c
+def Display.S1331.lowByte {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Display.B16) : r Display.B8 :=
+  Hdl.Core.Hw.slice 0 8 c
 
 /-- The SSD1306's page byte for eight pixel bits: the first bit is the top row of the
 page (bit 0 of the byte), the last the bottom row (bit 7). -/
@@ -101,7 +101,7 @@ def Display.Ssd.packPage : List Nat → Nat
 
 /-- The eight pixel bits of a page byte, top row first (the inverse of `packPage`). -/
 def Display.Ssd.unpackPage (b : Nat) : List Nat :=
-  Hdl.map (fun (k : Nat) => Nat.mod (Nat.div b (Nat.pow 2 k)) 2) (Hdl.upto 8 0)
+  Hdl.Core.map (fun (k : Nat) => Nat.mod (Nat.div b (Nat.pow 2 k)) 2) (Hdl.Core.upto 8 0)
 
 /-- Replace element `k` of a list, if it is there. -/
 def Display.setAt : List Nat → Nat → Nat → List Nat
@@ -113,7 +113,7 @@ def Display.setAt : List Nat → Nat → Nat → List Nat
 /-- The pixel at column `x`, row `y` of a 128-wide page-addressed frame (pages of 8
 rows, bit 0 of a byte the top row). -/
 def Display.Ssd.pixel (ram : List Nat) (x y : Nat) : Nat :=
-  Nat.mod (Nat.div (Hdl.nthD 0 ram (Nat.add (Nat.mul (Nat.div y 8) 128) x))
+  Nat.mod (Nat.div (Hdl.Core.nthD 0 ram (Nat.add (Nat.mul (Nat.div y 8) 128) x))
     (Nat.pow 2 (Nat.mod y 8))) 2
 
 /-- The frame with the pixel at column `x`, row `y` set to `v` (0 or 1). -/
@@ -121,7 +121,7 @@ def Display.Ssd.setPixel (ram : List Nat) (x y v : Nat) : List Nat :=
   let i := Nat.add (Nat.mul (Nat.div y 8) 128) x;
   let bit := Nat.mod y 8;
   let mask := Nat.pow 2 bit;
-  let old := Hdl.nthD 0 ram i;
+  let old := Hdl.Core.nthD 0 ram i;
   let keep := Nat.mul (Nat.div old (Nat.mul 2 mask)) (Nat.mul 2 mask);
   let low := Nat.mod old mask;
   Display.setAt ram i (Nat.add keep (Nat.add (Nat.mul (Nat.mod v 2) mask) low))
@@ -394,10 +394,10 @@ def Display.allEq (v : Nat) : List Nat → Bool
   | .cons x xs => Bool.and (Nat.beq x v) (Display.allEq v xs)
 
 def Display.romGo : Nat → List Nat → Display.RomT
-  | .zero, es => Display.RomT.leaf (Hdl.nthD 0 es 0)
+  | .zero, es => Display.RomT.leaf (Hdl.Core.nthD 0 es 0)
   | .succ k, es =>
-    match Display.allEq (Hdl.nthD 0 es 0) (List.take (Nat.pow 2 (Nat.succ k)) es) with
-    | .true => Display.RomT.leaf (Hdl.nthD 0 es 0)
+    match Display.allEq (Hdl.Core.nthD 0 es 0) (List.take (Nat.pow 2 (Nat.succ k)) es) with
+    | .true => Display.RomT.leaf (Hdl.Core.nthD 0 es 0)
     | .false => Display.RomT.node k
         (Display.romGo k (List.drop (Nat.pow 2 k) es))
         (Display.romGo k (List.take (Nat.pow 2 k) es))
@@ -406,10 +406,10 @@ def Display.romGo : Nat → List Nat → Display.RomT
 def Display.romBuild (k : Nat) (es : List Nat) : Display.RomT :=
   Display.romGo k (List.append es (Display.rep (Nat.pow 2 k) 0 .nil))
 
-def Display.romAt {r : HwTy → Type} [Hw r] (w : Nat) {ω n : Nat}
-    (a : r (HwTy.bits n)) : Display.RomT → r (HwTy.bits w)
-  | .leaf v => Hw.lit w v
-  | .node k hi lo => Hw.mux (Hw.slice k 1 a) (Display.romAt w a hi) (Display.romAt w a lo)
+def Display.romAt {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (w : Nat) {ω n : Nat}
+    (a : r (Hdl.Core.HwTy.bits n)) : Display.RomT → r (Hdl.Core.HwTy.bits w)
+  | .leaf v => Hdl.Core.Hw.lit w v
+  | .node k hi lo => Hdl.Core.Hw.mux (Hdl.Core.Hw.slice k 1 a) (Display.romAt w a hi) (Display.romAt w a lo)
 
 /-- The 9-bit entries of a byte stream. -/
 def Display.entries : List Display.Byte → List Nat
@@ -428,65 +428,65 @@ def Display.romOf (k : Nat) (xs : List Display.Byte) : Display.RomT :=
 -- of them the serialiser is idle again, so bytes can follow back to back. SCLK stays
 -- low when idle.
 
-structure Display.Ser (r : HwTy → Type) where
-  sclk : r HwTy.bit
-  mosi : r HwTy.bit
+structure Display.Ser (r : Hdl.Core.HwTy → Type) where
+  sclk : r Hdl.Core.HwTy.bit
+  mosi : r Hdl.Core.HwTy.bit
   sh : r Display.B7
-  cnt : r (HwTy.bits 4)
-  deriving Bundle
+  cnt : r (Hdl.Core.HwTy.bits 4)
+  deriving Hdl.Core.Bundle
 
-def Display.Ser.init : Display.Ser HwTy.El :=
+def Display.Ser.init : Display.Ser Hdl.Core.HwTy.El :=
   Display.Ser.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 7 0) (BitVec.ofNat 4 0)
 
-def Display.serReady {r : HwTy → Type} [Hw r] (s : Display.Ser r) : r HwTy.bit :=
+def Display.serReady {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Display.Ser r) : r Hdl.Core.HwTy.bit :=
   s.cnt === 0
 
-def Display.serStep {r : HwTy → Type} [Hw r] (s : Display.Ser r) (load : r HwTy.bit)
+def Display.serStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Display.Ser r) (load : r Hdl.Core.HwTy.bit)
     (d : r Display.B8) : r Display.Ser.code :=
   let busy := ~~~ (Display.serReady s);
   let go := Display.serReady s &&& load;
   let fall := busy &&& s.sclk;
   Display.Ser.pack (Display.Ser.mk
     (if go then 0 else if busy then ~~~s.sclk else s.sclk)
-    (if go then Hw.slice 7 1 d else if fall then Hw.slice 6 1 s.sh else s.mosi)
-    (if go then Hw.slice 0 7 d
-      else if fall then Hw.cat (Hw.slice 0 6 s.sh) (Hw.lit 1 0) else s.sh)
+    (if go then Hdl.Core.Hw.slice 7 1 d else if fall then Hdl.Core.Hw.slice 6 1 s.sh else s.mosi)
+    (if go then Hdl.Core.Hw.slice 0 7 d
+      else if fall then Hdl.Core.Hw.cat (Hdl.Core.Hw.slice 0 6 s.sh) (Hdl.Core.Hw.lit 1 0) else s.sh)
     (if go then 15 else if busy then s.cnt - 1 else s.cnt))
 
 /-- The byte writer's input: a byte with its D/C level, taken when the writer is idle
 (`valid`); `data` is ignored unless `valid` is high. -/
-structure Display.WIn (r : HwTy → Type) where
-  valid : r HwTy.bit
-  dc : r HwTy.bit
+structure Display.WIn (r : Hdl.Core.HwTy → Type) where
+  valid : r Hdl.Core.HwTy.bit
+  dc : r Hdl.Core.HwTy.bit
   data : r Display.B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The byte writer's output: the SPI pins, the D/C level of the byte in flight, and a
 one-cycle `done` at its last rising edge. `cs` is low from the cycle the byte is taken
 until the byte is complete. -/
-structure Display.WOut (r : HwTy → Type) where
-  sclk : r HwTy.bit
-  mosi : r HwTy.bit
-  cs : r HwTy.bit
-  dc : r HwTy.bit
-  busy : r HwTy.bit
-  done : r HwTy.bit
-  deriving Bundle
+structure Display.WOut (r : Hdl.Core.HwTy → Type) where
+  sclk : r Hdl.Core.HwTy.bit
+  mosi : r Hdl.Core.HwTy.bit
+  cs : r Hdl.Core.HwTy.bit
+  dc : r Hdl.Core.HwTy.bit
+  busy : r Hdl.Core.HwTy.bit
+  done : r Hdl.Core.HwTy.bit
+  deriving Hdl.Core.Bundle
 
 /-- The writer's state: the serialiser, the D/C level of the byte in flight, and the
 registered `done` (high in the cycle after the last rising edge, so CS can stay low
 through the edge itself). -/
-structure Display.WSt (r : HwTy → Type) where
+structure Display.WSt (r : Hdl.Core.HwTy → Type) where
   ser : Display.Ser r
-  dc : r HwTy.bit
-  done : r HwTy.bit
-  deriving Bundle
+  dc : r Hdl.Core.HwTy.bit
+  done : r Hdl.Core.HwTy.bit
+  deriving Hdl.Core.Bundle
 
-def Display.WSt.init : Display.WSt HwTy.El :=
+def Display.WSt.init : Display.WSt Hdl.Core.HwTy.El :=
   Display.WSt.mk Display.Ser.init (BitVec.ofNat 1 0) (BitVec.ofNat 1 0)
 
-def Display.wStep {r : HwTy → Type} [Hw r] (s : Display.WSt r) (x : Display.WIn r) :
-    r (HwTy.prod Display.WSt.code Display.WOut.code) :=
+def Display.wStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Display.WSt r) (x : Display.WIn r) :
+    r (Hdl.Core.HwTy.prod Display.WSt.code Display.WOut.code) :=
   let ready := Display.serReady s.ser;
   let go := ready &&& x.valid;
   -- the edge that completes the byte drives SCLK high; `fin` is the cycle before it
@@ -496,13 +496,13 @@ def Display.wStep {r : HwTy → Type} [Hw r] (s : Display.WSt r) (x : Display.WI
   let done := if fin then 1 else 0;
   let busy := go ||| ~~~ready ||| s.done;
   let cs := if busy then 0 else 1;
-  Hw.pair (Display.WSt.pack (Display.WSt.mk ser dc done))
+  Hdl.Core.Hw.pair (Display.WSt.pack (Display.WSt.mk ser dc done))
     (Display.WOut.pack (Display.WOut.mk s.ser.sclk s.ser.mosi cs s.dc busy s.done))
 
 /-- A byte writer as a circuit: give it `valid`/`dc`/`data` when `busy` is low; it
 drives `sclk`/`mosi`/`cs`/`dc` and pulses `done`. -/
-def Display.serC : Circuit Display.WIn.code Display.WOut.code :=
-  Circuit.bundled Display.WSt.bundle Display.WIn.bundle Display.WOut.bundle
+def Display.serC : Hdl.Core.Circuit Display.WIn.code Display.WOut.code :=
+  Hdl.Core.Circuit.bundled Display.WSt.bundle Display.WIn.bundle Display.WOut.bundle
     Display.WSt.init (fun s x => Display.wStep s x)
 
 --------------------------------------------------------------------------------
@@ -511,42 +511,42 @@ def Display.serC : Circuit Display.WIn.code Display.WOut.code :=
 def Display.idxW (n : Nat) : Nat := Nat.log2 (n - 1) + 1
 
 /-- The sequence writer's input: a start pulse (taken when idle). -/
-structure Display.QIn (r : HwTy → Type) where
-  start : r HwTy.bit
-  deriving Bundle
+structure Display.QIn (r : Hdl.Core.HwTy → Type) where
+  start : r Hdl.Core.HwTy.bit
+  deriving Hdl.Core.Bundle
 
 /-- The sequence writer's output: the SPI pins, chip select (low for the whole
 sequence), the D/C level of the byte in flight, `busy`, and a one-cycle `done` at the
 end. -/
-structure Display.QOut (r : HwTy → Type) where
-  sclk : r HwTy.bit
-  mosi : r HwTy.bit
-  cs : r HwTy.bit
-  dc : r HwTy.bit
-  busy : r HwTy.bit
-  done : r HwTy.bit
-  deriving Bundle
+structure Display.QOut (r : Hdl.Core.HwTy → Type) where
+  sclk : r Hdl.Core.HwTy.bit
+  mosi : r Hdl.Core.HwTy.bit
+  cs : r Hdl.Core.HwTy.bit
+  dc : r Hdl.Core.HwTy.bit
+  busy : r Hdl.Core.HwTy.bit
+  done : r Hdl.Core.HwTy.bit
+  deriving Hdl.Core.Bundle
 
 /-- The sequence writer's state: the program counter (`pw = Display.idxW n` bits),
 whether a sequence is running, whether the last byte has been loaded, the serialiser,
 the D/C level, and the registered `done`. -/
-structure Display.QSt (pw : Nat) (r : HwTy → Type) where
-  pc : r (HwTy.bits pw)
-  run : r HwTy.bit
-  fin : r HwTy.bit
+structure Display.QSt (pw : Nat) (r : Hdl.Core.HwTy → Type) where
+  pc : r (Hdl.Core.HwTy.bits pw)
+  run : r Hdl.Core.HwTy.bit
+  fin : r Hdl.Core.HwTy.bit
   ser : Display.Ser r
-  dc : r HwTy.bit
-  done : r HwTy.bit
-  deriving Bundle
+  dc : r Hdl.Core.HwTy.bit
+  done : r Hdl.Core.HwTy.bit
+  deriving Hdl.Core.Bundle
 
-def Display.QSt.init (pw : Nat) : Display.QSt pw HwTy.El :=
+def Display.QSt.init (pw : Nat) : Display.QSt pw Hdl.Core.HwTy.El :=
   Display.QSt.mk (BitVec.ofNat pw 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 0)
     Display.Ser.init (BitVec.ofNat 1 0) (BitVec.ofNat 1 0)
 
 /-- One cycle of the sequence writer. -/
-def Display.qStep (pw n : Nat) (rom : Display.RomT) {r : HwTy → Type} [Hw r]
+def Display.qStep (pw n : Nat) (rom : Display.RomT) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (s : Display.QSt pw r) (x : Display.QIn r) :
-    r (HwTy.prod (Display.QSt.code pw) Display.QOut.code) :=
+    r (Hdl.Core.HwTy.prod (Display.QSt.code pw) Display.QOut.code) :=
   let ready := Display.serReady s.ser;
   let go := x.start &&& ~~~s.run &&& ~~~s.fin;
   let active := s.run ||| go;
@@ -554,26 +554,26 @@ def Display.qStep (pw n : Nat) (rom : Display.RomT) {r : HwTy → Type} [Hw r]
   -- a start takes the first entry in the same cycle, so the address is 0 then
   let addr := if go then 0 else s.pc;
   let e := Display.romAt 9 addr rom;
-  let last := addr === Hw.ofNat (n - 1);
+  let last := addr === Hdl.Core.Hw.ofNat (n - 1);
   let complete := s.fin &&& ready;
   let pc := if load then (if last then addr else addr + 1) else if go then 0 else s.pc;
   let run := if go then 1 else if complete then 0 else s.run;
   let fin := if load &&& last then 1 else if complete then 0 else s.fin;
-  let ser := Display.Ser.unpack (Display.serStep s.ser load (Hw.slice 0 8 e));
-  let dc := if load then Hw.slice 8 1 e else s.dc;
+  let ser := Display.Ser.unpack (Display.serStep s.ser load (Hdl.Core.Hw.slice 0 8 e));
+  let dc := if load then Hdl.Core.Hw.slice 8 1 e else s.dc;
   let done := complete;
   -- keep CS low through the cycle of the last rising edge (`complete`), high after it
   let busy := active;
   let cs := if busy then 0 else 1;
-  Hw.pair (Display.QSt.pack pw (Display.QSt.mk pc run fin ser dc done))
+  Hdl.Core.Hw.pair (Display.QSt.pack pw (Display.QSt.mk pc run fin ser dc done))
     (Display.QOut.pack (Display.QOut.mk s.ser.sclk s.ser.mosi cs s.dc busy s.done))
 
 /-- The sequence writer as a circuit for a non-empty byte list: on `start` it emits every
 byte with its D/C level, holding `cs` low, and pulses `done` one cycle after the last
 bit. -/
-def Display.seqC (xs : List Display.Byte) : Circuit Display.QIn.code Display.QOut.code :=
+def Display.seqC (xs : List Display.Byte) : Hdl.Core.Circuit Display.QIn.code Display.QOut.code :=
   let n := List.length xs;
   let pw := Display.idxW n;
   let rom := Display.romOf pw xs;
-  Circuit.bundled (Display.QSt.bundle pw) Display.QIn.bundle Display.QOut.bundle
+  Hdl.Core.Circuit.bundled (Display.QSt.bundle pw) Display.QIn.bundle Display.QOut.bundle
     (Display.QSt.init pw) (fun s x => Display.qStep pw n rom s x)

@@ -3,7 +3,7 @@ import Hdl.Temporal
 /-!
 # Hdl.Formal: SVA-style formal harnesses for emitted Verilog
 
-`import Hdl.Formal` turns a `Circuit` and a list of declared properties into Verilog with
+`import Hdl.Formal` turns a `Hdl.Core.Circuit` and a list of declared properties into Verilog with
 an `` `ifdef FORMAL `` harness: the properties become immediate assertions (`assert`,
 `assume`, `cover`) clocked by the design's clock, with `$past`, `$stable`, `$rose` and
 `$fell`, and `(* anyconst *)` declarations for symbolic constants. The harness is the
@@ -12,13 +12,13 @@ formula it is (over the design's observation trace), and the emitted check is th
 formula on the Verilog signals. A kernel proof is still what `Hdl.Temporal` gives; this
 lets SymbiYosys (`sby`) or `yosys-smtbmc` discharge the same property without one.
 
-The non-formal text is unchanged: `Verilog.emit` does not include the harness, and every
+The non-formal text is unchanged: `Hdl.Core.Verilog.emit` does not include the harness, and every
 line this module adds is inside `` `ifdef FORMAL ``.
 
 ```
 import IO
 import Hdl.Formal
-def c : Circuit Bit Bit := Circuit.delay Bit (BitVec.ofNat 1 0)
+def c : Hdl.Core.Circuit Bit Bit := Hdl.Core.Circuit.delay Bit (BitVec.ofNat 1 0)
 def p : FProp := FProp.mk "delay" (FKind.impliesNext (FTerm.inp "x") (FTerm.outp "y"))
 IO.writeFile "delay.v" (Verilog.emitFormal "delay" c [p])
 IO.writeFile "delay.sby" (Formal.sby "delay.v" "delay" "bmc" 8)
@@ -56,9 +56,9 @@ otherwise an unconstrained value and a spurious failure).
 * Liveness (`TL.eventually`, `TL.leadsTo`, `TL.infOften`, `TL.WF`) is not emitted:
   BMC and k-induction prove safety, not liveness; a liveness proof needs a lasso or a
   ranking argument, and would be a different `.sby` engine.
-* Datapath terms are not type checked against the circuit's `HwTy`: a name that is not
+* Datapath terms are not type checked against the circuit's `Hdl.Core.HwTy`: a name that is not
   a port renders as `?`, which yosys rejects, instead of failing the Wiz program. (A
-  typed term layer over `HwTy.leaves` would fix that.)
+  typed term layer over `Hdl.Core.HwTy.leaves` would fix that.)
 * One harness per module, on the first clock domain; multi-clock assumptions
   (`set_clock_groups`) belong to `Hdl.Xdc`, not to this module.
 -/
@@ -66,7 +66,7 @@ otherwise an unconstrained value and a spurious failure).
 ------------------------------------------------------------------------------------
 -- Terms (the data expressions of a property)
 
-/-- A term over the emitted module's signals: ports by their `HwTy.portNames` name, a
+/-- A term over the emitted module's signals: ports by their `Hdl.Core.HwTy.portNames` name, a
 literal, an `(* anyconst *)` symbolic constant, or an operator. The width of a term is
 Verilog's (it is not tracked here); literals carry theirs. `not`, `and`, `or` and `xor`
 are bitwise; `slice` is a part select of a *reference* (a port or constant), not of an
@@ -192,7 +192,7 @@ def Formal.propsDepth : List FProp → Nat
 /-- Add a symbolic constant to a list unless its name is already there. -/
 def Formal.addConst (c : String × Nat) : List (String × Nat) → List (String × Nat)
   | .nil => .cons c .nil
-  | .cons d ds => match Hdl.strEq c.1 d.1 with
+  | .cons d ds => match Hdl.Core.strEq c.1 d.1 with
     | .true => .cons d ds
     | .false => .cons d (Formal.addConst c ds)
 
@@ -239,57 +239,57 @@ def Formal.propsConsts : List FProp → List (String × Nat) → List (String ×
 /-- Look a constant's Verilog name up. -/
 def Formal.constName (name : String) : List (String × String) → String
   | .nil => "?"
-  | .cons c cs => match Hdl.strEq c.1 name with
+  | .cons c cs => match Hdl.Core.strEq c.1 name with
     | .true => c.2
     | .false => Formal.constName name cs
 
 /-- The Verilog identifiers of the symbolic constants, allocated fresh after the module's
 own names. -/
-def Formal.constIdents : List (String × Nat) → Hdl.Set → List (String × String) × Hdl.Set
+def Formal.constIdents : List (String × Nat) → Hdl.Core.Set → List (String × String) × Hdl.Core.Set
   | .nil, used => (.nil, used)
   | .cons c cs, used =>
-    let ω r := Verilog.fresh used ("f_" <+> c.1);
+    let ω r := Hdl.Core.Verilog.fresh used ("f_" <+> c.1);
     let ω rest := Formal.constIdents cs r.2;
     (.cons (c.1, r.1) rest.1, rest.2)
 
 /-- The port index of a name in a list of ports (`0` if it is not there). -/
-def Formal.portIndex (name : String) : List NetPort → Nat → Nat
+def Formal.portIndex (name : String) : List Hdl.Core.NetPort → Nat → Nat
   | .nil, _ => 0
-  | .cons p ps, k => match Hdl.strEq p.name name with
+  | .cons p ps, k => match Hdl.Core.strEq p.name name with
     | .true => k
     | .false => Formal.portIndex name ps (Nat.succ k)
 
 /-- Whether a name is a port of a list. -/
-def Formal.hasPort (name : String) : List NetPort → Bool
+def Formal.hasPort (name : String) : List Hdl.Core.NetPort → Bool
   | .nil => .false
-  | .cons p ps => match Hdl.strEq p.name name with
+  | .cons p ps => match Hdl.Core.strEq p.name name with
     | .true => .true
     | .false => Formal.hasPort name ps
 
 /-- The Verilog reference for an input port name (`_`-prefixed and `?` if absent). -/
-def Formal.inputRef (n : Netlist) (vn : VNames) (name : String) : String :=
+def Formal.inputRef (n : Hdl.Core.Netlist) (vn : Hdl.Core.VNames) (name : String) : String :=
   match Formal.hasPort name n.inputs with
-  | .true => Hdl.nthD "?" vn.ins (Formal.portIndex name n.inputs 0)
+  | .true => Hdl.Core.nthD "?" vn.ins (Formal.portIndex name n.inputs 0)
   | .false => "?"
 
 /-- The Verilog reference for an output port name. -/
-def Formal.outputRef (n : Netlist) (vn : VNames) (name : String) : String :=
+def Formal.outputRef (n : Hdl.Core.Netlist) (vn : Hdl.Core.VNames) (name : String) : String :=
   match Formal.hasPort name n.outputs with
-  | .true => Hdl.nthD "?" vn.outs (Formal.portIndex name n.outputs 0)
+  | .true => Hdl.Core.nthD "?" vn.outs (Formal.portIndex name n.outputs 0)
   | .false => "?"
 
 /-- What rendering a term needs: the netlist, its port identifiers and the symbolic
 constant names. -/
 structure Formal.Fcx where
-  n : Netlist
-  vn : VNames
+  n : Hdl.Core.Netlist
+  vn : Hdl.Core.VNames
   consts : List (String × String)
 
 /-- The Verilog text of a term. -/
 def Formal.termText (cx : Formal.Fcx) : FTerm → String
   | .inp name => Formal.inputRef cx.n cx.vn name
   | .outp name => Formal.outputRef cx.n cx.vn name
-  | .lit w v => Verilog.lit w v
+  | .lit w v => Hdl.Core.Verilog.lit w v
   | .anyc name _ => Formal.constName name cx.consts
   | .not a => "~(" <+> Formal.termText cx a <+> ")"
   | .and a b => "(" <+> Formal.termText cx a <+> " & " <+> Formal.termText cx b <+> ")"
@@ -307,13 +307,13 @@ def Formal.termText (cx : Formal.Fcx) : FTerm → String
   | .mux c a b =>
     "(" <+> Formal.termText cx c <+> " ? " <+> Formal.termText cx a <+> " : " <+> Formal.termText cx b <+> ")"
   | .slice a lo w =>
-    Formal.termText cx a <+> "[" <+> Hdl.show (lo + w - 1) <+> ":" <+> Hdl.show lo <+> "]"
-  | .past n a => "$past(" <+> Formal.termText cx a <+> ", " <+> Hdl.show n <+> ")"
+    Formal.termText cx a <+> "[" <+> Hdl.Core.show (lo + w - 1) <+> ":" <+> Hdl.Core.show lo <+> "]"
+  | .past n a => "$past(" <+> Formal.termText cx a <+> ", " <+> Hdl.Core.show n <+> ")"
   | .stable n a => match n with
     | .succ .zero => "$stable(" <+> Formal.termText cx a <+> ")"
     | .zero => "1'd1"
     | _ =>
-      "(" <+> Formal.termText cx a <+> " == $past(" <+> Formal.termText cx a <+> ", " <+> Hdl.show n <+> "))"
+      "(" <+> Formal.termText cx a <+> " == $past(" <+> Formal.termText cx a <+> ", " <+> Hdl.Core.show n <+> "))"
   | .rose a => "$rose(" <+> Formal.termText cx a <+> ")"
   | .fell a => "$fell(" <+> Formal.termText cx a <+> ")"
 
@@ -326,7 +326,7 @@ exists (`depth` cycles). With no history, the statement runs unconditionally. -/
 def Formal.gate (cyc : String) (depth : Nat) (body : String) : String := match depth with
   | .zero => body
   | .succ _ =>
-    "if (" <+> cyc <+> " >= " <+> Verilog.lit (Formal.cycleWidth depth) depth <+> ") " <+> body
+    "if (" <+> cyc <+> " >= " <+> Hdl.Core.Verilog.lit (Formal.cycleWidth depth) depth <+> ") " <+> body
 
 /-- `assert (body);`, gated by `depth`. -/
 def Formal.assertAt (cyc : String) (depth : Nat) (body : String) : String :=
@@ -363,7 +363,7 @@ def Formal.kindWord : FKind → String
   | .always _ => "always"
   | .implies _ _ => "implies"
   | .impliesNext _ _ => "impliesNext"
-  | .nexts n _ => "nexts " <+> Hdl.show n
+  | .nexts n _ => "nexts " <+> Hdl.Core.show n
   | .cover _ => "cover"
   | .assumeAlways _ => "assumeAlways"
   | .assumeInitial _ => "assumeInitial"
@@ -387,7 +387,7 @@ def Formal.propsText (cx : Formal.Fcx) (cyc : String) (clk : String) (off : Nat)
 def Formal.constDecls (nms : List (String × String)) (cs : List (String × Nat)) : String :=
   match nms, cs with
   | .cons nm nms', .cons c cs' =>
-    "  (* anyconst *) reg " <+> Verilog.range c.2 <+> nm.2 <+> ";\n" <+> Formal.constDecls nms' cs'
+    "  (* anyconst *) reg " <+> Hdl.Core.Verilog.range c.2 <+> nm.2 <+> ";\n" <+> Formal.constDecls nms' cs'
   | _, _ => ""
 
 /-- The cycle counter: `f_cycle` counts clock edges up to `max` and then holds, so a
@@ -397,39 +397,39 @@ def Formal.cycleDecl (cyc clk : String) (max : Nat) : String :=
   | .zero => ""
   | .succ _ =>
     let ω w := Formal.cycleWidth max;
-    "  reg " <+> Verilog.range w <+> cyc <+> " = " <+> Verilog.lit w 0 <+> ";\n" <+> "  always @(posedge " <+> clk <+> ") if (" <+> cyc <+> " != " <+> Verilog.lit w max <+> ") " <+> cyc <+> " <= " <+> cyc <+> " + " <+> Verilog.lit w 1 <+> ";\n"
+    "  reg " <+> Hdl.Core.Verilog.range w <+> cyc <+> " = " <+> Hdl.Core.Verilog.lit w 0 <+> ";\n" <+> "  always @(posedge " <+> clk <+> ") if (" <+> cyc <+> " != " <+> Hdl.Core.Verilog.lit w max <+> ") " <+> cyc <+> " <= " <+> cyc <+> " + " <+> Hdl.Core.Verilog.lit w 1 <+> ";\n"
 
 /-- The width of a port name, or `0`. -/
-def Formal.portWidth (name : String) : List NetPort → Nat
+def Formal.portWidth (name : String) : List Hdl.Core.NetPort → Nat
   | .nil => 0
-  | .cons p ps => match Hdl.strEq p.name name with
+  | .cons p ps => match Hdl.Core.strEq p.name name with
     | .true => p.width
     | .false => Formal.portWidth name ps
 
 /-- The names already used by the emitted module's wires, ports and registers. The
-harness's own names are fresh against them as well as against `VNames.used` (which covers
-only ports, registers and memories; `Verilog.ctx` also names the wires). -/
-def Formal.refNames (cx : VCtx) : Nat → Hdl.Set → Hdl.Set
+harness's own names are fresh against them as well as against `Hdl.Core.VNames.used` (which covers
+only ports, registers and memories; `Hdl.Core.Verilog.ctx` also names the wires). -/
+def Formal.refNames (cx : Hdl.Core.VCtx) : Nat → Hdl.Core.Set → Hdl.Core.Set
   | .zero, s => s
   | .succ k, s =>
-    let ω nm := VCtx.ref cx k;
-    Formal.refNames cx k (HTrie.put (Hdl.strKey nm) () s)
+    let ω nm := Hdl.Core.VCtx.ref cx k;
+    Formal.refNames cx k (Hdl.Core.HTrie.put (Hdl.Core.strKey nm) () s)
 
 /-- The reset input's Verilog reference, if the circuit has a one-bit `rst` port. -/
-def Formal.resetRef (n : Netlist) (vn : VNames) : Option String :=
+def Formal.resetRef (n : Hdl.Core.Netlist) (vn : Hdl.Core.VNames) : Option String :=
   match Formal.hasPort "rst" n.inputs, Formal.portWidth "rst" n.inputs with
   | .true, .succ .zero => .some (Formal.inputRef n vn "rst")
   | _, _ => .none
 
 /-- The first clock domain's Verilog net (`clk` when there is none). -/
-def Formal.clockOf (n : Netlist) : String := match n.clocks with
+def Formal.clockOf (n : Hdl.Core.Netlist) : String := match n.clocks with
   | .nil => "clk"
   | .cons d _ => d.name
 
 /-- The harness block: an `` `ifdef FORMAL `` region to put before `endmodule`, with the
 cycle counter, symbolic constants, the reset assumption and one clocked check per
 monitor. -/
-def Formal.block (n : Netlist) (vn : VNames) (vcx : VCtx) (props : List FProp) : String :=
+def Formal.block (n : Hdl.Core.Netlist) (vn : Hdl.Core.VNames) (vcx : Hdl.Core.VCtx) (props : List FProp) : String :=
   let ω reset := Formal.resetRef n vn;
   let ω off := match reset with
     | .some _ => 1
@@ -437,11 +437,11 @@ def Formal.block (n : Netlist) (vn : VNames) (vcx : VCtx) (props : List FProp) :
   let ω depth := Nat.add off (Formal.propsDepth props);
   let ω clk := Formal.clockOf n;
   let ω used := Formal.refNames vcx vcx.names.count vn.used;
-  let ω cycR := Verilog.fresh used "f_cycle";
+  let ω cycR := Hdl.Core.Verilog.fresh used "f_cycle";
   let ω cs := Formal.propsConsts props [];
   let ω ids := Formal.constIdents cs cycR.2;
   let ω cx := Formal.Fcx.mk n vn ids.1;
-  "\n`ifdef FORMAL\n" <+> "  // Hdl.Formal harness: " <+> Hdl.show (List.length props) <+> " monitor(s) on posedge " <+> clk <+> ", history depth " <+> Hdl.show depth <+> ".\n" <+> Formal.cycleDecl cycR.1 clk depth <+> Formal.constDecls ids.1 cs <+> (match reset with
+  "\n`ifdef FORMAL\n" <+> "  // Hdl.Formal harness: " <+> Hdl.Core.show (List.length props) <+> " monitor(s) on posedge " <+> clk <+> ", history depth " <+> Hdl.Core.show depth <+> ".\n" <+> Formal.cycleDecl cycR.1 clk depth <+> Formal.constDecls ids.1 cs <+> (match reset with
     | .some rst =>
       "  // reset is asserted in the first cycle and not again: the environment the\n" <+> "  // properties are stated for (a design that needs a longer reset says so).\n" <+> "  initial assume (" <+> rst <+> ");\n" <+> "  always @(posedge " <+> clk <+> ") if (" <+> cycR.1 <+> " >= 1'd1) assume (~" <+> rst <+> ");\n"
     | .none => "") <+> Formal.propsText cx cycR.1 clk off props <+> "`endif\n"
@@ -450,21 +450,21 @@ def Formal.block (n : Netlist) (vn : VNames) (vcx : VCtx) (props : List FProp) :
 -- Emission
 
 /-- A circuit's Verilog with an `` `ifdef FORMAL `` harness for `props`. The text outside
-the `ifdef` is exactly `Verilog.emit`'s. -/
-def Verilog.emitFormal {ω i o : HwTy} (name : String) (c : Circuit i o) (props : List FProp) : String :=
-  let ω n := Circuit.netlist name c;
-  let ω vn := Verilog.portIdents n;
-  let ω cx := Verilog.ctx n vn;
-  Verilog.moduleText n vn cx <+> Formal.block n vn cx props <+> "endmodule\n"
+the `ifdef` is exactly `Hdl.Core.Verilog.emit`'s. -/
+def Verilog.emitFormal {ω i o : Hdl.Core.HwTy} (name : String) (c : Hdl.Core.Circuit i o) (props : List FProp) : String :=
+  let ω n := Hdl.Core.Circuit.netlist name c;
+  let ω vn := Hdl.Core.Verilog.portIdents n;
+  let ω cx := Hdl.Core.Verilog.ctx n vn;
+  Hdl.Core.Verilog.moduleText n vn cx <+> Formal.block n vn cx props <+> "endmodule\n"
 
 /-- An `` `ifdef FORMAL `` harness for an existing netlist (the emission entry point when
-the netlist was built with `Circuit.netlistS` or `Multi.netlist`). -/
-def Verilog.emitFormalN (n : Netlist) (props : List FProp) : String :=
-  let ω vn := Verilog.portIdents n;
-  let ω cx := Verilog.ctx n vn;
-  Verilog.moduleText n vn cx <+> Formal.block n vn cx props <+> "endmodule\n"
+the netlist was built with `Hdl.Core.Circuit.netlistS` or `Hdl.Core.Multi.netlist`). -/
+def Verilog.emitFormalN (n : Hdl.Core.Netlist) (props : List FProp) : String :=
+  let ω vn := Hdl.Core.Verilog.portIdents n;
+  let ω cx := Hdl.Core.Verilog.ctx n vn;
+  Hdl.Core.Verilog.moduleText n vn cx <+> Formal.block n vn cx props <+> "endmodule\n"
 
 /-- A SymbiYosys job file for an emitted harness: `mode` is `bmc` or `prove`, `depth`
 its bound (or induction depth). Run `sby -f <name>.sby`. -/
 def Formal.sby (file top mode : String) (depth : Nat) : String :=
-  "[options]\n" <+> "mode " <+> mode <+> "\n" <+> "depth " <+> Hdl.show depth <+> "\n" <+> "\n[engines]\n" <+> "smtbmc\n" <+> "\n[script]\n" <+> "read -formal " <+> file <+> "\n" <+> "prep -top " <+> Verilog.ident top <+> "\n" <+> "\n[files]\n" <+> file <+> "\n"
+  "[options]\n" <+> "mode " <+> mode <+> "\n" <+> "depth " <+> Hdl.Core.show depth <+> "\n" <+> "\n[engines]\n" <+> "smtbmc\n" <+> "\n[script]\n" <+> "read -formal " <+> file <+> "\n" <+> "prep -top " <+> Hdl.Core.Verilog.ident top <+> "\n" <+> "\n[files]\n" <+> file <+> "\n"
