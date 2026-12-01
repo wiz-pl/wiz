@@ -2006,6 +2006,14 @@ def selfhostCacheDir : IO System.FilePath := do
     if let some d ← selfhostCacheRef.get then pure (d, "flag")
     else if let some d ← IO.getEnv "WIZ_SELFHOST_CACHE" then pure (System.FilePath.mk d, "env")
     else pure ("/tmp", "default")
+  -- The directory names the compiler *and* the cache entries, and the runner starts the
+  -- compiler in a fresh temp cwd (`selfhostCheckFile`/`selfhostOutput` pass `exe.toString`):
+  -- a relative `--selfhost-cache`/`WIZ_SELFHOST_CACHE` would be resolved against that cwd,
+  -- so the binary "exists" and `timeout` still reports `127 ... No such file or directory`.
+  -- Resolve it once, here, so every path derived from it is absolute.
+  let dir ← if dir.isAbsolute then pure dir else do
+    let cwd ← IO.currentDir
+    pure (cwd / dir)
   unless ← selfhostCacheReportedRef.get do
     selfhostCacheReportedRef.set true
     IO.eprintln s!"selfhost-cache source={source} dir={dir} pid={(← IO.Process.getPID)}"

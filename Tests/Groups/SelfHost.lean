@@ -5172,6 +5172,15 @@ def selfHostHostGroup : Group where
         unless passed.isEmpty do
           throw (IO.userError s!"{passed.size} of {selfHostGroup.cases.length} =selfhost cases pass with a stub compiler/checker that echoes its input; they do not test the pipeline:\n{"\n".intercalate passed.toList}\n{log}")
         note s!"all {selfHostGroup.cases.length} =selfhost cases failed with the echo stub" },
+    { name := "a relative --selfhost-cache is resolved to an absolute path", run := fun _ => do
+        -- the runner starts the compiler in a fresh temp cwd and passes `exe.toString`, so a
+        -- relative cache directory would make every case die with 127 although the binary
+        -- exists (three jobs were lost to that across two lanes)
+        let saved ← selfhostCacheRef.get
+        selfhostCacheRef.set (some "relative-cache-dir")
+        let d ← selfhostCacheDir
+        selfhostCacheRef.set saved
+        check d.isAbsolute s!"the cache directory must be absolute, got {d}" },
     { name := "the generated selfhost tables are current (regenerate with `lake build genSelfhostTables`)", run := fun _ => do
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
