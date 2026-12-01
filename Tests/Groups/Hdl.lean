@@ -135,10 +135,10 @@ def hdlPrimCheck : IO Unit := do
       unless (v.splitOn frag).length > 1 do throw (IO.userError s!"missing from the Verilog: {frag}\n{v}")
     if (v.splitOn "assign dq").length > 1 then throw (IO.userError s!"a pad is assigned:\n{v}")
     checkEq (repr (["[\"OSERDESE2 (node 14) has no behavioural model\", \"ODDR (node 21) has no behavioural model\"]",
-      ".error \"simulation refused: OSERDESE2 (node 14) has no behavioural model; ODDR (node 21) has no behavioural model\"",
+      "Except.error \"simulation refused: OSERDESE2 (node 14) has no behavioural model; ODDR (node 21) has no behavioural model\"",
       "[]",
       "\"module blink(input clk, input [0:0] x, output [0:0] led, inout [0:0] pin, output [0:0] seen);\\n  reg [0:0] r; initial r = 1'd0;\\n  wire [0:0] n2 = ~x;\\n  wire [0:0] n4;\\n  wire [0:0] n6 = ~r;\\n  IOBUF u3 (.I(r), .T(n2), .O(n4), .IO(pin));\\n  OBUF u7 (.I(r), .O(led));\\n  always @(posedge clk) r <= n6;\\n  assign seen = n4;\\nendmodule\\n\"",
-      ".ok (.cons (.mk 0 (), .mk 0 (), .mk 0 ()) (.cons (.mk 1 (), .mk 1 (), .mk 0 ()) (.cons (.mk 0 (), .mk 0 (), .mk 0 ()) (.cons (.mk 1 (), .mk 1 (), .mk 1 ()) .nil))))",
+      "Except.ok [(BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 0)), (BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 1))]",
       "[\"ODDR port C wants a clock, not a data signal (node 2)\", \"a clock (input sys4x) is used as data by register r\", \"output y_1 is a data signal but gets a pad (OBUF.O)\"]"] : List String)).pretty
       (repr (texts.drop 1)).pretty
 
@@ -468,7 +468,7 @@ def hdlGroup : Group where
           "[]",
           "\"module counter(input clk, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd0;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk) r <= n3;\\n  assign y = r;\\nendmodule\\n\"",
           "[\"a clk2 signal (wiz_sync2.q) is used by clk logic (register r): no synchroniser\", \"the clock net at node 2 is on clock domain clk2, which the netlist does not declare (clk)\"]",
-          ".error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model\"",
+          "Except.error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 2) has no behavioural model\"",
           "[\"a clk signal (register tx_r) is used by clk2 logic (register rx_r): no synchroniser\"]",
           "[]",
           "\"module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\\n  reg [0:0] tx_r; initial tx_r = 1'd0;\\n  reg [0:0] rx_r; initial rx_r = 1'd0;\\n  wire [0:0] n4;\\n  wiz_sync2 u3 (.clk(clk2), .d(tx_r), .q(n4));\\n  always @(posedge clk) tx_r <= go;\\n  always @(posedge clk2) rx_r <= n4;\\n  assign q = rx_r;\\nendmodule\\n\"",
@@ -480,7 +480,7 @@ def hdlGroup : Group where
           "[\"synchroniser wiz_sync2 (node 5): its data is in its clock's own domain clk2, not another one\"]",
           "[]",
           "\"module cross(input clk, input clk2, input [0:0] go, output [0:0] q);\\n  reg [0:0] tx_r; initial tx_r = 1'd0;\\n  reg [0:0] rx_r; initial rx_r = 1'd0;\\n  wire [0:0] n4;\\n  wire [0:0] n6;\\n  BUFG u3 (.I(clk2), .O(n4));\\n  wiz_sync2 u5 (.clk(n4), .d(tx_r), .q(n6));\\n  always @(posedge clk) tx_r <= go;\\n  always @(posedge clk2) rx_r <= n6;\\n  assign q = rx_r;\\nendmodule\\n\"",
-          ".error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model\""] },
+          "Except.error \"simulation refused: 2 clock domains (clk, clk2): multi-clock simulation needs an event schedule; wiz_sync2 (node 3) has no behavioural model\""] },
     { name := "S1: bundles, composition, reset and enable at random cycles; netlist simulation = values; names, test bench, PCF, VCD", run := fun _ => do
         -- t1–t6: (agreement of the netlist simulations with `Circuit.run`, the netlist size
         -- and the outputs) for the bundled counter, a delay chain, `par`, a feedback loop,
