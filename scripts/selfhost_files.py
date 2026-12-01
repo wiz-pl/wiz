@@ -130,7 +130,14 @@ def source(name: str, lib_root: str = "", wiz_version: str = "bench",
             + "\n".join(parts))
 
 
-_DECL = re.compile(r"(?m)^(?:partial )?(?:inductive |structure )?def ([A-Za-z_][A-Za-z0-9_'.]*)")
+# (`def` alone missed the `inductive TClass` collision of 2026-12-01: the old pattern
+# required `def` after an optional `inductive `/`structure ` prefix, so an `inductive`
+# *declaration* never matched. Every top-level defining form is listed, with the
+# modifiers a declaration may carry.)
+_DECL = re.compile(
+    r"(?m)^(?:partial |private |sealed |local )*"
+    r"(?:inductive|structure|def|abbrev|axiom|opaque) "
+    r"([A-Za-z_][A-Za-z0-9_'.]*)")
 
 
 def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
