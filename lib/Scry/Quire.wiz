@@ -7,7 +7,6 @@ import MVar
 import Scry.QuireStorage
 import Scry.QuireCore
 import Scry.QuireMmap
-import Scry.QuireDurable
 /-!
 # Quire: the page-backed durable store
 
@@ -17,6 +16,10 @@ read pages but the writer never publishes a root it can use, and `StorageCursor.
 walks the in-memory `U64Map` index. Quire is the engine the benchmark needs: a commit is
 `O(1)` pages, an open is a meta pick (no map materialisation, no index rebuild), and a
 query walks index pages and nothing else.
+
+The page constants and the 32-byte `Rec` encoding are shared in `QuireStorage.wiz`; this
+module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which is
+retired under `drafts/storage-engine/retired/` with the drafts that used it.
 
 ## Format (version 2)
 
@@ -64,6 +67,35 @@ The batch keeps each key's *final* node: intermediate states inside a group are 
 published, so they need no index facts and no pages. A rejected transaction is not
 written and does not reject the others (the API is per-transaction; the batch is a
 durability grouping, not a logical unit).
+
+## Multiprocess
+
+The in-process `MVar` only separates threads of one handle. Two processes that open the
+same path have two open file descriptions, and `flock` separates them:
+
+* **open** takes `LOCK_EX` for the meta handshake (create/truncate, the meta pick, the
+  optional root verify, the initial meta) and releases it before returning. It is a
+  handful of page reads, not the life of the handle.
+* **commit** (`putQ`, `putMany`, `tryPutQ`) takes `LOCK_EX` for the commit section only:
+  re-read the meta under the lock (`QRefresh`), validate against that fresh state, write
+  the pages, switch the slot, release. Between the caller's `getQ` and its `putQ` no lock
+  is held and the transaction is pure; a concurrent commit is seen at `putQ` and the
+  per-key/delete rules decide. A transaction that a competitor has superseded is
+  `rejected`, never silently rebased; a transaction on a *different* key commits on the
+  fresh state, so two independent writers cannot publish the same `gen+1` and lose one
+  another's pages. `putMany` holds the lock for the whole batch (one durability point).
+* **read** (`getQ`, and the cursor) holds no lock: pages reachable from a published root
+  are never rewritten, so a snapshot stays valid while a writer appends and switches
+  slots. `openQ`'s share would only be needed if pages were reused.
+* **compaction** is offline and single-writer. `compactQ` takes `LOCK_EX` without
+  waiting and refuses (`compact: another process holds the writer lock`) when a writer is
+  in its section. It rewrites a new file and `rename`s it over the path; a handle in
+  another process that was opened before the rename still commits to the old inode, so
+  such a handle must be reopened (the draft engine's stated limit, unchanged here).
+  A reader keeps its old inode and keeps reading.
+
+`flock` is advisory: a process that writes the file without taking the lock is outside
+the contract.
 
 ## What is still `O(n)`
 
@@ -1166,11 +1198,69 @@ def QVerifyRoots (m : Map) (st : QState) : EIO QState := do
         | .error e => EIO.fail (StoreError.message e)
         | .ok _ => EIO.pure st
 
-/-- Open (creating if needed) a store. An open is a `stat`, an `mmap` and a meta pick:
-the primary map is not materialised and no index is rebuilt. With `verify`, the two root
-pages are checksummed as well. -/
-def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHandle := do
-  fd ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
+-- ## Locking and refreshing the published state
+
+/-- Run `body` holding `fd`'s lock, releasing it on success, rejection and error. The
+lock belongs to the open file description, so two `Fd.open` calls contend even inside one
+process, while copies of one handle share it (the in-process `MVar` is what separates
+threads of one handle). A process that dies inside the section leaves the release to the
+kernel. -/
+def QWithLock {A : Type} (fd : Fd) (mode : LockMode) (body : EIO A) : EIO A := do
+  Fd.lock fd mode;
+  IO.bind body (fun out =>
+    IO.bind (Fd.unlock fd) (fun u =>
+      match u with
+      | .error e => IO.pure (.error e)
+      | .ok _ => IO.pure out))
+
+/-- Run `body` holding `fd`'s exclusive lock when it is free; `busy` when another open
+file description holds it. -/
+def QTryWithLock {A : Type} (fd : Fd) (busy : EIO A) (body : EIO A) : EIO A := do
+  l ← Fd.tryLock fd .exclusive;
+  match l with
+  | .busy => busy
+  | .acquired =>
+    IO.bind body (fun out =>
+      IO.bind (Fd.unlock fd) (fun u =>
+        match u with
+        | .error e => IO.pure (.error e)
+        | .ok _ => IO.pure out))
+
+/-- The state the meta slots name, re-read under the caller's exclusive lock. A handle
+that has not seen another process's commit keeps its mapping and state (the common case,
+and the reason a commit pays no remap). A handle that has must re-map to the published
+file length before it validates and reads the competitor's pages; the meta slots
+themselves are in the first two pages, which every mapping covers. -/
+def QRefresh (fd : Fd) (st : QState) : EIO QState := do
+  match QReadMeta st.map with
+  | .none => EIO.pure st
+  | .some meta =>
+    match UIntN.beq meta.txid st.gen with
+    | .true => EIO.pure st
+    | .false => do
+      size ← Fd.seek fd (.fromEnd 0);
+      m ← Store.mapFile fd size;
+      QStateOf fd m size
+
+/-- The commit section: take the exclusive lock, refresh the published state, run
+`body` on it, release the lock. A lock or refresh failure leaves the handle's state
+unchanged and is reported as an error. -/
+def QCommitSection {A : Type} (st : QState)
+    (body : QState → IO (QState × Except String A)) :
+    IO (QState × Except String A) :=
+  IO.bind (QWithLock st.fd .exclusive (do
+      st' ← QRefresh st.fd st;
+      r ← EIO.lift (body st');
+      EIO.pure r))
+    (fun r => match r with
+      | .error e => IO.pure (st, .error e)
+      | .ok x => IO.pure x)
+
+/-- The open handshake: grow a fresh file to the two meta pages, map it, pick the meta
+(or publish a generation-0 slot for a fresh image), and optionally verify the two roots.
+The caller holds the exclusive lock, so a concurrent open cannot truncate or initialize
+the file under this one. -/
+def QOpenState (fd : Fd) (verify : Bool) : EIO QState := do
   size ← Fd.seek fd (.fromEnd 0);
   size' ← match Nat.lt size (Nat.mul 2 pageSize) with
     | .true => do
@@ -1180,10 +1270,19 @@ def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHand
   m ← Store.mapFile fd size';
   st ← QStateOf fd m size';
   st' ← QInitMeta fd st m;
-  st'' ← match verify with
+  match verify with
     | .true => QVerifyRoots m st'
-    | .false => EIO.pure st';
-  cell ← EIO.lift (MVar.newFull st'');
+    | .false => EIO.pure st'
+
+/-- Open (creating if needed) a store. An open is a `stat`, an `mmap` and a meta pick:
+the primary map is not materialised and no index is rebuilt. With `verify`, the two root
+pages are checksummed as well. The handshake takes the exclusive lock (it may create,
+truncate or publish the initial meta) and releases it before returning; the handle does
+not hold a lock between operations. -/
+def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHandle := do
+  fd ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
+  st ← QWithLock fd .exclusive (QOpenState fd verify);
+  cell ← EIO.lift (MVar.newFull st);
   EIO.pure (QHandle.mk path cell indices)
 
 /-- Open, verifying the meta and the two root pages (the default). -/
@@ -1197,11 +1296,37 @@ def getQ (h : QHandle) : EIO QSnapshot :=
     IO.pure (QSnapshot.mk st.gen st.map st.root st.indexRoot h.indices st.delEpoch
       U64Map.empty))
 
-/-- Commit a transaction. -/
+/-- Commit a transaction: the exclusive lock covers validation against the refreshed
+meta, the page run, the syncs and the slot switch. A competitor's commit is therefore
+either entirely before this section (its pages are in the state this transaction is
+validated against) or entirely after it (this commit is in the state the competitor
+sees). -/
 def putQ (h : QHandle) (tx : QSnapshot) : EIO Outcome :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommit h st tx)
+    IO.bind (QCommitSection st (fun st' => QCommit h st' tx))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
+
+/-- A commit outcome, with success wrapped as `some` (the non-blocking form's result). -/
+def QSomeOutcome (o : Except String Outcome) : Except String (Option Outcome) :=
+  match o with
+  | .ok x => .ok (.some x)
+  | .error e => .error e
+
+/-- Commit one transaction without waiting for the writer lock: `none` when another open
+file description is in its commit section (the caller decides whether to wait or report
+`busy`), `some out` when the section ran. -/
+def tryPutQ (h : QHandle) (tx : QSnapshot) : EIO (Option Outcome) :=
+  MVar.borrow h.state (fun st hole =>
+    IO.bind (QTryWithLock st.fd
+        (EIO.pure ((st, .ok (Option.none : Option Outcome)) :
+          QState × Except String (Option Outcome)))
+        (do
+          st' ← QRefresh st.fd st;
+          r ← EIO.lift (QCommit h st' tx);
+          EIO.pure (r.1, QSomeOutcome r.2)))
+      (fun r => match r with
+        | .error e => MVar.fill h.state hole st (EIO.fail e : EIO (Option Outcome))
+        | .ok (st', out) => MVar.fill h.state hole st' (IO.pure out)))
 
 /-- Commit a batch of independent transactions with **one** durability point: the pages
 of every accepted transaction are one contiguous run, one `fdatasync` makes them durable,
@@ -1217,7 +1342,7 @@ atomic at the page level: all accepted entries appear together at one root, and 
 before the meta leaves the previous root (all or none). -/
 def putMany (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommitBatchWith .true h st txs)
+    IO.bind (QCommitSection st (fun st' => QCommitBatchWith .true h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- Test hook, not an API: write a batch's pages and `dataSync` them, but do not write the
@@ -1225,7 +1350,7 @@ commit record. A reopen must still see the previous root: this is the kill betwe
 batch's pages and its commit record. -/
 def putManyPagesOnly (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommitBatchWith .false h st txs)
+    IO.bind (QCommitSection st (fun st' => QCommitBatchWith .false h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- Close the descriptor. Outstanding snapshots keep their mapping but not the fd. -/
@@ -1251,13 +1376,25 @@ def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : EIO QSt
   Fd.close st.fd;
   EIO.pure st2
 
-/-- Compact the store behind a handle, publishing the new state. -/
+/-- Compact the store behind a handle, publishing the new state. Compaction is offline
+and single-writer: it takes the exclusive lock without waiting and refuses when another
+open file description is in its commit section (rewriting and renaming under a live
+writer would leave that writer committing to an unlinked inode). A handle opened before
+the rename must be reopened. On success the old descriptor (and its lock) is closed by
+`QDoCompact`; on failure the lock is released here and the old state is kept. -/
 def compactQ (h : QHandle) : EIO Unit :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QDoCompact h.path h.indices st)
-      (fun r => MVar.fill h.state hole
-        (match r with | .ok x => x | .error _ => st)
-        (IO.pure (match r with
-          | .ok _ => .ok ()
-          | .error e => .error e))))
+    IO.bind (Fd.tryLock st.fd .exclusive) (fun l =>
+      match l with
+      | .error e => MVar.fill h.state hole st (EIO.fail e)
+      | .ok .busy =>
+        MVar.fill h.state hole st
+          (EIO.fail "compact: another process holds the writer lock")
+      | .ok .acquired =>
+        IO.bind (QDoCompact h.path h.indices st) (fun r =>
+          match r with
+          | .ok st2 => MVar.fill h.state hole st2 (EIO.pure ())
+          | .error e =>
+            IO.bind (Fd.unlock st.fd) (fun _ =>
+              MVar.fill h.state hole st (EIO.fail e)))))
 

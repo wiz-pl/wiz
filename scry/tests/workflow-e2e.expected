@@ -1,6 +1,9 @@
 scan: both files analysed: ok
 scan: C candidate recorded: ok
 scan: C# candidate recorded (frontend reached through the CLI): ok
+scan: the store is findings.quire: ok
+scan: no findings.json is written (it is the export): ok
+scan: the row body carries the record fields: ok
 refine: exit 0: ok
 refine: C candidate is triaged with a derived env plan: ok
 refine: C# candidate's plan is stdin (Console.ReadLine): ok
@@ -32,3 +35,10 @@ verify: candidate.stage is verified: ok
 bundle: candidate.stage is verified: ok
 bundle: evidence has a poc item with the marker observed: ok
 csharp-repro: skip (needs the .NET SDK; scan/refine asserted above)
+exported 2 finding(s) to export.json
+export: exit 0: ok
+export: every record round-trips (id, state, history): ok
+migrated 2 finding(s) from export.json to migrated.quire (one batch commit)
+migrate: exit 0: ok
+migrate: one batch reproduces the store: ok
+migrate: a non-empty target is refused: ok

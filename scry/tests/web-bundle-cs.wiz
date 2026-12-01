@@ -1,5 +1,4 @@
 -- test: run timeout 900
-import Scry.NativeLink
 import Sys
 import Json
 import Text
@@ -168,6 +167,18 @@ def column (r : Json) (k : String) : String :=
   | .cons t _ => t
   | .nil => ""
 
+/-- A numeric column (`depth`, `order`), `999999` when absent. -/
+def numCol (r : Json) (k : String) : Nat :=
+  match String.parseNat (column r k) with
+  | .some n => n
+  | .none => 999999
+
+/-- The `depth` column of the row whose `node` is `id` (`999999` when absent). -/
+def depthOf (rows : List Json) (id : String) : Nat :=
+  match List.find (fun r => String.eq (jStr r ["node"]) id) rows with
+  | .some r => numCol r "depth"
+  | .none => 999999
+
 def isKind (k : String) (r : Json) : Bool := String.eq (jStr r ["kind"]) k
 
 /-- A file's own `data/f/<id>.json`. -/
@@ -229,12 +240,24 @@ def findingsAgree (summary : List Json) (f : Json) : EIO Bool := do
   let inMine := fun h => List.any (fun g => String.eq (jStr g ["id"]) (jStr h ["id"])) mine;
   EIO.pure (Bool.and (List.all inOwn mine) (List.all inMine own))
 
-/-- The `start..stop` slice of `s` in UTF-16 units' *character* arithmetic: the fixtures'
-spans here are ASCII beyond the sink, so `String.drop`/`String.take` count the same units.
-Used to compare a finding's span with text the source actually has, not only with two
-integers. -/
+/-- The UTF-16 units `start..stop` of `s` (the bundle's span space). `String.drop`/
+`String.take` count characters, so a file with an astral character would slice three
+code points short here — the exact error this check is meant to catch. -/
+partial def sliceUnitsGo (start stop i : Nat) : List Char → String
+  | .nil => ""
+  | .cons c rest =>
+    let w := match Nat.lt 0xFFFF (Char.code c) with
+      | .true => 2
+      | .false => 1
+    let here := match Nat.le start i with
+      | .true => match Nat.le (Nat.add i w) stop with
+        | .true => String.mk [c]
+        | .false => ""
+      | .false => ""
+    String.append here (sliceUnitsGo start stop (Nat.add i w) rest)
+
 def sliceStr (s : String) (start stop : Nat) : String :=
-  String.take (Nat.sub stop start) (String.drop start s)
+  sliceUnitsGo start stop 0 (String.chars s)
 
 /-- `findingsAgree` partially applied to the summary, so it can be passed to `mapME`. -/
 def findingsAgreeOf (summary : List Json) (f : Json) : EIO Bool :=
@@ -385,6 +408,15 @@ def main : IO Unit := EIO.toIO (do
         | .true => .true
         | .false => List.any (fun y => String.eq (jStr y ["node"])
             (column x "parent")) astRows) astRows);
+    -- The depth column must agree with the parent edges: a row's depth is its parent's
+    -- plus one (the root is 0). This is what makes the reader's outline indentation
+    -- meaningful; the tree walk that fills `places` carries the parent's place in a
+    -- reversed accumulator, and indexing it from the front gave every node a wrong depth.
+    check "cs bundle: every ast row's depth is its parent's plus one"
+      (List.all (fun x => match String.eq (column x "parent") "" with
+        | .true => Nat.beq (numCol x "depth") 0
+        | .false => Nat.beq (numCol x "depth")
+            (Nat.succ (depthOf astRows (column x "parent")))) astRows);
     check "cs bundle: every ast span fits its file"
       (let len := units (jStr sh ["source"]);
        List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
@@ -442,10 +474,14 @@ def main : IO Unit := EIO.toIO (do
           (List.all (fun x => Bool.and (Nat.le (jNat x ["span", "start"])
             (jNat x ["span", "stop"])) (Nat.le (jNat x ["span", "stop"]) len)) unAst));
       let root := List.filter (fun x => String.eq (column x "parent") "") unAst;
-      check "cs bundle: Unicode.cs's ast root spans the whole file, in units"
+      -- The parse's root ends at the last token, not at the file's trailing newline, so
+      -- it is `units` or `units - 1`. Any other value is the char (1334) or byte (1364)
+      -- skew this case exists to catch.
+      check "cs bundle: Unicode.cs's ast root is the whole code, in units"
         (match root with
           | .cons r _ => Bool.and (Nat.beq (jNat r ["span", "start"]) 0)
-              (Nat.beq (jNat r ["span", "stop"]) len)
+              (Bool.and (Nat.le (Nat.sub len 1) (jNat r ["span", "stop"]))
+                (Nat.le (jNat r ["span", "stop"]) len))
           | .nil => .false);
       check "cs bundle: Unicode.cs's ast titles keep their non-ASCII text"
         (List.any (fun x => String.contains (column x "title") "→") unAst);
@@ -490,11 +526,10 @@ def main : IO Unit := EIO.toIO (do
     match capDir with
     | .true => EIO.pure ()
     | .false => FS.createDir "build/cs-cap";
-    -- The seed is about 9 CST nodes a line (measured: 211 nodes for its 24 lines), so
-    -- `cap * 3 / 20` copies is a tree about 1.5x the cap - enough for the last copies to fall
-    -- to the cap, without writing 16x the cap by accident (2,000 nodes and the seed's 211:
-    -- `cap / 4 + 8` writes 37k rows per file and makes this case the test's slowest).
-    let copies := Nat.add (Nat.div (Nat.mul cap 3) 20) 8;
+    -- The seed is ~211 CST nodes for its 24 lines, so 3/2 x the cap needs ~15 copies.
+    -- The old `cap*3/20` was 308 *copies* (about 65,000 nodes, 30x the cap), which made
+    -- this case outlive its 900 s timeout instead of exercising the cap.
+    let copies := Nat.add (Nat.div (Nat.mul cap 3) (Nat.mul 2 211)) 2;
     copyPadded "tests/fixtures/report-cs/cap/Overflow.cs" "build/cs-cap/Overflow.cs" copies;
     rc ← run ["cs", "build/cs-cap", "--bundle", "build/web-bundle-cs-cap",
       "--assets", "../web"];

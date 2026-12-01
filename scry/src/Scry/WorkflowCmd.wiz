@@ -4,6 +4,8 @@ import Text
 import Scry.Workflow
 import Scry.Repro
 import Scry.TaintCmd
+import Scry.Quire
+import Scry.QuireStorage
 /-!
 # Scry.WorkflowCmd: `scry findings` (explore -> triage -> repro -> verify)
 
@@ -20,6 +22,8 @@ scry findings repro ID [--db FILE] [--artifacts DIR] [--cc CMD]
                        [--input FILE] [--harness FILE] [--env K=V]...
                        [--timeout SECS] [--json]
 scry findings verify ID [--db FILE] [--json]
+scry findings migrate [--from FILE] [--db FILE]
+scry findings export --format=findings-json [--db FILE] [--out FILE]
 ```
 
 `scan` is exploration: it calls `Scry.analyzeFile` (the same pipeline as `scry taint`;
@@ -29,7 +33,15 @@ available, and stores the command/output as dynamic evidence. `verify` re-runs t
 analysis and the stored repro; it reports that a finding is **not reported by this run**,
 never that it is absent from the program.
 
-Defaults: `scry-workflow/findings.json` and the artifact directory `scry-workflow/`.
+The store is a Quire index (`scry-workflow/findings.quire` by default) whose rows are
+the finding id, the rule and file hashes and the triage state; each row's body (the
+finding JSON, history, timestamps, candidate and evidence paths) is
+`scry-workflow/<id>/finding.json`. `--db DIR/findings.json` selects the legacy JSON store
+and is also the export format: `scry findings export --format=findings-json` renders the
+Quire store back to `scry-workflow-store/1`. A Quire store keeps its bodies in the store's
+directory (the artifact directory is the same directory), so `--artifacts` is checked
+rather than silently separated. On first use of an absent Quire store, an existing
+sibling `findings.json` is imported once (one batch commit, bodies written first).
 -/
 
 def Scry.wfSay (s : String) : EIO Unit := EIO.lift (IO.println s)
@@ -42,8 +54,11 @@ partial def Scry.wfSayLines : List String → EIO Unit
 
 def Scry.wfEcho (s : String) : IO Unit := IO.println s
 
-def Scry.wfDefaultDb : String := "scry-workflow/findings.json"
+/-- The default store: the Quire index. `--db *.json` selects the legacy JSON store,
+which is also the export format. -/
+def Scry.wfDefaultDb : String := "scry-workflow/findings.quire"
 def Scry.wfDefaultArtifacts : String := "scry-workflow"
+def Scry.wfDefaultJsonDb : String := "scry-workflow/findings.json"
 
 def Scry.wfNow : IO Nat := IO.bind Clock.wall (fun d => IO.pure d.ns)
 
@@ -74,6 +89,18 @@ def Scry.wfStorePath (db : Option String) : String :=
 def Scry.wfArtifactsPath (a : Option String) : String :=
   match a with | .some p => p | .none => Scry.wfDefaultArtifacts
 
+/-- The parent directory of a path (`""` for a bare name). -/
+def Scry.wfParentDir (path : String) : String :=
+  match List.reverse (String.splitOn path "/") with
+  | .nil => ""
+  | .cons _ rest => String.intercalate "/" (List.reverse rest)
+
+def Scry.wfEnsureParent (path : String) : EIO Unit := do
+  let parent := Scry.wfParentDir path;
+  match String.eq parent "" with
+  | .true => EIO.pure ()
+  | .false => Scry.wfEnsureDir parent
+
 def Scry.wfLoadStore (path : String) : EIO Scry.WfStore := do
   ok ← EIO.lift (FS.exists path);
   match ok with
@@ -85,14 +112,17 @@ def Scry.wfLoadStore (path : String) : EIO Scry.WfStore := do
     | .error e => EIO.fail e
 
 def Scry.wfSaveStore (path : String) (st : Scry.WfStore) : EIO Unit := do
-  let parent := match List.reverse (String.splitOn path "/") with
-    | .nil => ""
-    | .cons _ rest => String.intercalate "/" (List.reverse rest);
-  match String.eq parent "" with
-  | .true => EIO.pure ()
-  | .false => do
-    step ← Scry.wfEnsureDir parent;
-    FS.writeFile path (Scry.wfStoreText st)
+  step ← Scry.wfEnsureParent path;
+  FS.writeFile path (Scry.wfStoreText st)
+
+/-- The last path segment (for a message that must not carry a temp path). -/
+def Scry.wfBaseName (path : String) : String :=
+  match List.reverse (String.splitOn path "/") with
+  | .nil => path
+  | .cons x _ => x
+
+/-- Whether `--db` names the legacy JSON store. Everything else is a Quire store. -/
+def Scry.wfJsonDb (path : String) : Bool := String.endsWith path ".json"
 
 def Scry.wfArtifactDir (artifacts id : String) : String := Path.join artifacts id
 
@@ -319,6 +349,16 @@ def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : EIO Json := do
     , ("cweTier", Json.mkStr (Scry.wfCweTier (Json.getStr r.finding "rule")))
     , ("state", Json.mkStr (Scry.WfState.show r.state))
     , ("history", Json.mkArr (List.map Scry.wfHistoryJson r.history))
+    -- The record fields that do not fit the index row: the body is authoritative for
+    -- them, and the index row is authoritative for the state. A Quire load merges the
+    -- two (and repairs a state that a crash left only in the body).
+    , ("source", Json.mkStr r.source)
+    , ("rules", Scry.wfOptStrJson r.rules)
+    , ("allowErrors", Json.mkBool r.allowErrors)
+    , ("artifacts", Json.mkStr r.artifacts)
+    , ("candidateFile", Scry.wfOptStrJson r.candidateRel)
+    , ("firstSeen", Json.ofNat r.firstSeen)
+    , ("lastSeen", Json.ofNat r.lastSeen)
     , ("candidate", match r.candidate with
         | .some c => Scry.wfCandidateJson c
         | .none => Json.mkNull)
@@ -339,10 +379,379 @@ def Scry.wfRootBundle (r : Scry.WfRecord) (env : Json) : EIO Json := do
         , "Hashes are fnv1a64 content/identity hashes, not cryptographic signatures."
         , "A concolic witness slot exists for a future S6a result; this prototype does not run symbolic execution." ]) ])
 
-def Scry.wfWriteBundle (r : Scry.WfRecord) : EIO Unit := do
-  env ← Scry.wfEnvironmentJson;
+/-- Write one record's body with an environment already built. A batch save builds the
+environment once (it runs `uname`/`appPath`), not once per finding. -/
+def Scry.wfWriteBundleWith (r : Scry.WfRecord) (env : Json) : EIO Unit := do
+  step ← Scry.wfEnsureDir r.artifacts;
   bundle ← Scry.wfRootBundle r env;
   Scry.wfWrite (Path.join r.artifacts "finding.json") (String.append (Json.render bundle) "\n")
+
+def Scry.wfWriteBundle (r : Scry.WfRecord) : EIO Unit := do
+  env ← Scry.wfEnvironmentJson;
+  Scry.wfWriteBundleWith r env
+
+-- ## The durable store: a Quire index and `finding.json` bodies
+
+/-- A finding id's 64-bit value. `f_<16 hex>` is already the 64-bit semantic hash, so
+parse it rather than hashing the hash (the prototype's FNV-of-FNV). `none` for a
+malformed id or the store's reserved key 0. -/
+def Scry.wfHexVal (c : Char) : Option Nat :=
+  let n := Char.code c;
+  match Nat.le 48 n, Nat.le n 57 with
+  | .true, .true => .some (Nat.sub n 48)
+  | _, _ => match Nat.le 97 n, Nat.le n 102 with
+    | .true, .true => .some (Nat.add 10 (Nat.sub n 97))
+    | _, _ => match Nat.le 65 n, Nat.le n 70 with
+      | .true, .true => .some (Nat.add 10 (Nat.sub n 65))
+      | _, _ => .none
+
+def Scry.wfHexFold (acc : Option U64) (c : Char) : Option U64 :=
+  match acc with
+  | .none => .none
+  | .some h => match Scry.wfHexVal c with
+    | .none => .none
+    | .some d => .some (UIntN.add (UIntN.mul h (U64.ofNat 16)) (U64.ofNat d))
+
+def Scry.wfIdKey (id : String) : Option U64 :=
+  match String.stripPrefix id "f_" with
+  | .none => .none
+  | .some hex =>
+    match Nat.beq (List.length (String.chars hex)) 16 with
+    | .false => .none
+    | .true => match List.foldl Scry.wfHexFold (.some (U64.ofNat 0))
+        (String.chars hex) with
+      | .none => .none
+      | .some k => match Nat.beq (UIntN.toNat k) 0 with
+        | .true => .none
+        | .false => .some k
+
+def Scry.wqIdOf (k : U64) : String :=
+  String.append "f_" (Scry.hex16 (UIntN.toNat k))
+
+/-- The index row's `label`: the triage state. -/
+def Scry.wqLabel : Scry.WfState → Nat
+  | .new => 0
+  | .triaged => 1
+  | .confirmed => 2
+  | .falsePositive => 3
+  | .fixed => 4
+
+def Scry.wqState : Nat → Option Scry.WfState
+  | 0 => .some .new
+  | 1 => .some .triaged
+  | 2 => .some .confirmed
+  | 3 => .some .falsePositive
+  | 4 => .some .fixed
+  | _ => .none
+
+/-- The row's `kind`: the rule name's low 32 bits. The full rule string is in the body. -/
+def Scry.wqRuleKey (r : Scry.WfRecord) : U32 :=
+  U32.ofNat (Nat.mod (Scry.wfFnv (Json.getStr r.finding "rule")) 4294967296)
+
+/-- The row's `count`: the normalized source path's 64-bit hash, the file index. -/
+def Scry.wqFileKey (r : Scry.WfRecord) : U64 :=
+  U64.ofNat (Scry.wfFnv (Scry.wfNormalizePath r.source))
+
+def Scry.wqNodeOf (r : Scry.WfRecord) : Node :=
+  Node.mk (Scry.wqRuleKey r) (Scry.wqFileKey r) (U32.ofNat (Scry.wqLabel r.state))
+
+/-- `"WQF1"`: the schema sentinel's kind. -/
+def Scry.wqMagic : U32 := U32.ofNat 0x57514631
+/-- The store schema version (the sentinel's `count`), independent of the page format. -/
+def Scry.wqSchema : U64 := U64.ofNat 1
+/-- The sentinel's label, outside the 0–4 state range. -/
+def Scry.wqSentinelLabel : U32 := U32.ofNat 0xFFFFFF00
+/-- The reserved key. `wfIdKey` refuses a real id that hashes to it. -/
+def Scry.wqSentinelId : U64 := U64.ofNat 0
+def Scry.wqSentinel : Node :=
+  Node.mk Scry.wqMagic Scry.wqSchema Scry.wqSentinelLabel
+
+def Scry.wqIsSentinel (n : Node) : Bool :=
+  Bool.and (UIntN.beq n.kind Scry.wqMagic)
+    (Bool.and (UIntN.beq n.label Scry.wqSentinelLabel)
+      (UIntN.beq n.count Scry.wqSchema))
+
+/-- A committed store carries the schema sentinel at the reserved key. -/
+def Scry.wqSentinelOk (s : QSnapshot) : Bool :=
+  match QSnapshot.getNode s Scry.wqSentinelId with
+  | .some n => Scry.wqIsSentinel n
+  | .none => .false
+
+/-- The state index (`label`); `list --state` and future state queries use it. -/
+def Scry.wqStateIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 2) .false
+def Scry.wqIndices : List IndexDef := [Scry.wqStateIndex]
+
+/-- Where a row's body lives: the store's directory is the artifact directory (the
+default layout, and what the migration checks). -/
+def Scry.wqBodyPath (db id : String) : String :=
+  Path.join (Scry.wfParentDir db) (Path.join id "finding.json")
+
+def Scry.wqOptStrField (j : Json) (k : String) : Option String :=
+  match Json.get j k with
+  | .some (.str s) => match String.eq s "" with
+    | .true => .none
+    | .false => .some s
+  | _ => .none
+
+def Scry.wqEvidenceRel (j : Json) (k : String) : Option String :=
+  match Json.getPath j ["evidence", k] with
+  | .some (.str s) => match String.eq s "" with
+    | .true => .none
+    | .false => .some s
+  | _ => .none
+
+def Scry.wqStateEq (a b : Scry.WfState) : Bool :=
+  String.eq (Scry.WfState.show a) (Scry.WfState.show b)
+
+/-- The index row is authoritative for the state; the body for everything else. If a
+crash left the body's history at the old state (the row committed, or the body did
+before the row), append the synthetic entry the design's repair-on-open calls for. -/
+def Scry.wqRepairHistory (r : Scry.WfRecord) : Scry.WfRecord :=
+  match List.reverse r.history with
+  | .nil => r
+  | .cons last _ => match Scry.wqStateEq last.state r.state with
+    | .true => r
+    | .false => { r with history := List.append r.history
+        [Scry.WfHistory.mk r.state 0 "scry" "state set by the index; repaired on open"] }
+
+/-- Rebuild a record from its body and the index row's state. `none` when the body is
+not the bundle schema (a foreign or truncated file is refused, not guessed). -/
+def Scry.wqRecordOfBody (id : String) (state : Scry.WfState) (j : Json)
+    : Option Scry.WfRecord :=
+  match Json.getStr j "schema" with
+  | "scry-workflow-finding/1" =>
+    let lineHash := match Json.getPath j ["fingerprint", "lineHash"] with
+      | .some (.str s) => s
+      | _ => "";
+    let artifacts := Json.getStr j "artifacts";
+    match String.eq artifacts "" with
+    | .true => .none
+    | .false =>
+      let r := Scry.WfRecord.mk id (Json.getStr j "key") lineHash state
+        (List.map Scry.wfHistoryOfJson (Json.getList j "history"))
+        (Json.getStr j "source") (Scry.wqOptStrField j "rules")
+        (match Json.get j "allowErrors" with
+          | .some (.bool b) => b
+          | _ => .false)
+        (match Json.get j "finding" with
+          | .some f => f
+          | _ => Json.mkNull)
+        artifacts
+        (Scry.wqEvidenceRel j "static") (Scry.wqEvidenceRel j "dynamic")
+        (Scry.wqEvidenceRel j "verify")
+        (match Json.get j "candidate" with
+          | .some c => Scry.wfCandidateOfJson c
+          | .none => .none)
+        (Scry.wqOptStrField j "candidateFile")
+        (Scry.wfGetNatD j "firstSeen" 0) (Scry.wfGetNatD j "lastSeen" 0);
+      .some (Scry.wqRepairHistory r)
+  | _ => .none
+
+partial def Scry.wqBodies (db : String) : List Rec → EIO (List Scry.WfRecord)
+  | .nil => EIO.pure .nil
+  | .cons rec rest => do
+    match Scry.wqState (UIntN.toNat rec.node.label) with
+    | .none => EIO.fail (String.append (Scry.wqIdOf rec.id)
+        ": the index row has no triage state")
+    | .some state => do
+      let id := Scry.wqIdOf rec.id;
+      body ← Scry.wfReadJsonOpt (Scry.wqBodyPath db id);
+      match body with
+      | .none => EIO.fail (String.append id
+          (String.append ": missing body " (Scry.wqBodyPath db id)))
+      | .some j => match Scry.wqRecordOfBody id state j with
+        | .none => EIO.fail (String.append id
+            ": the body is not a scry-workflow-finding/1 bundle")
+        | .some r => do
+          tl ← Scry.wqBodies db rest;
+          EIO.pure (List.cons r tl)
+
+/-- A store plus the snapshot it was read from. The snapshot is what a commit's
+per-key versions are read from: a concurrent triage of a key this command read is a
+conflict (the row keeps the triager's state), not a silent overwrite. -/
+structure Scry.WfLoaded where
+  store : Scry.WfStore
+  base : Option QSnapshot
+
+/-- Read the Quire store: the sentinel is checked before any body is read, a fresh
+(never committed) file is empty, and every row must have a body. The snapshot is
+returned so the caller's commit validates against the versions it read. -/
+def Scry.wqLoadWith (path : String) : EIO (Scry.WfStore × Option QSnapshot) := do
+  there ← EIO.lift (FS.exists path);
+  match there with
+  | .false => EIO.pure (Scry.wfEmptyStore, .none)
+  | .true => do
+    h ← openQ path Scry.wqIndices;
+    s ← getQ h;
+    match Nat.beq (UIntN.toNat s.gen) 0 with
+    | .true => do
+      -- A generation-0 file holds no commit (an open may have created it); treat it as
+      -- absent so the first-use import still sees a sibling findings.json.
+      closeQ h;
+      EIO.pure (Scry.wfEmptyStore, .none)
+    | .false => do
+      let recs := QAllRecords s.map s.root;
+      let sentinel := List.find (fun r => UIntN.beq r.id Scry.wqSentinelId) recs;
+      let good := match sentinel with
+        | .some r => Scry.wqIsSentinel r.node
+        | .none => (.false : Bool);
+      match good with
+      | .false => do
+        closeQ h;
+        EIO.fail (String.append path ": not a scry workflow store (sentinel missing)")
+      | .true => do
+        let rows := List.filter (fun r =>
+          Bool.not (UIntN.beq r.id Scry.wqSentinelId)) recs;
+        recs ← Scry.wqBodies path rows;
+        closeQ h;
+        EIO.pure (Scry.WfStore.mk recs, .some s)
+
+def Scry.wqLoad (path : String) : EIO Scry.WfStore := do
+  loaded ← Scry.wqLoadWith path;
+  EIO.pure loaded.1
+
+def Scry.wqTxOf (base : QSnapshot) (r : Scry.WfRecord) : EIO QSnapshot :=
+  match Scry.wfIdKey r.id with
+  | .none => EIO.fail (String.append r.id ": not an f_<16 hex> finding id")
+  | .some k => EIO.pure (QSnapshot.record base k (.some (.set (Scry.wqNodeOf r))))
+
+def Scry.wqCommitted : List Outcome → Nat
+  | .nil => 0
+  | .cons o rest => match o with
+    | .committed _ => Nat.succ (Scry.wqCommitted rest)
+    | .rejected _ => Scry.wqCommitted rest
+
+partial def Scry.wqBodiesWriteEnv (env : Json) : List Scry.WfRecord → EIO Unit
+  | .nil => EIO.pure ()
+  | .cons r rest => do
+    step ← Scry.wfWriteBundleWith r env;
+    Scry.wqBodiesWriteEnv env rest
+
+partial def Scry.wqBodiesWrite (rs : List Scry.WfRecord) : EIO Unit := do
+  env ← Scry.wfEnvironmentJson;
+  Scry.wqBodiesWriteEnv env rs
+
+partial def Scry.wqTxsOf (base : QSnapshot) : List Scry.WfRecord → EIO (List QSnapshot)
+  | .nil => EIO.pure .nil
+  | .cons r rest => do
+    tx ← Scry.wqTxOf base r;
+    txs ← Scry.wqTxsOf base rest;
+    EIO.pure (List.cons tx txs)
+
+def Scry.wqCheckArtifacts (db : String) (r : Scry.WfRecord) : EIO Unit :=
+  let want := Path.join (Scry.wfParentDir db) r.id;
+  match String.eq r.artifacts want with
+  | .true => EIO.pure ()
+  | .false => EIO.fail (String.append r.id
+      (String.append ": a Quire store keeps its bodies next to it; expected artifacts "
+        (String.append want (String.append ", found " r.artifacts))))
+
+partial def Scry.wqCheckAll (db : String) : List Scry.WfRecord → EIO Unit
+  | .nil => EIO.pure ()
+  | .cons r rest => do
+    step ← Scry.wqCheckArtifacts db r;
+    Scry.wqCheckAll db rest
+
+/-- Put a batch, close the handle and report a per-row rejection. -/
+def Scry.wqCommitRows (path : String) (h : QHandle) (txs : List QSnapshot)
+    : EIO Unit := do
+  outs ← putMany h txs;
+  closeQ h;
+  match Nat.beq (Scry.wqCommitted outs) (List.length txs) with
+  | .true => EIO.pure ()
+  | .false => EIO.fail (String.append path
+      (String.append ": "
+        (String.append (Nat.repr (Nat.sub (List.length txs) (Scry.wqCommitted outs)))
+          " finding row(s) were rejected by a concurrent writer")))
+
+/-- Write the bodies, then commit every row plus the sentinel in **one** batch. The
+bodies are written first so an interrupted save is repaired by `wqRepairHistory` on the
+next load (a row is never published before its body). A committed store must carry the
+schema sentinel; only a generation-0 (never committed) file may add it here. -/
+def Scry.wqSave (path : String) (base : Option QSnapshot) (rs : List Scry.WfRecord)
+    : EIO Unit := do
+  stepc ← Scry.wqCheckAll path rs;
+  h ← openQ path Scry.wqIndices;
+  s ← getQ h;
+  stepw ← Scry.wqBodiesWrite rs;
+  let b := match base with | .some x => x | .none => s;
+  txs ← Scry.wqTxsOf b rs;
+  match Scry.wqSentinelOk s with
+  | .true => Scry.wqCommitRows path h txs
+  | .false => match Nat.beq (UIntN.toNat s.gen) 0 with
+    | .true => Scry.wqCommitRows path h (List.append
+        [QSnapshot.record s Scry.wqSentinelId (.some (.set Scry.wqSentinel))] txs)
+    | .false => do
+      closeQ h;
+      EIO.fail (String.append path
+        ": not a scry workflow store (sentinel missing or a different schema)")
+
+def Scry.wfSaveAll (db : String) (loaded : Scry.WfLoaded) (st : Scry.WfStore)
+    : EIO Unit :=
+  match Scry.wfJsonDb db with
+  | .true => Scry.wfSaveStore db st
+  | .false => Scry.wqSave db loaded.base st.findings
+
+def Scry.wfSaveRecord (db : String) (loaded : Scry.WfLoaded) (st : Scry.WfStore)
+    (r : Scry.WfRecord) : EIO Unit :=
+  match Scry.wfJsonDb db with
+  | .true => Scry.wfSaveStore db (Scry.wfUpsert st r)
+  | .false => Scry.wqSave db loaded.base [r]
+
+/-- The JSON export path next to a Quire store. -/
+def Scry.wfExportPath (db : String) : String :=
+  match String.endsWith db ".quire" with
+  | .true => String.append (String.dropEnd 6 db) ".json"
+  | .false => String.append db ".json"
+
+/-- Load either store, keeping the Quire snapshot the records were read from. A save
+builds its transactions from that snapshot, so the per-key versions are the ones this
+command actually read: a concurrent write to a row it rewrites is a rejection, not a
+silent overwrite (a scan reports it and is re-run; a triage keeps the other triager's
+state). A Quire store that does not exist yet imports a sibling `findings.json` once (the
+design's stage-1 first-use migration), so an existing project moves without a separate
+command; `findings migrate` does the same explicitly. -/
+def Scry.wfLoadDb (path : String) : EIO Scry.WfLoaded :=
+  match Scry.wfJsonDb path with
+  | .true => do
+    st ← Scry.wfLoadStore path;
+    EIO.pure (Scry.WfLoaded.mk st .none)
+  | .false => do
+    loaded ← Scry.wqLoadWith path;
+    let st := loaded.1;
+    let base := loaded.2;
+    match base with
+    | .some _ => EIO.pure (Scry.WfLoaded.mk st base)
+    | .none => do
+      let legacy := Scry.wfExportPath path;
+      lthere ← EIO.lift (FS.exists legacy);
+      match lthere with
+      | .false => EIO.pure (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+      | .true => do
+        leg ← Scry.wfLoadStore legacy;
+        match List.length leg.findings with
+        | 0 => EIO.pure (Scry.WfLoaded.mk Scry.wfEmptyStore .none)
+        | n => do
+          step ← Scry.wfSaveAll path (Scry.WfLoaded.mk Scry.wfEmptyStore .none) leg;
+          step2 ← Scry.wfSay (String.append "imported "
+            (String.append (Nat.repr n)
+              (String.append " finding(s) from "
+                (String.append (Scry.wfBaseName legacy) (String.append " into "
+                  (String.append (Scry.wfBaseName path) " (one batch commit)"))))));
+          again ← Scry.wqLoadWith path;
+          EIO.pure (Scry.WfLoaded.mk again.1 again.2)
+
+/-- A Quire store's artifact directory is its own directory (the body path convention);
+refuse a scan that would put the bodies somewhere the index cannot find them. The JSON
+store has no such constraint. -/
+def Scry.wfCheckArtifactsDir (db art : String) : EIO Unit :=
+  match Scry.wfJsonDb db with
+  | .true => EIO.pure ()
+  | .false => match String.eq art (Scry.wfParentDir db) with
+    | .true => EIO.pure ()
+    | .false => EIO.fail (String.append
+        "a Quire store keeps its finding bodies next to it: --artifacts must be "
+        (String.append (Scry.wfParentDir db) (String.append ", not " art)))
 
 -- ## `scan`
 
@@ -491,12 +900,15 @@ def Scry.scanCmd (args : List String) : EIO Nat :=
     | _ => do
       now ← EIO.lift Scry.wfNow;
       let db := Scry.wfStorePath o.db;
-      st0 ← Scry.wfLoadStore db;
+      let art := Scry.wfArtifactsPath o.artifacts;
+      stepa ← Scry.wfCheckArtifactsDir db art;
+      l ← Scry.wfLoadDb db;
+      let st0 := l.store;
       packed ← Scry.wfPackText o.rules;
       let rulesPath := packed.1;
       let rulesText := packed.2;
       st ← Scry.wfScanFiles o st0 rulesPath rulesText now o.files;
-      steps1 ← Scry.wfSaveStore db st;
+      steps1 ← Scry.wfSaveAll db l st;
       match o.json with
       | .true => Scry.wfSay (Json.render (Scry.wfStoreJson st))
       | .false => match o.quiet with
@@ -553,7 +965,8 @@ def Scry.listCmd (args : List String) : EIO Nat :=
   match Scry.listArgsGo Scry.emptyList args with
   | .error e => EIO.fail e
   | .ok o => do
-    st ← Scry.wfLoadStore (Scry.wfStorePath o.db);
+    l ← Scry.wfLoadDb (Scry.wfStorePath o.db);
+    let st := l.store;
     let recs := match o.state with
       | .none => st.findings
       | .some s => match Scry.WfState.parse s with
@@ -590,7 +1003,8 @@ def Scry.showCmd (args : List String) : EIO Nat :=
   match String.eq id "" with
   | .true => EIO.fail "usage: scry findings show ID [--db FILE] [--json]"
   | .false => do
-    st ← Scry.wfLoadStore (Scry.wfStorePath db);
+    l ← Scry.wfLoadDb (Scry.wfStorePath db);
+    let st := l.store;
     match Scry.wfFind st id with
     | .none => EIO.fail (String.append "no such finding: " id)
     | .some r => do
@@ -670,7 +1084,8 @@ def Scry.triageCmd (args : List String) : EIO Nat :=
       | .none => EIO.fail (String.append "unknown state \"" (String.append o.state "\""))
       | .some to => do
         let db := Scry.wfStorePath o.db;
-        st ← Scry.wfLoadStore db;
+        l ← Scry.wfLoadDb db;
+        let st := l.store;
         match Scry.wfFind st o.id with
         | .none => EIO.fail (String.append "no such finding: " o.id)
         | .some r => do
@@ -678,8 +1093,7 @@ def Scry.triageCmd (args : List String) : EIO Nat :=
           match Scry.wfTriage r to o.actor o.reason now with
           | .error e => EIO.fail e
           | .ok r' => do
-            let st' := Scry.wfUpsert st r';
-            steps2 ← Scry.wfSaveStore db st';
+            steps2 ← Scry.wfSaveRecord db l st r';
             stepb2 ← Scry.wfWriteBundle r';
             stepv ← Scry.wfSay (String.append r'.id (String.append ": " (String.append
               (Scry.WfState.show r.state) (String.append " -> " (Scry.WfState.show r'.state)))));
@@ -928,11 +1342,12 @@ def Scry.refineCmd (args : List String) : EIO Nat :=
   | .error e => EIO.fail e
   | .ok o => do
     let db := Scry.wfStorePath o.db;
-    st ← Scry.wfLoadStore db;
+    l ← Scry.wfLoadDb db;
+    let st := l.store;
     items ← Scry.wfRefineAll st;
     now ← EIO.lift Scry.wfNow;
     st' ← Scry.wfApplyRefineGo items st now items;
-    steps ← Scry.wfSaveStore db st';
+    steps ← Scry.wfSaveAll db l st';
     stepOut ← match o.json with
       | .true => Scry.wfSay (Json.render (Scry.wfStoreJson st'))
       | .false => match o.quiet with
@@ -1136,7 +1551,8 @@ def Scry.reproCmd (args : List String) : EIO Nat :=
     | .true => EIO.fail Scry.reproUsage
     | .false => do
       let db := Scry.wfStorePath o.db;
-      st ← Scry.wfLoadStore db;
+      l ← Scry.wfLoadDb db;
+      let st := l.store;
       match Scry.wfFind st o.id with
       | .none => EIO.fail (String.append "no such finding: " o.id)
       | .some rec0 => do
@@ -1144,6 +1560,9 @@ def Scry.reproCmd (args : List String) : EIO Nat :=
         match fileOk with
         | .false => EIO.fail (String.append "source not found: " rec0.source)
         | .true => do
+          stepa ← match o.artifacts with
+            | .some a => Scry.wfCheckArtifactsDir db a
+            | .none => EIO.pure ();
           let art := match o.artifacts with | .some a => Path.join a rec0.id | .none => rec0.artifacts;
           probeOpt ← Scry.wfReadProbeOpt o;
           wi ← Scry.wfPrepareWitness o.witness art;
@@ -1207,8 +1626,7 @@ def Scry.reproCmd (args : List String) : EIO Nat :=
             | .none => (.none : Option Scry.WfCandidate);
           let r' := { rec0 with dynamicRel := .some "dynamic.json", lastSeen := now
             , candidate := recCand };
-          let st' := Scry.wfUpsert st r';
-          steps ← Scry.wfSaveStore db st';
+          steps ← Scry.wfSaveRecord db l st r';
           stepb ← Scry.wfWriteBundle r';
           match o.json with
           | .true => do
@@ -1263,7 +1681,8 @@ def Scry.verifyCmd (args : List String) : EIO Nat :=
   | .true => EIO.fail "usage: scry findings verify ID [--db FILE] [--json]"
   | .false => do
     let dbPath := Scry.wfStorePath db;
-    st ← Scry.wfLoadStore dbPath;
+    l ← Scry.wfLoadDb dbPath;
+    let st := l.store;
     match Scry.wfFind st id with
     | .none => EIO.fail (String.append "no such finding: " id)
     | .some rec0 => do
@@ -1359,7 +1778,7 @@ def Scry.verifyCmd (args : List String) : EIO Nat :=
           (String.append (Json.render verifyJson) "\n");
         let r' := { rec0 with verifyRel := .some "verify/verify.json", lastSeen := now
           , candidate := recCand };
-        steps ← Scry.wfSaveStore dbPath (Scry.wfUpsert st r');
+        steps ← Scry.wfSaveRecord dbPath l st r';
         stepb ← Scry.wfWriteBundle r';
         match json with
         | .true => do
@@ -1376,6 +1795,124 @@ def Scry.verifyCmd (args : List String) : EIO Nat :=
             | .true => Scry.wfSay (String.append "  skip: " (Scry.wfStrAt dc.json ["message"]))
             | .false => EIO.pure ();
           EIO.pure (Scry.wfVerdictExit verdict)
+
+-- ## `migrate` / `export`
+
+structure Scry.MigrateOpts where
+  from : Option String
+  db : Option String
+
+def Scry.emptyMigrate : Scry.MigrateOpts := Scry.MigrateOpts.mk .none .none
+
+def Scry.migrateUsage : String :=
+  "usage: scry findings migrate [--from FILE] [--db FILE]\n"
+
+partial def Scry.migrateArgsGo (o : Scry.MigrateOpts) : List String
+    → Except String Scry.MigrateOpts
+  | .nil => .ok o
+  | .cons a rest => match a with
+    | "--from" => match rest with
+      | .cons p more => Scry.migrateArgsGo { o with from := .some p } more
+      | .nil => .error "--from needs a file"
+    | "--db" => match rest with
+      | .cons p more => Scry.migrateArgsGo { o with db := .some p } more
+      | .nil => .error "--db needs a file"
+    | "--help" => .error Scry.migrateUsage
+    | _ => .error (String.append "unexpected argument " a)
+
+/-- Import a `scry-workflow-store/1` document into a fresh Quire store: every body is
+written, every row is committed in one batch. The target must be empty (a repeat is an
+error, not a silent overwrite). -/
+def Scry.migrateCmd (args : List String) : EIO Nat :=
+  match Scry.migrateArgsGo Scry.emptyMigrate args with
+  | .error e => EIO.fail e
+  | .ok o => do
+    let from := match o.from with
+      | .some p => p
+      | .none => Scry.wfDefaultJsonDb;
+    let db := Scry.wfStorePath o.db;
+    match Scry.wfJsonDb db with
+    | .true => EIO.fail
+        "migrate: the target must be a Quire store (--db DIR/findings.quire)"
+    | .false => do
+      there ← EIO.lift (FS.exists from);
+      match there with
+      | .false => EIO.fail (String.append "migrate: no JSON store at " from)
+      | .true => do
+        st ← Scry.wfLoadStore from;
+        present ← EIO.lift (FS.exists db);
+        cur ← match present with
+          | .true => Scry.wqLoad db
+          | .false => EIO.pure Scry.wfEmptyStore;
+        match List.length cur.findings with
+        | 0 => do
+          steps ← Scry.wfSaveAll db (Scry.WfLoaded.mk Scry.wfEmptyStore .none) st;
+          stepm ← Scry.wfSay (String.append "migrated "
+            (String.append (Nat.repr (List.length st.findings))
+              (String.append " finding(s) from " (String.append (Scry.wfBaseName from)
+                (String.append " to " (String.append (Scry.wfBaseName db)
+                  " (one batch commit)"))))));
+          EIO.pure 0
+        | n => EIO.fail (String.append "migrate: " (String.append db
+            (String.append " already holds "
+              (String.append (Nat.repr n) " finding(s)"))))
+
+structure Scry.ExportOpts where
+  db : Option String
+  out : Option String
+  format : String
+
+def Scry.emptyExport : Scry.ExportOpts := Scry.ExportOpts.mk .none .none ""
+
+def Scry.exportUsage : String :=
+  "usage: scry findings export --format=findings-json [--db FILE] [--out FILE]\n"
+
+partial def Scry.exportArgsGo (o : Scry.ExportOpts) : List String
+    → Except String Scry.ExportOpts
+  | .nil => .ok o
+  | .cons a rest => match a with
+    | "--db" => match rest with
+      | .cons p more => Scry.exportArgsGo { o with db := .some p } more
+      | .nil => .error "--db needs a file"
+    | "--out" => match rest with
+      | .cons p more => Scry.exportArgsGo { o with out := .some p } more
+      | .nil => .error "--out needs a file"
+    | "--format" => match rest with
+      | .cons p more => Scry.exportArgsGo { o with format := p } more
+      | .nil => .error "--format needs a value"
+    | "--help" => .error Scry.exportUsage
+    | _ => match String.stripPrefix a "--format=" with
+      | .some f => Scry.exportArgsGo { o with format := f } rest
+      | .none => .error (String.append "unexpected argument " a)
+
+/-- Render the store as `scry-workflow-store/1`: the inspectable export other tools
+read. `--out` writes it; without one it goes to stdout. -/
+def Scry.exportCmd (args : List String) : EIO Nat :=
+  match Scry.exportArgsGo Scry.emptyExport args with
+  | .error e => EIO.fail e
+  | .ok o => do
+    let format := match String.eq o.format "" with
+      | .true => "findings-json"
+      | .false => o.format;
+    match String.eq format "findings-json" with
+    | .false => EIO.fail (String.append "export: unsupported format \""
+        (String.append format "\" (only findings-json)"))
+    | .true => do
+      let db := Scry.wfStorePath o.db;
+      l ← Scry.wfLoadDb db;
+      let st := l.store;
+      let text := Scry.wfStoreText st;
+      match o.out with
+      | .none => do
+        stepo ← EIO.lift (IO.print text);
+        EIO.pure 0
+      | .some p => do
+        stepp ← Scry.wfEnsureParent p;
+        stepw ← FS.writeFile p text;
+        stepm ← Scry.wfSay (String.append "exported "
+          (String.append (Nat.repr (List.length st.findings))
+            (String.append " finding(s) to " (Scry.wfBaseName p))));
+        EIO.pure 0
 
 -- ## dispatch and usage
 
@@ -1395,6 +1932,14 @@ def Scry.findingsUsage : String :=
   ++ "           [--harness FILE] [--env K=V]... [--timeout SECS]\n"
   ++ "           [--probe FILE] [--probe-events FILE] [--json]\n"
   ++ "  verify ID [--db FILE] [--json]\n"
+  ++ "  migrate [--from FILE] [--db FILE]\n"
+  ++ "          import scry-workflow-store/1 into a Quire store (one batch commit)\n"
+  ++ "  export --format=findings-json [--db FILE] [--out FILE]\n"
+  ++ "          render the store as scry-workflow-store/1 (stdout without --out)\n"
+  ++ "\n"
+  ++ "The store is scry-workflow/findings.quire (a Quire index; each row's body is\n"
+  ++ "scry-workflow/<id>/finding.json). --db FILE ending in .json selects the legacy\n"
+  ++ "JSON store and the export format.\n"
 
 def Scry.findingsCmd (args : List String) : EIO Nat := match args with
   | .nil => do
@@ -1413,4 +1958,6 @@ def Scry.findingsCmd (args : List String) : EIO Nat := match args with
   | .cons "triage" rest => Scry.triageCmd rest
   | .cons "repro" rest => Scry.reproCmd rest
   | .cons "verify" rest => Scry.verifyCmd rest
+  | .cons "migrate" rest => Scry.migrateCmd rest
+  | .cons "export" rest => Scry.exportCmd rest
   | .cons cmd _ => EIO.fail (String.append "unknown findings command \"" (String.append cmd "\" (see scry findings help)"))

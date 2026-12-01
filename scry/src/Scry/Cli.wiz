@@ -91,7 +91,7 @@ def Scry.usage : String :=
   ++ "                              --taint reports cross-TU findings/SARIF\n"
   ++ "  project query DIR --rel NAME | --func NAME\n"
   ++ "                              a project relation (symbols, callgraph, …) or function table\n"
-  ++ "  findings scan|list|show|refine|triage|repro|verify|emit …\n"
+  ++ "  findings scan|list|show|refine|triage|repro|verify|migrate|export|emit …\n"
   ++ "                             finding identity, triage and evidence bundles;\n"
   ++ "                             `emit` writes per-finding JSON + SARIF with a\n"
   ++ "                             baseline and a finding-count budget\n"

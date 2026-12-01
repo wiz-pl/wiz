@@ -2148,10 +2148,12 @@ The one exception is the **Quire storage engine** (`lib/Scry/Quire.wiz`,
 `QuireCursor.wiz`, `QuireFindings.wiz` and the `Quire*` siblings). It is library-level,
 not part of the analyser: the suite's module loader and the toolchain's `lib` root serve
 `lib/`, and the engine has no scry dependency (it imports `Sys`, `Word`, `WordMap`,
-`Optic` and friends). Its only consumer is the scry package's project cache
-(`scry/src/Scry/ProjectCache.wiz`); `Tests/fixtures/storage-engine/README.md` maps the files and
-`wiz-notes/storage-engine.md` and `wiz-notes/quire-perf.md` are the design and
-measurements.
+`Optic` and friends). Its consumers are the scry package's project cache
+(`scry/src/Scry/ProjectCache.wiz`) and the analysis-run store
+(`scry/src/Scry/AnalysisRun.wiz`), which pins each project run's rows at a generation and
+reads the run's JSON/human/SARIF projections back; `Tests/fixtures/storage-engine/README.md`
+maps the files and `wiz-notes/storage-engine.md` and `wiz-notes/quire-perf.md` are the
+design and measurements.
 
 ## Scry: Wil, the analysis IR (`scry/src/Scry/Wil.wiz`)
 
@@ -2374,10 +2376,16 @@ state machine (with `false-positive` and reopen edges); the local JSON record/st
 shape; and the CWE tier names from
 `wiz-notes/prior-art/symbolic-execution.md` §11.5.
 
-`scry/src/Scry/WorkflowCmd.wiz` is `scry findings scan|list|show|triage|repro|verify`.
+`scry/src/Scry/WorkflowCmd.wiz` is
+`scry findings scan|list|show|triage|repro|verify|migrate|export`.
 `scan` calls `Scry.analyzeFile` — the same pipeline as `scry taint`, no second analysis —
-and writes `scry-workflow/findings.json` plus `scry-workflow/<id>/` (`static.json`,
-certificate, assumptions, boundaries, `finding.json`). `repro`
+and writes a Quire index, `scry-workflow/findings.quire` (id, rule/file hashes, triage
+state per row), plus `scry-workflow/<id>/` (`static.json`, certificate, assumptions,
+boundaries, `finding.json` — the row's body: finding, history, candidate, timestamps).
+The JSON document `scry-workflow-store/1` is the export (`findings export
+--format=findings-json`); `findings migrate` imports one in a single batch commit, and a
+first command against an absent Quire store imports a sibling `findings.json`
+automatically. `repro`
 (`scry/src/Scry/Repro.wiz`) selects/generates an input and harness, builds under
 ASAN/UBSAN when available (recording a fallback), runs under `timeout`, and stores the
 run as two records: `repro.json` (the recipe) and `dynamic.json` (the evidence), with

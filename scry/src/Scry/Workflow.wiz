@@ -16,8 +16,10 @@ origin map, and this module gives it
 * a separate **primary-line hash** for the GitHub-compatible alert identity;
 * the **triage state machine** (`new -> triaged -> confirmed -> fixed`, with
   `false-positive` and reopen edges), checked rather than free-form;
-* the JSON shape of a **record** and of the **local store**
-  (`scry-workflow/findings.json`).
+* the JSON shape of a **record** and of the **export** (`scry-workflow-store/1`,
+  `scry-workflow/findings.json`). The durable store is a Quire index
+  (`scry-workflow/findings.quire`); each row's body is the finding bundle in
+  `scry-workflow/<id>/finding.json`.
 
 The store and the artifact writer live in `scry/src/Scry/WorkflowCmd.wiz`; this module is
 pure, so the identity and state rules are testable without C or a compiler.

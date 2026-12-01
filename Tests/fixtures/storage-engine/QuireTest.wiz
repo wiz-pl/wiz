@@ -36,6 +36,10 @@ def succeeded (o : Outcome) : Bool :=
   | .committed _ => .true
   | .rejected _ => .false
 
+/-- An `EIO` action's result as a value, so a test can assert that it *failed*. -/
+def attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
+  IO.bind x (fun r => IO.pure (.ok r))
+
 def u64 (n : Nat) : U64 := U64.ofNat n
 def u32 (n : Nat) : U32 := U32.ofNat n
 
@@ -205,6 +209,67 @@ def uniqueBatchCheck (dir : String) (r0 : Nat) : EIO Nat := do
   EIO.pure r59
 
 
+/-- The multi-process contract: two handles on one path are two open file descriptions,
+so `flock` separates them and only the refreshed state inside the exclusive section is
+validated. Both halves are asserted: an independent key from a stale handle must be
+*merged* (refreshed), and a same-key write from a stale handle must be *rejected*. -/
+def multiprocCheck (dir : String) (r0 : Nat) : EIO Nat := do
+  let path := Path.join dir "multiproc.db";
+  h1 ← openQ path schema;
+  h2 ← openQ path schema;
+  s0a ← getQ h1;
+  oSeed ← putQ h1 (txSet s0a 1 (markNode 1 11));
+  r60 ← expect r0 "multiproc: the seed commits" (succeeded oSeed);
+  -- Both handles hold generation 1; h2 has not seen h1's next commit.
+  s1a ← getQ h1;
+  s1b ← getQ h2;
+  oA ← putQ h1 (txSet s1a 2 (markNode 2 22));
+  r61 ← expect r60 "multiproc: the first writer commits" (succeeded oA);
+  oB ← putQ h2 (txSet s1b 3 (markNode 3 33));
+  r62 ← expect r61 "multiproc: the second writer commits on the refreshed state"
+    (succeeded oB);
+  h3 ← openQ path schema;
+  s2 ← getQ h3;
+  r63 ← expect r62 "multiproc: both writers' records survive (no lost update)"
+    (Bool.and (Nat.beq (countOf s2 2) 22) (Nat.beq (countOf s2 3) 33));
+  r64 ← expect r63 "multiproc: the two commits advance two generations"
+    (Nat.beq s2.gen.toNat 3);
+  -- A transaction begun before the competitor's same-key commit is rejected, not rebased.
+  sA ← getQ h1;
+  oC ← putQ h1 (txSet sA 2 (markNode 4 44));
+  r65 ← expect r64 "multiproc: the same-key commit lands" (succeeded oC);
+  oD ← putQ h2 (txSet s1b 2 (markNode 5 55));
+  r66 ← expect r65 "multiproc: a stale same-key write is rejected"
+    (Bool.not (succeeded oD));
+  -- tryPutQ must report busy while another description holds the writer lock.
+  raw ← Fd.open path .read OpenFlags.none;
+  Fd.lock raw .exclusive;
+  r67 ← expect r66 "multiproc: the test holds the writer lock" .true;
+  sB ← getQ h3;
+  oTry ← tryPutQ h3 (txSet sB 4 (markNode 6 66));
+  r68 ← expect r67 "multiproc: tryPutQ reports busy, not a commit"
+    (match oTry with | .none => .true | .some _ => .false);
+  cBusy ← attempt (compactQ h3);
+  r69 ← expect r68 "multiproc: compaction refuses a live writer lock"
+    (match cBusy with | .error _ => .true | .ok _ => .false);
+  Fd.unlock raw;
+  Fd.close raw;
+  oTry2 ← tryPutQ h3 (txSet sB 4 (markNode 6 66));
+  r70 ← expect r69 "multiproc: tryPutQ commits once the lock is free"
+    (match oTry2 with | .some o => succeeded o | .none => .false);
+  cOk ← attempt (compactQ h3);
+  r71 ← expect r70 "multiproc: compaction runs when no writer holds the lock"
+    (match cOk with | .ok _ => .true | .error _ => .false);
+  closeQ h1;
+  closeQ h2;
+  closeQ h3;
+  h4 ← openQ path schema;
+  s3 ← getQ h4;
+  r72 ← expect r71 "multiproc: compaction keeps the committed records"
+    (Bool.and (Nat.beq (countOf s3 2) 44) (Nat.beq (countOf s3 4) 66));
+  closeQ h4;
+  EIO.pure r72
+
 def main : IO Unit := EIO.toIO (do
   dir ← FS.createTempDir;
   let path := Path.join dir "quire.db";
@@ -284,8 +349,9 @@ def main : IO Unit := EIO.toIO (do
 
   r48 ← batchCommitCheck dir r28;
   r59 ← uniqueBatchCheck dir r48;
+  r72 ← multiprocCheck dir r59;
 
 
   FS.removeAll dir;
   EIO.lift (IO.println (String.append "quire: all checks passed: "
-    (Nat.toString r59))))
+    (Nat.toString r72))))

@@ -24,8 +24,8 @@ header).
 **Why `lib/` and not `scry/src/`:** the test suite's loader and the toolchain's module
 roots serve `lib/`, and `Scry.Registry` already exists under `scry/src/Scry/`, so the
 engine's registry cannot live at that name. The engine is library-level, not part of the
-scry package; the one consumer is `scry/src/Scry/ProjectCache.wiz` (the project findings
-index).
+scry package; its consumers are `scry/src/Scry/ProjectCache.wiz` (the project findings
+index) and `scry/src/Scry/AnalysisRun.wiz` (the analysis-run store).
 
 What stays in this directory:
 
