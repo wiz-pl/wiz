@@ -33,115 +33,115 @@ import Hdl.Temporal
 ------------------------------------------------------------------------------------
 -- 0. The design (wiz-icestick-uart, src/Icestick/Gates.wiz and Uart.wiz, unchanged)
 
-def Bit : HwTy := HwTy.bits 1
-def B4 : HwTy := HwTy.bits 4
-def B7 : HwTy := HwTy.bits 7
-def B8 : HwTy := HwTy.bits 8
-def B9 : HwTy := HwTy.bits 9
+def Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
+def B7 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 7
+def B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def B9 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 9
 
-def hi {r : HwTy → Type} [Hw r] : r Bit := Hw.lit 1 1
-def lo {r : HwTy → Type} [Hw r] : r Bit := Hw.lit 1 0
+def hi {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] : r Bit := Hdl.Core.Hw.lit 1 1
+def lo {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] : r Bit := Hdl.Core.Hw.lit 1 0
 
-def band {r : HwTy → Type} [Hw r] (a b : r Bit) : r Bit := Hw.and a b
-def bor {r : HwTy → Type} [Hw r] (a b : r Bit) : r Bit := Hw.or a b
-def bnot {r : HwTy → Type} [Hw r] (a : r Bit) : r Bit := Hw.not a
+def band {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (a b : r Bit) : r Bit := Hdl.Core.Hw.and a b
+def bor {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (a b : r Bit) : r Bit := Hdl.Core.Hw.or a b
+def bnot {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (a : r Bit) : r Bit := Hdl.Core.Hw.not a
 
-def eqLit {r : HwTy → Type} [Hw r] {ω n : Nat} (x : r (HwTy.bits n)) (k : Nat) : r Bit :=
-  Hw.eq x (Hw.lit n k)
-def inc {r : HwTy → Type} [Hw r] {ω n : Nat} (x : r (HwTy.bits n)) : r (HwTy.bits n) :=
-  Hw.add x (Hw.lit n 1)
-def dec {r : HwTy → Type} [Hw r] {ω n : Nat} (x : r (HwTy.bits n)) : r (HwTy.bits n) :=
-  Hw.sub x (Hw.lit n 1)
+def eqLit {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n : Nat} (x : r (Hdl.Core.HwTy.bits n)) (k : Nat) : r Bit :=
+  Hdl.Core.Hw.eq x (Hdl.Core.Hw.lit n k)
+def inc {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n : Nat} (x : r (Hdl.Core.HwTy.bits n)) : r (Hdl.Core.HwTy.bits n) :=
+  Hdl.Core.Hw.add x (Hdl.Core.Hw.lit n 1)
+def dec {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n : Nat} (x : r (Hdl.Core.HwTy.bits n)) : r (Hdl.Core.HwTy.bits n) :=
+  Hdl.Core.Hw.sub x (Hdl.Core.Hw.lit n 1)
 
-def frame9 {r : HwTy → Type} [Hw r] (d : r B8) : r B9 := Hw.cat (Hw.lit 1 1) d
-def shiftIn9 {r : HwTy → Type} [Hw r] (x : r B9) (b : r Bit) : r B9 := Hw.cat b (Hw.slice 1 8 x)
-def shiftIn8 {r : HwTy → Type} [Hw r] (x : r B8) (b : r Bit) : r B8 := Hw.cat b (Hw.slice 1 7 x)
+def frame9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (d : r B8) : r B9 := Hdl.Core.Hw.cat (Hdl.Core.Hw.lit 1 1) d
+def shiftIn9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B9) (b : r Bit) : r B9 := Hdl.Core.Hw.cat b (Hdl.Core.Hw.slice 1 8 x)
+def shiftIn8 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B8) (b : r Bit) : r B8 := Hdl.Core.Hw.cat b (Hdl.Core.Hw.slice 1 7 x)
 
-def baudStep {r : HwTy → Type} [Hw r] (n : Nat) (c : r B7) : r (HwTy.prod B7 Bit) :=
-  let t := Hw.label "tick" (eqLit c (n - 1));
-  Hw.pair (Hw.mux t (Hw.lit 7 0) (inc c)) t
+def baudStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (c : r B7) : r (Hdl.Core.HwTy.prod B7 Bit) :=
+  let t := Hdl.Core.Hw.label "tick" (eqLit c (n - 1));
+  Hdl.Core.Hw.pair (Hdl.Core.Hw.mux t (Hdl.Core.Hw.lit 7 0) (inc c)) t
 
-structure Tx (r : HwTy → Type) where
+structure Tx (r : Hdl.Core.HwTy → Type) where
   line : r Bit
   left : r B4
   cnt : r B7
   sh : r B9
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
-def Tx.init : Tx HwTy.El := Tx.mk (BitVec.ofNat 1 1) (BitVec.ofNat 4 0) (BitVec.ofNat 7 0) (BitVec.ofNat 9 511)
+def Tx.init : Tx Hdl.Core.HwTy.El := Tx.mk (BitVec.ofNat 1 1) (BitVec.ofNat 4 0) (BitVec.ofNat 7 0) (BitVec.ofNat 9 511)
 
-def txIdle {r : HwTy → Type} [Hw r] (s : Tx r) : r Bit := eqLit s.left 0
+def txIdle {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Tx r) : r Bit := eqLit s.left 0
 
-def txStep {r : HwTy → Type} [Hw r] (n : Nat) (s : Tx r) (start : r Bit) (d : r B8) : r Tx.code :=
+def txStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (s : Tx r) (start : r Bit) (d : r B8) : r Tx.code :=
   let idle := txIdle s;
   let go := band idle start;
   let b := baudStep n s.cnt;
-  let tick := band (bnot idle) (Hw.snd b);
+  let tick := band (bnot idle) (Hdl.Core.Hw.snd b);
   Tx.pack (Tx.mk
-    (Hw.mux go lo (Hw.mux tick (Hw.slice 0 1 s.sh) s.line))
-    (Hw.mux go (Hw.lit 4 10) (Hw.mux tick (dec s.left) s.left))
-    (Hw.mux go (Hw.lit 7 0) (Hw.fst b))
-    (Hw.mux go (frame9 d) (Hw.mux tick (shiftIn9 s.sh hi) s.sh)))
+    (Hdl.Core.Hw.mux go lo (Hdl.Core.Hw.mux tick (Hdl.Core.Hw.slice 0 1 s.sh) s.line))
+    (Hdl.Core.Hw.mux go (Hdl.Core.Hw.lit 4 10) (Hdl.Core.Hw.mux tick (dec s.left) s.left))
+    (Hdl.Core.Hw.mux go (Hdl.Core.Hw.lit 7 0) (Hdl.Core.Hw.fst b))
+    (Hdl.Core.Hw.mux go (frame9 d) (Hdl.Core.Hw.mux tick (shiftIn9 s.sh hi) s.sh)))
 
-structure Rx (r : HwTy → Type) where
+structure Rx (r : Hdl.Core.HwTy → Type) where
   ph : r B4
   cnt : r B7
   sh : r B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
-structure Byte (r : HwTy → Type) where
+structure Byte (r : Hdl.Core.HwTy → Type) where
   valid : r Bit
   data : r B8
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
-def Rx.init : Rx HwTy.El := Rx.mk (BitVec.ofNat 4 0) (BitVec.ofNat 7 0) (BitVec.ofNat 8 0)
+def Rx.init : Rx Hdl.Core.HwTy.El := Rx.mk (BitVec.ofNat 4 0) (BitVec.ofNat 7 0) (BitVec.ofNat 8 0)
 
-def rxStep {r : HwTy → Type} [Hw r] (n : Nat) (s : Rx r) (rx : r Bit) : r (HwTy.prod Rx.code Byte.code) :=
+def rxStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (s : Rx r) (rx : r Bit) : r (Hdl.Core.HwTy.prod Rx.code Byte.code) :=
   let idle := eqLit s.ph 0;
   let inStart := eqLit s.ph 10;
   let inStop := eqLit s.ph 1;
   let fall := band idle (bnot rx);
   let startTick := band inStart (eqLit s.cnt (Nat.div n 2 - 1));
   let tick := band (bnot idle) (band (bnot inStart) (eqLit s.cnt (n - 1)));
-  let ph := Hw.mux fall (Hw.lit 4 10)
-    (Hw.mux startTick (Hw.mux rx (Hw.lit 4 0) (Hw.lit 4 9)) (Hw.mux tick (dec s.ph) s.ph));
-  let cnt := Hw.mux (bor fall (bor startTick tick)) (Hw.lit 7 0) (inc s.cnt);
-  let sh := Hw.mux (band tick (bnot inStop)) (shiftIn8 s.sh rx) s.sh;
-  Hw.pair (Rx.pack (Rx.mk ph cnt sh)) (Byte.pack (Byte.mk (band tick (band inStop rx)) s.sh))
+  let ph := Hdl.Core.Hw.mux fall (Hdl.Core.Hw.lit 4 10)
+    (Hdl.Core.Hw.mux startTick (Hdl.Core.Hw.mux rx (Hdl.Core.Hw.lit 4 0) (Hdl.Core.Hw.lit 4 9)) (Hdl.Core.Hw.mux tick (dec s.ph) s.ph));
+  let cnt := Hdl.Core.Hw.mux (bor fall (bor startTick tick)) (Hdl.Core.Hw.lit 7 0) (inc s.cnt);
+  let sh := Hdl.Core.Hw.mux (band tick (bnot inStop)) (shiftIn8 s.sh rx) s.sh;
+  Hdl.Core.Hw.pair (Rx.pack (Rx.mk ph cnt sh)) (Byte.pack (Byte.mk (band tick (band inStop rx)) s.sh))
 
-structure Sync (r : HwTy → Type) where
+structure Sync (r : Hdl.Core.HwTy → Type) where
   ff1 : r Bit
   ff2 : r Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
-def Sync.init : Sync HwTy.El := Sync.mk (BitVec.ofNat 1 1) (BitVec.ofNat 1 1)
-def syncStep {r : HwTy → Type} [Hw r] (s : Sync r) (pin : r Bit) : r Sync.code := Sync.pack (Sync.mk pin s.ff1)
+def Sync.init : Sync Hdl.Core.HwTy.El := Sync.mk (BitVec.ofNat 1 1) (BitVec.ofNat 1 1)
+def syncStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Sync r) (pin : r Bit) : r Sync.code := Sync.pack (Sync.mk pin s.ff1)
 
-structure Send (r : HwTy → Type) where
+structure Send (r : Hdl.Core.HwTy → Type) where
   start : r Bit
   data : r B8
-  deriving Bundle
-structure Line (r : HwTy → Type) where
+  deriving Hdl.Core.Bundle
+structure Line (r : Hdl.Core.HwTy → Type) where
   line : r Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
-def txC (n : Nat) : Circuit Send.code Line.code :=
-  Circuit.bundled Tx.bundle Send.bundle Line.bundle Tx.init
-    (fun s x => Hw.pair (txStep n s x.start x.data) (Line.pack (Line.mk s.line)))
-def syncC : Circuit Line.code Line.code :=
-  Circuit.bundled Sync.bundle Line.bundle Line.bundle Sync.init
-    (fun s x => Hw.pair (syncStep s x.line) (Line.pack (Line.mk s.ff2)))
-def rxC (n : Nat) : Circuit Line.code Byte.code :=
-  Circuit.bundled Rx.bundle Line.bundle Byte.bundle Rx.init (fun s x => rxStep n s x.line)
+def txC (n : Nat) : Hdl.Core.Circuit Send.code Line.code :=
+  Hdl.Core.Circuit.bundled Tx.bundle Send.bundle Line.bundle Tx.init
+    (fun s x => Hdl.Core.Hw.pair (txStep n s x.start x.data) (Line.pack (Line.mk s.line)))
+def syncC : Hdl.Core.Circuit Line.code Line.code :=
+  Hdl.Core.Circuit.bundled Sync.bundle Line.bundle Line.bundle Sync.init
+    (fun s x => Hdl.Core.Hw.pair (syncStep s x.line) (Line.pack (Line.mk s.ff2)))
+def rxC (n : Nat) : Hdl.Core.Circuit Line.code Byte.code :=
+  Hdl.Core.Circuit.bundled Rx.bundle Line.bundle Byte.bundle Rx.init (fun s x => rxStep n s x.line)
 
 -- The loopback of wiz-icestick-uart's Icestick.Proofs: the line through the
 -- synchroniser into the receiver. Here with 4 cycles per bit (the board: 104).
-def loopC : Circuit Send.code Byte.code := Circuit.seq (Circuit.seq (txC 4) syncC) (rxC 4)
+def loopC : Hdl.Core.Circuit Send.code Byte.code := Hdl.Core.Circuit.seq (Hdl.Core.Circuit.seq (txC 4) syncC) (rxC 4)
 
 -- The machines, with their types spelled out once
-def txM : Mealy (HwTy.El (txC 4).st) (HwTy.El Send.code) (HwTy.El Line.code) := Circuit.stepEl (txC 4)
-def syncM : Mealy (HwTy.El syncC.st) (HwTy.El Line.code) (HwTy.El Line.code) := Circuit.stepEl syncC
-def rxM : Mealy (HwTy.El (rxC 4).st) (HwTy.El Line.code) (HwTy.El Byte.code) := Circuit.stepEl (rxC 4)
+def txM : Mealy (Hdl.Core.HwTy.El (txC 4).st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Line.code) := Hdl.Core.Circuit.stepEl (txC 4)
+def syncM : Mealy (Hdl.Core.HwTy.El syncC.st) (Hdl.Core.HwTy.El Line.code) (Hdl.Core.HwTy.El Line.code) := Hdl.Core.Circuit.stepEl syncC
+def rxM : Mealy (Hdl.Core.HwTy.El (rxC 4).st) (Hdl.Core.HwTy.El Line.code) (Hdl.Core.HwTy.El Byte.code) := Hdl.Core.Circuit.stepEl (rxC 4)
 
 ------------------------------------------------------------------------------------
 -- 1. Generic tools: from lib/Trace.wiz (Mealy.simulatesInv, Mealy.follows, Mealy.seq,
@@ -199,24 +199,24 @@ def Reg9.shifts : Nat → Reg9 → Reg9
 def Bits8.shiftIn (d : Bits8) (b : Bool) : Bits8 := Bits8.mk d.b1 d.b2 d.b3 d.b4 d.b5 d.b6 d.b7 b
 
 -- The words the data path computes, as functions of the bits (2^9 evaluations each).
-def shift9 (x : BitVec 9) : BitVec 9 := @shiftIn9 HwTy.El _ x hi
-def bit0 (x : BitVec 9) : BitVec 1 := @HwTy.El.slice 0 1 9 x
-def shift8 (x : BitVec 8) (b : BitVec 1) : BitVec 8 := @shiftIn8 HwTy.El _ x b
+def shift9 (x : BitVec 9) : BitVec 9 := @shiftIn9 Hdl.Core.HwTy.El _ x hi
+def bit0 (x : BitVec 9) : BitVec 1 := @Hdl.Core.HwTy.El.slice 0 1 9 x
+def shift8 (x : BitVec 8) (b : BitVec 1) : BitVec 8 := @shiftIn8 Hdl.Core.HwTy.El _ x b
 
 def Uart.shiftQ (a b c d e f g i j : Bool) : Bool :=
   Nat.beq (BitVec.toNat (shift9 (reg9 (Reg9.mk a b c d e f g i j)))) (BitVec.toNat (reg9 (Reg9.shift (Reg9.mk a b c d e f g i j))))
 def Uart.bit0Q (a b c d e f g i j : Bool) : Bool :=
-  Nat.beq (BitVec.toNat (bit0 (reg9 (Reg9.mk a b c d e f g i j)))) (BitVec.toNat (Bool.toBits a))
+  Nat.beq (BitVec.toNat (bit0 (reg9 (Reg9.mk a b c d e f g i j)))) (BitVec.toNat (Hdl.Core.Bool.toBits a))
 def Uart.frameQ (a b c d e f g i j : Bool) : Bool :=
-  Nat.beq (BitVec.toNat (@frame9 HwTy.El _ (byte (Bits8.mk a b c d e f g i)))) (BitVec.toNat (reg9 (Reg9.frame (Bits8.mk a b c d e f g i))))
+  Nat.beq (BitVec.toNat (@frame9 Hdl.Core.HwTy.El _ (byte (Bits8.mk a b c d e f g i)))) (BitVec.toNat (reg9 (Reg9.frame (Bits8.mk a b c d e f g i))))
 def Uart.shift8Q (a b c d e f g i j : Bool) : Bool :=
-  Nat.beq (BitVec.toNat (shift8 (byte (Bits8.mk a b c d e f g i)) (Bool.toBits j))) (BitVec.toNat (byte (Bits8.shiftIn (Bits8.mk a b c d e f g i) j)))
+  Nat.beq (BitVec.toNat (shift8 (byte (Bits8.mk a b c d e f g i)) (Hdl.Core.Bool.toBits j))) (BitVec.toNat (byte (Bits8.shiftIn (Bits8.mk a b c d e f g i) j)))
 def Uart.shiftQ_all : Bool.all9 Uart.shiftQ = .true := refl Bool.true
 def Uart.bit0Q_all : Bool.all9 Uart.bit0Q = .true := refl Bool.true
 def Uart.frameQ_all : Bool.all9 Uart.frameQ = .true := refl Bool.true
 -- `frameQ` with the stop bit as a variable (`a`), and the same check for every value of it.
 def Uart.frameQb (a b c d e f g i j : Bool) : Bool :=
-  Nat.beq (BitVec.toNat (@Hw.cat HwTy.El _ 1 8 (Bool.toBits a) (byte (Bits8.mk b c d e f g i j))))
+  Nat.beq (BitVec.toNat (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits a) (byte (Bits8.mk b c d e f g i j))))
           (BitVec.toNat (reg9 (Reg9.frameBit (Bits8.mk b c d e f g i j) a)))
 def Uart.frameQb_all : Bool.all9 Uart.frameQb = .true := refl Bool.true
 def Uart.shift8Q_all : Bool.all9 Uart.shift8Q = .true := refl Bool.true
@@ -231,26 +231,26 @@ def Bool.forall10 (q : Bool → Bool → Bool → Bool → Bool → Bool → Boo
   Bool.forall9 (q a) (Bool.all_spec (fun a => Bool.all9 (q a)) h a) b c d e f g i j k
 def Reg9.shiftBit (r : Reg9) (b : Bool) : Reg9 := Reg9.mk r.r1 r.r2 r.r3 r.r4 r.r5 r.r6 r.r7 r.r8 b
 def Uart.shiftQb (a b c d e f g i j k : Bool) : Bool :=
-  Nat.beq (BitVec.toNat (@Hw.cat HwTy.El _ 1 8 (Bool.toBits a) (@Hw.slice HwTy.El _ 1 8 9 (reg9 (Reg9.mk b c d e f g i j k)))))
+  Nat.beq (BitVec.toNat (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits a) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 (Reg9.mk b c d e f g i j k)))))
           (BitVec.toNat (reg9 (Reg9.shiftBit (Reg9.mk b c d e f g i j k) a)))
 def Uart.shiftQb_all : Bool.all10 Uart.shiftQb = .true := refl Bool.true
 def Uart.shift_reg9_gen (r : Reg9) (b : Bool) :
-    @Hw.cat HwTy.El _ 1 8 (Bool.toBits b) (@Hw.slice HwTy.El _ 1 8 9 (reg9 r)) = reg9 (Reg9.shiftBit r b) :=
-  UIntN.ext (@Hw.cat HwTy.El _ 1 8 (Bool.toBits b) (@Hw.slice HwTy.El _ 1 8 9 (reg9 r))) (reg9 (Reg9.shiftBit r b))
+    @Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 r)) = reg9 (Reg9.shiftBit r b) :=
+  UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 r))) (reg9 (Reg9.shiftBit r b))
     (Nat.eq_of_beq _ _ (Bool.forall10 Uart.shiftQb Uart.shiftQb_all b r.r0 r.r1 r.r2 r.r3 r.r4 r.r5 r.r6 r.r7 r.r8))
 def Uart.shift_reg9 (r : Reg9) : shift9 (reg9 r) = reg9 (Reg9.shift r) :=
   Uart.shift_reg9_gen r .true
-def Uart.bit0_reg9 (r : Reg9) : bit0 (reg9 r) = Bool.toBits r.r0 :=
-  UIntN.ext (bit0 (reg9 r)) (Bool.toBits r.r0)
+def Uart.bit0_reg9 (r : Reg9) : bit0 (reg9 r) = Hdl.Core.Bool.toBits r.r0 :=
+  UIntN.ext (bit0 (reg9 r)) (Hdl.Core.Bool.toBits r.r0)
     (Nat.eq_of_beq _ _ (Bool.forall9 Uart.bit0Q Uart.bit0Q_all r.r0 r.r1 r.r2 r.r3 r.r4 r.r5 r.r6 r.r7 r.r8))
 def Uart.frame_bit (d : Bits8) (b : Bool) :
-    @Hw.cat HwTy.El _ 1 8 (Bool.toBits b) (byte d) = reg9 (Reg9.frameBit d b) :=
-  UIntN.ext (@Hw.cat HwTy.El _ 1 8 (Bool.toBits b) (byte d)) (reg9 (Reg9.frameBit d b))
+    @Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (byte d) = reg9 (Reg9.frameBit d b) :=
+  UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (byte d)) (reg9 (Reg9.frameBit d b))
     (Nat.eq_of_beq _ _ (Bool.forall9 Uart.frameQb Uart.frameQb_all b d.b0 d.b1 d.b2 d.b3 d.b4 d.b5 d.b6 d.b7))
-def Uart.frame_byte (d : Bits8) : @frame9 HwTy.El _ (byte d) = reg9 (Reg9.frame d) :=
+def Uart.frame_byte (d : Bits8) : @frame9 Hdl.Core.HwTy.El _ (byte d) = reg9 (Reg9.frame d) :=
   Uart.frame_bit d .true
-def Uart.shift8_byte (d : Bits8) (b : Bool) : shift8 (byte d) (Bool.toBits b) = byte (Bits8.shiftIn d b) :=
-  UIntN.ext (shift8 (byte d) (Bool.toBits b)) (byte (Bits8.shiftIn d b))
+def Uart.shift8_byte (d : Bits8) (b : Bool) : shift8 (byte d) (Hdl.Core.Bool.toBits b) = byte (Bits8.shiftIn d b) :=
+  UIntN.ext (shift8 (byte d) (Hdl.Core.Bool.toBits b)) (byte (Bits8.shiftIn d b))
     (Nat.eq_of_beq _ _ (Bool.forall9 Uart.shift8Q Uart.shift8Q_all d.b0 d.b1 d.b2 d.b3 d.b4 d.b5 d.b6 d.b7 b))
 
 ------------------------------------------------------------------------------------
@@ -297,34 +297,34 @@ def Tx.inv (s : TxS) : Prop := Nat.lt s.l 11 = .true ∧ Nat.lt s.c 4 = .true
 -- of the two comparisons it makes (`left == 0`, `cnt == 3`): `Tx.G`, the same gates as
 -- `txStep`. `Tx.stepG` (one evaluation, everything a variable) says that it is the step.
 def TxT : Type := BitVec 1 × (BitVec 4 × (BitVec 7 × BitVec 9))
-def Tx.pk (q : TxT) : HwTy.El (txC 4).st := Bundle.toEl Tx.bundle (Tx.mk q.1 q.2.1 q.2.2.1 q.2.2.2)
-def Tx.in (st : Bool) (d : BitVec 8) : HwTy.El Send.code := Bundle.toEl Send.bundle (Send.mk (Bool.toBits st) d)
-def Tx.wire (ln : BitVec 1) : HwTy.El Line.code := Bundle.toEl Line.bundle (Line.mk ln)
+def Tx.pk (q : TxT) : Hdl.Core.HwTy.El (txC 4).st := Hdl.Core.Bundle.toEl Tx.bundle (Tx.mk q.1 q.2.1 q.2.2.1 q.2.2.2)
+def Tx.in (st : Bool) (d : BitVec 8) : Hdl.Core.HwTy.El Send.code := Hdl.Core.Bundle.toEl Send.bundle (Send.mk (Hdl.Core.Bool.toBits st) d)
+def Tx.wire (ln : BitVec 1) : Hdl.Core.HwTy.El Line.code := Hdl.Core.Bundle.toEl Line.bundle (Line.mk ln)
 def Tx.G (bi bt : Bool) (q : TxT) (start : BitVec 1) (d : BitVec 8) : TxT :=
-  let idle := Bool.toBits bi;
+  let idle := Hdl.Core.Bool.toBits bi;
   let go := BitVec.and idle start;
-  let t := Bool.toBits bt;
+  let t := Hdl.Core.Bool.toBits bt;
   let tick := BitVec.and (BitVec.not idle) t;
-  (@HwTy.El.mux Bit go (BitVec.ofNat 1 0) (@HwTy.El.mux Bit tick (bit0 q.2.2.2) q.1),
-   (@HwTy.El.mux B4 go (BitVec.ofNat 4 10) (@HwTy.El.mux B4 tick (@dec HwTy.El _ 4 q.2.1) q.2.1),
-    (@HwTy.El.mux B7 go (BitVec.ofNat 7 0) (@HwTy.El.mux B7 t (BitVec.ofNat 7 0) (@inc HwTy.El _ 7 q.2.2.1)),
-     @HwTy.El.mux B9 go (@frame9 HwTy.El _ d) (@HwTy.El.mux B9 tick (shift9 q.2.2.2) q.2.2.2))))
-def TxP : Type := HwTy.El (txC 4).st × HwTy.El Line.code
+  (@Hdl.Core.HwTy.El.mux Bit go (BitVec.ofNat 1 0) (@Hdl.Core.HwTy.El.mux Bit tick (bit0 q.2.2.2) q.1),
+   (@Hdl.Core.HwTy.El.mux B4 go (BitVec.ofNat 4 10) (@Hdl.Core.HwTy.El.mux B4 tick (@dec Hdl.Core.HwTy.El _ 4 q.2.1) q.2.1),
+    (@Hdl.Core.HwTy.El.mux B7 go (BitVec.ofNat 7 0) (@Hdl.Core.HwTy.El.mux B7 t (BitVec.ofNat 7 0) (@inc Hdl.Core.HwTy.El _ 7 q.2.2.1)),
+     @Hdl.Core.HwTy.El.mux B9 go (@frame9 Hdl.Core.HwTy.El _ d) (@Hdl.Core.HwTy.El.mux B9 tick (shift9 q.2.2.2) q.2.2.2))))
+def TxP : Type := Hdl.Core.HwTy.El (txC 4).st × Hdl.Core.HwTy.El Line.code
 def Tx.stepG (q : TxT) (st : Bool) (d : BitVec 8) :
-    txM (Tx.pk q) (Tx.in st d) = (Tx.pk (Tx.G (BitVec.beq q.2.1 (BitVec.ofNat 4 0)) (BitVec.beq q.2.2.1 (BitVec.ofNat 7 3)) q (Bool.toBits st) d), Tx.wire q.1) :=
-  refl (Tx.pk (Tx.G (BitVec.beq q.2.1 (BitVec.ofNat 4 0)) (BitVec.beq q.2.2.1 (BitVec.ofNat 7 3)) q (Bool.toBits st) d), Tx.wire q.1)
+    txM (Tx.pk q) (Tx.in st d) = (Tx.pk (Tx.G (BitVec.beq q.2.1 (BitVec.ofNat 4 0)) (BitVec.beq q.2.2.1 (BitVec.ofNat 7 3)) q (Hdl.Core.Bool.toBits st) d), Tx.wire q.1) :=
+  refl (Tx.pk (Tx.G (BitVec.beq q.2.1 (BitVec.ofNat 4 0)) (BitVec.beq q.2.2.1 (BitVec.ofNat 7 3)) q (Hdl.Core.Bool.toBits st) d), Tx.wire q.1)
 
 -- the representation
-def Tx.embT (s : TxS) : TxT := (Bool.toBits (Tx.lineOf s.d s.l), (BitVec.ofNat 4 s.l, (BitVec.ofNat 7 s.c, reg9 (Tx.reg s.d s.l))))
-def Tx.emb (s : TxS) : HwTy.El (txC 4).st := Tx.pk (Tx.embT s)
-def Tx.embIn (x : Bool × Bits8) : HwTy.El Send.code := Tx.in x.1 (byte x.2)
-def Tx.embOut (b : Bool) : HwTy.El Line.code := Tx.wire (Bool.toBits b)
+def Tx.embT (s : TxS) : TxT := (Hdl.Core.Bool.toBits (Tx.lineOf s.d s.l), (BitVec.ofNat 4 s.l, (BitVec.ofNat 7 s.c, reg9 (Tx.reg s.d s.l))))
+def Tx.emb (s : TxS) : Hdl.Core.HwTy.El (txC 4).st := Tx.pk (Tx.embT s)
+def Tx.embIn (x : Bool × Bits8) : Hdl.Core.HwTy.El Send.code := Tx.in x.1 (byte x.2)
+def Tx.embOut (b : Bool) : Hdl.Core.HwTy.El Line.code := Tx.wire (Hdl.Core.Bool.toBits b)
 
 def Tx.init_emb : (txC 4).init = Tx.emb Tx.s0 := refl (txC 4).init
 
 -- the refinement premise at the tuple level, one case per control state and start bit
 def Tx.GOK (s : TxS) (x : Bool × Bits8) : Prop :=
-  Tx.G (BitVec.beq (Tx.embT s).2.1 (BitVec.ofNat 4 0)) (BitVec.beq (Tx.embT s).2.2.1 (BitVec.ofNat 7 3)) (Tx.embT s) (Bool.toBits x.1) (byte x.2)
+  Tx.G (BitVec.beq (Tx.embT s).2.1 (BitVec.ofNat 4 0)) (BitVec.beq (Tx.embT s).2.2.1 (BitVec.ofNat 7 3)) (Tx.embT s) (Hdl.Core.Bool.toBits x.1) (byte x.2)
     = Tx.embT (Tx.spec s x).1
 def Tx.Case (s : TxS) (x : Bool × Bits8) : Prop := Tx.GOK s x ∧ Tx.inv (Tx.spec s x).1
 -- (the start bit is split outside: a table entry with a variable start bit would hold the
@@ -334,7 +334,7 @@ def Tx.CaseL (l : Nat) : Prop := (c : Nat) → Nat.lt c 4 = .true → Tx.CaseLC 
 
 -- BEGIN GENERATED tx (hdl/scripts/gen-uart-temporal.py)
 def Tx.o_0_0_t (d e : Bits8) : Tx.GOK (TxS.mk 0 0 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 0) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 0 d)) (Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 HwTy.El _ (byte e)))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 0) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 0 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 Hdl.Core.HwTy.El _ (byte e)))))
 def Tx.v_0_0_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 0 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_0_0_t (d e : Bits8) : Tx.Case (TxS.mk 0 0 d) (.true, e) := And.intro (Tx.o_0_0_t d e) (Tx.v_0_0_t d e)
 def Tx.o_0_0_f (d e : Bits8) : Tx.GOK (TxS.mk 0 0 d) (.false, e) :=
@@ -342,7 +342,7 @@ def Tx.o_0_0_f (d e : Bits8) : Tx.GOK (TxS.mk 0 0 d) (.false, e) :=
 def Tx.v_0_0_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 0 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_0_0_f (d e : Bits8) : Tx.Case (TxS.mk 0 0 d) (.false, e) := And.intro (Tx.o_0_0_f d e) (Tx.v_0_0_f d e)
 def Tx.o_0_1_t (d e : Bits8) : Tx.GOK (TxS.mk 0 1 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 1) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 1 d)) (Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 HwTy.El _ (byte e)))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 1) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 1 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 Hdl.Core.HwTy.El _ (byte e)))))
 def Tx.v_0_1_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 1 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_0_1_t (d e : Bits8) : Tx.Case (TxS.mk 0 1 d) (.true, e) := And.intro (Tx.o_0_1_t d e) (Tx.v_0_1_t d e)
 def Tx.o_0_1_f (d e : Bits8) : Tx.GOK (TxS.mk 0 1 d) (.false, e) :=
@@ -350,7 +350,7 @@ def Tx.o_0_1_f (d e : Bits8) : Tx.GOK (TxS.mk 0 1 d) (.false, e) :=
 def Tx.v_0_1_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 1 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_0_1_f (d e : Bits8) : Tx.Case (TxS.mk 0 1 d) (.false, e) := And.intro (Tx.o_0_1_f d e) (Tx.v_0_1_f d e)
 def Tx.o_0_2_t (d e : Bits8) : Tx.GOK (TxS.mk 0 2 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 2) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 2 d)) (Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 HwTy.El _ (byte e)))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 2) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 2 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 Hdl.Core.HwTy.El _ (byte e)))))
 def Tx.v_0_2_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 2 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_0_2_t (d e : Bits8) : Tx.Case (TxS.mk 0 2 d) (.true, e) := And.intro (Tx.o_0_2_t d e) (Tx.v_0_2_t d e)
 def Tx.o_0_2_f (d e : Bits8) : Tx.GOK (TxS.mk 0 2 d) (.false, e) :=
@@ -358,7 +358,7 @@ def Tx.o_0_2_f (d e : Bits8) : Tx.GOK (TxS.mk 0 2 d) (.false, e) :=
 def Tx.v_0_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_0_2_f (d e : Bits8) : Tx.Case (TxS.mk 0 2 d) (.false, e) := And.intro (Tx.o_0_2_f d e) (Tx.v_0_2_f d e)
 def Tx.o_0_3_t (d e : Bits8) : Tx.GOK (TxS.mk 0 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 3 d)) (Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 HwTy.El _ (byte e)))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 0) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 0 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, z)))) (Uart.frame_byte e) (refl (BitVec.ofNat 1 0, (BitVec.ofNat 4 10, (BitVec.ofNat 7 0, @frame9 Hdl.Core.HwTy.El _ (byte e)))))
 def Tx.v_0_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 0 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_0_3_t (d e : Bits8) : Tx.Case (TxS.mk 0 3 d) (.true, e) := And.intro (Tx.o_0_3_t d e) (Tx.v_0_3_t d e)
 def Tx.o_0_3_f (d e : Bits8) : Tx.GOK (TxS.mk 0 3 d) (.false, e) :=
@@ -396,13 +396,13 @@ def Tx.o_1_2_f (d e : Bits8) : Tx.GOK (TxS.mk 1 2 d) (.false, e) :=
 def Tx.v_1_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 1 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_1_2_f (d e : Bits8) : Tx.Case (TxS.mk 1 2 d) (.false, e) := And.intro (Tx.o_1_2_f d e) (Tx.v_1_2_f d e)
 def Tx.o_1_3_t (d e : Bits8) : Tx.GOK (TxS.mk 1 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 1) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 1 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 1))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1))))) = (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 1))) (refl (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 1) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 1 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 1))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1))))) = (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 1))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))))
 def Tx.v_1_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 1 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_1_3_t (d e : Bits8) : Tx.Case (TxS.mk 1 3 d) (.true, e) := And.intro (Tx.o_1_3_t d e) (Tx.v_1_3_t d e)
 def Tx.o_1_3_f (d e : Bits8) : Tx.GOK (TxS.mk 1 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 1) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 1 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 1))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1))))) = (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 1))) (refl (Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 1) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 1 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 1))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1))))) = (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 1))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 1).r0, (BitVec.ofNat 4 0, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 1)))))))
 def Tx.v_1_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 1 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_1_3_f (d e : Bits8) : Tx.Case (TxS.mk 1 3 d) (.false, e) := And.intro (Tx.o_1_3_f d e) (Tx.v_1_3_f d e)
 def Tx.q_1_0 : Tx.CaseLC 1 0 := fun (d e : Bits8) => And.intro (Tx.c_1_0_t d e) (Tx.c_1_0_f d e)
@@ -436,13 +436,13 @@ def Tx.o_2_2_f (d e : Bits8) : Tx.GOK (TxS.mk 2 2 d) (.false, e) :=
 def Tx.v_2_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 2 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_2_2_f (d e : Bits8) : Tx.Case (TxS.mk 2 2 d) (.false, e) := And.intro (Tx.o_2_2_f d e) (Tx.v_2_2_f d e)
 def Tx.o_2_3_t (d e : Bits8) : Tx.GOK (TxS.mk 2 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 2) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 2 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 2))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2))))) = (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 2))) (refl (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 2) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 2 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 2))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2))))) = (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 2))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))))
 def Tx.v_2_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 2 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_2_3_t (d e : Bits8) : Tx.Case (TxS.mk 2 3 d) (.true, e) := And.intro (Tx.o_2_3_t d e) (Tx.v_2_3_t d e)
 def Tx.o_2_3_f (d e : Bits8) : Tx.GOK (TxS.mk 2 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 2) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 2 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 2))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2))))) = (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 2))) (refl (Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 2) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 2 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 2))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2))))) = (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 2))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 2).r0, (BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 2)))))))
 def Tx.v_2_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 2 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_2_3_f (d e : Bits8) : Tx.Case (TxS.mk 2 3 d) (.false, e) := And.intro (Tx.o_2_3_f d e) (Tx.v_2_3_f d e)
 def Tx.q_2_0 : Tx.CaseLC 2 0 := fun (d e : Bits8) => And.intro (Tx.c_2_0_t d e) (Tx.c_2_0_f d e)
@@ -476,13 +476,13 @@ def Tx.o_3_2_f (d e : Bits8) : Tx.GOK (TxS.mk 3 2 d) (.false, e) :=
 def Tx.v_3_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 3 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_3_2_f (d e : Bits8) : Tx.Case (TxS.mk 3 2 d) (.false, e) := And.intro (Tx.o_3_2_f d e) (Tx.v_3_2_f d e)
 def Tx.o_3_3_t (d e : Bits8) : Tx.GOK (TxS.mk 3 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 3) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 3 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 3))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3))))) = (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 3))) (refl (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 3) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 3 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 3))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3))))) = (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 3))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))))
 def Tx.v_3_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 3 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_3_3_t (d e : Bits8) : Tx.Case (TxS.mk 3 3 d) (.true, e) := And.intro (Tx.o_3_3_t d e) (Tx.v_3_3_t d e)
 def Tx.o_3_3_f (d e : Bits8) : Tx.GOK (TxS.mk 3 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 3) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 3 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 3))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3))))) = (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 3))) (refl (Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 3) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 3 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 3))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3))))) = (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 3))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 3).r0, (BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 3)))))))
 def Tx.v_3_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 3 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_3_3_f (d e : Bits8) : Tx.Case (TxS.mk 3 3 d) (.false, e) := And.intro (Tx.o_3_3_f d e) (Tx.v_3_3_f d e)
 def Tx.q_3_0 : Tx.CaseLC 3 0 := fun (d e : Bits8) => And.intro (Tx.c_3_0_t d e) (Tx.c_3_0_f d e)
@@ -516,13 +516,13 @@ def Tx.o_4_2_f (d e : Bits8) : Tx.GOK (TxS.mk 4 2 d) (.false, e) :=
 def Tx.v_4_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 4 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_4_2_f (d e : Bits8) : Tx.Case (TxS.mk 4 2 d) (.false, e) := And.intro (Tx.o_4_2_f d e) (Tx.v_4_2_f d e)
 def Tx.o_4_3_t (d e : Bits8) : Tx.GOK (TxS.mk 4 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 4) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 4 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 4))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4))))) = (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 4))) (refl (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 4) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 4 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 4))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4))))) = (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 4))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))))
 def Tx.v_4_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 4 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_4_3_t (d e : Bits8) : Tx.Case (TxS.mk 4 3 d) (.true, e) := And.intro (Tx.o_4_3_t d e) (Tx.v_4_3_t d e)
 def Tx.o_4_3_f (d e : Bits8) : Tx.GOK (TxS.mk 4 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 4) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 4 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 4))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4))))) = (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 4))) (refl (Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 4) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 4 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 4))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4))))) = (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 4))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 4).r0, (BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 4)))))))
 def Tx.v_4_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 4 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_4_3_f (d e : Bits8) : Tx.Case (TxS.mk 4 3 d) (.false, e) := And.intro (Tx.o_4_3_f d e) (Tx.v_4_3_f d e)
 def Tx.q_4_0 : Tx.CaseLC 4 0 := fun (d e : Bits8) => And.intro (Tx.c_4_0_t d e) (Tx.c_4_0_f d e)
@@ -556,13 +556,13 @@ def Tx.o_5_2_f (d e : Bits8) : Tx.GOK (TxS.mk 5 2 d) (.false, e) :=
 def Tx.v_5_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 5 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_5_2_f (d e : Bits8) : Tx.Case (TxS.mk 5 2 d) (.false, e) := And.intro (Tx.o_5_2_f d e) (Tx.v_5_2_f d e)
 def Tx.o_5_3_t (d e : Bits8) : Tx.GOK (TxS.mk 5 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 5) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 5 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 5))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5))))) = (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 5))) (refl (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 5) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 5 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 5))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5))))) = (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 5))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))))
 def Tx.v_5_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 5 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_5_3_t (d e : Bits8) : Tx.Case (TxS.mk 5 3 d) (.true, e) := And.intro (Tx.o_5_3_t d e) (Tx.v_5_3_t d e)
 def Tx.o_5_3_f (d e : Bits8) : Tx.GOK (TxS.mk 5 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 5) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 5 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 5))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5))))) = (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 5))) (refl (Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 5) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 5 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 5))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5))))) = (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 5))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 5).r0, (BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 5)))))))
 def Tx.v_5_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 5 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_5_3_f (d e : Bits8) : Tx.Case (TxS.mk 5 3 d) (.false, e) := And.intro (Tx.o_5_3_f d e) (Tx.v_5_3_f d e)
 def Tx.q_5_0 : Tx.CaseLC 5 0 := fun (d e : Bits8) => And.intro (Tx.c_5_0_t d e) (Tx.c_5_0_f d e)
@@ -596,13 +596,13 @@ def Tx.o_6_2_f (d e : Bits8) : Tx.GOK (TxS.mk 6 2 d) (.false, e) :=
 def Tx.v_6_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 6 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_6_2_f (d e : Bits8) : Tx.Case (TxS.mk 6 2 d) (.false, e) := And.intro (Tx.o_6_2_f d e) (Tx.v_6_2_f d e)
 def Tx.o_6_3_t (d e : Bits8) : Tx.GOK (TxS.mk 6 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 6) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 6 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 6))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6))))) = (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 6))) (refl (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 6) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 6 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 6))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6))))) = (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 6))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))))
 def Tx.v_6_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 6 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_6_3_t (d e : Bits8) : Tx.Case (TxS.mk 6 3 d) (.true, e) := And.intro (Tx.o_6_3_t d e) (Tx.v_6_3_t d e)
 def Tx.o_6_3_f (d e : Bits8) : Tx.GOK (TxS.mk 6 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 6) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 6 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 6))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6))))) = (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 6))) (refl (Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 6) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 6 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 6))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6))))) = (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 6))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 6).r0, (BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 6)))))))
 def Tx.v_6_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 6 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_6_3_f (d e : Bits8) : Tx.Case (TxS.mk 6 3 d) (.false, e) := And.intro (Tx.o_6_3_f d e) (Tx.v_6_3_f d e)
 def Tx.q_6_0 : Tx.CaseLC 6 0 := fun (d e : Bits8) => And.intro (Tx.c_6_0_t d e) (Tx.c_6_0_f d e)
@@ -636,13 +636,13 @@ def Tx.o_7_2_f (d e : Bits8) : Tx.GOK (TxS.mk 7 2 d) (.false, e) :=
 def Tx.v_7_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 7 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_7_2_f (d e : Bits8) : Tx.Case (TxS.mk 7 2 d) (.false, e) := And.intro (Tx.o_7_2_f d e) (Tx.v_7_2_f d e)
 def Tx.o_7_3_t (d e : Bits8) : Tx.GOK (TxS.mk 7 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 7) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 7 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 7))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7))))) = (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 7))) (refl (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 7) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 7 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 7))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7))))) = (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 7))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))))
 def Tx.v_7_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 7 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_7_3_t (d e : Bits8) : Tx.Case (TxS.mk 7 3 d) (.true, e) := And.intro (Tx.o_7_3_t d e) (Tx.v_7_3_t d e)
 def Tx.o_7_3_f (d e : Bits8) : Tx.GOK (TxS.mk 7 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 7) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 7 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 7))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7))))) = (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 7))) (refl (Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 7) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 7 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 7))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7))))) = (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 7))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 7).r0, (BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 7)))))))
 def Tx.v_7_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 7 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_7_3_f (d e : Bits8) : Tx.Case (TxS.mk 7 3 d) (.false, e) := And.intro (Tx.o_7_3_f d e) (Tx.v_7_3_f d e)
 def Tx.q_7_0 : Tx.CaseLC 7 0 := fun (d e : Bits8) => And.intro (Tx.c_7_0_t d e) (Tx.c_7_0_f d e)
@@ -676,13 +676,13 @@ def Tx.o_8_2_f (d e : Bits8) : Tx.GOK (TxS.mk 8 2 d) (.false, e) :=
 def Tx.v_8_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 8 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_8_2_f (d e : Bits8) : Tx.Case (TxS.mk 8 2 d) (.false, e) := And.intro (Tx.o_8_2_f d e) (Tx.v_8_2_f d e)
 def Tx.o_8_3_t (d e : Bits8) : Tx.GOK (TxS.mk 8 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 8) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 8 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 8))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8))))) = (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 8))) (refl (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 8) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 8 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 8))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8))))) = (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 8))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))))
 def Tx.v_8_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 8 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_8_3_t (d e : Bits8) : Tx.Case (TxS.mk 8 3 d) (.true, e) := And.intro (Tx.o_8_3_t d e) (Tx.v_8_3_t d e)
 def Tx.o_8_3_f (d e : Bits8) : Tx.GOK (TxS.mk 8 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 8) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 8 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 8))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8))))) = (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 8))) (refl (Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 8) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 8 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 8))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8))))) = (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 8))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 8).r0, (BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 8)))))))
 def Tx.v_8_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 8 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_8_3_f (d e : Bits8) : Tx.Case (TxS.mk 8 3 d) (.false, e) := And.intro (Tx.o_8_3_f d e) (Tx.v_8_3_f d e)
 def Tx.q_8_0 : Tx.CaseLC 8 0 := fun (d e : Bits8) => And.intro (Tx.c_8_0_t d e) (Tx.c_8_0_f d e)
@@ -716,13 +716,13 @@ def Tx.o_9_2_f (d e : Bits8) : Tx.GOK (TxS.mk 9 2 d) (.false, e) :=
 def Tx.v_9_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 9 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_9_2_f (d e : Bits8) : Tx.Case (TxS.mk 9 2 d) (.false, e) := And.intro (Tx.o_9_2_f d e) (Tx.v_9_2_f d e)
 def Tx.o_9_3_t (d e : Bits8) : Tx.GOK (TxS.mk 9 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 9) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 9 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 9))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9))))) = (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 9))) (refl (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 9) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 9 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 9))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9))))) = (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 9))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))))
 def Tx.v_9_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 9 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_9_3_t (d e : Bits8) : Tx.Case (TxS.mk 9 3 d) (.true, e) := And.intro (Tx.o_9_3_t d e) (Tx.v_9_3_t d e)
 def Tx.o_9_3_f (d e : Bits8) : Tx.GOK (TxS.mk 9 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 9) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 9 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 9))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9))))) = (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 9))) (refl (Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 9) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 9 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 9))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9))))) = (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 9))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 9).r0, (BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 9)))))))
 def Tx.v_9_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 9 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_9_3_f (d e : Bits8) : Tx.Case (TxS.mk 9 3 d) (.false, e) := And.intro (Tx.o_9_3_f d e) (Tx.v_9_3_f d e)
 def Tx.q_9_0 : Tx.CaseLC 9 0 := fun (d e : Bits8) => And.intro (Tx.c_9_0_t d e) (Tx.c_9_0_f d e)
@@ -756,13 +756,13 @@ def Tx.o_10_2_f (d e : Bits8) : Tx.GOK (TxS.mk 10 2 d) (.false, e) :=
 def Tx.v_10_2_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 10 2 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_10_2_f (d e : Bits8) : Tx.Case (TxS.mk 10 2 d) (.false, e) := And.intro (Tx.o_10_2_f d e) (Tx.v_10_2_f d e)
 def Tx.o_10_3_t (d e : Bits8) : Tx.GOK (TxS.mk 10 3 d) (.true, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 10) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 10 3 d)) (Bool.toBits .true) (byte e) = (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 10))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10))))) = (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 10))) (refl (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 10) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 10 3 d)) (Hdl.Core.Bool.toBits .true) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 10))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10))))) = (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 10))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))))
 def Tx.v_10_3_t (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 10 3 d) (.true, e)).1 := And.intro rfl rfl
 def Tx.c_10_3_t (d e : Bits8) : Tx.Case (TxS.mk 10 3 d) (.true, e) := And.intro (Tx.o_10_3_t d e) (Tx.v_10_3_t d e)
 def Tx.o_10_3_f (d e : Bits8) : Tx.GOK (TxS.mk 10 3 d) (.false, e) :=
-  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 10) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 10 3 d)) (Bool.toBits .false) (byte e) = (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 10))
-    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10))))) = (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 10))) (refl (Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))))
+  Eq.substProp (fun (z : BitVec 9) => Tx.G (BitVec.beq (BitVec.ofNat 4 10) (BitVec.ofNat 4 0)) (BitVec.beq (BitVec.ofNat 7 3) (BitVec.ofNat 7 3)) (Tx.embT (TxS.mk 10 3 d)) (Hdl.Core.Bool.toBits .false) (byte e) = (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, z)))) (Uart.shift_reg9 (Tx.reg d 10))
+    (Eq.substProp (fun (z : BitVec 1) => (z, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10))))) = (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))) (Eq.symm (Uart.bit0_reg9 (Tx.reg d 10))) (refl (Hdl.Core.Bool.toBits (Tx.reg d 10).r0, (BitVec.ofNat 4 9, (BitVec.ofNat 7 0, shift9 (reg9 (Tx.reg d 10)))))))
 def Tx.v_10_3_f (d e : Bits8) : Tx.inv (Tx.spec (TxS.mk 10 3 d) (.false, e)).1 := And.intro rfl rfl
 def Tx.c_10_3_f (d e : Bits8) : Tx.Case (TxS.mk 10 3 d) (.false, e) := And.intro (Tx.o_10_3_f d e) (Tx.v_10_3_f d e)
 def Tx.q_10_0 : Tx.CaseLC 10 0 := fun (d e : Bits8) => And.intro (Tx.c_10_0_t d e) (Tx.c_10_0_f d e)
@@ -821,7 +821,7 @@ def Uart.frameBit (d : Bits8) (k : Nat) : Bool := match k with
 
 def Tx.obs (xs : Trace (Bool × Bits8)) : Trace (TxS × (Bool × Bits8)) := Mealy.obs Tx.spec Tx.s0 xs
 -- the circuit's line, as a Boolean
-def Tx.lineAt (xs : Trace (Bool × Bits8)) (u : Nat) : HwTy.El Line.code :=
+def Tx.lineAt (xs : Trace (Bool × Bits8)) (u : Nat) : Hdl.Core.HwTy.El Line.code :=
   Mealy.outAt txM (txC 4).init (Trace.map Tx.embIn xs) u
 
 -- atoms
@@ -959,21 +959,21 @@ def Rx.inv (s : RxS) : Prop := Nat.lt s.ph 11 = .true ∧ Nat.lt s.c (Rx.bound s
 -- comparisons (ph == 0, 10, 1; cnt == 1, 3)
 def RxT : Type := BitVec 4 × (BitVec 7 × BitVec 8)
 def RxO : Type := BitVec 1 × BitVec 8
-def Rx.pk (q : RxT) : HwTy.El (rxC 4).st := Bundle.toEl Rx.bundle (Rx.mk q.1 q.2.1 q.2.2)
-def Rx.pkO (o : RxO) : HwTy.El Byte.code := Bundle.toEl Byte.bundle (Byte.mk o.1 o.2)
+def Rx.pk (q : RxT) : Hdl.Core.HwTy.El (rxC 4).st := Hdl.Core.Bundle.toEl Rx.bundle (Rx.mk q.1 q.2.1 q.2.2)
+def Rx.pkO (o : RxO) : Hdl.Core.HwTy.El Byte.code := Hdl.Core.Bundle.toEl Byte.bundle (Byte.mk o.1 o.2)
 def Rx.G (bi bs bp bh bt : Bool) (q : RxT) (rx : BitVec 1) : RxT × RxO :=
-  let idle := Bool.toBits bi;
-  let inStart := Bool.toBits bs;
-  let inStop := Bool.toBits bp;
+  let idle := Hdl.Core.Bool.toBits bi;
+  let inStart := Hdl.Core.Bool.toBits bs;
+  let inStop := Hdl.Core.Bool.toBits bp;
   let fall := BitVec.and idle (BitVec.not rx);
-  let startTick := BitVec.and inStart (Bool.toBits bh);
-  let tick := BitVec.and (BitVec.not idle) (BitVec.and (BitVec.not inStart) (Bool.toBits bt));
-  ((@HwTy.El.mux B4 fall (BitVec.ofNat 4 10) (@HwTy.El.mux B4 startTick (@HwTy.El.mux B4 rx (BitVec.ofNat 4 0) (BitVec.ofNat 4 9))
-      (@HwTy.El.mux B4 tick (@dec HwTy.El _ 4 q.1) q.1)),
-    (@HwTy.El.mux B7 (BitVec.or fall (BitVec.or startTick tick)) (BitVec.ofNat 7 0) (@inc HwTy.El _ 7 q.2.1),
-     @HwTy.El.mux B8 (BitVec.and tick (BitVec.not inStop)) (shift8 q.2.2 rx) q.2.2)),
+  let startTick := BitVec.and inStart (Hdl.Core.Bool.toBits bh);
+  let tick := BitVec.and (BitVec.not idle) (BitVec.and (BitVec.not inStart) (Hdl.Core.Bool.toBits bt));
+  ((@Hdl.Core.HwTy.El.mux B4 fall (BitVec.ofNat 4 10) (@Hdl.Core.HwTy.El.mux B4 startTick (@Hdl.Core.HwTy.El.mux B4 rx (BitVec.ofNat 4 0) (BitVec.ofNat 4 9))
+      (@Hdl.Core.HwTy.El.mux B4 tick (@dec Hdl.Core.HwTy.El _ 4 q.1) q.1)),
+    (@Hdl.Core.HwTy.El.mux B7 (BitVec.or fall (BitVec.or startTick tick)) (BitVec.ofNat 7 0) (@inc Hdl.Core.HwTy.El _ 7 q.2.1),
+     @Hdl.Core.HwTy.El.mux B8 (BitVec.and tick (BitVec.not inStop)) (shift8 q.2.2 rx) q.2.2)),
    (BitVec.and tick (BitVec.and inStop rx), q.2.2))
-def RxP : Type := HwTy.El (rxC 4).st × HwTy.El Byte.code
+def RxP : Type := Hdl.Core.HwTy.El (rxC 4).st × Hdl.Core.HwTy.El Byte.code
 def Rx.dec (q : RxT) : Bool × (Bool × (Bool × (Bool × Bool))) :=
   (BitVec.beq q.1 (BitVec.ofNat 4 0), (BitVec.beq q.1 (BitVec.ofNat 4 10), (BitVec.beq q.1 (BitVec.ofNat 4 1),
     (BitVec.beq q.2.1 (BitVec.ofNat 7 1), BitVec.beq q.2.1 (BitVec.ofNat 7 3)))))
@@ -987,15 +987,15 @@ def Rx.stepG (q : RxT) (r : BitVec 1) : rxM (Rx.pk q) (Tx.wire r) = (Rx.pk (Rx.G
 -- one lemma for every counter value: `Bool.and false _` computes, `BitVec.and 0 _` on a
 -- symbolic bit does not.
 def Rx.G2 (bi bs bp bh bt : Bool) (q : RxT) (rx : BitVec 1) : RxT × RxO :=
-  let idle := Bool.toBits bi;
-  let inStop := Bool.toBits bp;
+  let idle := Hdl.Core.Bool.toBits bi;
+  let inStop := Hdl.Core.Bool.toBits bp;
   let fall := BitVec.and idle (BitVec.not rx);
-  let startTick := Bool.toBits (Bool.and bs bh);
-  let tick := Bool.toBits (Bool.and (Bool.not bi) (Bool.and (Bool.not bs) bt));
-  ((@HwTy.El.mux B4 fall (BitVec.ofNat 4 10) (@HwTy.El.mux B4 startTick (@HwTy.El.mux B4 rx (BitVec.ofNat 4 0) (BitVec.ofNat 4 9))
-      (@HwTy.El.mux B4 tick (@dec HwTy.El _ 4 q.1) q.1)),
-    (@HwTy.El.mux B7 (BitVec.or fall (BitVec.or startTick tick)) (BitVec.ofNat 7 0) (@inc HwTy.El _ 7 q.2.1),
-     @HwTy.El.mux B8 (BitVec.and tick (BitVec.not inStop)) (shift8 q.2.2 rx) q.2.2)),
+  let startTick := Hdl.Core.Bool.toBits (Bool.and bs bh);
+  let tick := Hdl.Core.Bool.toBits (Bool.and (Bool.not bi) (Bool.and (Bool.not bs) bt));
+  ((@Hdl.Core.HwTy.El.mux B4 fall (BitVec.ofNat 4 10) (@Hdl.Core.HwTy.El.mux B4 startTick (@Hdl.Core.HwTy.El.mux B4 rx (BitVec.ofNat 4 0) (BitVec.ofNat 4 9))
+      (@Hdl.Core.HwTy.El.mux B4 tick (@dec Hdl.Core.HwTy.El _ 4 q.1) q.1)),
+    (@Hdl.Core.HwTy.El.mux B7 (BitVec.or fall (BitVec.or startTick tick)) (BitVec.ofNat 7 0) (@inc Hdl.Core.HwTy.El _ 7 q.2.1),
+     @Hdl.Core.HwTy.El.mux B8 (BitVec.and tick (BitVec.not inStop)) (shift8 q.2.2 rx) q.2.2)),
    (BitVec.and tick (BitVec.and inStop rx), q.2.2))
 def Rx.GEq (q : RxT) (rx : BitVec 1) (bi bs bp bh bt : Bool) : Prop := Rx.G bi bs bp bh bt q rx = Rx.G2 bi bs bp bh bt q rx
 -- BEGIN GENERATED rxgg2 (hdl/scripts/gen-uart-temporal.py)
@@ -1097,20 +1097,20 @@ def Rx.GG2 (q : RxT) (rx : BitVec 1) (bi bs bp bh bt : Bool) : Rx.GEq q rx bi bs
 -- END GENERATED rxgg2
 
 def Rx.embT (s : RxS) : RxT := (BitVec.ofNat 4 s.ph, (BitVec.ofNat 7 s.c, byte s.cs))
-def Rx.emb (s : RxS) : HwTy.El (rxC 4).st := Rx.pk (Rx.embT s)
-def Rx.embIn (r : Bool) : HwTy.El Line.code := Tx.wire (Bool.toBits r)
-def Rx.embOT (o : Bool × Bits8) : RxO := (Bool.toBits o.1, byte o.2)
-def Rx.embOut (o : Bool × Bits8) : HwTy.El Byte.code := Rx.pkO (Rx.embOT o)
+def Rx.emb (s : RxS) : Hdl.Core.HwTy.El (rxC 4).st := Rx.pk (Rx.embT s)
+def Rx.embIn (r : Bool) : Hdl.Core.HwTy.El Line.code := Tx.wire (Hdl.Core.Bool.toBits r)
+def Rx.embOT (o : Bool × Bits8) : RxO := (Hdl.Core.Bool.toBits o.1, byte o.2)
+def Rx.embOut (o : Bool × Bits8) : Hdl.Core.HwTy.El Byte.code := Rx.pkO (Rx.embOT o)
 def Rx.init_emb : (rxC 4).init = Rx.emb Rx.s0 := refl (rxC 4).init
 
-def Rx.GOK (s : RxS) (r : Bool) : Prop := Rx.Gd (Rx.embT s) (Bool.toBits r) = (Rx.embT (Rx.next s r), Rx.embOT (Rx.out s r))
+def Rx.GOK (s : RxS) (r : Bool) : Prop := Rx.Gd (Rx.embT s) (Hdl.Core.Bool.toBits r) = (Rx.embT (Rx.next s r), Rx.embOT (Rx.out s r))
 def Rx.Case (s : RxS) (r : Bool) : Prop := Rx.GOK s r ∧ Rx.inv (Rx.next s r)
 def Rx.CaseLC (ph c : Nat) : Prop := (cs : Bits8) → Rx.Case (RxS.mk ph c cs) .true ∧ Rx.Case (RxS.mk ph c cs) .false
 def Rx.CaseL (ph : Nat) : Prop := (c : Nat) → Nat.lt c (Rx.bound ph) = .true → Rx.CaseLC ph c
 def RxTO : Type := RxT × RxO
 
 -- The idle cases, for every counter value at once.
-def Rx.Inc (c : Nat) : Prop := @inc HwTy.El _ 7 (BitVec.ofNat 7 c) = BitVec.ofNat 7 (Rx.cnt128 c)
+def Rx.Inc (c : Nat) : Prop := @inc Hdl.Core.HwTy.El _ 7 (BitVec.ofNat 7 c) = BitVec.ofNat 7 (Rx.cnt128 c)
 def Rx.CntLt (c : Nat) : Prop := Nat.lt (Rx.cnt128 c) 128 = .true
 -- BEGIN GENERATED rxidle (hdl/scripts/gen-uart-temporal.py)
 def Rx.incs : Nat.All Rx.Inc 128 :=
@@ -1119,385 +1119,385 @@ def Rx.cntLts : Nat.All Rx.CntLt 128 :=
   And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (And.intro (True.intro) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)) (rfl)
 -- END GENERATED rxidle
 def Rx.idleQ (c : Nat) (cs : Bits8) (r : Bool) : RxT × RxO :=
-  Rx.G2 .true .false .false (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 1)) (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 3)) (Rx.embT (RxS.mk 0 c cs)) (Bool.toBits r)
-def Rx.idle_g (c : Nat) (cs : Bits8) (r : Bool) : Rx.Gd (Rx.embT (RxS.mk 0 c cs)) (Bool.toBits r) = Rx.idleQ c cs r :=
-  Rx.GG2 (Rx.embT (RxS.mk 0 c cs)) (Bool.toBits r) .true .false .false (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 1)) (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 3))
+  Rx.G2 .true .false .false (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 1)) (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 3)) (Rx.embT (RxS.mk 0 c cs)) (Hdl.Core.Bool.toBits r)
+def Rx.idle_g (c : Nat) (cs : Bits8) (r : Bool) : Rx.Gd (Rx.embT (RxS.mk 0 c cs)) (Hdl.Core.Bool.toBits r) = Rx.idleQ c cs r :=
+  Rx.GG2 (Rx.embT (RxS.mk 0 c cs)) (Hdl.Core.Bool.toBits r) .true .false .false (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 1)) (BitVec.beq (BitVec.ofNat 7 c) (BitVec.ofNat 7 3))
 def Rx.idle_tg (c : Nat) (hc : Nat.lt c 128 = .true) (cs : Bits8) : Rx.GOK (RxS.mk 0 c cs) .true :=
   Eq.substProp
-    (fun (z : BitVec 7) => Rx.Gd (Rx.embT (RxS.mk 0 c cs)) (Bool.toBits .true)
-      = ((BitVec.ofNat 4 0, (z, byte cs)), (Bool.toBits .false, byte cs)))
+    (fun (z : BitVec 7) => Rx.Gd (Rx.embT (RxS.mk 0 c cs)) (Hdl.Core.Bool.toBits .true)
+      = ((BitVec.ofNat 4 0, (z, byte cs)), (Hdl.Core.Bool.toBits .false, byte cs)))
     (Nat.all_spec Rx.Inc 128 Rx.incs c hc)
     (Eq.trans.{0} (A := RxTO)
-      (Rx.idle_g c cs .true) (refl ((BitVec.ofNat 4 0, (@inc HwTy.El _ 7 (BitVec.ofNat 7 c), byte cs)), (Bool.toBits .false, byte cs))))
+      (Rx.idle_g c cs .true) (refl ((BitVec.ofNat 4 0, (@inc Hdl.Core.HwTy.El _ 7 (BitVec.ofNat 7 c), byte cs)), (Hdl.Core.Bool.toBits .false, byte cs))))
 def Rx.idle_ti (c : Nat) (hc : Nat.lt c 128 = .true) (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 0 c cs) .true) :=
   And.intro rfl (Nat.all_spec Rx.CntLt 128 Rx.cntLts c hc)
 def Rx.idle_t (c : Nat) (hc : Nat.lt c 128 = .true) (cs : Bits8) : Rx.Case (RxS.mk 0 c cs) .true :=
   And.intro (Rx.idle_tg c hc cs) (Rx.idle_ti c hc cs)
 def Rx.idle_fg (c : Nat) (cs : Bits8) : Rx.GOK (RxS.mk 0 c cs) .false :=
     (Eq.trans.{0} (A := RxTO)
-      (Rx.idle_g c cs .false) (refl ((BitVec.ofNat 4 10, (BitVec.ofNat 7 0, byte cs)), (Bool.toBits .false, byte cs))))
+      (Rx.idle_g c cs .false) (refl ((BitVec.ofNat 4 10, (BitVec.ofNat 7 0, byte cs)), (Hdl.Core.Bool.toBits .false, byte cs))))
 def Rx.idle_fi (c : Nat) (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 0 c cs) .false) := And.intro rfl rfl
 def Rx.idle_f (c : Nat) (cs : Bits8) : Rx.Case (RxS.mk 0 c cs) .false := And.intro (Rx.idle_fg c cs) (Rx.idle_fi c cs)
 def Rx.cl_0 : Rx.CaseL 0 := fun (c : Nat) (hc : Nat.lt c 128 = .true) (cs : Bits8) => And.intro (Rx.idle_t c hc cs) (Rx.idle_f c cs)
 
 -- BEGIN GENERATED rx (hdl/scripts/gen-uart-temporal.py)
 def Rx.o_1_0_t (cs : Bits8) : Rx.GOK (RxS.mk 1 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 1 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 0 cs) .true) := And.intro rfl rfl
 def Rx.c_1_0_t (cs : Bits8) : Rx.Case (RxS.mk 1 0 cs) .true := And.intro (Rx.o_1_0_t cs) (Rx.v_1_0_t cs)
 def Rx.o_1_0_f (cs : Bits8) : Rx.GOK (RxS.mk 1 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 1 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 0 cs) .false) := And.intro rfl rfl
 def Rx.c_1_0_f (cs : Bits8) : Rx.Case (RxS.mk 1 0 cs) .false := And.intro (Rx.o_1_0_f cs) (Rx.v_1_0_f cs)
 def Rx.q_1_0 : Rx.CaseLC 1 0 := fun (cs : Bits8) => And.intro (Rx.c_1_0_t cs) (Rx.c_1_0_f cs)
 def Rx.o_1_1_t (cs : Bits8) : Rx.GOK (RxS.mk 1 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 1 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 1 cs) .true) := And.intro rfl rfl
 def Rx.c_1_1_t (cs : Bits8) : Rx.Case (RxS.mk 1 1 cs) .true := And.intro (Rx.o_1_1_t cs) (Rx.v_1_1_t cs)
 def Rx.o_1_1_f (cs : Bits8) : Rx.GOK (RxS.mk 1 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 1 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 1 cs) .false) := And.intro rfl rfl
 def Rx.c_1_1_f (cs : Bits8) : Rx.Case (RxS.mk 1 1 cs) .false := And.intro (Rx.o_1_1_f cs) (Rx.v_1_1_f cs)
 def Rx.q_1_1 : Rx.CaseLC 1 1 := fun (cs : Bits8) => And.intro (Rx.c_1_1_t cs) (Rx.c_1_1_f cs)
 def Rx.o_1_2_t (cs : Bits8) : Rx.GOK (RxS.mk 1 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 1 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 2 cs) .true) := And.intro rfl rfl
 def Rx.c_1_2_t (cs : Bits8) : Rx.Case (RxS.mk 1 2 cs) .true := And.intro (Rx.o_1_2_t cs) (Rx.v_1_2_t cs)
 def Rx.o_1_2_f (cs : Bits8) : Rx.GOK (RxS.mk 1 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 1 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 1 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 2 cs) .false) := And.intro rfl rfl
 def Rx.c_1_2_f (cs : Bits8) : Rx.Case (RxS.mk 1 2 cs) .false := And.intro (Rx.o_1_2_f cs) (Rx.v_1_2_f cs)
 def Rx.q_1_2 : Rx.CaseLC 1 2 := fun (cs : Bits8) => And.intro (Rx.c_1_2_t cs) (Rx.c_1_2_f cs)
 def Rx.o_1_3_t (cs : Bits8) : Rx.GOK (RxS.mk 1 3 cs) .true :=
-  refl (Rx.embT (RxS.mk 0 0 cs), (Bool.toBits .true, byte cs))
+  refl (Rx.embT (RxS.mk 0 0 cs), (Hdl.Core.Bool.toBits .true, byte cs))
 def Rx.v_1_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 3 cs) .true) := And.intro rfl rfl
 def Rx.c_1_3_t (cs : Bits8) : Rx.Case (RxS.mk 1 3 cs) .true := And.intro (Rx.o_1_3_t cs) (Rx.v_1_3_t cs)
 def Rx.o_1_3_f (cs : Bits8) : Rx.GOK (RxS.mk 1 3 cs) .false :=
-  refl (Rx.embT (RxS.mk 0 0 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 0 0 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_1_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 1 3 cs) .false) := And.intro rfl rfl
 def Rx.c_1_3_f (cs : Bits8) : Rx.Case (RxS.mk 1 3 cs) .false := And.intro (Rx.o_1_3_f cs) (Rx.v_1_3_f cs)
 def Rx.q_1_3 : Rx.CaseLC 1 3 := fun (cs : Bits8) => And.intro (Rx.c_1_3_t cs) (Rx.c_1_3_f cs)
 def Rx.cl_1 : Rx.CaseL 1 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 1) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_1_0)) (Rx.q_1_1)) (Rx.q_1_2)) (Rx.q_1_3)) c hc
 def Rx.o_2_0_t (cs : Bits8) : Rx.GOK (RxS.mk 2 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 2 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 0 cs) .true) := And.intro rfl rfl
 def Rx.c_2_0_t (cs : Bits8) : Rx.Case (RxS.mk 2 0 cs) .true := And.intro (Rx.o_2_0_t cs) (Rx.v_2_0_t cs)
 def Rx.o_2_0_f (cs : Bits8) : Rx.GOK (RxS.mk 2 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 2 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 0 cs) .false) := And.intro rfl rfl
 def Rx.c_2_0_f (cs : Bits8) : Rx.Case (RxS.mk 2 0 cs) .false := And.intro (Rx.o_2_0_f cs) (Rx.v_2_0_f cs)
 def Rx.q_2_0 : Rx.CaseLC 2 0 := fun (cs : Bits8) => And.intro (Rx.c_2_0_t cs) (Rx.c_2_0_f cs)
 def Rx.o_2_1_t (cs : Bits8) : Rx.GOK (RxS.mk 2 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 2 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 1 cs) .true) := And.intro rfl rfl
 def Rx.c_2_1_t (cs : Bits8) : Rx.Case (RxS.mk 2 1 cs) .true := And.intro (Rx.o_2_1_t cs) (Rx.v_2_1_t cs)
 def Rx.o_2_1_f (cs : Bits8) : Rx.GOK (RxS.mk 2 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 2 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 1 cs) .false) := And.intro rfl rfl
 def Rx.c_2_1_f (cs : Bits8) : Rx.Case (RxS.mk 2 1 cs) .false := And.intro (Rx.o_2_1_f cs) (Rx.v_2_1_f cs)
 def Rx.q_2_1 : Rx.CaseLC 2 1 := fun (cs : Bits8) => And.intro (Rx.c_2_1_t cs) (Rx.c_2_1_f cs)
 def Rx.o_2_2_t (cs : Bits8) : Rx.GOK (RxS.mk 2 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 2 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 2 cs) .true) := And.intro rfl rfl
 def Rx.c_2_2_t (cs : Bits8) : Rx.Case (RxS.mk 2 2 cs) .true := And.intro (Rx.o_2_2_t cs) (Rx.v_2_2_t cs)
 def Rx.o_2_2_f (cs : Bits8) : Rx.GOK (RxS.mk 2 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 2 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 2 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_2_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 2 cs) .false) := And.intro rfl rfl
 def Rx.c_2_2_f (cs : Bits8) : Rx.Case (RxS.mk 2 2 cs) .false := And.intro (Rx.o_2_2_f cs) (Rx.v_2_2_f cs)
 def Rx.q_2_2 : Rx.CaseLC 2 2 := fun (cs : Bits8) => And.intro (Rx.c_2_2_t cs) (Rx.c_2_2_f cs)
 def Rx.o_2_3_t (cs : Bits8) : Rx.GOK (RxS.mk 2 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 2 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 2 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_2_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 3 cs) .true) := And.intro rfl rfl
 def Rx.c_2_3_t (cs : Bits8) : Rx.Case (RxS.mk 2 3 cs) .true := And.intro (Rx.o_2_3_t cs) (Rx.v_2_3_t cs)
 def Rx.o_2_3_f (cs : Bits8) : Rx.GOK (RxS.mk 2 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 2 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 2 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 1, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_2_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 2 3 cs) .false) := And.intro rfl rfl
 def Rx.c_2_3_f (cs : Bits8) : Rx.Case (RxS.mk 2 3 cs) .false := And.intro (Rx.o_2_3_f cs) (Rx.v_2_3_f cs)
 def Rx.q_2_3 : Rx.CaseLC 2 3 := fun (cs : Bits8) => And.intro (Rx.c_2_3_t cs) (Rx.c_2_3_f cs)
 def Rx.cl_2 : Rx.CaseL 2 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 2) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_2_0)) (Rx.q_2_1)) (Rx.q_2_2)) (Rx.q_2_3)) c hc
 def Rx.o_3_0_t (cs : Bits8) : Rx.GOK (RxS.mk 3 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 3 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 0 cs) .true) := And.intro rfl rfl
 def Rx.c_3_0_t (cs : Bits8) : Rx.Case (RxS.mk 3 0 cs) .true := And.intro (Rx.o_3_0_t cs) (Rx.v_3_0_t cs)
 def Rx.o_3_0_f (cs : Bits8) : Rx.GOK (RxS.mk 3 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 3 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 0 cs) .false) := And.intro rfl rfl
 def Rx.c_3_0_f (cs : Bits8) : Rx.Case (RxS.mk 3 0 cs) .false := And.intro (Rx.o_3_0_f cs) (Rx.v_3_0_f cs)
 def Rx.q_3_0 : Rx.CaseLC 3 0 := fun (cs : Bits8) => And.intro (Rx.c_3_0_t cs) (Rx.c_3_0_f cs)
 def Rx.o_3_1_t (cs : Bits8) : Rx.GOK (RxS.mk 3 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 3 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 1 cs) .true) := And.intro rfl rfl
 def Rx.c_3_1_t (cs : Bits8) : Rx.Case (RxS.mk 3 1 cs) .true := And.intro (Rx.o_3_1_t cs) (Rx.v_3_1_t cs)
 def Rx.o_3_1_f (cs : Bits8) : Rx.GOK (RxS.mk 3 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 3 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 1 cs) .false) := And.intro rfl rfl
 def Rx.c_3_1_f (cs : Bits8) : Rx.Case (RxS.mk 3 1 cs) .false := And.intro (Rx.o_3_1_f cs) (Rx.v_3_1_f cs)
 def Rx.q_3_1 : Rx.CaseLC 3 1 := fun (cs : Bits8) => And.intro (Rx.c_3_1_t cs) (Rx.c_3_1_f cs)
 def Rx.o_3_2_t (cs : Bits8) : Rx.GOK (RxS.mk 3 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 3 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 2 cs) .true) := And.intro rfl rfl
 def Rx.c_3_2_t (cs : Bits8) : Rx.Case (RxS.mk 3 2 cs) .true := And.intro (Rx.o_3_2_t cs) (Rx.v_3_2_t cs)
 def Rx.o_3_2_f (cs : Bits8) : Rx.GOK (RxS.mk 3 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 3 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 3 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_3_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 2 cs) .false) := And.intro rfl rfl
 def Rx.c_3_2_f (cs : Bits8) : Rx.Case (RxS.mk 3 2 cs) .false := And.intro (Rx.o_3_2_f cs) (Rx.v_3_2_f cs)
 def Rx.q_3_2 : Rx.CaseLC 3 2 := fun (cs : Bits8) => And.intro (Rx.c_3_2_t cs) (Rx.c_3_2_f cs)
 def Rx.o_3_3_t (cs : Bits8) : Rx.GOK (RxS.mk 3 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 3 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 3 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_3_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 3 cs) .true) := And.intro rfl rfl
 def Rx.c_3_3_t (cs : Bits8) : Rx.Case (RxS.mk 3 3 cs) .true := And.intro (Rx.o_3_3_t cs) (Rx.v_3_3_t cs)
 def Rx.o_3_3_f (cs : Bits8) : Rx.GOK (RxS.mk 3 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 3 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 3 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 2, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_3_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 3 3 cs) .false) := And.intro rfl rfl
 def Rx.c_3_3_f (cs : Bits8) : Rx.Case (RxS.mk 3 3 cs) .false := And.intro (Rx.o_3_3_f cs) (Rx.v_3_3_f cs)
 def Rx.q_3_3 : Rx.CaseLC 3 3 := fun (cs : Bits8) => And.intro (Rx.c_3_3_t cs) (Rx.c_3_3_f cs)
 def Rx.cl_3 : Rx.CaseL 3 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 3) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_3_0)) (Rx.q_3_1)) (Rx.q_3_2)) (Rx.q_3_3)) c hc
 def Rx.o_4_0_t (cs : Bits8) : Rx.GOK (RxS.mk 4 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 4 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 0 cs) .true) := And.intro rfl rfl
 def Rx.c_4_0_t (cs : Bits8) : Rx.Case (RxS.mk 4 0 cs) .true := And.intro (Rx.o_4_0_t cs) (Rx.v_4_0_t cs)
 def Rx.o_4_0_f (cs : Bits8) : Rx.GOK (RxS.mk 4 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 4 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 0 cs) .false) := And.intro rfl rfl
 def Rx.c_4_0_f (cs : Bits8) : Rx.Case (RxS.mk 4 0 cs) .false := And.intro (Rx.o_4_0_f cs) (Rx.v_4_0_f cs)
 def Rx.q_4_0 : Rx.CaseLC 4 0 := fun (cs : Bits8) => And.intro (Rx.c_4_0_t cs) (Rx.c_4_0_f cs)
 def Rx.o_4_1_t (cs : Bits8) : Rx.GOK (RxS.mk 4 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 4 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 1 cs) .true) := And.intro rfl rfl
 def Rx.c_4_1_t (cs : Bits8) : Rx.Case (RxS.mk 4 1 cs) .true := And.intro (Rx.o_4_1_t cs) (Rx.v_4_1_t cs)
 def Rx.o_4_1_f (cs : Bits8) : Rx.GOK (RxS.mk 4 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 4 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 1 cs) .false) := And.intro rfl rfl
 def Rx.c_4_1_f (cs : Bits8) : Rx.Case (RxS.mk 4 1 cs) .false := And.intro (Rx.o_4_1_f cs) (Rx.v_4_1_f cs)
 def Rx.q_4_1 : Rx.CaseLC 4 1 := fun (cs : Bits8) => And.intro (Rx.c_4_1_t cs) (Rx.c_4_1_f cs)
 def Rx.o_4_2_t (cs : Bits8) : Rx.GOK (RxS.mk 4 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 4 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 2 cs) .true) := And.intro rfl rfl
 def Rx.c_4_2_t (cs : Bits8) : Rx.Case (RxS.mk 4 2 cs) .true := And.intro (Rx.o_4_2_t cs) (Rx.v_4_2_t cs)
 def Rx.o_4_2_f (cs : Bits8) : Rx.GOK (RxS.mk 4 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 4 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 4 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_4_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 2 cs) .false) := And.intro rfl rfl
 def Rx.c_4_2_f (cs : Bits8) : Rx.Case (RxS.mk 4 2 cs) .false := And.intro (Rx.o_4_2_f cs) (Rx.v_4_2_f cs)
 def Rx.q_4_2 : Rx.CaseLC 4 2 := fun (cs : Bits8) => And.intro (Rx.c_4_2_t cs) (Rx.c_4_2_f cs)
 def Rx.o_4_3_t (cs : Bits8) : Rx.GOK (RxS.mk 4 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 4 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 4 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_4_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 3 cs) .true) := And.intro rfl rfl
 def Rx.c_4_3_t (cs : Bits8) : Rx.Case (RxS.mk 4 3 cs) .true := And.intro (Rx.o_4_3_t cs) (Rx.v_4_3_t cs)
 def Rx.o_4_3_f (cs : Bits8) : Rx.GOK (RxS.mk 4 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 4 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 4 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 3, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_4_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 4 3 cs) .false) := And.intro rfl rfl
 def Rx.c_4_3_f (cs : Bits8) : Rx.Case (RxS.mk 4 3 cs) .false := And.intro (Rx.o_4_3_f cs) (Rx.v_4_3_f cs)
 def Rx.q_4_3 : Rx.CaseLC 4 3 := fun (cs : Bits8) => And.intro (Rx.c_4_3_t cs) (Rx.c_4_3_f cs)
 def Rx.cl_4 : Rx.CaseL 4 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 4) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_4_0)) (Rx.q_4_1)) (Rx.q_4_2)) (Rx.q_4_3)) c hc
 def Rx.o_5_0_t (cs : Bits8) : Rx.GOK (RxS.mk 5 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 5 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 0 cs) .true) := And.intro rfl rfl
 def Rx.c_5_0_t (cs : Bits8) : Rx.Case (RxS.mk 5 0 cs) .true := And.intro (Rx.o_5_0_t cs) (Rx.v_5_0_t cs)
 def Rx.o_5_0_f (cs : Bits8) : Rx.GOK (RxS.mk 5 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 5 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 0 cs) .false) := And.intro rfl rfl
 def Rx.c_5_0_f (cs : Bits8) : Rx.Case (RxS.mk 5 0 cs) .false := And.intro (Rx.o_5_0_f cs) (Rx.v_5_0_f cs)
 def Rx.q_5_0 : Rx.CaseLC 5 0 := fun (cs : Bits8) => And.intro (Rx.c_5_0_t cs) (Rx.c_5_0_f cs)
 def Rx.o_5_1_t (cs : Bits8) : Rx.GOK (RxS.mk 5 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 5 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 1 cs) .true) := And.intro rfl rfl
 def Rx.c_5_1_t (cs : Bits8) : Rx.Case (RxS.mk 5 1 cs) .true := And.intro (Rx.o_5_1_t cs) (Rx.v_5_1_t cs)
 def Rx.o_5_1_f (cs : Bits8) : Rx.GOK (RxS.mk 5 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 5 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 1 cs) .false) := And.intro rfl rfl
 def Rx.c_5_1_f (cs : Bits8) : Rx.Case (RxS.mk 5 1 cs) .false := And.intro (Rx.o_5_1_f cs) (Rx.v_5_1_f cs)
 def Rx.q_5_1 : Rx.CaseLC 5 1 := fun (cs : Bits8) => And.intro (Rx.c_5_1_t cs) (Rx.c_5_1_f cs)
 def Rx.o_5_2_t (cs : Bits8) : Rx.GOK (RxS.mk 5 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 5 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 2 cs) .true) := And.intro rfl rfl
 def Rx.c_5_2_t (cs : Bits8) : Rx.Case (RxS.mk 5 2 cs) .true := And.intro (Rx.o_5_2_t cs) (Rx.v_5_2_t cs)
 def Rx.o_5_2_f (cs : Bits8) : Rx.GOK (RxS.mk 5 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 5 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 5 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_5_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 2 cs) .false) := And.intro rfl rfl
 def Rx.c_5_2_f (cs : Bits8) : Rx.Case (RxS.mk 5 2 cs) .false := And.intro (Rx.o_5_2_f cs) (Rx.v_5_2_f cs)
 def Rx.q_5_2 : Rx.CaseLC 5 2 := fun (cs : Bits8) => And.intro (Rx.c_5_2_t cs) (Rx.c_5_2_f cs)
 def Rx.o_5_3_t (cs : Bits8) : Rx.GOK (RxS.mk 5 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 5 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 5 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_5_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 3 cs) .true) := And.intro rfl rfl
 def Rx.c_5_3_t (cs : Bits8) : Rx.Case (RxS.mk 5 3 cs) .true := And.intro (Rx.o_5_3_t cs) (Rx.v_5_3_t cs)
 def Rx.o_5_3_f (cs : Bits8) : Rx.GOK (RxS.mk 5 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 5 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 5 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 4, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_5_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 5 3 cs) .false) := And.intro rfl rfl
 def Rx.c_5_3_f (cs : Bits8) : Rx.Case (RxS.mk 5 3 cs) .false := And.intro (Rx.o_5_3_f cs) (Rx.v_5_3_f cs)
 def Rx.q_5_3 : Rx.CaseLC 5 3 := fun (cs : Bits8) => And.intro (Rx.c_5_3_t cs) (Rx.c_5_3_f cs)
 def Rx.cl_5 : Rx.CaseL 5 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 5) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_5_0)) (Rx.q_5_1)) (Rx.q_5_2)) (Rx.q_5_3)) c hc
 def Rx.o_6_0_t (cs : Bits8) : Rx.GOK (RxS.mk 6 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 6 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 0 cs) .true) := And.intro rfl rfl
 def Rx.c_6_0_t (cs : Bits8) : Rx.Case (RxS.mk 6 0 cs) .true := And.intro (Rx.o_6_0_t cs) (Rx.v_6_0_t cs)
 def Rx.o_6_0_f (cs : Bits8) : Rx.GOK (RxS.mk 6 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 6 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 0 cs) .false) := And.intro rfl rfl
 def Rx.c_6_0_f (cs : Bits8) : Rx.Case (RxS.mk 6 0 cs) .false := And.intro (Rx.o_6_0_f cs) (Rx.v_6_0_f cs)
 def Rx.q_6_0 : Rx.CaseLC 6 0 := fun (cs : Bits8) => And.intro (Rx.c_6_0_t cs) (Rx.c_6_0_f cs)
 def Rx.o_6_1_t (cs : Bits8) : Rx.GOK (RxS.mk 6 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 6 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 1 cs) .true) := And.intro rfl rfl
 def Rx.c_6_1_t (cs : Bits8) : Rx.Case (RxS.mk 6 1 cs) .true := And.intro (Rx.o_6_1_t cs) (Rx.v_6_1_t cs)
 def Rx.o_6_1_f (cs : Bits8) : Rx.GOK (RxS.mk 6 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 6 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 1 cs) .false) := And.intro rfl rfl
 def Rx.c_6_1_f (cs : Bits8) : Rx.Case (RxS.mk 6 1 cs) .false := And.intro (Rx.o_6_1_f cs) (Rx.v_6_1_f cs)
 def Rx.q_6_1 : Rx.CaseLC 6 1 := fun (cs : Bits8) => And.intro (Rx.c_6_1_t cs) (Rx.c_6_1_f cs)
 def Rx.o_6_2_t (cs : Bits8) : Rx.GOK (RxS.mk 6 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 6 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 2 cs) .true) := And.intro rfl rfl
 def Rx.c_6_2_t (cs : Bits8) : Rx.Case (RxS.mk 6 2 cs) .true := And.intro (Rx.o_6_2_t cs) (Rx.v_6_2_t cs)
 def Rx.o_6_2_f (cs : Bits8) : Rx.GOK (RxS.mk 6 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 6 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 6 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_6_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 2 cs) .false) := And.intro rfl rfl
 def Rx.c_6_2_f (cs : Bits8) : Rx.Case (RxS.mk 6 2 cs) .false := And.intro (Rx.o_6_2_f cs) (Rx.v_6_2_f cs)
 def Rx.q_6_2 : Rx.CaseLC 6 2 := fun (cs : Bits8) => And.intro (Rx.c_6_2_t cs) (Rx.c_6_2_f cs)
 def Rx.o_6_3_t (cs : Bits8) : Rx.GOK (RxS.mk 6 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 6 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 6 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_6_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 3 cs) .true) := And.intro rfl rfl
 def Rx.c_6_3_t (cs : Bits8) : Rx.Case (RxS.mk 6 3 cs) .true := And.intro (Rx.o_6_3_t cs) (Rx.v_6_3_t cs)
 def Rx.o_6_3_f (cs : Bits8) : Rx.GOK (RxS.mk 6 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 6 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 6 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 5, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_6_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 6 3 cs) .false) := And.intro rfl rfl
 def Rx.c_6_3_f (cs : Bits8) : Rx.Case (RxS.mk 6 3 cs) .false := And.intro (Rx.o_6_3_f cs) (Rx.v_6_3_f cs)
 def Rx.q_6_3 : Rx.CaseLC 6 3 := fun (cs : Bits8) => And.intro (Rx.c_6_3_t cs) (Rx.c_6_3_f cs)
 def Rx.cl_6 : Rx.CaseL 6 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 6) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_6_0)) (Rx.q_6_1)) (Rx.q_6_2)) (Rx.q_6_3)) c hc
 def Rx.o_7_0_t (cs : Bits8) : Rx.GOK (RxS.mk 7 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 7 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 0 cs) .true) := And.intro rfl rfl
 def Rx.c_7_0_t (cs : Bits8) : Rx.Case (RxS.mk 7 0 cs) .true := And.intro (Rx.o_7_0_t cs) (Rx.v_7_0_t cs)
 def Rx.o_7_0_f (cs : Bits8) : Rx.GOK (RxS.mk 7 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 7 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 0 cs) .false) := And.intro rfl rfl
 def Rx.c_7_0_f (cs : Bits8) : Rx.Case (RxS.mk 7 0 cs) .false := And.intro (Rx.o_7_0_f cs) (Rx.v_7_0_f cs)
 def Rx.q_7_0 : Rx.CaseLC 7 0 := fun (cs : Bits8) => And.intro (Rx.c_7_0_t cs) (Rx.c_7_0_f cs)
 def Rx.o_7_1_t (cs : Bits8) : Rx.GOK (RxS.mk 7 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 7 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 1 cs) .true) := And.intro rfl rfl
 def Rx.c_7_1_t (cs : Bits8) : Rx.Case (RxS.mk 7 1 cs) .true := And.intro (Rx.o_7_1_t cs) (Rx.v_7_1_t cs)
 def Rx.o_7_1_f (cs : Bits8) : Rx.GOK (RxS.mk 7 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 7 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 1 cs) .false) := And.intro rfl rfl
 def Rx.c_7_1_f (cs : Bits8) : Rx.Case (RxS.mk 7 1 cs) .false := And.intro (Rx.o_7_1_f cs) (Rx.v_7_1_f cs)
 def Rx.q_7_1 : Rx.CaseLC 7 1 := fun (cs : Bits8) => And.intro (Rx.c_7_1_t cs) (Rx.c_7_1_f cs)
 def Rx.o_7_2_t (cs : Bits8) : Rx.GOK (RxS.mk 7 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 7 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 2 cs) .true) := And.intro rfl rfl
 def Rx.c_7_2_t (cs : Bits8) : Rx.Case (RxS.mk 7 2 cs) .true := And.intro (Rx.o_7_2_t cs) (Rx.v_7_2_t cs)
 def Rx.o_7_2_f (cs : Bits8) : Rx.GOK (RxS.mk 7 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 7 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 7 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_7_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 2 cs) .false) := And.intro rfl rfl
 def Rx.c_7_2_f (cs : Bits8) : Rx.Case (RxS.mk 7 2 cs) .false := And.intro (Rx.o_7_2_f cs) (Rx.v_7_2_f cs)
 def Rx.q_7_2 : Rx.CaseLC 7 2 := fun (cs : Bits8) => And.intro (Rx.c_7_2_t cs) (Rx.c_7_2_f cs)
 def Rx.o_7_3_t (cs : Bits8) : Rx.GOK (RxS.mk 7 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 7 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 7 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_7_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 3 cs) .true) := And.intro rfl rfl
 def Rx.c_7_3_t (cs : Bits8) : Rx.Case (RxS.mk 7 3 cs) .true := And.intro (Rx.o_7_3_t cs) (Rx.v_7_3_t cs)
 def Rx.o_7_3_f (cs : Bits8) : Rx.GOK (RxS.mk 7 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 7 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 7 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 6, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_7_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 7 3 cs) .false) := And.intro rfl rfl
 def Rx.c_7_3_f (cs : Bits8) : Rx.Case (RxS.mk 7 3 cs) .false := And.intro (Rx.o_7_3_f cs) (Rx.v_7_3_f cs)
 def Rx.q_7_3 : Rx.CaseLC 7 3 := fun (cs : Bits8) => And.intro (Rx.c_7_3_t cs) (Rx.c_7_3_f cs)
 def Rx.cl_7 : Rx.CaseL 7 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 7) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_7_0)) (Rx.q_7_1)) (Rx.q_7_2)) (Rx.q_7_3)) c hc
 def Rx.o_8_0_t (cs : Bits8) : Rx.GOK (RxS.mk 8 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 8 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 0 cs) .true) := And.intro rfl rfl
 def Rx.c_8_0_t (cs : Bits8) : Rx.Case (RxS.mk 8 0 cs) .true := And.intro (Rx.o_8_0_t cs) (Rx.v_8_0_t cs)
 def Rx.o_8_0_f (cs : Bits8) : Rx.GOK (RxS.mk 8 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 8 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 0 cs) .false) := And.intro rfl rfl
 def Rx.c_8_0_f (cs : Bits8) : Rx.Case (RxS.mk 8 0 cs) .false := And.intro (Rx.o_8_0_f cs) (Rx.v_8_0_f cs)
 def Rx.q_8_0 : Rx.CaseLC 8 0 := fun (cs : Bits8) => And.intro (Rx.c_8_0_t cs) (Rx.c_8_0_f cs)
 def Rx.o_8_1_t (cs : Bits8) : Rx.GOK (RxS.mk 8 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 8 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 1 cs) .true) := And.intro rfl rfl
 def Rx.c_8_1_t (cs : Bits8) : Rx.Case (RxS.mk 8 1 cs) .true := And.intro (Rx.o_8_1_t cs) (Rx.v_8_1_t cs)
 def Rx.o_8_1_f (cs : Bits8) : Rx.GOK (RxS.mk 8 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 8 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 1 cs) .false) := And.intro rfl rfl
 def Rx.c_8_1_f (cs : Bits8) : Rx.Case (RxS.mk 8 1 cs) .false := And.intro (Rx.o_8_1_f cs) (Rx.v_8_1_f cs)
 def Rx.q_8_1 : Rx.CaseLC 8 1 := fun (cs : Bits8) => And.intro (Rx.c_8_1_t cs) (Rx.c_8_1_f cs)
 def Rx.o_8_2_t (cs : Bits8) : Rx.GOK (RxS.mk 8 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 8 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 2 cs) .true) := And.intro rfl rfl
 def Rx.c_8_2_t (cs : Bits8) : Rx.Case (RxS.mk 8 2 cs) .true := And.intro (Rx.o_8_2_t cs) (Rx.v_8_2_t cs)
 def Rx.o_8_2_f (cs : Bits8) : Rx.GOK (RxS.mk 8 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 8 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 8 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_8_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 2 cs) .false) := And.intro rfl rfl
 def Rx.c_8_2_f (cs : Bits8) : Rx.Case (RxS.mk 8 2 cs) .false := And.intro (Rx.o_8_2_f cs) (Rx.v_8_2_f cs)
 def Rx.q_8_2 : Rx.CaseLC 8 2 := fun (cs : Bits8) => And.intro (Rx.c_8_2_t cs) (Rx.c_8_2_f cs)
 def Rx.o_8_3_t (cs : Bits8) : Rx.GOK (RxS.mk 8 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 8 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 8 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_8_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 3 cs) .true) := And.intro rfl rfl
 def Rx.c_8_3_t (cs : Bits8) : Rx.Case (RxS.mk 8 3 cs) .true := And.intro (Rx.o_8_3_t cs) (Rx.v_8_3_t cs)
 def Rx.o_8_3_f (cs : Bits8) : Rx.GOK (RxS.mk 8 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 8 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 8 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 7, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_8_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 8 3 cs) .false) := And.intro rfl rfl
 def Rx.c_8_3_f (cs : Bits8) : Rx.Case (RxS.mk 8 3 cs) .false := And.intro (Rx.o_8_3_f cs) (Rx.v_8_3_f cs)
 def Rx.q_8_3 : Rx.CaseLC 8 3 := fun (cs : Bits8) => And.intro (Rx.c_8_3_t cs) (Rx.c_8_3_f cs)
 def Rx.cl_8 : Rx.CaseL 8 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 8) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_8_0)) (Rx.q_8_1)) (Rx.q_8_2)) (Rx.q_8_3)) c hc
 def Rx.o_9_0_t (cs : Bits8) : Rx.GOK (RxS.mk 9 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 9 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 0 cs) .true) := And.intro rfl rfl
 def Rx.c_9_0_t (cs : Bits8) : Rx.Case (RxS.mk 9 0 cs) .true := And.intro (Rx.o_9_0_t cs) (Rx.v_9_0_t cs)
 def Rx.o_9_0_f (cs : Bits8) : Rx.GOK (RxS.mk 9 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 9 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 0 cs) .false) := And.intro rfl rfl
 def Rx.c_9_0_f (cs : Bits8) : Rx.Case (RxS.mk 9 0 cs) .false := And.intro (Rx.o_9_0_f cs) (Rx.v_9_0_f cs)
 def Rx.q_9_0 : Rx.CaseLC 9 0 := fun (cs : Bits8) => And.intro (Rx.c_9_0_t cs) (Rx.c_9_0_f cs)
 def Rx.o_9_1_t (cs : Bits8) : Rx.GOK (RxS.mk 9 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 9 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 1 cs) .true) := And.intro rfl rfl
 def Rx.c_9_1_t (cs : Bits8) : Rx.Case (RxS.mk 9 1 cs) .true := And.intro (Rx.o_9_1_t cs) (Rx.v_9_1_t cs)
 def Rx.o_9_1_f (cs : Bits8) : Rx.GOK (RxS.mk 9 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 9 2 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 2 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 1 cs) .false) := And.intro rfl rfl
 def Rx.c_9_1_f (cs : Bits8) : Rx.Case (RxS.mk 9 1 cs) .false := And.intro (Rx.o_9_1_f cs) (Rx.v_9_1_f cs)
 def Rx.q_9_1 : Rx.CaseLC 9 1 := fun (cs : Bits8) => And.intro (Rx.c_9_1_t cs) (Rx.c_9_1_f cs)
 def Rx.o_9_2_t (cs : Bits8) : Rx.GOK (RxS.mk 9 2 cs) .true :=
-  refl (Rx.embT (RxS.mk 9 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_2_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 2 cs) .true) := And.intro rfl rfl
 def Rx.c_9_2_t (cs : Bits8) : Rx.Case (RxS.mk 9 2 cs) .true := And.intro (Rx.o_9_2_t cs) (Rx.v_9_2_t cs)
 def Rx.o_9_2_f (cs : Bits8) : Rx.GOK (RxS.mk 9 2 cs) .false :=
-  refl (Rx.embT (RxS.mk 9 3 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 3 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_9_2_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 2 cs) .false) := And.intro rfl rfl
 def Rx.c_9_2_f (cs : Bits8) : Rx.Case (RxS.mk 9 2 cs) .false := And.intro (Rx.o_9_2_f cs) (Rx.v_9_2_f cs)
 def Rx.q_9_2 : Rx.CaseLC 9 2 := fun (cs : Bits8) => And.intro (Rx.c_9_2_t cs) (Rx.c_9_2_f cs)
 def Rx.o_9_3_t (cs : Bits8) : Rx.GOK (RxS.mk 9 3 cs) .true :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 9 3 cs)) (Bool.toBits .true) = ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .true))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 9 3 cs)) (Hdl.Core.Bool.toBits .true) = ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .true) (refl ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .true))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_9_3_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 3 cs) .true) := And.intro rfl rfl
 def Rx.c_9_3_t (cs : Bits8) : Rx.Case (RxS.mk 9 3 cs) .true := And.intro (Rx.o_9_3_t cs) (Rx.v_9_3_t cs)
 def Rx.o_9_3_f (cs : Bits8) : Rx.GOK (RxS.mk 9 3 cs) .false :=
-  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 9 3 cs)) (Bool.toBits .false) = ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)), (Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift8 (byte cs) (Bool.toBits .false))), (Bool.toBits .false, byte cs)))
+  Eq.substProp (fun (z : BitVec 8) => Rx.Gd (Rx.embT (RxS.mk 9 3 cs)) (Hdl.Core.Bool.toBits .false) = ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, z)), (Hdl.Core.Bool.toBits .false, byte cs))) (Uart.shift8_byte cs .false) (refl ((BitVec.ofNat 4 8, (BitVec.ofNat 7 0, shift8 (byte cs) (Hdl.Core.Bool.toBits .false))), (Hdl.Core.Bool.toBits .false, byte cs)))
 def Rx.v_9_3_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 9 3 cs) .false) := And.intro rfl rfl
 def Rx.c_9_3_f (cs : Bits8) : Rx.Case (RxS.mk 9 3 cs) .false := And.intro (Rx.o_9_3_f cs) (Rx.v_9_3_f cs)
 def Rx.q_9_3 : Rx.CaseLC 9 3 := fun (cs : Bits8) => And.intro (Rx.c_9_3_t cs) (Rx.c_9_3_f cs)
 def Rx.cl_9 : Rx.CaseL 9 := fun (c : Nat) (hc : Nat.lt c 4 = .true) =>
   Nat.all_spec (Rx.CaseLC 9) 4 (And.intro (And.intro (And.intro (And.intro (True.intro) (Rx.q_9_0)) (Rx.q_9_1)) (Rx.q_9_2)) (Rx.q_9_3)) c hc
 def Rx.o_10_0_t (cs : Bits8) : Rx.GOK (RxS.mk 10 0 cs) .true :=
-  refl (Rx.embT (RxS.mk 10 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 10 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_10_0_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 10 0 cs) .true) := And.intro rfl rfl
 def Rx.c_10_0_t (cs : Bits8) : Rx.Case (RxS.mk 10 0 cs) .true := And.intro (Rx.o_10_0_t cs) (Rx.v_10_0_t cs)
 def Rx.o_10_0_f (cs : Bits8) : Rx.GOK (RxS.mk 10 0 cs) .false :=
-  refl (Rx.embT (RxS.mk 10 1 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 10 1 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_10_0_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 10 0 cs) .false) := And.intro rfl rfl
 def Rx.c_10_0_f (cs : Bits8) : Rx.Case (RxS.mk 10 0 cs) .false := And.intro (Rx.o_10_0_f cs) (Rx.v_10_0_f cs)
 def Rx.q_10_0 : Rx.CaseLC 10 0 := fun (cs : Bits8) => And.intro (Rx.c_10_0_t cs) (Rx.c_10_0_f cs)
 def Rx.o_10_1_t (cs : Bits8) : Rx.GOK (RxS.mk 10 1 cs) .true :=
-  refl (Rx.embT (RxS.mk 0 0 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 0 0 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_10_1_t (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 10 1 cs) .true) := And.intro rfl rfl
 def Rx.c_10_1_t (cs : Bits8) : Rx.Case (RxS.mk 10 1 cs) .true := And.intro (Rx.o_10_1_t cs) (Rx.v_10_1_t cs)
 def Rx.o_10_1_f (cs : Bits8) : Rx.GOK (RxS.mk 10 1 cs) .false :=
-  refl (Rx.embT (RxS.mk 9 0 cs), (Bool.toBits .false, byte cs))
+  refl (Rx.embT (RxS.mk 9 0 cs), (Hdl.Core.Bool.toBits .false, byte cs))
 def Rx.v_10_1_f (cs : Bits8) : Rx.inv (Rx.next (RxS.mk 10 1 cs) .false) := And.intro rfl rfl
 def Rx.c_10_1_f (cs : Bits8) : Rx.Case (RxS.mk 10 1 cs) .false := And.intro (Rx.o_10_1_f cs) (Rx.v_10_1_f cs)
 def Rx.q_10_1 : Rx.CaseLC 10 1 := fun (cs : Bits8) => And.intro (Rx.c_10_1_t cs) (Rx.c_10_1_f cs)
@@ -1512,7 +1512,7 @@ def Rx.case : (s : RxS) → (r : Bool) → Rx.inv s → Rx.Case s r
       (Nat.all_spec Rx.CaseL 11 Rx.cases ph h.1 c h.2 cs).1 (Nat.all_spec Rx.CaseL 11 Rx.cases ph h.1 c h.2 cs).2 r
 def Rx.ok (s : RxS) (r : Bool) (h : Rx.inv s) : rxM (Rx.emb s) (Rx.embIn r) = (Rx.emb (Rx.spec s r).1, Rx.embOut (Rx.spec s r).2) :=
   Eq.trans.{0} (A := RxP)
-    (Rx.stepG (Rx.embT s) (Bool.toBits r))
+    (Rx.stepG (Rx.embT s) (Hdl.Core.Bool.toBits r))
     (Eq.congrArg.{0, 0} (fun (p : RxTO) => (Rx.pk p.1, Rx.pkO p.2)) (Rx.case s r h).1)
 def Rx.pres (s : RxS) (r : Bool) (h : Rx.inv s) : Rx.inv (Rx.spec s r).1 := (Rx.case s r h).2
 def Rx.inv0 : Rx.inv Rx.s0 := And.intro rfl rfl
@@ -1667,7 +1667,7 @@ def Rx.glitch (rs : Trace Bool) (v c0 : Nat) (cs : Bits8) (hidle : Rx.run rs v =
 -- (Composing the two equations in one statement is left out: checking an equation
 -- between two circuit outputs, a pair of words, unfolds the circuit per field and went
 -- over 2 GB; see the findings.)
-def Rx.outImpl (rs : Trace Bool) (u : Nat) : HwTy.El Byte.code := Mealy.outAt rxM (rxC 4).init (Trace.map Rx.embIn rs) u
+def Rx.outImpl (rs : Trace Bool) (u : Nat) : Hdl.Core.HwTy.El Byte.code := Mealy.outAt rxM (rxC 4).init (Trace.map Rx.embIn rs) u
 
 ------------------------------------------------------------------------------------
 -- 7. The loopback: transmitter → synchroniser → receiver
@@ -1681,7 +1681,7 @@ def SyS.f2 : SyS → Bool
   | .mk f1 f2 => f2
 def Sy.spec (s : SyS) (p : Bool) : SyS × Bool := (SyS.mk p s.f1, s.f2)
 def Sy.s0 : SyS := SyS.mk .true .true
-def Sy.emb (s : SyS) : HwTy.El syncC.st := Bundle.toEl Sync.bundle (Sync.mk (Bool.toBits s.f1) (Bool.toBits s.f2))
+def Sy.emb (s : SyS) : Hdl.Core.HwTy.El syncC.st := Hdl.Core.Bundle.toEl Sync.bundle (Sync.mk (Hdl.Core.Bool.toBits s.f1) (Hdl.Core.Bool.toBits s.f2))
 def Sy.OK (s : SyS) (p : Bool) : Prop :=
   syncM (Sy.emb s) (Rx.embIn p) = (Sy.emb (Sy.spec s p).1, Rx.embIn (Sy.spec s p).2)
 def Sy.ok3 : (f1 f2 p : Bool) → Sy.OK (SyS.mk f1 f2) p
@@ -1706,18 +1706,18 @@ def Sy.delay (ys : Trace Bool) (u : Nat) : Mealy.outAt Sy.spec Sy.s0 ys (Nat.suc
 def Loop.line (xs : Trace (Bool × Bits8)) : Trace Bool := Mealy.outAt Tx.spec Tx.s0 xs
 def Loop.rs (xs : Trace (Bool × Bits8)) : Trace Bool := Mealy.outAt Sy.spec Sy.s0 (Loop.line xs)
 
--- The circuit `loopC` (Circuit.seq of the three) is that composition, for every input
+-- The circuit `loopC` (Hdl.Core.Circuit.seq of the three) is that composition, for every input
 -- trace: its output is the receiver's specification on the synchroniser's on the
 -- transmitter's.
-def loopM : Mealy (HwTy.El loopC.st) (HwTy.El Send.code) (HwTy.El Byte.code) := Circuit.stepEl loopC
+def loopM : Mealy (Hdl.Core.HwTy.El loopC.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Byte.code) := Hdl.Core.Circuit.stepEl loopC
 def Loop.stepEq : loopM = Mealy.seq (Mealy.seq txM syncM) rxM := rfl
-def Loop.outImpl (xs : Trace (Bool × Bits8)) (u : Nat) : HwTy.El Byte.code := Mealy.outAt loopM loopC.init (Trace.map Tx.embIn xs) u
+def Loop.outImpl (xs : Trace (Bool × Bits8)) (u : Nat) : Hdl.Core.HwTy.El Byte.code := Mealy.outAt loopM loopC.init (Trace.map Tx.embIn xs) u
 def Loop.refinesOut (xs : Trace (Bool × Bits8)) (u : Nat) : Loop.outImpl xs u = Rx.embOut (Rx.outs (Loop.rs xs) u) :=
-  Eq.trans (Eq.congrArg.{0, 0} (fun (m : Mealy (HwTy.El loopC.st) (HwTy.El Send.code) (HwTy.El Byte.code)) => Mealy.outAt m loopC.init (Trace.map Tx.embIn xs) u) Loop.stepEq)
+  Eq.trans (Eq.congrArg.{0, 0} (fun (m : Mealy (Hdl.Core.HwTy.El loopC.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Byte.code)) => Mealy.outAt m loopC.init (Trace.map Tx.embIn xs) u) Loop.stepEq)
    (Eq.trans (Mealy.seq_outAt (Mealy.seq txM syncM) rxM ((txC 4).init, syncC.init) (rxC 4).init (Trace.map Tx.embIn xs) u)
-    (Eq.trans (Eq.congrArg.{0, 0} (fun (ys : Trace (HwTy.El Line.code)) => Mealy.outAt rxM (rxC 4).init ys u)
+    (Eq.trans (Eq.congrArg.{0, 0} (fun (ys : Trace (Hdl.Core.HwTy.El Line.code)) => Mealy.outAt rxM (rxC 4).init ys u)
        (funext (fun (w : Nat) => Eq.trans (Mealy.seq_outAt txM syncM (txC 4).init syncC.init (Trace.map Tx.embIn xs) w)
-         (Eq.trans (Eq.congrArg.{0, 0} (fun (zs : Trace (HwTy.El Line.code)) => Mealy.outAt syncM syncC.init zs w)
+         (Eq.trans (Eq.congrArg.{0, 0} (fun (zs : Trace (Hdl.Core.HwTy.El Line.code)) => Mealy.outAt syncM syncC.init zs w)
             (funext (fun (j : Nat) => Tx.refinesOut xs j)))
            (Sy.refinesOut (Loop.line xs) w)))))
       (Rx.refinesOut (Loop.rs xs) u)))
