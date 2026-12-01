@@ -5,16 +5,16 @@ import Tower.Cli
 #eval Tower.Install.flakeRef "git+file:///r" "abc"
 #eval Tower.Install.flakeRef "git+file:///r?dir=x" "abc"
 #eval Tower.Install.peel (Tower.Install.lsRows (String.splitOn "c1\trefs/heads/main\nc2\trefs/tags/v1\nc3\trefs/tags/v1^{}\n" "\n"))
-#eval Tower.tcName "agent/x y"
-#eval Tower.shQuote "it's"
+#eval Tower.Basic.tcName "agent/x y"
+#eval Tower.Basic.shQuote "it's"
 #eval Tower.Install.flagWords (("cflags", "-I/opt/gmp/include") :> ("cc", "gcc") :> .nil)
-#eval match Settings.parse "default v1\ncflags -I/x y\noverride v1 /a b\n# comment\n" with
-  | .ok s => Settings.render s
+#eval match Tower.Basic.Settings.parse "default v1\ncflags -I/x y\noverride v1 /a b\n# comment\n" with
+  | .ok s => Tower.Basic.Settings.render s
   | .error e => e
-#eval match Settings.parse "colour blue\n" with
+#eval match Tower.Basic.Settings.parse "colour blue\n" with
   | .ok s => "parsed"
   | .error e => e
-#eval Info.render (Info.parse (Info.render (Info.mk "v1" "source" "v1" "abc" "" (("cc", "gcc") :> .nil))))
+#eval Tower.Basic.Info.render (Tower.Basic.Info.parse (Tower.Basic.Info.render (Tower.Basic.Info.mk "v1" "source" "v1" "abc" "" (("cc", "gcc") :> .nil))))
 #eval Tower.opts ("v1" :> "--source" :> "release" :> "--cc" :> "gcc" :> "--force" :> .nil)
 #eval Tower.Install.flagWords (("root", "/r") :> ("region-cache", "true") :> ("cache-ro", "/a") :> ("cache-ro", "/b") :> .nil)
 #eval Tower.Install.safeMemberName "wiz-x86_64-linux/bin/wiz"

@@ -19,38 +19,38 @@ infixr:66 " :> " => List.cons
 
 -- ## Small things
 
-def Tower.say (s : String) : EIO Unit := EIO.lift (IO.println s)
-def Tower.sayAll : List String → EIO Unit
+def Tower.Basic.say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Tower.Basic.sayAll : List String → EIO Unit
   | .nil => EIO.pure ()
-  | .cons s rest => EIO.bind (Tower.say s) (fun u => Tower.sayAll rest)
-def Tower.note (s : String) : EIO Unit := EIO.lift (IO.ePrintln ("tower: " & s))
-def Tower.optEq : Option String → Option String → Bool
+  | .cons s rest => EIO.bind (Tower.Basic.say s) (fun u => Tower.Basic.sayAll rest)
+def Tower.Basic.note (s : String) : EIO Unit := EIO.lift (IO.ePrintln ("tower: " & s))
+def Tower.Basic.optEq : Option String → Option String → Bool
   | .some a, .some b => String.eq a b
   | .none, .none => .true
   | _, _ => .false
-def Tower.getD : Option String → String → String
+def Tower.Basic.getD : Option String → String → String
   | .some a, _ => a
   | .none, d => d
-def Tower.boolStr : Bool → String
+def Tower.Basic.boolStr : Bool → String
   | .true => "true"
   | .false => "false"
 -- the value after the first space of a line
-def Tower.splitKey (l : String) : String × String := match String.splitOn l " " with
+def Tower.Basic.splitKey (l : String) : String × String := match String.splitOn l " " with
   | .nil => ("", "")
   | .cons k rest => (k, String.intercalate " " rest)
 -- a shell word: single-quoted
-def Tower.shQuote (s : String) : String := "'" & String.replace s "'" "'\\''" & "'"
-def Tower.isHex (s : String) : Bool := Bool.and (Bool.not (String.isEmpty s))
+def Tower.Basic.shQuote (s : String) : String := "'" & String.replace s "'" "'\\''" & "'"
+def Tower.Basic.isHex (s : String) : Bool := Bool.and (Bool.not (String.isEmpty s))
   (List.all (fun (c : Char) => Bool.or (Char.isDigit c) (Bool.and (Nat.le 97 (Char.code c)) (Nat.le (Char.code c) 102))) (String.chars s))
 -- pairs without the key `k`
-def Tower.without {A : Type} (k : String) (l : List (String × A)) : List (String × A) :=
+def Tower.Basic.without {A : Type} (k : String) (l : List (String × A)) : List (String × A) :=
   List.filter (fun (p : String × A) => Bool.not (String.eq p.1 k)) l
-def Tower.snoc {A : Type} (l : List A) (x : A) : List A := List.append l (x :> .nil)
+def Tower.Basic.snoc {A : Type} (l : List A) (x : A) : List A := List.append l (x :> .nil)
 
 -- ## Paths
 
 -- the directory a path is in (`none` for `/` and for a bare name)
-def Tower.parent (p : String) : Option String :=
+def Tower.Basic.parent (p : String) : Option String :=
   match List.reverse (String.splitOn p "/") with
   | .nil => .none
   | .cons last rest => match rest with
@@ -60,17 +60,17 @@ def Tower.parent (p : String) : Option String :=
         | .true => .none
         | .false => .some "/"
       | d => .some d
-def Tower.realPath (p : String) : EIO String := FS.realPath p
+def Tower.Basic.realPath (p : String) : EIO String := FS.realPath p
 -- this program
-def Tower.appPath : EIO String := IO.appPath
+def Tower.Basic.appPath : EIO String := IO.appPath
 -- `mkdir -p`
-partial def Tower.createDirAll (p : String) : EIO Unit := do
+partial def Tower.Basic.createDirAll (p : String) : EIO Unit := do
   e ← EIO.lift (FS.isDir p);
   match e with
   | .true => EIO.pure ()
   | .false => do
-    match Tower.parent p with
-    | .some d => Tower.createDirAll d
+    match Tower.Basic.parent p with
+    | .some d => Tower.Basic.createDirAll d
     | .none => EIO.pure ();
     r ← EIO.lift (FS.createDir p);
     match r with
@@ -81,54 +81,54 @@ partial def Tower.createDirAll (p : String) : EIO Unit := do
       | .true => EIO.pure ()
       | .false => EIO.fail m
 -- does anything (a file, a directory, a link, even a dangling one) have this name?
-def Tower.present (p : String) : IO Bool := IO.bind (FS.linkStat p) (fun r => IO.pure (match r with
+def Tower.Basic.present (p : String) : IO Bool := IO.bind (FS.linkStat p) (fun r => IO.pure (match r with
   | .ok s => .true
   | .error e => .false))
 -- remove a file, a link or a tree, if there is one (links are not followed)
-def Tower.removeAll (p : String) : EIO Unit := do
-  e ← EIO.lift (Tower.present p);
+def Tower.Basic.removeAll (p : String) : EIO Unit := do
+  e ← EIO.lift (Tower.Basic.present p);
   match e with
   | .true => FS.removeAll p
   | .false => EIO.pure ()
 
 -- a name no other process uses at the same time
-def Tower.tmpSuffix : IO String := IO.bind Process.id (fun n => IO.pure (Nat.repr n))
+def Tower.Basic.tmpSuffix : IO String := IO.bind Process.id (fun n => IO.pure (Nat.repr n))
 -- write a file through a temporary name and a rename (shims read it concurrently)
-def Tower.writeAtomic (f text : String) : EIO Unit := do
-  match Tower.parent f with
-  | .some d => Tower.createDirAll d
+def Tower.Basic.writeAtomic (f text : String) : EIO Unit := do
+  match Tower.Basic.parent f with
+  | .some d => Tower.Basic.createDirAll d
   | .none => EIO.pure ();
-  suffix ← EIO.lift Tower.tmpSuffix;
+  suffix ← EIO.lift Tower.Basic.tmpSuffix;
   let tmp := f & ".tmp" & suffix;
   FS.writeFile tmp text;
   FS.rename tmp f
 -- rwxr-xr-x
-def Tower.makeExecutable (f : String) : EIO Unit := FS.setMode f 493
-def Tower.writeScript (f text : String) : EIO Unit := do
-  Tower.writeAtomic f text;
-  Tower.makeExecutable f
+def Tower.Basic.makeExecutable (f : String) : EIO Unit := FS.setMode f 493
+def Tower.Basic.writeScript (f text : String) : EIO Unit := do
+  Tower.Basic.writeAtomic f text;
+  Tower.Basic.makeExecutable f
 -- the text of a file, or "" when there is none
-def Tower.readFileD (f : String) : EIO String := do
+def Tower.Basic.readFileD (f : String) : EIO String := do
   r ← EIO.lift (FS.readFile f);
   match r with
   | .ok t => EIO.pure t
   | .error e => EIO.pure ""
 
--- ## Settings
+-- ## Tower.Basic.Settings
 
 -- The toolchain flags a wrapper passes, in this order (`Wiz/Toolchain.lean`'s `toFlags`).
 -- `root` is a search path (the wrapper writes `-I`), and `region-cache` is a bare flag.
-def Tower.flagKeys : List String :=
+def Tower.Basic.flagKeys : List String :=
   "cc" :> "cflags" :> "ldflags" :> "libs" :> "gmp" :> "llc" :> "gc-cflags" :> "gc-ldflags" :>
   "cache" :> "cache-ro" :> "cache-verify" :> "region-cache" :> "root" :> "native-fuel" :> .nil
 
 -- The keys that accumulate, as in `Toolchain.set`: `root` adds a module root and
 -- `cache-ro` a read-only cache. `tower set KEY` with no value clears them all.
-def Tower.appendKeys : List String := "cache-ro" :> "root" :> .nil
+def Tower.Basic.appendKeys : List String := "cache-ro" :> "root" :> .nil
 
 -- A flag key's value, checked so that a setting that would do nothing is refused:
 -- `native-fuel` is a number, `region-cache` is a boolean, `cache-verify` a mode.
-def Tower.flagValue (k v : String) : Except String Unit :=
+def Tower.Basic.flagValue (k v : String) : Except String Unit :=
   match String.isEmpty v with
   | .true => .ok ()
   | .false => match String.eq k "native-fuel" with
@@ -145,7 +145,7 @@ def Tower.flagValue (k v : String) : Except String Unit :=
           | .false => .error ("cache-verify: expected off, warn or strict, got " & v)
         | .false => .ok ()
 
-structure Settings where
+structure Tower.Basic.Settings where
   -- the default toolchain (a spec)
   default : Option String
   -- where installs come from: `auto`, `nix`, `release` or `source`
@@ -165,158 +165,158 @@ structure Settings where
   -- directory overrides: (directory, spec)
   overrides : List (String × String)
 
-def Settings.empty : Settings := Settings.mk .none "auto" "github:wiz-pl/wiz"
+def Tower.Basic.Settings.empty : Tower.Basic.Settings := Tower.Basic.Settings.mk .none "auto" "github:wiz-pl/wiz"
   "https://github.com/wiz-pl/wiz"
   "https://github.com/wiz-pl/wiz/releases/download" "master" .true .nil .nil
 
 -- (no `{ s with … }` on master: one setter per field)
-def Settings.setDefault (s : Settings) (v : Option String) : Settings :=
-  Settings.mk v s.source s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
-def Settings.setSource (s : Settings) (v : String) : Settings :=
-  Settings.mk s.default v s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
-def Settings.setFlake (s : Settings) (v : String) : Settings :=
-  Settings.mk s.default s.source v s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
-def Settings.setGit (s : Settings) (v : String) : Settings :=
-  Settings.mk s.default s.source s.flake v s.releases s.nightlyRef s.autoInstall s.flags s.overrides
-def Settings.setReleases (s : Settings) (v : String) : Settings :=
-  Settings.mk s.default s.source s.flake s.git v s.nightlyRef s.autoInstall s.flags s.overrides
-def Settings.setNightlyRef (s : Settings) (v : String) : Settings :=
-  Settings.mk s.default s.source s.flake s.git s.releases v s.autoInstall s.flags s.overrides
-def Settings.setAutoInstall (s : Settings) (v : Bool) : Settings :=
-  Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef v s.flags s.overrides
-def Settings.setFlags (s : Settings) (v : List (String × String)) : Settings :=
-  Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef s.autoInstall v s.overrides
-def Settings.setOverrides (s : Settings) (v : List (String × String)) : Settings :=
-  Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags v
+def Tower.Basic.Settings.setDefault (s : Tower.Basic.Settings) (v : Option String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk v s.source s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setSource (s : Tower.Basic.Settings) (v : String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default v s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setFlake (s : Tower.Basic.Settings) (v : String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source v s.git s.releases s.nightlyRef s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setGit (s : Tower.Basic.Settings) (v : String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake v s.releases s.nightlyRef s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setReleases (s : Tower.Basic.Settings) (v : String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake s.git v s.nightlyRef s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setNightlyRef (s : Tower.Basic.Settings) (v : String) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake s.git s.releases v s.autoInstall s.flags s.overrides
+def Tower.Basic.Settings.setAutoInstall (s : Tower.Basic.Settings) (v : Bool) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef v s.flags s.overrides
+def Tower.Basic.Settings.setFlags (s : Tower.Basic.Settings) (v : List (String × String)) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef s.autoInstall v s.overrides
+def Tower.Basic.Settings.setOverrides (s : Tower.Basic.Settings) (v : List (String × String)) : Tower.Basic.Settings :=
+  Tower.Basic.Settings.mk s.default s.source s.flake s.git s.releases s.nightlyRef s.autoInstall s.flags v
 
-def Settings.set (s : Settings) (k v : String) : Except String Settings :=
+def Tower.Basic.Settings.set (s : Tower.Basic.Settings) (k v : String) : Except String Tower.Basic.Settings :=
   match String.eq k "default" with
-  | .true => .ok (Settings.setDefault s (match String.isEmpty v with
+  | .true => .ok (Tower.Basic.Settings.setDefault s (match String.isEmpty v with
     | .true => .none
     | .false => .some v))
   | .false => match String.eq k "source" with
   | .true => match String.elem v ("auto" :> "nix" :> "release" :> "source" :> .nil) with
-    | .true => .ok (Settings.setSource s v)
+    | .true => .ok (Tower.Basic.Settings.setSource s v)
     | .false => .error ("source: expected auto, nix, release or source, got " & v)
   | .false => match String.eq k "flake" with
-  | .true => .ok (Settings.setFlake s v)
+  | .true => .ok (Tower.Basic.Settings.setFlake s v)
   | .false => match String.eq k "git" with
-  | .true => .ok (Settings.setGit s v)
+  | .true => .ok (Tower.Basic.Settings.setGit s v)
   | .false => match String.eq k "releases" with
-  | .true => .ok (Settings.setReleases s v)
+  | .true => .ok (Tower.Basic.Settings.setReleases s v)
   | .false => match String.eq k "nightly-ref" with
-  | .true => .ok (Settings.setNightlyRef s v)
+  | .true => .ok (Tower.Basic.Settings.setNightlyRef s v)
   | .false => match String.eq k "auto-install" with
-  | .true => .ok (Settings.setAutoInstall s (String.eq v "true"))
+  | .true => .ok (Tower.Basic.Settings.setAutoInstall s (String.eq v "true"))
   | .false => match String.eq k "override" with
   | .true =>
-    let p := Tower.splitKey v;
-    .ok (Settings.setOverrides s (Tower.snoc (Tower.without p.2 s.overrides) (p.2, p.1)))
-  | .false => match String.elem k Tower.flagKeys with
-  | .true => match Tower.flagValue k v with
-    | .ok _ => .ok (Settings.setFlags s (match String.elem k Tower.appendKeys with
+    let p := Tower.Basic.splitKey v;
+    .ok (Tower.Basic.Settings.setOverrides s (Tower.Basic.snoc (Tower.Basic.without p.2 s.overrides) (p.2, p.1)))
+  | .false => match String.elem k Tower.Basic.flagKeys with
+  | .true => match Tower.Basic.flagValue k v with
+    | .ok _ => .ok (Tower.Basic.Settings.setFlags s (match String.elem k Tower.Basic.appendKeys with
       | .true => match String.isEmpty v with
-        | .true => Tower.without k s.flags
-        | .false => Tower.snoc s.flags (k, v)
-      | .false => List.append (Tower.without k s.flags) (match String.isEmpty v with
+        | .true => Tower.Basic.without k s.flags
+        | .false => Tower.Basic.snoc s.flags (k, v)
+      | .false => List.append (Tower.Basic.without k s.flags) (match String.isEmpty v with
         | .true => .nil
         | .false => (k, v) :> .nil)))
     | .error m => .error m
   | .false => .error ("unknown setting " & k & " (default, source, flake, git, releases, nightly-ref, auto-install, "
-      & String.intercalate ", " Tower.flagKeys & ")")
+      & String.intercalate ", " Tower.Basic.flagKeys & ")")
 
-def Settings.parseLines : Settings → List String → Except String Settings
+def Tower.Basic.Settings.parseLines : Tower.Basic.Settings → List String → Except String Tower.Basic.Settings
   | s, .nil => .ok s
   | s, .cons l rest =>
     let t := String.trim l;
     match Bool.or (String.isEmpty t) (String.startsWith t "#") with
-    | .true => Settings.parseLines s rest
+    | .true => Tower.Basic.Settings.parseLines s rest
     | .false =>
-      let kv := Tower.splitKey t;
-      match Settings.set s kv.1 (String.trim kv.2) with
-      | .ok s' => Settings.parseLines s' rest
+      let kv := Tower.Basic.splitKey t;
+      match Tower.Basic.Settings.set s kv.1 (String.trim kv.2) with
+      | .ok s' => Tower.Basic.Settings.parseLines s' rest
       | .error e => .error e
-def Settings.parse (text : String) : Except String Settings :=
-  Settings.parseLines Settings.empty (String.splitOn text "\n")
+def Tower.Basic.Settings.parse (text : String) : Except String Tower.Basic.Settings :=
+  Tower.Basic.Settings.parseLines Tower.Basic.Settings.empty (String.splitOn text "\n")
 
-def Settings.render (s : Settings) : String := String.join (
+def Tower.Basic.Settings.render (s : Tower.Basic.Settings) : String := String.join (
   "# tower settings (`tower set KEY VALUE`)\n" :>
   (match s.default with
     | .some d => "default " & d & "\n"
     | .none => "") :>
   "source " & s.source & "\nflake " & s.flake & "\ngit " & s.git & "\nreleases " & s.releases &
     "\nnightly-ref " & s.nightlyRef & "\n" :>
-  "auto-install " & Tower.boolStr s.autoInstall & "\n" :>
+  "auto-install " & Tower.Basic.boolStr s.autoInstall & "\n" :>
   String.join (List.map (fun (p : String × String) => p.1 & " " & p.2 & "\n") s.flags) :>
   String.join (List.map (fun (p : String × String) => "override " & p.2 & " " & p.1 & "\n") s.overrides) :> .nil)
 
 -- Everything a command needs: the home directory and how shims call tower.
-structure TEnv where
+structure Tower.Basic.TEnv where
   home : String
   -- the command a shim runs to reach tower (a path, then arguments)
   self : List String
 
-def TEnv.settingsFile (e : TEnv) : String := Path.join e.home "settings"
-def TEnv.toolchains (e : TEnv) : String := Path.join e.home "toolchains"
-def TEnv.binDir (e : TEnv) : String := Path.join e.home "bin"
+def Tower.Basic.TEnv.settingsFile (e : Tower.Basic.TEnv) : String := Path.join e.home "settings"
+def Tower.Basic.TEnv.toolchains (e : Tower.Basic.TEnv) : String := Path.join e.home "toolchains"
+def Tower.Basic.TEnv.binDir (e : Tower.Basic.TEnv) : String := Path.join e.home "bin"
 
-def TEnv.settings (e : TEnv) : EIO Settings := do
-  ex ← EIO.lift (FS.exists (TEnv.settingsFile e));
+def Tower.Basic.TEnv.settings (e : Tower.Basic.TEnv) : EIO Tower.Basic.Settings := do
+  ex ← EIO.lift (FS.exists (Tower.Basic.TEnv.settingsFile e));
   match ex with
-  | .false => EIO.pure Settings.empty
+  | .false => EIO.pure Tower.Basic.Settings.empty
   | .true => do
-    text ← FS.readFile (TEnv.settingsFile e);
-    match Settings.parse text with
+    text ← FS.readFile (Tower.Basic.TEnv.settingsFile e);
+    match Tower.Basic.Settings.parse text with
     | .ok s => EIO.pure s
-    | .error m => EIO.fail (TEnv.settingsFile e & ": " & m)
-def TEnv.saveSettings (e : TEnv) (s : Settings) : EIO Unit := Tower.writeAtomic (TEnv.settingsFile e) (Settings.render s)
+    | .error m => EIO.fail (Tower.Basic.TEnv.settingsFile e & ": " & m)
+def Tower.Basic.TEnv.saveSettings (e : Tower.Basic.TEnv) (s : Tower.Basic.Settings) : EIO Unit := Tower.Basic.writeAtomic (Tower.Basic.TEnv.settingsFile e) (Tower.Basic.Settings.render s)
 
 -- ## Processes
 
 -- Lake and Lean variables of the process that runs us: a build in another checkout
 -- must not see them.
-def Tower.leanVars : List String :=
+def Tower.Basic.leanVars : List String :=
   "LAKE" :> "LAKE_HOME" :> "LAKE_PKG_URL_MAP" :> "LEAN" :> "LEAN_PATH" :> "LEAN_SRC_PATH" :>
   "LEAN_SYSROOT" :> "LEAN_AR" :> "LEAN_CC" :> "ELAN_TOOLCHAIN" :> "LD_LIBRARY_PATH" :> .nil
 
 -- How a child ended, as the Lean reference printed it: `exit N` (and `128+N` for a
 -- signal), the value Lean's `Output.exitCode` reports.
-def Tower.exitText : ExitStatus → String
+def Tower.Basic.exitText : ExitStatus → String
   | .exited c => Nat.repr c
   | .signaled s => Nat.repr (128 + s)
 
 -- Run a command, capturing its output (trimmed); an error with its output when it fails.
-def Tower.runOpts (o : SpawnOptions) (cmd : String) (args : List String) : EIO String := do
+def Tower.Basic.runOpts (o : SpawnOptions) (cmd : String) (args : List String) : EIO String := do
   r ← EIO.lift (Process.outputWith cmd args "" o);
   match r with
   | .error e => EIO.fail e
   | .ok o => match ExitStatus.success o.status with
     | .true => EIO.pure (String.trim o.stdout)
-    | .false => EIO.fail (cmd & " " & String.intercalate " " args & ": exit " & Tower.exitText o.status & "\n" &
+    | .false => EIO.fail (cmd & " " & String.intercalate " " args & ": exit " & Tower.Basic.exitText o.status & "\n" &
         String.trim (o.stderr & o.stdout))
-def Tower.run (cmd : String) (args : List String) : EIO String := Tower.runOpts SpawnOptions.default cmd args
+def Tower.Basic.run (cmd : String) (args : List String) : EIO String := Tower.Basic.runOpts SpawnOptions.default cmd args
 -- ... in a directory
-def Tower.runIn (dir cmd : String) (args : List String) : EIO String :=
-  Tower.runOpts (SpawnOptions.inDir dir SpawnOptions.default) cmd args
+def Tower.Basic.runIn (dir cmd : String) (args : List String) : EIO String :=
+  Tower.Basic.runOpts (SpawnOptions.inDir dir SpawnOptions.default) cmd args
 -- is `cmd` a program we can run?
-def Tower.have (cmd : String) : EIO Bool := do
-  r ← EIO.lift (Tower.run cmd ("--version" :> .nil));
+def Tower.Basic.have (cmd : String) : EIO Bool := do
+  r ← EIO.lift (Tower.Basic.run cmd ("--version" :> .nil));
   match r with
   | .ok o => EIO.pure .true
   | .error e => EIO.pure .false
 -- options that remove the variables from a child's environment
-def Tower.unsetAll : List String → SpawnOptions → SpawnOptions
+def Tower.Basic.unsetAll : List String → SpawnOptions → SpawnOptions
   | .nil, o => o
-  | .cons v rest, o => Tower.unsetAll rest (SpawnOptions.unsetEnv v o)
+  | .cons v rest, o => Tower.Basic.unsetAll rest (SpawnOptions.unsetEnv v o)
 
 -- ## Toolchain names and info
 
 -- A toolchain's directory name: its spec, with `/` (a branch like `agent/x`) as `--`.
-def Tower.tcName (spec : String) : String := String.replace (String.replace spec "/" "--") " " "-"
-def TEnv.tcDir (e : TEnv) (spec : String) : String := Path.join (TEnv.toolchains e) (Tower.tcName spec)
+def Tower.Basic.tcName (spec : String) : String := String.replace (String.replace spec "/" "--") " " "-"
+def Tower.Basic.TEnv.tcDir (e : Tower.Basic.TEnv) (spec : String) : String := Path.join (Tower.Basic.TEnv.toolchains e) (Tower.Basic.tcName spec)
 
 -- What `tower.info` records about an installed toolchain.
-structure Info where
+structure Tower.Basic.Info where
   spec : String
   source : String
   ref : String
@@ -325,53 +325,53 @@ structure Info where
   path : String
   flags : List (String × String)
 
-def Info.render (i : Info) : String :=
+def Tower.Basic.Info.render (i : Tower.Basic.Info) : String :=
   "spec " & i.spec & "\nsource " & i.source & "\nref " & i.ref & "\ncommit " & i.commit & "\npath " & i.path & "\n" &
   String.join (List.map (fun (p : String × String) => "flag " & p.1 & " " & p.2 & "\n") i.flags)
 
-def Info.parseLines : Info → List String → Info
+def Tower.Basic.Info.parseLines : Tower.Basic.Info → List String → Tower.Basic.Info
   | i, .nil => i
   | i, .cons l rest =>
-    let kv := Tower.splitKey (String.trim l);
+    let kv := Tower.Basic.splitKey (String.trim l);
     let k := kv.1;
     let v := kv.2;
-    Info.parseLines (match String.eq k "spec" with
-      | .true => Info.mk v i.source i.ref i.commit i.path i.flags
+    Tower.Basic.Info.parseLines (match String.eq k "spec" with
+      | .true => Tower.Basic.Info.mk v i.source i.ref i.commit i.path i.flags
       | .false => match String.eq k "source" with
-      | .true => Info.mk i.spec v i.ref i.commit i.path i.flags
+      | .true => Tower.Basic.Info.mk i.spec v i.ref i.commit i.path i.flags
       | .false => match String.eq k "ref" with
-      | .true => Info.mk i.spec i.source v i.commit i.path i.flags
+      | .true => Tower.Basic.Info.mk i.spec i.source v i.commit i.path i.flags
       | .false => match String.eq k "commit" with
-      | .true => Info.mk i.spec i.source i.ref v i.path i.flags
+      | .true => Tower.Basic.Info.mk i.spec i.source i.ref v i.path i.flags
       | .false => match String.eq k "path" with
-      | .true => Info.mk i.spec i.source i.ref i.commit v i.flags
+      | .true => Tower.Basic.Info.mk i.spec i.source i.ref i.commit v i.flags
       | .false => match String.eq k "flag" with
-      | .true => Info.mk i.spec i.source i.ref i.commit i.path (Tower.snoc i.flags (Tower.splitKey v))
+      | .true => Tower.Basic.Info.mk i.spec i.source i.ref i.commit i.path (Tower.Basic.snoc i.flags (Tower.Basic.splitKey v))
       | .false => i) rest
-def Info.parse (text : String) : Info := Info.parseLines (Info.mk "" "" "" "" "" .nil) (String.splitOn text "\n")
+def Tower.Basic.Info.parse (text : String) : Tower.Basic.Info := Tower.Basic.Info.parseLines (Tower.Basic.Info.mk "" "" "" "" "" .nil) (String.splitOn text "\n")
 
-def Tower.readInfo (dir : String) : EIO (Option Info) := do
+def Tower.Basic.readInfo (dir : String) : EIO (Option Tower.Basic.Info) := do
   let f := Path.join dir "tower.info";
   ex ← EIO.lift (FS.exists f);
   match ex with
   | .false => EIO.pure .none
   | .true => do
     t ← FS.readFile f;
-    EIO.pure (.some (Info.parse t))
+    EIO.pure (.some (Tower.Basic.Info.parse t))
 
-def Tower.installedGo (root : String) : List String → EIO (List String)
+def Tower.Basic.installedGo (root : String) : List String → EIO (List String)
   | .nil => EIO.pure .nil
   | .cons n rest => do
-    more ← Tower.installedGo root rest;
+    more ← Tower.Basic.installedGo root rest;
     ex ← EIO.lift (FS.exists (Path.join (Path.join root n) "tower.info"));
     match Bool.and ex (Bool.not (String.startsWith n ".")) with
     | .true => EIO.pure (n :> more)
     | .false => EIO.pure more
 -- the installed toolchains (directory names, sorted)
-def TEnv.installed (e : TEnv) : EIO (List String) := do
-  ex ← EIO.lift (FS.isDir (TEnv.toolchains e));
+def Tower.Basic.TEnv.installed (e : Tower.Basic.TEnv) : EIO (List String) := do
+  ex ← EIO.lift (FS.isDir (Tower.Basic.TEnv.toolchains e));
   match ex with
   | .false => EIO.pure .nil
   | .true => do
-    names ← FS.listDir (TEnv.toolchains e);
-    Tower.installedGo (TEnv.toolchains e) names
+    names ← FS.listDir (Tower.Basic.TEnv.toolchains e);
+    Tower.Basic.installedGo (Tower.Basic.TEnv.toolchains e) names
