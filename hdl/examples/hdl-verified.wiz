@@ -11,11 +11,11 @@ import Hdl.Verified
 
 -- the smooth minimum is min(d₁, d₂) − c(|d₂ − d₁|) − 1, c from the table
 def sminK_eq (d1 d2 : BitVec 12) :
-    @sminK HwTy.El _ d1 d2 = BitVec.sub (BitVec.sub (@smin12 HwTy.El _ d1 d2)
-      (@zext HwTy.El _ 5 7 (@sminCorr HwTy.El _ (@abs12 HwTy.El _ (BitVec.sub d2 d1))))) (BitVec.ofNat 12 1) := rfl
+    @sminK Hdl.Core.HwTy.El _ d1 d2 = BitVec.sub (BitVec.sub (@smin12 Hdl.Core.HwTy.El _ d1 d2)
+      (@zext Hdl.Core.HwTy.El _ 5 7 (@sminCorr Hdl.Core.HwTy.El _ (@abs12 Hdl.Core.HwTy.El _ (BitVec.sub d2 d1))))) (BitVec.ofNat 12 1) := rfl
 -- the length estimate is max(max(a, c), t(a + c)), t the 11/16 by shifts
 def norm2_eq (a c : BitVec 12) :
-    @norm2 HwTy.El _ a c = @max12 HwTy.El _ (@max12 HwTy.El _ a c) (@elevenOf HwTy.El _ (BitVec.add a c)) := rfl
+    @norm2 Hdl.Core.HwTy.El _ a c = @max12 Hdl.Core.HwTy.El _ (@max12 Hdl.Core.HwTy.El _ a c) (@elevenOf Hdl.Core.HwTy.El _ (BitVec.add a c)) := rfl
 
 -- ## The shift-and-add squarers (Sphere): five cycles give ax² + ay², for all 5-bit inputs
 
