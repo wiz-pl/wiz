@@ -96,26 +96,19 @@ def main() -> int:
     # can belong to two modules before the migration qualifies it (`BitVec.isTrue` is a
     # lemma in `Hdl/Core.wiz` and a different one in `lib/`), so a whole-tree replacement
     # would corrupt the other module (111 files for `Hdl/Core.wiz`).
-    scan = wizdecls.collect(
-        [ROOT / r for r in ("lib", "scry/src", "scry/gen", "hdl/src", "tower", "web", "selfhost")
-         if (ROOT / r).exists()],
-        ROOT, skip_paths=wizdecls.selfhost_fragments())
-    defining: dict[str, list[str]] = scan.modules
-    importers: dict[str, set[str]] = {}
-    for f, imps in scan.imports.items():
-        for m in imps:
-            importers.setdefault(m, set()).add(f)
-    reach: set[str] = set()
-    todo = [module]
-    while todo:
-        m = todo.pop()
-        for f in importers.get(m, ()):
-            if f not in reach:
-                reach.add(f)
-                fm = next((k for k, v in defining.items() if f in v), None)
-                if fm:
-                    todo.append(fm)
-    scoped = reach | {args.file}
+    # A name is visible to a file only if that file imports the defining module
+    # (`import` is not re-exported), so the scope is the **direct** importers — and the
+    # scan must cover the packages, not only the seven source roots: `hdl/examples/` sits
+    # outside `hdl/src`, and skipping it left `hdl-pipe.wiz`'s 92 uses untouched.
+    scoped: set[str] = {args.file}
+    for p in (q for q in ROOT.rglob("*.wiz")
+              if ".lake" not in q.parts and ".git" not in q.parts):
+        try:
+            text = p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if re.search(r"^import\s+" + re.escape(module) + r"\s*$", text, re.M):
+            scoped.add(p.relative_to(ROOT).as_posix())
 
     roots = [ROOT / r for r in args.roots.split(",") if (ROOT / r).exists()]
     generated = {"selfhost/LegacyNames.wiz", "Wiz/LegacyNamesData.lean", "legacy-names.tsv"}
@@ -133,11 +126,14 @@ def main() -> int:
         for name, t in sorted(pairs, key=lambda nt: len(nt[0]), reverse=True):
             s = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", t, s)
         rel = p.relative_to(ROOT).as_posix()
-        if p.suffix == ".wiz" and rel not in scoped:
-            hits = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b))
-                       for name, _ in pairs)
+        hits = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b))
+                   for name, _ in pairs)
+        if rel not in scoped:
+            # prose and Lean lists can name a *different* module's identically named
+            # declaration (`Flow` is Feral's too); only a file that imports the module is
+            # rewritten, everything else is listed for review
             if hits:
-                print(f"  SKIP {rel} ({hits} hit(s)): does not import {module}")
+                print(f"  {'REVIEW' if p.suffix != '.wiz' else 'SKIP'} {rel} ({hits} hit(s)): does not import {module}")
             continue
         if s != b:
             n = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b))
