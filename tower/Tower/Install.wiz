@@ -14,7 +14,7 @@ import Tower.Basic
 -- What a spec asks for: the ref to resolve, a pinned commit, the release tag of a tag
 -- spec, and the commit whose snapshot a release install takes when it is not `commit`
 -- (`nightly`: the commit of the tag `nightly`, which may be behind the branch).
-structure Want where
+structure Tower.Install.Want where
   ref : String
   commit : Option String
   tag : Option String
@@ -86,9 +86,9 @@ def Tower.snapshotNamer (ref : String) : Bool :=
   Bool.or (String.startsWith ref "keep/") (Bool.or (String.startsWith ref "snapshot-") (String.eq ref "nightly"))
 
 -- What a spec asks for, resolved against the repository's refs.
-def Tower.resolveSpec (s : Settings) (spec : String) : EIO Want :=
+def Tower.resolveSpec (s : Settings) (spec : String) : EIO Tower.Install.Want :=
   match String.splitOn spec "@" with
-  | .cons r (.cons c .nil) => EIO.pure (Want.mk r (.some c) .none .none)
+  | .cons r (.cons c .nil) => EIO.pure (Tower.Install.Want.mk r (.some c) .none .none)
   | _ => do
     refs ← EIO.lift (Tower.lsRemote s.git);
     let rs := (match refs with
@@ -103,24 +103,24 @@ def Tower.resolveSpec (s : Settings) (spec : String) : EIO Want :=
       -- complete snapshot; nightly's commit for every source (Nix and source installs
       -- too), else the branch's tip
       | .some c => match String.lookup "refs/tags/nightly" rs with
-        | .some t => EIO.pure (Want.mk s.nightlyRef (.some t) .none (.some t))
-        | .none => EIO.pure (Want.mk s.nightlyRef (.some c) .none .none)
+        | .some t => EIO.pure (Tower.Install.Want.mk s.nightlyRef (.some t) .none (.some t))
+        | .none => EIO.pure (Tower.Install.Want.mk s.nightlyRef (.some c) .none .none)
       | .none => EIO.fail ("nightly: no branch " & s.nightlyRef & " in " & s.git & listed)
     | .false => match String.eq spec "stable" with
     | .true => match refs with
       | .error e => EIO.fail ("stable: " & e)
       | .ok rs => match Tower.latestTag rs with
-        | .some t => EIO.pure (Want.mk t (Tower.findRef rs t) (.some t) .none)
+        | .some t => EIO.pure (Tower.Install.Want.mk t (Tower.findRef rs t) (.some t) .none)
         | .none => EIO.fail ("stable: no release tags (vX.Y.Z) in " & s.git & " yet; use nightly")
     | .false => match Tower.findRef rs spec with
       -- a tag has its own release, except the tags that name a snapshot's commit
-      | .some c => EIO.pure (Want.mk spec (.some c) (match String.lookup ("refs/tags/" & spec) rs with
+      | .some c => EIO.pure (Tower.Install.Want.mk spec (.some c) (match String.lookup ("refs/tags/" & spec) rs with
         | .some x => match Tower.snapshotNamer spec with
           | .true => .none
           | .false => .some spec
         | .none => .none) .none)
       | .none => match Bool.and (Tower.isHex spec) (Nat.le 7 (String.length spec)) with
-        | .true => EIO.pure (Want.mk spec (.some spec) .none .none)
+        | .true => EIO.pure (Tower.Install.Want.mk spec (.some spec) .none .none)
         | .false => EIO.fail (spec & ": no such tag or branch in " & s.git)
 
 -- ## Wrappers
@@ -240,7 +240,7 @@ def Tower.firstDir (x : String) : List String → EIO (Option String)
 -- One member of a tarball: its name, the type character `tar -tv` prints (`-` a regular
 -- file, `d` a directory, `l` a symlink, `h` a hardlink), and a link's target (`->` for a
 -- symlink, `link to` for a hardlink; empty otherwise).
-structure TarMember where
+structure Tower.Install.TarMember where
   name : String
   kind : String
   target : String
@@ -303,7 +303,7 @@ def Tower.safeHardlink (target : String) : Bool :=
       (Bool.not (List.any (fun (c : String) => String.eq c "..") (String.splitOn target "/"))))
 
 -- the members that the paired name and verbose listings describe
-def Tower.tarMembers : List String → List String → List TarMember
+def Tower.tarMembers : List String → List String → List Tower.Install.TarMember
   | .cons n ns, .cons v vs =>
     let kind := String.take 1 v;
     let target := (match String.eq kind "l" with
@@ -311,7 +311,7 @@ def Tower.tarMembers : List String → List String → List TarMember
       | .false => match String.eq kind "h" with
         | .true => Tower.getD (Tower.afterSep v " link to ") ""
         | .false => "" : String);
-    TarMember.mk n kind target :> Tower.tarMembers ns vs
+    Tower.Install.TarMember.mk n kind target :> Tower.tarMembers ns vs
   | _, _ => .nil
 
 -- `tar`'s listing of `file`, one member per line
@@ -323,7 +323,7 @@ def Tower.tarListing (flags file : String) : EIO (List String) := do
 -- absolute or has a `..` component; a symlink whose target is absolute or climbs above
 -- the extraction root; a hardlink whose target is absolute or has a `..`; any other
 -- member type (a device or a fifo).
-def Tower.unsafeMember : List TarMember → Option String
+def Tower.unsafeMember : List Tower.Install.TarMember → Option String
   | .nil => .none
   | .cons m rest => match Tower.safeMemberName m.name with
     | .false => .some ("'" & m.name & "' would be written outside the extraction directory (an absolute path or a `..` component)")
@@ -467,7 +467,7 @@ def Tower.refsAgain (s : Settings) (refs : Except String (List (String × String
   | .error e => EIO.lift (Tower.lsRemote s.git)
 
 -- the release tarball for `w`: a tag's own release, else the snapshot of its commit
-def Tower.releaseOf (s : Settings) (spec work : String) (w : Want) : EIO String := match w.tag with
+def Tower.releaseOf (s : Settings) (spec work : String) (w : Tower.Install.Want) : EIO String := match w.tag with
   | .some t => Tower.releaseFetch s t work (fun (e : String) => EIO.pure e)
   | .none => match (match w.snapshot with
       | .some c => .some c
@@ -504,7 +504,7 @@ def Tower.layoutFrom (src tc commit : String) : EIO Unit := do
   FS.writeFile (Path.join share "TOOLCHAIN") "A Wiz toolchain: lib/ is its standard library, .lake/build/bin/ its binaries, ../../bin/ its commands (editors use this file to find them).\n"
 
 -- clone, check out and build with Lake; the commit
-def Tower.sourceBuild (s : Settings) (w : Want) (work tc : String) : EIO String := do
+def Tower.sourceBuild (s : Settings) (w : Tower.Install.Want) (work tc : String) : EIO String := do
   let src := Path.join work "src";
   Tower.note ("cloning " & s.git);
   a ← Tower.run "git" ("clone" :> "--quiet" :> s.git :> src :> .nil);
@@ -522,7 +522,7 @@ def Tower.sourceBuild (s : Settings) (w : Want) (work tc : String) : EIO String 
   EIO.pure commit
 
 -- the sources to try, in order
-def Tower.candidates (src : String) (w : Want) : EIO (List String) := match String.eq src "auto" with
+def Tower.candidates (src : String) (w : Tower.Install.Want) : EIO (List String) := match String.eq src "auto" with
   | .false => EIO.pure (src :> .nil)
   | .true => do
     n ← Tower.have "nix";
@@ -532,7 +532,7 @@ def Tower.candidates (src : String) (w : Want) : EIO (List String) := match Stri
     | .false => EIO.pure rel
 
 -- one source: the info to record, and a store path for a Nix toolchain
-def Tower.realise (s : Settings) (spec how : String) (w : Want) (flags : List (String × String)) (work tc : String) : EIO (Info × Option String) :=
+def Tower.realise (s : Settings) (spec how : String) (w : Tower.Install.Want) (flags : List (String × String)) (work tc : String) : EIO (Info × Option String) :=
   match String.eq how "nix" with
   | .true => match w.commit with
     | .none => EIO.fail "nix: no commit"
@@ -584,7 +584,7 @@ def Tower.finish (e : TEnv) (spec final work tc : String) (r : Info × Option St
   EIO.pure final
 
 -- try each source in turn; `errs` are the failures so far
-def Tower.tryAll (e : TEnv) (s : Settings) (spec final : String) (w : Want) (flags : List (String × String))
+def Tower.tryAll (e : TEnv) (s : Settings) (spec final : String) (w : Tower.Install.Want) (flags : List (String × String))
     (many : Bool) : List String → List String → EIO String
   | .nil, errs => EIO.fail (String.intercalate "\n" errs)
   | .cons how rest, errs => do

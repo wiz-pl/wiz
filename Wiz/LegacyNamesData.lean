@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "df90fcbb5643e4962ef5c96d2b92f1e8b1ff22f974e79a56545b55954c0fbb90"
+def sourceDigest : String := "a8a5f8ea57e8aaf9a51c9eff2a0d3ee4d0eb87818413dc8f0127b3b162129b33"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -10108,7 +10108,6 @@ def keys : Array String :=
     "Tower.Cli	Tower.usageFail",
     "Tower.Cli	Tower.writeShims",
     "Tower.Cli	Tower.writeShimsGo",
-    "Tower.Install	TarMember",
     "Tower.Install	Tower.afterSep",
     "Tower.Install	Tower.allNats",
     "Tower.Install	Tower.arch",
@@ -10165,7 +10164,6 @@ def keys : Array String :=
     "Tower.Install	Tower.versionLt",
     "Tower.Install	Tower.versionOf",
     "Tower.Install	Tower.writeWrappers",
-    "Tower.Install	Want",
     "Trace	Bool.all",
     "Trace	Bool.all9",
     "Trace	Bool.all_spec",
@@ -10408,10 +10406,10 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.snippetAt",
     "Web.EditorModel	EditorModel.snippetBody",
     "Web.EditorModel	EditorModel.snippetBrace",
-    "Web.EditorModel	EditorModel.snippetBraceDigits"] ++
-  #["Web.EditorModel	EditorModel.snippetDigits",
-    "Web.EditorModel	EditorModel.snippetGo",
-    "Web.EditorModel	EditorModel.sortSegments",
+    "Web.EditorModel	EditorModel.snippetBraceDigits",
+    "Web.EditorModel	EditorModel.snippetDigits",
+    "Web.EditorModel	EditorModel.snippetGo"] ++
+  #["Web.EditorModel	EditorModel.sortSegments",
     "Web.EditorModel	EditorModel.spanJson",
     "Web.EditorModel	EditorModel.split2",
     "Web.EditorModel	EditorModel.splitAtLines",
@@ -10808,10 +10806,10 @@ def keys : Array String :=
     "Web.Playground	Page.setText",
     "Web.Playground	Page.splitKey",
     "Web.Playground	Page.stateOf",
-    "Web.Playground	Page.status"] ++
-  #["Web.Playground	Page.toolbar",
-    "Web.Playground	Page.touch",
-    "Web.Playground	Page.update",
+    "Web.Playground	Page.status",
+    "Web.Playground	Page.toolbar",
+    "Web.Playground	Page.touch"] ++
+  #["Web.Playground	Page.update",
     "Web.Playground	Page.view",
     "Web.Playground	Page.widgetHead",
     "Web.Playground	PageMsg",
@@ -11208,10 +11206,10 @@ def keys : Array String :=
     "Word	UIntN.land",
     "Word	UIntN.landNative",
     "Word	UIntN.le",
-    "Word	UIntN.leNative"] ++
-  #["Word	UIntN.lor",
-    "Word	UIntN.lorNative",
-    "Word	UIntN.lt",
+    "Word	UIntN.leNative",
+    "Word	UIntN.lor",
+    "Word	UIntN.lorNative"] ++
+  #["Word	UIntN.lt",
     "Word	UIntN.ltNative",
     "Word	UIntN.max",
     "Word	UIntN.mkR",
@@ -11608,10 +11606,10 @@ def keys : Array String :=
     "playground_static_gen	s0",
     "search_gen	M",
     "search_gen	html",
-    "search_gen	index"] ++
-  #["search_gen	main",
-    "search_gen	model",
-    "source-ui	Js.patch",
+    "search_gen	index",
+    "search_gen	main",
+    "search_gen	model"] ++
+  #["source-ui	Js.patch",
     "source-ui	applyEffect",
     "source-ui	loomConsume",
     "source-ui	loomEditorIndex",
