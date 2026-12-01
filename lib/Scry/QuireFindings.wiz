@@ -23,7 +23,8 @@ with secondary indices on rule, severity and file. The *strings* (the rule name,
 path, the function, the message and the evidence path) stay in the report's JSON: a
 Quire record is 32 fixed bytes and has no variable-length value store
 (`wiz-notes/scry-quire.md`). The index is therefore a **derived, queryable projection**;
-the report remains the evidence and the source of truth.
+`Scry.AnalysisRun` keeps the run's report projections and manifest, and a project run's
+JSON/SARIF are read back from that snapshot (the index rows pin the run's generation).
 
 Two backends write the same rows:
 
@@ -270,7 +271,7 @@ def Scry.fiAttempt {A : Type} (x : EIO A) : EIO (Except String A) :=
 /-- The warm read: open the meta, check the two sentinels, and return `(rows,
 fingerprint)` without walking the tree. A fresh, truncated or garbage image is
 `"corrupt"` (checked before any record read). -/
-def Scry.fiProbe (path : String) : EIO (Except String (Nat × U64)) := do
+def Scry.fiProbe (path : String) : EIO (Except String (Nat × U64 × U64)) := do
   there ← EIO.lift (FS.exists path);
   match there with
   | .false => EIO.pure (.error "cold")
@@ -300,7 +301,7 @@ def Scry.fiProbe (path : String) : EIO (Except String (Nat × U64)) := do
         match good with
         | .false => EIO.pure (.error "corrupt")
         | .true => EIO.pure (match countNode, printNode with
-          | .some c, .some p => .ok (UIntN.toNat c.count, p.count)
+          | .some c, .some p => .ok (UIntN.toNat c.count, p.count, s.gen)
           | _, _ => .error "corrupt")
 
 /-- Read the Quire index. The meta generation and the sentinel are checked before any
@@ -332,11 +333,15 @@ def Scry.fiLoadQuire (path : String) : EIO (Except String (List Scry.FindingKey)
           | .none => Bool.false
           | .some n => Bool.and (UIntN.beq n.kind Scry.fiMagic)
               (UIntN.beq n.label Scry.fiSentinelLabel);
+        -- Rows are per-generation: a run appends at gen+1 and leaves the previous
+        -- generation's records in place (never overwritten), so a snapshot read keeps
+        -- only the records this meta names. The sentinels are at the same generation.
         let rows := match good with
           | .false => ([] : List Rec)
           | .true => List.filter (fun r =>
-              Bool.and (Bool.not (UIntN.beq r.id Scry.fiSentinelId))
-                (Bool.not (UIntN.beq r.id Scry.fiFingerprintId)))
+              Bool.and (UIntN.beq r.version s.gen)
+                (Bool.and (Bool.not (UIntN.beq r.id Scry.fiSentinelId))
+                  (Bool.not (UIntN.beq r.id Scry.fiFingerprintId))))
               (QAllRecords s.map s.root);
         let countOk := match sentinel with
           | .none => Bool.false
@@ -347,11 +352,33 @@ def Scry.fiLoadQuire (path : String) : EIO (Except String (List Scry.FindingKey)
         | .false => EIO.pure (.error "corrupt")
         | .true => EIO.pure (.ok (List.map Scry.FindingKey.ofRec rows))
 
--- ## Counting a bucket (the index hit)
+/-- Append one analysis run's rows to the store in **one** commit. Every record the
+commit touches (the rows and the two sentinels) is stamped with the new generation; a
+row the run did not set keeps its older stamp and is not part of the new run. Returns
+`(generation, rows, fingerprint)`. -/
+def Scry.fiSaveRun (path : String) (rows0 : List Scry.FindingsIndexRow) :
+    EIO (U64 × Nat × U64) := do
+  h ← openQ path Scry.fiIndices;
+  s ← getQ h;
+  let rows := Scry.fiDedupe rows0;
+  let keys := List.map Scry.FindingsIndexRow.key rows;
+  let s := Scry.fiNodes s rows;
+  let count := Node.mk Scry.fiMagic (U64.ofNat (List.length rows)) Scry.fiSentinelLabel;
+  let s := QSnapshot.record s Scry.fiSentinelId (.some (.set count));
+  let print := Node.mk Scry.fiPrintMagic (Scry.fiPrint keys) Scry.fiSentinelLabel;
+  let s := QSnapshot.record s Scry.fiFingerprintId (.some (.set print));
+  o ← putQ h s;
+  closeQ h;
+  match o with
+  | .committed g => EIO.pure (g, List.length rows, Scry.fiPrint keys)
+  | .rejected _ => EIO.fail "findings run: commit rejected"
 
-/-- The number of findings with `severity`, through the severity index (no primary
-read). The JSON backend reads and filters the document instead. -/
-def Scry.fiCountSeverityQuire (path : String) (severity : U32) : EIO (Except String Nat) := do
+/-- Read one generation of the store: the rows the commit at `gen` published, with the
+sentinels' count and fingerprint checked. A generation whose rows are incomplete, or
+whose sentinels do not agree, is `corrupt`; a generation the store never published is
+`stale`. -/
+def Scry.fiLoadRun (path : String) (gen : U64) :
+    EIO (Except String (List Scry.FindingKey × Nat × U64)) := do
   there ← EIO.lift (FS.exists path);
   match there with
   | .false => EIO.pure (.error "cold")
@@ -361,27 +388,55 @@ def Scry.fiCountSeverityQuire (path : String) (severity : U32) : EIO (Except Str
     | .error _ => EIO.pure (.error "corrupt")
     | .ok h => do
       s ← getQ h;
-      let gen := UIntN.toNat s.gen;
-      let root := UIntN.toNat s.root;
-      let ok4 := Bool.and (Nat.lt 0 gen) (Nat.lt 0 root);
-      match ok4 with
+      let current := s.gen;
+      -- Quire's current root names one version per key (a later commit replaces the
+      -- record in a copied leaf), so only the latest run can be read back. An older
+      -- manifest is stale, never partially served.
+      match UIntN.beq gen current with
       | .false => do
         closeQ h;
-        EIO.pure (.error "corrupt")
+        EIO.pure (.error "stale")
       | .true => do
-        let sentinel := QSnapshot.getNode s Scry.fiSentinelId;
-        let good := match sentinel with
-          | .none => Bool.false
-          | .some n => Bool.and (UIntN.beq n.kind Scry.fiMagic)
-              (UIntN.beq n.label Scry.fiSentinelLabel);
-        let n := match good with
-          | .false => 0
-          | .true => QCursor.length
-              (QSnapshot.indexOnlyRange Scry.fiSeverityIndex (.eq (UIntN.resize 64 severity)) s);
+        let recs := QAllRecords s.map s.root;
+        let at := List.filter (fun r => UIntN.beq r.version gen) recs;
+        let sentinel := List.find (fun r => UIntN.beq r.id Scry.fiSentinelId) at;
+        let fingerprint := List.find (fun r => UIntN.beq r.id Scry.fiFingerprintId) at;
+        let rows := List.filter (fun r =>
+          Bool.and (Bool.not (UIntN.beq r.id Scry.fiSentinelId))
+            (Bool.not (UIntN.beq r.id Scry.fiFingerprintId))) at;
+        let good := match sentinel, fingerprint with
+          | .some c, .some p => Bool.and (UIntN.beq c.node.kind Scry.fiMagic)
+              (Bool.and (UIntN.beq c.node.label Scry.fiSentinelLabel)
+                (Bool.and (UIntN.beq p.node.kind Scry.fiPrintMagic)
+                  (UIntN.beq p.node.label Scry.fiSentinelLabel)))
+          | _, _ => Bool.false;
+        let keys := List.map Scry.FindingKey.ofRec rows;
+        let countOk := match sentinel with
+          | .some c => Nat.beq (UIntN.toNat c.node.count) (List.length rows)
+          | .none => Bool.false;
+        let printOk := match fingerprint with
+          | .some p => UIntN.beq p.node.count (Scry.fiPrint keys)
+          | .none => Bool.false;
         closeQ h;
-        EIO.pure (match good with
-          | .true => .ok n
-          | .false => .error "corrupt")
+        match Bool.and good (Bool.and countOk printOk) with
+        | .false => EIO.pure (.error (match Nat.beq 0 (UIntN.toNat gen) with
+            | .true => "corrupt"
+            | .false => "stale"))
+        | .true => EIO.pure (.ok (keys, List.length rows,
+            match fingerprint with | .some p => p.node.count | .none => U64.ofNat 0))
+
+-- ## Counting a bucket (the index hit)
+
+/-- The number of findings with `severity` in the latest generation. The severity index
+is append-only, so after more than one run its buckets still hold older generations'
+rows; the generation-filtered row read is the exact answer (the sentinels keep the warm
+*probe* O(1), but a count has to see the rows). -/
+def Scry.fiCountSeverityQuire (path : String) (severity : U32) : EIO (Except String Nat) := do
+  loaded ← Scry.fiLoadQuire path;
+  match loaded with
+  | .error e => EIO.pure (.error e)
+  | .ok rows => EIO.pure (.ok (List.length
+      (List.filter (fun k => Nat.beq k.severity (UIntN.toNat severity)) rows)))
 
 /-- The JSON backend's hit: parse the document and filter by severity. -/
 def Scry.fiCountSeverityJson (path : String) (severity : Nat) : EIO (Except String Nat) := do

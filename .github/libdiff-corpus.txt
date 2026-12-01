@@ -118,6 +118,7 @@ scry/src/Scry/AiExamples.wiz
 scry/src/Scry/AiFixpoint.wiz
 scry/src/Scry/Analysis.wiz
 scry/src/Scry/AnalysisFile.wiz
+scry/src/Scry/AnalysisRun.wiz
 scry/src/Scry/Bench.wiz
 scry/src/Scry/BenchCmd.wiz
 scry/src/Scry/Bounds.wiz
@@ -194,6 +195,7 @@ scry/src/Scry/Wil.wiz
 scry/src/Scry/WilExamples.wiz
 scry/src/Scry/Workflow.wiz
 scry/src/Scry/WorkflowCmd.wiz
+scry/tests/analysis-widget.wiz
 scry/tests/bench.wiz
 scry/tests/cli.wiz
 scry/tests/codegen.wiz
@@ -218,6 +220,7 @@ scry/tests/optics.wiz
 scry/tests/output.wiz
 scry/tests/parse-stats.wiz
 scry/tests/preproc.wiz
+scry/tests/project-run.wiz
 scry/tests/project.wiz
 scry/tests/registry.wiz
 scry/tests/relations.wiz

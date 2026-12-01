@@ -97,9 +97,11 @@ golden pins it.
 -/
 
 /-- The findings index's storage backend (see `Scry.QuireFindings`). `quire` is the
-default: one page-backed file, one commit, and a warm read that is a meta pick. `json`
-is the inspectable export (`--cache-backend=json`), not a second store; both are written
-from the same report rows, and the report never reads either one back. -/
+default: one page-backed file, one commit per run, and a warm probe that is a meta pick.
+`json` is the inspectable export (`--cache-backend=json`), not a second store; both are
+written from the same report rows. A Quire run's projections are read back through
+`Scry.AnalysisRun` (`--json`, `--sarif`, `--from-run`); the row index itself stays a
+query cache. -/
 inductive Scry.CacheBackend where
   | json
   | quire
@@ -1349,11 +1351,14 @@ structure Scry.FindingsCacheStats where
   reason : String
   rows : Nat
   bySeverity : List (Nat × Nat)
+  /-- The Quire generation this run's rows were committed at (0 for JSON/disabled). -/
+  generation : U64
 
 /-- The human findings-index line (`findings index: backend=quire reason=hit rows=2 …`). -/
 def Scry.FindingsCacheStats.line (s : Scry.FindingsCacheStats) : String :=
   "findings index: backend=" ++ s.backend ++ " reason=" ++ s.reason
     ++ " rows=" ++ Nat.repr s.rows
+    ++ " gen=" ++ Nat.repr (UIntN.toNat s.generation)
     ++ " bySeverity=" ++ String.intercalate ","
       (List.map (fun p => Nat.repr p.2) s.bySeverity)
 
@@ -1388,7 +1393,7 @@ def Scry.findingsSave (cache : Scry.CacheOpts) (id : String)
 (a warm run is O(1), not a page walk); JSON parses the document, which is the format's
 cost. A missing, truncated or garbage file is a clean `error`. -/
 def Scry.findingsProbe (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String (Nat × U64)) :=
+    EIO (Except String (Nat × U64 × U64)) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => do
@@ -1397,7 +1402,7 @@ def Scry.findingsProbe (cache : Scry.CacheOpts) (id : String) :
     | .error e => EIO.pure (.error e)
     | .ok rows =>
       let ks := List.map Scry.FindingsIndexRow.key rows;
-      EIO.pure (.ok (List.length ks, Scry.fiPrint ks))
+      EIO.pure (.ok (List.length ks, Scry.fiPrint ks, U64.ofNat 0))
   | .quire => Scry.fiProbe p
 
 /-- The index hit: how many findings have `severity`. `quire` answers through the
@@ -1414,6 +1419,22 @@ def Scry.severityCounts (rows : List Scry.FindingsIndexRow) : List (Nat × Nat) 
   List.map (fun n => (n, List.length (List.filter (fun r => Nat.beq r.severity n) rows)))
     [0, 1, 2]
 
+/-- Save the rows through the selected backend and return the Quire generation (0 for
+JSON). `corrupt` removes a damaged Quire image before the fresh commit; a valid store or
+a cold file is appended to. -/
+def Scry.findingsSaveRun (cache : Scry.CacheOpts) (id : String)
+    (rows : List Scry.FindingsIndexRow) (corrupt : Bool) : EIO U64 :=
+  match cache.backend with
+  | .json => do
+    Scry.findingsSave cache id rows;
+    EIO.pure (U64.ofNat 0)
+  | .quire => do
+    match corrupt with
+    | .true => FS.removeAll (Scry.findingsCachePath cache id)
+    | .false => EIO.pure ();
+    saved ← Scry.fiSaveRun (Scry.findingsCachePath cache id) rows;
+    EIO.pure saved.1
+
 /-- Check the findings index for this run, and write it on a cold or stale entry. The
 report is never read from the index: the index is a derived projection, so an index miss
 cannot change what the analysis reports. A hit requires the same row count and
@@ -1423,20 +1444,20 @@ def Scry.cacheFindings (cache : Scry.CacheOpts) (id : String)
   let rows := Scry.fiDedupe rows0;
   let want := List.map Scry.FindingsIndexRow.key rows;
   let stats := Scry.FindingsCacheStats.mk (Scry.CacheBackend.show cache.backend) ""
-    (List.length rows) (Scry.severityCounts rows);
+    (List.length rows) (Scry.severityCounts rows) (U64.ofNat 0);
   match cache.enabled with
   | .false => EIO.pure { stats with reason := "disabled" }
   | .true => do
     loaded ← Scry.findingsProbe cache id;
-    let reason := match loaded with
-      | .ok pr => match Bool.and (Nat.beq pr.1 (List.length want))
-            (UIntN.beq pr.2 (Scry.fiPrint want)) with
-        | .true => "hit"
-        | .false => "corrupt"
-      | .error e => e;
-    match String.eq reason "hit" with
-    | .true => EIO.pure { stats with reason := reason }
-    | .false => do
+    match loaded with
+    | .ok pr => match Bool.and (Nat.beq pr.1 (List.length want))
+          (UIntN.beq pr.2.1 (Scry.fiPrint want)) with
+      | .true => EIO.pure { stats with reason := "hit", generation := pr.2.2 }
+      | .false => do
+        Scry.mkdirp cache.dir;
+        gen ← Scry.findingsSaveRun cache id rows .false;
+        EIO.pure { stats with reason := "corrupt", generation := gen }
+    | .error e => do
       Scry.mkdirp cache.dir;
-      Scry.findingsSave cache id rows;
-      EIO.pure { stats with reason := reason }
+      gen ← Scry.findingsSaveRun cache id rows (String.eq e "corrupt");
+      EIO.pure { stats with reason := e, generation := gen }
