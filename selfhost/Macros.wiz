@@ -1321,10 +1321,13 @@ def deriveClassOn (gs : Globals) (C T : String) : DerivedR := match Globals.deri
         | .some info => match methods with
           | .nil => deriveErr C T "the class has no methods"
           | .cons m _ => match ref with
-            | .user f => match Globals.userDeriver gs f T with
-              | .some cs => elabDerivedGo cs gs
-              | .none => .err ("error: deriving " +++ C +++ " for " +++ T
-                  +++ ": the deriver " +++ f +++ " could not be evaluated")
+            -- (A11, D1) a user declaration is recorded as \`.user\` and refused with
+            -- \`entry-unsupported\`: this frontend has no elaboration-time evaluator for it
+            -- (SH-2.1), and it must never silently run the built-in body that shares its
+            -- spelling (\`deriveBEq\` the user's vs \`deriveBEq\` the prelude's).
+            | .user f => .err ("error: deriving " +++ C +++ " for " +++ T
+                +++ ": entry-unsupported: the deriver " +++ f
+                +++ " is a user declaration; this frontend has no elaboration-time evaluator (SH-2.1), so it cannot run it (the built-in derivers are deriveInhabited, deriveBEq, deriveRepr, deriveDecidableEq and deriveCompare)")
             | .builtinDeriver k => match k with
               | .succ (.zero) => deriveInhabitedR gs C T
               | .succ (.succ (.zero)) => deriveBEq gs C m T info
