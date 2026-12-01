@@ -145,9 +145,9 @@ extern "wiz_sys_getenv" cGetenv : String → IO String
 extern "mkdir" (header := "sys/stat.h") cMkdir : String → Nat → IO Nat
 extern "rename" (header := "stdio.h") cRename : String → String → IO Nat
 -- `system(3)` runs the string through `/bin/sh`, so every component is quoted before it
--- is put in one (`shellQuote` below). Its `int` result is read as `UInt64`: `-1`
--- (`system` could not start the shell) is 2^64-1 here, which `UInt64.toNat` would refuse
--- (a `Nat` is 63 bits in the selfhost runtime), and `exitCodeOf` decodes it.
+-- is put in one (`shellQuote` below). Its `int` result is read as the full `UInt64`
+-- pattern: `-1` (`system` could not start the shell) is 2^64-1, and `exitCodeOf`
+-- decodes the low byte — reading the C bits before any `Nat` conversion.
 extern "system" (header := "stdlib.h") cSystem : String → IO UInt64
 -- `--cache-prune` (D5): the host runtime's interfaces (`lib/Sys.wiz`, `Wiz/Cache.lean`);
 -- the selfhost runtime has the same three leaves (a list of `kind, size, mtime, ns,
@@ -2229,9 +2229,9 @@ def legacyCmd (args : List String) : IO Unit := do
 -- hints, semantic tokens, document and workspace symbols, folding, code actions,
 -- formatting (`fmt`), the documentation generator (`doc`), and `repl`.
 
--- one byte of the client's stream. `getchar` is C's `int`; the return is read as
--- `UInt64`, so the end of the file (a negative `int`, hence above any byte) is seen
--- before `UInt64.toNat`, which would refuse 2^64-1 (a `Nat` is 63 bits here)
+-- one byte of the client's stream. `getchar` is C's `int`; the return is read as the
+-- full `UInt64` pattern, so end of file (`EOF`, a negative `int`, hence above any byte)
+-- is seen before any `Nat` conversion
 extern "getchar" (header := "stdio.h") cGetchar : IO UInt64
 
 -- (`lspSomeNat`/…: inside a bound lambda the frontend has no expected type for a bare

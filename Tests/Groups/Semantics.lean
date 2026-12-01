@@ -20,7 +20,7 @@ one case per pipeline:
 * `#run` — the Lean frontend's IR interpreter;
 * Lean → C — the `implemented_by` natives in `runtime/`;
 * Wiz → C — the self-hosted frontend's C (`selfhost/`), for the prelude fragment it
-  covers (its `Nat` is 63 bits and it has no `import Word`);
+  covers (its `Nat` is the host's numbers; it has no `import Word`);
 * the kernel, by `refl`, for a curated subset: the definitions compute, not just an
   interpreter.
 

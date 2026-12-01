@@ -232,7 +232,8 @@ def knShow (a : KNat) : String := match knLimbs a with
   | .nil => "0"
   | ls => String.mk (knDigits ls .nil)
 -- (the frontend's hook) a numeral's digits, exactly: a numeral in the source may be past
--- the runtime's 63 bits
+-- a machine word (the registration's `KNat` is the frontend's own, independent of the
+-- runtime's number representation)
 def knOfDigitsL : List Char → KNat → KNat
   | .nil, acc => acc
   | .cons c cs, acc => knOfDigitsL cs (.mk (knAddL (knMulSmallL (knLimbs acc) 10 0) (knLimbsOf (Char.code c - 48)) 0))
