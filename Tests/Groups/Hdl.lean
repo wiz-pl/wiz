@@ -134,10 +134,10 @@ def hdlPrimCheck : IO Unit := do
         "serial_core core (.clk(ck_CLKOUT0_g), .sys4x(ck_CLKOUT1_g), .d(d), .ck(ck), .q(q), .dq(dq), .back(back));"] do
       unless (v.splitOn frag).length > 1 do throw (IO.userError s!"missing from the Verilog: {frag}\n{v}")
     if (v.splitOn "assign dq").length > 1 then throw (IO.userError s!"a pad is assigned:\n{v}")
-    checkEq (repr (["[\"ODDR (node 7) has no behavioural model\", \"OSERDESE2 (node 21) has no behavioural model\", \"OSERDESE2 (node 23) has no behavioural model\", \"OSERDESE2 (node 27) has no behavioural model\", \"OSERDESE2 (node 29) has no behavioural model\"]",
-      "Except.error \"simulation refused: ODDR (node 7) has no behavioural model; OSERDESE2 (node 21) has no behavioural model; OSERDESE2 (node 23) has no behavioural model; OSERDESE2 (node 27) has no behavioural model; OSERDESE2 (node 29) has no behavioural model\"",
+    checkEq (repr (["[\"OSERDESE2 (node 14) has no behavioural model\", \"ODDR (node 21) has no behavioural model\"]",
+      "Except.error \"simulation refused: OSERDESE2 (node 14) has no behavioural model; ODDR (node 21) has no behavioural model\"",
       "[]",
-      "\"module blink(input clk, input [0:0] x, output [0:0] led, inout [0:0] pin, output [0:0] seen);\\n  reg [0:0] r; initial r = 1'd0;\\n  wire [0:0] n2 = ~r;\\n  wire [0:0] n5 = ~x;\\n  wire [0:0] n9;\\n  OBUF u3 (.I(r), .O(led));\\n  IOBUF u6 (.I(r), .T(n5), .IO(pin));\\n  IOBUF u8 (.I(r), .T(n5), .O(n9));\\n  always @(posedge clk) r <= n2;\\n  assign seen = n9;\\nendmodule\\n\"",
+      "\"module blink(input clk, input [0:0] x, output [0:0] led, inout [0:0] pin, output [0:0] seen);\\n  reg [0:0] r; initial r = 1'd0;\\n  wire [0:0] n2 = ~x;\\n  wire [0:0] n4;\\n  wire [0:0] n6 = ~r;\\n  IOBUF u3 (.I(r), .T(n2), .O(n4), .IO(pin));\\n  OBUF u7 (.I(r), .O(led));\\n  always @(posedge clk) r <= n6;\\n  assign seen = n4;\\nendmodule\\n\"",
       "Except.ok [(BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 0)), (BitVec.ofNat 1 0, (BitVec.ofNat 1 0, BitVec.ofNat 1 0)), (BitVec.ofNat 1 1, (BitVec.ofNat 1 1, BitVec.ofNat 1 1))]",
       "[\"ODDR port C wants a clock, not a data signal (node 2)\", \"a clock (input sys4x) is used as data by register r\", \"output y_1 is a data signal but gets a pad (OBUF.O)\"]"] : List String)).pretty
       (repr (texts.drop 1)).pretty
