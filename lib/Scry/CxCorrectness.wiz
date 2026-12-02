@@ -119,14 +119,40 @@ def cxParseSchedule (j : Json) : Option CxSchedule :=
   | name => .some (CxSchedule.mk name (Json.getStr j "model")
       (List.map cxParseEvent (Json.getList j "events")))
 
-/-- Read the first settlement schedule from the corpus file. -/
-def cxIngestSettlement (text : String) : Option CxSchedule :=
+/-- Parse a list of settlement schedules; fail if any element is not one, so a malformed
+case is an error rather than a silently missing row. -/
+def cxParseScheduleList : List Json → Option (List CxSchedule)
+  | .nil => .some .nil
+  | .cons j js =>
+    match cxParseSchedule j with
+    | .none => .none
+    | .some s => match cxParseScheduleList js with
+      | .none => .none
+      | .some ss => .some (List.cons s ss)
+
+/-- Read every settlement schedule from a file: the `schedules` array when the file has
+one, a bare schedule object otherwise, or a top-level array. -/
+def cxIngestSettlements (text : String) : Option (List CxSchedule) :=
   match Json.parse text with
   | .error _ => .none
   | .ok j =>
-    match Json.getList j "schedules" with
+    match j with
+    | .arr xs => cxParseScheduleList (Jsons.toList xs)
+    | _ =>
+      match Json.getList j "schedules" with
+      | .cons _ _ => cxParseScheduleList (Json.getList j "schedules")
+      | .nil =>
+        match cxParseSchedule j with
+        | .some s => .some (List.cons s .nil)
+        | .none => .none
+
+/-- Read the first settlement schedule (the single-case entry point). -/
+def cxIngestSettlement (text : String) : Option CxSchedule :=
+  match cxIngestSettlements text with
+  | .none => .none
+  | .some ss => match ss with
     | .nil => .none
-    | .cons first _ => cxParseSchedule first
+    | .cons first _ => .some first
 
 /-- The operations of every event, in order. -/
 def cxScheduleOps (s : CxSchedule) : List CxOp :=
@@ -350,21 +376,62 @@ def cxDifferentialText (s : CxSchedule) (obs : Option String) (spec code : Check
     ++ "\ndivergence: " ++ (match cxDivergence spec code with
       | .true => "true" | .false => "false")
 
+/-- One schedule's rendered document and its two verdicts, so a batch can aggregate the
+exit status without re-parsing its own output. -/
+structure CxCaseReport where
+  text : String
+  /-- the transcription failed (a malformed/mis-modelled case), not a divergence -/
+  transcriptionBad : Bool
+  diverges : Bool
+
+def cxSettlementReport (s : CxSchedule) (json : Bool) : CxCaseReport :=
+  let obs := cxCheckSchedule (cxStep .true) s;
+  let spec := cxSpecTraceCheck s;
+  let code := cxCodeTraceCheck s;
+  CxCaseReport.mk
+    (match json with
+     | .true => cxDifferentialJson s obs spec code
+     | .false => cxDifferentialText s obs spec code)
+    (match obs with | .some _ => .true | .none => .false)
+    (cxDivergence spec code)
+
+/-- The batch: one document per case, plus the two facts the exit status needs. -/
+structure CxBatch where
+  documents : List String
+  transcriptionBad : Bool
+  allDiverge : Bool
+
+def cxBatchOf (rs : List CxCaseReport) : CxBatch :=
+  List.foldr (fun (r : CxCaseReport) (acc : CxBatch) =>
+    CxBatch.mk (List.cons r.text acc.documents)
+      (Bool.or r.transcriptionBad acc.transcriptionBad)
+      (Bool.and r.diverges acc.allDiverge))
+    (CxBatch.mk .nil .false .true) rs
+
+def cxBatchStatus (b : CxBatch) : Nat :=
+  match b.transcriptionBad with
+  | .true => 2
+  | .false => match b.allDiverge with
+    | .true => 0
+    | .false => 1
+
+def cxPrintBatch (b : CxBatch) : EIO Nat := do
+  EIO.lift (IO.println (String.intercalate "\n" b.documents));
+  EIO.pure (cxBatchStatus b)
+
+/-- Run every settlement schedule in a file. A single-schedule file produces the same
+document and exit status as before; a multi-schedule file produces one document per
+case (JSON Lines under `--json`) and exits 0 only when every case diverges. -/
 def cxRunFile (file : String) (rest : List String) : EIO Nat := do
   text ← FS.readFile file;
-  match cxIngestSettlement text with
+  match cxIngestSettlements text with
   | .none => EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
-  | .some s => do
-    let obs := cxCheckSchedule (cxStep .true) s;
-    let spec := cxSpecTraceCheck s;
-    let code := cxCodeTraceCheck s;
-    let json := List.any (fun (a : String) => String.eq a "--json") rest;
-    EIO.lift (IO.println (match json with
-      | .true => cxDifferentialJson s obs spec code
-      | .false => cxDifferentialText s obs spec code));
-    EIO.pure (match obs with
-      | .some _ => 2
-      | .none => match cxDivergence spec code with | .true => 0 | .false => 1)
+  | .some ss => match ss with
+    | .nil => EIO.fail ("correctness: " ++ file ++ ": no settlement schedules")
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (s : CxSchedule) =>
+        cxSettlementReport s json) ss))
 
 /-- The human-supplied settlement invariant: positive amounts, cover, at most one
 payment on its way, and no day closed twice. -/
@@ -681,11 +748,39 @@ def hcParseSchedule (j : Json) : Option HcSchedule :=
   | name => .some (HcSchedule.mk name (Json.getStr j "model")
       (List.map hcParseEvent (Json.getList j "events")))
 
-/-- Read one reservation schedule object from a file. -/
-def hcIngestReservation (text : String) : Option HcSchedule :=
+/-- Parse a list of reservation schedules; fail if any element is not one. -/
+def hcParseScheduleList : List Json → Option (List HcSchedule)
+  | .nil => .some .nil
+  | .cons j js =>
+    match hcParseSchedule j with
+    | .none => .none
+    | .some s => match hcParseScheduleList js with
+      | .none => .none
+      | .some ss => .some (List.cons s ss)
+
+/-- Read every reservation schedule from a file: the `holdingCap` array when the file
+has one, a bare schedule object otherwise, or a top-level array. -/
+def hcIngestReservations (text : String) : Option (List HcSchedule) :=
   match Json.parse text with
   | .error _ => .none
-  | .ok j => hcParseSchedule j
+  | .ok j =>
+    match j with
+    | .arr xs => hcParseScheduleList (Jsons.toList xs)
+    | _ =>
+      match Json.getList j "holdingCap" with
+      | .cons _ _ => hcParseScheduleList (Json.getList j "holdingCap")
+      | .nil =>
+        match hcParseSchedule j with
+        | .some s => .some (List.cons s .nil)
+        | .none => .none
+
+/-- Read one reservation schedule object from a file (the single-case entry point). -/
+def hcIngestReservation (text : String) : Option HcSchedule :=
+  match hcIngestReservations text with
+  | .none => .none
+  | .some ss => match ss with
+    | .nil => .none
+    | .cons first _ => .some first
 
 def hcScheduleOps (s : HcSchedule) : List HcOp :=
   cxConcatMap (fun (e : HcEvent) => e.steps) s.events
@@ -933,23 +1028,34 @@ def hcDifferentialText (s : HcSchedule) (obs : Option String)
     ++ "\ndivergence: " ++ (match hcDivergence spec code with
       | .true => "true" | .false => "false")
 
+def hcReservationReport (s : HcSchedule) (json : Bool) : CxCaseReport :=
+  let step := hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000);
+  let obs := hcCheckSchedule step s;
+  let spec := hcSpecTraceCheck s;
+  let code := hcCodeTraceCheck s;
+  CxCaseReport.mk
+    (match json with
+     | .true => hcDifferentialJson s obs spec code
+     | .false => hcDifferentialText s obs spec code)
+    (match obs with | .some _ => .true | .none => .false)
+    (hcDivergence spec code)
+
+/-- Run every reservation schedule in a file; one document per case, exit 0 only when
+every case diverges, 2 on a transcription failure. -/
 def hcRunFile (file : String) (rest : List String) : EIO Nat := do
   text ← FS.readFile file;
-  match hcIngestReservation text with
+  match hcIngestReservations text with
   | .none => do
     EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": not a reservation schedule"));
     EIO.pure 2
-  | .some s => do
-    let obs := hcCheckSchedule (hcStep .holdsFirst 100000 (fun _ => 60000)) s;
-    let spec := hcSpecTraceCheck s;
-    let code := hcCodeTraceCheck s;
-    let json := List.any (fun (a : String) => String.eq a "--json") rest;
-    EIO.lift (IO.println (match json with
-      | .true => hcDifferentialJson s obs spec code
-      | .false => hcDifferentialText s obs spec code));
-    EIO.pure (match obs with
-      | .some _ => 2
-      | .none => match hcDivergence spec code with | .true => 0 | .false => 1)
+  | .some ss => match ss with
+    | .nil => do
+      EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": no reservation schedules"));
+      EIO.pure 2
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (s : HcSchedule) =>
+        hcReservationReport s json) ss))
 
 -- ## Invariant checks on the reservation trace
 
@@ -983,17 +1089,145 @@ def hcInvVerdictAt (cap : Int) (step : HcState → HcOp → Option HcState)
 def hcInvVerdict (step : HcState → HcOp → Option HcState) (ops : List HcOp) : String :=
   hcInvVerdictAt 100000 step ops
 
+/-- A schedule of either machine, so one file can carry both. -/
+inductive CxCase where
+  | settlement (s : CxSchedule)
+  | reservation (s : HcSchedule)
+
+def cxCaseName : CxCase → String
+  | .settlement s => s.name
+  | .reservation s => s.name
+
+/-- The per-event state cross-check for a case: `none` when every exported state agrees
+with the transcription, `some` with the first mismatching event otherwise. -/
+def cxCaseTranscription : CxCase → Option String
+  | .settlement s => cxCheckSchedule (cxStep .true) s
+  | .reservation s => hcCheckSchedule (hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000)) s
+
+def cxCaseReport (c : CxCase) (json : Bool) : CxCaseReport :=
+  match c with
+  | .settlement s => cxSettlementReport s json
+  | .reservation s => hcReservationReport s json
+
+/-- Whether a schedule object writes a field at the top level. -/
+def cxJsonHas (j : Json) (k : String) : Bool :=
+  match Json.get j k with
+  | .some _ => .true
+  | .none => .false
+
+/-- The machine an operation name belongs to. The two alphabets are disjoint. -/
+def cxOpMachine (op : String) : String :=
+  match op with
+  | "enter" => "reservation"
+  | "readFirst" => "reservation"
+  | "readSecond" => "reservation"
+  | "admit" => "reservation"
+  | "land" => "reservation"
+  | "release" => "reservation"
+  | "debit" => "reservation"
+  | _ => "settlement"
+
+/-- The first operation of a schedule object's first event ("" when there is none). -/
+def cxFirstOp (j : Json) : String :=
+  match Json.getList j "events" with
+  | .nil => ""
+  | .cons e _ => match Json.getList e "steps" with
+    | .nil => ""
+    | .cons st _ => Json.getStr st "op"
+
+/-- The machine a bare schedule object names: its state fields first (`payments` is
+settlement, `phases` reservation), then its first operation. -/
+def cxScheduleMachine (j : Json) : String :=
+  match Json.getList j "events" with
+  | .nil => "settlement"
+  | .cons e _ =>
+    match Json.get e "state" with
+    | .some st =>
+      if cxJsonHas st "payments" then "settlement"
+      else if cxJsonHas st "phases" then "reservation"
+      else cxOpMachine (cxFirstOp j)
+    | .none => cxOpMachine (cxFirstOp j)
+
+def cxParseCasesClassified : List Json → Option (List CxCase)
+  | .nil => .some .nil
+  | .cons j js =>
+    let one : Option CxCase :=
+      match cxScheduleMachine j with
+      | "reservation" => match hcParseSchedule j with
+        | .some s => .some (.reservation s)
+        | .none => .none
+      | _ => match cxParseSchedule j with
+        | .some s => .some (.settlement s)
+        | .none => .none;
+    match one with
+    | .none => .none
+    | .some c => match cxParseCasesClassified js with
+      | .none => .none
+      | .some cs => .some (List.cons c cs)
+
+/-- Read every case from a schedule file: the corpus layout (`schedules` and
+`holdingCap` arrays at the top level), a file with one of the two keys, a bare schedule
+object, or a top-level array. Every case is parsed; a malformed one fails the ingest. -/
+def cxIngestCases (text : String) : Option (List CxCase) :=
+  match Json.parse text with
+  | .error _ => .none
+  | .ok j =>
+    match j with
+    | .arr xs => cxParseCasesClassified (Jsons.toList xs)
+    | _ =>
+      let hasSched := cxJsonHas j "schedules";
+      let hasCap := cxJsonHas j "holdingCap";
+      if Bool.and hasSched hasCap then
+        match cxParseScheduleList (Json.getList j "schedules") with
+        | .none => .none
+        | .some a => match hcParseScheduleList (Json.getList j "holdingCap") with
+          | .none => .none
+          | .some b => .some (List.append
+              (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
+              (List.map (fun (s : HcSchedule) => CxCase.reservation s) b))
+      else if hasSched then
+        match cxParseScheduleList (Json.getList j "schedules") with
+        | .none => .none
+        | .some a => .some (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
+      else if hasCap then
+        match hcParseScheduleList (Json.getList j "holdingCap") with
+        | .none => .none
+        | .some b => .some (List.map (fun (s : HcSchedule) => CxCase.reservation s) b)
+      else
+        match cxScheduleMachine j with
+        | "reservation" => match hcParseSchedule j with
+          | .some s => .some (List.cons (.reservation s) .nil)
+          | .none => .none
+        | _ => match cxParseSchedule j with
+          | .some s => .some (List.cons (.settlement s) .nil)
+          | .none => .none
+
+/-- Run every case in a schedule file (either machine) and print one document per case. -/
+def cxRunAllFile (file : String) (rest : List String) : EIO Nat := do
+  text ← FS.readFile file;
+  match cxIngestCases text with
+  | .none => EIO.fail ("correctness: " ++ file ++ ": not a schedule file")
+  | .some cs => match cs with
+    | .nil => EIO.fail ("correctness: " ++ file ++ ": no schedules")
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c json) cs))
+
 def cxCorrectnessUsage : String :=
-  "  correctness FILE [--json]  ingest a settlement schedule, check the spec and\n"
+  "  correctness FILE [--json]  ingest every settlement schedule, check the spec and\n"
   ++ "                              code orders over the observed operations, and\n"
   ++ "                              print the bounded scry-correctness/1 differential\n"
+  ++ "  correctness FILE --reservation [--json]  the reservation machine\n"
+  ++ "  correctness FILE --all [--json]          every case in either machine\n"
 
 def cxCorrectnessRun (args : List String) : EIO Nat :=
   match args with
   | .nil => do
-    EIO.lift (IO.ePrintln "usage: scry correctness FILE [--json] [--reservation]");
+    EIO.lift (IO.ePrintln "usage: scry correctness FILE [--json] [--reservation] [--all]");
     EIO.pure 2
   | .cons file rest =>
-    if List.any (fun (a : String) => String.eq a "--reservation") rest
+    if List.any (fun (a : String) => String.eq a "--all") rest
+    then cxRunAllFile file rest
+    else if List.any (fun (a : String) => String.eq a "--reservation") rest
     then hcRunFile file rest
     else cxRunFile file rest
