@@ -116,6 +116,9 @@ def modelImports : String := "import Scry.Models\n"
 def nullImports : String :=
   "import Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
 
+def readsImports : String :=
+  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Interproc\nimport Scry.Reads\n"
+
 /-- A fixture's C# text and its checked-in spill (`dir/name.cs`, `dir/name.cst`). -/
 def fixture (dir name : String) : IO (String × String) := do
   let src ← IO.FS.readFile s!"scry/corpus/csharp/{dir}/{name}.cs"
@@ -149,7 +152,8 @@ def fixtures : List (String × String) :=
    ("null", "cwe476-deref-unsafe"), ("null", "cwe476-deref-safe"),
    ("null", "cwe476-coalesce-safe"), ("null", "cwe476-annotated-unsafe"),
    ("null", "cwe476-forgiving-safe"), ("null", "cwe476-field-unsafe"),
-   ("null", "cwe476-models-unsafe")]
+   ("null", "cwe476-models-unsafe"),
+   ("reads", "one-read-one-statement")]
 
 /-- Compare `actual` with the golden file `path` (see the module doc for `SCRY_CS_WRITE`). -/
 def golden (path : String) (actual : String) : IO Unit := do
@@ -324,6 +328,41 @@ def taintUnmodelled (name : String) : IO (List String) := do
     let ns := unquote ns
     pure (if ns.isEmpty then [] else ns.splitOn "|")
   | ms => throw (IO.userError s!"expected one #eval message, got {ms}")
+
+/-- The read sites a `reads/*.cs` fixture lowers, one `function member` line each: the
+facts `Scry.Reads` counts, with the receiver spelling dropped (`?.ToListAsync` and
+`Fixtures.Repo.ToListAsync` both print `ToListAsync`). -/
+def readSites (name : String) : IO (List String) := do
+  let (src, spill) ← fixture "reads" name
+  let body :=
+    fixtureDefs src spill ++
+    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    "def line (s : Scry.ReadSite) : String := s.func ++ \" \" ++ Scry.readMember s.callee\n" ++
+    "#eval String.intercalate \"|\" (List.map line (Scry.readSitesOf prog))\n"
+  match ← runProbe readsImports body with
+  | [m] =>
+    let s := unquote m
+    pure (if s.isEmpty then [] else s.splitOn "|")
+  | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
+
+/-- The `one-read-one-statement` findings of a `reads/*.cs` fixture under `packPath`,
+one `rule function pathLength` line each. -/
+def readFindings (name packPath : String) : IO (List String) := do
+  let (src, spill) ← fixture "reads" name
+  let pack ← IO.FS.readFile packPath
+  let body :=
+    fixtureDefs src spill ++
+    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
+    "#eval List.length prog.funcs\n" ++
+    "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
+  match ← runProbe readsImports body with
+  | [nf, fs] =>
+    if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
+    let fs := unquote fs
+    pure (if fs.isEmpty then [] else fs.splitOn "|")
+  | ms => throw (IO.userError s!"expected two #eval messages, got {ms.length}: {ms}")
 
 /-! ## The `scry cs` fixture tree
 
@@ -684,7 +723,35 @@ def group : Group where
     { name := "taint: CWE-78 through a modelled BCL call (Process.get_StartInfo -> set_Arguments)",
       run := fun _ => do
         let fs ← taintFindings "cwe78-bcl-unsafe"
-        checkEq ["command-injection Fixtures.BclShell.Run System.Diagnostics.ProcessStartInfo.set_Arguments arg 1"] fs }
+        checkEq ["command-injection Fixtures.BclShell.Run System.Diagnostics.ProcessStartInfo.set_Arguments arg 1"] fs },
+    { name := "reads: one-read-one-statement counts every read terminal in a method and skips a single read",
+      run := fun _ => do
+        checkEq
+          ["Fixtures.WidgetReader.ReadTwiceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadTwiceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadOnceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadThroughHelperAsync ReadAsync",
+           "Fixtures.WidgetReader.ReadThroughHelperAsync ToListAsync",
+           "Fixtures.WidgetTotals.ReadAsync ToListAsync"]
+          (← readSites "one-read-one-statement")
+        checkEq
+          ["one-read-one-statement Fixtures.WidgetReader.ReadThroughHelperAsync 2",
+           "one-read-one-statement Fixtures.WidgetReader.ReadTwiceAsync 2"]
+          (← readFindings "one-read-one-statement" "scry/rules/read-count.scry") },
+    { name := "reads: the rule is opt-in (the default C# pack selects no read-count analysis)",
+      run := fun _ => do
+        checkEq ([] : List String)
+          (← readFindings "one-read-one-statement" "scry/corpus/csharp/csharp.scry") },
+    { name := "save-presence: the pack is one forbidden rule matching any SaveChangesAsync",
+      run := fun _ => do
+        let pack ← IO.FS.readFile "scry/rules/save-presence.scry"
+        let body :=
+          s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+          "#eval Nat.beq (List.length (Scry.RulePack.forbiddenRules pack)) 1\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"DbContext.SaveChangesAsync\"\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChangesAsync\"\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChanges\"\n"
+        checkEq [".true", ".true", ".true", ".false"] (← runProbe readsImports body) }
   ]
 
 builtin_initialize registerGroup group

@@ -177,6 +177,7 @@ scry/src/Scry/ProverCmd.wiz
 scry/src/Scry/ProverExamples.wiz
 scry/src/Scry/Query.wiz
 scry/src/Scry/Race.wiz
+scry/src/Scry/Reads.wiz
 scry/src/Scry/Registry.wiz
 scry/src/Scry/Repl.wiz
 scry/src/Scry/Report.wiz

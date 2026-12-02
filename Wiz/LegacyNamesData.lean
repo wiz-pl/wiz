@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "3cc00a4d81094254856f5d3ff97002691e576649e461c7214ed5bd026167d056"
+def sourceDigest : String := "83d7f76d44ec76908ad7c81bd422dfad436032702432ef53713eab3d4e4f7970"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8477,6 +8477,17 @@ def keys : Array String :=
     "Scry.Race	Scry.raceReport",
     "Scry.Race	Scry.raceStep",
     "Scry.Race	Scry.spawnTargets",
+    "Scry.Reads	Scry.ReadSite",
+    "Scry.Reads	Scry.isReadCall",
+    "Scry.Reads	Scry.readCountFindings",
+    "Scry.Reads	Scry.readFinding",
+    "Scry.Reads	Scry.readMember",
+    "Scry.Reads	Scry.readSiteLine",
+    "Scry.Reads	Scry.readSitesOf",
+    "Scry.Reads	Scry.readSitesOfFunc",
+    "Scry.Reads	Scry.readSitesOfNamed",
+    "Scry.Reads	Scry.readSitesText",
+    "Scry.Reads	Scry.readTerminals",
     "Scry.Registry	Scry.AnalysisInput",
     "Scry.Registry	Scry.AnalysisOutput",
     "Scry.Registry	Scry.AnalysisSpec",
@@ -8495,6 +8506,7 @@ def keys : Array String :=
     "Scry.Registry	Scry.implements",
     "Scry.Registry	Scry.joinAnalysisOutputs",
     "Scry.Registry	Scry.lifetimeAnalysis",
+    "Scry.Registry	Scry.readsAnalysis",
     "Scry.Registry	Scry.registeredChecks",
     "Scry.Registry	Scry.registryProblems",
     "Scry.Registry	Scry.registryWarnings",
@@ -8796,8 +8808,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.ruleTaintProgram",
     "Scry.RuleTaint	Scry.ruleTaintProgramFor",
     "Scry.RuleTaint	Scry.ruleTaintProgramPlain",
-    "Scry.RuleTaint	Scry.sinkArgPositions",
-    "Scry.RuleTaint	Scry.sinkKey",
+    "Scry.RuleTaint	Scry.sinkArgPositions"] ++
+  #["Scry.RuleTaint	Scry.sinkKey",
     "Scry.RuleTaint	Scry.taintAtUse",
     "Scry.RuleTaint	Scry.taintAtUseIdx",
     "Scry.RuleTaint	Scry.taintIdxOf",
@@ -8808,8 +8820,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.useIndexWrite",
     "Scry.Rules	Scry.ArgRef",
     "Scry.Rules	Scry.ArgRef.show",
-    "Scry.Rules	Scry.FindingKind"] ++
-  #["Scry.Rules	Scry.FindingKind.show",
+    "Scry.Rules	Scry.FindingKind",
+    "Scry.Rules	Scry.FindingKind.show",
     "Scry.Rules	Scry.ForbiddenRule",
     "Scry.Rules	Scry.MemoryRule",
     "Scry.Rules	Scry.PackRule",
@@ -9196,8 +9208,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.refuseRegistryProblems",
     "Scry.TaintCmd	Scry.renderBoundary",
     "Scry.TaintCmd	Scry.renderBoundaryHit",
-    "Scry.TaintCmd	Scry.renderFinding",
-    "Scry.TaintCmd	Scry.renderFindingHit",
+    "Scry.TaintCmd	Scry.renderFinding"] ++
+  #["Scry.TaintCmd	Scry.renderFindingHit",
     "Scry.TaintCmd	Scry.renderOriginEntry",
     "Scry.TaintCmd	Scry.renderOriginMap",
     "Scry.TaintCmd	Scry.renderPath",
@@ -9208,8 +9220,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.spanAtPoint",
     "Scry.TaintCmd	Scry.statusText",
     "Scry.TaintCmd	Scry.summariesBudgetNotes",
-    "Scry.TaintCmd	Scry.summaryFuel"] ++
-  #["Scry.TaintCmd	Scry.summaryRounds",
+    "Scry.TaintCmd	Scry.summaryFuel",
+    "Scry.TaintCmd	Scry.summaryRounds",
     "Scry.TaintCmd	Scry.taintArgs",
     "Scry.TaintCmd	Scry.taintArgsGo",
     "Scry.TaintCmd	Scry.taintCmd",
@@ -9596,8 +9608,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.refineArgsGo",
     "Scry.WorkflowCmd	Scry.refineCmd",
     "Scry.WorkflowCmd	Scry.refineUsage",
-    "Scry.WorkflowCmd	Scry.reproArgsGo",
-    "Scry.WorkflowCmd	Scry.reproCmd",
+    "Scry.WorkflowCmd	Scry.reproArgsGo"] ++
+  #["Scry.WorkflowCmd	Scry.reproCmd",
     "Scry.WorkflowCmd	Scry.reproUsage",
     "Scry.WorkflowCmd	Scry.scanArgsGo",
     "Scry.WorkflowCmd	Scry.scanCmd",
@@ -9608,8 +9620,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.triageUsage",
     "Scry.WorkflowCmd	Scry.verifyCmd",
     "Scry.WorkflowCmd	Scry.wfApplyRefineGo",
-    "Scry.WorkflowCmd	Scry.wfArtifactDir"] ++
-  #["Scry.WorkflowCmd	Scry.wfArtifactsPath",
+    "Scry.WorkflowCmd	Scry.wfArtifactDir",
+    "Scry.WorkflowCmd	Scry.wfArtifactsPath",
     "Scry.WorkflowCmd	Scry.wfBaseName",
     "Scry.WorkflowCmd	Scry.wfBoolAt",
     "Scry.WorkflowCmd	Scry.wfBoundariesJson",
@@ -9996,8 +10008,8 @@ def keys : Array String :=
     "Sys	LockMode",
     "Sys	LockMode.toNat",
     "Sys	Locked",
-    "Sys	OpenFlags",
-    "Sys	OpenFlags.createNew",
+    "Sys	OpenFlags"] ++
+  #["Sys	OpenFlags.createNew",
     "Sys	OpenFlags.device",
     "Sys	OpenFlags.none",
     "Sys	OpenFlags.toNat",
@@ -10008,8 +10020,8 @@ def keys : Array String :=
     "Sys	Process.exit",
     "Sys	Process.id",
     "Sys	Process.output",
-    "Sys	Process.outputWith"] ++
-  #["Sys	Process.run",
+    "Sys	Process.outputWith",
+    "Sys	Process.run",
     "Sys	Process.runWith",
     "Sys	Process.spawn",
     "Sys	Process.spawnRaw",
@@ -10396,8 +10408,8 @@ def keys : Array String :=
     "Vec	Fin.last",
     "Vec	Fin.of",
     "Vec	Fin.succ",
-    "Vec	Fin.val",
-    "Vec	Fin.zero",
+    "Vec	Fin.val"] ++
+  #["Vec	Fin.zero",
     "Vec	Nat.lt_self",
     "Vec	Nat.lt_succ",
     "Vec	Vec",
@@ -10408,8 +10420,8 @@ def keys : Array String :=
     "Web	Js.send",
     "Web	Js.setHtml",
     "Web	WSt",
-    "Web	WSt.drain"] ++
-  #["Web	WSt.empty",
+    "Web	WSt.drain",
+    "Web	WSt.empty",
     "Web	WSt.notify",
     "Web	WSt.onEvent",
     "Web	WSt.onMessage",
@@ -10796,8 +10808,8 @@ def keys : Array String :=
     "Web.InfoTree	InfoTree.spanText",
     "Web.InfoTree	InfoTree.strAt",
     "Web.InfoTree	InfoTree.strings",
-    "Web.InfoTree	InfoTree.tagKind",
-    "Web.InfoTree	InfoTree.tagOf",
+    "Web.InfoTree	InfoTree.tagKind"] ++
+  #["Web.InfoTree	InfoTree.tagOf",
     "Web.InfoTree	InfoTree.tagParts",
     "Web.InfoTree	InfoTree.tagRange",
     "Web.InfoTree	InfoTree.tags",
@@ -10808,8 +10820,8 @@ def keys : Array String :=
     "Web.InfoTree	InfoTree.tokensOf",
     "Web.InfoTree	InfoTree.treeChildren",
     "Web.InfoTree	InfoTree.treeChildrenAll",
-    "Web.InfoTree	InfoTree.treeSection"] ++
-  #["Web.InfoTree	InfoTree.treeView",
+    "Web.InfoTree	InfoTree.treeSection",
+    "Web.InfoTree	InfoTree.treeView",
     "Web.InfoTree	InfoTree.view",
     "Web.InfoviewPage	InfoviewPage",
     "Web.InfoviewPage	InfoviewPage.Msg",
@@ -11196,8 +11208,8 @@ def keys : Array String :=
     "Web.Source.View	Source.View.findingCount",
     "Web.Source.View	Source.View.findingList",
     "Web.Source.View	Source.View.findingRow",
-    "Web.Source.View	Source.View.footer",
-    "Web.Source.View	Source.View.hoverPane",
+    "Web.Source.View	Source.View.footer"] ++
+  #["Web.Source.View	Source.View.hoverPane",
     "Web.Source.View	Source.View.infoPane",
     "Web.Source.View	Source.View.insertSpan",
     "Web.Source.View	Source.View.lineMarks",
@@ -11208,8 +11220,8 @@ def keys : Array String :=
     "Web.Source.View	Source.View.mergeSpans",
     "Web.Source.View	Source.View.mergeSpansGo",
     "Web.Source.View	Source.View.page",
-    "Web.Source.View	Source.View.panel"] ++
-  #["Web.Source.View	Source.View.selectionPane",
+    "Web.Source.View	Source.View.panel",
+    "Web.Source.View	Source.View.selectionPane",
     "Web.Source.View	Source.View.severityClass",
     "Web.Source.View	Source.View.sortSpans",
     "Web.Source.View	Source.View.sourcePane",
@@ -11596,8 +11608,8 @@ def keys : Array String :=
     "doc-live-ui	patched",
     "doc-live-ui	requests",
     "doc-live-ui	ssrHash",
-    "doc-live-ui	step",
-    "docs-ui	DocsMsg",
+    "doc-live-ui	step"] ++
+  #["docs-ui	DocsMsg",
     "docs-ui	Js.patch",
     "docs-ui	app",
     "docs-ui	effect",
@@ -11608,8 +11620,8 @@ def keys : Array String :=
     "framework.gen	Item",
     "framework.gen	Item.doneL",
     "framework.gen	Item.view",
-    "framework.gen	Model"] ++
-  #["framework.gen	Model.countL",
+    "framework.gen	Model",
+    "framework.gen	Model.countL",
     "framework.gen	Model.itemsL",
     "framework.gen	Model.showL",
     "framework.gen	Msg",

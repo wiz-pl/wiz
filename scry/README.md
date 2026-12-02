@@ -380,6 +380,34 @@ its four rules and its pinned counts; the path pack is a deliberate `--rules` ch
 `tests/fixtures/path-*.c` and `tests/taint.wiz` cover the vulnerable/`realpath` pairs,
 including the "sanitiser result used, input still used" control.
 
+## Read count (opt-in pack)
+
+`rules/read-count.scry` selects `Scry.Reads`'s `one-read-one-statement` check: a method
+whose lowered body contains two or more database reads is one warning-level finding,
+located at the last read with every read in its path. The terminals are the EF Core
+async materialisers (`ToListAsync`, `FirstOrDefaultAsync`, `CountAsync`, `SumAsync`,
+`AnyAsync`, …), `FindAsync`, and an application `ReadAsync` helper; a sync `ToList()`
+over an already-materialised list is not counted. Run it with
+`--rules rules/read-count.scry`.
+
+**Decision: opt-in.** It is a premise, not a race: it says a method that a model treats
+as one read issues several statements, each with its own snapshot. Whether an
+interleaving between them is observable is a schedule's question, not this check's. No
+default pack selects it, so `scry taint`'s default findings are unchanged.
+
+## Save presence (opt-in pack)
+
+`rules/save-presence.scry` declares one `kind forbidden` rule, `call
+*SaveChangesAsync`: every direct commit call is one note-level finding at the call, and
+the report's per-rule count is the number of sites. It is a **call-presence probe**, not
+the "one operation is one save" property: it does not know which context the save is on,
+whether a caller also saves, or whether two saves are ordered. Run it with
+`--rules rules/save-presence.scry`.
+
+**Decision: opt-in.** A commit call is not a defect by itself; the premise is only
+interesting against a model that assumes one save per operation. No default pack selects
+it, so `scry taint`'s default findings are unchanged.
+
 ## External function models
 
 `Scry.Models` is one table of libc/syscall effects: `source` (a written buffer or

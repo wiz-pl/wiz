@@ -3,6 +3,7 @@ import Scry.RuleTaint
 import Scry.PointsTo
 import Scry.Bounds
 import Scry.Lifetime
+import Scry.Reads
 import Scry.Engine
 import Text
 /-!
@@ -128,15 +129,29 @@ def Scry.lifetimeAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir
     (fun i _ => Scry.AnalysisOutput.mk
       (Scry.lifetimeFindingsWithModels i.models i.prog i.pt i.pack) .nil)
 
+/-- The read-count premise rule (`Scry.Reads`). It reads only the program, so the row's
+semantics are the default Wil one and the lifted `Ir` is unused; a method with two or
+more read terminals is one finding. -/
+def Scry.readsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.AnalysisSpec :=
+  Scry.AnalysisSpec.mk
+    ["one-read-one-statement"]
+    "reads"
+    s
+    lift
+    (fun i _ => Scry.AnalysisOutput.mk (Scry.readCountFindings i.pack i.prog) .nil)
+
 /-- The default registry, in pipeline order. Lifetime findings have always preceded
 bounds findings (`memoryFindings := lifetime ++ bounds`), and lifetime contributes no
-warnings, so this order is byte-for-byte the old sequence's output. -/
+warnings, so this order is byte-for-byte the old sequence's output. The read-count row is
+last: it is opt-in (no default pack selects it), so it can only append. -/
 def Scry.analyses : Scry.AnalysisTable :=
   .cons
     (Scry.lifetimeAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
     (.cons
       (Scry.boundsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
-      .nil)
+      (.cons
+        (Scry.readsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+        .nil))
 
 -- ## Table operations
 
