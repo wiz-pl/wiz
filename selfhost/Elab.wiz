@@ -260,7 +260,17 @@ def runOpChange (gs : Globals) (es : ES) (st : STacState) (g : Nat) (stx : Synta
     | .ok A _ es1 =>
       let cx := TacGoal.cx gl;
       let Av := eval (TCtx.env (Cx.c cx)) A;
-      match unify es1 cx (force es1 (TacGoal.ty gl)) Av with
+      let goalT := force es1 (TacGoal.ty gl);
+      -- `change` accepts a definitionally equal goal type, as the host's `isDefEq` does.
+      -- `unify` is the metavariable solver and is stricter than conversion (a goal type
+      -- with a `scase`/`Enum` redex need not be structurally unifiable); fall back to the
+      -- kernel's type conversion, the same check the host's `change` gets.
+      let okEs : Option ES := match unify es1 cx goalT Av with
+        | .some es2 => .some es2
+        | .none => match convTy (Cx.c cx) goalT Av with
+          | .true => .some es1
+          | .false => .none;
+      match okEs with
       | .none => .err "change: the new goal is not convertible with the old one"
       | .some es2 => match newMeta es2 cx Av with
         | .mk m es3 => match tacGoalUnify es3 gl m with
@@ -275,7 +285,13 @@ def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
   | .some gl =>
     let cx := TacGoal.cx gl;
     let Tv := eval (TCtx.env (Cx.c cx)) T;
-    match unify es cx (force es (TacGoal.ty gl)) Tv with
+    let goalT := force es (TacGoal.ty gl);
+    let okEs : Option ES := match unify es cx goalT Tv with
+      | .some es2 => .some es2
+      | .none => match convTy (Cx.c cx) goalT Tv with
+        | .true => .some es
+        | .false => .none;
+    match okEs with
     | .none => .err "change: the new goal is not convertible with the old one"
     | .some es2 => match newMeta es2 cx Tv with
       | .mk m es3 => match tacGoalUnify es3 gl m with
