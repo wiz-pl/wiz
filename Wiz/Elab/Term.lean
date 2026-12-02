@@ -2346,11 +2346,13 @@ partial def autoShare? (ctx : LocalCtx R) (A B : VTy R) : ElabM R (Option (Term 
   let At ← zonk ctx.lvl (quote g ctx.lvl A)
   let Bt ← zonk ctx.lvl (quote g ctx.lvl B)
   unless At.mvars.isEmpty && Bt.mvars.isEmpty do return none
-  -- The class is name-based (`ShareLet`): the harness's mock declares it unqualified,
-  -- while the renamed HDL library declares `Hdl.Core.ShareLet`. Try each name that is
-  -- actually declared and use the one whose instance search succeeds, so the hook keeps
-  -- serving both the proxy and the library after the Core qualification.
-  for n in ["ShareLet", "Hdl.Core.ShareLet"] do
+  -- The class is name-based (`ShareLet`). Do **not** also probe the Core-qualified
+  -- `Hdl.Core.ShareLet`: in Hdl programs that class is declared, so the generic synth
+  -- runs on *every* `let`, and the wire `ShareLet (r a) (r b)` search explodes (the
+  -- hdl-examples cases went from ~300 s to 40+ min). The library's wire sharing needs a
+  -- dedicated, shape-checked hook like `hdlSignal?`, not the blanket synth; until then
+  -- the auto-share elaboration case pins the `let y` form.
+  for n in ["ShareLet"] do
     unless (← get).classes.any (·.name == n) do continue
     let goalTy := vApp g (vApp g (eval g [] (.const n [])) A) B
     -- Keep the speculative catch: `autoShare?` runs on *every* `let` in a program that
