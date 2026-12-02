@@ -3559,7 +3559,7 @@ partial def hdlSignal? (ctx : LocalCtx R) (ty : VTy R) : ElabM R (Option (Val R 
     | #[.app C] =>
       let g ← getGlobals
       let r := Val.var l
-      let some _ ← (try synthInstance ctx (vApp g (eval g [] (.const "Hw" [])) r) catch _ => pure none)
+      let some _ ← (try synthInstance ctx (vApp g (eval g [] (.const "Hdl.Core.Hw" [])) r) catch _ => pure none)
         | return none
       return some (r, C)
     | _ => return none
@@ -3583,7 +3583,7 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
     (scrutTy expected : VTy R) : ElabM R (Option (Term R)) := do
   let g ← getGlobals
   let some (_, code) ← hdlSignal? ctx scrutTy | return none
-  unless g.contains "Hw.eq" && g.contains "Hw.mux" && g.contains "Hw.share" do return none
+  unless g.contains "Hdl.Core.Hw.eq" && g.contains "Hdl.Core.Hw.mux" && g.contains "Hdl.Core.Hw.share" do return none
   unless alts.size > 0 do return none
   let atInfo := if stx.info.stop > 0 && !stx.info.synthetic then stx.info else ctx.info
   let mut branches : List HdlBranch := []
@@ -3614,8 +3614,8 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
     | [b] => return some (← check ctx b.rhs expected)
     | _ => throwAt atInfo "a match on a signal needs at least one constructor pattern"
   let tys ← zonkedTypes ctx
-  let hwTyVal := eval g [] (.const "HwTy" [])
-  let bitCode ← evalIn ctx (.app (.const "HwTy.bits" []) (.natLit 1))
+  let hwTyVal := eval g [] (.const "Hdl.Core.HwTy" [])
+  let bitCode ← evalIn ctx (.app (.const "Hdl.Core.HwTy.bits" []) (.natLit 1))
   let isBit := conv g tys hwTyVal (← force code) (← force bitCode)
   let ctorNames' := ctorBranches.map (·.1)
   -- `Bool` is the special two-constructor one-bit type: its bit is `Bool.toBits`, so
@@ -3672,13 +3672,13 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
   let litOf (c : Name) : Syntax :=
     if boolLike then
       -- (`Bool` is not a `BitPack` enumeration: its bit is `Bool.toBits`, `.true` = 1)
-      hdlApp atInfo (hdlIdent atInfo "Hw.lit") [hdlNum atInfo 1, hdlNum atInfo (if c == "true" then 1 else 0)]
+      hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.lit") [hdlNum atInfo 1, hdlNum atInfo (if c == "true" then 1 else 0)]
     else
       hdlApp atInfo (hdlIdent atInfo (enumT ++ ".lit")) [hdlIdent atInfo (ctorConst enumT c)]
   let x : Name := "s✝"
   let test (c : Name) (rhs acc : Syntax) : Syntax :=
-    hdlApp atInfo (hdlIdent atInfo "Hw.mux")
-      [hdlApp atInfo (hdlIdent atInfo "Hw.eq") [hdlIdent atInfo x, litOf c], rhs, acc]
+    hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.mux")
+      [hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.eq") [hdlIdent atInfo x, litOf c], rhs, acc]
   -- the single-constructor case observes nothing: no test, no share
   if ctors.length ≤ 1 then do
     let rhs := if allCovered then (ctorBranches.head!).2 else defaultRhs.get!
@@ -3702,7 +3702,7 @@ partial def matchMux? (ctx : LocalCtx R) (stx : Syntax) (alts : Array Syntax) (s
       let mut acc : Syntax := d
       for (c, rhs) in ordered.reverse do acc := test c rhs acc
       pure acc
-  let shareApp := hdlApp atInfo (hdlIdent atInfo "Hw.share") [scrut, hdlFun atInfo x body]
+  let shareApp := hdlApp atInfo (hdlIdent atInfo "Hdl.Core.Hw.share") [scrut, hdlFun atInfo x body]
   return some (← check ctx shareApp expected)
 
 /-- Evaluate a type for checking a term, but leave an equation at the head stuck, as
