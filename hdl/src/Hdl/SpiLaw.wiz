@@ -36,16 +36,16 @@ def Spi.Law.out {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Spi.
   Spi.LinkOutW.unpack w x
 /-- `sclk`, as a Boolean. -/
 def Spi.Law.sclk {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Bool :=
-  BitVec.isTrue (Spi.Law.out x).sclk
+  Hdl.Core.BitVec.isTrue (Spi.Law.out x).sclk
 /-- `mosi`, as a Boolean. -/
 def Spi.Law.mosi {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Bool :=
-  BitVec.isTrue (Spi.Law.out x).mosi
+  Hdl.Core.BitVec.isTrue (Spi.Law.out x).mosi
 /-- `cs`, as a Boolean. -/
 def Spi.Law.cs {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Bool :=
-  BitVec.isTrue (Spi.Law.out x).cs
+  Hdl.Core.BitVec.isTrue (Spi.Law.out x).cs
 /-- `done`, as a Boolean. -/
 def Spi.Law.done {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Bool :=
-  BitVec.isTrue (Spi.Law.out x).done
+  Hdl.Core.BitVec.isTrue (Spi.Law.out x).done
 /-- The master's received byte (`data`). -/
 def Spi.Law.data {ω w : Nat} (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code w)) : Nat :=
   BitVec.toNat (Spi.Law.out x).data
@@ -134,7 +134,7 @@ def Spi.Law.byteOk (reply sent : Nat) (x : Hdl.Core.HwTy.El (Spi.LinkOutW.code 8
 def Spi.Law.slaveDoneSeen : List (Hdl.Core.HwTy.El (Spi.LinkOutW.code 8)) → Bool
   | .nil => .false
   | .cons x xs =>
-    Bool.or (BitVec.isTrue (Spi.Law.out x).slaveDone) (Spi.Law.slaveDoneSeen xs)
+    Bool.or (Hdl.Core.BitVec.isTrue (Spi.Law.out x).slaveDone) (Spi.Law.slaveDoneSeen xs)
 
 ------------------------------------------------------------------------------------
 -- The laws, as predicates over traces

@@ -32,7 +32,7 @@ answers (`ready`, or `rvalid` for a read). The laws are
 -- Views of the bundles
 
 /-- One bit as a Boolean. -/
-def Bus.Law.bit (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) : Bool := BitVec.isTrue x
+def Bus.Law.bit (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) : Bool := Hdl.Core.BitVec.isTrue x
 /-- The request fields of a packed `Bus.Req`. -/
 def Bus.Law.req {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.Req.code aw dw)) : Bus.Req aw dw Hdl.Core.HwTy.El :=
   Bus.Req.unpack aw dw q

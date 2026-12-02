@@ -172,7 +172,7 @@ def Apb.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW
           (Bool.and (BitVec.beq x.pwrite y.we)
             (Bool.and (BitVec.beq x.paddr y.addr)
               (Bool.and (BitVec.beq x.pwdata y.wdata)
-                (Bool.or (Bool.not (BitVec.isTrue y.we))
+                (Bool.or (Bool.not (Hdl.Core.BitVec.isTrue y.we))
                   (BitVec.beq x.pstrb y.wstrb))))))))
 
 /-- No lost strobes: a write's `PSTRB` is the bus request's `wstrb` in an ACCESS phase. -/
@@ -180,7 +180,7 @@ def Apb.Law.StrobeToApbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.cod
     (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
   let x := Apb.Law.req p;
   let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
     (BitVec.beq x.pstrb y.wstrb)
 
 /-- The reverse strobe law: the bus write strobes are the APB master's `PSTRB` in an
@@ -189,7 +189,7 @@ def Apb.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code
     (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
   let x := Apb.Law.req p;
   let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (BitVec.isTrue x.pwrite) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue x.pwrite) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
     (BitVec.beq x.pstrb y.wstrb)
 
 /-- `PREADY` in the reverse direction is only in an ACCESS phase. -/
@@ -264,7 +264,7 @@ def Wishbone.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus
           (Bool.and (BitVec.beq x.we y.we)
             (Bool.and (BitVec.beq x.adr y.addr)
               (Bool.and (BitVec.beq x.dat y.wdata)
-                (Bool.or (Bool.not (BitVec.isTrue y.we))
+                (Bool.or (Bool.not (Hdl.Core.BitVec.isTrue y.we))
                   (BitVec.beq x.sel y.wstrb))))))))
 
 /-- No lost strobes: a bus write's `SEL` is its `wstrb`. -/
@@ -272,7 +272,7 @@ def Wishbone.Law.StrobeToWbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW
     (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
   let x := Wishbone.Law.req p;
   let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.cyc) (Bus.Law.bit x.stb))))
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.cyc) (Bus.Law.bit x.stb))))
     (BitVec.beq x.sel y.wstrb)
 
 /-- The reverse strobe law: the bus `wstrb` is the Wishbone master's `SEL`. -/

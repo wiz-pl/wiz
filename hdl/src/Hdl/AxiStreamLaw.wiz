@@ -26,13 +26,13 @@ the lemmas at the end are kernel-checked.
 
 /-- `tvalid`. -/
 def AxiStream.Law.valid {ω dw : Nat} (b : Hdl.Core.HwTy.El (AxiStream.Beat.code dw)) : Bool :=
-  BitVec.isTrue (AxiStream.Beat.unpack dw b).tvalid
+  Hdl.Core.BitVec.isTrue (AxiStream.Beat.unpack dw b).tvalid
 /-- `tready`. -/
 def AxiStream.Law.ready {ω dw : Nat} (b : Hdl.Core.HwTy.El (AxiStream.Beat.code dw)) : Bool :=
-  BitVec.isTrue (AxiStream.Beat.unpack dw b).tready
+  Hdl.Core.BitVec.isTrue (AxiStream.Beat.unpack dw b).tready
 /-- `tlast`. -/
 def AxiStream.Law.last {ω dw : Nat} (b : Hdl.Core.HwTy.El (AxiStream.Beat.code dw)) : Bool :=
-  BitVec.isTrue (AxiStream.Beat.unpack dw b).tlast
+  Hdl.Core.BitVec.isTrue (AxiStream.Beat.unpack dw b).tlast
 /-- The beat is accepted this cycle: `tvalid && tready`. -/
 def AxiStream.Law.fire {ω dw : Nat} (b : Hdl.Core.HwTy.El (AxiStream.Beat.code dw)) : Bool :=
   Bool.and (AxiStream.Law.valid b) (AxiStream.Law.ready b)
