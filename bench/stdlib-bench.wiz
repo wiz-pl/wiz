@@ -8,7 +8,7 @@ import Hdl.Core
 
 -- A small, deterministic benchmark of the standard library's hot data structures:
 -- `StrMap`, `Array`, `Bytes`, `String` (a `List Char`), the ordered read-back of
--- `U64Map` (`toList` sorts), and `NatList.hash` (hdl/src/Hdl/Core.wiz).
+-- `U64Map` (`toList` sorts), and `Hdl.Core.NatList.hash` (hdl/src/Hdl/Core.wiz).
 --
 --   wiz build bench/stdlib-bench.wiz -o stdlib-bench
 --   ./stdlib-bench MODE N
@@ -346,7 +346,7 @@ def hashList (k : Nat) : List Nat :=
 def hashBase : List Nat := hashList 0
 def hashGo (l : List Nat) : Nat → Nat → Nat
   | .zero, acc => acc
-  | .succ k, acc => hashGo l k (digest acc (NatList.hash l (Nat.add k 7)))
+  | .succ k, acc => hashGo l k (digest acc (Hdl.Core.NatList.hash l (Nat.add k 7)))
 
 def runHash (n : Nat) : Nat := hashGo hashBase n 0
 

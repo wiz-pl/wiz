@@ -5,14 +5,14 @@
 -- simulation and the fast netlist simulation (`Hdl.Sim`) agree, every byte comes back
 -- through the loopback, `n = 1` and each width's maximum `n` tick and wrap correctly, and
 -- the receiver decodes a line whose phase is not aligned to the local clock while it is
--- reset for the first cycles (`Circuit.withResetEnable`).
+-- reset for the first cycles (`Hdl.Core.Circuit.withResetEnable`).
 import Hdl.Core
 import Hdl.Sim
 import Hdl.Uart
 import IO
 
-def Bit : HwTy := HwTy.bits 1
-def B8 : HwTy := HwTy.bits 8
+def Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
 
 def yes (b : Bool) : String := match b with
   | .true => "yes"
@@ -21,26 +21,26 @@ def yes (b : Bool) : String := match b with
 -- a list of numbers as a line of decimal numbers
 def shows : List Nat → String
   | .nil => ""
-  | .cons x xs => Hdl.show x <+> " " <+> shows xs
+  | .cons x xs => Hdl.Core.show x <+> " " <+> shows xs
 
 def countOnes : List (List Nat) → Nat
   | .nil => 0
-  | .cons o os => match Nat.beq (Hdl.nthD 0 o 0) 1 with
+  | .cons o os => match Nat.beq (Hdl.Core.nthD 0 o 0) 1 with
     | .true => Nat.succ (countOnes os)
     | .false => countOnes os
 
 -- the byte received: `valid` (leaf 1) high, `data` (leaf 2)
 def bytes : List (List Nat) → List Nat
   | .nil => .nil
-  | .cons o os => match Nat.beq (Hdl.nthD 0 o 1) 1 with
-    | .true => List.cons (Hdl.nthD 0 o 2) (bytes os)
+  | .cons o os => match Nat.beq (Hdl.Core.nthD 0 o 1) 1 with
+    | .true => List.cons (Hdl.Core.nthD 0 o 2) (bytes os)
     | .false => bytes os
 
 -- the byte received by the receiver alone: `valid` (leaf 0) high, `data` (leaf 1)
 def rxBytes : List (List Nat) → List Nat
   | .nil => .nil
-  | .cons o os => match Nat.beq (Hdl.nthD 0 o 0) 1 with
-    | .true => List.cons (Hdl.nthD 0 o 1) (rxBytes os)
+  | .cons o os => match Nat.beq (Hdl.Core.nthD 0 o 0) 1 with
+    | .true => List.cons (Hdl.Core.nthD 0 o 1) (rxBytes os)
     | .false => rxBytes os
 
 ------------------------------------------------------------------------------------
@@ -50,25 +50,25 @@ def rxBytes : List (List Nat) → List Nat
 
 def baudReportW (label : String) (w n : Nat) : String :=
   let cycles := 4 * n;
-  let ins := Hdl.map (fun (k : Nat) => BitVec.ofNat 1 1) (Hdl.upto cycles 0);
+  let ins := Hdl.Core.map (fun (k : Nat) => BitVec.ofNat 1 1) (Hdl.Core.upto cycles 0);
   let c := Uart.baudCw w n;
-  let outs := Circuit.runLeaves c ins;
-  label <+> " n=" <+> Hdl.show n <+> ": sim " <+> yes (BEq.beq outs (Circuit.simFast c ins))
-    <+> ", ticks " <+> Hdl.show (countOnes outs)
+  let outs := Hdl.Core.Circuit.runLeaves c ins;
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+    <+> ", ticks " <+> Hdl.Core.show (countOnes outs)
 
 def baudReport (n : Nat) : String := baudReportW "baud" Uart.cntW n
 
 -- one step of the baud generator from count `k`: the next count and the tick
 def baudStepAt (w n k : Nat) : Nat × Nat :=
-  let s : Uart.Baud w HwTy.El := Uart.Baud.mk (BitVec.ofNat w k);
+  let s : Uart.Baud w Hdl.Core.HwTy.El := Uart.Baud.mk (BitVec.ofNat w k);
   let p := Uart.baudStep w n s (BitVec.ofNat 1 1);
-  let b : Uart.Baud w HwTy.El := Uart.Baud.unpack w (Hw.fst p);
-  (BitVec.toNat b.cnt, BitVec.toNat (Hw.snd p))
+  let b : Uart.Baud w Hdl.Core.HwTy.El := Uart.Baud.unpack w (Hdl.Core.Hw.fst p);
+  (BitVec.toNat b.cnt, BitVec.toNat (Hdl.Core.Hw.snd p))
 
 -- the last count of a period of `n ≥ 2`: tick at n - 1 and wrap to 0
 def baudLast (label : String) (w n : Nat) : String :=
   let p := baudStepAt w n (n - 1);
-  label <+> " n=" <+> Hdl.show n <+> ": tick at n-1 " <+> yes (Nat.beq p.2 1)
+  label <+> " n=" <+> Hdl.Core.show n <+> ": tick at n-1 " <+> yes (Nat.beq p.2 1)
     <+> ", wraps to 0 " <+> yes (Nat.beq p.1 0)
 
 ------------------------------------------------------------------------------------
@@ -77,29 +77,29 @@ def baudLast (label : String) (w n : Nat) : String :=
 -- iCEstick's 104 cycles per bit, the 10-bit one the Arty's 866, and the 16-bit default the
 -- minimum `n = 5` of the receiver.
 
-def txAt (spacing : Nat) (datas : List Nat) (k : Nat) : HwTy.El Uart.TxIn.code :=
+def txAt (spacing : Nat) (datas : List Nat) (k : Nat) : Hdl.Core.HwTy.El Uart.TxIn.code :=
   match Nat.beq (Nat.mod k spacing) 0 with
-  | .true => Bundle.toEl Uart.TxIn.bundle
-      (Uart.TxIn.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.nthD 0 datas (Nat.div k spacing))))
-  | .false => Bundle.toEl Uart.TxIn.bundle
+  | .true => Hdl.Core.Bundle.toEl Uart.TxIn.bundle
+      (Uart.TxIn.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas (Nat.div k spacing))))
+  | .false => Hdl.Core.Bundle.toEl Uart.TxIn.bundle
       (Uart.TxIn.mk (BitVec.ofNat 1 0) (BitVec.ofNat 8 0))
 
 def loopReportW (label : String) (w n : Nat) (datas : List Nat) : String :=
   let spacing := 12 * n;
   let cycles := List.length datas * spacing;
-  let ins := Hdl.map (fun (k : Nat) => txAt spacing datas k) (Hdl.upto cycles 0);
+  let ins := Hdl.Core.map (fun (k : Nat) => txAt spacing datas k) (Hdl.Core.upto cycles 0);
   let c := Uart.loopbackCw w n;
-  let outs := Circuit.runLeaves c ins;
+  let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := bytes outs;
-  label <+> " n=" <+> Hdl.show n <+> ": sim " <+> yes (BEq.beq outs (Circuit.simFast c ins))
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
     <+> ", sent " <+> shows datas <+> ", got " <+> shows got
     <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Netlist.wellFormed (Circuit.netlist "uart" c))
+    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart" c))
 
 def loopReport (n : Nat) (datas : List Nat) : String := loopReportW "uart" Uart.cntW n datas
 
 ------------------------------------------------------------------------------------
--- A reset/CDC-compatible instantiation: the receiver alone under `Circuit.withResetEnable`
+-- A reset/CDC-compatible instantiation: the receiver alone under `Hdl.Core.Circuit.withResetEnable`
 -- (a synchronous reset for the first two cycles, enable high), fed with the transmitter's
 -- line shifted by one cycle, so the line's phase is not aligned to the local clock (the
 -- receiver's two-flip-flop synchroniser and mid-bit sampling handle it).
@@ -113,36 +113,36 @@ def dropN : Nat → List Nat → List Nat
 def txLine (w n : Nat) (datas : List Nat) : List Nat :=
   let spacing := 12 * n;
   let cycles := List.length datas * spacing;
-  let ins := Hdl.map (fun (k : Nat) => txAt spacing datas k) (Hdl.upto cycles 0);
-  let outs := Circuit.runLeaves (Uart.txCw w n) ins;
-  Hdl.map (fun (o : List Nat) => Hdl.nthD 0 o 0) outs
+  let ins := Hdl.Core.map (fun (k : Nat) => txAt spacing datas k) (Hdl.Core.upto cycles 0);
+  let outs := Hdl.Core.Circuit.runLeaves (Uart.txCw w n) ins;
+  Hdl.Core.map (fun (o : List Nat) => Hdl.Core.nthD 0 o 0) outs
 
 -- the transmitter's line one cycle late, with idle (high) cycles at the end
 def shiftLine (xs : List Nat) : List Nat :=
-  List.append (dropN 1 xs) (Hdl.map (fun (k : Nat) => 1) (Hdl.upto 4 0))
+  List.append (dropN 1 xs) (Hdl.Core.map (fun (k : Nat) => 1) (Hdl.Core.upto 4 0))
 
-def rxRE (w n : Nat) : Circuit.RstEn Uart.RxIn.code Uart.RxOut.code :=
-  Circuit.withResetEnable (Uart.rxCw w n)
+def rxRE (w n : Nat) : Hdl.Core.Circuit.RstEn Uart.RxIn.code Uart.RxOut.code :=
+  Hdl.Core.Circuit.withResetEnable (Uart.rxCw w n)
 
 -- reset for the first two cycles, enable high, then the line bit of the cycle
-def reAt (k line : Nat) : HwTy.El (HwTy.rstEn Uart.RxIn.code) :=
+def reAt (k line : Nat) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.rstEn Uart.RxIn.code) :=
   let rst := match Nat.lt k 2 with
     | .true => 1
     | .false => 0;
   (BitVec.ofNat 1 rst,
     (BitVec.ofNat 1 1,
-      Bundle.toEl Uart.RxIn.bundle (Uart.RxIn.mk (BitVec.ofNat 1 line))))
+      Hdl.Core.Bundle.toEl Uart.RxIn.bundle (Uart.RxIn.mk (BitVec.ofNat 1 line))))
 
 def rxReport (label : String) (w n : Nat) (datas : List Nat) : String :=
   let lines := shiftLine (txLine w n datas);
-  let ins := Hdl.map (fun (k : Nat) => reAt k (Hdl.nthD 0 lines k))
-    (Hdl.upto (List.length lines) 0);
+  let ins := Hdl.Core.map (fun (k : Nat) => reAt k (Hdl.Core.nthD 0 lines k))
+    (Hdl.Core.upto (List.length lines) 0);
   let c := rxRE w n;
-  let outs := Circuit.runLeaves c ins;
+  let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := rxBytes outs;
-  label <+> " n=" <+> Hdl.show n <+> ": sim " <+> yes (BEq.beq outs (Circuit.simFast c ins))
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
     <+> ", bytes " <+> shows got <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Netlist.wellFormed (Circuit.netlist "uart-rx" c))
+    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart-rx" c))
 
 def main : IO Unit := do
   IO.println (baudReport 8);

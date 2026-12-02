@@ -4,39 +4,39 @@
 -- Checked by the `hdl` test group.
 import Hdl.Optic
 
-def Bit : HwTy := HwTy.bits 1
-def B2 : HwTy := HwTy.bits 2
+def Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def B2 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 2
 
 ------------------------------------------------------------------------------------
 -- 1. The circuit. State: the light (0 green, 1 yellow, 2 red) and whether a car waits.
 -- Input: a car sensor and a timer tick. Green turns yellow on a tick when a car has
 -- been seen, yellow turns red on the next tick, red turns green on the one after.
 
-structure Light (r : HwTy → Type) where
+structure Light (r : Hdl.Core.HwTy → Type) where
   phase : r B2
   waiting : r Bit
-  deriving Bundle, Lens
+  deriving Hdl.Core.Bundle, Lens
 
-structure Sensors (r : HwTy → Type) where
+structure Sensors (r : Hdl.Core.HwTy → Type) where
   car : r Bit
   tick : r Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 -- the next phase, written with gates and operators as a designer would (`advance`: a
 -- tick and, when green, a car); `if` on a signal is a multiplexer
-def nextPhase {r : HwTy → Type} [Hw r] (p : r B2) (waiting tick : r Bit) : r B2 :=
+def nextPhase {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (p : r B2) (waiting tick : r Bit) : r B2 :=
   let advance := tick &&& (waiting ||| ~~~(p === 0));
   if advance then (if p === 2 then 0 else p + 1) else p
 
-def lightStep {r : HwTy → Type} [Hw r] (s : Light r) (x : Sensors r) : r (HwTy.prod Light.code B2) :=
+def lightStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Light r) (x : Sensors r) : r (Hdl.Core.HwTy.prod Light.code B2) :=
   let p := nextPhase s.phase s.waiting x.tick;
   -- a car is remembered until the light leaves green
   let w := (s.waiting ||| x.car) &&& (p === 0);
-  Hw.pair (Light.pack (Lens.set Light.waitingL (Lens.set Light.phaseL s p) w)) s.phase
+  Hdl.Core.Hw.pair (Light.pack (Lens.set Light.waitingL (Lens.set Light.phaseL s p) w)) s.phase
 
-def Light.start : Light HwTy.El := Light.mk 2 0
-def lightC : Circuit Sensors.code B2 :=
-  Circuit.bundled Light.bundle Sensors.bundle (Bundle.mk B2 (fun x => x) (fun x => x)) Light.start lightStep
+def Light.start : Light Hdl.Core.HwTy.El := Light.mk 2 0
+def lightC : Hdl.Core.Circuit Sensors.code B2 :=
+  Hdl.Core.Circuit.bundled Light.bundle Sensors.bundle (Hdl.Core.Bundle.mk B2 (fun x => x) (fun x => x)) Light.start lightStep
 
 ------------------------------------------------------------------------------------
 -- 2. The specification: an abstract machine over an enumeration, inputs as Booleans.
@@ -76,11 +76,11 @@ def Color.code : Color → BitVec 2
   | .green => 0
   | .yellow => 1
   | .red => 2
-def embS (s : Abs) : HwTy.El lightC.st := Bundle.toEl Light.bundle (Light.mk (Color.code s.color) (Bool.toBits s.waiting))
-def embI (x : Bool × Bool) : HwTy.El Sensors.code := Bundle.toEl Sensors.bundle (Sensors.mk (Bool.toBits x.1) (Bool.toBits x.2))
+def embS (s : Abs) : Hdl.Core.HwTy.El lightC.st := Hdl.Core.Bundle.toEl Light.bundle (Light.mk (Color.code s.color) (Hdl.Core.Bool.toBits s.waiting))
+def embI (x : Bool × Bool) : Hdl.Core.HwTy.El Sensors.code := Hdl.Core.Bundle.toEl Sensors.bundle (Sensors.mk (Hdl.Core.Bool.toBits x.1) (Hdl.Core.Bool.toBits x.2))
 
 def step_cases : (c : Color) → (w car tick : Bool) →
-    Circuit.stepEl lightC (embS (Abs.mk c w)) (embI (car, tick)) =
+    Hdl.Core.Circuit.stepEl lightC (embS (Abs.mk c w)) (embI (car, tick)) =
       (embS (specStep (Abs.mk c w) (car, tick)).1, Color.code (specStep (Abs.mk c w) (car, tick)).2)
   | .green, .true, .true, .true => rfl
   | .green, .true, .true, .false => rfl
@@ -107,14 +107,14 @@ def step_cases : (c : Color) → (w car tick : Bool) →
   | .red, .false, .false, .true => rfl
   | .red, .false, .false, .false => rfl
 def step_ok (s : Abs) (x : Bool × Bool) :
-    Circuit.stepEl lightC (embS s) (embI x) = (embS (specStep s x).1, Color.code (specStep s x).2) :=
+    Hdl.Core.Circuit.stepEl lightC (embS s) (embI x) = (embS (specStep s x).1, Color.code (specStep s x).2) :=
   step_cases s.color s.waiting x.1 x.2
 
 -- the circuit's state at every cycle is the image of the specification's
 def Abs.start : Abs := Abs.mk .red .false
 def refines (xs : Trace (Bool × Bool)) (t : Nat) :
-    Circuit.stateAt lightC (Trace.map embI xs) t = embS (Mealy.stateAt specStep Abs.start xs t) :=
-  Mealy.simulates (Circuit.mealy lightC) specStep embS embI Color.code step_ok Abs.start xs t
+    Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t = embS (Mealy.stateAt specStep Abs.start xs t) :=
+  Mealy.simulates (Hdl.Core.Circuit.mealy lightC) specStep embS embI Color.code step_ok Abs.start xs t
 
 ------------------------------------------------------------------------------------
 -- 4. A temporal property, proved for every input trace: the light never goes from green
@@ -148,18 +148,18 @@ def light_safe (xs : Trace (Bool × Bool)) (t : Nat)
 
 -- and the circuit's phase register holds the code of that color (refinement)
 def light_phase (xs : Trace (Bool × Bool)) (t : Nat) :
-    (Bundle.ofEl Light.bundle (Circuit.stateAt lightC (Trace.map embI xs) t)).phase =
+    (Hdl.Core.Bundle.ofEl Light.bundle (Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t)).phase =
       Color.code (Mealy.stateAt specStep Abs.start xs t).color :=
-  Eq.congrArg (fun (s : HwTy.El lightC.st) => (Bundle.ofEl Light.bundle s).phase) (refines xs t)
+  Eq.congrArg (fun (s : Hdl.Core.HwTy.El lightC.st) => (Hdl.Core.Bundle.ofEl Light.bundle s).phase) (refines xs t)
 
 ------------------------------------------------------------------------------------
 -- 5. Simulation, the netlist and Verilog: what a simulation shows is what the theorems
--- are about (`Circuit.run_take`).
+-- are about (`Hdl.Core.Circuit.run_take`).
 
-def sensors (car tick : Nat) : HwTy.El Sensors.code := embI (Nat.beq car 1, Nat.beq tick 1)
-def demo : List (HwTy.El Sensors.code) :=
+def sensors (car tick : Nat) : Hdl.Core.HwTy.El Sensors.code := embI (Nat.beq car 1, Nat.beq tick 1)
+def demo : List (Hdl.Core.HwTy.El Sensors.code) :=
   [sensors 0 1, sensors 1 0, sensors 0 1, sensors 0 1, sensors 0 1, sensors 0 1]
-def shown : List Nat := Hdl.map (HwTy.pack B2) (Circuit.run lightC demo)
-def agree : Bool := BEq.beq shown (Circuit.simNet .true lightC (Hdl.map (HwTy.pack Sensors.code) demo))
+def shown : List Nat := Hdl.Core.map (Hdl.Core.HwTy.pack B2) (Hdl.Core.Circuit.run lightC demo)
+def agree : Bool := BEq.beq shown (Hdl.Core.Circuit.simNet .true lightC (Hdl.Core.map (Hdl.Core.HwTy.pack Sensors.code) demo))
 def tour : List Nat × Bool := (shown, agree)
 #eval tour
