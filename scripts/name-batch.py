@@ -77,6 +77,23 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
     # the Web package's Wire, not Hdl.Core's (the same class of lookalike as `Flow`).
     pat = re.compile(r"(?<![A-Za-z0-9_./-])(?:" + "|".join(re.escape(n) for n in names) + r")(?![A-Za-z0-9_])")
     mapping = dict(pairs)
+    # A program is often concatenated from several literals; the `import <module>` is in
+    # one of them and the uses in the next (`okLibs ("import Hdl.Core\n…" ++ "… HwTy …")`).
+    # A literal is renamed when its *case block* imports the module, while a top-level
+    # def outside the cases (shareLetHook, Prelude-only) is still judged on its own.
+    block_starts = [m.start() for m in re.finditer(r'\n[ \t]*\{ name := "', s)]
+    block_import: dict[int, bool] = {}
+
+    def in_importing_block(i: int) -> bool:
+        import bisect
+        k = bisect.bisect_right(block_starts, i) - 1
+        if k < 0:
+            return False
+        if k not in block_import:
+            end = block_starts[k + 1] if k + 1 < len(block_starts) else len(s)
+            block_import[k] = bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])",
+                                             s[block_starts[k]:end]))
+        return block_import[k]
     out = []
     i, n = 0, len(s)
     while i < n:
@@ -103,7 +120,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit):
+            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit) or in_importing_block(i):
                 # A *program* literal is renamed only when it imports the module. A file
                 # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
                 # only, and its own `class ShareLet` is not Core's, but a file-level
