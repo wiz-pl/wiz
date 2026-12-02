@@ -3565,7 +3565,12 @@ partial def hdlSignal? (ctx : LocalCtx R) (ty : VTy R) : ElabM R (Option (Val R 
     | #[.app C] =>
       let g ← getGlobals
       let r := Val.var l
-      let some _ ← (try synthInstance ctx (vApp g (eval g [] (.const "Hdl.Core.Hw" [])) r) catch _ => pure none)
+      -- `synthInstance` returns `none` when there is no instance; a *thrown* synthesis
+      -- failure is the elaborator's postpone, and swallowing it here made `match` on a
+      -- signal fall through to the generic match (the S4 case's "cannot match on a value
+      -- of type r Phase.code"). Let the postpone reach the caller; only a real `none`
+      -- means "not a signal".
+      let some _ ← synthInstance ctx (vApp g (eval g [] (.const "Hdl.Core.Hw" [])) r)
         | return none
       return some (r, C)
     | _ => return none
