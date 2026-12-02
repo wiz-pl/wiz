@@ -2342,14 +2342,20 @@ partial def inferFun (ctx : LocalCtx R) (bs : List BinderView) (body : Syntax) :
 /-- `ShareLet.share A B inst` if the class `ShareLet` is declared, `A` and `B` have no
 holes, and an instance `ShareLet A B` is found (auto-share for `let`, HDL stage S0). -/
 partial def autoShare? (ctx : LocalCtx R) (A B : VTy R) : ElabM R (Option (Term R)) := do
-  unless (← get).classes.any (·.name == "ShareLet") do return none
   let g ← getGlobals
   let At ← zonk ctx.lvl (quote g ctx.lvl A)
   let Bt ← zonk ctx.lvl (quote g ctx.lvl B)
   unless At.mvars.isEmpty && Bt.mvars.isEmpty do return none
-  let goalTy := vApp g (vApp g (eval g [] (.const "ShareLet" [])) A) B
-  let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | return none
-  return some (.app (.app (.app (.const "ShareLet.share" []) At) Bt) inst)
+  -- The class is name-based (`ShareLet`): the harness's mock declares it unqualified,
+  -- while the renamed HDL library declares `Hdl.Core.ShareLet`. Try each name that is
+  -- actually declared and use the one whose instance search succeeds, so the hook keeps
+  -- serving both the proxy and the library after the Core qualification.
+  for n in ["ShareLet", "Hdl.Core.ShareLet"] do
+    unless (← get).classes.any (·.name == n) do continue
+    let goalTy := vApp g (vApp g (eval g [] (.const n [])) A) B
+    let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | continue
+    return some (.app (.app (.app (.const (n ++ ".share") []) At) Bt) inst)
+  return none
 
 /-- `let` in either mode. -/
 partial def elabLet (ctx : LocalCtx R) (stx : Syntax) (expected : Option (VTy R)) :
