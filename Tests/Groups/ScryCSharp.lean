@@ -111,13 +111,13 @@ def taintImports : String :=
 def csCmdImports : String :=
   "import Scry.CsCmd\nimport Scry.Wil\nimport Scry.Rules\nimport Scry.Interproc\nimport Json\n"
 
-def modelImports : String := "import Scry.Models\n"
+def modelImports : String := "import Deriving\nimport Scry.Models\n"
 
 def nullImports : String :=
   "import Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
 
 def readsImports : String :=
-  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Interproc\nimport Scry.Reads\n"
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Interproc\nimport Scry.Reads\n"
 
 /-- A fixture's C# text and its checked-in spill (`dir/name.cs`, `dir/name.cst`). -/
 def fixture (dir name : String) : IO (String × String) := do
