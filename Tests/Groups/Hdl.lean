@@ -423,9 +423,9 @@ def hdlGroup : Group where
         okLibs ((← Tests.hdlRead "examples/hdl-bits.wiz") ++
           "\n#check stall_out\n#check stall_halt\n#check stall_is_mux\n")
           ["1",
-           "stall_out : (tx : BitVec 1) → (rx : BitVec 1) → stall HwTy.El instHwHwTyEl Bit.one tx Bit.zero rx Bit.zero = ~~~tx",
-           "stall_halt : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → stall HwTy.El instHwHwTyEl o t i f Bit.one = Bit.one",
-           "stall_is_mux : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → (h : BitVec 1) → stall HwTy.El instHwHwTyEl o t i f h = stallMux o t i f h"] },
+           "stall_out : (tx : BitVec 1) → (rx : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl Bit.one tx Bit.zero rx Bit.zero = ~~~tx",
+           "stall_halt : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl o t i f Bit.one = Bit.one",
+           "stall_is_mux : (o : BitVec 1) → (t : BitVec 1) → (i : BitVec 1) → (f : BitVec 1) → (h : BitVec 1) → stall Hdl.Core.HwTy.El instHdlCoreHwHdlCoreHwTyEl o t i f h = stallMux o t i f h"] },
     { name := "Verilog: declarations before use (regs, wires, then the updates), sized initial values", run := fun _ =>
         okLibs (hdlVerilogSrc ++ "#eval v1\n")
           ["\"module counter(input clk, input [0:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd250;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk) r <= n3;\\n  assign y = r;\\nendmodule\\n\""] },
