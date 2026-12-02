@@ -79,21 +79,38 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
     mapping = dict(pairs)
     # A program is often concatenated from several literals; the `import <module>` is in
     # one of them and the uses in the next (`okLibs ("import Hdl.Core\n…" ++ "… HwTy …")`).
-    # A literal is renamed when its *case block* imports the module, while a top-level
-    # def outside the cases (shareLetHook, Prelude-only) is still judged on its own.
-    block_starts = [m.start() for m in re.finditer(r'\n[ \t]*\{ name := "', s)]
-    block_import: dict[int, bool] = {}
+    # A literal is renamed when its **scope** imports the module: the enclosing case block
+    # (`{ name := … }`), or, for a top-level helper def outside the cases, that def. A
+    # Prelude-only helper (shareLetHook) has no import in its def and keeps its own
+    # `ShareLet`; `hdlArbNSynthesis`'s body does import Core and its `Verilog.emit`
+    # literals are renamed with it.
+    case_starts = [m.start() for m in re.finditer(r'\n[ \t]*\{ name := "', s)]
+    def_starts = [m.start() for m in re.finditer(r'(?:^|\n)(?:private\s+)?(?:def|example|theorem)\s', s, re.M)]
+    scope_import: dict[tuple[int, int], bool] = {}
 
-    def in_importing_block(i: int) -> bool:
+    def in_importing_scope(i: int) -> bool:
         import bisect
-        k = bisect.bisect_right(block_starts, i) - 1
-        if k < 0:
+        kc = bisect.bisect_right(case_starts, i) - 1
+        kd = bisect.bisect_right(def_starts, i) - 1
+        # compare the *positions*, not the indices into two different lists
+        kc_start = case_starts[kc] if kc >= 0 else -1
+        kd_start = def_starts[kd] if kd >= 0 else -1
+        if kc_start > kd_start:
+            start = case_starts[kc]
+            end = case_starts[kc + 1] if kc + 1 < len(case_starts) else len(s)
+            key = (0, kc)
+        elif kd >= 0:
+            start = def_starts[kd]
+            ends = [x for x in ((def_starts[kd + 1] if kd + 1 < len(def_starts) else len(s)),
+                                (case_starts[kc + 1] if kc + 1 < len(case_starts) else len(s))) if x > start]
+            end = min(ends) if ends else len(s)
+            key = (1, kd)
+        else:
             return False
-        if k not in block_import:
-            end = block_starts[k + 1] if k + 1 < len(block_starts) else len(s)
-            block_import[k] = bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])",
-                                             s[block_starts[k]:end]))
-        return block_import[k]
+        if key not in scope_import:
+            scope_import[key] = bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])",
+                                               s[start:end]))
+        return scope_import[key]
     out = []
     i, n = 0, len(s)
     while i < n:
@@ -120,7 +137,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit) or in_importing_block(i):
+            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit) or in_importing_scope(i):
                 # A *program* literal is renamed only when it imports the module. A file
                 # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
                 # only, and its own `class ShareLet` is not Core's, but a file-level
