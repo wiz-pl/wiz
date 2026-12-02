@@ -301,20 +301,20 @@ def hdlGroup : Group where
            ".true",
            ".true",
            "\"module point(input clk, input [3:0] x_0, input [3:0] x_1, output [7:0] y);\\n  wire [7:0] n3 = {x_0, x_1};\\n  assign y = n3;\\nendmodule\\n\""]
-        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving Hdl.Core.BitPack" "no BitPack"
+        failsLibs "import Hdl.Core\ninductive Bad where\n  | c (n : Nat)\n  deriving Hdl.Core.BitPack" "no Hdl.Core.BitPack"
         failsLibs "import Hdl.Core\ninductive Bad where\n  | c (b : Bad)\n  deriving Hdl.Core.BitPack" "recursive, implicit or a proof"
         failsLibs "import Hdl.Core\ninductive Empty where\n  deriving Hdl.Core.BitPack" "no constructors"
         -- the two width guards, called directly (a constructor payload wider than the
         -- declared payload width; a tag width too small for the constructors)
         failsLibs ("import Hdl.Core\n" ++
           "def payM : CommandMacro := fun _ => do\n" ++
-          "  HdlDerive.checkPayloads \"Bad\" 2 (.cons 3 .nil);\n" ++
+          "  Hdl.Core.HdlDerive.checkPayloads \"Bad\" 2 (.cons 3 .nil);\n" ++
           "  MacroM.pure .nil\n" ++
           "syntax (name := pay) \"pay_bad\" : command\n" ++
           "attribute [macro command.pay] payM\npay_bad") "wider than the declared width"
         failsLibs ("import Hdl.Core\n" ++
           "def tagM : CommandMacro := fun _ => do\n" ++
-          "  HdlDerive.checkTag \"Bad\" 3 1;\n" ++
+          "  Hdl.Core.HdlDerive.checkTag \"Bad\" 3 1;\n" ++
           "  MacroM.pure .nil\n" ++
           "syntax (name := tag) \"tag_bad\" : command\n" ++
           "attribute [macro command.tag] tagM\ntag_bad") "do not fit in 1 tag bits" },
@@ -349,16 +349,16 @@ def hdlGroup : Group where
         okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 22))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
         okLibs ("import Hdl.Core\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) : r (Hdl.Core.HwTy.bits 8) := let y := Hdl.Core.Hw.add x x; Hdl.Core.Hw.add y y\n" ++
-          "def g {r : HwTy → Type} [Hw r] (x : r (HwTy.bits 8)) (k : Nat) : r (HwTy.bits 8) := let j := Nat.succ k; Hw.lit 8 j\n#erase f\n#erase g")
-          ["f := (λr. (λinst✝. (λx. (((((ShareLet.share ◾) ◾) ((((instShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hw.add ◾) #2) 8) #0) #0))))))",
-           "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hw.lit ◾) #3) 8) #0))))))"] },
+          "def g {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) (k : Nat) : r (Hdl.Core.HwTy.bits 8) := let j := Nat.succ k; Hdl.Core.Hw.lit 8 j\n#erase f\n#erase g")
+          ["f := (λr. (λinst✝. (λx. (((((Hdl.Core.ShareLet.share ◾) ◾) ((((instShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0))))))",
+           "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hdl.Core.Hw.lit ◾) #3) 8) #0))))))"] },
     { name := "traces: a circuit's run along a trace (lib/Trace.wiz); the finite simulation is its prefix", run := fun _ =>
         okLibs ("import Hdl.Core\ndef u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
-          "def ctr : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)\n" ++
+          "def ctr : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)\n" ++
           "def xs : Trace (BitVec 1) := Trace.const (BitVec.ofNat 1 0)\n" ++
-          "def t3 : Circuit.trace ctr xs 3 = BitVec.ofNat 8 253 := rfl\n" ++
-          "def pre (n : Nat) (ys : Trace (BitVec 1)) : Circuit.run ctr (Trace.take n ys) = Trace.take n (Circuit.trace ctr ys) := Circuit.run_take ctr n ys\n" ++
-          "#eval Hdl.map BitVec.toNat (Trace.take 8 (Circuit.trace ctr xs))\n")
+          "def t3 : Hdl.Core.Circuit.trace ctr xs 3 = BitVec.ofNat 8 253 := rfl\n" ++
+          "def pre (n : Nat) (ys : Trace (BitVec 1)) : Hdl.Core.Circuit.run ctr (Trace.take n ys) = Trace.take n (Hdl.Core.Circuit.trace ctr ys) := Hdl.Core.Circuit.run_take ctr n ys\n" ++
+          "#eval Hdl.Core.map BitVec.toNat (Trace.take 8 (Hdl.Core.Circuit.trace ctr xs))\n")
           ["[250, 251, 252, 253, 254, 255, 0, 1]"] },
     { name := "Arty A7 (hdl/src/Hdl/Arty.wiz): pin constraints (XDC) from the board's table, what does not fit, the two devices", run := fun _ => hdlArtyXdc },
     { name := "H14 P1: primitive instances: Verilog of an OSERDESE2/IOBUF/ODDR/OBUF design under a PLL wrapper, refusal without models, buffer models, kind errors", run := fun _ => hdlPrimCheck },
@@ -433,18 +433,18 @@ def hdlGroup : Group where
         -- `n2.clocks` is the named domain; its Verilog names the port and the always block
         -- after it; an ODDR clocked by `Hw.clockOf d2` connects `.C(clk2)`.
         okLibs ("import Hdl.Core\nimport Hdl.Prim\n" ++
-          "def u8 : HwTy := HwTy.bits 8\n" ++
-          "def c1 : Circuit (HwTy.bits 1) u8 := Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hw.pair (Hw.add s (Hw.lit 8 1)) s)\n" ++
-          "def d2 : ClockDomain := ClockDomain.named \"clk2\"\n" ++
-          "def n2 : Netlist := Circuit.netlistIn d2 \"dom2\" c1\n" ++
-          "#eval Hdl.map (fun (d : ClockDomain) => (d.name, d.periodPs)) n2.clocks\n" ++
-          "#eval Verilog.emit n2\n" ++
-          "def oddrP : Prim (HwTy.prod HwTy.clock (HwTy.prod HwTy.bit HwTy.bit)) HwTy.bit :=\n" ++
-          "  Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
-          "def primC : Circuit (HwTy.bits 8) HwTy.bit :=\n" ++
-          "  Circuit.mk (HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
-          "    (fun s x => Hw.pair s (Hw.prim oddrP (Hw.pair (Hw.clockOf d2) (Hw.pair (Hw.lit 1 0) (Hw.lit 1 1)))))\n" ++
-          "#eval Verilog.emit (Circuit.netlistIn d2 \"dom3\" primC)\n")
+          "def u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
+          "def c1 : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 1) u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 250) (fun s u => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s (Hdl.Core.Hw.lit 8 1)) s)\n" ++
+          "def d2 : Hdl.Core.ClockDomain := Hdl.Core.ClockDomain.named \"clk2\"\n" ++
+          "def n2 : Hdl.Core.Netlist := Hdl.Core.Circuit.netlistIn d2 \"dom2\" c1\n" ++
+          "#eval Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => (d.name, d.periodPs)) n2.clocks\n" ++
+          "#eval Hdl.Core.Verilog.emit n2\n" ++
+          "def oddrP : Hdl.Core.Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit)) Hdl.Core.HwTy.bit :=\n" ++
+          "  Hdl.Core.Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
+          "def primC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 8) Hdl.Core.HwTy.bit :=\n" ++
+          "  Hdl.Core.Circuit.mk (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
+          "    (fun s x => Hdl.Core.Hw.pair s (Hdl.Core.Hw.prim oddrP (Hdl.Core.Hw.pair (Hdl.Core.Hw.clockOf d2) (Hdl.Core.Hw.pair (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 1)))))\n" ++
+          "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlistIn d2 \"dom3\" primC)\n")
           ["[(\"clk2\", 0)]",
            "\"module dom2(input clk2, input [0:0] x, output [7:0] y);\\n  reg [7:0] r; initial r = 8'd250;\\n  wire [7:0] n3 = r + 8'd1;\\n  always @(posedge clk2) r <= n3;\\n  assign y = r;\\nendmodule\\n\"",
            "\"module dom3(input clk2, input [7:0] x, output [0:0] y);\\n  reg [7:0] r; initial r = 8'd0;\\n  wire [0:0] n6;\\n  ODDR u5 (.C(clk2), .D1(1'd0), .D2(1'd1), .Q(n6));\\n  always @(posedge clk2) r <= r;\\n  assign y = n6;\\nendmodule\\n\""] },

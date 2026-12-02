@@ -530,8 +530,8 @@ def group : Group where
         -- `?m Γ i' =?= r i'` with `i'` in `Γ`: pruning the repeated `i'` loses it, so the
         -- solution is first-order from the repeated variable on (hdl-usability)
         okLibs ("import Hdl.Core\nstructure CombT (i o : Hdl.Core.HwTy) where\n  run : {r : Hdl.Core.HwTy → Type} → [Hdl.Core.Hw r] → r i → r o\n" ++
-          "def mapIn {ω i' i o : HwTy} (f : CombT i' i) (c : Circuit i o) : Circuit i' o :=\n" ++
-          "  Circuit.mk c.st c.init (fun s x => c.step s (f.run x))\n") },
+          "def mapIn {ω i' i o : Hdl.Core.HwTy} (f : CombT i' i) (c : Hdl.Core.Circuit i o) : Hdl.Core.Circuit i' o :=\n" ++
+          "  Hdl.Core.Circuit.mk c.st c.init (fun s x => c.step s (f.run x))\n") },
     { name := "a hole applied to its own context variables is a pattern (`?p A B =?= A → B`)", run := fun _ =>
         -- the leading `arity` spine entries of a hole are its context (`metaApp`), not
         -- arguments; the arguments after them are distinct, so this is Miller's pattern
@@ -582,9 +582,9 @@ def group : Group where
         -- `fun {r} [_] => f ?inst` while `?r` is unsolved: `?inst` is pending, and the type
         -- of a definition by equations was closed before it was retried
         okLibs ("import Hdl.Core\n" ++
-          "def t {i o : HwTy} (f : Comb i o) : (s : Nat) → (xs : List (HwTy.El i)) → Hdl.map (Comb.el f) xs = Hdl.map (Comb.el f) xs\n" ++
-          "  | _, .nil => refl (@List.nil (HwTy.El o))\n" ++
-          "  | s, .cons x xs => Hdl.consEq (f x) (t f s xs)\n") },
+          "def t {i o : Hdl.Core.HwTy} (f : Hdl.Core.Comb i o) : (s : Nat) → (xs : List (Hdl.Core.HwTy.El i)) → Hdl.Core.map (Hdl.Core.Comb.el f) xs = Hdl.Core.map (Hdl.Core.Comb.el f) xs\n" ++
+          "  | _, .nil => refl (@List.nil (Hdl.Core.HwTy.El o))\n" ++
+          "  | s, .cons x xs => Hdl.Core.consEq (f x) (t f s xs)\n") },
     { name := "dotted names: the longest prefix that names something, then fields by the type's name (cohesion-hardware)", run := fun _ =>
         -- `Q.origin.x` was the fields `origin.x` of `Q`; and `p.sum` for a structure `P`
         -- found no field `sum` (generalised field notation only knew inductive types)
@@ -768,23 +768,23 @@ def group : Group where
         -- `?r Γ mx x (.bits 1)` (the signal type of `Hw.lit 1 0` in a branch) against the
         -- `let`'s type hole: the branch's variables are pruned, `.bits 1` stays
         okLibs ("import Hdl.Core\n" ++
-          "def f {r : HwTy → Type} [Hw r] (mx : Bool) (a : r (HwTy.bits 1)) : r (HwTy.bits 1) :=\n" ++
-          "  let x := if mx then a else Hw.lit 1 0;\n  x\n" ++
-          "def g {r : HwTy → Type} [Hw r] (mx : Bool) : r (HwTy.bits 1) :=\n" ++
-          "  let x := if mx then Hw.lit 1 1 else Hw.lit 1 0;\n  x\n") },
+          "def f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (mx : Bool) (a : r (Hdl.Core.HwTy.bits 1)) : r (Hdl.Core.HwTy.bits 1) :=\n" ++
+          "  let x := if mx then a else Hdl.Core.Hw.lit 1 0;\n  x\n" ++
+          "def g {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (mx : Bool) : r (Hdl.Core.HwTy.bits 1) :=\n" ++
+          "  let x := if mx then Hdl.Core.Hw.lit 1 1 else Hdl.Core.Hw.lit 1 0;\n  x\n") },
     { name := "signal `if`s without type annotations: in a bundle constructor, a `let`, nested (icestick B6)", run := fun _ =>
         okLibs (
           "import Hdl.Core\n" ++
-          "structure Ctl (n : Nat) (r : HwTy → Type) where\n" ++
-          "  a : r (HwTy.bits 6)\n" ++
-          "  b : r (HwTy.bits n)\n" ++
-          "def c1 {r : HwTy → Type} [Hw r] (ready : r HwTy.bit) (x : r (HwTy.bits 6)) (y : r (HwTy.bits 3)) : Ctl 3 r :=\n" ++
-          "  Ctl.mk (if ready then Hw.lit 6 1 else x) y\n" ++
-          "def c2 {r : HwTy → Type} [Hw r] (light : r HwTy.bit) : r (HwTy.bits 16) :=\n" ++
-          "  let fl := if light then Hw.lit 16 1 else Hw.lit 16 2;\n" ++
+          "structure Ctl (n : Nat) (r : Hdl.Core.HwTy → Type) where\n" ++
+          "  a : r (Hdl.Core.HwTy.bits 6)\n" ++
+          "  b : r (Hdl.Core.HwTy.bits n)\n" ++
+          "def c1 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (ready : r Hdl.Core.HwTy.bit) (x : r (Hdl.Core.HwTy.bits 6)) (y : r (Hdl.Core.HwTy.bits 3)) : Ctl 3 r :=\n" ++
+          "  Ctl.mk (if ready then Hdl.Core.Hw.lit 6 1 else x) y\n" ++
+          "def c2 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (light : r Hdl.Core.HwTy.bit) : r (Hdl.Core.HwTy.bits 16) :=\n" ++
+          "  let fl := if light then Hdl.Core.Hw.lit 16 1 else Hdl.Core.Hw.lit 16 2;\n" ++
           "  fl\n" ++
-          "def c3 {r : HwTy → Type} [Hw r] (p q : r HwTy.bit) (a b c : Nat) : r (HwTy.bits 21) :=\n" ++
-          "  let w := if p then Hw.lit 21 a else if q then Hw.lit 21 b else Hw.lit 21 c;\n" ++
+          "def c3 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (p q : r Hdl.Core.HwTy.bit) (a b c : Nat) : r (Hdl.Core.HwTy.bits 21) :=\n" ++
+          "  let w := if p then Hdl.Core.Hw.lit 21 a else if q then Hdl.Core.Hw.lit 21 b else Hdl.Core.Hw.lit 21 c;\n" ++
           "  w\n") },
     { name := "a broken module's errors are reported once, not nested in every importer (wiz-reals P9)", run := fun _ => do
         let prelude ← IO.FS.readFile "lib/Prelude.wiz"
