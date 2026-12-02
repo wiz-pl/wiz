@@ -21,7 +21,7 @@ protocol:
 Both directions are combinational, pass every byte strobe through unchanged, and never
 answer without a request. `examples/hdl-protocols.wiz` (test group `bus-protocol`)
 checks the stability, response-order and strobe laws on generated traces and compares
-the value simulation, `Netlist.simulate` and `Circuit.simFast`.
+the value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast`.
 
 Wishbone B4 is the OpenCores specification; `SEL` here is the per-byte select, as in
 Wishbone B4, so it lines up with `Bus.ReqW.wstrb`.
@@ -30,52 +30,52 @@ Wishbone B4, so it lines up with `Bus.ReqW.wstrb`.
 /-- A classic Wishbone request: `cyc` is high for the whole transfer, `stb` for the
 request itself, `we` a write, `adr` the address, `dat` the write data and `sel` one
 bit per data byte. -/
-structure Wishbone.Req (aw dw : Nat) (r : HwTy → Type) where
+structure Wishbone.Req (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   cyc : r Bus.Bit
   stb : r Bus.Bit
   we : r Bus.Bit
-  adr : r (HwTy.bits aw)
-  dat : r (HwTy.bits dw)
-  sel : r (HwTy.bits (Nat.div dw 8))
-  deriving Bundle
+  adr : r (Hdl.Core.HwTy.bits aw)
+  dat : r (Hdl.Core.HwTy.bits dw)
+  sel : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
+  deriving Hdl.Core.Bundle
 
 /-- A classic Wishbone response: `ack` accepts the transfer, `err` fails it, `rty`
 asks for a retry, `stall` asks the master to wait and `dat` is the read data. -/
-structure Wishbone.Resp (dw : Nat) (r : HwTy → Type) where
+structure Wishbone.Resp (dw : Nat) (r : Hdl.Core.HwTy → Type) where
   ack : r Bus.Bit
   err : r Bus.Bit
   rty : r Bus.Bit
   stall : r Bus.Bit
-  dat : r (HwTy.bits dw)
-  deriving Bundle
+  dat : r (Hdl.Core.HwTy.bits dw)
+  deriving Hdl.Core.Bundle
 
 /-- A quiet Wishbone response. -/
-def Wishbone.noResp {r : HwTy → Type} [Hw r] {ω dw : Nat} : Wishbone.Resp dw r :=
-  Wishbone.Resp.mk (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit dw 0)
+def Wishbone.noResp {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw : Nat} : Wishbone.Resp dw r :=
+  Wishbone.Resp.mk (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit dw 0)
 
 /-- A quiet Wishbone request. -/
-def Wishbone.noReq {r : HwTy → Type} [Hw r] {ω aw dw : Nat} : Wishbone.Req aw dw r :=
-  Wishbone.Req.mk (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit 1 0)
-    (Hw.lit aw 0) (Hw.lit dw 0) (Hw.lit (Nat.div dw 8) 0)
+def Wishbone.noReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} : Wishbone.Req aw dw r :=
+  Wishbone.Req.mk (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0)
+    (Hdl.Core.Hw.lit aw 0) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0)
 
 ------------------------------------------------------------------------------------
 -- Bus master -> Wishbone slave
 
 /-- The bridge's input: the bus request and the Wishbone slave's answer. -/
-structure Wishbone.In (aw dw : Nat) (r : HwTy → Type) where
+structure Wishbone.In (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   req : Bus.ReqW aw dw r
   slave : Wishbone.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The bridge's output: the Wishbone master signals and the bus answer. -/
-structure Wishbone.Out (aw dw : Nat) (r : HwTy → Type) where
+structure Wishbone.Out (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   req : Wishbone.Req aw dw r
   resp : Bus.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The Wishbone signals for a bus request: `CYC`/`STB` are `valid`, and the rest map
 field by field. -/
-def Wishbone.reqOf {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (q : Bus.ReqW aw dw r) :
+def Wishbone.reqOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (q : Bus.ReqW aw dw r) :
     Wishbone.Req aw dw r :=
   Wishbone.Req.mk q.valid q.valid q.we q.addr q.wdata q.wstrb
 
@@ -83,50 +83,50 @@ def Wishbone.reqOf {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (q : Bus.ReqW aw 
 and a Wishbone `ACK`/`ERR`/`RTY` answers the bus. `RTY` becomes `err` (no retry on the
 bus), and every response is gated by `valid`, so a stray slave response cannot answer a
 request that is not there. -/
-def Wishbone.busToWbComb (aw dw : Nat) {r : HwTy → Type} [Hw r]
+def Wishbone.busToWbComb (aw dw : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (x : r (Wishbone.In.code aw dw)) : r (Wishbone.Out.code aw dw) :=
   let i := Wishbone.In.unpack aw dw x;
   let q := i.req;
-  let done := Hw.and q.valid (Hw.or (Hw.or i.slave.ack i.slave.err) i.slave.rty);
+  let done := Hdl.Core.Hw.and q.valid (Hdl.Core.Hw.or (Hdl.Core.Hw.or i.slave.ack i.slave.err) i.slave.rty);
   Wishbone.Out.pack aw dw (Wishbone.Out.mk
     (Wishbone.reqOf q)
-    (Bus.Resp.mk done (Hw.and done (Hw.not q.we)) i.slave.dat
-      (Hw.and done (Hw.or i.slave.err i.slave.rty))))
+    (Bus.Resp.mk done (Hdl.Core.Hw.and done (Hdl.Core.Hw.not q.we)) i.slave.dat
+      (Hdl.Core.Hw.and done (Hdl.Core.Hw.or i.slave.err i.slave.rty))))
 
 /-- The bus-to-Wishbone bridge as a circuit (no state). -/
-def Wishbone.busToWbC (aw dw : Nat) : Circuit (Wishbone.In.code aw dw) (Wishbone.Out.code aw dw) :=
-  Circuit.comb (Wishbone.busToWbComb aw dw)
+def Wishbone.busToWbC (aw dw : Nat) : Hdl.Core.Circuit (Wishbone.In.code aw dw) (Wishbone.Out.code aw dw) :=
+  Hdl.Core.Circuit.comb (Wishbone.busToWbComb aw dw)
 
 ------------------------------------------------------------------------------------
 -- Wishbone master -> Bus slave
 
 /-- The bridge's input: the Wishbone master signals and the bus slave's answer. -/
-structure Wishbone.ToBusIn (aw dw : Nat) (r : HwTy → Type) where
+structure Wishbone.ToBusIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   wb : Wishbone.Req aw dw r
   slave : Bus.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The bridge's output: the bus request and the Wishbone answer. -/
-structure Wishbone.ToBusOut (aw dw : Nat) (r : HwTy → Type) where
+structure Wishbone.ToBusOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   req : Bus.ReqW aw dw r
   wb : Wishbone.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The bus request a Wishbone transfer makes: both `CYC` and `STB` (classic, not
 pipelined) are the bus `valid`. -/
-def Wishbone.toBusReq {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (p : Wishbone.Req aw dw r) :
+def Wishbone.toBusReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (p : Wishbone.Req aw dw r) :
     Bus.ReqW aw dw r :=
-  Bus.ReqW.mk (Hw.and p.cyc p.stb) p.we p.adr p.dat p.sel
+  Bus.ReqW.mk (Hdl.Core.Hw.and p.cyc p.stb) p.we p.adr p.dat p.sel
 
 /-- The Wishbone answer for a bus answer, gated by the request (`CYC && STB`). -/
-def Wishbone.respOfBus {r : HwTy → Type} [Hw r] {ω aw dw : Nat}
+def Wishbone.respOfBus {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat}
     (p : Wishbone.Req aw dw r) (b : Bus.Resp dw r) : Wishbone.Resp dw r :=
-  let go := Hw.and p.cyc p.stb;
-  let ack := Hw.and go (Hw.or b.ready b.rvalid);
-  Wishbone.Resp.mk ack (Hw.and ack b.err) (Hw.lit 1 0) (Hw.lit 1 0) b.rdata
+  let go := Hdl.Core.Hw.and p.cyc p.stb;
+  let ack := Hdl.Core.Hw.and go (Hdl.Core.Hw.or b.ready b.rvalid);
+  Wishbone.Resp.mk ack (Hdl.Core.Hw.and ack b.err) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) b.rdata
 
 /-- The combinational Wishbone-to-bus adapter. -/
-def Wishbone.wbToBusComb (aw dw : Nat) {r : HwTy → Type} [Hw r]
+def Wishbone.wbToBusComb (aw dw : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
     (x : r (Wishbone.ToBusIn.code aw dw)) : r (Wishbone.ToBusOut.code aw dw) :=
   let i := Wishbone.ToBusIn.unpack aw dw x;
   Wishbone.ToBusOut.pack aw dw (Wishbone.ToBusOut.mk
@@ -135,5 +135,5 @@ def Wishbone.wbToBusComb (aw dw : Nat) {r : HwTy → Type} [Hw r]
 
 /-- The Wishbone-to-bus adapter as a circuit (no state). -/
 def Wishbone.wbToBusC (aw dw : Nat) :
-    Circuit (Wishbone.ToBusIn.code aw dw) (Wishbone.ToBusOut.code aw dw) :=
-  Circuit.comb (Wishbone.wbToBusComb aw dw)
+    Hdl.Core.Circuit (Wishbone.ToBusIn.code aw dw) (Wishbone.ToBusOut.code aw dw) :=
+  Hdl.Core.Circuit.comb (Wishbone.wbToBusComb aw dw)

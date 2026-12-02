@@ -73,7 +73,7 @@ def Arty.Device.xrayPart : Arty.Device → String
 def Arty.Device.chipdb : Arty.Device → String
   | .a35t => "xc7a35tcsg324"
   | .a100t => "xc7a100tcsg324"
-def Arty.Device.ofName (s : String) : Option Arty.Device := match Hdl.strEq s "a35t", Hdl.strEq s "a100t" with
+def Arty.Device.ofName (s : String) : Option Arty.Device := match Hdl.Core.strEq s "a35t", Hdl.Core.strEq s "a100t" with
   | .true, _ => .some .a35t
   | _, .true => .some .a100t
   | _, _ => .none

@@ -34,7 +34,7 @@ adapters are the special case where that order is the issue order.
 `examples/hdl-axi4.wiz` (test group `bus-protocol`) runs INCR and WRAP bursts in both
 directions, with a bus slave that stalls, and checks the `Hdl.Axi4Law` obligations
 (address progression, beat count, `WLAST`/`RLAST`, write strobes, response ID/order).
-The value simulation, `Netlist.simulate` and `Circuit.simFast` are compared cycle for
+The value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast` are compared cycle for
 cycle, and yosys `check -assert`/`synth_ice40` runs on the emitted Verilog when yosys is
 on PATH.
 -/
@@ -99,7 +99,7 @@ def Axi4.beatAddr (burst base size len k : Nat) : Nat :=
 
 /-- Every beat address of a burst, in order. -/
 def Axi4.beatSeq (burst base size len : Nat) : List Nat :=
-  Hdl.map (fun (k : Nat) => Axi4.beatAddr burst base size len k) (Hdl.upto (Axi4.beats len) 0)
+  Hdl.Core.map (fun (k : Nat) => Axi4.beatAddr burst base size len k) (Hdl.Core.upto (Axi4.beats len) 0)
 
 /-- `k` is the last beat of a burst with `LEN = len`. -/
 def Axi4.lastBeat (len k : Nat) : Bool := Nat.beq len k
@@ -109,112 +109,112 @@ def Axi4.lastBeat (len k : Nat) : Bool := Nat.beq len k
 
 /-- A write address channel: `AxID`, `AxADDR`, `AxLEN`, `AxSIZE`, `AxBURST` and
 `AWVALID`. -/
-structure Axi4.Aw (aw idw : Nat) (r : HwTy → Type) where
-  id : r (HwTy.bits idw)
-  addr : r (HwTy.bits aw)
-  len : r (HwTy.bits Axi4.lenW)
-  size : r (HwTy.bits Axi4.sizeW)
-  burst : r (HwTy.bits Axi4.burstW)
+structure Axi4.Aw (aw idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  id : r (Hdl.Core.HwTy.bits idw)
+  addr : r (Hdl.Core.HwTy.bits aw)
+  len : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
+  burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A write data channel: the data, its byte strobes, `WLAST` and `WVALID`. -/
-structure Axi4.W (dw : Nat) (r : HwTy → Type) where
-  data : r (HwTy.bits dw)
-  strb : r (HwTy.bits (Nat.div dw 8))
+structure Axi4.W (dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  data : r (Hdl.Core.HwTy.bits dw)
+  strb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
   last : r Bus.Bit
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A write response channel: `BRESP`, the echoed `BID` and `BVALID`. -/
-structure Axi4.B (idw : Nat) (r : HwTy → Type) where
-  id : r (HwTy.bits idw)
-  resp : r (HwTy.bits Axi4.respW)
+structure Axi4.B (idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  id : r (Hdl.Core.HwTy.bits idw)
+  resp : r (Hdl.Core.HwTy.bits Axi4.respW)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A read address channel: `ARID`, `ARADDR`, `ARLEN`, `ARSIZE`, `ARBURST` and
 `ARVALID`. -/
-structure Axi4.Ar (aw idw : Nat) (r : HwTy → Type) where
-  id : r (HwTy.bits idw)
-  addr : r (HwTy.bits aw)
-  len : r (HwTy.bits Axi4.lenW)
-  size : r (HwTy.bits Axi4.sizeW)
-  burst : r (HwTy.bits Axi4.burstW)
+structure Axi4.Ar (aw idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  id : r (Hdl.Core.HwTy.bits idw)
+  addr : r (Hdl.Core.HwTy.bits aw)
+  len : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
+  burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A read response channel: the data, `RRESP`, the echoed `RID`, `RLAST` and `RVALID`. -/
-structure Axi4.R (dw idw : Nat) (r : HwTy → Type) where
-  id : r (HwTy.bits idw)
-  data : r (HwTy.bits dw)
-  resp : r (HwTy.bits Axi4.respW)
+structure Axi4.R (dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  id : r (Hdl.Core.HwTy.bits idw)
+  data : r (Hdl.Core.HwTy.bits dw)
+  resp : r (Hdl.Core.HwTy.bits Axi4.respW)
   last : r Bus.Bit
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The slave's input: the three request channels and the two response-ready signals. -/
-structure Axi4.SlaveIn (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.SlaveIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
   arch : Axi4.Ar aw idw r
   bready : r Bus.Bit
   rready : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The slave's output: the three request-ready signals and the two response channels. -/
-structure Axi4.SlaveOut (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.SlaveOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awready : r Bus.Bit
   wready : r Bus.Bit
   bch : Axi4.B idw r
   arready : r Bus.Bit
   rch : Axi4.R dw idw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master's output: the same five channels as `Axi4.SlaveIn`, named for the other
 side. -/
-structure Axi4.MasterOut (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.MasterOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
   arch : Axi4.Ar aw idw r
   bready : r Bus.Bit
   rready : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master's input: the same five channels as `Axi4.SlaveOut`. -/
-structure Axi4.MasterIn (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.MasterIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awready : r Bus.Bit
   wready : r Bus.Bit
   bch : Axi4.B idw r
   arready : r Bus.Bit
   rch : Axi4.R dw idw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A quiet write address (`valid` low, zero payload). -/
-def Axi4.noAw {r : HwTy → Type} [Hw r] {ω aw idw : Nat} : Axi4.Aw aw idw r :=
-  Axi4.Aw.mk (Hw.lit idw 0) (Hw.lit aw 0) (Hw.lit Axi4.lenW 0)
-    (Hw.lit Axi4.sizeW 0) (Hw.lit Axi4.burstW 0) (Hw.lit 1 0)
+def Axi4.noAw {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw idw : Nat} : Axi4.Aw aw idw r :=
+  Axi4.Aw.mk (Hdl.Core.Hw.lit idw 0) (Hdl.Core.Hw.lit aw 0) (Hdl.Core.Hw.lit Axi4.lenW 0)
+    (Hdl.Core.Hw.lit Axi4.sizeW 0) (Hdl.Core.Hw.lit Axi4.burstW 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- A quiet write data beat (`valid` low, no strobes, not last). -/
-def Axi4.noW {r : HwTy → Type} [Hw r] {ω dw : Nat} : Axi4.W dw r :=
-  Axi4.W.mk (Hw.lit dw 0) (Hw.lit (Nat.div dw 8) 0) (Hw.lit 1 0) (Hw.lit 1 0)
+def Axi4.noW {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw : Nat} : Axi4.W dw r :=
+  Axi4.W.mk (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- A quiet write response. -/
-def Axi4.noB {r : HwTy → Type} [Hw r] {ω idw : Nat} : Axi4.B idw r :=
-  Axi4.B.mk (Hw.lit idw 0) (Hw.lit Axi4.respW 0) (Hw.lit 1 0)
+def Axi4.noB {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω idw : Nat} : Axi4.B idw r :=
+  Axi4.B.mk (Hdl.Core.Hw.lit idw 0) (Hdl.Core.Hw.lit Axi4.respW 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- A quiet read address (`valid` low, zero payload). -/
-def Axi4.noAr {r : HwTy → Type} [Hw r] {ω aw idw : Nat} : Axi4.Ar aw idw r :=
-  Axi4.Ar.mk (Hw.lit idw 0) (Hw.lit aw 0) (Hw.lit Axi4.lenW 0)
-    (Hw.lit Axi4.sizeW 0) (Hw.lit Axi4.burstW 0) (Hw.lit 1 0)
+def Axi4.noAr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw idw : Nat} : Axi4.Ar aw idw r :=
+  Axi4.Ar.mk (Hdl.Core.Hw.lit idw 0) (Hdl.Core.Hw.lit aw 0) (Hdl.Core.Hw.lit Axi4.lenW 0)
+    (Hdl.Core.Hw.lit Axi4.sizeW 0) (Hdl.Core.Hw.lit Axi4.burstW 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- A quiet read response. -/
-def Axi4.noR {r : HwTy → Type} [Hw r] {ω dw idw : Nat} : Axi4.R dw idw r :=
-  Axi4.R.mk (Hw.lit idw 0) (Hw.lit dw 0) (Hw.lit Axi4.respW 0) (Hw.lit 1 0) (Hw.lit 1 0)
+def Axi4.noR {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw idw : Nat} : Axi4.R dw idw r :=
+  Axi4.R.mk (Hdl.Core.Hw.lit idw 0) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit Axi4.respW 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- `SLVERR` for a bus error, `OKAY` otherwise. -/
-def Axi4.respOfErr {r : HwTy → Type} [Hw r] (err : r Bus.Bit) : r (HwTy.bits Axi4.respW) :=
-  Hw.mux err (Hw.lit Axi4.respW Axi4.slverr) (Hw.lit Axi4.respW Axi4.okay)
+def Axi4.respOfErr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (err : r Bus.Bit) : r (Hdl.Core.HwTy.bits Axi4.respW) :=
+  Hdl.Core.Hw.mux err (Hdl.Core.Hw.lit Axi4.respW Axi4.slverr) (Hdl.Core.Hw.lit Axi4.respW Axi4.okay)
 
 ------------------------------------------------------------------------------------
 -- Address arithmetic on signals. `Axi4.zext` pads (or truncates) a signal to `n` bits;
@@ -222,35 +222,35 @@ def Axi4.respOfErr {r : HwTy → Type} [Hw r] (err : r Bus.Bit) : r (HwTy.bits A
 
 /-- Zero-extend (or truncate) a signal to `n` bits, at elaboration time. The `slice`
 fixes the result width, so the `cat`'s `Nat.add` never has to reduce definitionally. -/
-def Axi4.zext {r : HwTy → Type} [Hw r] {ω m n : Nat} (x : r (HwTy.bits m)) :
-    r (HwTy.bits n) :=
-  Hw.slice 0 n (Hw.cat (Hw.lit (Nat.sub n m) 0) x)
+def Axi4.zext {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω m n : Nat} (x : r (Hdl.Core.HwTy.bits m)) :
+    r (Hdl.Core.HwTy.bits n) :=
+  Hdl.Core.Hw.slice 0 n (Hdl.Core.Hw.cat (Hdl.Core.Hw.lit (Nat.sub n m) 0) x)
 
 /-- `2^SIZE`, at the address width. -/
-def Axi4.stride {r : HwTy → Type} [Hw r] {ω aw : Nat}
-    (size : r (HwTy.bits Axi4.sizeW)) : r (HwTy.bits aw) :=
-  Hw.shlBy (Hw.lit aw 1) size
+def Axi4.stride {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat}
+    (size : r (Hdl.Core.HwTy.bits Axi4.sizeW)) : r (Hdl.Core.HwTy.bits aw) :=
+  Hdl.Core.Hw.shlBy (Hdl.Core.Hw.lit aw 1) size
 
 /-- The WRAP window's low-bit mask: `(LEN + 1) * 2^SIZE - 1`. -/
-def Axi4.wrapMask {r : HwTy → Type} [Hw r] {ω aw : Nat}
-    (len : r (HwTy.bits Axi4.lenW)) (size : r (HwTy.bits Axi4.sizeW)) :
-    r (HwTy.bits aw) :=
-  let n := Axi4.zext (Hw.add len (Hw.lit Axi4.lenW 1));
-  Hw.sub (Hw.shlBy n size) (Hw.lit aw 1)
+def Axi4.wrapMask {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat}
+    (len : r (Hdl.Core.HwTy.bits Axi4.lenW)) (size : r (Hdl.Core.HwTy.bits Axi4.sizeW)) :
+    r (Hdl.Core.HwTy.bits aw) :=
+  let n := Axi4.zext (Hdl.Core.Hw.add len (Hdl.Core.Hw.lit Axi4.lenW 1));
+  Hdl.Core.Hw.sub (Hdl.Core.Hw.shlBy n size) (Hdl.Core.Hw.lit aw 1)
 
 /-- The next WRAP address: keep the aligned high bits of `cur` and add the stride into
 the low (window) bits, wrapping at the window end. -/
-def Axi4.wrapNext {r : HwTy → Type} [Hw r] {ω aw : Nat}
-    (cur stride mask : r (HwTy.bits aw)) : r (HwTy.bits aw) :=
-  Hw.or (Hw.and cur (Hw.not mask)) (Hw.and (Hw.add cur stride) mask)
+def Axi4.wrapNext {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat}
+    (cur stride mask : r (Hdl.Core.HwTy.bits aw)) : r (Hdl.Core.HwTy.bits aw) :=
+  Hdl.Core.Hw.or (Hdl.Core.Hw.and cur (Hdl.Core.Hw.not mask)) (Hdl.Core.Hw.and (Hdl.Core.Hw.add cur stride) mask)
 
 /-- The next beat address: `cur + stride` for INCR/FIXED, the windowed `wrapNext` for
 WRAP. -/
-def Axi4.nextAddr {r : HwTy → Type} [Hw r] {ω aw : Nat}
-    (burst : r (HwTy.bits Axi4.burstW)) (cur stride mask : r (HwTy.bits aw)) :
-    r (HwTy.bits aw) :=
-  Hw.mux (Hw.eq burst (Hw.lit Axi4.burstW Axi4.wrap))
-    (Axi4.wrapNext cur stride mask) (Hw.add cur stride)
+def Axi4.nextAddr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat}
+    (burst : r (Hdl.Core.HwTy.bits Axi4.burstW)) (cur stride mask : r (Hdl.Core.HwTy.bits aw)) :
+    r (Hdl.Core.HwTy.bits aw) :=
+  Hdl.Core.Hw.mux (Hdl.Core.Hw.eq burst (Hdl.Core.Hw.lit Axi4.burstW Axi4.wrap))
+    (Axi4.wrapNext cur stride mask) (Hdl.Core.Hw.add cur stride)
 
 ------------------------------------------------------------------------------------
 -- AXI4 master -> Bus write slave. The adapter is the slave on the AXI side and the
@@ -259,22 +259,22 @@ def Axi4.nextAddr {r : HwTy → Type} [Hw r] {ω aw : Nat}
 /-- The write adapter's state: the phase (0 idle, 1 burst, 2 B response), the current
 beat address, the burst fields, the beat index, the per-beat stride and WRAP mask, and
 the response code captured at the end of the burst. -/
-structure Axi4.WrSt (aw dw idw : Nat) (r : HwTy → Type) where
-  phase : r (HwTy.bits 2)
-  addr : r (HwTy.bits aw)
-  len : r (HwTy.bits Axi4.lenW)
-  size : r (HwTy.bits Axi4.sizeW)
-  burst : r (HwTy.bits Axi4.burstW)
-  id : r (HwTy.bits idw)
-  beat : r (HwTy.bits Axi4.lenW)
-  stride : r (HwTy.bits aw)
-  mask : r (HwTy.bits aw)
+structure Axi4.WrSt (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  phase : r (Hdl.Core.HwTy.bits 2)
+  addr : r (Hdl.Core.HwTy.bits aw)
+  len : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
+  burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
+  id : r (Hdl.Core.HwTy.bits idw)
+  beat : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  stride : r (Hdl.Core.HwTy.bits aw)
+  mask : r (Hdl.Core.HwTy.bits aw)
   berr : r Bus.Bit
-  bresp : r (HwTy.bits Axi4.respW)
-  deriving Bundle
+  bresp : r (Hdl.Core.HwTy.bits Axi4.respW)
+  deriving Hdl.Core.Bundle
 
 /-- The write adapter at rest: idle, no burst, `OKAY` held. -/
-def Axi4.wrInit (aw dw idw : Nat) : Axi4.WrSt aw dw idw HwTy.El :=
+def Axi4.wrInit (aw dw idw : Nat) : Axi4.WrSt aw dw idw Hdl.Core.HwTy.El :=
   Axi4.WrSt.mk (BitVec.ofNat 2 0) (BitVec.ofNat aw 0) (BitVec.ofNat Axi4.lenW 0)
     (BitVec.ofNat Axi4.sizeW 0) (BitVec.ofNat Axi4.burstW 0) (BitVec.ofNat idw 0)
     (BitVec.ofNat Axi4.lenW 0) (BitVec.ofNat aw 0) (BitVec.ofNat aw 0)
@@ -282,20 +282,20 @@ def Axi4.wrInit (aw dw idw : Nat) : Axi4.WrSt aw dw idw HwTy.El :=
 
 /-- The write adapter's input: the AXI4 master's `AW`/`W` channels and `BREADY`, and the
 bus slave's response. -/
-structure Axi4.WriteIn (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.WriteIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
   bready : r Bus.Bit
   slave : Bus.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The write adapter's output: `AWREADY`/`WREADY` and `B`, and the bus write request. -/
-structure Axi4.WriteOut (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.WriteOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awready : r Bus.Bit
   wready : r Bus.Bit
   bch : Axi4.B idw r
   req : Bus.ReqW aw dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the AXI4 write adapter. `AW` is accepted at rest (capturing the burst
 fields); each `W` beat is consumed exactly when the bus answers that beat's `Bus.ReqW`
@@ -303,51 +303,51 @@ fields); each `W` beat is consumed exactly when the bus answers that beat's `Bus
 phase, where `BVALID` is held until `BREADY`. A bus error on any beat of the burst makes
 `BRESP` `SLVERR`. `WLAST` is not trusted to end the burst: `LEN` says how many beats
 there are (a mismatched `WLAST` is an input violation, checked by the laws). -/
-def Axi4.wrStep {r : HwTy → Type} [Hw r] {ω aw dw idw : Nat} (s : Axi4.WrSt aw dw idw r)
+def Axi4.wrStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw idw : Nat} (s : Axi4.WrSt aw dw idw r)
     (i : Axi4.WriteIn aw dw idw r) :
-    r (HwTy.prod (Axi4.WrSt.code aw dw idw) (Axi4.WriteOut.code aw dw idw)) :=
-  let idle := Hw.eq s.phase (Hw.lit 2 0);
-  let run := Hw.eq s.phase (Hw.lit 2 1);
-  let bphase := Hw.eq s.phase (Hw.lit 2 2);
-  let start := Hw.and idle i.awch.valid;
-  let ack := Hw.or i.slave.ready i.slave.rvalid;
-  let done := Hw.and (Hw.and run i.wch.valid) ack;
-  let last := Hw.eq s.beat s.len;
+    r (Hdl.Core.HwTy.prod (Axi4.WrSt.code aw dw idw) (Axi4.WriteOut.code aw dw idw)) :=
+  let idle := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 0);
+  let run := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 1);
+  let bphase := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 2);
+  let start := Hdl.Core.Hw.and idle i.awch.valid;
+  let ack := Hdl.Core.Hw.or i.slave.ready i.slave.rvalid;
+  let done := Hdl.Core.Hw.and (Hdl.Core.Hw.and run i.wch.valid) ack;
+  let last := Hdl.Core.Hw.eq s.beat s.len;
   let stride := Axi4.stride (aw := aw) i.awch.size;
   let mask := Axi4.wrapMask (aw := aw) i.awch.len i.awch.size;
   let nxt := Axi4.nextAddr (aw := aw) s.burst s.addr s.stride s.mask;
   let phase' :=
-    Hw.mux idle (Hw.mux i.awch.valid (Hw.lit 2 1) (Hw.lit 2 0))
-      (Hw.mux run
-        (Hw.mux done (Hw.mux last (Hw.lit 2 2) (Hw.lit 2 1)) (Hw.lit 2 1))
-        (Hw.mux i.bready (Hw.lit 2 0) (Hw.lit 2 2)));
+    Hdl.Core.Hw.mux idle (Hdl.Core.Hw.mux i.awch.valid (Hdl.Core.Hw.lit 2 1) (Hdl.Core.Hw.lit 2 0))
+      (Hdl.Core.Hw.mux run
+        (Hdl.Core.Hw.mux done (Hdl.Core.Hw.mux last (Hdl.Core.Hw.lit 2 2) (Hdl.Core.Hw.lit 2 1)) (Hdl.Core.Hw.lit 2 1))
+        (Hdl.Core.Hw.mux i.bready (Hdl.Core.Hw.lit 2 0) (Hdl.Core.Hw.lit 2 2)));
   let s' := Axi4.WrSt.mk
     phase'
-    (Hw.mux start i.awch.addr
-      (Hw.mux (Hw.and done (Hw.not last)) nxt s.addr))
-    (Hw.mux start i.awch.len s.len)
-    (Hw.mux start i.awch.size s.size)
-    (Hw.mux start i.awch.burst s.burst)
-    (Hw.mux start i.awch.id s.id)
-    (Hw.mux start (Hw.lit Axi4.lenW 0)
-      (Hw.mux (Hw.and done (Hw.not last))
-        (Hw.add s.beat (Hw.lit Axi4.lenW 1)) s.beat))
-    (Hw.mux start stride s.stride)
-    (Hw.mux start mask s.mask)
-    (Hw.mux start (Hw.lit 1 0) (Hw.mux done (Hw.or s.berr i.slave.err) s.berr))
-    (Hw.mux (Hw.and done last)
-      (Axi4.respOfErr (Hw.or s.berr i.slave.err)) s.bresp);
+    (Hdl.Core.Hw.mux start i.awch.addr
+      (Hdl.Core.Hw.mux (Hdl.Core.Hw.and done (Hdl.Core.Hw.not last)) nxt s.addr))
+    (Hdl.Core.Hw.mux start i.awch.len s.len)
+    (Hdl.Core.Hw.mux start i.awch.size s.size)
+    (Hdl.Core.Hw.mux start i.awch.burst s.burst)
+    (Hdl.Core.Hw.mux start i.awch.id s.id)
+    (Hdl.Core.Hw.mux start (Hdl.Core.Hw.lit Axi4.lenW 0)
+      (Hdl.Core.Hw.mux (Hdl.Core.Hw.and done (Hdl.Core.Hw.not last))
+        (Hdl.Core.Hw.add s.beat (Hdl.Core.Hw.lit Axi4.lenW 1)) s.beat))
+    (Hdl.Core.Hw.mux start stride s.stride)
+    (Hdl.Core.Hw.mux start mask s.mask)
+    (Hdl.Core.Hw.mux start (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.mux done (Hdl.Core.Hw.or s.berr i.slave.err) s.berr))
+    (Hdl.Core.Hw.mux (Hdl.Core.Hw.and done last)
+      (Axi4.respOfErr (Hdl.Core.Hw.or s.berr i.slave.err)) s.bresp);
   let o := Axi4.WriteOut.mk
     idle
     done
     (Axi4.B.mk s.id s.bresp bphase)
-    (Bus.ReqW.mk (Hw.and run i.wch.valid) (Hw.lit 1 1) s.addr i.wch.data i.wch.strb);
-  Hw.pair (Axi4.WrSt.pack aw dw idw s') (Axi4.WriteOut.pack aw dw idw o)
+    (Bus.ReqW.mk (Hdl.Core.Hw.and run i.wch.valid) (Hdl.Core.Hw.lit 1 1) s.addr i.wch.data i.wch.strb);
+  Hdl.Core.Hw.pair (Axi4.WrSt.pack aw dw idw s') (Axi4.WriteOut.pack aw dw idw o)
 
 /-- The AXI4 write adapter as a circuit. -/
 def Axi4.wrC (aw dw idw : Nat) :
-    Circuit (Axi4.WriteIn.code aw dw idw) (Axi4.WriteOut.code aw dw idw) :=
-  Circuit.bundled (Axi4.WrSt.bundle aw dw idw) (Axi4.WriteIn.bundle aw dw idw)
+    Hdl.Core.Circuit (Axi4.WriteIn.code aw dw idw) (Axi4.WriteOut.code aw dw idw) :=
+  Hdl.Core.Circuit.bundled (Axi4.WrSt.bundle aw dw idw) (Axi4.WriteIn.bundle aw dw idw)
     (Axi4.WriteOut.bundle aw dw idw) (Axi4.wrInit aw dw idw)
     (fun s i => Axi4.wrStep s i)
 
@@ -357,23 +357,23 @@ def Axi4.wrC (aw dw idw : Nat) :
 /-- The read adapter's state: the phase (0 idle, 1 issue a bus read, 2 hold the `R`
 beat), the current beat address, the burst fields, the beat index, the stride and WRAP
 mask, and the `R` payload captured from the bus answer. -/
-structure Axi4.RdSt (aw dw idw : Nat) (r : HwTy → Type) where
-  phase : r (HwTy.bits 2)
-  addr : r (HwTy.bits aw)
-  len : r (HwTy.bits Axi4.lenW)
-  size : r (HwTy.bits Axi4.sizeW)
-  burst : r (HwTy.bits Axi4.burstW)
-  id : r (HwTy.bits idw)
-  beat : r (HwTy.bits Axi4.lenW)
-  stride : r (HwTy.bits aw)
-  mask : r (HwTy.bits aw)
-  rdata : r (HwTy.bits dw)
-  rresp : r (HwTy.bits Axi4.respW)
+structure Axi4.RdSt (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
+  phase : r (Hdl.Core.HwTy.bits 2)
+  addr : r (Hdl.Core.HwTy.bits aw)
+  len : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
+  burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
+  id : r (Hdl.Core.HwTy.bits idw)
+  beat : r (Hdl.Core.HwTy.bits Axi4.lenW)
+  stride : r (Hdl.Core.HwTy.bits aw)
+  mask : r (Hdl.Core.HwTy.bits aw)
+  rdata : r (Hdl.Core.HwTy.bits dw)
+  rresp : r (Hdl.Core.HwTy.bits Axi4.respW)
   rlast : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The read adapter at rest. -/
-def Axi4.rdInit (aw dw idw : Nat) : Axi4.RdSt aw dw idw HwTy.El :=
+def Axi4.rdInit (aw dw idw : Nat) : Axi4.RdSt aw dw idw Hdl.Core.HwTy.El :=
   Axi4.RdSt.mk (BitVec.ofNat 2 0) (BitVec.ofNat aw 0) (BitVec.ofNat Axi4.lenW 0)
     (BitVec.ofNat Axi4.sizeW 0) (BitVec.ofNat Axi4.burstW 0) (BitVec.ofNat idw 0)
     (BitVec.ofNat Axi4.lenW 0) (BitVec.ofNat aw 0) (BitVec.ofNat aw 0)
@@ -381,67 +381,67 @@ def Axi4.rdInit (aw dw idw : Nat) : Axi4.RdSt aw dw idw HwTy.El :=
 
 /-- The read adapter's input: the AXI4 master's `AR` channel and `RREADY`, and the bus
 slave's response. -/
-structure Axi4.ReadIn (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.ReadIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   arch : Axi4.Ar aw idw r
   rready : r Bus.Bit
   slave : Bus.Resp dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The read adapter's output: `ARREADY`, the `R` channel and the bus read request. -/
-structure Axi4.ReadOut (aw dw idw : Nat) (r : HwTy → Type) where
+structure Axi4.ReadOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   arready : r Bus.Bit
   rch : Axi4.R dw idw r
   req : Bus.ReqW aw dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the AXI4 read adapter. `AR` is accepted at rest; each bus answer is
 captured as one `R` beat and held until `RREADY`, then the next beat is issued (so the
 bus never sees two reads at once and no read data is dropped under backpressure).
 `RLAST` is the beat index's `LEN`, and the ID is the captured `ARID`. -/
-def Axi4.rdStep {r : HwTy → Type} [Hw r] {ω aw dw idw : Nat} (s : Axi4.RdSt aw dw idw r)
+def Axi4.rdStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw idw : Nat} (s : Axi4.RdSt aw dw idw r)
     (i : Axi4.ReadIn aw dw idw r) :
-    r (HwTy.prod (Axi4.RdSt.code aw dw idw) (Axi4.ReadOut.code aw dw idw)) :=
-  let idle := Hw.eq s.phase (Hw.lit 2 0);
-  let run := Hw.eq s.phase (Hw.lit 2 1);
-  let hold := Hw.eq s.phase (Hw.lit 2 2);
-  let start := Hw.and idle i.arch.valid;
-  let ack := Hw.or i.slave.ready i.slave.rvalid;
-  let got := Hw.and run ack;
-  let last := Hw.eq s.beat s.len;
+    r (Hdl.Core.HwTy.prod (Axi4.RdSt.code aw dw idw) (Axi4.ReadOut.code aw dw idw)) :=
+  let idle := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 0);
+  let run := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 1);
+  let hold := Hdl.Core.Hw.eq s.phase (Hdl.Core.Hw.lit 2 2);
+  let start := Hdl.Core.Hw.and idle i.arch.valid;
+  let ack := Hdl.Core.Hw.or i.slave.ready i.slave.rvalid;
+  let got := Hdl.Core.Hw.and run ack;
+  let last := Hdl.Core.Hw.eq s.beat s.len;
   let stride := Axi4.stride (aw := aw) i.arch.size;
   let mask := Axi4.wrapMask (aw := aw) i.arch.len i.arch.size;
   let nxt := Axi4.nextAddr (aw := aw) s.burst s.addr s.stride s.mask;
   let phase' :=
-    Hw.mux idle (Hw.mux i.arch.valid (Hw.lit 2 1) (Hw.lit 2 0))
-      (Hw.mux run
-        (Hw.mux got (Hw.lit 2 2) (Hw.lit 2 1))
-        (Hw.mux i.rready (Hw.mux s.rlast (Hw.lit 2 0) (Hw.lit 2 1)) (Hw.lit 2 2)));
+    Hdl.Core.Hw.mux idle (Hdl.Core.Hw.mux i.arch.valid (Hdl.Core.Hw.lit 2 1) (Hdl.Core.Hw.lit 2 0))
+      (Hdl.Core.Hw.mux run
+        (Hdl.Core.Hw.mux got (Hdl.Core.Hw.lit 2 2) (Hdl.Core.Hw.lit 2 1))
+        (Hdl.Core.Hw.mux i.rready (Hdl.Core.Hw.mux s.rlast (Hdl.Core.Hw.lit 2 0) (Hdl.Core.Hw.lit 2 1)) (Hdl.Core.Hw.lit 2 2)));
   let s' := Axi4.RdSt.mk
     phase'
-    (Hw.mux start i.arch.addr
-      (Hw.mux (Hw.and got (Hw.not last)) nxt s.addr))
-    (Hw.mux start i.arch.len s.len)
-    (Hw.mux start i.arch.size s.size)
-    (Hw.mux start i.arch.burst s.burst)
-    (Hw.mux start i.arch.id s.id)
-    (Hw.mux start (Hw.lit Axi4.lenW 0)
-      (Hw.mux (Hw.and got (Hw.not last))
-        (Hw.add s.beat (Hw.lit Axi4.lenW 1)) s.beat))
-    (Hw.mux start stride s.stride)
-    (Hw.mux start mask s.mask)
-    (Hw.mux got i.slave.rdata s.rdata)
-    (Hw.mux got (Axi4.respOfErr i.slave.err) s.rresp)
-    (Hw.mux got last s.rlast);
+    (Hdl.Core.Hw.mux start i.arch.addr
+      (Hdl.Core.Hw.mux (Hdl.Core.Hw.and got (Hdl.Core.Hw.not last)) nxt s.addr))
+    (Hdl.Core.Hw.mux start i.arch.len s.len)
+    (Hdl.Core.Hw.mux start i.arch.size s.size)
+    (Hdl.Core.Hw.mux start i.arch.burst s.burst)
+    (Hdl.Core.Hw.mux start i.arch.id s.id)
+    (Hdl.Core.Hw.mux start (Hdl.Core.Hw.lit Axi4.lenW 0)
+      (Hdl.Core.Hw.mux (Hdl.Core.Hw.and got (Hdl.Core.Hw.not last))
+        (Hdl.Core.Hw.add s.beat (Hdl.Core.Hw.lit Axi4.lenW 1)) s.beat))
+    (Hdl.Core.Hw.mux start stride s.stride)
+    (Hdl.Core.Hw.mux start mask s.mask)
+    (Hdl.Core.Hw.mux got i.slave.rdata s.rdata)
+    (Hdl.Core.Hw.mux got (Axi4.respOfErr i.slave.err) s.rresp)
+    (Hdl.Core.Hw.mux got last s.rlast);
   let o := Axi4.ReadOut.mk
     idle
     (Axi4.R.mk s.id s.rdata s.rresp s.rlast hold)
-    (Bus.ReqW.mk run (Hw.lit 1 0) s.addr (Hw.lit dw 0) (Hw.lit (Nat.div dw 8) 0));
-  Hw.pair (Axi4.RdSt.pack aw dw idw s') (Axi4.ReadOut.pack aw dw idw o)
+    (Bus.ReqW.mk run (Hdl.Core.Hw.lit 1 0) s.addr (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0));
+  Hdl.Core.Hw.pair (Axi4.RdSt.pack aw dw idw s') (Axi4.ReadOut.pack aw dw idw o)
 
 /-- The AXI4 read adapter as a circuit. -/
 def Axi4.rdC (aw dw idw : Nat) :
-    Circuit (Axi4.ReadIn.code aw dw idw) (Axi4.ReadOut.code aw dw idw) :=
-  Circuit.bundled (Axi4.RdSt.bundle aw dw idw) (Axi4.ReadIn.bundle aw dw idw)
+    Hdl.Core.Circuit (Axi4.ReadIn.code aw dw idw) (Axi4.ReadOut.code aw dw idw) :=
+  Hdl.Core.Circuit.bundled (Axi4.RdSt.bundle aw dw idw) (Axi4.ReadIn.bundle aw dw idw)
     (Axi4.ReadOut.bundle aw dw idw) (Axi4.rdInit aw dw idw)
     (fun s i => Axi4.rdStep s i)
 

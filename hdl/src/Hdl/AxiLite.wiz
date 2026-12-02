@@ -23,7 +23,7 @@ needs a small queue and is not claimed here. The APB and Wishbone bridges
 (`Hdl.Apb`, `Hdl.Wishbone`) take `Bus.ReqW` as their internal form.
 
 `examples/hdl-protocols.wiz` (test group `bus-protocol`) round-trips these bundles
-through `Bundle.toEl`/`Bundle.ofEl` and checks a sample of the `Bus.ReqW` views.
+through `Hdl.Core.Bundle.toEl`/`Hdl.Core.Bundle.ofEl` and checks a sample of the `Bus.ReqW` views.
 
 AXI4-Lite is ARM IHI 0022, chapter C.
 -/
@@ -35,87 +35,87 @@ def AxiLite.respW : Nat := 2
 def AxiLite.okay : Nat := 0
 
 /-- A write address channel. -/
-structure AxiLite.Aw (aw : Nat) (r : HwTy → Type) where
-  addr : r (HwTy.bits aw)
+structure AxiLite.Aw (aw : Nat) (r : Hdl.Core.HwTy → Type) where
+  addr : r (Hdl.Core.HwTy.bits aw)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A write data channel: the data and its byte strobes (low byte first). -/
-structure AxiLite.W (dw : Nat) (r : HwTy → Type) where
-  data : r (HwTy.bits dw)
-  strb : r (HwTy.bits (Nat.div dw 8))
+structure AxiLite.W (dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  data : r (Hdl.Core.HwTy.bits dw)
+  strb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A write response channel. -/
-structure AxiLite.B (r : HwTy → Type) where
-  resp : r (HwTy.bits AxiLite.respW)
+structure AxiLite.B (r : Hdl.Core.HwTy → Type) where
+  resp : r (Hdl.Core.HwTy.bits AxiLite.respW)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A read address channel. -/
-structure AxiLite.Ar (aw : Nat) (r : HwTy → Type) where
-  addr : r (HwTy.bits aw)
+structure AxiLite.Ar (aw : Nat) (r : Hdl.Core.HwTy → Type) where
+  addr : r (Hdl.Core.HwTy.bits aw)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- A read response channel. -/
-structure AxiLite.R (dw : Nat) (r : HwTy → Type) where
-  data : r (HwTy.bits dw)
-  resp : r (HwTy.bits AxiLite.respW)
+structure AxiLite.R (dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  data : r (Hdl.Core.HwTy.bits dw)
+  resp : r (Hdl.Core.HwTy.bits AxiLite.respW)
   valid : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The slave's input: the three request channels and the two response-ready signals. -/
-structure AxiLite.SlaveIn (aw dw : Nat) (r : HwTy → Type) where
+structure AxiLite.SlaveIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : AxiLite.Aw aw r
   wch : AxiLite.W dw r
   arch : AxiLite.Ar aw r
   bready : r Bus.Bit
   rready : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The slave's output: the three request-ready signals and the two response channels. -/
-structure AxiLite.SlaveOut (aw dw : Nat) (r : HwTy → Type) where
+structure AxiLite.SlaveOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   awready : r Bus.Bit
   wready : r Bus.Bit
   bch : AxiLite.B r
   arready : r Bus.Bit
   rch : AxiLite.R dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master's output: the three request channels and the two response-ready signals
 (the same shape as `AxiLite.SlaveIn`, named for the other side). -/
-structure AxiLite.MasterOut (aw dw : Nat) (r : HwTy → Type) where
+structure AxiLite.MasterOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : AxiLite.Aw aw r
   wch : AxiLite.W dw r
   arch : AxiLite.Ar aw r
   bready : r Bus.Bit
   rready : r Bus.Bit
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The master's input: the three request-ready signals and the two response channels
 (the same shape as `AxiLite.SlaveOut`). -/
-structure AxiLite.MasterIn (aw dw : Nat) (r : HwTy → Type) where
+structure AxiLite.MasterIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   awready : r Bus.Bit
   wready : r Bus.Bit
   bch : AxiLite.B r
   arready : r Bus.Bit
   rch : AxiLite.R dw r
-  deriving Bundle
+  deriving Hdl.Core.Bundle
 
 /-- The `Bus.ReqW` of an AXI4-Lite write when both address and data are presented
 (`awvalid && wvalid`); this is the subset `Bus` supports, not a general AXI slave. -/
-def AxiLite.writeOf {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (a : AxiLite.Aw aw r)
+def AxiLite.writeOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (a : AxiLite.Aw aw r)
     (w : AxiLite.W dw r) : Bus.ReqW aw dw r :=
-  Bus.ReqW.mk (Hw.and a.valid w.valid) (Hw.lit 1 1) a.addr w.data w.strb
+  Bus.ReqW.mk (Hdl.Core.Hw.and a.valid w.valid) (Hdl.Core.Hw.lit 1 1) a.addr w.data w.strb
 
 /-- The `Bus.ReqW` of an AXI4-Lite read: one beat, no burst fields. -/
-def AxiLite.readOf {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (a : AxiLite.Ar aw r) :
+def AxiLite.readOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (a : AxiLite.Ar aw r) :
     Bus.ReqW aw dw r :=
-  Bus.ReqW.mk a.valid (Hw.lit 1 0) a.addr (Hw.lit dw 0) (Hw.lit (Nat.div dw 8) 0)
+  Bus.ReqW.mk a.valid (Hdl.Core.Hw.lit 1 0) a.addr (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0)
 
 /-- `err` is high for any response other than `OKAY` (`SLVERR` or `DECERR`). -/
-def AxiLite.errOf {r : HwTy → Type} [Hw r] (resp : r (HwTy.bits AxiLite.respW)) :
+def AxiLite.errOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (resp : r (Hdl.Core.HwTy.bits AxiLite.respW)) :
     r Bus.Bit :=
-  Hw.not (Hw.eq resp (Hw.lit AxiLite.respW AxiLite.okay))
+  Hdl.Core.Hw.not (Hdl.Core.Hw.eq resp (Hdl.Core.Hw.lit AxiLite.respW AxiLite.okay))
