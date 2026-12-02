@@ -350,7 +350,7 @@ def hdlGroup : Group where
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
         okLibs ("import Hdl.Core\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) : r (Hdl.Core.HwTy.bits 8) := let y := Hdl.Core.Hw.add x x; Hdl.Core.Hw.add y y\n" ++
           "def g {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) (k : Nat) : r (Hdl.Core.HwTy.bits 8) := let j := Nat.succ k; Hdl.Core.Hw.lit 8 j\n#erase f\n#erase g")
-          ["f := (λr. (λinst✝. (λx. (let y := (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0); (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0)))))",
+          ["f := (λr. (λinst✝. (λx. (((((Hdl.Core.ShareLet.share ◾) ◾) ((((instHdlCoreShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0))))))",
            "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hdl.Core.Hw.lit ◾) #3) 8) #0))))))"] },
     { name := "traces: a circuit's run along a trace (lib/Trace.wiz); the finite simulation is its prefix", run := fun _ =>
         okLibs ("import Hdl.Core\ndef u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
