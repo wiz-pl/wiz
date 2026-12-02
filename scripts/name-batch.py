@@ -133,6 +133,9 @@ def main() -> int:
                     help="rewrite this file even when it does not import the module (a .wiz "
                          "example naming the module's declarations through a re-export, or a "
                          ".lean driver's literals); repeatable")
+    ap.add_argument("--skip-name", action="append", default=[],
+                    help="inside a forced file, leave this old name alone (a lookalike from "
+                         "another module, e.g. lib's BitVec.isTrue); repeatable")
     args = ap.parse_args()
 
     rows = []
@@ -185,17 +188,22 @@ def main() -> int:
              if p.relative_to(ROOT).as_posix() not in generated]
     changed = []
     forced = set(args.force_file)
+    skip = set(args.skip_name)
     for p in files:
         try:
             s = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        b = s
-        for name, t in sorted(pairs, key=lambda nt: len(nt[0]), reverse=True):
-            s = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", t, s)
         rel = p.relative_to(ROOT).as_posix()
+        # A forced file may use both the module's declarations and another module's
+        # identically named one (`BitVec.isTrue` is Hdl.Core's lemma and lib's); the
+        # caller names the lookalikes to leave alone.
+        fpairs = [(n, t) for n, t in pairs if n not in skip] if rel in forced else pairs
+        b = s
+        for name, t in sorted(fpairs, key=lambda nt: len(nt[0]), reverse=True):
+            s = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", t, s)
         hits = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", b))
-                   for name, _ in pairs)
+                   for name, _ in fpairs)
         if rel not in scoped and rel not in forced:
             # prose and Lean lists can name a *different* module's identically named
             # declaration (`Flow` is Feral's too); only a file that imports the module is
