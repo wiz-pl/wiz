@@ -49,9 +49,9 @@ def hdlMemTools : IO Unit := do
     unless iv || ys do skipMissing "no iverilog, no yosys"; return
     let src ← Tests.hdlRead "examples/hdl-mem.wiz"
     let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval vRom\n#eval tbRam\n#eval vecRam\n" ++
-        "def big : HwTy.El (HwTy.mem 8 8) := fun (a : BitVec 8) => BitVec.ofNat 8 (Nat.mul a.toNat 3)\n" ++
-        "def bigC : Circuit (HwTy.bits 8) B8 := Circuit.mk B8 (BitVec.ofNat 8 0) (fun s a => Hw.pair (Hw.memRead (Hw.const (HwTy.mem 8 8) big) a) s)\n" ++
-        "#eval Verilog.emit (Circuit.netlist \"rom\" bigC)\n")
+        "def big : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem 8 8) := fun (a : BitVec 8) => BitVec.ofNat 8 (Nat.mul a.toNat 3)\n" ++
+        "def bigC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 8) B8 := Hdl.Core.Circuit.mk B8 (BitVec.ofNat 8 0) (fun s a => Hdl.Core.Hw.pair (Hdl.Core.Hw.memRead (Hdl.Core.Hw.const (Hdl.Core.HwTy.mem 8 8) big) a) s)\n" ++
+        "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"rom\" bigC)\n")
       { trustedModule := Tests.libModule, loader := ← libLoader }
     let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render ""
     unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {errs}")
