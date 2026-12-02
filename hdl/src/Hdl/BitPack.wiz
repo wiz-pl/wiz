@@ -19,7 +19,7 @@ power of two).  This module proves the arithmetic those two directions need, onc
   high bits are the tag (no carry from the fields);
 * `Bits.pack_field`: a field at offset `pad + suffix` is recovered by
   `low w (high (pad + suffix) payload)`;
-* `BitVec.ofNat_low`, `BitVec.isTrue_ofNat_low` and `BitPack.derived_field`
+* `BitVec.ofNat_low`, `Hdl.Core.BitVec.isTrue_ofNat_low` and `Hdl.Core.BitPack.derived_field`
   (in `Hdl.Core`, where `BitPack` is): the value-level decoders agree with the
   original field.
 
