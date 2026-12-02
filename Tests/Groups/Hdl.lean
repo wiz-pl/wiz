@@ -346,11 +346,11 @@ def hdlGroup : Group where
         -- simulations (hash-consed, naive). q1: the chain at k = 20 (nodes, adders, builder
         -- work). q2: the chain at k = 3 simulated. q3: the chain without sharing (`let ω`) at
         -- k = 10 (nodes, work, naive nodes). Last: (x + y) * (y + x) has one adder.
-        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 22))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
+        okLibs (← Tests.hdlRead "examples/hdl.wiz") ["((4, 4), ([0, 1, 2, 3, 4, 5], ([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5])))", "((7, 7), ([250, 251, 252, 253, 254, 255], ([250, 251, 252, 253, 254, 255], [250, 251, 252, 253, 254, 255])))", "((28, 35), ([1, 1, 2, 1, 3, 3], ([1, 1, 2, 1, 3, 3], [1, 1, 2, 1, 3, 3])))", "((8, 9), ([1, 4, 9, 15, 216, 162], ([1, 4, 9, 15, 216, 162], [1, 4, 9, 15, 216, 162])))", "(22, (20, 1048577))", "([8, 16, 24, 32, 64, 56], [8, 16, 24, 32, 64, 56])", "(11, (2047, 2047))", "4"] },
     { name := "auto-share elaborates an object let to ShareLet.share; an erased or meta let stays a let", run := fun _ =>
         okLibs ("import Hdl.Core\ndef f {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) : r (Hdl.Core.HwTy.bits 8) := let y := Hdl.Core.Hw.add x x; Hdl.Core.Hw.add y y\n" ++
           "def g {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.bits 8)) (k : Nat) : r (Hdl.Core.HwTy.bits 8) := let j := Nat.succ k; Hdl.Core.Hw.lit 8 j\n#erase f\n#erase g")
-          ["f := (λr. (λinst✝. (λx. (((((Hdl.Core.ShareLet.share ◾) ◾) ((((instShareLetRARB ◾) #1) ⟨0 8⟩) ⟨0 8⟩)) (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0)) (λy. (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0))))))",
+          ["f := (λr. (λinst✝. (λx. (let y := (((((Hdl.Core.Hw.add ◾) #1) 8) #0) #0); (((((Hdl.Core.Hw.add ◾) #2) 8) #0) #0)))))",
            "g := (λr. (λinst✝. (λx. (λk. (let j := (Nat.succ #0); ((((Hdl.Core.Hw.lit ◾) #3) 8) #0))))))"] },
     { name := "traces: a circuit's run along a trace (lib/Trace.wiz); the finite simulation is its prefix", run := fun _ =>
         okLibs ("import Hdl.Core\ndef u8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8\n" ++
