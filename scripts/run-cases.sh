@@ -25,7 +25,7 @@ fi
 fail=0
 for i in $indices; do
   log=".scratch/case-$group-$i.log"
-  timeout 2400 ./.lake/build/bin/tests "=$group#$i" > "$log" 2>&1
+  timeout "${CASE_TIMEOUT:-2400}" ./.lake/build/bin/tests "=$group#$i" > "$log" 2>&1
   rc=$?
   [ "$rc" -ne 0 ] && fail=1
   echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log")"
