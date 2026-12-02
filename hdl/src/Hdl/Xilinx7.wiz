@@ -2,7 +2,7 @@ import Hdl.Prim
 /-!
 # Hdl.Xilinx7
 
-Xilinx 7-series primitives (UG953, "7 Series FPGA Libraries Guide"), as `Prim`
+Xilinx 7-series primitives (UG953, "7 Series FPGA Libraries Guide"), as `Hdl.Core.Prim`
 declarations and typed functions over them. These are the cells a DDR3 PHY on an
 Artix-7 needs (I/O buffers, ODDR, OSERDESE2, ISERDESE2, IDELAYE2, IDELAYCTRL, BUFG) and
 PLLE2_BASE as a `Clocking`. openXC7 (yosys synth_xilinx, nextpnr-xilinx, Project X-Ray)
@@ -36,26 +36,26 @@ def X7.names (pre : String) : Nat → Nat → List String
 ------------------------------------------------------------------------------------
 -- Buffers and clock buffers
 
-def X7.obufP : Prim X7.B1 (Hdl.Core.HwTy.pad 1) :=
-  Prim.decl "OBUF" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El X7.B1) => x))
-def X7.ibufP : Prim (Hdl.Core.HwTy.pad 1) X7.B1 :=
-  Prim.decl "IBUF" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El (Hdl.Core.HwTy.pad 1)) => x))
+def X7.obufP : Hdl.Core.Prim X7.B1 (Hdl.Core.HwTy.pad 1) :=
+  Hdl.Core.Prim.decl "OBUF" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El X7.B1) => x))
+def X7.ibufP : Hdl.Core.Prim (Hdl.Core.HwTy.pad 1) X7.B1 :=
+  Hdl.Core.Prim.decl "IBUF" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El (Hdl.Core.HwTy.pad 1)) => x))
 -- IOBUF: (I, T) ↦ (O, IO); T high is tristate
 def X7.iobufModel (x : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod X7.B1 X7.B1)) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.inout 1)) :=
   (@Hdl.Core.HwTy.El.mux X7.B1 x.2 (BitVec.ofNat 1 0) x.1, x.1)
-def X7.iobufP : Prim (Hdl.Core.HwTy.prod X7.B1 X7.B1) (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.inout 1)) :=
-  Prim.decl "IOBUF" .nil (.cons "I" (.cons "T" .nil)) (.cons "O" (.cons "IO" .nil)) (.some X7.iobufModel)
+def X7.iobufP : Hdl.Core.Prim (Hdl.Core.HwTy.prod X7.B1 X7.B1) (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.inout 1)) :=
+  Hdl.Core.Prim.decl "IOBUF" .nil (.cons "I" (.cons "T" .nil)) (.cons "O" (.cons "IO" .nil)) (.some X7.iobufModel)
 -- OBUFDS: I ↦ (O, OB)
 def X7.obufdsModel (x : Hdl.Core.HwTy.El X7.B1) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.pad 1) (Hdl.Core.HwTy.pad 1)) := (x, BitVec.not x)
-def X7.obufdsP : Prim X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.pad 1) (Hdl.Core.HwTy.pad 1)) :=
-  Prim.decl "OBUFDS" .nil (.cons "I" .nil) (.cons "O" (.cons "OB" .nil)) (.some X7.obufdsModel)
+def X7.obufdsP : Hdl.Core.Prim X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.pad 1) (Hdl.Core.HwTy.pad 1)) :=
+  Hdl.Core.Prim.decl "OBUFDS" .nil (.cons "I" .nil) (.cons "O" (.cons "OB" .nil)) (.some X7.obufdsModel)
 -- IOBUFDS: (I, T) ↦ (O, IO, IOB)
 def X7.iobufdsModel (x : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod X7.B1 X7.B1)) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.inout 1) (Hdl.Core.HwTy.inout 1))) :=
   (@Hdl.Core.HwTy.El.mux X7.B1 x.2 (BitVec.ofNat 1 0) x.1, (x.1, BitVec.not x.1))
-def X7.iobufdsP : Prim (Hdl.Core.HwTy.prod X7.B1 X7.B1) (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.inout 1) (Hdl.Core.HwTy.inout 1))) :=
-  Prim.decl "IOBUFDS" .nil (.cons "I" (.cons "T" .nil)) (.cons "O" (.cons "IO" (.cons "IOB" .nil))) (.some X7.iobufdsModel)
-def X7.bufgP : Prim Hdl.Core.HwTy.clock Hdl.Core.HwTy.clock :=
-  Prim.decl "BUFG" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.clock) => x))
+def X7.iobufdsP : Hdl.Core.Prim (Hdl.Core.HwTy.prod X7.B1 X7.B1) (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.inout 1) (Hdl.Core.HwTy.inout 1))) :=
+  Hdl.Core.Prim.decl "IOBUFDS" .nil (.cons "I" (.cons "T" .nil)) (.cons "O" (.cons "IO" (.cons "IOB" .nil))) (.some X7.iobufdsModel)
+def X7.bufgP : Hdl.Core.Prim Hdl.Core.HwTy.clock Hdl.Core.HwTy.clock :=
+  Hdl.Core.Prim.decl "BUFG" .nil (.cons "I" .nil) (.cons "O" .nil) (.some (fun (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.clock) => x))
 
 def X7.obuf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r X7.B1) : r (Hdl.Core.HwTy.pad 1) := Hdl.Core.Hw.prim X7.obufP x
 def X7.ibuf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r (Hdl.Core.HwTy.pad 1)) : r X7.B1 := Hdl.Core.Hw.prim X7.ibufP x
@@ -75,15 +75,15 @@ def X7.bufg {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Hdl.Core.HwTy.cl
 synchroniser can be clocked by `X7.bufgIn d` rather than by `Hdl.Core.Hw.clockOf d`. The emitted
 cell is the same `BUFG`; the domain marker is what the checker reads. -/
 def X7.bufgIn {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (d : Hdl.Core.ClockDomain) : r Hdl.Core.HwTy.clock :=
-  Hdl.Core.Hw.prim (Prim.withOutDom X7.bufgP d.name) (Hdl.Core.Hw.clockOf d)
+  Hdl.Core.Hw.prim (Hdl.Core.Prim.withOutDom X7.bufgP d.name) (Hdl.Core.Hw.clockOf d)
 
 ------------------------------------------------------------------------------------
 -- ODDR: D1 on the rising edge, D2 on the falling edge (SAME_EDGE: both sampled at the
 -- rising edge). Inputs C, CE, D1, D2, R, S; output Q.
 
 def X7.oddrIn : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (X7.bitsT 4)
-def X7.oddrP : Prim X7.oddrIn X7.B1 :=
-  Prim.decl "ODDR" (.cons ("DDR_CLK_EDGE", PrimParam.str "SAME_EDGE") (.cons ("INIT", PrimParam.bits 1 0)
+def X7.oddrP : Hdl.Core.Prim X7.oddrIn X7.B1 :=
+  Hdl.Core.Prim.decl "ODDR" (.cons ("DDR_CLK_EDGE", PrimParam.str "SAME_EDGE") (.cons ("INIT", PrimParam.bits 1 0)
       (.cons ("SRTYPE", PrimParam.str "SYNC") .nil)))
     (.cons "C" (.cons "CE" (.cons "D1" (.cons "D2" (.cons "R" (.cons "S" .nil)))))) (.cons "Q" .nil) Option.none
 def X7.oddr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Hdl.Core.HwTy.clock) (d1 d2 : r X7.B1) : r X7.B1 :=
@@ -96,8 +96,8 @@ def X7.oddr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (c : r Hdl.Core.HwTy.cl
 -- RST, T1, TCE; outputs OQ, TQ.
 
 def X7.oserdesIn : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod (X7.bitsT 7) (X7.bitsT 3)))
-def X7.oserdesP : Prim X7.oserdesIn (Hdl.Core.HwTy.prod X7.B1 X7.B1) :=
-  Prim.decl "OSERDESE2" (.cons ("DATA_RATE_OQ", PrimParam.str "DDR") (.cons ("DATA_RATE_TQ", PrimParam.str "BUF")
+def X7.oserdesP : Hdl.Core.Prim X7.oserdesIn (Hdl.Core.HwTy.prod X7.B1 X7.B1) :=
+  Hdl.Core.Prim.decl "OSERDESE2" (.cons ("DATA_RATE_OQ", PrimParam.str "DDR") (.cons ("DATA_RATE_TQ", PrimParam.str "BUF")
       (.cons ("DATA_WIDTH", PrimParam.int 8) (.cons ("TRISTATE_WIDTH", PrimParam.int 1)
       (.cons ("SERDES_MODE", PrimParam.str "MASTER") .nil)))))
     (.cons "CLK" (.cons "CLKDIV" (List.append (X7.names "D" 1 8) (.cons "OCE" (.cons "RST" (.cons "T1" (.cons "TCE" .nil)))))))
@@ -118,8 +118,8 @@ def X7.oserdes {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (clk clkdiv : r Hdl.
 -- outputs Q1 … Q8.
 
 def X7.iserdesIn : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (X7.bitsT 3)))
-def X7.iserdesP : Prim X7.iserdesIn (X7.bitsT 7) :=
-  Prim.decl "ISERDESE2" (.cons ("INTERFACE_TYPE", PrimParam.str "NETWORKING") (.cons ("DATA_RATE", PrimParam.str "DDR")
+def X7.iserdesP : Hdl.Core.Prim X7.iserdesIn (X7.bitsT 7) :=
+  Hdl.Core.Prim.decl "ISERDESE2" (.cons ("INTERFACE_TYPE", PrimParam.str "NETWORKING") (.cons ("DATA_RATE", PrimParam.str "DDR")
       (.cons ("DATA_WIDTH", PrimParam.int 8) (.cons ("NUM_CE", PrimParam.int 1) (.cons ("IOBDELAY", PrimParam.str "IFD")
       (.cons ("SERDES_MODE", PrimParam.str "MASTER") (.cons ("IS_CLKB_INVERTED", PrimParam.bits 1 1) .nil)))))))
     (.cons "CLK" (.cons "CLKB" (.cons "CLKDIV" (.cons "DDLY" (.cons "CE1" (.cons "RST" (.cons "BITSLIP" .nil)))))))
@@ -138,8 +138,8 @@ def X7.iserdes {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (clk clkdiv : r Hdl.
 -- CNTVALUEOUT.
 
 def X7.idelayIn : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.bits 5) X7.B1))))
-def X7.idelayP : Prim X7.idelayIn (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.bits 5)) :=
-  Prim.decl "IDELAYE2" (.cons ("IDELAY_TYPE", PrimParam.str "VAR_LOAD") (.cons ("DELAY_SRC", PrimParam.str "IDATAIN")
+def X7.idelayP : Hdl.Core.Prim X7.idelayIn (Hdl.Core.HwTy.prod X7.B1 (Hdl.Core.HwTy.bits 5)) :=
+  Hdl.Core.Prim.decl "IDELAYE2" (.cons ("IDELAY_TYPE", PrimParam.str "VAR_LOAD") (.cons ("DELAY_SRC", PrimParam.str "IDATAIN")
       (.cons ("IDELAY_VALUE", PrimParam.int 0) (.cons ("HIGH_PERFORMANCE_MODE", PrimParam.str "TRUE")
       (.cons ("SIGNAL_PATTERN", PrimParam.str "DATA") (.cons ("REFCLK_FREQUENCY", PrimParam.real "200.0")
       (.cons ("CINVCTRL_SEL", PrimParam.str "FALSE") (.cons ("PIPE_SEL", PrimParam.str "FALSE") .nil))))))))
@@ -152,8 +152,8 @@ def X7.idelay {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (ce inc ld : r X7.B1)
 
 -- IDELAYCTRL: calibrates the delay taps of its region from REFCLK (200 MHz); RDY high once
 -- it has. nextpnr places one copy per clock region of IDELAYE2s.
-def X7.idelayctrlP : Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock X7.B1) X7.B1 :=
-  Prim.decl "IDELAYCTRL" .nil (.cons "REFCLK" (.cons "RST" .nil)) (.cons "RDY" .nil)
+def X7.idelayctrlP : Hdl.Core.Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock X7.B1) X7.B1 :=
+  Hdl.Core.Prim.decl "IDELAYCTRL" .nil (.cons "REFCLK" (.cons "RST" .nil)) (.cons "RDY" .nil)
     (.some (fun (x : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock X7.B1)) => BitVec.ofNat 1 1))
 def X7.idelayctrl {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (refclk : r Hdl.Core.HwTy.clock) (rst : r X7.B1) : r X7.B1 :=
   Hdl.Core.Hw.prim X7.idelayctrlP (Hdl.Core.Hw.pair refclk rst)
