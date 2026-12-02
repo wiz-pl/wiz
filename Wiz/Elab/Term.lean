@@ -2353,7 +2353,10 @@ partial def autoShare? (ctx : LocalCtx R) (A B : VTy R) : ElabM R (Option (Term 
   for n in ["ShareLet", "Hdl.Core.ShareLet"] do
     unless (← get).classes.any (·.name == n) do continue
     let goalTy := vApp g (vApp g (eval g [] (.const n [])) A) B
-    let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | continue
+    -- as in `hdlSignal?`: `none` is no instance, a thrown failure is the elaborator's
+    -- postpone and must reach the caller (swallowing it made the auto-share hook give up
+    -- and the `let` stay a `let`)
+    let some inst ← synthInstance ctx goalTy | continue
     return some (.app (.app (.app (.const (n ++ ".share") []) At) Bt) inst)
   return none
 
