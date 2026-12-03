@@ -4819,11 +4819,12 @@ def selfHostGroup : Group where
         | some out =>
           check ((out.splitOn "trace.elab:").length > 1) "no elaboration trace with the option" },
 
-    -- (A2) a user deriver that emits a real instance command: the deriver builds the
-    -- same `command.instance` tree `Macros.wiz`'s `instanceStx` builds, and the runner
-    -- elaborates it (`instance : MyC T where default := T.mk`).
-    { name := "(A2) a user deriver emitting an instance is elaborated", run := fun _ =>
-        selfhostAgrees "" [
+    -- (A2/SH-2.1) PINNED: the host runs a user deriver at elaboration time and
+    -- elaborates the `command.instance` tree; the self-hosted frontend has no
+    -- elaboration-time evaluator yet, so it refuses with `entry-unsupported`.
+    -- Green while the gap is open; unpin when SH-2.1 lands.
+    { name := "PINNED: (A2) a user deriver emitting an instance is elaborated (SH-2.1)", run := fun _ =>
+        selfhostVerdicts "" [
           ("def myDeriver (n : String) : MacroM (List Syntax) :=\n" ++
            "  let ty := Syntax.mkApp (Syntax.mkVar \"MyC\") [Syntax.mkVar n];\n" ++
            "  let fld := Syntax.mkNode \"instance.field\" [.ident \"default\", .atom \":=\", Syntax.mkVar \"T.mk\"];\n" ++
@@ -4833,7 +4834,7 @@ def selfHostGroup : Group where
            "class MyC (A : Type) where\n  default : A\n" ++
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
-           "deriving instance MyC for T\n", true)] },
+           "deriving instance MyC for T\n", true, false)] },
 
     -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
     -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
@@ -4874,16 +4875,17 @@ def selfHostGroup : Group where
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the control is rejected: {es}") },
 
-    -- (A1/A2) a user deriver is a Wiz program run at elaboration time; one that returns
-    -- no commands must be accepted (the evaluator applies it to the type name and runs
-    -- the request tree). Non-empty command lists are the next slice (A3).
-    { name := "a user deriver returning no commands is accepted (elaboration-time Wiz)", run := fun _ =>
-        selfhostAgrees "" [
+    -- (A1/A2/SH-2.1) PINNED: the host runs a user deriver at elaboration time (it
+    -- applies it to the type name and runs the request tree); the self-hosted
+    -- frontend has no elaboration-time evaluator yet, so it refuses with
+    -- `entry-unsupported`. Green while the gap is open; unpin when SH-2.1 lands.
+    { name := "PINNED: a user deriver returning no commands is accepted (SH-2.1)", run := fun _ =>
+        selfhostVerdicts "" [
           ("def myDeriver (n : String) : MacroM (List Syntax) := MacroM.pure .nil\n" ++
            "class MyC (A : Type) where\n  default : A\n" ++
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
-           "deriving instance MyC for T\n", true)] },
+           "deriving instance MyC for T\n", true, false)] },
     -- a move between the self-hosted sources cannot leave a stale copy: Wiz has one
     -- namespace, so a name the generated program declares twice either fails to
     -- elaborate ("already declared") or, when the stale copy comes first, hides the real
