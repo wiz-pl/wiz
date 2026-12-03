@@ -110,18 +110,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Scope.wiz",
-      "name": "Scope",
-      "modules": [
-        "lib/Scope.wiz",
-        "selfhost/Frontend.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Scope.wiz and selfhost/Frontend.wiz are independent: neither imports the other, transitively, and no scanned module imports both, so the name cannot be loaded twice in one run.",
-      "owner": "the two modules lib/Scope.wiz and selfhost/Frontend.wiz",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Web/Playground.wiz",
       "name": "linesOf",
       "modules": [

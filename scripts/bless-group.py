@@ -70,10 +70,21 @@ def mismatches(body):
             exp, j = parse_list(body, i)
         except ValueError:
             continue
+        # `run-cases.sh` also prints a `cut -c1-150` summary before the raw log; a
+        # truncated string there can swallow the next line up to the following `"` and
+        # "parse" as one token. A real Lean string literal never contains a literal
+        # newline, so a token that does is that summary — skip it and use the raw log.
+        if any('\n' in t for t in exp):
+            continue
         m = re.compile(r'\s*got\s+\[').search(body, j)
         if not m:
             continue
-        got, _ = parse_list(body, body.index('[', m.start()))
+        try:
+            got, _ = parse_list(body, body.index('[', m.start()))
+        except ValueError:
+            continue
+        if any('\n' in t for t in got):
+            continue
         if len(exp) != len(got):
             print(f"  !! list lengths differ: {len(exp)} vs {len(got)}", file=sys.stderr)
             continue

@@ -2346,13 +2346,20 @@ partial def autoShare? (ctx : LocalCtx R) (A B : VTy R) : ElabM R (Option (Term 
   let At ← zonk ctx.lvl (quote g ctx.lvl A)
   let Bt ← zonk ctx.lvl (quote g ctx.lvl B)
   unless At.mvars.isEmpty && Bt.mvars.isEmpty do return none
-  -- The class is name-based (`ShareLet`). Do **not** also probe the Core-qualified
-  -- `Hdl.Core.ShareLet`: in Hdl programs that class is declared, so the generic synth
-  -- runs on *every* `let`, and the wire `ShareLet (r a) (r b)` search explodes (the
-  -- hdl-examples cases went from ~300 s to 40+ min). The library's wire sharing needs a
-  -- dedicated, shape-checked hook like `hdlSignal?`, not the blanket synth; until then
-  -- the auto-share elaboration case pins the `let y` form.
-  for n in ["ShareLet"] do
+  -- The mock's `ShareLet` is name-based and may have any instance shape, so it is probed
+  -- on every let, as before. The library's class is `Hdl.Core.ShareLet`, whose only
+  -- instance is `ShareLet (r a) (r b)`: probe it only when the let is literally that
+  -- shape (both types an application of the *same* local `r`). The blanket probe ran the
+  -- `Hw r` search on every `let` in an Hdl program and the hdl-examples cases went from
+  -- ~300 s to 40+ min; the shape check keeps the search to lets the instance can match,
+  -- and restores the wire sharing the Core rename lost (the prim case's nodes).
+  let wireShape ← do
+    let A' ← force A
+    let B' ← force B
+    match A', B' with
+    | .neutral (.local la) #[.app _], .neutral (.local lb) #[.app _] => pure (la == lb)
+    | _, _ => pure false
+  for n in (if wireShape then ["ShareLet", "Hdl.Core.ShareLet"] else ["ShareLet"]) do
     unless (← get).classes.any (·.name == n) do continue
     let goalTy := vApp g (vApp g (eval g [] (.const n [])) A) B
     -- Keep the speculative catch: `autoShare?` runs on *every* `let` in a program that
