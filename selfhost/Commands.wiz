@@ -2804,16 +2804,6 @@ def optIdent (s : Syntax) : Option String := match s with
       | _ => .none
     | .false => .none
   | _ => .none
--- an existing instance of `C` with the same type (a duplicate)
-def dupAmong (gs : Globals) (ty : Tm) : List InstInfo → Option InstInfo
-  | .nil => .none
-  | .cons i rest => match globalTyOf gs (nameOf i) with
-    | .none => dupAmong gs ty rest
-    | .some tyOld => match convTy empty (eval .nil ty) (eval .nil tyOld) with
-      | .true => .some i
-      | .false => dupAmong gs ty rest
-def instDuplicate (gs : Globals) (C : String) (ty : Tm) : Option InstInfo :=
-  dupAmong gs ty (instsOf C (Globals.insts gs))
 inductive SynR where
   | ok (s : Syntax)
   | err (msg : String)
@@ -2889,10 +2879,13 @@ def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
               | .none => errStep gs "could not infer an implicit argument"
               | .some v0z => match inferUniv empty tyT with
                 | .err m => errStep gs m
-                | .ok _ _ => match instDuplicate gs C tyT with
-                  | .some i => errStep gs (String.append (String.append (String.append "duplicate instance: " (nameOf i))
-                      " already has the type of this one (") (String.append (show .nil 0 tyT) ")"))
-                  | .none => match checkMarking v0z tyT with
+                -- the host registers every instance and resolves by priority then
+                -- declaration order (later first, `Basic.lean`'s `InstanceInfo`), so two
+                -- convertible instance types are not a duplicate error: `P = Q` and
+                -- `P ↔ Q` at `Prop` are the same type here, and `Logic.wiz` declares both
+                -- `Trans` instances. Match that; `Match.wiz`'s resolver already orders by
+                -- priority and latest first.
+                | .ok _ _ => match checkMarking v0z tyT with
                     | .bad m => errStep gs m
                     | .good v => .mk (String.append name (String.append " : " (show .nil 0 tyT)))
                         (Globals.addInst (Globals.add gs (.mk name .nil tyT v (inlineTm gs v) (paramMask bs) (binderParamNames bs)))
