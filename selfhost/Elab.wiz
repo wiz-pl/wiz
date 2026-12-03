@@ -290,7 +290,13 @@ def runOpChangeTm (es : ES) (st : STacState) (g : Nat) (T : Tm) : STacR :=
       | .some es2 => .some es2
       | .none => match convTy (Cx.c cx) goalT Tv with
         | .true => .some es
-        | .false => .none;
+        | .false =>
+          -- (A13) the `by` engine's `Tac.change` carries a reflected *term* and comes
+          -- here, not to `runOpChange`: the same `heq` deferral as there (the kernel
+          -- decides a goal type it could not decide).
+          match goalT with
+          | .vne (.heq _ _ _) _ => .some es
+          | _ => .none;
     match okEs with
     | .none => .err "change: the new goal is not convertible with the old one"
     | .some es2 => match newMeta es2 cx Tv with
