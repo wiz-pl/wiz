@@ -1,0 +1,107 @@
+-- test: run
+import Scry.NativeLink
+import Sys
+import Json
+import Text
+import Scry.Project
+import Scry.ProjectIO
+import Scry.ProjectTaint
+import Scry.ProjectCache
+import Scry.AnalysisRun
+import Scry.QuireFindings
+
+-- P5: one project run has a durable result — the `QuireFindings` rows in one commit at
+-- a generation, the JSON/human/SARIF projections, and a manifest naming the input digest
+-- and the generation. The test reads the run back through the manifest (the same path
+-- `--from-run` uses) and compares every projection with the in-memory report; it also
+-- proves a warm row set is a hit, the generation is pinned, and a tampered manifest is
+-- refused. `cc` must be on PATH (as for `scry project`).
+
+def check (label : String) (ok : Bool) : EIO Unit :=
+  EIO.lift (match ok with
+    | .true => IO.println (label ++ ": ok")
+    | .false => IO.bind (IO.println (label ++ ": FAILED"))
+        (fun _ => Process.exit 1))
+
+def build (dir : String) (cache : Scry.CacheOpts) :
+    EIO (Scry.Project × Scry.CacheStats) :=
+  Scry.ProjectIO.buildProject dir .none "cc" .true .false .false .nil cache
+
+def run : EIO Unit := do
+  dir ← FS.createTempDir;
+  let cache := Scry.CacheOpts.mk .true dir .quire;
+  built ← build "corpus/project/taint" cache;
+  let p := built.1;
+  pack ← Scry.loadTaintPack .none;
+  let rep := Scry.analyzeProject p pack built.2;
+  let id := Scry.ProjectIO.projectIndexId p;
+  let rows := Scry.fiDedupe (Scry.rowsOfReport rep);
+  let keys := List.map Scry.FindingsIndexRow.key rows;
+  idx ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
+  check "run: the first run commits a generation"
+    (Nat.lt 0 (UIntN.toNat idx.generation));
+  check "run: the row count is the report's"
+    (Bool.and (Nat.beq idx.rows (List.length rows)) (Nat.lt 0 idx.rows));
+  let digest := Scry.runInputDigest p pack;
+  m ← Scry.saveAnalysisRun cache id digest idx.generation
+    (Scry.ProjectIO.reportStatus rep .false) rep;
+  check "manifest: the generation is the row commit"
+    (UIntN.beq m.generation idx.generation);
+  check "manifest: the rows and fingerprint agree"
+    (Bool.and (Nat.beq m.rows (List.length rows))
+      (UIntN.beq m.fingerprint (Scry.fiPrint keys)));
+  check "manifest: the input digest is the project's"
+    (String.eq m.inputDigest digest);
+
+  -- The snapshot read: the manifest names the store and generation; the row generation
+  -- and all three projections come back exactly as the run wrote them.
+  loaded ← Scry.loadRunAt (Scry.runManifestPath cache id);
+  match loaded with
+  | .error e => check (String.append "run: the snapshot reads back: " e) .false
+  | .ok snap => do
+    check "snapshot: the generation" (UIntN.beq snap.manifest.generation m.generation);
+    check "snapshot: JSON is the report's"
+      (String.eq snap.report (String.append (Json.render rep.json) "\n"));
+    check "snapshot: human is the report's"
+      (String.eq snap.human (String.append (Scry.ProjectReport.human rep) "\n"));
+    check "snapshot: SARIF is the report's"
+      (String.eq snap.sarif (String.append (Json.render rep.sarifJson) "\n"));
+
+  -- A second run on the same rows is a hit and keeps the generation (no second commit).
+  idx2 ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
+  check "run: a warm row set is a hit" (String.eq idx2.reason "hit");
+  check "run: a hit keeps the generation" (UIntN.beq idx2.generation idx.generation);
+
+  -- A different project's input digest differs.
+  otherBuilt ← build "corpus/project" Scry.CacheOpts.none;
+  let other := otherBuilt.1;
+  check "digest: another project has another input digest"
+    (Bool.not (String.eq (Scry.runInputDigest other pack) digest));
+
+  -- `--from-run` is parsed (the command path is exercised by the CLI gate).
+  match Scry.parseProjectArgs .none (Scry.ProjectOpts.default "")
+      ["--from-run", "m.json", "corpus/project/taint"] with
+  | .error _ => check "from-run: parses" .false
+  | .ok pair => check "from-run: names the manifest"
+      (match pair.2.fromRun with
+        | .some s => String.eq s "m.json"
+        | .none => .false);
+
+  -- A manifest naming a generation the store never published is refused.
+  text ← FS.readFile (Scry.runManifestPath cache id);
+  let badText := String.replace text
+    (String.append "\"generation\":" (Nat.repr (UIntN.toNat m.generation)))
+    (String.append "\"generation\":"
+      (Nat.repr (Nat.add 100 (UIntN.toNat m.generation))));
+  match String.eq badText text with
+  | .true => check "manifest: the wrong generation is refused" .false
+  | .false => do
+    FS.writeFile (Path.join dir "bad.manifest.json") badText;
+    bad ← Scry.loadRunAt (Path.join dir "bad.manifest.json");
+    check "manifest: the wrong generation is refused"
+      (match bad with | .error _ => .true | .ok _ => .false);
+
+  FS.removeAll dir;
+  EIO.lift (IO.println "analysis run: all checks passed")
+
+def main : IO Unit := EIO.toIO run

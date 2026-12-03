@@ -98,7 +98,7 @@ grouped as the CLI groups them, are:
 | `dynamic` | `FILE` + `--cc PATH`, `--json`, `--sarif OUT`, `--timeout SECS`, `--no-coverage`, `--witness FILE`, `--keep`, `--work-dir DIR`, `--no-static` |
 | `bench` | `--corpus DIR`, `--baseline FILE`, `--extra DIR` (repeatable), `--json OUT` (`-` = stdout), `--markdown OUT`, `--update-baseline FILE`, `--no-baseline`, `--no-timing`, `--quiet`, `--fail-on-regression`, `--baseline-bootstrap`, `--dynamic`, `--cc PATH`, `--no-coverage` |
 | `report` | `FILE.c\|DIR` + `--out FILE` (`report.html`), `--rules FILE`, `--allow-errors`, `--diff BASE\|all`, `--changed-lines FILE`, `--diff-context N`, `--timeout SECS` (300), `--max-nodes N` (2 000 000), `--max-rounds N` |
-| `project` | `DIR` + `--compdb FILE`, `--cc CMD` (`cc`), `--allow-errors`, `--facts OUT`, `--taint`, `--rules FILE`, `--json`, `--sarif OUT`, `--cache[=DIR]` or `--cache-dir DIR` (`.scry-project-cache`), `--cache-stats`, `--fail-on-finding`, `--keep-system-headers`, `--skip-broken`, and `-I DIR`/`-IDIR`, `-D X`/`-DX`, `-U X`/`-UX`, `-include FILE` |
+| `project` | `DIR` + `--compdb FILE`, `--cc CMD` (`cc`), `--allow-errors`, `--facts OUT`, `--taint`, `--rules FILE`, `--json`, `--sarif OUT`, `--cache[=DIR]` or `--cache-dir DIR` (`.scry-project-cache`), `--cache-backend=quire|json`, `--cache-stats`, `--fail-on-finding`, `--keep-system-headers`, `--skip-broken`, `--from-run MANIFEST`, and `-I DIR`/`-IDIR`, `-D X`/`-DX`, `-U X`/`-UX`, `-include FILE` |
 | `project query` | `DIR` + `--rel NAME` or `--func NAME` (the same parser as `project`) |
 | `findings scan` | `FILE.c…` + `--rules FILE`, `--db FILE`, `--artifacts DIR`, `--allow-errors`, `--smt-model FILE`, `--json`, `--quiet` |
 | `findings list` | `--db FILE`, `--state STATE`, `--json` |
@@ -154,8 +154,12 @@ scry repl --script SESSION.wiz            # one command per line, for tests/CI
 ```
 
 The module is `scry/src/Scry/Repl.wiz`, imported as `Scry.Repl`. Its state is a small
-cache under `.scry-repl/` (`state.json`, the cached CST columns `uN.cst`, `findings.json`,
-`taint.json`, `config.json`). `load` parses a C file with tree-sitter **once** and writes
+cache under `.scry-repl/` (`state.json`, the cached CST columns `uN.cst`,
+`findings.quire` — the same Quire workflow store as `scry-workflow/findings.quire`, with
+each body in `.scry-repl/<id>/finding.json` — `taint.json`, `config.json`). A legacy
+`findings.json` is migrated once on first use: its rows are committed in one batch and
+`.scry-repl/artifacts/<id>` is moved to `.scry-repl/<id>`; the old JSON stays as an
+export. `load` parses a C file with tree-sitter **once** and writes
 the columns; `facts`, `queryKind`/`queryEdge`/`queryRel`/`queryEdgeSrc`, `functions`,
 `calls` and `callers` read those columns and never re-parse the C. `taint` lowers the
 cached columns once and records the findings; `taintPaths`, `findings`, `show`, `triage`
@@ -376,6 +380,34 @@ its four rules and its pinned counts; the path pack is a deliberate `--rules` ch
 `tests/fixtures/path-*.c` and `tests/taint.wiz` cover the vulnerable/`realpath` pairs,
 including the "sanitiser result used, input still used" control.
 
+## Read count (opt-in pack)
+
+`rules/read-count.scry` selects `Scry.Reads`'s `one-read-one-statement` check: a method
+whose lowered body contains two or more database reads is one warning-level finding,
+located at the last read with every read in its path. The terminals are the EF Core
+async materialisers (`ToListAsync`, `FirstOrDefaultAsync`, `CountAsync`, `SumAsync`,
+`AnyAsync`, …), `FindAsync`, and an application `ReadAsync` helper; a sync `ToList()`
+over an already-materialised list is not counted. Run it with
+`--rules rules/read-count.scry`.
+
+**Decision: opt-in.** It is a premise, not a race: it says a method that a model treats
+as one read issues several statements, each with its own snapshot. Whether an
+interleaving between them is observable is a schedule's question, not this check's. No
+default pack selects it, so `scry taint`'s default findings are unchanged.
+
+## Save presence (opt-in pack)
+
+`rules/save-presence.scry` declares one `kind forbidden` rule, `call
+*SaveChangesAsync`: every direct commit call is one note-level finding at the call, and
+the report's per-rule count is the number of sites. It is a **call-presence probe**, not
+the "one operation is one save" property: it does not know which context the save is on,
+whether a caller also saves, or whether two saves are ordered. Run it with
+`--rules rules/save-presence.scry`.
+
+**Decision: opt-in.** A commit call is not a defect by itself; the premise is only
+interesting against a model that assumes one save per operation. No default pack selects
+it, so `scry taint`'s default findings are unchanged.
+
 ## External function models
 
 `Scry.Models` is one table of libc/syscall effects: `source` (a written buffer or
@@ -535,6 +567,18 @@ older entry is rewritten; a corrupt or truncated entry is recomputed. A rule pac
 keyed (findings are recomputed from the cached CST), so a warm cache with a changed pack
 reports the new findings. `--cache-stats` adds hit/miss/write/corrupt counts and implies
 `--cache`.
+
+The **analysis run** written after a `--taint` run is one Quire file per project id
+(`findings-<id>.quire`) by default: each run appends its `QuireFindings` rows as **one
+commit** at a new generation, and `Scry.AnalysisRun` writes `findings-<id>.manifest.json`
+(the project, input digest, store, generation, row count/fingerprint, status) plus the
+run's `report.json`, `report.txt` and `.sarif` projections. `--json` and `--sarif` render
+from that stored run, not from the in-memory `ProjectReport`; `--from-run MANIFEST`
+re-renders a saved run with no build or analysis. A hit (the same row set) keeps its
+generation; a corrupt or truncated Quire file is rewritten from scratch.
+`--cache-backend=json` writes the rows as an inspectable `scry-findings-index/1` document
+and leaves the report in memory.
+
 `--fail-on-finding` returns exit 1 when a finding, boundary warning or memory warning is
 reported.
 `--skip-broken` records a TU whose `cc -E`/parse fails in the `skipped` list and analyses
@@ -842,17 +886,25 @@ synthetic `scry bench` rates as a regression corpus, not as real-world recall.
 
 `scry findings` is the workflow/evidence layer over the existing analysis. `scan` calls
 `Scry.analyzeFile` (**the same pipeline as `scry taint`**, not a second analysis) and
-writes a local JSON store plus one artifact directory per finding:
+writes a local Quire store (`scry-workflow/findings.quire`: one row per finding's id,
+rule, file and triage state) plus one artifact directory per finding, whose
+`finding.json` is the row's body:
 
 ```sh
-grail run scry -- findings scan FILE.c --db scry-workflow/findings.json \
-  --artifacts scry-workflow
+grail run scry -- findings scan FILE.c              # scry-workflow/findings.quire
 grail run scry -- findings list --state confirmed
 grail run scry -- findings show f_0123456789abcdef
 grail run scry -- findings triage f_0123456789abcdef --state confirmed --reason 'ASAN repro'
 grail run scry -- findings repro f_0123456789abcdef --sanitize both
 grail run scry -- findings verify f_0123456789abcdef
+grail run scry -- findings export --format=findings-json --out findings.json
+grail run scry -- findings migrate --from findings.json   # one batch commit
 ```
+
+The JSON file is the inspectable export, not the store: `--db FILE.json` selects the
+legacy JSON store, and a Quire store that does not exist yet imports a sibling
+`findings.json` once on first use. A Quire store keeps its bodies in its own directory,
+so `--artifacts` must be that directory (the default for both is `scry-workflow`).
 
 The **semantic id** is `f_<16 hex>` over the rule id, normalized path, sink function,
 sink callee + argument and the coarse path shape. Line/column, program points,

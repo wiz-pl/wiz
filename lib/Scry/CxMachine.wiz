@@ -1,0 +1,370 @@
+import Int
+import Nat
+import Text
+import Dist.TwoPhaseFinite
+import Dist.Checker
+/-!
+# CxMachine: the settlement-cycle machine for `Dist.Checker`
+
+The settlement cycle as a finite transition system: one clearing account, the payments
+and their status, the days already closed and the sweep's last balance read. The
+operations are the cycle's (`earn`, `readNet`, `settle`, `complete`, `refuse`); the
+forbidden state is the account paying out, or having on its way, more than it ever held.
+
+`cxSpecModel` reads the balance again at the on-its-way read (the specification's
+order); `cxCodeModel` uses the balance the sweep read earlier (the code's order).
+The small alphabet and the initial credit make the reachable set finite, so the proved
+`Dist.Checker` can settle the safe order (`ok`) and print the code order's counterexample
+(`bad path`).
+
+This module is the instantiation the readiness report calls step 3. It does
+not ingest `schedules.json` and does not compare the two machines' states; that is the
+`Correctness.wiz` differential (step 4).
+-/
+
+/-- A payment's state. -/
+inductive CxStatus where
+  | inFlight
+  | done
+  | refused
+
+/-- One payment: an amount and its state. -/
+structure CxPay where
+  amt : Int
+  status : CxStatus
+
+/-- The settlement cycle's state: what the clearing account earned, the payments (and
+whether they are on their way), the days already closed, and the sweep's balance read. -/
+structure CxState where
+  earned : Int
+  pays : List CxPay
+  closed : List Nat
+  /-- the sweep's read of the clearing account's balance -/
+  seen : Option Int
+
+/-- The cycle's operations. -/
+inductive CxOp where
+  | earn (a : Int)
+  | readNet
+  | settle (d : Nat)
+  | complete (i : Nat)
+  | refuse (i : Nat)
+
+/-- `Int.beq` is sound. -/
+def cxIntBeqSound : (a b : Int) → Int.beq a b = .true → a = b
+  | .ofNat m, .ofNat n, h => Eq.congrArg Int.ofNat (Nat.beq_eq m n h)
+  | .negSucc m, .negSucc n, h => Eq.congrArg Int.negSucc (Nat.beq_eq m n h)
+  | .ofNat _, .negSucc _, h => absurd h.1
+  | .negSucc _, .ofNat _, h => absurd h.1
+
+/-- `Int.beq` is reflexive. -/
+def cxIntBeqRefl : (a : Int) → Int.beq a a = .true
+  | .ofNat n => TwoPC.natBeqRefl n
+  | .negSucc n => TwoPC.natBeqRefl n
+
+-- ## Boolean equality on states
+
+/-- Equality of statuses. -/
+def cxStatusEq : CxStatus → CxStatus → Bool
+  | .inFlight, .inFlight => .true
+  | .done, .done => .true
+  | .refused, .refused => .true
+  | _, _ => .false
+
+/-- `cxStatusEq` is sound. -/
+def cxStatusEq_sound : (a b : CxStatus) → cxStatusEq a b = .true → a = b
+  | .inFlight, .inFlight, _ => rfl
+  | .done, .done, _ => rfl
+  | .refused, .refused, _ => rfl
+  | .inFlight, .done, h => absurd h.1
+  | .inFlight, .refused, h => absurd h.1
+  | .done, .inFlight, h => absurd h.1
+  | .done, .refused, h => absurd h.1
+  | .refused, .inFlight, h => absurd h.1
+  | .refused, .done, h => absurd h.1
+
+/-- `cxStatusEq` is reflexive. -/
+def cxStatusEq_refl : (a : CxStatus) → cxStatusEq a a = .true
+  | .inFlight => rfl
+  | .done => rfl
+  | .refused => rfl
+
+/-- `cxStatusEq` is complete. -/
+def cxStatusEq_complete : (a b : CxStatus) → a = b → cxStatusEq a b = .true :=
+  fun (a b : CxStatus) (h : a = b) =>
+    Eq.substProp (fun (z : CxStatus) => cxStatusEq a z = .true) h
+      (cxStatusEq_refl a)
+
+/-- Equality of payments. -/
+def cxPayEq (a b : CxPay) : Bool :=
+  Bool.and (Int.beq a.amt b.amt) (cxStatusEq a.status b.status)
+
+/-- Equality of payments from equal fields. -/
+def cxPay_mk_congr (a a' : Int) (s s' : CxStatus) (ha : a = a') (hs : s = s') :
+    CxPay.mk a s = CxPay.mk a' s' :=
+  Eq.trans (Eq.congrArg (fun (z : Int) => CxPay.mk z s) ha)
+    (Eq.congrArg (fun (z : CxStatus) => CxPay.mk a' z) hs)
+
+/-- `cxPayEq` is sound. -/
+def cxPayEq_sound (a b : CxPay) (h : cxPayEq a b = .true) : a = b :=
+  cxPay_mk_congr a.amt b.amt a.status b.status
+    (cxIntBeqSound a.amt b.amt
+      (Bool.and_true_left (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
+    (cxStatusEq_sound a.status b.status
+      (Bool.and_true_right (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
+
+/-- `cxPayEq` is reflexive. -/
+def cxPayEq_refl (a : CxPay) : cxPayEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Int.beq a.amt a.amt) (cxStatusEq a.status a.status))
+    (And.intro (cxIntBeqRefl a.amt) (cxStatusEq_refl a.status))
+
+/-- `cxPayEq` is complete. -/
+def cxPayEq_complete (a b : CxPay) (h : a = b) : cxPayEq a b = .true :=
+  Eq.substProp (fun (z : CxPay) => cxPayEq a z = .true) h (cxPayEq_refl a)
+
+/-- Equality of optional integers. -/
+def cxOptIntEq : Option Int → Option Int → Bool
+  | .none, .none => .true
+  | .some a, .some b => Int.beq a b
+  | _, _ => .false
+
+/-- `cxOptIntEq` is sound. -/
+def cxOptIntEq_sound : (a b : Option Int) → cxOptIntEq a b = .true → a = b
+  | .none, .none, _ => rfl
+  | .some a, .some b, h => Eq.congrArg (fun (z : Int) => Option.some z) (cxIntBeqSound a b h)
+  | .none, .some _, h => absurd h.1
+  | .some _, .none, h => absurd h.1
+
+/-- `cxOptIntEq` is reflexive. -/
+def cxOptIntEq_refl : (a : Option Int) → cxOptIntEq a a = .true
+  | .none => rfl
+  | .some a => cxIntBeqRefl a
+
+/-- `cxOptIntEq` is complete. -/
+def cxOptIntEq_complete : (a b : Option Int) → a = b → cxOptIntEq a b = .true :=
+  fun (a b : Option Int) (h : a = b) =>
+    Eq.substProp (fun (z : Option Int) => cxOptIntEq a z = .true) h
+      (cxOptIntEq_refl a)
+
+/-- Equality of states. -/
+def cxStateEq (a b : CxState) : Bool :=
+  Bool.and (Int.beq a.earned b.earned)
+    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (List.eqBy Nat.beq a.closed b.closed)
+        (cxOptIntEq a.seen b.seen)))
+
+/-- Equality of states from equal fields. -/
+def cxState_mk_congr (earned earned' : Int) (pays pays' : List CxPay)
+    (closed closed' : List Nat) (seen seen' : Option Int)
+    (he : earned = earned') (hp : pays = pays') (hc : closed = closed') (hs : seen = seen') :
+    CxState.mk earned pays closed seen = CxState.mk earned' pays' closed' seen' :=
+  Eq.trans (Eq.congrArg (fun (z : Int) => CxState.mk z pays closed seen) he)
+    (Eq.trans (Eq.congrArg (fun (z : List CxPay) => CxState.mk earned' z closed seen) hp)
+      (Eq.trans (Eq.congrArg (fun (z : List Nat) => CxState.mk earned' pays' z seen) hc)
+        (Eq.congrArg (fun (z : Option Int) => CxState.mk earned' pays' closed' z) hs)))
+
+/-- `cxStateEq` is sound. -/
+def cxStateEq_sound (a b : CxState) (h : cxStateEq a b = .true) : a = b :=
+  let h1 := Bool.and_true_left (Int.beq a.earned b.earned)
+    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
+  let h2 := Bool.and_true_right (Int.beq a.earned b.earned)
+    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
+  let h2a := Bool.and_true_left (List.eqBy cxPayEq a.pays b.pays)
+    (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
+  let h2b := Bool.and_true_right (List.eqBy cxPayEq a.pays b.pays)
+    (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
+  let h3a := Bool.and_true_left (List.eqBy Nat.beq a.closed b.closed)
+    (cxOptIntEq a.seen b.seen) h2b;
+  let h3b := Bool.and_true_right (List.eqBy Nat.beq a.closed b.closed)
+    (cxOptIntEq a.seen b.seen) h2b;
+  cxState_mk_congr a.earned b.earned a.pays b.pays a.closed b.closed a.seen b.seen
+    (cxIntBeqSound a.earned b.earned h1)
+    (List.eqBy_sound cxPayEq cxPayEq_sound a.pays b.pays h2a)
+    (List.eqBy_sound Nat.beq Nat.beq_eq a.closed b.closed h3a)
+    (cxOptIntEq_sound a.seen b.seen h3b)
+
+/-- `cxStateEq` is reflexive. -/
+def cxStateEq_refl (a : CxState) : cxStateEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Int.beq a.earned a.earned)
+      (Bool.and (List.eqBy cxPayEq a.pays a.pays)
+        (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen))))
+    (And.intro (cxIntBeqRefl a.earned)
+      (Iff.mpr (Bool.and_eq_true (List.eqBy cxPayEq a.pays a.pays)
+          (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen)))
+        (And.intro (List.eqBy_refl cxPayEq cxPayEq_refl a.pays)
+          (Iff.mpr (Bool.and_eq_true (List.eqBy Nat.beq a.closed a.closed)
+              (cxOptIntEq a.seen a.seen))
+            (And.intro
+              (List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
+              (cxOptIntEq_refl a.seen))))))
+
+/-- `cxStateEq` is complete. -/
+def cxStateEq_complete (a b : CxState) (h : a = b) : cxStateEq a b = .true :=
+  Eq.substProp (fun (z : CxState) => cxStateEq a z = .true) h
+    (cxStateEq_refl a)
+
+-- ## Reading states
+
+/-- `a ≤ b` on integers, decided. -/
+def cxIntNonNeg (a : Int) : Bool :=
+  match a with
+  | .ofNat _ => .true
+  | .negSucc _ => .false
+
+/-- `a ≤ b` on integers. -/
+def cxLe (a b : Int) : Bool := cxIntNonNeg (b - a)
+
+/-- `a < b` on integers. -/
+def cxLt (a b : Int) : Bool := cxLe (a + 1) b
+
+/-- Sum a function over a payment list. -/
+def cxSum (f : CxPay → Int) : List CxPay → Int
+  | .nil => 0
+  | .cons p ps => f p + cxSum f ps
+
+/-- What has been paid out (completed payments). -/
+def cxPaidOut (s : CxState) : Int :=
+  cxSum (fun (p : CxPay) => if cxStatusEq p.status .done then p.amt else 0) s.pays
+
+/-- What is on its way (in flight). -/
+def cxInFlight (s : CxState) : Int :=
+  cxSum (fun (p : CxPay) => if cxStatusEq p.status .inFlight then p.amt else 0) s.pays
+
+/-- How many payments are on their way. -/
+def cxInFlightCount (s : CxState) : Int :=
+  cxSum (fun (p : CxPay) => if cxStatusEq p.status .inFlight then 1 else 0) s.pays
+
+/-- The clearing account's posted balance. -/
+def cxPosted (s : CxState) : Int := s.earned - cxPaidOut s
+
+/-- The forbidden state: the account pays out, or has on its way, more than it ever held. -/
+def cxBad (s : CxState) : Bool := cxLt (cxPosted s - cxInFlight s) 0
+
+/-- Membership of a day in the closed list. -/
+def cxMemNat (n : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons x xs => if Nat.beq n x then .true else cxMemNat n xs
+
+/-- No day is closed twice. -/
+def cxNodup : List Nat → Bool
+  | .nil => .true
+  | .cons x xs => if cxMemNat x xs then .false else cxNodup xs
+
+/-- Every payment is positive. -/
+def cxAllPos : List CxPay → Bool
+  | .nil => .true
+  | .cons p ps => if cxLt 0 p.amt then cxAllPos ps else .false
+
+/-- The payment at `i`, if any. -/
+def cxPayAt : List CxPay → Nat → Option CxPay
+  | .nil, _ => .none
+  | .cons p ps, .zero => .some p
+  | .cons p ps, .succ k => cxPayAt ps k
+
+/-- Set the status at `i`; out of range is unchanged. -/
+def cxSetStatus : Nat → CxStatus → List CxPay → List CxPay
+  | _, _, .nil => .nil
+  | .zero, st, .cons p ps => .cons { p with status := st } ps
+  | .succ k, st, .cons p ps => .cons p (cxSetStatus k st ps)
+
+-- ## The transition relation
+
+/-- One step of the settlement cycle. `atomic = true` re-reads the balance at the
+on-its-way read (the specification's order); `atomic = false` uses the balance the sweep
+read earlier (the code's order). -/
+def cxStep (atomic : Bool) (s : CxState) : CxOp → Option CxState
+  | .earn a => .some { s with earned := s.earned + a }
+  | .readNet => .some { s with seen := .some (cxPosted s) }
+  | .settle d =>
+    let net := if atomic then .some (cxPosted s) else s.seen;
+    match net with
+    | .none => .none
+    | .some n =>
+      if cxMemNat d s.closed then .none
+      else if Bool.or (cxLe n 0) (Bool.not (Int.beq (cxInFlightCount s) 0)) then
+        .some { s with closed := List.append s.closed (List.cons d .nil), seen := .none }
+      else
+        .some { s with
+                pays := List.append s.pays (List.cons (CxPay.mk n .inFlight) .nil),
+                closed := List.append s.closed (List.cons d .nil),
+                seen := .none }
+  | .complete i =>
+    match cxPayAt s.pays i with
+    | .some p =>
+      if cxStatusEq p.status .inFlight then
+        .some { s with pays := cxSetStatus i .done s.pays }
+      else .none
+    | .none => .none
+  | .refuse i =>
+    match cxPayAt s.pays i with
+    | .some p =>
+      if cxStatusEq p.status .inFlight then
+        .some { s with pays := cxSetStatus i .refused s.pays }
+      else .none
+    | .none => .none
+
+/-- The successors of a state under an operation alphabet (only enabled operations). -/
+def cxSucc (step : CxState → CxOp → Option CxState)
+    (alphabet : List CxOp) (s : CxState) : List CxState :=
+  List.foldr (fun (o : CxOp) (acc : List CxState) =>
+    match step s o with
+    | .some s' => List.cons s' acc
+    | .none => acc) (.nil : List CxState) alphabet
+
+-- ## The finite instance
+
+/-- The initial state: one unit earned, no payments, no closed days, no balance read. -/
+def cxInit : CxState := CxState.mk 1 (.nil : List CxPay) (.nil : List Nat) .none
+
+/-- The finite alphabet: the two days, the completion/refusal of the first payment, and
+the balance read. `earn` is omitted so the reachable set is finite; the initial credit
+is the amount the code-order counterexample pays twice. -/
+def cxSmallAlphabet : List CxOp :=
+  [ .readNet, .settle 0, .settle 1, .complete 0, .refuse 0 ]
+
+/-- The specification's order: re-read the balance at the on-its-way read. -/
+def cxSpecModel : Checker.Model CxState :=
+  Checker.Model.mk (List.cons cxInit .nil)
+    (cxSucc (cxStep .true) cxSmallAlphabet)
+    (fun (s : CxState) => Bool.not (cxBad s))
+    cxStateEq cxStateEq_sound cxStateEq_complete
+
+/-- The code's order: `settle` uses the sweep's earlier balance read. -/
+def cxCodeModel : Checker.Model CxState :=
+  Checker.Model.mk (List.cons cxInit .nil)
+    (cxSucc (cxStep .false) cxSmallAlphabet)
+    (fun (s : CxState) => Bool.not (cxBad s))
+    cxStateEq cxStateEq_sound cxStateEq_complete
+
+/-- The safe order's report. -/
+def cxSpecCheck : Checker.Report CxState := Checker.Model.check cxSpecModel 1000
+
+/-- The code order's report. -/
+def cxCodeCheck : Checker.Report CxState := Checker.Model.check cxCodeModel 100
+
+/-- The safe order's check is the kernel-evaluated `ok` (114 states), so
+`Checker.Model.check_ok_spec` applies. -/
+def cxSpecCheck_ok : cxSpecCheck = Checker.Report.ok 114 := rfl
+
+/-- The safe order satisfies the forbidden-state predicate nowhere on its reachable set. -/
+def cxSpecSafe (s : CxState) (h : Checker.Model.Reachable cxSpecModel s) :
+    cxBad s = .false :=
+  Iff.mp (Bool.not_eq_true (cxBad s))
+    (Checker.Model.check_ok_spec cxSpecModel 1000 114 cxSpecCheck_ok s h)
+
+-- ## Rendering
+
+/-- An integer as text. -/
+def cxShowInt (a : Int) : String :=
+  match a with
+  | .ofNat n => Nat.repr n
+  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
+
+/-- A state as the settlement summary the path prints. -/
+def cxShowState (s : CxState) : String :=
+  "earned=" ++ cxShowInt s.earned
+    ++ " paid=" ++ cxShowInt (cxPaidOut s)
+    ++ " inFlight=" ++ cxShowInt (cxInFlight s)
+    ++ " posted=" ++ cxShowInt (cxPosted s)

@@ -40,6 +40,18 @@ bench/.build/
 
 .scratch-*.log
 
+# Agent-lane transients (worktree cleanup 2026-11-29): per-worktree logs, probe
+# scripts, one-off measure scripts, scratch trees and benchmark/build dirs left
+# at the repository root.  All root-anchored on purpose: `webgpu/build/` is
+# tracked, so an unanchored `build/` would hide it.
+/.*.log
+/.scratch-*
+/.measure-*
+/scratch/
+/build/
+/.bench/
+/src-node_modules/
+
 # Ad-hoc run and build output at the repository root (repo audit 2026-11-22, F38):
 # Slurm job logs, redirects and compiler output written by a local experiment.
 /slurm-*.out

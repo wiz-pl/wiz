@@ -1,0 +1,7 @@
+analysis widget: kind/mimeType match: ok
+analysis widget: title/summary match: ok
+analysis widget: the regenerated html matches the fixture: ok
+analysis widget: widgets match: ok
+analysis widget: the scry extension matches: ok
+analysis widget: the claim button is semantic: ok
+analysis widget: all checks passed

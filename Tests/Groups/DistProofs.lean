@@ -47,7 +47,7 @@ def distProofsGroup : Group where
             "'Bridge.SpecModel.safety' does not depend on any axioms"
           ] },
     { name := "P1: the fair advance chooses a leader", run := fun _ =>
-        okLibs ("import Dist.Leader\n" ++
+        okLibs ("import Deriving\nimport Dist.Leader\n" ++
           "#eval Elect2.leaderB (Elect2.advance Elect2.init)\n" ++
           "#eval Elect2.leaderB Elect2.init\n")
           [".true", ".false"] },
@@ -66,7 +66,7 @@ def distProofsGroup : Group where
             "'TwoPC.Small.twoPC2_checked' does not depend on any axioms"
           ] },
     { name := "positive: the N=2 instance is ok, and the finite safety theorem applies", run := fun _ =>
-        okLibs ("import Dist.TwoPhaseFinite\n" ++
+        okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
           "#eval Checker.Report.show TwoPC.Small.show2 TwoPC.Small.check2\n" ++
           "#print axioms TwoPC.Small.check2_ok\n" ++
           "#print axioms TwoPC.Small.twoPC2_checked\n")
@@ -76,7 +76,7 @@ def distProofsGroup : Group where
             "'TwoPC.Small.twoPC2_checked' does not depend on any axioms"
           ] },
     { name := "counterexample: a participant commits before the coordinator, with a concrete path", run := fun _ =>
-        okLibs ("import Dist.TwoPhaseFinite\n" ++
+        okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
           "#eval Checker.Report.show TwoPC.Small.show2 TwoPC.Small.brokenCheck\n" ++
           "#print axioms TwoPC.Small.broken_violation\n")
           [
@@ -84,7 +84,7 @@ def distProofsGroup : Group where
             "'TwoPC.Small.broken_violation' does not depend on any axioms"
           ] },
     { name := "bounded traces: `safetyDuring` is axiom-free, and a bounded search is unknown", run := fun _ =>
-        okLibs ("import Dist.TwoPhaseFinite\n" ++
+        okLibs ("import Deriving\nimport Dist.TwoPhaseFinite\n" ++
           "#print axioms TwoPC.safetyDuring\n" ++
           "#eval Checker.Report.show TwoPC.Small.show2 (TwoPC.Small.model2.check 1)\n")
           [
@@ -98,7 +98,110 @@ def distProofsGroup : Group where
           [
             "'Checker.Model.check_ok_spec' does not depend on any axioms",
             "'Checker.Model.check_bad_spec' does not depend on any axioms"
-          ] }
+          ] },
+    { name := "the list equality completeness lemma is axiom-free", run := fun _ =>
+        okLibs ("import Dist.TwoPhaseFinite\n" ++
+          "#print axioms List.eqBy_complete\n")
+          [
+            "'List.eqBy_complete' does not depend on any axioms"
+          ] },
+    { name := "settlement machine: the safe order is ok and the code order prints a bad path", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxMachine\n" ++
+          "def showInt (a : Int) : String := match a with | .ofNat n => Nat.repr n | .negSucc n => String.append \"-\" (Nat.repr (Nat.succ n))\n" ++
+          "def showS (s : CxState) : String := \"earned=\" ++ showInt s.earned ++ \" pays=\" ++ Nat.repr (List.length s.pays) ++ \" closed=\" ++ Nat.repr (List.length s.closed)\n" ++
+          "#print axioms cxStateEq_sound\n" ++
+          "#print axioms cxStateEq_complete\n" ++
+          "#print axioms cxSpecSafe\n" ++
+          "#eval Checker.Report.show showS cxSpecCheck\n" ++
+          "#print axioms Checker.Model.check_ok_spec\n")
+          [
+            "'cxStateEq_sound' does not depend on any axioms",
+            "'cxStateEq_complete' does not depend on any axioms",
+            "'cxSpecSafe' does not depend on any axioms",
+            "\"ok: 114 visited states\"",
+            "'Checker.Model.check_ok_spec' does not depend on any axioms"
+          ] },
+    { name := "settlement machine: the code order reaches the forbidden state with a concrete path", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxMachine\n" ++
+          "def showInt (a : Int) : String := match a with | .ofNat n => Nat.repr n | .negSucc n => String.append \"-\" (Nat.repr (Nat.succ n))\n" ++
+          "def showS (s : CxState) : String := \"earned=\" ++ showInt s.earned ++ \" pays=\" ++ Nat.repr (List.length s.pays) ++ \" closed=\" ++ Nat.repr (List.length s.closed)\n" ++
+          "#eval Checker.Report.show showS cxCodeCheck\n" ++
+          "#print axioms Checker.Model.check_bad_spec\n")
+          [
+            "\"bad: earned=1 pays=2 closed=2 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=1 closed=1 -> earned=1 pays=0 closed=0 -> earned=1 pays=0 closed=0\"",
+            "'Checker.Model.check_bad_spec' does not depend on any axioms"
+          ] },
+    { name := "settlement schedule: ingest, transcription and the bounded differential", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++
+          "def scheduleText : String := \"{\\\"schedules\\\":[{\\\"name\\\":\\\"synthetic-settlement\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},\\n{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":\\\"cycle.on-its-way-read\\\",\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},\\n{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}\\n]}]}\"\n" ++
+          "def sched := cxIngestSettlement scheduleText\n" ++
+          "def schedName : String := match sched with | .some s => s.name | .none => \"\"\n" ++
+          "def schedEvents : Nat := match sched with | .some s => List.length s.events | .none => 0\n" ++
+          "def transOk (s : CxSchedule) : Bool := match cxCheckSchedule (cxStep .true) s with | .none => .true | .some _ => .false\n" ++
+          "def transcription : Bool := match sched with | .some s => transOk s | .none => .false\n" ++
+          "def specOk : Bool := match sched with | .some s => (match cxSpecTraceCheck s with | .ok 7 => .true | _ => .false) | .none => .false\n" ++
+          "def codeBad : Bool := match sched with | .some s => (match cxCodeTraceCheck s with | .bad _ => .true | _ => .false) | .none => .false\n" ++
+          "def diverges : Bool := match sched with | .some s => cxDivergence (cxSpecTraceCheck s) (cxCodeTraceCheck s) | .none => .false\n" ++
+          "def jsonOk : Bool := match sched with | .some s => String.contains (cxDifferentialJson s (cxCheckSchedule (cxStep .true) s) (cxSpecTraceCheck s) (cxCodeTraceCheck s)) \"scry-correctness/1\" | .none => .false\n" ++
+          "def invSpecVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .true) (cxScheduleOps s) cxSettlementInv\n" ++
+          "def invCodeVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .false) (cxScheduleOps s) cxSettlementInv\n" ++
+          "def weakSpecVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .true) (cxScheduleOps s) cxWeakInv\n" ++
+          "def weakCodeVerdict (s : CxSchedule) : String := cxInvVerdict (cxStep .false) (cxScheduleOps s) cxWeakInv\n" ++
+          "def invSpec : Bool := match sched with | .some s => String.eq (invSpecVerdict s) \"ok\" | .none => .false\n" ++
+          "def invCode : Bool := match sched with | .some s => String.eq (invCodeVerdict s) \"forbidden state\" | .none => .false\n" ++
+          "def weakSpec : Bool := match sched with | .some s => String.eq (weakSpecVerdict s) \"ok\" | .none => .false\n" ++
+          "def weakCode : Bool := match sched with | .some s => String.eq (weakCodeVerdict s) \"forbidden state\" | .none => .false\n" ++
+          "#eval String.eq schedName \"synthetic-settlement\"\n" ++
+          "#eval Nat.beq schedEvents 4\n" ++
+          "#eval transcription\n" ++
+          "#eval specOk\n" ++
+          "#eval codeBad\n" ++
+          "#eval diverges\n" ++
+          "#eval jsonOk\n" ++
+          "#eval invSpec\n" ++
+          "#eval invCode\n" ++
+          "#eval weakSpec\n" ++
+          "#eval weakCode\n")
+          [
+            ".true", ".true", ".true", ".true", ".true", ".true", ".true",
+            ".true", ".true", ".true", ".true"
+          ] },
+    { name := "reservation schedule: ingest, transcription and the bounded differential", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++
+          "def reservationText : String := \"{\\\"name\\\":\\\"synthetic-reservation\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":0},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":6,\\\"used\\\":6,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"idle\\\"}]}},\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":1},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":6,\\\"used\\\":6,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:6\\\"}]}},\\n{\\\"actor\\\":\\\"completion\\\",\\\"steps\\\":[{\\\"op\\\":\\\"land\\\",\\\"index\\\":0}],\\\"point\\\":\\\"reservation.gate\\\",\\\"state\\\":{\\\"posted\\\":6,\\\"incoming\\\":0,\\\"used\\\":6,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:6\\\"}]}},\\n{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":1},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":6,\\\"incoming\\\":0,\\\"used\\\":6,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"done\\\"}]}}\\n]}\"\n" ++
+          "def rSched := hcIngestReservation reservationText\n" ++
+          "def rName : String := match rSched with | .some s => s.name | .none => \"\"\n" ++
+          "def rEvents : Nat := match rSched with | .some s => List.length s.events | .none => 0\n" ++
+          "def rTrans (s : HcSchedule) : Bool := match hcCheckSchedule (hcStep .holdsFirst 10 (fun _ => 6)) s with | .none => .true | .some _ => .false\n" ++
+          "def rTranscription : Bool := match rSched with | .some s => rTrans s | .none => .false\n" ++
+          "def rSpec (s : HcSchedule) : Bool := match hcSpecTraceCheckAt 10 (fun _ => 6) s with | .ok 10 => .true | _ => .false\n" ++
+          "def rSpecOk : Bool := match rSched with | .some s => rSpec s | .none => .false\n" ++
+          "def rCode (s : HcSchedule) : Bool := match hcCodeTraceCheckAt 10 (fun _ => 6) s with | .bad _ => .true | _ => .false\n" ++
+          "def rCodeBad : Bool := match rSched with | .some s => rCode s | .none => .false\n" ++
+          "def rDiv (s : HcSchedule) : Bool := hcDivergence (hcSpecTraceCheckAt 10 (fun _ => 6) s) (hcCodeTraceCheckAt 10 (fun _ => 6) s)\n" ++
+          "def rDiverges : Bool := match rSched with | .some s => rDiv s | .none => .false\n" ++
+          "def rInvSpec (s : HcSchedule) : Bool := String.eq (hcInvVerdictAt 10 (hcStep .holdsFirst 10 (fun _ => 6)) (hcScheduleOps s)) \"ok\"\n" ++
+          "def rInvSpecOk : Bool := match rSched with | .some s => rInvSpec s | .none => .false\n" ++
+          "def rInvCode (s : HcSchedule) : Bool := String.eq (hcInvVerdictAt 10 (hcStep .postedFirst 10 (fun _ => 6)) (hcScheduleOps s)) \"forbidden state\"\n" ++
+          "def rInvCodeBad : Bool := match rSched with | .some s => rInvCode s | .none => .false\n" ++
+          "def rJson (s : HcSchedule) : Bool := String.contains (hcDifferentialJson s (hcCheckSchedule (hcStep .holdsFirst 10 (fun _ => 6)) s) (hcSpecTraceCheckAt 10 (fun _ => 6) s) (hcCodeTraceCheckAt 10 (fun _ => 6) s)) \"scry-correctness/1\"\n" ++
+          "def rJsonOk : Bool := match rSched with | .some s => rJson s | .none => .false\n" ++
+          "#eval String.eq rName \"synthetic-reservation\"\n" ++
+          "#eval Nat.beq rEvents 4\n" ++
+          "#eval rTranscription\n" ++
+          "#eval rSpecOk\n" ++
+          "#eval rCodeBad\n" ++
+          "#eval rDiverges\n" ++
+          "#eval rInvSpecOk\n" ++
+          "#eval rInvCodeBad\n" ++
+          "#eval rJsonOk\n")
+          [
+            ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true"
+          ] },
+    { name := "corpus-wide: every case in a schedule file is ingested and its event states checked", run := fun _ =>
+        okLibs ("import Deriving\nimport Scry.CxCorrectness\n" ++
+          "def suiteText : String := \"{\\\"schedules\\\":[{\\\"name\\\":\\\"synthetic-settlement\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":\\\"cycle.on-its-way-read\\\",\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}]},{\\\"name\\\":\\\"synthetic-settlement-b\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}]}],\\\"holdingCap\\\":[{\\\"name\\\":\\\"synthetic-reservation\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":0},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":60000,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"idle\\\"}]}},{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":1},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":60000,\\\"used\\\":60000,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:60000\\\"}]}},{\\\"actor\\\":\\\"completion\\\",\\\"steps\\\":[{\\\"op\\\":\\\"land\\\",\\\"index\\\":0}],\\\"point\\\":\\\"reservation.gate\\\",\\\"state\\\":{\\\"posted\\\":60000,\\\"incoming\\\":0,\\\"used\\\":60000,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:60000\\\"}]}},{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":1},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":60000,\\\"incoming\\\":0,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"done\\\"}]}}]},{\\\"name\\\":\\\"synthetic-reservation-b\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":0,\\\"used\\\":0,\\\"lock\\\":0,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"gotFirst:0\\\"}]}},{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":0},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":60000,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"}]}},{\\\"actor\\\":\\\"completion\\\",\\\"steps\\\":[{\\\"op\\\":\\\"land\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":60000,\\\"incoming\\\":0,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"}]}}]}]}\"\ndef allBadText : String := \"{\\\"schedules\\\":[{\\\"name\\\":\\\"synthetic-settlement\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":\\\"cycle.on-its-way-read\\\",\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}]}],\\\"holdingCap\\\":[{\\\"name\\\":\\\"synthetic-reservation\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":0},{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":0},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":60000,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"idle\\\"}]}},{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"enter\\\",\\\"index\\\":1},{\\\"op\\\":\\\"readFirst\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":0,\\\"incoming\\\":60000,\\\"used\\\":60000,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"onItsWay\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:60000\\\"}]}},{\\\"actor\\\":\\\"completion\\\",\\\"steps\\\":[{\\\"op\\\":\\\"land\\\",\\\"index\\\":0}],\\\"point\\\":\\\"reservation.gate\\\",\\\"state\\\":{\\\"posted\\\":60000,\\\"incoming\\\":0,\\\"used\\\":60000,\\\"lock\\\":1,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"gotFirst:60000\\\"}]}},{\\\"actor\\\":\\\"authorize\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readSecond\\\",\\\"index\\\":1},{\\\"op\\\":\\\"admit\\\",\\\"index\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"posted\\\":60000,\\\"incoming\\\":0,\\\"used\\\":60000,\\\"lock\\\":null,\\\"phases\\\":[{\\\"index\\\":0,\\\"phase\\\":\\\"done\\\"},{\\\"index\\\":1,\\\"phase\\\":\\\"done\\\"}]}}]}]}\"\ndef negText : String := \"{\\\"name\\\":\\\"synthetic-settlement\\\",\\\"model\\\":\\\"synthetic\\\",\\\"events\\\":[{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"earn\\\",\\\"amount\\\":1},{\\\"op\\\":\\\"readNet\\\"},{\\\"op\\\":\\\"settle\\\",\\\"day\\\":0}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":2,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":null}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"readNet\\\"}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":0,\\\"inFlight\\\":1,\\\"posted\\\":1,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"inFlight\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"rail\\\",\\\"steps\\\":[{\\\"op\\\":\\\"complete\\\",\\\"index\\\":0}],\\\"point\\\":\\\"cycle.on-its-way-read\\\",\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0],\\\"seen\\\":1}},{\\\"actor\\\":\\\"cycle\\\",\\\"steps\\\":[{\\\"op\\\":\\\"settle\\\",\\\"day\\\":1}],\\\"point\\\":null,\\\"state\\\":{\\\"earned\\\":1,\\\"paid\\\":1,\\\"inFlight\\\":0,\\\"posted\\\":0,\\\"payments\\\":[{\\\"amount\\\":1,\\\"status\\\":\\\"done\\\"}],\\\"closed\\\":[0,1],\\\"seen\\\":null}}]}\"\ndef cases := cxIngestCases suiteText\ndef nCases : Nat := match cases with | .some cs => List.length cs | .none => 0\ndef caseNames : String := match cases with | .some cs => String.intercalate \",\" (List.map cxCaseName cs) | .none => \"\"\ndef namesOk : Bool := String.eq caseNames \"synthetic-settlement,synthetic-settlement-b,synthetic-reservation,synthetic-reservation-b\"\ndef transOk : Bool := match cases with | .some cs => List.all (fun (c : CxCase) => match cxCaseTranscription c with | .none => .true | .some _ => .false) cs | .none => .false\ndef divCount : Nat := match cases with | .some cs => List.length (List.filter (fun (c : CxCase) => (cxCaseReport c .true).diverges) cs) | .none => 0\ndef batchStatus : Nat := match cases with | .some cs => cxBatchStatus (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c .true) cs)) | .none => 9\ndef jsonAll : Bool := match cases with | .some cs => List.all (fun (c : CxCase) => String.contains (cxCaseReport c .true).text \"scry-correctness/1\") cs | .none => .false\ndef allBad := cxIngestCases allBadText\ndef allBadStatus : Nat := match allBad with | .some cs => cxBatchStatus (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c .true) cs)) | .none => 9\ndef negSchedule := cxIngestSettlement negText\ndef negMsg : String := match negSchedule with | .some s => (match cxCheckSchedule (cxStep .true) s with | .some m => m | .none => \"\") | .none => \"\"\ndef negOk : Bool := String.contains negMsg \"cycle\"\n#eval Nat.beq nCases 4\n#eval namesOk\n#eval transOk\n#eval Nat.beq divCount 2\n#eval Nat.beq batchStatus 1\n#eval jsonAll\n#eval Nat.beq allBadStatus 0\n#eval negOk\n")
+          [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true"] }
   ]
 
 builtin_initialize registerGroup distProofsGroup

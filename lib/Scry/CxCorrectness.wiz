@@ -1,0 +1,1233 @@
+import Sys
+import Json
+import Int
+import Nat
+import Text
+import Scry.CxMachine
+import Dist.TwoPhaseFinite
+import Dist.Checker
+/-!
+# Scry.CxCorrectness: the settlement schedule ingest and the spec/code differential
+
+A schedule file carries a named schedule, its model, and events with the operations
+each event commits and the state the model says follows. This module
+reads the settlement schedule's events into `CxOp` observations, checks the observed
+states against the `cxStep` transcription, and runs the proved `Dist.Checker` over the
+observed operation list — once with the specification's order (`cxStep true`) and once
+with the code's order (`cxStep false`) — so a divergence is a concrete `bad path` on the
+code side and `ok` on the spec side.
+
+The check is bounded to the exported schedule: the trace model's `next` consumes exactly
+the schedule's operations, not the alphabet closure. A schedule the transcription cannot
+represent is rejected with its first mismatching event, not silently dropped.
+-/
+
+/-- The observation the corpus records after one event. -/
+structure CxObs where
+  earned : Int
+  paid : Int
+  inFlight : Int
+  posted : Int
+  payments : List CxPay
+  closed : List Nat
+  seen : Option Int
+
+/-- One event of the exported schedule. -/
+structure CxEvent where
+  actor : String
+  steps : List CxOp
+  point : Option String
+  state : Option CxObs
+
+/-- One named schedule. -/
+structure CxSchedule where
+  name : String
+  model : String
+  events : List CxEvent
+
+/-- The initial state of the exported schedule (the spec's `State.init`). -/
+def cxZeroInit : CxState := CxState.mk 0 (.nil : List CxPay) (.nil : List Nat) .none
+
+-- ## Parsing `schedules.json`
+
+def cxJsonInt (j : Json) : Int :=
+  match j with
+  | .int .false n => Int.ofNat n
+  | .int .true n => Int.negOfNat n
+  | _ => 0
+
+def cxJsonIntD (j : Json) (k : String) : Int := cxJsonInt (match Json.get j k with | .some x => x | .none => Json.mkNull)
+
+def cxParseStatus (s : String) : CxStatus :=
+  match s with
+  | "done" => .done
+  | "refused" => .refused
+  | _ => .inFlight
+
+def cxParsePay (j : Json) : CxPay :=
+  CxPay.mk (cxJsonIntD j "amount")
+    (cxParseStatus (Json.getStr j "status"))
+
+def cxParseOptInt (j : Json) : Option Int :=
+  match Json.get j "seen" with
+  | .some (.int .false n) => .some (Int.ofNat n)
+  | .some (.int .true n) => .some (Int.negOfNat n)
+  | _ => .none
+
+def cxParseObs (j : Json) : CxObs :=
+  CxObs.mk (cxJsonIntD j "earned") (cxJsonIntD j "paid")
+    (cxJsonIntD j "inFlight") (cxJsonIntD j "posted")
+    (List.map cxParsePay (Json.getList j "payments"))
+    (List.map (fun (x : Json) => match x with
+      | .int .false n => n
+      | _ => 0) (Json.getList j "closed"))
+    (cxParseOptInt j)
+
+def cxParseOp (j : Json) : Option CxOp :=
+  match Json.getStr j "op" with
+  | "earn" => .some (.earn (cxJsonIntD j "amount"))
+  | "readNet" => .some .readNet
+  | "settle" => .some (.settle (Json.getNat j "day"))
+  | "complete" => .some (.complete (Json.getNat j "index"))
+  | "refuse" => .some (.refuse (Json.getNat j "index"))
+  | _ => .none
+
+def cxFilterMap {A B : Type} (f : A → Option B) : List A → List B
+  | .nil => .nil
+  | .cons x xs =>
+    match f x with
+    | .some y => List.cons y (cxFilterMap f xs)
+    | .none => cxFilterMap f xs
+
+def cxConcatMap {A B : Type} (f : A → List B) : List A → List B
+  | .nil => .nil
+  | .cons x xs => List.append (f x) (cxConcatMap f xs)
+
+def cxParseEvent (j : Json) : CxEvent :=
+  CxEvent.mk (Json.getStr j "actor")
+    (cxFilterMap cxParseOp (Json.getList j "steps"))
+    (match Json.get j "point" with
+     | .some (.str p) => .some p
+     | _ => .none)
+    (match Json.get j "state" with
+     | .some s => .some (cxParseObs s)
+     | .none => .none)
+
+def cxParseSchedule (j : Json) : Option CxSchedule :=
+  match Json.getStr j "name" with
+  | "" => .none
+  | name => .some (CxSchedule.mk name (Json.getStr j "model")
+      (List.map cxParseEvent (Json.getList j "events")))
+
+/-- Parse a list of settlement schedules; fail if any element is not one, so a malformed
+case is an error rather than a silently missing row. -/
+def cxParseScheduleList : List Json → Option (List CxSchedule)
+  | .nil => .some .nil
+  | .cons j js =>
+    match cxParseSchedule j with
+    | .none => .none
+    | .some s => match cxParseScheduleList js with
+      | .none => .none
+      | .some ss => .some (List.cons s ss)
+
+/-- Read every settlement schedule from a file: the `schedules` array when the file has
+one, a bare schedule object otherwise, or a top-level array. -/
+def cxIngestSettlements (text : String) : Option (List CxSchedule) :=
+  match Json.parse text with
+  | .error _ => .none
+  | .ok j =>
+    match j with
+    | .arr xs => cxParseScheduleList (Jsons.toList xs)
+    | _ =>
+      match Json.getList j "schedules" with
+      | .cons _ _ => cxParseScheduleList (Json.getList j "schedules")
+      | .nil =>
+        match cxParseSchedule j with
+        | .some s => .some (List.cons s .nil)
+        | .none => .none
+
+/-- Read the first settlement schedule (the single-case entry point). -/
+def cxIngestSettlement (text : String) : Option CxSchedule :=
+  match cxIngestSettlements text with
+  | .none => .none
+  | .some ss => match ss with
+    | .nil => .none
+    | .cons first _ => .some first
+
+/-- The operations of every event, in order. -/
+def cxScheduleOps (s : CxSchedule) : List CxOp :=
+  cxConcatMap (fun (e : CxEvent) => e.steps) s.events
+
+/-- The named pause points, in order. -/
+def cxSchedulePoints (s : CxSchedule) : List String :=
+  cxFilterMap (fun (e : CxEvent) => e.point) s.events
+
+-- ## Observations and the event-state check
+
+def cxObsOfState (s : CxState) : CxObs :=
+  CxObs.mk s.earned (cxPaidOut s) (cxInFlight s) (cxPosted s) s.pays s.closed s.seen
+
+def cxObsEq (a b : CxObs) : Bool :=
+  Bool.and (Int.beq a.earned b.earned)
+    (Bool.and (Int.beq a.paid b.paid)
+      (Bool.and (Int.beq a.inFlight b.inFlight)
+        (Bool.and (Int.beq a.posted b.posted)
+          (Bool.and (List.eqBy cxPayEq a.payments b.payments)
+            (Bool.and (List.eqBy Nat.beq a.closed b.closed)
+              (cxOptIntEq a.seen b.seen))))))
+
+def cxObsShowInt (a : Int) : String :=
+  match a with
+  | .ofNat n => Nat.repr n
+  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
+
+def cxShowPayments : List CxPay → String
+  | .nil => ""
+  | .cons p ps =>
+    String.append (String.append (cxObsShowInt p.amt) (match p.status with
+      | .inFlight => ":inFlight" | .done => ":done" | .refused => ":refused"))
+      (String.append " " (cxShowPayments ps))
+
+def cxShowObs (o : CxObs) : String :=
+  String.append "earned=" (String.append (cxObsShowInt o.earned)
+    (String.append " paid=" (String.append (cxObsShowInt o.paid)
+      (String.append " inFlight=" (String.append (cxObsShowInt o.inFlight)
+        (String.append " posted=" (String.append (cxObsShowInt o.posted)
+          (String.append " payments=[" (String.append (cxShowPayments o.payments)
+            (String.append "]" (String.append " closed=" (String.append (Nat.repr (List.length o.closed))
+              (String.append " seen=" (match o.seen with
+                | .none => "null"
+                | .some n => cxObsShowInt n))))))))))))))
+
+def cxRunFrom (step : CxState → CxOp → Option CxState) :
+    (s : CxState) → List CxOp → Option CxState
+  | s, .nil => .some s
+  | s, .cons o os =>
+    match step s o with
+    | .some s' => cxRunFrom step s' os
+    | .none => .none
+
+def cxRunEvents (step : CxState → CxOp → Option CxState) :
+    (s : CxState) → List CxEvent → Option (List CxState)
+  | _, .nil => .some .nil
+  | s, .cons e es =>
+    match cxRunFrom step s e.steps with
+    | .none => .none
+    | .some s' =>
+      match cxRunEvents step s' es with
+      | .none => .none
+      | .some ss => .some (List.cons s' ss)
+
+def cxCheckObsList : List CxState → List CxEvent → Option String
+  | .nil, .nil => .none
+  | .cons s ss, .cons e es =>
+    match e.state with
+    | .none => cxCheckObsList ss es
+    | .some want =>
+      let got := cxObsOfState s;
+      if cxObsEq want got then cxCheckObsList ss es
+      else .some (String.append "event " (String.append e.actor
+        (String.append ": the schedule says " (String.append (cxShowObs want)
+          (String.append ", the transcription gives " (cxShowObs got))))))
+  | _, _ => .some "the schedule has a different number of events than the run"
+
+/-- Replay the schedule under one order and compare every event's state. -/
+def cxCheckSchedule (step : CxState → CxOp → Option CxState) (s : CxSchedule) : Option String :=
+  match cxRunEvents step cxZeroInit s.events with
+  | .none => .some "an event's steps are not enabled in this machine"
+  | .some ss => cxCheckObsList ss s.events
+
+-- ## The trace model: `check` over the observed operations, not the closure
+
+/-- A position in the exported operation list and the state there. -/
+structure CxTraceState where
+  index : Nat
+  state : CxState
+
+def cxTraceStateEq (a b : CxTraceState) : Bool :=
+  Bool.and (Nat.beq a.index b.index) (cxStateEq a.state b.state)
+
+def cxTraceState_mk_congr (i i' : Nat) (s s' : CxState) (hi : i = i') (hs : s = s') :
+    CxTraceState.mk i s = CxTraceState.mk i' s' :=
+  Eq.trans (Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
+    (Eq.congrArg (fun (z : CxState) => CxTraceState.mk i' z) hs)
+
+def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
+  cxTraceState_mk_congr a.index b.index a.state b.state
+    (Nat.beq_eq a.index b.index (Bool.and_true_left (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+    (cxStateEq_sound a.state b.state
+      (Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+
+def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
+    (And.intro (TwoPC.natBeqRefl a.index) (cxStateEq_refl a.state))
+
+def cxTraceStateEq_complete (a b : CxTraceState) (h : a = b) : cxTraceStateEq a b = .true :=
+  Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
+    (cxTraceStateEq_refl a)
+
+def cxOpAt : List CxOp → Nat → Option CxOp
+  | .nil, _ => .none
+  | .cons o os, .zero => .some o
+  | .cons o os, .succ k => cxOpAt os k
+
+def cxTraceNext (step : CxState → CxOp → Option CxState) (ops : List CxOp)
+    (t : CxTraceState) : List CxTraceState :=
+  match cxOpAt ops t.index with
+  | .none => .nil
+  | .some o =>
+    match step t.state o with
+    | .none => .nil
+    | .some s' => List.cons (CxTraceState.mk (Nat.succ t.index) s') .nil
+
+/-- The model whose `next` is exactly the exported operation list. -/
+def cxTraceModel (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+    Checker.Model CxTraceState :=
+  Checker.Model.mk (List.cons (CxTraceState.mk 0 cxZeroInit) .nil)
+    (cxTraceNext step ops)
+    (fun (t : CxTraceState) => Bool.not (cxBad t.state))
+    cxTraceStateEq cxTraceStateEq_sound cxTraceStateEq_complete
+
+def cxTraceCheck (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+    Checker.Report CxTraceState :=
+  Checker.Model.check (cxTraceModel step ops) 1000
+
+def cxSpecTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
+  cxTraceCheck (cxStep .true) (cxScheduleOps s)
+
+def cxCodeTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
+  cxTraceCheck (cxStep .false) (cxScheduleOps s)
+
+-- ## Rendering the reports as JSON
+
+def cxJsonString (s : String) : String := Json.render (Json.str s)
+
+def cxShowStatus : CxStatus → String
+  | .inFlight => "inFlight"
+  | .done => "done"
+  | .refused => "refused"
+
+def cxPayJson (p : CxPay) : String :=
+  String.append "{\"amount\":" (String.append (cxObsShowInt p.amt)
+    (String.append ",\"status\":" (String.append (cxJsonString (cxShowStatus p.status)) "}")))
+
+def cxPaymentsJson (ps : List CxPay) : String :=
+  String.append "[" (String.append (String.intercalate "," (List.map cxPayJson ps)) "]")
+
+def cxClosedJson (xs : List Nat) : String :=
+  String.append "[" (String.append (String.intercalate "," (List.map Nat.repr xs)) "]")
+
+def cxStateJson (s : CxState) : String :=
+  "{\"earned\":" ++ cxObsShowInt s.earned
+    ++ ",\"paid\":" ++ cxObsShowInt (cxPaidOut s)
+    ++ ",\"inFlight\":" ++ cxObsShowInt (cxInFlight s)
+    ++ ",\"posted\":" ++ cxObsShowInt (cxPosted s)
+    ++ ",\"payments\":" ++ cxPaymentsJson s.pays
+    ++ ",\"closed\":" ++ cxClosedJson s.closed
+    ++ ",\"seen\":" ++ (match s.seen with
+      | .none => "null"
+      | .some n => cxObsShowInt n) ++ "}"
+
+def cxTraceStateJson (t : CxTraceState) : String := cxStateJson t.state
+
+def cxReportVerdict : Checker.Report CxTraceState → String
+  | .ok _ => "ok"
+  | .bad _ => "bad"
+  | .unknown _ => "unknown"
+
+def cxReportVisited : Checker.Report CxTraceState → Nat
+  | .ok n => n
+  | .bad _ => 0
+  | .unknown n => n
+
+def cxReportPath : Checker.Report CxTraceState → List CxTraceState
+  | .bad path => path
+  | .ok _ => .nil
+  | .unknown _ => .nil
+
+def cxPathJson (ts : List CxTraceState) : String :=
+  "[" ++ String.intercalate "," (List.map cxTraceStateJson ts) ++ "]"
+
+def cxReportJson (r : Checker.Report CxTraceState) : String :=
+  "{\"verdict\":" ++ cxJsonString (cxReportVerdict r)
+    ++ ",\"visited\":" ++ Nat.repr (cxReportVisited r)
+    ++ ",\"path\":" ++ cxPathJson (cxReportPath r) ++ "}"
+
+def cxDivergence (spec code : Checker.Report CxTraceState) : Bool :=
+  Bool.and (match spec with | .ok _ => .true | _ => .false)
+    (match code with | .bad _ => .true | _ => .false)
+
+def cxDifferentialJson (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
+  "{\"schema\":" ++ cxJsonString "scry-correctness/1"
+    ++ ",\"schedule\":" ++ cxJsonString s.name
+    ++ ",\"model\":" ++ cxJsonString s.model
+    ++ ",\"bounded\":true"
+    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => cxJsonString e)
+    ++ ",\"spec\":" ++ cxReportJson spec
+    ++ ",\"code\":" ++ cxReportJson code
+    ++ ",\"divergence\":" ++ (match cxDivergence spec code with
+      | .true => "true" | .false => "false") ++ "}"
+
+def cxDifferentialText (s : CxSchedule) (obs : Option String) (spec code : Checker.Report CxTraceState) : String :=
+  "schedule: " ++ s.name
+    ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
+    ++ "\nspec: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) spec
+    ++ "\ncode: " ++ Checker.Report.show (fun (t : CxTraceState) => cxShowObs (cxObsOfState t.state)) code
+    ++ "\ndivergence: " ++ (match cxDivergence spec code with
+      | .true => "true" | .false => "false")
+
+/-- One schedule's rendered document and its two verdicts, so a batch can aggregate the
+exit status without re-parsing its own output. -/
+structure CxCaseReport where
+  text : String
+  /-- the transcription failed (a malformed/mis-modelled case), not a divergence -/
+  transcriptionBad : Bool
+  diverges : Bool
+
+def cxSettlementReport (s : CxSchedule) (json : Bool) : CxCaseReport :=
+  let obs := cxCheckSchedule (cxStep .true) s;
+  let spec := cxSpecTraceCheck s;
+  let code := cxCodeTraceCheck s;
+  CxCaseReport.mk
+    (match json with
+     | .true => cxDifferentialJson s obs spec code
+     | .false => cxDifferentialText s obs spec code)
+    (match obs with | .some _ => .true | .none => .false)
+    (cxDivergence spec code)
+
+/-- The batch: one document per case, plus the two facts the exit status needs. -/
+structure CxBatch where
+  documents : List String
+  transcriptionBad : Bool
+  allDiverge : Bool
+
+def cxBatchOf (rs : List CxCaseReport) : CxBatch :=
+  List.foldr (fun (r : CxCaseReport) (acc : CxBatch) =>
+    CxBatch.mk (List.cons r.text acc.documents)
+      (Bool.or r.transcriptionBad acc.transcriptionBad)
+      (Bool.and r.diverges acc.allDiverge))
+    (CxBatch.mk .nil .false .true) rs
+
+def cxBatchStatus (b : CxBatch) : Nat :=
+  match b.transcriptionBad with
+  | .true => 2
+  | .false => match b.allDiverge with
+    | .true => 0
+    | .false => 1
+
+def cxPrintBatch (b : CxBatch) : EIO Nat := do
+  EIO.lift (IO.println (String.intercalate "\n" b.documents));
+  EIO.pure (cxBatchStatus b)
+
+/-- Run every settlement schedule in a file. A single-schedule file produces the same
+document and exit status as before; a multi-schedule file produces one document per
+case (JSON Lines under `--json`) and exits 0 only when every case diverges. -/
+def cxRunFile (file : String) (rest : List String) : EIO Nat := do
+  text ← FS.readFile file;
+  match cxIngestSettlements text with
+  | .none => EIO.fail ("correctness: " ++ file ++ ": not a settlement schedule")
+  | .some ss => match ss with
+    | .nil => EIO.fail ("correctness: " ++ file ++ ": no settlement schedules")
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (s : CxSchedule) =>
+        cxSettlementReport s json) ss))
+
+/-- The human-supplied settlement invariant: positive amounts, cover, at most one
+payment on its way, and no day closed twice. -/
+-- ## The reservation machine
+
+inductive HcOrder where
+  | snapshot
+  | postedFirst
+  | holdsFirst
+
+inductive HcPhase where
+  | idle
+  | locked
+  | gotFirst (x : Int)
+  | seen (v : Int)
+  | onItsWay
+  | done
+
+/-- The observed phase map: a finite list of `(index, phase)` pairs. The Lean state's
+`ph : Nat → Phase` is a function; the corpus exports only the finite indices it names,
+which is the projection a schedule can check. -/
+structure HcState where
+  posted : Int
+  incoming : Int
+  lock : Option Nat
+  phases : List (Nat × HcPhase)
+
+inductive HcOp where
+  | enter (i : Nat)
+  | readFirst (i : Nat)
+  | readSecond (i : Nat)
+  | admit (i : Nat)
+  | land (i : Nat)
+  | release (i : Nat)
+  | debit (n : Nat)
+
+def hcUsed (s : HcState) : Int := s.posted + s.incoming
+
+def hcPhaseAt : List (Nat × HcPhase) → Nat → HcPhase
+  | .nil, _ => .idle
+  | .cons (j, p) ps, i => if Nat.beq i j then p else hcPhaseAt ps i
+
+def hcSetPhase : List (Nat × HcPhase) → Nat → HcPhase → List (Nat × HcPhase)
+  | .nil, i, p => List.cons (i, p) .nil
+  | .cons (j, q) ps, i, p =>
+    if Nat.beq i j then List.cons (j, p) ps
+    else List.cons (j, q) (hcSetPhase ps i p)
+
+def hcFreeLock (s : HcState) (i : Nat) : Option Nat :=
+  match s.lock with
+  | .none => .none
+  | .some j => if Nat.beq i j then .none else s.lock
+
+/-- One step of `the reference reservation step`, over the finite observed phase map. -/
+def hcStep (order : HcOrder) (cap : Int) (amt : Nat → Int) (s : HcState) : HcOp → Option HcState
+  | .enter i => match hcPhaseAt s.phases i with
+    | .idle => match s.lock with
+      | .none => .some { s with lock := .some i, phases := hcSetPhase s.phases i .locked }
+      | .some _ => .none
+    | _ => .none
+  | .readFirst i => match hcPhaseAt s.phases i with
+    | .locked => .some { s with phases := hcSetPhase s.phases i (match order with
+        | .snapshot => .seen (hcUsed s)
+        | .postedFirst => .gotFirst s.posted
+        | .holdsFirst => .gotFirst s.incoming) }
+    | _ => .none
+  | .readSecond i => match hcPhaseAt s.phases i with
+    | .gotFirst x => match order with
+      | .snapshot => .none
+      | .postedFirst => .some { s with phases := hcSetPhase s.phases i (.seen (x + s.incoming)) }
+      | .holdsFirst => .some { s with phases := hcSetPhase s.phases i (.seen (x + s.posted)) }
+    | _ => .none
+  | .admit i => match hcPhaseAt s.phases i with
+    | .seen v =>
+      if cxLe (v + amt i) cap then
+        .some { s with incoming := s.incoming + amt i, lock := hcFreeLock s i,
+                      phases := hcSetPhase s.phases i .onItsWay }
+      else .some { s with lock := hcFreeLock s i, phases := hcSetPhase s.phases i .done }
+    | _ => .none
+  | .land i => match hcPhaseAt s.phases i with
+    | .onItsWay => .some { s with posted := s.posted + amt i, incoming := s.incoming - amt i,
+                                  phases := hcSetPhase s.phases i .done }
+    | _ => .none
+  | .release i => match hcPhaseAt s.phases i with
+    | .onItsWay => .some { s with incoming := s.incoming - amt i,
+                                  phases := hcSetPhase s.phases i .done }
+    | _ => .none
+  | .debit n => .some { s with posted := s.posted - Int.ofNat n }
+
+-- ## Equality for the reservation state
+
+def hcPhaseEq : HcPhase → HcPhase → Bool
+  | .idle, .idle => .true
+  | .locked, .locked => .true
+  | .gotFirst a, .gotFirst b => Int.beq a b
+  | .seen a, .seen b => Int.beq a b
+  | .onItsWay, .onItsWay => .true
+  | .done, .done => .true
+  | _, _ => .false
+
+def hcPhaseEq_refl : (p : HcPhase) → hcPhaseEq p p = .true
+  | .idle => rfl
+  | .locked => rfl
+  | .gotFirst a => cxIntBeqRefl a
+  | .seen a => cxIntBeqRefl a
+  | .onItsWay => rfl
+  | .done => rfl
+
+def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
+  | .idle, .idle, _ => rfl
+  | .locked, .locked, _ => rfl
+  | .gotFirst a, .gotFirst b, h => Eq.congrArg HcPhase.gotFirst (cxIntBeqSound a b h)
+  | .seen a, .seen b, h => Eq.congrArg HcPhase.seen (cxIntBeqSound a b h)
+  | .onItsWay, .onItsWay, _ => rfl
+  | .done, .done, _ => rfl
+  | .idle, .locked, h => absurd h.1
+  | .idle, .gotFirst _, h => absurd h.1
+  | .idle, .seen _, h => absurd h.1
+  | .idle, .onItsWay, h => absurd h.1
+  | .idle, .done, h => absurd h.1
+  | .locked, .idle, h => absurd h.1
+  | .locked, .gotFirst _, h => absurd h.1
+  | .locked, .seen _, h => absurd h.1
+  | .locked, .onItsWay, h => absurd h.1
+  | .locked, .done, h => absurd h.1
+  | .gotFirst _, .idle, h => absurd h.1
+  | .gotFirst _, .locked, h => absurd h.1
+  | .gotFirst _, .onItsWay, h => absurd h.1
+  | .gotFirst _, .done, h => absurd h.1
+  | .gotFirst _, .seen _, h => absurd h.1
+  | .seen _, .idle, h => absurd h.1
+  | .seen _, .locked, h => absurd h.1
+  | .seen _, .onItsWay, h => absurd h.1
+  | .seen _, .done, h => absurd h.1
+  | .seen _, .gotFirst _, h => absurd h.1
+  | .onItsWay, .idle, h => absurd h.1
+  | .onItsWay, .locked, h => absurd h.1
+  | .onItsWay, .gotFirst _, h => absurd h.1
+  | .onItsWay, .seen _, h => absurd h.1
+  | .onItsWay, .done, h => absurd h.1
+  | .done, .idle, h => absurd h.1
+  | .done, .locked, h => absurd h.1
+  | .done, .gotFirst _, h => absurd h.1
+  | .done, .seen _, h => absurd h.1
+  | .done, .onItsWay, h => absurd h.1
+
+def hcPhaseEq_complete : (a b : HcPhase) → a = b → hcPhaseEq a b = .true :=
+  fun (a b : HcPhase) (h : a = b) =>
+    Eq.substProp (fun (z : HcPhase) => hcPhaseEq a z = .true) h (hcPhaseEq_refl a)
+
+def hcOptNatEq : Option Nat → Option Nat → Bool
+  | .none, .none => .true
+  | .some a, .some b => Nat.beq a b
+  | _, _ => .false
+
+def hcOptNatEq_refl : (a : Option Nat) → hcOptNatEq a a = .true
+  | .none => rfl
+  | .some a => TwoPC.natBeqRefl a
+
+def hcOptNatEq_sound : (a b : Option Nat) → hcOptNatEq a b = .true → a = b
+  | .none, .none, _ => rfl
+  | .some a, .some b, h => Eq.congrArg (fun (z : Nat) => Option.some z) (Nat.beq_eq a b h)
+  | .none, .some _, h => absurd h.1
+  | .some _, .none, h => absurd h.1
+
+def hcOptNatEq_complete : (a b : Option Nat) → a = b → hcOptNatEq a b = .true :=
+  fun (a b : Option Nat) (h : a = b) =>
+    Eq.substProp (fun (z : Option Nat) => hcOptNatEq a z = .true) h (hcOptNatEq_refl a)
+
+def hcPairEq (a b : Nat × HcPhase) : Bool :=
+  Bool.and (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2)
+
+def hcPair_mk_congr (i i' : Nat) (p p' : HcPhase) (hi : i = i') (hp : p = p') :
+    (i, p) = (i', p') :=
+  Eq.congrArg2.{0, 0, 0} (fun (x : Nat) (y : HcPhase) => (x, y)) hi hp
+
+def hcPairEq_sound (a b : Nat × HcPhase) (h : hcPairEq a b = .true) : a = b :=
+  hcPair_mk_congr a.1 b.1 a.2 b.2
+    (Nat.beq_eq a.1 b.1 (Bool.and_true_left (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
+    (hcPhaseEq_sound a.2 b.2 (Bool.and_true_right (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
+
+def hcPairEq_refl (a : Nat × HcPhase) : hcPairEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Nat.beq a.1 a.1) (hcPhaseEq a.2 a.2))
+    (And.intro (TwoPC.natBeqRefl a.1) (hcPhaseEq_refl a.2))
+
+def hcPairEq_complete (a b : Nat × HcPhase) (h : a = b) : hcPairEq a b = .true :=
+  Eq.substProp.{0} (fun (z : Nat × HcPhase) => hcPairEq a z = .true) h (hcPairEq_refl a)
+
+def hcStateEq (a b : HcState) : Bool :=
+  Bool.and (Int.beq a.posted b.posted)
+    (Bool.and (Int.beq a.incoming b.incoming)
+      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)))
+
+def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
+    (lock lock' : Option Nat) (phases phases' : List (Nat × HcPhase))
+    (hp : posted = posted') (hi : incoming = incoming')
+    (hl : lock = lock') (hph : phases = phases') :
+    HcState.mk posted incoming lock phases = HcState.mk posted' incoming' lock' phases' :=
+  Eq.trans (Eq.congrArg (fun (z : Int) => HcState.mk z incoming lock phases) hp)
+    (Eq.trans (Eq.congrArg (fun (z : Int) => HcState.mk posted' z lock phases) hi)
+      (Eq.trans (Eq.congrArg (fun (z : Option Nat) => HcState.mk posted' incoming' z phases) hl)
+        (Eq.congrArg (fun (z : List (Nat × HcPhase)) => HcState.mk posted' incoming' lock' z) hph)))
+
+def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
+  let h1 := Bool.and_true_left (Int.beq a.posted b.posted)
+    (Bool.and (Int.beq a.incoming b.incoming)
+      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
+  let h2 := Bool.and_true_right (Int.beq a.posted b.posted)
+    (Bool.and (Int.beq a.incoming b.incoming)
+      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
+  let h2a := Bool.and_true_left (Int.beq a.incoming b.incoming)
+    (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
+  let h2b := Bool.and_true_right (Int.beq a.incoming b.incoming)
+    (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
+  let h3a := Bool.and_true_left (hcOptNatEq a.lock b.lock)
+    (List.eqBy hcPairEq a.phases b.phases) h2b;
+  let h3b := Bool.and_true_right (hcOptNatEq a.lock b.lock)
+    (List.eqBy hcPairEq a.phases b.phases) h2b;
+  hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
+    (cxIntBeqSound a.posted b.posted h1)
+    (cxIntBeqSound a.incoming b.incoming h2a)
+    (hcOptNatEq_sound a.lock b.lock h3a)
+    (List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
+
+def hcStateEq_refl (a : HcState) : hcStateEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Int.beq a.posted a.posted)
+      (Bool.and (Int.beq a.incoming a.incoming)
+        (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))))
+    (And.intro (cxIntBeqRefl a.posted)
+      (Iff.mpr (Bool.and_eq_true (Int.beq a.incoming a.incoming)
+          (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases)))
+        (And.intro (cxIntBeqRefl a.incoming)
+          (Iff.mpr (Bool.and_eq_true (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))
+            (And.intro (hcOptNatEq_refl a.lock)
+              (List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
+
+def hcStateEq_complete (a b : HcState) (h : a = b) : hcStateEq a b = .true :=
+  Eq.substProp (fun (z : HcState) => hcStateEq a z = .true) h (hcStateEq_refl a)
+
+-- ## The reservation schedule
+
+structure HcObs where
+  posted : Int
+  incoming : Int
+  used : Int
+  lock : Option Nat
+  phases : List (Nat × HcPhase)
+
+structure HcEvent where
+  actor : String
+  steps : List HcOp
+  point : Option String
+  state : Option HcObs
+
+structure HcSchedule where
+  name : String
+  model : String
+  events : List HcEvent
+
+def hcParsePhase (s : String) : HcPhase :=
+  match s with
+  | "idle" => .idle
+  | "locked" => .locked
+  | "onItsWay" => .onItsWay
+  | "done" => .done
+  | _ =>
+    match String.stripPrefix s "gotFirst:" with
+    | .some rest => match String.parseNat rest with
+      | .some n => .gotFirst (Int.ofNat n)
+      | .none => .idle
+    | .none =>
+      match String.stripPrefix s "seen:" with
+      | .some rest => match String.parseNat rest with
+        | .some n => .seen (Int.ofNat n)
+        | .none => .idle
+      | .none => .idle
+
+def hcParseEntry (j : Json) : Nat × HcPhase :=
+  (Json.getNat j "index", hcParsePhase (Json.getStr j "phase"))
+
+def hcParseOptNat (j : Json) : Option Nat :=
+  match Json.get j "lock" with
+  | .some (.int .false n) => .some n
+  | _ => .none
+
+def hcParseObs (j : Json) : HcObs :=
+  HcObs.mk (cxJsonIntD j "posted") (cxJsonIntD j "incoming") (cxJsonIntD j "used")
+    (hcParseOptNat j) (List.map hcParseEntry (Json.getList j "phases"))
+
+def hcParseOp (j : Json) : Option HcOp :=
+  match Json.getStr j "op" with
+  | "enter" => .some (.enter (Json.getNat j "index"))
+  | "readFirst" => .some (.readFirst (Json.getNat j "index"))
+  | "readSecond" => .some (.readSecond (Json.getNat j "index"))
+  | "admit" => .some (.admit (Json.getNat j "index"))
+  | "land" => .some (.land (Json.getNat j "index"))
+  | "release" => .some (.release (Json.getNat j "index"))
+  | "debit" => .some (.debit (Json.getNat j "n"))
+  | _ => .none
+
+def hcParseEvent (j : Json) : HcEvent :=
+  HcEvent.mk (Json.getStr j "actor")
+    (cxFilterMap hcParseOp (Json.getList j "steps"))
+    (match Json.get j "point" with
+     | .some (.str p) => .some p
+     | _ => .none)
+    (match Json.get j "state" with
+     | .some s => .some (hcParseObs s)
+     | .none => .none)
+
+def hcParseSchedule (j : Json) : Option HcSchedule :=
+  match Json.getStr j "name" with
+  | "" => .none
+  | name => .some (HcSchedule.mk name (Json.getStr j "model")
+      (List.map hcParseEvent (Json.getList j "events")))
+
+/-- Parse a list of reservation schedules; fail if any element is not one. -/
+def hcParseScheduleList : List Json → Option (List HcSchedule)
+  | .nil => .some .nil
+  | .cons j js =>
+    match hcParseSchedule j with
+    | .none => .none
+    | .some s => match hcParseScheduleList js with
+      | .none => .none
+      | .some ss => .some (List.cons s ss)
+
+/-- Read every reservation schedule from a file: the `holdingCap` array when the file
+has one, a bare schedule object otherwise, or a top-level array. -/
+def hcIngestReservations (text : String) : Option (List HcSchedule) :=
+  match Json.parse text with
+  | .error _ => .none
+  | .ok j =>
+    match j with
+    | .arr xs => hcParseScheduleList (Jsons.toList xs)
+    | _ =>
+      match Json.getList j "holdingCap" with
+      | .cons _ _ => hcParseScheduleList (Json.getList j "holdingCap")
+      | .nil =>
+        match hcParseSchedule j with
+        | .some s => .some (List.cons s .nil)
+        | .none => .none
+
+/-- Read one reservation schedule object from a file (the single-case entry point). -/
+def hcIngestReservation (text : String) : Option HcSchedule :=
+  match hcIngestReservations text with
+  | .none => .none
+  | .some ss => match ss with
+    | .nil => .none
+    | .cons first _ => .some first
+
+def hcScheduleOps (s : HcSchedule) : List HcOp :=
+  cxConcatMap (fun (e : HcEvent) => e.steps) s.events
+
+def hcSchedulePoints (s : HcSchedule) : List String :=
+  cxFilterMap (fun (e : HcEvent) => e.point) s.events
+
+def hcObsOfState (s : HcState) : HcObs :=
+  HcObs.mk s.posted s.incoming (hcUsed s) s.lock s.phases
+
+/-- Compare a finite phase export with a finite map, treating an absent index as
+`idle`. The corpus writes every named index, including idle ones; the map writes only
+indices a step touched. -/
+def hcPhasesMatch (want got : List (Nat × HcPhase)) : Bool :=
+  Bool.and
+    (List.all (fun (e : Nat × HcPhase) => hcPhaseEq (hcPhaseAt got e.1) e.2) want)
+    (List.all (fun (e : Nat × HcPhase) => match e.2 with
+      | .idle => .true
+      | _ => hcPhaseEq (hcPhaseAt want e.1) e.2) got)
+
+def hcObsEq (a b : HcObs) : Bool :=
+  Bool.and (Int.beq a.posted b.posted)
+    (Bool.and (Int.beq a.incoming b.incoming)
+      (Bool.and (Int.beq a.used b.used)
+        (Bool.and (hcOptNatEq a.lock b.lock) (hcPhasesMatch a.phases b.phases))))
+
+def hcShowPhase : HcPhase → String
+  | .idle => "idle"
+  | .locked => "locked"
+  | .gotFirst x => String.append "gotFirst:" (cxObsShowInt x)
+  | .seen v => String.append "seen:" (cxObsShowInt v)
+  | .onItsWay => "onItsWay"
+  | .done => "done"
+
+def hcShowPhases : List (Nat × HcPhase) → String
+  | .nil => ""
+  | .cons (i, p) ps =>
+    String.append (Nat.repr i) (String.append ":" (String.append (hcShowPhase p)
+      (String.append " " (hcShowPhases ps))))
+
+def hcShowObs (o : HcObs) : String :=
+  "posted=" ++ cxObsShowInt o.posted ++ " incoming=" ++ cxObsShowInt o.incoming
+    ++ " used=" ++ cxObsShowInt o.used ++ " lock="
+    ++ (match o.lock with | .none => "null" | .some n => Nat.repr n)
+    ++ " phases=[" ++ hcShowPhases o.phases ++ "]"
+
+def hcRunFrom (step : HcState → HcOp → Option HcState) :
+    (s : HcState) → List HcOp → Option HcState
+  | s, .nil => .some s
+  | s, .cons o os =>
+    match step s o with
+    | .some s' => hcRunFrom step s' os
+    | .none => .none
+
+def hcRunEvents (step : HcState → HcOp → Option HcState) :
+    (s : HcState) → List HcEvent → Option (List HcState)
+  | _, .nil => .some .nil
+  | s, .cons e es =>
+    match hcRunFrom step s e.steps with
+    | .none => .none
+    | .some s' => match hcRunEvents step s' es with
+      | .none => .none
+      | .some ss => .some (List.cons s' ss)
+
+def hcCheckObsList : List HcState → List HcEvent → Option String
+  | .nil, .nil => .none
+  | .cons s ss, .cons e es =>
+    match e.state with
+    | .none => hcCheckObsList ss es
+    | .some want =>
+      let got := hcObsOfState s;
+      if hcObsEq want got then hcCheckObsList ss es
+      else .some ("event " ++ e.actor ++ ": the schedule says " ++ hcShowObs want
+        ++ ", the transcription gives " ++ hcShowObs got)
+  | _, _ => .some "the schedule has a different number of events than the run"
+
+def hcCheckSchedule (step : HcState → HcOp → Option HcState) (s : HcSchedule) : Option String :=
+  match hcRunEvents step (HcState.mk 0 0 .none .nil) s.events with
+  | .none => .some "an event's steps are not enabled in this machine"
+  | .some ss => hcCheckObsList ss s.events
+
+-- ## The reservation trace model
+
+structure HcTraceState where
+  index : Nat
+  state : HcState
+
+def hcTraceStateEq (a b : HcTraceState) : Bool :=
+  Bool.and (Nat.beq a.index b.index) (hcStateEq a.state b.state)
+
+def hcTraceState_mk_congr (i i' : Nat) (s s' : HcState) (hi : i = i') (hs : s = s') :
+    HcTraceState.mk i s = HcTraceState.mk i' s' :=
+  Eq.trans (Eq.congrArg (fun (z : Nat) => HcTraceState.mk z s) hi)
+    (Eq.congrArg (fun (z : HcState) => HcTraceState.mk i' z) hs)
+
+def hcTraceStateEq_sound (a b : HcTraceState) (h : hcTraceStateEq a b = .true) : a = b :=
+  hcTraceState_mk_congr a.index b.index a.state b.state
+    (Nat.beq_eq a.index b.index (Bool.and_true_left (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
+    (hcStateEq_sound a.state b.state
+      (Bool.and_true_right (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
+
+def hcTraceStateEq_refl (a : HcTraceState) : hcTraceStateEq a a = .true :=
+  Iff.mpr (Bool.and_eq_true (Nat.beq a.index a.index) (hcStateEq a.state a.state))
+    (And.intro (TwoPC.natBeqRefl a.index) (hcStateEq_refl a.state))
+
+def hcTraceStateEq_complete (a b : HcTraceState) (h : a = b) : hcTraceStateEq a b = .true :=
+  Eq.substProp (fun (z : HcTraceState) => hcTraceStateEq a z = .true) h (hcTraceStateEq_refl a)
+
+def hcOpAt : List HcOp → Nat → Option HcOp
+  | .nil, _ => .none
+  | .cons o os, .zero => .some o
+  | .cons o os, .succ k => hcOpAt os k
+
+def hcTraceNext (step : HcState → HcOp → Option HcState) (ops : List HcOp)
+    (t : HcTraceState) : List HcTraceState :=
+  match hcOpAt ops t.index with
+  | .none => .nil
+  | .some o => match step t.state o with
+    | .none => .nil
+    | .some s' => List.cons (HcTraceState.mk (Nat.succ t.index) s') .nil
+
+def hcTraceModelAt (cap : Int) (step : HcState → HcOp → Option HcState)
+    (ops : List HcOp) : Checker.Model HcTraceState :=
+  Checker.Model.mk (List.cons (HcTraceState.mk 0 (HcState.mk 0 0 .none .nil)) .nil)
+    (hcTraceNext step ops)
+    (fun (t : HcTraceState) => cxLe (hcUsed t.state) cap)
+    hcTraceStateEq hcTraceStateEq_sound hcTraceStateEq_complete
+
+def hcTraceCheckAt (cap : Int) (step : HcState → HcOp → Option HcState)
+    (ops : List HcOp) : Checker.Report HcTraceState :=
+  Checker.Model.check (hcTraceModelAt cap step ops) 1000
+
+def hcSpecTraceCheckAt (cap : Int) (amt : Nat → Int) (s : HcSchedule) :
+    Checker.Report HcTraceState :=
+  hcTraceCheckAt cap (hcStep .holdsFirst cap amt) (hcScheduleOps s)
+
+def hcCodeTraceCheckAt (cap : Int) (amt : Nat → Int) (s : HcSchedule) :
+    Checker.Report HcTraceState :=
+  hcTraceCheckAt cap (hcStep .postedFirst cap amt) (hcScheduleOps s)
+
+def hcSpecTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
+  hcSpecTraceCheckAt 100000 (fun _ => 60000) s
+
+def hcCodeTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
+  hcCodeTraceCheckAt 100000 (fun _ => 60000) s
+
+def cxSettlementInv (s : CxState) : Bool :=
+  Bool.and (cxAllPos s.pays)
+    (Bool.and (cxLe (cxPaidOut s + cxInFlight s) s.earned)
+      (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed)))
+
+/-- The same invariant without `cover`. -/
+def cxWeakInv (s : CxState) : Bool :=
+  Bool.and (cxAllPos s.pays)
+    (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed))
+
+def cxTraceStates (step : CxState → CxOp → Option CxState) : CxState → List CxOp → List CxState
+  | s, .nil => List.cons s .nil
+  | s, .cons o os =>
+    match step s o with
+    | .some s' => List.cons s (cxTraceStates step s' os)
+    | .none => List.cons s .nil
+
+def cxAnyBad : List CxState → Bool
+  | .nil => .false
+  | .cons s ss => Bool.or (cxBad s) (cxAnyBad ss)
+
+def cxAllInv (inv : CxState → Bool) : List CxState → Bool
+  | .nil => .true
+  | .cons s ss => Bool.and (inv s) (cxAllInv inv ss)
+
+/-- The invariant check on the observed trace: `ok`, `forbidden state`, or
+`invariant violated`. -/
+def cxInvVerdict (step : CxState → CxOp → Option CxState) (ops : List CxOp)
+    (inv : CxState → Bool) : String :=
+  let states := cxTraceStates step cxZeroInit ops;
+  match cxAnyBad states with
+  | .true => "forbidden state"
+  | .false => match cxAllInv inv states with
+    | .true => "ok"
+    | .false => "invariant violated"
+
+-- ## Holding-cap rendering and run
+
+def hcPhaseJson (p : HcPhase) : String := cxJsonString (hcShowPhase p)
+
+def hcPhasesJson (ps : List (Nat × HcPhase)) : String :=
+  "[" ++ String.intercalate "," (List.map (fun (e : Nat × HcPhase) =>
+    "{\"index\":" ++ Nat.repr e.1 ++ ",\"phase\":" ++ hcPhaseJson e.2 ++ "}") ps) ++ "]"
+
+def hcStateJson (s : HcState) : String :=
+  "{\"posted\":" ++ cxObsShowInt s.posted
+    ++ ",\"incoming\":" ++ cxObsShowInt s.incoming
+    ++ ",\"used\":" ++ cxObsShowInt (hcUsed s)
+    ++ ",\"lock\":" ++ (match s.lock with | .none => "null" | .some n => Nat.repr n)
+    ++ ",\"phases\":" ++ hcPhasesJson s.phases ++ "}"
+
+def hcTraceStateJson (t : HcTraceState) : String := hcStateJson t.state
+
+def hcReportVerdict : Checker.Report HcTraceState → String
+  | .ok _ => "ok"
+  | .bad _ => "bad"
+  | .unknown _ => "unknown"
+
+def hcReportVisited : Checker.Report HcTraceState → Nat
+  | .ok n => n
+  | .bad _ => 0
+  | .unknown n => n
+
+def hcReportPath : Checker.Report HcTraceState → List HcTraceState
+  | .bad path => path
+  | .ok _ => .nil
+  | .unknown _ => .nil
+
+def hcPathJson (ts : List HcTraceState) : String :=
+  "[" ++ String.intercalate "," (List.map hcTraceStateJson ts) ++ "]"
+
+def hcReportJson (r : Checker.Report HcTraceState) : String :=
+  "{\"verdict\":" ++ cxJsonString (hcReportVerdict r)
+    ++ ",\"visited\":" ++ Nat.repr (hcReportVisited r)
+    ++ ",\"path\":" ++ hcPathJson (hcReportPath r) ++ "}"
+
+def hcDivergence (spec code : Checker.Report HcTraceState) : Bool :=
+  Bool.and (match spec with | .ok _ => .true | _ => .false)
+    (match code with | .bad _ => .true | _ => .false)
+
+def hcDifferentialJson (s : HcSchedule) (obs : Option String)
+    (spec code : Checker.Report HcTraceState) : String :=
+  "{\"schema\":" ++ cxJsonString "scry-correctness/1"
+    ++ ",\"schedule\":" ++ cxJsonString s.name
+    ++ ",\"model\":" ++ cxJsonString s.model
+    ++ ",\"bounded\":true"
+    ++ ",\"transcription\":" ++ (match obs with | .none => "\"ok\"" | .some e => cxJsonString e)
+    ++ ",\"spec\":" ++ hcReportJson spec
+    ++ ",\"code\":" ++ hcReportJson code
+    ++ ",\"divergence\":" ++ (match hcDivergence spec code with
+      | .true => "true" | .false => "false") ++ "}"
+
+def hcDifferentialText (s : HcSchedule) (obs : Option String)
+    (spec code : Checker.Report HcTraceState) : String :=
+  "schedule: " ++ s.name
+    ++ "\ntranscription: " ++ (match obs with | .none => "ok" | .some e => e)
+    ++ "\nspec: " ++ Checker.Report.show (fun (t : HcTraceState) => hcShowObs (hcObsOfState t.state)) spec
+    ++ "\ncode: " ++ Checker.Report.show (fun (t : HcTraceState) => hcShowObs (hcObsOfState t.state)) code
+    ++ "\ndivergence: " ++ (match hcDivergence spec code with
+      | .true => "true" | .false => "false")
+
+def hcReservationReport (s : HcSchedule) (json : Bool) : CxCaseReport :=
+  let step := hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000);
+  let obs := hcCheckSchedule step s;
+  let spec := hcSpecTraceCheck s;
+  let code := hcCodeTraceCheck s;
+  CxCaseReport.mk
+    (match json with
+     | .true => hcDifferentialJson s obs spec code
+     | .false => hcDifferentialText s obs spec code)
+    (match obs with | .some _ => .true | .none => .false)
+    (hcDivergence spec code)
+
+/-- Run every reservation schedule in a file; one document per case, exit 0 only when
+every case diverges, 2 on a transcription failure. -/
+def hcRunFile (file : String) (rest : List String) : EIO Nat := do
+  text ← FS.readFile file;
+  match hcIngestReservations text with
+  | .none => do
+    EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": not a reservation schedule"));
+    EIO.pure 2
+  | .some ss => match ss with
+    | .nil => do
+      EIO.lift (IO.ePrintln ("correctness: " ++ file ++ ": no reservation schedules"));
+      EIO.pure 2
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (s : HcSchedule) =>
+        hcReservationReport s json) ss))
+
+-- ## Invariant checks on the reservation trace
+
+def hcInvAt (cap : Int) (s : HcState) : Bool := cxLe (hcUsed s) cap
+
+def hcInv (s : HcState) : Bool := hcInvAt 100000 s
+
+def hcTraceStates (step : HcState → HcOp → Option HcState) : HcState → List HcOp → List HcState
+  | s, .nil => List.cons s .nil
+  | s, .cons o os => match step s o with
+    | .some s' => List.cons s (hcTraceStates step s' os)
+    | .none => List.cons s .nil
+
+def hcAnyBadAt (cap : Int) : List HcState → Bool
+  | .nil => .false
+  | .cons s ss => Bool.or (Bool.not (hcInvAt cap s)) (hcAnyBadAt cap ss)
+
+def hcAllInvAt (cap : Int) : List HcState → Bool
+  | .nil => .true
+  | .cons s ss => Bool.and (hcInvAt cap s) (hcAllInvAt cap ss)
+
+def hcInvVerdictAt (cap : Int) (step : HcState → HcOp → Option HcState)
+    (ops : List HcOp) : String :=
+  let states := hcTraceStates step (HcState.mk 0 0 .none .nil) ops;
+  match hcAnyBadAt cap states with
+  | .true => "forbidden state"
+  | .false => match hcAllInvAt cap states with
+    | .true => "ok"
+    | .false => "invariant violated"
+
+def hcInvVerdict (step : HcState → HcOp → Option HcState) (ops : List HcOp) : String :=
+  hcInvVerdictAt 100000 step ops
+
+/-- A schedule of either machine, so one file can carry both. -/
+inductive CxCase where
+  | settlement (s : CxSchedule)
+  | reservation (s : HcSchedule)
+
+def cxCaseName : CxCase → String
+  | .settlement s => s.name
+  | .reservation s => s.name
+
+/-- The per-event state cross-check for a case: `none` when every exported state agrees
+with the transcription, `some` with the first mismatching event otherwise. -/
+def cxCaseTranscription : CxCase → Option String
+  | .settlement s => cxCheckSchedule (cxStep .true) s
+  | .reservation s => hcCheckSchedule (hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000)) s
+
+def cxCaseReport (c : CxCase) (json : Bool) : CxCaseReport :=
+  match c with
+  | .settlement s => cxSettlementReport s json
+  | .reservation s => hcReservationReport s json
+
+/-- Whether a schedule object writes a field at the top level. -/
+def cxJsonHas (j : Json) (k : String) : Bool :=
+  match Json.get j k with
+  | .some _ => .true
+  | .none => .false
+
+/-- The machine an operation name belongs to. The two alphabets are disjoint. -/
+def cxOpMachine (op : String) : String :=
+  match op with
+  | "enter" => "reservation"
+  | "readFirst" => "reservation"
+  | "readSecond" => "reservation"
+  | "admit" => "reservation"
+  | "land" => "reservation"
+  | "release" => "reservation"
+  | "debit" => "reservation"
+  | _ => "settlement"
+
+/-- The first operation of a schedule object's first event ("" when there is none). -/
+def cxFirstOp (j : Json) : String :=
+  match Json.getList j "events" with
+  | .nil => ""
+  | .cons e _ => match Json.getList e "steps" with
+    | .nil => ""
+    | .cons st _ => Json.getStr st "op"
+
+/-- The machine a bare schedule object names: its state fields first (`payments` is
+settlement, `phases` reservation), then its first operation. -/
+def cxScheduleMachine (j : Json) : String :=
+  match Json.getList j "events" with
+  | .nil => "settlement"
+  | .cons e _ =>
+    match Json.get e "state" with
+    | .some st =>
+      if cxJsonHas st "payments" then "settlement"
+      else if cxJsonHas st "phases" then "reservation"
+      else cxOpMachine (cxFirstOp j)
+    | .none => cxOpMachine (cxFirstOp j)
+
+def cxParseCasesClassified : List Json → Option (List CxCase)
+  | .nil => .some .nil
+  | .cons j js =>
+    let one : Option CxCase :=
+      match cxScheduleMachine j with
+      | "reservation" => match hcParseSchedule j with
+        | .some s => .some (.reservation s)
+        | .none => .none
+      | _ => match cxParseSchedule j with
+        | .some s => .some (.settlement s)
+        | .none => .none;
+    match one with
+    | .none => .none
+    | .some c => match cxParseCasesClassified js with
+      | .none => .none
+      | .some cs => .some (List.cons c cs)
+
+/-- Read every case from a schedule file: the corpus layout (`schedules` and
+`holdingCap` arrays at the top level), a file with one of the two keys, a bare schedule
+object, or a top-level array. Every case is parsed; a malformed one fails the ingest. -/
+def cxIngestCases (text : String) : Option (List CxCase) :=
+  match Json.parse text with
+  | .error _ => .none
+  | .ok j =>
+    match j with
+    | .arr xs => cxParseCasesClassified (Jsons.toList xs)
+    | _ =>
+      let hasSched := cxJsonHas j "schedules";
+      let hasCap := cxJsonHas j "holdingCap";
+      if Bool.and hasSched hasCap then
+        match cxParseScheduleList (Json.getList j "schedules") with
+        | .none => .none
+        | .some a => match hcParseScheduleList (Json.getList j "holdingCap") with
+          | .none => .none
+          | .some b => .some (List.append
+              (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
+              (List.map (fun (s : HcSchedule) => CxCase.reservation s) b))
+      else if hasSched then
+        match cxParseScheduleList (Json.getList j "schedules") with
+        | .none => .none
+        | .some a => .some (List.map (fun (s : CxSchedule) => CxCase.settlement s) a)
+      else if hasCap then
+        match hcParseScheduleList (Json.getList j "holdingCap") with
+        | .none => .none
+        | .some b => .some (List.map (fun (s : HcSchedule) => CxCase.reservation s) b)
+      else
+        match cxScheduleMachine j with
+        | "reservation" => match hcParseSchedule j with
+          | .some s => .some (List.cons (.reservation s) .nil)
+          | .none => .none
+        | _ => match cxParseSchedule j with
+          | .some s => .some (List.cons (.settlement s) .nil)
+          | .none => .none
+
+/-- Run every case in a schedule file (either machine) and print one document per case. -/
+def cxRunAllFile (file : String) (rest : List String) : EIO Nat := do
+  text ← FS.readFile file;
+  match cxIngestCases text with
+  | .none => EIO.fail ("correctness: " ++ file ++ ": not a schedule file")
+  | .some cs => match cs with
+    | .nil => EIO.fail ("correctness: " ++ file ++ ": no schedules")
+    | .cons _ _ => do
+      let json := List.any (fun (a : String) => String.eq a "--json") rest;
+      cxPrintBatch (cxBatchOf (List.map (fun (c : CxCase) => cxCaseReport c json) cs))
+
+def cxCorrectnessUsage : String :=
+  "  correctness FILE [--json]  ingest every settlement schedule, check the spec and\n"
+  ++ "                              code orders over the observed operations, and\n"
+  ++ "                              print the bounded scry-correctness/1 differential\n"
+  ++ "  correctness FILE --reservation [--json]  the reservation machine\n"
+  ++ "  correctness FILE --all [--json]          every case in either machine\n"
+
+def cxCorrectnessRun (args : List String) : EIO Nat :=
+  match args with
+  | .nil => do
+    EIO.lift (IO.ePrintln "usage: scry correctness FILE [--json] [--reservation] [--all]");
+    EIO.pure 2
+  | .cons file rest =>
+    if List.any (fun (a : String) => String.eq a "--all") rest
+    then cxRunAllFile file rest
+    else if List.any (fun (a : String) => String.eq a "--reservation") rest
+    then hcRunFile file rest
+    else cxRunFile file rest

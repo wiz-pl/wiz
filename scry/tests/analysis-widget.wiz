@@ -1,0 +1,83 @@
+-- test: run
+import Sys
+import Json
+import Text
+import Scry.AnalysisFile
+import Scry.Facts
+
+-- P6: the scry analysis widget fixture is a producer payload, not a hand-maintained
+-- file. Regenerate the bundle from the same synthetic two-file graph the
+-- `=scry-analysis` group uses and compare it with `web/fixtures/scry-analysis-widget.json`
+-- (the host test's input). The semantic-button check is the W5 regression: the producer
+-- emits `<button class="wiz-widget wiz-button">` wrappers, and the fixture once had the
+-- old `<div>` shape.
+
+def check (label : String) (ok : Bool) : EIO Unit :=
+  EIO.lift (match ok with
+    | .true => IO.println (label ++ ": ok")
+    | .false => IO.bind (IO.println (label ++ ": FAILED"))
+        (fun _ => Process.exit 1))
+
+def nd (id : Nat) (kind field : String) (parent : Option Nat) (s e : Nat) : Scry.Node :=
+  Scry.Node.mk (Scry.nodeId id) kind field
+    (match parent with | .some p => .some (Scry.nodeId p) | .none => .none)
+    (Scry.Span.mk s e) .true .false .false
+
+def eg (id src dst : Nat) (label : String) : Scry.Edge :=
+  Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label
+
+def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)
+    (rels : List Scry.Relation) : Scry.Facts :=
+  match Scry.finishFacts "scry-facts" 1 "c" files nodes edges rels with
+  | .ok f => f
+  | .error _ => Scry.emptyGraph
+
+def alpha : Scry.Facts := store
+  [Scry.SourceFile.mk 0 "alpha.c" 40]
+  [nd 0 "translation_unit" "" .none 0 40,
+   nd 1 "function_definition" "" (.some 0) 0 30,
+   nd 2 "call_expression" "" (.some 1) 5 15,
+   nd 3 "identifier" "function" (.some 2) 5 8]
+  [eg 0 0 1 "child", eg 1 1 2 "child", eg 2 2 3 "function"]
+  [Scry.Relation.mk (Scry.relId 0) "call" 2 [[2, 3]]]
+
+def beta : Scry.Facts := store
+  [Scry.SourceFile.mk 0 "beta.c" 24]
+  [nd 0 "translation_unit" "" .none 0 24,
+   nd 1 "function_definition" "" (.some 0) 0 18,
+   nd 2 "call_expression" "" (.some 1) 4 14]
+  [eg 0 0 1 "child", eg 1 1 2 "child"]
+  [Scry.Relation.mk (Scry.relId 0) "call" 2 []]
+
+def merged : Scry.Facts := match Scry.mergeFacts [alpha, beta] with
+  | .ok f => f
+  | .error _ => Scry.emptyGraph
+
+def run : EIO Unit := do
+  let graphView := Scry.viewOfFacts merged;
+  let claim := Scry.claimCalls graphView;
+  let got := Scry.analysisBundle claim graphView;
+  text ← FS.readFile "../web/fixtures/scry-analysis-widget.json";
+  match Json.parse text with
+  | .error e => check (String.append "analysis widget: the fixture parses: " e) .false
+  | .ok want => do
+    check "analysis widget: kind/mimeType match"
+      (Bool.and (String.eq (Json.getStr got "kind") (Json.getStr want "kind"))
+        (String.eq (Json.getStr got "mimeType") (Json.getStr want "mimeType")));
+    check "analysis widget: title/summary match"
+      (Bool.and (String.eq (Json.getStr got "title") (Json.getStr want "title"))
+        (String.eq (Json.getStr got "summary") (Json.getStr want "summary")));
+    check "analysis widget: the regenerated html matches the fixture"
+      (String.eq (Json.getStr got "html") (Json.getStr want "html"));
+    let samePart : String → Bool := fun (k : String) => match Json.get got k, Json.get want k with
+      | .some a, .some b => String.eq (Json.render a) (Json.render b)
+      | _, _ => Bool.false;
+    check "analysis widget: widgets match" (samePart "widgets");
+    check "analysis widget: the scry extension matches" (samePart "scry");
+    let html := Json.getStr got "html";
+    check "analysis widget: the claim button is semantic"
+      (String.contains html "<button class=\"wiz-widget wiz-button\"");
+
+  EIO.lift (IO.println "analysis widget: all checks passed")
+
+def main : IO Unit := EIO.toIO run

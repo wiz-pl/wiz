@@ -29,7 +29,7 @@ def scryReportCase : Case :=
   { name := "Scry.Report: HTML escaping, no remote resource, deterministic (scry/tests/report-pure.wiz)",
     run := fun _ => do
       let src ← IO.FS.readFile "scry/tests/report-pure.wiz"
-      okLibs (src ++ "\n" ++
+      okLibs ("import Deriving\n" ++ src ++ "\n" ++
         "#eval Scry.htmlEscape \"<script>\"\n" ++
         "#eval Scry.htmlEscape \"a&b\\\"c'd\"\n" ++
         "#eval Scry.htmlEscape \"</style>\"\n" ++
@@ -54,7 +54,7 @@ def scryReportCase : Case :=
 module; this evaluates them on a `Wil.Stmt`, so `get`, `set` and `over` actually run. -/
 def scryOpticsCase : Case :=
   { name := "Scry.Optics: a statement's origin lens gets, sets and maps", run := fun _ =>
-      okLibs ("import Scry.Optics\n" ++
+      okLibs ("import Deriving\nimport Scry.Optics\n" ++
         "def s : Wil.Stmt := .nop (Wil.Span.mk 1 2 3 4 5 6)\n" ++
         "def o : Wil.Span := Wil.Span.mk 7 8 9 10 11 12\n" ++
         "def bump (p : Wil.Span) : Wil.Span := Wil.Span.mk p.file (Nat.add p.start 10) p.stop p.node p.line p.col\n" ++

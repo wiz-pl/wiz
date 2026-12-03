@@ -56,6 +56,14 @@ def List.eqBy_refl {A : Type} (eq : A → A → Bool)
       Iff.mpr (Bool.and_eq_true (eq x x) (List.eqBy eq xs xs))
         (And.intro (he x) (List.eqBy_refl eq he xs))
 
+/-- `List.eqBy` is complete: equal lists compare equal, given a complete element test. -/
+def List.eqBy_complete {A : Type} (eq : A → A → Bool)
+    (he : (a b : A) → a = b → eq a b = .true) :
+    (l m : List A) → l = m → List.eqBy eq l m = .true :=
+  fun (l m : List A) (h : l = m) =>
+    Eq.substProp (fun (z : List A) => List.eqBy eq l z = .true) h
+      (List.eqBy_refl eq (fun (a : A) => he a a rfl) l)
+
 /-- A phase as text. -/
 def Phase.show : Phase → String
   | .init => "init"

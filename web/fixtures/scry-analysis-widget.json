@@ -4,7 +4,7 @@
   "mimeType": "text/html",
   "title": "claim calls-recorded: refuted",
   "summary": "1 of 2 call_expression node(s) are not in the call relation",
-  "html": "<div class=\"wiz-widgets\" data-wiz-widget-root=\"\"><div class=\"wiz-widget wiz-button\" data-wiz-widget=\"claim\" data-wiz-widget-kind=\"button\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"refuted\"><button type=\"button\">claim calls-recorded: refuted</button></div><div class=\"wiz-widget wiz-button\" data-wiz-widget=\"finding-a_7\" data-wiz-widget-kind=\"button\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"7\"><button type=\"button\">node 7 (call_expression) at [4,14) in beta.c</button></div><div class=\"wiz-widget wiz-plot\" data-wiz-widget=\"paths\" data-wiz-widget-kind=\"plot\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"\"><div class=\"wiz-plot-canvas\"></div><output class=\"wiz-widget-value\">{\"name\":\"calls-recorded\",\"status\":\"refuted\"}</output></div></div>",
+  "html": "<div class=\"wiz-widgets\" data-wiz-widget-root=\"\"><button class=\"wiz-widget wiz-button\" data-wiz-widget=\"claim\" data-wiz-widget-kind=\"button\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"refuted\" type=\"button\">claim calls-recorded: refuted</button><button class=\"wiz-widget wiz-button\" data-wiz-widget=\"finding-a_7\" data-wiz-widget-kind=\"button\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"7\" type=\"button\">node 7 (call_expression) at [4,14) in beta.c</button><div class=\"wiz-widget wiz-plot\" data-wiz-widget=\"paths\" data-wiz-widget-kind=\"plot\" data-wiz-widget-event=\"click\" data-wiz-widget-value=\"\" data-wiz-widget-data=\"{&quot;name&quot;:&quot;calls-recorded&quot;,&quot;status&quot;:&quot;refuted&quot;,&quot;summary&quot;:&quot;1 of 2 call_expression node(s) are not in the call relation&quot;,&quot;findings&quot;:[{&quot;id&quot;:&quot;a_7&quot;,&quot;claim&quot;:&quot;calls-recorded&quot;,&quot;message&quot;:&quot;node 7 (call_expression) at [4,14) in beta.c&quot;,&quot;file&quot;:&quot;beta.c&quot;,&quot;node&quot;:7,&quot;span&quot;:[4,14]}]}\"><div class=\"wiz-plot-canvas\"></div><output class=\"wiz-widget-value\"></output></div></div>",
   "widgets": [
     {
       "id": "claim",
@@ -34,7 +34,7 @@
       "id": "paths",
       "kind": "plot",
       "event": "click",
-      "value": "{\"name\":\"calls-recorded\",\"status\":\"refuted\"}",
+      "value": "",
       "label": "plot",
       "callback": "Scry.analysisNoop",
       "min": "",
@@ -57,7 +57,10 @@
           "message": "node 7 (call_expression) at [4,14) in beta.c",
           "file": "beta.c",
           "node": 7,
-          "span": [4, 14]
+          "span": [
+            4,
+            14
+          ]
         }
       ]
     },
@@ -68,7 +71,10 @@
         "message": "node 7 (call_expression) at [4,14) in beta.c",
         "file": "beta.c",
         "node": 7,
-        "span": [4, 14]
+        "span": [
+          4,
+          14
+        ]
       }
     ],
     "graph": {

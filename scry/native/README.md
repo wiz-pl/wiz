@@ -62,7 +62,7 @@ cd scry && grail -L "$TS_CS/src" build scry
 `link_c "parser.c"` and `link_c "scanner.c"`; `Wiz.Module.cSourceTable`
 resolves a `link_c` against its own file first and then along `-L` (`Toolchain.linkPath`).
 The *key* is still the path as written, so a changed store path never invalidates an
-elaborated result. Without a `-L`, `wiz check` of `src/Scry/Native.wiz` reports
+elaborated result. Without a `-L`, `wiz check` of `src/Scry/NativeLink.wiz` reports
 `link_c: no file parser.c`. The Lean test groups don't need it: they
 read checked-in spills (`corpus/**/*.cst`).
 

@@ -1,0 +1,13 @@
+repl store: the Quire store exists: ok
+repl store: the body is under <store dir>/<id>: ok
+repl store: the old artifacts directory moved: ok
+repl store: the migrated row is intact: ok
+f_0000000000000011: new -> confirmed
+repl store: the workflow loader sees the triage: ok
+repl store: the triage appended history: ok
+repl store: the row state wins over a stale body: ok
+repl store: a synthetic repair entry is appended: ok
+exported 1 finding(s) to export.json
+repl store: export exit 0: ok
+repl store: the export carries the triage: ok
+repl store: all checks passed

@@ -18,6 +18,7 @@ import Scry.Lower
 import Scry.EgraphWil
 import Scry.EgraphExtract
 import Scry.CsCmd
+import Scry.CxCorrectness
 import Scry.ProverCmd
 /-!
 # Scry.Cli: the `scry` command line
@@ -91,7 +92,7 @@ def Scry.usage : String :=
   ++ "                              --taint reports cross-TU findings/SARIF\n"
   ++ "  project query DIR --rel NAME | --func NAME\n"
   ++ "                              a project relation (symbols, callgraph, …) or function table\n"
-  ++ "  findings scan|list|show|refine|triage|repro|verify|emit …\n"
+  ++ "  findings scan|list|show|refine|triage|repro|verify|migrate|export|emit …\n"
   ++ "                             finding identity, triage and evidence bundles;\n"
   ++ "                             `emit` writes per-finding JSON + SARIF with a\n"
   ++ "                             baseline and a finding-count budget\n"
@@ -114,6 +115,8 @@ def Scry.usage : String :=
   ++ "                [--fail-on-rewrite]\n"
   ++ "                             e-classes from lowered Wil, folds and rewrites;\n"
   ++ "                             --rewrite extracts them back into a checked Wil program\n"
+  ++ "  correctness FILE [--json] [--reservation|--all]\n"
+  ++ "                             ingest every schedule; check spec vs code over the trace\n"
   ++ "  prover FILE FN [--cover|--cut|--dump|--rows p:v,...] [--guards p,...]\n"
   ++ "                 [--entry] [--classify] [--pack FILE] [--json] [--sarif OUT]\n"
   ++ "                             prove one universal claim about one function\n"
@@ -463,6 +466,7 @@ def Scry.helpText (cmd : String) : Option String :=
   | "fuzz-span" => .some Scry.usage
   | "findings" => .some (String.append Scry.findingsUsage Scry.emitHelpLine)
   | "cs" => .some Scry.Cs.usage
+  | "correctness" => .some cxCorrectnessUsage
   | "egraph" => .some Scry.egraphUsage
   | "prover" => .some Scry.proverUsage
   | _ => .none
@@ -506,6 +510,7 @@ def Scry.dispatchGo (args : List String) : EIO Nat := match args with
   | .cons "report" rest => Scry.reportCmd rest
   | .cons "web" rest => Scry.webCmd rest
   | .cons "cs" rest => Scry.Cs.run rest
+  | .cons "correctness" rest => cxCorrectnessRun rest
   | .cons "fuzz-span" rest => Scry.fuzzSpanCmd rest
   | .cons "egraph" rest => Scry.egraphArgs rest
   | .cons "prover" rest => Scry.proverMain rest

@@ -203,9 +203,13 @@ jobs:
           # summary step below. `set -o pipefail` is already on (the step shell), so the
           # pipeline's status is still `grail test`'s, not tee's; `set +e` only stops the
           # shell from exiting before we can pass it on.
+          # `tests/workflow-e2e.wiz` (and `workflow-store.wiz`) import `Scry.NativeLink`,
+          # whose `link_c` names `parser.c`/`scanner.c` from the C# grammar: the test
+          # command needs the same `-L` the build above got (the Lean suite's
+          # `grammarLinkPath` is the equivalent; W24).
           log="$RUNNER_TEMP/grail-test.log"
           set +e
-          grail test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
+          grail -L "$SCRY_TS_CS_L" test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
           rc=$?
           set -e
           exit "$rc"
