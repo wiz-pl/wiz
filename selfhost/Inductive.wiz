@@ -1700,18 +1700,24 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
     | .none => match Nat.beq k (List.length sp) with
       -- (a pattern: the spine is exactly the hole's own context)
       | .true => solve es cx i k sp b'
-      -- (arguments: the approximation, on the value *as written* — a definition's head is
-      -- still `IO`, not its unfolding, which is what makes `?m ?A =?= IO Unit` guess
-      -- `?m := IO`)
-      | .false => match approximateOld es cx i k sp b with
+      -- (the spine longer than the hole's context is a *lifted* application: the first
+      -- `k` entries are the context, the rest are arguments, and `invert`'s `isCtx` skips
+      -- them — a pattern solved with a function solution. Try that before the
+      -- approximation, which needs equal argument counts and misses exactly this case
+      -- (`Iff.intro` under a match method: the A17 over-applied props).
+      | .false => match solve es cx i k sp b' with
         | .some es1 => .some es1
-        | .none => unifyW es cx a' b'
+        | .none => match approximateOld es cx i k sp b with
+          | .some es1 => .some es1
+          | .none => unifyW es cx a' b'
   | .none => match flexOf es b' with
     | .flex j k2 sp2 => match Nat.beq k2 (List.length sp2) with
       | .true => solve es cx j k2 sp2 a'
-      | .false => match approximateOld es cx j k2 sp2 a with
+      | .false => match solve es cx j k2 sp2 a' with
         | .some es1 => .some es1
-        | .none => unifyW es cx a' b'
+        | .none => match approximateOld es cx j k2 sp2 a with
+          | .some es1 => .some es1
+          | .none => unifyW es cx a' b'
     | .none => unifyW es cx a' b'
 -- a description's continuation is a λ: compare the bodies with the bound variable at
 -- `dom` (the field's type). `unify` has no λ case because this port's context needs a
