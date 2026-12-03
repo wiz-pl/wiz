@@ -2633,7 +2633,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
     | .mk T lvs args => match Globals.ind gs T with
       | .none => .err (String.append "not an inductive type: " T)
       | .some (.mk np lv0 I0 D0 _ ctors fixed fam0 _) => match mc with
-        | .mk _ params p n v R _ pts _ _ _ =>
+        | .mk _ params p n v R _ pts _ _ colsIdx =>
           -- (U2) the family at the scrutinee's level instantiation: its description and
           -- index type have the declaration's level parameters substituted
           let lps : List String := match Scope.lookup (Globals.scope gs) T with
@@ -2677,11 +2677,20 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- variable — A17's `Eq(…, a, con(…))`. `abstractOcc` inserts the binder (the
           -- `y`) at 0 and shifts the context; the shift then puts the `y` at 0 and the
           -- context at the motive's depth)
-          let Lx := match nthCol cols k with
-            | .mk Lx _ _ _ => Lx;
+          -- (the goal `R` mentions the split column at its **parameter** level
+          -- (`colsIdx`); the current column's level is a re-based/fresh binder after
+          -- fields and reverted columns, so abstracting by it misses the `R` occurrence
+          -- in the nested splits)
+          let Lx := match nthNat colsIdx k with
+            | .some l => l
+            | .none => match nthCol cols k with
+              | .mk Lx _ _ _ => Lx;
           let MB : Tm := match top with
             | .true => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
-            | .false => shiftTm (d + 1 - n) 1 (abstractOcc (.var (n - 1 - Lx)) R 0);
+            -- (the *current* expected, not the root `R`: a nested split must keep the
+            -- outer split's constructor; `R` is the original result type and re-using it
+            -- loses `a := con` when matching `b`)
+            | .false => shiftTm 1 1 (abstractOcc (.var (d - 1 - Lx)) (quote d expected) 0);
           -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
           -- constructors whose index differs can be ruled out
           let modeB := Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
