@@ -1839,8 +1839,12 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   | .vsort l => match b with
     | .vsort l' => unifyLevel es l l'
     | _ => unifyConv es cx a b
-  | .vpi q _ _ A e B => match b with
-    | .vpi q' _ _ A' e' B' => match Bool.or (qEq q q') (isProp (Cx.c cx) A) with
+  | .vpi q _ j A e B => match b with
+    | .vpi q' _ _ A' e' B' =>
+      -- (the kernel's `convTyW`: a Π whose codomain is a proposition ignores the binder
+      -- quantity, as the equation of functions computes to `(0 x : A) → f x = g x` while
+      -- `funext`'s hypothesis has the source `(x : A)` binder)
+      match Bool.or (qEq q q') (Bool.or (isProp (Cx.c cx) A) (lvlIsZero j)) with
       | .true => match unify es cx A A' with
         | .some es1 =>
           let x := fresh (Cx.lvl cx);
