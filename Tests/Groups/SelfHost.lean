@@ -5227,6 +5227,9 @@ def selfHostHostGroup : Group where
         let desc ← IO.FS.readFile "selfhost/DescNames.wiz"
         unless desc == Selfhost.descBuiltinFile do
           throw (IO.userError s!"selfhost/DescNames.wiz is stale: run `lake build genSelfhostTables` and commit it (file {desc.length} bytes; it is Wiz.Elab.builtinNames minus the unimplemented forms)")
+        let attrs ← IO.FS.readFile "selfhost/AttrNames.wiz"
+        unless attrs == Selfhost.attrNamesFile do
+          throw (IO.userError s!"selfhost/AttrNames.wiz is stale: run `lake build genSelfhostTables` and commit it ({attrs.length} bytes; it is Wiz.Elab.builtinAttributes)")
         -- the exclusion list must name real built-ins: a host rename would otherwise leave
         -- a stale name that silently no longer excludes anything
         for n in Selfhost.descBuiltinNotImplemented do

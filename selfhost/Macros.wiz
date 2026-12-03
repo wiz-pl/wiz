@@ -776,15 +776,21 @@ def attrAny (gs : Globals) (stx : Syntax) : Option LinkR :=
   | .true => .some (match strEq k "command.attr" with
     -- the generic form (`attribute [name] f`): the name is written in the command
     | .true => match kid stx 2 with
-      | .ident a => match strEq a "inline" with
-        | .true => match kid stx 5 with
-          | .ident f => inlineCheck gs f
-          | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
-        | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
-            +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
+      | .ident a => match elemStr a builtinAttrNames with
+        | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a +++ "'")) gs
+        | .true => match strEq a "inline" with
+          | .true => match kid stx 5 with
+            | .ident f => inlineCheck gs f
+            | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
+          -- the host accepts a registered attribute; this frontend records the ones it
+          -- has no action for (the same policy as `simp`/`hint` below)
+          | .false => LinkR.mk .none gs
       | _ => LinkR.mk (.some "error: an attribute needs a name") gs
     | .false => match attrTableGet attrTable k with
-      | .none => LinkR.mk (.some ("error: unsupported attribute command " +++ k)) gs
+      -- the generated grammar's `command.attr*` kinds are the host's attributes; one
+      -- this frontend has no action for is recorded, not refused (a later host
+      -- attribute must not read as "unsupported")
+      | .none => LinkR.mk .none gs
       | .some .inline => match kid stx 5 with
         | .ident f => inlineCheck gs f
         | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
