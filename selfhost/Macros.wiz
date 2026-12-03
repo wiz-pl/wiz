@@ -815,18 +815,20 @@ def attrAny (gs : Globals) (stx : Syntax) : Option LinkR :=
 
 def attrStep (gs : Globals) (stx : Syntax) : Option LinkR := match strEq (kindOf stx) "command.attr" with
   | .true => .some (match kid stx 2 with
-    | .ident a => match strEq a "inline" with
-      | .true => match kid stx 3 with
-        | .node _ payload => match payload with
-          | .nil => match kid stx 5 with
-            | .ident f => inlineCheck gs f
-            | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
+    | .ident a => match elemStr a builtinAttrNames with
+      | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a +++ "'")) gs
+      | .true => match strEq a "inline" with
+        | .true => match kid stx 3 with
+          | .node _ payload => match payload with
+            | .nil => match kid stx 5 with
+              | .ident f => inlineCheck gs f
+              | _ => LinkR.mk (.some "error: attribute [inline] needs a name") gs
+            | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
           | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
-        | _ => LinkR.mk (.some "error: attribute '[inline]' takes no arguments") gs
-      -- (`default_instance` is NOT here: the grammar gives it its own command kind,
-      -- `command.attrDefaultInstance`, so this name switch never sees it — see the dispatch chain)
-      | .false => LinkR.mk (.some ("error: unknown attribute '" +++ a
-            +++ "' (registered: macro, tactic, implemented_by, inline, default_instance, binop, deriver, app_unexpander, simp, hint)")) gs
+        -- (`default_instance` is NOT here: the grammar gives it its own command kind,
+        -- `command.attrDefaultInstance`, so this name switch never sees it — see the
+        -- dispatch chain. A registered attribute with no step action is recorded.)
+        | .false => LinkR.mk .none gs
     | _ => LinkR.mk (.some "error: an attribute needs a name") gs)
   | .false => match strEq (kindOf stx) "command.attrDeriver" with
     | .true => .some (deriverCmd gs stx)
