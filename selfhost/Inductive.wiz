@@ -1856,13 +1856,17 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
   -- unfolding is `World → A × World`, so without this a *type* argument inside a Σ is
   -- never solved — `ap (IO.println "x")`'s `?A := Unit`)
   | .vsigma q _ _ A e B => match b with
-    | .vsigma q' _ _ A' e' B' => match Bool.or (qEq q q') (isProp (Cx.c cx) A) with
-      | .true => match unify es cx A A' with
+    | .vsigma q' _ _ A' e' B' =>
+      -- (the quantity gate here rejected the constructor-implicit case: the props are
+      -- still metas, so `isProp A` is false while the quantities differ; the component
+      -- unify then solves them to Props, and the kernel's `convTyW` decides the quantity
+      -- from the components' sorts (`lvlIsZero i && lvlIsZero j`). Unify the components
+      -- first; the kernel is the final check.)
+      match unify es cx A A' with
         | .some es1 =>
           let x := fresh (Cx.lvl cx);
           unify es1 (Cx.bind cx "_" A) (eval (.cons x e) B) (eval (.cons x e') B')
         | .none => .none
-      | .false => .none
     | _ => unifyConv es cx a b
   -- descriptions (`Desc` values): the host's `unify` compares the codes' components
   -- (`Wiz/Elab/Unify.lean`: `.desc`, `.dret`, `.darg`, `.drec`, `.dhrec`). Without these a
