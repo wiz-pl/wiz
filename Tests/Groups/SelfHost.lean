@@ -113,6 +113,13 @@ hypotheses read once each; prints `4498500 3000 1099511627775 65536`. -/
 def selfhostProgram5 : String :=
   "import Prelude\nimport IO\npartial def build (n : Nat) (acc : List Nat) : List Nat := match n with\n  | 0 => acc\n  | .succ k => build k (List.cons k acc)\ndef nth : List Nat → Nat → Nat\n  | .nil, _ => 0\n  | .cons x xs, i => match i with\n    | .zero => x\n    | .succ j => nth xs j\ndef sumF (f : Nat → Nat) : Nat → Nat\n  | .zero => 0\n  | .succ k => f k + sumF f k\ndef lenL : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => lenL t + 1\ndef twice : List Nat → Nat\n  | .nil => 0\n  | .cons _ t => twice t + twice t + 1\ninductive T where\n  | leaf (n : Nat)\n  | node (l : T) (r : T)\ndef mk : Nat → T\n  | .zero => T.leaf 1\n  | .succ k => T.node (mk k) (mk k)\ndef sumT : T → Nat\n  | .leaf n => n\n  | .node l r => sumT l + sumT r\ndef main : IO Unit := do\n  let xs := build 3000 .nil;\n  let f := nth xs;\n  IO.println (Nat.toString (sumF f 3000));\n  IO.println (Nat.toString (lenL xs));\n  IO.println (Nat.toString (twice (build 40 .nil)));\n  IO.println (Nat.toString (sumT (mk 16)))\n"
 
+/-- The wall-clock guard for one compile by the self-hosted compiler. The self-compile
+of the frontend takes over 20 minutes on the dev nodes — the pre-A17 base tree takes the
+same, so it is the work, not a regression — while CI may be faster. The default keeps the
+stall detector tight; a slow gate raises it with `WIZ_SELFHOST_COMPILE_SECS`. -/
+def selfhostCompileSecs : IO String :=
+  pure ((← IO.getEnv "WIZ_SELFHOST_COMPILE_SECS").getD "300")
+
 /-- Compile a program with the self-hosted compiler, then the C it prints with the
 self-hosted runtime (`selfhost/rt.c`, with the garbage collector given by the
 toolchain's `gcCflags`/`gcLdflags`), run it, and hand its output to `k`. -/
@@ -126,7 +133,8 @@ def selfhostRunWith (file : String) (k : String → IO Unit) (flags : Array Stri
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     IO.FS.writeFile (dir / "out.c") out.stdout
     let rt := (← IO.currentDir) / "selfhost"
@@ -184,7 +192,8 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
@@ -199,7 +208,8 @@ def selfhostJsRun (file expected : String) : IO Unit := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString, "--target", "js"], cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, "--target", "js"], cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     unless (out.stdout.splitOn "export function main").length > 1 do
       throw (IO.userError s!"no JS module: {out.stdout.take 1500}")
@@ -253,7 +263,8 @@ def selfhostCompileFails (file : String) (errors : String) (flags : Array String
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
     checkEq (1 : UInt32) out.exitCode
     checkEq errors out.stderr
     checkEq "" out.stdout
@@ -823,7 +834,8 @@ def selfhostLinkRun (files : List (String × String)) (expected : String) (flags
       if let some d := f.parent then IO.FS.createDirAll d
       IO.FS.writeFile f text
     IO.FS.writeFile (dir / "input.wiz") (← IO.FS.readFile (dir / "main.wiz"))
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     IO.FS.writeFile (dir / "out.c") out.stdout
     let lines := out.stdout.splitOn "\n"
@@ -1104,10 +1116,12 @@ def selfhostLibRun (src csrc expected : String) (flags : Array String := #[]) : 
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") src
-    let out ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString] ++ flags, cwd := dir }
+    let secs ← selfhostCompileSecs
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     IO.FS.writeFile (dir / "lib.c") out.stdout
-    let hdr ← IO.Process.output { cmd := "timeout", args := #["300", exe.toString, "--header"], cwd := dir }
+    let secs ← selfhostCompileSecs
+    let hdr ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, "--header"], cwd := dir }
     unless hdr.exitCode == 0 do throw (IO.userError s!"the compiler failed ({hdr.exitCode}): {hdr.stderr}")
     IO.FS.writeFile (dir / "lib.h") hdr.stdout
     IO.FS.writeFile (dir / "main.c") csrc
