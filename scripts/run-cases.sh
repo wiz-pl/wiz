@@ -30,9 +30,12 @@ for i in $indices; do
   # the tests binary exits 3 for a case that declares itself skipped (`Tests.skip`, a
   # documented gap or a slow case behind an env): that is neither a pass nor a failure.
   [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ] && fail=1
-  echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log") skip=$(grep -ac 'SKIPPED' "$log")"
-  if [ "$rc" -eq 3 ]; then
-    grep -a -m1 'SKIPPED' "$log" | cut -c1-150
+  # the suite prints a declared skip as `⊘ name … (skipped)` and counts it apart; the
+  # per-case `--run` path exits 3. Both are skips, not passes and not failures.
+  skip=$(grep -ac '⊘' "$log")
+  echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log") skip=$skip"
+  if [ "$rc" -eq 3 ] || [ "$skip" -ne 0 ]; then
+    grep -a -m1 'skipped\|SKIPPED' "$log" | cut -c1-150
   else
     grep -a -m1 -A10 '✗' "$log" | cut -c1-150
   fi
