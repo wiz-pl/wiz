@@ -2681,10 +2681,12 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- (`colsIdx`); the current column's level is a re-based/fresh binder after
           -- fields and reverted columns, so abstracting by it misses the `R` occurrence
           -- in the nested splits)
-          let Lx := match nthNat colsIdx k with
-            | .some l => l
-            | .none => match nthCol cols k with
-              | .mk Lx _ _ _ => Lx;
+          -- (the split column's `Col` carries its level in the current context; the
+          -- nested split's `cols''` keeps the later columns' original `Col`s, so `L` is
+          -- the level the current expected mentions — `colsIdx` is the *function's*
+          -- fixed list and maps a nested `k` to an already-split column)
+          let Lx := match nthCol cols k with
+            | .mk Lx _ _ _ => Lx;
           let MB : Tm := match top with
             | .true => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
             -- (the *current* expected, not the root `R`: a nested split must keep the
