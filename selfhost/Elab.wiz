@@ -2671,9 +2671,17 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           let G := match top with
             | .true => n - 1 - p
             | .false => 0;
+          -- (the host's `motive` is `λ i x. G` with the goal's scrutinee `x` **abstracted**
+          -- into the motive's binder (`body.abstract (varTm x)`): the branch's `y` must
+          -- replace the split column in the goal, or the equation keeps the telescope
+          -- variable — A17's `Eq(…, a, con(…))`. `abstractOcc` inserts the binder (the
+          -- `y`) at 0 and shifts the context; the shift then puts the `y` at 0 and the
+          -- context at the motive's depth)
+          let Lx := match nthCol cols k with
+            | .mk Lx _ _ _ => Lx;
           let MB : Tm := match top with
             | .true => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) G R)
-            | .false => shiftTm (d + 2 - n) 0 R;
+            | .false => shiftTm (d + 1 - n) 1 (abstractOcc (.var (n - 1 - Lx)) R 0);
           -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
           -- constructors whose index differs can be ruled out
           let modeB := Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
