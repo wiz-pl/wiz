@@ -120,6 +120,14 @@ stall detector tight; a slow gate raises it with `WIZ_SELFHOST_COMPILE_SECS`. -/
 def selfhostCompileSecs : IO String := do
   pure ((← IO.getEnv "WIZ_SELFHOST_COMPILE_SECS").getD "300")
 
+/-- The per-`wiz run` stall guard for a CLI-hosted case, from `WIZ_SELFHOST_CLI_SECS`
+(default as given): the #422 case is 749.8 s isolated against its 900 s guard, so a slow
+gate raises it without loosening the default. -/
+def selfhostCliSecs (dflt : Nat) : IO Nat := do
+  match ← IO.getEnv "WIZ_SELFHOST_CLI_SECS" with
+  | some s => pure (s.toNat?.getD dflt)
+  | none => pure dflt
+
 /-- Compile a program with the self-hosted compiler, then the C it prints with the
 self-hosted runtime (`selfhost/rt.c`, with the garbage collector given by the
 toolchain's `gcCflags`/`gcLdflags`), run it, and hand its output to `k`. -/
@@ -3224,14 +3232,15 @@ def selfHostGroup : Group where
         selfhostCompileRun prog bytesFfiExpected (flags := #["--rc"]) },
     { name := "Bytes (21ag): the encodings (ofUtf8/toUtf8, ofString/toString, ofLatin1/toLatin1), in both toolchains", run := fun _ =>
         ffiAgrees bytesEncProgram bytesEncExpected },
-    { name := "Bytes (21ag): one UTF-8 rule — the differential table through both decoders and three encoders", run := fun _ =>
+    { name := "Bytes (21ag): one UTF-8 rule — the differential table through both decoders and three encoders", run := fun _ => do
         -- each row's `match` scrutinee is a closed `Bytes.toUtf8`/`Bytes.ofUtf8` term, the
         -- #422 shape: the host half goes through the CLI (`wiz run`), the selfhost halves
         -- stay as they are.
         -- (the 300 s `wiz run` stall guard was hit at 300.17 s on a loaded node; the same
         -- case is 749.8 s isolated, the #422 shape, so the per-run guard is 900 s. The
         -- case's own limit stays the harness's.)
-        ffiAgrees utf8Program utf8Expected (hostViaCli := true) (cliTimeout := 900) },
+        let cli ← selfhostCliSecs 900
+        ffiAgrees utf8Program utf8Expected (hostViaCli := true) (cliTimeout := cli) },
     -- (#422, expected slow) the pattern `bytesEncProgram` works around: a closed `match`
     -- scrutinee is evaluated while the self-hosted compiler compiles (about 2 s at
     -- `fib 16` and four times that per two more levels, against 0.4 s let-bound). Both
