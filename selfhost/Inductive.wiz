@@ -1510,9 +1510,12 @@ def evalList (env : Env) : List Tm → List Val
 inductive BodyR where
   | ok (t : Tm)
   | none
-def bodyOf (i d : Nat) (r : PRen) (tm : Tm) : BodyR := match r with
+def bodyOf (i d k : Nat) (r : PRen) (tm : Tm) : BodyR := match r with
   | .none => .none
-  | .mk dom ren downs => match Nat.beq dom d with
+  | .mk dom ren downs => match Bool.and (Nat.beq dom d) (Nat.beq dom k) with
+    -- (the as-is rule is for a term already over the hole's *own* context: `dom == k`.
+    -- A lifted spine (`dom > k`) has extra arguments, so the term must be renamed to
+    -- check that it does not mention a variable outside the spine.)
     | .true => match mentions i tm with
       | .true => .none
       | .false => .ok tm
@@ -1535,22 +1538,29 @@ def storeSol (es1 : ES) (cx : Cx) (i k : Nat) (body : Tm) (tv : Unit → Val) : 
     | .some l => match sortOf (Cx.c cx) (tv ()) with
       | .none => .none
       | .some sl => unifyLevel es2 sl l
+-- a lifted spine's extra arguments are the solution's binders (`?m Γ x` is
+-- `fun x => …`): `force` applies the hole's context first and then the extra arguments,
+-- so the stored term binds the extras. `renameTm`'s indices already assume them.
+def lamN : Nat → Tm → Tm
+  | .zero, t => t
+  | .succ n, t => .lam (lamN n t)
 def solveWith (es0 : ES) (cx : Cx) (i k : Nat) (pr : PRen) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
   let d := Cx.lvl cx;
   match pr with
   | .none => .none
   | .mk dom ren downs =>
+    let lifts := Nat.sub dom k;
     -- (the term first: pruning a metavariable under a binder it is *not* under in the
     -- solution - `?m0 := fun x => ?m1 x`, then `?m1 := x` - would replace it with one at
     -- the solution's depth and lose the solve. The pre-port code pruned only when
     -- `lowerTm` could not lower the term, i.e. when the renamer refuses it: the failure
     -- of `bodyOf` is that condition now.)
-    match bodyOf i d (.mk dom ren downs) tm0 with
-    | .ok body => storeSol es0 cx i k body tv
+    match bodyOf i d k (.mk dom ren downs) tm0 with
+    | .ok body => storeSol es0 cx i k (lamN lifts body) tv
     | .none => match pruneTm k d es0 tm0 with
-      | .mk es1 tm1 => match bodyOf i d (.mk dom ren downs) tm1 with
+      | .mk es1 tm1 => match bodyOf i d k (.mk dom ren downs) tm1 with
         | .none => .none
-        | .ok body => storeSol es1 cx i k body tv
+        | .ok body => storeSol es1 cx i k (lamN lifts body) tv
 -- a spine that is a pattern solved with a value: the whole spine is inverted (every
 -- argument a distinct variable)
 def solveSpine (es0 : ES) (cx : Cx) (i k : Nat) (sp : List Val) (tm0 : Tm) (tv : Unit → Val) : Option ES :=
