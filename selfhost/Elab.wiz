@@ -277,7 +277,15 @@ def runOpChange (gs : Globals) (es : ES) (st : STacState) (g : Nat) (stx : Synta
         | .some es2 => .some es2
         | .none => match convTy (Cx.c cx) goalT Av with
           | .true => .some es1
-          | .false => .none;
+          | .false =>
+            -- (A13) a goal type the kernel could not decide is `heq A a b`; `checkRfl`
+            -- already accepts a `refl` for such a type and lets the kernel check the
+            -- declaration. Do the same for `change`: replace the goal and let the
+            -- proof's kernel check decide it at the block's end (sound; the error moves
+            -- from the tactic to the declaration, as for a wrong `rfl`).
+            match goalT with
+            | .vne (.heq _ _ _) _ => .some es1
+            | _ => .none;
       match okEs with
       | .none => .err "change: the new goal is not convertible with the old one"
       | .some es2 => match newMeta es2 cx Av with
