@@ -938,7 +938,7 @@ def kernelGroup : Group where
 /-! ## Paradoxes
 
 Each attempt is rejected at the first line that needs the inconsistency
-(`/workspace/wiz-notes/soundness-audit-2.md`, §6, names the rule for each). The core-term
+(the soundness audit notes, §6, name the rule for each). The core-term
 versions (Hurkens with an out-of-scope variable, `ULift` lowering a universe) are in
 `pinned`.
 
