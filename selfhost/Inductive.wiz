@@ -2995,9 +2995,16 @@ partial def elabLvls (es : ES) : List Syntax → LvlsE
 def levelArg (es : ES) (s : Syntax) (dflt : Lvl) : LR := match kids (kid s 1) with
   | .nil => .ok dflt es
   | .cons l _ => elabLevel es l
--- `(x : a) → b` with its components' sorts, where known (a hole for the others)
+-- `(x : a) → b` with its components' sorts, where known (a hole for the others).
+-- A sort level that is still a metavariable is *not* known: emit the hole, which the
+-- frontend's sorts pass fills from the components (`lhole` is the designed "not written
+-- yet", and `infer` rejects one the pass leaves). Passing the `.lmvar` through left it in
+-- the declaration's type, which `checkMarkingParamsFix` rejects as an unsolved level
+-- (A17 `Ex.notForall`).
 def sortOrHole (es : ES) (l : Val) : Lvl := match whnf (force es l) with
-  | .vsort s => s
+  | .vsort s => match lvlHasMVar s with
+    | .true => .lhole
+    | .false => s
   | _ => .lhole
 def piSortedQ (q : Q) (es : ES) (a b : Tm) (la lb : Val) : Tm := .pi q (sortOrHole es la) (sortOrHole es lb) a b
 def piSorted (es : ES) (a b : Tm) (la lb : Val) : Tm := piSortedQ .qw es a b la lb
