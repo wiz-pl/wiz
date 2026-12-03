@@ -1453,7 +1453,7 @@ def classDupExpected : String :=
   "Default : (x0 : U0) → U0\n" ++
   "Default.d : (x0 :0 U0) → (x1 : (Default x0)) → x0\n" ++
   "instDefaultNat : (Default Nat)\n" ++
-  "error: duplicate instance: instDefaultNat already has the type of this one ((Default Nat))\n"
+  "instDefaultNat2 : (Default Nat)\n"
 
 /-- (A10) The header for the verdict-parity cases (a class with a method each). -/
 def classAgreeHeader : String :=
@@ -3753,7 +3753,7 @@ def selfHostGroup : Group where
         selfhostCheckFile classInstParam classInstParamExpected },
     { name := "the self-hosted frontend: a missing instance is an error naming the class (A10)", run := fun _ =>
         selfhostCheckFile classMissing classMissingExpected },
-    { name := "the self-hosted frontend: a duplicate instance is an error (A10)", run := fun _ =>
+    { name := "the self-hosted frontend: duplicate instances are candidates, as in the Lean frontend (A10)", run := fun _ =>
         selfhostCheckFile classDup classDupExpected },
     { name := "type classes and instances agree with the Lean frontend (A10)", run := fun _ =>
         selfhostAgrees classAgreeHeader [
@@ -3769,9 +3769,10 @@ def selfHostGroup : Group where
           ("class Default (A : Type) where\n  d : A\ndef get {A : Type} [Default A] : A := Default.d\ndef bad : Bool := get\n", false)] },
     { name := "type class verdicts pinned against the Lean frontend (A10: duplicate instances)", run := fun _ =>
         selfhostVerdicts "" [
-          -- (both instances are ordinary candidates in Lean; the self-hosted frontend
-          -- rejects two with definitionally equal types, since it has no priorities)
-          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, false)] },
+          -- (both instances are ordinary candidates in Lean *and* in the self-hosted
+          -- frontend since `efc61a55` removed the duplicate error; the resolver orders by
+          -- priority and latest first, as the host does)
+          ("class Default (A : Type) where\n  d : A\ninstance instDefaultNat : Default Nat := Default.mk 7\ninstance instDefaultNat2 : Default Nat := Default.mk 8\n", true, true)] },
     -- (`outParam` used to be a pinned difference too: an output parameter rewrites a class
     -- parameter's type, and the self-hosted frontend now does it — the program below checks
     -- `MyAdd.add 1 2` at `Nat`.)
