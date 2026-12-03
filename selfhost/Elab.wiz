@@ -1965,7 +1965,12 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
   -- below takes positional arguments only
   match hasNamedArgs args with
   | .true => appArgsNamed gs es cx h f fty m args .nil (.some ty) .nil sps
-  | .false => match Bool.or (Bool.and (ctorHead gs cx h) (headImplicit m)) (anyPostponable args) with
+  -- (any application whose head has implicit parameters, not just a constructor: the
+  -- expected type must fix them *before* the explicit arguments, or a `rfl` argument
+  -- solves them first from its own fresh type — A17's `And.intro rfl rfl`/`Or.inr rfl`,
+  -- where the props are the expected's computed `True`s. The host's `checkApp` does the
+  -- expected-first pass for every such head; `preArgs` is its constructor-parameter part.)
+  | .false => match Bool.or (headImplicit m) (anyPostponable args) with
     | .false => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
     | .true => match preArgs es cx fty m args with
       | .some (.mk ims rty es1) => match unify es1 cx rty ty with
