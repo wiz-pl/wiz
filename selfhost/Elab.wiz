@@ -1974,7 +1974,13 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
     | .false => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
     | .true => match preArgs es cx fty m args with
       | .some (.mk ims rty es1) => match unify es1 cx rty ty with
-        | .some es2 => appArgsT gs es2 cx f fty m args .nil (.some ty) ims sps
+        -- (the expected-first pass is an optimization/approximation: if the arguments
+        -- cannot be elaborated with its placeholders — A17's `Eq.trans`/`Eq.congrArg`
+        -- chain — retry the ordinary path from the original state, which is what ran
+        -- before the pass was extended to every implicit head)
+        | .some es2 => match appArgsT gs es2 cx f fty m args .nil (.some ty) ims sps with
+          | .err _ => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
+          | ok => ok
         | .none => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
       | .none => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
 -- (#422) a postponed argument's metavariable `mt` and its elaborated term `t`: the
