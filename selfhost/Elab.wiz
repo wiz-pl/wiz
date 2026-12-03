@@ -51,6 +51,14 @@ inductive SMP where
   | ok (ls : List (String × Expr)) (es : ES)
   | err (msg : String)
 
+-- (diagnostic/match) a Π type's codomain at the given arguments (`eval` of the codomain
+-- with the binder applied): a Pi is a type former, so `eval` with extra env entries
+-- alone does not instantiate it
+partial def instPis (v : Val) : List Val → Val
+  | .nil => v
+  | .cons a rest => match whnf v with
+    | .vpi _ _ _ _ e c => instPis (eval (.cons a e) c) rest
+    | _ => v
 mutual
 -- ------------------------------------------------------------------------------------
 -- (A13) The tactic interpreter. Each request either updates the goal state or reports a
@@ -2761,7 +2769,8 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
     let MBi := eval (.cons .vtt (.cons (fresh d) (dropEnv (3 + b) (TCtx.env (Cx.c cx3))))) MB;
     -- the method's result type at this constructor (the host's `mt`): the branch's goal
     -- when the outer goal depends on the scrutinee (a dependent case analysis)
-    let mtB := eval (.cons .vtt (.cons (fresh (Cx.lvl cx3)) (.cons (tagValTmB lifted nc i) (TCtx.env (Cx.c cx3))))) MT;
+    let mtB := instPis (whnf (eval (.cons (tagValTmB lifted nc i) (TCtx.env (Cx.c cx3))) MT))
+      (.cons (fresh (Cx.lvl cx3)) (.cons .vtt .nil));
     match col with
     | .mk L _ _ _ => match fieldCols np L d0 args ls cx5 0 qs fs with
       | .mk wrap fcols recs cx6 =>
