@@ -301,13 +301,15 @@ def Bool.cases (b : Bool) : b = .true ∨ b = .false := match b with
 is `False`; `absurd` checks its argument erased, so it may project that erased field.) -/
 def Bool.trueNeFalse : ¬ Bool.true = Bool.false := fun e => absurd e.1
 /-- The left conjunct of a true `Bool.and`. -/
-def Bool.and_left : (a b : Bool) → Bool.and a b = .true → a = .true
-  | .true, _, _ => rfl
-  | .false, _, h => absurd h.1
+def Bool.and_left (a b : Bool) : Bool.and a b = .true → a = .true :=
+  match a with
+  | .true => fun _ => rfl
+  | .false => fun h => absurd h.1
 /-- The right conjunct of a true `Bool.and`. -/
-def Bool.and_right : (a b : Bool) → Bool.and a b = .true → b = .true
-  | .true, _, h => h
-  | .false, _, h => absurd h.1
+def Bool.and_right (a b : Bool) : Bool.and a b = .true → b = .true :=
+  match a with
+  | .true => fun h => h
+  | .false => fun h => absurd h.1
 
 -- ## Boolean algebra
 
