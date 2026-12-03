@@ -1268,6 +1268,14 @@ def renameLeaf (m : Nat) : Tm → RenR
   -- (a numeral is closed: a solution may be a literal, as `lowerTm` allowed)
   | .nlit n nb => .ok (.nlit n nb)
   | _ => .none
+-- a `Tms` with each term renamed (each `renameTm` failure propagates)
+def renameTmsWith (f : Tm → RenR) : Tms → Option Tms
+  | .tnil => .some .tnil
+  | .tcons t rest => match f t with
+    | .none => .none
+    | .ok t' => match renameTmsWith f rest with
+      | .none => .none
+      | .some rest' => .some (.tcons t' rest')
 -- **Renaming a term into the solution's context** (`rename` in `Elab/Unify.lean`): the
 -- term is at the depth of `cx` (`base`), `bnd` binders have been crossed, `m` is the
 -- metavariable being solved (an occurs check: its own application would make the type
@@ -1370,6 +1378,57 @@ partial def renameTm (m base : Nat) (r : PRen) (bnd : Nat) (t : Tm) : RenR := ma
         | .ok mo' => match renameTm m base (renLift (renLift r (base + bnd)) (base + bnd + 1)) (bnd + 2) b with
           | .none => .none
           | .ok b' => .ok (.split q sc' mo' b')
+    -- the compiled eliminations: a `match`/`ind` term in the type must rename too (the
+    -- host's `rename` handles them; the A17 `Iff.intro` props are compiled `scase`/
+    -- `ecase` terms, so without these the expected-type solve cannot store them)
+    | .ecase mo sc bs => match renameTm m base (renLift r (base + bnd)) (bnd + 1) mo with
+      | .none => .none
+      | .ok mo' => match renameTm m base r bnd sc with
+        | .none => .none
+        | .ok sc' => match renameTmsWith (fun (t : Tm) => renameTm m base r bnd t) bs with
+          | .none => .none
+          | .some bs' => .ok (.ecase mo' sc' bs')
+    | .scase l q I D v P mt s i x => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => match renameTm m base r bnd D with
+        | .none => .none
+        | .ok D' => match renameTm m base r bnd P with
+          | .none => .none
+          | .ok P' => match renameTm m base r bnd mt with
+            | .none => .none
+            | .ok mt' => match renameTm m base r bnd s with
+              | .none => .none
+              | .ok s' => match renameTm m base r bnd i with
+                | .none => .none
+                | .ok i' => match renameTm m base r bnd x with
+                  | .none => .none
+                  | .ok x' => .ok (.scase l q I' D' v P' mt' s' i' x')
+    | .ind l I D v P mt i x => match renameTm m base r bnd I with
+      | .none => .none
+      | .ok I' => match renameTm m base r bnd D with
+        | .none => .none
+        | .ok D' => match renameTm m base r bnd P with
+          | .none => .none
+          | .ok P' => match renameTm m base r bnd mt with
+            | .none => .none
+            | .ok mt' => match renameTm m base r bnd i with
+              | .none => .none
+              | .ok i' => match renameTm m base r bnd x with
+                | .none => .none
+                | .ok x' => .ok (.ind l I' D' v P' mt' i' x')
+    | .delim v P mret marg mrec mhrec D => match renameTm m base r bnd P with
+      | .none => .none
+      | .ok P' => match renameTm m base r bnd mret with
+        | .none => .none
+        | .ok mret' => match renameTm m base r bnd marg with
+          | .none => .none
+          | .ok marg' => match renameTm m base r bnd mrec with
+            | .none => .none
+            | .ok mrec' => match renameTm m base r bnd mhrec with
+              | .none => .none
+              | .ok mhrec' => match renameTm m base r bnd D with
+                | .none => .none
+                | .ok D' => .ok (.delim v P' mret' marg' mrec' mhrec' D')
     | .prf l x => match renameTm m base r bnd x with
       | .none => .none
       | .ok x' => .ok (.prf l x')
