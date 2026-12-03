@@ -117,7 +117,7 @@ def selfhostProgram5 : String :=
 of the frontend takes over 20 minutes on the dev nodes — the pre-A17 base tree takes the
 same, so it is the work, not a regression — while CI may be faster. The default keeps the
 stall detector tight; a slow gate raises it with `WIZ_SELFHOST_COMPILE_SECS`. -/
-def selfhostCompileSecs : IO String :=
+def selfhostCompileSecs : IO String := do
   pure ((← IO.getEnv "WIZ_SELFHOST_COMPILE_SECS").getD "300")
 
 /-- Compile a program with the self-hosted compiler, then the C it prints with the
