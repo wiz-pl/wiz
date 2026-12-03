@@ -27,9 +27,15 @@ for i in $indices; do
   log=".scratch/case-$group-$i.log"
   timeout "${CASE_TIMEOUT:-2400}" ./.lake/build/bin/tests "=$group#$i" > "$log" 2>&1
   rc=$?
-  [ "$rc" -ne 0 ] && fail=1
-  echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log")"
-  grep -a -m1 -A10 '✗' "$log" | cut -c1-150
+  # the tests binary exits 3 for a case that declares itself skipped (`Tests.skip`, a
+  # documented gap or a slow case behind an env): that is neither a pass nor a failure.
+  [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ] && fail=1
+  echo "case $group#$i rc=$rc pass=$(grep -ac '✓' "$log") fail=$(grep -ac '✗' "$log") skip=$(grep -ac 'SKIPPED' "$log")"
+  if [ "$rc" -eq 3 ]; then
+    grep -a -m1 'SKIPPED' "$log" | cut -c1-150
+  else
+    grep -a -m1 -A10 '✗' "$log" | cut -c1-150
+  fi
 done
 echo "=== logs begin ==="
 cat .scratch/case-$group-*.log

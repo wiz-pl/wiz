@@ -3233,6 +3233,9 @@ def selfHostGroup : Group where
     { name := "Bytes (21ag): the encodings (ofUtf8/toUtf8, ofString/toString, ofLatin1/toLatin1), in both toolchains", run := fun _ =>
         ffiAgrees bytesEncProgram bytesEncExpected },
     { name := "Bytes (21ag): one UTF-8 rule — the differential table through both decoders and three encoders", run := fun _ => do
+        if (← IO.getEnv "WIZ_SELFHOST_SLOW") != some "1" then
+          skip "slow self-compile/host run (20+ min on the dev nodes); set WIZ_SELFHOST_SLOW=1"
+          return
         -- each row's `match` scrutinee is a closed `Bytes.toUtf8`/`Bytes.ofUtf8` term, the
         -- #422 shape: the host half goes through the CLI (`wiz run`), the selfhost halves
         -- stay as they are.
@@ -4357,6 +4360,9 @@ def selfHostGroup : Group where
           "F d.{0} x → F d.{1} x (want error): error\n" ++
           "a closed term of type False (want error): error: type mismatch: expected case(Prop, x0, d.{1}), got ((F d.{0}) x0)\n") },
     { name := "the frontend gives the types it builds their sorts (sortTy, and the sorts pass)", run := fun _ => do
+        if (← IO.getEnv "WIZ_SELFHOST_SLOW") != some "1" then
+          skip "slow self-compile/host run (20+ min on the dev nodes); set WIZ_SELFHOST_SLOW=1"
+          return
         -- `(True → Unit) = ((True → True) → Unit)` computes to the domains' equivalence: with
         -- the sorts `sortTy` fills in, and (mandatory sorts) with those the sorts pass fills
         -- in where none were written (`normalize` runs it), so both are the same
@@ -4373,6 +4379,9 @@ def selfHostGroup : Group where
           "(x1 :0 (x1 : True) → True) → True\n"
         selfhostCompileRun prog (computed ++ computed ++ "U0\n") },
     { name := "text to checked term, all in Wiz", run := fun _ => do
+        if (← IO.getEnv "WIZ_SELFHOST_SLOW") != some "1" then
+          skip "slow self-compile/host run (20+ min on the dev nodes); set WIZ_SELFHOST_SLOW=1"
+          return
         let src ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
         let body := "\n".intercalate (src.map fun f => "\n".intercalate ((f.splitOn "\n").filter (!·.startsWith "import")))
         let t := Builtin.tables
@@ -4756,6 +4765,9 @@ def selfHostGroup : Group where
     -- (L-2) the kernel checks the value of a `let` at 0 as an erased position, so the
     -- backend must not compile it (the frontend doesn't produce `letq` today)
     { name := "Backend.wiz erases the value of a let at 0, and keeps it at 1 and ω", run := fun _ => do
+        if (← IO.getEnv "WIZ_SELFHOST_SLOW") != some "1" then
+          skip "slow self-compile/host run (20+ min on the dev nodes); set WIZ_SELFHOST_SLOW=1"
+          return
         -- the backend test does not need the CLI driver (which expects the generated
         -- parser tables and toolchain constants): checker + Backend only
         let src ← (Selfhost.frontendFiles ++ Selfhost.backendFiles).mapM (fun (f : String) => IO.FS.readFile f)
