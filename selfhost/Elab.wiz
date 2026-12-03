@@ -1224,6 +1224,23 @@ def checkRfl (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : TE :=
     match unify es cx a b with
     | .some es' => .ok (.eqRefl (quote d (.vsort (ln 0))) (quote d a)) ty es'
     | .none => rflNotEq cx d ty
+  -- (A17) an expected type that is still an unsolved metavariable: `rfl`'s type is
+  -- `?A = ?a`; solve the hole with that equation (fresh `?A`, `?a`) and return the refl,
+  -- as the host's `rfl` elaborates against an unknown expected type. Without this the
+  -- constructor-implicit metas (`Or.inr`/`And.intro`/`Iff.intro`) rejected `rfl`.
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some _ =>
+      match newMeta es cx (.vsort (ln 1)) with
+      | .mk At es1 =>
+        let env := TCtx.env (Cx.c cx);
+        let Av := eval env At;
+        match newMeta es1 cx Av with
+        | .mk at es2 =>
+          let av := eval env at;
+          match unify es2 cx ty (vEq Av av av) with
+          | .some es3 => .ok (.eqRefl (quote d Av) (quote d av)) ty es3
+          | .none => rflNotEq cx d ty
+    | .none => rflNotEq cx d ty
   | v => rflNotEq cx d v
 -- `cast e t` along `e : A ≡ B`: `coe A B e t : B` (`t : A`)
 def inferCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : TE :=
