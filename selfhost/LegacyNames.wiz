@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "ead579573b2c75a92e41a3e33e1fed8640e330f49c8d5bd95e728fe3f959dfef"
+def legacySourceDigest : String := "8b703f6795a497bfec5ae8a4685e69f7995d3943527f696f107fc918d61c5b52"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1854,23 +1854,6 @@ def legacyNameKeys : List String := [
   "Scry.AiDomain#Value.widen",
   "Scry.AiDomain#Widen",
   "Scry.AiDomain#Widen.widen_ub_stmt",
-  "Scry.AiExamples#AiEx.constBadInv",
-  "Scry.AiExamples#AiEx.constCfg",
-  "Scry.AiExamples#AiEx.constInv",
-  "Scry.AiExamples#AiEx.loopCfg",
-  "Scry.AiExamples#AiEx.loopInv",
-  "Scry.AiExamples#AiEx.loopInvNarrow",
-  "Scry.AiExamples#AiEx.m16",
-  "Scry.AiExamples#AiEx.m8",
-  "Scry.AiExamples#AiEx.nullCfg",
-  "Scry.AiExamples#AiEx.nullInv",
-  "Scry.AiExamples#AiEx.oobCfg",
-  "Scry.AiExamples#AiEx.oobInv",
-  "Scry.AiExamples#AiEx.ovfCfg",
-  "Scry.AiExamples#AiEx.ovfInv",
-  "Scry.AiExamples#AiEx.safeArrayCfg",
-  "Scry.AiExamples#AiEx.safeArrayInv",
-  "Scry.AiExamples#AiEx.valueAt",
   "Scry.AiFixpoint#ACfg.enqueue",
   "Scry.AiFixpoint#ACond.alarms",
   "Scry.AiFixpoint#AExpr.alarms",
