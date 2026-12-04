@@ -33,19 +33,19 @@ def wireGroup : Group where
   exercise := "lib/Web/Wire.wiz (wire version + adopt hash + patch ops)"
   cases := [
     { name := "version: the exact envelope version both sides use", run := fun _ =>
-        okLoom (wirePrelude ++ "#eval Wire.version")
+        okLoom (wirePrelude ++ "#eval Web.Wire.version")
           [r#""wiz.loom.wire/1""#] },
     { name := "adopt hash: FNV-1a 32 over UTF-8 (the JS wire_test vectors)", run := fun _ =>
         okLoom (wirePrelude ++
-          "#eval Wire.ssrHash \"\"\n" ++
-          "#eval Wire.ssrHash \"<div class=\\\"x\\\">a</div>\"\n" ++
-          "#eval Wire.ssrHash \"héllo ☃ 𝄞\"\n" ++
-          "#eval Wire.ssrHash \"<div><textarea id=\\\"editor\\\">x</textarea></div>\"")
+          "#eval Web.Wire.ssrHash \"\"\n" ++
+          "#eval Web.Wire.ssrHash \"<div class=\\\"x\\\">a</div>\"\n" ++
+          "#eval Web.Wire.ssrHash \"héllo ☃ 𝄞\"\n" ++
+          "#eval Web.Wire.ssrHash \"<div><textarea id=\\\"editor\\\">x</textarea></div>\"")
           [r#""811c9dc5""#, r#""c7574f58""#, r#""04ec678c""#, r#""0dc601d0""#] },
     { name := "adopt hash: class attributes are part of the hash", run := fun _ =>
         okLoom (wirePrelude ++
-          "#eval String.eq (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
-          "#eval String.eq (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
+          "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
+          "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
           [".false", ".true"] },
     { name := "patch ops: every Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
         okLoom ("import Json\nimport Web.Loom\n" ++

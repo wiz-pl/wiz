@@ -346,7 +346,7 @@ def Loom.canonical (ns : List Loom.RNode) : String :=
 /-- The normalised tree hash of a sibling chain: `t1-<fnv8>-<length>-<nodes>`. -/
 def Loom.ssrHash (ns : List Loom.RNode) : String :=
   let canon := Loom.canonical ns;
-  let digest := Wire.ssrHash canon;
+  let digest := Web.Wire.ssrHash canon;
   String.append "t1-" (String.append digest (String.append "-"
     (String.append (Nat.repr (String.length canon)) (String.append "-"
       (Nat.repr (Loom.nodeCount (Loom.RNode.ofList ns)))))))

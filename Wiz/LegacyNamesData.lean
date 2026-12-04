@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "5608ea6d97a03db2d7ced8de9b52c532f8fbe011a0a3516a78e320d6ccec12a3"
+def sourceDigest : String := "a9f26ea911ce249d34c0b1b9c891873172c42d46ebe4232cc60da08eb734a9e0"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -9160,13 +9160,6 @@ def keys : Array String :=
     "Web.Widget	Widget.vnode",
     "Web.Widget	Widget.vnodes",
     "Web.Widget	Widget.widgetsOf",
-    "Web.Wire	Wire.fnv1a",
-    "Web.Wire	Wire.hex8",
-    "Web.Wire	Wire.hexDigit",
-    "Web.Wire	Wire.ssrHash",
-    "Web.Wire	Wire.utf8Char",
-    "Web.Wire	Wire.utf8Encode",
-    "Web.Wire	Wire.version",
     "Word	I16",
     "Word	I16.ofNat",
     "Word	I16.ofNeg",
@@ -9208,15 +9201,15 @@ def keys : Array String :=
     "Word	IntN.shiftRight",
     "Word	IntN.shiftRightBody",
     "Word	IntN.shiftRightBody_neg_toNat",
-    "Word	IntN.shiftRightBody_pos_toNat"] ++
-  #["Word	IntN.shiftRightNative",
+    "Word	IntN.shiftRightBody_pos_toNat",
+    "Word	IntN.shiftRightNative",
     "Word	IntN.sub",
     "Word	IntN.toBits",
     "Word	IntN.toNat",
     "Word	IntN.toNat_lt",
     "Word	IntN.toUIntN",
-    "Word	IntN.xor",
-    "Word	NatObj",
+    "Word	IntN.xor"] ++
+  #["Word	NatObj",
     "Word	U16",
     "Word	U16.ofNat",
     "Word	U32",

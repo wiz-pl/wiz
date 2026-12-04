@@ -9150,13 +9150,6 @@ Web.Widget	Widget.updateBundle	leaf-prefixed	lib/Web/Widget.wiz	309
 Web.Widget	Widget.vnode	leaf-prefixed	lib/Web/Widget.wiz	230
 Web.Widget	Widget.vnodes	leaf-prefixed	lib/Web/Widget.wiz	242
 Web.Widget	Widget.widgetsOf	leaf-prefixed	lib/Web/Widget.wiz	294
-Web.Wire	Wire.fnv1a	leaf-prefixed	lib/Web/Wire.wiz	34
-Web.Wire	Wire.hex8	leaf-prefixed	lib/Web/Wire.wiz	42
-Web.Wire	Wire.hexDigit	leaf-prefixed	lib/Web/Wire.wiz	39
-Web.Wire	Wire.ssrHash	leaf-prefixed	lib/Web/Wire.wiz	46
-Web.Wire	Wire.utf8Char	leaf-prefixed	lib/Web/Wire.wiz	23
-Web.Wire	Wire.utf8Encode	leaf-prefixed	lib/Web/Wire.wiz	28
-Web.Wire	Wire.version	leaf-prefixed	lib/Web/Wire.wiz	18
 Word	I16	bare	lib/Word.wiz	468
 Word	I16.ofNat	other-dotted	lib/Word.wiz	486
 Word	I16.ofNeg	other-dotted	lib/Word.wiz	494
