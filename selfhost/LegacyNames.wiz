@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "86de31891db70d1b7037afcf263578a9a88437114384235b404e979f90b7b9af"
+def legacySourceDigest : String := "0e4f8ebc08a7aaca1cb7d868b2755d095f09c72a7fecdf9cf9ce347b32e85efb"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1437,20 +1437,6 @@ def legacyNameKeys : List String := [
   "Hdl.Cdc#Cdc.sync2P",
   "Hdl.Cdc#Cdc.verilog",
   "Hdl.Cdc#Cdc.wire",
-  "Hdl.Ddr#Ddr.Addr",
-  "Hdl.Ddr#Ddr.Bit",
-  "Hdl.Ddr#Ddr.MAddr",
-  "Hdl.Ddr#Ddr.Mask",
-  "Hdl.Ddr#Ddr.Model",
-  "Hdl.Ddr#Ddr.Model.init",
-  "Hdl.Ddr#Ddr.Req",
-  "Hdl.Ddr#Ddr.Resp",
-  "Hdl.Ddr#Ddr.Word",
-  "Hdl.Ddr#Ddr.byte",
-  "Hdl.Ddr#Ddr.maskedWord",
-  "Hdl.Ddr#Ddr.modelC",
-  "Hdl.Ddr#Ddr.modelStep",
-  "Hdl.Ddr#Ddr.zeroMem",
   "HeapBorrow#Prog.borrowMut",
   "HeapBorrow#Prog.borrowMut2",
   "HeapBorrow#Prog.borrowMut2_spec",

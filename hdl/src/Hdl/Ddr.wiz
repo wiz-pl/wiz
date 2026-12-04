@@ -8,10 +8,10 @@ repository (`Ddr3.Ctrl`): importing it here would make this library depend on th
 repository's modules, so this module keeps only the part that is common to any
 controller -- the request/response handshake -- and documents the mapping.
 
-The interface (`Ddr.Req`/`Ddr.Resp`) is exactly the handshake of `Ddr3.Ctrl`'s `PortIn`/
+The interface (`Hdl.Ddr.Req`/`Hdl.Ddr.Resp`) is exactly the handshake of `Ddr3.Ctrl`'s `PortIn`/
 `PortOut` (a closed-page DDR3 controller with a 128-bit native port):
 
-| `Ddr.Req` | `Ddr3.Ctrl.PortIn` | meaning                                      |
+| `Hdl.Ddr.Req` | `Ddr3.Ctrl.PortIn` | meaning                                      |
 |-----------|--------------------|----------------------------------------------|
 | `valid`   | `valid`            | a request is presented                       |
 | `we`      | `we`               | 1: write, 0: read                            |
@@ -19,7 +19,7 @@ The interface (`Ddr.Req`/`Ddr.Resp`) is exactly the handshake of `Ddr3.Ctrl`'s `
 | `wdata`   | `wdata` (128 bits) | the burst to write (BL8: `b*16 + j` is beat `b`, DQ `j`) |
 | `wmask`   | `wmask` (16 bits)  | which bytes to write: bit `b*2 + l` is byte `b` of lane `l` |
 
-| `Ddr.Resp` | `Ddr3.Ctrl.PortOut` | meaning                                    |
+| `Hdl.Ddr.Resp` | `Ddr3.Ctrl.PortOut` | meaning                                    |
 |------------|---------------------|--------------------------------------------|
 | `ready`    | `ready`             | the controller can take a request this cycle |
 | `rvalid`   | `rvalid`            | a read burst is on `rdata` this cycle       |
@@ -31,39 +31,39 @@ calibration outputs (`calDone`, `calFail`, the delay taps and slip maps) are boa
 diagnostics and stay on the controller's port; the model here reports `ready` low until
 it has finished its one-cycle response instead.
 
-`Ddr.modelC`: a small single-ported model with the same handshake: `ready` is high unless
+`Hdl.Ddr.modelC`: a small single-ported model with the same handshake: `ready` is high unless
 a read response is in flight, a write is written at the clock edge with `wmask` applied
 byte by byte, and a read is accepted and answered in the next cycle from a 64K-word
 (1 MiB) memory. It is deliberately simple -- it is for simulating a system around the
 interface (a cache, a DMA engine, a memory test) and for checking the handshake, not for
 timing. Substitute the real controller's circuit when the repo is available; the rest of
-a design sees only `Ddr.Req`/`Ddr.Resp`.
+a design sees only `Hdl.Ddr.Req`/`Hdl.Ddr.Resp`.
 
 What remains: the real controller's wrapper (hiding `PhyIn`/
 `Dfi`), timing parameters (`Ddr3.Timing`), and a clock-domain-crossing variant of the
 port for a design on another clock.
 -/
 
-def Ddr.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
-def Ddr.Addr : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 24
-def Ddr.MAddr : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
-def Ddr.Word : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 128
-def Ddr.Mask : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
+def Hdl.Ddr.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def Hdl.Ddr.Addr : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 24
+def Hdl.Ddr.MAddr : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
+def Hdl.Ddr.Word : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 128
+def Hdl.Ddr.Mask : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 16
 
 /-- A request on the native port. -/
-structure Ddr.Req (r : Hdl.Core.HwTy → Type) where
-  valid : r Ddr.Bit
-  we : r Ddr.Bit
-  addr : r Ddr.Addr
-  wdata : r Ddr.Word
-  wmask : r Ddr.Mask
+structure Hdl.Ddr.Req (r : Hdl.Core.HwTy → Type) where
+  valid : r Hdl.Ddr.Bit
+  we : r Hdl.Ddr.Bit
+  addr : r Hdl.Ddr.Addr
+  wdata : r Hdl.Ddr.Word
+  wmask : r Hdl.Ddr.Mask
   deriving Hdl.Core.Bundle
 
 /-- The response on the native port. -/
-structure Ddr.Resp (r : Hdl.Core.HwTy → Type) where
-  ready : r Ddr.Bit
-  rvalid : r Ddr.Bit
-  rdata : r Ddr.Word
+structure Hdl.Ddr.Resp (r : Hdl.Core.HwTy → Type) where
+  ready : r Hdl.Ddr.Bit
+  rvalid : r Hdl.Ddr.Bit
+  rdata : r Hdl.Ddr.Word
   deriving Hdl.Core.Bundle
 
 ------------------------------------------------------------------------------------
@@ -74,62 +74,62 @@ structure Ddr.Resp (r : Hdl.Core.HwTy → Type) where
 
 /-- Byte `j` of the masked word: the new byte where `m`'s bit `j` is high, else the old
 one. -/
-def Ddr.byte {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (j : Nat) (old new : r Ddr.Word) (m : r Ddr.Mask) :
+def Hdl.Ddr.byte {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (j : Nat) (old new : r Hdl.Ddr.Word) (m : r Hdl.Ddr.Mask) :
     r (Hdl.Core.HwTy.bits 8) :=
   Hdl.Core.Hw.mux (Hdl.Core.Hw.slice j 1 m) (Hdl.Core.Hw.slice (8 * j) 8 new) (Hdl.Core.Hw.slice (8 * j) 8 old)
 
 /-- `new` where `m` is high, `old` where it is low, byte by byte. -/
-def Ddr.maskedWord {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (old new : r Ddr.Word) (m : r Ddr.Mask) : r Ddr.Word :=
-  Hdl.Core.Hw.cat (Ddr.byte 15 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 14 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 13 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 12 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 11 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 10 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 9 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 8 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 7 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 6 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 5 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 4 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 3 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 2 old new m)
-    (Hdl.Core.Hw.cat (Ddr.byte 1 old new m) (Ddr.byte 0 old new m)))))))))))))))
+def Hdl.Ddr.maskedWord {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (old new : r Hdl.Ddr.Word) (m : r Hdl.Ddr.Mask) : r Hdl.Ddr.Word :=
+  Hdl.Core.Hw.cat (Hdl.Ddr.byte 15 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 14 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 13 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 12 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 11 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 10 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 9 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 8 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 7 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 6 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 5 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 4 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 3 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 2 old new m)
+    (Hdl.Core.Hw.cat (Hdl.Ddr.byte 1 old new m) (Hdl.Ddr.byte 0 old new m)))))))))))))))
 
 ------------------------------------------------------------------------------------
 -- The model controller.
 
 /-- The model's state: the memory, and the read response being returned. -/
-structure Ddr.Model (r : Hdl.Core.HwTy → Type) where
+structure Hdl.Ddr.Model (r : Hdl.Core.HwTy → Type) where
   mem : r (Hdl.Core.HwTy.mem 16 128)
-  rv : r Ddr.Bit
-  rd : r Ddr.Word
+  rv : r Hdl.Ddr.Bit
+  rd : r Hdl.Ddr.Word
   deriving Hdl.Core.Bundle
 
 /-- A memory of zeros. -/
-def Ddr.zeroMem : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem 16 128) := fun (a : BitVec 16) => 0
+def Hdl.Ddr.zeroMem : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem 16 128) := fun (a : BitVec 16) => 0
 
 /-- The model at rest: an empty memory, no response. -/
-def Ddr.Model.init : Ddr.Model Hdl.Core.HwTy.El :=
-  Ddr.Model.mk Ddr.zeroMem (BitVec.ofNat 1 0) (BitVec.ofNat 128 0)
+def Hdl.Ddr.Model.init : Hdl.Ddr.Model Hdl.Core.HwTy.El :=
+  Hdl.Ddr.Model.mk Hdl.Ddr.zeroMem (BitVec.ofNat 1 0) (BitVec.ofNat 128 0)
 
 /-- One cycle of the model: take at most one request when `ready`, write it or start a
 read response, and present the response. -/
-def Ddr.modelStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Ddr.Model r) (q : Ddr.Req r) :
-    r (Hdl.Core.HwTy.prod Ddr.Model.code Ddr.Resp.code) :=
+def Hdl.Ddr.modelStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Ddr.Model r) (q : Hdl.Ddr.Req r) :
+    r (Hdl.Core.HwTy.prod Hdl.Ddr.Model.code Hdl.Ddr.Resp.code) :=
   let ready := ~~~s.rv;
   let take := q.valid &&& ready;
   let wr := take &&& q.we;
   let re := take &&& ~~~q.we;
   let a := Hdl.Core.Hw.slice 0 16 q.addr;
   let old := Hdl.Core.Hw.memRead s.mem a;
-  let word := Ddr.maskedWord old q.wdata q.wmask;
+  let word := Hdl.Ddr.maskedWord old q.wdata q.wmask;
   let mem := Hdl.Core.Hw.memWrite s.mem wr a word;
   let rd := if re then old else s.rd;
-  Hdl.Core.Hw.pair (Ddr.Model.pack (Ddr.Model.mk mem re rd))
-    (Ddr.Resp.pack (Ddr.Resp.mk ready s.rv s.rd))
+  Hdl.Core.Hw.pair (Hdl.Ddr.Model.pack (Hdl.Ddr.Model.mk mem re rd))
+    (Hdl.Ddr.Resp.pack (Hdl.Ddr.Resp.mk ready s.rv s.rd))
 
-/-- The model as a circuit: `Ddr.Req` in, `Ddr.Resp` out. -/
-def Ddr.modelC : Hdl.Core.Circuit Ddr.Req.code Ddr.Resp.code :=
-  Hdl.Core.Circuit.bundled Ddr.Model.bundle Ddr.Req.bundle Ddr.Resp.bundle Ddr.Model.init
-    (fun s q => Ddr.modelStep s q)
+/-- The model as a circuit: `Hdl.Ddr.Req` in, `Hdl.Ddr.Resp` out. -/
+def Hdl.Ddr.modelC : Hdl.Core.Circuit Hdl.Ddr.Req.code Hdl.Ddr.Resp.code :=
+  Hdl.Core.Circuit.bundled Hdl.Ddr.Model.bundle Hdl.Ddr.Req.bundle Hdl.Ddr.Resp.bundle Hdl.Ddr.Model.init
+    (fun s q => Hdl.Ddr.modelStep s q)

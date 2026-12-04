@@ -23,15 +23,15 @@ def shows : List Nat → String
 -- 128-bit patterns: all ones less `k`
 def word (k : Nat) : Nat := Nat.pow 2 128 - 1 - k
 
-def req (valid we addr wdata wmask : Nat) : Hdl.Core.HwTy.El Ddr.Req.code :=
-  Hdl.Core.Bundle.toEl Ddr.Req.bundle
-    (Ddr.Req.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we) (BitVec.ofNat 24 addr)
+def req (valid we addr wdata wmask : Nat) : Hdl.Core.HwTy.El Hdl.Ddr.Req.code :=
+  Hdl.Core.Bundle.toEl Hdl.Ddr.Req.bundle
+    (Hdl.Ddr.Req.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we) (BitVec.ofNat 24 addr)
       (BitVec.ofNat 128 wdata) (BitVec.ofNat 16 wmask))
 
-def idle : Hdl.Core.HwTy.El Ddr.Req.code := req 0 0 0 0 0
+def idle : Hdl.Core.HwTy.El Hdl.Ddr.Req.code := req 0 0 0 0 0
 
 -- four full writes, then two masked writes to the same address (bytes 0-7, then 8-15)
-def writes : List (Hdl.Core.HwTy.El Ddr.Req.code) :=
+def writes : List (Hdl.Core.HwTy.El Hdl.Ddr.Req.code) :=
   [req 1 1 256 (word 1) 65535,
    req 1 1 257 (word 2) 65535,
    req 1 1 258 (word 3) 65535,
@@ -40,7 +40,7 @@ def writes : List (Hdl.Core.HwTy.El Ddr.Req.code) :=
    req 1 1 512 0 65280]
 
 -- five reads, each with an idle cycle while its response is presented
-def reads : List (Hdl.Core.HwTy.El Ddr.Req.code) :=
+def reads : List (Hdl.Core.HwTy.El Hdl.Ddr.Req.code) :=
   [req 1 0 256 0 0,
    idle,
    req 1 0 257 0 0,
@@ -53,7 +53,7 @@ def reads : List (Hdl.Core.HwTy.El Ddr.Req.code) :=
    idle,
    idle]
 
-def ins : List (Hdl.Core.HwTy.El Ddr.Req.code) := List.append writes reads
+def ins : List (Hdl.Core.HwTy.El Hdl.Ddr.Req.code) := List.append writes reads
 
 def responses : List (List Nat) → List Nat
   | .nil => .nil
@@ -74,9 +74,9 @@ def countRvalid : List (List Nat) → Nat
     | .false => countRvalid os
 
 -- a valid request in a cycle where the controller is ready
-def accepted : List (Hdl.Core.HwTy.El Ddr.Req.code) → List (List Nat) → Nat
+def accepted : List (Hdl.Core.HwTy.El Hdl.Ddr.Req.code) → List (List Nat) → Nat
   | .cons q qs, .cons o os =>
-    let v := Hdl.Core.nthD 0 (Hdl.Core.HwTy.leaves Ddr.Req.code q) 0;
+    let v := Hdl.Core.nthD 0 (Hdl.Core.HwTy.leaves Hdl.Ddr.Req.code q) 0;
     match Bool.and (Nat.beq v 1) (Nat.beq (Hdl.Core.nthD 0 o 0) 1) with
     | .true => Nat.succ (accepted qs os)
     | .false => accepted qs os
@@ -86,7 +86,7 @@ def expect : List Nat :=
   [word 1, word 2, word 3, word 4, Nat.pow 2 64 - 1]
 
 def main : IO Unit := do
-  let c := Ddr.modelC;
+  let c := Hdl.Ddr.modelC;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := responses outs;
   IO.println ("ddr: sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
