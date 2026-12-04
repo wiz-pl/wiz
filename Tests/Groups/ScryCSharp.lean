@@ -337,8 +337,8 @@ def readSites (name : String) : IO (List String) := do
   let body :=
     fixtureDefs src spill ++
     s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
-    "def line (s : Scry.ReadSite) : String := s.func ++ \" \" ++ Scry.readMember s.callee\n" ++
-    "#eval String.intercalate \"|\" (List.map line (Scry.readSitesOf prog))\n"
+    "def line (s : Scry.Reads.ReadSite) : String := s.func ++ \" \" ++ Scry.Reads.readMember s.callee\n" ++
+    "#eval String.intercalate \"|\" (List.map line (Scry.Reads.readSitesOf prog))\n"
   match ← runProbe readsImports body with
   | [m] =>
     let s := unquote m

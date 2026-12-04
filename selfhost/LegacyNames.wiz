@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "bc686a46e5b221c24780a763d744d2b722340edc1b084c71ef5a556361c51307"
+def legacySourceDigest : String := "4615fc68700a9188da6bee3d5f8977c0b17c9ffba73fb2733ad7fe520841cfce"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5677,17 +5677,6 @@ def legacyNameKeys : List String := [
   "Scry.Race#Scry.raceReport",
   "Scry.Race#Scry.raceStep",
   "Scry.Race#Scry.spawnTargets",
-  "Scry.Reads#Scry.ReadSite",
-  "Scry.Reads#Scry.isReadCall",
-  "Scry.Reads#Scry.readCountFindings",
-  "Scry.Reads#Scry.readFinding",
-  "Scry.Reads#Scry.readMember",
-  "Scry.Reads#Scry.readSiteLine",
-  "Scry.Reads#Scry.readSitesOf",
-  "Scry.Reads#Scry.readSitesOfFunc",
-  "Scry.Reads#Scry.readSitesOfNamed",
-  "Scry.Reads#Scry.readSitesText",
-  "Scry.Reads#Scry.readTerminals",
   "Scry.Registry#Scry.AnalysisInput",
   "Scry.Registry#Scry.AnalysisOutput",
   "Scry.Registry#Scry.AnalysisSpec",

@@ -5666,17 +5666,6 @@ Scry.Race	Scry.raceLoop	first-prefixed	scry/src/Scry/Race.wiz	72
 Scry.Race	Scry.raceReport	first-prefixed	scry/src/Scry/Race.wiz	204
 Scry.Race	Scry.raceStep	first-prefixed	scry/src/Scry/Race.wiz	64
 Scry.Race	Scry.spawnTargets	first-prefixed	scry/src/Scry/Race.wiz	151
-Scry.Reads	Scry.ReadSite	first-prefixed	scry/src/Scry/Reads.wiz	77
-Scry.Reads	Scry.isReadCall	first-prefixed	scry/src/Scry/Reads.wiz	72
-Scry.Reads	Scry.readCountFindings	first-prefixed	scry/src/Scry/Reads.wiz	119
-Scry.Reads	Scry.readFinding	first-prefixed	scry/src/Scry/Reads.wiz	104
-Scry.Reads	Scry.readMember	first-prefixed	scry/src/Scry/Reads.wiz	53
-Scry.Reads	Scry.readSiteLine	first-prefixed	scry/src/Scry/Reads.wiz	132
-Scry.Reads	Scry.readSitesOf	first-prefixed	scry/src/Scry/Reads.wiz	94
-Scry.Reads	Scry.readSitesOfFunc	first-prefixed	scry/src/Scry/Reads.wiz	83
-Scry.Reads	Scry.readSitesOfNamed	first-prefixed	scry/src/Scry/Reads.wiz	98
-Scry.Reads	Scry.readSitesText	first-prefixed	scry/src/Scry/Reads.wiz	136
-Scry.Reads	Scry.readTerminals	first-prefixed	scry/src/Scry/Reads.wiz	63
 Scry.Registry	Scry.AnalysisInput	first-prefixed	scry/src/Scry/Registry.wiz	72
 Scry.Registry	Scry.AnalysisOutput	first-prefixed	scry/src/Scry/Registry.wiz	83
 Scry.Registry	Scry.AnalysisSpec	first-prefixed	scry/src/Scry/Registry.wiz	90

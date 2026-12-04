@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "bc686a46e5b221c24780a763d744d2b722340edc1b084c71ef5a556361c51307"
+def sourceDigest : String := "4615fc68700a9188da6bee3d5f8977c0b17c9ffba73fb2733ad7fe520841cfce"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -5676,17 +5676,6 @@ def keys : Array String :=
     "Scry.Race	Scry.raceReport",
     "Scry.Race	Scry.raceStep",
     "Scry.Race	Scry.spawnTargets",
-    "Scry.Reads	Scry.ReadSite",
-    "Scry.Reads	Scry.isReadCall",
-    "Scry.Reads	Scry.readCountFindings",
-    "Scry.Reads	Scry.readFinding",
-    "Scry.Reads	Scry.readMember",
-    "Scry.Reads	Scry.readSiteLine",
-    "Scry.Reads	Scry.readSitesOf",
-    "Scry.Reads	Scry.readSitesOfFunc",
-    "Scry.Reads	Scry.readSitesOfNamed",
-    "Scry.Reads	Scry.readSitesText",
-    "Scry.Reads	Scry.readTerminals",
     "Scry.Registry	Scry.AnalysisInput",
     "Scry.Registry	Scry.AnalysisOutput",
     "Scry.Registry	Scry.AnalysisSpec",
@@ -6008,8 +5997,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.ruleTaintProgramFor",
     "Scry.RuleTaint	Scry.ruleTaintProgramPlain",
     "Scry.RuleTaint	Scry.sinkArgPositions",
-    "Scry.RuleTaint	Scry.sinkKey"] ++
-  #["Scry.RuleTaint	Scry.taintAtUse",
+    "Scry.RuleTaint	Scry.sinkKey",
+    "Scry.RuleTaint	Scry.taintAtUse",
     "Scry.RuleTaint	Scry.taintAtUseIdx",
     "Scry.RuleTaint	Scry.taintIdxOf",
     "Scry.RuleTaint	Scry.taintRows",
@@ -6019,8 +6008,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.useIndexWrite",
     "Scry.Rules	Scry.ArgRef",
     "Scry.Rules	Scry.ArgRef.show",
-    "Scry.Rules	Scry.FindingKind",
-    "Scry.Rules	Scry.FindingKind.show",
+    "Scry.Rules	Scry.FindingKind"] ++
+  #["Scry.Rules	Scry.FindingKind.show",
     "Scry.Rules	Scry.ForbiddenRule",
     "Scry.Rules	Scry.MemoryRule",
     "Scry.Rules	Scry.PackRule",
@@ -6408,8 +6397,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.renderBoundary",
     "Scry.TaintCmd	Scry.renderBoundaryHit",
     "Scry.TaintCmd	Scry.renderFinding",
-    "Scry.TaintCmd	Scry.renderFindingHit"] ++
-  #["Scry.TaintCmd	Scry.renderOriginEntry",
+    "Scry.TaintCmd	Scry.renderFindingHit",
+    "Scry.TaintCmd	Scry.renderOriginEntry",
     "Scry.TaintCmd	Scry.renderOriginMap",
     "Scry.TaintCmd	Scry.renderPath",
     "Scry.TaintCmd	Scry.renderPathNode",
@@ -6419,8 +6408,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.spanAtPoint",
     "Scry.TaintCmd	Scry.statusText",
     "Scry.TaintCmd	Scry.summariesBudgetNotes",
-    "Scry.TaintCmd	Scry.summaryFuel",
-    "Scry.TaintCmd	Scry.summaryRounds",
+    "Scry.TaintCmd	Scry.summaryFuel"] ++
+  #["Scry.TaintCmd	Scry.summaryRounds",
     "Scry.TaintCmd	Scry.taintArgs",
     "Scry.TaintCmd	Scry.taintArgsGo",
     "Scry.TaintCmd	Scry.taintCmd",
@@ -6808,8 +6797,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.refineCmd",
     "Scry.WorkflowCmd	Scry.refineUsage",
     "Scry.WorkflowCmd	Scry.reproArgsGo",
-    "Scry.WorkflowCmd	Scry.reproCmd"] ++
-  #["Scry.WorkflowCmd	Scry.reproUsage",
+    "Scry.WorkflowCmd	Scry.reproCmd",
+    "Scry.WorkflowCmd	Scry.reproUsage",
     "Scry.WorkflowCmd	Scry.scanArgsGo",
     "Scry.WorkflowCmd	Scry.scanCmd",
     "Scry.WorkflowCmd	Scry.scanUsage",
@@ -6819,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.triageUsage",
     "Scry.WorkflowCmd	Scry.verifyCmd",
     "Scry.WorkflowCmd	Scry.wfApplyRefineGo",
-    "Scry.WorkflowCmd	Scry.wfArtifactDir",
-    "Scry.WorkflowCmd	Scry.wfArtifactsPath",
+    "Scry.WorkflowCmd	Scry.wfArtifactDir"] ++
+  #["Scry.WorkflowCmd	Scry.wfArtifactsPath",
     "Scry.WorkflowCmd	Scry.wfBaseName",
     "Scry.WorkflowCmd	Scry.wfBoolAt",
     "Scry.WorkflowCmd	Scry.wfBoundariesJson",
@@ -7208,8 +7197,8 @@ def keys : Array String :=
     "Tagged	Piece",
     "Tagged	TT",
     "Tagged	TT.flatten",
-    "Tagged	TT.flattenAll"] ++
-  #["Tagged	TT.html",
+    "Tagged	TT.flattenAll",
+    "Tagged	TT.html",
     "Tagged	TT.htmlAll",
     "Tagged	TT.ofJson",
     "Tagged	TT.ofJsons",
@@ -7219,8 +7208,8 @@ def keys : Array String :=
     "Tagged	TTs",
     "Tagged	TagInfo",
     "Tagged	TagInfo.kind",
-    "Tagged	TagInfo.name",
-    "Tagged	TagInfo.parent",
+    "Tagged	TagInfo.name"] ++
+  #["Tagged	TagInfo.parent",
     "Tagged	TagInfo.ref",
     "Temporal	LTS",
     "Temporal	LTS.Fair",

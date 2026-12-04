@@ -26,7 +26,7 @@ end
 ## What is counted
 
 Every direct call in the lowered (merged, call-resolved) Wil program whose callee's last
-dotted component is one of `Scry.readTerminals`: the EF Core async materialisers
+dotted component is one of `Scry.Reads.readTerminals`: the EF Core async materialisers
 (`ToListAsync`, `FirstOrDefaultAsync`, `CountAsync`, `SumAsync`, `AnyAsync`, …),
 `FindAsync`, and `ReadAsync` — the application's own read helper, which is often the
 first of a method's several statements. A read set that omitted `ReadAsync` would
@@ -50,7 +50,7 @@ coverage rows name the lambda/external gaps in the same `scry cs` report.
 -/
 
 /-- The last dotted component of a callee name (`A.B.M` and `?.M` both give `M`). -/
-def Scry.readMember (name : String) : String :=
+def Scry.Reads.readMember (name : String) : String :=
   match List.reverse (String.splitOn name ".") with
   | .cons m _ => m
   | .nil => name
@@ -60,7 +60,7 @@ extension methods on `IQueryable`, so a call is a database read), `FindAsync`, a
 application's `ReadAsync` helper. The sync `ToList`/`ToArray`/`ToDictionary` are **not**
 counted: they also apply to an in-memory collection, and a method that projects an
 already-materialised list with `ToList()` is not issuing another statement. -/
-def Scry.readTerminals : List String :=
+def Scry.Reads.readTerminals : List String :=
   [ "ToListAsync", "ToArrayAsync", "ToDictionaryAsync", "ToHashSetAsync"
   , "FirstAsync", "FirstOrDefaultAsync", "SingleAsync", "SingleOrDefaultAsync"
   , "LastAsync", "LastOrDefaultAsync", "CountAsync", "LongCountAsync"
@@ -69,39 +69,39 @@ def Scry.readTerminals : List String :=
   , "ReadAsync" ]
 
 /-- Whether `name` is one of the read terminals above. -/
-def Scry.isReadCall (name : String) : Bool :=
-  String.elem (Scry.readMember name) Scry.readTerminals
+def Scry.Reads.isReadCall (name : String) : Bool :=
+  String.elem (Scry.Reads.readMember name) Scry.Reads.readTerminals
 
 /-- One read call: its function, the program point of the call, and the callee as
 written (the latter is the evidence a reader checks against the lowering). -/
-structure Scry.ReadSite where
+structure Scry.Reads.ReadSite where
   func : String
   point : Nat
   callee : String
 
 /-- The read sites of one function, in program order. -/
-def Scry.readSitesOfFunc (fn : Wil.Func) : List Scry.ReadSite :=
+def Scry.Reads.readSitesOfFunc (fn : Wil.Func) : List Scry.Reads.ReadSite :=
   let g := Scry.flatten fn;
   List.foldr (fun n acc =>
     match Scry.nodeStmt g n with
     | .some (.call _ (.direct name) _ _) =>
-      match Scry.isReadCall name with
-      | .true => .cons (Scry.ReadSite.mk fn.name n name) acc
+      match Scry.Reads.isReadCall name with
+      | .true => .cons (Scry.Reads.ReadSite.mk fn.name n name) acc
       | .false => acc
     | _ => acc) .nil (Scry.range g.count)
 
 /-- Every read site of a program, function by function in program order. -/
-def Scry.readSitesOf (p : Wil.Program) : List Scry.ReadSite :=
-  List.concat (List.map Scry.readSitesOfFunc p.funcs)
+def Scry.Reads.readSitesOf (p : Wil.Program) : List Scry.Reads.ReadSite :=
+  List.concat (List.map Scry.Reads.readSitesOfFunc p.funcs)
 
 /-- The read sites of `func`, in program order. -/
-def Scry.readSitesOfNamed (sites : List Scry.ReadSite) (func : String) :
-    List Scry.ReadSite :=
+def Scry.Reads.readSitesOfNamed (sites : List Scry.Reads.ReadSite) (func : String) :
+    List Scry.Reads.ReadSite :=
   List.filter (fun s => String.eq s.func func) sites
 
 /-- One finding per function with at least two read sites: located at the last read,
 with every site in the evidence path. `rule` supplies the id, severity and message. -/
-def Scry.readFinding (rule : Scry.MemoryRule) (func : String) (sites : List Scry.ReadSite) :
+def Scry.Reads.readFinding (rule : Scry.MemoryRule) (func : String) (sites : List Scry.Reads.ReadSite) :
     Scry.RuleFinding :=
   let path := List.map (fun s => Scry.PathNode.mk s.func s.point 0 Scry.PathKind.sink) sites;
   match List.reverse sites with
@@ -116,22 +116,22 @@ def Scry.readFinding (rule : Scry.MemoryRule) (func : String) (sites : List Scry
 /-- The read-count findings of a program under a pack that selects the rule: one per
 function with two or more read sites. A pack without the `one-read-one-statement` memory
 rule yields no findings (the analysis is opt-in). -/
-def Scry.readCountFindings (pack : Scry.RulePack) (p : Wil.Program) :
+def Scry.Reads.readCountFindings (pack : Scry.RulePack) (p : Wil.Program) :
     List Scry.RuleFinding :=
   match pack.memoryRuleFor "one-read-one-statement" with
   | .none => .nil
   | .some rule =>
-    let sites := Scry.readSitesOf p;
+    let sites := Scry.Reads.readSitesOf p;
     List.foldr (fun fn acc =>
-      let mine := Scry.readSitesOfNamed sites fn.name;
+      let mine := Scry.Reads.readSitesOfNamed sites fn.name;
       match mine with
-      | .cons _ (.cons _ _) => .cons (Scry.readFinding rule fn.name mine) acc
+      | .cons _ (.cons _ _) => .cons (Scry.Reads.readFinding rule fn.name mine) acc
       | _ => acc) .nil p.funcs
 
 /-- One `function callee` line, for the tests and for a Datalog consumer. -/
-def Scry.readSiteLine (s : Scry.ReadSite) : String :=
+def Scry.Reads.readSiteLine (s : Scry.Reads.ReadSite) : String :=
   s.func ++ " " ++ s.callee
 
 /-- The read sites as text, one `function callee` line each (`|`-joined for a test). -/
-def Scry.readSitesText (p : Wil.Program) : String :=
-  String.intercalate "|" (List.map Scry.readSiteLine (Scry.readSitesOf p))
+def Scry.Reads.readSitesText (p : Wil.Program) : String :=
+  String.intercalate "|" (List.map Scry.Reads.readSiteLine (Scry.Reads.readSitesOf p))
