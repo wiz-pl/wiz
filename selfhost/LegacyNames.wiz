@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "dc113693665f2eb6ff7070218433ff9bf7565cfa076196798ba1203119718ff9"
+def legacySourceDigest : String := "c3596284c2930b1502534b480ad688cda27dcae4619d0d666a24b27e2d69e83b"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1407,23 +1407,6 @@ def legacyNameKeys : List String := [
   "Handle#Owned.burn",
   "Handle#Owned.mint",
   "Handle#Process.spawnOwned",
-  "Hdl.Apb#Apb.In",
-  "Hdl.Apb#Apb.Out",
-  "Hdl.Apb#Apb.Req",
-  "Hdl.Apb#Apb.Resp",
-  "Hdl.Apb#Apb.St",
-  "Hdl.Apb#Apb.ToBusIn",
-  "Hdl.Apb#Apb.ToBusOut",
-  "Hdl.Apb#Apb.apbToBusC",
-  "Hdl.Apb#Apb.apbToBusComb",
-  "Hdl.Apb#Apb.busToApbC",
-  "Hdl.Apb#Apb.noReq",
-  "Hdl.Apb#Apb.noResp",
-  "Hdl.Apb#Apb.reqOf",
-  "Hdl.Apb#Apb.respOfBus",
-  "Hdl.Apb#Apb.stInit",
-  "Hdl.Apb#Apb.step",
-  "Hdl.Apb#Apb.toBusReq",
   "Hdl.Arty#Arty.Device",
   "Hdl.Arty#Arty.Device.chipdb",
   "Hdl.Arty#Arty.Device.default",

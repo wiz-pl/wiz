@@ -114,36 +114,36 @@ def Hdl.ProtocolLaw.Bus.Law.ReqWStrobeStable {ω aw dw : Nat} (q : Trace (Hdl.Co
 ------------------------------------------------------------------------------------
 -- APB
 
-/-- The request fields of a packed `Apb.Req`. -/
-def Hdl.ProtocolLaw.Apb.Law.req {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Apb.Req aw dw Hdl.Core.HwTy.El :=
-  Apb.Req.unpack aw dw p
-/-- The response fields of a packed `Apb.Resp`. -/
-def Hdl.ProtocolLaw.Apb.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Apb.Resp dw Hdl.Core.HwTy.El :=
-  Apb.Resp.unpack dw p
+/-- The request fields of a packed `Hdl.Apb.Req`. -/
+def Hdl.ProtocolLaw.Apb.Law.req {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Hdl.Apb.Req aw dw Hdl.Core.HwTy.El :=
+  Hdl.Apb.Req.unpack aw dw p
+/-- The response fields of a packed `Hdl.Apb.Resp`. -/
+def Hdl.ProtocolLaw.Apb.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) : Hdl.Apb.Resp dw Hdl.Core.HwTy.El :=
+  Hdl.Apb.Resp.unpack dw p
 /-- `PSEL`. -/
-def Hdl.ProtocolLaw.Apb.Law.psel {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.psel {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Apb.Law.req p).psel
 /-- `PENABLE`. -/
-def Hdl.ProtocolLaw.Apb.Law.penable {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.penable {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Apb.Law.req p).penable
 /-- `PWRITE`. -/
-def Hdl.ProtocolLaw.Apb.Law.pwrite {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.pwrite {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Apb.Law.req p).pwrite
 
 /-- A packed APB `PREADY`, as a Boolean. -/
-def Hdl.ProtocolLaw.Apb.Law.pready {ω dw : Nat} (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.pready {ω dw : Nat} (r : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Apb.Law.resp r).pready
 
 /-- The APB rule: a transfer is in flight while `PSEL` is high and `PREADY` is low. -/
-def Hdl.ProtocolLaw.Apb.Law.stalled {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.stalled {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) : Bool :=
   Bool.and (Hdl.ProtocolLaw.Apb.Law.psel p) (Bool.not (Hdl.ProtocolLaw.Apb.Law.pready r))
 
 /-- One step of `Apb.Law.Stable`: `PSEL`, `PADDR`, `PWDATA`, `PWRITE` and `PSTRB` are
 held while a transfer is in flight. `PENABLE` may change at SETUP -> ACCESS, so it is
 not compared. -/
-def Hdl.ProtocolLaw.Apb.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) (p' : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) (p' : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Apb.Law.req p';
   let y := Hdl.ProtocolLaw.Apb.Law.req p;
   Bool.or (Bool.not (Hdl.ProtocolLaw.Apb.Law.stalled p r))
@@ -154,8 +154,8 @@ def Hdl.ProtocolLaw.Apb.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (A
 
 /-- `PREADY` only in an ACCESS phase (`PSEL && PENABLE`): no response without a
 request. -/
-def Hdl.ProtocolLaw.Apb.Law.AccessRespStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Apb.Law.AccessRespStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) : Bool :=
   Bool.or (Bool.not (Hdl.ProtocolLaw.Apb.Law.pready r))
     (Bool.and (Hdl.ProtocolLaw.Apb.Law.psel p) (Hdl.ProtocolLaw.Apb.Law.penable p))
 
@@ -163,7 +163,7 @@ def Hdl.ProtocolLaw.Apb.Law.AccessRespStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.E
 phase, same write flag, address and data; on a write the APB strobe is the bus strobe.
 This is the single-outstanding response-order law at the bridge pins. -/
 def Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw))
-    (r : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+    (r : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Apb.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.or (Bool.not (Hdl.BusLaw.Bus.Law.ack r))
@@ -178,7 +178,7 @@ def Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.H
 
 /-- No lost strobes: a write's `PSTRB` is the bus request's `wstrb` in an ACCESS phase. -/
 def Hdl.ProtocolLaw.Apb.Law.StrobeToApbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw))
-    (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
+    (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Apb.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.psel) (Hdl.BusLaw.Bus.Law.bit x.penable))))
@@ -186,7 +186,7 @@ def Hdl.ProtocolLaw.Apb.Law.StrobeToApbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.
 
 /-- The reverse strobe law: the bus write strobes are the APB master's `PSTRB` in an
 ACCESS phase. -/
-def Hdl.ProtocolLaw.Apb.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
+def Hdl.ProtocolLaw.Apb.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw))
     (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Apb.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
@@ -194,8 +194,8 @@ def Hdl.ProtocolLaw.Apb.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.
     (BitVec.beq x.pstrb y.wstrb)
 
 /-- `PREADY` in the reverse direction is only in an ACCESS phase. -/
-def Hdl.ProtocolLaw.Apb.Law.PreadyOnlyAccessStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Bool := Hdl.ProtocolLaw.Apb.Law.AccessRespStep p r
+def Hdl.ProtocolLaw.Apb.Law.PreadyOnlyAccessStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw)) : Bool := Hdl.ProtocolLaw.Apb.Law.AccessRespStep p r
 
 ------------------------------------------------------------------------------------
 -- Wishbone
@@ -316,14 +316,14 @@ def Hdl.ProtocolLaw.AxiLite.Law.ErrOk (resp : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bi
 ------------------------------------------------------------------------------------
 -- Kernel-checked lemmas
 
-/-- `Apb.toBusReq` maps APB's ACCESS phase to the bus `valid` definitionally. -/
-def Hdl.ProtocolLaw.Apb.toBusReq_valid {ω aw dw : Nat} (p : Apb.Req aw dw Hdl.Core.HwTy.El) :
-    (Apb.toBusReq p).valid = Hdl.Core.Hw.and p.psel p.penable := rfl
+/-- `Hdl.Apb.toBusReq` maps APB's ACCESS phase to the bus `valid` definitionally. -/
+def Hdl.ProtocolLaw.Apb.toBusReq_valid {ω aw dw : Nat} (p : Hdl.Apb.Req aw dw Hdl.Core.HwTy.El) :
+    (Hdl.Apb.toBusReq p).valid = Hdl.Core.Hw.and p.psel p.penable := rfl
 
-/-- `Apb.respOfBus` asserts `PREADY` exactly in ACCESS when the bus answered. -/
-def Hdl.ProtocolLaw.Apb.respOfBus_pready {ω aw dw : Nat} (p : Apb.Req aw dw Hdl.Core.HwTy.El)
+/-- `Hdl.Apb.respOfBus` asserts `PREADY` exactly in ACCESS when the bus answered. -/
+def Hdl.ProtocolLaw.Apb.respOfBus_pready {ω aw dw : Nat} (p : Hdl.Apb.Req aw dw Hdl.Core.HwTy.El)
     (b : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
-    (Apb.respOfBus p b).pready = Hdl.Core.Hw.and (Hdl.Core.Hw.and p.psel p.penable) (Hdl.Core.Hw.or b.ready b.rvalid) := rfl
+    (Hdl.Apb.respOfBus p b).pready = Hdl.Core.Hw.and (Hdl.Core.Hw.and p.psel p.penable) (Hdl.Core.Hw.or b.ready b.rvalid) := rfl
 
 /-- `Wishbone.toBusReq` maps `CYC && STB` to the bus `valid` definitionally. -/
 def Hdl.ProtocolLaw.Wishbone.toBusReq_valid {ω aw dw : Nat} (p : Wishbone.Req aw dw Hdl.Core.HwTy.El) :

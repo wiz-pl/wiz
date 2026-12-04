@@ -75,15 +75,15 @@ def respE (dw : Nat) (ready rvalid err rdata : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.
       (BitVec.ofNat dw rdata) (BitVec.ofNat 1 err))
 
 def apbReqE (aw dw : Nat) (psel penable pwrite paddr pwdata pstrb : Nat) :
-    Hdl.Core.HwTy.El (Apb.Req.code aw dw) :=
-  Hdl.Core.Bundle.toEl (Apb.Req.bundle aw dw)
-    (Apb.Req.mk (BitVec.ofNat 1 psel) (BitVec.ofNat 1 penable) (BitVec.ofNat 1 pwrite)
+    Hdl.Core.HwTy.El (Hdl.Apb.Req.code aw dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Apb.Req.bundle aw dw)
+    (Hdl.Apb.Req.mk (BitVec.ofNat 1 psel) (BitVec.ofNat 1 penable) (BitVec.ofNat 1 pwrite)
       (BitVec.ofNat aw paddr) (BitVec.ofNat dw pwdata)
       (BitVec.ofNat (Nat.div dw 8) pstrb))
 
-def apbRespE (dw : Nat) (pready prdata pslverr : Nat) : Hdl.Core.HwTy.El (Apb.Resp.code dw) :=
-  Hdl.Core.Bundle.toEl (Apb.Resp.bundle dw)
-    (Apb.Resp.mk (BitVec.ofNat 1 pready) (BitVec.ofNat dw prdata) (BitVec.ofNat 1 pslverr))
+def apbRespE (dw : Nat) (pready prdata pslverr : Nat) : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Apb.Resp.bundle dw)
+    (Hdl.Apb.Resp.mk (BitVec.ofNat 1 pready) (BitVec.ofNat dw prdata) (BitVec.ofNat 1 pslverr))
 
 def wbReqE (aw dw : Nat) (cyc stb we adr dat sel : Nat) : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw) :=
   Hdl.Core.Bundle.toEl (Wishbone.Req.bundle aw dw)
@@ -108,25 +108,25 @@ def merge16 (old new mask : Nat) : Nat :=
 --
 -- The bus source offers one request at a time and advances only when the bridge answers
 -- (the valid/ready source obligation); the APB slave stalls every third cycle. The
--- generated `Apb.In` trace drives `Apb.busToApbC`, and the checks use the circuit's
+-- generated `Hdl.Apb.In` trace drives `Hdl.Apb.busToApbC`, and the checks use the circuit's
 -- actual outputs, not the generator's reference step.
 
 def apbInE (valid we addr wdata strb pready prdata pslverr : Nat) :
-    Hdl.Core.HwTy.El (Apb.In.code 8 16) :=
-  Hdl.Core.Bundle.toEl (Apb.In.bundle 8 16)
-    (Apb.In.mk (Hdl.Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
-      (Apb.Resp.unpack 16 (apbRespE 16 pready prdata pslverr)))
+    Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16) :=
+  Hdl.Core.Bundle.toEl (Hdl.Apb.In.bundle 8 16)
+    (Hdl.Apb.In.mk (Hdl.Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
+      (Hdl.Apb.Resp.unpack 16 (apbRespE 16 pready prdata pslverr)))
 
-def genApbAux : Nat → Apb.St 8 16 Hdl.Core.HwTy.El → Nat → Nat → Nat → Nat → Nat →
-    List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.El (Apb.Out.code 8 16))
+def genApbAux : Nat → Hdl.Apb.St 8 16 Hdl.Core.HwTy.El → Nat → Nat → Nat → Nat → Nat →
+    List (Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16))
   | .zero, _, _, _, _, _, _ => .nil
   | .succ f, s, addr, wdata, mask, we, k =>
     let pready := n01 (Nat.beq (Nat.mod k 3) 2);
     let prdata := Nat.mod (Nat.mul (Nat.succ k) 37) 65536;
-    let i := Apb.In.unpack 8 16 (apbInE 1 we addr wdata mask pready prdata 0);
-    let r := Apb.step s i;
-    let s' := Apb.St.unpack 8 16 (Hdl.Core.Hw.fst r);
-    let o := Apb.Out.unpack 8 16 (Hdl.Core.Hw.snd r);
+    let i := Hdl.Apb.In.unpack 8 16 (apbInE 1 we addr wdata mask pready prdata 0);
+    let r := Hdl.Apb.step s i;
+    let s' := Hdl.Apb.St.unpack 8 16 (Hdl.Core.Hw.fst r);
+    let o := Hdl.Apb.Out.unpack 8 16 (Hdl.Core.Hw.snd r);
     let ack := Hdl.BusLaw.Bus.Law.ackS o.resp;
     let addr' := if ack then Nat.mod (Nat.succ addr) 8 else addr;
     let we' := if ack then n01 (Bool.not (Nat.beq (Nat.mod addr 4) 3)) else we;
@@ -135,29 +135,29 @@ def genApbAux : Nat → Apb.St 8 16 Hdl.Core.HwTy.El → Nat → Nat → Nat →
     .cons (apbInE 1 we addr wdata mask pready prdata 0, Hdl.Core.Hw.snd r)
       (genApbAux f s' addr' wdata' mask' we' (Nat.succ k))
 
-def apbPairs := genApbAux 96 (Apb.stInit 8 16) 0 4660 3 1 0
-def apbIns : List (Hdl.Core.HwTy.El (Apb.In.code 8 16)) := Hdl.Core.fsts apbPairs
-def apbOuts : List (Hdl.Core.HwTy.El (Apb.Out.code 8 16)) := Hdl.Core.snds apbPairs
-def apbRun : List (Hdl.Core.HwTy.El (Apb.Out.code 8 16)) := Hdl.Core.Circuit.run (Apb.busToApbC 8 16) apbIns
+def apbPairs := genApbAux 96 (Hdl.Apb.stInit 8 16) 0 4660 3 1 0
+def apbIns : List (Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16)) := Hdl.Core.fsts apbPairs
+def apbOuts : List (Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) := Hdl.Core.snds apbPairs
+def apbRun : List (Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) := Hdl.Core.Circuit.run (Hdl.Apb.busToApbC 8 16) apbIns
 
-def apbReqOf (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Apb.Req.code 8 16) :=
-  Apb.Req.pack 8 16 (Apb.Out.unpack 8 16 o).req
-def apbSlaveOf (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Apb.Resp.code 16) :=
-  Apb.Resp.pack 16 (Apb.In.unpack 8 16 i).slave
-def busReqOfIn (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
-  Hdl.Bus.ReqW.pack 8 16 (Apb.In.unpack 8 16 i).req
-def busRespOfOut (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
-  Hdl.Bus.Resp.pack 16 (Apb.Out.unpack 8 16 o).resp
+def apbReqOf (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Apb.Req.code 8 16) :=
+  Hdl.Apb.Req.pack 8 16 (Hdl.Apb.Out.unpack 8 16 o).req
+def apbSlaveOf (i : Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code 16) :=
+  Hdl.Apb.Resp.pack 16 (Hdl.Apb.In.unpack 8 16 i).slave
+def busReqOfIn (i : Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Hdl.Apb.In.unpack 8 16 i).req
+def busRespOfOut (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Hdl.Apb.Out.unpack 8 16 o).resp
 
 def apbRunMatches : Bool :=
   eqNatList (outPacks apbRun) (outPacks apbOuts)
 
 -- APB stability while a transfer is in flight (output request vs the APB slave answer)
-def apbZip : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.El (Apb.Out.code 8 16)) :=
-  zipWith (fun (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) => (i, o))
+def apbZip : List (Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) :=
+  zipWith (fun (i : Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16)) (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) => (i, o))
     apbIns apbRun
 
-def apbStablePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.El (Apb.Out.code 8 16)) → Bool
+def apbStablePairs : List (Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) → Bool
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', o') _ =>
@@ -169,7 +169,7 @@ def apbStablePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.
 def apbStableCheck : Bool := apbStablePairs apbZip
 
 -- The bus source's own obligation: q is held while the bridge has not answered
-def apbSourcePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.El (Apb.Out.code 8 16)) → Bool
+def apbSourcePairs : List (Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) → Bool
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', o') _ =>
@@ -188,26 +188,26 @@ def apbSourcePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.
 def apbSourceStableCheck : Bool := apbSourcePairs apbZip
 
 def apbRespMatchesAll : List Bool :=
-  zipWith (fun (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
+  zipWith (fun (i : Hdl.Core.HwTy.El (Hdl.Apb.In.code 8 16)) (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) =>
     Bool.and
       (Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep (busReqOfIn i) (busRespOfOut o) (apbReqOf o))
       (Hdl.ProtocolLaw.Apb.Law.StrobeToApbStep (busReqOfIn i) (apbReqOf o))) apbIns apbRun
 
 def apbSetups : Nat :=
-  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
-    let p := Apb.Out.unpack 8 16 o;
+  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) =>
+    let p := Hdl.Apb.Out.unpack 8 16 o;
     Bool.and (Hdl.BusLaw.Bus.Law.bit p.req.psel) (Bool.not (Hdl.BusLaw.Bus.Law.bit p.req.penable))) apbRun)
 
 def apbAcks : Nat :=
-  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
+  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) =>
     Hdl.BusLaw.Bus.Law.ack (busRespOfOut o)) apbRun)
 
 def apbOneAckPerTransfer : Bool := Nat.beq apbAcks apbSetups
 
-def collectApbAckAddrs : List (Hdl.Core.HwTy.El (Apb.Out.code 8 16)) → List Nat
+def collectApbAckAddrs : List (Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) → List Nat
   | .nil => .nil
   | .cons o rest =>
-    let p := Apb.Out.unpack 8 16 o;
+    let p := Hdl.Apb.Out.unpack 8 16 o;
     if Hdl.BusLaw.Bus.Law.ackS p.resp then
       .cons (BitVec.toNat p.req.paddr) (collectApbAckAddrs rest)
     else collectApbAckAddrs rest
@@ -216,12 +216,12 @@ def ackSeq (n : Nat) : List Nat := Hdl.Core.map (fun (k : Nat) => Nat.mod k 8) (
 
 def apbOrderOk : Bool := eqNatList (collectApbAckAddrs apbRun) (ackSeq apbAcks)
 
-def apbAgree : Bool := agree (Apb.busToApbC 8 16) apbIns
+def apbAgree : Bool := agree (Hdl.Apb.busToApbC 8 16) apbIns
 
 -- The APB request seen by the slave, for the record: PSEL/PENABLE/PADDR/PWDATA/PSTRB.
 def apbTrace : List Nat :=
-  Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
-    let p := Apb.Out.unpack 8 16 o;
+  Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Hdl.Apb.Out.code 8 16)) =>
+    let p := Hdl.Apb.Out.unpack 8 16 o;
     Nat.add (n01 (Hdl.BusLaw.Bus.Law.bit p.req.psel))
       (Nat.add (Nat.mul 2 (n01 (Hdl.BusLaw.Bus.Law.bit p.req.penable)))
         (Nat.add (Nat.mul 4 (n01 (Hdl.BusLaw.Bus.Law.bit p.req.pwrite)))
@@ -241,15 +241,15 @@ def apbScript : List (Nat × Nat × Nat × Nat) :=
         (.cons (0, (mask, (0, 0))) .nil))) (units 4)
 
 def apbToBusInE (psel penable pwrite paddr pwdata pstrb sready srvalid serr srdata : Nat) :
-    Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) :=
-  Hdl.Core.Bundle.toEl (Apb.ToBusIn.bundle 8 16)
-    (Apb.ToBusIn.mk
-      (Apb.Req.unpack 8 16 (apbReqE 8 16 psel penable pwrite paddr pwdata pstrb))
+    Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) :=
+  Hdl.Core.Bundle.toEl (Hdl.Apb.ToBusIn.bundle 8 16)
+    (Hdl.Apb.ToBusIn.mk
+      (Hdl.Apb.Req.unpack 8 16 (apbReqE 8 16 psel penable pwrite paddr pwdata pstrb))
       (Hdl.Bus.Resp.unpack 16 (respE 16 sready srvalid serr srdata)))
 
 def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Hdl.Bus.Ram 6 16 Hdl.Core.HwTy.El)
     (script : List (Nat × Nat × Nat × Nat)) :
-    List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
+    List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) :=
   match fuel with
   | .zero => .nil
   | .succ f =>
@@ -262,14 +262,14 @@ def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Hdl.Bus.Ram 6 16 Hdl.Core.H
     let mask := head.2.2.2;
     let psel := n01 (Bool.not (Nat.beq phase 0));
     let penable := n01 (Nat.beq phase 2);
-    let p : Apb.Req 8 16 Hdl.Core.HwTy.El :=
-      Apb.Req.mk (BitVec.ofNat 1 psel) (BitVec.ofNat 1 penable) (BitVec.ofNat 1 we)
+    let p : Hdl.Apb.Req 8 16 Hdl.Core.HwTy.El :=
+      Hdl.Apb.Req.mk (BitVec.ofNat 1 psel) (BitVec.ofNat 1 penable) (BitVec.ofNat 1 we)
         (BitVec.ofNat 8 addr) (BitVec.ofNat 16 data) (BitVec.ofNat 2 mask);
-    let q := Apb.toBusReq p;
+    let q := Hdl.Apb.toBusReq p;
     let step := Hdl.Bus.ramWStep 0 6 16 ram q;
     let ram' := Hdl.Bus.Ram.unpack 6 16 (Hdl.Core.Hw.fst step);
     let b := Hdl.Bus.Resp.unpack 16 (Hdl.Core.Hw.snd step);
-    let ar := Apb.respOfBus p b;
+    let ar := Hdl.Apb.respOfBus p b;
     let pready := Hdl.Core.BitVec.isTrue ar.pready;
     let phase' := match phase with
       | .zero => match script with
@@ -283,35 +283,35 @@ def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Hdl.Bus.Ram 6 16 Hdl.Core.H
         | .succ _ => if pready then (match script with | .cons _ rest => rest | .nil => .nil) else script
         | .zero => script
       | .zero => script;
-    let x := Hdl.Core.Bundle.toEl (Apb.ToBusIn.bundle 8 16) (Apb.ToBusIn.mk p b);
-    let y := Hdl.Core.Bundle.toEl (Apb.ToBusOut.bundle 8 16) (Apb.ToBusOut.mk q ar);
+    let x := Hdl.Core.Bundle.toEl (Hdl.Apb.ToBusIn.bundle 8 16) (Hdl.Apb.ToBusIn.mk p b);
+    let y := Hdl.Core.Bundle.toEl (Hdl.Apb.ToBusOut.bundle 8 16) (Hdl.Apb.ToBusOut.mk q ar);
     .cons (x, y) (genApbToBusAux f phase' ram' script')
 
 def apbToBusPairs := genApbToBusAux 100 0 (Hdl.Bus.ramInit 6 16) apbScript
-def apbToBusIns : List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) := Hdl.Core.fsts apbToBusPairs
-def apbToBusOuts : List (Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) := Hdl.Core.snds apbToBusPairs
-def apbToBusRun : List (Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
-  Hdl.Core.Circuit.run (Apb.apbToBusC 8 16) apbToBusIns
+def apbToBusIns : List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16)) := Hdl.Core.fsts apbToBusPairs
+def apbToBusOuts : List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) := Hdl.Core.snds apbToBusPairs
+def apbToBusRun : List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) :=
+  Hdl.Core.Circuit.run (Hdl.Apb.apbToBusC 8 16) apbToBusIns
 
-def toBusApbOf (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Apb.Req.code 8 16) :=
-  Apb.Req.pack 8 16 (Apb.ToBusIn.unpack 8 16 i).apb
-def toBusSlaveOf (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
-  Hdl.Bus.Resp.pack 16 (Apb.ToBusIn.unpack 8 16 i).slave
-def toBusReqOf (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
-  Hdl.Bus.ReqW.pack 8 16 (Apb.ToBusOut.unpack 8 16 o).req
-def toBusApbRespOf (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Apb.Resp.code 16) :=
-  Apb.Resp.pack 16 (Apb.ToBusOut.unpack 8 16 o).apb
+def toBusApbOf (i : Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Apb.Req.code 8 16) :=
+  Hdl.Apb.Req.pack 8 16 (Hdl.Apb.ToBusIn.unpack 8 16 i).apb
+def toBusSlaveOf (i : Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Hdl.Apb.ToBusIn.unpack 8 16 i).slave
+def toBusReqOf (o : Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Hdl.Apb.ToBusOut.unpack 8 16 o).req
+def toBusApbRespOf (o : Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Apb.Resp.code 16) :=
+  Hdl.Apb.Resp.pack 16 (Hdl.Apb.ToBusOut.unpack 8 16 o).apb
 
 def apbToBusRunMatches : Bool := eqNatList (outPacks apbToBusRun) (outPacks apbToBusOuts)
-def apbToBusAgree : Bool := agree (Apb.apbToBusC 8 16) apbToBusIns
+def apbToBusAgree : Bool := agree (Hdl.Apb.apbToBusC 8 16) apbToBusIns
 
-def apbToBusZip : List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
-  zipWith (fun (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) => (i, o))
+def apbToBusZip : List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) :=
+  zipWith (fun (i : Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) => (i, o))
     apbToBusIns apbToBusRun
 
 -- APB master stability (APB response is the bridge's output)
 def apbToBusStablePairs :
-    List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) → Bool
+    List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) → Bool
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', _) _ =>
@@ -324,7 +324,7 @@ def apbToBusStable : Bool := apbToBusStablePairs apbToBusZip
 
 -- Bus request stability (the bridge's request is held while the RAM is not ready)
 def apbToBusReqStablePairs :
-    List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) → Bool
+    List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) → Bool
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', o') _ =>
@@ -343,7 +343,7 @@ def apbToBusReqStablePairs :
 def apbToBusReqStable : Bool := apbToBusReqStablePairs apbToBusZip
 
 def apbToBusRespMatchesAll : List Bool :=
-  zipWith (fun (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) =>
+  zipWith (fun (i : Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) =>
     Bool.and
       (Hdl.ProtocolLaw.Apb.Law.PreadyOnlyAccessStep (toBusApbOf i) (toBusApbRespOf o))
       (Bool.and
@@ -351,11 +351,11 @@ def apbToBusRespMatchesAll : List Bool :=
         (Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep (toBusReqOf o) (toBusSlaveOf i) (toBusApbOf i)))) apbToBusIns apbToBusRun
 
 def collectApbReads :
-    List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) → List Nat
+    List (Hdl.Core.HwTy.El (Hdl.Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) → List Nat
   | .nil => .nil
   | .cons (i, o) rest =>
-    let p := Apb.ToBusIn.unpack 8 16 i;
-    let a := Apb.ToBusOut.unpack 8 16 o;
+    let p := Hdl.Apb.ToBusIn.unpack 8 16 i;
+    let a := Hdl.Apb.ToBusOut.unpack 8 16 o;
     if Bool.and (Hdl.Core.BitVec.isTrue a.apb.pready) (Bool.not (Hdl.Core.BitVec.isTrue p.apb.pwrite))
     then .cons (BitVec.toNat a.apb.prdata) (collectApbReads rest)
     else collectApbReads rest
@@ -368,7 +368,7 @@ def apbReadsExpected : List Nat :=
 def apbToBusReadOk : Bool := eqNatList (collectApbReads apbToBusZip) apbReadsExpected
 
 def apbToBusAcks : Nat :=
-  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) =>
+  countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Hdl.Apb.ToBusOut.code 8 16)) =>
     Hdl.ProtocolLaw.Apb.Law.pready (toBusApbRespOf o)) apbToBusRun)
 
 ------------------------------------------------------------------------------------
@@ -629,8 +629,8 @@ def axErrOk : Bool :=
         (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 3))))
 
 def protocolWellFormed : Bool :=
-  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb" (Apb.busToApbC 8 16)))
-    (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb_to_bus" (Apb.apbToBusC 8 16)))
+  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb" (Hdl.Apb.busToApbC 8 16)))
+    (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb_to_bus" (Hdl.Apb.apbToBusC 8 16)))
       (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb" (Wishbone.busToWbC 8 16)))
         (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb_to_bus" (Wishbone.wbToBusC 8 16)))))
 
