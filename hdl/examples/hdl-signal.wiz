@@ -88,22 +88,22 @@ def packed : Signal Sys (Hdl.Core.HwTy.El Pair8.code) := Hdl.Signal.bundle Pair8
 #eval Hdl.Signal.sample 3 (Hdl.Signal.map BitVec.toNat (Hdl.Signal.unbundle2 (Hdl.Signal.map (fun (n : BitVec 8) => (n, BitVec.add n n)) (counter8 : Signal Sys (BitVec 8)))).2)
 
 ------------------------------------------------------------------------------------
--- The bridge: wiz-rv's baud generator (Rv.Uart.baudStep = Uart.baudStep Uart.cntW10)
+-- The bridge: wiz-rv's baud generator (Rv.Uart.baudStep = Hdl.Uart.baudStep Hdl.Uart.cntW10)
 -- driven as a signal: a 10-bit counter, period 4, clock enable high.
 
 def ones {d : Hdl.Core.ClockDomain} : Signal d (BitVec 1) := Hdl.Signal.pure (BitVec.ofNat 1 1)
 def baud4 {d : Hdl.Core.ClockDomain} (ce : Signal d (BitVec 1)) : Signal d (BitVec 1) :=
-  Hdl.Signal.ofCircuit (Uart.baudCw 10 4) ce
+  Hdl.Signal.ofCircuit (Hdl.Uart.baudCw 10 4) ce
 
 -- the signal is the circuit's trace at every cycle, for every input
 def baud4_trace {d : Hdl.Core.ClockDomain} (ce : Signal d (BitVec 1)) (t : Nat) :
-    Hdl.Signal.at (baud4 ce) t = Hdl.Core.Circuit.trace (Uart.baudCw 10 4) (Hdl.Signal.toTrace ce) t :=
-  Hdl.Signal.ofCircuit_at (Uart.baudCw 10 4) ce t
+    Hdl.Signal.at (baud4 ce) t = Hdl.Core.Circuit.trace (Hdl.Uart.baudCw 10 4) (Hdl.Signal.toTrace ce) t :=
+  Hdl.Signal.ofCircuit_at (Hdl.Uart.baudCw 10 4) ce t
 
 -- and agrees with the list simulation on the first ten cycles (kernel-checked)
 def baud4_run :
-    Hdl.Signal.sample 10 (baud4 (ones : Signal Sys (BitVec 1))) = Hdl.Core.Circuit.run (Uart.baudCw 10 4) (Hdl.Signal.sample 10 (ones : Signal Sys (BitVec 1))) :=
+    Hdl.Signal.sample 10 (baud4 (ones : Signal Sys (BitVec 1))) = Hdl.Core.Circuit.run (Hdl.Uart.baudCw 10 4) (Hdl.Signal.sample 10 (ones : Signal Sys (BitVec 1))) :=
   rfl
 
 #eval Hdl.Signal.sample 10 (Hdl.Signal.map BitVec.toNat (baud4 (ones : Signal Sys (BitVec 1))))
-#eval List.length (Hdl.Core.Circuit.netlist "baud" (Uart.baudCw 10 4)).nodes
+#eval List.length (Hdl.Core.Circuit.netlist "baud" (Hdl.Uart.baudCw 10 4)).nodes

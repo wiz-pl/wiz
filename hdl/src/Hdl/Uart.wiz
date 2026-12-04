@@ -19,10 +19,10 @@ idle  start  d0  d1  d2  d3  d4  d5  d6  d7  stop  idle
 
 `n` is the number of clock cycles per bit, a meta-level `Nat` (1 … 2^w): it only ends up
 in the netlist as the constants the counters are compared with. `w` is the width of the
-clocks-per-bit counter: the default `Uart.cntW` is 16 bits, so `n` ranges over
-1 … 65536; `Uart.cntW7` (7 bits, 1 … 128) is the iCEstick's counter and `Uart.cntW10`
+clocks-per-bit counter: the default `Hdl.Uart.cntW` is 16 bits, so `n` ranges over
+1 … 65536; `Hdl.Uart.cntW7` (7 bits, 1 … 128) is the iCEstick's counter and `Hdl.Uart.cntW10`
 (10 bits, 1 … 1024) is the Arty's and the OLED designs'. The `…w` circuits take the width
-as their first argument; the named configurations (`Uart.tx7C`, `Uart.tx10C`, …) fix it.
+as their first argument; the named configurations (`Hdl.Uart.tx7C`, `Hdl.Uart.tx10C`, …) fix it.
 The counter is the only width that changes: the phase, the bit periods left and the shift
 registers are the same in every configuration. `n = 104` turns the iCEstick's 12 MHz
 clock into 115384.6 baud (0.16 % above 115200); the Arty's 100 MHz clock with `n = 866`
@@ -36,54 +36,54 @@ glitch. Both parts are ordinary synchronous circuits with a plain state, so
 instantiation without changing it; the example simulates the receiver under a reset with
 a line whose phase is not aligned to the local clock. Use `n ≥ 5`: the two synchroniser
 flip-flops delay the start edge by two cycles, and the receiver samples at the middle of
-each bit (see `Uart.rxStep`).
+each bit (see `Hdl.Uart.rxStep`).
 
 The width families:
 
-* `Uart.baudCw w n` / `Uart.txCw w n` / `Uart.rxCw w n` / `Uart.loopbackCw w n`: the
+* `Hdl.Uart.baudCw w n` / `Hdl.Uart.txCw w n` / `Hdl.Uart.rxCw w n` / `Hdl.Uart.loopbackCw w n`: the
   generic circuits, for a counter of `w` bits and `1 ≤ n ≤ 2^w`;
-* `Uart.baudC n`, `Uart.txC n`, `Uart.rxC n`, `Uart.loopbackC n`: the 16-bit defaults
-  (`Uart.cntW`, 1 … 65536), the original rune configuration;
-* `Uart.baud7C n`, `Uart.tx7C n`, `Uart.rx7C n`, `Uart.loop7C n`: the iCEstick's 7-bit
-  counter (`Uart.cntW7`, 1 … 128);
-* `Uart.baud10C n`, `Uart.tx10C n`, `Uart.rx10C n`, `Uart.loop10C n`: the 10-bit counter
-  (`Uart.cntW10`, 1 … 1024) of the Arty and the OLED designs.
+* `Hdl.Uart.baudC n`, `Hdl.Uart.txC n`, `Hdl.Uart.rxC n`, `Hdl.Uart.loopbackC n`: the 16-bit defaults
+  (`Hdl.Uart.cntW`, 1 … 65536), the original rune configuration;
+* `Hdl.Uart.baud7C n`, `Hdl.Uart.tx7C n`, `Hdl.Uart.rx7C n`, `Hdl.Uart.loop7C n`: the iCEstick's 7-bit
+  counter (`Hdl.Uart.cntW7`, 1 … 128);
+* `Hdl.Uart.baud10C n`, `Hdl.Uart.tx10C n`, `Hdl.Uart.rx10C n`, `Hdl.Uart.loop10C n`: the 10-bit counter
+  (`Hdl.Uart.cntW10`, 1 … 1024) of the Arty and the OLED designs.
 
 The parts:
 
-* `Uart.baudCw w n`: a free-running baud generator (input `ce`, output `tick`) whose tick
+* `Hdl.Uart.baudCw w n`: a free-running baud generator (input `ce`, output `tick`) whose tick
   is high one cycle in every `n`;
-* `Uart.txCw w n`: input `start`/`data`, output `line`/`busy`, 8N1, `start` taken when
+* `Hdl.Uart.txCw w n`: input `start`/`data`, output `line`/`busy`, 8N1, `start` taken when
   idle;
-* `Uart.rxCw w n`: input `line`, output `valid`/`data`/`busy`; `valid` is high for one
+* `Hdl.Uart.rxCw w n`: input `line`, output `valid`/`data`/`busy`; `valid` is high for one
   cycle at the sample of a stop bit that is high, with the byte in `data`;
-* `Uart.loopbackCw w n`: `txCw` and `rxCw` with the line wired from the transmitter to
+* `Hdl.Uart.loopbackCw w n`: `txCw` and `rxCw` with the line wired from the transmitter to
   the receiver (the loopback example), input `start`/`data`, output `busy`/`valid`/`data`.
 -/
 
-def Uart.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
-def Uart.B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
-def Uart.B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
-def Uart.B9 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 9
+def Hdl.Uart.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
+def Hdl.Uart.B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
+def Hdl.Uart.B8 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 8
+def Hdl.Uart.B9 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 9
 
 /-- The default width of the clocks-per-bit counter: 16 bits (1 … 65536 cycles per bit). -/
-def Uart.cntW : Nat := 16
+def Hdl.Uart.cntW : Nat := 16
 /-- The iCEstick's 7-bit clocks-per-bit counter (1 … 128 cycles per bit). -/
-def Uart.cntW7 : Nat := 7
+def Hdl.Uart.cntW7 : Nat := 7
 /-- The 10-bit clocks-per-bit counter of the Arty and the OLED designs (1 … 1024). -/
-def Uart.cntW10 : Nat := 10
+def Hdl.Uart.cntW10 : Nat := 10
 
 ------------------------------------------------------------------------------------
 -- Bit-level vocabulary (the same as the iCEstick project's `Icestick.Gates`).
 
 /-- The 9-bit shift register of a frame: the stop bit on top of the data. -/
-def Uart.frame9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (d : r Uart.B8) : r Uart.B9 :=
+def Hdl.Uart.frame9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (d : r Hdl.Uart.B8) : r Hdl.Uart.B9 :=
   Hdl.Core.Hw.cat (Hdl.Core.Hw.lit 1 1) d
 /-- Shift a bit in at the top of a 9-bit register (data goes out at the bottom). -/
-def Uart.shiftIn9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Uart.B9) (b : r Uart.Bit) : r Uart.B9 :=
+def Hdl.Uart.shiftIn9 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Hdl.Uart.B9) (b : r Hdl.Uart.Bit) : r Hdl.Uart.B9 :=
   Hdl.Core.Hw.cat b (Hdl.Core.Hw.slice 1 8 x)
 /-- Shift a bit in at the top of an 8-bit register (data goes out at the bottom). -/
-def Uart.shiftIn8 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Uart.B8) (b : r Uart.Bit) : r Uart.B8 :=
+def Hdl.Uart.shiftIn8 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Hdl.Uart.B8) (b : r Hdl.Uart.Bit) : r Hdl.Uart.B8 :=
   Hdl.Core.Hw.cat b (Hdl.Core.Hw.slice 1 7 x)
 
 ------------------------------------------------------------------------------------
@@ -91,30 +91,30 @@ def Uart.shiftIn8 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r Uart.B8) (
 -- cycle of each period, and only while `ce` is high (for a clock enable).
 
 /-- The baud generator's state: a `w`-bit counter. -/
-structure Uart.Baud (w : Nat) (r : Hdl.Core.HwTy → Type) where
+structure Hdl.Uart.Baud (w : Nat) (r : Hdl.Core.HwTy → Type) where
   cnt : r (Hdl.Core.HwTy.bits w)
   deriving Hdl.Core.Bundle
 
 /-- The baud generator at rest (count 0). -/
-def Uart.Baud.init (w : Nat) : Uart.Baud w Hdl.Core.HwTy.El :=
-  Uart.Baud.mk (BitVec.ofNat w 0)
+def Hdl.Uart.Baud.init (w : Nat) : Hdl.Uart.Baud w Hdl.Core.HwTy.El :=
+  Hdl.Uart.Baud.mk (BitVec.ofNat w 0)
 
 /-- One cycle of the baud generator: count while `ce`, tick at `n - 1`, wrap to 0, hold
 when `ce` is low. -/
-def Uart.baudStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Uart.Baud w r) (ce : r Uart.Bit) :
-    r (Hdl.Core.HwTy.prod (Uart.Baud.code w) Uart.Bit) :=
+def Hdl.Uart.baudStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Uart.Baud w r) (ce : r Hdl.Uart.Bit) :
+    r (Hdl.Core.HwTy.prod (Hdl.Uart.Baud.code w) Hdl.Uart.Bit) :=
   let last := s.cnt === Hdl.Core.Hw.ofNat (n - 1);
   let tick := ce &&& last;
   let next := if tick then 0 else if ce then s.cnt + 1 else s.cnt;
-  Hdl.Core.Hw.pair (Uart.Baud.pack w (Uart.Baud.mk next)) tick
+  Hdl.Core.Hw.pair (Hdl.Uart.Baud.pack w (Hdl.Uart.Baud.mk next)) tick
 
 /-- A baud generator as a circuit: input `ce`, output `tick`, with a `w`-bit counter. -/
-def Uart.baudCw (w n : Nat) : Hdl.Core.Circuit Uart.Bit Uart.Bit :=
-  Hdl.Core.Circuit.mk (Uart.Baud.code w) (Hdl.Core.Bundle.toEl (Uart.Baud.bundle w) (Uart.Baud.init w))
-    (fun s ce => Uart.baudStep w n (Uart.Baud.unpack w s) ce)
+def Hdl.Uart.baudCw (w n : Nat) : Hdl.Core.Circuit Hdl.Uart.Bit Hdl.Uart.Bit :=
+  Hdl.Core.Circuit.mk (Hdl.Uart.Baud.code w) (Hdl.Core.Bundle.toEl (Hdl.Uart.Baud.bundle w) (Hdl.Uart.Baud.init w))
+    (fun s ce => Hdl.Uart.baudStep w n (Hdl.Uart.Baud.unpack w s) ce)
 
 /-- A baud generator with the default 16-bit counter. -/
-def Uart.baudC (n : Nat) : Hdl.Core.Circuit Uart.Bit Uart.Bit := Uart.baudCw Uart.cntW n
+def Hdl.Uart.baudC (n : Nat) : Hdl.Core.Circuit Hdl.Uart.Bit Hdl.Uart.Bit := Hdl.Uart.baudCw Hdl.Uart.cntW n
 
 ------------------------------------------------------------------------------------
 -- The transmitter. State: the line (a register of its own, so the pin is driven by a
@@ -124,51 +124,51 @@ def Uart.baudC (n : Nat) : Hdl.Core.Circuit Uart.Bit Uart.Bit := Uart.baudCw Uar
 -- otherwise.
 
 /-- The transmitter's state. -/
-structure Uart.Tx (w : Nat) (r : Hdl.Core.HwTy → Type) where
-  line : r Uart.Bit
-  left : r Uart.B4
+structure Hdl.Uart.Tx (w : Nat) (r : Hdl.Core.HwTy → Type) where
+  line : r Hdl.Uart.Bit
+  left : r Hdl.Uart.B4
   cnt : r (Hdl.Core.HwTy.bits w)
-  sh : r Uart.B9
+  sh : r Hdl.Uart.B9
   deriving Hdl.Core.Bundle
 
 /-- The transmitter at rest: the line high, no bit periods left. -/
-def Uart.Tx.init (w : Nat) : Uart.Tx w Hdl.Core.HwTy.El :=
-  Uart.Tx.mk (BitVec.ofNat 1 1) (BitVec.ofNat 4 0) (BitVec.ofNat w 0) (BitVec.ofNat 9 511)
+def Hdl.Uart.Tx.init (w : Nat) : Hdl.Uart.Tx w Hdl.Core.HwTy.El :=
+  Hdl.Uart.Tx.mk (BitVec.ofNat 1 1) (BitVec.ofNat 4 0) (BitVec.ofNat w 0) (BitVec.ofNat 9 511)
 
 /-- The transmitter's input: a start pulse and the byte to send. -/
-structure Uart.TxIn (r : Hdl.Core.HwTy → Type) where
-  start : r Uart.Bit
-  data : r Uart.B8
+structure Hdl.Uart.TxIn (r : Hdl.Core.HwTy → Type) where
+  start : r Hdl.Uart.Bit
+  data : r Hdl.Uart.B8
   deriving Hdl.Core.Bundle
 
 /-- The transmitter's output: the line and whether a frame is in progress. -/
-structure Uart.TxOut (r : Hdl.Core.HwTy → Type) where
-  line : r Uart.Bit
-  busy : r Uart.Bit
+structure Hdl.Uart.TxOut (r : Hdl.Core.HwTy → Type) where
+  line : r Hdl.Uart.Bit
+  busy : r Hdl.Uart.Bit
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the transmitter. -/
-def Uart.txStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Uart.Tx w r) (x : Uart.TxIn r) :
-    r (Hdl.Core.HwTy.prod (Uart.Tx.code w) Uart.TxOut.code) :=
+def Hdl.Uart.txStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Uart.Tx w r) (x : Hdl.Uart.TxIn r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Uart.Tx.code w) Hdl.Uart.TxOut.code) :=
   let idle := s.left === 0;
   let go := idle &&& x.start;
-  let b := Uart.baudStep w n (Uart.Baud.mk s.cnt) (Hdl.Core.Hw.lit 1 1);
-  let nb := Uart.Baud.unpack w (Hdl.Core.Hw.fst b);
+  let b := Hdl.Uart.baudStep w n (Hdl.Uart.Baud.mk s.cnt) (Hdl.Core.Hw.lit 1 1);
+  let nb := Hdl.Uart.Baud.unpack w (Hdl.Core.Hw.fst b);
   let tick := ~~~idle &&& Hdl.Core.Hw.snd b;
   let line := if go then 0 else if tick then Hdl.Core.Hw.slice 0 1 s.sh else s.line;
   let left := if go then 10 else if tick then s.left - 1 else s.left;
   let cnt := if go then 0 else nb.cnt;
-  let sh := if go then Uart.frame9 x.data else if tick then Uart.shiftIn9 s.sh (Hdl.Core.Hw.lit 1 1) else s.sh;
-  Hdl.Core.Hw.pair (Uart.Tx.pack w (Uart.Tx.mk line left cnt sh))
-    (Uart.TxOut.pack (Uart.TxOut.mk s.line (Hdl.Core.Hw.not idle)))
+  let sh := if go then Hdl.Uart.frame9 x.data else if tick then Hdl.Uart.shiftIn9 s.sh (Hdl.Core.Hw.lit 1 1) else s.sh;
+  Hdl.Core.Hw.pair (Hdl.Uart.Tx.pack w (Hdl.Uart.Tx.mk line left cnt sh))
+    (Hdl.Uart.TxOut.pack (Hdl.Uart.TxOut.mk s.line (Hdl.Core.Hw.not idle)))
 
 /-- A transmitter as a circuit (8N1, `n` clocks per bit, `w`-bit counter). -/
-def Uart.txCw (w n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.TxOut.code :=
-  Hdl.Core.Circuit.bundled (Uart.Tx.bundle w) Uart.TxIn.bundle Uart.TxOut.bundle (Uart.Tx.init w)
-    (fun s x => Uart.txStep w n s x)
+def Hdl.Uart.txCw (w n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.TxOut.code :=
+  Hdl.Core.Circuit.bundled (Hdl.Uart.Tx.bundle w) Hdl.Uart.TxIn.bundle Hdl.Uart.TxOut.bundle (Hdl.Uart.Tx.init w)
+    (fun s x => Hdl.Uart.txStep w n s x)
 
 /-- A transmitter with the default 16-bit counter. -/
-def Uart.txC (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.TxOut.code := Uart.txCw Uart.cntW n
+def Hdl.Uart.txC (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.TxOut.code := Hdl.Uart.txCw Hdl.Uart.cntW n
 
 ------------------------------------------------------------------------------------
 -- The receiver. State: the phase (0: idle, 10: in the start bit, 9 … 2: data bits,
@@ -179,35 +179,35 @@ def Uart.txC (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.TxOut.code := Uart
 -- a stop bit that is high, and `data` is the byte then.
 
 /-- The receiver's state. -/
-structure Uart.Rx (w : Nat) (r : Hdl.Core.HwTy → Type) where
-  ph : r Uart.B4
+structure Hdl.Uart.Rx (w : Nat) (r : Hdl.Core.HwTy → Type) where
+  ph : r Hdl.Uart.B4
   cnt : r (Hdl.Core.HwTy.bits w)
-  sh : r Uart.B8
-  ff1 : r Uart.Bit
-  ff2 : r Uart.Bit
+  sh : r Hdl.Uart.B8
+  ff1 : r Hdl.Uart.Bit
+  ff2 : r Hdl.Uart.Bit
   deriving Hdl.Core.Bundle
 
 /-- The receiver at rest, with its synchroniser idle high. -/
-def Uart.Rx.init (w : Nat) : Uart.Rx w Hdl.Core.HwTy.El :=
-  Uart.Rx.mk (BitVec.ofNat 4 0) (BitVec.ofNat w 0) (BitVec.ofNat 8 0)
+def Hdl.Uart.Rx.init (w : Nat) : Hdl.Uart.Rx w Hdl.Core.HwTy.El :=
+  Hdl.Uart.Rx.mk (BitVec.ofNat 4 0) (BitVec.ofNat w 0) (BitVec.ofNat 8 0)
     (BitVec.ofNat 1 1) (BitVec.ofNat 1 1)
 
 /-- The receiver's input: the line (an asynchronous pin is fine: it is synchronised). -/
-structure Uart.RxIn (r : Hdl.Core.HwTy → Type) where
-  line : r Uart.Bit
+structure Hdl.Uart.RxIn (r : Hdl.Core.HwTy → Type) where
+  line : r Hdl.Uart.Bit
   deriving Hdl.Core.Bundle
 
 /-- The receiver's output: a one-cycle `valid` and the byte, and whether a frame is in
 progress. -/
-structure Uart.RxOut (r : Hdl.Core.HwTy → Type) where
-  valid : r Uart.Bit
-  data : r Uart.B8
-  busy : r Uart.Bit
+structure Hdl.Uart.RxOut (r : Hdl.Core.HwTy → Type) where
+  valid : r Hdl.Uart.Bit
+  data : r Hdl.Uart.B8
+  busy : r Hdl.Uart.Bit
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the receiver. -/
-def Uart.rxStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Uart.Rx w r) (x : Uart.RxIn r) :
-    r (Hdl.Core.HwTy.prod (Uart.Rx.code w) Uart.RxOut.code) :=
+def Hdl.Uart.rxStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Uart.Rx w r) (x : Hdl.Uart.RxIn r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Uart.Rx.code w) Hdl.Uart.RxOut.code) :=
   let idle := s.ph === 0;
   let inStart := s.ph === 10;
   let inStop := s.ph === 1;
@@ -218,56 +218,56 @@ def Uart.rxStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Ua
     else if startTick then (if s.ff2 then 0 else 9)
     else if tick then s.ph - 1 else s.ph;
   let cnt := if fall ||| (startTick ||| tick) then 0 else s.cnt + 1;
-  let sh := if tick &&& ~~~inStop then Uart.shiftIn8 s.sh s.ff2 else s.sh;
-  Hdl.Core.Hw.pair (Uart.Rx.pack w (Uart.Rx.mk ph cnt sh x.line s.ff1))
-    (Uart.RxOut.pack (Uart.RxOut.mk (tick &&& (inStop &&& s.ff2)) s.sh (Hdl.Core.Hw.not idle)))
+  let sh := if tick &&& ~~~inStop then Hdl.Uart.shiftIn8 s.sh s.ff2 else s.sh;
+  Hdl.Core.Hw.pair (Hdl.Uart.Rx.pack w (Hdl.Uart.Rx.mk ph cnt sh x.line s.ff1))
+    (Hdl.Uart.RxOut.pack (Hdl.Uart.RxOut.mk (tick &&& (inStop &&& s.ff2)) s.sh (Hdl.Core.Hw.not idle)))
 
 /-- A receiver as a circuit (8N1, `n` clocks per bit, `w`-bit counter, with a
 two-flip-flop input synchroniser). -/
-def Uart.rxCw (w n : Nat) : Hdl.Core.Circuit Uart.RxIn.code Uart.RxOut.code :=
-  Hdl.Core.Circuit.bundled (Uart.Rx.bundle w) Uart.RxIn.bundle Uart.RxOut.bundle (Uart.Rx.init w)
-    (fun s x => Uart.rxStep w n s x)
+def Hdl.Uart.rxCw (w n : Nat) : Hdl.Core.Circuit Hdl.Uart.RxIn.code Hdl.Uart.RxOut.code :=
+  Hdl.Core.Circuit.bundled (Hdl.Uart.Rx.bundle w) Hdl.Uart.RxIn.bundle Hdl.Uart.RxOut.bundle (Hdl.Uart.Rx.init w)
+    (fun s x => Hdl.Uart.rxStep w n s x)
 
 /-- A receiver with the default 16-bit counter. -/
-def Uart.rxC (n : Nat) : Hdl.Core.Circuit Uart.RxIn.code Uart.RxOut.code := Uart.rxCw Uart.cntW n
+def Hdl.Uart.rxC (n : Nat) : Hdl.Core.Circuit Hdl.Uart.RxIn.code Hdl.Uart.RxOut.code := Hdl.Uart.rxCw Hdl.Uart.cntW n
 
 ------------------------------------------------------------------------------------
 -- The loopback example: the transmitter's line into the receiver, so a byte written comes
 -- back one frame later. Both parts keep their own state; the line is the only connection.
 
 /-- The loopback's state: a transmitter and a receiver. -/
-structure Uart.Loop (w : Nat) (r : Hdl.Core.HwTy → Type) where
-  tx : Uart.Tx w r
-  rx : Uart.Rx w r
+structure Hdl.Uart.Loop (w : Nat) (r : Hdl.Core.HwTy → Type) where
+  tx : Hdl.Uart.Tx w r
+  rx : Hdl.Uart.Rx w r
   deriving Hdl.Core.Bundle
 
 /-- The loopback's output. -/
-structure Uart.LoopOut (r : Hdl.Core.HwTy → Type) where
-  busy : r Uart.Bit
-  valid : r Uart.Bit
-  data : r Uart.B8
+structure Hdl.Uart.LoopOut (r : Hdl.Core.HwTy → Type) where
+  busy : r Hdl.Uart.Bit
+  valid : r Hdl.Uart.Bit
+  data : r Hdl.Uart.B8
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the loopback: run the transmitter, feed its line to the receiver. -/
-def Uart.loopStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Uart.Loop w r) (x : Uart.TxIn r) :
-    r (Hdl.Core.HwTy.prod (Uart.Loop.code w) Uart.LoopOut.code) :=
-  let t := Hdl.Core.Circuit.inst (Uart.txCw w n) (Uart.Tx.pack w s.tx) (Uart.TxIn.pack x);
-  let to := Uart.TxOut.unpack (Hdl.Core.Hw.snd t);
-  let r := Hdl.Core.Circuit.inst (Uart.rxCw w n) (Uart.Rx.pack w s.rx) (Uart.RxIn.pack (Uart.RxIn.mk to.line));
-  let ro := Uart.RxOut.unpack (Hdl.Core.Hw.snd r);
+def Hdl.Uart.loopStep (w n : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Uart.Loop w r) (x : Hdl.Uart.TxIn r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Uart.Loop.code w) Hdl.Uart.LoopOut.code) :=
+  let t := Hdl.Core.Circuit.inst (Hdl.Uart.txCw w n) (Hdl.Uart.Tx.pack w s.tx) (Hdl.Uart.TxIn.pack x);
+  let to := Hdl.Uart.TxOut.unpack (Hdl.Core.Hw.snd t);
+  let r := Hdl.Core.Circuit.inst (Hdl.Uart.rxCw w n) (Hdl.Uart.Rx.pack w s.rx) (Hdl.Uart.RxIn.pack (Hdl.Uart.RxIn.mk to.line));
+  let ro := Hdl.Uart.RxOut.unpack (Hdl.Core.Hw.snd r);
   Hdl.Core.Hw.pair
-    (Uart.Loop.pack w (Uart.Loop.mk (Uart.Tx.unpack w (Hdl.Core.Hw.fst t)) (Uart.Rx.unpack w (Hdl.Core.Hw.fst r))))
-    (Uart.LoopOut.pack (Uart.LoopOut.mk to.busy ro.valid ro.data))
+    (Hdl.Uart.Loop.pack w (Hdl.Uart.Loop.mk (Hdl.Uart.Tx.unpack w (Hdl.Core.Hw.fst t)) (Hdl.Uart.Rx.unpack w (Hdl.Core.Hw.fst r))))
+    (Hdl.Uart.LoopOut.pack (Hdl.Uart.LoopOut.mk to.busy ro.valid ro.data))
 
 /-- The loopback as a circuit: input `start`/`data`, output `busy`/`valid`/`data`, with a
 `w`-bit counter. -/
-def Uart.loopbackCw (w n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.LoopOut.code :=
-  Hdl.Core.Circuit.bundled (Uart.Loop.bundle w) Uart.TxIn.bundle Uart.LoopOut.bundle
-    (Uart.Loop.mk (Uart.Tx.init w) (Uart.Rx.init w)) (fun s x => Uart.loopStep w n s x)
+def Hdl.Uart.loopbackCw (w n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.LoopOut.code :=
+  Hdl.Core.Circuit.bundled (Hdl.Uart.Loop.bundle w) Hdl.Uart.TxIn.bundle Hdl.Uart.LoopOut.bundle
+    (Hdl.Uart.Loop.mk (Hdl.Uart.Tx.init w) (Hdl.Uart.Rx.init w)) (fun s x => Hdl.Uart.loopStep w n s x)
 
 /-- The loopback with the default 16-bit counter. -/
-def Uart.loopbackC (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.LoopOut.code :=
-  Uart.loopbackCw Uart.cntW n
+def Hdl.Uart.loopbackC (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.LoopOut.code :=
+  Hdl.Uart.loopbackCw Hdl.Uart.cntW n
 
 ------------------------------------------------------------------------------------
 -- The named configurations. `…7C` is the iCEstick's 7-bit counter and `…10C` the 10-bit
@@ -275,19 +275,19 @@ def Uart.loopbackC (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.LoopOut.code
 -- default.
 
 /-- The iCEstick's baud generator (7-bit counter, 1 … 128 cycles per bit). -/
-def Uart.baud7C (n : Nat) : Hdl.Core.Circuit Uart.Bit Uart.Bit := Uart.baudCw Uart.cntW7 n
+def Hdl.Uart.baud7C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.Bit Hdl.Uart.Bit := Hdl.Uart.baudCw Hdl.Uart.cntW7 n
 /-- The iCEstick's transmitter (7-bit counter, 1 … 128 cycles per bit). -/
-def Uart.tx7C (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.TxOut.code := Uart.txCw Uart.cntW7 n
+def Hdl.Uart.tx7C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.TxOut.code := Hdl.Uart.txCw Hdl.Uart.cntW7 n
 /-- The iCEstick's receiver (7-bit counter, 1 … 128 cycles per bit). -/
-def Uart.rx7C (n : Nat) : Hdl.Core.Circuit Uart.RxIn.code Uart.RxOut.code := Uart.rxCw Uart.cntW7 n
+def Hdl.Uart.rx7C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.RxIn.code Hdl.Uart.RxOut.code := Hdl.Uart.rxCw Hdl.Uart.cntW7 n
 /-- The iCEstick's loopback (7-bit counter, 1 … 128 cycles per bit). -/
-def Uart.loop7C (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.LoopOut.code := Uart.loopbackCw Uart.cntW7 n
+def Hdl.Uart.loop7C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.LoopOut.code := Hdl.Uart.loopbackCw Hdl.Uart.cntW7 n
 
 /-- The Arty/OLED baud generator (10-bit counter, 1 … 1024 cycles per bit). -/
-def Uart.baud10C (n : Nat) : Hdl.Core.Circuit Uart.Bit Uart.Bit := Uart.baudCw Uart.cntW10 n
+def Hdl.Uart.baud10C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.Bit Hdl.Uart.Bit := Hdl.Uart.baudCw Hdl.Uart.cntW10 n
 /-- The Arty/OLED transmitter (10-bit counter, 1 … 1024 cycles per bit). -/
-def Uart.tx10C (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.TxOut.code := Uart.txCw Uart.cntW10 n
+def Hdl.Uart.tx10C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.TxOut.code := Hdl.Uart.txCw Hdl.Uart.cntW10 n
 /-- The Arty/OLED receiver (10-bit counter, 1 … 1024 cycles per bit). -/
-def Uart.rx10C (n : Nat) : Hdl.Core.Circuit Uart.RxIn.code Uart.RxOut.code := Uart.rxCw Uart.cntW10 n
+def Hdl.Uart.rx10C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.RxIn.code Hdl.Uart.RxOut.code := Hdl.Uart.rxCw Hdl.Uart.cntW10 n
 /-- The Arty/OLED loopback (10-bit counter, 1 … 1024 cycles per bit). -/
-def Uart.loop10C (n : Nat) : Hdl.Core.Circuit Uart.TxIn.code Uart.LoopOut.code := Uart.loopbackCw Uart.cntW10 n
+def Hdl.Uart.loop10C (n : Nat) : Hdl.Core.Circuit Hdl.Uart.TxIn.code Hdl.Uart.LoopOut.code := Hdl.Uart.loopbackCw Hdl.Uart.cntW10 n

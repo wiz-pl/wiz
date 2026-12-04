@@ -51,18 +51,18 @@ def rxBytes : List (List Nat) → List Nat
 def baudReportW (label : String) (w n : Nat) : String :=
   let cycles := 4 * n;
   let ins := Hdl.Core.map (fun (k : Nat) => BitVec.ofNat 1 1) (Hdl.Core.upto cycles 0);
-  let c := Uart.baudCw w n;
+  let c := Hdl.Uart.baudCw w n;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
     <+> ", ticks " <+> Hdl.Core.show (countOnes outs)
 
-def baudReport (n : Nat) : String := baudReportW "baud" Uart.cntW n
+def baudReport (n : Nat) : String := baudReportW "baud" Hdl.Uart.cntW n
 
 -- one step of the baud generator from count `k`: the next count and the tick
 def baudStepAt (w n k : Nat) : Nat × Nat :=
-  let s : Uart.Baud w Hdl.Core.HwTy.El := Uart.Baud.mk (BitVec.ofNat w k);
-  let p := Uart.baudStep w n s (BitVec.ofNat 1 1);
-  let b : Uart.Baud w Hdl.Core.HwTy.El := Uart.Baud.unpack w (Hdl.Core.Hw.fst p);
+  let s : Hdl.Uart.Baud w Hdl.Core.HwTy.El := Hdl.Uart.Baud.mk (BitVec.ofNat w k);
+  let p := Hdl.Uart.baudStep w n s (BitVec.ofNat 1 1);
+  let b : Hdl.Uart.Baud w Hdl.Core.HwTy.El := Hdl.Uart.Baud.unpack w (Hdl.Core.Hw.fst p);
   (BitVec.toNat b.cnt, BitVec.toNat (Hdl.Core.Hw.snd p))
 
 -- the last count of a period of `n ≥ 2`: tick at n - 1 and wrap to 0
@@ -77,18 +77,18 @@ def baudLast (label : String) (w n : Nat) : String :=
 -- iCEstick's 104 cycles per bit, the 10-bit one the Arty's 866, and the 16-bit default the
 -- minimum `n = 5` of the receiver.
 
-def txAt (spacing : Nat) (datas : List Nat) (k : Nat) : Hdl.Core.HwTy.El Uart.TxIn.code :=
+def txAt (spacing : Nat) (datas : List Nat) (k : Nat) : Hdl.Core.HwTy.El Hdl.Uart.TxIn.code :=
   match Nat.beq (Nat.mod k spacing) 0 with
-  | .true => Hdl.Core.Bundle.toEl Uart.TxIn.bundle
-      (Uart.TxIn.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas (Nat.div k spacing))))
-  | .false => Hdl.Core.Bundle.toEl Uart.TxIn.bundle
-      (Uart.TxIn.mk (BitVec.ofNat 1 0) (BitVec.ofNat 8 0))
+  | .true => Hdl.Core.Bundle.toEl Hdl.Uart.TxIn.bundle
+      (Hdl.Uart.TxIn.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas (Nat.div k spacing))))
+  | .false => Hdl.Core.Bundle.toEl Hdl.Uart.TxIn.bundle
+      (Hdl.Uart.TxIn.mk (BitVec.ofNat 1 0) (BitVec.ofNat 8 0))
 
 def loopReportW (label : String) (w n : Nat) (datas : List Nat) : String :=
   let spacing := 12 * n;
   let cycles := List.length datas * spacing;
   let ins := Hdl.Core.map (fun (k : Nat) => txAt spacing datas k) (Hdl.Core.upto cycles 0);
-  let c := Uart.loopbackCw w n;
+  let c := Hdl.Uart.loopbackCw w n;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := bytes outs;
   label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
@@ -96,7 +96,7 @@ def loopReportW (label : String) (w n : Nat) (datas : List Nat) : String :=
     <+> ", ok " <+> yes (BEq.beq got datas)
     <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart" c))
 
-def loopReport (n : Nat) (datas : List Nat) : String := loopReportW "uart" Uart.cntW n datas
+def loopReport (n : Nat) (datas : List Nat) : String := loopReportW "uart" Hdl.Uart.cntW n datas
 
 ------------------------------------------------------------------------------------
 -- A reset/CDC-compatible instantiation: the receiver alone under `Hdl.Core.Circuit.withResetEnable`
@@ -114,24 +114,24 @@ def txLine (w n : Nat) (datas : List Nat) : List Nat :=
   let spacing := 12 * n;
   let cycles := List.length datas * spacing;
   let ins := Hdl.Core.map (fun (k : Nat) => txAt spacing datas k) (Hdl.Core.upto cycles 0);
-  let outs := Hdl.Core.Circuit.runLeaves (Uart.txCw w n) ins;
+  let outs := Hdl.Core.Circuit.runLeaves (Hdl.Uart.txCw w n) ins;
   Hdl.Core.map (fun (o : List Nat) => Hdl.Core.nthD 0 o 0) outs
 
 -- the transmitter's line one cycle late, with idle (high) cycles at the end
 def shiftLine (xs : List Nat) : List Nat :=
   List.append (dropN 1 xs) (Hdl.Core.map (fun (k : Nat) => 1) (Hdl.Core.upto 4 0))
 
-def rxRE (w n : Nat) : Hdl.Core.Circuit.RstEn Uart.RxIn.code Uart.RxOut.code :=
-  Hdl.Core.Circuit.withResetEnable (Uart.rxCw w n)
+def rxRE (w n : Nat) : Hdl.Core.Circuit.RstEn Hdl.Uart.RxIn.code Hdl.Uart.RxOut.code :=
+  Hdl.Core.Circuit.withResetEnable (Hdl.Uart.rxCw w n)
 
 -- reset for the first two cycles, enable high, then the line bit of the cycle
-def reAt (k line : Nat) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.rstEn Uart.RxIn.code) :=
+def reAt (k line : Nat) : Hdl.Core.HwTy.El (Hdl.Core.HwTy.rstEn Hdl.Uart.RxIn.code) :=
   let rst := match Nat.lt k 2 with
     | .true => 1
     | .false => 0;
   (BitVec.ofNat 1 rst,
     (BitVec.ofNat 1 1,
-      Hdl.Core.Bundle.toEl Uart.RxIn.bundle (Uart.RxIn.mk (BitVec.ofNat 1 line))))
+      Hdl.Core.Bundle.toEl Hdl.Uart.RxIn.bundle (Hdl.Uart.RxIn.mk (BitVec.ofNat 1 line))))
 
 def rxReport (label : String) (w n : Nat) (datas : List Nat) : String :=
   let lines := shiftLine (txLine w n datas);
@@ -149,16 +149,16 @@ def main : IO Unit := do
   IO.println (baudReport 16);
   IO.println (loopReport 8 [85, 165, 0, 255]);
   IO.println (loopReport 16 [85, 165, 0, 255]);
-  IO.println (baudReportW "baud 7-bit" Uart.cntW7 1);
-  IO.println (baudReportW "baud 7-bit" Uart.cntW7 128);
-  IO.println (baudReportW "baud 10-bit" Uart.cntW10 1);
-  IO.println (baudReportW "baud 10-bit" Uart.cntW10 1024);
-  IO.println (baudReportW "baud 16-bit" Uart.cntW 1);
-  IO.println (baudLast "baud 16-bit" Uart.cntW 65536);
-  IO.println (loopReportW "uart 7-bit" Uart.cntW7 104
+  IO.println (baudReportW "baud 7-bit" Hdl.Uart.cntW7 1);
+  IO.println (baudReportW "baud 7-bit" Hdl.Uart.cntW7 128);
+  IO.println (baudReportW "baud 10-bit" Hdl.Uart.cntW10 1);
+  IO.println (baudReportW "baud 10-bit" Hdl.Uart.cntW10 1024);
+  IO.println (baudReportW "baud 16-bit" Hdl.Uart.cntW 1);
+  IO.println (baudLast "baud 16-bit" Hdl.Uart.cntW 65536);
+  IO.println (loopReportW "uart 7-bit" Hdl.Uart.cntW7 104
     [85, 165, 0, 255]);
-  IO.println (loopReportW "uart 10-bit" Uart.cntW10 866
+  IO.println (loopReportW "uart 10-bit" Hdl.Uart.cntW10 866
     [85, 165, 0, 255]);
-  IO.println (loopReportW "uart 16-bit" Uart.cntW 5
+  IO.println (loopReportW "uart 16-bit" Hdl.Uart.cntW 5
     [85, 165, 0, 255]);
-  IO.println (rxReport "reset/CDC rx 7-bit" Uart.cntW7 5 [85, 165])
+  IO.println (rxReport "reset/CDC rx 7-bit" Hdl.Uart.cntW7 5 [85, 165])
