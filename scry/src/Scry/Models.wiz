@@ -214,7 +214,7 @@ structure Scry.ModelPack where
   fallback : String → Option Scry.FnModel
   /-- Internal derived index: source name -> the entries with that name, in pack order.
   Built once when the pack is made so `find` does not fold the whole table per call. -/
-  index : Scry.NameMap Scry.ModelEntry
+  index : Scry.Index.NameMap Scry.ModelEntry
 
 /-- The copy/read shape `Bounds` consumes, derived from a model's `copyBounds` effect. -/
 structure Scry.CopyShape where
@@ -1140,11 +1140,11 @@ def Scry.coreModels : List Scry.FnModel :=
 /-- The keyed view of a model table: source name -> entries, in table order. A pack is a
 value, so its index is built once here and every lookup is a bucket read. -/
 def Scry.indexModelEntries (entries : List Scry.ModelEntry) :
-    Scry.NameMap Scry.ModelEntry :=
-  Scry.NameMap.fromList (List.map (fun e => (e.key.name, e)) entries)
+    Scry.Index.NameMap Scry.ModelEntry :=
+  Scry.Index.NameMap.fromList (List.map (fun e => (e.key.name, e)) entries)
 
-def Scry.coreModelsByName : Scry.NameMap Scry.FnModel :=
-  Scry.NameMap.fromList (List.map (fun m => (m.name, m)) Scry.coreModels)
+def Scry.coreModelsByName : Scry.Index.NameMap Scry.FnModel :=
+  Scry.Index.NameMap.fromList (List.map (fun m => (m.name, m)) Scry.coreModels)
 
 /-- All model entries: the core C table and the CLR layer. `coreModels` stays a list
 for the external-coverage measurement; `defaultModels` is the keyed value the analyses
@@ -1182,7 +1182,7 @@ def Scry.csModels : Scry.ModelPack :=
 /-- `isModelled` against the pre-CLR table (the `before` side of the coverage
 measurement). -/
 def Scry.isModelledCore (name : String) : Bool :=
-  match Scry.NameMap.find Scry.coreModelsByName name with
+  match Scry.Index.NameMap.find Scry.coreModelsByName name with
   | .some _ => .true
   | .none => .false
 
@@ -1232,7 +1232,7 @@ def Scry.ModelPack.find (p : Scry.ModelPack) (q : Scry.ModelQuery) :
             (Scry.ModelKey.specificity e.key) with
         | .true => .some e
         | .false => best) (.none : Option Scry.ModelEntry)
-    (Scry.NameMap.findAll p.index q.name)
+    (Scry.Index.NameMap.findAll p.index q.name)
 
 def Scry.ModelPack.modelOf (p : Scry.ModelPack) (name : String) :
     Option Scry.FnModel :=

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "b2a2f026d94c1f02d09477db5c80969b18c5eea23720a78877434a09dd0c3897"
+def sourceDigest : String := "ae8f30456d796f3b5c347556a84befdd4936579200e230e4808cfd491ecd984c"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -3874,18 +3874,6 @@ def keys : Array String :=
     "Scry.Identity	Scry.ruleNs",
     "Scry.Identity	Scry.semanticId",
     "Scry.Identity	Scry.semanticKey",
-    "Scry.Index	Scry.NameMap",
-    "Scry.Index	Scry.NameMap.contains",
-    "Scry.Index	Scry.NameMap.empty",
-    "Scry.Index	Scry.NameMap.find",
-    "Scry.Index	Scry.NameMap.findAll",
-    "Scry.Index	Scry.NameMap.fromList",
-    "Scry.Index	Scry.NameMap.insert",
-    "Scry.Index	Scry.SymbolEntry",
-    "Scry.Index	Scry.SymbolIndex",
-    "Scry.Index	Scry.indexPaths",
-    "Scry.Index	Scry.indexSymbols",
-    "Scry.Index	Scry.pathEntriesGo",
     "Scry.Interproc	Scry.CallGraph",
     "Scry.Interproc	Scry.CallIndex",
     "Scry.Interproc	Scry.CallSite",
@@ -4008,8 +3996,8 @@ def keys : Array String :=
     "Scry.Interproc	Scry.unmodelledWarningsOf",
     "Scry.Interproc	Scry.unmodelledWarningsOfModels",
     "Scry.Interproc	Scry.unmodelledWarningsOfModelsIn",
-    "Scry.Lifetime	Scry.FreeEffect"] ++
-  #["Scry.Lifetime	Scry.UState",
+    "Scry.Lifetime	Scry.FreeEffect",
+    "Scry.Lifetime	Scry.UState",
     "Scry.Lifetime	Scry.UUnit",
     "Scry.Lifetime	Scry.effectAt",
     "Scry.Lifetime	Scry.effectFrees",
@@ -4020,8 +4008,8 @@ def keys : Array String :=
     "Scry.Lifetime	Scry.uCallFrees",
     "Scry.Lifetime	Scry.uCallRetFreed",
     "Scry.Lifetime	Scry.uCallTargets",
-    "Scry.Lifetime	Scry.uCompleteEffects",
-    "Scry.Lifetime	Scry.uCurFind",
+    "Scry.Lifetime	Scry.uCompleteEffects"] ++
+  #["Scry.Lifetime	Scry.uCurFind",
     "Scry.Lifetime	Scry.uCurGet",
     "Scry.Lifetime	Scry.uCurPut",
     "Scry.Lifetime	Scry.uDeadGet",
@@ -4408,8 +4396,8 @@ def keys : Array String :=
     "Scry.Models	Scry.sanShellescape",
     "Scry.Models	Scry.sansOf",
     "Scry.Models	Scry.sinkDprintf",
-    "Scry.Models	Scry.sinkExec"] ++
-  #["Scry.Models	Scry.sinkExecle",
+    "Scry.Models	Scry.sinkExec",
+    "Scry.Models	Scry.sinkExecle",
     "Scry.Models	Scry.sinkExeclp",
     "Scry.Models	Scry.sinkExecv",
     "Scry.Models	Scry.sinkExecve",
@@ -4420,8 +4408,8 @@ def keys : Array String :=
     "Scry.Models	Scry.sinkPosixSpawn",
     "Scry.Models	Scry.sinkPosixSpawnp",
     "Scry.Models	Scry.sinkPrintf",
-    "Scry.Models	Scry.sinkSnprintf",
-    "Scry.Models	Scry.sinkSprintf",
+    "Scry.Models	Scry.sinkSnprintf"] ++
+  #["Scry.Models	Scry.sinkSprintf",
     "Scry.Models	Scry.sinkSyslog",
     "Scry.Models	Scry.sinkSystem",
     "Scry.Models	Scry.sinkVfprintf",
@@ -4808,8 +4796,8 @@ def keys : Array String :=
     "Scry.Project	Scry.dupScan",
     "Scry.Project	Scry.entryArguments",
     "Scry.Project	Scry.findFuncGo",
-    "Scry.Project	Scry.flagAction"] ++
-  #["Scry.Project	Scry.flagAllowlist",
+    "Scry.Project	Scry.flagAction",
+    "Scry.Project	Scry.flagAllowlist",
     "Scry.Project	Scry.flattenGo",
     "Scry.Project	Scry.forbiddenCompdbFlag",
     "Scry.Project	Scry.funcIndicesGo",
@@ -4820,8 +4808,8 @@ def keys : Array String :=
     "Scry.Project	Scry.joinedFlag",
     "Scry.Project	Scry.keepFlag",
     "Scry.Project	Scry.macroFlags",
-    "Scry.Project	Scry.normSegsGo",
-    "Scry.Project	Scry.normalisePath",
+    "Scry.Project	Scry.normSegsGo"] ++
+  #["Scry.Project	Scry.normalisePath",
     "Scry.Project	Scry.nthOpt",
     "Scry.Project	Scry.parseCompdb",
     "Scry.Project	Scry.parseCompdbFlags",
@@ -5208,8 +5196,8 @@ def keys : Array String :=
     "Scry.Query	Scry.renderQueryEdge",
     "Scry.Query	Scry.renderQueryEdgeSrc",
     "Scry.Query	Scry.renderQueryKind",
-    "Scry.Query	Scry.renderQueryRel"] ++
-  #["Scry.Query	Scry.renderSpan",
+    "Scry.Query	Scry.renderQueryRel",
+    "Scry.Query	Scry.renderSpan",
     "Scry.Query	Scry.renderTuple",
     "Scry.Query	Scry.tupleHas",
     "Scry.Quire	QAllRecords",
@@ -5220,8 +5208,8 @@ def keys : Array String :=
     "Scry.Quire	QBatchAcc",
     "Scry.Quire	QBatchAccept",
     "Scry.Quire	QBatchFold",
-    "Scry.Quire	QBatchMerge",
-    "Scry.Quire	QBatchNode",
+    "Scry.Quire	QBatchMerge"] ++
+  #["Scry.Quire	QBatchNode",
     "Scry.Quire	QBatchPages",
     "Scry.Quire	QBatchPlan",
     "Scry.Quire	QBatchReject",
@@ -5608,8 +5596,8 @@ def keys : Array String :=
     "Scry.QuireStorage	Root.removeIndex",
     "Scry.QuireStorage	Root.uniqueViolation",
     "Scry.QuireStorage	Root.versionOf",
-    "Scry.QuireStorage	Snapshot"] ++
-  #["Scry.QuireStorage	Snapshot.fetch",
+    "Scry.QuireStorage	Snapshot",
+    "Scry.QuireStorage	Snapshot.fetch",
     "Scry.QuireStorage	Snapshot.getNode",
     "Scry.QuireStorage	Snapshot.nodeIds",
     "Scry.QuireStorage	Snapshot.record",
@@ -5620,8 +5608,8 @@ def keys : Array String :=
     "Scry.QuireStorage	bumpCount",
     "Scry.QuireStorage	bumpCountAt",
     "Scry.QuireStorage	bumpOfKind",
-    "Scry.QuireStorage	delNode",
-    "Scry.QuireStorage	indexTrav",
+    "Scry.QuireStorage	delNode"] ++
+  #["Scry.QuireStorage	indexTrav",
     "Scry.QuireStorage	indexTraversal",
     "Scry.QuireStorage	indexTraversalP",
     "Scry.QuireStorage	indexWanderGo",
@@ -6008,8 +5996,8 @@ def keys : Array String :=
     "Scry.Rules	Scry.PathKind",
     "Scry.Rules	Scry.PathKind.show",
     "Scry.Rules	Scry.PathNode",
-    "Scry.Rules	Scry.RuleFinding"] ++
-  #["Scry.Rules	Scry.RulePack",
+    "Scry.Rules	Scry.RuleFinding",
+    "Scry.Rules	Scry.RulePack",
     "Scry.Rules	Scry.RulePack.forbiddenRules",
     "Scry.Rules	Scry.RulePack.memoryRuleFor",
     "Scry.Rules	Scry.RulePack.memoryRules",
@@ -6020,8 +6008,8 @@ def keys : Array String :=
     "Scry.Rules	Scry.RuleSink.render",
     "Scry.Rules	Scry.Severity",
     "Scry.Rules	Scry.Severity.id",
-    "Scry.Rules	Scry.Severity.parse",
-    "Scry.Rules	Scry.Severity.sarif",
+    "Scry.Rules	Scry.Severity.parse"] ++
+  #["Scry.Rules	Scry.Severity.sarif",
     "Scry.Rules	Scry.Severity.show",
     "Scry.Rules	Scry.SinkArg",
     "Scry.Rules	Scry.SinkArg.show",
@@ -6408,8 +6396,8 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.distinctFn",
     "Scry.TaintExamples	Scry.fieldFn",
     "Scry.TaintExamples	Scry.fnFn",
-    "Scry.TaintExamples	Scry.fpFn"] ++
-  #["Scry.TaintExamples	Scry.indirectKnownCallee",
+    "Scry.TaintExamples	Scry.fpFn",
+    "Scry.TaintExamples	Scry.indirectKnownCallee",
     "Scry.TaintExamples	Scry.indirectKnownMain",
     "Scry.TaintExamples	Scry.indirectKnownProgram",
     "Scry.TaintExamples	Scry.loopFn",
@@ -6420,8 +6408,8 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.sanitisedFn",
     "Scry.TaintExamples	Scry.taintBranch",
     "Scry.TaintExamples	Scry.taintClean",
-    "Scry.TaintExamples	Scry.taintDirect",
-    "Scry.TaintExamples	Scry.taintDistinct",
+    "Scry.TaintExamples	Scry.taintDirect"] ++
+  #["Scry.TaintExamples	Scry.taintDistinct",
     "Scry.TaintExamples	Scry.taintFields",
     "Scry.TaintExamples	Scry.taintFn",
     "Scry.TaintExamples	Scry.taintFp",
@@ -6808,8 +6796,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfNatAt",
     "Scry.WorkflowCmd	Scry.wfNatOfJson",
     "Scry.WorkflowCmd	Scry.wfNow",
-    "Scry.WorkflowCmd	Scry.wfPackText"] ++
-  #["Scry.WorkflowCmd	Scry.wfPackTextGo",
+    "Scry.WorkflowCmd	Scry.wfPackText",
+    "Scry.WorkflowCmd	Scry.wfPackTextGo",
     "Scry.WorkflowCmd	Scry.wfParentDir",
     "Scry.WorkflowCmd	Scry.wfParseErrorsOf",
     "Scry.WorkflowCmd	Scry.wfPathStepsJson",
@@ -6820,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfPrintTrace",
     "Scry.WorkflowCmd	Scry.wfPrintTraceOpt",
     "Scry.WorkflowCmd	Scry.wfProbeOfJson",
-    "Scry.WorkflowCmd	Scry.wfReadEvidence",
-    "Scry.WorkflowCmd	Scry.wfReadJsonOpt",
+    "Scry.WorkflowCmd	Scry.wfReadEvidence"] ++
+  #["Scry.WorkflowCmd	Scry.wfReadJsonOpt",
     "Scry.WorkflowCmd	Scry.wfReadProbeOpt",
     "Scry.WorkflowCmd	Scry.wfReadTextOpt",
     "Scry.WorkflowCmd	Scry.wfRecordLine",
@@ -7208,8 +7196,8 @@ def keys : Array String :=
     "Temporal	TL.during",
     "Temporal	TL.eventually",
     "Temporal	TL.eventually_mono",
-    "Temporal	TL.eventually_next"] ++
-  #["Temporal	TL.eventually_now",
+    "Temporal	TL.eventually_next",
+    "Temporal	TL.eventually_now",
     "Temporal	TL.fairStep",
     "Temporal	TL.fairStepAux",
     "Temporal	TL.imp",
@@ -7220,8 +7208,8 @@ def keys : Array String :=
     "Temporal	TL.next",
     "Temporal	TL.nexts",
     "Temporal	TL.not",
-    "Temporal	TL.now",
-    "Temporal	TL.nowB",
+    "Temporal	TL.now"] ++
+  #["Temporal	TL.nowB",
     "Temporal	TL.or",
     "Temporal	TL.past",
     "Temporal	TL.rank",

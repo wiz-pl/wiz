@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "b2a2f026d94c1f02d09477db5c80969b18c5eea23720a78877434a09dd0c3897"
+def legacySourceDigest : String := "ae8f30456d796f3b5c347556a84befdd4936579200e230e4808cfd491ecd984c"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3875,18 +3875,6 @@ def legacyNameKeys : List String := [
   "Scry.Identity#Scry.ruleNs",
   "Scry.Identity#Scry.semanticId",
   "Scry.Identity#Scry.semanticKey",
-  "Scry.Index#Scry.NameMap",
-  "Scry.Index#Scry.NameMap.contains",
-  "Scry.Index#Scry.NameMap.empty",
-  "Scry.Index#Scry.NameMap.find",
-  "Scry.Index#Scry.NameMap.findAll",
-  "Scry.Index#Scry.NameMap.fromList",
-  "Scry.Index#Scry.NameMap.insert",
-  "Scry.Index#Scry.SymbolEntry",
-  "Scry.Index#Scry.SymbolIndex",
-  "Scry.Index#Scry.indexPaths",
-  "Scry.Index#Scry.indexSymbols",
-  "Scry.Index#Scry.pathEntriesGo",
   "Scry.Interproc#Scry.CallGraph",
   "Scry.Interproc#Scry.CallIndex",
   "Scry.Interproc#Scry.CallSite",
