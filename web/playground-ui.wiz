@@ -104,58 +104,58 @@ def loomIndexDeclaration (text index name : String) : String :=
 -- definition answers. The shim (`web/selfhost-lsp-shim.js`) is the server around them.
 
 /-- The checked source and the embedded Prelude's prefix, as JSON. -/
-def loomLspPrelude (text : String) : String := Selfhost.preludeJson text
+def loomLspPrelude (text : String) : String := Web.Selfhost.preludeJson text
 
 /-- The `initialize` answer's capabilities, as JSON. -/
-def loomLspCapabilities : String := Selfhost.capabilitiesJson
+def loomLspCapabilities : String := Web.Selfhost.capabilitiesJson
 
 /-- The top-level commands of a source, as JSON. -/
-def loomLspCommands (text : String) : String := Selfhost.commandsJson text
+def loomLspCommands (text : String) : String := Web.Selfhost.commandsJson text
 
 /-- The engine's output lines (the final empty piece dropped), as JSON. -/
 def loomLspOutputLines (output : String) : String :=
-  Json.render (Json.mkArr (List.map Json.mkStr (Selfhost.outputLines output)))
+  Json.render (Json.mkArr (List.map Json.mkStr (Web.Selfhost.outputLines output)))
 
 /-- A `parse error N: …` line's code-point offset (`-1` when it is not one). -/
 def loomLspParseError (line : String) : String :=
-  match Selfhost.parseErrorOffset line with
+  match Web.Selfhost.parseErrorOffset line with
   | .some n => EditorModel.natString n
   | .none => "-1"
 
 /-- The diagnostics for the engine's text output, as JSON. -/
 def loomLspDiagnosticsOutput (text output : String) : String :=
-  Selfhost.diagnosticsOutputJson text output
+  Web.Selfhost.diagnosticsOutputJson text output
 
 /-- `wiz_playground_check`'s JSON as a parsed check answer, or `null`. -/
-def loomLspParseCheck (json : String) : String := Selfhost.parseCheck json
+def loomLspParseCheck (json : String) : String := Web.Selfhost.parseCheck json
 
 /-- The diagnostics from a parsed check answer, as JSON. -/
 def loomLspDiagnosticsCheck (text answer : String) : String :=
-  Selfhost.diagnosticsCheckJson text answer
+  Web.Selfhost.diagnosticsCheckJson text answer
 
 /-- The identifier before the caret: `{start, prefix}`. -/
 def loomLspCompletionPrefix (text offset : String) : String :=
-  Selfhost.completionPrefixJson text (EditorModel.natOf offset)
+  Web.Selfhost.completionPrefixJson text (EditorModel.natOf offset)
 
 /-- The identifier under (or before) the caret: `{start, end, word}`. -/
 def loomLspWordAt (text offset : String) : String :=
-  Selfhost.wordAtJson text (EditorModel.natOf offset)
+  Web.Selfhost.wordAtJson text (EditorModel.natOf offset)
 
 /-- Declarations whose label starts with a prefix, as completion items. -/
 def loomLspFilterCompletions (names prefix limit : String) : String :=
-  Selfhost.filterCompletionsJson names prefix limit
+  Web.Selfhost.filterCompletionsJson names prefix limit
 
 /-- `textDocument/completion` at a position, from the check's declaration index. -/
 def loomLspCompletion (text index position : String) : String :=
-  Selfhost.completionJson text index position
+  Web.Selfhost.completionJson text index position
 
 /-- `textDocument/hover` at a position. -/
 def loomLspHover (text index position : String) : String :=
-  Selfhost.hoverJson text index position
+  Web.Selfhost.hoverJson text index position
 
 /-- `textDocument/definition` at a position. -/
 def loomLspDefinition (text index position uri : String) : String :=
-  Selfhost.definitionJson text index position uri
+  Web.Selfhost.definitionJson text index position uri
 
 /-- A `textDocument/definition` result as `{uri, range, label}`, or `null` (the runtime's
 rule for the answer; `web/hover.js` only applies it). -/

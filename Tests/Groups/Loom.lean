@@ -340,16 +340,16 @@ def loomGroup : Group where
         -- diagnostics (a result is information, a parse error is placed at its token).
         okLoom ("import Web.Selfhost\n" ++
           "def src := \"import Prelude\\n-- a comment\\n/-- doc -/\\ndef twice (n : Nat) : Nat := n + n\\n\\n@[simp]\\ntheorem t : Nat := 0\\n/- a block\\ndef notACommand : Nat := 0\\n-/\\n#check twice\\n#eval twice 21\\n\"\n" ++
-          "def cmds := Selfhost.commandsJson src\n" ++
+          "def cmds := Web.Selfhost.commandsJson src\n" ++
           "#term String.contains cmds \"\\\"keyword\\\":\\\"theorem\\\"\"\n" ++
           "#term String.contains cmds \"\\\"silent\\\":true\"\n" ++
           "#term String.contains cmds \"\\\"result\\\":true\"\n" ++
-          "def ds := Selfhost.diagnosticsOutputJson \"import Prelude\\ndef twice (n : Nat) : Nat := n + n\\n#eval twice 21\\n\" \"twice : Nat → Nat\\n42\\n\"\n" ++
+          "def ds := Web.Selfhost.diagnosticsOutputJson \"import Prelude\\ndef twice (n : Nat) : Nat := n + n\\n#eval twice 21\\n\" \"twice : Nat → Nat\\n42\\n\"\n" ++
           "#term String.contains ds \"\\\"message\\\":\\\"42\\\"\"\n" ++
           "#term String.contains ds \"\\\"severity\\\":3\"\n" ++
-          "def bad := Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n\" \"error: one\\nerror: two\\n\"\n" ++
+          "def bad := Web.Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n\" \"error: one\\nerror: two\\n\"\n" ++
           "#term String.contains bad \"position unknown\"\n" ++
-          "def parsed := Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n-- 😀\\ndef b : Nat := @@ 2\\n\" \"a : Nat\\nparse error 53: unexpected token '@@'\\n\"\n" ++
+          "def parsed := Web.Selfhost.diagnosticsOutputJson \"def a : Nat := 1\\n-- 😀\\ndef b : Nat := @@ 2\\n\" \"a : Nat\\nparse error 53: unexpected token '@@'\\n\"\n" ++
           "#term String.contains parsed \"parse-error\"\n" ++
           "#term String.contains parsed \"\\\"character\\\":15\"")
           [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true"] },
@@ -360,17 +360,17 @@ def loomGroup : Group where
         okLoom ("import Json\nimport Web.EditorModel\nimport Web.Selfhost\n" ++
           "def text := \"def twice (n : Nat) : Nat := n + n\\ndef pred (n : Nat) : Nat := n\\n#term twice\\n\"\n" ++
           "def ix := EditorModel.lspIndexJson text \"import Prelude\\n\\n\" \"[{\\\"s\\\":20,\\\"e\\\":25,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"twice\\\",\\\"detail\\\":\\\"(n : Nat) → Nat\\\",\\\"ckind\\\":3},{\\\"s\\\":54,\\\"e\\\":58,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"pred\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
-          "#term String.contains (Selfhost.preludeJson \"def a : Nat := 1\") \"import Prelude\"\n" ++
-          "#term String.contains (Selfhost.preludeJson \"import Prelude\\ndef a : Nat := 1\") \"\\\"prefix\\\":\\\"\\\"\"\n" ++
-          "#term String.contains (Selfhost.completionPrefixJson \"x := tw\" 7) \"\\\"prefix\\\":\\\"tw\\\"\"\n" ++
-          "#term String.contains (Selfhost.wordAtJson \"def twice (n : Nat)\" 6) \"\\\"word\\\":\\\"twice\\\"\"\n" ++
-          "def completion := Selfhost.completionJson text ix \"{\\\"line\\\":2,\\\"character\\\":8}\"\n" ++
+          "#term String.contains (Web.Selfhost.preludeJson \"def a : Nat := 1\") \"import Prelude\"\n" ++
+          "#term String.contains (Web.Selfhost.preludeJson \"import Prelude\\ndef a : Nat := 1\") \"\\\"prefix\\\":\\\"\\\"\"\n" ++
+          "#term String.contains (Web.Selfhost.completionPrefixJson \"x := tw\" 7) \"\\\"prefix\\\":\\\"tw\\\"\"\n" ++
+          "#term String.contains (Web.Selfhost.wordAtJson \"def twice (n : Nat)\" 6) \"\\\"word\\\":\\\"twice\\\"\"\n" ++
+          "def completion := Web.Selfhost.completionJson text ix \"{\\\"line\\\":2,\\\"character\\\":8}\"\n" ++
           "#term String.contains completion \"\\\"newText\\\":\\\"twice\\\"\"\n" ++
           "#term String.contains completion \"\\\"character\\\":6\"\n" ++
-          "#term String.contains (Selfhost.hoverJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\") \"twice : (n : Nat) → Nat\"\n" ++
-          "#term String.contains (Selfhost.definitionJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\" \"file:///x.wiz\") \"file:///x.wiz\"\n" ++
-          "#term String.contains (Selfhost.filterCompletionsJson \"[{\\\"label\\\":\\\"twice\\\",\\\"kind\\\":3},{\\\"label\\\":\\\"pred\\\",\\\"kind\\\":3}]\" \"tw\" \"200\") \"twice\"\n" ++
-          "#term Selfhost.hoverJson text ix \"{\\\"line\\\":1,\\\"character\\\":2}\"")
+          "#term String.contains (Web.Selfhost.hoverJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\") \"twice : (n : Nat) → Nat\"\n" ++
+          "#term String.contains (Web.Selfhost.definitionJson text ix \"{\\\"line\\\":2,\\\"character\\\":10}\" \"file:///x.wiz\") \"file:///x.wiz\"\n" ++
+          "#term String.contains (Web.Selfhost.filterCompletionsJson \"[{\\\"label\\\":\\\"twice\\\",\\\"kind\\\":3},{\\\"label\\\":\\\"pred\\\",\\\"kind\\\":3}]\" \"tw\" \"200\") \"twice\"\n" ++
+          "#term Web.Selfhost.hoverJson text ix \"{\\\"line\\\":1,\\\"character\\\":2}\"")
           [".true", ".true", ".true", ".true",
            ".true", ".true", ".true", ".true", ".true", r#""null""#] },
     { name := "session: a step diffs against the retained tree (one render per effect)", run := fun _ =>
