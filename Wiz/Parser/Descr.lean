@@ -111,6 +111,9 @@ structure ParserTables where
   cats : Std.HashMap Name Category := {}
   /-- reserved tokens; a list is fine at our scale (see the optional trie exercise) -/
   tokens : Array String := #[]
+  /-- token → membership, the index of `tokens`: `addTokens` must not scan the array
+  (callgrind put this O(n²) at 72% of a cold `hdl.wiz` check) -/
+  tokenMap : Std.HashMap String Unit := {}
   /-- Syntax that must parse **without evaluating any dependency**, so no `syntax`
   declaration may take it away. `import` is the first user: the header is parsed before any
   module is loaded, so a rule claiming `import` would make an importer unreadable until its
@@ -128,7 +131,9 @@ structure ParserTables where
 namespace ParserTables
 
 def addTokens (t : ParserTables) (toks : List String) : ParserTables :=
-  { t with tokens := toks.foldl (fun acc tok => if acc.contains tok then acc else acc.push tok) t.tokens }
+  toks.foldl (fun (t : ParserTables) tok =>
+    if t.tokenMap.contains tok then t
+    else { t with tokens := t.tokens.push tok, tokenMap := t.tokenMap.insert tok () }) t
 
 def declareCategory (t : ParserTables) (c : Name) : ParserTables :=
   if t.cats.contains c then t else { t with cats := t.cats.insert c {} }
