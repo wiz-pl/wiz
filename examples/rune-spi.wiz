@@ -47,18 +47,18 @@ def doneBytes : List (List Nat) → List Nat
     | .true => List.cons (Hdl.Core.nthD 0 o 5) (doneBytes os)
     | .false => doneBytes os
 
-def cmdAt (spacing : Nat) (datas : List Nat) (k : Nat) : Hdl.Core.HwTy.El Spi.Cmd.code :=
+def cmdAt (spacing : Nat) (datas : List Nat) (k : Nat) : Hdl.Core.HwTy.El Hdl.Spi.Cmd.code :=
   match Nat.beq (Nat.mod k spacing) 0 with
-  | .true => Hdl.Core.Bundle.toEl Spi.Cmd.bundle
-      (Spi.Cmd.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas (Nat.div k spacing))))
-  | .false => Hdl.Core.Bundle.toEl Spi.Cmd.bundle
-      (Spi.Cmd.mk (BitVec.ofNat 1 0) (BitVec.ofNat 8 0))
+  | .true => Hdl.Core.Bundle.toEl Hdl.Spi.Cmd.bundle
+      (Hdl.Spi.Cmd.mk (BitVec.ofNat 1 1) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas (Nat.div k spacing))))
+  | .false => Hdl.Core.Bundle.toEl Hdl.Spi.Cmd.bundle
+      (Hdl.Spi.Cmd.mk (BitVec.ofNat 1 0) (BitVec.ofNat 8 0))
 
 def report (div : Nat) (datas : List Nat) : String :=
   let spacing := 16 * div + 8;
   let cycles := List.length datas * spacing;
   let ins := Hdl.Core.map (fun (k : Nat) => cmdAt spacing datas k) (Hdl.Core.upto cycles 0);
-  let c := Spi.loopC div;
+  let c := Hdl.Spi.loopC div;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let edges := sampled outs;
   let want := flat (Hdl.Core.map bitsOf datas);
@@ -75,15 +75,15 @@ def bitsOfW (w d : Nat) : List Nat :=
 
 -- One command of the generic master, with the slave index `sel`.
 def cmdAtW (w ncs spacing : Nat) (datas sels : List Nat) (k : Nat) :
-    Hdl.Core.HwTy.El (Spi.CmdW.code w ncs) :=
+    Hdl.Core.HwTy.El (Hdl.Spi.CmdW.code w ncs) :=
   match Nat.beq (Nat.mod k spacing) 0 with
-  | .true => Hdl.Core.Bundle.toEl (Spi.CmdW.bundle w ncs)
-      (Spi.CmdW.mk (BitVec.ofNat 1 1)
+  | .true => Hdl.Core.Bundle.toEl (Hdl.Spi.CmdW.bundle w ncs)
+      (Hdl.Spi.CmdW.mk (BitVec.ofNat 1 1)
         (BitVec.ofNat w (Hdl.Core.nthD 0 datas (Nat.div k spacing)))
-        (BitVec.ofNat (Spi.selW ncs) (Hdl.Core.nthD 0 sels (Nat.div k spacing))))
-  | .false => Hdl.Core.Bundle.toEl (Spi.CmdW.bundle w ncs)
-      (Spi.CmdW.mk (BitVec.ofNat 1 0) (BitVec.ofNat w 0)
-        (BitVec.ofNat (Spi.selW ncs) 0))
+        (BitVec.ofNat (Hdl.Spi.selW ncs) (Hdl.Core.nthD 0 sels (Nat.div k spacing))))
+  | .false => Hdl.Core.Bundle.toEl (Hdl.Spi.CmdW.bundle w ncs)
+      (Hdl.Spi.CmdW.mk (BitVec.ofNat 1 0) (BitVec.ofNat w 0)
+        (BitVec.ofNat (Hdl.Spi.selW ncs) 0))
 
 -- The generic master at width `w`, counter width `cw` and `ncs` chip selects: the
 -- loopback bytes, the sampled MOSI bits and the value/netlist agreement.
@@ -91,7 +91,7 @@ def reportW (w cw ncs div : Nat) (datas sels : List Nat) : String :=
   let spacing := 2 * w * div + 8;
   let cycles := List.length datas * spacing;
   let ins := Hdl.Core.map (fun (k : Nat) => cmdAtW w ncs spacing datas sels k) (Hdl.Core.upto cycles 0);
-  let c := Spi.loopCW w cw ncs div;
+  let c := Hdl.Spi.loopCW w cw ncs div;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let edges := sampled outs;
   let want := flat (Hdl.Core.map (fun (d : Nat) => bitsOfW w d) datas);
@@ -105,20 +105,20 @@ def reportW (w cw ncs div : Nat) (datas sels : List Nat) : String :=
     <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spiW" c))
 
 -- The generic master at 8 bits, a 16-bit counter and one chip select, on the same
--- input trace as `Spi.loopC`: every output leaf must agree, cycle for cycle, on
+-- input trace as `Hdl.Spi.loopC`: every output leaf must agree, cycle for cycle, on
 -- non-palindromic bytes (0x81, 0x01). Both receivers shift most significant bit first;
--- before the `Spi.shiftIn8` fix the old one reversed the bytes, so this case failed.
+-- before the `Hdl.Spi.shiftIn8` fix the old one reversed the bytes, so this case failed.
 def reportCompat (div : Nat) (datas : List Nat) : String :=
   let spacing := 16 * div + 8;
   let cycles := List.length datas * spacing;
   let ins0 := Hdl.Core.map (fun (k : Nat) => cmdAt spacing datas k) (Hdl.Core.upto cycles 0);
   let ins1 := Hdl.Core.map (fun (k : Nat) => cmdAtW 8 1 spacing datas
     (Hdl.Core.map (fun (_ : Nat) => 0) (Hdl.Core.upto cycles 0)) k) (Hdl.Core.upto cycles 0);
-  let outs0 := Hdl.Core.Circuit.runLeaves (Spi.loopC div) ins0;
-  let outs1 := Hdl.Core.Circuit.runLeaves (Spi.loopCW 8 16 1 div) ins1;
+  let outs0 := Hdl.Core.Circuit.runLeaves (Hdl.Spi.loopC div) ins0;
+  let outs1 := Hdl.Core.Circuit.runLeaves (Hdl.Spi.loopCW 8 16 1 div) ins1;
   "spi compat div=" <+> Hdl.Core.show div <+> ": same " <+> yes (BEq.beq outs0 outs1)
 
--- The chip-select values while `busy` (leaf 3 of `Spi.OutW`), and their distinct
+-- The chip-select values while `busy` (leaf 3 of `Hdl.Spi.OutW`), and their distinct
 -- consecutive values.
 def busyCS : List (List Nat) → List Nat
   | .nil => .nil
@@ -139,7 +139,7 @@ def reportCS : String :=
   let sels : List Nat := [0, 1, 2];
   let cycles := List.length datas * spacing;
   let ins := Hdl.Core.map (fun (k : Nat) => cmdAtW 8 3 spacing datas sels k) (Hdl.Core.upto cycles 0);
-  let c := Spi.loopCW 8 16 3 1;
+  let c := Hdl.Spi.loopCW 8 16 3 1;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let patterns := uniq (busyCS outs);
   "spi cs ncs=3: sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))

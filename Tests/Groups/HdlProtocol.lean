@@ -59,10 +59,10 @@ def hdlSpiSynthesis : IO Unit := do
   unless ys do skipMissing "no yosys"; return
   let src ← Tests.hdlRead "examples/hdl-spi.wiz"
   let body := "import Hdl.Core\nimport Hdl.Spi\nimport Hdl.SpiLaw\n" ++ src ++
-    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_mode0\" (Spi.masterModeCW 8 Spi.cntW 1 0 2))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_mode3\" (Spi.masterModeCW 8 Spi.cntW 1 3 2))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_slave\" (Spi.slaveC 2))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_link\" (Spi.linkC 2 2))\n"
+    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_mode0\" (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 0 2))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_mode3\" (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 3 2))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_slave\" (Hdl.Spi.slaveC 2))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"spi_link\" (Hdl.Spi.linkC 2 2))\n"
   let s := runFrontend (R := ZeroOneMany) body { trustedModule := Tests.libModule, loader := ← libLoader }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render body
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {"\n".intercalate errs.toList}")

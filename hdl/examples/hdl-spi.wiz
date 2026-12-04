@@ -32,36 +32,36 @@ def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.C
 -- The link trace: start with `sent`, then quiet cycles long enough for `done` (the
 -- divider is `div`, so the transfer is 16 * div cycles; the trace has four spare cycles).
 
-def linkInE (start data reply : Nat) : Hdl.Core.HwTy.El (Spi.LinkInW.code 8) :=
-  Hdl.Core.Bundle.toEl (Spi.LinkInW.bundle 8)
-    (Spi.LinkInW.mk (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat 8 reply))
+def linkInE (start data reply : Nat) : Hdl.Core.HwTy.El (Hdl.Spi.LinkInW.code 8) :=
+  Hdl.Core.Bundle.toEl (Hdl.Spi.LinkInW.bundle 8)
+    (Hdl.Spi.LinkInW.mk (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat 8 reply))
 
-def linkIns (sent reply div : Nat) : List (Hdl.Core.HwTy.El (Spi.LinkInW.code 8)) :=
+def linkIns (sent reply div : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.LinkInW.code 8)) :=
   List.cons (linkInE 1 sent reply)
     (Hdl.Core.map (fun (_ : Nat) => linkInE 0 0 reply) (units (Nat.add (Nat.mul 16 div) 4)))
 
-def runLink (mode div sent reply : Nat) : List (Hdl.Core.HwTy.El (Spi.LinkOutW.code 8)) :=
-  Hdl.Core.Circuit.run (Spi.linkC mode div) (linkIns sent reply div)
+def runLink (mode div sent reply : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.LinkOutW.code 8)) :=
+  Hdl.Core.Circuit.run (Hdl.Spi.linkC mode div) (linkIns sent reply div)
 
 ------------------------------------------------------------------------------------
 -- The loopback trace: the master's `mosi` is its `miso`, so the byte received is the
 -- byte sent.
 
-def loopInE (start data sel : Nat) : Hdl.Core.HwTy.El (Spi.CmdW.code 8 1) :=
-  Hdl.Core.Bundle.toEl (Spi.CmdW.bundle 8 1)
-    (Spi.CmdW.mk (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat 1 sel))
+def loopInE (start data sel : Nat) : Hdl.Core.HwTy.El (Hdl.Spi.CmdW.code 8 1) :=
+  Hdl.Core.Bundle.toEl (Hdl.Spi.CmdW.bundle 8 1)
+    (Hdl.Spi.CmdW.mk (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat 1 sel))
 
-def loopIns (sent div : Nat) : List (Hdl.Core.HwTy.El (Spi.CmdW.code 8 1)) :=
+def loopIns (sent div : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.CmdW.code 8 1)) :=
   List.cons (loopInE 1 sent 0)
     (Hdl.Core.map (fun (_ : Nat) => loopInE 0 0 0) (units (Nat.add (Nat.mul 16 div) 4)))
 
-def runLoop (mode div sent : Nat) : List (Hdl.Core.HwTy.El (Spi.OutW.code 8 1)) :=
-  Hdl.Core.Circuit.run (Spi.loopModeC mode div) (loopIns sent div)
+def runLoop (mode div sent : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.OutW.code 8 1)) :=
+  Hdl.Core.Circuit.run (Hdl.Spi.loopModeC mode div) (loopIns sent div)
 
-def outDone (x : Hdl.Core.HwTy.El (Spi.OutW.code 8 1)) : Bool :=
-  Hdl.Core.BitVec.isTrue (Spi.OutW.unpack 8 1 x).done
+def outDone (x : Hdl.Core.HwTy.El (Hdl.Spi.OutW.code 8 1)) : Bool :=
+  Hdl.Core.BitVec.isTrue (Hdl.Spi.OutW.unpack 8 1 x).done
 
-def firstDoneOut : Nat → List (Hdl.Core.HwTy.El (Spi.OutW.code 8 1)) → Nat
+def firstDoneOut : Nat → List (Hdl.Core.HwTy.El (Hdl.Spi.OutW.code 8 1)) → Nat
   | _, .nil => 99
   | k, .cons x xs => if outDone x then k else firstDoneOut (Nat.succ k) xs
 
@@ -70,8 +70,8 @@ def loopDoneAt (mode div sent : Nat) : Nat :=
 
 def loopData (mode div sent : Nat) : Nat :=
   let outs := runLoop mode div sent;
-  let x := Hdl.Core.nthD (Hdl.Core.HwTy.unpack (Spi.OutW.code 8 1) 0) outs (Nat.mul 16 div);
-  BitVec.toNat (Spi.OutW.unpack 8 1 x).data
+  let x := Hdl.Core.nthD (Hdl.Core.HwTy.unpack (Hdl.Spi.OutW.code 8 1) 0) outs (Nat.mul 16 div);
+  BitVec.toNat (Hdl.Spi.OutW.unpack 8 1 x).data
 
 ------------------------------------------------------------------------------------
 -- The checks.
@@ -85,8 +85,8 @@ def linkByte (mode div sent reply : Nat) : Bool :=
 
 def linkTiming (mode div sent reply : Nat) : Bool :=
   let xs := runLink mode div sent reply;
-  let cpol := Spi.modeCpol mode;
-  let cpha := Spi.modeCpha mode;
+  let cpol := Hdl.Spi.modeCpol mode;
+  let cpha := Hdl.Spi.modeCpha mode;
   Bool.and (Spi.Law.SampleStable cpol cpha xs)
     (Bool.and (Spi.Law.MosiOnShift cpol cpha xs)
       (Spi.Law.SampleCount cpol cpha xs))
@@ -116,40 +116,40 @@ def loopSweep : Bool :=
 def transferBytes : Bool :=
   allTrue (Hdl.Core.map (fun (mode : Nat) =>
     allTrue (Hdl.Core.map (fun (n : Nat) =>
-      Nat.beq (BitVec.toNat (Spi.transferLoop mode (U8.ofNat n))) n) (units 256)))
+      Nat.beq (BitVec.toNat (Hdl.Spi.transferLoop mode (U8.ofNat n))) n) (units 256)))
     (units 4))
 
 ------------------------------------------------------------------------------------
 -- Mode 0 is the original mode-0 master: the generic mode-0 circuit and the original
--- `Spi.masterCW` agree cycle for cycle, and so do the two loopbacks.
+-- `Hdl.Spi.masterCW` agree cycle for cycle, and so do the two loopbacks.
 
-def masterInE (start data sel : Nat) : Hdl.Core.HwTy.El (Spi.InW.code 8 1) :=
-  let x : Spi.InW 8 1 Hdl.Core.HwTy.El :=
-    Spi.InW.mk (w := 8) (ncs := 1) (r := Hdl.Core.HwTy.El) (BitVec.ofNat 1 0)
-      (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat (Spi.selW 1) sel);
-  Hdl.Core.Bundle.toEl (Spi.InW.bundle 8 1) x
+def masterInE (start data sel : Nat) : Hdl.Core.HwTy.El (Hdl.Spi.InW.code 8 1) :=
+  let x : Hdl.Spi.InW 8 1 Hdl.Core.HwTy.El :=
+    Hdl.Spi.InW.mk (w := 8) (ncs := 1) (r := Hdl.Core.HwTy.El) (BitVec.ofNat 1 0)
+      (BitVec.ofNat 1 start) (BitVec.ofNat 8 data) (BitVec.ofNat (Hdl.Spi.selW 1) sel);
+  Hdl.Core.Bundle.toEl (Hdl.Spi.InW.bundle 8 1) x
 
-def masterIns (div : Nat) : List (Hdl.Core.HwTy.El (Spi.InW.code 8 1)) :=
+def masterIns (div : Nat) : List (Hdl.Core.HwTy.El (Hdl.Spi.InW.code 8 1)) :=
   List.cons (masterInE 1 165 0)
     (Hdl.Core.map (fun (_ : Nat) => masterInE 0 0 0) (units (Nat.add (Nat.mul 16 div) 4)))
 
 def legacyMaster (div : Nat) : Bool :=
   let ins := masterIns div;
   BEq.beq
-    (Hdl.Core.map (Hdl.Core.HwTy.pack (Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Spi.masterCW 8 Spi.cntW 1 div) ins))
-    (Hdl.Core.map (Hdl.Core.HwTy.pack (Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Spi.masterModeCW 8 Spi.cntW 1 0 div) ins))
+    (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Hdl.Spi.masterCW 8 Hdl.Spi.cntW 1 div) ins))
+    (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Spi.OutW.code 8 1)) (Hdl.Core.Circuit.run (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 0 div) ins))
 
 def netWellFormed : Bool :=
-  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_mode0" (Spi.masterModeCW 8 Spi.cntW 1 0 2)))
-    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_mode3" (Spi.masterModeCW 8 Spi.cntW 1 3 2)))
-      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_slave" (Spi.slaveC 2)))
-        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_link" (Spi.linkC 2 2)))))
+  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_mode0" (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 0 2)))
+    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_mode3" (Hdl.Spi.masterModeCW 8 Hdl.Spi.cntW 1 3 2)))
+      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_slave" (Hdl.Spi.slaveC 2)))
+        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi_link" (Hdl.Spi.linkC 2 2)))))
 
 ------------------------------------------------------------------------------------
 
 def main : IO Unit := do
-  IO.println ("spi modes: names " <+> Spi.modeName 0 <+> " | " <+> Spi.modeName 1 <+> " | "
-    <+> Spi.modeName 2 <+> " | " <+> Spi.modeName 3);
+  IO.println ("spi modes: names " <+> Hdl.Spi.modeName 0 <+> " | " <+> Hdl.Spi.modeName 1 <+> " | "
+    <+> Hdl.Spi.modeName 2 <+> " | " <+> Hdl.Spi.modeName 3);
   IO.println ("spi round-trip: mode 0 " <+> yes (linkOk 0 2 165 60)
     <+> ", mode 1 " <+> yes (linkOk 1 2 165 60)
     <+> ", mode 2 " <+> yes (linkOk 2 2 165 60)
@@ -159,5 +159,5 @@ def main : IO Unit := do
     <+> ", byte model " <+> yes transferBytes);
   IO.println ("spi mode 0 = original master " <+> yes (allTrue (Hdl.Core.map legacyMaster (Hdl.Core.upto 6 1)))
     <+> ", value = simulate = simFast "
-    <+> yes (agree (Spi.linkC 3 2) (linkIns 165 60 2)));
+    <+> yes (agree (Hdl.Spi.linkC 3 2) (linkIns 165 60 2)));
   IO.println ("spi well formed " <+> yes netWellFormed)
