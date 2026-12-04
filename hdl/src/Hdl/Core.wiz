@@ -502,10 +502,10 @@ def Hdl.Core.Bool.toBits_lt : (b : Bool) →
 def Hdl.Core.BitVec.isTrue_ofNat_low (n : Nat) : (b : Bool) →
     (h : Bits.low 1 n = BitVec.toNat (Hdl.Core.Bool.toBits b)) → Hdl.Core.BitVec.isTrue (BitVec.ofNat 1 n) = b
   | .true, h =>
-    let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .true := BitVec.ofNat_low n (Hdl.Core.Bool.toBits .true) h;
+    let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .true := Hdl.BitPack.BitVec.ofNat_low n (Hdl.Core.Bool.toBits .true) h;
     Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.true) (Eq.symm e) (refl Bool.true)
   | .false, h =>
-    let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .false := BitVec.ofNat_low n (Hdl.Core.Bool.toBits .false) h;
+    let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .false := Hdl.BitPack.BitVec.ofNat_low n (Hdl.Core.Bool.toBits .false) h;
     Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.false) (Eq.symm e) (refl Bool.false)
 
 -- (H14 S4) The shifts by a signal and the signed comparison on numbers below `2^w`: the
@@ -3673,7 +3673,7 @@ def Hdl.Core.BitPack.derived_field {A : Type} (F : Hdl.Core.BitPack A)
     (law : (a : A) → F.unpack (F.pack a) = a) (a : A) (n : Nat)
     (h : Bits.low F.width n = (F.pack a).toNat) :
     F.unpack (BitVec.ofNat F.width n) = a :=
-  let e : BitVec.ofNat F.width n = F.pack a := BitVec.ofNat_low n (F.pack a) h;
+  let e : BitVec.ofNat F.width n = F.pack a := Hdl.BitPack.BitVec.ofNat_low n (F.pack a) h;
   Eq.substProp (fun (v : BitVec F.width) => F.unpack v = a) (Eq.symm e) (law a)
 
 /-- the number of bits for `k` values: the least `w` with `k ≤ 2^w` -/
@@ -3865,7 +3865,7 @@ def Hdl.Core.HdlDerive.fieldToNat (t : Syntax) (x : Syntax) : Syntax :=
 
 /-- A constructor's fields, packed as one number (the first field in the high bits).
 Every field is shifted and the tail added, including the last (whose shift is zero):
-the `+ 0` keeps the shape `Bits.pack_field` proves, and the value is unchanged. -/
+the `+ 0` keeps the shape `Hdl.BitPack.Bits.pack_field` proves, and the value is unchanged. -/
 def Hdl.Core.HdlDerive.packFields : Nat → List FieldView → Syntax
   | _, .nil => `(term| 0)
   | i, .cons f fs =>
@@ -4091,7 +4091,7 @@ def Hdl.Core.HdlDerive.checkFieldTypes (n : String) : List CtorView → MacroM U
 --
 -- so the proof can rewrite the numeric `toNat`, tag and payload with `Eq.substProp`
 -- before the kernel reduces `T.decode`, and the field decoders with
--- `Bits.pack_field`/`BitVec.ofNat_low` (and a derived field's own `unpack_pack`).
+-- `Hdl.BitPack.Bits.pack_field`/`Hdl.BitPack.BitVec.ofNat_low` (and a derived field's own `unpack_pack`).
 
 /-- A field's value fits its width: `UIntN.toNat_lt x`, `Hdl.Core.Bool.toBits_lt x`, or
 `UIntN.toNat_lt (F.pack x)`. -/
@@ -4107,7 +4107,7 @@ def Hdl.Core.HdlDerive.fieldVars : Nat → List FieldView → List Syntax
   | _, .nil => .nil
   | i, .cons _ fs => .cons (Derive.var "f✝" i) (Hdl.Core.HdlDerive.fieldVars (Nat.succ i) fs)
 
-/-- `packFields` is below `2^(sum of the widths)` (the bound `Bits.pack_field` needs
+/-- `packFields` is below `2^(sum of the widths)` (the bound `Hdl.BitPack.Bits.pack_field` needs
 for the fields below a given one). -/
 def Hdl.Core.HdlDerive.restBound (i : Nat) : List FieldView → Syntax
   | .nil => `(term| Word.pow_pos 0)
@@ -4119,9 +4119,9 @@ def Hdl.Core.HdlDerive.restBound (i : Nat) : List FieldView → Syntax
     let rest := Hdl.Core.HdlDerive.packFields (Nat.succ i) fs;
     let hv := Hdl.Core.HdlDerive.fieldRange (FieldView.type f) x;
     let hr := Hdl.Core.HdlDerive.restBound (Nat.succ i) fs;
-    `(term| Bits.add_mul_pow_lt' $v $w $s $rest $hv $hr)
+    `(term| Hdl.BitPack.Bits.add_mul_pow_lt' $v $w $s $rest $hv $hr)
 
-/-- One field's decoder equals the field: `BitVec.ofNat_low`, `isTrue_ofNat_low`, or a
+/-- One field's decoder equals the field: `Hdl.BitPack.BitVec.ofNat_low`, `isTrue_ofNat_low`, or a
 nested `Hdl.Core.BitPack.derived_field` with the nested type's own law. -/
 def Hdl.Core.HdlDerive.fieldProof (payload0 hpay payloadW allPacked cw : Syntax) (i : Nat) (f : FieldView)
     (tail : List FieldView) : Syntax :=
@@ -4135,9 +4135,9 @@ def Hdl.Core.HdlDerive.fieldProof (payload0 hpay payloadW allPacked cw : Syntax)
   let high := `(term| Bits.high (Nat.add $pad $s) $payload0);
   let hv := Hdl.Core.HdlDerive.fieldRange t x;
   let hr := Hdl.Core.HdlDerive.restBound (Nat.succ i) tail;
-  let hf := `(term| Bits.pack_field_low $payload0 $v $w $s $pad $rest $hpay $hv $hr);
+  let hf := `(term| Hdl.BitPack.Bits.pack_field_low $payload0 $v $w $s $pad $rest $hpay $hv $hr);
   match Hdl.Core.HdlDerive.isAppHead "BitVec" t with
-  | .true => `(term| BitVec.ofNat_low $high $x $hf)
+  | .true => `(term| Hdl.BitPack.BitVec.ofNat_low $high $x $hf)
   | .false => (match Hdl.Core.HdlDerive.isVar "Bool" t with
     | .true => `(term| Hdl.Core.BitVec.isTrue_ofNat_low $high $x $hf)
     | .false => let bp := Hdl.Core.HdlDerive.suffixed ".bitPack" t;
@@ -4188,16 +4188,16 @@ def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV :
   let ctorOrig := Hdl.Core.HdlDerive.ctorApp v c orig;
   let hrest := Hdl.Core.HdlDerive.restBound 0 fs;
   let hTag : Syntax := `(term| rfl);
-  let hPayload := `(term| Bits.shift_lt $allPacked $cw $pad $payV $hrest rfl);
-  let ePay := `(term| Bits.low_add_mul_pow $payV $tagi $payloadShift $hPayload);
+  let hPayload := `(term| Hdl.BitPack.Bits.shift_lt $allPacked $cw $pad $payV $hrest rfl);
+  let ePay := `(term| Hdl.BitPack.Bits.low_add_mul_pow $payV $tagi $payloadShift $hPayload);
   let payload0 := `(term| Bits.low $payV $X);
   let decoded := Hdl.Core.HdlDerive.unpackArgsN payload0 pad fs;
   let eFieldsRaw := Hdl.Core.HdlDerive.lawFold v c payload0 ePay payV allPacked cw decoded orig 0 fs
     `(term| refl $ctorOrig);
   let eFields : Syntax := `(term| ($eFieldsRaw : $decodeV $tagi $payload0 = $ctorOrig));
-  let hX := `(term| Bits.add_mul_pow_lt' $tagi $tagV $payV $payloadShift $hTag $hPayload);
-  let hto := `(term| BitVec.toNat_ofNat_lt $wV $X $hX);
-  let eTag := `(term| Bits.packed_tag $payV $tagi $payloadShift $hPayload);
+  let hX := `(term| Hdl.BitPack.Bits.add_mul_pow_lt' $tagi $tagV $payV $payloadShift $hTag $hPayload);
+  let hto := `(term| Hdl.BitPack.BitVec.toNat_ofNat_lt $wV $X $hX);
+  let eTag := `(term| Hdl.BitPack.Bits.packed_tag $payV $tagi $payloadShift $hPayload);
   let eTagged := `(term| @Eq.substProp Nat
     (fun (t : Nat) => $decodeV t $payload0 = $ctorOrig)
     $tagi (Bits.high $payV $X) (Eq.symm $eTag) $eFields);

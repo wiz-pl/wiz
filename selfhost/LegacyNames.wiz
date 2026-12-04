@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "237e4ca2606e7da36d7b5907ce5c7bb20b4e0281d39beed6b4d4ea38faeda049"
+def legacySourceDigest : String := "86de31891db70d1b7037afcf263578a9a88437114384235b404e979f90b7b9af"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1432,21 +1432,6 @@ def legacyNameKeys : List String := [
   "Hdl.AxiLite#AxiLite.readOf",
   "Hdl.AxiLite#AxiLite.respW",
   "Hdl.AxiLite#AxiLite.writeOf",
-  "Hdl.BitPack#BitVec.ofNat_low",
-  "Hdl.BitPack#BitVec.ofNat_toNat",
-  "Hdl.BitPack#BitVec.toNat_ofNat_lt",
-  "Hdl.BitPack#Bits.add_mul_pow_lt",
-  "Hdl.BitPack#Bits.add_mul_pow_lt'",
-  "Hdl.BitPack#Bits.high_zero",
-  "Hdl.BitPack#Bits.low_add_mul_pow",
-  "Hdl.BitPack#Bits.mul_pow_lt",
-  "Hdl.BitPack#Bits.mul_pow_lt'",
-  "Hdl.BitPack#Bits.pack_field",
-  "Hdl.BitPack#Bits.pack_field_high",
-  "Hdl.BitPack#Bits.pack_field_low",
-  "Hdl.BitPack#Bits.packed_tag",
-  "Hdl.BitPack#Bits.shift_add",
-  "Hdl.BitPack#Bits.shift_lt",
   "Hdl.Cdc#Cdc.sync2",
   "Hdl.Cdc#Cdc.sync2In",
   "Hdl.Cdc#Cdc.sync2P",
