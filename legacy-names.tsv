@@ -1396,11 +1396,6 @@ Handle	Owned	bare	lib/Handle.wiz	46
 Handle	Owned.burn	other-dotted	lib/Handle.wiz	48
 Handle	Owned.mint	other-dotted	lib/Handle.wiz	47
 Handle	Process.spawnOwned	other-dotted	lib/Handle.wiz	89
-Hdl.Cdc	Cdc.sync2	leaf-prefixed	hdl/src/Hdl/Cdc.wiz	42
-Hdl.Cdc	Cdc.sync2In	leaf-prefixed	hdl/src/Hdl/Cdc.wiz	36
-Hdl.Cdc	Cdc.sync2P	leaf-prefixed	hdl/src/Hdl/Cdc.wiz	38
-Hdl.Cdc	Cdc.verilog	leaf-prefixed	hdl/src/Hdl/Cdc.wiz	49
-Hdl.Cdc	Cdc.wire	leaf-prefixed	hdl/src/Hdl/Cdc.wiz	46
 HeapBorrow	Prog.borrowMut	other-dotted	lib/HeapBorrow.wiz	34
 HeapBorrow	Prog.borrowMut2	other-dotted	lib/HeapBorrow.wiz	65
 HeapBorrow	Prog.borrowMut2_spec	other-dotted	lib/HeapBorrow.wiz	83
