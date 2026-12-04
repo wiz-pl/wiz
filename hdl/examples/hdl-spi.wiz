@@ -77,24 +77,24 @@ def loopData (mode div sent : Nat) : Nat :=
 -- The checks.
 
 def linkDivider (mode div sent reply : Nat) : Bool :=
-  Spi.Law.Divider div (runLink mode div sent reply)
+  Hdl.SpiLaw.Spi.Law.Divider div (runLink mode div sent reply)
 
 def linkByte (mode div sent reply : Nat) : Bool :=
   let xs := runLink mode div sent reply;
-  Spi.Law.ByteRoundTrip reply sent (Spi.Law.firstDone 0 xs) xs
+  Hdl.SpiLaw.Spi.Law.ByteRoundTrip reply sent (Hdl.SpiLaw.Spi.Law.firstDone 0 xs) xs
 
 def linkTiming (mode div sent reply : Nat) : Bool :=
   let xs := runLink mode div sent reply;
   let cpol := Hdl.Spi.modeCpol mode;
   let cpha := Hdl.Spi.modeCpha mode;
-  Bool.and (Spi.Law.SampleStable cpol cpha xs)
-    (Bool.and (Spi.Law.MosiOnShift cpol cpha xs)
-      (Spi.Law.SampleCount cpol cpha xs))
+  Bool.and (Hdl.SpiLaw.Spi.Law.SampleStable cpol cpha xs)
+    (Bool.and (Hdl.SpiLaw.Spi.Law.MosiOnShift cpol cpha xs)
+      (Hdl.SpiLaw.Spi.Law.SampleCount cpol cpha xs))
 
 def linkOk (mode div sent reply : Nat) : Bool :=
   Bool.and (linkDivider mode div sent reply)
     (Bool.and (linkByte mode div sent reply)
-      (Bool.and (Spi.Law.slaveDoneSeen (runLink mode div sent reply))
+      (Bool.and (Hdl.SpiLaw.Spi.Law.slaveDoneSeen (runLink mode div sent reply))
         (linkTiming mode div sent reply)))
 
 def loopOk (mode div sent : Nat) : Bool :=
