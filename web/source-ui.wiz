@@ -35,13 +35,13 @@ extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back. -/
 def patched (s s' : Source.Page) : IO Source.Page := do
-  Js.patch (Loom.LiveApp.patches Source.View.app s s');
+  Js.patch (Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
   IO.pure s'
 
 def loomInit : Source.Page := Source.Page.initial
-def loomHtml (s : Source.Page) : String := Loom.LiveApp.html Source.View.app s
+def loomHtml (s : Source.Page) : String := Loom.LiveApp.html Web.Source.View.Source.View.app s
 def loomStep (s : Source.Page) (ev : String) : IO Source.Page :=
-  patched s (Loom.LiveApp.step Source.View.app s ev)
+  patched s (Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
 
 /-- Apply one host effect to the page.
     * `"hover-lsp" payload raw` — a live `textDocument/hover` result for `payload`;

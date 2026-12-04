@@ -80,8 +80,8 @@ def applyAnswer (s : Source.Page) (json : String) : Source.Page :=
 def stepJson (name : String) (from to : Source.Page) : Json :=
   Json.mkObj
     [ ("name", Json.mkStr name)
-    , ("patches", Json.mkStr (Loom.LiveApp.patches Source.View.app from to))
-    , ("html", Json.mkStr (Loom.LiveApp.html Source.View.app to))
+    , ("patches", Json.mkStr (Loom.LiveApp.patches Web.Source.View.Source.View.app from to))
+    , ("html", Json.mkStr (Loom.LiveApp.html Web.Source.View.Source.View.app to))
     ]
 
 def main : IO Unit := do
@@ -91,7 +91,7 @@ def main : IO Unit := do
   let routed := Source.Page.route page0 (String.append "#/f/" finding.id)
   let j := Json.mkObj
     [ ("schema", Json.mkStr "scry.source.ui/1")
-    , ("initial", Json.mkStr (Loom.LiveApp.html Source.View.app page0))
+    , ("initial", Json.mkStr (Loom.LiveApp.html Web.Source.View.Source.View.app page0))
     , ("steps", Json.mkArr
         [ stepJson (String.append "select:" finding.id) page0 selected
         , stepJson (String.append "hover:" finding.id) selected hovered

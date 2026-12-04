@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "25175345206238305be1bc1ee24fd7b1e98f3dd7043ec07da9cc53ae61433678"
+def sourceDigest : String := "69c8ab2087e1f9e998a035c741e07b2e55d53a980b1fc1e4274b23c7d82e993e"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8869,36 +8869,6 @@ def keys : Array String :=
     "Web.Source.Model	Source.parsePayload",
     "Web.Source.Model	Source.spanAtPayload",
     "Web.Source.Model	Source.spanPayload",
-    "Web.Source.View	Source.View.answerFindingRow",
-    "Web.Source.View	Source.View.answerTitle",
-    "Web.Source.View	Source.View.app",
-    "Web.Source.View	Source.View.clipSpan",
-    "Web.Source.View	Source.View.clipSpans",
-    "Web.Source.View	Source.View.factRow",
-    "Web.Source.View	Source.View.fileRow",
-    "Web.Source.View	Source.View.fileTree",
-    "Web.Source.View	Source.View.findingCount",
-    "Web.Source.View	Source.View.findingList",
-    "Web.Source.View	Source.View.findingRow",
-    "Web.Source.View	Source.View.footer",
-    "Web.Source.View	Source.View.hoverPane",
-    "Web.Source.View	Source.View.infoPane",
-    "Web.Source.View	Source.View.insertSpan",
-    "Web.Source.View	Source.View.lineMarks",
-    "Web.Source.View	Source.View.lineRow",
-    "Web.Source.View	Source.View.lineRows",
-    "Web.Source.View	Source.View.location",
-    "Web.Source.View	Source.View.markFinding",
-    "Web.Source.View	Source.View.mergeSpans",
-    "Web.Source.View	Source.View.mergeSpansGo",
-    "Web.Source.View	Source.View.page",
-    "Web.Source.View	Source.View.panel",
-    "Web.Source.View	Source.View.selectionPane",
-    "Web.Source.View	Source.View.severityClass",
-    "Web.Source.View	Source.View.sortSpans",
-    "Web.Source.View	Source.View.sourcePane",
-    "Web.Source.View	Source.View.spanText",
-    "Web.Source.View	Source.View.title",
     "Web.Style	Style.Attach",
     "Web.Style	Style.Class",
     "Web.Style	Style.Class.all",
@@ -9208,8 +9178,8 @@ def keys : Array String :=
     "WordArray	U8Array.ofList",
     "WordArray	U8Array.ofListNative",
     "WordArray	U8Array.ofList_toList",
-    "WordArray	U8Array.pop"] ++
-  #["WordArray	U8Array.popNative",
+    "WordArray	U8Array.pop",
+    "WordArray	U8Array.popNative",
     "WordArray	U8Array.push",
     "WordArray	U8Array.pushN",
     "WordArray	U8Array.pushNative",
@@ -9238,8 +9208,8 @@ def keys : Array String :=
     "WordMap	U64Map.eraseNative",
     "WordMap	U64Map.find",
     "WordMap	U64Map.findD",
-    "WordMap	U64Map.findDNative",
-    "WordMap	U64Map.findL",
+    "WordMap	U64Map.findDNative"] ++
+  #["WordMap	U64Map.findL",
     "WordMap	U64Map.findL_cons_self",
     "WordMap	U64Map.findL_insertL",
     "WordMap	U64Map.findL_skip",

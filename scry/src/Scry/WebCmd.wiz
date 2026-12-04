@@ -257,7 +257,7 @@ def Scry.webHoverAnswer (files : List Source.File) (facts : List Source.FactRow)
     , Hover.codeLine sinkText
     ];
   Scry.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
-    (Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
+    (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
 
 /-- The info answer for a finding's sink: the fact rows and the findings at that node. -/
 def Scry.webInfoAnswer (files : List Source.File) (facts : List Source.FactRow)
@@ -319,7 +319,7 @@ interactions the acceptance test replays. The patches are the real
 `Loom.LiveApp.patches` of `Web.Source.View.app`, and every answer is decoded with
 `Web.Source.Static.decodeAnswer` before it is applied. -/
 def Scry.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
-  let app := Source.View.app;
+  let app := Web.Source.View.Source.View.app;
   let s0 := Source.Page.loaded Source.Page.initial b.mode b.tool b.files b.findings b.facts;
   let answers := List.concat (List.map (fun f =>
       [ Json.mkObj
