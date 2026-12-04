@@ -37,9 +37,9 @@ def hdlStreamSynthesis : IO Unit := do
   unless ys do skipMissing "no yosys"; return
   let src ← Tests.hdlRead "examples/hdl-stream.wiz"
   let body := "import Hdl.Core\nimport Hdl.AxiStream\nimport Hdl.AxiStreamLaw\n" ++ src ++
-    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_slice\" (AxiStream.sliceC 8))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_up\" (AxiStream.upC 8 2))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_down\" (AxiStream.downC 8 2))\n"
+    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_slice\" (Hdl.AxiStream.sliceC 8))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_up\" (Hdl.AxiStream.upC 8 2))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"stream_down\" (Hdl.AxiStream.downC 8 2))\n"
   let s := runFrontend (R := ZeroOneMany) body { trustedModule := Tests.libModule, loader := ← libLoader }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render body
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {"\n".intercalate errs.toList}")
