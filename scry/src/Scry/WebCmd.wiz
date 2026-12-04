@@ -281,7 +281,7 @@ def Scry.webApplyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web
   | .none => s
 
 /-- The three trace steps for one finding (select, hover, info), threading the page. -/
-def Scry.webTraceStepsGo (app : Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Web.Source.Model.Source.File)
+def Scry.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Web.Source.Model.Source.File)
     (facts : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding) :
     Web.Source.Model.Source.Page → List Web.Source.Model.Source.Finding → List Json → Web.Source.Model.Source.Page × List Json
   | prev, .nil, acc => (prev, acc)
@@ -292,31 +292,31 @@ def Scry.webTraceStepsGo (app : Loom.LiveApp Web.Source.Model.Source.Page Web.So
     let acc1 := List.append acc
       [ Json.mkObj
           [ ("name", Json.mkStr (String.append "select:" f.id))
-          , ("patches", Json.mkStr (Loom.LiveApp.patches app prev selected))
-          , ("html", Json.mkStr (Loom.LiveApp.html app selected)) ]
+          , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app prev selected))
+          , ("html", Json.mkStr (Web.Loom.LiveApp.html app selected)) ]
       , Json.mkObj
           [ ("name", Json.mkStr (String.append "hover:" f.id))
-          , ("patches", Json.mkStr (Loom.LiveApp.patches app selected hovered))
-          , ("html", Json.mkStr (Loom.LiveApp.html app hovered)) ]
+          , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app selected hovered))
+          , ("html", Json.mkStr (Web.Loom.LiveApp.html app hovered)) ]
       , Json.mkObj
           [ ("name", Json.mkStr (String.append "info:" f.id))
-          , ("patches", Json.mkStr (Loom.LiveApp.patches app hovered informed))
-          , ("html", Json.mkStr (Loom.LiveApp.html app informed)) ]
+          , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app hovered informed))
+          , ("html", Json.mkStr (Web.Loom.LiveApp.html app informed)) ]
       ];
     Scry.webTraceStepsGo app files facts findings informed rest acc1
 
 /-- The `#/f/<id>` route step for one finding. -/
-def Scry.webTraceRoute (app : Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg)
+def Scry.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg)
     (s0 : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Json :=
   let routed := Web.Source.Model.Source.Page.route s0 (String.append "#/f/" f.id);
   Json.mkObj
     [ ("name", Json.mkStr (String.append "route:#/f/" f.id))
-    , ("patches", Json.mkStr (Loom.LiveApp.patches app s0 routed))
-    , ("html", Json.mkStr (Loom.LiveApp.html app routed)) ]
+    , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app s0 routed))
+    , ("html", Json.mkStr (Web.Loom.LiveApp.html app routed)) ]
 
 /-- The UI trace (`data/ui.json`): the first paint and the patch lists for the scripted
 interactions the acceptance test replays. The patches are the real
-`Loom.LiveApp.patches` of `Web.Source.View.app`, and every answer is decoded with
+`Web.Loom.LiveApp.patches` of `Web.Source.View.app`, and every answer is decoded with
 `Web.Source.Static.decodeAnswer` before it is applied. -/
 def Scry.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
   let app := Web.Source.View.Source.View.app;
@@ -335,7 +335,7 @@ def Scry.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
   let routes := List.map (Scry.webTraceRoute app s0) b.findings;
   Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry.source.ui/1")
-    , ("initial", Json.mkStr (Loom.LiveApp.html app s0))
+    , ("initial", Json.mkStr (Web.Loom.LiveApp.html app s0))
     , ("answers", Json.mkArr answers)
     , ("steps", Json.mkArr (List.append walk.2 routes))
     ])

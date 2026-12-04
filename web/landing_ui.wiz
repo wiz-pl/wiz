@@ -19,18 +19,18 @@ extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back. -/
 def patched (s s' : Web.Landing.State) : IO Web.Landing.State := do
-  Js.patch (Loom.LiveApp.patches Web.Landing.app s s');
+  Js.patch (Web.Loom.LiveApp.patches Web.Landing.app s s');
   IO.pure s'
 
 def loomInit : Web.Landing.State := Web.Landing.initial
-def loomHtml (s : Web.Landing.State) : String := Loom.LiveApp.html Web.Landing.app s
+def loomHtml (s : Web.Landing.State) : String := Web.Loom.LiveApp.html Web.Landing.app s
 
 /-- The first-render identity the static page writes as `data-wiz-ssr`: the normalised
 tree hash, so the browser adopts the server-rendered tree instead of replacing it. -/
-def loomSsrHash (s : Web.Landing.State) : String := Loom.LiveApp.ssrHash Web.Landing.app s
+def loomSsrHash (s : Web.Landing.State) : String := Web.Loom.LiveApp.ssrHash Web.Landing.app s
 
 def loomStep (s : Web.Landing.State) (ev : String) : IO Web.Landing.State :=
-  patched s (Loom.LiveApp.step Web.Landing.app s ev)
+  patched s (Web.Loom.LiveApp.step Web.Landing.app s ev)
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml

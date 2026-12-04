@@ -11,15 +11,15 @@ import Web.Source.Span
 # Web.Source.View
 
 The reader's view: the file tree, the finding index, the source pane, the hover card and
-the info panel, as `Loom.VNode`s.
+the info panel, as `Web.Loom.VNode`s.
 
-Only `Loom.el`, `Loom.text` and the `Web.Highlight` assembler build markup: no `Loom.raw`,
+Only `Web.Loom.el`, `Web.Loom.text` and the `Web.Highlight` assembler build markup: no `Web.Loom.raw`,
 so the source text (which is untrusted input) is escaped by construction, and a finding
-message cannot inject a tag. Every list is keyed (`Loom.keyed`), so a state change moves
+message cannot inject a tag. Every list is keyed (`Web.Loom.keyed`), so a state change moves
 or patches the row it changed instead of re-rendering the pane; the Node acceptance test
 applies the resulting patch lists to the SSR and compares with the next state's SSR.
 
-The page is one `Loom.LiveApp`; `Web.Source.View.Source.View.app` is the whole runtime interface
+The page is one `Web.Loom.LiveApp`; `Web.Source.View.Source.View.app` is the whole runtime interface
 (`web/source-ui.wiz` re-exports it as the `wiz_loom_*` ABI).
 -/
 
@@ -49,7 +49,7 @@ def Web.Source.View.Source.View.severityClass (severity : String) : String :=
 -- ## File tree
 
 /-- One file row: the path, its finding count, and whether it is open. -/
-def Web.Source.View.Source.View.fileRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.fileRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let open : Bool := match s.openFile with
     | .some id => String.eq id f.id
     | .none => .false;
@@ -59,43 +59,43 @@ def Web.Source.View.Source.View.fileRow (s : Web.Source.Model.Source.Page) (f : 
   let count := Web.Source.View.Source.View.findingCount s f.id;
   let badge := match Nat.beq count 0 with
     | .true => []
-    | .false => [Loom.el "span" [Loom.class "file-count"] [Loom.text (Nat.repr count)]];
-  Loom.on "click" (Web.Source.Model.Source.Msg.openFile f.id)
-    (Loom.keyed f.id (Loom.el "li" [Loom.class cls, Loom.attr "data-file" f.id]
-      (List.append [Loom.el "span" [Loom.class "file-path"] [Loom.text f.path]] badge)))
+    | .false => [Web.Loom.el "span" [Web.Loom.class "file-count"] [Web.Loom.text (Nat.repr count)]];
+  Web.Loom.on "click" (Web.Source.Model.Source.Msg.openFile f.id)
+    (Web.Loom.keyed f.id (Web.Loom.el "li" [Web.Loom.class cls, Web.Loom.attr "data-file" f.id]
+      (List.append [Web.Loom.el "span" [Web.Loom.class "file-path"] [Web.Loom.text f.path]] badge)))
 
 /-- The file tree. -/
-def Web.Source.View.Source.View.fileTree (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
-  Loom.el "ul" [Loom.class "file-list"]
+def Web.Source.View.Source.View.fileTree (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
+  Web.Loom.el "ul" [Web.Loom.class "file-list"]
     (match s.files with
-      | .nil => [Loom.el "li" [Loom.class "empty"] [Loom.text "no files"]]
+      | .nil => [Web.Loom.el "li" [Web.Loom.class "empty"] [Web.Loom.text "no files"]]
       | _ => List.map (Web.Source.View.Source.View.fileRow s) s.files)
 
 -- ## Finding index
 
 /-- One finding row: semantic id, rule, location. The id is the link text, so a copied
 link is the semantic id (`#/f/f_ab12…`). -/
-def Web.Source.View.Source.View.findingRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.findingRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let selected : Bool := match s.selected with
     | .some id => String.eq id f.id
     | .none => .false;
   let cls := match selected with
     | .true => "finding-row selected"
     | .false => "finding-row";
-  Loom.on "click" (Web.Source.Model.Source.Msg.select f.id)
-    (Loom.keyed f.id (Loom.el "li" [Loom.class cls, Loom.attr "data-finding" f.id,
-        Loom.attr "aria-selected" (match selected with | .true => "true" | .false => "false")]
-      [ Loom.el "span" [Loom.class "fid"] [Loom.text f.id]
-      , Loom.el "span" [Loom.class (String.append "rule " (Web.Source.View.Source.View.severityClass f.severity))]
-          [Loom.text f.rule]
-      , Loom.el "span" [Loom.class "loc"] [Loom.text (Web.Source.View.Source.View.location f)]
+  Web.Loom.on "click" (Web.Source.Model.Source.Msg.select f.id)
+    (Web.Loom.keyed f.id (Web.Loom.el "li" [Web.Loom.class cls, Web.Loom.attr "data-finding" f.id,
+        Web.Loom.attr "aria-selected" (match selected with | .true => "true" | .false => "false")]
+      [ Web.Loom.el "span" [Web.Loom.class "fid"] [Web.Loom.text f.id]
+      , Web.Loom.el "span" [Web.Loom.class (String.append "rule " (Web.Source.View.Source.View.severityClass f.severity))]
+          [Web.Loom.text f.rule]
+      , Web.Loom.el "span" [Web.Loom.class "loc"] [Web.Loom.text (Web.Source.View.Source.View.location f)]
       ]))
 
 /-- The finding index. -/
-def Web.Source.View.Source.View.findingList (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
-  Loom.el "ol" [Loom.class "finding-list"]
+def Web.Source.View.Source.View.findingList (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
+  Web.Loom.el "ol" [Web.Loom.class "finding-list"]
     (match s.findings with
-      | .nil => [Loom.el "li" [Loom.class "empty"] [Loom.text "no findings"]]
+      | .nil => [Web.Loom.el "li" [Web.Loom.class "empty"] [Web.Loom.text "no findings"]]
       | _ => List.map (Web.Source.View.Source.View.findingRow s) s.findings)
 
 -- ## Source pane
@@ -176,7 +176,7 @@ def Web.Source.View.Source.View.markFinding (s : Web.Source.Model.Source.Page) (
 /-- One source line: its number and its text, with finding spans wrapped in a span that
 asks for the hover card (mouseover) or the info view (click). -/
 def Web.Source.View.Source.View.lineRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) (i : EditorModel.PositionIndex)
-    (line start stop : Nat) : Loom.VNode Web.Source.Model.Source.Msg :=
+    (line start stop : Nat) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let text := EditorModel.slice i start stop;
   let marks := Web.Source.View.Source.View.lineMarks s f start stop;
   -- `Highlight` works on the line's own UTF-16 offsets; the marks are file offsets, so
@@ -198,20 +198,20 @@ def Web.Source.View.Source.View.lineRow (s : Web.Source.Model.Source.Page) (f : 
     let cls := String.append base (match focused with
       | .true => " src-focus"
       | .false => "");
-    Loom.on "mouseover" (Web.Source.Model.Source.Msg.hoverSpan payload)
-      (Loom.on "click" (Web.Source.Model.Source.Msg.infoSpan payload)
-        (Loom.el "span" [Loom.class cls, Loom.attr "data-finding" finding.id,
-            Loom.attr "data-span" (Web.Source.Span.Source.Span.show i abs)]
+    Web.Loom.on "mouseover" (Web.Source.Model.Source.Msg.hoverSpan payload)
+      (Web.Loom.on "click" (Web.Source.Model.Source.Msg.infoSpan payload)
+        (Web.Loom.el "span" [Web.Loom.class cls, Web.Loom.attr "data-finding" finding.id,
+            Web.Loom.attr "data-span" (Web.Source.Span.Source.Span.show i abs)]
           [Web.Highlight.text body]));
-  Loom.keyed (Nat.repr line) (Loom.el "div" [Loom.class "src-line",
-      Loom.attr "data-line" (Nat.repr line), Loom.attr "data-start" (Nat.repr start)]
-    [ Loom.el "span" [Loom.class "ln"] [Loom.text (Nat.repr (line + 1))]
-    , Loom.el "code" [Loom.class "line"] [Web.Highlight.nodeWithNode text wrap relative]
+  Web.Loom.keyed (Nat.repr line) (Web.Loom.el "div" [Web.Loom.class "src-line",
+      Web.Loom.attr "data-line" (Nat.repr line), Web.Loom.attr "data-start" (Nat.repr start)]
+    [ Web.Loom.el "span" [Web.Loom.class "ln"] [Web.Loom.text (Nat.repr (line + 1))]
+    , Web.Loom.el "code" [Web.Loom.class "line"] [Web.Highlight.nodeWithNode text wrap relative]
     ])
 
 /-- The source pane's lines, from the file's line table. -/
 partial def Web.Source.View.Source.View.lineRows (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.File) (i : EditorModel.PositionIndex)
-    (line : Nat) (acc : List (Loom.VNode Web.Source.Model.Source.Msg)) : List (Loom.VNode Web.Source.Model.Source.Msg) :=
+    (line : Nat) (acc : List (Web.Loom.VNode Web.Source.Model.Source.Msg)) : List (Web.Loom.VNode Web.Source.Model.Source.Msg) :=
   match Nat.lt line (EditorModel.lineCount i) with
   | .false => acc
   | .true =>
@@ -221,23 +221,23 @@ partial def Web.Source.View.Source.View.lineRows (s : Web.Source.Model.Source.Pa
       (List.append acc [Web.Source.View.Source.View.lineRow s f i line start stop])
 
 /-- The source pane for the open file. -/
-def Web.Source.View.Source.View.sourcePane (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.sourcePane (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   match Web.Source.Model.Source.Page.current s with
-  | .none => Loom.el "section" [Loom.class "source-pane"]
-      [Loom.el "p" [Loom.class "empty"] [Loom.text "no file open"]]
+  | .none => Web.Loom.el "section" [Web.Loom.class "source-pane"]
+      [Web.Loom.el "p" [Web.Loom.class "empty"] [Web.Loom.text "no file open"]]
   | .some f =>
     let i := EditorModel.index f.text;
     let count := Web.Source.View.Source.View.findingCount s f.id;
     let countText := match Nat.beq count 1 with
       | .true => "1 finding"
       | .false => String.append (Nat.repr count) " findings";
-    Loom.el "section" [Loom.class "source-pane", Loom.attr "data-file" f.id]
-      [ Loom.el "div" [Loom.class "pane-head"]
-          [ Loom.el "h2" [] [Loom.text f.path]
-          , Loom.el "span" [Loom.class "pane-count"] [Loom.text countText]
-          , Loom.el "span" [Loom.class "pane-lang"] [Loom.text f.language]
+    Web.Loom.el "section" [Web.Loom.class "source-pane", Web.Loom.attr "data-file" f.id]
+      [ Web.Loom.el "div" [Web.Loom.class "pane-head"]
+          [ Web.Loom.el "h2" [] [Web.Loom.text f.path]
+          , Web.Loom.el "span" [Web.Loom.class "pane-count"] [Web.Loom.text countText]
+          , Web.Loom.el "span" [Web.Loom.class "pane-lang"] [Web.Loom.text f.language]
           ]
-      , Loom.el "div" [Loom.class "source-lines"]
+      , Web.Loom.el "div" [Web.Loom.class "source-lines"]
           (Web.Source.View.Source.View.lineRows s f i 0 [])
       ]
 
@@ -254,87 +254,87 @@ def Web.Source.View.Source.View.answerTitle (s : Web.Source.Model.Source.Page) (
 /-- The hover card from a decoded answer. A live answer carries the LSP result verbatim,
 so `Web.Hover.card` (the playground's Markdown reader) draws it; a static answer carries the
 precomputed lines (`Web.Hover.cardLines`). Both end in the same `.wiz-hover` markup. -/
-def Web.Source.View.Source.View.hoverPane (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.hoverPane (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   match s.hover with
-  | .none => Loom.text ""
+  | .none => Web.Loom.text ""
   | .some a => match a.status with
-    | "ok" => Loom.el "div" [Loom.class "hover-host",
-        Loom.attr "data-rule" a.rule, Loom.attr "data-finding" a.findingId]
+    | "ok" => Web.Loom.el "div" [Web.Loom.class "hover-host",
+        Web.Loom.attr "data-rule" a.rule, Web.Loom.attr "data-finding" a.findingId]
         [match String.isEmpty a.raw with
           | .true => Web.Hover.cardLines a.lines (Web.Source.View.Source.View.answerTitle s a)
           | .false => Web.Hover.card a.raw (Web.Source.View.Source.View.answerTitle s a)]
-    | _ => Loom.el "div" [Loom.class "hover-host none"] [Loom.text "no answer"]
+    | _ => Web.Loom.el "div" [Web.Loom.class "hover-host none"] [Web.Loom.text "no answer"]
 
 /-- One fact row in the info view: its kind, its span and its generic columns. A row
 that names a bundle file is a jump target (`focusSpan`): a definition answer's row opens
 its file at the target range and outlines it. -/
-def Web.Source.View.Source.View.factRow (s : Web.Source.Model.Source.Page) (r : Web.Source.Model.Source.FactRow) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.factRow (s : Web.Source.Model.Source.Page) (r : Web.Source.Model.Source.FactRow) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let f := Web.Source.Model.Source.Page.file s r.fileId;
   let spanText := match f with
     | .some file => Web.Source.View.Source.View.spanText file r.span
     | .none => "";
   let cells := List.map (fun p =>
-      Loom.el "div" [Loom.class "fact-cell"]
-        [ Loom.el "span" [Loom.class "fact-key"] [Loom.text p.1]
-        , Loom.el "span" [Loom.class "fact-value"] [Loom.text p.2]
+      Web.Loom.el "div" [Web.Loom.class "fact-cell"]
+        [ Web.Loom.el "span" [Web.Loom.class "fact-key"] [Web.Loom.text p.1]
+        , Web.Loom.el "span" [Web.Loom.class "fact-value"] [Web.Loom.text p.2]
         ]) r.columns;
   let located := match f with
     | .some _ => Bool.and (String.eq r.kind "definition")
         (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span))
     | .none => Bool.false;
   let attrs := List.append
-    [ Loom.class "fact-row", Loom.attr "data-kind" r.kind
-    , Loom.attr "data-node" r.node, Loom.attr "data-span" spanText ]
+    [ Web.Loom.class "fact-row", Web.Loom.attr "data-kind" r.kind
+    , Web.Loom.attr "data-node" r.node, Web.Loom.attr "data-span" spanText ]
     (match located with
-      | .true => [Loom.attr "data-target" "1"]
+      | .true => [Web.Loom.attr "data-target" "1"]
       | .false => []);
-  let row := Loom.el "div" attrs
+  let row := Web.Loom.el "div" attrs
     (List.append
-      [ Loom.el "span" [Loom.class "fact-kind"] [Loom.text r.kind]
-      , Loom.el "span" [Loom.class "fact-span"] [Loom.text spanText]
+      [ Web.Loom.el "span" [Web.Loom.class "fact-kind"] [Web.Loom.text r.kind]
+      , Web.Loom.el "span" [Web.Loom.class "fact-span"] [Web.Loom.text spanText]
       ] cells);
   match located with
-  | .true => Loom.on "click" (Web.Source.Model.Source.Msg.focusSpan (Web.Source.Model.Source.spanPayload r.fileId r.span)) row
+  | .true => Web.Loom.on "click" (Web.Source.Model.Source.Msg.focusSpan (Web.Source.Model.Source.spanPayload r.fileId r.span)) row
   | .false => row
 
 /-- One finding row inside an answer (`info`). -/
-def Web.Source.View.Source.View.answerFindingRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Loom.VNode Web.Source.Model.Source.Msg :=
-  Loom.on "click" (Web.Source.Model.Source.Msg.select f.id)
-    (Loom.keyed f.id (Loom.el "div" [Loom.class "fact-finding", Loom.attr "data-finding" f.id]
-      [ Loom.el "span" [Loom.class "fid"] [Loom.text f.id]
-      , Loom.el "span" [Loom.class (String.append "rule " (Web.Source.View.Source.View.severityClass f.severity))]
-          [Loom.text f.rule]
-      , Loom.el "span" [Loom.class "msg"] [Loom.text f.message]
+def Web.Source.View.Source.View.answerFindingRow (s : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
+  Web.Loom.on "click" (Web.Source.Model.Source.Msg.select f.id)
+    (Web.Loom.keyed f.id (Web.Loom.el "div" [Web.Loom.class "fact-finding", Web.Loom.attr "data-finding" f.id]
+      [ Web.Loom.el "span" [Web.Loom.class "fid"] [Web.Loom.text f.id]
+      , Web.Loom.el "span" [Web.Loom.class (String.append "rule " (Web.Source.View.Source.View.severityClass f.severity))]
+          [Web.Loom.text f.rule]
+      , Web.Loom.el "span" [Web.Loom.class "msg"] [Web.Loom.text f.message]
       ]))
 
 /-- The info panel: the fact rows and the findings at the requested node. -/
-def Web.Source.View.Source.View.infoPane (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.infoPane (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   match s.info with
-  | .none => Loom.text ""
+  | .none => Web.Loom.text ""
   | .some a => match a.status with
     | "ok" =>
       let rows := match a.rows with
-        | .nil => [Loom.el "p" [Loom.class "empty"] [Loom.text "no fact at this node"]]
+        | .nil => [Web.Loom.el "p" [Web.Loom.class "empty"] [Web.Loom.text "no fact at this node"]]
         | _ => List.map (Web.Source.View.Source.View.factRow s) a.rows;
       let findings := List.map (Web.Source.View.Source.View.answerFindingRow s) a.findings;
-      Loom.el "section" [Loom.class "info-pane", Loom.attr "data-file" a.fileId]
+      Web.Loom.el "section" [Web.Loom.class "info-pane", Web.Loom.attr "data-file" a.fileId]
         (List.append
-          [ Loom.el "div" [Loom.class "pane-head"]
-              [ Loom.el "h2" [] [Loom.text "Info"]
-              , Loom.on "click" Web.Source.Model.Source.Msg.closeInfo
-                  (Loom.el "button" [Loom.class "close"] [Loom.text "close"])
+          [ Web.Loom.el "div" [Web.Loom.class "pane-head"]
+              [ Web.Loom.el "h2" [] [Web.Loom.text "Info"]
+              , Web.Loom.on "click" Web.Source.Model.Source.Msg.closeInfo
+                  (Web.Loom.el "button" [Web.Loom.class "close"] [Web.Loom.text "close"])
               ]
           ] (List.append
-            [ Loom.el "div" [Loom.class "fact-rows"] rows
-            , Loom.el "div" [Loom.class "fact-findings"] findings
+            [ Web.Loom.el "div" [Web.Loom.class "fact-rows"] rows
+            , Web.Loom.el "div" [Web.Loom.class "fact-findings"] findings
             ] []))
-    | _ => Loom.el "section" [Loom.class "info-pane none"] [Loom.text "no answer"]
+    | _ => Web.Loom.el "section" [Web.Loom.class "info-pane none"] [Web.Loom.text "no answer"]
 
 /-- The selected finding's card: rule, severity, message, span and derivation status.
 `checked` is rendered as "rule derivation checked against this EDB", not "safe". -/
-def Web.Source.View.Source.View.selectionPane (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.selectionPane (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   match Web.Source.Model.Source.Page.selection s with
-  | .none => Loom.text ""
+  | .none => Web.Loom.text ""
   | .some f =>
     let status := match f.checked with
       | .true => "rule derivation checked against this EDB"
@@ -342,74 +342,74 @@ def Web.Source.View.Source.View.selectionPane (s : Web.Source.Model.Source.Page)
     let spanText := match Web.Source.Model.Source.Page.file s f.fileId with
       | .some file => Web.Source.View.Source.View.spanText file f.span
       | .none => "";
-    Loom.el "section" [Loom.class "selection", Loom.attr "data-finding" f.id]
-      [ Loom.el "h2" [] [Loom.text (Web.Source.View.Source.View.title f)]
-      , Loom.el "p" [Loom.class "msg"] [Loom.text f.message]
-      , Loom.el "dl" []
-          [ Loom.el "dt" [] [Loom.text "id"], Loom.el "dd" [] [Loom.text f.id]
-          , Loom.el "dt" [] [Loom.text "at"], Loom.el "dd" [] [Loom.text spanText]
-          , Loom.el "dt" [] [Loom.text "derivation"], Loom.el "dd" [] [Loom.text status]
+    Web.Loom.el "section" [Web.Loom.class "selection", Web.Loom.attr "data-finding" f.id]
+      [ Web.Loom.el "h2" [] [Web.Loom.text (Web.Source.View.Source.View.title f)]
+      , Web.Loom.el "p" [Web.Loom.class "msg"] [Web.Loom.text f.message]
+      , Web.Loom.el "dl" []
+          [ Web.Loom.el "dt" [] [Web.Loom.text "id"], Web.Loom.el "dd" [] [Web.Loom.text f.id]
+          , Web.Loom.el "dt" [] [Web.Loom.text "at"], Web.Loom.el "dd" [] [Web.Loom.text spanText]
+          , Web.Loom.el "dt" [] [Web.Loom.text "derivation"], Web.Loom.el "dd" [] [Web.Loom.text status]
           ]
       ]
 
 /-- The right-hand panel: the info view when it is open, else the selection. -/
-def Web.Source.View.Source.View.panel (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.panel (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   match String.eq s.panel "info" with
   | .true => match s.info with
-    | .some _ => Loom.el "div" [Loom.class "reader-panel"]
+    | .some _ => Web.Loom.el "div" [Web.Loom.class "reader-panel"]
         [ Web.Source.View.Source.View.infoPane s, Web.Source.View.Source.View.selectionPane s ]
-    | .none => Loom.el "div" [Loom.class "reader-panel"] [Web.Source.View.Source.View.selectionPane s]
-  | .false => Loom.el "div" [Loom.class "reader-panel"] [Web.Source.View.Source.View.selectionPane s]
+    | .none => Web.Loom.el "div" [Web.Loom.class "reader-panel"] [Web.Source.View.Source.View.selectionPane s]
+  | .false => Web.Loom.el "div" [Web.Loom.class "reader-panel"] [Web.Source.View.Source.View.selectionPane s]
 
 -- ## The page
 
 /-- The reader's footer: the honesty line (an export is one run's evidence, not a proof,
 and no findings is not safety) and its provenance (`static` from the bundle, `live` when
 the page is attached to a language server). -/
-def Web.Source.View.Source.View.footer (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.footer (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let tool := match String.isEmpty s.tool with
     | .true => "scry"
     | .false => s.tool;
   let note := match String.isEmpty s.note with
-    | .true => Loom.text ""
-    | .false => Loom.el "span" [Loom.class "note"] [Loom.text s.note];
-  Loom.el "footer" [Loom.class "reader-foot"]
-    [ Loom.el "span" [Loom.class "provenance"]
-        [Loom.text (String.append tool (String.append " · " (String.append s.mode " reader")))]
-    , Loom.el "span" [Loom.class "caveat"]
-        [Loom.text "Evidence from one run, not a proof; no findings is not safety."]
+    | .true => Web.Loom.text ""
+    | .false => Web.Loom.el "span" [Web.Loom.class "note"] [Web.Loom.text s.note];
+  Web.Loom.el "footer" [Web.Loom.class "reader-foot"]
+    [ Web.Loom.el "span" [Web.Loom.class "provenance"]
+        [Web.Loom.text (String.append tool (String.append " · " (String.append s.mode " reader")))]
+    , Web.Loom.el "span" [Web.Loom.class "caveat"]
+        [Web.Loom.text "Evidence from one run, not a proof; no findings is not safety."]
     , note
     ]
 
 /-- The whole reader. -/
-def Web.Source.View.Source.View.page (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
+def Web.Source.View.Source.View.page (s : Web.Source.Model.Source.Page) : Web.Loom.VNode Web.Source.Model.Source.Msg :=
   let body := match s.bundleLoaded with
-    | .false => [Loom.el "p" [Loom.class "loading"] [Loom.text s.note]]
+    | .false => [Web.Loom.el "p" [Web.Loom.class "loading"] [Web.Loom.text s.note]]
     | .true =>
-      [ Loom.el "aside" [Loom.class "reader-side"]
-          [ Loom.el "h2" [] [Loom.text "Files"]
+      [ Web.Loom.el "aside" [Web.Loom.class "reader-side"]
+          [ Web.Loom.el "h2" [] [Web.Loom.text "Files"]
           , Web.Source.View.Source.View.fileTree s
-          , Loom.el "h2" [] [Loom.text "Findings"]
+          , Web.Loom.el "h2" [] [Web.Loom.text "Findings"]
           , Web.Source.View.Source.View.findingList s
           ]
-      , Loom.el "main" [Loom.class "reader-main"]
+      , Web.Loom.el "main" [Web.Loom.class "reader-main"]
           [ Web.Source.View.Source.View.sourcePane s
           , Web.Source.View.Source.View.panel s
           , Web.Source.View.Source.View.hoverPane s
           ]
       ];
-  Loom.el "div" [Loom.class "source-reader", Loom.attr "data-mode" s.mode]
+  Web.Loom.el "div" [Web.Loom.class "source-reader", Web.Loom.attr "data-mode" s.mode]
     (List.append
-      [ Loom.el "header" [Loom.class "reader-head"]
-          [ Loom.el "h1" [] [Loom.text "scry source"]
-          , Loom.el "span" [Loom.class "reader-mode"] [Loom.text s.mode]
+      [ Web.Loom.el "header" [Web.Loom.class "reader-head"]
+          [ Web.Loom.el "h1" [] [Web.Loom.text "scry source"]
+          , Web.Loom.el "span" [Web.Loom.class "reader-mode"] [Web.Loom.text s.mode]
           ]
       ] (List.append body [Web.Source.View.Source.View.footer s]))
 
 -- ## The runtime interface
 
 /-- The app: the page's state, the step, and the view. -/
-def Web.Source.View.Source.View.app : Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg :=
-  Loom.LiveApp.mk Web.Source.Model.Source.Page.initial
+def Web.Source.View.Source.View.app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg :=
+  Web.Loom.LiveApp.mk Web.Source.Model.Source.Page.initial
     (fun m _payload s => Web.Source.Model.Source.Page.step s m)
     Web.Source.View.Source.View.page

@@ -10,7 +10,7 @@ Interactive notebook widgets on top of `Web.Loom`.
 A widget is a **descriptor**, not a closure: an id, a kind (`slider`, `button`,
 `text`, `plot`), the DOM event it listens for, its current value, a label, and a
 **callback expression** naming a Wiz definition. `Web.Widget.display` renders the
-descriptors as a `Loom.VNode` (the same typed VDOM `Web.Loom` renders and diffs),
+descriptors as a `Web.Loom.VNode` (the same typed VDOM `Web.Loom` renders and diffs),
 wraps the HTML and the descriptors in one JSON document and prefixes it with
 `WIZ_WIDGET:`. The Jupyter kernel (`tools/jupyter/wiz_kernel/widgets.py`) recognises
 that prefix, turns it into a notebook MIME bundle
@@ -20,7 +20,7 @@ The front end never calls Wiz functions: it sends
 `{method: "event", widget_id, event, value}` on the comm. The kernel re-enters this
 session with `#eval Web.Widget.handle (<callback>) <previous bundle> <id> <event> <value>`,
 which renders the old and the new widget list and **diffs** them with
-`Loom.Rendered.diff`. The patches come back on the same comm, so the browser applies
+`Web.Loom.Rendered.diff`. The patches come back on the same comm, so the browser applies
 them with `web/framework/runtime.js` — the same patch applier the Loom framework
 already uses.
 
@@ -52,12 +52,12 @@ back is quoted as a Wiz string literal, so it cannot become source.
 
 * No client-side state: every event round-trips to the kernel. With the `batch`
   driver that is a `wiz check` of the whole notebook per event.
-* A widget tree has no typed handlers (`Loom.on`); the VDOM is monomorphic in
+* A widget tree has no typed handlers (`Web.Loom.on`); the VDOM is monomorphic in
   `Web.Widget.NoMsg`. Events travel over the comm because a Jupyter front end cannot
   dispatch a Wiz inductive anyway.
 * **Values reach the callback.** `Web.Widget.Event` carries the browser's `value` and
   `Web.Widget.handle` passes it through, so a slider callback can read the new number.
-  This is deliberately not the `Loom.on` / `delegate` / `Loom.App.event` path,
+  This is deliberately not the `Web.Loom.on` / `delegate` / `Web.Loom.App.event` path,
   which passes only `(event, handler index)` and loses a control's value; that
   index-only dispatch remains a `Web.Loom` limitation, not a widget one.
 * `plot` carries opaque JSON in `data-wiz-widget-data`; `Web.Widget.plotOf` is the
@@ -163,72 +163,72 @@ def Web.Widget.ofJson (j : Json) : Web.Widget.Widget :=
 
 -- ## The VDOM
 
-/-- The message type of a widget tree. Widgets carry no `Loom.on` handlers (events go
+/-- The message type of a widget tree. Widgets carry no `Web.Loom.on` handlers (events go
 over the comm), so the tree is monomorphic in this empty type. -/
 inductive Web.Widget.NoMsg where
   | noMsg
 
 /-- The attributes every widget root carries: the id, kind and event are what the front
 end reads to build a comm message. -/
-def Web.Widget.attrs (w : Web.Widget.Widget) : List Loom.Attr :=
-  List.cons (Loom.attr "class" (String.append "wiz-widget wiz-" w.kind))
-    (List.cons (Loom.attr "data-wiz-widget" w.id)
-      (List.cons (Loom.attr "data-wiz-widget-kind" w.kind)
-        (List.cons (Loom.attr "data-wiz-widget-event" w.event)
-          (List.cons (Loom.attr "data-wiz-widget-value" w.value) List.nil))))
+def Web.Widget.attrs (w : Web.Widget.Widget) : List Web.Loom.Attr :=
+  List.cons (Web.Loom.attr "class" (String.append "wiz-widget wiz-" w.kind))
+    (List.cons (Web.Loom.attr "data-wiz-widget" w.id)
+      (List.cons (Web.Loom.attr "data-wiz-widget-kind" w.kind)
+        (List.cons (Web.Loom.attr "data-wiz-widget-event" w.event)
+          (List.cons (Web.Loom.attr "data-wiz-widget-value" w.value) List.nil))))
 
 /-- The slider control: a range input and an output that shows its value (the output's
 text is the node a value change patches). -/
-def Web.Widget.sliderNode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.el "span" (Web.Widget.attrs w) [
-    Loom.el "input" [
-      Loom.attr "type" "range",
-      Loom.attr "min" w.min,
-      Loom.attr "max" w.max,
-      Loom.attr "step" w.step,
-      Loom.attr "value" w.value,
-      Loom.attr "data-wiz-widget-input" w.id
+def Web.Widget.sliderNode (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.el "span" (Web.Widget.attrs w) [
+    Web.Loom.el "input" [
+      Web.Loom.attr "type" "range",
+      Web.Loom.attr "min" w.min,
+      Web.Loom.attr "max" w.max,
+      Web.Loom.attr "step" w.step,
+      Web.Loom.attr "value" w.value,
+      Web.Loom.attr "data-wiz-widget-input" w.id
     ] [],
-    Loom.el "output" [Loom.attr "class" "wiz-widget-value"] [Loom.text w.value]
+    Web.Loom.el "output" [Web.Loom.attr "class" "wiz-widget-value"] [Web.Loom.text w.value]
   ]
 
 /-- The text control: an input and an output with the committed value. -/
-def Web.Widget.textNode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.el "span" (Web.Widget.attrs w) [
-    Loom.el "input" [
-      Loom.attr "type" "text",
-      Loom.attr "value" w.value,
-      Loom.attr "data-wiz-widget-input" w.id
+def Web.Widget.textNode (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.el "span" (Web.Widget.attrs w) [
+    Web.Loom.el "input" [
+      Web.Loom.attr "type" "text",
+      Web.Loom.attr "value" w.value,
+      Web.Loom.attr "data-wiz-widget-input" w.id
     ] [],
-    Loom.el "output" [Loom.attr "class" "wiz-widget-value"] [Loom.text w.value]
+    Web.Loom.el "output" [Web.Loom.attr "class" "wiz-widget-value"] [Web.Loom.text w.value]
   ]
 
 /-- The button control. -/
-def Web.Widget.buttonNode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.el "button" (List.append (Web.Widget.attrs w) [(Loom.attr "type" "button")])
-    [Loom.text w.label]
+def Web.Widget.buttonNode (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.el "button" (List.append (Web.Widget.attrs w) [(Web.Loom.attr "type" "button")])
+    [Web.Loom.text w.label]
 
 /-- The plot's body: the self-contained SVG a `Plot` adapter put in `data` (raw, it is
 trusted HTML from `lib/Plot.wiz`), else the placeholder the front end may draw. -/
-def Web.Widget.plotBody (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
+def Web.Widget.plotBody (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
   match String.startsWith w.data "<svg" with
-  | .true => Loom.raw w.data
+  | .true => Web.Loom.raw w.data
   | .false => match String.startsWith w.data "<figure" with
-    | .true => Loom.raw w.data
-    | .false => Loom.el "div" [Loom.attr "class" "wiz-plot-canvas"] []
+    | .true => Web.Loom.raw w.data
+    | .false => Web.Loom.el "div" [Web.Loom.attr "class" "wiz-plot-canvas"] []
 
 /-- The plot. An opaque `data` payload is an attribute the front end may draw; an SVG
 or HTML fragment (`Web.Widget.plotOf`) is the plot itself. -/
-def Web.Widget.plotNode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.el "div" (List.append (Web.Widget.attrs w)
-      [(Loom.attr "data-wiz-widget-data" w.data)]) [
+def Web.Widget.plotNode (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.el "div" (List.append (Web.Widget.attrs w)
+      [(Web.Loom.attr "data-wiz-widget-data" w.data)]) [
     Web.Widget.plotBody w,
-    Loom.el "output" [Loom.attr "class" "wiz-widget-value"] [Loom.text w.value]
+    Web.Loom.el "output" [Web.Loom.attr "class" "wiz-widget-value"] [Web.Loom.text w.value]
   ]
 
 /-- One widget as a keyed element (keys are the widget ids, so a reorder is a `move`). -/
-def Web.Widget.vnode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.keyed w.id
+def Web.Widget.vnode (w : Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.keyed w.id
     (match String.eq w.kind "button" with
     | .true => Web.Widget.buttonNode w
     | .false => match String.eq w.kind "text" with
@@ -239,14 +239,14 @@ def Web.Widget.vnode (w : Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
 
 /-- The fragment: one `div.wiz-widgets` whose children are the widgets. This is the
 container the browser mounts and the patches are relative to. -/
-def Web.Widget.vnodes (ws : List Web.Widget.Widget) : Loom.VNode Web.Widget.NoMsg :=
-  Loom.el "div" [
-    Loom.attr "class" "wiz-widgets",
-    Loom.attr "data-wiz-widget-root" ""
+def Web.Widget.vnodes (ws : List Web.Widget.Widget) : Web.Loom.VNode Web.Widget.NoMsg :=
+  Web.Loom.el "div" [
+    Web.Loom.attr "class" "wiz-widgets",
+    Web.Loom.attr "data-wiz-widget-root" ""
   ] (List.map Web.Widget.vnode ws)
 
 /-- The fragment's HTML (server-side render). -/
-def Web.Widget.html (ws : List Web.Widget.Widget) : String := Loom.toHtml (Web.Widget.vnodes ws)
+def Web.Widget.html (ws : List Web.Widget.Widget) : String := Web.Loom.toHtml (Web.Widget.vnodes ws)
 
 -- ## The display bundle
 
@@ -299,8 +299,8 @@ def Web.Widget.widgetsOf (text : String) : List Web.Widget.Widget :=
 /-- The patches turning `old` into `new`, as a JSON value (for the same applier the
 Loom framework uses). -/
 def Web.Widget.patches (old new : List Web.Widget.Widget) : Json :=
-  match Json.parse (Loom.patchesJson
-      (Loom.Rendered.diff (Loom.render (Web.Widget.vnodes old)) (Loom.render (Web.Widget.vnodes new)))) with
+  match Json.parse (Web.Loom.patchesJson
+      (Web.Loom.Rendered.diff (Web.Loom.render (Web.Widget.vnodes old)) (Web.Loom.render (Web.Widget.vnodes new)))) with
   | .ok j => j
   | .error _ => Json.mkArr []
 

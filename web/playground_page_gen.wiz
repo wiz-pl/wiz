@@ -20,10 +20,10 @@ def s0 : Web.Playground.Page := Web.Playground.Page.initial
 
 -- The examples menu's handler is 0 (the header renders before the editor); `change`
 -- sends the selected option's value as the payload (web/framework/driver.js).
-def loaded : Web.Playground.Page := Loom.LiveApp.step Web.Playground.pageApp s0 "change\n0\nlists"
-def unknown : Web.Playground.Page := Loom.LiveApp.step Web.Playground.pageApp s0 "change\n0\nnope"
-def staleIndex : Web.Playground.Page := Loom.LiveApp.step Web.Playground.pageApp s0 "change\n99\nlists"
-def staleEvent : Web.Playground.Page := Loom.LiveApp.step Web.Playground.pageApp s0 "click\n0"
+def loaded : Web.Playground.Page := Web.Loom.LiveApp.step Web.Playground.pageApp s0 "change\n0\nlists"
+def unknown : Web.Playground.Page := Web.Loom.LiveApp.step Web.Playground.pageApp s0 "change\n0\nnope"
+def staleIndex : Web.Playground.Page := Web.Loom.LiveApp.step Web.Playground.pageApp s0 "change\n99\nlists"
+def staleEvent : Web.Playground.Page := Web.Loom.LiveApp.step Web.Playground.pageApp s0 "click\n0"
 
 -- The effects the page sends back (`wiz_loom_effect`).
 def finished : Web.Playground.Page := Web.Playground.Page.effect s0 "finished" "ok\n3 : Nat" "done in 4 ms"
@@ -45,14 +45,14 @@ def reset : Web.Playground.Page := Web.Playground.Page.update Web.Playground.Pag
 def cleared : Web.Playground.Page := Web.Playground.Page.update Web.Playground.PageMsg.clear "" finished
 -- A Tab on the editor: the keydown handler is 5 on `<main>`, and the payload carries
 -- the selection (`@start@end`) the driver adds for a text field.
-def tabbed : Web.Playground.Page := Loom.LiveApp.step Web.Playground.pageApp s0 "keydown\n5\nTab\n@1@3"
+def tabbed : Web.Playground.Page := Web.Loom.LiveApp.step Web.Playground.pageApp s0 "keydown\n5\nTab\n@1@3"
 
 def exampleJson (e : Web.Examples.Example) : Json :=
   Json.mkObj [ Json.field "id" (jstr e.id), Json.field "title" (jstr e.title)
              , Json.field "code" (jstr e.code) ]
 
 def pageFields (p : Web.Playground.Page) : List (String × Json) :=
-  [ Json.field "html" (jstr (Loom.LiveApp.html Web.Playground.pageApp p))
+  [ Json.field "html" (jstr (Web.Loom.LiveApp.html Web.Playground.pageApp p))
   , Json.field "text" (jstr p.editor.text)
   , Json.field "preset" (jstr p.preset)
   , Json.field "loads" (jnat p.loads)
@@ -66,9 +66,9 @@ def pageFields (p : Web.Playground.Page) : List (String × Json) :=
 def nest (p : Web.Playground.Page) : Json := Json.mkObj (pageFields p)
 
 def fields : List (String × Json) :=
-  [ Json.field "initial" (jstr (Loom.LiveApp.html Web.Playground.pageApp s0))
-  , Json.field "loaded" (jstr (Loom.LiveApp.html Web.Playground.pageApp loaded))
-  , Json.field "initialToLoaded" (jstr (Loom.LiveApp.patches Web.Playground.pageApp s0 loaded))
+  [ Json.field "initial" (jstr (Web.Loom.LiveApp.html Web.Playground.pageApp s0))
+  , Json.field "loaded" (jstr (Web.Loom.LiveApp.html Web.Playground.pageApp loaded))
+  , Json.field "initialToLoaded" (jstr (Web.Loom.LiveApp.patches Web.Playground.pageApp s0 loaded))
   , Json.field "initialPage" (nest s0)
   , Json.field "loadedPage" (nest loaded)
   , Json.field "unknownPage" (nest unknown)

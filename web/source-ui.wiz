@@ -11,7 +11,7 @@ import Web.Source.View
 # The source reader's entry points
 
 `web/source-static.js` mounts this module on `#app`: the reader is
-`Web.Source.View.app`, a `Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`. This file is only the C
+`Web.Source.View.app`, a `Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`. This file is only the C
 ABI (stage 9g's ownership rule: every exported function takes the state and returns the
 next one), exactly as `web/playground-ui.wiz` is for the playground.
 
@@ -35,13 +35,13 @@ extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back. -/
 def patched (s s' : Web.Source.Model.Source.Page) : IO Web.Source.Model.Source.Page := do
-  Js.patch (Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
+  Js.patch (Web.Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
   IO.pure s'
 
 def loomInit : Web.Source.Model.Source.Page := Web.Source.Model.Source.Page.initial
-def loomHtml (s : Web.Source.Model.Source.Page) : String := Loom.LiveApp.html Web.Source.View.Source.View.app s
+def loomHtml (s : Web.Source.Model.Source.Page) : String := Web.Loom.LiveApp.html Web.Source.View.Source.View.app s
 def loomStep (s : Web.Source.Model.Source.Page) (ev : String) : IO Web.Source.Model.Source.Page :=
-  patched s (Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
+  patched s (Web.Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
 
 /-- Apply one host effect to the page.
     * `"hover-lsp" payload raw` — a live `textDocument/hover` result for `payload`;

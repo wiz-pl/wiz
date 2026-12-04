@@ -50,7 +50,7 @@ def Web.DocLive.status (s : DocLive) : String :=
 /-- A hover result as the panel shows it. A `wiz.hover/1` payload supplies its own
 Markdown and `wizHighlight` blocks; the LSP `contents` path falls back to the page's
 already-emitted `wizHighlight` data (`Web.DocLive.effect "highlight"`). -/
-def Web.DocLive.hoverView {M : Type} (s : DocLive) : Loom.VNode M :=
+def Web.DocLive.hoverView {M : Type} (s : DocLive) : Web.Loom.VNode M :=
   match Json.parse s.hover with
   | .error _ => Web.InfoPanel.nothing "hover a signature"
   | .ok j => match Web.InfoTree.Answer.ofJson j with
@@ -72,30 +72,30 @@ inductive Web.DocLive.DocLiveMsg where
   | none
 
 /-- The panel's view. -/
-def Web.DocLive.view (s : DocLive) : Loom.VNode Web.DocLive.DocLiveMsg :=
+def Web.DocLive.view (s : DocLive) : Web.Loom.VNode Web.DocLive.DocLiveMsg :=
   let open := String.eq s.state "open";
-  let dot := Loom.el "span" [Loom.class (String.append "dot " s.state)] [];
-  let status := Loom.el "span" [Loom.class "status"]
-    [Loom.text (Web.DocLive.status s),
+  let dot := Web.Loom.el "span" [Web.Loom.class (String.append "dot " s.state)] [];
+  let status := Web.Loom.el "span" [Web.Loom.class "status"]
+    [Web.Loom.text (Web.DocLive.status s),
      (match String.isEmpty s.endpoint with
-       | .true => Loom.text ""
-       | .false => Loom.el "code" [] [Loom.text s.endpoint])];
+       | .true => Web.Loom.text ""
+       | .false => Web.Loom.el "code" [] [Web.Loom.text s.endpoint])];
   let pin := match s.pinned with
-    | .true => Loom.el "span" [Loom.class "pin"] [Loom.text "pinned · Esc unpins"]
-    | .false => Loom.text "";
-  let head := Loom.el "div" [Loom.class "doc-live-head"]
-    [dot, Loom.el "span" [Loom.class "title"] [Loom.text "live docs"], status, pin];
+    | .true => Web.Loom.el "span" [Web.Loom.class "pin"] [Web.Loom.text "pinned · Esc unpins"]
+    | .false => Web.Loom.text "";
+  let head := Web.Loom.el "div" [Web.Loom.class "doc-live-head"]
+    [dot, Web.Loom.el "span" [Web.Loom.class "title"] [Web.Loom.text "live docs"], status, pin];
   let whereNode := match String.isEmpty s.position with
-    | .true => Loom.text ""
-    | .false => Loom.el "div" [Loom.class "where"] [Loom.text s.position];
+    | .true => Web.Loom.text ""
+    | .false => Web.Loom.el "div" [Web.Loom.class "where"] [Web.Loom.text s.position];
   let body := if open then
       let g := Web.Goals.goalResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.goals with | .ok j => j | .error _ => Json.mkNull) s.goalsKind 0;
       let t := Web.Goals.termResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.term with | .ok j => j | .error _ => Json.mkNull) s.termKind 0;
       let why := match String.isEmpty s.message with
-        | .true => Loom.text ""
-        | .false => Loom.el "p" [Loom.class "reason"] [Loom.text s.message];
+        | .true => Web.Loom.text ""
+        | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
       let sections : List (Web.InfoPanel.Section Web.DocLive.DocLiveMsg) :=
         [ Web.InfoPanel.section "Type and documentation" (Web.DocLive.hoverView s)
         , Web.InfoPanel.section "Goals"
@@ -107,23 +107,23 @@ def Web.DocLive.view (s : DocLive) : Loom.VNode Web.DocLive.DocLiveMsg :=
               | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => t.1)
         , Web.InfoPanel.section "Diagnostics" (Web.Goals.diagnosticsView s.diagnostics) ];
-      Loom.seq [why, Web.InfoPanel.render sections]
+      Web.Loom.seq [why, Web.InfoPanel.render sections]
     else
       let why := match String.isEmpty s.message with
-        | .true => Loom.text ""
-        | .false => Loom.el "p" [Loom.class "reason"] [Loom.text s.message];
-      Loom.seq [why, Loom.el "p" [Loom.class "hint"]
-        [Loom.text "Start a language server with ",
-         Loom.el "code" [] [Loom.text "wiz lsp --ws PORT --no-stdio"],
-         Loom.text ", from the module root, make the pages with ",
-         Loom.el "code" [] [Loom.text "--lsp PORT"],
-         Loom.text ", and open them with ",
-         Loom.el "code" [] [Loom.text "?token=T"],
-         Loom.text ", where T is the token the server prints."],
-        Loom.el "p" [] [Loom.on "click" Web.DocLive.DocLiveMsg.reconnect
-          (Loom.el "button" [Loom.attr "type" "button", Loom.attr "data-live-reconnect" "1"]
-            [Loom.text "reconnect"])]];
-  Loom.seq [head, whereNode, Loom.el "div" [Loom.class "doc-live-body"] [body]]
+        | .true => Web.Loom.text ""
+        | .false => Web.Loom.el "p" [Web.Loom.class "reason"] [Web.Loom.text s.message];
+      Web.Loom.seq [why, Web.Loom.el "p" [Web.Loom.class "hint"]
+        [Web.Loom.text "Start a language server with ",
+         Web.Loom.el "code" [] [Web.Loom.text "wiz lsp --ws PORT --no-stdio"],
+         Web.Loom.text ", from the module root, make the pages with ",
+         Web.Loom.el "code" [] [Web.Loom.text "--lsp PORT"],
+         Web.Loom.text ", and open them with ",
+         Web.Loom.el "code" [] [Web.Loom.text "?token=T"],
+         Web.Loom.text ", where T is the token the server prints."],
+        Web.Loom.el "p" [] [Web.Loom.on "click" Web.DocLive.DocLiveMsg.reconnect
+          (Web.Loom.el "button" [Web.Loom.attr "type" "button", Web.Loom.attr "data-live-reconnect" "1"]
+            [Web.Loom.text "reconnect"])]];
+  Web.Loom.seq [head, whereNode, Web.Loom.el "div" [Web.Loom.class "doc-live-body"] [body]]
 
 /-- The page's effects. -/
 def Web.DocLive.effect (s : DocLive) (kind a b : String) : DocLive :=
@@ -154,6 +154,6 @@ def Web.DocLive.update (m : Web.DocLive.DocLiveMsg) (_payload : String) (s : Doc
   | .reconnect => { s with reconnect := .true }
   | _ => s
 
-/-- The panel as a `Loom.LiveApp`. -/
-def Web.DocLive.docLiveApp : Loom.LiveApp DocLive Web.DocLive.DocLiveMsg :=
-  Loom.LiveApp.mk Web.DocLive.initial Web.DocLive.update Web.DocLive.view
+/-- The panel as a `Web.Loom.LiveApp`. -/
+def Web.DocLive.docLiveApp : Web.Loom.LiveApp DocLive Web.DocLive.DocLiveMsg :=
+  Web.Loom.LiveApp.mk Web.DocLive.initial Web.DocLive.update Web.DocLive.view

@@ -353,24 +353,24 @@ def Web.Hover.targetJson (result : String) : String :=
 /-- The card from its lines: the label (a definition's place, optionally) and the lines.
 A code line's text goes through `Web.Highlight`, so a provider's spans use the docs'
 eight classes and a bad span degrades to plain text instead of shifting the card. -/
-def Web.Hover.cardLines {M : Type} (lines : List Web.Hover.Line) (label : String) : Loom.VNode M :=
+def Web.Hover.cardLines {M : Type} (lines : List Web.Hover.Line) (label : String) : Web.Loom.VNode M :=
   match Bool.and (List.isEmpty lines) (String.isEmpty label) with
-  | .true => Loom.text ""
+  | .true => Web.Loom.text ""
   | .false =>
     let head := match String.isEmpty label with
       | .true => []
-      | .false => [Loom.el "div" [Loom.class "hover-head"] [Loom.text label]];
+      | .false => [Web.Loom.el "div" [Web.Loom.class "hover-head"] [Web.Loom.text label]];
     let body := List.map (fun l => match l.rule with
-      | .true => Loom.el "hr" [] []
-      | .false => Loom.el "div" [Loom.class (String.append "hover-line"
+      | .true => Web.Loom.el "hr" [] []
+      | .false => Web.Loom.el "div" [Web.Loom.class (String.append "hover-line"
           (String.append (match l.code with | .true => " code" | .false => "")
             (match l.ellipsis with | .true => " more" | .false => "")))]
         [Web.Highlight.node l.text l.tokens]) lines;
-    Loom.el "div" [Loom.id "wiz-hover", Loom.class "wiz-hover", Loom.attr "role" "tooltip"]
+    Web.Loom.el "div" [Web.Loom.id "wiz-hover", Web.Loom.class "wiz-hover", Web.Loom.attr "role" "tooltip"]
       (List.append head body)
 
 /-- The card from the LSP's `contents` (the pre-`wiz.hover/1` path). -/
-def Web.Hover.cardContents {M : Type} (raw label : String) : Loom.VNode M :=
+def Web.Hover.cardContents {M : Type} (raw label : String) : Web.Loom.VNode M :=
   let contents := match Json.parse raw with
     | .ok j => Web.Hover.textOf j
     | .error _ => (.none : Option String);
@@ -383,7 +383,7 @@ def Web.Hover.cardContents {M : Type} (raw label : String) : Loom.VNode M :=
 from the payload's own field ladder, and its `wizHighlight` blocks supply the code's
 spans), else the LSP `contents` as before. `raw` is a hover result; an empty one draws
 nothing unless there is a label. -/
-def Web.Hover.card {M : Type} (raw label : String) : Loom.VNode M :=
+def Web.Hover.card {M : Type} (raw label : String) : Web.Loom.VNode M :=
   match Json.parse raw with
   | .ok j => match Web.InfoTree.Answer.ofJson j with
     | .some a => Web.Hover.cardLines (Web.Hover.linesWith (Web.InfoTree.Answer.markdown a) 24 a.highlight) label

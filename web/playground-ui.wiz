@@ -10,7 +10,7 @@ import Web.Selfhost
 /-!
 # The playground page's entry points
 
-The page itself is `Web.Playground.pageApp` (a `Loom.LiveApp Web.Playground.Page Web.Playground.PageMsg`): the header
+The page itself is `Web.Playground.pageApp` (a `Web.Loom.LiveApp Web.Playground.Page Web.Playground.PageMsg`): the header
 and its toolbar (the examples menu and Share/Save/Reset/Clear), `#status`/`#note`, the
 editor pane, the goals pane's container, the output pane and the footer with `#engine`.
 This file is only the C ABI: every exported function takes the state **by ownership**
@@ -42,30 +42,30 @@ extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back (the page holds the state). -/
 def patched (s s' : Web.Playground.Page) : IO Web.Playground.Page := do
-  Js.patch (Loom.LiveApp.patches Web.Playground.pageApp s s');
+  Js.patch (Web.Loom.LiveApp.patches Web.Playground.pageApp s s');
   IO.pure s'
 
 def loomInit : Web.Playground.Page := Web.Playground.Page.initial
-def loomHtml (s : Web.Playground.Page) : String := Loom.LiveApp.html Web.Playground.pageApp s
+def loomHtml (s : Web.Playground.Page) : String := Web.Loom.LiveApp.html Web.Playground.pageApp s
 
 /-- The first-render identity the static page writes as `data-wiz-ssr`: a hash of the
-normalised tree (`Loom.LiveApp.ssrHash`), so the browser adopts the server-rendered
+normalised tree (`Web.Loom.LiveApp.ssrHash`), so the browser adopts the server-rendered
 page instead of replacing it, and an HTML formatting difference does not force a
 replace. -/
-def loomSsrHash (s : Web.Playground.Page) : String := Loom.LiveApp.ssrHash Web.Playground.pageApp s
+def loomSsrHash (s : Web.Playground.Page) : String := Web.Loom.LiveApp.ssrHash Web.Playground.pageApp s
 
 def loomStep (s : Web.Playground.Page) (ev : String) : IO Web.Playground.Page :=
-  patched s (Loom.LiveApp.step Web.Playground.pageApp s ev)
+  patched s (Web.Loom.LiveApp.step Web.Playground.pageApp s ev)
 def loomEffect (s : Web.Playground.Page) (kind a b : String) : IO Web.Playground.Page :=
   patched s (Web.Playground.Page.effect s kind a b)
 
 /-- The pending effect requests, as JSON (a read-only call: the driver retains first). -/
 def loomRequests (s : Web.Playground.Page) : String := Web.Playground.Page.requests s
 
-/-- Whether the runtime consumed a handled `Loom.onPrevent` event's default action
+/-- Whether the runtime consumed a handled `Web.Loom.onPrevent` event's default action
 (`web/framework/driver.js` calls this after the step; `1` means prevent). -/
 def loomConsume (s : Web.Playground.Page) (ev : String) : Nat :=
-  match Web.Playground.Page.consume (Loom.splitEvent ev) s with
+  match Web.Playground.Page.consume (Web.Loom.splitEvent ev) s with
   | .true => 1
   | .false => 0
 

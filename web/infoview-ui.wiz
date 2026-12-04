@@ -18,18 +18,18 @@ link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
 def patched (s s' : InfoviewPage) : IO InfoviewPage := do
-  Js.patch (Loom.LiveApp.patches Web.InfoviewPage.infoviewApp s s');
+  Js.patch (Web.Loom.LiveApp.patches Web.InfoviewPage.infoviewApp s s');
   IO.pure s'
 
 def loomInit : InfoviewPage := Web.InfoviewPage.initial
-def loomHtml (s : InfoviewPage) : String := Loom.LiveApp.html Web.InfoviewPage.infoviewApp s
+def loomHtml (s : InfoviewPage) : String := Web.Loom.LiveApp.html Web.InfoviewPage.infoviewApp s
 def loomStep (s : InfoviewPage) (ev : String) : IO InfoviewPage :=
-  patched s (Loom.LiveApp.step Web.InfoviewPage.infoviewApp s ev)
+  patched s (Web.Loom.LiveApp.step Web.InfoviewPage.infoviewApp s ev)
 def loomEffect (s : InfoviewPage) (kind a b : String) : IO InfoviewPage :=
   patched s (Web.InfoviewPage.effect s kind a b)
 def loomRequests (s : InfoviewPage) : String := Web.InfoviewPage.requests s
 def loomConsume (s : InfoviewPage) (ev : String) : Nat :=
-  match Web.InfoviewPage.consume (Loom.splitEvent ev) with
+  match Web.InfoviewPage.consume (Web.Loom.splitEvent ev) with
   | .true => 1
   | .false => 0
 

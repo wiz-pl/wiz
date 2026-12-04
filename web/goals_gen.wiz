@@ -1,6 +1,6 @@
 -- A fixture for web/goals_test.mjs: the Wiz goals pane, the hover card and the status
 -- line rendered from the same LSP answers the Node test's oracle uses. Rendered with
--- `Loom.toHtml`, so the test needs no Wasm and no browser.
+-- `Web.Loom.toHtml`, so the test needs no Wasm and no browser.
 --
 --   .lake/build/bin/wiz run -I lib web/goals_gen.wiz
 import IO
@@ -25,7 +25,7 @@ def main : IO Unit := do
   IO.println (Json.render (Json.mkObj
     [ Json.field "statusOpen" (Json.mkStr (Web.Goals.statusText "open" "ws://127.0.0.1:8765" "wiz" "0.1" "1"))
     , Json.field "statusIdle" (Json.mkStr (Web.Goals.statusText "no-server" "" "" "" ""))
-    , Json.field "goals" (Json.mkStr (Loom.toHtml (Web.Goals.panel FixtureMsg.tag FixtureMsg.span FixtureMsg.reconnect FixtureMsg.key model)))
+    , Json.field "goals" (Json.mkStr (Web.Loom.toHtml (Web.Goals.panel FixtureMsg.tag FixtureMsg.span FixtureMsg.reconnect FixtureMsg.key model)))
     , Json.field "clicked" (Json.mkStr (Web.Goals.requestsJson (Web.Goals.update (.tag 0) "" model)))
-    , Json.field "hover" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) hoverJson "")))
-    , Json.field "hoverLabel" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) "" "Prelude.wiz:7:1"))) ]))
+    , Json.field "hover" (Json.mkStr (Web.Loom.toHtml (Web.Hover.card (M := FixtureMsg) hoverJson "")))
+    , Json.field "hoverLabel" (Json.mkStr (Web.Loom.toHtml (Web.Hover.card (M := FixtureMsg) "" "Prelude.wiz:7:1"))) ]))

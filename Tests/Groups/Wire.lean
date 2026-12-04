@@ -14,7 +14,7 @@ cases pin the values that must agree across the boundary: the exact envelope ver
 `data-wiz-ssr` hash (FNV-1a 32 over the UTF-8 bytes; the expected digits below are the
 vectors `wire_test.mjs` uses, so a change to one side fails both), and the patch op list.
 
-**The patch-op contract.** `Loom.Patch` (`lib/Web/Loom.wiz`) is the Wiz side: `toJson`
+**The patch-op contract.** `Web.Loom.Patch` (`lib/Web/Loom.wiz`) is the Wiz side: `toJson`
 writes `p.op`, whose names come from `Patch.opOf`, an exhaustive `match` — a new
 constructor without an `op` does not compile. The host side is `web/framework/runtime.js`
 `OPS`, whose keys `PATCH_OPS` (`wire.js`) and the applier both read. Cases 4 and 5 below
@@ -47,13 +47,13 @@ def wireGroup : Group where
           "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"b\\\">x</div>\")\n" ++
           "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
           [".false", ".true"] },
-    { name := "patch ops: every Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
+    { name := "patch ops: every Web.Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
         okLoom ("import Json\nimport Web.Loom\n" ++
-          "def ps : List Loom.Patch :=\n" ++
+          "def ps : List Web.Loom.Patch :=\n" ++
           "  [.replace \"\" \"\", .text \"\" \"\", .setAttr \"\" \"\" \"\", .removeAttr \"\" \"\",\n" ++
           "   .insert \"\" 0 \"\", .remove \"\" 0, .move \"\" 0 0]\n" ++
           "#eval Json.render (Json.mkArr (List.map Json.mkStr (List.map (fun p => p.op) ps)))\n" ++
-          "#eval Loom.patchesJson ps")
+          "#eval Web.Loom.patchesJson ps")
           [r#""[""replace"",""text"",""setAttr"",""removeAttr"",""insert"",""remove"",""move""]""#,
            r#""[{\"op\":\"replace\",\"path\":\"\",\"html\":\"\"},{\"op\":\"text\",\"path\":\"\",\"text\":\"\"},{\"op\":\"setAttr\",\"path\":\"\",\"name\":\"\",\"value\":\"\"},{\"op\":\"removeAttr\",\"path\":\"\",\"name\":\"\"},{\"op\":\"insert\",\"path\":\"\",\"index\":0,\"html\":\"\"},{\"op\":\"remove\",\"path\":\"\",\"index\":0},{\"op\":\"move\",\"path\":\"\",\"src\":0,\"dst\":0}]""#] },
   ]

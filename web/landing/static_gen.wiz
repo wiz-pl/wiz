@@ -13,13 +13,13 @@ import Web.Landing
 import Web.Loom
 
 def s0 : Web.Landing.State := Web.Landing.initial
-def rendered : Loom.Rendered Web.Landing.Msg := Loom.LiveApp.render Web.Landing.app s0
+def rendered : Web.Loom.Rendered Web.Landing.Msg := Web.Loom.LiveApp.render Web.Landing.app s0
 
 def fields : List (String × Json) :=
   [ Json.field "html" (Json.mkStr rendered.html)
-  , Json.field "hash" (Json.mkStr (Loom.LiveApp.ssrHash Web.Landing.app s0))
+  , Json.field "hash" (Json.mkStr (Web.Loom.LiveApp.ssrHash Web.Landing.app s0))
   , Json.field "nodes"
-      (Json.ofNat (Loom.nodeCount (Loom.RNode.ofList (Loom.RNode.siblings rendered.tree))))
+      (Json.ofNat (Web.Loom.nodeCount (Web.Loom.RNode.ofList (Web.Loom.RNode.siblings rendered.tree))))
   ]
 
 def main : IO Unit := do

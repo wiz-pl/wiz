@@ -14,7 +14,7 @@ documentation's fenced code and the source reader share.
 the Markdown. That is the docs side. This module is the runtime side, so a second lexer
 or a second span-to-markup path does not appear in the browser: a caller supplies the
 spans it already has (the docs highlighter's output, an LSP `wizHighlight` answer, a
-finding's source range) and gets `Loom.VNode`s back.
+finding's source range) and gets `Web.Loom.VNode`s back.
 
 **The classes are the fixed eight** of `docs-highlighting.md` §4.1 — the same list
 `Wiz.Doc.Highlight.Class` emits and `Style.hlClasses` accepts. There is no other class
@@ -128,50 +128,50 @@ def Web.Highlight.checkedTokens (n : Nat) (ts : List Web.Highlight.Token) : Bool
   Web.Highlight.checked n (Web.Highlight.marksOf ts)
 
 /-- Walk the text index and the checked marks together, handing each mark's text to
-`wrap`. Everything outside a mark is `Loom.text`, so the renderer escapes it; the caller's
+`wrap`. Everything outside a mark is `Web.Loom.text`, so the renderer escapes it; the caller's
 `wrap` must escape the body it is given (the helpers below do). -/
 partial def Web.Highlight.nodeWithNodeGo {M : Type} (i : EditorModel.PositionIndex) (pos : Nat)
-    (wrap : Web.Highlight.Mark → String → Loom.VNode M) (ms : List Web.Highlight.Mark)
-    (acc : List (Loom.VNode M)) : List (Loom.VNode M) :=
+    (wrap : Web.Highlight.Mark → String → Web.Loom.VNode M) (ms : List Web.Highlight.Mark)
+    (acc : List (Web.Loom.VNode M)) : List (Web.Loom.VNode M) :=
   match ms with
-  | .nil => List.append acc [Loom.text (EditorModel.slice i pos (EditorModel.length i.text))]
+  | .nil => List.append acc [Web.Loom.text (EditorModel.slice i pos (EditorModel.length i.text))]
   | .cons m rest =>
     let before := EditorModel.slice i pos m.start;
     let body := EditorModel.slice i m.start m.stop;
     let node := wrap m body;
     let acc' := List.append acc (match String.isEmpty before with
       | .true => []
-      | .false => [Loom.text before]);
+      | .false => [Web.Loom.text before]);
     Web.Highlight.nodeWithNodeGo i m.stop wrap rest (List.append acc' [node])
 
 /-- The general assembler: a text and its marked ranges, with the caller deciding what a
 mark becomes (`wrap mark body`). A checked list renders the marks; an unchecked list
 renders the whole text plain, so a bad span cannot shift the rest. -/
 def Web.Highlight.nodeWithNode {M : Type} (text : String)
-    (wrap : Web.Highlight.Mark → String → Loom.VNode M) (ms : List Web.Highlight.Mark) :
-    Loom.VNode M :=
+    (wrap : Web.Highlight.Mark → String → Web.Loom.VNode M) (ms : List Web.Highlight.Mark) :
+    Web.Loom.VNode M :=
   let i := EditorModel.index text;
   match Web.Highlight.checked (EditorModel.length text) ms with
-  | .false => Loom.text text
-  | .true => Loom.seq (Web.Highlight.nodeWithNodeGo i 0 wrap ms [])
+  | .false => Web.Loom.text text
+  | .true => Web.Loom.seq (Web.Highlight.nodeWithNodeGo i 0 wrap ms [])
 
 /-- The attrs assembler: a text and its marked ranges, one `span` per mark with the
 attributes `attrOf` returns (the docs' `hl-*` path). -/
-def Web.Highlight.nodeWith {M : Type} (text : String) (attrOf : Web.Highlight.Mark → List Loom.Attr)
-    (ms : List Web.Highlight.Mark) : Loom.VNode M :=
+def Web.Highlight.nodeWith {M : Type} (text : String) (attrOf : Web.Highlight.Mark → List Web.Loom.Attr)
+    (ms : List Web.Highlight.Mark) : Web.Loom.VNode M :=
   Web.Highlight.nodeWithNode text
-    (fun m body => Loom.el "span" (attrOf m) [Loom.text body]) ms
+    (fun m body => Web.Loom.el "span" (attrOf m) [Web.Loom.text body]) ms
 
 /-- A token list rendered with the fixed classes (`hl-kw`, …). An unchecked list is
 plain text. -/
-def Web.Highlight.node {M : Type} (text : String) (ts : List Web.Highlight.Token) : Loom.VNode M :=
+def Web.Highlight.node {M : Type} (text : String) (ts : List Web.Highlight.Token) : Web.Loom.VNode M :=
   Web.Highlight.nodeWith text
     (fun m => match Web.Highlight.tokenAt m ts with
-      | .some t => [Loom.class (Web.Highlight.className t.cls)]
+      | .some t => [Web.Loom.class (Web.Highlight.className t.cls)]
       | .none => [])
     (Web.Highlight.marksOf ts)
 
 /-- Escaped text through the same path (no marks): the docs and the source pane agree
 about how a code run's text reaches the page. -/
-def Web.Highlight.text {M : Type} (s : String) : Loom.VNode M :=
+def Web.Highlight.text {M : Type} (s : String) : Web.Loom.VNode M :=
   Web.Highlight.node s []

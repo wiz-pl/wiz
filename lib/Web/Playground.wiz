@@ -285,10 +285,10 @@ def Web.Playground.Line.ofText (text : String) : Web.Playground.Line :=
       | .false => Web.Playground.Line.mk text "" text ""
 
 /-- A line's attributes: its class, and the raw text as the tooltip of a value line. -/
-def Web.Playground.Line.attrs (l : Web.Playground.Line) : List Loom.Attr :=
+def Web.Playground.Line.attrs (l : Web.Playground.Line) : List Web.Loom.Attr :=
   match String.isEmpty l.title with
-  | .true => [Loom.class (Web.Playground.Line.cls l)]
-  | .false => [Loom.class (Web.Playground.Line.cls l), Loom.attr "title" l.title]
+  | .true => [Web.Loom.class (Web.Playground.Line.cls l)]
+  | .false => [Web.Loom.class (Web.Playground.Line.cls l), Web.Loom.attr "title" l.title]
 
 /-- The non-empty lines of `text`, classified. -/
 def Web.Playground.linesOf (text : String) : List Web.Playground.Line :=
@@ -323,19 +323,19 @@ def Web.Playground.Model.ofFailure (text : String) (status : String) (count : St
   let ls := Web.Playground.linesOf text;
   Web.Playground.Model.mk ls (Web.Playground.countOf ls) status kind count
 
-def Web.Playground.Line.view {M : Type} (l : Web.Playground.Line) : Loom.VNode M :=
-  Loom.el "div" (Web.Playground.Line.attrs l) [Loom.text l.shown]
+def Web.Playground.Line.view {M : Type} (l : Web.Playground.Line) : Web.Loom.VNode M :=
+  Web.Loom.el "div" (Web.Playground.Line.attrs l) [Web.Loom.text l.shown]
 
 /-- The pane: the page's `#output` element, one `.line` div per line. -/
-def Web.Playground.Model.view {M : Type} (s : Web.Playground.Model) : Loom.VNode M :=
-  Loom.el "div"
-    [Loom.class "output", Loom.attr "id" "output", Loom.attr "aria-live" "polite"]
+def Web.Playground.Model.view {M : Type} (s : Web.Playground.Model) : Web.Loom.VNode M :=
+  Web.Loom.el "div"
+    [Web.Loom.class "output", Web.Loom.attr "id" "output", Web.Loom.attr "aria-live" "polite"]
     (List.map Web.Playground.Line.view s.lines)
 
 /-- SSR of the pane at `s`, and its patches between two states. The Web.Playground.app exists so
 that the pane can be mounted through the same driver as any other Loom page once the
 playground serves it from its own Wasm instance. -/
-def Web.Playground.app : Loom.App Web.Playground.Model Web.Playground.PlaygroundMsg := Loom.App.mk Web.Playground.Model.empty
+def Web.Playground.app : Web.Loom.App Web.Playground.Model Web.Playground.PlaygroundMsg := Web.Loom.App.mk Web.Playground.Model.empty
   (fun _ s => s)
   Web.Playground.Model.view
 
@@ -540,10 +540,10 @@ inductive Web.Playground.PageMsg where
   | reconnect
 
 /-- An example's `<option>` attributes: its id, and `selected` when it is the current one. -/
-def Web.Playground.Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Loom.Attr :=
+def Web.Playground.Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Web.Loom.Attr :=
   match String.eq current e.id with
-  | .true => [Loom.attr "value" e.id, Loom.attr "selected" "selected"]
-  | .false => [Loom.attr "value" e.id]
+  | .true => [Web.Loom.attr "value" e.id, Web.Loom.attr "selected" "selected"]
+  | .false => [Web.Loom.attr "value" e.id]
 
 /-- A keydown payload is the key, then its modifiers after a newline (`Enter\nc` for
 Ctrl+Enter, `s\ncm` for ⌘+S), and, when the event's target is a text field, the
@@ -592,9 +592,9 @@ def Web.Playground.Page.key (s : Web.Playground.Page) (payload : String) : Web.P
       editPayload := EditorModel.indentJson s.editor.text (Nat.repr sel.1) (Nat.repr sel.2) }
   else s
 
-/-- What the driver asks after a handled `Loom.onPrevent` event: did the runtime consume
+/-- What the driver asks after a handled `Web.Loom.onPrevent` event: did the runtime consume
 the default action? Only the two shortcuts and Tab do, so typing is never swallowed. -/
-def Web.Playground.Page.consume (e : Loom.Event) (_s : Web.Playground.Page) : Bool :=
+def Web.Playground.Page.consume (e : Web.Loom.Event) (_s : Web.Playground.Page) : Bool :=
   match String.eq e.name "keydown" with
   | .false => .false
   | .true =>
@@ -604,29 +604,29 @@ def Web.Playground.Page.consume (e : Loom.Event) (_s : Web.Playground.Page) : Bo
 
 /-- The menu's "Custom program" option: selected when the text is no example exactly
 (`preset` is `""`), and not loadable. -/
-def Web.Playground.Page.customOption (current : String) : Loom.VNode Web.Playground.PageMsg :=
+def Web.Playground.Page.customOption (current : String) : Web.Loom.VNode Web.Playground.PageMsg :=
   let attrs := match String.isEmpty current with
-    | .true => [Loom.attr "value" "", Loom.attr "selected" "selected", Loom.attr "disabled" "disabled"]
-    | .false => [Loom.attr "value" "", Loom.attr "disabled" "disabled"];
-  Loom.el "option" attrs [Loom.text "Custom program"]
+    | .true => [Web.Loom.attr "value" "", Web.Loom.attr "selected" "selected", Web.Loom.attr "disabled" "disabled"]
+    | .false => [Web.Loom.attr "value" "", Web.Loom.attr "disabled" "disabled"];
+  Web.Loom.el "option" attrs [Web.Loom.text "Custom program"]
 
 /-- One toolbar button, with its id (the static page's) and its message. -/
-def Web.Playground.Page.button (id label : String) (msg : Web.Playground.PageMsg) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.on "click" msg
-    (Loom.el "button" [Loom.id id, Loom.class "small", Loom.attr "type" "button"]
-      [Loom.text label])
+def Web.Playground.Page.button (id label : String) (msg : Web.Playground.PageMsg) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.on "click" msg
+    (Web.Loom.el "button" [Web.Loom.id id, Web.Loom.class "small", Web.Loom.attr "type" "button"]
+      [Web.Loom.text label])
 
 /-- The toolbar: the examples menu (`change` carries the chosen id), then Share, Save,
 Reset and Clear. Every control is the runtime's; the page services the requests. -/
-def Web.Playground.Page.toolbar (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "div" [Loom.class "toolbar", Loom.attr "role" "group",
-      Loom.attr "aria-label" "Program actions"]
-    [ Loom.el "label" [Loom.class "select-label", Loom.attr "for" "preset"]
-        [Loom.text "Example"]
-    , Loom.on "change" Web.Playground.PageMsg.preset
-        (Loom.el "select" [Loom.id "preset", Loom.attr "aria-label" "Load an example"]
+def Web.Playground.Page.toolbar (s : Web.Playground.Page) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "div" [Web.Loom.class "toolbar", Web.Loom.attr "role" "group",
+      Web.Loom.attr "aria-label" "Program actions"]
+    [ Web.Loom.el "label" [Web.Loom.class "select-label", Web.Loom.attr "for" "preset"]
+        [Web.Loom.text "Example"]
+    , Web.Loom.on "change" Web.Playground.PageMsg.preset
+        (Web.Loom.el "select" [Web.Loom.id "preset", Web.Loom.attr "aria-label" "Load an example"]
           (List.cons (Web.Playground.Page.customOption s.preset)
-            (List.map (fun e => Loom.el "option" (Web.Playground.Page.exampleAttrs s.preset e) [Loom.text e.title])
+            (List.map (fun e => Web.Loom.el "option" (Web.Playground.Page.exampleAttrs s.preset e) [Web.Loom.text e.title])
               Web.Examples.examples)))
     , Web.Playground.Page.button "share" "Share" Web.Playground.PageMsg.share
     , Web.Playground.Page.button "save" "Save" Web.Playground.PageMsg.save
@@ -634,72 +634,72 @@ def Web.Playground.Page.toolbar (s : Web.Playground.Page) : Loom.VNode Web.Playg
     , Web.Playground.Page.button "clear" "Clear" Web.Playground.PageMsg.clear
     ]
 
-def Web.Playground.Page.header (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "header" List.nil
-    [ Loom.el "div" [Loom.class "brand"]
-        [ Loom.el "a" [Loom.class "home", Loom.attr "href" "../"] [Loom.text "← Wiz"]
-        , Loom.el "strong" List.nil [Loom.text "Playground"]
-        , Loom.el "span" [Loom.class "dim"]
-            [Loom.text "the self-hosted checker, compiled to WebAssembly — goals from an optional language server"]
-        , Loom.el "nav" [Loom.class "pagenav", Loom.attr "aria-label" "Site"]
-            [Loom.el "a" [Loom.attr "href" "../docs/"] [Loom.text "Docs"]]
+def Web.Playground.Page.header (s : Web.Playground.Page) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "header" List.nil
+    [ Web.Loom.el "div" [Web.Loom.class "brand"]
+        [ Web.Loom.el "a" [Web.Loom.class "home", Web.Loom.attr "href" "../"] [Web.Loom.text "← Wiz"]
+        , Web.Loom.el "strong" List.nil [Web.Loom.text "Playground"]
+        , Web.Loom.el "span" [Web.Loom.class "dim"]
+            [Web.Loom.text "the self-hosted checker, compiled to WebAssembly — goals from an optional language server"]
+        , Web.Loom.el "nav" [Web.Loom.class "pagenav", Web.Loom.attr "aria-label" "Site"]
+            [Web.Loom.el "a" [Web.Loom.attr "href" "../docs/"] [Web.Loom.text "Docs"]]
         ]
     , Web.Playground.Page.toolbar s
-    , Loom.el "div" [Loom.class "meta"]
-        [ Loom.el "span" [Loom.id "status", Loom.class (String.append "status " s.output.statusKind),
-            Loom.attr "role" "status"] [Loom.text s.output.status]
-        , Loom.el "span" [Loom.id "note"] [Loom.text s.note] ]
+    , Web.Loom.el "div" [Web.Loom.class "meta"]
+        [ Web.Loom.el "span" [Web.Loom.id "status", Web.Loom.class (String.append "status " s.output.statusKind),
+            Web.Loom.attr "role" "status"] [Web.Loom.text s.output.status]
+        , Web.Loom.el "span" [Web.Loom.id "note"] [Web.Loom.text s.note] ]
     ]
 
 /-- The goals pane's heading and hint (the text is the pane's, unchanged). -/
-def Web.Playground.Page.goalsHead : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "div" [Loom.class "pane-head"]
-    [ Loom.el "span" List.nil [Loom.text "Goals"]
-    , Loom.el "span" [Loom.class "hint"]
-        [Loom.text "from ", Loom.el "code" List.nil [Loom.text "?lsp=ws://host:port"]] ]
+def Web.Playground.Page.goalsHead : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "div" [Web.Loom.class "pane-head"]
+    [ Web.Loom.el "span" List.nil [Web.Loom.text "Goals"]
+    , Web.Loom.el "span" [Web.Loom.class "hint"]
+        [Web.Loom.text "from ", Web.Loom.el "code" List.nil [Web.Loom.text "?lsp=ws://host:port"]] ]
 
 /-- The widget pane's heading. The cards are the host's (`web/widgets.js`, mounted by
 `web/playground.js`): the panel never inserts a payload's markup. -/
-def Web.Playground.Page.widgetHead : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "div" [Loom.class "pane-head"]
-    [ Loom.el "span" List.nil [Loom.text "Widgets"]
-    , Loom.el "span" [Loom.class "hint"]
-        [Loom.text "from ", Loom.el "code" List.nil [Loom.text "#plot"]] ]
+def Web.Playground.Page.widgetHead : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "div" [Web.Loom.class "pane-head"]
+    [ Web.Loom.el "span" List.nil [Web.Loom.text "Widgets"]
+    , Web.Loom.el "span" [Web.Loom.class "hint"]
+        [Web.Loom.text "from ", Web.Loom.el "code" List.nil [Web.Loom.text "#plot"]] ]
 
-def Web.Playground.Page.outputHead : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "div" [Loom.class "pane-head"]
-    [ Loom.el "span" List.nil [Loom.text "Output"]
-    , Loom.el "span" [Loom.class "hint"]
-        [Loom.text "one line per command; ", Loom.el "code" List.nil [Loom.text "#eval"],
-         Loom.text " is the kernel's normal form"] ]
+def Web.Playground.Page.outputHead : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "div" [Web.Loom.class "pane-head"]
+    [ Web.Loom.el "span" List.nil [Web.Loom.text "Output"]
+    , Web.Loom.el "span" [Web.Loom.class "hint"]
+        [Web.Loom.text "one line per command; ", Web.Loom.el "code" List.nil [Web.Loom.text "#eval"],
+         Web.Loom.text " is the kernel's normal form"] ]
 
-def Web.Playground.Page.main (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.onPrevent "keydown" Web.Playground.PageMsg.key
-    (Loom.el "main" List.nil
-      [ Loom.mapMsg Web.Playground.PageMsg.editor (Web.Editor.WebEditor.view s.editor)
-      , Loom.el "section" [Loom.class "pane side"]
+def Web.Playground.Page.main (s : Web.Playground.Page) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.onPrevent "keydown" Web.Playground.PageMsg.key
+    (Web.Loom.el "main" List.nil
+      [ Web.Loom.mapMsg Web.Playground.PageMsg.editor (Web.Editor.WebEditor.view s.editor)
+      , Web.Loom.el "section" [Web.Loom.class "pane side"]
           [ Web.Playground.Page.goalsHead
           , Web.Goals.panel Web.Playground.PageMsg.tag Web.Playground.PageMsg.span Web.Playground.PageMsg.reconnect Web.Playground.PageMsg.goalsKey s.panel
           , Web.Playground.Page.widgetHead
-          , Loom.el "div" [Loom.id "widget-list", Loom.class "widget-list",
-              Loom.attr "aria-label" "Widgets"] []
+          , Web.Loom.el "div" [Web.Loom.id "widget-list", Web.Loom.class "widget-list",
+              Web.Loom.attr "aria-label" "Widgets"] []
           , Web.Playground.Page.outputHead
           , Web.Playground.Model.view s.output
           ]
       ])
 
-def Web.Playground.Page.footer (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.el "footer" List.nil
-    [ Loom.el "span" [Loom.id "engine", Loom.class "dim"] [Loom.text s.engine]
-    , Loom.el "span" [Loom.class "dim"]
-        [Loom.text "A definition prints its signature, ",
-         Loom.el "code" List.nil [Loom.text "#check"],
-         Loom.text " a type, ", Loom.el "code" List.nil [Loom.text "#eval"],
-         Loom.text " a value (shown raw if it is not a Nat, Bool or list)."] ]
+def Web.Playground.Page.footer (s : Web.Playground.Page) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.el "footer" List.nil
+    [ Web.Loom.el "span" [Web.Loom.id "engine", Web.Loom.class "dim"] [Web.Loom.text s.engine]
+    , Web.Loom.el "span" [Web.Loom.class "dim"]
+        [Web.Loom.text "A definition prints its signature, ",
+         Web.Loom.el "code" List.nil [Web.Loom.text "#check"],
+         Web.Loom.text " a type, ", Web.Loom.el "code" List.nil [Web.Loom.text "#eval"],
+         Web.Loom.text " a value (shown raw if it is not a Nat, Bool or list)."] ]
 
 /-- The whole page: one Web.Playground.app, three top-level siblings (a body's children). -/
-def Web.Playground.Page.view (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
-  Loom.seq [Web.Playground.Page.header s, Web.Playground.Page.main s, Web.Playground.Page.footer s]
+def Web.Playground.Page.view (s : Web.Playground.Page) : Web.Loom.VNode Web.Playground.PageMsg :=
+  Web.Loom.seq [Web.Playground.Page.header s, Web.Playground.Page.main s, Web.Playground.Page.footer s]
 
 /-- The page's update: the editor's messages go to the editor (an input also asks for a
 draft/URL sync, a Run request asks the page to run), a preset load replaces the text,
@@ -724,7 +724,7 @@ def Web.Playground.Page.update (m : Web.Playground.PageMsg) (payload : String) (
   | .span span => Web.Playground.Page.setPanel s (Web.Goals.update (.span span) "" s.panel)
   | .reconnect => Web.Playground.Page.setPanel s (Web.Goals.update .reconnect "" s.panel)
 
-/-- The playground page as a `Loom.LiveApp`: the textarea's `input` carries the text, the
+/-- The playground page as a `Web.Loom.LiveApp`: the textarea's `input` carries the text, the
 examples menu's `change` carries the chosen id. -/
-def Web.Playground.pageApp : Loom.LiveApp Web.Playground.Page Web.Playground.PageMsg :=
-  Loom.LiveApp.mk Web.Playground.Page.initial Web.Playground.Page.update Web.Playground.Page.view
+def Web.Playground.pageApp : Web.Loom.LiveApp Web.Playground.Page Web.Playground.PageMsg :=
+  Web.Loom.LiveApp.mk Web.Playground.Page.initial Web.Playground.Page.update Web.Playground.Page.view

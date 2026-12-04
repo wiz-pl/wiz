@@ -28,7 +28,7 @@ The shapes agreed only by inspection. Here they are decoded once:
   spans to one rendered line, so the hover card, the docs panel and a future reader all
   assemble spans through one function.
 
-The model is data only: no `Loom.raw`, no parser and no language in the runtime. Offsets
+The model is data only: no `Web.Loom.raw`, no parser and no language in the runtime. Offsets
 are UTF-16, the browser's unit; the docs highlighter converts once at its edge.
 -/
 
@@ -87,11 +87,11 @@ def Web.InfoTree.spanText (range : Json) : String :=
           (String.append ":" (Nat.toString (Web.InfoTree.natAt stop ["character"])))))))
 
 /-- `data-span` for a range, or `[]` when there is no span. -/
-def Web.InfoTree.spanAttrs (range : Json) : List Loom.Attr :=
+def Web.InfoTree.spanAttrs (range : Json) : List Web.Loom.Attr :=
   let s := Web.InfoTree.spanText range;
   match String.isEmpty s with
   | .true => []
-  | .false => [Loom.attr "data-span" s]
+  | .false => [Web.Loom.attr "data-span" s]
 
 /-- A tag's class suffix: its kind, or `other` when the server omits one. -/
 def Web.InfoTree.tagKind (kind : String) : String :=
@@ -218,7 +218,7 @@ index into the pane's message (a click selects it). A text leaf goes through
 `Web.Highlight.text`, the same escaped-text path the hover card and the source pane use;
 the tag classes stay the infoview protocol's (`tt k-KIND`), not the docs' `hl-*` set. -/
 partial def Web.InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
-    (n : Web.InfoTree.Node) : Loom.VNode M × Nat :=
+    (n : Web.InfoTree.Node) : Web.Loom.VNode M × Nat :=
   match n with
   | .text s => (Web.Highlight.text s, next)
   | .append kids => Web.InfoTree.appendAll sel next mkMsg kids []
@@ -228,25 +228,25 @@ partial def Web.InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
     let selCls := match Nat.beq sel (idx + 1) with
       | .true => " sel"
       | .false => "";
-    let attrs : List Loom.Attr :=
-      List.append [Loom.class (String.append "tt k-" (String.append info.kind selCls))]
+    let attrs : List Web.Loom.Attr :=
+      List.append [Web.Loom.class (String.append "tt k-" (String.append info.kind selCls))]
         (List.append (match String.isEmpty info.ref with
             | .true => []
-            | .false => [Loom.attr "data-ref" info.ref])
-          (List.append [Loom.attr "data-idx" (Nat.toString idx)]
+            | .false => [Web.Loom.attr "data-ref" info.ref])
+          (List.append [Web.Loom.attr "data-idx" (Nat.toString idx)]
             (List.append (match String.isEmpty info.name with
                 | .true => []
-                | .false => [Loom.attr "title" info.name])
+                | .false => [Web.Loom.attr "title" info.name])
               (match String.isEmpty info.span with
                 | .true => []
-                | .false => [Loom.attr "data-span" info.span]))));
-    (Loom.on "click" (mkMsg idx) (Loom.el "span" attrs [bodyNext.1]), bodyNext.2)
+                | .false => [Web.Loom.attr "data-span" info.span]))));
+    (Web.Loom.on "click" (mkMsg idx) (Web.Loom.el "span" attrs [bodyNext.1]), bodyNext.2)
 
 /-- The siblings of a tagged text, in order. -/
 partial def Web.InfoTree.appendAll {M : Type} (sel next : Nat) (mkMsg : Nat → M)
-    (kids : Web.InfoTree.Kids) (acc : List (Loom.VNode M)) : Loom.VNode M × Nat :=
+    (kids : Web.InfoTree.Kids) (acc : List (Web.Loom.VNode M)) : Web.Loom.VNode M × Nat :=
   match kids with
-  | .nil => (Loom.seq acc, next)
+  | .nil => (Web.Loom.seq acc, next)
   | .cons x rest =>
     let r := Web.InfoTree.view sel next mkMsg x;
     Web.InfoTree.appendAll sel r.2 mkMsg rest (List.append acc [r.1])
@@ -257,9 +257,9 @@ end
 mutual
 /-- One tagged node of the term tree (a `<li>` with its children). -/
 partial def Web.InfoTree.treeView {M : Type} (mkMsg : Nat → M) (n : Web.InfoTree.Node)
-    (next fuel : Nat) : Loom.VNode M × Nat :=
+    (next fuel : Nat) : Web.Loom.VNode M × Nat :=
   match Nat.beq fuel 0 with
-  | .true => (Loom.text "", next)
+  | .true => (Web.Loom.text "", next)
   | .false => match n with
     | .tag info body =>
       let idx := next;
@@ -273,17 +273,17 @@ partial def Web.InfoTree.treeView {M : Type} (mkMsg : Nat → M) (n : Web.InfoTr
       let kids := Web.InfoTree.treeChildren mkMsg body (next + 1) (fuel - 1);
       let nested := match kids.1 with
         | .nil => []
-        | _ => [Loom.el "ul" [] kids.1];
-      (Loom.el "li" []
-        (List.append [Loom.on "click" (mkMsg idx)
-          (Loom.el "span" [Loom.class (String.append "tt k-" info.kind),
-            Loom.attr "data-idx" (Nat.toString idx), Loom.attr "title" label]
-            [Loom.text shown])] nested), kids.2)
-    | _ => (Loom.text "", next)
+        | _ => [Web.Loom.el "ul" [] kids.1];
+      (Web.Loom.el "li" []
+        (List.append [Web.Loom.on "click" (mkMsg idx)
+          (Web.Loom.el "span" [Web.Loom.class (String.append "tt k-" info.kind),
+            Web.Loom.attr "data-idx" (Nat.toString idx), Web.Loom.attr "title" label]
+            [Web.Loom.text shown])] nested), kids.2)
+    | _ => (Web.Loom.text "", next)
 
 /-- A tree node's children; `append` nodes are flattened into the list. -/
 partial def Web.InfoTree.treeChildren {M : Type} (mkMsg : Nat → M) (n : Web.InfoTree.Node)
-    (next fuel : Nat) : List (Loom.VNode M) × Nat :=
+    (next fuel : Nat) : List (Web.Loom.VNode M) × Nat :=
   match n with
   | .tag _ _ => let r := Web.InfoTree.treeView mkMsg n next fuel; ([r.1], r.2)
   | .append kids => Web.InfoTree.treeChildrenAll mkMsg kids next fuel []
@@ -291,7 +291,7 @@ partial def Web.InfoTree.treeChildren {M : Type} (mkMsg : Nat → M) (n : Web.In
 
 /-- `Web.InfoTree.treeChildren` for each element. -/
 partial def Web.InfoTree.treeChildrenAll {M : Type} (mkMsg : Nat → M) (kids : Web.InfoTree.Kids)
-    (next fuel : Nat) (acc : List (Loom.VNode M)) : List (Loom.VNode M) × Nat :=
+    (next fuel : Nat) (acc : List (Web.Loom.VNode M)) : List (Web.Loom.VNode M) × Nat :=
   match kids with
   | .nil => (acc, next)
   | .cons x rest =>
@@ -300,14 +300,14 @@ partial def Web.InfoTree.treeChildrenAll {M : Type} (mkMsg : Nat → M) (kids : 
 end
 
 /-- The optional tagged term tree under a goal result, as a `<details>` block. -/
-def Web.InfoTree.treeSection {M : Type} (mkMsg : Nat → M) (j : Json) (head : Loom.VNode M) :
-    Loom.VNode M :=
+def Web.InfoTree.treeSection {M : Type} (mkMsg : Nat → M) (j : Json) (head : Web.Loom.VNode M) :
+    Web.Loom.VNode M :=
   match Json.get j "tag" with
   | .some _ =>
     let t := Web.InfoTree.treeView mkMsg (Web.InfoTree.ofJson j) 1 200;
-    Loom.el "details" [Loom.class "tree-wrap"]
-      [Loom.el "summary" [] [Loom.text "term tree"], Loom.el "ul" [Loom.class "tree"] [t.1]]
-  | _ => Loom.text ""
+    Web.Loom.el "details" [Web.Loom.class "tree-wrap"]
+      [Web.Loom.el "summary" [] [Web.Loom.text "term tree"], Web.Loom.el "ul" [Web.Loom.class "tree"] [t.1]]
+  | _ => Web.Loom.text ""
 
 -- ## `wiz.highlight/1` (span blocks)
 

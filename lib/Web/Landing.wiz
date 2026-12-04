@@ -4,7 +4,7 @@ import Web.Loom
 # Web.Landing
 
 The landing page's one interactive component: a quantity explorer. It is a
-`Loom.LiveApp`: the state is which quantity is under discussion (0, 1 or ω), the
+`Web.Loom.LiveApp`: the state is which quantity is under discussion (0, 1 or ω), the
 `change` event of a `<select>` chooses it, and the view renders all three panels every
 time. CSS selects the visible panel from the root's class, so a state change is **one**
 `setAttr "class"` on that root — no text patches, no node insertion, and the seeded
@@ -45,28 +45,28 @@ def Web.Landing.rootClass (q : Nat) : String :=
 
 /-- One quantity panel. All three are rendered; `data-for` names the quantity so the
 stylesheet can show the selected one. -/
-def Web.Landing.panel (for_ title code note : String) : Loom.VNode Web.Landing.Msg :=
-  Loom.el "section" [Loom.class "q-panel", Loom.attr "data-for" for_]
-    [ Loom.el "h3" List.nil [Loom.text title]
-    , Loom.el "pre" [Loom.attr "tabindex" "0"]
-        [Loom.el "code" [Loom.class "language-wiz"] [Loom.text code]]
-    , Loom.el "p" List.nil [Loom.text note]
+def Web.Landing.panel (for_ title code note : String) : Web.Loom.VNode Web.Landing.Msg :=
+  Web.Loom.el "section" [Web.Loom.class "q-panel", Web.Loom.attr "data-for" for_]
+    [ Web.Loom.el "h3" List.nil [Web.Loom.text title]
+    , Web.Loom.el "pre" [Web.Loom.attr "tabindex" "0"]
+        [Web.Loom.el "code" [Web.Loom.class "language-wiz"] [Web.Loom.text code]]
+    , Web.Loom.el "p" List.nil [Web.Loom.text note]
     ]
 
 /-- An `<option>` with a value and a label. -/
-def Web.Landing.option (value label : String) : Loom.VNode Web.Landing.Msg :=
-  Loom.el "option" [Loom.attr "value" value] [Loom.text label]
+def Web.Landing.option (value label : String) : Web.Loom.VNode Web.Landing.Msg :=
+  Web.Loom.el "option" [Web.Loom.attr "value" value] [Web.Loom.text label]
 
 /-- The view: the instruction, the select (CSS-hidden until the runtime mounts), and
 the three panels. -/
-def Web.Landing.view (s : Web.Landing.State) : Loom.VNode Web.Landing.Msg :=
-  Loom.el "div" [Loom.class (Web.Landing.rootClass s.q), Loom.id "quantity-widget"]
-    [ Loom.el "p" [Loom.class "q-intro"]
-        [Loom.text "The same shape of definition under each quantity."]
-    , Loom.el "div" [Loom.class "q-control"]
-        [ Loom.el "label" [Loom.attr "for" "q-select"] [Loom.text "Quantity"]
-        , Loom.on "change" Web.Landing.Msg.choose
-            (Loom.el "select" [Loom.id "q-select", Loom.attr "name" "quantity"]
+def Web.Landing.view (s : Web.Landing.State) : Web.Loom.VNode Web.Landing.Msg :=
+  Web.Loom.el "div" [Web.Loom.class (Web.Landing.rootClass s.q), Web.Loom.id "quantity-widget"]
+    [ Web.Loom.el "p" [Web.Loom.class "q-intro"]
+        [Web.Loom.text "The same shape of definition under each quantity."]
+    , Web.Loom.el "div" [Web.Loom.class "q-control"]
+        [ Web.Loom.el "label" [Web.Loom.attr "for" "q-select"] [Web.Loom.text "Quantity"]
+        , Web.Loom.on "change" Web.Landing.Msg.choose
+            (Web.Loom.el "select" [Web.Loom.id "q-select", Web.Loom.attr "name" "quantity"]
               [ Web.Landing.option "0" "0 — erased at run time"
               , Web.Landing.option "1" "1 — used exactly once"
               , Web.Landing.option "w" "ω — unrestricted" ])
@@ -93,5 +93,5 @@ def Web.Landing.update (m : Web.Landing.Msg) (payload : String) (s : Web.Landing
     else s
 
 /-- The app the page mounts. -/
-def Web.Landing.app : Loom.LiveApp Web.Landing.State Web.Landing.Msg :=
-  Loom.LiveApp.mk Web.Landing.initial Web.Landing.update Web.Landing.view
+def Web.Landing.app : Web.Loom.LiveApp Web.Landing.State Web.Landing.Msg :=
+  Web.Loom.LiveApp.mk Web.Landing.initial Web.Landing.update Web.Landing.view

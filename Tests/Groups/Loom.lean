@@ -22,16 +22,16 @@ def loomPrelude : String :=
   "inductive Msg where\n  | inc\n" ++
   "structure Model where\n  count : Nat\n" ++
   "def countL : Lens Model Nat := fun s => (s.count, fun n => Model.mk n)\n" ++
-  "def counterView (s : Model) : Loom.VNode Msg :=\n" ++
-  "  Loom.el \"div\" [Loom.class \"counter\"]\n" ++
-  "    [Loom.el \"p\" List.nil [Loom.text \"count \", Loom.text (Nat.toString s.count)],\n" ++
-  "     Loom.on \"click\" Msg.inc (Loom.el \"button\" List.nil [Loom.text \"+\"])]\n" ++
-  "def app : Loom.App Model Msg := Loom.App.mk (Model.mk 0)\n" ++
-  "  (fun m s => match m with | .inc => Loom.setState countL Nat.succ s) counterView\n" ++
-  "def item (n : Nat) : Loom.VNode Msg :=\n" ++
-  "  Loom.keyed (Nat.toString n) (Loom.el \"li\" List.nil [Loom.text (Nat.toString n)])\n" ++
-  "def list (ns : List Nat) : Loom.VNode Msg :=\n" ++
-  "  Loom.el \"ul\" List.nil (Loom.map item ns)\n"
+  "def counterView (s : Model) : Web.Loom.VNode Msg :=\n" ++
+  "  Web.Loom.el \"div\" [Web.Loom.class \"counter\"]\n" ++
+  "    [Web.Loom.el \"p\" List.nil [Web.Loom.text \"count \", Web.Loom.text (Nat.toString s.count)],\n" ++
+  "     Web.Loom.on \"click\" Msg.inc (Web.Loom.el \"button\" List.nil [Web.Loom.text \"+\"])]\n" ++
+  "def app : Web.Loom.App Model Msg := Web.Loom.App.mk (Model.mk 0)\n" ++
+  "  (fun m s => match m with | .inc => Web.Loom.setState countL Nat.succ s) counterView\n" ++
+  "def item (n : Nat) : Web.Loom.VNode Msg :=\n" ++
+  "  Web.Loom.keyed (Nat.toString n) (Web.Loom.el \"li\" List.nil [Web.Loom.text (Nat.toString n)])\n" ++
+  "def list (ns : List Nat) : Web.Loom.VNode Msg :=\n" ++
+  "  Web.Loom.el \"ul\" List.nil (Web.Loom.map item ns)\n"
 
 /-- Elaborate with every library importable; no errors, and these infos. -/
 def okLoom (input : String) (infos : List String := []) : IO Unit := do
@@ -74,7 +74,7 @@ def goalsPrelude : String :=
   "     Json.field \"termKind\" (Json.mkStr \"interactive\"),\n" ++
   "     Json.field \"items\" (Json.mkArr [item body])])\n" ++
   "def paneHtml (body : String) : String :=\n" ++
-  "  Loom.toHtml (Web.Goals.panel M.tag M.span M.reconnect M.key\n" ++
+  "  Web.Loom.toHtml (Web.Goals.panel M.tag M.span M.reconnect M.key\n" ++
   "    (Web.Goals.effect Web.Goals.initial \"view\" (paneView body) \"\"))\n"
 
 def loomGroup : Group where
@@ -83,47 +83,47 @@ def loomGroup : Group where
   cases := [
     { name := "SSR: a component tree renders deterministic HTML", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Loom.App.html app (Model.mk 2)\n" ++
-          "#term String.eq (Loom.App.html app (Model.mk 2)) (Loom.App.html app (Model.mk 2))")
+          "#term Web.Loom.App.html app (Model.mk 2)\n" ++
+          "#term String.eq (Web.Loom.App.html app (Model.mk 2)) (Web.Loom.App.html app (Model.mk 2))")
           [r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            ".true"] },
     { name := "SSR hash: the normalised tree, not the HTML spelling, is the identity", run := fun _ =>
         okLoom (loomPrelude ++
-          "def hashA : Loom.VNode Msg := Loom.el \"div\" [Loom.attr \"class\" \"x\", Loom.attr \"id\" \"y\"] [Loom.text \"a   b\"]\n" ++
-          "def hashB : Loom.VNode Msg := Loom.el \"div\" [Loom.attr \"id\" \"y\", Loom.attr \"class\" \"x\"] [Loom.text \"a b\"]\n" ++
-          "def hashC : Loom.VNode Msg := Loom.el \"div\" [Loom.attr \"class\" \"x\", Loom.attr \"id\" \"z\"] [Loom.text \"a   b\"]\n" ++
-          "def keyA : Loom.VNode Msg := Loom.keyed \"a\" (Loom.el \"li\" List.nil [Loom.text \"x\"])\n" ++
-          "def keyB : Loom.VNode Msg := Loom.keyed \"b\" (Loom.el \"li\" List.nil [Loom.text \"x\"])\n" ++
-          "#term String.eq (Loom.Rendered.ssrHash (Loom.render hashA)) (Loom.Rendered.ssrHash (Loom.render hashB))\n" ++
-          "#term String.eq (Loom.Rendered.ssrHash (Loom.render hashA)) (Loom.Rendered.ssrHash (Loom.render hashC))\n" ++
-          "#term String.eq (Loom.Rendered.ssrHash (Loom.render keyA)) (Loom.Rendered.ssrHash (Loom.render keyB))\n" ++
-          "#term String.startsWith (Loom.Rendered.ssrHash (Loom.render hashA)) \"t1-\"")
+          "def hashA : Web.Loom.VNode Msg := Web.Loom.el \"div\" [Web.Loom.attr \"class\" \"x\", Web.Loom.attr \"id\" \"y\"] [Web.Loom.text \"a   b\"]\n" ++
+          "def hashB : Web.Loom.VNode Msg := Web.Loom.el \"div\" [Web.Loom.attr \"id\" \"y\", Web.Loom.attr \"class\" \"x\"] [Web.Loom.text \"a b\"]\n" ++
+          "def hashC : Web.Loom.VNode Msg := Web.Loom.el \"div\" [Web.Loom.attr \"class\" \"x\", Web.Loom.attr \"id\" \"z\"] [Web.Loom.text \"a   b\"]\n" ++
+          "def keyA : Web.Loom.VNode Msg := Web.Loom.keyed \"a\" (Web.Loom.el \"li\" List.nil [Web.Loom.text \"x\"])\n" ++
+          "def keyB : Web.Loom.VNode Msg := Web.Loom.keyed \"b\" (Web.Loom.el \"li\" List.nil [Web.Loom.text \"x\"])\n" ++
+          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashB))\n" ++
+          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render hashC))\n" ++
+          "#term String.eq (Web.Loom.Rendered.ssrHash (Web.Loom.render keyA)) (Web.Loom.Rendered.ssrHash (Web.Loom.render keyB))\n" ++
+          "#term String.startsWith (Web.Loom.Rendered.ssrHash (Web.Loom.render hashA)) \"t1-\"")
           [".true", ".false", ".false", ".true"] },
     { name := "state: a dispatch is a lens update, and its patch is one text node", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Loom.App.html app (Loom.App.dispatch app (Model.mk 2) 0)\n" ++
-          "#term Loom.App.patches app (Model.mk 2) (Model.mk 3)")
+          "#term Web.Loom.App.html app (Web.Loom.App.dispatch app (Model.mk 2) 0)\n" ++
+          "#term Web.Loom.App.patches app (Model.mk 2) (Model.mk 3)")
           [r#""<div class=\"counter\"><p>count 3</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 3\"}]""#] },
     { name := "keyed lists: a rotation is two moves, not a re-render", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Loom.patchesJson (Loom.Rendered.diff (Loom.render (list [1, 2, 3])) (Loom.render (list [2, 3, 1])))\n" ++
-          "#term Loom.patchesJson (Loom.Rendered.diff (Loom.render (list [1, 2])) (Loom.render (list [1, 2])))")
+          "#term Web.Loom.patchesJson (Web.Loom.Rendered.diff (Web.Loom.render (list [1, 2, 3])) (Web.Loom.render (list [2, 3, 1])))\n" ++
+          "#term Web.Loom.patchesJson (Web.Loom.Rendered.diff (Web.Loom.render (list [1, 2])) (Web.Loom.render (list [1, 2])))")
           [r#""[{\"op\":\"move\",\"path\":\"0\",\"src\":1,\"dst\":0},{\"op\":\"move\",\"path\":\"0\",\"src\":2,\"dst\":1}]""#,
            r#""[]""#] },
     { name := "events: the handler's event name is checked", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Loom.App.html app (Loom.App.event app (Model.mk 2) \"click\" 0)\n" ++
-          "#term Loom.App.html app (Loom.App.event app (Model.mk 2) \"keydown\" 0)\n" ++
-          "#term Loom.App.html app (Loom.App.dispatch app (Model.mk 2) 9)")
+          "#term Web.Loom.App.html app (Web.Loom.App.event app (Model.mk 2) \"click\" 0)\n" ++
+          "#term Web.Loom.App.html app (Web.Loom.App.event app (Model.mk 2) \"keydown\" 0)\n" ++
+          "#term Web.Loom.App.html app (Web.Loom.App.dispatch app (Model.mk 2) 9)")
           [r#""<div class=\"counter\"><p>count 3</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#] },
     { name := "escaping: text and attributes are escaped; raw is the trust boundary", run := fun _ =>
         okLoom ("import Web.Loom\ninductive Msg where\n  | x\n" ++
-          "#term Loom.toHtml (Loom.text \"<b> & 'x'\" : Loom.VNode Msg)\n" ++
-          "#term Loom.toHtml (Loom.raw \"<b>ok</b>\" : Loom.VNode Msg)\n" ++
-          "#term Loom.toHtml (Loom.el \"p\" [Loom.attr \"title\" \"a\\\"b\"] [Loom.text \"x\"] : Loom.VNode Msg)")
+          "#term Web.Loom.toHtml (Web.Loom.text \"<b> & 'x'\" : Web.Loom.VNode Msg)\n" ++
+          "#term Web.Loom.toHtml (Web.Loom.raw \"<b>ok</b>\" : Web.Loom.VNode Msg)\n" ++
+          "#term Web.Loom.toHtml (Web.Loom.el \"p\" [Web.Loom.attr \"title\" \"a\\\"b\"] [Web.Loom.text \"x\"] : Web.Loom.VNode Msg)")
           [r#""&lt;b&gt; &amp; &#39;x&#39;""#,
            r#""<b>ok</b>""#,
            r#""<p title=\"a&quot;b\">x</p>""#] },
@@ -137,28 +137,28 @@ def loomGroup : Group where
           [".false", ".false", ".false", ".false", ".false"] },
     { name := "events: two events on one element are two attributes", run := fun _ =>
         okLoom ("import Web.Loom\ninductive Msg where\n  | a\n  | b\n" ++
-          "#term Loom.toHtml (Loom.on \"click\" Msg.a (Loom.on \"keydown\" Msg.b (Loom.el \"button\" List.nil [Loom.text \"x\"])) : Loom.VNode Msg)")
+          "#term Web.Loom.toHtml (Web.Loom.on \"click\" Msg.a (Web.Loom.on \"keydown\" Msg.b (Web.Loom.el \"button\" List.nil [Web.Loom.text \"x\"])) : Web.Loom.VNode Msg)")
           [r#""<button data-wiz-on-click=\"0\" data-wiz-on-keydown=\"1\">x</button>""#] },
     { name := "events: onPrevent marks the handler and the runtime decides", run := fun _ =>
         okLoom ("import Web.Loom\ninductive Msg where\n  | a\n  | b\n" ++
-          "#term Loom.toHtml (Loom.onPrevent \"keydown\" Msg.a (Loom.el \"textarea\" List.nil List.nil) : Loom.VNode Msg)\n" ++
-          "#term Loom.toHtml (Loom.onPrevent \"keydown\" Msg.b (Loom.on \"input\" Msg.a (Loom.el \"textarea\" List.nil List.nil)) : Loom.VNode Msg)")
+          "#term Web.Loom.toHtml (Web.Loom.onPrevent \"keydown\" Msg.a (Web.Loom.el \"textarea\" List.nil List.nil) : Web.Loom.VNode Msg)\n" ++
+          "#term Web.Loom.toHtml (Web.Loom.onPrevent \"keydown\" Msg.b (Web.Loom.on \"input\" Msg.a (Web.Loom.el \"textarea\" List.nil List.nil)) : Web.Loom.VNode Msg)")
           [r#""<textarea data-wiz-on-keydown=\"0\" data-wiz-prevent-keydown=\"1\"></textarea>""#,
            r#""<textarea data-wiz-on-keydown=\"0\" data-wiz-prevent-keydown=\"1\" data-wiz-on-input=\"1\"></textarea>""#] },
     { name := "owned state: a quantity-1 cell is updated and ends once", run := fun _ =>
         okLoom ("import Web.Loom\n" ++
-          "#term Loom.Owned.end (Loom.Owned.update (Loom.Owned.new 1) Nat.succ)\n" ++
-          "#term Loom.Owned.end (Loom.Owned.set (Loom.Owned.new 1) 7)")
+          "#term Web.Loom.Owned.end (Web.Loom.Owned.update (Web.Loom.Owned.new 1) Nat.succ)\n" ++
+          "#term Web.Loom.Owned.end (Web.Loom.Owned.set (Web.Loom.Owned.new 1) 7)")
           ["2", "7"] },
     { name := "owned state: using the cell twice is a type error", run := fun _ =>
         failsLoom ("import Web.Loom\n" ++
-          "def bad (1 o : Loom.Owned Nat) : Nat :=\n" ++
-          "  let a := Loom.Owned.read o (fun _ => 1);\n" ++
-          "  let b := Loom.Owned.read o (fun _ => 2);\n" ++
+          "def bad (1 o : Web.Loom.Owned Nat) : Nat :=\n" ++
+          "  let a := Web.Loom.Owned.read o (fun _ => 1);\n" ++
+          "  let b := Web.Loom.Owned.read o (fun _ => 2);\n" ++
           "  a + b\n") "declared with quantity 1 but used ω" },
     { name := "owned state: dropping the cell is a type error", run := fun _ =>
         failsLoom ("import Web.Loom\n" ++
-          "def worse (1 o : Loom.Owned Nat) : Nat := 0\n") "declared with quantity 1 but used 0" },
+          "def worse (1 o : Web.Loom.Owned Nat) : Nat := 0\n") "declared with quantity 1 but used 0" },
     { name := "composition: mapMsg lifts a child's messages and keeps the handler index", run := fun _ =>
         -- A child component with its own `Msg` composes into a page: the wrapper maps
         -- every handler (and only the handlers), so the page's dispatch sees `Page.child`.
@@ -166,14 +166,14 @@ def loomGroup : Group where
           "inductive Child where\n  | tap\n" ++
           "inductive Page where\n  | child (m : Child)\n" ++
           "structure Model where\n  tag : Nat\n" ++
-          "def child : Loom.VNode Child :=\n" ++
-          "  Loom.on \"click\" Child.tap (Loom.el \"button\" List.nil [Loom.text \"x\"])\n" ++
-          "def app : Loom.App Model Page := Loom.App.mk (Model.mk 0)\n" ++
+          "def child : Web.Loom.VNode Child :=\n" ++
+          "  Web.Loom.on \"click\" Child.tap (Web.Loom.el \"button\" List.nil [Web.Loom.text \"x\"])\n" ++
+          "def app : Web.Loom.App Model Page := Web.Loom.App.mk (Model.mk 0)\n" ++
           "  (fun m s => match m with | .child _ => Model.mk 1)\n" ++
-          "  (fun _ => Loom.el \"div\" List.nil [Loom.mapMsg Page.child child])\n" ++
-          "#term Loom.toHtml (Loom.mapMsg Page.child child)\n" ++
-          "#term (Loom.App.dispatch app (Model.mk 0) 0).tag\n" ++
-          "#term (Loom.App.dispatch app (Model.mk 0) 1).tag")
+          "  (fun _ => Web.Loom.el \"div\" List.nil [Web.Loom.mapMsg Page.child child])\n" ++
+          "#term Web.Loom.toHtml (Web.Loom.mapMsg Page.child child)\n" ++
+          "#term (Web.Loom.App.dispatch app (Model.mk 0) 0).tag\n" ++
+          "#term (Web.Loom.App.dispatch app (Model.mk 0) 1).tag")
           [r#""<button data-wiz-on-click=\"0\">x</button>""#, "1", "0"] },
     { name := "state: base64url round-trips text, and refuses non-canonical input", run := fun _ =>
         okLoom (draftPrelude ++
@@ -236,12 +236,12 @@ def loomGroup : Group where
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
     { name := "page: the keyboard policy consumes only its shortcuts", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term Page.consume (Loom.splitEvent \"keydown\\n5\\nEnter\\nc\") ready\n" ++
-          "#term Page.consume (Loom.splitEvent \"keydown\\n5\\nEnter\") ready\n" ++
-          "#term Page.consume (Loom.splitEvent \"keydown\\n5\\ns\\ncm\") ready\n" ++
-          "#term Page.consume (Loom.splitEvent \"click\\n5\\n\") ready\n" ++
-          "#term Page.consume (Loom.splitEvent \"keydown\\n5\\nTab\") ready\n" ++
-          "#term Page.consume (Loom.splitEvent \"keydown\\n5\\nTab\\n@3@7\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\\nc\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\ns\\ncm\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"click\\n5\\n\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\") ready\n" ++
+          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\\n@3@7\") ready\n" ++
           "#term (Page.update PageMsg.key \"Enter\\nc\" ready).loads\n" ++
           "#term (Page.update PageMsg.key \"Enter\" ready).loads\n" ++
           "#term (Page.update PageMsg.key \"s\\nm\" ready).save\n" ++
@@ -375,13 +375,13 @@ def loomGroup : Group where
            ".true", ".true", ".true", ".true", ".true", r#""null""#] },
     { name := "session: a step diffs against the retained tree (one render per effect)", run := fun _ =>
         okLoom (loomPrelude ++
-          "def live : Loom.LiveApp Model Msg := Loom.LiveApp.mk (Model.mk 0)\n" ++
-          "  (fun m _ s => match m with | .inc => Loom.setState countL Nat.succ s) counterView\n" ++
-          "def s0 : Loom.Session Model Msg := Loom.LiveApp.session live\n" ++
-          "def stepped := Loom.LiveApp.stepSession live s0 \"click\\n0\\n\"\n" ++
+          "def live : Web.Loom.LiveApp Model Msg := Web.Loom.LiveApp.mk (Model.mk 0)\n" ++
+          "  (fun m _ s => match m with | .inc => Web.Loom.setState countL Nat.succ s) counterView\n" ++
+          "def s0 : Web.Loom.Session Model Msg := Web.Loom.LiveApp.session live\n" ++
+          "def stepped := Web.Loom.LiveApp.stepSession live s0 \"click\\n0\\n\"\n" ++
           "#term stepped.1.state.count\n" ++
-          "#term Loom.patchesJson stepped.2\n" ++
-          "#term String.eq (Loom.LiveApp.effectSessionJson live stepped.1 (Model.mk 5)).1.rendered.html (Loom.App.html app (Model.mk 5))")
+          "#term Web.Loom.patchesJson stepped.2\n" ++
+          "#term String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Model.mk 5)).1.rendered.html (Web.Loom.App.html app (Model.mk 5))")
           ["1", r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 1\"}]""#, ".true"] },
     { name := "Widget: a slider and a plot render to the prefixed bundle, and an event patches it", run := fun _ =>
         -- Web.Widget's display format is the kernel's contract (`WIZ_WIDGET:` plus the

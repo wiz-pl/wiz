@@ -127,7 +127,7 @@ def Web.Search.hits (s : Web.Search.Model) : List Web.Search.Hit :=
   | .false => List.take 50 (Web.Search.sortHits (Web.Search.ranked q s.rows) [])
 
 /-- One hit as `<a class="hit">`. -/
-def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Loom.VNode M :=
+def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Web.Loom.VNode M :=
   let row := h.row;
   let name := Json.getStr row "n";
   let module := Json.getStr row "m";
@@ -139,30 +139,30 @@ def Web.Search.hitView {M : Type} (q : String) (h : Web.Search.Hit) : Loom.VNode
           | .true => "" | .false => name);
   let r := Web.Search.rank row q;
   let detail := if Nat.beq r 4 then
-      Loom.el "div" [Loom.class "summary"]
-        [Loom.el "span" [Loom.class "where"] [Loom.text "docs"], Loom.text " ",
-         Loom.text (Web.Search.around (Json.getStr row "d") q 150)]
+      Web.Loom.el "div" [Web.Loom.class "summary"]
+        [Web.Loom.el "span" [Web.Loom.class "where"] [Web.Loom.text "docs"], Web.Loom.text " ",
+         Web.Loom.text (Web.Search.around (Json.getStr row "d") q 150)]
     else if Nat.beq r 5 then
-      Loom.el "div" [Loom.class "summary"]
-        [Loom.el "span" [Loom.class "where"] [Loom.text "signature"], Loom.text " ",
-         Loom.text (Web.Search.around (Json.getStr row "s") q 150)]
-    else Loom.el "div" [Loom.class "summary"] [Loom.text (Web.Search.around (Json.getStr row "d") q 150)];
-  Loom.el "a" [Loom.class "hit", Loom.attr "href" href]
-    [Loom.el "span" [Loom.class "kind"] [Loom.text kind], Loom.text " ",
-     Loom.el "code" [] [Loom.text name], Loom.text " ",
-     Loom.el "span" [Loom.class "mod"] [Loom.text module], detail]
+      Web.Loom.el "div" [Web.Loom.class "summary"]
+        [Web.Loom.el "span" [Web.Loom.class "where"] [Web.Loom.text "signature"], Web.Loom.text " ",
+         Web.Loom.text (Web.Search.around (Json.getStr row "s") q 150)]
+    else Web.Loom.el "div" [Web.Loom.class "summary"] [Web.Loom.text (Web.Search.around (Json.getStr row "d") q 150)];
+  Web.Loom.el "a" [Web.Loom.class "hit", Web.Loom.attr "href" href]
+    [Web.Loom.el "span" [Web.Loom.class "kind"] [Web.Loom.text kind], Web.Loom.text " ",
+     Web.Loom.el "code" [] [Web.Loom.text name], Web.Loom.text " ",
+     Web.Loom.el "span" [Web.Loom.class "mod"] [Web.Loom.text module], detail]
 
 /-- The results list (empty when the query is empty). -/
-def Web.Search.view {M : Type} (s : Web.Search.Model) : Loom.VNode M :=
+def Web.Search.view {M : Type} (s : Web.Search.Model) : Web.Loom.VNode M :=
   let q := Web.Search.lower (String.trim s.query);
   match String.isEmpty q with
-  | .true => Loom.text ""
+  | .true => Web.Loom.text ""
   | .false =>
     let hits := Web.Search.hits s;
     match hits with
-    | .nil => Loom.el "div" [Loom.class "nothing"]
-        [Loom.text "No declarations, docs or signatures match."]
-    | .cons _ _ => Loom.seq (List.map (Web.Search.hitView q) hits)
+    | .nil => Web.Loom.el "div" [Web.Loom.class "nothing"]
+        [Web.Loom.text "No declarations, docs or signatures match."]
+    | .cons _ _ => Web.Loom.seq (List.map (Web.Search.hitView q) hits)
 
 /-- The page's effects: the index's rows (once) and the box's text. -/
 def Web.Search.effect (s : Web.Search.Model) (kind a b : String) : Web.Search.Model :=

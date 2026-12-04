@@ -14,7 +14,7 @@ The playground's goals pane, as a Loom view.
 `web/goals.js` used to build the pane's markup as strings and hand it to an element's
 `innerHTML`. It is here now: the server's answers (`wiz/interactiveGoals`,
 `wiz/interactiveTermGoal`, their `plainGoal` fallbacks and diagnostics) become
-`Loom.VNode`s, and a click on a hypothesis, a goal or a tagged subterm is a message. The
+`Web.Loom.VNode`s, and a click on a hypothesis, a goal or a tagged subterm is a message. The
 page still owns the socket and the document; it sends the answers in (`Panel.effect`) and
 does what the pane asks for (`reveal` a source span, describe a `subterm`, `reconnect`).
 
@@ -38,7 +38,7 @@ def Web.Goals.has (s : String) : Bool := Bool.not (String.isEmpty s)
 /-- Tagged text as the infoview view: `Web.InfoTree` owns the tree, its numbering and the
 markup; this name is the pane's public entry point (same signature and bytes). -/
 def Web.Goals.taggedView {M : Type} (sel next : Nat) (mkMsg : Nat → M) (j : Json) :
-    Loom.VNode M × Nat :=
+    Web.Loom.VNode M × Nat :=
   Web.InfoTree.view sel next mkMsg (Web.InfoTree.ofJson j)
 
 /-- The plain text of tagged text. -/
@@ -46,7 +46,7 @@ def Web.Goals.taggedText (j : Json) : String := Web.InfoTree.plainText (Web.Info
 
 /-- The optional term tree under a goal result. -/
 def Web.Goals.treeSection {M : Type} (mkMsg : Nat → M) (tree : Json)
-    (head : Loom.VNode M) : Loom.VNode M :=
+    (head : Web.Loom.VNode M) : Web.Loom.VNode M :=
   Web.InfoTree.treeSection mkMsg tree head
 
 /-- A JSON tagged text's tags, numbered from the walk's next index. -/
@@ -59,7 +59,7 @@ def Web.Goals.tagsOfJson (j : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk
 mutual
 /-- A hypothesis as a `.hyp` with its names, type and value. -/
 partial def Web.Goals.hypView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (fallback : Json) (hyp : Json) (next : Nat) : Loom.VNode M × Nat :=
+    (fallback : Json) (hyp : Json) (next : Nat) : Web.Loom.VNode M × Nat :=
   let names := Web.InfoTree.strings (Json.getList hyp "names");
   let range := match Json.get hyp "range" with
     | .some r => match Json.get r "start" with
@@ -68,34 +68,34 @@ partial def Web.Goals.hypView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
     | .none => fallback;
   let span := Web.InfoTree.spanText range;
   let namesHtml := List.map (fun name =>
-    Loom.el "span" [Loom.class "names", Loom.attr "title" name] [Loom.text name]) names;
+    Web.Loom.el "span" [Web.Loom.class "names", Web.Loom.attr "title" name] [Web.Loom.text name]) names;
   let nameNodes := match namesHtml with
     | .nil => []
-    | .cons n ns => List.foldl (fun acc x => List.append acc [Loom.text " ", x]) [n] ns;
+    | .cons n ns => List.foldl (fun acc x => List.append acc [Web.Loom.text " ", x]) [n] ns;
   let typeNode := match Json.get hyp "type" with
     | .some t => Web.Goals.taggedView 0 next mkMsg t
-    | .none => (Loom.text "", next);
+    | .none => (Web.Loom.text "", next);
   let valNode := match Json.get hyp "val" with
     | .some v => match Json.isNull v with
-      | .true => (Loom.text "", typeNode.2)
+      | .true => (Web.Loom.text "", typeNode.2)
       | .false => match Json.get v "text" with
-        | .some (.str s) => (Loom.text (String.append " := " s), typeNode.2)
+        | .some (.str s) => (Web.Loom.text (String.append " := " s), typeNode.2)
         | _ => match Json.get v "tag" with
           | .some _ => let r := Web.Goals.taggedView 0 typeNode.2 mkMsg v
-            (Loom.seq [Loom.text " := ", r.1], r.2)
-          | .none => (Loom.text "", typeNode.2)
-    | .none => (Loom.text "", typeNode.2);
+            (Web.Loom.seq [Web.Loom.text " := ", r.1], r.2)
+          | .none => (Web.Loom.text "", typeNode.2)
+    | .none => (Web.Loom.text "", typeNode.2);
   let kids := List.append nameNodes
-    (List.append [Loom.text " : "] (List.append [typeNode.1] [valNode.1]));
-  (Loom.on "click" (msgSpan span) (Loom.el "div" (List.append [Loom.class "hyp"] (Web.InfoTree.spanAttrs range)) kids),
+    (List.append [Web.Loom.text " : "] (List.append [typeNode.1] [valNode.1]));
+  (Web.Loom.on "click" (msgSpan span) (Web.Loom.el "div" (List.append [Web.Loom.class "hyp"] (Web.InfoTree.spanAttrs range)) kids),
     valNode.2)
 
 /-- Each hypothesis. -/
 partial def Web.Goals.hypsView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (fallback : Json) (hyps : List Json) (next : Nat) (acc : List (Loom.VNode M)) :
-    Loom.VNode M × Nat :=
+    (fallback : Json) (hyps : List Json) (next : Nat) (acc : List (Web.Loom.VNode M)) :
+    Web.Loom.VNode M × Nat :=
   match hyps with
-  | .nil => (Loom.seq acc, next)
+  | .nil => (Web.Loom.seq acc, next)
   | .cons h rest =>
     let r := Web.Goals.hypView mkMsg msgSpan fallback h next;
     Web.Goals.hypsView mkMsg msgSpan fallback rest r.2 (List.append acc [r.1])
@@ -103,7 +103,7 @@ end
 
 /-- A goal as `.goal`: `case`, hypotheses and the turnstile. -/
 def Web.Goals.goalView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (fallback : Json) (goal : Json) (next : Nat) : Loom.VNode M × Nat :=
+    (fallback : Json) (goal : Json) (next : Nat) : Web.Loom.VNode M × Nat :=
   let range := match Json.get goal "range" with
     | .some r => match Json.get r "start" with
       | .some _ => r
@@ -119,27 +119,27 @@ def Web.Goals.goalView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
     | _ => "⊢ ";
   let typeNode := match Json.get goal "type" with
     | .some t => Web.Goals.taggedView 0 hyps.2 mkMsg t
-    | .none => (Loom.text "", hyps.2);
+    | .none => (Web.Loom.text "", hyps.2);
   let caseNode := match String.isEmpty name with
     | .true => []
-    | .false => [Loom.el "div" [Loom.class "case"]
-        [Loom.text "case ", Loom.el "span" [Loom.class "names"] [Loom.text name]]];
-  let target := Loom.el "div" [Loom.class "target"]
-    [Loom.el "span" [Loom.class "turnstile"] [Loom.text prefix], typeNode.1];
-  (Loom.on "click" (msgSpan span)
-    (Loom.el "div" (List.append [Loom.class "goal"] (Web.InfoTree.spanAttrs range))
-      (List.append caseNode [Loom.el "div" [Loom.class "hyps"] [hyps.1], target])),
+    | .false => [Web.Loom.el "div" [Web.Loom.class "case"]
+        [Web.Loom.text "case ", Web.Loom.el "span" [Web.Loom.class "names"] [Web.Loom.text name]]];
+  let target := Web.Loom.el "div" [Web.Loom.class "target"]
+    [Web.Loom.el "span" [Web.Loom.class "turnstile"] [Web.Loom.text prefix], typeNode.1];
+  (Web.Loom.on "click" (msgSpan span)
+    (Web.Loom.el "div" (List.append [Web.Loom.class "goal"] (Web.InfoTree.spanAttrs range))
+      (List.append caseNode [Web.Loom.el "div" [Web.Loom.class "hyps"] [hyps.1], target])),
     typeNode.2)
 
 /-- The goals' views, in order. -/
 partial def Web.Goals.goalsView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (fallback : Json) (goals : List Json) (next : Nat) : Loom.VNode M × Nat :=
+    (fallback : Json) (goals : List Json) (next : Nat) : Web.Loom.VNode M × Nat :=
   match goals with
-  | .nil => (Loom.text "", next)
+  | .nil => (Web.Loom.text "", next)
   | .cons g gs =>
     let r := Web.Goals.goalView mkMsg msgSpan fallback g next;
     let rest := Web.Goals.goalsView mkMsg msgSpan fallback gs r.2;
-    (Loom.seq [r.1, rest.1], rest.2)
+    (Web.Loom.seq [r.1, rest.1], rest.2)
 
 /-- The plain goal text of a `plainGoal` answer. -/
 def Web.Goals.plainGoals (result : Json) : List String :=
@@ -168,37 +168,37 @@ def Web.Goals.isPlainGoals (result : Json) : Bool :=
     | _ => .false
 
 /-- The messages of a goals result. -/
-def Web.Goals.messagesView {M : Type} (messages : List Json) : Loom.VNode M :=
+def Web.Goals.messagesView {M : Type} (messages : List Json) : Web.Loom.VNode M :=
   match messages with
-  | .nil => Loom.text ""
-  | .cons _ _ => Loom.el "div" [Loom.class "messages"]
-      (List.append [Loom.el "h4" [] [Loom.text "messages"]]
-        (List.map (fun m => Loom.el "pre" [Loom.class "message"] [Loom.text (Web.Goals.taggedText m)]) messages))
+  | .nil => Web.Loom.text ""
+  | .cons _ _ => Web.Loom.el "div" [Web.Loom.class "messages"]
+      (List.append [Web.Loom.el "h4" [] [Web.Loom.text "messages"]]
+        (List.map (fun m => Web.Loom.el "pre" [Web.Loom.class "message"] [Web.Loom.text (Web.Goals.taggedText m)]) messages))
 
 /-- The "nothing at the cursor" line. -/
-def Web.Goals.nothing {M : Type} : Loom.VNode M :=
-  Loom.el "div" [Loom.class "nothing"] [Loom.text "nothing at the cursor"]
+def Web.Goals.nothing {M : Type} : Web.Loom.VNode M :=
+  Web.Loom.el "div" [Web.Loom.class "nothing"] [Web.Loom.text "nothing at the cursor"]
 
 /-- A goals result (`interactive` or `plain`). -/
 def Web.Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (result : Json) (kind : String) (next : Nat) : Loom.VNode M × Nat :=
+    (result : Json) (kind : String) (next : Nat) : Web.Loom.VNode M × Nat :=
   match String.eq kind "plain" with
   | .true => match Web.Goals.isPlainGoals result with
     | .false => (Web.Goals.nothing, next)
     | .true =>
       let gs := Web.Goals.plainGoals result;
       match gs with
-      | .nil => (Loom.el "div" [Loom.class "no-goals"] [Loom.text "no goals"], next)
+      | .nil => (Web.Loom.el "div" [Web.Loom.class "no-goals"] [Web.Loom.text "no goals"], next)
       | .cons _ _ =>
         let range := match Json.get result "range" with
           | .some r => r
           | .none => Json.mkNull;
         let span := Web.InfoTree.spanText range;
-        let block := Loom.seq (List.map (fun g =>
-          Loom.on "click" (msgSpan span)
-            (Loom.el "div" (List.append [Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
-              [Loom.el "pre" [] [Loom.text g]])) gs);
-        (Loom.seq [block, Web.Goals.messagesView (Json.getList result "messages")], next)
+        let block := Web.Loom.seq (List.map (fun g =>
+          Web.Loom.on "click" (msgSpan span)
+            (Web.Loom.el "div" (List.append [Web.Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
+              [Web.Loom.el "pre" [] [Web.Loom.text g]])) gs);
+        (Web.Loom.seq [block, Web.Goals.messagesView (Json.getList result "messages")], next)
   | .false => match Json.get result "goals" with
     | .some (.arr xs) =>
       let gs := Jsons.toList xs;
@@ -207,7 +207,7 @@ def Web.Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
         | .none => Json.mkNull;
       let drawn := Web.Goals.goalsView mkMsg msgSpan range gs next;
       let head := match gs with
-        | .nil => Loom.el "div" [Loom.class "no-goals"] [Loom.text "no goals"]
+        | .nil => Web.Loom.el "div" [Web.Loom.class "no-goals"] [Web.Loom.text "no goals"]
         | .cons _ _ => drawn.1;
       let tree := match Json.get result "tree" with
         | .some t => t
@@ -215,7 +215,7 @@ def Web.Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
           | .some t => t
           | .none => Json.mkNull;
       let treeView := Web.Goals.treeSection mkMsg tree head;
-      (Loom.seq [head, treeView, Web.Goals.messagesView (Json.getList result "messages")], drawn.2)
+      (Web.Loom.seq [head, treeView, Web.Goals.messagesView (Json.getList result "messages")], drawn.2)
     | _ => (Web.Goals.nothing, next)
 
 
@@ -223,7 +223,7 @@ def Web.Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
 
 /-- A `wiz/interactiveTermGoal` result (or a plain term goal). -/
 def Web.Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
-    (result : Json) (kind : String) (next : Nat) : Loom.VNode M × Nat :=
+    (result : Json) (kind : String) (next : Nat) : Web.Loom.VNode M × Nat :=
   match String.eq kind "plain" with
   | .true => match Json.get result "goal" with
     | .some (.str s) =>
@@ -231,9 +231,9 @@ def Web.Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
         | .some r => r
         | .none => Json.mkNull;
       let span := Web.InfoTree.spanText range;
-      (Loom.on "click" (msgSpan span)
-        (Loom.el "div" (List.append [Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
-          [Loom.el "pre" [] [Loom.text s]]), next)
+      (Web.Loom.on "click" (msgSpan span)
+        (Web.Loom.el "div" (List.append [Web.Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
+          [Web.Loom.el "pre" [] [Web.Loom.text s]]), next)
     | _ => (Web.Goals.nothing, next)
   | .false =>
     let goal := match Json.get result "goal" with
@@ -259,7 +259,7 @@ def Web.Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
         | .none => match Json.get goal "type" with
           | .some t => t
           | .none => Json.mkNull;
-      (Loom.seq [drawn.1, Web.Goals.treeSection mkMsg tree drawn.1], drawn.2)
+      (Web.Loom.seq [drawn.1, Web.Goals.treeSection mkMsg tree drawn.1], drawn.2)
 
 -- ## Diagnostics, selection and status
 
@@ -267,30 +267,30 @@ def Web.Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String �
 def Web.Goals.severity (n : Nat) : String := Web.InfoPanel.severity n
 
 /-- The diagnostics list (the shared row renderer, `Web.InfoPanel`). -/
-def Web.Goals.diagnosticsView {M : Type} (diagnostics : List Json) : Loom.VNode M :=
+def Web.Goals.diagnosticsView {M : Type} (diagnostics : List Json) : Web.Loom.VNode M :=
   Web.InfoPanel.diagnostics diagnostics
 
 /-- The selected subterm (`wiz/subtermInfo`) as `.selection`. -/
-def Web.Goals.selectionView {M : Type} (mkMsg : Nat → M) (info : Json) (next : Nat) : Loom.VNode M × Nat :=
+def Web.Goals.selectionView {M : Type} (mkMsg : Nat → M) (info : Json) (next : Nat) : Web.Loom.VNode M × Nat :=
   match info with
-  | .null => (Loom.text "", next)
+  | .null => (Web.Loom.text "", next)
   | _ =>
     let name := match Json.get info "name" with
       | .some (.str s) => s
       | _ => Json.getStr info "text";
     let kind := Json.getStr info "kind";
     let kindNode := match String.isEmpty kind with
-      | .true => Loom.text ""
-      | .false => Loom.el "span" [Loom.class "kind"] [Loom.text kind];
+      | .true => Web.Loom.text ""
+      | .false => Web.Loom.el "span" [Web.Loom.class "kind"] [Web.Loom.text kind];
     let typeNode := match Json.get info "type" with
-      | .some (.str t) => (Loom.text (String.append " : " t), next)
+      | .some (.str t) => (Web.Loom.text (String.append " : " t), next)
       | .some t => match Json.isNull t with
-        | .true => (Loom.text "", next)
+        | .true => (Web.Loom.text "", next)
         | .false => let r := Web.Goals.taggedView 0 next mkMsg t
-          (Loom.seq [Loom.text " : ", r.1], r.2)
-      | .none => (Loom.text "", next);
-    (Loom.el "div" [Loom.class "selection"]
-      [Loom.el "span" [Loom.class "names"] [Loom.text name], Loom.text " ",
+          (Web.Loom.seq [Web.Loom.text " : ", r.1], r.2)
+      | .none => (Web.Loom.text "", next);
+    (Web.Loom.el "div" [Web.Loom.class "selection"]
+      [Web.Loom.el "span" [Web.Loom.class "names"] [Web.Loom.text name], Web.Loom.text " ",
        kindNode, typeNode.1], typeNode.2)
 
 /-- The pane's status as plain text (the standalone page's header). -/
@@ -320,64 +320,64 @@ def Web.Goals.statusText (state endpoint serverName serverVersion infoview : Str
   else "no language server"
 
 /-- The pane's status line. -/
-def Web.Goals.statusView {M : Type} (state endpoint serverName serverVersion infoview : String) : Loom.VNode M :=
-  let dot := Loom.el "span" [Loom.class "dot"] []
+def Web.Goals.statusView {M : Type} (state endpoint serverName serverVersion infoview : String) : Web.Loom.VNode M :=
+  let dot := Web.Loom.el "span" [Web.Loom.class "dot"] []
   match Web.Goals.eq state "open" with
-  | .true => Loom.el "div" [Loom.class "lsp-status ok"]
-      [dot, Loom.text "connected",
+  | .true => Web.Loom.el "div" [Web.Loom.class "lsp-status ok"]
+      [dot, Web.Loom.text "connected",
        (match String.isEmpty endpoint with
-         | .true => Loom.text ""
-         | .false => Loom.text (String.append " to " endpoint)),
+         | .true => Web.Loom.text ""
+         | .false => Web.Loom.text (String.append " to " endpoint)),
        (match String.isEmpty serverName with
-         | .true => Loom.text ""
-         | .false => Loom.text (String.append " · " serverName)),
+         | .true => Web.Loom.text ""
+         | .false => Web.Loom.text (String.append " · " serverName)),
        (match String.isEmpty serverVersion with
-         | .true => Loom.text ""
-         | .false => Loom.text (String.append " " serverVersion)),
+         | .true => Web.Loom.text ""
+         | .false => Web.Loom.text (String.append " " serverVersion)),
        (match String.isEmpty infoview with
-         | .true => Loom.text ""
-         | .false => Loom.text (String.append " · wiz infoview v" infoview))]
+         | .true => Web.Loom.text ""
+         | .false => Web.Loom.text (String.append " · wiz infoview v" infoview))]
   | .false => match Web.Goals.eq state "connecting" with
-    | .true => Loom.el "div" [Loom.class "lsp-status running"] [dot,
-        Loom.text (String.append "connecting to " (match String.isEmpty endpoint with
+    | .true => Web.Loom.el "div" [Web.Loom.class "lsp-status running"] [dot,
+        Web.Loom.text (String.append "connecting to " (match String.isEmpty endpoint with
           | .true => "the language server"
-          | .false => endpoint)), Loom.text "…"]
+          | .false => endpoint)), Web.Loom.text "…"]
     | .false => match Web.Goals.eq state "closed" with
-      | .true => Loom.el "div" [Loom.class "lsp-status bad"] [dot,
-          Loom.text "the language server disconnected",
+      | .true => Web.Loom.el "div" [Web.Loom.class "lsp-status bad"] [dot,
+          Web.Loom.text "the language server disconnected",
           (match String.isEmpty endpoint with
-            | .true => Loom.text ""
-            | .false => Loom.text (String.append " (" (String.append endpoint ")")))]
-      | .false => Loom.el "div" [Loom.class "lsp-status idle"] [dot, Loom.text "no language server"]
+            | .true => Web.Loom.text ""
+            | .false => Web.Loom.text (String.append " (" (String.append endpoint ")")))]
+      | .false => Web.Loom.el "div" [Web.Loom.class "lsp-status idle"] [dot, Web.Loom.text "no language server"]
 
 /-- The hint under the status: how to start a server, and the reconnect button. -/
 def Web.Goals.hintView {M : Type} (mkReconnect : M) (state message endpoint : String) (canReconnect : Bool) :
-    Loom.VNode M :=
+    Web.Loom.VNode M :=
   let reason := match String.isEmpty message with
-    | .true => Loom.text ""
-    | .false => Loom.el "p" [Loom.class "lsp-reason"] [Loom.text message];
+    | .true => Web.Loom.text ""
+    | .false => Web.Loom.el "p" [Web.Loom.class "lsp-reason"] [Web.Loom.text message];
   let retry := match Bool.and canReconnect (Bool.or (Web.Goals.eq state "closed") (Web.Goals.eq state "failed")) with
-    | .true => Loom.el "p" [Loom.class "lsp-actions"]
-        [Loom.on "click" mkReconnect (Loom.el "button" [Loom.attr "type" "button",
-          Loom.attr "data-action" "reconnect"] [Loom.text "reconnect"])]
-    | .false => Loom.text "";
+    | .true => Web.Loom.el "p" [Web.Loom.class "lsp-actions"]
+        [Web.Loom.on "click" mkReconnect (Web.Loom.el "button" [Web.Loom.attr "type" "button",
+          Web.Loom.attr "data-action" "reconnect"] [Web.Loom.text "reconnect"])]
+    | .false => Web.Loom.text "";
   match Web.Goals.eq state "open" with
   | .true => match String.isEmpty message with
-    | .true => Loom.text ""
-    | .false => Loom.seq [reason, retry]
+    | .true => Web.Loom.text ""
+    | .false => Web.Loom.seq [reason, retry]
   | .false => match Web.Goals.eq state "connecting" with
     | .true => reason
     | .false =>
       let start := match Web.Goals.eq state "closed" with
         | .true => "Start it again"
         | .false => "Start it";
-      Loom.seq [reason, Loom.el "p" [Loom.class "lsp-hint"]
-        [Loom.text (String.append "The playground evaluates locally; goals need a language server. "
+      Web.Loom.seq [reason, Web.Loom.el "p" [Web.Loom.class "lsp-hint"]
+        [Web.Loom.text (String.append "The playground evaluates locally; goals need a language server. "
           (String.append start (String.append " with " ""))),
-         Loom.el "code" [] [Loom.text "wiz lsp --ws 8765 --no-stdio"],
-         Loom.text ", and open this page with ",
-         Loom.el "code" [] [Loom.text "?lsp=ws://127.0.0.1:8765&token=T"],
-         Loom.text ", where T is the token it prints."], retry]
+         Web.Loom.el "code" [] [Web.Loom.text "wiz lsp --ws 8765 --no-stdio"],
+         Web.Loom.text ", and open this page with ",
+         Web.Loom.el "code" [] [Web.Loom.text "?lsp=ws://127.0.0.1:8765&token=T"],
+         Web.Loom.text ", where T is the token it prints."], retry]
 
 -- ## The whole pane
 
@@ -517,10 +517,10 @@ def Web.Goals.attrBool (j : Json) (key : String) : Bool := match Json.get j key 
 /-- The pane's view: the status, the hint and, when connected, the goals, expected type,
 selected subterm and diagnostics. Widget items are the host's (`web/widgets.js`). -/
 def Web.Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconnect : M)
-    (s : Web.Goals.Model) : Loom.VNode M :=
+    (s : Web.Goals.Model) : Web.Loom.VNode M :=
   let state := Web.Goals.state s;
   let open := Web.Goals.eq state "open";
-  let head : List (Loom.VNode M) :=
+  let head : List (Web.Loom.VNode M) :=
     [ Web.Goals.statusView state (Web.Goals.endpoint s) (Web.Goals.serverName s) (Web.Goals.serverVersion s) (Web.Goals.infoview s)
     , Web.Goals.hintView mkReconnect state (Web.Goals.message s) (Web.Goals.endpoint s) (Web.Goals.canReconnect s) ];
   let sections : List (Web.InfoPanel.Section M) :=
@@ -533,11 +533,11 @@ def Web.Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkRe
       List.append
         [ Web.InfoPanel.section "Goals"
             (match String.isEmpty (Web.Goals.goalsKind s) with
-              | .true => Loom.el "div" [Loom.class "nothing"] [Loom.text "asking the server…"]
+              | .true => Web.Loom.el "div" [Web.Loom.class "nothing"] [Web.Loom.text "asking the server…"]
               | .false => g.1)
         , Web.InfoPanel.section "Expected type"
             (match String.isEmpty (Web.Goals.termKind s) with
-              | .true => Loom.el "div" [Loom.class "nothing"] [Loom.text "asking the server…"]
+              | .true => Web.Loom.el "div" [Web.Loom.class "nothing"] [Web.Loom.text "asking the server…"]
               | .false => t.1)
         ]
         (List.append
@@ -545,21 +545,21 @@ def Web.Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkRe
             | .true => []
             | .false => [Web.InfoPanel.section "Selected subterm" i.1])
           [ Web.InfoPanel.section "Diagnostics" (Web.Goals.diagnosticsView (Web.Goals.diagnostics s)) ]);
-  Loom.el "div" [Loom.class "lsp-view", Loom.attr "data-state" state]
+  Web.Loom.el "div" [Web.Loom.class "lsp-view", Web.Loom.attr "data-state" state]
     (List.append head [Web.InfoPanel.render sections])
 
 /-- The hover card, from `Web.Hover`'s model. -/
-def Web.Goals.hoverCard {M : Type} (s : Web.Goals.Model) : Loom.VNode M :=
+def Web.Goals.hoverCard {M : Type} (s : Web.Goals.Model) : Web.Loom.VNode M :=
   Web.Hover.card s.hover s.hoverLabel
 
 /-- The pane's public view: the `#goals` container, `#info`, and the hover card. -/
 def Web.Goals.panel {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconnect : M)
-    (mkKey : M) (s : Web.Goals.Model) : Loom.VNode M :=
+    (mkKey : M) (s : Web.Goals.Model) : Web.Loom.VNode M :=
   let card := Web.Goals.hoverCard s;
-  Loom.el "div" [Loom.id "goals", Loom.class "goals", Loom.attr "tabindex" "0",
-      Loom.attr "aria-live" "polite"]
-    [ Loom.onPrevent "keydown" mkKey (Web.Goals.view mkMsg msgSpan mkReconnect s)
-    , Loom.el "div" [Loom.id "info"] (match Json.isNull (Web.Goals.infoJson s) with
+  Web.Loom.el "div" [Web.Loom.id "goals", Web.Loom.class "goals", Web.Loom.attr "tabindex" "0",
+      Web.Loom.attr "aria-live" "polite"]
+    [ Web.Loom.onPrevent "keydown" mkKey (Web.Goals.view mkMsg msgSpan mkReconnect s)
+    , Web.Loom.el "div" [Web.Loom.id "info"] (match Json.isNull (Web.Goals.infoJson s) with
         | .true => []
         | .false => let r := Web.Goals.selectionView mkMsg (Web.Goals.infoJson s) 0; [r.1])
     , card ]
@@ -667,7 +667,7 @@ def Web.Goals.effect (s : Web.Goals.Model) (kind a b : String) : Web.Goals.Model
 
 /-- Whether a handled `onPrevent` keydown consumed its default action (the arrows and
 Escape only). -/
-def Web.Goals.consume (e : Loom.Event) : Bool :=
+def Web.Goals.consume (e : Web.Loom.Event) : Bool :=
   match String.eq e.name "keydown" with
   | .false => .false
   | .true => Bool.or (String.eq e.payload "ArrowLeft")
