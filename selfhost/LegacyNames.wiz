@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "8f0f1ded5fc1ca8c50638ad042a1a83f6afaa4354b3c75f74d33490ec2066ad4"
+def legacySourceDigest : String := "ead579573b2c75a92e41a3e33e1fed8640e330f49c8d5bd95e728fe3f959dfef"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5450,22 +5450,6 @@ def legacyNameKeys : List String := [
   "Scry.QuireMmap#Store.wordByte",
   "Scry.QuireMmap#StoreError",
   "Scry.QuireMmap#StoreError.message",
-  "Scry.QuireRegistry#Registry",
-  "Scry.QuireRegistry#Registry.add",
-  "Scry.QuireRegistry#Registry.empty",
-  "Scry.QuireRegistry#Registry.find",
-  "Scry.QuireRegistry#Registry.insertRef",
-  "Scry.QuireRegistry#Registry.lease",
-  "Scry.QuireRegistry#Registry.live",
-  "Scry.QuireRegistry#Registry.liveGo",
-  "Scry.QuireRegistry#Registry.minGen",
-  "Scry.QuireRegistry#Registry.release",
-  "Scry.QuireRegistry#Registry.remap",
-  "Scry.QuireRegistry#Registry.remapFrom",
-  "Scry.QuireRegistry#Registry.retained",
-  "Scry.QuireRegistry#Registry.roots",
-  "Scry.QuireRegistry#Registry.trim",
-  "Scry.QuireRegistry#RootRef",
   "Scry.QuireStorage#Bytes.zeros",
   "Scry.QuireStorage#Bytes.zerosAux",
   "Scry.QuireStorage#CommitError",

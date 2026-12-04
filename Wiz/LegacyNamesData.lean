@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "8f0f1ded5fc1ca8c50638ad042a1a83f6afaa4354b3c75f74d33490ec2066ad4"
+def sourceDigest : String := "ead579573b2c75a92e41a3e33e1fed8640e330f49c8d5bd95e728fe3f959dfef"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -5449,22 +5449,6 @@ def keys : Array String :=
     "Scry.QuireMmap	Store.wordByte",
     "Scry.QuireMmap	StoreError",
     "Scry.QuireMmap	StoreError.message",
-    "Scry.QuireRegistry	Registry",
-    "Scry.QuireRegistry	Registry.add",
-    "Scry.QuireRegistry	Registry.empty",
-    "Scry.QuireRegistry	Registry.find",
-    "Scry.QuireRegistry	Registry.insertRef",
-    "Scry.QuireRegistry	Registry.lease",
-    "Scry.QuireRegistry	Registry.live",
-    "Scry.QuireRegistry	Registry.liveGo",
-    "Scry.QuireRegistry	Registry.minGen",
-    "Scry.QuireRegistry	Registry.release",
-    "Scry.QuireRegistry	Registry.remap",
-    "Scry.QuireRegistry	Registry.remapFrom",
-    "Scry.QuireRegistry	Registry.retained",
-    "Scry.QuireRegistry	Registry.roots",
-    "Scry.QuireRegistry	Registry.trim",
-    "Scry.QuireRegistry	RootRef",
     "Scry.QuireStorage	Bytes.zeros",
     "Scry.QuireStorage	Bytes.zerosAux",
     "Scry.QuireStorage	CommitError",
@@ -5608,8 +5592,8 @@ def keys : Array String :=
     "Scry.Registry	Scry.registryProblems",
     "Scry.Registry	Scry.registryWarnings",
     "Scry.Registry	Scry.ruleCheckNames",
-    "Scry.Registry	Scry.runAnalyses"] ++
-  #["Scry.Registry	Scry.runAnalysis",
+    "Scry.Registry	Scry.runAnalyses",
+    "Scry.Registry	Scry.runAnalysis",
     "Scry.Registry	Scry.runEnabled",
     "Scry.Registry	Scry.specSelected",
     "Scry.Registry	Scry.unknownChecks",
@@ -5624,8 +5608,8 @@ def keys : Array String :=
     "Scry.Report	Scry.ReportStep",
     "Scry.Report	Scry.ReportWarning",
     "Scry.Report	Scry.htmlEscape",
-    "Scry.Report	Scry.htmlEscapeGo",
-    "Scry.Report	Scry.htmlReplacement",
+    "Scry.Report	Scry.htmlEscapeGo"] ++
+  #["Scry.Report	Scry.htmlReplacement",
     "Scry.Report	Scry.renderReport",
     "Scry.Report	Scry.reportAssignAnchor",
     "Scry.Report	Scry.reportAssignAnchors",
@@ -6008,8 +5992,8 @@ def keys : Array String :=
     "Scry.Sarif	Scry.ruleIndexFrom",
     "Scry.Sarif	Scry.ruleIndexOf",
     "Scry.Sarif	Scry.ruleJson",
-    "Scry.Sarif	Scry.sanListJson"] ++
-  #["Scry.Sarif	Scry.sarif",
+    "Scry.Sarif	Scry.sanListJson",
+    "Scry.Sarif	Scry.sarif",
     "Scry.Sarif	Scry.sarifLog",
     "Scry.Sarif	Scry.sarifLogWithNotes",
     "Scry.Sarif	Scry.sarifResultsWith",
@@ -6024,8 +6008,8 @@ def keys : Array String :=
     "Scry.Schema	Scry.Adj",
     "Scry.Schema	Scry.Count",
     "Scry.Schema	Scry.Edge",
-    "Scry.Schema	Scry.EdgeId",
-    "Scry.Schema	Scry.EdgeId.eq",
+    "Scry.Schema	Scry.EdgeId"] ++
+  #["Scry.Schema	Scry.EdgeId.eq",
     "Scry.Schema	Scry.Facts",
     "Scry.Schema	Scry.Id",
     "Scry.Schema	Scry.IdKind",
@@ -6408,8 +6392,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.Id",
     "Scry.Wil	Wil.Mem",
     "Scry.Wil	Wil.MemBlock",
-    "Scry.Wil	Wil.Op"] ++
-  #["Scry.Wil	Wil.Op.isCmp",
+    "Scry.Wil	Wil.Op",
+    "Scry.Wil	Wil.Op.isCmp",
     "Scry.Wil	Wil.Program",
     "Scry.Wil	Wil.ProgramIndex",
     "Scry.Wil	Wil.ProgramIndex.findAll",
@@ -6424,8 +6408,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.Step",
     "Scry.Wil	Wil.StepResult",
     "Scry.Wil	Wil.Stmt",
-    "Scry.Wil	Wil.StmtId",
-    "Scry.Wil	Wil.SyncOp",
+    "Scry.Wil	Wil.StmtId"] ++
+  #["Scry.Wil	Wil.SyncOp",
     "Scry.Wil	Wil.TStatus",
     "Scry.Wil	Wil.Term",
     "Scry.Wil	Wil.Thread",
@@ -6808,8 +6792,8 @@ def keys : Array String :=
     "Std	Array.empty",
     "Std	Array.getD",
     "Std	Array.push",
-    "Std	Array.set"] ++
-  #["Std	Array.size",
+    "Std	Array.set",
+    "Std	Array.size",
     "Std	Bytes.ofArray",
     "Std	Bytes.ofArrayAux",
     "Std	Bytes.toArray",
@@ -6824,8 +6808,8 @@ def keys : Array String :=
     "Std	Str.joinGo",
     "Std	Str.lt",
     "Std	Str.ofString",
-    "Std	Str.push",
-    "Std	Str.size",
+    "Std	Str.push"] ++
+  #["Std	Str.size",
     "Std	Str.slice",
     "Std	Str.toString",
     "Std	StrMap",
@@ -7208,8 +7192,8 @@ def keys : Array String :=
     "Text	String.splitOn",
     "Text	String.startsWith",
     "Text	String.stripPrefix",
-    "Text	String.stripSuffix"] ++
-  #["Text	String.take",
+    "Text	String.stripSuffix",
+    "Text	String.take",
     "Text	String.trim",
     "Text	String.trimLeft",
     "Text	String.trimRight",
@@ -7224,8 +7208,8 @@ def keys : Array String :=
     "Trace	Mealy.follows",
     "Trace	Mealy.invariant",
     "Trace	Mealy.obs",
-    "Trace	Mealy.outAt",
-    "Trace	Mealy.outAt_succ",
+    "Trace	Mealy.outAt"] ++
+  #["Trace	Mealy.outAt_succ",
     "Trace	Mealy.run",
     "Trace	Mealy.run_take",
     "Trace	Mealy.seq",
