@@ -25,7 +25,7 @@ Stage S5's untrusted fast path and its result checker.
 ```
 import Scry.AiFixpoint
 
-#eval checkCert (AiMach.mk 8) exampleCfg (fixpoint (AiMach.mk 8) exampleCfg)  -- []
+#eval checkCert (Scry.AiCfg.AiMach.mk 8) exampleCfg (fixpoint (Scry.AiCfg.AiMach.mk 8) exampleCfg)  -- []
 ```
 -/
 
@@ -49,29 +49,29 @@ def AState.set (p : Nat) (v : AiEnv) : AState → AState
     | .false => .cons (k, w) (AState.set p v rest)
 
 /-- The initial invariant map: every block bottom. -/
-def AState.bot (cfg : ACfg) : AState :=
+def AState.bot (cfg : Scry.AiCfg.ACfg) : AState :=
   List.map (fun q => (q.1, AiEnv.botOf cfg.vars)) cfg.stmts
 
 /-- The state of a block, defaulting to bottom (all variables `Value.bot`). -/
-def AState.at (cfg : ACfg) (st : AState) (p : Nat) : AiEnv :=
+def AState.at (cfg : Scry.AiCfg.ACfg) (st : AState) (p : Nat) : AiEnv :=
   AState.getD st p (AiEnv.botOf cfg.vars)
 
 -- ## The worklist engine
 
 /-- Queue the outgoing edges of a block. -/
-def ACfg.enqueue (cfg : ACfg) (rest : List AEdge) (p : Nat) : List AEdge :=
-  List.append rest (ACfg.outEdges cfg p)
+def Scry.AiCfg.ACfg.enqueue (cfg : Scry.AiCfg.ACfg) (rest : List Scry.AiCfg.AEdge) (p : Nat) : List Scry.AiCfg.AEdge :=
+  List.append rest (Scry.AiCfg.ACfg.outEdges cfg p)
 
 /-- One worklist iteration. The auxiliary recursion carries `st`, the queue and the set
 of blocks already reached (the widening points). -/
-partial def solveGo (m : AiMach) (cfg : ACfg) (st : AState) (queue : List AEdge)
+partial def solveGo (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) (queue : List Scry.AiCfg.AEdge)
     (seen : List Nat) : AState :=
   match queue with
   | .nil => st
   | .cons e rest =>
       let src := AState.at cfg st e.src
-      let blockOut := AStmt.transfer m src (ACfg.stmt cfg e.src)
-      let new := AEdge.transfer m blockOut e
+      let blockOut := Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)
+      let new := Scry.AiCfg.AEdge.transfer m blockOut e
       let old := AState.at cfg st e.dst
       match AiEnv.le new old with
       | .true => solveGo m cfg st rest seen
@@ -84,21 +84,21 @@ partial def solveGo (m : AiMach) (cfg : ACfg) (st : AState) (queue : List AEdge)
           let seen' : List Nat := match Ai.memNat e.dst seen with
             | .true => seen
             | .false => List.cons e.dst seen
-          solveGo m cfg st' (ACfg.enqueue cfg rest e.dst) seen'
+          solveGo m cfg st' (Scry.AiCfg.ACfg.enqueue cfg rest e.dst) seen'
 
 /-- The least fixed point above a given entry state, starting from the entry block. The
 engine widens at every re-reached block (a simple WTO stand-in; a Bourdoncle order can
 replace it without changing the checker). -/
-def fixpointFrom (m : AiMach) (cfg : ACfg) (entryEnv : AiEnv) : AState :=
+def fixpointFrom (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (entryEnv : AiEnv) : AState :=
   let init := AState.set cfg.entry entryEnv (AState.bot cfg)
-  solveGo m cfg init (ACfg.outEdges cfg cfg.entry) (([cfg.entry]) : List Nat)
+  solveGo m cfg init (Scry.AiCfg.ACfg.outEdges cfg cfg.entry) (([cfg.entry]) : List Nat)
 
 /-- The least fixed point above the all-unknown entry state. -/
-def fixpoint (m : AiMach) (cfg : ACfg) : AState :=
+def fixpoint (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) : AState :=
   fixpointFrom m cfg (AiEnv.topOf cfg.vars)
 
 /-- The join of the transfers of all incoming edges of `q`. -/
-def incomingJoin (m : AiMach) (cfg : ACfg) (st : AState) (q : Nat) : Option AiEnv :=
+def incomingJoin (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) (q : Nat) : Option AiEnv :=
   let ins := List.filter (fun e => Nat.beq e.dst q) cfg.edges
   match ins with
   | .nil => .none
@@ -106,7 +106,7 @@ def incomingJoin (m : AiMach) (cfg : ACfg) (st : AState) (q : Nat) : Option AiEn
       let joined := List.foldl
         (fun acc e =>
           let src := AState.at cfg st e.src
-          let out := AEdge.transfer m (AStmt.transfer m src (ACfg.stmt cfg e.src)) e
+          let out := Scry.AiCfg.AEdge.transfer m (Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)) e
           AiEnv.join acc out)
         (AiEnv.botOf cfg.vars) ins
       .some joined
@@ -114,8 +114,8 @@ def incomingJoin (m : AiMach) (cfg : ACfg) (st : AState) (q : Nat) : Option AiEn
 /-- One narrowing pass: `inv q := inv q ▷ join(incoming transfers)`. It never widens
 and never changes which states are reachable; it only removes noise introduced by
 widening. -/
-def narrowOnce (m : AiMach) (cfg : ACfg) (st : AState) : AState :=
-  List.map (fun (p : Nat × AStmt) =>
+def narrowOnce (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) : AState :=
+  List.map (fun (p : Nat × Scry.AiCfg.AStmt) =>
     let q := p.1
     match incomingJoin m cfg st q with
     | .none => (q, AState.at cfg st q)
@@ -150,16 +150,16 @@ def AiEnv.nullAlarm (at : Nat) (env : AiEnv) (v : Nat) : List Alarm :=
 
 /-- Does an interval already prove "no overflow"? A nonempty range whose upper bound is
 below the modulus does; `bot` is unreachable; `top` is an alarm. -/
-def Interval.within (m : AiMach) : Interval → Bool
+def Interval.within (m : Scry.AiCfg.AiMach) : Interval → Bool
   | .bot => .true
-  | .range _ hi => Nat.lt hi (AiMach.modulus m)
+  | .range _ hi => Nat.lt hi (Scry.AiCfg.AiMach.modulus m)
   | .top => .false
 
 /-- The null and bounds alarms of a memory access, without the index expression's own
 alarms. `bot` is unreachable (silent); `top` is an alarm. -/
-def AExpr.nullRangeAlarms (m : AiMach) (at : Nat) (env : AiEnv) (arr : Nat)
-    (idx : AExpr) (len : Nat) : List Alarm :=
-  let iv := AExpr.eval m env idx
+def Scry.AiCfg.AExpr.nullRangeAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) (arr : Nat)
+    (idx : Scry.AiCfg.AExpr) (len : Nat) : List Alarm :=
+  let iv := Scry.AiCfg.AExpr.eval m env idx
   let av := AiEnv.getD env arr Value.top
   let nullAlarm : List Alarm := match Null.mayBeNull av.nul with
     | .true => List.cons (Alarm.nullDeref at) Alarm.none
@@ -176,65 +176,65 @@ def AExpr.nullRangeAlarms (m : AiMach) (at : Nat) (env : AiEnv) (arr : Nat)
 /-- Alarm of an expression. An arithmetic operation alarms when its abstract result is
 `top` (the range may leave the machine word); a load alarms on a possibly-null array or
 a possibly-out-of-bounds index; a load of a `bot` index is unreachable and silent. -/
-def AExpr.alarms (m : AiMach) (at : Nat) (env : AiEnv) : AExpr → List Alarm
+def Scry.AiCfg.AExpr.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.AExpr → List Alarm
   | .var _ => Alarm.none
   | .lit _ => Alarm.none
   | .null => Alarm.none
   | .add a b =>
-      let av := AExpr.eval m env a
-      let bv := AExpr.eval m env b
-      let r := Interval.add m av.itv bv.itv
-      List.append (AExpr.alarms m at env a)
-        (List.append (AExpr.alarms m at env b)
+      let av := Scry.AiCfg.AExpr.eval m env a
+      let bv := Scry.AiCfg.AExpr.eval m env b
+      let r := Scry.AiCfg.Interval.add m av.itv bv.itv
+      List.append (Scry.AiCfg.AExpr.alarms m at env a)
+        (List.append (Scry.AiCfg.AExpr.alarms m at env b)
           (match Interval.within m r with
            | .true => Alarm.none
            | .false => List.cons (Alarm.overflow at "add") Alarm.none))
   | .sub a b =>
-      let av := AExpr.eval m env a
-      let bv := AExpr.eval m env b
-      let r := Interval.sub m av.itv bv.itv
-      List.append (AExpr.alarms m at env a)
-        (List.append (AExpr.alarms m at env b)
+      let av := Scry.AiCfg.AExpr.eval m env a
+      let bv := Scry.AiCfg.AExpr.eval m env b
+      let r := Scry.AiCfg.Interval.sub m av.itv bv.itv
+      List.append (Scry.AiCfg.AExpr.alarms m at env a)
+        (List.append (Scry.AiCfg.AExpr.alarms m at env b)
           (match Interval.within m r with
            | .true => Alarm.none
            | .false => List.cons (Alarm.overflow at "sub") Alarm.none))
   | .mul a b =>
-      let av := AExpr.eval m env a
-      let bv := AExpr.eval m env b
-      let r := Interval.mul m av.itv bv.itv
-      List.append (AExpr.alarms m at env a)
-        (List.append (AExpr.alarms m at env b)
+      let av := Scry.AiCfg.AExpr.eval m env a
+      let bv := Scry.AiCfg.AExpr.eval m env b
+      let r := Scry.AiCfg.Interval.mul m av.itv bv.itv
+      List.append (Scry.AiCfg.AExpr.alarms m at env a)
+        (List.append (Scry.AiCfg.AExpr.alarms m at env b)
           (match Interval.within m r with
            | .true => Alarm.none
            | .false => List.cons (Alarm.overflow at "mul") Alarm.none))
-  | .alloc e => AExpr.alarms m at env e
+  | .alloc e => Scry.AiCfg.AExpr.alarms m at env e
   | .load arr idx len =>
-      List.append (AExpr.alarms m at env idx) (AExpr.nullRangeAlarms m at env arr idx len)
+      List.append (Scry.AiCfg.AExpr.alarms m at env idx) (Scry.AiCfg.AExpr.nullRangeAlarms m at env arr idx len)
 
 /-- The alarms of a memory access, including the index expression's own alarms. -/
-def AExpr.memAlarms (m : AiMach) (at : Nat) (env : AiEnv) (arr : Nat) (idx : AExpr)
+def Scry.AiCfg.AExpr.memAlarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) (arr : Nat) (idx : Scry.AiCfg.AExpr)
     (len : Nat) : List Alarm :=
-  List.append (AExpr.alarms m at env idx) (AExpr.nullRangeAlarms m at env arr idx len)
+  List.append (Scry.AiCfg.AExpr.alarms m at env idx) (Scry.AiCfg.AExpr.nullRangeAlarms m at env arr idx len)
 
 /-- Alarm of a guard's expression. -/
-def ACond.alarms (m : AiMach) (at : Nat) (env : AiEnv) : ACond → List Alarm
-  | .lt _ e => AExpr.alarms m at env e
-  | .le _ e => AExpr.alarms m at env e
-  | .gt _ e => AExpr.alarms m at env e
-  | .ge _ e => AExpr.alarms m at env e
-  | .eq _ e => AExpr.alarms m at env e
-  | .ne _ e => AExpr.alarms m at env e
+def Scry.AiCfg.ACond.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.ACond → List Alarm
+  | .lt _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .le _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .gt _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .ge _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .eq _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .ne _ e => Scry.AiCfg.AExpr.alarms m at env e
   | .isNull _ => Alarm.none
   | .notNull _ => Alarm.none
 
 /-- Alarm of a statement in an invariant state. -/
-def AStmt.alarms (m : AiMach) (at : Nat) (env : AiEnv) : AStmt → List Alarm
-  | .assign _ e => AExpr.alarms m at env e
-  | .assume c => ACond.alarms m at env c
-  | .store arr idx len => AExpr.memAlarms m at env arr idx len
+def Scry.AiCfg.AStmt.alarms (m : Scry.AiCfg.AiMach) (at : Nat) (env : AiEnv) : Scry.AiCfg.AStmt → List Alarm
+  | .assign _ e => Scry.AiCfg.AExpr.alarms m at env e
+  | .assume c => Scry.AiCfg.ACond.alarms m at env c
+  | .store arr idx len => Scry.AiCfg.AExpr.memAlarms m at env arr idx len
   | .check v => AiEnv.nullAlarm at env v
   | .checkAssign _ e =>
-      (match Null.mayBeNull (AExpr.eval m env e).nul with
+      (match Null.mayBeNull (Scry.AiCfg.AExpr.eval m env e).nul with
         | .true => List.cons (Alarm.nullableAssign at) Alarm.none
         | .false => Alarm.none)
   | .skip => Alarm.none
@@ -243,35 +243,35 @@ def AStmt.alarms (m : AiMach) (at : Nat) (env : AiEnv) : AStmt → List Alarm
 
 /-- Check one edge: the transfer of the source invariant along its guard must be below
 the destination invariant. -/
-def checkEdge (m : AiMach) (cfg : ACfg) (st : AState) (e : AEdge) : List Alarm :=
+def checkEdge (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) (e : Scry.AiCfg.AEdge) : List Alarm :=
   let src := AState.at cfg st e.src
   let dst := AState.at cfg st e.dst
-  let out := AEdge.transfer m (AStmt.transfer m src (ACfg.stmt cfg e.src)) e
+  let out := Scry.AiCfg.AEdge.transfer m (Scry.AiCfg.AStmt.transfer m src (Scry.AiCfg.ACfg.stmt cfg e.src)) e
   match AiEnv.le out dst with
   | .true => .nil
   | .false => .cons (Alarm.unsoundEdge e.src e.dst) .nil
 
 /-- Check every edge of the CFG. -/
-def checkEdges (m : AiMach) (cfg : ACfg) (st : AState) : List Alarm :=
+def checkEdges (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) : List Alarm :=
   List.concat (List.map (fun e => checkEdge m cfg st e) cfg.edges)
 
 /-- Check that the entry invariant covers the initial (all-unknown) state. -/
-def checkEntry (cfg : ACfg) (st : AState) : List Alarm :=
+def checkEntry (cfg : Scry.AiCfg.ACfg) (st : AState) : List Alarm :=
   match AiEnv.le (AiEnv.topOf cfg.vars) (AState.at cfg st cfg.entry) with
   | .true => .nil
   | .false => .cons Alarm.entryUncovered .nil
 
 /-- Check the alarms of every block under its own invariant. -/
-def checkAlarms (m : AiMach) (cfg : ACfg) (st : AState) : List Alarm :=
-  List.concat (List.map (fun p => AStmt.alarms m p.1 (AState.at cfg st p.1) p.2) cfg.stmts)
+def checkAlarms (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) : List Alarm :=
+  List.concat (List.map (fun p => Scry.AiCfg.AStmt.alarms m p.1 (AState.at cfg st p.1) p.2) cfg.stmts)
 
 /-- The post-fixpoint certificate check: edges, entry, alarms. -/
-def checkCert (m : AiMach) (cfg : ACfg) (st : AState) : List Alarm :=
+def checkCert (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) : List Alarm :=
   List.append (checkEntry cfg st)
     (List.append (checkEdges m cfg st) (checkAlarms m cfg st))
 
 /-- Did the checker accept? -/
-def accepts (m : AiMach) (cfg : ACfg) (st : AState) : Bool :=
+def accepts (m : Scry.AiCfg.AiMach) (cfg : Scry.AiCfg.ACfg) (st : AState) : Bool :=
   List.isEmpty (checkCert m cfg st)
 
 /-- The number of alarms. -/

@@ -17,6 +17,6 @@ linear in the program's size.
 ```
 import Scry.Ai
 
-#eval accepts (AiMach.mk 8) cfg inv   -- the checker's verdict on a post-fixpoint
+#eval accepts (Scry.AiCfg.AiMach.mk 8) cfg inv   -- the checker's verdict on a post-fixpoint
 ```
 -/

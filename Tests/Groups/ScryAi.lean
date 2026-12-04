@@ -87,9 +87,9 @@ def latticeSrc : String := "import Scry.AiExamples
 unsigned subtraction that would underflow is `Top`. -/
 def widthSrc : String := "import Scry.AiExamples
 
-#eval Interval.isTop (AExpr.eval Scry.AiExamples.AiEx.m8 [] (AExpr.add (AExpr.lit 250) (AExpr.lit 10))).itv
-#eval Interval.hiOpt (AExpr.eval Scry.AiExamples.AiEx.m8 [] (AExpr.add (AExpr.lit 2) (AExpr.lit 3))).itv
-#eval Interval.isTop (AExpr.eval Scry.AiExamples.AiEx.m8 [] (AExpr.sub (AExpr.lit 5) (AExpr.lit 9))).itv
+#eval Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 250) (Scry.AiCfg.AExpr.lit 10))).itv
+#eval Interval.hiOpt (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 2) (Scry.AiCfg.AExpr.lit 3))).itv
+#eval Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.sub (Scry.AiCfg.AExpr.lit 5) (Scry.AiCfg.AExpr.lit 9))).itv
 "
 
 def scryGroup : Group where
