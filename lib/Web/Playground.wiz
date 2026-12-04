@@ -401,8 +401,8 @@ def Page.requestJson (kind payload : String) : Json :=
   Json.mkObj [("kind", Json.mkStr kind), ("payload", Json.mkStr payload)]
 
 /-- The program as the state format sees it. -/
-def Page.stateOf (s : Page) : Draft.State :=
-  Draft.State.mk s.editor.text s.preset
+def Page.stateOf (s : Page) : Web.Draft.State :=
+  Web.Draft.State.mk s.editor.text s.preset
 
 /-- The requests the page must service now, as JSON: `[{"kind":"run","payload":""}, …]`
 in request order. A counter stays non-zero until the page's `ack` effect clears it, so
@@ -413,13 +413,13 @@ def Page.requests (s : Page) : String :=
      Nat.beq s.edits 0 && List.isEmpty panelReqs then "[]"
   else
     let st := Page.stateOf s;
-    let fragment := Draft.encodeFragment st;
-    let draft := Draft.serializeDraft st;
+    let fragment := Web.Draft.encodeFragment st;
+    let draft := Web.Draft.serializeDraft st;
     let syncPayload := Json.render (Json.mkObj
       [("draft", Json.mkStr draft), ("fragment", Json.mkStr fragment)]);
     let reqs :=
       (if Nat.lt 0 s.loads then [Page.requestJson "run" ""] else [])
-      ++ (if Nat.lt 0 s.save then [Page.requestJson "save" (Draft.withPrelude s.editor.text)] else [])
+      ++ (if Nat.lt 0 s.save then [Page.requestJson "save" (Web.Draft.withPrelude s.editor.text)] else [])
       ++ (if Nat.lt 0 s.share then [Page.requestJson "share" fragment] else [])
       ++ (if Nat.lt 0 s.sync then [Page.requestJson "sync" syncPayload] else [])
       ++ (if Nat.lt 0 s.edits then [Page.requestJson "edit" s.editPayload] else []);
@@ -484,7 +484,7 @@ def Page.setText (s : Page) (text : String) : Page :=
 
 /-- Restore the default example and empty the output (`Reset`). -/
 def Page.reset (s : Page) : Page :=
-  let d := Draft.defaultState;
+  let d := Web.Draft.defaultState;
   let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor d.code);
   let s2 := Page.clearOutput s1;
   Page.touch { s2 with preset := d.preset, note := "reset to the default program" }
@@ -492,12 +492,12 @@ def Page.reset (s : Page) : Page :=
 /-- The state from a URL fragment and a draft, in that order: the fragment wins, then
 the draft, then the default example (the static page's `initPageState`). -/
 def Page.load (s : Page) (hash draft : String) : Page :=
-  let fromUrl := Draft.decodeFragment hash;
+  let fromUrl := Web.Draft.decodeFragment hash;
   let initial := match fromUrl with
     | .some st => st
-    | .none => match Draft.parseDraft draft with
+    | .none => match Web.Draft.parseDraft draft with
       | .some st => st
-      | .none => Draft.defaultState;
+      | .none => Web.Draft.defaultState;
   let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor initial.code);
   let s2 := Page.clearOutput s1;
   let s3 := Page.touch { s2 with preset := initial.preset };
@@ -709,7 +709,7 @@ def Page.update (m : PageMsg) (payload : String) (s : Page) : Page :=
   | .editor em => match em with
     | .input =>
       let e := Web.Editor.WebEditor.update em payload s.editor;
-      Page.touch { s with editor := e, preset := Draft.matchedPresetId payload }
+      Page.touch { s with editor := e, preset := Web.Draft.matchedPresetId payload }
     | .run =>
       let s1 := { s with editor := Web.Editor.WebEditor.update em payload s.editor };
       Page.requestRun s1

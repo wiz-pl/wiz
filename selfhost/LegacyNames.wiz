@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "69c8ab2087e1f9e998a035c741e07b2e55d53a980b1fc1e4274b23c7d82e993e"
+def legacySourceDigest : String := "f741cd0c9118de1df4f0130f968edc43d4256814c5b1118be0173f6899a01a3a"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8270,38 +8270,6 @@ def legacyNameKeys : List String := [
   "Vec#Fin.zero",
   "Vec#Nat.lt_self",
   "Vec#Nat.lt_succ",
-  "Web.Draft#Draft.State",
-  "Web.Draft#Draft.b64Char",
-  "Web.Draft#Draft.b64DecodeGo",
-  "Web.Draft#Draft.b64Go",
-  "Web.Draft#Draft.b64Val",
-  "Web.Draft#Draft.base64UrlDecode",
-  "Web.Draft#Draft.base64UrlEncode",
-  "Web.Draft#Draft.cont",
-  "Web.Draft#Draft.decodeFragment",
-  "Web.Draft#Draft.decodeGo",
-  "Web.Draft#Draft.defaultState",
-  "Web.Draft#Draft.encodeFragment",
-  "Web.Draft#Draft.hasImport",
-  "Web.Draft#Draft.hasImportLine",
-  "Web.Draft#Draft.hex2",
-  "Web.Draft#Draft.hexVal",
-  "Web.Draft#Draft.lookup",
-  "Web.Draft#Draft.matchedPresetId",
-  "Web.Draft#Draft.params",
-  "Web.Draft#Draft.parseDraft",
-  "Web.Draft#Draft.percentDecode",
-  "Web.Draft#Draft.percentEncode",
-  "Web.Draft#Draft.percentGo",
-  "Web.Draft#Draft.serializeDraft",
-  "Web.Draft#Draft.splitPair",
-  "Web.Draft#Draft.splitPairGo",
-  "Web.Draft#Draft.stateFor",
-  "Web.Draft#Draft.utf8Char",
-  "Web.Draft#Draft.utf8Decode",
-  "Web.Draft#Draft.utf8Encode",
-  "Web.Draft#Draft.version",
-  "Web.Draft#Draft.withPrelude",
   "Web.EditorModel#EditorModel.Accept",
   "Web.EditorModel#EditorModel.LspEntry",
   "Web.EditorModel#EditorModel.Position",

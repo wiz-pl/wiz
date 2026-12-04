@@ -31,11 +31,11 @@ def failed : Page := Page.effect s0 "failed" "error: the engine exited" "exit co
 def acked : Page := Page.ack (Page.ack loaded "run") "sync"
 
 -- The initial state's two sources, and the precedence between them.
-def listsState : Draft.State := Draft.State.mk (Web.Examples.codeOf "lists") "lists"
+def listsState : Web.Draft.State := Web.Draft.State.mk (Web.Examples.codeOf "lists") "lists"
 def custom : String := "def one : Nat := 1\n"
-def fromPreset : Page := Page.effect s0 "load" (Draft.encodeFragment listsState) ""
+def fromPreset : Page := Page.effect s0 "load" (Web.Draft.encodeFragment listsState) ""
 def fromDraft : Page :=
-  Page.effect s0 "load" "" (Draft.serializeDraft (Draft.State.mk custom ""))
+  Page.effect s0 "load" "" (Web.Draft.serializeDraft (Web.Draft.State.mk custom ""))
 def invalid : Page := Page.effect s0 "load" "#nope" ""
 
 -- The toolbar's messages.
@@ -87,8 +87,8 @@ def fields : List (String × Json) :=
   , Json.field "tabbedPage" (nest tabbed)
   , Json.field "defaultExampleId" (jstr Web.Examples.defaultExampleId)
   , Json.field "examples" (Json.mkArr (List.map exampleJson Web.Examples.examples))
-  , Json.field "customDraft" (jstr (Draft.serializeDraft (Draft.State.mk custom "")))
-  , Json.field "listsFragment" (jstr (Draft.encodeFragment listsState))
+  , Json.field "customDraft" (jstr (Web.Draft.serializeDraft (Web.Draft.State.mk custom "")))
+  , Json.field "listsFragment" (jstr (Web.Draft.encodeFragment listsState))
   , Json.field "segments" (jstr (EditorModel.segmentsJsonText "def f : Nat := nope\n"
       "[{\"range\":{\"start\":{\"line\":0,\"character\":13},\"end\":{\"line\":0,\"character\":17}},\"severity\":1,\"message\":\"m\"}]" 0))
   ]
