@@ -1,7 +1,7 @@
 -- The display library (`import Hdl.Display`): the SSD1306/SSD1331 command and
 -- address-window layer extracted from the OLED project. Checked by the `display` test
 -- group: the command bytes, the init sequences and windows, the pixel/colour helpers,
--- and the two writers (`Display.serC`, `Display.seqC`) whose emitted SPI pins are
+-- and the two writers (`Hdl.Display.serC`, `Hdl.Display.seqC`) whose emitted SPI pins are
 -- decoded back into command/data bytes; the value simulation, `Hdl.Core.Netlist.simulate` and
 -- `Hdl.Sim`'s `simFast` agree, and the netlists are well formed.
 import Hdl.Core
@@ -22,14 +22,14 @@ def showsB : List Bool → String
   | .cons x xs => (match x with | .true => "1" | .false => "0") <+> " " <+> showsB xs
 
 -- One command of the sequence writer: a start pulse in the first cycle, then idle.
-def startAt (k : Nat) : Hdl.Core.HwTy.El Display.QIn.code :=
-  Hdl.Core.Bundle.toEl Display.QIn.bundle
-    (Display.QIn.mk (BitVec.ofNat 1 (match Nat.beq k 0 with | .true => 1 | .false => 0)))
+def startAt (k : Nat) : Hdl.Core.HwTy.El Hdl.Display.QIn.code :=
+  Hdl.Core.Bundle.toEl Hdl.Display.QIn.bundle
+    (Hdl.Display.QIn.mk (BitVec.ofNat 1 (match Nat.beq k 0 with | .true => 1 | .false => 0)))
 
-def startIns (n : Nat) : List (Hdl.Core.HwTy.El Display.QIn.code) :=
+def startIns (n : Nat) : List (Hdl.Core.HwTy.El Hdl.Display.QIn.code) :=
   Hdl.Core.map (fun (k : Nat) => startAt k) (Hdl.Core.upto n 0)
 
--- The pins of `Display.QOut`/`Display.WOut` are, in leaf order: sclk, mosi, cs, dc,
+-- The pins of `Hdl.Display.QOut`/`Hdl.Display.WOut` are, in leaf order: sclk, mosi, cs, dc,
 -- busy, done. Decode the bytes from the rising edges of sclk while cs is low; the D/C
 -- level is read with the last bit, and CS high clears a partial byte.
 def decGo : Nat → Nat → Nat → List (List Nat) → List Nat
@@ -58,12 +58,12 @@ def countDone : List (List Nat) → Nat
     | .false => countDone os
 
 -- The two circuits and their checks: value simulation = `Hdl.Core.Netlist.simulate` = `simFast`.
-def runSeq (name : String) (xs : List Display.Byte) (cycles : Nat) : String :=
-  let c := Display.seqC xs;
+def runSeq (name : String) (xs : List Hdl.Display.Byte) (cycles : Nat) : String :=
+  let c := Hdl.Display.seqC xs;
   let ins := startIns cycles;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := decoded outs;
-  let want := Display.entries xs;
+  let want := Hdl.Display.entries xs;
   name <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simLeaves .true c ins))
     <+> " netlist " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
     <+> ", done " <+> Hdl.Core.show (countDone outs)
@@ -72,18 +72,18 @@ def runSeq (name : String) (xs : List Display.Byte) (cycles : Nat) : String :=
     <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist name c))
 
 -- The byte writer, fed one byte every 20 cycles (16 for the transfer, 4 idle).
-def serIn (k : Nat) (dcs datas : List Nat) : Hdl.Core.HwTy.El Display.WIn.code :=
+def serIn (k : Nat) (dcs datas : List Nat) : Hdl.Core.HwTy.El Hdl.Display.WIn.code :=
   let i := Nat.div k 20;
   let go := Nat.beq (Nat.mod k 20) 0;
-  Hdl.Core.Bundle.toEl Display.WIn.bundle
-    (Display.WIn.mk (BitVec.ofNat 1 (match go with | .true => 1 | .false => 0))
+  Hdl.Core.Bundle.toEl Hdl.Display.WIn.bundle
+    (Hdl.Display.WIn.mk (BitVec.ofNat 1 (match go with | .true => 1 | .false => 0))
       (BitVec.ofNat 1 (Hdl.Core.nthD 0 dcs i)) (BitVec.ofNat 8 (Hdl.Core.nthD 0 datas i)))
 
 def runSer : String :=
   let dcs : List Nat := .cons 0 (.cons 1 (.cons 1 .nil));
   let datas : List Nat := .cons 33 (.cons 128 (.cons 0 .nil));
   let cycles := 3 * 20 + 4;
-  let c := Display.serC;
+  let c := Hdl.Display.serC;
   let ins := Hdl.Core.map (fun (k : Nat) => serIn k dcs datas) (Hdl.Core.upto cycles 0);
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := decoded outs;
@@ -96,52 +96,52 @@ def runSer : String :=
 
 def main : IO Unit := do
   -- Command encodings, windows and init settings.
-  IO.println ("ssd columns: " <+> shows (Display.Ssd.bytes (Display.Ssd.columns 0 127))
-    <+> "pages 32: " <+> shows (Display.Ssd.bytes (Display.Ssd.pages 0 3))
-    <+> "pages 64: " <+> shows (Display.Ssd.bytes (Display.Ssd.pages 0 7)));
-  IO.println ("ssd window 32: " <+> shows (Display.Ssd.bytesOf (Display.Ssd.window 32))
-    <+> "window 64: " <+> shows (Display.Ssd.bytesOf (Display.Ssd.window 64)));
-  IO.println ("ssd init 32: len " <+> Hdl.Core.show (List.length (Display.Ssd.bytesOf (Display.Ssd.init 32)))
-    <+> ", comPins " <+> shows (Display.Ssd.bytes (Display.Ssd.comPins .false))
-    <+> "pump " <+> shows (Display.Ssd.bytes (Display.Ssd.chargePump .true))
-    <+> "start len " <+> Hdl.Core.show (List.length (Display.Ssd.bytesOf (Display.Ssd.start 32))));
-  IO.println ("s1331 columns: " <+> shows (Display.S1331.bytes (Display.S1331.columns 0 95))
-    <+> "rows: " <+> shows (Display.S1331.bytes (Display.S1331.rows 0 63))
-    <+> "init len " <+> Hdl.Core.show (List.length (Display.S1331.bytesOf Display.S1331.init))
-    <+> ", start len " <+> Hdl.Core.show (List.length (Display.S1331.bytesOf Display.S1331.start)));
+  IO.println ("ssd columns: " <+> shows (Hdl.Display.Ssd.bytes (Hdl.Display.Ssd.columns 0 127))
+    <+> "pages 32: " <+> shows (Hdl.Display.Ssd.bytes (Hdl.Display.Ssd.pages 0 3))
+    <+> "pages 64: " <+> shows (Hdl.Display.Ssd.bytes (Hdl.Display.Ssd.pages 0 7)));
+  IO.println ("ssd window 32: " <+> shows (Hdl.Display.Ssd.bytesOf (Hdl.Display.Ssd.window 32))
+    <+> "window 64: " <+> shows (Hdl.Display.Ssd.bytesOf (Hdl.Display.Ssd.window 64)));
+  IO.println ("ssd init 32: len " <+> Hdl.Core.show (List.length (Hdl.Display.Ssd.bytesOf (Hdl.Display.Ssd.init 32)))
+    <+> ", comPins " <+> shows (Hdl.Display.Ssd.bytes (Hdl.Display.Ssd.comPins .false))
+    <+> "pump " <+> shows (Hdl.Display.Ssd.bytes (Hdl.Display.Ssd.chargePump .true))
+    <+> "start len " <+> Hdl.Core.show (List.length (Hdl.Display.Ssd.bytesOf (Hdl.Display.Ssd.start 32))));
+  IO.println ("s1331 columns: " <+> shows (Hdl.Display.S1331.bytes (Hdl.Display.S1331.columns 0 95))
+    <+> "rows: " <+> shows (Hdl.Display.S1331.bytes (Hdl.Display.S1331.rows 0 63))
+    <+> "init len " <+> Hdl.Core.show (List.length (Hdl.Display.S1331.bytesOf Hdl.Display.S1331.init))
+    <+> ", start len " <+> Hdl.Core.show (List.length (Hdl.Display.S1331.bytesOf Hdl.Display.S1331.start)));
   -- Pixel and colour helpers.
-  IO.println ("rgb565: " <+> Hdl.Core.show (BitVec.toNat (@Display.rgb565 Hdl.Core.HwTy.El _
+  IO.println ("rgb565: " <+> Hdl.Core.show (BitVec.toNat (@Hdl.Display.rgb565 Hdl.Core.HwTy.El _
       (BitVec.ofNat 5 31) (BitVec.ofNat 6 63) (BitVec.ofNat 5 31)))
-    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Display.rgb565 Hdl.Core.HwTy.El _
+    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Hdl.Display.rgb565 Hdl.Core.HwTy.El _
       (BitVec.ofNat 5 1) (BitVec.ofNat 6 2) (BitVec.ofNat 5 3)))
     <+> ", fields "
-    <+> Hdl.Core.show (BitVec.toNat (@Display.S1331.red Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660)))
-    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Display.S1331.green Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660)))
-    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Display.S1331.blue Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660))));
-  IO.println ("ssd pack: " <+> Hdl.Core.show (Display.Ssd.packPage (.cons 1 (.cons 0 (.cons 0
+    <+> Hdl.Core.show (BitVec.toNat (@Hdl.Display.S1331.red Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660)))
+    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Hdl.Display.S1331.green Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660)))
+    <+> " " <+> Hdl.Core.show (BitVec.toNat (@Hdl.Display.S1331.blue Hdl.Core.HwTy.El _ (BitVec.ofNat 16 4660))));
+  IO.println ("ssd pack: " <+> Hdl.Core.show (Hdl.Display.Ssd.packPage (.cons 1 (.cons 0 (.cons 0
       (.cons 0 (.cons 0 (.cons 0 (.cons 0 (.cons 0 .nil)))))))))
-    <+> " " <+> Hdl.Core.show (Display.Ssd.packPage (.cons 0 (.cons 0 (.cons 0 (.cons 0
+    <+> " " <+> Hdl.Core.show (Hdl.Display.Ssd.packPage (.cons 0 (.cons 0 (.cons 0 (.cons 0
       (.cons 0 (.cons 0 (.cons 0 (.cons 1 .nil)))))))))
-    <+> ", unpack 129: " <+> shows (Display.Ssd.unpackPage 129));
-  let blank := Display.Ssd.blank 32;
-  let one := Display.Ssd.setPixel blank 3 10 1;
-  let rect := Display.Ssd.fillRect blank 0 0 2 2 1;
-  IO.println ("ssd pixels: set " <+> Hdl.Core.show (Display.Ssd.pixel one 3 10)
-    <+> " " <+> Hdl.Core.show (Display.Ssd.pixel one 4 10)
+    <+> ", unpack 129: " <+> shows (Hdl.Display.Ssd.unpackPage 129));
+  let blank := Hdl.Display.Ssd.blank 32;
+  let one := Hdl.Display.Ssd.setPixel blank 3 10 1;
+  let rect := Hdl.Display.Ssd.fillRect blank 0 0 2 2 1;
+  IO.println ("ssd pixels: set " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel one 3 10)
+    <+> " " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel one 4 10)
     <+> ", byte " <+> Hdl.Core.show (Hdl.Core.nthD 0 one 131)
-    <+> ", rect " <+> Hdl.Core.show (Display.Ssd.pixel rect 0 0)
-    <+> " " <+> Hdl.Core.show (Display.Ssd.pixel rect 1 0)
-    <+> " " <+> Hdl.Core.show (Display.Ssd.pixel rect 0 1)
-    <+> " " <+> Hdl.Core.show (Display.Ssd.pixel rect 2 0));
+    <+> ", rect " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel rect 0 0)
+    <+> " " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel rect 1 0)
+    <+> " " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel rect 0 1)
+    <+> " " <+> Hdl.Core.show (Hdl.Display.Ssd.pixel rect 2 0));
   -- The writers: an SSD1306 start sequence, a window plus two data bytes, and the
   -- byte writer on its own.
-  let xs32 := Display.Ssd.startStream 32;
+  let xs32 := Hdl.Display.Ssd.startStream 32;
   IO.println (runSeq "seq_ssd32" xs32 (List.length xs32 * 16 + 32));
-  let dataBytes : List Display.Byte :=
-    .cons (Display.Byte.mk .true 170) (.cons (Display.Byte.mk .true 85) .nil);
-  let xs := List.append (Display.Ssd.stream (Display.Ssd.window 32)) dataBytes;
+  let dataBytes : List Hdl.Display.Byte :=
+    .cons (Hdl.Display.Byte.mk .true 170) (.cons (Hdl.Display.Byte.mk .true 85) .nil);
+  let xs := List.append (Hdl.Display.Ssd.stream (Hdl.Display.Ssd.window 32)) dataBytes;
   IO.println (runSeq "seq_window_data" xs (List.length xs * 16 + 32));
-  IO.println ("dc flags: " <+> showsB (Hdl.Core.map (fun (b : Display.Byte) => b.dc) xs));
-  let s1331 : List Display.Byte := .cons (Display.Byte.mk .false 0) Display.S1331.startStream;
+  IO.println ("dc flags: " <+> showsB (Hdl.Core.map (fun (b : Hdl.Display.Byte) => b.dc) xs));
+  let s1331 : List Hdl.Display.Byte := .cons (Hdl.Display.Byte.mk .false 0) Hdl.Display.S1331.startStream;
   IO.println (runSeq "seq_s1331" s1331 (List.length s1331 * 16 + 32));
   IO.println runSer
