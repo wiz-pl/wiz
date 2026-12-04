@@ -81,14 +81,14 @@ def loomConsume (s : Source.Page) (ev : String) : Nat := 0
 -- The editor's span query (`Web.EditorBridge`): a host that needs to turn a
 -- `LINE:CHAR-LINE:CHAR` marker into UTF-16 offsets asks this instead of re-implementing
 -- the conversion.
-def loomEditorSpan (text span : String) : String := EditorBridge.span text span
-def loomEditorIndex (version text : String) : String := EditorBridge.indexJson version text
+def loomEditorSpan (text span : String) : String := Web.EditorBridge.span text span
+def loomEditorIndex (version text : String) : String := Web.EditorBridge.indexJson version text
 
 -- The live adapter's position conversion: a UTF-16 offset as an LSP position and back,
 -- both through `Web.EditorModel` (the one line table). The host never counts lines.
-def loomEditorPosition (text offset : String) : String := EditorBridge.position text offset
+def loomEditorPosition (text offset : String) : String := Web.EditorBridge.position text offset
 def loomEditorOffset (text line character : String) : String :=
-  EditorBridge.offset text line character
+  Web.EditorBridge.offset text line character
 
 -- The definition result parsed by `Web.Hover` (the editor's rule): `{uri, range,
 -- label}` or `null`, so the host maps a URI to a bundle file without reading LSP shapes.

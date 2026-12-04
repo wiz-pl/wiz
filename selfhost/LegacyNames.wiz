@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "8434f5089e69d8d614044bbae546cdf306226a5b00aa40609b9af744464dcb97"
+def legacySourceDigest : String := "611d6949dc725ae5f7ae9317d44e974587cac73d6695845c2f0474b335c82fd2"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8302,28 +8302,6 @@ def legacyNameKeys : List String := [
   "Web.Draft#Draft.utf8Encode",
   "Web.Draft#Draft.version",
   "Web.Draft#Draft.withPrelude",
-  "Web.EditorBridge#EditorBridge.accept",
-  "Web.EditorBridge#EditorBridge.askKey",
-  "Web.EditorBridge#EditorBridge.editorOffset",
-  "Web.EditorBridge#EditorBridge.indent",
-  "Web.EditorBridge#EditorBridge.indexJson",
-  "Web.EditorBridge#EditorBridge.itemTitle",
-  "Web.EditorBridge#EditorBridge.items",
-  "Web.EditorBridge#EditorBridge.key",
-  "Web.EditorBridge#EditorBridge.lineEnd",
-  "Web.EditorBridge#EditorBridge.lineEndIndex",
-  "Web.EditorBridge#EditorBridge.move",
-  "Web.EditorBridge#EditorBridge.offset",
-  "Web.EditorBridge#EditorBridge.offsetIndex",
-  "Web.EditorBridge#EditorBridge.popup",
-  "Web.EditorBridge#EditorBridge.position",
-  "Web.EditorBridge#EditorBridge.positionIndex",
-  "Web.EditorBridge#EditorBridge.rangeText",
-  "Web.EditorBridge#EditorBridge.segments",
-  "Web.EditorBridge#EditorBridge.segmentsIndex",
-  "Web.EditorBridge#EditorBridge.span",
-  "Web.EditorBridge#EditorBridge.trigger",
-  "Web.EditorBridge#EditorBridge.utf16",
   "Web.EditorModel#EditorModel.Accept",
   "Web.EditorModel#EditorModel.LspEntry",
   "Web.EditorModel#EditorModel.Position",

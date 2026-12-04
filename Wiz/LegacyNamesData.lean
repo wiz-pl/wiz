@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "8434f5089e69d8d614044bbae546cdf306226a5b00aa40609b9af744464dcb97"
+def sourceDigest : String := "611d6949dc725ae5f7ae9317d44e974587cac73d6695845c2f0474b335c82fd2"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8301,28 +8301,6 @@ def keys : Array String :=
     "Web.Draft	Draft.utf8Encode",
     "Web.Draft	Draft.version",
     "Web.Draft	Draft.withPrelude",
-    "Web.EditorBridge	EditorBridge.accept",
-    "Web.EditorBridge	EditorBridge.askKey",
-    "Web.EditorBridge	EditorBridge.editorOffset",
-    "Web.EditorBridge	EditorBridge.indent",
-    "Web.EditorBridge	EditorBridge.indexJson",
-    "Web.EditorBridge	EditorBridge.itemTitle",
-    "Web.EditorBridge	EditorBridge.items",
-    "Web.EditorBridge	EditorBridge.key",
-    "Web.EditorBridge	EditorBridge.lineEnd",
-    "Web.EditorBridge	EditorBridge.lineEndIndex",
-    "Web.EditorBridge	EditorBridge.move",
-    "Web.EditorBridge	EditorBridge.offset",
-    "Web.EditorBridge	EditorBridge.offsetIndex",
-    "Web.EditorBridge	EditorBridge.popup",
-    "Web.EditorBridge	EditorBridge.position",
-    "Web.EditorBridge	EditorBridge.positionIndex",
-    "Web.EditorBridge	EditorBridge.rangeText",
-    "Web.EditorBridge	EditorBridge.segments",
-    "Web.EditorBridge	EditorBridge.segmentsIndex",
-    "Web.EditorBridge	EditorBridge.span",
-    "Web.EditorBridge	EditorBridge.trigger",
-    "Web.EditorBridge	EditorBridge.utf16",
     "Web.EditorModel	EditorModel.Accept",
     "Web.EditorModel	EditorModel.LspEntry",
     "Web.EditorModel	EditorModel.Position",
@@ -8408,8 +8386,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.pair",
     "Web.EditorModel	EditorModel.popupJson",
     "Web.EditorModel	EditorModel.popupKeyJson",
-    "Web.EditorModel	EditorModel.positionFromOffset"] ++
-  #["Web.EditorModel	EditorModel.positionJson",
+    "Web.EditorModel	EditorModel.positionFromOffset",
+    "Web.EditorModel	EditorModel.positionJson",
     "Web.EditorModel	EditorModel.positionJsonText",
     "Web.EditorModel	EditorModel.rangeOf",
     "Web.EditorModel	EditorModel.rangeTextJson",
@@ -8430,8 +8408,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.snippetGo",
     "Web.EditorModel	EditorModel.sortSegments",
     "Web.EditorModel	EditorModel.spanJson",
-    "Web.EditorModel	EditorModel.split2",
-    "Web.EditorModel	EditorModel.splitAtLines",
+    "Web.EditorModel	EditorModel.split2"] ++
+  #["Web.EditorModel	EditorModel.splitAtLines",
     "Web.EditorModel	EditorModel.splitAtLinesGo",
     "Web.EditorModel	EditorModel.splitGoals",
     "Web.EditorModel	EditorModel.splitGoalsGo",
@@ -8808,8 +8786,8 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.commandJson",
     "Web.Selfhost	Selfhost.commandsJson",
     "Web.Selfhost	Selfhost.completionEdit",
-    "Web.Selfhost	Selfhost.completionItem"] ++
-  #["Web.Selfhost	Selfhost.completionJson",
+    "Web.Selfhost	Selfhost.completionItem",
+    "Web.Selfhost	Selfhost.completionJson",
     "Web.Selfhost	Selfhost.completionPrefixJson",
     "Web.Selfhost	Selfhost.continues",
     "Web.Selfhost	Selfhost.declarationJson",
@@ -8830,8 +8808,8 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.isIndented",
     "Web.Selfhost	Selfhost.isLineComment",
     "Web.Selfhost	Selfhost.isResult",
-    "Web.Selfhost	Selfhost.isSilent",
-    "Web.Selfhost	Selfhost.isWordUnit",
+    "Web.Selfhost	Selfhost.isSilent"] ++
+  #["Web.Selfhost	Selfhost.isWordUnit",
     "Web.Selfhost	Selfhost.last",
     "Web.Selfhost	Selfhost.leadingNat",
     "Web.Selfhost	Selfhost.lines",
@@ -9208,8 +9186,8 @@ def keys : Array String :=
     "WordArray	U32Array.toListNative",
     "WordArray	U32Array.toList_ofList",
     "WordArray	U64Array",
-    "WordArray	U64Array.append"] ++
-  #["WordArray	U64Array.appendNative",
+    "WordArray	U64Array.append",
+    "WordArray	U64Array.appendNative",
     "WordArray	U64Array.empty",
     "WordArray	U64Array.emptyNative",
     "WordArray	U64Array.foldl",
@@ -9230,8 +9208,8 @@ def keys : Array String :=
     "WordArray	U64Array.replicate",
     "WordArray	U64Array.set",
     "WordArray	U64Array.setNative",
-    "WordArray	U64Array.size",
-    "WordArray	U64Array.sizeNative",
+    "WordArray	U64Array.size"] ++
+  #["WordArray	U64Array.sizeNative",
     "WordArray	U64Array.size_append",
     "WordArray	U64Array.size_empty",
     "WordArray	U64Array.size_push",
