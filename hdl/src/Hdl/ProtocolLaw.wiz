@@ -200,42 +200,42 @@ def Hdl.ProtocolLaw.Apb.Law.PreadyOnlyAccessStep {ω aw dw : Nat} (p : Hdl.Core.
 ------------------------------------------------------------------------------------
 -- Wishbone
 
-/-- The request fields of a packed `Wishbone.Req`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.req {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) :
-    Wishbone.Req aw dw Hdl.Core.HwTy.El := Wishbone.Req.unpack aw dw p
-/-- The response fields of a packed `Wishbone.Resp`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) :
-    Wishbone.Resp dw Hdl.Core.HwTy.El := Wishbone.Resp.unpack dw p
+/-- The request fields of a packed `Hdl.Wishbone.Req`. -/
+def Hdl.ProtocolLaw.Wishbone.Law.req {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) :
+    Hdl.Wishbone.Req aw dw Hdl.Core.HwTy.El := Hdl.Wishbone.Req.unpack aw dw p
+/-- The response fields of a packed `Hdl.Wishbone.Resp`. -/
+def Hdl.ProtocolLaw.Wishbone.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) :
+    Hdl.Wishbone.Resp dw Hdl.Core.HwTy.El := Hdl.Wishbone.Resp.unpack dw p
 /-- `CYC`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.cyc {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.cyc {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.req p).cyc
 /-- `STB`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.stb {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.stb {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.req p).stb
 /-- `WE`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.write {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.write {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.req p).we
 /-- `ACK`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.ack {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.ack {ω dw : Nat} (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.resp r).ack
 /-- `ERR`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.err {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.err {ω dw : Nat} (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.resp r).err
 /-- `RTY`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.rty {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.rty {ω dw : Nat} (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool :=
   Hdl.BusLaw.Bus.Law.bit (Hdl.ProtocolLaw.Wishbone.Law.resp r).rty
 
 /-- A classic Wishbone transfer is in flight while `CYC`/`STB` are high and none of
 `ACK`/`ERR`/`RTY` has ended it. -/
-def Hdl.ProtocolLaw.Wishbone.Law.stalled {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.stalled {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool :=
   Bool.and (Bool.and (Hdl.ProtocolLaw.Wishbone.Law.cyc p) (Hdl.ProtocolLaw.Wishbone.Law.stb p))
     (Bool.not (Bool.or (Bool.or (Hdl.ProtocolLaw.Wishbone.Law.ack r) (Hdl.ProtocolLaw.Wishbone.Law.err r)) (Hdl.ProtocolLaw.Wishbone.Law.rty r)))
 
 /-- One step of `Wishbone.Law.Stable`: `CYC`, `STB`, `WE`, `ADR`, `DAT_W` and `SEL`
 are held until the slave ends the transfer. -/
-def Hdl.ProtocolLaw.Wishbone.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) (p' : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) (p' : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Wishbone.Law.req p';
   let y := Hdl.ProtocolLaw.Wishbone.Law.req p;
   Bool.or (Bool.not (Hdl.ProtocolLaw.Wishbone.Law.stalled p r))
@@ -247,15 +247,15 @@ def Hdl.ProtocolLaw.Wishbone.Law.StableStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.
 
 /-- `ACK`/`ERR`/`RTY` only for a request (`CYC && STB`): no response without a
 request. -/
-def Hdl.ProtocolLaw.Wishbone.Law.AckReqStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
+def Hdl.ProtocolLaw.Wishbone.Law.AckReqStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool :=
   Bool.or (Bool.not (Bool.or (Bool.or (Hdl.ProtocolLaw.Wishbone.Law.ack r) (Hdl.ProtocolLaw.Wishbone.Law.err r)) (Hdl.ProtocolLaw.Wishbone.Law.rty r)))
     (Bool.and (Hdl.ProtocolLaw.Wishbone.Law.cyc p) (Hdl.ProtocolLaw.Wishbone.Law.stb p))
 
 /-- A bus answer belongs to the Wishbone request offered in that cycle; the fields line
 up and a write's `SEL` is the bus `wstrb` (the response-order law). -/
 def Hdl.ProtocolLaw.Wishbone.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw))
-    (r : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+    (r : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Wishbone.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.or (Bool.not (Hdl.BusLaw.Bus.Law.ack r))
@@ -270,14 +270,14 @@ def Hdl.ProtocolLaw.Wishbone.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.C
 
 /-- No lost strobes: a bus write's `SEL` is its `wstrb`. -/
 def Hdl.ProtocolLaw.Wishbone.Law.StrobeToWbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw))
-    (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
+    (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Wishbone.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.cyc) (Hdl.BusLaw.Bus.Law.bit x.stb))))
     (BitVec.beq x.sel y.wstrb)
 
 /-- The reverse strobe law: the bus `wstrb` is the Wishbone master's `SEL`. -/
-def Hdl.ProtocolLaw.Wishbone.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
+def Hdl.ProtocolLaw.Wishbone.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw))
     (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw)) : Bool :=
   let x := Hdl.ProtocolLaw.Wishbone.Law.req p;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
@@ -285,8 +285,8 @@ def Hdl.ProtocolLaw.Wishbone.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.
     (BitVec.beq x.sel y.wstrb)
 
 /-- `ACK`/`ERR` in the reverse direction only for a request. -/
-def Hdl.ProtocolLaw.Wishbone.Law.AckOnlyReqStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
-    (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool := Hdl.ProtocolLaw.Wishbone.Law.AckReqStep p r
+def Hdl.ProtocolLaw.Wishbone.Law.AckOnlyReqStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Hdl.Wishbone.Req.code aw dw))
+    (r : Hdl.Core.HwTy.El (Hdl.Wishbone.Resp.code dw)) : Bool := Hdl.ProtocolLaw.Wishbone.Law.AckReqStep p r
 
 ------------------------------------------------------------------------------------
 -- AXI4-Lite bundle views
@@ -325,15 +325,15 @@ def Hdl.ProtocolLaw.Apb.respOfBus_pready {ω aw dw : Nat} (p : Hdl.Apb.Req aw dw
     (b : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
     (Hdl.Apb.respOfBus p b).pready = Hdl.Core.Hw.and (Hdl.Core.Hw.and p.psel p.penable) (Hdl.Core.Hw.or b.ready b.rvalid) := rfl
 
-/-- `Wishbone.toBusReq` maps `CYC && STB` to the bus `valid` definitionally. -/
-def Hdl.ProtocolLaw.Wishbone.toBusReq_valid {ω aw dw : Nat} (p : Wishbone.Req aw dw Hdl.Core.HwTy.El) :
-    (Wishbone.toBusReq p).valid = Hdl.Core.Hw.and p.cyc p.stb := rfl
+/-- `Hdl.Wishbone.toBusReq` maps `CYC && STB` to the bus `valid` definitionally. -/
+def Hdl.ProtocolLaw.Wishbone.toBusReq_valid {ω aw dw : Nat} (p : Hdl.Wishbone.Req aw dw Hdl.Core.HwTy.El) :
+    (Hdl.Wishbone.toBusReq p).valid = Hdl.Core.Hw.and p.cyc p.stb := rfl
 
-/-- `Wishbone.respOfBus` asserts `ACK` exactly when the request is present and the bus
+/-- `Hdl.Wishbone.respOfBus` asserts `ACK` exactly when the request is present and the bus
 answered. -/
-def Hdl.ProtocolLaw.Wishbone.respOfBus_ack {ω aw dw : Nat} (p : Wishbone.Req aw dw Hdl.Core.HwTy.El)
+def Hdl.ProtocolLaw.Wishbone.respOfBus_ack {ω aw dw : Nat} (p : Hdl.Wishbone.Req aw dw Hdl.Core.HwTy.El)
     (b : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
-    (Wishbone.respOfBus p b).ack =
+    (Hdl.Wishbone.respOfBus p b).ack =
       Hdl.Core.Hw.and (Hdl.Core.Hw.and p.cyc p.stb) (Hdl.Core.Hw.or b.ready b.rvalid) := rfl
 
 /-- The AXI4-Lite write view's `valid` is `AWVALID && WVALID` definitionally. -/

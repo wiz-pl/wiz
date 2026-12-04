@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "c3596284c2930b1502534b480ad688cda27dcae4619d0d666a24b27e2d69e83b"
+def legacySourceDigest : String := "237e4ca2606e7da36d7b5907ce5c7bb20b4e0281d39beed6b4d4ea38faeda049"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1466,21 +1466,6 @@ def legacyNameKeys : List String := [
   "Hdl.Ddr#Ddr.modelC",
   "Hdl.Ddr#Ddr.modelStep",
   "Hdl.Ddr#Ddr.zeroMem",
-  "Hdl.Wishbone#Wishbone.In",
-  "Hdl.Wishbone#Wishbone.Out",
-  "Hdl.Wishbone#Wishbone.Req",
-  "Hdl.Wishbone#Wishbone.Resp",
-  "Hdl.Wishbone#Wishbone.ToBusIn",
-  "Hdl.Wishbone#Wishbone.ToBusOut",
-  "Hdl.Wishbone#Wishbone.busToWbC",
-  "Hdl.Wishbone#Wishbone.busToWbComb",
-  "Hdl.Wishbone#Wishbone.noReq",
-  "Hdl.Wishbone#Wishbone.noResp",
-  "Hdl.Wishbone#Wishbone.reqOf",
-  "Hdl.Wishbone#Wishbone.respOfBus",
-  "Hdl.Wishbone#Wishbone.toBusReq",
-  "Hdl.Wishbone#Wishbone.wbToBusC",
-  "Hdl.Wishbone#Wishbone.wbToBusComb",
   "HeapBorrow#Prog.borrowMut",
   "HeapBorrow#Prog.borrowMut2",
   "HeapBorrow#Prog.borrowMut2_spec",
