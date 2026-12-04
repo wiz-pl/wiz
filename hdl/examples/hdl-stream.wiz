@@ -1,7 +1,7 @@
 -- test: run
 -- The AXI4-Stream subset (`import Hdl.AxiStream`, `Hdl.AxiStreamLaw`): source/sink,
 -- one-beat register slice, up/down width conversion, a stalling sink, and the two
--- checks `AxiStream.Law.Stable` and `AxiStream.Law.Order` (no beat lost, duplicated or
+-- checks `Hdl.AxiStreamLaw.AxiStream.Law.Stable` and `Hdl.AxiStreamLaw.AxiStream.Law.Order` (no beat lost, duplicated or
 -- reordered at the sink). Run by the `bus-protocol` test group; yosys runs on the
 -- emitted Verilog when it is on PATH.
 import Hdl.Core
@@ -76,7 +76,7 @@ def sourceBeatTrace (n period fuel : Nat) : List (Hdl.Core.HwTy.El (Hdl.AxiStrea
       (BitVec.toNat t.tkeep) (BitVec.toNat t.tuser) r) (units fuel)
 
 def sourceStable (n period fuel : Nat) : Bool :=
-  AxiStream.Law.Stable (sourceBeatTrace n period fuel)
+  Hdl.AxiStreamLaw.AxiStream.Law.Stable (sourceBeatTrace n period fuel)
 
 ------------------------------------------------------------------------------------
 -- 2. The register slice with a stalling sink. The generator holds a beat until the
@@ -120,7 +120,7 @@ def sliceLawOk (n period fuel : Nat) : Bool :=
   let outs := Hdl.Core.Circuit.run (Hdl.AxiStream.sliceC 8) ins;
   Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 8)) outs)
       (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 8)) (sliceRef n period fuel)))
-    (AxiStream.Law.Order (sliceExpected n) outs)
+    (Hdl.AxiStreamLaw.AxiStream.Law.Order (sliceExpected n) outs)
 
 
 def sliceAgree (n period fuel : Nat) : Bool :=
@@ -170,7 +170,7 @@ def upLawOk (n period fuel : Nat) : Bool :=
   let outs := Hdl.Core.Circuit.run (Hdl.AxiStream.upC 8 2) ins;
   Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 16)) outs)
       (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 16)) (upRef n period fuel)))
-    (AxiStream.Law.Order (upExpected n) outs)
+    (Hdl.AxiStreamLaw.AxiStream.Law.Order (upExpected n) outs)
 
 
 def upAgree (n period fuel : Nat) : Bool :=
@@ -229,7 +229,7 @@ def downLawOk (n period fuel : Nat) : Bool :=
   let outs := Hdl.Core.Circuit.run (Hdl.AxiStream.downC 8 2) ins;
   Bool.and (BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 8)) outs)
       (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.AxiStream.Beat.code 8)) (downRef n period fuel)))
-    (AxiStream.Law.Order (downExpectedFlat n) outs)
+    (Hdl.AxiStreamLaw.AxiStream.Law.Order (downExpectedFlat n) outs)
 
 
 def downAgree (n period fuel : Nat) : Bool :=

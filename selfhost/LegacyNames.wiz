@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "d4a2715cd75a015865a661eccf273311103a1aedf78706e995fc86aa6587fff7"
+def legacySourceDigest : String := "7943e52c0b7e32139c73e64d7ba54fcdcec19560f557c09bd38a912921b32f97"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1449,23 +1449,6 @@ def legacyNameKeys : List String := [
   "Hdl.AxiLite#AxiLite.readOf",
   "Hdl.AxiLite#AxiLite.respW",
   "Hdl.AxiLite#AxiLite.writeOf",
-  "Hdl.AxiStreamLaw#AxiStream.Law.Order",
-  "Hdl.AxiStreamLaw#AxiStream.Law.Stable",
-  "Hdl.AxiStreamLaw#AxiStream.Law.StableStep",
-  "Hdl.AxiStreamLaw#AxiStream.Law.accepted",
-  "Hdl.AxiStreamLaw#AxiStream.Law.accepted_nil",
-  "Hdl.AxiStreamLaw#AxiStream.Law.allTrue",
-  "Hdl.AxiStreamLaw#AxiStream.Law.downInit_active",
-  "Hdl.AxiStreamLaw#AxiStream.Law.fire",
-  "Hdl.AxiStreamLaw#AxiStream.Law.keepW_8",
-  "Hdl.AxiStreamLaw#AxiStream.Law.last",
-  "Hdl.AxiStreamLaw#AxiStream.Law.payload",
-  "Hdl.AxiStreamLaw#AxiStream.Law.ready",
-  "Hdl.AxiStreamLaw#AxiStream.Law.sinkInit_count",
-  "Hdl.AxiStreamLaw#AxiStream.Law.sliceInit_valid",
-  "Hdl.AxiStreamLaw#AxiStream.Law.sourceInit_left",
-  "Hdl.AxiStreamLaw#AxiStream.Law.upInit_n",
-  "Hdl.AxiStreamLaw#AxiStream.Law.valid",
   "Hdl.BitPack#BitVec.ofNat_low",
   "Hdl.BitPack#BitVec.ofNat_toNat",
   "Hdl.BitPack#BitVec.toNat_ofNat_lt",
