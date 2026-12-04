@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "633147fe48249d17c001582c5db15e6ed544c5e24582333527269d60329a20be"
+def sourceDigest : String := "2da2105c025ed46151ea4d3d990fb5e52d847bc3a330f11e5677e775f1ae22c7"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -5201,33 +5201,6 @@ def keys : Array String :=
     "Scry.Quire	qnodeOr",
     "Scry.Quire	qsetField",
     "Scry.Quire	tryPutQ",
-    "Scry.QuireCore	Control",
-    "Scry.QuireCore	Cost",
-    "Scry.QuireCore	Cost.add",
-    "Scry.QuireCore	Cost.key",
-    "Scry.QuireCore	Cost.node",
-    "Scry.QuireCore	Cost.page",
-    "Scry.QuireCore	Cost.pageN",
-    "Scry.QuireCore	Cost.show"] ++
-  #["Scry.QuireCore	Cost.total",
-    "Scry.QuireCore	Cost.zero",
-    "Scry.QuireCore	Entry",
-    "Scry.QuireCore	KeyPred",
-    "Scry.QuireCore	KeyPred.test",
-    "Scry.QuireCore	KeyPred.toRange",
-    "Scry.QuireCore	KeyRange",
-    "Scry.QuireCore	KeyRange.contains",
-    "Scry.QuireCore	KeyRange.intersect",
-    "Scry.QuireCore	KeyRange.show",
-    "Scry.QuireCore	KeyRange.tighten",
-    "Scry.QuireCore	Option.toList",
-    "Scry.QuireCore	Projection",
-    "Scry.QuireCore	Projection.show",
-    "Scry.QuireCore	Rerange",
-    "Scry.QuireCore	Source",
-    "Scry.QuireCore	Source.show",
-    "Scry.QuireCore	U64.max",
-    "Scry.QuireCore	U64.min",
     "Scry.QuireCursor	QAdvance",
     "Scry.QuireCursor	QAdvanced",
     "Scry.QuireCursor	QCursor",
@@ -5235,8 +5208,8 @@ def keys : Array String :=
     "Scry.QuireCursor	QCursor.filterKey",
     "Scry.QuireCursor	QCursor.filterOnNode",
     "Scry.QuireCursor	QCursor.firstWith",
-    "Scry.QuireCursor	QCursor.fold",
-    "Scry.QuireCursor	QCursor.foldPlan",
+    "Scry.QuireCursor	QCursor.fold"] ++
+  #["Scry.QuireCursor	QCursor.foldPlan",
     "Scry.QuireCursor	QCursor.foldUntilPlan",
     "Scry.QuireCursor	QCursor.foldWith",
     "Scry.QuireCursor	QCursor.length",
@@ -5608,8 +5581,8 @@ def keys : Array String :=
     "Scry.Repro	Scry.wfRecipePairJson",
     "Scry.Repro	Scry.wfReproConfigJson",
     "Scry.Repro	Scry.wfReproScript",
-    "Scry.Repro	Scry.wfRequirePair"] ++
-  #["Scry.Repro	Scry.wfRunDirect",
+    "Scry.Repro	Scry.wfRequirePair",
+    "Scry.Repro	Scry.wfRunDirect",
     "Scry.Repro	Scry.wfRunPairId",
     "Scry.Repro	Scry.wfRunRepro",
     "Scry.Repro	Scry.wfRunStatus",
@@ -5635,8 +5608,8 @@ def keys : Array String :=
     "Scry.RuleExamples	Scry.execModelProgram",
     "Scry.RuleExamples	Scry.formatFn",
     "Scry.RuleExamples	Scry.formatProgram",
-    "Scry.RuleExamples	Scry.fprintfFn",
-    "Scry.RuleExamples	Scry.fprintfProgram",
+    "Scry.RuleExamples	Scry.fprintfFn"] ++
+  #["Scry.RuleExamples	Scry.fprintfProgram",
     "Scry.RuleExamples	Scry.getsFn",
     "Scry.RuleExamples	Scry.getsProgram",
     "Scry.RuleExamples	Scry.indirectCalleeFn",
@@ -6008,8 +5981,8 @@ def keys : Array String :=
     "Scry.Store	Scry.LatRel.findL",
     "Scry.Store	Scry.LatRel.hasKeyL",
     "Scry.Store	Scry.LatRel.hashBucket",
-    "Scry.Store	Scry.LatRel.hashesOf"] ++
-  #["Scry.Store	Scry.LatRel.indexed",
+    "Scry.Store	Scry.LatRel.hashesOf",
+    "Scry.Store	Scry.LatRel.indexed",
     "Scry.Store	Scry.LatRel.mem",
     "Scry.Store	Scry.LatRel.sameArity",
     "Scry.Store	Scry.LatRel.set",
@@ -6035,8 +6008,8 @@ def keys : Array String :=
     "Scry.Store	Scry.TupleRel.hashesOf",
     "Scry.Store	Scry.TupleRel.indexed",
     "Scry.Store	Scry.TupleRel.insert",
-    "Scry.Store	Scry.TupleRel.mem",
-    "Scry.Store	Scry.TupleRel.rows",
+    "Scry.Store	Scry.TupleRel.mem"] ++
+  #["Scry.Store	Scry.TupleRel.rows",
     "Scry.Store	Scry.TupleRel.sameArity",
     "Scry.Store	Scry.TupleRel.size",
     "Scry.Store	Scry.TupleRel.toList",
@@ -6408,8 +6381,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.u32",
     "Scry.Wil	Wil.u64",
     "Scry.Wil	Wil.u8",
-    "Scry.Wil	Wil.unop"] ++
-  #["Scry.Wil	Wil.var",
+    "Scry.Wil	Wil.unop",
+    "Scry.Wil	Wil.var",
     "Scry.Wil	Wil.waitOver",
     "Scry.Wil	Wil.wake",
     "Scry.Wil	Wil.withOrigin",
@@ -6435,8 +6408,8 @@ def keys : Array String :=
     "Scry.Workflow	Scry.wfCandidateJson",
     "Scry.Workflow	Scry.wfCandidateOfJson",
     "Scry.Workflow	Scry.wfChannelOfCallee",
-    "Scry.Workflow	Scry.wfCweTier",
-    "Scry.Workflow	Scry.wfEmptyPlan",
+    "Scry.Workflow	Scry.wfCweTier"] ++
+  #["Scry.Workflow	Scry.wfEmptyPlan",
     "Scry.Workflow	Scry.wfEmptySource",
     "Scry.Workflow	Scry.wfEmptyStore",
     "Scry.Workflow	Scry.wfFilterMap",
@@ -6808,8 +6781,8 @@ def keys : Array String :=
     "Sys	Fd.readRaw",
     "Sys	Fd.readWithin",
     "Sys	Fd.readableWithin",
-    "Sys	Fd.seek"] ++
-  #["Sys	Fd.seekRaw",
+    "Sys	Fd.seek",
+    "Sys	Fd.seekRaw",
     "Sys	Fd.std",
     "Sys	Fd.stderr",
     "Sys	Fd.stdin",
@@ -6835,8 +6808,8 @@ def keys : Array String :=
     "Sys	File.openRaw",
     "Sys	File.readAll",
     "Sys	File.readAllRaw",
-    "Sys	File.readBytes",
-    "Sys	File.readBytesRaw",
+    "Sys	File.readBytes"] ++
+  #["Sys	File.readBytesRaw",
     "Sys	File.readLine",
     "Sys	File.readLineRaw",
     "Sys	File.seek",
@@ -7208,8 +7181,8 @@ def keys : Array String :=
     "Word	USize",
     "Word	USize.ofNat",
     "WordMap	U64Map",
-    "WordMap	U64Map.beq_self"] ++
-  #["WordMap	U64Map.contains",
+    "WordMap	U64Map.beq_self",
+    "WordMap	U64Map.contains",
     "WordMap	U64Map.empty",
     "WordMap	U64Map.emptyNative",
     "WordMap	U64Map.entries",
@@ -7235,8 +7208,8 @@ def keys : Array String :=
     "WordMap	U64Map.ofListNative",
     "WordMap	U64Map.size",
     "WordMap	U64Map.sizeNative",
-    "WordMap	U64Map.toList",
-    "WordMap	U64Map.toListNative"]
+    "WordMap	U64Map.toList"] ++
+  #["WordMap	U64Map.toListNative"]
 
 /-- Is `(module, written name)` in the stage-0 allowlist? -/
 def legacy (module name : String) : Bool :=

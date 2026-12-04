@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "633147fe48249d17c001582c5db15e6ed544c5e24582333527269d60329a20be"
+def legacySourceDigest : String := "2da2105c025ed46151ea4d3d990fb5e52d847bc3a330f11e5677e775f1ae22c7"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5202,33 +5202,6 @@ def legacyNameKeys : List String := [
   "Scry.Quire#qnodeOr",
   "Scry.Quire#qsetField",
   "Scry.Quire#tryPutQ",
-  "Scry.QuireCore#Control",
-  "Scry.QuireCore#Cost",
-  "Scry.QuireCore#Cost.add",
-  "Scry.QuireCore#Cost.key",
-  "Scry.QuireCore#Cost.node",
-  "Scry.QuireCore#Cost.page",
-  "Scry.QuireCore#Cost.pageN",
-  "Scry.QuireCore#Cost.show",
-  "Scry.QuireCore#Cost.total",
-  "Scry.QuireCore#Cost.zero",
-  "Scry.QuireCore#Entry",
-  "Scry.QuireCore#KeyPred",
-  "Scry.QuireCore#KeyPred.test",
-  "Scry.QuireCore#KeyPred.toRange",
-  "Scry.QuireCore#KeyRange",
-  "Scry.QuireCore#KeyRange.contains",
-  "Scry.QuireCore#KeyRange.intersect",
-  "Scry.QuireCore#KeyRange.show",
-  "Scry.QuireCore#KeyRange.tighten",
-  "Scry.QuireCore#Option.toList",
-  "Scry.QuireCore#Projection",
-  "Scry.QuireCore#Projection.show",
-  "Scry.QuireCore#Rerange",
-  "Scry.QuireCore#Source",
-  "Scry.QuireCore#Source.show",
-  "Scry.QuireCore#U64.max",
-  "Scry.QuireCore#U64.min",
   "Scry.QuireCursor#QAdvance",
   "Scry.QuireCursor#QAdvanced",
   "Scry.QuireCursor#QCursor",

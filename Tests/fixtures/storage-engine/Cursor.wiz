@@ -15,12 +15,12 @@ The plan replaces the prototype's `List a` "rest": `filter` appends to the plan'
 post-filter list instead of building a filtered list, `filterMap` composes the
 projection instead of nesting closures, and `first` stops after one value without
 walking the rest of the source. That is what lets the engine defer a primary-node
-fetch until an entry actually survives the plan (`Cost.nodes`) and lets an early exit
-stop the index walk (`Cost.keys`).
+fetch until an entry actually survives the plan (`Scry.QuireCore.Cost.nodes`) and lets an early exit
+stop the index walk (`Scry.QuireCore.Cost.keys`).
 
-`Step`/`Control` are bespoke because `Option`'s payload is unrestricted; the same
+`Step`/`Scry.QuireCore.Control` are bespoke because `Option`'s payload is unrestricted; the same
 reason keeps the handle linear. `fold`/`foldUntil` (and their `…With` variants, which
-also return the `Cost`) are the supported loops: they take the linear handle apart
+also return the `Scry.QuireCore.Cost`) are the supported loops: they take the linear handle apart
 once and recurse on the ω plan state.
 
 A table scan and an index scan are the same `Cursor` type; `StorageCursor.wiz`
@@ -34,25 +34,25 @@ and the pushdown entry points (`filterKey`, `filterOnNode`).
 are lists, so the evaluator recurses structurally. -/
 inductive State (a : Type) where
   | items (xs : List a)
-  | entries (es : List Entry)
+  | entries (es : List Scry.QuireCore.Entry)
 
-/-- A query plan. `pre` filters run on an `Entry` **before** a primary fetch; `post`
+/-- A query plan. `pre` filters run on an `Scry.QuireCore.Entry` **before** a primary fetch; `post`
 filters run on the projected value. `project` turns a fetched entry into the output
 (or skips it with `none`); `fetch` is the engine's counted primary read. `rerange` is
 the pushdown hook: when it is present, an inspectable key predicate can rebuild the
 entry list for a tighter range instead of filtering after the walk. -/
 structure Plan (a : Type) where
-  source : Source
+  source : Scry.QuireCore.Source
   state : State a
-  pre : List (Entry → Bool)
+  pre : List (Scry.QuireCore.Entry → Bool)
   post : List (a → Bool)
-  project : Entry → Option Node → Option a
-  fetch : U64 → Option Node × Cost
+  project : Scry.QuireCore.Entry → Option Node → Option a
+  fetch : U64 → Option Node × Scry.QuireCore.Cost
   needNode : Bool
   indexOnly : Bool
-  projection : Projection
-  rerange : Option Rerange
-  cost : Cost
+  projection : Scry.QuireCore.Projection
+  rerange : Option Scry.QuireCore.Rerange
+  cost : Scry.QuireCore.Cost
 
 /-- One advance of a plan: the end (with the final plan and its cost) or a value and
 the continuation plan. The continuation is ω data; only `Cursor` is linear. -/
@@ -74,20 +74,20 @@ inductive Step (a : Type) where
 
 /-- A literal list: the plan's state is the list itself (no source, no fetch). -/
 def Cursor.fromList {a : Type} (xs : List a) : Cursor a :=
-  Cursor.mk (Plan.mk Source.literal (State.items xs) [] []
-    (fun _ _ => Option.none) (fun _ => (Option.none, Cost.zero))
-    .false .false Projection.other Option.none Cost.zero)
+  Cursor.mk (Plan.mk Scry.QuireCore.Source.literal (State.items xs) [] []
+    (fun _ _ => Option.none) (fun _ => (Option.none, Scry.QuireCore.Cost.zero))
+    .false .false Scry.QuireCore.Projection.other Option.none Scry.QuireCore.Cost.zero)
 
 /-- The engine's scan constructor: entries from an index or the table, a projection,
 and the counted fetcher. `indexOnly` records that `project` never needs the node;
 `projection` records which field the plan yields (`key`, `id`, `node`, `other`). -/
-def Cursor.fromEntries {a : Type} (source : Source) (es : List Entry)
-    (project : Entry → Option Node → Option a)
-    (fetch : U64 → Option Node × Cost)
-    (needNode : Bool) (indexOnly : Bool) (projection : Projection)
-    (rerange : Option Rerange) : Cursor a :=
+def Cursor.fromEntries {a : Type} (source : Scry.QuireCore.Source) (es : List Scry.QuireCore.Entry)
+    (project : Scry.QuireCore.Entry → Option Node → Option a)
+    (fetch : U64 → Option Node × Scry.QuireCore.Cost)
+    (needNode : Bool) (indexOnly : Bool) (projection : Scry.QuireCore.Projection)
+    (rerange : Option Scry.QuireCore.Rerange) : Cursor a :=
   Cursor.mk (Plan.mk source (State.entries es) [] [] project fetch
-    needNode indexOnly projection rerange Cost.zero)
+    needNode indexOnly projection rerange Scry.QuireCore.Cost.zero)
 
 /-- The empty plan: `next` is `done` at once. -/
 def Cursor.empty {a : Type} : Cursor a := Cursor.fromList []
@@ -103,7 +103,7 @@ recursion on the list; like the fold helpers it has no linear argument. -/
 partial def advanceItems {a : Type} (p : Plan a) : List a → Advanced a
   | .nil => .done p
   | .cons x rest =>
-    let p' := { p with state := State.items rest, cost := Cost.add p.cost Cost.key };
+    let p' := { p with state := State.items rest, cost := Scry.QuireCore.Cost.add p.cost Scry.QuireCore.Cost.key };
     match List.all (fun q => q x) p.post with
     | .true => .more x p'
     | .false => advanceItems p' rest
@@ -111,17 +111,17 @@ partial def advanceItems {a : Type} (p : Plan a) : List a → Advanced a
 /-- Consume entries until one projects and passes the post-filters. The pre-filters run
 before the fetch, so an entry excluded by the plan is never read from the primary. The
 plan is an accumulator, so this is a plain recursive loop (no linear argument). -/
-partial def advanceEntries {a : Type} (p : Plan a) : List Entry → Advanced a
+partial def advanceEntries {a : Type} (p : Plan a) : List Scry.QuireCore.Entry → Advanced a
   | .nil => .done p
   | .cons e rest =>
-    let p0 := { p with state := State.entries rest, cost := Cost.add p.cost Cost.key };
+    let p0 := { p with state := State.entries rest, cost := Scry.QuireCore.Cost.add p.cost Scry.QuireCore.Cost.key };
     match List.all (fun q => q e) p.pre with
     | .false => advanceEntries p0 rest
     | .true =>
-      let got : Option Node × Cost := match p.needNode with
+      let got : Option Node × Scry.QuireCore.Cost := match p.needNode with
         | .true => p.fetch e.id
-        | .false => (Option.none, Cost.zero);
-      let p1 := { p0 with cost := Cost.add p0.cost got.2 };
+        | .false => (Option.none, Scry.QuireCore.Cost.zero);
+      let p1 := { p0 with cost := Scry.QuireCore.Cost.add p0.cost got.2 };
       match p.project e got.1 with
       | .none => advanceEntries p1 rest
       | .some x =>
@@ -155,8 +155,8 @@ def Cursor.closeThen {a b : Type} (1 c : Cursor a) (x : b) : b :=
   | .mk _ => x
 
 /-- The first element, if any: one advance, then drop the continuation plan. The
-source is not drained (`Cost.keys` is the entries visited up to the first value). -/
-def Cursor.firstWith {a : Type} (1 c : Cursor a) : Option a × Cost :=
+source is not drained (`Scry.QuireCore.Cost.keys` is the entries visited up to the first value). -/
+def Cursor.firstWith {a : Type} (1 c : Cursor a) : Option a × Scry.QuireCore.Cost :=
   match c with
   | .mk p => match advance p with
     | .done p' => (Option.none, p'.cost)
@@ -173,14 +173,14 @@ def Cursor.first {a : Type} (1 c : Cursor a) : Option a :=
 
 /-- Fold the plan's state; the recursion is on the ω plan, not the linear handle. -/
 partial def Cursor.foldPlan {a b : Type} (p : Plan a) (k : b → a → b) (b0 : b)
-    : b × Cost :=
+    : b × Scry.QuireCore.Cost :=
   match advance p with
   | .done p' => (b0, p'.cost)
   | .more x p' => Cursor.foldPlan p' k (k b0 x)
 
 /-- Fold the plan's state with early exit. -/
 partial def Cursor.foldUntilPlan {a b : Type} (p : Plan a)
-    (k : b → a → Control b) (b0 : b) : b × Cost :=
+    (k : b → a → Scry.QuireCore.Control b) (b0 : b) : b × Scry.QuireCore.Cost :=
   match advance p with
   | .done p' => (b0, p'.cost)
   | .more x p' => match k b0 x with
@@ -195,20 +195,20 @@ def Cursor.fold {a b : Type} (1 c : Cursor a) (k : b → a → b) (b0 : b) : b :
 
 /-- The fold and its read-path cost. -/
 def Cursor.foldWith {a b : Type} (1 c : Cursor a) (k : b → a → b) (b0 : b)
-    : b × Cost :=
+    : b × Scry.QuireCore.Cost :=
   match c with
   | .mk p => Cursor.foldPlan p k b0
 
 /-- A fold with early exit: the handle is consumed once, then the plan is folded. -/
-def Cursor.foldUntil {a b : Type} (1 c : Cursor a) (k : b → a → Control b)
+def Cursor.foldUntil {a b : Type} (1 c : Cursor a) (k : b → a → Scry.QuireCore.Control b)
     (b0 : b) : b :=
   match c with
   | .mk p => match Cursor.foldUntilPlan p k b0 with
     | (b, _) => b
 
 /-- The early-exit fold and its read-path cost. -/
-def Cursor.foldUntilWith {a b : Type} (1 c : Cursor a) (k : b → a → Control b)
-    (b0 : b) : b × Cost :=
+def Cursor.foldUntilWith {a b : Type} (1 c : Cursor a) (k : b → a → Scry.QuireCore.Control b)
+    (b0 : b) : b × Scry.QuireCore.Cost :=
   match c with
   | .mk p => Cursor.foldUntilPlan p k b0
 
@@ -237,10 +237,10 @@ def Cursor.filterMap {a b : Type} (f : a → Option b) (1 c : Cursor a) : Cursor
     | .items xs =>
       Cursor.mk (Plan.mk p.source
         (State.items (List.flatMap xs (fun x => match keep x with
-          | .true => Option.toList (f x)
+          | .true => Scry.QuireCore.Option.toList (f x)
           | .false => [])))
         p.pre [] (fun _ _ => Option.none) p.fetch p.needNode .false
-        Projection.other Option.none p.cost)
+        Scry.QuireCore.Projection.other Option.none p.cost)
     | .entries es =>
       Cursor.mk (Plan.mk p.source (State.entries es) p.pre []
         (fun e n => match p.project e n with
@@ -248,7 +248,7 @@ def Cursor.filterMap {a b : Type} (f : a → Option b) (1 c : Cursor a) : Cursor
             | .true => f x
             | .false => Option.none
           | .none => Option.none)
-        p.fetch p.needNode .false Projection.other Option.none p.cost)
+        p.fetch p.needNode .false Scry.QuireCore.Projection.other Option.none p.cost)
 
 /-- Project every element in the plan (an index-only scan does this without `follow`). -/
 def Cursor.map {a b : Type} (f : a → b) (1 c : Cursor a) : Cursor b :=
@@ -273,13 +273,13 @@ def Plan.addFilter {a : Type} (p : Plan a) (q : a → Bool) (needsNode : Bool)
 indexed field. On a literal plan it becomes a post-filter. Pushdown rebuilds the walk,
 so it is only valid before the plan has advanced; after that the predicate is an
 ordinary post-filter (same results, no re-read). -/
-def Cursor.pushKeyAny {a : Type} (pred : KeyPred) (test : a → Bool)
+def Cursor.pushKeyAny {a : Type} (pred : Scry.QuireCore.KeyPred) (test : a → Bool)
     (needsNode : Bool) (1 c : Cursor a) : Cursor a :=
   match c with
   | .mk p => match p.rerange with
     | .some r => match Nat.beq p.cost.keys 0 with
       | .true =>
-        let r' := KeyRange.tighten r.range pred;
+        let r' := Scry.QuireCore.KeyRange.tighten r.range pred;
         Cursor.mk { p with state := State.entries (r.rebuild r'),
           rerange := Option.some { r with range := r' } }
       | .false => Cursor.mk (Plan.addFilter p test needsNode)
@@ -288,14 +288,14 @@ def Cursor.pushKeyAny {a : Type} (pred : KeyPred) (test : a → Bool)
 /-- Push a predicate on `field` into an index scan of that field (a tightened key
 range, no post-filter), or keep it as a post-filter when the source is not that index
 (a non-indexed field, the table, or a literal). -/
-def Cursor.pushKey {a : Type} (field : U32) (pred : KeyPred) (test : a → Bool)
+def Cursor.pushKey {a : Type} (field : U32) (pred : Scry.QuireCore.KeyPred) (test : a → Bool)
     (needsNode : Bool) (1 c : Cursor a) : Cursor a :=
   match c with
   | .mk p => match p.rerange with
     | .some r => match UIntN.beq r.field field with
       | .true => match Nat.beq p.cost.keys 0 with
         | .true =>
-          let r' := KeyRange.tighten r.range pred;
+          let r' := Scry.QuireCore.KeyRange.tighten r.range pred;
           Cursor.mk { p with state := State.entries (r.rebuild r'),
             rerange := Option.some { r with range := r' } }
         | .false => Cursor.mk (Plan.addFilter p test needsNode)
@@ -306,31 +306,31 @@ def Cursor.pushKey {a : Type} (field : U32) (pred : KeyPred) (test : a → Bool)
 followed to its node. The old key filters become *entry* pre-filters, so a key the plan
 rejects is not fetched. `project` sees the fetched node (`none` skips a lagging index
 entry). -/
-def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Cost)
-    (project : Entry → Option Node → Option b)
+def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Scry.QuireCore.Cost)
+    (project : Scry.QuireCore.Entry → Option Node → Option b)
     (1 c : Cursor U64) : Cursor b :=
   match c with
   | .mk p =>
     let keepKey : U64 → Bool := fun k => List.all (fun q => q k) p.post;
-    let preKey : Entry → Bool := fun e =>
+    let preKey : Scry.QuireCore.Entry → Bool := fun e =>
       match p.project e Option.none with
       | .some k => keepKey k
       | .none => Bool.false;
     match p.state with
     | .items xs =>
       let es := List.flatMap xs (fun k => match keepKey k with
-        | .true => [Entry.mk k k]
+        | .true => [Scry.QuireCore.Entry.mk k k]
         | .false => []);
       Cursor.mk (Plan.mk p.source (State.entries es) p.pre [] project fetch
-        .true .false Projection.node p.rerange p.cost)
+        .true .false Scry.QuireCore.Projection.node p.rerange p.cost)
     | .entries es =>
       -- When the old plan needs no node, its filters are key tests and can run before
       -- the fetch. When it does (a mapped field), they run on the fetched node, so the
       -- entry is not fetched twice and no key is dropped for lack of a node.
-      let pre : List (Entry → Bool) := match p.needNode, p.post with
+      let pre : List (Scry.QuireCore.Entry → Bool) := match p.needNode, p.post with
         | .false, .cons _ _ => List.append p.pre [preKey]
         | _, _ => p.pre;
-      let project' : Entry → Option Node → Option b := match p.needNode with
+      let project' : Scry.QuireCore.Entry → Option Node → Option b := match p.needNode with
         | .false => project
         | .true => fun e n => match p.project e n with
           | .some x => match keepKey x with
@@ -338,21 +338,21 @@ def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Cost)
             | .false => Option.none
           | .none => Option.none;
       Cursor.mk (Plan.mk p.source (State.entries es) pre [] project' fetch
-        .true .false Projection.node p.rerange p.cost)
+        .true .false Scry.QuireCore.Projection.node p.rerange p.cost)
 
 -- ## Inspecting a plan
 
 /-- The plan's shape and what it has spent so far. `range` is the source's key range
 (`all` when the plan is not a re-ranged index scan). -/
 structure Info where
-  source : Source
-  range : KeyRange
+  source : Scry.QuireCore.Source
+  range : Scry.QuireCore.KeyRange
   preFilters : Nat
   filters : Nat
   needNode : Bool
   indexOnly : Bool
-  projection : Projection
-  cost : Cost
+  projection : Scry.QuireCore.Projection
+  cost : Scry.QuireCore.Cost
 
 /-- Read the plan's shape (consumes the handle; build a fresh cursor to run it). -/
 def Cursor.info {a : Type} (1 c : Cursor a) : Info :=
@@ -360,7 +360,7 @@ def Cursor.info {a : Type} (1 c : Cursor a) : Info :=
   | .mk p => Info.mk p.source
       (match p.rerange with
         | .some r => r.range
-        | .none => KeyRange.all)
+        | .none => Scry.QuireCore.KeyRange.all)
       (List.length p.pre) (List.length p.post)
       p.needNode p.indexOnly p.projection p.cost
 
@@ -372,11 +372,11 @@ def Bool.show : Bool → String
 /-- The plan, one line: source, range, filter counts, what it needs, what it spent. -/
 def Info.show (i : Info) : String :=
   String.intercalate " "
-    [ String.append "source=" (Source.show i.source)
-    , String.append "range=" (KeyRange.show i.range)
+    [ String.append "source=" (Scry.QuireCore.Source.show i.source)
+    , String.append "range=" (Scry.QuireCore.KeyRange.show i.range)
     , String.append "pre=" (Nat.repr i.preFilters)
     , String.append "filters=" (Nat.repr i.filters)
     , String.append "needNode=" (Bool.show i.needNode)
     , String.append "indexOnly=" (Bool.show i.indexOnly)
-    , String.append "projection=" (Projection.show i.projection)
-    , Cost.show i.cost ]
+    , String.append "projection=" (Scry.QuireCore.Projection.show i.projection)
+    , Scry.QuireCore.Cost.show i.cost ]
