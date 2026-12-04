@@ -28,7 +28,7 @@ def eg (id src dst : Nat) (label : String) : Scry.Edge :=
 
 def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)
     (rels : List Scry.Relation) : Scry.Facts :=
-  match Scry.finishFacts "scry-facts" 1 "c" files nodes edges rels with
+  match Scry.Facts.finishFacts "scry-facts" 1 "c" files nodes edges rels with
   | .ok f => f
   | .error _ => Scry.emptyGraph
 

@@ -685,7 +685,7 @@ def Scry.mergeFacts (fs : List Scry.Facts) : Except String Scry.Facts :=
   let rels := match List.isEmpty acc.fileOf with
     | .true => acc.rels
     | .false => Scry.addRelation acc.rels "file_of" 2 acc.fileOf;
-  Scry.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
+  Scry.Facts.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
     acc.edges (Scry.renumberRelations rels)
 
 /-- The empty store (a vacuous claim, not a crash). -/

@@ -69,7 +69,7 @@ def Scry.Parse.renderParseTotal (bs : List Scry.Parse.ParseBlock) : String :=
 
 /-- The report `scry parse --stats` prints for a JSON store: the banner, then stats. -/
 def Scry.Parse.renderParseStats (f : Scry.Facts) : String :=
-  Scry.Parse.parseBanner ++ Scry.renderFacts f
+  Scry.Parse.parseBanner ++ Scry.Facts.renderFacts f
 
 /-- The report for a parsed C file: the banner, the source size and the same stats and
 CSR counts from the columns. -/
@@ -78,7 +78,7 @@ def Scry.Parse.renderParseStatsNative (st : Scry.Native.ScryStore) (s : Scry.Cst
   ++ "format: scry-cst v1 (native columns)\n"
   ++ "language: " ++ s.language ++ "\n"
   ++ "bytes: " ++ Nat.repr (Scry.Native.storeBytes st) ++ "\n"
-  ++ Scry.renderStats (Scry.CstStore.statsOf s)
+  ++ Scry.Facts.renderStats (Scry.CstStore.statsOf s)
   ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
   ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
@@ -89,7 +89,7 @@ def Scry.Parse.renderParseStatsCst (s : Scry.CstStore) : String :=
   Scry.Parse.parseBannerCst
   ++ "format: scry-cst v1\n"
   ++ "language: " ++ s.language ++ "\n"
-  ++ Scry.renderStats (Scry.CstStore.statsOf s)
+  ++ Scry.Facts.renderStats (Scry.CstStore.statsOf s)
   ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
   ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"

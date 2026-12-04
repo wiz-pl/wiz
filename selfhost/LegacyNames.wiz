@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "e044fa5b759421f9b6dd96b4ea24602e68f927a7b0a47b89ac266d58a74b2094"
+def legacySourceDigest : String := "959ebaa5a4ed0bf4db25b47b448dc6d0be2b63e0a3842a5f2ab73c871253fe4c"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3628,36 +3628,6 @@ def legacyNameKeys : List String := [
   "Scry.Eval#Scry.stepIdIn",
   "Scry.Eval#Scry.stepIndexAdd",
   "Scry.Eval#Scry.unifyTerms",
-  "Scry.Facts#Scry.boolD",
-  "Scry.Facts#Scry.checkEdges",
-  "Scry.Facts#Scry.checkFactNodes",
-  "Scry.Facts#Scry.checkFiles",
-  "Scry.Facts#Scry.checkRelation",
-  "Scry.Facts#Scry.checkRelations",
-  "Scry.Facts#Scry.checkTuple",
-  "Scry.Facts#Scry.checkTupleRows",
-  "Scry.Facts#Scry.decodeAll",
-  "Scry.Facts#Scry.decodeEdge",
-  "Scry.Facts#Scry.decodeFile",
-  "Scry.Facts#Scry.decodeNode",
-  "Scry.Facts#Scry.decodeParent",
-  "Scry.Facts#Scry.decodeRelation",
-  "Scry.Facts#Scry.decodeSpan",
-  "Scry.Facts#Scry.decodeTuple",
-  "Scry.Facts#Scry.edgeJson",
-  "Scry.Facts#Scry.fileJson",
-  "Scry.Facts#Scry.finishFacts",
-  "Scry.Facts#Scry.natD",
-  "Scry.Facts#Scry.nodeJson",
-  "Scry.Facts#Scry.optArr",
-  "Scry.Facts#Scry.relationJson",
-  "Scry.Facts#Scry.renderCounts",
-  "Scry.Facts#Scry.renderFacts",
-  "Scry.Facts#Scry.renderStats",
-  "Scry.Facts#Scry.reqArr",
-  "Scry.Facts#Scry.reqNat",
-  "Scry.Facts#Scry.reqStr",
-  "Scry.Facts#Scry.strD",
   "Scry.Interproc#Scry.CallGraph",
   "Scry.Interproc#Scry.CallIndex",
   "Scry.Interproc#Scry.CallSite",
