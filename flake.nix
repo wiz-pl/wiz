@@ -1651,6 +1651,9 @@ EOF
             pkgs.curl pkgs.jq pkgs.rsync pkgs.gnumake pkgs.tree-sitter
             pkgs.coreutils pkgs.diffutils pkgs.patch pkgs.which pkgs.file
             pkgs.gnutar pkgs.gzip pkgs.xz pkgs.zip pkgs.unzip pkgs.time
+            # profiling: `perf record -g` for the timing-traces work (user-space only
+            # under perf_event_paranoid=2, which is what the Wiz binary needs)
+            pkgs.perf
           ];
           # `wiz` and `grail` take the toolchain as flags (stage 23a); grail and the test
           # driver read this machine's paths from the uncommitted grail.local.wiz written
