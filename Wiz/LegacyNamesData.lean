@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "4615fc68700a9188da6bee3d5f8977c0b17c9ffba73fb2733ad7fe520841cfce"
+def sourceDigest : String := "5400782b7b073bffbc89289437552d3dc619589c31fa4d545eb80b05e51b1127"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -4449,16 +4449,6 @@ def keys : Array String :=
     "Scry.Models	Scry.sourceRecv",
     "Scry.Models	Scry.sourcesOf",
     "Scry.Models	Scry.unknownModel",
-    "Scry.NullExamples	Scry.nint",
-    "Scry.NullExamples	Scry.np",
-    "Scry.NullExamples	Scry.nullAlloc",
-    "Scry.NullExamples	Scry.nullCall",
-    "Scry.NullExamples	Scry.nullChecked",
-    "Scry.NullExamples	Scry.nullLiteral",
-    "Scry.NullExamples	Scry.nullParam",
-    "Scry.NullExamples	Scry.nullStatus",
-    "Scry.NullExamples	Scry.nullStatusChecked",
-    "Scry.NullExamples	Scry.nullStatusHelper",
     "Scry.Nullness	Scry.NBlock",
     "Scry.Nullness	Scry.NCfg",
     "Scry.Nullness	Scry.NullTables",
@@ -4808,8 +4798,8 @@ def keys : Array String :=
     "Scry.Project	Scry.CallSet",
     "Scry.Project	Scry.CompileCommand",
     "Scry.Project	Scry.EdbParts",
-    "Scry.Project	Scry.FileTable"] ++
-  #["Scry.Project	Scry.FlagAction",
+    "Scry.Project	Scry.FileTable",
+    "Scry.Project	Scry.FlagAction",
     "Scry.Project	Scry.ProjectUnit",
     "Scry.Project	Scry.Symbol",
     "Scry.Project	Scry.addFile",
@@ -4818,8 +4808,8 @@ def keys : Array String :=
     "Scry.Project	Scry.addFirstTwo",
     "Scry.Project	Scry.analyzedGo",
     "Scry.Project	Scry.argumentsFlags",
-    "Scry.Project	Scry.baseName",
-    "Scry.Project	Scry.baseNameGo",
+    "Scry.Project	Scry.baseName"] ++
+  #["Scry.Project	Scry.baseNameGo",
     "Scry.Project	Scry.buildFilesGo",
     "Scry.Project	Scry.callRowsGo",
     "Scry.Project	Scry.cmdOfJson",
@@ -5208,8 +5198,8 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverMemoryUnsafe",
     "Scry.ProverExamples	Scry.proverMemoryUnsafeVerdict",
     "Scry.ProverExamples	Scry.proverSafe",
-    "Scry.ProverExamples	Scry.proverSafeInvariant"] ++
-  #["Scry.ProverExamples	Scry.proverSafeVerdict",
+    "Scry.ProverExamples	Scry.proverSafeInvariant",
+    "Scry.ProverExamples	Scry.proverSafeVerdict",
     "Scry.ProverExamples	Scry.proverScriptFailVerdict",
     "Scry.ProverExamples	Scry.proverSelect",
     "Scry.ProverExamples	Scry.proverSelectAllVerdict",
@@ -5218,8 +5208,8 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverUnsafe",
     "Scry.ProverExamples	Scry.proverUnsafeCoverVerdict",
     "Scry.ProverExamples	Scry.proverUnsafeInvariant",
-    "Scry.ProverExamples	Scry.proverUnsafeVerdict",
-    "Scry.ProverExamples	Scry.proverVacuous",
+    "Scry.ProverExamples	Scry.proverUnsafeVerdict"] ++
+  #["Scry.ProverExamples	Scry.proverVacuous",
     "Scry.ProverExamples	Scry.proverVacuousVerdict",
     "Scry.Query	Scry.explainNode",
     "Scry.Query	Scry.queryEdge",
@@ -5608,8 +5598,8 @@ def keys : Array String :=
     "Scry.QuireStorage	Patch.beq",
     "Scry.QuireStorage	Patch.deltaOf",
     "Scry.QuireStorage	Patch.isAdd",
-    "Scry.QuireStorage	Patch.isDel"] ++
-  #["Scry.QuireStorage	Patch.isSet",
+    "Scry.QuireStorage	Patch.isDel",
+    "Scry.QuireStorage	Patch.isSet",
     "Scry.QuireStorage	Patch.ofChange",
     "Scry.QuireStorage	Patch.seq",
     "Scry.QuireStorage	Rec",
@@ -5618,8 +5608,8 @@ def keys : Array String :=
     "Scry.QuireStorage	Root",
     "Scry.QuireStorage	Root.addBucket",
     "Scry.QuireStorage	Root.addFact",
-    "Scry.QuireStorage	Root.addIndex",
-    "Scry.QuireStorage	Root.applyDelta",
+    "Scry.QuireStorage	Root.addIndex"] ++
+  #["Scry.QuireStorage	Root.applyDelta",
     "Scry.QuireStorage	Root.applyDeltas",
     "Scry.QuireStorage	Root.buildBuckets",
     "Scry.QuireStorage	Root.indexOf",
@@ -6008,8 +5998,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.useIndexWrite",
     "Scry.Rules	Scry.ArgRef",
     "Scry.Rules	Scry.ArgRef.show",
-    "Scry.Rules	Scry.FindingKind"] ++
-  #["Scry.Rules	Scry.FindingKind.show",
+    "Scry.Rules	Scry.FindingKind",
+    "Scry.Rules	Scry.FindingKind.show",
     "Scry.Rules	Scry.ForbiddenRule",
     "Scry.Rules	Scry.MemoryRule",
     "Scry.Rules	Scry.PackRule",
@@ -6018,8 +6008,8 @@ def keys : Array String :=
     "Scry.Rules	Scry.PackRule.message",
     "Scry.Rules	Scry.PackRule.render",
     "Scry.Rules	Scry.PackRule.severity",
-    "Scry.Rules	Scry.PackState",
-    "Scry.Rules	Scry.PackState.addLine",
+    "Scry.Rules	Scry.PackState"] ++
+  #["Scry.Rules	Scry.PackState.addLine",
     "Scry.Rules	Scry.PackState.empty",
     "Scry.Rules	Scry.PackState.finish",
     "Scry.Rules	Scry.PartialRule",
@@ -6408,8 +6398,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.spanAtPoint",
     "Scry.TaintCmd	Scry.statusText",
     "Scry.TaintCmd	Scry.summariesBudgetNotes",
-    "Scry.TaintCmd	Scry.summaryFuel"] ++
-  #["Scry.TaintCmd	Scry.summaryRounds",
+    "Scry.TaintCmd	Scry.summaryFuel",
+    "Scry.TaintCmd	Scry.summaryRounds",
     "Scry.TaintCmd	Scry.taintArgs",
     "Scry.TaintCmd	Scry.taintArgsGo",
     "Scry.TaintCmd	Scry.taintCmd",
@@ -6418,8 +6408,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.tlocationJson",
     "Scry.TaintCmd	Scry.validDiffBase",
     "Scry.TaintCmd	Scry.validDiffBaseChar",
-    "Scry.TaintCmd	Scry.validDiffBaseRest",
-    "Scry.TaintCmd	Scry.warnRows",
+    "Scry.TaintCmd	Scry.validDiffBaseRest"] ++
+  #["Scry.TaintCmd	Scry.warnRows",
     "Scry.TaintCmd	Scry.withTimeout",
     "Scry.TaintCmd	Scry.zipFindings",
     "Scry.TaintExamples	Scry.branchFn",
@@ -6808,8 +6798,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.triageUsage",
     "Scry.WorkflowCmd	Scry.verifyCmd",
     "Scry.WorkflowCmd	Scry.wfApplyRefineGo",
-    "Scry.WorkflowCmd	Scry.wfArtifactDir"] ++
-  #["Scry.WorkflowCmd	Scry.wfArtifactsPath",
+    "Scry.WorkflowCmd	Scry.wfArtifactDir",
+    "Scry.WorkflowCmd	Scry.wfArtifactsPath",
     "Scry.WorkflowCmd	Scry.wfBaseName",
     "Scry.WorkflowCmd	Scry.wfBoolAt",
     "Scry.WorkflowCmd	Scry.wfBoundariesJson",
@@ -6818,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfCertList",
     "Scry.WorkflowCmd	Scry.wfCheckArtifactsDir",
     "Scry.WorkflowCmd	Scry.wfCheckedOf",
-    "Scry.WorkflowCmd	Scry.wfConfigOfJson",
-    "Scry.WorkflowCmd	Scry.wfDefaultArtifacts",
+    "Scry.WorkflowCmd	Scry.wfConfigOfJson"] ++
+  #["Scry.WorkflowCmd	Scry.wfDefaultArtifacts",
     "Scry.WorkflowCmd	Scry.wfDefaultDb",
     "Scry.WorkflowCmd	Scry.wfDefaultJsonDb",
     "Scry.WorkflowCmd	Scry.wfDuplicateOf",
@@ -7208,8 +7198,8 @@ def keys : Array String :=
     "Tagged	TTs",
     "Tagged	TagInfo",
     "Tagged	TagInfo.kind",
-    "Tagged	TagInfo.name"] ++
-  #["Tagged	TagInfo.parent",
+    "Tagged	TagInfo.name",
+    "Tagged	TagInfo.parent",
     "Tagged	TagInfo.ref",
     "Temporal	LTS",
     "Temporal	LTS.Fair",
@@ -7218,8 +7208,8 @@ def keys : Array String :=
     "Temporal	LTS.SFair",
     "Temporal	LTS.WF",
     "Temporal	LTS.WFair",
-    "Temporal	LTS.bounded",
-    "Temporal	LTS.enabled",
+    "Temporal	LTS.bounded"] ++
+  #["Temporal	LTS.enabled",
     "Temporal	LTS.invariant",
     "Temporal	LTS.safetyDuring",
     "Temporal	LTS.taken",

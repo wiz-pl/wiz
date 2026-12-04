@@ -4439,16 +4439,6 @@ Scry.Models	Scry.sourceRead	first-prefixed	scry/src/Scry/Models.wiz	305
 Scry.Models	Scry.sourceRecv	first-prefixed	scry/src/Scry/Models.wiz	312
 Scry.Models	Scry.sourcesOf	first-prefixed	scry/src/Scry/Models.wiz	1341
 Scry.Models	Scry.unknownModel	first-prefixed	scry/src/Scry/Models.wiz	1266
-Scry.NullExamples	Scry.nint	first-prefixed	scry/src/Scry/NullExamples.wiz	23
-Scry.NullExamples	Scry.np	first-prefixed	scry/src/Scry/NullExamples.wiz	22
-Scry.NullExamples	Scry.nullAlloc	first-prefixed	scry/src/Scry/NullExamples.wiz	26
-Scry.NullExamples	Scry.nullCall	first-prefixed	scry/src/Scry/NullExamples.wiz	46
-Scry.NullExamples	Scry.nullChecked	first-prefixed	scry/src/Scry/NullExamples.wiz	34
-Scry.NullExamples	Scry.nullLiteral	first-prefixed	scry/src/Scry/NullExamples.wiz	63
-Scry.NullExamples	Scry.nullParam	first-prefixed	scry/src/Scry/NullExamples.wiz	55
-Scry.NullExamples	Scry.nullStatus	first-prefixed	scry/src/Scry/NullExamples.wiz	77
-Scry.NullExamples	Scry.nullStatusChecked	first-prefixed	scry/src/Scry/NullExamples.wiz	92
-Scry.NullExamples	Scry.nullStatusHelper	first-prefixed	scry/src/Scry/NullExamples.wiz	71
 Scry.Nullness	Scry.NBlock	first-prefixed	scry/src/Scry/Nullness.wiz	87
 Scry.Nullness	Scry.NCfg	first-prefixed	scry/src/Scry/Nullness.wiz	93
 Scry.Nullness	Scry.NullTables	first-prefixed	scry/src/Scry/Nullness.wiz	150

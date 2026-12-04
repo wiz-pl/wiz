@@ -493,20 +493,20 @@ def group : Group where
         Elab.cRunIO src expected },
     { name := "nullness: allocation, call and literal sources; the guard kills the null",
       run := fun _ => evalRuleNats
-        ("#eval List.length (Scry.nullDerefWarnings Scry.nullAlloc)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullChecked)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullCall)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullParam)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullLiteral)\n" ++
+        ("#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullAlloc)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullChecked)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullCall)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullParam)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullLiteral)\n" ++
          "#eval if String.eq (Scry.MemWarnKind.show Scry.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
     { name := "nullness: a constant-false status guard makes the dereference unreachable",
       run := fun _ => evalRuleNats
-        ("#eval List.length (Scry.nullDerefWarnings Scry.nullStatus)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullStatusChecked)\n") [1, 0] },
+        ("#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullStatus)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullStatusChecked)\n") [1, 0] },
     { name := "nullness: opt-in via Scry.analyzeWithNull and reported as a memory diagnostic",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.nullAlloc Scry.demoRules\n" ++
+          "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
           "#eval List.length (Scry.programFindings prN)\n" ++
           "#eval List.length (List.filter (fun w => String.eq (Scry.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
     { name := "path rule: opt-in pack, path sinks, the argv directive and the realpath sanitiser",

@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "4615fc68700a9188da6bee3d5f8977c0b17c9ffba73fb2733ad7fe520841cfce"
+def legacySourceDigest : String := "5400782b7b073bffbc89289437552d3dc619589c31fa4d545eb80b05e51b1127"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -4450,16 +4450,6 @@ def legacyNameKeys : List String := [
   "Scry.Models#Scry.sourceRecv",
   "Scry.Models#Scry.sourcesOf",
   "Scry.Models#Scry.unknownModel",
-  "Scry.NullExamples#Scry.nint",
-  "Scry.NullExamples#Scry.np",
-  "Scry.NullExamples#Scry.nullAlloc",
-  "Scry.NullExamples#Scry.nullCall",
-  "Scry.NullExamples#Scry.nullChecked",
-  "Scry.NullExamples#Scry.nullLiteral",
-  "Scry.NullExamples#Scry.nullParam",
-  "Scry.NullExamples#Scry.nullStatus",
-  "Scry.NullExamples#Scry.nullStatusChecked",
-  "Scry.NullExamples#Scry.nullStatusHelper",
   "Scry.Nullness#Scry.NBlock",
   "Scry.Nullness#Scry.NCfg",
   "Scry.Nullness#Scry.NullTables",
