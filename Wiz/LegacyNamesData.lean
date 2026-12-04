@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "45a3abe3e0a87abe9724045e933579263a0e36daf836a3b28cf22ea531ed894a"
+def sourceDigest : String := "9bede95d9a063cb063040150f51db8f1425df03ab5ddbc6e63cf85884f9986ed"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -6586,21 +6586,6 @@ def keys : Array String :=
     "Scry.Wil	Wil.wake",
     "Scry.Wil	Wil.withOrigin",
     "Scry.Wil	Wil.withTermOrigin",
-    "Scry.WilExamples	Scry.arith",
-    "Scry.WilExamples	Scry.assumeFalse",
-    "Scry.WilExamples	Scry.danglingLoad",
-    "Scry.WilExamples	Scry.facLoop",
-    "Scry.WilExamples	Scry.gepLoad",
-    "Scry.WilExamples	Scry.i32",
-    "Scry.WilExamples	Scry.incTwice",
-    "Scry.WilExamples	Scry.maxOf",
-    "Scry.WilExamples	Scry.oobLoad",
-    "Scry.WilExamples	Scry.signedDiv",
-    "Scry.WilExamples	Scry.signedRem",
-    "Scry.WilExamples	Scry.spin",
-    "Scry.WilExamples	Scry.storeLoad",
-    "Scry.WilExamples	Scry.sumTo",
-    "Scry.WilExamples	Scry.wrapAdd",
     "Scry.Workflow	Scry.WfAuthority",
     "Scry.Workflow	Scry.WfAuthority.parse",
     "Scry.Workflow	Scry.WfAuthority.show",
@@ -6808,8 +6793,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wqBodyPath",
     "Scry.WorkflowCmd	Scry.wqCheckAll",
     "Scry.WorkflowCmd	Scry.wqCheckArtifacts",
-    "Scry.WorkflowCmd	Scry.wqCommitRows"] ++
-  #["Scry.WorkflowCmd	Scry.wqCommitted",
+    "Scry.WorkflowCmd	Scry.wqCommitRows",
+    "Scry.WorkflowCmd	Scry.wqCommitted",
     "Scry.WorkflowCmd	Scry.wqEvidenceRel",
     "Scry.WorkflowCmd	Scry.wqFileKey",
     "Scry.WorkflowCmd	Scry.wqIdOf",
@@ -6823,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wqOptStrField",
     "Scry.WorkflowCmd	Scry.wqRecordOfBody",
     "Scry.WorkflowCmd	Scry.wqRepairHistory",
-    "Scry.WorkflowCmd	Scry.wqRuleKey",
-    "Scry.WorkflowCmd	Scry.wqSave",
+    "Scry.WorkflowCmd	Scry.wqRuleKey"] ++
+  #["Scry.WorkflowCmd	Scry.wqSave",
     "Scry.WorkflowCmd	Scry.wqSchema",
     "Scry.WorkflowCmd	Scry.wqSentinel",
     "Scry.WorkflowCmd	Scry.wqSentinelId",
@@ -7208,8 +7193,8 @@ def keys : Array String :=
     "Text	List.head",
     "Text	List.isEmpty",
     "Text	List.map",
-    "Text	List.revApp"] ++
-  #["Text	List.reverse",
+    "Text	List.revApp",
+    "Text	List.reverse",
     "Text	List.take",
     "Text	Nat.repr",
     "Text	Nat.reprGo",
@@ -7223,8 +7208,8 @@ def keys : Array String :=
     "Text	String.drop",
     "Text	String.dropEnd",
     "Text	String.elem",
-    "Text	String.endsWith",
-    "Text	String.eq",
+    "Text	String.endsWith"] ++
+  #["Text	String.eq",
     "Text	String.intercalate",
     "Text	String.intercalateGo",
     "Text	String.isEmpty",

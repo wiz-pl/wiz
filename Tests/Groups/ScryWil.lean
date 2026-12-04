@@ -91,61 +91,61 @@ def group : Group where
   cases := [
     { name := "arithmetic: three-address add and multiply",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.arith 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [14] },
+        "#eval match Wil.runFunction Scry.WilExamples.arith 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [14] },
     { name := "branch: max of (10, 3)",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.maxOf 100 \"max\" [Scry.i32 10, Scry.i32 3] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [10] },
+        "#eval match Wil.runFunction Scry.WilExamples.maxOf 100 \"max\" [Scry.WilExamples.i32 10, Scry.WilExamples.i32 3] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [10] },
     { name := "branch (other arm): max of (3, 10)",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.maxOf 100 \"max\" [Scry.i32 3, Scry.i32 10] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [10] },
+        "#eval match Wil.runFunction Scry.WilExamples.maxOf 100 \"max\" [Scry.WilExamples.i32 3, Scry.WilExamples.i32 10] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [10] },
     { name := "direct calls: inc twice, 2 -> 4",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.incTwice 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4] },
+        "#eval match Wil.runFunction Scry.WilExamples.incTwice 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4] },
     { name := "recursive direct call: sumTo 10",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.sumTo 500 \"sum\" [Scry.i32 10] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [55] },
+        "#eval match Wil.runFunction Scry.WilExamples.sumTo 500 \"sum\" [Scry.WilExamples.i32 10] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [55] },
     { name := "a back edge that terminates: 5!",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.facLoop 1000 \"fac\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [120] },
+        "#eval match Wil.runFunction Scry.WilExamples.facLoop 1000 \"fac\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [120] },
     { name := "signed arithmetic: (-7) / 2 = -3",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.signedDiv 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4294967293] },
+        "#eval match Wil.runFunction Scry.WilExamples.signedDiv 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4294967293] },
     { name := "signed arithmetic: (-7) % 2 = -1",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.signedRem 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4294967295] },
+        "#eval match Wil.runFunction Scry.WilExamples.signedRem 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [4294967295] },
     { name := "unsigned arithmetic wraps at the width",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.wrapAdd 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.wrapAdd 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [1] },
     { name := "memory: alloc, store, load",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.storeLoad 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [7] },
+        "#eval match Wil.runFunction Scry.WilExamples.storeLoad 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [7] },
     { name := "memory: a pointer computed by gep",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.gepLoad 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [5] },
+        "#eval match Wil.runFunction Scry.WilExamples.gepLoad 100 \"main\" [] with\n  | .ok v => Wil.Val.bitsAt 32 v\n  | _ => 0" [5] },
     { name := "memory: a load one past the end faults",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.oobLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: out of bounds at 0+4\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.oobLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: out of bounds at 0+4\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "memory: a load after free faults",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.danglingLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.danglingLoad 100 \"main\" [] with\n  | .fault m => match String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "an assume that is false faults",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.assumeFalse 100 \"main\" [] with\n  | .fault m => match String.eq m \"infeasible: assumption is false\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.assumeFalse 100 \"main\" [] with\n  | .fault m => match String.eq m \"infeasible: assumption is false\" with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "an infinite loop runs out of fuel (and only fuel stops it)",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.spin 20 \"main\" [] with\n  | .outOfFuel => 1\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.spin 20 \"main\" [] with\n  | .outOfFuel => 1\n  | _ => 0" [1] },
     { name := "the step relation: an entry configuration has a successor",
       run := fun _ => evalNats
-        "#eval match Wil.entry Scry.arith \"main\" [] with\n  | .ok c => match Wil.step c with\n    | .next _ => 1\n    | _ => 0\n  | .error _ => 0" [1] },
+        "#eval match Wil.entry Scry.WilExamples.arith \"main\" [] with\n  | .ok c => match Wil.step c with\n    | .next _ => 1\n    | _ => 0\n  | .error _ => 0" [1] },
     { name := "differential: Wil arithmetic agrees with Wiz arithmetic",
       run := fun _ => evalNats
-        "#eval match Wil.runFunction Scry.arith 100 \"main\" [] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (2 + 3 * 4) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "#eval match Wil.runFunction Scry.WilExamples.arith 100 \"main\" [] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (2 + 3 * 4) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "differential: Wil's recursive sum agrees with a direct Wiz recursion",
       run := fun _ => evalNats
-        "def sumRef : Nat → Nat\n  | .zero => 0\n  | .succ n => Nat.add (.succ n) (sumRef n)\n#eval match Wil.runFunction Scry.sumTo 500 \"sum\" [Scry.i32 10] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (sumRef 10) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "def sumRef : Nat → Nat\n  | .zero => 0\n  | .succ n => Nat.add (.succ n) (sumRef n)\n#eval match Wil.runFunction Scry.WilExamples.sumTo 500 \"sum\" [Scry.WilExamples.i32 10] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (sumRef 10) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     { name := "differential: Wil's iterative factorial agrees with a Wiz recursion",
       run := fun _ => evalNats
-        "def factRef : Nat → Nat\n  | .zero => 1\n  | .succ n => Nat.mul (.succ n) (factRef n)\n#eval match Wil.runFunction Scry.facLoop 1000 \"fac\" [] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (factRef 5) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
+        "def factRef : Nat → Nat\n  | .zero => 1\n  | .succ n => Nat.mul (.succ n) (factRef n)\n#eval match Wil.runFunction Scry.WilExamples.facLoop 1000 \"fac\" [] with\n  | .ok v => match Nat.beq (Wil.Val.bitsAt 32 v) (factRef 5) with\n    | .true => 1\n    | .false => 0\n  | _ => 0" [1] },
     -- ## Concurrency and the memory model (wiz-notes/scry-wil-concurrency.md)
     { name := "concurrency: the unsynchronised counter loses an update under round-robin",
       run := fun _ => evalStringsConc
@@ -177,13 +177,13 @@ def group : Group where
     { name := "concurrency: every sequential case still runs on the concurrent machine",
       run := fun _ => evalNatsConc
         (concPrelude ++
-         "#eval cval (Wil.crunFunction Scry.arith 100 Wil.schedFirst \"main\" [])\n" ++
-         "#eval cval (Wil.crunFunction Scry.facLoop 1000 Wil.schedFirst \"fac\" [])\n" ++
-         "#eval match (Wil.crunFunction Scry.danglingLoad 100 Wil.schedFirst \"main\" []).out with\n" ++
+         "#eval cval (Wil.crunFunction Scry.WilExamples.arith 100 Wil.schedFirst \"main\" [])\n" ++
+         "#eval cval (Wil.crunFunction Scry.WilExamples.facLoop 1000 Wil.schedFirst \"fac\" [])\n" ++
+         "#eval match (Wil.crunFunction Scry.WilExamples.danglingLoad 100 Wil.schedFirst \"main\" []).out with\n" ++
          "  | .fault _ m => match String.eq m \"load: freed block 0\" with\n    | .true => 1\n    | .false => 0\n" ++
          "  | _ => 0\n" ++
          "#eval match List.all (fun i => Nat.beq i 0)\n" ++
-         "    (Wil.crunFunction Scry.facLoop 1000 Wil.schedFirst \"fac\" []).trace with\n" ++
+         "    (Wil.crunFunction Scry.WilExamples.facLoop 1000 Wil.schedFirst \"fac\" []).trace with\n" ++
          "  | .true => 1\n  | .false => 0\n")
         [14, 120, 1, 1] },
     { name := "concurrency: a thread-local block cannot be reached from a sibling",

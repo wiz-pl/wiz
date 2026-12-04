@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "45a3abe3e0a87abe9724045e933579263a0e36daf836a3b28cf22ea531ed894a"
+def legacySourceDigest : String := "9bede95d9a063cb063040150f51db8f1425df03ab5ddbc6e63cf85884f9986ed"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -6587,21 +6587,6 @@ def legacyNameKeys : List String := [
   "Scry.Wil#Wil.wake",
   "Scry.Wil#Wil.withOrigin",
   "Scry.Wil#Wil.withTermOrigin",
-  "Scry.WilExamples#Scry.arith",
-  "Scry.WilExamples#Scry.assumeFalse",
-  "Scry.WilExamples#Scry.danglingLoad",
-  "Scry.WilExamples#Scry.facLoop",
-  "Scry.WilExamples#Scry.gepLoad",
-  "Scry.WilExamples#Scry.i32",
-  "Scry.WilExamples#Scry.incTwice",
-  "Scry.WilExamples#Scry.maxOf",
-  "Scry.WilExamples#Scry.oobLoad",
-  "Scry.WilExamples#Scry.signedDiv",
-  "Scry.WilExamples#Scry.signedRem",
-  "Scry.WilExamples#Scry.spin",
-  "Scry.WilExamples#Scry.storeLoad",
-  "Scry.WilExamples#Scry.sumTo",
-  "Scry.WilExamples#Scry.wrapAdd",
   "Scry.Workflow#Scry.WfAuthority",
   "Scry.Workflow#Scry.WfAuthority.parse",
   "Scry.Workflow#Scry.WfAuthority.show",

@@ -135,16 +135,16 @@ def Scry.ConcurrencyExamples.localEscape : Wil.Program :=
 -- ## A kernel-checked claim about the sequential fragment
 --
 -- The first concurrent step of a sequential program is its sequential step: the
--- concurrent layer adds no effect of its own. `Scry.storeLoad` starts with `p = alloc 4`,
+-- concurrent layer adds no effect of its own. `Scry.WilExamples.storeLoad` starts with `p = alloc 4`,
 -- and after one concurrent micro-step thread 0's register 0 holds `&(0, 0)` — the value
 -- `Wil.step` computes for the same statement. Proved by `rfl`, so the kernel evaluates
 -- both machines on the same configuration (no arithmetic that would be too slow to
 -- normalise: allocation only counts blocks).
 
 def Scry.ConcurrencyExamples.storeLoadCfg : Wil.CConfig :=
-  match Wil.centry Scry.storeLoad "main" [] with
+  match Wil.centry Scry.WilExamples.storeLoad "main" [] with
   | .ok c => c
-  | .error _ => Wil.CConfig.mk Scry.storeLoad .nil .nil .nil .nil 1
+  | .error _ => Wil.CConfig.mk Scry.WilExamples.storeLoad .nil .nil .nil .nil 1
 
 def Scry.ConcurrencyExamples.cstepStoreLoadFirst :
     ((match Wil.cstep Scry.ConcurrencyExamples.storeLoadCfg 0 with
