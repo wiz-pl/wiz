@@ -7,11 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-<<<<<<< HEAD
-def legacySourceDigest : String := "33079083e9be19c1b32f3590b3a9d7bf345dbf93e3d383d264934ffa787e7380"
-=======
-def legacySourceDigest : String := "a5438f78142b361029812a785178cca754c2ec3818789f477089b66fe67605d4"
->>>>>>> c9b124ae (names: Scry.Identity's twenty declarations)
+def legacySourceDigest : String := "151ac2a6b2a2669f220e18950057813a75937c4cd8872fdaab9a3e11f1f37cfb"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5500,26 +5496,6 @@ def legacyNameKeys : List String := [
   "Scry.QuireStorage#recordsPerPage",
   "Scry.QuireStorage#setLabel",
   "Scry.QuireStorage#uniqueLabel",
-  "Scry.Race#Scry.LockEv",
-  "Scry.Race#Scry.MemAcc",
-  "Scry.Race#Scry.RaceFinding",
-  "Scry.Race#Scry.RaceFinding.show",
-  "Scry.Race#Scry.countName",
-  "Scry.Race#Scry.lockEvOf",
-  "Scry.Race#Scry.raceAccessAt",
-  "Scry.Race#Scry.raceAccesses",
-  "Scry.Race#Scry.raceConcurrent",
-  "Scry.Race#Scry.raceConflicts",
-  "Scry.Race#Scry.raceCount",
-  "Scry.Race#Scry.raceDirectTargets",
-  "Scry.Race#Scry.raceFindings",
-  "Scry.Race#Scry.raceFindingsIn",
-  "Scry.Race#Scry.raceHas",
-  "Scry.Race#Scry.raceLocksets",
-  "Scry.Race#Scry.raceLoop",
-  "Scry.Race#Scry.raceReport",
-  "Scry.Race#Scry.raceStep",
-  "Scry.Race#Scry.spawnTargets",
   "Scry.Registry#Scry.AnalysisInput",
   "Scry.Registry#Scry.AnalysisOutput",
   "Scry.Registry#Scry.AnalysisSpec",

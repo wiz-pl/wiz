@@ -68,7 +68,7 @@ def concPrelude : String :=
   "  | .some v => Wil.Val.bitsAt 32 v\n" ++
   "  | .none => 999\n" ++
   "def census (prog : Wil.Program) : Nat :=\n" ++
-  "  match Scry.raceFindings prog with\n" ++
+  "  match Scry.Race.raceFindings prog with\n" ++
   "  | .cons f _ => match Bool.and (String.eq f.func \"inc\") (Bool.and (Nat.beq f.pointA 0) (Bool.and (Nat.beq f.pointB 3) (Nat.beq f.key 0))) with\n" ++
   "    | .true => 1\n" ++
   "    | .false => 0\n" ++
@@ -198,14 +198,14 @@ def group : Group where
     { name := "race analysis: the unsynchronised increment is one finding",
       run := fun _ => evalNatsConc
         (concPrelude ++
-         "#eval Scry.raceCount Scry.ConcurrencyExamples.raceUnsafe\n" ++
+         "#eval Scry.Race.raceCount Scry.ConcurrencyExamples.raceUnsafe\n" ++
          "#eval census Scry.ConcurrencyExamples.raceUnsafe\n" ++
-         "#eval Scry.raceCount Scry.ConcurrencyExamples.raceSafe\n" ++
-         "#eval Scry.raceCount Scry.ConcurrencyExamples.raceAtomic\n")
+         "#eval Scry.Race.raceCount Scry.ConcurrencyExamples.raceSafe\n" ++
+         "#eval Scry.Race.raceCount Scry.ConcurrencyExamples.raceAtomic\n")
         [1, 1, 0, 0] },
     { name := "race analysis: the finding names the function and both accesses",
       run := fun _ => evalStringsConc
-        (concPrelude ++ "#eval Scry.raceReport Scry.ConcurrencyExamples.raceUnsafe\n")
+        (concPrelude ++ "#eval Scry.Race.raceReport Scry.ConcurrencyExamples.raceUnsafe\n")
         ["\"data race in inc: load at point 0 and store at point 3 on register 0\""] },
     { name := "kernel-checked: a concurrent step of a sequential program is its sequential step",
       run := fun _ => evalNatsConc
