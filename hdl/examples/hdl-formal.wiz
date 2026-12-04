@@ -69,24 +69,24 @@ def queueR : Hdl.Core.Circuit (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.named "rst" Bit
 def queueBugR : Hdl.Core.Circuit (Hdl.Core.HwTy.prod (Hdl.Core.HwTy.named "rst" Bit) QIn) QOut := Hdl.Core.Circuit.withReset queueBug
 
 -- The symbolic constant of the data-independence property.
-def k8 : FTerm := FTerm.const "k" 8
+def k8 : Hdl.Formal.FTerm := Hdl.Formal.FTerm.const "k" 8
 
 -- A combinational law of the handshake: it is k-inductive, so `prove` can discharge it
 -- (the `$past` monitors need BMC or a strengthening invariant).
-def readyProp : FProp :=
-  FProp.always "ready" (FTerm.or (FTerm.not (FTerm.outp "out_valid")) (FTerm.eq (FTerm.outp "in_ready") (FTerm.inp "out_ready")))
+def readyProp : Hdl.Formal.FProp :=
+  Hdl.Formal.FProp.always "ready" (Hdl.Formal.FTerm.or (Hdl.Formal.FTerm.not (Hdl.Formal.FTerm.outp "out_valid")) (Hdl.Formal.FTerm.eq (Hdl.Formal.FTerm.outp "in_ready") (Hdl.Formal.FTerm.inp "out_ready")))
 
-def props : List FProp :=
-  [readyProp, FProp.impliesNext "stability" (FTerm.and (FTerm.outp "out_valid") (FTerm.not (FTerm.inp "out_ready"))) (FTerm.stable 1 (FTerm.outp "out_data")), FProp.impliesNext "accepted" (FTerm.and (FTerm.inp "in_valid") (FTerm.outp "in_ready")) (FTerm.and (FTerm.outp "out_valid") (FTerm.eq (FTerm.outp "out_data") (FTerm.past 1 (FTerm.inp "in_data")))), FProp.impliesNext "anyconst" (FTerm.and (FTerm.and (FTerm.inp "in_valid") (FTerm.outp "in_ready")) (FTerm.eq (FTerm.inp "in_data") k8)) (FTerm.eq (FTerm.outp "out_data") k8), FProp.cover "transfer" (FTerm.and (FTerm.inp "in_valid") (FTerm.outp "in_ready"))]
+def props : List Hdl.Formal.FProp :=
+  [readyProp, Hdl.Formal.FProp.impliesNext "stability" (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.outp "out_valid") (Hdl.Formal.FTerm.not (Hdl.Formal.FTerm.inp "out_ready"))) (Hdl.Formal.FTerm.stable 1 (Hdl.Formal.FTerm.outp "out_data")), Hdl.Formal.FProp.impliesNext "accepted" (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.inp "in_valid") (Hdl.Formal.FTerm.outp "in_ready")) (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.outp "out_valid") (Hdl.Formal.FTerm.eq (Hdl.Formal.FTerm.outp "out_data") (Hdl.Formal.FTerm.past 1 (Hdl.Formal.FTerm.inp "in_data")))), Hdl.Formal.FProp.impliesNext "anyconst" (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.inp "in_valid") (Hdl.Formal.FTerm.outp "in_ready")) (Hdl.Formal.FTerm.eq (Hdl.Formal.FTerm.inp "in_data") k8)) (Hdl.Formal.FTerm.eq (Hdl.Formal.FTerm.outp "out_data") k8), Hdl.Formal.FProp.cover "transfer" (Hdl.Formal.FTerm.and (Hdl.Formal.FTerm.inp "in_valid") (Hdl.Formal.FTerm.outp "in_ready"))]
 
 -- A `prove` job on the k-inductive property alone; the full harness is a `bmc` job
 -- (the `$past` monitors are not inductive from an arbitrary state on their own).
-def propsProve : List FProp := [readyProp]
+def propsProve : List Hdl.Formal.FProp := [readyProp]
 
 -- `qv` is what a user writes as queue.v; `qsby` as queue.sby.
-def qv : String := Verilog.emitFormal "queue" queueR props
-def pv : String := Verilog.emitFormal "queue_prove" queueR propsProve
-def bv : String := Verilog.emitFormal "queue_bug" queueBugR props
-def qsby : String := Formal.sby "queue.v" "queue" "bmc" 8
-def psby : String := Formal.sby "queue_prove.v" "queue_prove" "prove" 4
-def bsby : String := Formal.sby "queue_bug.v" "queue_bug" "bmc" 8
+def qv : String := Hdl.Formal.Verilog.emitFormal "queue" queueR props
+def pv : String := Hdl.Formal.Verilog.emitFormal "queue_prove" queueR propsProve
+def bv : String := Hdl.Formal.Verilog.emitFormal "queue_bug" queueBugR props
+def qsby : String := Hdl.Formal.sby "queue.v" "queue" "bmc" 8
+def psby : String := Hdl.Formal.sby "queue_prove.v" "queue_prove" "prove" 4
+def bsby : String := Hdl.Formal.sby "queue_bug.v" "queue_bug" "bmc" 8
