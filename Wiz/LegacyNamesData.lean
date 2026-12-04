@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "237febf6f2a69d7711e07ac4a120b18b0d8f1ba1b83b14e9d0cfd95ba02a85d0"
+def sourceDigest : String := "c74cbffe2e14ea5752132845ebae9e448cc20aa249df4de2f733ea8f7828172f"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8845,39 +8845,6 @@ def keys : Array String :=
     "Web.Style	Style.valueOk",
     "Web.Style	Style.when",
     "Web.Style	Style.wrapMedia",
-    "Web.Widget	Widget.Callback",
-    "Web.Widget	Widget.Event",
-    "Web.Widget	Widget.NoMsg",
-    "Web.Widget	Widget.Widget",
-    "Web.Widget	Widget.attrs",
-    "Web.Widget	Widget.bundle",
-    "Web.Widget	Widget.button",
-    "Web.Widget	Widget.buttonNode",
-    "Web.Widget	Widget.buttonValue",
-    "Web.Widget	Widget.display",
-    "Web.Widget	Widget.handle",
-    "Web.Widget	Widget.html",
-    "Web.Widget	Widget.ofJson",
-    "Web.Widget	Widget.parseDisplay",
-    "Web.Widget	Widget.patches",
-    "Web.Widget	Widget.plot",
-    "Web.Widget	Widget.plotBody",
-    "Web.Widget	Widget.plotNode",
-    "Web.Widget	Widget.plotOf",
-    "Web.Widget	Widget.prefix",
-    "Web.Widget	Widget.setData",
-    "Web.Widget	Widget.setLabel",
-    "Web.Widget	Widget.setValue",
-    "Web.Widget	Widget.slider",
-    "Web.Widget	Widget.sliderNode",
-    "Web.Widget	Widget.sliderRange",
-    "Web.Widget	Widget.text",
-    "Web.Widget	Widget.textNode",
-    "Web.Widget	Widget.toJson",
-    "Web.Widget	Widget.updateBundle",
-    "Web.Widget	Widget.vnode",
-    "Web.Widget	Widget.vnodes",
-    "Web.Widget	Widget.widgetsOf",
     "Word	I16",
     "Word	I16.ofNat",
     "Word	I16.ofNeg",

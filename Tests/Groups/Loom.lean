@@ -390,17 +390,17 @@ def loomGroup : Group where
         okLoom ("import Web.Widget\n" ++
           "def ws : List Widget.Widget :=\n" ++
           "  .cons (Widget.slider \"gain\" \"input\" \"0.50\" \"onGain\")\n" ++
-          "    (.cons (Widget.plot \"trace\" \"click\" \"{}\" \"onGain\") .nil)\n" ++
-          "def cb (e : Widget.Event) (wss : List Widget.Widget) : List Widget.Widget :=\n" ++
+          "    (.cons (Web.Widget.plot \"trace\" \"click\" \"{}\" \"onGain\") .nil)\n" ++
+          "def cb (e : Web.Widget.Event) (wss : List Web.Widget.Widget) : List Web.Widget.Widget :=\n" ++
           "  List.map (fun w => match String.eq w.id e.widget with\n" ++
-          "    | .true => Widget.setValue w e.value\n" ++
+          "    | .true => Web.Widget.setValue w e.value\n" ++
           "    | .false => w) wss\n" ++
-          "#term String.startsWith (Widget.display ws) Widget.prefix\n" ++
-          "#term String.contains (Widget.display ws) \"wiz-plot-canvas\"\n" ++
-          "#term String.contains (Widget.display ws) \"data-wiz-widget-kind\"\n" ++
-          "#term List.length (Widget.widgetsOf (Widget.display ws))\n" ++
-          "#term String.contains (Widget.handle cb (Widget.display ws) \"gain\" \"input\" \"0.75\") \"patches\"\n" ++
-          "#term String.contains (Widget.handle cb (Widget.display ws) \"gain\" \"input\" \"0.75\") \"\\\"op\\\"\"")
+          "#term String.startsWith (Web.Widget.display ws) Web.Widget.prefix\n" ++
+          "#term String.contains (Web.Widget.display ws) \"wiz-plot-canvas\"\n" ++
+          "#term String.contains (Web.Widget.display ws) \"data-wiz-widget-kind\"\n" ++
+          "#term List.length (Web.Widget.widgetsOf (Web.Widget.display ws))\n" ++
+          "#term String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"patches\"\n" ++
+          "#term String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"\\\"op\\\"\"")
           [".true", ".true", ".true", "2", ".true", ".true"] },
     { name := "Widget: a Plot.Chart becomes a display-only widget whose fragment is the SVG", run := fun _ =>
         -- `Widget.plotOf` is the `lib/Plot.wiz` adapter: the SVG replaces the plot
@@ -409,14 +409,14 @@ def loomGroup : Group where
           "def chart : Plot.Chart :=\n" ++
           "  Plot.labels \"x\" \"y\" (Plot.chart \"W\" (Plot.frame [\n" ++
           "    Plot.line \"a\" [Plot.ptNat 0 1, Plot.ptNat 1 3, Plot.ptNat 2 2]]))\n" ++
-          "def w : Widget.Widget := Widget.plotOf \"sales\" chart\n" ++
-          "def ws : List Widget.Widget := List.cons w List.nil\n" ++
+          "def w : Web.Widget.Widget := Web.Widget.plotOf \"sales\" chart\n" ++
+          "def ws : List Web.Widget.Widget := List.cons w List.nil\n" ++
           "#term String.eq w.kind \"plot\"\n" ++
           "#term String.isEmpty w.callback\n" ++
-          "#term String.contains (Widget.html ws) \"<svg\"\n" ++
-          "#term String.contains (Widget.html ws) \"wiz-plot\"\n" ++
-          "#term Bool.not (String.contains (Widget.html ws) \"wiz-plot-canvas\")\n" ++
-          "#term String.startsWith (Widget.display ws) Widget.prefix")
+          "#term String.contains (Web.Widget.html ws) \"<svg\"\n" ++
+          "#term String.contains (Web.Widget.html ws) \"wiz-plot\"\n" ++
+          "#term Bool.not (String.contains (Web.Widget.html ws) \"wiz-plot-canvas\")\n" ++
+          "#term String.startsWith (Web.Widget.display ws) Web.Widget.prefix")
           [".true", ".true", ".true", ".true", ".true", ".true"] }
   ]
 

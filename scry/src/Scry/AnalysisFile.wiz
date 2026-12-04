@@ -560,14 +560,14 @@ def Scry.graphJson (v : Scry.GraphView) : Json :=
 
 /-- The widget list: a claim button, one button per finding (its value is the node id),
 and a `plot` carrying the claim JSON. -/
-def Scry.analysisWidgets (r : Scry.ClaimResult) (v : Scry.GraphView) : List Widget.Widget :=
-  let claimWidget := Widget.buttonValue "claim" "click" r.status
+def Scry.analysisWidgets (r : Scry.ClaimResult) (v : Scry.GraphView) : List Web.Widget.Widget :=
+  let claimWidget := Web.Widget.buttonValue "claim" "click" r.status
     (String.append (String.append "claim " r.name) (String.append ": " r.status))
     "Scry.analysisNoop";
   let findingWidgets := List.map (fun x =>
-    Widget.buttonValue (String.append "finding-" x.id) "click" (Nat.repr x.node)
+    Web.Widget.buttonValue (String.append "finding-" x.id) "click" (Nat.repr x.node)
       x.message "Scry.analysisNoop") r.findings;
-  let plot := Widget.plot "paths" "click" (Json.render (Scry.claimJson r)) "Scry.analysisNoop";
+  let plot := Web.Widget.plot "paths" "click" (Json.render (Scry.claimJson r)) "Scry.analysisNoop";
   List.cons claimWidget (List.append findingWidgets (List.cons plot .nil))
 
 /-- The payload's `scry` extension: the claim, the findings, the graph counts. -/
@@ -582,14 +582,14 @@ def Scry.analysisExt (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
 def Scry.analysisTitle (r : Scry.ClaimResult) : String :=
   String.append (String.append "claim " r.name) (String.append ": " r.status)
 
-/-- The bundle: `Widget.bundle`'s `wiz.widget/1` object with the card's `kind`,
+/-- The bundle: `Web.Widget.bundle`'s `wiz.widget/1` object with the card's `kind`,
 `mimeType`, `title` and `summary`, plus the `scry.analysis/1` extension. A widget host
 draws the extension itself (the claim, findings and graph counts); the `widgets` list
 and `html` stay for clients that only understand the Loom bundle. -/
 def Scry.analysisBundle (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
   let ws := Scry.analysisWidgets r v;
   let ext := Scry.analysisExt r v;
-  match Widget.bundle ws with
+  match Web.Widget.bundle ws with
   | .obj fs => Json.obj (JFields.fcons "kind" (Json.mkStr "scry.analysis")
       (JFields.fcons "mimeType" (Json.mkStr "text/html")
         (JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
@@ -599,10 +599,10 @@ def Scry.analysisBundle (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
 
 /-- The display string: `WIZ_WIDGET:` plus the bundle. -/
 def Scry.analysisDisplay (r : Scry.ClaimResult) (v : Scry.GraphView) : String :=
-  String.append Widget.prefix (Json.render (Scry.analysisBundle r v))
+  String.append Web.Widget.prefix (Json.render (Scry.analysisBundle r v))
 
 /-- The no-op widget callback the payload names. -/
-def Scry.analysisNoop (_e : Widget.Event) (ws : List Widget.Widget) : List Widget.Widget := ws
+def Scry.analysisNoop (_e : Web.Widget.Event) (ws : List Web.Widget.Widget) : List Web.Widget.Widget := ws
 
 -- ## Merging stores (the frontend the prototype ingests)
 
