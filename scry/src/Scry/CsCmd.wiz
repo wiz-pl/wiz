@@ -1007,7 +1007,7 @@ step gets). A step that has an origin but no character of this file gets a
 `Scry.RejectedOrigin`, so the bundle says so instead of dropping it. -/
 def Scry.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.OriginMap) :
     List Scry.ReportStep × List Scry.ReindexedOrigin × List Scry.RejectedOrigin :=
-  let steps := List.map (Scry.reportStepOf m) f.path;
+  let steps := List.map (Scry.ReportCmd.reportStepOf m) f.path;
   let i := Web.EditorModel.index text;
   let placed := Scry.Cs.placedGo i findId steps 0;
   (steps, placed.2.1, placed.2.2)
@@ -1029,11 +1029,11 @@ def Scry.Cs.reportFileOf (r : Scry.Cs.FileResult) (raw : List Scry.RuleFinding)
     let sink := Scry.Cs.findingSinkOf m rel f;
     let placed := Scry.Cs.placedOf r.text (Scry.wfId "cs" f rel) f m;
     let id := Scry.wfId "cs" f rel;
-    { Scry.reportFindingOf rel m f p.2 .none with
+    { Scry.ReportCmd.reportFindingOf rel m f p.2 .none with
         anchor := id, id := id, sinkLine := sink.line, sinkColumn := sink.column
       , endLine := sink.endLine, endColumn := sink.endColumn
       , pathSteps := placed.1, reindexed := placed.2.1, rejected := placed.2.2 }) pairs;
-  let rf := Scry.ReportFile.mk rel (Scry.reportFileAnchor rel) r.text pages [] [] [] [];
+  let rf := Scry.ReportFile.mk rel (Scry.ReportCmd.reportFileAnchor rel) r.text pages [] [] [] [];
   match r.store with
   | .some (.ok store) => let f := Scry.Cs.factsOf store r.text rf.anchor base;
     (rf, f.1, Nat.add base (Scry.CstStore.nodeCount store), f.2)

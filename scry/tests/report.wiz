@@ -24,7 +24,7 @@ def check (label : String) (ok : Bool) : EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Process.exit 1))
 
-def run (args : List String) : EIO Nat := Scry.reportCmd args
+def run (args : List String) : EIO Nat := Scry.ReportCmd.reportCmd args
 
 def read (p : String) : EIO String := FS.readFile p
 
@@ -154,11 +154,11 @@ def main : IO Unit := EIO.toIO (do
   FS.removeAll tmp;
 
   -- 8. Flag validation.
-  match Scry.reportArgs ["tests/fixtures/report/taint.c", "--diff", "HEAD",
+  match Scry.ReportCmd.reportArgs ["tests/fixtures/report/taint.c", "--diff", "HEAD",
       "--changed-lines", "tests/fixtures/diff/unsafe-other.patch"] with
   | .error _ => check "flags: --diff and --changed-lines conflict" .true
   | .ok _ => check "flags: --diff and --changed-lines conflict" .false;
-  match Scry.reportArgs ["tests/fixtures/report/taint.c", "--diff-context", "1"] with
+  match Scry.ReportCmd.reportArgs ["tests/fixtures/report/taint.c", "--diff-context", "1"] with
   | .error _ => check "flags: --diff-context needs a diff" .true
   | .ok _ => check "flags: --diff-context needs a diff" .false
 )

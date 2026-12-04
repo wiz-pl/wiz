@@ -18,7 +18,7 @@ and without the host files**: the models, the JSON, and the per-file writer, so 
 end with its own discovery — `scry cs`, with its `.cs` walk, `.csproj`/`.sln` handling
 and C# lowering — writes data the same reader decodes.
 
-**One pipeline per file.** `Scry.reportFileOf` (C, through `Scry.analyzeFile`) and
+**One pipeline per file.** `Scry.ReportCmd.reportFileOf` (C, through `Scry.analyzeFile`) and
 `Scry.Cs.reportFileOf` (C#, through `Scry.CsLower` and the rule pack) both build an
 `Scry.ReportFile`; `Scry.bundleModelOf` (one file) and `Scry.bundleWriteData` (the
 tables) turn them into the reader's data. Findings, spans, fact rows and node numbering are therefore the same code for

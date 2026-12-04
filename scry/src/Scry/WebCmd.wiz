@@ -43,7 +43,7 @@ with no visible file says so. A directory that has `*.c` files and also `*.cs` f
 says how many C# files it is not reading.
 
 **One pipeline.** The evidence is `scry report`'s: this command calls
-`Scry.reportFilesOf`/`Scry.reportFileOf`, the same functions `scry report` runs, so the
+`Scry.ReportCmd.reportFilesOf`/`Scry.ReportCmd.reportFileOf`, the same functions `scry report` runs, so the
 reader's findings and the HTML report's findings cannot disagree. No analysis is added
 here; certificates and claims are deliberately absent (P1 fills them; see the design
 note §5).
@@ -163,20 +163,20 @@ def Scry.WebCmd.webArgs (args : List String) : Except String Scry.WebCmd.WebOpts
     | _, _ => .ok o
 
 /-- The `scry report` options for one file: the same pipeline, not a copy. -/
-def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.ReportOpts :=
-  { Scry.emptyReportOpts with path := file, rules := o.rules,
+def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.ReportCmd.ReportOpts :=
+  { Scry.ReportCmd.emptyReportOpts with path := file, rules := o.rules,
     allowErrors := o.allowErrors, timeoutSecs := o.timeoutSecs,
     maxNodes := o.maxNodes, maxRounds := o.maxRounds }
 
 /-- The whole bundle's models, in the file walk's order. Every file is
-`Scry.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
+`Scry.ReportCmd.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
 `Scry.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
 partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
     List String → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
   | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
       ([] : List Web.Source.Model.Source.FactRow))
   | .cons f rest => do
-    rf ← Scry.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
+    rf ← Scry.ReportCmd.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
     let m := Scry.bundleModelOf rf [] 0;
     more ← Scry.WebCmd.webModelsGo o rest;
     EIO.pure (List.cons m.1 more.1,
@@ -349,10 +349,10 @@ nothing. Either way the exit status is non-zero, so an empty bundle can never st
 for a clean one. A directory that does hold `*.c` files but also `*.cs` files says how
 many C# files it is not reading. -/
 def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
-  w ← Scry.reportWalkOf o.path;
+  w ← Scry.ReportCmd.reportWalkOf o.path;
   let _guard := match w.files with
     | .nil => match Nat.lt 0 w.cs with
-      | .true => EIO.fail (String.append (Scry.refuseCsOnly "web" o.path w)
+      | .true => EIO.fail (String.append (Scry.ReportCmd.refuseCsOnly "web" o.path w)
           " For a bundle of the C#, run `scry cs --bundle DIR " ++ o.path ++ "`.")
       | .false => EIO.fail ("scry web: no *.c file under " ++ o.path
           ++ " (no files at all were visible: an empty directory, or only hidden entries)."

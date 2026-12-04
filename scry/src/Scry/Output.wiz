@@ -133,7 +133,7 @@ structure Scry.EmitFileReport where
 
 /-- The run's language, for every id this command derives (`Scry.semanticId`,
 `Scry.sarifRuleId`, `Scry.resultJsonFull`, `Scry.sarifLog` take it first since task 19).
-`findings emit` walks `*.c` only (`Scry.reportFilesOf`), so `emptyOutputOpts` says `"c"`;
+`findings emit` walks `*.c` only (`Scry.ReportCmd.reportFilesOf`), so `emptyOutputOpts` says `"c"`;
 a C# emit path sets it to `"cs"` here rather than at the call sites. -/
 structure Scry.OutputOpts where
   lang : String
@@ -618,7 +618,7 @@ def Scry.emitRun (o : Scry.OutputOpts) : EIO Nat := do
   baselineIds ← match o.baseline with
     | .some p => Scry.loadBaselineIds p
     | .none => EIO.pure ([] : List String);
-  found ← Scry.reportFilesOf o.path;
+  found ← Scry.ReportCmd.reportFilesOf o.path;
   acc0 ← Scry.emitAllGo o pack baselineMode baselineIds found.1 Scry.emitEmptyAcc;
   let findings := Scry.emitSortFindings acc0.findings;
   let warnings := Scry.emitSortWarnings acc0.warnings;

@@ -349,7 +349,7 @@ def Scry.ProjectIO.walkGo (dir : String) : EIO Scry.ProjectIO.Walk := do
 /-- The `*.cs` files under `dir`, counted by a walk with the same roots and the same
 skips as `Scry.ProjectIO.walkNames` and reading names only. It is the honest denominator
 for an empty `*.c` walk: a directory whose only sources are C# is a miss (and
-`Scry.refuseCsOnly` says so), while a directory with no such file is a different, also
+`Scry.ReportCmd.refuseCsOnly` says so), while a directory with no such file is a different, also
 empty, question. A `*.cs` inside a hidden directory is not counted, exactly as the `*.c`
 walk would not enter that directory. -/
 mutual
