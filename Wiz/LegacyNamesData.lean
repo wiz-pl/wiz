@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "5400782b7b073bffbc89289437552d3dc619589c31fa4d545eb80b05e51b1127"
+def sourceDigest : String := "cfe66ba574ecfa14a6a6ff45946966d4cf3670b83bb4ac3a7f2622cfcf66bb31"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -6446,17 +6446,6 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.taintRewriteFn",
     "Scry.TaintExamples	Scry.taintSanitised",
     "Scry.TaintExamples	Scry.tv",
-    "Scry.UafExamples	Scry.uafAlias",
-    "Scry.UafExamples	Scry.uafConditional",
-    "Scry.UafExamples	Scry.uafDangling",
-    "Scry.UafExamples	Scry.uafDoubleFree",
-    "Scry.UafExamples	Scry.uafInterproc",
-    "Scry.UafExamples	Scry.uafPackText",
-    "Scry.UafExamples	Scry.uafPtr",
-    "Scry.UafExamples	Scry.uafRules",
-    "Scry.UafExamples	Scry.uafSafeNull",
-    "Scry.UafExamples	Scry.uafSafeRealloc",
-    "Scry.UafExamples	Scry.uafSafeReassignAlias",
     "Scry.WebCmd	Scry.WebOpts",
     "Scry.WebCmd	Scry.emptyWebOpts",
     "Scry.WebCmd	Scry.webAnswerJson",
@@ -6808,8 +6797,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfCertList",
     "Scry.WorkflowCmd	Scry.wfCheckArtifactsDir",
     "Scry.WorkflowCmd	Scry.wfCheckedOf",
-    "Scry.WorkflowCmd	Scry.wfConfigOfJson"] ++
-  #["Scry.WorkflowCmd	Scry.wfDefaultArtifacts",
+    "Scry.WorkflowCmd	Scry.wfConfigOfJson",
+    "Scry.WorkflowCmd	Scry.wfDefaultArtifacts",
     "Scry.WorkflowCmd	Scry.wfDefaultDb",
     "Scry.WorkflowCmd	Scry.wfDefaultJsonDb",
     "Scry.WorkflowCmd	Scry.wfDuplicateOf",
@@ -6819,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfEvidenceJson",
     "Scry.WorkflowCmd	Scry.wfExportPath",
     "Scry.WorkflowCmd	Scry.wfFileIdentity",
-    "Scry.WorkflowCmd	Scry.wfHexFold",
-    "Scry.WorkflowCmd	Scry.wfHexVal",
+    "Scry.WorkflowCmd	Scry.wfHexFold"] ++
+  #["Scry.WorkflowCmd	Scry.wfHexVal",
     "Scry.WorkflowCmd	Scry.wfIdDbArgs",
     "Scry.WorkflowCmd	Scry.wfIdDbGo",
     "Scry.WorkflowCmd	Scry.wfIdKey",
@@ -7208,8 +7197,8 @@ def keys : Array String :=
     "Temporal	LTS.SFair",
     "Temporal	LTS.WF",
     "Temporal	LTS.WFair",
-    "Temporal	LTS.bounded"] ++
-  #["Temporal	LTS.enabled",
+    "Temporal	LTS.bounded",
+    "Temporal	LTS.enabled",
     "Temporal	LTS.invariant",
     "Temporal	LTS.safetyDuring",
     "Temporal	LTS.taken",
@@ -7219,8 +7208,8 @@ def keys : Array String :=
     "Temporal	TL.act",
     "Temporal	TL.always",
     "Temporal	TL.always_and",
-    "Temporal	TL.always_cons",
-    "Temporal	TL.always_during",
+    "Temporal	TL.always_cons"] ++
+  #["Temporal	TL.always_during",
     "Temporal	TL.always_ind",
     "Temporal	TL.always_mono",
     "Temporal	TL.always_next",

@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "5400782b7b073bffbc89289437552d3dc619589c31fa4d545eb80b05e51b1127"
+def legacySourceDigest : String := "cfe66ba574ecfa14a6a6ff45946966d4cf3670b83bb4ac3a7f2622cfcf66bb31"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -6447,17 +6447,6 @@ def legacyNameKeys : List String := [
   "Scry.TaintExamples#Scry.taintRewriteFn",
   "Scry.TaintExamples#Scry.taintSanitised",
   "Scry.TaintExamples#Scry.tv",
-  "Scry.UafExamples#Scry.uafAlias",
-  "Scry.UafExamples#Scry.uafConditional",
-  "Scry.UafExamples#Scry.uafDangling",
-  "Scry.UafExamples#Scry.uafDoubleFree",
-  "Scry.UafExamples#Scry.uafInterproc",
-  "Scry.UafExamples#Scry.uafPackText",
-  "Scry.UafExamples#Scry.uafPtr",
-  "Scry.UafExamples#Scry.uafRules",
-  "Scry.UafExamples#Scry.uafSafeNull",
-  "Scry.UafExamples#Scry.uafSafeRealloc",
-  "Scry.UafExamples#Scry.uafSafeReassignAlias",
   "Scry.WebCmd#Scry.WebOpts",
   "Scry.WebCmd#Scry.emptyWebOpts",
   "Scry.WebCmd#Scry.webAnswerJson",

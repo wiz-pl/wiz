@@ -6436,17 +6436,6 @@ Scry.TaintExamples	Scry.taintRewrite	first-prefixed	scry/src/Scry/TaintExamples.
 Scry.TaintExamples	Scry.taintRewriteFn	first-prefixed	scry/src/Scry/TaintExamples.wiz	56
 Scry.TaintExamples	Scry.taintSanitised	first-prefixed	scry/src/Scry/TaintExamples.wiz	127
 Scry.TaintExamples	Scry.tv	first-prefixed	scry/src/Scry/TaintExamples.wiz	35
-Scry.UafExamples	Scry.uafAlias	first-prefixed	scry/src/Scry/UafExamples.wiz	46
-Scry.UafExamples	Scry.uafConditional	first-prefixed	scry/src/Scry/UafExamples.wiz	72
-Scry.UafExamples	Scry.uafDangling	first-prefixed	scry/src/Scry/UafExamples.wiz	34
-Scry.UafExamples	Scry.uafDoubleFree	first-prefixed	scry/src/Scry/UafExamples.wiz	60
-Scry.UafExamples	Scry.uafInterproc	first-prefixed	scry/src/Scry/UafExamples.wiz	136
-Scry.UafExamples	Scry.uafPackText	first-prefixed	scry/src/Scry/UafExamples.wiz	21
-Scry.UafExamples	Scry.uafPtr	first-prefixed	scry/src/Scry/UafExamples.wiz	31
-Scry.UafExamples	Scry.uafRules	first-prefixed	scry/src/Scry/UafExamples.wiz	29
-Scry.UafExamples	Scry.uafSafeNull	first-prefixed	scry/src/Scry/UafExamples.wiz	90
-Scry.UafExamples	Scry.uafSafeRealloc	first-prefixed	scry/src/Scry/UafExamples.wiz	104
-Scry.UafExamples	Scry.uafSafeReassignAlias	first-prefixed	scry/src/Scry/UafExamples.wiz	120
 Scry.WebCmd	Scry.WebOpts	first-prefixed	scry/src/Scry/WebCmd.wiz	82
 Scry.WebCmd	Scry.emptyWebOpts	first-prefixed	scry/src/Scry/WebCmd.wiz	94
 Scry.WebCmd	Scry.webAnswerJson	first-prefixed	scry/src/Scry/WebCmd.wiz	211

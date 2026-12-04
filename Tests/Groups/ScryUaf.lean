@@ -58,7 +58,7 @@ def prelude : String :=
   "  | .cons p _, .zero => p.func\n" ++
   "  | .cons _ ps, .succ k => nthF ps k\n" ++
   "def findings (prog : Wil.Program) : List Scry.RuleFinding :=\n" ++
-  "  Scry.programFindings (Scry.analyze prog Scry.uafRules)\n" ++
+  "  Scry.programFindings (Scry.analyze prog Scry.UafExamples.uafRules)\n" ++
   "def count (prog : Wil.Program) : Nat := List.length (findings prog)\n" ++
   "def firstPath (prog : Wil.Program) : List Scry.PathNode :=\n" ++
   "  match findings prog with | .cons f _ => f.path | .nil => []\n" ++
@@ -80,37 +80,37 @@ def group : Group :=
     cases := [
       { name := "pack: one memory rule, check use-after-free"
         run := fun _ => evalStrings
-          ("#eval match Scry.RulePack.memoryRuleFor Scry.uafRules \"use-after-free\" with\n" ++
+          ("#eval match Scry.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
            "  | .some r => r.check\n" ++
            "  | .none => \"missing\"\n" ++
-           "#eval match Scry.RulePack.memoryRuleFor Scry.uafRules \"use-after-free\" with\n" ++
+           "#eval match Scry.RulePack.memoryRuleFor Scry.UafExamples.uafRules \"use-after-free\" with\n" ++
            "  | .some r => Scry.FindingKind.show (Scry.PackRule.kind (.memory r))\n" ++
            "  | .none => \"missing\"\n")
           [ "\"use-after-free\"", "\"memory\"" ] },
       { name := "dangling load: one finding, alloc -> free -> sink"
         run := fun _ => evalStrings
-          "#eval count Scry.uafDangling\n#eval pKinds (firstPath Scry.uafDangling)\n"
+          "#eval count Scry.UafExamples.uafDangling\n#eval pKinds (firstPath Scry.UafExamples.uafDangling)\n"
           [ "1", "\"alloc,free,sink\"" ] },
       { name := "alias after free: one finding"
-        run := fun _ => evalNats "#eval count Scry.uafAlias\n" [1] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafAlias\n" [1] },
       { name := "double free: one finding"
-        run := fun _ => evalNats "#eval count Scry.uafDoubleFree\n" [1] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafDoubleFree\n" [1] },
       { name := "conditional free then merge use: one may finding"
-        run := fun _ => evalNats "#eval count Scry.uafConditional\n" [1] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafConditional\n" [1] },
       { name := "free-then-null: silent"
-        run := fun _ => evalNats "#eval count Scry.uafSafeNull\n" [0] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafSafeNull\n" [0] },
       { name := "realloc reassignment: silent"
-        run := fun _ => evalNats "#eval count Scry.uafSafeRealloc\n" [0] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafSafeRealloc\n" [0] },
       { name := "reassigned alias: silent"
-        run := fun _ => evalNats "#eval count Scry.uafSafeReassignAlias\n" [0] },
+        run := fun _ => evalNats "#eval count Scry.UafExamples.uafSafeReassignAlias\n" [0] },
       { name := "interprocedural free: one finding, free in release"
         run := fun _ => evalStrings
-          "#eval count Scry.uafInterproc\n#eval nthF (firstPath Scry.uafInterproc) 1\n"
+          "#eval count Scry.UafExamples.uafInterproc\n#eval nthF (firstPath Scry.UafExamples.uafInterproc) 1\n"
           [ "1", "\"release\"" ] },
       { name := "default pack has no memory rule (opt-in)"
         run := fun _ => evalNats
           ("#eval List.length (Scry.RulePack.memoryRules Scry.demoRules)\n" ++
-           "#eval demoCount Scry.uafDangling\n")
+           "#eval demoCount Scry.UafExamples.uafDangling\n")
           [0, 0] }
     ] }
 
