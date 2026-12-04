@@ -34,9 +34,10 @@ output compared, so its `.expected` is a real output oracle.
 
 Several examples need minutes, not seconds: `hdl-arb-n.wiz` (the 2/3/4-master arbiter's
 netlist simulation), `hdl-uart-temporal.wiz` (the UART's temporal properties) and
-`hdl-verified.wiz` (kernel-checked at full width). Every test gets a 900 s limit, and the
-ranges are split so each case stays under the suite's 3600 s wall: the first at
-`hdl-display.wiz` (the arbiter/bus/CRC examples, then the display/formal/match ones) and
+`hdl-verified.wiz` (kernel-checked at full width). `hdl-arb-n.wiz` gets its own case with
+1800 s (on the dev nodes it exceeds 900); every other test gets 900 s, and the ranges are
+split so each case stays under the suite's 3600 s wall: the rest of the first range at
+`hdl-display.wiz` (the arithmetic/bus/CRC examples, then the display/formal/match ones) and
 the operator half at `hdl-temporal.wiz` (memory/simulation/protocol, then
 temporal/UART/verified). They are also elaborated by cases of their own in the same shard
 (`hdl-uart-temporal` and `hdl-verified`, which check properties and axioms); that
@@ -190,8 +191,12 @@ def hdlExamplesGroup : Group where
   shard := "hdl"
   cases :=
     [ hdlMarkerCase
+    , hdlExamplesCase "hdl/examples/ the arbiter: the 2/3/4-master round-robin netlist"
+        (fun f => f == "examples/hdl-arb-n.wiz")
+        []
+        1800
     , hdlExamplesCase "hdl/examples/ up to display: the arithmetic, bus, CDC and CRC goldens"
-        (fun f => f < "examples/hdl-display.wiz")
+        (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz")
         ["examples/hdl-crc-link.wiz"]
         900
     , hdlExamplesCase "hdl/examples/ display to operators: the display, formal and match goldens"
