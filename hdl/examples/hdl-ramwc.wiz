@@ -5,7 +5,7 @@
 --   no second request is taken; the answer resets it, and a dropped `valid` withdraws
 --   the request (one outstanding, no bursts);
 -- * read-after-write: a read offered after a write's answering cycle sees the masked
---   word (`Mem.merge`), for every 8-, 16- and 32-bit strobe pattern, and a read of a
+--   word (`Hdl.Mem.merge`), for every 8-, 16- and 32-bit strobe pattern, and a read of a
 --   different word is unchanged (no alias);
 -- * no read-during-write bypass: a write's answering cycle returns the old word with
 --   `rvalid` low; the write is visible to the next transaction only;
@@ -71,7 +71,7 @@ def firstRead (dw : Nat) (xs : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 dw)))
   | .cons x _ => x
 
 -- The independent byte model of a masked write: byte k is the new byte when strobe k is
--- set, the old byte otherwise. (`Hdl.Bus.ramWMerged` is `Mem.merge`; this is the same claim
+-- set, the old byte otherwise. (`Hdl.Bus.ramWMerged` is `Hdl.Mem.merge`; this is the same claim
 -- without using either implementation.)
 def byteAt (w k : Nat) : Nat := Nat.mod (Nat.div w (Nat.pow 2 (Nat.mul 8 k))) 256
 

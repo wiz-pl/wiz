@@ -104,17 +104,17 @@ def Hdl.Bus.ReqW.ofReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : 
     (Hdl.Core.Hw.lit (Nat.div dw 8) (Nat.sub (Nat.pow 2 (Nat.div dw 8)) 1))
 
 /-- The byte mask of a strobe: bit `8 * k` through `8 * k + 7` are set when strobe bit
-`k` is. It is `Mem.byteMaskAux` (`Hdl.Mem`): one implementation of the mask, in the same
+`k` is. It is `Hdl.Mem.byteMaskAux` (`Hdl.Mem`): one implementation of the mask, in the same
 synthesisable subset as the rest of `Hdl.Bus` (slices, a byte-wide `mux` and constant
 shifts, no loops over widths at run time). -/
 def Hdl.Bus.byteMaskAux {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (dw nb : Nat) :
     (fuel i : Nat) → r (Hdl.Core.HwTy.bits nb) → r (Hdl.Core.HwTy.bits dw) :=
-  Mem.byteMaskAux (r := r) dw nb
+  Hdl.Mem.byteMaskAux (r := r) dw nb
 
 /-- `Hdl.Bus.byteMask dw nb strb`: a `dw`-bit mask from `nb` byte strobes (`nb = dw / 8`
-for a bus). It is `Mem.byteMask`, so a RAM and a bus agree on what a strobe means. -/
+for a bus). It is `Hdl.Mem.byteMask`, so a RAM and a bus agree on what a strobe means. -/
 def Hdl.Bus.byteMask {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw nb : Nat} (strb : r (Hdl.Core.HwTy.bits nb)) : r (Hdl.Core.HwTy.bits dw) :=
-  Mem.byteMask strb
+  Hdl.Mem.byteMask strb
 
 /-- A response that is not answering anything. -/
 def Hdl.Bus.noResp {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw : Nat} : Hdl.Bus.Resp dw r :=
@@ -538,16 +538,16 @@ def Hdl.Bus.ramWIndex {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : N
     (q : Hdl.Bus.ReqW aw dw r) : r (Hdl.Core.HwTy.bits ab) :=
   Hdl.Core.Hw.slice shift ab q.addr
 
-/-- The data-width mask of a request's byte strobes (`Mem.byteMask`). -/
+/-- The data-width mask of a request's byte strobes (`Hdl.Mem.byteMask`). -/
 def Hdl.Bus.ramWMask {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (q : Hdl.Bus.ReqW aw dw r) :
     r (Hdl.Core.HwTy.bits dw) :=
-  Mem.byteMask (dw := dw) (nb := Nat.div dw 8) q.wstrb
+  Hdl.Mem.byteMask (dw := dw) (nb := Nat.div dw 8) q.wstrb
 
 /-- The word a write stores: `wdata` in the enabled bytes, the old word in the rest
-(`Mem.merge`). -/
+(`Hdl.Mem.merge`). -/
 def Hdl.Bus.ramWMerged {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat} (shift : Nat)
     (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : r (Hdl.Core.HwTy.bits dw) :=
-  Mem.merge (Hdl.Core.Hw.memRead s.cells (Hdl.Bus.ramWIndex shift ab q)) q.wdata (Hdl.Bus.ramWMask q)
+  Hdl.Mem.merge (Hdl.Core.Hw.memRead s.cells (Hdl.Bus.ramWIndex shift ab q)) q.wdata (Hdl.Bus.ramWMask q)
 
 /-- The next wait counter: 0 after an answered request or after the source drops
 `valid` (the request is withdrawn, so nothing is left in flight), otherwise the count

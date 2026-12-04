@@ -24,7 +24,7 @@ def repeat3 {A : Type} (x : A) : List A := .cons x (.cons x (.cons x .nil))
 
 def byteOfMask (dw nb s i : Nat) : Nat :=
   (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ (Nat.mul 8 i) 8 dw
-    (Mem.byteMask (r := Hdl.Core.HwTy.El) (dw := dw) (nb := nb) (BitVec.ofNat nb s))).toNat
+    (Hdl.Mem.byteMask (r := Hdl.Core.HwTy.El) (dw := dw) (nb := nb) (BitVec.ofNat nb s))).toNat
 
 def maskOkW (dw nb lanes : Nat) : Bool :=
   allB (Hdl.Core.concatLists (Hdl.Core.map (fun (s : Nat) =>
@@ -39,7 +39,7 @@ def maskOk : Bool :=
 -- A byte memory as the independent model: write the enabled lanes of a 32-bit word,
 -- then read the four bytes back. (The RAM below uses the word memory and the mask.)
 
-def bm0 : Mem.ByteStore 6 := fun (a : BitVec 6) => BitVec.ofNat 8 0
+def bm0 : Hdl.Mem.ByteStore 6 := fun (a : BitVec 6) => BitVec.ofNat 8 0
 
 def laneAddr (wordAddr i : Nat) : BitVec 6 :=
   BitVec.ofNat 6 (Nat.add (Nat.mul 4 wordAddr) i)
@@ -51,17 +51,17 @@ def foldlB {A B : Type} (f : B → A → B) : B → List A → B
   | b, .nil => b
   | b, .cons x xs => foldlB f (f b x) xs
 
-def writeLanes (bm : Mem.ByteStore 6) (wordAddr strb d : Nat) (lanes : List Nat) : Mem.ByteStore 6 :=
-  foldlB (fun (m : Mem.ByteStore 6) (n : Nat) =>
+def writeLanes (bm : Hdl.Mem.ByteStore 6) (wordAddr strb d : Nat) (lanes : List Nat) : Hdl.Mem.ByteStore 6 :=
+  foldlB (fun (m : Hdl.Mem.ByteStore 6) (n : Nat) =>
     let a := laneAddr wordAddr n;
     let we := Hdl.Core.Bool.toBits (Nat.testBit strb n);
-    Mem.byteWrite m we a (lane d n)) bm lanes
+    Hdl.Mem.byteWrite m we a (lane d n)) bm lanes
 
-def readWord (bm : Mem.ByteStore 6) (wordAddr : Nat) : BitVec 32 :=
-  BitVec.concat (Mem.byteRead bm (laneAddr wordAddr 3))
-    (BitVec.concat (Mem.byteRead bm (laneAddr wordAddr 2))
-      (BitVec.concat (Mem.byteRead bm (laneAddr wordAddr 1))
-        (Mem.byteRead bm (laneAddr wordAddr 0))))
+def readWord (bm : Hdl.Mem.ByteStore 6) (wordAddr : Nat) : BitVec 32 :=
+  BitVec.concat (Hdl.Mem.byteRead bm (laneAddr wordAddr 3))
+    (BitVec.concat (Hdl.Mem.byteRead bm (laneAddr wordAddr 2))
+      (BitVec.concat (Hdl.Mem.byteRead bm (laneAddr wordAddr 1))
+        (Hdl.Mem.byteRead bm (laneAddr wordAddr 0))))
 
 def oldWord : Nat := 0x11223344
 def newWord : Nat := 0xAABBCCDD
@@ -72,9 +72,9 @@ def expected (s : Nat) : BitVec 32 :=
 
 -- the same result from the mask and the read-modify-write value (the RAM's arithmetic)
 def merged (s : Nat) : BitVec 32 :=
-  Mem.merge (r := Hdl.Core.HwTy.El) (dw := 32)
+  Hdl.Mem.merge (r := Hdl.Core.HwTy.El) (dw := 32)
     (BitVec.ofNat 32 oldWord) (BitVec.ofNat 32 newWord)
-    (Mem.byteMask (r := Hdl.Core.HwTy.El) (dw := 32) (nb := 4) (BitVec.ofNat 4 s))
+    (Hdl.Mem.byteMask (r := Hdl.Core.HwTy.El) (dw := 32) (nb := 4) (BitVec.ofNat 4 s))
 
 def mergeOk : Bool :=
   allB (Hdl.Core.map (fun (s : Nat) => Nat.beq (merged s).toNat (expected s).toNat) (Hdl.Core.upto 16 0))
@@ -82,29 +82,29 @@ def mergeOk : Bool :=
 ------------------------------------------------------------------------------------
 -- The two-cycle byte-enabled RAM
 
-def req2 (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Mem.ReqW.code 6 32) :=
-  Mem.ReqW.pack 6 32 (@Mem.ReqW.mk 6 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
+def req2 (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32) :=
+  Hdl.Mem.ReqW.pack 6 32 (@Hdl.Mem.ReqW.mk 6 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
     (BitVec.ofNat 6 addr) (BitVec.ofNat 32 wdata) (BitVec.ofNat 4 strb))
 
-def zeroResp : Hdl.Core.HwTy.El (Mem.Resp.code 32) :=
-  Mem.Resp.pack 32 (@Mem.Resp.mk 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 32 0))
+def zeroResp : Hdl.Core.HwTy.El (Hdl.Mem.Resp.code 32) :=
+  Hdl.Mem.Resp.pack 32 (@Hdl.Mem.Resp.mk 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 32 0))
 
-def respAt (outs : List (Hdl.Core.HwTy.El (Mem.Resp.code 32))) (i : Nat) : Mem.Resp 32 Hdl.Core.HwTy.El :=
-  Mem.Resp.unpack 32 (Hdl.Core.nthD zeroResp outs i)
+def respAt (outs : List (Hdl.Core.HwTy.El (Hdl.Mem.Resp.code 32))) (i : Nat) : Hdl.Mem.Resp 32 Hdl.Core.HwTy.El :=
+  Hdl.Mem.Resp.unpack 32 (Hdl.Core.nthD zeroResp outs i)
 
-def writeCycles (we addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Mem.ReqW.code 6 32)) :=
+def writeCycles (we addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
   repeat3 (req2 1 we addr wdata strb)
 
-def readCycles (addr : Nat) : List (Hdl.Core.HwTy.El (Mem.ReqW.code 6 32)) :=
+def readCycles (addr : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
   repeat3 (req2 1 0 addr 0 0)
 
-def ram2Ins : List (Hdl.Core.HwTy.El (Mem.ReqW.code 6 32)) :=
+def ram2Ins : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
   Hdl.Core.concatLists (Hdl.Core.map (fun (s : Nat) =>
     List.append (writeCycles 1 20 oldWord 15)
       (List.append (writeCycles 1 20 newWord s) (readCycles 20)))
     (Hdl.Core.upto 16 0))
 
-def ram2Outs : List (Hdl.Core.HwTy.El (Mem.Resp.code 32)) := Hdl.Core.Circuit.run (Mem.ramWC2 2 6 4 32) ram2Ins
+def ram2Outs : List (Hdl.Core.HwTy.El (Hdl.Mem.Resp.code 32)) := Hdl.Core.Circuit.run (Hdl.Mem.ramWC2 2 6 4 32) ram2Ins
 
 -- each block is 3 write-old + 3 write-new + 3 read; the read answers at its third cycle
 def ram2Cycle (s : Nat) : Nat := Nat.add (Nat.mul 9 s) 8
@@ -119,13 +119,13 @@ def ram2Ok : Bool :=
 -- The one-cycle byte-enabled RAM (a write lands at the clock edge, the read sees it next
 -- cycle)
 
-def ram1Ins : List (Hdl.Core.HwTy.El (Mem.ReqW.code 6 32)) :=
+def ram1Ins : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
   Hdl.Core.concatLists (Hdl.Core.map (fun (s : Nat) =>
     List.append (writeCycles 1 20 oldWord 15)
       (List.append (.cons (req2 1 1 20 newWord s) .nil) (readCycles 20)))
     (Hdl.Core.upto 16 0))
 
-def ram1Outs : List (Hdl.Core.HwTy.El (Mem.Resp.code 32)) := Hdl.Core.Circuit.run (Mem.ramWC1 2 6 4 32) ram1Ins
+def ram1Outs : List (Hdl.Core.HwTy.El (Hdl.Mem.Resp.code 32)) := Hdl.Core.Circuit.run (Hdl.Mem.ramWC1 2 6 4 32) ram1Ins
 
 -- each block is 3 write-old + 1 write-new + 3 read; the read answers at its third cycle
 def ram1Cycle (s : Nat) : Nat := Nat.add (Nat.mul 7 s) 6
@@ -139,65 +139,65 @@ def ram1Ok : Bool :=
 ------------------------------------------------------------------------------------
 -- Value simulation = netlist simulation on a longer deterministic stream
 
-def randomIns (n : Nat) : List (Hdl.Core.HwTy.El (Mem.ReqW.code 6 32)) :=
+def randomIns (n : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.ReqW.code 6 32)) :=
   Hdl.Core.map (fun (k : Nat) =>
     req2 (Nat.mod (Nat.add k 1) 4) (Nat.mod k 2) (Nat.mod (Nat.mul 13 k) 64)
       (Nat.mod (Nat.mul 2654435761 k) 4294967296) (Nat.mod k 16))
     (Hdl.Core.upto n 0)
 
-def agreeW (c : Hdl.Core.Circuit (Mem.ReqW.code 6 32) (Mem.Resp.code 32)) (n : Nat) : Bool :=
+def agreeW (c : Hdl.Core.Circuit (Hdl.Mem.ReqW.code 6 32) (Hdl.Mem.Resp.code 32)) (n : Nat) : Bool :=
   let ins := randomIns n;
-  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
-    (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Mem.ReqW.code 6 32)) ins))
+  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
+    (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.ReqW.code 6 32)) ins))
 
-def agree1 : Bool := agreeW (Mem.ramWC1 2 6 4 32) 96
-def agree2 : Bool := agreeW (Mem.ramWC2 2 6 4 32) 96
+def agree1 : Bool := agreeW (Hdl.Mem.ramWC1 2 6 4 32) 96
+def agree2 : Bool := agreeW (Hdl.Mem.ramWC2 2 6 4 32) 96
 
 -- the plain word RAMs (no strobes) on the same stream
-def req (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Mem.Req.code 6 32) :=
-  Mem.Req.pack 6 32 (@Mem.Req.mk 6 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
+def req (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Hdl.Mem.Req.code 6 32) :=
+  Hdl.Mem.Req.pack 6 32 (@Hdl.Mem.Req.mk 6 32 Hdl.Core.HwTy.El (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
     (BitVec.ofNat 6 addr) (BitVec.ofNat 32 wdata))
 
-def randomReq (n : Nat) : List (Hdl.Core.HwTy.El (Mem.Req.code 6 32)) :=
+def randomReq (n : Nat) : List (Hdl.Core.HwTy.El (Hdl.Mem.Req.code 6 32)) :=
   Hdl.Core.map (fun (k : Nat) =>
     req (Nat.mod (Nat.add k 1) 4) (Nat.mod k 2) (Nat.mod (Nat.mul 13 k) 64)
       (Nat.mod (Nat.mul 2654435761 k) 4294967296))
     (Hdl.Core.upto n 0)
 
-def agreeP (c : Hdl.Core.Circuit (Mem.Req.code 6 32) (Mem.Resp.code 32)) (n : Nat) : Bool :=
+def agreeP (c : Hdl.Core.Circuit (Hdl.Mem.Req.code 6 32) (Hdl.Mem.Resp.code 32)) (n : Nat) : Bool :=
   let ins := randomReq n;
-  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
-    (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Mem.Req.code 6 32)) ins))
+  BEq.beq (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Resp.code 32)) (Hdl.Core.Circuit.run c ins))
+    (Hdl.Core.Circuit.simNet .true c (Hdl.Core.map (Hdl.Core.HwTy.pack (Hdl.Mem.Req.code 6 32)) ins))
 
-def agreeP1 : Bool := agreeP (Mem.ramC1 2 6 4 32) 96
-def agreeP2 : Bool := agreeP (Mem.ramC2 2 6 4 32) 96
+def agreeP1 : Bool := agreeP (Hdl.Mem.ramC1 2 6 4 32) 96
+def agreeP2 : Bool := agreeP (Hdl.Mem.ramC2 2 6 4 32) 96
 
 ------------------------------------------------------------------------------------
 -- Instances of the proved laws
 
-def mem0 : Mem.Store 4 32 := fun (a : BitVec 4) => BitVec.ofNat 32 0
+def mem0 : Hdl.Mem.Store 4 32 := fun (a : BitVec 4) => BitVec.ofNat 32 0
 
-def law_same : Mem.read (Mem.write mem0 Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
+def law_same : Hdl.Mem.read (Hdl.Mem.write mem0 Hdl.Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
     (BitVec.ofNat 4 3) = BitVec.ofNat 32 42 :=
-  Mem.read_write_same mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 32 42)
+  Hdl.Mem.read_write_same mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 32 42)
 
-def law_other : Mem.read (Mem.write mem0 Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
-    (BitVec.ofNat 4 5) = Mem.read mem0 (BitVec.ofNat 4 5) :=
-  Mem.read_write_other mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 4 5) (BitVec.ofNat 32 42) rfl
+def law_other : Hdl.Mem.read (Hdl.Mem.write mem0 Hdl.Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
+    (BitVec.ofNat 4 5) = Hdl.Mem.read mem0 (BitVec.ofNat 4 5) :=
+  Hdl.Mem.read_write_other mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 4 5) (BitVec.ofNat 32 42) rfl
 
-def law_off : Mem.read (Mem.write mem0 Mem.zero (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
-    (BitVec.ofNat 4 3) = Mem.read mem0 (BitVec.ofNat 4 3) :=
-  Mem.read_write_off mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 4 3) (BitVec.ofNat 32 42)
+def law_off : Hdl.Mem.read (Hdl.Mem.write mem0 Hdl.Mem.zero (BitVec.ofNat 4 3) (BitVec.ofNat 32 42))
+    (BitVec.ofNat 4 3) = Hdl.Mem.read mem0 (BitVec.ofNat 4 3) :=
+  Hdl.Mem.read_write_off mem0 (BitVec.ofNat 4 3) (BitVec.ofNat 4 3) (BitVec.ofNat 32 42)
 
-def byte0 : Mem.ByteStore 4 := fun (a : BitVec 4) => BitVec.ofNat 8 0
+def byte0 : Hdl.Mem.ByteStore 4 := fun (a : BitVec 4) => BitVec.ofNat 8 0
 
-def law_byte : Mem.byteRead (Mem.byteWrite byte0 Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 8 7))
+def law_byte : Hdl.Mem.byteRead (Hdl.Mem.byteWrite byte0 Hdl.Mem.one (BitVec.ofNat 4 3) (BitVec.ofNat 8 7))
     (BitVec.ofNat 4 3) = BitVec.ofNat 8 7 :=
-  Mem.byteEnabled byte0 (BitVec.ofNat 4 3) (BitVec.ofNat 8 7)
+  Hdl.Mem.byteEnabled byte0 (BitVec.ofNat 4 3) (BitVec.ofNat 8 7)
 
-def law_byte_off : Mem.byteRead (Mem.byteWrite byte0 Mem.zero (BitVec.ofNat 4 3) (BitVec.ofNat 8 7))
-    (BitVec.ofNat 4 3) = Mem.byteRead byte0 (BitVec.ofNat 4 3) :=
-  Mem.byteDisabled byte0 (BitVec.ofNat 4 3) (BitVec.ofNat 8 7)
+def law_byte_off : Hdl.Mem.byteRead (Hdl.Mem.byteWrite byte0 Hdl.Mem.zero (BitVec.ofNat 4 3) (BitVec.ofNat 8 7))
+    (BitVec.ofNat 4 3) = Hdl.Mem.byteRead byte0 (BitVec.ofNat 4 3) :=
+  Hdl.Mem.byteDisabled byte0 (BitVec.ofNat 4 3) (BitVec.ofNat 8 7)
 
 def results : List Bool :=
   .cons maskOk (.cons mergeOk (.cons ram1Ok (.cons ram2Ok
