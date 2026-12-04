@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "0e4f8ebc08a7aaca1cb7d868b2755d095f09c72a7fecdf9cf9ce347b32e85efb"
+def legacySourceDigest : String := "83440c456ef02e056c5f35129640b240b61282350fd50488dd607229f5b1918c"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1418,20 +1418,6 @@ def legacyNameKeys : List String := [
   "Hdl.Arty#Arty.clockHz",
   "Hdl.Arty#Arty.devices",
   "Hdl.Arty#Arty.pins",
-  "Hdl.AxiLite#AxiLite.Ar",
-  "Hdl.AxiLite#AxiLite.Aw",
-  "Hdl.AxiLite#AxiLite.B",
-  "Hdl.AxiLite#AxiLite.MasterIn",
-  "Hdl.AxiLite#AxiLite.MasterOut",
-  "Hdl.AxiLite#AxiLite.R",
-  "Hdl.AxiLite#AxiLite.SlaveIn",
-  "Hdl.AxiLite#AxiLite.SlaveOut",
-  "Hdl.AxiLite#AxiLite.W",
-  "Hdl.AxiLite#AxiLite.errOf",
-  "Hdl.AxiLite#AxiLite.okay",
-  "Hdl.AxiLite#AxiLite.readOf",
-  "Hdl.AxiLite#AxiLite.respW",
-  "Hdl.AxiLite#AxiLite.writeOf",
   "Hdl.Cdc#Cdc.sync2",
   "Hdl.Cdc#Cdc.sync2In",
   "Hdl.Cdc#Cdc.sync2P",

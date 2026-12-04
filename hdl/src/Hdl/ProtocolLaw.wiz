@@ -293,25 +293,25 @@ def Hdl.ProtocolLaw.Wishbone.Law.AckOnlyReqStep {ω aw dw : Nat} (p : Hdl.Core.H
 
 /-- A write in the single-outstanding subset is one `Hdl.Bus.ReqW` with both channel
 `valid`s; the read is one with `we` low. -/
-def Hdl.ProtocolLaw.AxiLite.Law.WriteReqOk {ω aw dw : Nat} (a : Hdl.Core.HwTy.El (AxiLite.Aw.code aw))
-    (w : Hdl.Core.HwTy.El (AxiLite.W.code dw)) : Bool :=
-  let r := AxiLite.writeOf (AxiLite.Aw.unpack aw a) (AxiLite.W.unpack dw w);
-  Bool.and (BitVec.beq r.valid (Hdl.Core.Hw.and (AxiLite.Aw.unpack aw a).valid (AxiLite.W.unpack dw w).valid))
-    (Bool.and (BitVec.beq r.addr (AxiLite.Aw.unpack aw a).addr)
-      (Bool.and (BitVec.beq r.wdata (AxiLite.W.unpack dw w).data)
-        (Bool.and (BitVec.beq r.wstrb (AxiLite.W.unpack dw w).strb) (BitVec.beq r.we (BitVec.ofNat 1 1)))))
+def Hdl.ProtocolLaw.AxiLite.Law.WriteReqOk {ω aw dw : Nat} (a : Hdl.Core.HwTy.El (Hdl.AxiLite.Aw.code aw))
+    (w : Hdl.Core.HwTy.El (Hdl.AxiLite.W.code dw)) : Bool :=
+  let r := Hdl.AxiLite.writeOf (Hdl.AxiLite.Aw.unpack aw a) (Hdl.AxiLite.W.unpack dw w);
+  Bool.and (BitVec.beq r.valid (Hdl.Core.Hw.and (Hdl.AxiLite.Aw.unpack aw a).valid (Hdl.AxiLite.W.unpack dw w).valid))
+    (Bool.and (BitVec.beq r.addr (Hdl.AxiLite.Aw.unpack aw a).addr)
+      (Bool.and (BitVec.beq r.wdata (Hdl.AxiLite.W.unpack dw w).data)
+        (Bool.and (BitVec.beq r.wstrb (Hdl.AxiLite.W.unpack dw w).strb) (BitVec.beq r.we (BitVec.ofNat 1 1)))))
 
 /-- A read in the subset is one `Hdl.Bus.ReqW` with `we` low and no strobes. -/
-def Hdl.ProtocolLaw.AxiLite.Law.ReadReqOk {ω aw dw : Nat} (a : Hdl.Core.HwTy.El (AxiLite.Ar.code aw)) : Bool :=
-  let r := AxiLite.readOf (aw := aw) (dw := dw) (AxiLite.Ar.unpack aw a);
-  Bool.and (BitVec.beq r.valid (AxiLite.Ar.unpack aw a).valid)
-    (Bool.and (BitVec.beq r.addr (AxiLite.Ar.unpack aw a).addr)
+def Hdl.ProtocolLaw.AxiLite.Law.ReadReqOk {ω aw dw : Nat} (a : Hdl.Core.HwTy.El (Hdl.AxiLite.Ar.code aw)) : Bool :=
+  let r := Hdl.AxiLite.readOf (aw := aw) (dw := dw) (Hdl.AxiLite.Ar.unpack aw a);
+  Bool.and (BitVec.beq r.valid (Hdl.AxiLite.Ar.unpack aw a).valid)
+    (Bool.and (BitVec.beq r.addr (Hdl.AxiLite.Ar.unpack aw a).addr)
       (Bool.and (BitVec.beq r.we (BitVec.ofNat 1 0))
         (BitVec.beq r.wstrb (BitVec.ofNat (Nat.div dw 8) 0))))
 
 /-- A non-`OKAY` response is an error, and `OKAY` is not. -/
-def Hdl.ProtocolLaw.AxiLite.Law.ErrOk (resp : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits AxiLite.respW)) : Bool :=
-  Hdl.BusLaw.Bus.Law.bEq (Hdl.BusLaw.Bus.Law.bit (AxiLite.errOf resp)) (Bool.not (Nat.beq (BitVec.toNat resp) AxiLite.okay))
+def Hdl.ProtocolLaw.AxiLite.Law.ErrOk (resp : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits Hdl.AxiLite.respW)) : Bool :=
+  Hdl.BusLaw.Bus.Law.bEq (Hdl.BusLaw.Bus.Law.bit (Hdl.AxiLite.errOf resp)) (Bool.not (Nat.beq (BitVec.toNat resp) Hdl.AxiLite.okay))
 
 ------------------------------------------------------------------------------------
 -- Kernel-checked lemmas
@@ -337,6 +337,6 @@ def Hdl.ProtocolLaw.Wishbone.respOfBus_ack {ω aw dw : Nat} (p : Hdl.Wishbone.Re
       Hdl.Core.Hw.and (Hdl.Core.Hw.and p.cyc p.stb) (Hdl.Core.Hw.or b.ready b.rvalid) := rfl
 
 /-- The AXI4-Lite write view's `valid` is `AWVALID && WVALID` definitionally. -/
-def Hdl.ProtocolLaw.AxiLite.writeOf_valid {ω aw dw : Nat} (a : AxiLite.Aw aw Hdl.Core.HwTy.El)
-    (w : AxiLite.W dw Hdl.Core.HwTy.El) :
-    (AxiLite.writeOf a w).valid = Hdl.Core.Hw.and a.valid w.valid := rfl
+def Hdl.ProtocolLaw.AxiLite.writeOf_valid {ω aw dw : Nat} (a : Hdl.AxiLite.Aw aw Hdl.Core.HwTy.El)
+    (w : Hdl.AxiLite.W dw Hdl.Core.HwTy.El) :
+    (Hdl.AxiLite.writeOf a w).valid = Hdl.Core.Hw.and a.valid w.valid := rfl

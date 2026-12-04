@@ -590,37 +590,37 @@ def wbToBusAcks : Nat :=
 ------------------------------------------------------------------------------------
 -- 5. AXI4-Lite bundles: round trips and the Hdl.Bus.ReqW views.
 
-def axSlaveInV : AxiLite.SlaveIn 8 16 Hdl.Core.HwTy.El :=
-  AxiLite.SlaveIn.mk
-    (AxiLite.Aw.mk (BitVec.ofNat 8 42) (BitVec.ofNat 1 1))
-    (AxiLite.W.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 2) (BitVec.ofNat 1 1))
-    (AxiLite.Ar.mk (BitVec.ofNat 8 7) (BitVec.ofNat 1 0))
+def axSlaveInV : Hdl.AxiLite.SlaveIn 8 16 Hdl.Core.HwTy.El :=
+  Hdl.AxiLite.SlaveIn.mk
+    (Hdl.AxiLite.Aw.mk (BitVec.ofNat 8 42) (BitVec.ofNat 1 1))
+    (Hdl.AxiLite.W.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 2) (BitVec.ofNat 1 1))
+    (Hdl.AxiLite.Ar.mk (BitVec.ofNat 8 7) (BitVec.ofNat 1 0))
     (BitVec.ofNat 1 1) (BitVec.ofNat 1 0)
 
-def axSlaveOutV : AxiLite.SlaveOut 8 16 Hdl.Core.HwTy.El :=
-  AxiLite.SlaveOut.mk (BitVec.ofNat 1 1) (BitVec.ofNat 1 1)
-    (AxiLite.B.mk (BitVec.ofNat 2 0) (BitVec.ofNat 1 0))
+def axSlaveOutV : Hdl.AxiLite.SlaveOut 8 16 Hdl.Core.HwTy.El :=
+  Hdl.AxiLite.SlaveOut.mk (BitVec.ofNat 1 1) (BitVec.ofNat 1 1)
+    (Hdl.AxiLite.B.mk (BitVec.ofNat 2 0) (BitVec.ofNat 1 0))
     (BitVec.ofNat 1 0)
-    (AxiLite.R.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 0) (BitVec.ofNat 1 0))
+    (Hdl.AxiLite.R.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 0) (BitVec.ofNat 1 0))
 
 def axRoundTrip {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) (x : F Hdl.Core.HwTy.El) : Bool :=
   Nat.beq (Hdl.Core.HwTy.pack b.code (Hdl.Core.Bundle.toEl b (Hdl.Core.Bundle.ofEl b (Hdl.Core.Bundle.toEl b x))))
     (Hdl.Core.HwTy.pack b.code (Hdl.Core.Bundle.toEl b x))
 
 def axSlaveInOk : Bool :=
-  axRoundTrip (AxiLite.SlaveIn.bundle 8 16) axSlaveInV
+  axRoundTrip (Hdl.AxiLite.SlaveIn.bundle 8 16) axSlaveInV
 def axSlaveOutOk : Bool :=
-  axRoundTrip (AxiLite.SlaveOut.bundle 8 16) axSlaveOutV
+  axRoundTrip (Hdl.AxiLite.SlaveOut.bundle 8 16) axSlaveOutV
 
 def axWriteOk : Bool :=
-  Hdl.ProtocolLaw.AxiLite.Law.WriteReqOk (Hdl.Core.Bundle.toEl (AxiLite.Aw.bundle 8)
-      (AxiLite.Aw.mk (BitVec.ofNat 8 42) (BitVec.ofNat 1 1)))
-    (Hdl.Core.Bundle.toEl (AxiLite.W.bundle 16)
-      (AxiLite.W.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 2) (BitVec.ofNat 1 1)))
+  Hdl.ProtocolLaw.AxiLite.Law.WriteReqOk (Hdl.Core.Bundle.toEl (Hdl.AxiLite.Aw.bundle 8)
+      (Hdl.AxiLite.Aw.mk (BitVec.ofNat 8 42) (BitVec.ofNat 1 1)))
+    (Hdl.Core.Bundle.toEl (Hdl.AxiLite.W.bundle 16)
+      (Hdl.AxiLite.W.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 2) (BitVec.ofNat 1 1)))
 
 def axReadOk : Bool :=
   Hdl.ProtocolLaw.AxiLite.Law.ReadReqOk (aw := 8) (dw := 16)
-    (Hdl.Core.Bundle.toEl (AxiLite.Ar.bundle 8) (AxiLite.Ar.mk (BitVec.ofNat 8 7) (BitVec.ofNat 1 1)))
+    (Hdl.Core.Bundle.toEl (Hdl.AxiLite.Ar.bundle 8) (Hdl.AxiLite.Ar.mk (BitVec.ofNat 8 7) (BitVec.ofNat 1 1)))
 
 def axErrOk : Bool :=
   Bool.and (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 0))
