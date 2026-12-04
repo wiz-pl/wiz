@@ -212,8 +212,13 @@ def hdlExamplesGroup : Group where
         (fun f => !(f < "examples/hdl-display.wiz") && f < "examples/hdl-operators.wiz")
         []
         900
+    , hdlExamplesCase "hdl/examples/ the protocols example: the APB/Wishbone/AxiLite/AxiStream/SPI checks"
+        (fun f => f == "examples/hdl-protocols.wiz")
+        []
+        2400
     , hdlExamplesCase "hdl/examples/ from operators to sim: the memory, optic, pipe, primitive, protocol and signal goldens"
-        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-sim.wiz")
+        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-sim.wiz"
+          && f != "examples/hdl-protocols.wiz")
         ["examples/hdl-sim-bench.wiz"]
         900
     , hdlExamplesCase "hdl/examples/ from sim to temporal: the simulation and theorem goldens"
