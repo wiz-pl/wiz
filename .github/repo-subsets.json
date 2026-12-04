@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/repo-subsets.py",
-  "git": "cefda10e1b85a330e5ae55eb0cb86d3da9426029",
+  "git": "unstaged",
   "subsets": {
     "docs": {
       "files": 123,
@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "78e337ea6fd8e38e92bbf5ddaf7251f579d927b75dc5394f4973b4b2adbf3280"
+      "sha256": "4311057460bc9fb6c490c2fda59536eb604ddb3fca8863ee3a62d6bbe3808c8d"
     },
     "packages": {
       "files": 995,
@@ -36,7 +36,7 @@
         "hdl/**",
         "tower/**"
       ],
-      "sha256": "522a598044630fc5cdd4c8ae121f0e433ee4439a36bfb5e9edb5118b4aa2d3f6"
+      "sha256": "d4e84bdfc8846709544efccd7f4a761c60430e8a670884671b2de7767287b341"
     },
     "runtime": {
       "files": 17,

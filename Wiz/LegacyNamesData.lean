@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "540b3e2f0bd0cf26407fcdd892df5be4f16731baafd876d3b04a4cecd13b4af3"
+def sourceDigest : String := "b4ecf81ca1deb1139a08eae5926d5035ecc8e34882759347cf5f9368d103f389"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -4492,7 +4492,6 @@ def keys : Array String :=
     "Scry.Models	Scry.sourceRecv",
     "Scry.Models	Scry.sourcesOf",
     "Scry.Models	Scry.unknownModel",
-    "Scry.Native	ScryStore",
     "Scry.NullExamples	Scry.nint",
     "Scry.NullExamples	Scry.np",
     "Scry.NullExamples	Scry.nullAlloc",
@@ -4808,9 +4807,9 @@ def keys : Array String :=
     "Scry.Preproc	Scry.ByteMap.slice",
     "Scry.Preproc	Scry.FileIndex",
     "Scry.Preproc	Scry.Marker",
-    "Scry.Preproc	Scry.Pos"] ++
-  #["Scry.Preproc	Scry.Preprocessed",
-    "Scry.Preproc	Scry.Preprocessed.plain",
+    "Scry.Preproc	Scry.Pos",
+    "Scry.Preproc	Scry.Preprocessed"] ++
+  #["Scry.Preproc	Scry.Preprocessed.plain",
     "Scry.Preproc	Scry.ScanState",
     "Scry.Preproc	Scry.SpanIndex",
     "Scry.Preproc	Scry.SpanIndex.file",
@@ -5208,9 +5207,9 @@ def keys : Array String :=
     "Scry.ProverCmd	Scry.ProverOpts",
     "Scry.ProverCmd	Scry.ProverOpts.empty",
     "Scry.ProverCmd	Scry.claimOf",
-    "Scry.ProverCmd	Scry.coverageJson"] ++
-  #["Scry.ProverCmd	Scry.invariantJson",
-    "Scry.ProverCmd	Scry.parseNats",
+    "Scry.ProverCmd	Scry.coverageJson",
+    "Scry.ProverCmd	Scry.invariantJson"] ++
+  #["Scry.ProverCmd	Scry.parseNats",
     "Scry.ProverCmd	Scry.parseNatsGo",
     "Scry.ProverCmd	Scry.parseRows",
     "Scry.ProverCmd	Scry.parseRowsGo",
@@ -5608,9 +5607,9 @@ def keys : Array String :=
     "Scry.QuireRegistry	Registry.minGen",
     "Scry.QuireRegistry	Registry.release",
     "Scry.QuireRegistry	Registry.remap",
-    "Scry.QuireRegistry	Registry.remapFrom"] ++
-  #["Scry.QuireRegistry	Registry.retained",
-    "Scry.QuireRegistry	Registry.roots",
+    "Scry.QuireRegistry	Registry.remapFrom",
+    "Scry.QuireRegistry	Registry.retained"] ++
+  #["Scry.QuireRegistry	Registry.roots",
     "Scry.QuireRegistry	Registry.trim",
     "Scry.QuireRegistry	RootRef",
     "Scry.QuireStorage	Bytes.zeros",
@@ -6008,9 +6007,9 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.planInput",
     "Scry.RuleTaint	Scry.prepareFunc",
     "Scry.RuleTaint	Scry.prepareFuncWith",
-    "Scry.RuleTaint	Scry.prepareFuncWithModels"] ++
-  #["Scry.RuleTaint	Scry.ptrAccess",
-    "Scry.RuleTaint	Scry.resultAlerts",
+    "Scry.RuleTaint	Scry.prepareFuncWithModels",
+    "Scry.RuleTaint	Scry.ptrAccess"] ++
+  #["Scry.RuleTaint	Scry.resultAlerts",
     "Scry.RuleTaint	Scry.resultBadAlerts",
     "Scry.RuleTaint	Scry.resultFindings",
     "Scry.RuleTaint	Scry.resultForbiddenFindings",
@@ -6408,9 +6407,9 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.boundaryFindings",
     "Scry.TaintCmd	Scry.boundaryJson",
     "Scry.TaintCmd	Scry.boundaryJsonHit",
-    "Scry.TaintCmd	Scry.boundaryOfWarning"] ++
-  #["Scry.TaintCmd	Scry.certVerified",
-    "Scry.TaintCmd	Scry.checkDeadline",
+    "Scry.TaintCmd	Scry.boundaryOfWarning",
+    "Scry.TaintCmd	Scry.certVerified"] ++
+  #["Scry.TaintCmd	Scry.checkDeadline",
     "Scry.TaintCmd	Scry.checkDiffBase",
     "Scry.TaintCmd	Scry.checkedCount",
     "Scry.TaintCmd	Scry.defaultPackCandidates",
@@ -6808,9 +6807,9 @@ def keys : Array String :=
     "Scry.Workflow	Scry.wfNormalizePath",
     "Scry.Workflow	Scry.wfOptStrJson",
     "Scry.Workflow	Scry.wfPathShape",
-    "Scry.Workflow	Scry.wfPlanFor"] ++
-  #["Scry.Workflow	Scry.wfPlanJson",
-    "Scry.Workflow	Scry.wfPlanOfJson",
+    "Scry.Workflow	Scry.wfPlanFor",
+    "Scry.Workflow	Scry.wfPlanJson"] ++
+  #["Scry.Workflow	Scry.wfPlanOfJson",
     "Scry.Workflow	Scry.wfRank",
     "Scry.Workflow	Scry.wfRankInputOf",
     "Scry.Workflow	Scry.wfRecordJson",
@@ -7208,9 +7207,9 @@ def keys : Array String :=
     "Sys	OpenFlags.device",
     "Sys	OpenFlags.none",
     "Sys	OpenFlags.toNat",
-    "Sys	Output"] ++
-  #["Sys	Path.join",
-    "Sys	Process.exec",
+    "Sys	Output",
+    "Sys	Path.join"] ++
+  #["Sys	Process.exec",
     "Sys	Process.execRaw",
     "Sys	Process.exit",
     "Sys	Process.id",

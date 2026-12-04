@@ -73,7 +73,7 @@ def Scry.renderParseStats (f : Scry.Facts) : String :=
 
 /-- The report for a parsed C file: the banner, the source size and the same stats and
 CSR counts from the columns. -/
-def Scry.renderParseStatsNative (st : ScryStore) (s : Scry.CstStore) : String :=
+def Scry.renderParseStatsNative (st : Scry.Native.ScryStore) (s : Scry.CstStore) : String :=
   Scry.parseBannerNative
   ++ "format: scry-cst v1 (native columns)\n"
   ++ "language: " ++ s.language ++ "\n"

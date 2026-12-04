@@ -4482,7 +4482,6 @@ Scry.Models	Scry.sourceRead	first-prefixed	scry/src/Scry/Models.wiz	305
 Scry.Models	Scry.sourceRecv	first-prefixed	scry/src/Scry/Models.wiz	312
 Scry.Models	Scry.sourcesOf	first-prefixed	scry/src/Scry/Models.wiz	1341
 Scry.Models	Scry.unknownModel	first-prefixed	scry/src/Scry/Models.wiz	1266
-Scry.Native	ScryStore	bare	scry/src/Scry/Native.wiz	43
 Scry.NullExamples	Scry.nint	first-prefixed	scry/src/Scry/NullExamples.wiz	23
 Scry.NullExamples	Scry.np	first-prefixed	scry/src/Scry/NullExamples.wiz	22
 Scry.NullExamples	Scry.nullAlloc	first-prefixed	scry/src/Scry/NullExamples.wiz	26
