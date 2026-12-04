@@ -287,7 +287,7 @@ def Scry.reportWalkOf (path : String) : EIO Scry.ReportWalk := do
       -- `walkGo` already counts the `*.cs` files it declined to read (`skipped`), so
       -- adding `countCs` on top reported a one-file tree as "2 *.cs file(s)". Trust the
       -- walk: it is the same roots and the same skips by construction.
-      EIO.pure (Scry.ReportWalk.mk (Scry.sortStrings w.files) w.links w.skipped)
+      EIO.pure (Scry.ReportWalk.mk (Scry.ProjectIO.sortStrings w.files) w.links w.skipped)
 
 /-- The C# refusal, shared by `scry web` and `scry report`: a target with no `*.c` but
 some `*.cs` is a miss, not an empty report. Both commands read `*.c` only, so before

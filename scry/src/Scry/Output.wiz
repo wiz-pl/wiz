@@ -355,7 +355,7 @@ def Scry.loadBaselineIds (path : String) : EIO (List String) := do
 def Scry.renderBaseline (ids : List String) : String :=
   String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-baseline/1")
-    , ("ids", Json.mkArr (List.map Json.mkStr (Scry.sortStrings ids))) ])) "\n"
+    , ("ids", Json.mkArr (List.map Json.mkStr (Scry.ProjectIO.sortStrings ids))) ])) "\n"
 
 -- ## The JSON report
 

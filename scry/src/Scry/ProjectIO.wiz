@@ -258,7 +258,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
     EIO.pure (Scry.ProjectUnit.mk target pre cst tuStats.1 errors store, tuStats.2)
 
 /-- The units built so far, the cache counters and the TUs skipped by `--skip-broken`. -/
-structure Scry.BuildUnits where
+structure Scry.ProjectIO.BuildUnits where
   units : List Scry.ProjectUnit
   stats : Scry.CacheStats
   skipped : List (String × String)
@@ -267,19 +267,19 @@ structure Scry.BuildUnits where
 asked. -/
 partial def Scry.ProjectIO.buildUnits (cc : String) (allowErrors : Bool) (keepSystem : Bool)
     (skipBroken : Bool) (cache : Scry.CacheOpts) (stats : Scry.CacheStats) :
-    List Scry.CompileCommand → EIO Scry.BuildUnits
-  | .nil => EIO.pure (Scry.BuildUnits.mk .nil stats .nil)
+    List Scry.CompileCommand → EIO Scry.ProjectIO.BuildUnits
+  | .nil => EIO.pure (Scry.ProjectIO.BuildUnits.mk .nil stats .nil)
   | .cons cmd rest => do
     res ← EIO.lift (Scry.ProjectIO.buildUnit cc allowErrors keepSystem cache stats cmd);
     match res with
     | .ok r => do
       rs ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache r.2 rest;
-      EIO.pure (Scry.BuildUnits.mk (List.cons r.1 rs.units) rs.stats rs.skipped)
+      EIO.pure (Scry.ProjectIO.BuildUnits.mk (List.cons r.1 rs.units) rs.stats rs.skipped)
     | .error e => match skipBroken with
       | .false => EIO.fail e
       | .true => do
         rs ← Scry.ProjectIO.buildUnits cc allowErrors keepSystem skipBroken cache stats rest;
-        EIO.pure (Scry.BuildUnits.mk rs.units rs.stats
+        EIO.pure (Scry.ProjectIO.BuildUnits.mk rs.units rs.stats
           (List.cons (cmd.file, e) rs.skipped))
 
 -- ## Discovery
@@ -400,14 +400,14 @@ partial def Scry.ProjectIO.reportSkippedLinks : List String → EIO Unit
     EIO.pure u
 
 /-- Sort strings (insertion sort; a project's source list is small). -/
-def Scry.insertString (x : String) : List String → List String
+def Scry.ProjectIO.insertString (x : String) : List String → List String
   | .nil => [x]
   | .cons y rest => match String.lt x y with
     | .true => List.cons x (List.cons y rest)
-    | .false => List.cons y (Scry.insertString x rest)
+    | .false => List.cons y (Scry.ProjectIO.insertString x rest)
 
-def Scry.sortStrings (l : List String) : List String :=
-  List.foldl (fun acc x => Scry.insertString x acc) .nil l
+def Scry.ProjectIO.sortStrings (l : List String) : List String :=
+  List.foldl (fun acc x => Scry.ProjectIO.insertString x acc) .nil l
 
 /-- Normalise one compile-database entry against the database file's directory. A
 relative `directory` is relative to the database (some generators write it that way, not
@@ -448,7 +448,7 @@ partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
         | .ok ok => EIO.pure ok;
       w ← Scry.ProjectIO.walkGo dir;
       Scry.ProjectIO.reportSkippedLinks w.links;
-      let files := Scry.sortStrings w.files;
+      let files := Scry.ProjectIO.sortStrings w.files;
       EIO.pure (List.map (fun file =>
         Scry.CompileCommand.mk "" file extra) files)
 
@@ -479,7 +479,7 @@ def Scry.ProjectIO.buildProject (dir0 : String) (compdb : Option String) (cc : S
 -- ## Command-line options
 
 /-- The options of `scry project` / `scry project query`. -/
-structure Scry.ProjectOpts where
+structure Scry.ProjectIO.ProjectOpts where
   /-- The project directory. -/
   target : String
   /-- `--compdb FILE`. -/
@@ -518,12 +518,12 @@ structure Scry.ProjectOpts where
   fromRun : Option String
 
 /-- The default project options. -/
-def Scry.ProjectOpts.default (target : String) : Scry.ProjectOpts :=
-  Scry.ProjectOpts.mk target .none "cc" .false .none .nil .none .none .false .none .false
+def Scry.ProjectIO.ProjectOpts.default (target : String) : Scry.ProjectIO.ProjectOpts :=
+  Scry.ProjectIO.ProjectOpts.mk target .none "cc" .false .none .nil .none .none .false .none .false
     .none Scry.CacheOpts.none .false .false .false .false .none
 
 /-- Add a flag, keeping its original spelling and value. -/
-def Scry.ProjectIO.addFlag (opts : Scry.ProjectOpts) (flag value : String) : Scry.ProjectOpts :=
+def Scry.ProjectIO.addFlag (opts : Scry.ProjectIO.ProjectOpts) (flag value : String) : Scry.ProjectIO.ProjectOpts :=
   { opts with flags := List.append opts.flags [flag, value] }
 
 /-- `scry project`'s usage line (or `project query`'s). -/
@@ -536,8 +536,8 @@ def Scry.ProjectIO.usage (query : Bool) : String :=
 /-- Parse the arguments after `project` (or `project query`): one positional directory
 and the flags above. `-I dir`, `-Idir`, `-D X=1`, `-DX=1` are all accepted and kept for
 `cc -E`. -/
-partial def Scry.parseProjectArgs (target : Option String) (opts : Scry.ProjectOpts) :
-    List String → Except String (String × Scry.ProjectOpts)
+partial def Scry.ProjectIO.parseProjectArgs (target : Option String) (opts : Scry.ProjectIO.ProjectOpts) :
+    List String → Except String (String × Scry.ProjectIO.ProjectOpts)
   | .nil => match target with
     | .some t => .ok (t, opts)
     | .none => match opts.fromRun with
@@ -545,85 +545,85 @@ partial def Scry.parseProjectArgs (target : Option String) (opts : Scry.ProjectO
       | .none => .error (Scry.ProjectIO.usage .false)
   | .cons a rest => match a with
     | "--compdb" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with compdb := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with compdb := .some v } r
       | .nil => .error "--compdb needs a FILE"
     | "--cc" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with cc := v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with cc := v } r
       | .nil => .error "--cc needs a command"
-    | "--allow-errors" => Scry.parseProjectArgs target { opts with allowErrors := .true } rest
+    | "--allow-errors" => Scry.ProjectIO.parseProjectArgs target { opts with allowErrors := .true } rest
     | "--facts" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with facts := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with facts := .some v } r
       | .nil => .error "--facts needs an OUT path"
     | "--rel" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with rel := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with rel := .some v } r
       | .nil => .error "--rel needs a relation name"
     | "--func" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with func := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with func := .some v } r
       | .nil => .error "--func needs a function name"
-    | "--taint" => Scry.parseProjectArgs target { opts with taint := .true } rest
+    | "--taint" => Scry.ProjectIO.parseProjectArgs target { opts with taint := .true } rest
     | "--rules" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with rules := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with rules := .some v } r
       | .nil => .error "--rules needs a FILE"
-    | "--json" => Scry.parseProjectArgs target { opts with json := .true } rest
+    | "--json" => Scry.ProjectIO.parseProjectArgs target { opts with json := .true } rest
     | "--sarif" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with sarif := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with sarif := .some v } r
       | .nil => .error "--sarif needs an OUT path"
-    | "--fail-on-finding" => Scry.parseProjectArgs target
+    | "--fail-on-finding" => Scry.ProjectIO.parseProjectArgs target
         { opts with failOnFinding := .true } rest
-    | "--keep-system-headers" => Scry.parseProjectArgs target
+    | "--keep-system-headers" => Scry.ProjectIO.parseProjectArgs target
         { opts with keepSystemHeaders := .true } rest
-    | "--skip-broken" => Scry.parseProjectArgs target
+    | "--skip-broken" => Scry.ProjectIO.parseProjectArgs target
         { opts with skipBroken := .true } rest
     | "--from-run" => match rest with
-      | .cons v r => Scry.parseProjectArgs target { opts with fromRun := .some v } r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target { opts with fromRun := .some v } r
       | .nil => .error "--from-run needs a manifest path"
-    | "--cache-stats" => Scry.parseProjectArgs target
+    | "--cache-stats" => Scry.ProjectIO.parseProjectArgs target
         { opts with cache := { opts.cache with enabled := .true }, cacheStats := .true } rest
-    | "--cache" => Scry.parseProjectArgs target
+    | "--cache" => Scry.ProjectIO.parseProjectArgs target
         { opts with cache := { opts.cache with enabled := .true } } rest
     | "--cache-dir" => match rest with
-      | .cons v r => Scry.parseProjectArgs target
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target
           { opts with cache := { opts.cache with enabled := .true, dir := v } } r
       | .nil => .error "--cache-dir needs a directory"
     | "--cache-backend" => match rest with
       | .cons v r => match Scry.CacheBackend.ofName v with
-        | .some b => Scry.parseProjectArgs target
+        | .some b => Scry.ProjectIO.parseProjectArgs target
             { opts with cache := { opts.cache with backend := b } } r
         | .none => .error "--cache-backend needs json or quire"
       | .nil => .error "--cache-backend needs json or quire"
     | "-I" => match rest with
-      | .cons v r => Scry.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-I" v) r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-I" v) r
       | .nil => .error "-I needs a directory"
     | "-D" => match rest with
-      | .cons v r => Scry.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-D" v) r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-D" v) r
       | .nil => .error "-D needs a value"
     | "-U" => match rest with
-      | .cons v r => Scry.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-U" v) r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-U" v) r
       | .nil => .error "-U needs a value"
     | "-include" => match rest with
-      | .cons v r => Scry.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-include" v) r
+      | .cons v r => Scry.ProjectIO.parseProjectArgs target (Scry.ProjectIO.addFlag opts "-include" v) r
       | .nil => .error "-include needs a file"
     | _ => match Bool.and (String.startsWith a "--cache=") (Nat.lt 8 (String.length a)) with
-      | .true => Scry.parseProjectArgs target
+      | .true => Scry.ProjectIO.parseProjectArgs target
           { opts with cache := { opts.cache with enabled := .true, dir := String.drop 8 a } } rest
       | .false => match Bool.and (String.startsWith a "--cache-backend=") (Nat.lt 16 (String.length a)) with
         | .true => match Scry.CacheBackend.ofName (String.drop 16 a) with
-          | .some b => Scry.parseProjectArgs target
+          | .some b => Scry.ProjectIO.parseProjectArgs target
               { opts with cache := { opts.cache with backend := b } } rest
           | .none => .error "--cache-backend needs json or quire"
         | .false => match Bool.and (String.startsWith a "-I") (Nat.lt 2 (String.length a)) with
-          | .true => Scry.parseProjectArgs target
+          | .true => Scry.ProjectIO.parseProjectArgs target
               { opts with flags := List.append opts.flags [a] } rest
           | .false => match Bool.and (String.startsWith a "-D") (Nat.lt 2 (String.length a)) with
-            | .true => Scry.parseProjectArgs target
+            | .true => Scry.ProjectIO.parseProjectArgs target
                 { opts with flags := List.append opts.flags [a] } rest
             | .false => match Bool.and (String.startsWith a "-U") (Nat.lt 2 (String.length a)) with
-              | .true => Scry.parseProjectArgs target
+              | .true => Scry.ProjectIO.parseProjectArgs target
                   { opts with flags := List.append opts.flags [a] } rest
               | .false => match String.startsWith a "-" with
                 | .true => .error ("unknown project option \"" ++ a ++ "\" (see scry help)")
                 | .false => match target with
-                  | .none => Scry.parseProjectArgs (.some a) opts rest
+                  | .none => Scry.ProjectIO.parseProjectArgs (.some a) opts rest
                   | .some _ => .error "scry project takes one DIRECTORY"
 
 /-- `scry project`'s output line helper (kept local: `Scry.Cli` imports this module). -/
@@ -665,14 +665,14 @@ def Scry.ProjectIO.writeFacts (out : String) (p : Scry.Project) : EIO Unit := do
   | .false => FS.writeFile out text
 
 /-- Print the human or JSON report. -/
-def Scry.ProjectIO.emitReport (opts : Scry.ProjectOpts) (r : Scry.ProjectReport) :
+def Scry.ProjectIO.emitReport (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) :
     EIO Unit :=
   match opts.json with
   | .true => EIO.lift (IO.println (Scry.renderProjectJson r))
   | .false => Scry.ProjectIO.say (Scry.ProjectReport.human r)
 
 /-- Write the SARIF log when `--sarif` was given. -/
-def Scry.ProjectIO.emitSarif (opts : Scry.ProjectOpts) (r : Scry.ProjectReport) : EIO Unit :=
+def Scry.ProjectIO.emitSarif (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : EIO Unit :=
   match opts.sarif with
   | .some out => do
     FS.writeFile out (Scry.renderProjectSarif r);
@@ -684,20 +684,20 @@ def Scry.ProjectIO.emitSarif (opts : Scry.ProjectOpts) (r : Scry.ProjectReport) 
   | .none => EIO.pure ()
 
 /-- The human/JSON/SARIF rendering of one `--taint` report. Returns the exit status. -/
-def Scry.ProjectIO.report (opts : Scry.ProjectOpts) (r : Scry.ProjectReport) : EIO Nat := do
+def Scry.ProjectIO.report (opts : Scry.ProjectIO.ProjectOpts) (r : Scry.ProjectReport) : EIO Nat := do
   Scry.ProjectIO.emitReport opts r;
   Scry.ProjectIO.emitSarif opts r;
   EIO.pure (Scry.ProjectIO.reportStatus r opts.failOnFinding)
 
 /-- Print a stored run's JSON/human report. Both texts end with a newline. -/
-def Scry.ProjectIO.emitReportTexts (opts : Scry.ProjectOpts) (jsonText humanText : String) :
+def Scry.ProjectIO.emitReportTexts (opts : Scry.ProjectIO.ProjectOpts) (jsonText humanText : String) :
     EIO Unit :=
   match opts.json with
   | .true => EIO.lift (IO.print jsonText)
   | .false => EIO.lift (IO.print humanText)
 
 /-- Write a stored run's SARIF log. -/
-def Scry.ProjectIO.emitSarifText (opts : Scry.ProjectOpts) (text : String) (rows : Nat) :
+def Scry.ProjectIO.emitSarifText (opts : Scry.ProjectIO.ProjectOpts) (text : String) (rows : Nat) :
     EIO Unit :=
   match opts.sarif with
   | .some out => do
@@ -709,7 +709,7 @@ def Scry.ProjectIO.emitSarifText (opts : Scry.ProjectOpts) (text : String) (rows
 /-- The built-project half of `scry project`: facts, query or taint. With a Quire cache
 the taint report is saved as a run, then **read back** from the run's projections; a
 `--from-run` invocation skips even the build and reads that same snapshot. -/
-def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.ProjectOpts) :
+def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.ProjectIO.ProjectOpts) :
     EIO Nat := do
   built ← Scry.ProjectIO.attempt (Scry.ProjectIO.buildProject target opts.compdb opts.cc
     opts.allowErrors opts.keepSystemHeaders opts.skipBroken opts.flags opts.cache);
@@ -787,7 +787,7 @@ Exit status: `0` a clean run, `1` at/above `--fail-on-finding`, `2` usage/IO (a 
 flag, an unreadable tree, a failed `cc -E`), `3` nothing analysed (no translation unit,
 or no function in any unit). -/
 def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : EIO Nat := do
-  match Scry.parseProjectArgs .none (Scry.ProjectOpts.default "") args with
+  match Scry.ProjectIO.parseProjectArgs .none (Scry.ProjectIO.ProjectOpts.default "") args with
   | .error e => do
     Scry.ProjectIO.sayErr ("scry: " ++ e);
     EIO.pure 2

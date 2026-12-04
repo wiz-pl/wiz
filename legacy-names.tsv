@@ -5034,12 +5034,6 @@ Scry.ProjectCache	Scry.projectCacheMagic	first-prefixed	scry/src/Scry/ProjectCac
 Scry.ProjectCache	Scry.projectLowererVersion	first-prefixed	scry/src/Scry/ProjectCache.wiz	629
 Scry.ProjectCache	Scry.severityCounts	first-prefixed	scry/src/Scry/ProjectCache.wiz	1418
 Scry.ProjectCache	Scry.tuDump	first-prefixed	scry/src/Scry/ProjectCache.wiz	600
-Scry.ProjectIO	Scry.BuildUnits	first-prefixed	scry/src/Scry/ProjectIO.wiz	261
-Scry.ProjectIO	Scry.ProjectOpts	first-prefixed	scry/src/Scry/ProjectIO.wiz	482
-Scry.ProjectIO	Scry.ProjectOpts.default	first-prefixed	scry/src/Scry/ProjectIO.wiz	521
-Scry.ProjectIO	Scry.insertString	first-prefixed	scry/src/Scry/ProjectIO.wiz	403
-Scry.ProjectIO	Scry.parseProjectArgs	first-prefixed	scry/src/Scry/ProjectIO.wiz	539
-Scry.ProjectIO	Scry.sortStrings	first-prefixed	scry/src/Scry/ProjectIO.wiz	409
 Scry.ProjectTaint	Scry.Project.artifactIndex	first-prefixed	scry/src/Scry/ProjectTaint.wiz	320
 Scry.ProjectTaint	Scry.Project.artifactLocationJson	first-prefixed	scry/src/Scry/ProjectTaint.wiz	324
 Scry.ProjectTaint	Scry.Project.artifactPaths	first-prefixed	scry/src/Scry/ProjectTaint.wiz	316

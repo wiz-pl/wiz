@@ -79,7 +79,7 @@ def run : EIO Unit := do
     (Bool.not (String.eq (Scry.runInputDigest other pack) digest));
 
   -- `--from-run` is parsed (the command path is exercised by the CLI gate).
-  match Scry.parseProjectArgs .none (Scry.ProjectOpts.default "")
+  match Scry.ProjectIO.parseProjectArgs .none (Scry.ProjectIO.ProjectOpts.default "")
       ["--from-run", "m.json", "corpus/project/taint"] with
   | .error _ => check "from-run: parses" .false
   | .ok pair => check "from-run: names the manifest"
