@@ -443,12 +443,12 @@ def group : Group where
           "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
           "def prR : Scry.ProgramResult := Scry.analyze Scry.recursionProgram Scry.demoRules\n" ++
           "def prG : Scry.ProgramResult := Scry.analyze Scry.getsProgram Scry.demoRules\n" ++
-          "#eval match Scry.certifyAll prI with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
-          "#eval match Scry.certifyAll prR with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
-          "#eval match Scry.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
+          "#eval match Scry.Certify.certifyAll prI with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
+          "#eval match Scry.Certify.certifyAll prR with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
+          "#eval match Scry.Certify.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
         evalRuleTexts (rulePrelude ++
           "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "#eval match Scry.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
+          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
     { name := "SARIF: version, driver, rules, result, locations, related locations and round-trip",
       run := fun _ => do
         evalRuleNats (rulePrelude ++

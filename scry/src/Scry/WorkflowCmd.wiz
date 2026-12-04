@@ -164,7 +164,7 @@ def Scry.wfEnvironmentJson : EIO Json := do
 
 -- ## Static evidence
 
-def Scry.wfCertJson (c : Option Scry.Certificate) : Json :=
+def Scry.wfCertJson (c : Option Scry.Certify.Certificate) : Json :=
   match c with
   | .none => Json.mkObj
       [ ("status", Json.mkStr "unchecked")
@@ -216,7 +216,7 @@ def Scry.wfSmtJson (path : Option String) : EIO Json :=
 def Scry.wfBoundariesJson (bs : List Scry.BoundaryFinding) : Json :=
   Json.mkArr (List.map Scry.boundaryJson bs)
 
-def Scry.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Option Scry.Certificate)
+def Scry.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate)
     (source rulesPath : String) (rulesText : String) (allowErrors : Bool) (smt : Json)
     (started finished : Nat) : EIO Json := do
   let checked := match cert with | .some c => c.verified | .none => (.false : Bool);
@@ -818,15 +818,15 @@ partial def Scry.wfRepeatGo (c : Char) : Nat → List Char
 def Scry.wfRepeatChar (c : Char) (n : Nat) : String :=
   String.ofChars (Scry.wfRepeatGo c n)
 
-def Scry.wfCertList : List Scry.RuleFinding → List (Option Scry.Certificate) →
-    List (Scry.RuleFinding × Option Scry.Certificate)
+def Scry.wfCertList : List Scry.RuleFinding → List (Option Scry.Certify.Certificate) →
+    List (Scry.RuleFinding × Option Scry.Certify.Certificate)
   | .nil, _ => .nil
   | .cons f rest, .cons c cs => List.cons (f, c) (Scry.wfCertList rest cs)
   | .cons f rest, .nil => List.cons (f, .none) (Scry.wfCertList rest .nil)
 
 partial def Scry.wfScanPairs (o : Scry.ScanOpts) (st : Scry.WfStore) (file rulesPath rulesText
     source : String) (now started finished : Nat) (rep : Scry.TaintReport) (smt : Json) :
-    List (Scry.RuleFinding × Option Scry.Certificate) → EIO Scry.WfStore
+    List (Scry.RuleFinding × Option Scry.Certify.Certificate) → EIO Scry.WfStore
   | .nil => EIO.pure st
   | .cons (f, cert) rest => do
     let id := Scry.wfId "c" f file;

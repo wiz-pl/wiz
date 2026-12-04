@@ -2395,13 +2395,6 @@ Scry.Cert	Scry.ruleNegFree_of_program	first-prefixed	scry/src/Scry/Cert.wiz	1717
 Scry.Cert	Scry.rulePos_of_program	first-prefixed	scry/src/Scry/Cert.wiz	510
 Scry.Cert	Scry.sortSteps	first-prefixed	scry/src/Scry/Cert.wiz	822
 Scry.Cert	Scry.stepPosL	first-prefixed	scry/src/Scry/Cert.wiz	827
-Scry.Certify	Scry.Certificate	first-prefixed	scry/src/Scry/Certify.wiz	29
-Scry.Certify	Scry.assumptionsOf	first-prefixed	scry/src/Scry/Certify.wiz	48
-Scry.Certify	Scry.certificateCount	first-prefixed	scry/src/Scry/Certify.wiz	93
-Scry.Certify	Scry.certifyAll	first-prefixed	scry/src/Scry/Certify.wiz	86
-Scry.Certify	Scry.certifyFinding	first-prefixed	scry/src/Scry/Certify.wiz	60
-Scry.Certify	Scry.edbFactsOf	first-prefixed	scry/src/Scry/Certify.wiz	38
-Scry.Certify	Scry.renderAxioms	first-prefixed	scry/src/Scry/Certify.wiz	43
 Scry.Cli	Scry.EgraphOpts	first-prefixed	scry/src/Scry/Cli.wiz	245
 Scry.Cli	Scry.EgraphOpts.empty	first-prefixed	scry/src/Scry/Cli.wiz	253
 Scry.Cli	Scry.cstCmd	first-prefixed	scry/src/Scry/Cli.wiz	208

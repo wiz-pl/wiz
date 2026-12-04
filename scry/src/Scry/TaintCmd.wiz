@@ -681,7 +681,7 @@ def Scry.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.MemWarning) :
 -- ## Derivation status
 
 def Scry.findingChecked (pr : Scry.ProgramResult) (f : Scry.RuleFinding) : Bool :=
-  match Scry.certifyFinding pr f with
+  match Scry.Certify.certifyFinding pr f with
   | .some c => c.verified
   | .none => .false
 
@@ -873,7 +873,7 @@ structure Scry.TaintReport where
   /-- One `checked` flag per finding, in order. -/
   checks : List Bool
   /-- The certificates behind `checks` (the workflow bundle keeps them as evidence). -/
-  certificates : List (Option Scry.Certificate)
+  certificates : List (Option Scry.Certify.Certificate)
   origins : Scry.OriginMap
   boundaries : List Scry.BoundaryFinding
   /-- Points-to diagnostics: unknown memory, use after free, unresolved indirect calls. -/
@@ -1044,7 +1044,7 @@ def Scry.parseRecoveryFindings (uri text : String) (cst : Scry.CstStore) (errs :
       | .none => .none
     .cons (Scry.BoundaryFinding.mk "scry/lowering/parse-recovery" message "<unit>" 0 origin) .nil
 
-def Scry.certVerified : Option Scry.Certificate → Bool
+def Scry.certVerified : Option Scry.Certify.Certificate → Bool
   | .some c => c.verified
   | .none => .false
 
@@ -1135,7 +1135,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (List.length tu.funcs)) (Scry.boundaryFindings o.file idx tu);
   let memory := Scry.memoryFindings origins pr.warnings;
   -- One certificate per finding; `checks` is derived from it, not computed again.
-  let certificates := List.map (fun f => Scry.certifyFinding pr f) findings;
+  let certificates := List.map (fun f => Scry.Certify.certifyFinding pr f) findings;
   let checks := List.map Scry.certVerified certificates;
   let notes := List.append (Scry.pointsToBudgetNotes o.maxRounds pr.pointsTo)
     (Scry.summariesBudgetNotes o.maxRounds run.rounds run.complete);

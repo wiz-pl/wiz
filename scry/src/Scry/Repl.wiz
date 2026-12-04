@@ -433,7 +433,7 @@ structure Scry.Repl.ReportUnit where
   report : Scry.TaintReport
 
 def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
-    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certificate) : Json × Scry.WfRecord :=
+    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate) : Json × Scry.WfRecord :=
   let id := Scry.wfId "c" f rep.file;
   let key := Scry.wfSemanticKey "c" f rep.file;
   let lineHash := Scry.wfLineHash "c" f "";
@@ -450,12 +450,12 @@ def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
     artifacts .none .none .none .none .none firstSeen now)
 
 def Scry.Repl.recordOfPair (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pair : Scry.RuleFinding × Option Scry.Certificate) : Scry.WfRecord :=
+    (pair : Scry.RuleFinding × Option Scry.Certify.Certificate) : Scry.WfRecord :=
   let r := Scry.Repl.findingRecordJson rep st now pair.1 pair.2;
   r.2
 
 def Scry.Repl.addRecords (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pairs : List (Scry.RuleFinding × Option Scry.Certificate)) : Scry.WfStore :=
+    (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.WfStore :=
   List.foldr (fun pair st => Scry.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
 
 def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
