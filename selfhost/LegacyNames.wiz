@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "195d42874fbd0f1632b594cc06c0260b23abcb227c6a2f84f5dc44ea113fe99a"
+def legacySourceDigest : String := "8434f5089e69d8d614044bbae546cdf306226a5b00aa40609b9af744464dcb97"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8800,24 +8800,6 @@ def legacyNameKeys : List String := [
   "Web.Playground#renderList",
   "Web.Playground#renderOther",
   "Web.Playground#renderValue",
-  "Web.Search#Search.Hit",
-  "Web.Search#Search.Model",
-  "Web.Search#Search.around",
-  "Web.Search#Search.before",
-  "Web.Search#Search.effect",
-  "Web.Search#Search.hitView",
-  "Web.Search#Search.hits",
-  "Web.Search#Search.indexOf",
-  "Web.Search#Search.indexOfChars",
-  "Web.Search#Search.initial",
-  "Web.Search#Search.insert",
-  "Web.Search#Search.lastPart",
-  "Web.Search#Search.lower",
-  "Web.Search#Search.lowerChar",
-  "Web.Search#Search.rank",
-  "Web.Search#Search.ranked",
-  "Web.Search#Search.sortHits",
-  "Web.Search#Search.view",
   "Web.Selfhost#Selfhost.Command",
   "Web.Selfhost#Selfhost.afterBracket",
   "Web.Selfhost#Selfhost.attrHasBody",

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "195d42874fbd0f1632b594cc06c0260b23abcb227c6a2f84f5dc44ea113fe99a"
+def sourceDigest : String := "8434f5089e69d8d614044bbae546cdf306226a5b00aa40609b9af744464dcb97"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8799,24 +8799,6 @@ def keys : Array String :=
     "Web.Playground	renderList",
     "Web.Playground	renderOther",
     "Web.Playground	renderValue",
-    "Web.Search	Search.Hit",
-    "Web.Search	Search.Model",
-    "Web.Search	Search.around",
-    "Web.Search	Search.before",
-    "Web.Search	Search.effect",
-    "Web.Search	Search.hitView",
-    "Web.Search	Search.hits",
-    "Web.Search	Search.indexOf",
-    "Web.Search	Search.indexOfChars",
-    "Web.Search	Search.initial"] ++
-  #["Web.Search	Search.insert",
-    "Web.Search	Search.lastPart",
-    "Web.Search	Search.lower",
-    "Web.Search	Search.lowerChar",
-    "Web.Search	Search.rank",
-    "Web.Search	Search.ranked",
-    "Web.Search	Search.sortHits",
-    "Web.Search	Search.view",
     "Web.Selfhost	Selfhost.Command",
     "Web.Selfhost	Selfhost.afterBracket",
     "Web.Selfhost	Selfhost.attrHasBody",
@@ -8826,8 +8808,8 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.commandJson",
     "Web.Selfhost	Selfhost.commandsJson",
     "Web.Selfhost	Selfhost.completionEdit",
-    "Web.Selfhost	Selfhost.completionItem",
-    "Web.Selfhost	Selfhost.completionJson",
+    "Web.Selfhost	Selfhost.completionItem"] ++
+  #["Web.Selfhost	Selfhost.completionJson",
     "Web.Selfhost	Selfhost.completionPrefixJson",
     "Web.Selfhost	Selfhost.continues",
     "Web.Selfhost	Selfhost.declarationJson",
@@ -9208,8 +9190,8 @@ def keys : Array String :=
     "WordArray	U32Array.ofList_toList",
     "WordArray	U32Array.pop",
     "WordArray	U32Array.popNative",
-    "WordArray	U32Array.push"] ++
-  #["WordArray	U32Array.pushN",
+    "WordArray	U32Array.push",
+    "WordArray	U32Array.pushN",
     "WordArray	U32Array.pushNative",
     "WordArray	U32Array.replicate",
     "WordArray	U32Array.set",
@@ -9226,8 +9208,8 @@ def keys : Array String :=
     "WordArray	U32Array.toListNative",
     "WordArray	U32Array.toList_ofList",
     "WordArray	U64Array",
-    "WordArray	U64Array.append",
-    "WordArray	U64Array.appendNative",
+    "WordArray	U64Array.append"] ++
+  #["WordArray	U64Array.appendNative",
     "WordArray	U64Array.empty",
     "WordArray	U64Array.emptyNative",
     "WordArray	U64Array.foldl",
