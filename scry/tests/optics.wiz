@@ -53,8 +53,8 @@ def showTuples (ts : List (List Nat)) : String :=
 -- 4. A filter + Getter path is the one-line edge query, and the additive CLI query
 --    `--edge-src` uses exactly that path (the older `--edge` output is unchanged).
 #eval "edges function " ++ showIds (Scry.CstOptics.edgeSources Scry.OpticsExamples.demoFacts "function")
-#eval Scry.renderQueryEdge Scry.OpticsExamples.demoFacts "function"
-#eval Scry.renderQueryEdgeSrc Scry.OpticsExamples.demoFacts "function"
+#eval Scry.Query.renderQueryEdge Scry.OpticsExamples.demoFacts "function"
+#eval Scry.Query.renderQueryEdgeSrc Scry.OpticsExamples.demoFacts "function"
 
 -- 5. Relations are folds too; a named relation composes with its tuple list.
 #eval "cfg " ++ showTuples (Scry.CstOptics.relationTuples Scry.OpticsExamples.demoFacts "cfg")

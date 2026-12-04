@@ -347,13 +347,13 @@ partial def Scry.Repl.collectFacts : List Scry.Repl.Unit → IO (List Scry.Facts
 def Scry.Repl.kindNodes (kind : String) : IO (List Scry.Node) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  IO.pure (List.concat (List.map (fun f => Scry.queryKind f kind) fs))
+  IO.pure (List.concat (List.map (fun f => Scry.Query.queryKind f kind) fs))
 
 /-- Nodes of a kind across the loaded units. -/
 def Scry.Repl.queryKind (kind : String) : IO (List Scry.Node) := do
   ns ← Scry.Repl.kindNodes kind;
   let human := "query kind " ++ kind ++ ": " ++ Nat.repr (List.length ns) ++ " match(es)"
-    ++ List.foldr (fun n acc => "\n  " ++ Scry.renderNodeLine n ++ acc) "" ns;
+    ++ List.foldr (fun n acc => "\n  " ++ Scry.Query.renderNodeLine n ++ acc) "" ns;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "kind"), ("kind", Json.mkStr kind)
@@ -364,7 +364,7 @@ def Scry.Repl.queryKind (kind : String) : IO (List Scry.Node) := do
 def Scry.Repl.queryEdge (label : String) : IO (List Scry.Edge) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  let es := List.concat (List.map (fun f => Scry.queryEdge f label) fs);
+  let es := List.concat (List.map (fun f => Scry.Query.queryEdge f label) fs);
   let human := "query edge " ++ label ++ ": " ++ Nat.repr (List.length es) ++ " match(es)"
     ++ List.foldr (fun e acc => "\n  " ++ Nat.repr e.src.n ++ " -> " ++ Nat.repr e.dst.n
         ++ " " ++ e.label ++ acc) "" es;
@@ -383,7 +383,7 @@ def Scry.Repl.queryRel (name : String) : IO (List (List Nat)) := do
   let ts := List.concat (List.map (fun f => match Scry.findRelation f.relations name with
     | .some r => r.tuples | .none => .nil) fs);
   let human := "query relation " ++ name ++ ": " ++ Nat.repr (List.length ts) ++ " tuple(s)"
-    ++ List.foldr (fun t acc => "\n  " ++ Scry.renderTuple t ++ acc) "" ts;
+    ++ List.foldr (fun t acc => "\n  " ++ Scry.Query.renderTuple t ++ acc) "" ts;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "rel"), ("rel", Json.mkStr name)
@@ -416,7 +416,7 @@ def Scry.Repl.explain (id : Nat) : IO String := do
   | .nil => do
     IO.println "explain: nothing loaded";
     IO.pure ""
-  | .cons f _ => match Scry.explainNode f (Scry.nodeId id) with
+  | .cons f _ => match Scry.Query.explainNode f (Scry.nodeId id) with
     | .error e => do
       IO.println ("explain: " ++ e);
       IO.pure ""

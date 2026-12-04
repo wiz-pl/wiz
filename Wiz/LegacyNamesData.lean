@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "ae8f30456d796f3b5c347556a84befdd4936579200e230e4808cfd491ecd984c"
+def sourceDigest : String := "b33e31445ee4e95d482e880b3abb2324c870aa95e7d63cf87fa0df21a32d483f"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -5187,19 +5187,6 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverUnsafeVerdict",
     "Scry.ProverExamples	Scry.proverVacuous",
     "Scry.ProverExamples	Scry.proverVacuousVerdict",
-    "Scry.Query	Scry.explainNode",
-    "Scry.Query	Scry.queryEdge",
-    "Scry.Query	Scry.queryKind",
-    "Scry.Query	Scry.relationHits",
-    "Scry.Query	Scry.relationHitsOne",
-    "Scry.Query	Scry.renderNodeLine",
-    "Scry.Query	Scry.renderQueryEdge",
-    "Scry.Query	Scry.renderQueryEdgeSrc",
-    "Scry.Query	Scry.renderQueryKind",
-    "Scry.Query	Scry.renderQueryRel",
-    "Scry.Query	Scry.renderSpan",
-    "Scry.Query	Scry.renderTuple",
-    "Scry.Query	Scry.tupleHas",
     "Scry.Quire	QAllRecords",
     "Scry.Quire	QAllSlots",
     "Scry.Quire	QAllSlotsGo",
@@ -5208,8 +5195,8 @@ def keys : Array String :=
     "Scry.Quire	QBatchAcc",
     "Scry.Quire	QBatchAccept",
     "Scry.Quire	QBatchFold",
-    "Scry.Quire	QBatchMerge"] ++
-  #["Scry.Quire	QBatchNode",
+    "Scry.Quire	QBatchMerge",
+    "Scry.Quire	QBatchNode",
     "Scry.Quire	QBatchPages",
     "Scry.Quire	QBatchPlan",
     "Scry.Quire	QBatchReject",
@@ -5221,8 +5208,8 @@ def keys : Array String :=
     "Scry.Quire	QCheckBatchOps",
     "Scry.Quire	QCheckOps",
     "Scry.Quire	QChunkFacts",
-    "Scry.Quire	QCommit",
-    "Scry.Quire	QCommitBatchWith",
+    "Scry.Quire	QCommit"] ++
+  #["Scry.Quire	QCommitBatchWith",
     "Scry.Quire	QCommitSection",
     "Scry.Quire	QDedup",
     "Scry.Quire	QDirCap",
@@ -5608,8 +5595,8 @@ def keys : Array String :=
     "Scry.QuireStorage	bumpCount",
     "Scry.QuireStorage	bumpCountAt",
     "Scry.QuireStorage	bumpOfKind",
-    "Scry.QuireStorage	delNode"] ++
-  #["Scry.QuireStorage	indexTrav",
+    "Scry.QuireStorage	delNode",
+    "Scry.QuireStorage	indexTrav",
     "Scry.QuireStorage	indexTraversal",
     "Scry.QuireStorage	indexTraversalP",
     "Scry.QuireStorage	indexWanderGo",
@@ -5621,8 +5608,8 @@ def keys : Array String :=
     "Scry.QuireStorage	recordSize",
     "Scry.QuireStorage	recordsPerPage",
     "Scry.QuireStorage	setLabel",
-    "Scry.QuireStorage	uniqueLabel",
-    "Scry.Race	Scry.LockEv",
+    "Scry.QuireStorage	uniqueLabel"] ++
+  #["Scry.Race	Scry.LockEv",
     "Scry.Race	Scry.MemAcc",
     "Scry.Race	Scry.RaceFinding",
     "Scry.Race	Scry.RaceFinding.show",
@@ -6008,8 +5995,8 @@ def keys : Array String :=
     "Scry.Rules	Scry.RuleSink.render",
     "Scry.Rules	Scry.Severity",
     "Scry.Rules	Scry.Severity.id",
-    "Scry.Rules	Scry.Severity.parse"] ++
-  #["Scry.Rules	Scry.Severity.sarif",
+    "Scry.Rules	Scry.Severity.parse",
+    "Scry.Rules	Scry.Severity.sarif",
     "Scry.Rules	Scry.Severity.show",
     "Scry.Rules	Scry.SinkArg",
     "Scry.Rules	Scry.SinkArg.show",
@@ -6021,8 +6008,8 @@ def keys : Array String :=
     "Scry.Rules	Scry.parseSinkArg",
     "Scry.Rules	Scry.renderSourceLine",
     "Scry.Rules	Scry.restOf",
-    "Scry.Rules	Scry.rulePackConcat",
-    "Scry.Rules	Scry.words",
+    "Scry.Rules	Scry.rulePackConcat"] ++
+  #["Scry.Rules	Scry.words",
     "Scry.Sarif	Scry.LineTextAt",
     "Scry.Sarif	Scry.Origin",
     "Scry.Sarif	Scry.OriginEntry",
@@ -6408,8 +6395,8 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.sanitisedFn",
     "Scry.TaintExamples	Scry.taintBranch",
     "Scry.TaintExamples	Scry.taintClean",
-    "Scry.TaintExamples	Scry.taintDirect"] ++
-  #["Scry.TaintExamples	Scry.taintDistinct",
+    "Scry.TaintExamples	Scry.taintDirect",
+    "Scry.TaintExamples	Scry.taintDistinct",
     "Scry.TaintExamples	Scry.taintFields",
     "Scry.TaintExamples	Scry.taintFn",
     "Scry.TaintExamples	Scry.taintFp",
@@ -6421,8 +6408,8 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.taintRewrite",
     "Scry.TaintExamples	Scry.taintRewriteFn",
     "Scry.TaintExamples	Scry.taintSanitised",
-    "Scry.TaintExamples	Scry.tv",
-    "Scry.WebCmd	Scry.WebOpts",
+    "Scry.TaintExamples	Scry.tv"] ++
+  #["Scry.WebCmd	Scry.WebOpts",
     "Scry.WebCmd	Scry.emptyWebOpts",
     "Scry.WebCmd	Scry.webAnswerJson",
     "Scry.WebCmd	Scry.webApplyAnswer",
@@ -6808,8 +6795,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfPrintTrace",
     "Scry.WorkflowCmd	Scry.wfPrintTraceOpt",
     "Scry.WorkflowCmd	Scry.wfProbeOfJson",
-    "Scry.WorkflowCmd	Scry.wfReadEvidence"] ++
-  #["Scry.WorkflowCmd	Scry.wfReadJsonOpt",
+    "Scry.WorkflowCmd	Scry.wfReadEvidence",
+    "Scry.WorkflowCmd	Scry.wfReadJsonOpt",
     "Scry.WorkflowCmd	Scry.wfReadProbeOpt",
     "Scry.WorkflowCmd	Scry.wfReadTextOpt",
     "Scry.WorkflowCmd	Scry.wfRecordLine",
@@ -6821,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfRequireRecord",
     "Scry.WorkflowCmd	Scry.wfRootBundle",
     "Scry.WorkflowCmd	Scry.wfRunVerifyRepro",
-    "Scry.WorkflowCmd	Scry.wfSaveAll",
-    "Scry.WorkflowCmd	Scry.wfSaveRecord",
+    "Scry.WorkflowCmd	Scry.wfSaveAll"] ++
+  #["Scry.WorkflowCmd	Scry.wfSaveRecord",
     "Scry.WorkflowCmd	Scry.wfSaveStore",
     "Scry.WorkflowCmd	Scry.wfSay",
     "Scry.WorkflowCmd	Scry.wfSayLines",
@@ -7208,8 +7195,8 @@ def keys : Array String :=
     "Temporal	TL.next",
     "Temporal	TL.nexts",
     "Temporal	TL.not",
-    "Temporal	TL.now"] ++
-  #["Temporal	TL.nowB",
+    "Temporal	TL.now",
+    "Temporal	TL.nowB",
     "Temporal	TL.or",
     "Temporal	TL.past",
     "Temporal	TL.rank",
@@ -7221,8 +7208,8 @@ def keys : Array String :=
     "Temporal	TL.valid",
     "Temporal	TL.within",
     "Temporal	TL.within_eventually",
-    "Text	BEq",
-    "Text	Char.eq",
+    "Text	BEq"] ++
+  #["Text	Char.eq",
     "Text	Char.isDigit",
     "Text	Char.isSpace",
     "Text	Chars.contains",

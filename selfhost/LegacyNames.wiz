@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "ae8f30456d796f3b5c347556a84befdd4936579200e230e4808cfd491ecd984c"
+def legacySourceDigest : String := "b33e31445ee4e95d482e880b3abb2324c870aa95e7d63cf87fa0df21a32d483f"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5188,19 +5188,6 @@ def legacyNameKeys : List String := [
   "Scry.ProverExamples#Scry.proverUnsafeVerdict",
   "Scry.ProverExamples#Scry.proverVacuous",
   "Scry.ProverExamples#Scry.proverVacuousVerdict",
-  "Scry.Query#Scry.explainNode",
-  "Scry.Query#Scry.queryEdge",
-  "Scry.Query#Scry.queryKind",
-  "Scry.Query#Scry.relationHits",
-  "Scry.Query#Scry.relationHitsOne",
-  "Scry.Query#Scry.renderNodeLine",
-  "Scry.Query#Scry.renderQueryEdge",
-  "Scry.Query#Scry.renderQueryEdgeSrc",
-  "Scry.Query#Scry.renderQueryKind",
-  "Scry.Query#Scry.renderQueryRel",
-  "Scry.Query#Scry.renderSpan",
-  "Scry.Query#Scry.renderTuple",
-  "Scry.Query#Scry.tupleHas",
   "Scry.Quire#QAllRecords",
   "Scry.Quire#QAllSlots",
   "Scry.Quire#QAllSlotsGo",

@@ -140,15 +140,15 @@ def Scry.queryCmd (file : String) (args : List String) : EIO Nat := do
   f ← Scry.loadFacts file;
   match args with
   | .cons "--kind" (.cons kind .nil) => do
-    Scry.say (Scry.renderQueryKind f kind);
+    Scry.say (Scry.Query.renderQueryKind f kind);
     EIO.pure 0
   | .cons "--edge" (.cons label .nil) => do
-    Scry.say (Scry.renderQueryEdge f label);
+    Scry.say (Scry.Query.renderQueryEdge f label);
     EIO.pure 0
   | .cons "--edge-src" (.cons label .nil) => do
-    Scry.say (Scry.renderQueryEdgeSrc f label);
+    Scry.say (Scry.Query.renderQueryEdgeSrc f label);
     EIO.pure 0
-  | .cons "--rel" (.cons name .nil) => match Scry.renderQueryRel f name with
+  | .cons "--rel" (.cons name .nil) => match Scry.Query.renderQueryRel f name with
     | .ok s => do
       Scry.say s;
       EIO.pure 0
@@ -161,7 +161,7 @@ def Scry.explainCmd (file : String) (node : String) : EIO Nat := do
   f ← Scry.loadFacts file;
   match String.parseNat node with
   | .none => EIO.fail ("\"" ++ node ++ "\" is not a node id")
-  | .some n => match Scry.explainNode f (Scry.nodeId n) with
+  | .some n => match Scry.Query.explainNode f (Scry.nodeId n) with
     | .ok s => do
       Scry.say s;
       EIO.pure 0
