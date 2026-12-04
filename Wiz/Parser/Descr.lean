@@ -287,15 +287,10 @@ def addLeading (t : ParserTables) (c : Name) (lp : LeadingParser) : ParserTables
   let idx := cat.leading.size
   let cat := { cat with leading := cat.leading.push lp }
   let cat := match lp.p.firstTokens with
-    | .tokens ts =>
+    | .tokens ts | .optTokens ts =>
       ts.foldl (fun (cat : Category) tok =>
         let cur := cat.leadingTable.getD tok #[]
         { cat with leadingTable := cat.leadingTable.insert tok (cur.push idx) }) cat
-    | .optTokens ts =>
-      let cat := ts.foldl (fun (cat : Category) tok =>
-        let cur := cat.leadingTable.getD tok #[]
-        { cat with leadingTable := cat.leadingTable.insert tok (cur.push idx) }) cat
-      { cat with leadingFallback := cat.leadingFallback.push idx }
     | _ => { cat with leadingFallback := cat.leadingFallback.push idx }
   { (t.addTokens lp.p.tokens).addKeywords c lp.p with
     cats := t.cats.insert c cat
@@ -307,15 +302,10 @@ def addTrailing (t : ParserTables) (c : Name) (tp : TrailingParser) : ParserTabl
   let idx := cat.trailing.size
   let cat := { cat with trailing := cat.trailing.push tp }
   let cat := match tp.p.firstTokens with
-    | .tokens ts =>
+    | .tokens ts | .optTokens ts =>
       ts.foldl (fun (cat : Category) tok =>
         let cur := cat.trailingTable.getD tok #[]
         { cat with trailingTable := cat.trailingTable.insert tok (cur.push idx) }) cat
-    | .optTokens ts =>
-      let cat := ts.foldl (fun (cat : Category) tok =>
-        let cur := cat.trailingTable.getD tok #[]
-        { cat with trailingTable := cat.trailingTable.insert tok (cur.push idx) }) cat
-      { cat with trailingFallback := cat.trailingFallback.push idx }
     | _ => { cat with trailingFallback := cat.trailingFallback.push idx }
   { (t.addTokens tp.p.tokens).addKeywords c tp.p with
     cats := t.cats.insert c cat
