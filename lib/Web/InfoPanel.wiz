@@ -94,5 +94,5 @@ def Web.InfoPanel.hoverLines {M : Type} (lines : List Hover.Line) : Loom.VNode M
   Loom.seq (List.map (fun l => match l.rule with
     | .true => Loom.el "hr" [] []
     | .false => match l.code with
-      | .true => Loom.el "pre" [Loom.class "sig"] [Highlight.node l.text l.tokens]
+      | .true => Loom.el "pre" [Loom.class "sig"] [Web.Highlight.node l.text l.tokens]
       | .false => Loom.el "p" [] [Loom.text l.text]) lines)

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "8e7cd194dfce25cd5f7de91bdc0ceefff60e5656e6b9d8937feef73efba5782c"
+def sourceDigest : String := "195d42874fbd0f1632b594cc06c0260b23abcb227c6a2f84f5dc44ea113fe99a"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8511,24 +8511,6 @@ def keys : Array String :=
     "Web.Goals	Goals.treeSection",
     "Web.Goals	Goals.update",
     "Web.Goals	Goals.view",
-    "Web.Highlight	Highlight.Class",
-    "Web.Highlight	Highlight.Mark",
-    "Web.Highlight	Highlight.Token",
-    "Web.Highlight	Highlight.Token.mark",
-    "Web.Highlight	Highlight.checked",
-    "Web.Highlight	Highlight.checkedTokens",
-    "Web.Highlight	Highlight.className",
-    "Web.Highlight	Highlight.markOk",
-    "Web.Highlight	Highlight.marksOf",
-    "Web.Highlight	Highlight.node",
-    "Web.Highlight	Highlight.nodeWith",
-    "Web.Highlight	Highlight.nodeWithNode",
-    "Web.Highlight	Highlight.nodeWithNodeGo",
-    "Web.Highlight	Highlight.orderedGo",
-    "Web.Highlight	Highlight.styleClass",
-    "Web.Highlight	Highlight.table",
-    "Web.Highlight	Highlight.text",
-    "Web.Highlight	Highlight.tokenAt",
     "Web.Hover	Hover.Line",
     "Web.Hover	Hover.LineState",
     "Web.Hover	Hover.Target",
@@ -8808,8 +8790,8 @@ def keys : Array String :=
     "Web.Playground	PlaygroundValue.whole",
     "Web.Playground	app",
     "Web.Playground	countOf",
-    "Web.Playground	isErr"] ++
-  #["Web.Playground	isValue",
+    "Web.Playground	isErr",
+    "Web.Playground	isValue",
     "Web.Playground	linesOf",
     "Web.Playground	nonEmpty",
     "Web.Playground	pageApp",
@@ -8826,8 +8808,8 @@ def keys : Array String :=
     "Web.Search	Search.hits",
     "Web.Search	Search.indexOf",
     "Web.Search	Search.indexOfChars",
-    "Web.Search	Search.initial",
-    "Web.Search	Search.insert",
+    "Web.Search	Search.initial"] ++
+  #["Web.Search	Search.insert",
     "Web.Search	Search.lastPart",
     "Web.Search	Search.lower",
     "Web.Search	Search.lowerChar",
@@ -9208,8 +9190,8 @@ def keys : Array String :=
     "WordArray	List.getD_snoc",
     "WordArray	List.length_append",
     "WordArray	List.length_setAt",
-    "WordArray	List.setAt"] ++
-  #["WordArray	U32Array",
+    "WordArray	List.setAt",
+    "WordArray	U32Array",
     "WordArray	U32Array.append",
     "WordArray	U32Array.appendNative",
     "WordArray	U32Array.empty",
@@ -9226,8 +9208,8 @@ def keys : Array String :=
     "WordArray	U32Array.ofList_toList",
     "WordArray	U32Array.pop",
     "WordArray	U32Array.popNative",
-    "WordArray	U32Array.push",
-    "WordArray	U32Array.pushN",
+    "WordArray	U32Array.push"] ++
+  #["WordArray	U32Array.pushN",
     "WordArray	U32Array.pushNative",
     "WordArray	U32Array.replicate",
     "WordArray	U32Array.set",

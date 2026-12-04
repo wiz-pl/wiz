@@ -26,14 +26,14 @@ structure Hover.Line where
   code : Bool
   rule : Bool
   ellipsis : Bool
-  tokens : List Highlight.Token
+  tokens : List Web.Highlight.Token
 
 /-- A plain line. -/
 def Hover.textLine (s : String) : Hover.Line := Hover.Line.mk s .false .false .false []
 /-- A code line. -/
 def Hover.codeLine (s : String) : Hover.Line := Hover.Line.mk s .true .false .false []
 /-- A code line with highlight spans. -/
-def Hover.codeLineTokens (s : String) (ts : List Highlight.Token) : Hover.Line :=
+def Hover.codeLineTokens (s : String) (ts : List Web.Highlight.Token) : Hover.Line :=
   Hover.Line.mk s .true .false .false ts
 /-- A horizontal rule. -/
 def Hover.rule : Hover.Line := Hover.Line.mk "" .false .true .false []
@@ -365,7 +365,7 @@ def Hover.cardLines {M : Type} (lines : List Hover.Line) (label : String) : Loom
       | .false => Loom.el "div" [Loom.class (String.append "hover-line"
           (String.append (match l.code with | .true => " code" | .false => "")
             (match l.ellipsis with | .true => " more" | .false => "")))]
-        [Highlight.node l.text l.tokens]) lines;
+        [Web.Highlight.node l.text l.tokens]) lines;
     Loom.el "div" [Loom.id "wiz-hover", Loom.class "wiz-hover", Loom.attr "role" "tooltip"]
       (List.append head body)
 

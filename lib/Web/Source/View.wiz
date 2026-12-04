@@ -132,7 +132,7 @@ def Source.View.sortSpans : List Source.Span → List Source.Span
   | .cons x rest => Source.View.insertSpan x (Source.View.sortSpans rest)
 
 /-- Merge overlapping spans (not merely adjacent ones), so the result is ascending and
-disjoint: `Highlight.nodeWithNode` renders a checked list and plain text otherwise.
+disjoint: `Web.Highlight.nodeWithNode` renders a checked list and plain text otherwise.
 Two findings on one line, or a definition inside a finding, would fail that check
 unsorted. -/
 def Source.View.mergeSpansGo (prev : Option Source.Span) :
@@ -154,7 +154,7 @@ def Source.View.mergeSpans (ms : List Source.Span) : List Source.Span :=
 a definition range in this file, that range too. The attributes carry the semantic id
 and the span, so a click can ask for the facts at that node without a second lookup. -/
 def Source.View.lineMarks (s : Source.Page) (f : Source.File) (start stop : Nat) :
-    List Highlight.Mark :=
+    List Web.Highlight.Mark :=
   let own := Source.View.clipSpans start stop
     (List.map (fun x => x.span) (Source.Page.findingsOf s f.id));
   let focus := match s.focus with
@@ -164,11 +164,11 @@ def Source.View.lineMarks (s : Source.Page) (f : Source.File) (start stop : Nat)
         | .false => []
       | .none => []
     | .none => [];
-  List.map (fun (m : Source.Span) => Highlight.Mark.mk m.start m.stop)
+  List.map (fun (m : Source.Span) => Web.Highlight.Mark.mk m.start m.stop)
     (Source.View.mergeSpans (List.append own focus))
 
 /-- The finding a mark belongs to (the first finding whose span contains it). -/
-def Source.View.markFinding (s : Source.Page) (f : Source.File) (m : Highlight.Mark) :
+def Source.View.markFinding (s : Source.Page) (f : Source.File) (m : Web.Highlight.Mark) :
     Option Source.Finding :=
   List.find (fun x => Source.Span.contains x.span m.start)
     (Source.Page.findingsOf s f.id)
@@ -181,9 +181,9 @@ def Source.View.lineRow (s : Source.Page) (f : Source.File) (i : EditorModel.Pos
   let marks := Source.View.lineMarks s f start stop;
   -- `Highlight` works on the line's own UTF-16 offsets; the marks are file offsets, so
   -- they are shifted once here and shifted back when the payload asks for the node.
-  let relative := List.map (fun (m : Highlight.Mark) =>
-    Highlight.Mark.mk (m.start - start) (m.stop - start)) marks;
-  let wrap := fun (m : Highlight.Mark) (body : String) =>
+  let relative := List.map (fun (m : Web.Highlight.Mark) =>
+    Web.Highlight.Mark.mk (m.start - start) (m.stop - start)) marks;
+  let wrap := fun (m : Web.Highlight.Mark) (body : String) =>
     let abs := Source.Span.mk (m.start + start) (m.stop + start);
     let finding := match Source.View.markFinding s f abs with
       | .some x => x
@@ -202,11 +202,11 @@ def Source.View.lineRow (s : Source.Page) (f : Source.File) (i : EditorModel.Pos
       (Loom.on "click" (Source.Msg.infoSpan payload)
         (Loom.el "span" [Loom.class cls, Loom.attr "data-finding" finding.id,
             Loom.attr "data-span" (Source.Span.show i abs)]
-          [Highlight.text body]));
+          [Web.Highlight.text body]));
   Loom.keyed (Nat.repr line) (Loom.el "div" [Loom.class "src-line",
       Loom.attr "data-line" (Nat.repr line), Loom.attr "data-start" (Nat.repr start)]
     [ Loom.el "span" [Loom.class "ln"] [Loom.text (Nat.repr (line + 1))]
-    , Loom.el "code" [Loom.class "line"] [Highlight.nodeWithNode text wrap relative]
+    , Loom.el "code" [Loom.class "line"] [Web.Highlight.nodeWithNode text wrap relative]
     ])
 
 /-- The source pane's lines, from the file's line table. -/

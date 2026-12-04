@@ -220,7 +220,7 @@ the tag classes stay the infoview protocol's (`tt k-KIND`), not the docs' `hl-*`
 partial def InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
     (n : InfoTree.Node) : Loom.VNode M × Nat :=
   match n with
-  | .text s => (Highlight.text s, next)
+  | .text s => (Web.Highlight.text s, next)
   | .append kids => InfoTree.appendAll sel next mkMsg kids []
   | .tag info body =>
     let idx := next;
@@ -311,35 +311,35 @@ def InfoTree.treeSection {M : Type} (mkMsg : Nat → M) (j : Json) (head : Loom.
 
 -- ## `wiz.highlight/1` (span blocks)
 
-/-- The fixed class name as a `Highlight.Class`, or `none` for a name outside the eight.
+/-- The fixed class name as a `Web.Highlight.Class`, or `none` for a name outside the eight.
 `Web.Highlight`'s table is the only authority. -/
 partial def InfoTree.classOfNameGo (name : String) :
-    List (Highlight.Class × String) → Option Highlight.Class
+    List (Web.Highlight.Class × String) → Option Web.Highlight.Class
   | .nil => .none
   | .cons p rest => match String.eq p.2 name with
     | .true => .some p.1
     | .false => InfoTree.classOfNameGo name rest
 
-def InfoTree.classOfName (name : String) : Option Highlight.Class :=
-  InfoTree.classOfNameGo name Highlight.table
+def InfoTree.classOfName (name : String) : Option Web.Highlight.Class :=
+  InfoTree.classOfNameGo name Web.Highlight.table
 
 /-- One highlighted block: its position in the Markdown, the language the fence named,
 and the checked (already validated) tokens. -/
 structure InfoTree.HighlightBlock where
   index : Nat
   language : String
-  tokens : List Highlight.Token
+  tokens : List Web.Highlight.Token
 
 /-- Read one `[start, end, class]` span; `none` if it is malformed or the class is not
 one of the eight. -/
-def InfoTree.tokenOf (v : Json) : Option Highlight.Token :=
+def InfoTree.tokenOf (v : Json) : Option Web.Highlight.Token :=
   match v with
   | .arr xs => match Jsons.toList xs with
     | .cons a (.cons b (.cons c .nil)) =>
       match Json.asNat a, Json.asNat b, Json.asString c with
       | .some start, .some stop, .some cls =>
         match InfoTree.classOfName cls with
-        | .some k => .some (Highlight.Token.mk start stop k)
+        | .some k => .some (Web.Highlight.Token.mk start stop k)
         | .none => .none
       | _, _, _ => .none
     | _ => .none
@@ -347,7 +347,7 @@ def InfoTree.tokenOf (v : Json) : Option Highlight.Token :=
 
 /-- The tokens of a spans array, or `none` if any span is malformed (the whole block is
 then plain: the refusal rule, `docs-highlighting.md` §5.3). -/
-def InfoTree.tokensOf (xs : List Json) : Option (List Highlight.Token) :=
+def InfoTree.tokensOf (xs : List Json) : Option (List Web.Highlight.Token) :=
   match xs with
   | .nil => .some []
   | .cons x rest => match InfoTree.tokenOf x, InfoTree.tokensOf rest with
@@ -366,7 +366,7 @@ def InfoTree.blockOf (j : Json) : Option InfoTree.HighlightBlock :=
     let n := List.foldl (fun m t => match Nat.le m t.stop with
       | .true => t.stop
       | .false => m) 0 ts;
-    match Highlight.checkedTokens n ts with
+    match Web.Highlight.checkedTokens n ts with
     | .false => .none
     | .true => .some (InfoTree.HighlightBlock.mk (Json.getNat j "index")
         (Json.getStr j "language") ts)
@@ -398,8 +398,8 @@ def InfoTree.highlightBlocks (j : Json) : List InfoTree.HighlightBlock :=
 
 /-- The tokens of a line: clip every block span to `[start, stop)` and rebase it to the
 line's own offsets. `start`/`stop` are UTF-16 offsets in the block's source. -/
-partial def InfoTree.clipTokens (start stop : Nat) (ts : List Highlight.Token) :
-    List Highlight.Token :=
+partial def InfoTree.clipTokens (start stop : Nat) (ts : List Web.Highlight.Token) :
+    List Web.Highlight.Token :=
   match ts with
   | .nil => []
   | .cons t rest =>
@@ -411,7 +411,7 @@ partial def InfoTree.clipTokens (start stop : Nat) (ts : List Highlight.Token) :
       | .true => t.stop
       | .false => stop;
     match Nat.lt a b with
-    | .true => List.append [Highlight.Token.mk (a - start) (b - start) t.cls] keep
+    | .true => List.append [Web.Highlight.Token.mk (a - start) (b - start) t.cls] keep
     | .false => keep
 
 /-- The block with `index`, if there is one. -/
@@ -424,7 +424,7 @@ def InfoTree.blockAt (index : Nat) : List InfoTree.HighlightBlock → Option Inf
 /-- A line of a block: its tokens clipped to `[start, start + len)`. A block that is not
 in the list (or was refused) is plain. -/
 def InfoTree.tokensForLine (blocks : List InfoTree.HighlightBlock) (index start len : Nat) :
-    List Highlight.Token :=
+    List Web.Highlight.Token :=
   match InfoTree.blockAt index blocks with
   | .none => []
   | .some b => InfoTree.clipTokens start (start + len) b.tokens
