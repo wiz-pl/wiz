@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "06b02672c20547709ab016d67bbe1e15b6112b6a2425aa5f616c922184051726"
+      "sha256": "50e2b633693769167401fe49115a12ae382df86a9523d970656b7392bf6f57bb"
     },
     "packages": {
       "files": 995,

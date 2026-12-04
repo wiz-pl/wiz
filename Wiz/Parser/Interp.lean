@@ -295,7 +295,12 @@ partial def categoryLoop (c : Name) (rbp : Nat) : P Syntax := do
   --<sol
   let errBefore := (← state).err
   let tk ← peekToken
-  let idxs := tableIndices cat.leadingTable cat.leadingFallback tk
+  -- the command grammar has layout/equation continuations the first-token table
+  -- does not model (a `def` body's `|` arms, `attribute`'s bracketed name,
+  -- `#eval` after a local attribute): keep the command category on the full loop
+  let idxs :=
+    if c == "command" then Array.range cat.leading.size
+    else tableIndices cat.leadingTable cat.leadingFallback tk
   let mut leading := #[]
   for i in idxs do
     let lp := cat.leading[i]!

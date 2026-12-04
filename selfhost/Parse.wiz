@@ -558,7 +558,9 @@ def categoryLoop (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
   match findCat (Ctx.cats c) name with
   | .none => failAt (nextPos c s) ("declared syntax category " +++ name) s
   | .some (.mk _ leading trailing) =>
-    let sel := leadSel (Ctx.tables c) name (peek c (nextPos c s));
+    let sel :=
+      if name == "command" then List.range (List.length leading)
+      else leadSel (Ctx.tables c) name (peek c (nextPos c s));
     match leadAlts leading sel c rbp 0 s .none with
     | .mk .none s1 => failAt (nextPos c s1) name s1
     | .mk (.some cand) s1 => match cand with
