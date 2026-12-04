@@ -641,9 +641,9 @@ def Scry.Cs.unitAt (t : Scry.Cs.UnitTable) (b : Nat) : Option Nat :=
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
 not), exactly as `Scry.Cs.nodeSpan` decides. -/
-def Scry.Cs.tableSpan (t : Scry.Cs.UnitTable) (sp : Scry.Span) : Option Source.Span :=
+def Scry.Cs.tableSpan (t : Scry.Cs.UnitTable) (sp : Scry.Span) : Option Web.Source.Span.Source.Span :=
   match Scry.Cs.unitAt t sp.start, Scry.Cs.unitAt t sp.stop with
-  | .some a, .some b => .some (Source.Span.make a b)
+  | .some a, .some b => .some (Web.Source.Span.Source.Span.make a b)
   | _, _ => .none
 
 /-- One pass over a text's characters: `(first byte, UTF-16 offset, UTF-16 width)` per
@@ -715,7 +715,7 @@ def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
 when its kind holds a value, clipped at 40 units. The old title path rebuilt
 `EditorModel.index text` (the whole file) per node; this reads the file's unit table
 instead, which `factsOf` builds once. -/
-def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Source.Span) (kind : String) : String :=
+def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Web.Source.Span.Source.Span) (kind : String) : String :=
   let valueKind : Bool := List.any (fun k => String.eq kind k)
     ["identifier", "integer_literal", "real_literal", "string_literal",
      "verbatim_string_literal", "character_literal", "operator", "predefined_type"];
@@ -753,7 +753,7 @@ structure Scry.Cs.NodePlace where
   parent : Option Nat
   slot : Nat
   depth : Nat
-  span : Source.Span
+  span : Web.Source.Span.Source.Span
 
 /-- The index of node `i` among its parent's children: a walk of that child list only (the
 sum over all nodes is the edge count, so the file stays linear). -/
@@ -985,8 +985,8 @@ partial def Scry.Cs.placedGo (i : EditorModel.PositionIndex) (findId : String) :
              st.endLine st.endColumn
              "the path point's origin does not land on a character of this file") tail.2.2)
         | .false =>
-          let start := Source.Span.positionOf i span.start;
-          let stop := Source.Span.positionOf i span.stop;
+          let start := Web.Source.Span.Source.Span.positionOf i span.start;
+          let stop := Web.Source.Span.Source.Span.positionOf i span.stop;
           (List.cons (Scry.ReindexedOrigin.mk findId (Nat.add 2 k)
              (st.line, st.column, st.endLine, st.endColumn)
              (Nat.add start.1 1, Nat.add start.2 1, Nat.add stop.1 1, Nat.add stop.2 1))
@@ -995,7 +995,7 @@ partial def Scry.Cs.placedGo (i : EditorModel.PositionIndex) (findId : String) :
            Scry.Cs.RejectedOrigin.nil)
 
 /-- The finding's located path as the reader places it: `pathSteps` (the program points,
-which the page's own list shows), the `reindexed` steps whose origin `Source.Span.ofOrigin`
+which the page's own list shows), the `reindexed` steps whose origin `Web.Source.Span.Source.Span.ofOrigin`
 re-expressed in the reader's UTF-16 index, and the `rejected` steps the file's text
 cannot name. A step's span is the one the reader will use for it, and the last step is
 often the sink's own span, which `Scry.webFlowFactsGo` already drops as a duplicate.

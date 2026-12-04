@@ -57,7 +57,7 @@ structure Source.FactRow where
   kind : String
   node : String
   fileId : String
-  span : Source.Span
+  span : Web.Source.Span.Source.Span
   columns : List (String × String)
 
 /-- One finding, already in UTF-16. `line`/`column` are the 1-based display position of
@@ -69,7 +69,7 @@ structure Source.Finding where
   rule : String
   severity : String
   message : String
-  span : Source.Span
+  span : Web.Source.Span.Source.Span
   line : Nat
   column : Nat
   checked : Bool
@@ -80,7 +80,7 @@ structure Source.Answer where
   request : String
   status : String
   fileId : String
-  span : Option Source.Span
+  span : Option Web.Source.Span.Source.Span
   /-- The span as `L:C-L:C` (1-based) for display; the host fills it, so the view needs
   no line table to show where an answer points. -/
   spanText : String
@@ -123,7 +123,7 @@ structure Source.Page where
   note : String
   request : Option Source.Request
   bundleLoaded : Bool
-  focus : Option Source.Span
+  focus : Option Web.Source.Span.Source.Span
 
 /-- The first paint: nothing loaded yet, the findings panel. -/
 def Source.Page.initial : Source.Page :=
@@ -197,7 +197,7 @@ inductive Source.Msg where
   | panel (name : String)
 
 /-- The request payload for a span in a file. -/
-def Source.spanPayload (fileId : String) (span : Source.Span) : String :=
+def Source.spanPayload (fileId : String) (span : Web.Source.Span.Source.Span) : String :=
   String.append fileId (String.append "@"
     (String.append (Nat.repr span.start) (String.append "-" (Nat.repr span.stop))))
 
@@ -205,15 +205,15 @@ def Source.spanPayload (fileId : String) (span : Source.Span) : String :=
 position). `none` when the offset is not a number. -/
 def Source.spanAtPayload (fileId offset : String) : Option String :=
   match String.parseNat offset with
-  | .some n => .some (Source.spanPayload fileId (Source.Span.make n (n + 1)))
+  | .some n => .some (Source.spanPayload fileId (Web.Source.Span.Source.Span.make n (n + 1)))
   | .none => .none
 
 /-- A request payload back into a file id and a span. -/
-def Source.parsePayload (payload : String) : Option (String × Source.Span) :=
+def Source.parsePayload (payload : String) : Option (String × Web.Source.Span.Source.Span) :=
   match String.splitOn payload "@" with
   | .cons file (.cons range _) => match String.splitOn range "-" with
     | .cons a (.cons b _) => match String.parseNat a, String.parseNat b with
-      | .some start, .some stop => .some (file, Source.Span.make start stop)
+      | .some start, .some stop => .some (file, Web.Source.Span.Source.Span.make start stop)
       | _, _ => .none
     | _ => .none
   | _ => .none
@@ -261,7 +261,7 @@ def Source.Page.lspHover (s : Source.Page) (payload raw : String) : Source.Page 
   | .none => { s with note := "bad hover payload" }
   | .some p =>
     let spanText := match Source.Page.file s p.1 with
-      | .some f => Source.Span.show (EditorModel.index f.text) p.2
+      | .some f => Web.Source.Span.Source.Span.show (EditorModel.index f.text) p.2
       | .none => "";
     let status := match String.trim raw with
       | "null" => "none"
@@ -272,10 +272,10 @@ def Source.Page.lspHover (s : Source.Page) (payload raw : String) : Source.Page 
 
 /-- The first located target of a definition answer: a row that names a file the
 reader has and a non-empty span. -/
-def Source.firstLocatedRow : List Source.FactRow → Option (String × Source.Span)
+def Source.firstLocatedRow : List Source.FactRow → Option (String × Web.Source.Span.Source.Span)
   | .nil => .none
   | .cons r rest =>
-    match Bool.and (Bool.not (String.isEmpty r.fileId)) (Bool.not (Source.Span.isEmpty r.span)) with
+    match Bool.and (Bool.not (String.isEmpty r.fileId)) (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span)) with
     | .true => .some (r.fileId, r.span)
     | .false => Source.firstLocatedRow rest
 
@@ -329,10 +329,10 @@ def Source.Page.answer (s : Source.Page) (a : Source.Answer) : Source.Page :=
     | .false => { s with hover := .some a, request := .none }
 
 /-- The route for a file and span: `#/src/<fileId>@L:C-L:C` (1-based, from the span). -/
-def Source.Page.spanRoute (s : Source.Page) (file : Source.File) (span : Source.Span) : String :=
+def Source.Page.spanRoute (s : Source.Page) (file : Source.File) (span : Web.Source.Span.Source.Span) : String :=
   let i := EditorModel.index file.text;
   String.append "#/src/" (String.append file.id
-    (String.append "@" (Source.Span.show i span)))
+    (String.append "@" (Web.Source.Span.Source.Span.show i span)))
 
 /-- Handle a hash route. `#/f/<id>` selects a finding; `#/src/<fileId>@L:C[-L:C]` opens
 the file and asks for the hover card there; `#/def/<fileId>@L:C[-L:C]` opens the file and
@@ -350,7 +350,7 @@ def Source.Page.route (s : Source.Page) (hash : String) : Source.Page :=
     match String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
-      | .some f => match Source.Span.parse (EditorModel.index f.text) frag with
+      | .some f => match Web.Source.Span.Source.Span.parse (EditorModel.index f.text) frag with
         | .none => { s with openFile := .some f.id,
             note := String.append "bad span " frag }
         | .some span => { s with openFile := .some f.id, selected := .none,
@@ -360,7 +360,7 @@ def Source.Page.route (s : Source.Page) (hash : String) : Source.Page :=
     match String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
-      | .some f => match Source.Span.parse (EditorModel.index f.text) frag with
+      | .some f => match Web.Source.Span.Source.Span.parse (EditorModel.index f.text) frag with
         | .none => { s with openFile := .some f.id,
             note := String.append "bad span " frag }
         | .some span => Source.Page.askHover s (Source.spanPayload f.id span)

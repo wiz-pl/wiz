@@ -35,8 +35,8 @@ def Source.View.location (f : Source.Finding) : String :=
     (String.append (Nat.repr f.line) (String.append ":" (Nat.repr f.column))))
 
 /-- A span as `L:C-L:C` in the file's line table. -/
-def Source.View.spanText (f : Source.File) (span : Source.Span) : String :=
-  Source.Span.show (EditorModel.index f.text) span
+def Source.View.spanText (f : Source.File) (span : Web.Source.Span.Source.Span) : String :=
+  Web.Source.Span.Source.Span.show (EditorModel.index f.text) span
 
 /-- How many findings a file has. -/
 def Source.View.findingCount (s : Source.Page) (fileId : String) : Nat :=
@@ -101,7 +101,7 @@ def Source.View.findingList (s : Source.Page) : Loom.VNode Source.Msg :=
 -- ## Source pane
 
 /-- One finding span clipped to the line `[start, stop)`, when they overlap at all. -/
-def Source.View.clipSpan (start stop : Nat) (x : Source.Span) : Option Source.Span :=
+def Source.View.clipSpan (start stop : Nat) (x : Web.Source.Span.Source.Span) : Option Web.Source.Span.Source.Span :=
   let a := match Nat.le start x.start with
     | .true => x.start
     | .false => start;
@@ -109,25 +109,25 @@ def Source.View.clipSpan (start stop : Nat) (x : Source.Span) : Option Source.Sp
     | .true => stop
     | .false => x.stop;
   match Nat.lt a b with
-  | .true => .some (Source.Span.mk a b)
+  | .true => .some (Web.Source.Span.Source.Span.mk a b)
   | .false => .none
 
 /-- The spans of `xs` clipped to the line, dropping the ones that miss it. -/
-def Source.View.clipSpans (start stop : Nat) : List Source.Span → List Source.Span
+def Source.View.clipSpans (start stop : Nat) : List Web.Source.Span.Source.Span → List Web.Source.Span.Source.Span
   | .nil => []
   | .cons x rest => match Source.View.clipSpan start stop x with
     | .some s => List.cons s (Source.View.clipSpans start stop rest)
     | .none => Source.View.clipSpans start stop rest
 
 /-- Insert a span into a start-ascending list (stable for equal starts). -/
-def Source.View.insertSpan (x : Source.Span) : List Source.Span → List Source.Span
+def Source.View.insertSpan (x : Web.Source.Span.Source.Span) : List Web.Source.Span.Source.Span → List Web.Source.Span.Source.Span
   | .nil => [x]
   | .cons y rest => match Nat.le x.start y.start with
     | .true => List.cons x (List.cons y rest)
     | .false => List.cons y (Source.View.insertSpan x rest)
 
 /-- Ascending by start. A line has few marks, so insertion sort is the whole story. -/
-def Source.View.sortSpans : List Source.Span → List Source.Span
+def Source.View.sortSpans : List Web.Source.Span.Source.Span → List Web.Source.Span.Source.Span
   | .nil => []
   | .cons x rest => Source.View.insertSpan x (Source.View.sortSpans rest)
 
@@ -135,19 +135,19 @@ def Source.View.sortSpans : List Source.Span → List Source.Span
 disjoint: `Web.Highlight.nodeWithNode` renders a checked list and plain text otherwise.
 Two findings on one line, or a definition inside a finding, would fail that check
 unsorted. -/
-def Source.View.mergeSpansGo (prev : Option Source.Span) :
-    List Source.Span → List Source.Span
+def Source.View.mergeSpansGo (prev : Option Web.Source.Span.Source.Span) :
+    List Web.Source.Span.Source.Span → List Web.Source.Span.Source.Span
   | .nil => match prev with
     | .some p => [p]
     | .none => []
   | .cons x rest => match prev with
     | .none => Source.View.mergeSpansGo (.some x) rest
     | .some p => match Nat.lt x.start p.stop with
-      | .true => Source.View.mergeSpansGo (.some (Source.Span.merge p x)) rest
+      | .true => Source.View.mergeSpansGo (.some (Web.Source.Span.Source.Span.merge p x)) rest
       | .false => List.cons p (Source.View.mergeSpansGo (.some x) rest)
 
 /-- The sorted, disjoint spans of `ms` (the input may be in any order). -/
-def Source.View.mergeSpans (ms : List Source.Span) : List Source.Span :=
+def Source.View.mergeSpans (ms : List Web.Source.Span.Source.Span) : List Web.Source.Span.Source.Span :=
   Source.View.mergeSpansGo .none (Source.View.sortSpans ms)
 
 /-- The marks on a line: the finding spans that overlap it and, when the reader focused
@@ -164,13 +164,13 @@ def Source.View.lineMarks (s : Source.Page) (f : Source.File) (start stop : Nat)
         | .false => []
       | .none => []
     | .none => [];
-  List.map (fun (m : Source.Span) => Web.Highlight.Mark.mk m.start m.stop)
+  List.map (fun (m : Web.Source.Span.Source.Span) => Web.Highlight.Mark.mk m.start m.stop)
     (Source.View.mergeSpans (List.append own focus))
 
 /-- The finding a mark belongs to (the first finding whose span contains it). -/
 def Source.View.markFinding (s : Source.Page) (f : Source.File) (m : Web.Highlight.Mark) :
     Option Source.Finding :=
-  List.find (fun x => Source.Span.contains x.span m.start)
+  List.find (fun x => Web.Source.Span.Source.Span.contains x.span m.start)
     (Source.Page.findingsOf s f.id)
 
 /-- One source line: its number and its text, with finding spans wrapped in a span that
@@ -184,12 +184,12 @@ def Source.View.lineRow (s : Source.Page) (f : Source.File) (i : EditorModel.Pos
   let relative := List.map (fun (m : Web.Highlight.Mark) =>
     Web.Highlight.Mark.mk (m.start - start) (m.stop - start)) marks;
   let wrap := fun (m : Web.Highlight.Mark) (body : String) =>
-    let abs := Source.Span.mk (m.start + start) (m.stop + start);
+    let abs := Web.Source.Span.Source.Span.mk (m.start + start) (m.stop + start);
     let finding := match Source.View.markFinding s f abs with
       | .some x => x
       | .none => Source.Finding.mk "" f.id f.path "" "" "" abs 0 0 .false "";
     let focused : Bool := match s.focus with
-      | .some z => Source.Span.overlaps z abs
+      | .some z => Web.Source.Span.Source.Span.overlaps z abs
       | .none => .false;
     let payload := Source.spanPayload f.id abs;
     let base := match String.isEmpty finding.id with
@@ -201,7 +201,7 @@ def Source.View.lineRow (s : Source.Page) (f : Source.File) (i : EditorModel.Pos
     Loom.on "mouseover" (Source.Msg.hoverSpan payload)
       (Loom.on "click" (Source.Msg.infoSpan payload)
         (Loom.el "span" [Loom.class cls, Loom.attr "data-finding" finding.id,
-            Loom.attr "data-span" (Source.Span.show i abs)]
+            Loom.attr "data-span" (Web.Source.Span.Source.Span.show i abs)]
           [Web.Highlight.text body]));
   Loom.keyed (Nat.repr line) (Loom.el "div" [Loom.class "src-line",
       Loom.attr "data-line" (Nat.repr line), Loom.attr "data-start" (Nat.repr start)]
@@ -280,7 +280,7 @@ def Source.View.factRow (s : Source.Page) (r : Source.FactRow) : Loom.VNode Sour
         ]) r.columns;
   let located := match f with
     | .some _ => Bool.and (String.eq r.kind "definition")
-        (Bool.not (Source.Span.isEmpty r.span))
+        (Bool.not (Web.Source.Span.Source.Span.isEmpty r.span))
     | .none => Bool.false;
   let attrs := List.append
     [ Loom.class "fact-row", Loom.attr "data-kind" r.kind

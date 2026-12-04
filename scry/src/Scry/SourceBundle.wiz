@@ -103,12 +103,12 @@ def Scry.webColumnsJson (cs : List (String × String)) : Json :=
   Json.mkArr (List.map (fun p => Json.mkArr [Json.mkStr p.1, Json.mkStr p.2]) cs)
 
 /-- A span as `{"start","stop"}`. -/
-def Scry.webSpanJson (s : Source.Span) : Json :=
+def Scry.webSpanJson (s : Web.Source.Span.Source.Span) : Json :=
   Json.mkObj [("start", Json.ofNat s.start), ("stop", Json.ofNat s.stop)]
 
 /-- The 1-based `LINE:COL` of an offset. -/
 def Scry.webLineColumn (i : EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
-  let p := Source.Span.positionOf i n;
+  let p := Web.Source.Span.Source.Span.positionOf i n;
   (p.1 + 1, p.2 + 1)
 
 -- ## The models
@@ -116,10 +116,10 @@ def Scry.webLineColumn (i : EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
 /-- A report origin (1-based code points) as a UTF-16 span; `line = 0` is unlocated and
 stays an empty span at the start (never a mark on the first character). -/
 def Scry.webSpanOfOrigin (i : EditorModel.PositionIndex)
-    (line column endLine endColumn : Nat) : Source.Span :=
+    (line column endLine endColumn : Nat) : Web.Source.Span.Source.Span :=
   match Nat.beq line 0 with
-  | .true => Source.Span.at 0
-  | .false => Source.Span.ofOrigin i line column endLine endColumn
+  | .true => Web.Source.Span.Source.Span.at 0
+  | .false => Web.Source.Span.Source.Span.ofOrigin i line column endLine endColumn
 
 /-- Whether a path step belongs to the file whose facts are being written. A step's
 `line`/`column` were measured in **its own** file, so a step from another file (`a.c` ->
@@ -224,7 +224,7 @@ partial def Scry.bundleFindingsGo (rf : Scry.ReportFile) (i : EditorModel.Positi
     (List.cons finding tail.1, List.append facts.1 tail.2.1, tail.2.2)
 
 /-- A `RejectedOrigin` (a report step whose origin is outside its file) as a reader
-finding: the same span rule (`Source.Span.ofOrigin` clamps it into the file), the
+finding: the same span rule (`Web.Source.Span.Source.Span.ofOrigin` clamps it into the file), the
 severity `error`, and a message saying the step was dropped. It is a *bundle* warning,
 not an analysis finding: the analysis ran, but this evidence could not be placed, and a
 bundle that silently shortened a path would overstate what it shows. -/
@@ -331,7 +331,7 @@ def Scry.webFindingJson (i : EditorModel.PositionIndex) (f : Source.Finding) : J
     , ("severity", Json.mkStr f.severity)
     , ("message", Json.mkStr f.message)
     , ("span", Scry.webSpanJson f.span)
-    , ("spanText", Json.mkStr (Source.Span.show i f.span))
+    , ("spanText", Json.mkStr (Web.Source.Span.Source.Span.show i f.span))
     , ("line", Json.ofNat (match Nat.beq f.line 0 with | .true => lc.1 | .false => f.line))
     , ("column", Json.ofNat (match Nat.beq f.column 0 with | .true => lc.2 | .false => f.column))
     , ("checked", Json.mkBool f.checked)
@@ -346,7 +346,7 @@ def Scry.webFactJson (i : EditorModel.PositionIndex) (r : Source.FactRow) : Json
     , ("node", Json.mkStr r.node)
     , ("fileId", Json.mkStr r.fileId)
     , ("span", Scry.webSpanJson r.span)
-    , ("spanText", Json.mkStr (Source.Span.show i r.span))
+    , ("spanText", Json.mkStr (Web.Source.Span.Source.Span.show i r.span))
     , ("line", Json.ofNat lc.1)
     , ("column", Json.ofNat lc.2)
     , ("columns", Scry.webColumnsJson r.columns)

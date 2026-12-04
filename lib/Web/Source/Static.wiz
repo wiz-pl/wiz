@@ -35,10 +35,10 @@ structure Web.Source.Static.Source.Bundle where
 -- ## Small readers
 
 /-- A `{"start", "stop"}` object, or `none`. -/
-def Web.Source.Static.Source.Static.decodeSpan (j : Json) : Option Source.Span :=
+def Web.Source.Static.Source.Static.decodeSpan (j : Json) : Option Web.Source.Span.Source.Span :=
   match Json.get j "start", Json.get j "stop" with
   | .some a, .some b => match Json.asNat a, Json.asNat b with
-    | .some start, .some stop => .some (Source.Span.make start stop)
+    | .some start, .some stop => .some (Web.Source.Span.Source.Span.make start stop)
     | _, _ => .none
   | _, _ => .none
 
@@ -86,7 +86,7 @@ def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Source.Fin
       | .some s => s
       | .none => Json.mkNull) with
       | .some s => s
-      | .none => Source.Span.at 0;
+      | .none => Web.Source.Span.Source.Span.at 0;
     let checked : Bool := match Json.get j "checked" with
       | .some (.bool b) => b
       | _ => .false;

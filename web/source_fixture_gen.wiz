@@ -22,8 +22,8 @@ def file : Source.File :=
     (EditorModel.lineCount (EditorModel.index text))
 
 /-- Line 3, columns 3..12 (1-based code points): `system(p)`. -/
-def sinkSpan : Source.Span :=
-  Source.Span.ofOrigin (EditorModel.index text) 3 3 3 12
+def sinkSpan : Web.Source.Span.Source.Span :=
+  Web.Source.Span.Source.Span.ofOrigin (EditorModel.index text) 3 3 3 12
 
 def finding : Source.Finding :=
   Source.Finding.mk "f_00000000000000a1" file.id file.path "command-injection" "warning"

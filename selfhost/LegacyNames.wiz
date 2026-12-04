@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "611d6949dc725ae5f7ae9317d44e974587cac73d6695845c2f0474b335c82fd2"
+def legacySourceDigest : String := "25175345206238305be1bc1ee24fd7b1e98f3dd7043ec07da9cc53ae61433678"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8870,32 +8870,6 @@ def legacyNameKeys : List String := [
   "Web.Source.Model#Source.parsePayload",
   "Web.Source.Model#Source.spanAtPayload",
   "Web.Source.Model#Source.spanPayload",
-  "Web.Source.Span#Source.Span",
-  "Web.Source.Span#Source.Span.LineTable",
-  "Web.Source.Span#Source.Span.at",
-  "Web.Source.Span#Source.Span.clamp",
-  "Web.Source.Span#Source.Span.contains",
-  "Web.Source.Span#Source.Span.isEmpty",
-  "Web.Source.Span#Source.Span.length",
-  "Web.Source.Span#Source.Span.lineColumnText",
-  "Web.Source.Span#Source.Span.lineEndIn",
-  "Web.Source.Span#Source.Span.lineOf",
-  "Web.Source.Span#Source.Span.lineStart",
-  "Web.Source.Span#Source.Span.lineStartIn",
-  "Web.Source.Span#Source.Span.lineTableGo",
-  "Web.Source.Span#Source.Span.lineTableOf",
-  "Web.Source.Span#Source.Span.make",
-  "Web.Source.Span#Source.Span.merge",
-  "Web.Source.Span#Source.Span.ofLineColumn",
-  "Web.Source.Span#Source.Span.ofOrigin",
-  "Web.Source.Span#Source.Span.ofPosition",
-  "Web.Source.Span#Source.Span.overlaps",
-  "Web.Source.Span#Source.Span.parse",
-  "Web.Source.Span#Source.Span.parseOne",
-  "Web.Source.Span#Source.Span.positionOf",
-  "Web.Source.Span#Source.Span.show",
-  "Web.Source.Span#Source.Span.text",
-  "Web.Source.Span#Source.Span.utf16ColumnGo",
   "Web.Source.View#Source.View.answerFindingRow",
   "Web.Source.View#Source.View.answerTitle",
   "Web.Source.View#Source.View.app",

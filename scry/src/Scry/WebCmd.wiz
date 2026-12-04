@@ -208,7 +208,7 @@ def Scry.webLinesJson (lines : List Hover.Line) : Json :=
     , ("rule", Json.mkBool l.rule), ("ellipsis", Json.mkBool l.ellipsis) ]) lines)
 
 /-- `scry.source.answer/1`, the one schema both transports produce. -/
-def Scry.webAnswerJson (request fileId : String) (span : Option Source.Span)
+def Scry.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
     (spanText title rule severity findingId : String) (lines : List Hover.Line)
     (rows : List Source.FactRow) (findings : List Source.Finding)
     (indexOf : String → Option EditorModel.PositionIndex) : String :=
@@ -256,7 +256,7 @@ def Scry.webHoverAnswer (files : List Source.File) (facts : List Source.FactRow)
     , Hover.textLine f.message
     , Hover.codeLine sinkText
     ];
-  Scry.webAnswerJson "hover" f.fileId (.some f.span) (Source.Span.show i f.span)
+  Scry.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     (Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
 
 /-- The info answer for a finding's sink: the fact rows and the findings at that node. -/
@@ -267,8 +267,8 @@ def Scry.webInfoAnswer (files : List Source.File) (facts : List Source.FactRow)
     | .none => EditorModel.index "";
   let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
   let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
-  let title := String.append "Info at " (Source.Span.show i f.span);
-  Scry.webAnswerJson "info" f.fileId (.some f.span) (Source.Span.show i f.span)
+  let title := String.append "Info at " (Web.Source.Span.Source.Span.show i f.span);
+  Scry.webAnswerJson "info" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     title "" "" "" [] rows at (Scry.webIndexOf files)
 
 -- ## The UI trace

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "611d6949dc725ae5f7ae9317d44e974587cac73d6695845c2f0474b335c82fd2"
+def sourceDigest : String := "25175345206238305be1bc1ee24fd7b1e98f3dd7043ec07da9cc53ae61433678"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8869,32 +8869,6 @@ def keys : Array String :=
     "Web.Source.Model	Source.parsePayload",
     "Web.Source.Model	Source.spanAtPayload",
     "Web.Source.Model	Source.spanPayload",
-    "Web.Source.Span	Source.Span",
-    "Web.Source.Span	Source.Span.LineTable",
-    "Web.Source.Span	Source.Span.at",
-    "Web.Source.Span	Source.Span.clamp",
-    "Web.Source.Span	Source.Span.contains",
-    "Web.Source.Span	Source.Span.isEmpty",
-    "Web.Source.Span	Source.Span.length",
-    "Web.Source.Span	Source.Span.lineColumnText",
-    "Web.Source.Span	Source.Span.lineEndIn",
-    "Web.Source.Span	Source.Span.lineOf",
-    "Web.Source.Span	Source.Span.lineStart",
-    "Web.Source.Span	Source.Span.lineStartIn",
-    "Web.Source.Span	Source.Span.lineTableGo",
-    "Web.Source.Span	Source.Span.lineTableOf",
-    "Web.Source.Span	Source.Span.make",
-    "Web.Source.Span	Source.Span.merge",
-    "Web.Source.Span	Source.Span.ofLineColumn",
-    "Web.Source.Span	Source.Span.ofOrigin",
-    "Web.Source.Span	Source.Span.ofPosition",
-    "Web.Source.Span	Source.Span.overlaps",
-    "Web.Source.Span	Source.Span.parse",
-    "Web.Source.Span	Source.Span.parseOne",
-    "Web.Source.Span	Source.Span.positionOf",
-    "Web.Source.Span	Source.Span.show",
-    "Web.Source.Span	Source.Span.text",
-    "Web.Source.Span	Source.Span.utf16ColumnGo",
     "Web.Source.View	Source.View.answerFindingRow",
     "Web.Source.View	Source.View.answerTitle",
     "Web.Source.View	Source.View.app",
@@ -9208,8 +9182,8 @@ def keys : Array String :=
     "WordArray	U64Array.replicate",
     "WordArray	U64Array.set",
     "WordArray	U64Array.setNative",
-    "WordArray	U64Array.size"] ++
-  #["WordArray	U64Array.sizeNative",
+    "WordArray	U64Array.size",
+    "WordArray	U64Array.sizeNative",
     "WordArray	U64Array.size_append",
     "WordArray	U64Array.size_empty",
     "WordArray	U64Array.size_push",
@@ -9234,8 +9208,8 @@ def keys : Array String :=
     "WordArray	U8Array.ofList",
     "WordArray	U8Array.ofListNative",
     "WordArray	U8Array.ofList_toList",
-    "WordArray	U8Array.pop",
-    "WordArray	U8Array.popNative",
+    "WordArray	U8Array.pop"] ++
+  #["WordArray	U8Array.popNative",
     "WordArray	U8Array.push",
     "WordArray	U8Array.pushN",
     "WordArray	U8Array.pushNative",
