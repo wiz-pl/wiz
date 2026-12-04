@@ -118,6 +118,24 @@ def tryAlternative (p : P Syntax) (prec priority index : Nat) : P (Option Candid
 def commit (cand : Candidate) : P Unit := fun _ s =>
   .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks, seeds := s.seeds, seedsUsed := s.seedsUsed }
 
+/-- A parser's first token, as the keys of the dispatch table: an atom by its spelling, an
+identifier by the ident key and its spelling, numerals/strings by their keys. -/
+def tokenKeys : Token → List String
+  | .atom v => [v]
+  | .ident v => [identToken, v]
+  | .num _ => [numToken]
+  | .str _ => [strToken]
+
+/-- The indices to try at the current token: the unindexed fallback first, then the
+table's entries (Lean's `leadingParsers ++ indexed table`). -/
+def tableIndices (table : Std.HashMap String (Array Nat)) (fallback : Array Nat)
+    (tk : Option TokInfo) : Array Nat :=
+  let keys := match tk with
+    | some t => tokenKeys t.tok
+    | none => []
+  keys.foldl (fun (acc : Array Nat) k => acc ++ table.getD k #[]) fallback
+
+
 mutual
 
 /-- **Exercise 2.4.** Interpret a descriptor, returning the syntax it produced.
@@ -258,23 +276,6 @@ partial def sepLoop (p : ParserDescr) (sep : String) (trailing : Bool)
 
 --|ex
 --sol>
-/-- A parser's first token, as the keys of the dispatch table: an atom by its spelling, an
-identifier by the ident key and its spelling, numerals/strings by their keys. -/
-def tokenKeys : Token → List String
-  | .atom v => [v]
-  | .ident v => [identToken, v]
-  | .num _ => [numToken]
-  | .str _ => [strToken]
-
-/-- The indices to try at the current token: the unindexed fallback first, then the
-table's entries (Lean's `leadingParsers ++ indexed table`). -/
-def tableIndices (table : Std.HashMap String (Array Nat)) (fallback : Array Nat)
-    (tk : Option TokInfo) : Array Nat :=
-  let keys := match tk with
-    | some t => tokenKeys t.tok
-    | none => []
-  keys.foldl (fun (acc : Array Nat) k => acc ++ table.getD k #[]) fallback
-
 /-- **Exercise 2.5b.** The Pratt loop for category `c` at minimum precedence `rbp`.
 
 1. Leading: try every leading parser of `c` with `prec ≥ rbp` (as `node kind p`,
