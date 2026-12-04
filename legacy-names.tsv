@@ -3600,16 +3600,6 @@ Scry.EgraphExtract	Scry.wgeTermCost	first-prefixed	scry/src/Scry/EgraphExtract.w
 Scry.EgraphExtract	Scry.wgeTermOfRhs	first-prefixed	scry/src/Scry/EgraphExtract.wiz	137
 Scry.EgraphExtract	Scry.wgeTermVars	first-prefixed	scry/src/Scry/EgraphExtract.wiz	97
 Scry.EgraphExtract	Scry.wgeVarOk	first-prefixed	scry/src/Scry/EgraphExtract.wiz	232
-Scry.EgraphTaint	Scry.WgeAlert	first-prefixed	scry/src/Scry/EgraphTaint.wiz	29
-Scry.EgraphTaint	Scry.WgeDiff	first-prefixed	scry/src/Scry/EgraphTaint.wiz	58
-Scry.EgraphTaint	Scry.wgeAlertEq	first-prefixed	scry/src/Scry/EgraphTaint.wiz	35
-Scry.EgraphTaint	Scry.wgeAlerts	first-prefixed	scry/src/Scry/EgraphTaint.wiz	49
-Scry.EgraphTaint	Scry.wgeAlertsAdded	first-prefixed	scry/src/Scry/EgraphTaint.wiz	52
-Scry.EgraphTaint	Scry.wgeAlertsInFunc	first-prefixed	scry/src/Scry/EgraphTaint.wiz	44
-Scry.EgraphTaint	Scry.wgeAlertsRemoved	first-prefixed	scry/src/Scry/EgraphTaint.wiz	55
-Scry.EgraphTaint	Scry.wgeMemAlert	first-prefixed	scry/src/Scry/EgraphTaint.wiz	40
-Scry.EgraphTaint	Scry.wgeTaintDiff	first-prefixed	scry/src/Scry/EgraphTaint.wiz	69
-Scry.EgraphTaint	Scry.wgeTaintSound	first-prefixed	scry/src/Scry/EgraphTaint.wiz	81
 Scry.EgraphWil	Scry.WgBuild	first-prefixed	scry/src/Scry/EgraphWil.wiz	287
 Scry.EgraphWil	Scry.WgPass	first-prefixed	scry/src/Scry/EgraphWil.wiz	317
 Scry.EgraphWil	Scry.WgRewrite	first-prefixed	scry/src/Scry/EgraphWil.wiz	312

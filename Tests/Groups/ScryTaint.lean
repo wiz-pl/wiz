@@ -124,16 +124,16 @@ def prelude : String :=
   "  Nat.add (Nat.mul (List.length p) 1000000)\n" ++
   "    (Nat.add (Nat.mul (headNat p) 1000) (lastNat p))\n"
 
-/-- The e-graph prelude: `diffCode` encodes a `Scry.WgeDiff` (before/after alert counts,
+/-- The e-graph prelude: `diffCode` encodes a `Scry.EgraphTaint.WgeDiff` (before/after alert counts,
 added, removed, rewritten statements); `diffSoundCode` adds 1 when no alert was added. -/
 def egraphPrelude : String := prelude ++
-  "def diffCode (d : Scry.WgeDiff) : Nat :=\n" ++
+  "def diffCode (d : Scry.EgraphTaint.WgeDiff) : Nat :=\n" ++
   "  Nat.add (Nat.mul (List.length d.before) 100000)\n" ++
   "    (Nat.add (Nat.mul (List.length d.after) 10000)\n" ++
   "      (Nat.add (Nat.mul d.added 1000)\n" ++
   "        (Nat.add (Nat.mul d.removed 100) (Nat.mul d.rewritten 10))))\n" ++
-  "def diffSoundCode (d : Scry.WgeDiff) : Nat :=\n" ++
-  "  Nat.add (diffCode d) (if Scry.wgeTaintSound d then 1 else 0)\n"
+  "def diffSoundCode (d : Scry.EgraphTaint.WgeDiff) : Nat :=\n" ++
+  "  Nat.add (diffCode d) (if Scry.EgraphTaint.wgeTaintSound d then 1 else 0)\n"
 
 /-- The rule-pack prelude: `pathCode3`/`kindsCode` encode a `PathNode` path, and the
 helpers read group-ranked rules and JSON objects. -/
@@ -554,29 +554,29 @@ def group : Group where
          "#eval List.length (Scry.findings Scry.taintDirect Scry.demoSpec)") [1, 1, 0, 0, 0, 1] },
     { name := "e-graph extract: x + 0 -> x rewrites one statement and keeps the finding",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4)") [110011] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4)") [110011] },
     { name := "e-graph extract: x & 0 -> 0 drops the masked false positive, adds none",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4)") [100111] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4)") [100111] },
     { name := "e-graph extract: a multi-block function is left alone, taint unchanged",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4)") [110001] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4)") [110001] },
     { name := "e-graph extract: two definitions of x block the candidate, taint unchanged",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4)") [110001] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4)") [110001] },
     { name := "e-graph extract: no corpus program gains a taint alert",
       run := fun _ => evalEgraphNats
-        ("#eval List.length (List.filter (fun d => Bool.not (Scry.wgeTaintSound d))\n" ++
-         "  [ Scry.wgeTaintDiff Scry.taintDirect Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintSanitised Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintClean Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintLoop Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintFp Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintFn Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4\n" ++
+        ("#eval List.length (List.filter (fun d => Bool.not (Scry.EgraphTaint.wgeTaintSound d))\n" ++
+         "  [ Scry.EgraphTaint.wgeTaintDiff Scry.taintDirect Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintSanitised Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintClean Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintLoop Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintFp Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintFn Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4\n" ++
          "  ])") [0] }
   ]
 

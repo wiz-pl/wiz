@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "e4df424cb8fd1425245ffcf78972efd809b677e76aea7a59d38cce6d3c0c905f"
+def legacySourceDigest : String := "bc686a46e5b221c24780a763d744d2b722340edc1b084c71ef5a556361c51307"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3611,16 +3611,6 @@ def legacyNameKeys : List String := [
   "Scry.EgraphExtract#Scry.wgeTermOfRhs",
   "Scry.EgraphExtract#Scry.wgeTermVars",
   "Scry.EgraphExtract#Scry.wgeVarOk",
-  "Scry.EgraphTaint#Scry.WgeAlert",
-  "Scry.EgraphTaint#Scry.WgeDiff",
-  "Scry.EgraphTaint#Scry.wgeAlertEq",
-  "Scry.EgraphTaint#Scry.wgeAlerts",
-  "Scry.EgraphTaint#Scry.wgeAlertsAdded",
-  "Scry.EgraphTaint#Scry.wgeAlertsInFunc",
-  "Scry.EgraphTaint#Scry.wgeAlertsRemoved",
-  "Scry.EgraphTaint#Scry.wgeMemAlert",
-  "Scry.EgraphTaint#Scry.wgeTaintDiff",
-  "Scry.EgraphTaint#Scry.wgeTaintSound",
   "Scry.EgraphWil#Scry.WgBuild",
   "Scry.EgraphWil#Scry.WgPass",
   "Scry.EgraphWil#Scry.WgRewrite",

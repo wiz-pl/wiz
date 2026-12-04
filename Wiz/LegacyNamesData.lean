@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "e4df424cb8fd1425245ffcf78972efd809b677e76aea7a59d38cce6d3c0c905f"
+def sourceDigest : String := "bc686a46e5b221c24780a763d744d2b722340edc1b084c71ef5a556361c51307"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -3610,16 +3610,6 @@ def keys : Array String :=
     "Scry.EgraphExtract	Scry.wgeTermOfRhs",
     "Scry.EgraphExtract	Scry.wgeTermVars"] ++
   #["Scry.EgraphExtract	Scry.wgeVarOk",
-    "Scry.EgraphTaint	Scry.WgeAlert",
-    "Scry.EgraphTaint	Scry.WgeDiff",
-    "Scry.EgraphTaint	Scry.wgeAlertEq",
-    "Scry.EgraphTaint	Scry.wgeAlerts",
-    "Scry.EgraphTaint	Scry.wgeAlertsAdded",
-    "Scry.EgraphTaint	Scry.wgeAlertsInFunc",
-    "Scry.EgraphTaint	Scry.wgeAlertsRemoved",
-    "Scry.EgraphTaint	Scry.wgeMemAlert",
-    "Scry.EgraphTaint	Scry.wgeTaintDiff",
-    "Scry.EgraphTaint	Scry.wgeTaintSound",
     "Scry.EgraphWil	Scry.WgBuild",
     "Scry.EgraphWil	Scry.WgPass",
     "Scry.EgraphWil	Scry.WgRewrite",
@@ -4008,8 +3998,8 @@ def keys : Array String :=
     "Scry.Interproc	Scry.stepSummariesWithEntries",
     "Scry.Interproc	Scry.stepSummariesWithEntriesModels",
     "Scry.Interproc	Scry.stepSummariesWithEntriesModelsIn",
-    "Scry.Interproc	Scry.summariesEq"] ++
-  #["Scry.Interproc	Scry.summariesEqIn",
+    "Scry.Interproc	Scry.summariesEq",
+    "Scry.Interproc	Scry.summariesEqIn",
     "Scry.Interproc	Scry.summaryIndex",
     "Scry.Interproc	Scry.summaryLoop",
     "Scry.Interproc	Scry.summaryLoopWithEntries",
@@ -4018,8 +4008,8 @@ def keys : Array String :=
     "Scry.Interproc	Scry.summaryLoopWithPlansIn",
     "Scry.Interproc	Scry.summaryOf",
     "Scry.Interproc	Scry.summaryOfIn",
-    "Scry.Interproc	Scry.taintEntries",
-    "Scry.Interproc	Scry.taintIndex",
+    "Scry.Interproc	Scry.taintEntries"] ++
+  #["Scry.Interproc	Scry.taintIndex",
     "Scry.Interproc	Scry.totalParams",
     "Scry.Interproc	Scry.unmodelledCallsOf",
     "Scry.Interproc	Scry.unmodelledCallsOfModels",
@@ -4408,8 +4398,8 @@ def keys : Array String :=
     "Scry.Models	Scry.modelRangeFrom",
     "Scry.Models	Scry.modelRule",
     "Scry.Models	Scry.modelSans",
-    "Scry.Models	Scry.modelSinkArgs"] ++
-  #["Scry.Models	Scry.modelSinkClasses",
+    "Scry.Models	Scry.modelSinkArgs",
+    "Scry.Models	Scry.modelSinkClasses",
     "Scry.Models	Scry.modelSources",
     "Scry.Models	Scry.models",
     "Scry.Models	Scry.optNatOverlap",
@@ -4418,8 +4408,8 @@ def keys : Array String :=
     "Scry.Models	Scry.pureModels",
     "Scry.Models	Scry.pureName",
     "Scry.Models	Scry.sanCheckedSize",
-    "Scry.Models	Scry.sanClampLen",
-    "Scry.Models	Scry.sanClampSize",
+    "Scry.Models	Scry.sanClampLen"] ++
+  #["Scry.Models	Scry.sanClampSize",
     "Scry.Models	Scry.sanConfinePath",
     "Scry.Models	Scry.sanEscapeShell",
     "Scry.Models	Scry.sanQuoteArg",
@@ -4808,8 +4798,8 @@ def keys : Array String :=
     "Scry.Preproc	Scry.spacesGo",
     "Scry.Preproc	Scry.spanIndexOf",
     "Scry.Preproc	Scry.textByteLength",
-    "Scry.Preproc	Scry.textOfPaths"] ++
-  #["Scry.Preproc	Scry.u64At",
+    "Scry.Preproc	Scry.textOfPaths",
+    "Scry.Preproc	Scry.u64At",
     "Scry.Preproc	Scry.u64sOf",
     "Scry.Preproc	Scry.untilQuote",
     "Scry.Preproc	Scry.utf8Length",
@@ -4818,8 +4808,8 @@ def keys : Array String :=
     "Scry.Project	Scry.CallSet",
     "Scry.Project	Scry.CompileCommand",
     "Scry.Project	Scry.EdbParts",
-    "Scry.Project	Scry.FileTable",
-    "Scry.Project	Scry.FlagAction",
+    "Scry.Project	Scry.FileTable"] ++
+  #["Scry.Project	Scry.FlagAction",
     "Scry.Project	Scry.ProjectUnit",
     "Scry.Project	Scry.Symbol",
     "Scry.Project	Scry.addFile",
@@ -5208,8 +5198,8 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverCutUnordered",
     "Scry.ProverExamples	Scry.proverCutUnorderedVerdict",
     "Scry.ProverExamples	Scry.proverCutVacuousVerdict",
-    "Scry.ProverExamples	Scry.proverCutWeak"] ++
-  #["Scry.ProverExamples	Scry.proverCutWeakVerdict",
+    "Scry.ProverExamples	Scry.proverCutWeak",
+    "Scry.ProverExamples	Scry.proverCutWeakVerdict",
     "Scry.ProverExamples	Scry.proverEmptyVerdict",
     "Scry.ProverExamples	Scry.proverMemorySafe",
     "Scry.ProverExamples	Scry.proverMemorySafeInvariant",
@@ -5218,8 +5208,8 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverMemoryUnsafe",
     "Scry.ProverExamples	Scry.proverMemoryUnsafeVerdict",
     "Scry.ProverExamples	Scry.proverSafe",
-    "Scry.ProverExamples	Scry.proverSafeInvariant",
-    "Scry.ProverExamples	Scry.proverSafeVerdict",
+    "Scry.ProverExamples	Scry.proverSafeInvariant"] ++
+  #["Scry.ProverExamples	Scry.proverSafeVerdict",
     "Scry.ProverExamples	Scry.proverScriptFailVerdict",
     "Scry.ProverExamples	Scry.proverSelect",
     "Scry.ProverExamples	Scry.proverSelectAllVerdict",
@@ -5608,8 +5598,8 @@ def keys : Array String :=
     "Scry.QuireStorage	LE.u64",
     "Scry.QuireStorage	List.addU64",
     "Scry.QuireStorage	List.hasU64",
-    "Scry.QuireStorage	List.removeU64"] ++
-  #["Scry.QuireStorage	Node",
+    "Scry.QuireStorage	List.removeU64",
+    "Scry.QuireStorage	Node",
     "Scry.QuireStorage	Node.beq",
     "Scry.QuireStorage	Node.field",
     "Scry.QuireStorage	Outcome",
@@ -5618,8 +5608,8 @@ def keys : Array String :=
     "Scry.QuireStorage	Patch.beq",
     "Scry.QuireStorage	Patch.deltaOf",
     "Scry.QuireStorage	Patch.isAdd",
-    "Scry.QuireStorage	Patch.isDel",
-    "Scry.QuireStorage	Patch.isSet",
+    "Scry.QuireStorage	Patch.isDel"] ++
+  #["Scry.QuireStorage	Patch.isSet",
     "Scry.QuireStorage	Patch.ofChange",
     "Scry.QuireStorage	Patch.seq",
     "Scry.QuireStorage	Rec",
@@ -6008,8 +5998,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.rtTainted",
     "Scry.RuleTaint	Scry.rtTriples",
     "Scry.RuleTaint	Scry.rtU",
-    "Scry.RuleTaint	Scry.rtUse"] ++
-  #["Scry.RuleTaint	Scry.ruleBadCallsAt",
+    "Scry.RuleTaint	Scry.rtUse",
+    "Scry.RuleTaint	Scry.ruleBadCallsAt",
     "Scry.RuleTaint	Scry.ruleExtraDefsAt",
     "Scry.RuleTaint	Scry.ruleSansAt",
     "Scry.RuleTaint	Scry.ruleSinksAt",
@@ -6018,8 +6008,8 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.ruleTaintProgramFor",
     "Scry.RuleTaint	Scry.ruleTaintProgramPlain",
     "Scry.RuleTaint	Scry.sinkArgPositions",
-    "Scry.RuleTaint	Scry.sinkKey",
-    "Scry.RuleTaint	Scry.taintAtUse",
+    "Scry.RuleTaint	Scry.sinkKey"] ++
+  #["Scry.RuleTaint	Scry.taintAtUse",
     "Scry.RuleTaint	Scry.taintAtUseIdx",
     "Scry.RuleTaint	Scry.taintIdxOf",
     "Scry.RuleTaint	Scry.taintRows",
@@ -6408,8 +6398,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.pathNodeJson",
     "Scry.TaintCmd	Scry.pointsToBudgetNotes",
     "Scry.TaintCmd	Scry.printBoundaries",
-    "Scry.TaintCmd	Scry.printFindingRows"] ++
-  #["Scry.TaintCmd	Scry.printFindings",
+    "Scry.TaintCmd	Scry.printFindingRows",
+    "Scry.TaintCmd	Scry.printFindings",
     "Scry.TaintCmd	Scry.printLines",
     "Scry.TaintCmd	Scry.printWarnRows",
     "Scry.TaintCmd	Scry.readFirst",
@@ -6418,8 +6408,8 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.renderBoundary",
     "Scry.TaintCmd	Scry.renderBoundaryHit",
     "Scry.TaintCmd	Scry.renderFinding",
-    "Scry.TaintCmd	Scry.renderFindingHit",
-    "Scry.TaintCmd	Scry.renderOriginEntry",
+    "Scry.TaintCmd	Scry.renderFindingHit"] ++
+  #["Scry.TaintCmd	Scry.renderOriginEntry",
     "Scry.TaintCmd	Scry.renderOriginMap",
     "Scry.TaintCmd	Scry.renderPath",
     "Scry.TaintCmd	Scry.renderPathNode",
@@ -6808,8 +6798,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.findingsCmd",
     "Scry.WorkflowCmd	Scry.findingsUsage",
     "Scry.WorkflowCmd	Scry.listArgsGo",
-    "Scry.WorkflowCmd	Scry.listCmd"] ++
-  #["Scry.WorkflowCmd	Scry.listUsage",
+    "Scry.WorkflowCmd	Scry.listCmd",
+    "Scry.WorkflowCmd	Scry.listUsage",
     "Scry.WorkflowCmd	Scry.migrateArgsGo",
     "Scry.WorkflowCmd	Scry.migrateCmd",
     "Scry.WorkflowCmd	Scry.migrateUsage",
@@ -6818,8 +6808,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.refineCmd",
     "Scry.WorkflowCmd	Scry.refineUsage",
     "Scry.WorkflowCmd	Scry.reproArgsGo",
-    "Scry.WorkflowCmd	Scry.reproCmd",
-    "Scry.WorkflowCmd	Scry.reproUsage",
+    "Scry.WorkflowCmd	Scry.reproCmd"] ++
+  #["Scry.WorkflowCmd	Scry.reproUsage",
     "Scry.WorkflowCmd	Scry.scanArgsGo",
     "Scry.WorkflowCmd	Scry.scanCmd",
     "Scry.WorkflowCmd	Scry.scanUsage",
@@ -7208,8 +7198,8 @@ def keys : Array String :=
     "Tagged	DocPage.step",
     "Tagged	DocSt",
     "Tagged	DocSt.empty",
-    "Tagged	DocSt.selInfo"] ++
-  #["Tagged	DocSt.select",
+    "Tagged	DocSt.selInfo",
+    "Tagged	DocSt.select",
     "Tagged	Flat",
     "Tagged	Html",
     "Tagged	Html.add",
@@ -7218,8 +7208,8 @@ def keys : Array String :=
     "Tagged	Piece",
     "Tagged	TT",
     "Tagged	TT.flatten",
-    "Tagged	TT.flattenAll",
-    "Tagged	TT.html",
+    "Tagged	TT.flattenAll"] ++
+  #["Tagged	TT.html",
     "Tagged	TT.htmlAll",
     "Tagged	TT.ofJson",
     "Tagged	TT.ofJsons",
