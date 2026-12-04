@@ -17,15 +17,15 @@ inductive FixtureMsg where
 
 def viewJson : String := "{\"state\":\"open\",\"endpoint\":\"ws://127.0.0.1:8765\",\"serverName\":\"wiz\",\"serverVersion\":\"0.1\",\"infoview\":\"1\",\"message\":null,\"canReconnect\":true,\"diagnostics\":[{\"severity\":1,\"message\":\"mock: unknown identifier\",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":3}}}],\"goals\":{\"goals\":[{\"userName\":\"\",\"hyps\":[{\"names\":[\"n\",\"b\"],\"type\":{\"tag\":[{\"ref\":5,\"kind\":\"const\",\"name\":\"Nat\",\"range\":{\"start\":{\"line\":2,\"character\":8},\"end\":{\"line\":2,\"character\":11}}},{\"text\":\"Nat\"}]},\"range\":{\"start\":{\"line\":2,\"character\":8},\"end\":{\"line\":2,\"character\":9}}}],\"type\":{\"tag\":[{\"ref\":6,\"kind\":\"const\",\"name\":\"Nat\"},{\"text\":\"Nat\"}]},\"range\":{\"start\":{\"line\":1,\"character\":28},\"end\":{\"line\":4,\"character\":9}}}],\"session\":1,\"range\":{\"start\":{\"line\":1,\"character\":28},\"end\":{\"line\":4,\"character\":9}},\"messages\":[]},\"goalsKind\":\"interactive\",\"term\":{\"goal\":{\"userName\":\"\",\"hyps\":[],\"type\":{\"tag\":[{\"ref\":7,\"kind\":\"const\",\"name\":\"Nat\"},{\"text\":\"Nat\"}]}},\"range\":{\"start\":{\"line\":1,\"character\":21},\"end\":{\"line\":1,\"character\":23}}},\"termKind\":\"interactive\",\"items\":[]}"
 
-def model : Goals.Model := Goals.effect Goals.initial "view" viewJson ""
+def model : Web.Goals.Model := Web.Goals.effect Web.Goals.initial "view" viewJson ""
 
 def hoverJson : String := "{\"contents\":{\"kind\":\"markdown\",\"value\":\"```wiz\\nNat.add : Nat → Nat → Nat\\n```\\n\\n---\\n\\nAdds two Nats.\"}}"
 
 def main : IO Unit := do
   IO.println (Json.render (Json.mkObj
-    [ Json.field "statusOpen" (Json.mkStr (Goals.statusText "open" "ws://127.0.0.1:8765" "wiz" "0.1" "1"))
-    , Json.field "statusIdle" (Json.mkStr (Goals.statusText "no-server" "" "" "" ""))
-    , Json.field "goals" (Json.mkStr (Loom.toHtml (Goals.panel FixtureMsg.tag FixtureMsg.span FixtureMsg.reconnect FixtureMsg.key model)))
-    , Json.field "clicked" (Json.mkStr (Goals.requestsJson (Goals.update (.tag 0) "" model)))
+    [ Json.field "statusOpen" (Json.mkStr (Web.Goals.statusText "open" "ws://127.0.0.1:8765" "wiz" "0.1" "1"))
+    , Json.field "statusIdle" (Json.mkStr (Web.Goals.statusText "no-server" "" "" "" ""))
+    , Json.field "goals" (Json.mkStr (Loom.toHtml (Web.Goals.panel FixtureMsg.tag FixtureMsg.span FixtureMsg.reconnect FixtureMsg.key model)))
+    , Json.field "clicked" (Json.mkStr (Web.Goals.requestsJson (Web.Goals.update (.tag 0) "" model)))
     , Json.field "hover" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) hoverJson "")))
     , Json.field "hoverLabel" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) "" "Prelude.wiz:7:1"))) ]))

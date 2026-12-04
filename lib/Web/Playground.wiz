@@ -365,14 +365,14 @@ structure Page where
   edits : Nat
   editPayload : String
   note : String
-  panel : Goals.Model
+  panel : Web.Goals.Model
 
 /-- The first paint: the default example in the editor, the examples menu on it,
 "loading the engine…", Run disabled, an empty count. -/
 def Page.initial : Page :=
   Page.mk (Web.Editor.WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
     (Model.mk List.nil 0 "loading the engine…" "running" "")
-    "engine: loading" Web.Examples.defaultExampleId 0 0 0 0 0 "" "" Goals.initial
+    "engine: loading" Web.Examples.defaultExampleId 0 0 0 0 0 "" "" Web.Goals.initial
 
 def Page.setEditor (s : Page) (e : Web.Editor.WebEditor) : Page := { s with editor := e }
 
@@ -384,7 +384,7 @@ def Page.setOutput (s : Page) (o : Model) : Page :=
 def Page.setEngine (s : Page) (engine : String) : Page := { s with engine := engine }
 
 /-- The goals pane's state. -/
-def Page.setPanel (s : Page) (panel : Goals.Model) : Page := { s with panel := panel }
+def Page.setPanel (s : Page) (panel : Web.Goals.Model) : Page := { s with panel := panel }
 
 /-- `setStatus(text, kind)`, the page's status line. -/
 def Page.status (s : Page) (text kind : String) : Page :=
@@ -408,7 +408,7 @@ def Page.stateOf (s : Page) : Web.Draft.State :=
 in request order. A counter stays non-zero until the page's `ack` effect clears it, so
 a request that arrives while one is in flight is still visible after the first. -/
 def Page.requests (s : Page) : String :=
-  let panelReqs := Goals.requestItems s.panel;
+  let panelReqs := Web.Goals.requestItems s.panel;
   if Nat.beq s.loads 0 && Nat.beq s.save 0 && Nat.beq s.share 0 && Nat.beq s.sync 0 &&
      Nat.beq s.edits 0 && List.isEmpty panelReqs then "[]"
   else
@@ -428,7 +428,7 @@ def Page.requests (s : Page) : String :=
 /-- Clear a serviced request (`wiz_loom_effect "ack"`). -/
 def Page.ack (s : Page) (kind : String) : Page :=
   if String.eq kind "reveal" || String.eq kind "subterm" || String.eq kind "reconnect" then
-    Page.setPanel s (Goals.ack s.panel kind)
+    Page.setPanel s (Web.Goals.ack s.panel kind)
   else if String.eq kind "run" then { s with loads := 0 }
   else if String.eq kind "save" then { s with save := 0 }
   else if String.eq kind "share" then { s with share := 0 }
@@ -521,7 +521,7 @@ def Page.effect (s : Page) (kind a b : String) : Page :=
   else if String.eq kind "note" then Page.noteWith s a
   else if String.eq kind "load" then Page.load s a b
   else if String.eq kind "ack" then Page.ack s a
-  else if String.eq kind "panel" then Page.setPanel s (Goals.effect s.panel a b "")
+  else if String.eq kind "panel" then Page.setPanel s (Web.Goals.effect s.panel a b "")
   else s
 
 /-- The page's messages: the editor's own, the examples menu's (`preset`, whose payload
@@ -600,7 +600,7 @@ def Page.consume (e : Loom.Event) (_s : Page) : Bool :=
   | .true =>
     let p := Page.splitKey e.payload;
     if Page.command p.2 then String.eq p.1 "Enter" || String.eq p.1 "s"
-    else Bool.or (String.eq p.1 "Tab") (Goals.consume e)
+    else Bool.or (String.eq p.1 "Tab") (Web.Goals.consume e)
 
 /-- The menu's "Custom program" option: selected when the text is no example exactly
 (`preset` is `""`), and not loadable. -/
@@ -679,7 +679,7 @@ def Page.main (s : Page) : Loom.VNode PageMsg :=
       [ Loom.mapMsg PageMsg.editor (Web.Editor.WebEditor.view s.editor)
       , Loom.el "section" [Loom.class "pane side"]
           [ Page.goalsHead
-          , Goals.panel PageMsg.tag PageMsg.span PageMsg.reconnect PageMsg.goalsKey s.panel
+          , Web.Goals.panel PageMsg.tag PageMsg.span PageMsg.reconnect PageMsg.goalsKey s.panel
           , Page.widgetHead
           , Loom.el "div" [Loom.id "widget-list", Loom.class "widget-list",
               Loom.attr "aria-label" "Widgets"] []
@@ -719,10 +719,10 @@ def Page.update (m : PageMsg) (payload : String) (s : Page) : Page :=
   | .reset => Page.reset s
   | .clear => Page.clearOutput s
   | .key => Page.key s payload
-  | .goalsKey => Page.setPanel s (Goals.update .key payload s.panel)
-  | .tag idx => Page.setPanel s (Goals.update (.tag idx) "" s.panel)
-  | .span span => Page.setPanel s (Goals.update (.span span) "" s.panel)
-  | .reconnect => Page.setPanel s (Goals.update .reconnect "" s.panel)
+  | .goalsKey => Page.setPanel s (Web.Goals.update .key payload s.panel)
+  | .tag idx => Page.setPanel s (Web.Goals.update (.tag idx) "" s.panel)
+  | .span span => Page.setPanel s (Web.Goals.update (.span span) "" s.panel)
+  | .reconnect => Page.setPanel s (Web.Goals.update .reconnect "" s.panel)
 
 /-- The playground page as a `Loom.LiveApp`: the textarea's `input` carries the text, the
 examples menu's `change` carries the chosen id. -/

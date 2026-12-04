@@ -89,9 +89,9 @@ def Web.DocLive.view (s : DocLive) : Loom.VNode Web.DocLive.DocLiveMsg :=
     | .true => Loom.text ""
     | .false => Loom.el "div" [Loom.class "where"] [Loom.text s.position];
   let body := if open then
-      let g := Goals.goalResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
+      let g := Web.Goals.goalResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.goals with | .ok j => j | .error _ => Json.mkNull) s.goalsKind 0;
-      let t := Goals.termResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
+      let t := Web.Goals.termResultView Web.DocLive.DocLiveMsg.tag Web.DocLive.DocLiveMsg.span
         (match Json.parse s.term with | .ok j => j | .error _ => Json.mkNull) s.termKind 0;
       let why := match String.isEmpty s.message with
         | .true => Loom.text ""
@@ -106,7 +106,7 @@ def Web.DocLive.view (s : DocLive) : Loom.VNode Web.DocLive.DocLiveMsg :=
             (match String.isEmpty s.termKind with
               | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => t.1)
-        , Web.InfoPanel.section "Diagnostics" (Goals.diagnosticsView s.diagnostics) ];
+        , Web.InfoPanel.section "Diagnostics" (Web.Goals.diagnosticsView s.diagnostics) ];
       Loom.seq [why, Web.InfoPanel.render sections]
     else
       let why := match String.isEmpty s.message with

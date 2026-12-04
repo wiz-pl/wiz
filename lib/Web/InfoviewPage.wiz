@@ -18,7 +18,7 @@ the cursor's `line:col` (1-based, for the header). -/
 structure InfoviewPage where
   text : String
   follow : Bool
-  panel : Goals.Model
+  panel : Web.Goals.Model
   position : String
 
 /-- The example program the page opens with (the static page's textarea). -/
@@ -26,7 +26,7 @@ def Web.InfoviewPage.defaultText : String :=
   "import Prelude\ndef k : (A : Type) → A → Nat → A := by\n  intro A\n  intro x\n  intro n\n  exact x\ndef two : Nat := Nat.add 1 _\n"
 
 def Web.InfoviewPage.initial : InfoviewPage :=
-  InfoviewPage.mk Web.InfoviewPage.defaultText .false Goals.initial "1:1"
+  InfoviewPage.mk Web.InfoviewPage.defaultText .false Web.Goals.initial "1:1"
 
 /-- The page's messages: the pane's, and the editor's input. -/
 inductive Web.InfoviewPage.Msg where
@@ -39,16 +39,16 @@ inductive Web.InfoviewPage.Msg where
 /-- The page's update: the pane's messages go to the panel; an edit updates the text. -/
 def Web.InfoviewPage.update (m : Web.InfoviewPage.Msg) (payload : String) (s : InfoviewPage) : InfoviewPage :=
   match m with
-  | .tag idx => { s with panel := Goals.update (.tag idx) "" s.panel }
-  | .span span => { s with panel := Goals.update (.span span) "" s.panel }
-  | .key => { s with panel := Goals.update .key payload s.panel }
-  | .reconnect => { s with panel := Goals.update .reconnect "" s.panel }
+  | .tag idx => { s with panel := Web.Goals.update (.tag idx) "" s.panel }
+  | .span span => { s with panel := Web.Goals.update (.span span) "" s.panel }
+  | .key => { s with panel := Web.Goals.update .key payload s.panel }
+  | .reconnect => { s with panel := Web.Goals.update .reconnect "" s.panel }
   | .input => { s with text := payload }
 
 /-- The page's view. -/
 def Web.InfoviewPage.view (s : InfoviewPage) : Loom.VNode Web.InfoviewPage.Msg :=
-  let status := Goals.statusText (Goals.state s.panel) (Goals.endpoint s.panel)
-    (Goals.serverName s.panel) (Goals.serverVersion s.panel) (Goals.infoview s.panel);
+  let status := Web.Goals.statusText (Web.Goals.state s.panel) (Web.Goals.endpoint s.panel)
+    (Web.Goals.serverName s.panel) (Web.Goals.serverVersion s.panel) (Web.Goals.infoview s.panel);
   let header := Loom.el "header" []
     [ Loom.el "strong" [] [Loom.text "Wiz infoview"]
     , Loom.el "span" [Loom.class "dim", Loom.id "pos"] [Loom.text s.position]
@@ -56,7 +56,7 @@ def Web.InfoviewPage.view (s : InfoviewPage) : Loom.VNode Web.InfoviewPage.Msg :
     , Loom.el "a" [Loom.class "dim", Loom.attr "href" "https://wiz-pl.github.io/wiz/licenses/"]
         [Loom.text "licences (mini-gmp, GMP 6.3.0)"] ];
   let side := Loom.el "section" [Loom.id "side"]
-    [ Goals.panel Web.InfoviewPage.Msg.tag Web.InfoviewPage.Msg.span Web.InfoviewPage.Msg.reconnect
+    [ Web.Goals.panel Web.InfoviewPage.Msg.tag Web.InfoviewPage.Msg.span Web.InfoviewPage.Msg.reconnect
         Web.InfoviewPage.Msg.key s.panel ];
   -- The widget host's pane (`web/widgets.js`, mounted by `web/infoview.js`). It is a
   -- grid child beside the editor and the goals, so a wide plot scrolls in its own
@@ -87,18 +87,18 @@ def Web.InfoviewPage.effect (s : InfoviewPage) (kind a b : String) : InfoviewPag
           | _ => s.follow }
     | .error _ => s
   else if String.eq kind "panel" then
-    { s with panel := Goals.effect s.panel a b "" }
+    { s with panel := Web.Goals.effect s.panel a b "" }
   else if String.eq kind "position" then
     { s with position := a }
   else if String.eq kind "ack" then
-    { s with panel := Goals.ack s.panel a }
+    { s with panel := Web.Goals.ack s.panel a }
   else s
 
 /-- The pane's pending requests, as JSON. -/
-def Web.InfoviewPage.requests (s : InfoviewPage) : String := Goals.requestsJson s.panel
+def Web.InfoviewPage.requests (s : InfoviewPage) : String := Web.Goals.requestsJson s.panel
 
 /-- Whether the pane consumed a handled key's default action. -/
-def Web.InfoviewPage.consume (e : Loom.Event) : Bool := Goals.consume e
+def Web.InfoviewPage.consume (e : Loom.Event) : Bool := Web.Goals.consume e
 
 /-- The page as a `Loom.LiveApp` (the input's payload is the textarea's text). -/
 def Web.InfoviewPage.infoviewApp : Loom.LiveApp InfoviewPage Web.InfoviewPage.Msg :=
