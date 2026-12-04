@@ -6,8 +6,8 @@ import Scry.AiFixpoint
 
 The parser-free core of stage S5: lattice/domain/transfer interfaces, unsigned machine
 intervals with constants and nullness, a widening worklist, narrowing,
-overflow/out-of-bounds/nullness alarms, and the post-fixpoint checker. The engine's
-result is not trusted: the checker accepts an invariant map only when every edge's
+overflow/out-of-bounds/nullness alarms, and the post-Scry.AiFixpoint.fixpoint checker. The engine's
+result is not trusted: the checker Scry.AiFixpoint.accepts an invariant map only when every edge's
 transfer stays below its target's invariant and the entry state is covered, a check
 linear in the program's size.
 
@@ -17,6 +17,6 @@ linear in the program's size.
 ```
 import Scry.Ai
 
-#eval accepts (Scry.AiCfg.AiMach.mk 8) cfg inv   -- the checker's verdict on a post-fixpoint
+#eval Scry.AiFixpoint.accepts (Scry.AiCfg.AiMach.mk 8) cfg inv   -- the checker's verdict on a post-Scry.AiFixpoint.fixpoint
 ```
 -/

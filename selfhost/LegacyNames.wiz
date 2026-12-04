@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "5eba6226d2ac49229fd92fdba751e6c4b04780b4643f662f16af702136744900"
+def legacySourceDigest : String := "43d21c9815dd9b35aebb04e69012445d717f87b34aa235b1ebe6abf881e25fe3"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1826,35 +1826,6 @@ def legacyNameKeys : List String := [
   "Scry.AiDomain#Value.widen",
   "Scry.AiDomain#Widen",
   "Scry.AiDomain#Widen.widen_ub_stmt",
-  "Scry.AiFixpoint#AState",
-  "Scry.AiFixpoint#AState.at",
-  "Scry.AiFixpoint#AState.bot",
-  "Scry.AiFixpoint#AState.getD",
-  "Scry.AiFixpoint#AState.lookupGo",
-  "Scry.AiFixpoint#AState.set",
-  "Scry.AiFixpoint#AiEnv.nullAlarm",
-  "Scry.AiFixpoint#Alarm",
-  "Scry.AiFixpoint#Alarm.has",
-  "Scry.AiFixpoint#Alarm.none",
-  "Scry.AiFixpoint#Interval.within",
-  "Scry.AiFixpoint#Scry.AiCfg.ACfg.enqueue",
-  "Scry.AiFixpoint#Scry.AiCfg.ACond.alarms",
-  "Scry.AiFixpoint#Scry.AiCfg.AExpr.alarms",
-  "Scry.AiFixpoint#Scry.AiCfg.AExpr.memAlarms",
-  "Scry.AiFixpoint#Scry.AiCfg.AExpr.nullRangeAlarms",
-  "Scry.AiFixpoint#Scry.AiCfg.AStmt.alarms",
-  "Scry.AiFixpoint#accepts",
-  "Scry.AiFixpoint#alarmCount",
-  "Scry.AiFixpoint#checkAlarms",
-  "Scry.AiFixpoint#checkCert",
-  "Scry.AiFixpoint#checkEdge",
-  "Scry.AiFixpoint#checkEdges",
-  "Scry.AiFixpoint#checkEntry",
-  "Scry.AiFixpoint#fixpoint",
-  "Scry.AiFixpoint#fixpointFrom",
-  "Scry.AiFixpoint#incomingJoin",
-  "Scry.AiFixpoint#narrowOnce",
-  "Scry.AiFixpoint#solveGo",
   "Scry.Analysis#Scry.DataDep",
   "Scry.Analysis#Scry.Fn",
   "Scry.Analysis#Scry.FnInfo",

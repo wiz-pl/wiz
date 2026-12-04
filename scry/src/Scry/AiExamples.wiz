@@ -67,26 +67,26 @@ def Scry.AiExamples.AiEx.ovfCfg : ACfg := ACfg.mk 0 [0]
    (1, AStmt.skip)]
   [AEdge.mk 0 1 .none]
 
-/-- The widened post-fixpoint of the loop. -/
-def Scry.AiExamples.AiEx.loopInv : AState := fixpoint Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg
-/-- The same post-fixpoint after one narrowing pass; the checker accepts this one. -/
-def Scry.AiExamples.AiEx.loopInvNarrow : AState := narrowOnce Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv
-/-- The constant program's post-fixpoint. -/
-def Scry.AiExamples.AiEx.constInv : AState := fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg
-/-- The null program's post-fixpoint. -/
-def Scry.AiExamples.AiEx.nullInv : AState := fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg
-/-- The safe array program's post-fixpoint. -/
-def Scry.AiExamples.AiEx.safeArrayInv : AState := fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.safeArrayCfg
-/-- The out-of-bounds program's post-fixpoint. -/
-def Scry.AiExamples.AiEx.oobInv : AState := fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.oobCfg
-/-- The overflow program's post-fixpoint. -/
-def Scry.AiExamples.AiEx.ovfInv : AState := fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.ovfCfg
+/-- The widened post-Scry.AiFixpoint.fixpoint of the loop. -/
+def Scry.AiExamples.AiEx.loopInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg
+/-- The same post-Scry.AiFixpoint.fixpoint after one narrowing pass; the checker Scry.AiFixpoint.accepts this one. -/
+def Scry.AiExamples.AiEx.loopInvNarrow : Scry.AiFixpoint.AState := Scry.AiFixpoint.narrowOnce Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv
+/-- The constant program's post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.constInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg
+/-- The null program's post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.nullInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg
+/-- The safe array program's post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.safeArrayInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.safeArrayCfg
+/-- The out-of-bounds program's post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.oobInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.oobCfg
+/-- The overflow program's post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.ovfInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.ovfCfg
 
-/-- An unsound alleged post-fixpoint: the constant program, but block 3 claims `z = 5`
+/-- An unsound alleged post-Scry.AiFixpoint.fixpoint: the constant program, but block 3 claims `z = 5`
 while its predecessor computes `z = 6`. -/
-def Scry.AiExamples.AiEx.constBadInv : AState :=
-  AState.set 3 (AiEnv.set 2 (Value.ofNat 5) (AiEnv.topOf Scry.AiExamples.AiEx.constCfg.vars)) Scry.AiExamples.AiEx.constInv
+def Scry.AiExamples.AiEx.constBadInv : Scry.AiFixpoint.AState :=
+  Scry.AiFixpoint.AState.set 3 (AiEnv.set 2 (Value.ofNat 5) (AiEnv.topOf Scry.AiExamples.AiEx.constCfg.vars)) Scry.AiExamples.AiEx.constInv
 
-/-- The value of variable `x` in block `p` of a post-fixpoint. -/
-def Scry.AiExamples.AiEx.valueAt (cfg : ACfg) (inv : AState) (p x : Nat) : Value :=
-  AiEnv.getD (AState.at cfg inv p) x Value.top
+/-- The value of variable `x` in block `p` of a post-Scry.AiFixpoint.fixpoint. -/
+def Scry.AiExamples.AiEx.valueAt (cfg : ACfg) (inv : Scry.AiFixpoint.AState) (p x : Nat) : Value :=
+  AiEnv.getD (Scry.AiFixpoint.AState.at cfg inv p) x Value.top

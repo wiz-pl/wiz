@@ -9,9 +9,9 @@ import Scry.RuleTaint
 /-!
 # Scry.Nullness: the S5 null-dereference check, wired to Wil
 
-`Scry.AiFixpoint` has the nullness alarm (`Alarm.nullDeref`) but no Wil frontend, so the
+`Scry.AiFixpoint` has the nullness alarm (`Scry.AiFixpoint.Alarm.nullDeref`) but no Wil frontend, so the
 `scry taint` pipeline never ran it. This module is the missing translation: it builds the
-`Scry.AiCfg.ACfg` of a Wil function, runs the same worklist/fixpoint engine, and turns the alarm into
+`Scry.AiCfg.ACfg` of a Wil function, runs the same worklist/Scry.AiFixpoint.fixpoint engine, and turns the alarm into
 the `scry/memory/null-dereference` diagnostic the CVE corpus expects.
 
 ## The translation
@@ -19,7 +19,7 @@ the `scry/memory/null-dereference` diagnostic the CVE corpus expects.
 Wil program points become CFG blocks. A statement point whose lowering needs more than one
 abstract statement (a `load` result, a `store`, a call result) gets a short chain of
 blocks; the terminator point gets a `skip` block carrying its guards. The abstract
-variables are the Wil registers, so `AState` is a per-point register environment.
+variables are the Wil registers, so `Scry.AiFixpoint.AState` is a per-point register environment.
 
 The nullness projections are:
 
@@ -48,7 +48,7 @@ A two-way branch refines nullness on both edges: `if (p)` / `if (p != NULL)` giv
 `p ≠ null` on the true edge, `if (!p)` / `if (p == NULL)` gives `p = null`; an early
 `return` after the check therefore removes the null value from the path that reaches the
 dereference. In addition, `condKnown` evaluates a branch when its operands are constant in
-the post-fixpoint state, and unreachable targets are pruned before the alarms are read.
+the post-Scry.AiFixpoint.fixpoint state, and unreachable targets are pruned before the alarms are read.
 That is what makes `if (status == APR_SUCCESS) { req->method }` silent when the callee
 always returns `APR_ENOMEM`: the guard is constant-false, the guarded block is unreachable,
 and the definitely-null `req` is only dereferenced on the unreachable path.
@@ -322,7 +322,7 @@ def Scry.nCond (consts : List (Nat × Option Nat)) (c : Wil.Cond) : Option Scry.
     | .ge => .some (.ge a.index (Scry.AiCfg.AExpr.var b.index))
     | _ => .none
 
-/-- Evaluate a condition whose operands are known in the post-fixpoint state. -/
+/-- Evaluate a condition whose operands are known in the post-Scry.AiFixpoint.fixpoint state. -/
 def Scry.cmpKnown (op : Wil.Op) (a b : Nat) : Option Bool :=
   match op with
   | .eq => .some (Nat.beq a b)
@@ -571,9 +571,9 @@ def Scry.translate (fn : Wil.Func) (tab : List (String × Nat)) : Scry.NCfg :=
 
 -- ## Reachability and alarms
 
-/-- The reachable Wil points under the post-fixpoint state. A branch whose condition is
+/-- The reachable Wil points under the post-Scry.AiFixpoint.fixpoint state. A branch whose condition is
 constant-false only keeps the other target, so a guarded block is not alarmed. -/
-partial def Scry.nReachGo (g : Scry.Fn) (ncfg : Scry.NCfg) (st : AState)
+partial def Scry.nReachGo (g : Scry.Fn) (ncfg : Scry.NCfg) (st : Scry.AiFixpoint.AState)
     (work : List Nat) (seen : List Nat) : List Nat :=
   match work with
   | .nil => seen
@@ -585,7 +585,7 @@ partial def Scry.nReachGo (g : Scry.Fn) (ncfg : Scry.NCfg) (st : AState)
       let succs := Scry.succs g p;
       let next := match Scry.nodeTerm g p with
         | .some (.br c t f _) =>
-          let env := AState.at ncfg.cfg st (Scry.nLastOf ncfg.bases p);
+          let env := Scry.AiFixpoint.AState.at ncfg.cfg st (Scry.nLastOf ncfg.bases p);
           match Scry.condKnown env c with
           | .some .true => List.cons (Scry.nodeOf g t 0) .nil
           | .some .false => List.cons (Scry.nodeOf g f 0) .nil
@@ -608,17 +608,17 @@ def Scry.nullDetail (b : Scry.NBlock) : String :=
 
 /-- The nullness warnings of one translated function: a dereference of a maybe-null
 value, and an assignment of a maybe-null value to a non-null-annotated variable. Both
-are read off the same post-fixpoint; they are separate alarm classes so the second can
+are read off the same post-Scry.AiFixpoint.fixpoint; they are separate alarm classes so the second can
 be reported where no dereference follows (the CS8600 shape). -/
-def Scry.nullWarningsOfCfg (fnName : String) (ncfg : Scry.NCfg) (st : AState)
+def Scry.nullWarningsOfCfg (fnName : String) (ncfg : Scry.NCfg) (st : Scry.AiFixpoint.AState)
     (reach : List Nat) : List Scry.MemWarning :=
   Scry.concatLists (fun b =>
     let point := b.2.point;
     match Scry.memNat point reach with
     | .false => .nil
     | .true =>
-      let alarms := Scry.AiCfg.AStmt.alarms (Scry.AiCfg.AiMach.mk 64) b.1
-        (AState.at ncfg.cfg st b.1) b.2.stmt;
+      let alarms := Scry.AiFixpoint.AiCfg.AStmt.alarms (Scry.AiCfg.AiMach.mk 64) b.1
+        (Scry.AiFixpoint.AState.at ncfg.cfg st b.1) b.2.stmt;
       let derefs := List.filter (fun a => match a with
         | .nullDeref _ => .true
         | _ => .false) alarms;
@@ -639,7 +639,7 @@ def Scry.nullWarningsOfFuncWith (fn : Wil.Func) (tab : List (String × Nat))
   | .false => .nil
   | .true =>
     let ncfg := Scry.translateWith fn tab tbls;
-    let st := fixpointFrom (Scry.AiCfg.AiMach.mk 64) ncfg.cfg (Scry.nEntryEnvWith tbls.paramsMaybe fn);
+    let st := Scry.AiFixpoint.fixpointFrom (Scry.AiCfg.AiMach.mk 64) ncfg.cfg (Scry.nEntryEnvWith tbls.paramsMaybe fn);
     let reach := Scry.nReachGo g ncfg st
       (List.cons (Scry.entryNode g) .nil) .nil;
     Scry.nullWarningsOfCfg fn.name ncfg st reach
