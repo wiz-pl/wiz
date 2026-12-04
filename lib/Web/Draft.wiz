@@ -251,18 +251,18 @@ structure Draft.State where
 
 /-- The state of `code`: the matching example's id, or `""`. -/
 def Draft.stateFor (code : String) : Draft.State :=
-  match Examples.presetOf code with
+  match Web.Examples.presetOf code with
   | .some e => Draft.State.mk code e.id
   | .none => Draft.State.mk code ""
 
 /-- The first paint's state: the default example. -/
 def Draft.defaultState : Draft.State :=
-  let id := Examples.defaultExampleId;
-  Draft.State.mk (Examples.codeOf id) id
+  let id := Web.Examples.defaultExampleId;
+  Draft.State.mk (Web.Examples.codeOf id) id
 
 /-- The example the text is exactly, as a menu value (`""` when it is custom). -/
 def Draft.matchedPresetId (code : String) : String :=
-  match Examples.presetOf code with
+  match Web.Examples.presetOf code with
   | .some e => e.id
   | .none => ""
 
@@ -270,7 +270,7 @@ def Draft.matchedPresetId (code : String) : String :=
 
 /-- `#preset=<id>` when the text is an example, `#code=<base64url>` otherwise. -/
 def Draft.encodeFragment (s : Draft.State) : String :=
-  match Examples.presetOf s.code with
+  match Web.Examples.presetOf s.code with
   | .some e => "#preset=" ++ Draft.percentEncode e.id
   | .none => "#code=" ++ Draft.base64UrlEncode s.code
 
@@ -283,7 +283,7 @@ def Draft.decodeFragment (hash : String) : Option Draft.State :=
   else
     let ps := Draft.params raw;
     match Draft.lookup "preset" ps with
-    | .some id => match Examples.exampleOf id with
+    | .some id => match Web.Examples.exampleOf id with
       | .some e => .some (Draft.State.mk e.code e.id)
       | .none => .none
     | .none => match Draft.lookup "code" ps with

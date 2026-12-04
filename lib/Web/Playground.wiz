@@ -370,9 +370,9 @@ structure Page where
 /-- The first paint: the default example in the editor, the examples menu on it,
 "loading the engine…", Run disabled, an empty count. -/
 def Page.initial : Page :=
-  Page.mk (WebEditor.initial (Examples.codeOf Examples.defaultExampleId))
+  Page.mk (WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
     (Model.mk List.nil 0 "loading the engine…" "running" "")
-    "engine: loading" Examples.defaultExampleId 0 0 0 0 0 "" "" Goals.initial
+    "engine: loading" Web.Examples.defaultExampleId 0 0 0 0 0 "" "" Goals.initial
 
 def Page.setEditor (s : Page) (e : WebEditor) : Page := { s with editor := e }
 
@@ -456,7 +456,7 @@ def Page.clearOutput (s : Page) : Page :=
 /-- Load example `id`: the editor's text becomes its program and the output pane is
 emptied (the page runs it). An unknown id changes nothing. -/
 def Page.loadExample (s : Page) (id : String) : Page :=
-  match Examples.exampleOf id with
+  match Web.Examples.exampleOf id with
   | .none => s
   | .some e =>
     let s1 := Page.clearOutput s;
@@ -540,7 +540,7 @@ inductive PageMsg where
   | reconnect
 
 /-- An example's `<option>` attributes: its id, and `selected` when it is the current one. -/
-def Page.exampleAttrs (current : String) (e : Examples.Example) : List Loom.Attr :=
+def Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Loom.Attr :=
   match String.eq current e.id with
   | .true => [Loom.attr "value" e.id, Loom.attr "selected" "selected"]
   | .false => [Loom.attr "value" e.id]
@@ -627,7 +627,7 @@ def Page.toolbar (s : Page) : Loom.VNode PageMsg :=
         (Loom.el "select" [Loom.id "preset", Loom.attr "aria-label" "Load an example"]
           (List.cons (Page.customOption s.preset)
             (List.map (fun e => Loom.el "option" (Page.exampleAttrs s.preset e) [Loom.text e.title])
-              Examples.examples)))
+              Web.Examples.examples)))
     , Page.button "share" "Share" PageMsg.share
     , Page.button "save" "Save" PageMsg.save
     , Page.button "reset" "Reset" PageMsg.reset

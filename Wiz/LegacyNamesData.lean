@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "696b292ae33ec69a7e9ce5aefd84dc6a6ed19b2476c32d70e336d56625e87ab5"
+def sourceDigest : String := "72f4c1b38902079083a54d99de5c86591899b4fc84b012eefeeba4bb04d91c1a"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8458,15 +8458,6 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.unitsOfIndex",
     "Web.EditorModel	EditorModel.utf16FromCodePointsGo",
     "Web.EditorModel	EditorModel.utf16OffsetFromCodePoints",
-    "Web.Examples	Examples.Example",
-    "Web.Examples	Examples.codeOf",
-    "Web.Examples	Examples.defaultExampleId",
-    "Web.Examples	Examples.exampleOf",
-    "Web.Examples	Examples.exampleOfFrom",
-    "Web.Examples	Examples.examples",
-    "Web.Examples	Examples.presetOf",
-    "Web.Examples	Examples.presetOfFrom",
-    "Web.Examples	Examples.titleOf",
     "Web.Goals	Goals.Model",
     "Web.Goals	Goals.Msg",
     "Web.Goals	Goals.ack",
@@ -8808,8 +8799,8 @@ def keys : Array String :=
     "Web.Playground	Page.customOption",
     "Web.Playground	Page.effect",
     "Web.Playground	Page.enable",
-    "Web.Playground	Page.exampleAttrs"] ++
-  #["Web.Playground	Page.failed",
+    "Web.Playground	Page.exampleAttrs",
+    "Web.Playground	Page.failed",
     "Web.Playground	Page.finished",
     "Web.Playground	Page.footer",
     "Web.Playground	Page.goalsHead",
@@ -8817,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	Page.initial",
     "Web.Playground	Page.key",
     "Web.Playground	Page.load",
-    "Web.Playground	Page.loadExample",
-    "Web.Playground	Page.main",
+    "Web.Playground	Page.loadExample"] ++
+  #["Web.Playground	Page.main",
     "Web.Playground	Page.noteWith",
     "Web.Playground	Page.outputHead",
     "Web.Playground	Page.requestJson",
@@ -9208,8 +9199,8 @@ def keys : Array String :=
     "Word	U64",
     "Word	U64.ofNat",
     "Word	U8",
-    "Word	U8.ofNat"] ++
-  #["Word	UIntN",
+    "Word	U8.ofNat",
+    "Word	UIntN",
     "Word	UIntN.add",
     "Word	UIntN.addNative",
     "Word	UIntN.below",
@@ -9217,8 +9208,8 @@ def keys : Array String :=
     "Word	UIntN.beqNative",
     "Word	UIntN.div",
     "Word	UIntN.divNative",
-    "Word	UIntN.ext",
-    "Word	UIntN.land",
+    "Word	UIntN.ext"] ++
+  #["Word	UIntN.land",
     "Word	UIntN.landNative",
     "Word	UIntN.le",
     "Word	UIntN.leNative",

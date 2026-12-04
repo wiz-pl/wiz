@@ -8448,15 +8448,6 @@ Web.EditorModel	EditorModel.unitsOf	leaf-prefixed	lib/Web/EditorModel.wiz	36
 Web.EditorModel	EditorModel.unitsOfIndex	leaf-prefixed	lib/Web/EditorModel.wiz	121
 Web.EditorModel	EditorModel.utf16FromCodePointsGo	leaf-prefixed	lib/Web/EditorModel.wiz	284
 Web.EditorModel	EditorModel.utf16OffsetFromCodePoints	leaf-prefixed	lib/Web/EditorModel.wiz	296
-Web.Examples	Examples.Example	leaf-prefixed	lib/Web/Examples.wiz	17
-Web.Examples	Examples.codeOf	leaf-prefixed	lib/Web/Examples.wiz	65
-Web.Examples	Examples.defaultExampleId	leaf-prefixed	lib/Web/Examples.wiz	40
-Web.Examples	Examples.exampleOf	leaf-prefixed	lib/Web/Examples.wiz	49
-Web.Examples	Examples.exampleOfFrom	leaf-prefixed	lib/Web/Examples.wiz	43
-Web.Examples	Examples.examples	leaf-prefixed	lib/Web/Examples.wiz	23
-Web.Examples	Examples.presetOf	leaf-prefixed	lib/Web/Examples.wiz	60
-Web.Examples	Examples.presetOfFrom	leaf-prefixed	lib/Web/Examples.wiz	53
-Web.Examples	Examples.titleOf	leaf-prefixed	lib/Web/Examples.wiz	73
 Web.Goals	Goals.Model	leaf-prefixed	lib/Web/Goals.wiz	388
 Web.Goals	Goals.Msg	leaf-prefixed	lib/Web/Goals.wiz	628
 Web.Goals	Goals.ack	leaf-prefixed	lib/Web/Goals.wiz	509

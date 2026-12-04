@@ -52,7 +52,7 @@ def failsLoom (input : String) (fragment : String) : IO Unit := do
 def draftPrelude : String :=
   "import Web.Draft\nimport Web.Editor\nimport Web.Examples\nimport Web.Loom\nimport Web.Playground\n" ++
   "def custom : Draft.State := Draft.State.mk \"def one : Nat := 1\\n\" \"\"\n" ++
-  "def listsState : Draft.State := Draft.State.mk (Examples.codeOf \"lists\") \"lists\"\n" ++
+  "def listsState : Draft.State := Draft.State.mk (Web.Examples.codeOf \"lists\") \"lists\"\n" ++
   "def ready : Page := Page.effect Page.initial \"enable\" \"1\" \"\"\n"
 
 /-- A goals pane with one widget item, for the host/runtime boundary case. -/
