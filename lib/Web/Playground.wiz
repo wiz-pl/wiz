@@ -11,23 +11,23 @@ import Web.Loom
 /-!
 # Web.Playground
 
-The playground's output pane as a Loom app.
+The playground's output pane as a Loom Web.Playground.app.
 
 The pane is pure presentation. The page owns the editor and the Wasm engine; it hands
-the engine's text to `Model.ofText` (a run) or `Model.ofFailure` (an exit, abort or
+the engine's text to `Web.Playground.Model.ofText` (a run) or `Web.Playground.Model.ofFailure` (an exit, abort or
 trap) and renders the result. Nothing here calls the engine, so the component renders
 and diffs without WebAssembly (`web/playground_loom_gen.wiz` drives it under
 `web/playground_loom_test.mjs`).
 
-`Line.kind` is the CSS class the page already uses: `err` for an error line, `val` for a
-kernel value (`val raw` when `renderValue` does not know its shape). The value grammar
+`Web.Playground.Line.kind` is the CSS class the page already uses: `err` for an error line, `val` for a
+kernel value (`val raw` when `Web.Playground.renderValue` does not know its shape). The value grammar
 (`web/framework/values.mjs`, the test oracle) lives here now, so a line's kind is decided
 in one place; the JavaScript module is only the corpus's reference.
 -/
 
 /-- One output line: the engine's text, the classes the page adds, what the line shows
 (a value's friendly form) and its tooltip (the raw text of a value). -/
-structure Line where
+structure Web.Playground.Line where
   text : String
   kind : String
   shown : String
@@ -36,8 +36,8 @@ structure Line where
 /-- The pane's state: the lines, how many of them are errors, the page's status pair
 (`setStatus(text, kind)`), and the `#count` text (the page writes `exit code 3` there
 for a failure instead of a line count). -/
-structure Model where
-  lines : List Line
+structure Web.Playground.Model where
+  lines : List Web.Playground.Line
   failures : Nat
   status : String
   statusKind : String
@@ -45,17 +45,17 @@ structure Model where
 
 /-- The pane has no events yet. The clear control is the first one it will gain; the
 run and the engine stay on the page's side because they are effects. -/
-inductive PlaygroundMsg where
+inductive Web.Playground.PlaygroundMsg where
   | clear
 
-def Model.empty : Model := Model.mk List.nil 0 "" "" "0 lines"
+def Web.Playground.Model.empty : Web.Playground.Model := Web.Playground.Model.mk List.nil 0 "" "" "0 lines"
 
-def nonEmpty (s : String) : Bool :=
+def Web.Playground.nonEmpty (s : String) : Bool :=
   match String.isEmpty s with
   | .true => .false
   | .false => .true
 
-def isErr (l : Line) : Bool :=
+def Web.Playground.isErr (l : Web.Playground.Line) : Bool :=
   match String.eq l.kind "err" with
   | .true => .true
   | .false => .false
@@ -64,108 +64,108 @@ def isErr (l : Line) : Bool :=
 --
 -- `#eval` prints the kernel's normal form: the runtime's tagged values, e.g.
 -- `con((#1, (con((#0, (tt, tt))), (tt, tt))))` for 1. The page used to parse that shape in
--- JavaScript (`isValue`, `renderValue`); the pane's classification is here now, so a
+-- JavaScript (`Web.Playground.isValue`, `Web.Playground.renderValue`); the pane's classification is here now, so a
 -- line's kind is decided in one place. The JavaScript module is still the oracle:
 -- `web/playground_loom_gen.wiz` carries a corpus and `web/playground_loom_test.mjs`
 -- compares the two.
 
 /-- A value as the runtime prints it: `tt`, a tag `#n`, or a pair. -/
-inductive PlaygroundValue where
+inductive Web.Playground.PlaygroundValue where
   | tt
   | tag (n : Nat)
-  | pair (a b : PlaygroundValue)
+  | pair (a b : Web.Playground.PlaygroundValue)
 
 /-- Skip the white space the printer may put between tokens (space, newline, tab). -/
-def PlaygroundValue.skip : List Char → List Char
+def Web.Playground.PlaygroundValue.skip : List Char → List Char
   | .nil => .nil
   | .cons c rest => match Char.isSpace c with
-    | .true => PlaygroundValue.skip rest
+    | .true => Web.Playground.PlaygroundValue.skip rest
     | .false => .cons c rest
 
 /-- Whether `p` is a prefix of `s`. -/
-def PlaygroundValue.isPrefix (p s : List Char) : Bool :=
+def Web.Playground.PlaygroundValue.isPrefix (p s : List Char) : Bool :=
   match p, s with
   | .nil, _ => .true
   | .cons _ _, .nil => .false
   | .cons pc ps, .cons sc ss => match Char.eq pc sc with
-    | .true => PlaygroundValue.isPrefix ps ss
+    | .true => Web.Playground.PlaygroundValue.isPrefix ps ss
     | .false => .false
 
 /-- The decimal digits at the front of `cs`, with the rest. -/
-partial def PlaygroundValue.digits (n : Nat) (cs : List Char) : Nat × List Char :=
+partial def Web.Playground.PlaygroundValue.digits (n : Nat) (cs : List Char) : Nat × List Char :=
   match cs with
   | .nil => (n, .nil)
   | .cons c rest => match Char.isDigit c with
-    | .true => PlaygroundValue.digits (n * 10 + (Char.code c - 48)) rest
+    | .true => Web.Playground.PlaygroundValue.digits (n * 10 + (Char.code c - 48)) rest
     | .false => (n, cs)
 
 /-- Parse one value at the front of `cs`: `tt`, `#n`, `(a, b)`, or `con(v)` (which is just
 `v`). Mirrors `parse` in `web/framework/values.mjs`. -/
-partial def PlaygroundValue.at (cs : List Char) : Option (PlaygroundValue × List Char) :=
-  let s := PlaygroundValue.skip cs;
-  match PlaygroundValue.isPrefix (String.chars "con(") s with
-  | .true => match PlaygroundValue.at (List.drop 4 s) with
+partial def Web.Playground.PlaygroundValue.at (cs : List Char) : Option (Web.Playground.PlaygroundValue × List Char) :=
+  let s := Web.Playground.PlaygroundValue.skip cs;
+  match Web.Playground.PlaygroundValue.isPrefix (String.chars "con(") s with
+  | .true => match Web.Playground.PlaygroundValue.at (List.drop 4 s) with
     | .none => .none
-    | .some p => match PlaygroundValue.skip p.2 with
+    | .some p => match Web.Playground.PlaygroundValue.skip p.2 with
       | .nil => .none
       | .cons c rest => match Char.eq c (Char.mk 41) with
         | .true => .some (p.1, rest)
         | .false => .none
-  | .false => match PlaygroundValue.isPrefix (String.chars "tt") s with
-    | .true => .some (PlaygroundValue.tt, List.drop 2 s)
+  | .false => match Web.Playground.PlaygroundValue.isPrefix (String.chars "tt") s with
+    | .true => .some (Web.Playground.PlaygroundValue.tt, List.drop 2 s)
     | .false => match s with
       | .nil => .none
       | .cons c rest => match Char.eq c (Char.mk 35) with
         | .true => match rest with
           | .nil => .none
           | .cons d _ => match Char.isDigit d with
-            | .true => let p := PlaygroundValue.digits 0 rest; .some (PlaygroundValue.tag p.1, p.2)
+            | .true => let p := Web.Playground.PlaygroundValue.digits 0 rest; .some (Web.Playground.PlaygroundValue.tag p.1, p.2)
             | .false => .none
         | .false => match Char.eq c (Char.mk 40) with
-          | .true => match PlaygroundValue.at rest with
+          | .true => match Web.Playground.PlaygroundValue.at rest with
             | .none => .none
-            | .some a => match PlaygroundValue.skip a.2 with
+            | .some a => match Web.Playground.PlaygroundValue.skip a.2 with
               | .nil => .none
               | .cons comma r => match Char.eq comma (Char.mk 44) with
-                | .true => match PlaygroundValue.at r with
+                | .true => match Web.Playground.PlaygroundValue.at r with
                   | .none => .none
-                  | .some b => match PlaygroundValue.skip b.2 with
+                  | .some b => match Web.Playground.PlaygroundValue.skip b.2 with
                     | .nil => .none
                     | .cons close r2 => match Char.eq close (Char.mk 41) with
-                      | .true => .some (PlaygroundValue.pair a.1 b.1, r2)
+                      | .true => .some (Web.Playground.PlaygroundValue.pair a.1 b.1, r2)
                       | .false => .none
                 | .false => .none
           | .false => .none
 
 /-- A whole string as one value (nothing but white space after it). -/
-def PlaygroundValue.whole (s : String) : Option PlaygroundValue :=
-  match PlaygroundValue.at (String.chars s) with
+def Web.Playground.PlaygroundValue.whole (s : String) : Option Web.Playground.PlaygroundValue :=
+  match Web.Playground.PlaygroundValue.at (String.chars s) with
   | .none => .none
-  | .some p => match PlaygroundValue.skip p.2 with
+  | .some p => match Web.Playground.PlaygroundValue.skip p.2 with
     | .nil => .some p.1
     | .cons _ _ => .none
 
 /-- The fields of a constructor's payload, `(f1, (f2, … (tt, tt)))`; `(tt, tt)` is none. -/
-partial def PlaygroundValue.fields (v : PlaygroundValue) (acc : List PlaygroundValue) : Option (List PlaygroundValue) :=
+partial def Web.Playground.PlaygroundValue.fields (v : Web.Playground.PlaygroundValue) (acc : List Web.Playground.PlaygroundValue) : Option (List Web.Playground.PlaygroundValue) :=
   match v with
   | .pair a b => match a, b with
     | .tt, .tt => .some (List.reverse acc)
-    | _, _ => PlaygroundValue.fields b (.cons a acc)
+    | _, _ => Web.Playground.PlaygroundValue.fields b (.cons a acc)
   | _ => .none
 
 /-- `con((#tag, payload))` as the tag and its fields. -/
-def PlaygroundValue.con (v : PlaygroundValue) : Option (Nat × List PlaygroundValue) :=
+def Web.Playground.PlaygroundValue.con (v : Web.Playground.PlaygroundValue) : Option (Nat × List Web.Playground.PlaygroundValue) :=
   match v with
   | .pair a b => match a with
-    | .tag n => match PlaygroundValue.fields b List.nil with
+    | .tag n => match Web.Playground.PlaygroundValue.fields b List.nil with
       | .some fs => .some (n, fs)
       | .none => .none
     | _ => .none
   | _ => .none
 
 /-- A Nat: a chain of `succ` (tag 1, one field) to `zero` (tag 0, no fields). -/
-partial def PlaygroundValue.nat (v : PlaygroundValue) : Option Nat :=
-  match PlaygroundValue.con v with
+partial def Web.Playground.PlaygroundValue.nat (v : Web.Playground.PlaygroundValue) : Option Nat :=
+  match Web.Playground.PlaygroundValue.con v with
   | .none => .none
   | .some c => match Nat.beq c.1 0 with
     | .true => match c.2 with
@@ -175,7 +175,7 @@ partial def PlaygroundValue.nat (v : PlaygroundValue) : Option Nat :=
       | .true => match c.2 with
         | .nil => .none
         | .cons f rest => match rest with
-          | .nil => match PlaygroundValue.nat f with
+          | .nil => match Web.Playground.PlaygroundValue.nat f with
             | .some n => .some (n + 1)
             | .none => .none
           | .cons _ _ => .none
@@ -183,8 +183,8 @@ partial def PlaygroundValue.nat (v : PlaygroundValue) : Option Nat :=
 
 mutual
 /-- A list: `nil` (tag 0, no fields; only inside a list) or `cons` (tag 1, two fields). -/
-partial def PlaygroundValue.list (nested : Bool) (v : PlaygroundValue) : Option (List String) :=
-  match PlaygroundValue.con v with
+partial def Web.Playground.PlaygroundValue.list (nested : Bool) (v : Web.Playground.PlaygroundValue) : Option (List String) :=
+  match Web.Playground.PlaygroundValue.con v with
   | .none => .none
   | .some c => match Nat.beq c.1 0 with
     | .true => match c.2 with
@@ -198,108 +198,108 @@ partial def PlaygroundValue.list (nested : Bool) (v : PlaygroundValue) : Option 
         | .cons head rest => match rest with
           | .nil => .none
           | .cons tail more => match more with
-            | .nil => match PlaygroundValue.elem head with
+            | .nil => match Web.Playground.PlaygroundValue.elem head with
               | .none => .none
-              | .some h => match PlaygroundValue.list .true tail with
+              | .some h => match Web.Playground.PlaygroundValue.list .true tail with
                 | .none => .none
                 | .some t => .some (.cons h t)
             | .cons _ _ => .none
       | .false => .none
 
 /-- One element of a list: a positive Nat, `true`, or a nested list. -/
-partial def PlaygroundValue.elem (v : PlaygroundValue) : Option String :=
-  match PlaygroundValue.nat v with
+partial def Web.Playground.PlaygroundValue.elem (v : Web.Playground.PlaygroundValue) : Option String :=
+  match Web.Playground.PlaygroundValue.nat v with
   | .some n => match Nat.beq n 0 with
-    | .true => PlaygroundValue.elemOther v
+    | .true => Web.Playground.PlaygroundValue.elemOther v
     | .false => .some (Nat.toString n)
-  | .none => PlaygroundValue.elemOther v
+  | .none => Web.Playground.PlaygroundValue.elemOther v
 
-/-- The fallbacks of `PlaygroundValue.elem`: a `true`, then a nested list. -/
-partial def PlaygroundValue.elemOther (v : PlaygroundValue) : Option String :=
-  match PlaygroundValue.con v with
+/-- The fallbacks of `Web.Playground.PlaygroundValue.elem`: a `true`, then a nested list. -/
+partial def Web.Playground.PlaygroundValue.elemOther (v : Web.Playground.PlaygroundValue) : Option String :=
+  match Web.Playground.PlaygroundValue.con v with
   | .some c => match Nat.beq c.1 1 with
     | .true => match c.2 with
       | .nil => .some "true"
-      | .cons _ _ => PlaygroundValue.elemList v
-    | .false => PlaygroundValue.elemList v
-  | .none => PlaygroundValue.elemList v
+      | .cons _ _ => Web.Playground.PlaygroundValue.elemList v
+    | .false => Web.Playground.PlaygroundValue.elemList v
+  | .none => Web.Playground.PlaygroundValue.elemList v
 
-partial def PlaygroundValue.elemList (v : PlaygroundValue) : Option String :=
-  match PlaygroundValue.list .true v with
+partial def Web.Playground.PlaygroundValue.elemList (v : Web.Playground.PlaygroundValue) : Option String :=
+  match Web.Playground.PlaygroundValue.list .true v with
   | .none => .none
   | .some xs => .some (String.append "[" (String.append (String.intercalate ", " xs) "]"))
 end
 
-/-- `renderValue`'s last fallback: a list (where `nil` alone is not enough: it looks like
+/-- `Web.Playground.renderValue`'s last fallback: a list (where `nil` alone is not enough: it looks like
 `false` and `0`). -/
-def renderList (v : PlaygroundValue) : Option String :=
-  match PlaygroundValue.list .false v with
+def Web.Playground.renderList (v : Web.Playground.PlaygroundValue) : Option String :=
+  match Web.Playground.PlaygroundValue.list .false v with
   | .none => .none
   | .some xs => .some (String.append "[" (String.append (String.intercalate ", " xs) "]"))
 
-/-- `renderValue`'s first fallbacks: a `true`, then a list. -/
-def renderOther (v : PlaygroundValue) : Option String :=
-  match PlaygroundValue.con v with
+/-- `Web.Playground.renderValue`'s first fallbacks: a `true`, then a list. -/
+def Web.Playground.renderOther (v : Web.Playground.PlaygroundValue) : Option String :=
+  match Web.Playground.PlaygroundValue.con v with
   | .some c => match Nat.beq c.1 1 with
     | .true => match c.2 with
       | .nil => .some "true"
-      | .cons _ _ => renderList v
-    | .false => renderList v
-  | .none => renderList v
+      | .cons _ _ => Web.Playground.renderList v
+    | .false => Web.Playground.renderList v
+  | .none => Web.Playground.renderList v
 
 /-- The display text for one output line, or `none` to show it as it came (the page's
-`renderValue`). -/
-def renderValue (line : String) : Option String :=
-  match PlaygroundValue.whole line with
+`Web.Playground.renderValue`). -/
+def Web.Playground.renderValue (line : String) : Option String :=
+  match Web.Playground.PlaygroundValue.whole line with
   | .none => .none
-  | .some v => match PlaygroundValue.nat v with
+  | .some v => match Web.Playground.PlaygroundValue.nat v with
     | .some n => match Nat.beq n 0 with
-      | .true => renderOther v
+      | .true => Web.Playground.renderOther v
       | .false => .some (Nat.toString n)
-    | .none => renderOther v
+    | .none => Web.Playground.renderOther v
 
 /-- Lines that are a kernel value rather than a definition or an error. -/
-def isValue (line : String) : Bool := String.startsWith line "con("
+def Web.Playground.isValue (line : String) : Bool := String.startsWith line "con("
 
 
 /-- `line`, plus `err`/`val` when the line has a kind (the page sets `line` and adds
 the kind separately). -/
-def Line.cls (l : Line) : String :=
+def Web.Playground.Line.cls (l : Web.Playground.Line) : String :=
   match String.isEmpty l.kind with
   | .true => "line"
   | .false => String.append "line " l.kind
 
 /-- An output line, classified the way the page's `line()` does: `error:` and
 `parse error` are `err`; a kernel value (`con(…)`) is `val` with its friendly form when
-`renderValue` knows it (`val raw` otherwise); everything else is plain text. -/
-def Line.ofText (text : String) : Line :=
+`Web.Playground.renderValue` knows it (`val raw` otherwise); everything else is plain text. -/
+def Web.Playground.Line.ofText (text : String) : Web.Playground.Line :=
   match String.startsWith text "error:" with
-  | .true => Line.mk text "err" text ""
+  | .true => Web.Playground.Line.mk text "err" text ""
   | .false =>
     match String.startsWith text "parse error" with
-    | .true => Line.mk text "err" text ""
-    | .false => match isValue text with
-      | .true => match renderValue text with
-        | .some shown => Line.mk text "val" shown text
-        | .none => Line.mk text "val raw" text text
-      | .false => Line.mk text "" text ""
+    | .true => Web.Playground.Line.mk text "err" text ""
+    | .false => match Web.Playground.isValue text with
+      | .true => match Web.Playground.renderValue text with
+        | .some shown => Web.Playground.Line.mk text "val" shown text
+        | .none => Web.Playground.Line.mk text "val raw" text text
+      | .false => Web.Playground.Line.mk text "" text ""
 
 /-- A line's attributes: its class, and the raw text as the tooltip of a value line. -/
-def Line.attrs (l : Line) : List Loom.Attr :=
+def Web.Playground.Line.attrs (l : Web.Playground.Line) : List Loom.Attr :=
   match String.isEmpty l.title with
-  | .true => [Loom.class (Line.cls l)]
-  | .false => [Loom.class (Line.cls l), Loom.attr "title" l.title]
+  | .true => [Loom.class (Web.Playground.Line.cls l)]
+  | .false => [Loom.class (Web.Playground.Line.cls l), Loom.attr "title" l.title]
 
 /-- The non-empty lines of `text`, classified. -/
-def linesOf (text : String) : List Line :=
-  List.map Line.ofText (List.filter nonEmpty (String.splitOn text "\n"))
+def Web.Playground.linesOf (text : String) : List Web.Playground.Line :=
+  List.map Web.Playground.Line.ofText (List.filter Web.Playground.nonEmpty (String.splitOn text "\n"))
 
-def countOf (ls : List Line) : Nat :=
-  List.length (List.filter isErr ls)
+def Web.Playground.countOf (ls : List Web.Playground.Line) : Nat :=
+  List.length (List.filter Web.Playground.isErr ls)
 
 /-- The `#count` text, exactly what the page writes today: `3 lines`, or
 `3 lines · 1 error`. -/
-def plainCount (ls : List Line) (failures : Nat) : String :=
+def Web.Playground.plainCount (ls : List Web.Playground.Line) (failures : Nat) : String :=
   let n := List.length ls;
   let base := String.append (Nat.toString n) (match Nat.beq n 1 with
     | .true => " line"
@@ -312,34 +312,34 @@ def plainCount (ls : List Line) (failures : Nat) : String :=
         | .false => " errors")))
 
 /-- A run that produced output. `status`/`kind` are the page's `setStatus` pair. -/
-def Model.ofText (text : String) (status : String) (kind : String) : Model :=
-  let ls := linesOf text;
-  let f := countOf ls;
-  Model.mk ls f status kind (plainCount ls f)
+def Web.Playground.Model.ofText (text : String) (status : String) (kind : String) : Web.Playground.Model :=
+  let ls := Web.Playground.linesOf text;
+  let f := Web.Playground.countOf ls;
+  Web.Playground.Model.mk ls f status kind (Web.Playground.plainCount ls f)
 
 /-- A run that ended in the engine guard: its lines, the page's status, and the count
 the page shows instead of a line count (`exit code 3`, or the failure's kind). -/
-def Model.ofFailure (text : String) (status : String) (count : String) (kind : String) : Model :=
-  let ls := linesOf text;
-  Model.mk ls (countOf ls) status kind count
+def Web.Playground.Model.ofFailure (text : String) (status : String) (count : String) (kind : String) : Web.Playground.Model :=
+  let ls := Web.Playground.linesOf text;
+  Web.Playground.Model.mk ls (Web.Playground.countOf ls) status kind count
 
-def Line.view {M : Type} (l : Line) : Loom.VNode M :=
-  Loom.el "div" (Line.attrs l) [Loom.text l.shown]
+def Web.Playground.Line.view {M : Type} (l : Web.Playground.Line) : Loom.VNode M :=
+  Loom.el "div" (Web.Playground.Line.attrs l) [Loom.text l.shown]
 
 /-- The pane: the page's `#output` element, one `.line` div per line. -/
-def Model.view {M : Type} (s : Model) : Loom.VNode M :=
+def Web.Playground.Model.view {M : Type} (s : Web.Playground.Model) : Loom.VNode M :=
   Loom.el "div"
     [Loom.class "output", Loom.attr "id" "output", Loom.attr "aria-live" "polite"]
-    (List.map Line.view s.lines)
+    (List.map Web.Playground.Line.view s.lines)
 
-/-- SSR of the pane at `s`, and its patches between two states. The app exists so
+/-- SSR of the pane at `s`, and its patches between two states. The Web.Playground.app exists so
 that the pane can be mounted through the same driver as any other Loom page once the
 playground serves it from its own Wasm instance. -/
-def app : Loom.App Model PlaygroundMsg := Loom.App.mk Model.empty
+def Web.Playground.app : Loom.App Web.Playground.Model Web.Playground.PlaygroundMsg := Loom.App.mk Web.Playground.Model.empty
   (fun _ s => s)
-  Model.view
+  Web.Playground.Model.view
 
--- ## The page (the whole playground as one Loom app)
+-- ## The page (the whole playground as one Loom Web.Playground.app)
 
 /-- The page's state: the editor component, the output pane's model (which owns
 `#status`'s text and kind and `#count`), the footer's engine line, the example the
@@ -347,15 +347,15 @@ editor holds, the transient note beside the status, and the **effect requests** 
 page cannot do itself.
 
 The runtime is pure, so a step cannot run the engine, write `localStorage` or touch
-`history`. Instead it increments a counter and `Page.requests` turns the non-zero ones
+`history`. Instead it increments a counter and `Web.Playground.Page.requests` turns the non-zero ones
 into a JSON list of `{kind, payload}`; `web/framework/mount.js` hands each to the page's
 `onRequest`, and the page acknowledges it with `wiz_loom_effect "ack"` after doing it.
 `loads` is a run, `save` a file download, `share` a copied link, and `sync` the URL
 fragment and the localStorage draft (the state format is `Web.Draft`'s, the storage and
 `history` calls are the host's). -/
-structure Page where
+structure Web.Playground.Page where
   editor : Web.Editor.WebEditor
-  output : Model
+  output : Web.Playground.Model
   engine : String
   preset : String
   loads : Nat
@@ -369,66 +369,66 @@ structure Page where
 
 /-- The first paint: the default example in the editor, the examples menu on it,
 "loading the engine…", Run disabled, an empty count. -/
-def Page.initial : Page :=
-  Page.mk (Web.Editor.WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
-    (Model.mk List.nil 0 "loading the engine…" "running" "")
+def Web.Playground.Page.initial : Web.Playground.Page :=
+  Web.Playground.Page.mk (Web.Editor.WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
+    (Web.Playground.Model.mk List.nil 0 "loading the engine…" "running" "")
     "engine: loading" Web.Examples.defaultExampleId 0 0 0 0 0 "" "" Web.Goals.initial
 
-def Page.setEditor (s : Page) (e : Web.Editor.WebEditor) : Page := { s with editor := e }
+def Web.Playground.Page.setEditor (s : Web.Playground.Page) (e : Web.Editor.WebEditor) : Web.Playground.Page := { s with editor := e }
 
 /-- The output pane's model, and the editor's `#count` text (the pane owns the count;
 the editor shows it). -/
-def Page.setOutput (s : Page) (o : Model) : Page :=
+def Web.Playground.Page.setOutput (s : Web.Playground.Page) (o : Web.Playground.Model) : Web.Playground.Page :=
   { s with editor := Web.Editor.WebEditor.withCount s.editor o.count, output := o }
 
-def Page.setEngine (s : Page) (engine : String) : Page := { s with engine := engine }
+def Web.Playground.Page.setEngine (s : Web.Playground.Page) (engine : String) : Web.Playground.Page := { s with engine := engine }
 
 /-- The goals pane's state. -/
-def Page.setPanel (s : Page) (panel : Web.Goals.Model) : Page := { s with panel := panel }
+def Web.Playground.Page.setPanel (s : Web.Playground.Page) (panel : Web.Goals.Model) : Web.Playground.Page := { s with panel := panel }
 
 /-- `setStatus(text, kind)`, the page's status line. -/
-def Page.status (s : Page) (text kind : String) : Page :=
+def Web.Playground.Page.status (s : Web.Playground.Page) (text kind : String) : Web.Playground.Page :=
   let o := s.output;
-  Page.setOutput s (Model.mk o.lines o.failures text kind o.count)
+  Web.Playground.Page.setOutput s (Web.Playground.Model.mk o.lines o.failures text kind o.count)
 
 /-- Run on or off (the page while the engine loads and while a run is in flight). -/
-def Page.enable (s : Page) (on : Bool) : Page :=
-  Page.setEditor s (Web.Editor.WebEditor.withDisabled s.editor (match on with | .true => .false | .false => .true))
+def Web.Playground.Page.enable (s : Web.Playground.Page) (on : Bool) : Web.Playground.Page :=
+  Web.Playground.Page.setEditor s (Web.Editor.WebEditor.withDisabled s.editor (match on with | .true => .false | .false => .true))
 
 /-- An effect request: its name and whatever the page needs to carry out (`""` when
 the state has everything). -/
-def Page.requestJson (kind payload : String) : Json :=
+def Web.Playground.Page.requestJson (kind payload : String) : Json :=
   Json.mkObj [("kind", Json.mkStr kind), ("payload", Json.mkStr payload)]
 
 /-- The program as the state format sees it. -/
-def Page.stateOf (s : Page) : Web.Draft.State :=
+def Web.Playground.Page.stateOf (s : Web.Playground.Page) : Web.Draft.State :=
   Web.Draft.State.mk s.editor.text s.preset
 
 /-- The requests the page must service now, as JSON: `[{"kind":"run","payload":""}, …]`
 in request order. A counter stays non-zero until the page's `ack` effect clears it, so
 a request that arrives while one is in flight is still visible after the first. -/
-def Page.requests (s : Page) : String :=
+def Web.Playground.Page.requests (s : Web.Playground.Page) : String :=
   let panelReqs := Web.Goals.requestItems s.panel;
   if Nat.beq s.loads 0 && Nat.beq s.save 0 && Nat.beq s.share 0 && Nat.beq s.sync 0 &&
      Nat.beq s.edits 0 && List.isEmpty panelReqs then "[]"
   else
-    let st := Page.stateOf s;
+    let st := Web.Playground.Page.stateOf s;
     let fragment := Web.Draft.encodeFragment st;
     let draft := Web.Draft.serializeDraft st;
     let syncPayload := Json.render (Json.mkObj
       [("draft", Json.mkStr draft), ("fragment", Json.mkStr fragment)]);
     let reqs :=
-      (if Nat.lt 0 s.loads then [Page.requestJson "run" ""] else [])
-      ++ (if Nat.lt 0 s.save then [Page.requestJson "save" (Web.Draft.withPrelude s.editor.text)] else [])
-      ++ (if Nat.lt 0 s.share then [Page.requestJson "share" fragment] else [])
-      ++ (if Nat.lt 0 s.sync then [Page.requestJson "sync" syncPayload] else [])
-      ++ (if Nat.lt 0 s.edits then [Page.requestJson "edit" s.editPayload] else []);
+      (if Nat.lt 0 s.loads then [Web.Playground.Page.requestJson "run" ""] else [])
+      ++ (if Nat.lt 0 s.save then [Web.Playground.Page.requestJson "save" (Web.Draft.withPrelude s.editor.text)] else [])
+      ++ (if Nat.lt 0 s.share then [Web.Playground.Page.requestJson "share" fragment] else [])
+      ++ (if Nat.lt 0 s.sync then [Web.Playground.Page.requestJson "sync" syncPayload] else [])
+      ++ (if Nat.lt 0 s.edits then [Web.Playground.Page.requestJson "edit" s.editPayload] else []);
     Json.render (Json.mkArr (List.append reqs panelReqs))
 
 /-- Clear a serviced request (`wiz_loom_effect "ack"`). -/
-def Page.ack (s : Page) (kind : String) : Page :=
+def Web.Playground.Page.ack (s : Web.Playground.Page) (kind : String) : Web.Playground.Page :=
   if String.eq kind "reveal" || String.eq kind "subterm" || String.eq kind "reconnect" then
-    Page.setPanel s (Web.Goals.ack s.panel kind)
+    Web.Playground.Page.setPanel s (Web.Goals.ack s.panel kind)
   else if String.eq kind "run" then { s with loads := 0 }
   else if String.eq kind "save" then { s with save := 0 }
   else if String.eq kind "share" then { s with share := 0 }
@@ -437,96 +437,96 @@ def Page.ack (s : Page) (kind : String) : Page :=
   else s
 
 /-- Note something for the page's short-lived message (`#note`). -/
-def Page.noteWith (s : Page) (text : String) : Page := { s with note := text }
+def Web.Playground.Page.noteWith (s : Web.Playground.Page) (text : String) : Web.Playground.Page := { s with note := text }
 
 /-- The state changed: ask the page to write the draft and the URL fragment. -/
-def Page.touch (s : Page) : Page := { s with sync := s.sync + 1 }
+def Web.Playground.Page.touch (s : Web.Playground.Page) : Web.Playground.Page := { s with sync := s.sync + 1 }
 
 /-- Ask the page to run the program, unless Run is disabled (the engine is loading or a
 run is in flight). -/
-def Page.requestRun (s : Page) : Page :=
+def Web.Playground.Page.requestRun (s : Web.Playground.Page) : Web.Playground.Page :=
   match s.editor.disabled with
   | .true => s
   | .false => { s with loads := s.loads + 1 }
 
 /-- Empty the output pane (the count goes back to `0 lines`; the status is the page's). -/
-def Page.clearOutput (s : Page) : Page :=
-  Page.setOutput s (Model.ofText "" s.output.status s.output.statusKind)
+def Web.Playground.Page.clearOutput (s : Web.Playground.Page) : Web.Playground.Page :=
+  Web.Playground.Page.setOutput s (Web.Playground.Model.ofText "" s.output.status s.output.statusKind)
 
 /-- Load example `id`: the editor's text becomes its program and the output pane is
 emptied (the page runs it). An unknown id changes nothing. -/
-def Page.loadExample (s : Page) (id : String) : Page :=
+def Web.Playground.Page.loadExample (s : Web.Playground.Page) (id : String) : Web.Playground.Page :=
   match Web.Examples.exampleOf id with
   | .none => s
   | .some e =>
-    let s1 := Page.clearOutput s;
-    let s2 := Page.setEditor s1 (Web.Editor.WebEditor.withText s1.editor e.code);
-    Page.touch { s2 with preset := id, loads := s2.loads + 1 }
+    let s1 := Web.Playground.Page.clearOutput s;
+    let s2 := Web.Playground.Page.setEditor s1 (Web.Editor.WebEditor.withText s1.editor e.code);
+    Web.Playground.Page.touch { s2 with preset := id, loads := s2.loads + 1 }
 
 /-- A run that finished: its output, classified, and the page's status text (`done in
 12 ms`). The kind is the output's: an error line makes it `error`, as the page's
 `errorCount` did. -/
-def Page.finished (s : Page) (text status : String) : Page :=
-  let bad := countOf (linesOf text);
+def Web.Playground.Page.finished (s : Web.Playground.Page) (text status : String) : Web.Playground.Page :=
+  let bad := Web.Playground.countOf (Web.Playground.linesOf text);
   let kind := match Nat.beq bad 0 with
     | .true => "ready"
     | .false => "error";
-  Page.setOutput s (Model.ofText text status kind)
+  Web.Playground.Page.setOutput s (Web.Playground.Model.ofText text status kind)
 
 /-- A run that ended in the engine guard: its lines, the status `failed`, and the count
 text the page shows instead of a line count (`exit code 3`, or the failure's kind). -/
-def Page.failed (s : Page) (text count : String) : Page :=
-  Page.setOutput s (Model.ofFailure text "failed" count "error")
+def Web.Playground.Page.failed (s : Web.Playground.Page) (text count : String) : Web.Playground.Page :=
+  Web.Playground.Page.setOutput s (Web.Playground.Model.ofFailure text "failed" count "error")
 
 /-- The editor's text replaced (a share link or the initial program). -/
-def Page.setText (s : Page) (text : String) : Page :=
-  Page.setEditor s (Web.Editor.WebEditor.withText s.editor text)
+def Web.Playground.Page.setText (s : Web.Playground.Page) (text : String) : Web.Playground.Page :=
+  Web.Playground.Page.setEditor s (Web.Editor.WebEditor.withText s.editor text)
 
 /-- Restore the default example and empty the output (`Reset`). -/
-def Page.reset (s : Page) : Page :=
+def Web.Playground.Page.reset (s : Web.Playground.Page) : Web.Playground.Page :=
   let d := Web.Draft.defaultState;
-  let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor d.code);
-  let s2 := Page.clearOutput s1;
-  Page.touch { s2 with preset := d.preset, note := "reset to the default program" }
+  let s1 := Web.Playground.Page.setEditor s (Web.Editor.WebEditor.withText s.editor d.code);
+  let s2 := Web.Playground.Page.clearOutput s1;
+  Web.Playground.Page.touch { s2 with preset := d.preset, note := "reset to the default program" }
 
 /-- The state from a URL fragment and a draft, in that order: the fragment wins, then
 the draft, then the default example (the static page's `initPageState`). -/
-def Page.load (s : Page) (hash draft : String) : Page :=
+def Web.Playground.Page.load (s : Web.Playground.Page) (hash draft : String) : Web.Playground.Page :=
   let fromUrl := Web.Draft.decodeFragment hash;
   let initial := match fromUrl with
     | .some st => st
     | .none => match Web.Draft.parseDraft draft with
       | .some st => st
       | .none => Web.Draft.defaultState;
-  let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor initial.code);
-  let s2 := Page.clearOutput s1;
-  let s3 := Page.touch { s2 with preset := initial.preset };
+  let s1 := Web.Playground.Page.setEditor s (Web.Editor.WebEditor.withText s.editor initial.code);
+  let s2 := Web.Playground.Page.clearOutput s1;
+  let s3 := Web.Playground.Page.touch { s2 with preset := initial.preset };
   match fromUrl with
-  | .some _ => Page.noteWith s3 "loaded the program from the link"
+  | .some _ => Web.Playground.Page.noteWith s3 "loaded the program from the link"
   | .none => match String.isEmpty hash with
     | .true => s3
-    | .false => Page.noteWith s3 "ignored an invalid playground link"
+    | .false => Web.Playground.Page.noteWith s3 "ignored an invalid playground link"
 
 /-- The page's effects (`wiz_loom_effect`), one typed entry point instead of one export
 per effect: the engine's result, the status, Run's state, the footer, the editor's text,
 the initial state and the request acknowledgement. -/
-def Page.effect (s : Page) (kind a b : String) : Page :=
-  if String.eq kind "finished" then Page.finished s a b
-  else if String.eq kind "failed" then Page.failed s a b
-  else if String.eq kind "status" then Page.status s a b
-  else if String.eq kind "enable" then Page.enable s (String.eq a "1")
-  else if String.eq kind "engine" then Page.setEngine s a
-  else if String.eq kind "text" then Page.setText s a
-  else if String.eq kind "edited" then Page.setText s a
-  else if String.eq kind "note" then Page.noteWith s a
-  else if String.eq kind "load" then Page.load s a b
-  else if String.eq kind "ack" then Page.ack s a
-  else if String.eq kind "panel" then Page.setPanel s (Web.Goals.effect s.panel a b "")
+def Web.Playground.Page.effect (s : Web.Playground.Page) (kind a b : String) : Web.Playground.Page :=
+  if String.eq kind "finished" then Web.Playground.Page.finished s a b
+  else if String.eq kind "failed" then Web.Playground.Page.failed s a b
+  else if String.eq kind "status" then Web.Playground.Page.status s a b
+  else if String.eq kind "enable" then Web.Playground.Page.enable s (String.eq a "1")
+  else if String.eq kind "engine" then Web.Playground.Page.setEngine s a
+  else if String.eq kind "text" then Web.Playground.Page.setText s a
+  else if String.eq kind "edited" then Web.Playground.Page.setText s a
+  else if String.eq kind "note" then Web.Playground.Page.noteWith s a
+  else if String.eq kind "load" then Web.Playground.Page.load s a b
+  else if String.eq kind "ack" then Web.Playground.Page.ack s a
+  else if String.eq kind "panel" then Web.Playground.Page.setPanel s (Web.Goals.effect s.panel a b "")
   else s
 
 /-- The page's messages: the editor's own, the examples menu's (`preset`, whose payload
 is the chosen id), and the toolbar's Share, Save, Reset and Clear. -/
-inductive PageMsg where
+inductive Web.Playground.PageMsg where
   | editor (m : Web.Editor.WebEditor.Msg)
   | preset
   | share
@@ -540,7 +540,7 @@ inductive PageMsg where
   | reconnect
 
 /-- An example's `<option>` attributes: its id, and `selected` when it is the current one. -/
-def Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Loom.Attr :=
+def Web.Playground.Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Loom.Attr :=
   match String.eq current e.id with
   | .true => [Loom.attr "value" e.id, Loom.attr "selected" "selected"]
   | .false => [Loom.attr "value" e.id]
@@ -549,7 +549,7 @@ def Page.exampleAttrs (current : String) (e : Web.Examples.Example) : List Loom.
 Ctrl+Enter, `s\ncm` for ⌘+S), and, when the event's target is a text field, the
 selection as `@start@end` after another newline. (A key is never a newline, and `@` is
 not a modifier.) -/
-def Page.splitKey (payload : String) : String × String :=
+def Web.Playground.Page.splitKey (payload : String) : String × String :=
   match String.splitOn payload "\n" with
   | .cons key (.cons mods _) =>
     match String.startsWith mods "@" with
@@ -559,82 +559,82 @@ def Page.splitKey (payload : String) : String × String :=
   | .nil => ("", "")
 
 /-- Find `@start@end` in the payload's parts. -/
-partial def Page.selectionGo : List String → Nat × Nat
+partial def Web.Playground.Page.selectionGo : List String → Nat × Nat
   | .nil => (0, 0)
   | .cons part rest =>
     match String.stripPrefix part "@" with
     | .some inner => match String.splitOn inner "@" with
       | .cons a (.cons b _) => (EditorModel.natOf a, EditorModel.natOf b)
       | _ => (0, 0)
-    | .none => Page.selectionGo rest
+    | .none => Web.Playground.Page.selectionGo rest
 
 /-- The selection a keydown carried: `@start@end` (UTF-16), or `0,0` when the event had
 no text field target. -/
-def Page.selectionOf (payload : String) : Nat × Nat :=
-  Page.selectionGo (String.splitOn payload "\n")
+def Web.Playground.Page.selectionOf (payload : String) : Nat × Nat :=
+  Web.Playground.Page.selectionGo (String.splitOn payload "\n")
 
 /-- Whether the key's modifiers include Ctrl or ⌘. -/
-def Page.command (mods : String) : Bool :=
+def Web.Playground.Page.command (mods : String) : Bool :=
   String.contains mods "c" || String.contains mods "m"
 
 /-- The keyboard policy: Ctrl/⌘+Enter runs, Ctrl/⌘+S saves, Tab asks the host for an
 indent at the selection. Every other key is the page's (it types, moves the caret, …)
 and the runtime does not consume it. -/
-def Page.key (s : Page) (payload : String) : Page :=
-  let p := Page.splitKey payload;
-  if Page.command p.2 then
-    if String.eq p.1 "Enter" then Page.requestRun s
-    else if String.eq p.1 "s" then Page.touch { s with save := s.save + 1 }
+def Web.Playground.Page.key (s : Web.Playground.Page) (payload : String) : Web.Playground.Page :=
+  let p := Web.Playground.Page.splitKey payload;
+  if Web.Playground.Page.command p.2 then
+    if String.eq p.1 "Enter" then Web.Playground.Page.requestRun s
+    else if String.eq p.1 "s" then Web.Playground.Page.touch { s with save := s.save + 1 }
     else s
   else if String.eq p.1 "Tab" then
-    let sel := Page.selectionOf payload;
+    let sel := Web.Playground.Page.selectionOf payload;
     { s with edits := s.edits + 1,
       editPayload := EditorModel.indentJson s.editor.text (Nat.repr sel.1) (Nat.repr sel.2) }
   else s
 
 /-- What the driver asks after a handled `Loom.onPrevent` event: did the runtime consume
 the default action? Only the two shortcuts and Tab do, so typing is never swallowed. -/
-def Page.consume (e : Loom.Event) (_s : Page) : Bool :=
+def Web.Playground.Page.consume (e : Loom.Event) (_s : Web.Playground.Page) : Bool :=
   match String.eq e.name "keydown" with
   | .false => .false
   | .true =>
-    let p := Page.splitKey e.payload;
-    if Page.command p.2 then String.eq p.1 "Enter" || String.eq p.1 "s"
+    let p := Web.Playground.Page.splitKey e.payload;
+    if Web.Playground.Page.command p.2 then String.eq p.1 "Enter" || String.eq p.1 "s"
     else Bool.or (String.eq p.1 "Tab") (Web.Goals.consume e)
 
 /-- The menu's "Custom program" option: selected when the text is no example exactly
 (`preset` is `""`), and not loadable. -/
-def Page.customOption (current : String) : Loom.VNode PageMsg :=
+def Web.Playground.Page.customOption (current : String) : Loom.VNode Web.Playground.PageMsg :=
   let attrs := match String.isEmpty current with
     | .true => [Loom.attr "value" "", Loom.attr "selected" "selected", Loom.attr "disabled" "disabled"]
     | .false => [Loom.attr "value" "", Loom.attr "disabled" "disabled"];
   Loom.el "option" attrs [Loom.text "Custom program"]
 
 /-- One toolbar button, with its id (the static page's) and its message. -/
-def Page.button (id label : String) (msg : PageMsg) : Loom.VNode PageMsg :=
+def Web.Playground.Page.button (id label : String) (msg : Web.Playground.PageMsg) : Loom.VNode Web.Playground.PageMsg :=
   Loom.on "click" msg
     (Loom.el "button" [Loom.id id, Loom.class "small", Loom.attr "type" "button"]
       [Loom.text label])
 
 /-- The toolbar: the examples menu (`change` carries the chosen id), then Share, Save,
 Reset and Clear. Every control is the runtime's; the page services the requests. -/
-def Page.toolbar (s : Page) : Loom.VNode PageMsg :=
+def Web.Playground.Page.toolbar (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "div" [Loom.class "toolbar", Loom.attr "role" "group",
       Loom.attr "aria-label" "Program actions"]
     [ Loom.el "label" [Loom.class "select-label", Loom.attr "for" "preset"]
         [Loom.text "Example"]
-    , Loom.on "change" PageMsg.preset
+    , Loom.on "change" Web.Playground.PageMsg.preset
         (Loom.el "select" [Loom.id "preset", Loom.attr "aria-label" "Load an example"]
-          (List.cons (Page.customOption s.preset)
-            (List.map (fun e => Loom.el "option" (Page.exampleAttrs s.preset e) [Loom.text e.title])
+          (List.cons (Web.Playground.Page.customOption s.preset)
+            (List.map (fun e => Loom.el "option" (Web.Playground.Page.exampleAttrs s.preset e) [Loom.text e.title])
               Web.Examples.examples)))
-    , Page.button "share" "Share" PageMsg.share
-    , Page.button "save" "Save" PageMsg.save
-    , Page.button "reset" "Reset" PageMsg.reset
-    , Page.button "clear" "Clear" PageMsg.clear
+    , Web.Playground.Page.button "share" "Share" Web.Playground.PageMsg.share
+    , Web.Playground.Page.button "save" "Save" Web.Playground.PageMsg.save
+    , Web.Playground.Page.button "reset" "Reset" Web.Playground.PageMsg.reset
+    , Web.Playground.Page.button "clear" "Clear" Web.Playground.PageMsg.clear
     ]
 
-def Page.header (s : Page) : Loom.VNode PageMsg :=
+def Web.Playground.Page.header (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "header" List.nil
     [ Loom.el "div" [Loom.class "brand"]
         [ Loom.el "a" [Loom.class "home", Loom.attr "href" "../"] [Loom.text "← Wiz"]
@@ -644,7 +644,7 @@ def Page.header (s : Page) : Loom.VNode PageMsg :=
         , Loom.el "nav" [Loom.class "pagenav", Loom.attr "aria-label" "Site"]
             [Loom.el "a" [Loom.attr "href" "../docs/"] [Loom.text "Docs"]]
         ]
-    , Page.toolbar s
+    , Web.Playground.Page.toolbar s
     , Loom.el "div" [Loom.class "meta"]
         [ Loom.el "span" [Loom.id "status", Loom.class (String.append "status " s.output.statusKind),
             Loom.attr "role" "status"] [Loom.text s.output.status]
@@ -652,7 +652,7 @@ def Page.header (s : Page) : Loom.VNode PageMsg :=
     ]
 
 /-- The goals pane's heading and hint (the text is the pane's, unchanged). -/
-def Page.goalsHead : Loom.VNode PageMsg :=
+def Web.Playground.Page.goalsHead : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "div" [Loom.class "pane-head"]
     [ Loom.el "span" List.nil [Loom.text "Goals"]
     , Loom.el "span" [Loom.class "hint"]
@@ -660,35 +660,35 @@ def Page.goalsHead : Loom.VNode PageMsg :=
 
 /-- The widget pane's heading. The cards are the host's (`web/widgets.js`, mounted by
 `web/playground.js`): the panel never inserts a payload's markup. -/
-def Page.widgetHead : Loom.VNode PageMsg :=
+def Web.Playground.Page.widgetHead : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "div" [Loom.class "pane-head"]
     [ Loom.el "span" List.nil [Loom.text "Widgets"]
     , Loom.el "span" [Loom.class "hint"]
         [Loom.text "from ", Loom.el "code" List.nil [Loom.text "#plot"]] ]
 
-def Page.outputHead : Loom.VNode PageMsg :=
+def Web.Playground.Page.outputHead : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "div" [Loom.class "pane-head"]
     [ Loom.el "span" List.nil [Loom.text "Output"]
     , Loom.el "span" [Loom.class "hint"]
         [Loom.text "one line per command; ", Loom.el "code" List.nil [Loom.text "#eval"],
          Loom.text " is the kernel's normal form"] ]
 
-def Page.main (s : Page) : Loom.VNode PageMsg :=
-  Loom.onPrevent "keydown" PageMsg.key
+def Web.Playground.Page.main (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
+  Loom.onPrevent "keydown" Web.Playground.PageMsg.key
     (Loom.el "main" List.nil
-      [ Loom.mapMsg PageMsg.editor (Web.Editor.WebEditor.view s.editor)
+      [ Loom.mapMsg Web.Playground.PageMsg.editor (Web.Editor.WebEditor.view s.editor)
       , Loom.el "section" [Loom.class "pane side"]
-          [ Page.goalsHead
-          , Web.Goals.panel PageMsg.tag PageMsg.span PageMsg.reconnect PageMsg.goalsKey s.panel
-          , Page.widgetHead
+          [ Web.Playground.Page.goalsHead
+          , Web.Goals.panel Web.Playground.PageMsg.tag Web.Playground.PageMsg.span Web.Playground.PageMsg.reconnect Web.Playground.PageMsg.goalsKey s.panel
+          , Web.Playground.Page.widgetHead
           , Loom.el "div" [Loom.id "widget-list", Loom.class "widget-list",
               Loom.attr "aria-label" "Widgets"] []
-          , Page.outputHead
-          , Model.view s.output
+          , Web.Playground.Page.outputHead
+          , Web.Playground.Model.view s.output
           ]
       ])
 
-def Page.footer (s : Page) : Loom.VNode PageMsg :=
+def Web.Playground.Page.footer (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
   Loom.el "footer" List.nil
     [ Loom.el "span" [Loom.id "engine", Loom.class "dim"] [Loom.text s.engine]
     , Loom.el "span" [Loom.class "dim"]
@@ -697,34 +697,34 @@ def Page.footer (s : Page) : Loom.VNode PageMsg :=
          Loom.text " a type, ", Loom.el "code" List.nil [Loom.text "#eval"],
          Loom.text " a value (shown raw if it is not a Nat, Bool or list)."] ]
 
-/-- The whole page: one app, three top-level siblings (a body's children). -/
-def Page.view (s : Page) : Loom.VNode PageMsg :=
-  Loom.seq [Page.header s, Page.main s, Page.footer s]
+/-- The whole page: one Web.Playground.app, three top-level siblings (a body's children). -/
+def Web.Playground.Page.view (s : Web.Playground.Page) : Loom.VNode Web.Playground.PageMsg :=
+  Loom.seq [Web.Playground.Page.header s, Web.Playground.Page.main s, Web.Playground.Page.footer s]
 
 /-- The page's update: the editor's messages go to the editor (an input also asks for a
 draft/URL sync, a Run request asks the page to run), a preset load replaces the text,
 and the toolbar's buttons are requests or state changes. -/
-def Page.update (m : PageMsg) (payload : String) (s : Page) : Page :=
+def Web.Playground.Page.update (m : Web.Playground.PageMsg) (payload : String) (s : Web.Playground.Page) : Web.Playground.Page :=
   match m with
   | .editor em => match em with
     | .input =>
       let e := Web.Editor.WebEditor.update em payload s.editor;
-      Page.touch { s with editor := e, preset := Web.Draft.matchedPresetId payload }
+      Web.Playground.Page.touch { s with editor := e, preset := Web.Draft.matchedPresetId payload }
     | .run =>
       let s1 := { s with editor := Web.Editor.WebEditor.update em payload s.editor };
-      Page.requestRun s1
-  | .preset => Page.loadExample s payload
-  | .share => Page.touch { s with share := s.share + 1 }
-  | .save => Page.touch { s with save := s.save + 1 }
-  | .reset => Page.reset s
-  | .clear => Page.clearOutput s
-  | .key => Page.key s payload
-  | .goalsKey => Page.setPanel s (Web.Goals.update .key payload s.panel)
-  | .tag idx => Page.setPanel s (Web.Goals.update (.tag idx) "" s.panel)
-  | .span span => Page.setPanel s (Web.Goals.update (.span span) "" s.panel)
-  | .reconnect => Page.setPanel s (Web.Goals.update .reconnect "" s.panel)
+      Web.Playground.Page.requestRun s1
+  | .preset => Web.Playground.Page.loadExample s payload
+  | .share => Web.Playground.Page.touch { s with share := s.share + 1 }
+  | .save => Web.Playground.Page.touch { s with save := s.save + 1 }
+  | .reset => Web.Playground.Page.reset s
+  | .clear => Web.Playground.Page.clearOutput s
+  | .key => Web.Playground.Page.key s payload
+  | .goalsKey => Web.Playground.Page.setPanel s (Web.Goals.update .key payload s.panel)
+  | .tag idx => Web.Playground.Page.setPanel s (Web.Goals.update (.tag idx) "" s.panel)
+  | .span span => Web.Playground.Page.setPanel s (Web.Goals.update (.span span) "" s.panel)
+  | .reconnect => Web.Playground.Page.setPanel s (Web.Goals.update .reconnect "" s.panel)
 
 /-- The playground page as a `Loom.LiveApp`: the textarea's `input` carries the text, the
 examples menu's `change` carries the chosen id. -/
-def pageApp : Loom.LiveApp Page PageMsg :=
-  Loom.LiveApp.mk Page.initial Page.update Page.view
+def Web.Playground.pageApp : Loom.LiveApp Web.Playground.Page Web.Playground.PageMsg :=
+  Loom.LiveApp.mk Web.Playground.Page.initial Web.Playground.Page.update Web.Playground.Page.view

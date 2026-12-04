@@ -1,4 +1,4 @@
--- The playground's static-complete page: the whole app's first paint, as Loom renders
+-- The playground's static-complete page: the whole Web.Playground.app's first paint, as Loom renders
 -- it, plus the normalised tree hash the runtime exports as `wiz_loom_ssr_hash`.
 --
 -- `web/build-playground.sh` runs this and passes the JSON to `web/playground_static.mjs`,
@@ -13,12 +13,12 @@ import Json
 import Web.Loom
 import Web.Playground
 
-def s0 : Page := Page.initial
-def rendered : Loom.Rendered PageMsg := Loom.LiveApp.render pageApp s0
+def s0 : Web.Playground.Page := Web.Playground.Page.initial
+def rendered : Loom.Rendered Web.Playground.PageMsg := Loom.LiveApp.render Web.Playground.pageApp s0
 
 def fields : List (String × Json) :=
   [ Json.field "html" (Json.mkStr rendered.html)
-  , Json.field "hash" (Json.mkStr (Loom.LiveApp.ssrHash pageApp s0))
+  , Json.field "hash" (Json.mkStr (Loom.LiveApp.ssrHash Web.Playground.pageApp s0))
   , Json.field "nodes"
       (Json.ofNat (Loom.nodeCount (Loom.RNode.ofList (Loom.RNode.siblings rendered.tree))))
   ]
