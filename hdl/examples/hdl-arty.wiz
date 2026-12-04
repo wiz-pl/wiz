@@ -53,10 +53,10 @@ def romC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 10) (Hdl.Core.HwTy.bits 8) := Hd
 def mulC : Hdl.Core.Circuit (Hdl.Core.HwTy.prod B16 B16) B16 := Hdl.Core.Circuit.mk B16 (BitVec.ofNat 16 0)
   (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.mul (Hdl.Core.Hw.fst x) (Hdl.Core.Hw.snd x)) s)
 
-#eval Hdl.Xdc.emit ledsNet Arty.board
-#eval Hdl.Xdc.check ledsNet Arty.board
+#eval Hdl.Xdc.emit ledsNet Hdl.Arty.board
+#eval Hdl.Xdc.check ledsNet Hdl.Arty.board
 #eval Hdl.Xdc.check ledsNet small
-#eval Hdl.Core.map (fun (d : Arty.Device) => (Arty.Device.part d, Arty.Device.xrayPart d)) Arty.devices
+#eval Hdl.Core.map (fun (d : Hdl.Arty.Device) => (Hdl.Arty.Device.part d, Hdl.Arty.Device.xrayPart d)) Hdl.Arty.devices
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram18" (ram 10))
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram36" (ram 11))
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "rom" romC)
