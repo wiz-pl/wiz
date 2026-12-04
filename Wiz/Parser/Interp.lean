@@ -316,18 +316,20 @@ partial def categoryLoop (c : Name) (rbp : Nat) : P Syntax := do
     collapseErrAt p errBefore c
     failAt p c
   commit best
-  trailingLoop cat rbp best.stx best.prec
+  trailingLoop c cat rbp best.stx best.prec
   --|ex
   --| sorry
   --sol>
 
 --<sol
-partial def trailingLoop (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) :
+partial def trailingLoop (c : Name) (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) :
     P Syntax := do
   let start := (← state).pos
   let errBefore := (← state).err
   let tk ← peekToken
-  let idxs := tableIndices cat.trailingTable cat.trailingFallback tk
+  let idxs :=
+    if c == "command" then Array.range cat.trailing.size
+    else tableIndices cat.trailingTable cat.trailingFallback tk
   let mut cands := #[]
   for i in idxs do
     let tp := cat.trailing[i]!
@@ -347,7 +349,7 @@ partial def trailingLoop (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : 
     pure lhs
   | some best =>
     commit best
-    trailingLoop cat rbp best.stx best.prec
+    trailingLoop c cat rbp best.stx best.prec
 
 --|ex
 --sol>

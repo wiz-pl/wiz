@@ -566,7 +566,9 @@ def categoryLoop (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
 -- **Exercise 12.3.** The loops (`trailingLoop`, `manyLoop`, `sepLoop` in `Interp.lean`).
 def trailingLoop (c : Ctx) (name : String) (trs : List Trailing) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) (s : St) : Res :=
   --<sol
-  let sel := trailSel (Ctx.tables c) name (peek c (nextPos c s));
+  let sel :=
+    if name == "command" then List.range (List.length trs)
+    else trailSel (Ctx.tables c) name (peek c (nextPos c s));
   match trailAlts trs sel c rbp lhs lhsPrec (St.pos s) 0 s .none with
   | .mk .none s1 => .ok (one lhs) s1
   | .mk (.some cand) s1 => match cand with
