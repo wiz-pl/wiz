@@ -127,7 +127,7 @@ def addLeadEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (l : Leading
   match l with
   | .mk _ _ _ p => match p.firstTokens with
     | .tokens ts => (addTokensTo m ix ts, fb)
-    | .optTokens ts => (addTokensTo m ix ts, fb)
+    | .optTokens ts => (addTokensTo m ix ts, .cons ix fb)
     | _ => (m, .cons ix fb)
 
 def addTrailEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (t : Trailing) :
@@ -135,7 +135,7 @@ def addTrailEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (t : Traili
   match t with
   | .mk _ _ _ _ p => match p.firstTokens with
     | .tokens ts => (addTokensTo m ix ts, fb)
-    | .optTokens ts => (addTokensTo m ix ts, fb)
+    | .optTokens ts => (addTokensTo m ix ts, .cons ix fb)
     | _ => (m, .cons ix fb)
 
 def buildLead (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ls : List Leading) :
