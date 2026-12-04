@@ -4588,13 +4588,6 @@ Scry.Optics	Scry.Wil.termOriginL_getOver	first-prefixed	scry/src/Scry/Optics.wiz
 Scry.Optics	Scry.Wil.termOriginL_overId	first-prefixed	scry/src/Scry/Optics.wiz	310
 Scry.Optics	Scry.Wil.termOriginL_overOver	first-prefixed	scry/src/Scry/Optics.wiz	318
 Scry.Optics	Scry.listMapId	first-prefixed	scry/src/Scry/Optics.wiz	242
-Scry.OpticsExamples	Scry.demoFacts	first-prefixed	scry/src/Scry/OpticsExamples.wiz	27
-Scry.OpticsExamples	Scry.demoFactsText	first-prefixed	scry/src/Scry/OpticsExamples.wiz	17
-Scry.OpticsExamples	Scry.demoFnInfo	first-prefixed	scry/src/Scry/OpticsExamples.wiz	49
-Scry.OpticsExamples	Scry.demoPt	first-prefixed	scry/src/Scry/OpticsExamples.wiz	65
-Scry.OpticsExamples	Scry.demoPtsFunc	first-prefixed	scry/src/Scry/OpticsExamples.wiz	52
-Scry.OpticsExamples	Scry.demoWil	first-prefixed	scry/src/Scry/OpticsExamples.wiz	34
-Scry.OpticsExamples	Scry.emptyFacts	first-prefixed	scry/src/Scry/OpticsExamples.wiz	22
 Scry.Output	Scry.BudgetLimit	first-prefixed	scry/src/Scry/Output.wiz	58
 Scry.Output	Scry.BudgetScope	first-prefixed	scry/src/Scry/Output.wiz	50
 Scry.Output	Scry.BudgetScope.show	first-prefixed	scry/src/Scry/Output.wiz	54
