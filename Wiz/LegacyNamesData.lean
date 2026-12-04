@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "f741cd0c9118de1df4f0130f968edc43d4256814c5b1118be0173f6899a01a3a"
+def sourceDigest : String := "91bf62f1128296bd9d5e83b8ef34a9c678847f6e0466fc2b1d7e82b81cceedb3"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8805,43 +8805,11 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.wordAtJson",
     "Web.Selfhost	Selfhost.wordEndGo",
     "Web.Selfhost	Selfhost.wordStartGo",
-    "Web.Source.Model	Source.Answer",
-    "Web.Source.Model	Source.Answer.shown",
-    "Web.Source.Model	Source.FactRow",
-    "Web.Source.Model	Source.File"] ++
-  #["Web.Source.Model	Source.Finding",
-    "Web.Source.Model	Source.Msg",
-    "Web.Source.Model	Source.Page",
-    "Web.Source.Model	Source.Page.ack",
-    "Web.Source.Model	Source.Page.answer",
-    "Web.Source.Model	Source.Page.askDefinition",
-    "Web.Source.Model	Source.Page.askHover",
-    "Web.Source.Model	Source.Page.askInfo",
-    "Web.Source.Model	Source.Page.current",
-    "Web.Source.Model	Source.Page.file",
-    "Web.Source.Model	Source.Page.finding",
-    "Web.Source.Model	Source.Page.findingsOf",
-    "Web.Source.Model	Source.Page.initial",
-    "Web.Source.Model	Source.Page.loaded",
-    "Web.Source.Model	Source.Page.lspHover",
-    "Web.Source.Model	Source.Page.openFileIn",
-    "Web.Source.Model	Source.Page.requests",
-    "Web.Source.Model	Source.Page.route",
-    "Web.Source.Model	Source.Page.selectFinding",
-    "Web.Source.Model	Source.Page.selection",
-    "Web.Source.Model	Source.Page.spanRoute",
-    "Web.Source.Model	Source.Page.step",
-    "Web.Source.Model	Source.Request",
-    "Web.Source.Model	Source.firstFileWithFinding",
-    "Web.Source.Model	Source.firstLocatedRow",
-    "Web.Source.Model	Source.parsePayload",
-    "Web.Source.Model	Source.spanAtPayload",
-    "Web.Source.Model	Source.spanPayload",
     "Web.Style	Style.Attach",
     "Web.Style	Style.Class",
     "Web.Style	Style.Class.all",
-    "Web.Style	Style.Class.attr",
-    "Web.Style	Style.Class.fixed",
+    "Web.Style	Style.Class.attr"] ++
+  #["Web.Style	Style.Class.fixed",
     "Web.Style	Style.Class.hash",
     "Web.Style	Style.Class.if",
     "Web.Style	Style.Class.name",

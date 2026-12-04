@@ -11,7 +11,7 @@ import Web.Source.View
 # The source reader's entry points
 
 `web/source-static.js` mounts this module on `#app`: the reader is
-`Web.Source.View.app`, a `Loom.LiveApp Source.Page Source.Msg`. This file is only the C
+`Web.Source.View.app`, a `Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`. This file is only the C
 ABI (stage 9g's ownership rule: every exported function takes the state and returns the
 next one), exactly as `web/playground-ui.wiz` is for the playground.
 
@@ -34,13 +34,13 @@ link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back. -/
-def patched (s s' : Source.Page) : IO Source.Page := do
+def patched (s s' : Web.Source.Model.Source.Page) : IO Web.Source.Model.Source.Page := do
   Js.patch (Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
   IO.pure s'
 
-def loomInit : Source.Page := Source.Page.initial
-def loomHtml (s : Source.Page) : String := Loom.LiveApp.html Web.Source.View.Source.View.app s
-def loomStep (s : Source.Page) (ev : String) : IO Source.Page :=
+def loomInit : Web.Source.Model.Source.Page := Web.Source.Model.Source.Page.initial
+def loomHtml (s : Web.Source.Model.Source.Page) : String := Loom.LiveApp.html Web.Source.View.Source.View.app s
+def loomStep (s : Web.Source.Model.Source.Page) (ev : String) : IO Web.Source.Model.Source.Page :=
   patched s (Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
 
 /-- Apply one host effect to the page.
@@ -48,35 +48,35 @@ def loomStep (s : Source.Page) (ev : String) : IO Source.Page :=
     * `"hover-at" fileId offset` — the live reader's pointer: hover there;
     * `"definition-at" fileId offset` — the live reader's click: ask for a definition;
     * `"note" text` — a status line (a connection failure is a note, not an error page). -/
-def applyEffect (s : Source.Page) (kind a b : String) : Source.Page :=
+def applyEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : Web.Source.Model.Source.Page :=
   match kind with
   | "bundle" => match Web.Source.Static.Source.Static.decodeBundle a with
     | .some bundle =>
-      Source.Page.loaded s bundle.mode bundle.tool bundle.files bundle.findings bundle.facts
+      Web.Source.Model.Source.Page.loaded s bundle.mode bundle.tool bundle.files bundle.findings bundle.facts
     | .none => { s with note := "the bundle payload did not decode" }
   | "answer" => match Web.Source.Static.Source.Static.decodeAnswer b with
-    | .some answer => Source.Page.answer s answer
+    | .some answer => Web.Source.Model.Source.Page.answer s answer
     | .none => { s with note := String.append "the " (String.append a " answer did not decode") }
-  | "hover-lsp" => Source.Page.lspHover s a b
-  | "hover-at" => match Source.spanAtPayload a b with
-    | .some payload => Source.Page.askHover s payload
+  | "hover-lsp" => Web.Source.Model.Source.Page.lspHover s a b
+  | "hover-at" => match Web.Source.Model.Source.spanAtPayload a b with
+    | .some payload => Web.Source.Model.Source.Page.askHover s payload
     | .none => { s with note := "bad hover position" }
-  | "definition-at" => match Source.spanAtPayload a b with
-    | .some payload => Source.Page.askDefinition s payload
+  | "definition-at" => match Web.Source.Model.Source.spanAtPayload a b with
+    | .some payload => Web.Source.Model.Source.Page.askDefinition s payload
     | .none => { s with note := "bad definition position" }
-  | "route" => Source.Page.route s a
+  | "route" => Web.Source.Model.Source.Page.route s a
   | "note" => { s with note := a }
-  | "ack" => Source.Page.ack s a
+  | "ack" => Web.Source.Model.Source.Page.ack s a
   | _ => s
 
-def loomEffect (s : Source.Page) (kind a b : String) : IO Source.Page :=
+def loomEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : IO Web.Source.Model.Source.Page :=
   patched s (applyEffect s kind a b)
 
 /-- The pending request, as JSON (a read-only call: the driver retains first). -/
-def loomRequests (s : Source.Page) : String := Source.Page.requests s
+def loomRequests (s : Web.Source.Model.Source.Page) : String := Web.Source.Model.Source.Page.requests s
 
 /-- The reader has no default-preventing handler. -/
-def loomConsume (s : Source.Page) (ev : String) : Nat := 0
+def loomConsume (s : Web.Source.Model.Source.Page) (ev : String) : Nat := 0
 
 -- The editor's span query (`Web.EditorBridge`): a host that needs to turn a
 -- `LINE:CHAR-LINE:CHAR` marker into UTF-16 offsets asks this instead of re-implementing

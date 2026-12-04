@@ -28,9 +28,9 @@ caller can tell a failed decode by `Option.none` and say "no answer".
 structure Web.Source.Static.Source.Bundle where
   mode : String
   tool : String
-  files : List Source.File
-  findings : List Source.Finding
-  facts : List Source.FactRow
+  files : List Web.Source.Model.Source.File
+  findings : List Web.Source.Model.Source.Finding
+  facts : List Web.Source.Model.Source.FactRow
 
 -- ## Small readers
 
@@ -57,27 +57,27 @@ def Web.Source.Static.Source.Static.decodeColumns (j : Json) : List (String × S
   Web.Source.Static.Source.Static.pairsOf (Json.asList j)
 
 /-- One file object. `text` is required; a file without it is skipped by the caller. -/
-def Web.Source.Static.Source.Static.decodeFile (j : Json) : Option Source.File :=
+def Web.Source.Static.Source.Static.decodeFile (j : Json) : Option Web.Source.Model.Source.File :=
   let id := Json.getStr j "id";
   match String.isEmpty id with
   | .true => .none
-  | .false => .some (Source.File.mk id (Json.getStr j "path")
+  | .false => .some (Web.Source.Model.Source.File.mk id (Json.getStr j "path")
       (Json.getStr j "language") (Json.getStr j "text") (Json.getNat j "lines"))
 
 /-- One fact row object. -/
-def Web.Source.Static.Source.Static.decodeFact (j : Json) : Option Source.FactRow :=
+def Web.Source.Static.Source.Static.decodeFact (j : Json) : Option Web.Source.Model.Source.FactRow :=
   match Web.Source.Static.Source.Static.decodeSpan (match Json.get j "span" with
     | .some s => s
     | .none => Json.mkNull) with
   | .none => .none
-  | .some span => .some (Source.FactRow.mk (Json.getStr j "kind") (Json.getStr j "node")
+  | .some span => .some (Web.Source.Model.Source.FactRow.mk (Json.getStr j "kind") (Json.getStr j "node")
       (Json.getStr j "fileId") span
       (Web.Source.Static.Source.Static.decodeColumns (match Json.get j "columns" with
         | .some c => c
         | .none => Json.mkNull)))
 
 /-- One finding object. -/
-def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Source.Finding :=
+def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Web.Source.Model.Source.Finding :=
   let id := Json.getStr j "id";
   match String.isEmpty id with
   | .true => .none
@@ -90,7 +90,7 @@ def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Source.Fin
     let checked : Bool := match Json.get j "checked" with
       | .some (.bool b) => b
       | _ => .false;
-    .some (Source.Finding.mk id (Json.getStr j "fileId") (Json.getStr j "path")
+    .some (Web.Source.Model.Source.Finding.mk id (Json.getStr j "fileId") (Json.getStr j "path")
       (Json.getStr j "rule") (Json.getStr j "severity") (Json.getStr j "message")
       span (Json.getNat j "line") (Json.getNat j "column") checked
       (Json.getStr j "claimId"))
@@ -127,7 +127,7 @@ def Web.Source.Static.Source.Static.decodeBundle (text : String) : Option Web.So
 -- ## The answer
 
 /-- Decode `scry.source.answer/1`. -/
-def Web.Source.Static.Source.Static.decodeAnswer (text : String) : Option Source.Answer :=
+def Web.Source.Static.Source.Static.decodeAnswer (text : String) : Option Web.Source.Model.Source.Answer :=
   match Json.parse text with
   | .error _ => .none
   | .ok j =>
@@ -137,7 +137,7 @@ def Web.Source.Static.Source.Static.decodeAnswer (text : String) : Option Source
     let span := Web.Source.Static.Source.Static.decodeSpan (match Json.get j "span" with
       | .some s => s
       | .none => Json.mkNull);
-    .some (Source.Answer.mk (Json.getStr j "request") status (Json.getStr j "fileId")
+    .some (Web.Source.Model.Source.Answer.mk (Json.getStr j "request") status (Json.getStr j "fileId")
       span (Json.getStr j "spanText") (Json.getStr j "title") (Json.getStr j "rule") (Json.getStr j "severity")
       (Json.getStr j "findingId")
       (List.map Web.Source.Static.Source.Static.decodeLine (Json.getList j "lines"))

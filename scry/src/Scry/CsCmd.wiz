@@ -848,12 +848,12 @@ def Scry.Cs.capKept (cap : Nat) (places : List (Option Scry.Cs.NodePlace)) :
 `title` reuses the row's own span and the file's unit table instead of re-slicing the
 whole text through a new `EditorModel.index` per node. -/
 def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
-    (base i : Nat) (pl : Scry.Cs.NodePlace) : Source.FactRow :=
+    (base i : Nat) (pl : Scry.Cs.NodePlace) : Web.Source.Model.Source.FactRow :=
   let kind := Scry.CstStore.kindName store i;
   let parent := match pl.parent with
     | .some p => String.append "n" (Nat.repr (Nat.add base p))
     | .none => "";
-  Source.FactRow.mk "ast" (String.append "n" (Nat.repr (Nat.add base i))) fileId pl.span
+  Web.Source.Model.Source.FactRow.mk "ast" (String.append "n" (Nat.repr (Nat.add base i))) fileId pl.span
     [ ("kind", kind)
     , ("title", Scry.Cs.nodeTitleIn t pl.span kind)
     , ("parent", parent)
@@ -868,7 +868,7 @@ def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fil
 /-- `factsOf`'s row builder over the nodes in id order: each kept node's `ast` row, in the
 parse's own order. -/
 partial def Scry.Cs.astRowsGo (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
-    (base k : Nat) : List (Option Scry.Cs.NodePlace) → List Source.FactRow
+    (base k : Nat) : List (Option Scry.Cs.NodePlace) → List Web.Source.Model.Source.FactRow
   | .nil => []
   | .cons pl rest => match pl with
     | .some p => List.cons (Scry.Cs.astFactOfPlaced store t fileId base k p)
@@ -890,7 +890,7 @@ linear. Here the text is walked once into a unit table and the nodes once in id 
 the cap keeps the shallow levels whole and takes the threshold level in id order, so
 neither a span, a depth nor a title is recomputed per node and nothing is sorted. -/
 def Scry.Cs.factsOf (store : Scry.CstStore) (text fileId : String) (base : Nat) :
-    List Source.FactRow × Nat :=
+    List Web.Source.Model.Source.FactRow × Nat :=
   let t := Scry.Cs.unitTable text;
   let places := Scry.Cs.placesFrom store t (Scry.CstStore.nodeCount store) 0
     (.nil : List (Option Scry.Cs.NodePlace));
@@ -1019,7 +1019,7 @@ its sink call's located span and its placed path, plus `ast` rows starting at fa
 `sink` and `flow` shapes; the `ast` rows are this front end's own. -/
 def Scry.Cs.reportFileOf (r : Scry.Cs.FileResult) (raw : List Scry.RuleFinding)
     (checks : List Bool) (m : Scry.OriginMap) (base : Nat) :
-    Scry.ReportFile × List Source.FactRow × Nat × Nat :=
+    Scry.ReportFile × List Web.Source.Model.Source.FactRow × Nat × Nat :=
   let rel := r.path;
   -- Only this file's findings: `raw` is the whole program's, and a file's JSON must not
   -- carry a finding whose sink is in another file's text.
@@ -1047,10 +1047,10 @@ sequence (its findings first, then its `ast` rows), so a rebuild numbers them th
 way. The fourth list is `(file, rows the cap left out)`, for the manifest. -/
 partial def Scry.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List Bool)
     (m : Scry.OriginMap) :
-    List Scry.Cs.FileResult → EIO (List Source.File × List Source.Finding ×
-      List Source.FactRow × List (String × Nat))
-  | .nil => EIO.pure (([] : List Source.File), ([] : List Source.Finding),
-      ([] : List Source.FactRow), ([] : List (String × Nat)))
+    List Scry.Cs.FileResult → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
+      List Web.Source.Model.Source.FactRow × List (String × Nat))
+  | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
+      ([] : List Web.Source.Model.Source.FactRow), ([] : List (String × Nat)))
   | .cons r rest => do
     let built := Scry.Cs.reportFileOf r raw checks m 0;
     let model := Scry.bundleModelOf built.1 built.2.1 0;
@@ -1140,11 +1140,11 @@ page that pointed at them would mount nothing. It lists what `data/` holds inste
 pointing at the reader: the same bundle served by `scry web`'s host (copy `web/`'s
 `index.html` route, or serve `data/` from any page that loads `source-app.js`) draws it.
 A path or a rule is escaped, so a source's markup never becomes the page's. -/
-def Scry.Cs.bundlePage (files : List Source.File) (findings : List Source.Finding) : String :=
-  let row : Source.File → String := fun f =>
+def Scry.Cs.bundlePage (files : List Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding) : String :=
+  let row : Web.Source.Model.Source.File → String := fun f =>
     "<li><code>" ++ Scry.htmlEsc f.path ++ "</code> — " ++ Nat.repr f.lines
     ++ " lines, " ++ Scry.htmlEsc f.language ++ "</li>\n";
-  let frow : Source.Finding → String := fun f =>
+  let frow : Web.Source.Model.Source.Finding → String := fun f =>
     "<li><code>" ++ Scry.htmlEsc f.rule ++ "</code> at <code>" ++ Scry.htmlEsc f.path
     ++ ":" ++ Nat.repr f.line ++ "</code></li>\n";
   let findingSection := match findings with
