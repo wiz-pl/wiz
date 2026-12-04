@@ -11,7 +11,7 @@ has its checked-in `scry-cst` spill next to it (`FILE.cs` → `FILE.cst`, regene
 
 * **Spills**: each spill is a `c_sharp` store whose root spans its `.cs` text (a stale
   spill fails here first).
-* **View goldens**: each `parse/*.cs` through `Scry.Cs.ofStore` against its `*.sexp`, a
+* **View goldens**: each `parse/*.cs` through `Scry.CsCst.Cs.ofStore` against its `*.sexp`, a
   tree-sitter-style S-expression with field names: the grammar's tree as the lowering
   sees it (named nodes, field tokens, and the normalised fields of `Scry.CsCst`).
   `parse/contextual` is the grammar-patch case (contextual keywords as identifiers and a
@@ -168,7 +168,7 @@ def golden (path : String) (actual : String) : IO Unit := do
 def parseGolden (name : String) : IO Unit := do
   let (src, spill) ← fixture "parse" name
   match ← runProbe parseImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.renderSpill {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsCst.Cs.renderSpill {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => golden s!"scry/corpus/csharp/parse/{name}.sexp" (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 

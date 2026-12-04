@@ -1442,7 +1442,7 @@ def Scry.Cs.reportOf (target kind : String) (w : Scry.Cs.Walk)
 def Scry.Cs.padRight (n : Nat) (s : String) : String :=
   match Nat.le n (String.length s) with
   | .true => s
-  | .false => s ++ Scry.Cs.spaces (Nat.sub n (String.length s))
+  | .false => s ++ Scry.CsCst.Cs.spaces (Nat.sub n (String.length s))
 
 def Scry.Cs.showCount (n : Nat) : String := Nat.repr n
 
@@ -1699,7 +1699,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
   let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.csModels rel text
-      (Scry.Cs.ofStore text cst);
+      (Scry.CsCst.Cs.ofStore text cst);
   -- The two limits refund the file as a **reported row**, never a silent skip: a file that
   -- was not analysed has to say why, or its absence from the findings reads as "clean".
   match Scry.Budget.tooManyNodes b rel nodes with
