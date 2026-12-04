@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "8b703f6795a497bfec5ae8a4685e69f7995d3943527f696f107fc918d61c5b52"
+def legacySourceDigest : String := "8e2a41b2b97a444b555e8be00ef8f50919e9ca792aa4eb8addb0c278867bde97"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -2052,23 +2052,6 @@ def legacyNameKeys : List String := [
   "Scry.AnalysisFile#Scry.tableJson",
   "Scry.AnalysisFile#Scry.tableOfJson",
   "Scry.AnalysisFile#Scry.viewOfFacts",
-  "Scry.AnalysisRun#Scry.RunLoaded",
-  "Scry.AnalysisRun#Scry.RunManifest",
-  "Scry.AnalysisRun#Scry.loadRun",
-  "Scry.AnalysisRun#Scry.loadRunAt",
-  "Scry.AnalysisRun#Scry.runBaseName",
-  "Scry.AnalysisRun#Scry.runDigestStr",
-  "Scry.AnalysisRun#Scry.runHumanPath",
-  "Scry.AnalysisRun#Scry.runInputDigest",
-  "Scry.AnalysisRun#Scry.runManifestJson",
-  "Scry.AnalysisRun#Scry.runManifestOfText",
-  "Scry.AnalysisRun#Scry.runManifestPath",
-  "Scry.AnalysisRun#Scry.runManifestText",
-  "Scry.AnalysisRun#Scry.runNatOf",
-  "Scry.AnalysisRun#Scry.runParentDir",
-  "Scry.AnalysisRun#Scry.runReportPath",
-  "Scry.AnalysisRun#Scry.runSarifPath",
-  "Scry.AnalysisRun#Scry.saveAnalysisRun",
   "Scry.Bench#Scry.BenchBaseline",
   "Scry.Bench#Scry.BenchCase",
   "Scry.Bench#Scry.BenchCaseResult",

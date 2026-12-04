@@ -744,10 +744,10 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
           | .true => match opts.cache.backend with
             | .json => Scry.ProjectIO.report opts rep
             | .quire => do
-              let digest := Scry.runInputDigest p pack;
+              let digest := Scry.AnalysisRun.runInputDigest p pack;
               let status := Scry.ProjectIO.reportStatus rep opts.failOnFinding;
-              m ← Scry.saveAnalysisRun opts.cache id digest idx.generation status rep;
-              loaded ← Scry.loadRunAt (Scry.runManifestPath opts.cache id);
+              m ← Scry.AnalysisRun.saveAnalysisRun opts.cache id digest idx.generation status rep;
+              loaded ← Scry.AnalysisRun.loadRunAt (Scry.AnalysisRun.runManifestPath opts.cache id);
               match loaded with
               | .error e => do
                 Scry.ProjectIO.sayErr ("scry: analysis run: " ++ e);
@@ -795,7 +795,7 @@ def Scry.ProjectIO.runArgs (query : Bool) (args : List String) : EIO Nat := do
     let opts := pair.2;
     match opts.fromRun with
     | .some manifest => do
-      loaded ← Scry.loadRunAt manifest;
+      loaded ← Scry.AnalysisRun.loadRunAt manifest;
       match loaded with
       | .error e => do
         Scry.ProjectIO.sayErr ("scry: analysis run: " ++ e);
