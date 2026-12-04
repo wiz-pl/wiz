@@ -10,7 +10,7 @@ A `Hdl.Core.Circuit` has one clock domain: all its registers tick together, and 
 one Mealy step per input. A design with two clocks is a composition of single-clock
 circuits, each clocked by its own `Hdl.Core.ClockDomain`, wired at the top. Data that crosses
 from one domain into another must go through a synchroniser; `Cdc.sync2` is two flops
-in the destination domain (a `Hdl.Core.Prim.declSync`).
+in the destination domain (a `Hdl.Prim.Core.Prim.declSync`).
 
 `Hdl.Core.Netlist.domainErrors` is the check: data crossing a boundary with no synchroniser, a
 synchroniser clocked by the domain it samples, a domain the netlist does not declare, a
@@ -19,7 +19,7 @@ memory written from another domain. `Hdl.Core.Netlist.kindErrors` still catches 
 The raw netlists below (`accepted`, `rejected`, `sameDomain`, …) pin down the C2 checks.
 (C3's `Hdl.Core.Multi` writes the same accepted design from two single-clock parts and a top-level
 wire: `Hdl.Core.MultiWire.link` is a rename (the checker sees the crossing), `Cdc.wire` puts the
-two-flop synchroniser between them. `Clocking.domains` says where each domain's core
+two-flop synchroniser between them. `Hdl.Prim.Clocking.domains` says where each domain's core
 clock comes from (a PLL output through a BUFG, or an input pin), and `Xdc`/`Pcf` create
 a clock with the period from `Hdl.Core.ClockDomain.periodPs` for every domain.
 
@@ -101,11 +101,11 @@ def smuggled : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 0) Hdl.Core.HwTy.bit :=
 -- a circuit cannot smuggle a second register domain in
 #eval (Hdl.Core.Circuit.netlist "smuggle" smuggled).errors
 -- the checked runners refuse a multi-domain netlist (and an unmodelled cell)
-#eval Hdl.Core.Netlist.simulateModelled accepted []
+#eval Hdl.Prim.Core.Netlist.simulateModelled accepted []
 
 --------------------------------------------------------------------------------
 -- (C3) The same design written as a `Hdl.Core.Multi`: two single-clock circuits (parts), a
--- top-level wire through `Cdc.sync2`, the wrapper (`Clocking.domains`), and constraints.
+-- top-level wire through `Cdc.sync2`, the wrapper (`Hdl.Prim.Clocking.domains`), and constraints.
 
 /-- A one-bit circuit: its state follows the input, its output is the state. -/
 def follow : Hdl.Core.Circuit Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit :=
@@ -128,13 +128,13 @@ def design : Hdl.Core.Multi :=
 #eval (Hdl.Core.Multi.netlist design).errors
 #eval Hdl.Core.Multi.verilog design
 -- the wrapper: CLKOUT0 drives `clk`, CLKOUT1 (through a BUFG) `clk2`
-def pll : Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("clk2", (1, (2, "0.0"))) .nil) .nil
-#eval Verilog.emitTop (Hdl.Core.Multi.netlist design) pll
+def pll : Hdl.Prim.Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("clk2", (1, (2, "0.0"))) .nil) .nil
+#eval Hdl.Prim.Verilog.emitTop (Hdl.Core.Multi.netlist design) pll
 -- a second clock from an input pin: the wrapper declares it and drives `clk2` from it
-def pinClocking : Clocking :=
-  Clocking.mk "PLLE2_BASE" .nil "CLKIN1" .nil (.cons ("CLKFBOUT", "CLKFBIN") .nil) "CLKOUT0"
-    (.cons ("clk2", ClockSource.pin "clk2") .nil) .nil
-#eval Verilog.emitTop (Hdl.Core.Multi.netlist design) pinClocking
+def pinClocking : Hdl.Prim.Clocking :=
+  Hdl.Prim.Clocking.mk "PLLE2_BASE" .nil "CLKIN1" .nil (.cons ("CLKFBOUT", "CLKFBIN") .nil) "CLKOUT0"
+    (.cons ("clk2", Hdl.Prim.ClockSource.pin "clk2") .nil) .nil
+#eval Hdl.Prim.Verilog.emitTop (Hdl.Core.Multi.netlist design) pinClocking
 -- constraints: a create_clock for each domain, with the period from `Hdl.Core.ClockDomain`; a
 -- second clock from a pin gets its package pin too
 def board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33"
@@ -144,7 +144,7 @@ def board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33"
 #eval Xdc.check (Hdl.Core.Multi.netlist design) board
 -- PCF: a set_frequency for each clock domain with a known period
 #eval Hdl.Core.Pcf.emit (Hdl.Core.Multi.netlist design) 21 (.cons (Hdl.Core.Pin.one "go" 1) (.cons (Hdl.Core.Pin.one "q" 2) .nil))
--- a BUFG's output has its domain (`Hdl.Core.Prim.withOutDom`): a synchroniser clocked by it is in
+-- a BUFG's output has its domain (`Hdl.Prim.Core.Prim.withOutDom`): a synchroniser clocked by it is in
 -- `clk2` (the error says its data is already there, rather than "no clock net")
 def bufgSync : Hdl.Core.Circuit Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit :=
   Hdl.Core.Circuit.mk Hdl.Core.HwTy.bit (BitVec.ofNat 1 0) (fun s x => Hdl.Core.Hw.pair (Cdc.sync2 (Hdl.Xilinx7.X7.bufgIn d2) x) s)
@@ -152,7 +152,7 @@ def bufgSync : Hdl.Core.Circuit Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit :=
 -- a BUFG output as a top-level wire's clock: the BUFG cell names its output domain
 -- (`outDom`), so the synchroniser behind it is clocked by `clk2`, not "no clock net"
 def bufgWire : Hdl.Core.MultiWire :=
-  Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase (Hdl.Core.Prim.withOutDom Hdl.Xilinx7.X7.bufgP d2.name)) (.cons "clk2" .nil) (.cons "bufgclk" .nil)
+  Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase (Hdl.Prim.Core.Prim.withOutDom Hdl.Xilinx7.X7.bufgP d2.name)) (.cons "clk2" .nil) (.cons "bufgclk" .nil)
 def syncWire : Hdl.Core.MultiWire :=
   Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase Cdc.sync2P) (.cons "bufgclk" (.cons "tick" .nil)) (.cons "din" .nil)
 def designBufg : Hdl.Core.Multi :=
@@ -161,4 +161,4 @@ def designBufg : Hdl.Core.Multi :=
 #eval (Hdl.Core.Multi.netlist designBufg).errors
 #eval Hdl.Core.Multi.verilog designBufg
 -- simulation of the multi-clock design is refused (an event schedule is not implemented)
-#eval Hdl.Core.Netlist.simulateModelled (Hdl.Core.Multi.netlist design) []
+#eval Hdl.Prim.Core.Netlist.simulateModelled (Hdl.Core.Multi.netlist design) []

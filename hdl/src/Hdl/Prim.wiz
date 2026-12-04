@@ -10,7 +10,7 @@ values. At the wire instance a primitive is one netlist node (`Hdl.Core.NetOp.in
 `Hdl.Core.Verilog.emit` prints as a module instance; at values it is its model.
 
   def oddr : Hdl.Core.Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Bit Bit)) Bit :=
-    Hdl.Core.Prim.decl "ODDR" (.cons ("DDR_CLK_EDGE", PrimParam.str "SAME_EDGE") .nil)
+    Hdl.Prim.Core.Prim.decl "ODDR" (.cons ("DDR_CLK_EDGE", Hdl.Prim.PrimParam.str "SAME_EDGE") .nil)
       (.cons "C" (.cons "D1" (.cons "D2" .nil))) (.cons "Q" .nil) .none
   … Hdl.Core.Hw.prim oddr (Hdl.Core.Hw.pair Hdl.Core.Hw.clock (Hdl.Core.Hw.pair a b)) …
   -- ODDR #(.DDR_CLK_EDGE("SAME_EDGE")) u7 (.C(clk), .D1(n3), .D2(n5), .Q(n7));
@@ -29,248 +29,248 @@ it with `let` (auto-share), never pass the `Hdl.Core.Hw.prim …` expression to 
 reads it several times (each read would build another instance).
 
 Simulation: a primitive without a model is 0 at values and in `Hdl.Core.Netlist.simulate`;
-`Hdl.Core.Netlist.unmodelled` names such instances and the checked runners
-(`Hdl.Core.Circuit.runModelled`, `Hdl.Core.Netlist.simulateModelled`) refuse to run a circuit with one.
+`Hdl.Prim.Core.Netlist.unmodelled` names such instances and the checked runners
+(`Hdl.Prim.Core.Circuit.runModelled`, `Hdl.Prim.Core.Netlist.simulateModelled`) refuse to run a circuit with one.
 A netlist with more than one clock domain is refused too (`Hdl.Core.Netlist.domainRefusals`):
 its registers tick at two rates, which the single-tick simulation cannot express.
 
-Clocks: a circuit's registers stay on its one implicit clock. `Clocking` describes a
+Clocks: a circuit's registers stay on its one implicit clock. `Hdl.Prim.Clocking` describes a
 generated top-level wrapper whose clock primitive (a PLL) turns the board's clock into
 that implicit clock (through a BUFG) and into the circuit's clock inputs. Data that
 crosses from one clock domain into another goes through a synchroniser
-(`Hdl.Core.Prim.declSync`; `Cdc.sync2` in `Hdl.Cdc`), and `Hdl.Core.Netlist.domainErrors` rejects every
+(`Hdl.Prim.Core.Prim.declSync`; `Cdc.sync2` in `Hdl.Cdc`), and `Hdl.Core.Netlist.domainErrors` rejects every
 other crossing.
 
 A parameter's value, printed as Verilog.
 -/
 
-inductive PrimParam where
+inductive Hdl.Prim.PrimParam where
   | str (s : String)
   | int (n : Nat)
   | bits (w v : Nat)
   | real (text : String)   -- e.g. "200.0": printed as written
 
-def PrimParam.verilog : PrimParam → String
+def Hdl.Prim.PrimParam.verilog : Hdl.Prim.PrimParam → String
   | .str s => "\"" <+> s <+> "\""
   | .int n => Hdl.Core.show n
   | .bits w v => Hdl.Core.show w <+> "'b" <+> Hdl.Core.bin w v
   | .real t => t
 
-def PrimParam.pairs : List (String × PrimParam) → List (String × String)
+def Hdl.Prim.PrimParam.pairs : List (String × Hdl.Prim.PrimParam) → List (String × String)
   | .nil => .nil
-  | .cons q qs => .cons (q.1, PrimParam.verilog q.2) (PrimParam.pairs qs)
+  | .cons q qs => .cons (q.1, Hdl.Prim.PrimParam.verilog q.2) (Hdl.Prim.PrimParam.pairs qs)
 
 -- a declaration with typed parameters, the same with other parameters (an instance's
 -- own settings), and with a model
 /-- A primitive declaration: its module, parameters, port names and model. -/
-def Hdl.Core.Prim.decl {ω i o : Hdl.Core.HwTy} (name : String) (ps : List (String × PrimParam)) (ins outs : List String)
+def Hdl.Prim.Core.Prim.decl {ω i o : Hdl.Core.HwTy} (name : String) (ps : List (String × Hdl.Prim.PrimParam)) (ins outs : List String)
     (model : Option (Hdl.Core.HwTy.El i → Hdl.Core.HwTy.El o)) : Hdl.Core.Prim i o :=
-  Hdl.Core.Prim.mk name (PrimParam.pairs ps) ins outs model .false .nil
-/-- A synchroniser declaration (`Hdl.Core.Prim.decl` marked as a crossing): its output is in its
+  Hdl.Core.Prim.mk name (Hdl.Prim.PrimParam.pairs ps) ins outs model .false .nil
+/-- A synchroniser declaration (`Hdl.Prim.Core.Prim.decl` marked as a crossing): its output is in its
 clock input's domain and its data may come from one other domain (`Hdl.Core.Netlist.domainErrors`).
 Its clock input must be the only clock leaf of `i`; `Cdc.sync2` (`Hdl.Cdc`) is the
 two-flop one. A model, if any, is not a two-flop delay (a model is one total function
 from inputs to outputs), so the checked runners still refuse a multi-domain netlist
 (`Hdl.Core.Netlist.domainRefusals`). -/
-def Hdl.Core.Prim.declSync {ω i o : Hdl.Core.HwTy} (name : String) (ps : List (String × PrimParam)) (ins outs : List String)
+def Hdl.Prim.Core.Prim.declSync {ω i o : Hdl.Core.HwTy} (name : String) (ps : List (String × Hdl.Prim.PrimParam)) (ins outs : List String)
     (model : Option (Hdl.Core.HwTy.El i → Hdl.Core.HwTy.El o)) : Hdl.Core.Prim i o :=
-  Hdl.Core.Prim.mk name (PrimParam.pairs ps) ins outs model .true .nil
-def Hdl.Core.Prim.withParams {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (ps : List (String × PrimParam)) : Hdl.Core.Prim i o :=
-  Hdl.Core.Prim.mk p.name (PrimParam.pairs ps) p.ins p.outs p.model p.sync p.outDom
-def Hdl.Core.Prim.withModel {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (f : Hdl.Core.HwTy.El i → Hdl.Core.HwTy.El o) : Hdl.Core.Prim i o :=
+  Hdl.Core.Prim.mk name (Hdl.Prim.PrimParam.pairs ps) ins outs model .true .nil
+def Hdl.Prim.Core.Prim.withParams {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (ps : List (String × Hdl.Prim.PrimParam)) : Hdl.Core.Prim i o :=
+  Hdl.Core.Prim.mk p.name (Hdl.Prim.PrimParam.pairs ps) p.ins p.outs p.model p.sync p.outDom
+def Hdl.Prim.Core.Prim.withModel {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (f : Hdl.Core.HwTy.El i → Hdl.Core.HwTy.El o) : Hdl.Core.Prim i o :=
   Hdl.Core.Prim.mk p.name p.params p.ins p.outs (.some f) p.sync p.outDom
 /-- Give output leaf `j` the clock domain `d` (`outDom`): a BUFG or PLL output that clocks
 a domain. A primitive's other output leaves are in the domain their inputs are in. -/
-def Hdl.Core.Prim.withOutDomAt {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (j : Nat) (d : String) : Hdl.Core.Prim i o :=
+def Hdl.Prim.Core.Prim.withOutDomAt {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (j : Nat) (d : String) : Hdl.Core.Prim i o :=
   Hdl.Core.Prim.mk p.name p.params p.ins p.outs p.model p.sync
     (Hdl.Core.setNthPad (Option.none : Option String) (.some d) p.outDom j)
-/-- The clock domain of a primitive's first output leaf (`Hdl.Core.Prim.withOutDomAt` at 0). -/
-def Hdl.Core.Prim.withOutDom {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (d : String) : Hdl.Core.Prim i o :=
-  Hdl.Core.Prim.withOutDomAt p 0 d
+/-- The clock domain of a primitive's first output leaf (`Hdl.Prim.Core.Prim.withOutDomAt` at 0). -/
+def Hdl.Prim.Core.Prim.withOutDom {ω i o : Hdl.Core.HwTy} (p : Hdl.Core.Prim i o) (d : String) : Hdl.Core.Prim i o :=
+  Hdl.Prim.Core.Prim.withOutDomAt p 0 d
 
 ------------------------------------------------------------------------------------
 -- Simulation without models: who has none, and runners that refuse.
 
-def Hdl.Core.Netlist.unmodelledAux : Nat → List Hdl.Core.NetNode → List String
+def Hdl.Prim.Core.Netlist.unmodelledAux : Nat → List Hdl.Core.NetNode → List String
   | _, .nil => .nil
   | k, .cons n ns => match n.op with
     | .inst p => (match p.model with
-      | .none => .cons (p.name <+> " (node " <+> Hdl.Core.show k <+> ") has no behavioural model") (Hdl.Core.Netlist.unmodelledAux (Nat.succ k) ns)
-      | .some _ => Hdl.Core.Netlist.unmodelledAux (Nat.succ k) ns)
-    | _ => Hdl.Core.Netlist.unmodelledAux (Nat.succ k) ns
-def Hdl.Core.Netlist.unmodelled (n : Hdl.Core.Netlist) : List String := Hdl.Core.Netlist.unmodelledAux 0 n.nodes
+      | .none => .cons (p.name <+> " (node " <+> Hdl.Core.show k <+> ") has no behavioural model") (Hdl.Prim.Core.Netlist.unmodelledAux (Nat.succ k) ns)
+      | .some _ => Hdl.Prim.Core.Netlist.unmodelledAux (Nat.succ k) ns)
+    | _ => Hdl.Prim.Core.Netlist.unmodelledAux (Nat.succ k) ns
+def Hdl.Prim.Core.Netlist.unmodelled (n : Hdl.Core.Netlist) : List String := Hdl.Prim.Core.Netlist.unmodelledAux 0 n.nodes
 
-def Hdl.Core.Prim.refusal (es : List String) : String :=
+def Hdl.Prim.Core.Prim.refusal (es : List String) : String :=
   "simulation refused: " <+> Hdl.Core.sepBy "; " es
 
-def Hdl.Core.Netlist.simulationRefusals (n : Hdl.Core.Netlist) : List String :=
-  List.append (Hdl.Core.Netlist.domainRefusals n) (Hdl.Core.Netlist.unmodelled n)
+def Hdl.Prim.Core.Netlist.simulationRefusals (n : Hdl.Core.Netlist) : List String :=
+  List.append (Hdl.Core.Netlist.domainRefusals n) (Hdl.Prim.Core.Netlist.unmodelled n)
 
-def Hdl.Core.Netlist.simulateModelled (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : Except String (List (List Nat)) :=
-  match Hdl.Core.Netlist.simulationRefusals n with
+def Hdl.Prim.Core.Netlist.simulateModelled (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : Except String (List (List Nat)) :=
+  match Hdl.Prim.Core.Netlist.simulationRefusals n with
   | .nil => Except.ok (Hdl.Core.Netlist.simulate n inputs)
-  | es => Except.error (Hdl.Core.Prim.refusal es)
+  | es => Except.error (Hdl.Prim.Core.Prim.refusal es)
 
-def Hdl.Core.Circuit.unmodelled {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : List String := Hdl.Core.Netlist.unmodelled (Hdl.Core.Circuit.netlist "c" c)
+def Hdl.Prim.Core.Circuit.unmodelled {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : List String := Hdl.Prim.Core.Netlist.unmodelled (Hdl.Core.Circuit.netlist "c" c)
 
-def Hdl.Core.Circuit.runModelled {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) : Except String (List (Hdl.Core.HwTy.El o)) :=
-  match Hdl.Core.Netlist.simulationRefusals (Hdl.Core.Circuit.netlist "c" c) with
+def Hdl.Prim.Core.Circuit.runModelled {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) : Except String (List (Hdl.Core.HwTy.El o)) :=
+  match Hdl.Prim.Core.Netlist.simulationRefusals (Hdl.Core.Circuit.netlist "c" c) with
   | .nil => Except.ok (Hdl.Core.Circuit.run c xs)
-  | es => Except.error (Hdl.Core.Prim.refusal es)
+  | es => Except.error (Hdl.Prim.Core.Prim.refusal es)
 
 ------------------------------------------------------------------------------------
 -- A top-level wrapper with a clock primitive. The circuit becomes module `NAME_core`; the
 -- wrapper `NAME` has the board's clock `clk` and the circuit's other ports, and contains
 -- the clock primitive (a PLL), a BUFG per clock it hands on, and the circuit, whose
 -- first clock domain is `sys` (through a BUFG), whose other clock domains come from a PLL
--- output (`ClockSource.pll`, through a BUFG) or from an input pin (`ClockSource.pin`),
+-- output (`Hdl.Prim.ClockSource.pll`, through a BUFG) or from an input pin (`Hdl.Prim.ClockSource.pin`),
 -- and whose data inputs `signals` name (a PLL's LOCKED, directly).
 
-/-- Where a clock domain's net comes from in a `Clocking` wrapper: a PLL output (through a
+/-- Where a clock domain's net comes from in a `Hdl.Prim.Clocking` wrapper: a PLL output (through a
 BUFG) or a top-level input pin. -/
-inductive ClockSource where
+inductive Hdl.Prim.ClockSource where
   | pll (out : String)
   | pin (port : String)
-/-- The PLL output of a `ClockSource.pll`. -/
-def ClockSource.out : ClockSource → Option String
+/-- The PLL output of a `Hdl.Prim.ClockSource.pll`. -/
+def Hdl.Prim.ClockSource.out : Hdl.Prim.ClockSource → Option String
   | .pll out => .some out
   | .pin _ => .none
-/-- The input pin of a `ClockSource.pin`. -/
-def ClockSource.port : ClockSource → Option String
+/-- The input pin of a `Hdl.Prim.ClockSource.pin`. -/
+def Hdl.Prim.ClockSource.port : Hdl.Prim.ClockSource → Option String
   | .pll _ => .none
   | .pin port => .some port
 
-structure Clocking where
+structure Hdl.Prim.Clocking where
   name : String
-  params : List (String × PrimParam)
+  params : List (String × Hdl.Prim.PrimParam)
   input : String                    -- the primitive's port the board's clock feeds
   ties : List (String × String)     -- other inputs: port, Verilog value (`1'b0`)
   loops : List (String × String)    -- (output, input) wired together (CLKFBOUT, CLKFBIN)
   sys : String                      -- the output that becomes the circuit's first clock
-  domains : List (String × ClockSource) -- (clock port or domain, where its net comes from)
+  domains : List (String × Hdl.Prim.ClockSource) -- (clock port or domain, where its net comes from)
   signals : List (String × String)  -- (circuit's data input port, output)
 
-def Hdl.lookup (k : String) : List (String × String) → Option String
+def Hdl.Prim.lookup (k : String) : List (String × String) → Option String
   | .nil => .none
   | .cons p ps => match Hdl.Core.strEq p.1 k with
     | .true => .some p.2
-    | .false => Hdl.lookup k ps
-/-- The source of a clock port or domain in a `Clocking`. -/
-def Clocking.sourceAux (k : String) : List (String × ClockSource) → Option ClockSource
+    | .false => Hdl.Prim.lookup k ps
+/-- The source of a clock port or domain in a `Hdl.Prim.Clocking`. -/
+def Hdl.Prim.Clocking.sourceAux (k : String) : List (String × Hdl.Prim.ClockSource) → Option Hdl.Prim.ClockSource
   | .nil => .none
   | .cons q qs => match Hdl.Core.strEq q.1 k with
     | .true => .some q.2
-    | .false => Clocking.sourceAux k qs
-def Clocking.source (ck : Clocking) (k : String) : Option ClockSource :=
-  Clocking.sourceAux k ck.domains
+    | .false => Hdl.Prim.Clocking.sourceAux k qs
+def Hdl.Prim.Clocking.source (ck : Hdl.Prim.Clocking) (k : String) : Option Hdl.Prim.ClockSource :=
+  Hdl.Prim.Clocking.sourceAux k ck.domains
 
-def Clocking.net (out : String) : String := "ck_" <+> out
-def Clocking.bufd (out : String) : String := "ck_" <+> out <+> "_g"
-def Clocking.bufg (out : String) : String :=
-  "  wire " <+> Clocking.bufd out <+> ";\n  BUFG bufg_" <+> out <+> " (.I(" <+> Clocking.net out <+> "), .O(" <+> Clocking.bufd out <+> "));\n"
-def Clocking.wire (out : String) : String := "  wire " <+> Clocking.net out <+> ";\n"
+def Hdl.Prim.Clocking.net (out : String) : String := "ck_" <+> out
+def Hdl.Prim.Clocking.bufd (out : String) : String := "ck_" <+> out <+> "_g"
+def Hdl.Prim.Clocking.bufg (out : String) : String :=
+  "  wire " <+> Hdl.Prim.Clocking.bufd out <+> ";\n  BUFG bufg_" <+> out <+> " (.I(" <+> Hdl.Prim.Clocking.net out <+> "), .O(" <+> Hdl.Prim.Clocking.bufd out <+> "));\n"
+def Hdl.Prim.Clocking.wire (out : String) : String := "  wire " <+> Hdl.Prim.Clocking.net out <+> ";\n"
 
-/-- The PLL outputs a `Clocking` hands to the circuit (through BUFGs). -/
-def Clocking.pllOuts (ck : Clocking) : List String :=
-  Hdl.Core.concatLists (Hdl.Core.map (fun (q : String × ClockSource) => match q.2 with
+/-- The PLL outputs a `Hdl.Prim.Clocking` hands to the circuit (through BUFGs). -/
+def Hdl.Prim.Clocking.pllOuts (ck : Hdl.Prim.Clocking) : List String :=
+  Hdl.Core.concatLists (Hdl.Core.map (fun (q : String × Hdl.Prim.ClockSource) => match q.2 with
     | .pll out => .cons out .nil
     | .pin _ => .nil) ck.domains)
-/-- The input pins a `Clocking` uses for clock domains. -/
-def Clocking.pinPorts (ck : Clocking) : List String :=
-  Hdl.Core.concatLists (Hdl.Core.map (fun (q : String × ClockSource) => match q.2 with
+/-- The input pins a `Hdl.Prim.Clocking` uses for clock domains. -/
+def Hdl.Prim.Clocking.pinPorts (ck : Hdl.Prim.Clocking) : List String :=
+  Hdl.Core.concatLists (Hdl.Core.map (fun (q : String × Hdl.Prim.ClockSource) => match q.2 with
     | .pll _ => .nil
     | .pin port => .cons port .nil) ck.domains)
 
 -- the board-side ports (the circuit's, less the ones the clock primitive drives)
-def Clocking.inDecls (ck : Clocking) : List String → List Hdl.Core.NetPort → String
-  | .cons nm nms, .cons p ps => (match p.width, Clocking.source ck nm, Hdl.lookup nm ck.signals with
+def Hdl.Prim.Clocking.inDecls (ck : Hdl.Prim.Clocking) : List String → List Hdl.Core.NetPort → String
+  | .cons nm nms, .cons p ps => (match p.width, Hdl.Prim.Clocking.source ck nm, Hdl.Prim.lookup nm ck.signals with
     | .zero, _, _ => ""
     | _, .none, .none => ", input " <+> Hdl.Core.Verilog.range p.width <+> nm
-    | _, _, _ => "") <+> Clocking.inDecls ck nms ps
+    | _, _, _ => "") <+> Hdl.Prim.Clocking.inDecls ck nms ps
   | _, _ => ""
-/-- The input pins a `Clocking` adds for clock domains that come from a pin: each once, and
+/-- The input pins a `Hdl.Prim.Clocking` adds for clock domains that come from a pin: each once, and
 not the board's `clk` or a port already declared above. -/
-def Clocking.extraInDecls (declared : List String) : List String → String
+def Hdl.Prim.Clocking.extraInDecls (declared : List String) : List String → String
   | .nil => ""
   | .cons p ps => (match Hdl.Core.strEq p "clk", Hdl.Core.member p declared with
     | .true, _ => ""
     | _, .true => ""
-    | _, .false => ", input " <+> p) <+> Clocking.extraInDecls declared ps
-def Clocking.coreConns (ck : Clocking) : List String → List Hdl.Core.NetPort → List String
+    | _, .false => ", input " <+> p) <+> Hdl.Prim.Clocking.extraInDecls declared ps
+def Hdl.Prim.Clocking.coreConns (ck : Hdl.Prim.Clocking) : List String → List Hdl.Core.NetPort → List String
   | .cons nm nms, .cons p ps => (match p.width with
-    | .zero => Clocking.coreConns ck nms ps
-    | .succ _ => .cons (match Clocking.source ck nm, Hdl.lookup nm ck.signals with
-        | .some (.pll out), _ => Hdl.Core.Verilog.conn nm (Clocking.bufd out)
+    | .zero => Hdl.Prim.Clocking.coreConns ck nms ps
+    | .succ _ => .cons (match Hdl.Prim.Clocking.source ck nm, Hdl.Prim.lookup nm ck.signals with
+        | .some (.pll out), _ => Hdl.Core.Verilog.conn nm (Hdl.Prim.Clocking.bufd out)
         | .some (.pin port), _ => Hdl.Core.Verilog.conn nm port
-        | _, .some out => Hdl.Core.Verilog.conn nm (Clocking.net out)
-        | _, _ => Hdl.Core.Verilog.conn nm nm) (Clocking.coreConns ck nms ps))
+        | _, .some out => Hdl.Core.Verilog.conn nm (Hdl.Prim.Clocking.net out)
+        | _, _ => Hdl.Core.Verilog.conn nm nm) (Hdl.Prim.Clocking.coreConns ck nms ps))
   | _, _ => .nil
-def Clocking.outs (ck : Clocking) : List String :=
+def Hdl.Prim.Clocking.outs (ck : Hdl.Prim.Clocking) : List String :=
   Hdl.Core.map (fun (q : String × String) => q.1) ck.loops
-  ++ (.cons ck.sys (List.append (Clocking.pllOuts ck)
+  ++ (.cons ck.sys (List.append (Hdl.Prim.Clocking.pllOuts ck)
     (Hdl.Core.map (fun (q : String × String) => q.2) ck.signals)))
-def Clocking.primConns (ck : Clocking) : List String :=
+def Hdl.Prim.Clocking.primConns (ck : Hdl.Prim.Clocking) : List String :=
   .cons (Hdl.Core.Verilog.conn ck.input "clk")
     (List.append (Hdl.Core.map (fun (q : String × String) => Hdl.Core.Verilog.conn q.1 q.2) ck.ties)
-      (List.append (Hdl.Core.map (fun (q : String × String) => Hdl.Core.Verilog.conn q.1 (Clocking.net q.1) <+> ", " <+> Hdl.Core.Verilog.conn q.2 (Clocking.net q.1)) ck.loops)
-        (Hdl.Core.map (fun (o : String) => Hdl.Core.Verilog.conn o (Clocking.net o))
-          (.cons ck.sys (List.append (Clocking.pllOuts ck)
+      (List.append (Hdl.Core.map (fun (q : String × String) => Hdl.Core.Verilog.conn q.1 (Hdl.Prim.Clocking.net q.1) <+> ", " <+> Hdl.Core.Verilog.conn q.2 (Hdl.Prim.Clocking.net q.1)) ck.loops)
+        (Hdl.Core.map (fun (o : String) => Hdl.Core.Verilog.conn o (Hdl.Prim.Clocking.net o))
+          (.cons ck.sys (List.append (Hdl.Prim.Clocking.pllOuts ck)
             (Hdl.Core.map (fun (q : String × String) => q.2) ck.signals))))))
-def Hdl.concatMap {A : Type} (f : A → String) : List A → String
+def Hdl.Prim.concatMap {A : Type} (f : A → String) : List A → String
   | .nil => ""
-  | .cons x xs => f x <+> Hdl.concatMap f xs
+  | .cons x xs => f x <+> Hdl.Prim.concatMap f xs
 
-def Hdl.Core.Netlist.renamed (n : Hdl.Core.Netlist) (name : String) : Hdl.Core.Netlist :=
+def Hdl.Prim.Core.Netlist.renamed (n : Hdl.Core.Netlist) (name : String) : Hdl.Core.Netlist :=
   Hdl.Core.Netlist.mk name n.nodes n.regs n.inputs n.outputs n.hints n.mems n.clocks n.errors
 /-- The netlist's clock domain names (`clk`, `clk2`, …). -/
-def Hdl.Core.Netlist.clockNames (n : Hdl.Core.Netlist) : List String :=
+def Hdl.Prim.Core.Netlist.clockNames (n : Hdl.Core.Netlist) : List String :=
   Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => d.name) n.clocks
 
 -- The ports of the domain and signal tables must be inputs (or, for a domain, a clock).
-def Clocking.missing (ports : List String) : List String → List String
+def Hdl.Prim.Clocking.missing (ports : List String) : List String → List String
   | .nil => .nil
   | .cons k ks => match Hdl.Core.member k ports with
-    | .true => Clocking.missing ports ks
-    | .false => .cons ("Clocking: no input " <+> k <+> " to drive") (Clocking.missing ports ks)
-/-- Clock domains of the netlist (`n.clocks`, past the first) that the `Clocking` does not
+    | .true => Hdl.Prim.Clocking.missing ports ks
+    | .false => .cons ("Hdl.Prim.Clocking: no input " <+> k <+> " to drive") (Hdl.Prim.Clocking.missing ports ks)
+/-- Clock domains of the netlist (`n.clocks`, past the first) that the `Hdl.Prim.Clocking` does not
 name a source for. -/
-def Clocking.problems (n : Hdl.Core.Netlist) (ck : Clocking) : List String :=
-  let ω ports := List.append (Hdl.Core.map (fun (p : Hdl.Core.NetPort) => p.name) n.inputs) (Hdl.Core.Netlist.clockNames n);
-  let ω keys := Hdl.Core.map (fun (q : String × ClockSource) => q.1) ck.domains;
+def Hdl.Prim.Clocking.problems (n : Hdl.Core.Netlist) (ck : Hdl.Prim.Clocking) : List String :=
+  let ω ports := List.append (Hdl.Core.map (fun (p : Hdl.Core.NetPort) => p.name) n.inputs) (Hdl.Prim.Core.Netlist.clockNames n);
+  let ω keys := Hdl.Core.map (fun (q : String × Hdl.Prim.ClockSource) => q.1) ck.domains;
   let ω sigs := Hdl.Core.map (fun (q : String × String) => q.1) ck.signals;
   let ω rest := match n.clocks with
     | .nil => []
     | .cons _ ds => ds;
-  List.append (Clocking.missing ports (List.append keys sigs))
-    (Hdl.Core.concatLists (Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => match Clocking.source ck d.name with
+  List.append (Hdl.Prim.Clocking.missing ports (List.append keys sigs))
+    (Hdl.Core.concatLists (Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => match Hdl.Prim.Clocking.source ck d.name with
       | .some _ => []
-      | .none => [("Clocking: no source for clock domain " <+> d.name)]) rest))
+      | .none => [("Hdl.Prim.Clocking: no source for clock domain " <+> d.name)]) rest))
 
 /-- The connection of each of the netlist's clock ports: the first through `sys`'s BUFG,
 each other through its domain's source (a PLL output's BUFG or an input pin). -/
-def Clocking.clockConns (n : Hdl.Core.Netlist) (ck : Clocking) : List String :=
+def Hdl.Prim.Clocking.clockConns (n : Hdl.Core.Netlist) (ck : Hdl.Prim.Clocking) : List String :=
   match n.clocks with
   | .nil => .nil
-  | .cons d ds => .cons (Hdl.Core.Verilog.conn d.name (Clocking.bufd ck.sys))
-    (Hdl.Core.map (fun (e : Hdl.Core.ClockDomain) => match Clocking.source ck e.name with
-      | .some (.pll out) => Hdl.Core.Verilog.conn e.name (Clocking.bufd out)
+  | .cons d ds => .cons (Hdl.Core.Verilog.conn d.name (Hdl.Prim.Clocking.bufd ck.sys))
+    (Hdl.Core.map (fun (e : Hdl.Core.ClockDomain) => match Hdl.Prim.Clocking.source ck e.name with
+      | .some (.pll out) => Hdl.Core.Verilog.conn e.name (Hdl.Prim.Clocking.bufd out)
       | .some (.pin port) => Hdl.Core.Verilog.conn e.name port
       | .none => Hdl.Core.Verilog.conn e.name e.name) ds)
 
-def Verilog.emitTop (n : Hdl.Core.Netlist) (ck : Clocking) : String :=
-  let ω core := Hdl.Core.Netlist.renamed n (n.name <+> "_core");
+def Hdl.Prim.Verilog.emitTop (n : Hdl.Core.Netlist) (ck : Hdl.Prim.Clocking) : String :=
+  let ω core := Hdl.Prim.Core.Netlist.renamed n (n.name <+> "_core");
   let ω vn := Hdl.Core.Verilog.portIdents n;
   let ω cx := Hdl.Core.Verilog.ctx n vn;
   let ω declared := Hdl.Core.map (fun (p : Hdl.Core.NetPort) => p.name) n.inputs;
   Hdl.Core.Verilog.emit core
-  <+> "module " <+> Hdl.Core.Verilog.ident n.name <+> "(input clk" <+> Clocking.inDecls ck vn.ins n.inputs
-  <+> Clocking.extraInDecls declared (Clocking.pinPorts ck)
+  <+> "module " <+> Hdl.Core.Verilog.ident n.name <+> "(input clk" <+> Hdl.Prim.Clocking.inDecls ck vn.ins n.inputs
+  <+> Hdl.Prim.Clocking.extraInDecls declared (Hdl.Prim.Clocking.pinPorts ck)
   <+> Hdl.Core.Verilog.outDecls cx vn.outs n.outputs <+> ");\n"
-  <+> Hdl.Core.Verilog.errors (Clocking.problems n ck)
-  <+> Hdl.concatMap Clocking.wire (Clocking.outs ck)
-  <+> "  " <+> ck.name <+> Hdl.Core.Verilog.params (PrimParam.pairs ck.params) <+> " clocking (" <+> Hdl.Core.sepBy ", " (Clocking.primConns ck) <+> ");\n"
-  <+> Clocking.bufg ck.sys
-  <+> Hdl.concatMap (fun (o : String) => Clocking.bufg o) (Clocking.pllOuts ck)
-  <+> "  " <+> Hdl.Core.Verilog.ident core.name <+> " core (" <+> Hdl.Core.sepBy ", " (List.append (Clocking.clockConns n ck)
-    (List.append (Clocking.coreConns ck vn.ins n.inputs) (Clocking.coreConns ck vn.outs n.outputs))) <+> ");\n"
+  <+> Hdl.Core.Verilog.errors (Hdl.Prim.Clocking.problems n ck)
+  <+> Hdl.Prim.concatMap Hdl.Prim.Clocking.wire (Hdl.Prim.Clocking.outs ck)
+  <+> "  " <+> ck.name <+> Hdl.Core.Verilog.params (Hdl.Prim.PrimParam.pairs ck.params) <+> " clocking (" <+> Hdl.Core.sepBy ", " (Hdl.Prim.Clocking.primConns ck) <+> ");\n"
+  <+> Hdl.Prim.Clocking.bufg ck.sys
+  <+> Hdl.Prim.concatMap (fun (o : String) => Hdl.Prim.Clocking.bufg o) (Hdl.Prim.Clocking.pllOuts ck)
+  <+> "  " <+> Hdl.Core.Verilog.ident core.name <+> " core (" <+> Hdl.Core.sepBy ", " (List.append (Hdl.Prim.Clocking.clockConns n ck)
+    (List.append (Hdl.Prim.Clocking.coreConns ck vn.ins n.inputs) (Hdl.Prim.Clocking.coreConns ck vn.outs n.outputs))) <+> ");\n"
   <+> "endmodule\n"

@@ -12,7 +12,7 @@ clocked by its own domain, wired at the top: `Hdl.Core.ClockDomain` names the Ve
 
 Data that crosses from one domain into another must go through a synchroniser. `Cdc.sync2
 dst d` is two flops in the destination domain (`dst`'s), the first one sampling the
-asynchronous data `d`; it is a `Hdl.Core.Prim` declared with `Hdl.Core.Prim.declSync`, so
+asynchronous data `d`; it is a `Hdl.Core.Prim` declared with `Hdl.Prim.Core.Prim.declSync`, so
 `Hdl.Core.Netlist.domainErrors` lets its data come from exactly one other domain, puts its output
 in `dst`'s domain, and rejects every other crossing (a register sampling another domain,
 a combinational path that mixes domains, a memory written from another domain, ...).
@@ -34,9 +34,9 @@ module the emitted instance refers to; append its text to the module's file (the
 
 /-- The two-flop synchroniser's input: the destination clock and the asynchronous data. -/
 def Cdc.sync2In : Hdl.Core.HwTy := Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock Hdl.Core.HwTy.bit
-/-- `wiz_sync2`: two flops in the destination clock's domain (`Hdl.Core.Prim.declSync`). -/
+/-- `wiz_sync2`: two flops in the destination clock's domain (`Hdl.Prim.Core.Prim.declSync`). -/
 def Cdc.sync2P : Hdl.Core.Prim Cdc.sync2In Hdl.Core.HwTy.bit :=
-  Hdl.Core.Prim.declSync "wiz_sync2" .nil (.cons "clk" (.cons "d" .nil)) (.cons "q" .nil) .none
+  Hdl.Prim.Core.Prim.declSync "wiz_sync2" .nil (.cons "clk" (.cons "d" .nil)) (.cons "q" .nil) .none
 /-- `Cdc.sync2 dst d`: `d` (a signal of another clock domain) through two flops clocked by
 `dst`. The result is in `dst`'s domain, two `dst` edges later. -/
 def Cdc.sync2 {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (dst : r Hdl.Core.HwTy.clock) (d : r Hdl.Core.HwTy.bit) : r Hdl.Core.HwTy.bit :=

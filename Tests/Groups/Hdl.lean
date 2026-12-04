@@ -440,7 +440,7 @@ def hdlGroup : Group where
           "#eval Hdl.Core.map (fun (d : Hdl.Core.ClockDomain) => (d.name, d.periodPs)) n2.clocks\n" ++
           "#eval Hdl.Core.Verilog.emit n2\n" ++
           "def oddrP : Hdl.Core.Prim (Hdl.Core.HwTy.prod Hdl.Core.HwTy.clock (Hdl.Core.HwTy.prod Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit)) Hdl.Core.HwTy.bit :=\n" ++
-          "  Hdl.Core.Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
+          "  Hdl.Prim.Core.Prim.decl \"ODDR\" .nil (.cons \"C\" (.cons \"D1\" (.cons \"D2\" .nil))) (.cons \"Q\" .nil) .none\n" ++
           "def primC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 8) Hdl.Core.HwTy.bit :=\n" ++
           "  Hdl.Core.Circuit.mk (Hdl.Core.HwTy.bits 8) (BitVec.ofNat 8 0)\n" ++
           "    (fun s x => Hdl.Core.Hw.pair s (Hdl.Core.Hw.prim oddrP (Hdl.Core.Hw.pair (Hdl.Core.Hw.clockOf d2) (Hdl.Core.Hw.pair (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 1)))))\n" ++

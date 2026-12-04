@@ -25,7 +25,7 @@ def step {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : r Bit) (x : In r) : r
   Hdl.Core.Hw.pair (Hdl.Core.Hw.not s) (Out.pack (Out.mk (Hdl.Xilinx7.X7.obuf (Hdl.Xilinx7.X7.oddr Hdl.Core.Hw.clock (Hdl.Core.Hw.lit 1 1) (Hdl.Core.Hw.lit 1 0))) (Hdl.Xilinx7.X7.obuf s) (Hdl.Core.Hw.snd io) (Hdl.Core.Hw.fst io)))
 def serial : Hdl.Core.Circuit In.code Out.code := Hdl.Core.Circuit.mk Bit (BitVec.ofNat 1 0) (fun s x => step s (In.unpack x))
 -- 100 MHz in, VCO 800 MHz: the circuit at 100 MHz, sys4x at 400 MHz
-def clocking : Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("sys4x", (1, (2, "0.0"))) .nil) .nil
+def clocking : Hdl.Prim.Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("sys4x", (1, (2, "0.0"))) .nil) .nil
 
 -- a toggling register through an OBUF and back through an IOBUF: buffers have models
 structure Pins (r : Hdl.Core.HwTy → Type) where
@@ -45,10 +45,10 @@ def bad : Hdl.Core.Circuit In.code (Hdl.Core.HwTy.prod Bit Bit) := Hdl.Core.Circ
   (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.untag (In.unpack x).sys4x)
     (Hdl.Core.Hw.pair (Hdl.Xilinx7.X7.oddr (Hdl.Core.Hw.tag "@clock" s) s s) (Hdl.Core.Hw.untag (Hdl.Xilinx7.X7.obuf s))))
 
-#eval Verilog.emitTop (Hdl.Core.Circuit.netlist "serial" serial) clocking
-#eval Hdl.Core.Circuit.unmodelled serial
-#eval Hdl.Core.Circuit.runModelled serial (.nil)
+#eval Hdl.Prim.Verilog.emitTop (Hdl.Core.Circuit.netlist "serial" serial) clocking
+#eval Hdl.Prim.Core.Circuit.unmodelled serial
+#eval Hdl.Prim.Core.Circuit.runModelled serial (.nil)
 #eval (Hdl.Core.Circuit.netlist "serial" serial).errors
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "blink" blink)
-#eval Hdl.Core.Circuit.runModelled blink (bits (.cons 1 (.cons 0 (.cons 0 (.cons 1 .nil)))))
+#eval Hdl.Prim.Core.Circuit.runModelled blink (bits (.cons 1 (.cons 0 (.cons 0 (.cons 1 .nil)))))
 #eval (Hdl.Core.Circuit.netlist "bad" bad).errors
