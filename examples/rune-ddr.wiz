@@ -89,9 +89,9 @@ def main : IO Unit := do
   let c := Ddr.modelC;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := responses outs;
-  IO.println ("ddr: sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  IO.println ("ddr: sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", accepted " <+> Hdl.Core.show (accepted ins outs)
     <+> ", ready-low " <+> Hdl.Core.show (countReadyLow outs)
     <+> ", rvalid " <+> Hdl.Core.show (countRvalid outs)
     <+> ", values " <+> yes (BEq.beq got expect)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ddr" c)))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ddr" c)))

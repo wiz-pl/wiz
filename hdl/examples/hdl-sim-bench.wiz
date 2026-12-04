@@ -6,7 +6,7 @@
 -- address bits), simulated for CYCLES cycles by
 --   value   the value simulation, `Hdl.Core.Design.runLeaves` (the step at `Hdl.Core.HwTy.El` every cycle)
 --   net     the netlist semantics, `Hdl.Core.Netlist.simulate`
---   fast    the fast netlist simulation, `Hdl.Core.Design.simFast` (hdl/src/Hdl/Sim.wiz)
+--   fast    the fast netlist simulation, `Hdl.Sim.Core.Design.simFast` (hdl/src/Hdl/Sim.wiz)
 --   check   all three on CYCLES cycles, which must agree
 -- It prints the number of netlist nodes and a checksum of the outputs (the same for
 -- every mode). Timed by /workspace/wiz-tools/bench/hdl-sim.
@@ -169,9 +169,9 @@ def main : IO Unit := do
   | .false => match Hdl.Core.strEq mode "net" with
     | .true => say net (Hdl.Core.Netlist.simulate net ins)
     | .false => match Hdl.Core.strEq mode "fast" with
-      | .true => say net (Hdl.Core.Design.simFast d ins)
+      | .true => say net (Hdl.Sim.Core.Design.simFast d ins)
       | .false => do
-        let f := Hdl.Core.Design.simFast d ins;
+        let f := Hdl.Sim.Core.Design.simFast d ins;
         IO.println ("fast = value: " <+> (match BEq.beq f (Hdl.Core.Design.runLeaves d ins) with
           | .true => "yes"
           | .false => "NO") <+> ", fast = net: " <+> (match BEq.beq f (Hdl.Core.Netlist.simulate net ins) with

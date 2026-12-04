@@ -65,11 +65,11 @@ def runSeq (name : String) (xs : List Hdl.Display.Byte) (cycles : Nat) : String 
   let got := decoded outs;
   let want := Hdl.Display.entries xs;
   name <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simLeaves .true c ins))
-    <+> " netlist " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+    <+> " netlist " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", done " <+> Hdl.Core.show (countDone outs)
     <+> ", bytes " <+> Hdl.Core.show (List.length got) <+> "/" <+> Hdl.Core.show (List.length want)
     <+> ", ok " <+> yes (BEq.beq got want)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist name c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist name c))
 
 -- The byte writer, fed one byte every 20 cycles (16 for the transfer, 4 idle).
 def serIn (k : Nat) (dcs datas : List Nat) : Hdl.Core.HwTy.El Hdl.Display.WIn.code :=
@@ -89,10 +89,10 @@ def runSer : String :=
   let got := decoded outs;
   let want : List Nat := .cons 33 (.cons 384 (.cons 256 .nil));
   "serC: sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simLeaves .true c ins))
-    <+> " netlist " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+    <+> " netlist " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", done " <+> Hdl.Core.show (countDone outs)
     <+> ", bytes " <+> shows got <+> ", ok " <+> yes (BEq.beq got want)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ser" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ser" c))
 
 def main : IO Unit := do
   -- Command encodings, windows and init settings.

@@ -63,11 +63,11 @@ def report (div : Nat) (datas : List Nat) : String :=
   let edges := sampled outs;
   let want := flat (Hdl.Core.map bitsOf datas);
   let got := doneBytes outs;
-  "spi div=" <+> Hdl.Core.show div <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  "spi div=" <+> Hdl.Core.show div <+> ": sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", edges " <+> Hdl.Core.show (List.length edges)
     <+> ", shift " <+> yes (BEq.beq edges want)
     <+> ", bytes " <+> shows got <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spi" c))
 
 -- The bits of a `w`-bit word, most significant first.
 def bitsOfW (w d : Nat) : List Nat :=
@@ -98,11 +98,11 @@ def reportW (w cw ncs div : Nat) (datas sels : List Nat) : String :=
   let got := doneBytes outs;
   "spi w=" <+> Hdl.Core.show w <+> " cw=" <+> Hdl.Core.show cw <+> " ncs=" <+> Hdl.Core.show ncs
     <+> " div=" <+> Hdl.Core.show div <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simLeaves .true c ins))
-    <+> " simFast " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+    <+> " simFast " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", edges " <+> Hdl.Core.show (List.length edges)
     <+> ", shift " <+> yes (BEq.beq edges want)
     <+> ", bytes " <+> shows got <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spiW" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spiW" c))
 
 -- The generic master at 8 bits, a 16-bit counter and one chip select, on the same
 -- input trace as `Hdl.Spi.loopC`: every output leaf must agree, cycle for cycle, on
@@ -142,10 +142,10 @@ def reportCS : String :=
   let c := Hdl.Spi.loopCW 8 16 3 1;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let patterns := uniq (busyCS outs);
-  "spi cs ncs=3: sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  "spi cs ncs=3: sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", patterns " <+> shows patterns
     <+> ", ok " <+> yes (BEq.beq patterns [6, 5, 3])
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spiCS" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "spiCS" c))
 
 def main : IO Unit := do
   IO.println (report 1 [129, 1]);

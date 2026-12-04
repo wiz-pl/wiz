@@ -3,7 +3,7 @@
 -- The bus under test is the existing `Hdl.Bus.ReqW` (valid/ready with byte strobes); no new
 -- bus protocol is introduced. The laws of `Hdl.ProtocolLaw` (source stability, APB/WB
 -- transfer stability, response/request matching and no lost strobes) are evaluated on
--- generated traces, and the value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast`
+-- generated traces, and the value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Sim.Core.Circuit.simFast`
 -- are compared cycle for cycle. Run by the `bus-protocol` test group.
 import Hdl.Core
 import Hdl.Sim
@@ -31,7 +31,7 @@ def shows : List Nat → String
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def allTrue : List Bool → Bool
@@ -629,10 +629,10 @@ def axErrOk : Bool :=
         (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 3))))
 
 def protocolWellFormed : Bool :=
-  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb" (Apb.busToApbC 8 16)))
-    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb_to_bus" (Apb.apbToBusC 8 16)))
-      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb" (Wishbone.busToWbC 8 16)))
-        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb_to_bus" (Wishbone.wbToBusC 8 16)))))
+  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb" (Apb.busToApbC 8 16)))
+    (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb_to_bus" (Apb.apbToBusC 8 16)))
+      (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb" (Wishbone.busToWbC 8 16)))
+        (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "wb_to_bus" (Wishbone.wbToBusC 8 16)))))
 
 ------------------------------------------------------------------------------------
 

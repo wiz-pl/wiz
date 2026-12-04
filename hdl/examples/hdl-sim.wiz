@@ -1,4 +1,4 @@
--- The fast netlist simulation (`import Hdl.Sim`, compiled code only): `Hdl.Core.Netlist.simFast`
+-- The fast netlist simulation (`import Hdl.Sim`, compiled code only): `Hdl.Sim.Core.Netlist.simFast`
 -- against `Hdl.Core.Netlist.simulate` (hash-consed and naive netlists) and the value simulation
 -- `Hdl.Core.Circuit.run`, cycle for cycle, on random traces through every netlist operation,
 -- widths up to 70 bits (beyond a machine word), reset and enable, a table as a
@@ -124,10 +124,10 @@ def yes (b : Bool) : String := match b with
 def report {ω i o : Hdl.Core.HwTy} (name : String) (c : Hdl.Core.Circuit i o) (xs : List Nat) : String :=
   let ω ins := Hdl.Core.map (Hdl.Core.HwTy.unpack i) xs;
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  let ω f := Hdl.Core.Circuit.simFast c ins;
+  let ω f := Hdl.Sim.Core.Circuit.simFast c ins;
   let ω ok := Bool.and (BEq.beq f v) (Bool.and (BEq.beq f (Hdl.Core.Circuit.simLeaves .true c ins))
-    (BEq.beq (Hdl.Core.Netlist.simFast (Hdl.Core.Circuit.netlistNaive "c" c) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) ins)) v));
-  name <+> ": " <+> yes ok <+> ", " <+> Hdl.Core.show (List.length f) <+> " cycles, well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "c" c))
+    (BEq.beq (Hdl.Sim.Core.Netlist.simFast (Hdl.Core.Circuit.netlistNaive "c" c) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) ins)) v));
+  name <+> ": " <+> yes ok <+> ", " <+> Hdl.Core.show (List.length f) <+> " cycles, well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "c" c))
     <+> ", checksum " <+> Hdl.Core.show (sumAll f 0)
 
 -- a node reading a later node, and an output past the end: not well formed
@@ -154,8 +154,8 @@ def main : IO Unit := do
   IO.println (report "alu with reset and enable" aluRE (Rng.trace 4096 3000 2));
   IO.println (report "piped" piped (Rng.trace 1024 3000 3));
   IO.println (report "memories" memC (Rng.trace 4194304 3000 4));
-  IO.println ("memories, raw out-of-range values: simFast = simulate: " <+> yes (BEq.beq (Hdl.Core.Netlist.simFast (Hdl.Core.Circuit.netlist "m" memC) (rawIns 3000 5))
+  IO.println ("memories, raw out-of-range values: simFast = simulate: " <+> yes (BEq.beq (Hdl.Sim.Core.Netlist.simFast (Hdl.Core.Circuit.netlist "m" memC) (rawIns 3000 5))
     (Hdl.Core.Netlist.simulate (Hdl.Core.Circuit.netlist "m" memC) (rawIns 3000 5))));
   IO.println (report "shifter" shifter (Rng.trace 256 3000 4));
-  IO.println ("not well formed: " <+> yes (Bool.not (Hdl.Core.Netlist.wellFormed badNet)) <+> ", simFast = simulate: "
-    <+> yes (BEq.beq (Hdl.Core.Netlist.simFast badNet badIns) (Hdl.Core.Netlist.simulate badNet badIns)))
+  IO.println ("not well formed: " <+> yes (Bool.not (Hdl.Sim.Core.Netlist.wellFormed badNet)) <+> ", simFast = simulate: "
+    <+> yes (BEq.beq (Hdl.Sim.Core.Netlist.simFast badNet badIns) (Hdl.Core.Netlist.simulate badNet badIns)))

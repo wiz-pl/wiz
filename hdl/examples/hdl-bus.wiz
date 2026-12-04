@@ -1,6 +1,6 @@
 -- The generic valid/ready bus (`import Hdl.Bus`): the request/response records, the
 -- two-master round-robin arbiter, the decode/route helper and the behavioural RAM. The
--- value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast` (`Hdl.Sim`) agree cycle for
+-- value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Sim.Core.Circuit.simFast` (`Hdl.Sim`) agree cycle for
 -- cycle on every circuit; the arbiter's grants alternate when both masters ask, and hold
 -- while the slave is not ready. Run by the `bus-crc` test group.
 import Hdl.Core
@@ -24,7 +24,7 @@ def shows : List Nat → String
 -- value simulation = netlist simulation (hash-consed and naive) = fast simulation
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def lastNat : List Nat → Nat
@@ -133,7 +133,7 @@ def routeFwds : List Nat := Hdl.Core.map routeFwd (Hdl.Core.Circuit.run routeC r
 def main : IO Unit := do
   IO.println ("ram: value = simulate = simFast " <+> yes (agree ramC ramIns)
     <+> ", reads " <+> shows ramReads
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ram" ramC)));
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ram" ramC)));
   IO.println ("arb fast: value = simulate = simFast " <+> yes (agree arbC arbFastIns)
     <+> ", grants " <+> shows arbFastGrants);
   IO.println ("arb hold: value = simulate = simFast " <+> yes (agree arbC arbHoldIns)

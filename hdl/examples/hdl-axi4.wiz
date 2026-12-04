@@ -2,7 +2,7 @@
 -- and AR/R bursts become single-beat `Hdl.Bus.ReqW` transfers, with INCR and WRAP addresses,
 -- WLAST/RLAST, IDs and a stalling bus slave. The example checks address progression,
 -- beat count, strobes, response IDs/order and the error mapping, and compares the value
--- simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast`. Run by the `bus-protocol` test
+-- simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Sim.Core.Circuit.simFast`. Run by the `bus-protocol` test
 -- group; yosys runs on the emitted Verilog when it is on PATH (Tests/Groups/HdlProtocol).
 import Hdl.Core
 import Hdl.Sim
@@ -28,7 +28,7 @@ def allTrue : List Bool → Bool
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def eqTriples : List (Nat × Nat × Nat) → List (Nat × Nat × Nat) → Bool
@@ -457,8 +457,8 @@ def orderModel : Bool :=
               (Bool.not (Hdl.Axi4.orderOf issued [a, b, c, a])))))))
 
 def netWellFormed : Bool :=
-  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "axi4_wr" (Hdl.Axi4.wrC 8 16 4)))
-    (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "axi4_rd" (Hdl.Axi4.rdC 8 16 4)))
+  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "axi4_wr" (Hdl.Axi4.wrC 8 16 4)))
+    (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "axi4_rd" (Hdl.Axi4.rdC 8 16 4)))
 
 ------------------------------------------------------------------------------------
 

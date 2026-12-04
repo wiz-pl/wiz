@@ -12,7 +12,7 @@
 -- The checks: the reply stream equals `Hdl.Crc.replies` (the host model) for real lines, a
 -- newline offered during the reply does not start a second line, `ready` is low exactly
 -- in the reply cycles, the line counter counts accepted lines, and value simulation =
--- `Hdl.Core.Netlist.simulate` (hash-consed and naive) = `Hdl.Core.Circuit.simFast`. Run by the `bus-crc`
+-- `Hdl.Core.Netlist.simulate` (hash-consed and naive) = `Hdl.Sim.Core.Circuit.simFast`. Run by the `bus-crc`
 -- and `hdl` test groups.
 import Hdl.Core
 import Hdl.Sim
@@ -37,7 +37,7 @@ def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def inByte (valid b : Nat) : Hdl.Core.HwTy.El Hdl.Crc.ProtoIn.code :=
@@ -107,4 +107,4 @@ def main : IO Unit := do
     <+> ", lines " <+> Hdl.Core.show (lastLines (outs earlyNewline)));
   IO.println ("ready = not valid " <+> yes (readyOk (outs (linesIns linesUsed))));
   IO.println ("value = simulate = simFast " <+> yes (agree Hdl.Crc.protoC (linesIns linesUsed)));
-  IO.println ("well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "crcproto" Hdl.Crc.protoC)))
+  IO.println ("well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "crcproto" Hdl.Crc.protoC)))

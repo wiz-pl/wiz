@@ -132,9 +132,9 @@ def yes (b : Bool) : String := match b with
 
 def main : IO Unit := do
   let vA := Hdl.Core.Circuit.runLeaves alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP);
-  let fA := Hdl.Core.Circuit.simFast alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP);
+  let fA := Hdl.Sim.Core.Circuit.simFast alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP);
   let vF := Hdl.Core.Circuit.runLeaves (Hdl.Pipe.Flow.toCircuit flow3) throughTrace;
-  let fF := Hdl.Core.Circuit.simFast (Hdl.Pipe.Flow.toCircuit flow3) throughTrace;
+  let fF := Hdl.Sim.Core.Circuit.simFast (Hdl.Pipe.Flow.toCircuit flow3) throughTrace;
   IO.println ("alu3: simFast = run = netlist: " <+> yes (Bool.and (BEq.beq fA vA)
     (Bool.and (BEq.beq fA (Hdl.Core.Circuit.simLeaves .true alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP)))
       (BEq.beq fA (Hdl.Core.Circuit.simLeaves .false alu3.circuit (Hdl.Core.map (Hdl.Core.HwTy.unpack B8) xsP))))));

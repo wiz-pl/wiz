@@ -12,28 +12,28 @@ semantics; compiled, it runs the step function at `Hdl.Core.HwTy.El` every cycle
 meta-level computation in it (table trees, constants computed from the configuration,
 bundle codes, dictionary calls) done again in each cycle.
 
-`Hdl.Core.Netlist.simFast` computes exactly what `Hdl.Core.Netlist.simulate` computes (the same
+`Hdl.Sim.Core.Netlist.simFast` computes exactly what `Hdl.Core.Netlist.simulate` computes (the same
 operations on the same numbers, node by node), but builds the netlist's program once
 and runs it over native arrays updated in place (`Array`, lib/Std.wiz): a value per
 node, the register values, the input values. The netlist is the step function with
 all the meta-level work done once (synthesis is partial evaluation), and hash-consed,
 so this is also the fast way to run a circuit's value simulation:
-`Hdl.Core.Circuit.simFast`, `Hdl.Core.Design.simFast` (on leaves, as `Hdl.Core.Circuit.runLeaves` and
+`Hdl.Sim.Core.Circuit.simFast`, `Hdl.Sim.Core.Design.simFast` (on leaves, as `Hdl.Core.Circuit.runLeaves` and
 `Hdl.Core.Design.runLeaves`). Compiled code only: `Array` has no definition the kernel or
 `#eval` could run.
 
-Agreement: `Hdl.Core.Netlist.simFast n xs = Hdl.Core.Netlist.simulate n xs` for every netlist whose node
+Agreement: `Hdl.Sim.Core.Netlist.simFast n xs = Hdl.Core.Netlist.simulate n xs` for every netlist whose node
 arguments refer to earlier nodes, whose registers, memory reads and writes and ports
 refer to nodes and memories that exist, and which has no vendor primitive (every netlist
-`Hdl.Core.Circuit.netlist` builds from code without primitives; `Hdl.Core.Netlist.wellFormed` checks it),
-and `Hdl.Core.Netlist.simFast` falls back to `Hdl.Core.Netlist.simulate` on any other (primitive
+`Hdl.Core.Circuit.netlist` builds from code without primitives; `Hdl.Sim.Core.Netlist.wellFormed` checks it),
+and `Hdl.Sim.Core.Netlist.simFast` falls back to `Hdl.Core.Netlist.simulate` on any other (primitive
 instances included). The `hdl` test group
 checks both against `Hdl.Core.Circuit.run` cycle for cycle.
 -/
 
 /-- One instruction of the fast simulation: a node's operation with its destination and
 arguments, the meta-level work (widths, masks) folded in. -/
-inductive FastNode where
+inductive Hdl.Sim.FastNode where
   | add (i a b m : Nat)
   | sub (i a b p m : Nat)
   | mul (i a b m : Nat)
@@ -59,19 +59,19 @@ inductive FastNode where
 
 /-- A memory's place in the flat array: its first word and its number of words there
 (2^aw, or the initial contents if longer; only the initial contents for aw > 20). -/
-inductive FastMem where
+inductive Hdl.Sim.FastMem where
   | mk (base size : Nat)
 
 /-- A memory's first word in the flat array. -/
-def FastMem.base : FastMem → Nat
+def Hdl.Sim.FastMem.base : Hdl.Sim.FastMem → Nat
   | .mk b _ => b
 /-- A memory's number of words in the flat array. -/
-def FastMem.size : FastMem → Nat
+def Hdl.Sim.FastMem.size : Hdl.Sim.FastMem → Nat
   | .mk _ n => n
 
 /-- How many words of a memory go in the flat array: `2^aw`, or its initial contents if
 longer (only the initial contents for `aw > 20`). -/
-def FastMem.sizeOf (m : Hdl.Core.NetMem) : Nat :=
+def Hdl.Sim.FastMem.sizeOf (m : Hdl.Core.NetMem) : Nat :=
   let ω n := List.length m.init;
   match Nat.lt 20 m.aw with
   | .true => n
@@ -80,164 +80,164 @@ def FastMem.sizeOf (m : Hdl.Core.NetMem) : Nat :=
     | .false => n)
 
 /-- The memories' places in the flat array, starting at `base`. -/
-def FastMem.layout : Nat → List Hdl.Core.NetMem → List FastMem
+def Hdl.Sim.FastMem.layout : Nat → List Hdl.Core.NetMem → List Hdl.Sim.FastMem
   | _, .nil => .nil
-  | base, .cons m ms => .cons (FastMem.mk base (FastMem.sizeOf m)) (FastMem.layout (base + FastMem.sizeOf m) ms)
+  | base, .cons m ms => .cons (Hdl.Sim.FastMem.mk base (Hdl.Sim.FastMem.sizeOf m)) (Hdl.Sim.FastMem.layout (base + Hdl.Sim.FastMem.sizeOf m) ms)
 
 /-- a write at the clock edge (memory `k`, enable, address and data nodes), in order -/
-inductive FastWrite where
+inductive Hdl.Sim.FastWrite where
   | mk (k base size e a d : Nat)
 
-/-- One memory's writes as `FastWrite`s. -/
-def FastWrite.ofMem (k : Nat) (lay : FastMem) : List (Nat × (Nat × Nat)) → List FastWrite
+/-- One memory's writes as `Hdl.Sim.FastWrite`s. -/
+def Hdl.Sim.FastWrite.ofMem (k : Nat) (lay : Hdl.Sim.FastMem) : List (Nat × (Nat × Nat)) → List Hdl.Sim.FastWrite
   | .nil => .nil
-  | .cons w ws => .cons (FastWrite.mk k (FastMem.base lay) (FastMem.size lay) w.1 w.2.1 w.2.2) (FastWrite.ofMem k lay ws)
+  | .cons w ws => .cons (Hdl.Sim.FastWrite.mk k (Hdl.Sim.FastMem.base lay) (Hdl.Sim.FastMem.size lay) w.1 w.2.1 w.2.2) (Hdl.Sim.FastWrite.ofMem k lay ws)
 
 /-- Every memory's writes, in order. -/
-def FastWrite.ofMems : Nat → List Hdl.Core.NetMem → List FastMem → List FastWrite
-  | k, .cons m ms, .cons l ls => List.append (FastWrite.ofMem k l m.writes) (FastWrite.ofMems (Nat.succ k) ms ls)
+def Hdl.Sim.FastWrite.ofMems : Nat → List Hdl.Core.NetMem → List Hdl.Sim.FastMem → List Hdl.Sim.FastWrite
+  | k, .cons m ms, .cons l ls => List.append (Hdl.Sim.FastWrite.ofMem k l m.writes) (Hdl.Sim.FastWrite.ofMems (Nat.succ k) ms ls)
   | _, _, _ => .nil
 
 /-- the flat array's initial contents: each memory's words, then zeros up to its size -/
-def FastSim.pad : Nat → List Nat → Array Nat → Array Nat
+def Hdl.Sim.FastSim.pad : Nat → List Nat → Array Nat → Array Nat
   | .zero, _, a => a
-  | .succ k, .nil, a => FastSim.pad k .nil (Array.push a 0)
-  | .succ k, .cons w ws, a => FastSim.pad k ws (Array.push a w)
+  | .succ k, .nil, a => Hdl.Sim.FastSim.pad k .nil (Array.push a 0)
+  | .succ k, .cons w ws, a => Hdl.Sim.FastSim.pad k ws (Array.push a w)
 
 /-- The flat array's initial contents: each memory's words, then zeros up to its size. -/
-def FastSim.memInit : List Hdl.Core.NetMem → List FastMem → Array Nat → Array Nat
-  | .cons m ms, .cons l ls, a => FastSim.memInit ms ls (FastSim.pad (FastMem.size l) m.init a)
+def Hdl.Sim.FastSim.memInit : List Hdl.Core.NetMem → List Hdl.Sim.FastMem → Array Nat → Array Nat
+  | .cons m ms, .cons l ls, a => Hdl.Sim.FastSim.memInit ms ls (Hdl.Sim.FastSim.pad (Hdl.Sim.FastMem.size l) m.init a)
   | _, _, a => a
 
 /-- the nodes that read an input port (node `i`, port `k`) or a register (node `i`,
 register `k`): written at the start of each cycle -/
-inductive FastSlot where
+inductive Hdl.Sim.FastSlot where
   | mk (i k : Nat)
 
 /-- a register: what it loads (`Hdl.Core.NetReg.load`), its reset and enable flattened -/
-inductive FastReg where
+inductive Hdl.Sim.FastReg where
   | plain (next : Nat)
   | en (next e : Nat)
   | rst (next r init : Nat)
   | both (next e r init : Nat)
 
 /-- A register, with its reset and enable flattened into a constructor. -/
-def FastReg.ofReg (r : Hdl.Core.NetReg) : FastReg := match r.rst, r.en with
-  | .none, .none => FastReg.plain r.next
-  | .none, .some e => FastReg.en r.next e
-  | .some k, .none => FastReg.rst r.next k r.init
-  | .some k, .some e => FastReg.both r.next e k r.init
+def Hdl.Sim.FastReg.ofReg (r : Hdl.Core.NetReg) : Hdl.Sim.FastReg := match r.rst, r.en with
+  | .none, .none => Hdl.Sim.FastReg.plain r.next
+  | .none, .some e => Hdl.Sim.FastReg.en r.next e
+  | .some k, .none => Hdl.Sim.FastReg.rst r.next k r.init
+  | .some k, .some e => Hdl.Sim.FastReg.both r.next e k r.init
 
 /-- The netlist prepared: the instructions in order, the input and register slots, the
 registers, the output nodes, and the node values before the first cycle (each
 constant's value, 0 for the others: constants are never written again). -/
-structure FastProg where
-  code : List FastNode
-  ins : List FastSlot
-  regIns : List FastSlot
-  regs : List FastReg
+structure Hdl.Sim.FastProg where
+  code : List Hdl.Sim.FastNode
+  ins : List Hdl.Sim.FastSlot
+  regIns : List Hdl.Sim.FastSlot
+  regs : List Hdl.Sim.FastReg
   outs : List Nat
   init : List Nat
-  writes : List FastWrite
+  writes : List Hdl.Sim.FastWrite
 
 /-- sorting one node into the program (`acc` in reverse) -/
-def FastSim.node (lay : List FastMem) (i : Nat) (n : Hdl.Core.SimNode) (acc : FastProg) : FastProg :=
+def Hdl.Sim.FastSim.node (lay : List Hdl.Sim.FastMem) (i : Nat) (n : Hdl.Core.SimNode) (acc : Hdl.Sim.FastProg) : Hdl.Sim.FastProg :=
   let ω a := Hdl.Core.nthD 0 n.args 0;
   let ω b := Hdl.Core.nthD 0 n.args 1;
   let ω c := Hdl.Core.nthD 0 n.args 2;
   let ω p := Nat.pow 2 n.width;
   let ω m := p - 1;
-  let ω op := fun (x : FastNode) => FastProg.mk (.cons x acc.code) acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes;
+  let ω op := fun (x : Hdl.Sim.FastNode) => Hdl.Sim.FastProg.mk (.cons x acc.code) acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes;
   match n.op with
-  | .input port => FastProg.mk acc.code (.cons (FastSlot.mk i port) acc.ins) acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
-  | .const v => FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons v acc.init) acc.writes
-  | .reg r => FastProg.mk acc.code acc.ins (.cons (FastSlot.mk i r) acc.regIns) acc.regs acc.outs (.cons 0 acc.init) acc.writes
-  | .add => op (FastNode.add i a b m)
-  | .sub => op (FastNode.sub i a b p m)
-  | .mul => op (FastNode.mul i a b m)
-  | .and => op (FastNode.and i a b)
-  | .or => op (FastNode.or i a b)
-  | .xor => op (FastNode.xor i a b)
-  | .not => op (FastNode.not i a m)
-  | .eq => op (FastNode.eq i a b)
-  | .ult => op (FastNode.ult i a b)
-  | .mux => op (FastNode.mux i a b c)
-  | .concat => op (FastNode.concat i a b n.aux)
-  | .slice lo => op (FastNode.slice i a lo m)
-  | .resetTo v => op (FastNode.resetTo i a b v)
-  | .hold => op (FastNode.hold i a b c)
-  | .shl => op (FastNode.shl i a b n.width)
-  | .lshr => op (FastNode.lshr i a b n.width)
-  | .ashr => op (FastNode.ashr i a b n.width)
-  | .slt => op (FastNode.slt i a b n.aux)
-  | .memRead k => (match Hdl.Core.nthD (FastMem.mk 0 0) lay k with
-    | .mk base size => op (FastNode.memRead i a k base size))
+  | .input port => Hdl.Sim.FastProg.mk acc.code (.cons (Hdl.Sim.FastSlot.mk i port) acc.ins) acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
+  | .const v => Hdl.Sim.FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons v acc.init) acc.writes
+  | .reg r => Hdl.Sim.FastProg.mk acc.code acc.ins (.cons (Hdl.Sim.FastSlot.mk i r) acc.regIns) acc.regs acc.outs (.cons 0 acc.init) acc.writes
+  | .add => op (Hdl.Sim.FastNode.add i a b m)
+  | .sub => op (Hdl.Sim.FastNode.sub i a b p m)
+  | .mul => op (Hdl.Sim.FastNode.mul i a b m)
+  | .and => op (Hdl.Sim.FastNode.and i a b)
+  | .or => op (Hdl.Sim.FastNode.or i a b)
+  | .xor => op (Hdl.Sim.FastNode.xor i a b)
+  | .not => op (Hdl.Sim.FastNode.not i a m)
+  | .eq => op (Hdl.Sim.FastNode.eq i a b)
+  | .ult => op (Hdl.Sim.FastNode.ult i a b)
+  | .mux => op (Hdl.Sim.FastNode.mux i a b c)
+  | .concat => op (Hdl.Sim.FastNode.concat i a b n.aux)
+  | .slice lo => op (Hdl.Sim.FastNode.slice i a lo m)
+  | .resetTo v => op (Hdl.Sim.FastNode.resetTo i a b v)
+  | .hold => op (Hdl.Sim.FastNode.hold i a b c)
+  | .shl => op (Hdl.Sim.FastNode.shl i a b n.width)
+  | .lshr => op (Hdl.Sim.FastNode.lshr i a b n.width)
+  | .ashr => op (Hdl.Sim.FastNode.ashr i a b n.width)
+  | .slt => op (Hdl.Sim.FastNode.slt i a b n.aux)
+  | .memRead k => (match Hdl.Core.nthD (Hdl.Sim.FastMem.mk 0 0) lay k with
+    | .mk base size => op (Hdl.Sim.FastNode.memRead i a k base size))
   -- (vendor primitives, H14 P1: not in the fast simulation yet; such a netlist is not well
   -- formed here, so `simFast` falls back to `Hdl.Core.Netlist.simulate`)
-  | .inst _ => FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
-  | .instOut _ _ => FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
-  | .clock _ => FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
+  | .inst _ => Hdl.Sim.FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
+  | .instOut _ _ => Hdl.Sim.FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
+  | .clock _ => Hdl.Sim.FastProg.mk acc.code acc.ins acc.regIns acc.regs acc.outs (.cons 0 acc.init) acc.writes
 
 /-- Sort the nodes into the program, in order. -/
-def FastSim.nodes (lay : List FastMem) : Nat → List Hdl.Core.SimNode → FastProg → FastProg
+def Hdl.Sim.FastSim.nodes (lay : List Hdl.Sim.FastMem) : Nat → List Hdl.Core.SimNode → Hdl.Sim.FastProg → Hdl.Sim.FastProg
   | _, .nil, acc => acc
-  | i, .cons n ns, acc => FastSim.nodes lay (Nat.succ i) ns (FastSim.node lay i n acc)
+  | i, .cons n ns, acc => Hdl.Sim.FastSim.nodes lay (Nat.succ i) ns (Hdl.Sim.FastSim.node lay i n acc)
 
 /-- A netlist prepared for the fast simulation. -/
-def FastProg.ofNetlist (n : Hdl.Core.Netlist) : FastProg :=
-  let ω lay := FastMem.layout 0 n.mems;
-  let ω r := FastSim.nodes lay 0 (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) (FastProg.mk .nil .nil .nil .nil .nil .nil .nil);
-  FastProg.mk (Hdl.Core.reverse r.code) (Hdl.Core.reverse r.ins) (Hdl.Core.reverse r.regIns) (Hdl.Core.map FastReg.ofReg n.regs)
-    (Hdl.Core.map (fun (p : Hdl.Core.NetPort) => p.node) n.outputs) (Hdl.Core.reverse r.init) (FastWrite.ofMems 0 n.mems lay)
+def Hdl.Sim.FastProg.ofNetlist (n : Hdl.Core.Netlist) : Hdl.Sim.FastProg :=
+  let ω lay := Hdl.Sim.FastMem.layout 0 n.mems;
+  let ω r := Hdl.Sim.FastSim.nodes lay 0 (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) (Hdl.Sim.FastProg.mk .nil .nil .nil .nil .nil .nil .nil);
+  Hdl.Sim.FastProg.mk (Hdl.Core.reverse r.code) (Hdl.Core.reverse r.ins) (Hdl.Core.reverse r.regIns) (Hdl.Core.map Hdl.Sim.FastReg.ofReg n.regs)
+    (Hdl.Core.map (fun (p : Hdl.Core.NetPort) => p.node) n.outputs) (Hdl.Core.reverse r.init) (Hdl.Sim.FastWrite.ofMems 0 n.mems lay)
 
 ------------------------------------------------------------------------------------
 -- Well-formedness: what makes the array reads below the reads of `Hdl.Core.Netlist.simulate`.
 
 /-- Whether every number of a list is below `k`. -/
-def FastSim.allBelow (k : Nat) : List Nat → Bool
+def Hdl.Sim.FastSim.allBelow (k : Nat) : List Nat → Bool
   | .nil => .true
-  | .cons x xs => Bool.and (Nat.lt x k) (FastSim.allBelow k xs)
+  | .cons x xs => Bool.and (Nat.lt x k) (Hdl.Sim.FastSim.allBelow k xs)
 
 /-- Whether every node's arguments are earlier nodes, and the register and memory it reads
 exist. -/
-def FastSim.nodesOk (nregs nmems : Nat) : Nat → List Hdl.Core.NetNode → Bool
+def Hdl.Sim.FastSim.nodesOk (nregs nmems : Nat) : Nat → List Hdl.Core.NetNode → Bool
   | _, .nil => .true
-  | k, .cons n ns => Bool.and (Bool.and (FastSim.allBelow k n.args) (match n.op with
+  | k, .cons n ns => Bool.and (Bool.and (Hdl.Sim.FastSim.allBelow k n.args) (match n.op with
       | .reg r => Nat.lt r nregs
       | .memRead m => Nat.lt m nmems
       | .inst _ => .false
       | .instOut _ _ => .false
       | .clock _ => .false
-      | _ => .true)) (FastSim.nodesOk nregs nmems (Nat.succ k) ns)
+      | _ => .true)) (Hdl.Sim.FastSim.nodesOk nregs nmems (Nat.succ k) ns)
 
 /-- Whether every memory write reads earlier nodes. -/
-def FastSim.writesOk (k : Nat) : List Hdl.Core.NetMem → Bool
+def Hdl.Sim.FastSim.writesOk (k : Nat) : List Hdl.Core.NetMem → Bool
   | .nil => .true
-  | .cons m ms => Bool.and (FastSim.allBelow k (Hdl.Core.NetMem.reads m.writes)) (FastSim.writesOk k ms)
+  | .cons m ms => Bool.and (Hdl.Sim.FastSim.allBelow k (Hdl.Core.NetMem.reads m.writes)) (Hdl.Sim.FastSim.writesOk k ms)
 
 /-- Whether an optional number is below `k`. -/
-def FastSim.optBelow (k : Nat) : Option Nat → Bool
+def Hdl.Sim.FastSim.optBelow (k : Nat) : Option Nat → Bool
   | .none => .true
   | .some x => Nat.lt x k
 
 /-- Whether what every register loads (and its reset and enable) is an earlier node. -/
-def FastSim.regsOk (k : Nat) : List Hdl.Core.NetReg → Bool
+def Hdl.Sim.FastSim.regsOk (k : Nat) : List Hdl.Core.NetReg → Bool
   | .nil => .true
-  | .cons r rs => Bool.and (Bool.and (Nat.lt r.next k) (Bool.and (FastSim.optBelow k r.rst) (FastSim.optBelow k r.en)))
-      (FastSim.regsOk k rs)
+  | .cons r rs => Bool.and (Bool.and (Nat.lt r.next k) (Bool.and (Hdl.Sim.FastSim.optBelow k r.rst) (Hdl.Sim.FastSim.optBelow k r.en)))
+      (Hdl.Sim.FastSim.regsOk k rs)
 
 /-- Whether every port shows an earlier node. -/
-def FastSim.portsOk (k : Nat) : List Hdl.Core.NetPort → Bool
+def Hdl.Sim.FastSim.portsOk (k : Nat) : List Hdl.Core.NetPort → Bool
   | .nil => .true
-  | .cons p ps => Bool.and (Nat.lt p.node k) (FastSim.portsOk k ps)
+  | .cons p ps => Bool.and (Nat.lt p.node k) (Hdl.Sim.FastSim.portsOk k ps)
 
 /-- Node arguments refer to earlier nodes, register reads to registers, and what the
 registers load and the outputs show to nodes; no vendor primitives (H14 P1: not
 simulated here yet). -/
-def Hdl.Core.Netlist.wellFormed (n : Hdl.Core.Netlist) : Bool :=
+def Hdl.Sim.Core.Netlist.wellFormed (n : Hdl.Core.Netlist) : Bool :=
   let ω k := List.length n.nodes;
-  Bool.and (FastSim.nodesOk (List.length n.regs) (List.length n.mems) 0 n.nodes)
-    (Bool.and (FastSim.regsOk k n.regs) (Bool.and (FastSim.portsOk k n.outputs) (FastSim.writesOk k n.mems)))
+  Bool.and (Hdl.Sim.FastSim.nodesOk (List.length n.regs) (List.length n.mems) 0 n.nodes)
+    (Bool.and (Hdl.Sim.FastSim.regsOk k n.regs) (Bool.and (Hdl.Sim.FastSim.portsOk k n.outputs) (Hdl.Sim.FastSim.writesOk k n.mems)))
 
 ------------------------------------------------------------------------------------
 -- One cycle. `vals` holds a value per node, updated in place: the inputs and register
@@ -245,142 +245,142 @@ def Hdl.Core.Netlist.wellFormed (n : Hdl.Core.Netlist) : Bool :=
 -- is written in a cycle before it is read in it).
 
 /-- The value at an index of the array (0 past the end). -/
-def FastSim.get (a : Array Nat) (i : Nat) : Nat := Array.getD a i 0
+def Hdl.Sim.FastSim.get (a : Array Nat) (i : Nat) : Nat := Array.getD a i 0
 
 /-- Whether a number is 0. -/
-def FastSim.isZero (v : Nat) : Bool := Nat.beq v 0
+def Hdl.Sim.FastSim.isZero (v : Nat) : Bool := Nat.beq v 0
 
 /-- the formulas are `Hdl.Core.SimNode.eval`'s -/
-def FastNode.exec (n : FastNode) (vals : Array Nat) : Array Nat := match n with
-  | .add i a b m => Array.set vals i (Nat.land (FastSim.get vals a + FastSim.get vals b) m)
-  | .sub i a b p m => Array.set vals i (Nat.land (FastSim.get vals a + p - FastSim.get vals b) m)
-  | .mul i a b m => Array.set vals i (Nat.land (FastSim.get vals a * FastSim.get vals b) m)
-  | .and i a b => Array.set vals i (Nat.land (FastSim.get vals a) (FastSim.get vals b))
-  | .or i a b => Array.set vals i (Nat.lor (FastSim.get vals a) (FastSim.get vals b))
-  | .xor i a b => Array.set vals i (Nat.xor (FastSim.get vals a) (FastSim.get vals b))
-  | .not i a m => Array.set vals i (m - FastSim.get vals a)
-  | .eq i a b => Array.set vals i (Hdl.Core.Nat.ofBool (Nat.beq (FastSim.get vals a) (FastSim.get vals b)))
-  | .ult i a b => Array.set vals i (Hdl.Core.Nat.ofBool (Nat.lt (FastSim.get vals a) (FastSim.get vals b)))
-  | .mux i a b c => Array.set vals i (match FastSim.isZero (FastSim.get vals a) with
-    | .true => FastSim.get vals c
-    | .false => FastSim.get vals b)
-  | .concat i a b k => Array.set vals i (Nat.shiftLeft (FastSim.get vals a) k + FastSim.get vals b)
-  | .slice i a k m => Array.set vals i (Nat.land (Nat.shiftRight (FastSim.get vals a) k) m)
-  | .resetTo i a b k => Array.set vals i (match FastSim.isZero (FastSim.get vals a) with
-    | .true => FastSim.get vals b
+def Hdl.Sim.FastNode.exec (n : Hdl.Sim.FastNode) (vals : Array Nat) : Array Nat := match n with
+  | .add i a b m => Array.set vals i (Nat.land (Hdl.Sim.FastSim.get vals a + Hdl.Sim.FastSim.get vals b) m)
+  | .sub i a b p m => Array.set vals i (Nat.land (Hdl.Sim.FastSim.get vals a + p - Hdl.Sim.FastSim.get vals b) m)
+  | .mul i a b m => Array.set vals i (Nat.land (Hdl.Sim.FastSim.get vals a * Hdl.Sim.FastSim.get vals b) m)
+  | .and i a b => Array.set vals i (Nat.land (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .or i a b => Array.set vals i (Nat.lor (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .xor i a b => Array.set vals i (Nat.xor (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .not i a m => Array.set vals i (m - Hdl.Sim.FastSim.get vals a)
+  | .eq i a b => Array.set vals i (Hdl.Core.Nat.ofBool (Nat.beq (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b)))
+  | .ult i a b => Array.set vals i (Hdl.Core.Nat.ofBool (Nat.lt (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b)))
+  | .mux i a b c => Array.set vals i (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals a) with
+    | .true => Hdl.Sim.FastSim.get vals c
+    | .false => Hdl.Sim.FastSim.get vals b)
+  | .concat i a b k => Array.set vals i (Nat.shiftLeft (Hdl.Sim.FastSim.get vals a) k + Hdl.Sim.FastSim.get vals b)
+  | .slice i a k m => Array.set vals i (Nat.land (Nat.shiftRight (Hdl.Sim.FastSim.get vals a) k) m)
+  | .resetTo i a b k => Array.set vals i (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals a) with
+    | .true => Hdl.Sim.FastSim.get vals b
     | .false => k)
-  | .hold i a b c => Array.set vals i (match FastSim.isZero (FastSim.get vals a) with
-    | .true => FastSim.get vals c
-    | .false => FastSim.get vals b)
-  | .shl i a b w => Array.set vals i (Hdl.Core.shlN w (FastSim.get vals a) (FastSim.get vals b))
-  | .lshr i a b w => Array.set vals i (Hdl.Core.lshrN w (FastSim.get vals a) (FastSim.get vals b))
-  | .ashr i a b w => Array.set vals i (Hdl.Core.ashrN w (FastSim.get vals a) (FastSim.get vals b))
-  | .slt i a b w => Array.set vals i (Hdl.Core.Nat.ofBool (Hdl.Core.sltN w (FastSim.get vals a) (FastSim.get vals b)))
-  | .memRead _ _ _ _ _ => vals   -- run by `FastSim.run`, which has the memories
+  | .hold i a b c => Array.set vals i (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals a) with
+    | .true => Hdl.Sim.FastSim.get vals c
+    | .false => Hdl.Sim.FastSim.get vals b)
+  | .shl i a b w => Array.set vals i (Hdl.Core.shlN w (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .lshr i a b w => Array.set vals i (Hdl.Core.lshrN w (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .ashr i a b w => Array.set vals i (Hdl.Core.ashrN w (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b))
+  | .slt i a b w => Array.set vals i (Hdl.Core.Nat.ofBool (Hdl.Core.sltN w (Hdl.Sim.FastSim.get vals a) (Hdl.Sim.FastSim.get vals b)))
+  | .memRead _ _ _ _ _ => vals   -- run by `Hdl.Sim.FastSim.run`, which has the memories
 
 /-- a word of memory `k` (`Hdl.Core.memGet`: absent words are 0) -/
-def FastSim.memGet (mem : Array Nat) (over : Hdl.Core.HTrie Nat) (k base size a : Nat) : Nat :=
+def Hdl.Sim.FastSim.memGet (mem : Array Nat) (over : Hdl.Core.HTrie Nat) (k base size a : Nat) : Nat :=
   match Nat.lt a size with
-  | .true => FastSim.get mem (base + a)
+  | .true => Hdl.Sim.FastSim.get mem (base + a)
   | .false => (match Hdl.Core.HTrie.get (.cons k (.cons a .nil)) over with
     | .some v => v
     | .none => 0)
 
 /-- The instructions of one cycle, in order (a memory read needs the memories). -/
-def FastSim.run (mem : Array Nat) (over : Hdl.Core.HTrie Nat) : List FastNode → Array Nat → Array Nat
+def Hdl.Sim.FastSim.run (mem : Array Nat) (over : Hdl.Core.HTrie Nat) : List Hdl.Sim.FastNode → Array Nat → Array Nat
   | .nil, vals => vals
   | .cons n ns, vals => match n with
-    | .memRead i a k base size => FastSim.run mem over ns (Array.set vals i (FastSim.memGet mem over k base size (FastSim.get vals a)))
-    | _ => FastSim.run mem over ns (FastNode.exec n vals)
+    | .memRead i a k base size => Hdl.Sim.FastSim.run mem over ns (Array.set vals i (Hdl.Sim.FastSim.memGet mem over k base size (Hdl.Sim.FastSim.get vals a)))
+    | _ => Hdl.Sim.FastSim.run mem over ns (Hdl.Sim.FastNode.exec n vals)
 
 /-- The memories at the clock edge: the enabled writes, in order (a later one wins; reads
 in the cycle saw the old contents, and the netlist's bypass nodes the new word) -/
-def FastSim.storeAll (vals : Array Nat) : List FastWrite → Array Nat → Hdl.Core.HTrie Nat → Array Nat × Hdl.Core.HTrie Nat
+def Hdl.Sim.FastSim.storeAll (vals : Array Nat) : List Hdl.Sim.FastWrite → Array Nat → Hdl.Core.HTrie Nat → Array Nat × Hdl.Core.HTrie Nat
   | .nil, mem, over => (mem, over)
-  | .cons (.mk k base size e a d) ws, mem, over => match FastSim.isZero (FastSim.get vals e) with
-    | .true => FastSim.storeAll vals ws mem over
+  | .cons (.mk k base size e a d) ws, mem, over => match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals e) with
+    | .true => Hdl.Sim.FastSim.storeAll vals ws mem over
     | .false =>
-      let ω addr := FastSim.get vals a;
-      let ω v := FastSim.get vals d;
+      let ω addr := Hdl.Sim.FastSim.get vals a;
+      let ω v := Hdl.Sim.FastSim.get vals d;
       (match Nat.lt addr size with
-      | .true => FastSim.storeAll vals ws (Array.set mem (base + addr) v) over
-      | .false => FastSim.storeAll vals ws mem (Hdl.Core.HTrie.put (.cons k (.cons addr .nil)) v over))
+      | .true => Hdl.Sim.FastSim.storeAll vals ws (Array.set mem (base + addr) v) over
+      | .false => Hdl.Sim.FastSim.storeAll vals ws mem (Hdl.Core.HTrie.put (.cons k (.cons addr .nil)) v over))
 
 /-- the input ports' values (`Hdl.Core.nthD 0`, as `Hdl.Core.SimNode.eval` reads them) -/
-def FastSim.setIns (ins : List Nat) : List FastSlot → Array Nat → Array Nat
+def Hdl.Sim.FastSim.setIns (ins : List Nat) : List Hdl.Sim.FastSlot → Array Nat → Array Nat
   | .nil, vals => vals
-  | .cons (.mk i k) ss, vals => FastSim.setIns ins ss (Array.set vals i (Hdl.Core.nthD 0 ins k))
+  | .cons (.mk i k) ss, vals => Hdl.Sim.FastSim.setIns ins ss (Array.set vals i (Hdl.Core.nthD 0 ins k))
 
 /-- Write the register values into the slots that read them. -/
-def FastSim.setRegs (regs : Array Nat) : List FastSlot → Array Nat → Array Nat
+def Hdl.Sim.FastSim.setRegs (regs : Array Nat) : List Hdl.Sim.FastSlot → Array Nat → Array Nat
   | .nil, vals => vals
-  | .cons (.mk i k) ss, vals => FastSim.setRegs regs ss (Array.set vals i (FastSim.get regs k))
+  | .cons (.mk i k) ss, vals => Hdl.Sim.FastSim.setRegs regs ss (Array.set vals i (Hdl.Sim.FastSim.get regs k))
 
 /-- what a register loads (`Hdl.Core.NetReg.load`): `init` under reset, its own value without enable -/
-def FastReg.load (vals : Array Nat) (r : FastReg) (cur : Nat) : Nat := match r with
-  | .plain next => FastSim.get vals next
-  | .en next e => (match FastSim.isZero (FastSim.get vals e) with
+def Hdl.Sim.FastReg.load (vals : Array Nat) (r : Hdl.Sim.FastReg) (cur : Nat) : Nat := match r with
+  | .plain next => Hdl.Sim.FastSim.get vals next
+  | .en next e => (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals e) with
     | .true => cur
-    | .false => FastSim.get vals next)
-  | .rst next k init => (match FastSim.isZero (FastSim.get vals k) with
-    | .true => FastSim.get vals next
+    | .false => Hdl.Sim.FastSim.get vals next)
+  | .rst next k init => (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals k) with
+    | .true => Hdl.Sim.FastSim.get vals next
     | .false => init)
-  | .both next e k init => match FastSim.isZero (FastSim.get vals k) with
-    | .true => (match FastSim.isZero (FastSim.get vals e) with
+  | .both next e k init => match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals k) with
+    | .true => (match Hdl.Sim.FastSim.isZero (Hdl.Sim.FastSim.get vals e) with
       | .true => cur
-      | .false => FastSim.get vals next)
+      | .false => Hdl.Sim.FastSim.get vals next)
     | .false => init
 
 /-- the registers' next values, written over their current ones (`regs` is unique) -/
-def FastSim.loadAll (vals : Array Nat) : List FastReg → Nat → Array Nat → Array Nat
+def Hdl.Sim.FastSim.loadAll (vals : Array Nat) : List Hdl.Sim.FastReg → Nat → Array Nat → Array Nat
   | .nil, _, regs => regs
   | .cons r rs, k, regs =>
-    let ω v := FastReg.load vals r (FastSim.get regs k);
-    FastSim.loadAll vals rs (Nat.succ k) (Array.set regs k v)
+    let ω v := Hdl.Sim.FastReg.load vals r (Hdl.Sim.FastSim.get regs k);
+    Hdl.Sim.FastSim.loadAll vals rs (Nat.succ k) (Array.set regs k v)
 
 /-- The values of the output nodes, in order. -/
-def FastSim.outputs (vals : Array Nat) : List Nat → List Nat
+def Hdl.Sim.FastSim.outputs (vals : Array Nat) : List Nat → List Nat
   | .nil => .nil
-  | .cons k ks => .cons (FastSim.get vals k) (FastSim.outputs vals ks)
+  | .cons k ks => .cons (Hdl.Sim.FastSim.get vals k) (Hdl.Sim.FastSim.outputs vals ks)
 
 /-- A list as an array. -/
-def FastSim.ofList : List Nat → Array Nat → Array Nat
+def Hdl.Sim.FastSim.ofList : List Nat → Array Nat → Array Nat
   | .nil, a => a
-  | .cons x xs, a => FastSim.ofList xs (Array.push a x)
+  | .cons x xs, a => Hdl.Sim.FastSim.ofList xs (Array.push a x)
 
 /-- the cycles: `vals` and `regs` are reused from cycle to cycle (overwritten in place) -/
-def FastSim.go (p : FastProg) : Array Nat → Array Nat → Hdl.Core.HTrie Nat → Array Nat → List (List Nat) → List (List Nat) → List (List Nat)
+def Hdl.Sim.FastSim.go (p : Hdl.Sim.FastProg) : Array Nat → Array Nat → Hdl.Core.HTrie Nat → Array Nat → List (List Nat) → List (List Nat) → List (List Nat)
   | _, _, _, _, .nil, acc => Hdl.Core.reverse acc
   | regs, mem, over, vals, .cons ins rest, acc =>
-    let ω vals2 := FastSim.run mem over p.code (FastSim.setRegs regs p.regIns (FastSim.setIns ins p.ins vals));
-    let ω out := FastSim.outputs vals2 p.outs;
-    let ω regs2 := FastSim.loadAll vals2 p.regs 0 regs;
-    let ω m2 := FastSim.storeAll vals2 p.writes mem over;
-    FastSim.go p regs2 m2.1 m2.2 vals2 rest (List.cons out acc)
+    let ω vals2 := Hdl.Sim.FastSim.run mem over p.code (Hdl.Sim.FastSim.setRegs regs p.regIns (Hdl.Sim.FastSim.setIns ins p.ins vals));
+    let ω out := Hdl.Sim.FastSim.outputs vals2 p.outs;
+    let ω regs2 := Hdl.Sim.FastSim.loadAll vals2 p.regs 0 regs;
+    let ω m2 := Hdl.Sim.FastSim.storeAll vals2 p.writes mem over;
+    Hdl.Sim.FastSim.go p regs2 m2.1 m2.2 vals2 rest (List.cons out acc)
 
 /-- The cycles of the fast simulation (`vals` and `regs` are overwritten in place). -/
-def Hdl.Core.Netlist.simFastGo (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
-  let ω p := FastProg.ofNetlist n;
-  FastSim.go p (FastSim.ofList (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) Array.empty)
-    (FastSim.memInit n.mems (FastMem.layout 0 n.mems) Array.empty) Hdl.Core.HTrie.tip
-    (FastSim.ofList p.init Array.empty) inputs []
+def Hdl.Sim.Core.Netlist.simFastGo (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
+  let ω p := Hdl.Sim.FastProg.ofNetlist n;
+  Hdl.Sim.FastSim.go p (Hdl.Sim.FastSim.ofList (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) Array.empty)
+    (Hdl.Sim.FastSim.memInit n.mems (Hdl.Sim.FastMem.layout 0 n.mems) Array.empty) Hdl.Core.HTrie.tip
+    (Hdl.Sim.FastSim.ofList p.init Array.empty) inputs []
 
 /-- = `Hdl.Core.Netlist.simulate n inputs` -/
-def Hdl.Core.Netlist.simFast (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
-  match Hdl.Core.Netlist.wellFormed n with
-  | .true => Hdl.Core.Netlist.simFastGo n inputs
+def Hdl.Sim.Core.Netlist.simFast (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
+  match Hdl.Sim.Core.Netlist.wellFormed n with
+  | .true => Hdl.Sim.Core.Netlist.simFastGo n inputs
   | .false => Hdl.Core.Netlist.simulate n inputs
 
 ------------------------------------------------------------------------------------
 -- Circuits and designs: the value simulation on leaves, run on the netlist.
--- `Hdl.Core.Circuit.simFast c xs` is `Hdl.Core.Circuit.runLeaves c xs` (values in, one number per output
--- port per cycle out); `Hdl.Core.Design.simFast d xs` is `Hdl.Core.Design.runLeaves d xs` (one number per
+-- `Hdl.Sim.Core.Circuit.simFast c xs` is `Hdl.Core.Circuit.runLeaves c xs` (values in, one number per output
+-- port per cycle out); `Hdl.Sim.Core.Design.simFast d xs` is `Hdl.Core.Design.runLeaves d xs` (one number per
 -- input port per cycle in).
 
 /-- `Hdl.Core.Circuit.runLeaves` run on the netlist: one number per output port per cycle. -/
-def Hdl.Core.Circuit.simFast {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) : List (List Nat) :=
-  Hdl.Core.Netlist.simFast (Hdl.Core.Circuit.netlist "c" c) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs)
+def Hdl.Sim.Core.Circuit.simFast {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) : List (List Nat) :=
+  Hdl.Sim.Core.Netlist.simFast (Hdl.Core.Circuit.netlist "c" c) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs)
 
 /-- `Hdl.Core.Design.runLeaves` run on the netlist: one number per input port per cycle. -/
-def Hdl.Core.Design.simFast (d : Hdl.Core.Design) (xs : List (List Nat)) : List (List Nat) :=
-  Hdl.Core.Netlist.simFast (Hdl.Core.Design.netlist d) xs
+def Hdl.Sim.Core.Design.simFast (d : Hdl.Core.Design) (xs : List (List Nat)) : List (List Nat) :=
+  Hdl.Sim.Core.Netlist.simFast (Hdl.Core.Design.netlist d) xs

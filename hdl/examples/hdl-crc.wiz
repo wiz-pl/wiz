@@ -2,7 +2,7 @@
 -- numbers agree on every CRC value and every byte (65536 inputs), `Hdl.Crc.hexDigit` agrees
 -- with `Hdl.Crc.hex` on all 16 nibbles, the known answer for "123456789" is 0xF4, and the
 -- streaming circuit `Hdl.Crc.crcC` gives that answer through the value simulation,
--- `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast` (`Hdl.Sim`). Run by the `bus-crc` test group.
+-- `Hdl.Core.Netlist.simulate` and `Hdl.Sim.Core.Circuit.simFast` (`Hdl.Sim`). Run by the `bus-crc` test group.
 import Hdl.Core
 import Hdl.Sim
 import Hdl.Crc
@@ -17,7 +17,7 @@ def yes (b : Bool) : String := match b with
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 ------------------------------------------------------------------------------------
@@ -69,4 +69,4 @@ def main : IO Unit := do
     <+> " (0xF4 = " <+> Hdl.Core.show Hdl.Crc.checkValue <+> ")");
   IO.println ("stream: value = simulate = simFast " <+> yes (agree Hdl.Crc.crcC streamIns)
     <+> ", crc " <+> Hdl.Core.show streamCrc
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "crc" Hdl.Crc.crcC)))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "crc" Hdl.Crc.crcC)))

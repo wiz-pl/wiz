@@ -4,7 +4,7 @@
 --
 -- The laws in `Hdl.BusLaw` are Boolean checks over finite traces. The checks here call
 -- each one on generated inputs, and at the same time compare the value simulation,
--- `Hdl.Core.Netlist.simulate` (hash-consed and naive) and `Hdl.Core.Circuit.simFast`: a law that passes is
+-- `Hdl.Core.Netlist.simulate` (hash-consed and naive) and `Hdl.Sim.Core.Circuit.simFast`: a law that passes is
 -- therefore *tested*, not proved, on those inputs. The kernel-checked lemmas
 -- (`Hdl.BusLaw.Bus.Law.memWrite_read_same`, the `ReqW` round trip) are checked when `Hdl.BusLaw` is
 -- elaborated; the RAM section checks the two-cycle version. Run by the `bus-law` group.
@@ -30,7 +30,7 @@ def shows : List Nat → String
 -- value simulation = netlist simulation (hash-consed and naive) = fast simulation
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def allTrue : List Bool → Bool
@@ -412,10 +412,10 @@ def ramReadAfterWriteAll : Bool :=
 -- The old word-level `Hdl.Bus.Req` API still works unchanged (`Hdl.Bus.ReqW.ofReq` fills every
 -- strobe); `Hdl.BusLaw.Bus.Law.ofReq_toReq` is the kernel-checked round trip.
 def ramWellFormed : Bool :=
-  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ram" ramC))
-    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramw" ramWC))
-      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "route" routeC))
-        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "arb" arbC))))
+  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ram" ramC))
+    (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramw" ramWC))
+      (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "route" routeC))
+        (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "arb" arbC))))
 
 ------------------------------------------------------------------------------------
 

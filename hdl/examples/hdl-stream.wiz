@@ -26,7 +26,7 @@ def allTrue : List Bool → Bool
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def beatE (dw : Nat) (data valid last keep user ready : Nat) : Hdl.Core.HwTy.El (Hdl.AxiStream.Beat.code dw) :=
@@ -248,10 +248,10 @@ def streamBundlesOk : Bool :=
     (beatBundleRoundTrip 16 (beatE 16 47806 1 0 3 0 1))
 
 def netWellFormed : Bool :=
-  Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_slice" (Hdl.AxiStream.sliceC 8)))
-    (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_up" (Hdl.AxiStream.upC 8 2)))
-      (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_down" (Hdl.AxiStream.downC 8 2)))
-        (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_pair" (Hdl.AxiStream.pairC 8 6 3)))))
+  Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_slice" (Hdl.AxiStream.sliceC 8)))
+    (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_up" (Hdl.AxiStream.upC 8 2)))
+      (Bool.and (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_down" (Hdl.AxiStream.downC 8 2)))
+        (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "stream_pair" (Hdl.AxiStream.pairC 8 6 3)))))
 
 ------------------------------------------------------------------------------------
 

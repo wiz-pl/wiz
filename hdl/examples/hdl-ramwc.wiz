@@ -10,7 +10,7 @@
 -- * no read-during-write bypass: a write's answering cycle returns the old word with
 --   `rvalid` low; the write is visible to the next transaction only;
 -- * byte addressing (`shift = 2`): two byte addresses in one word hit the same word;
--- * value simulation = `Hdl.Core.Netlist.simulate` (hash-consed and naive) = `Hdl.Core.Circuit.simFast`.
+-- * value simulation = `Hdl.Core.Netlist.simulate` (hash-consed and naive) = `Hdl.Sim.Core.Circuit.simFast`.
 -- Run by the `hdl` and `bus-law` test groups.
 import Hdl.Core
 import Hdl.Sim
@@ -35,7 +35,7 @@ def allTrue : List Bool → Bool
 
 def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.Core.HwTy.El i)) : Bool :=
   let ω v := Hdl.Core.Circuit.runLeaves c ins;
-  Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
+  Bool.and (BEq.beq v (Hdl.Sim.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
 def reqWE (aw dw : Nat) (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw) :=
@@ -186,4 +186,4 @@ def main : IO Unit := do
     <+> " (no bypass; the write is visible to the next read)");
   IO.println ("byte addressing shift=2 " <+> yes byteAddrOk);
   IO.println ("value = simulate = simFast " <+> yes allAgree);
-  IO.println ("well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramwc" (Hdl.Bus.ramWC 0 8 6 16))))
+  IO.println ("well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramwc" (Hdl.Bus.ramWC 0 8 6 16))))

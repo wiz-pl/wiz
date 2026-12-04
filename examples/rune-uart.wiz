@@ -53,7 +53,7 @@ def baudReportW (label : String) (w n : Nat) : String :=
   let ins := Hdl.Core.map (fun (k : Nat) => BitVec.ofNat 1 1) (Hdl.Core.upto cycles 0);
   let c := Hdl.Uart.baudCw w n;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
-  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", ticks " <+> Hdl.Core.show (countOnes outs)
 
 def baudReport (n : Nat) : String := baudReportW "baud" Hdl.Uart.cntW n
@@ -91,10 +91,10 @@ def loopReportW (label : String) (w n : Nat) (datas : List Nat) : String :=
   let c := Hdl.Uart.loopbackCw w n;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := bytes outs;
-  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", sent " <+> shows datas <+> ", got " <+> shows got
     <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart" c))
 
 def loopReport (n : Nat) (datas : List Nat) : String := loopReportW "uart" Hdl.Uart.cntW n datas
 
@@ -140,9 +140,9 @@ def rxReport (label : String) (w n : Nat) (datas : List Nat) : String :=
   let c := rxRE w n;
   let outs := Hdl.Core.Circuit.runLeaves c ins;
   let got := rxBytes outs;
-  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Core.Circuit.simFast c ins))
+  label <+> " n=" <+> Hdl.Core.show n <+> ": sim " <+> yes (BEq.beq outs (Hdl.Sim.Core.Circuit.simFast c ins))
     <+> ", bytes " <+> shows got <+> ", ok " <+> yes (BEq.beq got datas)
-    <+> ", well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart-rx" c))
+    <+> ", well formed " <+> yes (Hdl.Sim.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "uart-rx" c))
 
 def main : IO Unit := do
   IO.println (baudReport 8);
