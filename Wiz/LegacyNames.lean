@@ -20,7 +20,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of `legacy-names.tsv` as checked in. -/
-def digest : String := "cfe66ba574ecfa14a6a6ff45946966d4cf3670b83bb4ac3a7f2622cfcf66bb31"
+def digest : String := "b2a2f026d94c1f02d09477db5c80969b18c5eea23720a78877434a09dd0c3897"
 
 /-- The 64-bit half, for the fast module keys and the in-memory isolation cache. -/
 def digestFast : UInt64 := hash digest
