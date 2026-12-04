@@ -265,8 +265,8 @@ def Scry.webInfoAnswer (files : List Source.File) (facts : List Source.FactRow)
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
     | .none => EditorModel.index "";
-  let rows := Source.factsAt facts f.fileId f.span.start;
-  let at := Source.findingsAt findings f.fileId f.span.start;
+  let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
+  let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
   let title := String.append "Info at " (Source.Span.show i f.span);
   Scry.webAnswerJson "info" f.fileId (.some f.span) (Source.Span.show i f.span)
     title "" "" "" [] rows at (Scry.webIndexOf files)

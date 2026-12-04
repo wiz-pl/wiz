@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "4907f697ae6afdb1f031d309e0f01366249e85f39d2ffa8ba1e4ae715ad8aa8c"
+def sourceDigest : String := "5608ea6d97a03db2d7ced8de9b52c532f8fbe011a0a3516a78e320d6ccec12a3"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8953,11 +8953,6 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.wordAtJson",
     "Web.Selfhost	Selfhost.wordEndGo",
     "Web.Selfhost	Selfhost.wordStartGo",
-    "Web.Source.Facts	Source.factsAt",
-    "Web.Source.Facts	Source.factsInFile",
-    "Web.Source.Facts	Source.factsOverlapping",
-    "Web.Source.Facts	Source.findingById",
-    "Web.Source.Facts	Source.findingsAt",
     "Web.Source.Model	Source.Answer",
     "Web.Source.Model	Source.Answer.shown",
     "Web.Source.Model	Source.FactRow",
@@ -9208,13 +9203,13 @@ def keys : Array String :=
     "Word	IntN.ofNat",
     "Word	IntN.ofNeg",
     "Word	IntN.rem",
-    "Word	IntN.resize"] ++
-  #["Word	IntN.shiftLeft",
+    "Word	IntN.resize",
+    "Word	IntN.shiftLeft",
     "Word	IntN.shiftRight",
     "Word	IntN.shiftRightBody",
     "Word	IntN.shiftRightBody_neg_toNat",
-    "Word	IntN.shiftRightBody_pos_toNat",
-    "Word	IntN.shiftRightNative",
+    "Word	IntN.shiftRightBody_pos_toNat"] ++
+  #["Word	IntN.shiftRightNative",
     "Word	IntN.sub",
     "Word	IntN.toBits",
     "Word	IntN.toNat",
