@@ -11,13 +11,13 @@ instance {A : Type} [Inhabited A] : Inhabited (List A) where
   default := [Inhabited.default]
 
 #check Inhabited.default
-#eval (Inhabited.default : List (List Bool))
+#term (Inhabited.default : List (List Bool))
 
 -- a local instance
 def orDefault {A : Type} [Inhabited A] : Option A → A
   | .some a => a
   | .none => Inhabited.default
-#eval orDefault (Option.none : Option Nat)
+#term orDefault (Option.none : Option Nat)
 
 -- an output parameter: the result type is determined by the instance (`HAdd A B C` is
 -- the Prelude's class of `+`, whose result type `C` is an `outParam`, 7f)
@@ -25,7 +25,7 @@ instance : HAdd Nat Bool Nat where
   hAdd := fun n b => match b with
     | .true => Nat.succ n
     | .false => n
-#eval (3 : Nat) + Bool.true
+#term (3 : Nat) + Bool.true
 
 -- `do` works for any monad
 instance : Monad Option where
@@ -37,8 +37,8 @@ def addOpt (x y : Option Nat) : Option Nat := do
   a ← x;
   b ← y;
   Monad.pure (a + b)
-#eval addOpt (.some 1) (.some 2)
-#eval addOpt (.some 1) .none
+#term addOpt (.some 1) (.some 2)
+#term addOpt (.some 1) .none
 
 -- a looping instance: tabling makes resolution fail instead of diverging
 class Loop (A : Type) where

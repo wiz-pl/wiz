@@ -12,17 +12,17 @@ def mul : Nat → Nat → Nat
 infixl:65 " + " => add
 infixl:70 " * " => mul
 notation "two" => Nat.succ (Nat.succ Nat.zero)
-#eval two + two * two
+#term two + two * two
 inductive Bool where
   | false
   | true
 syntax "if" term "then" term "else" term : term
 macro_rules
   | `(term| if $c then $t else $e) => `(term| match $c with | .true => $t | .false => $e)
-#eval (if Bool.true then two else Nat.zero : Nat)
+#term (if Bool.true then two else Nat.zero : Nat)
 -- hygiene: the template's `x` does not capture the user's `x`
 syntax "const_x" term : term
 macro_rules
   | `(term| const_x $e) => `(term| (fun x => $e) Nat.zero)
 def h (x : Nat) : Nat := const_x x
-#eval h two
+#term h two
