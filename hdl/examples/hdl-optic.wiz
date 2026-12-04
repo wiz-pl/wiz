@@ -12,21 +12,21 @@ structure Tx (r : Hdl.Core.HwTy → Type) where
   deriving Hdl.Core.Bundle, Lens
 
 -- the derived pieces: one lens per field at every representation, laws, independence
-def Tx.law : Hdl.Core.Bundle.Lawful Tx.bundle := (fun v => rfl, fun s => rfl)
+def Tx.law : Hdl.Optic.Core.Bundle.Lawful Tx.bundle := (fun v => rfl, fun s => rfl)
 def Tx.leftL_ok {r : Hdl.Core.HwTy → Type} : Lens.Lawful (@Tx.leftL r) := Tx.leftL_lawful
 
 -- the countdown, as a step on the field alone; the transmitter's step zooms into it
 def countdown {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B4) (go : r Bit) : r B4 × r Bit :=
   (if go then 9 else x - 1, x === 0)
 def txStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Tx r) (go : r Bit) : r (Hdl.Core.HwTy.prod Tx.code Bit) :=
-  let n := Hdl.zoom Tx.leftL countdown s go;
+  let n := Hdl.Optic.zoom Tx.leftL countdown s go;
   Hdl.Core.Hw.pair (Tx.pack n.1) n.2
 def txC : Hdl.Core.Circuit Bit Bit := Hdl.Core.Circuit.mk Tx.code (Hdl.Core.Bundle.toEl Tx.bundle (Tx.mk 1 0))
   (fun s go => txStep (Tx.unpack s) go)
 
 -- the frame rule: the step leaves the line alone, whatever the state and the input
-def line_kept (s : Tx Hdl.Core.HwTy.El) (go : BitVec 1) : (Hdl.zoom Tx.leftL countdown s go).1.line = s.line :=
-  Hdl.zoom_frame Tx.leftL Tx.lineL (Hdl.indep_symm Tx.lineL Tx.leftL Tx.line_left_indep) countdown s go
+def line_kept (s : Tx Hdl.Core.HwTy.El) (go : BitVec 1) : (Hdl.Optic.zoom Tx.leftL countdown s go).1.line = s.line :=
+  Hdl.Optic.zoom_frame Tx.leftL Tx.lineL (Hdl.Optic.indep_symm Tx.lineL Tx.leftL Tx.line_left_indep) countdown s go
 
 -- the same lens drives synthesis: the netlist and the value simulation agree
 def go : Trace (BitVec 1) := Trace.once (BitVec.ofNat 1 1) (BitVec.ofNat 1 0)

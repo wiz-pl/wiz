@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "0358f0bb07a2ae02c488791680d4380ef6be3a64e321e88ae6be863b14e38516"
+def legacySourceDigest : String := "dc113693665f2eb6ff7070218433ff9bf7565cfa076196798ba1203119718ff9"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1483,25 +1483,6 @@ def legacyNameKeys : List String := [
   "Hdl.Ddr#Ddr.modelC",
   "Hdl.Ddr#Ddr.modelStep",
   "Hdl.Ddr#Ddr.zeroMem",
-  "Hdl.Optic#Hdl.Core.Bundle.Lawful",
-  "Hdl.Optic#Hdl.Core.Bundle.lens",
-  "Hdl.Optic#Hdl.Core.Bundle.lensP",
-  "Hdl.Optic#Hdl.Core.Bundle.lens_lawful",
-  "Hdl.Optic#Hdl.Core.HwTy.fstL",
-  "Hdl.Optic#Hdl.Core.HwTy.fstLP",
-  "Hdl.Optic#Hdl.Core.HwTy.fstL_lawful",
-  "Hdl.Optic#Hdl.Core.HwTy.fst_snd_indep",
-  "Hdl.Optic#Hdl.Core.HwTy.sndL",
-  "Hdl.Optic#Hdl.Core.HwTy.sndLP",
-  "Hdl.Optic#Hdl.Core.HwTy.sndL_lawful",
-  "Hdl.Optic#Hdl.indep_symm",
-  "Hdl.Optic#Hdl.indep_symmP",
-  "Hdl.Optic#Hdl.zoom",
-  "Hdl.Optic#Hdl.zoomP",
-  "Hdl.Optic#Hdl.zoomP_frame",
-  "Hdl.Optic#Hdl.zoomP_get",
-  "Hdl.Optic#Hdl.zoom_frame",
-  "Hdl.Optic#Hdl.zoom_get",
   "Hdl.Wishbone#Wishbone.In",
   "Hdl.Wishbone#Wishbone.Out",
   "Hdl.Wishbone#Wishbone.Req",
