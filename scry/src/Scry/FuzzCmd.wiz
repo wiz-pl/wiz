@@ -61,7 +61,7 @@ def Scry.FuzzCmd.fuzzSpanCmd (args : List String) : EIO Nat :=
     | .none => EIO.fail Scry.FuzzCmd.fuzzSpanUsage
     | .some file => do
       p ← Scry.Fuzz.parseFile file;
-      let j := Scry.fuzzInputJsonAt p o.offset;
+      let j := Scry.Fuzz.fuzzInputJsonAt p o.offset;
       match o.out with
       | .some out => do
         FS.writeFile out (String.append (Json.render j) "\n");
@@ -70,5 +70,5 @@ def Scry.FuzzCmd.fuzzSpanCmd (args : List String) : EIO Nat :=
       | .none => do
         match o.json with
         | .true => EIO.lift (IO.println (Json.render j))
-        | .false => EIO.lift (IO.println (Scry.fuzzInputText p.input));
+        | .false => EIO.lift (IO.println (Scry.Fuzz.fuzzInputText p.input));
         EIO.pure 0

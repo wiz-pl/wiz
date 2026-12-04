@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "151ac2a6b2a2669f220e18950057813a75937c4cd8872fdaab9a3e11f1f37cfb"
+def legacySourceDigest : String := "8dcac117d2c5b98a14659694d0085174a9501103f59c46630c8590648b2187e8"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3772,27 +3772,6 @@ def legacyNameKeys : List String := [
   "Scry.Facts#Scry.reqNat",
   "Scry.Facts#Scry.reqStr",
   "Scry.Facts#Scry.strD",
-  "Scry.Fuzz#Scry.FuzzInput",
-  "Scry.Fuzz#Scry.FuzzParsed",
-  "Scry.Fuzz#Scry.FuzzSpan",
-  "Scry.Fuzz#Scry.fuzzBestAt",
-  "Scry.Fuzz#Scry.fuzzBestGo",
-  "Scry.Fuzz#Scry.fuzzBetter",
-  "Scry.Fuzz#Scry.fuzzContains",
-  "Scry.Fuzz#Scry.fuzzErrorSpansGo",
-  "Scry.Fuzz#Scry.fuzzInputFields",
-  "Scry.Fuzz#Scry.fuzzInputJson",
-  "Scry.Fuzz#Scry.fuzzInputJsonAt",
-  "Scry.Fuzz#Scry.fuzzInputOf",
-  "Scry.Fuzz#Scry.fuzzInputText",
-  "Scry.Fuzz#Scry.fuzzLineCol",
-  "Scry.Fuzz#Scry.fuzzLineColGo",
-  "Scry.Fuzz#Scry.fuzzRootCount",
-  "Scry.Fuzz#Scry.fuzzRootCountGo",
-  "Scry.Fuzz#Scry.fuzzSpanJson",
-  "Scry.Fuzz#Scry.fuzzSpanOfNode",
-  "Scry.Fuzz#Scry.fuzzSpanText",
-  "Scry.Fuzz#Scry.fuzzStatusOf",
   "Scry.Interproc#Scry.CallGraph",
   "Scry.Interproc#Scry.CallIndex",
   "Scry.Interproc#Scry.CallSite",
