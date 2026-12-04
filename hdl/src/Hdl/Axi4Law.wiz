@@ -1,3 +1,4 @@
+import Hdl.Bus
 import Hdl.Axi4
 import Hdl.BusLaw
 /-!
@@ -108,7 +109,7 @@ def Axi4.Law.beatCountOk (len n : Nat) : Bool := Nat.beq n (Axi4.beats len)
 /-- One write beat: the bus request is a write at the expected beat address, with the
 `W` beat's data and byte strobes. This is the "no lost strobes" law at the pins. -/
 def Axi4.Law.WrBeatOk {ω aw dw : Nat} (w : Hdl.Core.HwTy.El (Axi4.W.code dw))
-    (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
+    (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
   let x := Axi4.Law.w w;
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.and (BitVec.beq y.we (BitVec.ofNat 1 1))
@@ -117,7 +118,7 @@ def Axi4.Law.WrBeatOk {ω aw dw : Nat} (w : Hdl.Core.HwTy.El (Axi4.W.code dw))
 
 /-- One read beat: the bus request is a read at the expected beat address, with no
 write data and no strobes. -/
-def Axi4.Law.RdBeatOk {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
+def Axi4.Law.RdBeatOk {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
   let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.and (BitVec.beq y.we (BitVec.ofNat 1 0))
     (Bool.and (Nat.beq (BitVec.toNat y.addr) addr)

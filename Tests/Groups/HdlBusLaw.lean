@@ -32,7 +32,7 @@ def hdlArbNSynthesis : IO Unit := do
 
 /-- The protocol laws of `Hdl.Bus`: valid/ready stability, arbiter mutual exclusion and
 progress, decode/route correctness, RAM read-after-write/address stability, and the
-`Bus.ReqW` byte strobes. The example calls every law on generated inputs and compares
+`Hdl.Bus.ReqW` byte strobes. The example calls every law on generated inputs and compares
 the value simulation, `Netlist.simulate` and `Circuit.simFast`.
 "Tested, not proved" for everything except the lemmas `Hdl.BusLaw` proves. The N-master
 circuit case also checks the synthesisable `Bus.arbNC` against `Bus.arbNStep` and runs
