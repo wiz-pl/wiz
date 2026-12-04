@@ -83,10 +83,7 @@ def ftMerge : FirstTokens → FirstTokens → FirstTokens
 def PD.firstTokens : PD → FirstTokens
   | .atom t => .tokens (.cons t .nil)
   | .nonReserved t => .tokens (.cons t .nil)
-  | .ident =>
-    -- `$x` is an identifier inside a quotation too: the ident parser consumes the
-    -- `$` atom and the identifier, so both are first-token keys
-    .tokens (.cons identKey (.cons "$" .nil))
+  | .ident => .tokens (.cons identKey (.cons "$" .nil))
   | .num => .tokens (.cons numKey .nil)
   | .str => .tokens (.cons strKey .nil)
   | .cat _ _ => .unknown
