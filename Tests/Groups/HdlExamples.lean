@@ -195,17 +195,26 @@ def hdlExamplesGroup : Group where
         (fun f => f == "examples/hdl-arb-n.wiz")
         []
         1800
+    , hdlExamplesCase "hdl/examples/ the Axi4 example: the Axi4 and Axi4Law checks"
+        (fun f => f == "examples/hdl-axi4.wiz")
+        []
+        1800
     , hdlExamplesCase "hdl/examples/ up to display: the arithmetic, bus, CDC and CRC goldens"
-        (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz")
+        (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz"
+          && f != "examples/hdl-axi4.wiz")
         ["examples/hdl-crc-link.wiz"]
         900
     , hdlExamplesCase "hdl/examples/ display to operators: the display, formal and match goldens"
         (fun f => !(f < "examples/hdl-display.wiz") && f < "examples/hdl-operators.wiz")
         []
         900
-    , hdlExamplesCase "hdl/examples/ from operators to stream: the memory, simulation and protocol goldens"
-        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-temporal.wiz")
+    , hdlExamplesCase "hdl/examples/ from operators to sim: the memory, optic, pipe, primitive, protocol and signal goldens"
+        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-sim.wiz")
         ["examples/hdl-sim-bench.wiz"]
+        900
+    , hdlExamplesCase "hdl/examples/ from sim to temporal: the simulation and theorem goldens"
+        (fun f => !(f < "examples/hdl-sim.wiz") && f < "examples/hdl-temporal.wiz")
+        []
         900
     , hdlExamplesCase "hdl/examples/ from temporal: the temporal, UART and verified goldens"
         (fun f => !(f < "examples/hdl-temporal.wiz"))
