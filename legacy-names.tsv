@@ -8259,15 +8259,6 @@ Vec	Fin.val	other-dotted	lib/Vec.wiz	45
 Vec	Fin.zero	other-dotted	lib/Vec.wiz	51
 Vec	Nat.lt_self	other-dotted	lib/Vec.wiz	29
 Vec	Nat.lt_succ	other-dotted	lib/Vec.wiz	33
-Web.DocLive	DocLive.effect	leaf-prefixed	lib/Web/DocLive.wiz	129
-Web.DocLive	DocLive.hoverView	leaf-prefixed	lib/Web/DocLive.wiz	53
-Web.DocLive	DocLive.initial	leaf-prefixed	lib/Web/DocLive.wiz	37
-Web.DocLive	DocLive.requests	leaf-prefixed	lib/Web/DocLive.wiz	146
-Web.DocLive	DocLive.status	leaf-prefixed	lib/Web/DocLive.wiz	41
-Web.DocLive	DocLive.update	leaf-prefixed	lib/Web/DocLive.wiz	152
-Web.DocLive	DocLive.view	leaf-prefixed	lib/Web/DocLive.wiz	75
-Web.DocLive	DocLiveMsg	bare	lib/Web/DocLive.wiz	68
-Web.DocLive	docLiveApp	bare	lib/Web/DocLive.wiz	158
 Web.Draft	Draft.State	leaf-prefixed	lib/Web/Draft.wiz	248
 Web.Draft	Draft.b64Char	leaf-prefixed	lib/Web/Draft.wiz	95
 Web.Draft	Draft.b64DecodeGo	leaf-prefixed	lib/Web/Draft.wiz	137

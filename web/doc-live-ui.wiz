@@ -23,12 +23,12 @@ def applyEffects (s : DocLive) (payload : String) : DocLive :=
   match Json.parse payload with
   | .error _ => s
   | .ok j => List.foldl (fun acc e =>
-      DocLive.effect acc (Json.getStr e "kind") (Json.getStr e "a") (Json.getStr e "b"))
+      Web.DocLive.effect acc (Json.getStr e "kind") (Json.getStr e "a") (Json.getStr e "b"))
       s (Json.asList j)
 
-def init : Loom.Session DocLive DocLiveMsg := Loom.LiveApp.session docLiveApp
+def init : Loom.Session DocLive Web.DocLive.DocLiveMsg := Loom.LiveApp.session Web.DocLive.docLiveApp
 
-def html (s : Loom.Session DocLive DocLiveMsg) : String := Loom.Session.html s
+def html (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) : String := Loom.Session.html s
 
 /-- The panel's first-render hash, the client half of adopt-and-listen: a page that
 server-renders `#doc-live` writes `data-wiz-ssr` with the same `Loom.Session.ssrHash`,
@@ -36,25 +36,25 @@ and `mount` then adopts the existing nodes instead of replacing them
 (`web/framework/adopt.js`). The hash is over the normalised tree (sorted attributes,
 collapsed white space, keys and a length/node-count witness), so an HTML spelling
 difference is not a mismatch. -/
-def ssrHash (s : Loom.Session DocLive DocLiveMsg) : String :=
+def ssrHash (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) : String :=
   Loom.Session.ssrHash s
 
-def patched (s : Loom.Session DocLive DocLiveMsg) (next : DocLive) : IO (Loom.Session DocLive DocLiveMsg) := do
-  let r := Loom.LiveApp.effectSessionJson docLiveApp s next;
+def patched (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) (next : DocLive) : IO (Loom.Session DocLive Web.DocLive.DocLiveMsg) := do
+  let r := Loom.LiveApp.effectSessionJson Web.DocLive.docLiveApp s next;
   Js.patch r.2;
   IO.pure r.1
 
-def step (s : Loom.Session DocLive DocLiveMsg) (ev : String) : IO (Loom.Session DocLive DocLiveMsg) := do
-  let r := Loom.LiveApp.stepSessionJson docLiveApp s ev;
+def step (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) (ev : String) : IO (Loom.Session DocLive Web.DocLive.DocLiveMsg) := do
+  let r := Loom.LiveApp.stepSessionJson Web.DocLive.docLiveApp s ev;
   Js.patch r.2;
   IO.pure r.1
 
-def effect (s : Loom.Session DocLive DocLiveMsg) (kind a b : String) :
-    IO (Loom.Session DocLive DocLiveMsg) :=
+def effect (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) (kind a b : String) :
+    IO (Loom.Session DocLive Web.DocLive.DocLiveMsg) :=
   patched s (if String.eq kind "batch" then applyEffects s.state a
-    else DocLive.effect s.state kind a b)
+    else Web.DocLive.effect s.state kind a b)
 
-def requests (s : Loom.Session DocLive DocLiveMsg) : String := DocLive.requests s.state
+def requests (s : Loom.Session DocLive Web.DocLive.DocLiveMsg) : String := Web.DocLive.requests s.state
 
 export "wiz_loom_init" init
 export "wiz_loom_html" html

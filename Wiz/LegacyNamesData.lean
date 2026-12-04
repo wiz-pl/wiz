@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "a9f26ea911ce249d34c0b1b9c891873172c42d46ebe4232cc60da08eb734a9e0"
+def sourceDigest : String := "696b292ae33ec69a7e9ce5aefd84dc6a6ed19b2476c32d70e336d56625e87ab5"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8269,15 +8269,6 @@ def keys : Array String :=
     "Vec	Fin.zero",
     "Vec	Nat.lt_self",
     "Vec	Nat.lt_succ",
-    "Web.DocLive	DocLive.effect",
-    "Web.DocLive	DocLive.hoverView",
-    "Web.DocLive	DocLive.initial",
-    "Web.DocLive	DocLive.requests",
-    "Web.DocLive	DocLive.status",
-    "Web.DocLive	DocLive.update",
-    "Web.DocLive	DocLive.view",
-    "Web.DocLive	DocLiveMsg",
-    "Web.DocLive	docLiveApp",
     "Web.Draft	Draft.State",
     "Web.Draft	Draft.b64Char",
     "Web.Draft	Draft.b64DecodeGo",
@@ -8408,8 +8399,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.lspDeclarationJson",
     "Web.EditorModel	EditorModel.lspDeclarationsJson",
     "Web.EditorModel	EditorModel.lspDocIndex",
-    "Web.EditorModel	EditorModel.lspEntriesOf"] ++
-  #["Web.EditorModel	EditorModel.lspEntryOf",
+    "Web.EditorModel	EditorModel.lspEntriesOf",
+    "Web.EditorModel	EditorModel.lspEntryOf",
     "Web.EditorModel	EditorModel.lspGoalJson",
     "Web.EditorModel	EditorModel.lspIndexJson",
     "Web.EditorModel	EditorModel.lspIndexSize",
@@ -8417,8 +8408,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.lspLookupGo",
     "Web.EditorModel	EditorModel.lspRange",
     "Web.EditorModel	EditorModel.lspTermGoalJson",
-    "Web.EditorModel	EditorModel.mergeGo",
-    "Web.EditorModel	EditorModel.mergeSegments",
+    "Web.EditorModel	EditorModel.mergeGo"] ++
+  #["Web.EditorModel	EditorModel.mergeSegments",
     "Web.EditorModel	EditorModel.moveSelection",
     "Web.EditorModel	EditorModel.natOf",
     "Web.EditorModel	EditorModel.natString",
@@ -8808,8 +8799,8 @@ def keys : Array String :=
     "Web.Playground	Model.ofFailure",
     "Web.Playground	Model.ofText",
     "Web.Playground	Model.view",
-    "Web.Playground	Page"] ++
-  #["Web.Playground	Page.ack",
+    "Web.Playground	Page",
+    "Web.Playground	Page.ack",
     "Web.Playground	Page.button",
     "Web.Playground	Page.clearOutput",
     "Web.Playground	Page.command",
@@ -8817,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	Page.customOption",
     "Web.Playground	Page.effect",
     "Web.Playground	Page.enable",
-    "Web.Playground	Page.exampleAttrs",
-    "Web.Playground	Page.failed",
+    "Web.Playground	Page.exampleAttrs"] ++
+  #["Web.Playground	Page.failed",
     "Web.Playground	Page.finished",
     "Web.Playground	Page.footer",
     "Web.Playground	Page.goalsHead",
@@ -9208,8 +9199,8 @@ def keys : Array String :=
     "Word	IntN.toNat",
     "Word	IntN.toNat_lt",
     "Word	IntN.toUIntN",
-    "Word	IntN.xor"] ++
-  #["Word	NatObj",
+    "Word	IntN.xor",
+    "Word	NatObj",
     "Word	U16",
     "Word	U16.ofNat",
     "Word	U32",
@@ -9217,8 +9208,8 @@ def keys : Array String :=
     "Word	U64",
     "Word	U64.ofNat",
     "Word	U8",
-    "Word	U8.ofNat",
-    "Word	UIntN",
+    "Word	U8.ofNat"] ++
+  #["Word	UIntN",
     "Word	UIntN.add",
     "Word	UIntN.addNative",
     "Word	UIntN.below",

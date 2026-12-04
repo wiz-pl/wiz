@@ -32,17 +32,17 @@ def pageHighlight : String :=
   "{\"schema\":\"wiz.highlight/1\",\"blocks\":[{\"index\":0,\"language\":\"wiz\",\"spans\":[[0,1,\"hl-const\"],[4,7,\"hl-const\"]]}]}"
 
 def docState : DocLive :=
-  let s := DocLive.effect DocLive.initial "state" "open" "ws://127.0.0.1:1"
-  let s := DocLive.effect s "hover" plainHover ""
-  let s := DocLive.effect s "highlight" pageHighlight ""
-  DocLive.effect s "goals" "{\"goals\":[]}" "interactive"
+  let s := Web.DocLive.effect Web.DocLive.initial "state" "open" "ws://127.0.0.1:1"
+  let s := Web.DocLive.effect s "hover" plainHover ""
+  let s := Web.DocLive.effect s "highlight" pageHighlight ""
+  Web.DocLive.effect s "goals" "{\"goals\":[]}" "interactive"
 
 def main : IO Unit := do
   IO.println (Json.render (Json.mkObj
-    [ Json.field "payload" (Json.mkStr (Loom.toHtml (Hover.card (M := DocLiveMsg) payload "")))
-    , Json.field "bad" (Json.mkStr (Loom.toHtml (Hover.card (M := DocLiveMsg) badPayload "")))
-    , Json.field "wrongSchema" (Json.mkStr (Loom.toHtml (Hover.card (M := DocLiveMsg) wrongSchema "")))
-    , Json.field "panel" (Json.mkStr (Loom.toHtml (DocLive.view docState)))
+    [ Json.field "payload" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) payload "")))
+    , Json.field "bad" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) badPayload "")))
+    , Json.field "wrongSchema" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) wrongSchema "")))
+    , Json.field "panel" (Json.mkStr (Loom.toHtml (Web.DocLive.view docState)))
     , Json.field "answer" (Json.mkStr (match Json.parse payload with
         | .ok j => match InfoTree.Answer.ofJson j with
           | .some a => InfoTree.Answer.markdown a
