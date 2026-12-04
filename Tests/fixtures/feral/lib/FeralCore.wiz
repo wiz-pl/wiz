@@ -28,6 +28,8 @@ def USize : Type := U64
 -- a literal (wishful: machine-int-literals; the front end checks the range)
 def U64.lit (n : Nat) : U64 := U64.mk n
 def U64.toNat (x : U64) : Nat := x.val
+/-- The literal form, for `#eval` and the `resources` example. -/
+instance : Repr U64 := Repr.mk (fun u _ => String.append "(U64.lit " (String.append (Nat.repr u.val) ")"))
 def U64.checked (n : Nat) : Result U64 := match Nat.lt n U64.size with
   | .true => .ok (U64.mk n)
   | .false => .err .overflow

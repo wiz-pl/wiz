@@ -2,6 +2,7 @@ import FeralCore
 import Feral
 import HeapBorrow
 import HoareExamples
+import Deriving
 -- One program, every resource layer (docs/resources.md): Feral's `swap`, its lowering
 -- over lib/Region.wiz, its functional specification, and the same function run on two
 -- heap cells and verified with the separation-logic `x`-tactics (lib/HoareTactics.wiz)

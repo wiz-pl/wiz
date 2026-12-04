@@ -1,4 +1,5 @@
 import Prelude
+import Text
 
 /-!
 # Result
@@ -49,6 +50,19 @@ quantity variable), as for any q-polymorphic type: `wiz-notes/result-q.md` §3. 
 inductive ResultQ (q : Qty) (A : Type) where
   | ok (%q a : A)
   | err (e : Error)
+
+/-- The constructor form, as `Repr` prints it (the `err` branch names the panic). -/
+instance : Repr Error := Repr.mk (fun e _ => match e with
+  | .panic msg => String.append "(Error.panic " (String.append msg ")")
+  | .overflow => "Error.overflow"
+  | .outOfBounds => "Error.outOfBounds"
+  | .unwrapNone => "Error.unwrapNone"
+  | .divZero => "Error.divZero")
+
+/-- A result as `(Result.ok a)` / `(Result.err e)`, so `#eval` can print it. -/
+instance {A : Type} [Repr A] : Repr (Result A) := Repr.mk (fun r _ => match r with
+  | .ok a => String.append "(Result.ok " (String.append (Repr.reprPrec a 1) ")")
+  | .err e => String.append "(Result.err " (String.append (Repr.reprPrec e 1) ")"))
 
 /-- `Result ω` as a `ResultQ ω` (the identity: the two types are definitionally equal). -/
 def Result.toResultQ {A : Type} (x : Result A) : ResultQ ω A := x
