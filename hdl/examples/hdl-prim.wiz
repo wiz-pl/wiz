@@ -20,12 +20,12 @@ structure Out (r : Hdl.Core.HwTy → Type) where
   back : r Bit
   deriving Hdl.Core.Bundle
 def step {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : r Bit) (x : In r) : r (Hdl.Core.HwTy.prod Bit Out.code) :=
-  let ser := X7.oserdes x.sys4x Hdl.Core.Hw.clock (Hdl.Core.Hw.lit 1 0) x.d s;
-  let io := X7.iobufT (Hdl.Core.Hw.fst ser) (Hdl.Core.Hw.snd ser);
-  Hdl.Core.Hw.pair (Hdl.Core.Hw.not s) (Out.pack (Out.mk (X7.obuf (X7.oddr Hdl.Core.Hw.clock (Hdl.Core.Hw.lit 1 1) (Hdl.Core.Hw.lit 1 0))) (X7.obuf s) (Hdl.Core.Hw.snd io) (Hdl.Core.Hw.fst io)))
+  let ser := Hdl.Xilinx7.X7.oserdes x.sys4x Hdl.Core.Hw.clock (Hdl.Core.Hw.lit 1 0) x.d s;
+  let io := Hdl.Xilinx7.X7.iobufT (Hdl.Core.Hw.fst ser) (Hdl.Core.Hw.snd ser);
+  Hdl.Core.Hw.pair (Hdl.Core.Hw.not s) (Out.pack (Out.mk (Hdl.Xilinx7.X7.obuf (Hdl.Xilinx7.X7.oddr Hdl.Core.Hw.clock (Hdl.Core.Hw.lit 1 1) (Hdl.Core.Hw.lit 1 0))) (Hdl.Xilinx7.X7.obuf s) (Hdl.Core.Hw.snd io) (Hdl.Core.Hw.fst io)))
 def serial : Hdl.Core.Circuit In.code Out.code := Hdl.Core.Circuit.mk Bit (BitVec.ofNat 1 0) (fun s x => step s (In.unpack x))
 -- 100 MHz in, VCO 800 MHz: the circuit at 100 MHz, sys4x at 400 MHz
-def clocking : Clocking := X7.pll "10.0" 8 1 8 (.cons ("sys4x", (1, (2, "0.0"))) .nil) .nil
+def clocking : Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("sys4x", (1, (2, "0.0"))) .nil) .nil
 
 -- a toggling register through an OBUF and back through an IOBUF: buffers have models
 structure Pins (r : Hdl.Core.HwTy → Type) where
@@ -34,8 +34,8 @@ structure Pins (r : Hdl.Core.HwTy → Type) where
   seen : r Bit
   deriving Hdl.Core.Bundle
 def blinkStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s oe : r Bit) : r (Hdl.Core.HwTy.prod Bit Pins.code) :=
-  let io := X7.iobuf s oe;
-  Hdl.Core.Hw.pair (Hdl.Core.Hw.not s) (Pins.pack (Pins.mk (X7.obuf s) (Hdl.Core.Hw.snd io) (Hdl.Core.Hw.fst io)))
+  let io := Hdl.Xilinx7.X7.iobuf s oe;
+  Hdl.Core.Hw.pair (Hdl.Core.Hw.not s) (Pins.pack (Pins.mk (Hdl.Xilinx7.X7.obuf s) (Hdl.Core.Hw.snd io) (Hdl.Core.Hw.fst io)))
 def blink : Hdl.Core.Circuit Bit Pins.code := Hdl.Core.Circuit.mk Bit (BitVec.ofNat 1 0) (fun s oe => blinkStep s oe)
 def bits (ks : List Nat) : List (Hdl.Core.HwTy.El Bit) := Hdl.Core.map (fun (k : Nat) => BitVec.ofNat 1 k) ks
 
@@ -43,7 +43,7 @@ def bits (ks : List Nat) : List (Hdl.Core.HwTy.El Bit) := Hdl.Core.map (fun (k :
 -- given a pad
 def bad : Hdl.Core.Circuit In.code (Hdl.Core.HwTy.prod Bit Bit) := Hdl.Core.Circuit.mk Bit (BitVec.ofNat 1 0)
   (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.untag (In.unpack x).sys4x)
-    (Hdl.Core.Hw.pair (X7.oddr (Hdl.Core.Hw.tag "@clock" s) s s) (Hdl.Core.Hw.untag (X7.obuf s))))
+    (Hdl.Core.Hw.pair (Hdl.Xilinx7.X7.oddr (Hdl.Core.Hw.tag "@clock" s) s s) (Hdl.Core.Hw.untag (Hdl.Xilinx7.X7.obuf s))))
 
 #eval Verilog.emitTop (Hdl.Core.Circuit.netlist "serial" serial) clocking
 #eval Hdl.Core.Circuit.unmodelled serial

@@ -128,7 +128,7 @@ def design : Hdl.Core.Multi :=
 #eval (Hdl.Core.Multi.netlist design).errors
 #eval Hdl.Core.Multi.verilog design
 -- the wrapper: CLKOUT0 drives `clk`, CLKOUT1 (through a BUFG) `clk2`
-def pll : Clocking := X7.pll "10.0" 8 1 8 (.cons ("clk2", (1, (2, "0.0"))) .nil) .nil
+def pll : Clocking := Hdl.Xilinx7.X7.pll "10.0" 8 1 8 (.cons ("clk2", (1, (2, "0.0"))) .nil) .nil
 #eval Verilog.emitTop (Hdl.Core.Multi.netlist design) pll
 -- a second clock from an input pin: the wrapper declares it and drives `clk2` from it
 def pinClocking : Clocking :=
@@ -147,12 +147,12 @@ def board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33"
 -- a BUFG's output has its domain (`Hdl.Core.Prim.withOutDom`): a synchroniser clocked by it is in
 -- `clk2` (the error says its data is already there, rather than "no clock net")
 def bufgSync : Hdl.Core.Circuit Hdl.Core.HwTy.bit Hdl.Core.HwTy.bit :=
-  Hdl.Core.Circuit.mk Hdl.Core.HwTy.bit (BitVec.ofNat 1 0) (fun s x => Hdl.Core.Hw.pair (Cdc.sync2 (X7.bufgIn d2) x) s)
+  Hdl.Core.Circuit.mk Hdl.Core.HwTy.bit (BitVec.ofNat 1 0) (fun s x => Hdl.Core.Hw.pair (Cdc.sync2 (Hdl.Xilinx7.X7.bufgIn d2) x) s)
 #eval (Hdl.Core.Circuit.netlistIn d2 "bufgSync" bufgSync).errors
 -- a BUFG output as a top-level wire's clock: the BUFG cell names its output domain
 -- (`outDom`), so the synchroniser behind it is clocked by `clk2`, not "no clock net"
 def bufgWire : Hdl.Core.MultiWire :=
-  Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase (Hdl.Core.Prim.withOutDom X7.bufgP d2.name)) (.cons "clk2" .nil) (.cons "bufgclk" .nil)
+  Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase (Hdl.Core.Prim.withOutDom Hdl.Xilinx7.X7.bufgP d2.name)) (.cons "clk2" .nil) (.cons "bufgclk" .nil)
 def syncWire : Hdl.Core.MultiWire :=
   Hdl.Core.MultiWire.through (Hdl.Core.Prim.erase Cdc.sync2P) (.cons "bufgclk" (.cons "tick" .nil)) (.cons "din" .nil)
 def designBufg : Hdl.Core.Multi :=
