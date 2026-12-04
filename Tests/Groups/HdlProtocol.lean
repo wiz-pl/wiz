@@ -16,8 +16,8 @@ def hdlAxi4Synthesis : IO Unit := do
   unless ys do skipMissing "no yosys"; return
   let src ← Tests.hdlRead "examples/hdl-axi4.wiz"
   let body := "import Hdl.Core\nimport Hdl.Axi4\nimport Hdl.Axi4Law\n" ++ src ++
-    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"axi4_wr\" (Axi4.wrC 8 16 4))\n" ++
-    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"axi4_rd\" (Axi4.rdC 8 16 4))\n"
+    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"axi4_wr\" (Hdl.Axi4.wrC 8 16 4))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"axi4_rd\" (Hdl.Axi4.rdC 8 16 4))\n"
   let s := runFrontend (R := ZeroOneMany) body { trustedModule := Tests.libModule, loader := ← libLoader }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render body
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {"\n".intercalate errs.toList}")
