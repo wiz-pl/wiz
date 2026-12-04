@@ -199,9 +199,13 @@ def hdlExamplesGroup : Group where
         (fun f => f == "examples/hdl-axi4.wiz")
         []
         1800
+    , hdlExamplesCase "hdl/examples/ the bus law example: the Bus law/circuit checks"
+        (fun f => f == "examples/hdl-bus-law.wiz")
+        []
+        2400
     , hdlExamplesCase "hdl/examples/ up to display: the arithmetic, bus, CDC and CRC goldens"
         (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz"
-          && f != "examples/hdl-axi4.wiz")
+          && f != "examples/hdl-axi4.wiz" && f != "examples/hdl-bus-law.wiz")
         ["examples/hdl-crc-link.wiz"]
         900
     , hdlExamplesCase "hdl/examples/ display to operators: the display, formal and match goldens"
