@@ -33,10 +33,11 @@ failure. A `-- test: run` example (`hdl-spi`, `hdl-stream`) is compiled and its 
 output compared, so its `.expected` is a real output oracle.
 
 Several examples need minutes, not seconds: `hdl-arb-n.wiz` (the 2/3/4-master arbiter's
-netlist simulation) in the first range, and `hdl-uart-temporal.wiz` (the UART's temporal
-properties) and `hdl-verified.wiz` (kernel-checked at full width) in the second. Both
-ranges therefore give every test a 900 s limit, so their `.expected` files are compared
-too. They are also elaborated by cases of their own in the same shard
+netlist simulation), `hdl-uart-temporal.wiz` (the UART's temporal properties) and
+`hdl-verified.wiz` (kernel-checked at full width). Every test gets a 900 s limit, and the
+operator half is split again at `hdl-temporal.wiz`: the whole second half totals over an
+hour, past the case's 3600 s wall, so the memory/simulation/protocol half and the
+temporal/UART/verified half are separate cases. They are also elaborated by cases of their own in the same shard
 (`hdl-uart-temporal` and `hdl-verified`, which check properties and axioms); that
 duplication is deliberate, so no golden is left out of the comparison.
 
@@ -192,10 +193,13 @@ def hdlExamplesGroup : Group where
         (fun f => f < "examples/hdl-operators.wiz")
         ["examples/hdl-crc-link.wiz"]
         900
-    , hdlExamplesCase "hdl/examples/ from operators: the memory, simulation, protocol and verified goldens"
-        (fun f => !(f < "examples/hdl-operators.wiz"))
-        ["examples/hdl-sim-bench.wiz", "examples/hdl-verified-full.wiz",
-         "examples/hdl-verified-native.wiz"]
+    , hdlExamplesCase "hdl/examples/ from operators to stream: the memory, simulation and protocol goldens"
+        (fun f => !(f < "examples/hdl-operators.wiz") && f < "examples/hdl-temporal.wiz")
+        ["examples/hdl-sim-bench.wiz"]
+        900
+    , hdlExamplesCase "hdl/examples/ from temporal: the temporal, UART and verified goldens"
+        (fun f => !(f < "examples/hdl-temporal.wiz"))
+        ["examples/hdl-verified-full.wiz", "examples/hdl-verified-native.wiz"]
         900 ]
 
 builtin_initialize registerGroup hdlExamplesGroup
