@@ -17,48 +17,48 @@ report.
 -/
 
 /-- The command's flags. -/
-structure Scry.FuzzSpanOpts where
+structure Scry.FuzzCmd.FuzzSpanOpts where
   file : Option String
   offset : Option Nat
   json : Bool
   out : Option String
 
 /-- The usage text. -/
-def Scry.fuzzSpanUsage : String :=
+def Scry.FuzzCmd.fuzzSpanUsage : String :=
   "usage: scry fuzz-span FILE [--offset N] [--json] [--out FILE]\n"
 
-partial def Scry.fuzzSpanArgsGo (o : Scry.FuzzSpanOpts) :
-    List String → Except String Scry.FuzzSpanOpts
+partial def Scry.FuzzCmd.fuzzSpanArgsGo (o : Scry.FuzzCmd.FuzzSpanOpts) :
+    List String → Except String Scry.FuzzCmd.FuzzSpanOpts
   | .nil => match o.file with
-    | .none => .error Scry.fuzzSpanUsage
+    | .none => .error Scry.FuzzCmd.fuzzSpanUsage
     | .some _ => .ok o
   | .cons a rest => match a with
     | "--offset" => match rest with
       | .cons n more => match String.parseNat n with
         | .none => .error ("--offset needs a natural number, got \"" ++ n ++ "\"")
-        | .some k => Scry.fuzzSpanArgsGo { o with offset := .some k } more
+        | .some k => Scry.FuzzCmd.fuzzSpanArgsGo { o with offset := .some k } more
       | .nil => .error "--offset needs a byte offset"
-    | "--json" => Scry.fuzzSpanArgsGo { o with json := .true } rest
+    | "--json" => Scry.FuzzCmd.fuzzSpanArgsGo { o with json := .true } rest
     | "--out" => match rest with
-      | .cons p more => Scry.fuzzSpanArgsGo { o with out := .some p } more
+      | .cons p more => Scry.FuzzCmd.fuzzSpanArgsGo { o with out := .some p } more
       | .nil => .error "--out needs a file"
-    | "--help" => .error Scry.fuzzSpanUsage
+    | "--help" => .error Scry.FuzzCmd.fuzzSpanUsage
     | _ => match String.startsWith a "--" with
-      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.fuzzSpanUsage)
+      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.FuzzCmd.fuzzSpanUsage)
       | .false => match o.file with
-        | .none => Scry.fuzzSpanArgsGo { o with file := .some a } rest
-        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.fuzzSpanUsage)
+        | .none => Scry.FuzzCmd.fuzzSpanArgsGo { o with file := .some a } rest
+        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.FuzzCmd.fuzzSpanUsage)
 
 /-- Parse `fuzz-span`'s arguments. -/
-def Scry.fuzzSpanArgs (args : List String) : Except String Scry.FuzzSpanOpts :=
-  Scry.fuzzSpanArgsGo (Scry.FuzzSpanOpts.mk .none .none .false .none) args
+def Scry.FuzzCmd.fuzzSpanArgs (args : List String) : Except String Scry.FuzzCmd.FuzzSpanOpts :=
+  Scry.FuzzCmd.fuzzSpanArgsGo (Scry.FuzzCmd.FuzzSpanOpts.mk .none .none .false .none) args
 
 /-- `scry fuzz-span FILE [--offset N] [--json] [--out FILE]`. -/
-def Scry.fuzzSpanCmd (args : List String) : EIO Nat :=
-  match Scry.fuzzSpanArgs args with
+def Scry.FuzzCmd.fuzzSpanCmd (args : List String) : EIO Nat :=
+  match Scry.FuzzCmd.fuzzSpanArgs args with
   | .error e => EIO.fail e
   | .ok o => match o.file with
-    | .none => EIO.fail Scry.fuzzSpanUsage
+    | .none => EIO.fail Scry.FuzzCmd.fuzzSpanUsage
     | .some file => do
       p ← Scry.Fuzz.parseFile file;
       let j := Scry.fuzzInputJsonAt p o.offset;

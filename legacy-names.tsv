@@ -3890,11 +3890,6 @@ Scry.Fuzz	Scry.fuzzSpanJson	first-prefixed	scry/src/Scry/Fuzz.wiz	216
 Scry.Fuzz	Scry.fuzzSpanOfNode	first-prefixed	scry/src/Scry/Fuzz.wiz	112
 Scry.Fuzz	Scry.fuzzSpanText	first-prefixed	scry/src/Scry/Fuzz.wiz	261
 Scry.Fuzz	Scry.fuzzStatusOf	first-prefixed	scry/src/Scry/Fuzz.wiz	98
-Scry.FuzzCmd	Scry.FuzzSpanOpts	first-prefixed	scry/src/Scry/FuzzCmd.wiz	20
-Scry.FuzzCmd	Scry.fuzzSpanArgs	first-prefixed	scry/src/Scry/FuzzCmd.wiz	53
-Scry.FuzzCmd	Scry.fuzzSpanArgsGo	first-prefixed	scry/src/Scry/FuzzCmd.wiz	30
-Scry.FuzzCmd	Scry.fuzzSpanCmd	first-prefixed	scry/src/Scry/FuzzCmd.wiz	57
-Scry.FuzzCmd	Scry.fuzzSpanUsage	first-prefixed	scry/src/Scry/FuzzCmd.wiz	27
 Scry.Identity	Scry.boundaryId	first-prefixed	scry/src/Scry/Identity.wiz	133
 Scry.Identity	Scry.firstFunc	first-prefixed	scry/src/Scry/Identity.wiz	93
 Scry.Identity	Scry.fnv	first-prefixed	scry/src/Scry/Identity.wiz	60
