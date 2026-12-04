@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "05d2f20612f83ee42700554a394eb720360c88e7a01c555e6d785e0d4d08e0b6"
+def sourceDigest : String := "bbb85eaa6635fe08d519cf71398f69923d0522b31c68bd36b9d31ba6d58b332c"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8301,16 +8301,6 @@ def keys : Array String :=
     "Web.Draft	Draft.utf8Encode",
     "Web.Draft	Draft.version",
     "Web.Draft	Draft.withPrelude",
-    "Web.Editor	WebEditor",
-    "Web.Editor	WebEditor.Msg",
-    "Web.Editor	WebEditor.app",
-    "Web.Editor	WebEditor.initial",
-    "Web.Editor	WebEditor.runAttrs",
-    "Web.Editor	WebEditor.update",
-    "Web.Editor	WebEditor.view",
-    "Web.Editor	WebEditor.withCount",
-    "Web.Editor	WebEditor.withDisabled",
-    "Web.Editor	WebEditor.withText",
     "Web.EditorBridge	EditorBridge.accept",
     "Web.EditorBridge	EditorBridge.askKey",
     "Web.EditorBridge	EditorBridge.editorOffset",
@@ -8408,8 +8398,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.lspLookupGo",
     "Web.EditorModel	EditorModel.lspRange",
     "Web.EditorModel	EditorModel.lspTermGoalJson",
-    "Web.EditorModel	EditorModel.mergeGo"] ++
-  #["Web.EditorModel	EditorModel.mergeSegments",
+    "Web.EditorModel	EditorModel.mergeGo",
+    "Web.EditorModel	EditorModel.mergeSegments",
     "Web.EditorModel	EditorModel.moveSelection",
     "Web.EditorModel	EditorModel.natOf",
     "Web.EditorModel	EditorModel.natString",
@@ -8418,8 +8408,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.pair",
     "Web.EditorModel	EditorModel.popupJson",
     "Web.EditorModel	EditorModel.popupKeyJson",
-    "Web.EditorModel	EditorModel.positionFromOffset",
-    "Web.EditorModel	EditorModel.positionJson",
+    "Web.EditorModel	EditorModel.positionFromOffset"] ++
+  #["Web.EditorModel	EditorModel.positionJson",
     "Web.EditorModel	EditorModel.positionJsonText",
     "Web.EditorModel	EditorModel.rangeOf",
     "Web.EditorModel	EditorModel.rangeTextJson",
@@ -8808,8 +8798,8 @@ def keys : Array String :=
     "Web.Playground	Page.splitKey",
     "Web.Playground	Page.stateOf",
     "Web.Playground	Page.status",
-    "Web.Playground	Page.toolbar"] ++
-  #["Web.Playground	Page.touch",
+    "Web.Playground	Page.toolbar",
+    "Web.Playground	Page.touch",
     "Web.Playground	Page.update",
     "Web.Playground	Page.view",
     "Web.Playground	Page.widgetHead",
@@ -8818,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	PlaygroundValue",
     "Web.Playground	PlaygroundValue.at",
     "Web.Playground	PlaygroundValue.con",
-    "Web.Playground	PlaygroundValue.digits",
-    "Web.Playground	PlaygroundValue.elem",
+    "Web.Playground	PlaygroundValue.digits"] ++
+  #["Web.Playground	PlaygroundValue.elem",
     "Web.Playground	PlaygroundValue.elemList",
     "Web.Playground	PlaygroundValue.elemOther",
     "Web.Playground	PlaygroundValue.fields",
@@ -9208,8 +9198,8 @@ def keys : Array String :=
     "Word	UIntN.mul",
     "Word	UIntN.mulNative",
     "Word	UIntN.neg",
-    "Word	UIntN.not"] ++
-  #["Word	UIntN.notNative",
+    "Word	UIntN.not",
+    "Word	UIntN.notNative",
     "Word	UIntN.ofBits",
     "Word	UIntN.ofNat",
     "Word	UIntN.ofNatNative",
@@ -9218,8 +9208,8 @@ def keys : Array String :=
     "Word	UIntN.shiftLeft",
     "Word	UIntN.shiftLeftNative",
     "Word	UIntN.shiftLeft_of_lt",
-    "Word	UIntN.shiftRight",
-    "Word	UIntN.shiftRightNative",
+    "Word	UIntN.shiftRight"] ++
+  #["Word	UIntN.shiftRightNative",
     "Word	UIntN.sub",
     "Word	UIntN.subNative",
     "Word	UIntN.testBit",

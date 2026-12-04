@@ -8291,16 +8291,6 @@ Web.Draft	Draft.utf8Decode	leaf-prefixed	lib/Web/Draft.wiz	87
 Web.Draft	Draft.utf8Encode	leaf-prefixed	lib/Web/Draft.wiz	44
 Web.Draft	Draft.version	leaf-prefixed	lib/Web/Draft.wiz	298
 Web.Draft	Draft.withPrelude	leaf-prefixed	lib/Web/Draft.wiz	350
-Web.Editor	WebEditor	bare	lib/Web/Editor.wiz	24
-Web.Editor	WebEditor.Msg	other-dotted	lib/Web/Editor.wiz	32
-Web.Editor	WebEditor.app	other-dotted	lib/Web/Editor.wiz	81
-Web.Editor	WebEditor.initial	other-dotted	lib/Web/Editor.wiz	38
-Web.Editor	WebEditor.runAttrs	other-dotted	lib/Web/Editor.wiz	55
-Web.Editor	WebEditor.update	other-dotted	lib/Web/Editor.wiz	60
-Web.Editor	WebEditor.view	other-dotted	lib/Web/Editor.wiz	68
-Web.Editor	WebEditor.withCount	other-dotted	lib/Web/Editor.wiz	51
-Web.Editor	WebEditor.withDisabled	other-dotted	lib/Web/Editor.wiz	46
-Web.Editor	WebEditor.withText	other-dotted	lib/Web/Editor.wiz	42
 Web.EditorBridge	EditorBridge.accept	leaf-prefixed	lib/Web/EditorBridge.wiz	57
 Web.EditorBridge	EditorBridge.askKey	leaf-prefixed	lib/Web/EditorBridge.wiz	131
 Web.EditorBridge	EditorBridge.editorOffset	leaf-prefixed	lib/Web/EditorBridge.wiz	102

@@ -354,7 +354,7 @@ into a JSON list of `{kind, payload}`; `web/framework/mount.js` hands each to th
 fragment and the localStorage draft (the state format is `Web.Draft`'s, the storage and
 `history` calls are the host's). -/
 structure Page where
-  editor : WebEditor
+  editor : Web.Editor.WebEditor
   output : Model
   engine : String
   preset : String
@@ -370,16 +370,16 @@ structure Page where
 /-- The first paint: the default example in the editor, the examples menu on it,
 "loading the engine…", Run disabled, an empty count. -/
 def Page.initial : Page :=
-  Page.mk (WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
+  Page.mk (Web.Editor.WebEditor.initial (Web.Examples.codeOf Web.Examples.defaultExampleId))
     (Model.mk List.nil 0 "loading the engine…" "running" "")
     "engine: loading" Web.Examples.defaultExampleId 0 0 0 0 0 "" "" Goals.initial
 
-def Page.setEditor (s : Page) (e : WebEditor) : Page := { s with editor := e }
+def Page.setEditor (s : Page) (e : Web.Editor.WebEditor) : Page := { s with editor := e }
 
 /-- The output pane's model, and the editor's `#count` text (the pane owns the count;
 the editor shows it). -/
 def Page.setOutput (s : Page) (o : Model) : Page :=
-  { s with editor := WebEditor.withCount s.editor o.count, output := o }
+  { s with editor := Web.Editor.WebEditor.withCount s.editor o.count, output := o }
 
 def Page.setEngine (s : Page) (engine : String) : Page := { s with engine := engine }
 
@@ -393,7 +393,7 @@ def Page.status (s : Page) (text kind : String) : Page :=
 
 /-- Run on or off (the page while the engine loads and while a run is in flight). -/
 def Page.enable (s : Page) (on : Bool) : Page :=
-  Page.setEditor s (WebEditor.withDisabled s.editor (match on with | .true => .false | .false => .true))
+  Page.setEditor s (Web.Editor.WebEditor.withDisabled s.editor (match on with | .true => .false | .false => .true))
 
 /-- An effect request: its name and whatever the page needs to carry out (`""` when
 the state has everything). -/
@@ -460,7 +460,7 @@ def Page.loadExample (s : Page) (id : String) : Page :=
   | .none => s
   | .some e =>
     let s1 := Page.clearOutput s;
-    let s2 := Page.setEditor s1 (WebEditor.withText s1.editor e.code);
+    let s2 := Page.setEditor s1 (Web.Editor.WebEditor.withText s1.editor e.code);
     Page.touch { s2 with preset := id, loads := s2.loads + 1 }
 
 /-- A run that finished: its output, classified, and the page's status text (`done in
@@ -480,12 +480,12 @@ def Page.failed (s : Page) (text count : String) : Page :=
 
 /-- The editor's text replaced (a share link or the initial program). -/
 def Page.setText (s : Page) (text : String) : Page :=
-  Page.setEditor s (WebEditor.withText s.editor text)
+  Page.setEditor s (Web.Editor.WebEditor.withText s.editor text)
 
 /-- Restore the default example and empty the output (`Reset`). -/
 def Page.reset (s : Page) : Page :=
   let d := Draft.defaultState;
-  let s1 := Page.setEditor s (WebEditor.withText s.editor d.code);
+  let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor d.code);
   let s2 := Page.clearOutput s1;
   Page.touch { s2 with preset := d.preset, note := "reset to the default program" }
 
@@ -498,7 +498,7 @@ def Page.load (s : Page) (hash draft : String) : Page :=
     | .none => match Draft.parseDraft draft with
       | .some st => st
       | .none => Draft.defaultState;
-  let s1 := Page.setEditor s (WebEditor.withText s.editor initial.code);
+  let s1 := Page.setEditor s (Web.Editor.WebEditor.withText s.editor initial.code);
   let s2 := Page.clearOutput s1;
   let s3 := Page.touch { s2 with preset := initial.preset };
   match fromUrl with
@@ -527,7 +527,7 @@ def Page.effect (s : Page) (kind a b : String) : Page :=
 /-- The page's messages: the editor's own, the examples menu's (`preset`, whose payload
 is the chosen id), and the toolbar's Share, Save, Reset and Clear. -/
 inductive PageMsg where
-  | editor (m : WebEditor.Msg)
+  | editor (m : Web.Editor.WebEditor.Msg)
   | preset
   | share
   | save
@@ -676,7 +676,7 @@ def Page.outputHead : Loom.VNode PageMsg :=
 def Page.main (s : Page) : Loom.VNode PageMsg :=
   Loom.onPrevent "keydown" PageMsg.key
     (Loom.el "main" List.nil
-      [ Loom.mapMsg PageMsg.editor (WebEditor.view s.editor)
+      [ Loom.mapMsg PageMsg.editor (Web.Editor.WebEditor.view s.editor)
       , Loom.el "section" [Loom.class "pane side"]
           [ Page.goalsHead
           , Goals.panel PageMsg.tag PageMsg.span PageMsg.reconnect PageMsg.goalsKey s.panel
@@ -708,10 +708,10 @@ def Page.update (m : PageMsg) (payload : String) (s : Page) : Page :=
   match m with
   | .editor em => match em with
     | .input =>
-      let e := WebEditor.update em payload s.editor;
+      let e := Web.Editor.WebEditor.update em payload s.editor;
       Page.touch { s with editor := e, preset := Draft.matchedPresetId payload }
     | .run =>
-      let s1 := { s with editor := WebEditor.update em payload s.editor };
+      let s1 := { s with editor := Web.Editor.WebEditor.update em payload s.editor };
       Page.requestRun s1
   | .preset => Page.loadExample s payload
   | .share => Page.touch { s with share := s.share + 1 }

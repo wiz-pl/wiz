@@ -222,8 +222,8 @@ def loomGroup : Group where
           "#term (Page.effect Page.initial \"failed\" \"error: x\" \"exit code 3\").output.statusKind\n" ++
           "#term (Page.effect Page.initial \"enable\" \"1\" \"\").editor.disabled\n" ++
           "#term Page.requests (Page.effect Page.initial \"finished\" \"ok\" \"done\")\n" ++
-          "#term (Page.update (PageMsg.editor WebEditor.Msg.input) \"custom\" ready).preset\n" ++
-          "#term (Page.update (PageMsg.editor WebEditor.Msg.input) (Examples.codeOf \"lists\") ready).preset")
+          "#term (Page.update (PageMsg.editor Web.Editor.WebEditor.Msg.input) \"custom\" ready).preset\n" ++
+          "#term (Page.update (PageMsg.editor Web.Editor.WebEditor.Msg.input) (Examples.codeOf \"lists\") ready).preset")
           [r#""2 lines""#, r#""ready""#, r#""exit code 3""#, r#""error""#, ".false", r#""[]""#,
            r#""""#, r#""lists""#] },
     { name := "page: the load precedence is fragment, draft, default", run := fun _ =>
