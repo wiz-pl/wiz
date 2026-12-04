@@ -122,7 +122,7 @@ def Scry.emptyTaintOpts (file : String) : Scry.TaintOpts :=
 def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.Budget.RunBudget :=
   Scry.Budget.RunBudget.mk o.timeoutSecs o.maxNodes o.maxRounds o.progress
 
-/-- Print a line on stdout (the CLI's `say`; `Scry.say` lives in `Scry.Cli`, which
+/-- Print a line on stdout (the CLI's `say`; `Scry.Cli.say` lives in `Scry.Cli`, which
 imports this module, so it cannot be used here). -/
 def Scry.taintSay (s : String) : EIO Unit := EIO.lift (IO.println s)
 
