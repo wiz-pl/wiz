@@ -3430,15 +3430,6 @@ Scry.Dynamic	Scry.dynWaitGo	first-prefixed	scry/src/Scry/Dynamic.wiz	475
 Scry.Dynamic	Scry.dynWaitLimit	first-prefixed	scry/src/Scry/Dynamic.wiz	492
 Scry.Dynamic	Scry.dynWitnessJson	first-prefixed	scry/src/Scry/Dynamic.wiz	970
 Scry.Dynamic	Scry.dynWitnessOfJson	first-prefixed	scry/src/Scry/Dynamic.wiz	668
-Scry.DynamicCmd	Scry.DynCliOpts	first-prefixed	scry/src/Scry/DynamicCmd.wiz	23
-Scry.DynamicCmd	Scry.dynAnalyze	first-prefixed	scry/src/Scry/DynamicCmd.wiz	92
-Scry.DynamicCmd	Scry.dynArgs	first-prefixed	scry/src/Scry/DynamicCmd.wiz	71
-Scry.DynamicCmd	Scry.dynArgsGo	first-prefixed	scry/src/Scry/DynamicCmd.wiz	37
-Scry.DynamicCmd	Scry.dynCmd	first-prefixed	scry/src/Scry/DynamicCmd.wiz	118
-Scry.DynamicCmd	Scry.dynEmptyCli	first-prefixed	scry/src/Scry/DynamicCmd.wiz	34
-Scry.DynamicCmd	Scry.dynSarifText	first-prefixed	scry/src/Scry/DynamicCmd.wiz	106
-Scry.DynamicCmd	Scry.dynSitesOf	first-prefixed	scry/src/Scry/DynamicCmd.wiz	76
-Scry.DynamicCmd	Scry.dynUsage	first-prefixed	scry/src/Scry/DynamicCmd.wiz	29
 Scry.Egraph	Scry.AnSpec	first-prefixed	scry/src/Scry/Egraph.wiz	740
 Scry.Egraph	Scry.AnSpec.childValsOpt	first-prefixed	scry/src/Scry/Egraph.wiz	746
 Scry.Egraph	Scry.Bindings	first-prefixed	scry/src/Scry/Egraph.wiz	662

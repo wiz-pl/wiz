@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "8f8c5348b43bf0a8e36c07b3c98972eda3e80391195c12431a67688b5c565c49"
+def legacySourceDigest : String := "e4df424cb8fd1425245ffcf78972efd809b677e76aea7a59d38cce6d3c0c905f"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3441,15 +3441,6 @@ def legacyNameKeys : List String := [
   "Scry.Dynamic#Scry.dynWaitLimit",
   "Scry.Dynamic#Scry.dynWitnessJson",
   "Scry.Dynamic#Scry.dynWitnessOfJson",
-  "Scry.DynamicCmd#Scry.DynCliOpts",
-  "Scry.DynamicCmd#Scry.dynAnalyze",
-  "Scry.DynamicCmd#Scry.dynArgs",
-  "Scry.DynamicCmd#Scry.dynArgsGo",
-  "Scry.DynamicCmd#Scry.dynCmd",
-  "Scry.DynamicCmd#Scry.dynEmptyCli",
-  "Scry.DynamicCmd#Scry.dynSarifText",
-  "Scry.DynamicCmd#Scry.dynSitesOf",
-  "Scry.DynamicCmd#Scry.dynUsage",
   "Scry.Egraph#Scry.AnSpec",
   "Scry.Egraph#Scry.AnSpec.childValsOpt",
   "Scry.Egraph#Scry.Bindings",
