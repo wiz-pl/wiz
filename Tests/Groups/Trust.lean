@@ -679,9 +679,9 @@ def trustGroup : Group where
         -- Hover.percentGo is a `partial` list walk on the hover path with no other test.
         let src := "import Web.Hover\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
           "def main : List Nat :=\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
           "  .nil)))\n"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))" (llvm := true) },

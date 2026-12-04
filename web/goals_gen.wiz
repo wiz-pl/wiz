@@ -27,5 +27,5 @@ def main : IO Unit := do
     , Json.field "statusIdle" (Json.mkStr (Goals.statusText "no-server" "" "" "" ""))
     , Json.field "goals" (Json.mkStr (Loom.toHtml (Goals.panel FixtureMsg.tag FixtureMsg.span FixtureMsg.reconnect FixtureMsg.key model)))
     , Json.field "clicked" (Json.mkStr (Goals.requestsJson (Goals.update (.tag 0) "" model)))
-    , Json.field "hover" (Json.mkStr (Loom.toHtml (Hover.card (M := FixtureMsg) hoverJson "")))
-    , Json.field "hoverLabel" (Json.mkStr (Loom.toHtml (Hover.card (M := FixtureMsg) "" "Prelude.wiz:7:1"))) ]))
+    , Json.field "hover" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) hoverJson "")))
+    , Json.field "hoverLabel" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := FixtureMsg) "" "Prelude.wiz:7:1"))) ]))

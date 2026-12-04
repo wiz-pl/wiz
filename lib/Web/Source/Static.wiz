@@ -96,11 +96,11 @@ def Web.Source.Static.Source.Static.decodeFinding (j : Json) : Option Web.Source
       (Json.getStr j "claimId"))
 
 /-- One hover line object. -/
-def Web.Source.Static.Source.Static.decodeLine (j : Json) : Hover.Line :=
+def Web.Source.Static.Source.Static.decodeLine (j : Json) : Web.Hover.Line :=
   let code : Bool := match Json.get j "code" with | .some (.bool b) => b | _ => .false;
   let rule : Bool := match Json.get j "rule" with | .some (.bool b) => b | _ => .false;
   let ellipsis : Bool := match Json.get j "ellipsis" with | .some (.bool b) => b | _ => .false;
-  Hover.Line.mk (Json.getStr j "text") code rule ellipsis []
+  Web.Hover.Line.mk (Json.getStr j "text") code rule ellipsis []
 
 /-- The decoders on each element, dropping the failures. -/
 partial def Web.Source.Static.Source.Static.mapSome {A : Type} (f : Json → Option A) : List Json → List A

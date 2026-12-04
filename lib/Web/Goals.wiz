@@ -550,7 +550,7 @@ def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconn
 
 /-- The hover card, from `Web.Hover`'s model. -/
 def Goals.hoverCard {M : Type} (s : Goals.Model) : Loom.VNode M :=
-  Hover.card s.hover s.hoverLabel
+  Web.Hover.card s.hover s.hoverLabel
 
 /-- The pane's public view: the `#goals` container, `#info`, and the hover card. -/
 def Goals.panel {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconnect : M)

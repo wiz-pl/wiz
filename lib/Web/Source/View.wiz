@@ -252,8 +252,8 @@ def Web.Source.View.Source.View.answerTitle (s : Web.Source.Model.Source.Page) (
   | .false => String.append a.title (String.append " at " a.spanText)
 
 /-- The hover card from a decoded answer. A live answer carries the LSP result verbatim,
-so `Hover.card` (the playground's Markdown reader) draws it; a static answer carries the
-precomputed lines (`Hover.cardLines`). Both end in the same `.wiz-hover` markup. -/
+so `Web.Hover.card` (the playground's Markdown reader) draws it; a static answer carries the
+precomputed lines (`Web.Hover.cardLines`). Both end in the same `.wiz-hover` markup. -/
 def Web.Source.View.Source.View.hoverPane (s : Web.Source.Model.Source.Page) : Loom.VNode Web.Source.Model.Source.Msg :=
   match s.hover with
   | .none => Loom.text ""
@@ -261,8 +261,8 @@ def Web.Source.View.Source.View.hoverPane (s : Web.Source.Model.Source.Page) : L
     | "ok" => Loom.el "div" [Loom.class "hover-host",
         Loom.attr "data-rule" a.rule, Loom.attr "data-finding" a.findingId]
         [match String.isEmpty a.raw with
-          | .true => Hover.cardLines a.lines (Web.Source.View.Source.View.answerTitle s a)
-          | .false => Hover.card a.raw (Web.Source.View.Source.View.answerTitle s a)]
+          | .true => Web.Hover.cardLines a.lines (Web.Source.View.Source.View.answerTitle s a)
+          | .false => Web.Hover.card a.raw (Web.Source.View.Source.View.answerTitle s a)]
     | _ => Loom.el "div" [Loom.class "hover-host none"] [Loom.text "no answer"]
 
 /-- One fact row in the info view: its kind, its span and its generic columns. A row

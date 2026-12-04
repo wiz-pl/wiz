@@ -159,7 +159,7 @@ def loomLspDefinition (text index position uri : String) : String :=
 
 /-- A `textDocument/definition` result as `{uri, range, label}`, or `null` (the runtime's
 rule for the answer; `web/hover.js` only applies it). -/
-def loomHoverTarget (result : String) : String := Hover.targetJson result
+def loomHoverTarget (result : String) : String := Web.Hover.targetJson result
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml

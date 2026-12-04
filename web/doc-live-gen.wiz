@@ -39,9 +39,9 @@ def docState : DocLive :=
 
 def main : IO Unit := do
   IO.println (Json.render (Json.mkObj
-    [ Json.field "payload" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) payload "")))
-    , Json.field "bad" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) badPayload "")))
-    , Json.field "wrongSchema" (Json.mkStr (Loom.toHtml (Hover.card (M := Web.DocLive.DocLiveMsg) wrongSchema "")))
+    [ Json.field "payload" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := Web.DocLive.DocLiveMsg) payload "")))
+    , Json.field "bad" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := Web.DocLive.DocLiveMsg) badPayload "")))
+    , Json.field "wrongSchema" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := Web.DocLive.DocLiveMsg) wrongSchema "")))
     , Json.field "panel" (Json.mkStr (Loom.toHtml (Web.DocLive.view docState)))
     , Json.field "answer" (Json.mkStr (match Json.parse payload with
         | .ok j => match InfoTree.Answer.ofJson j with

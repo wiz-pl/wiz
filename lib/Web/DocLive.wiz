@@ -55,14 +55,14 @@ def Web.DocLive.hoverView {M : Type} (s : DocLive) : Loom.VNode M :=
   | .error _ => Web.InfoPanel.nothing "hover a signature"
   | .ok j => match InfoTree.Answer.ofJson j with
     | .some a =>
-      Web.InfoPanel.hoverLines (Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
-    | .none => match Hover.textOf j with
+      Web.InfoPanel.hoverLines (Web.Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
+    | .none => match Web.Hover.textOf j with
       | .none => Web.InfoPanel.nothing "hover a signature"
       | .some t =>
         let page := match Json.parse s.highlight with
           | .ok h => h
           | .error _ => Json.mkNull;
-        Web.InfoPanel.hoverLines (Hover.linesWith t 40 (InfoTree.highlightBlocks page))
+        Web.InfoPanel.hoverLines (Web.Hover.linesWith t 40 (InfoTree.highlightBlocks page))
 
 /-- The panel's messages: the reconnect button and the (inert) tagged-text handlers. -/
 inductive Web.DocLive.DocLiveMsg where

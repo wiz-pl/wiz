@@ -90,7 +90,7 @@ def Web.InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Loom.VNode 
 
 /-- Hover lines as the live panel shows them: a rule, a `<pre class="sig">` code line
 (with `Web.Highlight` tokens when the answer carried spans) or a paragraph. -/
-def Web.InfoPanel.hoverLines {M : Type} (lines : List Hover.Line) : Loom.VNode M :=
+def Web.InfoPanel.hoverLines {M : Type} (lines : List Web.Hover.Line) : Loom.VNode M :=
   Loom.seq (List.map (fun l => match l.rule with
     | .true => Loom.el "hr" [] []
     | .false => match l.code with

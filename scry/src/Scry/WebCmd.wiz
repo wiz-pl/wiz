@@ -202,14 +202,14 @@ partial def Scry.webSourcesGo : List String → List String → EIO (List Web.So
       EIO.pure (List.cons f more)
 
 /-- An answer's `lines` array: `[{"text","code","rule","ellipsis"}]`. -/
-def Scry.webLinesJson (lines : List Hover.Line) : Json :=
+def Scry.webLinesJson (lines : List Web.Hover.Line) : Json :=
   Json.mkArr (List.map (fun l => Json.mkObj
     [ ("text", Json.mkStr l.text), ("code", Json.mkBool l.code)
     , ("rule", Json.mkBool l.rule), ("ellipsis", Json.mkBool l.ellipsis) ]) lines)
 
 /-- `scry.source.answer/1`, the one schema both transports produce. -/
 def Scry.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
-    (spanText title rule severity findingId : String) (lines : List Hover.Line)
+    (spanText title rule severity findingId : String) (lines : List Web.Hover.Line)
     (rows : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding)
     (indexOf : String → Option EditorModel.PositionIndex) : String :=
   let rowJson : Web.Source.Model.Source.FactRow → Json := fun r => match indexOf r.fileId with
@@ -250,11 +250,11 @@ def Scry.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : Lis
     | .true => "rule derivation checked against this EDB"
     | .false => "no certificate (unchecked)";
   let lines :=
-    [ Hover.textLine f.rule
-    , Hover.textLine (String.append "severity: " (String.append f.severity
+    [ Web.Hover.textLine f.rule
+    , Web.Hover.textLine (String.append "severity: " (String.append f.severity
         (String.append " · " checkedText)))
-    , Hover.textLine f.message
-    , Hover.codeLine sinkText
+    , Web.Hover.textLine f.message
+    , Web.Hover.codeLine sinkText
     ];
   Scry.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)

@@ -88,7 +88,7 @@ structure Web.Source.Model.Source.Answer where
   rule : String
   severity : String
   findingId : String
-  lines : List Hover.Line
+  lines : List Web.Hover.Line
   rows : List Web.Source.Model.Source.FactRow
   findings : List Web.Source.Model.Source.Finding
   /-- A live `textDocument/hover` result, verbatim (the live transport fills it; a

@@ -92,7 +92,7 @@ def loomEditorOffset (text line character : String) : String :=
 
 -- The definition result parsed by `Web.Hover` (the editor's rule): `{uri, range,
 -- label}` or `null`, so the host maps a URI to a bundle file without reading LSP shapes.
-def loomHoverTarget (result : String) : String := Hover.targetJson result
+def loomHoverTarget (result : String) : String := Web.Hover.targetJson result
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml
