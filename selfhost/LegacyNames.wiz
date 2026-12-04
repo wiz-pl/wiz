@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "4371d487c887fb440601fca4d21e6804fab4426a527612627fa857ad3547bb33"
+def legacySourceDigest : String := "8e7cd194dfce25cd5f7de91bdc0ceefff60e5656e6b9d8937feef73efba5782c"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8565,18 +8565,6 @@ def legacyNameKeys : List String := [
   "Web.Hover#Hover.targetJson",
   "Web.Hover#Hover.textLine",
   "Web.Hover#Hover.textOf",
-  "Web.InfoPanel#InfoPanel.Model",
-  "Web.InfoPanel#InfoPanel.Section",
-  "Web.InfoPanel#InfoPanel.diagnostics",
-  "Web.InfoPanel#InfoPanel.heading",
-  "Web.InfoPanel#InfoPanel.hoverLines",
-  "Web.InfoPanel#InfoPanel.model",
-  "Web.InfoPanel#InfoPanel.nothing",
-  "Web.InfoPanel#InfoPanel.render",
-  "Web.InfoPanel#InfoPanel.renderModel",
-  "Web.InfoPanel#InfoPanel.section",
-  "Web.InfoPanel#InfoPanel.sectionView",
-  "Web.InfoPanel#InfoPanel.severity",
   "Web.InfoTree#InfoTree.Answer",
   "Web.InfoTree#InfoTree.Answer.label",
   "Web.InfoTree#InfoTree.Answer.markdown",

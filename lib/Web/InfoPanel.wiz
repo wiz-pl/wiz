@@ -23,44 +23,44 @@ about the `<h3>`, the `sev-*` class or the `hl-*` span path.
 -/
 
 /-- One panel section: its visible title and its body. -/
-structure InfoPanel.Section (M : Type) where
+structure Web.InfoPanel.Section (M : Type) where
   title : String
   body : Loom.VNode M
 
 /-- A panel as an ordered list of sections. -/
-structure InfoPanel.Model (M : Type) where
-  sections : List (InfoPanel.Section M)
+structure Web.InfoPanel.Model (M : Type) where
+  sections : List (Web.InfoPanel.Section M)
 
 /-- A section from a title and a body. -/
-def InfoPanel.section {M : Type} (title : String) (body : Loom.VNode M) :
-    InfoPanel.Section M := InfoPanel.Section.mk title body
+def Web.InfoPanel.section {M : Type} (title : String) (body : Loom.VNode M) :
+    Web.InfoPanel.Section M := Web.InfoPanel.Section.mk title body
 
 /-- A section heading (the panels' one heading level). -/
-def InfoPanel.heading {M : Type} (title : String) : Loom.VNode M :=
+def Web.InfoPanel.heading {M : Type} (title : String) : Loom.VNode M :=
   Loom.el "h3" [] [Loom.text title]
 
 /-- One section: its heading, then its body. -/
-def InfoPanel.sectionView {M : Type} (s : InfoPanel.Section M) : Loom.VNode M :=
-  Loom.seq [InfoPanel.heading s.title, s.body]
+def Web.InfoPanel.sectionView {M : Type} (s : Web.InfoPanel.Section M) : Loom.VNode M :=
+  Loom.seq [Web.InfoPanel.heading s.title, s.body]
 
 /-- The sections in order. -/
-def InfoPanel.render {M : Type} (ss : List (InfoPanel.Section M)) : Loom.VNode M :=
-  Loom.seq (List.map InfoPanel.sectionView ss)
+def Web.InfoPanel.render {M : Type} (ss : List (Web.InfoPanel.Section M)) : Loom.VNode M :=
+  Loom.seq (List.map Web.InfoPanel.sectionView ss)
 
 /-- A model's sections. -/
-def InfoPanel.model {M : Type} (ss : List (InfoPanel.Section M)) : InfoPanel.Model M :=
-  InfoPanel.Model.mk ss
+def Web.InfoPanel.model {M : Type} (ss : List (Web.InfoPanel.Section M)) : Web.InfoPanel.Model M :=
+  Web.InfoPanel.Model.mk ss
 
 /-- A model's view. -/
-def InfoPanel.renderModel {M : Type} (m : InfoPanel.Model M) : Loom.VNode M :=
-  InfoPanel.render m.sections
+def Web.InfoPanel.renderModel {M : Type} (m : Web.InfoPanel.Model M) : Loom.VNode M :=
+  Web.InfoPanel.render m.sections
 
 /-- The panels' "nothing here" line. -/
-def InfoPanel.nothing {M : Type} (why : String) : Loom.VNode M :=
+def Web.InfoPanel.nothing {M : Type} (why : String) : Loom.VNode M :=
   Loom.el "div" [Loom.class "nothing"] [Loom.text why]
 
 /-- A severity's class name. -/
-def InfoPanel.severity (n : Nat) : String :=
+def Web.InfoPanel.severity (n : Nat) : String :=
   match Nat.beq n 1 with
   | .true => "error"
   | .false => match Nat.beq n 2 with
@@ -70,11 +70,11 @@ def InfoPanel.severity (n : Nat) : String :=
       | .false => "hint"
 
 /-- The diagnostics list, one `diag sev-*` row per answer. -/
-def InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Loom.VNode M :=
+def Web.InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Loom.VNode M :=
   match diagnostics with
-  | .nil => InfoPanel.nothing "no diagnostics"
+  | .nil => Web.InfoPanel.nothing "no diagnostics"
   | .cons _ _ => Loom.el "div" [Loom.class "diags"] (List.map (fun d =>
-      let sev := InfoPanel.severity (Json.getNat d "severity");
+      let sev := Web.InfoPanel.severity (Json.getNat d "severity");
       let range := match Json.get d "range" with
         | .some r => r
         | .none => Json.mkNull;
@@ -90,7 +90,7 @@ def InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Loom.VNode M :=
 
 /-- Hover lines as the live panel shows them: a rule, a `<pre class="sig">` code line
 (with `Web.Highlight` tokens when the answer carried spans) or a paragraph. -/
-def InfoPanel.hoverLines {M : Type} (lines : List Hover.Line) : Loom.VNode M :=
+def Web.InfoPanel.hoverLines {M : Type} (lines : List Hover.Line) : Loom.VNode M :=
   Loom.seq (List.map (fun l => match l.rule with
     | .true => Loom.el "hr" [] []
     | .false => match l.code with

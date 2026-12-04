@@ -264,11 +264,11 @@ def Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
 -- ## Diagnostics, selection and status
 
 /-- A severity's class name (`Web.InfoPanel`'s table). -/
-def Goals.severity (n : Nat) : String := InfoPanel.severity n
+def Goals.severity (n : Nat) : String := Web.InfoPanel.severity n
 
 /-- The diagnostics list (the shared row renderer, `Web.InfoPanel`). -/
 def Goals.diagnosticsView {M : Type} (diagnostics : List Json) : Loom.VNode M :=
-  InfoPanel.diagnostics diagnostics
+  Web.InfoPanel.diagnostics diagnostics
 
 /-- The selected subterm (`wiz/subtermInfo`) as `.selection`. -/
 def Goals.selectionView {M : Type} (mkMsg : Nat → M) (info : Json) (next : Nat) : Loom.VNode M × Nat :=
@@ -523,7 +523,7 @@ def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconn
   let head : List (Loom.VNode M) :=
     [ Goals.statusView state (Goals.endpoint s) (Goals.serverName s) (Goals.serverVersion s) (Goals.infoview s)
     , Goals.hintView mkReconnect state (Goals.message s) (Goals.endpoint s) (Goals.canReconnect s) ];
-  let sections : List (InfoPanel.Section M) :=
+  let sections : List (Web.InfoPanel.Section M) :=
     match open with
     | .false => []
     | .true =>
@@ -531,11 +531,11 @@ def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconn
       let t := Goals.termResultView mkMsg msgSpan (Goals.termJson s) (Goals.termKind s) g.2;
       let i := Goals.selectionView mkMsg (Goals.infoJson s) t.2;
       List.append
-        [ InfoPanel.section "Goals"
+        [ Web.InfoPanel.section "Goals"
             (match String.isEmpty (Goals.goalsKind s) with
               | .true => Loom.el "div" [Loom.class "nothing"] [Loom.text "asking the server…"]
               | .false => g.1)
-        , InfoPanel.section "Expected type"
+        , Web.InfoPanel.section "Expected type"
             (match String.isEmpty (Goals.termKind s) with
               | .true => Loom.el "div" [Loom.class "nothing"] [Loom.text "asking the server…"]
               | .false => t.1)
@@ -543,10 +543,10 @@ def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconn
         (List.append
           (match Json.isNull (Goals.infoJson s) with
             | .true => []
-            | .false => [InfoPanel.section "Selected subterm" i.1])
-          [ InfoPanel.section "Diagnostics" (Goals.diagnosticsView (Goals.diagnostics s)) ]);
+            | .false => [Web.InfoPanel.section "Selected subterm" i.1])
+          [ Web.InfoPanel.section "Diagnostics" (Goals.diagnosticsView (Goals.diagnostics s)) ]);
   Loom.el "div" [Loom.class "lsp-view", Loom.attr "data-state" state]
-    (List.append head [InfoPanel.render sections])
+    (List.append head [Web.InfoPanel.render sections])
 
 /-- The hover card, from `Web.Hover`'s model. -/
 def Goals.hoverCard {M : Type} (s : Goals.Model) : Loom.VNode M :=

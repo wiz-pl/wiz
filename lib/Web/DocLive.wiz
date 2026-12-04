@@ -52,17 +52,17 @@ Markdown and `wizHighlight` blocks; the LSP `contents` path falls back to the pa
 already-emitted `wizHighlight` data (`Web.DocLive.effect "highlight"`). -/
 def Web.DocLive.hoverView {M : Type} (s : DocLive) : Loom.VNode M :=
   match Json.parse s.hover with
-  | .error _ => InfoPanel.nothing "hover a signature"
+  | .error _ => Web.InfoPanel.nothing "hover a signature"
   | .ok j => match InfoTree.Answer.ofJson j with
     | .some a =>
-      InfoPanel.hoverLines (Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
+      Web.InfoPanel.hoverLines (Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
     | .none => match Hover.textOf j with
-      | .none => InfoPanel.nothing "hover a signature"
+      | .none => Web.InfoPanel.nothing "hover a signature"
       | .some t =>
         let page := match Json.parse s.highlight with
           | .ok h => h
           | .error _ => Json.mkNull;
-        InfoPanel.hoverLines (Hover.linesWith t 40 (InfoTree.highlightBlocks page))
+        Web.InfoPanel.hoverLines (Hover.linesWith t 40 (InfoTree.highlightBlocks page))
 
 /-- The panel's messages: the reconnect button and the (inert) tagged-text handlers. -/
 inductive Web.DocLive.DocLiveMsg where
@@ -96,18 +96,18 @@ def Web.DocLive.view (s : DocLive) : Loom.VNode Web.DocLive.DocLiveMsg :=
       let why := match String.isEmpty s.message with
         | .true => Loom.text ""
         | .false => Loom.el "p" [Loom.class "reason"] [Loom.text s.message];
-      let sections : List (InfoPanel.Section Web.DocLive.DocLiveMsg) :=
-        [ InfoPanel.section "Type and documentation" (Web.DocLive.hoverView s)
-        , InfoPanel.section "Goals"
+      let sections : List (Web.InfoPanel.Section Web.DocLive.DocLiveMsg) :=
+        [ Web.InfoPanel.section "Type and documentation" (Web.DocLive.hoverView s)
+        , Web.InfoPanel.section "Goals"
             (match String.isEmpty s.goalsKind with
-              | .true => InfoPanel.nothing "hover a signature"
+              | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => g.1)
-        , InfoPanel.section "Expected type"
+        , Web.InfoPanel.section "Expected type"
             (match String.isEmpty s.termKind with
-              | .true => InfoPanel.nothing "hover a signature"
+              | .true => Web.InfoPanel.nothing "hover a signature"
               | .false => t.1)
-        , InfoPanel.section "Diagnostics" (Goals.diagnosticsView s.diagnostics) ];
-      Loom.seq [why, InfoPanel.render sections]
+        , Web.InfoPanel.section "Diagnostics" (Goals.diagnosticsView s.diagnostics) ];
+      Loom.seq [why, Web.InfoPanel.render sections]
     else
       let why := match String.isEmpty s.message with
         | .true => Loom.text ""

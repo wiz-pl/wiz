@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "4371d487c887fb440601fca4d21e6804fab4426a527612627fa857ad3547bb33"
+def sourceDigest : String := "8e7cd194dfce25cd5f7de91bdc0ceefff60e5656e6b9d8937feef73efba5782c"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8564,18 +8564,6 @@ def keys : Array String :=
     "Web.Hover	Hover.targetJson",
     "Web.Hover	Hover.textLine",
     "Web.Hover	Hover.textOf",
-    "Web.InfoPanel	InfoPanel.Model",
-    "Web.InfoPanel	InfoPanel.Section",
-    "Web.InfoPanel	InfoPanel.diagnostics",
-    "Web.InfoPanel	InfoPanel.heading",
-    "Web.InfoPanel	InfoPanel.hoverLines",
-    "Web.InfoPanel	InfoPanel.model",
-    "Web.InfoPanel	InfoPanel.nothing",
-    "Web.InfoPanel	InfoPanel.render",
-    "Web.InfoPanel	InfoPanel.renderModel",
-    "Web.InfoPanel	InfoPanel.section",
-    "Web.InfoPanel	InfoPanel.sectionView",
-    "Web.InfoPanel	InfoPanel.severity",
     "Web.InfoTree	InfoTree.Answer",
     "Web.InfoTree	InfoTree.Answer.label",
     "Web.InfoTree	InfoTree.Answer.markdown",
@@ -8808,8 +8796,8 @@ def keys : Array String :=
     "Web.Playground	PlaygroundValue",
     "Web.Playground	PlaygroundValue.at",
     "Web.Playground	PlaygroundValue.con",
-    "Web.Playground	PlaygroundValue.digits"] ++
-  #["Web.Playground	PlaygroundValue.elem",
+    "Web.Playground	PlaygroundValue.digits",
+    "Web.Playground	PlaygroundValue.elem",
     "Web.Playground	PlaygroundValue.elemList",
     "Web.Playground	PlaygroundValue.elemOther",
     "Web.Playground	PlaygroundValue.fields",
@@ -8820,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	PlaygroundValue.whole",
     "Web.Playground	app",
     "Web.Playground	countOf",
-    "Web.Playground	isErr",
-    "Web.Playground	isValue",
+    "Web.Playground	isErr"] ++
+  #["Web.Playground	isValue",
     "Web.Playground	linesOf",
     "Web.Playground	nonEmpty",
     "Web.Playground	pageApp",
@@ -9208,8 +9196,8 @@ def keys : Array String :=
     "Word	UIntN.toIntNNative",
     "Word	UIntN.toNat",
     "Word	UIntN.toNat_lt",
-    "Word	UIntN.xor"] ++
-  #["Word	UIntN.xorNative",
+    "Word	UIntN.xor",
+    "Word	UIntN.xorNative",
     "Word	UIntN.zero",
     "Word	USize",
     "Word	USize.ofNat",
@@ -9220,8 +9208,8 @@ def keys : Array String :=
     "WordArray	List.getD_snoc",
     "WordArray	List.length_append",
     "WordArray	List.length_setAt",
-    "WordArray	List.setAt",
-    "WordArray	U32Array",
+    "WordArray	List.setAt"] ++
+  #["WordArray	U32Array",
     "WordArray	U32Array.append",
     "WordArray	U32Array.appendNative",
     "WordArray	U32Array.empty",
