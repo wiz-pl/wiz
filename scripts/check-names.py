@@ -5,8 +5,10 @@ The namespace model gives a module's declarations the module path as a prefix:
 `lib/Scry/CstStore.wiz` is module `Scry.CstStore`, so `def lineIndexGo` becomes
 `Scry.CstStore.lineIndexGo` and `def Scry.lineIndexGo` becomes
 `Scry.CstStore.Scry.lineIndexGo`.  Stage 0 is behaviour-neutral: every
-declaration that exists today has a row in `legacy-names.tsv` and keeps its
-current absolute name until its migration batch deletes the row.
+declaration whose written name does not sit under its module's prefix has a row
+in `legacy-names.tsv` and keeps its current absolute name until its migration
+batch rewrites the written name; the regenerated allowlist then has no row for
+it (the row is an output of the source, not an input the batch edits).
 
 This check has two jobs:
 
@@ -25,9 +27,10 @@ The allowlist covers the declarations the prefix would *move*, and only those:
 a name already written under its module's prefix (`def Args.Flag` in module
 `Args`) is the prefixed name and needs no row — `prefixDeclName` keeps it
 (`n.startsWith (p ++ ".")`), which is the rule the retired `module-prefixed`
-class used to state one row at a time, so batch 2 deletes those rows without
-touching source.  The checker reports a declaration with no row only when it
-would move (a new legacy name); in normal mode that is a report, not a failure,
+class used to state one row at a time.  A batch therefore rewrites the
+declaration's written name (and its uses) and regenerates the table; it does not
+edit rows.  The checker reports a declaration with no row only when it would
+move (a new legacy name); in normal mode that is a report, not a failure,
 exactly like a violation.
 
 Modes
