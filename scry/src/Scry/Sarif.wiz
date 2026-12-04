@@ -48,7 +48,7 @@ shortened. `nestingLevel` is the call depth: a `.call` step enters a callee and 
 
 `partialFingerprints` carries both Scry's line-independent semantic id (`scry/v1`) and
 GitHub code scanning's key, `primaryLocationLineHash`. When the caller can supply the
-primary line's text the value is `Scry.lineHash` (the whitespace-normalised line
+primary line's text the value is `Scry.Identity.lineHash` (the whitespace-normalised line
 identity); otherwise it is the semantic id, which is stable across line moves.
 
 Both keys are namespaced by the **run's language** (`scry/c/…`, `scry/cs/…`): the
@@ -90,7 +90,7 @@ def Scry.originAt (m : Scry.OriginMap) (func : String) (point : Nat) : Option Sc
 
 -- ## Baseline identity (`partialFingerprints`)
 
--- `Scry.semanticKey`, `Scry.semanticId`, `Scry.boundaryId` and the 64-bit hash live in
+-- `Scry.Identity.semanticKey`, `Scry.Identity.semanticId`, `Scry.Identity.boundaryId` and the 64-bit hash live in
 -- `Scry.Identity`; `Scry.Workflow.wfId` is the same function under its workflow name.
 
 /-- The file a finding's primary location names (empty when it has no origin). -/
@@ -112,8 +112,8 @@ stable). `lang` is the run's frontend (`c`, `cs`). -/
 def Scry.primaryLineHash (lang : String) (f : Scry.RuleFinding) (file : String)
     (lineText : Option String) : String :=
   match lineText with
-  | .some t => Scry.lineHash lang f t
-  | .none => Scry.semanticId lang f file
+  | .some t => Scry.Identity.lineHash lang f t
+  | .none => Scry.Identity.semanticId lang f file
 
 /-- Source line text by `(uri, 1-based line)`; `none` when the caller has no source
 text (the writer then falls back to the semantic id). -/
@@ -181,10 +181,10 @@ def Scry.callListJson (r : Scry.ForbiddenRule) : Json :=
 the run's frontend (`c`, `cs`). The namespace keeps Scry's ids distinct from CodeQL's
 (`cpp/…`) and Semgrep's when results are aggregated in one dashboard, and the id does not
 encode an array index or a version. A rule id that is already namespaced
-(`scry/memory/*`, `scry/cs/nullable-assignment`) is left alone — `Scry.ruleNs` guards it.
+(`scry/memory/*`, `scry/cs/nullable-assignment`) is left alone — `Scry.Identity.ruleNs` guards it.
 Findings keep the short pack id in `properties.packRuleId`, so the human line and the
 JSON stay readable. -/
-def Scry.sarifRuleId (lang : String) (id : String) : String := Scry.ruleNs lang id
+def Scry.sarifRuleId (lang : String) (id : String) : String := Scry.Identity.ruleNs lang id
 
 /-- A rule's SARIF metadata (`reportingDescriptor`). -/
 def Scry.ruleJson (lang : String) (r : Scry.PackRule) : Json :=
@@ -348,7 +348,7 @@ def Scry.resultJsonFullLine (lang : String) (m : Scry.OriginMap) (pack : Scry.Ru
     [Scry.locationJson m f.func f.sink]
     (.some (Scry.relatedLocations m f.path))
     flow
-    (Scry.semanticId lang f file)
+    (Scry.Identity.semanticId lang f file)
     (Scry.primaryLineHash lang f file lineText)
     [ ("kind", Json.mkStr (Scry.FindingKind.show f.kind))
     , ("function", Json.mkStr f.func)
@@ -385,8 +385,8 @@ def Scry.boundaryResultJsonFull (rule : String) (origin : Option Scry.Origin)
     | .some o => Scry.physicalLocationJson o
     | .none => Scry.logicalLocationJson func point;
   Scry.resultJsonCore rule .none "warning" message [loc] .none .none
-    (Scry.boundaryId rule file func message)
-    (Scry.boundaryId rule file func message)
+    (Scry.Identity.boundaryId rule file func message)
+    (Scry.Identity.boundaryId rule file func message)
     [ ("kind", Json.mkStr "boundary")
     , ("function", Json.mkStr func)
     , ("programPoint", Json.ofNat point)

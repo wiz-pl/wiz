@@ -231,7 +231,7 @@ def Scry.cacheKeyFor (frontend path storedPath text : String) (flags : List Stri
   let fields := List.append [Scry.projectCacheMagic, frontend, path, storedPath, text]
     (List.append flags [mode, system]);
   let body := String.intercalate "\u{0}" (List.map Scry.cacheKeyField fields);
-  Nat.repr (Scry.fnv body)
+  Nat.repr (Scry.Identity.fnv body)
 
 /-- The cache key of a translation unit under this build's frontend. `path` is the
 resolved source path and `storedPath` the spelling `Scry.Native.toCstStore` interns. -/
@@ -242,15 +242,15 @@ def Scry.cacheKey (path storedPath text : String) (flags : List String)
 
 /-- The validation digest: the preprocessed text (so header/macro changes invalidate an
 entry even when the key is unchanged). -/
-def Scry.preDigest (pre : String) : String := Nat.repr (Scry.fnv pre)
+def Scry.preDigest (pre : String) : String := Nat.repr (Scry.Identity.fnv pre)
 
 -- ## A content digest of every CST column
 
 /-- Mix a string into a running hash (scry's identity hash: multiply then add; the
 constants are FNV's, see `Scry.Identity`). -/
 def Scry.digestStr (h : U64) (s : String) : U64 :=
-  List.foldl (fun acc c => Scry.fnvStep acc (U64.ofNat (Char.code c)))
-    (Scry.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
+  List.foldl (fun acc c => Scry.Identity.fnvStep acc (U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
 
 /-- Mix an intern table (its names, in id order) into a running hash. -/
 def Scry.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
@@ -258,18 +258,18 @@ def Scry.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
 
 /-- Mix a `U32` column, with its length, into a running hash. -/
 def Scry.digestU32 (h : U64) (a : WordArray.U32Array) : U64 :=
-  WordArray.U32Array.foldl (fun acc x => Scry.fnvStep acc (U64.ofNat (UIntN.toNat x)))
-    (Scry.fnvStep h (U64.ofNat (WordArray.U32Array.size a))) a
+  WordArray.U32Array.foldl (fun acc x => Scry.Identity.fnvStep acc (U64.ofNat (UIntN.toNat x)))
+    (Scry.Identity.fnvStep h (U64.ofNat (WordArray.U32Array.size a))) a
 
 /-- Mix a `U64` column, with its length, into a running hash. -/
 def Scry.digestU64 (h : U64) (a : WordArray.U64Array) : U64 :=
-  WordArray.U64Array.foldl (fun acc x => Scry.fnvStep acc x)
-    (Scry.fnvStep h (U64.ofNat (WordArray.U64Array.size a))) a
+  WordArray.U64Array.foldl (fun acc x => Scry.Identity.fnvStep acc x)
+    (Scry.Identity.fnvStep h (U64.ofNat (WordArray.U64Array.size a))) a
 
 /-- Mix a list of naturals (with its length) into a running hash. -/
 def Scry.digestNats (h : U64) (xs : List Nat) : U64 :=
-  List.foldl (fun acc n => Scry.fnvStep acc (U64.ofNat n))
-    (Scry.fnvStep h (U64.ofNat (List.length xs))) xs
+  List.foldl (fun acc n => Scry.Identity.fnvStep acc (U64.ofNat n))
+    (Scry.Identity.fnvStep h (U64.ofNat (List.length xs))) xs
 
 /-- The lowering cache's preprocessing digest: the preprocessed text **and the line map**
 (`lineStart`/`lineFile`/`lineOrig`), the original paths and texts. `Scry.preDigest` (the
@@ -277,7 +277,7 @@ parse cache's) covers only `pre.text`, but a `#line` rewrite of the same length 
 the same text; the lowering reads `lineOrig` to stamp every origin and warning, so its key
 must cover the map too (H5). -/
 def Scry.lowerPreDigest (pre : Scry.Preprocessed) : String :=
-  let h0 := Scry.digestStr Scry.fnvOffset pre.text;
+  let h0 := Scry.digestStr Scry.Identity.fnvOffset pre.text;
   let h1 := List.foldl (fun acc s => Scry.digestStr acc s) h0 pre.paths;
   let h2 := List.foldl (fun acc s => Scry.digestStr acc s) h1 pre.texts;
   let h3 := Scry.digestNats h2 pre.lineStart;
@@ -294,7 +294,7 @@ any lossy round trip into a cache miss instead of a stale hit.
 
 Collisions are 64-bit; this is a fast consistency check, not a security commitment. -/
 def Scry.cstFullDigest (s : Scry.CstStore) : String :=
-  let h0 := Scry.digestStr Scry.fnvOffset s.language;
+  let h0 := Scry.digestStr Scry.Identity.fnvOffset s.language;
   let h1 := Scry.digestTable h0 s.kinds;
   let h2 := Scry.digestTable h1 s.fields;
   let h3 := Scry.digestTable h2 s.paths;
@@ -590,7 +590,7 @@ def Scry.adFiles (tu : Scry.TU) : List String :=
       let i := p.1;
       let text := p.2;
       "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (WordArray.List.getD tu.paths i "")
-        ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.fnv text))
+        ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.Identity.fnv text))
       (Scry.zipIdx tu.files 0))
 
 /-- The canonical dump of one lowered translation unit: path, error count, CST digest,
@@ -643,7 +643,7 @@ partial def Scry.lowerKeyFiles : List String → List String → List String
     | .cons t ts =>
       List.cons (Scry.cacheKeyField p)
         (List.cons (Scry.cacheKeyField (Nat.repr (String.length t)))
-          (List.cons (Scry.cacheKeyField (Nat.repr (Scry.fnv t)))
+          (List.cons (Scry.cacheKeyField (Nat.repr (Scry.Identity.fnv t)))
             (Scry.lowerKeyFiles ps ts)))
 
 /-- The lowering key: the full Optic.set of inputs the lowering reads — the entry format, the
@@ -661,7 +661,7 @@ def Scry.lowerCacheKeyFor (lowerer cst pre target : String) (paths texts : List 
      Nat.repr (List.length paths), Nat.repr (List.length texts)]
     (Scry.lowerKeyFiles paths texts);
   let body := String.intercalate "\u{0}" (List.map Scry.cacheKeyField fields);
-  Nat.repr (Scry.fnv body)
+  Nat.repr (Scry.Identity.fnv body)
 
 /-- The lowering key under this build's lowerer identity. -/
 def Scry.lowerCacheKey (cst pre target : String) (paths texts : List String)
@@ -1216,7 +1216,7 @@ def Scry.lcBodyField (line : String) (rest : List String) : Except String String
         | .some bdig =>
           match Nat.beq blen (String.length body) with
           | .false => .error "corrupt"
-          | .true => match Nat.beq bdig (Scry.fnv body) with
+          | .true => match Nat.beq bdig (Scry.Identity.fnv body) with
             | .true => .ok body
             | .false => .error "corrupt"
     | _ => .error "corrupt"
@@ -1310,7 +1310,7 @@ def Scry.lowerEntryText (key cst pre target : String) (errors : Nat) (tu : Scry.
     ++ "\nfuncs " ++ Nat.repr (List.length tu.funcs)
     ++ "\nwarnings " ++ Nat.repr (List.length tu.warnings)
     ++ "\nexternals " ++ Nat.repr (List.length tu.externalCalls)
-    ++ "\nbody " ++ Nat.repr (String.length body) ++ " " ++ Nat.repr (Scry.fnv body)
+    ++ "\nbody " ++ Nat.repr (String.length body) ++ " " ++ Nat.repr (Scry.Identity.fnv body)
     ++ "\n" ++ body
 
 /-- Write one lowering entry atomically (a sibling `.tmp` and a rename, through the same

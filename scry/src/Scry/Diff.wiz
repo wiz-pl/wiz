@@ -78,7 +78,7 @@ structure Scry.DiffSelection where
 
 /-- A path with forward slashes and no leading `./` (the one path normalizer, in
 `Scry.Identity`; this name is the diff module's alias). -/
-def Scry.diffNormPath (p : String) : String := Scry.normPath p
+def Scry.diffNormPath (p : String) : String := Scry.Identity.normPath p
 
 /-- A `diff --git` side (`a/x` or `b/x`) without its one-letter prefix. -/
 def Scry.diffStripSide (p : String) : String :=

@@ -181,7 +181,7 @@ def Scry.locInsert (l : Scry.Loc) (ls : List Scry.Loc) : List Scry.Loc :=
 
 -- ## The abstract state
 
--- `Scry.fnvStr` (the key hash the maps below use) is `Scry.Identity`'s: the one
+-- `Scry.Identity.fnvStr` (the key hash the maps below use) is `Scry.Identity`'s: the one
 -- 64-bit hash, over a string's code points, in `Word`. O(length of the name) per lookup.
 
 /-- Mix two words into one (a 64-bit odd multiplier and add). -/
@@ -194,14 +194,14 @@ name hash is 64-bit, so a collision is negligible. A collision can only **merge*
 abstract registers (or two memory locations), which over-approximates: both are
 may-analyses, so a merge adds possible flow and never removes a real one. -/
 def Scry.vkKey (k : Scry.VarKey) : U64 :=
-  Scry.mix64 (Scry.fnvStr k.func) (U64.ofNat k.var)
+  Scry.mix64 (Scry.Identity.fnvStr k.func) (U64.ofNat k.var)
 
 /-- The map key of an abstract location. -/
 def Scry.locHash : Scry.Loc → U64
-  | .stack f s => Scry.mix64 (Scry.mix64 (Scry.fnvStr f) (U64.ofNat 1)) (U64.ofNat s)
-  | .glob n => Scry.mix64 (Scry.fnvStr n) (U64.ofNat 2)
-  | .heap f s => Scry.mix64 (Scry.mix64 (Scry.fnvStr f) (U64.ofNat 3)) (U64.ofNat s)
-  | .fn n => Scry.mix64 (Scry.fnvStr n) (U64.ofNat 4)
+  | .stack f s => Scry.mix64 (Scry.mix64 (Scry.Identity.fnvStr f) (U64.ofNat 1)) (U64.ofNat s)
+  | .glob n => Scry.mix64 (Scry.Identity.fnvStr n) (U64.ofNat 2)
+  | .heap f s => Scry.mix64 (Scry.mix64 (Scry.Identity.fnvStr f) (U64.ofNat 3)) (U64.ofNat s)
+  | .fn n => Scry.mix64 (Scry.Identity.fnvStr n) (U64.ofNat 4)
   | .field b k => Scry.mix64 (Scry.mix64 (Scry.locHash b) (U64.ofNat 5)) (U64.ofNat k)
   | .anyOff b => Scry.mix64 (Scry.locHash b) (U64.ofNat 6)
   | .unknown => U64.ofNat 7

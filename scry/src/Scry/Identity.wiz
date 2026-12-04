@@ -6,7 +6,7 @@ import Scry.Rules
 
 The **one** place a finding's stable identity is computed, and the **one** 64-bit hash
 the rest of scry uses for its maps and content digests. `Scry.Sarif.semanticId` and
-`Scry.Workflow.wfId` are names over `Scry.semanticId` here; the boundary/memory id and
+`Scry.Workflow.wfId` are names over `Scry.Identity.semanticId` here; the boundary/memory id and
 the GitHub-compatible line hash are here too, so an id is never assembled twice.
 
 ## The hash
@@ -42,37 +42,37 @@ threaded per run and never guessed from a file extension.
 -- ## The hash
 
 /-- One FNV-style step over a word: `h * prime + w`, modulo 2^64. -/
-def Scry.fnvStep (h w : U64) : U64 :=
+def Scry.Identity.fnvStep (h w : U64) : U64 :=
   UIntN.add (UIntN.mul h (U64.ofNat 1099511628211)) w
 
 /-- Fold a row of words into a hash, starting from `seed`. -/
-def Scry.fnvWords (seed : U64) (ws : List U64) : U64 := List.foldl Scry.fnvStep seed ws
+def Scry.Identity.fnvWords (seed : U64) (ws : List U64) : U64 := List.foldl Scry.Identity.fnvStep seed ws
 
 /-- FNV's 64-bit offset basis. -/
-def Scry.fnvOffset : U64 := U64.ofNat 14695981039346656037
+def Scry.Identity.fnvOffset : U64 := U64.ofNat 14695981039346656037
 
 /-- A string's code points, hashed with `fnvWords`. -/
-def Scry.fnvStr (s : String) : U64 :=
-  Scry.fnvWords Scry.fnvOffset
+def Scry.Identity.fnvStr (s : String) : U64 :=
+  Scry.Identity.fnvWords Scry.Identity.fnvOffset
     (List.map (fun c => U64.ofNat (Char.code c)) (String.chars s))
 
 /-- The 64-bit hash of a string, as a `Nat`. -/
-def Scry.fnv (s : String) : Nat := UIntN.toNat (Scry.fnvStr s)
+def Scry.Identity.fnv (s : String) : Nat := UIntN.toNat (Scry.Identity.fnvStr s)
 
 /-- One lower-case hex digit. -/
-def Scry.idHexDigit (d : Nat) : Char :=
+def Scry.Identity.idHexDigit (d : Nat) : Char :=
   match Nat.lt d 10 with
   | .true => Char.mk (Nat.add 48 d)
   | .false => Char.mk (Nat.add 87 d)
 
 /-- One hex digit off the low end of the value, newest digit first. -/
-def Scry.hexTick (st : Nat × List Char) (_ : Char) : Nat × List Char :=
-  (Nat.div st.1 16, List.cons (Scry.idHexDigit (Nat.mod st.1 16)) st.2)
+def Scry.Identity.hexTick (st : Nat × List Char) (_ : Char) : Nat × List Char :=
+  (Nat.div st.1 16, List.cons (Scry.Identity.idHexDigit (Nat.mod st.1 16)) st.2)
 
 /-- 16 lower-case hex digits (64 bits), most significant first (each tick conses the
 next-more-significant digit, so the accumulated list is already in output order). -/
-def Scry.hex16 (n : Nat) : String :=
-  let st := List.foldl Scry.hexTick (n, (List.nil : List Char))
+def Scry.Identity.hex16 (n : Nat) : String :=
+  let st := List.foldl Scry.Identity.hexTick (n, (List.nil : List Char))
     (String.chars "0123456789abcdef");
   String.ofChars st.2
 
@@ -80,31 +80,31 @@ def Scry.hex16 (n : Nat) : String :=
 
 /-- Normalize a path for identity: forward slashes, no leading `./`. Absolute paths are
 kept (the caller should pass a repository-relative path when it has one). -/
-def Scry.normPath (p : String) : String :=
+def Scry.Identity.normPath (p : String) : String :=
   let q := String.replace p "\\" "/";
   match String.stripPrefix q "./" with
   | .some r => r
   | .none => q
 
 /-- The coarse role path (`source>flow>sink`): roles, not program points. -/
-def Scry.pathShape (path : List Scry.PathNode) : String :=
+def Scry.Identity.pathShape (path : List Scry.PathNode) : String :=
   String.intercalate ">" (List.map (fun p => Scry.PathKind.show p.kind) path)
 
-def Scry.firstFunc : List Scry.PathNode → String
+def Scry.Identity.firstFunc : List Scry.PathNode → String
   | .nil => ""
   | .cons p _ => p.func
 
-def Scry.lastFunc : List Scry.PathNode → String
+def Scry.Identity.lastFunc : List Scry.PathNode → String
   | .nil => ""
   | .cons p .nil => p.func
-  | .cons _ ps => Scry.lastFunc ps
+  | .cons _ ps => Scry.Identity.lastFunc ps
 
 /-- The rule's namespace: `scry/<lang>/<rule>`. The language is the run's frontend
 (`c`, `cs`), so the same pack rule is a different SARIF rule id — and a different
 baseline id — per language. An id that is **already** namespaced (`scry/memory/*`,
 `scry/budget/*`, `scry/cs/nullable-assignment`) is kept as it is: one namespace is never
 applied twice. -/
-def Scry.ruleNs (lang rule : String) : String :=
+def Scry.Identity.ruleNs (lang rule : String) : String :=
   match String.startsWith rule "scry/" with
   | .true => rule
   | .false => "scry/" ++ lang ++ "/" ++ rule
@@ -113,31 +113,31 @@ def Scry.ruleNs (lang rule : String) : String :=
 sink function/callee/argument, the path shape and its first/last function. No line,
 column, program point or timestamp, so a moved finding keeps its id and a renamed
 sink/path gets a new one. -/
-def Scry.semanticKey (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
+def Scry.Identity.semanticKey (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
   String.intercalate "|"
-    [ Scry.ruleNs lang f.rule
-    , Scry.normPath file
+    [ Scry.Identity.ruleNs lang f.rule
+    , Scry.Identity.normPath file
     , f.func
     , f.name
     , Nat.repr f.arg
-    , Scry.pathShape f.path
-    , Scry.firstFunc f.path
-    , Scry.lastFunc f.path ]
+    , Scry.Identity.pathShape f.path
+    , Scry.Identity.firstFunc f.path
+    , Scry.Identity.lastFunc f.path ]
 
 /-- `f_<16 hex>`: the stable baseline id used in `partialFingerprints.scry/v1` and as
 the workflow record's identity. -/
-def Scry.semanticId (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
-  String.append "f_" (Scry.hex16 (Scry.fnv (Scry.semanticKey lang f file)))
+def Scry.Identity.semanticId (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
+  String.append "f_" (Scry.Identity.hex16 (Scry.Identity.fnv (Scry.Identity.semanticKey lang f file)))
 
 /-- `b_<16 hex>`: the stable id of a boundary/memory warning. -/
-def Scry.boundaryId (rule file func message : String) : String :=
-  String.append "b_" (Scry.hex16 (Scry.fnv
-    (String.intercalate "|" [rule, Scry.normPath file, func, message])))
+def Scry.Identity.boundaryId (rule file func message : String) : String :=
+  String.append "b_" (Scry.Identity.hex16 (Scry.Identity.fnv
+    (String.intercalate "|" [rule, Scry.Identity.normPath file, func, message])))
 
 -- ## The GitHub-compatible line identity
 
 /-- One character of the primary-line normalization: `(last was space, reversed so far)`. -/
-def Scry.normLineStep (st : Bool × List Char) (c : Char) : Bool × List Char :=
+def Scry.Identity.normLineStep (st : Bool × List Char) (c : Char) : Bool × List Char :=
   match Char.isSpace c with
   | .true =>
     match st.1 with
@@ -146,17 +146,17 @@ def Scry.normLineStep (st : Bool × List Char) (c : Char) : Bool × List Char :=
   | .false => (Bool.false, List.cons c st.2)
 
 /-- The normalized primary line: whitespace runs collapsed, trimmed. -/
-def Scry.normLine (s : String) : String :=
-  let st := List.foldl Scry.normLineStep (Bool.false, (List.nil : List Char))
+def Scry.Identity.normLine (s : String) : String :=
+  let st := List.foldl Scry.Identity.normLineStep (Bool.false, (List.nil : List Char))
     (String.chars s);
   String.trim (String.ofChars (List.reverse st.2))
 
 /-- The GitHub-compatible line identity: the run's language namespace + rule, the
 normalized primary line and the function. A whitespace-only change keeps it; a line move
 keeps it (there is no line number); a changed sink creates a new one. -/
-def Scry.lineKey (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
+def Scry.Identity.lineKey (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
   String.intercalate "|"
-    [ Scry.ruleNs lang f.rule, f.func, Scry.normLine lineText ]
+    [ Scry.Identity.ruleNs lang f.rule, f.func, Scry.Identity.normLine lineText ]
 
-def Scry.lineHash (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
-  Scry.hex16 (Scry.fnv (Scry.lineKey lang f lineText))
+def Scry.Identity.lineHash (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
+  Scry.Identity.hex16 (Scry.Identity.fnv (Scry.Identity.lineKey lang f lineText))

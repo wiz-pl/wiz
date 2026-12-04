@@ -40,40 +40,40 @@ deliberate review event, not a silent match.
 -- `wf*` names stay because the workflow store, the reports and the REPL use them; each
 -- is a delegation, not a second implementation.
 
-/-- Normalize a path for identity (alias of `Scry.normPath`). -/
-def Scry.wfNormalizePath (p : String) : String := Scry.normPath p
+/-- Normalize a path for identity (alias of `Scry.Identity.normPath`). -/
+def Scry.wfNormalizePath (p : String) : String := Scry.Identity.normPath p
 
-/-- The normalized primary line (alias of `Scry.normLine`). -/
-def Scry.wfNormLine (s : String) : String := Scry.normLine s
+/-- The normalized primary line (alias of `Scry.Identity.normLine`). -/
+def Scry.wfNormLine (s : String) : String := Scry.Identity.normLine s
 
-/-- The 64-bit identity hash (alias of `Scry.fnv`). -/
-def Scry.wfFnv (s : String) : Nat := Scry.fnv s
+/-- The 64-bit identity hash (alias of `Scry.Identity.fnv`). -/
+def Scry.wfFnv (s : String) : Nat := Scry.Identity.fnv s
 
-/-- The 16-hex-digit rendering (alias of `Scry.hex16`). -/
-def Scry.wfHex (n : Nat) : String := Scry.hex16 n
+/-- The 16-hex-digit rendering (alias of `Scry.Identity.hex16`). -/
+def Scry.wfHex (n : Nat) : String := Scry.Identity.hex16 n
 
-/-- The coarse role path (alias of `Scry.pathShape`). -/
-def Scry.wfPathShape (path : List Scry.PathNode) : String := Scry.pathShape path
+/-- The coarse role path (alias of `Scry.Identity.pathShape`). -/
+def Scry.wfPathShape (path : List Scry.PathNode) : String := Scry.Identity.pathShape path
 
-def Scry.wfFirstFunc (path : List Scry.PathNode) : String := Scry.firstFunc path
+def Scry.wfFirstFunc (path : List Scry.PathNode) : String := Scry.Identity.firstFunc path
 
-def Scry.wfLastFunc (path : List Scry.PathNode) : String := Scry.lastFunc path
+def Scry.wfLastFunc (path : List Scry.PathNode) : String := Scry.Identity.lastFunc path
 
-/-- The identity inputs (alias of `Scry.semanticKey`), rendered for debugging and for
+/-- The identity inputs (alias of `Scry.Identity.semanticKey`), rendered for debugging and for
 the record. No line, column, program point or timestamp. -/
 def Scry.wfSemanticKey (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
-  Scry.semanticKey lang f file
+  Scry.Identity.semanticKey lang f file
 
-/-- `f_<16 hex>`: the semantic id (alias of `Scry.semanticId`). -/
+/-- `f_<16 hex>`: the semantic id (alias of `Scry.Identity.semanticId`). -/
 def Scry.wfId (lang : String) (f : Scry.RuleFinding) (file : String) : String :=
-  Scry.semanticId lang f file
+  Scry.Identity.semanticId lang f file
 
-/-- The GitHub-compatible line identity (alias of `Scry.lineKey`). -/
+/-- The GitHub-compatible line identity (alias of `Scry.Identity.lineKey`). -/
 def Scry.wfLineKey (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
-  Scry.lineKey lang f lineText
+  Scry.Identity.lineKey lang f lineText
 
 def Scry.wfLineHash (lang : String) (f : Scry.RuleFinding) (lineText : String) : String :=
-  Scry.lineHash lang f lineText
+  Scry.Identity.lineHash lang f lineText
 
 /-- The rest of a line (up to the newline) as characters. -/
 partial def Scry.wfLineTakeGo : List Char → List Char

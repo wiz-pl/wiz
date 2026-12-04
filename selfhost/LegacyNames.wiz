@@ -7,7 +7,11 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
+<<<<<<< HEAD
 def legacySourceDigest : String := "33079083e9be19c1b32f3590b3a9d7bf345dbf93e3d383d264934ffa787e7380"
+=======
+def legacySourceDigest : String := "a5438f78142b361029812a785178cca754c2ec3818789f477089b66fe67605d4"
+>>>>>>> c9b124ae (names: Scry.Identity's twenty declarations)
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3793,26 +3797,6 @@ def legacyNameKeys : List String := [
   "Scry.Fuzz#Scry.fuzzSpanOfNode",
   "Scry.Fuzz#Scry.fuzzSpanText",
   "Scry.Fuzz#Scry.fuzzStatusOf",
-  "Scry.Identity#Scry.boundaryId",
-  "Scry.Identity#Scry.firstFunc",
-  "Scry.Identity#Scry.fnv",
-  "Scry.Identity#Scry.fnvOffset",
-  "Scry.Identity#Scry.fnvStep",
-  "Scry.Identity#Scry.fnvStr",
-  "Scry.Identity#Scry.fnvWords",
-  "Scry.Identity#Scry.hex16",
-  "Scry.Identity#Scry.hexTick",
-  "Scry.Identity#Scry.idHexDigit",
-  "Scry.Identity#Scry.lastFunc",
-  "Scry.Identity#Scry.lineHash",
-  "Scry.Identity#Scry.lineKey",
-  "Scry.Identity#Scry.normLine",
-  "Scry.Identity#Scry.normLineStep",
-  "Scry.Identity#Scry.normPath",
-  "Scry.Identity#Scry.pathShape",
-  "Scry.Identity#Scry.ruleNs",
-  "Scry.Identity#Scry.semanticId",
-  "Scry.Identity#Scry.semanticKey",
   "Scry.Interproc#Scry.CallGraph",
   "Scry.Interproc#Scry.CallIndex",
   "Scry.Interproc#Scry.CallSite",
