@@ -21,6 +21,11 @@ fi
 
 python3 scripts/gen-legacy-names.py --lean Wiz/LegacyNamesData.lean \
   --selfhost selfhost/LegacyNames.wiz --out legacy-names.tsv --quiet
+# `Wiz/LegacyNames.lean` is hand-written apart from the digest: `--update-digest` rewrites
+# the hash but not merge markers, so start from a valid side first (the base during a
+# rebase, ours during a merge) and then update the digest.
+git checkout --ours Wiz/LegacyNames.lean 2>/dev/null \
+  || git checkout --theirs Wiz/LegacyNames.lean
 python3 scripts/gen-legacy-names.py --update-digest
 git add Wiz/LegacyNames.lean Wiz/LegacyNamesData.lean legacy-names.tsv selfhost/LegacyNames.wiz
 
