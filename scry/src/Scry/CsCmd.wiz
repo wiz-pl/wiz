@@ -1206,7 +1206,7 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   -- shows the source with an infoview and its findings are walkable - the same page
   -- `scry web` writes for C. The SSR comes from the UI trace's `initial`, exactly as the
   -- C path does it (`WebCmd.wiz:382-385`).
-  let bundle := Source.Bundle.mk "static" Scry.sourceTool files findings facts;
+  let bundle := Web.Source.Static.Source.Bundle.mk "static" Scry.sourceTool files findings facts;
   let trace := Scry.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"

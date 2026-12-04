@@ -50,11 +50,11 @@ def loomStep (s : Source.Page) (ev : String) : IO Source.Page :=
     * `"note" text` — a status line (a connection failure is a note, not an error page). -/
 def applyEffect (s : Source.Page) (kind a b : String) : Source.Page :=
   match kind with
-  | "bundle" => match Source.Static.decodeBundle a with
+  | "bundle" => match Web.Source.Static.Source.Static.decodeBundle a with
     | .some bundle =>
       Source.Page.loaded s bundle.mode bundle.tool bundle.files bundle.findings bundle.facts
     | .none => { s with note := "the bundle payload did not decode" }
-  | "answer" => match Source.Static.decodeAnswer b with
+  | "answer" => match Web.Source.Static.Source.Static.decodeAnswer b with
     | .some answer => Source.Page.answer s answer
     | .none => { s with note := String.append "the " (String.append a " answer did not decode") }
   | "hover-lsp" => Source.Page.lspHover s a b

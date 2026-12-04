@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "bbb85eaa6635fe08d519cf71398f69923d0522b31c68bd36b9d31ba6d58b332c"
+def sourceDigest : String := "4371d487c887fb440601fca4d21e6804fab4426a527612627fa857ad3547bb33"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8965,17 +8965,6 @@ def keys : Array String :=
     "Web.Source.Span	Source.Span.show",
     "Web.Source.Span	Source.Span.text",
     "Web.Source.Span	Source.Span.utf16ColumnGo",
-    "Web.Source.Static	Source.Bundle",
-    "Web.Source.Static	Source.Static.decodeAnswer",
-    "Web.Source.Static	Source.Static.decodeBundle",
-    "Web.Source.Static	Source.Static.decodeColumns",
-    "Web.Source.Static	Source.Static.decodeFact",
-    "Web.Source.Static	Source.Static.decodeFile",
-    "Web.Source.Static	Source.Static.decodeFinding",
-    "Web.Source.Static	Source.Static.decodeLine",
-    "Web.Source.Static	Source.Static.decodeSpan",
-    "Web.Source.Static	Source.Static.mapSome",
-    "Web.Source.Static	Source.Static.pairsOf",
     "Web.Source.View	Source.View.answerFindingRow",
     "Web.Source.View	Source.View.answerTitle",
     "Web.Source.View	Source.View.app",
@@ -9208,8 +9197,8 @@ def keys : Array String :=
     "Word	UIntN.shiftLeft",
     "Word	UIntN.shiftLeftNative",
     "Word	UIntN.shiftLeft_of_lt",
-    "Word	UIntN.shiftRight"] ++
-  #["Word	UIntN.shiftRightNative",
+    "Word	UIntN.shiftRight",
+    "Word	UIntN.shiftRightNative",
     "Word	UIntN.sub",
     "Word	UIntN.subNative",
     "Word	UIntN.testBit",
@@ -9219,8 +9208,8 @@ def keys : Array String :=
     "Word	UIntN.toIntNNative",
     "Word	UIntN.toNat",
     "Word	UIntN.toNat_lt",
-    "Word	UIntN.xor",
-    "Word	UIntN.xorNative",
+    "Word	UIntN.xor"] ++
+  #["Word	UIntN.xorNative",
     "Word	UIntN.zero",
     "Word	USize",
     "Word	USize.ofNat",

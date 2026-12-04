@@ -73,7 +73,7 @@ def infoJson : String :=
   ++ "\"checked\":true,\"claimId\":\"\"}]}"
 
 def applyAnswer (s : Source.Page) (json : String) : Source.Page :=
-  match Source.Static.decodeAnswer json with
+  match Web.Source.Static.Source.Static.decodeAnswer json with
   | .some a => Source.Page.answer s a
   | .none => s
 

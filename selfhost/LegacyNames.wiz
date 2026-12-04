@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "bbb85eaa6635fe08d519cf71398f69923d0522b31c68bd36b9d31ba6d58b332c"
+def legacySourceDigest : String := "4371d487c887fb440601fca4d21e6804fab4426a527612627fa857ad3547bb33"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -8966,17 +8966,6 @@ def legacyNameKeys : List String := [
   "Web.Source.Span#Source.Span.show",
   "Web.Source.Span#Source.Span.text",
   "Web.Source.Span#Source.Span.utf16ColumnGo",
-  "Web.Source.Static#Source.Bundle",
-  "Web.Source.Static#Source.Static.decodeAnswer",
-  "Web.Source.Static#Source.Static.decodeBundle",
-  "Web.Source.Static#Source.Static.decodeColumns",
-  "Web.Source.Static#Source.Static.decodeFact",
-  "Web.Source.Static#Source.Static.decodeFile",
-  "Web.Source.Static#Source.Static.decodeFinding",
-  "Web.Source.Static#Source.Static.decodeLine",
-  "Web.Source.Static#Source.Static.decodeSpan",
-  "Web.Source.Static#Source.Static.mapSome",
-  "Web.Source.Static#Source.Static.pairsOf",
   "Web.Source.View#Source.View.answerFindingRow",
   "Web.Source.View#Source.View.answerTitle",
   "Web.Source.View#Source.View.app",

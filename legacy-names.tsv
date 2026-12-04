@@ -8955,17 +8955,6 @@ Web.Source.Span	Source.Span.positionOf	other-dotted	lib/Web/Source/Span.wiz	175
 Web.Source.Span	Source.Span.show	other-dotted	lib/Web/Source/Span.wiz	190
 Web.Source.Span	Source.Span.text	other-dotted	lib/Web/Source/Span.wiz	180
 Web.Source.Span	Source.Span.utf16ColumnGo	other-dotted	lib/Web/Source/Span.wiz	83
-Web.Source.Static	Source.Bundle	other-dotted	lib/Web/Source/Static.wiz	28
-Web.Source.Static	Source.Static.decodeAnswer	other-dotted	lib/Web/Source/Static.wiz	130
-Web.Source.Static	Source.Static.decodeBundle	other-dotted	lib/Web/Source/Static.wiz	115
-Web.Source.Static	Source.Static.decodeColumns	other-dotted	lib/Web/Source/Static.wiz	56
-Web.Source.Static	Source.Static.decodeFact	other-dotted	lib/Web/Source/Static.wiz	68
-Web.Source.Static	Source.Static.decodeFile	other-dotted	lib/Web/Source/Static.wiz	60
-Web.Source.Static	Source.Static.decodeFinding	other-dotted	lib/Web/Source/Static.wiz	80
-Web.Source.Static	Source.Static.decodeLine	other-dotted	lib/Web/Source/Static.wiz	99
-Web.Source.Static	Source.Static.decodeSpan	other-dotted	lib/Web/Source/Static.wiz	38
-Web.Source.Static	Source.Static.mapSome	other-dotted	lib/Web/Source/Static.wiz	106
-Web.Source.Static	Source.Static.pairsOf	other-dotted	lib/Web/Source/Static.wiz	46
 Web.Source.View	Source.View.answerFindingRow	other-dotted	lib/Web/Source/View.wiz	301
 Web.Source.View	Source.View.answerTitle	other-dotted	lib/Web/Source/View.wiz	249
 Web.Source.View	Source.View.app	other-dotted	lib/Web/Source/View.wiz	412
