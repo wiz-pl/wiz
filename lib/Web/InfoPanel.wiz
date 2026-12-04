@@ -79,11 +79,11 @@ def Web.InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Loom.VNode 
         | .some r => r
         | .none => Json.mkNull;
       let atText := match Json.get range "start" with
-        | .some s => String.append (Nat.toString (InfoTree.natAt s ["line"] + 1))
-            (String.append ":" (Nat.toString (InfoTree.natAt s ["character"] + 1)))
+        | .some s => String.append (Nat.toString (Web.InfoTree.natAt s ["line"] + 1))
+            (String.append ":" (Nat.toString (Web.InfoTree.natAt s ["character"] + 1)))
         | .none => "";
       Loom.el "div" (List.append [Loom.class (String.append "diag sev-" sev)]
-        (InfoTree.spanAttrs range))
+        (Web.InfoTree.spanAttrs range))
         [ Loom.el "span" [Loom.class "sev"] [Loom.text sev]
         , Loom.el "span" [Loom.class "msg"] [Loom.text (Json.getStr d "message")]
         , Loom.el "span" [Loom.class "where"] [Loom.text atText] ]) diagnostics)

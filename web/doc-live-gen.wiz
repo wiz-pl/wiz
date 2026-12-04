@@ -44,8 +44,8 @@ def main : IO Unit := do
     , Json.field "wrongSchema" (Json.mkStr (Loom.toHtml (Web.Hover.card (M := Web.DocLive.DocLiveMsg) wrongSchema "")))
     , Json.field "panel" (Json.mkStr (Loom.toHtml (Web.DocLive.view docState)))
     , Json.field "answer" (Json.mkStr (match Json.parse payload with
-        | .ok j => match InfoTree.Answer.ofJson j with
-          | .some a => InfoTree.Answer.markdown a
+        | .ok j => match Web.InfoTree.Answer.ofJson j with
+          | .some a => Web.InfoTree.Answer.markdown a
           | .none => "<no answer>"
         | .error _ => "<bad json>"))
     ]))

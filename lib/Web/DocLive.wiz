@@ -53,16 +53,16 @@ already-emitted `wizHighlight` data (`Web.DocLive.effect "highlight"`). -/
 def Web.DocLive.hoverView {M : Type} (s : DocLive) : Loom.VNode M :=
   match Json.parse s.hover with
   | .error _ => Web.InfoPanel.nothing "hover a signature"
-  | .ok j => match InfoTree.Answer.ofJson j with
+  | .ok j => match Web.InfoTree.Answer.ofJson j with
     | .some a =>
-      Web.InfoPanel.hoverLines (Web.Hover.linesWith (InfoTree.Answer.markdown a) 40 a.highlight)
+      Web.InfoPanel.hoverLines (Web.Hover.linesWith (Web.InfoTree.Answer.markdown a) 40 a.highlight)
     | .none => match Web.Hover.textOf j with
       | .none => Web.InfoPanel.nothing "hover a signature"
       | .some t =>
         let page := match Json.parse s.highlight with
           | .ok h => h
           | .error _ => Json.mkNull;
-        Web.InfoPanel.hoverLines (Web.Hover.linesWith t 40 (InfoTree.highlightBlocks page))
+        Web.InfoPanel.hoverLines (Web.Hover.linesWith t 40 (Web.InfoTree.highlightBlocks page))
 
 /-- The panel's messages: the reconnect button and the (inert) tagged-text handlers. -/
 inductive Web.DocLive.DocLiveMsg where

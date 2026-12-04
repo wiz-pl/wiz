@@ -39,19 +39,19 @@ def Goals.has (s : String) : Bool := Bool.not (String.isEmpty s)
 markup; this name is the pane's public entry point (same signature and bytes). -/
 def Goals.taggedView {M : Type} (sel next : Nat) (mkMsg : Nat → M) (j : Json) :
     Loom.VNode M × Nat :=
-  InfoTree.view sel next mkMsg (InfoTree.ofJson j)
+  Web.InfoTree.view sel next mkMsg (Web.InfoTree.ofJson j)
 
 /-- The plain text of tagged text. -/
-def Goals.taggedText (j : Json) : String := InfoTree.plainText (InfoTree.ofJson j)
+def Goals.taggedText (j : Json) : String := Web.InfoTree.plainText (Web.InfoTree.ofJson j)
 
 /-- The optional term tree under a goal result. -/
 def Goals.treeSection {M : Type} (mkMsg : Nat → M) (tree : Json)
     (head : Loom.VNode M) : Loom.VNode M :=
-  InfoTree.treeSection mkMsg tree head
+  Web.InfoTree.treeSection mkMsg tree head
 
 /-- A JSON tagged text's tags, numbered from the walk's next index. -/
-def Goals.tagsOfJson (j : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
-  InfoTree.tagsOf (InfoTree.ofJson j) st
+def Goals.tagsOfJson (j : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk :=
+  Web.InfoTree.tagsOf (Web.InfoTree.ofJson j) st
 
 
 -- ## Goals
@@ -60,13 +60,13 @@ mutual
 /-- A hypothesis as a `.hyp` with its names, type and value. -/
 partial def Goals.hypView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
     (fallback : Json) (hyp : Json) (next : Nat) : Loom.VNode M × Nat :=
-  let names := InfoTree.strings (Json.getList hyp "names");
+  let names := Web.InfoTree.strings (Json.getList hyp "names");
   let range := match Json.get hyp "range" with
     | .some r => match Json.get r "start" with
       | .some _ => r
       | .none => fallback
     | .none => fallback;
-  let span := InfoTree.spanText range;
+  let span := Web.InfoTree.spanText range;
   let namesHtml := List.map (fun name =>
     Loom.el "span" [Loom.class "names", Loom.attr "title" name] [Loom.text name]) names;
   let nameNodes := match namesHtml with
@@ -87,7 +87,7 @@ partial def Goals.hypView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M
     | .none => (Loom.text "", typeNode.2);
   let kids := List.append nameNodes
     (List.append [Loom.text " : "] (List.append [typeNode.1] [valNode.1]));
-  (Loom.on "click" (msgSpan span) (Loom.el "div" (List.append [Loom.class "hyp"] (InfoTree.spanAttrs range)) kids),
+  (Loom.on "click" (msgSpan span) (Loom.el "div" (List.append [Loom.class "hyp"] (Web.InfoTree.spanAttrs range)) kids),
     valNode.2)
 
 /-- Each hypothesis. -/
@@ -109,7 +109,7 @@ def Goals.goalView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
       | .some _ => r
       | .none => fallback
     | .none => fallback;
-  let span := InfoTree.spanText range;
+  let span := Web.InfoTree.spanText range;
   let name := Json.getStr goal "userName";
   let hyps := Goals.hypsView mkMsg msgSpan range (Json.getList goal "hyps") next [];
   let prefix := match Json.get goal "goalPrefix" with
@@ -127,7 +127,7 @@ def Goals.goalView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
   let target := Loom.el "div" [Loom.class "target"]
     [Loom.el "span" [Loom.class "turnstile"] [Loom.text prefix], typeNode.1];
   (Loom.on "click" (msgSpan span)
-    (Loom.el "div" (List.append [Loom.class "goal"] (InfoTree.spanAttrs range))
+    (Loom.el "div" (List.append [Loom.class "goal"] (Web.InfoTree.spanAttrs range))
       (List.append caseNode [Loom.el "div" [Loom.class "hyps"] [hyps.1], target])),
     typeNode.2)
 
@@ -144,7 +144,7 @@ partial def Goals.goalsView {M : Type} (mkMsg : Nat → M) (msgSpan : String →
 /-- The plain goal text of a `plainGoal` answer. -/
 def Goals.plainGoals (result : Json) : List String :=
   match Json.get result "goals" with
-  | .some v => InfoTree.strings (InfoTree.arrOf v)
+  | .some v => Web.InfoTree.strings (Web.InfoTree.arrOf v)
   | _ => match Json.get result "rendered" with
     | .some (.str s) =>
       let text := match String.splitOn s "```" with
@@ -164,7 +164,7 @@ def Goals.isPlainGoals (result : Json) : Bool :=
   | _ => match Json.get result "goals" with
     | .some v => List.all (fun j => match Json.asString j with
         | .some _ => .true
-        | .none => .false) (InfoTree.arrOf v)
+        | .none => .false) (Web.InfoTree.arrOf v)
     | _ => .false
 
 /-- The messages of a goals result. -/
@@ -193,10 +193,10 @@ def Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
         let range := match Json.get result "range" with
           | .some r => r
           | .none => Json.mkNull;
-        let span := InfoTree.spanText range;
+        let span := Web.InfoTree.spanText range;
         let block := Loom.seq (List.map (fun g =>
           Loom.on "click" (msgSpan span)
-            (Loom.el "div" (List.append [Loom.class "goal plain"] (InfoTree.spanAttrs range))
+            (Loom.el "div" (List.append [Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
               [Loom.el "pre" [] [Loom.text g]])) gs);
         (Loom.seq [block, Goals.messagesView (Json.getList result "messages")], next)
   | .false => match Json.get result "goals" with
@@ -230,9 +230,9 @@ def Goals.termResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
       let range := match Json.get result "range" with
         | .some r => r
         | .none => Json.mkNull;
-      let span := InfoTree.spanText range;
+      let span := Web.InfoTree.spanText range;
       (Loom.on "click" (msgSpan span)
-        (Loom.el "div" (List.append [Loom.class "goal plain"] (InfoTree.spanAttrs range))
+        (Loom.el "div" (List.append [Loom.class "goal plain"] (Web.InfoTree.spanAttrs range))
           [Loom.el "pre" [] [Loom.text s]]), next)
     | _ => (Goals.nothing, next)
   | .false =>
@@ -394,7 +394,7 @@ structure Goals.Model where
   pending : List (String × String)
   parsedView : Json
   parsedInfo : Json
-  tags : List InfoTree.WalkTag
+  tags : List Web.InfoTree.WalkTag
 
 /-- A pane with no server and nothing to show. -/
 def Goals.initial : Goals.Model :=
@@ -406,12 +406,12 @@ def Goals.field (s : Goals.Model) (key : String) : Json :=
   | .some v => v
   | .none => Json.mkNull
 
-def Goals.state (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "state" ) []
-def Goals.endpoint (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "endpoint") []
-def Goals.message (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "message") []
-def Goals.serverName (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "serverName") []
-def Goals.serverVersion (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "serverVersion") []
-def Goals.infoview (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "infoview") []
+def Goals.state (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "state" ) []
+def Goals.endpoint (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "endpoint") []
+def Goals.message (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "message") []
+def Goals.serverName (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "serverName") []
+def Goals.serverVersion (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "serverVersion") []
+def Goals.infoview (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "infoview") []
 def Goals.canReconnect (s : Goals.Model) : Bool := match Json.get (Goals.field s "canReconnect") "canReconnect" with
   | _ => match Json.asBool (Goals.field s "canReconnect") with
     | .some b => b
@@ -419,15 +419,15 @@ def Goals.canReconnect (s : Goals.Model) : Bool := match Json.get (Goals.field s
 
 def Goals.diagnostics (s : Goals.Model) : List Json := Json.asList (Goals.field s "diagnostics")
 def Goals.goalsJson (s : Goals.Model) : Json := Goals.field s "goals"
-def Goals.goalsKind (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "goalsKind") []
+def Goals.goalsKind (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "goalsKind") []
 def Goals.termJson (s : Goals.Model) : Json := Goals.field s "term"
-def Goals.termKind (s : Goals.Model) : String := InfoTree.strAt (Goals.field s "termKind") []
+def Goals.termKind (s : Goals.Model) : String := Web.InfoTree.strAt (Goals.field s "termKind") []
 
 /-- The selected subterm, parsed; `null` when none. -/
 def Goals.infoJson (s : Goals.Model) : Json := s.parsedInfo
 
 /-- A hypothesis's tagged type and value. -/
-def Goals.tagsOfHyp (hyp : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
+def Goals.tagsOfHyp (hyp : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk :=
   let s1 := match Json.get hyp "type" with
     | .some t => Goals.tagsOfJson t st
     | .none => st;
@@ -438,14 +438,14 @@ def Goals.tagsOfHyp (hyp : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
     | .none => s1
 
 /-- A goal's hypotheses and target. -/
-def Goals.tagsOfGoal (goal : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
+def Goals.tagsOfGoal (goal : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk :=
   let s1 := List.foldl (fun acc h => Goals.tagsOfHyp h acc) st (Json.getList goal "hyps");
   match Json.get goal "type" with
     | .some t => Goals.tagsOfJson t s1
     | .none => s1
 
 /-- The tags a goals result draws: its goals and, when present, its tree. -/
-def Goals.tagsOfGoalsResult (result : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
+def Goals.tagsOfGoalsResult (result : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk :=
   let s1 := List.foldl (fun acc g => Goals.tagsOfGoal g acc) st (Json.getList result "goals");
   match Json.get result "tree" with
     | .some t => Goals.tagsOfJson t s1
@@ -455,7 +455,7 @@ def Goals.tagsOfGoalsResult (result : Json) (st : InfoTree.Walk) : InfoTree.Walk
 
 /-- The tags an expected-type result draws: its goal and its tree (which defaults to the
 goal's type). -/
-def Goals.tagsOfTermResult (result : Json) (st : InfoTree.Walk) : InfoTree.Walk :=
+def Goals.tagsOfTermResult (result : Json) (st : Web.InfoTree.Walk) : Web.InfoTree.Walk :=
   let goal := match Json.get result "goal" with
     | .some g => g
     | .none => result;
@@ -473,10 +473,10 @@ def Goals.tagsOfTermResult (result : Json) (st : InfoTree.Walk) : InfoTree.Walk 
 
 /-- The tags of one parsed view/info pair, in render order: the goals, the expected type,
 then the selected subterm. This is the only walk; `Goals.effect` stores its result. -/
-def Goals.tagsOfParsed (view info : Json) : List InfoTree.WalkTag :=
+def Goals.tagsOfParsed (view info : Json) : List Web.InfoTree.WalkTag :=
   let g := Goals.tagsOfGoalsResult
     (match Json.get view "goals" with | .some v => v | .none => Json.mkNull)
-    (InfoTree.Walk.mk 0 []);
+    (Web.InfoTree.Walk.mk 0 []);
   let t := Goals.tagsOfTermResult
     (match Json.get view "term" with | .some v => v | .none => Json.mkNull) g;
   let i := match Json.get info "type" with
@@ -485,10 +485,10 @@ def Goals.tagsOfParsed (view info : Json) : List InfoTree.WalkTag :=
   i.tags
 
 /-- The tags of the pane, in render order (cached when the view/info effect arrived). -/
-def Goals.allTags (s : Goals.Model) : List InfoTree.WalkTag := s.tags
+def Goals.allTags (s : Goals.Model) : List Web.InfoTree.WalkTag := s.tags
 
 /-- The tags of the pane (the older name). -/
-def Goals.tags (s : Goals.Model) : List InfoTree.WalkTag := s.tags
+def Goals.tags (s : Goals.Model) : List Web.InfoTree.WalkTag := s.tags
 
 /-- The pane's pending requests as JSON values (for a page that has requests of its
 own, like the playground). -/
@@ -567,7 +567,7 @@ def Goals.panel {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkRecon
 -- ## State transitions
 
 /-- Find a tag by index. -/
-def Goals.tagAt (tags : List InfoTree.WalkTag) (idx : Nat) : Option InfoTree.WalkTag :=
+def Goals.tagAt (tags : List Web.InfoTree.WalkTag) (idx : Nat) : Option Web.InfoTree.WalkTag :=
   match tags with
   | .nil => .none
   | .cons t ts => match Nat.beq t.idx idx with

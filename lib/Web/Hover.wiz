@@ -135,9 +135,9 @@ structure Web.Hover.LineState where
 def Web.Hover.initialLines : Web.Hover.LineState := Web.Hover.LineState.mk .none 0 0 0
 
 /-- Walk the hover's lines with the answer's `wizHighlight` blocks: a code line gets the
-block's spans clipped to that line (`InfoTree.tokensForLine`), so the card renders the
+block's spans clipped to that line (`Web.InfoTree.tokensForLine`), so the card renders the
 same tokens the docs page does. `blocks` empty: plain code, exactly the old output. -/
-partial def Web.Hover.linesWithGo (blocks : List InfoTree.HighlightBlock) (st : Web.Hover.LineState)
+partial def Web.Hover.linesWithGo (blocks : List Web.InfoTree.HighlightBlock) (st : Web.Hover.LineState)
     (xs : List String) (acc : List Web.Hover.Line) : List Web.Hover.Line :=
   match xs with
   | .nil => List.reverse acc
@@ -153,14 +153,14 @@ partial def Web.Hover.linesWithGo (blocks : List InfoTree.HighlightBlock) (st : 
         | .true => Web.Hover.linesWithGo blocks (Web.Hover.LineState.mk .none st.block st.fences 0) rest acc
         | .false =>
           let len := String.length trimmed;
-          let ts := InfoTree.tokensForLine blocks st.block st.offset len;
+          let ts := Web.InfoTree.tokensForLine blocks st.block st.offset len;
           Web.Hover.linesWithGo blocks { st with offset := st.offset + len + 1 } rest
             (List.append acc [Web.Hover.codeLineTokens trimmed ts])
     | .none =>
       match st.marker with
       | .some _ =>
         let len := String.length trimmed;
-        let ts := InfoTree.tokensForLine blocks st.block st.offset len;
+        let ts := Web.InfoTree.tokensForLine blocks st.block st.offset len;
         Web.Hover.linesWithGo blocks { st with offset := st.offset + len + 1 } rest
           (List.append acc [Web.Hover.codeLineTokens trimmed ts])
       | .none =>
@@ -172,7 +172,7 @@ partial def Web.Hover.linesWithGo (blocks : List InfoTree.HighlightBlock) (st : 
 
 /-- The card's lines with highlight spans from the answer's `wizHighlight` blocks. -/
 def Web.Hover.linesWith (text : String) (limit : Nat)
-    (blocks : List InfoTree.HighlightBlock) : List Web.Hover.Line :=
+    (blocks : List Web.InfoTree.HighlightBlock) : List Web.Hover.Line :=
   let all := Web.Hover.linesWithGo blocks Web.Hover.initialLines (String.splitOn text "\n") [];
   match Nat.le (List.length all) limit with
   | .true => all
@@ -385,7 +385,7 @@ spans), else the LSP `contents` as before. `raw` is a hover result; an empty one
 nothing unless there is a label. -/
 def Web.Hover.card {M : Type} (raw label : String) : Loom.VNode M :=
   match Json.parse raw with
-  | .ok j => match InfoTree.Answer.ofJson j with
-    | .some a => Web.Hover.cardLines (Web.Hover.linesWith (InfoTree.Answer.markdown a) 24 a.highlight) label
+  | .ok j => match Web.InfoTree.Answer.ofJson j with
+    | .some a => Web.Hover.cardLines (Web.Hover.linesWith (Web.InfoTree.Answer.markdown a) 24 a.highlight) label
     | .none => Web.Hover.cardContents raw label
   | .error _ => Web.Hover.cardContents raw label
