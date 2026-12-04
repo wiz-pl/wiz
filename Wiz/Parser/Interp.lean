@@ -258,6 +258,23 @@ partial def sepLoop (p : ParserDescr) (sep : String) (trailing : Bool)
 
 --|ex
 --sol>
+/-- A parser's first token, as the keys of the dispatch table: an atom by its spelling, an
+identifier by the ident key and its spelling, numerals/strings by their keys. -/
+def tokenKeys : Token → List String
+  | .atom v => [v]
+  | .ident v => [identToken, v]
+  | .num _ => [numToken]
+  | .str _ => [strToken]
+
+/-- The indices to try at the current token: the unindexed fallback first, then the
+table's entries (Lean's `leadingParsers ++ indexed table`). -/
+def tableIndices (table : Std.HashMap String (Array Nat)) (fallback : Array Nat)
+    (tk : Option TokInfo) : Array Nat :=
+  let keys := match tk with
+    | some t => tokenKeys t.tok
+    | none => []
+  keys.foldl (fun (acc : Array Nat) k => acc ++ table.getD k #[]) fallback
+
 /-- **Exercise 2.5b.** The Pratt loop for category `c` at minimum precedence `rbp`.
 
 1. Leading: try every leading parser of `c` with `prec ≥ rbp` (as `node kind p`,
@@ -276,8 +293,11 @@ partial def categoryLoop (c : Name) (rbp : Nat) : P Syntax := do
   let some cat := tables.cats[c]? | failAt (← nextPos) s!"declared syntax category {c}"
   --<sol
   let errBefore := (← state).err
+  let tk ← peekToken
+  let idxs := tableIndices cat.leadingTable cat.leadingFallback tk
   let mut leading := #[]
-  for lp in cat.leading, i in [0:cat.leading.size] do
+  for i in idxs do
+    let lp := cat.leading[i]!
     if lp.prec ≥ rbp then
       let run := withCtx (fun c => { c with prec := rbp }) (runDescr (.node lp.kind lp.p))
       if let some cand ← tryAlternative (run >>= fun r => pure r[0]!)
@@ -300,8 +320,11 @@ partial def trailingLoop (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : 
     P Syntax := do
   let start := (← state).pos
   let errBefore := (← state).err
+  let tk ← peekToken
+  let idxs := tableIndices cat.trailingTable cat.trailingFallback tk
   let mut cands := #[]
-  for tp in cat.trailing, i in [0:cat.trailing.size] do
+  for i in idxs do
+    let tp := cat.trailing[i]!
     if tp.prec ≥ rbp && tp.lhsPrec ≤ lhsPrec then
       let p : P Syntax := do
         let items ← runDescr tp.p

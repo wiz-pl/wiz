@@ -84,6 +84,77 @@ partial def tokens : ParserDescr → List String
 
 end ParserDescr
 
+/-- The key an `ident`-leading parser is indexed under. A real token may spell `ident`;
+a collision only adds one candidate the parser itself rejects. -/
+def identToken : String := "ident"
+/-- The key a numeral-leading parser is indexed under. -/
+def numToken : String := "num"
+/-- The key a string-leading parser is indexed under. -/
+def strToken : String := "str"
+
+/-- The tokens a leading/trailing parser can start with, for the first-token dispatch
+table (Lean's `FirstTokens`). `unknown`: a category/dynamic parser, always tried through
+the unindexed fallback; `epsilon`: consumes nothing, always tried. -/
+inductive FirstTokens where
+  | epsilon
+  | unknown
+  | tokens (ts : List String)
+  | optTokens (ts : List String)
+  deriving Repr, BEq, Inhabited
+
+namespace FirstTokens
+
+/-- The first tokens of `p q`: if `p` can consume nothing, `q`'s; if `p` can be empty,
+the union (still optional). -/
+def seq : FirstTokens → FirstTokens → FirstTokens
+  | epsilon, t => t
+  | optTokens a, optTokens b => optTokens (a ++ b)
+  | optTokens a, tokens b => tokens (a ++ b)
+  | optTokens _, unknown => unknown
+  | t, _ => t
+
+/-- The first tokens of `p?`/`p*`. -/
+def toOptional : FirstTokens → FirstTokens
+  | tokens ts => optTokens ts
+  | t => t
+
+/-- The first tokens of `p | q`. -/
+def merge : FirstTokens → FirstTokens → FirstTokens
+  | epsilon, t => t.toOptional
+  | t, epsilon => t.toOptional
+  | tokens a, tokens b => tokens (a ++ b)
+  | optTokens a, optTokens b => optTokens (a ++ b)
+  | tokens a, optTokens b => optTokens (a ++ b)
+  | optTokens a, tokens b => optTokens (a ++ b)
+  | _, _ => unknown
+
+end FirstTokens
+
+namespace ParserDescr
+
+/-- The first tokens of a descriptor (Lean's `ParserInfo.firstTokens`); used by
+`ParserTables.addLeading`/`addTrailing` to build the dispatch tables. -/
+partial def firstTokens : ParserDescr → FirstTokens
+  | atom t => .tokens [t]
+  | nonReserved t => .tokens [t]
+  | ident => .tokens [identToken]
+  | num => .tokens [numToken]
+  | str => .tokens [strToken]
+  | cat _ _ => .unknown
+  | seq ps => ps.foldl (fun acc p => acc.seq p.firstTokens) .epsilon
+  | many p => (firstTokens p).toOptional
+  | many1 p => firstTokens p
+  | optional p => (firstTokens p).toOptional
+  | sepBy p _ _ => (firstTokens p).toOptional
+  | sepBy1 p _ _ => firstTokens p
+  | orelse p q => (firstTokens p).merge (firstTokens q)
+  | node _ p => firstTokens p
+  | withPosition p => firstTokens p
+  | withoutPosition p => firstTokens p
+  | colGt | colGe | noWs | checkPrec _ => .epsilon
+
+end ParserDescr
+
 structure LeadingParser where
   kind : Name
   prec : Nat
@@ -101,7 +172,15 @@ structure TrailingParser where
 
 structure Category where
   leading : Array LeadingParser := #[]
+  /-- token → indices into `leading`: the first-token dispatch table. -/
+  leadingTable : Std.HashMap String (Array Nat) := {}
+  /-- indices whose first tokens are `unknown`/`epsilon`: always tried. -/
+  leadingFallback : Array Nat := #[]
   trailing : Array TrailingParser := #[]
+  /-- token → indices into `trailing`: the first-token dispatch table. -/
+  trailingTable : Std.HashMap String (Array Nat) := {}
+  /-- indices whose first tokens are `unknown`/`epsilon`: always tried. -/
+  trailingFallback : Array Nat := #[]
   /-- the keyword scope the category belongs to (13j): `declare_syntax_cat c (keywords := s)` -/
   scope : Option Name := none
   deriving Inhabited
@@ -200,15 +279,31 @@ def reservedIn (t : ParserTables) (c : Name) : Array String :=
 def addLeading (t : ParserTables) (c : Name) (lp : LeadingParser) : ParserTables :=
   let lp := if reservesKeywords c then lp else { lp with p := lp.p.unreserve }
   let cat := t.cats.getD c {}
+  let idx := cat.leading.size
+  let cat := { cat with leading := cat.leading.push lp }
+  let cat := match lp.p.firstTokens with
+    | .tokens ts | .optTokens ts =>
+      ts.foldl (fun (cat : Category) tok =>
+        let cur := cat.leadingTable.getD tok #[]
+        { cat with leadingTable := cat.leadingTable.insert tok (cur.push idx) }) cat
+    | _ => { cat with leadingFallback := cat.leadingFallback.push idx }
   { (t.addTokens lp.p.tokens).addKeywords c lp.p with
-    cats := t.cats.insert c { cat with leading := cat.leading.push lp }
+    cats := t.cats.insert c cat
     kinds := t.kinds.insert lp.kind () }
 
 def addTrailing (t : ParserTables) (c : Name) (tp : TrailingParser) : ParserTables :=
   let tp := if reservesKeywords c then tp else { tp with p := tp.p.unreserve }
   let cat := t.cats.getD c {}
+  let idx := cat.trailing.size
+  let cat := { cat with trailing := cat.trailing.push tp }
+  let cat := match tp.p.firstTokens with
+    | .tokens ts | .optTokens ts =>
+      ts.foldl (fun (cat : Category) tok =>
+        let cur := cat.trailingTable.getD tok #[]
+        { cat with trailingTable := cat.trailingTable.insert tok (cur.push idx) }) cat
+    | _ => { cat with trailingFallback := cat.trailingFallback.push idx }
   { (t.addTokens tp.p.tokens).addKeywords c tp.p with
-    cats := t.cats.insert c { cat with trailing := cat.trailing.push tp }
+    cats := t.cats.insert c cat
     kinds := t.kinds.insert tp.kind () }
 
 end ParserTables

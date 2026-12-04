@@ -45,12 +45,125 @@ inductive PD where
   | noWs
   | checkPrec (prec : Nat)
 
+-- The keys an `ident`/`num`/`str`-leading parser is indexed under (a real token may
+-- spell `ident`: the collision only adds a candidate the parser rejects).
+def identKey : String := "ident"
+def numKey : String := "num"
+def strKey : String := "str"
+
+-- The tokens a parser can start with, for the first-token dispatch table
+-- (Lean's `FirstTokens`). `eps`: consumes nothing, always tried; `unknown`: a
+-- category/dynamic parser, always tried through the unindexed fallback.
+inductive FirstTokens where
+  | eps
+  | unknown
+  | tokens (ts : List String)
+  | optTokens (ts : List String)
+
+def ftSeq : FirstTokens → FirstTokens → FirstTokens
+  | .eps, t => t
+  | .optTokens a, .optTokens b => .optTokens (List.append a b)
+  | .optTokens a, .tokens b => .tokens (List.append a b)
+  | .optTokens _, .unknown => .unknown
+  | t, _ => t
+
+def ftOpt : FirstTokens → FirstTokens
+  | .tokens ts => .optTokens ts
+  | t => t
+
+def ftMerge : FirstTokens → FirstTokens → FirstTokens
+  | .eps, t => ftOpt t
+  | t, .eps => ftOpt t
+  | .tokens a, .tokens b => .tokens (List.append a b)
+  | .optTokens a, .optTokens b => .optTokens (List.append a b)
+  | .tokens a, .optTokens b => .optTokens (List.append a b)
+  | .optTokens a, .tokens b => .optTokens (List.append a b)
+  | _, _ => .unknown
+
+def PD.firstTokens : PD → FirstTokens
+  | .atom t => .tokens (.cons t .nil)
+  | .nonReserved t => .tokens (.cons t .nil)
+  | .ident => .tokens (.cons identKey .nil)
+  | .num => .tokens (.cons numKey .nil)
+  | .str => .tokens (.cons strKey .nil)
+  | .cat _ _ => .unknown
+  | .empty => .eps
+  | .seq p q => ftSeq p.firstTokens q.firstTokens
+  | .many p => ftOpt p.firstTokens
+  | .many1 p => p.firstTokens
+  | .optional p => ftOpt p.firstTokens
+  | .sepBy p _ _ => ftOpt p.firstTokens
+  | .sepBy1 p _ _ => p.firstTokens
+  | .orelse p q => ftMerge p.firstTokens q.firstTokens
+  | .node _ p => p.firstTokens
+  | .withPosition p => p.firstTokens
+  | .withoutPosition p => p.firstTokens
+  | .colGt | .colGe | .noWs | .checkPrec _ => .eps
+
 inductive Leading where
   | mk (kind : String) (prec priority : Nat) (p : PD)
 inductive Trailing where
   | mk (kind : String) (prec lhsPrec priority : Nat) (p : PD)
 inductive Cat where
   | mk (name : String) (leading : List Leading) (trailing : List Trailing)
+
+-- The first-token dispatch table of one category: token → indices into `leading`/
+-- `trailing`, plus the indices whose first tokens are `unknown`/`eps` (always tried).
+structure CatTable where
+  leadTable : StrMap (List Nat)
+  leadFallback : List Nat
+  trailTable : StrMap (List Nat)
+  trailFallback : List Nat
+
+def emptyCatTable : CatTable := .mk StrMap.empty .nil StrMap.empty .nil
+
+def addTokensTo (m : StrMap (List Nat)) (ix : Nat) : List String → StrMap (List Nat)
+  | .nil => m
+  | .cons t ts =>
+    addTokensTo (StrMap.insert m t (List.append (StrMap.findD m t .nil) (.cons ix .nil))) ix ts
+
+def addLeadEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (l : Leading) :
+    StrMap (List Nat) × List Nat :=
+  match l with
+  | .mk _ _ _ p => match p.firstTokens with
+    | .tokens ts => (addTokensTo m ix ts, fb)
+    | .optTokens ts => (addTokensTo m ix ts, fb)
+    | _ => (m, .cons ix fb)
+
+def addTrailEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (t : Trailing) :
+    StrMap (List Nat) × List Nat :=
+  match t with
+  | .mk _ _ _ _ p => match p.firstTokens with
+    | .tokens ts => (addTokensTo m ix ts, fb)
+    | .optTokens ts => (addTokensTo m ix ts, fb)
+    | _ => (m, .cons ix fb)
+
+def buildLead (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ls : List Leading) :
+    StrMap (List Nat) × List Nat :=
+  match ls with
+  | .nil => (m, fb)
+  | .cons l rest => match addLeadEntry m fb ix l with
+    | .mk m' fb' => buildLead m' fb' (ix + 1) rest
+
+def buildTrail (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ts : List Trailing) :
+    StrMap (List Nat) × List Nat :=
+  match ts with
+  | .nil => (m, fb)
+  | .cons t rest => match addTrailEntry m fb ix t with
+    | .mk m' fb' => buildTrail m' fb' (ix + 1) rest
+
+def buildCatTable (c : Cat) : CatTable :=
+  match c with
+  | .mk _ leading trailing =>
+    match buildLead StrMap.empty .nil 0 leading with
+    | .mk lt lf => match buildTrail StrMap.empty .nil 0 trailing with
+      | .mk tt tf => .mk lt lf tt tf
+
+def buildTables (cats : List Cat) : StrMap CatTable :=
+  match cats with
+  | .nil => StrMap.empty
+  | .cons c rest => match c with
+    | .mk name _ _ => StrMap.insert (buildTables rest) name (buildCatTable c)
 
 -- syntax trees are the prelude's `SyntaxF`; a parser's results are a `List Syntax`
 def toArgs : List Syntax → SyntaxF .false
@@ -145,23 +258,25 @@ def columns (input : Array Nat) : Array Nat :=
 -- the context: input, token table (by first character), categories, the position for
 -- `colGt`, the precedence, and the column table of the input (`columns`)
 inductive Ctx where
-  | mk (input : Array Nat) (tokens : Array (List String)) (cats : List Cat) (saved : Option Nat) (prec : Nat) (cols : Array Nat)
+  | mk (input : Array Nat) (tokens : Array (List String)) (cats : List Cat) (saved : Option Nat) (prec : Nat) (cols : Array Nat) (tables : StrMap CatTable)
 def Ctx.input : Ctx → Array Nat
-  | .mk i _ _ _ _ _ => i
+  | .mk i _ _ _ _ _ _ => i
 def Ctx.tokens : Ctx → Array (List String)
-  | .mk _ t _ _ _ _ => t
+  | .mk _ t _ _ _ _ _ => t
 def Ctx.cats : Ctx → List Cat
-  | .mk _ _ c _ _ _ => c
+  | .mk _ _ c _ _ _ _ => c
 def Ctx.saved : Ctx → Option Nat
-  | .mk _ _ _ s _ _ => s
+  | .mk _ _ _ s _ _ _ => s
 def Ctx.prec : Ctx → Nat
-  | .mk _ _ _ _ p _ => p
+  | .mk _ _ _ _ p _ _ => p
 def Ctx.cols : Ctx → Array Nat
-  | .mk _ _ _ _ _ l => l
+  | .mk _ _ _ _ _ l _ => l
+def Ctx.tables : Ctx → StrMap CatTable
+  | .mk _ _ _ _ _ _ t => t
 def Ctx.withSaved (c : Ctx) (s : Option Nat) : Ctx := match c with
-  | .mk i t cs _ p l => .mk i t cs s p l
+  | .mk i t cs _ p l tb => .mk i t cs s p l tb
 def Ctx.withPrec (c : Ctx) (p : Nat) : Ctx := match c with
-  | .mk i t cs s _ l => .mk i t cs s p l
+  | .mk i t cs s _ l tb => .mk i t cs s p l tb
 
 inductive Res where
   | ok (items : List Syntax) (s : St)
@@ -192,6 +307,33 @@ def peek (c : Ctx) (i : Nat) : Peek := match Nat.lt i (Array.size (Ctx.input c))
     | .mk t start stop => match t with
       | .error m => .bad m
       | t => .tok t start stop
+
+def tokKeys : Peek → List String
+  | .eof => .nil
+  | .bad _ => .nil
+  | .tok (.atom v) _ _ => .cons v .nil
+  | .tok (.ident v) _ _ => .cons identKey (.cons v .nil)
+  | .tok (.num _) _ _ => .cons numKey .nil
+  | .tok (.str _) _ _ => .cons strKey .nil
+
+def selFromKeys (keys : List String) (table : StrMap (List Nat)) (fb : List Nat) : List Nat :=
+  match keys with
+  | .nil => fb
+  | .cons k rest => selFromKeys rest table (List.append fb (StrMap.findD table k .nil))
+
+def leadSel (ts : StrMap CatTable) (name : String) (p : Peek) : List Nat :=
+  match StrMap.findD ts name emptyCatTable with
+  | .mk lt lf _ _ => selFromKeys (tokKeys p) lt lf
+
+def trailSel (ts : StrMap CatTable) (name : String) (p : Peek) : List Nat :=
+  match StrMap.findD ts name emptyCatTable with
+  | .mk _ _ tt tf => selFromKeys (tokKeys p) tt tf
+
+def containsNat (n : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons m ms => match Nat.beq n m with
+    | .true => .true
+    | .false => containsNat n ms
 
 def tokSyntax : Tok → Syntax
   | .atom v => .atom v
@@ -412,18 +554,21 @@ def categoryParser (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
 def categoryLoop (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
   match findCat (Ctx.cats c) name with
   | .none => failAt (nextPos c s) ("declared syntax category " +++ name) s
-  | .some (.mk _ leading trailing) => match leadAlts leading c rbp 0 s .none with
+  | .some (.mk _ leading trailing) =>
+    let sel := leadSel (Ctx.tables c) name (peek c (nextPos c s));
+    match leadAlts leading sel c rbp 0 s .none with
     | .mk .none s1 => failAt (nextPos c s1) name s1
     | .mk (.some cand) s1 => match cand with
-      | .mk stx _ prec _ _ _ => trailingLoop c trailing rbp stx prec (commit cand s1)
+      | .mk stx _ prec _ _ _ => trailingLoop c name trailing rbp stx prec (commit cand s1)
 
 -- **Exercise 12.3.** The loops (`trailingLoop`, `manyLoop`, `sepLoop` in `Interp.lean`).
-def trailingLoop (c : Ctx) (trs : List Trailing) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) (s : St) : Res :=
+def trailingLoop (c : Ctx) (name : String) (trs : List Trailing) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) (s : St) : Res :=
   --<sol
-  match trailAlts trs c rbp lhs lhsPrec (St.pos s) 0 s .none with
+  let sel := trailSel (Ctx.tables c) name (peek c (nextPos c s));
+  match trailAlts trs sel c rbp lhs lhsPrec (St.pos s) 0 s .none with
   | .mk .none s1 => .ok (one lhs) s1
   | .mk (.some cand) s1 => match cand with
-    | .mk stx _ prec _ _ _ => trailingLoop c trs rbp stx prec (commit cand s1)
+    | .mk stx _ prec _ _ _ => trailingLoop c name trs rbp stx prec (commit cand s1)
   --|ex
   --| .ok (one lhs) s
   --sol>
@@ -457,35 +602,44 @@ def sepLoop (c : Ctx) (p : PD) (sp : String) (tr : Bool) (acc : List Syntax) (s 
   --sol>
 
 -- try the leading parsers that allow precedence `rbp`
-def leadAlts : List Leading → Ctx → Nat → Nat → St → Option Cand → Alts
-  | .nil, _, _, _, s, b => .mk b s
-  | .cons (.mk k prec prio p) rest, c, rbp, ix, s, b => match Nat.le rbp prec with
-    | .false => leadAlts rest c rbp (ix + 1) s b
-    | .true => match runDescr (.node k p) (Ctx.withPrec c rbp) s with
-      | .ok items s1 =>
-        let stop := St.pos s1;
-        let m := St.memo s1;
-        let st := St.setMemo s1 StrMap.empty;
-        leadAlts rest c rbp (ix + 1) (St.setMemo (St.merge s st) m)
-          (best b (Cand.mk (firstItem items) stop prec prio ix st))
-      | .err s1 => leadAlts rest c rbp (ix + 1) (St.merge s s1) b
-
--- try the trailing parsers that apply after `lhs`; ignore those consuming nothing
-def trailAlts : List Trailing → Ctx → Nat → Syntax → Nat → Nat → Nat → St → Option Cand → Alts
-  | .nil, _, _, _, _, _, _, s, b => .mk b s
-  | .cons (.mk k prec lp prio p) rest, c, rbp, lhs, lhsPrec, start, ix, s, b =>
-    match Bool.and (Nat.le rbp prec) (Nat.le lp lhsPrec) with
-    | .false => trailAlts rest c rbp lhs lhsPrec start (ix + 1) s b
-    | .true => match runDescr p c s with
-      | .ok items s1 => match Nat.lt start (St.pos s1) with
-        | .true =>
+def leadAlts (leading : List Leading) (sel : List Nat) (c : Ctx) (rbp : Nat) (ix : Nat)
+    (s : St) (b : Option Cand) : Alts :=
+  match leading with
+  | .nil => .mk b s
+  | .cons (.mk k prec prio p) rest =>
+    match containsNat ix sel with
+    | .false => leadAlts rest sel c rbp (ix + 1) s b
+    | .true => match Nat.le rbp prec with
+      | .false => leadAlts rest sel c rbp (ix + 1) s b
+      | .true => match runDescr (.node k p) (Ctx.withPrec c rbp) s with
+        | .ok items s1 =>
           let stop := St.pos s1;
           let m := St.memo s1;
           let st := St.setMemo s1 StrMap.empty;
-          trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.setMemo (St.merge s st) m)
-            (best b (Cand.mk (mkNode k (.cons lhs items)) stop prec prio ix st))
-        | .false => trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
-      | .err s1 => trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
+          leadAlts rest sel c rbp (ix + 1) (St.setMemo (St.merge s st) m)
+            (best b (Cand.mk (firstItem items) stop prec prio ix st))
+        | .err s1 => leadAlts rest sel c rbp (ix + 1) (St.merge s s1) b
+
+-- try the trailing parsers that apply after `lhs`; ignore those consuming nothing
+def trailAlts (trs : List Trailing) (sel : List Nat) (c : Ctx) (rbp : Nat) (lhs : Syntax)
+    (lhsPrec : Nat) (start : Nat) (ix : Nat) (s : St) (b : Option Cand) : Alts :=
+  match trs with
+  | .nil => .mk b s
+  | .cons (.mk k prec lp prio p) rest =>
+    match containsNat ix sel with
+    | .false => trailAlts rest sel c rbp lhs lhsPrec start (ix + 1) s b
+    | .true => match Bool.and (Nat.le rbp prec) (Nat.le lp lhsPrec) with
+      | .false => trailAlts rest sel c rbp lhs lhsPrec start (ix + 1) s b
+      | .true => match runDescr p c s with
+        | .ok items s1 => match Nat.lt start (St.pos s1) with
+          | .true =>
+            let stop := St.pos s1;
+            let m := St.memo s1;
+            let st := St.setMemo s1 StrMap.empty;
+            trailAlts rest sel c rbp lhs lhsPrec start (ix + 1) (St.setMemo (St.merge s st) m)
+              (best b (Cand.mk (mkNode k (.cons lhs items)) stop prec prio ix st))
+          | .false => trailAlts rest sel c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
+        | .err s1 => trailAlts rest sel c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
 
 end
 
@@ -536,7 +690,7 @@ def showRes : Res → String
 -- parse a whole input as category `cat`: the tree, or `error <offset>: expected …`
 def parse (cats : List Cat) (tokens : List String) (cat : String) (text : String) : String :=
   let input := String.codes text;
-  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
+  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input) (buildTables cats);
   showRes (atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty StrMap.empty StrMap.empty)))
 
 -- the syntax tree of a whole input, for later stages
@@ -545,7 +699,7 @@ inductive Parsed where
   | err (msg : String)
 def parseSyntax (cats : List Cat) (tokens : List String) (cat : String) (text : String) : Parsed :=
   let input := String.codes text;
-  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
+  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input) (buildTables cats);
   match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty StrMap.empty StrMap.empty)) with
   | .ok items _ => .ok (firstItem items)
   | .err s => match s with
@@ -562,7 +716,7 @@ inductive PCmd where
   | ok (stx : Syntax) (stop : Nat)
   | err (msg : String)
 def parseCommandAtLines (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : PCmd :=
-  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 cols;
+  let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 cols (buildTables cats);
   match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil StrMap.empty StrMap.empty StrMap.empty) with
   | .ok items s => .ok (firstItem items) (St.pos s)
   | .err s => match s with
@@ -747,7 +901,7 @@ end
 -- command was parsed with — commands may change it, so this can't be replayed later);
 -- `none` when the tree does not line up with the input
 def spansAt (input : Array Nat) (tokens : List String) (pos : Nat) (s : Syntax) : Option SpT :=
-  match annot (Ctx.mk input (tokenBuckets tokens) .nil .none 0 (columns input)) pos s with
+  match annot (Ctx.mk input (tokenBuckets tokens) .nil .none 0 (columns input) (buildTables .nil)) pos s with
   | .ok sp _ => .some sp
   | .bad => .none
 end
