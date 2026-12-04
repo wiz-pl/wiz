@@ -8626,15 +8626,6 @@ Web.InfoTree	InfoTree.treeChildrenAll	leaf-prefixed	lib/Web/InfoTree.wiz	293
 Web.InfoTree	InfoTree.treeSection	leaf-prefixed	lib/Web/InfoTree.wiz	303
 Web.InfoTree	InfoTree.treeView	leaf-prefixed	lib/Web/InfoTree.wiz	259
 Web.InfoTree	InfoTree.view	leaf-prefixed	lib/Web/InfoTree.wiz	220
-Web.InfoviewPage	InfoviewPage.Msg	leaf-prefixed	lib/Web/InfoviewPage.wiz	32
-Web.InfoviewPage	InfoviewPage.consume	leaf-prefixed	lib/Web/InfoviewPage.wiz	101
-Web.InfoviewPage	InfoviewPage.defaultText	leaf-prefixed	lib/Web/InfoviewPage.wiz	25
-Web.InfoviewPage	InfoviewPage.effect	leaf-prefixed	lib/Web/InfoviewPage.wiz	78
-Web.InfoviewPage	InfoviewPage.initial	leaf-prefixed	lib/Web/InfoviewPage.wiz	28
-Web.InfoviewPage	InfoviewPage.requests	leaf-prefixed	lib/Web/InfoviewPage.wiz	98
-Web.InfoviewPage	InfoviewPage.update	leaf-prefixed	lib/Web/InfoviewPage.wiz	40
-Web.InfoviewPage	InfoviewPage.view	leaf-prefixed	lib/Web/InfoviewPage.wiz	49
-Web.InfoviewPage	infoviewApp	bare	lib/Web/InfoviewPage.wiz	104
 Web.Landing	Landing.Msg	leaf-prefixed	lib/Web/Landing.wiz	29
 Web.Landing	Landing.State	leaf-prefixed	lib/Web/Landing.wiz	33
 Web.Landing	Landing.app	leaf-prefixed	lib/Web/Landing.wiz	96

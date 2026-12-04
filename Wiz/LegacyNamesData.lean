@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "72f4c1b38902079083a54d99de5c86591899b4fc84b012eefeeba4bb04d91c1a"
+def sourceDigest : String := "fe9a1da114b7b930826827e4e50d5949b69b05f9cd6dee0b737856061c6548e5"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8636,15 +8636,6 @@ def keys : Array String :=
     "Web.InfoTree	InfoTree.treeSection",
     "Web.InfoTree	InfoTree.treeView",
     "Web.InfoTree	InfoTree.view",
-    "Web.InfoviewPage	InfoviewPage.Msg",
-    "Web.InfoviewPage	InfoviewPage.consume",
-    "Web.InfoviewPage	InfoviewPage.defaultText",
-    "Web.InfoviewPage	InfoviewPage.effect",
-    "Web.InfoviewPage	InfoviewPage.initial",
-    "Web.InfoviewPage	InfoviewPage.requests",
-    "Web.InfoviewPage	InfoviewPage.update",
-    "Web.InfoviewPage	InfoviewPage.view",
-    "Web.InfoviewPage	infoviewApp",
     "Web.Landing	Landing.Msg",
     "Web.Landing	Landing.State",
     "Web.Landing	Landing.app",
@@ -8808,8 +8799,8 @@ def keys : Array String :=
     "Web.Playground	Page.initial",
     "Web.Playground	Page.key",
     "Web.Playground	Page.load",
-    "Web.Playground	Page.loadExample"] ++
-  #["Web.Playground	Page.main",
+    "Web.Playground	Page.loadExample",
+    "Web.Playground	Page.main",
     "Web.Playground	Page.noteWith",
     "Web.Playground	Page.outputHead",
     "Web.Playground	Page.requestJson",
@@ -8817,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	Page.requests",
     "Web.Playground	Page.reset",
     "Web.Playground	Page.selectionGo",
-    "Web.Playground	Page.selectionOf",
-    "Web.Playground	Page.setEditor",
+    "Web.Playground	Page.selectionOf"] ++
+  #["Web.Playground	Page.setEditor",
     "Web.Playground	Page.setEngine",
     "Web.Playground	Page.setOutput",
     "Web.Playground	Page.setPanel",
@@ -9208,8 +9199,8 @@ def keys : Array String :=
     "Word	UIntN.beqNative",
     "Word	UIntN.div",
     "Word	UIntN.divNative",
-    "Word	UIntN.ext"] ++
-  #["Word	UIntN.land",
+    "Word	UIntN.ext",
+    "Word	UIntN.land",
     "Word	UIntN.landNative",
     "Word	UIntN.le",
     "Word	UIntN.leNative",
@@ -9217,8 +9208,8 @@ def keys : Array String :=
     "Word	UIntN.lorNative",
     "Word	UIntN.lt",
     "Word	UIntN.ltNative",
-    "Word	UIntN.max",
-    "Word	UIntN.mkR",
+    "Word	UIntN.max"] ++
+  #["Word	UIntN.mkR",
     "Word	UIntN.mod",
     "Word	UIntN.modNative",
     "Word	UIntN.msb",
