@@ -137,7 +137,12 @@ namespace ParserDescr
 partial def firstTokens : ParserDescr → FirstTokens
   | atom t => .tokens [t]
   | nonReserved t => .tokens [t]
-  | ident => .tokens [identToken]
+  | ident =>
+    -- an antiquotation `$x` starts an identifier inside quotations too (the
+    -- `ident` parser consumes `$` and the following identifier), so the `$` atom
+    -- must be one of its first-token keys; without it the layout/`do` bind
+    -- patterns in `macro_rules` are skipped by the dispatch table
+    .tokens [identToken, "$"]
   | num => .tokens [numToken]
   | str => .tokens [strToken]
   | cat _ _ => .unknown
