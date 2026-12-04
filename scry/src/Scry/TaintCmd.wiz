@@ -410,7 +410,7 @@ structure Scry.DiffMode where
   label : String
   context : Nat
   all : Bool
-  selection : Scry.DiffSelection
+  selection : Scry.Diff.DiffSelection
   /-- The diff parsed to no files (the analysed file is unchanged). -/
   emptyDiff : Bool
   /-- How many files the diff mentioned (for the summary). -/
@@ -431,8 +431,8 @@ structure Scry.DiffTally where
   unlocated : Nat
 
 /-- An empty selection (the `--diff all` mode still carries one for uniform rendering). -/
-def Scry.emptyDiffSelection : Scry.DiffSelection :=
-  Scry.DiffSelection.mk "" .false .false .false .false .none 0 .nil 0 0
+def Scry.emptyDiffSelection : Scry.Diff.DiffSelection :=
+  Scry.Diff.DiffSelection.mk "" .false .false .false .false .none 0 .nil 0 0
 
 def Scry.loadDiffMode (o : Scry.TaintOpts) : EIO (Option Scry.DiffMode) :=
   let context := match o.diffContext with
@@ -450,18 +450,18 @@ def Scry.loadDiffMode (o : Scry.TaintOpts) : EIO (Option Scry.DiffMode) :=
           "--end-of-options", base, "--", o.file] "";
       match out.status.success with
       | .true =>
-        let fs := Scry.parseDiff out.stdout;
+        let fs := Scry.Diff.parseDiff out.stdout;
         EIO.pure (.some (Scry.DiffMode.mk ("--diff " ++ base) context .false
-          (Scry.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+          (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
       | .false => EIO.fail ("git diff " ++ base ++ " failed ("
           ++ out.status.toString ++ ")" ++ match String.trim out.stderr with
             | "" => ""
             | e => ": " ++ e)
   | .none, .some p => do
     text ← FS.readFile p;
-    let fs := Scry.parseDiff text;
+    let fs := Scry.Diff.parseDiff text;
     EIO.pure (.some (Scry.DiffMode.mk ("--changed-lines " ++ p) context .false
-      (Scry.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+      (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
   | .some _, .some _ => EIO.fail "--diff and --changed-lines are mutually exclusive"
 
 /-- The first path step whose origin is on a changed line. -/
@@ -469,7 +469,7 @@ def Scry.firstChangedPathLine (dm : Scry.DiffMode) (m : Scry.OriginMap) :
     List Scry.PathNode → Option Nat
   | .nil => .none
   | .cons p rest => match Scry.originAt m p.func p.point with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => .some o.line
       | .false => Scry.firstChangedPathLine dm m rest
     | .none => Scry.firstChangedPathLine dm m rest
@@ -495,7 +495,7 @@ def Scry.diffHitFinding (dm : Scry.DiffMode) (m : Scry.OriginMap)
   match Scry.diffFileVerdict dm with
   | .some h => h
   | .none => match Scry.originAt m f.func f.sink with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => Scry.DiffHit.mk .true "sink" o.line
       | .false => match Scry.firstChangedPathLine dm m f.path with
         | .some line => Scry.DiffHit.mk .true "path" line
@@ -508,7 +508,7 @@ def Scry.diffHitBoundary (dm : Scry.DiffMode) (b : Scry.BoundaryFinding) : Scry.
   match Scry.diffFileVerdict dm with
   | .some h => h
   | .none => match b.origin with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => Scry.DiffHit.mk .true "sink" o.line
       | .false => Scry.DiffHit.mk .false "unchanged" o.line
     | .none => Scry.DiffHit.mk .true "unlocated" 0

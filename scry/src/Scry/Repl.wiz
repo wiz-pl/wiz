@@ -771,13 +771,13 @@ def Scry.Repl.repro (id : String) : IO Nat := do
 
 -- ## Diff-aware findings
 
-def Scry.Repl.gitDiff (base source : String) : IO (List Scry.DiffFile) := do
+def Scry.Repl.gitDiff (base source : String) : IO (List Scry.Diff.DiffFile) := do
   out ← Scry.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" SpawnOptions.default;
   match out with
   | .none => do
     IO.println "diff: git not found";
     IO.pure .nil
-  | .some o => IO.pure (Scry.parseDiff o.stdout)
+  | .some o => IO.pure (Scry.Diff.parseDiff o.stdout)
 
 def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
   match Json.getPath r.finding ["location", "startLine"] with
@@ -785,7 +785,7 @@ def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
   | _ => .none
 
 def Scry.Repl.inRanges (line : Nat) (rs : List (Nat × Nat)) : Bool :=
-  Scry.diffLineInRanges line rs
+  Scry.Diff.diffLineInRanges line rs
 
 partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.WfRecord → List Scry.WfRecord
   | .nil => .nil
@@ -795,7 +795,7 @@ partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.WfRecord
       | .false => Scry.Repl.filterRanges rs rest
     | .none => List.cons r (Scry.Repl.filterRanges rs rest)
 
-partial def Scry.Repl.gatherDiffs (base : String) : List String → IO (List Scry.DiffFile)
+partial def Scry.Repl.gatherDiffs (base : String) : List String → IO (List Scry.Diff.DiffFile)
   | .nil => IO.pure .nil
   | .cons s rest => do
     fs ← Scry.Repl.gitDiff base s;
@@ -820,8 +820,8 @@ def Scry.Repl.diff (base : String) : IO Nat := do
     let sources := List.map (fun r => r.source) st.findings;
     files ← Scry.Repl.gatherDiffs base sources;
     let ranges := List.concat (List.map (fun r =>
-        (Scry.diffSelect r.source 0 files).ranges) st.findings);
-    let uniq := Scry.diffMergeRanges ranges;
+        (Scry.Diff.diffSelect r.source 0 files).ranges) st.findings);
+    let uniq := Scry.Diff.diffMergeRanges ranges;
     let shown := Scry.Repl.filterRanges uniq st.findings;
     let suppressed := Nat.sub (List.length st.findings) (List.length shown);
     Scry.Repl.write Scry.Repl.diffPath (String.append (Json.render (Json.mkObj

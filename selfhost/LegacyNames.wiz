@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "43d21c9815dd9b35aebb04e69012445d717f87b34aa235b1ebe6abf881e25fe3"
+def legacySourceDigest : String := "e044fa5b759421f9b6dd96b4ea24602e68f927a7b0a47b89ac266d58a74b2094"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -3129,35 +3129,6 @@ def legacyNameKeys : List String := [
   "Scry.Datalog#Scry.natSubset",
   "Scry.Datalog#Scry.termsVars",
   "Scry.Datalog#Scry.zeros",
-  "Scry.Diff#Scry.DiffBody",
-  "Scry.Diff#Scry.DiffFile",
-  "Scry.Diff#Scry.DiffHunk",
-  "Scry.Diff#Scry.DiffSelection",
-  "Scry.Diff#Scry.diffClose",
-  "Scry.Diff#Scry.diffConcat",
-  "Scry.Diff#Scry.diffCount",
-  "Scry.Diff#Scry.diffFileMatches",
-  "Scry.Diff#Scry.diffFileRanges",
-  "Scry.Diff#Scry.diffGapRange",
-  "Scry.Diff#Scry.diffGo",
-  "Scry.Diff#Scry.diffHeaderPath",
-  "Scry.Diff#Scry.diffIns",
-  "Scry.Diff#Scry.diffLastTwo",
-  "Scry.Diff#Scry.diffLineInRanges",
-  "Scry.Diff#Scry.diffMergeGo",
-  "Scry.Diff#Scry.diffMergeRanges",
-  "Scry.Diff#Scry.diffNormPath",
-  "Scry.Diff#Scry.diffParseHunkHeader",
-  "Scry.Diff#Scry.diffParseRange",
-  "Scry.Diff#Scry.diffPathEither",
-  "Scry.Diff#Scry.diffPathSuffix",
-  "Scry.Diff#Scry.diffPointRange",
-  "Scry.Diff#Scry.diffRenderRanges",
-  "Scry.Diff#Scry.diffSelect",
-  "Scry.Diff#Scry.diffStripSide",
-  "Scry.Diff#Scry.diffTakeHunk",
-  "Scry.Diff#Scry.diffTrimCr",
-  "Scry.Diff#Scry.parseDiff",
   "Scry.Dynamic#Scry.DynBenchRun",
   "Scry.Dynamic#Scry.DynCaseResult",
   "Scry.Dynamic#Scry.DynCoverage",
