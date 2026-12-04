@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "f30c912906d9e1b072294d841b263e43d9da3de9c9a316e9570f49eba678b928"
+def legacySourceDigest : String := "0358f0bb07a2ae02c488791680d4380ef6be3a64e321e88ae6be863b14e38516"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1517,29 +1517,6 @@ def legacyNameKeys : List String := [
   "Hdl.Wishbone#Wishbone.toBusReq",
   "Hdl.Wishbone#Wishbone.wbToBusC",
   "Hdl.Wishbone#Wishbone.wbToBusComb",
-  "Hdl.Xdc#XBoard",
-  "Hdl.Xdc#XPin",
-  "Hdl.Xdc#XPin.find",
-  "Hdl.Xdc#XPin.port",
-  "Hdl.Xdc#XPin.rename",
-  "Hdl.Xdc#XPin.take",
-  "Hdl.Xdc#XPin.width",
-  "Hdl.Xdc#Xdc.busLines",
-  "Hdl.Xdc#Xdc.check",
-  "Hdl.Xdc#Xdc.clockLine",
-  "Hdl.Xdc#Xdc.clockLines",
-  "Hdl.Xdc#Xdc.clockLinesTail",
-  "Hdl.Xdc#Xdc.clockPin",
-  "Hdl.Xdc#Xdc.clockPins",
-  "Hdl.Xdc#Xdc.clockPinsTail",
-  "Hdl.Xdc#Xdc.emit",
-  "Hdl.Xdc#Xdc.line",
-  "Hdl.Xdc#Xdc.ns",
-  "Hdl.Xdc#Xdc.pad3",
-  "Hdl.Xdc#Xdc.port",
-  "Hdl.Xdc#Xdc.portProblem",
-  "Hdl.Xdc#Xdc.portProblems",
-  "Hdl.Xdc#Xdc.ports",
   "HeapBorrow#Prog.borrowMut",
   "HeapBorrow#Prog.borrowMut2",
   "HeapBorrow#Prog.borrowMut2_spec",

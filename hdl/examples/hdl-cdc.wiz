@@ -137,11 +137,11 @@ def pinClocking : Hdl.Prim.Clocking :=
 #eval Hdl.Prim.Verilog.emitTop (Hdl.Core.Multi.netlist design) pinClocking
 -- constraints: a create_clock for each domain, with the period from `Hdl.Core.ClockDomain`; a
 -- second clock from a pin gets its package pin too
-def board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33"
-  (.cons (XPin.one "clk" "E3") (.cons (XPin.one "clk2" "F3")
-    (.cons (XPin.one "go" "D9") (.cons (XPin.one "q" "D10") .nil))))
-#eval Xdc.emit (Hdl.Core.Multi.netlist design) board
-#eval Xdc.check (Hdl.Core.Multi.netlist design) board
+def board : Hdl.Xdc.XBoard := Hdl.Xdc.XBoard.mk "E3" 10000 "LVCMOS33"
+  (.cons (Hdl.Xdc.XPin.one "clk" "E3") (.cons (Hdl.Xdc.XPin.one "clk2" "F3")
+    (.cons (Hdl.Xdc.XPin.one "go" "D9") (.cons (Hdl.Xdc.XPin.one "q" "D10") .nil))))
+#eval Hdl.Xdc.emit (Hdl.Core.Multi.netlist design) board
+#eval Hdl.Xdc.check (Hdl.Core.Multi.netlist design) board
 -- PCF: a set_frequency for each clock domain with a known period
 #eval Hdl.Core.Pcf.emit (Hdl.Core.Multi.netlist design) 21 (.cons (Hdl.Core.Pin.one "go" 1) (.cons (Hdl.Core.Pin.one "q" 2) .nil))
 -- a BUFG's output has its domain (`Hdl.Prim.Core.Prim.withOutDom`): a synchroniser clocked by it is in

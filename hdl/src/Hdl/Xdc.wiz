@@ -6,9 +6,9 @@ Hdl.Core.Pin constraints for Xilinx 7-series FPGAs (the XDC of Vivado, read also
 nextpnr-xilinx): a package pin and an I/O standard for every port, by the port's name
 in the netlist, and the clock's period.
 
-A board is its clock and a table of resources (`XPin`: a port name and its package
+A board is its clock and a table of resources (`Hdl.Xdc.XPin`: a port name and its package
 pins, bit 0 first). A design's ports are looked up in the table by name, so the table
-can list the whole board and a design uses part of it (`Xdc.check` reports ports
+can list the whole board and a design uses part of it (`Hdl.Xdc.check` reports ports
 without a resource and widths that differ; unused resources are fine).
 
 Port names as `Hdl.Core.Verilog.emit` declares them: a one-bit port is `[0:0]` there, and
@@ -16,52 +16,52 @@ nextpnr names its pin by the bare port name (`uart_tx`), wider ones by bit
 (`led[0]`), as `Hdl.Core.Pcf.emit` does for nextpnr-ice40.
 -/
 
-inductive XPin where
+inductive Hdl.Xdc.XPin where
   | one (port : String) (pin : String)
   | bus (port : String) (pins : List String)
 
-def XPin.port : XPin → String
+def Hdl.Xdc.XPin.port : Hdl.Xdc.XPin → String
   | .one p _ => p
   | .bus p _ => p
-def XPin.width : XPin → Nat
+def Hdl.Xdc.XPin.width : Hdl.Xdc.XPin → Nat
   | .one _ _ => 1
   | .bus _ ps => List.length ps
-def XPin.find (name : String) : List XPin → Option XPin
+def Hdl.Xdc.XPin.find (name : String) : List Hdl.Xdc.XPin → Option Hdl.Xdc.XPin
   | .nil => .none
-  | .cons p ps => match Hdl.Core.strEq (XPin.port p) name with
+  | .cons p ps => match Hdl.Core.strEq (Hdl.Xdc.XPin.port p) name with
     | .true => .some p
-    | .false => XPin.find name ps
+    | .false => Hdl.Xdc.XPin.find name ps
 
 -- A board: the clock's package pin and period (in picoseconds), the I/O standard of its
 -- pins, and its resources.
-structure XBoard where
+structure Hdl.Xdc.XBoard where
   clk : String
   periodPs : Nat
   iostd : String
-  pins : List XPin
+  pins : List Hdl.Xdc.XPin
 
-def Xdc.pad3 (k : Nat) : String := match Nat.lt k 10, Nat.lt k 100 with
+def Hdl.Xdc.pad3 (k : Nat) : String := match Nat.lt k 10, Nat.lt k 100 with
   | .true, _ => "00" <+> Hdl.Core.show k
   | _, .true => "0" <+> Hdl.Core.show k
   | _, _ => Hdl.Core.show k
 -- picoseconds as nanoseconds with three decimals: 10000 ↦ "10.000"
-def Xdc.ns (ps : Nat) : String := Hdl.Core.show (Nat.div ps 1000) <+> "." <+> Xdc.pad3 (Nat.mod ps 1000)
+def Hdl.Xdc.ns (ps : Nat) : String := Hdl.Core.show (Nat.div ps 1000) <+> "." <+> Hdl.Xdc.pad3 (Nat.mod ps 1000)
 
 -- `{led[0]}` without spaces: nextpnr-xilinx's parser takes `{ led[0] }` (Digilent's
 -- spelling) apart at the spaces and fails on the lone brace.
-def Xdc.line (iostd pin port : String) : String :=
+def Hdl.Xdc.line (iostd pin port : String) : String :=
   "set_property -dict { PACKAGE_PIN " <+> pin <+> " IOSTANDARD " <+> iostd <+> " } [get_ports {" <+> port <+> "}]\n"
-def Xdc.busLines (iostd id : String) : Nat → List String → String
+def Hdl.Xdc.busLines (iostd id : String) : Nat → List String → String
   | _, .nil => ""
-  | k, .cons pin pins => Xdc.line iostd pin (id <+> "[" <+> Hdl.Core.show k <+> "]") <+> Xdc.busLines iostd id (Nat.succ k) pins
-def Xdc.port (b : XBoard) (id : String) (p : Hdl.Core.NetPort) : String := match XPin.find p.name b.pins with
+  | k, .cons pin pins => Hdl.Xdc.line iostd pin (id <+> "[" <+> Hdl.Core.show k <+> "]") <+> Hdl.Xdc.busLines iostd id (Nat.succ k) pins
+def Hdl.Xdc.port (b : Hdl.Xdc.XBoard) (id : String) (p : Hdl.Core.NetPort) : String := match Hdl.Xdc.XPin.find p.name b.pins with
   | .none => ""
-  | .some (.one _ pin) => Xdc.line b.iostd pin id
-  | .some (.bus _ ps) => Xdc.busLines b.iostd id 0 ps
-def Xdc.ports (b : XBoard) : List String → List Hdl.Core.NetPort → String
+  | .some (.one _ pin) => Hdl.Xdc.line b.iostd pin id
+  | .some (.bus _ ps) => Hdl.Xdc.busLines b.iostd id 0 ps
+def Hdl.Xdc.ports (b : Hdl.Xdc.XBoard) : List String → List Hdl.Core.NetPort → String
   | .cons id ids, .cons p ps => (match Hdl.Core.nonZero p with
-    | .true => Xdc.port b id p
-    | .false => "") <+> Xdc.ports b ids ps
+    | .true => Hdl.Xdc.port b id p
+    | .false => "") <+> Hdl.Xdc.ports b ids ps
   | _, _ => ""
 
 -- The constraints of a netlist on a board: the clock (pin and period), then the ports
@@ -69,58 +69,58 @@ def Xdc.ports (b : XBoard) : List String → List Hdl.Core.NetPort → String
 -- `create_clock`; a second clock also gets its package pin when the board's table has
 -- one (a generated clock has none). A domain's period is its `periodPs` (`0`: unknown;
 -- the first domain falls back to the board's period).
-def Xdc.clockLine (name : String) (ps : Nat) : String :=
-  "create_clock -period " <+> Xdc.ns ps <+> " [get_ports {" <+> name <+> "}]\n"
-def Xdc.clockLinesTail : List Hdl.Core.ClockDomain → String
+def Hdl.Xdc.clockLine (name : String) (ps : Nat) : String :=
+  "create_clock -period " <+> Hdl.Xdc.ns ps <+> " [get_ports {" <+> name <+> "}]\n"
+def Hdl.Xdc.clockLinesTail : List Hdl.Core.ClockDomain → String
   | .nil => ""
   | .cons d ds => (match d.periodPs with
     | 0 => ""
-    | ps => Xdc.clockLine d.name ps) <+> Xdc.clockLinesTail ds
-def Xdc.clockLines (n : Hdl.Core.Netlist) (b : XBoard) : String :=
+    | ps => Hdl.Xdc.clockLine d.name ps) <+> Hdl.Xdc.clockLinesTail ds
+def Hdl.Xdc.clockLines (n : Hdl.Core.Netlist) (b : Hdl.Xdc.XBoard) : String :=
   match n.clocks with
   | .nil => ""
-  | .cons d ds => Xdc.clockLine d.name (match d.periodPs with
+  | .cons d ds => Hdl.Xdc.clockLine d.name (match d.periodPs with
       | 0 => b.periodPs
-      | ps => ps) <+> Xdc.clockLinesTail ds
-def Xdc.clockPin (b : XBoard) (d : Hdl.Core.ClockDomain) : String := match XPin.find d.name b.pins with
+      | ps => ps) <+> Hdl.Xdc.clockLinesTail ds
+def Hdl.Xdc.clockPin (b : Hdl.Xdc.XBoard) (d : Hdl.Core.ClockDomain) : String := match Hdl.Xdc.XPin.find d.name b.pins with
   | .none => ""
-  | .some (.one _ pin) => Xdc.line b.iostd pin d.name
-  | .some (.bus _ ps) => Xdc.busLines b.iostd d.name 0 ps
-def Xdc.clockPinsTail (b : XBoard) : List Hdl.Core.ClockDomain → String
+  | .some (.one _ pin) => Hdl.Xdc.line b.iostd pin d.name
+  | .some (.bus _ ps) => Hdl.Xdc.busLines b.iostd d.name 0 ps
+def Hdl.Xdc.clockPinsTail (b : Hdl.Xdc.XBoard) : List Hdl.Core.ClockDomain → String
   | .nil => ""
-  | .cons d ds => Xdc.clockPin b d <+> Xdc.clockPinsTail b ds
-def Xdc.clockPins (n : Hdl.Core.Netlist) (b : XBoard) : String :=
+  | .cons d ds => Hdl.Xdc.clockPin b d <+> Hdl.Xdc.clockPinsTail b ds
+def Hdl.Xdc.clockPins (n : Hdl.Core.Netlist) (b : Hdl.Xdc.XBoard) : String :=
   match n.clocks with
   | .nil => ""
-  | .cons _ ds => Xdc.clockPinsTail b ds
-def Xdc.emit (n : Hdl.Core.Netlist) (b : XBoard) : String :=
+  | .cons _ ds => Hdl.Xdc.clockPinsTail b ds
+def Hdl.Xdc.emit (n : Hdl.Core.Netlist) (b : Hdl.Xdc.XBoard) : String :=
   let ω vn := Hdl.Core.Verilog.portIdents n;
-  Xdc.line b.iostd b.clk "clk"
-  <+> Xdc.clockLines n b
-  <+> Xdc.clockPins n b
-  <+> Xdc.ports b vn.ins n.inputs <+> Xdc.ports b vn.outs n.outputs
+  Hdl.Xdc.line b.iostd b.clk "clk"
+  <+> Hdl.Xdc.clockLines n b
+  <+> Hdl.Xdc.clockPins n b
+  <+> Hdl.Xdc.ports b vn.ins n.inputs <+> Hdl.Xdc.ports b vn.outs n.outputs
 
 -- What does not fit: ports without a resource, ports whose width is not the resource's.
-def Xdc.portProblem (pins : List XPin) (p : Hdl.Core.NetPort) : List String := match Hdl.Core.nonZero p with
+def Hdl.Xdc.portProblem (pins : List Hdl.Xdc.XPin) (p : Hdl.Core.NetPort) : List String := match Hdl.Core.nonZero p with
   | .false => .nil
-  | .true => match XPin.find p.name pins with
+  | .true => match Hdl.Xdc.XPin.find p.name pins with
     | .none => .cons ("no pin for port " <+> p.name) .nil
-    | .some x => match Nat.beq p.width (XPin.width x) with
+    | .some x => match Nat.beq p.width (Hdl.Xdc.XPin.width x) with
       | .true => .nil
       | .false => .cons ("port " <+> p.name <+> " has " <+> Hdl.Core.show p.width <+> " bits, the board's "
-          <+> p.name <+> " " <+> Hdl.Core.show (XPin.width x)) .nil
-def Xdc.portProblems (pins : List XPin) : List Hdl.Core.NetPort → List String
+          <+> p.name <+> " " <+> Hdl.Core.show (Hdl.Xdc.XPin.width x)) .nil
+def Hdl.Xdc.portProblems (pins : List Hdl.Xdc.XPin) : List Hdl.Core.NetPort → List String
   | .nil => .nil
-  | .cons p ps => List.append (Xdc.portProblem pins p) (Xdc.portProblems pins ps)
-def Xdc.check (n : Hdl.Core.Netlist) (b : XBoard) : List String :=
-  List.append (Xdc.portProblems b.pins (List.append n.inputs n.outputs)) (Hdl.Core.Netlist.clockProblems n b.periodPs)
+  | .cons p ps => List.append (Hdl.Xdc.portProblem pins p) (Hdl.Xdc.portProblems pins ps)
+def Hdl.Xdc.check (n : Hdl.Core.Netlist) (b : Hdl.Xdc.XBoard) : List String :=
+  List.append (Hdl.Xdc.portProblems b.pins (List.append n.inputs n.outputs)) (Hdl.Core.Netlist.clockProblems n b.periodPs)
 
--- Resources under other names, or part of a bus: `XPin.rename "leds" p`, and
--- `XPin.take k p` for its first `k` bits (a one-bit result is a `one`).
-def XPin.rename (name : String) : XPin → XPin
+-- Resources under other names, or part of a bus: `Hdl.Xdc.XPin.rename "leds" p`, and
+-- `Hdl.Xdc.XPin.take k p` for its first `k` bits (a one-bit result is a `one`).
+def Hdl.Xdc.XPin.rename (name : String) : Hdl.Xdc.XPin → Hdl.Xdc.XPin
   | .one _ pin => .one name pin
   | .bus _ ps => .bus name ps
-def XPin.take (k : Nat) : XPin → XPin
+def Hdl.Xdc.XPin.take (k : Nat) : Hdl.Xdc.XPin → Hdl.Xdc.XPin
   | .one p pin => .one p pin
   | .bus p ps => match List.take k ps with
     | .cons pin .nil => .one p pin

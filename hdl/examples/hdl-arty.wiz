@@ -26,7 +26,7 @@ def leds : Hdl.Core.Circuit In.code Out.code := Hdl.Core.Circuit.bundled St.bund
   (fun s x => Hdl.Core.Hw.pair (St.pack (St.mk (Hdl.Core.Hw.add s.cnt x.btn))) (Out.pack (Out.mk s.cnt x.uart_rx)))
 def ledsNet : Hdl.Core.Netlist := Hdl.Core.Circuit.netlist "leds" leds
 -- a board of two LEDs and nothing else: what does not fit
-def small : XBoard := XBoard.mk "E3" 10000 "LVCMOS33" (.cons (XPin.take 2 (XPin.rename "led" (XPin.bus "ld" (.cons "H5" (.cons "J5" (.cons "T9" .nil)))))) .nil)
+def small : Hdl.Xdc.XBoard := Hdl.Xdc.XBoard.mk "E3" 10000 "LVCMOS33" (.cons (Hdl.Xdc.XPin.take 2 (Hdl.Xdc.XPin.rename "led" (Hdl.Xdc.XPin.bus "ld" (.cons "H5" (.cons "J5" (.cons "T9" .nil)))))) .nil)
 
 -- RAMs: one write port, one read port whose data is registered
 structure Port (a : Nat) (r : Hdl.Core.HwTy → Type) where
@@ -53,9 +53,9 @@ def romC : Hdl.Core.Circuit (Hdl.Core.HwTy.bits 10) (Hdl.Core.HwTy.bits 8) := Hd
 def mulC : Hdl.Core.Circuit (Hdl.Core.HwTy.prod B16 B16) B16 := Hdl.Core.Circuit.mk B16 (BitVec.ofNat 16 0)
   (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.mul (Hdl.Core.Hw.fst x) (Hdl.Core.Hw.snd x)) s)
 
-#eval Xdc.emit ledsNet Arty.board
-#eval Xdc.check ledsNet Arty.board
-#eval Xdc.check ledsNet small
+#eval Hdl.Xdc.emit ledsNet Arty.board
+#eval Hdl.Xdc.check ledsNet Arty.board
+#eval Hdl.Xdc.check ledsNet small
 #eval Hdl.Core.map (fun (d : Arty.Device) => (Arty.Device.part d, Arty.Device.xrayPart d)) Arty.devices
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram18" (ram 10))
 #eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "ram36" (ram 11))

@@ -26,23 +26,23 @@ as the FPGA sees it.
 `uart_rxd_out` D10.) The RGB LEDs are bright: drive them at a low duty cycle.
 -/
 
-def Arty.pins : List XPin :=
-  .cons (XPin.bus "led" (.cons "H5" (.cons "J5" (.cons "T9" (.cons "T10" .nil)))))
-  (.cons (XPin.bus "rgb" (.cons "G6" (.cons "F6" (.cons "E1" (.cons "G3" (.cons "J4" (.cons "G4"
+def Arty.pins : List Hdl.Xdc.XPin :=
+  .cons (Hdl.Xdc.XPin.bus "led" (.cons "H5" (.cons "J5" (.cons "T9" (.cons "T10" .nil)))))
+  (.cons (Hdl.Xdc.XPin.bus "rgb" (.cons "G6" (.cons "F6" (.cons "E1" (.cons "G3" (.cons "J4" (.cons "G4"
     (.cons "J3" (.cons "J2" (.cons "H4" (.cons "K1" (.cons "H6" (.cons "K2" .nil)))))))))))))
-  (.cons (XPin.bus "btn" (.cons "D9" (.cons "C9" (.cons "B9" (.cons "B8" .nil)))))
-  (.cons (XPin.bus "sw" (.cons "A8" (.cons "C11" (.cons "C10" (.cons "A10" .nil)))))
-  (.cons (XPin.one "uart_rx" "A9")
-  (.cons (XPin.one "uart_tx" "D10")
-  (.cons (XPin.one "ck_rst" "C2")
-  (.cons (XPin.bus "ja" (.cons "G13" (.cons "B11" (.cons "A11" (.cons "D12" (.cons "D13" (.cons "B18" (.cons "A18" (.cons "K16" .nil)))))))))
-  (.cons (XPin.bus "jb" (.cons "E15" (.cons "E16" (.cons "D15" (.cons "C15" (.cons "J17" (.cons "J18" (.cons "K15" (.cons "J15" .nil)))))))))
-  (.cons (XPin.bus "jc" (.cons "U12" (.cons "V12" (.cons "V10" (.cons "V11" (.cons "U14" (.cons "V14" (.cons "T13" (.cons "U13" .nil)))))))))
-  (.cons (XPin.bus "jd" (.cons "D4" (.cons "D3" (.cons "F4" (.cons "F3" (.cons "E2" (.cons "D2" (.cons "H2" (.cons "G2" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "btn" (.cons "D9" (.cons "C9" (.cons "B9" (.cons "B8" .nil)))))
+  (.cons (Hdl.Xdc.XPin.bus "sw" (.cons "A8" (.cons "C11" (.cons "C10" (.cons "A10" .nil)))))
+  (.cons (Hdl.Xdc.XPin.one "uart_rx" "A9")
+  (.cons (Hdl.Xdc.XPin.one "uart_tx" "D10")
+  (.cons (Hdl.Xdc.XPin.one "ck_rst" "C2")
+  (.cons (Hdl.Xdc.XPin.bus "ja" (.cons "G13" (.cons "B11" (.cons "A11" (.cons "D12" (.cons "D13" (.cons "B18" (.cons "A18" (.cons "K16" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jb" (.cons "E15" (.cons "E16" (.cons "D15" (.cons "C15" (.cons "J17" (.cons "J18" (.cons "K15" (.cons "J15" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jc" (.cons "U12" (.cons "V12" (.cons "V10" (.cons "V11" (.cons "U14" (.cons "V14" (.cons "T13" (.cons "U13" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jd" (.cons "D4" (.cons "D3" (.cons "F4" (.cons "F3" (.cons "E2" (.cons "D2" (.cons "H2" (.cons "G2" .nil)))))))))
   .nil))))))))))
 
 -- the board with its 100 MHz clock (10 ns)
-def Arty.board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33" Arty.pins
+def Arty.board : Hdl.Xdc.XBoard := Hdl.Xdc.XBoard.mk "E3" 10000 "LVCMOS33" Arty.pins
 -- the clock in Hz (for baud dividers and the like)
 def Arty.clockHz : Nat := 100000000
 
