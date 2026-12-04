@@ -6,7 +6,7 @@
 -- each one on generated inputs, and at the same time compare the value simulation,
 -- `Hdl.Core.Netlist.simulate` (hash-consed and naive) and `Hdl.Core.Circuit.simFast`: a law that passes is
 -- therefore *tested*, not proved, on those inputs. The kernel-checked lemmas
--- (`Bus.Law.memWrite_read_same`, the `ReqW` round trip) are checked when `Hdl.BusLaw` is
+-- (`Hdl.BusLaw.Bus.Law.memWrite_read_same`, the `ReqW` round trip) are checked when `Hdl.BusLaw` is
 -- elaborated; the RAM section checks the two-cycle version. Run by the `bus-law` group.
 import Hdl.Core
 import Hdl.Sim
@@ -84,7 +84,7 @@ def routeInE (valid we addr wdata sr sv se sd : Nat) : Hdl.Core.HwTy.El (Bus.Rou
       (Bus.Resp.unpack 8 (respE 8 sr sv se sd)))
 
 def arbAddr (p : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) : Nat :=
-  BitVec.toNat (Bus.Law.arbOut p).req.addr
+  BitVec.toNat (Hdl.BusLaw.Bus.Law.arbOut p).req.addr
 
 ------------------------------------------------------------------------------------
 -- 1. Decode/route: exhaustively over every control bit, every 4-bit address, a few
@@ -109,7 +109,7 @@ def routeOuts : List (Hdl.Core.HwTy.El (Bus.RouteOut.code 4 8)) := Hdl.Core.Circ
 
 def routeOkAll : Bool :=
   allTrue (zipWith (fun (x : Hdl.Core.HwTy.El (Bus.RouteIn.code 4 8))
-    (o : Hdl.Core.HwTy.El (Bus.RouteOut.code 4 8)) => Bus.Law.RouteCorrect 4 8 x o) routeIns routeOuts)
+    (o : Hdl.Core.HwTy.El (Bus.RouteOut.code 4 8)) => Hdl.BusLaw.Bus.Law.RouteCorrect 4 8 x o) routeIns routeOuts)
 
 ------------------------------------------------------------------------------------
 -- 2. The arbiter: mutual exclusion, forwarded-request stability under a compliant
@@ -149,10 +149,10 @@ def genArbAux : Nat → Bus.Arb Hdl.Core.HwTy.El → Nat → Nat → Nat → Nat
     let s' := Bus.Arb.unpack (Hdl.Core.Hw.fst r);
     let o := Bus.ArbOut.unpack 8 8 (Hdl.Core.Hw.snd r);
     let y := Hdl.Core.Bundle.toEl (Bus.ArbOut.bundle 8 8) o;
-    let aa' := if Bus.Law.ackS o.ra then Nat.mod (Nat.succ aa) 256 else aa;
-    let ad' := if Bus.Law.ackS o.ra then Nat.mod (Nat.succ ad) 256 else ad;
-    let ba' := if Bus.Law.ackS o.rb then Nat.mod (Nat.succ ba) 256 else ba;
-    let bd' := if Bus.Law.ackS o.rb then Nat.mod (Nat.succ bd) 256 else bd;
+    let aa' := if Hdl.BusLaw.Bus.Law.ackS o.ra then Nat.mod (Nat.succ aa) 256 else aa;
+    let ad' := if Hdl.BusLaw.Bus.Law.ackS o.ra then Nat.mod (Nat.succ ad) 256 else ad;
+    let ba' := if Hdl.BusLaw.Bus.Law.ackS o.rb then Nat.mod (Nat.succ ba) 256 else ba;
+    let bd' := if Hdl.BusLaw.Bus.Law.ackS o.rb then Nat.mod (Nat.succ bd) 256 else bd;
     let ph' := Nat.mod (Nat.succ ph) 4;
     let seed' := Nat.mod (Nat.add (Nat.mul seed 13) 7) 251;
     .cons (x, y) (genArbAux f s' aa' ad' ba' bd' ph' seed')
@@ -173,44 +173,44 @@ def genArbMatches : Bool :=
 -- the traces the Bus.Law checks run on: the forwarded request, the sink's responses,
 -- each master's response, and each master's request (both masters always offer)
 def genArbQ : List (Hdl.Core.HwTy.El (Bus.Req.code 8 8)) :=
-  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Req.pack 8 8 (Bus.Law.arbOut y).req) genArbRun
+  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Req.pack 8 8 (Hdl.BusLaw.Bus.Law.arbOut y).req) genArbRun
 def genArbSlave : List (Hdl.Core.HwTy.El (Bus.Resp.code 8)) :=
-  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Resp.pack 8 (Bus.Law.arbIn x).slave) genArbIns
+  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Resp.pack 8 (Hdl.BusLaw.Bus.Law.arbIn x).slave) genArbIns
 def genArbRa : List (Hdl.Core.HwTy.El (Bus.Resp.code 8)) :=
-  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Resp.pack 8 (Bus.Law.arbOut y).ra) genArbRun
+  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Resp.pack 8 (Hdl.BusLaw.Bus.Law.arbOut y).ra) genArbRun
 def genArbRb : List (Hdl.Core.HwTy.El (Bus.Resp.code 8)) :=
-  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Resp.pack 8 (Bus.Law.arbOut y).rb) genArbRun
+  Hdl.Core.map (fun (y : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) => Bus.Resp.pack 8 (Hdl.BusLaw.Bus.Law.arbOut y).rb) genArbRun
 def genArbQa : List (Hdl.Core.HwTy.El (Bus.Req.code 8 8)) :=
-  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Req.pack 8 8 (Bus.Law.arbIn x).a) genArbIns
+  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Req.pack 8 8 (Hdl.BusLaw.Bus.Law.arbIn x).a) genArbIns
 def genArbQb : List (Hdl.Core.HwTy.El (Bus.Req.code 8 8)) :=
-  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Req.pack 8 8 (Bus.Law.arbIn x).b) genArbIns
+  Hdl.Core.map (fun (x : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) => Bus.Req.pack 8 8 (Hdl.BusLaw.Bus.Law.arbIn x).b) genArbIns
 
 def arbMutexAll : Bool :=
-  Bus.Law.AtMostOneAck genArbRa genArbRb
+  Hdl.BusLaw.Bus.Law.AtMostOneAck genArbRa genArbRb
 
 -- one step of "a response to a master means that master offered": same-cycle
 def answeredStep {ω aw dw : Nat} (q : Bus.Req aw dw Hdl.Core.HwTy.El) (r : Bus.Resp dw Hdl.Core.HwTy.El) : Bool :=
-  Bool.or (Bool.not (Bus.Law.ackS r)) (Bus.Law.validS q)
+  Bool.or (Bool.not (Hdl.BusLaw.Bus.Law.ackS r)) (Hdl.BusLaw.Bus.Law.validS q)
 
 def arbAnswerAll : Bool :=
   allTrue (Hdl.Core.map (fun (p : Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8) × Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8)) =>
-    let i := Bus.Law.arbIn p.1;
-    let o := Bus.Law.arbOut p.2;
+    let i := Hdl.BusLaw.Bus.Law.arbIn p.1;
+    let o := Hdl.BusLaw.Bus.Law.arbOut p.2;
     Bool.and (answeredStep i.a o.ra) (answeredStep i.b o.rb)) genArbPairs)
 
 -- the four stability laws, single ownership, and AnsweredAfter 0 on the forwarded
 -- request / sink response; NoStarvation is the liveness law for each master
 def arbStableAll : Bool :=
-  Bool.and (Bus.Law.Stable genArbQ genArbSlave)
-    (Bool.and (Bus.Law.ValidStable genArbQ genArbSlave)
-      (Bool.and (Bus.Law.PayloadStable genArbQ genArbSlave)
-        (Bool.and (Bus.Law.AddressStable genArbQ genArbSlave)
-          (Bool.and (Bus.Law.SingleOwner genArbQ genArbRa genArbRb genArbSlave)
-            (Bus.Law.AnsweredAfter 0 genArbQ genArbSlave)))))
+  Bool.and (Hdl.BusLaw.Bus.Law.Stable genArbQ genArbSlave)
+    (Bool.and (Hdl.BusLaw.Bus.Law.ValidStable genArbQ genArbSlave)
+      (Bool.and (Hdl.BusLaw.Bus.Law.PayloadStable genArbQ genArbSlave)
+        (Bool.and (Hdl.BusLaw.Bus.Law.AddressStable genArbQ genArbSlave)
+          (Bool.and (Hdl.BusLaw.Bus.Law.SingleOwner genArbQ genArbRa genArbRb genArbSlave)
+            (Hdl.BusLaw.Bus.Law.AnsweredAfter 0 genArbQ genArbSlave)))))
 
 def arbProgressAll : Bool :=
-  Bool.and (Bus.Law.NoStarvation 16 genArbQa genArbRa)
-    (Bus.Law.NoStarvation 16 genArbQb genArbRb)
+  Bool.and (Hdl.BusLaw.Bus.Law.NoStarvation 16 genArbQa genArbRa)
+    (Hdl.BusLaw.Bus.Law.NoStarvation 16 genArbQb genArbRb)
 
 def arbFastOk : Bool :=
   eqNatList arbFastGrants
@@ -274,7 +274,7 @@ def respN3 (ack : Nat) : Bus.Resp 8 Hdl.Core.HwTy.El :=
   Bus.Resp.mk (BitVec.ofNat 1 ack) (BitVec.ofNat 1 0) (BitVec.ofNat 8 0) (BitVec.ofNat 1 0)
 
 def ackOut3 (rs : Vec (Bus.Resp 8 Hdl.Core.HwTy.El) 3) (i : Nat) : Bool :=
-  if Nat.lt i 3 then Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) (Vec.toList rs) i)
+  if Nat.lt i 3 then Hdl.BusLaw.Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) (Vec.toList rs) i)
   else .false
 
 def gOf3 (s : Bus.ArbN) (m : Nat) : Nat :=
@@ -355,7 +355,7 @@ def ramAgreeAll : Bool :=
 def ramAnsweredAll : Bool :=
   allTrue (bind (fun (a : Nat) => Hdl.Core.map (fun (d : Nat) =>
     let qs := ramTrace a d;
-    Bus.Law.AnsweredAfter 2 qs (Hdl.Core.Circuit.run ramC qs)) (units 4)) (units 8))
+    Hdl.BusLaw.Bus.Law.AnsweredAfter 2 qs (Hdl.Core.Circuit.run ramC qs)) (units 4)) (units 8))
 
 -- byte strobes: 16-bit words, two strobe bits. Write `d0` everywhere, then `d1` with
 -- `mask`, then read back; the expected word is the byte merge.
@@ -400,17 +400,17 @@ def ramWAgreeAll : Bool :=
   allTrue (bind (fun (a : Nat) => bind (fun (mask : Nat) =>
     Hdl.Core.map (fun (d1 : Nat) => agree ramWC (ramWTrace a 43690 (Nat.mul 21845 d1) mask)) (units 3)) (units 4)) (units 3))
 
--- The RAM's step obligation (`Bus.Law.ReadAfterWrite`): a state with the wait counter
+-- The RAM's step obligation (`Hdl.BusLaw.Bus.Law.ReadAfterWrite`): a state with the wait counter
 -- at 2 (the cycle a request is answered), an all-strobe write, and the next state's read.
 def ramWait2 : Hdl.Core.HwTy.El (Bus.Ram.code 6 16) :=
   Bus.Ram.pack 6 16 (Bus.Ram.mk (Bus.ramInit 6 16).cells (BitVec.ofNat 2 2))
 
 def ramReadAfterWriteAll : Bool :=
   allTrue (bind (fun (a : Nat) => Hdl.Core.map (fun (d : Nat) =>
-    Bus.Law.ReadAfterWriteStep 0 ramWait2 (ramWIn 1 1 a d 3)) (units 4)) (units 8))
+    Hdl.BusLaw.Bus.Law.ReadAfterWriteStep 0 ramWait2 (ramWIn 1 1 a d 3)) (units 4)) (units 8))
 
 -- The old word-level `Bus.Req` API still works unchanged (`Bus.ReqW.ofReq` fills every
--- strobe); `Bus.Law.ofReq_toReq` is the kernel-checked round trip.
+-- strobe); `Hdl.BusLaw.Bus.Law.ofReq_toReq` is the kernel-checked round trip.
 def ramWellFormed : Bool :=
   Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ram" ramC))
     (Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramw" ramWC))

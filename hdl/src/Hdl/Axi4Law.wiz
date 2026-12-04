@@ -55,28 +55,28 @@ def Axi4.Law.r {ω dw idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.R.code dw idw)) :
 
 /-- `AWVALID`. -/
 def Axi4.Law.awValid {ω aw idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.Aw.code aw idw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.aw x).valid
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.aw x).valid
 /-- `WVALID`. -/
 def Axi4.Law.wValid {ω dw : Nat} (x : Hdl.Core.HwTy.El (Axi4.W.code dw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.w x).valid
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.w x).valid
 /-- `WLAST`. -/
 def Axi4.Law.wLast {ω dw : Nat} (x : Hdl.Core.HwTy.El (Axi4.W.code dw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.w x).last
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.w x).last
 /-- `BVALID`. -/
 def Axi4.Law.bValid {ω idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.B.code idw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.b x).valid
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.b x).valid
 /-- `ARVALID`. -/
 def Axi4.Law.arValid {ω aw idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.Ar.code aw idw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.ar x).valid
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.ar x).valid
 /-- `RVALID`. -/
 def Axi4.Law.rValid {ω dw idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.R.code dw idw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.r x).valid
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.r x).valid
 /-- `RLAST`. -/
 def Axi4.Law.rLast {ω dw idw : Nat} (x : Hdl.Core.HwTy.El (Axi4.R.code dw idw)) : Bool :=
-  Bus.Law.bit (Axi4.Law.r x).last
+  Hdl.BusLaw.Bus.Law.bit (Axi4.Law.r x).last
 
-/-- A Boolean equality (`Bus.Law.bEq` is the library's). -/
-def Axi4.Law.bEq (a b : Bool) : Bool := Bus.Law.bEq a b
+/-- A Boolean equality (`Hdl.BusLaw.Bus.Law.bEq` is the library's). -/
+def Axi4.Law.bEq (a b : Bool) : Bool := Hdl.BusLaw.Bus.Law.bEq a b
 
 ------------------------------------------------------------------------------------
 -- Legal bursts
@@ -110,7 +110,7 @@ def Axi4.Law.beatCountOk (len n : Nat) : Bool := Nat.beq n (Axi4.beats len)
 def Axi4.Law.WrBeatOk {ω aw dw : Nat} (w : Hdl.Core.HwTy.El (Axi4.W.code dw))
     (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
   let x := Axi4.Law.w w;
-  let y := Bus.Law.reqW q;
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.and (BitVec.beq y.we (BitVec.ofNat 1 1))
     (Bool.and (Nat.beq (BitVec.toNat y.addr) addr)
       (Bool.and (BitVec.beq y.wdata x.data) (BitVec.beq y.wstrb x.strb)))
@@ -118,7 +118,7 @@ def Axi4.Law.WrBeatOk {ω aw dw : Nat} (w : Hdl.Core.HwTy.El (Axi4.W.code dw))
 /-- One read beat: the bus request is a read at the expected beat address, with no
 write data and no strobes. -/
 def Axi4.Law.RdBeatOk {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) (addr : Nat) : Bool :=
-  let y := Bus.Law.reqW q;
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.and (BitVec.beq y.we (BitVec.ofNat 1 0))
     (Bool.and (Nat.beq (BitVec.toNat y.addr) addr)
       (Bool.and (BitVec.beq y.wdata (BitVec.ofNat dw 0))
@@ -151,7 +151,7 @@ def Axi4.Law.RRespOk {ω aw dw idw : Nat} (ar : Hdl.Core.HwTy.El (Axi4.Ar.code a
   Bool.and (BitVec.beq y.id x.id)
     (Bool.and (Nat.beq (BitVec.toNat y.data) data)
       (Bool.and (BitVec.beq y.resp (BitVec.ofNat Axi4.respW resp))
-        (Axi4.Law.bEq (Bus.Law.bit y.last) last)))
+        (Axi4.Law.bEq (Hdl.BusLaw.Bus.Law.bit y.last) last)))
 
 -- The adapter is single outstanding, so a response belongs to the burst that is
 -- currently in flight; `Axi4.Law.BRespOk`/`RRespOk` check that (the ID, data and code),

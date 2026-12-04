@@ -46,7 +46,7 @@ def eqPairs : List (Nat × Nat) → List (Nat × Nat) → Bool
   | _, _ => .false
 
 def busAckS {ω dw : Nat} (r : Bus.Resp dw Hdl.Core.HwTy.El) : Bool :=
-  Bool.or (Bus.Law.bit r.ready) (Bus.Law.bit r.rvalid)
+  Bool.or (Hdl.BusLaw.Bus.Law.bit r.ready) (Hdl.BusLaw.Bus.Law.bit r.rvalid)
 
 def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
 
@@ -112,7 +112,7 @@ def collectWrBus : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
       .cons (BitVec.toNat oo.req.addr, (BitVec.toNat oo.req.wdata, BitVec.toNat oo.req.wstrb))
         (collectWrBus rest)
     else collectWrBus rest
@@ -123,8 +123,8 @@ def collectWrW : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.H
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit ii.wch.valid) (Bus.Law.bit oo.wready) then
-      .cons (BitVec.toNat ii.wch.data, (BitVec.toNat ii.wch.strb, n01 (Bus.Law.bit ii.wch.last)))
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit ii.wch.valid) (Hdl.BusLaw.Bus.Law.bit oo.wready) then
+      .cons (BitVec.toNat ii.wch.data, (BitVec.toNat ii.wch.strb, n01 (Hdl.BusLaw.Bus.Law.bit ii.wch.last)))
         (collectWrW rest)
     else collectWrW rest
 
@@ -134,7 +134,7 @@ def collectWrB : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.H
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit oo.bch.valid) (Bus.Law.bit ii.bready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.bch.valid) (Hdl.BusLaw.Bus.Law.bit ii.bready) then
       .cons (BitVec.toNat oo.bch.id, BitVec.toNat oo.bch.resp) (collectWrB rest)
     else collectWrB rest
 
@@ -185,7 +185,7 @@ def wrWs : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit ii.wch.valid) (Bus.Law.bit oo.wready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit ii.wch.valid) (Hdl.BusLaw.Bus.Law.bit oo.wready) then
       .cons (packW ii.wch) (wrWs rest)
     else wrWs rest
 
@@ -195,7 +195,7 @@ def wrQs : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
       .cons (packQ oo.req) (wrQs rest)
     else wrQs rest
 
@@ -221,7 +221,7 @@ def wrBLaws (err : Bool) :
   | .cons (i, o) rest =>
     let ii := wrIn i;
     let oo := wrOut o;
-    if Bool.and (Bus.Law.bit oo.bch.valid) (Bus.Law.bit ii.bready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.bch.valid) (Hdl.BusLaw.Bus.Law.bit ii.bready) then
       Axi4.Law.BRespOk (packAw ii.awch) (packB oo.bch) err
     else wrBLaws err rest
 
@@ -285,7 +285,7 @@ def collectRdBus : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.
   | .cons (i, o) rest =>
     let ii := rdIn i;
     let oo := rdOut o;
-    if Bool.and (Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
       .cons (BitVec.toNat oo.req.addr, (BitVec.toNat oo.req.we, BitVec.toNat oo.req.wstrb))
         (collectRdBus rest)
     else collectRdBus rest
@@ -296,9 +296,9 @@ def collectR : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy
   | .cons (i, o) rest =>
     let ii := rdIn i;
     let oo := rdOut o;
-    if Bool.and (Bus.Law.bit oo.rch.valid) (Bus.Law.bit ii.rready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.rch.valid) (Hdl.BusLaw.Bus.Law.bit ii.rready) then
       .cons (BitVec.toNat oo.rch.data,
-        (BitVec.toNat oo.rch.resp, n01 (Bus.Law.bit oo.rch.last))) (collectR rest)
+        (BitVec.toNat oo.rch.resp, n01 (Hdl.BusLaw.Bus.Law.bit oo.rch.last))) (collectR rest)
     else collectR rest
 
 def collectRId : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El (Axi4.ReadOut.code 8 16 4)) →
@@ -307,7 +307,7 @@ def collectRId : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.Hw
   | .cons (i, o) rest =>
     let ii := rdIn i;
     let oo := rdOut o;
-    if Bool.and (Bus.Law.bit oo.rch.valid) (Bus.Law.bit ii.rready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.rch.valid) (Hdl.BusLaw.Bus.Law.bit ii.rready) then
       .cons (BitVec.toNat oo.rch.id) (collectRId rest)
     else collectRId rest
 
@@ -347,7 +347,7 @@ def rdQs : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El 
   | .cons (i, o) rest =>
     let ii := rdIn i;
     let oo := rdOut o;
-    if Bool.and (Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.req.valid) (busAckS ii.slave) then
       .cons (packQ oo.req) (rdQs rest)
     else rdQs rest
 
@@ -363,7 +363,7 @@ def rdRs : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El 
   | .cons (i, o) rest =>
     let ii := rdIn i;
     let oo := rdOut o;
-    if Bool.and (Bus.Law.bit oo.rch.valid) (Bus.Law.bit ii.rready) then
+    if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.rch.valid) (Hdl.BusLaw.Bus.Law.bit ii.rready) then
       .cons (packR oo.rch) (rdRs rest)
     else rdRs rest
 

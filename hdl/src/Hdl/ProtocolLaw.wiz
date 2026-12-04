@@ -41,24 +41,24 @@ a write. `Apb.Law.ApbResp` and `Wishbone.Law.WbResp` (reverse direction) require
 
 /-- `valid` of a packed `Bus.ReqW`. -/
 def Bus.Law.reqWValid {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
-  Bus.Law.bit (Bus.Law.reqW q).valid
+  Hdl.BusLaw.Bus.Law.bit (Hdl.BusLaw.Bus.Law.reqW q).valid
 /-- `we` of a packed `Bus.ReqW`. -/
 def Bus.Law.reqWWrite {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
-  Bus.Law.bit (Bus.Law.reqW q).we
+  Hdl.BusLaw.Bus.Law.bit (Hdl.BusLaw.Bus.Law.reqW q).we
 /-- `addr` of a packed `Bus.ReqW`. -/
 def Bus.Law.reqWAddr {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) :
-    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw) := (Bus.Law.reqW q).addr
+    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw) := (Hdl.BusLaw.Bus.Law.reqW q).addr
 /-- `wdata` of a packed `Bus.ReqW`. -/
 def Bus.Law.reqWData {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) :
-    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw) := (Bus.Law.reqW q).wdata
+    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw) := (Hdl.BusLaw.Bus.Law.reqW q).wdata
 /-- `wstrb` of a packed `Bus.ReqW`. -/
 def Bus.Law.reqWStrb {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) :
-    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits (Nat.div dw 8)) := (Bus.Law.reqW q).wstrb
+    Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits (Nat.div dw 8)) := (Hdl.BusLaw.Bus.Law.reqW q).wstrb
 
 /-- A packed `Bus.ReqW` offered and not answered. -/
 def Bus.Law.reqWStalled {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (r : Hdl.Core.HwTy.El (Bus.Resp.code dw)) : Bool :=
-  Bool.and (Bus.Law.reqWValid q) (Bool.not (Bus.Law.ack r))
+  Bool.and (Bus.Law.reqWValid q) (Bool.not (Hdl.BusLaw.Bus.Law.ack r))
 
 /-- One step of `ReqWStable`: if stalled now, the whole request is unchanged next cycle. -/
 def Bus.Law.ReqWStableStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
@@ -74,8 +74,8 @@ def Bus.Law.ReqWValidStableStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW
 /-- One step of `ReqWPayloadStable` (`we`, `addr`, `wdata`, `wstrb`). -/
 def Bus.Law.ReqWPayloadStableStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (r : Hdl.Core.HwTy.El (Bus.Resp.code dw)) (q' : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
-  let x := Bus.Law.reqW q';
-  let y := Bus.Law.reqW q;
+  let x := Hdl.BusLaw.Bus.Law.reqW q';
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
   Bool.or (Bool.not (Bus.Law.reqWStalled q r))
     (Bool.and (BitVec.beq x.we y.we)
       (Bool.and (BitVec.beq x.addr y.addr)
@@ -121,17 +121,17 @@ def Apb.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Apb.R
   Apb.Resp.unpack dw p
 /-- `PSEL`. -/
 def Apb.Law.psel {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Apb.Law.req p).psel
+  Hdl.BusLaw.Bus.Law.bit (Apb.Law.req p).psel
 /-- `PENABLE`. -/
 def Apb.Law.penable {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Apb.Law.req p).penable
+  Hdl.BusLaw.Bus.Law.bit (Apb.Law.req p).penable
 /-- `PWRITE`. -/
 def Apb.Law.pwrite {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Apb.Law.req p).pwrite
+  Hdl.BusLaw.Bus.Law.bit (Apb.Law.req p).pwrite
 
 /-- A packed APB `PREADY`, as a Boolean. -/
 def Apb.Law.pready {ω dw : Nat} (r : Hdl.Core.HwTy.El (Apb.Resp.code dw)) : Bool :=
-  Bus.Law.bit (Apb.Law.resp r).pready
+  Hdl.BusLaw.Bus.Law.bit (Apb.Law.resp r).pready
 
 /-- The APB rule: a transfer is in flight while `PSEL` is high and `PREADY` is low. -/
 def Apb.Law.stalled {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
@@ -164,8 +164,8 @@ This is the single-outstanding response-order law at the bridge pins. -/
 def Apb.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (r : Hdl.Core.HwTy.El (Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
   let x := Apb.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bus.Law.ack r))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Hdl.BusLaw.Bus.Law.ack r))
     (Bool.and (Bus.Law.reqWValid q)
       (Bool.and (Apb.Law.psel p)
         (Bool.and (Apb.Law.penable p)
@@ -179,8 +179,8 @@ def Apb.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW
 def Apb.Law.StrobeToApbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw)) : Bool :=
   let x := Apb.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.psel) (Hdl.BusLaw.Bus.Law.bit x.penable))))
     (BitVec.beq x.pstrb y.wstrb)
 
 /-- The reverse strobe law: the bus write strobes are the APB master's `PSTRB` in an
@@ -188,8 +188,8 @@ ACCESS phase. -/
 def Apb.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Apb.Req.code aw dw))
     (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
   let x := Apb.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue x.pwrite) (Bool.and (Bus.Law.bit x.psel) (Bus.Law.bit x.penable))))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue x.pwrite) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.psel) (Hdl.BusLaw.Bus.Law.bit x.penable))))
     (BitVec.beq x.pstrb y.wstrb)
 
 /-- `PREADY` in the reverse direction is only in an ACCESS phase. -/
@@ -207,22 +207,22 @@ def Wishbone.Law.resp {ω dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Resp.code dw
     Wishbone.Resp dw Hdl.Core.HwTy.El := Wishbone.Resp.unpack dw p
 /-- `CYC`. -/
 def Wishbone.Law.cyc {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.req p).cyc
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.req p).cyc
 /-- `STB`. -/
 def Wishbone.Law.stb {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.req p).stb
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.req p).stb
 /-- `WE`. -/
 def Wishbone.Law.write {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.req p).we
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.req p).we
 /-- `ACK`. -/
 def Wishbone.Law.ack {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.resp r).ack
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.resp r).ack
 /-- `ERR`. -/
 def Wishbone.Law.err {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.resp r).err
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.resp r).err
 /-- `RTY`. -/
 def Wishbone.Law.rty {ω dw : Nat} (r : Hdl.Core.HwTy.El (Wishbone.Resp.code dw)) : Bool :=
-  Bus.Law.bit (Wishbone.Law.resp r).rty
+  Hdl.BusLaw.Bus.Law.bit (Wishbone.Law.resp r).rty
 
 /-- A classic Wishbone transfer is in flight while `CYC`/`STB` are high and none of
 `ACK`/`ERR`/`RTY` has ended it. -/
@@ -256,11 +256,11 @@ up and a write's `SEL` is the bus `wstrb` (the response-order law). -/
 def Wishbone.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (r : Hdl.Core.HwTy.El (Bus.Resp.code dw)) (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
   let x := Wishbone.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bus.Law.ack r))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Hdl.BusLaw.Bus.Law.ack r))
     (Bool.and (Bus.Law.reqWValid q)
-      (Bool.and (Bus.Law.bit x.cyc)
-        (Bool.and (Bus.Law.bit x.stb)
+      (Bool.and (Hdl.BusLaw.Bus.Law.bit x.cyc)
+        (Bool.and (Hdl.BusLaw.Bus.Law.bit x.stb)
           (Bool.and (BitVec.beq x.we y.we)
             (Bool.and (BitVec.beq x.adr y.addr)
               (Bool.and (BitVec.beq x.dat y.wdata)
@@ -271,16 +271,16 @@ def Wishbone.Law.ResponseMatchesStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus
 def Wishbone.Law.StrobeToWbStep {ω aw dw : Nat} (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw))
     (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw)) : Bool :=
   let x := Wishbone.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Bus.Law.bit x.cyc) (Bus.Law.bit x.stb))))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Bool.and (Hdl.Core.BitVec.isTrue y.we) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.cyc) (Hdl.BusLaw.Bus.Law.bit x.stb))))
     (BitVec.beq x.sel y.wstrb)
 
 /-- The reverse strobe law: the bus `wstrb` is the Wishbone master's `SEL`. -/
 def Wishbone.Law.StrobeToBusStep {ω aw dw : Nat} (p : Hdl.Core.HwTy.El (Wishbone.Req.code aw dw))
     (q : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) : Bool :=
   let x := Wishbone.Law.req p;
-  let y := Bus.Law.reqW q;
-  Bool.or (Bool.not (Bool.and (Bus.Law.bit x.we) (Bool.and (Bus.Law.bit x.cyc) (Bus.Law.bit x.stb))))
+  let y := Hdl.BusLaw.Bus.Law.reqW q;
+  Bool.or (Bool.not (Bool.and (Hdl.BusLaw.Bus.Law.bit x.we) (Bool.and (Hdl.BusLaw.Bus.Law.bit x.cyc) (Hdl.BusLaw.Bus.Law.bit x.stb))))
     (BitVec.beq x.sel y.wstrb)
 
 /-- `ACK`/`ERR` in the reverse direction only for a request. -/
@@ -310,7 +310,7 @@ def AxiLite.Law.ReadReqOk {ω aw dw : Nat} (a : Hdl.Core.HwTy.El (AxiLite.Ar.cod
 
 /-- A non-`OKAY` response is an error, and `OKAY` is not. -/
 def AxiLite.Law.ErrOk (resp : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits AxiLite.respW)) : Bool :=
-  Bus.Law.bEq (Bus.Law.bit (AxiLite.errOf resp)) (Bool.not (Nat.beq (BitVec.toNat resp) AxiLite.okay))
+  Hdl.BusLaw.Bus.Law.bEq (Hdl.BusLaw.Bus.Law.bit (AxiLite.errOf resp)) (Bool.not (Nat.beq (BitVec.toNat resp) AxiLite.okay))
 
 ------------------------------------------------------------------------------------
 -- Kernel-checked lemmas

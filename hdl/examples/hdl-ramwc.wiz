@@ -145,10 +145,10 @@ def byteAddrOk : Bool :=
   Nat.beq (firstRead16 xs) 4660
 
 -- the wait timeline, on closed values (the kernel-checked lemmas in `Hdl.BusLaw`)
-def q1 : Bus.ReqW 8 8 Hdl.Core.HwTy.El := Bus.Law.reqW1
+def q1 : Bus.ReqW 8 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.reqW1
 def q0 : Bus.ReqW 8 8 Hdl.Core.HwTy.El := Bus.noReqW
-def s0 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Bus.Law.ramW0 6 8
-def s1 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Bus.Law.ramW1 6 8
+def s0 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW0 6 8
+def s1 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW1 6 8
 
 def waitNat (w : BitVec 2) : Nat := BitVec.toNat w
 

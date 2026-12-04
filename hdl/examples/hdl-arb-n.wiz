@@ -140,7 +140,7 @@ def pairMutexAux : List (Bus.Resp 8 Hdl.Core.HwTy.El) → Bool
   | .nil => .true
   | .cons r rest =>
     Bool.and (allTrue (Hdl.Core.map (fun (s : Bus.Resp 8 Hdl.Core.HwTy.El) =>
-      Bool.not (Bool.and (Bus.Law.ackS r) (Bus.Law.ackS s))) rest))
+      Bool.not (Bool.and (Hdl.BusLaw.Bus.Law.ackS r) (Hdl.BusLaw.Bus.Law.ackS s))) rest))
       (pairMutexAux rest)
 
 def lawOne (n : Nat) (ackK : Nat) (x : Hdl.Core.HwTy.El (Bus.ArbNIn.code n 8 8))
@@ -158,7 +158,7 @@ def lawOne (n : Nat) (ackK : Nat) (x : Hdl.Core.HwTy.El (Bus.ArbNIn.code n 8 8))
         (Hdl.Core.HwTy.pack (Bus.Req.code 8 8) want))
     else Bool.not acked;
   let granted := if Bool.and (Nat.beq ackK 1) gv then
-      Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) rs g)
+      Hdl.BusLaw.Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) rs g)
     else Bool.true;
   Bool.and (pairMutexAux rs) (Bool.and reqOk granted)
 
@@ -176,7 +176,7 @@ def lawN (n : Nat) : Bool :=
 -- from every start cycle each master is answered within 3 cycles.
 
 def ackAtOut (n : Nat) (y : Hdl.Core.HwTy.El (Bus.ArbNOut.code n 8 8)) (i : Nat) : Bool :=
-  Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) (respsOf n y) i)
+  Hdl.BusLaw.Bus.Law.ackS (Hdl.Core.nthD (Bus.noResp : Bus.Resp 8 Hdl.Core.HwTy.El) (respsOf n y) i)
 
 def ackWithinOut : List (Hdl.Core.HwTy.El (Bus.ArbNOut.code 3 8 8)) → Nat → Nat → Bool
   | .nil, _, _ => .false

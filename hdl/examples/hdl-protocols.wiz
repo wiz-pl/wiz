@@ -127,7 +127,7 @@ def genApbAux : Nat → Apb.St 8 16 Hdl.Core.HwTy.El → Nat → Nat → Nat →
     let r := Apb.step s i;
     let s' := Apb.St.unpack 8 16 (Hdl.Core.Hw.fst r);
     let o := Apb.Out.unpack 8 16 (Hdl.Core.Hw.snd r);
-    let ack := Bus.Law.ackS o.resp;
+    let ack := Hdl.BusLaw.Bus.Law.ackS o.resp;
     let addr' := if ack then Nat.mod (Nat.succ addr) 8 else addr;
     let we' := if ack then n01 (Bool.not (Nat.beq (Nat.mod addr 4) 3)) else we;
     let wdata' := if ack then Nat.mod (Nat.add (Nat.mul wdata 37) 11) 65536 else wdata;
@@ -196,11 +196,11 @@ def apbRespMatchesAll : List Bool :=
 def apbSetups : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
     let p := Apb.Out.unpack 8 16 o;
-    Bool.and (Bus.Law.bit p.req.psel) (Bool.not (Bus.Law.bit p.req.penable))) apbRun)
+    Bool.and (Hdl.BusLaw.Bus.Law.bit p.req.psel) (Bool.not (Hdl.BusLaw.Bus.Law.bit p.req.penable))) apbRun)
 
 def apbAcks : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
-    Bus.Law.ack (busRespOfOut o)) apbRun)
+    Hdl.BusLaw.Bus.Law.ack (busRespOfOut o)) apbRun)
 
 def apbOneAckPerTransfer : Bool := Nat.beq apbAcks apbSetups
 
@@ -208,7 +208,7 @@ def collectApbAckAddrs : List (Hdl.Core.HwTy.El (Apb.Out.code 8 16)) → List Na
   | .nil => .nil
   | .cons o rest =>
     let p := Apb.Out.unpack 8 16 o;
-    if Bus.Law.ackS p.resp then
+    if Hdl.BusLaw.Bus.Law.ackS p.resp then
       .cons (BitVec.toNat p.req.paddr) (collectApbAckAddrs rest)
     else collectApbAckAddrs rest
 
@@ -222,9 +222,9 @@ def apbAgree : Bool := agree (Apb.busToApbC 8 16) apbIns
 def apbTrace : List Nat :=
   Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
     let p := Apb.Out.unpack 8 16 o;
-    Nat.add (n01 (Bus.Law.bit p.req.psel))
-      (Nat.add (Nat.mul 2 (n01 (Bus.Law.bit p.req.penable)))
-        (Nat.add (Nat.mul 4 (n01 (Bus.Law.bit p.req.pwrite)))
+    Nat.add (n01 (Hdl.BusLaw.Bus.Law.bit p.req.psel))
+      (Nat.add (Nat.mul 2 (n01 (Hdl.BusLaw.Bus.Law.bit p.req.penable)))
+        (Nat.add (Nat.mul 4 (n01 (Hdl.BusLaw.Bus.Law.bit p.req.pwrite)))
           (Nat.add (Nat.mul 8 (BitVec.toNat p.req.paddr))
             (Nat.add (Nat.mul 128 (BitVec.toNat p.req.pstrb))
               (Nat.mul 512 (BitVec.toNat p.req.pwdata))))))) apbRun
@@ -394,7 +394,7 @@ def genWbAux (fuel : Nat) (addr data mask we k : Nat) :
     let i := wbInE 1 we addr data mask ack 0 0 0 dat;
     let o := Wishbone.busToWbComb 8 16 i;
     let r := Wishbone.Out.unpack 8 16 o;
-    let done := Bus.Law.ackS r.resp;
+    let done := Hdl.BusLaw.Bus.Law.ackS r.resp;
     let addr' := if done then Nat.mod (Nat.succ addr) 8 else addr;
     let we' := if done then n01 (Bool.not (Nat.beq (Nat.mod addr 4) 3)) else we;
     let data' := if done then Nat.mod (Nat.add (Nat.mul data 41) 7) 65536 else data;
@@ -449,13 +449,13 @@ def collectWbAckAddrs : List (Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) → Lis
   | .nil => .nil
   | .cons o rest =>
     let p := Wishbone.Out.unpack 8 16 o;
-    if Bus.Law.ackS p.resp then
+    if Hdl.BusLaw.Bus.Law.ackS p.resp then
       .cons (BitVec.toNat p.req.adr) (collectWbAckAddrs rest)
     else collectWbAckAddrs rest
 
 def wbAcks : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) =>
-    Bus.Law.ack (wbBusRespOf o)) wbRun)
+    Hdl.BusLaw.Bus.Law.ack (wbBusRespOf o)) wbRun)
 
 def wbOrderOk : Bool := eqNatList (collectWbAckAddrs wbRun) (ackSeq wbAcks)
 
@@ -464,19 +464,19 @@ def wbOrderOk : Bool := eqNatList (collectWbAckAddrs wbRun) (ackSeq wbAcks)
 def wbErrOk : Bool :=
   let i := wbInE 1 1 7 0 0 0 1 0 0 0;
   let o := Wishbone.Out.unpack 8 16 (Wishbone.busToWbComb 8 16 i);
-  Bool.and (Bus.Law.bit o.resp.ready) (Bool.and (Bus.Law.bit o.resp.err)
-    (Bool.not (Bus.Law.bit o.resp.rvalid)))
+  Bool.and (Hdl.BusLaw.Bus.Law.bit o.resp.ready) (Bool.and (Hdl.BusLaw.Bus.Law.bit o.resp.err)
+    (Bool.not (Hdl.BusLaw.Bus.Law.bit o.resp.rvalid)))
 
 def wbRtyOk : Bool :=
   let i := wbInE 1 1 7 0 0 0 0 1 0 0;
   let o := Wishbone.Out.unpack 8 16 (Wishbone.busToWbComb 8 16 i);
-  Bool.and (Bus.Law.bit o.resp.ready) (Bool.and (Bus.Law.bit o.resp.err)
-    (Bool.not (Bus.Law.bit o.resp.rvalid)))
+  Bool.and (Hdl.BusLaw.Bus.Law.bit o.resp.ready) (Bool.and (Hdl.BusLaw.Bus.Law.bit o.resp.err)
+    (Bool.not (Hdl.BusLaw.Bus.Law.bit o.resp.rvalid)))
 
 def wbNoRequestOk : Bool :=
   let i := wbInE 0 0 7 0 0 1 1 1 0 0;
   let o := Wishbone.Out.unpack 8 16 (Wishbone.busToWbComb 8 16 i);
-  Bool.and (Bool.not (Bus.Law.bit o.resp.ready)) (Bool.not (Bus.Law.bit o.resp.rvalid))
+  Bool.and (Bool.not (Hdl.BusLaw.Bus.Law.bit o.resp.ready)) (Bool.not (Hdl.BusLaw.Bus.Law.bit o.resp.rvalid))
 
 ------------------------------------------------------------------------------------
 -- 4. Wishbone master -> Bus slave, with the bus RAM model and the same write/read
