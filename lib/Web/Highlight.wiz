@@ -61,9 +61,9 @@ def Web.Highlight.className : Web.Highlight.Class → String
   | .var => "hl-var"
   | .sort => "hl-sort"
 
-/-- The class as a typed `Style.Class`: the stylesheet accepts only these eight names. -/
-def Web.Highlight.styleClass (c : Web.Highlight.Class) : Style.Class :=
-  Style.Class.fixed (Web.Highlight.className c)
+/-- The class as a typed `Web.Style.Class`: the stylesheet accepts only these eight names. -/
+def Web.Highlight.styleClass (c : Web.Highlight.Class) : Web.Style.Class :=
+  Web.Style.Class.fixed (Web.Highlight.className c)
 
 /-- Every class with its HTML name, in the docs' order (a test pins the table). -/
 def Web.Highlight.table : List (Web.Highlight.Class × String) :=

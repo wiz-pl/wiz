@@ -150,18 +150,18 @@ def Loom.el {M : Type} (tag : String) (attrs : List Loom.Attr) (kids : List (Loo
 the value an SSR page carries and a state change patches with one `setAttr "class"`.
 `attrs` must not contain another `class`; the view test rejects a second one (the
 generator cannot attach a diagnostic to a pure function). The declarations stay in the
-build-time `Style.Styled` values, so a view imports only keys. -/
-def Loom.styled {M : Type} (tag : String) (classes : List Style.Class)
+build-time `Web.Style.Styled` values, so a view imports only keys. -/
+def Loom.styled {M : Type} (tag : String) (classes : List Web.Style.Class)
     (attrs : List Loom.Attr) (kids : List (Loom.VNode M)) : Loom.VNode M :=
-  Loom.el tag (List.append [Style.Class.attr classes] attrs) kids
+  Loom.el tag (List.append [Web.Style.Class.attr classes] attrs) kids
 
 /-- The class attribute alone: the bridge for a caller that builds its own element. -/
-def Loom.classes (classes : List Style.Class) : List Loom.Attr :=
-  [Style.Class.attr classes]
+def Loom.classes (classes : List Web.Style.Class) : List Loom.Attr :=
+  [Web.Style.Class.attr classes]
 
 /-- The one class attribute's value (`""` for no classes), for a test or a patch. -/
-def Loom.classNames (classes : List Style.Class) : String :=
-  (Style.Class.attr classes).2
+def Loom.classNames (classes : List Web.Style.Class) : String :=
+  (Web.Style.Class.attr classes).2
 
 /-- A keyed element: its key is matched across renders when its siblings are reordered
 (`Loom.diffChildren`). Only elements take keys; a key on anything else is ignored, and
