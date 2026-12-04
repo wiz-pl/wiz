@@ -1050,10 +1050,10 @@ def Scry.certVerified : Option Scry.Certify.Certificate → Bool
 
 /-- Refuse to analyse when the rule pack and the analysis registry disagree: a `check`
 name no row implements (the old behaviour was a silent skip: zero findings and exit 0), or
-a row the pipeline can never select. `Scry.registryProblems` is the two-direction check;
+a row the pipeline can never select. `Scry.Registry.registryProblems` is the two-direction check;
 this only turns it into the CLI's loud failure. -/
 def Scry.refuseRegistryProblems (o : Scry.TaintOpts) (pack : Scry.RulePack) : EIO Unit :=
-  match Scry.registryProblems Scry.analyses pack with
+  match Scry.Registry.registryProblems Scry.Registry.analyses pack with
   | .nil => EIO.pure ()
   | .cons first rest =>
     EIO.fail (o.file ++ ": " ++ first
@@ -1109,7 +1109,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     | .none => .false;
   -- The memory analyses are the registry's rows: the model pack is in the input
   -- record, and this call is the only pipeline hook.
-  let analyses := Scry.runAnalyses Scry.analyses models pack prog pt results;
+  let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack prog pt results;
   let nulls : List Scry.MemWarning := match o.nullDeref, nullTables with
     | .true, .some tablesOf => Scry.nullDerefWarningsWith prog tablesOf
     | .true, .none => Scry.nullDerefWarnings prog

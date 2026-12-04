@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "959ebaa5a4ed0bf4db25b47b448dc6d0be2b63e0a3842a5f2ab73c871253fe4c"
+def legacySourceDigest : String := "8f1e0f15976f2ff7d9d3457b7b32a2d60d1926616797fcd25ba68cd9f2e0caea"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -5304,36 +5304,6 @@ def legacyNameKeys : List String := [
   "Scry.QuireStorage#recordsPerPage",
   "Scry.QuireStorage#setLabel",
   "Scry.QuireStorage#uniqueLabel",
-  "Scry.Registry#Scry.AnalysisInput",
-  "Scry.Registry#Scry.AnalysisOutput",
-  "Scry.Registry#Scry.AnalysisSpec",
-  "Scry.Registry#Scry.AnalysisTable",
-  "Scry.Registry#Scry.AnalysisTable.append",
-  "Scry.Registry#Scry.AnalysisTable.filter",
-  "Scry.Registry#Scry.RegistryReport",
-  "Scry.Registry#Scry.analyses",
-  "Scry.Registry#Scry.analysisHandles",
-  "Scry.Registry#Scry.analysisLabels",
-  "Scry.Registry#Scry.boundsAnalysis",
-  "Scry.Registry#Scry.checkRegistry",
-  "Scry.Registry#Scry.checksText",
-  "Scry.Registry#Scry.enabledAnalyses",
-  "Scry.Registry#Scry.freshChecks",
-  "Scry.Registry#Scry.implements",
-  "Scry.Registry#Scry.joinAnalysisOutputs",
-  "Scry.Registry#Scry.lifetimeAnalysis",
-  "Scry.Registry#Scry.readsAnalysis",
-  "Scry.Registry#Scry.registeredChecks",
-  "Scry.Registry#Scry.registryProblems",
-  "Scry.Registry#Scry.registryWarnings",
-  "Scry.Registry#Scry.ruleCheckNames",
-  "Scry.Registry#Scry.runAnalyses",
-  "Scry.Registry#Scry.runAnalysis",
-  "Scry.Registry#Scry.runEnabled",
-  "Scry.Registry#Scry.specSelected",
-  "Scry.Registry#Scry.unknownChecks",
-  "Scry.Registry#Scry.unreachableAnalyses",
-  "Scry.Registry#Scry.unreachableGo",
   "Scry.Report#Scry.LineWindow",
   "Scry.Report#Scry.ReindexedOrigin",
   "Scry.Report#Scry.RejectedOrigin",

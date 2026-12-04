@@ -11,7 +11,7 @@ import Scry.TaintCmd
 --   pack -> table   every `check` a memory rule names has a row (`unknownChecks`)
 --   table -> pack   every row can be selected by some check (`unreachableAnalyses`)
 --
--- The last block adds a row to a *local* registry (not `Scry.analyses`) and runs it,
+-- The last block adds a row to a *local* registry (not `Scry.Registry.analyses`) and runs it,
 -- which is the shape of "adding an analysis": one `AnalysisSpec` value plus its check
 -- name, with no edit to either pipeline.
 
@@ -40,20 +40,20 @@ def packTypo : Scry.RulePack := pack
 def hasCheck (xs : List String) (c : String) : Bool :=
   List.any (fun x => String.eq x c) xs
 
-def one (sp : Scry.AnalysisSpec) : Scry.AnalysisTable := .cons sp .nil
+def one (sp : Scry.Registry.AnalysisSpec) : Scry.Registry.AnalysisTable := .cons sp .nil
 
-def demoAnalysis : Scry.AnalysisSpec :=
-  Scry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Wil.concrete
+def demoAnalysis : Scry.Registry.AnalysisSpec :=
+  Scry.Registry.AnalysisSpec.mk ["demo-function-count"] "demo" Scry.Wil.concrete
     (fun p => Scry.WilTarget.mk p "" .nil)
-    (fun _ _ => Scry.AnalysisOutput.mk
+    (fun _ _ => Scry.Registry.AnalysisOutput.mk
       [Scry.RuleFinding.mk "demo/fn" .note "the demo analysis ran" .memory "demo" 0 "" 0 .nil]
       .nil)
 
 def demoPack : Scry.RulePack := pack
   "rule demo\n  kind memory\n  check demo-function-count\nend\n"
 
-def demoRun : Scry.AnalysisOutput :=
-  Scry.runAnalyses (Scry.AnalysisTable.append Scry.analyses (one demoAnalysis))
+def demoRun : Scry.Registry.AnalysisOutput :=
+  Scry.Registry.runAnalyses (Scry.Registry.AnalysisTable.append Scry.Registry.analyses (one demoAnalysis))
     Scry.defaultModels demoPack
     (Wil.Program.mk .nil)
     (Scry.PtResult.mk Scry.ptEmpty .nil U64Map.empty U64Map.empty .nil 0 .true) .nil
@@ -65,44 +65,44 @@ def opts (args : List String) : EIO Scry.TaintOpts :=
 
 def main : IO Unit := EIO.toIO (do
   check "registered checks cover the three shipped names"
-    (Bool.and (hasCheck (Scry.registeredChecks Scry.analyses) "out-of-bounds-write")
-      (Bool.and (hasCheck (Scry.registeredChecks Scry.analyses) "out-of-bounds-read")
-        (hasCheck (Scry.registeredChecks Scry.analyses) "use-after-free")));
+    (Bool.and (hasCheck (Scry.Registry.registeredChecks Scry.Registry.analyses) "out-of-bounds-write")
+      (Bool.and (hasCheck (Scry.Registry.registeredChecks Scry.Registry.analyses) "out-of-bounds-read")
+        (hasCheck (Scry.Registry.registeredChecks Scry.Registry.analyses) "use-after-free")));
   check "no row is unreachable"
-    (List.isEmpty (Scry.unreachableAnalyses Scry.analyses));
+    (List.isEmpty (Scry.Registry.unreachableAnalyses Scry.Registry.analyses));
   check "a shadowed row is reported unreachable"
-    (Nat.beq (List.length (Scry.unreachableAnalyses
-      (Scry.AnalysisTable.append Scry.analyses
-        (one (Scry.lifetimeAnalysis Scry.Wil.concrete
+    (Nat.beq (List.length (Scry.Registry.unreachableAnalyses
+      (Scry.Registry.AnalysisTable.append Scry.Registry.analyses
+        (one (Scry.Registry.lifetimeAnalysis Scry.Wil.concrete
           (fun p => Scry.WilTarget.mk p "" .nil)))))) 1);
   check "the oob pack has no unknown check"
-    (List.isEmpty (Scry.unknownChecks Scry.analyses packOob));
+    (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses packOob));
   check "the uaf pack has no unknown check"
-    (List.isEmpty (Scry.unknownChecks Scry.analyses packUaf));
+    (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses packUaf));
   check "a typo check is unknown"
-    (hasCheck (Scry.unknownChecks Scry.analyses packTypo) "out-of-bounds-writ");
+    (hasCheck (Scry.Registry.unknownChecks Scry.Registry.analyses packTypo) "out-of-bounds-writ");
   oobText ← FS.readFile "rules/oob.scry";
   uafText ← FS.readFile "rules/uaf.scry";
   check "the shipped oob.scry has no unknown check"
-    (List.isEmpty (Scry.unknownChecks Scry.analyses (Scry.parseRulePack oobText)));
+    (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.parseRulePack oobText)));
   check "the shipped uaf.scry has no unknown check"
-    (List.isEmpty (Scry.unknownChecks Scry.analyses (Scry.parseRulePack uafText)));
+    (List.isEmpty (Scry.Registry.unknownChecks Scry.Registry.analyses (Scry.parseRulePack uafText)));
   check "selection: oob picks the bounds row only"
-    (match Scry.analysisLabels (Scry.enabledAnalyses Scry.analyses packOob) with
+    (match Scry.Registry.analysisLabels (Scry.Registry.enabledAnalyses Scry.Registry.analyses packOob) with
       | .cons l .nil => String.eq l "bounds"
       | _ => .false);
   check "selection: uaf picks the lifetime row only"
-    (match Scry.analysisLabels (Scry.enabledAnalyses Scry.analyses packUaf) with
+    (match Scry.Registry.analysisLabels (Scry.Registry.enabledAnalyses Scry.Registry.analyses packUaf) with
       | .cons l .nil => String.eq l "lifetime"
       | _ => .false);
   check "selection: both rules pick both rows, lifetime first"
-    (match Scry.analysisLabels (Scry.enabledAnalyses Scry.analyses packBoth) with
+    (match Scry.Registry.analysisLabels (Scry.Registry.enabledAnalyses Scry.Registry.analyses packBoth) with
       | .cons a (.cons b .nil) =>
         Bool.and (String.eq a "lifetime") (String.eq b "bounds")
       | _ => .false);
   check "the table implements a row's check and no row for a typo"
-    (Bool.and (Scry.implements Scry.analyses "out-of-bounds-write")
-      (Bool.not (Scry.implements Scry.analyses "out-of-bounds-writ")));
+    (Bool.and (Scry.Registry.implements Scry.Registry.analyses "out-of-bounds-write")
+      (Bool.not (Scry.Registry.implements Scry.Registry.analyses "out-of-bounds-writ")));
   -- The local registry: only the demo row is enabled by `demoPack`, and it runs.
   check "a new row in a local registry runs (one-place addition)"
     (match demoRun.findings with

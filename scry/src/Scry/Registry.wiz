@@ -22,7 +22,7 @@ This module turns that sequence into a table:
 check name  ->  AnalysisSpec { checks, label, sem, lift, run }
 ```
 
-`Scry.analyses` is the default table. `Scry.runAnalyses` selects the entries the pack
+`Scry.Registry.analyses` is the default table. `Scry.Registry.runAnalyses` selects the entries the pack
 enables (in table order) and folds their outputs. Both pipelines call exactly that, so
 adding an analysis is **a row in one table**; the check name in the pack is the only
 contract.
@@ -31,7 +31,7 @@ contract.
 
 `AnalysisSpec.sem` is the semantics the analysis runs on and `lift` reads the Wil program
 the frontends produce as a unit of that semantics. A bounds row is
-`Scry.boundsAnalysis Scry.Wil.concrete …`: the same function with a second `Sem` and a
+`Scry.Registry.boundsAnalysis Scry.Wil.concrete …`: the same function with a second `Sem` and a
 `lift` for its `Ir` is a second row, not a second pipeline. `run` receives the lifted
 `Ir`, so the engine really passes the semantics through; nothing re-reads
 `Scry.Wil.concrete` behind the analysis's back. (`Scry.Lifetime` is not yet
@@ -50,15 +50,15 @@ the table needs.
 A silent skip is the failure mode this table has to rule out:
 
 * **pack → table.** Every `check` name a memory rule selects must have a row.
-  `Scry.unknownChecks` returns the uncovered names and `Scry.analyzeStore` fails the run
+  `Scry.Registry.unknownChecks` returns the uncovered names and `Scry.analyzeStore` fails the run
   with them, naming the registered checks. A typo in a pack (`check out-of-bounds-writ`)
   is therefore an error, not an empty finding list.
 * **table → pipeline.** A row that selection can never return is dead. That is a row with
   no checks, or whose every check is claimed by an earlier row (the pipeline selects the
-  first). `Scry.unreachableAnalyses` reports those, and the CLI refuses to run while one
+  first). `Scry.Registry.unreachableAnalyses` reports those, and the CLI refuses to run while one
   exists; the registry cannot carry a row that is silently not run.
 
-`Scry.registryProblems` combines both directions for tests and diagnostics.
+`Scry.Registry.registryProblems` combines both directions for tests and diagnostics.
 -/
 
 -- ## What an analysis consumes and produces
@@ -69,7 +69,7 @@ per-function taint results, and the pack that selected the analysis. P4's model 
 field here, not a pipeline argument to each analysis: both pipelines build this record and
 call `runAnalyses`, so a row reads `i.models` and no pipeline changes when an analysis
 gains a model dependency. -/
-structure Scry.AnalysisInput where
+structure Scry.Registry.AnalysisInput where
   /-- The external-function model pack the pack's rules were resolved with (P4). -/
   models : Scry.ModelPack
   prog : Wil.Program
@@ -80,25 +80,25 @@ structure Scry.AnalysisInput where
 /-- The findings and diagnostics an analysis adds to the program result. `findings` are
 appended in registry order; `warnings` too (the pipeline keeps its own taint warnings
 first, then the analyses' warnings, as before the registry existed). -/
-structure Scry.AnalysisOutput where
+structure Scry.Registry.AnalysisOutput where
   findings : List Scry.RuleFinding
   warnings : List Scry.MemWarning
 
 /-- One row of the registry. `checks` are the pack `check` names the analysis implements;
 `label` names it in diagnostics; `sem`/`lift`/`run` are the semantics it runs on, how the
 frontend's Wil program is read as one of its units, and the analysis itself. -/
-structure Scry.AnalysisSpec where
+structure Scry.Registry.AnalysisSpec where
   checks : List String
   label : String
   sem : Scry.Sem Scry.Event
   lift : Wil.Program → sem.Ir
-  run : Scry.AnalysisInput → sem.Ir → Scry.AnalysisOutput
+  run : Scry.Registry.AnalysisInput → sem.Ir → Scry.Registry.AnalysisOutput
 
 /-- A registry: an ordered list of `AnalysisSpec`. It is its own inductive because a
 `AnalysisSpec` is `Type 1` (it stores a `Sem`) and `List` takes a `Type`. -/
-inductive Scry.AnalysisTable : Type 1 where
+inductive Scry.Registry.AnalysisTable : Type 1 where
   | nil
-  | cons (spec : Scry.AnalysisSpec) (rest : Scry.AnalysisTable)
+  | cons (spec : Scry.Registry.AnalysisSpec) (rest : Scry.Registry.AnalysisTable)
 
 -- ## The default analyses
 
@@ -106,135 +106,135 @@ inductive Scry.AnalysisTable : Type 1 where
 `check` names from the pack, so one row serves both and the per-function finding order is
 the order the analysis has always produced. `s` is the semantics whose `events` the
 analysis consumes; the default row passes `Scry.Wil.concrete`. -/
-def Scry.boundsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.AnalysisSpec :=
-  Scry.AnalysisSpec.mk
+def Scry.Registry.boundsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+  Scry.Registry.AnalysisSpec.mk
     ["out-of-bounds-write", "out-of-bounds-read"]
     "bounds"
     s
     lift
     (fun i ir =>
       let r := Scry.boundsCheckWithModels i.models s ir i.pt i.pack i.results;
-      Scry.AnalysisOutput.mk r.findings r.warnings)
+      Scry.Registry.AnalysisOutput.mk r.findings r.warnings)
 
 /-- The use-after-free rule. `Scry.lifetimeFindingsWithModels` still reads the Wil fact
 bundle directly (its event parameterisation is P1), so its row names the default semantics
 and uses the Wil-shaped entry; the row shape is the same as bounds', so extending it later
 is an edit to this constructor, not to either pipeline. -/
-def Scry.lifetimeAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.AnalysisSpec :=
-  Scry.AnalysisSpec.mk
+def Scry.Registry.lifetimeAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+  Scry.Registry.AnalysisSpec.mk
     ["use-after-free"]
     "lifetime"
     s
     lift
-    (fun i _ => Scry.AnalysisOutput.mk
+    (fun i _ => Scry.Registry.AnalysisOutput.mk
       (Scry.lifetimeFindingsWithModels i.models i.prog i.pt i.pack) .nil)
 
 /-- The read-count premise rule (`Scry.Reads`). It reads only the program, so the row's
 semantics are the default Wil one and the lifted `Ir` is unused; a method with two or
 more read terminals is one finding. -/
-def Scry.readsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.AnalysisSpec :=
-  Scry.AnalysisSpec.mk
+def Scry.Registry.readsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+  Scry.Registry.AnalysisSpec.mk
     ["one-read-one-statement"]
     "reads"
     s
     lift
-    (fun i _ => Scry.AnalysisOutput.mk (Scry.Reads.readCountFindings i.pack i.prog) .nil)
+    (fun i _ => Scry.Registry.AnalysisOutput.mk (Scry.Reads.readCountFindings i.pack i.prog) .nil)
 
 /-- The default registry, in pipeline order. Lifetime findings have always preceded
 bounds findings (`memoryFindings := lifetime ++ bounds`), and lifetime contributes no
 warnings, so this order is byte-for-byte the old sequence's output. The read-count row is
 last: it is opt-in (no default pack selects it), so it can only append. -/
-def Scry.analyses : Scry.AnalysisTable :=
+def Scry.Registry.analyses : Scry.Registry.AnalysisTable :=
   .cons
-    (Scry.lifetimeAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+    (Scry.Registry.lifetimeAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
     (.cons
-      (Scry.boundsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+      (Scry.Registry.boundsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
       (.cons
-        (Scry.readsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+        (Scry.Registry.readsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
         .nil))
 
 -- ## Table operations
 
 /-- `xs ++ ys`. -/
-def Scry.AnalysisTable.append : Scry.AnalysisTable → Scry.AnalysisTable → Scry.AnalysisTable
+def Scry.Registry.AnalysisTable.append : Scry.Registry.AnalysisTable → Scry.Registry.AnalysisTable → Scry.Registry.AnalysisTable
   | .nil, ys => ys
-  | .cons x xs, ys => .cons x (Scry.AnalysisTable.append xs ys)
+  | .cons x xs, ys => .cons x (Scry.Registry.AnalysisTable.append xs ys)
 
 /-- The rows whose spec satisfies `p`, in order. -/
-def Scry.AnalysisTable.filter (p : Scry.AnalysisSpec → Bool) :
-    Scry.AnalysisTable → Scry.AnalysisTable
+def Scry.Registry.AnalysisTable.filter (p : Scry.Registry.AnalysisSpec → Bool) :
+    Scry.Registry.AnalysisTable → Scry.Registry.AnalysisTable
   | .nil => .nil
   | .cons x xs => match p x with
-    | .true => .cons x (Scry.AnalysisTable.filter p xs)
-    | .false => Scry.AnalysisTable.filter p xs
+    | .true => .cons x (Scry.Registry.AnalysisTable.filter p xs)
+    | .false => Scry.Registry.AnalysisTable.filter p xs
 
 /-- The rows' labels, in order (diagnostics and tests). -/
-def Scry.analysisLabels : Scry.AnalysisTable → List String
+def Scry.Registry.analysisLabels : Scry.Registry.AnalysisTable → List String
   | .nil => .nil
-  | .cons x xs => List.cons x.label (Scry.analysisLabels xs)
+  | .cons x xs => List.cons x.label (Scry.Registry.analysisLabels xs)
 
 -- ## Selection and execution
 
 /-- Whether `sp` implements the pack's `check` name. -/
-def Scry.analysisHandles (sp : Scry.AnalysisSpec) (check : String) : Bool :=
+def Scry.Registry.analysisHandles (sp : Scry.Registry.AnalysisSpec) (check : String) : Bool :=
   List.any (fun c => String.eq c check) sp.checks
 
 /-- Whether any row in `reg` implements `check`: the selection rule both the pipeline and
 the unknown-check test use. (The row itself is not returned: `Option AnalysisSpec` would
 need `AnalysisSpec : Type`.) -/
-def Scry.implements (reg : Scry.AnalysisTable) (check : String) : Bool :=
+def Scry.Registry.implements (reg : Scry.Registry.AnalysisTable) (check : String) : Bool :=
   match reg with
   | .nil => .false
-  | .cons sp rest => match Scry.analysisHandles sp check with
+  | .cons sp rest => match Scry.Registry.analysisHandles sp check with
     | .true => .true
-    | .false => Scry.implements rest check
+    | .false => Scry.Registry.implements rest check
 
 /-- Whether the pack selects this analysis (by any of its checks). -/
-def Scry.specSelected (pack : Scry.RulePack) (sp : Scry.AnalysisSpec) : Bool :=
+def Scry.Registry.specSelected (pack : Scry.RulePack) (sp : Scry.Registry.AnalysisSpec) : Bool :=
   List.any (fun c => match pack.memoryRuleFor c with
     | .some _ => .true
     | .none => .false) sp.checks
 
 /-- The registry entries this pack enables, in registry order. -/
-def Scry.enabledAnalyses (reg : Scry.AnalysisTable) (pack : Scry.RulePack) :
-    Scry.AnalysisTable :=
-  Scry.AnalysisTable.filter (Scry.specSelected pack) reg
+def Scry.Registry.enabledAnalyses (reg : Scry.Registry.AnalysisTable) (pack : Scry.RulePack) :
+    Scry.Registry.AnalysisTable :=
+  Scry.Registry.AnalysisTable.filter (Scry.Registry.specSelected pack) reg
 
 /-- Run one row: lift the Wil program into the row's semantics, then run the analysis. -/
-def Scry.runAnalysis (sp : Scry.AnalysisSpec) (i : Scry.AnalysisInput) :
-    Scry.AnalysisOutput :=
+def Scry.Registry.runAnalysis (sp : Scry.Registry.AnalysisSpec) (i : Scry.Registry.AnalysisInput) :
+    Scry.Registry.AnalysisOutput :=
   sp.run i (sp.lift i.prog)
 
 /-- The combined output of a list of rows, findings and warnings in row order. -/
-def Scry.joinAnalysisOutputs : List Scry.AnalysisOutput → Scry.AnalysisOutput
-  | .nil => Scry.AnalysisOutput.mk .nil .nil
+def Scry.Registry.joinAnalysisOutputs : List Scry.Registry.AnalysisOutput → Scry.Registry.AnalysisOutput
+  | .nil => Scry.Registry.AnalysisOutput.mk .nil .nil
   | .cons o os =>
-    let rest := Scry.joinAnalysisOutputs os;
-    Scry.AnalysisOutput.mk (List.append o.findings rest.findings)
+    let rest := Scry.Registry.joinAnalysisOutputs os;
+    Scry.Registry.AnalysisOutput.mk (List.append o.findings rest.findings)
       (List.append o.warnings rest.warnings)
 
 /-- Every enabled row's output, in registry order. -/
-def Scry.runEnabled (reg : Scry.AnalysisTable) (i : Scry.AnalysisInput) :
-    List Scry.AnalysisOutput :=
+def Scry.Registry.runEnabled (reg : Scry.Registry.AnalysisTable) (i : Scry.Registry.AnalysisInput) :
+    List Scry.Registry.AnalysisOutput :=
   match reg with
   | .nil => .nil
-  | .cons sp rest => match Scry.specSelected i.pack sp with
-    | .true => List.cons (Scry.runAnalysis sp i) (Scry.runEnabled rest i)
-    | .false => Scry.runEnabled rest i
+  | .cons sp rest => match Scry.Registry.specSelected i.pack sp with
+    | .true => List.cons (Scry.Registry.runAnalysis sp i) (Scry.Registry.runEnabled rest i)
+    | .false => Scry.Registry.runEnabled rest i
 
 /-- **The whole pipeline hook**: every enabled row, run in registry order. Both
 `Scry.analyzeStore` and `Scry.analyzeEntriesBound` call this and nothing else from the
 analysis set. -/
-def Scry.runAnalyses (reg : Scry.AnalysisTable) (models : Scry.ModelPack)
+def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry.ModelPack)
     (pack : Scry.RulePack) (prog : Wil.Program) (pt : Scry.PtResult)
-    (results : List Scry.FuncResult) : Scry.AnalysisOutput :=
-  let i := Scry.AnalysisInput.mk models prog pt results pack;
-  Scry.joinAnalysisOutputs (Scry.runEnabled reg i)
+    (results : List Scry.FuncResult) : Scry.Registry.AnalysisOutput :=
+  let i := Scry.Registry.AnalysisInput.mk models prog pt results pack;
+  Scry.Registry.joinAnalysisOutputs (Scry.Registry.runEnabled reg i)
 
 -- ## Exhaustiveness checks
 
 /-- The `check` names the pack's memory rules select, deduplicated in pack order. -/
-def Scry.ruleCheckNames (p : Scry.RulePack) : List String :=
+def Scry.Registry.ruleCheckNames (p : Scry.RulePack) : List String :=
   List.foldl (fun acc c =>
     match List.any (fun d => String.eq d c) acc with
     | .true => acc
@@ -242,63 +242,63 @@ def Scry.ruleCheckNames (p : Scry.RulePack) : List String :=
     (List.map (fun m => m.check) (Scry.RulePack.memoryRules p))
 
 /-- Check names a pack selects that no registry row implements: a **loud** skip. -/
-def Scry.unknownChecks (reg : Scry.AnalysisTable) (pack : Scry.RulePack) :
+def Scry.Registry.unknownChecks (reg : Scry.Registry.AnalysisTable) (pack : Scry.RulePack) :
     List String :=
-  List.filter (fun c => Bool.not (Scry.implements reg c)) (Scry.ruleCheckNames pack)
+  List.filter (fun c => Bool.not (Scry.Registry.implements reg c)) (Scry.Registry.ruleCheckNames pack)
 
 /-- `a, b, c` for diagnostics. -/
-def Scry.checksText (cs : List String) : String :=
+def Scry.Registry.checksText (cs : List String) : String :=
   String.intercalate ", " cs
 
 /-- The checks of `sp` that no earlier row claimed. -/
-def Scry.freshChecks (claimed : List String) (sp : Scry.AnalysisSpec) : List String :=
+def Scry.Registry.freshChecks (claimed : List String) (sp : Scry.Registry.AnalysisSpec) : List String :=
   List.filter (fun c => Bool.not (List.any (fun d => String.eq d c) claimed)) sp.checks
 
 /-- Walk the table, carrying the checks already claimed by earlier rows; a row with no
 fresh check can never be selected. The table is the first argument so the structural
 recursion is on its tail. -/
-def Scry.unreachableGo (reg : Scry.AnalysisTable) (claimed : List String) :
+def Scry.Registry.unreachableGo (reg : Scry.Registry.AnalysisTable) (claimed : List String) :
     List String :=
   match reg with
   | .nil => .nil
   | .cons sp rest =>
-    let fresh := Scry.freshChecks claimed sp;
+    let fresh := Scry.Registry.freshChecks claimed sp;
     let here := match List.length fresh with
-      | .zero => List.cons (sp.label ++ " (checks: " ++ Scry.checksText sp.checks ++ ")") .nil
+      | .zero => List.cons (sp.label ++ " (checks: " ++ Scry.Registry.checksText sp.checks ++ ")") .nil
       | _ => .nil;
-    List.append here (Scry.unreachableGo rest (List.append claimed fresh))
+    List.append here (Scry.Registry.unreachableGo rest (List.append claimed fresh))
 
 /-- Registry rows the pipeline can never select: an empty `checks` list, or one that only
 repeats a name an earlier row already owns. Reported, never silently skipped. -/
-def Scry.unreachableAnalyses (reg : Scry.AnalysisTable) : List String :=
-  Scry.unreachableGo reg .nil
+def Scry.Registry.unreachableAnalyses (reg : Scry.Registry.AnalysisTable) : List String :=
+  Scry.Registry.unreachableGo reg .nil
 
 /-- Every check name the registry implements, in table order (for an error message that
 says what a pack *could* have written). -/
-def Scry.registeredChecks : Scry.AnalysisTable → List String
+def Scry.Registry.registeredChecks : Scry.Registry.AnalysisTable → List String
   | .nil => .nil
-  | .cons sp rest => List.append sp.checks (Scry.registeredChecks rest)
+  | .cons sp rest => List.append sp.checks (Scry.Registry.registeredChecks rest)
 
 /-- The two-direction exhaustiveness report: `unknown` names from the pack that no row
 implements, `unreachable` rows no check can select. Empty on both sides means the pack and
 the table agree. -/
-structure Scry.RegistryReport where
+structure Scry.Registry.RegistryReport where
   unknown : List String
   unreachable : List String
 
-def Scry.checkRegistry (reg : Scry.AnalysisTable) (pack : Scry.RulePack) :
-    Scry.RegistryReport :=
-  Scry.RegistryReport.mk (Scry.unknownChecks reg pack) (Scry.unreachableAnalyses reg)
+def Scry.Registry.checkRegistry (reg : Scry.Registry.AnalysisTable) (pack : Scry.RulePack) :
+    Scry.Registry.RegistryReport :=
+  Scry.Registry.RegistryReport.mk (Scry.Registry.unknownChecks reg pack) (Scry.Registry.unreachableAnalyses reg)
 
 /-- One diagnostic string per problem; empty means the registry is exhaustive and every
 row is reachable. Tests and the CLI both use this so a failure cannot be a silent skip. -/
-def Scry.registryProblems (reg : Scry.AnalysisTable) (pack : Scry.RulePack) :
+def Scry.Registry.registryProblems (reg : Scry.Registry.AnalysisTable) (pack : Scry.RulePack) :
     List String :=
-  let r := Scry.checkRegistry reg pack;
+  let r := Scry.Registry.checkRegistry reg pack;
   List.append
     (List.map (fun c => "rule pack selects check `" ++ c
       ++ "` but no analysis is registered for it (registered: "
-      ++ Scry.checksText (Scry.registeredChecks reg) ++ ")") r.unknown)
+      ++ Scry.Registry.checksText (Scry.Registry.registeredChecks reg) ++ ")") r.unknown)
     (List.map (fun u => "analysis `" ++ u
       ++ "` is registered but unreachable (no check of its own: empty, or every check "
       ++ "claimed by an earlier row)") r.unreachable)
@@ -306,8 +306,8 @@ def Scry.registryProblems (reg : Scry.AnalysisTable) (pack : Scry.RulePack) :
 /-- The same problems as memory diagnostics. The library entry points
 (`Scry.analyze`, `Scry.analyzeC`, …) return a `ProgramResult` and have no error channel, so
 they report a pack/registry disagreement here instead of silently running fewer analyses.
-The CLI checks `Scry.registryProblems` before analysing and fails instead. -/
-def Scry.registryWarnings (pack : Scry.RulePack) : List Scry.MemWarning :=
+The CLI checks `Scry.Registry.registryProblems` before analysing and fails instead. -/
+def Scry.Registry.registryWarnings (pack : Scry.RulePack) : List Scry.MemWarning :=
   List.map (fun problem =>
     Scry.memWarning Scry.MemWarnKind.registry "<rules>" 0 problem)
-    (Scry.registryProblems Scry.analyses pack)
+    (Scry.Registry.registryProblems Scry.Registry.analyses pack)
