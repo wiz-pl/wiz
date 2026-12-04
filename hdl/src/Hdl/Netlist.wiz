@@ -12,9 +12,9 @@ theorem, not a definition. This file proves it for the *Mealy core* subset:
 * no multi-clock design (`Hdl.Core.Multi`/`Cdc`) and no primitive without a behavioural model,
 * the netlist's registers are exactly the state's leaves, in `Hdl.Core.HwTy.leaves` order.
 
-The proof is a cycle-indexed simulation relation, `Hdl.Core.Circuit.Simulates`, with one
-state-step obligation (`stepOk`). `Hdl.Core.Circuit.Simulates.runFrom` is the induction and
-`Hdl.Core.Circuit.Simulates.simulate_eq_run` is the theorem:
+The proof is a cycle-indexed simulation relation, `Hdl.Netlist.Core.Circuit.Simulates`, with one
+state-step obligation (`stepOk`). `Hdl.Netlist.Core.Circuit.Simulates.runFrom` is the induction and
+`Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run` is the theorem:
 
 ```
 Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) = Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Hdl.Core.Circuit.run c xs)
@@ -57,68 +57,68 @@ tests (`examples/hdl-sim.wiz`, the `hdl` group); it is not proved here because
 
 /-- One cycle of a memoryless netlist from a register list: the output leaves and the
 next register leaves. This is the step `Hdl.Core.Netlist.simulateGo` takes. -/
-def Hdl.Core.Netlist.cycle (n : Hdl.Core.Netlist) (regs : List Nat) (ins : List Nat) : List Nat × List Nat :=
+def Hdl.Netlist.Core.Netlist.cycle (n : Hdl.Core.Netlist) (regs : List Nat) (ins : List Nat) : List Nat × List Nat :=
   let vals := Hdl.Core.SimNode.evalAll ins (Hdl.Core.Vec.ofList regs) (Hdl.Core.Vec.ofList ([] : List (Hdl.Core.HTrie Nat)))
     (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) Hdl.Core.Vec.empty;
   (Hdl.Core.map (Hdl.Core.NetPort.read vals) n.outputs, Hdl.Core.NetReg.loadAll vals n.regs regs)
 
 /-- The outputs of a memoryless netlist from a register list (the structural run; compare
 `Hdl.Core.Circuit.runFrom`). -/
-def Hdl.Core.Netlist.runFrom (n : Hdl.Core.Netlist) : List Nat → List (List Nat) → List (List Nat)
+def Hdl.Netlist.Core.Netlist.runFrom (n : Hdl.Core.Netlist) : List Nat → List (List Nat) → List (List Nat)
   | _, .nil => .nil
   | regs, .cons x xs =>
-    let q := Hdl.Core.Netlist.cycle n regs x;
-    List.cons q.1 (Hdl.Core.Netlist.runFrom n q.2 xs)
+    let q := Hdl.Netlist.Core.Netlist.cycle n regs x;
+    List.cons q.1 (Hdl.Netlist.Core.Netlist.runFrom n q.2 xs)
 
-/-- `Hdl.Core.Netlist.runFrom` from the initial register values. -/
-def Hdl.Core.Netlist.run (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
-  Hdl.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs
+/-- `Hdl.Netlist.Core.Netlist.runFrom` from the initial register values. -/
+def Hdl.Netlist.Core.Netlist.run (n : Hdl.Core.Netlist) (inputs : List (List Nat)) : List (List Nat) :=
+  Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs
 
-/-- `Hdl.Core.Netlist.runFrom` with an accumulator (as `Hdl.Core.Circuit.runAcc`). -/
-def Hdl.Core.Netlist.runGo (n : Hdl.Core.Netlist) : List Nat → List (List Nat) → List (List Nat) → List (List Nat)
+/-- `Hdl.Netlist.Core.Netlist.runFrom` with an accumulator (as `Hdl.Core.Circuit.runAcc`). -/
+def Hdl.Netlist.Core.Netlist.runGo (n : Hdl.Core.Netlist) : List Nat → List (List Nat) → List (List Nat) → List (List Nat)
   | _, .nil, acc => Hdl.Core.reverse acc
   | regs, .cons x xs, acc =>
-    let q := Hdl.Core.Netlist.cycle n regs x;
-    Hdl.Core.Netlist.runGo n q.2 xs (List.cons q.1 acc)
+    let q := Hdl.Netlist.Core.Netlist.cycle n regs x;
+    Hdl.Netlist.Core.Netlist.runGo n q.2 xs (List.cons q.1 acc)
 
 /-- The accumulator run is the structural run behind `Hdl.Core.rev`. -/
-def Hdl.Core.Netlist.runGo_eq (n : Hdl.Core.Netlist) : (regs : List Nat) → (inputs : List (List Nat)) → (acc : List (List Nat)) →
-    Hdl.Core.Netlist.runGo n regs inputs acc = Hdl.Core.rev acc (Hdl.Core.Netlist.runFrom n regs inputs)
+def Hdl.Netlist.Core.Netlist.runGo_eq (n : Hdl.Core.Netlist) : (regs : List Nat) → (inputs : List (List Nat)) → (acc : List (List Nat)) →
+    Hdl.Netlist.Core.Netlist.runGo n regs inputs acc = Hdl.Core.rev acc (Hdl.Netlist.Core.Netlist.runFrom n regs inputs)
   | regs, .nil, acc => rfl
   | regs, .cons x xs, acc =>
-    Hdl.Core.Netlist.runGo_eq n (Hdl.Core.Netlist.cycle n regs x).2 xs (List.cons (Hdl.Core.Netlist.cycle n regs x).1 acc)
+    Hdl.Netlist.Core.Netlist.runGo_eq n (Hdl.Netlist.Core.Netlist.cycle n regs x).2 xs (List.cons (Hdl.Netlist.Core.Netlist.cycle n regs x).1 acc)
 
 /-- `Hdl.Core.rev [] xs = xs`. -/
-def Hdl.rev_nil {A : Type} (xs : List A) : Hdl.Core.rev [] xs = xs := rfl
+def Hdl.Netlist.rev_nil {A : Type} (xs : List A) : Hdl.Core.rev [] xs = xs := rfl
 
 /-- A memory list with no memories: `Hdl.Core.NetMem.storeAll` leaves the (empty) memory state
 empty. -/
-def Hdl.Core.NetMem.storeAll_nil (vals : Hdl.Core.Vec Nat) :
+def Hdl.Netlist.Core.NetMem.storeAll_nil (vals : Hdl.Core.Vec Nat) :
     (mems : List Hdl.Core.NetMem) → mems = [] → Hdl.Core.NetMem.storeAll vals mems [] = []
   | .nil, h => rfl
   | .cons m ms, h => absurd h.1
 
 /-- The initial memory state of a memoryless netlist is empty. -/
-def Hdl.Core.Netlist.mapMemInit_nil : (mems : List Hdl.Core.NetMem) → mems = [] →
+def Hdl.Netlist.Core.Netlist.mapMemInit_nil : (mems : List Hdl.Core.NetMem) → mems = [] →
     Hdl.Core.map (fun (m : Hdl.Core.NetMem) => Hdl.Core.memOf m.init) mems = []
   | .nil, h => rfl
   | .cons m ms, h => absurd h.1
 
-/-- `Hdl.Core.Netlist.simulate` is `Hdl.Core.Netlist.runGo` on the initial state, for a memoryless netlist.
+/-- `Hdl.Core.Netlist.simulate` is `Hdl.Netlist.Core.Netlist.runGo` on the initial state, for a memoryless netlist.
 (The definitional unfolding lemma first: `Hdl.Core.Netlist.simulate` is not reducible as a *stuck*
 term, so the equation has to be named once.) -/
-def Hdl.Core.Netlist.simulate_eq_go (n : Hdl.Core.Netlist) (inputs : List (List Nat)) :
+def Hdl.Netlist.Core.Netlist.simulate_eq_go (n : Hdl.Core.Netlist) (inputs : List (List Nat)) :
     Hdl.Core.Netlist.simulate n inputs =
       Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty)
         (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs)
         (Hdl.Core.map (fun (m : Hdl.Core.NetMem) => Hdl.Core.memOf m.init) n.mems) inputs [] := rfl
 
-/-- `Hdl.Core.Netlist.simulateGo` with the initial state is `Hdl.Core.Netlist.runGo`, when there are no
+/-- `Hdl.Core.Netlist.simulateGo` with the initial state is `Hdl.Netlist.Core.Netlist.runGo`, when there are no
 memories. -/
-def Hdl.Core.Netlist.simulateGo_eq_runGo (n : Hdl.Core.Netlist) (hm : n.mems = []) :
+def Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo (n : Hdl.Core.Netlist) (hm : n.mems = []) :
     (regs : List Nat) → (inputs : List (List Nat)) → (acc : List (List Nat)) →
     Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) regs [] inputs acc =
-      Hdl.Core.Netlist.runGo n regs inputs acc
+      Hdl.Netlist.Core.Netlist.runGo n regs inputs acc
   | regs, .nil, acc => rfl
   | regs, .cons x xs, acc =>
     let vals := Hdl.Core.SimNode.evalAll x (Hdl.Core.Vec.ofList regs) (Hdl.Core.Vec.ofList ([] : List (Hdl.Core.HTrie Nat)))
@@ -128,49 +128,49 @@ def Hdl.Core.Netlist.simulateGo_eq_runGo (n : Hdl.Core.Netlist) (hm : n.mems = [
     Eq.trans
       (Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
         Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) regs' ms xs (List.cons out acc))
-        (Hdl.Core.NetMem.storeAll_nil vals n.mems hm))
-      (Hdl.Core.Netlist.simulateGo_eq_runGo n hm regs' xs (List.cons out acc))
+        (Hdl.Netlist.Core.NetMem.storeAll_nil vals n.mems hm))
+      (Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo n hm regs' xs (List.cons out acc))
 
-/-- `Hdl.Core.Netlist.simulate` is `Hdl.Core.Netlist.runFrom` from the initial registers, for a memoryless
+/-- `Hdl.Core.Netlist.simulate` is `Hdl.Netlist.Core.Netlist.runFrom` from the initial registers, for a memoryless
 netlist. -/
-def Hdl.Core.Netlist.simulate_eq_runFrom (n : Hdl.Core.Netlist) (hm : n.mems = [])
+def Hdl.Netlist.Core.Netlist.simulate_eq_runFrom (n : Hdl.Core.Netlist) (hm : n.mems = [])
     (inputs : List (List Nat)) :
     Hdl.Core.Netlist.simulate n inputs =
-      Hdl.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs :=
-  Eq.trans (Eq.trans (Hdl.Core.Netlist.simulate_eq_go n inputs)
+      Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs :=
+  Eq.trans (Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_go n inputs)
     (Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
         Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty)
           (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) ms inputs [])
-      (Hdl.Core.Netlist.mapMemInit_nil n.mems hm)))
-    (Eq.trans (Hdl.Core.Netlist.simulateGo_eq_runGo n hm
+      (Hdl.Netlist.Core.Netlist.mapMemInit_nil n.mems hm)))
+    (Eq.trans (Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo n hm
         (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
-      (Eq.trans (Hdl.Core.Netlist.runGo_eq n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
-        (Hdl.rev_nil (Hdl.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs))))
+      (Eq.trans (Hdl.Netlist.Core.Netlist.runGo_eq n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
+        (Hdl.Netlist.rev_nil (Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs))))
 
-/-- `Hdl.Core.Netlist.simulate = Hdl.Core.Netlist.run` for a memoryless netlist. -/
-def Hdl.Core.Netlist.run_eq_runFrom (n : Hdl.Core.Netlist) (inputs : List (List Nat)) :
-    Hdl.Core.Netlist.run n inputs = Hdl.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs := rfl
+/-- `Hdl.Core.Netlist.simulate = Hdl.Netlist.Core.Netlist.run` for a memoryless netlist. -/
+def Hdl.Netlist.Core.Netlist.run_eq_runFrom (n : Hdl.Core.Netlist) (inputs : List (List Nat)) :
+    Hdl.Netlist.Core.Netlist.run n inputs = Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs := rfl
 
-/-- `Hdl.Core.Netlist.simulate = Hdl.Core.Netlist.run` for a memoryless netlist. -/
-def Hdl.Core.Netlist.simulate_eq_run (n : Hdl.Core.Netlist) (hm : n.mems = [])
-    (inputs : List (List Nat)) : Hdl.Core.Netlist.simulate n inputs = Hdl.Core.Netlist.run n inputs :=
-  Eq.trans (Hdl.Core.Netlist.simulate_eq_runFrom n hm inputs) (Eq.symm (Hdl.Core.Netlist.run_eq_runFrom n inputs))
+/-- `Hdl.Core.Netlist.simulate = Hdl.Netlist.Core.Netlist.run` for a memoryless netlist. -/
+def Hdl.Netlist.Core.Netlist.simulate_eq_run (n : Hdl.Core.Netlist) (hm : n.mems = [])
+    (inputs : List (List Nat)) : Hdl.Core.Netlist.simulate n inputs = Hdl.Netlist.Core.Netlist.run n inputs :=
+  Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n hm inputs) (Eq.symm (Hdl.Netlist.Core.Netlist.run_eq_runFrom n inputs))
 
 --------------------------------------------------------------------------------
 -- The simulation relation between a circuit and its netlist
 
 /-- One step of the relation: on register leaves equal to the state's leaves, the netlist
 cycle gives the step's output leaves and next-state leaves. -/
-def Hdl.Core.Netlist.StepOk {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Hdl.Core.Netlist)
+def Hdl.Netlist.Core.Netlist.StepOk {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Hdl.Core.Netlist)
     (s : Hdl.Core.HwTy.El c.st) (x : Hdl.Core.HwTy.El i) : Prop :=
-  let q := Hdl.Core.Netlist.cycle n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.HwTy.leaves i x);
+  let q := Hdl.Netlist.Core.Netlist.cycle n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.HwTy.leaves i x);
   q.1 = Hdl.Core.HwTy.leaves o (Hdl.Core.Circuit.stepEl c s x).2 ∧
     q.2 = Hdl.Core.HwTy.leaves c.st (Hdl.Core.Circuit.stepEl c s x).1
 
 /-- The smallest simulation relation for the single-clock, memoryless Mealy core: the
 netlist's initial register leaves are the circuit's initial state leaves, and one netlist
 cycle implements one `Hdl.Core.Circuit.stepEl`. -/
-structure Hdl.Core.Circuit.Simulates {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Hdl.Core.Netlist) where
+structure Hdl.Netlist.Core.Circuit.Simulates {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Hdl.Core.Netlist) where
   /-- the netlist has one clock domain (`Hdl.Core.ClockDomain.sys`) -/
   oneClock : n.clocks = [Hdl.Core.ClockDomain.sys]
   /-- the netlist has no memories -/
@@ -178,47 +178,47 @@ structure Hdl.Core.Circuit.Simulates {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circ
   /-- the initial registers are the initial state's leaves -/
   initOk : Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs = Hdl.Core.HwTy.leaves c.st c.init
   /-- one netlist cycle is one circuit step -/
-  stepOk : (s : Hdl.Core.HwTy.El c.st) → (x : Hdl.Core.HwTy.El i) → Hdl.Core.Netlist.StepOk c n s x
+  stepOk : (s : Hdl.Core.HwTy.El c.st) → (x : Hdl.Core.HwTy.El i) → Hdl.Netlist.Core.Netlist.StepOk c n s x
 
-/-- The state-step lemma: if the relation holds, `Hdl.Core.Netlist.runFrom` from any state whose
+/-- The state-step lemma: if the relation holds, `Hdl.Netlist.Core.Netlist.runFrom` from any state whose
 leaves are the state's leaves is the value run. -/
-def Hdl.Core.Circuit.Simulates.runFrom {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
-    (h : Hdl.Core.Circuit.Simulates c n) :
+def Hdl.Netlist.Core.Circuit.Simulates.runFrom {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
+    (h : Hdl.Netlist.Core.Circuit.Simulates c n) :
     (s : Hdl.Core.HwTy.El c.st) → (xs : List (Hdl.Core.HwTy.El i)) →
-    Hdl.Core.Netlist.runFrom n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) =
+    Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) =
       Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Hdl.Core.Circuit.runFrom c s xs)
   | s, .nil => rfl
   | s, .cons x xs =>
-    let q := Hdl.Core.Netlist.cycle n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.HwTy.leaves i x);
+    let q := Hdl.Netlist.Core.Netlist.cycle n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.HwTy.leaves i x);
     let p := h.stepOk s x;
     Eq.trans
       (Eq.congrArg (fun (r : List Nat) =>
-        List.cons q.1 (Hdl.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))) p.2)
+        List.cons q.1 (Hdl.Netlist.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))) p.2)
       (Eq.trans
         (Eq.congrArg (fun (y : List Nat) =>
-          List.cons y (Hdl.Core.Netlist.runFrom n (Hdl.Core.HwTy.leaves c.st (Hdl.Core.Circuit.stepEl c s x).1)
+          List.cons y (Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.HwTy.leaves c.st (Hdl.Core.Circuit.stepEl c s x).1)
             (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))) p.1)
         (Eq.congrArg (fun (ys : List (List Nat)) =>
           List.cons (Hdl.Core.HwTy.leaves o (Hdl.Core.Circuit.stepEl c s x).2) ys)
-          (Hdl.Core.Circuit.Simulates.runFrom h (Hdl.Core.Circuit.stepEl c s x).1 xs)))
+          (Hdl.Netlist.Core.Circuit.Simulates.runFrom h (Hdl.Core.Circuit.stepEl c s x).1 xs)))
 
 /-- **The simulation theorem.** For a circuit and a netlist in the Mealy-core subset
-(`Hdl.Core.Circuit.Simulates`), the netlist simulation of any finite input trace is the value
+(`Hdl.Netlist.Core.Circuit.Simulates`), the netlist simulation of any finite input trace is the value
 simulation, cycle for cycle. -/
-def Hdl.Core.Circuit.Simulates.simulate_eq_run {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
-    (h : Hdl.Core.Circuit.Simulates c n) (xs : List (Hdl.Core.HwTy.El i)) :
+def Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
+    (h : Hdl.Netlist.Core.Circuit.Simulates c n) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) =
       Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Hdl.Core.Circuit.run c xs) :=
-  Eq.trans (Hdl.Core.Netlist.simulate_eq_runFrom n h.memFree (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))
+  Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n h.memFree (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))
     (Eq.trans
       (Eq.congrArg (fun (r : List Nat) =>
-        Hdl.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs)) h.initOk)
-      (Eq.trans (Hdl.Core.Circuit.Simulates.runFrom h c.init xs)
+        Hdl.Netlist.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs)) h.initOk)
+      (Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.runFrom h c.init xs)
         (Eq.symm (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) =>
           Hdl.Core.map (Hdl.Core.HwTy.leaves o) ys) (Hdl.Core.Circuit.run_eq c xs)))))
 
 /-- The theorem on the leaf encoding `Hdl.Core.Circuit.runLeaves` (the form the `hdl` tests use). -/
-def Hdl.Core.Circuit.Simulates.simulate_eq_runLeaves {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
-    (h : Hdl.Core.Circuit.Simulates c n) (xs : List (Hdl.Core.HwTy.El i)) :
+def Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_runLeaves {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
+    (h : Hdl.Netlist.Core.Circuit.Simulates c n) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) = Hdl.Core.Circuit.runLeaves c xs :=
-  Hdl.Core.Circuit.Simulates.simulate_eq_run h xs
+  Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run h xs

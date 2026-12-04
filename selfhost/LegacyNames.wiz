@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "48cf3eab89e19faa8d3638614fc1b668844eb4a4c326197800cb31a29d388b69"
+def legacySourceDigest : String := "38aaa5d081e440afc6b54052fcbedaff11808dab12e0fe89f523b2c25e12ddba"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1539,24 +1539,6 @@ def legacyNameKeys : List String := [
   "Hdl.Ddr#Ddr.modelC",
   "Hdl.Ddr#Ddr.modelStep",
   "Hdl.Ddr#Ddr.zeroMem",
-  "Hdl.Netlist#Hdl.Core.Circuit.Simulates",
-  "Hdl.Netlist#Hdl.Core.Circuit.Simulates.runFrom",
-  "Hdl.Netlist#Hdl.Core.Circuit.Simulates.simulate_eq_run",
-  "Hdl.Netlist#Hdl.Core.Circuit.Simulates.simulate_eq_runLeaves",
-  "Hdl.Netlist#Hdl.Core.NetMem.storeAll_nil",
-  "Hdl.Netlist#Hdl.Core.Netlist.StepOk",
-  "Hdl.Netlist#Hdl.Core.Netlist.cycle",
-  "Hdl.Netlist#Hdl.Core.Netlist.mapMemInit_nil",
-  "Hdl.Netlist#Hdl.Core.Netlist.run",
-  "Hdl.Netlist#Hdl.Core.Netlist.runFrom",
-  "Hdl.Netlist#Hdl.Core.Netlist.runGo",
-  "Hdl.Netlist#Hdl.Core.Netlist.runGo_eq",
-  "Hdl.Netlist#Hdl.Core.Netlist.run_eq_runFrom",
-  "Hdl.Netlist#Hdl.Core.Netlist.simulateGo_eq_runGo",
-  "Hdl.Netlist#Hdl.Core.Netlist.simulate_eq_go",
-  "Hdl.Netlist#Hdl.Core.Netlist.simulate_eq_run",
-  "Hdl.Netlist#Hdl.Core.Netlist.simulate_eq_runFrom",
-  "Hdl.Netlist#Hdl.rev_nil",
   "Hdl.Optic#Hdl.Core.Bundle.Lawful",
   "Hdl.Optic#Hdl.Core.Bundle.lens",
   "Hdl.Optic#Hdl.Core.Bundle.lensP",

@@ -152,11 +152,11 @@ def Hdl.Temporal.Mealy.always_settled_const {S I O : Type} (m : Mealy S I O) (p 
 -- The netlist simulation theorem as a temporal law (Hdl.Netlist)
 
 /-- Every finite prefix of a circuit's infinite trace is what its netlist simulates,
-when the circuit and the netlist are in the Mealy-core subset (`Hdl.Core.Circuit.Simulates`). -/
+when the circuit and the netlist are in the Mealy-core subset (`Hdl.Netlist.Core.Circuit.Simulates`). -/
 def Hdl.Temporal.Circuit.Simulates.trace_take {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}
-    (h : Hdl.Core.Circuit.Simulates c n) (xs : Trace (Hdl.Core.HwTy.El i)) (k : Nat) :
+    (h : Hdl.Netlist.Core.Circuit.Simulates c n) (xs : Trace (Hdl.Core.HwTy.El i)) (k : Nat) :
     Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) (Trace.take k xs)) =
       Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Trace.take k (Hdl.Core.Circuit.trace c xs)) :=
-  Eq.trans (Hdl.Core.Circuit.Simulates.simulate_eq_run h (Trace.take k xs))
+  Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run h (Trace.take k xs))
     (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) => Hdl.Core.map (Hdl.Core.HwTy.leaves o) ys)
       (Hdl.Core.Circuit.run_take c k xs))

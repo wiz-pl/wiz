@@ -1,5 +1,5 @@
 -- The simulation theorem (`import Hdl.Netlist`) on a synthesised design: a one-bit delay
--- built by `Hdl.Core.Circuit.netlist`. `Hdl.Core.Circuit.Simulates`' obligations are discharged by `rfl`
+-- built by `Hdl.Core.Circuit.netlist`. `Hdl.Netlist.Core.Circuit.Simulates`' obligations are discharged by `rfl`
 -- (the kernel evaluates the netlist's nodes), and the theorem says the netlist
 -- simulation of any finite trace is the value simulation. Run by the `hdl` test group.
 import Hdl.Core
@@ -14,13 +14,13 @@ def delayC : Hdl.Core.Circuit Bit Bit :=
 def delayN : Hdl.Core.Netlist := Hdl.Core.Circuit.netlist "delay" delayC
 
 -- the relation's obligations: one clock, no memories, the initial register, one step
-def delaySim : Hdl.Core.Circuit.Simulates delayC delayN :=
-  Hdl.Core.Circuit.Simulates.mk rfl rfl rfl (fun s x => And.intro rfl rfl)
+def delaySim : Hdl.Netlist.Core.Circuit.Simulates delayC delayN :=
+  Hdl.Netlist.Core.Circuit.Simulates.mk rfl rfl rfl (fun s x => And.intro rfl rfl)
 
 -- the theorem, used at every finite input trace
 def delayLaw (xs : List (Hdl.Core.HwTy.El Bit)) :
     Hdl.Core.Netlist.simulate delayN (Hdl.Core.map (Hdl.Core.HwTy.leaves Bit) xs) = Hdl.Core.Circuit.runLeaves delayC xs :=
-  Hdl.Core.Circuit.Simulates.simulate_eq_runLeaves delaySim xs
+  Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_runLeaves delaySim xs
 
 -- the Temporal form: every finite prefix of the infinite trace is what the netlist runs
 def delayTraceLaw (xs : Trace (Hdl.Core.HwTy.El Bit)) (k : Nat) :
