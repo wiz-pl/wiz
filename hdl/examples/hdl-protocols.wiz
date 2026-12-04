@@ -161,7 +161,7 @@ def apbStablePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', o') _ =>
-      Bool.and (Apb.Law.StableStep (apbReqOf o) (apbSlaveOf i) (apbReqOf o'))
+      Bool.and (Hdl.ProtocolLaw.Apb.Law.StableStep (apbReqOf o) (apbSlaveOf i) (apbReqOf o'))
         (apbStablePairs rest)
     | .nil => .true
   | .nil => .true
@@ -174,13 +174,13 @@ def apbSourcePairs : List (Hdl.Core.HwTy.El (Apb.In.code 8 16) × Hdl.Core.HwTy.
     match rest with
     | .cons (i', o') _ =>
       Bool.and
-        (Bus.Law.ReqWStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
+        (Hdl.ProtocolLaw.Bus.Law.ReqWStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
         (Bool.and
-          (Bus.Law.ReqWPayloadStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
+          (Hdl.ProtocolLaw.Bus.Law.ReqWPayloadStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
           (Bool.and
-            (Bus.Law.ReqWAddressStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWAddressStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
             (Bool.and
-              (Bus.Law.ReqWStrobeStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
+              (Hdl.ProtocolLaw.Bus.Law.ReqWStrobeStableStep (busReqOfIn i) (busRespOfOut o) (busReqOfIn i'))
               (apbSourcePairs rest))))
     | .nil => .true
   | .nil => .true
@@ -190,8 +190,8 @@ def apbSourceStableCheck : Bool := apbSourcePairs apbZip
 def apbRespMatchesAll : List Bool :=
   zipWith (fun (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
     Bool.and
-      (Apb.Law.ResponseMatchesStep (busReqOfIn i) (busRespOfOut o) (apbReqOf o))
-      (Apb.Law.StrobeToApbStep (busReqOfIn i) (apbReqOf o))) apbIns apbRun
+      (Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep (busReqOfIn i) (busRespOfOut o) (apbReqOf o))
+      (Hdl.ProtocolLaw.Apb.Law.StrobeToApbStep (busReqOfIn i) (apbReqOf o))) apbIns apbRun
 
 def apbSetups : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) =>
@@ -315,7 +315,7 @@ def apbToBusStablePairs :
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', _) _ =>
-      Bool.and (Apb.Law.StableStep (toBusApbOf i) (toBusApbRespOf o) (toBusApbOf i'))
+      Bool.and (Hdl.ProtocolLaw.Apb.Law.StableStep (toBusApbOf i) (toBusApbRespOf o) (toBusApbOf i'))
         (apbToBusStablePairs rest)
     | .nil => .true
   | .nil => .true
@@ -329,13 +329,13 @@ def apbToBusReqStablePairs :
     match rest with
     | .cons (i', o') _ =>
       Bool.and
-        (Bus.Law.ReqWStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
+        (Hdl.ProtocolLaw.Bus.Law.ReqWStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
         (Bool.and
-          (Bus.Law.ReqWPayloadStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
+          (Hdl.ProtocolLaw.Bus.Law.ReqWPayloadStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
           (Bool.and
-            (Bus.Law.ReqWAddressStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWAddressStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
             (Bool.and
-              (Bus.Law.ReqWStrobeStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
+              (Hdl.ProtocolLaw.Bus.Law.ReqWStrobeStableStep (toBusReqOf o) (toBusSlaveOf i) (toBusReqOf o'))
               (apbToBusReqStablePairs rest))))
     | .nil => .true
   | .nil => .true
@@ -345,10 +345,10 @@ def apbToBusReqStable : Bool := apbToBusReqStablePairs apbToBusZip
 def apbToBusRespMatchesAll : List Bool :=
   zipWith (fun (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) =>
     Bool.and
-      (Apb.Law.PreadyOnlyAccessStep (toBusApbOf i) (toBusApbRespOf o))
+      (Hdl.ProtocolLaw.Apb.Law.PreadyOnlyAccessStep (toBusApbOf i) (toBusApbRespOf o))
       (Bool.and
-        (Apb.Law.StrobeToBusStep (toBusApbOf i) (toBusReqOf o))
-        (Apb.Law.ResponseMatchesStep (toBusReqOf o) (toBusSlaveOf i) (toBusApbOf i)))) apbToBusIns apbToBusRun
+        (Hdl.ProtocolLaw.Apb.Law.StrobeToBusStep (toBusApbOf i) (toBusReqOf o))
+        (Hdl.ProtocolLaw.Apb.Law.ResponseMatchesStep (toBusReqOf o) (toBusSlaveOf i) (toBusApbOf i)))) apbToBusIns apbToBusRun
 
 def collectApbReads :
     List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) → List Nat
@@ -369,7 +369,7 @@ def apbToBusReadOk : Bool := eqNatList (collectApbReads apbToBusZip) apbReadsExp
 
 def apbToBusAcks : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) =>
-    Apb.Law.pready (toBusApbRespOf o)) apbToBusRun)
+    Hdl.ProtocolLaw.Apb.Law.pready (toBusApbRespOf o)) apbToBusRun)
 
 ------------------------------------------------------------------------------------
 -- 3. Bus master -> classic Wishbone slave: a combinational field mapping.
@@ -426,20 +426,20 @@ def wbZip : List (Hdl.Core.HwTy.El (Wishbone.In.code 8 16) × Hdl.Core.HwTy.El (
 def wbRespMatchesAll : List Bool :=
   zipWith (fun (i : Hdl.Core.HwTy.El (Wishbone.In.code 8 16)) (o : Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) =>
     Bool.and
-      (Wishbone.Law.ResponseMatchesStep (wbBusReqOf i) (wbBusRespOf o) (wbReqOf o))
-      (Wishbone.Law.StrobeToWbStep (wbBusReqOf i) (wbReqOf o))) wbIns wbRun
+      (Hdl.ProtocolLaw.Wishbone.Law.ResponseMatchesStep (wbBusReqOf i) (wbBusRespOf o) (wbReqOf o))
+      (Hdl.ProtocolLaw.Wishbone.Law.StrobeToWbStep (wbBusReqOf i) (wbReqOf o))) wbIns wbRun
 
 def wbStablePairs : List (Hdl.Core.HwTy.El (Wishbone.In.code 8 16) × Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) → Bool
   | .cons (i, o) rest =>
     match rest with
     | .cons (i', o') _ =>
       Bool.and
-        (Wishbone.Law.StableStep (wbReqOf o) (wbSlaveOf i) (wbReqOf o'))
+        (Hdl.ProtocolLaw.Wishbone.Law.StableStep (wbReqOf o) (wbSlaveOf i) (wbReqOf o'))
         (Bool.and
-          (Bus.Law.ReqWStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))
+          (Hdl.ProtocolLaw.Bus.Law.ReqWStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))
           (Bool.and
-            (Bus.Law.ReqWPayloadStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))
-            (Bus.Law.ReqWStrobeStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWPayloadStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWStrobeStableStep (wbBusReqOf i) (wbBusRespOf o) (wbBusReqOf i'))))
     | .nil => .true
   | .nil => .true
 
@@ -548,10 +548,10 @@ def wbToBusZip : List (Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16) × Hdl.Core
 def wbToBusRespMatchesAll : List Bool :=
   zipWith (fun (i : Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16)) (o : Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) =>
     Bool.and
-      (Wishbone.Law.AckOnlyReqStep (wbToBusWbOf i) (wbToBusRespOf o))
+      (Hdl.ProtocolLaw.Wishbone.Law.AckOnlyReqStep (wbToBusWbOf i) (wbToBusRespOf o))
       (Bool.and
-        (Wishbone.Law.StrobeToBusStep (wbToBusWbOf i) (wbToBusReqOf o))
-        (Wishbone.Law.ResponseMatchesStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusWbOf i))))
+        (Hdl.ProtocolLaw.Wishbone.Law.StrobeToBusStep (wbToBusWbOf i) (wbToBusReqOf o))
+        (Hdl.ProtocolLaw.Wishbone.Law.ResponseMatchesStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusWbOf i))))
     wbToBusIns wbToBusRun
 
 def wbToBusStablePairs :
@@ -560,12 +560,12 @@ def wbToBusStablePairs :
     match rest with
     | .cons (i', o') _ =>
       Bool.and
-        (Wishbone.Law.StableStep (wbToBusWbOf i) (wbToBusRespOf o) (wbToBusWbOf i'))
+        (Hdl.ProtocolLaw.Wishbone.Law.StableStep (wbToBusWbOf i) (wbToBusRespOf o) (wbToBusWbOf i'))
         (Bool.and
-          (Bus.Law.ReqWStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))
+          (Hdl.ProtocolLaw.Bus.Law.ReqWStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))
           (Bool.and
-            (Bus.Law.ReqWPayloadStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))
-            (Bus.Law.ReqWStrobeStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWPayloadStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))
+            (Hdl.ProtocolLaw.Bus.Law.ReqWStrobeStableStep (wbToBusReqOf o) (wbToBusSlaveOf i) (wbToBusReqOf o'))))
     | .nil => .true
   | .nil => .true
 
@@ -585,7 +585,7 @@ def wbToBusReadOk : Bool := eqNatList (collectWbReads wbToBusZip) apbReadsExpect
 
 def wbToBusAcks : Nat :=
   countTrue (Hdl.Core.map (fun (o : Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) =>
-    Wishbone.Law.ack (wbToBusRespOf o)) wbToBusRun)
+    Hdl.ProtocolLaw.Wishbone.Law.ack (wbToBusRespOf o)) wbToBusRun)
 
 ------------------------------------------------------------------------------------
 -- 5. AXI4-Lite bundles: round trips and the Hdl.Bus.ReqW views.
@@ -613,20 +613,20 @@ def axSlaveOutOk : Bool :=
   axRoundTrip (AxiLite.SlaveOut.bundle 8 16) axSlaveOutV
 
 def axWriteOk : Bool :=
-  AxiLite.Law.WriteReqOk (Hdl.Core.Bundle.toEl (AxiLite.Aw.bundle 8)
+  Hdl.ProtocolLaw.AxiLite.Law.WriteReqOk (Hdl.Core.Bundle.toEl (AxiLite.Aw.bundle 8)
       (AxiLite.Aw.mk (BitVec.ofNat 8 42) (BitVec.ofNat 1 1)))
     (Hdl.Core.Bundle.toEl (AxiLite.W.bundle 16)
       (AxiLite.W.mk (BitVec.ofNat 16 47806) (BitVec.ofNat 2 2) (BitVec.ofNat 1 1)))
 
 def axReadOk : Bool :=
-  AxiLite.Law.ReadReqOk (aw := 8) (dw := 16)
+  Hdl.ProtocolLaw.AxiLite.Law.ReadReqOk (aw := 8) (dw := 16)
     (Hdl.Core.Bundle.toEl (AxiLite.Ar.bundle 8) (AxiLite.Ar.mk (BitVec.ofNat 8 7) (BitVec.ofNat 1 1)))
 
 def axErrOk : Bool :=
-  Bool.and (AxiLite.Law.ErrOk (BitVec.ofNat 2 0))
-    (Bool.and (AxiLite.Law.ErrOk (BitVec.ofNat 2 1))
-      (Bool.and (AxiLite.Law.ErrOk (BitVec.ofNat 2 2))
-        (AxiLite.Law.ErrOk (BitVec.ofNat 2 3))))
+  Bool.and (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 0))
+    (Bool.and (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 1))
+      (Bool.and (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 2))
+        (Hdl.ProtocolLaw.AxiLite.Law.ErrOk (BitVec.ofNat 2 3))))
 
 def protocolWellFormed : Bool :=
   Bool.and (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "apb" (Apb.busToApbC 8 16)))
