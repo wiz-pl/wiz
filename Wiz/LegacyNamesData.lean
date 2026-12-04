@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "fe9a1da114b7b930826827e4e50d5949b69b05f9cd6dee0b737856061c6548e5"
+def sourceDigest : String := "05d2f20612f83ee42700554a394eb720360c88e7a01c555e6d785e0d4d08e0b6"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -8636,15 +8636,6 @@ def keys : Array String :=
     "Web.InfoTree	InfoTree.treeSection",
     "Web.InfoTree	InfoTree.treeView",
     "Web.InfoTree	InfoTree.view",
-    "Web.Landing	Landing.Msg",
-    "Web.Landing	Landing.State",
-    "Web.Landing	Landing.app",
-    "Web.Landing	Landing.initial",
-    "Web.Landing	Landing.option",
-    "Web.Landing	Landing.panel",
-    "Web.Landing	Landing.rootClass",
-    "Web.Landing	Landing.update",
-    "Web.Landing	Landing.view",
     "Web.Loom	Loom.App",
     "Web.Loom	Loom.App.dispatch",
     "Web.Loom	Loom.App.event",
@@ -8808,8 +8799,8 @@ def keys : Array String :=
     "Web.Playground	Page.requests",
     "Web.Playground	Page.reset",
     "Web.Playground	Page.selectionGo",
-    "Web.Playground	Page.selectionOf"] ++
-  #["Web.Playground	Page.setEditor",
+    "Web.Playground	Page.selectionOf",
+    "Web.Playground	Page.setEditor",
     "Web.Playground	Page.setEngine",
     "Web.Playground	Page.setOutput",
     "Web.Playground	Page.setPanel",
@@ -8817,8 +8808,8 @@ def keys : Array String :=
     "Web.Playground	Page.splitKey",
     "Web.Playground	Page.stateOf",
     "Web.Playground	Page.status",
-    "Web.Playground	Page.toolbar",
-    "Web.Playground	Page.touch",
+    "Web.Playground	Page.toolbar"] ++
+  #["Web.Playground	Page.touch",
     "Web.Playground	Page.update",
     "Web.Playground	Page.view",
     "Web.Playground	Page.widgetHead",
@@ -9208,8 +9199,8 @@ def keys : Array String :=
     "Word	UIntN.lorNative",
     "Word	UIntN.lt",
     "Word	UIntN.ltNative",
-    "Word	UIntN.max"] ++
-  #["Word	UIntN.mkR",
+    "Word	UIntN.max",
+    "Word	UIntN.mkR",
     "Word	UIntN.mod",
     "Word	UIntN.modNative",
     "Word	UIntN.msb",
@@ -9217,8 +9208,8 @@ def keys : Array String :=
     "Word	UIntN.mul",
     "Word	UIntN.mulNative",
     "Word	UIntN.neg",
-    "Word	UIntN.not",
-    "Word	UIntN.notNative",
+    "Word	UIntN.not"] ++
+  #["Word	UIntN.notNative",
     "Word	UIntN.ofBits",
     "Word	UIntN.ofNat",
     "Word	UIntN.ofNatNative",

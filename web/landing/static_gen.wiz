@@ -12,12 +12,12 @@ import Json
 import Web.Landing
 import Web.Loom
 
-def s0 : Landing.State := Landing.initial
-def rendered : Loom.Rendered Landing.Msg := Loom.LiveApp.render Landing.app s0
+def s0 : Web.Landing.State := Web.Landing.initial
+def rendered : Loom.Rendered Web.Landing.Msg := Loom.LiveApp.render Web.Landing.app s0
 
 def fields : List (String × Json) :=
   [ Json.field "html" (Json.mkStr rendered.html)
-  , Json.field "hash" (Json.mkStr (Loom.LiveApp.ssrHash Landing.app s0))
+  , Json.field "hash" (Json.mkStr (Loom.LiveApp.ssrHash Web.Landing.app s0))
   , Json.field "nodes"
       (Json.ofNat (Loom.nodeCount (Loom.RNode.ofList (Loom.RNode.siblings rendered.tree))))
   ]
