@@ -187,9 +187,9 @@ is a content *name* rather than an analysis anchor, because nothing was analysed
 path is what `--source` was given (so the live host can form the LSP URI). -/
 def Scry.webSourceOf (path : String) : EIO Web.Source.Model.Source.File := do
   text ← FS.readFile path;
-  let i := EditorModel.index text;
+  let i := Web.EditorModel.index text;
   EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
-    path (Scry.webLanguage path) text (EditorModel.lineCount i))
+    path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
 partial def Scry.webSourcesGo : List String → List String → EIO (List Web.Source.Model.Source.File)
@@ -211,7 +211,7 @@ def Scry.webLinesJson (lines : List Web.Hover.Line) : Json :=
 def Scry.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
     (spanText title rule severity findingId : String) (lines : List Web.Hover.Line)
     (rows : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding)
-    (indexOf : String → Option EditorModel.PositionIndex) : String :=
+    (indexOf : String → Option Web.EditorModel.PositionIndex) : String :=
   let rowJson : Web.Source.Model.Source.FactRow → Json := fun r => match indexOf r.fileId with
     | .some i => Scry.webFactJson i r
     | .none => Json.mkObj [("kind", Json.mkStr r.kind)];
@@ -242,9 +242,9 @@ def Scry.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : Lis
     (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
-    | .none => EditorModel.index "";
+    | .none => Web.EditorModel.index "";
   let sinkText := match Scry.webFileOf files f.fileId with
-    | .some file => EditorModel.slice (EditorModel.index file.text) f.span.start f.span.stop
+    | .some file => Web.EditorModel.slice (Web.EditorModel.index file.text) f.span.start f.span.stop
     | .none => "";
   let checkedText := match f.checked with
     | .true => "rule derivation checked against this EDB"
@@ -264,7 +264,7 @@ def Scry.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List
     (findings : List Web.Source.Model.Source.Finding) (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
-    | .none => EditorModel.index "";
+    | .none => Web.EditorModel.index "";
   let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
   let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
   let title := String.append "Info at " (Web.Source.Span.Source.Span.show i f.span);

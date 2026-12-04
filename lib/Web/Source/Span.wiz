@@ -74,12 +74,12 @@ def Web.Source.Span.Source.Span.merge (a b : Web.Source.Span.Source.Span) : Web.
   Web.Source.Span.Source.Span.mk start stop
 
 /-- The UTF-16 offset of the end of line `line` (0-based), in the indexed text. -/
-def Web.Source.Span.Source.Span.lineStart (i : EditorModel.PositionIndex) (line : Nat) : Nat :=
-  EditorModel.lineStartAt i line
+def Web.Source.Span.Source.Span.lineStart (i : Web.EditorModel.PositionIndex) (line : Nat) : Nat :=
+  Web.EditorModel.lineStartAt i line
 
 /-- The UTF-16 column of a 1-based code-point column on `line` (0-based). A character
 outside the BMP counts as two UTF-16 units; a column past the line stops at its break,
-as `EditorModel.offsetFromPosition` does. -/
+as `Web.EditorModel.offsetFromPosition` does. -/
 partial def Web.Source.Span.Source.Span.utf16ColumnGo (cs : List Char) (want : Nat) (n acc : Nat) : Nat :=
   match cs with
   | .nil => acc
@@ -93,8 +93,8 @@ partial def Web.Source.Span.Source.Span.utf16ColumnGo (cs : List Char) (want : N
 
 /-- `(starts, ends)` of every line of `text`, from its UTF-16 units: a line starts after
 the previous newline and ends at its own newline (or at the text's end, which may be a
-line's end or its terminator). `EditorModel.index`'s table is not used here:
-`EditorModel.lineTableGo` records the newline's own offset as the *next* line's start while
+line's end or its terminator). `Web.EditorModel.index`'s table is not used here:
+`Web.EditorModel.lineTableGo` records the newline's own offset as the *next* line's start while
 `lineEndAt` subtracts one from it, so the two ends disagree by one unit per line, and every
 span below a line came out one unit short per line (`Unicode.cs`'s 32-line text put its
 sink 32 units past its call - 1271..1289 for a call at 1274..1292). That is an
@@ -116,7 +116,7 @@ partial def Web.Source.Span.Source.Span.lineTableGo (off : Nat) (starts ends : U
 
 def Web.Source.Span.Source.Span.lineTableOf (text : String) : Web.Source.Span.Source.Span.LineTable :=
   Web.Source.Span.Source.Span.lineTableGo 0 (U32Array.ofList [U32.ofNat 0]) U32Array.empty
-    (EditorModel.units text)
+    (Web.EditorModel.units text)
 
 /-- The 0-based line and the UTF-16 offset of its start in `t`, clamped into the text. -/
 def Web.Source.Span.Source.Span.lineStartIn (t : Web.Source.Span.Source.Span.LineTable) (line : Nat) : Nat :=
@@ -137,7 +137,7 @@ def Web.Source.Span.Source.Span.lineEndIn (t : Web.Source.Span.Source.Span.LineT
 of 0 means "no origin": the empty span at the start. The column walks the line's code
 points, adding 2 for one outside the BMP: scry's column counts code points, a `Web.Source.Span.Source.Span`
 counts UTF-16 units. -/
-def Web.Source.Span.Source.Span.ofLineColumn (i : EditorModel.PositionIndex) (line column : Nat) : Nat :=
+def Web.Source.Span.Source.Span.ofLineColumn (i : Web.EditorModel.PositionIndex) (line column : Nat) : Nat :=
   match Nat.beq line 0 with
   | .true => 0
   | .false =>
@@ -145,7 +145,7 @@ def Web.Source.Span.Source.Span.ofLineColumn (i : EditorModel.PositionIndex) (li
     let line0 := line - 1;
     let start := Web.Source.Span.Source.Span.lineStartIn t line0;
     let stop := Web.Source.Span.Source.Span.lineEndIn t line0;
-    let text := EditorModel.slice i start stop;
+    let text := Web.EditorModel.slice i start stop;
     let col0 := match Nat.beq column 0 with
       | .true => 0
       | .false => column - 1;
@@ -153,7 +153,7 @@ def Web.Source.Span.Source.Span.ofLineColumn (i : EditorModel.PositionIndex) (li
 
 /-- A scry origin (1-based code-point lines/columns) as a UTF-16 span. A missing end
 (`endLine = 0`) is a one-unit caret at the start. -/
-def Web.Source.Span.Source.Span.ofOrigin (i : EditorModel.PositionIndex)
+def Web.Source.Span.Source.Span.ofOrigin (i : Web.EditorModel.PositionIndex)
     (line column endLine endColumn : Nat) : Web.Source.Span.Source.Span :=
   let start := Web.Source.Span.Source.Span.ofLineColumn i line column;
   let stop := match Nat.beq endLine 0 with
@@ -162,32 +162,32 @@ def Web.Source.Span.Source.Span.ofOrigin (i : EditorModel.PositionIndex)
   Web.Source.Span.Source.Span.make start stop
 
 /-- An LSP position (0-based line, UTF-16 character) as a span of one unit. -/
-def Web.Source.Span.Source.Span.ofPosition (i : EditorModel.PositionIndex)
-    (p : EditorModel.Position) : Web.Source.Span.Source.Span :=
-  let start := EditorModel.offsetFromPosition i p;
+def Web.Source.Span.Source.Span.ofPosition (i : Web.EditorModel.PositionIndex)
+    (p : Web.EditorModel.Position) : Web.Source.Span.Source.Span :=
+  let start := Web.EditorModel.offsetFromPosition i p;
   Web.Source.Span.Source.Span.mk start (start + 1)
 
 /-- The 0-based line of an offset. -/
-def Web.Source.Span.Source.Span.lineOf (i : EditorModel.PositionIndex) (n : Nat) : Nat :=
-  EditorModel.lineOfOffset i n
+def Web.Source.Span.Source.Span.lineOf (i : Web.EditorModel.PositionIndex) (n : Nat) : Nat :=
+  Web.EditorModel.lineOfOffset i n
 
 /-- The 0-based line and UTF-16 column of an offset. -/
-def Web.Source.Span.Source.Span.positionOf (i : EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
-  let p := EditorModel.positionFromOffset i n;
+def Web.Source.Span.Source.Span.positionOf (i : Web.EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
+  let p := Web.EditorModel.positionFromOffset i n;
   (p.line, p.character)
 
 /-- The text a span covers. -/
-def Web.Source.Span.Source.Span.text (i : EditorModel.PositionIndex) (s : Web.Source.Span.Source.Span) : String :=
-  EditorModel.slice i (Web.Source.Span.Source.Span.clamp (EditorModel.length i.text) s).start
-    (Web.Source.Span.Source.Span.clamp (EditorModel.length i.text) s).stop
+def Web.Source.Span.Source.Span.text (i : Web.EditorModel.PositionIndex) (s : Web.Source.Span.Source.Span) : String :=
+  Web.EditorModel.slice i (Web.Source.Span.Source.Span.clamp (Web.EditorModel.length i.text) s).start
+    (Web.Source.Span.Source.Span.clamp (Web.EditorModel.length i.text) s).stop
 
 /-- The 1-based `LINE:COL` of an offset, for a route or a label. -/
-def Web.Source.Span.Source.Span.lineColumnText (i : EditorModel.PositionIndex) (n : Nat) : String :=
+def Web.Source.Span.Source.Span.lineColumnText (i : Web.EditorModel.PositionIndex) (n : Nat) : String :=
   let p := Web.Source.Span.Source.Span.positionOf i n;
   String.append (Nat.repr (p.1 + 1)) (String.append ":" (Nat.repr (p.2 + 1)))
 
 /-- The 1-based `LINE:COL-LINE:COL` of a span. -/
-def Web.Source.Span.Source.Span.show (i : EditorModel.PositionIndex) (s : Web.Source.Span.Source.Span) : String :=
+def Web.Source.Span.Source.Span.show (i : Web.EditorModel.PositionIndex) (s : Web.Source.Span.Source.Span) : String :=
   String.append (Web.Source.Span.Source.Span.lineColumnText i s.start)
     (String.append "-" (Web.Source.Span.Source.Span.lineColumnText i s.stop))
 
@@ -200,7 +200,7 @@ def Web.Source.Span.Source.Span.parseOne (part : String) : Option (Nat × Nat) :
   | _ => .none
 
 /-- A `L:C` or `L:C-L:C` fragment (1-based) as a span. A missing end is a caret. -/
-def Web.Source.Span.Source.Span.parse (i : EditorModel.PositionIndex) (fragment : String) : Option Web.Source.Span.Source.Span :=
+def Web.Source.Span.Source.Span.parse (i : Web.EditorModel.PositionIndex) (fragment : String) : Option Web.Source.Span.Source.Span :=
   match String.splitOn fragment "-" with
   | .cons a .nil => match Web.Source.Span.Source.Span.parseOne a with
     | .some p => .some (Web.Source.Span.Source.Span.ofOrigin i p.1 p.2 0 0)

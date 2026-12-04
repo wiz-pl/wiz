@@ -560,7 +560,7 @@ partial def Scry.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat → Optio
         let step := match n with
           | 0 => 1
           | _ => n;
-        Scry.Cs.unitOfByteGo b rest (Nat.add u (List.length (EditorModel.unitsOf c)))
+        Scry.Cs.unitOfByteGo b rest (Nat.add u (List.length (Web.EditorModel.unitsOf c)))
           (Nat.add byte step)
 
 /-- The UTF-16 offset of the character at UTF-8 byte `b`; the end of the text
@@ -568,7 +568,7 @@ partial def Scry.Cs.unitOfByteGo (b : Nat) : List Char → Nat → Nat → Optio
 not a character start but is a valid span end (a root can stop there). -/
 def Scry.Cs.unitOfByte (text : String) (b : Nat) : Option Nat :=
   match Nat.beq b (Scry.webUtf8Size text) with
-  | .true => .some (List.foldl (fun u c => Nat.add u (List.length (EditorModel.unitsOf c)))
+  | .true => .some (List.foldl (fun u c => Nat.add u (List.length (Web.EditorModel.unitsOf c)))
       0 (String.chars text))
   | .false => Scry.Cs.unitOfByteGo b (String.chars text) 0 0
 
@@ -656,7 +656,7 @@ def Scry.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat × Nat) 
     let step := match n with
       | 0 => 1
       | _ => n;
-    let w := List.length (EditorModel.unitsOf c);
+    let w := List.length (Web.EditorModel.unitsOf c);
     Scry.Cs.unitRowsGo rest (Nat.add bytes step) (Nat.add units w)
       (List.cons (bytes, units, w) out)
 
@@ -687,13 +687,13 @@ partial def Scry.Cs.firstUnitIn (t : Scry.Cs.UnitTable) (lo hi : Nat) (u : Nat) 
 /-- The characters of `s` whose UTF-16 range is inside `[from, to)`, starting at unit
 offset `units`. This is a **character** slice of the source, not a decode of unit
 indices: the old code emitted each character's unit *offsets* and passed them to
-`EditorModel.stringOfUnits` as if they were code units, which is only right while every
+`Web.EditorModel.stringOfUnits` as if they were code units, which is only right while every
 byte, character and unit agree (pure ASCII). On a file with any non-ASCII text the title
 came out as unrelated Greek/Cyrillic letters. -/
 partial def Scry.Cs.sliceCharsFrom (from to : Nat) (units : Nat) : List Char → String
   | .nil => ""
   | .cons c rest =>
-    let w := List.length (EditorModel.unitsOf c);
+    let w := List.length (Web.EditorModel.unitsOf c);
     let inside := Bool.and (Nat.le from units) (Nat.le (Nat.add units w) to);
     String.append (match inside with
         | .true => String.mk [c]
@@ -713,7 +713,7 @@ def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
 
 /-- A node's title from the file's unit table and a reader span: its kind, plus its text
 when its kind holds a value, clipped at 40 units. The old title path rebuilt
-`EditorModel.index text` (the whole file) per node; this reads the file's unit table
+`Web.EditorModel.index text` (the whole file) per node; this reads the file's unit table
 instead, which `factsOf` builds once. -/
 def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Web.Source.Span.Source.Span) (kind : String) : String :=
   let valueKind : Bool := List.any (fun k => String.eq kind k)
@@ -846,7 +846,7 @@ def Scry.Cs.capKept (cap : Nat) (places : List (Option Scry.Cs.NodePlace)) :
 /-- The row for node `i` from its place: its `kind` and `title`, its `parent`'s node id
 (`""` for the root), its `field` on that arc, its sibling `order` and its `depth`. The
 `title` reuses the row's own span and the file's unit table instead of re-slicing the
-whole text through a new `EditorModel.index` per node. -/
+whole text through a new `Web.EditorModel.index` per node. -/
 def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
     (base i : Nat) (pl : Scry.Cs.NodePlace) : Web.Source.Model.Source.FactRow :=
   let kind := Scry.CstStore.kindName store i;
@@ -882,7 +882,7 @@ placeable rows the cap left out (the manifest and the run report say so).
 **The columns are per file, not per node.** The old version asked, for every node, its
 span (`unitOfByte` over the whole text, twice), then its depth (`nodeDepth`: one
 `parentOf` per ancestor), its slot (`nodeSlot`: a walk of the parent's whole child list)
-and its title (`nodeTitle`: `EditorModel.index text` on the whole text, then two more full
+and its title (`nodeTitle`: `Web.EditorModel.index text` on the whole text, then two more full
 scans per end) - and asked the depth again through `astDepthOf`, then inserted the node
 into a sorted list. On a file of n nodes that is O(n · (depth + chars) + Σchildren) per
 file: a large tree's bundle was superlinear in the tree while the fixpoint after it stayed
@@ -965,7 +965,7 @@ have a type where a bare `[]` literal would leave the element type unconstrained
 def Scry.Cs.RejectedOrigin.nil : List Scry.RejectedOrigin := []
 
 /-- `Scry.Cs.placedOf`'s walk: `k` is the index of `sts`'s first step. -/
-partial def Scry.Cs.placedGo (i : EditorModel.PositionIndex) (findId : String) :
+partial def Scry.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId : String) :
     List Scry.ReportStep → Nat →
     List Scry.ReindexedOrigin × List Scry.ReindexedOrigin × List Scry.RejectedOrigin
   | .nil, _ => ([], [], Scry.Cs.RejectedOrigin.nil)
@@ -1008,7 +1008,7 @@ step gets). A step that has an origin but no character of this file gets a
 def Scry.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.OriginMap) :
     List Scry.ReportStep × List Scry.ReindexedOrigin × List Scry.RejectedOrigin :=
   let steps := List.map (Scry.reportStepOf m) f.path;
-  let i := EditorModel.index text;
+  let i := Web.EditorModel.index text;
   let placed := Scry.Cs.placedGo i findId steps 0;
   (steps, placed.2.1, placed.2.2)
 

@@ -564,7 +564,7 @@ partial def Web.Playground.Page.selectionGo : List String → Nat × Nat
   | .cons part rest =>
     match String.stripPrefix part "@" with
     | .some inner => match String.splitOn inner "@" with
-      | .cons a (.cons b _) => (EditorModel.natOf a, EditorModel.natOf b)
+      | .cons a (.cons b _) => (Web.EditorModel.natOf a, Web.EditorModel.natOf b)
       | _ => (0, 0)
     | .none => Web.Playground.Page.selectionGo rest
 
@@ -589,7 +589,7 @@ def Web.Playground.Page.key (s : Web.Playground.Page) (payload : String) : Web.P
   else if String.eq p.1 "Tab" then
     let sel := Web.Playground.Page.selectionOf payload;
     { s with edits := s.edits + 1,
-      editPayload := EditorModel.indentJson s.editor.text (Nat.repr sel.1) (Nat.repr sel.2) }
+      editPayload := Web.EditorModel.indentJson s.editor.text (Nat.repr sel.1) (Nat.repr sel.2) }
   else s
 
 /-- What the driver asks after a handled `Web.Loom.onPrevent` event: did the runtime consume

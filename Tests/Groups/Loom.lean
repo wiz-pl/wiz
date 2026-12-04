@@ -250,54 +250,54 @@ def loomGroup : Group where
           [".true", ".false", ".true", ".false", ".true", ".true", "1", "0", "1", "1", ".true"] },
     { name := "editor rules: positions are UTF-16, as the LSP wire format is", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
-          "#term (EditorModel.positionFromOffset (EditorModel.index \"a😀b\\nc\") 3).line\n" ++
-          "#term (EditorModel.positionFromOffset (EditorModel.index \"a😀b\\nc\") 3).character\n" ++
-          "#term EditorModel.offsetFromPosition (EditorModel.index \"a😀b\\nc\") (EditorModel.Position.mk 1 1)\n" ++
-          "#term EditorModel.offsetFromPosition (EditorModel.index \"ab\\ncd\") (EditorModel.Position.mk 0 5)\n" ++
-          "#term (EditorModel.codePointPositionFromOffset (EditorModel.index \"a😀b\\nc\") 3).character\n" ++
-          "#term EditorModel.utf16OffsetFromCodePoints (EditorModel.index \"a😀b\\nc\") 2\n" ++
-          "#term EditorModel.codePointOffsetFromUtf16 (EditorModel.index \"a😀b\\nc\") 3")
+          "#term (Web.EditorModel.positionFromOffset (Web.EditorModel.index \"a😀b\\nc\") 3).line\n" ++
+          "#term (Web.EditorModel.positionFromOffset (Web.EditorModel.index \"a😀b\\nc\") 3).character\n" ++
+          "#term Web.EditorModel.offsetFromPosition (Web.EditorModel.index \"a😀b\\nc\") (Web.EditorModel.Position.mk 1 1)\n" ++
+          "#term Web.EditorModel.offsetFromPosition (Web.EditorModel.index \"ab\\ncd\") (Web.EditorModel.Position.mk 0 5)\n" ++
+          "#term (Web.EditorModel.codePointPositionFromOffset (Web.EditorModel.index \"a😀b\\nc\") 3).character\n" ++
+          "#term Web.EditorModel.utf16OffsetFromCodePoints (Web.EditorModel.index \"a😀b\\nc\") 2\n" ++
+          "#term Web.EditorModel.codePointOffsetFromUtf16 (Web.EditorModel.index \"a😀b\\nc\") 3")
           ["0", "3", "6", "2", "2", "3", "2"] },
     { name := "editor rules: a diagnostic becomes merged, line-clipped spans", run := fun _ =>
         okLoom ("import Json\nimport Web.EditorModel\n" ++
           "def one := \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":13},\\\"end\\\":{\\\"line\\\":0,\\\"character\\\":17}},\\\"severity\\\":1,\\\"message\\\":\\\"unknown identifier\\\"}]\"\n" ++
           "def multi := \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":4},\\\"end\\\":{\\\"line\\\":2,\\\"character\\\":2}},\\\"severity\\\":2,\\\"message\\\":\\\"w\\\"}]\"\n" ++
           "def overlap := \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":1},\\\"end\\\":{\\\"line\\\":0,\\\"character\\\":4}},\\\"severity\\\":2,\\\"message\\\":\\\"warning\\\"},{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":0,\\\"character\\\":2},\\\"end\\\":{\\\"line\\\":0,\\\"character\\\":5}},\\\"severity\\\":1,\\\"message\\\":\\\"error\\\"}]\"\n" ++
-          "#term List.length (EditorModel.squiggleSegments (EditorModel.index \"def f : Nat := nope\\n\") one 0)\n" ++
-          "#term String.contains (EditorModel.segmentsJson (EditorModel.index \"def f : Nat := nope\\n\") one 0) \"\\\"start\\\":13\"\n" ++
-          "#term List.length (EditorModel.squiggleSegments (EditorModel.index \"one two\\nthree four\\nfive\") multi 0)\n" ++
-          "#term String.contains (EditorModel.segmentsJson (EditorModel.index \"one two\\nthree four\\nfive\") multi 0) \"\\\"start\\\":19\"\n" ++
-          "#term List.length (EditorModel.squiggleSegments (EditorModel.index \"abcdef\") overlap 0)\n" ++
-          "#term match List.head (EditorModel.squiggleSegments (EditorModel.index \"abcdef\") overlap 0) with | .some s => s.severity | .none => 0\n" ++
-          "#term match List.head (EditorModel.squiggleSegments (EditorModel.index \"abcdef\") overlap 0) with | .some s => s.stop | .none => 0\n" ++
-          "#term List.length (EditorModel.squiggleSegments (EditorModel.index \"ab\") \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":4,\\\"character\\\":0}}}]\" 0)")
+          "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"def f : Nat := nope\\n\") one 0)\n" ++
+          "#term String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"def f : Nat := nope\\n\") one 0) \"\\\"start\\\":13\"\n" ++
+          "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"one two\\nthree four\\nfive\") multi 0)\n" ++
+          "#term String.contains (Web.EditorModel.segmentsJson (Web.EditorModel.index \"one two\\nthree four\\nfive\") multi 0) \"\\\"start\\\":19\"\n" ++
+          "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0)\n" ++
+          "#term match List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.severity | .none => 0\n" ++
+          "#term match List.head (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"abcdef\") overlap 0) with | .some s => s.stop | .none => 0\n" ++
+          "#term List.length (Web.EditorModel.squiggleSegments (Web.EditorModel.index \"ab\") \"[{\\\"range\\\":{\\\"start\\\":{\\\"line\\\":4,\\\"character\\\":0}}}]\" 0)")
           ["1", ".true", "3", ".true", "1", "1", "5", "0"] },
     { name := "editor rules: completions filter, order, move and insert", run := fun _ =>
         okLoom ("import Json\nimport Web.EditorModel\n" ++
           "def items := \"[{\\\"label\\\":\\\"Nat.add\\\"},{\\\"label\\\":\\\"Nat.sub\\\"},{\\\"label\\\":\\\"natPred\\\"},{\\\"label\\\":\\\"Bool.and\\\"},{\\\"label\\\":\\\"Nat.succ\\\",\\\"sortText\\\":\\\"0\\\"},{\\\"label\\\":\\\"add\\\"}]\"\n" ++
-          "def names (xs : List Json) : List String := List.map EditorModel.itemLabel xs\n" ++
-          "#term List.length (EditorModel.completionItems items)\n" ++
-          "#term String.intercalate \",\" (names (EditorModel.filterCompletions (EditorModel.completionItems items) \"Nat.ad\" 0))\n" ++
-          "#term String.intercalate \",\" (names (EditorModel.filterCompletions (EditorModel.completionItems items) \"NAT.S\" 0))\n" ++
-          "#term String.intercalate \",\" (names (EditorModel.filterCompletions (EditorModel.completionItems items) \"add\" 0))\n" ++
-          "#term (EditorModel.identifierPrefix (EditorModel.index \"def foo := Nat.ad\") 17).1\n" ++
-          "#term (EditorModel.identifierPrefix (EditorModel.index \"def foo := Nat.ad\") 17).2\n" ++
-          "#term EditorModel.completionScore (Json.mkObj [(\"label\", Json.mkStr \"Nat.add\")]) \"dd\"\n" ++
-          "#term EditorModel.intString (EditorModel.moveSelection (EditorModel.intOf \"0\") (EditorModel.intOf \"-1\") (EditorModel.intOf \"3\"))\n" ++
-          "#term EditorModel.intString (EditorModel.moveSelection (EditorModel.intOf \"2\") (EditorModel.intOf \"1\") (EditorModel.intOf \"3\"))\n" ++
-          "#term EditorModel.stripSnippet \"foo ${1:bar} $2 ${0}\"\n" ++
-          "#term (EditorModel.acceptCompletion \"def x := tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 11).text\n" ++
-          "#term (EditorModel.acceptCompletion \"def x := tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 11).caret\n" ++
-          "#term (EditorModel.acceptCompletion \"😀 tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 5).caret\n" ++
-          "#term EditorModel.completionTrigger (EditorModel.index \"-- no\") \"t\" 5\n" ++
-          "#term EditorModel.completionTrigger (EditorModel.index \"-- x\\n\") \"t\" 5")
+          "def names (xs : List Json) : List String := List.map Web.EditorModel.itemLabel xs\n" ++
+          "#term List.length (Web.EditorModel.completionItems items)\n" ++
+          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"Nat.ad\" 0))\n" ++
+          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"NAT.S\" 0))\n" ++
+          "#term String.intercalate \",\" (names (Web.EditorModel.filterCompletions (Web.EditorModel.completionItems items) \"add\" 0))\n" ++
+          "#term (Web.EditorModel.identifierPrefix (Web.EditorModel.index \"def foo := Nat.ad\") 17).1\n" ++
+          "#term (Web.EditorModel.identifierPrefix (Web.EditorModel.index \"def foo := Nat.ad\") 17).2\n" ++
+          "#term Web.EditorModel.completionScore (Json.mkObj [(\"label\", Json.mkStr \"Nat.add\")]) \"dd\"\n" ++
+          "#term Web.EditorModel.intString (Web.EditorModel.moveSelection (Web.EditorModel.intOf \"0\") (Web.EditorModel.intOf \"-1\") (Web.EditorModel.intOf \"3\"))\n" ++
+          "#term Web.EditorModel.intString (Web.EditorModel.moveSelection (Web.EditorModel.intOf \"2\") (Web.EditorModel.intOf \"1\") (Web.EditorModel.intOf \"3\"))\n" ++
+          "#term Web.EditorModel.stripSnippet \"foo ${1:bar} $2 ${0}\"\n" ++
+          "#term (Web.EditorModel.acceptCompletion \"def x := tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 11).text\n" ++
+          "#term (Web.EditorModel.acceptCompletion \"def x := tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 11).caret\n" ++
+          "#term (Web.EditorModel.acceptCompletion \"😀 tw\" \"{\\\"label\\\":\\\"twice\\\"}\" 5).caret\n" ++
+          "#term Web.EditorModel.completionTrigger (Web.EditorModel.index \"-- no\") \"t\" 5\n" ++
+          "#term Web.EditorModel.completionTrigger (Web.EditorModel.index \"-- x\\n\") \"t\" 5")
           ["6", r#""Nat.add,add""#, r#""Nat.succ,Nat.sub""#, r#""add,Nat.add""#, "11",
            r#""Nat.ad""#, "2", r#""2""#, r#""0""#, r#""foo bar  ""#, r#""def x := twice""#, "14", "8",
            ".false", ".true"] },
     { name := "editor rules: Tab indents a line or a selection as a host edit", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
-          "def atCaret := EditorModel.indentJson \"a\\nb\\nc\" \"1\" \"1\"\n" ++
-          "def selected := EditorModel.indentJson \"a\\nb\\nc\" \"0\" \"3\"\n" ++
+          "def atCaret := Web.EditorModel.indentJson \"a\\nb\\nc\" \"1\" \"1\"\n" ++
+          "def selected := Web.EditorModel.indentJson \"a\\nb\\nc\" \"0\" \"3\"\n" ++
           "#term String.contains atCaret \"\\\"insert\\\":\\\"  \\\"\"\n" ++
           "#term String.contains atCaret \"\\\"from\\\":1\"\n" ++
           "#term String.contains selected \"  a\"\n" ++
@@ -308,15 +308,15 @@ def loomGroup : Group where
     { name := "editor rules: the position index is a versioned line table that round-trips", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
           "def text := \"ab\\ncd\\nef\"\n" ++
-          "def i := EditorModel.indexVersion 7 text\n" ++
-          "def j := EditorModel.indexFromJson text (EditorModel.indexJson 7 text)\n" ++
+          "def i := Web.EditorModel.indexVersion 7 text\n" ++
+          "def j := Web.EditorModel.indexFromJson text (Web.EditorModel.indexJson 7 text)\n" ++
           "#term i.length\n" ++
-          "#term (EditorModel.positionFromOffset i 4).line\n" ++
-          "#term (EditorModel.positionFromOffset i 4).character\n" ++
-          "#term (EditorModel.positionFromOffset j 4).line\n" ++
-          "#term EditorModel.offsetFromPosition j (EditorModel.Position.mk 1 2)\n" ++
-          "#term (EditorModel.indexAt i 7 text).version\n" ++
-          "#term (EditorModel.indexAt i 8 text).version")
+          "#term (Web.EditorModel.positionFromOffset i 4).line\n" ++
+          "#term (Web.EditorModel.positionFromOffset i 4).character\n" ++
+          "#term (Web.EditorModel.positionFromOffset j 4).line\n" ++
+          "#term Web.EditorModel.offsetFromPosition j (Web.EditorModel.Position.mk 1 2)\n" ++
+          "#term (Web.EditorModel.indexAt i 7 text).version\n" ++
+          "#term (Web.EditorModel.indexAt i 8 text).version")
           ["8", "1", "1", "1", "5", "7", "8"] },
     { name := "editor rules: the selfhost index answers term, goals and declarations", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
@@ -325,13 +325,13 @@ def loomGroup : Group where
           "def entries := \"[{\\\"s\\\":41,\\\"e\\\":42,\\\"kind\\\":\\\"term\\\",\\\"expected\\\":\\\"Nat\\\"}," ++
           "{\\\"s\\\":41,\\\"e\\\":42,\\\"kind\\\":\\\"goal\\\",\\\"goals\\\":[\\\"n : Nat\\\\n⊢ Nat\\\"]}," ++
           "{\\\"s\\\":20,\\\"e\\\":21,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"f\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
-          "def ix := EditorModel.lspIndexJson text \"import Prelude\\n\\n\" entries\n" ++
-          "#term EditorModel.lspIndexSize ix\n" ++
-          "#term String.contains (EditorModel.lspTermGoalJson text ix 25) \"\\\"goal\\\":\\\"Nat\\\"\"\n" ++
-          "#term String.contains (EditorModel.lspGoalJson text ix 25) \"⊢ Nat\"\n" ++
-          "#term String.contains (EditorModel.lspDeclarationsJson text ix) \"\\\"label\\\":\\\"f\\\"\"\n" ++
-          "#term String.contains (EditorModel.lspDeclarationJson text ix \"f\") \"\\\"kind\\\":3\"\n" ++
-          "#term EditorModel.lspTermGoalJson text ix 0")
+          "def ix := Web.EditorModel.lspIndexJson text \"import Prelude\\n\\n\" entries\n" ++
+          "#term Web.EditorModel.lspIndexSize ix\n" ++
+          "#term String.contains (Web.EditorModel.lspTermGoalJson text ix 25) \"\\\"goal\\\":\\\"Nat\\\"\"\n" ++
+          "#term String.contains (Web.EditorModel.lspGoalJson text ix 25) \"⊢ Nat\"\n" ++
+          "#term String.contains (Web.EditorModel.lspDeclarationsJson text ix) \"\\\"label\\\":\\\"f\\\"\"\n" ++
+          "#term String.contains (Web.EditorModel.lspDeclarationJson text ix \"f\") \"\\\"kind\\\":3\"\n" ++
+          "#term Web.EditorModel.lspTermGoalJson text ix 0")
           ["3", ".true", ".true", ".true", ".true", r#""null""#] },
     { name := "selfhost: commands split at column 0 and the engine's lines become diagnostics", run := fun _ =>
         -- The in-page server's pure half (`Web.Selfhost`): the command splitter (doc
@@ -359,7 +359,7 @@ def loomGroup : Group where
         -- not from the caret or the source text in the shim.
         okLoom ("import Json\nimport Web.EditorModel\nimport Web.Selfhost\n" ++
           "def text := \"def twice (n : Nat) : Nat := n + n\\ndef pred (n : Nat) : Nat := n\\n#term twice\\n\"\n" ++
-          "def ix := EditorModel.lspIndexJson text \"import Prelude\\n\\n\" \"[{\\\"s\\\":20,\\\"e\\\":25,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"twice\\\",\\\"detail\\\":\\\"(n : Nat) → Nat\\\",\\\"ckind\\\":3},{\\\"s\\\":54,\\\"e\\\":58,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"pred\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
+          "def ix := Web.EditorModel.lspIndexJson text \"import Prelude\\n\\n\" \"[{\\\"s\\\":20,\\\"e\\\":25,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"twice\\\",\\\"detail\\\":\\\"(n : Nat) → Nat\\\",\\\"ckind\\\":3},{\\\"s\\\":54,\\\"e\\\":58,\\\"kind\\\":\\\"decl\\\",\\\"name\\\":\\\"pred\\\",\\\"detail\\\":\\\"Nat → Nat\\\",\\\"ckind\\\":3}]\"\n" ++
           "#term String.contains (Web.Selfhost.preludeJson \"def a : Nat := 1\") \"import Prelude\"\n" ++
           "#term String.contains (Web.Selfhost.preludeJson \"import Prelude\\ndef a : Nat := 1\") \"\\\"prefix\\\":\\\"\\\"\"\n" ++
           "#term String.contains (Web.Selfhost.completionPrefixJson \"x := tw\" 7) \"\\\"prefix\\\":\\\"tw\\\"\"\n" ++

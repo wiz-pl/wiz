@@ -77,27 +77,27 @@ def loomConsume (s : Web.Playground.Page) (ev : String) : Nat :=
 
 /-- Build the LSP index from the check's entries (code-point offsets into `prefix ++ text`). -/
 def loomIndexBuild (text prefix entries : String) : String :=
-  EditorModel.lspIndexJson text prefix entries
+  Web.EditorModel.lspIndexJson text prefix entries
 
 /-- The number of entries in the index. -/
 def loomIndexSize (index : String) : String :=
-  EditorModel.natString (EditorModel.lspIndexSize index)
+  Web.EditorModel.natString (Web.EditorModel.lspIndexSize index)
 
 /-- `wiz/plainTermGoal` at an offset. -/
 def loomIndexTerm (text index offset : String) : String :=
-  EditorModel.lspTermGoalJson text index (EditorModel.natOf offset)
+  Web.EditorModel.lspTermGoalJson text index (Web.EditorModel.natOf offset)
 
 /-- `wiz/plainGoal` at an offset. -/
 def loomIndexGoal (text index offset : String) : String :=
-  EditorModel.lspGoalJson text index (EditorModel.natOf offset)
+  Web.EditorModel.lspGoalJson text index (Web.EditorModel.natOf offset)
 
 /-- The declarations, in source order. -/
 def loomIndexDeclarations (text index : String) : String :=
-  EditorModel.lspDeclarationsJson text index
+  Web.EditorModel.lspDeclarationsJson text index
 
 /-- The declaration a source name denotes. -/
 def loomIndexDeclaration (text index name : String) : String :=
-  EditorModel.lspDeclarationJson text index name
+  Web.EditorModel.lspDeclarationJson text index name
 
 -- The in-page language server's pure half (`lib/Web/Selfhost.wiz`): the engine's lines
 -- as diagnostics, the command splitter, the Prelude rule and the completion/hover/
@@ -119,7 +119,7 @@ def loomLspOutputLines (output : String) : String :=
 /-- A `parse error N: …` line's code-point offset (`-1` when it is not one). -/
 def loomLspParseError (line : String) : String :=
   match Web.Selfhost.parseErrorOffset line with
-  | .some n => EditorModel.natString n
+  | .some n => Web.EditorModel.natString n
   | .none => "-1"
 
 /-- The diagnostics for the engine's text output, as JSON. -/
@@ -135,11 +135,11 @@ def loomLspDiagnosticsCheck (text answer : String) : String :=
 
 /-- The identifier before the caret: `{start, prefix}`. -/
 def loomLspCompletionPrefix (text offset : String) : String :=
-  Web.Selfhost.completionPrefixJson text (EditorModel.natOf offset)
+  Web.Selfhost.completionPrefixJson text (Web.EditorModel.natOf offset)
 
 /-- The identifier under (or before) the caret: `{start, end, word}`. -/
 def loomLspWordAt (text offset : String) : String :=
-  Web.Selfhost.wordAtJson text (EditorModel.natOf offset)
+  Web.Selfhost.wordAtJson text (Web.EditorModel.natOf offset)
 
 /-- Declarations whose label starts with a prefix, as completion items. -/
 def loomLspFilterCompletions (names prefix limit : String) : String :=

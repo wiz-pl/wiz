@@ -261,7 +261,7 @@ def Web.Source.Model.Source.Page.lspHover (s : Web.Source.Model.Source.Page) (pa
   | .none => { s with note := "bad hover payload" }
   | .some p =>
     let spanText := match Web.Source.Model.Source.Page.file s p.1 with
-      | .some f => Web.Source.Span.Source.Span.show (EditorModel.index f.text) p.2
+      | .some f => Web.Source.Span.Source.Span.show (Web.EditorModel.index f.text) p.2
       | .none => "";
     let status := match String.trim raw with
       | "null" => "none"
@@ -330,7 +330,7 @@ def Web.Source.Model.Source.Page.answer (s : Web.Source.Model.Source.Page) (a : 
 
 /-- The route for a file and span: `#/src/<fileId>@L:C-L:C` (1-based, from the span). -/
 def Web.Source.Model.Source.Page.spanRoute (s : Web.Source.Model.Source.Page) (file : Web.Source.Model.Source.File) (span : Web.Source.Span.Source.Span) : String :=
-  let i := EditorModel.index file.text;
+  let i := Web.EditorModel.index file.text;
   String.append "#/src/" (String.append file.id
     (String.append "@" (Web.Source.Span.Source.Span.show i span)))
 
@@ -350,7 +350,7 @@ def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash 
     match String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
-      | .some f => match Web.Source.Span.Source.Span.parse (EditorModel.index f.text) frag with
+      | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
         | .none => { s with openFile := .some f.id,
             note := String.append "bad span " frag }
         | .some span => { s with openFile := .some f.id, selected := .none,
@@ -360,7 +360,7 @@ def Web.Source.Model.Source.Page.route (s : Web.Source.Model.Source.Page) (hash 
     match String.splitOn rest "@" with
     | .cons fileId (.cons frag _) => match Web.Source.Model.Source.Page.file s fileId with
       | .none => { s with note := String.append "no file " fileId }
-      | .some f => match Web.Source.Span.Source.Span.parse (EditorModel.index f.text) frag with
+      | .some f => match Web.Source.Span.Source.Span.parse (Web.EditorModel.index f.text) frag with
         | .none => { s with openFile := .some f.id,
             note := String.append "bad span " frag }
         | .some span => Web.Source.Model.Source.Page.askHover s (Web.Source.Model.Source.spanPayload f.id span)

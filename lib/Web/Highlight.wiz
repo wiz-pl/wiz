@@ -130,14 +130,14 @@ def Web.Highlight.checkedTokens (n : Nat) (ts : List Web.Highlight.Token) : Bool
 /-- Walk the text index and the checked marks together, handing each mark's text to
 `wrap`. Everything outside a mark is `Web.Loom.text`, so the renderer escapes it; the caller's
 `wrap` must escape the body it is given (the helpers below do). -/
-partial def Web.Highlight.nodeWithNodeGo {M : Type} (i : EditorModel.PositionIndex) (pos : Nat)
+partial def Web.Highlight.nodeWithNodeGo {M : Type} (i : Web.EditorModel.PositionIndex) (pos : Nat)
     (wrap : Web.Highlight.Mark → String → Web.Loom.VNode M) (ms : List Web.Highlight.Mark)
     (acc : List (Web.Loom.VNode M)) : List (Web.Loom.VNode M) :=
   match ms with
-  | .nil => List.append acc [Web.Loom.text (EditorModel.slice i pos (EditorModel.length i.text))]
+  | .nil => List.append acc [Web.Loom.text (Web.EditorModel.slice i pos (Web.EditorModel.length i.text))]
   | .cons m rest =>
-    let before := EditorModel.slice i pos m.start;
-    let body := EditorModel.slice i m.start m.stop;
+    let before := Web.EditorModel.slice i pos m.start;
+    let body := Web.EditorModel.slice i m.start m.stop;
     let node := wrap m body;
     let acc' := List.append acc (match String.isEmpty before with
       | .true => []
@@ -150,8 +150,8 @@ renders the whole text plain, so a bad span cannot shift the rest. -/
 def Web.Highlight.nodeWithNode {M : Type} (text : String)
     (wrap : Web.Highlight.Mark → String → Web.Loom.VNode M) (ms : List Web.Highlight.Mark) :
     Web.Loom.VNode M :=
-  let i := EditorModel.index text;
-  match Web.Highlight.checked (EditorModel.length text) ms with
+  let i := Web.EditorModel.index text;
+  match Web.Highlight.checked (Web.EditorModel.length text) ms with
   | .false => Web.Loom.text text
   | .true => Web.Loom.seq (Web.Highlight.nodeWithNodeGo i 0 wrap ms [])
 

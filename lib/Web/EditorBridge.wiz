@@ -17,55 +17,55 @@ build's `-sEXPORTED_FUNCTIONS` and the host's queries are per page; they must no
 their own copies of the rules.
 
 All conversions are UTF-16 at this boundary, which is what the browser's `selectionStart`
-and the Loom driver count. `EditorModel.codePointOffsetFromUtf16` and
-`EditorModel.utf16OffsetFromCodePoints` are the only two places a code-point offset is
+and the Loom driver count. `Web.EditorModel.codePointOffsetFromUtf16` and
+`Web.EditorModel.utf16OffsetFromCodePoints` are the only two places a code-point offset is
 converted.
 -/
 
 -- ## The line table
 
-/-- The versioned line table the page caches (`EditorModel.indexJson`). -/
+/-- The versioned line table the page caches (`Web.EditorModel.indexJson`). -/
 def Web.EditorBridge.indexJson (version text : String) : String :=
-  EditorModel.indexJson (EditorModel.natOf version) text
+  Web.EditorModel.indexJson (Web.EditorModel.natOf version) text
 
 -- ## Diagnostics and completion
 
 /-- The spans a diagnostics array underlines, as JSON. -/
 def Web.EditorBridge.segments (text diags maxSegments : String) : String :=
-  EditorModel.segmentsJsonText text diags (EditorModel.natOf maxSegments)
+  Web.EditorModel.segmentsJsonText text diags (Web.EditorModel.natOf maxSegments)
 
 /-- The spans, taking the cached line table (`Web.EditorBridge.indexJson`). -/
 def Web.EditorBridge.segmentsIndex (index text diags maxSegments : String) : String :=
-  EditorModel.segmentsJson (EditorModel.indexFromJson text index) diags
-    (EditorModel.natOf maxSegments)
+  Web.EditorModel.segmentsJson (Web.EditorModel.indexFromJson text index) diags
+    (Web.EditorModel.natOf maxSegments)
 
 /-- A `textDocument/completion` result's items, as JSON. -/
 def Web.EditorBridge.items (result : String) : String :=
-  Json.render (Json.mkArr (EditorModel.completionItems result))
+  Json.render (Json.mkArr (Web.EditorModel.completionItems result))
 
 /-- The popup's filtered items, selection and prefix, as JSON. -/
 def Web.EditorBridge.popup (text items index offset : String) : String :=
-  EditorModel.popupJson text items index (EditorModel.natOf offset)
+  Web.EditorModel.popupJson text items index (Web.EditorModel.natOf offset)
 
 /-- The selected index after moving `delta` in `count` items. -/
 def Web.EditorBridge.move (index delta count : String) : String :=
-  EditorModel.intString
-    (EditorModel.moveSelection (EditorModel.intOf index) (EditorModel.intOf delta)
-      (EditorModel.intOf count))
+  Web.EditorModel.intString
+    (Web.EditorModel.moveSelection (Web.EditorModel.intOf index) (Web.EditorModel.intOf delta)
+      (Web.EditorModel.intOf count))
 
 /-- What an accepted item inserts and where, as JSON. -/
 def Web.EditorBridge.accept (text item offset : String) : String :=
-  EditorModel.acceptJson text item (EditorModel.natOf offset)
+  Web.EditorModel.acceptJson text item (Web.EditorModel.natOf offset)
 
 /-- The popup command a keydown names, as JSON (`Web.EditorModel`); the popup host only
 carries it out. -/
 def Web.EditorBridge.key (key index count : String) : String :=
-  EditorModel.popupKeyJson key index count
+  Web.EditorModel.popupKeyJson key index count
 
 /-- Whether typing `c` at `offset` should ask for completions (`1` or `0`). -/
 def Web.EditorBridge.trigger (text c offset : String) : String :=
-  match EditorModel.completionTrigger (EditorModel.index text) c
-    (EditorModel.natOf offset) with
+  match Web.EditorModel.completionTrigger (Web.EditorModel.index text) c
+    (Web.EditorModel.natOf offset) with
   | .true => "1"
   | .false => "0"
 
@@ -73,70 +73,70 @@ def Web.EditorBridge.trigger (text c offset : String) : String :=
 
 /-- The LSP position of a UTF-16 offset, as JSON. -/
 def Web.EditorBridge.position (text offset : String) : String :=
-  EditorModel.positionJsonText text (EditorModel.natOf offset)
+  Web.EditorModel.positionJsonText text (Web.EditorModel.natOf offset)
 
 /-- The LSP position, taking the cached line table. -/
 def Web.EditorBridge.positionIndex (index offset : String) : String :=
-  EditorModel.positionJson (EditorModel.indexFromJson "" index)
-    (EditorModel.natOf offset)
+  Web.EditorModel.positionJson (Web.EditorModel.indexFromJson "" index)
+    (Web.EditorModel.natOf offset)
 
 /-- The UTF-16 offset of an LSP position. -/
 def Web.EditorBridge.offset (text line character : String) : String :=
-  EditorModel.natString
-    (EditorModel.offsetFromPosition (EditorModel.index text)
-      (EditorModel.Position.mk (EditorModel.natOf line) (EditorModel.natOf character)))
+  Web.EditorModel.natString
+    (Web.EditorModel.offsetFromPosition (Web.EditorModel.index text)
+      (Web.EditorModel.Position.mk (Web.EditorModel.natOf line) (Web.EditorModel.natOf character)))
 
 /-- The UTF-16 offset, taking the cached line table. -/
 def Web.EditorBridge.offsetIndex (index line character : String) : String :=
-  EditorModel.natString
-    (EditorModel.offsetFromPosition (EditorModel.indexFromJson "" index)
-      (EditorModel.Position.mk (EditorModel.natOf line) (EditorModel.natOf character)))
+  Web.EditorModel.natString
+    (Web.EditorModel.offsetFromPosition (Web.EditorModel.indexFromJson "" index)
+      (Web.EditorModel.Position.mk (Web.EditorModel.natOf line) (Web.EditorModel.natOf character)))
 
 /-- The UTF-16 offset of a code-point offset (the self-hosted engine counts code points). -/
 def Web.EditorBridge.utf16 (text codePoints : String) : String :=
-  EditorModel.natString
-    (EditorModel.utf16OffsetFromCodePoints (EditorModel.index text)
-      (EditorModel.natOf codePoints))
+  Web.EditorModel.natString
+    (Web.EditorModel.utf16OffsetFromCodePoints (Web.EditorModel.index text)
+      (Web.EditorModel.natOf codePoints))
 
 /-- A code-point offset into `prefix ++ text` as a UTF-16 offset into `text`. -/
 def Web.EditorBridge.editorOffset (text prefix codePoints : String) : String :=
-  let source := EditorModel.index (String.append prefix text);
-  let at := EditorModel.utf16OffsetFromCodePoints source (EditorModel.natOf codePoints);
-  let cut := EditorModel.length prefix;
-  EditorModel.natString (if Nat.lt at cut then 0 else at - cut)
+  let source := Web.EditorModel.index (String.append prefix text);
+  let at := Web.EditorModel.utf16OffsetFromCodePoints source (Web.EditorModel.natOf codePoints);
+  let cut := Web.EditorModel.length prefix;
+  Web.EditorModel.natString (if Nat.lt at cut then 0 else at - cut)
 
 /-- The UTF-16 offset of the end of the line containing `offset`. -/
 def Web.EditorBridge.lineEnd (text offset : String) : String :=
-  let i := EditorModel.index text;
-  EditorModel.natString
-    (EditorModel.lineEndAt i (EditorModel.lineOfOffset i (EditorModel.natOf offset)))
+  let i := Web.EditorModel.index text;
+  Web.EditorModel.natString
+    (Web.EditorModel.lineEndAt i (Web.EditorModel.lineOfOffset i (Web.EditorModel.natOf offset)))
 
 /-- The line end, taking the cached line table. -/
 def Web.EditorBridge.lineEndIndex (index offset : String) : String :=
-  let i := EditorModel.indexFromJson "" index;
-  EditorModel.natString
-    (EditorModel.lineEndAt i (EditorModel.lineOfOffset i (EditorModel.natOf offset)))
+  let i := Web.EditorModel.indexFromJson "" index;
+  Web.EditorModel.natString
+    (Web.EditorModel.lineEndAt i (Web.EditorModel.lineOfOffset i (Web.EditorModel.natOf offset)))
 
 -- ## Edits and spans
 
 /-- The edit an accepted Tab makes at `from`..`to`, as JSON (`host.edit` applies it). -/
 def Web.EditorBridge.indent (text from to : String) : String :=
-  EditorModel.indentJson text from to
+  Web.EditorModel.indentJson text from to
 
 /-- A completion item's tooltip (its documentation, else its detail). -/
 def Web.EditorBridge.itemTitle (item : String) : String :=
-  EditorModel.itemTitleJson item
+  Web.EditorModel.itemTitleJson item
 
 /-- Whether a key event is Ctrl/⌘-Space (`1` or `0`). -/
 def Web.EditorBridge.askKey (key code ctrl meta : String) : String :=
-  match EditorModel.askKey key code (String.eq ctrl "1") (String.eq meta "1") with
+  match Web.EditorModel.askKey key code (String.eq ctrl "1") (String.eq meta "1") with
   | .true => "1"
   | .false => "0"
 
 /-- A `LINE:CHAR-LINE:CHAR` span as `[start, end]` offsets, or `null`. -/
 def Web.EditorBridge.span (text span : String) : String :=
-  EditorModel.spanJson text span
+  Web.EditorModel.spanJson text span
 
 /-- An LSP range as `LINE:CHAR-LINE:CHAR`. -/
 def Web.EditorBridge.rangeText (range : String) : String :=
-  EditorModel.rangeTextJson range
+  Web.EditorModel.rangeTextJson range

@@ -190,7 +190,7 @@ partial def Web.Selfhost.linesGo (cs : List Char) (off start : Nat) (cur : List 
       let next := off + 1;
       Web.Selfhost.linesGo rest next next [] (.cons (start, String.ofChars (List.reverse cur)) acc)
     else
-      let step := List.length (EditorModel.unitsOf c);
+      let step := List.length (Web.EditorModel.unitsOf c);
       Web.Selfhost.linesGo rest (off + step) start (.cons c cur) acc
 
 /-- The lines of `text` with their UTF-16 offsets. -/
@@ -285,7 +285,7 @@ def Web.Selfhost.capabilitiesJson : String :=
 /-- The top-level commands of `text`, as JSON. -/
 def Web.Selfhost.commandsJson (text : String) : String :=
   Json.render (Json.mkArr (List.map Web.Selfhost.commandJson
-    (Web.Selfhost.splitGo (EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none [])))
+    (Web.Selfhost.splitGo (Web.EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none [])))
 
 -- ## The engine's lines
 
@@ -350,30 +350,30 @@ def Web.Selfhost.messageOf (line : String) : String :=
 /-- The UTF-16 offset of a code-point offset into `prefix ++ text`, moved back into
 `text` and clamped (the engine counts code points, the editor units). -/
 def Web.Selfhost.editorOffset (text prefix : String) (codePoints : Nat) : Nat :=
-  let source := EditorModel.index (String.append prefix text);
-  let at := EditorModel.utf16OffsetFromCodePoints source codePoints;
-  let cut := List.length (EditorModel.units prefix);
+  let source := Web.EditorModel.index (String.append prefix text);
+  let at := Web.EditorModel.utf16OffsetFromCodePoints source codePoints;
+  let cut := List.length (Web.EditorModel.units prefix);
   let at := if Nat.lt at cut then 0 else at - cut;
-  if Nat.lt (EditorModel.length text) at then EditorModel.length text else at
+  if Nat.lt (Web.EditorModel.length text) at then Web.EditorModel.length text else at
 
 /-- The end of the token at `at`: white space or the end of the text (the parse error's
 underline). -/
 partial def Web.Selfhost.tokenStopUnits (us : U32Array) (len at : Nat) : Nat :=
   if Nat.le len at then at
-  else if EditorModel.isSpaceUnit (U32Array.getD us at 0).toNat then at
+  else if Web.EditorModel.isSpaceUnit (U32Array.getD us at 0).toNat then at
   else Web.Selfhost.tokenStopUnits us len (at + 1)
 
 /-- The end of the token at `at` in the indexed text. -/
-def Web.Selfhost.tokenStop (i : EditorModel.PositionIndex) (at : Nat) : Nat :=
-  let at := EditorModel.clampOffset i at;
-  Web.Selfhost.tokenStopUnits (EditorModel.unitsOfIndex i) i.length at
+def Web.Selfhost.tokenStop (i : Web.EditorModel.PositionIndex) (at : Nat) : Nat :=
+  let at := Web.EditorModel.clampOffset i at;
+  Web.Selfhost.tokenStopUnits (Web.EditorModel.unitsOfIndex i) i.length at
 
 /-- The parse error's range: the token at `at`, and always at least one unit. -/
-def Web.Selfhost.parseErrorRange (i : EditorModel.PositionIndex) (at : Nat) : Json :=
+def Web.Selfhost.parseErrorRange (i : Web.EditorModel.PositionIndex) (at : Nat) : Json :=
   let to := Web.Selfhost.tokenStop i at;
   let cap := if Nat.lt at i.length then at + 1 else i.length;
   let stop := if Nat.lt to cap then cap else to;
-  EditorModel.lspRange i at stop
+  Web.EditorModel.lspRange i at stop
 
 /-- `n`-th element of a list, if any. -/
 partial def Web.Selfhost.nthGo {A : Type} (k : Nat) : List A → Option A
@@ -407,7 +407,7 @@ def Web.Selfhost.preludeJson (text : String) : String :=
 /-- The diagnostics for `text` (the editor's) given `output`, the engine's answer for
 `withPrelude(text).source`. Errors and warnings always; the result of a
 `#check`/`#eval`/`#reduce`/`#term`/`#print` as information when its command is known. -/
-partial def Web.Selfhost.diagnosticsOutputGo (i : EditorModel.PositionIndex) (text : String)
+partial def Web.Selfhost.diagnosticsOutputGo (i : Web.EditorModel.PositionIndex) (text : String)
     (commands : List Web.Selfhost.Command) (aligned : Bool) (placed : Nat)
     (k : Nat) (lines : List String) (acc : List Json) : List Json :=
   if Nat.le placed k then List.reverse acc
@@ -427,9 +427,9 @@ partial def Web.Selfhost.diagnosticsOutputGo (i : EditorModel.PositionIndex) (te
           | .none => String.append (Web.Selfhost.messageOf line)
               " (position unknown: the output did not line up with the commands)";
         let range := match command with
-          | .some c => EditorModel.lspRange i c.head
-              (EditorModel.lineEndAt i (EditorModel.lineOfOffset i c.head))
-          | .none => EditorModel.lspRange i 0 0;
+          | .some c => Web.EditorModel.lspRange i c.head
+              (Web.EditorModel.lineEndAt i (Web.EditorModel.lineOfOffset i c.head))
+          | .none => Web.EditorModel.lspRange i 0 0;
         .cons (Json.mkObj
           [ ("severity", Json.ofNat severity)
           , ("source", Json.mkStr "wiz-selfhost")
@@ -440,11 +440,11 @@ partial def Web.Selfhost.diagnosticsOutputGo (i : EditorModel.PositionIndex) (te
 
 /-- The diagnostics for `text` from the engine's text output, as JSON. -/
 def Web.Selfhost.diagnosticsOutputJson (text output : String) : String :=
-  let i := EditorModel.index text;
+  let i := Web.EditorModel.index text;
   let p := Web.Selfhost.preludeOf text;
   let lines := Web.Selfhost.outputLines output;
   let commands := List.filter (fun c => Bool.not c.silent)
-    (Web.Selfhost.splitGo (EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none []);
+    (Web.Selfhost.splitGo (Web.EditorModel.length text) (Web.Selfhost.lines text) 0 .false .none []);
   let last := Web.Selfhost.last lines;
   let parseAt : Option Nat := match last with
     | .some l => Web.Selfhost.parseErrorOffset l
@@ -483,7 +483,7 @@ def Web.Selfhost.parseCheck (json : String) : String :=
     | _ => "null"
 
 /-- The diagnostics for `text` from a parsed check answer, as JSON. -/
-partial def Web.Selfhost.diagnosticsCheckGo (i : EditorModel.PositionIndex) (text prefix : String)
+partial def Web.Selfhost.diagnosticsCheckGo (i : Web.EditorModel.PositionIndex) (text prefix : String)
     (lines : List Json) (acc : List Json) : List Json :=
   match lines with
   | .nil => List.reverse acc
@@ -505,18 +505,18 @@ partial def Web.Selfhost.diagnosticsCheckGo (i : EditorModel.PositionIndex) (tex
         , ("range", Web.Selfhost.parseErrorRange i at) ];
       Web.Selfhost.diagnosticsCheckGo i text prefix rest (.cons diag acc)
     | .none =>
-      let known := EditorModel.hasNat line "off";
+      let known := Web.EditorModel.hasNat line "off";
       let at := if known then Web.Selfhost.editorOffset text prefix (Json.getNat line "off") else 0;
       let keep : Bool := if Nat.beq severity 3 then
           Bool.not (String.isEmpty raw) && known &&
-          Web.Selfhost.isResult (EditorModel.slice i at i.length)
+          Web.Selfhost.isResult (Web.EditorModel.slice i at i.length)
         else .true;
       let acc := if keep then
           let message := if known then Web.Selfhost.messageOf raw
             else String.append (Web.Selfhost.messageOf raw) " (position unknown)";
           let range := if known then
-              EditorModel.lspRange i at (EditorModel.lineEndAt i (EditorModel.lineOfOffset i at))
-            else EditorModel.lspRange i 0 0;
+              Web.EditorModel.lspRange i at (Web.EditorModel.lineEndAt i (Web.EditorModel.lineOfOffset i at))
+            else Web.EditorModel.lspRange i 0 0;
           .cons (Json.mkObj
             [ ("severity", Json.ofNat severity)
             , ("source", Json.mkStr "wiz-selfhost")
@@ -527,7 +527,7 @@ partial def Web.Selfhost.diagnosticsCheckGo (i : EditorModel.PositionIndex) (tex
 
 /-- The diagnostics for `text` from a parsed check answer (`parseCheck`'s result). -/
 def Web.Selfhost.diagnosticsCheckJson (text answer : String) : String :=
-  let i := EditorModel.index text;
+  let i := Web.EditorModel.index text;
   let p := Web.Selfhost.preludeOf text;
   let lines := match Json.parse answer with
     | .ok j => Json.getList j "lines"
@@ -538,34 +538,34 @@ def Web.Selfhost.diagnosticsCheckJson (text answer : String) : String :=
 
 /-- The identifier before the caret: its start and text. -/
 def Web.Selfhost.completionPrefixJson (text : String) (offset : Nat) : String :=
-  let p := EditorModel.identifierPrefix (EditorModel.index text) offset;
+  let p := Web.EditorModel.identifierPrefix (Web.EditorModel.index text) offset;
   Json.render (Json.mkObj [("start", Json.ofNat p.1), ("prefix", Json.mkStr p.2)])
 
 /-- Walk back over identifier units from `i`. -/
 partial def Web.Selfhost.wordStartGo (us : U32Array) (i : Nat) : Nat :=
   if Nat.beq i 0 then 0
-  else if EditorModel.isIdentUnit (U32Array.getD us (i - 1) 0).toNat
+  else if Web.EditorModel.isIdentUnit (U32Array.getD us (i - 1) 0).toNat
     then Web.Selfhost.wordStartGo us (i - 1)
     else i
 
 /-- Walk forward over identifier units from `i`. -/
 partial def Web.Selfhost.wordEndGo (us : U32Array) (len i : Nat) : Nat :=
   if Nat.le len i then i
-  else if EditorModel.isIdentUnit (U32Array.getD us i 0).toNat
+  else if Web.EditorModel.isIdentUnit (U32Array.getD us i 0).toNat
     then Web.Selfhost.wordEndGo us len (i + 1)
     else i
 
 /-- The identifier under (or just before) the caret: `{start, end, word}`. -/
 def Web.Selfhost.wordAtJson (text : String) (offset : Nat) : String :=
-  let i := EditorModel.index text;
-  let at := EditorModel.clampOffset i offset;
-  let us := EditorModel.unitsOfIndex i;
+  let i := Web.EditorModel.index text;
+  let at := Web.EditorModel.clampOffset i offset;
+  let us := Web.EditorModel.unitsOfIndex i;
   let start := Web.Selfhost.wordStartGo us at;
   let stop := Web.Selfhost.wordEndGo us i.length at;
   Json.render (Json.mkObj
     [ ("start", Json.ofNat start)
     , ("end", Json.ofNat stop)
-    , ("word", Json.mkStr (EditorModel.slice i start stop)) ])
+    , ("word", Json.mkStr (Web.EditorModel.slice i start stop)) ])
 
 /-- A completion item from a declaration: `{label, kind, detail?}`. -/
 def Web.Selfhost.completionItem (d : Json) : Json :=
@@ -580,11 +580,11 @@ def Web.Selfhost.completionItem (d : Json) : Json :=
 
 /-- The declarations whose label starts with `prefix` (case-insensitive), capped. -/
 def Web.Selfhost.filterDeclarations (decls : List Json) (prefix : String) (limit : Nat) : List Json :=
-  let want := EditorModel.lower prefix;
+  let want := Web.EditorModel.lower prefix;
   let matched := List.filter (fun d =>
     let label := Json.getStr d "label";
     Bool.not (String.isEmpty label) &&
-    (String.isEmpty want || String.startsWith (EditorModel.lower label) want)) decls;
+    (String.isEmpty want || String.startsWith (Web.EditorModel.lower label) want)) decls;
   if Nat.beq limit 0 then matched else List.take limit matched
 
 /-- The names whose label starts with `prefix`, as completion items (`limit` 0 = all). -/
@@ -592,16 +592,16 @@ def Web.Selfhost.filterCompletionsJson (names prefix limit : String) : String :=
   let decls := match Json.parse names with
     | .ok j => Json.asList j
     | .error _ => [];
-  let matched := Web.Selfhost.filterDeclarations decls prefix (EditorModel.natOf limit);
+  let matched := Web.Selfhost.filterDeclarations decls prefix (Web.EditorModel.natOf limit);
   Json.render (Json.mkArr (List.map Web.Selfhost.completionItem matched))
 
 /-- The position a JSON object names (`{line, character}`). -/
-def Web.Selfhost.positionOfJson (j : Json) : EditorModel.Position :=
-  EditorModel.Position.mk (Json.getNat j "line") (Json.getNat j "character")
+def Web.Selfhost.positionOfJson (j : Json) : Web.EditorModel.Position :=
+  Web.EditorModel.Position.mk (Json.getNat j "line") (Json.getNat j "character")
 
 /-- The declarations of an index, parsed. -/
 def Web.Selfhost.declarationsOf (text index : String) : List Json :=
-  match Json.parse (EditorModel.lspDeclarationsJson text index) with
+  match Json.parse (Web.EditorModel.lspDeclarationsJson text index) with
   | .ok j => Json.asList j
   | .error _ => []
 
@@ -620,35 +620,35 @@ def Web.Selfhost.completionEdit (range : Json) (d : Json) : Json :=
 /-- `textDocument/completion` at a position, from the check's declaration index:
 `{isIncomplete, items}` (an empty list without an index). -/
 def Web.Selfhost.completionJson (text index position : String) : String :=
-  let i := EditorModel.indexFromJson text index;
+  let i := Web.EditorModel.indexFromJson text index;
   let p := match Json.parse position with
     | .ok j => j
     | .error _ => Json.mkObj [];
-  let offset := EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
-  let prefix := EditorModel.identifierPrefix i offset;
+  let offset := Web.EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
+  let prefix := Web.EditorModel.identifierPrefix i offset;
   let decls := Web.Selfhost.declarationsOf text index;
   let matched := Web.Selfhost.filterDeclarations decls prefix.2 200;
-  let range := EditorModel.lspRange i prefix.1 offset;
+  let range := Web.EditorModel.lspRange i prefix.1 offset;
   Json.render (Json.mkObj
     [ ("isIncomplete", Json.mkBool .false)
     , ("items", Json.mkArr (List.map (Web.Selfhost.completionEdit range) matched)) ])
 
 /-- The declaration a source name denotes, as JSON (`"null"` when there is none). -/
 def Web.Selfhost.declarationJson (text index name : String) : String :=
-  EditorModel.lspDeclarationJson text index name
+  Web.EditorModel.lspDeclarationJson text index name
 
 /-- `textDocument/hover` at a position: Markdown with the declaration's signature, and
 its range. -/
 def Web.Selfhost.hoverJson (text index position : String) : String :=
-  let i := EditorModel.indexFromJson text index;
+  let i := Web.EditorModel.indexFromJson text index;
   let p := match Json.parse position with
     | .ok j => j
     | .error _ => Json.mkObj [];
-  let at := EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
-  let us := EditorModel.unitsOfIndex i;
+  let at := Web.EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
+  let us := Web.EditorModel.unitsOfIndex i;
   let start := Web.Selfhost.wordStartGo us at;
   let stop := Web.Selfhost.wordEndGo us i.length at;
-  let word := EditorModel.slice i start stop;
+  let word := Web.EditorModel.slice i start stop;
   if String.isEmpty word then "null"
   else match Json.parse (Web.Selfhost.declarationJson text index word) with
     | .error _ => "null"
@@ -665,19 +665,19 @@ def Web.Selfhost.hoverJson (text index position : String) : String :=
                 (String.append signature "\n```"))) ])
           , ("range", match Json.get j "range" with
               | .some r => r
-              | .none => EditorModel.lspRange i 0 0) ])
+              | .none => Web.EditorModel.lspRange i 0 0) ])
 
 /-- `textDocument/definition` at a position: a `Location` in this document. -/
 def Web.Selfhost.definitionJson (text index position uri : String) : String :=
-  let i := EditorModel.indexFromJson text index;
+  let i := Web.EditorModel.indexFromJson text index;
   let p := match Json.parse position with
     | .ok j => j
     | .error _ => Json.mkObj [];
-  let at := EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
-  let us := EditorModel.unitsOfIndex i;
+  let at := Web.EditorModel.offsetFromPosition i (Web.Selfhost.positionOfJson p);
+  let us := Web.EditorModel.unitsOfIndex i;
   let start := Web.Selfhost.wordStartGo us at;
   let stop := Web.Selfhost.wordEndGo us i.length at;
-  let word := EditorModel.slice i start stop;
+  let word := Web.EditorModel.slice i start stop;
   if String.isEmpty word then "null"
   else match Json.parse (Web.Selfhost.declarationJson text index word) with
     | .error _ => "null"
@@ -686,4 +686,4 @@ def Web.Selfhost.definitionJson (text index position uri : String) : String :=
         [ ("uri", Json.mkStr uri)
         , ("range", match Json.get j "range" with
             | .some r => r
-            | .none => EditorModel.lspRange i 0 0) ])
+            | .none => Web.EditorModel.lspRange i 0 0) ])

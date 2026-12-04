@@ -82,9 +82,9 @@ def Scry.webFileOf (files : List Web.Source.Model.Source.File) (id : String) : O
 
 /-- The index of the file with `id`, if it is in the bundle. -/
 def Scry.webIndexOf (files : List Web.Source.Model.Source.File) (id : String) :
-    Option EditorModel.PositionIndex :=
+    Option Web.EditorModel.PositionIndex :=
   match Scry.webFileOf files id with
-  | .some f => .some (EditorModel.index f.text)
+  | .some f => .some (Web.EditorModel.index f.text)
   | .none => .none
 
 /-- Insert a finding into a list ordered by semantic id (stable for equal ids). -/
@@ -107,7 +107,7 @@ def Scry.webSpanJson (s : Web.Source.Span.Source.Span) : Json :=
   Json.mkObj [("start", Json.ofNat s.start), ("stop", Json.ofNat s.stop)]
 
 /-- The 1-based `LINE:COL` of an offset. -/
-def Scry.webLineColumn (i : EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
+def Scry.webLineColumn (i : Web.EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
   let p := Web.Source.Span.Source.Span.positionOf i n;
   (p.1 + 1, p.2 + 1)
 
@@ -115,7 +115,7 @@ def Scry.webLineColumn (i : EditorModel.PositionIndex) (n : Nat) : Nat × Nat :=
 
 /-- A report origin (1-based code points) as a UTF-16 span; `line = 0` is unlocated and
 stays an empty span at the start (never a mark on the first character). -/
-def Scry.webSpanOfOrigin (i : EditorModel.PositionIndex)
+def Scry.webSpanOfOrigin (i : Web.EditorModel.PositionIndex)
     (line column endLine endColumn : Nat) : Web.Source.Span.Source.Span :=
   match Nat.beq line 0 with
   | .true => Web.Source.Span.Source.Span.at 0
@@ -134,7 +134,7 @@ def Scry.stepInThisFile (path : String) (s : Scry.ReportStep) : Bool :=
 
 /-- The `flow` facts of a finding: one row per located path step. `n` is the next node
 number; the result is the rows (in path order) and the number after them. -/
-def Scry.webFlowFactsGo (i : EditorModel.PositionIndex) (fileId path : String)
+def Scry.webFlowFactsGo (i : Web.EditorModel.PositionIndex) (fileId path : String)
     (f : Web.Source.Model.Source.Finding) : List Scry.ReportStep → Nat → List Web.Source.Model.Source.FactRow →
     List Web.Source.Model.Source.FactRow × Nat
   | .nil, n, acc => (List.reverse acc, n)
@@ -159,7 +159,7 @@ def Scry.webFlowFactsGo (i : EditorModel.PositionIndex) (fileId path : String)
 
 /-- The facts a finding contributes: one `sink` row and one `flow` row per located path
 step. `base` is the row's position in the file's table, so it is stable across a rebuild. -/
-def Scry.webFactsOf (i : EditorModel.PositionIndex) (fileId path : String) (base : Nat)
+def Scry.webFactsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) (base : Nat)
     (f : Web.Source.Model.Source.Finding) (steps : List Scry.ReportStep) : List Web.Source.Model.Source.FactRow × Nat :=
   let sink := Web.Source.Model.Source.FactRow.mk "sink" (String.append "n" (Nat.repr base)) fileId f.span
     [ ("rule", f.rule)
@@ -174,7 +174,7 @@ def Scry.webFactsOf (i : EditorModel.PositionIndex) (fileId path : String) (base
   (List.cons sink rest.1, rest.2)
 
 /-- Build one file's findings and facts, threading the fact node number. -/
-def Scry.webFindingsOf (i : EditorModel.PositionIndex) (fileId path : String) :
+def Scry.webFindingsOf (i : Web.EditorModel.PositionIndex) (fileId path : String) :
     List Scry.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
   | .nil, n => ([], [], n)
   | .cons rf rest, n =>
@@ -212,7 +212,7 @@ def Scry.bundleStepsOf (r : Scry.ReportFinding) : List Scry.ReportStep :=
 
 /-- The finding rows of one report file (`Scry.bundleModelOf`'s finding half); `after` is
 the number to start this file's fact nodes at (`0` when it is the only source of rows). -/
-partial def Scry.bundleFindingsGo (rf : Scry.ReportFile) (i : EditorModel.PositionIndex) :
+partial def Scry.bundleFindingsGo (rf : Scry.ReportFile) (i : Web.EditorModel.PositionIndex) :
     List Scry.ReportFinding → Nat → List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat
   | .nil, n => ([], [], n)
   | .cons r rest, n =>
@@ -230,7 +230,7 @@ not an analysis finding: the analysis ran, but this evidence could not be placed
 bundle that silently shortened a path would overstate what it shows. -/
 def Scry.bundleRejectionFinding (rf : Scry.ReportFile) (r : Scry.RejectedOrigin) :
     Web.Source.Model.Source.Finding :=
-  let i := EditorModel.index rf.source;
+  let i := Web.EditorModel.index rf.source;
   let span := Scry.webSpanOfOrigin i r.line r.column r.endLine r.endColumn;
   -- The id hashes the location, not the moved function's name, so it survives a rename.
   let id := String.append "f_" (Scry.hex16 (Scry.fnv (String.intercalate "|"
@@ -245,7 +245,7 @@ def Scry.bundleRejectionFinding (rf : Scry.ReportFile) (r : Scry.RejectedOrigin)
 the number to start this file's fact nodes at (`0` when it is the only source of rows).
 A step the file's source cannot place (`rf.findings`'s `rejected`) becomes a
 `scry/unplaced-origin` warning finding rather than a silently shortened path. -/
-def Scry.bundleFindingsOf (rf : Scry.ReportFile) (i : EditorModel.PositionIndex)
+def Scry.bundleFindingsOf (rf : Scry.ReportFile) (i : Web.EditorModel.PositionIndex)
     (after : Nat) : List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow × Nat :=
   let own := Scry.bundleFindingsGo rf i rf.findings after;
   let rejected := List.map (Scry.bundleRejectionFinding rf) (List.concat (List.map
@@ -295,9 +295,9 @@ finding whose `pathSteps` are set (the C# front end's program points) uses those
 `steps` are used, which is what `scry report` shows. -/
 def Scry.bundleModelOf (rf : Scry.ReportFile) (facts : List Web.Source.Model.Source.FactRow) (after : Nat) :
     Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow :=
-  let i := EditorModel.index rf.source;
+  let i := Web.EditorModel.index rf.source;
   let file := Web.Source.Model.Source.File.mk rf.anchor rf.path (Scry.webLanguage rf.path) rf.source
-    (EditorModel.lineCount i);
+    (Web.EditorModel.lineCount i);
   let built := Scry.bundleFindingsOf rf i after;
   -- The caller's own rows (`ast`) continue the file's one node sequence: they are numbered
   -- from `built.2.2`, the id after the findings' `sink`/`flow` rows. Passing them through
@@ -321,7 +321,7 @@ def Scry.webFileMetaJson (f : Web.Source.Model.Source.File) : Json :=
 
 /-- One finding as JSON. `spanText`/`line`/`column` are display fields, so the browser
 host needs no line arithmetic of its own. -/
-def Scry.webFindingJson (i : EditorModel.PositionIndex) (f : Web.Source.Model.Source.Finding) : Json :=
+def Scry.webFindingJson (i : Web.EditorModel.PositionIndex) (f : Web.Source.Model.Source.Finding) : Json :=
   let lc := Scry.webLineColumn i f.span.start;
   Json.mkObj
     [ ("id", Json.mkStr f.id)
@@ -339,7 +339,7 @@ def Scry.webFindingJson (i : EditorModel.PositionIndex) (f : Web.Source.Model.So
     ]
 
 /-- One fact row as JSON. -/
-def Scry.webFactJson (i : EditorModel.PositionIndex) (r : Web.Source.Model.Source.FactRow) : Json :=
+def Scry.webFactJson (i : Web.EditorModel.PositionIndex) (r : Web.Source.Model.Source.FactRow) : Json :=
   let lc := Scry.webLineColumn i r.span.start;
   Json.mkObj
     [ ("kind", Json.mkStr r.kind)
@@ -357,7 +357,7 @@ reader's decoder reads. The host assembles it from `data/*.json`; the exporter b
 here too for the UI trace, so both sides decode the same shape. -/
 def Scry.webBundleUiJson (mode tool : String) (files : List Web.Source.Model.Source.File)
     (findings : List Web.Source.Model.Source.Finding) (facts : List Web.Source.Model.Source.FactRow)
-    (indexOf : String → Option EditorModel.PositionIndex) : Json :=
+    (indexOf : String → Option Web.EditorModel.PositionIndex) : Json :=
   let fileJson : Web.Source.Model.Source.File → Json := fun f =>
     Json.mkObj
       [ ("id", Json.mkStr f.id), ("path", Json.mkStr f.path)
@@ -445,7 +445,7 @@ reader draws the two panels from different shapes, and a file whose `ast` is emp
 "no tree" by an empty array rather than by a missing key. -/
 def Scry.bundleFileJson (f : Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding)
     (facts : List Web.Source.Model.Source.FactRow) : Json :=
-  let i := EditorModel.index f.text;
+  let i := Web.EditorModel.index f.text;
   let own := List.filter (fun x => String.eq x.fileId f.id) findings;
   let fs := List.filter (fun r => String.eq r.fileId f.id) facts;
   let trees := List.filter (fun r => Bool.and (String.eq r.fileId f.id)

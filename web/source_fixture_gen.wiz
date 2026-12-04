@@ -19,11 +19,11 @@ def text : String :=
 
 def file : Web.Source.Model.Source.File :=
   Web.Source.Model.Source.File.mk "file_00000000000000f1" "demo.c" "c" text
-    (EditorModel.lineCount (EditorModel.index text))
+    (Web.EditorModel.lineCount (Web.EditorModel.index text))
 
 /-- Line 3, columns 3..12 (1-based code points): `system(p)`. -/
 def sinkSpan : Web.Source.Span.Source.Span :=
-  Web.Source.Span.Source.Span.ofOrigin (EditorModel.index text) 3 3 3 12
+  Web.Source.Span.Source.Span.ofOrigin (Web.EditorModel.index text) 3 3 3 12
 
 def finding : Web.Source.Model.Source.Finding :=
   Web.Source.Model.Source.Finding.mk "f_00000000000000a1" file.id file.path "command-injection" "warning"
