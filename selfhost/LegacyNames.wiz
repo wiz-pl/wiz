@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "9bede95d9a063cb063040150f51db8f1425df03ab5ddbc6e63cf85884f9986ed"
+def legacySourceDigest : String := "8f0f1ded5fc1ca8c50638ad042a1a83f6afaa4354b3c75f74d33490ec2066ad4"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -4573,22 +4573,6 @@ def legacyNameKeys : List String := [
   "Scry.Output#Scry.sarifFingerprints",
   "Scry.Output#Scry.severityEq",
   "Scry.Output#Scry.severityOfName",
-  "Scry.Parse#Scry.ParseBlock",
-  "Scry.Parse#Scry.emptyStats",
-  "Scry.Parse#Scry.firstNonSpaceByte",
-  "Scry.Parse#Scry.loadCstFile",
-  "Scry.Parse#Scry.loadFactsFile",
-  "Scry.Parse#Scry.parseBanner",
-  "Scry.Parse#Scry.parseBannerCst",
-  "Scry.Parse#Scry.parseBannerNative",
-  "Scry.Parse#Scry.parseBlock",
-  "Scry.Parse#Scry.parseSource",
-  "Scry.Parse#Scry.renderParseStats",
-  "Scry.Parse#Scry.renderParseStatsCst",
-  "Scry.Parse#Scry.renderParseStatsNative",
-  "Scry.Parse#Scry.renderParseTotal",
-  "Scry.Parse#Scry.statsSum",
-  "Scry.Parse#Scry.totalOf",
   "Scry.PointsTo#Scry.CallKey",
   "Scry.PointsTo#Scry.Contrib",
   "Scry.PointsTo#Scry.IndirectTargets",

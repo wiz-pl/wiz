@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "9bede95d9a063cb063040150f51db8f1425df03ab5ddbc6e63cf85884f9986ed"
+def sourceDigest : String := "8f0f1ded5fc1ca8c50638ad042a1a83f6afaa4354b3c75f74d33490ec2066ad4"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -4572,22 +4572,6 @@ def keys : Array String :=
     "Scry.Output	Scry.sarifFingerprints",
     "Scry.Output	Scry.severityEq",
     "Scry.Output	Scry.severityOfName",
-    "Scry.Parse	Scry.ParseBlock",
-    "Scry.Parse	Scry.emptyStats",
-    "Scry.Parse	Scry.firstNonSpaceByte",
-    "Scry.Parse	Scry.loadCstFile",
-    "Scry.Parse	Scry.loadFactsFile",
-    "Scry.Parse	Scry.parseBanner",
-    "Scry.Parse	Scry.parseBannerCst",
-    "Scry.Parse	Scry.parseBannerNative",
-    "Scry.Parse	Scry.parseBlock",
-    "Scry.Parse	Scry.parseSource",
-    "Scry.Parse	Scry.renderParseStats",
-    "Scry.Parse	Scry.renderParseStatsCst",
-    "Scry.Parse	Scry.renderParseStatsNative",
-    "Scry.Parse	Scry.renderParseTotal",
-    "Scry.Parse	Scry.statsSum",
-    "Scry.Parse	Scry.totalOf",
     "Scry.PointsTo	Scry.CallKey",
     "Scry.PointsTo	Scry.Contrib",
     "Scry.PointsTo	Scry.IndirectTargets",
@@ -4808,8 +4792,8 @@ def keys : Array String :=
     "Scry.Project	Scry.splitWords",
     "Scry.Project	Scry.splitWordsGo",
     "Scry.Project	Scry.startsWithMore",
-    "Scry.Project	Scry.symbolOf"] ++
-  #["Scry.Project	Scry.symbolsGo",
+    "Scry.Project	Scry.symbolOf",
+    "Scry.Project	Scry.symbolsGo",
     "Scry.Project	Scry.symbolsOf",
     "Scry.Project	Scry.unitOfPre",
     "Scry.Project	Scry.valueFlags",
@@ -4824,8 +4808,8 @@ def keys : Array String :=
     "Scry.ProjectCache	Scry.CacheStats.enabledWith",
     "Scry.ProjectCache	Scry.CacheStats.hitOne",
     "Scry.ProjectCache	Scry.CacheStats.json",
-    "Scry.ProjectCache	Scry.CacheStats.line",
-    "Scry.ProjectCache	Scry.CacheStats.lowerHitOne",
+    "Scry.ProjectCache	Scry.CacheStats.line"] ++
+  #["Scry.ProjectCache	Scry.CacheStats.lowerHitOne",
     "Scry.ProjectCache	Scry.CacheStats.lowerMissOne",
     "Scry.ProjectCache	Scry.CacheStats.lowerWriteOne",
     "Scry.ProjectCache	Scry.CacheStats.missOne",
@@ -5208,8 +5192,8 @@ def keys : Array String :=
     "Scry.Quire	QFormat",
     "Scry.Quire	QGroupChunks",
     "Scry.Quire	QGroupFacts",
-    "Scry.Quire	QHandle"] ++
-  #["Scry.Quire	QHasUnique",
+    "Scry.Quire	QHandle",
+    "Scry.Quire	QHasUnique",
     "Scry.Quire	QIndexSlots",
     "Scry.Quire	QInitMeta",
     "Scry.Quire	QInsertRec",
@@ -5224,8 +5208,8 @@ def keys : Array String :=
     "Scry.Quire	QNodesByChunk",
     "Scry.Quire	QNth",
     "Scry.Quire	QOpenState",
-    "Scry.Quire	QPage.dir",
-    "Scry.Quire	QPage.entry",
+    "Scry.Quire	QPage.dir"] ++
+  #["Scry.Quire	QPage.entry",
     "Scry.Quire	QPage.facts",
     "Scry.Quire	QPage.indexRoot",
     "Scry.Quire	QPage.leaf",
@@ -5608,8 +5592,8 @@ def keys : Array String :=
     "Scry.Registry	Scry.AnalysisTable.append",
     "Scry.Registry	Scry.AnalysisTable.filter",
     "Scry.Registry	Scry.RegistryReport",
-    "Scry.Registry	Scry.analyses"] ++
-  #["Scry.Registry	Scry.analysisHandles",
+    "Scry.Registry	Scry.analyses",
+    "Scry.Registry	Scry.analysisHandles",
     "Scry.Registry	Scry.analysisLabels",
     "Scry.Registry	Scry.boundsAnalysis",
     "Scry.Registry	Scry.checkRegistry",
@@ -5624,8 +5608,8 @@ def keys : Array String :=
     "Scry.Registry	Scry.registryProblems",
     "Scry.Registry	Scry.registryWarnings",
     "Scry.Registry	Scry.ruleCheckNames",
-    "Scry.Registry	Scry.runAnalyses",
-    "Scry.Registry	Scry.runAnalysis",
+    "Scry.Registry	Scry.runAnalyses"] ++
+  #["Scry.Registry	Scry.runAnalysis",
     "Scry.Registry	Scry.runEnabled",
     "Scry.Registry	Scry.specSelected",
     "Scry.Registry	Scry.unknownChecks",
@@ -6008,8 +5992,8 @@ def keys : Array String :=
     "Scry.Sarif	Scry.primaryLineHash",
     "Scry.Sarif	Scry.regionJson",
     "Scry.Sarif	Scry.relatedGo",
-    "Scry.Sarif	Scry.relatedLocations"] ++
-  #["Scry.Sarif	Scry.renderSarif",
+    "Scry.Sarif	Scry.relatedLocations",
+    "Scry.Sarif	Scry.renderSarif",
     "Scry.Sarif	Scry.renderSarifPartial",
     "Scry.Sarif	Scry.renderSarifPartialWith",
     "Scry.Sarif	Scry.renderSarifWith",
@@ -6024,8 +6008,8 @@ def keys : Array String :=
     "Scry.Sarif	Scry.ruleIndexFrom",
     "Scry.Sarif	Scry.ruleIndexOf",
     "Scry.Sarif	Scry.ruleJson",
-    "Scry.Sarif	Scry.sanListJson",
-    "Scry.Sarif	Scry.sarif",
+    "Scry.Sarif	Scry.sanListJson"] ++
+  #["Scry.Sarif	Scry.sarif",
     "Scry.Sarif	Scry.sarifLog",
     "Scry.Sarif	Scry.sarifLogWithNotes",
     "Scry.Sarif	Scry.sarifResultsWith",
@@ -6408,8 +6392,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.COut",
     "Scry.Wil	Wil.COut.show",
     "Scry.Wil	Wil.CRun",
-    "Scry.Wil	Wil.CRun.valueOf"] ++
-  #["Scry.Wil	Wil.CStep",
+    "Scry.Wil	Wil.CRun.valueOf",
+    "Scry.Wil	Wil.CStep",
     "Scry.Wil	Wil.CStepResult",
     "Scry.Wil	Wil.Callee",
     "Scry.Wil	Wil.Cond",
@@ -6424,8 +6408,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.Id",
     "Scry.Wil	Wil.Mem",
     "Scry.Wil	Wil.MemBlock",
-    "Scry.Wil	Wil.Op",
-    "Scry.Wil	Wil.Op.isCmp",
+    "Scry.Wil	Wil.Op"] ++
+  #["Scry.Wil	Wil.Op.isCmp",
     "Scry.Wil	Wil.Program",
     "Scry.Wil	Wil.ProgramIndex",
     "Scry.Wil	Wil.ProgramIndex.findAll",
@@ -6808,8 +6792,8 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wqOptStrField",
     "Scry.WorkflowCmd	Scry.wqRecordOfBody",
     "Scry.WorkflowCmd	Scry.wqRepairHistory",
-    "Scry.WorkflowCmd	Scry.wqRuleKey"] ++
-  #["Scry.WorkflowCmd	Scry.wqSave",
+    "Scry.WorkflowCmd	Scry.wqRuleKey",
+    "Scry.WorkflowCmd	Scry.wqSave",
     "Scry.WorkflowCmd	Scry.wqSchema",
     "Scry.WorkflowCmd	Scry.wqSentinel",
     "Scry.WorkflowCmd	Scry.wqSentinelId",
@@ -6824,8 +6808,8 @@ def keys : Array String :=
     "Std	Array.empty",
     "Std	Array.getD",
     "Std	Array.push",
-    "Std	Array.set",
-    "Std	Array.size",
+    "Std	Array.set"] ++
+  #["Std	Array.size",
     "Std	Bytes.ofArray",
     "Std	Bytes.ofArrayAux",
     "Std	Bytes.toArray",
@@ -7208,8 +7192,8 @@ def keys : Array String :=
     "Text	String.drop",
     "Text	String.dropEnd",
     "Text	String.elem",
-    "Text	String.endsWith"] ++
-  #["Text	String.eq",
+    "Text	String.endsWith",
+    "Text	String.eq",
     "Text	String.intercalate",
     "Text	String.intercalateGo",
     "Text	String.isEmpty",
@@ -7224,8 +7208,8 @@ def keys : Array String :=
     "Text	String.splitOn",
     "Text	String.startsWith",
     "Text	String.stripPrefix",
-    "Text	String.stripSuffix",
-    "Text	String.take",
+    "Text	String.stripSuffix"] ++
+  #["Text	String.take",
     "Text	String.trim",
     "Text	String.trimLeft",
     "Text	String.trimRight",

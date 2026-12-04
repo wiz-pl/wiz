@@ -278,10 +278,10 @@ partial def Scry.Repl.statsList : List Scry.Repl.Unit → IO (List Scry.Stats)
     ss ← Scry.Repl.statsList rest;
     match s with | .some s => IO.pure (List.cons s ss) | .none => IO.pure ss
 
-def Scry.Repl.statsAdd (a b : Scry.Stats) : Scry.Stats := Scry.statsSum a b
+def Scry.Repl.statsAdd (a b : Scry.Stats) : Scry.Stats := Scry.Parse.statsSum a b
 
 def Scry.Repl.statsTotal : List Scry.Stats → Scry.Stats
-  | .nil => Scry.emptyStats
+  | .nil => Scry.Parse.emptyStats
   | .cons s rest => Scry.Repl.statsAdd s (Scry.Repl.statsTotal rest)
 
 def Scry.Repl.statsJson (s : Scry.Stats) : Json := Json.mkObj

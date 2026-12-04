@@ -124,7 +124,7 @@ def Scry.usage : String :=
   ++ "  --version                  the version\n"
 
 /-- Load a fact store from `path`, with a message naming it on failure. -/
-def Scry.loadFacts (path : String) : EIO Scry.Facts := Scry.loadFactsFile path
+def Scry.loadFacts (path : String) : EIO Scry.Facts := Scry.Parse.loadFactsFile path
 
 /-- Print a line. -/
 def Scry.say (s : String) : EIO Unit := EIO.lift (IO.println s)
@@ -168,10 +168,10 @@ def Scry.explainCmd (file : String) (node : String) : EIO Nat := do
     | .error e => EIO.fail e
 
 /-- Read and print the `parse --stats` block of every path, in order. -/
-def Scry.parseBlocks : List String → EIO (List Scry.ParseBlock)
+def Scry.parseBlocks : List String → EIO (List Scry.Parse.ParseBlock)
   | .nil => EIO.pure .nil
   | .cons p rest => do
-    b ← Scry.parseBlock p;
+    b ← Scry.Parse.parseBlock p;
     bs ← Scry.parseBlocks rest;
     EIO.pure (.cons b bs)
 
@@ -181,13 +181,13 @@ def Scry.parseStatsAll (files : List String) : EIO Nat := do
   Scry.say (String.intercalate "\n" (List.map (fun b => b.text) blocks));
   match files with
   | .cons _ (.cons _ _) => do
-    Scry.say (Scry.renderParseTotal blocks);
+    Scry.say (Scry.Parse.renderParseTotal blocks);
     EIO.pure 0
   | _ => EIO.pure 0
 
 /-- The `parse --stats` block for one path (the tests use this directly). -/
 def Scry.parseStats (file : String) : EIO Nat := do
-  b ← Scry.parseBlock file;
+  b ← Scry.Parse.parseBlock file;
   Scry.say b.text;
   EIO.pure 0
 
