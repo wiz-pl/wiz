@@ -161,7 +161,7 @@ def wrCheck (base len size burst id period errBeat : Nat) : Bool :=
   Bool.and (eqTriples beats (wrExpBeats base len size burst))
     (Bool.and (eqTriples ws (wrExpWBeats base len))
       (Bool.and (eqPairs bs [(id, resp)])
-        (Bool.and (Axi4.Law.beatCountOk len (List.length beats))
+        (Bool.and (Hdl.Axi4Law.Axi4.Law.beatCountOk len (List.length beats))
           (Bool.and (Nat.beq (List.length ws) (Hdl.Axi4.beats len))
             (Bool.and (Nat.beq (List.length bs) 1)
               (Nat.lt (Hdl.Axi4.beats len) (List.length ins)))))))
@@ -203,17 +203,17 @@ def wrBeatLaws : List Nat → List (Hdl.Core.HwTy.El (Hdl.Axi4.W.code 16)) →
     List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16)) → Bool
   | .nil, .nil, .nil => .true
   | .cons a as, .cons w ws, .cons q qs =>
-    Bool.and (Axi4.Law.WrBeatOk w q a) (wrBeatLaws as ws qs)
+    Bool.and (Hdl.Axi4Law.Axi4.Law.WrBeatOk w q a) (wrBeatLaws as ws qs)
   | _, _, _ => .false
 
 def wrLastLaws : List Bool → List (Hdl.Core.HwTy.El (Hdl.Axi4.W.code 16)) → Bool
   | .nil, .nil => .true
   | .cons b bs, .cons w ws =>
-    Bool.and (Axi4.Law.WLastOk w b) (wrLastLaws bs ws)
+    Bool.and (Hdl.Axi4Law.Axi4.Law.WLastOk w b) (wrLastLaws bs ws)
   | _, _ => .false
 
 def wrAddrOkAll (base len size burst : Nat) (beats : List (Nat × Nat × Nat)) : Bool :=
-  Axi4.Law.addrsOk burst base size len (Hdl.Core.map (fun (p : Nat × Nat × Nat) => p.1) beats)
+  Hdl.Axi4Law.Axi4.Law.addrsOk burst base size len (Hdl.Core.map (fun (p : Nat × Nat × Nat) => p.1) beats)
 
 def wrBLaws (err : Bool) :
     List (Hdl.Core.HwTy.El (Hdl.Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El (Hdl.Axi4.WriteOut.code 8 16 4)) → Bool
@@ -222,7 +222,7 @@ def wrBLaws (err : Bool) :
     let ii := wrIn i;
     let oo := wrOut o;
     if Bool.and (Hdl.BusLaw.Bus.Law.bit oo.bch.valid) (Hdl.BusLaw.Bus.Law.bit ii.bready) then
-      Axi4.Law.BRespOk (packAw ii.awch) (packB oo.bch) err
+      Hdl.Axi4Law.Axi4.Law.BRespOk (packAw ii.awch) (packB oo.bch) err
     else wrBLaws err rest
 
 def wrLaws (base len size burst id period errBeat : Nat) : Bool :=
@@ -233,7 +233,7 @@ def wrLaws (base len size burst id period errBeat : Nat) : Bool :=
   let ws := wrWs z;
   let qs := wrQs z;
   Bool.and (wrAddrOkAll base len size burst beats)
-    (Bool.and (Axi4.Law.beatCountOk len (List.length beats))
+    (Bool.and (Hdl.Axi4Law.Axi4.Law.beatCountOk len (List.length beats))
       (Bool.and (wrBeatLaws (Hdl.Axi4.beatSeq burst base size len) ws qs)
         (Bool.and (wrLastLaws (Hdl.Core.map (fun (k : Nat) => Nat.beq k len)
             (units (Hdl.Axi4.beats len))) ws)
@@ -337,7 +337,7 @@ def rdCheck (base len size burst id period errBeat : Nat) : Bool :=
   Bool.and (eqTriples beats (rdExpBus base len size burst))
     (Bool.and (eqTriples rs (rdExpR base len size burst errBeat))
       (Bool.and idsOk
-        (Bool.and (Axi4.Law.beatCountOk len (List.length beats))
+        (Bool.and (Hdl.Axi4Law.Axi4.Law.beatCountOk len (List.length beats))
           (Bool.and (Nat.beq (List.length rs) (Hdl.Axi4.beats len))
             (Nat.lt (Hdl.Axi4.beats len) (List.length ins))))))
 
@@ -354,7 +354,7 @@ def rdQs : List (Hdl.Core.HwTy.El (Hdl.Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy
 def rdBeatLaws : List Nat → List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16)) → Bool
   | .nil, .nil => .true
   | .cons a as, .cons q qs =>
-    Bool.and (Axi4.Law.RdBeatOk q a) (rdBeatLaws as qs)
+    Bool.and (Hdl.Axi4Law.Axi4.Law.RdBeatOk q a) (rdBeatLaws as qs)
   | _, _ => .false
 
 def rdRs : List (Hdl.Core.HwTy.El (Hdl.Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El (Hdl.Axi4.ReadOut.code 8 16 4)) →
@@ -371,8 +371,8 @@ def rdRLaws (ar : Hdl.Core.HwTy.El (Hdl.Axi4.Ar.code 8 4)) : List Nat → List B
     List (Hdl.Core.HwTy.El (Hdl.Axi4.R.code 16 4)) → Bool
   | .nil, .nil, .nil, .nil => .true
   | .cons a as, .cons e es, .cons l ls, .cons r rs =>
-    Bool.and (Axi4.Law.RLastOk r l)
-      (Bool.and (Axi4.Law.RRespOk ar r (ramValue a) e l)
+    Bool.and (Hdl.Axi4Law.Axi4.Law.RLastOk r l)
+      (Bool.and (Hdl.Axi4Law.Axi4.Law.RRespOk ar r (ramValue a) e l)
         (rdRLaws ar as es ls rs))
   | _, _, _, _ => .false
 
@@ -387,9 +387,9 @@ def rdLaws (base len size burst id period errBeat : Nat) : Bool :=
   let lasts := Hdl.Core.map (fun (k : Nat) => Nat.beq k len) (units (Hdl.Axi4.beats len));
   let arE := packAr
     (rdIn (Hdl.Core.nthD (Hdl.Core.HwTy.unpack (Hdl.Axi4.ReadIn.code 8 16 4) 0) ins 0)).arch;
-  Bool.and (Axi4.Law.addrsOk burst base size len
+  Bool.and (Hdl.Axi4Law.Axi4.Law.addrsOk burst base size len
       (Hdl.Core.map (fun (p : Nat × Nat × Nat) => p.1) beats))
-    (Bool.and (Axi4.Law.beatCountOk len (List.length beats))
+    (Bool.and (Hdl.Axi4Law.Axi4.Law.beatCountOk len (List.length beats))
       (Bool.and (rdBeatLaws addrs qs)
         (rdRLaws arE addrs errs lasts (rdRs z))))
 
@@ -435,10 +435,10 @@ def addrModel : Bool :=
           (Bool.and (seqOk Hdl.Axi4.wrap 6 1 1 [6, 4])
             (Bool.and (eqNatList (Hdl.Axi4.beatSeq Hdl.Axi4.incr 0 0 0) [0])
               (Bool.and (Nat.beq (List.length (Hdl.Axi4.beatSeq Hdl.Axi4.incr 5 2 7)) 8)
-                (Bool.and (Axi4.Law.legal 16 1 3 Hdl.Axi4.wrap)
-                  (Bool.and (Axi4.Law.legal 16 1 3 Hdl.Axi4.incr)
-                    (Bool.and (Axi4.Law.legalLen 3 Hdl.Axi4.wrap)
-                      (Bool.not (Axi4.Law.legalLen 4 Hdl.Axi4.wrap)))))))))))
+                (Bool.and (Hdl.Axi4Law.Axi4.Law.legal 16 1 3 Hdl.Axi4.wrap)
+                  (Bool.and (Hdl.Axi4Law.Axi4.Law.legal 16 1 3 Hdl.Axi4.incr)
+                    (Bool.and (Hdl.Axi4Law.Axi4.Law.legalLen 3 Hdl.Axi4.wrap)
+                      (Bool.not (Hdl.Axi4Law.Axi4.Law.legalLen 4 Hdl.Axi4.wrap)))))))))))
 
 
 def burst (id : Nat) (addrs : List Nat) : Hdl.Axi4.Burst := Hdl.Axi4.Burst.mk id addrs
