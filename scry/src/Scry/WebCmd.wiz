@@ -79,7 +79,7 @@ The command reads no rule pack, workspace note or private path.
 
 -- ## Options and usage
 
-structure Scry.WebOpts where
+structure Scry.WebCmd.WebOpts where
   path : String
   out : String
   rules : Option String
@@ -91,11 +91,11 @@ structure Scry.WebOpts where
   ui : Option String
   sources : List String
 
-def Scry.emptyWebOpts : Scry.WebOpts :=
-  Scry.WebOpts.mk "" "web-bundle" .none .false (.some 300) (.some 2000000) .none .none
+def Scry.WebCmd.emptyWebOpts : Scry.WebCmd.WebOpts :=
+  Scry.WebCmd.WebOpts.mk "" "web-bundle" .none .false (.some 300) (.some 2000000) .none .none
     .none []
 
-def Scry.webUsage : String :=
+def Scry.WebCmd.webUsage : String :=
   "usage: scry web FILE.c|DIR --out BUNDLE [--rules FILE] [--allow-errors]\n"
   ++ "                [--timeout SECS] [--max-nodes N] [--max-rounds N]\n"
   ++ "                [--assets DIR] [--ui FILE] [--source FILE]...\n"
@@ -110,60 +110,60 @@ def Scry.webUsage : String :=
   ++ "                Wiz file read in the pane, with the live host answering hover\n"
   ++ "                and definition (web/source-live.js, ?lsp=)."
 
-partial def Scry.webArgsGo (path : Option String) (o : Scry.WebOpts) :
-    List String → Except String Scry.WebOpts
+partial def Scry.WebCmd.webArgsGo (path : Option String) (o : Scry.WebCmd.WebOpts) :
+    List String → Except String Scry.WebCmd.WebOpts
   | .nil => match path with
     | .some p => .ok { o with path := p }
-    | .none => .error Scry.webUsage
+    | .none => .error Scry.WebCmd.webUsage
   | .cons a rest => match a with
     | "--out" => match rest with
-      | .cons p more => Scry.webArgsGo path { o with out := p } more
+      | .cons p more => Scry.WebCmd.webArgsGo path { o with out := p } more
       | .nil => .error "--out needs an output directory"
     | "--rules" => match rest with
-      | .cons p more => Scry.webArgsGo path { o with rules := .some p } more
+      | .cons p more => Scry.WebCmd.webArgsGo path { o with rules := .some p } more
       | .nil => .error "--rules needs a file"
-    | "--allow-errors" => Scry.webArgsGo path { o with allowErrors := .true } rest
+    | "--allow-errors" => Scry.WebCmd.webArgsGo path { o with allowErrors := .true } rest
     | "--assets" => match rest with
-      | .cons p more => Scry.webArgsGo path { o with assets := .some p } more
+      | .cons p more => Scry.WebCmd.webArgsGo path { o with assets := .some p } more
       | .nil => .error "--assets needs a directory"
     | "--ui" => match rest with
-      | .cons p more => Scry.webArgsGo path { o with ui := .some p } more
+      | .cons p more => Scry.WebCmd.webArgsGo path { o with ui := .some p } more
       | .nil => .error "--ui needs a module file"
     | "--source" => match rest with
-      | .cons p more => Scry.webArgsGo path { o with sources := List.append o.sources [p] } more
+      | .cons p more => Scry.WebCmd.webArgsGo path { o with sources := List.append o.sources [p] } more
       | .nil => .error "--source needs a file"
     | "--timeout" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.webArgsGo path { o with timeoutSecs := .some n } more
+        | .some n => Scry.WebCmd.webArgsGo path { o with timeoutSecs := .some n } more
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ p ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.webArgsGo path { o with maxNodes := .some n } more
+        | .some n => Scry.WebCmd.webArgsGo path { o with maxNodes := .some n } more
         | .none => .error ("--max-nodes needs a node count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.webArgsGo path { o with maxRounds := .some n } more
+        | .some n => Scry.WebCmd.webArgsGo path { o with maxRounds := .some n } more
         | .none => .error ("--max-rounds needs a round count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-rounds needs a round count"
-    | "--help" => .error Scry.webUsage
+    | "--help" => .error Scry.WebCmd.webUsage
     | _ => match String.startsWith a "--" with
-      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.webUsage)
+      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.WebCmd.webUsage)
       | .false => match path with
-        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.webUsage)
-        | .none => Scry.webArgsGo (.some a) o rest
+        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.WebCmd.webUsage)
+        | .none => Scry.WebCmd.webArgsGo (.some a) o rest
 
-def Scry.webArgs (args : List String) : Except String Scry.WebOpts :=
-  match Scry.webArgsGo .none Scry.emptyWebOpts args with
+def Scry.WebCmd.webArgs (args : List String) : Except String Scry.WebCmd.WebOpts :=
+  match Scry.WebCmd.webArgsGo .none Scry.WebCmd.emptyWebOpts args with
   | .error e => .error e
   | .ok o => match o.path, o.out with
-    | "", _ => .error Scry.webUsage
+    | "", _ => .error Scry.WebCmd.webUsage
     | _, "" => .error "--out needs an output directory"
     | _, _ => .ok o
 
 /-- The `scry report` options for one file: the same pipeline, not a copy. -/
-def Scry.webReportOpts (o : Scry.WebOpts) (file : String) : Scry.ReportOpts :=
+def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.ReportOpts :=
   { Scry.emptyReportOpts with path := file, rules := o.rules,
     allowErrors := o.allowErrors, timeoutSecs := o.timeoutSecs,
     maxNodes := o.maxNodes, maxRounds := o.maxRounds }
@@ -171,44 +171,44 @@ def Scry.webReportOpts (o : Scry.WebOpts) (file : String) : Scry.ReportOpts :=
 /-- The whole bundle's models, in the file walk's order. Every file is
 `Scry.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
 `Scry.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
-partial def Scry.webModelsGo (o : Scry.WebOpts) :
+partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
     List String → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
   | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
       ([] : List Web.Source.Model.Source.FactRow))
   | .cons f rest => do
-    rf ← Scry.reportFileOf (Scry.webReportOpts o f) f;
+    rf ← Scry.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
     let m := Scry.bundleModelOf rf [] 0;
-    more ← Scry.webModelsGo o rest;
+    more ← Scry.WebCmd.webModelsGo o rest;
     EIO.pure (List.cons m.1 more.1,
       List.append m.2.1 more.2.1, List.append m.2.2 more.2.2)
 
 /-- The reader model of one `--source` file: its text, no findings and no facts. The id
 is a content *name* rather than an analysis anchor, because nothing was analysed; the
 path is what `--source` was given (so the live host can form the LSP URI). -/
-def Scry.webSourceOf (path : String) : EIO Web.Source.Model.Source.File := do
+def Scry.WebCmd.webSourceOf (path : String) : EIO Web.Source.Model.Source.File := do
   text ← FS.readFile path;
   let i := Web.EditorModel.index text;
   EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
     path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
-partial def Scry.webSourcesGo : List String → List String → EIO (List Web.Source.Model.Source.File)
+partial def Scry.WebCmd.webSourcesGo : List String → List String → EIO (List Web.Source.Model.Source.File)
   | .nil, _ => EIO.pure []
   | .cons p rest, seen => match List.any (fun q => String.eq q p) seen with
-    | .true => Scry.webSourcesGo rest seen
+    | .true => Scry.WebCmd.webSourcesGo rest seen
     | .false => do
-      f ← Scry.webSourceOf p;
-      more ← Scry.webSourcesGo rest (List.cons p seen);
+      f ← Scry.WebCmd.webSourceOf p;
+      more ← Scry.WebCmd.webSourcesGo rest (List.cons p seen);
       EIO.pure (List.cons f more)
 
 /-- An answer's `lines` array: `[{"text","code","rule","ellipsis"}]`. -/
-def Scry.webLinesJson (lines : List Web.Hover.Line) : Json :=
+def Scry.WebCmd.webLinesJson (lines : List Web.Hover.Line) : Json :=
   Json.mkArr (List.map (fun l => Json.mkObj
     [ ("text", Json.mkStr l.text), ("code", Json.mkBool l.code)
     , ("rule", Json.mkBool l.rule), ("ellipsis", Json.mkBool l.ellipsis) ]) lines)
 
 /-- `scry.source.answer/1`, the one schema both transports produce. -/
-def Scry.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
+def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
     (spanText title rule severity findingId : String) (lines : List Web.Hover.Line)
     (rows : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding)
     (indexOf : String → Option Web.EditorModel.PositionIndex) : String :=
@@ -231,14 +231,14 @@ def Scry.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.
     , ("rule", Json.mkStr rule)
     , ("severity", Json.mkStr severity)
     , ("findingId", Json.mkStr findingId)
-    , ("lines", Scry.webLinesJson lines)
+    , ("lines", Scry.WebCmd.webLinesJson lines)
     , ("rows", Json.mkArr (List.map rowJson rows))
     , ("findings", Json.mkArr (List.map findingJson findings))
     ])
 
 /-- The hover answer for a finding: its rule, severity, derivation status, message and
 the sink text. This is what `web/source-static.js` produces in the browser. -/
-def Scry.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
+def Scry.WebCmd.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
     (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
@@ -256,11 +256,11 @@ def Scry.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : Lis
     , Web.Hover.textLine f.message
     , Web.Hover.codeLine sinkText
     ];
-  Scry.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
+  Scry.WebCmd.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
 
 /-- The info answer for a finding's sink: the fact rows and the findings at that node. -/
-def Scry.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
+def Scry.WebCmd.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
     (findings : List Web.Source.Model.Source.Finding) (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
@@ -268,27 +268,27 @@ def Scry.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List
   let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
   let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
   let title := String.append "Info at " (Web.Source.Span.Source.Span.show i f.span);
-  Scry.webAnswerJson "info" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
+  Scry.WebCmd.webAnswerJson "info" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     title "" "" "" [] rows at (Scry.webIndexOf files)
 
 -- ## The UI trace
 
 /-- Apply an answer exactly as the runtime's `"answer"` effect does (decode, then store),
 so a trace that passes also checks the decoder. -/
-def Scry.webApplyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web.Source.Model.Source.Page :=
+def Scry.WebCmd.webApplyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web.Source.Model.Source.Page :=
   match Web.Source.Static.Source.Static.decodeAnswer json with
   | .some a => Web.Source.Model.Source.Page.answer s a
   | .none => s
 
 /-- The three trace steps for one finding (select, hover, info), threading the page. -/
-def Scry.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Web.Source.Model.Source.File)
+def Scry.WebCmd.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Web.Source.Model.Source.File)
     (facts : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding) :
     Web.Source.Model.Source.Page → List Web.Source.Model.Source.Finding → List Json → Web.Source.Model.Source.Page × List Json
   | prev, .nil, acc => (prev, acc)
   | prev, .cons f rest, acc =>
     let selected := Web.Source.Model.Source.Page.step prev (.select f.id);
-    let hovered := Scry.webApplyAnswer selected (Scry.webHoverAnswer files facts f);
-    let informed := Scry.webApplyAnswer hovered (Scry.webInfoAnswer files facts findings f);
+    let hovered := Scry.WebCmd.webApplyAnswer selected (Scry.WebCmd.webHoverAnswer files facts f);
+    let informed := Scry.WebCmd.webApplyAnswer hovered (Scry.WebCmd.webInfoAnswer files facts findings f);
     let acc1 := List.append acc
       [ Json.mkObj
           [ ("name", Json.mkStr (String.append "select:" f.id))
@@ -303,10 +303,10 @@ def Scry.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page We
           , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app hovered informed))
           , ("html", Json.mkStr (Web.Loom.LiveApp.html app informed)) ]
       ];
-    Scry.webTraceStepsGo app files facts findings informed rest acc1
+    Scry.WebCmd.webTraceStepsGo app files facts findings informed rest acc1
 
 /-- The `#/f/<id>` route step for one finding. -/
-def Scry.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg)
+def Scry.WebCmd.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg)
     (s0 : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Json :=
   let routed := Web.Source.Model.Source.Page.route s0 (String.append "#/f/" f.id);
   Json.mkObj
@@ -318,21 +318,21 @@ def Scry.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.
 interactions the acceptance test replays. The patches are the real
 `Web.Loom.LiveApp.patches` of `Web.Source.View.app`, and every answer is decoded with
 `Web.Source.Static.decodeAnswer` before it is applied. -/
-def Scry.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
+def Scry.WebCmd.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
   let app := Web.Source.View.Source.View.app;
   let s0 := Web.Source.Model.Source.Page.loaded Web.Source.Model.Source.Page.initial b.mode b.tool b.files b.findings b.facts;
   let answers := List.concat (List.map (fun f =>
       [ Json.mkObj
           [ ("name", Json.mkStr (String.append "hover:" f.id))
           , ("kind", Json.mkStr "hover")
-          , ("json", Json.mkStr (Scry.webHoverAnswer b.files b.facts f)) ]
+          , ("json", Json.mkStr (Scry.WebCmd.webHoverAnswer b.files b.facts f)) ]
       , Json.mkObj
           [ ("name", Json.mkStr (String.append "info:" f.id))
           , ("kind", Json.mkStr "info")
-          , ("json", Json.mkStr (Scry.webInfoAnswer b.files b.facts b.findings f)) ]
+          , ("json", Json.mkStr (Scry.WebCmd.webInfoAnswer b.files b.facts b.findings f)) ]
       ]) b.findings);
-  let walk := Scry.webTraceStepsGo app b.files b.facts b.findings s0 b.findings [];
-  let routes := List.map (Scry.webTraceRoute app s0) b.findings;
+  let walk := Scry.WebCmd.webTraceStepsGo app b.files b.facts b.findings s0 b.findings [];
+  let routes := List.map (Scry.WebCmd.webTraceRoute app s0) b.findings;
   Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry.source.ui/1")
     , ("initial", Json.mkStr (Web.Loom.LiveApp.html app s0))
@@ -348,7 +348,7 @@ for `scry cs --bundle`), and a directory with no visible file says the search fo
 nothing. Either way the exit status is non-zero, so an empty bundle can never stand in
 for a clean one. A directory that does hold `*.c` files but also `*.cs` files says how
 many C# files it is not reading. -/
-def Scry.webRun (o : Scry.WebOpts) : EIO Nat := do
+def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
   w ← Scry.reportWalkOf o.path;
   let _guard := match w.files with
     | .nil => match Nat.lt 0 w.cs with
@@ -367,8 +367,8 @@ def Scry.webRun (o : Scry.WebOpts) : EIO Nat := do
     | .false => EIO.pure ();
   note;
   let files := w.files;
-  models ← Scry.webModelsGo o files;
-  sources ← Scry.webSourcesGo o.sources ([] : List String);
+  models ← Scry.WebCmd.webModelsGo o files;
+  sources ← Scry.WebCmd.webSourcesGo o.sources ([] : List String);
   let bundleFiles := List.append models.1 sources;
   Scry.bundleWarnLarge bundleFiles;
   let bundleFindings := Scry.webSortById models.2.1;
@@ -379,7 +379,7 @@ def Scry.webRun (o : Scry.WebOpts) : EIO Nat := do
   let bundle := match Web.Source.Static.Source.Static.decodeBundle payload with
     | .some b => b
     | .none => Web.Source.Static.Source.Bundle.mk "static" tool bundleFiles bundleFindings bundleFacts;
-  let trace := Scry.webUiTraceJson bundle;
+  let trace := Scry.WebCmd.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
     | .error _ => "";
@@ -415,7 +415,7 @@ def Scry.webRun (o : Scry.WebOpts) : EIO Nat := do
     ++ Nat.repr (List.length bundleFacts) ++ " fact(s); no timestamp, stable ids)"));
   EIO.pure 0
 
-def Scry.webCmd (args : List String) : EIO Nat :=
-  match Scry.webArgs args with
-  | .ok o => Scry.webRun o
+def Scry.WebCmd.webCmd (args : List String) : EIO Nat :=
+  match Scry.WebCmd.webArgs args with
+  | .ok o => Scry.WebCmd.webRun o
   | .error e => EIO.fail e

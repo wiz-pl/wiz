@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "8e2a41b2b97a444b555e8be00ef8f50919e9ca792aa4eb8addb0c278867bde97"
+def legacySourceDigest : String := "33079083e9be19c1b32f3590b3a9d7bf345dbf93e3d383d264934ffa787e7380"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -6316,25 +6316,6 @@ def legacyNameKeys : List String := [
   "Scry.TaintExamples#Scry.taintRewriteFn",
   "Scry.TaintExamples#Scry.taintSanitised",
   "Scry.TaintExamples#Scry.tv",
-  "Scry.WebCmd#Scry.WebOpts",
-  "Scry.WebCmd#Scry.emptyWebOpts",
-  "Scry.WebCmd#Scry.webAnswerJson",
-  "Scry.WebCmd#Scry.webApplyAnswer",
-  "Scry.WebCmd#Scry.webArgs",
-  "Scry.WebCmd#Scry.webArgsGo",
-  "Scry.WebCmd#Scry.webCmd",
-  "Scry.WebCmd#Scry.webHoverAnswer",
-  "Scry.WebCmd#Scry.webInfoAnswer",
-  "Scry.WebCmd#Scry.webLinesJson",
-  "Scry.WebCmd#Scry.webModelsGo",
-  "Scry.WebCmd#Scry.webReportOpts",
-  "Scry.WebCmd#Scry.webRun",
-  "Scry.WebCmd#Scry.webSourceOf",
-  "Scry.WebCmd#Scry.webSourcesGo",
-  "Scry.WebCmd#Scry.webTraceRoute",
-  "Scry.WebCmd#Scry.webTraceStepsGo",
-  "Scry.WebCmd#Scry.webUiTraceJson",
-  "Scry.WebCmd#Scry.webUsage",
   "Scry.Wil#Wil.Act",
   "Scry.Wil#Wil.Block",
   "Scry.Wil#Wil.Block.succs",

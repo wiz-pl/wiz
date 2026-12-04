@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "8e2a41b2b97a444b555e8be00ef8f50919e9ca792aa4eb8addb0c278867bde97"
+def sourceDigest : String := "33079083e9be19c1b32f3590b3a9d7bf345dbf93e3d383d264934ffa787e7380"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -6315,25 +6315,6 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.taintRewriteFn",
     "Scry.TaintExamples	Scry.taintSanitised",
     "Scry.TaintExamples	Scry.tv",
-    "Scry.WebCmd	Scry.WebOpts",
-    "Scry.WebCmd	Scry.emptyWebOpts",
-    "Scry.WebCmd	Scry.webAnswerJson",
-    "Scry.WebCmd	Scry.webApplyAnswer",
-    "Scry.WebCmd	Scry.webArgs",
-    "Scry.WebCmd	Scry.webArgsGo",
-    "Scry.WebCmd	Scry.webCmd",
-    "Scry.WebCmd	Scry.webHoverAnswer",
-    "Scry.WebCmd	Scry.webInfoAnswer",
-    "Scry.WebCmd	Scry.webLinesJson",
-    "Scry.WebCmd	Scry.webModelsGo",
-    "Scry.WebCmd	Scry.webReportOpts",
-    "Scry.WebCmd	Scry.webRun",
-    "Scry.WebCmd	Scry.webSourceOf",
-    "Scry.WebCmd	Scry.webSourcesGo",
-    "Scry.WebCmd	Scry.webTraceRoute",
-    "Scry.WebCmd	Scry.webTraceStepsGo",
-    "Scry.WebCmd	Scry.webUiTraceJson",
-    "Scry.WebCmd	Scry.webUsage",
     "Scry.Wil	Wil.Act",
     "Scry.Wil	Wil.Block",
     "Scry.Wil	Wil.Block.succs",
@@ -6408,8 +6389,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.Val.zero",
     "Scry.Wil	Wil.Var",
     "Scry.Wil	Wil.Wait",
-    "Scry.Wil	Wil.advance"] ++
-  #["Scry.Wil	Wil.advanceHead",
+    "Scry.Wil	Wil.advance",
+    "Scry.Wil	Wil.advanceHead",
     "Scry.Wil	Wil.advanceHeadReg",
     "Scry.Wil	Wil.allFinished",
     "Scry.Wil	Wil.alloc",
@@ -6427,8 +6408,8 @@ def keys : Array String :=
     "Scry.Wil	Wil.copy",
     "Scry.Wil	Wil.crun",
     "Scry.Wil	Wil.crunAux",
-    "Scry.Wil	Wil.crunFunction",
-    "Scry.Wil	Wil.cst",
+    "Scry.Wil	Wil.crunFunction"] ++
+  #["Scry.Wil	Wil.cst",
     "Scry.Wil	Wil.cstep",
     "Scry.Wil	Wil.curStmt",
     "Scry.Wil	Wil.entry",
@@ -6808,8 +6789,8 @@ def keys : Array String :=
     "Sys	Child.write",
     "Sys	Child.writeRaw",
     "Sys	Clock.monotonic",
-    "Sys	Clock.nsRaw"] ++
-  #["Sys	Clock.sleep",
+    "Sys	Clock.nsRaw",
+    "Sys	Clock.sleep",
     "Sys	Clock.sleepRaw",
     "Sys	Clock.wall",
     "Sys	Duration",
@@ -6827,8 +6808,8 @@ def keys : Array String :=
     "Sys	EIO.lift",
     "Sys	EIO.pure",
     "Sys	EIO.toIO",
-    "Sys	Env.get",
-    "Sys	Env.getRaw",
+    "Sys	Env.get"] ++
+  #["Sys	Env.getRaw",
     "Sys	Env.list",
     "Sys	Env.listRaw",
     "Sys	Env.pairs",
@@ -7208,8 +7189,8 @@ def keys : Array String :=
     "Word	I16.ofNeg",
     "Word	I32",
     "Word	I32.ofNat",
-    "Word	I32.ofNeg"] ++
-  #["Word	I64",
+    "Word	I32.ofNeg",
+    "Word	I64",
     "Word	I64.ofNat",
     "Word	I64.ofNeg",
     "Word	I8",
@@ -7227,8 +7208,8 @@ def keys : Array String :=
     "Word	IntN.lor",
     "Word	IntN.lt",
     "Word	IntN.ltNative",
-    "Word	IntN.max",
-    "Word	IntN.min",
+    "Word	IntN.max"] ++
+  #["Word	IntN.min",
     "Word	IntN.mkR",
     "Word	IntN.mul",
     "Word	IntN.natAbs",

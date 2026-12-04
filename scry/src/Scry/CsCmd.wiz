@@ -1040,7 +1040,7 @@ def Scry.Cs.reportFileOf (r : Scry.Cs.FileResult) (raw : List Scry.RuleFinding)
   | .some (.error why) => (rf, [], base, 0)
   | .none => (rf, [], base, 0)
 
-/-- The reader's models of every file (the C# half of `Scry.webModelsGo`): findings,
+/-- The reader's models of every file (the C# half of `Scry.WebCmd.webModelsGo`): findings,
 `sink`/`flow` rows and `ast` rows, in the walk's order. Each file's `ReportFile` carries its
 own findings (`Scry.Cs.reportFileOf` filters `raw`), and its fact node ids count one
 sequence (its findings first, then its `ast` rows), so a rebuild numbers them the same
@@ -1207,7 +1207,7 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   -- `scry web` writes for C. The SSR comes from the UI trace's `initial`, exactly as the
   -- C path does it (`WebCmd.wiz:382-385`).
   let bundle := Web.Source.Static.Source.Bundle.mk "static" Scry.sourceTool files findings facts;
-  let trace := Scry.webUiTraceJson bundle;
+  let trace := Scry.WebCmd.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
     | .error _ => "";
