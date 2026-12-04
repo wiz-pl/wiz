@@ -371,9 +371,9 @@ def Hdl.BusLaw.Bus.Law.ReadAfterWriteStep {ω aw ab dw : Nat} (shift : Nat)
 ------------------------------------------------------------------------------------
 -- Kernel-checked lemmas
 
-/-- A one-bit value that is true is `Bit.one` (so a `mux` on it reduces). -/
-def Hdl.BusLaw.Bus.Law.bit_eq_one (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) (h : Hdl.BusLaw.Bus.Law.bit x = .true) : x = Bit.one :=
-  Eq.trans (Eq.symm (Bit.ofBool_toBool x)) (Eq.congrArg Bit.ofBool h)
+/-- A one-bit value that is true is `Hdl.Bits.Bit.one` (so a `mux` on it reduces). -/
+def Hdl.BusLaw.Bus.Law.bit_eq_one (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) (h : Hdl.BusLaw.Bus.Law.bit x = .true) : x = Hdl.Bits.Bit.one :=
+  Eq.trans (Eq.symm (Hdl.Bits.Bit.ofBool_toBool x)) (Eq.congrArg Hdl.Bits.Bit.ofBool h)
 
 /-- `Nat.beq` is reflexive (a local copy: `Hdl.BusLaw` does not import `HProp`). -/
 def Hdl.BusLaw.Bus.Law.natBeqSelf : (n : Nat) → Nat.beq n n = .true
@@ -388,7 +388,7 @@ read of the same address is the word written. (The RAM's two-cycle version is
 `ReadAfterWrite` above, checked in the example as `ReadAfterWriteStep`.) -/
 def Hdl.BusLaw.Bus.Law.memWrite_read_same {ω aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw))
     (a : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw)) :
-    Hdl.Core.Hw.memRead (Hdl.Core.Hw.memWrite m Bit.one a d) a = d :=
+    Hdl.Core.Hw.memRead (Hdl.Core.Hw.memWrite m Hdl.Bits.Bit.one a d) a = d :=
   Hdl.Core.HwTy.El.memRead_write_hit m a d a (Hdl.BusLaw.Bus.Law.beqSelf a)
 
 /-- A read after a write to a different address is the old word: the RAM model does not
@@ -396,8 +396,8 @@ alias addresses. -/
 def Hdl.BusLaw.Bus.Law.memWrite_read_miss {ω aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw))
     (a b : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw))
     (h : BitVec.beq a b = .false) :
-    Hdl.Core.Hw.memRead (Hdl.Core.Hw.memWrite m Bit.one a d) b = Hdl.Core.Hw.memRead m b :=
-  Hdl.Core.HwTy.El.memRead_write_miss m Bit.one a d b h
+    Hdl.Core.Hw.memRead (Hdl.Core.Hw.memWrite m Hdl.Bits.Bit.one a d) b = Hdl.Core.Hw.memRead m b :=
+  Hdl.Core.HwTy.El.memRead_write_miss m Hdl.Bits.Bit.one a d b h
 
 /-- `Hdl.Bus.ReqW.ofReq` then `toReq` is the original word-level request: the old `Hdl.Bus.Req`
 API is unchanged by the byte-enabled variant. -/
@@ -442,25 +442,25 @@ def Hdl.BusLaw.Bus.Law.ramWOut_noBypass {ω aw ab dw : Nat} (shift : Nat) (s : H
 /-- A disabled write leaves the cells alone (definitional). -/
 def Hdl.BusLaw.Bus.Law.memWrite_zero {ω aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw))
     (a : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw)) :
-    Hdl.Core.Hw.memWrite m (Bit.zero : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) a d = m := rfl
+    Hdl.Core.Hw.memWrite m (Hdl.Bits.Bit.zero : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) a d = m := rfl
 
 /-- The taken write's enable is 1 (the `go` and `we` bits are both 1). -/
 def Hdl.BusLaw.Bus.Law.ramWEnable {ω aw ab dw : Nat} (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
-    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Bit.one) (hwe : q.we = Bit.one) :
-    Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Bit.one :=
+    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one) :
+    Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Hdl.Bits.Bit.one :=
   Eq.trans
     (Eq.congrArg (fun (w : BitVec 1) => Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) w) hwe)
-    (Eq.trans (Bit.and_one_r (Hdl.Bus.ramWGo s q)) hgo)
+    (Eq.trans (Hdl.Bits.Bit.and_one_r (Hdl.Bus.ramWGo s q)) hgo)
 
 /-- **RAM write (pointwise).** With the request taken (`go = 1`) and `we = 1`, the next
 state's cells at every word are the enabled masked write of `ramWMerged`. (Pointwise
 rather than an equality of the two memory *functions*: a memory is a function, and the
 value-level `Eq.congrArg` over a function-valued result is needlessly awkward.) -/
 def Hdl.BusLaw.Bus.Law.ramWStep_write {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
-    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Bit.one) (hwe : q.we = Bit.one)
+    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one)
     (x : BitVec ab) :
     (Hdl.Bus.ramWNext shift s q).cells x =
-      Hdl.Core.Hw.memWrite s.cells Bit.one (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) x :=
+      Hdl.Core.Hw.memWrite s.cells Hdl.Bits.Bit.one (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) x :=
   Eq.trans
     (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
       (Hdl.BusLaw.Bus.Law.ramWNext_cells shift s q))
@@ -472,7 +472,7 @@ def Hdl.BusLaw.Bus.Law.ramWStep_write {ω aw ab dw : Nat} (shift : Nat) (s : Hdl
 the merged word: the enabled bytes are `wdata` and the disabled bytes keep the old
 word. This is the general-strobe form of `ReadAfterWrite`. -/
 def Hdl.BusLaw.Bus.Law.ramWStep_read_same {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
-    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Bit.one) (hwe : q.we = Bit.one) :
+    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one) :
     Hdl.Core.Hw.memRead (Hdl.Bus.ramWNext shift s q).cells (Hdl.Bus.ramWIndex shift ab q)
       = Hdl.Bus.ramWMerged shift s q :=
   Eq.trans
@@ -501,7 +501,7 @@ def Hdl.BusLaw.Bus.Law.ramWStep_read_other {ω aw ab dw : Nat} (shift : Nat) (s 
 
 /-- A request that is not taken writes nothing: the cells are unchanged (pointwise). -/
 def Hdl.BusLaw.Bus.Law.ramWStep_no_write {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
-    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (h : Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Bit.zero)
+    (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (h : Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Hdl.Bits.Bit.zero)
     (x : BitVec ab) :
     (Hdl.Bus.ramWNext shift s q).cells x = s.cells x :=
   Eq.trans
@@ -521,7 +521,7 @@ def Hdl.BusLaw.Bus.Law.ramWStep_no_write {ω aw ab dw : Nat} (shift : Nat) (s : 
 
 /-- A byte-enabled request with `valid` and `we` high (all-strobes is not needed). -/
 def Hdl.BusLaw.Bus.Law.reqW1 {ω aw dw : Nat} : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El :=
-  Hdl.Bus.ReqW.mk Bit.one Bit.one (BitVec.ofNat aw 0) (BitVec.ofNat dw 0)
+  Hdl.Bus.ReqW.mk Hdl.Bits.Bit.one Hdl.Bits.Bit.one (BitVec.ofNat aw 0) (BitVec.ofNat dw 0)
     (BitVec.ofNat (Nat.div dw 8) 1)
 
 /-- A RAM state at wait 0 (any cells). -/
@@ -536,12 +536,12 @@ def Hdl.BusLaw.Bus.Law.ramW2 (ab dw : Nat) : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El 
 
 /-- At wait 0 a request is not taken. -/
 def Hdl.BusLaw.Bus.Law.ramW_go_first {ω aw ab dw : Nat} (shift : Nat) :
-    Hdl.Bus.ramWGo (Hdl.BusLaw.Bus.Law.ramW0 ab dw) (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Bit.zero := rfl
+    Hdl.Bus.ramWGo (Hdl.BusLaw.Bus.Law.ramW0 ab dw) (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Hdl.Bits.Bit.zero := rfl
 
 /-- At wait 1 a request is still not taken. -/
 def Hdl.BusLaw.Bus.Law.ramW_go_second {ω aw ab dw : Nat} (shift : Nat) :
     Hdl.Bus.ramWGo (Hdl.Bus.ramWNext shift (Hdl.BusLaw.Bus.Law.ramW0 ab dw) (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)))
-      (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Bit.zero := rfl
+      (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Hdl.Bits.Bit.zero := rfl
 
 /-- At wait 2 a held request is taken (two cycles after it was offered). -/
 def Hdl.BusLaw.Bus.Law.ramW_go_third {ω aw ab dw : Nat} (shift : Nat) :
@@ -549,7 +549,7 @@ def Hdl.BusLaw.Bus.Law.ramW_go_third {ω aw ab dw : Nat} (shift : Nat) :
       (Hdl.Bus.ramWNext shift
         (Hdl.Bus.ramWNext shift (Hdl.BusLaw.Bus.Law.ramW0 ab dw) (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)))
         (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)))
-      (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Bit.one := rfl
+      (Hdl.BusLaw.Bus.Law.reqW1 (aw := aw) (dw := dw)) = Hdl.Bits.Bit.one := rfl
 
 /-- The counter after the first cycle of a held request: 1. -/
 def Hdl.BusLaw.Bus.Law.ramW_wait_first {ω aw ab dw : Nat} (shift : Nat) :
@@ -621,14 +621,14 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_mutex {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.Cor
     (g : Hdl.Core.HwTy.El Hdl.Bus.Bit) (a b : Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
     Hdl.BusLaw.Bus.Law.AtMostOneAckStepS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).ra
       (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).rb = .true :=
-  Bit.ind (fun (x : BitVec 1) =>
+  Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
       Hdl.BusLaw.Bus.Law.AtMostOneAckStepS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra
         (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true)
     (Hdl.BusLaw.Bus.Law.notAndFalse (Hdl.BusLaw.Bus.Law.ackS resp)) True.intro g
 
 /-- While a request is in flight, `Hdl.Bus.pick` grants it to the owner. -/
 def Hdl.BusLaw.Bus.Law.pick_busy (s : Hdl.Bus.Arb Hdl.Core.HwTy.El) (av bv : Hdl.Core.HwTy.El Hdl.Bus.Bit)
-    (h : s.busy = Bit.one) : Hdl.Bus.pick s av bv = s.owner :=
+    (h : s.busy = Hdl.Bits.Bit.one) : Hdl.Bus.pick s av bv = s.owner :=
   Eq.substProp (fun (z : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
       Hdl.Bus.pick (Hdl.Bus.Arb.mk z s.owner s.last) av bv = s.owner)
     (Eq.symm h) rfl
@@ -639,22 +639,22 @@ def Hdl.BusLaw.Bus.Law.pick_busy (s : Hdl.Bus.Arb Hdl.Core.HwTy.El) (av bv : Hdl
 def Hdl.BusLaw.Bus.Law.arbStepAt_ownerAckSelf {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.Core.HwTy.El)
     (a b : Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
     (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s s.owner a b resp).ra = .true →
-      s.owner = Bit.zero) ∧
+      s.owner = Hdl.Bits.Bit.zero) ∧
     (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s s.owner a b resp).rb = .true →
-      s.owner = Bit.one) :=
-  Bit.ind (fun (x : BitVec 1) =>
-      (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true → x = Bit.zero) ∧
-      (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true → x = Bit.one))
+      s.owner = Hdl.Bits.Bit.one) :=
+  Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
+      (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true → x = Hdl.Bits.Bit.zero) ∧
+      (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true → x = Hdl.Bits.Bit.one))
     (And.intro
-      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.zero a b resp).ra = .true) => rfl)
-      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.zero a b resp).rb = .true) =>
-        absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.zero a b resp).rb)
+      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).ra = .true) => rfl)
+      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).rb = .true) =>
+        absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).rb)
           (Hdl.BusLaw.Bus.Law.ackNoResp (dw := dw)) h)))
     (And.intro
-      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.one a b resp).ra = .true) =>
-        absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.one a b resp).ra)
+      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.one a b resp).ra = .true) =>
+        absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.one a b resp).ra)
           (Hdl.BusLaw.Bus.Law.ackNoResp (dw := dw)) h))
-      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Bit.one a b resp).rb = .true) => rfl))
+      (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.one a b resp).rb = .true) => rfl))
     s.owner
 
 /-- The same with an arbitrary grant known to be the owner. -/
@@ -662,14 +662,14 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_ownerAck {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.
     (g : Hdl.Core.HwTy.El Hdl.Bus.Bit) (a b : Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
     (hg : g = s.owner) :
     (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).ra = .true →
-      s.owner = Bit.zero) ∧
+      s.owner = Hdl.Bits.Bit.zero) ∧
     (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).rb = .true →
-      s.owner = Bit.one) :=
+      s.owner = Hdl.Bits.Bit.one) :=
   Eq.substProp (fun (x : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true →
-        s.owner = Bit.zero) ∧
+        s.owner = Hdl.Bits.Bit.zero) ∧
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true →
-        s.owner = Bit.one))
+        s.owner = Hdl.Bits.Bit.one))
     (Eq.symm hg) (Hdl.BusLaw.Bus.Law.arbStepAt_ownerAckSelf s a b resp)
 
 /-- Progress of one indexed step: if the slave acknowledges this cycle, at least one
@@ -680,7 +680,7 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_someAck {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.C
     (hack : Hdl.BusLaw.Bus.Law.ackS resp = .true) :
     Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).ra = .true ∨
     Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).rb = .true :=
-  Bit.ind (fun (x : BitVec 1) =>
+  Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
       Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true ∨
       Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true)
     (Or.inl hack) (Or.inr hack) g
