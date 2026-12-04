@@ -1684,8 +1684,8 @@ def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :=
     (Scry.Cs.Opts.mk "" .false .none .none .true .none .none .none .none
       (.some 900) (.some 2000000) .none) args
 
-def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.RunBudget :=
-  Scry.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
+def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.Budget.RunBudget :=
+  Scry.Budget.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
 
 def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String)
     (wantStore : Bool) : EIO Scry.Cs.FileResult := do
@@ -1695,7 +1695,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   cst ← EIO.lift (Scry.Native.toCstStoreIn "c_sharp" rel st);
   let b := Scry.Cs.budgetOf opts;
   -- Bound before the nested `match`: a `(← ...)` inside a match scrutinee does not parse.
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
   let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.csModels rel text
@@ -1843,7 +1843,7 @@ def Scry.Cs.run (args : List String) : EIO Nat := do
       let wantStore : Bool := match opts.bundle with
         | .some _ => .true
         | .none => .false;
-      startMs ← EIO.lift Scry.nowMs;
+      startMs ← EIO.lift Scry.Budget.nowMs;
       results ← Scry.Cs.analyseAll opts startMs wantStore t.walk.files;
       pack ← match opts.taint with
         | .false => EIO.pure ((.ok .none) : Except String (Option (String × Scry.RulePack)))

@@ -406,7 +406,7 @@ structure Scry.SarifFinding where
 
 /-- One SARIF `notification` for a budget note. The descriptor id is the `scry/budget/*`
 rule, so a consumer can filter partial-run notices without parsing the message. -/
-def Scry.notificationJson (n : Scry.BudgetNote) : Json :=
+def Scry.notificationJson (n : Scry.Budget.BudgetNote) : Json :=
   Json.mkObj
     [ ("level", Json.mkStr "warning")
     , ("message", Json.mkObj
@@ -416,7 +416,7 @@ def Scry.notificationJson (n : Scry.BudgetNote) : Json :=
 /-- The run's `invocations` entry. `executionSuccessful` is true exactly when there is
 no budget note: a partial run can never look complete to a consumer that checks only
 that flag, and the notes carry the reason. -/
-def Scry.invocationJson (notes : List Scry.BudgetNote) : Json :=
+def Scry.invocationJson (notes : List Scry.Budget.BudgetNote) : Json :=
   Json.mkObj
     [ ("executionSuccessful", Json.mkBool (List.isEmpty notes))
     , ("toolExecutionNotifications", Json.mkArr (List.map Scry.notificationJson notes))
@@ -429,7 +429,7 @@ optional `artifacts` table (the project renderer's multi-file addition), the alr
 written result objects, and the run-level budget notes. `lang` is the run's frontend and
 namespaces the driver's rule ids. `sarifLog` is the complete-run case. -/
 def Scry.sarifLogWithNotes (lang : String) (tool : String) (pack : Scry.RulePack)
-    (artifacts : List Json) (results : List Json) (notes : List Scry.BudgetNote) : Json :=
+    (artifacts : List Json) (results : List Json) (notes : List Scry.Budget.BudgetNote) : Json :=
   let rules := Json.mkArr (List.map (Scry.ruleJson lang) pack.rules);
   let driver := Json.mkObj [ ("name", Json.mkStr tool)
     , ("version", Json.mkStr "0.1.0")
@@ -471,11 +471,11 @@ def Scry.resultMessageText (j : Json) : String :=
 run-level notifications. Promoting here, rather than only in a second call path, keeps
 an existing `renderSarifWithBaselines` caller honest: a truncated run cannot lose its
 notice just because the note was passed as a result. -/
-def Scry.budgetNotesOfResults (results : List Json) : List Scry.BudgetNote :=
-  List.foldr (fun (j : Json) (acc : List Scry.BudgetNote) =>
+def Scry.budgetNotesOfResults (results : List Json) : List Scry.Budget.BudgetNote :=
+  List.foldr (fun (j : Json) (acc : List Scry.Budget.BudgetNote) =>
     let id := Json.getStr j "ruleId";
     match String.startsWith id "scry/budget/" with
-    | .true => List.cons (Scry.BudgetNote.mk id (Scry.resultMessageText j)) acc
+    | .true => List.cons (Scry.Budget.BudgetNote.mk id (Scry.resultMessageText j)) acc
     | .false => acc) .nil results
 
 /-- The result objects for these findings, with `primaryLocationLineHash` from `at` when
@@ -489,7 +489,7 @@ def Scry.sarifResultsWith (lang : String) (m : Scry.OriginMap) (pack : Scry.Rule
 provider and explicit budget notes. `renderSarifPartial` is the direct API. -/
 def Scry.sarifWithBaselinesLineNotes (lang : String) (tool : String) (m : Scry.OriginMap)
     (pack : Scry.RulePack) (findings : List Scry.SarifFinding) (extra : List Json)
-    (at : Scry.LineTextAt) (notes : List Scry.BudgetNote) : Json :=
+    (at : Scry.LineTextAt) (notes : List Scry.Budget.BudgetNote) : Json :=
   Scry.sarifLogWithNotes lang tool pack .nil
     (List.append (Scry.sarifResultsWith lang m pack findings at) extra) notes
 
@@ -506,7 +506,7 @@ def Scry.sarifWithBaselines (lang : String) (tool : String) (m : Scry.OriginMap)
 /-- `sarifWithBaselines` with explicit budget notes (the `EvalOutcome` path). -/
 def Scry.sarifWithBaselinesNotes (lang : String) (tool : String) (m : Scry.OriginMap)
     (pack : Scry.RulePack) (findings : List Scry.SarifFinding) (extra : List Json)
-    (notes : List Scry.BudgetNote) : Json :=
+    (notes : List Scry.Budget.BudgetNote) : Json :=
   Scry.sarifWithBaselinesLineNotes lang tool m pack findings extra Scry.noLineText notes
 
 /-- `sarifWithBaselines` for `(finding, checked)` pairs (no baseline state). -/
@@ -536,13 +536,13 @@ def Scry.renderSarifWithBaselines (lang : String) (tool : String) (m : Scry.Orig
 a truncated `EvalOutcome` should make. -/
 def Scry.renderSarifPartial (lang : String) (tool : String) (m : Scry.OriginMap)
     (pack : Scry.RulePack) (findings : List Scry.SarifFinding) (extra : List Json)
-    (notes : List Scry.BudgetNote) : String :=
+    (notes : List Scry.Budget.BudgetNote) : String :=
   Json.render (Scry.sarifWithBaselinesNotes lang tool m pack findings extra notes)
 
 /-- `Scry.renderSarifPartial` for `(finding, checked)` pairs. -/
 def Scry.renderSarifPartialWith (lang : String) (tool : String) (m : Scry.OriginMap)
     (pack : Scry.RulePack) (findings : List (Scry.RuleFinding × Bool))
-    (extra : List Json) (notes : List Scry.BudgetNote) : String :=
+    (extra : List Json) (notes : List Scry.Budget.BudgetNote) : String :=
   Json.render (Scry.sarifWithBaselinesNotes lang tool m pack
     (List.map (fun p => Scry.SarifFinding.mk p.1 p.2 .none) findings) extra notes)
 

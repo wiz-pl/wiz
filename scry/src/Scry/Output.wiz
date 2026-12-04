@@ -256,7 +256,7 @@ def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWar
 
 /-- An analysis budget note (`scry/budget/*`) as a warning row. Its function is
 `<budget>`, matching `scry taint`'s SARIF. -/
-def Scry.emitBudgetWarning (file : String) (n : Scry.BudgetNote) : Scry.EmitWarning :=
+def Scry.emitBudgetWarning (file : String) (n : Scry.Budget.BudgetNote) : Scry.EmitWarning :=
   Scry.emitWarningOf file (Scry.BoundaryFinding.mk n.rule n.message "<budget>" 0 .none)
 
 -- ## Deterministic order
@@ -366,7 +366,7 @@ def Scry.emitFileJson (f : Scry.EmitFileReport) : Json :=
     , ("findings", Json.ofNat f.findings)
     , ("truncated", Json.mkBool f.truncated) ]
 
-def Scry.emitNoteJson (file : String) (n : Scry.BudgetNote) : Json :=
+def Scry.emitNoteJson (file : String) (n : Scry.Budget.BudgetNote) : Json :=
   Json.mkObj
     [ ("file", Json.mkStr file)
     , ("rule", Json.mkStr n.rule)
@@ -392,7 +392,7 @@ def Scry.emitBudgetJson (limits : List Scry.BudgetLimit)
 is the post-baseline Optic.set (and `counts.baselineSuppressed` says how many were known). -/
 def Scry.emitJson (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (files : List Scry.EmitFileReport) (findings : List Scry.EmitFinding)
-    (warnings : List Scry.EmitWarning) (notes : List (String × Scry.BudgetNote))
+    (warnings : List Scry.EmitWarning) (notes : List (String × Scry.Budget.BudgetNote))
     (total suppressed checked : Nat) (truncated : Bool)
     (baselineIds : Option Nat) : Json :=
   let baseline := match o.baseline, baselineIds with
@@ -430,7 +430,7 @@ structure Scry.EmitAcc where
   findings : List Scry.EmitFinding
   warnings : List Scry.EmitWarning
   files : List Scry.EmitFileReport
-  notes : List (String × Scry.BudgetNote)
+  notes : List (String × Scry.Budget.BudgetNote)
   truncated : Bool
   total : Nat
   suppressed : Nat

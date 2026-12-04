@@ -2251,14 +2251,6 @@ Scry.Bounds	Scry.boundsUseRowsAt	first-prefixed	scry/src/Scry/Bounds.wiz	652
 Scry.Bounds	Scry.boundsValNat	first-prefixed	scry/src/Scry/Bounds.wiz	143
 Scry.Bounds	Scry.boundsWarning	first-prefixed	scry/src/Scry/Bounds.wiz	246
 Scry.Bounds	Scry.boundsWarnings	first-prefixed	scry/src/Scry/Bounds.wiz	515
-Scry.Budget	Scry.BudgetNote	first-prefixed	scry/src/Scry/Budget.wiz	90
-Scry.Budget	Scry.RunBudget	first-prefixed	scry/src/Scry/Budget.wiz	30
-Scry.Budget	Scry.RunBudget.default	first-prefixed	scry/src/Scry/Budget.wiz	40
-Scry.Budget	Scry.RunBudget.roundLimit	first-prefixed	scry/src/Scry/Budget.wiz	96
-Scry.Budget	Scry.RunBudget.timeoutSecondsMs	first-prefixed	scry/src/Scry/Budget.wiz	65
-Scry.Budget	Scry.nowMs	first-prefixed	scry/src/Scry/Budget.wiz	44
-Scry.Budget	Scry.progress	first-prefixed	scry/src/Scry/Budget.wiz	47
-Scry.Budget	Scry.stageLine	first-prefixed	scry/src/Scry/Budget.wiz	53
 Scry.Cert	Scry.AllOn	first-prefixed	scry/src/Scry/Cert.wiz	1144
 Scry.Cert	Scry.AllOn_append	first-prefixed	scry/src/Scry/Cert.wiz	1149
 Scry.Cert	Scry.AllOn_congr	first-prefixed	scry/src/Scry/Cert.wiz	1170

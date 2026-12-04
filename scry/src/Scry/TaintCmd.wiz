@@ -119,8 +119,8 @@ def Scry.emptyTaintOpts (file : String) : Scry.TaintOpts :=
     (.some 300) (.some 2000000) .none .false Scry.defaultModels
 
 /-- The budget view of the options (`--progress` is included there too). -/
-def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.RunBudget :=
-  Scry.RunBudget.mk o.timeoutSecs o.maxNodes o.maxRounds o.progress
+def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.Budget.RunBudget :=
+  Scry.Budget.RunBudget.mk o.timeoutSecs o.maxNodes o.maxRounds o.progress
 
 /-- Print a line on stdout (the CLI's `say`; `Scry.say` lives in `Scry.Cli`, which
 imports this module, so it cannot be used here). -/
@@ -893,19 +893,19 @@ structure Scry.TaintReport where
   /-- False when the summary fixpoint ran out of rounds. -/
   summaryComplete : Bool
   /-- `scry/budget/*` diagnostics explaining a truncated run. -/
-  budgetNotes : List Scry.BudgetNote
+  budgetNotes : List Scry.Budget.BudgetNote
 
 /-- A stage line (stderr) after `name` finished. -/
 def Scry.reportStage (o : Scry.TaintOpts) (startMs : Nat) (name detail : String) :
     EIO Unit := do
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   EIO.lift (Scry.Budget.stage (Scry.TaintOpts.toBudget o) name (Nat.sub now startMs) detail)
 
 /-- Refuse to continue when `--timeout` has expired, naming the stage that was running.
 This is a **clear refusal**, not a silent hang: no findings are printed, the message says
 how far the run got, and the exit status is non-zero. -/
 def Scry.checkDeadline (o : Scry.TaintOpts) (startMs : Nat) (stage : String) : EIO Unit := do
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   match Scry.Budget.expired (Scry.TaintOpts.toBudget o) startMs now with
   | .false => EIO.pure ()
   | .true => EIO.fail (o.file ++ ": timeout after " ++ Nat.repr (Nat.sub now startMs)
@@ -925,10 +925,10 @@ def Scry.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
 printed as a boundary-style warning and written to SARIF, so a caller cannot mistake a
 truncated run for a complete one. -/
 def Scry.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PtResult) :
-    List Scry.BudgetNote :=
+    List Scry.Budget.BudgetNote :=
   match pt.complete with
   | .true => .nil
-  | .false => List.cons (Scry.BudgetNote.mk "scry/budget/points-to-incomplete"
+  | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/points-to-incomplete"
       ("points-to stopped after " ++ Nat.repr pt.rounds ++ " round(s) "
        ++ Scry.limitText maxRounds pt.rounds
        ++ ": the location sets are a lower bound, so recall is reduced (findings that"
@@ -936,10 +936,10 @@ def Scry.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PtResult) :
 
 /-- The `scry/budget/*` note a capped summary fixpoint earns. -/
 def Scry.summariesBudgetNotes (maxRounds : Option Nat) (rounds : Nat) (complete : Bool) :
-    List Scry.BudgetNote :=
+    List Scry.Budget.BudgetNote :=
   match complete with
   | .true => .nil
-  | .false => List.cons (Scry.BudgetNote.mk "scry/budget/summaries-incomplete"
+  | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/summaries-incomplete"
       ("summary fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
        ++ Scry.limitText maxRounds rounds
        ++ ": parameter/return/memory summaries are a lower bound, so recall is reduced"))
@@ -961,7 +961,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
     match o.progress with
     | .true => match Nat.beq (Nat.mod i 10) 0 with
       | .true => do
-        now ← EIO.lift Scry.nowMs;
+        now ← EIO.lift Scry.Budget.nowMs;
         EIO.lift (IO.ePrintln ("scry: [stage] " ++ tag ++ " function "
           ++ Nat.repr (Nat.succ i) ++ "/" ++ Nat.repr total ++ " " ++ fn.name
           ++ " elapsed=" ++ Nat.repr (Nat.sub now startMs) ++ "ms"))
@@ -1140,7 +1140,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   let notes := List.append (Scry.pointsToBudgetNotes o.maxRounds pr.pointsTo)
     (Scry.summariesBudgetNotes o.maxRounds run.rounds run.complete);
   let truncated := Bool.or (Bool.not pr.pointsTo.complete) (Bool.not run.complete);
-  endMs ← EIO.lift Scry.nowMs;
+  endMs ← EIO.lift Scry.Budget.nowMs;
   EIO.pure (Scry.TaintReport.mk o.file errs pack tu findings checks certificates origins
     boundaries memory pr.pointsTo nodes (Nat.sub endMs startMs) truncated run.rounds
     run.complete notes)
@@ -1207,7 +1207,7 @@ def Scry.analyzeCsFile (o : Scry.TaintOpts) (startMs : Nat) (text : String)
 
 /-- The pipeline up to the report: parse, lower, analyse, certify-status, locate. -/
 def Scry.analyzeFile (o : Scry.TaintOpts) : EIO Scry.TaintReport := do
-  startMs ← EIO.lift Scry.nowMs;
+  startMs ← EIO.lift Scry.Budget.nowMs;
   text ← FS.readFile o.file;
   let idx := Scry.TextIndex.ofString text;
   Scry.reportStage o startMs "read" (Nat.repr (Scry.textByteLength text) ++ " bytes, "
