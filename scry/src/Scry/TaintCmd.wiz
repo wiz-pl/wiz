@@ -1191,7 +1191,7 @@ def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.checkDeadline o startMs "lower";
     Scry.analyzeLowered o startMs text idx cst nodes tu pack Scry.csModels
-      (.some (fun fn => Scry.Cs.nullTablesOf l fn))
+      (.some (fun fn => Scry.CsNull.Cs.nullTablesOf l fn))
 
 /-- Parse a C# file with tree-sitter-c-sharp and run the pipeline on that one store. -/
 def Scry.analyzeCsFile (o : Scry.TaintOpts) (startMs : Nat) (text : String)

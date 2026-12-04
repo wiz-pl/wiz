@@ -39,7 +39,7 @@ has its checked-in `scry-cst` spill next to it (`FILE.cs` → `FILE.cst`, regene
   `scry/cs/nullable-assignment` separately from the dereference), `!`
   (`cwe476-forgiving-safe`), a `T?` field read (`cwe476-field-unsafe`), and the
   `as`/`FirstOrDefault` models (`cwe476-models-unsafe`). The tests run
-  `Scry.Cs.nullWarningsOf` (the `Scry.Nullness` pass over the facts the lowering
+  `Scry.CsNull.Cs.nullWarningsOf` (the `Scry.Nullness` pass over the facts the lowering
   publishes in `Scry.Cs.Lowered.nulls`/`nullPoints`) and pin the annotation EDB
   (`nullable(func, %var)` / `nonnull(func, %var)`) with `nullEdbText`. `coalesce` and
   `forgiving` also have lowering goldens.
@@ -196,12 +196,12 @@ def nullGolden (name : String) : IO Unit := do
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
 /-- The nullness diagnostics of a `null/*.cs` fixture, as their rules in program order
-(the pass's own `Scry.Cs.nullWarningsOf`; no C toolchain, the spill is checked in). -/
+(the pass's own `Scry.CsNull.Cs.nullWarningsOf`; no C toolchain, the spill is checked in). -/
 def nullWarnings (name : String) : IO (List String) := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.Cs.nullWarningsOf l))\n" ++
+    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] =>
@@ -215,7 +215,7 @@ def nullEdb (name : String) : IO String := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => Scry.Cs.nullEdbText l\n" ++
+    "  | .ok l => Scry.CsNull.Cs.nullEdbText l\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] => pure (unquote m)

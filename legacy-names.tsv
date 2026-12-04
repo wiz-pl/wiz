@@ -2959,10 +2959,6 @@ Scry.CsLower	Scry.Cs.wilTy	first-prefixed	scry/src/Scry/CsLower.wiz	132
 Scry.CsLower	Scry.Cs.withInitValue	first-prefixed	scry/src/Scry/CsLower.wiz	2559
 Scry.CsLower	Scry.Cs.zip3	first-prefixed	scry/src/Scry/CsLower.wiz	4122
 Scry.CsLower	Scry.Cs.zipArms	first-prefixed	scry/src/Scry/CsLower.wiz	2517
-Scry.CsNull	Scry.Cs.nullEdbText	first-prefixed	scry/src/Scry/CsNull.wiz	73
-Scry.CsNull	Scry.Cs.nullPointsText	first-prefixed	scry/src/Scry/CsNull.wiz	81
-Scry.CsNull	Scry.Cs.nullTablesOf	first-prefixed	scry/src/Scry/CsNull.wiz	42
-Scry.CsNull	Scry.Cs.nullWarningsOf	first-prefixed	scry/src/Scry/CsNull.wiz	67
 Scry.CstOptics	Scry.Cst.edgeDst	first-prefixed	scry/src/Scry/CstOptics.wiz	49
 Scry.CstOptics	Scry.Cst.edgeLabel	first-prefixed	scry/src/Scry/CstOptics.wiz	53
 Scry.CstOptics	Scry.Cst.edgeSrc	first-prefixed	scry/src/Scry/CstOptics.wiz	45
