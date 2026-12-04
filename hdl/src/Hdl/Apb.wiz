@@ -3,19 +3,19 @@ import Hdl.Bus
 # Hdl.Apb
 
 A thin AMBA APB bridge for `Hdl.Bus` (`import Hdl.Apb`). `Bus` is the internal
-single-outstanding, AXI4-Lite-shaped valid/ready bus (`Bus.ReqW` with byte strobes);
+single-outstanding, AXI4-Lite-shaped valid/ready bus (`Hdl.Bus.ReqW` with byte strobes);
 this file does not add a fourth protocol, it maps that bus onto the APB signal set,
 in both directions:
 
-* `Apb.busToApbC aw dw`: a `Bus.ReqW` master on an APB slave. The bridge runs APB's
+* `Apb.busToApbC aw dw`: a `Hdl.Bus.ReqW` master on an APB slave. The bridge runs APB's
   two phases (SETUP: `PSEL` high, `PENABLE` low; ACCESS: `PSEL` and `PENABLE` high until
   `PREADY`), captures the request when it starts SETUP so the APB fields are stable for
   the whole transfer, and answers the bus at the end of ACCESS. `PADDR`, `PWDATA`,
-  `PWRITE` and `PSTRB` come from `Bus.ReqW` (`PSTRB` is zero on reads, as APB requires);
+  `PWRITE` and `PSTRB` come from `Hdl.Bus.ReqW` (`PSTRB` is zero on reads, as APB requires);
   `PRDATA` and `PSLVERR` become `rdata`/`err`. One bus request is one APB transfer, so
   responses come back in request order. The bridge returns to IDLE for at least one
   cycle between transfers (APB's SETUP phase).
-* `Apb.apbToBusC aw dw`: an APB master on a `Bus.ReqW` slave. It is combinational:
+* `Apb.apbToBusC aw dw`: an APB master on a `Hdl.Bus.ReqW` slave. It is combinational:
   APB's ACCESS phase (`PSEL && PENABLE`) is the bus `valid`, `PWRITE` is `we`,
   `PADDR`/`PWDATA`/`PSTRB` are the payload, and the bus's `ready`/`rvalid`/`rdata`/`err`
   drive `PREADY`/`PRDATA`/`PSLVERR`. SETUP is not a bus request; the APB master holds
@@ -34,9 +34,9 @@ outstanding transfer and no `PWAKEUP`/`PPROT`/`PSTRB`-less variants.
 marks its ACCESS phase, `pwrite` is a write when high, `pstrb` has one bit per byte of
 `pwdata` (low byte first) and must be zero on a read. -/
 structure Apb.Req (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
-  psel : r Bus.Bit
-  penable : r Bus.Bit
-  pwrite : r Bus.Bit
+  psel : r Hdl.Bus.Bit
+  penable : r Hdl.Bus.Bit
+  pwrite : r Hdl.Bus.Bit
   paddr : r (Hdl.Core.HwTy.bits aw)
   pwdata : r (Hdl.Core.HwTy.bits dw)
   pstrb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
@@ -45,9 +45,9 @@ structure Apb.Req (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
 /-- An APB response: `pready` ends the ACCESS phase, `prdata` is a read's data and
 `pslverr` marks a failed transfer. -/
 structure Apb.Resp (dw : Nat) (r : Hdl.Core.HwTy → Type) where
-  pready : r Bus.Bit
+  pready : r Hdl.Bus.Bit
   prdata : r (Hdl.Core.HwTy.bits dw)
-  pslverr : r Bus.Bit
+  pslverr : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- A quiet APB response (`pready` low, zero data, no error). -/
@@ -67,7 +67,7 @@ captured at the start of SETUP. Capturing it is what makes the APB fields stable
 the whole transfer without relying on the bus master for APB's timing rule. -/
 structure Apb.St (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   phase : r (Hdl.Core.HwTy.bits 2)
-  pwrite : r Bus.Bit
+  pwrite : r Hdl.Bus.Bit
   paddr : r (Hdl.Core.HwTy.bits aw)
   pwdata : r (Hdl.Core.HwTy.bits dw)
   pstrb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
@@ -83,8 +83,8 @@ is ignored there); SETUP drives `PSEL` high and `PENABLE` low; ACCESS drives bot
 `PSTRB` is zero for reads, as APB4 requires. -/
 def Apb.reqOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s : Apb.St aw dw r) :
     Apb.Req aw dw r :=
-  let idle := Bus.isK s.phase 0;
-  let access := Bus.isK s.phase 2;
+  let idle := Hdl.Bus.isK s.phase 0;
+  let access := Hdl.Bus.isK s.phase 2;
   Apb.Req.mk
     (Hdl.Core.Hw.not idle)
     access
@@ -95,14 +95,14 @@ def Apb.reqOf {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s :
 
 /-- The bridge's input: the bus request and the APB slave's answer. -/
 structure Apb.In (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
-  req : Bus.ReqW aw dw r
+  req : Hdl.Bus.ReqW aw dw r
   slave : Apb.Resp dw r
   deriving Hdl.Core.Bundle
 
 /-- The bridge's output: the APB master signals and the bus answer. -/
 structure Apb.Out (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   req : Apb.Req aw dw r
-  resp : Bus.Resp dw r
+  resp : Hdl.Bus.Resp dw r
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the bus-to-APB bridge. A request is captured on IDLE -> SETUP; SETUP
@@ -113,9 +113,9 @@ the APB transfer, which completes normally. -/
 def Apb.step {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s : Apb.St aw dw r)
     (i : Apb.In aw dw r) : r (Hdl.Core.HwTy.prod (Apb.St.code aw dw) (Apb.Out.code aw dw)) :=
   let q := i.req;
-  let idle := Bus.isK s.phase 0;
-  let setup := Bus.isK s.phase 1;
-  let access := Bus.isK s.phase 2;
+  let idle := Hdl.Bus.isK s.phase 0;
+  let setup := Hdl.Bus.isK s.phase 1;
+  let access := Hdl.Bus.isK s.phase 2;
   let start := Hdl.Core.Hw.and idle q.valid;
   -- the APB transfer completes even if the bus source misbehaves, but the bus is only
   -- answered while the request is still present (no response without a request)
@@ -131,7 +131,7 @@ def Apb.step {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s : 
     (Hdl.Core.Hw.mux start q.wstrb s.pstrb);
   let o := Apb.Out.mk
     (Apb.reqOf s)
-    (Bus.Resp.mk done (Hdl.Core.Hw.and done (Hdl.Core.Hw.not s.pwrite)) i.slave.prdata
+    (Hdl.Bus.Resp.mk done (Hdl.Core.Hw.and done (Hdl.Core.Hw.not s.pwrite)) i.slave.prdata
       (Hdl.Core.Hw.and done i.slave.pslverr));
   Hdl.Core.Hw.pair (Apb.St.pack aw dw s') (Apb.Out.pack aw dw o)
 
@@ -146,12 +146,12 @@ def Apb.busToApbC (aw dw : Nat) : Hdl.Core.Circuit (Apb.In.code aw dw) (Apb.Out.
 /-- The bridge's input: the APB master signals and the bus slave's answer. -/
 structure Apb.ToBusIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
   apb : Apb.Req aw dw r
-  slave : Bus.Resp dw r
+  slave : Hdl.Bus.Resp dw r
   deriving Hdl.Core.Bundle
 
 /-- The bridge's output: the bus request and the APB answer. -/
 structure Apb.ToBusOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
-  req : Bus.ReqW aw dw r
+  req : Hdl.Bus.ReqW aw dw r
   apb : Apb.Resp dw r
   deriving Hdl.Core.Bundle
 
@@ -159,13 +159,13 @@ structure Apb.ToBusOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
 request, so the bus sees `valid` only in ACCESS and the APB master holds the fields
 until `PREADY` (the bus source obligation). -/
 def Apb.toBusReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (p : Apb.Req aw dw r) :
-    Bus.ReqW aw dw r :=
-  Bus.ReqW.mk (Hdl.Core.Hw.and p.psel p.penable) p.pwrite p.paddr p.pwdata p.pstrb
+    Hdl.Bus.ReqW aw dw r :=
+  Hdl.Bus.ReqW.mk (Hdl.Core.Hw.and p.psel p.penable) p.pwrite p.paddr p.pwdata p.pstrb
 
 /-- The APB answer for a bus answer: `PREADY` only in ACCESS and only when the bus
 answered, `PRDATA` is the bus data and `PSLVERR` the bus error. -/
 def Apb.respOfBus {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (p : Apb.Req aw dw r)
-    (b : Bus.Resp dw r) : Apb.Resp dw r :=
+    (b : Hdl.Bus.Resp dw r) : Apb.Resp dw r :=
   let access := Hdl.Core.Hw.and p.psel p.penable;
   let ack := Hdl.Core.Hw.and access (Hdl.Core.Hw.or b.ready b.rvalid);
   Apb.Resp.mk ack b.rdata (Hdl.Core.Hw.and ack b.err)

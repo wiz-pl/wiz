@@ -1,5 +1,5 @@
 -- The AXI4 burst adapters (`import Hdl.Axi4`, `Hdl.Axi4Law`): an AXI4 master's AW/W/B
--- and AR/R bursts become single-beat `Bus.ReqW` transfers, with INCR and WRAP addresses,
+-- and AR/R bursts become single-beat `Hdl.Bus.ReqW` transfers, with INCR and WRAP addresses,
 -- WLAST/RLAST, IDs and a stalling bus slave. The example checks address progression,
 -- beat count, strobes, response IDs/order and the error mapping, and compares the value
 -- simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast`. Run by the `bus-protocol` test
@@ -45,7 +45,7 @@ def eqPairs : List (Nat × Nat) → List (Nat × Nat) → Bool
     Bool.and (Nat.beq a.1 b.1) (Bool.and (Nat.beq a.2 b.2) (eqPairs as bs))
   | _, _ => .false
 
-def busAckS {ω dw : Nat} (r : Bus.Resp dw Hdl.Core.HwTy.El) : Bool :=
+def busAckS {ω dw : Nat} (r : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Bool :=
   Bool.or (Hdl.BusLaw.Bus.Law.bit r.ready) (Hdl.BusLaw.Bus.Law.bit r.rvalid)
 
 def eqNatList (xs ys : List Nat) : Bool := BEq.beq xs ys
@@ -62,7 +62,7 @@ def wrStrb (k : Nat) : Nat := Nat.add 1 (Nat.mod k 3)
 def ramValue (addr : Nat) : Nat := Nat.mod (Nat.add (Nat.mul addr 7) 3) 65536
 
 ------------------------------------------------------------------------------------
--- 1. AXI4 write adapter: AW/W/B -> Bus.ReqW, INCR and WRAP.
+-- 1. AXI4 write adapter: AW/W/B -> Hdl.Bus.ReqW, INCR and WRAP.
 
 -- The generator holds AW until accepted and holds each W beat until the adapter's
 -- WREADY; the bus slave answers one cycle in `period` and reports an error on beat
@@ -82,8 +82,8 @@ def genWr (fuel k : Nat) (st : Axi4.WrSt 8 16 4 Hdl.Core.HwTy.El) (awPending : B
     let w : Axi4.W 16 Hdl.Core.HwTy.El :=
       Axi4.W.mk (BitVec.ofNat 16 (wrData base wIdx)) (BitVec.ofNat 2 (wrStrb wIdx))
         (BitVec.ofNat 1 wlast) (BitVec.ofNat 1 (n01 wv));
-    let slave : Bus.Resp 16 Hdl.Core.HwTy.El :=
-      Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 0) (BitVec.ofNat 16 0)
+    let slave : Hdl.Bus.Resp 16 Hdl.Core.HwTy.El :=
+      Hdl.Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 0) (BitVec.ofNat 16 0)
         (BitVec.ofNat 1 (n01 (Nat.beq wIdx errBeat)));
     let i : Axi4.WriteIn 8 16 4 Hdl.Core.HwTy.El :=
       Axi4.WriteIn.mk aw w (BitVec.ofNat 1 1) slave;
@@ -173,7 +173,7 @@ def wrCheck (base len size burst id period errBeat : Nat) : Bool :=
 -- data and error. `wrLaws`/`rdLaws` are what the case prints.
 
 def packW (w : Axi4.W 16 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Axi4.W.code 16) := Axi4.W.pack 16 w
-def packQ (q : Bus.ReqW 8 16 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Bus.ReqW.code 8 16) := Bus.ReqW.pack 8 16 q
+def packQ (q : Hdl.Bus.ReqW 8 16 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) := Hdl.Bus.ReqW.pack 8 16 q
 def packAw (a : Axi4.Aw 8 4 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Axi4.Aw.code 8 4) := Axi4.Aw.pack 8 4 a
 def packB (b : Axi4.B 4 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Axi4.B.code 4) := Axi4.B.pack 4 b
 def packAr (a : Axi4.Ar 8 4 Hdl.Core.HwTy.El) : Hdl.Core.HwTy.El (Axi4.Ar.code 8 4) := Axi4.Ar.pack 8 4 a
@@ -190,7 +190,7 @@ def wrWs : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El
     else wrWs rest
 
 def wrQs : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El (Axi4.WriteOut.code 8 16 4)) →
-    List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 16))
+    List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16))
   | .nil => .nil
   | .cons (i, o) rest =>
     let ii := wrIn i;
@@ -200,7 +200,7 @@ def wrQs : List (Hdl.Core.HwTy.El (Axi4.WriteIn.code 8 16 4) × Hdl.Core.HwTy.El
     else wrQs rest
 
 def wrBeatLaws : List Nat → List (Hdl.Core.HwTy.El (Axi4.W.code 16)) →
-    List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 16)) → Bool
+    List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16)) → Bool
   | .nil, .nil, .nil => .true
   | .cons a as, .cons w ws, .cons q qs =>
     Bool.and (Axi4.Law.WrBeatOk w q a) (wrBeatLaws as ws qs)
@@ -243,7 +243,7 @@ def wrAgree (base len size burst id period : Nat) : Bool :=
   agree (Axi4.wrC 8 16 4) (wrInsFor base len size burst id period 99)
 
 ------------------------------------------------------------------------------------
--- 2. AXI4 read adapter: AR -> Bus.ReqW reads -> R, INCR and WRAP.
+-- 2. AXI4 read adapter: AR -> Hdl.Bus.ReqW reads -> R, INCR and WRAP.
 
 def genRd (fuel k : Nat) (st : Axi4.RdSt 8 16 4 Hdl.Core.HwTy.El) (arPending : Bool)
     (base len size burst id period errBeat : Nat) :
@@ -256,8 +256,8 @@ def genRd (fuel k : Nat) (st : Axi4.RdSt 8 16 4 Hdl.Core.HwTy.El) (arPending : B
     let ar : Axi4.Ar 8 4 Hdl.Core.HwTy.El :=
       Axi4.Ar.mk (BitVec.ofNat 4 id) (BitVec.ofNat 8 base) (BitVec.ofNat 8 len)
         (BitVec.ofNat 3 size) (BitVec.ofNat 2 burst) (BitVec.ofNat 1 (n01 arPending));
-    let slave : Bus.Resp 16 Hdl.Core.HwTy.El :=
-      Bus.Resp.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 ready)
+    let slave : Hdl.Bus.Resp 16 Hdl.Core.HwTy.El :=
+      Hdl.Bus.Resp.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 ready)
         (BitVec.ofNat 16 (ramValue (BitVec.toNat st.addr)))
         (BitVec.ofNat 1 (n01 (Nat.beq (BitVec.toNat st.beat) errBeat)));
     let i : Axi4.ReadIn 8 16 4 Hdl.Core.HwTy.El := Axi4.ReadIn.mk ar (BitVec.ofNat 1 rready) slave;
@@ -342,7 +342,7 @@ def rdCheck (base len size burst id period errBeat : Nat) : Bool :=
             (Nat.lt (Axi4.beats len) (List.length ins))))))
 
 def rdQs : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El (Axi4.ReadOut.code 8 16 4)) →
-    List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 16))
+    List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16))
   | .nil => .nil
   | .cons (i, o) rest =>
     let ii := rdIn i;
@@ -351,7 +351,7 @@ def rdQs : List (Hdl.Core.HwTy.El (Axi4.ReadIn.code 8 16 4) × Hdl.Core.HwTy.El 
       .cons (packQ oo.req) (rdQs rest)
     else rdQs rest
 
-def rdBeatLaws : List Nat → List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 16)) → Bool
+def rdBeatLaws : List Nat → List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16)) → Bool
   | .nil, .nil => .true
   | .cons a as, .cons q qs =>
     Bool.and (Axi4.Law.RdBeatOk q a) (rdBeatLaws as qs)

@@ -15,8 +15,8 @@ this module adds the burst fields and the burst adapters:
   WRAP walks the aligned window of `(LEN + 1) * 2^SIZE` bytes and wraps at its end,
   FIXED holds the address. `Axi4.beatSeq` is the whole address list.
 * `Axi4.wrC aw dw idw` is a write adapter: an AXI4 master's `AW`/`W` burst becomes one
-  `Bus.ReqW` write per beat, and one `B` response at the end. `Axi4.rdC aw dw idw` is
-  the read direction: an `AR` burst becomes one `Bus.ReqW` read per beat, and `R` beats
+  `Hdl.Bus.ReqW` write per beat, and one `B` response at the end. `Axi4.rdC aw dw idw` is
+  the read direction: an `AR` burst becomes one `Hdl.Bus.ReqW` read per beat, and `R` beats
   with `RLAST` on the last one. Both adapters hold the bus request (and the AXI beat)
   while the bus slave stalls, so no beat is lost or duplicated under backpressure.
 
@@ -115,22 +115,22 @@ structure Axi4.Aw (aw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   len : r (Hdl.Core.HwTy.bits Axi4.lenW)
   size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
   burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
-  valid : r Bus.Bit
+  valid : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- A write data channel: the data, its byte strobes, `WLAST` and `WVALID`. -/
 structure Axi4.W (dw : Nat) (r : Hdl.Core.HwTy → Type) where
   data : r (Hdl.Core.HwTy.bits dw)
   strb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
-  last : r Bus.Bit
-  valid : r Bus.Bit
+  last : r Hdl.Bus.Bit
+  valid : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- A write response channel: `BRESP`, the echoed `BID` and `BVALID`. -/
 structure Axi4.B (idw : Nat) (r : Hdl.Core.HwTy → Type) where
   id : r (Hdl.Core.HwTy.bits idw)
   resp : r (Hdl.Core.HwTy.bits Axi4.respW)
-  valid : r Bus.Bit
+  valid : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- A read address channel: `ARID`, `ARADDR`, `ARLEN`, `ARSIZE`, `ARBURST` and
@@ -141,7 +141,7 @@ structure Axi4.Ar (aw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   len : r (Hdl.Core.HwTy.bits Axi4.lenW)
   size : r (Hdl.Core.HwTy.bits Axi4.sizeW)
   burst : r (Hdl.Core.HwTy.bits Axi4.burstW)
-  valid : r Bus.Bit
+  valid : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- A read response channel: the data, `RRESP`, the echoed `RID`, `RLAST` and `RVALID`. -/
@@ -149,8 +149,8 @@ structure Axi4.R (dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   id : r (Hdl.Core.HwTy.bits idw)
   data : r (Hdl.Core.HwTy.bits dw)
   resp : r (Hdl.Core.HwTy.bits Axi4.respW)
-  last : r Bus.Bit
-  valid : r Bus.Bit
+  last : r Hdl.Bus.Bit
+  valid : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- The slave's input: the three request channels and the two response-ready signals. -/
@@ -158,16 +158,16 @@ structure Axi4.SlaveIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
   arch : Axi4.Ar aw idw r
-  bready : r Bus.Bit
-  rready : r Bus.Bit
+  bready : r Hdl.Bus.Bit
+  rready : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- The slave's output: the three request-ready signals and the two response channels. -/
 structure Axi4.SlaveOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
-  awready : r Bus.Bit
-  wready : r Bus.Bit
+  awready : r Hdl.Bus.Bit
+  wready : r Hdl.Bus.Bit
   bch : Axi4.B idw r
-  arready : r Bus.Bit
+  arready : r Hdl.Bus.Bit
   rch : Axi4.R dw idw r
   deriving Hdl.Core.Bundle
 
@@ -177,16 +177,16 @@ structure Axi4.MasterOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
   arch : Axi4.Ar aw idw r
-  bready : r Bus.Bit
-  rready : r Bus.Bit
+  bready : r Hdl.Bus.Bit
+  rready : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- The master's input: the same five channels as `Axi4.SlaveOut`. -/
 structure Axi4.MasterIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
-  awready : r Bus.Bit
-  wready : r Bus.Bit
+  awready : r Hdl.Bus.Bit
+  wready : r Hdl.Bus.Bit
   bch : Axi4.B idw r
-  arready : r Bus.Bit
+  arready : r Hdl.Bus.Bit
   rch : Axi4.R dw idw r
   deriving Hdl.Core.Bundle
 
@@ -213,7 +213,7 @@ def Axi4.noR {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw idw : Nat} : Ax
   Axi4.R.mk (Hdl.Core.Hw.lit idw 0) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit Axi4.respW 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- `SLVERR` for a bus error, `OKAY` otherwise. -/
-def Axi4.respOfErr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (err : r Bus.Bit) : r (Hdl.Core.HwTy.bits Axi4.respW) :=
+def Axi4.respOfErr {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (err : r Hdl.Bus.Bit) : r (Hdl.Core.HwTy.bits Axi4.respW) :=
   Hdl.Core.Hw.mux err (Hdl.Core.Hw.lit Axi4.respW Axi4.slverr) (Hdl.Core.Hw.lit Axi4.respW Axi4.okay)
 
 ------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ structure Axi4.WrSt (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   beat : r (Hdl.Core.HwTy.bits Axi4.lenW)
   stride : r (Hdl.Core.HwTy.bits aw)
   mask : r (Hdl.Core.HwTy.bits aw)
-  berr : r Bus.Bit
+  berr : r Hdl.Bus.Bit
   bresp : r (Hdl.Core.HwTy.bits Axi4.respW)
   deriving Hdl.Core.Bundle
 
@@ -285,20 +285,20 @@ bus slave's response. -/
 structure Axi4.WriteIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   awch : Axi4.Aw aw idw r
   wch : Axi4.W dw r
-  bready : r Bus.Bit
-  slave : Bus.Resp dw r
+  bready : r Hdl.Bus.Bit
+  slave : Hdl.Bus.Resp dw r
   deriving Hdl.Core.Bundle
 
 /-- The write adapter's output: `AWREADY`/`WREADY` and `B`, and the bus write request. -/
 structure Axi4.WriteOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
-  awready : r Bus.Bit
-  wready : r Bus.Bit
+  awready : r Hdl.Bus.Bit
+  wready : r Hdl.Bus.Bit
   bch : Axi4.B idw r
-  req : Bus.ReqW aw dw r
+  req : Hdl.Bus.ReqW aw dw r
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the AXI4 write adapter. `AW` is accepted at rest (capturing the burst
-fields); each `W` beat is consumed exactly when the bus answers that beat's `Bus.ReqW`
+fields); each `W` beat is consumed exactly when the bus answers that beat's `Hdl.Bus.ReqW`
 (the request address is the captured beat address), and the final beat moves to the `B`
 phase, where `BVALID` is held until `BREADY`. A bus error on any beat of the burst makes
 `BRESP` `SLVERR`. `WLAST` is not trusted to end the burst: `LEN` says how many beats
@@ -341,7 +341,7 @@ def Axi4.wrStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw idw : Nat
     idle
     done
     (Axi4.B.mk s.id s.bresp bphase)
-    (Bus.ReqW.mk (Hdl.Core.Hw.and run i.wch.valid) (Hdl.Core.Hw.lit 1 1) s.addr i.wch.data i.wch.strb);
+    (Hdl.Bus.ReqW.mk (Hdl.Core.Hw.and run i.wch.valid) (Hdl.Core.Hw.lit 1 1) s.addr i.wch.data i.wch.strb);
   Hdl.Core.Hw.pair (Axi4.WrSt.pack aw dw idw s') (Axi4.WriteOut.pack aw dw idw o)
 
 /-- The AXI4 write adapter as a circuit. -/
@@ -369,7 +369,7 @@ structure Axi4.RdSt (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   mask : r (Hdl.Core.HwTy.bits aw)
   rdata : r (Hdl.Core.HwTy.bits dw)
   rresp : r (Hdl.Core.HwTy.bits Axi4.respW)
-  rlast : r Bus.Bit
+  rlast : r Hdl.Bus.Bit
   deriving Hdl.Core.Bundle
 
 /-- The read adapter at rest. -/
@@ -383,15 +383,15 @@ def Axi4.rdInit (aw dw idw : Nat) : Axi4.RdSt aw dw idw Hdl.Core.HwTy.El :=
 slave's response. -/
 structure Axi4.ReadIn (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
   arch : Axi4.Ar aw idw r
-  rready : r Bus.Bit
-  slave : Bus.Resp dw r
+  rready : r Hdl.Bus.Bit
+  slave : Hdl.Bus.Resp dw r
   deriving Hdl.Core.Bundle
 
 /-- The read adapter's output: `ARREADY`, the `R` channel and the bus read request. -/
 structure Axi4.ReadOut (aw dw idw : Nat) (r : Hdl.Core.HwTy → Type) where
-  arready : r Bus.Bit
+  arready : r Hdl.Bus.Bit
   rch : Axi4.R dw idw r
-  req : Bus.ReqW aw dw r
+  req : Hdl.Bus.ReqW aw dw r
   deriving Hdl.Core.Bundle
 
 /-- One cycle of the AXI4 read adapter. `AR` is accepted at rest; each bus answer is
@@ -435,7 +435,7 @@ def Axi4.rdStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw idw : Nat
   let o := Axi4.ReadOut.mk
     idle
     (Axi4.R.mk s.id s.rdata s.rresp s.rlast hold)
-    (Bus.ReqW.mk run (Hdl.Core.Hw.lit 1 0) s.addr (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0));
+    (Hdl.Bus.ReqW.mk run (Hdl.Core.Hw.lit 1 0) s.addr (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0));
   Hdl.Core.Hw.pair (Axi4.RdSt.pack aw dw idw s') (Axi4.ReadOut.pack aw dw idw o)
 
 /-- The AXI4 read adapter as a circuit. -/

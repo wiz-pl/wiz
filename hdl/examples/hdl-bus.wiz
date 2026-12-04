@@ -36,24 +36,24 @@ def lastNat : List Nat → Nat
 ------------------------------------------------------------------------------------
 -- A word request and a response, as values of their bundles.
 
-def reqE (aw dw : Nat) (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Bus.Req.code aw dw) :=
-  Hdl.Core.Bundle.toEl (Bus.Req.bundle aw dw)
-    (Bus.Req.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
+def reqE (aw dw : Nat) (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.Req.code aw dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.Req.bundle aw dw)
+    (Hdl.Bus.Req.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
       (BitVec.ofNat aw addr) (BitVec.ofNat dw wdata))
 
-def respE (dw : Nat) (ready rvalid err rdata : Nat) : Hdl.Core.HwTy.El (Bus.Resp.code dw) :=
-  Hdl.Core.Bundle.toEl (Bus.Resp.bundle dw)
-    (Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 rvalid)
+def respE (dw : Nat) (ready rvalid err rdata : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.Resp.bundle dw)
+    (Hdl.Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 rvalid)
       (BitVec.ofNat dw rdata) (BitVec.ofNat 1 err))
 
 ------------------------------------------------------------------------------------
 -- The RAM: write 42 at word 5, read it, read an unwritten word, write 99 and read it.
 
-def ramC : Hdl.Core.Circuit (Bus.Req.code 8 8) (Bus.Resp.code 8) := Bus.ramC 0 8 6 8
+def ramC : Hdl.Core.Circuit (Hdl.Bus.Req.code 8 8) (Hdl.Bus.Resp.code 8) := Hdl.Bus.ramC 0 8 6 8
 
-def ramIn (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Bus.Req.code 8 8) := reqE 8 8 valid we addr wdata
+def ramIn (valid we addr wdata : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.Req.code 8 8) := reqE 8 8 valid we addr wdata
 
-def ramIns : List (Hdl.Core.HwTy.El (Bus.Req.code 8 8)) :=
+def ramIns : List (Hdl.Core.HwTy.El (Hdl.Bus.Req.code 8 8)) :=
   .cons (ramIn 1 1 5 42) (.cons (ramIn 1 1 5 42) (.cons (ramIn 1 1 5 42) (.cons (ramIn 0 0 0 0)
   (.cons (ramIn 1 0 5 0) (.cons (ramIn 1 0 5 0) (.cons (ramIn 1 0 5 0) (.cons (ramIn 0 0 0 0)
   (.cons (ramIn 1 0 3 0) (.cons (ramIn 1 0 3 0) (.cons (ramIn 1 0 3 0) (.cons (ramIn 0 0 0 0)
@@ -61,12 +61,12 @@ def ramIns : List (Hdl.Core.HwTy.El (Bus.Req.code 8 8)) :=
   (.cons (ramIn 1 0 5 0) (.cons (ramIn 1 0 5 0) (.cons (ramIn 1 0 5 0) (.cons (ramIn 0 0 0 0)
   .nil)))))))))))))))))))
 
-def ramOuts : List (Hdl.Core.HwTy.El (Bus.Resp.code 8)) := Hdl.Core.Circuit.run ramC ramIns
+def ramOuts : List (Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 8)) := Hdl.Core.Circuit.run ramC ramIns
 
-def readData : List (Hdl.Core.HwTy.El (Bus.Resp.code 8)) → List Nat
+def readData : List (Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 8)) → List Nat
   | .nil => .nil
   | .cons p ps =>
-    let q := Bus.Resp.unpack 8 p;
+    let q := Hdl.Bus.Resp.unpack 8 p;
     if Hdl.Core.BitVec.isTrue q.rvalid then .cons (BitVec.toNat q.rdata) (readData ps) else readData ps
 
 def ramReads : List Nat := readData ramOuts
@@ -76,24 +76,24 @@ def ramReads : List Nat := readData ramOuts
 -- request, so the grants alternate (master 1 first: `last` starts at 0). Slow slave: the
 -- grant must stay with its owner until the answer, then the other master goes.
 
-def arbIn (aw dw : Nat) (av bv aa ba sr sv se sd : Nat) : Hdl.Core.HwTy.El (Bus.ArbIn.code aw dw) :=
-  Hdl.Core.Bundle.toEl (Bus.ArbIn.bundle aw dw)
-    (Bus.ArbIn.mk (Bus.Req.unpack aw dw (reqE aw dw av 0 aa 0))
-      (Bus.Req.unpack aw dw (reqE aw dw bv 0 ba 0))
-      (Bus.Resp.unpack dw (respE dw sr sv se sd)))
+def arbIn (aw dw : Nat) (av bv aa ba sr sv se sd : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.ArbIn.code aw dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.ArbIn.bundle aw dw)
+    (Hdl.Bus.ArbIn.mk (Hdl.Bus.Req.unpack aw dw (reqE aw dw av 0 aa 0))
+      (Hdl.Bus.Req.unpack aw dw (reqE aw dw bv 0 ba 0))
+      (Hdl.Bus.Resp.unpack dw (respE dw sr sv se sd)))
 
-def arbAddr : Hdl.Core.HwTy.El (Bus.ArbOut.code 8 8) → Nat
-  | p => BitVec.toNat (Bus.ArbOut.unpack 8 8 p).req.addr
+def arbAddr : Hdl.Core.HwTy.El (Hdl.Bus.ArbOut.code 8 8) → Nat
+  | p => BitVec.toNat (Hdl.Bus.ArbOut.unpack 8 8 p).req.addr
 
-def arbC : Hdl.Core.Circuit (Bus.ArbIn.code 8 8) (Bus.ArbOut.code 8 8) := Bus.arbC 8 8
+def arbC : Hdl.Core.Circuit (Hdl.Bus.ArbIn.code 8 8) (Hdl.Bus.ArbOut.code 8 8) := Hdl.Bus.arbC 8 8
 
-def arbFastIns : List (Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) :=
+def arbFastIns : List (Hdl.Core.HwTy.El (Hdl.Bus.ArbIn.code 8 8)) :=
   Hdl.Core.map (fun (k : Nat) => arbIn 8 8 1 1 1 2 1 0 0 0) (Hdl.Core.upto 8 0)
 
 def arbFastGrants : List Nat := Hdl.Core.map arbAddr (Hdl.Core.Circuit.run arbC arbFastIns)
 
 -- cycles 0–3: the slave holds the first grant; cycles 4–5: it answers and the other goes
-def arbHoldIns : List (Hdl.Core.HwTy.El (Bus.ArbIn.code 8 8)) :=
+def arbHoldIns : List (Hdl.Core.HwTy.El (Hdl.Bus.ArbIn.code 8 8)) :=
   .cons (arbIn 8 8 1 1 3 4 0 0 0 0) (.cons (arbIn 8 8 1 1 3 4 0 0 0 0)
   (.cons (arbIn 8 8 1 1 3 4 0 0 0 0) (.cons (arbIn 8 8 1 1 3 4 1 0 0 0)
   (.cons (arbIn 8 8 1 1 3 4 1 0 0 0) (.cons (arbIn 8 8 1 1 3 4 1 0 0 0) .nil)))))
@@ -104,26 +104,26 @@ def arbHoldGrants : List Nat := Hdl.Core.map arbAddr (Hdl.Core.Circuit.run arbC 
 -- Decode/route: a hit forwards the request and the slave's answer; a miss forwards no
 -- request and answers at once with `err` and zero data (and `rvalid` for a read).
 
-def routeIn (valid we addr wdata sr sv se sd : Nat) : Hdl.Core.HwTy.El (Bus.RouteIn.code 8 8) :=
-  Hdl.Core.Bundle.toEl (Bus.RouteIn.bundle 8 8)
-    (Bus.RouteIn.mk (Bus.Req.unpack 8 8 (reqE 8 8 valid we addr wdata))
-      (Bus.Resp.unpack 8 (respE 8 sr sv se sd)))
+def routeIn (valid we addr wdata sr sv se sd : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.RouteIn.code 8 8) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.RouteIn.bundle 8 8)
+    (Hdl.Bus.RouteIn.mk (Hdl.Bus.Req.unpack 8 8 (reqE 8 8 valid we addr wdata))
+      (Hdl.Bus.Resp.unpack 8 (respE 8 sr sv se sd)))
 
-def routeC : Hdl.Core.Circuit (Bus.RouteIn.code 8 8) (Bus.RouteOut.code 8 8) := Bus.routeC 8 8 16 16
+def routeC : Hdl.Core.Circuit (Hdl.Bus.RouteIn.code 8 8) (Hdl.Bus.RouteOut.code 8 8) := Hdl.Bus.routeC 8 8 16 16
 
-def routeIns : List (Hdl.Core.HwTy.El (Bus.RouteIn.code 8 8)) :=
+def routeIns : List (Hdl.Core.HwTy.El (Hdl.Bus.RouteIn.code 8 8)) :=
   .cons (routeIn 1 0 20 0 1 1 0 77)   -- in range, read: forwarded, slave's answer
   (.cons (routeIn 1 1 21 5 1 0 0 0)   -- in range, write: forwarded
   (.cons (routeIn 1 0 40 0 1 1 0 77)  -- out of range, read: err at once
   (.cons (routeIn 1 1 7 5 1 0 0 0)    -- out of range, write: err at once
   .nil)))
 
-def routeErr (p : Hdl.Core.HwTy.El (Bus.RouteOut.code 8 8)) : Nat :=
-  let q := Bus.RouteOut.unpack 8 8 p;
+def routeErr (p : Hdl.Core.HwTy.El (Hdl.Bus.RouteOut.code 8 8)) : Nat :=
+  let q := Hdl.Bus.RouteOut.unpack 8 8 p;
   BitVec.toNat q.resp.err
 
-def routeFwd (p : Hdl.Core.HwTy.El (Bus.RouteOut.code 8 8)) : Nat :=
-  BitVec.toNat (Bus.RouteOut.unpack 8 8 p).req.valid
+def routeFwd (p : Hdl.Core.HwTy.El (Hdl.Bus.RouteOut.code 8 8)) : Nat :=
+  BitVec.toNat (Hdl.Bus.RouteOut.unpack 8 8 p).req.valid
 
 def routeErrs : List Nat := Hdl.Core.map routeErr (Hdl.Core.Circuit.run routeC routeIns)
 def routeFwds : List Nat := Hdl.Core.map routeFwd (Hdl.Core.Circuit.run routeC routeIns)

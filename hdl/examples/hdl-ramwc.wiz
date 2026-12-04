@@ -1,4 +1,4 @@
--- `Bus.ramWC` (`import Hdl.Bus`): the byte-enabled, two-cycle RAM, checked against the
+-- `Hdl.Bus.ramWC` (`import Hdl.Bus`): the byte-enabled, two-cycle RAM, checked against the
 -- laws in `Hdl.BusLaw` and `Hdl.Mem` rather than by a smoke test.
 --
 -- * the wait counter: a request at wait 0 is not taken for two cycles; while `wait < 2`
@@ -38,40 +38,40 @@ def agree {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (ins : List (Hdl.C
   Bool.and (BEq.beq v (Hdl.Core.Circuit.simFast c ins))
     (Bool.and (BEq.beq v (Hdl.Core.Circuit.simLeaves .true c ins)) (BEq.beq v (Hdl.Core.Circuit.simLeaves .false c ins)))
 
-def reqWE (aw dw : Nat) (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw) :=
-  Hdl.Core.Bundle.toEl (Bus.ReqW.bundle aw dw)
-    (Bus.ReqW.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
+def reqWE (aw dw : Nat) (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.ReqW.bundle aw dw)
+    (Hdl.Bus.ReqW.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
       (BitVec.ofNat aw addr) (BitVec.ofNat dw wdata)
       (BitVec.ofNat (Nat.div dw 8) strb))
 
 -- One transaction: the source holds `valid` for three cycles, so the request is taken
 -- in the third (wait 2) and the answer is at that cycle. Chunks concatenate directly:
 -- the next request starts in the cycle after the answer, when the counter is back at 0.
-def chunk (aw dw : Nat) (valid we addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Bus.ReqW.code aw dw)) :=
+def chunk (aw dw : Nat) (valid we addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw)) :=
   .cons (reqWE aw dw valid we addr wdata strb)
     (.cons (reqWE aw dw valid we addr wdata strb)
       (.cons (reqWE aw dw valid we addr wdata strb) .nil))
 
-def chunkW (dw : Nat) (addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 dw)) :=
+def chunkW (dw : Nat) (addr wdata strb : Nat) : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 dw)) :=
   chunk 8 dw 1 1 addr wdata strb
 
-def chunkR (dw : Nat) (addr : Nat) : List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 dw)) :=
+def chunkR (dw : Nat) (addr : Nat) : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 dw)) :=
   chunk 8 dw 1 0 addr 0 0
 
-def reads (dw : Nat) (ys : List (Hdl.Core.HwTy.El (Bus.Resp.code dw))) : List Nat :=
+def reads (dw : Nat) (ys : List (Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw))) : List Nat :=
   match ys with
   | .nil => .nil
   | .cons p ps =>
-    let r := Bus.Resp.unpack dw p;
+    let r := Hdl.Bus.Resp.unpack dw p;
     if Hdl.Core.BitVec.isTrue r.rvalid then .cons (BitVec.toNat r.rdata) (reads dw ps) else reads dw ps
 
-def firstRead (dw : Nat) (xs : List (Hdl.Core.HwTy.El (Bus.ReqW.code 8 dw))) : Nat :=
-  match reads dw (Hdl.Core.Circuit.run (Bus.ramWC 0 8 6 dw) xs) with
+def firstRead (dw : Nat) (xs : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 dw))) : Nat :=
+  match reads dw (Hdl.Core.Circuit.run (Hdl.Bus.ramWC 0 8 6 dw) xs) with
   | .nil => 0
   | .cons x _ => x
 
 -- The independent byte model of a masked write: byte k is the new byte when strobe k is
--- set, the old byte otherwise. (`Bus.ramWMerged` is `Mem.merge`; this is the same claim
+-- set, the old byte otherwise. (`Hdl.Bus.ramWMerged` is `Mem.merge`; this is the same claim
 -- without using either implementation.)
 def byteAt (w k : Nat) : Nat := Nat.mod (Nat.div w (Nat.pow 2 (Nat.mul 8 k))) 256
 
@@ -114,28 +114,28 @@ def noAlias (dw : Nat) : Bool :=
 -- write becomes visible only to the next transaction.
 def writeAnswerRvalid (dw : Nat) : Nat :=
   let xs := chunkW dw 2 4242 (Nat.sub (Nat.pow 2 (Nat.div dw 8)) 1);
-  let ys := Hdl.Core.Circuit.run (Bus.ramWC 0 8 6 dw) xs;
+  let ys := Hdl.Core.Circuit.run (Hdl.Bus.ramWC 0 8 6 dw) xs;
   match ys with
   | .nil => 9
   | .cons _ ys => match ys with
     | .nil => 9
     | .cons _ ys => match ys with
       | .nil => 9
-      | .cons p _ => BitVec.toNat (Bus.Resp.unpack dw p).rvalid
+      | .cons p _ => BitVec.toNat (Hdl.Bus.Resp.unpack dw p).rvalid
 
 def writeAnswerData (dw : Nat) : Nat :=
   let xs := chunkW dw 2 4242 (Nat.sub (Nat.pow 2 (Nat.div dw 8)) 1);
-  let ys := Hdl.Core.Circuit.run (Bus.ramWC 0 8 6 dw) xs;
+  let ys := Hdl.Core.Circuit.run (Hdl.Bus.ramWC 0 8 6 dw) xs;
   match ys with
   | .nil => 9
   | .cons _ ys => match ys with
     | .nil => 9
     | .cons _ ys => match ys with
       | .nil => 9
-      | .cons p _ => BitVec.toNat (Bus.Resp.unpack dw p).rdata
+      | .cons p _ => BitVec.toNat (Hdl.Bus.Resp.unpack dw p).rdata
 
-def firstRead16 (xs : List (Hdl.Core.HwTy.El (Bus.ReqW.code 10 16))) : Nat :=
-  match reads 16 (Hdl.Core.Circuit.run (Bus.ramWC 2 10 6 16) xs) with
+def firstRead16 (xs : List (Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 10 16))) : Nat :=
+  match reads 16 (Hdl.Core.Circuit.run (Hdl.Bus.ramWC 2 10 6 16) xs) with
   | .nil => 0
   | .cons x _ => x
 
@@ -145,32 +145,32 @@ def byteAddrOk : Bool :=
   Nat.beq (firstRead16 xs) 4660
 
 -- the wait timeline, on closed values (the kernel-checked lemmas in `Hdl.BusLaw`)
-def q1 : Bus.ReqW 8 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.reqW1
-def q0 : Bus.ReqW 8 8 Hdl.Core.HwTy.El := Bus.noReqW
-def s0 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW0 6 8
-def s1 : Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW1 6 8
+def q1 : Hdl.Bus.ReqW 8 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.reqW1
+def q0 : Hdl.Bus.ReqW 8 8 Hdl.Core.HwTy.El := Hdl.Bus.noReqW
+def s0 : Hdl.Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW0 6 8
+def s1 : Hdl.Bus.Ram 6 8 Hdl.Core.HwTy.El := Hdl.BusLaw.Bus.Law.ramW1 6 8
 
 def waitNat (w : BitVec 2) : Nat := BitVec.toNat w
 
 def goNat (b : BitVec 1) : Nat := BitVec.toNat b
 
 def timeline : List Nat :=
-  .cons (goNat (Bus.ramWGo s0 q1))
-  (.cons (goNat (Bus.ramWGo (Bus.ramWNext 0 s0 q1) q1))
-  (.cons (goNat (Bus.ramWGo (Bus.ramWNext 0 (Bus.ramWNext 0 s0 q1) q1) q1))
-  (.cons (waitNat (Bus.ramWNext 0 s0 q1).wait)
-  (.cons (waitNat (Bus.ramWNext 0 (Bus.ramWNext 0 s0 q1) q1).wait)
-  (.cons (waitNat (Bus.ramWNext 0 (Bus.ramWNext 0 (Bus.ramWNext 0 s0 q1) q1) q1).wait)
-  (.cons (waitNat (Bus.ramWNext 0 s1 q0).wait) .nil))))))
+  .cons (goNat (Hdl.Bus.ramWGo s0 q1))
+  (.cons (goNat (Hdl.Bus.ramWGo (Hdl.Bus.ramWNext 0 s0 q1) q1))
+  (.cons (goNat (Hdl.Bus.ramWGo (Hdl.Bus.ramWNext 0 (Hdl.Bus.ramWNext 0 s0 q1) q1) q1))
+  (.cons (waitNat (Hdl.Bus.ramWNext 0 s0 q1).wait)
+  (.cons (waitNat (Hdl.Bus.ramWNext 0 (Hdl.Bus.ramWNext 0 s0 q1) q1).wait)
+  (.cons (waitNat (Hdl.Bus.ramWNext 0 (Hdl.Bus.ramWNext 0 (Hdl.Bus.ramWNext 0 s0 q1) q1) q1).wait)
+  (.cons (waitNat (Hdl.Bus.ramWNext 0 s1 q0).wait) .nil))))))
 
 -- running the same trace at values and through the circuit
 def allAgree : Bool :=
   let xs := List.append (chunkW 16 1 43690 3) (List.append (chunkW 16 1 21845 1)
     (List.append (chunkR 16 1) (chunkR 16 2)));
-  Bool.and (agree (Bus.ramWC 0 8 6 16) xs)
-    (Bool.and (agree (Bus.ramWC 0 8 6 8)
+  Bool.and (agree (Hdl.Bus.ramWC 0 8 6 16) xs)
+    (Bool.and (agree (Hdl.Bus.ramWC 0 8 6 8)
       (List.append (chunkW 8 4 170 1) (chunkR 8 4)))
-      (agree (Bus.ramWC 0 8 6 32)
+      (agree (Hdl.Bus.ramWC 0 8 6 32)
         (List.append (chunkW 32 3 2863311530 9) (chunkR 32 3))))
 
 def main : IO Unit := do
@@ -186,4 +186,4 @@ def main : IO Unit := do
     <+> " (no bypass; the write is visible to the next read)");
   IO.println ("byte addressing shift=2 " <+> yes byteAddrOk);
   IO.println ("value = simulate = simFast " <+> yes allAgree);
-  IO.println ("well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramwc" (Bus.ramWC 0 8 6 16))))
+  IO.println ("well formed " <+> yes (Hdl.Core.Netlist.wellFormed (Hdl.Core.Circuit.netlist "ramwc" (Hdl.Bus.ramWC 0 8 6 16))))

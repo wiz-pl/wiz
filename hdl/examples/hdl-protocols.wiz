@@ -1,6 +1,6 @@
 -- The protocol bridges (`import Hdl.Apb`, `Hdl.Wishbone`, `Hdl.AxiLite`): APB in both
 -- directions, classic Wishbone in both directions, and the AXI4-Lite channel bundles.
--- The bus under test is the existing `Bus.ReqW` (valid/ready with byte strobes); no new
+-- The bus under test is the existing `Hdl.Bus.ReqW` (valid/ready with byte strobes); no new
 -- bus protocol is introduced. The laws of `Hdl.ProtocolLaw` (source stability, APB/WB
 -- transfer stability, response/request matching and no lost strobes) are evaluated on
 -- generated traces, and the value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast`
@@ -63,15 +63,15 @@ def outPacks {ω t : Hdl.Core.HwTy} (xs : List (Hdl.Core.HwTy.El t)) : List Nat 
 ------------------------------------------------------------------------------------
 -- Bundles as values
 
-def reqWE (aw dw : Nat) (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Bus.ReqW.code aw dw) :=
-  Hdl.Core.Bundle.toEl (Bus.ReqW.bundle aw dw)
-    (Bus.ReqW.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
+def reqWE (aw dw : Nat) (valid we addr wdata strb : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code aw dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.ReqW.bundle aw dw)
+    (Hdl.Bus.ReqW.mk (BitVec.ofNat 1 valid) (BitVec.ofNat 1 we)
       (BitVec.ofNat aw addr) (BitVec.ofNat dw wdata)
       (BitVec.ofNat (Nat.div dw 8) strb))
 
-def respE (dw : Nat) (ready rvalid err rdata : Nat) : Hdl.Core.HwTy.El (Bus.Resp.code dw) :=
-  Hdl.Core.Bundle.toEl (Bus.Resp.bundle dw)
-    (Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 rvalid)
+def respE (dw : Nat) (ready rvalid err rdata : Nat) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Bundle.toEl (Hdl.Bus.Resp.bundle dw)
+    (Hdl.Bus.Resp.mk (BitVec.ofNat 1 ready) (BitVec.ofNat 1 rvalid)
       (BitVec.ofNat dw rdata) (BitVec.ofNat 1 err))
 
 def apbReqE (aw dw : Nat) (psel penable pwrite paddr pwdata pstrb : Nat) :
@@ -114,7 +114,7 @@ def merge16 (old new mask : Nat) : Nat :=
 def apbInE (valid we addr wdata strb pready prdata pslverr : Nat) :
     Hdl.Core.HwTy.El (Apb.In.code 8 16) :=
   Hdl.Core.Bundle.toEl (Apb.In.bundle 8 16)
-    (Apb.In.mk (Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
+    (Apb.In.mk (Hdl.Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
       (Apb.Resp.unpack 16 (apbRespE 16 pready prdata pslverr)))
 
 def genApbAux : Nat → Apb.St 8 16 Hdl.Core.HwTy.El → Nat → Nat → Nat → Nat → Nat →
@@ -144,10 +144,10 @@ def apbReqOf (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Apb.
   Apb.Req.pack 8 16 (Apb.Out.unpack 8 16 o).req
 def apbSlaveOf (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Apb.Resp.code 16) :=
   Apb.Resp.pack 16 (Apb.In.unpack 8 16 i).slave
-def busReqOfIn (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Bus.ReqW.code 8 16) :=
-  Bus.ReqW.pack 8 16 (Apb.In.unpack 8 16 i).req
-def busRespOfOut (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Bus.Resp.code 16) :=
-  Bus.Resp.pack 16 (Apb.Out.unpack 8 16 o).resp
+def busReqOfIn (i : Hdl.Core.HwTy.El (Apb.In.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Apb.In.unpack 8 16 i).req
+def busRespOfOut (o : Hdl.Core.HwTy.El (Apb.Out.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Apb.Out.unpack 8 16 o).resp
 
 def apbRunMatches : Bool :=
   eqNatList (outPacks apbRun) (outPacks apbOuts)
@@ -245,9 +245,9 @@ def apbToBusInE (psel penable pwrite paddr pwdata pstrb sready srvalid serr srda
   Hdl.Core.Bundle.toEl (Apb.ToBusIn.bundle 8 16)
     (Apb.ToBusIn.mk
       (Apb.Req.unpack 8 16 (apbReqE 8 16 psel penable pwrite paddr pwdata pstrb))
-      (Bus.Resp.unpack 16 (respE 16 sready srvalid serr srdata)))
+      (Hdl.Bus.Resp.unpack 16 (respE 16 sready srvalid serr srdata)))
 
-def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.El)
+def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Hdl.Bus.Ram 6 16 Hdl.Core.HwTy.El)
     (script : List (Nat × Nat × Nat × Nat)) :
     List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
   match fuel with
@@ -266,9 +266,9 @@ def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.
       Apb.Req.mk (BitVec.ofNat 1 psel) (BitVec.ofNat 1 penable) (BitVec.ofNat 1 we)
         (BitVec.ofNat 8 addr) (BitVec.ofNat 16 data) (BitVec.ofNat 2 mask);
     let q := Apb.toBusReq p;
-    let step := Bus.ramWStep 0 6 16 ram q;
-    let ram' := Bus.Ram.unpack 6 16 (Hdl.Core.Hw.fst step);
-    let b := Bus.Resp.unpack 16 (Hdl.Core.Hw.snd step);
+    let step := Hdl.Bus.ramWStep 0 6 16 ram q;
+    let ram' := Hdl.Bus.Ram.unpack 6 16 (Hdl.Core.Hw.fst step);
+    let b := Hdl.Bus.Resp.unpack 16 (Hdl.Core.Hw.snd step);
     let ar := Apb.respOfBus p b;
     let pready := Hdl.Core.BitVec.isTrue ar.pready;
     let phase' := match phase with
@@ -287,7 +287,7 @@ def genApbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.
     let y := Hdl.Core.Bundle.toEl (Apb.ToBusOut.bundle 8 16) (Apb.ToBusOut.mk q ar);
     .cons (x, y) (genApbToBusAux f phase' ram' script')
 
-def apbToBusPairs := genApbToBusAux 100 0 (Bus.ramInit 6 16) apbScript
+def apbToBusPairs := genApbToBusAux 100 0 (Hdl.Bus.ramInit 6 16) apbScript
 def apbToBusIns : List (Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) := Hdl.Core.fsts apbToBusPairs
 def apbToBusOuts : List (Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) := Hdl.Core.snds apbToBusPairs
 def apbToBusRun : List (Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
@@ -295,10 +295,10 @@ def apbToBusRun : List (Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) :=
 
 def toBusApbOf (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Apb.Req.code 8 16) :=
   Apb.Req.pack 8 16 (Apb.ToBusIn.unpack 8 16 i).apb
-def toBusSlaveOf (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Bus.Resp.code 16) :=
-  Bus.Resp.pack 16 (Apb.ToBusIn.unpack 8 16 i).slave
-def toBusReqOf (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Bus.ReqW.code 8 16) :=
-  Bus.ReqW.pack 8 16 (Apb.ToBusOut.unpack 8 16 o).req
+def toBusSlaveOf (i : Hdl.Core.HwTy.El (Apb.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Apb.ToBusIn.unpack 8 16 i).slave
+def toBusReqOf (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Apb.ToBusOut.unpack 8 16 o).req
 def toBusApbRespOf (o : Hdl.Core.HwTy.El (Apb.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Apb.Resp.code 16) :=
   Apb.Resp.pack 16 (Apb.ToBusOut.unpack 8 16 o).apb
 
@@ -381,7 +381,7 @@ def wbInE (valid we addr wdata strb ack err rty stall dat : Nat) :
     Hdl.Core.HwTy.El (Wishbone.In.code 8 16) :=
   Hdl.Core.Bundle.toEl (Wishbone.In.bundle 8 16)
     (Wishbone.In.mk
-      (Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
+      (Hdl.Bus.ReqW.unpack 8 16 (reqWE 8 16 valid we addr wdata strb))
       (Wishbone.Resp.unpack 16 (wbRespE 16 ack err rty stall dat)))
 
 def genWbAux (fuel : Nat) (addr data mask we k : Nat) :
@@ -409,12 +409,12 @@ def wbRun : List (Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) :=
 
 def wbReqOf (o : Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) : Hdl.Core.HwTy.El (Wishbone.Req.code 8 16) :=
   Wishbone.Req.pack 8 16 (Wishbone.Out.unpack 8 16 o).req
-def wbBusRespOf (o : Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) : Hdl.Core.HwTy.El (Bus.Resp.code 16) :=
-  Bus.Resp.pack 16 (Wishbone.Out.unpack 8 16 o).resp
+def wbBusRespOf (o : Hdl.Core.HwTy.El (Wishbone.Out.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Wishbone.Out.unpack 8 16 o).resp
 def wbSlaveOf (i : Hdl.Core.HwTy.El (Wishbone.In.code 8 16)) : Hdl.Core.HwTy.El (Wishbone.Resp.code 16) :=
   Wishbone.Resp.pack 16 (Wishbone.In.unpack 8 16 i).slave
-def wbBusReqOf (i : Hdl.Core.HwTy.El (Wishbone.In.code 8 16)) : Hdl.Core.HwTy.El (Bus.ReqW.code 8 16) :=
-  Bus.ReqW.pack 8 16 (Wishbone.In.unpack 8 16 i).req
+def wbBusReqOf (i : Hdl.Core.HwTy.El (Wishbone.In.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Wishbone.In.unpack 8 16 i).req
 
 def wbRunMatches : Bool := eqNatList (outPacks wbRun) (outPacks wbOuts)
 def wbAgree : Bool := agree (Wishbone.busToWbC 8 16) wbIns
@@ -487,9 +487,9 @@ def wbToBusInE (cyc stb we adr dat sel ack err rty stall rdat : Nat) :
   Hdl.Core.Bundle.toEl (Wishbone.ToBusIn.bundle 8 16)
     (Wishbone.ToBusIn.mk
       (Wishbone.Req.unpack 8 16 (wbReqE 8 16 cyc stb we adr dat sel))
-      (Bus.Resp.unpack 16 (respE 16 ack ack err rdat)))
+      (Hdl.Bus.Resp.unpack 16 (respE 16 ack ack err rdat)))
 
-def genWbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.El)
+def genWbToBusAux (fuel : Nat) (phase : Nat) (ram : Hdl.Bus.Ram 6 16 Hdl.Core.HwTy.El)
     (script : List (Nat × Nat × Nat × Nat)) :
     List (Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16) × Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) :=
   match fuel with
@@ -507,9 +507,9 @@ def genWbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.E
       Wishbone.Req.mk (BitVec.ofNat 1 active) (BitVec.ofNat 1 active) (BitVec.ofNat 1 we)
         (BitVec.ofNat 8 addr) (BitVec.ofNat 16 data) (BitVec.ofNat 2 mask);
     let q := Wishbone.toBusReq p;
-    let step := Bus.ramWStep 0 6 16 ram q;
-    let ram' := Bus.Ram.unpack 6 16 (Hdl.Core.Hw.fst step);
-    let b := Bus.Resp.unpack 16 (Hdl.Core.Hw.snd step);
+    let step := Hdl.Bus.ramWStep 0 6 16 ram q;
+    let ram' := Hdl.Bus.Ram.unpack 6 16 (Hdl.Core.Hw.fst step);
+    let b := Hdl.Bus.Resp.unpack 16 (Hdl.Core.Hw.snd step);
     let wr := Wishbone.respOfBus p b;
     let ack := Hdl.Core.BitVec.isTrue wr.ack;
     let phase' := match phase with
@@ -523,7 +523,7 @@ def genWbToBusAux (fuel : Nat) (phase : Nat) (ram : Bus.Ram 6 16 Hdl.Core.HwTy.E
     let y := Hdl.Core.Bundle.toEl (Wishbone.ToBusOut.bundle 8 16) (Wishbone.ToBusOut.mk q wr);
     .cons (x, y) (genWbToBusAux f phase' ram' script')
 
-def wbToBusPairs := genWbToBusAux 100 0 (Bus.ramInit 6 16) apbScript
+def wbToBusPairs := genWbToBusAux 100 0 (Hdl.Bus.ramInit 6 16) apbScript
 def wbToBusIns : List (Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16)) := Hdl.Core.fsts wbToBusPairs
 def wbToBusOuts : List (Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) := Hdl.Core.snds wbToBusPairs
 def wbToBusRun : List (Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) :=
@@ -531,10 +531,10 @@ def wbToBusRun : List (Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) :=
 
 def wbToBusWbOf (i : Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Wishbone.Req.code 8 16) :=
   Wishbone.Req.pack 8 16 (Wishbone.ToBusIn.unpack 8 16 i).wb
-def wbToBusSlaveOf (i : Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Bus.Resp.code 16) :=
-  Bus.Resp.pack 16 (Wishbone.ToBusIn.unpack 8 16 i).slave
-def wbToBusReqOf (o : Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Bus.ReqW.code 8 16) :=
-  Bus.ReqW.pack 8 16 (Wishbone.ToBusOut.unpack 8 16 o).req
+def wbToBusSlaveOf (i : Hdl.Core.HwTy.El (Wishbone.ToBusIn.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.Resp.code 16) :=
+  Hdl.Bus.Resp.pack 16 (Wishbone.ToBusIn.unpack 8 16 i).slave
+def wbToBusReqOf (o : Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Hdl.Bus.ReqW.code 8 16) :=
+  Hdl.Bus.ReqW.pack 8 16 (Wishbone.ToBusOut.unpack 8 16 o).req
 def wbToBusRespOf (o : Hdl.Core.HwTy.El (Wishbone.ToBusOut.code 8 16)) : Hdl.Core.HwTy.El (Wishbone.Resp.code 16) :=
   Wishbone.Resp.pack 16 (Wishbone.ToBusOut.unpack 8 16 o).wb
 
@@ -588,7 +588,7 @@ def wbToBusAcks : Nat :=
     Wishbone.Law.ack (wbToBusRespOf o)) wbToBusRun)
 
 ------------------------------------------------------------------------------------
--- 5. AXI4-Lite bundles: round trips and the Bus.ReqW views.
+-- 5. AXI4-Lite bundles: round trips and the Hdl.Bus.ReqW views.
 
 def axSlaveInV : AxiLite.SlaveIn 8 16 Hdl.Core.HwTy.El :=
   AxiLite.SlaveIn.mk
