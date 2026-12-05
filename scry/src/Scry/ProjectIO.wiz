@@ -390,7 +390,7 @@ def Scry.ProjectIO.countCs (dir : String) : EIO Nat := do
 
 /-- Say which links a walk skipped (on stderr, so a pipe's stdout stays a file list).
 `partial`: the recursive call sits under the effect bind, which master's equation
-compiler no longer accepts as a structural call; the list is finite, so this is only a
+compiler no longer Scry.AiFixpoint.accepts as a structural call; the list is finite, so this is only a
 termination-check escape, not a different semantics. -/
 partial def Scry.ProjectIO.reportSkippedLinks : List String → EIO Unit
   | .nil => EIO.pure ()
@@ -422,7 +422,7 @@ def Scry.ProjectIO.normaliseCmd (compdbDir : String) (c : Scry.CompileCommand) :
 
 /-- The compile commands of a project: a compile database, or every `*.c` under `dir`
 with the command-line flags. The command-line flags are checked with the same allowlist as
-a database entry (the CLI only accepts `-I`/`-D`/`-U`/`-include`, so this is a guard for
+a database entry (the CLI only Scry.AiFixpoint.accepts `-I`/`-D`/`-U`/`-include`, so this is a guard for
 callers of the library). -/
 partial def Scry.ProjectIO.discover (dir : String) (compdb : Option String)
     (flags : List String) : EIO (List Scry.CompileCommand) :=

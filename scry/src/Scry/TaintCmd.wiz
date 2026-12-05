@@ -35,7 +35,7 @@ The limits are a contract for large inputs (defaults: 300 s, 2 000 000 CST nodes
 stage that can run long checkpoints between rounds/functions and refuses with a message
 when `--timeout` expires; `Scry.Native.installTimeout` arms `SIGALRM` as a last resort so
 even one huge function's rule evaluation cannot hang the run. `--max-rounds` stops a
-fixpoint early and marks the result `truncated`, with a `scry/budget/*` diagnostic.
+Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/budget/*` diagnostic.
 
 * **parse.** `Scry.Native.parse`/`toCstStore` (S1). Tree-sitter recovers from syntax
   errors, so a file with `ERROR`/`MISSING` nodes is refused by default; `--allow-errors`
@@ -176,7 +176,7 @@ def Scry.taintUsage : String :=
   ++ "                      [--timeout SECS] [--max-nodes N] [--max-rounds N]\n"
   ++ "                      [--progress]\n"
   ++ "  limits: default --timeout 300 --max-nodes 2000000; 0 disables a limit.\n"
-  ++ "  A truncated fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
+  ++ "  A truncated Scry.AiFixpoint.fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
 
 /-- Parse the flags after `scry taint`. Flags may come in any order; the first
 non-flag argument is the C source. -/
@@ -885,12 +885,12 @@ structure Scry.TaintReport where
   nodes : Nat
   /-- Wall time of the run, in milliseconds (informational). -/
   elapsedMs : Nat
-  /-- True when a fixpoint stopped at its `--max-rounds` bound: the findings are real
+  /-- True when a Scry.AiFixpoint.fixpoint stopped at its `--max-rounds` bound: the findings are real
   derivations, but recall is reduced and the report says so. -/
   truncated : Bool
-  /-- Rounds the summary fixpoint ran (`--max-rounds`). -/
+  /-- Rounds the summary Scry.AiFixpoint.fixpoint ran (`--max-rounds`). -/
   summaryRounds : Nat
-  /-- False when the summary fixpoint ran out of rounds. -/
+  /-- False when the summary Scry.AiFixpoint.fixpoint ran out of rounds. -/
   summaryComplete : Bool
   /-- `scry/budget/*` diagnostics explaining a truncated run. -/
   budgetNotes : List Scry.Budget.BudgetNote
@@ -914,7 +914,7 @@ def Scry.checkDeadline (o : Scry.TaintOpts) (startMs : Nat) (stage : String) : E
       ++ "s); no analysis result was produced. Raise --timeout, or bound the work with"
       ++ " --max-nodes/--max-rounds")
 
-/-- How a stopped fixpoint names its bound: the user's flag when given, otherwise the
+/-- How a stopped Scry.AiFixpoint.fixpoint names its bound: the user's flag when given, otherwise the
 internal historical bound (so a message never claims a flag the caller did not pass). -/
 def Scry.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
   match maxRounds with
@@ -934,18 +934,18 @@ def Scry.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PtResult) :
        ++ ": the location sets are a lower bound, so recall is reduced (findings that"
        ++ " are reported are still real derivations)")) .nil
 
-/-- The `scry/budget/*` note a capped summary fixpoint earns. -/
+/-- The `scry/budget/*` note a capped summary Scry.AiFixpoint.fixpoint earns. -/
 def Scry.summariesBudgetNotes (maxRounds : Option Nat) (rounds : Nat) (complete : Bool) :
     List Scry.Budget.BudgetNote :=
   match complete with
   | .true => .nil
   | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/summaries-incomplete"
-      ("summary fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
+      ("summary Scry.AiFixpoint.fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
        ++ Scry.limitText maxRounds rounds
        ++ ": parameter/return/memory summaries are a lower bound, so recall is reduced"))
       .nil
 
-/-- Evaluate every function of the summary fixpoint one at a time, checking `--timeout`
+/-- Evaluate every function of the summary Scry.AiFixpoint.fixpoint one at a time, checking `--timeout`
 between them and printing a progress line every ten functions. This is what makes a
 function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of running
 silently for a minute. -/
@@ -977,7 +977,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
       (Nat.succ i) total;
     EIO.pure (List.cons r rs)
 
-/-- The result of the summary fixpoint: the stable summaries plus the evaluations made
+/-- The result of the summary Scry.AiFixpoint.fixpoint: the stable summaries plus the evaluations made
 under them (reusable as the final results, so convergence does not pay a second pass). -/
 structure Scry.SummaryRun where
   summaries : List Scry.Summary
@@ -987,7 +987,7 @@ structure Scry.SummaryRun where
   `complete` (the summaries did not move); otherwise the caller re-evaluates. -/
   results : List Scry.FuncResult
 
-/-- The summary fixpoint, one round at a time (so `--timeout` and progress can act
+/-- The summary Scry.AiFixpoint.fixpoint, one round at a time (so `--timeout` and progress can act
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
@@ -1011,7 +1011,7 @@ partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
     | .false => Scry.summaryRounds o startMs p graph pack pt entries plans k (Nat.succ rounds)
         next
 
-/-- The summary fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
+/-- The summary Scry.AiFixpoint.fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
 def Scry.summaryFuel (o : Scry.TaintOpts) (p : Wil.Program) (pt : Scry.PtResult) : Nat :=
   let historical := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs)
     (Scry.totalParams p.funcs)) (Scry.ptLocCount pt));
@@ -1061,7 +1061,7 @@ def Scry.refuseRegistryProblems (o : Scry.TaintOpts) (pack : Scry.RulePack) : EI
         | .zero => ""
         | n => " (and " ++ Nat.repr n ++ " more registry problem(s))"))
 
-/-- The analysis tail shared by the C and C# frontends: points-to, the summary fixpoint,
+/-- The analysis tail shared by the C and C# frontends: points-to, the summary Scry.AiFixpoint.fixpoint,
 the rule pack, certificates, origins and the real budget fields. The caller has already
 parsed (`cst` and its node count) and lowered (`tu`) **from that same store**; this
 function never re-parses and certifies each finding once.
@@ -1090,7 +1090,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   let sums0 := List.map (fun fn => Scry.Summary.mk fn.name .nil .false .nil) prog.funcs;
   let summaryFuel := Scry.summaryFuel o prog pt;
   -- Plans depend on the function, the rule pack, points-to and the entry policy only,
-  -- so they are built once; the summary fixpoint and the final pass reuse them.
+  -- so they are built once; the summary Scry.AiFixpoint.fixpoint and the final pass reuse them.
   let plans := Scry.prepareAllWithEntriesModels models prog pack pt entries;
   Scry.reportStage o startMs "plans" (Nat.repr (List.length plans) ++ " plan(s)");
   Scry.checkDeadline o startMs "plans";

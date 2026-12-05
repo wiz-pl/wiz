@@ -27,7 +27,7 @@ scry findings emit FILE.c|DIR (--json OUT | --sarif OUT)…
 * `--sarif OUT` is SARIF 2.1.0 from `Scry.Sarif`'s one writer. The finding id is the
   same `partialFingerprints.scry/v1` value the web bundle (`data/findings.json`) and
   the HTML report use; `Scry.Output` never derives an id of its own.
-* `--baseline FILE` accepts a baseline of known ids (its own `scry-baseline/1` file, a
+* `--baseline FILE` Scry.AiFixpoint.accepts a baseline of known ids (its own `scry-baseline/1` file, a
   previous `--json` report, or a SARIF log) and suppresses those findings. A run with
   only known findings exits 0; every new finding is named on stderr and exits 1.
 * `--budget N` caps the number of new (post-baseline) findings, `--budget error=N` caps
@@ -131,7 +131,7 @@ structure Scry.EmitFileReport where
   findings : Nat
   truncated : Bool
 
-/-- The run's language, for every id this command derives (`Scry.semanticId`,
+/-- The run's language, for every id this command derives (`Scry.Identity.semanticId`,
 `Scry.sarifRuleId`, `Scry.resultJsonFull`, `Scry.sarifLog` take it first since task 19).
 `findings emit` walks `*.c` only (`Scry.ReportCmd.reportFilesOf`), so `emptyOutputOpts` says `"c"`;
 a C# emit path sets it to `"cs"` here rather than at the call sites. -/
@@ -200,7 +200,7 @@ def Scry.budgetMessages (limits : List Scry.BudgetLimit)
 /-- The stable id of a finding, exactly as `Scry.Sarif.resultJsonFull` derives it. -/
 def Scry.emitFindingId (lang : String) (m : Scry.OriginMap) (f : Scry.RuleFinding) :
     String :=
-  Scry.semanticId lang f (Scry.findingFile m f)
+  Scry.Identity.semanticId lang f (Scry.findingFile m f)
 
 /-- Build a finding's two renderings once. `baselineMode` is true when `--baseline`
 was given, so the SARIF/JSON result says `baselineState: new`. -/
@@ -238,7 +238,7 @@ def Scry.emitFindingOf (lang : String) (file : String) (m : Scry.OriginMap)
 /-- Build a warning's two renderings once. `file` is the analysed path SARIF uses for
 the `b_` id, matching `Scry.boundaryResultJsonFull`. -/
 def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWarning :=
-  let id := Scry.boundaryId w.rule file w.func w.message;
+  let id := Scry.Identity.boundaryId w.rule file w.func w.message;
   let line := match w.origin with
     | .some o => o.line
     | .none => 0;

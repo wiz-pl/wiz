@@ -18,7 +18,7 @@ and `mmap` natives are `wiz run` code). It exercises the format the benchmark us
 * stale and unique rejection;
 * the page cursor: an equality index-only query reads one slot's pages, a full scan reads
   every slot's, a range reads the slots of its values, and an index→primary query follows
-  the candidates. `Cost.pages` is asserted, not just the counts;
+  the candidates. `Scry.QuireCore.Cost.pages` is asserted, not just the counts;
 * group commit (`putMany`): a batch of one-record transactions publishes at one
   generation with one durability point, a crash between its pages and its commit record
   (`putManyPagesOnly`) leaves the old root, a stale entry is rejected on its own while
@@ -73,8 +73,8 @@ def has (s : QSnapshot) (i : Nat) : Bool :=
   | .none => .false
 
 /-- The equality query the benchmark runs: `indexCursor` + `filterKey`. -/
-def eqCost (s : QSnapshot) (d : IndexDef) (v : U64) : Nat × Cost :=
-  QCursor.foldWith (QCursor.filterKey (KeyPred.eq v) (QSnapshot.indexOnlyRange d KeyRange.all s))
+def eqCost (s : QSnapshot) (d : IndexDef) (v : U64) : Nat × Scry.QuireCore.Cost :=
+  QCursor.foldWith (QCursor.filterKey (Scry.QuireCore.KeyPred.eq v) (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
 
 /-- A node with a distinctive value, for the batch tests. -/
@@ -106,12 +106,12 @@ def countRejected (os : List Outcome) : Nat :=
     | .committed _ => n
     | .rejected _ => Nat.succ n) 0 os
 
-def allCost (s : QSnapshot) (d : IndexDef) : Nat × Cost :=
-  QCursor.foldWith (QSnapshot.indexOnlyRange d KeyRange.all s) (fun n _ => Nat.succ n) 0
+def allCost (s : QSnapshot) (d : IndexDef) : Nat × Scry.QuireCore.Cost :=
+  QCursor.foldWith (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s) (fun n _ => Nat.succ n) 0
 
-def rangeCost (s : QSnapshot) (d : IndexDef) (lo hi : U64) : Nat × Cost :=
+def rangeCost (s : QSnapshot) (d : IndexDef) (lo hi : U64) : Nat × Scry.QuireCore.Cost :=
   QCursor.foldWith
-    (QCursor.filterKey (KeyPred.between lo hi) (QSnapshot.indexOnlyRange d KeyRange.all s))
+    (QCursor.filterKey (Scry.QuireCore.KeyPred.between lo hi) (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
 
 /-- The group-commit checks: one generation for a group, the crash between the pages
@@ -298,7 +298,7 @@ def main : IO Unit := EIO.toIO (do
     (Bool.and (Nat.lt rng.2.pages all.2.pages) (Nat.beq rng.2.nodes 0));
   -- The index→primary composite: one leaf read per result.
   let followed := QCursor.foldWith
-    (QSnapshot.indexNodesWhere stateIndex (KeyPred.eq (u64 2)) s1) (fun n _ => Nat.succ n) 0;
+    (QSnapshot.indexNodesWhere stateIndex (Scry.QuireCore.KeyPred.eq (u64 2)) s1) (fun n _ => Nat.succ n) 0;
   r12 ← expect r11 "follow returns 100 nodes" (Nat.beq followed.1 100);
   r13 ← expect r12 "follow reads one primary page per node"
     (Nat.beq followed.2.nodes 100);

@@ -426,7 +426,7 @@ def Scry.wfIdKey (id : String) : Option U64 :=
         | .false => .some k
 
 def Scry.wqIdOf (k : U64) : String :=
-  String.append "f_" (Scry.hex16 (UIntN.toNat k))
+  String.append "f_" (Scry.Identity.hex16 (UIntN.toNat k))
 
 /-- The index row's `label`: the triage state. -/
 def Scry.wqLabel : Scry.WfState → Nat
@@ -1482,7 +1482,7 @@ def Scry.wfWitnessEnv (j : Json) : List (String × String) :=
   List.map (fun e => (Json.getStr e "name", Json.getStr e "value")) (Json.getList j "env")
 
 /-- Optic.Store a supplied concolic witness and use its input as the deterministic input.
-The prototype does not produce witnesses; it only accepts a future S6a result after
+The prototype does not produce witnesses; it only Scry.AiFixpoint.accepts a future S6a result after
 checking its schema, authority (L2 or L3), `validated` flag and input object. -/
 def Scry.wfPrepareWitness (src : Option String) (art : String) : EIO Scry.WfWitness :=
   match src with

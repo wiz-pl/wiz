@@ -16,7 +16,7 @@ call it once S2's C frontend supplies locations.
 ## Origins
 
 The analyser's facts are program points, not source spans. S2 adds an `origin`
-(span/CST node) to `Wil.Stmt`; until then this module accepts an `Scry.OriginMap`, a
+(span/CST node) to `Wil.Stmt`; until then this module Scry.AiFixpoint.accepts an `Scry.OriginMap`, a
 test-only association list from `(function, program point)` to a span. A finding without
 an origin is still emitted: its location carries a `logicalLocation` naming the function
 and a `properties.programPoint` instead of a `physicalLocation`. S2 replaces the map with

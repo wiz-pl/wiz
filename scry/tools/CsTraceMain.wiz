@@ -17,7 +17,7 @@ become a `sink` fact, and which definition reached it?"
     cs-trace PATH NEEDLE [PACK.scry]
 
 `NEEDLE` is a substring of the lowered function name (`PartnerBasicAuthMiddleware`,
-`SchemeInboundReceiver.ReceiveAsync`, …). `PATH` is anything `scry cs` accepts. The
+`SchemeInboundReceiver.ReceiveAsync`, …). `PATH` is anything `scry cs` Scry.AiFixpoint.accepts. The
 points are printed with their source location through the same origin map the driver
 uses.
 -/

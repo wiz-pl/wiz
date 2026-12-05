@@ -200,11 +200,11 @@ def runQuery (n : Nat) (path : String) : EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
   let res := QCursor.foldWith
-    (QCursor.filterKey (KeyPred.eq (u64 2)) (QSnapshot.indexOnlyRange stateIndex KeyRange.all s))
+    (QCursor.filterKey (Scry.QuireCore.KeyPred.eq (u64 2)) (QSnapshot.indexOnlyRange stateIndex Scry.QuireCore.KeyRange.all s))
     (fun acc _ => Nat.succ acc) 0;
   closeQ h;
   EIO.lift (IO.println (String.append "count " (Nat.toString res.1)));
-  EIO.lift (IO.println (String.append "cost " (Cost.show res.2)))
+  EIO.lift (IO.println (String.append "cost " (Scry.QuireCore.Cost.show res.2)))
 
 def runCompact (n : Nat) (path : String) : EIO Unit := do
   h ← openQ path schema;

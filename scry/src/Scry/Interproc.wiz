@@ -15,7 +15,7 @@ import WordMap
 
 **Interprocedural taint for direct and resolved indirect calls** (`import Scry.Interproc`):
 a call graph from `Wil`, argument -> parameter taint, return-value summaries, and a
-summary fixpoint that handles recursion.
+summary Scry.AiFixpoint.fixpoint that handles recursion.
 
 An indirect call (`fp(x)`, `(*fp)(x)`) is resolved by `Scry.PointsTo` to the functions its
 function-pointer value may hold. Every resolved target becomes a call site (so argument
@@ -35,11 +35,11 @@ For a direct call `r = f(a0, …, an)` at point `n`:
 * **return value.** A function summarises to `retTainted` when a `ret x` uses a tainted
   `x`. At every call site to a function whose summary says so, the call's result
   register is seeded with `retsrc`, so the caller's def-use graph carries the taint on.
-* **recursion.** Both summaries are monotone, so a round-robin fixpoint over `params`
+* **recursion.** Both summaries are monotone, so a round-robin Scry.AiFixpoint.fixpoint over `params`
   (sets of positions) and `retTainted` (a boolean) terminates; the number of rounds is
   bounded by the number of functions plus parameters.
 
-The fixpoint uses `Scry.RuleTaint.evaluateFunc`, which is one Datalog evaluation per
+The Scry.AiFixpoint.fixpoint uses `Scry.RuleTaint.evaluateFunc`, which is one Datalog evaluation per
 function per round. The final results are recomputed once with the stable summaries; the
 findings and paths are read from those.
 
@@ -371,7 +371,7 @@ def Scry.argvParamsOf (pack : Scry.RulePack) (fn : Wil.Func) : List Nat :=
   | _, _ => .nil
 
 /-- Evaluate one function under the current summaries (the unit of the summary
-fixpoint). Exposed so a driver can checkpoint between functions for `--timeout`. The
+Scry.AiFixpoint.fixpoint). Exposed so a driver can checkpoint between functions for `--timeout`. The
 entry sources are the C-ABI policy's parameter seeds for exported entries. -/
 def Scry.evalWithEntriesModelsIn (models : Scry.ModelPack) (ci : Scry.CallIndex)
     (pack : Scry.RulePack) (pt : Scry.PtResult) (entries : List (String × Nat))
@@ -416,7 +416,7 @@ def Scry.resultsWithEntries (p : Wil.Program) (pack : Scry.RulePack)
     (entries : List (String × Nat)) : List Scry.FuncResult :=
   Scry.resultsWithEntriesModels Scry.defaultModels p pack graph pt sums entries
 
-/-- `evalWith` with a precomputed plan (the summary fixpoint prepares every function's
+/-- `evalWith` with a precomputed plan (the summary Scry.AiFixpoint.fixpoint prepares every function's
 plan once, not once per round). -/
 def Scry.evalWithPrepared (graph : Scry.CallGraph) (pt : Scry.PtResult)
     (plan : Scry.FuncPlan) (sums : List Scry.Summary) (fn : Wil.Func) : Scry.FuncResult :=
@@ -691,7 +691,7 @@ def Scry.keepMemWarning (hasLifetime : Bool) (w : Scry.MemWarning) : Bool :=
   | _ => .true
 
 /-- Analyse a program with an explicit model pack: points-to first, then the summary
-fixpoint, then one final evaluation per function. `withNull` appends the S5 nullness
+Scry.AiFixpoint.fixpoint, then one final evaluation per function. `withNull` appends the S5 nullness
 pass's diagnostics (opt-in through `Scry.analyzeWithNull`). -/
 def Scry.analyzeCoreBoundedModels (models : Scry.ModelPack) (p : Wil.Program)
     (pack0 : Scry.RulePack) (entryMode : Bool) (maxRounds : Option Nat)

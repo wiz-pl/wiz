@@ -123,15 +123,15 @@ def Scry.AnalysisRun.runSarifPath (cache : Scry.CacheOpts) (id : String) : Strin
 
 /-- Fold a string into a running digest. -/
 def Scry.AnalysisRun.runDigestStr (h : U64) (s : String) : U64 :=
-  List.foldl (fun acc c => Scry.fnvStep acc (U64.ofNat (Char.code c)))
-    (Scry.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
+  List.foldl (fun acc c => Scry.Identity.fnvStep acc (U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
 
 /-- The run's input identity: project root, every unit's path, preprocessing and full
 CST digests, the original file paths/texts (origins), and the rule pack. The lowering's
 version is `Scry.cstFullDigest` plus the preprocessed text; rule changes are the pack's
 canonical JSON. -/
 def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : String :=
-  let h0 := Scry.AnalysisRun.runDigestStr Scry.fnvOffset p.root;
+  let h0 := Scry.AnalysisRun.runDigestStr Scry.Identity.fnvOffset p.root;
   let h1 := List.foldl (fun acc u =>
     let a := Scry.AnalysisRun.runDigestStr acc u.path;
     let b := Scry.AnalysisRun.runDigestStr a (Scry.lowerPreDigest u.pre);

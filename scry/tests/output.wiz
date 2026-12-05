@@ -7,7 +7,7 @@ import Scry.Sarif
 import Scry.Rules
 -- The per-finding output pipeline, without running the analyser:
 --
--- * a finding's id is `Scry.semanticId` (the same value the web bundle and the HTML
+-- * a finding's id is `Scry.Identity.semanticId` (the same value the web bundle and the HTML
 --   report use), and it is the id in both the JSON row and the SARIF
 --   `partialFingerprints.scry/v1` entry;
 -- * the id ignores the sink program point and the line, and changes with the file;
@@ -69,7 +69,7 @@ def main : IO Unit := EIO.toIO (do
   let m := originMap 7 3 "a.c";
   let e := Scry.emitFindingOf "c" "a.c" m pack f .true .false;
 
-  check "id is the one semanticId" (String.eq e.id (Scry.semanticId "c" f "a.c"));
+  check "id is the one semanticId" (String.eq e.id (Scry.Identity.semanticId "c" f "a.c"));
   check "id has the f_ prefix" (String.startsWith e.id "f_");
   check "json row carries the same id" (String.eq (jStr e.json ["id"]) e.id);
   check "json row carries the namespaced rule id"
@@ -162,7 +162,7 @@ def main : IO Unit := EIO.toIO (do
     "main" 5 (.some (Scry.Origin.mk "a.c" 9 1 9 5));
   let ew := Scry.emitWarningOf "a.c" w;
   check "warning id is boundaryId" (String.eq ew.id
-    (Scry.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
+    (Scry.Identity.boundaryId "scry/memory/use-after-free" "a.c" "main" "freed then used"));
   check "warning json id matches" (String.eq (jStr ew.json ["id"]) ew.id);
   check "warning sarif fingerprint matches"
     (String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);

@@ -71,7 +71,7 @@ def Scry.Cli.usage : String :=
   ++ "                             C -> Wil -> taint -> findings/SARIF\n"
   ++ "                             (default limits: 300 s, 2 000 000 nodes)\n"
   ++ "  limits: default --timeout 300 --max-nodes 2000000; 0 disables a limit.\n"
-  ++ "  A truncated fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
+  ++ "  A truncated Scry.AiFixpoint.fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
   ++ "  dynamic FILE.c [--cc PATH] [--json] [--sarif OUT] [--timeout SECS]\n"
   ++ "              [--no-coverage] [--witness FILE] [--keep] [--work-dir DIR]\n"
   ++ "              [--no-static]\n"
@@ -132,7 +132,7 @@ def Scry.Cli.say (s : String) : EIO Unit := EIO.lift (IO.println s)
 /-- `scry facts FILE`. -/
 def Scry.Cli.factsCmd (file : String) : EIO Nat := do
   f ← Scry.Cli.loadFacts file;
-  Scry.Cli.say (Scry.renderFacts f);
+  Scry.Cli.say (Scry.Facts.renderFacts f);
   EIO.pure 0
 
 /-- `scry query FILE …`. -/

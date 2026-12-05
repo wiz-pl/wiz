@@ -208,7 +208,7 @@ structure Scry.BenchRunAll where
   cases : List Scry.BenchCaseResult
   skipped : List String
 
-/-- The options `scry bench` accepts. -/
+/-- The options `scry bench` Scry.AiFixpoint.accepts. -/
 structure Scry.BenchOpts where
   corpus : String
   baseline : Option String

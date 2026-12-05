@@ -99,7 +99,7 @@ partial def Scry.ReportCmd.reportArgsGo (path : Option String) (o : Scry.ReportC
         | .none => Scry.ReportCmd.reportArgsGo (.some a) o rest
 
 /-- Validate `--diff` when the report options are parsed (the same shape `scry taint`
-accepts). -/
+Scry.AiFixpoint.accepts). -/
 def Scry.ReportCmd.reportCheckDiff (o : Scry.ReportCmd.ReportOpts) : Except String Scry.ReportCmd.ReportOpts :=
   match o.diff with
   | .none => .ok o

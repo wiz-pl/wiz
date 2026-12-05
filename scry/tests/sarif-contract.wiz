@@ -9,7 +9,7 @@ import Scry.Budget
 -- One case per field:
 --   partialFingerprints.scry/v1                  the line-independent semantic id
 --   partialFingerprints.primaryLocationLineHash  GitHub's cross-run key, from
---                                                Scry.lineHash when the line text is known
+--                                                Scry.Identity.lineHash when the line text is known
 --   codeFlows.threadFlows.locations              the source -> sink chain, every step
 --   nestingLevel/executionOrder                  call depth and render order
 --   relatedLocations                             unchanged: the steps before the sink
@@ -108,19 +108,19 @@ def main : IO Unit := EIO.toIO (do
   -- partialFingerprints, both keys
   check "fingerprints: scry/v1 is the semantic id"
     (String.eq (jStr res ["partialFingerprints", "scry/v1"])
-      (Scry.semanticId "c" finding "demo.c"));
+      (Scry.Identity.semanticId "c" finding "demo.c"));
   check "fingerprints: primaryLocationLineHash is present"
     (Nat.lt 0 (String.length (jStr res ["partialFingerprints", "primaryLocationLineHash"])));
   check "fingerprints: without line text the semantic id is the fallback"
     (String.eq (jStr res ["partialFingerprints", "primaryLocationLineHash"])
-      (Scry.semanticId "c" finding "demo.c"));
+      (Scry.Identity.semanticId "c" finding "demo.c"));
 
   let textL := Scry.renderSarifWithLines "c" "scry" origins pack
     [Scry.SarifFinding.mk finding .true .none] .nil lineAt;
   jL ← parseOk "line-text run" textL;
-  check "fingerprints: with line text the value is Scry.lineHash"
+  check "fingerprints: with line text the value is Scry.Identity.lineHash"
     (String.eq (jStr (resultOf jL) ["partialFingerprints", "primaryLocationLineHash"])
-      (Scry.lineHash "c" finding "  system(buf);  "));
+      (Scry.Identity.lineHash "c" finding "  system(buf);  "));
 
   -- codeFlows: the source -> sink chain
   let flows := jList res ["codeFlows"];

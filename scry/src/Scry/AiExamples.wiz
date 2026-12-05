@@ -17,55 +17,55 @@ a Wil frontend. `Tests/Groups/ScryAi.lean` evaluates the functions below.
 -/
 
 /-- 8-bit unsigned machine. -/
-def Scry.AiExamples.AiEx.m8 : AiMach := AiMach.mk 8
+def Scry.AiExamples.AiEx.m8 : Scry.AiCfg.AiMach := Scry.AiCfg.AiMach.mk 8
 /-- 16-bit unsigned machine (the loop's bound does not fit in 8 bits). -/
-def Scry.AiExamples.AiEx.m16 : AiMach := AiMach.mk 16
+def Scry.AiExamples.AiEx.m16 : Scry.AiCfg.AiMach := Scry.AiCfg.AiMach.mk 16
 
 /-- A counter loop: `i := 0; while (i < 1000) { i := i + 1 }`. -/
-def Scry.AiExamples.AiEx.loopCfg : ACfg := ACfg.mk 0 [0]
-  [(0, AStmt.assign 0 (AExpr.lit 0)),
-   (1, AStmt.skip),
-   (2, AStmt.assign 0 (AExpr.add (AExpr.var 0) (AExpr.lit 1))),
-   (3, AStmt.skip)]
-  [AEdge.mk 0 1 .none,
-   AEdge.mk 1 2 (.some (ACond.lt 0 (AExpr.lit 1000))),
-   AEdge.mk 2 1 .none,
-   AEdge.mk 1 3 (.some (ACond.ge 0 (AExpr.lit 1000)))]
+def Scry.AiExamples.AiEx.loopCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0]
+  [(0, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.lit 0)),
+   (1, Scry.AiCfg.AStmt.skip),
+   (2, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.var 0) (Scry.AiCfg.AExpr.lit 1))),
+   (3, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none,
+   Scry.AiCfg.AEdge.mk 1 2 (.some (Scry.AiCfg.ACond.lt 0 (Scry.AiCfg.AExpr.lit 1000))),
+   Scry.AiCfg.AEdge.mk 2 1 .none,
+   Scry.AiCfg.AEdge.mk 1 3 (.some (Scry.AiCfg.ACond.ge 0 (Scry.AiCfg.AExpr.lit 1000)))]
 
 /-- `x := 2; y := 3; z := x * y`. -/
-def Scry.AiExamples.AiEx.constCfg : ACfg := ACfg.mk 0 [0, 1, 2]
-  [(0, AStmt.assign 0 (AExpr.lit 2)),
-   (1, AStmt.assign 1 (AExpr.lit 3)),
-   (2, AStmt.assign 2 (AExpr.mul (AExpr.var 0) (AExpr.var 1))),
-   (3, AStmt.skip)]
-  [AEdge.mk 0 1 .none, AEdge.mk 1 2 .none, AEdge.mk 2 3 .none]
+def Scry.AiExamples.AiEx.constCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0, 1, 2]
+  [(0, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.lit 2)),
+   (1, Scry.AiCfg.AStmt.assign 1 (Scry.AiCfg.AExpr.lit 3)),
+   (2, Scry.AiCfg.AStmt.assign 2 (Scry.AiCfg.AExpr.mul (Scry.AiCfg.AExpr.var 0) (Scry.AiCfg.AExpr.var 1))),
+   (3, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none, Scry.AiCfg.AEdge.mk 1 2 .none, Scry.AiCfg.AEdge.mk 2 3 .none]
 
 /-- `p := null; x := p[0]` (length 4). -/
-def Scry.AiExamples.AiEx.nullCfg : ACfg := ACfg.mk 0 [0, 1]
-  [(0, AStmt.assign 0 AExpr.null),
-   (1, AStmt.assign 1 (AExpr.load 0 (AExpr.lit 0) 4)),
-   (2, AStmt.skip)]
-  [AEdge.mk 0 1 .none, AEdge.mk 1 2 .none]
+def Scry.AiExamples.AiEx.nullCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0, 1]
+  [(0, Scry.AiCfg.AStmt.assign 0 Scry.AiCfg.AExpr.null),
+   (1, Scry.AiCfg.AStmt.assign 1 (Scry.AiCfg.AExpr.load 0 (Scry.AiCfg.AExpr.lit 0) 4)),
+   (2, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none, Scry.AiCfg.AEdge.mk 1 2 .none]
 
 /-- `p := alloc 4; x := p[2]`, in bounds. -/
-def Scry.AiExamples.AiEx.safeArrayCfg : ACfg := ACfg.mk 0 [0, 1]
-  [(0, AStmt.assign 0 (AExpr.alloc (AExpr.lit 4))),
-   (1, AStmt.assign 1 (AExpr.load 0 (AExpr.lit 2) 4)),
-   (2, AStmt.skip)]
-  [AEdge.mk 0 1 .none, AEdge.mk 1 2 .none]
+def Scry.AiExamples.AiEx.safeArrayCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0, 1]
+  [(0, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.alloc (Scry.AiCfg.AExpr.lit 4))),
+   (1, Scry.AiCfg.AStmt.assign 1 (Scry.AiCfg.AExpr.load 0 (Scry.AiCfg.AExpr.lit 2) 4)),
+   (2, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none, Scry.AiCfg.AEdge.mk 1 2 .none]
 
 /-- `p := alloc 4; x := p[8]`, out of bounds. -/
-def Scry.AiExamples.AiEx.oobCfg : ACfg := ACfg.mk 0 [0, 1]
-  [(0, AStmt.assign 0 (AExpr.alloc (AExpr.lit 4))),
-   (1, AStmt.assign 1 (AExpr.load 0 (AExpr.lit 8) 4)),
-   (2, AStmt.skip)]
-  [AEdge.mk 0 1 .none, AEdge.mk 1 2 .none]
+def Scry.AiExamples.AiEx.oobCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0, 1]
+  [(0, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.alloc (Scry.AiCfg.AExpr.lit 4))),
+   (1, Scry.AiCfg.AStmt.assign 1 (Scry.AiCfg.AExpr.load 0 (Scry.AiCfg.AExpr.lit 8) 4)),
+   (2, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none, Scry.AiCfg.AEdge.mk 1 2 .none]
 
 /-- `x := x + 1` with `x` unknown: an overflow alarm at 8 bits. -/
-def Scry.AiExamples.AiEx.ovfCfg : ACfg := ACfg.mk 0 [0]
-  [(0, AStmt.assign 0 (AExpr.add (AExpr.var 0) (AExpr.lit 1))),
-   (1, AStmt.skip)]
-  [AEdge.mk 0 1 .none]
+def Scry.AiExamples.AiEx.ovfCfg : Scry.AiCfg.ACfg := Scry.AiCfg.ACfg.mk 0 [0]
+  [(0, Scry.AiCfg.AStmt.assign 0 (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.var 0) (Scry.AiCfg.AExpr.lit 1))),
+   (1, Scry.AiCfg.AStmt.skip)]
+  [Scry.AiCfg.AEdge.mk 0 1 .none]
 
 /-- The widened post-Scry.AiFixpoint.fixpoint of the loop. -/
 def Scry.AiExamples.AiEx.loopInv : Scry.AiFixpoint.AState := Scry.AiFixpoint.fixpoint Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg
@@ -88,5 +88,5 @@ def Scry.AiExamples.AiEx.constBadInv : Scry.AiFixpoint.AState :=
   Scry.AiFixpoint.AState.set 3 (AiEnv.set 2 (Value.ofNat 5) (AiEnv.topOf Scry.AiExamples.AiEx.constCfg.vars)) Scry.AiExamples.AiEx.constInv
 
 /-- The value of variable `x` in block `p` of a post-Scry.AiFixpoint.fixpoint. -/
-def Scry.AiExamples.AiEx.valueAt (cfg : ACfg) (inv : Scry.AiFixpoint.AState) (p x : Nat) : Value :=
+def Scry.AiExamples.AiEx.valueAt (cfg : Scry.AiCfg.ACfg) (inv : Scry.AiFixpoint.AState) (p x : Nat) : Value :=
   AiEnv.getD (Scry.AiFixpoint.AState.at cfg inv p) x Value.top

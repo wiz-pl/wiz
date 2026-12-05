@@ -13,7 +13,7 @@ import Scry.Certify
 
 The pure analysis and rendering half of `scry project --taint`. `Scry.Project` has
 already qualified static names (`static:<tu>:<name>`), so the flattened program is a
-single name space and the existing points-to, summary fixpoint and taint rules run across
+single name space and the existing points-to, summary Scry.AiFixpoint.fixpoint and taint rules run across
 translation-unit boundaries without a second engine. A finding's primary span is mapped
 back through its own unit's `Scry.Preprocessed` table, so a result in a header points at
 the header.
