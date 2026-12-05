@@ -110,8 +110,8 @@ def HoareTactics.starL.pickL {V : Type} (n : Nat) (Hs : List (HProp V)) :
 (`HoareTactics.HTree.flat_eq`). -/
 inductive HoareTactics.HTree (V : Type) where
   | atom (H : HProp V)
-  | HProp.emp
-  | HProp.star (a : HoareTactics.HTree V) (b : HoareTactics.HTree V)
+  | emp
+  | star (a : HoareTactics.HTree V) (b : HoareTactics.HTree V)
 /-- The heap predicate a tree stands for. -/
 def HoareTactics.HTree.den {V : Type} : HoareTactics.HTree V → HProp V
   | .atom H => H
@@ -333,15 +333,15 @@ def HoareTactics.XT.lstV (V : Expr) (l : List Expr) : Expr := HoareTactics.XT.ls
 
 /-- The shapes of heap predicates, as the tactics see them. -/
 inductive HoareTactics.XT.HV where
-  | HProp.star (a b : Expr)
-  | HProp.emp
+  | star (a b : Expr)
+  | emp
   | list (l : List Expr)
   | pure (P : Expr)
   | ex (A J : Expr)
   | all (A J : Expr)
-  | HProp.wand (a b : Expr)
+  | wand (a b : Expr)
   | top
-  | HProp.pts (l v : Expr)
+  | pts (l v : Expr)
   | wp (A c Q : Expr)
   | other
 /-- A HProp.star list read back, with `pre` in front, or `other`. -/

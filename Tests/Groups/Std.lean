@@ -14,7 +14,7 @@ def stdGroup : Group where
   cases := [
     -- (7e) integers
     { name := "integers: arithmetic, literals, printing", run := fun _ =>
-        okLibs ("import Int\n#eval (-3 : Int) * 4 + 2\n#eval (5 : Int) - 8\n#eval (-7 : Int) / 2\n#eval (-7 : Int) % 2\n" ++
+        okLibs ("import Deriving\nimport Int\n#eval (-3 : Int) * 4 + 2\n#eval (5 : Int) - 8\n#eval (-7 : Int) / 2\n#eval (-7 : Int) % 2\n" ++
           "def t : (-3 : Int) * 4 + 2 = -10 := rfl\ndef u (a : Int) : 0 + a = a := Int.zero_add a\n#run (2 : Int) - 3 * 4\n#eval Int.natAbs (-5)\n" ++
           "#eval Int.lt (-2) 1\n#eval Int.toNat (-4)")
           ["-10", "-3", "-3", "-1", "-10", "5", ".true", "0"] },
@@ -26,7 +26,7 @@ def stdGroup : Group where
     { name := "integers: compiled (C)", run := fun _ =>
         cRunLibs "import Int\ndef main : Int := (-3 : Int) * 4 + 2" "-10" },
     { name := "7f: x + 1 and 1 + x at words, Int and BitVec: the numeral takes the operand's type", run := fun _ =>
-        okLibs ("import Word\nimport Int\nimport BitVec\ndef a (x : U8) : U8 := x + 1\ndef b (x : U8) : U8 := 1 + x\n" ++
+        okLibs ("import Deriving\nimport Word\nimport Int\nimport BitVec\ndef a (x : U8) : U8 := x + 1\ndef b (x : U8) : U8 := 1 + x\n" ++
           "def c (x : Int) : Int := 1 - x * 2\ndef d (x : BitVec 8) : BitVec 8 := x + 1\ndef e (x : U32) : U32 := x + (1 + 2) * 3\n" ++
           "def f (xs : List U8) : List U8 := List.cons 1 xs\n#eval (a 255).toNat\n#eval (b 1).toNat\n#eval c 5\n#eval (d 7).toNat\n#eval (e 1).toNat\n" ++
           "def g (x : I16) := 2 * x - 1\n#eval (g 3).toNat")
@@ -130,7 +130,7 @@ def stdGroup : Group where
           "  IO.println (Nat.toString (Array.getD (Array.set a 9 5) 9 0));\n  IO.println (Nat.toString (Array.getD a 9 0))")
           "81\n5\n81\n" },
     { name := "Compose: `∘` is a class (its laws hold at functions), and printing round-trips", run := fun _ =>
-        okLibs ("import Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
+        okLibs ("import Deriving\nimport Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
           "#check fun (n : Nat) => (Nat.succ ∘ Nat.succ) n\n" ++
           "#check Compose.id_left\n#print axioms Compose.assoc\n#print axioms Compose.id_left\n#print axioms Compose.id_right\n" ++
           "instance : Compose Bool Bool Bool := Compose.mk (fun g f x => Bool.not (g (f x)))\n" ++
