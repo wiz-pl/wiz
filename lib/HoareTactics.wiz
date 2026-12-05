@@ -17,10 +17,10 @@ proof term:
 
 The design is *small reflection plus tactics*. The tactics (Wiz functions, see
 lib/Prelude.wiz) read the goal, decide what to do, and build proof terms out of a
-handful of lemmas proved once, here, about **star lists**: `starL [H₁, …, Hₙ]` is
+handful of lemmas proved once, here, about **star lists**: `HoareTactics.starL [H₁, …, Hₙ]` is
 `H₁ ⋆ (… ⋆ Hₙ)`, definitionally. Rearranging a `⋆` chain is then a matter of list
-positions (`starL.pick`, by induction on the position), and flattening an arbitrary tree
-of `⋆` and `emp` is one lemma about a reflected tree (`HTree.flat_eq`). The kernel checks
+positions (`HoareTactics.starL.pick`, by induction on the position), and flattening an arbitrary tree
+of `⋆` and `emp` is one lemma about a reflected tree (`HoareTactics.HTree.flat_eq`). The kernel checks
 every step by computing the lists, so the tactics are not trusted.
 
 ```
@@ -33,161 +33,161 @@ More in `HoareExamples`. -/
 
 -- ## Star lists
 
-/-- `H ⋆ (H₁ ⋆ … ⋆ Hₙ)` without a trailing `emp`: the non-empty case of `starL`. -/
-def starC {V : Type} : HProp V → List (HProp V) → HProp V
+/-- `H ⋆ (H₁ ⋆ … ⋆ Hₙ)` without a trailing `emp`: the non-empty case of `HoareTactics.starL`. -/
+def HoareTactics.starC {V : Type} : HProp V → List (HProp V) → HProp V
   | H, .nil => H
-  | H, .cons H' Hs => H ⋆ starC H' Hs
-/-- A star list: `starL [H₁, …, Hₙ]` is `H₁ ⋆ (… ⋆ Hₙ)` (and `starL [] = emp`). The tactics
+  | H, .cons H' Hs => H ⋆ HoareTactics.starC H' Hs
+/-- A star list: `HoareTactics.starL [H₁, …, Hₙ]` is `H₁ ⋆ (… ⋆ Hₙ)` (and `HoareTactics.starL [] = emp`). The tactics
 work on these, since list positions are easy to compute with. -/
-def starL {V : Type} : List (HProp V) → HProp V
+def HoareTactics.starL {V : Type} : List (HProp V) → HProp V
   | .nil => emp
-  | .cons H Hs => starC H Hs
+  | .cons H Hs => HoareTactics.starC H Hs
 
 /-- Two-way entailment of heap predicates. -/
-def HEquiv {V : Type} (H H' : HProp V) : Prop := (H ⊢ H') ∧ (H' ⊢ H)
-/-- `HEquiv` is reflexive. -/
-def HEquiv.refl {V : Type} (0 H : HProp V) : HEquiv H H := (Entails.refl H, Entails.refl H)
-/-- `HEquiv` is symmetric. -/
-def HEquiv.symm {V : Type} {0 H H' : HProp V} (e : HEquiv H H') : HEquiv H' H := (e.2, e.1)
-/-- `HEquiv` is transitive. -/
-def HEquiv.trans {V : Type} {0 H₁ H₂ H₃ : HProp V} (a : HEquiv H₁ H₂) (b : HEquiv H₂ H₃) : HEquiv H₁ H₃ :=
+def HoareTactics.HEquiv {V : Type} (H H' : HProp V) : Prop := (H ⊢ H') ∧ (H' ⊢ H)
+/-- `HoareTactics.HEquiv` is reflexive. -/
+def HoareTactics.HEquiv.refl {V : Type} (0 H : HProp V) : HoareTactics.HEquiv H H := (Entails.refl H, Entails.refl H)
+/-- `HoareTactics.HEquiv` is symmetric. -/
+def HoareTactics.HEquiv.symm {V : Type} {0 H H' : HProp V} (e : HoareTactics.HEquiv H H') : HoareTactics.HEquiv H' H := (e.2, e.1)
+/-- `HoareTactics.HEquiv` is transitive. -/
+def HoareTactics.HEquiv.trans {V : Type} {0 H₁ H₂ H₃ : HProp V} (a : HoareTactics.HEquiv H₁ H₂) (b : HoareTactics.HEquiv H₂ H₃) : HoareTactics.HEquiv H₁ H₃ :=
   (Entails.trans a.1 b.1, Entails.trans b.2 a.2)
-/-- `HEquiv` is a congruence for `⋆`. -/
-def HEquiv.star {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (a : HEquiv H₁ H₁') (b : HEquiv H₂ H₂') :
-    HEquiv (H₁ ⋆ H₂) (H₁' ⋆ H₂') := (star.mono a.1 b.1, star.mono a.2 b.2)
-/-- `⋆` is associative, up to `HEquiv`. -/
-def HEquiv.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : HEquiv ((H₁ ⋆ H₂) ⋆ H₃) (H₁ ⋆ (H₂ ⋆ H₃)) :=
+/-- `HoareTactics.HEquiv` is a congruence for `⋆`. -/
+def HoareTactics.HEquiv.star {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (a : HoareTactics.HEquiv H₁ H₁') (b : HoareTactics.HEquiv H₂ H₂') :
+    HoareTactics.HEquiv (H₁ ⋆ H₂) (H₁' ⋆ H₂') := (star.mono a.1 b.1, star.mono a.2 b.2)
+/-- `⋆` is associative, up to `HoareTactics.HEquiv`. -/
+def HoareTactics.HEquiv.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : HoareTactics.HEquiv ((H₁ ⋆ H₂) ⋆ H₃) (H₁ ⋆ (H₂ ⋆ H₃)) :=
   (star.assoc_l H₁ H₂ H₃, star.assoc_r H₁ H₂ H₃)
 /-- `A ⋆ (B ⋆ C)` and `B ⋆ (A ⋆ C)` are equivalent. -/
-def HEquiv.swap {V : Type} (0 A B C : HProp V) : HEquiv (A ⋆ (B ⋆ C)) (B ⋆ (A ⋆ C)) :=
+def HoareTactics.HEquiv.swap {V : Type} (0 A B C : HProp V) : HoareTactics.HEquiv (A ⋆ (B ⋆ C)) (B ⋆ (A ⋆ C)) :=
   (star.swap A B C, star.swap B A C)
 /-- `emp ⋆ H` is equivalent to `H`. -/
-def HEquiv.emp_l {V : Type} (0 H : HProp V) : HEquiv (emp ⋆ H) H := (star.emp_l_entails H, star.emp_l_intro H)
+def HoareTactics.HEquiv.emp_l {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (emp ⋆ H) H := (star.emp_l_entails H, star.emp_l_intro H)
 /-- `H ⋆ emp` is equivalent to `H`. -/
-def HEquiv.emp_r {V : Type} (0 H : HProp V) : HEquiv (H ⋆ emp) H := (star.emp_r_entails H, star.emp_r_intro H)
+def HoareTactics.HEquiv.emp_r {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (H ⋆ emp) H := (star.emp_r_entails H, star.emp_r_intro H)
 
-/-- `starL (H :: Hs)` is `H ⋆ starL Hs` (up to a trailing `emp`). -/
-def starL.cons {V : Type} (0 H : HProp V) : (Hs : List (HProp V)) → HEquiv (starL (.cons H Hs)) (H ⋆ starL Hs)
-  | .nil => HEquiv.symm (HEquiv.emp_r H)
-  | .cons H' Hs => HEquiv.refl (H ⋆ starC H' Hs)
-/-- `starL (Ls ++ Rs)` is `starL Ls ⋆ starL Rs`. -/
-def starL.append {V : Type} : (Ls : List (HProp V)) → (Rs : List (HProp V)) →
-    HEquiv (starL (List.append Ls Rs)) (starL Ls ⋆ starL Rs)
-  | .nil, Rs => HEquiv.symm (HEquiv.emp_l (starL Rs))
-  | .cons H Ls, Rs => HEquiv.trans (starL.cons H (List.append Ls Rs))
-      (HEquiv.trans (HEquiv.star (HEquiv.refl H) (starL.append Ls Rs))
-      (HEquiv.trans (HEquiv.symm (HEquiv.assoc H (starL Ls) (starL Rs)))
-        (HEquiv.star (HEquiv.symm (starL.cons H Ls)) (HEquiv.refl (starL Rs)))))
+/-- `HoareTactics.starL (H :: Hs)` is `H ⋆ HoareTactics.starL Hs` (up to a trailing `emp`). -/
+def HoareTactics.starL.cons {V : Type} (0 H : HProp V) : (Hs : List (HProp V)) → HoareTactics.HEquiv (HoareTactics.starL (.cons H Hs)) (H ⋆ HoareTactics.starL Hs)
+  | .nil => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_r H)
+  | .cons H' Hs => HoareTactics.HEquiv.refl (H ⋆ HoareTactics.starC H' Hs)
+/-- `HoareTactics.starL (Ls ++ Rs)` is `HoareTactics.starL Ls ⋆ HoareTactics.starL Rs`. -/
+def HoareTactics.starL.append {V : Type} : (Ls : List (HProp V)) → (Rs : List (HProp V)) →
+    HoareTactics.HEquiv (HoareTactics.starL (List.append Ls Rs)) (HoareTactics.starL Ls ⋆ HoareTactics.starL Rs)
+  | .nil, Rs => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_l (HoareTactics.starL Rs))
+  | .cons H Ls, Rs => HoareTactics.HEquiv.trans (HoareTactics.starL.cons H (List.append Ls Rs))
+      (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.star (HoareTactics.HEquiv.refl H) (HoareTactics.starL.append Ls Rs))
+      (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.symm (HoareTactics.HEquiv.assoc H (HoareTactics.starL Ls) (HoareTactics.starL Rs)))
+        (HoareTactics.HEquiv.star (HoareTactics.HEquiv.symm (HoareTactics.starL.cons H Ls)) (HoareTactics.HEquiv.refl (HoareTactics.starL Rs)))))
 
 /-- The `n`th element of a star list (`emp` past the end). -/
-def starL.nth {V : Type} : Nat → List (HProp V) → HProp V
+def HoareTactics.starL.nth {V : Type} : Nat → List (HProp V) → HProp V
   | _, .nil => emp
   | .zero, .cons H _ => H
-  | .succ n, .cons _ Hs => starL.nth n Hs
+  | .succ n, .cons _ Hs => HoareTactics.starL.nth n Hs
 /-- The star list without its `n`th element. -/
-def starL.drop {V : Type} : Nat → List (HProp V) → List (HProp V)
+def HoareTactics.starL.drop {V : Type} : Nat → List (HProp V) → List (HProp V)
   | _, .nil => .nil
   | .zero, .cons _ Hs => Hs
-  | .succ n, .cons H Hs => .cons H (starL.drop n Hs)
+  | .succ n, .cons H Hs => .cons H (HoareTactics.starL.drop n Hs)
 
-/-- Any element can be brought to the front: `starL Hs` is `nth n Hs ⋆ starL (drop n Hs)`. -/
-def starL.pick {V : Type} : (n : Nat) → (Hs : List (HProp V)) →
-    HEquiv (starL Hs) (starL.nth n Hs ⋆ starL (starL.drop n Hs))
-  | _, .nil => HEquiv.symm (HEquiv.emp_l emp)
-  | .zero, .cons H Hs => starL.cons H Hs
-  | .succ n, .cons H Hs => HEquiv.trans (starL.cons H Hs)
-      (HEquiv.trans (HEquiv.star (HEquiv.refl H) (starL.pick n Hs))
-      (HEquiv.trans (HEquiv.swap H (starL.nth n Hs) (starL (starL.drop n Hs)))
-        (HEquiv.star (HEquiv.refl (starL.nth n Hs)) (HEquiv.symm (starL.cons H (starL.drop n Hs))))))
-/-- `starL.pick` as a list: `starL Hs` and `starL (nth n Hs :: drop n Hs)`. -/
-def starL.pickL {V : Type} (n : Nat) (Hs : List (HProp V)) :
-    HEquiv (starL Hs) (starL (.cons (starL.nth n Hs) (starL.drop n Hs))) :=
-  HEquiv.trans (starL.pick n Hs) (HEquiv.symm (starL.cons (starL.nth n Hs) (starL.drop n Hs)))
+/-- Any element can be brought to the front: `HoareTactics.starL Hs` is `nth n Hs ⋆ HoareTactics.starL (drop n Hs)`. -/
+def HoareTactics.starL.pick {V : Type} : (n : Nat) → (Hs : List (HProp V)) →
+    HoareTactics.HEquiv (HoareTactics.starL Hs) (HoareTactics.starL.nth n Hs ⋆ HoareTactics.starL (HoareTactics.starL.drop n Hs))
+  | _, .nil => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_l emp)
+  | .zero, .cons H Hs => HoareTactics.starL.cons H Hs
+  | .succ n, .cons H Hs => HoareTactics.HEquiv.trans (HoareTactics.starL.cons H Hs)
+      (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.star (HoareTactics.HEquiv.refl H) (HoareTactics.starL.pick n Hs))
+      (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.swap H (HoareTactics.starL.nth n Hs) (HoareTactics.starL (HoareTactics.starL.drop n Hs)))
+        (HoareTactics.HEquiv.star (HoareTactics.HEquiv.refl (HoareTactics.starL.nth n Hs)) (HoareTactics.HEquiv.symm (HoareTactics.starL.cons H (HoareTactics.starL.drop n Hs))))))
+/-- `HoareTactics.starL.pick` as a list: `HoareTactics.starL Hs` and `HoareTactics.starL (nth n Hs :: drop n Hs)`. -/
+def HoareTactics.starL.pickL {V : Type} (n : Nat) (Hs : List (HProp V)) :
+    HoareTactics.HEquiv (HoareTactics.starL Hs) (HoareTactics.starL (.cons (HoareTactics.starL.nth n Hs) (HoareTactics.starL.drop n Hs))) :=
+  HoareTactics.HEquiv.trans (HoareTactics.starL.pick n Hs) (HoareTactics.HEquiv.symm (HoareTactics.starL.cons (HoareTactics.starL.nth n Hs) (HoareTactics.starL.drop n Hs)))
 
 -- ## Flattening a tree of `⋆` and `emp`
 
 /-- A reflected tree of `⋆` and `emp` over atoms, so that flattening is one lemma
-(`HTree.flat_eq`). -/
-inductive HTree (V : Type) where
+(`HoareTactics.HTree.flat_eq`). -/
+inductive HoareTactics.HTree (V : Type) where
   | atom (H : HProp V)
   | emp
-  | star (a : HTree V) (b : HTree V)
+  | star (a : HoareTactics.HTree V) (b : HoareTactics.HTree V)
 /-- The heap predicate a tree stands for. -/
-def HTree.den {V : Type} : HTree V → HProp V
+def HoareTactics.HTree.den {V : Type} : HoareTactics.HTree V → HProp V
   | .atom H => H
   | .emp => emp
-  | .star a b => HTree.den a ⋆ HTree.den b
+  | .star a b => HoareTactics.HTree.den a ⋆ HoareTactics.HTree.den b
 /-- The atoms of a tree, in order, as a star list. -/
-def HTree.flat {V : Type} : HTree V → List (HProp V)
+def HoareTactics.HTree.flat {V : Type} : HoareTactics.HTree V → List (HProp V)
   | .atom H => .cons H .nil
   | .emp => .nil
-  | .star a b => List.append (HTree.flat a) (HTree.flat b)
+  | .star a b => List.append (HoareTactics.HTree.flat a) (HoareTactics.HTree.flat b)
 /-- A tree is equivalent to its flattening. -/
-def HTree.flat_eq {V : Type} : (t : HTree V) → HEquiv (HTree.den t) (starL (HTree.flat t))
-  | .atom H => HEquiv.refl H
-  | .emp => HEquiv.refl emp
-  | .star a b => HEquiv.trans (HEquiv.star (HTree.flat_eq a) (HTree.flat_eq b))
-      (HEquiv.symm (starL.append (HTree.flat a) (HTree.flat b)))
+def HoareTactics.HTree.flat_eq {V : Type} : (t : HoareTactics.HTree V) → HoareTactics.HEquiv (HoareTactics.HTree.den t) (HoareTactics.starL (HoareTactics.HTree.flat t))
+  | .atom H => HoareTactics.HEquiv.refl H
+  | .emp => HoareTactics.HEquiv.refl emp
+  | .star a b => HoareTactics.HEquiv.trans (HoareTactics.HEquiv.star (HoareTactics.HTree.flat_eq a) (HoareTactics.HTree.flat_eq b))
+      (HoareTactics.HEquiv.symm (HoareTactics.starL.append (HoareTactics.HTree.flat a) (HoareTactics.HTree.flat b)))
 
 -- ## The steps of `xsimpl`, on star lists
 --
--- Each turns a goal `starL Ls ⊢ starL Rs` into simpler ones.
+-- Each turns a goal `HoareTactics.starL Ls ⊢ HoareTactics.starL Rs` into simpler ones.
 
-/-- The steps of `xsimpl`, on star lists (each turns a goal `starL Ls ⊢ starL Rs` into a
+/-- The steps of `xsimpl`, on star lists (each turns a goal `HoareTactics.starL Ls ⊢ HoareTactics.starL Rs` into a
 simpler one): flatten both sides. -/
-def xs.flat {V : Type} (tl tr : HTree V) (k : starL (HTree.flat tl) ⊢ starL (HTree.flat tr)) :
-    HTree.den tl ⊢ HTree.den tr :=
-  Entails.trans (HTree.flat_eq tl).1 (Entails.trans k (HTree.flat_eq tr).2)
+def HoareTactics.xs.flat {V : Type} (tl tr : HoareTactics.HTree V) (k : HoareTactics.starL (HoareTactics.HTree.flat tl) ⊢ HoareTactics.starL (HoareTactics.HTree.flat tr)) :
+    HoareTactics.HTree.den tl ⊢ HoareTactics.HTree.den tr :=
+  Entails.trans (HoareTactics.HTree.flat_eq tl).1 (Entails.trans k (HoareTactics.HTree.flat_eq tr).2)
 /-- Bring the `i`th left atom to the front. -/
-def xs.pickL {V : Type} (i : Nat) (Ls : List (HProp V)) {0 R : HProp V}
-    (k : starL (.cons (starL.nth i Ls) (starL.drop i Ls)) ⊢ R) : starL Ls ⊢ R :=
-  Entails.trans (starL.pickL i Ls).1 k
+def HoareTactics.xs.pickL {V : Type} (i : Nat) (Ls : List (HProp V)) {0 R : HProp V}
+    (k : HoareTactics.starL (.cons (HoareTactics.starL.nth i Ls) (HoareTactics.starL.drop i Ls)) ⊢ R) : HoareTactics.starL Ls ⊢ R :=
+  Entails.trans (HoareTactics.starL.pickL i Ls).1 k
 /-- Bring the `j`th right atom to the front. -/
-def xs.pickR {V : Type} (j : Nat) (Rs : List (HProp V)) {0 L : HProp V}
-    (k : L ⊢ starL (.cons (starL.nth j Rs) (starL.drop j Rs))) : L ⊢ starL Rs :=
-  Entails.trans k (starL.pickL j Rs).2
+def HoareTactics.xs.pickR {V : Type} (j : Nat) (Rs : List (HProp V)) {0 L : HProp V}
+    (k : L ⊢ HoareTactics.starL (.cons (HoareTactics.starL.nth j Rs) (HoareTactics.starL.drop j Rs))) : L ⊢ HoareTactics.starL Rs :=
+  Entails.trans k (HoareTactics.starL.pickL j Rs).2
 /-- Cancel the two front atoms. -/
-def xs.cancel {V : Type} (0 H : HProp V) (Ls Rs : List (HProp V)) (k : starL Ls ⊢ starL Rs) :
-    starL (.cons H Ls) ⊢ starL (.cons H Rs) :=
-  Entails.trans (starL.cons H Ls).1 (Entails.trans (star.mono_r H k) (starL.cons H Rs).2)
+def HoareTactics.xs.cancel {V : Type} (0 H : HProp V) (Ls Rs : List (HProp V)) (k : HoareTactics.starL Ls ⊢ HoareTactics.starL Rs) :
+    HoareTactics.starL (.cons H Ls) ⊢ HoareTactics.starL (.cons H Rs) :=
+  Entails.trans (HoareTactics.starL.cons H Ls).1 (Entails.trans (star.mono_r H k) (HoareTactics.starL.cons H Rs).2)
 /-- An existential on the right: give a witness. -/
-def xs.exists_r {V A : Type} (0 J : A → HProp V) (a : A) (Rs : List (HProp V)) {0 L : HProp V}
-    (k : L ⊢ starL (.cons (J a) Rs)) : L ⊢ starL (.cons (hexists J) Rs) :=
-  Entails.trans k (Entails.trans (starL.cons (J a) Rs).1
-    (Entails.trans (star.mono_l (starL Rs) (hexists.intro J a (Entails.refl (J a))))
-      (starL.cons (hexists J) Rs).2))
+def HoareTactics.xs.exists_r {V A : Type} (0 J : A → HProp V) (a : A) (Rs : List (HProp V)) {0 L : HProp V}
+    (k : L ⊢ HoareTactics.starL (.cons (J a) Rs)) : L ⊢ HoareTactics.starL (.cons (hexists J) Rs) :=
+  Entails.trans k (Entails.trans (HoareTactics.starL.cons (J a) Rs).1
+    (Entails.trans (star.mono_l (HoareTactics.starL Rs) (hexists.intro J a (Entails.refl (J a))))
+      (HoareTactics.starL.cons (hexists J) Rs).2))
 /-- A pure fact on the right: a side condition. -/
-def xs.pure_r {V : Type} {0 P : Prop} (p : P) (Rs : List (HProp V)) {0 L : HProp V}
-    (k : L ⊢ starL Rs) : L ⊢ starL (.cons (hpure P) Rs) :=
-  Entails.trans (hpure.intro_r p k) (starL.cons (hpure P) Rs).2
+def HoareTactics.xs.pure_r {V : Type} {0 P : Prop} (p : P) (Rs : List (HProp V)) {0 L : HProp V}
+    (k : L ⊢ HoareTactics.starL Rs) : L ⊢ HoareTactics.starL (.cons (hpure P) Rs) :=
+  Entails.trans (hpure.intro_r p k) (HoareTactics.starL.cons (hpure P) Rs).2
 /-- `htop` on the right takes whatever is left. -/
-def xs.top_r {V : Type} (Ls : List (HProp V)) : starL Ls ⊢ @htop V := fun h _ => ()
+def HoareTactics.xs.top_r {V : Type} (Ls : List (HProp V)) : HoareTactics.starL Ls ⊢ @htop V := fun h _ => ()
 /-- A wand on the left, next to its premise: modus ponens. -/
-def xs.wand_l {V : Type} (H₁ : HProp V) (0 H₂ : HProp V) (Ls : List (HProp V)) {0 R : HProp V}
-    (k : starL (.cons H₂ Ls) ⊢ R) : starL (.cons (H₁ −∗ H₂) (.cons H₁ Ls)) ⊢ R :=
-  Entails.trans (starL.cons (H₁ −∗ H₂) (.cons H₁ Ls)).1
-    (Entails.trans (star.mono_r (H₁ −∗ H₂) (starL.cons H₁ Ls).1)
-    (Entails.trans (star.assoc_r (H₁ −∗ H₂) H₁ (starL Ls))
-    (Entails.trans (star.mono_l (starL Ls) (Entails.trans (star.comm_entails (H₁ −∗ H₂) H₁) (wand.cancel H₁ H₂)))
-    (Entails.trans (starL.cons H₂ Ls).2 k))))
+def HoareTactics.xs.wand_l {V : Type} (H₁ : HProp V) (0 H₂ : HProp V) (Ls : List (HProp V)) {0 R : HProp V}
+    (k : HoareTactics.starL (.cons H₂ Ls) ⊢ R) : HoareTactics.starL (.cons (H₁ −∗ H₂) (.cons H₁ Ls)) ⊢ R :=
+  Entails.trans (HoareTactics.starL.cons (H₁ −∗ H₂) (.cons H₁ Ls)).1
+    (Entails.trans (star.mono_r (H₁ −∗ H₂) (HoareTactics.starL.cons H₁ Ls).1)
+    (Entails.trans (star.assoc_r (H₁ −∗ H₂) H₁ (HoareTactics.starL Ls))
+    (Entails.trans (star.mono_l (HoareTactics.starL Ls) (Entails.trans (star.comm_entails (H₁ −∗ H₂) H₁) (wand.cancel H₁ H₂)))
+    (Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))))
 /-- A wand on the right: move its premise to the left. -/
-def xs.wand_r {V : Type} {0 L H₁ H₂ : HProp V} (k : L ⋆ H₁ ⊢ H₂) : L ⊢ H₁ −∗ H₂ := wand.intro k
+def HoareTactics.xs.wand_r {V : Type} {0 L H₁ H₂ : HProp V} (k : L ⋆ H₁ ⊢ H₂) : L ⊢ H₁ −∗ H₂ := wand.intro k
 /-- The left side's front atom is a pure fact: a hypothesis. (The tactics read the premise
 back after introducing it: star lists are reflected as lists, stage 6g.) -/
-def xs.pure_l {V : Type} (0 P : Prop) (Ls : List (HProp V)) {0 R : HProp V} (k : P → (starL Ls ⊢ R)) :
-    starL (.cons (hpure P) Ls) ⊢ R :=
-  Entails.trans (starL.cons (hpure P) Ls).1 (hpure.elim_l k)
+def HoareTactics.xs.pure_l {V : Type} (0 P : Prop) (Ls : List (HProp V)) {0 R : HProp V} (k : P → (HoareTactics.starL Ls ⊢ R)) :
+    HoareTactics.starL (.cons (hpure P) Ls) ⊢ R :=
+  Entails.trans (HoareTactics.starL.cons (hpure P) Ls).1 (hpure.elim_l k)
 /-- The left side's front atom is an existential: a variable. -/
-def xs.exists_l {V A : Type} (0 J : A → HProp V) (Ls : List (HProp V)) {0 R : HProp V}
-    (k : (x : A) → (starL (.cons (J x) Ls) ⊢ R)) : starL (.cons (hexists J) Ls) ⊢ R :=
-  Entails.trans (starL.cons (hexists J) Ls).1 (Entails.trans (star.exists_l_entails J (starL Ls))
-    (hexists.elim (fun x => Entails.trans (starL.cons (J x) Ls).2 (k x))))
+def HoareTactics.xs.exists_l {V A : Type} (0 J : A → HProp V) (Ls : List (HProp V)) {0 R : HProp V}
+    (k : (x : A) → (HoareTactics.starL (.cons (J x) Ls) ⊢ R)) : HoareTactics.starL (.cons (hexists J) Ls) ⊢ R :=
+  Entails.trans (HoareTactics.starL.cons (hexists J) Ls).1 (Entails.trans (star.exists_l_entails J (HoareTactics.starL Ls))
+    (hexists.elim (fun x => Entails.trans (HoareTactics.starL.cons (J x) Ls).2 (k x))))
 /-- A universal on the right: introduce the variable. -/
-def xs.forall_r {V A : Type} (0 J : A → HProp V) (0 F : HProp V) (k : (x : A) → (F ⊢ J x)) : F ⊢ hforall J := hforall.intro k
+def HoareTactics.xs.forall_r {V A : Type} (0 J : A → HProp V) (0 F : HProp V) (k : (x : A) → (F ⊢ J x)) : F ⊢ hforall J := hforall.intro k
 /-- Replace an atom on the left by one it entails. -/
-def xs.change_l {V : Type} (0 H₁ H₂ : HProp V) (e : H₁ ⊢ H₂) (Ls : List (HProp V)) {0 R : HProp V}
-    (k : starL (.cons H₂ Ls) ⊢ R) : starL (.cons H₁ Ls) ⊢ R :=
-  Entails.trans (starL.cons H₁ Ls).1 (Entails.trans (star.mono_l (starL Ls) e) (Entails.trans (starL.cons H₂ Ls).2 k))
+def HoareTactics.xs.change_l {V : Type} (0 H₁ H₂ : HProp V) (e : H₁ ⊢ H₂) (Ls : List (HProp V)) {0 R : HProp V}
+    (k : HoareTactics.starL (.cons H₂ Ls) ⊢ R) : HoareTactics.starL (.cons H₁ Ls) ⊢ R :=
+  Entails.trans (HoareTactics.starL.cons H₁ Ls).1 (Entails.trans (star.mono_l (HoareTactics.starL Ls) e) (Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))
 
 -- ## The steps of the `x`-tactics, in weakest-precondition form (SLF's `xapp` lemmas)
 --
@@ -195,30 +195,30 @@ def xs.change_l {V : Type} (0 H₁ H₂ : HProp V) (e : H₁ ⊢ H₂) (Ls : Lis
 
 /-- The steps of the `x`-tactics, in weakest-precondition form (SLF's `xapp` lemmas); the
 precondition is a star list with the cell the command touches in front. A read. -/
-def xw.get {V A : Type} (l : Nat) (v : V) (Ls : List (HProp V)) (k : V → Prog V A) (0 Q : A → HProp V)
-    (m : starL (.cons (l ↦ v) Ls) ⊢ wp (k v) Q) : starL (.cons (l ↦ v) Ls) ⊢ wp (Prog.get l k) Q :=
-  Entails.trans (starL.cons (l ↦ v) Ls).1
-    (wp.get_intro l v (starL Ls) (fun (v' : V) => wp (k v') Q) (Entails.trans (starL.cons (l ↦ v) Ls).2 m))
+def HoareTactics.xw.get {V A : Type} (l : Nat) (v : V) (Ls : List (HProp V)) (k : V → Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (k v) Q) : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (Prog.get l k) Q :=
+  Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).1
+    (wp.get_intro l v (HoareTactics.starL Ls) (fun (v' : V) => wp (k v') Q) (Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- A write, with the cell in front. -/
-def xw.set {V A : Type} (l : Nat) (w v : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
-    (m : starL (.cons (l ↦ v) Ls) ⊢ wp k Q) : starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.set l v k) Q :=
-  Entails.trans (starL.cons (l ↦ w) Ls).1
-    (wp.set_intro l w v (starL Ls) (wp k Q) (Entails.trans (starL.cons (l ↦ v) Ls).2 m))
+def HoareTactics.xw.set {V A : Type} (l : Nat) (w v : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.set l v k) Q :=
+  Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1
+    (wp.set_intro l w v (HoareTactics.starL Ls) (wp k Q) (Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- An allocation: the new cell joins the precondition. -/
-def xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Prog V A) (0 Q : A → HProp V)
+def HoareTactics.xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Prog V A) (0 Q : A → HProp V)
     (m : (l : Nat) → ((l ↦ v) ⋆ F ⊢ wp (k l) Q)) : F ⊢ wp (Prog.alloc v k) Q :=
   wp.alloc_intro v F (fun (l : Nat) => wp (k l) Q) m
 /-- A free, with the cell in front. -/
-def xw.free {V A : Type} (l : Nat) (w : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
-    (m : starL Ls ⊢ wp k Q) : starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.free l k) Q :=
-  Entails.trans (starL.cons (l ↦ w) Ls).1 (wp.free_intro l w (starL Ls) (wp k Q) m)
+def HoareTactics.xw.free {V A : Type} (l : Nat) (w : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
+    (m : HoareTactics.starL Ls ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.free l k) Q :=
+  Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1 (wp.free_intro l w (HoareTactics.starL Ls) (wp k Q) m)
 /-- Sequencing: the first program's postcondition is the rest's precondition. -/
-def xw.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) (0 Q : B → HProp V) (0 L : HProp V)
+def HoareTactics.xw.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) (0 Q : B → HProp V) (0 L : HProp V)
     (m : L ⊢ wp c (fun (a : A) => wp (f a) Q)) : L ⊢ wp (Prog.bind c f) Q :=
   Entails.trans m (wp.bind_r c f Q)
 /-- A call to a specified program, with the frame and the rest left to `xsimpl`: SLF's
 `xapp_lemma`, `H ⊢ P ⋆ (Q' −−∗ Q)`. -/
-def xw.app {V A : Type} (c : Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t : Triple P c Q')
+def HoareTactics.xw.app {V A : Type} (c : Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t : Triple P c Q')
     (0 L : HProp V) (0 Q : A → HProp V)
     (m : L ⊢ P ⋆ hforall (fun (r : A) => Q' r −∗ Q r)) : L ⊢ wp c Q :=
   Entails.trans m (Entails.trans (star.mono_l (hforall (fun (r : A) => Q' r −∗ Q r)) t)
@@ -228,23 +228,23 @@ def xw.app {V A : Type} (c : Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t
           (wand.cancel (Q' r) (Q r))))))
 
 /-- The parts of a command, read off the program as it is written: when what a program
-computes to can't be put in a proof term (see `XT.hasOpaque`), the x-tactics name its
+computes to can't be put in a proof term (see `HoareTactics.XT.hasOpaque`), the x-tactics name its
 parts through these, and conversion computes them. -/
-def Prog.loc {V A : Type} : Prog V A → Nat
+def HoareTactics.Prog.loc {V A : Type} : Prog V A → Nat
   | .get l _ => l
   | .set l _ _ => l
   | .free l _ => l
   | _ => 0
 /-- A `get`'s continuation, applied to the value (or the program itself). -/
-def Prog.getK {V A : Type} : Prog V A → V → Prog V A
+def HoareTactics.Prog.getK {V A : Type} : Prog V A → V → Prog V A
   | .get _ k, v => k v
   | c, _ => c
 /-- The value a `set` writes (or `d`). -/
-def Prog.setV {V A : Type} (d : V) : Prog V A → V
+def HoareTactics.Prog.setV {V A : Type} (d : V) : Prog V A → V
   | .set _ v _ => v
   | _ => d
 /-- The program after a `set` or a `free` (the rest, or the program itself). -/
-def Prog.next {V A : Type} : Prog V A → Prog V A
+def HoareTactics.Prog.next {V A : Type} : Prog V A → Prog V A
   | .set _ _ k => k
   | .free _ k => k
   | c => c
@@ -254,85 +254,85 @@ def Prog.next {V A : Type} : Prog V A → Prog V A
 -- The tactics read a goal as an `Expr` (lib/Prelude.wiz), take it apart by the names of
 -- the heap-predicate constants (`Expr.view`; star lists and programs are constructor
 -- applications, reflected by name, stage 6g), and build proof terms from the lemmas
--- above with every argument explicit (`XT.apply`). After each step they read the new
+-- above with every argument explicit (`HoareTactics.XT.apply`). After each step they read the new
 -- goal again, so solved metavariables and β-redexes are taken care of by the elaborator.
--- A tactic that fails says why and shows the goal it was looking at (`XT.failAt`).
+-- A tactic that fails says why and shows the goal it was looking at (`HoareTactics.XT.failAt`).
 
 local infixr:67 " ∷ " => List.cons
 
 /-- The constant `n`, as an `Expr`. -/
-def XT.c (n : String) : Expr := .const n
+def HoareTactics.XT.c (n : String) : Expr := .const n
 /-- The constant `n` applied to `args`. -/
-def XT.mk (n : String) (args : List Expr) : Expr := Expr.mkApp (.const n) args
+def HoareTactics.XT.mk (n : String) (args : List Expr) : Expr := Expr.mkApp (.const n) args
 /-- `e` is the constant `n` applied to exactly `k` arguments: the arguments. -/
-def XT.appN (n : String) (k : Nat) (e : Expr) : Option (List Expr) := match Expr.appOf n e with
+def HoareTactics.XT.appN (n : String) (k : Nat) (e : Expr) : Option (List Expr) := match Expr.appOf n e with
   | .some xs => (match Nat.beq (List.length xs) k with
     | .true => .some xs
     | .false => .none)
   | .none => .none
 
 /-- The `i`th element of a list, or `d`. -/
-def XT.nth {A : Type} (d : A) : Nat → List A → A
+def HoareTactics.XT.nth {A : Type} (d : A) : Nat → List A → A
   | _, .nil => d
   | .zero, .cons x _ => x
-  | .succ n, .cons _ xs => XT.nth d n xs
+  | .succ n, .cons _ xs => HoareTactics.XT.nth d n xs
 /-- The `i`th expression of a list. -/
-def XT.nthE (i : Nat) (es : List Expr) : Expr := XT.nth (Expr.lit 0) i es
+def HoareTactics.XT.nthE (i : Nat) (es : List Expr) : Expr := HoareTactics.XT.nth (Expr.lit 0) i es
 /-- The list without its `n`th element. -/
-def XT.drop {A : Type} : Nat → List A → List A
+def HoareTactics.XT.drop {A : Type} : Nat → List A → List A
   | _, .nil => .nil
   | .zero, .cons _ xs => xs
-  | .succ n, .cons x xs => .cons x (XT.drop n xs)
+  | .succ n, .cons x xs => .cons x (HoareTactics.XT.drop n xs)
 /-- The first index (from `i`) whose element passes the test. -/
-def XT.findIx {A : Type} (p : A → Bool) : Nat → List A → Option Nat
+def HoareTactics.XT.findIx {A : Type} (p : A → Bool) : Nat → List A → Option Nat
   | _, .nil => .none
   | i, .cons x xs => match p x with
     | .true => .some i
-    | .false => XT.findIx p (Nat.succ i) xs
+    | .false => HoareTactics.XT.findIx p (Nat.succ i) xs
 /-- `if b then x else y`, as a function. -/
-def XT.sel {A : Type} (b : Bool) (x y : A) : A := match b with
+def HoareTactics.XT.sel {A : Type} (b : Bool) (x y : A) : A := match b with
   | .true => x
   | .false => y
 
 /-- A `List.cons`/`List.nil` literal of elements of type `T`. -/
-def XT.lst (T : Expr) : List Expr → Expr
-  | .nil => XT.mk "List.nil" (T ∷ .nil)
-  | .cons e es => XT.mk "List.cons" (T ∷ e ∷ XT.lst T es ∷ .nil)
+def HoareTactics.XT.lst (T : Expr) : List Expr → Expr
+  | .nil => HoareTactics.XT.mk "List.nil" (T ∷ .nil)
+  | .cons e es => HoareTactics.XT.mk "List.cons" (T ∷ e ∷ HoareTactics.XT.lst T es ∷ .nil)
 /-- Read a list literal back (with fuel). -/
-def XT.unlstF : Nat → Expr → Option (List Expr)
+def HoareTactics.XT.unlstF : Nat → Expr → Option (List Expr)
   | .zero, _ => .none
-  | .succ f, e => match XT.appN "List.cons" 3 e with
-    | .some (.cons _ (.cons x (.cons rest .nil))) => (match XT.unlstF f rest with
+  | .succ f, e => match HoareTactics.XT.appN "List.cons" 3 e with
+    | .some (.cons _ (.cons x (.cons rest .nil))) => (match HoareTactics.XT.unlstF f rest with
       | .some l => .some (x ∷ l)
       | .none => .none)
-    | _ => (match XT.appN "List.nil" 1 e with
+    | _ => (match HoareTactics.XT.appN "List.nil" 1 e with
       | .some _ => .some .nil
       | .none => .none)
 /-- Read a list literal back. -/
-def XT.unlst (e : Expr) : Option (List Expr) := XT.unlstF 10000 e
+def HoareTactics.XT.unlst (e : Expr) : Option (List Expr) := HoareTactics.XT.unlstF 10000 e
 
 /-- Building heap predicates: `HProp V`. -/
-def XT.hpropT (V : Expr) : Expr := .app (XT.c "HProp") V
+def HoareTactics.XT.hpropT (V : Expr) : Expr := .app (HoareTactics.XT.c "HProp") V
 /-- `L ⊢ R`. -/
-def XT.ent (V L R : Expr) : Expr := XT.mk "Entails" (V ∷ L ∷ R ∷ .nil)
+def HoareTactics.XT.ent (V L R : Expr) : Expr := HoareTactics.XT.mk "Entails" (V ∷ L ∷ R ∷ .nil)
 /-- `a ⋆ b`. -/
-def XT.star (V a b : Expr) : Expr := XT.mk "star" (V ∷ a ∷ b ∷ .nil)
+def HoareTactics.XT.star (V a b : Expr) : Expr := HoareTactics.XT.mk "star" (V ∷ a ∷ b ∷ .nil)
 /-- `emp`. -/
-def XT.emp (V : Expr) : Expr := .app (XT.c "emp") V
+def HoareTactics.XT.emp (V : Expr) : Expr := .app (HoareTactics.XT.c "emp") V
 /-- `l ↦ v`. -/
-def XT.pts (V l v : Expr) : Expr := XT.mk "pts" (V ∷ l ∷ v ∷ .nil)
+def HoareTactics.XT.pts (V l v : Expr) : Expr := HoareTactics.XT.mk "pts" (V ∷ l ∷ v ∷ .nil)
 /-- `wp c Q` (`Triple P c Q` is `P ⊢ wp c Q`). -/
-def XT.wpOf (V A c Q : Expr) : Expr := XT.mk "wp" (V ∷ A ∷ c ∷ Q ∷ .nil)
-/-- `H₁ ⋆ (… ⋆ Hₙ)`, as a person would write it: convertible to `starL [H₁, …, Hₙ]`. -/
-def XT.sl (V : Expr) : List Expr → Expr
-  | .nil => XT.emp V
+def HoareTactics.XT.wpOf (V A c Q : Expr) : Expr := HoareTactics.XT.mk "wp" (V ∷ A ∷ c ∷ Q ∷ .nil)
+/-- `H₁ ⋆ (… ⋆ Hₙ)`, as a person would write it: convertible to `HoareTactics.starL [H₁, …, Hₙ]`. -/
+def HoareTactics.XT.sl (V : Expr) : List Expr → Expr
+  | .nil => HoareTactics.XT.emp V
   | .cons e .nil => e
-  | .cons e es => XT.star V e (XT.sl V es)
+  | .cons e es => HoareTactics.XT.star V e (HoareTactics.XT.sl V es)
 /-- A list literal of heap predicates. -/
-def XT.lstV (V : Expr) (l : List Expr) : Expr := XT.lst (XT.hpropT V) l
+def HoareTactics.XT.lstV (V : Expr) (l : List Expr) : Expr := HoareTactics.XT.lst (HoareTactics.XT.hpropT V) l
 
 /-- The shapes of heap predicates, as the tactics see them. -/
-inductive XT.HV where
+inductive HoareTactics.XT.HV where
   | star (a b : Expr)
   | emp
   | list (l : List Expr)
@@ -345,133 +345,133 @@ inductive XT.HV where
   | wp (A c Q : Expr)
   | other
 /-- A star list read back, with `pre` in front, or `other`. -/
-def XT.listOr (o : Option (List Expr)) (pre : List Expr) : XT.HV := match o with
+def HoareTactics.XT.listOr (o : Option (List Expr)) (pre : List Expr) : HoareTactics.XT.HV := match o with
   | .some l => .list (List.append pre l)
   | .none => .other
 /-- The shape of a heap predicate by its head constant and its arguments (the first is
 always `V`). -/
-def XT.viewC (n : String) : List Expr → XT.HV
-  | .cons _ .nil => XT.sel (Expr.nameEq n "emp") .emp (XT.sel (Expr.nameEq n "htop") .top .other)
+def HoareTactics.XT.viewC (n : String) : List Expr → HoareTactics.XT.HV
+  | .cons _ .nil => HoareTactics.XT.sel (Expr.nameEq n "emp") .emp (HoareTactics.XT.sel (Expr.nameEq n "htop") .top .other)
   | .cons _ (.cons x .nil) =>
-    XT.sel (Expr.nameEq n "hpure") (.pure x) (XT.sel (Expr.nameEq n "starL") (XT.listOr (XT.unlst x) .nil) .other)
+    HoareTactics.XT.sel (Expr.nameEq n "hpure") (.pure x) (HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starL") (HoareTactics.XT.listOr (HoareTactics.XT.unlst x) .nil) .other)
   | .cons _ (.cons a (.cons b .nil)) =>
-    XT.sel (Expr.nameEq n "star") (.star a b) (
-    XT.sel (Expr.nameEq n "hexists") (.ex a b) (
-    XT.sel (Expr.nameEq n "hforall") (.all a b) (
-    XT.sel (Expr.nameEq n "wand") (.wand a b) (
-    XT.sel (Expr.nameEq n "pts") (.pts a b) (
-    XT.sel (Expr.nameEq n "starC") (XT.listOr (XT.unlst b) (a ∷ .nil)) .other)))))
-  | .cons _ (.cons A (.cons c (.cons Q .nil))) => XT.sel (Expr.nameEq n "wp") (.wp A c Q) .other
+    HoareTactics.XT.sel (Expr.nameEq n "star") (.star a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "hexists") (.ex a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "hforall") (.all a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "wand") (.wand a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "pts") (.pts a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starC") (HoareTactics.XT.listOr (HoareTactics.XT.unlst b) (a ∷ .nil)) .other)))))
+  | .cons _ (.cons A (.cons c (.cons Q .nil))) => HoareTactics.XT.sel (Expr.nameEq n "wp") (.wp A c Q) .other
   | _ => .other
 /-- The shape of a heap predicate. -/
-def XT.view (e : Expr) : XT.HV := match Expr.view e with
-  | .const n args => XT.viewC n args
+def HoareTactics.XT.view (e : Expr) : HoareTactics.XT.HV := match Expr.view e with
+  | .const n args => HoareTactics.XT.viewC n args
   | _ => .other
 /-- `⋆`, `emp` or a star list: not an atom. -/
-def XT.isStructural (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.isStructural (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .star _ _ => .true
   | .emp => .true
   | .list _ => .true
   | _ => .false
 
 /-- The atoms of a side (a worklist, with fuel). -/
-def XT.atomsW : Nat → List Expr → List Expr
+def HoareTactics.XT.atomsW : Nat → List Expr → List Expr
   | .zero, es => es
   | .succ f, .nil => .nil
-  | .succ f, .cons e rest => match XT.view e with
-    | .star a b => XT.atomsW f (.cons a (.cons b rest))
-    | .emp => XT.atomsW f rest
-    | .list l => XT.atomsW f (List.append l rest)
-    | _ => .cons e (XT.atomsW f rest)
+  | .succ f, .cons e rest => match HoareTactics.XT.view e with
+    | .star a b => HoareTactics.XT.atomsW f (.cons a (.cons b rest))
+    | .emp => HoareTactics.XT.atomsW f rest
+    | .list l => HoareTactics.XT.atomsW f (List.append l rest)
+    | _ => .cons e (HoareTactics.XT.atomsW f rest)
 /-- The atoms of a side, flattened. -/
-def XT.atoms (e : Expr) : List Expr := XT.atomsW 100000 (.cons e .nil)
-/-- The side as a reflected tree (`HTree.den` of it is convertible to `e`). -/
-def XT.tree (V : Expr) : Nat → Expr → Expr
-  | .zero, e => XT.mk "HTree.atom" (V ∷ e ∷ .nil)
-  | .succ f, e => match XT.view e with
-    | .star a b => XT.mk "HTree.star" (V ∷ XT.tree V f a ∷ XT.tree V f b ∷ .nil)
-    | .emp => .app (XT.c "HTree.emp") V
-    | .list l => XT.tree V f (XT.sl V l)
-    | _ => XT.mk "HTree.atom" (V ∷ e ∷ .nil)
+def HoareTactics.XT.atoms (e : Expr) : List Expr := HoareTactics.XT.atomsW 100000 (.cons e .nil)
+/-- The side as a reflected tree (`HoareTactics.HTree.den` of it is convertible to `e`). -/
+def HoareTactics.XT.tree (V : Expr) : Nat → Expr → Expr
+  | .zero, e => HoareTactics.XT.mk "HoareTactics.HTree.atom" (V ∷ e ∷ .nil)
+  | .succ f, e => match HoareTactics.XT.view e with
+    | .star a b => HoareTactics.XT.mk "HoareTactics.HTree.star" (V ∷ HoareTactics.XT.tree V f a ∷ HoareTactics.XT.tree V f b ∷ .nil)
+    | .emp => .app (HoareTactics.XT.c "HoareTactics.HTree.emp") V
+    | .list l => HoareTactics.XT.tree V f (HoareTactics.XT.sl V l)
+    | _ => HoareTactics.XT.mk "HoareTactics.HTree.atom" (V ∷ e ∷ .nil)
 /-- A side already flat: `H₁ ⋆ (… ⋆ Hₙ)` with every `Hᵢ` an atom (with fuel). -/
-def XT.chainF : Nat → Expr → Option (List Expr)
+def HoareTactics.XT.chainF : Nat → Expr → Option (List Expr)
   | .zero, _ => .none
-  | .succ f, e => match XT.view e with
-    | .star a b => (match XT.isStructural a with
+  | .succ f, e => match HoareTactics.XT.view e with
+    | .star a b => (match HoareTactics.XT.isStructural a with
       | .true => .none
-      | .false => (match XT.chainF f b with
+      | .false => (match HoareTactics.XT.chainF f b with
         | .some l => .some (a ∷ l)
         | .none => .none))
     | .emp => .none
     | .list _ => .none
     | _ => .some (e ∷ .nil)
 /-- Every element is an atom. -/
-def XT.allAtoms : List Expr → Bool
+def HoareTactics.XT.allAtoms : List Expr → Bool
   | .nil => .true
-  | .cons e es => Bool.and (Bool.not (XT.isStructural e)) (XT.allAtoms es)
-/-- A side already flat (a `⋆` chain or `starL` of atoms): its atoms. -/
-def XT.flatOf (e : Expr) : Option (List Expr) := match XT.view e with
+  | .cons e es => Bool.and (Bool.not (HoareTactics.XT.isStructural e)) (HoareTactics.XT.allAtoms es)
+/-- A side already flat (a `⋆` chain or `HoareTactics.starL` of atoms): its atoms. -/
+def HoareTactics.XT.flatOf (e : Expr) : Option (List Expr) := match HoareTactics.XT.view e with
   | .emp => .some .nil
-  | .list l => XT.sel (XT.allAtoms l) (.some l) .none
-  | _ => XT.chainF 100000 e
+  | .list l => HoareTactics.XT.sel (HoareTactics.XT.allAtoms l) (.some l) .none
+  | _ => HoareTactics.XT.chainF 100000 e
 
 -- ## Tactics: building proofs
 
 /-- Tactics, building proofs: fail, saying why and showing the goal. -/
-def XT.failAt {A : Type} (g : Nat) (msg : String) : TacticM A := do
+def HoareTactics.XT.failAt {A : Type} (g : Nat) (msg : String) : TacticM A := do
   s ← TacticM.ppGoal g;
   TacticM.fail (String.append msg (String.append "\n" s))
 /-- Fail, saying why and showing the goal and a term. -/
-def XT.failWith {A : Type} (g : Nat) (msg : String) (e : Expr) : TacticM A := do
+def HoareTactics.XT.failWith {A : Type} (g : Nat) (msg : String) (e : Expr) : TacticM A := do
   s ← TacticM.ppExpr g e;
-  XT.failAt g (String.append msg (String.append " " s))
+  HoareTactics.XT.failAt g (String.append msg (String.append " " s))
 
 /-- An argument of a lemma: a term, a new goal of the binder's type, or a new goal of a
 given (convertible) type. -/
-inductive XT.Arg where
+inductive HoareTactics.XT.Arg where
   | val (e : Expr)
   | goal
   | goalAt (ty : Expr)
-/-- The worker of `XT.apply`: apply a lemma to its arguments one by one. -/
-def XT.applyC : Nat → Expr → Expr → List XT.Arg → TacticM (List Nat)
+/-- The worker of `HoareTactics.XT.apply`: apply a lemma to its arguments one by one. -/
+def HoareTactics.XT.applyC : Nat → Expr → Expr → List HoareTactics.XT.Arg → TacticM (List Nat)
   | g, f, _, .nil => do TacticM.assign g f; TacticM.pure .nil
   | g, f, ty, .cons a rest => match ty with
     | .pi _ _ _ dom body => (match a with
       | .val e => do
         b ← TacticM.instantiate g body e;
-        XT.applyC g (.app f e) b rest
+        HoareTactics.XT.applyC g (.app f e) b rest
       | .goal => do
         ng ← TacticM.newGoal g dom;
         e ← TacticM.goalExpr ng;
         b ← TacticM.instantiate g body e;
-        gs ← XT.applyC g (.app f e) b rest;
+        gs ← HoareTactics.XT.applyC g (.app f e) b rest;
         TacticM.pure (.cons ng gs)
       | .goalAt t => do
         ng ← TacticM.newGoal g t;
         e ← TacticM.goalExpr ng;
         b ← TacticM.instantiate g body e;
-        gs ← XT.applyC g (.app f e) b rest;
+        gs ← HoareTactics.XT.applyC g (.app f e) b rest;
         TacticM.pure (.cons ng gs))
     | _ => TacticM.fail "x-tactics: a lemma got too many arguments"
 /-- Close goal `g` with the lemma `n` applied to `args`; the new goals, in order. -/
-def XT.apply (g : Nat) (n : String) (args : List XT.Arg) : TacticM (List Nat) := do
-  ty ← TacticM.inferType g (XT.c n);
-  XT.applyC g (XT.c n) ty args
-/-- `XT.apply`, for a lemma that leaves exactly one goal. -/
-def XT.apply1 (g : Nat) (n : String) (args : List XT.Arg) : TacticM Nat := do
-  gs ← XT.apply g n args;
+def HoareTactics.XT.apply (g : Nat) (n : String) (args : List HoareTactics.XT.Arg) : TacticM (List Nat) := do
+  ty ← TacticM.inferType g (HoareTactics.XT.c n);
+  HoareTactics.XT.applyC g (HoareTactics.XT.c n) ty args
+/-- `HoareTactics.XT.apply`, for a lemma that leaves exactly one goal. -/
+def HoareTactics.XT.apply1 (g : Nat) (n : String) (args : List HoareTactics.XT.Arg) : TacticM Nat := do
+  gs ← HoareTactics.XT.apply g n args;
   match gs with
   | .cons ng _ => TacticM.pure ng
   | .nil => TacticM.fail "x-tactics: expected a goal"
 /-- Restate goal `g` as the convertible `L ⊢ R`. -/
-def XT.restate (g : Nat) (V L R : Expr) : TacticM Nat := TacticM.change g (XT.ent V L R)
+def HoareTactics.XT.restate (g : Nat) (V L R : Expr) : TacticM Nat := TacticM.change g (HoareTactics.XT.ent V L R)
 /-- `f a`, β-reduced when `f` is a λ. -/
-def XT.beta (g : Nat) (f a : Expr) : TacticM Expr := match f with
+def HoareTactics.XT.beta (g : Nat) (f a : Expr) : TacticM Expr := match f with
   | .lam _ b => TacticM.instantiate g b a
   | _ => TacticM.pure (.app f a)
 /-- `e` with the definition at its head unfolded once, if that changes it (a constructor or
 an axiom at the head changes nothing). -/
-def XT.unfoldHead (g : Nat) (e : Expr) : TacticM (Option Expr) := match Expr.headName e with
+def HoareTactics.XT.unfoldHead (g : Nat) (e : Expr) : TacticM (Option Expr) := match Expr.headName e with
   | .some n => do
     e' ← TacticM.unfold g n e;
     match Expr.beq e e' with
@@ -480,13 +480,13 @@ def XT.unfoldHead (g : Nat) (e : Expr) : TacticM (Option Expr) := match Expr.hea
   | .none => TacticM.pure .none
 
 /-- Introducing variables: under the next name given (`as x, y`), else under the binder's
-name (`n` for the `∃ n` of `MList`), with a numeric suffix if it is taken. `XT.binder`
+name (`n` for the `∃ n` of `MList`), with a numeric suffix if it is taken. `HoareTactics.XT.binder`
 is the binder's name of a λ, or `d`. -/
-def XT.binder (d : String) : Expr → String
+def HoareTactics.XT.binder (d : String) : Expr → String
   | .lam x _ => x
   | _ => d
 /-- Introduce a variable: the name introduced, the new goal and the names left. -/
-def XT.introAs (g : Nat) (hint : String) : List String → TacticM (String × (Nat × List String))
+def HoareTactics.XT.introAs (g : Nat) (hint : String) : List String → TacticM (String × (Nat × List String))
   | .cons x xs => do
     g' ← TacticM.intro g x;
     TacticM.pure (x, (g', xs))
@@ -495,9 +495,9 @@ def XT.introAs (g : Nat) (hint : String) : List String → TacticM (String × (N
     TacticM.pure (r.1, (r.2, .nil))
 
 /-- Reflexivity, through unification. -/
-def XT.refl {A : Type} (a : A) : a = a := refl a
+def HoareTactics.XT.refl {A : Type} (a : A) : a = a := refl a
 /-- Run a tactic on goal `g` alone, catching its failure; did it close the goal? -/
-def XT.tryOn (g : Nat) (t : Syntax) : TacticM Bool := do
+def HoareTactics.XT.tryOn (g : Nat) (t : Syntax) : TacticM Bool := do
   gs ← TacticM.getGoals;
   TacticM.setGoals (.cons g .nil);
   TacticM.tryCatch (TacticM.evalTactic t) (fun _ => TacticM.pure ());
@@ -509,22 +509,22 @@ def XT.tryOn (g : Nat) (t : Syntax) : TacticM Bool := do
 /-- Try to close a side condition: reflexivity, an assumption, or a disequation of
 constructors (`Not (succ n = 0)` is `succ n = 0 → False`, and `succ n = 0` computes to
 `False`). -/
-def XT.trySide (g : Nat) : TacticM Unit := do
-  ok ← XT.tryOn g `(tactic| first | exact XT.refl _ | (first | assumption | (first | exact (fun e => e) | exact ())));
+def HoareTactics.XT.trySide (g : Nat) : TacticM Unit := do
+  ok ← HoareTactics.XT.tryOn g `(tactic| first | exact HoareTactics.XT.refl _ | (first | assumption | (first | exact (fun e => e) | exact ())));
   TacticM.pure ()
 /-- A contradictory hypothesis `h` closes the goal: an equation of different constructors
 (`succ n = 0` computes to `False`), or `Not (a = a)` (`0 = 0` computes to `True`). -/
-def XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
+def HoareTactics.XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
   let x := Syntax.mkVar h;
-  XT.tryOn g `(tactic| first | exact absurd ($x).1 | (first | exact absurd ($x ()) | exact absurd ($x (XT.refl _))))
+  HoareTactics.XT.tryOn g `(tactic| first | exact absurd ($x).1 | (first | exact absurd ($x ()) | exact absurd ($x (HoareTactics.XT.refl _))))
 
 -- ## `xpull` and `xsimpl`
 --
--- One loop (`XT.simp`) runs steps on a goal `L ⊢ R` until none applies. A step reads
+-- One loop (`HoareTactics.XT.simp`) runs steps on a goal `L ⊢ R` until none applies. A step reads
 -- the goal, and either replaces it by one new goal (with side goals: witnesses of
 -- existentials, pure side conditions) or stops. In order:
 --
--- 1. flatten both sides into star lists (`xs.flat`);
+-- 1. flatten both sides into star lists (`HoareTactics.xs.flat`);
 -- 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
 --    closes the goal), an existential a variable (named after its binder; names can be
 --    given: `xpull as n, h`); `xpull` stops here;
@@ -540,118 +540,118 @@ def XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
 --    applied to a constructor, `MList (x :: L) p`) is unfolded once (`TacticM.unfold`,
 --    which folds the recursive occurrences back), right atoms first.
 
-/-- A step of `XT.simp`: the next goal (with side goals) and the names left, or the goals to
+/-- A step of `HoareTactics.XT.simp`: the next goal (with side goals) and the names left, or the goals to
 stop with. -/
-inductive XT.Res where
+inductive HoareTactics.XT.Res where
   | next (g : Nat) (side : List Nat) (ns : List String)
   | stop (gs : List Nat) (ns : List String)
 
-/-- Bring the `i`th left atom to the front (`xs.pickL`). -/
-def XT.frontL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) : Nat → TacticM Nat
+/-- Bring the `i`th left atom to the front (`HoareTactics.xs.pickL`). -/
+def HoareTactics.XT.frontL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) : Nat → TacticM Nat
   | .zero => TacticM.pure g
-  | .succ j => XT.apply1 g "xs.pickL" (.val V ∷ .val (.lit (.succ j)) ∷ .val (XT.lstV V Ls) ∷ .val R ∷
-      .goalAt (XT.ent V (XT.sl V (XT.nthE (.succ j) Ls ∷ XT.drop (.succ j) Ls)) R) ∷ .nil)
-/-- Bring the `j`th right atom to the front (`xs.pickR`). -/
-def XT.frontR (g : Nat) (V : Expr) (Rs : List Expr) (L : Expr) : Nat → TacticM Nat
+  | .succ j => HoareTactics.XT.apply1 g "HoareTactics.xs.pickL" (.val V ∷ .val (.lit (.succ j)) ∷ .val (HoareTactics.XT.lstV V Ls) ∷ .val R ∷
+      .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (HoareTactics.XT.nthE (.succ j) Ls ∷ HoareTactics.XT.drop (.succ j) Ls)) R) ∷ .nil)
+/-- Bring the `j`th right atom to the front (`HoareTactics.xs.pickR`). -/
+def HoareTactics.XT.frontR (g : Nat) (V : Expr) (Rs : List Expr) (L : Expr) : Nat → TacticM Nat
   | .zero => TacticM.pure g
-  | .succ j => XT.apply1 g "xs.pickR" (.val V ∷ .val (.lit (.succ j)) ∷ .val (XT.lstV V Rs) ∷ .val L ∷
-      .goalAt (XT.ent V L (XT.sl V (XT.nthE (.succ j) Rs ∷ XT.drop (.succ j) Rs))) ∷ .nil)
+  | .succ j => HoareTactics.XT.apply1 g "HoareTactics.xs.pickR" (.val V ∷ .val (.lit (.succ j)) ∷ .val (HoareTactics.XT.lstV V Rs) ∷ .val L ∷
+      .goalAt (HoareTactics.XT.ent V L (HoareTactics.XT.sl V (HoareTactics.XT.nthE (.succ j) Rs ∷ HoareTactics.XT.drop (.succ j) Rs))) ∷ .nil)
 
 /-- A pure fact or an existential: something `xpull` takes out. -/
-def XT.isPull (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.isPull (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .pure _ => .true
   | .ex _ _ => .true
   | _ => .false
 /-- An existential. -/
-def XT.isEx (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.isEx (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .ex _ _ => .true
   | _ => .false
 /-- A pure fact. -/
-def XT.isPure (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.isPure (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .pure _ => .true
   | _ => .false
 /-- A `wp c Q`. -/
-def XT.isWp (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.isWp (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .wp _ _ _ => .true
   | _ => .false
 
 /-- Two expressions are syntactically equal or convertible. -/
-def XT.eqOrConv (g : Nat) (a b : Expr) : TacticM Bool := match Expr.beq a b with
+def HoareTactics.XT.eqOrConv (g : Nat) (a b : Expr) : TacticM Bool := match Expr.beq a b with
   | .true => TacticM.pure .true
   | .false => TacticM.isDefEq g a b
 /-- Pairwise conversion of argument lists (stopping at the first difference, so a mismatch
 never unfolds the head). -/
-def XT.argsEq (g : Nat) : List Expr → List Expr → TacticM Bool
+def HoareTactics.XT.argsEq (g : Nat) : List Expr → List Expr → TacticM Bool
   | .nil, .nil => TacticM.pure .true
   | .cons a rs, .cons b bs => do
-    ok ← XT.eqOrConv g a b;
+    ok ← HoareTactics.XT.eqOrConv g a b;
     match ok with
-    | .true => XT.argsEq g rs bs
+    | .true => HoareTactics.XT.argsEq g rs bs
     | .false => TacticM.pure .false
   | _, _ => TacticM.pure .false
 /-- Two atoms are the same: syntactically, or with the same head (a constant or a variable)
 and convertible arguments. -/
-def XT.atomEq (g : Nat) (a b : Expr) : TacticM Bool := match Expr.beq a b with
+def HoareTactics.XT.atomEq (g : Nat) (a b : Expr) : TacticM Bool := match Expr.beq a b with
   | .true => TacticM.pure .true
   | .false => match Expr.view a, Expr.view b with
-    | .const m xs, .const n ys => XT.sel (Expr.nameEq m n) (XT.argsEq g xs ys) (TacticM.pure .false)
-    | .var i xs, .var j ys => XT.sel (Nat.beq i j) (XT.argsEq g xs ys) (TacticM.pure .false)
+    | .const m xs, .const n ys => HoareTactics.XT.sel (Expr.nameEq m n) (HoareTactics.XT.argsEq g xs ys) (TacticM.pure .false)
+    | .var i xs, .var j ys => HoareTactics.XT.sel (Nat.beq i j) (HoareTactics.XT.argsEq g xs ys) (TacticM.pure .false)
     | _, _ => TacticM.pure .false
 /-- The position of an atom syntactically equal to `b`. -/
-def XT.findSyn (b : Expr) (Ls : List Expr) : Option Nat := XT.findIx (fun a => Expr.beq a b) 0 Ls
-/-- The position of an atom equal to `b` (`XT.atomEq`). -/
-def XT.findConv (g : Nat) (b : Expr) : Nat → List Expr → TacticM (Option Nat)
+def HoareTactics.XT.findSyn (b : Expr) (Ls : List Expr) : Option Nat := HoareTactics.XT.findIx (fun a => Expr.beq a b) 0 Ls
+/-- The position of an atom equal to `b` (`HoareTactics.XT.atomEq`). -/
+def HoareTactics.XT.findConv (g : Nat) (b : Expr) : Nat → List Expr → TacticM (Option Nat)
   | _, .nil => TacticM.pure .none
   | i, .cons a rs => do
-    ok ← XT.atomEq g a b;
+    ok ← HoareTactics.XT.atomEq g a b;
     match ok with
     | .true => TacticM.pure (.some i)
-    | .false => XT.findConv g b (Nat.succ i) rs
+    | .false => HoareTactics.XT.findConv g b (Nat.succ i) rs
 /-- An atom that can be cancelled (not a pure fact, `htop` or an existential). -/
-def XT.cancellable (e : Expr) : Bool := match XT.view e with
+def HoareTactics.XT.cancellable (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .pure _ => .false
   | .top => .false
   | .ex _ _ => .false
   | _ => .true
 /-- A pair (left, right) to cancel, syntactically equal; syntactic matches are tried first,
 so that conversion is only tried when needed. -/
-def XT.findCancelSyn (Ls : List Expr) : Nat → List Expr → Option (Nat × Nat)
+def HoareTactics.XT.findCancelSyn (Ls : List Expr) : Nat → List Expr → Option (Nat × Nat)
   | _, .nil => .none
-  | j, .cons b bs => match XT.cancellable b with
-    | .false => XT.findCancelSyn Ls (Nat.succ j) bs
-    | .true => match XT.findSyn b Ls with
+  | j, .cons b bs => match HoareTactics.XT.cancellable b with
+    | .false => HoareTactics.XT.findCancelSyn Ls (Nat.succ j) bs
+    | .true => match HoareTactics.XT.findSyn b Ls with
       | .some i => .some (i, j)
-      | .none => XT.findCancelSyn Ls (Nat.succ j) bs
+      | .none => HoareTactics.XT.findCancelSyn Ls (Nat.succ j) bs
 /-- A pair (left, right) to cancel, up to conversion. -/
-def XT.findCancelConv (g : Nat) (Ls : List Expr) : Nat → List Expr → TacticM (Option (Nat × Nat))
+def HoareTactics.XT.findCancelConv (g : Nat) (Ls : List Expr) : Nat → List Expr → TacticM (Option (Nat × Nat))
   | _, .nil => TacticM.pure .none
-  | j, .cons b bs => match XT.cancellable b with
-    | .false => XT.findCancelConv g Ls (Nat.succ j) bs
+  | j, .cons b bs => match HoareTactics.XT.cancellable b with
+    | .false => HoareTactics.XT.findCancelConv g Ls (Nat.succ j) bs
     | .true => do
-      r ← XT.findConv g b 0 Ls;
+      r ← HoareTactics.XT.findConv g b 0 Ls;
       match r with
       | .some i => TacticM.pure (.some (i, j))
-      | .none => XT.findCancelConv g Ls (Nat.succ j) bs
+      | .none => HoareTactics.XT.findCancelConv g Ls (Nat.succ j) bs
 /-- A pair (left, right) to cancel: syntactic matches first, then up to conversion. -/
-def XT.findCancel (g : Nat) (Ls Rs : List Expr) : TacticM (Option (Nat × Nat)) :=
-  match XT.findCancelSyn Ls 0 Rs with
+def HoareTactics.XT.findCancel (g : Nat) (Ls Rs : List Expr) : TacticM (Option (Nat × Nat)) :=
+  match HoareTactics.XT.findCancelSyn Ls 0 Rs with
   | .some p => TacticM.pure (.some p)
-  | .none => XT.findCancelConv g Ls 0 Rs
+  | .none => HoareTactics.XT.findCancelConv g Ls 0 Rs
 
 /-- Unfolding: an atom that is not one of the logic's own, whose head is a definition that
 computes, unfolded once. -/
-def XT.unfold1 (g : Nat) (e : Expr) : TacticM (Option Expr) := match XT.view e with
-  | .other => XT.unfoldHead g e
+def HoareTactics.XT.unfold1 (g : Nat) (e : Expr) : TacticM (Option Expr) := match HoareTactics.XT.view e with
+  | .other => HoareTactics.XT.unfoldHead g e
   | _ => TacticM.pure .none
 /-- The first atom of a list that unfolds: the list with it unfolded. -/
-def XT.unfoldList (g : Nat) : List Expr → TacticM (Option (List Expr))
+def HoareTactics.XT.unfoldList (g : Nat) : List Expr → TacticM (Option (List Expr))
   | .nil => TacticM.pure .none
   | .cons e es => do
-    r ← XT.unfold1 g e;
+    r ← HoareTactics.XT.unfold1 g e;
     match r with
     | .some e' => TacticM.pure (.some (e' ∷ es))
     | .none => do
-      r' ← XT.unfoldList g es;
+      r' ← HoareTactics.XT.unfoldList g es;
       match r' with
       | .some l => TacticM.pure (.some (e ∷ l))
       | .none => TacticM.pure .none
@@ -659,171 +659,171 @@ def XT.unfoldList (g : Nat) : List Expr → TacticM (Option (List Expr))
 /-- The steps of `xsimpl`: pull the `i`th left atom (a pure fact becomes a hypothesis `hp`,
 closing the goal if it is contradictory; an existential a variable named after its
 binder). -/
-def XT.pull (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i : Nat) (ns : List String) : TacticM XT.Res := do
-  g₁ ← XT.frontL g V Ls R i;
-  let rest := XT.lstV V (XT.drop i Ls);
-  match XT.view (XT.nthE i Ls) with
+def HoareTactics.XT.pull (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  g₁ ← HoareTactics.XT.frontL g V Ls R i;
+  let rest := HoareTactics.XT.lstV V (HoareTactics.XT.drop i Ls);
+  match HoareTactics.XT.view (HoareTactics.XT.nthE i Ls) with
   | .pure P => do
-    g₂ ← XT.apply1 g₁ "xs.pure_l" (.val V ∷ .val P ∷ .val rest ∷ .val R ∷ .goal ∷ .nil);
-    r ← XT.introAs g₂ "hp" ns;
-    closed ← XT.tryAbsurd r.2.1 r.1;
-    TacticM.pure (XT.sel closed (XT.Res.stop .nil r.2.2) (.next r.2.1 .nil r.2.2))
+    g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xs.pure_l" (.val V ∷ .val P ∷ .val rest ∷ .val R ∷ .goal ∷ .nil);
+    r ← HoareTactics.XT.introAs g₂ "hp" ns;
+    closed ← HoareTactics.XT.tryAbsurd r.2.1 r.1;
+    TacticM.pure (HoareTactics.XT.sel closed (HoareTactics.XT.Res.stop .nil r.2.2) (.next r.2.1 .nil r.2.2))
   | .ex A J => do
-    g₂ ← XT.apply1 g₁ "xs.exists_l" (.val V ∷ .val A ∷ .val J ∷ .val rest ∷ .val R ∷ .goal ∷ .nil);
-    r ← XT.introAs g₂ (XT.binder "x" J) ns;
+    g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xs.exists_l" (.val V ∷ .val A ∷ .val J ∷ .val rest ∷ .val R ∷ .goal ∷ .nil);
+    r ← HoareTactics.XT.introAs g₂ (HoareTactics.XT.binder "x" J) ns;
     TacticM.pure (.next r.2.1 .nil r.2.2)
-  | _ => XT.failAt g "xpull: nothing to pull"
+  | _ => HoareTactics.XT.failAt g "xpull: nothing to pull"
 
 /-- An existential on the right gets a metavariable as its witness (a side goal). -/
-def XT.exR (g : Nat) (V : Expr) (L : Expr) (Rs : List Expr) (j : Nat) (ns : List String) : TacticM XT.Res := do
-  g₁ ← XT.frontR g V Rs L j;
-  let rest := XT.drop j Rs;
-  match XT.view (XT.nthE j Rs) with
+def HoareTactics.XT.exR (g : Nat) (V : Expr) (L : Expr) (Rs : List Expr) (j : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  g₁ ← HoareTactics.XT.frontR g V Rs L j;
+  let rest := HoareTactics.XT.drop j Rs;
+  match HoareTactics.XT.view (HoareTactics.XT.nthE j Rs) with
   | .ex A J => do
     wg ← TacticM.newGoal g₁ A;
     w ← TacticM.goalExpr wg;
-    Jw ← XT.beta g₁ J w;
-    g₂ ← XT.apply1 g₁ "xs.exists_r" (.val V ∷ .val A ∷ .val J ∷ .val w ∷ .val (XT.lstV V rest) ∷ .val L ∷
-      .goalAt (XT.ent V L (XT.sl V (Jw ∷ rest))) ∷ .nil);
+    Jw ← HoareTactics.XT.beta g₁ J w;
+    g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xs.exists_r" (.val V ∷ .val A ∷ .val J ∷ .val w ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val L ∷
+      .goalAt (HoareTactics.XT.ent V L (HoareTactics.XT.sl V (Jw ∷ rest))) ∷ .nil);
     TacticM.pure (.next g₂ (wg ∷ .nil) ns)
-  | _ => XT.failAt g "xsimpl: no existential"
+  | _ => HoareTactics.XT.failAt g "xsimpl: no existential"
 
 /-- Cancel the `i`th left atom against the `j`th right one. -/
-def XT.cancel (g : Nat) (V : Expr) (Ls Rs : List Expr) (R : Expr) (i j : Nat) (ns : List String) : TacticM XT.Res := do
-  g₁ ← XT.frontL g V Ls R i;
-  let a := XT.nthE i Ls;
-  let restL := XT.drop i Ls;
-  g₂ ← XT.frontR g₁ V Rs (XT.sl V (a ∷ restL)) j;
-  let restR := XT.drop j Rs;
-  g₃ ← XT.apply1 g₂ "xs.cancel" (.val V ∷ .val a ∷ .val (XT.lstV V restL) ∷ .val (XT.lstV V restR) ∷
-    .goalAt (XT.ent V (XT.sl V restL) (XT.sl V restR)) ∷ .nil);
+def HoareTactics.XT.cancel (g : Nat) (V : Expr) (Ls Rs : List Expr) (R : Expr) (i j : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  g₁ ← HoareTactics.XT.frontL g V Ls R i;
+  let a := HoareTactics.XT.nthE i Ls;
+  let restL := HoareTactics.XT.drop i Ls;
+  g₂ ← HoareTactics.XT.frontR g₁ V Rs (HoareTactics.XT.sl V (a ∷ restL)) j;
+  let restR := HoareTactics.XT.drop j Rs;
+  g₃ ← HoareTactics.XT.apply1 g₂ "HoareTactics.xs.cancel" (.val V ∷ .val a ∷ .val (HoareTactics.XT.lstV V restL) ∷ .val (HoareTactics.XT.lstV V restR) ∷
+    .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V restL) (HoareTactics.XT.sl V restR)) ∷ .nil);
   TacticM.pure (.next g₃ .nil ns)
 
 /-- A pure fact on the right becomes a side goal (closed if `rfl`, an assumption or
 `fun e => e` proves it). -/
-def XT.pureR (g : Nat) (V : Expr) (L : Expr) (Rs : List Expr) (j : Nat) (ns : List String) : TacticM XT.Res := do
-  g₁ ← XT.frontR g V Rs L j;
-  let rest := XT.drop j Rs;
-  match XT.view (XT.nthE j Rs) with
+def HoareTactics.XT.pureR (g : Nat) (V : Expr) (L : Expr) (Rs : List Expr) (j : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  g₁ ← HoareTactics.XT.frontR g V Rs L j;
+  let rest := HoareTactics.XT.drop j Rs;
+  match HoareTactics.XT.view (HoareTactics.XT.nthE j Rs) with
   | .pure P => do
     pg ← TacticM.newGoal g₁ P;
     p ← TacticM.goalExpr pg;
-    g₂ ← XT.apply1 g₁ "xs.pure_r" (.val V ∷ .val P ∷ .val p ∷ .val (XT.lstV V rest) ∷ .val L ∷
-      .goalAt (XT.ent V L (XT.sl V rest)) ∷ .nil);
-    XT.trySide pg;
+    g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xs.pure_r" (.val V ∷ .val P ∷ .val p ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val L ∷
+      .goalAt (HoareTactics.XT.ent V L (HoareTactics.XT.sl V rest)) ∷ .nil);
+    HoareTactics.XT.trySide pg;
     TacticM.pure (.next g₂ (pg ∷ .nil) ns)
-  | _ => XT.failAt g "xsimpl: no pure fact"
+  | _ => HoareTactics.XT.failAt g "xsimpl: no pure fact"
 
 /-- Why `xsimpl` stops (a trace at the tactic, before the goal it leaves). -/
-def XT.stuck (g : Nat) (Rs : List Expr) : TacticM Unit := match XT.findIx XT.cancellable 0 Rs with
+def HoareTactics.XT.stuck (g : Nat) (Rs : List Expr) : TacticM Unit := match HoareTactics.XT.findIx HoareTactics.XT.cancellable 0 Rs with
   | .some j => do
-    s ← TacticM.ppExpr g (XT.nthE j Rs);
+    s ← TacticM.ppExpr g (HoareTactics.XT.nthE j Rs);
     TacticM.trace (String.append "xsimpl: stuck: no atom on the left matches " s)
   | .none => (match Rs with
     | .nil => TacticM.trace "xsimpl: stuck: atoms are left on the left, and nothing on the right (`htop` would take them)"
     | _ => TacticM.trace "xsimpl: stuck")
 /-- Unfold an atom that computes (right atoms first), or stop. -/
-def XT.unfoldStep (g : Nat) (V : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM XT.Res := do
-  r ← XT.unfoldList g Rs;
+def HoareTactics.XT.unfoldStep (g : Nat) (V : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  r ← HoareTactics.XT.unfoldList g Rs;
   match r with
   | .some Rs' => do
-    g' ← XT.restate g V (XT.sl V Ls) (XT.sl V Rs');
+    g' ← HoareTactics.XT.restate g V (HoareTactics.XT.sl V Ls) (HoareTactics.XT.sl V Rs');
     TacticM.pure (.next g' .nil ns)
   | .none => do
-    r' ← XT.unfoldList g Ls;
+    r' ← HoareTactics.XT.unfoldList g Ls;
     match r' with
     | .some Ls' => do
-      g' ← XT.restate g V (XT.sl V Ls') (XT.sl V Rs);
+      g' ← HoareTactics.XT.restate g V (HoareTactics.XT.sl V Ls') (HoareTactics.XT.sl V Rs);
       TacticM.pure (.next g' .nil ns)
     | .none => do
-      XT.stuck g Rs;
+      HoareTactics.XT.stuck g Rs;
       TacticM.pure (.stop (g ∷ .nil) ns)
 
 /-- The end of a simplification: close (`emp ⊢ emp`, `… ⊢ htop`), introduce (`∀`, `−∗` on
 the right), unfold, or stop. -/
-def XT.finish (g : Nat) (V : Expr) (L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM XT.Res := match Ls, Rs with
+def HoareTactics.XT.finish (g : Nat) (V : Expr) (L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res := match Ls, Rs with
   | .nil, .nil => do
-    closed ← XT.apply g "Entails.refl" (.val V ∷ .val (XT.emp V) ∷ .nil);
+    closed ← HoareTactics.XT.apply g "Entails.refl" (.val V ∷ .val (HoareTactics.XT.emp V) ∷ .nil);
     TacticM.pure (.stop .nil ns)
-  | _, .cons r .nil => (match XT.view r with
+  | _, .cons r .nil => (match HoareTactics.XT.view r with
     | .top => do
-      closed ← XT.apply g "xs.top_r" (.val V ∷ .val (XT.lstV V Ls) ∷ .nil);
+      closed ← HoareTactics.XT.apply g "HoareTactics.xs.top_r" (.val V ∷ .val (HoareTactics.XT.lstV V Ls) ∷ .nil);
       TacticM.pure (.stop .nil ns)
     | .all A J => do
-      g₁ ← XT.apply1 g "xs.forall_r" (.val V ∷ .val A ∷ .val J ∷ .val L ∷ .goal ∷ .nil);
-      r ← XT.introAs g₁ (XT.binder "r" J) ns;
+      g₁ ← HoareTactics.XT.apply1 g "HoareTactics.xs.forall_r" (.val V ∷ .val A ∷ .val J ∷ .val L ∷ .goal ∷ .nil);
+      r ← HoareTactics.XT.introAs g₁ (HoareTactics.XT.binder "r" J) ns;
       TacticM.pure (.next r.2.1 .nil r.2.2)
     | .wand a b => do
-      g₁ ← XT.apply1 g "xs.wand_r" (.val V ∷ .val L ∷ .val a ∷ .val b ∷ .goalAt (XT.ent V (XT.star V L a) b) ∷ .nil);
+      g₁ ← HoareTactics.XT.apply1 g "HoareTactics.xs.wand_r" (.val V ∷ .val L ∷ .val a ∷ .val b ∷ .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.star V L a) b) ∷ .nil);
       TacticM.pure (.next g₁ .nil ns)
-    | _ => XT.unfoldStep g V Ls Rs ns)
-  | _, _ => XT.unfoldStep g V Ls Rs ns
+    | _ => HoareTactics.XT.unfoldStep g V Ls Rs ns)
+  | _, _ => HoareTactics.XT.unfoldStep g V Ls Rs ns
 
-/-- Cancel, else a pure fact on the right, else `XT.finish`. -/
-def XT.stepC (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM XT.Res := do
-    c ← XT.findCancel g Ls Rs;
+/-- Cancel, else a pure fact on the right, else `HoareTactics.XT.finish`. -/
+def HoareTactics.XT.stepC (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res := do
+    c ← HoareTactics.XT.findCancel g Ls Rs;
     match c with
-    | .some p => XT.cancel g V Ls Rs R p.1 p.2 ns
-    | .none => (match XT.findIx XT.isPure 0 Rs with
-      | .some j => XT.pureR g V L Rs j ns
-      | .none => XT.finish g V L R Ls Rs ns)
+    | .some p => HoareTactics.XT.cancel g V Ls Rs R p.1 p.2 ns
+    | .none => (match HoareTactics.XT.findIx HoareTactics.XT.isPure 0 Rs with
+      | .some j => HoareTactics.XT.pureR g V L Rs j ns
+      | .none => HoareTactics.XT.finish g V L R Ls Rs ns)
 /-- A wand on the left and, elsewhere on the left, its premise: (wand, premise). -/
-def XT.findWandIn (g : Nat) (Ls : List Expr) : Nat → List Expr → TacticM (Option (Nat × Nat))
+def HoareTactics.XT.findWandIn (g : Nat) (Ls : List Expr) : Nat → List Expr → TacticM (Option (Nat × Nat))
   | _, .nil => TacticM.pure .none
-  | i, .cons w ws => match XT.view w with
+  | i, .cons w ws => match HoareTactics.XT.view w with
     | .wand a _ => do
-      j ← XT.findConv g a 0 Ls;
+      j ← HoareTactics.XT.findConv g a 0 Ls;
       match j with
       | .some j' => (match Nat.beq i j' with
-        | .true => XT.findWandIn g Ls (Nat.succ i) ws
+        | .true => HoareTactics.XT.findWandIn g Ls (Nat.succ i) ws
         | .false => TacticM.pure (.some (i, j')))
-      | .none => XT.findWandIn g Ls (Nat.succ i) ws
-    | _ => XT.findWandIn g Ls (Nat.succ i) ws
-/-- Apply a wand on the left to its premise (`xs.wand_l`). -/
-def XT.wandL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i j : Nat) (ns : List String) : TacticM XT.Res := do
-  g₁ ← XT.frontL g V Ls R j;
-  let p := XT.nthE j Ls;
-  let Ls₁ := p ∷ XT.drop j Ls;
-  let i' := XT.sel (Nat.lt i j) (Nat.succ i) i;
-  g₂ ← XT.frontL g₁ V Ls₁ R i';
-  let others := XT.drop 0 (XT.drop i' Ls₁);
-  match XT.view (XT.nthE i Ls) with
+      | .none => HoareTactics.XT.findWandIn g Ls (Nat.succ i) ws
+    | _ => HoareTactics.XT.findWandIn g Ls (Nat.succ i) ws
+/-- Apply a wand on the left to its premise (`HoareTactics.xs.wand_l`). -/
+def HoareTactics.XT.wandL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i j : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
+  g₁ ← HoareTactics.XT.frontL g V Ls R j;
+  let p := HoareTactics.XT.nthE j Ls;
+  let Ls₁ := p ∷ HoareTactics.XT.drop j Ls;
+  let i' := HoareTactics.XT.sel (Nat.lt i j) (Nat.succ i) i;
+  g₂ ← HoareTactics.XT.frontL g₁ V Ls₁ R i';
+  let others := HoareTactics.XT.drop 0 (HoareTactics.XT.drop i' Ls₁);
+  match HoareTactics.XT.view (HoareTactics.XT.nthE i Ls) with
   | .wand _ b => do
-    g₃ ← XT.apply1 g₂ "xs.wand_l" (.val V ∷ .val p ∷ .val b ∷ .val (XT.lstV V others) ∷ .val R ∷
-      .goalAt (XT.ent V (XT.sl V (b ∷ others)) R) ∷ .nil);
+    g₃ ← HoareTactics.XT.apply1 g₂ "HoareTactics.xs.wand_l" (.val V ∷ .val p ∷ .val b ∷ .val (HoareTactics.XT.lstV V others) ∷ .val R ∷
+      .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (b ∷ others)) R) ∷ .nil);
     TacticM.pure (.next g₃ .nil ns)
-  | _ => XT.failAt g "xsimpl: no wand"
-/-- The right-hand steps: an existential, a wand on the left, then `XT.stepC`. -/
-def XT.stepS (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM XT.Res :=
-  match XT.findIx XT.isEx 0 Rs with
-  | .some j => XT.exR g V L Rs j ns
+  | _ => HoareTactics.XT.failAt g "xsimpl: no wand"
+/-- The right-hand steps: an existential, a wand on the left, then `HoareTactics.XT.stepC`. -/
+def HoareTactics.XT.stepS (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res :=
+  match HoareTactics.XT.findIx HoareTactics.XT.isEx 0 Rs with
+  | .some j => HoareTactics.XT.exR g V L Rs j ns
   | .none => do
-    wd ← XT.findWandIn g Ls 0 Ls;
+    wd ← HoareTactics.XT.findWandIn g Ls 0 Ls;
     match wd with
-    | .some ij => XT.wandL g V Ls R ij.1 ij.2 ns
-    | .none => XT.stepC g V L R Ls Rs ns
+    | .some ij => HoareTactics.XT.wandL g V Ls R ij.1 ij.2 ns
+    | .none => HoareTactics.XT.stepC g V L R Ls Rs ns
 /-- Pull (left), then stop (`xpull`, or a `wp` goal) or the rest. -/
-def XT.stepF (full : Bool) (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM XT.Res :=
-  match XT.findIx XT.isPull 0 Ls with
-  | .some i => XT.pull g V Ls R i ns
+def HoareTactics.XT.stepF (full : Bool) (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res :=
+  match HoareTactics.XT.findIx HoareTactics.XT.isPull 0 Ls with
+  | .some i => HoareTactics.XT.pull g V Ls R i ns
   | .none => (match full, Rs with
     | .false, _ => TacticM.pure (.stop (g ∷ .nil) ns)
-    | .true, .cons r .nil => XT.sel (XT.isWp r) (TacticM.pure (XT.Res.stop (g ∷ .nil) ns)) (XT.stepS g V L R Ls Rs ns)
-    | .true, _ => XT.stepS g V L R Ls Rs ns)
-/-- On flat sides `XT.stepF`; otherwise flatten them first (`xs.flat`). -/
-def XT.stepE (full : Bool) (g : Nat) (V L R : Expr) (ns : List String) : TacticM XT.Res := match XT.flatOf L, XT.flatOf R with
-  | .some Ls, .some Rs => XT.stepF full g V L R Ls Rs ns
+    | .true, .cons r .nil => HoareTactics.XT.sel (HoareTactics.XT.isWp r) (TacticM.pure (HoareTactics.XT.Res.stop (g ∷ .nil) ns)) (HoareTactics.XT.stepS g V L R Ls Rs ns)
+    | .true, _ => HoareTactics.XT.stepS g V L R Ls Rs ns)
+/-- On flat sides `HoareTactics.XT.stepF`; otherwise flatten them first (`HoareTactics.xs.flat`). -/
+def HoareTactics.XT.stepE (full : Bool) (g : Nat) (V L R : Expr) (ns : List String) : TacticM HoareTactics.XT.Res := match HoareTactics.XT.flatOf L, HoareTactics.XT.flatOf R with
+  | .some Ls, .some Rs => HoareTactics.XT.stepF full g V L R Ls Rs ns
   | _, _ => do
-    g' ← XT.apply1 g "xs.flat" (.val V ∷ .val (XT.tree V 100000 L) ∷ .val (XT.tree V 100000 R) ∷
-      .goalAt (XT.ent V (XT.sl V (XT.atoms L)) (XT.sl V (XT.atoms R))) ∷ .nil);
+    g' ← HoareTactics.XT.apply1 g "HoareTactics.xs.flat" (.val V ∷ .val (HoareTactics.XT.tree V 100000 L) ∷ .val (HoareTactics.XT.tree V 100000 R) ∷
+      .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (HoareTactics.XT.atoms L)) (HoareTactics.XT.sl V (HoareTactics.XT.atoms R))) ∷ .nil);
     TacticM.pure (.next g' .nil ns)
-/-- One step of `XT.simp` on goal `g` (a triple is first restated as `P ⊢ wp c Q`). -/
-def XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM XT.Res := do
+/-- One step of `HoareTactics.XT.simp` on goal `g` (a triple is first restated as `P ⊢ wp c Q`). -/
+def HoareTactics.XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
   ty ← TacticM.goalType g;
-  match XT.appN "Entails" 3 ty, XT.appN "Triple" 5 ty with
-  | .some (.cons V (.cons L (.cons R .nil))), _ => XT.stepE full g V L R ns
+  match HoareTactics.XT.appN "Entails" 3 ty, HoareTactics.XT.appN "Triple" 5 ty with
+  | .some (.cons V (.cons L (.cons R .nil))), _ => HoareTactics.XT.stepE full g V L R ns
   | _, .some (.cons V (.cons A (.cons P (.cons c (.cons Q .nil))))) => do
-    g' ← XT.restate g V P (XT.wpOf V A c Q);
+    g' ← HoareTactics.XT.restate g V P (HoareTactics.XT.wpOf V A c Q);
     TacticM.pure (.next g' .nil ns)
   | _, _ => TacticM.pure (.stop (g ∷ .nil) ns)
 /-- The loop of `xpull` and `xsimpl` (fuel, full?, goal, side goals, names): the goals left
@@ -831,7 +831,7 @@ def XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM XT.Res := do
 one new goal (with side goals: witnesses of existentials, pure side conditions) or stops.
 In order:
 
-1. flatten both sides into star lists (`xs.flat`);
+1. flatten both sides into star lists (`HoareTactics.xs.flat`);
 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
    closes the goal), an existential a variable (named after its binder; names can be
    given: `xpull as n, h`); `xpull` stops here;
@@ -846,36 +846,36 @@ In order:
 8. an atom whose head is a definition that computes (a representation predicate applied
    to a constructor, `MList (x :: L) p`) is unfolded once (`TacticM.unfold`, which folds
    the recursive occurrences back), right atoms first. -/
-def XT.simp : Nat → Bool → Nat → List Nat → List String → TacticM (List Nat × List String)
+def HoareTactics.XT.simp : Nat → Bool → Nat → List Nat → List String → TacticM (List Nat × List String)
   | .zero, _, g, side, ns => TacticM.pure (g ∷ side, ns)
   | .succ f, full, g, side, ns => do
-    r ← XT.step full g ns;
+    r ← HoareTactics.XT.step full g ns;
     match r with
-    | .next g' s ns' => XT.simp f full g' (List.append s side) ns'
+    | .next g' s ns' => HoareTactics.XT.simp f full g' (List.append s side) ns'
     | .stop gs ns' => TacticM.pure (List.append gs side, ns')
 
 /-- A goal as a tactic leaves it, with star lists shown as `⋆` chains. -/
-def XT.tidy (g : Nat) : TacticM Nat := do
+def HoareTactics.XT.tidy (g : Nat) : TacticM Nat := do
   ty ← TacticM.goalType g;
-  match XT.appN "Entails" 3 ty with
-  | .some (.cons V (.cons L (.cons R .nil))) => (match XT.view L, XT.view R with
-    | .list l, .list r => XT.restate g V (XT.sl V l) (XT.sl V r)
-    | .list l, _ => XT.restate g V (XT.sl V l) R
-    | _, .list r => XT.restate g V L (XT.sl V r)
+  match HoareTactics.XT.appN "Entails" 3 ty with
+  | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.view L, HoareTactics.XT.view R with
+    | .list l, .list r => HoareTactics.XT.restate g V (HoareTactics.XT.sl V l) (HoareTactics.XT.sl V r)
+    | .list l, _ => HoareTactics.XT.restate g V (HoareTactics.XT.sl V l) R
+    | _, .list r => HoareTactics.XT.restate g V L (HoareTactics.XT.sl V r)
     | _, _ => TacticM.pure g)
   | _ => TacticM.pure g
 /-- Make the goals left the tactic's goals (tidied). -/
-def XT.leave (gs : List Nat) : TacticM Unit := match gs with
+def HoareTactics.XT.leave (gs : List Nat) : TacticM Unit := match gs with
   | .cons g rest => do
-    g' ← XT.tidy g;
+    g' ← HoareTactics.XT.tidy g;
     TacticM.replaceMainGoal (g' ∷ rest)
   | .nil => TacticM.replaceMainGoal .nil
 
-/-- Run `XT.simp` on the main goal: `xsimpl` (`full`) or `xpull`, with names to introduce. -/
-def XT.runSimp (full : Bool) (ns : List String) : TacticM Unit := do
+/-- Run `HoareTactics.XT.simp` on the main goal: `xsimpl` (`full`) or `xpull`, with names to introduce. -/
+def HoareTactics.XT.runSimp (full : Bool) (ns : List String) : TacticM Unit := do
   g ← TacticM.mainGoal;
-  r ← XT.simp 1000 full g .nil ns;
-  XT.leave r.1
+  r ← HoareTactics.XT.simp 1000 full g .nil ns;
+  HoareTactics.XT.leave r.1
 
 -- `xsimpl`: simplify an entailment, cancelling what matches; what is left is a goal
 syntax (name := xsimpl) "xsimpl" : tactic
@@ -884,26 +884,26 @@ syntax (name := xsimpl) "xsimpl" : tactic
 ```
 def swapped (l v : Nat) (H : HProp Nat) : H ⋆ (l ↦ v) ⊢ (l ↦ v) ⋆ H := by xsimpl
 ``` -/
-def Tactic.xsimpl : Tactic := fun _ => XT.runSimp .true .nil
-attribute [tactic tactic.xsimpl] Tactic.xsimpl
+def HoareTactics.Tactic.xsimpl : Tactic := fun _ => HoareTactics.XT.runSimp .true .nil
+attribute [tactic tactic.xsimpl] HoareTactics.Tactic.xsimpl
 syntax (name := xsimplAs) "xsimpl" "as" sepBy(ident, ",") : tactic
 /-- `xsimpl as x, h`: `xsimpl`, naming the variables and hypotheses it introduces. -/
-def Tactic.xsimplAs : Tactic := fun stx => XT.runSimp .true (Syntax.sepIdents (Syntax.getArg stx 2))
-attribute [tactic tactic.xsimplAs] Tactic.xsimplAs
+def HoareTactics.Tactic.xsimplAs : Tactic := fun stx => HoareTactics.XT.runSimp .true (Syntax.sepIdents (Syntax.getArg stx 2))
+attribute [tactic tactic.xsimplAs] HoareTactics.Tactic.xsimplAs
 -- `xpull`: only flatten the left and introduce its pure facts and existentials
 syntax (name := xpull) "xpull" : tactic
 /-- `xpull`: only flatten the left and introduce its pure facts and existentials. -/
-def Tactic.xpull : Tactic := fun _ => XT.runSimp .false .nil
-attribute [tactic tactic.xpull] Tactic.xpull
+def HoareTactics.Tactic.xpull : Tactic := fun _ => HoareTactics.XT.runSimp .false .nil
+attribute [tactic tactic.xpull] HoareTactics.Tactic.xpull
 syntax (name := xpullAs) "xpull" "as" sepBy(ident, ",") : tactic
 /-- `xpull as x, h`: `xpull`, naming what it introduces. -/
-def Tactic.xpullAs : Tactic := fun stx => XT.runSimp .false (Syntax.sepIdents (Syntax.getArg stx 2))
-attribute [tactic tactic.xpullAs] Tactic.xpullAs
+def HoareTactics.Tactic.xpullAs : Tactic := fun stx => HoareTactics.XT.runSimp .false (Syntax.sepIdents (Syntax.getArg stx 2))
+attribute [tactic tactic.xpullAs] HoareTactics.Tactic.xpullAs
 -- `xwp`: a triple as `P ⊢ wp c Q`, with `P` pulled
 syntax (name := xwp) "xwp" : tactic
 /-- `xwp`: a triple as `P ⊢ wp c Q`, with `P` pulled. -/
-def Tactic.xwp : Tactic := fun _ => XT.runSimp .false .nil
-attribute [tactic tactic.xwp] Tactic.xwp
+def HoareTactics.Tactic.xwp : Tactic := fun _ => HoareTactics.XT.runSimp .false .nil
+attribute [tactic tactic.xwp] HoareTactics.Tactic.xwp
 
 -- ## Program steps: `xstep`, `xapp`, `xseq`, `xval`, `xchange`, `xunfold`
 --
@@ -917,28 +917,28 @@ attribute [tactic tactic.xwp] Tactic.xwp
 `H ⊢ wp c Q` (or `Triple H c Q`), after pulling `H`: this is such a goal taken apart
 (goal, `V`, the precondition and its atoms, `A`, `c`, `Q`), or `closed` when pulling
 found a contradiction. -/
-inductive XT.WpGoal where
+inductive HoareTactics.XT.WpGoal where
   | mk (g : Nat) (V L : Expr) (Ls : List Expr) (A c Q : Expr)
   -- pulling the precondition found a contradiction: no goal left
   | closed
-/-- Pull the precondition of goal `g` and take the goal apart as an `XT.WpGoal`. -/
-def XT.wpGoal (g : Nat) (ns : List String) : TacticM (XT.WpGoal × List String) := do
-  r ← XT.simp 1000 .false g .nil ns;
+/-- Pull the precondition of goal `g` and take the goal apart as an `HoareTactics.XT.WpGoal`. -/
+def HoareTactics.XT.wpGoal (g : Nat) (ns : List String) : TacticM (HoareTactics.XT.WpGoal × List String) := do
+  r ← HoareTactics.XT.simp 1000 .false g .nil ns;
   match r.1 with
   | .nil => TacticM.pure (.closed, r.2)
   | .cons g' _ => do
     ty ← TacticM.goalType g';
-    match XT.appN "Entails" 3 ty with
-    | .some (.cons V (.cons L (.cons R .nil))) => (match XT.view R, XT.flatOf L with
+    match HoareTactics.XT.appN "Entails" 3 ty with
+    | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.view R, HoareTactics.XT.flatOf L with
       | .wp A c Q, .some Ls => TacticM.pure (.mk g' V L Ls A c Q, r.2)
-      | .wp _ _ _, .none => XT.failAt g' "x-tactics: the precondition is not flat"
-      | _, _ => XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)")
-    | _ => XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)"
+      | .wp _ _ _, .none => HoareTactics.XT.failAt g' "x-tactics: the precondition is not flat"
+      | _, _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)")
+    | _ => HoareTactics.XT.failAt g' "x-tactics: the goal is not `H ⊢ wp c Q` (or a triple)"
 
 /-- The shape of a program: a constructor of `Prog`, a bind, or something else. The program
 is taken apart after computing its head (`TacticM.whnfCtorApp`: `Prog.swap p q` is read
 as the `Prog.get p …` it computes to). -/
-inductive XT.Shape where
+inductive HoareTactics.XT.Shape where
   | ret (a : Expr)
   | get (l k : Expr)
   | set (l v k : Expr)
@@ -948,249 +948,249 @@ inductive XT.Shape where
   | bind (A c f : Expr)
   | other
 /-- `Prog.bind c f` (or `c >>= f`): the type of `c`'s result, `c` and `f`. -/
-def XT.bindOf (c : Expr) : Option (Expr × (Expr × Expr)) := match XT.appN "Prog.bind" 5 c, XT.appN "Monad.bind" 6 c with
-  | .some xs, _ => .some (XT.nthE 1 xs, (XT.nthE 3 xs, XT.nthE 4 xs))
-  | _, .some xs => .some (XT.nthE 2 xs, (XT.nthE 4 xs, XT.nthE 5 xs))
+def HoareTactics.XT.bindOf (c : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Prog.bind" 5 c, HoareTactics.XT.appN "Monad.bind" 6 c with
+  | .some xs, _ => .some (HoareTactics.XT.nthE 1 xs, (HoareTactics.XT.nthE 3 xs, HoareTactics.XT.nthE 4 xs))
+  | _, .some xs => .some (HoareTactics.XT.nthE 2 xs, (HoareTactics.XT.nthE 4 xs, HoareTactics.XT.nthE 5 xs))
   | _, _ => .none
 /-- The shape of a constructor application, by the constructor's name. -/
-def XT.shapeCtor (n : String) (fs : List Expr) : XT.Shape :=
-  let f := fun (i : Nat) => XT.nthE i fs;
-  XT.sel (Expr.nameEq n "Prog.ret") (.ret (f 0)) (
-  XT.sel (Expr.nameEq n "Prog.get") (.get (f 0) (f 1)) (
-  XT.sel (Expr.nameEq n "Prog.set") (.set (f 0) (f 1) (f 2)) (
-  XT.sel (Expr.nameEq n "Prog.alloc") (.alloc (f 0) (f 1)) (
-  XT.sel (Expr.nameEq n "Prog.free") (.free (f 0) (f 1)) (
-  XT.sel (Expr.nameEq n "Prog.fail") .fail .other)))))
+def HoareTactics.XT.shapeCtor (n : String) (fs : List Expr) : HoareTactics.XT.Shape :=
+  let f := fun (i : Nat) => HoareTactics.XT.nthE i fs;
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.ret") (.ret (f 0)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.get") (.get (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.set") (.set (f 0) (f 1) (f 2)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.alloc") (.alloc (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.free") (.free (f 0) (f 1)) (
+  HoareTactics.XT.sel (Expr.nameEq n "Prog.fail") .fail .other)))))
 /-- The shape of a program (a bind, or the constructor its head computes to). -/
-def XT.shape (g : Nat) (c : Expr) : TacticM XT.Shape := match XT.bindOf c with
+def HoareTactics.XT.shape (g : Nat) (c : Expr) : TacticM HoareTactics.XT.Shape := match HoareTactics.XT.bindOf c with
   | .some b => TacticM.pure (.bind b.1 b.2.1 b.2.2)
   | .none => do
     r ← TacticM.whnfCtorApp g c;
     match r with
-    | .some p => TacticM.pure (XT.shapeCtor p.1 p.2)
+    | .some p => TacticM.pure (HoareTactics.XT.shapeCtor p.1 p.2)
     | .none => TacticM.pure .other
 
 /-- The cell `l ↦ v` among the atoms: its position and `v`. -/
-def XT.findPts (g : Nat) (l : Expr) : Nat → List Expr → TacticM (Option (Nat × Expr))
+def HoareTactics.XT.findPts (g : Nat) (l : Expr) : Nat → List Expr → TacticM (Option (Nat × Expr))
   | _, .nil => TacticM.pure .none
-  | i, .cons a rs => match XT.view a with
+  | i, .cons a rs => match HoareTactics.XT.view a with
     | .pts l' v => do
-      ok ← XT.eqOrConv g l l';
+      ok ← HoareTactics.XT.eqOrConv g l l';
       match ok with
       | .true => TacticM.pure (.some (i, v))
-      | .false => XT.findPts g l (Nat.succ i) rs
-    | _ => XT.findPts g l (Nat.succ i) rs
+      | .false => HoareTactics.XT.findPts g l (Nat.succ i) rs
+    | _ => HoareTactics.XT.findPts g l (Nat.succ i) rs
 
-/-- Split a bind off the program (`xw.bind`) and read the new goal. -/
-def XT.split (w : XT.WpGoal) (A₀ c₀ f₀ : Expr) (ns : List String) : TacticM (XT.WpGoal × List String) := match w with
+/-- Split a bind off the program (`HoareTactics.xw.bind`) and read the new goal. -/
+def HoareTactics.XT.split (w : HoareTactics.XT.WpGoal) (A₀ c₀ f₀ : Expr) (ns : List String) : TacticM (HoareTactics.XT.WpGoal × List String) := match w with
   | .mk g V L Ls A c Q => do
-    g₁ ← XT.apply1 g "xw.bind" (.val V ∷ .val A₀ ∷ .val A ∷ .val c₀ ∷ .val f₀ ∷ .val Q ∷ .val L ∷ .goal ∷ .nil);
-    XT.wpGoal g₁ ns
+    g₁ ← HoareTactics.XT.apply1 g "HoareTactics.xw.bind" (.val V ∷ .val A₀ ∷ .val A ∷ .val c₀ ∷ .val f₀ ∷ .val Q ∷ .val L ∷ .goal ∷ .nil);
+    HoareTactics.XT.wpGoal g₁ ns
   | .closed => TacticM.pure (.closed, ns)
 
-/-- The result of `XT.withCell`: done, with the new goals, or start again with the unfolded
+/-- The result of `HoareTactics.XT.withCell`: done, with the new goals, or start again with the unfolded
 goal. -/
-inductive XT.CellRes where
+inductive HoareTactics.XT.CellRes where
   | done (gs : List Nat)
-  | again (w : XT.WpGoal) (ns : List String)
+  | again (w : HoareTactics.XT.WpGoal) (ns : List String)
 /-- A command that needs the cell `l`: bring it to the front and apply `k g v rest`, or
 unfold the precondition (and the caller starts again). -/
-def XT.withCell (w : XT.WpGoal) (l : Expr) (k : Nat → Expr → List Expr → TacticM (List Nat)) (ns : List String) :
-    TacticM XT.CellRes := match w with
+def HoareTactics.XT.withCell (w : HoareTactics.XT.WpGoal) (l : Expr) (k : Nat → Expr → List Expr → TacticM (List Nat)) (ns : List String) :
+    TacticM HoareTactics.XT.CellRes := match w with
   | .closed => TacticM.pure (.done .nil)
   | .mk g V L Ls A c Q => do
-    r ← XT.findPts g l 0 Ls;
+    r ← HoareTactics.XT.findPts g l 0 Ls;
     match r with
     | .some p => do
-      g₁ ← XT.frontL g V Ls (XT.wpOf V A c Q) p.1;
-      gs ← k g₁ p.2 (XT.drop p.1 Ls);
+      g₁ ← HoareTactics.XT.frontL g V Ls (HoareTactics.XT.wpOf V A c Q) p.1;
+      gs ← k g₁ p.2 (HoareTactics.XT.drop p.1 Ls);
       TacticM.pure (.done gs)
     | .none => do
-      u ← XT.unfoldList g Ls;
+      u ← HoareTactics.XT.unfoldList g Ls;
       match u with
       | .some Ls' => do
-        g' ← XT.restate g V (XT.sl V Ls') (XT.wpOf V A c Q);
-        w' ← XT.wpGoal g' ns;
+        g' ← HoareTactics.XT.restate g V (HoareTactics.XT.sl V Ls') (HoareTactics.XT.wpOf V A c Q);
+        w' ← HoareTactics.XT.wpGoal g' ns;
         TacticM.pure (.again w'.1 w'.2)
-      | .none => XT.failWith g "xstep: the precondition has no cell at" l
+      | .none => HoareTactics.XT.failWith g "xstep: the precondition has no cell at" l
 
 -- What a program computes to can contain kernel forms that tactics see as opaque
 -- handles: a structure's tuple, a projection (the `Uniq` handles a Feral function's
 -- lowering passes around, whose constructor is private to lib/Region.wiz). A proof term
 -- built from such a part can't have its type inferred in the module the proof is in
 -- (13b: "cannot infer a type for (a, fun phantom✝ fields✝ => ())"). So a part with a
--- handle is named through the program as it is written (`Prog.loc c`, `Prog.getK c v`,
--- `Prog.setV u c`, `Prog.next c`), and conversion computes it.
+-- handle is named through the program as it is written (`HoareTactics.Prog.loc c`, `HoareTactics.Prog.getK c v`,
+-- `HoareTactics.Prog.setV u c`, `HoareTactics.Prog.next c`), and conversion computes it.
 /-- Whether an expression contains an opaque handle (see the note above). -/
-def XT.hasOpaque : Expr → Bool
+def HoareTactics.XT.hasOpaque : Expr → Bool
   | .opaque _ => .true
-  | .app f a => Bool.or (XT.hasOpaque f) (XT.hasOpaque a)
-  | .lam _ b => XT.hasOpaque b
-  | .pi _ _ q d b => Bool.or (XT.hasOpaque q) (Bool.or (XT.hasOpaque d) (XT.hasOpaque b))
+  | .app f a => Bool.or (HoareTactics.XT.hasOpaque f) (HoareTactics.XT.hasOpaque a)
+  | .lam _ b => HoareTactics.XT.hasOpaque b
+  | .pi _ _ q d b => Bool.or (HoareTactics.XT.hasOpaque q) (Bool.or (HoareTactics.XT.hasOpaque d) (HoareTactics.XT.hasOpaque b))
   | _ => .false
 /-- `e` with its free variables (those `≥ c`) shifted up by one. -/
-def XT.shift : Nat → Expr → Expr
-  | c, .var i => XT.sel (Nat.lt i c) (Expr.var i) (Expr.var (Nat.succ i))
-  | c, .app f a => .app (XT.shift c f) (XT.shift c a)
-  | c, .lam x b => .lam x (XT.shift (Nat.succ c) b)
-  | c, .pi x i q d b => .pi x i (XT.shift c q) (XT.shift c d) (XT.shift (Nat.succ c) b)
+def HoareTactics.XT.shift : Nat → Expr → Expr
+  | c, .var i => HoareTactics.XT.sel (Nat.lt i c) (Expr.var i) (Expr.var (Nat.succ i))
+  | c, .app f a => .app (HoareTactics.XT.shift c f) (HoareTactics.XT.shift c a)
+  | c, .lam x b => .lam x (HoareTactics.XT.shift (Nat.succ c) b)
+  | c, .pi x i q d b => .pi x i (HoareTactics.XT.shift c q) (HoareTactics.XT.shift c d) (HoareTactics.XT.shift (Nat.succ c) b)
   | _, e => e
 /-- A part as computed, or (if it has an opaque handle) named through the program. -/
-def XT.orPart (e : Expr) (folded : Expr) : Expr := XT.sel (XT.hasOpaque e) folded e
+def HoareTactics.XT.orPart (e : Expr) (folded : Expr) : Expr := HoareTactics.XT.sel (HoareTactics.XT.hasOpaque e) folded e
 
 /-- One command (with fuel for nested binds and unfoldings); the new goals. -/
-def XT.step1 : Nat → XT.WpGoal → List String → TacticM (List Nat × List String)
+def HoareTactics.XT.step1 : Nat → HoareTactics.XT.WpGoal → List String → TacticM (List Nat × List String)
   | .zero, _, _ => TacticM.fail "xstep: too many nested binds or unfoldings"
   | .succ f, .closed, ns => TacticM.pure (.nil, ns)
   | .succ f, .mk g V L Ls A c Q, ns => do
-      let w := XT.WpGoal.mk g V L Ls A c Q;
-      let again := fun (cr : XT.CellRes) => match cr with
+      let w := HoareTactics.XT.WpGoal.mk g V L Ls A c Q;
+      let again := fun (cr : HoareTactics.XT.CellRes) => match cr with
         | .done gs => TacticM.pure (gs, ns)
-        | .again w' ns' => XT.step1 f w' ns';
-      s ← XT.shape g c;
+        | .again w' ns' => HoareTactics.XT.step1 f w' ns';
+      s ← HoareTactics.XT.shape g c;
       match s with
       | .ret a => do
-        Qa ← XT.beta g Q a;
-        g' ← XT.restate g V L Qa;
+        Qa ← HoareTactics.XT.beta g Q a;
+        g' ← HoareTactics.XT.restate g V L Qa;
         TacticM.pure (g' ∷ .nil, ns)
       | .get l₀ k₀ => do
-        let l := XT.orPart l₀ (XT.mk "Prog.loc" (V ∷ A ∷ c ∷ .nil));
-        let folded := XT.hasOpaque k₀;
-        let k := XT.sel folded (Expr.lam "v" (XT.mk "Prog.getK" (V ∷ A ∷ XT.shift 0 c ∷ .var 0 ∷ .nil))) k₀;
-        cr ← XT.withCell w l (fun g₁ v rest => do
-          kv₁ ← XT.beta g₁ k₀ v;
-          let kv := XT.sel folded (XT.mk "Prog.getK" (V ∷ A ∷ c ∷ v ∷ .nil)) kv₁;
-          XT.apply g₁ "xw.get" (.val V ∷ .val A ∷ .val l ∷ .val v ∷ .val (XT.lstV V rest) ∷ .val k ∷ .val Q ∷
-            .goalAt (XT.ent V (XT.sl V (XT.pts V l v ∷ rest)) (XT.wpOf V A kv Q)) ∷ .nil)) ns;
+        let l := HoareTactics.XT.orPart l₀ (HoareTactics.XT.mk "HoareTactics.Prog.loc" (V ∷ A ∷ c ∷ .nil));
+        let folded := HoareTactics.XT.hasOpaque k₀;
+        let k := HoareTactics.XT.sel folded (Expr.lam "v" (HoareTactics.XT.mk "HoareTactics.Prog.getK" (V ∷ A ∷ HoareTactics.XT.shift 0 c ∷ .var 0 ∷ .nil))) k₀;
+        cr ← HoareTactics.XT.withCell w l (fun g₁ v rest => do
+          kv₁ ← HoareTactics.XT.beta g₁ k₀ v;
+          let kv := HoareTactics.XT.sel folded (HoareTactics.XT.mk "HoareTactics.Prog.getK" (V ∷ A ∷ c ∷ v ∷ .nil)) kv₁;
+          HoareTactics.XT.apply g₁ "HoareTactics.xw.get" (.val V ∷ .val A ∷ .val l ∷ .val v ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val k ∷ .val Q ∷
+            .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (HoareTactics.XT.pts V l v ∷ rest)) (HoareTactics.XT.wpOf V A kv Q)) ∷ .nil)) ns;
         again cr
       | .set l₀ v₀ k₀ => do
-        let l := XT.orPart l₀ (XT.mk "Prog.loc" (V ∷ A ∷ c ∷ .nil));
-        let k := XT.orPart k₀ (XT.mk "Prog.next" (V ∷ A ∷ c ∷ .nil));
-        cr ← XT.withCell w l (fun g₁ u rest =>
-          let v := XT.orPart v₀ (XT.mk "Prog.setV" (V ∷ A ∷ u ∷ c ∷ .nil));
-          XT.apply g₁ "xw.set" (.val V ∷ .val A ∷ .val l ∷ .val u ∷ .val v ∷ .val (XT.lstV V rest) ∷ .val k ∷ .val Q ∷
-            .goalAt (XT.ent V (XT.sl V (XT.pts V l v ∷ rest)) (XT.wpOf V A k Q)) ∷ .nil)) ns;
+        let l := HoareTactics.XT.orPart l₀ (HoareTactics.XT.mk "HoareTactics.Prog.loc" (V ∷ A ∷ c ∷ .nil));
+        let k := HoareTactics.XT.orPart k₀ (HoareTactics.XT.mk "HoareTactics.Prog.next" (V ∷ A ∷ c ∷ .nil));
+        cr ← HoareTactics.XT.withCell w l (fun g₁ u rest =>
+          let v := HoareTactics.XT.orPart v₀ (HoareTactics.XT.mk "HoareTactics.Prog.setV" (V ∷ A ∷ u ∷ c ∷ .nil));
+          HoareTactics.XT.apply g₁ "HoareTactics.xw.set" (.val V ∷ .val A ∷ .val l ∷ .val u ∷ .val v ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val k ∷ .val Q ∷
+            .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (HoareTactics.XT.pts V l v ∷ rest)) (HoareTactics.XT.wpOf V A k Q)) ∷ .nil)) ns;
         again cr
       | .alloc v k => do
-        g₁ ← XT.apply1 g "xw.alloc" (.val V ∷ .val A ∷ .val v ∷ .val L ∷ .val k ∷ .val Q ∷ .goal ∷ .nil);
-        r ← XT.introAs g₁ (XT.binder "l" k) ns;
+        g₁ ← HoareTactics.XT.apply1 g "HoareTactics.xw.alloc" (.val V ∷ .val A ∷ .val v ∷ .val L ∷ .val k ∷ .val Q ∷ .goal ∷ .nil);
+        r ← HoareTactics.XT.introAs g₁ (HoareTactics.XT.binder "l" k) ns;
         TacticM.pure (r.2.1 ∷ .nil, r.2.2)
       | .free l₀ k₀ => do
-        let l := XT.orPart l₀ (XT.mk "Prog.loc" (V ∷ A ∷ c ∷ .nil));
-        let k := XT.orPart k₀ (XT.mk "Prog.next" (V ∷ A ∷ c ∷ .nil));
-        cr ← XT.withCell w l (fun g₁ u rest =>
-          XT.apply g₁ "xw.free" (.val V ∷ .val A ∷ .val l ∷ .val u ∷ .val (XT.lstV V rest) ∷ .val k ∷ .val Q ∷
-            .goalAt (XT.ent V (XT.sl V rest) (XT.wpOf V A k Q)) ∷ .nil)) ns;
+        let l := HoareTactics.XT.orPart l₀ (HoareTactics.XT.mk "HoareTactics.Prog.loc" (V ∷ A ∷ c ∷ .nil));
+        let k := HoareTactics.XT.orPart k₀ (HoareTactics.XT.mk "HoareTactics.Prog.next" (V ∷ A ∷ c ∷ .nil));
+        cr ← HoareTactics.XT.withCell w l (fun g₁ u rest =>
+          HoareTactics.XT.apply g₁ "HoareTactics.xw.free" (.val V ∷ .val A ∷ .val l ∷ .val u ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val k ∷ .val Q ∷
+            .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V rest) (HoareTactics.XT.wpOf V A k Q)) ∷ .nil)) ns;
         again cr
       | .bind A₀ c₀ f₀ => do
-        w₁ ← XT.split w A₀ c₀ f₀ ns;
-        XT.step1 f w₁.1 w₁.2
-      | .fail => XT.failAt g "xstep: the program fails here (`Prog.fail`: out of fuel?)"
-      | .other => XT.failWith g "xstep: not a primitive command (for a call, use `xapp spec`):" c
+        w₁ ← HoareTactics.XT.split w A₀ c₀ f₀ ns;
+        HoareTactics.XT.step1 f w₁.1 w₁.2
+      | .fail => HoareTactics.XT.failAt g "xstep: the program fails here (`Prog.fail`: out of fuel?)"
+      | .other => HoareTactics.XT.failWith g "xstep: not a primitive command (for a call, use `xapp spec`):" c
 
-/-- Run `XT.step1` on the main goal. -/
-def XT.runStep (ns : List String) : TacticM Unit := do
+/-- Run `HoareTactics.XT.step1` on the main goal. -/
+def HoareTactics.XT.runStep (ns : List String) : TacticM Unit := do
   g ← TacticM.mainGoal;
-  w ← XT.wpGoal g ns;
-  r ← XT.step1 16 w.1 w.2;
-  XT.leave r.1
+  w ← HoareTactics.XT.wpGoal g ns;
+  r ← HoareTactics.XT.step1 16 w.1 w.2;
+  HoareTactics.XT.leave r.1
 -- `xstep`: one command (read, write, allocate, free, return), through binds
 syntax (name := xstep) "xstep" : tactic
 /-- `xstep`: one command (read, write, allocate, free, return), through binds. `xstep as x, h`
 names what it introduces. -/
-def Tactic.xstep : Tactic := fun _ => XT.runStep .nil
-attribute [tactic tactic.xstep] Tactic.xstep
+def HoareTactics.Tactic.xstep : Tactic := fun _ => HoareTactics.XT.runStep .nil
+attribute [tactic tactic.xstep] HoareTactics.Tactic.xstep
 syntax (name := xstepAs) "xstep" "as" sepBy(ident, ",") : tactic
 /-- `xstep as x, h`: `xstep`, naming what it introduces. -/
-def Tactic.xstepAs : Tactic := fun stx => XT.runStep (Syntax.sepIdents (Syntax.getArg stx 2))
-attribute [tactic tactic.xstepAs] Tactic.xstepAs
+def HoareTactics.Tactic.xstepAs : Tactic := fun stx => HoareTactics.XT.runStep (Syntax.sepIdents (Syntax.getArg stx 2))
+attribute [tactic tactic.xstepAs] HoareTactics.Tactic.xstepAs
 
 -- `xval`: the program returns; the rest is `xsimpl`'s
 syntax (name := xval) "xval" : tactic
 /-- `xval`: the program returns; the rest is `xsimpl`'s. -/
-def Tactic.xval : Tactic := fun _ => do
+def HoareTactics.Tactic.xval : Tactic := fun _ => do
   g ← TacticM.mainGoal;
-  w ← XT.wpGoal g .nil;
+  w ← HoareTactics.XT.wpGoal g .nil;
   match w.1 with
   | .closed => TacticM.replaceMainGoal .nil
   | .mk g₁ V L Ls A c Q => do
-    s ← XT.shape g₁ c;
+    s ← HoareTactics.XT.shape g₁ c;
     match s with
     | .ret a => do
-      Qa ← XT.beta g₁ Q a;
-      g₂ ← XT.restate g₁ V L Qa;
-      r ← XT.simp 1000 .true g₂ .nil w.2;
-      XT.leave r.1
-    | _ => XT.failWith g₁ "xval: the program does not return here:" c
-attribute [tactic tactic.xval] Tactic.xval
+      Qa ← HoareTactics.XT.beta g₁ Q a;
+      g₂ ← HoareTactics.XT.restate g₁ V L Qa;
+      r ← HoareTactics.XT.simp 1000 .true g₂ .nil w.2;
+      HoareTactics.XT.leave r.1
+    | _ => HoareTactics.XT.failWith g₁ "xval: the program does not return here:" c
+attribute [tactic tactic.xval] HoareTactics.Tactic.xval
 
 -- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => wp (f a) Q`
 syntax (name := xseq) "xseq" : tactic
 /-- `xseq`: split `c >>= f` into `c` with the postcondition `fun a => wp (f a) Q`. -/
-def Tactic.xseq : Tactic := fun _ => do
+def HoareTactics.Tactic.xseq : Tactic := fun _ => do
   g ← TacticM.mainGoal;
-  w ← XT.wpGoal g .nil;
+  w ← HoareTactics.XT.wpGoal g .nil;
   match w.1 with
   | .closed => TacticM.replaceMainGoal .nil
-  | .mk g₁ V L Ls A c Q => (match XT.bindOf c with
+  | .mk g₁ V L Ls A c Q => (match HoareTactics.XT.bindOf c with
     | .some b => do
-      w₁ ← XT.split w.1 b.1 b.2.1 b.2.2 w.2;
+      w₁ ← HoareTactics.XT.split w.1 b.1 b.2.1 b.2.2 w.2;
       match w₁.1 with
-      | .mk g₂ _ _ _ _ _ _ => XT.leave (g₂ ∷ .nil)
+      | .mk g₂ _ _ _ _ _ _ => HoareTactics.XT.leave (g₂ ∷ .nil)
       | .closed => TacticM.replaceMainGoal .nil
-    | .none => XT.failWith g₁ "xseq: the program is not a bind:" c)
-attribute [tactic tactic.xseq] Tactic.xseq
+    | .none => HoareTactics.XT.failWith g₁ "xseq: the program is not a bind:" c)
+attribute [tactic tactic.xseq] HoareTactics.Tactic.xseq
 
 /-- The precondition, program and postcondition of a specification `Triple P c Q` (or
 `P ⊢ wp c Q`). -/
-def XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match XT.appN "Triple" 5 ety, XT.appN "Entails" 3 ety with
-  | .some xs, _ => .some (XT.nthE 2 xs, (XT.nthE 3 xs, XT.nthE 4 xs))
-  | _, .some xs => (match XT.view (XT.nthE 2 xs) with
-    | .wp _ c Q => .some (XT.nthE 1 xs, (c, Q))
+def HoareTactics.XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Triple" 5 ety, HoareTactics.XT.appN "Entails" 3 ety with
+  | .some xs, _ => .some (HoareTactics.XT.nthE 2 xs, (HoareTactics.XT.nthE 3 xs, HoareTactics.XT.nthE 4 xs))
+  | _, .some xs => (match HoareTactics.XT.view (HoareTactics.XT.nthE 2 xs) with
+    | .wp _ c Q => .some (HoareTactics.XT.nthE 1 xs, (c, Q))
     | _ => .none)
   | _, _ => .none
 /-- Split binds off the front of the program (unfolding its head where needed) until it is
 the specified program `c'`. -/
-def XT.callGoal : Nat → XT.WpGoal → List String → Expr → TacticM (XT.WpGoal × List String)
+def HoareTactics.XT.callGoal : Nat → HoareTactics.XT.WpGoal → List String → Expr → TacticM (HoareTactics.XT.WpGoal × List String)
   | .zero, w, ns, _ => TacticM.pure (w, ns)
   | .succ f, .closed, ns, _ => TacticM.pure (.closed, ns)
-  | .succ f, .mk g V L Ls A c Q, ns, c' => (match XT.bindOf c with
+  | .succ f, .mk g V L Ls A c Q, ns, c' => (match HoareTactics.XT.bindOf c with
       | .some b => do
-        w₁ ← XT.split (.mk g V L Ls A c Q) b.1 b.2.1 b.2.2 ns;
-        XT.callGoal f w₁.1 w₁.2 c'
+        w₁ ← HoareTactics.XT.split (.mk g V L Ls A c Q) b.1 b.2.1 b.2.2 ns;
+        HoareTactics.XT.callGoal f w₁.1 w₁.2 c'
       | .none => do
-        ok ← XT.eqOrConv g c c';
+        ok ← HoareTactics.XT.eqOrConv g c c';
         match ok with
         | .true => TacticM.pure (.mk g V L Ls A c Q, ns)
         | .false => do
-          u ← XT.unfoldHead g c;
+          u ← HoareTactics.XT.unfoldHead g c;
           match u with
           | .some c₁ => do
-            g₁ ← XT.restate g V L (XT.wpOf V A c₁ Q);
-            w₁ ← XT.wpGoal g₁ ns;
-            XT.callGoal f w₁.1 w₁.2 c'
+            g₁ ← HoareTactics.XT.restate g V L (HoareTactics.XT.wpOf V A c₁ Q);
+            w₁ ← HoareTactics.XT.wpGoal g₁ ns;
+            HoareTactics.XT.callGoal f w₁.1 w₁.2 c'
           | .none => do
             s ← TacticM.ppExpr g c';
-            XT.failWith g (String.append "xapp: the specification is about " (String.append s ", but the program is")) c)
+            HoareTactics.XT.failWith g (String.append "xapp: the specification is about " (String.append s ", but the program is")) c)
 /-- Run `xapp` with a specification on the main goal. -/
-def XT.runApp (spec : Syntax) (ns : List String) : TacticM Unit := do
+def HoareTactics.XT.runApp (spec : Syntax) (ns : List String) : TacticM Unit := do
   g ← TacticM.mainGoal;
-  w₀ ← XT.wpGoal g ns;
+  w₀ ← HoareTactics.XT.wpGoal g ns;
   match w₀.1 with
   | .closed => TacticM.replaceMainGoal .nil
   | .mk g₀ _ _ _ _ _ _ => do
     p ← TacticM.elabInfer g₀ spec;
-    match XT.specParts p.2 with
-    | .none => XT.failWith g₀ "xapp: expected a triple `Triple P c Q` or `P ⊢ wp c Q`, got" p.2
+    match HoareTactics.XT.specParts p.2 with
+    | .none => HoareTactics.XT.failWith g₀ "xapp: expected a triple `Triple P c Q` or `P ⊢ wp c Q`, got" p.2
     | .some s => do
-      w ← XT.callGoal 16 w₀.1 w₀.2 s.2.1;
+      w ← HoareTactics.XT.callGoal 16 w₀.1 w₀.2 s.2.1;
       match w.1 with
       | .closed => TacticM.replaceMainGoal .nil
       | .mk g₁ V L Ls A c Q => do
-        g₂ ← XT.apply1 g₁ "xw.app" (.val V ∷ .val A ∷ .val s.2.1 ∷ .val s.1 ∷ .val s.2.2 ∷ .val p.1 ∷ .val L ∷ .val Q ∷
+        g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xw.app" (.val V ∷ .val A ∷ .val s.2.1 ∷ .val s.1 ∷ .val s.2.2 ∷ .val p.1 ∷ .val L ∷ .val Q ∷
           .goal ∷ .nil);
-        r ← XT.simp 1000 .true g₂ .nil w.2;
-        XT.leave r.1
+        r ← HoareTactics.XT.simp 1000 .true g₂ .nil w.2;
+        HoareTactics.XT.leave r.1
 syntax (name := xapp) "xapp" term : tactic
 /-- `xapp t` with `t : Triple P c' Q'` (or `P ⊢ wp c' Q'`): binds are split off the front of
 the program (unfolding its head where needed) until it is `c'`; `xsimpl` finds `P` in
@@ -1200,75 +1200,75 @@ the precondition, and what is left is the frame; the goal goes on after the call
 ```
 xapp (Prog.incr_spec p m)
 ``` -/
-def Tactic.xapp : Tactic := fun stx => XT.runApp (Syntax.getArg stx 1) .nil
-attribute [tactic tactic.xapp] Tactic.xapp
+def HoareTactics.Tactic.xapp : Tactic := fun stx => HoareTactics.XT.runApp (Syntax.getArg stx 1) .nil
+attribute [tactic tactic.xapp] HoareTactics.Tactic.xapp
 syntax (name := xappAs) "xapp" "[" sepBy(ident, ",") "]" term : tactic
 /-- `xapp [x, h] t`: `xapp`, naming what it introduces. -/
-def Tactic.xappAs : Tactic := fun stx => XT.runApp (Syntax.getArg stx 4) (Syntax.sepIdents (Syntax.getArg stx 2))
-attribute [tactic tactic.xappAs] Tactic.xappAs
+def HoareTactics.Tactic.xappAs : Tactic := fun stx => HoareTactics.XT.runApp (Syntax.getArg stx 4) (Syntax.sepIdents (Syntax.getArg stx 2))
+attribute [tactic tactic.xappAs] HoareTactics.Tactic.xappAs
 
 -- `xchange e` with `e : H₁ ⊢ H₂`: replace the atom `H₁` of the precondition by `H₂`
 syntax (name := xchange) "xchange" term : tactic
 /-- `xchange e` with `e : H₁ ⊢ H₂`: replace the atom `H₁` of the precondition by `H₂`. -/
-def Tactic.xchange : Tactic := fun stx => do
+def HoareTactics.Tactic.xchange : Tactic := fun stx => do
   g₀ ← TacticM.mainGoal;
-  r₀ ← XT.simp 1000 .false g₀ .nil .nil;
+  r₀ ← HoareTactics.XT.simp 1000 .false g₀ .nil .nil;
   match r₀.1 with
   | .nil => TacticM.replaceMainGoal .nil
   | .cons g _ => do
     ty ← TacticM.goalType g;
     p ← TacticM.elabInfer g (Syntax.getArg stx 1);
-    match XT.appN "Entails" 3 ty, XT.appN "Entails" 3 p.2 with
-    | .some (.cons V (.cons L (.cons R .nil))), .some (.cons _ (.cons H₁ (.cons H₂ .nil))) => (match XT.flatOf L with
-      | .none => XT.failAt g "xchange: the precondition is not flat"
+    match HoareTactics.XT.appN "Entails" 3 ty, HoareTactics.XT.appN "Entails" 3 p.2 with
+    | .some (.cons V (.cons L (.cons R .nil))), .some (.cons _ (.cons H₁ (.cons H₂ .nil))) => (match HoareTactics.XT.flatOf L with
+      | .none => HoareTactics.XT.failAt g "xchange: the precondition is not flat"
       | .some Ls => do
-        ix ← XT.findConv g H₁ 0 Ls;
+        ix ← HoareTactics.XT.findConv g H₁ 0 Ls;
         match ix with
-        | .none => XT.failWith g "xchange: the precondition has no atom" H₁
+        | .none => HoareTactics.XT.failWith g "xchange: the precondition has no atom" H₁
         | .some i => do
-          g₁ ← XT.frontL g V Ls R i;
-          let rest := XT.drop i Ls;
-          g₂ ← XT.apply1 g₁ "xs.change_l" (.val V ∷ .val H₁ ∷ .val H₂ ∷ .val p.1 ∷ .val (XT.lstV V rest) ∷ .val R ∷
-            .goalAt (XT.ent V (XT.sl V (H₂ ∷ rest)) R) ∷ .nil);
-          r ← XT.simp 1000 .false g₂ .nil .nil;
-          XT.leave r.1)
-    | _, _ => XT.failAt g "xchange: expected an entailment goal and `e : H₁ ⊢ H₂`"
-attribute [tactic tactic.xchange] Tactic.xchange
+          g₁ ← HoareTactics.XT.frontL g V Ls R i;
+          let rest := HoareTactics.XT.drop i Ls;
+          g₂ ← HoareTactics.XT.apply1 g₁ "HoareTactics.xs.change_l" (.val V ∷ .val H₁ ∷ .val H₂ ∷ .val p.1 ∷ .val (HoareTactics.XT.lstV V rest) ∷ .val R ∷
+            .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (H₂ ∷ rest)) R) ∷ .nil);
+          r ← HoareTactics.XT.simp 1000 .false g₂ .nil .nil;
+          HoareTactics.XT.leave r.1)
+    | _, _ => HoareTactics.XT.failAt g "xchange: expected an entailment goal and `e : H₁ ⊢ H₂`"
+attribute [tactic tactic.xchange] HoareTactics.Tactic.xchange
 
 /-- Unfold every atom of a list that computes (one level). -/
-def XT.unfoldEach (g : Nat) : List Expr → TacticM (List Expr)
+def HoareTactics.XT.unfoldEach (g : Nat) : List Expr → TacticM (List Expr)
   | .nil => TacticM.pure .nil
   | .cons e es => do
-    r ← XT.unfold1 g e;
-    rest ← XT.unfoldEach g es;
+    r ← HoareTactics.XT.unfold1 g e;
+    rest ← HoareTactics.XT.unfoldEach g es;
     match r with
     | .some e' => TacticM.pure (e' ∷ rest)
     | .none => TacticM.pure (e ∷ rest)
 /-- Run `xunfold` on the main goal. -/
-def XT.runUnfold (ns : List String) : TacticM Unit := do
+def HoareTactics.XT.runUnfold (ns : List String) : TacticM Unit := do
   g₀ ← TacticM.mainGoal;
-  r₀ ← XT.simp 1000 .false g₀ .nil .nil;
+  r₀ ← HoareTactics.XT.simp 1000 .false g₀ .nil .nil;
   match r₀.1 with
   | .nil => TacticM.replaceMainGoal .nil
   | .cons g _ => do
     ty ← TacticM.goalType g;
-    match XT.appN "Entails" 3 ty with
-    | .some (.cons V (.cons L (.cons R .nil))) => (match XT.flatOf L with
-      | .none => XT.failAt g "xunfold: the precondition is not flat"
+    match HoareTactics.XT.appN "Entails" 3 ty with
+    | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.flatOf L with
+      | .none => HoareTactics.XT.failAt g "xunfold: the precondition is not flat"
       | .some Ls => do
-        Ls' ← XT.unfoldEach g Ls;
-        g₁ ← XT.restate g V (XT.sl V Ls') R;
-        r ← XT.simp 1000 .false g₁ .nil ns;
-        XT.leave r.1)
-    | _ => XT.failAt g "xunfold: expected an entailment"
+        Ls' ← HoareTactics.XT.unfoldEach g Ls;
+        g₁ ← HoareTactics.XT.restate g V (HoareTactics.XT.sl V Ls') R;
+        r ← HoareTactics.XT.simp 1000 .false g₁ .nil ns;
+        HoareTactics.XT.leave r.1)
+    | _ => HoareTactics.XT.failAt g "xunfold: expected an entailment"
 syntax (name := xunfold) "xunfold" : tactic
 /-- `xunfold`: unfold every atom of the precondition that computes (one level), and pull. -/
-def Tactic.xunfold : Tactic := fun _ => XT.runUnfold .nil
-attribute [tactic tactic.xunfold] Tactic.xunfold
+def HoareTactics.Tactic.xunfold : Tactic := fun _ => HoareTactics.XT.runUnfold .nil
+attribute [tactic tactic.xunfold] HoareTactics.Tactic.xunfold
 syntax (name := xunfoldAs) "xunfold" "as" sepBy(ident, ",") : tactic
 /-- `xunfold as x, h`: `xunfold`, naming what it introduces. -/
-def Tactic.xunfoldAs : Tactic := fun stx => XT.runUnfold (Syntax.sepIdents (Syntax.getArg stx 2))
-attribute [tactic tactic.xunfoldAs] Tactic.xunfoldAs
+def HoareTactics.Tactic.xunfoldAs : Tactic := fun stx => HoareTactics.XT.runUnfold (Syntax.sepIdents (Syntax.getArg stx 2))
+attribute [tactic tactic.xunfoldAs] HoareTactics.Tactic.xunfoldAs
 
 -- `xgo`: commands until a call (or the end), then `xsimpl`
 syntax (name := xgo) "xgo" : tactic
