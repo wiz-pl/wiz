@@ -275,12 +275,13 @@ def usesInferred (n : Nat) : Nat := inferred n
         -- can still build the `command.syntax` node whose name is that identifier (the same
         -- way a command macro builds a `command.import` node), so hand `addSyntax` the node
         -- the parser would have produced: the protected KIND is what it must refuse.
-        let atom (v : String) : Syntax := Syntax.node {} `stx.atom #[Syntax.node {} `str #[.atom {} v]]
-        let nameOpt := Syntax.node {} `stxName
+        let atom (v : String) : Wiz.Syntax :=
+          Wiz.Syntax.node {} `stx.atom #[Wiz.Syntax.node {} `str #[.atom {} v]]
+        let nameOpt := Wiz.Syntax.node {} `stxName
           #[.atom {} "(", .atom {} "name", .atom {} ":=", .ident {} `import, .atom {} ")"]
-        let cmd : Syntax := Syntax.node {} `command.syntax #[
-          .atom {} "syntax", Syntax.mkNull #[], nameOpt, Syntax.mkNull #[],
-          Syntax.node {} `stx #[atom "foo"], .atom {} ":", .ident {} `command]
+        let cmd : Wiz.Syntax := Wiz.Syntax.node {} `command.syntax #[
+          .atom {} "syntax", Wiz.Syntax.mkNull #[], nameOpt, Wiz.Syntax.mkNull #[],
+          Wiz.Syntax.node {} `stx #[atom "foo"], .atom {} ":", .ident {} `command]
         match Wiz.addSyntax Wiz.Builtin.tables cmd with
         | .ok _ => throw (IO.userError "a syntax rule took the protected kind command.import")
         | .error e => check ((e.splitOn "is protected").length > 1) e
