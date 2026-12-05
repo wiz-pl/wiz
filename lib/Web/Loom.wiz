@@ -768,7 +768,7 @@ def Loom.useReducer {S : Type} {ω A : Type} {M : Type} (l : Optic.Lens S A) (st
 structure Loom.Component (P S M : Type) where
   init : P → S
   update : M → S → S
-  Optic.view : P → S → Loom.VNode M
+  view : P → S → Loom.VNode M
 
 /-- Render a component (`props`, `state`) to a `Rendered`. -/
 def Loom.Component.render {P S M : Type} (c : Loom.Component P S M) (p : P) (s : S) : Loom.Rendered M :=
@@ -778,7 +778,7 @@ def Loom.Component.render {P S M : Type} (c : Loom.Component P S M) (p : P) (s :
 structure Loom.App (S M : Type) where
   init : S
   update : M → S → S
-  Optic.view : S → Loom.VNode M
+  view : S → Loom.VNode M
 
 /-- The app's Optic.view at `s`, rendered. -/
 def Loom.App.render {S M : Type} (a : Loom.App S M) (s : S) : Loom.Rendered M :=
@@ -848,7 +848,7 @@ when a Optic.view binds a form control (`input`/`change`) or a key (`keydown`/`k
 structure Loom.LiveApp (S M : Type) where
   init : S
   update : M → String → S → S
-  Optic.view : S → Loom.VNode M
+  view : S → Loom.VNode M
 
 /-- The app's Optic.view at `s`, rendered. -/
 def Loom.LiveApp.render {S M : Type} (a : Loom.LiveApp S M) (s : S) : Loom.Rendered M :=

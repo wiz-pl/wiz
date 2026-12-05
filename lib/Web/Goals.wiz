@@ -386,7 +386,7 @@ requests the page must service, and the Optic.view/info parsed once per effect (
 below read the parsed fields; the tags they draw are cached too, so an arrow key does no
 JSON work). -/
 structure Goals.Model where
-  Optic.view : String
+  view : String
   info : String
   hover : String
   hoverLabel : String
