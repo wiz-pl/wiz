@@ -64,19 +64,19 @@ def stdGroup : Group where
           "def r14 (a : Int) : a - 0 = a := by\n  rw (Int.sub_zero a)\n  rfl\n" ++
           "def r15 (a : Int) : a + 0 = a := by\n  rw (Int.add_zero a)\n  rfl\n" ++
           "-- definitional equations: checked by application (their type computes to True, so `rw` cannot use them)\n" ++
-          "def d1 (b : Nat) : b ^ 0 = 1 := Nat.pow_zero b\n" ++
-          "def d2 (b n : Nat) : b ^ Nat.succ n = b * b ^ n := Nat.pow_succ b n\n" ++
+          "def d1 (b : Nat) : b ^ 0 = 1 := SimpLemmas.Nat.pow_zero b\n" ++
+          "def d2 (b n : Nat) : b ^ Nat.succ n = b * b ^ n := SimpLemmas.Nat.pow_succ b n\n" ++
           "def d3 (n : Nat) : 0 + n = n := Nat.zero_add n\n" ++
           "def d4 (n : Nat) : 0 * n = 0 := Nat.zero_mul n\n" ++
-          "def d5 (a b : Nat) : (if Bool.true then a else b) = a := Bool.if_true a b\n" ++
-          "def d6 (a b : Nat) : (if Bool.false then a else b) = b := Bool.if_false a b\n" ++
+          "def d5 (a b : Nat) : (if Bool.true then a else b) = a := SimpLemmas.Bool.if_true a b\n" ++
+          "def d6 (a b : Nat) : (if Bool.false then a else b) = b := SimpLemmas.Bool.if_false a b\n" ++
           "def d7 {A : Type} (xs : List A) : .nil ++ xs = xs := List.nil_append xs\n" ++
           "def d8 {A B : Type} (f : A → B) : List.map f .nil = .nil := List.map_nil f\n" ++
           "def d9 {A B : Type} (f : A → B) (x : A) (xs : List A) :\n    List.map f (.cons x xs) = .cons (f x) (List.map f xs) := List.map_cons f x xs\n" ++
-          "def d10 {A B : Type} (f : A → B) : Option.map f .none = .none := Option.map_none f\n" ++
-          "def d11 {A B : Type} (f : A → B) (a : A) : Option.map f (.some a) = .some (f a) := Option.map_some f a\n" ++
-          "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := Prod.fst_mk a b\n" ++
-          "def d13 (a b : Nat) : ((a, b) : Nat × Nat).2 = b := Prod.snd_mk a b\n" ++
+          "def d10 {A B : Type} (f : A → B) : Option.map f .none = .none := SimpLemmas.Option.map_none f\n" ++
+          "def d11 {A B : Type} (f : A → B) (a : A) : Option.map f (.some a) = .some (f a) := SimpLemmas.Option.map_some f a\n" ++
+          "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := SimpLemmas.Prod.fst_mk a b\n" ++
+          "def d13 (a b : Nat) : ((a, b) : Nat × Nat).2 = b := SimpLemmas.Prod.snd_mk a b\n" ++
           "def d14 (a : Int) : 0 + a = a := Int.zero_add a\n") },
     { name := "nat_ring! proves semiring identities by reflection", run := fun _ =>
         okLibs ("import Ring\ndef t (a b c : Nat) : (a + b) * (a + c) = a * a + a * c + b * a + b * c :=\n" ++

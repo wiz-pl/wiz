@@ -7768,14 +7768,6 @@ Session	Proto.offer	other-dotted	lib/Session.wiz	96
 Session	Proto.recvC	other-dotted	lib/Session.wiz	114
 Session	Proto.sendC	other-dotted	lib/Session.wiz	112
 Session	link	bare	lib/Session.wiz	84
-SimpLemmas	Bool.if_false	other-dotted	lib/SimpLemmas.wiz	64
-SimpLemmas	Bool.if_true	other-dotted	lib/SimpLemmas.wiz	62
-SimpLemmas	Nat.pow_succ	other-dotted	lib/SimpLemmas.wiz	53
-SimpLemmas	Nat.pow_zero	other-dotted	lib/SimpLemmas.wiz	51
-SimpLemmas	Option.map_none	other-dotted	lib/SimpLemmas.wiz	73
-SimpLemmas	Option.map_some	other-dotted	lib/SimpLemmas.wiz	75
-SimpLemmas	Prod.fst_mk	other-dotted	lib/SimpLemmas.wiz	78
-SimpLemmas	Prod.snd_mk	other-dotted	lib/SimpLemmas.wiz	80
 Std	Array	bare	lib/Std.wiz	33
 Std	Array.empty	other-dotted	lib/Std.wiz	35
 Std	Array.getD	other-dotted	lib/Std.wiz	42

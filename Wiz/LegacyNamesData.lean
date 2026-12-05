@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "77d0360439d58b5205d8e4d7c83f3911cd8ae92f745448cf43a2413d08ff3f8b"
+def sourceDigest : String := "fa28d8694042aa1a14ddecb8346695928c019ebd1d1f99132ae5200fa7f611f5"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -7778,14 +7778,6 @@ def keys : Array String :=
     "Session	Proto.recvC",
     "Session	Proto.sendC",
     "Session	link",
-    "SimpLemmas	Bool.if_false",
-    "SimpLemmas	Bool.if_true",
-    "SimpLemmas	Nat.pow_succ",
-    "SimpLemmas	Nat.pow_zero",
-    "SimpLemmas	Option.map_none",
-    "SimpLemmas	Option.map_some",
-    "SimpLemmas	Prod.fst_mk",
-    "SimpLemmas	Prod.snd_mk",
     "Std	Array",
     "Std	Array.empty",
     "Std	Array.getD",
@@ -8008,16 +8000,16 @@ def keys : Array String :=
     "Sys	Output",
     "Sys	Path.join",
     "Sys	Process.exec",
-    "Sys	Process.execRaw"] ++
-  #["Sys	Process.exit",
+    "Sys	Process.execRaw",
+    "Sys	Process.exit",
     "Sys	Process.id",
     "Sys	Process.output",
     "Sys	Process.outputWith",
     "Sys	Process.run",
     "Sys	Process.runWith",
     "Sys	Process.spawn",
-    "Sys	Process.spawnRaw",
-    "Sys	Process.spawnWith",
+    "Sys	Process.spawnRaw"] ++
+  #["Sys	Process.spawnWith",
     "Sys	Process.spawnWithRaw",
     "Sys	ProcessGroup",
     "Sys	ProcessGroup.toNat",
@@ -8408,16 +8400,16 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.severityOf",
     "Web.EditorModel	EditorModel.slice",
     "Web.EditorModel	EditorModel.snippetAt",
-    "Web.EditorModel	EditorModel.snippetBody"] ++
-  #["Web.EditorModel	EditorModel.snippetBrace",
+    "Web.EditorModel	EditorModel.snippetBody",
+    "Web.EditorModel	EditorModel.snippetBrace",
     "Web.EditorModel	EditorModel.snippetBraceDigits",
     "Web.EditorModel	EditorModel.snippetDigits",
     "Web.EditorModel	EditorModel.snippetGo",
     "Web.EditorModel	EditorModel.sortSegments",
     "Web.EditorModel	EditorModel.spanJson",
     "Web.EditorModel	EditorModel.split2",
-    "Web.EditorModel	EditorModel.splitAtLines",
-    "Web.EditorModel	EditorModel.splitAtLinesGo",
+    "Web.EditorModel	EditorModel.splitAtLines"] ++
+  #["Web.EditorModel	EditorModel.splitAtLinesGo",
     "Web.EditorModel	EditorModel.splitGoals",
     "Web.EditorModel	EditorModel.splitGoalsGo",
     "Web.EditorModel	EditorModel.squiggleSegments",
@@ -8808,16 +8800,16 @@ def keys : Array String :=
     "Web.Playground	Page.setPanel",
     "Web.Playground	Page.setText",
     "Web.Playground	Page.splitKey",
-    "Web.Playground	Page.stateOf"] ++
-  #["Web.Playground	Page.status",
+    "Web.Playground	Page.stateOf",
+    "Web.Playground	Page.status",
     "Web.Playground	Page.toolbar",
     "Web.Playground	Page.touch",
     "Web.Playground	Page.update",
     "Web.Playground	Page.view",
     "Web.Playground	Page.widgetHead",
     "Web.Playground	PageMsg",
-    "Web.Playground	PlaygroundMsg",
-    "Web.Playground	PlaygroundValue",
+    "Web.Playground	PlaygroundMsg"] ++
+  #["Web.Playground	PlaygroundValue",
     "Web.Playground	PlaygroundValue.at",
     "Web.Playground	PlaygroundValue.con",
     "Web.Playground	PlaygroundValue.digits",
@@ -9208,16 +9200,16 @@ def keys : Array String :=
     "Word	UIntN.land",
     "Word	UIntN.landNative",
     "Word	UIntN.le",
-    "Word	UIntN.leNative"] ++
-  #["Word	UIntN.lor",
+    "Word	UIntN.leNative",
+    "Word	UIntN.lor",
     "Word	UIntN.lorNative",
     "Word	UIntN.lt",
     "Word	UIntN.ltNative",
     "Word	UIntN.max",
     "Word	UIntN.mkR",
     "Word	UIntN.mod",
-    "Word	UIntN.modNative",
-    "Word	UIntN.msb",
+    "Word	UIntN.modNative"] ++
+  #["Word	UIntN.msb",
     "Word	UIntN.msbNative",
     "Word	UIntN.mul",
     "Word	UIntN.mulNative",

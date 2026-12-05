@@ -48,20 +48,20 @@ def exList {A : Type} (xs : List A) : xs ++ [] = xs := by
 -- ## Nat powers
 
 /-- `b ^ 0 = 1`. -/
-def Nat.pow_zero (b : Nat) : b ^ 0 = 1 := rfl
+def SimpLemmas.Nat.pow_zero (b : Nat) : b ^ 0 = 1 := rfl
 /-- `b ^ (n + 1) = b * b ^ n` (the exponent recurses, so the step is on the left). -/
-def Nat.pow_succ (b n : Nat) : b ^ Nat.succ n = b * b ^ n := rfl
+def SimpLemmas.Nat.pow_succ (b n : Nat) : b ^ Nat.succ n = b * b ^ n := rfl
 
 -- Neither power rule is registered: `b ^ 0` computes to `1`, so its left side is gone in
 -- the goal, and `b ^ (n + 1) → b * b ^ n` expands the term; both stay explicit
--- (`rw (Nat.pow_zero b)`, `simp only [Nat.pow_succ]`).
+-- (`rw (SimpLemmas.Nat.pow_zero b)`, `simp only [SimpLemmas.Nat.pow_succ]`).
 
 -- ## Booleans
 
 /-- `if true then a else b = a`. -/
-def Bool.if_true {A : Type} (a b : A) : (if Bool.true then a else b) = a := rfl
+def SimpLemmas.Bool.if_true {A : Type} (a b : A) : (if Bool.true then a else b) = a := rfl
 /-- `if false then a else b = b`. -/
-def Bool.if_false {A : Type} (a b : A) : (if Bool.false then a else b) = b := rfl
+def SimpLemmas.Bool.if_false {A : Type} (a b : A) : (if Bool.false then a else b) = b := rfl
 
 -- The two `if`s are not registered: the condition is a closed data value, so the left
 -- side computes to the branch and the goal never contains the `if`. They stay available
@@ -70,14 +70,14 @@ def Bool.if_false {A : Type} (a b : A) : (if Bool.false then a else b) = b := rf
 -- ## Option and pairs
 
 /-- Mapping over `none` is `none`. -/
-def Option.map_none {A B : Type} (f : A → B) : Option.map f .none = .none := rfl
+def SimpLemmas.Option.map_none {A B : Type} (f : A → B) : Option.map f .none = .none := rfl
 /-- Mapping over `some a` applies the function. -/
-def Option.map_some {A B : Type} (f : A → B) (a : A) :
+def SimpLemmas.Option.map_some {A B : Type} (f : A → B) (a : A) :
     Option.map f (.some a) = .some (f a) := rfl
 /-- The first projection of a pair. -/
-def Prod.fst_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).1 = a := rfl
+def SimpLemmas.Prod.fst_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).1 = a := rfl
 /-- The second projection of a pair. -/
-def Prod.snd_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).2 = b := rfl
+def SimpLemmas.Prod.snd_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).2 = b := rfl
 
 -- Not registered: `Option.map f none` and `(a, b).1` compute to a data value or a
 -- variable, and `Option.map f (some a)` computes to a constructor carrying `f` and `a`;
