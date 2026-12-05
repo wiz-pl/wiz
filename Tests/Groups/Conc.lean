@@ -58,11 +58,11 @@ def stage : Nat → (1 c : Chan (Proto.dual Q)) → IO Unit
   | .zero => fun c => Chan.recv c (fun xs c' =>
       Chan.send c' (total xs) (fun c'' => Chan.close c'' (IO.pure ())))
   | .succ n => fun c => Chan.recv c (fun xs c' =>
-      Chan.fork Q (stage n) (fun d => Chan.send d (bump xs) (fun d' =>
+      Session.Chan.fork Q (stage n) (fun d => Chan.send d (bump xs) (fun d' =>
         Chan.recv d' (fun s d'' => Chan.close d''
           (Chan.send c' s (fun c'' => Chan.close c'' (IO.pure ())))))))
 def shared : List Nat := upto 100
-def main : IO Unit := Chan.fork Q (stage 50) (fun d =>
+def main : IO Unit := Session.Chan.fork Q (stage 50) (fun d =>
   Chan.send d shared (fun d' => Chan.recv d' (fun s d'' =>
     Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
 "
@@ -89,7 +89,7 @@ def client (1 c : Chan (items 3)) : IO Unit :=
 def full (1 c : Chan (items 2)) : IO Unit :=
   Chan.send c (.val 1) (fun c1 =>
     Chan.send c1 (.val 2) (fun c2 => Chan.close c2 (IO.pure ())))
-def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
+def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
 "
 
 /-- Eight threads bump one counter a thousand times each (MVar.modify: the linear
@@ -105,7 +105,7 @@ def worker (m : MVar Nat) (l : Lock) : Nat → IO Unit
       IO.bind (Lock.with l (IO.pure ())) (fun _ => worker m l n))
 def spawnN (m : MVar Nat) (l : Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
+  | .succ k => Session.Chan.fork Proto.done (fun c => Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
       (fun c => Chan.close c (spawnN m l done k))
 def waitN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
@@ -135,7 +135,7 @@ def sumN : Nat → Stream Nat → Nat
   | .succ k, s => s.head + sumN k s.tail
 def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let s := natsFrom 0;
-  Chan.fork Proto.done (fun c => Chan.close c (MVar.put r (sumN 2000 s)))
+  Session.Chan.fork Proto.done (fun c => Chan.close c (MVar.put r (sumN 2000 s)))
     (fun c => Chan.close c (IO.bind (MVar.take r) (fun a =>
       IO.println (Nat.toString (a + sumN 2000 s))))))
 "
@@ -159,7 +159,7 @@ def work : Nat → Nat → Nat
   | .succ k, acc => work k (acc + sum table + lazySum ())
 def spawnN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (MVar.put done (work 100 0)))
+  | .succ k => Session.Chan.fork Proto.done (fun c => Chan.close c (MVar.put done (work 100 0)))
       (fun c => Chan.close c (spawnN done k))
 def waitN (done : MVar Nat) : Nat → Nat → IO Nat
   | .zero, acc => IO.pure acc
@@ -186,7 +186,7 @@ def verdict (r : Except String ExitStatus) : Nat :=
     | _ => 0
   | .error _ => 0
 def both (c : Child) (m : MVar Nat) : IO Unit :=
-  Chan.fork Proto.done
+  Session.Chan.fork Proto.done
     (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
     (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
 def main : IO Unit := do
@@ -226,7 +226,7 @@ def main : IO Unit := EIO.toIO (do
   FS.writeFile p (fill 400 \"\");
   f ← File.open p \"r\";
   m ← EIO.lift (MVar.new (A := Nat));
-  n ← EIO.lift (Chan.fork Proto.done
+  n ← EIO.lift (Session.Chan.fork Proto.done
     (fun ch => Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
     (fun ch => Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
       IO.bind (File.close f) (fun _ => MVar.take m)))));
@@ -295,7 +295,7 @@ def main : IO Unit := EIO.toIO (do
   let p := Path.join d \"moved.txt\";
   FS.writeFile p \"moved\\n\";
   m ← EIO.lift (MVar.new (A := String));
-  EIO.lift (Chan.fork Proto.done
+  EIO.lift (Session.Chan.fork Proto.done
     (fun ch => Chan.close ch (reader p m))
     (fun ch => Chan.close ch (IO.bind (MVar.take m) (fun s =>
       IO.bind (FS.removeAll d) (fun _ => IO.println s))))))
@@ -349,22 +349,22 @@ def concGroup : Group where
   parallel := true
   cases := [
     { name := "a dependent protocol: the pure semantics `link` runs it", run := fun _ =>
-        okLibs (concSum ++ "#eval (link sumProto (client 100) server).1") ["5050"] },
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 100) server).1") ["5050"] },
     { name := "the same protocol over a channel, server in a new thread", run := fun _ =>
-        cRunLibs (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        cRunLibs (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 1000 c) (fun s => IO.println (Nat.toString s)))") "500500\n" },
-    { name := "Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
-        okLibs (concSum ++ "#eval (link sumProto (client 300) server).1") ["45150"]
-        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Proc.runLinked sumProto (client 300) server)\n" ++
-          "  (fun r => IO.bind Chan.forks (fun k =>\n" ++
+    { name := "Session.Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 300) server).1") ["45150"]
+        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Session.Proc.runLinked sumProto (client 300) server)\n" ++
+          "  (fun r => IO.bind Session.Chan.forks (fun k =>\n" ++
           "    IO.println (String.append (Nat.toString r.1) (String.append \" forks \" (Nat.toString k)))))")
           "45150 forks 1\n" },
     { name := "a chain of 51 threads; endpoints move into children", run := fun _ =>
         cRunLibs concChain "9950\n4950\n" },
     { name := "cancellation is a branch of the protocol", run := fun _ => do
         cRunLibs concCancel "cancelled after 30\n"
-        cRunLibs (concCancel.replace "def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
-          "def main : IO Unit := Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
+        cRunLibs (concCancel.replace "def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
+          "def main : IO Unit := Session.Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
     { name := "owned handles (lib/Handle.wiz): released exactly once, no use after release", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- write a file through an owned handle, release it, read it back\n" ++
@@ -408,7 +408,7 @@ def concGroup : Group where
         cRunLibs concHandleMoved "moved\n" },
     { name := "handles (conc-02): the ω capture the types allow compiles (the runtime serialises it)", run := fun _ =>
         okLibs ("import Sys\nimport Session\n" ++
-          "def shared (f : File) : IO Unit := Chan.fork Proto.done\n" ++
+          "def shared (f : File) : IO Unit := Session.Chan.fork Proto.done\n" ++
           "  (fun c => Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
           "  (fun c => Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
     { name := "Ref: cells owned by linear points-to tokens; a function's type is its triple", run := fun _ => do
@@ -446,10 +446,10 @@ def concGroup : Group where
     { name := "closed definitions (CAFs, 15i) used by eight threads at once: a table and a memoised suspension in it", run := fun _ =>
         cRunLibs concCaf "3198400000\n" },
     { name := "WIZ_NO_THREADS (R2): forking, and the waits only another thread could end (empty MVar, full MVar, held lock), stop with a clear message; MVars and locks that never wait work", run := fun _ => do
-        noThreadsFails concCounter "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
-        noThreadsFails (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        noThreadsFails concCounter "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+        noThreadsFails (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 10 c) (fun s => IO.println (Nat.toString s)))")
-          "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+          "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.new (A := Nat);\n" ++
           "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n")
           "wiz: MVar.take of an empty MVar would wait forever: threads are not available in this build"

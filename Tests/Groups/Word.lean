@@ -37,7 +37,7 @@ def wordGroup : Group where
     { name := "the definitions compute in the kernel", run := fun _ =>
         okLib (wordTable ++ s!"def t : main = ({wordTableValue} : List Nat) := refl main") },
     { name := "#eval runs the definitions", run := fun _ =>
-        okLib (wordTable ++ "#eval main") [wordTableValue] },
+        okLib (wordTable ++ "#term main") [wordTableValue] },
     { name := "#run runs the definitions", run := fun _ =>
         okLib (wordTable ++ "#run main") [wordTableValue] },
     { name := "compiled code runs the natives (C)", run := fun _ => cRun wordTable wordTableValue },
@@ -58,7 +58,7 @@ def wordGroup : Group where
         okLib "import Word\ndef f (a b : I16) : Bool := a.lt b\n#eval f (I16.ofNeg 2) (I16.ofNat 1)" [".true"] },
     { name := "64-bit edges: the kernel", run := fun _ =>
         okLib (wordTable64 ++ s!"def t : main = ({wordTable64Value} : List Nat) := refl main") },
-    { name := "64-bit edges: #eval", run := fun _ => okLib (wordTable64 ++ "#eval main") [wordTable64Value] },
+    { name := "64-bit edges: #eval", run := fun _ => okLib (wordTable64 ++ "#term main") [wordTable64Value] },
     { name := "64-bit edges: #run", run := fun _ => okLib (wordTable64 ++ "#run main") [wordTable64Value] },
     { name := "64-bit edges: C", run := fun _ => cRun wordTable64 wordTable64Value },
     { name := "64-bit edges: LLVM", run := fun _ => cRun (llvm := true) wordTable64 wordTable64Value },
