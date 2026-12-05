@@ -208,18 +208,18 @@ def seplogicGroup : Group where
     { name := "HeapBorrow: a borrow of a heap cell, specified by its functional model", run := fun _ => do
         okLibs ("import HeapBorrow\n" ++
           "def incr (n : Nat) : Result (Unit × Nat) := Result.ok ((), Nat.succ n)\n" ++
-          "def t1 (l n : Nat) : Triple (l ↦ n) (Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = Nat.succ n) ⋆ (l ↦ v))) :=\n" ++
-          "  Prog.borrowMut_spec l n incr (fun _ v => v = Nat.succ n) rfl\n" ++
-          "def t2 (l r n m : Nat) : Triple ((l ↦ n) ⋆ (r ↦ m)) (Prog.borrowMut l incr) (fun _ => (l ↦ Nat.succ n) ⋆ (r ↦ m)) := by\n" ++
+          "def t1 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = Nat.succ n) ⋆ (l ↦ v))) :=\n" ++
+          "  HeapBorrow.Prog.borrowMut_spec l n incr (fun _ v => v = Nat.succ n) rfl\n" ++
+          "def t2 (l r n m : Nat) : Triple ((l ↦ n) ⋆ (r ↦ m)) (HeapBorrow.Prog.borrowMut l incr) (fun _ => (l ↦ Nat.succ n) ⋆ (r ↦ m)) := by\n" ++
           "  xstep\n" ++
-          "  xapp (Prog.handBack_ok l n () (Nat.succ n))\n" ++
+          "  xapp (HeapBorrow.Prog.handBack_ok l n () (Nat.succ n))\n" ++
           "def len (n : Nat) : Result Nat := Result.ok (Nat.succ n)\n" ++
-          "def t3 (l n : Nat) : Triple (l ↦ n) (Prog.borrowShr l len) (fun k => hpure (k = Nat.succ n) ⋆ (l ↦ n)) :=\n" ++
-          "  Prog.borrowShr_spec l n len (fun k => k = Nat.succ n) rfl\n")
+          "def t3 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowShr l len) (fun k => hpure (k = Nat.succ n) ⋆ (l ↦ n)) :=\n" ++
+          "  HeapBorrow.Prog.borrowShr_spec l n len (fun k => k = Nat.succ n) rfl\n")
         failsLibs ("import HeapBorrow\n" ++
           "def incr (n : Nat) : Result (Unit × Nat) := Result.ok ((), Nat.succ n)\n" ++
-          "def bad (l n : Nat) : Triple (l ↦ n) (Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = n) ⋆ (l ↦ v))) :=\n" ++
-          "  Prog.borrowMut_spec l n incr (fun _ v => v = n) rfl") "not definitionally equal" }
+          "def bad (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = n) ⋆ (l ↦ v))) :=\n" ++
+          "  HeapBorrow.Prog.borrowMut_spec l n incr (fun _ v => v = n) rfl") "not definitionally equal" }
   ]
 
 builtin_initialize registerGroup seplogicGroup

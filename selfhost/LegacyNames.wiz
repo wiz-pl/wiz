@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "fa28d8694042aa1a14ddecb8346695928c019ebd1d1f99132ae5200fa7f611f5"
+def legacySourceDigest : String := "d95b9200f7976e36c3d60a1e5803e8e3d41af34ba361b9b69dc7c7c52b32a1aa"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1389,20 +1389,6 @@ def legacyNameKeys : List String := [
   "Handle#Owned.burn",
   "Handle#Owned.mint",
   "Handle#Process.spawnOwned",
-  "HeapBorrow#Prog.borrowMut",
-  "HeapBorrow#Prog.borrowMut2",
-  "HeapBorrow#Prog.borrowMut2_spec",
-  "HeapBorrow#Prog.borrowMut_spec",
-  "HeapBorrow#Prog.borrowShr",
-  "HeapBorrow#Prog.borrowShr_spec",
-  "HeapBorrow#Prog.handBack",
-  "HeapBorrow#Prog.handBack2",
-  "HeapBorrow#Prog.handBack2_ok",
-  "HeapBorrow#Prog.handBack2_spec",
-  "HeapBorrow#Prog.handBackShr",
-  "HeapBorrow#Prog.handBackShr_spec",
-  "HeapBorrow#Prog.handBack_ok",
-  "HeapBorrow#Prog.handBack_spec",
   "Hoare#Bool.substP",
   "Hoare#Heap.Bounded",
   "Hoare#Heap.FreeAt",

@@ -46,12 +46,12 @@ def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 
 -- ## 3. On the heap: the same function, its arguments in two cells
 --
--- `Prog.borrowMut2 p q f` reads the two cells, runs `f` on the values and writes the final
+-- `HeapBorrow.Prog.borrowMut2 p q f` reads the two cells, runs `f` on the values and writes the final
 -- values back. `swapCells` is the lowered Feral `swap` with its two handles opened over the
 -- cells' values (the shape `Uniq.borrow` gives a caller).
 
 def swapCells (p q : Nat) : Prog U64 Unit :=
-  Prog.borrowMut2 p q (fun a b => Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
+  HeapBorrow.Prog.borrowMut2 p q (fun a b => Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
 
 -- (a) by the x-tactics directly: `xgo` steps through the reads, the Feral function (which
 -- computes to `.ok (b, a)`) and the writes
@@ -65,7 +65,7 @@ def swapCells_spec' (p q : Nat) (a b : U64) :
     Triple ((p ↦ a) ⋆ (q ↦ b)) (swapCells p q)
       (fun _ => hexists (fun (v : U64) => hexists (fun (w : U64) =>
         hpure (v = b ∧ w = a) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) :=
-  Prog.borrowMut2_spec p q a b _ (fun _ v w => v = b ∧ w = a) (rfl, rfl)
+  HeapBorrow.Prog.borrowMut2_spec p q a b _ (fun _ v w => v = b ∧ w = a) (rfl, rfl)
 
 -- (c) the frame rule: a third cell that `swap` is not given is untouched (the reading of
 -- "a Feral function can't touch what it isn't lent" in separation logic)
