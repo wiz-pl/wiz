@@ -485,10 +485,6 @@ Deriving	deriveInhabited	bare	lib/Deriving.wiz	305
 Deriving	deriveRepr	bare	lib/Deriving.wiz	348
 Deriving	exceptReprPrec	bare	lib/Deriving.wiz	90
 Deriving	pairReprPrec	bare	lib/Deriving.wiz	85
-Dist.Bridge	Bridge.FReach	leaf-prefixed	lib/Dist/Bridge.wiz	66
-Dist.Bridge	Bridge.SpecModel	leaf-prefixed	lib/Dist/Bridge.wiz	45
-Dist.Bridge	Bridge.SpecModel.run_image	leaf-prefixed	lib/Dist/Bridge.wiz	74
-Dist.Bridge	Bridge.SpecModel.safety	leaf-prefixed	lib/Dist/Bridge.wiz	94
 Dist.Checker	Checker.AllInv	leaf-prefixed	lib/Dist/Checker.wiz	220
 Dist.Checker	Checker.Closed	leaf-prefixed	lib/Dist/Checker.wiz	216
 Dist.Checker	Checker.ContainsInit	leaf-prefixed	lib/Dist/Checker.wiz	212
