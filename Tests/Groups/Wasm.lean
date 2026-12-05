@@ -18,6 +18,15 @@ def nodeAvailable : IO Bool := do
     pure (out.exitCode == 0)
   catch _ => pure false
 
+/-- The 1-based line of the first line of `path` that contains `needle`. A positioned
+error's line moves whenever the library is edited, so the checks derive it from the
+source instead of pinning a copy of the file's current layout. -/
+def declLine (path : String) (needle : String) : IO Nat := do
+  let lines := (← IO.FS.readFile path).splitOn "\n"
+  match lines.findIdx? (·.contains needle) with
+  | some i => pure (i + 1)
+  | none => throw (IO.userError s!"`{path}` has no line containing `{needle}`")
+
 /-- Elaborate a source with the test library and compile `main` to a Wasm module. The
 module is checked by `Wiz.WasmValidate.validate` before it is returned, so a test sees
 the same structural validation that `Build.compileWasm` does. -/
@@ -543,7 +552,8 @@ def wasmGroup : Group where
         match sel with
         | .ok _ => throw (IO.userError "an extern with no wasm implementation was selected")
         | .error e =>
-          check ((e.splitOn "lib/IO.wiz:254:1").length > 1) e
+          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Bytes.empty`").length > 1) e
           check ((e.splitOn "implemented by: c").length > 1) e
@@ -556,7 +566,8 @@ def wasmGroup : Group where
         match ← Build.build ({} : Toolchain) s "main" (dir / "m.wasm") false false false 0 true with
         | .ok _ => throw (IO.userError "the build accepted a program with no wasm implementation")
         | .error e =>
-          check ((e.splitOn "lib/IO.wiz:254:1").length > 1) e
+          let line ← declLine "lib/IO.wiz" "Bytes.empty : Bytes"
+          check ((e.splitOn s!"lib/IO.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Bytes.empty` has no `wasm` implementation (implemented by: c)").length > 1) e },
     { name := "dropping the wasm row is a positioned refusal at lib/Std.wiz", run := fun _ => do
@@ -567,7 +578,8 @@ def wasmGroup : Group where
         match sel with
         | .ok _ => throw (IO.userError "Array.push was selected without a wasm row")
         | .error e =>
-          check ((e.splitOn "lib/Std.wiz:37:1").length > 1) e
+          let line ← declLine "lib/Std.wiz" "Array.push : {A : Type}"
+          check ((e.splitOn s!"lib/Std.wiz:{line}:1").length > 1) e
           check ((e.splitOn "no-target-implementation").length > 1) e
           check ((e.splitOn "`Array.push`").length > 1) e },
     { name := "a wasm row whose symbol is not a runtime function fails as a codegen error", run := fun _ => do
