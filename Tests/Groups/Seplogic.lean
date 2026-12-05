@@ -58,7 +58,7 @@ def seplogicGroup : Group where
           "  HoareExamples.Prog.swap_spec p q a b") "mismatch"
         -- a wrong value read back
         failsLibsWithin 60 ("import Hoare\n" ++
-          "def bad (l : Nat) : Triple (l ↦ 1) (Prog.read l) (fun r => hpure (r = 2) ⋆ (l ↦ 1)) :=\n" ++
+          "def bad (l : Nat) : Triple (l ↦ 1) (Prog.read l) (fun r => HProp.hpure (r = 2) ⋆ (l ↦ 1)) :=\n" ++
           "  Triple.read l 1") "mismatch" },
     { name := "wp is a monotone, frame-preserving monad morphism; the triple rules", run := fun _ =>
         okLibs ("import Hoare\n" ++
@@ -68,7 +68,7 @@ def seplogicGroup : Group where
           "  Triple (P ⋆ H) c (fun a => Q a ⋆ H) := Triple.frame H t\n" ++
           "def t4 (l : Nat) : Triple (l ↦ 1) (Prog.bind (Prog.read l) (fun v => Prog.write l (Nat.succ v))) (fun _ => l ↦ 2) :=\n" ++
           "  Triple.bind (Triple.read l 1) (fun r => Triple.pure (fun e =>\n" ++
-          "    @Eq.substProp Nat (fun (x : Nat) => Triple (l ↦ 1) (Prog.write l (Nat.succ x)) (fun _ => l ↦ 2)) 1 r (Eq.symm e) (Triple.write l 2 1)))") },
+          "    @Logic.Eq.substProp Nat (fun (x : Nat) => Triple (l ↦ 1) (Prog.write l (Nat.succ x)) (fun _ => l ↦ 2)) 1 r (Logic.Eq.symm e) (Triple.write l 2 1)))") },
     { name := "13o: separation-logic notation ⌜P⌝, ∃ʰ x, H and ⦃P⦄ c ⦃r, Q⦄, printed back (goals too)", run := fun _ =>
         okLibs ("import HoareTactics\n" ++
           "def w (l : Nat) : ⦃l ↦ 1⦄ Prog.write l 2 ⦃_, l ↦ 2⦄ := Triple.write l 2 1\n#check w\n#check @Triple.ref\n" ++
@@ -76,26 +76,26 @@ def seplogicGroup : Group where
           "#check fun (l : Nat) (Q : Unit → HProp Nat) => ⦃l ↦ 1⦄ Prog.write l 2 ⦃Q⦄\n" ++
           "def g (l v : Nat) : ⦃l ↦ v⦄ Prog.read l ⦃r, l ↦ v ⋆ ⌜r = v⌝⦄ := by\n  trace_state\n  xgo")
           ["w : (l : Nat) → ⦃l ↦ 1⦄ Prog.write Nat l 2 ⦃_, l ↦ 2⦄",
-           "Triple.ref : {V : Type} → (v : V) → ⦃emp V⦄ Prog.ref V v ⦃l, l ↦ v⦄",
+           "Triple.ref : {V : Type} → (v : V) → ⦃HProp.emp V⦄ Prog.ref V v ⦃l, l ↦ v⦄",
            "fun l => ∃ʰ n, l ↦ n ⋆ ⌜n = 1⌝ : Nat → HProp Nat",
            "fun l Q => ⦃l ↦ 1⦄ Prog.write Nat l 2 ⦃Q⦄ : Nat → (Unit → HProp Nat) → Prop",
            "l : Nat\nv : Nat\n⊢ ⦃l ↦ v⦄ Prog.read Nat l ⦃r, l ↦ v ⋆ ⌜r = v⌝ ⦄"] },
     { name := "... and in x-tactic failures", run := fun _ =>
-        failsLibs "import HoareTactics\ndef h (l : Nat) : (l ↦ 1) ⋆ emp ⊢ (l ↦ 2) := by xsimpl" "⊢ (l ↦ 1 ⊢ l ↦ 2)" },
+        failsLibs "import HoareTactics\ndef h (l : Nat) : (l ↦ 1) ⋆ HProp.emp ⊢ (l ↦ 2) := by xsimpl" "⊢ (l ↦ 1 ⊢ l ↦ 2)" },
     { name := "swap and in-place list reversal are verified", run := fun _ =>
         okLibs ("import HoareExamples\n#check @HoareExamples.Prog.swap_spec\n#check @HoareExamples.Prog.reverse_spec")
           ["HoareExamples.Prog.swap_spec : (p : Nat) → (q : Nat) → (a : Nat) → (b : Nat) → ⦃p ↦ a ⋆ q ↦ b⦄ HoareExamples.Prog.swap p q ⦃_, p ↦ b ⋆ q ↦ a⦄",
            "HoareExamples.Prog.reverse_spec : (L : List Nat) → (fuel : Nat) → (p : Nat) → Nat.lt (List.length Nat L) fuel = .true → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.reverse fuel p ⦃r, HoareExamples.MList (List.reverse Nat L) r⦄"] },
     { name := "a faulting program has no triple from a satisfiable precondition", run := fun _ =>
-        failsLibs ("import Hoare\ndef bad : Triple (@emp Nat) (@Prog.fail Nat Unit) (fun (_ : Unit) => @emp Nat) :=\n" ++
-          "  Triple.ret () (fun (_ : Unit) => @emp Nat)") "mismatch" },
+        failsLibs ("import Hoare\ndef bad : Triple (@HProp.emp Nat) (@Prog.fail Nat Unit) (fun (_ : Unit) => @HProp.emp Nat) :=\n" ++
+          "  Triple.ret () (fun (_ : Unit) => @HProp.emp Nat)") "mismatch" },
     { name := "the programs run on concrete heaps, as adequacy says", run := fun _ =>
         okLibs ("import HoareExamples\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.swap 1 2) (HoareExamples.Heap.ofList (.cons 10 (.cons 20 .nil)) 1) 3 3\n" ++
           -- the list 1, 2, 3 in cells at 1, 3, 5
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.reverse 10 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 7\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.reverse 2 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 7\n" ++
-          "#eval HoareExamples.Prog.show (Prog.bind (Prog.ref 7) (fun l => Prog.read l)) Heap.empty 0 2")
+          "#eval HoareExamples.Prog.show (Prog.bind (Prog.ref 7) (fun l => Prog.read l)) HProp.Heap.empty 0 2")
           [".some ((), .cons .none (.cons (.some 20) (.cons (.some 10) .nil)))",
            -- reversed: the cell at 5 (value 3) points to 3 (value 2), which points to 1 (value 1)
            ".some (5, .cons .none (.cons (.some 1) (.cons (.some 0) (.cons (.some 2) (.cons (.some 1) (.cons (.some 3) (.cons (.some 3) .nil)))))))",
@@ -104,13 +104,13 @@ def seplogicGroup : Group where
     { name := "xsimpl: cancellation up to AC, ∃ on both sides, pure facts, emp, htop and wands", run := fun _ =>
         okLibs ("import HoareTactics\n" ++
           "def e1 (a b c : HProp Nat) : (a ⋆ b) ⋆ c ⊢ c ⋆ (b ⋆ a) := by xsimpl\n" ++
-          "def e2 (p q : Nat) : (p ↦ 1) ⋆ (q ↦ 2) ⊢ hexists (fun (n : Nat) => (q ↦ n) ⋆ (p ↦ 1)) := by xsimpl\n" ++
-          "def e3 (p : Nat) : hexists (fun (n : Nat) => hpure (n = 3) ⋆ (p ↦ n)) ⊢ hexists (fun (m : Nat) => p ↦ m) := by xsimpl\n" ++
-          "def e4 (a b : HProp Nat) : emp ⋆ (a ⋆ emp) ⋆ b ⊢ b ⋆ a ⋆ htop ⋆ emp := by xsimpl\n" ++
+          "def e2 (p q : Nat) : (p ↦ 1) ⋆ (q ↦ 2) ⊢ HProp.hexists (fun (n : Nat) => (q ↦ n) ⋆ (p ↦ 1)) := by xsimpl\n" ++
+          "def e3 (p : Nat) : HProp.hexists (fun (n : Nat) => HProp.hpure (n = 3) ⋆ (p ↦ n)) ⊢ HProp.hexists (fun (m : Nat) => p ↦ m) := by xsimpl\n" ++
+          "def e4 (a b : HProp Nat) : HProp.emp ⋆ (a ⋆ HProp.emp) ⋆ b ⊢ b ⋆ a ⋆ HProp.htop ⋆ HProp.emp := by xsimpl\n" ++
           "def e5 (a b c : HProp Nat) : c ⋆ (a ⋆ (a −∗ b)) ⊢ b ⋆ c := by xsimpl\n" ++
           "def e6 (a b : HProp Nat) : a ⊢ b −∗ (a ⋆ b) := by xsimpl\n" ++
-          "def e7 (P : Prop) (hP : P) (a : HProp Nat) : a ⊢ hpure P ⋆ a := by xsimpl\n" ++
-          "def e8 (p : Nat) (a : HProp Nat) : hexists (fun (n : Nat) => hpure (n = p) ⋆ a) ⊢ a := by\n  xpull as n, h\n  xsimpl") },
+          "def e7 (P : Prop) (hP : P) (a : HProp Nat) : a ⊢ HProp.hpure P ⋆ a := by xsimpl\n" ++
+          "def e8 (p : Nat) (a : HProp Nat) : HProp.hexists (fun (n : Nat) => HProp.hpure (n = p) ⋆ a) ⊢ a := by\n  xpull as n, h\n  xsimpl") },
     { name := "xsimpl leaves what it cannot prove", run := fun _ => do
         failsLibs "import HoareTactics\ndef bad (a b c : HProp Nat) : a ⋆ b ⊢ c ⋆ a := by xsimpl" "⊢ (b ⊢ c)"
         failsLibs "import HoareTactics\ndef bad (p : Nat) : (p ↦ 1) ⊢ (p ↦ 2) := by xsimpl" "unsolved goals"
@@ -120,13 +120,13 @@ def seplogicGroup : Group where
     { name := "the x-tactics verify a counter, list length, map and free on mutable lists", run := fun _ =>
         okLibs ("import HoareExamples\n#check @HoareExamples.Prog.incr3_spec\n#check @HoareExamples.Prog.counter_spec\n#check @HoareExamples.Prog.length_spec\n" ++
           "#check @HoareExamples.Prog.incrAll.spec\n#check @HoareExamples.Prog.freeAll.spec\n" ++
-          "#eval HoareExamples.Prog.show (HoareExamples.Prog.counter) Heap.empty 0 1\n" ++
+          "#eval HoareExamples.Prog.show (HoareExamples.Prog.counter) HProp.Heap.empty 0 1\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.length 10 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 0")
           ["HoareExamples.Prog.incr3_spec : (p : Nat) → (q : Nat) → (m : Nat) → (n : Nat) → ⦃p ↦ m ⋆ q ↦ n⦄ HoareExamples.Prog.incr3 p q ⦃_, q ↦ .succ n ⋆ p ↦ .succ (.succ m) ⦄",
-           "HoareExamples.Prog.counter_spec : ⦃emp Nat⦄ HoareExamples.Prog.counter ⦃r, ∃ʰ c, ⌜r = 1⌝ ⋆ c ↦ 1⦄",
+           "HoareExamples.Prog.counter_spec : ⦃HProp.emp Nat⦄ HoareExamples.Prog.counter ⦃r, ∃ʰ c, ⌜r = 1⌝ ⋆ c ↦ 1⦄",
            "HoareExamples.Prog.length_spec : (L : List Nat) → (fuel : Nat) → (p : Nat) → Nat.lt (List.length Nat L) fuel = .true → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.length fuel p ⦃r, ⌜r = List.length Nat L⌝ ⋆ HoareExamples.MList L p⦄",
            "HoareExamples.Prog.incrAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length Nat L) f = .true → (p : Nat) → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.incrAll f p ⦃_, HoareExamples.MList (HoareExamples.List.incr L) p⦄",
-           "HoareExamples.Prog.freeAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length Nat L) f = .true → (p : Nat) → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.freeAll f p ⦃_, emp Nat⦄",
+           "HoareExamples.Prog.freeAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length Nat L) f = .true → (p : Nat) → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.freeAll f p ⦃_, HProp.emp Nat⦄",
            ".some (1, .cons (.some 1) .nil)", ".some (3, .nil)"] },
     { name := "xgo steps through values computed through private structures (Region's Uniq, as Feral lowers)", run := fun _ => do
         let src := "import HoareTactics\nimport Region\n" ++
@@ -186,10 +186,10 @@ def seplogicGroup : Group where
           "    Triple ((p ↦ a) ⋆ (q ↦ b)) (EffHeap.Eff.toProg (incrBoth p q)) (fun _ => (p ↦ Nat.succ a) ⋆ (q ↦ Nat.succ b)) := by\n" ++
           "  xgo\n" ++
           "-- the same program, run as a heap program\n" ++
-          "def cells (o : Option (Unit × Heap Nat × Nat)) : Option (Option Nat × Option Nat) := match o with\n" ++
+          "def cells (o : Option (Unit × HProp.Heap Nat × Nat)) : Option (Option Nat × Option Nat) := match o with\n" ++
           "  | .some r => .some (r.2.1 1, r.2.1 2)\n" ++
           "  | .none => .none\n" ++
-          "#eval cells (Prog.run (EffHeap.Eff.toProg (incrBoth 1 2)) (Heap.union (Heap.single 1 10) (Heap.single 2 20)) 3)\n" ++
+          "#eval cells (Prog.run (EffHeap.Eff.toProg (incrBoth 1 2)) (HProp.Heap.union (HProp.Heap.single 1 10) (HProp.Heap.single 2 20)) 3)\n" ++
           "-- reordering two cell operations, as a triple: a proof for one order serves the other\n" ++
           "def swapOrder (p q x y : Nat) (H : HProp Nat) (Q : Nat × Unit → HProp Nat)\n" ++
           "    (k : (ab : Nat × Unit) → Triple ((EffHeap.Cell.post p x (@EffHeap.CellOp.get Nat p) ab.1 ⋆ EffHeap.Cell.post q y (@EffHeap.CellOp.put Nat q 7) ab.2) ⋆ H) (Prog.ret ab) Q) :\n" ++
@@ -208,17 +208,17 @@ def seplogicGroup : Group where
     { name := "HeapBorrow: a borrow of a heap cell, specified by its functional model", run := fun _ => do
         okLibs ("import HeapBorrow\n" ++
           "def incr (n : Nat) : Result (Unit × Nat) := Result.ok ((), Nat.succ n)\n" ++
-          "def t1 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = Nat.succ n) ⋆ (l ↦ v))) :=\n" ++
+          "def t1 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => HProp.hexists (fun (v : Nat) => HProp.hpure (v = Nat.succ n) ⋆ (l ↦ v))) :=\n" ++
           "  HeapBorrow.Prog.borrowMut_spec l n incr (fun _ v => v = Nat.succ n) rfl\n" ++
           "def t2 (l r n m : Nat) : Triple ((l ↦ n) ⋆ (r ↦ m)) (HeapBorrow.Prog.borrowMut l incr) (fun _ => (l ↦ Nat.succ n) ⋆ (r ↦ m)) := by\n" ++
           "  xstep\n" ++
           "  xapp (HeapBorrow.Prog.handBack_ok l n () (Nat.succ n))\n" ++
           "def len (n : Nat) : Result Nat := Result.ok (Nat.succ n)\n" ++
-          "def t3 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowShr l len) (fun k => hpure (k = Nat.succ n) ⋆ (l ↦ n)) :=\n" ++
+          "def t3 (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowShr l len) (fun k => HProp.hpure (k = Nat.succ n) ⋆ (l ↦ n)) :=\n" ++
           "  HeapBorrow.Prog.borrowShr_spec l n len (fun k => k = Nat.succ n) rfl\n")
         failsLibs ("import HeapBorrow\n" ++
           "def incr (n : Nat) : Result (Unit × Nat) := Result.ok ((), Nat.succ n)\n" ++
-          "def bad (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => hexists (fun (v : Nat) => hpure (v = n) ⋆ (l ↦ v))) :=\n" ++
+          "def bad (l n : Nat) : Triple (l ↦ n) (HeapBorrow.Prog.borrowMut l incr) (fun _ => HProp.hexists (fun (v : Nat) => HProp.hpure (v = n) ⋆ (l ↦ v))) :=\n" ++
           "  HeapBorrow.Prog.borrowMut_spec l n incr (fun _ v => v = n) rfl") "not definitionally equal" }
   ]
 

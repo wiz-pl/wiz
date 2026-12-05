@@ -30,22 +30,22 @@ def inside (b : Plot.Bounds) (t : Plot.Tick) : Bool :=
 def niceMant (m : Nat) : Bool :=
   Bool.or (Nat.beq m 1) (Bool.or (Nat.beq m 2) (Nat.beq m 5))
 
-def multQ (step v : Q) : Bool :=
+def multQ (step v : Rat.Q) : Bool :=
   Int.beq (Int.mod (Int.mul v.num step.den) (Int.mul v.den step.num)) 0
 
 def mult (s : Plot.Step) (t : Plot.Tick) : Bool := multQ s.value t.value
 
-def nrOk (lo hi : Q) : Bool :=
+def nrOk (lo hi : Rat.Q) : Bool :=
   let p := Plot.padBounds lo hi;
   let b := Plot.niceRange lo hi 6;
-  let s := Plot.niceStep (Q.sub p.hi p.lo) 6;
+  let s := Plot.niceStep (Rat.Q.sub p.hi p.lo) 6;
   Bool.and (Bool.and (Plot.qLt b.lo b.hi)
       (Bool.and (Plot.qLe b.lo p.lo) (Plot.qLe p.hi b.hi)))
     (Bool.and (multQ s.value b.lo) (multQ s.value b.hi))
 
-def okDomain (lo hi : Q) : Bool :=
+def okDomain (lo hi : Rat.Q) : Bool :=
   let b := Plot.padBounds lo hi;
-  let s := Plot.niceStep (Q.sub b.hi b.lo) 6;
+  let s := Plot.niceStep (Rat.Q.sub b.hi b.lo) 6;
   let ts := Plot.ticksWith b s 6;
   let n := List.length ts;
   Bool.and (niceMant s.mant)
@@ -53,7 +53,7 @@ def okDomain (lo hi : Q) : Bool :=
       (Bool.and (List.all (inside b) ts) (Bool.and (inc ts) (List.all (mult s) ts))))
 
 #term List.map (fun p => okDomain p.1 p.2) [
-  ((0 : Q), (1 : Q)), (0, Plot.frac 7 3), (5, 5), (-5, 5), (0, Plot.frac 1 1000000000),
+  ((0 : Rat.Q), (1 : Rat.Q)), (0, Plot.frac 7 3), (5, 5), (-5, 5), (0, Plot.frac 1 1000000000),
   (999999, 1000001), (Plot.fracInt (-12345) 100, Plot.fracInt 6789 100)]
 #term nrOk 0 1
 #term nrOk (Plot.fracInt (-7) 3) (Plot.frac 22 7)
@@ -65,11 +65,11 @@ def plotTicksExpected : List String := [
 
 def plotDomainsSrc : String := r#"import Plot
 
-def between (b : Plot.Bounds) (v : Q) : Bool :=
+def between (b : Plot.Bounds) (v : Rat.Q) : Bool :=
   Bool.and (Plot.qLt b.lo v) (Plot.qLt v b.hi)
 
-def logLo (vs : List Q) (v : Q) : Bool := Plot.qEq (Plot.logBoundsOf vs).lo v
-def logHi (vs : List Q) (v : Q) : Bool := Plot.qEq (Plot.logBoundsOf vs).hi v
+def logLo (vs : List Rat.Q) (v : Rat.Q) : Bool := Plot.qEq (Plot.logBoundsOf vs).lo v
+def logHi (vs : List Rat.Q) (v : Rat.Q) : Bool := Plot.qEq (Plot.logBoundsOf vs).hi v
 
 #term between (Plot.boundsOf [5] .false) 5
 #term between (Plot.boundsOf [0] .false) 0
@@ -102,16 +102,16 @@ def inside (b : Plot.Bounds) (t : Plot.Tick) : Bool :=
 def mantOk (t : Plot.Tick) : Bool :=
   Bool.or (Int.beq t.mant 1) (Bool.or (Int.beq t.mant 2) (Int.beq t.mant 5))
 
-def okLog (lo hi : Q) : Bool :=
+def okLog (lo hi : Rat.Q) : Bool :=
   let b := Plot.logBoundsOf [lo, hi];
   let ts := Plot.logTicks b 6;
   Bool.and (List.all (fun t => Bool.and (inside b t) (mantOk t)) ts) (inc ts)
 
 #term List.map (fun p => okLog p.1 p.2) [
-  ((1 : Q), (10 : Q)), (1, 100), (Plot.frac 1 1000, 3), (Plot.frac 1 1000000000, Plot.frac 9 1000000000)]
-#term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Q), 10]) 6)
-#term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Q), 100]) 6)
-#term List.map (fun t => Plot.showDec t.mant t.exp) (Plot.logTicks (Plot.logBoundsOf [(1 : Q), 10]) 6)
+  ((1 : Rat.Q), (10 : Rat.Q)), (1, 100), (Plot.frac 1 1000, 3), (Plot.frac 1 1000000000, Plot.frac 9 1000000000)]
+#term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 10]) 6)
+#term List.length (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 100]) 6)
+#term List.map (fun t => Plot.showDec t.mant t.exp) (Plot.logTicks (Plot.logBoundsOf [(1 : Rat.Q), 10]) 6)
 "#
 
 def plotLogExpected : List String := [

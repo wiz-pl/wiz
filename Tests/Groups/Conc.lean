@@ -349,22 +349,22 @@ def concGroup : Group where
   parallel := true
   cases := [
     { name := "a dependent protocol: the pure semantics `link` runs it", run := fun _ =>
-        okLibs (concSum ++ "#eval (link sumProto (client 100) server).1") ["5050"] },
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 100) server).1") ["5050"] },
     { name := "the same protocol over a channel, server in a new thread", run := fun _ =>
-        cRunLibs (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        cRunLibs (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 1000 c) (fun s => IO.println (Nat.toString s)))") "500500\n" },
-    { name := "Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
-        okLibs (concSum ++ "#eval (link sumProto (client 300) server).1") ["45150"]
-        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Proc.runLinked sumProto (client 300) server)\n" ++
-          "  (fun r => IO.bind Chan.forks (fun k =>\n" ++
+    { name := "Session.Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 300) server).1") ["45150"]
+        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Session.Proc.runLinked sumProto (client 300) server)\n" ++
+          "  (fun r => IO.bind Session.Chan.forks (fun k =>\n" ++
           "    IO.println (String.append (Nat.toString r.1) (String.append \" forks \" (Nat.toString k)))))")
           "45150 forks 1\n" },
     { name := "a chain of 51 threads; endpoints move into children", run := fun _ =>
         cRunLibs concChain "9950\n4950\n" },
     { name := "cancellation is a branch of the protocol", run := fun _ => do
         cRunLibs concCancel "cancelled after 30\n"
-        cRunLibs (concCancel.replace "def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
-          "def main : IO Unit := Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
+        cRunLibs (concCancel.replace "def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
+          "def main : IO Unit := Session.Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
     { name := "owned handles (lib/Handle.wiz): released exactly once, no use after release", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- write a file through an owned handle, release it, read it back\n" ++
@@ -446,10 +446,10 @@ def concGroup : Group where
     { name := "closed definitions (CAFs, 15i) used by eight threads at once: a table and a memoised suspension in it", run := fun _ =>
         cRunLibs concCaf "3198400000\n" },
     { name := "WIZ_NO_THREADS (R2): forking, and the waits only another thread could end (empty MVar, full MVar, held lock), stop with a clear message; MVars and locks that never wait work", run := fun _ => do
-        noThreadsFails concCounter "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
-        noThreadsFails (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        noThreadsFails concCounter "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+        noThreadsFails (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 10 c) (fun s => IO.println (Nat.toString s)))")
-          "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+          "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.new (A := Nat);\n" ++
           "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n")
           "wiz: MVar.take of an empty MVar would wait forever: threads are not available in this build"

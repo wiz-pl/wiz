@@ -155,7 +155,7 @@ def userCalc : String := "import Nat
 def Same (a b : Nat) : Prop := (a ≤ b) ∧ (b ≤ a)
 infix:50 \" ≈≈ \" => Same
 def Same.trans {a b c : Nat} (h1 : a ≈≈ b) (h2 : b ≈≈ c) : a ≈≈ c :=
-  And.intro (Nat.le_trans a b c h1.1 h2.1) (Nat.le_trans c b a h2.2 h1.2)
+  Logic.And.intro (Nat.le_trans a b c h1.1 h2.1) (Nat.le_trans c b a h2.2 h1.2)
 instance {a b c : Nat} : Trans (a ≈≈ b) (b ≈≈ c) (a ≈≈ c) :=
   Trans.mk (fun h h' => Same.trans h h')
 def t (a b c : Nat) (h1 : a ≈≈ b) (h2 : b ≈≈ c) : a ≈≈ c :=

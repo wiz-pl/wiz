@@ -75,7 +75,7 @@ def goalsPrelude : String :=
   "     Json.field \"items\" (Json.mkArr [item body])])\n" ++
   "def paneHtml (body : String) : String :=\n" ++
   "  Loom.toHtml (Goals.panel M.tag M.span M.reconnect M.key\n" ++
-  "    (Goals.effect Goals.initial \"view\" (paneView body) \"\"))\n"
+  "    (Goals.effect Goals.initial \"Optic.view\" (paneView body) \"\"))\n"
 
 def loomGroup : Group where
   name := "loom"

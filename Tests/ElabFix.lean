@@ -181,8 +181,8 @@ def group : Group where
     { name := "the unifier meets an equation with its computed form (unify-computed-equations)", run := fun _ =>
         okOptic ("import Optic\n" ++
           "def t3 (x : Nat) (xs ys : List Nat) (h : xs = ys) : List.cons x xs = List.cons x ys :=\n" ++
-          "  Eq.congrArg (List.cons x) h\n" ++
-          "def t4 (a b : Nat) (h : a = b) : Nat.succ a = Nat.succ b := Eq.congrArg Nat.succ h") },
+          "  Logic.Eq.congrArg (List.cons x) h\n" ++
+          "def t4 (a b : Nat) (h : a = b) : Nat.succ a = Nat.succ b := Logic.Eq.congrArg Nat.succ h") },
     -- (#257) the expected equation is stuck on the third argument of `Eq.trans`
     -- (`L = ?c`), and the given equation's type has already computed to a Σ of field
     -- equations: the unifier reads the original sides off the Σ (`eqDataSides?`, #256)

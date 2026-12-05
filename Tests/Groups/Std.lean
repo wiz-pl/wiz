@@ -51,10 +51,10 @@ def stdGroup : Group where
           "def r1 (n : Nat) : (n + 0) * 1 = n := by\n  rw (Nat.mul_one (n + 0))\n  rw (Nat.add_zero n)\n  rfl\n" ++
           "def r2 (n : Nat) : n * 0 = 0 := by\n  rw (Nat.mul_zero n)\n  rfl\n" ++
           "def r3 (n : Nat) : 1 * n = n := by\n  rw (Nat.one_mul n)\n  rfl\n" ++
-          "def r4 (b : Bool) (n : Nat) : (if !(!b) then n else 0) = (if b then n else 0) := by\n  rw (Bool.not_not b)\n  rfl\n" ++
-          "def r5 (b : Bool) : (b && Bool.true) = b := by\n  rw (Bool.and_true b)\n  rfl\n" ++
-          "def r6 (b : Bool) : (b && Bool.false) = Bool.false := by\n  rw (Bool.and_false b)\n  rfl\n" ++
-          "def r7 (b : Bool) : (b || Bool.false) = b := by\n  rw (Bool.or_false b)\n  rfl\n" ++
+          "def r4 (b : Bool) (n : Nat) : (if !(!b) then n else 0) = (if b then n else 0) := by\n  rw (Logic.Bool.not_not b)\n  rfl\n" ++
+          "def r5 (b : Bool) : (b && Bool.true) = b := by\n  rw (Logic.Bool.and_true b)\n  rfl\n" ++
+          "def r6 (b : Bool) : (b && Bool.false) = Bool.false := by\n  rw (Logic.Bool.and_false b)\n  rfl\n" ++
+          "def r7 (b : Bool) : (b || Bool.false) = b := by\n  rw (Logic.Bool.or_false b)\n  rfl\n" ++
           "def r8 {A : Type} (xs : List A) : List.append xs .nil = xs := by\n  rw (List.append_nil xs)\n  rfl\n" ++
           "def r9 {A : Type} (xs ys : List A) : List.length (List.append xs ys) = List.length xs + List.length ys := by\n  rw (List.length_append_eq xs ys)\n  rfl\n" ++
           "def r10 (f : Nat → Nat) (g : Nat → Nat) (xs : List Nat) :\n    List.map f (List.map g xs) = List.map (fun x => f (g x)) xs := by\n  rw (List.map_map f g xs)\n  rfl\n" ++
@@ -114,7 +114,7 @@ def stdGroup : Group where
     { name := "ring: the tactic reads the goal (Nat, Int, ≈ at Q; binders introduced)", run := fun _ =>
         okLibs ("import RingTactic\ndef a (x y : Int) : (x - y) * (x + y) = x * x - y * y := by ring\n" ++
           "def b : (m n : Nat) → Nat.succ m * n = n + m * n := by ring\n" ++
-          "def c (p q : Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring\n" ++
+          "def c (p q : Rat.Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring\n" ++
           "def d (f : Int → Int) (x : Int) : f x * (x + 1) - f (x) = x * f x := by ring\n" ++
           "def e (x : Int) : (x + 2) * (x - 3) = x * x - x - 6 := by ring\n#print axioms c")
           ["'c' does not depend on any axioms"] },
