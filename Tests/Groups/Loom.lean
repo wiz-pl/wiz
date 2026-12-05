@@ -177,34 +177,34 @@ def loomGroup : Group where
           [r#""<button data-wiz-on-click=\"0\">x</button>""#, "1", "0"] },
     { name := "state: base64url round-trips text, and refuses non-canonical input", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term Draft.base64UrlEncode \"hello world\\n\"\n" ++
-          "#term String.eq (match Draft.base64UrlDecode (Draft.base64UrlEncode \"λ → ∀ 😀\") with | .some s => s | .none => \"\") \"λ → ∀ 😀\"\n" ++
-          "#term Draft.base64UrlDecode \"ab\"\n" ++
-          "#term Draft.base64UrlDecode \"a\"\n" ++
-          "#term Draft.base64UrlDecode \"%\"")
+          "#term Web.Draft.base64UrlEncode \"hello world\\n\"\n" ++
+          "#term String.eq (match Web.Draft.base64UrlDecode (Web.Draft.base64UrlEncode \"λ → ∀ 😀\") with | .some s => s | .none => \"\") \"λ → ∀ 😀\"\n" ++
+          "#term Web.Draft.base64UrlDecode \"ab\"\n" ++
+          "#term Web.Draft.base64UrlDecode \"a\"\n" ++
+          "#term Web.Draft.base64UrlDecode \"%\"")
           [r#""aGVsbG8gd29ybGQK""#, ".true", ".none", ".none", ".none"] },
     { name := "state: the fragment is a preset id or the base64url code", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term Draft.encodeFragment listsState\n" ++
-          "#term match Draft.decodeFragment \"#preset=lists\" with | .some s => s.preset | .none => \"none\"\n" ++
-          "#term String.eq (match Draft.decodeFragment (Draft.encodeFragment custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
-          "#term Draft.decodeFragment \"#preset=nope\"\n" ++
-          "#term Draft.decodeFragment \"#code=ab\"\n" ++
-          "#term Draft.decodeFragment \"\"")
+          "#term Web.Draft.encodeFragment listsState\n" ++
+          "#term match Web.Draft.decodeFragment \"#preset=lists\" with | .some s => s.preset | .none => \"none\"\n" ++
+          "#term String.eq (match Web.Draft.decodeFragment (Web.Draft.encodeFragment custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
+          "#term Web.Draft.decodeFragment \"#preset=nope\"\n" ++
+          "#term Web.Draft.decodeFragment \"#code=ab\"\n" ++
+          "#term Web.Draft.decodeFragment \"\"")
           ["\"#preset=lists\"", r#""lists""#, ".true", ".none", ".none", ".none"] },
     { name := "state: the draft is versioned JSON, and a stale preset is dropped", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term String.eq (match Draft.parseDraft (Draft.serializeDraft custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
-          "#term match Draft.parseDraft \"{\\\"version\\\":1,\\\"code\\\":\\\"custom\\\",\\\"preset\\\":\\\"lists\\\"}\" with | .some s => s.preset | .none => \"none\"\n" ++
-          "#term Draft.parseDraft \"{\\\"version\\\":2,\\\"code\\\":\\\"x\\\"}\"\n" ++
-          "#term Draft.parseDraft \"not json\"")
+          "#term String.eq (match Web.Draft.parseDraft (Web.Draft.serializeDraft custom) with | .some s => s.code | .none => \"\" ) custom.code\n" ++
+          "#term match Web.Draft.parseDraft \"{\\\"version\\\":1,\\\"code\\\":\\\"custom\\\",\\\"preset\\\":\\\"lists\\\"}\" with | .some s => s.preset | .none => \"none\"\n" ++
+          "#term Web.Draft.parseDraft \"{\\\"version\\\":2,\\\"code\\\":\\\"x\\\"}\"\n" ++
+          "#term Web.Draft.parseDraft \"not json\"")
           [".true", r#""""#, ".none", ".none"] },
     { name := "state: the embedded Prelude is added only when there is no import", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term String.eq (Draft.withPrelude \"def one : Nat := 1\") \"import Prelude\\n\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Draft.withPrelude \"import Prelude\\ndef one : Nat := 1\") \"import Prelude\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Draft.withPrelude \"  import Std\\ndef one : Nat := 1\") \"  import Std\\ndef one : Nat := 1\"\n" ++
-          "#term String.eq (Draft.withPrelude \"imported : Nat := 1\") \"import Prelude\\n\\nimported : Nat := 1\"")
+          "#term String.eq (Web.Draft.withPrelude \"def one : Nat := 1\") \"import Prelude\\n\\ndef one : Nat := 1\"\n" ++
+          "#term String.eq (Web.Draft.withPrelude \"import Prelude\\ndef one : Nat := 1\") \"import Prelude\\ndef one : Nat := 1\"\n" ++
+          "#term String.eq (Web.Draft.withPrelude \"  import Std\\ndef one : Nat := 1\") \"  import Std\\ndef one : Nat := 1\"\n" ++
+          "#term String.eq (Web.Draft.withPrelude \"imported : Nat := 1\") \"import Prelude\\n\\nimported : Nat := 1\"")
           [".true", ".true", ".true", ".true"] },
     { name := "page: a step asks for effects and an ack clears them", run := fun _ =>
         okLoom (draftPrelude ++
@@ -228,9 +228,9 @@ def loomGroup : Group where
            r#""""#, r#""lists""#] },
     { name := "page: the load precedence is fragment, draft, default", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term (Page.effect Page.initial \"load\" (Draft.encodeFragment listsState) \"\").preset\n" ++
-          "#term String.eq (Page.effect Page.initial \"load\" (Draft.encodeFragment listsState) \"\").editor.text (Examples.codeOf \"lists\")\n" ++
-          "#term String.eq (Page.effect Page.initial \"load\" \"\" (Draft.serializeDraft custom)).editor.text custom.code\n" ++
+          "#term (Page.effect Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
+          "#term String.eq (Page.effect Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Examples.codeOf \"lists\")\n" ++
+          "#term String.eq (Page.effect Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
           "#term String.eq (Page.effect Page.initial \"load\" \"#nope\" \"\").editor.text (Examples.codeOf Examples.defaultExampleId)\n" ++
           "#term (Page.effect Page.initial \"load\" \"#nope\" \"\").note")
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
