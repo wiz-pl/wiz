@@ -2391,9 +2391,6 @@ SatTactic	SatT.unfoldHead	other-dotted	lib/SatTactic.wiz	318
 SatTactic	SatT.varsFrom	other-dotted	lib/SatTactic.wiz	290
 SatTactic	Tactic.satDecide	other-dotted	lib/SatTactic.wiz	525
 SatTactic	Tactic.satDecideNative	other-dotted	lib/SatTactic.wiz	530
-Scope	Done	bare	lib/Scope.wiz	66
-Scope	Join	bare	lib/Scope.wiz	60
-Scope	Join.get	other-dotted	lib/Scope.wiz	87
 Scry.AiCfg	ACfg	bare	scry/src/Scry/AiCfg.wiz	261
 Scry.AiCfg	ACfg.outEdges	other-dotted	scry/src/Scry/AiCfg.wiz	277
 Scry.AiCfg	ACfg.stmt	other-dotted	scry/src/Scry/AiCfg.wiz	274

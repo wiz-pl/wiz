@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "68945d5b79f7ac3c0c4110a1854a11afa3743939ef40da5fdf2011cd6f233ccb"
+def sourceDigest : String := "2375bcc7fbb2ac4ea4ca13bbc3260324998ac42b373a6eb4b624d2a810bcab22"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -2401,18 +2401,15 @@ def keys : Array String :=
     "SatTactic	SatT.varsFrom",
     "SatTactic	Tactic.satDecide",
     "SatTactic	Tactic.satDecideNative",
-    "Scope	Done",
-    "Scope	Join",
-    "Scope	Join.get",
     "Scry.AiCfg	ACfg",
     "Scry.AiCfg	ACfg.outEdges",
     "Scry.AiCfg	ACfg.stmt",
     "Scry.AiCfg	ACfg.stmtGo",
-    "Scry.AiCfg	ACond"] ++
-  #["Scry.AiCfg	ACond.refine",
+    "Scry.AiCfg	ACond",
+    "Scry.AiCfg	ACond.refine",
     "Scry.AiCfg	AEdge",
-    "Scry.AiCfg	AEdge.transfer",
-    "Scry.AiCfg	AExpr",
+    "Scry.AiCfg	AEdge.transfer"] ++
+  #["Scry.AiCfg	AExpr",
     "Scry.AiCfg	AExpr.eval",
     "Scry.AiCfg	AExpr.eval_sound_stmt",
     "Scry.AiCfg	AStmt",
@@ -2808,11 +2805,11 @@ def keys : Array String :=
     "Scry.Bench	Scry.benchLoadCorpus",
     "Scry.Bench	Scry.benchMacroFpr",
     "Scry.Bench	Scry.benchMacroTpr",
-    "Scry.Bench	Scry.benchMapIndex"] ++
-  #["Scry.Bench	Scry.benchMarkdown",
+    "Scry.Bench	Scry.benchMapIndex",
+    "Scry.Bench	Scry.benchMarkdown",
     "Scry.Bench	Scry.benchMatchGo",
-    "Scry.Bench	Scry.benchMemNat",
-    "Scry.Bench	Scry.benchMetricsJson",
+    "Scry.Bench	Scry.benchMemNat"] ++
+  #["Scry.Bench	Scry.benchMetricsJson",
     "Scry.Bench	Scry.benchMetricsOf",
     "Scry.Bench	Scry.benchMissingFromRun",
     "Scry.Bench	Scry.benchOptsFor",
@@ -3208,11 +3205,11 @@ def keys : Array String :=
     "Scry.CsCmd	Scry.Cs.coverageOfDiags",
     "Scry.CsCmd	Scry.Cs.csprojIncludes",
     "Scry.CsCmd	Scry.Cs.defaultPackCandidates",
-    "Scry.CsCmd	Scry.Cs.depthCount"] ++
-  #["Scry.CsCmd	Scry.Cs.depthsOf",
+    "Scry.CsCmd	Scry.Cs.depthCount",
+    "Scry.CsCmd	Scry.Cs.depthsOf",
     "Scry.CsCmd	Scry.Cs.diagOfMem",
-    "Scry.CsCmd	Scry.Cs.diagOfWarning",
-    "Scry.CsCmd	Scry.Cs.discover",
+    "Scry.CsCmd	Scry.Cs.diagOfWarning"] ++
+  #["Scry.CsCmd	Scry.Cs.discover",
     "Scry.CsCmd	Scry.Cs.errorKind",
     "Scry.CsCmd	Scry.Cs.errorRows",
     "Scry.CsCmd	Scry.Cs.excludedRows",
@@ -3608,11 +3605,11 @@ def keys : Array String :=
     "Scry.CsLower	Scry.Cs.stemOf",
     "Scry.CsLower	Scry.Cs.stmtText",
     "Scry.CsLower	Scry.Cs.storePos",
-    "Scry.CsLower	Scry.Cs.storePrimary"] ++
-  #["Scry.CsLower	Scry.Cs.switchGroups",
+    "Scry.CsLower	Scry.Cs.storePrimary",
+    "Scry.CsLower	Scry.Cs.switchGroups",
     "Scry.CsLower	Scry.Cs.tableAwaited",
-    "Scry.CsLower	Scry.Cs.taskResultRaw",
-    "Scry.CsLower	Scry.Cs.termText",
+    "Scry.CsLower	Scry.Cs.taskResultRaw"] ++
+  #["Scry.CsLower	Scry.Cs.termText",
     "Scry.CsLower	Scry.Cs.throwHere",
     "Scry.CsLower	Scry.Cs.typeDecls",
     "Scry.CsLower	Scry.Cs.typeHint",
@@ -4008,11 +4005,11 @@ def keys : Array String :=
     "Scry.Dynamic	Scry.DynLink",
     "Scry.Dynamic	Scry.DynOpts",
     "Scry.Dynamic	Scry.DynReport",
-    "Scry.Dynamic	Scry.DynSite"] ++
-  #["Scry.Dynamic	Scry.DynTool",
+    "Scry.Dynamic	Scry.DynSite",
+    "Scry.Dynamic	Scry.DynTool",
     "Scry.Dynamic	Scry.DynToolchain",
-    "Scry.Dynamic	Scry.DynWitness",
-    "Scry.Dynamic	Scry.dynAfter",
+    "Scry.Dynamic	Scry.DynWitness"] ++
+  #["Scry.Dynamic	Scry.dynAfter",
     "Scry.Dynamic	Scry.dynAfterOr",
     "Scry.Dynamic	Scry.dynApplyEnv",
     "Scry.Dynamic	Scry.dynAttachStatic",
@@ -4408,11 +4405,11 @@ def keys : Array String :=
     "Scry.EqPlan	Scry.Plan.canonLoopAn",
     "Scry.EqPlan	Scry.Plan.canonRow",
     "Scry.EqPlan	Scry.Plan.canonRowFrom",
-    "Scry.EqPlan	Scry.Plan.canonRowsGo"] ++
-  #["Scry.EqPlan	Scry.Plan.canonTuple",
+    "Scry.EqPlan	Scry.Plan.canonRowsGo",
+    "Scry.EqPlan	Scry.Plan.canonTuple",
     "Scry.EqPlan	Scry.Plan.canonTuplesGo",
-    "Scry.EqPlan	Scry.Plan.canonValue",
-    "Scry.EqPlan	Scry.Plan.canonicalise",
+    "Scry.EqPlan	Scry.Plan.canonValue"] ++
+  #["Scry.EqPlan	Scry.Plan.canonicalise",
     "Scry.EqPlan	Scry.Plan.check",
     "Scry.EqPlan	Scry.Plan.dbFacts",
     "Scry.EqPlan	Scry.Plan.eqRelsOk",
@@ -4808,11 +4805,11 @@ def keys : Array String :=
     "Scry.Lower	Scry.arrayDecl",
     "Scry.Lower	Scry.arrayDeclOf",
     "Scry.Lower	Scry.arrayLen",
-    "Scry.Lower	Scry.assemble"] ++
-  #["Scry.Lower	Scry.assignAddr",
+    "Scry.Lower	Scry.assemble",
+    "Scry.Lower	Scry.assignAddr",
     "Scry.Lower	Scry.assignOpOf",
-    "Scry.Lower	Scry.assignReg",
-    "Scry.Lower	Scry.assignSlot",
+    "Scry.Lower	Scry.assignReg"] ++
+  #["Scry.Lower	Scry.assignSlot",
     "Scry.Lower	Scry.bind",
     "Scry.Lower	Scry.bindGlobal",
     "Scry.Lower	Scry.bindSlot",
@@ -5208,11 +5205,11 @@ def keys : Array String :=
     "Scry.Nullness	Scry.stmtNode",
     "Scry.Nullness	Scry.translate",
     "Scry.Nullness	Scry.translateWith",
-    "Scry.Optics	Scry.Analysis.depFrom"] ++
-  #["Scry.Optics	Scry.Analysis.depTo",
+    "Scry.Optics	Scry.Analysis.depFrom",
+    "Scry.Optics	Scry.Analysis.depTo",
     "Scry.Optics	Scry.Analysis.depVar",
-    "Scry.Optics	Scry.Analysis.depVarL",
-    "Scry.Optics	Scry.Analysis.depVarL_getOver",
+    "Scry.Optics	Scry.Analysis.depVarL"] ++
+  #["Scry.Optics	Scry.Analysis.depVarL_getOver",
     "Scry.Optics	Scry.Analysis.depVarL_overId",
     "Scry.Optics	Scry.Analysis.depVarL_overOver",
     "Scry.Optics	Scry.Analysis.fnDefsF",
@@ -5608,11 +5605,11 @@ def keys : Array String :=
     "Scry.ProjectCache	Scry.FindingsCacheStats",
     "Scry.ProjectCache	Scry.FindingsCacheStats.line",
     "Scry.ProjectCache	Scry.LowerBody",
-    "Scry.ProjectCache	Scry.LowerHeader"] ++
-  #["Scry.ProjectCache	Scry.adBlocksGo",
+    "Scry.ProjectCache	Scry.LowerHeader",
+    "Scry.ProjectCache	Scry.adBlocksGo",
     "Scry.ProjectCache	Scry.adCallee",
-    "Scry.ProjectCache	Scry.adCond",
-    "Scry.ProjectCache	Scry.adExternals",
+    "Scry.ProjectCache	Scry.adCond"] ++
+  #["Scry.ProjectCache	Scry.adExternals",
     "Scry.ProjectCache	Scry.adFiles",
     "Scry.ProjectCache	Scry.adFunc",
     "Scry.ProjectCache	Scry.adFuncsGo",
@@ -6008,11 +6005,11 @@ def keys : Array String :=
     "Scry.Quire	QInitMeta",
     "Scry.Quire	QInsertRec",
     "Scry.Quire	QLeafOf",
-    "Scry.Quire	QLeafRecs"] ++
-  #["Scry.Quire	QLeafRecsAt",
+    "Scry.Quire	QLeafRecs",
+    "Scry.Quire	QLeafRecsAt",
     "Scry.Quire	QLeafRecsPerPage",
-    "Scry.Quire	QMagic",
-    "Scry.Quire	QMeta",
+    "Scry.Quire	QMagic"] ++
+  #["Scry.Quire	QMeta",
     "Scry.Quire	QMeta.encode",
     "Scry.Quire	QNewIndexRoot",
     "Scry.Quire	QNodesByChunk",
@@ -6408,11 +6405,11 @@ def keys : Array String :=
     "Scry.Reads	Scry.readTerminals",
     "Scry.Registry	Scry.AnalysisInput",
     "Scry.Registry	Scry.AnalysisOutput",
-    "Scry.Registry	Scry.AnalysisSpec"] ++
-  #["Scry.Registry	Scry.AnalysisTable",
+    "Scry.Registry	Scry.AnalysisSpec",
+    "Scry.Registry	Scry.AnalysisTable",
     "Scry.Registry	Scry.AnalysisTable.append",
-    "Scry.Registry	Scry.AnalysisTable.filter",
-    "Scry.Registry	Scry.RegistryReport",
+    "Scry.Registry	Scry.AnalysisTable.filter"] ++
+  #["Scry.Registry	Scry.RegistryReport",
     "Scry.Registry	Scry.analyses",
     "Scry.Registry	Scry.analysisHandles",
     "Scry.Registry	Scry.analysisLabels",
@@ -6808,11 +6805,11 @@ def keys : Array String :=
     "Scry.Sarif	Scry.notificationJson",
     "Scry.Sarif	Scry.originAt",
     "Scry.Sarif	Scry.partialFingerprintsJson",
-    "Scry.Sarif	Scry.pathLengthJson"] ++
-  #["Scry.Sarif	Scry.physicalLocationJson",
+    "Scry.Sarif	Scry.pathLengthJson",
+    "Scry.Sarif	Scry.physicalLocationJson",
     "Scry.Sarif	Scry.primaryLineHash",
-    "Scry.Sarif	Scry.regionJson",
-    "Scry.Sarif	Scry.relatedGo",
+    "Scry.Sarif	Scry.regionJson"] ++
+  #["Scry.Sarif	Scry.relatedGo",
     "Scry.Sarif	Scry.relatedLocations",
     "Scry.Sarif	Scry.renderSarif",
     "Scry.Sarif	Scry.renderSarifPartial",
@@ -7208,11 +7205,11 @@ def keys : Array String :=
     "Scry.WebCmd	Scry.webInfoAnswer",
     "Scry.WebCmd	Scry.webLinesJson",
     "Scry.WebCmd	Scry.webModelsGo",
-    "Scry.WebCmd	Scry.webReportOpts"] ++
-  #["Scry.WebCmd	Scry.webRun",
+    "Scry.WebCmd	Scry.webReportOpts",
+    "Scry.WebCmd	Scry.webRun",
     "Scry.WebCmd	Scry.webSourceOf",
-    "Scry.WebCmd	Scry.webSourcesGo",
-    "Scry.WebCmd	Scry.webTraceRoute",
+    "Scry.WebCmd	Scry.webSourcesGo"] ++
+  #["Scry.WebCmd	Scry.webTraceRoute",
     "Scry.WebCmd	Scry.webTraceStepsGo",
     "Scry.WebCmd	Scry.webUiTraceJson",
     "Scry.WebCmd	Scry.webUsage",
@@ -7608,11 +7605,11 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfSourceOfRecord",
     "Scry.WorkflowCmd	Scry.wfSourceStep",
     "Scry.WorkflowCmd	Scry.wfStaticAfterJson",
-    "Scry.WorkflowCmd	Scry.wfStaticJson"] ++
-  #["Scry.WorkflowCmd	Scry.wfStaticPath",
+    "Scry.WorkflowCmd	Scry.wfStaticJson",
+    "Scry.WorkflowCmd	Scry.wfStaticPath",
     "Scry.WorkflowCmd	Scry.wfStorePath",
-    "Scry.WorkflowCmd	Scry.wfStrAt",
-    "Scry.WorkflowCmd	Scry.wfVerdictExit",
+    "Scry.WorkflowCmd	Scry.wfStrAt"] ++
+  #["Scry.WorkflowCmd	Scry.wfVerdictExit",
     "Scry.WorkflowCmd	Scry.wfWitnessEnv",
     "Scry.WorkflowCmd	Scry.wfWitnessReject",
     "Scry.WorkflowCmd	Scry.wfWrapFindingJson",
@@ -8008,11 +8005,11 @@ def keys : Array String :=
     "Temporal	TL.nexts",
     "Temporal	TL.not",
     "Temporal	TL.now",
-    "Temporal	TL.nowB"] ++
-  #["Temporal	TL.or",
+    "Temporal	TL.nowB",
+    "Temporal	TL.or",
     "Temporal	TL.past",
-    "Temporal	TL.rank",
-    "Temporal	TL.sat",
+    "Temporal	TL.rank"] ++
+  #["Temporal	TL.sat",
     "Temporal	TL.splitAt",
     "Temporal	TL.splitTime",
     "Temporal	TL.stut",
@@ -8408,11 +8405,11 @@ def keys : Array String :=
     "Web.Highlight	Highlight.nodeWithNode",
     "Web.Highlight	Highlight.nodeWithNodeGo",
     "Web.Highlight	Highlight.orderedGo",
-    "Web.Highlight	Highlight.styleClass"] ++
-  #["Web.Highlight	Highlight.table",
+    "Web.Highlight	Highlight.styleClass",
+    "Web.Highlight	Highlight.table",
     "Web.Highlight	Highlight.text",
-    "Web.Highlight	Highlight.tokenAt",
-    "Web.Hover	Hover.Line",
+    "Web.Highlight	Highlight.tokenAt"] ++
+  #["Web.Hover	Hover.Line",
     "Web.Hover	Hover.LineState",
     "Web.Hover	Hover.Target",
     "Web.Hover	Hover.card",
@@ -8808,11 +8805,11 @@ def keys : Array String :=
     "Web.Selfhost	Selfhost.wordAtJson",
     "Web.Selfhost	Selfhost.wordEndGo",
     "Web.Selfhost	Selfhost.wordStartGo",
-    "Web.Source.Facts	Source.factsAt"] ++
-  #["Web.Source.Facts	Source.factsInFile",
+    "Web.Source.Facts	Source.factsAt",
+    "Web.Source.Facts	Source.factsInFile",
     "Web.Source.Facts	Source.factsOverlapping",
-    "Web.Source.Facts	Source.findingById",
-    "Web.Source.Facts	Source.findingsAt",
+    "Web.Source.Facts	Source.findingById"] ++
+  #["Web.Source.Facts	Source.findingsAt",
     "Web.Source.Model	Source.Answer",
     "Web.Source.Model	Source.Answer.shown",
     "Web.Source.Model	Source.FactRow",
@@ -9208,11 +9205,11 @@ def keys : Array String :=
     "WordArray	U64Array.size_empty",
     "WordArray	U64Array.size_push",
     "WordArray	U64Array.size_set",
-    "WordArray	U64Array.slice"] ++
-  #["WordArray	U64Array.sliceNative",
+    "WordArray	U64Array.slice",
+    "WordArray	U64Array.sliceNative",
     "WordArray	U64Array.toList",
-    "WordArray	U64Array.toListNative",
-    "WordArray	U64Array.toList_ofList",
+    "WordArray	U64Array.toListNative"] ++
+  #["WordArray	U64Array.toList_ofList",
     "WordArray	U8Array",
     "WordArray	U8Array.append",
     "WordArray	U8Array.appendNative",
