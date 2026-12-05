@@ -165,7 +165,7 @@ static wiz_chan *wiz_chan_of(wiz_val c, int *side) {
    caller gets end 0 */
 WIZ_API wiz_val wiz_chan_fork(wiz_val child) {
 #ifdef WIZ_NO_THREADS
-  wiz_no_threads("Chan.fork");
+  wiz_no_threads("Session.Chan.fork");
 #endif
   wiz_chan *ch = (wiz_chan *)calloc(1, sizeof(wiz_chan));
   pthread_mutex_init(&ch->mu, NULL);
