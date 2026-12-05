@@ -231,7 +231,7 @@ def loomGroup : Group where
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
           "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Web.Examples.codeOf \"lists\")\n" ++
           "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Web.Examples.codeOf Examples.defaultExampleId)\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Web.Examples.codeOf Web.Examples.defaultExampleId)\n" ++
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").note")
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
     { name := "page: the keyboard policy consumes only its shortcuts", run := fun _ =>
@@ -389,7 +389,7 @@ def loomGroup : Group where
         -- the session with the callback and diffs old against new.
         okLoom ("import Web.Widget\n" ++
           "def ws : List Web.Widget.Widget :=\n" ++
-          "  .cons (Widget.slider \"gain\" \"input\" \"0.50\" \"onGain\")\n" ++
+          "  .cons (Web.Widget.slider \"gain\" \"input\" \"0.50\" \"onGain\")\n" ++
           "    (.cons (Web.Widget.plot \"trace\" \"click\" \"{}\" \"onGain\") .nil)\n" ++
           "def cb (e : Web.Widget.Event) (wss : List Web.Widget.Widget) : List Web.Widget.Widget :=\n" ++
           "  List.map (fun w => match String.eq w.id e.widget with\n" ++
@@ -403,7 +403,7 @@ def loomGroup : Group where
           "#term String.contains (Web.Widget.handle cb (Web.Widget.display ws) \"gain\" \"input\" \"0.75\") \"\\\"op\\\"\"")
           [".true", ".true", ".true", "2", ".true", ".true"] },
     { name := "Widget: a Plot.Chart becomes a display-only widget whose fragment is the SVG", run := fun _ =>
-        -- `Widget.plotOf` is the `lib/Plot.wiz` adapter: the SVG replaces the plot
+        -- `Web.Widget.plotOf` is the `lib/Plot.wiz` adapter: the SVG replaces the plot
         -- placeholder, so the notebook needs no front-end renderer for it.
         okLoom ("import Plot\nimport Web.Widget\n" ++
           "def chart : Plot.Chart :=\n" ++
