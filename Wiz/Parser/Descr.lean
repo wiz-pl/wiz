@@ -121,6 +121,9 @@ structure ParserTables where
   A protected KIND cannot be registered at all; a protected TOKEN cannot be claimed as the
   first item of a `command` rule (that is where the header competes). -/
   protectedKinds : Array Name := #[]
+  /-- tokens the header competes for: a `command` rule may not claim one as its first item
+  (`import` is the first user; see `protectedKinds`) -/
+  protectedTokens : Array String := #[]
   /-- every node kind in use, so generated kind names stay unique -/
   kinds : Std.HashMap Name Unit := {}
   /-- keyword scopes (13j): the words that are not identifiers inside the categories of a

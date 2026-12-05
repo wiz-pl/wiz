@@ -592,7 +592,9 @@ def tables : ParserTables :=
   -- (measured: deleting the selfhost's hand-written seed took `=selfhost` from 231/0 to 93/138).
   -- The token has to come from the fixed table; only the *rules* belong in the prelude.
   let t := t.addTokens ["do", "←"]
-  let t := { t with protectedKinds := t.protectedKinds.push "command.import" }
+  let t := { t with
+    protectedKinds := t.protectedKinds.push "command.import"
+    protectedTokens := t.protectedTokens.push "import" }
   ["term", "command", "level", "tactic"].foldl addMetaParsers t
 
 /-- The number of children a descriptor adds to its node, when that is fixed. -/

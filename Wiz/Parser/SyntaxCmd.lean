@@ -115,6 +115,13 @@ def addSyntax (tables : ParserTables) (cmd : Syntax) : Except String ParserTable
   -- (protected syntax) a rule may not take away something the header needs before any module
   -- is loaded. The KIND is refused outright; a TOKEN is refused only where the header
   -- competes, i.e. as the first item of a `command` rule.
+  let firstTok? : Option String :=
+    if first.isOfKind "stx.atom" then (first.getArg 0).getStr? else none
+  if !isTrailing then
+    if let some v := firstTok? then
+      let v := v.trimAscii.toString
+      if tables.protectedTokens.contains v then
+        throw s!"syntax: '{v}' is a keyword here: it is parsed before any module is loaded, so a command rule cannot take it"
   if tables.protectedKinds.contains kind then
     throw s!"syntax: `{kind}` is protected: it is parsed before any module is loaded, so a rule cannot redefine it"
   if isTrailing then
