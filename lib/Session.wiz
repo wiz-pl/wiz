@@ -29,7 +29,7 @@ in a data structure (Σ fields are ω, and `match` can't bind fields linearly ye
 
 **Deadlock freedom by construction** (decision CS2; the argument and its scope are in
 docs/stages/25-concurrency.md, 25c): a program that uses only this API — no `MVar`,
-no `Lock` (lib/MVar.wiz), no other blocking primitive, no `partial` definitions — can't
+no `MVar.Lock` (lib/MVar.wiz), no other blocking primitive, no `partial` definitions — can't
 deadlock: channels form a forest (each `fork` adds one channel between a new thread
 and its parent, and an endpoint moves only into the child a `fork` starts), endpoints
 are linear (nobody waits for an end that was dropped), and every process is total. The

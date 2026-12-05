@@ -99,11 +99,11 @@ two cases below do. -/
 def concCounter : String := "import IO
 import Session
 import MVar
-def worker (m : MVar Nat) (l : Lock) : Nat → IO Unit
+def worker (m : MVar Nat) (l : MVar.Lock) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ n => IO.bind (MVar.modify m (fun x => x + 1)) (fun _ =>
-      IO.bind (Lock.with l (IO.pure ())) (fun _ => worker m l n))
-def spawnN (m : MVar Nat) (l : Lock) (done : MVar Nat) : Nat → IO Unit
+      IO.bind (MVar.Lock.with l (IO.pure ())) (fun _ => worker m l n))
+def spawnN (m : MVar Nat) (l : MVar.Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ k => Chan.fork Proto.done (fun c => Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
       (fun c => Chan.close c (spawnN m l done k))
@@ -112,7 +112,7 @@ def waitN (done : MVar Nat) : Nat → IO Unit
   | .succ k => IO.bind (MVar.take done) (fun _ => waitN done k)
 def main : IO Unit := do1
   m ← MVar.newFull 0;
-  l ← Lock.new;
+  l ← MVar.Lock.new;
   done ← MVar.new (A := Nat);
   spawnN m l done 8;
   waitN done 8;
@@ -460,11 +460,11 @@ def concGroup : Group where
           "  m ← MVar.newFull 1;\n  MVar.put m 2\n")
           "wiz: MVar.put into a full MVar would wait forever: threads are not available in this build"
         noThreadsFails ("import IO\nimport MVar\n-- a contended lock: acquired again while held\ndef main : IO Unit := do1\n" ++
-          "  l ← Lock.new;\n  Lock.acquire l (fun g =>\n    Lock.acquire l (fun g2 =>\n" ++
-          "      Lock.release l g2 (Lock.release l g (IO.pure ()))))\n")
-          "wiz: Lock.acquire of a held lock would wait forever: threads are not available in this build"
+          "  l ← MVar.Lock.new;\n  MVar.Lock.acquire l (fun g =>\n    MVar.Lock.acquire l (fun g2 =>\n" ++
+          "      MVar.Lock.release l g2 (MVar.Lock.release l g (IO.pure ()))))\n")
+          "wiz: MVar.Lock.acquire of a held lock would wait forever: threads are not available in this build"
         match ← cRunLibsFlags ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.newFull 41;\n" ++
-            "  l ← Lock.new;\n  k ← MVar.modify m (fun x => x + 1);\n  u ← Lock.with l (IO.pure ());\n" ++
+            "  l ← MVar.Lock.new;\n  k ← MVar.modify m (fun x => x + 1);\n  u ← MVar.Lock.with l (IO.pure ());\n" ++
             "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n") ["-DWIZ_NO_THREADS"] with
         | some (.ok out) => checkEq "42\n" out
         | some (.error e) => throw (IO.userError e.message)
@@ -492,11 +492,11 @@ def concGroup : Group where
         failsLibs ("import IO\nimport Session\nimport MVar\ndef bad (m : MVar (Chan Proto.done)) (1 d : Chan Proto.done) : IO Unit :=\n" ++
           "  MVar.put m d") "quantity 1" },
     { name := "a lock guard and an MVar hole must be given back exactly once", run := fun _ => do
-        failsLibs "import IO\nimport MVar\ndef bad (l : Lock) : IO Unit := Lock.acquire l (fun g => IO.pure ())" "quantity 1"
-        failsLibs ("import IO\nimport MVar\ndef bad {B : Type} (l : Lock) (b : B) : IO B :=\n" ++
-          "  Lock.acquire l (fun g => Lock.release l g (Lock.release l g (IO.pure b)))") "quantity 1"
+        failsLibs "import IO\nimport MVar\ndef bad (l : MVar.Lock) : IO Unit := MVar.Lock.acquire l (fun g => IO.pure ())" "quantity 1"
+        failsLibs ("import IO\nimport MVar\ndef bad {B : Type} (l : MVar.Lock) (b : B) : IO B :=\n" ++
+          "  MVar.Lock.acquire l (fun g => MVar.Lock.release l g (MVar.Lock.release l g (IO.pure b)))") "quantity 1"
         failsLibs "import IO\nimport MVar\ndef bad (m : MVar Nat) : IO Nat := MVar.borrow m (fun a h => IO.pure a)" "quantity 1"
-        failsLibs "import IO\nimport MVar\ndef forge (l : Lock) : IO (Lock.Guard l) := Lock.acquireRaw l" "private" },
+        failsLibs "import IO\nimport MVar\ndef forge (l : MVar.Lock) : IO (MVar.Lock.Guard l) := MVar.Lock.acquireRaw l" "private" },
     -- (conc-05) The harness used to treat *any* error containing "No such file" as a
     -- missing toolchain: a program that failed at run time with ENOENT (a Handle test, a
     -- missing fixture, a `Process.output` of a command not on PATH) was recorded as

@@ -2035,14 +2035,6 @@ Logic	absurdOf	bare	lib/Logic.wiz	56
 Logic	congrFun	bare	lib/Logic.wiz	253
 Logic	funext	bare	lib/Logic.wiz	250
 Logic	propext	bare	lib/Logic.wiz	244
-MVar	Lock	bare	lib/MVar.wiz	79
-MVar	Lock.Guard	other-dotted	lib/MVar.wiz	84
-MVar	Lock.acquire	other-dotted	lib/MVar.wiz	89
-MVar	Lock.acquireRaw	other-dotted	lib/MVar.wiz	85
-MVar	Lock.new	other-dotted	lib/MVar.wiz	81
-MVar	Lock.release	other-dotted	lib/MVar.wiz	92
-MVar	Lock.releaseRaw	other-dotted	lib/MVar.wiz	86
-MVar	Lock.with	other-dotted	lib/MVar.wiz	95
 Nat	Ordering	bare	lib/Nat.wiz	149
 Nat	Ordering.andThen	other-dotted	lib/Nat.wiz	155
 Nat	Ordering.andThen_eq	other-dotted	lib/Nat.wiz	160

@@ -28,7 +28,7 @@ The model, which the kernel and the interpreters (`#eval`, `#run`) use, is seque
 `Chan.fork`, so a build without threads stops there with a clear message) by
 `implemented_by`, a trusted claim that `#print axioms` lists. The two differ only in when
 an action's effects happen: in the model, in spawn order; in compiled code, interleaved,
-so actions that print or share state are ordered by the program (an `MVar`, a `Lock`), not
+so actions that print or share state are ordered by the program (an `MVar`, a `MVar.Lock`), not
 by the scope. What the scope guarantees is the join.
 
 No cancellation yet (plan stage T2): a scope waits for its tasks. For pure work, see

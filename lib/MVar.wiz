@@ -17,7 +17,7 @@ around output. What each API guarantees (25d has the table):
   hands out a `Hole m`, a linear obligation to refill `m`: it can't be dropped or
   used twice, so a borrower refills the cell exactly once on every path (no cell left
   empty for ever by a forgotten `put`). Still no deadlock freedom.
-* `Lock`: a mutex with a linear `Guard`. `acquire` gives a guard, `release` consumes
+* `MVar.Lock`: a mutex with a linear `Guard`. `acquire` gives a guard, `release` consumes
   it: every acquisition is released exactly once (no leaked lock, no double unlock),
   from any thread. **No deadlock freedom**: lock order is up to the program.
 
@@ -75,22 +75,22 @@ def MVar.modify {A : Type} (m : MVar A) (f : A → A) : IO A :=
 
 -- ## Locks
 
-/-- A mutex. Acquiring it gives a linear `Lock.Guard`. -/
-axiom Lock : Type
+/-- A mutex. Acquiring it gives a linear `MVar.Lock.Guard`. -/
+axiom MVar.Lock : Type
 /-- A new, unlocked lock. -/
-extern "wiz_lock_new" Lock.new : IO Lock
+extern "wiz_lock_new" MVar.Lock.new : IO MVar.Lock
 
 /-- Holding the lock `l`: no constructor, no ω producer, so it is released exactly once. -/
-axiom Lock.Guard : Lock → Type
-private extern "wiz_lock_acquire" Lock.acquireRaw : (l : Lock) → IO (Lock.Guard l)
-private extern "wiz_lock_release" Lock.releaseRaw : (l : Lock) → (1 g : Lock.Guard l) → IO Unit
+axiom MVar.Lock.Guard : MVar.Lock → Type
+private extern "wiz_lock_acquire" MVar.Lock.acquireRaw : (l : MVar.Lock) → IO (MVar.Lock.Guard l)
+private extern "wiz_lock_release" MVar.Lock.releaseRaw : (l : MVar.Lock) → (1 g : MVar.Lock.Guard l) → IO Unit
 
-/-- Wait for the lock; `k` holds it until it releases the guard with `Lock.release`. -/
-def Lock.acquire {B : Type} (l : Lock) (1 k : (1 g : Lock.Guard l) → IO B) : IO B :=
-  fun w => let 1 (g, w') := Lock.acquireRaw l w; k g w'
+/-- Wait for the lock; `k` holds it until it releases the guard with `MVar.Lock.release`. -/
+def MVar.Lock.acquire {B : Type} (l : MVar.Lock) (1 k : (1 g : MVar.Lock.Guard l) → IO B) : IO B :=
+  fun w => let 1 (g, w') := MVar.Lock.acquireRaw l w; k g w'
 /-- Release the lock (consuming its guard `g`), then continue with `next`. -/
-def Lock.release {B : Type} (l : Lock) (1 g : Lock.Guard l) (1 next : IO B) : IO B :=
-  fun w => let 1 (u, w') := Lock.releaseRaw l g w; next w'
-/-- Run `body` holding the lock: `Lock.with l (IO.println "one line at a time")`. -/
-def Lock.with {B : Type} (l : Lock) (body : IO B) : IO B :=
-  Lock.acquire l (fun g => fun w => let 1 (b, w') := body w; Lock.release l g (IO.pure b) w')
+def MVar.Lock.release {B : Type} (l : MVar.Lock) (1 g : MVar.Lock.Guard l) (1 next : IO B) : IO B :=
+  fun w => let 1 (u, w') := MVar.Lock.releaseRaw l g w; next w'
+/-- Run `body` holding the lock: `MVar.Lock.with l (IO.println "one line at a time")`. -/
+def MVar.Lock.with {B : Type} (l : MVar.Lock) (body : IO B) : IO B :=
+  MVar.Lock.acquire l (fun g => fun w => let 1 (b, w') := body w; MVar.Lock.release l g (IO.pure b) w')
