@@ -531,12 +531,6 @@ Dist.Checker	Checker.queueInv_current	leaf-prefixed	lib/Dist/Checker.wiz	303
 Dist.Checker	Checker.queueInv_init	leaf-prefixed	lib/Dist/Checker.wiz	367
 Dist.Checker	Checker.queueInv_old	leaf-prefixed	lib/Dist/Checker.wiz	350
 Dist.Checker	Checker.queueInv_step	leaf-prefixed	lib/Dist/Checker.wiz	384
-Dist.Fairness	LTS.fairRank	other-dotted	lib/Dist/Fairness.wiz	81
-Dist.Fairness	LTS.fairRankAux	other-dotted	lib/Dist/Fairness.wiz	54
-Dist.Fairness	LTS.rankNoninc	other-dotted	lib/Dist/Fairness.wiz	39
-Dist.Fairness	Nat.le_self	other-dotted	lib/Dist/Fairness.wiz	29
-Dist.Fairness	Nat.pred_le_of_le_succ	other-dotted	lib/Dist/Fairness.wiz	24
-Dist.Fairness	Nat.succ_add_eq	other-dotted	lib/Dist/Fairness.wiz	35
 Dist.Leader	Elect2	bare	lib/Dist/Leader.wiz	325
 Dist.Leader	Elect2.Act	other-dotted	lib/Dist/Leader.wiz	331
 Dist.Leader	Elect2.Step	other-dotted	lib/Dist/Leader.wiz	340

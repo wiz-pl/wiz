@@ -18,7 +18,7 @@ Leader election (`import Dist.Leader`), the P1 case of
   gives the at-most-one-leader theorem.
 * `Elect2` is the election-completion protocol: an `advance` action records both votes
   and promotes the candidate. `Elect2.live` is liveness under `WF(advance)`
-  (`LTS.fairRank`); `Elect2.idleNoLeader` is the stutter run with no leader, which is
+  (`Dist.Fairness.LTS.fairRank`); `Elect2.idleNoLeader` is the stutter run with no leader, which is
   not fair. The full leader election needs a stable candidate (no competing campaign),
   which is P3's stable-leader hypothesis; P1 proves the completion phase.
 

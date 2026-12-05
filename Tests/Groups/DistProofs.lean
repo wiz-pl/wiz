@@ -26,7 +26,7 @@ def distProofsGroup : Group where
           "#print axioms Refines.safetyInv\n" ++
           "#print axioms Refines.comp\n" ++
           "#print axioms Refines.liveness_fails\n" ++
-          "#print axioms LTS.fairRank\n" ++
+          "#print axioms Dist.Fairness.LTS.fairRank\n" ++
           "#print axioms Leader.safety\n" ++
           "#print axioms Leader.safety_unique\n" ++
           "#print axioms Elect2.live\n" ++
@@ -38,7 +38,7 @@ def distProofsGroup : Group where
             "'Refines.safetyInv' does not depend on any axioms",
             "'Refines.comp' does not depend on any axioms",
             "'Refines.liveness_fails' does not depend on any axioms",
-            "'LTS.fairRank' does not depend on any axioms",
+            "'Dist.Fairness.LTS.fairRank' does not depend on any axioms",
             "'Leader.safety' does not depend on any axioms",
             "'Leader.safety_unique' does not depend on any axioms",
             "'Elect2.live' does not depend on any axioms",
