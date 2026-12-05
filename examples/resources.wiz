@@ -74,4 +74,4 @@ def swapCells_frame (p q r : Nat) (a b c : U64) :
   xapp (swapCells_spec p q a b)
 
 -- and it runs: cells 1 and 2 swapped, cell 3 kept
-#eval Prog.show (swapCells 1 2) (Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4
+#eval HoareExamples.Prog.show (swapCells 1 2) (HoareExamples.Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4

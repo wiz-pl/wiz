@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "1b675a9045482d497251d6d2a6fd588ab94a6e0146639699765a0456c7e06262"
+def legacySourceDigest : String := "95f4721f93f79ecfaec8bf307dc1b35f5768bcd7416c897fa1daf3aa71b605e0"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1349,35 +1349,6 @@ def legacyNameKeys : List String := [
   "Hoare#wp.mono",
   "Hoare#wp.ret",
   "Hoare#wp.set_intro",
-  "HoareExamples#Heap.ofList",
-  "HoareExamples#Heap.toList",
-  "HoareExamples#List.incr",
-  "HoareExamples#List.lenAcc",
-  "HoareExamples#List.lenAcc_succ",
-  "HoareExamples#List.lenAcc_zero",
-  "HoareExamples#MList",
-  "HoareExamples#Nat.succ_eq_of",
-  "HoareExamples#Prog.counter",
-  "HoareExamples#Prog.counter_spec",
-  "HoareExamples#Prog.freeAll",
-  "HoareExamples#Prog.freeAll.spec",
-  "HoareExamples#Prog.incr",
-  "HoareExamples#Prog.incr3",
-  "HoareExamples#Prog.incr3_spec",
-  "HoareExamples#Prog.incrAll",
-  "HoareExamples#Prog.incrAll.spec",
-  "HoareExamples#Prog.incr_spec",
-  "HoareExamples#Prog.lenLoop",
-  "HoareExamples#Prog.lenLoop.spec",
-  "HoareExamples#Prog.length",
-  "HoareExamples#Prog.length_spec",
-  "HoareExamples#Prog.revLoop",
-  "HoareExamples#Prog.revLoop.spec",
-  "HoareExamples#Prog.reverse",
-  "HoareExamples#Prog.reverse_spec",
-  "HoareExamples#Prog.show",
-  "HoareExamples#Prog.swap",
-  "HoareExamples#Prog.swap_spec",
   "IO#Bytes",
   "IO#Bytes.append",
   "IO#Bytes.at",
