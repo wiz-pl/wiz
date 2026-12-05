@@ -12,7 +12,8 @@ namespace Tests.Elab
 
 /-- The dependent protocol of docs/stages/25-concurrency.md: send a length `n`, then `n`
 numbers, receive their sum; the server and client as pure processes and over channels. -/
-def concSum : String := "import IO
+def concSum : String := "import Deriving
+import IO
 import Session
 def sendMany (k : Session.Proto) : Nat → Session.Proto
   | .zero => k
@@ -479,9 +480,9 @@ def concGroup : Group where
           "def capture (1 c : Session.Chan Session.Proto.done) : Unit → IO Unit := fun _ => Session.Chan.close c (IO.pure ())\n" ++
           "def dupf (1 c : Session.Chan Session.Proto.done) : IO Unit := let f := capture c; IO.bind (f ()) (fun _ => f ())") "quantity" },
     { name := "the protocol is checked: wrong message type, wrong step", run := fun _ => do
-        failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit :=\n" ++
-          "  Chan.send c Bool.true (fun c' => Chan.close c' (IO.pure ()))") "mismatch"
-        failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit := Chan.close c (IO.pure ())") "mismatch" },
+        failsLibs (concSum ++ "def bad (1 c : Session.Chan sumProto) : IO Unit :=\n" ++
+          "  Session.Chan.send c Bool.true (fun c' => Session.Chan.close c' (IO.pure ()))") "mismatch"
+        failsLibs (concSum ++ "def bad (1 c : Session.Chan sumProto) : IO Unit := Session.Chan.close c (IO.pure ())") "mismatch" },
     { name := "endpoints can't be forged, retyped, sent, or stored", run := fun _ => do
         failsLibs "import IO\nimport Session\ndef bad (1 c : Session.Chan Session.Proto.done) : Session.Chan (.send Nat (fun _ => .done)) := c" "mismatch"
         failsLibs ("import IO\nimport Session\ndef bad (1 c : Session.Chan (.send Nat (fun _ => .done))) : IO (Session.Chan (.recv Nat (fun _ => .done))) :=\n" ++
