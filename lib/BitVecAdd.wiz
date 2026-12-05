@@ -359,7 +359,7 @@ def BitVec.adc_one (a b : BitVec 32) :
 /-- **The bridge**: the core's 34-bit add/sub is `add` (`s = 0`) or `sub` (`s = 1`). -/
 def BitVec.adc_eq (s : BitVec 1) (a b : BitVec 32) :
     BitVec.adc s a b = BitVec.muxBit s (BitVec.sub a b) (BitVec.add a b) :=
-  Or.elim (UIntN.cases1 s)
+  Or.elim (BitVec.UIntN.cases1 s)
     (fun e => transp
       (fun t _ => BitVec.adc t a b = BitVec.muxBit t (BitVec.sub a b) (BitVec.add a b))
       (BitVec.adc_zero a b) (Eq.symm e))

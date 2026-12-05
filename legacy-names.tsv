@@ -166,7 +166,6 @@ BitBlast	Bits.wshr_val	other-dotted	lib/BitBlast.wiz	683
 BitBlast	Bits.wsub_bit	other-dotted	lib/BitBlast.wiz	597
 BitBlast	Bits.wxor_bit	other-dotted	lib/BitBlast.wiz	276
 BitBlast	Bits.xor_bit	other-dotted	lib/BitBlast.wiz	222
-BitVec	UIntN.cases1	other-dotted	lib/BitVec.wiz	167
 BitVecAdd	BitVec.adc	other-dotted	lib/BitVecAdd.wiz	55
 BitVecAdd	BitVec.adcB	other-dotted	lib/BitVecAdd.wiz	46
 BitVecAdd	BitVec.adcForm	other-dotted	lib/BitVecAdd.wiz	50

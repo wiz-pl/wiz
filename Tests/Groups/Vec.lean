@@ -165,7 +165,7 @@ def vecGroup : Group where
     { name := "22l: the range is a theorem (toNat_lt, ext, cases1)", run := fun _ =>
         okLibs ("import BitVec\ndef r (x : UIntN 8) : Nat.lt x.toNat 256 = .true := UIntN.toNat_lt x\n" ++
           "def s (x : IntN 8) : Nat.lt x.toNat 256 = .true := IntN.toNat_lt x\n" ++
-          "def c (x : UIntN 1) : x = 0 ∨ x = 1 := UIntN.cases1 x\n" ++
+          "def c (x : UIntN 1) : x = 0 ∨ x = 1 := BitVec.UIntN.cases1 x\n" ++
           "def e : (UIntN.lor (UIntN.max 8) (UIntN.ofNat 8 3) : UIntN 8) = UIntN.ofNat 8 255 := UIntN.ext _ _ rfl\n") },
     { name := "22l: closed words with the same bits are equal by rfl, however their range was proved", run := fun _ => do
         okLibs ("import BitVec\ndef t1 : BitVec.or (BitVec.ofNat 1 1) (BitVec.ofNat 1 0) = BitVec.ofNat 1 1 := rfl\n" ++

@@ -221,14 +221,14 @@ def BitVec.and_zero_left {0 n : Nat} (b : BitVec n) :
 
 -- ... and its value (a right-shift stage's zero fill keeps the `Nat` symbolic)
 def BitVec.and_zero_toNat (b : BitVec 1) : (BitVec.and (BitVec.ofNat 1 0) b).toNat = 0 :=
-  Or.elim (UIntN.cases1 b)
+  Or.elim (BitVec.UIntN.cases1 b)
     (fun e => transp (fun t _ => (BitVec.and (BitVec.ofNat 1 0) t).toNat = 0) rfl (Eq.symm e))
     (fun e => transp (fun t _ => (BitVec.and (BitVec.ofNat 1 0) t).toNat = 0) rfl (Eq.symm e))
 
 -- `Hw.and 1 b = b` for a one-bit `b`: SRAI's fill (`d.alt = 1`) is the sign bit.
 def BitVec.and_one_left (b : BitVec 1) :
     BitVec.and (BitVec.ofNat 1 1) b = b :=
-  Or.elim (UIntN.cases1 b)
+  Or.elim (BitVec.UIntN.cases1 b)
     (fun e => transp (fun t _ => BitVec.and (BitVec.ofNat 1 1) t = t) rfl (Eq.symm e))
     (fun e => transp (fun t _ => BitVec.and (BitVec.ofNat 1 1) t = t) rfl (Eq.symm e))
 

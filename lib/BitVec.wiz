@@ -164,6 +164,6 @@ def BitVec.lt2_cases : (n : Nat) → Nat.lt n 2 = .true → (n = 0) ∨ (n = 1)
   | .succ (.succ .zero), h => absurd h.1
   | .succ (.succ (.succ _)), h => absurd h.1
 /-- A `UIntN 1` is `0` or `1`. -/
-def UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
+def BitVec.UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
   Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
     (fun e => Or.inl (UIntN.ext x 0 e)) (fun e => Or.inr (UIntN.ext x 1 e))

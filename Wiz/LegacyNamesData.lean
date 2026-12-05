@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "06fe770ee8d0f0046ee66823389c5f21b65801b648d61f7e34f2c442c04894c3"
+def sourceDigest : String := "17a2440c977c95ed06bdc7cfa19feefa3d785a33dd29a84f23b8eb58f8e617b0"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -176,7 +176,6 @@ def keys : Array String :=
     "BitBlast	Bits.wsub_bit",
     "BitBlast	Bits.wxor_bit",
     "BitBlast	Bits.xor_bit",
-    "BitVec	UIntN.cases1",
     "BitVecAdd	BitVec.adc",
     "BitVecAdd	BitVec.adcB",
     "BitVecAdd	BitVec.adcForm",
@@ -408,9 +407,9 @@ def keys : Array String :=
     "Data.PMap	PSet.size",
     "Data.PMap	PSet.size_empty",
     "Data.PMap	PSet.toList",
-    "Data.PMap	Tree"] ++
-  #["Data.PMap	Tree.balance",
-    "Data.PMap	Tree.deleteMin",
+    "Data.PMap	Tree",
+    "Data.PMap	Tree.balance"] ++
+  #["Data.PMap	Tree.deleteMin",
     "Data.PMap	Tree.erase",
     "Data.PMap	Tree.find",
     "Data.PMap	Tree.foldl",
@@ -808,9 +807,9 @@ def keys : Array String :=
     "EffHeap	Eff.toProg",
     "EffHeap	Eff.toProg_bind",
     "EffHeap	Eff.toProg_pure",
-    "EffHeap	Prog.bind_assoc"] ++
-  #["EffHeap	Triple.effBind",
-    "Feral	Fe.Arm",
+    "EffHeap	Prog.bind_assoc",
+    "EffHeap	Triple.effBind"] ++
+  #["Feral	Fe.Arm",
     "Feral	Fe.B",
     "Feral	Fe.Child",
     "Feral	Fe.Cx",
@@ -1208,9 +1207,9 @@ def keys : Array String :=
     "FingerTree	Seq.size",
     "FingerTree	Seq.size_append",
     "FingerTree	Seq.toList",
-    "FingerTree	Seq.toList_append"] ++
-  #["FingerTree	Seq.toList_ofList",
-    "FingerTree	elemGet",
+    "FingerTree	Seq.toList_append",
+    "FingerTree	Seq.toList_ofList"] ++
+  #["FingerTree	elemGet",
     "FingerTree	elemMeasure",
     "FingerTree	elemMeasureGo",
     "FingerTree	elemSize",
@@ -1608,9 +1607,9 @@ def keys : Array String :=
     "HoareTactics	XT.introAs",
     "HoareTactics	XT.isEx",
     "HoareTactics	XT.isPull",
-    "HoareTactics	XT.isPure"] ++
-  #["HoareTactics	XT.isStructural",
-    "HoareTactics	XT.isWp",
+    "HoareTactics	XT.isPure",
+    "HoareTactics	XT.isStructural"] ++
+  #["HoareTactics	XT.isWp",
     "HoareTactics	XT.leave",
     "HoareTactics	XT.listOr",
     "HoareTactics	XT.lst",
@@ -2008,9 +2007,9 @@ def keys : Array String :=
     "Logic	Eq.transProp",
     "Logic	Eq.via",
     "Logic	Ex",
-    "Logic	Ex.andRight"] ++
-  #["Logic	Ex.binderMacro",
-    "Logic	Ex.binderType",
+    "Logic	Ex.andRight",
+    "Logic	Ex.binderMacro"] ++
+  #["Logic	Ex.binderType",
     "Logic	Ex.elim",
     "Logic	Ex.imp",
     "Logic	Ex.intro",
@@ -2408,9 +2407,9 @@ def keys : Array String :=
     "Ring	NatPoly.mul",
     "Ring	NatPoly.mulMono",
     "Ring	NatRing.expand",
-    "RingTactic	Ring.trivial"] ++
-  #["RingTactic	RingT.E",
-    "RingTactic	RingT.E.toExpr",
+    "RingTactic	Ring.trivial",
+    "RingTactic	RingT.E"] ++
+  #["RingTactic	RingT.E.toExpr",
     "RingTactic	RingT.E.toInt",
     "RingTactic	RingT.E.toNat",
     "RingTactic	RingT.E.toQ",
@@ -2808,9 +2807,9 @@ def keys : Array String :=
     "Scry.AnalysisFile	Scry.relationHeads",
     "Scry.AnalysisFile	Scry.renderClaim",
     "Scry.AnalysisFile	Scry.renderDiagnostic",
-    "Scry.AnalysisFile	Scry.renderDiagnostics"] ++
-  #["Scry.AnalysisFile	Scry.renderRevision",
-    "Scry.AnalysisFile	Scry.renderRevisionVerdict",
+    "Scry.AnalysisFile	Scry.renderDiagnostics",
+    "Scry.AnalysisFile	Scry.renderRevision"] ++
+  #["Scry.AnalysisFile	Scry.renderRevisionVerdict",
     "Scry.AnalysisFile	Scry.renumberRelations",
     "Scry.AnalysisFile	Scry.revFnv",
     "Scry.AnalysisFile	Scry.revHex",
@@ -3208,9 +3207,9 @@ def keys : Array String :=
     "Scry.Codegen	Scry.fieldReserved",
     "Scry.Codegen	Scry.generate",
     "Scry.Codegen	Scry.ident",
-    "Scry.Codegen	Scry.identChar"] ++
-  #["Scry.Codegen	Scry.identChars",
-    "Scry.Codegen	Scry.indexed",
+    "Scry.Codegen	Scry.identChar",
+    "Scry.Codegen	Scry.identChars"] ++
+  #["Scry.Codegen	Scry.indexed",
     "Scry.Codegen	Scry.indexedFrom",
     "Scry.Codegen	Scry.insertStr",
     "Scry.Codegen	Scry.jobjFields",
@@ -3608,9 +3607,9 @@ def keys : Array String :=
     "Scry.CsLower	Scry.Cs.lowerPreproc",
     "Scry.CsLower	Scry.Cs.lowerPrimaryBase",
     "Scry.CsLower	Scry.Cs.lowerPrimaryCtor",
-    "Scry.CsLower	Scry.Cs.lowerQuery"] ++
-  #["Scry.CsLower	Scry.Cs.lowerRender",
-    "Scry.CsLower	Scry.Cs.lowerStmt",
+    "Scry.CsLower	Scry.Cs.lowerQuery",
+    "Scry.CsLower	Scry.Cs.lowerRender"] ++
+  #["Scry.CsLower	Scry.Cs.lowerStmt",
     "Scry.CsLower	Scry.Cs.lowerStmtGo",
     "Scry.CsLower	Scry.Cs.lowerStmts",
     "Scry.CsLower	Scry.Cs.lowerSubpatterns",
@@ -4008,9 +4007,9 @@ def keys : Array String :=
     "Scry.CxMachine	cxStep",
     "Scry.CxMachine	cxSucc",
     "Scry.CxMachine	cxSum",
-    "Scry.Datalog	Scry.Atom"] ++
-  #["Scry.Datalog	Scry.Atom.arityOk",
-    "Scry.Datalog	Scry.Atom.kindOk",
+    "Scry.Datalog	Scry.Atom",
+    "Scry.Datalog	Scry.Atom.arityOk"] ++
+  #["Scry.Datalog	Scry.Atom.kindOk",
     "Scry.Datalog	Scry.Atom.latVal",
     "Scry.Datalog	Scry.Atom.negVars",
     "Scry.Datalog	Scry.Atom.posVars",
@@ -4408,9 +4407,9 @@ def keys : Array String :=
     "Scry.EgraphWil	Scry.WgRewrite",
     "Scry.EgraphWil	Scry.WgStats",
     "Scry.EgraphWil	Scry.wgAddConst",
-    "Scry.EgraphWil	Scry.wgBinBase"] ++
-  #["Scry.EgraphWil	Scry.wgBinOp",
-    "Scry.EgraphWil	Scry.wgBuildBlocks",
+    "Scry.EgraphWil	Scry.wgBinBase",
+    "Scry.EgraphWil	Scry.wgBinOp"] ++
+  #["Scry.EgraphWil	Scry.wgBuildBlocks",
     "Scry.EgraphWil	Scry.wgBuildProgram",
     "Scry.EgraphWil	Scry.wgBuildProgramGo",
     "Scry.EgraphWil	Scry.wgBuildStmts",
@@ -4808,9 +4807,9 @@ def keys : Array String :=
     "Scry.Interproc	Scry.summaryOfIn",
     "Scry.Interproc	Scry.taintEntries",
     "Scry.Interproc	Scry.taintIndex",
-    "Scry.Interproc	Scry.totalParams"] ++
-  #["Scry.Interproc	Scry.unmodelledCallsOf",
-    "Scry.Interproc	Scry.unmodelledCallsOfModels",
+    "Scry.Interproc	Scry.totalParams",
+    "Scry.Interproc	Scry.unmodelledCallsOf"] ++
+  #["Scry.Interproc	Scry.unmodelledCallsOfModels",
     "Scry.Interproc	Scry.unmodelledCallsOfModelsIn",
     "Scry.Interproc	Scry.unmodelledCallsWith",
     "Scry.Interproc	Scry.unmodelledCallsWithArity",
@@ -5208,9 +5207,9 @@ def keys : Array String :=
     "Scry.Models	Scry.sanCheckedSize",
     "Scry.Models	Scry.sanClampLen",
     "Scry.Models	Scry.sanClampSize",
-    "Scry.Models	Scry.sanConfinePath"] ++
-  #["Scry.Models	Scry.sanEscapeShell",
-    "Scry.Models	Scry.sanQuoteArg",
+    "Scry.Models	Scry.sanConfinePath",
+    "Scry.Models	Scry.sanEscapeShell"] ++
+  #["Scry.Models	Scry.sanQuoteArg",
     "Scry.Models	Scry.sanRealpath",
     "Scry.Models	Scry.sanSanitize",
     "Scry.Models	Scry.sanSanitizeFormat",
@@ -5608,9 +5607,9 @@ def keys : Array String :=
     "Scry.Preproc	Scry.u64At",
     "Scry.Preproc	Scry.u64sOf",
     "Scry.Preproc	Scry.untilQuote",
-    "Scry.Preproc	Scry.utf8Length"] ++
-  #["Scry.Preproc	Scry.wordsEqGo",
-    "Scry.Preproc	Scry.wordsOf",
+    "Scry.Preproc	Scry.utf8Length",
+    "Scry.Preproc	Scry.wordsEqGo"] ++
+  #["Scry.Preproc	Scry.wordsOf",
     "Scry.Project	Scry.CallSet",
     "Scry.Project	Scry.CompileCommand",
     "Scry.Project	Scry.EdbParts",
@@ -6008,9 +6007,9 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverCutUnknownCap",
     "Scry.ProverExamples	Scry.proverCutUnknownCapVerdict",
     "Scry.ProverExamples	Scry.proverCutUnordered",
-    "Scry.ProverExamples	Scry.proverCutUnorderedVerdict"] ++
-  #["Scry.ProverExamples	Scry.proverCutVacuousVerdict",
-    "Scry.ProverExamples	Scry.proverCutWeak",
+    "Scry.ProverExamples	Scry.proverCutUnorderedVerdict",
+    "Scry.ProverExamples	Scry.proverCutVacuousVerdict"] ++
+  #["Scry.ProverExamples	Scry.proverCutWeak",
     "Scry.ProverExamples	Scry.proverCutWeakVerdict",
     "Scry.ProverExamples	Scry.proverEmptyVerdict",
     "Scry.ProverExamples	Scry.proverMemorySafe",
@@ -6408,9 +6407,9 @@ def keys : Array String :=
     "Scry.QuireStorage	LE.u16",
     "Scry.QuireStorage	LE.u32",
     "Scry.QuireStorage	LE.u64",
-    "Scry.QuireStorage	List.addU64"] ++
-  #["Scry.QuireStorage	List.hasU64",
-    "Scry.QuireStorage	List.removeU64",
+    "Scry.QuireStorage	List.addU64",
+    "Scry.QuireStorage	List.hasU64"] ++
+  #["Scry.QuireStorage	List.removeU64",
     "Scry.QuireStorage	Node",
     "Scry.QuireStorage	Node.beq",
     "Scry.QuireStorage	Node.field",
@@ -6808,9 +6807,9 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.rtSink",
     "Scry.RuleTaint	Scry.rtSrc",
     "Scry.RuleTaint	Scry.rtTainted",
-    "Scry.RuleTaint	Scry.rtTriples"] ++
-  #["Scry.RuleTaint	Scry.rtU",
-    "Scry.RuleTaint	Scry.rtUse",
+    "Scry.RuleTaint	Scry.rtTriples",
+    "Scry.RuleTaint	Scry.rtU"] ++
+  #["Scry.RuleTaint	Scry.rtUse",
     "Scry.RuleTaint	Scry.ruleBadCallsAt",
     "Scry.RuleTaint	Scry.ruleExtraDefsAt",
     "Scry.RuleTaint	Scry.ruleSansAt",
@@ -7208,9 +7207,9 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.packFromText",
     "Scry.TaintCmd	Scry.parseRecoveryFindings",
     "Scry.TaintCmd	Scry.pathNodeJson",
-    "Scry.TaintCmd	Scry.pointsToBudgetNotes"] ++
-  #["Scry.TaintCmd	Scry.printBoundaries",
-    "Scry.TaintCmd	Scry.printFindingRows",
+    "Scry.TaintCmd	Scry.pointsToBudgetNotes",
+    "Scry.TaintCmd	Scry.printBoundaries"] ++
+  #["Scry.TaintCmd	Scry.printFindingRows",
     "Scry.TaintCmd	Scry.printFindings",
     "Scry.TaintCmd	Scry.printLines",
     "Scry.TaintCmd	Scry.printWarnRows",
@@ -7608,9 +7607,9 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.exportCmd",
     "Scry.WorkflowCmd	Scry.exportUsage",
     "Scry.WorkflowCmd	Scry.findingsCmd",
-    "Scry.WorkflowCmd	Scry.findingsUsage"] ++
-  #["Scry.WorkflowCmd	Scry.listArgsGo",
-    "Scry.WorkflowCmd	Scry.listCmd",
+    "Scry.WorkflowCmd	Scry.findingsUsage",
+    "Scry.WorkflowCmd	Scry.listArgsGo"] ++
+  #["Scry.WorkflowCmd	Scry.listCmd",
     "Scry.WorkflowCmd	Scry.listUsage",
     "Scry.WorkflowCmd	Scry.migrateArgsGo",
     "Scry.WorkflowCmd	Scry.migrateCmd",
@@ -8008,9 +8007,9 @@ def keys : Array String :=
     "Sys	File.writeRaw",
     "Sys	FileKind",
     "Sys	FileKind.ofNat",
-    "Sys	FileStat"] ++
-  #["Sys	Got",
-    "Sys	Got.bytes",
+    "Sys	FileStat",
+    "Sys	Got"] ++
+  #["Sys	Got.bytes",
     "Sys	IO.appPath",
     "Sys	IO.appPathRaw",
     "Sys	IO.ePrintln",
@@ -8408,9 +8407,9 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.natOf",
     "Web.EditorModel	EditorModel.natString",
     "Web.EditorModel	EditorModel.natsOfUnits",
-    "Web.EditorModel	EditorModel.offsetFromPosition"] ++
-  #["Web.EditorModel	EditorModel.pair",
-    "Web.EditorModel	EditorModel.popupJson",
+    "Web.EditorModel	EditorModel.offsetFromPosition",
+    "Web.EditorModel	EditorModel.pair"] ++
+  #["Web.EditorModel	EditorModel.popupJson",
     "Web.EditorModel	EditorModel.popupKeyJson",
     "Web.EditorModel	EditorModel.positionFromOffset",
     "Web.EditorModel	EditorModel.positionJson",
@@ -8808,9 +8807,9 @@ def keys : Array String :=
     "Web.Playground	Page.footer",
     "Web.Playground	Page.goalsHead",
     "Web.Playground	Page.header",
-    "Web.Playground	Page.initial"] ++
-  #["Web.Playground	Page.key",
-    "Web.Playground	Page.load",
+    "Web.Playground	Page.initial",
+    "Web.Playground	Page.key"] ++
+  #["Web.Playground	Page.load",
     "Web.Playground	Page.loadExample",
     "Web.Playground	Page.main",
     "Web.Playground	Page.noteWith",
@@ -9208,9 +9207,9 @@ def keys : Array String :=
     "Word	IntN.xor",
     "Word	NatObj",
     "Word	U16",
-    "Word	U16.ofNat"] ++
-  #["Word	U32",
-    "Word	U32.ofNat",
+    "Word	U16.ofNat",
+    "Word	U32"] ++
+  #["Word	U32.ofNat",
     "Word	U64",
     "Word	U64.ofNat",
     "Word	U8",
