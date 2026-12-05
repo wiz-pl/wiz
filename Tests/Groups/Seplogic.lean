@@ -90,7 +90,7 @@ def seplogicGroup : Group where
         failsLibs ("import Hoare\ndef bad : Triple (@HProp.emp Nat) (@Prog.fail Nat Unit) (fun (_ : Unit) => @HProp.emp Nat) :=\n" ++
           "  Triple.ret () (fun (_ : Unit) => @HProp.emp Nat)") "mismatch" },
     { name := "the programs run on concrete heaps, as adequacy says", run := fun _ =>
-        okLibs ("import HoareExamples\n" ++
+        okLibs ("import Deriving\nimport HoareExamples\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.swap 1 2) (HoareExamples.Heap.ofList (.cons 10 (.cons 20 .nil)) 1) 3 3\n" ++
           -- the list 1, 2, 3 in cells at 1, 3, 5
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.reverse 10 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 7\n" ++
@@ -118,7 +118,7 @@ def seplogicGroup : Group where
         failsLibs "import HoareExamples\ndef bad (p q n : Nat) : Triple (p ↦ n) (HoareExamples.Prog.incr q) (fun _ => p ↦ n) := by xstep" "xstep: the precondition has no cell at q"
         failsLibs "import HoareExamples\ndef bad (p q n : Nat) : Triple (p ↦ n) (HoareExamples.Prog.incr3 p q) (fun _ => p ↦ n) := by xapp (HoareExamples.Prog.incr_spec q n)" "xapp: the specification is about HoareExamples.Prog.incr q, but the program is" },
     { name := "the x-tactics verify a counter, list length, map and free on mutable lists", run := fun _ =>
-        okLibs ("import HoareExamples\n#check @HoareExamples.Prog.incr3_spec\n#check @HoareExamples.Prog.counter_spec\n#check @HoareExamples.Prog.length_spec\n" ++
+        okLibs ("import Deriving\nimport HoareExamples\n#check @HoareExamples.Prog.incr3_spec\n#check @HoareExamples.Prog.counter_spec\n#check @HoareExamples.Prog.length_spec\n" ++
           "#check @HoareExamples.Prog.incrAll.spec\n#check @HoareExamples.Prog.freeAll.spec\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.counter) HProp.Heap.empty 0 1\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.length 10 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 0")
@@ -139,7 +139,7 @@ def seplogicGroup : Group where
     { name := "a wrong specification is not proved by the x-tactics", run := fun _ =>
         failsLibs "import HoareExamples\ndef bad (p n : Nat) : Triple (p ↦ n) (HoareExamples.Prog.incr p) (fun _ => p ↦ n) := by xgo" "unsolved goals" },
     { name := "EffHeap: the interpretation respects bind; a verified Eff program is called by its specification", run := fun _ => do
-        okLibs ("import EffHeap\n" ++
+        okLibs ("import Deriving\nimport EffHeap\n" ++
           "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
@@ -176,7 +176,7 @@ def seplogicGroup : Group where
           "    xapp (incrBoth_spec p q a b)\n" ++
           "    xapp (incrBoth_spec p q (Nat.succ a) (Nat.succ b)))\n") "unsolved goals" },
     { name := "EffHeap: Eff programs over cells are heap programs; separate cells commute without Commute", run := fun _ => do
-        okLibs ("import EffHeap\n" ++
+        okLibs ("import Deriving\nimport EffHeap\n" ++
           "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
           "  EffHeap.Cell.put p (Nat.succ a);\n" ++
