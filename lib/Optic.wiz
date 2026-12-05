@@ -320,21 +320,21 @@ def Optic.List.headL_lawful {A : Type} : Optic.PLens.Lawful (@Optic.List.headL A
 -- ## Composition preserves lawfulness
 --
 -- A reborrow chain `&mut (*r).f.g` is a composite of field lenses, so its laws follow
--- from theirs. (Equational reasoning with lib/Logic.wiz's `Eq.congrArg`, `Eq.trans`, `Eq.symm` and
--- `Eq.substProp`.)
+-- from theirs. (Equational reasoning with lib/Logic.wiz's `Logic.Eq.congrArg`, `Logic.Eq.trans`, `Logic.Eq.symm` and
+-- `Logic.Eq.substProp`.)
 
 /-- The composite of two lawful lenses is lawful: a reborrow chain `&mut (*r).f.g` is a
 composite of field lenses, so its laws follow from theirs. -/
 def Optic.Lens.comp_lawful {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens A B)
     (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m) : Optic.Lens.Lawful (Optic.Lens.comp l m) :=
-  (fun s => Eq.trans (Eq.congrArg (l s).2 (hm.1 (l s).1)) (hl.1 s),
-   fun s b => Eq.trans
-     (Eq.congrArg (fun x => (m x).1) (hl.2.1 s ((m (l s).1).2 b)))
+  (fun s => Logic.Eq.trans (Logic.Eq.congrArg (l s).2 (hm.1 (l s).1)) (hl.1 s),
+   fun s b => Logic.Eq.trans
+     (Logic.Eq.congrArg (fun x => (m x).1) (hl.2.1 s ((m (l s).1).2 b)))
      (hm.2.1 (l s).1 b),
-   fun s b c => Eq.trans
-     (Eq.congrArg (fun x => (l ((l s).2 ((m (l s).1).2 b))).2 ((m x).2 c)) (hl.2.1 s ((m (l s).1).2 b)))
-     (Eq.trans
-       (Eq.congrArg (l ((l s).2 ((m (l s).1).2 b))).2 (hm.2.2 (l s).1 b c))
+   fun s b c => Logic.Eq.trans
+     (Logic.Eq.congrArg (fun x => (l ((l s).2 ((m (l s).1).2 b))).2 ((m x).2 c)) (hl.2.1 s ((m (l s).1).2 b)))
+     (Logic.Eq.trans
+       (Logic.Eq.congrArg (l ((l s).2 ((m (l s).1).2 b))).2 (hm.2.2 (l s).1 b c))
        (hl.2.2 s ((m (l s).1).2 b) ((m (l s).1).2 c))))
 
 /-- GetPut for two independent places borrowed at once. (PutGet and PutPut hold too, by
@@ -342,18 +342,18 @@ def Optic.Lens.comp_lawful {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens A
 equation of pairs with its computed form; `Optic.Lens.pair_putGet` is PutGet.) -/
 def Optic.Lens.pair_getPut {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m) :
     Optic.Lens.GetPut (Optic.Lens.pair l m) := fun s =>
-  @Eq.substProp S (fun (y : S) => (m y).2 (m s).1 = s) s ((l s).2 (l s).1) (Eq.symm (hl.1 s)) (hm.1 s)
+  @Logic.Eq.substProp S (fun (y : S) => (m y).2 (m s).1 = s) s ((l s).2 (l s).1) (Logic.Eq.symm (hl.1 s)) (hm.1 s)
 
 /-- Equality of a pair with a pair-valued variable, componentwise. The equation computes to
 `(e : a = p.1) × (cast B B _ b = p.2)` (the second component's type is cast along the
 first's equation, and `B` is a variable, so the cast is stuck): `castRefl` removes it. -/
 def Optic.pairEq {A B : Type} (a : A) (b : B) (p : A × B) (e₁ : a = p.1) (e₂ : b = p.2) : (a, b) = p :=
-  (e₁, Eq.trans (@castRefl B rfl b) e₂)
+  (e₁, Logic.Eq.trans (@castRefl B rfl b) e₂)
 /-- PutGet for two independent places borrowed at once, from the laws of each and `Indep`. -/
 def Optic.Lens.pair_putGet {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m)
     (hi : Optic.Lens.Indep l m) : Optic.Lens.PutGet (Optic.Lens.pair l m) := fun s ab =>
   Optic.pairEq ((l ((m ((l s).2 ab.1)).2 ab.2)).1) ((m ((m ((l s).2 ab.1)).2 ab.2)).1) ab
-    (Eq.trans (hi.2.1 ((l s).2 ab.1) ab.2) (hl.2.1 s ab.1))
+    (Logic.Eq.trans (hi.2.1 ((l s).2 ab.1) ab.2) (hl.2.1 s ab.1))
     (hm.2.1 ((l s).2 ab.1) ab.2)
 
 /-- `underR` preserves GetPut, case by case on the inner result. This and the lemmas below
@@ -362,7 +362,7 @@ constructor's argument): the composite's laws are the inner Optic.lens's. -/
 def Optic.Store.underR_gp {A B S : Type} (k : A → S) (a : A) (s : S) (hk : k a = s) : (r : Result (Optic.Store B A)) →
     Result.All (fun (st : Optic.Store B A) => st.2 st.1 = a) r →
     Result.All (fun (st : Optic.Store B S) => st.2 st.1 = s) (Optic.Store.underR k r)
-  | .ok st, h => Eq.trans (Eq.congrArg k h) hk
+  | .ok st, h => Logic.Eq.trans (Logic.Eq.congrArg k h) hk
   | .err e, h => ()
 /-- `underR` keeps the borrowed value: a successful get still sees `b`. -/
 def Optic.Store.underR_get {A B S : Type} (k : A → S) (b : B) : (r : Result (Optic.Store B A)) →
@@ -375,7 +375,7 @@ def Optic.Store.underR_pg1 {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C
     (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) (st : Optic.Store B A) (b : B)
     (h : Result.Holds (fun (st' : Optic.Store B A) => st'.1 = b) (m (st.2 b))) :
     Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b) (C (k (st.2 b))) :=
-  @Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b))
+  @Logic.Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b))
     (Optic.Store.underR k (m (st.2 b))) (C (k (st.2 b))) (hC (st.2 b))
     (Optic.Store.underR_get k b (m (st.2 b)) h)
 /-- `underR` preserves PutGet. -/
@@ -391,14 +391,14 @@ def Optic.Store.underR_pg {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C 
 def Optic.Store.underR_put {A B S : Type} (k : A → S) (b : B) (t : A) : (r : Result (Optic.Store B A)) →
     Result.Holds (fun (st : Optic.Store B A) => st.2 b = t) r →
     Result.Holds (fun (st : Optic.Store B S) => st.2 b = k t) (Optic.Store.underR k r)
-  | .ok st, h => Eq.congrArg k h
+  | .ok st, h => Logic.Eq.congrArg k h
   | .err e, h => h
 /-- One step of `Optic.Store.underR_pp`: PutPut through `underR`, for one store. -/
 def Optic.Store.underR_pp1 {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C : Optic.PLens S B)
     (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) (st : Optic.Store B A) (a b : B)
     (h : Result.Holds (fun (st' : Optic.Store B A) => st'.2 b = st.2 b) (m (st.2 a))) :
     Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = k (st.2 b)) (C (k (st.2 a))) :=
-  @Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = k (st.2 b)))
+  @Logic.Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = k (st.2 b)))
     (Optic.Store.underR k (m (st.2 a))) (C (k (st.2 a))) (hC (st.2 a))
     (Optic.Store.underR_put k b (st.2 b) (m (st.2 a)) h)
 /-- `underR` preserves PutPut. -/
@@ -813,7 +813,7 @@ def Optic.Wandering.Lawful (P : Type → Type → Type) [d : Optic.Profunctor P]
     @Optic.Wandering.wander P d w A A A A (Optic.idTrav (A := A)) x = x
 
 -- The laws hold for the interpretations used here (all by computation; the equations
--- are of functions, so `funext` is available if a pointwise proof is needed).
+-- are of functions, so `Logic.funext` is available if a pointwise proof is needed).
 /-- `Optic.Hom` is a lawful profunctor (by `rfl`). -/
 def Optic.Hom.profunctorLawful : Optic.Profunctor.Lawful Optic.Hom :=
   fun {A B} x => rfl
@@ -823,7 +823,7 @@ def Optic.Hom.strongLawful : Optic.Strong.Lawful Optic.Hom :=
 /-- `Optic.Hom` is a lawful choice profunctor (by `rfl`). -/
 def Optic.Hom.choiceLawful : Optic.Choice.Lawful Optic.Hom :=
   fun {A A' B B' C} f g x =>
-    funext (fun y => match y with
+    Logic.funext (fun y => match y with
       | .inl a => rfl
       | .inr c => rfl)
 /-- `Optic.Hom` is a lawful wandering profunctor (by `rfl`). -/
@@ -838,7 +838,7 @@ def Optic.ForgetList.strongLawful {R : Type} : Optic.Strong.Lawful (Optic.Forget
 /-- `Optic.ForgetList R` is a lawful choice profunctor (by `rfl`). -/
 def Optic.ForgetList.choiceLawful {R : Type} : Optic.Choice.Lawful (Optic.ForgetList R) :=
   fun {A A' B B' C} f g x =>
-    funext (fun y => match y with
+    Logic.funext (fun y => match y with
       | .inl a => rfl
       | .inr c => rfl)
 /-- `Optic.ForgetList R` is a lawful wandering profunctor (by `rfl`). -/
@@ -945,7 +945,7 @@ def Optic.LensP.Indep {S A B : Type} (l : Optic.LensP S S A A) (m : Optic.LensP 
 /-- Independence is symmetric. -/
 def Optic.LensP.indep_symm {S A B : Type} (l : Optic.LensP S S A A) (m : Optic.LensP S S B B)
     (h : Optic.LensP.Indep l m) : Optic.LensP.Indep m l :=
-  (h.2.1, h.1, fun s b a => Eq.symm (h.2.2 s a b))
+  (h.2.1, h.1, fun s b a => Logic.Eq.symm (h.2.2 s a b))
 
 /-- Optic.Store independence (the `deriving Optic.Lens` statement `S.f_g_indep`) transfers to the
 lifted optics, so a derived proof is exactly the hypothesis the profunctor frame rule

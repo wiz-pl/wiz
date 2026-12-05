@@ -32,7 +32,7 @@ nothing, as in the model. Where they part: the natives abort when memory runs ou
 The tests (group `natives`) run the same programs under the interpreter (the model)
 and compiled (the natives), C and LLVM.
 
-Not here: arrays of other widths (`U16`, `I32`; add one the same way), in-place
+Logic.Not here: arrays of other widths (`U16`, `I32`; add one the same way), in-place
 slices that share storage (a slice copies, unless it is a unique prefix), sorting.
 -/
 
@@ -69,18 +69,18 @@ def List.getD_snoc {A : Type} (x d : A) : (l : List A) →
 onto the stored (reversed) list, so its reading is `reverse l ++ [x]`. -/
 def List.getD_push_rev {A : Type} (x d : A) (l : List A) :
     List.getD (List.reverse (List.cons x l)) (List.length l) d = x :=
-  Eq.trans
-    (Eq.congrArg (fun (i : Nat) => List.getD (List.reverse (List.cons x l)) i d)
-      (Eq.symm (List.length_reverse l)))
-    (Eq.trans
-      (Eq.congrArg (fun t => List.getD t (List.length (List.reverse l)) d)
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (i : Nat) => List.getD (List.reverse (List.cons x l)) i d)
+      (Logic.Eq.symm (List.length_reverse l)))
+    (Logic.Eq.trans
+      (Logic.Eq.congrArg (fun t => List.getD t (List.length (List.reverse l)) d)
         (List.reverse_cons x l))
       (List.getD_snoc x d (List.reverse l)))
 def List.length_setAt {A : Type} (y : A) : (l : List A) → (i : Nat) →
     List.length (List.setAt l i y) = List.length l
   | .nil, _ => rfl
   | .cons _ _, .zero => rfl
-  | .cons _ xs, .succ i => Eq.congrArg Nat.succ (List.length_setAt y xs i)
+  | .cons _ xs, .succ i => Logic.Eq.congrArg Nat.succ (List.length_setAt y xs i)
 def List.getD_setAt {A : Type} (y d : A) : (l : List A) → (i : Nat) →
     Nat.lt i (List.length l) = .true → List.getD (List.setAt l i y) i d = y
   | .nil, .zero, h => absurd h.1
@@ -90,7 +90,7 @@ def List.getD_setAt {A : Type} (y d : A) : (l : List A) → (i : Nat) →
 def List.length_append {A : Type} : (l m : List A) →
     List.length (List.append l m) = Nat.add (List.length l) (List.length m)
   | .nil, _ => rfl
-  | .cons _ xs, m => Eq.congrArg Nat.succ (List.length_append xs m)
+  | .cons _ xs, m => Logic.Eq.congrArg Nat.succ (List.length_append xs m)
 
 -- ## U8Array
 
@@ -169,34 +169,34 @@ def U8Array.getD_push (a : U8Array) (x d : U8) : U8Array.getD (U8Array.push a x)
 def U8Array.size_set (a : U8Array) (i : Nat) (x : U8) : U8Array.size (U8Array.set a i x) = U8Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
+    Logic.Eq.trans
       (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
+      (Logic.Eq.trans
         (List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
 def U8Array.getD_set (a : U8Array) (i : Nat) (x d : U8) :
     Nat.lt i (U8Array.size a) = .true → U8Array.getD (U8Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => List.getD s i d)
         (U8Array.toList_ofList (List.setAt (List.reverse l) i x)))
       (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
 def U8Array.size_append (a b : U8Array) : U8Array.size (U8Array.append a b) = Nat.add (U8Array.size a) (U8Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
+        (Logic.Eq.trans
           (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
 def U8Array.ofList_toList : (a : U8Array) → U8Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U8Array.mk t) (List.reverse_reverse l)
+  | .mk l => Logic.Eq.congrArg (fun t => U8Array.mk t) (List.reverse_reverse l)
 
 -- ## U32Array
 
@@ -275,34 +275,34 @@ def U32Array.getD_push (a : U32Array) (x d : U32) : U32Array.getD (U32Array.push
 def U32Array.size_set (a : U32Array) (i : Nat) (x : U32) : U32Array.size (U32Array.set a i x) = U32Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
+    Logic.Eq.trans
       (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
+      (Logic.Eq.trans
         (List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
 def U32Array.getD_set (a : U32Array) (i : Nat) (x d : U32) :
     Nat.lt i (U32Array.size a) = .true → U32Array.getD (U32Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => List.getD s i d)
         (U32Array.toList_ofList (List.setAt (List.reverse l) i x)))
       (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
 def U32Array.size_append (a b : U32Array) : U32Array.size (U32Array.append a b) = Nat.add (U32Array.size a) (U32Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
+        (Logic.Eq.trans
           (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
 def U32Array.ofList_toList : (a : U32Array) → U32Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U32Array.mk t) (List.reverse_reverse l)
+  | .mk l => Logic.Eq.congrArg (fun t => U32Array.mk t) (List.reverse_reverse l)
 
 -- ## U64Array
 
@@ -381,31 +381,31 @@ def U64Array.getD_push (a : U64Array) (x d : U64) : U64Array.getD (U64Array.push
 def U64Array.size_set (a : U64Array) (i : Nat) (x : U64) : U64Array.size (U64Array.set a i x) = U64Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
+    Logic.Eq.trans
       (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
+      (Logic.Eq.trans
         (List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
 def U64Array.getD_set (a : U64Array) (i : Nat) (x d : U64) :
     Nat.lt i (U64Array.size a) = .true → U64Array.getD (U64Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => List.getD s i d)
         (U64Array.toList_ofList (List.setAt (List.reverse l) i x)))
       (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
 def U64Array.size_append (a b : U64Array) : U64Array.size (U64Array.append a b) = Nat.add (U64Array.size a) (U64Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
+        (Logic.Eq.trans
           (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
 def U64Array.ofList_toList : (a : U64Array) → U64Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U64Array.mk t) (List.reverse_reverse l)
+  | .mk l => Logic.Eq.congrArg (fun t => U64Array.mk t) (List.reverse_reverse l)

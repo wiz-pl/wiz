@@ -22,13 +22,13 @@ def seplogicGroup : Group where
           ["fun s => 1 :: s : List Nat → List Nat", "fun s t => s <+> t : String → String → String"] },
     { name := "the connectives; propext and funext are definitional", run := fun _ => do
         okLibs ("import Logic\n" ++
-          "def t1 (P Q : Prop) (h : P ∧ Q) : Q ∧ P := And.symm h\n" ++
-          "def t2 (P Q : Prop) (h : P ∨ Q) : Q ∨ P := Or.symm h\n" ++
-          "def t3 : Ex (fun (n : Nat) => n = 3) := Ex.intro (fun (n : Nat) => n = 3) 3 rfl\n" ++
-          "def t4 (P Q : Prop) (h : P ↔ Q) : P = Q := propext h\n" ++
-          "def t5 (f : Nat → Nat) : (fun x => f x) = f := funext (fun x => rfl)\n" ++
-          "def t6 (P : Prop) (n : Not P) (h : P ∨ False) : False := n (Or.resolveRight h (fun f => f))\n" ++
-          "def t7 : Not (Nat.succ 0 = 0) := fun e => e")
+          "def t1 (P Q : Prop) (h : P ∧ Q) : Q ∧ P := Logic.And.symm h\n" ++
+          "def t2 (P Q : Prop) (h : P ∨ Q) : Q ∨ P := Logic.Or.symm h\n" ++
+          "def t3 : Logic.Ex (fun (n : Nat) => n = 3) := Logic.Ex.intro (fun (n : Nat) => n = 3) 3 rfl\n" ++
+          "def t4 (P Q : Prop) (h : P ↔ Q) : P = Q := Logic.propext h\n" ++
+          "def t5 (f : Nat → Nat) : (fun x => f x) = f := Logic.funext (fun x => rfl)\n" ++
+          "def t6 (P : Prop) (n : Logic.Not P) (h : P ∨ False) : False := n (Logic.Or.resolveRight h (fun f => f))\n" ++
+          "def t7 : Logic.Not (Nat.succ 0 = 0) := fun e => e")
         failsLibs "import Logic\ndef bad (P Q : Prop) (h : P ∨ Q) : P := h P (fun p => p) (fun q => q)" "mismatch" },
     { name := "heap predicates: ⋆ is commutative, associative, with unit emp (equations, no axioms)", run := fun _ =>
         okLibs ("import HProp\n" ++

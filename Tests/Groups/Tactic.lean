@@ -438,7 +438,7 @@ def tacticGroup : Group where
     { name := "auto closes a hypothesis chain and a conjunction", run := fun _ =>
         okLib ("import Logic\n" ++
           "def chain (P Q R : Prop) (h₁ : P → Q) (h₂ : Q → R) (hp : P) : R := by auto\n" ++
-          "attribute [hint intro] And.intro\n" ++
+          "attribute [hint intro] Logic.And.intro\n" ++
           "def both (P Q : Prop) (p : P) (q : Q) : P ∧ Q := by auto\n" ++
           "#print axioms chain\n#print axioms both")
           ["'chain' does not depend on any axioms", "'both' does not depend on any axioms"] },
@@ -515,7 +515,7 @@ def tacticGroup : Group where
           "    (hf : p n = .false → R) : R := by\n" ++
           "  by_cases p n\n  exact ht h\n  exact hf h\n" ++
           "def bEq (p : Nat → Bool) (n : Nat) : p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  exact Or.inl h\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  exact Logic.Or.inl h\n  exact Logic.Or.inr h\n" ++
           "#check bC\n#print axioms bC")
           ["bC : (p : Nat → Bool) → (n : Nat) → (R : Prop) → (p n = .true → R) → (p n = .false → R) → R",
            "'bC' does not depend on any axioms"] },
@@ -525,7 +525,7 @@ def tacticGroup : Group where
           "    (hf : p n = .false → R) : R := by\n" ++
           "  by_cases hp : p n\n  exact ht hp\n  exact hf hp\n" ++
           "def bFun (p : Nat → Bool) (n : Nat) : (m : Nat) → p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  intro m\n  exact Or.inl h\n  intro m\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  intro m\n  exact Logic.Or.inl h\n  intro m\n  exact Logic.Or.inr h\n" ++
           "#check bFun")
           ["bFun : (p : Nat → Bool) → (n : Nat) → (m : Nat) → p n = .true ∨ p n = .false"] },
     -- (the fix must keep the names of *every* Π written in the goal's type, not only the
@@ -534,8 +534,8 @@ def tacticGroup : Group where
         okLib ("import Logic\n" ++
           "def bFun2 (p : Nat → Bool) (n : Nat) :\n" ++
           "    (m : Nat) → (k : Nat) → p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  intro m\n  intro k\n  exact Or.inl h\n" ++
-          "  intro m\n  intro k\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  intro m\n  intro k\n  exact Logic.Or.inl h\n" ++
+          "  intro m\n  intro k\n  exact Logic.Or.inr h\n" ++
           "#check bFun2")
           ["bFun2 : (p : Nat → Bool) → (n : Nat) → (m : Nat) → (k : Nat) → p n = .true ∨ p n = .false"] },
     { name := "by_cases rejects a non-Bool expression", run := fun _ =>

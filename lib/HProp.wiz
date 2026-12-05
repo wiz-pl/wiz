@@ -21,8 +21,8 @@ Two things make this cheaper in Wiz than in Coq:
 
 * Observational equality is extensional. An equation of heaps computes to pointwise
   equality (`h₁ = h₂` *is* `(0 l : Nat) → h₁ l = h₂ l`), and an equation of heap
-  predicates computes to pointwise `↔`. SLF's `himpl_antisym` needs the propext and
-  funext axioms in Coq; here it is a pair of lambdas (`Entails.antisym`), and every law
+  predicates computes to pointwise `↔`. SLF's `himpl_antisym` needs the Logic.propext and
+  Logic.funext axioms in Coq; here it is a pair of lambdas (`Entails.antisym`), and every law
   that is an equation of heap predicates is proved without an axiom.
 * Heaps are total functions (SLF uses finite maps). Nothing here needs finiteness; the
   program logic gets fresh locations from a bound kept with the heap instead.
@@ -40,7 +40,7 @@ def swapCells (l m : Nat) (v w : Nat) : (l ↦ v) ⋆ (m ↦ w) = (m ↦ w) ⋆ 
 -- (`H : HProp V`) are bound at 0, since they only appear in types; heaps, locations and
 -- values are bound at ω, since the pointwise lemmas at the bottom match on them; and an
 -- equation that *computes* to a Π with an erased binder (heaps, heap predicates) is
--- proved through `Heap.ext` / `HProp.ext`, which take the unerased form (see `funext`).
+-- proved through `Heap.ext` / `HProp.ext`, which take the unerased form (see `Logic.funext`).
 
 -- ## Options, pointwise
 
@@ -69,7 +69,7 @@ def Option.orElse_assoc {A : Type} : (a b c : Option A) →
 location). -/
 def Option.orElse_comm {A : Type} : (a b : Option A) → Option.Free a ∨ Option.Free b →
     Option.orElse a b = Option.orElse b a
-  | .none, b, d => Eq.symm (Option.orElse_none b)
+  | .none, b, d => Logic.Eq.symm (Option.orElse_none b)
   | .some v, .none, d => rfl
   | .some v, .some w, d => d (Option.some v = Option.some w) (fun e => absurd e.1) (fun e => absurd e.1)
 /-- The union is free exactly where both sides are. -/
@@ -106,22 +106,22 @@ def Heap.Disj {V : Type} (h₁ h₂ : Heap V) : Prop :=
 /-- Heap extensionality: an equation of heaps is pointwise. It needs no axiom, since the
 equation *computes* to `(0 l : Nat) → h₁ l = h₂ l`; this lemma takes the unerased form. -/
 def Heap.ext {V : Type} {0 h₁ h₂ : Heap V} (p : (l : Nat) → h₁ l = h₂ l) : h₁ = h₂ := p
-/-- `Eq.symm` at the type of heaps. -/
-def Heap.symm {V : Type} {0 h₁ h₂ : Heap V} (e : h₁ = h₂) : h₂ = h₁ := @Eq.symm (Heap V) h₁ h₂ e
-/-- `Eq.trans` at the type of heaps. -/
+/-- `Logic.Eq.symm` at the type of heaps. -/
+def Heap.symm {V : Type} {0 h₁ h₂ : Heap V} (e : h₁ = h₂) : h₂ = h₁ := @Logic.Eq.symm (Heap V) h₁ h₂ e
+/-- `Logic.Eq.trans` at the type of heaps. -/
 def Heap.trans {V : Type} {0 h₁ h₂ h₃ : Heap V} (e₁ : h₁ = h₂) (e₂ : h₂ = h₃) : h₁ = h₃ :=
-  @Eq.trans (Heap V) h₁ h₂ h₃ e₁ e₂
+  @Logic.Eq.trans (Heap V) h₁ h₂ h₃ e₁ e₂
 /-- Transport a property of heaps along an equation of heaps. -/
 def Heap.subst {V : Type} (0 P : Heap V → Prop) {0 h₁ h₂ : Heap V} (e : h₁ = h₂) (p : P h₁) : P h₂ :=
-  @Eq.substProp (Heap V) P h₁ h₂ e p
+  @Logic.Eq.substProp (Heap V) P h₁ h₂ e p
 /-- Rewrite the left operand of a `Heap.union`. -/
 def Heap.congrUnionL {V : Type} {0 h₁ h₁' : Heap V} (h₂ : Heap V) (e : h₁ = h₁') :
     Heap.union h₁ h₂ = Heap.union h₁' h₂ :=
-  @Eq.congrArg (Heap V) (Heap V) (fun (x : Heap V) => Heap.union x h₂) h₁ h₁' e
+  @Logic.Eq.congrArg (Heap V) (Heap V) (fun (x : Heap V) => Heap.union x h₂) h₁ h₁' e
 
 /-- `Heap.single l v` holds `v` at `l`. -/
 def Heap.single_at {V : Type} (l : Nat) (v : V) : Heap.single l v l = .some v :=
-  transp (fun b _ => Option.when b v = .some v) rfl (@Eq.symm Bool (Nat.beq l l) .true (Nat.beq_refl l))
+  transp (fun b _ => Option.when b v = .some v) rfl (@Logic.Eq.symm Bool (Nat.beq l l) .true (Nat.beq_refl l))
 
 /-- The union laws: `Heap.empty` is a left unit of `Heap.union`. -/
 def Heap.union_empty_l {V : Type} (h : Heap V) : Heap.union Heap.empty h = h := Heap.ext (fun l => rfl)
@@ -139,28 +139,28 @@ def Heap.union_comm {V : Type} (h₁ h₂ : Heap V) (d : Heap.Disj h₁ h₂) :
 
 /-- The disjointness laws: `Heap.Disj` is symmetric. -/
 def Heap.disj_symm {V : Type} {0 h₁ h₂ : Heap V} (d : Heap.Disj h₁ h₂) : Heap.Disj h₂ h₁ :=
-  fun l => Or.symm (d l)
+  fun l => Logic.Or.symm (d l)
 /-- The empty heap is disjoint from every heap (on the left). -/
-def Heap.disj_empty_l {V : Type} (h : Heap V) : Heap.Disj Heap.empty h := fun l => Or.inl rfl
+def Heap.disj_empty_l {V : Type} (h : Heap V) : Heap.Disj Heap.empty h := fun l => Logic.Or.inl rfl
 /-- Every heap is disjoint from the empty heap (on the right). -/
-def Heap.disj_empty_r {V : Type} (h : Heap V) : Heap.Disj h Heap.empty := fun l => Or.inr rfl
+def Heap.disj_empty_r {V : Type} (h : Heap V) : Heap.Disj h Heap.empty := fun l => Logic.Or.inr rfl
 /-- `h₁ ⊎ h₂` is disjoint from `h₃` only if both parts are. -/
 def Heap.disj_union_l {V : Type} (h₁ h₂ : Heap V) {0 h₃ : Heap V} (d : Heap.Disj (Heap.union h₁ h₂) h₃) :
     Heap.Disj h₁ h₃ ∧ Heap.Disj h₂ h₃ :=
-  (fun l => Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).1) (fun f => f) (d l),
-   fun l => Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).2) (fun f => f) (d l))
+  (fun l => Logic.Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).1) (fun f => f) (d l),
+   fun l => Logic.Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).2) (fun f => f) (d l))
 /-- `h₁ ⊎ h₂` is disjoint from `h₃` if both parts are. -/
 def Heap.disj_union_l_intro {V : Type} (h₁ h₂ : Heap V) {0 h₃ : Heap V} (d₁ : Heap.Disj h₁ h₃) (d₂ : Heap.Disj h₂ h₃) :
     Heap.Disj (Heap.union h₁ h₂) h₃ := fun l =>
-  Or.elim (d₁ l)
-    (fun f₁ => Or.elim (d₂ l)
-      (fun f₂ => Or.inl ((Option.free_orElse (h₁ l) (h₂ l)).2 (f₁, f₂)))
-      (fun f₃ => Or.inr f₃))
-    (fun f₃ => Or.inr f₃)
+  Logic.Or.elim (d₁ l)
+    (fun f₁ => Logic.Or.elim (d₂ l)
+      (fun f₂ => Logic.Or.inl ((Option.free_orElse (h₁ l) (h₂ l)).2 (f₁, f₂)))
+      (fun f₃ => Logic.Or.inr f₃))
+    (fun f₃ => Logic.Or.inr f₃)
 /-- `h₁` is disjoint from `h₂ ⊎ h₃` only if it is disjoint from both. -/
 def Heap.disj_union_r {V : Type} {0 h₁ : Heap V} (h₂ h₃ : Heap V) (d : Heap.Disj h₁ (Heap.union h₂ h₃)) :
     Heap.Disj h₁ h₂ ∧ Heap.Disj h₁ h₃ :=
-  And.imp (fun d' => Heap.disj_symm d') (fun d' => Heap.disj_symm d')
+  Logic.And.imp (fun d' => Heap.disj_symm d') (fun d' => Heap.disj_symm d')
     (Heap.disj_union_l h₂ h₃ (Heap.disj_symm d))
 /-- `h₁` is disjoint from `h₂ ⊎ h₃` if it is disjoint from both. -/
 def Heap.disj_union_r_intro {V : Type} {0 h₁ : Heap V} (h₂ h₃ : Heap V) (d₁ : Heap.Disj h₁ h₂) (d₂ : Heap.Disj h₁ h₃) :
@@ -174,9 +174,9 @@ def Heap.disj_eq_r {V : Type} (h₁ : Heap V) {0 h h' : Heap V} (e : h = h') (d 
   @Heap.subst V (fun (x : Heap V) => Heap.Disj h₁ x) h h' e d
 /-- Two singletons at one location overlap: they are never disjoint. -/
 def Heap.disj_single {V : Type} (l : Nat) (v w : V) : ¬ Heap.Disj (Heap.single l v) (Heap.single l w) :=
-  fun d => Or.elim (d l)
-    (fun f => absurd (@Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l v l) (.some v) (Heap.single_at l v) f).1)
-    (fun f => absurd (@Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l w l) (.some w) (Heap.single_at l w) f).1)
+  fun d => Logic.Or.elim (d l)
+    (fun f => absurd (@Logic.Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l v l) (.some v) (Heap.single_at l v) f).1)
+    (fun f => absurd (@Logic.Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l w l) (.some w) (Heap.single_at l w) f).1)
 
 -- ## Heap predicates
 
@@ -231,8 +231,8 @@ infixr:52 " −∗ " => wand
 /-- Introduce `⋆` from a named split (`StarAt`). Introducing and eliminating the two
 existentials is the only awkward part of `⋆`. -/
 def star.intro {V : Type} (0 H₁ H₂ : HProp V) (h h₁ h₂ : Heap V) (s : StarAt H₁ H₂ h h₁ h₂) : star H₁ H₂ h :=
-  Ex.intro (fun (a : Heap V) => ∃ b : Heap V, StarAt H₁ H₂ h a b) h₁
-    (Ex.intro (fun (b : Heap V) => StarAt H₁ H₂ h h₁ b) h₂ s)
+  Logic.Ex.intro (fun (a : Heap V) => ∃ b : Heap V, StarAt H₁ H₂ h a b) h₁
+    (Logic.Ex.intro (fun (b : Heap V) => StarAt H₁ H₂ h h₁ b) h₂ s)
 /-- Eliminate `⋆`: to prove `R` from `(H₁ ⋆ H₂) h`, prove it for every split of `h`. -/
 def star.elim {V : Type} {0 H₁ H₂ : HProp V} {0 h : Heap V} (s : star H₁ H₂ h) (0 R : Prop)
     (k : (h₁ h₂ : Heap V) → StarAt H₁ H₂ h h₁ h₂ → R) : R :=
@@ -250,12 +250,12 @@ computes to `(0 h : Heap V) → (0 _ : (0 _ : H h) → H' h) × ((0 _ : H' h) �
 this needs no axiom. -/
 def HProp.ext {V : Type} {0 H H' : HProp V} (p : (h : Heap V) → H h = H' h) : H = H' := p
 /-- Entailment is antisymmetric: mutual entailment is equality (SLF's `himpl_antisym`, here
-without propext). -/
+without Logic.propext). -/
 def Entails.antisym {V : Type} {0 H H' : HProp V} (a : H ⊢ H') (b : H' ⊢ H) : H = H' :=
-  HProp.ext (fun h => Iff.toEq (a h, b h))
+  HProp.ext (fun h => Logic.Iff.toEq (a h, b h))
 /-- Equal heap predicates entail each other. -/
 def Entails.ofEq {V : Type} {0 H H' : HProp V} (e : H = H') : H ⊢ H' :=
-  fun h p => (@Eq.symm (HProp V) H H' e h).2 p
+  fun h p => (@Logic.Eq.symm (HProp V) H H' e h).2 p
 
 -- ## The laws of `⋆` (SLF, Hprop: star_comm, star_assoc, star_hempty_l/r)
 
@@ -309,7 +309,7 @@ def star.emp_r_entails {V : Type} (0 H : HProp V) : H ⋆ emp ⊢ H :=
   Entails.trans (star.comm_entails H emp) (star.emp_l_entails H)
 /-- `emp` is a right unit of `⋆` (SLF: `star_hempty_r`). -/
 def star.emp_r {V : Type} (0 H : HProp V) : H ⋆ emp = H :=
-  @Eq.trans (HProp V) (star H (@emp V)) (star (@emp V) H) H (star.comm H (@emp V)) (star.emp_l H)
+  @Logic.Eq.trans (HProp V) (star H (@emp V)) (star (@emp V) H) H (star.comm H (@emp V)) (star.emp_l H)
 
 -- ## The frame property: `⋆` is monotone (SLF, Himpl: himpl_frame_l/r)
 
@@ -348,7 +348,7 @@ def hpure.false_l {V : Type} (0 H : HProp V) : hpure False ⊢ H := fun h p => a
 
 /-- Introduce `hexists` with a witness `a`. -/
 def hexists.intro {V A : Type} (0 J : A → HProp V) (a : A) {0 H : HProp V} (m : H ⊢ J a) : H ⊢ hexists J :=
-  fun h q => Ex.intro (fun (x : A) => J x h) a (m h q)
+  fun h q => Logic.Ex.intro (fun (x : A) => J x h) a (m h q)
 /-- Eliminate `hexists` on the left of `⊢`: prove the entailment for every witness. -/
 def hexists.elim {V A : Type} {0 J : A → HProp V} {0 H : HProp V} (k : (a : A) → (J a ⊢ H)) : hexists J ⊢ H :=
   fun h q => q (H h) (fun a p => k a h p)
@@ -357,7 +357,7 @@ def star.exists_l_entails {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
     hexists J ⋆ H ⊢ hexists (fun (a : A) => J a ⋆ H) := fun h s =>
   star.elim s (hexists (fun (a : A) => J a ⋆ H) h) (fun h₁ h₂ a =>
     a.2.2.1 (hexists (fun (x : A) => J x ⋆ H) h) (fun x j =>
-      Ex.intro (fun (y : A) => star (J y) H h) x (star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (j, a.2.2.2))))))
+      Logic.Ex.intro (fun (y : A) => star (J y) H h) x (star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (j, a.2.2.2))))))
 /-- `(∃ x, J x) ⋆ H = ∃ x, (J x ⋆ H)` (SLF, Hprop: `hstar_hexists`). -/
 def star.exists_l {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
     hexists J ⋆ H = hexists (fun (a : A) => J a ⋆ H) := Entails.antisym
