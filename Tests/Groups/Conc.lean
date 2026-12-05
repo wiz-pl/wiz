@@ -369,35 +369,35 @@ def concGroup : Group where
         cRunLibs ("import Handle\n" ++
           "-- write a file through an owned handle, release it, read it back\n" ++
           "def writeLog (p : String) : EIO Unit :=\n" ++
-          "  File.withOwned p \"w\" (fun f o =>\n" ++
+          "  Handle.File.withOwned p \"w\" (fun f o =>\n" ++
           "    Handle.use f o (fun f => File.write f \"one\\n\") (fun r1 o =>\n" ++
           "    Handle.use f o (fun f => File.write f \"two\\n\") (fun r2 o =>\n" ++
-          "    File.releaseOwned f o (fun r => IO.pure r))))\n" ++
+          "    Handle.File.releaseOwned f o (fun r => IO.pure r))))\n" ++
           "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
           "  let p := Path.join d \"log.txt\";\n" ++
           "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
           "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
-        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o => EIO.pure ())" "quantity 1"
-        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o =>\n  File.releaseOwned f o (fun _ => File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
-        failsLibs "import Handle\n-- used after release\ndef after (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o =>\n  File.releaseOwned f o (fun _ => Handle.use f o (fun f => File.write f \"x\") (fun r o => File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
-        failsLibs "import Handle\ndef forge (f : File) : IO (Owned f) := Owned.mint" "private"
-        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => File.write f \"after release\\n\") (fun r o2 =>\n  File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
-        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : File) : EIO Unit := Handle.with (EIO.pure f) (fun g o => File.releaseOwned g o (fun r => IO.pure r))" "private" },
+        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => EIO.pure ())" "quantity 1"
+        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
+        failsLibs "import Handle\n-- used after release\ndef after (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o (fun f => File.write f \"x\") (fun r o => Handle.File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
+        failsLibs "import Handle\ndef forge (f : File) : IO (Handle.Owned f) := Handle.Owned.mint" "private"
+        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => File.write f \"after release\\n\") (fun r o2 =>\n  Handle.File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
+        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : File) : EIO Unit := Handle.with (EIO.pure f) (fun g o => Handle.File.releaseOwned g o (fun r => IO.pure r))" "private" },
     { name := "IO1: actions with a linear result, `x ⇐ e` in do1; owned handles in direct style", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- direct style: the token is threaded through `do1`\n" ++
           "def writeLog (p : String) : EIO Unit :=\n" ++
-          "  File.withOwned p \"w\" (fun f o => do1\n" ++
-          "    (r1, o) ⇐ File.writeOwned f o \"one\\n\";\n" ++
-          "    (r2, o) ⇐ File.writeOwned f o \"two\\n\";\n" ++
-          "    File.closeOwned f o)\n" ++
+          "  Handle.File.withOwned p \"w\" (fun f o => do1\n" ++
+          "    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n" ++
+          "    (r2, o) ⇐ Handle.File.writeOwned f o \"two\\n\";\n" ++
+          "    Handle.File.closeOwned f o)\n" ++
           "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
           "  let p := Path.join d \"log.txt\";\n" ++
           "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
           "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
         okLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.use : (1 t : Tok) → (n : Nat) → IO1 ((r : Nat) × Tok)\naxiom Tok.close : (1 t : Tok) → IO Unit\ndef prog : IO Nat := do1\n  t ⇐ Tok.new;\n  (r, t) ⇐ Tok.use t 3;\n  Tok.close t;\n  IO.pure r"
         failsLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.close : (1 t : Tok) → IO Unit\n-- the token is dropped\ndef leak : IO Nat := do1\n  t ⇐ Tok.new;\n  IO.pure 3" "quantity 1"
-        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : EIO Unit :=\n  File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
+        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : EIO Unit :=\n  Handle.File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
     { name := "handles (conc-02): one Child waited on by two threads: both get the status", run := fun _ =>
         cRunLibs concWaitTwice "2\n" },
     { name := "handles (conc-02): a File read while another thread closes it ends in EBADF (stress)", run := fun _ =>
