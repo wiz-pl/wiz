@@ -31,7 +31,7 @@ open Tests.Elab (okLibs)
 
 /-- The widening case: the widened post-fixpoint is `Top` at the loop head and is
 rejected; after `narrowOnce` the body is `[0, 999]` and the checker accepts. -/
-def wideningSrc : String := "import Scry.AiExamples
+def wideningSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Interval.isTop (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv 1 0).itv
 #eval accepts Scry.AiExamples.AiEx.m16 Scry.AiExamples.AiEx.loopCfg Scry.AiExamples.AiEx.loopInv
@@ -40,14 +40,14 @@ def wideningSrc : String := "import Scry.AiExamples
 "
 
 /-- The constant proof: `x := 2; y := 3; z := x * y`. -/
-def constSrc : String := "import Scry.AiExamples
+def constSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv
 #eval Interval.hiOpt (Scry.AiExamples.AiEx.valueAt Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constInv 3 2).itv
 "
 
 /-- Nullness: the null dereference alarms, a safe array load does not. -/
-def nullSrc : String := "import Scry.AiExamples
+def nullSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Alarm.has (Alarm.nullDeref 1) (checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg Scry.AiExamples.AiEx.nullInv)
 #eval alarmCount (checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.nullCfg Scry.AiExamples.AiEx.nullInv)
@@ -55,27 +55,27 @@ def nullSrc : String := "import Scry.AiExamples
 "
 
 /-- Out of bounds: `p[8]` on an array of length 4. -/
-def oobSrc : String := "import Scry.AiExamples
+def oobSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Alarm.has (Alarm.outOfBounds 1 8 4) (checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.oobCfg Scry.AiExamples.AiEx.oobInv)
 "
 
 /-- Overflow: `x + 1` with `x` unknown at 8 bits. -/
-def ovfSrc : String := "import Scry.AiExamples
+def ovfSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Alarm.has (Alarm.overflow 0 \"add\") (checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.ovfCfg Scry.AiExamples.AiEx.ovfInv)
 "
 
 /-- An unsound post-fixpoint: `z = 5` where the transfer gives `z = 6`; the checker
 reports `unsoundEdge 2 3` and does not accept. -/
-def unsoundSrc : String := "import Scry.AiExamples
+def unsoundSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval accepts Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constBadInv
 #eval Alarm.has (Alarm.unsoundEdge 2 3) (checkCert Scry.AiExamples.AiEx.m8 Scry.AiExamples.AiEx.constCfg Scry.AiExamples.AiEx.constBadInv)
 "
 
 /-- The domain operations, independent of the CFG. -/
-def latticeSrc : String := "import Scry.AiExamples
+def latticeSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Interval.le (Interval.join (Interval.range 0 2) (Interval.range 5 7)) (Interval.range 0 7)
 #eval Interval.contains (Interval.join (Interval.range 0 2) (Interval.range 5 7)) 6
@@ -85,7 +85,7 @@ def latticeSrc : String := "import Scry.AiExamples
 
 /-- Machine widths: a sum that wraps becomes `Top`, a safe one stays a point, and
 unsigned subtraction that would underflow is `Top`. -/
-def widthSrc : String := "import Scry.AiExamples
+def widthSrc : String := "import Deriving\nimport Scry.AiExamples
 
 #eval Interval.isTop (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 250) (Scry.AiCfg.AExpr.lit 10))).itv
 #eval Interval.hiOpt (Scry.AiCfg.AExpr.eval Scry.AiExamples.AiEx.m8 [] (Scry.AiCfg.AExpr.add (Scry.AiCfg.AExpr.lit 2) (Scry.AiCfg.AExpr.lit 3))).itv

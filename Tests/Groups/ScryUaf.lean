@@ -32,7 +32,7 @@ namespace Tests.ScryUaf
 def libLoader : IO (Name → Option String) := Tests.scryLoader
 
 def imports : String :=
-  "import Scry.UafExamples\n" ++
+  "import Deriving\nimport Scry.UafExamples\n" ++
   "import Scry.Rules\n" ++
   "import Scry.RuleExamples\n" ++
   "import Scry.Interproc\n" ++

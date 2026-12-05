@@ -30,7 +30,7 @@ def runWiz (imports body : String) : IO (List String) := do
   pure (s.messages.toList.map (·.text))
 
 /-- What the sequential cases import: the IR, the corpus and `Text`. -/
-def baseImports : String := "import Scry.Wil\nimport Scry.WilExamples\nimport Text\n"
+def baseImports : String := "import Deriving\nimport Scry.Wil\nimport Scry.WilExamples\nimport Text\n"
 
 /-- What the concurrency cases import: the concurrent corpus and the race analysis
 (which pulls in `Scry.Analysis`), so the sequential cases pay nothing for them. -/

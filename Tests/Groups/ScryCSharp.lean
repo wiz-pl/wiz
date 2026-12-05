@@ -102,19 +102,19 @@ def runProbe (imports body : String) : IO (List String) := do
     throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
   pure (s.messages.toList.map (·.text))
 
-def parseImports : String := "import Scry.CsCst\nimport Scry.CstStore\n"
-def lowerImports : String := "import Scry.CsLower\n"
+def parseImports : String := "import Deriving\nimport Scry.CsCst\nimport Scry.CstStore\n"
+def lowerImports : String := "import Deriving\nimport Scry.CsLower\n"
 def taintImports : String :=
-  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\nimport Scry.Interproc\n"
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\nimport Scry.Interproc\n"
 
 
 def csCmdImports : String :=
-  "import Scry.CsCmd\nimport Scry.Wil\nimport Scry.Rules\nimport Scry.Interproc\nimport Json\n"
+  "import Deriving\nimport Scry.CsCmd\nimport Scry.Wil\nimport Scry.Rules\nimport Scry.Interproc\nimport Json\n"
 
 def modelImports : String := "import Deriving\nimport Scry.Models\n"
 
 def nullImports : String :=
-  "import Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
+  "import Deriving\nimport Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
 
 def readsImports : String :=
   "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Interproc\nimport Scry.Reads\n"

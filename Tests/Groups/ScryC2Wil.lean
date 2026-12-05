@@ -82,7 +82,7 @@ def tuCommon : String :=
 /-- The Wiz prelude every case shares: the source, the spill, the CST, the translated
 unit, its first function and a whole program. -/
 def prelude (name src cst : String) : String :=
-  "import Scry.Lower\nimport Scry.CstStore\nimport Text\n" ++
+  "import Deriving\nimport Scry.Lower\nimport Scry.CstStore\nimport Text\n" ++
   s!"def source : String := {wizStr src}\n" ++
   s!"def spill : String := {wizStr cst}\n" ++
   "def cst : Option Scry.Cst := match Scry.CstStore.ofText spill with\n" ++
@@ -94,7 +94,7 @@ def prelude (name src cst : String) : String :=
 the two original files, so the CST's spans are mapped to `main.c`/`inc.h`, then the
 usual definitions. -/
 def preprocPrelude (i main inc cst : String) : String :=
-  "import Scry.Lower\nimport Scry.CstStore\nimport Scry.Preproc\nimport Text\n" ++
+  "import Deriving\nimport Scry.Lower\nimport Scry.CstStore\nimport Scry.Preproc\nimport Text\n" ++
   s!"def ppText : String := {wizStr i}\n" ++
   s!"def mainText : String := {wizStr main}\n" ++
   s!"def incText : String := {wizStr inc}\n" ++

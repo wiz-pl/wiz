@@ -28,7 +28,7 @@ for the suite (`Tests.scryLoader`). -/
 def loader : IO (Name → Option String) := Tests.scryLoader
 
 def imports : String :=
-  "import Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
+  "import Deriving\nimport Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
 
 def runProbe (body : String) : IO (List String) := do
   let src := imports ++ body ++ "\n"

@@ -54,10 +54,10 @@ namespace Tests.ScryTaint
 def libLoader : IO (Name → Option String) := Tests.scryLoader
 
 def prototypeImports : String :=
-  "import Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\nimport Text\n"
+  "import Deriving\nimport Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\nimport Text\n"
 
 def ruleImports : String :=
-  "import Scry.Analysis\n" ++
+  "import Deriving\nimport Scry.Analysis\n" ++
   "import Scry.Taint\n" ++
   "import Scry.TaintExamples\n" ++
   "import Scry.Rules\n" ++
@@ -81,7 +81,7 @@ def pipelineImports : String :=
 
 /-- The prototype modules plus the e-graph layer (`Scry.EgraphWil`/`Extract`/`Taint`). -/
 def egraphImports : String :=
-  "import Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\n" ++
+  "import Deriving\nimport Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\n" ++
   "import Scry.EgraphWil\nimport Scry.EgraphExtract\nimport Scry.EgraphTaint\nimport Text\n"
 
 /-- Run `body` with `imports` prepended and return the `#eval` message texts. -/
