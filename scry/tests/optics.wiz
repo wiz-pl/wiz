@@ -1,3 +1,4 @@
+import Deriving
 -- test: check
 import Text
 import Scry.Optics
