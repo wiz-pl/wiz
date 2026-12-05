@@ -327,6 +327,14 @@ def expand? (stx : Syntax) : ElabM R (Option Syntax) := do
 rewritten; the body is a constructor application (`patView` still checks that). -/
 def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : Syntax :=
   let rec go (t : Syntax) : Syntax := match t with
+    -- A term-level identifier is a `term.ident` node around the identifier. Substitute the
+    -- WHOLE node: the argument is a term (`term.ident y`), and putting that term inside the
+    -- old `term.ident` node leaves `patView` with a node where `getId?` finds no identifier
+    -- and binds `_` (the parameter was missing from the arm).
+    | .node i "term.ident" #[.ident _ n] =>
+      match params.findIdx? (· == n) with
+      | some j => (args[j]?).getD t
+      | none => t
     | .node i k as => .node i k (as.map go)
     | .ident i n => match params.findIdx? (· == n) with
       | some j => (args[j]?).getD t
@@ -368,7 +376,6 @@ partial def expandPattern (stx : Syntax) : ElabM R Syntax := do
     -- [match_pattern] f` is the permission; `patView` refuses a def without it)
     if k == "term.app" || k == "term.ident" then
       if let some stx' := unfoldMatchPat (← get).matchPats stx then
-        dbg_trace s!"[match_pattern] {stx.kind} -> {stx'.kind} ({stx'.args.size} arg(s))"
         return ← expandPattern stx'
     if k == "null" || k == "term.paren" || k == "term.tuple" || k == "term.app" || k == "term.anon" || k == "term.asPat" then
       return .node info k (← args.mapM expandPattern)
@@ -3059,12 +3066,10 @@ partial def compileMatch (ctx : LocalCtx R) (vars : List Lvl) (clauses : List (M
   let some k := views.findIdx? (fun v => v matches .ctor .. || v matches .tuple .. || v matches .anon .. ||
       v matches .lit _ || v matches .plusK ..) | do
     -- all variables: bind them and elaborate the right-hand side
-    dbg_trace s!"[match_pattern] bind-row: {asViews.length} view(s), {vars.length} var(s), {cl.binds.length} carried"
     let mut binds := cl.binds
     for (ns, v) in asViews, x in vars do
       for n in ns do binds := binds ++ [(n, typeOf x, Val.var x)]
       if let .var n := v then
-        dbg_trace s!"[match_pattern] bind {n}"
         binds := binds ++ [(n, typeOf x, Val.var x)]
     let mut rhs := cl.rhs
     if let some rc := rc then
