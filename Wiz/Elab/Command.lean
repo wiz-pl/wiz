@@ -4090,7 +4090,9 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     -- a definition in pattern position: its body is a constructor application, and
     -- `expandPattern` puts it in place of `f p…`. The candidate was recorded when the `def`
     -- was elaborated (`isCtorShapedStx`); a def whose body is not one cannot be a pattern.
-    let nStx := cmd.getArg 5
+    -- (the rule is `attribute [match_pattern] f`, five slots: the target is 4, unlike
+    -- `[hint …]` which has an optional slot before it)
+    let nStx := cmd.getArg 4
     let n := (nStx.getId?).getD "_"
     match s.matchPatDefs.find? (·.1 == n) with
     | some mp =>
