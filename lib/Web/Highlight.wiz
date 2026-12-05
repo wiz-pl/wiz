@@ -18,7 +18,7 @@ finding's source range) and gets `Loom.VNode`s back.
 
 **The classes are the fixed eight** of `docs-highlighting.md` §4.1 — the same list
 `Wiz.Doc.Highlight.Class` emits and `Style.hlClasses` accepts. There is no other class
-name on a highlighted run; a Optic.view that needs another class uses its own markup, not a
+name on a highlighted run; a view that needs another class uses its own markup, not a
 highlight token.
 
 **All or plain.** A token list is *checked* when every token is a non-empty range inside

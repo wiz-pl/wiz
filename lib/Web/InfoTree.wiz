@@ -168,7 +168,7 @@ def InfoTree.kidsToList : InfoTree.Kids → List InfoTree.Node
 
 -- ## Tags: numbering, selection and navigation
 
-/-- One tag of a rendered Optic.view: its `data-idx`, the server's `ref` and its source span. -/
+/-- One tag of a rendered view: its `data-idx`, the server's `ref` and its source span. -/
 structure InfoTree.WalkTag where
   idx : Nat
   ref : String
@@ -210,7 +210,7 @@ partial def InfoTree.plainText (n : InfoTree.Node) : String :=
   | .tag _ body => InfoTree.plainText body
   | .append kids => String.join (List.map InfoTree.plainText (InfoTree.kidsToList kids))
 
--- ## The Optic.view
+-- ## The view
 
 mutual
 /-- A typed tagged text as a Loom tree, numbering tags from `next`; `mkMsg` turns a tag's

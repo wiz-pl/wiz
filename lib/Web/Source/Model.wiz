@@ -40,7 +40,7 @@ Both transports produce this one object (the decoders are in `Web.Source.Static`
 ```
 
 An answer is one shape, not one shape per request: a hover fills `lines`/`rule`, the info
-Optic.view fills `rows`/`findings`. The Optic.view renders whichever it gets.
+view fills `rows`/`findings`. The view renders whichever it gets.
 -/
 
 /-- One file in the reader: its stable id, path, language, text and line count. -/
@@ -52,7 +52,7 @@ structure Source.File where
   lines : Nat
 
 /-- One precomputed fact row. `columns` is the generic key/value shape every fact kind
-renders through, so a new kind is data, not a new Optic.view. -/
+renders through, so a new kind is data, not a new view. -/
 structure Source.FactRow where
   kind : String
   node : String
@@ -81,7 +81,7 @@ structure Source.Answer where
   status : String
   fileId : String
   span : Option Source.Span
-  /-- The span as `L:C-L:C` (1-based) for display; the host fills it, so the Optic.view needs
+  /-- The span as `L:C-L:C` (1-based) for display; the host fills it, so the view needs
   no line table to show where an answer points. -/
   spanText : String
   title : String
@@ -92,7 +92,7 @@ structure Source.Answer where
   rows : List Source.FactRow
   findings : List Source.Finding
   /-- A live `textDocument/hover` result, verbatim (the live transport fills it; a
-  static export leaves it empty). The Optic.view renders it with `Web.Hover.card`, the same
+  static export leaves it empty). The view renders it with `Web.Hover.card`, the same
   Markdown reader the playground's card uses, so a live answer needs no lines here. -/
   raw : String
 
@@ -183,7 +183,7 @@ def Source.Page.selection (s : Source.Page) : Option Source.Finding :=
 -- ## Messages and routes
 
 /-- The page's messages: open a file, select a finding, ask the host for the hover card
-or the info Optic.view at a span, focus a definition range, dismiss a panel, or switch the
+or the info view at a span, focus a definition range, dismiss a panel, or switch the
 side panel. `hoverSpan` and `infoSpan` carry `FILEID@START-STOP` (the same text a route
 uses); `focusSpan` carries the target of a definition row. -/
 inductive Source.Msg where
@@ -279,7 +279,7 @@ def Source.firstLocatedRow : List Source.FactRow → Option (String × Source.Sp
     | .true => .some (r.fileId, r.span)
     | .false => Source.firstLocatedRow rest
 
-/-- The page's update: a message from the Optic.view. -/
+/-- The page's update: a message from the view. -/
 def Source.Page.step (s : Source.Page) (m : Source.Msg) : Source.Page :=
   match m with
   | .openFile id => Source.Page.openFileIn s id

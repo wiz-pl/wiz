@@ -9,12 +9,12 @@ The per-file fact table: which rows sit at an offset, and which findings touch i
 
 The shape is the relation shape `Scry.Store` uses (`lib/Scry/Optic.Store.wiz`: a relation is a
 name and tuples of node ids) restricted to what a reader needs: a kind, a node id, a
-UTF-16 span and named columns. `factsAt` is the only lookup the info Optic.view performs, so a
-new fact kind is a row in the bundle, not a new branch in the Optic.view.
+UTF-16 span and named columns. `factsAt` is the only lookup the info view performs, so a
+new fact kind is a row in the bundle, not a new branch in the view.
 
 The loader that produced the spans (`Scry.Facts.ofText`) already rejects out-of-range
 positions; this module additionally ignores a row whose span misses the file, so a
-damaged hand-written bundle degrades to "no row" rather than a Optic.view that underlines past
+damaged hand-written bundle degrades to "no row" rather than a view that underlines past
 the end.
 
 `factsAt`'s use of `Source.Span.contains` carries a non-BMP character in an inline

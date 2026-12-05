@@ -9,7 +9,7 @@ import Web.Loom
 /-!
 # Web.Goals
 
-The playground's goals pane, as a Loom Optic.view.
+The playground's goals pane, as a Loom view.
 
 `web/goals.js` used to build the pane's markup as strings and hand it to an element's
 `innerHTML`. It is here now: the server's answers (`wiz/interactiveGoals`,
@@ -35,7 +35,7 @@ def Goals.eq (a b : String) : Bool := String.eq a b
 /-- A string is non-empty. -/
 def Goals.has (s : String) : Bool := Bool.not (String.isEmpty s)
 
-/-- Tagged text as the infoview Optic.view: `Web.InfoTree` owns the tree, its numbering and the
+/-- Tagged text as the infoview view: `Web.InfoTree` owns the tree, its numbering and the
 markup; this name is the pane's public entry point (same signature and bytes). -/
 def Goals.taggedView {M : Type} (sel next : Nat) (mkMsg : Nat → M) (j : Json) :
     Loom.VNode M × Nat :=
@@ -382,7 +382,7 @@ def Goals.hintView {M : Type} (mkReconnect : M) (state message endpoint : String
 -- ## The whole pane
 
 /-- The pane's state: the server's answers (as JSON from the page), the selection, the
-requests the page must service, and the Optic.view/info parsed once per effect (the accessors
+requests the page must service, and the view/info parsed once per effect (the accessors
 below read the parsed fields; the tags they draw are cached too, so an arrow key does no
 JSON work). -/
 structure Goals.Model where
@@ -400,7 +400,7 @@ structure Goals.Model where
 def Goals.initial : Goals.Model :=
   Goals.Model.mk "{}" "" "" "" 0 [] (Json.mkObj []) Json.mkNull []
 
-/-- The Optic.view object the page sends (`undefined` fields read as empty). -/
+/-- The view object the page sends (`undefined` fields read as empty). -/
 def Goals.field (s : Goals.Model) (key : String) : Json :=
   match Json.get s.parsedView key with
   | .some v => v
@@ -471,20 +471,20 @@ def Goals.tagsOfTermResult (result : Json) (st : InfoTree.Walk) : InfoTree.Walk 
     | .some _ => Goals.tagsOfJson tree s1
     | .none => s1
 
-/-- The tags of one parsed Optic.view/info pair, in render order: the goals, the expected type,
+/-- The tags of one parsed view/info pair, in render order: the goals, the expected type,
 then the selected subterm. This is the only walk; `Goals.effect` stores its result. -/
-def Goals.tagsOfParsed (Optic.view info : Json) : List InfoTree.WalkTag :=
+def Goals.tagsOfParsed (view info : Json) : List InfoTree.WalkTag :=
   let g := Goals.tagsOfGoalsResult
-    (match Json.get Optic.view "goals" with | .some v => v | .none => Json.mkNull)
+    (match Json.get view "goals" with | .some v => v | .none => Json.mkNull)
     (InfoTree.Walk.mk 0 []);
   let t := Goals.tagsOfTermResult
-    (match Json.get Optic.view "term" with | .some v => v | .none => Json.mkNull) g;
+    (match Json.get view "term" with | .some v => v | .none => Json.mkNull) g;
   let i := match Json.get info "type" with
     | .some ty => Goals.tagsOfJson ty t
     | .none => t;
   i.tags
 
-/-- The tags of the pane, in render order (cached when the Optic.view/info effect arrived). -/
+/-- The tags of the pane, in render order (cached when the view/info effect arrived). -/
 def Goals.allTags (s : Goals.Model) : List InfoTree.WalkTag := s.tags
 
 /-- The tags of the pane (the older name). -/
@@ -509,12 +509,12 @@ def Goals.push (s : Goals.Model) (kind payload : String) : Goals.Model :=
 def Goals.ack (s : Goals.Model) (kind : String) : Goals.Model :=
   { s with pending := List.filter (fun r => Bool.not (Goals.eq r.1 kind)) s.pending }
 
-/-- A default for a field of the Optic.view. -/
+/-- A default for a field of the view. -/
 def Goals.attrBool (j : Json) (key : String) : Bool := match Json.get j key with
   | .some (.bool b) => b
   | _ => .false
 
-/-- The pane's Optic.view: the status, the hint and, when connected, the goals, expected type,
+/-- The pane's view: the status, the hint and, when connected, the goals, expected type,
 selected subterm and diagnostics. Widget items are the host's (`web/widgets.js`). -/
 def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconnect : M)
     (s : Goals.Model) : Loom.VNode M :=
@@ -545,14 +545,14 @@ def Goals.view {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconn
             | .true => []
             | .false => [InfoPanel.section "Selected subterm" i.1])
           [ InfoPanel.section "Diagnostics" (Goals.diagnosticsView (Goals.diagnostics s)) ]);
-  Loom.el "div" [Loom.class "lsp-Optic.view", Loom.attr "data-state" state]
+  Loom.el "div" [Loom.class "lsp-view", Loom.attr "data-state" state]
     (List.append head [InfoPanel.render sections])
 
 /-- The hover card, from `Web.Hover`'s model. -/
 def Goals.hoverCard {M : Type} (s : Goals.Model) : Loom.VNode M :=
   Hover.card s.hover s.hoverLabel
 
-/-- The pane's public Optic.view: the `#goals` container, `#info`, and the hover card. -/
+/-- The pane's public view: the `#goals` container, `#info`, and the hover card. -/
 def Goals.panel {M : Type} (mkMsg : Nat → M) (msgSpan : String → M) (mkReconnect : M)
     (mkKey : M) (s : Goals.Model) : Loom.VNode M :=
   let card := Goals.hoverCard s;
@@ -645,12 +645,12 @@ def Goals.parseOr (text : String) : Json := match Json.parse text with
   | .ok j => j
   | .error _ => Json.mkNull
 
-/-- The page's effects coming in: a new Optic.view, a subterm answer, a hover result, an ack. -/
+/-- The page's effects coming in: a new view, a subterm answer, a hover result, an ack. -/
 def Goals.effect (s : Goals.Model) (kind a b : String) : Goals.Model :=
-  match String.eq kind "Optic.view" with
+  match String.eq kind "view" with
   | .true =>
-    let Optic.view := Goals.parseOr a;
-    { s with Optic.view := a, parsedView := Optic.view, tags := Goals.tagsOfParsed Optic.view s.parsedInfo }
+    let view := Goals.parseOr a;
+    { s with view := a, parsedView := view, tags := Goals.tagsOfParsed view s.parsedInfo }
   | .false => match String.eq kind "info" with
     | .true =>
       let info := Goals.parseOr a;

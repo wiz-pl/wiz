@@ -12,7 +12,7 @@ The hover card: `textDocument/hover`'s Markdown as the lines the card shows, and
 `textDocument/definition` target as a label.
 
 `web/hover.js` used to normalise the three LSP contents shapes, split fences and draw
-each line with `textContent`; it is here now, as a pure Optic.view. The host keeps what needs a
+each line with `textContent`; it is here now, as a pure view. The host keeps what needs a
 browser: when to ask, the timers, the request generation and the card's position. The
 card's markup is `Loom`'s, so a server's text is escaped by construction.
 -/
