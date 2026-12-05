@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "95f4721f93f79ecfaec8bf307dc1b35f5768bcd7416c897fa1daf3aa71b605e0"
+def legacySourceDigest : String := "ab696b1db57425edeaaa2446fb049f290a6025fc0af62a5da115cbec85e7d22b"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1656,31 +1656,6 @@ def legacyNameKeys : List String := [
   "Region#Uniq.zoom",
   "Region#Uniq.zoomIn",
   "Region#Uniq.zoomP",
-  "Ring#NatExpr",
-  "Ring#NatExpr.eval",
-  "Ring#NatExpr.eval_norm",
-  "Ring#NatExpr.get",
-  "Ring#NatExpr.norm",
-  "Ring#NatExpr.prove",
-  "Ring#NatExpr.proveAt",
-  "Ring#NatPoly",
-  "Ring#NatPoly.add",
-  "Ring#NatPoly.addMono",
-  "Ring#NatPoly.addMonoO",
-  "Ring#NatPoly.beq",
-  "Ring#NatPoly.beq_eval",
-  "Ring#NatPoly.const",
-  "Ring#NatPoly.eval",
-  "Ring#NatPoly.eval_add",
-  "Ring#NatPoly.eval_addMono",
-  "Ring#NatPoly.eval_addMonoO",
-  "Ring#NatPoly.eval_const",
-  "Ring#NatPoly.eval_mul",
-  "Ring#NatPoly.eval_mulMono",
-  "Ring#NatPoly.mono_mul",
-  "Ring#NatPoly.mul",
-  "Ring#NatPoly.mulMono",
-  "Ring#NatRing.expand",
   "RingTactic#Ring.trivial",
   "RingTactic#RingT.E",
   "RingTactic#RingT.E.toExpr",

@@ -213,9 +213,9 @@ def IntExpr.env : List Int → List Nat
   | .nil => .nil
   | .cons a ρ => .cons (Int.posPart a) (.cons (Int.negPart a) (IntExpr.env ρ))
 
-/-- An expression as a pair of `NatExpr`s whose difference it is (atom `i`
+/-- An expression as a pair of `Ring.NatExpr`s whose difference it is (atom `i`
 becomes the difference of the atoms `2i` and `2i+1`). -/
-def IntExpr.toPair : IntExpr → NatExpr × NatExpr
+def IntExpr.toPair : IntExpr → Ring.NatExpr × Ring.NatExpr
   | .atom i => (.atom (i + i), .atom (Nat.succ (i + i)))
   | .lit n => (.lit n, .lit 0)
   | .add a b => (.add (IntExpr.toPair a).1 (IntExpr.toPair b).1, .add (IntExpr.toPair a).2 (IntExpr.toPair b).2)
@@ -227,19 +227,19 @@ def IntExpr.toPair : IntExpr → NatExpr × NatExpr
 
 /-- The atoms `2i` and `2i+1` of `IntExpr.env ρ` are the parts of atom `i`. -/
 def IntExpr.env_get : (ρ : List Int) → (i : Nat) →
-    (NatExpr.get (IntExpr.env ρ) (i + i) = Int.posPart (IntExpr.get ρ i)) ∧ (NatExpr.get (IntExpr.env ρ) (Nat.succ (i + i)) = Int.negPart (IntExpr.get ρ i))
+    (Ring.NatExpr.get (IntExpr.env ρ) (i + i) = Int.posPart (IntExpr.get ρ i)) ∧ (Ring.NatExpr.get (IntExpr.env ρ) (Nat.succ (i + i)) = Int.negPart (IntExpr.get ρ i))
   | .nil, _ => (rfl, rfl)
   | .cons _ _, .zero => (rfl, rfl)
   | .cons a ρ, .succ i =>
     -- succ i + succ i = succ (succ (i + i))
     let e : Nat.succ i + Nat.succ i = Nat.succ (Nat.succ (i + i)) := Eq.congrArg Nat.succ (Nat.add_succ i i);
     let ih := IntExpr.env_get ρ i;
-    (Eq.trans (Eq.congrArg (NatExpr.get (IntExpr.env (.cons a ρ))) e) ih.1,
-     Eq.trans (Eq.congrArg (fun j => NatExpr.get (IntExpr.env (.cons a ρ)) (Nat.succ j)) e) ih.2)
+    (Eq.trans (Eq.congrArg (Ring.NatExpr.get (IntExpr.env (.cons a ρ))) e) ih.1,
+     Eq.trans (Eq.congrArg (fun j => Ring.NatExpr.get (IntExpr.env (.cons a ρ)) (Nat.succ j)) e) ih.2)
 
 /-- An expression is the difference of the values of its pair. -/
 def IntExpr.sound (ρ : List Int) : (e : IntExpr) →
-    IntExpr.eval ρ e = Int.ofPair (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair e).1) (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair e).2)
+    IntExpr.eval ρ e = Int.ofPair (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair e).1) (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair e).2)
   | .atom i =>
     let h := IntExpr.env_get ρ i;
     Eq.trans (Int.pair (IntExpr.get ρ i)) (Eq.congrArg2 Int.ofPair (Eq.symm h.1) (Eq.symm h.2))
@@ -253,22 +253,22 @@ def IntExpr.sound (ρ : List Int) : (e : IntExpr) →
     Eq.trans (Eq.congrArg2 (fun x y => x - y) (IntExpr.sound ρ a) (IntExpr.sound ρ b)) (Int.ofPair_sub _ _ _ _)
 
 /-- The bootstrap decision procedure: two expressions are equal when `p₁ + q₂`
-and `q₁ + p₂` have the same normal form as `NatExpr`s. -/
+and `q₁ + p₂` have the same normal form as `Ring.NatExpr`s. -/
 def IntExpr.provePairs (ρ : List Int) (a b : IntExpr)
-    (h : NatPoly.beq (NatExpr.norm (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2)) (NatExpr.norm (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2)) = .true) :
+    (h : Ring.NatPoly.beq (Ring.NatExpr.norm (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2)) (Ring.NatExpr.norm (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2)) = .true) :
     IntExpr.eval ρ a = IntExpr.eval ρ b :=
   calc IntExpr.eval ρ a
-      = Int.ofPair (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair a).1) (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair a).2) :=
+      = Int.ofPair (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair a).1) (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair a).2) :=
         IntExpr.sound ρ a
-       _ = Int.ofPair (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair b).1) (NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair b).2) :=
-        Int.ofPair_eq _ _ _ _ (NatExpr.prove (IntExpr.env ρ) (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2) (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2) h)
+       _ = Int.ofPair (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair b).1) (Ring.NatExpr.eval (IntExpr.env ρ) (IntExpr.toPair b).2) :=
+        Int.ofPair_eq _ _ _ _ (Ring.NatExpr.prove (IntExpr.env ρ) (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2) (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2) h)
        _ = IntExpr.eval ρ b := Eq.symm (IntExpr.sound ρ b)
 
-/-- `x = y` by the bootstrap procedure, as `NatExpr.proveAt`. `int_pair_ring!`
+/-- `x = y` by the bootstrap procedure, as `Ring.NatExpr.proveAt`. `int_pair_ring!`
 expands to this. It is slower than `int_ring!`; it proves the lemmas `int_ring!`
 needs. -/
 def IntExpr.provePairsAt (x y : Int) (ρ : List Int) (a b : IntExpr) (hx : IntExpr.eval ρ a = x) (hy : IntExpr.eval ρ b = y)
-    (h : NatPoly.beq (NatExpr.norm (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2)) (NatExpr.norm (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2)) = .true) :
+    (h : Ring.NatPoly.beq (Ring.NatExpr.norm (.add (IntExpr.toPair a).1 (IntExpr.toPair b).2)) (Ring.NatExpr.norm (.add (IntExpr.toPair b).1 (IntExpr.toPair a).2)) = .true) :
     x = y :=
   calc x = IntExpr.eval ρ a := Eq.symm hx
        _ = IntExpr.eval ρ b := IntExpr.provePairs ρ a b h
@@ -456,7 +456,7 @@ def IntExpr.eval_norm (ρ : List Int) : (e : IntExpr) → IntPoly.eval ρ (IntEx
       (Eq.trans (Eq.congrArg2 (fun y z => y + z) (IntExpr.eval_norm ρ a) (Eq.trans (IntPoly.eval_neg ρ (IntExpr.norm b)) (Eq.congrArg (fun y => -y) (IntExpr.eval_norm ρ b))))
         (int_pair_ring! IntExpr.eval ρ a + -(IntExpr.eval ρ b) = IntExpr.eval ρ a - IntExpr.eval ρ b))
 
-/-- Boolean equality of polynomials (see `NatPoly.beq`). -/
+/-- Boolean equality of polynomials (see `Ring.NatPoly.beq`). -/
 def IntPoly.beq : IntPoly → IntPoly → Bool
   | .nil, .nil => .true
   | .cons m p, .cons n q => Bool.and (Bool.and (Int.beq m.1 n.1) (Ring.Key.beq m.2 n.2)) (IntPoly.beq p q)
