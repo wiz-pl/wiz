@@ -32,25 +32,25 @@ def seplogicGroup : Group where
         failsLibs "import Logic\ndef bad (P Q : Prop) (h : P ∨ Q) : P := h P (fun p => p) (fun q => q)" "mismatch" },
     { name := "heap predicates: ⋆ is commutative, associative, with unit emp (equations, no axioms)", run := fun _ =>
         okLibs ("import HProp\n" ++
-          "def t1 (H₁ H₂ H₃ : HProp Nat) : (H₁ ⋆ H₂) ⋆ H₃ = H₁ ⋆ (H₂ ⋆ H₃) := star.assoc H₁ H₂ H₃\n" ++
-          "def t2 (H₁ H₂ : HProp Nat) : H₁ ⋆ H₂ = H₂ ⋆ H₁ := star.comm H₁ H₂\n" ++
-          "def t3 (H : HProp Nat) : emp ⋆ H = H := star.emp_l H\n" ++
+          "def t1 (H₁ H₂ H₃ : HProp Nat) : (H₁ ⋆ H₂) ⋆ H₃ = H₁ ⋆ (H₂ ⋆ H₃) := HProp.star.assoc H₁ H₂ H₃\n" ++
+          "def t2 (H₁ H₂ : HProp Nat) : H₁ ⋆ H₂ = H₂ ⋆ H₁ := HProp.star.comm H₁ H₂\n" ++
+          "def t3 (H : HProp Nat) : HProp.emp ⋆ H = H := HProp.star.emp_l H\n" ++
           "def t4 (H₁ H₂ H₃ : HProp Nat) : (H₁ ⋆ H₂) ⋆ H₃ ⊢ H₃ ⋆ (H₂ ⋆ H₁) :=\n" ++
-          "  Entails.trans (star.comm_entails (H₁ ⋆ H₂) H₃) (star.mono_r H₃ (star.comm_entails H₁ H₂))") },
+          "  HProp.Entails.trans (HProp.star.comm_entails (H₁ ⋆ H₂) H₃) (HProp.star.mono_r H₃ (HProp.star.comm_entails H₁ H₂))") },
     { name := "the frame property and the wand adjunction", run := fun _ =>
         okLibs ("import HProp\n" ++
-          "def t1 (H₁ H₁' H₂ : HProp Nat) (m : H₁ ⊢ H₁') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂ := star.mono_l H₂ m\n" ++
-          "def t2 (H₁ H₂ H₃ : HProp Nat) : (H₁ ⋆ H₂ ⊢ H₃) ↔ (H₁ ⊢ H₂ −∗ H₃) := wand.adjoint H₁ H₂ H₃\n" ++
-          "def t3 (H₁ H₂ : HProp Nat) : H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂ := wand.cancel H₁ H₂\n" ++
-          "def t4 : (1 ↦ 5) ⋆ (1 ↦ 6) ⊢ @hpure Nat False := pts.same_loc 1 5 6") },
+          "def t1 (H₁ H₁' H₂ : HProp Nat) (m : H₁ ⊢ H₁') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂ := HProp.star.mono_l H₂ m\n" ++
+          "def t2 (H₁ H₂ H₃ : HProp Nat) : (H₁ ⋆ H₂ ⊢ H₃) ↔ (H₁ ⊢ H₂ −∗ H₃) := HProp.wand.adjoint H₁ H₂ H₃\n" ++
+          "def t3 (H₁ H₂ : HProp Nat) : H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂ := HProp.wand.cancel H₁ H₂\n" ++
+          "def t4 : (1 ↦ 5) ⋆ (1 ↦ 6) ⊢ @HProp.hpure Nat False := HProp.pts.same_loc 1 5 6") },
     { name := "a law that doesn't hold has no proof", run := fun _ => do
-        failsLibs "import HProp\ndef bad : (1 ↦ 5) ⊢ (1 ↦ 6) := Entails.refl (1 ↦ 5)" "mismatch"
-        failsLibs "import HProp\ndef bad : @emp Nat ⊢ hpure False := Entails.refl emp" "mismatch"
+        failsLibs "import HProp\ndef bad : (1 ↦ 5) ⊢ (1 ↦ 6) := HProp.Entails.refl (1 ↦ 5)" "mismatch"
+        failsLibs "import HProp\ndef bad : @HProp.emp Nat ⊢ HProp.hpure False := HProp.Entails.refl HProp.emp" "mismatch"
         -- a wrong rearrangement of a `⋆` chain, the mismatch at the far end (each `⋆` is
         -- four definitions deep: this used to unfold for minutes before failing)
         failsLibsWithin 60 ("import Hoare\n" ++
           "def bad (p a b : Nat) (H K J : HProp Nat) : H ⋆ (K ⋆ (J ⋆ (p ↦ a))) ⊢ K ⋆ (H ⋆ (J ⋆ (p ↦ b))) :=\n" ++
-          "  star.swap H K (J ⋆ (p ↦ a))") "mismatch" },
+          "  HProp.star.swap H K (J ⋆ (p ↦ a))") "mismatch" },
     { name := "a wrong specification is rejected, quickly", run := fun _ => do
         -- swap's specification with the postcondition of the identity
         failsLibsWithin 60 ("import HoareExamples\n" ++
