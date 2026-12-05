@@ -139,7 +139,7 @@ def Rec.decodeAt (b : Bytes) (off : Nat) : Rec :=
 /-- One record's change. `addCount` is the commutative delta (two `+1`s compose to `+2`
 and rebase Optic.over anything); `Optic.set` and `del` are not commutative. -/
 inductive Patch where
-  | Optic.set (node : Node)
+  | set (node : Node)
   | addCount (d : U64)
   | del
 
