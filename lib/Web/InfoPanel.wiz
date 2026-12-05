@@ -70,8 +70,8 @@ def Web.InfoPanel.severity (n : Nat) : String :=
       | .false => "hint"
 
 /-- The diagnostics list, one `diag sev-*` row per answer. -/
-def Web.InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Web.Loom.VNode M :=
-  match diagnostics with
+def Web.InfoPanel.diagnostics {M : Type} (ds : List Json) : Web.Loom.VNode M :=
+  match ds with
   | .nil => Web.InfoPanel.nothing "no diagnostics"
   | .cons _ _ => Web.Loom.el "div" [Web.Loom.class "diags"] (List.map (fun d =>
       let sev := Web.InfoPanel.severity (Json.getNat d "severity");
@@ -86,7 +86,7 @@ def Web.InfoPanel.diagnostics {M : Type} (diagnostics : List Json) : Web.Loom.VN
         (Web.InfoTree.spanAttrs range))
         [ Web.Loom.el "span" [Web.Loom.class "sev"] [Web.Loom.text sev]
         , Web.Loom.el "span" [Web.Loom.class "msg"] [Web.Loom.text (Json.getStr d "message")]
-        , Web.Loom.el "span" [Web.Loom.class "where"] [Web.Loom.text atText] ]) diagnostics)
+        , Web.Loom.el "span" [Web.Loom.class "where"] [Web.Loom.text atText] ]) ds)
 
 /-- Hover lines as the live panel shows them: a rule, a `<pre class="sig">` code line
 (with `Web.Highlight` tokens when the answer carried spans) or a paragraph. -/
