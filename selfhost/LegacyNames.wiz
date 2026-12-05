@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "f0ad645568d7f2867ae816f016ddbe31852d59e42dc2fdbdd2cb172de2402ac5"
+def legacySourceDigest : String := "68945d5b79f7ac3c0c4110a1854a11afa3743939ef40da5fdf2011cd6f233ccb"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -7652,35 +7652,6 @@ def legacyNameKeys : List String := [
   "Scry.WorkflowCmd#Scry.wqStateIndex",
   "Scry.WorkflowCmd#Scry.wqTxOf",
   "Scry.WorkflowCmd#Scry.wqTxsOf",
-  "Serial#Baud",
-  "Serial#Baud.all",
-  "Serial#Baud.bitsPerSecond",
-  "Serial#Baud.ofBitsPerSecond",
-  "Serial#Baud.ofBitsPerSecondIn",
-  "Serial#Baud.ofIndex",
-  "Serial#Baud.ofIndexIn",
-  "Serial#Baud.toIndex",
-  "Serial#DataBits",
-  "Serial#DataBits.toNat",
-  "Serial#FlowControl",
-  "Serial#FlowControl.toNat",
-  "Serial#Parity",
-  "Serial#Parity.ofNat",
-  "Serial#Parity.toNat",
-  "Serial#Pty",
-  "Serial#Pty.nameRaw",
-  "Serial#Pty.open",
-  "Serial#Pty.openRaw",
-  "Serial#Queue",
-  "Serial#SerialConfig",
-  "Serial#SerialConfig.raw8N1",
-  "Serial#SerialSettings",
-  "Serial#SerialSettings.baudIs",
-  "Serial#SerialSettings.flowIs",
-  "Serial#SerialSettings.matches",
-  "Serial#SerialSettings.ofNat",
-  "Serial#StopBits",
-  "Serial#StopBits.toNat",
   "Session#Chan",
   "Session#Chan.cancel",
   "Session#Chan.close",
