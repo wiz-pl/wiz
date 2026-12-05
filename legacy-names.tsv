@@ -2218,9 +2218,6 @@ Rat	QExpr.toFrac.neg	other-dotted	lib/Rat.wiz	124
 Rat	QExpr.toFrac.sub	other-dotted	lib/Rat.wiz	126
 Rat	QExpr.wf	other-dotted	lib/Rat.wiz	111
 Rat	QRing.expand	other-dotted	lib/Rat.wiz	195
-Ref	Loc	bare	lib/Ref.wiz	43
-Ref	Pts	bare	lib/Ref.wiz	47
-Ref	Pts.cast	other-dotted	lib/Ref.wiz	85
 Region	Borrowed	bare	lib/Region.wiz	337
 Region	Lent	bare	lib/Region.wiz	65
 Region	Mut	bare	lib/Region.wiz	329

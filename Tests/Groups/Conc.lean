@@ -414,19 +414,19 @@ def concGroup : Group where
     { name := "Ref: cells owned by linear points-to tokens; a function's type is its triple", run := fun _ => do
         cRunLibs ("import Ref\n" ++
           "-- swap through two tokens: the type is the triple {p ↦ a ⋆ q ↦ b} swap {p ↦ b ⋆ q ↦ a}\n" ++
-          "def swap {V B : Type} (p q : Loc V) {0 a b : V} (1 tp : Pts p a) (1 tq : Pts q b)\n" ++
-          "    (1 k : (1 tp : Pts p b) → (1 tq : Pts q a) → IO B) : IO B :=\n" ++
+          "def swap {V B : Type} (p q : Ref.Loc V) {0 a b : V} (1 tp : Ref.Pts p a) (1 tq : Ref.Pts q b)\n" ++
+          "    (1 k : (1 tp : Ref.Pts p b) → (1 tq : Ref.Pts q a) → IO B) : IO B :=\n" ++
           "  Ref.get p tp (fun x ex tp => Ref.get q tq (fun y ey tq =>\n" ++
           "    Ref.set p y tp (fun tp => Ref.set q x tq (fun tq =>\n" ++
-          "      k (Pts.cast ey tp) (Pts.cast ex tq)))))\n" ++
+          "      k (Ref.Pts.cast ey tp) (Ref.Pts.cast ex tq)))))\n" ++
           "def main : IO Unit :=\n" ++
           "  Ref.new 1 (fun p tp => Ref.new 2 (fun q tq =>\n" ++
           "    swap p q tp tq (fun tp tq =>\n" ++
           "      Ref.get p tp (fun x _ tp => Ref.get q tq (fun y _ tq =>\n" ++
           "        Ref.free p tp (Ref.free q tq (IO.println (String.append (Nat.toString x) (String.append \" \" (Nat.toString y))))))))))\n") "2 1\n"
         failsLibs "import Ref\n-- a token can't be dropped\ndef leak : IO Unit := Ref.new 1 (fun p tp => IO.pure ())" "quantity 1"
-        failsLibs "import Ref\n-- the triple in the type is checked: this isn't swap\ndef notSwap {V B : Type} (p q : Loc V) {0 a b : V} (1 tp : Pts p a) (1 tq : Pts q b)\n    (1 k : (1 tp : Pts p b) → (1 tq : Pts q a) → IO B) : IO B := k tp tq" "mismatch"
-        failsLibs "import Ref\n-- tokens can't be forged\ndef forge {V : Type} (l : Loc V) (v : V) : IO ((l : Loc V) × Pts l v) := Ref.newRaw v" "private"
+        failsLibs "import Ref\n-- the triple in the type is checked: this isn't swap\ndef notSwap {V B : Type} (p q : Ref.Loc V) {0 a b : V} (1 tp : Ref.Pts p a) (1 tq : Ref.Pts q b)\n    (1 k : (1 tp : Ref.Pts p b) → (1 tq : Ref.Pts q a) → IO B) : IO B := k tp tq" "mismatch"
+        failsLibs "import Ref\n-- tokens can't be forged\ndef forge {V : Type} (l : Ref.Loc V) (v : V) : IO ((l : Ref.Loc V) × Ref.Pts l v) := Ref.newRaw v" "private"
         -- no use after free: the token is gone
         failsLibs "import Ref\ndef uaf : IO Nat := Ref.new 1 (fun p tp => Ref.free p tp (Ref.get p tp (fun x _ tp => Ref.free p tp (IO.pure x))))" "quantity 1"
         failsLibs "import Ref\n-- a stale token can't read: the cell was written, the old token is gone\ndef stale : IO Nat := Ref.new 1 (fun p tp => Ref.set p 5 tp (fun tp' => Ref.get p tp (fun x _ t => Ref.free p t (Ref.free p tp' (IO.pure x)))))" "quantity 1" },
