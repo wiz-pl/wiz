@@ -63,48 +63,48 @@ def Scry.adIntern (t : Intern.InternTable) (i : Nat) : String :=
 def Scry.adNodeRow (s : Scry.CstStore) (i : Nat) : String :=
   let sp := Scry.CstStore.spanOf s i;
   Scry.adLine
-    [ Nat.repr (UIntN.toNat (U32Array.get s.kindCol i))
-    , Nat.repr (UIntN.toNat (U32Array.get s.fieldCol i))
-    , Nat.repr (UIntN.toNat (U32Array.get s.flags i))
-    , Nat.repr (UIntN.toNat (U32Array.get s.parent i))
-    , Nat.repr (UIntN.toNat (U32Array.get s.fileCol i))
+    [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.kindCol i))
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.flags i))
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.parent i))
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.fileCol i))
     , Nat.repr sp.start
     , Nat.repr sp.stop
-    , Nat.repr (UIntN.toNat (U32Array.get s.nextSib i)) ]
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.nextSib i)) ]
 
 /-- One child-CSR row: `lo`, `hi`, then `child:fieldId:fieldName` for each arc. The
 field name is the point of the dump: `finish` puts the interned `child` name there while
 a cold native store used to write id 0 (`""`). -/
 def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
-  let lo := UIntN.toNat (U32Array.get s.childOff i);
-  let hi := UIntN.toNat (U32Array.get s.childOff (Nat.succ i));
+  let lo := UIntN.toNat (WordArray.U32Array.get s.childOff i);
+  let hi := UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
   let arcs := Scry.adRange (Nat.sub hi lo) (fun k =>
     let j := Nat.add lo k;
-    let f := U32Array.get s.childField j;
-    Nat.repr (UIntN.toNat (U32Array.get s.children j)) ++ ":"
+    let f := WordArray.U32Array.get s.childField j;
+    Nat.repr (UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
       ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields f));
   String.append (Nat.repr lo) (String.append "\t" (String.append (Nat.repr hi)
     (String.append "\t" (String.intercalate " " arcs))))
 
 /-- One edge row: source, target, label id and name. -/
 def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
-  let l := U32Array.get s.edgeLabel i;
+  let l := WordArray.U32Array.get s.edgeLabel i;
   Scry.adLine
-    [ Nat.repr (UIntN.toNat (U32Array.get s.edgeSrc i))
-    , Nat.repr (UIntN.toNat (U32Array.get s.edgeDst i))
+    [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
+    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
     , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields l) ]
 
 /-- One relation's header and tuples. -/
 def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
-  let arity := UIntN.toNat (U32Array.get s.relArity i);
-  let lo := UIntN.toNat (U32Array.get s.relOff i);
-  let hi := UIntN.toNat (U32Array.get s.relOff (Nat.succ i));
+  let arity := UIntN.toNat (WordArray.U32Array.get s.relArity i);
+  let lo := UIntN.toNat (WordArray.U32Array.get s.relOff i);
+  let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
   let count := match arity with
     | .zero => 0
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
   let tupleRow := fun (j : Nat) =>
     Scry.adLine (Scry.adRange arity (fun k =>
-      Nat.repr (UIntN.toNat (U32Array.get s.relTuples
+      Nat.repr (UIntN.toNat (WordArray.U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
     [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i))
@@ -121,7 +121,7 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let nk := Intern.InternTable.size s.kinds;
   let nf := Intern.InternTable.size s.fields;
   let np := Intern.InternTable.size s.paths;
-  let nb := U64Array.size s.bytes;
+  let nb := WordArray.U64Array.size s.bytes;
   let nr := Intern.InternTable.size s.relNames;
   let kinds := Scry.adRange nk (fun i =>
     "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.kinds i));
@@ -130,7 +130,7 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let paths := Scry.adRange np (fun i =>
     "path\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.paths i));
   let bytes := Scry.adRange nb (fun i =>
-    "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (UIntN.toNat (U64Array.get s.bytes i)));
+    "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)));
   let nodes := Scry.adRange n (fun i =>
     "node\t" ++ Nat.repr i ++ "\t" ++ Scry.adNodeRow s i);
   let children := Scry.adRange n (fun i =>

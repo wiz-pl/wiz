@@ -257,14 +257,14 @@ def Scry.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
   List.foldl (fun acc s => Scry.digestStr acc s) h (Intern.InternTable.toList t)
 
 /-- Mix a `U32` column, with its length, into a running hash. -/
-def Scry.digestU32 (h : U64) (a : U32Array) : U64 :=
-  U32Array.foldl (fun acc x => Scry.fnvStep acc (U64.ofNat (UIntN.toNat x)))
-    (Scry.fnvStep h (U64.ofNat (U32Array.size a))) a
+def Scry.digestU32 (h : U64) (a : WordArray.U32Array) : U64 :=
+  WordArray.U32Array.foldl (fun acc x => Scry.fnvStep acc (U64.ofNat (UIntN.toNat x)))
+    (Scry.fnvStep h (U64.ofNat (WordArray.U32Array.size a))) a
 
 /-- Mix a `U64` column, with its length, into a running hash. -/
-def Scry.digestU64 (h : U64) (a : U64Array) : U64 :=
-  U64Array.foldl (fun acc x => Scry.fnvStep acc x)
-    (Scry.fnvStep h (U64.ofNat (U64Array.size a))) a
+def Scry.digestU64 (h : U64) (a : WordArray.U64Array) : U64 :=
+  WordArray.U64Array.foldl (fun acc x => Scry.fnvStep acc x)
+    (Scry.fnvStep h (U64.ofNat (WordArray.U64Array.size a))) a
 
 /-- Mix a list of naturals (with its length) into a running hash. -/
 def Scry.digestNats (h : U64) (xs : List Nat) : U64 :=
@@ -330,7 +330,7 @@ partial def Scry.mkdirp (dir : String) : EIO Unit :=
       let parent := match String.splitOn dir "/" with
         | .nil => ""
         | .cons _ .nil => ""
-        | parts => String.intercalate "/" (List.dropLast parts);
+        | parts => String.intercalate "/" (WordArray.List.dropLast parts);
       Scry.mkdirp parent;
       FS.createDir dir
 
@@ -589,7 +589,7 @@ def Scry.adFiles (tu : Scry.TU) : List String :=
     (List.map (fun p =>
       let i := p.1;
       let text := p.2;
-      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (List.getD tu.paths i "")
+      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (WordArray.List.getD tu.paths i "")
         ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.fnv text))
       (Scry.zipIdx tu.files 0))
 
@@ -673,7 +673,7 @@ def Scry.lowerCacheKey (cst pre target : String) (paths texts : List String)
 /-- The first element of a tagged JSON array and its remaining elements. -/
 def Scry.lcTagArgs (j : Json) : Option (String × List Json) := do
   let xs := Json.asList j;
-  t ← Json.asString (List.getD xs 0 Json.null);
+  t ← Json.asString (WordArray.List.getD xs 0 Json.null);
   .some (t, List.drop 1 xs)
 
 /-- A required string field of a JSON object. -/
@@ -779,8 +779,8 @@ def Scry.lcVarJson (v : Wil.Var) : Json :=
 
 def Scry.lcVarOfJson (j : Json) : Option Wil.Var := do
   let xs := Json.asList j;
-  i ← Json.asNat (List.getD xs 0 Json.null);
-  t ← Scry.lcTyOfJson (List.getD xs 1 Json.null);
+  i ← Json.asNat (WordArray.List.getD xs 0 Json.null);
+  t ← Scry.lcTyOfJson (WordArray.List.getD xs 1 Json.null);
   .some (Wil.Var.mk i t)
 
 /-- A `Wil.Span` as `[file, start, stop, node, line, col]`. -/

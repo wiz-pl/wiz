@@ -6,7 +6,7 @@ import WordArray
 import WordMap
 import Intern
 -- A benchmark of the native structures of stage 29 against what programs used before:
--- `U32Array` vs `Array U32` and `Array Nat`, `U64Map` vs `StrMap` with the keys as text,
+-- `WordArray.U32Array` vs `Array U32` and `Array Nat`, `U64Map` vs `StrMap` with the keys as text,
 -- `Intern.InternTable` vs a `StrMap` from text to ids. Each mode does the same work and prints
 -- a checksum (equal within a group of modes).
 --   wiz build examples/natives-bench.wiz -o nb && ./nb MODE N
@@ -19,16 +19,16 @@ def next (x : Nat) : Nat := Nat.mod (x * 1103515245 + 12345) 2147483648
 
 -- ## arrays
 
-def a32Fill : Nat → U32Array → U32Array
+def a32Fill : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, a => a
-  | .succ n, a => a32Fill n (U32Array.push a (U32.ofNat n))
-def a32Pass (n : Nat) : Nat → U32Array → Nat → U32Array × Nat
+  | .succ n, a => a32Fill n (WordArray.U32Array.push a (U32.ofNat n))
+def a32Pass (n : Nat) : Nat → WordArray.U32Array → Nat → WordArray.U32Array × Nat
   | .zero, a, acc => (a, acc)
   | .succ i, a, acc =>
     let j := Nat.mod (i * 7919) n;
-    let x := U32Array.get a j;
-    a32Pass n i (U32Array.set a i (UIntN.add x (U32.ofNat 1))) (Nat.mod (acc + x.toNat) 1000000007)
-def a32Passes (n : Nat) : Nat → U32Array → Nat → Nat
+    let x := WordArray.U32Array.get a j;
+    a32Pass n i (WordArray.U32Array.set a i (UIntN.add x (U32.ofNat 1))) (Nat.mod (acc + x.toNat) 1000000007)
+def a32Passes (n : Nat) : Nat → WordArray.U32Array → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, a, acc => let r := a32Pass n n a acc; a32Passes n k r.1 r.2
 
@@ -96,7 +96,7 @@ def iStr (v : Nat) : Nat → Nat → StrMap Nat → Nat → Nat → Nat
     | .false => iStr v i y m size (Nat.mod (acc * 31 + id) 1000000007)
 
 def run (mode : String) (n : Nat) : Nat :=
-  if String.eq mode "arr-u32" then a32Passes n 10 (a32Fill n U32Array.empty) 0
+  if String.eq mode "arr-u32" then a32Passes n 10 (a32Fill n WordArray.U32Array.empty) 0
   else if String.eq mode "arr-boxed" then abPasses n 10 (abFill n Array.empty) 0
   else if String.eq mode "arr-nat" then anPasses n 10 (anFill n Array.empty) 0
   else if String.eq mode "map-u64" then

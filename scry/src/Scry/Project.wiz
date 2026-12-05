@@ -391,7 +391,7 @@ partial def Scry.addFilesGo (ft : Scry.FileTable) (paths texts : List String)
   match Nat.lt i n with
   | .false => (ft, List.reverse mapRev)
   | .true =>
-    let r := Scry.addFile ft (List.getD paths i "") (List.getD texts i "");
+    let r := Scry.addFile ft (WordArray.List.getD paths i "") (WordArray.List.getD texts i "");
     Scry.addFilesGo r.1 paths texts (Nat.succ i) n (List.cons r.2 mapRev)
 
 /-- The project file table and the per-unit local→project file maps, in unit order. -/
@@ -548,9 +548,9 @@ def Scry.resolveCallee (funcs : List Wil.Func) (funcTu : List Nat)
     (caller : Nat) (name : String) : Option Nat :=
   match String.startsWith name "static:" with
   | .true =>
-    let tu := List.getD funcTu caller 0;
+    let tu := WordArray.List.getD funcTu caller 0;
     Scry.findFuncGo (fun i f => Bool.and (String.eq f.name name)
-      (Nat.beq (List.getD funcTu i 0) tu)) 0 funcs
+      (Nat.beq (WordArray.List.getD funcTu i 0) tu)) 0 funcs
   | .false =>
     Scry.findFuncGo (fun _ f => String.eq f.name name) 0 funcs
 
@@ -640,7 +640,7 @@ def Scry.addFirstTwo (base : Nat) (row : List Nat) : List Nat :=
 def Scry.remapSpan (siteBase : Nat) (map : List Nat) (row : List Nat) : List Nat :=
   match row with
   | .cons site (.cons file (.cons start (.cons stop .nil))) =>
-    [Nat.add site siteBase, List.getD map file 0, start, stop]
+    [Nat.add site siteBase, WordArray.List.getD map file 0, start, stop]
   | _ => row
 
 /-- The project call rows of one unit: `[global site, callee + 1]`, `0` for unresolved. -/
@@ -665,7 +665,7 @@ partial def Scry.projectEdbGo (funcs : List Wil.Func) (funcTu : List Nat)
   | .nil => acc
   | .cons u rest =>
     let le := Scry.edbOf u.tu.funcs;
-    let map := List.getD maps uIdx .nil;
+    let map := WordArray.List.getD maps uIdx .nil;
     let nextSite := Nat.add siteBase le.siteCount;
     let nextFunc := Nat.add funcBase (List.length u.tu.funcs);
     let acc2 : Scry.EdbParts := Scry.EdbParts.mk
@@ -694,7 +694,7 @@ def Scry.sourceName (q : String) : String :=
 
 /-- One function's symbol row. -/
 def Scry.symbolOf (funcTu : List Nat) (i : Nat) (f : Wil.Func) : Scry.Symbol :=
-  let tu := List.getD funcTu i 0;
+  let tu := WordArray.List.getD funcTu i 0;
   let st := String.startsWith f.name "static:";
   Scry.Symbol.mk (Scry.sourceName f.name) f.name tu i st
 
@@ -770,7 +770,7 @@ def Scry.Project.realPaths (p : Scry.Project) : List String :=
 
 /-- The unit that defines global function `i`. -/
 def Scry.Project.funcUnit (p : Scry.Project) (i : Nat) : Option Scry.ProjectUnit :=
-  Scry.nthOpt p.units (List.getD p.funcTu i 0)
+  Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0)
 
 /-- The functions the project analysis sees (first definitions plus every static). -/
 def Scry.Project.analyzedFuncs (p : Scry.Project) : List Wil.Func :=
@@ -823,9 +823,9 @@ def Scry.Project.funcIndices (p : Scry.Project) (name : String) : List Nat :=
 def Scry.Project.funcSite (p : Scry.Project) (i : Nat) : Option (String × Nat × Nat) :=
   match Scry.nthOpt p.funcs i with
   | .none => .none
-  | .some f => match Scry.nthOpt p.units (List.getD p.funcTu i 0) with
+  | .some f => match Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => .none
-    | .some u => .some (List.getD u.tu.paths f.origin.file "", f.origin.line, f.origin.col)
+    | .some u => .some (WordArray.List.getD u.tu.paths f.origin.file "", f.origin.line, f.origin.col)
 
 /-- The summary `scry project` prints. All counts, no paths, so a test can compare it. -/
 def Scry.Project.summary (p : Scry.Project) : String :=
@@ -858,10 +858,10 @@ def Scry.Project.renderFuncs (p : Scry.Project) (name : String) : String :=
   match ids with
   | .nil => String.append "no function named " (String.append name "\n")
   | _ => String.join (List.map (fun i =>
-      let f := List.getD p.funcs i (Wil.Func.mk "" .nil .nil (Wil.mkBlockId 0) .nil Wil.noSpan);
+      let f := WordArray.List.getD p.funcs i (Wil.Func.mk "" .nil .nil (Wil.mkBlockId 0) .nil Wil.noSpan);
       String.append "function\t" (String.append (Nat.repr i) (String.append "\t"
         (String.append f.name (String.append "\t"
-          (String.append (Nat.repr (List.getD p.funcTu i 0)) "\n")))))) ids)
+          (String.append (Nat.repr (WordArray.List.getD p.funcTu i 0)) "\n")))))) ids)
 
 /-- Rows of a named relation. -/
 def Scry.Project.relation (p : Scry.Project) (name : String) : Except String String :=
@@ -902,7 +902,7 @@ def Scry.Project.relation (p : Scry.Project) (name : String) : Except String Str
                       | .false => match String.eq name "funcs" with
                         | .true => .ok (String.join (List.map (fun pair =>
                             "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
-                              ++ Nat.repr (List.getD p.funcTu pair.1 0) ++ "\n")
+                              ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n")
                             (Scry.zipIdx p.funcs 0)))
                         | .false => .error ("unknown relation \"" ++ name
                             ++ "\" (assign, cfg, call, def, use, span, callgraph, unresolved, dup, symbols, skipped, files, funcs)")
@@ -918,7 +918,7 @@ def Scry.renderProjectEdb (p : Scry.Project) : String :=
     ++ "\nsites\t" ++ Nat.repr p.edb.siteCount ++ "\n";
   let funcs := String.join (List.map (fun pair =>
     "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
-      ++ Nat.repr (List.getD p.funcTu pair.1 0) ++ "\n") (Scry.zipIdx p.funcs 0));
+      ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n") (Scry.zipIdx p.funcs 0));
   let syms := String.join (List.map (fun s =>
     "symbol\t" ++ s.qualified ++ "\t" ++ Nat.repr s.tu ++ "\t" ++ Nat.repr s.func
       ++ "\t" ++ (match s.isStatic with | .true => "static" | .false => "global")

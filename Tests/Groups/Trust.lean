@@ -615,9 +615,9 @@ def trustGroup : Group where
         let bads := [
           "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Tree.leaf",
           "import Intern\ndef bad : Intern.InternTable := Intern.InternTable.mk PMap.empty",
-          "import WordArray\ndef bad : U8Array := U8Array.mk .nil",
-          "import WordArray\ndef bad : U32Array := U32Array.mk .nil",
-          "import WordArray\ndef bad : U64Array := U64Array.mk .nil",
+          "import WordArray\ndef bad : WordArray.U8Array := WordArray.U8Array.mk .nil",
+          "import WordArray\ndef bad : WordArray.U32Array := WordArray.U32Array.mk .nil",
+          "import WordArray\ndef bad : WordArray.U64Array := WordArray.U64Array.mk .nil",
           "import WordMap\ndef bad : U64Map Nat := U64Map.mk PMap.empty" ]
         for src in bads do
           let ms ← messagesLib src
@@ -626,9 +626,9 @@ def trustGroup : Group where
         let lookalikes := [
           "import Data.PMap\ninductive Fake where\n  | leaf\ndef bad (m : PMap Nat Nat) : Fake := m",
           "import Intern\ndef bad (t : Intern.InternTable) : PMap String U32 := t",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : U8Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : U32Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : U64Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : WordArray.U8Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : WordArray.U32Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : WordArray.U64Array) : Fake := a",
           "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : U64Map Nat) : Fake := m" ]
         for src in lookalikes do
           let ms ← messagesLib src
@@ -637,9 +637,9 @@ def trustGroup : Group where
         -- U64Map.empty also names its native registration
         let ms ← messagesLib ("import Data.PMap\nimport Intern\nimport WordArray\nimport WordMap\n" ++
           "#print axioms PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
-          "#print axioms U8Array.empty\n#print axioms U32Array.empty\n#print axioms U64Array.empty\n" ++
+          "#print axioms WordArray.U8Array.empty\n#print axioms WordArray.U32Array.empty\n#print axioms WordArray.U64Array.empty\n" ++
           "#print axioms U64Map.empty\n")
-        for n in ["PMap", "Intern.InternTable", "U8Array", "U32Array", "U64Array", "U64Map"] do
+        for n in ["PMap", "Intern.InternTable", "WordArray.U8Array", "WordArray.U32Array", "WordArray.U64Array", "U64Map"] do
           let ax := printAxiomsOf ms s!"{n}.empty"
           check (ax.any (fun a => a == s!"{n}.seal✝")) s!"{n}.empty does not depend on {n}.seal✝: {ax}"
         let axMap := printAxiomsOf ms "U64Map.empty"
@@ -650,11 +650,11 @@ def trustGroup : Group where
         -- reversed-list representation; compile the round-trip with the natives.
         let expected := ".cons 5 (.cons 200 (.cons 70000 (.cons 18446744073709551615 .nil)))"
         let src := "import WordArray\ndef main : List Nat :=\n" ++
-          "  List.append (List.map UIntN.toNat (U8Array.toList (U8Array.ofList\n" ++
+          "  List.append (List.map UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
           "    (.cons (U8.ofNat 5) (.cons (U8.ofNat 200) .nil)))))\n" ++
-          "    (List.append (List.map UIntN.toNat (U32Array.toList (U32Array.ofList\n" ++
+          "    (List.append (List.map UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
           "      (.cons (U32.ofNat 70000) .nil))))\n" ++
-          "      (List.map UIntN.toNat (U64Array.toList (U64Array.ofList\n" ++
+          "      (List.map UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
           "        (.cons (U64.ofNat 18446744073709551615) .nil)))))"
         cRunOnDisk src expected
         cRunOnDisk src expected (llvm := true) },

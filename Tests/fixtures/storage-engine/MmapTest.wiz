@@ -18,22 +18,22 @@ Run it with the built `wiz`: `wiz run -I Tests/fixtures/storage-engine Tests/fix
 (the test group `storage-mmap` concatenates it onto `Mmap.wiz` instead).
 -/
 
--- ## Building pages (the fixture writer: `U8Array` and the reference checksum)
+-- ## Building pages (the fixture writer: `WordArray.U8Array` and the reference checksum)
 
-def blankPage : U8Array := U8Array.replicate Store.pageSize (U8.ofNat 0)
+def blankPage : WordArray.U8Array := WordArray.U8Array.replicate Store.pageSize (U8.ofNat 0)
 
-def putU8 (a : U8Array) (off : Nat) (v : Nat) : U8Array :=
-  U8Array.set a off (U8.ofNat (Nat.land v 255))
+def putU8 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
+  WordArray.U8Array.set a off (U8.ofNat (Nat.land v 255))
 
-def putU16 (a : U8Array) (off : Nat) (v : Nat) : U8Array :=
+def putU16 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
   let a := putU8 a off v;
   putU8 a (Nat.add off 1) (Nat.shiftRight v 8)
 
-def putU32 (a : U8Array) (off : Nat) (v : Nat) : U8Array :=
+def putU32 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
   let a := putU16 a off v;
   putU16 a (Nat.add off 2) (Nat.shiftRight v 16)
 
-def putU64 (a : U8Array) (off : Nat) (v : U64) : U8Array :=
+def putU64 (a : WordArray.U8Array) (off : Nat) (v : U64) : WordArray.U8Array :=
   let a := putU8 a off (Store.wordByte v 0);
   let a := putU8 a (Nat.add off 1) (Store.wordByte v 1);
   let a := putU8 a (Nat.add off 2) (Store.wordByte v 2);
@@ -43,16 +43,16 @@ def putU64 (a : U8Array) (off : Nat) (v : U64) : U8Array :=
   let a := putU8 a (Nat.add off 6) (Store.wordByte v 6);
   putU8 a (Nat.add off 7) (Store.wordByte v 7)
 
-def pageNats (a : U8Array) : List Nat := List.map (fun x => x.toNat) a.toList
+def pageNats (a : WordArray.U8Array) : List Nat := List.map (fun x => x.toNat) a.toList
 
-def pageBytes (a : U8Array) : Bytes :=
-  U8Array.foldl (fun b x => Bytes.push b x.toNat) Bytes.empty a
+def pageBytes (a : WordArray.U8Array) : Bytes :=
+  WordArray.U8Array.foldl (fun b x => Bytes.push b x.toNat) Bytes.empty a
 
-def setPageChecksum (a : U8Array) : U8Array :=
+def setPageChecksum (a : WordArray.U8Array) : WordArray.U8Array :=
   putU64 a 16 (Store.pageChecksum (pageNats a))
 
-def nodeRecord (a : U8Array) (i : Nat) (id : U64) (kind : Nat) (label : Nat)
-    (count : U64) (version : U64) : U8Array :=
+def nodeRecord (a : WordArray.U8Array) (i : Nat) (id : U64) (kind : Nat) (label : Nat)
+    (count : U64) (version : U64) : WordArray.U8Array :=
   let off := Nat.add Store.headerSize (Nat.mul i Store.recordSize);
   let a := putU64 a off id;
   let a := putU32 a (Nat.add off 8) kind;
@@ -60,7 +60,7 @@ def nodeRecord (a : U8Array) (i : Nat) (id : U64) (kind : Nat) (label : Nat)
   let a := putU64 a (Nat.add off 16) count;
   putU64 a (Nat.add off 24) version
 
-def pageHeader (a : U8Array) (kind : Nat) (n : Nat) (txid : U64) (right : Nat) : U8Array :=
+def pageHeader (a : WordArray.U8Array) (kind : Nat) (n : Nat) (txid : U64) (right : Nat) : WordArray.U8Array :=
   let a := putU16 a 0 kind;
   let a := putU16 a 2 n;
   let a := putU16 a 4 0;
@@ -69,7 +69,7 @@ def pageHeader (a : U8Array) (kind : Nat) (n : Nat) (txid : U64) (right : Nat) :
   putU64 a 24 (U64.ofNat right)
 
 /-- The primary leaf: nodes 10, 20, 30. -/
-def leafPage : U8Array :=
+def leafPage : WordArray.U8Array :=
   let a := blankPage;
   let a := pageHeader a 1 3 (U64.ofNat 5) 0;
   let a := nodeRecord a 0 (U64.ofNat 10) 1 100 (U64.ofNat 7) (U64.ofNat 5);
@@ -79,12 +79,12 @@ def leafPage : U8Array :=
 
 /-- The same leaf with node 10's count byte torn (`7` becomes `99`) after its checksum
 was written. -/
-def leafPageTorn : U8Array :=
+def leafPageTorn : WordArray.U8Array :=
   let a := leafPage;
   putU8 a (Nat.add Store.headerSize 16) 99
 
 /-- The index leaf for `kind`: (1, 10), (1, 30), (2, 20). -/
-def indexLeafPage : U8Array :=
+def indexLeafPage : WordArray.U8Array :=
   let a := blankPage;
   let a := pageHeader a 3 3 (U64.ofNat 5) 0;
   let a := putU64 a 32 (U64.ofNat 1);
@@ -96,7 +96,7 @@ def indexLeafPage : U8Array :=
   setPageChecksum a
 
 /-- An internal page with one (key, child) entry (`kind` 2 primary, 4 index). -/
-def internalPage (kind : Nat) (key : U64) (child : Nat) : U8Array :=
+def internalPage (kind : Nat) (key : U64) (child : Nat) : WordArray.U8Array :=
   let a := blankPage;
   let a := pageHeader a kind 1 (U64.ofNat 5) 0;
   let a := putU64 a 32 key;
@@ -106,7 +106,7 @@ def internalPage (kind : Nat) (key : U64) (child : Nat) : U8Array :=
 /-- A 96-byte meta slot (`txid`, `root`, `index_root`, `page_count`); `torn` flips a
 byte in `page_count` after the checksum, so the slot must be ignored. -/
 def metaPage (txid : U64) (root : U64) (indexRoot : U64) (pageCount : U64)
-    (torn : Bool) : U8Array :=
+    (torn : Bool) : WordArray.U8Array :=
   let a := blankPage;
   let a := putU64 a 0 Store.metaMagic;
   let a := putU32 a 8 Store.formatVersion;
@@ -127,7 +127,7 @@ def metaPage (txid : U64) (root : U64) (indexRoot : U64) (pageCount : U64)
 
 /-- offset 0: meta A (valid, txid 5); 1: meta B (torn, txid 6);
 2: primary leaf; 3: index leaf; 4: primary root; 5: index root. -/
-def storeImage (leaf : U8Array) : Bytes :=
+def storeImage (leaf : WordArray.U8Array) : Bytes :=
   let pages := [
     metaPage (U64.ofNat 5) (U64.ofNat 4) (U64.ofNat 5) (U64.ofNat 6) .false,
     metaPage (U64.ofNat 6) (U64.ofNat 2) (U64.ofNat 3) (U64.ofNat 6) .true,
