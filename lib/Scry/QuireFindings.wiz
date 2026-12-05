@@ -45,10 +45,10 @@ tests that need the rows) walks the tree.
 -- ## Hashing (the record's numeric columns)
 
 /-- FNV-1a-64 Optic.over a string, wrapping at 64 bits. This is `Scry.QuireMmap`'s store hash
-(`Optic.Store.fnvByte`/`Optic.Store.fnvOffset`), the one the page checksums use; the workflow
+(`Store.fnvByte`/`Store.fnvOffset`), the one the page checksums use; the workflow
 store's `Scry.Identity.fnv` is the same function in the scry package. -/
 def Scry.fiFnv (s : String) : U64 :=
-  List.foldl (fun h c => Optic.Store.fnvByte h (Char.code c)) Optic.Store.fnvOffset (String.chars s)
+  List.foldl (fun h c => Store.fnvByte h (Char.code c)) Store.fnvOffset (String.chars s)
 
 /-- The low 32 bits of `fiFnv`, the record's `kind`/file column. -/
 def Scry.fiHash32 (s : String) : U32 := U32.ofNat (UIntN.toNat (Scry.fiFnv s))
