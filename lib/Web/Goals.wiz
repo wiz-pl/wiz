@@ -201,7 +201,7 @@ def Goals.goalResultView {M : Type} (mkMsg : Nat → M) (msgSpan : String → M)
         (Loom.seq [block, Goals.messagesView (Json.getList result "messages")], next)
   | .false => match Json.get result "goals" with
     | .some (.arr xs) =>
-      let gs := Jsons.toList xs;
+      let gs := Json.Jsons.toList xs;
       let range := match Json.get result "range" with
         | .some r => r
         | .none => Json.mkNull;

@@ -51,7 +51,7 @@ def jBool (j : Json) (path : List String) : Bool :=
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
 def nthJ (xs : List Json) (i : Nat) : Json := Scry.nthD Json.mkNull xs i

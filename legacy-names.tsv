@@ -1943,13 +1943,6 @@ Intern	InternTable.strsOf	other-dotted	lib/Intern.wiz	59
 Intern	InternTable.toList	other-dotted	lib/Intern.wiz	81
 Intern	InternTable.toListNative	other-dotted	lib/Intern.wiz	101
 Intern	StringObj	bare	lib/Intern.wiz	95
-Json	JFields	bare	lib/Json.wiz	50
-Json	JFields.find	other-dotted	lib/Json.wiz	493
-Json	JFields.ofList	other-dotted	lib/Json.wiz	483
-Json	JParse	bare	lib/Json.wiz	163
-Json	Jsons	bare	lib/Json.wiz	45
-Json	Jsons.ofList	other-dotted	lib/Json.wiz	475
-Json	Jsons.toList	other-dotted	lib/Json.wiz	479
 Logic	And	bare	lib/Logic.wiz	62
 Logic	And.elim	other-dotted	lib/Logic.wiz	73
 Logic	And.imp	other-dotted	lib/Logic.wiz	77

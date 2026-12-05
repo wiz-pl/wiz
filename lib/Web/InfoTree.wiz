@@ -54,7 +54,7 @@ partial def InfoTree.strAt (j : Json) : List String → String
 
 /-- An array's elements, or none for any other value. -/
 def InfoTree.arrOf (j : Json) : List Json := match j with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => []
 
 /-- The strings at the front of a list (a missing one is the empty string). -/
@@ -65,7 +65,7 @@ def InfoTree.strings (js : List Json) : List String := List.map (fun j => match 
 /-- The `[info, body]` of a tagged-text `tag`, if that is the shape. -/
 def InfoTree.tagParts (o : Option Json) : Option (Json × Json) := match o with
   | .some v => match v with
-    | .arr xs => match Jsons.toList xs with
+    | .arr xs => match Json.Jsons.toList xs with
       | .cons info (.cons body .nil) => .some (info, body)
       | _ => .none
     | _ => .none
@@ -334,7 +334,7 @@ structure InfoTree.HighlightBlock where
 one of the eight. -/
 def InfoTree.tokenOf (v : Json) : Option Highlight.Token :=
   match v with
-  | .arr xs => match Jsons.toList xs with
+  | .arr xs => match Json.Jsons.toList xs with
     | .cons a (.cons b (.cons c .nil)) =>
       match Json.asNat a, Json.asNat b, Json.asString c with
       | .some start, .some stop, .some cls =>
@@ -389,7 +389,7 @@ def InfoTree.highlightBlocks (j : Json) : List InfoTree.HighlightBlock :=
     match Json.get j "blocks" with
     | .none => []
     | .some (.arr xs) =>
-      let blocks := InfoTree.blocksOf (Jsons.toList xs);
+      let blocks := InfoTree.blocksOf (Json.Jsons.toList xs);
       let total := List.foldl (fun n b => n + List.length b.tokens) 0 blocks;
       match Nat.le total 10000 with
       | .true => blocks

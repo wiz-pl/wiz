@@ -137,7 +137,7 @@ def cxIngestSettlements (text : String) : Option (List CxSchedule) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseScheduleList (Jsons.toList xs)
+    | .arr xs => cxParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "schedules" with
       | .cons _ _ => cxParseScheduleList (Json.getList j "schedules")
@@ -765,7 +765,7 @@ def hcIngestReservations (text : String) : Option (List HcSchedule) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => hcParseScheduleList (Jsons.toList xs)
+    | .arr xs => hcParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "holdingCap" with
       | .cons _ _ => hcParseScheduleList (Json.getList j "holdingCap")
@@ -1173,7 +1173,7 @@ def cxIngestCases (text : String) : Option (List CxCase) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseCasesClassified (Jsons.toList xs)
+    | .arr xs => cxParseCasesClassified (Json.Jsons.toList xs)
     | _ =>
       let hasSched := cxJsonHas j "schedules";
       let hasCap := cxJsonHas j "holdingCap";

@@ -590,11 +590,11 @@ def Scry.analysisBundle (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
   let ws := Scry.analysisWidgets r v;
   let ext := Scry.analysisExt r v;
   match Widget.bundle ws with
-  | .obj fs => Json.obj (JFields.fcons "kind" (Json.mkStr "scry.analysis")
-      (JFields.fcons "mimeType" (Json.mkStr "text/html")
-        (JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
-          (JFields.fcons "summary" (Json.mkStr r.summary)
-            (JFields.fcons "scry" ext fs)))))
+  | .obj fs => Json.obj (Json.JFields.fcons "kind" (Json.mkStr "scry.analysis")
+      (Json.JFields.fcons "mimeType" (Json.mkStr "text/html")
+        (Json.JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
+          (Json.JFields.fcons "summary" (Json.mkStr r.summary)
+            (Json.JFields.fcons "scry" ext fs)))))
   | other => other
 
 /-- The display string: `WIZ_WIDGET:` plus the bundle. -/

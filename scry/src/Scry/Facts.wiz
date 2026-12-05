@@ -38,13 +38,13 @@ def Scry.reqStr (j : Json) (key : String) : Except String String := match Json.g
 
 /-- A required array field, as a list. -/
 def Scry.reqArr (j : Json) (key : String) : Except String (List Json) := match Json.get j key with
-  | .some (.arr xs) => .ok (Jsons.toList xs)
+  | .some (.arr xs) => .ok (Json.Jsons.toList xs)
   | .some _ => .error ("field \"" ++ key ++ "\": expected an array")
   | .none => .error ("missing field \"" ++ key ++ "\"")
 
 /-- An optional array field (`[]` when missing). -/
 def Scry.optArr (j : Json) (key : String) : List Json := match Json.get j key with
-  | .some (.arr xs) => Jsons.toList xs
+  | .some (.arr xs) => Json.Jsons.toList xs
   | _ => .nil
 
 /-- A string field with a default. -/
@@ -74,7 +74,7 @@ def Scry.decodeAll {A : Type} (f : Json → Except String A) : List Json → Exc
 
 /-- The span of a node: `"span": [start, stop]`. -/
 def Scry.decodeSpan (j : Json) : Except String Scry.Span := match Json.get j "span" with
-  | .some (.arr xs) => match Jsons.toList xs with
+  | .some (.arr xs) => match Json.Jsons.toList xs with
     | .cons a (.cons b .nil) => match Json.asNat a, Json.asNat b with
       | .some s, .some t => .ok (Scry.Span.mk s t)
       | _, _ => .error "field \"span\": expected two natural numbers"

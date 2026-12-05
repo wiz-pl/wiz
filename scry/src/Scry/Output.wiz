@@ -322,18 +322,18 @@ def Scry.sarifFingerprints (runs : List Json) : List String :=
 gate fails closed. -/
 def Scry.baselineIdsOfJson (j : Json) : Except String (List String) :=
   match j with
-  | .arr xs => Scry.baselineStringsGo .nil (Jsons.toList xs)
+  | .arr xs => Scry.baselineStringsGo .nil (Json.Jsons.toList xs)
   | .obj _ => match Json.get j "ids" with
     | .some v => match v with
-      | .arr xs => Scry.baselineStringsGo .nil (Jsons.toList xs)
+      | .arr xs => Scry.baselineStringsGo .nil (Json.Jsons.toList xs)
       | _ => .error "\"ids\" must be an array of strings"
     | .none => match Json.get j "findings" with
       | .some v => match v with
-        | .arr xs => Scry.baselineFindingIdsGo .nil (Jsons.toList xs)
+        | .arr xs => Scry.baselineFindingIdsGo .nil (Json.Jsons.toList xs)
         | _ => .error "\"findings\" must be an array"
       | .none => match Json.get j "runs" with
         | .some v => match v with
-          | .arr xs => .ok (Scry.sarifFingerprints (Jsons.toList xs))
+          | .arr xs => .ok (Scry.sarifFingerprints (Json.Jsons.toList xs))
           | _ => .error "\"runs\" must be an array"
         | .none => .error
             "expected a baseline object (\"ids\"), a findings report, or a SARIF log"

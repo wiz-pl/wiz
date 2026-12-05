@@ -344,7 +344,7 @@ def Scry.parseCompdb (text : String) : Except String (List Scry.CompileCommand) 
   match Json.parse text with
   | .error e => .error (String.append "compile_commands.json: " e)
   | .ok j => match j with
-    | .arr xs => Scry.cmdsOfJsons (Jsons.toList xs)
+    | .arr xs => Scry.cmdsOfJsons (Json.Jsons.toList xs)
     | _ => .error "compile_commands.json: expected an array"
 
 -- ## A project unit

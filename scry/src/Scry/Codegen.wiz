@@ -63,9 +63,9 @@ structure Scry.NtType where
   /-- The kind's fields (empty for a supertype). -/
   fields : List Scry.NtField
 
-/-- The fields of a JSON object, in order. (`JFields` is a mutual inductive, so this
+/-- The fields of a JSON object, in order. (`Json.JFields` is a mutual inductive, so this
 walk is hand-written; `Json.get` uses it from the other side.) -/
-def Scry.jobjFields : JFields → List (String × Json)
+def Scry.jobjFields : Json.JFields → List (String × Json)
   | .fnil => .nil
   | .fcons k v rest => .cons (k, v) (Scry.jobjFields rest)
 
