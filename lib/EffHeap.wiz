@@ -8,142 +8,142 @@ logic (lib/Hoare.wiz): the effect observation of plan S7 for state, and the reas
 `Commute` is not needed for state on different cells. docs/resources.md tells how this
 fits with Feral and the optics; wiz-notes/cohesion-resources.md, M3.
 
-* `Cell V l` is a state effect on the cell at location `l` (`State V` with the location
+* `EffHeap.Cell V l` is a state effect on the cell at location `l` (`State V` with the location
   in its type, so a row can hold several cells and `Member` tells them apart).
-* `Eff.toProg` is `interpret` (lib/Eff.wiz) with each cell handled by `get`/`set` on its
+* `EffHeap.Eff.toProg` is `interpret` (lib/Eff.wiz) with each cell handled by `get`/`set` on its
   location: an `Eff` program over cells *is* a heap program, so its specification is a
-  `Triple` of `Eff.toProg c`, and the `x`-tactics prove it.
-* Commutation. `Commute (Cell V p) (Cell V q) (Prog V)` does not hold: `Commute` asks
+  `Triple` of `EffHeap.Eff.toProg c`, and the `x`-tactics prove it.
+* Commutation. `Commute (EffHeap.Cell V p) (EffHeap.Cell V q) (Prog V)` does not hold: `Commute` asks
   for an equation of computations, and `get p; get q` and `get q; get p` are different
   trees. What does hold is that both orders meet the same specification from
-  `(p ↦ x) ⋆ (q ↦ y)` (`Cell.commute`): `⋆` says the cells are different, and that is
+  `(p ↦ x) ⋆ (q ↦ y)` (`EffHeap.Cell.commute`): `⋆` says the cells are different, and that is
   all the reordering needs. So for state, the commutation proofs of 10a become a
   consequence of separation, proved once for every pair of operations.
 -/
 
 
 /-- the operations on the cell at `l` (`l` is a phantom parameter: it is part of the type) -/
-inductive CellOp (V : Type) (l : Nat) where
+inductive EffHeap.CellOp (V : Type) (l : Nat) where
   | get
   | put (v : V)
-/-- The type of the answer a `CellOp` gives: `V` for `get`, `Unit` for `put`. -/
-def CellOp.ret {ω V : Type} {0 l : Nat} : CellOp V l → Type
+/-- The type of the answer a `EffHeap.CellOp` gives: `V` for `get`, `Unit` for `put`. -/
+def EffHeap.CellOp.ret {ω V : Type} {0 l : Nat} : EffHeap.CellOp V l → Type
   | .get => V
   | .put _ => Unit
 /-- The state effect on the cell at `l` (a `State V` with the location in its type). -/
-def Cell (V : Type) (l : Nat) : Effect := Effect.mk (CellOp V l) CellOp.ret
+def EffHeap.Cell (V : Type) (l : Nat) : Effect := Effect.mk (EffHeap.CellOp V l) EffHeap.CellOp.ret
 
 /-- Read the cell at `l` (a `get` request in the effect row `r`). -/
-def Cell.get {V : Type} (l : Nat) {0 r : Row} [Member (Cell V l) r] : Eff r V :=
-  send (Cell V l) (@CellOp.get V l)
+def EffHeap.Cell.get {V : Type} (l : Nat) {0 r : Row} [Member (EffHeap.Cell V l) r] : Eff r V :=
+  send (EffHeap.Cell V l) (@EffHeap.CellOp.get V l)
 /-- Write `v` to the cell at `l` (a `put` request in the effect row `r`). -/
-def Cell.put {V : Type} (l : Nat) {0 r : Row} [Member (Cell V l) r] (v : V) : Eff r Unit :=
-  send (Cell V l) (@CellOp.put V l v)
+def EffHeap.Cell.put {V : Type} (l : Nat) {0 r : Row} [Member (EffHeap.Cell V l) r] (v : V) : Eff r Unit :=
+  send (EffHeap.Cell V l) (@EffHeap.CellOp.put V l v)
 
 -- ## The effect observation: cells are heap cells
 
 /-- A cell operation on the heap: `read l` and `write l v` (`Prog`). -/
-def Cell.handle {V : Type} (l : Nat) : (o : CellOp V l) → Prog V (CellOp.ret o)
+def EffHeap.Cell.handle {V : Type} (l : Nat) : (o : EffHeap.CellOp V l) → Prog V (EffHeap.CellOp.ret o)
   | .get => Prog.read l
   | .put v => Prog.write l v
-/-- The handler: a cell operation is `Cell.handle` on the heap. -/
-instance {V : Type} {ω l : Nat} : Handler (Cell V l) (Prog V) where
-  handle := fun o => Cell.handle l o
+/-- The handler: a cell operation is `EffHeap.Cell.handle` on the heap. -/
+instance {V : Type} {ω l : Nat} : Handler (EffHeap.Cell V l) (Prog V) where
+  handle := fun o => EffHeap.Cell.handle l o
 
 /-- an `Eff` program over cells, as a heap program -/
-def Eff.toProg {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A : Type} (c : Eff r A) : Prog V A :=
+def EffHeap.Eff.toProg {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A : Type} (c : Eff r A) : Prog V A :=
   @interpret r (Prog V) _ hs A c
 
 -- ## The interpretation is a monad morphism
 
 /-- `Prog.bind` is associative (by induction: each node's continuation, pointwise) -/
-def Prog.bind_assoc {V A B C : Type} : (c : Prog V A) → (f : A → Prog V B) → (g : B → Prog V C) →
+def EffHeap.Prog.bind_assoc {V A B C : Type} : (c : Prog V A) → (f : A → Prog V B) → (g : B → Prog V C) →
     Prog.bind (Prog.bind c f) g = Prog.bind c (fun a => Prog.bind (f a) g)
   | .ret a, f, g => refl (Prog.bind (f a) g)
-  | .get l k, f, g => Eq.congrArg.{0, 0} (Prog.get l) (funext (fun v => Prog.bind_assoc (k v) f g))
-  | .set l v k, f, g => Eq.congrArg.{0, 0} (Prog.set l v) (Prog.bind_assoc k f g)
-  | .alloc v k, f, g => Eq.congrArg.{0, 0} (Prog.alloc v) (funext (fun l => Prog.bind_assoc (k l) f g))
-  | .free l k, f, g => Eq.congrArg.{0, 0} (Prog.free l) (Prog.bind_assoc k f g)
+  | .get l k, f, g => Eq.congrArg.{0, 0} (Prog.get l) (funext (fun v => EffHeap.Prog.bind_assoc (k v) f g))
+  | .set l v k, f, g => Eq.congrArg.{0, 0} (Prog.set l v) (EffHeap.Prog.bind_assoc k f g)
+  | .alloc v k, f, g => Eq.congrArg.{0, 0} (Prog.alloc v) (funext (fun l => EffHeap.Prog.bind_assoc (k l) f g))
+  | .free l k, f, g => Eq.congrArg.{0, 0} (Prog.free l) (EffHeap.Prog.bind_assoc k f g)
   | .fail, f, g => refl (@Prog.fail V C)
 
 /-- running `c >>= f` on the heap is running `c`, then `f` of its answer (DM4All's
 morphism law for the effect observation, on the computational side) -/
-def Eff.toProg_bind {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A B : Type} :
+def EffHeap.Eff.toProg_bind {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A B : Type} :
     (c : Eff r A) → (f : A → Eff r B) →
-    @Eff.toProg V r hs B (Eff.bind c f) = Prog.bind (@Eff.toProg V r hs A c) (fun a => @Eff.toProg V r hs B (f a))
-  | .pure a, f => refl (@Eff.toProg V r hs B (f a))
+    @EffHeap.Eff.toProg V r hs B (Eff.bind c f) = Prog.bind (@EffHeap.Eff.toProg V r hs A c) (fun a => @EffHeap.Eff.toProg V r hs B (f a))
+  | .pure a, f => refl (@EffHeap.Eff.toProg V r hs B (f a))
   | .op o k, f => Eq.trans.{0} (A := Prog V B)
       (Eq.congrArg.{0, 0} (Prog.bind (@Handlers.handleU r (Prog V) hs o))
-        (funext (fun x => @Eff.toProg_bind V r hs A B (k x) f)))
-      (Eq.symm.{0} (Prog.bind_assoc (@Handlers.handleU r (Prog V) hs o)
-        (fun x => @Eff.toProg V r hs A (k x)) (fun a => @Eff.toProg V r hs B (f a))))
+        (funext (fun x => @EffHeap.Eff.toProg_bind V r hs A B (k x) f)))
+      (Eq.symm.{0} (EffHeap.Prog.bind_assoc (@Handlers.handleU r (Prog V) hs o)
+        (fun x => @EffHeap.Eff.toProg V r hs A (k x)) (fun a => @EffHeap.Eff.toProg V r hs B (f a))))
 /-- `Eff.pure` is `Prog.ret`: the interpretation takes a pure value to a pure program. -/
-def Eff.toProg_pure {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A : Type} (a : A) :
-    @Eff.toProg V r hs A (Eff.pure a) = Prog.ret a := refl (@Prog.ret V A a)
+def EffHeap.Eff.toProg_pure {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A : Type} (a : A) :
+    @EffHeap.Eff.toProg V r hs A (Eff.pure a) = Prog.ret a := refl (@Prog.ret V A a)
 
 /-- the same law for specifications: a triple for `c >>= f` from triples of `c` and the
-rest (with the `x`-tactics: `Triple.effBind (by xapp …)`, so that a verified `Eff`
+rest (with the `x`-tactics: `EffHeap.Triple.effBind (by xapp …)`, so that a verified `Eff`
 program can be called as `xapp t` instead of being stepped through again) -/
-def Triple.effBind {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A B : Type} {0 P : HProp V}
+def EffHeap.Triple.effBind {V : Type} {0 r : Row} [hs : Handlers r (Prog V)] {A B : Type} {0 P : HProp V}
     {ω c : Eff r A} {ω f : A → Eff r B} {0 Q : B → HProp V}
-    (t : Triple P (Prog.bind (@Eff.toProg V r hs A c) (fun a => @Eff.toProg V r hs B (f a))) Q) :
-    Triple P (@Eff.toProg V r hs B (Eff.bind c f)) Q :=
-  Eq.substProp (fun (x : Prog V B) => Triple P x Q) (Eq.symm (@Eff.toProg_bind V r hs A B c f)) t
+    (t : Triple P (Prog.bind (@EffHeap.Eff.toProg V r hs A c) (fun a => @EffHeap.Eff.toProg V r hs B (f a))) Q) :
+    Triple P (@EffHeap.Eff.toProg V r hs B (Eff.bind c f)) Q :=
+  Eq.substProp (fun (x : Prog V B) => Triple P x Q) (Eq.symm (@EffHeap.Eff.toProg_bind V r hs A B c f)) t
 
 -- A triple for an `Eff` program is the triple of the heap program it is:
--- `Triple P (Eff.toProg c) Q`, proved with the `x`-tactics like any other (they see
+-- `Triple P (EffHeap.Eff.toProg c) Q`, proved with the `x`-tactics like any other (they see
 -- through `interpret`).
 
 -- ## Each operation's small-footprint specification
 
 /-- what the cell at `l`, holding `x`, satisfies after `o` answered `a` -/
-def Cell.post {V : Type} (l : Nat) (x : V) : (o : CellOp V l) → CellOp.ret o → HProp V
+def EffHeap.Cell.post {V : Type} (l : Nat) (x : V) : (o : EffHeap.CellOp V l) → EffHeap.CellOp.ret o → HProp V
   | .get, a => hpure (a = x) ⋆ (l ↦ x)
   | .put v, _ => l ↦ v
 
 /-- Each cell operation's small-footprint specification (`get` gives the old value back,
 `put` sets the new one). -/
-def Cell.spec {V : Type} (l : Nat) (x : V) : (o : CellOp V l) →
-    Triple (l ↦ x) (Cell.handle l o) (Cell.post l x o)
+def EffHeap.Cell.spec {V : Type} (l : Nat) (x : V) : (o : EffHeap.CellOp V l) →
+    Triple (l ↦ x) (EffHeap.Cell.handle l o) (EffHeap.Cell.post l x o)
   | .get => by xgo
   | .put v => by xgo
 
 -- ## Commutation, from separation
 
 /-- two operations on two cells, in one order and in the other, with both answers -/
-def Cell.both12 {V : Type} {ω p q : Nat} (o₁ : CellOp V p) (o₂ : CellOp V q) :
-    Prog V (CellOp.ret o₁ × CellOp.ret o₂) :=
-  Prog.bind (Cell.handle p o₁) (fun a => Prog.bind (Cell.handle q o₂) (fun b => Prog.ret (a, b)))
+def EffHeap.Cell.both12 {V : Type} {ω p q : Nat} (o₁ : EffHeap.CellOp V p) (o₂ : EffHeap.CellOp V q) :
+    Prog V (EffHeap.CellOp.ret o₁ × EffHeap.CellOp.ret o₂) :=
+  Prog.bind (EffHeap.Cell.handle p o₁) (fun a => Prog.bind (EffHeap.Cell.handle q o₂) (fun b => Prog.ret (a, b)))
 /-- Two operations on two cells, the first on `q` and then the first on `p` (the other
 order's answers). -/
-def Cell.both21 {V : Type} {ω p q : Nat} (o₁ : CellOp V p) (o₂ : CellOp V q) :
-    Prog V (CellOp.ret o₁ × CellOp.ret o₂) :=
-  Prog.bind (Cell.handle q o₂) (fun b => Prog.bind (Cell.handle p o₁) (fun a => Prog.ret (a, b)))
+def EffHeap.Cell.both21 {V : Type} {ω p q : Nat} (o₁ : EffHeap.CellOp V p) (o₂ : EffHeap.CellOp V q) :
+    Prog V (EffHeap.CellOp.ret o₁ × EffHeap.CellOp.ret o₂) :=
+  Prog.bind (EffHeap.Cell.handle q o₂) (fun b => Prog.bind (EffHeap.Cell.handle p o₁) (fun a => Prog.ret (a, b)))
 
 /-- both orders meet the same specification: the cells are separate, so neither operation
 sees the other -/
-def Cell.both12_spec {V : Type} (p q : Nat) (x y : V) (o₁ : CellOp V p) (o₂ : CellOp V q) :
-    Triple ((p ↦ x) ⋆ (q ↦ y)) (Cell.both12 o₁ o₂)
-      (fun ab => Cell.post p x o₁ ab.1 ⋆ Cell.post q y o₂ ab.2) := by
-  xapp (Cell.spec p x o₁)
-  xapp (Cell.spec q y o₂)
+def EffHeap.Cell.both12_spec {V : Type} (p q : Nat) (x y : V) (o₁ : EffHeap.CellOp V p) (o₂ : EffHeap.CellOp V q) :
+    Triple ((p ↦ x) ⋆ (q ↦ y)) (EffHeap.Cell.both12 o₁ o₂)
+      (fun ab => EffHeap.Cell.post p x o₁ ab.1 ⋆ EffHeap.Cell.post q y o₂ ab.2) := by
+  xapp (EffHeap.Cell.spec p x o₁)
+  xapp (EffHeap.Cell.spec q y o₂)
   xval
 /-- Both orders meet the same specification: the cells are separate, so neither
 operation sees the other. -/
-def Cell.both21_spec {V : Type} (p q : Nat) (x y : V) (o₁ : CellOp V p) (o₂ : CellOp V q) :
-    Triple ((p ↦ x) ⋆ (q ↦ y)) (Cell.both21 o₁ o₂)
-      (fun ab => Cell.post p x o₁ ab.1 ⋆ Cell.post q y o₂ ab.2) := by
-  xapp (Cell.spec q y o₂)
-  xapp (Cell.spec p x o₁)
+def EffHeap.Cell.both21_spec {V : Type} (p q : Nat) (x y : V) (o₁ : EffHeap.CellOp V p) (o₂ : EffHeap.CellOp V q) :
+    Triple ((p ↦ x) ⋆ (q ↦ y)) (EffHeap.Cell.both21 o₁ o₂)
+      (fun ab => EffHeap.Cell.post p x o₁ ab.1 ⋆ EffHeap.Cell.post q y o₂ ab.2) := by
+  xapp (EffHeap.Cell.spec q y o₂)
+  xapp (EffHeap.Cell.spec p x o₁)
   xval
 
 /-- so whatever follows, the two orders are interchangeable: a proof of the rest for one
 order is a proof for the other (`Commute`'s use in `reorder`, as a triple) -/
-def Cell.commute {V B : Type} (p q : Nat) (x y : V) (o₁ : CellOp V p) (o₂ : CellOp V q)
-    (H : HProp V) (f : CellOp.ret o₁ × CellOp.ret o₂ → Prog V B) (Q : B → HProp V)
-    (k : (ab : CellOp.ret o₁ × CellOp.ret o₂) →
-      Triple ((Cell.post p x o₁ ab.1 ⋆ Cell.post q y o₂ ab.2) ⋆ H) (f ab) Q) :
-    Triple (((p ↦ x) ⋆ (q ↦ y)) ⋆ H) (Prog.bind (Cell.both12 o₁ o₂) f) Q ×
-    Triple (((p ↦ x) ⋆ (q ↦ y)) ⋆ H) (Prog.bind (Cell.both21 o₁ o₂) f) Q :=
-  (Triple.bind (Triple.frame H (Cell.both12_spec p q x y o₁ o₂)) k,
-   Triple.bind (Triple.frame H (Cell.both21_spec p q x y o₁ o₂)) k)
+def EffHeap.Cell.commute {V B : Type} (p q : Nat) (x y : V) (o₁ : EffHeap.CellOp V p) (o₂ : EffHeap.CellOp V q)
+    (H : HProp V) (f : EffHeap.CellOp.ret o₁ × EffHeap.CellOp.ret o₂ → Prog V B) (Q : B → HProp V)
+    (k : (ab : EffHeap.CellOp.ret o₁ × EffHeap.CellOp.ret o₂) →
+      Triple ((EffHeap.Cell.post p x o₁ ab.1 ⋆ EffHeap.Cell.post q y o₂ ab.2) ⋆ H) (f ab) Q) :
+    Triple (((p ↦ x) ⋆ (q ↦ y)) ⋆ H) (Prog.bind (EffHeap.Cell.both12 o₁ o₂) f) Q ×
+    Triple (((p ↦ x) ⋆ (q ↦ y)) ⋆ H) (Prog.bind (EffHeap.Cell.both21 o₁ o₂) f) Q :=
+  (Triple.bind (Triple.frame H (EffHeap.Cell.both12_spec p q x y o₁ o₂)) k,
+   Triple.bind (Triple.frame H (EffHeap.Cell.both21_spec p q x y o₁ o₂)) k)

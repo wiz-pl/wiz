@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "d95b9200f7976e36c3d60a1e5803e8e3d41af34ba361b9b69dc7c7c52b32a1aa"
+def legacySourceDigest : String := "13d5a4a62db3cc21dabc1c3108e13011d0dc472463b84a2be0ad04192e9fdd85"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -775,24 +775,6 @@ def legacyNameKeys : List String := [
   "Eff#send",
   "Eff#send1",
   "Eff#throw",
-  "EffHeap#Cell",
-  "EffHeap#Cell.both12",
-  "EffHeap#Cell.both12_spec",
-  "EffHeap#Cell.both21",
-  "EffHeap#Cell.both21_spec",
-  "EffHeap#Cell.commute",
-  "EffHeap#Cell.get",
-  "EffHeap#Cell.handle",
-  "EffHeap#Cell.post",
-  "EffHeap#Cell.put",
-  "EffHeap#Cell.spec",
-  "EffHeap#CellOp",
-  "EffHeap#CellOp.ret",
-  "EffHeap#Eff.toProg",
-  "EffHeap#Eff.toProg_bind",
-  "EffHeap#Eff.toProg_pure",
-  "EffHeap#Prog.bind_assoc",
-  "EffHeap#Triple.effBind",
   "Feral#Fe.Arm",
   "Feral#Fe.B",
   "Feral#Fe.Child",
