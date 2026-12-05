@@ -80,7 +80,7 @@ def wordGroup : Group where
           ["4", "44", "3", "65535"] },
     { name := "a numeral that does not fit a word type wraps, with a warning", run := fun _ => do
         let loader ← preludeLoader
-        let src := "import Word\ndef a : U8 := 255\ndef b : U8 := 300\ndef c : I8 := -128\ndef d : I8 := 200\n#eval b.toNat"
+        let src := "import Deriving\nimport Word\ndef a : U8 := 255\ndef b : U8 := 300\ndef c : I8 := -128\ndef d : I8 := 200\n#eval b.toNat"
         let s := runFrontend (R := ZeroOneMany) src { loader, trustedModule := Tests.libModule }
         let ws := (s.messages.filter (·.severity == .warning)).map (·.text)
         checkEq (repr #["the numeral 300 does not fit in UIntN 8 (at most 255): it wraps around to 44",
