@@ -249,6 +249,28 @@ def main() -> int:
         # identically named one (`BitVec.isTrue` is Hdl.Core's lemma and lib's); the
         # caller names the lookalikes to leave alone.
         fpairs = [(n, t) for n, t in pairs if n not in skip] if rel in forced else pairs
+        # A bare old name can be the file's *own* declaration (`HTree`'s constructor
+        # `emp`, `Patch`'s `set`); renaming it corrupts a local name, and the compiler
+        # then rejects the constructor. The batch is about uses of the renamed module's
+        # names, so leave a name the file itself declares alone and report it.
+        own: set[str] = set()
+        if p.suffix == '.wiz':
+            try:
+                decls, _ = wizdecls.scan_file(p, module_of(rel), rel)
+                own = {d.source for d in decls}
+            except Exception:
+                own = set()
+            for line in s.splitlines():
+                m = re.match(r"\s*\| ([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(|$)", line)
+                if m:
+                    own.add(m.group(1))
+        kept: list[tuple[str, str]] = []
+        for name, t in fpairs:
+            if '.' not in name and name in own:
+                print(f"  SKIP-LOCAL {rel}: '{name}' is declared in this file")
+            else:
+                kept.append((name, t))
+        fpairs = kept
         b = s
         for name, t in sorted(fpairs, key=lambda nt: len(nt[0]), reverse=True):
             s = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", t, s)
