@@ -79,7 +79,7 @@ def nativesGroup : Group where
         let src := "import WordArray\nimport WordMap\nimport Intern\n" ++
           "def f (a : U32Array) (i : Nat) : U32Array := U32Array.push (U32Array.set a i (U32Array.get a 0)) (U32.ofNat 3)\n" ++
           "def g (m : U64Map Nat) (k : U64) : Nat := U64Map.findD (U64Map.insert (U64Map.erase m k) k 1) k 0\n" ++
-          "def h (t : InternTable) (s : String) : U32 := (InternTable.intern t s).2\n#ir f\n#ir g\n#ir h"
+          "def h (t : Intern.InternTable) (s : String) : U32 := (Intern.InternTable.intern t s).2\n#ir f\n#ir g\n#ir h"
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := ← libLoader }
         let out := String.intercalate "\n" (s.messages.toList.map (·.text))
         for n in ["wiz_warray_push", "wiz_warray_set", "wiz_warray_get", "wiz_wmap_find_d", "wiz_wmap_insert",

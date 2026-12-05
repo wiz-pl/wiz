@@ -614,7 +614,7 @@ def trustGroup : Group where
         -- became convertible, would leave both rows unchanged.
         let bads := [
           "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Tree.leaf",
-          "import Intern\ndef bad : InternTable := InternTable.mk PMap.empty",
+          "import Intern\ndef bad : Intern.InternTable := Intern.InternTable.mk PMap.empty",
           "import WordArray\ndef bad : U8Array := U8Array.mk .nil",
           "import WordArray\ndef bad : U32Array := U32Array.mk .nil",
           "import WordArray\ndef bad : U64Array := U64Array.mk .nil",
@@ -625,7 +625,7 @@ def trustGroup : Group where
             s!"a private constructor was reachable: {ms}"
         let lookalikes := [
           "import Data.PMap\ninductive Fake where\n  | leaf\ndef bad (m : PMap Nat Nat) : Fake := m",
-          "import Intern\ndef bad (t : InternTable) : PMap String U32 := t",
+          "import Intern\ndef bad (t : Intern.InternTable) : PMap String U32 := t",
           "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : U8Array) : Fake := a",
           "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : U32Array) : Fake := a",
           "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : U64Array) : Fake := a",
@@ -636,10 +636,10 @@ def trustGroup : Group where
         -- and each user of the type still depends on the seal (the two rows together);
         -- U64Map.empty also names its native registration
         let ms ← messagesLib ("import Data.PMap\nimport Intern\nimport WordArray\nimport WordMap\n" ++
-          "#print axioms PMap.empty\n#print axioms InternTable.empty\n" ++
+          "#print axioms PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
           "#print axioms U8Array.empty\n#print axioms U32Array.empty\n#print axioms U64Array.empty\n" ++
           "#print axioms U64Map.empty\n")
-        for n in ["PMap", "InternTable", "U8Array", "U32Array", "U64Array", "U64Map"] do
+        for n in ["PMap", "Intern.InternTable", "U8Array", "U32Array", "U64Array", "U64Map"] do
           let ax := printAxiomsOf ms s!"{n}.empty"
           check (ax.any (fun a => a == s!"{n}.seal✝")) s!"{n}.empty does not depend on {n}.seal✝: {ax}"
         let axMap := printAxiomsOf ms "U64Map.empty"

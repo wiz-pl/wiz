@@ -7,7 +7,7 @@ import WordMap
 import Intern
 -- A benchmark of the native structures of stage 29 against what programs used before:
 -- `U32Array` vs `Array U32` and `Array Nat`, `U64Map` vs `StrMap` with the keys as text,
--- `InternTable` vs a `StrMap` from text to ids. Each mode does the same work and prints
+-- `Intern.InternTable` vs a `StrMap` from text to ids. Each mode does the same work and prints
 -- a checksum (equal within a group of modes).
 --   wiz build examples/natives-bench.wiz -o nb && ./nb MODE N
 -- modes: arr-u32 arr-boxed arr-nat (N pushes, then 10 passes of N reads and writes),
@@ -81,9 +81,9 @@ def mStrFind (n : Nat) (m : StrMap Nat) : Nat → Nat → Nat → Nat
 -- ## interning
 
 def word (v y : Nat) : String := String.append "ident_" (Nat.toString (Nat.mod y v))
-def iTab (v : Nat) : Nat → Nat → InternTable → Nat → Nat
+def iTab (v : Nat) : Nat → Nat → Intern.InternTable → Nat → Nat
   | .zero, _, _, acc => acc
-  | .succ i, x, t, acc => let y := next x; let r := InternTable.intern t (word v y); iTab v i y r.1 (Nat.mod (acc * 31 + r.2.toNat) 1000000007)
+  | .succ i, x, t, acc => let y := next x; let r := Intern.InternTable.intern t (word v y); iTab v i y r.1 (Nat.mod (acc * 31 + r.2.toNat) 1000000007)
 -- the same with a StrMap from the text to its id (and the size as the next id)
 def iStr (v : Nat) : Nat → Nat → StrMap Nat → Nat → Nat → Nat
   | .zero, _, _, _, acc => acc
@@ -104,7 +104,7 @@ def run (mode : String) (n : Nat) : Nat :=
     let f := mU64Find n m n 2 0;
     f + 1000000007 * U64Map.size (mU64Erase n (Nat.div n 2) 3 m) * 0
   else if String.eq mode "map-str" then mStrFind n (mStrIns n n 1 StrMap.empty) n 2 0
-  else if String.eq mode "intern-tab" then iTab (Nat.div n 8 + 1) n 4 InternTable.empty 0
+  else if String.eq mode "intern-tab" then iTab (Nat.div n 8 + 1) n 4 Intern.InternTable.empty 0
   else if String.eq mode "intern-str" then iStr (Nat.div n 8 + 1) n 4 StrMap.empty 0 0
   else 0
 

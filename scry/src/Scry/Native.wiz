@@ -185,14 +185,14 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : ScryStore) : 
   let n := Scry.Native.nodeCount st;
   let nk := Scry.Native.kindCount st;
   let nf := Scry.Native.fieldCount st;
-  let kinds := (InternTable.internAll InternTable.empty
+  let kinds := (Intern.InternTable.internAll Intern.InternTable.empty
     (Scry.Native.namesFrom (Scry.Native.kindName st) nk 0)).1;
-  let fields0 := (InternTable.internAll InternTable.empty
+  let fields0 := (Intern.InternTable.internAll Intern.InternTable.empty
     (Scry.Native.namesFrom (Scry.Native.fieldName st) nf 0)).1;
-  let fp := InternTable.intern fields0 "child";
+  let fp := Intern.InternTable.intern fields0 "child";
   let fields := fp.1;
   let childId := fp.2;
-  let paths := (InternTable.intern InternTable.empty path).1;
+  let paths := (Intern.InternTable.intern Intern.InternTable.empty path).1;
   kindCol ← Scry.Native.kindColumn st;
   fieldCol ← Scry.Native.fieldColumn st;
   flags ← Scry.Native.flagsColumn st;
@@ -225,7 +225,7 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : ScryStore) : 
     [(U64.ofNat (Scry.Native.storeBytes st))];
   IO.pure (Scry.CstStore.mk lang kinds fields paths kindCol fieldCol flags parent spans
     (U32Array.replicate n (U32.ofNat 0)) nextSib childOff children childField
-    edgeSrc edgeDst edgeLabel bytes InternTable.empty U32Array.empty
+    edgeSrc edgeDst edgeLabel bytes Intern.InternTable.empty U32Array.empty
     (U32Array.ofList [(U32.ofNat 0)]) U32Array.empty)
 
 /-- The `scry-cst` model store for the shim's columns. One file (`path`); no relations

@@ -56,8 +56,8 @@ def Scry.adPad3 (n : Nat) : String :=
 -- ## The CST columns
 
 /-- A name from an intern table, by numeric id. -/
-def Scry.adIntern (t : InternTable) (i : Nat) : String :=
-  InternTable.lookup t (U32.ofNat i)
+def Scry.adIntern (t : Intern.InternTable) (i : Nat) : String :=
+  Intern.InternTable.lookup t (U32.ofNat i)
 
 /-- One node row: kind id, field id, flags, parent+1, file, span, nextSib+1. -/
 def Scry.adNodeRow (s : Scry.CstStore) (i : Nat) : String :=
@@ -82,7 +82,7 @@ def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
     let j := Nat.add lo k;
     let f := U32Array.get s.childField j;
     Nat.repr (UIntN.toNat (U32Array.get s.children j)) ++ ":"
-      ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.cstEnc (InternTable.lookup s.fields f));
+      ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields f));
   String.append (Nat.repr lo) (String.append "\t" (String.append (Nat.repr hi)
     (String.append "\t" (String.intercalate " " arcs))))
 
@@ -92,7 +92,7 @@ def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
   Scry.adLine
     [ Nat.repr (UIntN.toNat (U32Array.get s.edgeSrc i))
     , Nat.repr (UIntN.toNat (U32Array.get s.edgeDst i))
-    , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.cstEnc (InternTable.lookup s.fields l) ]
+    , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields l) ]
 
 /-- One relation's header and tuples. -/
 def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
@@ -107,7 +107,7 @@ def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
       Nat.repr (UIntN.toNat (U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
-    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (InternTable.lookup s.relNames (U32.ofNat i))
+    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i))
         ++ "\t" ++ Nat.repr arity ++ "\t" ++ Nat.repr count ]
     (List.map (fun j => "tuple\t" ++ Nat.repr j ++ "\t" ++ tupleRow j)
       (Scry.schemaRange count))
@@ -118,11 +118,11 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let n := Scry.CstStore.nodeCount s;
   let m := Scry.CstStore.edgeCount s;
   let r := Scry.CstStore.relationCount s;
-  let nk := InternTable.size s.kinds;
-  let nf := InternTable.size s.fields;
-  let np := InternTable.size s.paths;
+  let nk := Intern.InternTable.size s.kinds;
+  let nf := Intern.InternTable.size s.fields;
+  let np := Intern.InternTable.size s.paths;
   let nb := U64Array.size s.bytes;
-  let nr := InternTable.size s.relNames;
+  let nr := Intern.InternTable.size s.relNames;
   let kinds := Scry.adRange nk (fun i =>
     "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.kinds i));
   let fields := Scry.adRange nf (fun i =>

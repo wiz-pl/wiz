@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "f54c8a269c526d1e4d5d1c21092e43693800e86dc01a03c1c539d8f08b6efd56"
+def legacySourceDigest : String := "f0ad645568d7f2867ae816f016ddbe31852d59e42dc2fdbdd2cb172de2402ac5"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1862,29 +1862,6 @@ def legacyNameKeys : List String := [
   "IntRing#IntPoly.keyProd_merge",
   "IntRing#IntPoly.mul",
   "IntRing#IntPoly.mulMono",
-  "Intern#InternTable",
-  "Intern#InternTable.addStrs",
-  "Intern#InternTable.byId",
-  "Intern#InternTable.empty",
-  "Intern#InternTable.find",
-  "Intern#InternTable.findNative",
-  "Intern#InternTable.find_empty",
-  "Intern#InternTable.ids",
-  "Intern#InternTable.intern",
-  "Intern#InternTable.internAll",
-  "Intern#InternTable.internNative",
-  "Intern#InternTable.lookup",
-  "Intern#InternTable.lookupL",
-  "Intern#InternTable.lookupNative",
-  "Intern#InternTable.ofList",
-  "Intern#InternTable.ofListNative",
-  "Intern#InternTable.ofStrs",
-  "Intern#InternTable.size",
-  "Intern#InternTable.size_empty",
-  "Intern#InternTable.strsOf",
-  "Intern#InternTable.toList",
-  "Intern#InternTable.toListNative",
-  "Intern#StringObj",
   "Logic#And",
   "Logic#And.elim",
   "Logic#And.imp",

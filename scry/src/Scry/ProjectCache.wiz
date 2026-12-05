@@ -253,8 +253,8 @@ def Scry.digestStr (h : U64) (s : String) : U64 :=
     (Scry.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
 
 /-- Mix an intern table (its names, in id order) into a running hash. -/
-def Scry.digestTable (h : U64) (t : InternTable) : U64 :=
-  List.foldl (fun acc s => Scry.digestStr acc s) h (InternTable.toList t)
+def Scry.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
+  List.foldl (fun acc s => Scry.digestStr acc s) h (Intern.InternTable.toList t)
 
 /-- Mix a `U32` column, with its length, into a running hash. -/
 def Scry.digestU32 (h : U64) (a : U32Array) : U64 :=
