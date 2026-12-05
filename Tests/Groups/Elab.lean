@@ -271,7 +271,19 @@ def usesInferred (n : Nat) : Nat := inferred n
         -- rejects the word before `addSyntax` runs. The protected-KIND check is what a rule can
         -- still try to take, and that is the assertion below.)
         failsLib "import Prelude\nsyntax \"import\" ident : command\ndef t := 1" "is a keyword"
-        failsLib "import Prelude\nsyntax (name := import) \"foo\" : command\ndef t := 1" "is protected"
+        -- `import` is reserved, so `(name := import)` cannot be written at all; an extension
+        -- can still build the `command.syntax` node whose name is that identifier (the same
+        -- way a command macro builds a `command.import` node), so hand `addSyntax` the node
+        -- the parser would have produced: the protected KIND is what it must refuse.
+        let atom (v : String) : Syntax := Syntax.node {} `stx.atom #[Syntax.node {} `str #[.atom {} v]]
+        let nameOpt := Syntax.node {} `stxName
+          #[.atom {} "(", .atom {} "name", .atom {} ":=", .ident {} `import, .atom {} ")"]
+        let cmd : Syntax := Syntax.node {} `command.syntax #[
+          .atom {} "syntax", Syntax.mkNull #[], nameOpt, Syntax.mkNull #[],
+          Syntax.node {} `stx #[atom "foo"], .atom {} ":", .ident {} `command]
+        match Wiz.addSyntax Wiz.Builtin.tables cmd with
+        | .ok _ => throw (IO.userError "a syntax rule took the protected kind command.import")
+        | .error e => check ((e.splitOn "is protected").length > 1) e
         -- a rule that merely *mentions* the word elsewhere is not affected
         ok ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
     { name := "term_elab: `local attribute` is visible in its module and gone outside it", run := fun _ => do
