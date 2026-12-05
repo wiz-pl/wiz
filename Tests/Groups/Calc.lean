@@ -128,7 +128,7 @@ def fun0 {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) : f = g := Log
 def fun1 {A B : Type 1} (f g : A → B) (h : (x : A) → f x = g x) : f = g := Logic.funext h
 def cf0 {A B : Type} (f g : A → B) (e : f = g) (x : A) : f x = g x := Logic.congrFun e x
 def cf1 {A B : Type 1} (f g : A → B) (e : f = g) (x : A) : f x = g x := Logic.congrFun e x
--- calc over = at Type 0 (unchanged: the Logic.Trans instance stays monomorphic)
+-- calc over = at Type 0 (unchanged: the Trans instance stays monomorphic)
 def chain {A : Type} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c :=
   calc a = b := e1
        _ = c := e2

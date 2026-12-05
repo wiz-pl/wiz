@@ -34,8 +34,8 @@ not a JSON document. This module is the bridge:
   `<graph>.writer`, only so two ingests cannot allocate pages concurrently. It is *not*
   the revision mechanism and is never called the lock file.
 
-The Quire API used: `openQ`/`getQ`/`putQ`/`closeQ`, `QSnapshot.record` (a write-set),
-`QSnapshot.getNode`, `QSnapshot.indexCursorRange` (a `QCursor` over primary ids), and `QSnapshot.gen`.
+The Quire API used: `openQ`/`getQ`/`putQ`/`closeQ`, `QSnapshot.record` (a write-Optic.set),
+`QSnapshot.getNode`, `QSnapshot.indexCursorRange` (a `QCursor` Optic.over primary ids), and `QSnapshot.gen`.
 `IndexDef` fields 0/1/2 are the record's kind/count/label; the three indices are
 non-unique.
 -/
@@ -234,7 +234,7 @@ def Scry.G.siteOf (s : QSnapshot) (m : Scry.Manifest) (fileRel id : Nat) : Optio
   | .some n => .some (Scry.AfCallSite.mk id (Scry.G.fileOf s m fileRel id)
       n.count.toNat n.label.toNat)
 
-/-- The live view: query the Quire snapshot, with the manifest's counts. -/
+/-- The live Optic.view: query the Quire snapshot, with the manifest's counts. -/
 def Scry.G.viewOf (s : QSnapshot) (m : Scry.Manifest) : Scry.GraphView :=
   let callKind := Scry.G.lookupId m.kinds "call_expression";
   let callRel := Scry.G.lookupId m.relations "call";
@@ -250,7 +250,7 @@ def Scry.G.viewOf (s : QSnapshot) (m : Scry.Manifest) : Scry.GraphView :=
     | .none => .none) rows;
   Scry.GraphView.mk calls heads errors m.nodeCount m.edgeRowCount m.relationRowCount
 
-/-- Open the graph, read its current snapshot and the live view. -/
+/-- Open the graph, read its current snapshot and the live Optic.view. -/
 def Scry.G.readGraph (path : String) (m : Scry.Manifest) : EIO (Scry.GraphView × Nat) := do
   ok ← EIO.lift (FS.exists path);
   match ok with

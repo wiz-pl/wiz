@@ -276,7 +276,7 @@ def Scry.LExpr.eval {L : Type} (ops : Scry.LatOps L) (funcs : List (L → L)) :
   | .join a b, env =>
     ops.join (Scry.LExpr.eval ops funcs a env) (Scry.LExpr.eval ops funcs b env)
   | .map i a, env =>
-    match List.getD funcs i (fun (x : L) => x) with
+    match WordArray.List.getD funcs i (fun (x : L) => x) with
     | f => f (Scry.LExpr.eval ops funcs a env)
 
 -- ## Matching a body
@@ -490,7 +490,7 @@ def Scry.applyMatches {L : Type} (p : Scry.Program L) (ri : Nat) (rule : Scry.Ru
 -- ## Stratum evaluation
 
 def Scry.inStratum (strat : List Nat) (s rel : Nat) : Bool :=
-  Nat.beq (List.getD strat rel 0) s
+  Nat.beq (WordArray.List.getD strat rel 0) s
 
 def Scry.Atom.inStratum (strat : List Nat) (s : Nat) (a : Scry.Atom) : Bool :=
   Scry.inStratum strat s a.rel

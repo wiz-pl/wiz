@@ -67,7 +67,7 @@ def Scry.Cst.relationTuplesF : Scry.Fold Scry.Relation (List Nat) :=
 
 /-- A relation's tuples, projected to one column. -/
 def Scry.Cst.relationColumnF (i : Nat) : Scry.Fold Scry.Relation Nat :=
-  Scry.Fold.mk (fun r => List.map (fun t => List.getD t i 0) r.tuples)
+  Scry.Fold.mk (fun r => List.map (fun t => WordArray.List.getD t i 0) r.tuples)
 
 -- ## Scry.Facts: direct read-only traversal (O4)
 

@@ -21,13 +21,13 @@ importing that module alone also gives `simp` the rule:
   `b || false → b`, `b || true → true`, `a && a → a`, `a || a → a`, the absorption
   laws and De Morgan. The three `&&`/`||` identities are stated with the notation
   (the stuck form the macro makes differs from `Bool.and`/`Bool.or` applied); the rest
-  are `Bool.and`/`Bool.or` laws. `!` is `Bool.not`, so `Bool.not_not` fires on `!(!b)`.
+  are `Bool.and`/`Bool.or` laws. `!` is `Bool.not`, so `Logic.Bool.not_not` fires on `!(!b)`.
 * **`List`** (`lib/Data/ListLemmas.wiz`): `xs ++ [] → xs`, `l ++ m` pushed through `map`,
   `length`, `filter`, `any` and `all`, and `reverse` in normal form
   (`reverse (reverse l) → l`, `reverse (l ++ m) → reverse m ++ reverse l`, …).
 
 Every rule is a theorem (no axioms, no `sorry`). Rules that would loop are deliberately
-not registered: commutativity (`Nat.add_comm`, `Bool.and_comm`), associativity
+not registered: commutativity (`Nat.add_comm`, `Logic.Bool.and_comm`), associativity
 (`Nat.add_assoc`, `List.append_assoc`), distributivity, and the reverse of the
 identities above. The exclusions and their reasons are in the module that states the
 lemmas (`lib/Nat.wiz`, `lib/Logic.wiz`, `lib/Data/ListLemmas.wiz`).
@@ -79,7 +79,7 @@ def SimpLemmas.Prod.fst_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).1 = 
 /-- The second projection of a pair. -/
 def SimpLemmas.Prod.snd_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).2 = b := rfl
 
--- Not registered: `Option.map f none` and `(a, b).1` compute to a data value or a
+-- Logic.Not registered: `Option.map f none` and `(a, b).1` compute to a data value or a
 -- variable, and `Option.map f (some a)` computes to a constructor carrying `f` and `a`;
 -- `Tac.rewriteAt` refuses a constructor-valued pattern with rule variables, and the
 -- other left sides have already computed away in the goal. The rules stay explicit.

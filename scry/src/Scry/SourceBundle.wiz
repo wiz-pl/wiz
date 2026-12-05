@@ -23,7 +23,7 @@ and C# lowering — writes data the same reader decodes.
 `Scry.ReportFile`; `Scry.bundleModelOf` (one file) and `Scry.bundleWriteData` (the
 tables) turn them into the reader's data. Findings, spans, fact rows and node numbering are therefore the same code for
 both languages (`Scry.webFactsOf`'s `sink` and `flow` rows), and a fact kind is data,
-not a branch: the C# export adds `ast` rows for the infotree, and the info view renders
+not a branch: the C# export adds `ast` rows for the infotree, and the info Optic.view renders
 them through the same `columns` list a `sink` row uses.
 
 **One span conversion.** `Scry.Origin` is 1-based code-point line/column; every span
@@ -145,7 +145,7 @@ def Scry.webFlowFactsGo (i : EditorModel.PositionIndex) (fileId path : String)
     | .true =>
       let span := Scry.webSpanOfOrigin i s.line s.column s.endLine s.endColumn;
       -- The path's last step is the sink itself: the `sink` row already carries that
-      -- span, so a second row there would make the info view show the same node twice.
+      -- span, so a second row there would make the info Optic.view show the same node twice.
       match Bool.and (Nat.beq span.start f.span.start) (Nat.beq span.stop f.span.stop) with
       | .true => Scry.webFlowFactsGo i fileId path f rest n acc
       | .false =>
@@ -290,7 +290,7 @@ after the finding rows (`after`), so the file's node ids are one sequence.
 
 The findings' facts are `rf.findings`' `sink` rows plus one `flow` row per step the reader
 can place, followed by the caller's own rows (`facts`, the C# export's `ast` nodes). A
-finding whose `pathSteps` are set (the C# front end's program points) uses those, with the
+finding whose `pathSteps` are Optic.set (the C# front end's program points) uses those, with the
 `reindexed` spans applied in order and a `rejected` one left out; otherwise the page's own
 `steps` are used, which is what `scry report` shows. -/
 def Scry.bundleModelOf (rf : Scry.ReportFile) (facts : List Source.FactRow) (after : Nat) :
@@ -559,7 +559,7 @@ partial def Scry.bundleWriteFilesGo (out : String) (findings : List Source.Findi
 The findings are put in **semantic-id order here**, not by the caller: the tables, each
 file's own JSON and the reader's list therefore agree whichever front end built them, and
 a C# bundle (whose findings come from the rule pack in its own order) reads the same as a
-C one. It is a stable insertion sort over equal ids. -/
+C one. It is a stable insertion sort Optic.over equal ids. -/
 def Scry.bundleWriteData (out tool : String) (files : List Source.File)
     (findings0 : List Source.Finding) (facts : List Source.FactRow)
     (host framework : List String) (runtime : Bool) (extra : List (String × Json)) : EIO Unit := do

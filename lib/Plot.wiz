@@ -37,7 +37,7 @@ golden test that changes when no input changed is a bug. Log scale positions use
 `log10` in fixed point (six decimals, `Plot.log10Fixed`), which is a fixed integer
 algorithm, not the host's `libm`.
 
-Not implemented on purpose: 3D, animation, colour spaces (the palette is sRGB hex),
+Logic.Not implemented on purpose: 3D, animation, colour spaces (the palette is sRGB hex),
 stacked bars (bars of several series overlap; grouping is a layout policy this library
 does not guess), and text metrics (labels are placed by fixed offsets, not measured).
 -/

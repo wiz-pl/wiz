@@ -7,7 +7,7 @@ import Scry.Report
 # Scry.ReportCmd: `scry report`
 
 The IO half of the human page. It runs **the same pipeline as `scry taint`**
-(`Scry.analyzeFile`) over one C file or every `*.c` under a directory, and fills the pure
+(`Scry.analyzeFile`) Optic.over one C file or every `*.c` under a directory, and fills the pure
 `Scry.Report` structures. It adds no analysis, no second lowering and no claim.
 
 ```
@@ -19,7 +19,7 @@ scry report FILE.c|DIR [--out FILE] [--rules FILE] [--allow-errors]
 A directory is a **corpus of independent translation units**, not a project: each file
 is analysed on its own. Use `scry project DIR --taint --sarif` for a cross-TU call graph.
 A file that fails to parse (without `--allow-errors`) stops the run with that file's
-error; a "clean" page over the files that did parse would be a silent false negative.
+error; a "clean" page Optic.over the files that did parse would be a silent false negative.
 
 `--diff BASE` is evaluated **per file** (`git diff -U0 BASE -- FILE`), so a directory
 report shows each file's own suppressed counts. `--diff all` is the unfiltered mode.
@@ -259,7 +259,7 @@ def Scry.reportFileOf (o : Scry.ReportOpts) (file : String) : EIO Scry.ReportFil
 -- ## Discovery and the command
 
 /-- What a `*.c` walk found, and what it saw but cannot analyse. `cs` is the number of
-`*.cs` files the walk passed over (0 for a file target). -/
+`*.cs` files the walk passed Optic.over (0 for a file target). -/
 structure Scry.ReportWalk where
   files : List String
   links : List String
@@ -283,7 +283,7 @@ def Scry.reportWalkOf (path : String) : EIO Scry.ReportWalk := do
       EIO.pure (Scry.ReportWalk.mk (List.cons path .nil) (.nil : List String) cs)
     | .true => do
       w ← Scry.ProjectIO.walkGo path;
-      -- A walk that saw no `*.cs` needs no second pass over the names.
+      -- A walk that saw no `*.cs` needs no second pass Optic.over the names.
       -- `walkGo` already counts the `*.cs` files it declined to read (`skipped`), so
       -- adding `countCs` on top reported a one-file tree as "2 *.cs file(s)". Trust the
       -- walk: it is the same roots and the same skips by construction.

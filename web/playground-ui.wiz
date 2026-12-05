@@ -29,7 +29,7 @@ There are two runtime interfaces, not one per effect:
     the page's `onRequest`.
 
 The editor's rules are **reads**, not effects, and take no state: `wiz_loom_editor_*`
-are string-to-string queries (`mount`'s `ask`) over `lib/Web/EditorBridge.wiz`, so the
+are string-to-string queries (`mount`'s `ask`) Optic.over `lib/Web/EditorBridge.wiz`, so the
 page can ask "which spans does this diagnostic underline?" without a step.
 
 Everything else (the menu, the layout, the state, the patches, the fragment/draft

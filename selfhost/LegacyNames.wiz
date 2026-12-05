@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "5a897380a8e6b8df1a7ba9226490cec8c6cdc0900d80dee68182330618430e21"
+def legacySourceDigest : String := "d73887a584ef8a7b1ddf2c63acd67b10c9c38a84c6f9e41bf4296aa9d93cdade"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -1590,6 +1590,7 @@ def legacyNameKeys : List String := [
   "IntRing#IntPoly.keyProd_merge",
   "IntRing#IntPoly.mul",
   "IntRing#IntPoly.mulMono",
+  "Logic#Trans",
   "Nat#Ordering",
   "Nat#Ordering.andThen",
   "Nat#Ordering.andThen_eq",

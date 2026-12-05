@@ -6,7 +6,7 @@ import Scry.QuireCore
 import Scry.QuireStorage
 import Scry.Quire
 /-!
-# Page cursors: index scans over Quire's fact pages
+# Page cursors: index scans Optic.over Quire's fact pages
 
 The pure slice's `Cursor` walks `U64Map` entries; this is the page-backed one. It walks
 only the index-root page and the fact chains of the slots a `KeyRange` can reach, so an
@@ -100,7 +100,7 @@ inductive QStep (a : Type) where
 def QGlobalSlots (ord slots : Nat) (kr : KeyRange) : List Nat :=
   List.map (fun s => Nat.add (Nat.mul ord slots) s) (QSlotsFor slots kr)
 
-/-- An index scan over `kr`. `needNode` decides whether a candidate is followed to the
+/-- An index scan Optic.over `kr`. `needNode` decides whether a candidate is followed to the
 primary; `project` says what the plan yields. -/
 def QCursor.ofIndex {a : Type} (s : QSnapshot) (d : IndexDef) (kr : KeyRange)
     (project : U64 → U64 → Option Node → Option a) (needNode : Bool) : QCursor a :=

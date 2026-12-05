@@ -252,9 +252,9 @@ def Logic.funext.{u, v} {A : Type u} {B : Type v} {0 f g : A → B} (h : (x : A)
 /-- Equal functions agree at every argument: from `f = g`, `f x = g x`. -/
 def Logic.congrFun.{u, v} {A : Type u} {B : Type v} {0 f g : A → B} (e : f = g) (x : A) :
     f x = g x := e x
--- ## Composing relations: `Logic.Trans` and `calc`
+-- ## Composing relations: `Trans` and `calc`
 
-/-- `Logic.Trans p q r`: a proof of `p` and one of `q` give one of `r`. `calc` (stage 13s)
+/-- `Trans p q r`: a proof of `p` and one of `q` give one of `r`. `calc` (stage 13s)
 composes adjacent steps with an instance of it: the relations may differ (`a ≤ b` then
 `b < c` gives `a < c`), and the last step's relation is the chain's.
 
@@ -265,9 +265,9 @@ so can a program:
 ```
 def MyRel (a b : Nat) : Prop := a = b
 infix:50 " ~ " => MyRel
-instance {a b c : Nat} : Logic.Trans (a ~ b) (b ~ c) (a ~ c) := Logic.Trans.mk (fun h h' => Logic.Eq.trans h h')
+instance {a b c : Nat} : Trans (a ~ b) (b ~ c) (a ~ c) := Trans.mk (fun h h' => Logic.Eq.trans h h')
 ``` -/
-class Logic.Trans (p q : Prop) (r : outParam Prop) where
+class Trans (p q : Prop) (r : outParam Prop) where
   /-- Compose a proof of `p` and one of `q` into a proof of `r`. -/
   trans : p → q → r
 
@@ -275,8 +275,8 @@ class Logic.Trans (p q : Prop) (r : outParam Prop) where
 `{A : Type (u+1)}` — makes every `calc` fail with "could not infer a universe level":
 instance search does not solve a level that occurs only in an implicit argument's type.
 `Logic.Eq.trans` itself is level-polymorphic; at `Type u`, write it directly.) -/
-instance {A : Type} {0 a b c : A} : Logic.Trans (a = b) (b = c) (a = c) :=
-  Logic.Trans.mk (fun e₁ e₂ => Logic.Eq.trans e₁ e₂)
+instance {A : Type} {0 a b c : A} : Trans (a = b) (b = c) (a = c) :=
+  Trans.mk (fun e₁ e₂ => Logic.Eq.trans e₁ e₂)
 /-- `=` between propositions is transitive. (An equation of propositions computes to a
 pair of implications, so `Logic.Eq.trans`, which needs a syntactic equation, cannot take one;
 this goes through `Logic.Iff`.) -/
@@ -285,11 +285,11 @@ def Logic.Eq.transProp {P Q R : Prop} (e₁ : P = Q) (e₂ : Q = R) : P = R :=
 /-- `=` between propositions composes with itself. (The generic instance does not apply
 here: an equation of propositions computes to a Σ, not an equation the elaborator can
 see through.) -/
-instance {P Q R : Prop} : Logic.Trans (P = Q) (Q = R) (P = R) :=
-  Logic.Trans.mk (fun e₁ e₂ => Logic.Eq.transProp e₁ e₂)
+instance {P Q R : Prop} : Trans (P = Q) (Q = R) (P = R) :=
+  Trans.mk (fun e₁ e₂ => Logic.Eq.transProp e₁ e₂)
 /-- `↔` composes with itself. -/
-instance {P Q R : Prop} : Logic.Trans (P ↔ Q) (Q ↔ R) (P ↔ R) :=
-  Logic.Trans.mk (fun h₁ h₂ => Logic.Iff.trans h₁ h₂)
+instance {P Q R : Prop} : Trans (P ↔ Q) (Q ↔ R) (P ↔ R) :=
+  Trans.mk (fun h₁ h₂ => Logic.Iff.trans h₁ h₂)
 
 -- ## Booleans
 

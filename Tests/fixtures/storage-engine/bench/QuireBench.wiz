@@ -77,7 +77,7 @@ partial def txsOfGroup (s : QSnapshot) (last : Nat) (i : Nat) : List QSnapshot :
 
 /-- The append path: `n` independent one-record transactions, committed in groups with
 **one** durability point per group (`putMany`). Each record is still its own transaction
-(its own write-set, its own outcome); the group shares the `fdatasync` and the meta write.
+(its own write-Optic.set, its own outcome); the group shares the `fdatasync` and the meta write.
 This is the operation the old append row measured one commit at a time. -/
 partial def appendLoop (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
   match Nat.le i n with
@@ -90,13 +90,13 @@ partial def appendLoop (h : QHandle) (n : Nat) (i : Nat) : EIO Unit :=
     | .false => EIO.fail "append: rejected"
   | .false => EIO.pure ()
 
-/-- A chunk of at most 500 records into one write-set. -/
+/-- A chunk of at most 500 records into one write-Optic.set. -/
 partial def setChunk (s : QSnapshot) (n : Nat) (i : Nat) : QSnapshot :=
   match Nat.le i n with
   | .true => setChunk (setNode s i) n (Nat.succ i)
   | .false => s
 
-/-- `n` records in one write-set (the batched load), in chunks of 500 so the recursion
+/-- `n` records in one write-Optic.set (the batched load), in chunks of 500 so the recursion
 does not depend on N. -/
 partial def setMany (s : QSnapshot) (n : Nat) (i : Nat) : QSnapshot :=
   match Nat.le i n with

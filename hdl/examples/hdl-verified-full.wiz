@@ -1,5 +1,5 @@
 -- test: skip on demand: about ten minutes, and needs --trust-native
--- Verified circuit optimisation, the two largest checks (docs/libraries.md, H14 V1). Not
+-- Verified circuit optimisation, the two largest checks (docs/libraries.md, H14 V1). Logic.Not
 -- in the test suite (about ten minutes); run on demand:
 --     wiz check --trust-native examples/hdl-verified-full.wiz
 -- TRUST NOTE: as examples/hdl-verified-native.wiz: each `native_refl` is an axiom

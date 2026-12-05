@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "5a897380a8e6b8df1a7ba9226490cec8c6cdc0900d80dee68182330618430e21"
+def sourceDigest : String := "d73887a584ef8a7b1ddf2c63acd67b10c9c38a84c6f9e41bf4296aa9d93cdade"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -1589,6 +1589,7 @@ def keys : Array String :=
     "IntRing	IntPoly.keyProd_merge",
     "IntRing	IntPoly.mul",
     "IntRing	IntPoly.mulMono",
+    "Logic	Trans",
     "Nat	Ordering",
     "Nat	Ordering.andThen",
     "Nat	Ordering.andThen_eq",
@@ -1607,9 +1608,9 @@ def keys : Array String :=
     "Region	Mut.ofLens",
     "Region	Mut.ofLensP",
     "Region	Mut.ofPLens",
-    "Region	Mut.ofR",
-    "Region	Mut.ofUniq"] ++
-  #["Region	Mut.peek",
+    "Region	Mut.ofR"] ++
+  #["Region	Mut.ofUniq",
+    "Region	Mut.peek",
     "Region	Mut.release",
     "Region	Mut.set",
     "Region	Mut.store",
@@ -2007,9 +2008,9 @@ def keys : Array String :=
     "Scry.AnalysisFile	Scry.analysisTitle",
     "Scry.AnalysisFile	Scry.analysisWidgets",
     "Scry.AnalysisFile	Scry.boolEq",
-    "Scry.AnalysisFile	Scry.callSiteJson",
-    "Scry.AnalysisFile	Scry.callSiteOfJson"] ++
-  #["Scry.AnalysisFile	Scry.claimCalls",
+    "Scry.AnalysisFile	Scry.callSiteJson"] ++
+  #["Scry.AnalysisFile	Scry.callSiteOfJson",
+    "Scry.AnalysisFile	Scry.claimCalls",
     "Scry.AnalysisFile	Scry.claimJson",
     "Scry.AnalysisFile	Scry.claimNoErrors",
     "Scry.AnalysisFile	Scry.diagJson",
@@ -2407,9 +2408,9 @@ def keys : Array String :=
     "Scry.Certify	Scry.Certificate",
     "Scry.Certify	Scry.assumptionsOf",
     "Scry.Certify	Scry.certificateCount",
-    "Scry.Certify	Scry.certifyAll",
-    "Scry.Certify	Scry.certifyFinding"] ++
-  #["Scry.Certify	Scry.edbFactsOf",
+    "Scry.Certify	Scry.certifyAll"] ++
+  #["Scry.Certify	Scry.certifyFinding",
+    "Scry.Certify	Scry.edbFactsOf",
     "Scry.Certify	Scry.renderAxioms",
     "Scry.Cli	Scry.EgraphOpts",
     "Scry.Cli	Scry.EgraphOpts.empty",
@@ -2807,9 +2808,9 @@ def keys : Array String :=
     "Scry.CsLower	Scry.Cs.labelNamed",
     "Scry.CsLower	Scry.Cs.labelPairs",
     "Scry.CsLower	Scry.Cs.labelTest",
-    "Scry.CsLower	Scry.Cs.labelUncompared",
-    "Scry.CsLower	Scry.Cs.lambdaArg"] ++
-  #["Scry.CsLower	Scry.Cs.lambdaBody",
+    "Scry.CsLower	Scry.Cs.labelUncompared"] ++
+  #["Scry.CsLower	Scry.Cs.lambdaArg",
+    "Scry.CsLower	Scry.Cs.lambdaBody",
     "Scry.CsLower	Scry.Cs.lambdaEscape",
     "Scry.CsLower	Scry.Cs.lambdaParams",
     "Scry.CsLower	Scry.Cs.lambdaTarget",
@@ -3207,9 +3208,9 @@ def keys : Array String :=
     "Scry.CxMachine	CxState",
     "Scry.CxMachine	CxStatus",
     "Scry.CxMachine	cxAllPos",
-    "Scry.CxMachine	cxBad",
-    "Scry.CxMachine	cxCodeCheck"] ++
-  #["Scry.CxMachine	cxCodeModel",
+    "Scry.CxMachine	cxBad"] ++
+  #["Scry.CxMachine	cxCodeCheck",
+    "Scry.CxMachine	cxCodeModel",
     "Scry.CxMachine	cxInFlight",
     "Scry.CxMachine	cxInFlightCount",
     "Scry.CxMachine	cxInit",
@@ -3607,9 +3608,9 @@ def keys : Array String :=
     "Scry.EgraphExtract	Scry.wgeAllVarsOk",
     "Scry.EgraphExtract	Scry.wgeClassOfRhs",
     "Scry.EgraphExtract	Scry.wgeDefs",
-    "Scry.EgraphExtract	Scry.wgeDefsBefore",
-    "Scry.EgraphExtract	Scry.wgeDefsGo"] ++
-  #["Scry.EgraphExtract	Scry.wgeExtract",
+    "Scry.EgraphExtract	Scry.wgeDefsBefore"] ++
+  #["Scry.EgraphExtract	Scry.wgeDefsGo",
+    "Scry.EgraphExtract	Scry.wgeExtract",
     "Scry.EgraphExtract	Scry.wgeFindVar",
     "Scry.EgraphExtract	Scry.wgeForbidden",
     "Scry.EgraphExtract	Scry.wgeKind",
@@ -4007,9 +4008,9 @@ def keys : Array String :=
     "Scry.Interproc	Scry.memWarnKey",
     "Scry.Interproc	Scry.paramContribFrom",
     "Scry.Interproc	Scry.paramContribFromIn",
-    "Scry.Interproc	Scry.paramContribMap",
-    "Scry.Interproc	Scry.paramContributions"] ++
-  #["Scry.Interproc	Scry.paramPosOf",
+    "Scry.Interproc	Scry.paramContribMap"] ++
+  #["Scry.Interproc	Scry.paramContributions",
+    "Scry.Interproc	Scry.paramPosOf",
     "Scry.Interproc	Scry.prepareAll",
     "Scry.Interproc	Scry.prepareAllWithEntries",
     "Scry.Interproc	Scry.prepareAllWithEntriesModels",
@@ -4407,9 +4408,9 @@ def keys : Array String :=
     "Scry.Models	Scry.copyStpcpy",
     "Scry.Models	Scry.copyStrcat",
     "Scry.Models	Scry.copyStrcpy",
-    "Scry.Models	Scry.copyStrlcat",
-    "Scry.Models	Scry.copyStrlcpy"] ++
-  #["Scry.Models	Scry.copyStrncat",
+    "Scry.Models	Scry.copyStrlcat"] ++
+  #["Scry.Models	Scry.copyStrlcpy",
+    "Scry.Models	Scry.copyStrncat",
     "Scry.Models	Scry.copyStrncpy",
     "Scry.Models	Scry.coreModels",
     "Scry.Models	Scry.coreModelsByName",
@@ -4807,9 +4808,9 @@ def keys : Array String :=
     "Scry.Preproc	Scry.ByteMap.slice",
     "Scry.Preproc	Scry.FileIndex",
     "Scry.Preproc	Scry.Marker",
-    "Scry.Preproc	Scry.Pos",
-    "Scry.Preproc	Scry.Preprocessed"] ++
-  #["Scry.Preproc	Scry.Preprocessed.plain",
+    "Scry.Preproc	Scry.Pos"] ++
+  #["Scry.Preproc	Scry.Preprocessed",
+    "Scry.Preproc	Scry.Preprocessed.plain",
     "Scry.Preproc	Scry.ScanState",
     "Scry.Preproc	Scry.SpanIndex",
     "Scry.Preproc	Scry.SpanIndex.file",
@@ -5207,9 +5208,9 @@ def keys : Array String :=
     "Scry.ProverCmd	Scry.ProverOpts",
     "Scry.ProverCmd	Scry.ProverOpts.empty",
     "Scry.ProverCmd	Scry.claimOf",
-    "Scry.ProverCmd	Scry.coverageJson",
-    "Scry.ProverCmd	Scry.invariantJson"] ++
-  #["Scry.ProverCmd	Scry.parseNats",
+    "Scry.ProverCmd	Scry.coverageJson"] ++
+  #["Scry.ProverCmd	Scry.invariantJson",
+    "Scry.ProverCmd	Scry.parseNats",
     "Scry.ProverCmd	Scry.parseNatsGo",
     "Scry.ProverCmd	Scry.parseRows",
     "Scry.ProverCmd	Scry.parseRowsGo",
@@ -5607,9 +5608,9 @@ def keys : Array String :=
     "Scry.QuireRegistry	Registry.minGen",
     "Scry.QuireRegistry	Registry.release",
     "Scry.QuireRegistry	Registry.remap",
-    "Scry.QuireRegistry	Registry.remapFrom",
-    "Scry.QuireRegistry	Registry.retained"] ++
-  #["Scry.QuireRegistry	Registry.roots",
+    "Scry.QuireRegistry	Registry.remapFrom"] ++
+  #["Scry.QuireRegistry	Registry.retained",
+    "Scry.QuireRegistry	Registry.roots",
     "Scry.QuireRegistry	Registry.trim",
     "Scry.QuireRegistry	RootRef",
     "Scry.QuireStorage	Bytes.zeros",
@@ -6007,9 +6008,9 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.planInput",
     "Scry.RuleTaint	Scry.prepareFunc",
     "Scry.RuleTaint	Scry.prepareFuncWith",
-    "Scry.RuleTaint	Scry.prepareFuncWithModels",
-    "Scry.RuleTaint	Scry.ptrAccess"] ++
-  #["Scry.RuleTaint	Scry.resultAlerts",
+    "Scry.RuleTaint	Scry.prepareFuncWithModels"] ++
+  #["Scry.RuleTaint	Scry.ptrAccess",
+    "Scry.RuleTaint	Scry.resultAlerts",
     "Scry.RuleTaint	Scry.resultBadAlerts",
     "Scry.RuleTaint	Scry.resultFindings",
     "Scry.RuleTaint	Scry.resultForbiddenFindings",
@@ -6407,9 +6408,9 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.boundaryFindings",
     "Scry.TaintCmd	Scry.boundaryJson",
     "Scry.TaintCmd	Scry.boundaryJsonHit",
-    "Scry.TaintCmd	Scry.boundaryOfWarning",
-    "Scry.TaintCmd	Scry.certVerified"] ++
-  #["Scry.TaintCmd	Scry.checkDeadline",
+    "Scry.TaintCmd	Scry.boundaryOfWarning"] ++
+  #["Scry.TaintCmd	Scry.certVerified",
+    "Scry.TaintCmd	Scry.checkDeadline",
     "Scry.TaintCmd	Scry.checkDiffBase",
     "Scry.TaintCmd	Scry.checkedCount",
     "Scry.TaintCmd	Scry.defaultPackCandidates",
@@ -6807,9 +6808,9 @@ def keys : Array String :=
     "Scry.Workflow	Scry.wfNormalizePath",
     "Scry.Workflow	Scry.wfOptStrJson",
     "Scry.Workflow	Scry.wfPathShape",
-    "Scry.Workflow	Scry.wfPlanFor",
-    "Scry.Workflow	Scry.wfPlanJson"] ++
-  #["Scry.Workflow	Scry.wfPlanOfJson",
+    "Scry.Workflow	Scry.wfPlanFor"] ++
+  #["Scry.Workflow	Scry.wfPlanJson",
+    "Scry.Workflow	Scry.wfPlanOfJson",
     "Scry.Workflow	Scry.wfRank",
     "Scry.Workflow	Scry.wfRankInputOf",
     "Scry.Workflow	Scry.wfRecordJson",
@@ -7207,9 +7208,9 @@ def keys : Array String :=
     "Sys	OpenFlags.device",
     "Sys	OpenFlags.none",
     "Sys	OpenFlags.toNat",
-    "Sys	Output",
-    "Sys	Path.join"] ++
-  #["Sys	Process.exec",
+    "Sys	Output"] ++
+  #["Sys	Path.join",
+    "Sys	Process.exec",
     "Sys	Process.execRaw",
     "Sys	Process.exit",
     "Sys	Process.id",
@@ -7607,9 +7608,9 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.segmentsJson",
     "Web.EditorModel	EditorModel.segmentsJsonText",
     "Web.EditorModel	EditorModel.severityName",
-    "Web.EditorModel	EditorModel.severityOf",
-    "Web.EditorModel	EditorModel.slice"] ++
-  #["Web.EditorModel	EditorModel.snippetAt",
+    "Web.EditorModel	EditorModel.severityOf"] ++
+  #["Web.EditorModel	EditorModel.slice",
+    "Web.EditorModel	EditorModel.snippetAt",
     "Web.EditorModel	EditorModel.snippetBody",
     "Web.EditorModel	EditorModel.snippetBrace",
     "Web.EditorModel	EditorModel.snippetBraceDigits",
@@ -8007,9 +8008,9 @@ def keys : Array String :=
     "Web.Playground	Page.setEditor",
     "Web.Playground	Page.setEngine",
     "Web.Playground	Page.setOutput",
-    "Web.Playground	Page.setPanel",
-    "Web.Playground	Page.setText"] ++
-  #["Web.Playground	Page.splitKey",
+    "Web.Playground	Page.setPanel"] ++
+  #["Web.Playground	Page.setText",
+    "Web.Playground	Page.splitKey",
     "Web.Playground	Page.stateOf",
     "Web.Playground	Page.status",
     "Web.Playground	Page.toolbar",
@@ -8407,9 +8408,9 @@ def keys : Array String :=
     "Word	UIntN.div",
     "Word	UIntN.divNative",
     "Word	UIntN.ext",
-    "Word	UIntN.land",
-    "Word	UIntN.landNative"] ++
-  #["Word	UIntN.le",
+    "Word	UIntN.land"] ++
+  #["Word	UIntN.landNative",
+    "Word	UIntN.le",
     "Word	UIntN.leNative",
     "Word	UIntN.lor",
     "Word	UIntN.lorNative",

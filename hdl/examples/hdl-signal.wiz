@@ -25,7 +25,7 @@ def counter8 {d : Hdl.Core.ClockDomain} : Signal d (BitVec 8) :=
 def natCounter_from {d : Hdl.Core.ClockDomain} : (t : Nat) → (s : Nat) →
     Hdl.Signal.at (Hdl.Signal.mealy (fun (s : Nat) (u : Unit) => (Nat.succ s, s)) s (Hdl.Signal.pure () : Signal d Unit)) t = Nat.add t s
   | .zero, s => rfl
-  | .succ t, s => Eq.trans (natCounter_from t (Nat.succ s)) (Nat.add_succ t s)
+  | .succ t, s => Logic.Eq.trans (natCounter_from t (Nat.succ s)) (Nat.add_succ t s)
 
 -- the counter is `t` at every cycle `t`
 def natCounter_at {d : Hdl.Core.ClockDomain} (t : Nat) : Hdl.Signal.at (natCounter : Signal d Nat) t = Nat.add t Nat.zero :=
@@ -35,7 +35,7 @@ def natCounter_at {d : Hdl.Core.ClockDomain} (t : Nat) : Hdl.Signal.at (natCount
 def natCounter_steps {d : Hdl.Core.ClockDomain} :
     Hdl.Signal.sat (natCounter : Signal d Nat) (TL.always (TL.act (fun (a b : Nat) => b = Nat.succ a))) :=
   fun (k : Nat) =>
-    Eq.trans (natCounter_at (Nat.succ (Nat.add k 0))) (Eq.congrArg Nat.succ (Eq.symm (natCounter_at (Nat.add k 0))))
+    Logic.Eq.trans (natCounter_at (Nat.succ (Nat.add k 0))) (Logic.Eq.congrArg Nat.succ (Logic.Eq.symm (natCounter_at (Nat.add k 0))))
 
 -- every observation is defined
 def sample_counter8 : List.length (Hdl.Signal.sample 12 (counter8 : Signal Sys (BitVec 8))) = 12 :=

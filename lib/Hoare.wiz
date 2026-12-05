@@ -226,7 +226,7 @@ def wp.bind_r {V A B : Type} : (c : Prog V A) → (f : A → Prog V B) → (0 Q 
 /-- `wp` preserves `bind`, as an equation of predicate transformers. -/
 def wp.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) :
     wp (Prog.bind c f) = W.bind (wp c) (fun a => wp (f a)) :=
-  funext.{0, 0} (A := B → HProp V) (B := HProp V)
+  Logic.funext.{0, 0} (A := B → HProp V) (B := HProp V)
     (f := wp (Prog.bind c f)) (g := W.bind (wp c) (fun a => wp (f a)))
     (fun Q => HProp.Entails.antisym (wp.bind_l c f Q) (wp.bind_r c f Q))
 
@@ -377,12 +377,12 @@ def Prog.PostCase {V A B : Type} (Q : A → HProp V) (r : B → Option (A × HPr
 
 
 /-- Transport at `Nat` (so that the motive's type is known when it is elaborated). -/
-def Nat.substP (0 P : Nat → Prop) {0 a b : Nat} (e : a = b) (p : P a) : P b := @Eq.substProp Nat P a b e p
+def Nat.substP (0 P : Nat → Prop) {0 a b : Nat} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Nat P a b e p
 /-- Transport at `Bool`. -/
-def Bool.substP (0 P : Bool → Prop) {0 a b : Bool} (e : a = b) (p : P a) : P b := @Eq.substProp Bool P a b e p
+def Bool.substP (0 P : Bool → Prop) {0 a b : Bool} (e : a = b) (p : P a) : P b := @Logic.Eq.substProp Bool P a b e p
 /-- Transport at `Option V`. -/
 def Option.substP {V : Type} (0 P : Option V → Prop) {0 a b : Option V} (e : a = b) (p : P a) : P b :=
-  @Eq.substProp (Option V) P a b e p
+  @Logic.Eq.substProp (Option V) P a b e p
 
 
 -- (`Nat.beq_eq` is in lib/Nat.wiz)
@@ -392,7 +392,7 @@ def Nat.add_succ_r (m n : Nat) : m + Nat.succ n = Nat.succ (m + n) := Nat.add_su
 /-- A location above `n` is not `n`. -/
 def Nat.beq_succ_add : (n m : Nat) → Nat.beq n (Nat.succ (m + n)) = .false
   | .zero, m => rfl
-  | .succ n, m => Nat.substP (Nat.BeqFalse n) (Eq.symm (Nat.add_succ_r m n)) (Nat.beq_succ_add n m)
+  | .succ n, m => Nat.substP (Nat.BeqFalse n) (Logic.Eq.symm (Nat.add_succ_r m n)) (Nat.beq_succ_add n m)
 
 /-- A free option is `none`. -/
 def Option.free_none_eq {A : Type} : (o : Option A) → HProp.Option.Free o → @Option.none A = o
@@ -409,7 +409,7 @@ def Option.shadow {A : Type} : (b : Bool) → (v w : A) → (o : Option A) →
   | .false, v, w, o => rfl
 /-- Writing to a free location under a false test leaves it free. -/
 def Option.free_orElse_when {A : Type} : (b : Bool) → (v : A) → (o : Option A) → HProp.Option.Free o →
-    Not (b = .true) → HProp.Option.Free (HProp.Option.orElse (HProp.Option.when b v) o)
+    Logic.Not (b = .true) → HProp.Option.Free (HProp.Option.orElse (HProp.Option.when b v) o)
   | .true, v, o, f, nb => absurd (nb rfl)
   | .false, v, o, f, nb => f
 /-- Removing keeps a free location free. -/
@@ -420,18 +420,18 @@ def Option.unless_free {A : Type} : (b : Bool) → (o : Option A) → HProp.Opti
 contents. -/
 def Option.unless_when {A : Type} : (b : Bool) → (w : A) → (o : Option A) →
     HProp.Option.Free (HProp.Option.when b w) ∨ HProp.Option.Free o → Option.unless b (HProp.Option.orElse (HProp.Option.when b w) o) = o
-  | .true, w, o, d => Option.free_none_eq o (Or.resolveLeft d (fun f => absurd f.1))
+  | .true, w, o, d => Option.free_none_eq o (Logic.Or.resolveLeft d (fun f => absurd f.1))
   | .false, w, o, d => rfl
 /-- The cell `l` of `single l v ⊎ h₂` holds `v`. -/
 def HProp.Heap.union_single_at {V : Type} (h h₁ h₂ : HProp.Heap V) (l : Nat) (v : V)
     (e : h = HProp.Heap.union h₁ h₂) (e₁ : h₁ = HProp.Heap.single l v) : h l = .some v :=
-  Eq.trans (e l) (@Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l))
-    (h₁ l) (.some v) (Eq.trans (e₁ l) (HProp.Heap.single_at l v)))
+  Logic.Eq.trans (e l) (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l))
+    (h₁ l) (.some v) (Logic.Eq.trans (e₁ l) (HProp.Heap.single_at l v)))
 /-- An allocated cell is below the bound. -/
 def HProp.Heap.bounded_ne {V : Type} (h : HProp.Heap V) (n l : Nat) (v : V) (b : HProp.Heap.Bounded h n) (hl : h l = .some v)
-    (k : Nat) : Not (Nat.beq l (k + n) = .true) := fun eb =>
+    (k : Nat) : Logic.Not (Nat.beq l (k + n) = .true) := fun eb =>
   absurd (@Option.substP V (@HProp.Option.Free V) (h l) (.some v) hl
-    (@Nat.substP (HProp.Heap.FreeAt h) (k + n) l (Eq.symm (Nat.beq_eq l (k + n) eb)) (b k))).1
+    (@Nat.substP (HProp.Heap.FreeAt h) (k + n) l (Logic.Eq.symm (Nat.beq_eq l (k + n) eb)) (b k))).1
 
 -- ### The cases
 
@@ -443,7 +443,7 @@ def adequacy.get {V A : Type} (l : Nat) (k : V → Prog V A) (0 Q : A → HProp 
   w (Prog.Post Q (Prog.run (Prog.get l k) h n)) (fun v s => HProp.star.elim s (Prog.Post Q (Prog.run (Prog.get l k) h n))
     (fun h₁ h₂ a =>
       Option.substP (Prog.PostCase Q (fun v' => Prog.run (k v') h n))
-        (Eq.symm (HProp.Heap.union_single_at h h₁ h₂ l v a.2.1 a.2.2.1))
+        (Logic.Eq.symm (HProp.Heap.union_single_at h h₁ h₂ l v a.2.1 a.2.2.1))
         (ih v (HProp.Heap.subst (wp (k v) Q)
           (HProp.Heap.trans (HProp.Heap.union_comm h₂ h₁ (HProp.Heap.disj_symm a.1)) (HProp.Heap.symm a.2.1))
           (a.2.2.2 h₁ (HProp.Heap.disj_symm a.1) a.2.2.1)))))
@@ -457,22 +457,22 @@ def adequacy.set {V A : Type} (l : Nat) (v : V) (k : Prog V A) (0 Q : A → HPro
     (fun h₁ h₂ a =>
       let hl := HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
       -- the new cell is disjoint from the rest, as the old one was
-      let d : HProp.Heap.Disj (HProp.Heap.single l v) h₂ := fun l' => Or.imp
+      let d : HProp.Heap.Disj (HProp.Heap.single l v) h₂ := fun l' => Logic.Or.imp
         (fun f => Option.free_when (Nat.beq l l') v u (Option.substP HProp.Option.Free (a.2.2.1 l') f))
         (fun f => f) (a.1 l');
       -- `update h l v` is `h₂ ⊎ single l v`
       let eu : HProp.Heap.update h l v = HProp.Heap.union h₂ (HProp.Heap.single l v) :=
-        HProp.Heap.trans (HProp.Heap.ext (fun l' => Eq.trans
-          (@Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse (HProp.Heap.single l v l') o)
+        HProp.Heap.trans (HProp.Heap.ext (fun l' => Logic.Eq.trans
+          (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse (HProp.Heap.single l v l') o)
             (h l') (HProp.Option.orElse (HProp.Heap.single l u l') (h₂ l'))
-            (Eq.trans (a.2.1 l') (@Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
+            (Logic.Eq.trans (a.2.1 l') (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
               (h₁ l') (HProp.Heap.single l u l') (a.2.2.1 l'))))
           (Option.shadow (Nat.beq l l') v u (h₂ l'))))
           (HProp.Heap.union_comm (HProp.Heap.single l v) h₂ d);
       let bu : HProp.Heap.Bounded (HProp.Heap.update h l v) n := fun j =>
         Option.free_orElse_when (Nat.beq l (j + n)) v (h (j + n)) (b j) (HProp.Heap.bounded_ne h n l u b hl j);
       Option.substP (Prog.PostCase Q (fun _ => Prog.run k (HProp.Heap.update h l v) n))
-        (Eq.symm hl)
+        (Logic.Eq.symm hl)
         (ih (HProp.Heap.update h l v) bu (HProp.Heap.subst (wp k Q) (HProp.Heap.symm eu)
           (a.2.2.2 (HProp.Heap.single l v) (HProp.Heap.disj_symm d) rfl)))))
 
@@ -484,14 +484,14 @@ def adequacy.alloc {V A : Type} (v : V) (k : Nat → Prog V A) (0 Q : A → HPro
           wp (k n) Q (HProp.Heap.union h (HProp.Heap.single n v)) →
           Prog.Post Q (Prog.run (k n) (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n))) :
     Prog.Post Q (Prog.run (Prog.alloc v k) h n) :=
-  let d : HProp.Heap.Disj h (HProp.Heap.single n v) := fun l' => Or.elim (Bool.cases (Nat.beq n l'))
-    (fun eb => Or.inl (@Nat.substP (HProp.Heap.FreeAt h) n l' (Nat.beq_eq n l' eb) (b 0)))
-    (fun eb => Or.inr (@Bool.substP (Option.FreeWhen v) .false (Nat.beq n l') (Eq.symm eb) rfl));
+  let d : HProp.Heap.Disj h (HProp.Heap.single n v) := fun l' => Logic.Or.elim (Logic.Bool.cases (Nat.beq n l'))
+    (fun eb => Logic.Or.inl (@Nat.substP (HProp.Heap.FreeAt h) n l' (Nat.beq_eq n l' eb) (b 0)))
+    (fun eb => Logic.Or.inr (@Bool.substP (Option.FreeWhen v) .false (Nat.beq n l') (Logic.Eq.symm eb) rfl));
   let bu : HProp.Heap.Bounded (HProp.Heap.union h (HProp.Heap.single n v)) (Nat.succ n) := fun j =>
     (HProp.Option.free_orElse (h (j + Nat.succ n)) (HProp.Heap.single n v (j + Nat.succ n))).2
-      (@Nat.substP (HProp.Heap.FreeAt h) (Nat.succ (j + n)) (j + Nat.succ n) (Eq.symm (Nat.add_succ_r j n)) (b (Nat.succ j)),
+      (@Nat.substP (HProp.Heap.FreeAt h) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Nat.add_succ_r j n)) (b (Nat.succ j)),
        @Bool.substP (Option.FreeWhen v) .false (Nat.beq n (j + Nat.succ n))
-         (Eq.symm (@Nat.substP (Nat.BeqFalse n) (Nat.succ (j + n)) (j + Nat.succ n) (Eq.symm (Nat.add_succ_r j n)) (Nat.beq_succ_add n j)))
+         (Logic.Eq.symm (@Nat.substP (Nat.BeqFalse n) (Nat.succ (j + n)) (j + Nat.succ n) (Logic.Eq.symm (Nat.add_succ_r j n)) (Nat.beq_succ_add n j)))
          rfl);
   ih bu (w n (HProp.Heap.single n v) d rfl)
 
@@ -504,16 +504,16 @@ def adequacy.free {V A : Type} (l : Nat) (k : Prog V A) (0 Q : A → HProp V) (h
     (fun h₁ h₂ a =>
       let hl := HProp.Heap.union_single_at h h₁ h₂ l u a.2.1 a.2.2.1;
       -- removing `l` leaves `h₂`
-      let er : HProp.Heap.remove h l = h₂ := HProp.Heap.ext (fun l' => Eq.trans
-        (@Eq.congrArg (Option V) (Option V) (fun (o : Option V) => Option.unless (Nat.beq l l') o)
+      let er : HProp.Heap.remove h l = h₂ := HProp.Heap.ext (fun l' => Logic.Eq.trans
+        (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => Option.unless (Nat.beq l l') o)
           (h l') (HProp.Option.orElse (HProp.Heap.single l u l') (h₂ l'))
-          (Eq.trans (a.2.1 l') (@Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
+          (Logic.Eq.trans (a.2.1 l') (@Logic.Eq.congrArg (Option V) (Option V) (fun (o : Option V) => HProp.Option.orElse o (h₂ l'))
             (h₁ l') (HProp.Heap.single l u l') (a.2.2.1 l'))))
         (Option.unless_when (Nat.beq l l') u (h₂ l')
-          (Or.imp (fun f => Option.substP HProp.Option.Free (a.2.2.1 l') f) (fun f => f) (a.1 l'))));
+          (Logic.Or.imp (fun f => Option.substP HProp.Option.Free (a.2.2.1 l') f) (fun f => f) (a.1 l'))));
       let br : HProp.Heap.Bounded (HProp.Heap.remove h l) n := fun j => Option.unless_free (Nat.beq l (j + n)) (h (j + n)) (b j);
       Option.substP (Prog.PostCase Q (fun _ => Prog.run k (HProp.Heap.remove h l) n))
-        (Eq.symm hl)
+        (Logic.Eq.symm hl)
         (ih (HProp.Heap.remove h l) br (HProp.Heap.subst (wp k Q) (HProp.Heap.symm er) a.2.2.2))))
 
 /-- Adequacy: if `wp c Q` holds of a bounded heap, `c` runs without a fault to a heap

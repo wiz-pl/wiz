@@ -59,8 +59,8 @@ def Hdl.Temporal.Mealy.findFrom {S I O : Type} (m : Mealy S I O) (p : S → I �
   | .succ n, s, xs => Bool.or (p s (xs 0)) (Hdl.Temporal.Mealy.findFrom m p n (m s (xs 0)).1 (Trace.tail xs))
 
 def Hdl.Temporal.Bool.or_true : (a b : Bool) → Bool.or a b = .true → a = .true ∨ b = .true
-  | .true, b, h => Or.inl rfl
-  | .false, b, h => Or.inr h
+  | .true, b, h => Logic.Or.inl rfl
+  | .false, b, h => Logic.Or.inr h
 
 /-- A `checkFrom` that returned `true` says `p` of every cycle below `n`. -/
 def Hdl.Temporal.Mealy.checkFrom_spec {S I O : Type} (m : Mealy S I O) (p : S → I → Bool) :
@@ -69,7 +69,7 @@ def Hdl.Temporal.Mealy.checkFrom_spec {S I O : Type} (m : Mealy S I O) (p : S �
   | .zero, s, xs, h, k, hk => absurd (Nat.lt_zero_absurd k hk)
   | .succ n, s, xs, h, .zero, hk => Bool.and_true_left (p s (xs 0)) (Hdl.Temporal.Mealy.checkFrom m p n (m s (xs 0)).1 (Trace.tail xs)) h
   | .succ n, s, xs, h, .succ k, hk =>
-    Eq.substProp (fun (u : S) => p u (xs (Nat.succ k)) = .true) (Eq.symm (Mealy.stateAt_succ m s xs k))
+    Logic.Eq.substProp (fun (u : S) => p u (xs (Nat.succ k)) = .true) (Logic.Eq.symm (Mealy.stateAt_succ m s xs k))
       (Hdl.Temporal.Mealy.checkFrom_spec m p n (m s (xs 0)).1 (Trace.tail xs)
         (Bool.and_true_right (p s (xs 0)) (Hdl.Temporal.Mealy.checkFrom m p n (m s (xs 0)).1 (Trace.tail xs)) h) k hk)
 
@@ -78,14 +78,14 @@ def Hdl.Temporal.Mealy.findFrom_spec {S I O : Type} (m : Mealy S I O) (p : S →
     (n : Nat) → (s : S) → (xs : Trace I) → Hdl.Temporal.Mealy.findFrom m p n s xs = .true →
     ∃ k, Nat.lt k n = .true ∧ p (Mealy.stateAt m s xs k) (xs k) = .true
   | .zero, s, xs, h => absurd h.1
-  | .succ n, s, xs, h => Or.elim (Hdl.Temporal.Bool.or_true (p s (xs 0)) (Hdl.Temporal.Mealy.findFrom m p n (m s (xs 0)).1 (Trace.tail xs)) h)
+  | .succ n, s, xs, h => Logic.Or.elim (Hdl.Temporal.Bool.or_true (p s (xs 0)) (Hdl.Temporal.Mealy.findFrom m p n (m s (xs 0)).1 (Trace.tail xs)) h)
       (fun (e : p s (xs 0) = .true) =>
-        Ex.intro (fun (k : Nat) => Nat.lt k (Nat.succ n) = .true ∧ p (Mealy.stateAt m s xs k) (xs k) = .true) 0 (And.intro rfl e))
+        Logic.Ex.intro (fun (k : Nat) => Nat.lt k (Nat.succ n) = .true ∧ p (Mealy.stateAt m s xs k) (xs k) = .true) 0 (Logic.And.intro rfl e))
       (fun (e : Hdl.Temporal.Mealy.findFrom m p n (m s (xs 0)).1 (Trace.tail xs) = .true) =>
-        Ex.elim (Hdl.Temporal.Mealy.findFrom_spec m p n (m s (xs 0)).1 (Trace.tail xs) e)
+        Logic.Ex.elim (Hdl.Temporal.Mealy.findFrom_spec m p n (m s (xs 0)).1 (Trace.tail xs) e)
           (fun (k : Nat) (w : Nat.lt k n = .true ∧ p (Mealy.stateAt m (m s (xs 0)).1 (Trace.tail xs) k) (xs (Nat.succ k)) = .true) =>
-            Ex.intro (fun (j : Nat) => Nat.lt j (Nat.succ n) = .true ∧ p (Mealy.stateAt m s xs j) (xs j) = .true) (Nat.succ k)
-              (And.intro w.1 (Eq.substProp (fun (u : S) => p u (xs (Nat.succ k)) = .true) (Eq.symm (Mealy.stateAt_succ m s xs k)) w.2))))
+            Logic.Ex.intro (fun (j : Nat) => Nat.lt j (Nat.succ n) = .true ∧ p (Mealy.stateAt m s xs j) (xs j) = .true) (Nat.succ k)
+              (Logic.And.intro w.1 (Logic.Eq.substProp (fun (u : S) => p u (xs (Nat.succ k)) = .true) (Logic.Eq.symm (Mealy.stateAt_succ m s xs k)) w.2))))
 
 /-- A bounded check on the observations gives `φ` throughout the next `n` cycles. -/
 def Hdl.Temporal.Mealy.checkFrom_during {S I O : Type} (m : Mealy S I O) (p : S × I → Bool) (n : Nat) (s : S) (xs : Trace I)
@@ -96,8 +96,8 @@ def Hdl.Temporal.Mealy.checkFrom_during {S I O : Type} (m : Mealy S I O) (p : S 
 def Hdl.Temporal.Mealy.findFrom_within {S I O : Type} (m : Mealy S I O) (p : S × I → Bool) (n : Nat) (s : S) (xs : Trace I)
     (h : Hdl.Temporal.Mealy.findFrom m (fun (a : S) (x : I) => p (a, x)) n s xs = .true) :
     TL.within n (TL.nowB p) (Mealy.obs m s xs) 0 :=
-  Ex.imp (fun (k : Nat) (w : Nat.lt k n = .true ∧ p (Mealy.stateAt m s xs k, xs k) = .true) =>
-      And.intro w.1 (Eq.substProp (fun (u : Nat) => p (Mealy.stateAt m s xs u, xs u) = .true) (Eq.symm (Nat.add_zero k)) w.2))
+  Logic.Ex.imp (fun (k : Nat) (w : Nat.lt k n = .true ∧ p (Mealy.stateAt m s xs k, xs k) = .true) =>
+      Logic.And.intro w.1 (Logic.Eq.substProp (fun (u : Nat) => p (Mealy.stateAt m s xs u, xs u) = .true) (Logic.Eq.symm (Nat.add_zero k)) w.2))
     (Hdl.Temporal.Mealy.findFrom_spec m (fun (a : S) (x : I) => p (a, x)) n s xs h)
 
 /-- A transient phase, then rest: if the run is in state `c` at cycle `F` and `c` is fixed
@@ -107,7 +107,7 @@ def Hdl.Temporal.Mealy.settles {S I O : Type} (m : Mealy S I O) (s0 : S) (xs : T
     (hF : Mealy.stateAt m s0 xs F = c) (fixed : (j : Nat) → (m c (xs (Nat.add j F))).1 = c) :
     (j : Nat) → Mealy.stateAt m s0 xs (Nat.add j F) = c
   | .zero => hF
-  | .succ j => Eq.trans (Eq.congrArg (fun (s : S) => (m s (xs (Nat.add j F))).1) (Hdl.Temporal.Mealy.settles m s0 xs F c hF fixed j)) (fixed j)
+  | .succ j => Logic.Eq.trans (Logic.Eq.congrArg (fun (s : S) => (m s (xs (Nat.add j F))).1) (Hdl.Temporal.Mealy.settles m s0 xs F c hF fixed j)) (fixed j)
 /-- A transient phase, then rest: a property checked for the first `F` cycles and true of
 the settled state holds at every cycle. -/
 def Hdl.Temporal.Mealy.always_settled {S I O : Type} (m : Mealy S I O) (p : S → I → Bool) (s0 : S) (xs : Trace I) (F : Nat) (c : S)
@@ -118,12 +118,12 @@ def Hdl.Temporal.Mealy.always_settled {S I O : Type} (m : Mealy S I O) (p : S �
   TL.always_of (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Mealy.obs m s0 xs)
     (TL.splitAt (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Mealy.obs m s0 xs) F
       (Hdl.Temporal.Mealy.checkFrom_spec m p F s0 xs early)
-      (fun (j : Nat) => Eq.substProp (fun (u : S) => p u (xs (Nat.add j F)) = .true)
-        (Eq.symm (Hdl.Temporal.Mealy.settles m s0 xs F c hF fixed j)) (late j))) 0
+      (fun (j : Nat) => Logic.Eq.substProp (fun (u : S) => p u (xs (Nat.add j F)) = .true)
+        (Logic.Eq.symm (Hdl.Temporal.Mealy.settles m s0 xs F c hF fixed j)) (late j))) 0
 
 /-- inputs after a single event -/
 def Hdl.Temporal.Trace.once_late {A : Type} (x y : A) (j F : Nat) : Trace.once x y (Nat.add j (Nat.succ F)) = y :=
-  Eq.congrArg (Trace.once x y) (Nat.add_succ j F)
+  Logic.Eq.congrArg (Trace.once x y) (Nat.add_succ j F)
 /-- The same when the inputs from cycle `F` on are all `y` (e.g. after a single event,
 `Hdl.Temporal.Trace.once_from`): the settled state is fixed under `y`, and `p` holds there with `y`.
 The facts are wrapped in definitions (`Hdl.Temporal.Mealy.Reaches`, `Hdl.Temporal.Mealy.Fixed`, `Hdl.Temporal.Trace.From`) so
@@ -145,8 +145,8 @@ def Hdl.Temporal.Mealy.always_settled_const {S I O : Type} (m : Mealy S I O) (p 
     (hF : Hdl.Temporal.Mealy.Reaches m s0 xs F c) (fixed : Hdl.Temporal.Mealy.Fixed m c y) (late : p c y = .true) :
     TL.always (TL.nowB (fun (o : S × I) => p o.1 o.2)) (Mealy.obs m s0 xs) 0 :=
   Hdl.Temporal.Mealy.always_settled m p s0 xs F c early hF
-    (fun (j : Nat) => Eq.substProp (fun (z : I) => (m c z).1 = c) (Eq.symm (rest j)) fixed)
-    (fun (j : Nat) => Eq.substProp (fun (z : I) => p c z = .true) (Eq.symm (rest j)) late)
+    (fun (j : Nat) => Logic.Eq.substProp (fun (z : I) => (m c z).1 = c) (Logic.Eq.symm (rest j)) fixed)
+    (fun (j : Nat) => Logic.Eq.substProp (fun (z : I) => p c z = .true) (Logic.Eq.symm (rest j)) late)
 
 --------------------------------------------------------------------------------
 -- The netlist simulation theorem as a temporal law (Hdl.Netlist)
@@ -157,6 +157,6 @@ def Hdl.Temporal.Circuit.Simulates.trace_take {ω i o : Hdl.Core.HwTy} {0 c : Hd
     (h : Hdl.Netlist.Core.Circuit.Simulates c n) (xs : Trace (Hdl.Core.HwTy.El i)) (k : Nat) :
     Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) (Trace.take k xs)) =
       Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Trace.take k (Hdl.Core.Circuit.trace c xs)) :=
-  Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run h (Trace.take k xs))
-    (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) => Hdl.Core.map (Hdl.Core.HwTy.leaves o) ys)
+  Logic.Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run h (Trace.take k xs))
+    (Logic.Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) => Hdl.Core.map (Hdl.Core.HwTy.leaves o) ys)
       (Hdl.Core.Circuit.run_take c k xs))

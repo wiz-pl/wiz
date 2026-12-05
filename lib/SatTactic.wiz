@@ -405,10 +405,10 @@ def SatT.gnodesE : List Sat.GNode → Expr
   | .cons (.mk v g) ns => Expr.mkApp (.const "List.cons") (.cons (.const "Sat.GNode")
       (.cons (Expr.mkApp (.const "Sat.GNode.mk") (.cons (.lit v) (.cons (SatT.gateE g) .nil)))
       (.cons (SatT.gnodesE ns) .nil)))
-/-- The proof that a gate holds of the node's subterm: `True.intro` for an input,
+/-- The proof that a gate holds of the node's subterm: `Logic.True.intro` for an input,
 `Sat.eqRefl` otherwise. -/
 def SatT.gateProofE : Sat.Gate → Expr → Expr
-  | .inp, _ => .const "True.intro"
+  | .inp, _ => .const "Logic.True.intro"
   | _, e => .app (.const "Sat.eqRefl") e
 -- the proof that every gate holds under `σ` (each by `refl` at the node's own subterm);
 -- `nodesC` is the node list (a constant), and the tail after node `i` is `List.dropN i nodesC`

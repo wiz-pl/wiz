@@ -118,8 +118,8 @@ def Scry.Plan.pairsFor {L : Type} (p : Scry.Plan L) (rel : Nat) : List Scry.EqPa
 /-- The rows an equality relation contributes to sort `s`: for every fact in a relation
 with two `eqsort` columns of sort `s`, the two column values. -/
 def Scry.eqPairRow (args : List U64) (pr : Scry.EqPair) : List U64 :=
-  List.cons (List.getD args pr.a (U64.ofNat 0))
-    (List.cons (List.getD args pr.b (U64.ofNat 0)) .nil)
+  List.cons (WordArray.List.getD args pr.a (U64.ofNat 0))
+    (List.cons (WordArray.List.getD args pr.b (U64.ofNat 0)) .nil)
 
 def Scry.Plan.rowsForSort {L : Type} (p : Scry.Plan L) (s : Nat)
     (facts : List (Scry.PFact L)) : List (List U64) :=

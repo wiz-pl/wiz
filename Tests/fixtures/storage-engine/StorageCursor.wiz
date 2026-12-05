@@ -10,7 +10,7 @@ cursor is linear, so a query does not make the transaction linear.
 Three shapes, one type:
 
 * a table scan is `Cursor Node` and fetches every primary node;
-* an index scan is `Cursor U64` over the index entries (keys and primary ids, no node
+* an index scan is `Cursor U64` Optic.over the index entries (keys and primary ids, no node
   fetch), and `Cursor.follow` is the composite optic that follows each key to its node;
 * an index-only scan is the same `Cursor U64` with the projection in the plan and no
   `follow`: the plan records `indexOnly = true` and never calls `Snapshot.fetch`, so
@@ -18,7 +18,7 @@ Three shapes, one type:
 
 `Cursor.filterKey`/`Cursor.filterOnNode` are the pushdown entry points: a `KeyPred` on
 the source's indexed field tightens the plan's `KeyRange` (equality or an inclusive
-range over the ordered index) and rebuilds the entry list; an opaque predicate, a
+range Optic.over the ordered index) and rebuilds the entry list; an opaque predicate, a
 different field, or the table remains a post-filter. The results of the pushed-down and
 the unfiltered-then-filtered paths are identical; the tests check that and the read
 counts.
@@ -46,7 +46,7 @@ captures the snapshot and the index definition, so the plan only carries the ran
 def Snapshot.rerangeOf (d : IndexDef) (s : Snapshot) (kr : KeyRange) : Rerange :=
   Rerange.mk d.field kr (fun kr' => Snapshot.indexEntries d kr' s)
 
-/-- The index-only scan's type: a `Cursor` over the projection, with the plan recording
+/-- The index-only scan's type: a `Cursor` Optic.over the projection, with the plan recording
 that no primary node is needed. It is the same `Cursor` type, not a special case; the
 name is here so a signature can say what it means. -/
 def IndexOnly (a : Type) : Type := Cursor a
@@ -64,7 +64,7 @@ def Snapshot.tableCursor (s : Snapshot) : Cursor Node :=
 
 -- ## Index scans (primary keys, then the composite)
 
-/-- An index scan over `kr` yielding the **primary keys** in the index entries (the
+/-- An index scan Optic.over `kr` yielding the **primary keys** in the index entries (the
 prototype's `Cursor U64` for an index scan). No primary node is fetched; `indexOnly` is
 true because the projection is a field of the index entry. -/
 def Snapshot.indexCursorRange (d : IndexDef) (kr : KeyRange) (s : Snapshot) : Cursor U64 :=
@@ -75,7 +75,7 @@ def Snapshot.indexCursorRange (d : IndexDef) (kr : KeyRange) (s : Snapshot) : Cu
     .false .true Projection.id
     (Option.some (Snapshot.rerangeOf d s kr))
 
-/-- An index-only scan over `kr` yielding the **indexed field** (the index key). This
+/-- An index-only scan Optic.over `kr` yielding the **indexed field** (the index key). This
 is the projection the brief means by an index-only scan: the entry carries the value,
 so the primary node is never touched. -/
 def Snapshot.indexOnlyRange (d : IndexDef) (kr : KeyRange) (s : Snapshot) : IndexOnly U64 :=

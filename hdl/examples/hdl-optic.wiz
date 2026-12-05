@@ -9,11 +9,11 @@ def B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
 structure Tx (r : Hdl.Core.HwTy → Type) where
   line : r Bit
   left : r B4
-  deriving Hdl.Core.Bundle, Lens
+  deriving Hdl.Core.Bundle, Optic.Lens
 
--- the derived pieces: one lens per field at every representation, laws, independence
+-- the derived pieces: one Optic.lens per field at every representation, laws, independence
 def Tx.law : Hdl.Optic.Core.Bundle.Lawful Tx.bundle := (fun v => rfl, fun s => rfl)
-def Tx.leftL_ok {r : Hdl.Core.HwTy → Type} : Lens.Lawful (@Tx.leftL r) := Tx.leftL_lawful
+def Tx.leftL_ok {r : Hdl.Core.HwTy → Type} : Optic.Lens.Lawful (@Tx.leftL r) := Tx.leftL_lawful
 
 -- the countdown, as a step on the field alone; the transmitter's step zooms into it
 def countdown {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B4) (go : r Bit) : r B4 × r Bit :=
@@ -28,7 +28,7 @@ def txC : Hdl.Core.Circuit Bit Bit := Hdl.Core.Circuit.mk Tx.code (Hdl.Core.Bund
 def line_kept (s : Tx Hdl.Core.HwTy.El) (go : BitVec 1) : (Hdl.Optic.zoom Tx.leftL countdown s go).1.line = s.line :=
   Hdl.Optic.zoom_frame Tx.leftL Tx.lineL (Hdl.Optic.indep_symm Tx.lineL Tx.leftL Tx.line_left_indep) countdown s go
 
--- the same lens drives synthesis: the netlist and the value simulation agree
+-- the same Optic.lens drives synthesis: the netlist and the value simulation agree
 def go : Trace (BitVec 1) := Trace.once (BitVec.ofNat 1 1) (BitVec.ofNat 1 0)
 def out : List Nat × Bool := (Hdl.Core.map BitVec.toNat (Trace.take 12 (Hdl.Core.Circuit.trace txC go)),
   BEq.beq (Hdl.Core.Circuit.runPacked txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))) (Hdl.Core.Circuit.simNet .true txC (Hdl.Core.map BitVec.toNat (Trace.take 12 go))))

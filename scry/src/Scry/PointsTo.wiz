@@ -74,7 +74,7 @@ the whole program is one fixpoint: context-insensitive and field-sensitive.
   field of a heap object is `field (heap …) k`, so the two spaces stay apart.
 * A function pointer is a value (`fnptr`); it can be copied, passed to a function and
   stored in memory, and the resolution follows the pointer sets.
-* Not modelled: interprocedural *heap shape* (a linked list through two allocation
+* Logic.Not modelled: interprocedural *heap shape* (a linked list through two allocation
   sites is one set per site, not a shape), external call effects (`strcpy` writing
   through its argument), `realloc`, and offsets beyond one `anyOff` level. Those widen
   to `Loc.unknown` where the lowering cannot express them, never to a wrong exact cell.

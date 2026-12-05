@@ -16,10 +16,10 @@ def all : (a b : Nat) → a + b = b + a := by ring   -- the binders are introduc
 
 The goal (after introducing its `∀`s) is `lhs = rhs` at `Nat` or `Int`, or `lhs ≈ rhs`
 at `Rat.Q` (lib/Rat.wiz). The tactic looks inside the equation with `TacticM.eqView`, reifies
-both sides as expressions over atoms (`NatExpr`, `IntExpr`, `Rat.QExpr`: the normalisers of
+both sides as expressions over atoms (`Ring.NatExpr`, `IntExpr`, `Rat.QExpr`: the normalisers of
 `nat_ring!`, `int_ring!` and `q_ring!`), compares their normal forms itself, so that a
 false equation gets a clear error, and closes the goal with the normaliser's soundness
-lemma (`NatExpr.prove ρ e₁ e₂ Ring.trivial`), which the kernel checks by computing the
+lemma (`Ring.NatExpr.prove ρ e₁ e₂ Ring.trivial`), which the kernel checks by computing the
 normal forms again.
 
 Reification reads elaborated terms, not syntax: `+`, `*`, `-` (binary and unary, not at
@@ -131,8 +131,8 @@ def RingT.reify (signed : Bool) : Nat → Expr → List Expr → RingT.E × List
 
 -- ## The three normalisers
 
-/-- As a `NatExpr` (no `-` occurs: `RingT.reify .false` makes atoms of it). -/
-def RingT.E.toNat : RingT.E → NatExpr
+/-- As a `Ring.NatExpr` (no `-` occurs: `RingT.reify .false` makes atoms of it). -/
+def RingT.E.toNat : RingT.E → Ring.NatExpr
   | .atom i => .atom i
   | .lit n => .lit n
   | .add a b => .add (RingT.E.toNat a) (RingT.E.toNat b)
@@ -155,7 +155,7 @@ def RingT.E.toQ : RingT.E → Rat.QExpr
   | .mul a b => .mul (RingT.E.toQ a) (RingT.E.toQ b)
   | .neg a => .neg (RingT.E.toQ a)
   | .sub a b => .sub (RingT.E.toQ a) (RingT.E.toQ b)
-/-- As a term of the expression type `pre` (`"NatExpr"`, `"IntExpr"`, `"Rat.QExpr"`). -/
+/-- As a term of the expression type `pre` (`"Ring.NatExpr"`, `"IntExpr"`, `"Rat.QExpr"`). -/
 def RingT.E.toExpr (pre : String) : RingT.E → Expr
   | .atom i => .app (.const (String.append pre ".atom")) (.lit i)
   | .lit n => .app (.const (String.append pre ".lit")) (.lit n)
@@ -171,7 +171,7 @@ def RingT.listE (ty : Expr) : List Expr → Expr
 /-- The normal forms of `a` and `b` agree, at the carrier `ty` (`"Nat"`, `"Int"`, `"Rat.Q"`).
 (The same Boolean the kernel computes from `Ring.trivial`.) -/
 def RingT.agree (ty : String) (n : Nat) (a b : RingT.E) : Bool :=
-  if Expr.nameEq ty "Nat" then NatPoly.beq (NatExpr.norm (RingT.E.toNat a)) (NatExpr.norm (RingT.E.toNat b))
+  if Expr.nameEq ty "Nat" then Ring.NatPoly.beq (Ring.NatExpr.norm (RingT.E.toNat a)) (Ring.NatExpr.norm (RingT.E.toNat b))
   else if Expr.nameEq ty "Int" then IntPoly.beq (IntExpr.norm (RingT.E.toInt a)) (IntExpr.norm (RingT.E.toInt b))
   else
     let qa := RingT.E.toQ a;
@@ -180,7 +180,7 @@ def RingT.agree (ty : String) (n : Nat) (a b : RingT.E) : Bool :=
       (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac qa).1 (Rat.QExpr.toFrac qb).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac qb).1 (Rat.QExpr.toFrac qa).2)))
 /-- The expression type of a carrier. -/
 def RingT.pre (ty : String) : String :=
-  if Expr.nameEq ty "Nat" then "NatExpr" else if Expr.nameEq ty "Int" then "IntExpr" else "Rat.QExpr"
+  if Expr.nameEq ty "Nat" then "Ring.NatExpr" else if Expr.nameEq ty "Int" then "IntExpr" else "Rat.QExpr"
 
 -- ## The tactic
 

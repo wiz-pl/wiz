@@ -45,7 +45,7 @@ def InfoviewPage.update (m : InfoviewPage.Msg) (payload : String) (s : InfoviewP
   | .reconnect => { s with panel := Goals.update .reconnect "" s.panel }
   | .input => { s with text := payload }
 
-/-- The page's view. -/
+/-- The page's Optic.view. -/
 def InfoviewPage.view (s : InfoviewPage) : Loom.VNode InfoviewPage.Msg :=
   let status := Goals.statusText (Goals.state s.panel) (Goals.endpoint s.panel)
     (Goals.serverName s.panel) (Goals.serverVersion s.panel) (Goals.infoview s.panel);
@@ -74,7 +74,7 @@ def InfoviewPage.view (s : InfoviewPage) : Loom.VNode InfoviewPage.Msg :=
   Loom.seq [header, main]
 
 /-- The page's effects (`wiz_loom_effect`): `init` (the text and follow flag), `panel`
-(a pane effect: view/info/hover/ack) and `position` (the header's cursor). -/
+(a pane effect: Optic.view/info/hover/ack) and `position` (the header's cursor). -/
 def InfoviewPage.effect (s : InfoviewPage) (kind a b : String) : InfoviewPage :=
   if String.eq kind "init" then
     match Json.parse a with

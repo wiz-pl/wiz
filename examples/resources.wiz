@@ -3,7 +3,7 @@ import Feral
 import HeapBorrow
 import HoareExamples
 -- One program, every resource layer (docs/resources.md): Feral's `swap`, its lowering
--- over lib/Region.wiz, its functional specification, and the same function run on two
+-- Optic.over lib/Region.wiz, its functional specification, and the same function run on two
 -- heap cells and verified with the separation-logic `x`-tactics (lib/HoareTactics.wiz)
 -- through the bridge lib/HeapBorrow.wiz. Checked by test group `feral`.
 
@@ -47,7 +47,7 @@ def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 -- ## 3. On the heap: the same function, its arguments in two cells
 --
 -- `HeapBorrow.Prog.borrowMut2 p q f` reads the two cells, runs `f` on the values and writes the final
--- values back. `swapCells` is the lowered Feral `swap` with its two handles opened over the
+-- values back. `swapCells` is the lowered Feral `swap` with its two handles opened Optic.over the
 -- cells' values (the shape `Uniq.borrow` gives a caller).
 
 def swapCells (p q : Nat) : Prog U64 Unit :=
@@ -63,8 +63,8 @@ def swapCells_spec (p q : Nat) (a b : U64) :
 -- reasoning about the heap at all (CS9, Aeneas-style)
 def swapCells_spec' (p q : Nat) (a b : U64) :
     Triple ((p ↦ a) ⋆ (q ↦ b)) (swapCells p q)
-      (fun _ => hexists (fun (v : U64) => hexists (fun (w : U64) =>
-        hpure (v = b ∧ w = a) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) :=
+      (fun _ => HProp.hexists (fun (v : U64) => HProp.hexists (fun (w : U64) =>
+        HProp.hpure (v = b ∧ w = a) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) :=
   HeapBorrow.Prog.borrowMut2_spec p q a b _ (fun _ v w => v = b ∧ w = a) (rfl, rfl)
 
 -- (c) the frame rule: a third cell that `swap` is not given is untouched (the reading of

@@ -1579,6 +1579,7 @@ IntRing	IntPoly.keyProd_insertB	other-dotted	lib/IntRing.wiz	348
 IntRing	IntPoly.keyProd_merge	other-dotted	lib/IntRing.wiz	360
 IntRing	IntPoly.mul	other-dotted	lib/IntRing.wiz	328
 IntRing	IntPoly.mulMono	other-dotted	lib/IntRing.wiz	324
+Logic	Trans	bare	lib/Logic.wiz	270
 Nat	Ordering	bare	lib/Nat.wiz	149
 Nat	Ordering.andThen	other-dotted	lib/Nat.wiz	155
 Nat	Ordering.andThen_eq	other-dotted	lib/Nat.wiz	160

@@ -179,12 +179,12 @@ partial def Omega.check (g : Nat) (hyps : List (String × Expr)) (c : Omega.Cert
 /-- Transport an inequality's left side along an equation: `a = b` and `a ≤ c` give
 `b ≤ c`. -/
 def Omega.leL (a b c : Nat) (e : a = b) (h : Nat.Le a c) : Nat.Le b c :=
-  Eq.mp' (fun (t : Nat) => Nat.Le t c) e h
+  Logic.Eq.mp' (fun (t : Nat) => Nat.Le t c) e h
 
 /-- Transport an inequality's right side along an equation: `b = c` and `a ≤ b` give
 `a ≤ c`. -/
 def Omega.leR (a b c : Nat) (e : b = c) (h : Nat.Le a b) : Nat.Le a c :=
-  Eq.mp' (fun (t : Nat) => Nat.Le a t) e h
+  Logic.Eq.mp' (fun (t : Nat) => Nat.Le a t) e h
 
 /-- Cancellation with addition written as `Nat.add` (the raw lemma's `+` notation can
 leave an instance argument the kernel cannot solve from the hypothesis' own `+`). -/

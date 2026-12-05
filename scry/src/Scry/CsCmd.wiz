@@ -24,7 +24,7 @@ import Web.Source.Span
 `scry taint FILE.c` is one translation unit; `scry project DIR` walks C. This module is
 the C# equivalent for a **tree** of `.cs` files: it walks a directory, a `.csproj` or a
 `.sln`/`.slnx`, parses every file with tree-sitter-c-sharp, lowers it with `Scry.CsLower`,
-runs the rule pack over the merged program, and prints a summary whose **coverage**
+runs the rule pack Optic.over the merged program, and prints a summary whose **coverage**
 section names every file, construct and exclusion that was not fully analysed.
 
 ```
@@ -49,7 +49,7 @@ writing an empty bundle. `--assets DIR` is the checkout's `web/` (default: the f
 
 The bundle is deterministic: files in the walk's order, findings sorted by semantic id,
 fact node ids counted per file (its findings first, then its `ast` rows), no timestamp
-and no absolute path. Two runs over the same tree are byte-identical.
+and no absolute path. Two runs Optic.over the same tree are byte-identical.
 
 An `ast` fact's columns are `kind`, `title` (the kind, plus the text for value kinds like
 an identifier or a literal), `parent` (the parent's node id), `field`, `order` (the
@@ -228,7 +228,7 @@ def Scry.Cs.baseNameGo : List String → String
 def Scry.Cs.baseName (p : String) : String := Scry.Cs.baseNameGo (String.splitOn p "/")
 
 def Scry.Cs.parentDir (p : String) : String :=
-  match List.dropLast (String.splitOn p "/") with
+  match WordArray.List.dropLast (String.splitOn p "/") with
   | .nil => "."
   | parts => String.intercalate "/" parts
 
@@ -581,9 +581,9 @@ characters from the start on **every** call, and the bundle's `ast` rows asked i
 per parse node (plus re-sliced the whole text per title), so one big file cost
 O(nodes × text). The columns are what make it O(nodes + text). -/
 structure Scry.Cs.UnitTable where
-  starts : U32Array
-  units : U32Array
-  widths : U32Array
+  starts : WordArray.U32Array
+  units : WordArray.U32Array
+  widths : WordArray.U32Array
   size : Nat
   /-- The file's characters, in order (the same list the columns were built from). -/
   chars : List Char
@@ -591,9 +591,9 @@ structure Scry.Cs.UnitTable where
 /-- The table's row for character `k` (`none` past the last character): its first byte, its
 UTF-16 offset and its UTF-16 width. -/
 def Scry.Cs.unitRow (t : Scry.Cs.UnitTable) (k : Nat) : Option (Nat × Nat × Nat) :=
-  match Nat.lt k (U32Array.size t.starts) with
-  | .true => .some ((U32Array.get t.starts k).toNat, (U32Array.get t.units k).toNat,
-      (U32Array.get t.widths k).toNat)
+  match Nat.lt k (WordArray.U32Array.size t.starts) with
+  | .true => .some ((WordArray.U32Array.get t.starts k).toNat, (WordArray.U32Array.get t.units k).toNat,
+      (WordArray.U32Array.get t.widths k).toNat)
   | .false => .none
 
 /-- `Scry.Cs.unitAtLinear`'s tail: the character at or before byte `b`, by a walk of at
@@ -610,7 +610,7 @@ def Scry.Cs.unitAtLinear (t : Scry.Cs.UnitTable) (b k : Nat) :
         | .true => .none
         | .false => Scry.Cs.unitAtLinear t b (Nat.succ k) m .none
 
-/-- The UTF-16 offset of the character at UTF-8 byte `b`, by binary search over `starts`
+/-- The UTF-16 offset of the character at UTF-8 byte `b`, by binary search Optic.over `starts`
 (increasing): the character whose first byte is `b`, and `none` when `b` is not the start
 of a character of the text (inside one, or past the last one's) -
 `Scry.Cs.unitOfByte`'s answer in O(log chars) instead of O(chars). -/
@@ -628,15 +628,15 @@ partial def Scry.Cs.unitAtFrom (t : Scry.Cs.UnitTable) (b : Nat) (lo hi : Nat) :
 
 /-- The UTF-16 offset of the end of the text (the last character's start + width). -/
 def Scry.Cs.unitEnd (t : Scry.Cs.UnitTable) : Nat :=
-  match U32Array.size t.units with
+  match WordArray.U32Array.size t.units with
   | 0 => 0
-  | n => Nat.add (U32Array.get t.units (Nat.sub n 1)).toNat
-      (U32Array.get t.widths (Nat.sub n 1)).toNat
+  | n => Nat.add (WordArray.U32Array.get t.units (Nat.sub n 1)).toNat
+      (WordArray.U32Array.get t.widths (Nat.sub n 1)).toNat
 
 def Scry.Cs.unitAt (t : Scry.Cs.UnitTable) (b : Nat) : Option Nat :=
   match Nat.beq b t.size with
   | .true => .some (Scry.Cs.unitEnd t)
-  | .false => Scry.Cs.unitAtFrom t b 0 (U32Array.size t.starts)
+  | .false => Scry.Cs.unitAtFrom t b 0 (WordArray.U32Array.size t.starts)
 
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
@@ -646,7 +646,7 @@ def Scry.Cs.tableSpan (t : Scry.Cs.UnitTable) (sp : Scry.Span) : Option Source.S
   | .some a, .some b => .some (Source.Span.make a b)
   | _, _ => .none
 
-/-- One pass over a text's characters: `(first byte, UTF-16 offset, UTF-16 width)` per
+/-- One pass Optic.over a text's characters: `(first byte, UTF-16 offset, UTF-16 width)` per
 character, prefix-first, and the byte length. -/
 def Scry.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat × Nat) →
     List (Nat × Nat × Nat) × Nat
@@ -660,19 +660,19 @@ def Scry.Cs.unitRowsGo : List Char → Nat → Nat → List (Nat × Nat × Nat) 
     Scry.Cs.unitRowsGo rest (Nat.add bytes step) (Nat.add units w)
       (List.cons (bytes, units, w) out)
 
-/-- The unit table of `text` (one pass over its characters; the characters are kept so a
+/-- The unit table of `text` (one pass Optic.over its characters; the characters are kept so a
 title slice reads them, not their unit offsets). -/
 def Scry.Cs.unitTable (text : String) : Scry.Cs.UnitTable :=
   let cs := String.chars text;
   let rows := Scry.Cs.unitRowsGo cs 0 0 (.nil : List (Nat × Nat × Nat));
   Scry.Cs.UnitTable.mk
-    (U32Array.ofList (List.map (fun r => U32.ofNat r.1) rows.1))
-    (U32Array.ofList (List.map (fun r => U32.ofNat r.2.1) rows.1))
-    (U32Array.ofList (List.map (fun r => U32.ofNat r.2.2) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.1) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.2.1) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.2.2) rows.1))
     rows.2 cs
 
 /-- The first character (in `[lo, hi)`) whose UTF-16 range reaches unit `u`, by binary
-search over the non-decreasing `units` column. -/
+search Optic.over the non-decreasing `units` column. -/
 partial def Scry.Cs.firstUnitIn (t : Scry.Cs.UnitTable) (lo hi : Nat) (u : Nat) : Nat :=
   match Nat.lt (Nat.add lo 1) hi with
   | .false => lo
@@ -705,7 +705,7 @@ def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
   match Nat.le to from with
   | .true => ""
   | .false =>
-    let k := Scry.Cs.firstUnitIn t 0 (U32Array.size t.starts) from;
+    let k := Scry.Cs.firstUnitIn t 0 (WordArray.U32Array.size t.starts) from;
     let units := match Scry.Cs.unitRow t k with
       | .some r => r.2.1
       | .none => from;
@@ -730,7 +730,7 @@ def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Source.Span) (kind : Str
     | .true => kind
     | .false => kind ++ " " ++ clipped
 
-/-- The most `ast` rows written for one file. The info view shows the rows whose span
+/-- The most `ast` rows written for one file. The info Optic.view shows the rows whose span
 holds an offset and the tree is read top-down, so the shallowest rows are kept: a huge
 file keeps its skeleton (namespaces, types, members, statements) and loses the innermost
 expressions. The cap and the truncated count go in the manifest and on stderr, never
@@ -756,7 +756,7 @@ structure Scry.Cs.NodePlace where
   span : Source.Span
 
 /-- The index of node `i` among its parent's children: a walk of that child list only (the
-sum over all nodes is the edge count, so the file stays linear). -/
+sum Optic.over all nodes is the edge count, so the file stays linear). -/
 partial def Scry.Cs.slotFrom (i : Nat) : List Scry.NodeId → Nat → Nat
   | .nil, n => n
   | .cons j rest, n => match Nat.beq j.n i with
@@ -770,13 +770,13 @@ def Scry.Cs.placeOf (store : Scry.CstStore) (t : Scry.Cs.UnitTable)
   match Scry.Cs.tableSpan t (Scry.CstStore.spanOf store i) with
   | .none => .none
   | .some span =>
-    let p := UIntN.toNat (U32Array.get store.parent i);
+    let p := UIntN.toNat (WordArray.U32Array.get store.parent i);
     let parent : Option Nat := match Nat.beq p 0 with
       | .true => .none
       | .false => .some (Nat.sub p 1);
     let depth := match parent with
       | .none => 0
-      | .some pi => match List.getD places (Nat.sub i (Nat.succ pi)) .none with
+      | .some pi => match WordArray.List.getD places (Nat.sub i (Nat.succ pi)) .none with
         | .some pl => Nat.succ pl.depth
         | .none => 999999;
     let slot := match parent with
@@ -837,7 +837,7 @@ partial def Scry.Cs.capFrom (cap : Nat) :
 
 /-- The cap's selection: the placeable rows to keep (`none` for the rest, aligned with
 `places`) in the id order `astRowsGo` builds them, and how many placeable rows there are.
-The set kept is `insertAstKey`'s (shallowest first, then id), without sorting. -/
+The Optic.set kept is `insertAstKey`'s (shallowest first, then id), without sorting. -/
 def Scry.Cs.capKept (cap : Nat) (places : List (Option Scry.Cs.NodePlace)) :
     List (Option Scry.Cs.NodePlace) × Nat :=
   let seen := Scry.Cs.depthCount 999999 places;
@@ -865,7 +865,7 @@ def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fil
         | .false => "anonymous")
     ]
 
-/-- `factsOf`'s row builder over the nodes in id order: each kept node's `ast` row, in the
+/-- `factsOf`'s row builder Optic.over the nodes in id order: each kept node's `ast` row, in the
 parse's own order. -/
 partial def Scry.Cs.astRowsGo (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
     (base k : Nat) : List (Option Scry.Cs.NodePlace) → List Source.FactRow
@@ -880,7 +880,7 @@ placeable nodes, shallowest first and, at one depth, in the parse's own order; a
 placeable rows the cap left out (the manifest and the run report say so).
 
 **The columns are per file, not per node.** The old version asked, for every node, its
-span (`unitOfByte` over the whole text, twice), then its depth (`nodeDepth`: one
+span (`unitOfByte` Optic.over the whole text, twice), then its depth (`nodeDepth`: one
 `parentOf` per ancestor), its slot (`nodeSlot`: a walk of the parent's whole child list)
 and its title (`nodeTitle`: `EditorModel.index text` on the whole text, then two more full
 scans per end) - and asked the depth again through `astDepthOf`, then inserted the node
@@ -924,7 +924,7 @@ def Scry.Cs.sinkStepOf (f : Scry.RuleFinding) : Option Scry.PathNode :=
 sink step (the same node id and span the step's `flow` row would carry, so the sink row is
 still the one the path's last step points at), else the sink program point's origin,
 else `none`-located. The `flow` walk drops the step whose span equals this one, so the
-info view shows the call once. -/
+info Optic.view shows the call once. -/
 def Scry.Cs.findingSinkOf (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFinding) :
     Scry.Origin :=
   match Scry.Cs.sinkStepOf f with
@@ -1179,7 +1179,7 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   Scry.bundleWarnLarge files;
   Scry.bundleDirs out;
   assets ← Scry.webFindAssets assetsOpt;
-  -- The reader's host, the same set `scry web` copies (`WebCmd.wiz:395-406`): the page
+  -- The reader's host, the same Optic.set `scry web` copies (`WebCmd.wiz:395-406`): the page
   -- `bundleIndexHtml` writes below mounts `app.js`, which loads `source-static.js` for its
   -- answers. Copying only three of them left the reader unable to answer a hover.
   host ← (match assets with

@@ -5,7 +5,7 @@
 -- which fills `web/playground.html`'s two placeholders. With JavaScript off the page is
 -- the complete playground shell (header, toolbar, editor, panes, footer); with it on the
 -- runtime **adopts** this tree (the hash matches) instead of replacing it. The hash is
--- over the normalised tree, so an HTML spelling difference is not a mismatch.
+-- Optic.over the normalised tree, so an HTML spelling difference is not a mismatch.
 --
 --   wiz run -I <repo>/lib web/playground_static_gen.wiz
 import IO

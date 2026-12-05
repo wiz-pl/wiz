@@ -73,25 +73,25 @@ inductive Dist.Bridge.FReach {S A F : Type} (m : Dist.Bridge.SpecModel S A F) : 
 induction that uses both bridge directions. -/
 def Dist.Bridge.SpecModel.run_image {S A F : Type} (m : Dist.Bridge.SpecModel S A F) (σ : Trace S) (hr : m.M.Run σ) : (t : Nat) → ∃ f, Dist.Bridge.FReach m f ∧ m.abs f = σ t
   | .zero =>
-    Ex.elim (m.init_complete (σ 0) hr.1) (fun (f : F) (hf : f ∈ m.initL ∧ m.abs f = σ 0) =>
-      Ex.intro (fun (g : F) =>
-        Dist.Bridge.FReach m g ∧ m.abs g = σ 0) f (And.intro (Dist.Bridge.FReach.init f hf.1) hf.2))
+    Logic.Ex.elim (m.init_complete (σ 0) hr.1) (fun (f : F) (hf : f ∈ m.initL ∧ m.abs f = σ 0) =>
+      Logic.Ex.intro (fun (g : F) =>
+        Dist.Bridge.FReach m g ∧ m.abs g = σ 0) f (Logic.And.intro (Dist.Bridge.FReach.init f hf.1) hf.2))
   | .succ t =>
-    Ex.elim (Dist.Bridge.SpecModel.run_image m σ hr t) (fun (f : F) (hf : Dist.Bridge.FReach m f ∧ m.abs f = σ t) =>
-      Or.elim (hr.2 t) (fun (e : σ (Nat.succ t) = σ t) =>
-        Ex.intro (fun (g : F) =>
-          Dist.Bridge.FReach m g ∧ m.abs g = σ (Nat.succ t)) f (And.intro hf.1 (Eq.trans hf.2 (Eq.symm e)))) (fun (w : ∃ a, m.M.step a (σ t) (σ (Nat.succ t))) =>
-            Ex.elim w (fun (a : A) (hs : m.M.step a (σ t) (σ (Nat.succ t))) =>
-              let hs' : m.M.step a (m.abs f) (σ (Nat.succ t)) := Eq.substProp (fun (s : S) =>
-                m.M.step a s (σ (Nat.succ t))) (Eq.symm hf.2) hs
-              Ex.elim (m.nextL_complete f a (σ (Nat.succ t)) hs') (fun (f' : F) (hf' : f' ∈ m.nextL f ∧ m.abs f' = σ (Nat.succ t)) =>
-                Ex.intro (fun (g : F) =>
-                  Dist.Bridge.FReach m g ∧ m.abs g = σ (Nat.succ t)) f' (And.intro (Dist.Bridge.FReach.step f f' hf.1 hf'.1) hf'.2)))))
+    Logic.Ex.elim (Dist.Bridge.SpecModel.run_image m σ hr t) (fun (f : F) (hf : Dist.Bridge.FReach m f ∧ m.abs f = σ t) =>
+      Logic.Or.elim (hr.2 t) (fun (e : σ (Nat.succ t) = σ t) =>
+        Logic.Ex.intro (fun (g : F) =>
+          Dist.Bridge.FReach m g ∧ m.abs g = σ (Nat.succ t)) f (Logic.And.intro hf.1 (Logic.Eq.trans hf.2 (Logic.Eq.symm e)))) (fun (w : ∃ a, m.M.step a (σ t) (σ (Nat.succ t))) =>
+            Logic.Ex.elim w (fun (a : A) (hs : m.M.step a (σ t) (σ (Nat.succ t))) =>
+              let hs' : m.M.step a (m.abs f) (σ (Nat.succ t)) := Logic.Eq.substProp (fun (s : S) =>
+                m.M.step a s (σ (Nat.succ t))) (Logic.Eq.symm hf.2) hs
+              Logic.Ex.elim (m.nextL_complete f a (σ (Nat.succ t)) hs') (fun (f' : F) (hf' : f' ∈ m.nextL f ∧ m.abs f' = σ (Nat.succ t)) =>
+                Logic.Ex.intro (fun (g : F) =>
+                  Dist.Bridge.FReach m g ∧ m.abs g = σ (Nat.succ t)) f' (Logic.And.intro (Dist.Bridge.FReach.step f f' hf.1 hf'.1) hf'.2)))))
 
 /-- The bridge theorem: if every finite reachable state satisfies `invB`, and `invB`
 implies `P` on the abstraction, then `□ P` holds of every spec run. The finite
 hypothesis is supplied by `Checker.Model.check_ok_spec` (P0). -/
 def Dist.Bridge.SpecModel.safety {S A F : Type} (m : Dist.Bridge.SpecModel S A F) (P : S → Prop) (hcheck : (f : F) → Dist.Bridge.FReach m f → m.invB f = .true) (hinv : (f : F) → m.invB f = .true → P (m.abs f)) (σ : Trace S) (hr : m.M.Run σ) : TL.always (TL.now P) σ 0 :=
   fun (k : Nat) =>
-    Ex.elim (Dist.Bridge.SpecModel.run_image m σ hr (Nat.add k 0)) (fun (f : F) (hf : Dist.Bridge.FReach m f ∧ m.abs f = σ (Nat.add k 0)) =>
-      Eq.substProp (fun (s : S) => P s) hf.2 (hinv f (hcheck f hf.1)))
+    Logic.Ex.elim (Dist.Bridge.SpecModel.run_image m σ hr (Nat.add k 0)) (fun (f : F) (hf : Dist.Bridge.FReach m f ∧ m.abs f = σ (Nat.add k 0)) =>
+      Logic.Eq.substProp (fun (s : S) => P s) hf.2 (hinv f (hcheck f hf.1)))

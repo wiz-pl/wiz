@@ -35,9 +35,9 @@ def HoareExamples.Prog.swap_spec (p q a b : Nat) : Triple ((p ↦ a) ⋆ (q ↦ 
 `HoareExamples.MList`). A list cell at `p` is two cells, the value at `p` and the next pointer at
 `p + 1`; `0` is the null pointer. -/
 def HoareExamples.MList : List Nat → Nat → HProp Nat
-  | .nil, p => hpure (p = 0)
-  | .cons x L, p => hexists (fun (n : Nat) =>
-      hpure (Not (p = 0)) ⋆ ((p ↦ x) ⋆ ((Nat.succ p ↦ n) ⋆ HoareExamples.MList L n)))
+  | .nil, p => HProp.hpure (p = 0)
+  | .cons x L, p => HProp.hexists (fun (n : Nat) =>
+      HProp.hpure (Logic.Not (p = 0)) ⋆ ((p ↦ x) ⋆ ((Nat.succ p ↦ n) ⋆ HoareExamples.MList L n)))
 
 -- `List.revApp L acc` (lib/Text.wiz, through Hoare) is `reverse L ++ acc`
 
@@ -105,7 +105,7 @@ def HoareExamples.Prog.counter : Prog Nat Nat :=
   Prog.bind (Prog.ref 0) (fun c => Prog.bind (HoareExamples.Prog.incr c) (fun _ => Prog.read c))
 
 /-- `HoareExamples.Prog.counter` returns 1, leaving its cell allocated. -/
-def HoareExamples.Prog.counter_spec : Triple emp HoareExamples.Prog.counter (fun r => hexists (fun (c : Nat) => hpure (r = 1) ⋆ (c ↦ 1))) := by
+def HoareExamples.Prog.counter_spec : Triple HProp.emp HoareExamples.Prog.counter (fun r => HProp.hexists (fun (c : Nat) => HProp.hpure (r = 1) ⋆ (c ↦ 1))) := by
   xstep
   xapp (HoareExamples.Prog.incr_spec l 0)
   xgo
@@ -122,7 +122,7 @@ def HoareExamples.List.lenAcc_succ {A : Type} : (L : List A) → (acc : Nat) →
   | .cons _ xs, acc => HoareExamples.List.lenAcc_succ xs (Nat.succ acc)
 /-- Chain `a = succ b` and `b = c` (`succ b = succ c` computes to `b = c`). -/
 def HoareExamples.Nat.succ_eq_of {0 a b c : Nat} (e₁ : a = Nat.succ b) (e₂ : b = c) : a = Nat.succ c :=
-  @Eq.trans Nat a (Nat.succ b) (Nat.succ c) e₁ e₂
+  @Logic.Eq.trans Nat a (Nat.succ b) (Nat.succ c) e₁ e₂
 /-- Counting from 0 is `List.length`. -/
 def HoareExamples.List.lenAcc_zero {A : Type} : (L : List A) → HoareExamples.List.lenAcc L 0 = List.length L
   | .nil => rfl
@@ -140,7 +140,7 @@ def HoareExamples.Prog.length (fuel p : Nat) : Prog Nat Nat := HoareExamples.Pro
 /-- The loop invariant of `HoareExamples.Prog.lenLoop`: the list is unchanged and the answer is
 `HoareExamples.List.lenAcc L acc`. -/
 def HoareExamples.Prog.lenLoop.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length L) f = .true → (p acc : Nat) →
-    Triple (HoareExamples.MList L p) (HoareExamples.Prog.lenLoop f p acc) (fun r => hpure (r = HoareExamples.List.lenAcc L acc) ⋆ HoareExamples.MList L p)
+    Triple (HoareExamples.MList L p) (HoareExamples.Prog.lenLoop f p acc) (fun r => HProp.hpure (r = HoareExamples.List.lenAcc L acc) ⋆ HoareExamples.MList L p)
   | .nil, .zero, h, p, acc => absurd h.1
   | .cons x L, .zero, h, p, acc => absurd h.1
   | .nil, .succ f, h, .zero, acc => by xgo
@@ -152,9 +152,9 @@ def HoareExamples.Prog.lenLoop.spec : (L : List Nat) → (f : Nat) → Nat.lt (L
 
 /-- `HoareExamples.Prog.length` returns `List.length L` and leaves the list as it was. -/
 def HoareExamples.Prog.length_spec (L : List Nat) (fuel p : Nat) (h : Nat.lt (List.length L) fuel = .true) :
-    Triple (HoareExamples.MList L p) (HoareExamples.Prog.length fuel p) (fun r => hpure (r = List.length L) ⋆ HoareExamples.MList L p) := by
+    Triple (HoareExamples.MList L p) (HoareExamples.Prog.length fuel p) (fun r => HProp.hpure (r = List.length L) ⋆ HoareExamples.MList L p) := by
   xapp (HoareExamples.Prog.lenLoop.spec L fuel h p 0)
-  exact Eq.trans.{0} hp (HoareExamples.List.lenAcc_zero L)
+  exact Logic.Eq.trans.{0} hp (HoareExamples.List.lenAcc_zero L)
 
 -- ## Adding one to every element in place
 
@@ -194,7 +194,7 @@ def HoareExamples.Prog.freeAll : Nat → Nat → Prog Nat Unit
 
 /-- `HoareExamples.Prog.freeAll` leaves the empty heap: every cell of the list is freed. -/
 def HoareExamples.Prog.freeAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length L) f = .true → (p : Nat) →
-    Triple (HoareExamples.MList L p) (HoareExamples.Prog.freeAll f p) (fun _ => emp)
+    Triple (HoareExamples.MList L p) (HoareExamples.Prog.freeAll f p) (fun _ => HProp.emp)
   | .nil, .zero, h, p => absurd h.1
   | .cons x L, .zero, h, p => absurd h.1
   | .nil, .succ f, h, .zero => by xgo
@@ -207,14 +207,14 @@ def HoareExamples.Prog.freeAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (L
 -- ## Running programs on concrete heaps
 
 /-- The heap holding `vs` from location `l` on. -/
-def HoareExamples.Heap.ofList {V : Type} : List V → Nat → Heap V
-  | .nil, l => Heap.empty
-  | .cons v vs, l => Heap.union (Heap.single l v) (HoareExamples.Heap.ofList vs (Nat.succ l))
+def HoareExamples.Heap.ofList {V : Type} : List V → Nat → HProp.Heap V
+  | .nil, l => HProp.Heap.empty
+  | .cons v vs, l => HProp.Heap.union (HProp.Heap.single l v) (HoareExamples.Heap.ofList vs (Nat.succ l))
 /-- The cells `l … l + k - 1` of a heap. -/
-def HoareExamples.Heap.toList {V : Type} (h : Heap V) : Nat → Nat → List (Option V)
+def HoareExamples.Heap.toList {V : Type} (h : HProp.Heap V) : Nat → Nat → List (Option V)
   | .zero, l => .nil
   | .succ k, l => .cons (h l) (HoareExamples.Heap.toList h k (Nat.succ l))
 /-- Run a program on a concrete heap (bound `n`) and show its result and the first `k`
 cells; `none` if it faults. -/
-def HoareExamples.Prog.show {V A : Type} (c : Prog V A) (h : Heap V) (n k : Nat) : Option (A × List (Option V)) :=
+def HoareExamples.Prog.show {V A : Type} (c : Prog V A) (h : HProp.Heap V) (n k : Nat) : Option (A × List (Option V)) :=
   Option.caseOf (Prog.run c h n) .none (fun r => .some (r.1, HoareExamples.Heap.toList r.2.1 k 0))

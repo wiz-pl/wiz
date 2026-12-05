@@ -25,7 +25,7 @@ Two runtime interfaces, not one per panel:
     `[{"kind", "payload"}]` shape, read by `web/framework/mount.js`.
 
 The editor's span query is `Web.EditorBridge`'s (the same functions the playground and
-the infoview export), so the `FILEID@START-STOP` payload the view publishes can be
+the infoview export), so the `FILEID@START-STOP` payload the Optic.view publishes can be
 checked against a line table without a fourth copy of the offset arithmetic.
 -/
 

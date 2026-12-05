@@ -5,7 +5,7 @@ import Web.Loom
 
 The landing page's one interactive component: a quantity explorer. It is a
 `Loom.LiveApp`: the state is which quantity is under discussion (0, 1 or ω), the
-`change` event of a `<select>` chooses it, and the view renders all three panels every
+`change` event of a `<select>` chooses it, and the Optic.view renders all three panels every
 time. CSS selects the visible panel from the root's class, so a state change is **one**
 `setAttr "class"` on that root — no text patches, no node insertion, and the seeded
 state is not re-rendered from data it already holds.
@@ -57,7 +57,7 @@ def Landing.panel (for_ title code note : String) : Loom.VNode Landing.Msg :=
 def Landing.option (value label : String) : Loom.VNode Landing.Msg :=
   Loom.el "option" [Loom.attr "value" value] [Loom.text label]
 
-/-- The view: the instruction, the select (CSS-hidden until the runtime mounts), and
+/-- The Optic.view: the instruction, the select (CSS-hidden until the runtime mounts), and
 the three panels. -/
 def Landing.view (s : Landing.State) : Loom.VNode Landing.Msg :=
   Loom.el "div" [Loom.class (Landing.rootClass s.q), Loom.id "quantity-widget"]

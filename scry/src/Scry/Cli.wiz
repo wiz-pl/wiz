@@ -46,7 +46,7 @@ scry egraph FILE.c [--fuel N] [--rewrite]
 
 Exit status is 0 on success and 1 on an error, including a usage error (a `scry: …`
 message on stderr). `scry help`, `scry --help` and `scry COMMAND --help` exit 0.
-The grail command targets in `grail.wiz` run `facts`, `query`, `explain` and `parse` over
+The grail command targets in `grail.wiz` run `facts`, `query`, `explain` and `parse` Optic.over
 `fixtures/demo.facts.json`, so `grail build` exercises the loaders end to end.
 -/
 
@@ -116,7 +116,7 @@ def Scry.usage : String :=
   ++ "                             e-classes from lowered Wil, folds and rewrites;\n"
   ++ "                             --rewrite extracts them back into a checked Wil program\n"
   ++ "  correctness FILE [--json] [--reservation|--all]\n"
-  ++ "                             ingest every schedule; check spec vs code over the trace\n"
+  ++ "                             ingest every schedule; check spec vs code Optic.over the trace\n"
   ++ "  prover FILE FN [--cover|--cut|--dump|--rows p:v,...] [--guards p,...]\n"
   ++ "                 [--entry] [--classify] [--pack FILE] [--json] [--sarif OUT]\n"
   ++ "                             prove one universal claim about one function\n"

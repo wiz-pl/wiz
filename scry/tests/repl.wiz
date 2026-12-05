@@ -6,7 +6,7 @@ import Scry.Repl
 -- A scripted Scry session: load once, then query the loaded unit as ordinary Wiz
 -- values. Errors (a missing file, a bad rule pack) are printed and the session goes on.
 -- The session cache is `.scry-repl/` in the working directory, which every test shares
--- (it is the package root): a left-over cache changes the output (the triage state
+-- (it is the package root): a left-Optic.over cache changes the output (the triage state
 -- persists in findings.json) and a missing one hid the first `load`'s write. So the
 -- session runs in a fresh temporary directory, with `tests` linked to this package's
 -- (so the paths it prints are the same) and `rules` to the package's (`rules/default.scry`

@@ -71,7 +71,7 @@ inductive DocLiveMsg where
   | span (span : String)
   | none
 
-/-- The panel's view. -/
+/-- The panel's Optic.view. -/
 def DocLive.view (s : DocLive) : Loom.VNode DocLiveMsg :=
   let open := String.eq s.state "open";
   let dot := Loom.el "span" [Loom.class (String.append "dot " s.state)] [];

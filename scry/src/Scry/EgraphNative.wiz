@@ -8,7 +8,7 @@ reference module's 80 declarations, plus the analyses, explanations, limits and 
 costs the reference lacked). The two could not be imported into one program.
 
 They are now one engine. `src/Scry/Egraph.wiz` keeps the reference surface (`EGraph`,
-`ENode`, `ETerm`, `Pat`, `Rewrite`, `costs : U64Array` with `EGraph.inf`, and
+`ENode`, `ETerm`, `Pat`, `Rewrite`, `costs : WordArray.U64Array` with `EGraph.inf`, and
 `applyAt`/`applyMatches` without a rule index) on the native representation: `etable` is
 a `U64Map` from an e-node hash to a bucket, so `add` and `rebuild` do one bucket lookup
 per node instead of scanning a flat association list. The analyses (`AnSpec`,

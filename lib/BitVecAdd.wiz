@@ -22,10 +22,10 @@ here is the *same* normal form as `lib/BitVecShift.wiz`: everything is a `Bits.l
 The result: `BitVec.adc s a b` (the core's expression, with `s` the carry-in bit, which
 is the instruction's `sub` control signal) is `BitVec.sub a b` when `s` is 1 and
 `BitVec.add a b` when it is 0 (`BitVec.adc_eq`), so an ADD/ADDI/SUB proof is one
-`Eq.congrArg` on the register value.
+`Logic.Eq.congrArg` on the register value.
 
 Nothing here uses the native-refl escape hatch: every lemma is kernel-checked, and the
-`Nat` steps are explicit `Eq.trans` chains (a `Nat` identity that the kernel's normalizer
+`Nat` steps are explicit `Logic.Eq.trans` chains (a `Nat` identity that the kernel's normalizer
 closes would be `True`, and cannot be a rewrite step).
 -/
 
@@ -95,7 +95,7 @@ equation between a stuck application and `x + 0` does not convert quickly, so th
 that removes it is explicit.) -/
 def Bits.low33_cat0 (A : Nat) (h : Nat.Lt A (Nat.pow 2 32)) :
     Bits.low 33 (Nat.add (Nat.mul A 2) 0) = Nat.mul A 2 :=
-  Eq.trans
+  Logic.Eq.trans
     (Bits.congr (fun t => Bits.low 33 t) (Nat.add_zero (Nat.mul A 2)))
     (Bits.low_of_lt 33 (Nat.mul A 2)
       (Nat.lt_of_le_of_lt (Nat.mul A 2) (Nat.add (Nat.mul A 2) 1) (Nat.pow 2 33)
@@ -116,8 +116,8 @@ def Bits.div_two_add (q : Nat) :
 /-- `(2 q) / 2 = q`: an even sum. (The `+ 0` of `Bits.div_mq` is removed explicitly: a
 stuck `q + 0` and `q` are not convertible.) -/
 def Bits.div_two (q : Nat) : Nat.div (Nat.mul 2 q) 2 = q :=
-  Eq.trans
-    (Bits.congr (fun t => Nat.div t 2) (Eq.symm (Nat.add_zero (Nat.mul 2 q))))
+  Logic.Eq.trans
+    (Bits.congr (fun t => Nat.div t 2) (Logic.Eq.symm (Nat.add_zero (Nat.mul 2 q))))
     (Bits.div_mq 1 q 0 rfl)
 
 -- ## The carry-out bit (for the comparisons)
@@ -126,13 +126,13 @@ def Bits.div_two (q : Nat) : Nat.div (Nat.mul 2 q) 2 = q :=
 (`Bits.div_pow` and `Bits.high_high`). -/
 def Bits.div_div (k j n : Nat) :
     Nat.div (Nat.div n (Nat.pow 2 k)) (Nat.pow 2 j) = Nat.div n (Nat.pow 2 (Nat.add k j)) :=
-  Eq.trans
+  Logic.Eq.trans
     (Bits.congr (fun t => Nat.div t (Nat.pow 2 j)) (Bits.div_pow k n))
-    (Eq.trans
+    (Logic.Eq.trans
       (Bits.div_pow j (Bits.high k n))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.high_high j k n)
-        (Eq.symm (Bits.div_pow (Nat.add k j) n))))
+        (Logic.Eq.symm (Bits.div_pow (Nat.add k j) n))))
 
 /-- The carry-out bit of a `low (w+1)` word: dividing it by `2^w` is its bit `w`, i.e.
 `low 1 (n / 2^w)`. The `2^w` analogue of `Bits.div_low_succ` (induction on `w`, with
@@ -140,16 +140,16 @@ def Bits.div_div (k j n : Nat) :
 def Bits.div_low_pow : (w n : Nat) →
     Nat.div (Bits.low (Nat.succ w) n) (Nat.pow 2 w) = Bits.low 1 (Nat.div n (Nat.pow 2 w))
   | .zero, n =>
-    Eq.trans (Bits.div_one (Bits.low 1 n))
-      (Eq.symm (Bits.congr (fun t => Bits.low 1 t) (Bits.div_one n)))
+    Logic.Eq.trans (Bits.div_one (Bits.low 1 n))
+      (Logic.Eq.symm (Bits.congr (fun t => Bits.low 1 t) (Bits.div_one n)))
   | .succ w, n =>
-    Eq.trans
-      (Eq.symm (Bits.div_div 1 w
+    Logic.Eq.trans
+      (Logic.Eq.symm (Bits.div_div 1 w
         (Bits.cons (Nat.isOdd n) (Bits.low (Nat.succ w) (Nat.div n 2)))))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.congr (fun t => Nat.div t (Nat.pow 2 w))
           (Bits.div_cons (Nat.isOdd n) (Bits.low (Nat.succ w) (Nat.div n 2))))
-        (Eq.trans
+        (Logic.Eq.trans
           (Bits.div_low_pow w (Nat.div n 2))
           (Bits.congr (fun t => Bits.low 1 t) (Bits.div_div 1 w n))))
 
@@ -157,8 +157,8 @@ def Bits.div_low_pow : (w n : Nat) →
 
 /-- `2 · P = P + P`. -/
 def Bits.mul2_add (P : Nat) : Nat.mul 2 P = Nat.add P P :=
-  Eq.trans (Nat.mul_comm 2 P)
-    (Eq.trans (Nat.mul_succ P 1) (Bits.congr (fun t => Nat.add P t) (Nat.mul_one P)))
+  Logic.Eq.trans (Nat.mul_comm 2 P)
+    (Logic.Eq.trans (Nat.mul_succ P 1) (Bits.congr (fun t => Nat.add P t) (Nat.mul_one P)))
 
 /-- `P ≤ Z < 2P` gives `Z / P = 1` (`Bits.div_mq` at `m = P`, with `Z - P < P`). -/
 def Bits.div_one_of (P Z : Nat) (hP : Nat.Lt 0 P) (h1 : Nat.Le P Z)
@@ -169,19 +169,19 @@ def Bits.div_one_of (P Z : Nat) (hP : Nat.Lt 0 P) (h1 : Nat.Le P Z)
     transp (fun t _ => Nat.le (Nat.succ Z) t = .true) h2 (Bits.mul2_add P);
   let h2r : Nat.Le (Nat.add P (Nat.succ r)) (Nat.add P P) :=
     transp (fun t _ => Nat.le t (Nat.add P P) = .true) h2'
-      (Eq.symm (Eq.trans (Nat.add_succ P r) (Bits.congr Nat.succ eZ)));
+      (Logic.Eq.symm (Logic.Eq.trans (Nat.add_succ P r) (Bits.congr Nat.succ eZ)));
   let hsr : Nat.Lt r P := Nat.le_of_add_le_add_left P (Nat.succ r) P h2r;
   let hsr2 : Nat.lt r (Nat.succ (Bits.dec P)) = .true :=
     transp (fun t _ => Nat.lt r t = .true) hsr (Bits.pos_succ P hP);
   let eq1 : Nat.add (Nat.mul (Nat.succ (Bits.dec P)) 1) r = Z :=
-    Eq.trans
-      (Bits.congr (fun t => Nat.add (Nat.mul t 1) r) (Eq.symm (Bits.pos_succ P hP)))
-      (Eq.trans (Bits.congr (fun t => Nat.add t r) (Nat.mul_one P)) eZ);
+    Logic.Eq.trans
+      (Bits.congr (fun t => Nat.add (Nat.mul t 1) r) (Logic.Eq.symm (Bits.pos_succ P hP)))
+      (Logic.Eq.trans (Bits.congr (fun t => Nat.add t r) (Nat.mul_one P)) eZ);
   transp (fun t _ => Nat.div Z t = 1)
-    (Eq.trans
-      (Eq.symm (Bits.congr (fun t => Nat.div t (Nat.succ (Bits.dec P))) eq1))
+    (Logic.Eq.trans
+      (Logic.Eq.symm (Bits.congr (fun t => Nat.div t (Nat.succ (Bits.dec P))) eq1))
       (Bits.div_mq (Bits.dec P) 1 r hsr2))
-    (Eq.symm (Bits.pos_succ P hP))
+    (Logic.Eq.symm (Bits.pos_succ P hP))
 
 /-- `(2^32 - 1) + 2^32 < 2^33` (closed numerals). -/
 def Bits.dec32_add_lt :
@@ -225,10 +225,10 @@ def Bits.borrow_gt (a b : Nat) (ha : Nat.Lt a (Nat.pow 2 32)) (hb : Nat.Lt b (Na
 def BitVec.adcW1 (a : BitVec 32) :
     (BitVec.zext1 (BitVec.concat a (BitVec.ofNat 1 1))).toNat
       = Nat.add (Nat.mul a.toNat 2) 1 :=
-  Eq.trans (BitVec.zext1ToNat (BitVec.concat a (BitVec.ofNat 1 1)))
-    (Eq.trans
+  Logic.Eq.trans (BitVec.zext1ToNat (BitVec.concat a (BitVec.ofNat 1 1)))
+    (Logic.Eq.trans
       (Bits.congr (fun t => Bits.low 34 t) (BitVec.catToNat a (BitVec.ofNat 1 1)))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul a.toNat 2) 1) rfl)
         (Bits.low33_cat a.toNat (UIntN.toNat_lt a))))
 
@@ -236,12 +236,12 @@ def BitVec.adcW1 (a : BitVec 32) :
 def BitVec.adcW2_zero (b : BitVec 32) :
     (BitVec.zext1 (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 0) b) (BitVec.ofNat 1 0))).toNat
       = Nat.mul b.toNat 2 :=
-  Eq.trans
+  Logic.Eq.trans
     (BitVec.zext1ToNat (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 0) b) (BitVec.ofNat 1 0)))
-    (Eq.trans
+    (Logic.Eq.trans
       (Bits.congr (fun t => Bits.low 34 t)
         (BitVec.catToNat (BitVec.adcB (BitVec.ofNat 1 0) b) (BitVec.ofNat 1 0)))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul (BitVec.adcB (BitVec.ofNat 1 0) b).toNat 2) 0) rfl)
         (Bits.low33_cat0 b.toNat (UIntN.toNat_lt b))))
 
@@ -249,12 +249,12 @@ def BitVec.adcW2_zero (b : BitVec 32) :
 def BitVec.adcW2_one (b : BitVec 32) :
     (BitVec.zext1 (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 1) b) (BitVec.ofNat 1 1))).toNat
       = Nat.add (Nat.mul (BitVec.not b).toNat 2) 1 :=
-  Eq.trans
+  Logic.Eq.trans
     (BitVec.zext1ToNat (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 1) b) (BitVec.ofNat 1 1)))
-    (Eq.trans
+    (Logic.Eq.trans
       (Bits.congr (fun t => Bits.low 34 t)
         (BitVec.catToNat (BitVec.adcB (BitVec.ofNat 1 1) b) (BitVec.ofNat 1 1)))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul (BitVec.adcB (BitVec.ofNat 1 1) b).toNat 2) 1) rfl)
         (Bits.low33_cat (BitVec.not b).toNat (UIntN.toNat_lt (BitVec.not b)))))
 
@@ -283,19 +283,19 @@ def BitVec.adc_zero_toNat (a b : BitVec 32) :
   let W2 := BitVec.zext1 (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 0) b) (BitVec.ofNat 1 0));
   let X := Nat.add (Nat.mul 2 (Nat.add A B)) 1;
   let e12 : Nat.add W1.toNat W2.toNat = X :=
-    Eq.trans
+    Logic.Eq.trans
       (Bits.congr2 (fun (x y : Nat) => Nat.add x y) (BitVec.adcW1 a) (BitVec.adcW2_zero b))
       (nat_ring! A * 2 + 1 + B * 2 = 2 * (A + B) + 1);
-  Eq.trans
+  Logic.Eq.trans
     (Bits.wofNat_val 32 (Nat.div (BitVec.adcForm (BitVec.ofNat 1 0) a b).toNat 2))
-    (Eq.trans
+    (Logic.Eq.trans
       (Bits.congr (fun t => Bits.low 32 (Nat.div t 2))
         (BitVec.adcFormToNat (BitVec.ofNat 1 0) a b))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.congr (fun t => Bits.low 32 (Nat.div (Bits.low 34 t) 2)) e12)
-        (Eq.trans
+        (Logic.Eq.trans
           (Bits.congr (fun t => Bits.low 32 t) (Bits.div_low_succ 33 X))
-          (Eq.trans
+          (Logic.Eq.trans
             (Bits.congr (fun t => Bits.low 32 (Bits.low 33 t))
               (Bits.div_two_add (Nat.add A B)))
             (Bits.low_low 32 33 (Nat.add A B) rfl)))))
@@ -314,29 +314,29 @@ def BitVec.adc_one_toNat (a b : BitVec 32) :
   let W2 := BitVec.zext1 (BitVec.concat (BitVec.adcB (BitVec.ofNat 1 1) b) (BitVec.ofNat 1 1));
   let X := Nat.mul 2 (Nat.add (Nat.add A NB) 1);
   let e12 : Nat.add W1.toNat W2.toNat = X :=
-    Eq.trans
+    Logic.Eq.trans
       (Bits.congr2 (fun (x y : Nat) => Nat.add x y) (BitVec.adcW1 a) (BitVec.adcW2_one b))
       (nat_ring! A * 2 + 1 + (NB * 2 + 1) = 2 * (A + NB + 1));
   -- `~b = 2^32 - 1 - b`, `~b + 1 = 2^32 - b`
   let eWnot : NB = Bits.ncompl 32 B := Bits.wnot_val b;
   let eNB : Nat.add NB 1 = Nat.sub (Nat.pow 2 32) B :=
-    Eq.trans (Nat.add_one NB)
-      (Eq.trans (Bits.congr Nat.succ eWnot) (Eq.symm (Bits.sub_pow 32 B (UIntN.toNat_lt b))));
-  Eq.trans
+    Logic.Eq.trans (Nat.add_one NB)
+      (Logic.Eq.trans (Bits.congr Nat.succ eWnot) (Logic.Eq.symm (Bits.sub_pow 32 B (UIntN.toNat_lt b))));
+  Logic.Eq.trans
     (Bits.wofNat_val 32 (Nat.div (BitVec.adcForm (BitVec.ofNat 1 1) a b).toNat 2))
-    (Eq.trans
+    (Logic.Eq.trans
       (Bits.congr (fun t => Bits.low 32 (Nat.div t 2))
         (BitVec.adcFormToNat (BitVec.ofNat 1 1) a b))
-      (Eq.trans
+      (Logic.Eq.trans
         (Bits.congr (fun t => Bits.low 32 (Nat.div (Bits.low 34 t) 2)) e12)
-        (Eq.trans
+        (Logic.Eq.trans
           (Bits.congr (fun t => Bits.low 32 t) (Bits.div_low_succ 33 X))
-          (Eq.trans
+          (Logic.Eq.trans
             (Bits.congr (fun t => Bits.low 32 (Bits.low 33 t))
               (Bits.div_two (Nat.add (Nat.add A NB) 1)))
-            (Eq.trans
+            (Logic.Eq.trans
               (Bits.low_low 32 33 (Nat.add (Nat.add A NB) 1) rfl)
-              (Eq.trans
+              (Logic.Eq.trans
                 (Bits.congr (fun t => Bits.low 32 t) (Nat.add_assoc A NB 1))
                 (Bits.congr (fun t => Bits.low 32 (Nat.add A t)) eNB)))))))
 
@@ -346,23 +346,23 @@ def BitVec.adc_one_toNat (a b : BitVec 32) :
 def BitVec.adc_zero (a b : BitVec 32) :
     BitVec.adc (BitVec.ofNat 1 0) a b = BitVec.add a b :=
   UIntN.ext (BitVec.adc (BitVec.ofNat 1 0) a b) (BitVec.add a b)
-    (Eq.trans (BitVec.adc_zero_toNat a b)
-      (Eq.symm (Bits.wofNat_val 32 (Nat.add a.toNat b.toNat))))
+    (Logic.Eq.trans (BitVec.adc_zero_toNat a b)
+      (Logic.Eq.symm (Bits.wofNat_val 32 (Nat.add a.toNat b.toNat))))
 
 /-- The 34-bit adder with carry-in 1 is `BitVec.sub`. -/
 def BitVec.adc_one (a b : BitVec 32) :
     BitVec.adc (BitVec.ofNat 1 1) a b = BitVec.sub a b :=
   UIntN.ext (BitVec.adc (BitVec.ofNat 1 1) a b) (BitVec.sub a b)
-    (Eq.trans (BitVec.adc_one_toNat a b)
-      (Eq.symm (Bits.wofNat_val 32 (Nat.add a.toNat (Nat.sub (Nat.pow 2 32) b.toNat)))))
+    (Logic.Eq.trans (BitVec.adc_one_toNat a b)
+      (Logic.Eq.symm (Bits.wofNat_val 32 (Nat.add a.toNat (Nat.sub (Nat.pow 2 32) b.toNat)))))
 
 /-- **The bridge**: the core's 34-bit add/sub is `add` (`s = 0`) or `sub` (`s = 1`). -/
 def BitVec.adc_eq (s : BitVec 1) (a b : BitVec 32) :
     BitVec.adc s a b = BitVec.muxBit s (BitVec.sub a b) (BitVec.add a b) :=
-  Or.elim (BitVec.UIntN.cases1 s)
+  Logic.Or.elim (BitVec.UIntN.cases1 s)
     (fun e => transp
       (fun t _ => BitVec.adc t a b = BitVec.muxBit t (BitVec.sub a b) (BitVec.add a b))
-      (BitVec.adc_zero a b) (Eq.symm e))
+      (BitVec.adc_zero a b) (Logic.Eq.symm e))
     (fun e => transp
       (fun t _ => BitVec.adc t a b = BitVec.muxBit t (BitVec.sub a b) (BitVec.add a b))
-      (BitVec.adc_one a b) (Eq.symm e))
+      (BitVec.adc_one a b) (Logic.Eq.symm e))

@@ -10,7 +10,7 @@ wiz-notes/cohesion-hardware.md, 2.3.
 
 * `Hdl.Bits.Bit.ind`: a property of every bit is a property of 0 and of 1. With it, every
   law of one-bit logic is two (or four, eight) closed evaluations: `Hdl.Bits.Bit.ind` and `rfl`.
-  It rests on the words' range (stage 22l: a `UIntN 1` is 0 or 1, `UIntN.cases1`).
+  It rests on the words' range (stage 22l: a `UIntN 1` is 0 or 1, `BitVec.UIntN.cases1`).
 * The laws as named lemmas (`Hdl.Bits.Bit.and_zero`, `Hdl.Bits.Bit.or_one`, `Hdl.Bits.Bit.not_not`, …), and the
   multiplexer normal form: `Hdl.Bits.Bit.and_mux` (`a & b = a ? b : 0`), `Hdl.Bits.Bit.or_mux`,
   `Hdl.Bits.Bit.not_mux`, so a proof can turn gate-level control logic into the multiplexers
@@ -30,12 +30,12 @@ plain `rfl` can fail where two equal words were built with different range proof
 def Hdl.Bits.Bit.eqv (x y : BitVec 1) (h : BitVec.toNat x = BitVec.toNat y) : x = y := UIntN.ext x y h
 
 /-- the case split -/
-def Hdl.Bits.Bit.cases (x : BitVec 1) : x = Hdl.Bits.Bit.zero ∨ x = Hdl.Bits.Bit.one := UIntN.cases1 x
+def Hdl.Bits.Bit.cases (x : BitVec 1) : x = Hdl.Bits.Bit.zero ∨ x = Hdl.Bits.Bit.one := BitVec.UIntN.cases1 x
 /-- A property of every bit holds when it does of 0 and of 1 (the case split). -/
 def Hdl.Bits.Bit.ind (0 P : BitVec 1 → Prop) (h0 : P Hdl.Bits.Bit.zero) (h1 : P Hdl.Bits.Bit.one) (x : BitVec 1) : P x :=
-  Or.elim (Hdl.Bits.Bit.cases x)
-    (fun (e : x = Hdl.Bits.Bit.zero) => Eq.substProp P (Eq.symm e) h0)
-    (fun (e : x = Hdl.Bits.Bit.one) => Eq.substProp P (Eq.symm e) h1)
+  Logic.Or.elim (Hdl.Bits.Bit.cases x)
+    (fun (e : x = Hdl.Bits.Bit.zero) => Logic.Eq.substProp P (Logic.Eq.symm e) h0)
+    (fun (e : x = Hdl.Bits.Bit.one) => Logic.Eq.substProp P (Logic.Eq.symm e) h1)
 /-- two and three bits at once -/
 def Hdl.Bits.Bit.ind2 (0 P : BitVec 1 → BitVec 1 → Prop) (h00 : P Hdl.Bits.Bit.zero Hdl.Bits.Bit.zero) (h01 : P Hdl.Bits.Bit.zero Hdl.Bits.Bit.one)
     (h10 : P Hdl.Bits.Bit.one Hdl.Bits.Bit.zero) (h11 : P Hdl.Bits.Bit.one Hdl.Bits.Bit.one) (x y : BitVec 1) : P x y :=
@@ -177,7 +177,7 @@ def Hdl.Bits.Bit.ofBool_toBool (x : BitVec 1) : Hdl.Bits.Bit.ofBool (Hdl.Bits.Bi
   Hdl.Bits.Bit.ind (fun (a : BitVec 1) => Hdl.Bits.Bit.ofBool (Hdl.Bits.Bit.toBool a) = a) (Hdl.Bits.Bit.eqv _ _ rfl) (Hdl.Bits.Bit.eqv _ _ rfl) x
 /-- an equation of bits is an equation of their Booleans -/
 def Hdl.Bits.Bit.eq_of_toBool (x y : BitVec 1) (h : Hdl.Bits.Bit.toBool x = Hdl.Bits.Bit.toBool y) : x = y :=
-  Eq.trans (Eq.symm (Hdl.Bits.Bit.ofBool_toBool x)) (Eq.trans (Eq.congrArg Hdl.Bits.Bit.ofBool h) (Hdl.Bits.Bit.ofBool_toBool y))
+  Logic.Eq.trans (Logic.Eq.symm (Hdl.Bits.Bit.ofBool_toBool x)) (Logic.Eq.trans (Logic.Eq.congrArg Hdl.Bits.Bit.ofBool h) (Hdl.Bits.Bit.ofBool_toBool y))
 
 /-- `toBool` is a homomorphism for `&&&`. -/
 def Hdl.Bits.Bit.toBool_and (x y : BitVec 1) : Hdl.Bits.Bit.toBool (x &&& y) = Bool.and (Hdl.Bits.Bit.toBool x) (Hdl.Bits.Bit.toBool y) :=

@@ -648,9 +648,9 @@ def Conc.beq_self : (n : Nat) → Nat.beq n n = .true
 
 /-- A thread of `x :: xs` that is not `x` is in `xs`. -/
 def Conc.mem_tail (u x : Nat) (xs : List Nat) (he : Nat.beq x u = .false) (h : u ∈ List.cons x xs) : u ∈ xs :=
-  Or.elim h
-    (fun e => False.elim (Bool.trueNeFalse
-      (Eq.trans (Eq.symm (Eq.trans (Eq.congrArg (Nat.beq x) e) (Conc.beq_self x))) he)))
+  Logic.Or.elim h
+    (fun e => Logic.False.elim (Logic.Bool.trueNeFalse
+      (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (Nat.beq x) e) (Conc.beq_self x))) he)))
     (fun h' => h')
 
 /-- The cons case of `Conc.pos_append`, for either answer `e` of `Nat.beq x u`. -/
@@ -658,20 +658,20 @@ def Conc.pos_append_cons (u : Nat) (tl : List Nat) (x : Nat) (xs : List Nat) : (
     u ∈ List.cons x xs → (u ∈ xs → Conc.pos u (List.append xs tl) = Conc.pos u xs) →
     Conc.posCons e (Conc.pos u (List.append xs tl)) = Conc.posCons e (Conc.pos u xs)
   | .true, he, h, ih => rfl
-  | .false, he, h, ih => Eq.congrArg Nat.succ (ih (Conc.mem_tail u x xs he h))
+  | .false, he, h, ih => Logic.Eq.congrArg Nat.succ (ih (Conc.mem_tail u x xs he h))
 
 /-- Adding threads at the back of a queue does not move a thread that is in it. -/
 def Conc.pos_append (u : Nat) (tl : List Nat) : (xs : List Nat) → u ∈ xs →
     Conc.pos u (List.append xs tl) = Conc.pos u xs
-  | .nil, h => False.elim h
+  | .nil, h => Logic.False.elim h
   | .cons x xs, h => Conc.pos_append_cons u tl x xs (Nat.beq x u) rfl h (fun h' => Conc.pos_append u tl xs h')
 
 /-- A thread that is not ready is not the ready thread `u`. -/
 def Conc.not_here (ready : Nat → Bool) (u x : Nat) (hu : ready u = .true) (hb : ready x = .false) :
     Nat.beq x u = .false :=
-  Or.elim (Bool.cases (Nat.beq x u))
-    (fun h1 => False.elim (Bool.trueNeFalse
-      (Eq.trans (Eq.symm (Eq.trans (Eq.congrArg ready (Nat.beq_eq x u h1)) hu)) hb)))
+  Logic.Or.elim (Logic.Bool.cases (Nat.beq x u))
+    (fun h1 => Logic.False.elim (Logic.Bool.trueNeFalse
+      (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg ready (Nat.beq_eq x u h1)) hu)) hb)))
     (fun h2 => h2)
 
 /-- What one round-robin step means for a ready thread `u` of the queue `q`, given what
@@ -686,24 +686,24 @@ def Conc.RRStep (u : Nat) (q : List Nat) : Option (Nat × List Nat) → Prop
 closer after `x` is picked. -/
 def Conc.rr_here (u x : Nat) (xs : List Nat) : (e : Bool) → Nat.beq x u = e → u ∈ List.cons x xs →
     (x = u ∨ ((tl : List Nat) → Nat.Lt (Conc.pos u (List.append xs tl)) (Conc.posCons e (Conc.pos u xs))))
-  | .true, he, h => Or.inl (Nat.beq_eq x u he)
-  | .false, he, h => Or.inr (fun tl =>
-      @Eq.mpr' Nat (Conc.pos u (List.append xs tl)) (Conc.pos u xs)
+  | .true, he, h => Logic.Or.inl (Nat.beq_eq x u he)
+  | .false, he, h => Logic.Or.inr (fun tl =>
+      @Logic.Eq.mpr' Nat (Conc.pos u (List.append xs tl)) (Conc.pos u xs)
         (fun k => Nat.Lt k (Nat.succ (Conc.pos u xs))) (Conc.pos_append u tl xs (Conc.mem_tail u x xs he h))
         (Nat.lt_succ_self (Conc.pos u xs)))
 
 /-- Both positions one further back when the head `x` is not `u`. -/
 def Conc.succ_lt (a b : Nat) : (e : Bool) → e = .false → Nat.Lt a b → Nat.Lt (Conc.posCons e a) (Conc.posCons e b)
-  | .true, he, h => False.elim (Bool.trueNeFalse he)
+  | .true, he, h => Logic.False.elim (Logic.Bool.trueNeFalse he)
   | .false, he, h => h
 
 /-- A blocked head `x` stays in front: the step behind it carries over. -/
 def Conc.rr_later (u x : Nat) (xs : List Nat) (he : Nat.beq x u = .false) :
     (o : Option (Nat × List Nat)) → Conc.RRStep u xs o → Conc.RRStep u (List.cons x xs) (Conc.consSnd x o)
-  | .none, h => False.elim h
-  | .some (t, ys), h => Or.elim h
-      (fun e => Or.inl e)
-      (fun k => Or.inr (fun tl => Conc.succ_lt (Conc.pos u (List.append ys tl)) (Conc.pos u xs) (Nat.beq x u) he (k tl)))
+  | .none, h => Logic.False.elim h
+  | .some (t, ys), h => Logic.Or.elim h
+      (fun e => Logic.Or.inl e)
+      (fun k => Logic.Or.inr (fun tl => Conc.succ_lt (Conc.pos u (List.append ys tl)) (Conc.pos u xs) (Nat.beq x u) he (k tl)))
 
 /-- The cons case of `Conc.pick_rr_progress`, for either answer `b` of `ready x`. -/
 def Conc.rr_cons (ready : Nat → Bool) (u : Nat) (hu : ready u = .true) (x : Nat) (xs : List Nat) :
@@ -722,7 +722,7 @@ next queue. A position is a number, so while `u` stays ready it is picked within
 ahead of it. -/
 def Conc.pick_rr_progress (ready : Nat → Bool) (u : Nat) (hu : ready u = .true) :
     (q : List Nat) → u ∈ q → Conc.RRStep u q (Conc.pick ready q 0)
-  | .nil, h => False.elim h
+  | .nil, h => Logic.False.elim h
   | .cons x xs, h => Conc.rr_cons ready u hu x xs (ready x) rfl h (fun h' => Conc.pick_rr_progress ready u hu xs h')
 
 /-- What `Conc.pick` returned is a ready thread (or nothing). -/
@@ -747,5 +747,5 @@ def Conc.pick_ready_cons (ready : Nat → Bool) (x : Nat) (xs : List Nat) : (b :
 /-- **The scheduler only runs ready threads**, whatever the script: every thread
 `Conc.pick` returns is ready. -/
 def Conc.pick_ready (ready : Nat → Bool) : (q : List Nat) → (c : Nat) → Conc.Picked ready (Conc.pick ready q c)
-  | .nil, c => True.intro
+  | .nil, c => Logic.True.intro
   | .cons x xs, c => Conc.pick_ready_cons ready x xs (ready x) rfl c (fun c' => Conc.pick_ready ready xs c')

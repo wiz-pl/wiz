@@ -9,7 +9,7 @@ import Scry.QuireCursor
 # Scry.QuireFindings: a findings index on Quire
 
 The project driver (`Scry.ProjectIO`) computes findings that its report renders from
-JSON. This module is the **index** over those findings, in the shape the benchmark
+JSON. This module is the **index** Optic.over those findings, in the shape the benchmark
 measured (`Tests/fixtures/storage-engine/bench/`): a finding is a 32-byte `Node`
 
 | field | value |
@@ -44,11 +44,11 @@ tests that need the rows) walks the tree.
 
 -- ## Hashing (the record's numeric columns)
 
-/-- FNV-1a-64 over a string, wrapping at 64 bits. This is `Scry.QuireMmap`'s store hash
-(`Store.fnvByte`/`Store.fnvOffset`), the one the page checksums use; the workflow
+/-- FNV-1a-64 Optic.over a string, wrapping at 64 bits. This is `Scry.QuireMmap`'s store hash
+(`Optic.Store.fnvByte`/`Optic.Store.fnvOffset`), the one the page checksums use; the workflow
 store's `Scry.Identity.fnv` is the same function in the scry package. -/
 def Scry.fiFnv (s : String) : U64 :=
-  List.foldl (fun h c => Store.fnvByte h (Char.code c)) Store.fnvOffset (String.chars s)
+  List.foldl (fun h c => Optic.Store.fnvByte h (Char.code c)) Optic.Store.fnvOffset (String.chars s)
 
 /-- The low 32 bits of `fiFnv`, the record's `kind`/file column. -/
 def Scry.fiHash32 (s : String) : U32 := U32.ofNat (UIntN.toNat (Scry.fiFnv s))
@@ -90,7 +90,7 @@ def Scry.FindingsIndexRow.make (rule : String) (severity : Nat) (file : String) 
   Scry.FindingsIndexRow.mk (Scry.fiId rule file function message line) rule severity file line
     function message
 
-/-- The rows as a set by `id`: the index is a set, so two findings with the same
+/-- The rows as a Optic.set by `id`: the index is a Optic.set, so two findings with the same
 identity are one record (the report still lists both). -/
 def Scry.fiDedupe (rows : List Scry.FindingsIndexRow) : List Scry.FindingsIndexRow :=
   List.map (fun p => p.2)
@@ -229,7 +229,7 @@ def Scry.fiLoadJson (path : String) : EIO (Except String (List Scry.FindingsInde
 
 -- ## Quire backend
 
-/-- A commutative fingerprint of a key set (sum plus three times the xor). The cache
+/-- A commutative fingerprint of a key Optic.set (sum plus three times the xor). The cache
 compares it with the freshly computed rows: a stale or partially written index is a
 miss, and a fresh one is a hit. -/
 def Scry.fiPrint (ks : List Scry.FindingKey) : U64 :=
@@ -237,7 +237,7 @@ def Scry.fiPrint (ks : List Scry.FindingKey) : U64 :=
   let x := List.foldl (fun a k => UIntN.xor a k.id) (U64.ofNat 0) ks;
   UIntN.add s (UIntN.mul (U64.ofNat 3) x)
 
-/-- Add every row to a write-set (one commit). -/
+/-- Add every row to a write-Optic.set (one commit). -/
 def Scry.fiNodes (s : QSnapshot) (rows : List Scry.FindingsIndexRow) : QSnapshot :=
   List.foldl (fun s r =>
       QSnapshot.record s r.id (.some (.set (Scry.FindingsIndexRow.node r)))) s rows
@@ -354,7 +354,7 @@ def Scry.fiLoadQuire (path : String) : EIO (Except String (List Scry.FindingKey)
 
 /-- Append one analysis run's rows to the store in **one** commit. Every record the
 commit touches (the rows and the two sentinels) is stamped with the new generation; a
-row the run did not set keeps its older stamp and is not part of the new run. Returns
+row the run did not Optic.set keeps its older stamp and is not part of the new run. Returns
 `(generation, rows, fingerprint)`. -/
 def Scry.fiSaveRun (path : String) (rows0 : List Scry.FindingsIndexRow) :
     EIO (U64 × Nat × U64) := do

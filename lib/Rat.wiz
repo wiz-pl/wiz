@@ -139,35 +139,35 @@ of atom `i`. -/
 def Rat.QExpr.env_get : (ρ : List Rat.Q) → (i : Nat) → Nat.lt i (List.length ρ) = .true →
     (IntExpr.get (Rat.QExpr.env ρ) (i + i) = (Rat.QExpr.get ρ i).num) ∧
     (IntExpr.get (Rat.QExpr.env ρ) (Nat.succ (i + i)) = (Rat.QExpr.get ρ i).den)
-  | .nil, i, h => absurd (Bool.trueNeFalse (Eq.trans (Eq.symm h) (Nat.lt_zero i)))
+  | .nil, i, h => absurd (Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm h) (Nat.lt_zero i)))
   | .cons p _, .zero, _ => (rfl, rfl)
   | .cons p ρ, .succ i, h =>
-    let e : Nat.succ i + Nat.succ i = Nat.succ (Nat.succ (i + i)) := Eq.congrArg Nat.succ (Nat.add_succ i i);
+    let e : Nat.succ i + Nat.succ i = Nat.succ (Nat.succ (i + i)) := Logic.Eq.congrArg Nat.succ (Nat.add_succ i i);
     let ih := Rat.QExpr.env_get ρ i h;
-    (Eq.trans (Eq.congrArg (IntExpr.get (Rat.QExpr.env (.cons p ρ))) e) ih.1,
-     Eq.trans (Eq.congrArg (fun j => IntExpr.get (Rat.QExpr.env (.cons p ρ)) (Nat.succ j)) e) ih.2)
+    (Logic.Eq.trans (Logic.Eq.congrArg (IntExpr.get (Rat.QExpr.env (.cons p ρ))) e) ih.1,
+     Logic.Eq.trans (Logic.Eq.congrArg (fun j => IntExpr.get (Rat.QExpr.env (.cons p ρ)) (Nat.succ j)) e) ih.2)
 
 /-- The numerator and denominator of the value are those of `Rat.QExpr.toFrac`. -/
 def Rat.QExpr.sound (ρ : List Rat.Q) : (e : Rat.QExpr) → Rat.QExpr.wf (List.length ρ) e = .true →
     ((Rat.QExpr.eval ρ e).num = IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).1) ∧
     ((Rat.QExpr.eval ρ e).den = IntExpr.eval (Rat.QExpr.env ρ) (Rat.QExpr.toFrac e).2)
-  | .atom i, hw => let h := Rat.QExpr.env_get ρ i hw; (Eq.symm h.1, Eq.symm h.2)
+  | .atom i, hw => let h := Rat.QExpr.env_get ρ i hw; (Logic.Eq.symm h.1, Logic.Eq.symm h.2)
   | .lit n, _ => (rfl, rfl)
   | .add a b, hw =>
-    let ha := Rat.QExpr.sound ρ a (Bool.and_left _ _ hw);
-    let hb := Rat.QExpr.sound ρ b (Bool.and_right _ _ hw);
-    (Eq.congrArg2 (fun x y => x + y) (Eq.congrArg2 (fun x y => x * y) ha.1 hb.2) (Eq.congrArg2 (fun x y => x * y) hb.1 ha.2),
-     Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
+    let ha := Rat.QExpr.sound ρ a (Logic.Bool.and_left _ _ hw);
+    let hb := Rat.QExpr.sound ρ b (Logic.Bool.and_right _ _ hw);
+    (Logic.Eq.congrArg2 (fun x y => x + y) (Logic.Eq.congrArg2 (fun x y => x * y) ha.1 hb.2) (Logic.Eq.congrArg2 (fun x y => x * y) hb.1 ha.2),
+     Logic.Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
   | .mul a b, hw =>
-    let ha := Rat.QExpr.sound ρ a (Bool.and_left _ _ hw);
-    let hb := Rat.QExpr.sound ρ b (Bool.and_right _ _ hw);
-    (Eq.congrArg2 (fun x y => x * y) ha.1 hb.1, Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
-  | .neg a, hw => let ha := Rat.QExpr.sound ρ a hw; (Eq.congrArg (fun x => -x) ha.1, ha.2)
+    let ha := Rat.QExpr.sound ρ a (Logic.Bool.and_left _ _ hw);
+    let hb := Rat.QExpr.sound ρ b (Logic.Bool.and_right _ _ hw);
+    (Logic.Eq.congrArg2 (fun x y => x * y) ha.1 hb.1, Logic.Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
+  | .neg a, hw => let ha := Rat.QExpr.sound ρ a hw; (Logic.Eq.congrArg (fun x => -x) ha.1, ha.2)
   | .sub a b, hw =>
-    let ha := Rat.QExpr.sound ρ a (Bool.and_left _ _ hw);
-    let hb := Rat.QExpr.sound ρ b (Bool.and_right _ _ hw);
-    (Eq.congrArg2 (fun x y => x + y) (Eq.congrArg2 (fun x y => x * y) ha.1 hb.2) (Eq.congrArg2 (fun x y => -x * y) hb.1 ha.2),
-     Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
+    let ha := Rat.QExpr.sound ρ a (Logic.Bool.and_left _ _ hw);
+    let hb := Rat.QExpr.sound ρ b (Logic.Bool.and_right _ _ hw);
+    (Logic.Eq.congrArg2 (fun x y => x + y) (Logic.Eq.congrArg2 (fun x y => x * y) ha.1 hb.2) (Logic.Eq.congrArg2 (fun x y => -x * y) hb.1 ha.2),
+     Logic.Eq.congrArg2 (fun x y => x * y) ha.2 hb.2)
 
 /-- Two expressions are equal up to `≈` when `num₁ · den₂ = num₂ · den₁` as
 integers, which `IntExpr.prove` decides; `h` checks both the atoms and the normal
@@ -176,12 +176,12 @@ def Rat.QExpr.prove (ρ : List Rat.Q) (a b : Rat.QExpr)
     (h : Bool.and (Bool.and (Rat.QExpr.wf (List.length ρ) a) (Rat.QExpr.wf (List.length ρ) b))
            (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
     Rat.QExpr.eval ρ a ≈ Rat.QExpr.eval ρ b :=
-  let hw := Bool.and_left _ _ h;
-  let ha := Rat.QExpr.sound ρ a (Bool.and_left _ _ hw);
-  let hb := Rat.QExpr.sound ρ b (Bool.and_right _ _ hw);
-  Eq.trans (Eq.congrArg2 (fun x y => x * y) ha.1 hb.2)
-    (Eq.trans (IntExpr.prove (Rat.QExpr.env ρ) (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2) (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2) (Bool.and_right _ _ h))
-      (Eq.symm (Eq.congrArg2 (fun x y => x * y) hb.1 ha.2)))
+  let hw := Logic.Bool.and_left _ _ h;
+  let ha := Rat.QExpr.sound ρ a (Logic.Bool.and_left _ _ hw);
+  let hb := Rat.QExpr.sound ρ b (Logic.Bool.and_right _ _ hw);
+  Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x * y) ha.1 hb.2)
+    (Logic.Eq.trans (IntExpr.prove (Rat.QExpr.env ρ) (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2) (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2) (Logic.Bool.and_right _ _ h))
+      (Logic.Eq.symm (Logic.Eq.congrArg2 (fun x y => x * y) hb.1 ha.2)))
 
 /-- `x ≈ y`, from expressions that evaluate to `x` and `y`. `q_ring!` expands to
 this. -/
@@ -189,7 +189,7 @@ def Rat.QExpr.proveAt (x y : Rat.Q) (ρ : List Rat.Q) (a b : Rat.QExpr) (hx : Ra
     (h : Bool.and (Bool.and (Rat.QExpr.wf (List.length ρ) a) (Rat.QExpr.wf (List.length ρ) b))
            (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac a).1 (Rat.QExpr.toFrac b).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac b).1 (Rat.QExpr.toFrac a).2))) = .true) :
     x ≈ y :=
-  @Eq.mp' Rat.Q (Rat.QExpr.eval ρ b) y (fun z => x ≈ z) hy (@Eq.mp' Rat.Q (Rat.QExpr.eval ρ a) x (fun z => z ≈ Rat.QExpr.eval ρ b) hx (Rat.QExpr.prove ρ a b h))
+  @Logic.Eq.mp' Rat.Q (Rat.QExpr.eval ρ b) y (fun z => x ≈ z) hy (@Logic.Eq.mp' Rat.Q (Rat.QExpr.eval ρ a) x (fun z => z ≈ Rat.QExpr.eval ρ b) hx (Rat.QExpr.prove ρ a b h))
 
 /-- The macro behind `q_ring!`. -/
 def Rat.QRing.expand : Macro := fun stx => Ring.Reify.expand "Rat.QExpr" stx
@@ -201,40 +201,40 @@ attribute [macro term.qRing] Rat.QRing.expand
 /-- `≈` is reflexive. -/
 def Rat.Q.refl (p : Rat.Q) : p ≈ p := refl (p.num * p.den)
 /-- `≈` is symmetric. -/
-def Rat.Q.symm {ω p q : Rat.Q} (h : p ≈ q) : q ≈ p := Eq.symm h
+def Rat.Q.symm {ω p q : Rat.Q} (h : p ≈ q) : q ≈ p := Logic.Eq.symm h
 /-- `≈` is transitive. -/
 def Rat.Q.trans {ω p q r : Rat.Q} (h1 : p ≈ q) (h2 : q ≈ r) : p ≈ r :=
   -- q.den * (p.num * r.den) = q.den * (r.num * p.den)
   Int.eq_of_mul_eq_mul_left q.den (p.num * r.den) (r.num * p.den) q.pos
-    (Eq.via (p.num * q.den * r.den) (int_ring! q.den * (p.num * r.den) = p.num * q.den * r.den)
-      (Eq.via (q.num * p.den * r.den) (Eq.congrArg (fun z => z * r.den) h1)
-        (Eq.via (p.den * (q.num * r.den)) (int_ring! q.num * p.den * r.den = p.den * (q.num * r.den))
-          (Eq.via (p.den * (r.num * q.den)) (Eq.congrArg (fun z => p.den * z) h2)
+    (Logic.Eq.via (p.num * q.den * r.den) (int_ring! q.den * (p.num * r.den) = p.num * q.den * r.den)
+      (Logic.Eq.via (q.num * p.den * r.den) (Logic.Eq.congrArg (fun z => z * r.den) h1)
+        (Logic.Eq.via (p.den * (q.num * r.den)) (int_ring! q.num * p.den * r.den = p.den * (q.num * r.den))
+          (Logic.Eq.via (p.den * (r.num * q.den)) (Logic.Eq.congrArg (fun z => p.den * z) h2)
             (int_ring! p.den * (r.num * q.den) = q.den * (r.num * p.den))))))
 /-- Equal rationals are equivalent. -/
-def Rat.Q.ofEq {ω p q : Rat.Q} (e : p = q) : p ≈ q := Eq.mp' (fun (x : Rat.Q) => p ≈ x) e (Rat.Q.refl p)
+def Rat.Q.ofEq {ω p q : Rat.Q} (e : p = q) : p ≈ q := Logic.Eq.mp' (fun (x : Rat.Q) => p ≈ x) e (Rat.Q.refl p)
 
 -- ## The operations respect `≈`
 
 /-- Addition respects `≈`. -/
 def Rat.Q.add_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') : p + q ≈ p' + q' :=
-  Eq.via (p.num * p'.den * (q.den * q'.den) + q.num * q'.den * (p.den * p'.den))
+  Logic.Eq.via (p.num * p'.den * (q.den * q'.den) + q.num * q'.den * (p.den * p'.den))
     (int_ring! (p.num * q.den + q.num * p.den) * (p'.den * q'.den)
        = p.num * p'.den * (q.den * q'.den) + q.num * q'.den * (p.den * p'.den))
-    (Eq.via (p'.num * p.den * (q.den * q'.den) + q'.num * q.den * (p.den * p'.den))
-      (Eq.congrArg2 (fun x y => x * (q.den * q'.den) + y * (p.den * p'.den)) hp hq)
+    (Logic.Eq.via (p'.num * p.den * (q.den * q'.den) + q'.num * q.den * (p.den * p'.den))
+      (Logic.Eq.congrArg2 (fun x y => x * (q.den * q'.den) + y * (p.den * p'.den)) hp hq)
       (int_ring! p'.num * p.den * (q.den * q'.den) + q'.num * q.den * (p.den * p'.den)
          = (p'.num * q'.den + q'.num * p'.den) * (p.den * q.den)))
 /-- Negation respects `≈`. -/
 def Rat.Q.neg_congr {ω p p' : Rat.Q} (hp : p ≈ p') : -p ≈ -p' :=
-  Eq.via (-(p.num * p'.den)) (int_ring! -p.num * p'.den = -(p.num * p'.den))
-    (Eq.via (-(p'.num * p.den)) (Eq.congrArg (fun x => -x) hp) (int_ring! -(p'.num * p.den) = -p'.num * p.den))
+  Logic.Eq.via (-(p.num * p'.den)) (int_ring! -p.num * p'.den = -(p.num * p'.den))
+    (Logic.Eq.via (-(p'.num * p.den)) (Logic.Eq.congrArg (fun x => -x) hp) (int_ring! -(p'.num * p.den) = -p'.num * p.den))
 /-- Multiplication respects `≈`. -/
 def Rat.Q.mul_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') : p * q ≈ p' * q' :=
-  Eq.via (p.num * p'.den * (q.num * q'.den))
+  Logic.Eq.via (p.num * p'.den * (q.num * q'.den))
     (int_ring! p.num * q.num * (p'.den * q'.den) = p.num * p'.den * (q.num * q'.den))
-    (Eq.via (p'.num * p.den * (q'.num * q.den))
-      (Eq.congrArg2 (fun x y => x * y) hp hq)
+    (Logic.Eq.via (p'.num * p.den * (q'.num * q.den))
+      (Logic.Eq.congrArg2 (fun x y => x * y) hp hq)
       (int_ring! p'.num * p.den * (q'.num * q.den) = p'.num * q'.num * (p.den * q.den)))
 /-- Subtraction respects `≈`. -/
 def Rat.Q.sub_congr {ω p p' q q' : Rat.Q} (hp : p ≈ p') (hq : q ≈ q') : p - q ≈ p' - q' :=
@@ -432,8 +432,8 @@ def Rat.Q.abs (p : Rat.Q) : Rat.Q := Rat.Q.mk (Int.abs p.num) p.den p.pos
 
 /-- `Rat.Q.abs` respects `≈`. -/
 def Rat.Q.abs_congr {ω p q : Rat.Q} (e : p ≈ q) : Rat.Q.abs p ≈ Rat.Q.abs q :=
-  Eq.trans (Int.abs_mul_pos p.num q.den q.pos)
-    (Eq.trans (Eq.congrArg Int.abs e) (Eq.symm (Int.abs_mul_pos q.num p.den p.pos)))
+  Logic.Eq.trans (Int.abs_mul_pos p.num q.den q.pos)
+    (Logic.Eq.trans (Logic.Eq.congrArg Int.abs e) (Logic.Eq.symm (Int.abs_mul_pos q.num p.den p.pos)))
 /-- `0 ≤ |p|`. -/
 def Rat.Q.abs_nonneg (p : Rat.Q) : 0 ≤ Rat.Q.abs p := @Rat.Q.le_of_nonneg (Rat.Q.abs p) (Int.abs_nonneg p.num)
 /-- `p ≤ |p|`. -/
@@ -444,7 +444,7 @@ def Rat.Q.neg_le_abs (p : Rat.Q) : -p ≤ Rat.Q.abs p :=
   Int.mul_le_mul_of_nonneg_right p.den (-p.num) (Int.abs p.num) (Int.nonneg_of_pos p.den p.pos) (Int.neg_le_abs p.num)
 /-- `p ≤ r → -p ≤ r → |p| ≤ r`. -/
 def Rat.Q.abs_le {ω p r : Rat.Q} (h1 : p ≤ r) (h2 : -p ≤ r) : Rat.Q.abs p ≤ r :=
-  Int.Le.congr (Eq.symm (Int.abs_mul_pos p.num r.den r.pos)) (refl (r.num * p.den))
+  Int.Le.congr (Logic.Eq.symm (Int.abs_mul_pos p.num r.den r.pos)) (refl (r.num * p.den))
     (Int.abs_le (p.num * r.den) (r.num * p.den) h1 (Int.Le.congr (int_ring! -p.num * r.den = -(p.num * r.den)) (refl _) h2))
 /-- `|p| ≤ r → p ≤ r`. -/
 def Rat.Q.le_of_abs_le {ω p r : Rat.Q} (h : Rat.Q.abs p ≤ r) : p ≤ r := Rat.Q.le_trans (Rat.Q.le_abs p) h
@@ -452,9 +452,9 @@ def Rat.Q.le_of_abs_le {ω p r : Rat.Q} (h : Rat.Q.abs p ≤ r) : p ≤ r := Rat
 def Rat.Q.neg_le_of_abs_le {ω p r : Rat.Q} (h : Rat.Q.abs p ≤ r) : -p ≤ r := Rat.Q.le_trans (Rat.Q.neg_le_abs p) h
 /-- `|p · q| ≈ |p| · |q|`. -/
 def Rat.Q.abs_mul (p q : Rat.Q) : Rat.Q.abs (p * q) ≈ Rat.Q.abs p * Rat.Q.abs q :=
-  Eq.congrArg (fun z => z * (p.den * q.den)) (Int.abs_mul p.num q.num)
+  Logic.Eq.congrArg (fun z => z * (p.den * q.den)) (Int.abs_mul p.num q.num)
 /-- `|-p| ≈ |p|`. -/
-def Rat.Q.abs_neg (p : Rat.Q) : Rat.Q.abs (-p) ≈ Rat.Q.abs p := Eq.congrArg (fun z => z * p.den) (Int.abs_neg p.num)
+def Rat.Q.abs_neg (p : Rat.Q) : Rat.Q.abs (-p) ≈ Rat.Q.abs p := Logic.Eq.congrArg (fun z => z * p.den) (Int.abs_neg p.num)
 /-- `|p - q| ≈ |q - p|`. -/
 def Rat.Q.abs_sub_comm (p q : Rat.Q) : Rat.Q.abs (p - q) ≈ Rat.Q.abs (q - p) :=
   Rat.Q.trans (Rat.Q.abs_congr (q_ring! p - q ≈ -(q - p))) (Rat.Q.abs_neg (q - p))
@@ -467,7 +467,7 @@ def Rat.Q.abs_sub_le (p q r : Rat.Q) : Rat.Q.abs (p - r) ≤ Rat.Q.abs (p - q) +
   Rat.Q.le_congr (Rat.Q.abs_congr (q_ring! p - q + (q - r) ≈ p - r)) (Rat.Q.refl _) (Rat.Q.abs_add (p - q) (q - r))
 /-- `|p| ≈ p` for `0 ≤ p`. -/
 def Rat.Q.abs_of_nonneg {ω p : Rat.Q} (h : 0 ≤ p) : Rat.Q.abs p ≈ p :=
-  Eq.congrArg (fun z => z * p.den) (Int.abs_of_nonneg p.num (Rat.Q.nonneg_of_le h))
+  Logic.Eq.congrArg (fun z => z * p.den) (Int.abs_of_nonneg p.num (Rat.Q.nonneg_of_le h))
 /-- `-r ≤ p → p ≤ r → |p| ≤ r`. -/
 def Rat.Q.abs_le_of_bounds {ω p r : Rat.Q} (h1 : -r ≤ p) (h2 : p ≤ r) : Rat.Q.abs p ≤ r :=
   Rat.Q.abs_le h2 (Rat.Q.le_congr (Rat.Q.refl _) (q_ring! -(-r) ≈ r) (Rat.Q.neg_le_neg h1))
@@ -515,14 +515,14 @@ def Rat.Q.ofNat (n : Nat) : Rat.Q := Rat.Q.ofInt (Int.ofNat n)
 def Rat.Q.ceil (p : Rat.Q) : Nat := Nat.succ (Int.natAbs p.num)
 /-- `Rat.Q.ceil p` is `|p.num| + 1`. -/
 def Rat.Q.ceil_num (p : Rat.Q) : Int.ofNat (Rat.Q.ceil p) = Int.abs p.num + 1 :=
-  @Eq.trans Int (Int.ofNat (Rat.Q.ceil p)) (Int.ofNat (Int.natAbs p.num) + 1) (Int.abs p.num + 1)
-    (Int.ofNat_succ (Int.natAbs p.num)) (Eq.congrArg (fun z => z + 1) (Int.ofNat_natAbs p.num))
+  @Logic.Eq.trans Int (Int.ofNat (Rat.Q.ceil p)) (Int.ofNat (Int.natAbs p.num) + 1) (Int.abs p.num + 1)
+    (Int.ofNat_succ (Int.natAbs p.num)) (Logic.Eq.congrArg (fun z => z + 1) (Int.ofNat_natAbs p.num))
 /-- The archimedean property: `p < Rat.Q.ceil p`. -/
 def Rat.Q.lt_ceil (p : Rat.Q) : p < Rat.Q.ofNat (Rat.Q.ceil p) :=
   -- a·1 ≤ |a| ≤ |a|·b < |a|·b + b = (|a| + 1)·b
   Int.Lt.congr (int_ring! p.num = p.num * 1)
-    (Eq.trans (int_ring! Int.abs p.num * p.den + p.den = (Int.abs p.num + 1) * p.den)
-      (Eq.congrArg (fun z => z * p.den) (Eq.symm (Rat.Q.ceil_num p))))
+    (Logic.Eq.trans (int_ring! Int.abs p.num * p.den + p.den = (Int.abs p.num + 1) * p.den)
+      (Logic.Eq.congrArg (fun z => z * p.den) (Logic.Eq.symm (Rat.Q.ceil_num p))))
     (Int.lt_of_le_of_lt p.num (Int.abs p.num * p.den) (Int.abs p.num * p.den + p.den)
       (Int.le_trans p.num (Int.abs p.num) (Int.abs p.num * p.den) (Int.le_abs p.num)
         (Int.Le.congr (int_ring! Int.abs p.num * 1 = Int.abs p.num) (refl _)

@@ -55,8 +55,8 @@ structure Scry.ProjectReport where
 /-- The original file and text of a span, using its own unit's file table. -/
 def Scry.Project.spanFile (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Wil.Span) :
     String × String :=
-  let uri := List.getD u.tu.paths sp.file u.path;
-  let text := List.getD u.tu.files sp.file "";
+  let uri := WordArray.List.getD u.tu.paths sp.file u.path;
+  let text := WordArray.List.getD u.tu.files sp.file "";
   (uri, text)
 
 /-- The origin of a span; when the original text is unavailable (a missing system
@@ -75,7 +75,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
     (acc : Scry.OriginMap) : Scry.OriginMap :=
   match funcs with
   | .nil => List.reverse acc
-  | .cons f rest => match Scry.nthOpt p.units (List.getD p.funcTu i 0) with
+  | .cons f rest => match Scry.nthOpt p.units (WordArray.List.getD p.funcTu i 0) with
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
       let g := Scry.flatten f;

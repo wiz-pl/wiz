@@ -778,7 +778,7 @@ def Scry.dropSuffix (cs : List Char) : List Char :=
     | .false => cs
 
 /-- A C integer literal (decimal, `0x` hex, or leading-0 octal) as a value and whether
-it is unsigned. Not modelled: digit separators, binary literals, `L`-typed widths. -/
+it is unsigned. Logic.Not modelled: digit separators, binary literals, `L`-typed widths. -/
 def Scry.parseCInt (text : String) : Option (Nat × Bool) :=
   let cs := String.chars (String.trim text);
   let us := Scry.litUnsigned cs;

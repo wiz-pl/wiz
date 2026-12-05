@@ -66,7 +66,7 @@ def Ring.Key.cmp_eq : (xs ys : List Nat) → Ring.Key.cmp xs ys = .eq → xs = y
   | .cons _ _, .nil, h => absurd h.1
   | .cons x xs, .cons y ys, h =>
     let hs := Ordering.andThen_eq (Nat.cmp x y) (Ring.Key.cmp xs ys) h;
-    Eq.congrArg2 List.cons (Nat.cmp_eq x y hs.1) (Ring.Key.cmp_eq xs ys hs.2)
+    Logic.Eq.congrArg2 List.cons (Nat.cmp_eq x y hs.1) (Ring.Key.cmp_eq xs ys hs.2)
 
 /-- The product of the atoms of a key. -/
 def Ring.Key.prod (ρ : List Nat) : List Nat → Nat
@@ -139,7 +139,7 @@ def Ring.Key.prod_insertB (ρ : List Nat) (x y : Nat) (ys rec : List Nat)
     (ih : Ring.Key.prod ρ rec = Ring.NatExpr.get ρ x * Ring.Key.prod ρ ys) :
     (b : Bool) → Ring.Key.prod ρ (Ring.Key.insertB b x y ys rec) = Ring.NatExpr.get ρ x * (Ring.NatExpr.get ρ y * Ring.Key.prod ρ ys)
   | .true => rfl
-  | .false => Eq.trans (Eq.congrArg (fun z => Ring.NatExpr.get ρ y * z) ih)
+  | .false => Logic.Eq.trans (Logic.Eq.congrArg (fun z => Ring.NatExpr.get ρ y * z) ih)
                 (Nat.mul_left_comm (Ring.NatExpr.get ρ y) (Ring.NatExpr.get ρ x) (Ring.Key.prod ρ ys))
 /-- Inserting an atom multiplies the product by it. -/
 def Ring.Key.prod_insert (ρ : List Nat) (x : Nat) : (ys : List Nat) →
@@ -149,15 +149,15 @@ def Ring.Key.prod_insert (ρ : List Nat) (x : Nat) : (ys : List Nat) →
 /-- The product of merged keys is the product of the products. -/
 def Ring.Key.prod_merge (ρ : List Nat) : (xs ys : List Nat) →
     Ring.Key.prod ρ (Ring.Key.merge xs ys) = Ring.Key.prod ρ xs * Ring.Key.prod ρ ys
-  | .nil, ys => Eq.symm (Nat.add_zero (Ring.Key.prod ρ ys))
+  | .nil, ys => Logic.Eq.symm (Nat.add_zero (Ring.Key.prod ρ ys))
   | .cons x xs, ys =>
     calc Ring.Key.prod ρ (Ring.Key.merge (.cons x xs) ys)
         = Ring.NatExpr.get ρ x * Ring.Key.prod ρ (Ring.Key.merge xs ys) :=
           Ring.Key.prod_insert ρ x (Ring.Key.merge xs ys)
          _ = Ring.NatExpr.get ρ x * (Ring.Key.prod ρ xs * Ring.Key.prod ρ ys) :=
-          Eq.congrArg (fun z => Ring.NatExpr.get ρ x * z) (Ring.Key.prod_merge ρ xs ys)
+          Logic.Eq.congrArg (fun z => Ring.NatExpr.get ρ x * z) (Ring.Key.prod_merge ρ xs ys)
          _ = Ring.NatExpr.get ρ x * Ring.Key.prod ρ xs * Ring.Key.prod ρ ys :=
-          Eq.symm (Nat.mul_assoc (Ring.NatExpr.get ρ x) (Ring.Key.prod ρ xs) (Ring.Key.prod ρ ys))
+          Logic.Eq.symm (Nat.mul_assoc (Ring.NatExpr.get ρ x) (Ring.Key.prod ρ xs) (Ring.Key.prod ρ ys))
 
 /-- Soundness of `Ring.NatPoly.addMonoO`. -/
 def Ring.NatPoly.eval_addMonoO (ρ : List Nat) (c : Nat) (xs : List Nat) (d : Nat) (ys : List Nat) (p rec : Ring.NatPoly)
@@ -171,13 +171,13 @@ def Ring.NatPoly.eval_addMonoO (ρ : List Nat) (c : Nat) (xs : List Nat) (d : Na
     calc Ring.NatPoly.eval ρ (Ring.NatPoly.addMonoO .eq c xs d ys p rec)
         = (c + d) * Ring.Key.prod ρ xs + Ring.NatPoly.eval ρ p := rfl
          _ = (c * Ring.Key.prod ρ xs + d * Ring.Key.prod ρ xs) + Ring.NatPoly.eval ρ p :=
-          Eq.congrArg (fun z => z + Ring.NatPoly.eval ρ p) (Nat.add_mul c d (Ring.Key.prod ρ xs))
+          Logic.Eq.congrArg (fun z => z + Ring.NatPoly.eval ρ p) (Nat.add_mul c d (Ring.Key.prod ρ xs))
          _ = c * Ring.Key.prod ρ xs + (d * Ring.Key.prod ρ xs + Ring.NatPoly.eval ρ p) :=
           Nat.add_assoc (c * Ring.Key.prod ρ xs) (d * Ring.Key.prod ρ xs) (Ring.NatPoly.eval ρ p)
          _ = c * Ring.Key.prod ρ xs + (d * Ring.Key.prod ρ ys + Ring.NatPoly.eval ρ p) :=
-          Eq.congrArg (fun (zs : List Nat) => c * Ring.Key.prod ρ xs + (d * Ring.Key.prod ρ zs + Ring.NatPoly.eval ρ p)) e
+          Logic.Eq.congrArg (fun (zs : List Nat) => c * Ring.Key.prod ρ xs + (d * Ring.Key.prod ρ zs + Ring.NatPoly.eval ρ p)) e
   | .gt, _ =>
-    Eq.trans (Eq.congrArg (fun z => d * Ring.Key.prod ρ ys + z) ih)
+    Logic.Eq.trans (Logic.Eq.congrArg (fun z => d * Ring.Key.prod ρ ys + z) ih)
       (Nat.add_left_comm (d * Ring.Key.prod ρ ys) (c * Ring.Key.prod ρ xs) (Ring.NatPoly.eval ρ p))
 /-- Adding a monomial adds its value. -/
 def Ring.NatPoly.eval_addMono (ρ : List Nat) (c : Nat) (xs : List Nat) : (p : Ring.NatPoly) →
@@ -194,30 +194,30 @@ def Ring.NatPoly.eval_add (ρ : List Nat) : (p q : Ring.NatPoly) → Ring.NatPol
         = m.1 * Ring.Key.prod ρ m.2 + Ring.NatPoly.eval ρ (Ring.NatPoly.add p q) :=
           Ring.NatPoly.eval_addMono ρ m.1 m.2 (Ring.NatPoly.add p q)
          _ = m.1 * Ring.Key.prod ρ m.2 + (Ring.NatPoly.eval ρ p + Ring.NatPoly.eval ρ q) :=
-          Eq.congrArg (fun z => m.1 * Ring.Key.prod ρ m.2 + z) (Ring.NatPoly.eval_add ρ p q)
+          Logic.Eq.congrArg (fun z => m.1 * Ring.Key.prod ρ m.2 + z) (Ring.NatPoly.eval_add ρ p q)
          _ = m.1 * Ring.Key.prod ρ m.2 + Ring.NatPoly.eval ρ p + Ring.NatPoly.eval ρ q :=
-          Eq.symm (Nat.add_assoc (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ p) (Ring.NatPoly.eval ρ q))
+          Logic.Eq.symm (Nat.add_assoc (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ p) (Ring.NatPoly.eval ρ q))
 /-- `(a·c)·(b·d) = (a·b)·(c·d)`: coefficients and products of atoms rearranged. -/
 def Ring.NatPoly.mono_mul (a b c d : Nat) : a * c * (b * d) = a * b * (c * d) :=
   calc a * c * (b * d)
       = a * (c * (b * d)) := Nat.mul_assoc a c (b * d)
-       _ = a * (b * (c * d)) := Eq.congrArg (fun z => a * z) (Nat.mul_left_comm c b d)
-       _ = a * b * (c * d) := Eq.symm (Nat.mul_assoc a b (c * d))
+       _ = a * (b * (c * d)) := Logic.Eq.congrArg (fun z => a * z) (Nat.mul_left_comm c b d)
+       _ = a * b * (c * d) := Logic.Eq.symm (Nat.mul_assoc a b (c * d))
 /-- Multiplying by a monomial multiplies by its value. -/
 def Ring.NatPoly.eval_mulMono (ρ : List Nat) (c : Nat) (xs : List Nat) : (q : Ring.NatPoly) →
     Ring.NatPoly.eval ρ (Ring.NatPoly.mulMono c xs q) = c * Ring.Key.prod ρ xs * Ring.NatPoly.eval ρ q
-  | .nil => Eq.symm (Nat.mul_zero (c * Ring.Key.prod ρ xs))
+  | .nil => Logic.Eq.symm (Nat.mul_zero (c * Ring.Key.prod ρ xs))
   | .cons m q =>
     calc Ring.NatPoly.eval ρ (Ring.NatPoly.mulMono c xs (.cons m q))
         = c * m.1 * Ring.Key.prod ρ (Ring.Key.merge xs m.2) + Ring.NatPoly.eval ρ (Ring.NatPoly.mulMono c xs q) :=
           Ring.NatPoly.eval_addMono ρ (c * m.1) (Ring.Key.merge xs m.2) (Ring.NatPoly.mulMono c xs q)
          _ = c * Ring.Key.prod ρ xs * (m.1 * Ring.Key.prod ρ m.2) + c * Ring.Key.prod ρ xs * Ring.NatPoly.eval ρ q :=
-          Eq.congrArg2 (fun y z => y + z)
-            (Eq.trans (Eq.congrArg (fun z => c * m.1 * z) (Ring.Key.prod_merge ρ xs m.2))
+          Logic.Eq.congrArg2 (fun y z => y + z)
+            (Logic.Eq.trans (Logic.Eq.congrArg (fun z => c * m.1 * z) (Ring.Key.prod_merge ρ xs m.2))
               (Ring.NatPoly.mono_mul c (Ring.Key.prod ρ xs) m.1 (Ring.Key.prod ρ m.2)))
             (Ring.NatPoly.eval_mulMono ρ c xs q)
          _ = c * Ring.Key.prod ρ xs * (m.1 * Ring.Key.prod ρ m.2 + Ring.NatPoly.eval ρ q) :=
-          Eq.symm (Nat.mul_add (c * Ring.Key.prod ρ xs) (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ q))
+          Logic.Eq.symm (Nat.mul_add (c * Ring.Key.prod ρ xs) (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ q))
 /-- `Ring.NatPoly.mul` is multiplication. -/
 def Ring.NatPoly.eval_mul (ρ : List Nat) : (p q : Ring.NatPoly) → Ring.NatPoly.eval ρ (Ring.NatPoly.mul p q) = Ring.NatPoly.eval ρ p * Ring.NatPoly.eval ρ q
   | .nil, _ => rfl
@@ -226,21 +226,21 @@ def Ring.NatPoly.eval_mul (ρ : List Nat) : (p q : Ring.NatPoly) → Ring.NatPol
         = Ring.NatPoly.eval ρ (Ring.NatPoly.mulMono m.1 m.2 q) + Ring.NatPoly.eval ρ (Ring.NatPoly.mul p q) :=
           Ring.NatPoly.eval_add ρ (Ring.NatPoly.mulMono m.1 m.2 q) (Ring.NatPoly.mul p q)
          _ = m.1 * Ring.Key.prod ρ m.2 * Ring.NatPoly.eval ρ q + Ring.NatPoly.eval ρ p * Ring.NatPoly.eval ρ q :=
-          Eq.congrArg2 (fun y z => y + z) (Ring.NatPoly.eval_mulMono ρ m.1 m.2 q) (Ring.NatPoly.eval_mul ρ p q)
+          Logic.Eq.congrArg2 (fun y z => y + z) (Ring.NatPoly.eval_mulMono ρ m.1 m.2 q) (Ring.NatPoly.eval_mul ρ p q)
          _ = (m.1 * Ring.Key.prod ρ m.2 + Ring.NatPoly.eval ρ p) * Ring.NatPoly.eval ρ q :=
-          Eq.symm (Nat.add_mul (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ p) (Ring.NatPoly.eval ρ q))
+          Logic.Eq.symm (Nat.add_mul (m.1 * Ring.Key.prod ρ m.2) (Ring.NatPoly.eval ρ p) (Ring.NatPoly.eval ρ q))
 /-- A constant polynomial evaluates to its constant. -/
 def Ring.NatPoly.eval_const (ρ : List Nat) : (n : Nat) → Ring.NatPoly.eval ρ (Ring.NatPoly.const n) = n
   | .zero => rfl
-  | .succ n => @Eq.trans Nat (Nat.succ n * 1 + 0) (Nat.succ n * 1) (Nat.succ n)
+  | .succ n => @Logic.Eq.trans Nat (Nat.succ n * 1 + 0) (Nat.succ n * 1) (Nat.succ n)
                 (Nat.add_zero (Nat.succ n * 1)) (Nat.mul_one (Nat.succ n))
 
 /-- Soundness of the normal form: it has the value of the expression. -/
 def Ring.NatExpr.eval_norm (ρ : List Nat) : (e : Ring.NatExpr) → Ring.NatPoly.eval ρ (Ring.NatExpr.norm e) = Ring.NatExpr.eval ρ e
-  | .atom i => Eq.trans (Nat.add_zero (1 * (Ring.NatExpr.get ρ i * 1))) (Eq.trans (Nat.one_mul (Ring.NatExpr.get ρ i * 1)) (Nat.mul_one (Ring.NatExpr.get ρ i)))
+  | .atom i => Logic.Eq.trans (Nat.add_zero (1 * (Ring.NatExpr.get ρ i * 1))) (Logic.Eq.trans (Nat.one_mul (Ring.NatExpr.get ρ i * 1)) (Nat.mul_one (Ring.NatExpr.get ρ i)))
   | .lit n => Ring.NatPoly.eval_const ρ n
-  | .add a b => Eq.trans (Ring.NatPoly.eval_add ρ (Ring.NatExpr.norm a) (Ring.NatExpr.norm b)) (Eq.congrArg2 (fun y z => y + z) (Ring.NatExpr.eval_norm ρ a) (Ring.NatExpr.eval_norm ρ b))
-  | .mul a b => Eq.trans (Ring.NatPoly.eval_mul ρ (Ring.NatExpr.norm a) (Ring.NatExpr.norm b)) (Eq.congrArg2 (fun y z => y * z) (Ring.NatExpr.eval_norm ρ a) (Ring.NatExpr.eval_norm ρ b))
+  | .add a b => Logic.Eq.trans (Ring.NatPoly.eval_add ρ (Ring.NatExpr.norm a) (Ring.NatExpr.norm b)) (Logic.Eq.congrArg2 (fun y z => y + z) (Ring.NatExpr.eval_norm ρ a) (Ring.NatExpr.eval_norm ρ b))
+  | .mul a b => Logic.Eq.trans (Ring.NatPoly.eval_mul ρ (Ring.NatExpr.norm a) (Ring.NatExpr.norm b)) (Logic.Eq.congrArg2 (fun y z => y * z) (Ring.NatExpr.eval_norm ρ a) (Ring.NatExpr.eval_norm ρ b))
 
 /-- Boolean equality of keys. -/
 def Ring.Key.beq : List Nat → List Nat → Bool
@@ -253,7 +253,7 @@ def Ring.Key.beq_eq : (xs ys : List Nat) → Ring.Key.beq xs ys = .true → xs =
   | .nil, .cons _ _, h => absurd h.1
   | .cons _ _, .nil, h => absurd h.1
   | .cons x xs, .cons y ys, h =>
-    Eq.congrArg2 List.cons (Nat.beq_eq x y (Bool.and_left _ _ h)) (Ring.Key.beq_eq xs ys (Bool.and_right _ _ h))
+    Logic.Eq.congrArg2 List.cons (Nat.beq_eq x y (Logic.Bool.and_left _ _ h)) (Ring.Key.beq_eq xs ys (Logic.Bool.and_right _ _ h))
 /-- Boolean equality of polynomials. The normal forms are compared by this, not
 by `rfl` at `Ring.NatPoly`: an equation of two closed lists computes (OTT) into a Σ of
 the equations of their elements under casts, which costs far more than the
@@ -268,16 +268,16 @@ def Ring.NatPoly.beq_eval (ρ : List Nat) : (p q : Ring.NatPoly) → Ring.NatPol
   | .nil, .cons _ _, h => absurd h.1
   | .cons _ _, .nil, h => absurd h.1
   | .cons m p, .cons n q, h =>
-    let h1 := Bool.and_left _ _ h;
-    Eq.congrArg2 (fun x y => x + y)
-      (Eq.congrArg2 (fun c xs => c * Ring.Key.prod ρ xs) (Nat.beq_eq m.1 n.1 (Bool.and_left _ _ h1)) (Ring.Key.beq_eq m.2 n.2 (Bool.and_right _ _ h1)))
-      (Ring.NatPoly.beq_eval ρ p q (Bool.and_right _ _ h))
+    let h1 := Logic.Bool.and_left _ _ h;
+    Logic.Eq.congrArg2 (fun x y => x + y)
+      (Logic.Eq.congrArg2 (fun c xs => c * Ring.Key.prod ρ xs) (Nat.beq_eq m.1 n.1 (Logic.Bool.and_left _ _ h1)) (Ring.Key.beq_eq m.2 n.2 (Logic.Bool.and_right _ _ h1)))
+      (Ring.NatPoly.beq_eval ρ p q (Logic.Bool.and_right _ _ h))
 
 /-- Expressions with the same normal form have the same value: the kernel checks
 `h` by computing both normal forms. -/
 def Ring.NatExpr.prove (ρ : List Nat) (a b : Ring.NatExpr) (h : Ring.NatPoly.beq (Ring.NatExpr.norm a) (Ring.NatExpr.norm b) = .true) : Ring.NatExpr.eval ρ a = Ring.NatExpr.eval ρ b :=
   calc Ring.NatExpr.eval ρ a
-      = Ring.NatPoly.eval ρ (Ring.NatExpr.norm a) := Eq.symm (Ring.NatExpr.eval_norm ρ a)
+      = Ring.NatPoly.eval ρ (Ring.NatExpr.norm a) := Logic.Eq.symm (Ring.NatExpr.eval_norm ρ a)
        _ = Ring.NatPoly.eval ρ (Ring.NatExpr.norm b) := Ring.NatPoly.beq_eval ρ (Ring.NatExpr.norm a) (Ring.NatExpr.norm b) h
        _ = Ring.NatExpr.eval ρ b := Ring.NatExpr.eval_norm ρ b
 
@@ -303,7 +303,7 @@ have the same normal form. `nat_ring!` expands to this; its type is the equation
 written. -/
 def Ring.NatExpr.proveAt (x y : Nat) (ρ : List Nat) (a b : Ring.NatExpr) (hx : Ring.NatExpr.eval ρ a = x) (hy : Ring.NatExpr.eval ρ b = y)
     (h : Ring.NatPoly.beq (Ring.NatExpr.norm a) (Ring.NatExpr.norm b) = .true) : x = y :=
-  calc x = Ring.NatExpr.eval ρ a := Eq.symm hx
+  calc x = Ring.NatExpr.eval ρ a := Logic.Eq.symm hx
        _ = Ring.NatExpr.eval ρ b := Ring.NatExpr.prove ρ a b h
        _ = y := hy
 

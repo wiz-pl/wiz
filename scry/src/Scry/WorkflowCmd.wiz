@@ -9,7 +9,7 @@ import Scry.QuireStorage
 /-!
 # Scry.WorkflowCmd: `scry findings` (explore -> triage -> repro -> verify)
 
-The small command surface over `Scry.Workflow`:
+The small command surface Optic.over `Scry.Workflow`:
 
 ```
 scry findings scan FILE.c... [--rules FILE] [--db FILE] [--artifacts DIR]
@@ -242,7 +242,7 @@ def Scry.wfStaticJson (rep : Scry.TaintReport) (f : Scry.RuleFinding) (cert : Op
         , ("boundaryCount", Json.ofNat (List.length rep.boundaries))
         , ("memoryWarningCount", Json.ofNat (List.length rep.memory))
         , ("limits", Scry.wfJsonList
-            [ "The analysis is a may analysis over a supported C subset; a boundary warning is a documented gap, not a silent pass."
+            [ "The analysis is a may analysis Optic.over a supported C subset; a boundary warning is a documented gap, not a silent pass."
             , "No finding is not a proof of absence: the rule pack and the lowering are incomplete by design."
             , "The certificate proves the Datalog step relative to the EDB; interprocedural seeds are assumptions." ]) ])
     , ("finding", Scry.findingJson rep.origins f checked)
@@ -512,7 +512,7 @@ def Scry.wqRepairHistory (r : Scry.WfRecord) : Scry.WfRecord :=
   | .cons last _ => match Scry.wqStateEq last.state r.state with
     | .true => r
     | .false => { r with history := List.append r.history
-        [Scry.WfHistory.mk r.state 0 "scry" "state set by the index; repaired on open"] }
+        [Scry.WfHistory.mk r.state 0 "scry" "state Optic.set by the index; repaired on open"] }
 
 /-- Rebuild a record from its body and the index row's state. `none` when the body is
 not the bundle schema (a foreign or truncated file is refused, not guessed). -/
@@ -1481,7 +1481,7 @@ def Scry.wfWitnessReject (reason : String) : Scry.WfWitness :=
 def Scry.wfWitnessEnv (j : Json) : List (String × String) :=
   List.map (fun e => (Json.getStr e "name", Json.getStr e "value")) (Json.getList j "env")
 
-/-- Store a supplied concolic witness and use its input as the deterministic input.
+/-- Optic.Store a supplied concolic witness and use its input as the deterministic input.
 The prototype does not produce witnesses; it only accepts a future S6a result after
 checking its schema, authority (L2 or L3), `validated` flag and input object. -/
 def Scry.wfPrepareWitness (src : Option String) (art : String) : EIO Scry.WfWitness :=

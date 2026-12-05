@@ -51,7 +51,7 @@ def InfoPanel.render {M : Type} (ss : List (InfoPanel.Section M)) : Loom.VNode M
 def InfoPanel.model {M : Type} (ss : List (InfoPanel.Section M)) : InfoPanel.Model M :=
   InfoPanel.Model.mk ss
 
-/-- A model's view. -/
+/-- A model's Optic.view. -/
 def InfoPanel.renderModel {M : Type} (m : InfoPanel.Model M) : Loom.VNode M :=
   InfoPanel.render m.sections
 

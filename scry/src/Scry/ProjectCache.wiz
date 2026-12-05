@@ -65,7 +65,7 @@ parse key's inputs.
 ## The lowering cache
 
 `Scry.lowerCacheSave`/`Scry.lowerCacheLoad` store one TU per record at
-`DIR/lower-<key>.tu` whenever `Scry.CacheOpts.enabled` is set (the same opt-in as the
+`DIR/lower-<key>.tu` whenever `Scry.CacheOpts.enabled` is Optic.set (the same opt-in as the
 parse cache; there is no second flag). An entry is the unit's `Scry.TU` — every
 function/block/statement/terminator with its span and register types, the warnings in
 order, and the external calls — plus the parse error count, written as one canonical
@@ -412,7 +412,7 @@ def Scry.cacheLoad (dir key pre : String) : EIO (Except String (Scry.CstStore ×
     | .error _ => EIO.pure (.error "corrupt")
     | .ok text => EIO.pure (Scry.cacheEntryOf key pre text)
 
-/-- Write `text` to `p` atomically: a sibling `.tmp`, then rename over the target. A
+/-- Write `text` to `p` atomically: a sibling `.tmp`, then rename Optic.over the target. A
 `.tmp` that is a symbolic link is refused: `FS.writeFile` opens with `O_TRUNC`, so a
 committed `<entry>.tmp -> ~/.bashrc` would otherwise truncate the target. Both cache
 formats write exactly one record through this function. -/
@@ -427,7 +427,7 @@ def Scry.cacheWriteAtomic (p text : String) : EIO Unit := do
   FS.writeFile tmp text;
   FS.rename tmp p
 
-/-- Write a cache entry atomically (sibling `.tmp`, then rename over the target). -/
+/-- Write a cache entry atomically (sibling `.tmp`, then rename Optic.over the target). -/
 def Scry.cacheSave (dir key pre errors digest cst : String) : EIO Unit := do
   Scry.mkdirp dir;
   Scry.cacheWriteAtomic (Scry.cachePath dir key)
@@ -646,7 +646,7 @@ partial def Scry.lowerKeyFiles : List String → List String → List String
           (List.cons (Scry.cacheKeyField (Nat.repr (Scry.fnv t)))
             (Scry.lowerKeyFiles ps ts)))
 
-/-- The lowering key: the full set of inputs the lowering reads — the entry format, the
+/-- The lowering key: the full Optic.set of inputs the lowering reads — the entry format, the
 lowerer identity, the full CST digest, the preprocessing digest (the preprocessed text
 **and its line map**), the unit's target path, the original file paths and text digests,
 and the recovery mode. It is deliberately **not** the parse cache's outer key: the CST
@@ -694,7 +694,7 @@ def Scry.lcArrField (j : Json) (k : String) : Option (List Json) :=
   | .some v => .some (Json.asList v)
   | .none => .none
 
-/-- `f` over every element, or `none` if any element does not decode (so a malformed
+/-- `f` Optic.over every element, or `none` if any element does not decode (so a malformed
 element is corruption, not a silently shorter list). -/
 partial def Scry.lcAllOpt {A : Type} (f : Json → Option A) : List Json → Option (List A)
   | .nil => .some .nil

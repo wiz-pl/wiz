@@ -10,7 +10,7 @@ import Web.Source.Span
 /-!
 # Web.Source.View
 
-The reader's view: the file tree, the finding index, the source pane, the hover card and
+The reader's Optic.view: the file tree, the finding index, the source pane, the hover card and
 the info panel, as `Loom.VNode`s.
 
 Only `Loom.el`, `Loom.text` and the `Web.Highlight` assembler build markup: no `Loom.raw`,
@@ -174,7 +174,7 @@ def Source.View.markFinding (s : Source.Page) (f : Source.File) (m : Highlight.M
     (Source.Page.findingsOf s f.id)
 
 /-- One source line: its number and its text, with finding spans wrapped in a span that
-asks for the hover card (mouseover) or the info view (click). -/
+asks for the hover card (mouseover) or the info Optic.view (click). -/
 def Source.View.lineRow (s : Source.Page) (f : Source.File) (i : EditorModel.PositionIndex)
     (line start stop : Nat) : Loom.VNode Source.Msg :=
   let text := EditorModel.slice i start stop;
@@ -244,7 +244,7 @@ def Source.View.sourcePane (s : Source.Page) : Loom.VNode Source.Msg :=
 -- ## Cards
 
 /-- A decoded answer's title, with its span text when it has one. The span text comes
-from the answer (the host wrote it), so the view shows where an answer points without
+from the answer (the host wrote it), so the Optic.view shows where an answer points without
 rebuilding a line table. -/
 def Source.View.answerTitle (s : Source.Page) (a : Source.Answer) : String :=
   match String.isEmpty a.spanText with
@@ -265,7 +265,7 @@ def Source.View.hoverPane (s : Source.Page) : Loom.VNode Source.Msg :=
           | .false => Hover.card a.raw (Source.View.answerTitle s a)]
     | _ => Loom.el "div" [Loom.class "hover-host none"] [Loom.text "no answer"]
 
-/-- One fact row in the info view: its kind, its span and its generic columns. A row
+/-- One fact row in the info Optic.view: its kind, its span and its generic columns. A row
 that names a bundle file is a jump target (`focusSpan`): a definition answer's row opens
 its file at the target range and outlines it. -/
 def Source.View.factRow (s : Source.Page) (r : Source.FactRow) : Loom.VNode Source.Msg :=
@@ -352,7 +352,7 @@ def Source.View.selectionPane (s : Source.Page) : Loom.VNode Source.Msg :=
           ]
       ]
 
-/-- The right-hand panel: the info view when it is open, else the selection. -/
+/-- The right-hand panel: the info Optic.view when it is open, else the selection. -/
 def Source.View.panel (s : Source.Page) : Loom.VNode Source.Msg :=
   match String.eq s.panel "info" with
   | .true => match s.info with
@@ -408,7 +408,7 @@ def Source.View.page (s : Source.Page) : Loom.VNode Source.Msg :=
 
 -- ## The runtime interface
 
-/-- The app: the page's state, the step, and the view. -/
+/-- The app: the page's state, the step, and the Optic.view. -/
 def Source.View.app : Loom.LiveApp Source.Page Source.Msg :=
   Loom.LiveApp.mk Source.Page.initial
     (fun m _payload s => Source.Page.step s m)

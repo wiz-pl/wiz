@@ -44,7 +44,7 @@ import Hdl.Core
 --   list-index    (4000)    10 passes of N reads of a `List Nat` by index (the pattern
 --                           `array-index` replaces; its cost grows with the index)
 --   egraph        (3000)    build N e-nodes, union N pairs, then 10N `find`s (the
---                           union-find parent/rank/cost tables are `U64Array`s)
+--                           union-find parent/rank/cost tables are `WordArray.U64Array`s)
 --
 -- (The harness passes a mode and size; with no arguments the program runs every mode at
 -- its default size and prints one checksum per line.)
@@ -360,7 +360,7 @@ def listIndexPass (l : List Nat) (n : Nat) : Nat → Nat → Nat
   | .zero, acc => acc
   | .succ i, acc =>
     let j := Nat.mod (i * 7919) n;
-    listIndexPass l n i (digest acc (List.getD l j 0))
+    listIndexPass l n i (digest acc (WordArray.List.getD l j 0))
 
 def listIndexPasses (n : Nat) (l : List Nat) : Nat → Nat → Nat
   | .zero, acc => acc

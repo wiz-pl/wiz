@@ -40,12 +40,12 @@ def stall_is_mux (o t i f h : BitVec 1) : @stall Hdl.Core.HwTy.El _ o t i f h = 
 -- the Boolean view (what `sat_decide` takes): the stall is a Boolean formula of the bits
 def stall_bool (o t i f h : BitVec 1) : Hdl.Bits.Bit.toBool (@stall Hdl.Core.HwTy.El _ o t i f h) =
     Bool.or (Bool.or (Bool.and (Hdl.Bits.Bit.toBool o) (Bool.not (Hdl.Bits.Bit.toBool t))) (Bool.and (Hdl.Bits.Bit.toBool i) (Bool.not (Hdl.Bits.Bit.toBool f)))) (Hdl.Bits.Bit.toBool h) :=
-  Eq.trans (Hdl.Bits.Bit.toBool_or ((o &&& ~~~t) ||| (i &&& ~~~f)) h)
-    (Eq.congrArg (fun (z : Bool) => Bool.or z (Hdl.Bits.Bit.toBool h))
-      (Eq.trans (Hdl.Bits.Bit.toBool_or (o &&& ~~~t) (i &&& ~~~f))
-        (Eq.trans (Eq.congrArg (fun (z : Bool) => Bool.or z (Hdl.Bits.Bit.toBool (i &&& ~~~f)))
-            (Eq.trans (Hdl.Bits.Bit.toBool_and o ~~~t) (Eq.congrArg (Bool.and (Hdl.Bits.Bit.toBool o)) (Hdl.Bits.Bit.toBool_not t))))
-          (Eq.congrArg (Bool.or (Bool.and (Hdl.Bits.Bit.toBool o) (Bool.not (Hdl.Bits.Bit.toBool t))))
-            (Eq.trans (Hdl.Bits.Bit.toBool_and i ~~~f) (Eq.congrArg (Bool.and (Hdl.Bits.Bit.toBool i)) (Hdl.Bits.Bit.toBool_not f)))))))
+  Logic.Eq.trans (Hdl.Bits.Bit.toBool_or ((o &&& ~~~t) ||| (i &&& ~~~f)) h)
+    (Logic.Eq.congrArg (fun (z : Bool) => Bool.or z (Hdl.Bits.Bit.toBool h))
+      (Logic.Eq.trans (Hdl.Bits.Bit.toBool_or (o &&& ~~~t) (i &&& ~~~f))
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Bool) => Bool.or z (Hdl.Bits.Bit.toBool (i &&& ~~~f)))
+            (Logic.Eq.trans (Hdl.Bits.Bit.toBool_and o ~~~t) (Logic.Eq.congrArg (Bool.and (Hdl.Bits.Bit.toBool o)) (Hdl.Bits.Bit.toBool_not t))))
+          (Logic.Eq.congrArg (Bool.or (Bool.and (Hdl.Bits.Bit.toBool o) (Bool.not (Hdl.Bits.Bit.toBool t))))
+            (Logic.Eq.trans (Hdl.Bits.Bit.toBool_and i ~~~f) (Logic.Eq.congrArg (Bool.and (Hdl.Bits.Bit.toBool i)) (Hdl.Bits.Bit.toBool_not f)))))))
 
 #eval BitVec.toNat (@stall Hdl.Core.HwTy.El _ Hdl.Bits.Bit.one Hdl.Bits.Bit.zero Hdl.Bits.Bit.zero Hdl.Bits.Bit.zero Hdl.Bits.Bit.zero)

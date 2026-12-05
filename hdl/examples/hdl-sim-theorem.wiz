@@ -15,7 +15,7 @@ def delayN : Hdl.Core.Netlist := Hdl.Core.Circuit.netlist "delay" delayC
 
 -- the relation's obligations: one clock, no memories, the initial register, one step
 def delaySim : Hdl.Netlist.Core.Circuit.Simulates delayC delayN :=
-  Hdl.Netlist.Core.Circuit.Simulates.mk rfl rfl rfl (fun s x => And.intro rfl rfl)
+  Hdl.Netlist.Core.Circuit.Simulates.mk rfl rfl rfl (fun s x => Logic.And.intro rfl rfl)
 
 -- the theorem, used at every finite input trace
 def delayLaw (xs : List (Hdl.Core.HwTy.El Bit)) :

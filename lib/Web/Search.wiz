@@ -5,7 +5,7 @@ import Web.Loom
 /-!
 # Web.Search
 
-The documentation's search box, as the runtime's view: rank names first (last
+The documentation's search box, as the runtime's Optic.view: rank names first (last
 component, prefix, substring), then doc comments and signatures, and draw the hit as
 `<a class="hit">` with a snippet around the match. `web/scroll-search.js` keeps the DOM
 event, the index's script and the keyboard; the matching and its markup are here.
@@ -113,7 +113,7 @@ partial def Search.insert (h : Search.Hit) (xs : List Search.Hit) : List Search.
     | .true => List.append [h] xs
     | .false => List.append [x] (Search.insert h rest)
 
-/-- `Search.insert` over the list. -/
+/-- `Search.insert` Optic.over the list. -/
 partial def Search.sortHits (xs : List Search.Hit) (acc : List Search.Hit) : List Search.Hit :=
   match xs with
   | .nil => acc

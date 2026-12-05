@@ -17,10 +17,10 @@ proof term:
 
 The design is *small reflection plus tactics*. The tactics (Wiz functions, see
 lib/Prelude.wiz) read the goal, decide what to do, and build proof terms out of a
-handful of lemmas proved once, here, about **star lists**: `HoareTactics.starL [H₁, …, Hₙ]` is
+handful of lemmas proved once, here, about **HProp.star lists**: `HoareTactics.starL [H₁, …, Hₙ]` is
 `H₁ ⋆ (… ⋆ Hₙ)`, definitionally. Rearranging a `⋆` chain is then a matter of list
 positions (`HoareTactics.starL.pick`, by induction on the position), and flattening an arbitrary tree
-of `⋆` and `emp` is one lemma about a reflected tree (`HoareTactics.HTree.flat_eq`). The kernel checks
+of `⋆` and `HProp.emp` is one lemma about a reflected tree (`HoareTactics.HTree.flat_eq`). The kernel checks
 every step by computing the lists, so the tactics are not trusted.
 
 ```
@@ -33,40 +33,40 @@ More in `HoareExamples`. -/
 
 -- ## Star lists
 
-/-- `H ⋆ (H₁ ⋆ … ⋆ Hₙ)` without a trailing `emp`: the non-empty case of `HoareTactics.starL`. -/
+/-- `H ⋆ (H₁ ⋆ … ⋆ Hₙ)` without a trailing `HProp.emp`: the non-empty case of `HoareTactics.starL`. -/
 def HoareTactics.starC {V : Type} : HProp V → List (HProp V) → HProp V
   | H, .nil => H
   | H, .cons H' Hs => H ⋆ HoareTactics.starC H' Hs
-/-- A star list: `HoareTactics.starL [H₁, …, Hₙ]` is `H₁ ⋆ (… ⋆ Hₙ)` (and `HoareTactics.starL [] = emp`). The tactics
+/-- A HProp.star list: `HoareTactics.starL [H₁, …, Hₙ]` is `H₁ ⋆ (… ⋆ Hₙ)` (and `HoareTactics.starL [] = HProp.emp`). The tactics
 work on these, since list positions are easy to compute with. -/
 def HoareTactics.starL {V : Type} : List (HProp V) → HProp V
-  | .nil => emp
+  | .nil => HProp.emp
   | .cons H Hs => HoareTactics.starC H Hs
 
 /-- Two-way entailment of heap predicates. -/
 def HoareTactics.HEquiv {V : Type} (H H' : HProp V) : Prop := (H ⊢ H') ∧ (H' ⊢ H)
 /-- `HoareTactics.HEquiv` is reflexive. -/
-def HoareTactics.HEquiv.refl {V : Type} (0 H : HProp V) : HoareTactics.HEquiv H H := (Entails.refl H, Entails.refl H)
+def HoareTactics.HEquiv.refl {V : Type} (0 H : HProp V) : HoareTactics.HEquiv H H := (HProp.Entails.refl H, HProp.Entails.refl H)
 /-- `HoareTactics.HEquiv` is symmetric. -/
 def HoareTactics.HEquiv.symm {V : Type} {0 H H' : HProp V} (e : HoareTactics.HEquiv H H') : HoareTactics.HEquiv H' H := (e.2, e.1)
 /-- `HoareTactics.HEquiv` is transitive. -/
 def HoareTactics.HEquiv.trans {V : Type} {0 H₁ H₂ H₃ : HProp V} (a : HoareTactics.HEquiv H₁ H₂) (b : HoareTactics.HEquiv H₂ H₃) : HoareTactics.HEquiv H₁ H₃ :=
-  (Entails.trans a.1 b.1, Entails.trans b.2 a.2)
+  (HProp.Entails.trans a.1 b.1, HProp.Entails.trans b.2 a.2)
 /-- `HoareTactics.HEquiv` is a congruence for `⋆`. -/
 def HoareTactics.HEquiv.star {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (a : HoareTactics.HEquiv H₁ H₁') (b : HoareTactics.HEquiv H₂ H₂') :
-    HoareTactics.HEquiv (H₁ ⋆ H₂) (H₁' ⋆ H₂') := (star.mono a.1 b.1, star.mono a.2 b.2)
+    HoareTactics.HEquiv (H₁ ⋆ H₂) (H₁' ⋆ H₂') := (HProp.star.mono a.1 b.1, HProp.star.mono a.2 b.2)
 /-- `⋆` is associative, up to `HoareTactics.HEquiv`. -/
 def HoareTactics.HEquiv.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : HoareTactics.HEquiv ((H₁ ⋆ H₂) ⋆ H₃) (H₁ ⋆ (H₂ ⋆ H₃)) :=
-  (star.assoc_l H₁ H₂ H₃, star.assoc_r H₁ H₂ H₃)
+  (HProp.star.assoc_l H₁ H₂ H₃, HProp.star.assoc_r H₁ H₂ H₃)
 /-- `A ⋆ (B ⋆ C)` and `B ⋆ (A ⋆ C)` are equivalent. -/
 def HoareTactics.HEquiv.swap {V : Type} (0 A B C : HProp V) : HoareTactics.HEquiv (A ⋆ (B ⋆ C)) (B ⋆ (A ⋆ C)) :=
-  (star.swap A B C, star.swap B A C)
-/-- `emp ⋆ H` is equivalent to `H`. -/
-def HoareTactics.HEquiv.emp_l {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (emp ⋆ H) H := (star.emp_l_entails H, star.emp_l_intro H)
-/-- `H ⋆ emp` is equivalent to `H`. -/
-def HoareTactics.HEquiv.emp_r {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (H ⋆ emp) H := (star.emp_r_entails H, star.emp_r_intro H)
+  (HProp.star.swap A B C, HProp.star.swap B A C)
+/-- `HProp.emp ⋆ H` is equivalent to `H`. -/
+def HoareTactics.HEquiv.emp_l {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (HProp.emp ⋆ H) H := (HProp.star.emp_l_entails H, HProp.star.emp_l_intro H)
+/-- `H ⋆ HProp.emp` is equivalent to `H`. -/
+def HoareTactics.HEquiv.emp_r {V : Type} (0 H : HProp V) : HoareTactics.HEquiv (H ⋆ HProp.emp) H := (HProp.star.emp_r_entails H, HProp.star.emp_r_intro H)
 
-/-- `HoareTactics.starL (H :: Hs)` is `H ⋆ HoareTactics.starL Hs` (up to a trailing `emp`). -/
+/-- `HoareTactics.starL (H :: Hs)` is `H ⋆ HoareTactics.starL Hs` (up to a trailing `HProp.emp`). -/
 def HoareTactics.starL.cons {V : Type} (0 H : HProp V) : (Hs : List (HProp V)) → HoareTactics.HEquiv (HoareTactics.starL (.cons H Hs)) (H ⋆ HoareTactics.starL Hs)
   | .nil => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_r H)
   | .cons H' Hs => HoareTactics.HEquiv.refl (H ⋆ HoareTactics.starC H' Hs)
@@ -79,12 +79,12 @@ def HoareTactics.starL.append {V : Type} : (Ls : List (HProp V)) → (Rs : List 
       (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.symm (HoareTactics.HEquiv.assoc H (HoareTactics.starL Ls) (HoareTactics.starL Rs)))
         (HoareTactics.HEquiv.star (HoareTactics.HEquiv.symm (HoareTactics.starL.cons H Ls)) (HoareTactics.HEquiv.refl (HoareTactics.starL Rs)))))
 
-/-- The `n`th element of a star list (`emp` past the end). -/
+/-- The `n`th element of a HProp.star list (`HProp.emp` past the end). -/
 def HoareTactics.starL.nth {V : Type} : Nat → List (HProp V) → HProp V
-  | _, .nil => emp
+  | _, .nil => HProp.emp
   | .zero, .cons H _ => H
   | .succ n, .cons _ Hs => HoareTactics.starL.nth n Hs
-/-- The star list without its `n`th element. -/
+/-- The HProp.star list without its `n`th element. -/
 def HoareTactics.starL.drop {V : Type} : Nat → List (HProp V) → List (HProp V)
   | _, .nil => .nil
   | .zero, .cons _ Hs => Hs
@@ -93,7 +93,7 @@ def HoareTactics.starL.drop {V : Type} : Nat → List (HProp V) → List (HProp 
 /-- Any element can be brought to the front: `HoareTactics.starL Hs` is `nth n Hs ⋆ HoareTactics.starL (drop n Hs)`. -/
 def HoareTactics.starL.pick {V : Type} : (n : Nat) → (Hs : List (HProp V)) →
     HoareTactics.HEquiv (HoareTactics.starL Hs) (HoareTactics.starL.nth n Hs ⋆ HoareTactics.starL (HoareTactics.starL.drop n Hs))
-  | _, .nil => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_l emp)
+  | _, .nil => HoareTactics.HEquiv.symm (HoareTactics.HEquiv.emp_l HProp.emp)
   | .zero, .cons H Hs => HoareTactics.starL.cons H Hs
   | .succ n, .cons H Hs => HoareTactics.HEquiv.trans (HoareTactics.starL.cons H Hs)
       (HoareTactics.HEquiv.trans (HoareTactics.HEquiv.star (HoareTactics.HEquiv.refl H) (HoareTactics.starL.pick n Hs))
@@ -104,20 +104,20 @@ def HoareTactics.starL.pickL {V : Type} (n : Nat) (Hs : List (HProp V)) :
     HoareTactics.HEquiv (HoareTactics.starL Hs) (HoareTactics.starL (.cons (HoareTactics.starL.nth n Hs) (HoareTactics.starL.drop n Hs))) :=
   HoareTactics.HEquiv.trans (HoareTactics.starL.pick n Hs) (HoareTactics.HEquiv.symm (HoareTactics.starL.cons (HoareTactics.starL.nth n Hs) (HoareTactics.starL.drop n Hs)))
 
--- ## Flattening a tree of `⋆` and `emp`
+-- ## Flattening a tree of `⋆` and `HProp.emp`
 
-/-- A reflected tree of `⋆` and `emp` over atoms, so that flattening is one lemma
+/-- A reflected tree of `⋆` and `HProp.emp` over atoms, so that flattening is one lemma
 (`HoareTactics.HTree.flat_eq`). -/
 inductive HoareTactics.HTree (V : Type) where
   | atom (H : HProp V)
-  | emp
-  | star (a : HoareTactics.HTree V) (b : HoareTactics.HTree V)
+  | HProp.emp
+  | HProp.star (a : HoareTactics.HTree V) (b : HoareTactics.HTree V)
 /-- The heap predicate a tree stands for. -/
 def HoareTactics.HTree.den {V : Type} : HoareTactics.HTree V → HProp V
   | .atom H => H
-  | .emp => emp
+  | .emp => HProp.emp
   | .star a b => HoareTactics.HTree.den a ⋆ HoareTactics.HTree.den b
-/-- The atoms of a tree, in order, as a star list. -/
+/-- The atoms of a tree, in order, as a HProp.star list. -/
 def HoareTactics.HTree.flat {V : Type} : HoareTactics.HTree V → List (HProp V)
   | .atom H => .cons H .nil
   | .emp => .nil
@@ -125,85 +125,85 @@ def HoareTactics.HTree.flat {V : Type} : HoareTactics.HTree V → List (HProp V)
 /-- A tree is equivalent to its flattening. -/
 def HoareTactics.HTree.flat_eq {V : Type} : (t : HoareTactics.HTree V) → HoareTactics.HEquiv (HoareTactics.HTree.den t) (HoareTactics.starL (HoareTactics.HTree.flat t))
   | .atom H => HoareTactics.HEquiv.refl H
-  | .emp => HoareTactics.HEquiv.refl emp
+  | .emp => HoareTactics.HEquiv.refl HProp.emp
   | .star a b => HoareTactics.HEquiv.trans (HoareTactics.HEquiv.star (HoareTactics.HTree.flat_eq a) (HoareTactics.HTree.flat_eq b))
       (HoareTactics.HEquiv.symm (HoareTactics.starL.append (HoareTactics.HTree.flat a) (HoareTactics.HTree.flat b)))
 
--- ## The steps of `xsimpl`, on star lists
+-- ## The steps of `xsimpl`, on HProp.star lists
 --
 -- Each turns a goal `HoareTactics.starL Ls ⊢ HoareTactics.starL Rs` into simpler ones.
 
-/-- The steps of `xsimpl`, on star lists (each turns a goal `HoareTactics.starL Ls ⊢ HoareTactics.starL Rs` into a
+/-- The steps of `xsimpl`, on HProp.star lists (each turns a goal `HoareTactics.starL Ls ⊢ HoareTactics.starL Rs` into a
 simpler one): flatten both sides. -/
 def HoareTactics.xs.flat {V : Type} (tl tr : HoareTactics.HTree V) (k : HoareTactics.starL (HoareTactics.HTree.flat tl) ⊢ HoareTactics.starL (HoareTactics.HTree.flat tr)) :
     HoareTactics.HTree.den tl ⊢ HoareTactics.HTree.den tr :=
-  Entails.trans (HoareTactics.HTree.flat_eq tl).1 (Entails.trans k (HoareTactics.HTree.flat_eq tr).2)
+  HProp.Entails.trans (HoareTactics.HTree.flat_eq tl).1 (HProp.Entails.trans k (HoareTactics.HTree.flat_eq tr).2)
 /-- Bring the `i`th left atom to the front. -/
 def HoareTactics.xs.pickL {V : Type} (i : Nat) (Ls : List (HProp V)) {0 R : HProp V}
     (k : HoareTactics.starL (.cons (HoareTactics.starL.nth i Ls) (HoareTactics.starL.drop i Ls)) ⊢ R) : HoareTactics.starL Ls ⊢ R :=
-  Entails.trans (HoareTactics.starL.pickL i Ls).1 k
+  HProp.Entails.trans (HoareTactics.starL.pickL i Ls).1 k
 /-- Bring the `j`th right atom to the front. -/
 def HoareTactics.xs.pickR {V : Type} (j : Nat) (Rs : List (HProp V)) {0 L : HProp V}
     (k : L ⊢ HoareTactics.starL (.cons (HoareTactics.starL.nth j Rs) (HoareTactics.starL.drop j Rs))) : L ⊢ HoareTactics.starL Rs :=
-  Entails.trans k (HoareTactics.starL.pickL j Rs).2
+  HProp.Entails.trans k (HoareTactics.starL.pickL j Rs).2
 /-- Cancel the two front atoms. -/
 def HoareTactics.xs.cancel {V : Type} (0 H : HProp V) (Ls Rs : List (HProp V)) (k : HoareTactics.starL Ls ⊢ HoareTactics.starL Rs) :
     HoareTactics.starL (.cons H Ls) ⊢ HoareTactics.starL (.cons H Rs) :=
-  Entails.trans (HoareTactics.starL.cons H Ls).1 (Entails.trans (star.mono_r H k) (HoareTactics.starL.cons H Rs).2)
+  HProp.Entails.trans (HoareTactics.starL.cons H Ls).1 (HProp.Entails.trans (HProp.star.mono_r H k) (HoareTactics.starL.cons H Rs).2)
 /-- An existential on the right: give a witness. -/
 def HoareTactics.xs.exists_r {V A : Type} (0 J : A → HProp V) (a : A) (Rs : List (HProp V)) {0 L : HProp V}
-    (k : L ⊢ HoareTactics.starL (.cons (J a) Rs)) : L ⊢ HoareTactics.starL (.cons (hexists J) Rs) :=
-  Entails.trans k (Entails.trans (HoareTactics.starL.cons (J a) Rs).1
-    (Entails.trans (star.mono_l (HoareTactics.starL Rs) (hexists.intro J a (Entails.refl (J a))))
-      (HoareTactics.starL.cons (hexists J) Rs).2))
+    (k : L ⊢ HoareTactics.starL (.cons (J a) Rs)) : L ⊢ HoareTactics.starL (.cons (HProp.hexists J) Rs) :=
+  HProp.Entails.trans k (HProp.Entails.trans (HoareTactics.starL.cons (J a) Rs).1
+    (HProp.Entails.trans (HProp.star.mono_l (HoareTactics.starL Rs) (HProp.hexists.intro J a (HProp.Entails.refl (J a))))
+      (HoareTactics.starL.cons (HProp.hexists J) Rs).2))
 /-- A pure fact on the right: a side condition. -/
 def HoareTactics.xs.pure_r {V : Type} {0 P : Prop} (p : P) (Rs : List (HProp V)) {0 L : HProp V}
-    (k : L ⊢ HoareTactics.starL Rs) : L ⊢ HoareTactics.starL (.cons (hpure P) Rs) :=
-  Entails.trans (hpure.intro_r p k) (HoareTactics.starL.cons (hpure P) Rs).2
-/-- `htop` on the right takes whatever is left. -/
-def HoareTactics.xs.top_r {V : Type} (Ls : List (HProp V)) : HoareTactics.starL Ls ⊢ @htop V := fun h _ => ()
-/-- A wand on the left, next to its premise: modus ponens. -/
+    (k : L ⊢ HoareTactics.starL Rs) : L ⊢ HoareTactics.starL (.cons (HProp.hpure P) Rs) :=
+  HProp.Entails.trans (HProp.hpure.intro_r p k) (HoareTactics.starL.cons (HProp.hpure P) Rs).2
+/-- `HProp.htop` on the right takes whatever is left. -/
+def HoareTactics.xs.top_r {V : Type} (Ls : List (HProp V)) : HoareTactics.starL Ls ⊢ @HProp.htop V := fun h _ => ()
+/-- A HProp.wand on the left, next to its premise: modus ponens. -/
 def HoareTactics.xs.wand_l {V : Type} (H₁ : HProp V) (0 H₂ : HProp V) (Ls : List (HProp V)) {0 R : HProp V}
     (k : HoareTactics.starL (.cons H₂ Ls) ⊢ R) : HoareTactics.starL (.cons (H₁ −∗ H₂) (.cons H₁ Ls)) ⊢ R :=
-  Entails.trans (HoareTactics.starL.cons (H₁ −∗ H₂) (.cons H₁ Ls)).1
-    (Entails.trans (star.mono_r (H₁ −∗ H₂) (HoareTactics.starL.cons H₁ Ls).1)
-    (Entails.trans (star.assoc_r (H₁ −∗ H₂) H₁ (HoareTactics.starL Ls))
-    (Entails.trans (star.mono_l (HoareTactics.starL Ls) (Entails.trans (star.comm_entails (H₁ −∗ H₂) H₁) (wand.cancel H₁ H₂)))
-    (Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))))
-/-- A wand on the right: move its premise to the left. -/
-def HoareTactics.xs.wand_r {V : Type} {0 L H₁ H₂ : HProp V} (k : L ⋆ H₁ ⊢ H₂) : L ⊢ H₁ −∗ H₂ := wand.intro k
+  HProp.Entails.trans (HoareTactics.starL.cons (H₁ −∗ H₂) (.cons H₁ Ls)).1
+    (HProp.Entails.trans (HProp.star.mono_r (H₁ −∗ H₂) (HoareTactics.starL.cons H₁ Ls).1)
+    (HProp.Entails.trans (HProp.star.assoc_r (H₁ −∗ H₂) H₁ (HoareTactics.starL Ls))
+    (HProp.Entails.trans (HProp.star.mono_l (HoareTactics.starL Ls) (HProp.Entails.trans (HProp.star.comm_entails (H₁ −∗ H₂) H₁) (HProp.wand.cancel H₁ H₂)))
+    (HProp.Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))))
+/-- A HProp.wand on the right: move its premise to the left. -/
+def HoareTactics.xs.wand_r {V : Type} {0 L H₁ H₂ : HProp V} (k : L ⋆ H₁ ⊢ H₂) : L ⊢ H₁ −∗ H₂ := HProp.wand.intro k
 /-- The left side's front atom is a pure fact: a hypothesis. (The tactics read the premise
-back after introducing it: star lists are reflected as lists, stage 6g.) -/
+back after introducing it: HProp.star lists are reflected as lists, stage 6g.) -/
 def HoareTactics.xs.pure_l {V : Type} (0 P : Prop) (Ls : List (HProp V)) {0 R : HProp V} (k : P → (HoareTactics.starL Ls ⊢ R)) :
-    HoareTactics.starL (.cons (hpure P) Ls) ⊢ R :=
-  Entails.trans (HoareTactics.starL.cons (hpure P) Ls).1 (hpure.elim_l k)
+    HoareTactics.starL (.cons (HProp.hpure P) Ls) ⊢ R :=
+  HProp.Entails.trans (HoareTactics.starL.cons (HProp.hpure P) Ls).1 (HProp.hpure.elim_l k)
 /-- The left side's front atom is an existential: a variable. -/
 def HoareTactics.xs.exists_l {V A : Type} (0 J : A → HProp V) (Ls : List (HProp V)) {0 R : HProp V}
-    (k : (x : A) → (HoareTactics.starL (.cons (J x) Ls) ⊢ R)) : HoareTactics.starL (.cons (hexists J) Ls) ⊢ R :=
-  Entails.trans (HoareTactics.starL.cons (hexists J) Ls).1 (Entails.trans (star.exists_l_entails J (HoareTactics.starL Ls))
-    (hexists.elim (fun x => Entails.trans (HoareTactics.starL.cons (J x) Ls).2 (k x))))
+    (k : (x : A) → (HoareTactics.starL (.cons (J x) Ls) ⊢ R)) : HoareTactics.starL (.cons (HProp.hexists J) Ls) ⊢ R :=
+  HProp.Entails.trans (HoareTactics.starL.cons (HProp.hexists J) Ls).1 (HProp.Entails.trans (HProp.star.exists_l_entails J (HoareTactics.starL Ls))
+    (HProp.hexists.elim (fun x => HProp.Entails.trans (HoareTactics.starL.cons (J x) Ls).2 (k x))))
 /-- A universal on the right: introduce the variable. -/
-def HoareTactics.xs.forall_r {V A : Type} (0 J : A → HProp V) (0 F : HProp V) (k : (x : A) → (F ⊢ J x)) : F ⊢ hforall J := hforall.intro k
+def HoareTactics.xs.forall_r {V A : Type} (0 J : A → HProp V) (0 F : HProp V) (k : (x : A) → (F ⊢ J x)) : F ⊢ HProp.hforall J := HProp.hforall.intro k
 /-- Replace an atom on the left by one it entails. -/
 def HoareTactics.xs.change_l {V : Type} (0 H₁ H₂ : HProp V) (e : H₁ ⊢ H₂) (Ls : List (HProp V)) {0 R : HProp V}
     (k : HoareTactics.starL (.cons H₂ Ls) ⊢ R) : HoareTactics.starL (.cons H₁ Ls) ⊢ R :=
-  Entails.trans (HoareTactics.starL.cons H₁ Ls).1 (Entails.trans (star.mono_l (HoareTactics.starL Ls) e) (Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))
+  HProp.Entails.trans (HoareTactics.starL.cons H₁ Ls).1 (HProp.Entails.trans (HProp.star.mono_l (HoareTactics.starL Ls) e) (HProp.Entails.trans (HoareTactics.starL.cons H₂ Ls).2 k))
 
 -- ## The steps of the `x`-tactics, in weakest-precondition form (SLF's `xapp` lemmas)
 --
--- The precondition is a star list with the cell the command touches in front.
+-- The precondition is a HProp.star list with the cell the command touches in front.
 
 /-- The steps of the `x`-tactics, in weakest-precondition form (SLF's `xapp` lemmas); the
-precondition is a star list with the cell the command touches in front. A read. -/
+precondition is a HProp.star list with the cell the command touches in front. A read. -/
 def HoareTactics.xw.get {V A : Type} (l : Nat) (v : V) (Ls : List (HProp V)) (k : V → Prog V A) (0 Q : A → HProp V)
     (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (k v) Q) : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp (Prog.get l k) Q :=
-  Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).1
-    (wp.get_intro l v (HoareTactics.starL Ls) (fun (v' : V) => wp (k v') Q) (Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
+  HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).1
+    (wp.get_intro l v (HoareTactics.starL Ls) (fun (v' : V) => wp (k v') Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- A write, with the cell in front. -/
 def HoareTactics.xw.set {V A : Type} (l : Nat) (w v : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
     (m : HoareTactics.starL (.cons (l ↦ v) Ls) ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.set l v k) Q :=
-  Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1
-    (wp.set_intro l w v (HoareTactics.starL Ls) (wp k Q) (Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
+  HProp.Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1
+    (wp.set_intro l w v (HoareTactics.starL Ls) (wp k Q) (HProp.Entails.trans (HoareTactics.starL.cons (l ↦ v) Ls).2 m))
 /-- An allocation: the new cell joins the precondition. -/
 def HoareTactics.xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Prog V A) (0 Q : A → HProp V)
     (m : (l : Nat) → ((l ↦ v) ⋆ F ⊢ wp (k l) Q)) : F ⊢ wp (Prog.alloc v k) Q :=
@@ -211,21 +211,21 @@ def HoareTactics.xw.alloc {V A : Type} (v : V) (0 F : HProp V) (k : Nat → Prog
 /-- A free, with the cell in front. -/
 def HoareTactics.xw.free {V A : Type} (l : Nat) (w : V) (Ls : List (HProp V)) (k : Prog V A) (0 Q : A → HProp V)
     (m : HoareTactics.starL Ls ⊢ wp k Q) : HoareTactics.starL (.cons (l ↦ w) Ls) ⊢ wp (Prog.free l k) Q :=
-  Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1 (wp.free_intro l w (HoareTactics.starL Ls) (wp k Q) m)
+  HProp.Entails.trans (HoareTactics.starL.cons (l ↦ w) Ls).1 (wp.free_intro l w (HoareTactics.starL Ls) (wp k Q) m)
 /-- Sequencing: the first program's postcondition is the rest's precondition. -/
 def HoareTactics.xw.bind {V A B : Type} (c : Prog V A) (f : A → Prog V B) (0 Q : B → HProp V) (0 L : HProp V)
     (m : L ⊢ wp c (fun (a : A) => wp (f a) Q)) : L ⊢ wp (Prog.bind c f) Q :=
-  Entails.trans m (wp.bind_r c f Q)
+  HProp.Entails.trans m (wp.bind_r c f Q)
 /-- A call to a specified program, with the frame and the rest left to `xsimpl`: SLF's
 `xapp_lemma`, `H ⊢ P ⋆ (Q' −−∗ Q)`. -/
 def HoareTactics.xw.app {V A : Type} (c : Prog V A) (0 P : HProp V) (0 Q' : A → HProp V) (t : Triple P c Q')
     (0 L : HProp V) (0 Q : A → HProp V)
-    (m : L ⊢ P ⋆ hforall (fun (r : A) => Q' r −∗ Q r)) : L ⊢ wp c Q :=
-  Entails.trans m (Entails.trans (star.mono_l (hforall (fun (r : A) => Q' r −∗ Q r)) t)
-    (Entails.trans (wp.frame c Q' (hforall (fun (r : A) => Q' r −∗ Q r)))
-      (wp.mono c (fun (r : A) => Q' r ⋆ hforall (fun (r' : A) => Q' r' −∗ Q r')) Q (fun r =>
-        Entails.trans (star.mono_r (Q' r) (hforall.elim (fun (r' : A) => Q' r' −∗ Q r') r))
-          (wand.cancel (Q' r) (Q r))))))
+    (m : L ⊢ P ⋆ HProp.hforall (fun (r : A) => Q' r −∗ Q r)) : L ⊢ wp c Q :=
+  HProp.Entails.trans m (HProp.Entails.trans (HProp.star.mono_l (HProp.hforall (fun (r : A) => Q' r −∗ Q r)) t)
+    (HProp.Entails.trans (wp.frame c Q' (HProp.hforall (fun (r : A) => Q' r −∗ Q r)))
+      (wp.mono c (fun (r : A) => Q' r ⋆ HProp.hforall (fun (r' : A) => Q' r' −∗ Q r')) Q (fun r =>
+        HProp.Entails.trans (HProp.star.mono_r (Q' r) (HProp.hforall.elim (fun (r' : A) => Q' r' −∗ Q r') r))
+          (HProp.wand.cancel (Q' r) (Q r))))))
 
 /-- The parts of a command, read off the program as it is written: when what a program
 computes to can't be put in a proof term (see `HoareTactics.XT.hasOpaque`), the x-tactics name its
@@ -252,7 +252,7 @@ def HoareTactics.Prog.next {V A : Type} : Prog V A → Prog V A
 -- ## Tactics: reading goals
 --
 -- The tactics read a goal as an `Expr` (lib/Prelude.wiz), take it apart by the names of
--- the heap-predicate constants (`Expr.view`; star lists and programs are constructor
+-- the heap-predicate constants (`Expr.view`; HProp.star lists and programs are constructor
 -- applications, reflected by name, stage 6g), and build proof terms from the lemmas
 -- above with every argument explicit (`HoareTactics.XT.apply`). After each step they read the new
 -- goal again, so solved metavariables and β-redexes are taken care of by the elaborator.
@@ -314,13 +314,13 @@ def HoareTactics.XT.unlst (e : Expr) : Option (List Expr) := HoareTactics.XT.unl
 /-- Building heap predicates: `HProp V`. -/
 def HoareTactics.XT.hpropT (V : Expr) : Expr := .app (HoareTactics.XT.c "HProp") V
 /-- `L ⊢ R`. -/
-def HoareTactics.XT.ent (V L R : Expr) : Expr := HoareTactics.XT.mk "Entails" (V ∷ L ∷ R ∷ .nil)
+def HoareTactics.XT.ent (V L R : Expr) : Expr := HoareTactics.XT.mk "HProp.Entails" (V ∷ L ∷ R ∷ .nil)
 /-- `a ⋆ b`. -/
-def HoareTactics.XT.star (V a b : Expr) : Expr := HoareTactics.XT.mk "star" (V ∷ a ∷ b ∷ .nil)
-/-- `emp`. -/
-def HoareTactics.XT.emp (V : Expr) : Expr := .app (HoareTactics.XT.c "emp") V
+def HoareTactics.XT.star (V a b : Expr) : Expr := HoareTactics.XT.mk "HProp.star" (V ∷ a ∷ b ∷ .nil)
+/-- `HProp.emp`. -/
+def HoareTactics.XT.emp (V : Expr) : Expr := .app (HoareTactics.XT.c "HProp.emp") V
 /-- `l ↦ v`. -/
-def HoareTactics.XT.pts (V l v : Expr) : Expr := HoareTactics.XT.mk "pts" (V ∷ l ∷ v ∷ .nil)
+def HoareTactics.XT.pts (V l v : Expr) : Expr := HoareTactics.XT.mk "HProp.pts" (V ∷ l ∷ v ∷ .nil)
 /-- `wp c Q` (`Triple P c Q` is `P ⊢ wp c Q`). -/
 def HoareTactics.XT.wpOf (V A c Q : Expr) : Expr := HoareTactics.XT.mk "wp" (V ∷ A ∷ c ∷ Q ∷ .nil)
 /-- `H₁ ⋆ (… ⋆ Hₙ)`, as a person would write it: convertible to `HoareTactics.starL [H₁, …, Hₙ]`. -/
@@ -333,33 +333,33 @@ def HoareTactics.XT.lstV (V : Expr) (l : List Expr) : Expr := HoareTactics.XT.ls
 
 /-- The shapes of heap predicates, as the tactics see them. -/
 inductive HoareTactics.XT.HV where
-  | star (a b : Expr)
-  | emp
+  | HProp.star (a b : Expr)
+  | HProp.emp
   | list (l : List Expr)
   | pure (P : Expr)
   | ex (A J : Expr)
   | all (A J : Expr)
-  | wand (a b : Expr)
+  | HProp.wand (a b : Expr)
   | top
-  | pts (l v : Expr)
+  | HProp.pts (l v : Expr)
   | wp (A c Q : Expr)
   | other
-/-- A star list read back, with `pre` in front, or `other`. -/
+/-- A HProp.star list read back, with `pre` in front, or `other`. -/
 def HoareTactics.XT.listOr (o : Option (List Expr)) (pre : List Expr) : HoareTactics.XT.HV := match o with
   | .some l => .list (List.append pre l)
   | .none => .other
 /-- The shape of a heap predicate by its head constant and its arguments (the first is
 always `V`). -/
 def HoareTactics.XT.viewC (n : String) : List Expr → HoareTactics.XT.HV
-  | .cons _ .nil => HoareTactics.XT.sel (Expr.nameEq n "emp") .emp (HoareTactics.XT.sel (Expr.nameEq n "htop") .top .other)
+  | .cons _ .nil => HoareTactics.XT.sel (Expr.nameEq n "HProp.emp") .emp (HoareTactics.XT.sel (Expr.nameEq n "HProp.htop") .top .other)
   | .cons _ (.cons x .nil) =>
-    HoareTactics.XT.sel (Expr.nameEq n "hpure") (.pure x) (HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starL") (HoareTactics.XT.listOr (HoareTactics.XT.unlst x) .nil) .other)
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.hpure") (.pure x) (HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starL") (HoareTactics.XT.listOr (HoareTactics.XT.unlst x) .nil) .other)
   | .cons _ (.cons a (.cons b .nil)) =>
-    HoareTactics.XT.sel (Expr.nameEq n "star") (.star a b) (
-    HoareTactics.XT.sel (Expr.nameEq n "hexists") (.ex a b) (
-    HoareTactics.XT.sel (Expr.nameEq n "hforall") (.all a b) (
-    HoareTactics.XT.sel (Expr.nameEq n "wand") (.wand a b) (
-    HoareTactics.XT.sel (Expr.nameEq n "pts") (.pts a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.star") (.star a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.hexists") (.ex a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.hforall") (.all a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.wand") (.wand a b) (
+    HoareTactics.XT.sel (Expr.nameEq n "HProp.pts") (.pts a b) (
     HoareTactics.XT.sel (Expr.nameEq n "HoareTactics.starC") (HoareTactics.XT.listOr (HoareTactics.XT.unlst b) (a ∷ .nil)) .other)))))
   | .cons _ (.cons A (.cons c (.cons Q .nil))) => HoareTactics.XT.sel (Expr.nameEq n "wp") (.wp A c Q) .other
   | _ => .other
@@ -367,7 +367,7 @@ def HoareTactics.XT.viewC (n : String) : List Expr → HoareTactics.XT.HV
 def HoareTactics.XT.view (e : Expr) : HoareTactics.XT.HV := match Expr.view e with
   | .const n args => HoareTactics.XT.viewC n args
   | _ => .other
-/-- `⋆`, `emp` or a star list: not an atom. -/
+/-- `⋆`, `HProp.emp` or a HProp.star list: not an atom. -/
 def HoareTactics.XT.isStructural (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .star _ _ => .true
   | .emp => .true
@@ -507,13 +507,13 @@ def HoareTactics.XT.tryOn (g : Nat) (t : Syntax) : TacticM Bool := do
   | .nil => TacticM.pure .true
   | _ => TacticM.pure .false
 /-- Try to close a side condition: reflexivity, an assumption, or a disequation of
-constructors (`Not (succ n = 0)` is `succ n = 0 → False`, and `succ n = 0` computes to
+constructors (`Logic.Not (succ n = 0)` is `succ n = 0 → False`, and `succ n = 0` computes to
 `False`). -/
 def HoareTactics.XT.trySide (g : Nat) : TacticM Unit := do
   ok ← HoareTactics.XT.tryOn g `(tactic| first | exact HoareTactics.XT.refl _ | (first | assumption | (first | exact (fun e => e) | exact ())));
   TacticM.pure ()
 /-- A contradictory hypothesis `h` closes the goal: an equation of different constructors
-(`succ n = 0` computes to `False`), or `Not (a = a)` (`0 = 0` computes to `True`). -/
+(`succ n = 0` computes to `False`), or `Logic.Not (a = a)` (`0 = 0` computes to `True`). -/
 def HoareTactics.XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
   let x := Syntax.mkVar h;
   HoareTactics.XT.tryOn g `(tactic| first | exact absurd ($x).1 | (first | exact absurd ($x ()) | exact absurd ($x (HoareTactics.XT.refl _))))
@@ -524,7 +524,7 @@ def HoareTactics.XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
 -- the goal, and either replaces it by one new goal (with side goals: witnesses of
 -- existentials, pure side conditions) or stops. In order:
 --
--- 1. flatten both sides into star lists (`HoareTactics.xs.flat`);
+-- 1. flatten both sides into HProp.star lists (`HoareTactics.xs.flat`);
 -- 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
 --    closes the goal), an existential a variable (named after its binder; names can be
 --    given: `xpull as n, h`); `xpull` stops here;
@@ -534,7 +534,7 @@ def HoareTactics.XT.tryAbsurd (g : Nat) (h : String) : TacticM Bool :=
 --    metavariables) to a left atom is cancelled;
 -- 6. a pure fact on the right becomes a side goal (closed if `rfl`, an assumption or
 --    `fun e => e` proves it);
--- 7. `emp ⊢ emp` and `… ⊢ htop` are closed; `… ⊢ ∀x. J x` and `… ⊢ H₁ −∗ H₂` are
+-- 7. `HProp.emp ⊢ HProp.emp` and `… ⊢ HProp.htop` are closed; `… ⊢ ∀x. J x` and `… ⊢ H₁ −∗ H₂` are
 --    introduced;
 -- 8. an atom whose head is a definition that computes (a representation predicate
 --    applied to a constructor, `MList (x :: L) p`) is unfolded once (`TacticM.unfold`,
@@ -607,7 +607,7 @@ def HoareTactics.XT.findConv (g : Nat) (b : Expr) : Nat → List Expr → Tactic
     match ok with
     | .true => TacticM.pure (.some i)
     | .false => HoareTactics.XT.findConv g b (Nat.succ i) rs
-/-- An atom that can be cancelled (not a pure fact, `htop` or an existential). -/
+/-- An atom that can be cancelled (not a pure fact, `HProp.htop` or an existential). -/
 def HoareTactics.XT.cancellable (e : Expr) : Bool := match HoareTactics.XT.view e with
   | .pure _ => .false
   | .top => .false
@@ -720,7 +720,7 @@ def HoareTactics.XT.stuck (g : Nat) (Rs : List Expr) : TacticM Unit := match Hoa
     s ← TacticM.ppExpr g (HoareTactics.XT.nthE j Rs);
     TacticM.trace (String.append "xsimpl: stuck: no atom on the left matches " s)
   | .none => (match Rs with
-    | .nil => TacticM.trace "xsimpl: stuck: atoms are left on the left, and nothing on the right (`htop` would take them)"
+    | .nil => TacticM.trace "xsimpl: stuck: atoms are left on the left, and nothing on the right (`HProp.htop` would take them)"
     | _ => TacticM.trace "xsimpl: stuck")
 /-- Unfold an atom that computes (right atoms first), or stop. -/
 def HoareTactics.XT.unfoldStep (g : Nat) (V : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res := do
@@ -739,11 +739,11 @@ def HoareTactics.XT.unfoldStep (g : Nat) (V : Expr) (Ls Rs : List Expr) (ns : Li
       HoareTactics.XT.stuck g Rs;
       TacticM.pure (.stop (g ∷ .nil) ns)
 
-/-- The end of a simplification: close (`emp ⊢ emp`, `… ⊢ htop`), introduce (`∀`, `−∗` on
+/-- The end of a simplification: close (`HProp.emp ⊢ HProp.emp`, `… ⊢ HProp.htop`), introduce (`∀`, `−∗` on
 the right), unfold, or stop. -/
 def HoareTactics.XT.finish (g : Nat) (V : Expr) (L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res := match Ls, Rs with
   | .nil, .nil => do
-    closed ← HoareTactics.XT.apply g "Entails.refl" (.val V ∷ .val (HoareTactics.XT.emp V) ∷ .nil);
+    closed ← HoareTactics.XT.apply g "HProp.Entails.refl" (.val V ∷ .val (HoareTactics.XT.emp V) ∷ .nil);
     TacticM.pure (.stop .nil ns)
   | _, .cons r .nil => (match HoareTactics.XT.view r with
     | .top => do
@@ -767,7 +767,7 @@ def HoareTactics.XT.stepC (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : Lis
     | .none => (match HoareTactics.XT.findIx HoareTactics.XT.isPure 0 Rs with
       | .some j => HoareTactics.XT.pureR g V L Rs j ns
       | .none => HoareTactics.XT.finish g V L R Ls Rs ns)
-/-- A wand on the left and, elsewhere on the left, its premise: (wand, premise). -/
+/-- A HProp.wand on the left and, elsewhere on the left, its premise: (HProp.wand, premise). -/
 def HoareTactics.XT.findWandIn (g : Nat) (Ls : List Expr) : Nat → List Expr → TacticM (Option (Nat × Nat))
   | _, .nil => TacticM.pure .none
   | i, .cons w ws => match HoareTactics.XT.view w with
@@ -779,7 +779,7 @@ def HoareTactics.XT.findWandIn (g : Nat) (Ls : List Expr) : Nat → List Expr �
         | .false => TacticM.pure (.some (i, j')))
       | .none => HoareTactics.XT.findWandIn g Ls (Nat.succ i) ws
     | _ => HoareTactics.XT.findWandIn g Ls (Nat.succ i) ws
-/-- Apply a wand on the left to its premise (`HoareTactics.xs.wand_l`). -/
+/-- Apply a HProp.wand on the left to its premise (`HoareTactics.xs.wand_l`). -/
 def HoareTactics.XT.wandL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i j : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
   g₁ ← HoareTactics.XT.frontL g V Ls R j;
   let p := HoareTactics.XT.nthE j Ls;
@@ -792,8 +792,8 @@ def HoareTactics.XT.wandL (g : Nat) (V : Expr) (Ls : List Expr) (R : Expr) (i j 
     g₃ ← HoareTactics.XT.apply1 g₂ "HoareTactics.xs.wand_l" (.val V ∷ .val p ∷ .val b ∷ .val (HoareTactics.XT.lstV V others) ∷ .val R ∷
       .goalAt (HoareTactics.XT.ent V (HoareTactics.XT.sl V (b ∷ others)) R) ∷ .nil);
     TacticM.pure (.next g₃ .nil ns)
-  | _ => HoareTactics.XT.failAt g "xsimpl: no wand"
-/-- The right-hand steps: an existential, a wand on the left, then `HoareTactics.XT.stepC`. -/
+  | _ => HoareTactics.XT.failAt g "xsimpl: no HProp.wand"
+/-- The right-hand steps: an existential, a HProp.wand on the left, then `HoareTactics.XT.stepC`. -/
 def HoareTactics.XT.stepS (g : Nat) (V L R : Expr) (Ls Rs : List Expr) (ns : List String) : TacticM HoareTactics.XT.Res :=
   match HoareTactics.XT.findIx HoareTactics.XT.isEx 0 Rs with
   | .some j => HoareTactics.XT.exR g V L Rs j ns
@@ -820,7 +820,7 @@ def HoareTactics.XT.stepE (full : Bool) (g : Nat) (V L R : Expr) (ns : List Stri
 /-- One step of `HoareTactics.XT.simp` on goal `g` (a triple is first restated as `P ⊢ wp c Q`). -/
 def HoareTactics.XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM HoareTactics.XT.Res := do
   ty ← TacticM.goalType g;
-  match HoareTactics.XT.appN "Entails" 3 ty, HoareTactics.XT.appN "Triple" 5 ty with
+  match HoareTactics.XT.appN "HProp.Entails" 3 ty, HoareTactics.XT.appN "Triple" 5 ty with
   | .some (.cons V (.cons L (.cons R .nil))), _ => HoareTactics.XT.stepE full g V L R ns
   | _, .some (.cons V (.cons A (.cons P (.cons c (.cons Q .nil))))) => do
     g' ← HoareTactics.XT.restate g V P (HoareTactics.XT.wpOf V A c Q);
@@ -831,7 +831,7 @@ def HoareTactics.XT.step (full : Bool) (g : Nat) (ns : List String) : TacticM Ho
 one new goal (with side goals: witnesses of existentials, pure side conditions) or stops.
 In order:
 
-1. flatten both sides into star lists (`HoareTactics.xs.flat`);
+1. flatten both sides into HProp.star lists (`HoareTactics.xs.flat`);
 2. on the left, a pure fact becomes a hypothesis (`hp`; if it is contradictory, it
    closes the goal), an existential a variable (named after its binder; names can be
    given: `xpull as n, h`); `xpull` stops here;
@@ -841,7 +841,7 @@ In order:
    to a left atom is cancelled;
 6. a pure fact on the right becomes a side goal (closed if `rfl`, an assumption or
    `fun e => e` proves it);
-7. `emp ⊢ emp` and `… ⊢ htop` are closed; `… ⊢ ∀x. J x` and `… ⊢ H₁ −∗ H₂` are
+7. `HProp.emp ⊢ HProp.emp` and `… ⊢ HProp.htop` are closed; `… ⊢ ∀x. J x` and `… ⊢ H₁ −∗ H₂` are
    introduced;
 8. an atom whose head is a definition that computes (a representation predicate applied
    to a constructor, `MList (x :: L) p`) is unfolded once (`TacticM.unfold`, which folds
@@ -854,10 +854,10 @@ def HoareTactics.XT.simp : Nat → Bool → Nat → List Nat → List String →
     | .next g' s ns' => HoareTactics.XT.simp f full g' (List.append s side) ns'
     | .stop gs ns' => TacticM.pure (List.append gs side, ns')
 
-/-- A goal as a tactic leaves it, with star lists shown as `⋆` chains. -/
+/-- A goal as a tactic leaves it, with HProp.star lists shown as `⋆` chains. -/
 def HoareTactics.XT.tidy (g : Nat) : TacticM Nat := do
   ty ← TacticM.goalType g;
-  match HoareTactics.XT.appN "Entails" 3 ty with
+  match HoareTactics.XT.appN "HProp.Entails" 3 ty with
   | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.view L, HoareTactics.XT.view R with
     | .list l, .list r => HoareTactics.XT.restate g V (HoareTactics.XT.sl V l) (HoareTactics.XT.sl V r)
     | .list l, _ => HoareTactics.XT.restate g V (HoareTactics.XT.sl V l) R
@@ -928,7 +928,7 @@ def HoareTactics.XT.wpGoal (g : Nat) (ns : List String) : TacticM (HoareTactics.
   | .nil => TacticM.pure (.closed, r.2)
   | .cons g' _ => do
     ty ← TacticM.goalType g';
-    match HoareTactics.XT.appN "Entails" 3 ty with
+    match HoareTactics.XT.appN "HProp.Entails" 3 ty with
     | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.view R, HoareTactics.XT.flatOf L with
       | .wp A c Q, .some Ls => TacticM.pure (.mk g' V L Ls A c Q, r.2)
       | .wp _ _ _, .none => HoareTactics.XT.failAt g' "x-tactics: the precondition is not flat"
@@ -1143,7 +1143,7 @@ attribute [tactic tactic.xseq] HoareTactics.Tactic.xseq
 
 /-- The precondition, program and postcondition of a specification `Triple P c Q` (or
 `P ⊢ wp c Q`). -/
-def HoareTactics.XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Triple" 5 ety, HoareTactics.XT.appN "Entails" 3 ety with
+def HoareTactics.XT.specParts (ety : Expr) : Option (Expr × (Expr × Expr)) := match HoareTactics.XT.appN "Triple" 5 ety, HoareTactics.XT.appN "HProp.Entails" 3 ety with
   | .some xs, _ => .some (HoareTactics.XT.nthE 2 xs, (HoareTactics.XT.nthE 3 xs, HoareTactics.XT.nthE 4 xs))
   | _, .some xs => (match HoareTactics.XT.view (HoareTactics.XT.nthE 2 xs) with
     | .wp _ c Q => .some (HoareTactics.XT.nthE 1 xs, (c, Q))
@@ -1218,7 +1218,7 @@ def HoareTactics.Tactic.xchange : Tactic := fun stx => do
   | .cons g _ => do
     ty ← TacticM.goalType g;
     p ← TacticM.elabInfer g (Syntax.getArg stx 1);
-    match HoareTactics.XT.appN "Entails" 3 ty, HoareTactics.XT.appN "Entails" 3 p.2 with
+    match HoareTactics.XT.appN "HProp.Entails" 3 ty, HoareTactics.XT.appN "HProp.Entails" 3 p.2 with
     | .some (.cons V (.cons L (.cons R .nil))), .some (.cons _ (.cons H₁ (.cons H₂ .nil))) => (match HoareTactics.XT.flatOf L with
       | .none => HoareTactics.XT.failAt g "xchange: the precondition is not flat"
       | .some Ls => do
@@ -1252,7 +1252,7 @@ def HoareTactics.XT.runUnfold (ns : List String) : TacticM Unit := do
   | .nil => TacticM.replaceMainGoal .nil
   | .cons g _ => do
     ty ← TacticM.goalType g;
-    match HoareTactics.XT.appN "Entails" 3 ty with
+    match HoareTactics.XT.appN "HProp.Entails" 3 ty with
     | .some (.cons V (.cons L (.cons R .nil))) => (match HoareTactics.XT.flatOf L with
       | .none => HoareTactics.XT.failAt g "xunfold: the precondition is not flat"
       | .some Ls => do
