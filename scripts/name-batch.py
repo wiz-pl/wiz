@@ -205,15 +205,30 @@ def main() -> int:
     # (`import` is not re-exported), so the scope is the **direct** importers — and the
     # scan must cover the packages, not only the seven source roots: `hdl/examples/` sits
     # outside `hdl/src`, and skipping it left `hdl-pipe.wiz`'s 92 uses untouched.
-    scoped: set[str] = {args.file}
+    # A module's declarations are visible to every file that imports it, directly or
+    # through a chain: importing merges the imported module's whole state, so a use in a
+    # transitive importer resolves exactly as in a direct one. The old direct-only scope
+    # left those uses stale (`lib/Ring.wiz` reaches `Eq.symm` through `Nat → Logic`; it was
+    # the first normal-Prelude failure after the Logic batch).
+    imports_of: dict[str, set[str]] = {}
     for p in (q for q in ROOT.rglob("*.wiz")
               if ".lake" not in q.parts and ".git" not in q.parts):
         try:
             text = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if re.search(r"^import\s+" + re.escape(module) + r"\s*$", text, re.M):
-            scoped.add(p.relative_to(ROOT).as_posix())
+        imports_of[p.relative_to(ROOT).as_posix()] = set(
+            re.findall(r"^(?:open\s+)?import\s+([\w.]+)\s*$", text, re.M))
+    impl = {rel: module_of(rel) for rel in imports_of}
+    seen: set[str] = {module}
+    changed_seen = True
+    while changed_seen:
+        changed_seen = False
+        for rel, ims in imports_of.items():
+            if ims & seen and impl[rel] not in seen:
+                seen.add(impl[rel])
+                changed_seen = True
+    scoped: set[str] = {args.file} | {rel for rel in imports_of if impl[rel] in seen}
 
     roots = [ROOT / r for r in args.roots.split(",") if (ROOT / r).exists()]
     generated = {"selfhost/LegacyNames.wiz", "Wiz/LegacyNamesData.lean", "legacy-names.tsv"}
