@@ -25,7 +25,7 @@ and `Scope.close` waits for every one of them. The types make two promises:
 
 The model, which the kernel and the interpreters (`#eval`, `#run`) use, is sequential:
 `Scope.spawn s act k` runs `act` at once. Compiled code runs `act` on a new thread (through
-`Chan.fork`, so a build without threads stops there with a clear message) by
+`Session.Chan.fork`, so a build without threads stops there with a clear message) by
 `implemented_by`, a trusted claim that `#print axioms` lists. The two differ only in when
 an action's effects happen: in the model, in spawn order; in compiled code, interleaved,
 so actions that print or share state are ordered by the program (an `MVar`, a `MVar.Lock`), not
@@ -100,9 +100,9 @@ def Scope.close {0 ρ : Region} (1 s : Scope ρ) : IO (Scope.Done ρ) :=
 
 -- (run `act` on a new thread and put its result in `m`; the channel only starts the thread)
 private def Scope.fork {A : Type} (act : IO A) (m : MVar A) : IO Unit :=
-  Chan.fork Proto.done
-    (fun c => Chan.close c (IO.bind act (fun a => MVar.put m a)))
-    (fun c => Chan.close c (IO.pure ()))
+  Session.Chan.fork Session.Proto.done
+    (fun c => Session.Chan.close c (IO.bind act (fun a => MVar.put m a)))
+    (fun c => Session.Chan.close c (IO.pure ()))
 
 /-- `Scope.spawn` in compiled code: `act` runs on a new thread and its result goes into an
 `MVar`, written once; the scope records a wait for it, and the handle reads it. -/

@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "eea0fb80a44e1e32b0d253b5c4e5cc90f795bab649a938cc6c3bbf4f74d60537"
+def sourceDigest : String := "5a897380a8e6b8df1a7ba9226490cec8c6cdc0900d80dee68182330618430e21"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -6988,30 +6988,6 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wqStateIndex",
     "Scry.WorkflowCmd	Scry.wqTxOf",
     "Scry.WorkflowCmd	Scry.wqTxsOf",
-    "Session	Chan",
-    "Session	Chan.cancel",
-    "Session	Chan.close",
-    "Session	Chan.closeRaw",
-    "Session	Chan.fork",
-    "Session	Chan.forkRaw",
-    "Session	Chan.forks",
-    "Session	Chan.recv",
-    "Session	Chan.recvRaw",
-    "Session	Chan.send",
-    "Session	Chan.sendRaw",
-    "Session	Msg",
-    "Session	Msg.next",
-    "Session	Proc",
-    "Session	Proc.run",
-    "Session	Proc.runLinked",
-    "Session	Proc.runLinkedThreads",
-    "Session	Proto",
-    "Session	Proto.choose",
-    "Session	Proto.dual",
-    "Session	Proto.offer",
-    "Session	Proto.recvC",
-    "Session	Proto.sendC",
-    "Session	link",
     "Std	Array",
     "Std	Array.empty",
     "Std	Array.getD",
@@ -7208,8 +7184,8 @@ def keys : Array String :=
     "Sys	File.std",
     "Sys	File.stderr",
     "Sys	File.stdin",
-    "Sys	File.stdout"] ++
-  #["Sys	File.write",
+    "Sys	File.stdout",
+    "Sys	File.write",
     "Sys	File.writeBytes",
     "Sys	File.writeBytesRaw",
     "Sys	File.writeRaw",
@@ -7232,8 +7208,8 @@ def keys : Array String :=
     "Sys	OpenFlags.none",
     "Sys	OpenFlags.toNat",
     "Sys	Output",
-    "Sys	Path.join",
-    "Sys	Process.exec",
+    "Sys	Path.join"] ++
+  #["Sys	Process.exec",
     "Sys	Process.execRaw",
     "Sys	Process.exit",
     "Sys	Process.id",
@@ -7608,8 +7584,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.lspLookup",
     "Web.EditorModel	EditorModel.lspLookupGo",
     "Web.EditorModel	EditorModel.lspRange",
-    "Web.EditorModel	EditorModel.lspTermGoalJson"] ++
-  #["Web.EditorModel	EditorModel.mergeGo",
+    "Web.EditorModel	EditorModel.lspTermGoalJson",
+    "Web.EditorModel	EditorModel.mergeGo",
     "Web.EditorModel	EditorModel.mergeSegments",
     "Web.EditorModel	EditorModel.moveSelection",
     "Web.EditorModel	EditorModel.natOf",
@@ -7632,8 +7608,8 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.segmentsJsonText",
     "Web.EditorModel	EditorModel.severityName",
     "Web.EditorModel	EditorModel.severityOf",
-    "Web.EditorModel	EditorModel.slice",
-    "Web.EditorModel	EditorModel.snippetAt",
+    "Web.EditorModel	EditorModel.slice"] ++
+  #["Web.EditorModel	EditorModel.snippetAt",
     "Web.EditorModel	EditorModel.snippetBody",
     "Web.EditorModel	EditorModel.snippetBrace",
     "Web.EditorModel	EditorModel.snippetBraceDigits",
@@ -8008,8 +7984,8 @@ def keys : Array String :=
     "Web.Playground	Page.consume",
     "Web.Playground	Page.customOption",
     "Web.Playground	Page.effect",
-    "Web.Playground	Page.enable"] ++
-  #["Web.Playground	Page.exampleAttrs",
+    "Web.Playground	Page.enable",
+    "Web.Playground	Page.exampleAttrs",
     "Web.Playground	Page.failed",
     "Web.Playground	Page.finished",
     "Web.Playground	Page.footer",
@@ -8032,8 +8008,8 @@ def keys : Array String :=
     "Web.Playground	Page.setEngine",
     "Web.Playground	Page.setOutput",
     "Web.Playground	Page.setPanel",
-    "Web.Playground	Page.setText",
-    "Web.Playground	Page.splitKey",
+    "Web.Playground	Page.setText"] ++
+  #["Web.Playground	Page.splitKey",
     "Web.Playground	Page.stateOf",
     "Web.Playground	Page.status",
     "Web.Playground	Page.toolbar",
@@ -8408,8 +8384,8 @@ def keys : Array String :=
     "Word	IntN.shiftRightBody_pos_toNat",
     "Word	IntN.shiftRightNative",
     "Word	IntN.sub",
-    "Word	IntN.toBits"] ++
-  #["Word	IntN.toNat",
+    "Word	IntN.toBits",
+    "Word	IntN.toNat",
     "Word	IntN.toNat_lt",
     "Word	IntN.toUIntN",
     "Word	IntN.xor",
@@ -8432,8 +8408,8 @@ def keys : Array String :=
     "Word	UIntN.divNative",
     "Word	UIntN.ext",
     "Word	UIntN.land",
-    "Word	UIntN.landNative",
-    "Word	UIntN.le",
+    "Word	UIntN.landNative"] ++
+  #["Word	UIntN.le",
     "Word	UIntN.leNative",
     "Word	UIntN.lor",
     "Word	UIntN.lorNative",

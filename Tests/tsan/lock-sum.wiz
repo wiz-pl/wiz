@@ -33,9 +33,9 @@ def worker (l : MVar.Lock) : Nat → IO Unit
 
 def spawnN (l : MVar.Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done
-      (fun c => Chan.close c (IO.bind (worker l 1000) (fun _ => MVar.put done 1)))
-      (fun c => Chan.close c (spawnN l done k))
+  | .succ k => Session.Chan.fork Session.Proto.done
+      (fun c => Session.Chan.close c (IO.bind (worker l 1000) (fun _ => MVar.put done 1)))
+      (fun c => Session.Chan.close c (spawnN l done k))
 
 def waitN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()

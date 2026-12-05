@@ -58,8 +58,8 @@ def total (a : WordArray.U32Array) (m : U64Map Nat) : Nat :=
 def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let a := fill 1000 WordArray.U32Array.empty;
   let m := mfill 500 U64Map.empty;
-  Chan.fork Proto.done (fun c => Chan.close c (MVar.put r (total (WordArray.U32Array.set a 0 (U32.ofNat 100000)) (U64Map.erase m (U64.ofNat 1)))))
-    (fun c => Chan.close c (IO.bind (MVar.take r) (fun x =>
+  Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (total (WordArray.U32Array.set a 0 (U32.ofNat 100000)) (U64Map.erase m (U64.ofNat 1)))))
+    (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun x =>
       IO.println (Nat.toString (x + 1000000 * total (WordArray.U32Array.push a (U32.ofNat 1)) (U64Map.insert m (U64.ofNat 1) 0)))))))
 "
 

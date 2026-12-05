@@ -20,8 +20,8 @@ def yields : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ n => IO.bind lockYield (fun _ => yields n)
 
-def second (go want : MVar Nat) (l : MVar.Lock) (done : MVar Nat) (1 c : Chan Proto.done) : IO Unit :=
-  Chan.close c (IO.bind (MVar.take go) (fun _ =>
+def second (go want : MVar Nat) (l : MVar.Lock) (done : MVar Nat) (1 c : Session.Chan Session.Proto.done) : IO Unit :=
+  Session.Chan.close c (IO.bind (MVar.take go) (fun _ =>
     IO.bind (IO.println "second wants") (fun _ =>
     IO.bind (MVar.put want 1) (fun _ =>
     IO.bind (MVar.Lock.with l (do1
@@ -37,7 +37,7 @@ def main : IO Unit := do1
   go ← MVar.new (A := Nat);
   want ← MVar.new (A := Nat);
   done ← MVar.new (A := Nat);
-  Chan.fork Proto.done (second go want l done) (fun c => Chan.close c (MVar.Lock.with l (do1
+  Session.Chan.fork Session.Proto.done (second go want l done) (fun c => Session.Chan.close c (MVar.Lock.with l (do1
     lockEnter;
     IO.println "holder in";
     MVar.put go 1;

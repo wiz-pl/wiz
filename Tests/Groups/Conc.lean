@@ -14,37 +14,37 @@ namespace Tests.Elab
 numbers, receive their sum; the server and client as pure processes and over channels. -/
 def concSum : String := "import IO
 import Session
-def sendMany (k : Proto) : Nat → Proto
+def sendMany (k : Session.Proto) : Nat → Session.Proto
   | .zero => k
   | .succ n => .send Nat (fun _ => sendMany k n)
-def ack : Proto := .recv Nat (fun _ => .done)
-def sumProto : Proto := .send Nat (fun n => sendMany ack n)
-def nums : (n : Nat) → Proc Nat (sendMany ack n)
+def ack : Session.Proto := .recv Nat (fun _ => .done)
+def sumProto : Session.Proto := .send Nat (fun n => sendMany ack n)
+def nums : (n : Nat) → Session.Proc Nat (sendMany ack n)
   | .zero => fun s => s
   | .succ n => (n + 1, nums n)
-def client (m : Nat) : Proc Nat sumProto := (m, nums m)
-def serverMany : (n : Nat) → (acc : Nat) → Proc Unit (Proto.dual (sendMany ack n))
+def client (m : Nat) : Session.Proc Nat sumProto := (m, nums m)
+def serverMany : (n : Nat) → (acc : Nat) → Session.Proc Unit (Session.Proto.dual (sendMany ack n))
   | .zero, acc => (acc, ())
   | .succ n, acc => fun x => serverMany n (acc + x)
-def server : Proc Unit (Proto.dual sumProto) := fun n => serverMany n 0
-def serveMany : (n : Nat) → (acc : Nat) → (1 c : Chan (Proto.dual (sendMany ack n))) → IO Unit
-  | .zero, acc => fun c => Chan.send c acc (fun c' => Chan.close c' (IO.pure ()))
+def server : Session.Proc Unit (Session.Proto.dual sumProto) := fun n => serverMany n 0
+def serveMany : (n : Nat) → (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (sendMany ack n))) → IO Unit
+  | .zero, acc => fun c => Session.Chan.send c acc (fun c' => Session.Chan.close c' (IO.pure ()))
   | .succ n, acc => fun c =>
-      Chan.recv c (fun x c' => serveMany n (acc + x) c')
-def serve (1 c : Chan (Proto.dual sumProto)) : IO Unit :=
-  Chan.recv c (fun n c' => serveMany n 0 c')
-def sendNums : (n : Nat) → (1 c : Chan (sendMany ack n)) → IO Nat
-  | .zero => fun c => Chan.recv c (fun s c' => Chan.close c' (IO.pure s))
-  | .succ n => fun c => Chan.send c (n + 1) (fun c' => sendNums n c')
-def runClient (m : Nat) (1 c : Chan sumProto) : IO Nat :=
-  Chan.send c m (fun c' => sendNums m c')
+      Session.Chan.recv c (fun x c' => serveMany n (acc + x) c')
+def serve (1 c : Session.Chan (Session.Proto.dual sumProto)) : IO Unit :=
+  Session.Chan.recv c (fun n c' => serveMany n 0 c')
+def sendNums : (n : Nat) → (1 c : Session.Chan (sendMany ack n)) → IO Nat
+  | .zero => fun c => Session.Chan.recv c (fun s c' => Session.Chan.close c' (IO.pure s))
+  | .succ n => fun c => Session.Chan.send c (n + 1) (fun c' => sendNums n c')
+def runClient (m : Nat) (1 c : Session.Chan sumProto) : IO Nat :=
+  Session.Chan.send c m (fun c' => sendNums m c')
 "
 
 /-- A chain of threads: each adds one to every element of a list and passes it on; the
 last sums, and the sum travels back up. -/
 def concChain : String := "import IO
 import Session
-def Q : Proto := .send (List Nat) (fun _ => .recv Nat (fun _ => .done))
+def Q : Session.Proto := .send (List Nat) (fun _ => .recv Nat (fun _ => .done))
 def bump : List Nat → List Nat
   | .nil => .nil
   | .cons x xs => .cons (x + 1) (bump xs)
@@ -54,42 +54,42 @@ def total : List Nat → Nat
 def upto : Nat → List Nat
   | .zero => .nil
   | .succ n => .cons n (upto n)
-def stage : Nat → (1 c : Chan (Proto.dual Q)) → IO Unit
-  | .zero => fun c => Chan.recv c (fun xs c' =>
-      Chan.send c' (total xs) (fun c'' => Chan.close c'' (IO.pure ())))
-  | .succ n => fun c => Chan.recv c (fun xs c' =>
-      Chan.fork Q (stage n) (fun d => Chan.send d (bump xs) (fun d' =>
-        Chan.recv d' (fun s d'' => Chan.close d''
-          (Chan.send c' s (fun c'' => Chan.close c'' (IO.pure ())))))))
+def stage : Nat → (1 c : Session.Chan (Session.Proto.dual Q)) → IO Unit
+  | .zero => fun c => Session.Chan.recv c (fun xs c' =>
+      Session.Chan.send c' (total xs) (fun c'' => Session.Chan.close c'' (IO.pure ())))
+  | .succ n => fun c => Session.Chan.recv c (fun xs c' =>
+      Session.Chan.fork Q (stage n) (fun d => Session.Chan.send d (bump xs) (fun d' =>
+        Session.Chan.recv d' (fun s d'' => Session.Chan.close d''
+          (Session.Chan.send c' s (fun c'' => Session.Chan.close c'' (IO.pure ())))))))
 def shared : List Nat := upto 100
-def main : IO Unit := Chan.fork Q (stage 50) (fun d =>
-  Chan.send d shared (fun d' => Chan.recv d' (fun s d'' =>
-    Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
+def main : IO Unit := Session.Chan.fork Q (stage 50) (fun d =>
+  Session.Chan.send d shared (fun d' => Session.Chan.recv d' (fun s d'' =>
+    Session.Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
 "
 
 /-- A cancellable protocol (decision CS13): up to `n` numbers, each one a value or a
 cancel. -/
 def concCancel : String := "import IO
 import Session
-def items : Nat → Proto
+def items : Nat → Session.Proto
   | .zero => .done
-  | .succ n => Proto.sendC Nat (fun _ => items n)
-def onMsg (n acc : Nat) (serve : (acc : Nat) → (1 c : Chan (Proto.dual (items n))) → IO Unit) :
-    (m : Msg Nat) → (1 c : Chan (Proto.dual (Msg.next (fun _ => items n) m))) → IO Unit
+  | .succ n => Session.Proto.sendC Nat (fun _ => items n)
+def onMsg (n acc : Nat) (serve : (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit) :
+    (m : Session.Msg Nat) → (1 c : Session.Chan (Session.Proto.dual (Session.Msg.next (fun _ => items n) m))) → IO Unit
   | .val x => fun c => serve (acc + x) c
-  | .cancel => fun c => Chan.close c (IO.println (String.append \"cancelled after \" (Nat.toString acc)))
-def serveItems : (n : Nat) → (acc : Nat) → (1 c : Chan (Proto.dual (items n))) → IO Unit
-  | .zero, acc => fun c => Chan.close c (IO.println (String.append \"all: \" (Nat.toString acc)))
+  | .cancel => fun c => Session.Chan.close c (IO.println (String.append \"cancelled after \" (Nat.toString acc)))
+def serveItems : (n : Nat) → (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit
+  | .zero, acc => fun c => Session.Chan.close c (IO.println (String.append \"all: \" (Nat.toString acc)))
   | .succ n, acc => fun c =>
-      Chan.recv c (fun m c' => onMsg n acc (serveItems n) m c')
-def client (1 c : Chan (items 3)) : IO Unit :=
-  Chan.send c (.val 10) (fun c1 =>
-    Chan.send c1 (.val 20) (fun c2 =>
-      Chan.cancel c2 (IO.pure ())))
-def full (1 c : Chan (items 2)) : IO Unit :=
-  Chan.send c (.val 1) (fun c1 =>
-    Chan.send c1 (.val 2) (fun c2 => Chan.close c2 (IO.pure ())))
-def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
+      Session.Chan.recv c (fun m c' => onMsg n acc (serveItems n) m c')
+def client (1 c : Session.Chan (items 3)) : IO Unit :=
+  Session.Chan.send c (.val 10) (fun c1 =>
+    Session.Chan.send c1 (.val 20) (fun c2 =>
+      Session.Chan.cancel c2 (IO.pure ())))
+def full (1 c : Session.Chan (items 2)) : IO Unit :=
+  Session.Chan.send c (.val 1) (fun c1 =>
+    Session.Chan.send c1 (.val 2) (fun c2 => Session.Chan.close c2 (IO.pure ())))
+def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
 "
 
 /-- Eight threads bump one counter a thousand times each (MVar.modify: the linear
@@ -105,8 +105,8 @@ def worker (m : MVar Nat) (l : MVar.Lock) : Nat → IO Unit
       IO.bind (MVar.Lock.with l (IO.pure ())) (fun _ => worker m l n))
 def spawnN (m : MVar Nat) (l : MVar.Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
-      (fun c => Chan.close c (spawnN m l done k))
+  | .succ k => Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
+      (fun c => Session.Chan.close c (spawnN m l done k))
 def waitN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ k => IO.bind (MVar.take done) (fun _ => waitN done k)
@@ -135,8 +135,8 @@ def sumN : Nat → Stream Nat → Nat
   | .succ k, s => s.head + sumN k s.tail
 def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let s := natsFrom 0;
-  Chan.fork Proto.done (fun c => Chan.close c (MVar.put r (sumN 2000 s)))
-    (fun c => Chan.close c (IO.bind (MVar.take r) (fun a =>
+  Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (sumN 2000 s)))
+    (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun a =>
       IO.println (Nat.toString (a + sumN 2000 s))))))
 "
 
@@ -159,8 +159,8 @@ def work : Nat → Nat → Nat
   | .succ k, acc => work k (acc + sum table + lazySum ())
 def spawnN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (MVar.put done (work 100 0)))
-      (fun c => Chan.close c (spawnN done k))
+  | .succ k => Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put done (work 100 0)))
+      (fun c => Session.Chan.close c (spawnN done k))
 def waitN (done : MVar Nat) : Nat → Nat → IO Nat
   | .zero, acc => IO.pure acc
   | .succ k, acc => IO.bind (MVar.take done) (fun n => waitN done k (acc + n))
@@ -186,9 +186,9 @@ def verdict (r : Except String ExitStatus) : Nat :=
     | _ => 0
   | .error _ => 0
 def both (c : Child) (m : MVar Nat) : IO Unit :=
-  Chan.fork Proto.done
-    (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
-    (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
+  Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
+    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
 def main : IO Unit := do
   c ← Process.spawnRaw \"sleep\" (.cons \"0.3\" .nil) 0 1 1;
   m ← MVar.new (A := Nat);
@@ -226,9 +226,9 @@ def main : IO Unit := EIO.toIO (do
   FS.writeFile p (fill 400 \"\");
   f ← File.open p \"r\";
   m ← EIO.lift (MVar.new (A := Nat));
-  n ← EIO.lift (Chan.fork Proto.done
-    (fun ch => Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
-    (fun ch => Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
+  n ← EIO.lift (Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
+    (fun ch => Session.Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
       IO.bind (File.close f) (fun _ => MVar.take m)))));
   FS.removeAll d;
   EIO.lift (IO.println (match Nat.beq n 1 with | .true => \"closed\" | .false => \"finished\")))
@@ -295,9 +295,9 @@ def main : IO Unit := EIO.toIO (do
   let p := Path.join d \"moved.txt\";
   FS.writeFile p \"moved\\n\";
   m ← EIO.lift (MVar.new (A := String));
-  EIO.lift (Chan.fork Proto.done
-    (fun ch => Chan.close ch (reader p m))
-    (fun ch => Chan.close ch (IO.bind (MVar.take m) (fun s =>
+  EIO.lift (Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (reader p m))
+    (fun ch => Session.Chan.close ch (IO.bind (MVar.take m) (fun s =>
       IO.bind (FS.removeAll d) (fun _ => IO.println s))))))
 "
 
@@ -408,9 +408,9 @@ def concGroup : Group where
         cRunLibs concHandleMoved "moved\n" },
     { name := "handles (conc-02): the ω capture the types allow compiles (the runtime serialises it)", run := fun _ =>
         okLibs ("import Sys\nimport Session\n" ++
-          "def shared (f : File) : IO Unit := Chan.fork Proto.done\n" ++
-          "  (fun c => Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
-          "  (fun c => Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
+          "def shared (f : File) : IO Unit := Session.Chan.fork Session.Proto.done\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
     { name := "Ref: cells owned by linear points-to tokens; a function's type is its triple", run := fun _ => do
         cRunLibs ("import Ref\n" ++
           "-- swap through two tokens: the type is the triple {p ↦ a ⋆ q ↦ b} swap {p ↦ b ⋆ q ↦ a}\n" ++
@@ -470,26 +470,26 @@ def concGroup : Group where
         | some (.error e) => throw (IO.userError e.message)
         | none => pure () },
     { name := "an endpoint can't be used twice, dropped, or closed twice", run := fun _ => do
-        failsLibs (concSum ++ "def twice (1 c : Chan sumProto) : IO Nat :=\n" ++
-          "  Chan.send c 1 (fun c' => runClient 1 c)") "quantity 1"
-        failsLibs "import IO\nimport Session\ndef leak (1 c : Chan Proto.done) : IO Unit := IO.pure ()" "quantity 1"
-        failsLibs "import IO\nimport Session\ndef dupe (1 c : Chan Proto.done) : IO Unit := Chan.close c (Chan.close c (IO.pure ()))" "quantity 1" },
+        failsLibs (concSum ++ "def twice (1 c : Session.Chan sumProto) : IO Nat :=\n" ++
+          "  Session.Chan.send c 1 (fun c' => runClient 1 c)") "quantity 1"
+        failsLibs "import IO\nimport Session\ndef leak (1 c : Session.Chan Session.Proto.done) : IO Unit := IO.pure ()" "quantity 1"
+        failsLibs "import IO\nimport Session\ndef dupe (1 c : Session.Chan Session.Proto.done) : IO Unit := Session.Chan.close c (Session.Chan.close c (IO.pure ()))" "quantity 1" },
     { name := "a closure that captured an endpoint is linear itself", run := fun _ =>
         failsLibs ("import IO\nimport Session\n" ++
-          "def capture (1 c : Chan Proto.done) : Unit → IO Unit := fun _ => Chan.close c (IO.pure ())\n" ++
-          "def dupf (1 c : Chan Proto.done) : IO Unit := let f := capture c; IO.bind (f ()) (fun _ => f ())") "quantity" },
+          "def capture (1 c : Session.Chan Session.Proto.done) : Unit → IO Unit := fun _ => Session.Chan.close c (IO.pure ())\n" ++
+          "def dupf (1 c : Session.Chan Session.Proto.done) : IO Unit := let f := capture c; IO.bind (f ()) (fun _ => f ())") "quantity" },
     { name := "the protocol is checked: wrong message type, wrong step", run := fun _ => do
         failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit :=\n" ++
           "  Chan.send c Bool.true (fun c' => Chan.close c' (IO.pure ()))") "mismatch"
         failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit := Chan.close c (IO.pure ())") "mismatch" },
     { name := "endpoints can't be forged, retyped, sent, or stored", run := fun _ => do
-        failsLibs "import IO\nimport Session\ndef bad (1 c : Chan Proto.done) : Chan (.send Nat (fun _ => .done)) := c" "mismatch"
-        failsLibs ("import IO\nimport Session\ndef bad (1 c : Chan (.send Nat (fun _ => .done))) : IO (Chan (.recv Nat (fun _ => .done))) :=\n" ++
-          "  Chan.sendRaw c 1") "private"
+        failsLibs "import IO\nimport Session\ndef bad (1 c : Session.Chan Session.Proto.done) : Session.Chan (.send Nat (fun _ => .done)) := c" "mismatch"
+        failsLibs ("import IO\nimport Session\ndef bad (1 c : Session.Chan (.send Nat (fun _ => .done))) : IO (Session.Chan (.recv Nat (fun _ => .done))) :=\n" ++
+          "  Session.Chan.sendRaw c 1") "private"
         -- an endpoint is not a message (no delegation: the channel graph stays a forest)
-        failsLibs ("import IO\nimport Session\ndef bad (1 c : Chan (.send (Chan Proto.done) (fun _ => .done))) (1 d : Chan Proto.done) : IO Unit :=\n" ++
-          "  Chan.send c d (fun c' => Chan.close c' (IO.pure ()))") "quantity 1"
-        failsLibs ("import IO\nimport Session\nimport MVar\ndef bad (m : MVar (Chan Proto.done)) (1 d : Chan Proto.done) : IO Unit :=\n" ++
+        failsLibs ("import IO\nimport Session\ndef bad (1 c : Session.Chan (.send (Session.Chan Session.Proto.done) (fun _ => .done))) (1 d : Session.Chan Session.Proto.done) : IO Unit :=\n" ++
+          "  Session.Chan.send c d (fun c' => Session.Chan.close c' (IO.pure ()))") "quantity 1"
+        failsLibs ("import IO\nimport Session\nimport MVar\ndef bad (m : MVar (Session.Chan Session.Proto.done)) (1 d : Session.Chan Session.Proto.done) : IO Unit :=\n" ++
           "  MVar.put m d") "quantity 1" },
     { name := "a lock guard and an MVar hole must be given back exactly once", run := fun _ => do
         failsLibs "import IO\nimport MVar\ndef bad (l : MVar.Lock) : IO Unit := MVar.Lock.acquire l (fun g => IO.pure ())" "quantity 1"

@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "eea0fb80a44e1e32b0d253b5c4e5cc90f795bab649a938cc6c3bbf4f74d60537"
+def legacySourceDigest : String := "5a897380a8e6b8df1a7ba9226490cec8c6cdc0900d80dee68182330618430e21"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -6989,30 +6989,6 @@ def legacyNameKeys : List String := [
   "Scry.WorkflowCmd#Scry.wqStateIndex",
   "Scry.WorkflowCmd#Scry.wqTxOf",
   "Scry.WorkflowCmd#Scry.wqTxsOf",
-  "Session#Chan",
-  "Session#Chan.cancel",
-  "Session#Chan.close",
-  "Session#Chan.closeRaw",
-  "Session#Chan.fork",
-  "Session#Chan.forkRaw",
-  "Session#Chan.forks",
-  "Session#Chan.recv",
-  "Session#Chan.recvRaw",
-  "Session#Chan.send",
-  "Session#Chan.sendRaw",
-  "Session#Msg",
-  "Session#Msg.next",
-  "Session#Proc",
-  "Session#Proc.run",
-  "Session#Proc.runLinked",
-  "Session#Proc.runLinkedThreads",
-  "Session#Proto",
-  "Session#Proto.choose",
-  "Session#Proto.dual",
-  "Session#Proto.offer",
-  "Session#Proto.recvC",
-  "Session#Proto.sendC",
-  "Session#link",
   "Std#Array",
   "Std#Array.empty",
   "Std#Array.getD",
