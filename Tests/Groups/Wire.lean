@@ -26,7 +26,7 @@ and asserting it on the Lean side would need a second copy (the duplication this
 The full Wiz monitor, protocol values and call/reply handlers are P1. The model and the
 single validation table are `docs/notes/loom-wire-protocol.md`. -/
 
-def wirePrelude : String := "import Web.Wire\n"
+def wirePrelude : String := "import Deriving\nimport Web.Wire\n"
 
 def wireGroup : Group where
   name := "wire"
