@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "f998496d0025ddf4c17547fae0a4a32675919e693516fd05ea911709f9a336e4"
+def sourceDigest : String := "11e0f35af4faaa37aa0a9ae42194ef606ac5b133350c67eda1fad959a048ce2d"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -326,9 +326,6 @@ def keys : Array String :=
     "Class	Equiv",
     "Class	LE",
     "Class	LT",
-    "Compare	Nat.compare",
-    "Compare	String.compare",
-    "Compare	U64.cmp",
     "Compose	id",
     "Data.ListLemmas	List.All",
     "Data.ListLemmas	List.Mem",
@@ -408,11 +405,11 @@ def keys : Array String :=
     "Data.PMap	PSet.size_empty",
     "Data.PMap	PSet.toList",
     "Data.PMap	Tree",
-    "Data.PMap	Tree.balance"] ++
-  #["Data.PMap	Tree.deleteMin",
+    "Data.PMap	Tree.balance",
+    "Data.PMap	Tree.deleteMin",
     "Data.PMap	Tree.erase",
-    "Data.PMap	Tree.find",
-    "Data.PMap	Tree.foldl",
+    "Data.PMap	Tree.find"] ++
+  #["Data.PMap	Tree.foldl",
     "Data.PMap	Tree.height",
     "Data.PMap	Tree.insert",
     "Data.PMap	Tree.keysOnto",
@@ -808,11 +805,11 @@ def keys : Array String :=
     "Feral	Fe.Arm",
     "Feral	Fe.B",
     "Feral	Fe.Child",
-    "Feral	Fe.Cx"] ++
-  #["Feral	Fe.Cx.fresh",
+    "Feral	Fe.Cx",
+    "Feral	Fe.Cx.fresh",
     "Feral	Fe.Cx.keepIf",
-    "Feral	Fe.Cx.scope",
-    "Feral	Fe.Cx.setErr",
+    "Feral	Fe.Cx.scope"] ++
+  #["Feral	Fe.Cx.setErr",
     "Feral	Fe.Cx.setRet",
     "Feral	Fe.Cx.setTail",
     "Feral	Fe.Enum",
@@ -1208,11 +1205,11 @@ def keys : Array String :=
     "FingerTree	elemGet",
     "FingerTree	elemMeasure",
     "FingerTree	elemMeasureGo",
-    "FingerTree	elemSize"] ++
-  #["FingerTree	elemSizeCached",
+    "FingerTree	elemSize",
+    "FingerTree	elemSizeCached",
     "FingerTree	elemSizeGo",
-    "FingerTree	elemToList",
-    "FingerTree	ftExample",
+    "FingerTree	elemToList"] ++
+  #["FingerTree	ftExample",
     "FingerTree	ftExampleGet",
     "FingerTree	ftExampleGetOut",
     "FingerTree	ftExamplePop",
@@ -1608,11 +1605,11 @@ def keys : Array String :=
     "HoareTactics	XT.isWp",
     "HoareTactics	XT.leave",
     "HoareTactics	XT.listOr",
-    "HoareTactics	XT.lst"] ++
-  #["HoareTactics	XT.lstV",
+    "HoareTactics	XT.lst",
+    "HoareTactics	XT.lstV",
     "HoareTactics	XT.mk",
-    "HoareTactics	XT.nth",
-    "HoareTactics	XT.nthE",
+    "HoareTactics	XT.nth"] ++
+  #["HoareTactics	XT.nthE",
     "HoareTactics	XT.orPart",
     "HoareTactics	XT.pts",
     "HoareTactics	XT.pull",
@@ -2008,11 +2005,11 @@ def keys : Array String :=
     "Logic	Ex.binderType",
     "Logic	Ex.elim",
     "Logic	Ex.imp",
-    "Logic	Ex.intro"] ++
-  #["Logic	Ex.notForall",
+    "Logic	Ex.intro",
+    "Logic	Ex.notForall",
     "Logic	Ex.wrap",
-    "Logic	Ex.wrapBinders",
-    "Logic	Ex.wrapIdents",
+    "Logic	Ex.wrapBinders"] ++
+  #["Logic	Ex.wrapIdents",
     "Logic	False.elim",
     "Logic	Forall.notEx",
     "Logic	Iff",
@@ -2408,11 +2405,11 @@ def keys : Array String :=
     "RingTactic	RingT.E.toInt",
     "RingTactic	RingT.E.toNat",
     "RingTactic	RingT.E.toQ",
-    "RingTactic	RingT.Op"] ++
-  #["RingTactic	RingT.agree",
+    "RingTactic	RingT.Op",
+    "RingTactic	RingT.agree",
     "RingTactic	RingT.atomIndex",
-    "RingTactic	RingT.close",
-    "RingTactic	RingT.equivQ",
+    "RingTactic	RingT.close"] ++
+  #["RingTactic	RingT.equivQ",
     "RingTactic	RingT.introAll",
     "RingTactic	RingT.isConst",
     "RingTactic	RingT.listE",
@@ -2808,11 +2805,11 @@ def keys : Array String :=
     "Scry.AnalysisFile	Scry.renumberRelations",
     "Scry.AnalysisFile	Scry.revFnv",
     "Scry.AnalysisFile	Scry.revHex",
-    "Scry.AnalysisFile	Scry.revisionJson"] ++
-  #["Scry.AnalysisFile	Scry.revisionOfJson",
+    "Scry.AnalysisFile	Scry.revisionJson",
+    "Scry.AnalysisFile	Scry.revisionOfJson",
     "Scry.AnalysisFile	Scry.revisionVerdict",
-    "Scry.AnalysisFile	Scry.sameSites",
-    "Scry.AnalysisFile	Scry.sameView",
+    "Scry.AnalysisFile	Scry.sameSites"] ++
+  #["Scry.AnalysisFile	Scry.sameView",
     "Scry.AnalysisFile	Scry.siteOfNode",
     "Scry.AnalysisFile	Scry.tableJson",
     "Scry.AnalysisFile	Scry.tableOfJson",
@@ -3208,11 +3205,11 @@ def keys : Array String :=
     "Scry.Codegen	Scry.indexedFrom",
     "Scry.Codegen	Scry.insertStr",
     "Scry.Codegen	Scry.jobjFields",
-    "Scry.Codegen	Scry.joinLines"] ++
-  #["Scry.Codegen	Scry.listSrc",
+    "Scry.Codegen	Scry.joinLines",
+    "Scry.Codegen	Scry.listSrc",
     "Scry.Codegen	Scry.listSrcGo",
-    "Scry.Codegen	Scry.pushNew",
-    "Scry.Codegen	Scry.readField",
+    "Scry.Codegen	Scry.pushNew"] ++
+  #["Scry.Codegen	Scry.readField",
     "Scry.Codegen	Scry.readFields",
     "Scry.Codegen	Scry.readNodeTypes",
     "Scry.Codegen	Scry.readType",
@@ -3608,11 +3605,11 @@ def keys : Array String :=
     "Scry.CsLower	Scry.Cs.lowerStmtGo",
     "Scry.CsLower	Scry.Cs.lowerStmts",
     "Scry.CsLower	Scry.Cs.lowerSubpatterns",
-    "Scry.CsLower	Scry.Cs.lowerSwitch"] ++
-  #["Scry.CsLower	Scry.Cs.lowerTry",
+    "Scry.CsLower	Scry.Cs.lowerSwitch",
+    "Scry.CsLower	Scry.Cs.lowerTry",
     "Scry.CsLower	Scry.Cs.lowerVarDecl",
-    "Scry.CsLower	Scry.Cs.lowerWith",
-    "Scry.CsLower	Scry.Cs.lowerWithVals",
+    "Scry.CsLower	Scry.Cs.lowerWith"] ++
+  #["Scry.CsLower	Scry.Cs.lowerWithVals",
     "Scry.CsLower	Scry.Cs.loweredLocations",
     "Scry.CsLower	Scry.Cs.loweredText",
     "Scry.CsLower	Scry.Cs.markLamUsed",
@@ -4008,11 +4005,11 @@ def keys : Array String :=
     "Scry.Datalog	Scry.Atom.latVal",
     "Scry.Datalog	Scry.Atom.negVars",
     "Scry.Datalog	Scry.Atom.posVars",
-    "Scry.Datalog	Scry.Atom.rel"] ++
-  #["Scry.Datalog	Scry.Atom.relOk",
+    "Scry.Datalog	Scry.Atom.rel",
+    "Scry.Datalog	Scry.Atom.relOk",
     "Scry.Datalog	Scry.Atom.stratumReq",
-    "Scry.Datalog	Scry.ColKind",
-    "Scry.Datalog	Scry.EqCol",
+    "Scry.Datalog	Scry.ColKind"] ++
+  #["Scry.Datalog	Scry.EqCol",
     "Scry.Datalog	Scry.EqCols.forRel",
     "Scry.Datalog	Scry.EqCols.hasEq",
     "Scry.Datalog	Scry.EqCols.kindAt",
@@ -4408,11 +4405,11 @@ def keys : Array String :=
     "Scry.EgraphWil	Scry.wgBuildProgram",
     "Scry.EgraphWil	Scry.wgBuildProgramGo",
     "Scry.EgraphWil	Scry.wgBuildStmts",
-    "Scry.EgraphWil	Scry.wgConstOfClass"] ++
-  #["Scry.EgraphWil	Scry.wgConstOp",
+    "Scry.EgraphWil	Scry.wgConstOfClass",
+    "Scry.EgraphWil	Scry.wgConstOp",
     "Scry.EgraphWil	Scry.wgDoFold",
-    "Scry.EgraphWil	Scry.wgDoRewrite",
-    "Scry.EgraphWil	Scry.wgEvalBin",
+    "Scry.EgraphWil	Scry.wgDoRewrite"] ++
+  #["Scry.EgraphWil	Scry.wgEvalBin",
     "Scry.EgraphWil	Scry.wgEvalUn",
     "Scry.EgraphWil	Scry.wgFindNode",
     "Scry.EgraphWil	Scry.wgGepBase",
@@ -4808,11 +4805,11 @@ def keys : Array String :=
     "Scry.Interproc	Scry.unmodelledCallsOfModelsIn",
     "Scry.Interproc	Scry.unmodelledCallsWith",
     "Scry.Interproc	Scry.unmodelledCallsWithArity",
-    "Scry.Interproc	Scry.unmodelledCallsWithArityIn"] ++
-  #["Scry.Interproc	Scry.unmodelledWarningsOf",
+    "Scry.Interproc	Scry.unmodelledCallsWithArityIn",
+    "Scry.Interproc	Scry.unmodelledWarningsOf",
     "Scry.Interproc	Scry.unmodelledWarningsOfModels",
-    "Scry.Interproc	Scry.unmodelledWarningsOfModelsIn",
-    "Scry.Lifetime	Scry.FreeEffect",
+    "Scry.Interproc	Scry.unmodelledWarningsOfModelsIn"] ++
+  #["Scry.Lifetime	Scry.FreeEffect",
     "Scry.Lifetime	Scry.UState",
     "Scry.Lifetime	Scry.UUnit",
     "Scry.Lifetime	Scry.effectAt",
@@ -5208,11 +5205,11 @@ def keys : Array String :=
     "Scry.Models	Scry.sanRealpath",
     "Scry.Models	Scry.sanSanitize",
     "Scry.Models	Scry.sanSanitizeFormat",
-    "Scry.Models	Scry.sanSanitizePath"] ++
-  #["Scry.Models	Scry.sanShellescape",
+    "Scry.Models	Scry.sanSanitizePath",
+    "Scry.Models	Scry.sanShellescape",
     "Scry.Models	Scry.sansOf",
-    "Scry.Models	Scry.sinkDprintf",
-    "Scry.Models	Scry.sinkExec",
+    "Scry.Models	Scry.sinkDprintf"] ++
+  #["Scry.Models	Scry.sinkExec",
     "Scry.Models	Scry.sinkExecle",
     "Scry.Models	Scry.sinkExeclp",
     "Scry.Models	Scry.sinkExecv",
@@ -5608,11 +5605,11 @@ def keys : Array String :=
     "Scry.Project	Scry.CallSet",
     "Scry.Project	Scry.CompileCommand",
     "Scry.Project	Scry.EdbParts",
-    "Scry.Project	Scry.FileTable"] ++
-  #["Scry.Project	Scry.FlagAction",
+    "Scry.Project	Scry.FileTable",
+    "Scry.Project	Scry.FlagAction",
     "Scry.Project	Scry.ProjectUnit",
-    "Scry.Project	Scry.Symbol",
-    "Scry.Project	Scry.addFile",
+    "Scry.Project	Scry.Symbol"] ++
+  #["Scry.Project	Scry.addFile",
     "Scry.Project	Scry.addFilesGo",
     "Scry.Project	Scry.addFirst",
     "Scry.Project	Scry.addFirstTwo",
@@ -6008,11 +6005,11 @@ def keys : Array String :=
     "Scry.ProverExamples	Scry.proverCutWeakVerdict",
     "Scry.ProverExamples	Scry.proverEmptyVerdict",
     "Scry.ProverExamples	Scry.proverMemorySafe",
-    "Scry.ProverExamples	Scry.proverMemorySafeInvariant"] ++
-  #["Scry.ProverExamples	Scry.proverMemorySafeLocations",
+    "Scry.ProverExamples	Scry.proverMemorySafeInvariant",
+    "Scry.ProverExamples	Scry.proverMemorySafeLocations",
     "Scry.ProverExamples	Scry.proverMemorySafeVerdict",
-    "Scry.ProverExamples	Scry.proverMemoryUnsafe",
-    "Scry.ProverExamples	Scry.proverMemoryUnsafeVerdict",
+    "Scry.ProverExamples	Scry.proverMemoryUnsafe"] ++
+  #["Scry.ProverExamples	Scry.proverMemoryUnsafeVerdict",
     "Scry.ProverExamples	Scry.proverSafe",
     "Scry.ProverExamples	Scry.proverSafeInvariant",
     "Scry.ProverExamples	Scry.proverSafeVerdict",
@@ -6408,11 +6405,11 @@ def keys : Array String :=
     "Scry.QuireStorage	Node",
     "Scry.QuireStorage	Node.beq",
     "Scry.QuireStorage	Node.field",
-    "Scry.QuireStorage	Outcome"] ++
-  #["Scry.QuireStorage	Patch",
+    "Scry.QuireStorage	Outcome",
+    "Scry.QuireStorage	Patch",
     "Scry.QuireStorage	Patch.apply",
-    "Scry.QuireStorage	Patch.beq",
-    "Scry.QuireStorage	Patch.deltaOf",
+    "Scry.QuireStorage	Patch.beq"] ++
+  #["Scry.QuireStorage	Patch.deltaOf",
     "Scry.QuireStorage	Patch.isAdd",
     "Scry.QuireStorage	Patch.isDel",
     "Scry.QuireStorage	Patch.isSet",
@@ -6808,11 +6805,11 @@ def keys : Array String :=
     "Scry.RuleTaint	Scry.ruleBadCallsAt",
     "Scry.RuleTaint	Scry.ruleExtraDefsAt",
     "Scry.RuleTaint	Scry.ruleSansAt",
-    "Scry.RuleTaint	Scry.ruleSinksAt"] ++
-  #["Scry.RuleTaint	Scry.ruleSourcesAt",
+    "Scry.RuleTaint	Scry.ruleSinksAt",
+    "Scry.RuleTaint	Scry.ruleSourcesAt",
     "Scry.RuleTaint	Scry.ruleTaintProgram",
-    "Scry.RuleTaint	Scry.ruleTaintProgramFor",
-    "Scry.RuleTaint	Scry.ruleTaintProgramPlain",
+    "Scry.RuleTaint	Scry.ruleTaintProgramFor"] ++
+  #["Scry.RuleTaint	Scry.ruleTaintProgramPlain",
     "Scry.RuleTaint	Scry.sinkArgPositions",
     "Scry.RuleTaint	Scry.sinkKey",
     "Scry.RuleTaint	Scry.taintAtUse",
@@ -7208,11 +7205,11 @@ def keys : Array String :=
     "Scry.TaintCmd	Scry.printFindings",
     "Scry.TaintCmd	Scry.printLines",
     "Scry.TaintCmd	Scry.printWarnRows",
-    "Scry.TaintCmd	Scry.readFirst"] ++
-  #["Scry.TaintCmd	Scry.readIfExists",
+    "Scry.TaintCmd	Scry.readFirst",
+    "Scry.TaintCmd	Scry.readIfExists",
     "Scry.TaintCmd	Scry.refuseRegistryProblems",
-    "Scry.TaintCmd	Scry.renderBoundary",
-    "Scry.TaintCmd	Scry.renderBoundaryHit",
+    "Scry.TaintCmd	Scry.renderBoundary"] ++
+  #["Scry.TaintCmd	Scry.renderBoundaryHit",
     "Scry.TaintCmd	Scry.renderFinding",
     "Scry.TaintCmd	Scry.renderFindingHit",
     "Scry.TaintCmd	Scry.renderOriginEntry",
@@ -7608,11 +7605,11 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.listUsage",
     "Scry.WorkflowCmd	Scry.migrateArgsGo",
     "Scry.WorkflowCmd	Scry.migrateCmd",
-    "Scry.WorkflowCmd	Scry.migrateUsage"] ++
-  #["Scry.WorkflowCmd	Scry.parseEnvPair",
+    "Scry.WorkflowCmd	Scry.migrateUsage",
+    "Scry.WorkflowCmd	Scry.parseEnvPair",
     "Scry.WorkflowCmd	Scry.refineArgsGo",
-    "Scry.WorkflowCmd	Scry.refineCmd",
-    "Scry.WorkflowCmd	Scry.refineUsage",
+    "Scry.WorkflowCmd	Scry.refineCmd"] ++
+  #["Scry.WorkflowCmd	Scry.refineUsage",
     "Scry.WorkflowCmd	Scry.reproArgsGo",
     "Scry.WorkflowCmd	Scry.reproCmd",
     "Scry.WorkflowCmd	Scry.reproUsage",
@@ -8008,11 +8005,11 @@ def keys : Array String :=
     "Sys	IO.appPath",
     "Sys	IO.appPathRaw",
     "Sys	IO.ePrintln",
-    "Sys	Interest"] ++
-  #["Sys	Interest.toNat",
+    "Sys	Interest",
+    "Sys	Interest.toNat",
     "Sys	LockMode",
-    "Sys	LockMode.toNat",
-    "Sys	Locked",
+    "Sys	LockMode.toNat"] ++
+  #["Sys	Locked",
     "Sys	OpenFlags",
     "Sys	OpenFlags.createNew",
     "Sys	OpenFlags.device",
@@ -8408,11 +8405,11 @@ def keys : Array String :=
     "Web.EditorModel	EditorModel.popupKeyJson",
     "Web.EditorModel	EditorModel.positionFromOffset",
     "Web.EditorModel	EditorModel.positionJson",
-    "Web.EditorModel	EditorModel.positionJsonText"] ++
-  #["Web.EditorModel	EditorModel.rangeOf",
+    "Web.EditorModel	EditorModel.positionJsonText",
+    "Web.EditorModel	EditorModel.rangeOf",
     "Web.EditorModel	EditorModel.rangeTextJson",
-    "Web.EditorModel	EditorModel.scoredBefore",
-    "Web.EditorModel	EditorModel.scoredKey",
+    "Web.EditorModel	EditorModel.scoredBefore"] ++
+  #["Web.EditorModel	EditorModel.scoredKey",
     "Web.EditorModel	EditorModel.segmentBefore",
     "Web.EditorModel	EditorModel.segmentJson",
     "Web.EditorModel	EditorModel.segmentsJson",
@@ -8808,11 +8805,11 @@ def keys : Array String :=
     "Web.Playground	Page.loadExample",
     "Web.Playground	Page.main",
     "Web.Playground	Page.noteWith",
-    "Web.Playground	Page.outputHead"] ++
-  #["Web.Playground	Page.requestJson",
+    "Web.Playground	Page.outputHead",
+    "Web.Playground	Page.requestJson",
     "Web.Playground	Page.requestRun",
-    "Web.Playground	Page.requests",
-    "Web.Playground	Page.reset",
+    "Web.Playground	Page.requests"] ++
+  #["Web.Playground	Page.reset",
     "Web.Playground	Page.selectionGo",
     "Web.Playground	Page.selectionOf",
     "Web.Playground	Page.setEditor",
@@ -9208,11 +9205,11 @@ def keys : Array String :=
     "Word	U64",
     "Word	U64.ofNat",
     "Word	U8",
-    "Word	U8.ofNat"] ++
-  #["Word	UIntN",
+    "Word	U8.ofNat",
+    "Word	UIntN",
     "Word	UIntN.add",
-    "Word	UIntN.addNative",
-    "Word	UIntN.below",
+    "Word	UIntN.addNative"] ++
+  #["Word	UIntN.below",
     "Word	UIntN.beq",
     "Word	UIntN.beqNative",
     "Word	UIntN.div",

@@ -316,9 +316,6 @@ C.Schema	C.supertypeCount	first-prefixed	scry/gen/C/Schema.wiz	956
 Class	Equiv	bare	lib/Class.wiz	30
 Class	LE	bare	lib/Class.wiz	23
 Class	LT	bare	lib/Class.wiz	26
-Compare	Nat.compare	other-dotted	lib/Compare.wiz	35
-Compare	String.compare	other-dotted	lib/Compare.wiz	54
-Compare	U64.cmp	other-dotted	lib/Compare.wiz	44
 Compose	id	bare	lib/Compose.wiz	33
 Data.ListLemmas	List.All	other-dotted	lib/Data/ListLemmas.wiz	70
 Data.ListLemmas	List.Mem	other-dotted	lib/Data/ListLemmas.wiz	50
