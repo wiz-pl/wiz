@@ -62,7 +62,8 @@ def target(module: str, name: str) -> str:
     return module + "." + name
 
 
-def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
+def rename_lean_strings(s: str, pairs, module: str, force: bool = False,
+                        module_imports: dict[str, set[str]] | None = None) -> str:
     """Rename inside Lean string literals, except a case's `name := "..."`.
 
     Test drivers embed Wiz programs and their expected output as Lean strings, so a
@@ -88,6 +89,19 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
     def_starts = [m.start() for m in re.finditer(r'(?:^|\n)(?:private\s+)?(?:def|example|theorem)\s', s, re.M)]
     scope_import: dict[tuple[int, int], bool] = {}
 
+    def visible(text: str) -> bool:
+        """Is `module` visible through `text`'s imports (transitively)?"""
+        if module_imports is None:
+            return bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", text))
+        seen = set(re.findall(r"import\s+([\w.]+)", text))
+        frontier = list(seen)
+        while frontier:
+            for n in module_imports.get(frontier.pop(), ()):
+                if n not in seen:
+                    seen.add(n)
+                    frontier.append(n)
+        return module in seen
+
     def in_importing_scope(i: int) -> bool:
         import bisect
         kc = bisect.bisect_right(case_starts, i) - 1
@@ -108,8 +122,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
         else:
             return False
         if key not in scope_import:
-            scope_import[key] = bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])",
-                                               s[start:end]))
+            scope_import[key] = visible(s[start:end])
         return scope_import[key]
     out = []
     i, n = 0, len(s)
@@ -137,7 +150,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit) or in_importing_scope(i):
+            elif force or visible(lit) or in_importing_scope(i):
                 # A *program* literal is renamed only when it imports the module. A file
                 # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
                 # only, and its own `class ShareLet` is not Core's, but a file-level
@@ -220,6 +233,9 @@ def main() -> int:
         imports_of[p.relative_to(ROOT).as_posix()] = set(
             re.findall(r"^(?:open\s+)?import\s+([\w.]+)\s*$", text, re.M))
     impl = {rel: module_of(rel) for rel in imports_of}
+    module_imports: dict[str, set[str]] = {}
+    for rel, ims in imports_of.items():
+        module_imports.setdefault(impl[rel], set()).update(ims)
     seen: set[str] = {module}
     changed_seen = True
     while changed_seen:
@@ -311,7 +327,8 @@ def main() -> int:
             # `import Hdl.Core` literal).
             if not force and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
                 continue
-            t = rename_lean_strings(s, pairs, module, force=force)
+            t = rename_lean_strings(s, pairs, module, force=force,
+                                    module_imports=module_imports)
             if t != s:
                 cnt = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", s))
                           for name, _ in pairs)
