@@ -20,12 +20,12 @@ def chart : Plot.Chart := Plot.labels "quarter" "units" (Plot.chart "Sales" sale
 #term Json.render (Plot.render chart)   -- a Jupyter mime bundle
 ```
 
-**Arithmetic.** Every number here is exact: `Q` (`lib/Rat.wiz`) over `Int`, and integer
+**Arithmetic.** Every number here is exact: `Rat.Q` (`lib/Rat.wiz`) over `Int`, and integer
 pixels for the geometry. There is no `Float64` in the core: `Float64` is an *axiom* in
 `lib/IO.wiz` (opaque to the kernel and to `#eval`), so a plot that used it could not be
 checked or tested purely, and its text (Ryu's shortest round-trip form) is a host
 detail. Data enters
-as `Q` (`Plot.frac 3 2`, `(3 : Q)`, …). There is no NaN or infinity in `Q`; a value that
+as `Rat.Q` (`Plot.frac 3 2`, `(3 : Rat.Q)`, …). There is no NaN or infinity in `Rat.Q`; a value that
 has none of those (a finite decimal) converts at the boundary. Log scales **drop**
 non-positive values instead of inventing a NaN coordinate, and a log axis with no
 positive data falls back to `[1, 10]`.
@@ -46,49 +46,49 @@ does not guess), and text metrics (labels are placed by fixed offsets, not measu
 
 /-- A point in data coordinates. -/
 structure Plot.Point where
-  x : Q
-  y : Q
+  x : Rat.Q
+  y : Rat.Q
 
-/-- The exact rational `n / d`; `d = 0` gives `0` (like `Q.inv`).  For literals,
-`(3 : Q)` is shorter; this is for values from a table. -/
-def Plot.frac (n d : Nat) : Q := match d with
+/-- The exact rational `n / d`; `d = 0` gives `0` (like `Rat.Q.inv`).  For literals,
+`(3 : Rat.Q)` is shorter; this is for values from a table. -/
+def Plot.frac (n d : Nat) : Rat.Q := match d with
   | .zero => 0
-  | .succ k => Q.mk (Int.ofNat n) (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
+  | .succ k => Rat.Q.mk (Int.ofNat n) (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
 
 /-- The exact rational `a / d`, with `a` signed; `d = 0` gives `0`. -/
-def Plot.fracInt (a : Int) (d : Nat) : Q := match d with
+def Plot.fracInt (a : Int) (d : Nat) : Rat.Q := match d with
   | .zero => 0
-  | .succ k => Q.mk a (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
+  | .succ k => Rat.Q.mk a (Int.ofNat (.succ k)) (Int.ofNat_succ_pos k)
 
 /-- A point from two rationals. -/
-def Plot.pt (x y : Q) : Plot.Point := Plot.Point.mk x y
+def Plot.pt (x y : Rat.Q) : Plot.Point := Plot.Point.mk x y
 
 /-- A point from two naturals. -/
-def Plot.ptNat (x y : Nat) : Plot.Point := Plot.Point.mk (Q.ofNat x) (Q.ofNat y)
+def Plot.ptNat (x y : Nat) : Plot.Point := Plot.Point.mk (Rat.Q.ofNat x) (Rat.Q.ofNat y)
 
 /-- `a < b` on rationals, compared by cross-multiplication (both denominators are
 positive, so this is exact). -/
-def Plot.qLt (a b : Q) : Bool := Int.lt (Int.mul a.num b.den) (Int.mul b.num a.den)
+def Plot.qLt (a b : Rat.Q) : Bool := Int.lt (Int.mul a.num b.den) (Int.mul b.num a.den)
 
 /-- `a ≤ b` on rationals. -/
-def Plot.qLe (a b : Q) : Bool := Bool.not (Plot.qLt b a)
+def Plot.qLe (a b : Rat.Q) : Bool := Bool.not (Plot.qLt b a)
 
 /-- `a = b` on rationals (`1/2` equals `2/4`). -/
-def Plot.qEq (a b : Q) : Bool := Int.beq (Int.mul a.num b.den) (Int.mul b.num a.den)
+def Plot.qEq (a b : Rat.Q) : Bool := Int.beq (Int.mul a.num b.den) (Int.mul b.num a.den)
 
 /-- The smaller of two rationals. -/
-def Plot.qMin (a b : Q) : Q := match Plot.qLe a b with
+def Plot.qMin (a b : Rat.Q) : Rat.Q := match Plot.qLe a b with
   | .true => a
   | .false => b
 
 /-- The larger of two rationals. -/
-def Plot.qMax (a b : Q) : Q := match Plot.qLe a b with
+def Plot.qMax (a b : Rat.Q) : Rat.Q := match Plot.qLe a b with
   | .true => b
   | .false => a
 
 /-- The integer nearest `x`, halves away from zero. This is the one rounding rule of the
 library: every coordinate goes through it exactly once. -/
-def Plot.qRound (x : Q) : Int :=
+def Plot.qRound (x : Rat.Q) : Int :=
   let n := x.num;
   let d := x.den;
   let twoD := Int.mul 2 d;
@@ -103,9 +103,9 @@ def Plot.intRoundDiv (a b : Int) : Int :=
   | .false => Int.div (Int.add (Int.mul a 2) b) (Int.mul 2 b)
 
 /-- `10^k` as a rational (negative `k` divides). -/
-def Plot.pow10Q (k : Int) : Q := match k with
-  | .ofNat n => Q.ofNat (Nat.pow 10 n)
-  | .negSucc n => Q.inv (Q.ofNat (Nat.pow 10 (Nat.succ n)))
+def Plot.pow10Q (k : Int) : Rat.Q := match k with
+  | .ofNat n => Rat.Q.ofNat (Nat.pow 10 n)
+  | .negSucc n => Rat.Q.inv (Rat.Q.ofNat (Nat.pow 10 (Nat.succ n)))
 
 /-- The decimal text of `a`. -/
 def Plot.showInt (a : Int) : String := match Int.isNeg a with
@@ -154,8 +154,8 @@ partial def Plot.normDec (mant : Int) (exp : Int) : Int × Int :=
 
 /-- A decimal rendering of any rational, to twelve places (for JSON, where a number may
 not have a finite decimal form): `Plot.showQ (Plot.frac 1 3)` is `"0.333333333333"`. -/
-def Plot.showQ (q : Q) : String :=
-  let p := Plot.normDec (Plot.qRound (Q.mul q 1000000000000)) (-12);
+def Plot.showQ (q : Rat.Q) : String :=
+  let p := Plot.normDec (Plot.qRound (Rat.Q.mul q 1000000000000)) (-12);
   Plot.showDec p.1 p.2
 
 -- ## Scales, steps and ticks
@@ -167,29 +167,29 @@ inductive Plot.Scale where
 
 /-- A data interval. -/
 structure Plot.Bounds where
-  lo : Q
-  hi : Q
+  lo : Rat.Q
+  hi : Rat.Q
 
 /-- A nice step: `mant · 10^exp` with `mant ∈ {1, 2, 5}`. -/
 structure Plot.Step where
   mant : Nat
   exp : Int
-  value : Q
+  value : Rat.Q
 
 /-- A tick: its value and the exact decimal `mant · 10^exp` it is printed from. -/
 structure Plot.Tick where
-  value : Q
+  value : Rat.Q
   mant : Int
   exp : Int
 
 /-- The floor of `log10 x` for `x > 0`: the largest `e` with `10^e ≤ x`. -/
-partial def Plot.floorLog10Up (x : Q) (e : Int) : Int :=
+partial def Plot.floorLog10Up (x : Rat.Q) (e : Int) : Int :=
   match Plot.qLe (Plot.pow10Q (Int.add e 1)) x with
   | .true => Plot.floorLog10Up x (Int.add e 1)
   | .false => e
 
 /-- Below one: the same, counting down. -/
-partial def Plot.floorLog10Down (x : Q) (e : Int) : Int :=
+partial def Plot.floorLog10Down (x : Rat.Q) (e : Int) : Int :=
   match Plot.qLt x (Plot.pow10Q e) with
   | .true => Plot.floorLog10Down x (Int.sub e 1)
   | .false => e
@@ -197,7 +197,7 @@ partial def Plot.floorLog10Down (x : Q) (e : Int) : Int :=
 /-- The floor of `log10 x` for `x > 0`, exactly (a comparison loop, not `libm`). There is
 no logarithm of `x ≤ 0`: it is `0` here, so a caller's non-positive log bound cannot send
 the loop below forever. -/
-def Plot.floorLog10 (x : Q) : Int :=
+def Plot.floorLog10 (x : Rat.Q) : Int :=
   match Plot.qLe x 0 with
   | .true => 0
   | .false => match Plot.qLt x 1 with
@@ -222,11 +222,11 @@ def Plot.atanhSum (z2 : Int) (left : Nat) (n : Nat) (term acc : Int) : Int :=
 /-- `log10 x` for `x > 0`, in fixed point with six decimals: an integer algorithm
 (`ln m = 2 atanh((m-1)/(m+1))`, divided by the fixed constant `ln 10`), so the SVG does
 not depend on the host's floating point. -/
-def Plot.log10Fixed (x : Q) : Int :=
+def Plot.log10Fixed (x : Rat.Q) : Int :=
   let e := Plot.floorLog10 x;
-  let m := Q.div x (Plot.pow10Q e);
-  let z := Q.div (Q.sub m 1) (Q.add m 1);
-  let zf := Plot.qRound (Q.mul z 1000000);
+  let m := Rat.Q.div x (Plot.pow10Q e);
+  let z := Rat.Q.div (Rat.Q.sub m 1) (Rat.Q.add m 1);
+  let zf := Plot.qRound (Rat.Q.mul z 1000000);
   let a := Plot.atanhSum (Plot.fxMul zf zf) 48 0 zf 0;
   let lnM := Plot.fxMul 2000000 a;
   let fr := Plot.fxDiv lnM 2302585;
@@ -304,32 +304,32 @@ def Plot.scales (xscale yscale : Plot.Scale) (c : Plot.Chart) : Plot.Chart :=
   Plot.Chart.mk c.title c.xlabel c.ylabel c.width c.height xscale yscale c.frame
 
 /-- The smaller of a value and a list. -/
-def Plot.minOf (x : Q) : List Q → Q
+def Plot.minOf (x : Rat.Q) : List Rat.Q → Rat.Q
   | .nil => x
   | .cons y ys => Plot.qMin y (Plot.minOf x ys)
 
 /-- The larger of a value and a list. -/
-def Plot.maxOf (x : Q) : List Q → Q
+def Plot.maxOf (x : Rat.Q) : List Rat.Q → Rat.Q
   | .nil => x
   | .cons y ys => Plot.qMax y (Plot.maxOf x ys)
 
 /-- Pad an interval by 5% of its width on each side. All-equal data has no width: at zero
 the interval becomes `[-1, 1]`, elsewhere `v ± |v|/20`, so the point is centred and the
 scale is never degenerate. -/
-def Plot.padBounds (lo hi : Q) : Plot.Bounds :=
-  let r := Q.sub hi lo;
+def Plot.padBounds (lo hi : Rat.Q) : Plot.Bounds :=
+  let r := Rat.Q.sub hi lo;
   match Plot.qEq r 0 with
   | .true =>
     let d := match Plot.qEq lo 0 with
       | .true => 1
-      | .false => Q.div (Q.abs lo) 20;
-    Plot.Bounds.mk (Q.sub lo d) (Q.add hi d)
+      | .false => Rat.Q.div (Rat.Q.abs lo) 20;
+    Plot.Bounds.mk (Rat.Q.sub lo d) (Rat.Q.add hi d)
   | .false =>
-    let d := Q.div r 20;
-    Plot.Bounds.mk (Q.sub lo d) (Q.add hi d)
+    let d := Rat.Q.div r 20;
+    Plot.Bounds.mk (Rat.Q.sub lo d) (Rat.Q.add hi d)
 
 /-- A linear domain from values: min/max, optionally including zero (bars), padded. -/
-def Plot.boundsOf (vals : List Q) (includeZero : Bool) : Plot.Bounds :=
+def Plot.boundsOf (vals : List Rat.Q) (includeZero : Bool) : Plot.Bounds :=
   match vals with
   | .nil => Plot.Bounds.mk (-1) 1
   | .cons v vs =>
@@ -345,7 +345,7 @@ def Plot.boundsOf (vals : List Q) (includeZero : Bool) : Plot.Bounds :=
 
 /-- A log domain: the smallest and largest positive value, widened to whole decades.
 No positive value: `[1, 10]` (an empty log plot, not a NaN). -/
-def Plot.logBoundsOf (vals : List Q) : Plot.Bounds :=
+def Plot.logBoundsOf (vals : List Rat.Q) : Plot.Bounds :=
   let ps := List.filter (fun v => Plot.qLt 0 v) vals;
   match ps with
   | .nil => Plot.Bounds.mk 1 10
@@ -363,34 +363,34 @@ def Plot.logBoundsOf (vals : List Q) : Plot.Bounds :=
     Plot.Bounds.mk (Plot.pow10Q e1) (Plot.pow10Q e2)
 
 /-- The x values of the series. -/
-def Plot.seriesXs : List Plot.Series → List Q
+def Plot.seriesXs : List Plot.Series → List Rat.Q
   | .nil => .nil
   | .cons s ss => List.append (List.map (fun p => p.x) s.points) (Plot.seriesXs ss)
 
 /-- The y values of the series. -/
-def Plot.seriesYs : List Plot.Series → List Q
+def Plot.seriesYs : List Plot.Series → List Rat.Q
   | .nil => .nil
   | .cons s ss => List.append (List.map (fun p => p.y) s.points) (Plot.seriesYs ss)
 
 /-- The x values of the bands (their lower and upper edges share x). -/
-def Plot.bandXs : List Plot.Band → List Q
+def Plot.bandXs : List Plot.Band → List Rat.Q
   | .nil => .nil
   | .cons b bs =>
     List.append (List.append (List.map (fun p => p.x) b.lower) (List.map (fun p => p.x) b.upper))
       (Plot.bandXs bs)
 
 /-- The y values of the bands, both edges. -/
-def Plot.bandYs : List Plot.Band → List Q
+def Plot.bandYs : List Plot.Band → List Rat.Q
   | .nil => .nil
   | .cons b bs =>
     List.append (List.append (List.map (fun p => p.y) b.lower) (List.map (fun p => p.y) b.upper))
       (Plot.bandYs bs)
 
 /-- Every x value of a frame. -/
-def Plot.frameXs (f : Plot.Frame) : List Q := List.append (Plot.seriesXs f.series) (Plot.bandXs f.bands)
+def Plot.frameXs (f : Plot.Frame) : List Rat.Q := List.append (Plot.seriesXs f.series) (Plot.bandXs f.bands)
 
 /-- Every y value of a frame. -/
-def Plot.frameYs (f : Plot.Frame) : List Q := List.append (Plot.seriesYs f.series) (Plot.bandYs f.bands)
+def Plot.frameYs (f : Plot.Frame) : List Rat.Q := List.append (Plot.seriesYs f.series) (Plot.bandYs f.bands)
 
 /-- Whether any series is bars (bars include zero in a linear domain). -/
 def Plot.hasBar (f : Plot.Frame) : Bool :=
@@ -414,15 +414,15 @@ def Plot.yDomain (c : Plot.Chart) : Plot.Bounds := match c.yscale with
 
 /-- A nice step for an interval of width `range` and about `target` ticks: the smallest
 of `1, 2, 5, 10` times a power of ten that is at least `range / target`. -/
-def Plot.niceStep (range : Q) (target : Nat) : Plot.Step :=
+def Plot.niceStep (range : Rat.Q) (target : Nat) : Plot.Step :=
   match Plot.qLe range 0 with
   | .true => Plot.Step.mk 1 0 1
   | .false =>
     let t := Nat.max 1 target;
-    let raw := Q.div range (Q.ofNat t);
+    let raw := Rat.Q.div range (Rat.Q.ofNat t);
     let e := Plot.floorLog10 raw;
     let p := Plot.pow10Q e;
-    let f := Q.div raw p;
+    let f := Rat.Q.div raw p;
     let m := match Plot.qLe f 1 with
       | .true => 1
       | .false => match Plot.qLe f 2 with
@@ -431,8 +431,8 @@ def Plot.niceStep (range : Q) (target : Nat) : Plot.Step :=
           | .true => 5
           | .false => 10;
     match Nat.beq m 10 with
-    | .true => Plot.Step.mk 1 (Int.add e 1) (Q.mul 10 p)
-    | .false => Plot.Step.mk m e (Q.mul (Q.ofNat m) p)
+    | .true => Plot.Step.mk 1 (Int.add e 1) (Rat.Q.mul 10 p)
+    | .false => Plot.Step.mk m e (Rat.Q.mul (Rat.Q.ofNat m) p)
 
 /-- `ceil (a / b)` for integers, `b > 0`. -/
 def Plot.ceilDivInt (a b : Int) : Int :=
@@ -451,20 +451,20 @@ def Plot.floorDivInt (a b : Int) : Int :=
 so the axis starts and ends on ticks. This is the usual plotting convention; `Plot.svg`
 uses the padded domain itself (the ticks inside it), and renderers that want exact
 endpoints can call this. -/
-def Plot.niceRange (lo hi : Q) (target : Nat) : Plot.Bounds :=
+def Plot.niceRange (lo hi : Rat.Q) (target : Nat) : Plot.Bounds :=
   let b := Plot.padBounds lo hi;
-  let s := Plot.niceStep (Q.sub b.hi b.lo) target;
+  let s := Plot.niceStep (Rat.Q.sub b.hi b.lo) target;
   let kLo := Plot.floorDivInt (Int.mul b.lo.num s.value.den) (Int.mul b.lo.den s.value.num);
   let kHi := Plot.ceilDivInt (Int.mul b.hi.num s.value.den) (Int.mul b.hi.den s.value.num);
-  Plot.Bounds.mk (Q.mul (Q.ofInt kLo) s.value) (Q.mul (Q.ofInt kHi) s.value)
+  Plot.Bounds.mk (Rat.Q.mul (Rat.Q.ofInt kLo) s.value) (Rat.Q.mul (Rat.Q.ofInt kHi) s.value)
 
 /-- The ticks `k · step` of a step, from the first one inside the domain. -/
-def Plot.ticksStepGo (hi : Q) (s : Plot.Step) (fuel : Nat) (k : Int) : List Plot.Tick :=
+def Plot.ticksStepGo (hi : Rat.Q) (s : Plot.Step) (fuel : Nat) (k : Int) : List Plot.Tick :=
   match fuel with
   | .zero => .nil
   | .succ f =>
     let p := Plot.normDec (Int.mul k (Int.ofNat s.mant)) s.exp;
-    let v := Q.mul (Q.ofInt p.1) (Plot.pow10Q p.2);
+    let v := Rat.Q.mul (Rat.Q.ofInt p.1) (Plot.pow10Q p.2);
     match Plot.qLe v hi with
     | .false => .nil
     | .true => .cons (Plot.Tick.mk v p.1 p.2) (Plot.ticksStepGo hi s f (Int.add k 1))
@@ -477,13 +477,13 @@ def Plot.ticksWith (b : Plot.Bounds) (s : Plot.Step) (target : Nat) : List Plot.
 /-- Linear nice ticks: at most about `target` of them, each an integer multiple of a
 `1/2/5 × 10^k` step. -/
 def Plot.linearTicks (b : Plot.Bounds) (target : Nat) : List Plot.Tick :=
-  Plot.ticksWith b (Plot.niceStep (Q.sub b.hi b.lo) target) target
+  Plot.ticksWith b (Plot.niceStep (Rat.Q.sub b.hi b.lo) target) target
 
 /-- The `1`, `2` and `5` candidates of one decade, in order. -/
 def Plot.mantTicks (e : Int) : List Plot.Tick :=
   .cons (Plot.Tick.mk (Plot.pow10Q e) 1 e)
-    (.cons (Plot.Tick.mk (Q.mul 2 (Plot.pow10Q e)) 2 e)
-      (.cons (Plot.Tick.mk (Q.mul 5 (Plot.pow10Q e)) 5 e) .nil))
+    (.cons (Plot.Tick.mk (Rat.Q.mul 2 (Plot.pow10Q e)) 2 e)
+      (.cons (Plot.Tick.mk (Rat.Q.mul 5 (Plot.pow10Q e)) 5 e) .nil))
 
 /-- The `1/2/5` candidates of the decades `e, e+1, …`. -/
 def Plot.logGo (b : Plot.Bounds) (fuel : Nat) (e : Int) : List Plot.Tick :=
@@ -557,16 +557,16 @@ def Plot.clampOffset (span : Nat) (k : Int) : Nat :=
   | .false => Int.toNat k
 
 /-- The pixel offset of a value on a linear scale. -/
-def Plot.linearOffset (b : Plot.Bounds) (v : Q) (span : Nat) : Nat :=
-  let r := Q.sub b.hi b.lo;
+def Plot.linearOffset (b : Plot.Bounds) (v : Rat.Q) (span : Nat) : Nat :=
+  let r := Rat.Q.sub b.hi b.lo;
   match Plot.qEq r 0 with
   | .true => 0
   | .false =>
-    let t := Q.div (Q.sub v b.lo) r;
-    Plot.clampOffset span (Plot.qRound (Q.mul t (Q.ofNat span)))
+    let t := Rat.Q.div (Rat.Q.sub v b.lo) r;
+    Plot.clampOffset span (Plot.qRound (Rat.Q.mul t (Rat.Q.ofNat span)))
 
 /-- The pixel offset of a positive value on a log scale. -/
-def Plot.logOffset (b : Plot.Bounds) (v : Q) (span : Nat) : Nat :=
+def Plot.logOffset (b : Plot.Bounds) (v : Rat.Q) (span : Nat) : Nat :=
   let l0 := Plot.log10Fixed b.lo;
   let l1 := Plot.log10Fixed b.hi;
   let lv := Plot.log10Fixed v;
@@ -580,7 +580,7 @@ def Plot.logOffset (b : Plot.Bounds) (v : Q) (span : Nat) : Nat :=
       Plot.clampOffset span (Plot.intRoundDiv num den)
 
 /-- The x pixel of a value. -/
-def Plot.xAt (c : Plot.Chart) (b : Plot.Bounds) (v : Q) : Nat :=
+def Plot.xAt (c : Plot.Chart) (b : Plot.Bounds) (v : Rat.Q) : Nat :=
   let r := Plot.rect c;
   let off := match c.xscale with
     | .linear => Plot.linearOffset b v r.width
@@ -588,7 +588,7 @@ def Plot.xAt (c : Plot.Chart) (b : Plot.Bounds) (v : Q) : Nat :=
   Nat.add r.left off
 
 /-- The y pixel of a value (`y` grows down in SVG). -/
-def Plot.yAt (c : Plot.Chart) (b : Plot.Bounds) (v : Q) : Nat :=
+def Plot.yAt (c : Plot.Chart) (b : Plot.Bounds) (v : Rat.Q) : Nat :=
   let r := Plot.rect c;
   let off := match c.yscale with
     | .linear => Plot.linearOffset b v r.height

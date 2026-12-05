@@ -103,14 +103,14 @@ def stdGroup : Group where
           ["Int.abs_sub_le : (a : Int) → (b : Int) → (c : Int) → Int.Le (Int.abs (a - c)) (Int.abs (a - b) + Int.abs (b - c))",
            "'Int.abs_sub_le' does not depend on any axioms"] },
     { name := "rationals: an ordered field up to ≈, and q_ring!", run := fun _ =>
-        okLibs ("import Rat\ndef half : Q := Q.mk 1 2 rfl\ndef a : half + half ≈ 1 := rfl\ndef b : half < 1 := rfl\n" ++
-          "def c (p q : Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q := q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++
-          "def d (p q r : Q) (h : p ≤ q) (h' : q < r) : p < r := Q.lt_of_le_of_lt h h'\n" ++
-          "#eval (Q.div 1 half).num\n#check Q.mul_inv\n#check Q.abs_sub_le\n#check Q.lt_ceil\n#print axioms Q.lt_ceil")
-          ["2", "Q.mul_inv : (p : Q) → ¬p.1 = 0 → p * Q.inv p ≈ 1",
-           "Q.abs_sub_le : (p : Q) → (q : Q) → (r : Q) → Q.abs (p - r) ≤ Q.abs (p - q) + Q.abs (q - r)",
-           "Q.lt_ceil : (p : Q) → p < Q.ofNat (Q.ceil p)",
-           "'Q.lt_ceil' does not depend on any axioms"] },
+        okLibs ("import Rat\ndef half : Rat.Q := Rat.Q.mk 1 2 rfl\ndef a : half + half ≈ 1 := rfl\ndef b : half < 1 := rfl\n" ++
+          "def c (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q := q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++
+          "def d (p q r : Rat.Q) (h : p ≤ q) (h' : q < r) : p < r := Rat.Q.lt_of_le_of_lt h h'\n" ++
+          "#eval (Rat.Q.div 1 half).num\n#check Rat.Q.mul_inv\n#check Rat.Q.abs_sub_le\n#check Rat.Q.lt_ceil\n#print axioms Rat.Q.lt_ceil")
+          ["2", "Rat.Q.mul_inv : (p : Rat.Q) → ¬p.1 = 0 → p * Rat.Q.inv p ≈ 1",
+           "Rat.Q.abs_sub_le : (p : Rat.Q) → (q : Rat.Q) → (r : Rat.Q) → Rat.Q.abs (p - r) ≤ Rat.Q.abs (p - q) + Rat.Q.abs (q - r)",
+           "Rat.Q.lt_ceil : (p : Rat.Q) → p < Rat.Q.ofNat (Rat.Q.ceil p)",
+           "'Rat.Q.lt_ceil' does not depend on any axioms"] },
     { name := "ring: the tactic reads the goal (Nat, Int, ≈ at Q; binders introduced)", run := fun _ =>
         okLibs ("import RingTactic\ndef a (x y : Int) : (x - y) * (x + y) = x * x - y * y := by ring\n" ++
           "def b : (m n : Nat) → Nat.succ m * n = n + m * n := by ring\n" ++

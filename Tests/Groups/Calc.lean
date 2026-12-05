@@ -62,14 +62,14 @@ def t3 (a b c : Int) (h1 : a = b) (h2 : b ≤ c) : a ≤ c :=
 "
 
 def ratCalc : String := "import Rat
-def t (p q r s : Q) (h1 : p ≈ q) (h2 : q ≤ r) (h3 : r < s) : p < s :=
+def t (p q r s : Rat.Q) (h1 : p ≈ q) (h2 : q ≤ r) (h3 : r < s) : p < s :=
   calc p ≈ q := h1
        _ ≤ r := h2
        _ < s := h3
-def t2 (p q r : Q) (h1 : p ≤ q) (h2 : q ≈ r) : p ≤ r :=
+def t2 (p q r : Rat.Q) (h1 : p ≤ q) (h2 : q ≈ r) : p ≤ r :=
   calc p ≤ q := h1
        _ ≈ r := h2
-def t3 (p q r s : Q) (h1 : p ≈ q) (h2 : q ≈ r) (h3 : r ≈ s) : p ≈ s :=
+def t3 (p q r s : Rat.Q) (h1 : p ≈ q) (h2 : q ≈ r) (h3 : r ≈ s) : p ≈ s :=
   calc p ≈ q := h1
        _ ≈ r := h2
        _ ≈ s := h3
