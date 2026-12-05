@@ -16,17 +16,17 @@ dispatch, escaping, and the quantity-1 `Owned` state cell. `web/framework/test.m
 runs the browser half (patch application and event delegation) under Node against the
 same tree, `web/framework/gen.wiz`. -/
 
-/-- A counter app (props-free), a keyed list, and `Msg`, shared by the cases. -/
+/-- A counter Web.Playground.app (props-free), a keyed list, and `Msg`, shared by the cases. -/
 def loomPrelude : String :=
   "import IO\nimport Optic\nimport Web.Loom\n" ++
   "inductive Msg where\n  | inc\n" ++
-  "structure Model where\n  count : Nat\n" ++
-  "def countL : Lens Model Nat := fun s => (s.count, fun n => Model.mk n)\n" ++
-  "def counterView (s : Model) : Web.Loom.VNode Msg :=\n" ++
+  "structure Web.Playground.Model where\n  count : Nat\n" ++
+  "def countL : Lens Web.Playground.Model Nat := fun s => (s.count, fun n => Web.Playground.Model.mk n)\n" ++
+  "def counterView (s : Web.Playground.Model) : Web.Loom.VNode Msg :=\n" ++
   "  Web.Loom.el \"div\" [Web.Loom.class \"counter\"]\n" ++
   "    [Web.Loom.el \"p\" List.nil [Web.Loom.text \"count \", Web.Loom.text (Nat.toString s.count)],\n" ++
   "     Web.Loom.on \"click\" Msg.inc (Web.Loom.el \"button\" List.nil [Web.Loom.text \"+\"])]\n" ++
-  "def app : Web.Loom.App Model Msg := Web.Loom.App.mk (Model.mk 0)\n" ++
+  "def Web.Playground.app : Web.Loom.App Web.Playground.Model Msg := Web.Loom.App.mk (Web.Playground.Model.mk 0)\n" ++
   "  (fun m s => match m with | .inc => Web.Loom.setState countL Nat.succ s) counterView\n" ++
   "def item (n : Nat) : Web.Loom.VNode Msg :=\n" ++
   "  Web.Loom.keyed (Nat.toString n) (Web.Loom.el \"li\" List.nil [Web.Loom.text (Nat.toString n)])\n" ++
@@ -83,8 +83,8 @@ def loomGroup : Group where
   cases := [
     { name := "SSR: a component tree renders deterministic HTML", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Web.Loom.App.html app (Model.mk 2)\n" ++
-          "#term String.eq (Web.Loom.App.html app (Model.mk 2)) (Web.Loom.App.html app (Model.mk 2))")
+          "#term Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2)\n" ++
+          "#term String.eq (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2)) (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 2))")
           [r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            ".true"] },
     { name := "SSR hash: the normalised tree, not the HTML spelling, is the identity", run := fun _ =>
@@ -101,8 +101,8 @@ def loomGroup : Group where
           [".true", ".false", ".false", ".true"] },
     { name := "state: a dispatch is a lens update, and its patch is one text node", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Web.Loom.App.html app (Web.Loom.App.dispatch app (Model.mk 2) 0)\n" ++
-          "#term Web.Loom.App.patches app (Model.mk 2) (Model.mk 3)")
+          "#term Web.Loom.App.html Web.Playground.app (Web.Loom.App.dispatch Web.Playground.app (Web.Playground.Model.mk 2) 0)\n" ++
+          "#term Web.Loom.App.patches Web.Playground.app (Web.Playground.Model.mk 2) (Web.Playground.Model.mk 3)")
           [r#""<div class=\"counter\"><p>count 3</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 3\"}]""#] },
     { name := "keyed lists: a rotation is two moves, not a re-render", run := fun _ =>
@@ -113,9 +113,9 @@ def loomGroup : Group where
            r#""[]""#] },
     { name := "events: the handler's event name is checked", run := fun _ =>
         okLoom (loomPrelude ++
-          "#term Web.Loom.App.html app (Web.Loom.App.event app (Model.mk 2) \"click\" 0)\n" ++
-          "#term Web.Loom.App.html app (Web.Loom.App.event app (Model.mk 2) \"keydown\" 0)\n" ++
-          "#term Web.Loom.App.html app (Web.Loom.App.dispatch app (Model.mk 2) 9)")
+          "#term Web.Loom.App.html Web.Playground.app (Web.Loom.App.event Web.Playground.app (Web.Playground.Model.mk 2) \"click\" 0)\n" ++
+          "#term Web.Loom.App.html Web.Playground.app (Web.Loom.App.event Web.Playground.app (Web.Playground.Model.mk 2) \"keydown\" 0)\n" ++
+          "#term Web.Loom.App.html Web.Playground.app (Web.Loom.App.dispatch Web.Playground.app (Web.Playground.Model.mk 2) 9)")
           [r#""<div class=\"counter\"><p>count 3</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#,
            r#""<div class=\"counter\"><p>count 2</p><button data-wiz-on-click=\"0\">+</button></div>""#] },
@@ -161,19 +161,19 @@ def loomGroup : Group where
           "def worse (1 o : Web.Loom.Owned Nat) : Nat := 0\n") "declared with quantity 1 but used 0" },
     { name := "composition: mapMsg lifts a child's messages and keeps the handler index", run := fun _ =>
         -- A child component with its own `Msg` composes into a page: the wrapper maps
-        -- every handler (and only the handlers), so the page's dispatch sees `Page.child`.
+        -- every handler (and only the handlers), so the page's dispatch sees `Web.Playground.Page.child`.
         okLoom ("import IO\nimport Web.Loom\n" ++
           "inductive Child where\n  | tap\n" ++
-          "inductive Page where\n  | child (m : Child)\n" ++
-          "structure Model where\n  tag : Nat\n" ++
+          "inductive Web.Playground.Page where\n  | child (m : Child)\n" ++
+          "structure Web.Playground.Model where\n  tag : Nat\n" ++
           "def child : Web.Loom.VNode Child :=\n" ++
           "  Web.Loom.on \"click\" Child.tap (Web.Loom.el \"button\" List.nil [Web.Loom.text \"x\"])\n" ++
-          "def app : Web.Loom.App Model Page := Web.Loom.App.mk (Model.mk 0)\n" ++
-          "  (fun m s => match m with | .child _ => Model.mk 1)\n" ++
-          "  (fun _ => Web.Loom.el \"div\" List.nil [Web.Loom.mapMsg Page.child child])\n" ++
-          "#term Web.Loom.toHtml (Web.Loom.mapMsg Page.child child)\n" ++
-          "#term (Web.Loom.App.dispatch app (Model.mk 0) 0).tag\n" ++
-          "#term (Web.Loom.App.dispatch app (Model.mk 0) 1).tag")
+          "def Web.Playground.app : Web.Loom.App Web.Playground.Model Web.Playground.Page := Web.Loom.App.mk (Web.Playground.Model.mk 0)\n" ++
+          "  (fun m s => match m with | .child _ => Web.Playground.Model.mk 1)\n" ++
+          "  (fun _ => Web.Loom.el \"div\" List.nil [Web.Loom.mapMsg Web.Playground.Page.child child])\n" ++
+          "#term Web.Loom.toHtml (Web.Loom.mapMsg Web.Playground.Page.child child)\n" ++
+          "#term (Web.Loom.App.dispatch Web.Playground.app (Web.Playground.Model.mk 0) 0).tag\n" ++
+          "#term (Web.Loom.App.dispatch Web.Playground.app (Web.Playground.Model.mk 0) 1).tag")
           [r#""<button data-wiz-on-click=\"0\">x</button>""#, "1", "0"] },
     { name := "state: base64url round-trips text, and refuses non-canonical input", run := fun _ =>
         okLoom (draftPrelude ++
@@ -208,45 +208,45 @@ def loomGroup : Group where
           [".true", ".true", ".true", ".true"] },
     { name := "page: a step asks for effects and an ack clears them", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term Page.requests Page.initial\n" ++
-          "#term String.contains (Page.requests (Page.update PageMsg.share \"\" Page.initial)) \"\\\"kind\\\":\\\"share\\\"\"\n" ++
-          "#term String.contains (Page.requests (Page.update PageMsg.share \"\" Page.initial)) \"#preset=basics\"\n" ++
-          "#term Page.requests (Page.ack (Page.ack (Page.update PageMsg.share \"\" Page.initial) \"share\") \"sync\")\n" ++
-          "#term String.contains (Page.requests (Page.update PageMsg.save \"\" Page.initial)) \"\\\"kind\\\":\\\"save\\\"\"")
+          "#term Web.Playground.Page.requests Web.Playground.Page.initial\n" ++
+          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"share\\\"\"\n" ++
+          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial)) \"#preset=basics\"\n" ++
+          "#term Web.Playground.Page.requests (Web.Playground.Page.ack (Web.Playground.Page.ack (Web.Playground.Page.update Web.Playground.PageMsg.share \"\" Web.Playground.Page.initial) \"share\") \"sync\")\n" ++
+          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.save \"\" Web.Playground.Page.initial)) \"\\\"kind\\\":\\\"save\\\"\"")
           [r#""[]""#, ".true", ".true", r#""[]""#, ".true"] },
     { name := "page: an effect updates the page without a request", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term (Page.effect Page.initial \"finished\" \"ok\\n3 : Nat\" \"done in 4 ms\").output.count\n" ++
-          "#term (Page.effect Page.initial \"finished\" \"ok\\n3 : Nat\" \"done in 4 ms\").output.statusKind\n" ++
-          "#term (Page.effect Page.initial \"failed\" \"error: x\" \"exit code 3\").output.count\n" ++
-          "#term (Page.effect Page.initial \"failed\" \"error: x\" \"exit code 3\").output.statusKind\n" ++
-          "#term (Page.effect Page.initial \"enable\" \"1\" \"\").editor.disabled\n" ++
-          "#term Page.requests (Page.effect Page.initial \"finished\" \"ok\" \"done\")\n" ++
-          "#term (Page.update (PageMsg.editor Web.Editor.WebEditor.Msg.input) \"custom\" ready).preset\n" ++
-          "#term (Page.update (PageMsg.editor Web.Editor.WebEditor.Msg.input) (Examples.codeOf \"lists\") ready).preset")
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"finished\" \"ok\\n3 : Nat\" \"done in 4 ms\").output.count\n" ++
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"finished\" \"ok\\n3 : Nat\" \"done in 4 ms\").output.statusKind\n" ++
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"failed\" \"error: x\" \"exit code 3\").output.count\n" ++
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"failed\" \"error: x\" \"exit code 3\").output.statusKind\n" ++
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"enable\" \"1\" \"\").editor.disabled\n" ++
+          "#term Web.Playground.Page.requests (Web.Playground.Page.effect Web.Playground.Page.initial \"finished\" \"ok\" \"done\")\n" ++
+          "#term (Web.Playground.Page.update (Web.Playground.PageMsg.editor Web.Editor.WebEditor.Msg.input) \"custom\" ready).preset\n" ++
+          "#term (Web.Playground.Page.update (Web.Playground.PageMsg.editor Web.Editor.WebEditor.Msg.input) (Examples.codeOf \"lists\") ready).preset")
           [r#""2 lines""#, r#""ready""#, r#""exit code 3""#, r#""error""#, ".false", r#""[]""#,
            r#""""#, r#""lists""#] },
     { name := "page: the load precedence is fragment, draft, default", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term (Page.effect Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
-          "#term String.eq (Page.effect Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Examples.codeOf \"lists\")\n" ++
-          "#term String.eq (Page.effect Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
-          "#term String.eq (Page.effect Page.initial \"load\" \"#nope\" \"\").editor.text (Examples.codeOf Examples.defaultExampleId)\n" ++
-          "#term (Page.effect Page.initial \"load\" \"#nope\" \"\").note")
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Examples.codeOf \"lists\")\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Examples.codeOf Examples.defaultExampleId)\n" ++
+          "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").note")
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
     { name := "page: the keyboard policy consumes only its shortcuts", run := fun _ =>
         okLoom (draftPrelude ++
-          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\\nc\") ready\n" ++
-          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\") ready\n" ++
-          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\ns\\ncm\") ready\n" ++
-          "#term Page.consume (Web.Loom.splitEvent \"click\\n5\\n\") ready\n" ++
-          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\") ready\n" ++
-          "#term Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\\n@3@7\") ready\n" ++
-          "#term (Page.update PageMsg.key \"Enter\\nc\" ready).loads\n" ++
-          "#term (Page.update PageMsg.key \"Enter\" ready).loads\n" ++
-          "#term (Page.update PageMsg.key \"s\\nm\" ready).save\n" ++
-          "#term (Page.update PageMsg.key \"Tab\\n@1@2\" ready).edits\n" ++
-          "#term String.contains (Page.requests (Page.update PageMsg.key \"Tab\\n@1@2\" ready)) \"\\\"kind\\\":\\\"edit\\\"\"")
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\\nc\") ready\n" ++
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nEnter\") ready\n" ++
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"keydown\\n5\\ns\\ncm\") ready\n" ++
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"click\\n5\\n\") ready\n" ++
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\") ready\n" ++
+          "#term Web.Playground.Page.consume (Web.Loom.splitEvent \"keydown\\n5\\nTab\\n@3@7\") ready\n" ++
+          "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"Enter\\nc\" ready).loads\n" ++
+          "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"Enter\" ready).loads\n" ++
+          "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"s\\nm\" ready).save\n" ++
+          "#term (Web.Playground.Page.update Web.Playground.PageMsg.key \"Tab\\n@1@2\" ready).edits\n" ++
+          "#term String.contains (Web.Playground.Page.requests (Web.Playground.Page.update Web.Playground.PageMsg.key \"Tab\\n@1@2\" ready)) \"\\\"kind\\\":\\\"edit\\\"\"")
           [".true", ".false", ".true", ".false", ".true", ".true", "1", "0", "1", "1", ".true"] },
     { name := "editor rules: positions are UTF-16, as the LSP wire format is", run := fun _ =>
         okLoom ("import Web.EditorModel\n" ++
@@ -375,13 +375,13 @@ def loomGroup : Group where
            ".true", ".true", ".true", ".true", ".true", r#""null""#] },
     { name := "session: a step diffs against the retained tree (one render per effect)", run := fun _ =>
         okLoom (loomPrelude ++
-          "def live : Web.Loom.LiveApp Model Msg := Web.Loom.LiveApp.mk (Model.mk 0)\n" ++
+          "def live : Web.Loom.LiveApp Web.Playground.Model Msg := Web.Loom.LiveApp.mk (Web.Playground.Model.mk 0)\n" ++
           "  (fun m _ s => match m with | .inc => Web.Loom.setState countL Nat.succ s) counterView\n" ++
-          "def s0 : Web.Loom.Session Model Msg := Web.Loom.LiveApp.session live\n" ++
+          "def s0 : Web.Loom.Session Web.Playground.Model Msg := Web.Loom.LiveApp.session live\n" ++
           "def stepped := Web.Loom.LiveApp.stepSession live s0 \"click\\n0\\n\"\n" ++
           "#term stepped.1.state.count\n" ++
           "#term Web.Loom.patchesJson stepped.2\n" ++
-          "#term String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Model.mk 5)).1.rendered.html (Web.Loom.App.html app (Model.mk 5))")
+          "#term String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Web.Playground.Model.mk 5)).1.rendered.html (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 5))")
           ["1", r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 1\"}]""#, ".true"] },
     { name := "Widget: a slider and a plot render to the prefixed bundle, and an event patches it", run := fun _ =>
         -- Web.Widget's display format is the kernel's contract (`WIZ_WIDGET:` plus the
