@@ -330,12 +330,17 @@ def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : S
     -- A term-level identifier is a `term.ident` node around the identifier. Substitute the
     -- WHOLE node: the argument is a term (`term.ident y`), and putting that term inside the
     -- old `term.ident` node leaves `patView` with a node where `getId?` finds no identifier
-    -- and binds `_` (the parameter was missing from the arm).
-    | .node i "term.ident" #[.ident _ n] =>
-      match params.findIdx? (· == n) with
-      | some j => (args[j]?).getD t
-      | none => t
-    | .node i k as => .node i k (as.map go)
+    -- and binds `_`. The check stays inside the one `.node` arm so the traversal keeps the
+    -- structural recursion the equation compiler accepts for `as.map go`.
+    | .node i k as =>
+      if k == "term.ident" then
+        match as[0]? with
+        | some (.ident _ n) =>
+          match params.findIdx? (· == n) with
+          | some j => (args[j]?).getD t
+          | none => t
+        | _ => .node i k (as.map go)
+      else .node i k (as.map go)
     | .ident i n => match params.findIdx? (· == n) with
       | some j => (args[j]?).getD t
       | none => .ident i n
