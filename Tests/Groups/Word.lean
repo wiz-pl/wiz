@@ -103,14 +103,14 @@ def wordGroup : Group where
         -- compiled code"). The `#eval` half cannot exist, not even in CI.
         unless ← hasCC do skipMissing "no C toolchain (cc)"; return
         cRunLibs ("import Prelude\nimport Text\nimport Word\nimport Data.WordBytes\n" ++
-          "def b1 := Bytes.ofU8s (.cons (U8.ofNat 0) (.cons (U8.ofNat 255) .nil))\n" ++
-          "def b2 := Bytes.ofU8s (.cons (U8.ofNat 1) (.cons (U8.ofNat 2) (.cons (U8.ofNat 3) (.cons (U8.ofNat 4) (.cons (U8.ofNat 5) .nil)))))\n" ++
+          "def b1 := Data.WordBytes.Bytes.ofU8s (.cons (U8.ofNat 0) (.cons (U8.ofNat 255) .nil))\n" ++
+          "def b2 := Data.WordBytes.Bytes.ofU8s (.cons (U8.ofNat 1) (.cons (U8.ofNat 2) (.cons (U8.ofNat 3) (.cons (U8.ofNat 4) (.cons (U8.ofNat 5) .nil)))))\n" ++
           "def main : List Nat :=\n" ++
-          "  List.append (List.map UIntN.toNat (Bytes.toU8s b1))\n" ++
-          "    (List.append (List.map UIntN.toNat (Bytes.toU8s b2))\n" ++
-          "      (List.append (List.map UIntN.toNat (Bytes.toU8s (Bytes.ofU8s .nil)))\n" ++
+          "  List.append (List.map UIntN.toNat (Data.WordBytes.Bytes.toU8s b1))\n" ++
+          "    (List.append (List.map UIntN.toNat (Data.WordBytes.Bytes.toU8s b2))\n" ++
+          "      (List.append (List.map UIntN.toNat (Data.WordBytes.Bytes.toU8s (Data.WordBytes.Bytes.ofU8s .nil)))\n" ++
           "        (List.append (.cons (Bytes.size b1) (.cons (Bytes.size b2) .nil))\n" ++
-          "          (List.map UIntN.toNat (Bytes.toU8s (Bytes.push b1 7))))))\n")
+          "          (List.map UIntN.toNat (Data.WordBytes.Bytes.toU8s (Bytes.push b1 7))))))\n")
           ".cons 0 (.cons 255 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 (.cons 2 (.cons 5 (.cons 0 (.cons 255 (.cons 7 .nil)))))))))))" },
     { name := "examples/words.wiz: the kernel's refl facts and both interpreters agree", run := fun _ => do
         -- The file's `refl` proofs are checked by elaboration (the kernel); `main` is the

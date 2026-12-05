@@ -423,10 +423,6 @@ Data.Result	ResultQ.bind	other-dotted	lib/Data/Result.wiz	62
 Data.Result	ResultQ.elim	other-dotted	lib/Data/Result.wiz	73
 Data.Result	ResultQ.map	other-dotted	lib/Data/Result.wiz	67
 Data.Result	ResultQ.toResult	other-dotted	lib/Data/Result.wiz	56
-Data.WordBytes	Bytes.ofU8s	other-dotted	lib/Data/WordBytes.wiz	22
-Data.WordBytes	Bytes.ofU8sAux	other-dotted	lib/Data/WordBytes.wiz	18
-Data.WordBytes	Bytes.toU8s	other-dotted	lib/Data/WordBytes.wiz	29
-Data.WordBytes	Bytes.toU8sAux	other-dotted	lib/Data/WordBytes.wiz	25
 Deriving	Derive.afterPrivate	other-dotted	lib/Deriving.wiz	240
 Deriving	Derive.allNoFields	other-dotted	lib/Deriving.wiz	416
 Deriving	Derive.allPlain	other-dotted	lib/Deriving.wiz	279
