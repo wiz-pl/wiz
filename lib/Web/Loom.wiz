@@ -39,12 +39,12 @@ This comment states only what the renderer guarantees; it does not restate that 
 
 ## Components and local state
 
-A component is a record of `init`, `update` and `view` (`Loom.Component`), with props
-`P`, state `S` and messages `M`. Local state is addressed by a **lens**
-(`lib/Optic.wiz`) into the application state: `useState` is a lens's `view`, `setState`
-is its `over` (`Loom.useStateP`/`Loom.setStateP` on a `LensP`; the unsuffixed names are
-the store-lens shims). Two components' lenses are disjoint paths, so their updates
-commute (`Lens.Indep`, or `LensP.Indep`), and the lens laws give read-after-write. This
+A component is a record of `init`, `update` and `Optic.view` (`Loom.Component`), with props
+`P`, state `S` and messages `M`. Local state is addressed by a **Optic.lens**
+(`lib/Optic.wiz`) into the application state: `useState` is a Optic.lens's `Optic.view`, `setState`
+is its `Optic.over` (`Loom.useStateP`/`Loom.setStateP` on a `Optic.LensP`; the unsuffixed names are
+the store-Optic.lens shims). Two components' lenses are disjoint paths, so their updates
+commute (`Optic.Lens.Indep`, or `Optic.LensP.Indep`), and the Optic.lens laws give read-after-write. This
 fits quantities: an ordinary component's state is unrestricted data at ω.
 
 A component that owns a **one-shot resource** (an in-flight request, a focus lease)
@@ -63,9 +63,9 @@ inductive Msg where
 structure Model where
   count : Nat
 
-def countL : Lens Model Nat := fun s => (s.count, fun n => Model.mk n)
+def countL : Optic.Lens Model Nat := fun s => (s.count, fun n => Model.mk n)
 
-def view (s : Model) : Loom.VNode Msg :=
+def Optic.view (s : Model) : Loom.VNode Msg :=
   Loom.el "div" [Loom.class "counter"]
     [Loom.on "click" Msg.inc (Loom.el "button" List.nil [Loom.text "+"]),
      Loom.text "count: ", Loom.text (Nat.toString s.count)]   -- `import IO` for Nat.toString
@@ -74,7 +74,7 @@ def app : Loom.App Model Msg := Loom.App.mk (Model.mk 0)
   (fun m s => match m with
     | .inc => Loom.setState countL Nat.succ s
     | .dec => Loom.setState countL (fun n => Nat.sub n 1) s)
-  view
+  Optic.view
 
 #term (Loom.App.render app (Model.mk 2)).html   -- the HTML string
 ```
@@ -148,9 +148,9 @@ def Loom.el {M : Type} (tag : String) (attrs : List Loom.Attr) (kids : List (Loo
 
 /-- A styled element: `classes` becomes exactly one sorted `class` attribute, which is
 the value an SSR page carries and a state change patches with one `setAttr "class"`.
-`attrs` must not contain another `class`; the view test rejects a second one (the
+`attrs` must not contain another `class`; the Optic.view test rejects a second one (the
 generator cannot attach a diagnostic to a pure function). The declarations stay in the
-build-time `Style.Styled` values, so a view imports only keys. -/
+build-time `Style.Styled` values, so a Optic.view imports only keys. -/
 def Loom.styled {M : Type} (tag : String) (classes : List Style.Class)
     (attrs : List Loom.Attr) (kids : List (Loom.VNode M)) : Loom.VNode M :=
   Loom.el tag (List.append [Style.Class.attr classes] attrs) kids
@@ -185,7 +185,7 @@ def Loom.onPrevent {M : Type} (event : String) (msg : M) (node : Loom.VNode M) :
 /-- A group of siblings, for a children list (do not use a group as one child). -/
 def Loom.seq {M : Type} (kids : List (Loom.VNode M)) : Loom.VNode M := Loom.ofList kids
 
-/-- Lift a component's view into a page's message type (Elm's `Html.map`): a child with
+/-- Lift a component's Optic.view into a page's message type (Elm's `Html.map`): a child with
 its own `Msg` composes into a page whose message type is larger, wrapping every handler's
 message with `f`. Handler order and indices are the child's, so the patches do not move.
 (`Loom.map` is the framework's list helper; this is the tree one.) -/
@@ -235,7 +235,7 @@ def Loom.RNode.key : Loom.RNode → String
 
 -- ## The normalised SSR tree hash
 
--- The adopt hash is over the *tree*, not over the HTML spelling of it: attributes are
+-- The adopt hash is Optic.over the *tree*, not Optic.over the HTML spelling of it: attributes are
 -- sorted by name, runs of white space in a text node collapse to one space (except in a
 -- `<pre>`/`<textarea>`/`<script>`/`<style>`, where it is content), and the element key
 -- is part of the identity (a keyed child's `move` is how the runtime keeps a node, so
@@ -462,7 +462,7 @@ def Loom.renderRNode : Loom.RNode → Html → Html
 def Loom.htmlOf (n : Loom.RNode) : String := match Loom.renderRNode n (Html.mk [] 0) with
   | .mk acc _ => String.mk (List.revOnto acc [])
 
-/-- A rendered view: its tree (for diffing), its HTML, and its handler table
+/-- A rendered Optic.view: its tree (for diffing), its HTML, and its handler table
 (`event, message`, in document order). -/
 structure Loom.Rendered (M : Type) where
   tree : Loom.RNode
@@ -592,7 +592,7 @@ def Loom.setAttrs (path : String) (old : List Loom.Attr) : List Loom.Attr → Li
       | .false => .cons (.setAttr path a.1 a.2) (Loom.setAttrs path old rest)
     | .none => .cons (.setAttr path a.1 a.2) (Loom.setAttrs path old rest)
 
-/-- Patches for the attributes: remove the ones that went away, set the new or changed
+/-- Patches for the attributes: remove the ones that went away, Optic.set the new or changed
 ones. -/
 def Loom.diffAttrs (path : String) (old new : List Loom.Attr) : List Loom.Patch :=
   List.append (Loom.removedAttrs path old new) (Loom.setAttrs path old new)
@@ -658,7 +658,7 @@ def Loom.dropMissing (base : String) (new : List Loom.RNode) (j : Nat) :
     | .false => let rest := Loom.dropMissing base new j os;
       (rest.1, .cons (.remove base j) rest.2)
 
-/-- Walk `new` at index `i` over the current list `cur`, producing patches. -/
+/-- Walk `new` at index `i` Optic.over the current list `cur`, producing patches. -/
 partial def Loom.keyedLoop (base : String) (i : Nat) (cur : List Loom.RNode) :
     List Loom.RNode → List Loom.Patch → List Loom.RNode × List Loom.Patch
   | .nil, acc => (cur, List.append acc (Loom.removeTail base i (List.length cur - i)))
@@ -682,7 +682,7 @@ def Loom.removeTail (base : String) (i : Nat) : Nat → List Loom.Patch
   | .succ k => .cons (.remove base i) (Loom.removeTail base i k)
 end
 
-/-- Patches from one rendered view to another. -/
+/-- Patches from one rendered Optic.view to another. -/
 def Loom.Rendered.diff {M : Type} (old new : Loom.Rendered M) : List Loom.Patch :=
   Loom.diffChildren "" (Loom.RNode.siblings old.tree) (Loom.RNode.siblings new.tree)
 
@@ -737,50 +737,50 @@ def Loom.patchesJson (ps : List Loom.Patch) : String :=
 
 -- ## Components, state, dispatch
 
-/-- Read a component's local state at a profunctor lens: `useState` is `view`. -/
-def Loom.useStateP {S : Type} {ω A : Type} (l : LensP S S A A) (s : S) : A := view l s
-/-- Update a component's local state at a profunctor lens: `setState` is `over`. The lens
-laws (`LensP.GetPut`, `LensP.PutGet`) give read-after-write; two components' lenses on
-independent paths commute (`LensP.Indep`, which a derived `Lens.Indep` supplies through
-`LensP.ofLens_indep`). -/
-def Loom.setStateP {S : Type} {ω A : Type} (l : LensP S S A A) (f : A → A) (s : S) : S := over l f s
-/-- A reducer on a component's local state (`useReducer`), at a profunctor lens. -/
-def Loom.useReducerP {S : Type} {ω A : Type} {M : Type} (l : LensP S S A A) (step : M → A → A) (m : M) (s : S) : S :=
-  over l (step m) s
+/-- Read a component's local state at a profunctor Optic.lens: `useState` is `Optic.view`. -/
+def Loom.useStateP {S : Type} {ω A : Type} (l : Optic.LensP S S A A) (s : S) : A := Optic.view l s
+/-- Update a component's local state at a profunctor Optic.lens: `setState` is `Optic.over`. The Optic.lens
+laws (`Optic.LensP.GetPut`, `Optic.LensP.PutGet`) give read-after-write; two components' lenses on
+independent paths commute (`Optic.LensP.Indep`, which a derived `Optic.Lens.Indep` supplies through
+`Optic.LensP.ofLens_indep`). -/
+def Loom.setStateP {S : Type} {ω A : Type} (l : Optic.LensP S S A A) (f : A → A) (s : S) : S := Optic.over l f s
+/-- A reducer on a component's local state (`useReducer`), at a profunctor Optic.lens. -/
+def Loom.useReducerP {S : Type} {ω A : Type} {M : Type} (l : Optic.LensP S S A A) (step : M → A → A) (m : M) (s : S) : S :=
+  Optic.over l (step m) s
 
-/-- Read a component's local state: `useState` is a lens's get (the store-lens shim of
-`Loom.useStateP`, so `deriving Lens` fields work unchanged). -/
-def Loom.useState {S : Type} {ω A : Type} (l : Lens S A) (s : S) : A :=
-  let lp : LensP S S A A := LensP.ofLens l;
+/-- Read a component's local state: `useState` is a Optic.lens's get (the store-Optic.lens shim of
+`Loom.useStateP`, so `deriving Optic.Lens` fields work unchanged). -/
+def Loom.useState {S : Type} {ω A : Type} (l : Optic.Lens S A) (s : S) : A :=
+  let lp : Optic.LensP S S A A := Optic.LensP.ofLens l;
   Loom.useStateP lp s
-/-- Update a component's local state: `setState` is a lens's over. The lens laws
-(`Lens.GetPut`, `Lens.PutGet`) give read-after-write; two components' lenses on
-independent paths commute (`Lens.Indep`). -/
-def Loom.setState {S : Type} {ω A : Type} (l : Lens S A) (f : A → A) (s : S) : S :=
-  let lp : LensP S S A A := LensP.ofLens l;
+/-- Update a component's local state: `setState` is a Optic.lens's Optic.over. The Optic.lens laws
+(`Optic.Lens.GetPut`, `Optic.Lens.PutGet`) give read-after-write; two components' lenses on
+independent paths commute (`Optic.Lens.Indep`). -/
+def Loom.setState {S : Type} {ω A : Type} (l : Optic.Lens S A) (f : A → A) (s : S) : S :=
+  let lp : Optic.LensP S S A A := Optic.LensP.ofLens l;
   Loom.setStateP lp f s
 /-- A reducer on a component's local state (`useReducer`). -/
-def Loom.useReducer {S : Type} {ω A : Type} {M : Type} (l : Lens S A) (step : M → A → A) (m : M) (s : S) : S :=
-  let lp : LensP S S A A := LensP.ofLens l;
+def Loom.useReducer {S : Type} {ω A : Type} {M : Type} (l : Optic.Lens S A) (step : M → A → A) (m : M) (s : S) : S :=
+  let lp : Optic.LensP S S A A := Optic.LensP.ofLens l;
   Loom.useReducerP lp step m s
 
-/-- A component: its initial state from props, its update, and its view. -/
+/-- A component: its initial state from props, its update, and its Optic.view. -/
 structure Loom.Component (P S M : Type) where
   init : P → S
   update : M → S → S
-  view : P → S → Loom.VNode M
+  Optic.view : P → S → Loom.VNode M
 
 /-- Render a component (`props`, `state`) to a `Rendered`. -/
 def Loom.Component.render {P S M : Type} (c : Loom.Component P S M) (p : P) (s : S) : Loom.Rendered M :=
   Loom.render (c.view p s)
 
-/-- A whole app: initial state, update and view. -/
+/-- A whole app: initial state, update and Optic.view. -/
 structure Loom.App (S M : Type) where
   init : S
   update : M → S → S
-  view : S → Loom.VNode M
+  Optic.view : S → Loom.VNode M
 
-/-- The app's view at `s`, rendered. -/
+/-- The app's Optic.view at `s`, rendered. -/
 def Loom.App.render {S M : Type} (a : Loom.App S M) (s : S) : Loom.Rendered M :=
   Loom.render (a.view s)
 
@@ -843,14 +843,14 @@ def Loom.splitEvent (s : String) : Loom.Event :=
     | .cons index tail => Loom.Event.mk name (Loom.natOr0 index) (String.intercalate "\n" tail)
 
 /-- An app whose messages carry the event's payload: `update msg payload state`. Use it
-when a view binds a form control (`input`/`change`) or a key (`keydown`/`keyup`); a
+when a Optic.view binds a form control (`input`/`change`) or a key (`keydown`/`keyup`); a
 `Loom.App` whose messages need no payload stays as it is. -/
 structure Loom.LiveApp (S M : Type) where
   init : S
   update : M → String → S → S
-  view : S → Loom.VNode M
+  Optic.view : S → Loom.VNode M
 
-/-- The app's view at `s`, rendered. -/
+/-- The app's Optic.view at `s`, rendered. -/
 def Loom.LiveApp.render {S M : Type} (a : Loom.LiveApp S M) (s : S) : Loom.Rendered M :=
   Loom.render (a.view s)
 

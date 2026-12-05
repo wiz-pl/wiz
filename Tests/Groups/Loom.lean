@@ -21,7 +21,7 @@ def loomPrelude : String :=
   "import IO\nimport Optic\nimport Web.Loom\n" ++
   "inductive Msg where\n  | inc\n" ++
   "structure Model where\n  count : Nat\n" ++
-  "def countL : Lens Model Nat := fun s => (s.count, fun n => Model.mk n)\n" ++
+  "def countL : Optic.Lens Model Nat := fun s => (s.count, fun n => Model.mk n)\n" ++
   "def counterView (s : Model) : Loom.VNode Msg :=\n" ++
   "  Loom.el \"div\" [Loom.class \"counter\"]\n" ++
   "    [Loom.el \"p\" List.nil [Loom.text \"count \", Loom.text (Nat.toString s.count)],\n" ++
