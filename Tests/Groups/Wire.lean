@@ -48,7 +48,7 @@ def wireGroup : Group where
           "#eval String.eq (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\") (Web.Wire.ssrHash \"<div class=\\\"a\\\">x</div>\")")
           [".false", ".true"] },
     { name := "patch ops: every Web.Loom.Patch constructor has an op, and the JSON says it", run := fun _ =>
-        okLoom ("import Json\nimport Web.Loom\n" ++
+        okLoom ("import Deriving\nimport Json\nimport Web.Loom\n" ++
           "def ps : List Web.Loom.Patch :=\n" ++
           "  [.replace \"\" \"\", .text \"\" \"\", .setAttr \"\" \"\" \"\", .removeAttr \"\" \"\",\n" ++
           "   .insert \"\" 0 \"\", .remove \"\" 0, .move \"\" 0 0]\n" ++
