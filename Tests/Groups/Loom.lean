@@ -223,15 +223,15 @@ def loomGroup : Group where
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"enable\" \"1\" \"\").editor.disabled\n" ++
           "#term Web.Playground.Page.requests (Web.Playground.Page.effect Web.Playground.Page.initial \"finished\" \"ok\" \"done\")\n" ++
           "#term (Web.Playground.Page.update (Web.Playground.PageMsg.editor Web.Editor.WebEditor.Msg.input) \"custom\" ready).preset\n" ++
-          "#term (Web.Playground.Page.update (Web.Playground.PageMsg.editor Web.Editor.WebEditor.Msg.input) (Examples.codeOf \"lists\") ready).preset")
+          "#term (Web.Playground.Page.update (Web.Playground.PageMsg.editor Web.Editor.WebEditor.Msg.input) (Web.Examples.codeOf \"lists\") ready).preset")
           [r#""2 lines""#, r#""ready""#, r#""exit code 3""#, r#""error""#, ".false", r#""[]""#,
            r#""""#, r#""lists""#] },
     { name := "page: the load precedence is fragment, draft, default", run := fun _ =>
         okLoom (draftPrelude ++
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").preset\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Examples.codeOf \"lists\")\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" (Web.Draft.encodeFragment listsState) \"\").editor.text (Web.Examples.codeOf \"lists\")\n" ++
           "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"\" (Web.Draft.serializeDraft custom)).editor.text custom.code\n" ++
-          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Examples.codeOf Examples.defaultExampleId)\n" ++
+          "#term String.eq (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").editor.text (Web.Examples.codeOf Examples.defaultExampleId)\n" ++
           "#term (Web.Playground.Page.effect Web.Playground.Page.initial \"load\" \"#nope\" \"\").note")
           [r#""lists""#, ".true", ".true", ".true", r#""ignored an invalid playground link""#] },
     { name := "page: the keyboard policy consumes only its shortcuts", run := fun _ =>
@@ -388,7 +388,7 @@ def loomGroup : Group where
         -- bundle JSON); the plot's placeholder is `div.wiz-plot-canvas`. `handle` re-enters
         -- the session with the callback and diffs old against new.
         okLoom ("import Web.Widget\n" ++
-          "def ws : List Widget.Widget :=\n" ++
+          "def ws : List Web.Widget.Widget :=\n" ++
           "  .cons (Widget.slider \"gain\" \"input\" \"0.50\" \"onGain\")\n" ++
           "    (.cons (Web.Widget.plot \"trace\" \"click\" \"{}\" \"onGain\") .nil)\n" ++
           "def cb (e : Web.Widget.Event) (wss : List Web.Widget.Widget) : List Web.Widget.Widget :=\n" ++

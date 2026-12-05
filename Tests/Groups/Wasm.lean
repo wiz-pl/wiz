@@ -78,7 +78,7 @@ def wasmRun (src expected : String) : IO Unit := do
 /-- The interpreter's answer for `main`: append `#eval main` and take its one info
 message. This is the oracle for a golden test (the C backend's result is the same tree). -/
 def wasmNative (src : String) : IO String := do
-  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#eval main\n")
+  let s := runFrontend (R := ZeroOneMany) (src ++ "\n#term main\n")
     { loader := ← libLoader, trustedModule := Tests.libModule }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
