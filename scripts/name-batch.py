@@ -245,6 +245,11 @@ def main() -> int:
         except (OSError, UnicodeDecodeError):
             continue
         rel = p.relative_to(ROOT).as_posix()
+        # `.lean` files are handled below, where only program string literals are
+        # rewritten (comments and case titles are not code). The generic rewrite here
+        # would rename prose in a forced driver.
+        if p.suffix in ('.lean', '.md'):
+            continue
         # A forced file may use both the module's declarations and another module's
         # identically named one (`BitVec.isTrue` is Hdl.Core's lemma and lib's); the
         # caller names the lookalikes to leave alone.
