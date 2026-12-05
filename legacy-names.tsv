@@ -2193,7 +2193,6 @@ Optic	zoom	bare	lib/Optic.wiz	149
 Optic	zoom.frame	other-dotted	lib/Optic.wiz	271
 Optic	zoom.frameAt	other-dotted	lib/Optic.wiz	265
 Optic	zoomP	bare	lib/Optic.wiz	154
-OpticDerive	deriveLens	bare	lib/OpticDerive.wiz	100
 Rat	Q	bare	lib/Rat.wiz	37
 Rat	Q.Eq	other-dotted	lib/Rat.wiz	43
 Rat	Q.Le	other-dotted	lib/Rat.wiz	45

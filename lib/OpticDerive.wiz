@@ -97,7 +97,7 @@ def OpticDerive.lenses (n ctor : String) (delta : List Syntax) (ps : List ParamV
 
 /-- `deriving Lens` for a structure: a lens per field, its laws, and the independence of
 every two distinct fields. -/
-def deriveLens : Deriver := fun n => do
+def OpticDerive.deriveLens : Deriver := fun n => do
   v ← Derive.lookup "Lens" n;
   Derive.noIndices "Lens" v;
   match IndView.ctors v with
@@ -109,4 +109,4 @@ def deriveLens : Deriver := fun n => do
     MacroM.pure (List.append (OpticDerive.lenses n (Derive.ctorName v c) delta ps tyS fs fs)
       (OpticDerive.allIndeps n delta ps tyS fs))
   | _ => MacroM.throw (String.append "Lens: not a structure: " n)
-attribute [deriver Lens] deriveLens
+attribute [deriver Lens] OpticDerive.deriveLens
