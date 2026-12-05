@@ -181,6 +181,9 @@ def main() -> int:
                     help="rewrite this file even when it does not import the module (a .wiz "
                          "example naming the module's declarations through a re-export, or a "
                          ".lean driver's literals); repeatable")
+    ap.add_argument("--lean-only", action="store_true",
+                    help="run only the embedded-program pass; leave the .wiz sources alone "
+                         "(for a driver fix after the declarations are already migrated)")
     ap.add_argument("--skip-name", action="append", default=[],
                     help="inside a forced file, leave this old name alone (a lookalike from "
                          "another module, e.g. lib's BitVec.isTrue); repeatable")
@@ -255,7 +258,7 @@ def main() -> int:
     changed = []
     forced = set(args.force_file)
     skip = set(args.skip_name)
-    for p in files:
+    for p in ([] if args.lean_only else files):
         try:
             s = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
@@ -325,7 +328,8 @@ def main() -> int:
             # A forced driver names the module's declarations through a re-export
             # (`Hdl.Signal`'s programs use `ClockDomain` from Hdl.Core without an
             # `import Hdl.Core` literal).
-            if not force and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
+            if (not force and module_imports is None
+                    and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s)):
                 continue
             t = rename_lean_strings(s, pairs, module, force=force,
                                     module_imports=module_imports)
