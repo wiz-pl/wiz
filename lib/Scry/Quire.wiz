@@ -44,7 +44,7 @@ touched. That is constant work per commit and constant work per open.
 
 The index is **facts, not a mutable bucket**: an add is `(value, node, add)`, a move is a
 remove fact in the old value's slot and an add fact in the new value's slot, and a query
-folds the chain of the slots a `KeyRange` can reach. A slot's chain is newest first, so
+folds the chain of the slots a `Scry.QuireCore.KeyRange` can reach. A slot's chain is newest first, so
 the first fact for a node wins; a node that moved out of a value cannot be returned for
 that value, and a node that moved in is. The same fold is therefore exact for an
 index-only scan (no primary read), which is what the page cursor in `QuireCursor.wiz`
@@ -704,7 +704,7 @@ partial def QDedup : List Nat → List Nat
 
 /-- The slots a range can reach. Equality is one slot; a narrow range is the distinct
 slots of its values; a wide range is every slot. -/
-def QSlotsFor (slots : Nat) (kr : KeyRange) : List Nat :=
+def QSlotsFor (slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat :=
   match kr with
   | .empty => []
   | .eq v => [Nat.mod v.toNat slots]

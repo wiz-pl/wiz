@@ -18,7 +18,7 @@ suite (`Tests.libLoader`, which caches the load for the process). -/
 def libLoader : IO (Name → Option String) := Tests.libLoader
 
 def imports : String :=
-  "import Scry.Workflow\nimport Json\nimport Text\n"
+  "import Deriving\nimport Scry.Workflow\nimport Json\nimport Text\n"
 
 def runProbe (body : String) : IO (List String) := do
   let src := imports ++ body ++ "\n"

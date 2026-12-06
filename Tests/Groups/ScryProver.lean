@@ -49,7 +49,7 @@ def runProbe (imports body : String) : IO (List String) := do
   pure (s.messages.toList.map (·.text))
 
 def proverImports : String :=
-  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\n" ++
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\n" ++
   "import Scry.Bounds\nimport Scry.Interproc\nimport Scry.Prover\nimport Scry.ProverExamples\nimport Text\n"
 
 /-- A fixture's C# text and its checked-in spill. -/

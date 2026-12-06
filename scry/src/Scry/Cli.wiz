@@ -51,7 +51,7 @@ The grail command targets in `grail.wiz` run `facts`, `query`, `explain` and `pa
 -/
 
 /-- The CLI's usage text. -/
-def Scry.usage : String :=
+def Scry.Cli.usage : String :=
   "scry: a code-analysis platform in Wiz (S1)\n"
   ++ "\n"
   ++ "usage: scry COMMAND …\n"
@@ -71,7 +71,7 @@ def Scry.usage : String :=
   ++ "                             C -> Wil -> taint -> findings/SARIF\n"
   ++ "                             (default limits: 300 s, 2 000 000 nodes)\n"
   ++ "  limits: default --timeout 300 --max-nodes 2000000; 0 disables a limit.\n"
-  ++ "  A truncated fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
+  ++ "  A truncated Scry.AiFixpoint.fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
   ++ "  dynamic FILE.c [--cc PATH] [--json] [--sarif OUT] [--timeout SECS]\n"
   ++ "              [--no-coverage] [--witness FILE] [--keep] [--work-dir DIR]\n"
   ++ "              [--no-static]\n"
@@ -124,92 +124,92 @@ def Scry.usage : String :=
   ++ "  --version                  the version\n"
 
 /-- Load a fact store from `path`, with a message naming it on failure. -/
-def Scry.loadFacts (path : String) : EIO Scry.Facts := Scry.loadFactsFile path
+def Scry.Cli.loadFacts (path : String) : EIO Scry.Facts := Scry.Parse.loadFactsFile path
 
 /-- Print a line. -/
-def Scry.say (s : String) : EIO Unit := EIO.lift (IO.println s)
+def Scry.Cli.say (s : String) : EIO Unit := EIO.lift (IO.println s)
 
 /-- `scry facts FILE`. -/
-def Scry.factsCmd (file : String) : EIO Nat := do
-  f ← Scry.loadFacts file;
-  Scry.say (Scry.renderFacts f);
+def Scry.Cli.factsCmd (file : String) : EIO Nat := do
+  f ← Scry.Cli.loadFacts file;
+  Scry.Cli.say (Scry.Facts.renderFacts f);
   EIO.pure 0
 
 /-- `scry query FILE …`. -/
-def Scry.queryCmd (file : String) (args : List String) : EIO Nat := do
-  f ← Scry.loadFacts file;
+def Scry.Cli.queryCmd (file : String) (args : List String) : EIO Nat := do
+  f ← Scry.Cli.loadFacts file;
   match args with
   | .cons "--kind" (.cons kind .nil) => do
-    Scry.say (Scry.renderQueryKind f kind);
+    Scry.Cli.say (Scry.Query.renderQueryKind f kind);
     EIO.pure 0
   | .cons "--edge" (.cons label .nil) => do
-    Scry.say (Scry.renderQueryEdge f label);
+    Scry.Cli.say (Scry.Query.renderQueryEdge f label);
     EIO.pure 0
   | .cons "--edge-src" (.cons label .nil) => do
-    Scry.say (Scry.renderQueryEdgeSrc f label);
+    Scry.Cli.say (Scry.Query.renderQueryEdgeSrc f label);
     EIO.pure 0
-  | .cons "--rel" (.cons name .nil) => match Scry.renderQueryRel f name with
+  | .cons "--rel" (.cons name .nil) => match Scry.Query.renderQueryRel f name with
     | .ok s => do
-      Scry.say s;
+      Scry.Cli.say s;
       EIO.pure 0
     | .error e => EIO.fail e
   | .nil => EIO.fail "usage: scry query FILE --kind KIND | --edge LABEL | --edge-src L | --rel NAME"
   | _ => EIO.fail "usage: scry query FILE --kind KIND | --edge LABEL | --edge-src L | --rel NAME"
 
 /-- `scry explain FILE NODE`. -/
-def Scry.explainCmd (file : String) (node : String) : EIO Nat := do
-  f ← Scry.loadFacts file;
+def Scry.Cli.explainCmd (file : String) (node : String) : EIO Nat := do
+  f ← Scry.Cli.loadFacts file;
   match String.parseNat node with
   | .none => EIO.fail ("\"" ++ node ++ "\" is not a node id")
-  | .some n => match Scry.explainNode f (Scry.nodeId n) with
+  | .some n => match Scry.Query.explainNode f (Scry.nodeId n) with
     | .ok s => do
-      Scry.say s;
+      Scry.Cli.say s;
       EIO.pure 0
     | .error e => EIO.fail e
 
 /-- Read and print the `parse --stats` block of every path, in order. -/
-def Scry.parseBlocks : List String → EIO (List Scry.ParseBlock)
+def Scry.Cli.parseBlocks : List String → EIO (List Scry.Parse.ParseBlock)
   | .nil => EIO.pure .nil
   | .cons p rest => do
-    b ← Scry.parseBlock p;
-    bs ← Scry.parseBlocks rest;
+    b ← Scry.Parse.parseBlock p;
+    bs ← Scry.Cli.parseBlocks rest;
     EIO.pure (.cons b bs)
 
 /-- `scry parse FILE… --stats`: one block per store, and a total for several. -/
-def Scry.parseStatsAll (files : List String) : EIO Nat := do
-  blocks ← Scry.parseBlocks files;
-  Scry.say (String.intercalate "\n" (List.map (fun b => b.text) blocks));
+def Scry.Cli.parseStatsAll (files : List String) : EIO Nat := do
+  blocks ← Scry.Cli.parseBlocks files;
+  Scry.Cli.say (String.intercalate "\n" (List.map (fun b => b.text) blocks));
   match files with
   | .cons _ (.cons _ _) => do
-    Scry.say (Scry.renderParseTotal blocks);
+    Scry.Cli.say (Scry.Parse.renderParseTotal blocks);
     EIO.pure 0
   | _ => EIO.pure 0
 
 /-- The `parse --stats` block for one path (the tests use this directly). -/
-def Scry.parseStats (file : String) : EIO Nat := do
-  b ← Scry.parseBlock file;
-  Scry.say b.text;
+def Scry.Cli.parseStats (file : String) : EIO Nat := do
+  b ← Scry.Parse.parseBlock file;
+  Scry.Cli.say b.text;
   EIO.pure 0
 
 /-- `--stats` in any position is a flag, not a file. -/
-def Scry.isStatsFlag (a : String) : Bool := String.eq a "--stats"
+def Scry.Cli.isStatsFlag (a : String) : Bool := String.eq a "--stats"
 
 /-- `scry parse FILE… --stats` (`--stats` may come first, last or between files). -/
-def Scry.parseCmd (args : List String) : EIO Nat :=
-  let files := List.filter (fun a => Bool.not (Scry.isStatsFlag a)) args;
-  match List.any Scry.isStatsFlag args with
+def Scry.Cli.parseCmd (args : List String) : EIO Nat :=
+  let files := List.filter (fun a => Bool.not (Scry.Cli.isStatsFlag a)) args;
+  match List.any Scry.Cli.isStatsFlag args with
   | .false => EIO.fail "usage: scry parse FILE… --stats"
   | .true => match files with
     | .nil => EIO.fail "usage: scry parse FILE… --stats (at least one store)"
-    | _ => Scry.parseStatsAll files
+    | _ => Scry.Cli.parseStatsAll files
 
 /-- `scry cst FILE OUT`: load a JSON fact store and write the native columns' spill
 format (`Scry.CstStore.render`). -/
-def Scry.cstCmd (file : String) (out : String) : EIO Nat := do
-  f ← Scry.loadFacts file;
+def Scry.Cli.cstCmd (file : String) (out : String) : EIO Nat := do
+  f ← Scry.Cli.loadFacts file;
   let s := Scry.CstStore.ofFacts f;
   FS.writeFile out (Scry.CstStore.render s);
-  Scry.say ("wrote " ++ Nat.repr (Scry.CstStore.nodeCount s) ++ " nodes, "
+  Scry.Cli.say ("wrote " ++ Nat.repr (Scry.CstStore.nodeCount s) ++ " nodes, "
     ++ Nat.repr (Scry.CstStore.edgeCount s) ++ " edges, "
     ++ Nat.repr (Scry.CstStore.relationCount s) ++ " relations to " ++ out);
   EIO.pure 0
@@ -220,7 +220,7 @@ def Scry.cstCmd (file : String) (out : String) : EIO Nat := do
 
 /-- `scry repl [FILE]`: literally `wiz repl --prelude Scry.Repl -I …`, with `FILE`
 loaded through `Scry.Repl.load` before the first input. -/
-def Scry.replCmd (args : List String) : EIO Nat := do
+def Scry.Cli.replCmd (args : List String) : EIO Nat := do
   -- `src` (the package's Scry modules), `lib`/`../lib` (the standard library, from the
   -- checkout or the toolchain), and `scry/src` for a run from the repository root.
   let roots := ["lib", "src", "../lib", "scry/src"];
@@ -242,7 +242,7 @@ def Scry.replCmd (args : List String) : EIO Nat := do
 
 /-- `scry egraph`'s options: one file, a fuel bound, the two report modes, and the
 machine-output flags. -/
-structure Scry.EgraphOpts where
+structure Scry.Cli.EgraphOpts where
   file : Option String
   fuel : Nat
   rewrite : Bool
@@ -250,12 +250,12 @@ structure Scry.EgraphOpts where
   sarif : Option String
   failOnRewrite : Bool
 
-def Scry.EgraphOpts.empty : Scry.EgraphOpts :=
-  Scry.EgraphOpts.mk .none 8 .false .false .none .false
+def Scry.Cli.EgraphOpts.empty : Scry.Cli.EgraphOpts :=
+  Scry.Cli.EgraphOpts.mk .none 8 .false .false .none .false
 
 /-- The e-graph report as JSON (`scry-egraph-report/1`). One stable object: the caller
 can gate on `stop`/`rewrites` without parsing the human lines. -/
-def Scry.egraphJson (file : String) (b : Scry.WgBuild) (s : Scry.WgStats)
+def Scry.Cli.egraphJson (file : String) (b : Scry.WgBuild) (s : Scry.WgStats)
     (t : Option Scry.WgeStats) : Json :=
   let extract := match t with
     | .some x => Json.mkObj
@@ -286,7 +286,7 @@ def Scry.egraphJson (file : String) (b : Scry.WgBuild) (s : Scry.WgStats)
 
 /-- One SARIF result for an applied rewrite (a `note`: the transformation is not a
 defect, but a driver still needs the machine-readable list). -/
-def Scry.egraphRewriteResult (file : String) (rule from to : String) : Json :=
+def Scry.Cli.egraphRewriteResult (file : String) (rule from to : String) : Json :=
   Json.mkObj
     [ ("ruleId", Json.mkStr "scry/egraph/rewrite")
     , ("level", Json.mkStr "note")
@@ -295,7 +295,7 @@ def Scry.egraphRewriteResult (file : String) (rule from to : String) : Json :=
         [("physicalLocation", Json.mkObj
           [("artifactLocation", Json.mkObj [("uri", Json.mkStr file)])])]]) ]
 
-def Scry.egraphExtractResult (file : String) (r : Scry.WgeRewrite) : Json :=
+def Scry.Cli.egraphExtractResult (file : String) (r : Scry.WgeRewrite) : Json :=
   Json.mkObj
     [ ("ruleId", Json.mkStr "scry/egraph/extract")
     , ("level", Json.mkStr "note")
@@ -308,10 +308,10 @@ def Scry.egraphExtractResult (file : String) (r : Scry.WgeRewrite) : Json :=
 /-- A SARIF 2.1.0 log of the rewrites the run applied, and of the checked extraction
 when `--rewrite` ran. `egraph` reports transformations, not findings, so every result is
 `level: note` and the rule ids name the transformation. -/
-def Scry.egraphSarif (file : String) (s : Scry.WgStats) (t : Option Scry.WgeStats) : Json :=
-  let rewriteResults := List.map (fun r => Scry.egraphRewriteResult file r.rule r.from r.to) s.log;
+def Scry.Cli.egraphSarif (file : String) (s : Scry.WgStats) (t : Option Scry.WgeStats) : Json :=
+  let rewriteResults := List.map (fun r => Scry.Cli.egraphRewriteResult file r.rule r.from r.to) s.log;
   let extractResults := match t with
-    | .some x => List.map (Scry.egraphExtractResult file) x.log
+    | .some x => List.map (Scry.Cli.egraphExtractResult file) x.log
     | .none => ([] : List Json);
   let rules := Json.mkArr
     [ Json.mkObj
@@ -339,7 +339,7 @@ def Scry.egraphSarif (file : String) (s : Scry.WgStats) (t : Option Scry.WgeStat
 /-- The status of a completed e-graph run: `0` clean, `1` gated by
 `--fail-on-rewrite` (a rewrite was applied), `3` nothing analysed (no function), and
 `2` for a usage/IO failure (handled by the caller). -/
-def Scry.egraphStatus (o : Scry.EgraphOpts) (b : Scry.WgBuild) (s : Scry.WgStats)
+def Scry.Cli.egraphStatus (o : Scry.Cli.EgraphOpts) (b : Scry.WgBuild) (s : Scry.WgStats)
     (t : Option Scry.WgeStats) : Nat :=
   match b.funcs with
   | 0 => 3
@@ -355,7 +355,7 @@ and run the fold/identity saturation. The first report is read-only. With `--rew
 `Scry.EgraphExtract` extracts the saturated classes back into Wil under its soundness
 checks and prints a second report; the CST and every Datalog fact are still untouched
 (the transformed program is only printed, not re-emitted). -/
-def Scry.egraphRun (o : Scry.EgraphOpts) (file : String) : EIO Nat := do
+def Scry.Cli.egraphRun (o : Scry.Cli.EgraphOpts) (file : String) : EIO Nat := do
   parsed ← Scry.ProjectIO.attempt (Scry.Native.parseFile file);
   match parsed with
   | .error e => do
@@ -377,18 +377,18 @@ def Scry.egraphRun (o : Scry.EgraphOpts) (file : String) : EIO Nat := do
       let t : Option Scry.WgeStats := match o.rewrite with
         | .true => .some (Scry.wgeRewriteProgram o.fuel p)
         | .false => .none;
-      let status := Scry.egraphStatus o b s t;
+      let status := Scry.Cli.egraphStatus o b s t;
       let human := String.append (Scry.wgRenderReport file b s)
         (match t with
           | .some x => String.append "\n" (Scry.wgeRenderReport file x)
           | .none => "");
       match o.json with
-      | .true => Scry.say (Json.render (Scry.egraphJson file b s t))
-      | .false => Scry.say human;
+      | .true => Scry.Cli.say (Json.render (Scry.Cli.egraphJson file b s t))
+      | .false => Scry.Cli.say human;
       match o.sarif with
       | .some out => do
         w ← Scry.ProjectIO.attempt (FS.writeFile out (String.append
-          (Json.render (Scry.egraphSarif file s t)) "\n"));
+          (Json.render (Scry.Cli.egraphSarif file s t)) "\n"));
         match w with
         | .error e => do
           EIO.lift (IO.ePrintln ("scry: " ++ e));
@@ -400,7 +400,7 @@ def Scry.egraphRun (o : Scry.EgraphOpts) (file : String) : EIO Nat := do
       | .none => EIO.pure status
 
 /-- `scry egraph`'s usage line. -/
-def Scry.egraphUsage : String :=
+def Scry.Cli.egraphUsage : String :=
   "usage: scry egraph FILE.c [--fuel N] [--rewrite] [--json] [--sarif OUT]\n"
   ++ "                  [--fail-on-rewrite]\n"
   ++ "  exit: 0 clean, 1 --fail-on-rewrite with a rewrite applied, 2 usage/IO,\n"
@@ -408,130 +408,130 @@ def Scry.egraphUsage : String :=
 
 /-- `scry egraph`'s arguments: one file and the flags, in any order. A second file is a
 usage error. -/
-partial def Scry.egraphArgsGo (o : Scry.EgraphOpts) : List String → Except String Scry.EgraphOpts
+partial def Scry.Cli.egraphArgsGo (o : Scry.Cli.EgraphOpts) : List String → Except String Scry.Cli.EgraphOpts
   | .nil => match o.file with
     | .some _ => .ok o
-    | .none => .error Scry.egraphUsage
+    | .none => .error Scry.Cli.egraphUsage
   | .cons a rest =>
     if String.eq a "--rewrite" then
-      Scry.egraphArgsGo { o with rewrite := .true } rest
+      Scry.Cli.egraphArgsGo { o with rewrite := .true } rest
     else if String.eq a "--json" then
-      Scry.egraphArgsGo { o with json := .true } rest
+      Scry.Cli.egraphArgsGo { o with json := .true } rest
     else if String.eq a "--fail-on-rewrite" then
-      Scry.egraphArgsGo { o with failOnRewrite := .true } rest
+      Scry.Cli.egraphArgsGo { o with failOnRewrite := .true } rest
     else if String.eq a "--sarif" then match rest with
-      | .cons p more => Scry.egraphArgsGo { o with sarif := .some p } more
+      | .cons p more => Scry.Cli.egraphArgsGo { o with sarif := .some p } more
       | .nil => .error "--sarif needs an output file"
     else if String.eq a "--fuel" then match rest with
       | .cons n rest' => match String.parseNat n with
-        | .some k => Scry.egraphArgsGo { o with fuel := k } rest'
+        | .some k => Scry.Cli.egraphArgsGo { o with fuel := k } rest'
         | .none => .error ("\"" ++ n ++ "\" is not a fuel bound")
-      | .nil => .error Scry.egraphUsage
+      | .nil => .error Scry.Cli.egraphUsage
     else match o.file with
-      | .none => Scry.egraphArgsGo { o with file := .some a } rest
+      | .none => Scry.Cli.egraphArgsGo { o with file := .some a } rest
       | .some _ => .error ("unexpected argument \"" ++ a ++ "\" (one FILE.c)")
 
 /-- `scry egraph FILE.c …`. `--help` is help before it is a file; a bad flag is a usage
 error (exit 2). -/
-def Scry.egraphArgs (args : List String) : EIO Nat :=
+def Scry.Cli.egraphArgs (args : List String) : EIO Nat :=
   match List.any (fun a => String.eq a "--help") args with
   | .true => do
-    Scry.say Scry.egraphUsage;
+    Scry.Cli.say Scry.Cli.egraphUsage;
     EIO.pure 0
-  | .false => match Scry.egraphArgsGo Scry.EgraphOpts.empty args with
+  | .false => match Scry.Cli.egraphArgsGo Scry.Cli.EgraphOpts.empty args with
     | .error e => do
       EIO.lift (IO.ePrintln ("scry: " ++ e));
       EIO.pure 2
     | .ok o => match o.file with
-      | .some f => Scry.egraphRun o f
+      | .some f => Scry.Cli.egraphRun o f
       | .none => do
-        EIO.lift (IO.ePrintln ("scry: " ++ Scry.egraphUsage));
+        EIO.lift (IO.ePrintln ("scry: " ++ Scry.Cli.egraphUsage));
         EIO.pure 2
 
 /-- The help text a command's `--help` prints: the command's own usage when it has
 subcommands, and the shared command list otherwise. -/
-def Scry.helpText (cmd : String) : Option String :=
+def Scry.Cli.helpText (cmd : String) : Option String :=
   match cmd with
-  | "facts" => .some Scry.usage
-  | "query" => .some Scry.usage
-  | "explain" => .some Scry.usage
-  | "parse" => .some Scry.usage
-  | "cst" => .some Scry.usage
-  | "taint" => .some Scry.usage
-  | "dynamic" => .some Scry.usage
-  | "bench" => .some Scry.usage
-  | "repl" => .some Scry.usage
-  | "report" => .some Scry.usage
-  | "web" => .some Scry.usage
-  | "fuzz-span" => .some Scry.usage
+  | "facts" => .some Scry.Cli.usage
+  | "query" => .some Scry.Cli.usage
+  | "explain" => .some Scry.Cli.usage
+  | "parse" => .some Scry.Cli.usage
+  | "cst" => .some Scry.Cli.usage
+  | "taint" => .some Scry.Cli.usage
+  | "dynamic" => .some Scry.Cli.usage
+  | "bench" => .some Scry.Cli.usage
+  | "repl" => .some Scry.Cli.usage
+  | "report" => .some Scry.Cli.usage
+  | "web" => .some Scry.Cli.usage
+  | "fuzz-span" => .some Scry.Cli.usage
   | "findings" => .some (String.append Scry.findingsUsage Scry.emitHelpLine)
   | "cs" => .some Scry.Cs.usage
   | "correctness" => .some cxCorrectnessUsage
-  | "egraph" => .some Scry.egraphUsage
+  | "egraph" => .some Scry.Cli.egraphUsage
   | "prover" => .some Scry.proverUsage
   | _ => .none
 
 /-- Run one command; the result is the exit status or an error message. -/
-def Scry.dispatchGo (args : List String) : EIO Nat := match args with
+def Scry.Cli.dispatchGo (args : List String) : EIO Nat := match args with
   | .nil => do
-    Scry.say Scry.usage;
+    Scry.Cli.say Scry.Cli.usage;
     EIO.pure 0
   | .cons "help" rest => do
-    Scry.say Scry.usage;
+    Scry.Cli.say Scry.Cli.usage;
     EIO.pure 0
   | .cons "--help" rest => do
-    Scry.say Scry.usage;
+    Scry.Cli.say Scry.Cli.usage;
     EIO.pure 0
   | .cons "--version" rest => do
-    Scry.say "scry 0.1.0-dev (S1)";
+    Scry.Cli.say "scry 0.1.0-dev (S1)";
     EIO.pure 0
   | .cons "facts" rest => match rest with
-    | .cons file .nil => Scry.factsCmd file
+    | .cons file .nil => Scry.Cli.factsCmd file
     | _ => EIO.fail "usage: scry facts FILE"
   | .cons "query" rest => match rest with
-    | .cons file more => Scry.queryCmd file more
+    | .cons file more => Scry.Cli.queryCmd file more
     | .nil => EIO.fail "usage: scry query FILE --kind KIND | --edge LABEL | --edge-src L | --rel NAME"
   | .cons "explain" rest => match rest with
-    | .cons file (.cons node .nil) => Scry.explainCmd file node
+    | .cons file (.cons node .nil) => Scry.Cli.explainCmd file node
     | _ => EIO.fail "usage: scry explain FILE NODE"
-  | .cons "parse" rest => Scry.parseCmd rest
+  | .cons "parse" rest => Scry.Cli.parseCmd rest
   | .cons "project" rest => match rest with
     | .cons "query" more => Scry.ProjectIO.run .true more
     | _ => Scry.ProjectIO.run .false rest
   | .cons "cst" rest => match rest with
-    | .cons file (.cons out .nil) => Scry.cstCmd file out
+    | .cons file (.cons out .nil) => Scry.Cli.cstCmd file out
     | _ => EIO.fail "usage: scry cst FILE OUT"
   | .cons "taint" rest => Scry.taintCmd rest
-  | .cons "dynamic" rest => Scry.dynCmd rest
-  | .cons "bench" rest => Scry.benchCmd rest
-  | .cons "repl" rest => Scry.replCmd rest
+  | .cons "dynamic" rest => Scry.DynamicCmd.dynCmd rest
+  | .cons "bench" rest => Scry.BenchCmd.benchCmd rest
+  | .cons "repl" rest => Scry.Cli.replCmd rest
   | .cons "findings" (.cons "emit" rest) => Scry.emitCmd rest
   | .cons "findings" rest => Scry.findingsCmd rest
-  | .cons "report" rest => Scry.reportCmd rest
-  | .cons "web" rest => Scry.webCmd rest
+  | .cons "report" rest => Scry.ReportCmd.reportCmd rest
+  | .cons "web" rest => Scry.WebCmd.webCmd rest
   | .cons "cs" rest => Scry.Cs.run rest
   | .cons "correctness" rest => cxCorrectnessRun rest
-  | .cons "fuzz-span" rest => Scry.fuzzSpanCmd rest
-  | .cons "egraph" rest => Scry.egraphArgs rest
+  | .cons "fuzz-span" rest => Scry.FuzzCmd.fuzzSpanCmd rest
+  | .cons "egraph" rest => Scry.Cli.egraphArgs rest
   | .cons "prover" rest => Scry.proverMain rest
   | .cons cmd rest => EIO.fail ("unknown command \"" ++ cmd ++ "\" (see scry help)")
 
 /-- `--help` before positional parsing: a command's arguments that ask for help print it
 and succeed, whether the help comes before or after the command's file or id. -/
-def Scry.dispatch (args : List String) : EIO Nat :=
+def Scry.Cli.dispatch (args : List String) : EIO Nat :=
   match args with
-  | .cons cmd rest => match Scry.helpText cmd with
+  | .cons cmd rest => match Scry.Cli.helpText cmd with
     | .some text => match List.any (fun a => String.eq a "--help") rest with
       | .true => do
-        Scry.say text;
+        Scry.Cli.say text;
         EIO.pure 0
-      | .false => Scry.dispatchGo args
-    | .none => Scry.dispatchGo args
-  | .nil => Scry.dispatchGo args
+      | .false => Scry.Cli.dispatchGo args
+    | .none => Scry.Cli.dispatchGo args
+  | .nil => Scry.Cli.dispatchGo args
 
 /-- `main`: run a command and exit with its status (1 with a `scry: …` message on an
 error). -/
-def Scry.mainArgs (args : List String) : IO Unit :=
-  IO.bind (Scry.dispatch args) (fun r => match r with
+def Scry.Cli.mainArgs (args : List String) : IO Unit :=
+  IO.bind (Scry.Cli.dispatch args) (fun r => match r with
     | .ok n => Process.exit n
     | .error m => IO.bind (IO.ePrintln ("scry: " ++ m)) (fun _ => Process.exit 1))

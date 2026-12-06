@@ -68,7 +68,7 @@ def Scry.proLowerFile (path text spill : String) : Option Scry.ProLowered :=
   | .ok store =>
     match String.endsWith path ".cs" with
     | .true =>
-      let l := Scry.Cs.lowerCst path text (Scry.Cs.ofStore text store);
+      let l := Scry.Cs.lowerCst path text (Scry.CsCst.Cs.ofStore text store);
       .some (Scry.ProLowered.mk l.funcs (List.length l.warnings))
     | .false =>
       let t := Scry.lowerTU path (Scry.Cst.ofStore text store);

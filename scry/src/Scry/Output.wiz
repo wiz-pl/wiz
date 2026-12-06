@@ -27,7 +27,7 @@ scry findings emit FILE.c|DIR (--json OUT | --sarif OUT)…
 * `--sarif OUT` is SARIF 2.1.0 from `Scry.Sarif`'s one writer. The finding id is the
   same `partialFingerprints.scry/v1` value the web bundle (`data/findings.json`) and
   the HTML report use; `Scry.Output` never derives an id of its own.
-* `--baseline FILE` accepts a baseline of known ids (its own `scry-baseline/1` file, a
+* `--baseline FILE` Scry.AiFixpoint.accepts a baseline of known ids (its own `scry-baseline/1` file, a
   previous `--json` report, or a SARIF log) and suppresses those findings. A run with
   only known findings exits 0; every new finding is named on stderr and exits 1.
 * `--budget N` caps the number of new (post-baseline) findings, `--budget error=N` caps
@@ -131,9 +131,9 @@ structure Scry.EmitFileReport where
   findings : Nat
   truncated : Bool
 
-/-- The run's language, for every id this command derives (`Scry.semanticId`,
+/-- The run's language, for every id this command derives (`Scry.Identity.semanticId`,
 `Scry.sarifRuleId`, `Scry.resultJsonFull`, `Scry.sarifLog` take it first since task 19).
-`findings emit` walks `*.c` only (`Scry.reportFilesOf`), so `emptyOutputOpts` says `"c"`;
+`findings emit` walks `*.c` only (`Scry.ReportCmd.reportFilesOf`), so `emptyOutputOpts` says `"c"`;
 a C# emit path sets it to `"cs"` here rather than at the call sites. -/
 structure Scry.OutputOpts where
   lang : String
@@ -200,7 +200,7 @@ def Scry.budgetMessages (limits : List Scry.BudgetLimit)
 /-- The stable id of a finding, exactly as `Scry.Sarif.resultJsonFull` derives it. -/
 def Scry.emitFindingId (lang : String) (m : Scry.OriginMap) (f : Scry.RuleFinding) :
     String :=
-  Scry.semanticId lang f (Scry.findingFile m f)
+  Scry.Identity.semanticId lang f (Scry.findingFile m f)
 
 /-- Build a finding's two renderings once. `baselineMode` is true when `--baseline`
 was given, so the SARIF/JSON result says `baselineState: new`. -/
@@ -238,7 +238,7 @@ def Scry.emitFindingOf (lang : String) (file : String) (m : Scry.OriginMap)
 /-- Build a warning's two renderings once. `file` is the analysed path SARIF uses for
 the `b_` id, matching `Scry.boundaryResultJsonFull`. -/
 def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWarning :=
-  let id := Scry.boundaryId w.rule file w.func w.message;
+  let id := Scry.Identity.boundaryId w.rule file w.func w.message;
   let line := match w.origin with
     | .some o => o.line
     | .none => 0;
@@ -256,7 +256,7 @@ def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWar
 
 /-- An analysis budget note (`scry/budget/*`) as a warning row. Its function is
 `<budget>`, matching `scry taint`'s SARIF. -/
-def Scry.emitBudgetWarning (file : String) (n : Scry.BudgetNote) : Scry.EmitWarning :=
+def Scry.emitBudgetWarning (file : String) (n : Scry.Budget.BudgetNote) : Scry.EmitWarning :=
   Scry.emitWarningOf file (Scry.BoundaryFinding.mk n.rule n.message "<budget>" 0 .none)
 
 -- ## Deterministic order
@@ -355,7 +355,7 @@ def Scry.loadBaselineIds (path : String) : EIO (List String) := do
 def Scry.renderBaseline (ids : List String) : String :=
   String.append (Json.render (Json.mkObj
     [ ("schema", Json.mkStr "scry-baseline/1")
-    , ("ids", Json.mkArr (List.map Json.mkStr (Scry.sortStrings ids))) ])) "\n"
+    , ("ids", Json.mkArr (List.map Json.mkStr (Scry.ProjectIO.sortStrings ids))) ])) "\n"
 
 -- ## The JSON report
 
@@ -366,7 +366,7 @@ def Scry.emitFileJson (f : Scry.EmitFileReport) : Json :=
     , ("findings", Json.ofNat f.findings)
     , ("truncated", Json.mkBool f.truncated) ]
 
-def Scry.emitNoteJson (file : String) (n : Scry.BudgetNote) : Json :=
+def Scry.emitNoteJson (file : String) (n : Scry.Budget.BudgetNote) : Json :=
   Json.mkObj
     [ ("file", Json.mkStr file)
     , ("rule", Json.mkStr n.rule)
@@ -392,7 +392,7 @@ def Scry.emitBudgetJson (limits : List Scry.BudgetLimit)
 is the post-baseline Optic.set (and `counts.baselineSuppressed` says how many were known). -/
 def Scry.emitJson (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (files : List Scry.EmitFileReport) (findings : List Scry.EmitFinding)
-    (warnings : List Scry.EmitWarning) (notes : List (String × Scry.BudgetNote))
+    (warnings : List Scry.EmitWarning) (notes : List (String × Scry.Budget.BudgetNote))
     (total suppressed checked : Nat) (truncated : Bool)
     (baselineIds : Option Nat) : Json :=
   let baseline := match o.baseline, baselineIds with
@@ -430,7 +430,7 @@ structure Scry.EmitAcc where
   findings : List Scry.EmitFinding
   warnings : List Scry.EmitWarning
   files : List Scry.EmitFileReport
-  notes : List (String × Scry.BudgetNote)
+  notes : List (String × Scry.Budget.BudgetNote)
   truncated : Bool
   total : Nat
   suppressed : Nat
@@ -618,7 +618,7 @@ def Scry.emitRun (o : Scry.OutputOpts) : EIO Nat := do
   baselineIds ← match o.baseline with
     | .some p => Scry.loadBaselineIds p
     | .none => EIO.pure ([] : List String);
-  found ← Scry.reportFilesOf o.path;
+  found ← Scry.ReportCmd.reportFilesOf o.path;
   acc0 ← Scry.emitAllGo o pack baselineMode baselineIds found.1 Scry.emitEmptyAcc;
   let findings := Scry.emitSortFindings acc0.findings;
   let warnings := Scry.emitSortWarnings acc0.warnings;

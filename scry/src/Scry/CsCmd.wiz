@@ -641,9 +641,9 @@ def Scry.Cs.unitAt (t : Scry.Cs.UnitTable) (b : Nat) : Option Nat :=
 /-- The reader's span for a parse node, read from the file's unit table: `some` when both
 byte ends land on characters of the text (a non-ASCII byte before the node's end does
 not), exactly as `Scry.Cs.nodeSpan` decides. -/
-def Scry.Cs.tableSpan (t : Scry.Cs.UnitTable) (sp : Scry.Span) : Option Web.Source.Span.Source.Span :=
+def Scry.Cs.tableSpan (t : Scry.Cs.UnitTable) (sp : Scry.Span) : Option Scry.QuireCore.Source.Span :=
   match Scry.Cs.unitAt t sp.start, Scry.Cs.unitAt t sp.stop with
-  | .some a, .some b => .some (Web.Source.Span.Source.Span.make a b)
+  | .some a, .some b => .some (Scry.QuireCore.Source.Span.make a b)
   | _, _ => .none
 
 /-- One pass Optic.over a text's characters: `(first byte, UTF-16 offset, UTF-16 width)` per
@@ -715,7 +715,7 @@ def Scry.Cs.sliceUnits (t : Scry.Cs.UnitTable) (from to : Nat) : String :=
 when its kind holds a value, clipped at 40 units. The old title path rebuilt
 `Web.EditorModel.index text` (the whole file) per node; this reads the file's unit table
 instead, which `factsOf` builds once. -/
-def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Web.Source.Span.Source.Span) (kind : String) : String :=
+def Scry.Cs.nodeTitleIn (t : Scry.Cs.UnitTable) (span : Scry.QuireCore.Source.Span) (kind : String) : String :=
   let valueKind : Bool := List.any (fun k => String.eq kind k)
     ["identifier", "integer_literal", "real_literal", "string_literal",
      "verbatim_string_literal", "character_literal", "operator", "predefined_type"];
@@ -753,7 +753,7 @@ structure Scry.Cs.NodePlace where
   parent : Option Nat
   slot : Nat
   depth : Nat
-  span : Web.Source.Span.Source.Span
+  span : Scry.QuireCore.Source.Span
 
 /-- The index of node `i` among its parent's children: a walk of that child list only (the
 sum Optic.over all nodes is the edge count, so the file stays linear). -/
@@ -848,12 +848,12 @@ def Scry.Cs.capKept (cap : Nat) (places : List (Option Scry.Cs.NodePlace)) :
 `title` reuses the row's own span and the file's unit table instead of re-slicing the
 whole text through a new `Web.EditorModel.index` per node. -/
 def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
-    (base i : Nat) (pl : Scry.Cs.NodePlace) : Web.Source.Model.Source.FactRow :=
+    (base i : Nat) (pl : Scry.Cs.NodePlace) : Scry.QuireCore.Source.FactRow :=
   let kind := Scry.CstStore.kindName store i;
   let parent := match pl.parent with
     | .some p => String.append "n" (Nat.repr (Nat.add base p))
     | .none => "";
-  Web.Source.Model.Source.FactRow.mk "ast" (String.append "n" (Nat.repr (Nat.add base i))) fileId pl.span
+  Scry.QuireCore.Source.FactRow.mk "ast" (String.append "n" (Nat.repr (Nat.add base i))) fileId pl.span
     [ ("kind", kind)
     , ("title", Scry.Cs.nodeTitleIn t pl.span kind)
     , ("parent", parent)
@@ -868,7 +868,7 @@ def Scry.Cs.astFactOfPlaced (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fil
 /-- `factsOf`'s row builder Optic.over the nodes in id order: each kept node's `ast` row, in the
 parse's own order. -/
 partial def Scry.Cs.astRowsGo (store : Scry.CstStore) (t : Scry.Cs.UnitTable) (fileId : String)
-    (base k : Nat) : List (Option Scry.Cs.NodePlace) → List Web.Source.Model.Source.FactRow
+    (base k : Nat) : List (Option Scry.Cs.NodePlace) → List Scry.QuireCore.Source.FactRow
   | .nil => []
   | .cons pl rest => match pl with
     | .some p => List.cons (Scry.Cs.astFactOfPlaced store t fileId base k p)
@@ -885,12 +885,12 @@ span (`unitOfByte` Optic.over the whole text, twice), then its depth (`nodeDepth
 and its title (`nodeTitle`: `Web.EditorModel.index text` on the whole text, then two more full
 scans per end) - and asked the depth again through `astDepthOf`, then inserted the node
 into a sorted list. On a file of n nodes that is O(n · (depth + chars) + Σchildren) per
-file: a large tree's bundle was superlinear in the tree while the fixpoint after it stayed
+file: a large tree's bundle was superlinear in the tree while the Scry.AiFixpoint.fixpoint after it stayed
 linear. Here the text is walked once into a unit table and the nodes once in id order, and
 the cap keeps the shallow levels whole and takes the threshold level in id order, so
 neither a span, a depth nor a title is recomputed per node and nothing is sorted. -/
 def Scry.Cs.factsOf (store : Scry.CstStore) (text fileId : String) (base : Nat) :
-    List Web.Source.Model.Source.FactRow × Nat :=
+    List Scry.QuireCore.Source.FactRow × Nat :=
   let t := Scry.Cs.unitTable text;
   let places := Scry.Cs.placesFrom store t (Scry.CstStore.nodeCount store) 0
     (.nil : List (Option Scry.Cs.NodePlace));
@@ -943,7 +943,7 @@ def Scry.Cs.findingIn (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFinding)
   let file := match Scry.originAt m f.func f.sink with
     | .some o => o.uri
     | .none => rel;
-  String.eq (Scry.normPath file) (Scry.normPath rel)
+  String.eq (Scry.Identity.normPath file) (Scry.Identity.normPath rel)
 
 /-- The pairs `p.1` carries already have one member per `f` in order (`Scry.zipFindings`
 walks both lists together); only the pair is a constructor with two fields, which this
@@ -985,8 +985,8 @@ partial def Scry.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId : Strin
              st.endLine st.endColumn
              "the path point's origin does not land on a character of this file") tail.2.2)
         | .false =>
-          let start := Web.Source.Span.Source.Span.positionOf i span.start;
-          let stop := Web.Source.Span.Source.Span.positionOf i span.stop;
+          let start := Scry.QuireCore.Source.Span.positionOf i span.start;
+          let stop := Scry.QuireCore.Source.Span.positionOf i span.stop;
           (List.cons (Scry.ReindexedOrigin.mk findId (Nat.add 2 k)
              (st.line, st.column, st.endLine, st.endColumn)
              (Nat.add start.1 1, Nat.add start.2 1, Nat.add stop.1 1, Nat.add stop.2 1))
@@ -995,7 +995,7 @@ partial def Scry.Cs.placedGo (i : Web.EditorModel.PositionIndex) (findId : Strin
            Scry.Cs.RejectedOrigin.nil)
 
 /-- The finding's located path as the reader places it: `pathSteps` (the program points,
-which the page's own list shows), the `reindexed` steps whose origin `Web.Source.Span.Source.Span.ofOrigin`
+which the page's own list shows), the `reindexed` steps whose origin `Scry.QuireCore.Source.Span.ofOrigin`
 re-expressed in the reader's UTF-16 index, and the `rejected` steps the file's text
 cannot name. A step's span is the one the reader will use for it, and the last step is
 often the sink's own span, which `Scry.webFlowFactsGo` already drops as a duplicate.
@@ -1007,7 +1007,7 @@ step gets). A step that has an origin but no character of this file gets a
 `Scry.RejectedOrigin`, so the bundle says so instead of dropping it. -/
 def Scry.Cs.placedOf (text findId : String) (f : Scry.RuleFinding) (m : Scry.OriginMap) :
     List Scry.ReportStep × List Scry.ReindexedOrigin × List Scry.RejectedOrigin :=
-  let steps := List.map (Scry.reportStepOf m) f.path;
+  let steps := List.map (Scry.ReportCmd.reportStepOf m) f.path;
   let i := Web.EditorModel.index text;
   let placed := Scry.Cs.placedGo i findId steps 0;
   (steps, placed.2.1, placed.2.2)
@@ -1019,7 +1019,7 @@ its sink call's located span and its placed path, plus `ast` rows starting at fa
 `sink` and `flow` shapes; the `ast` rows are this front end's own. -/
 def Scry.Cs.reportFileOf (r : Scry.Cs.FileResult) (raw : List Scry.RuleFinding)
     (checks : List Bool) (m : Scry.OriginMap) (base : Nat) :
-    Scry.ReportFile × List Web.Source.Model.Source.FactRow × Nat × Nat :=
+    Scry.ReportFile × List Scry.QuireCore.Source.FactRow × Nat × Nat :=
   let rel := r.path;
   -- Only this file's findings: `raw` is the whole program's, and a file's JSON must not
   -- carry a finding whose sink is in another file's text.
@@ -1029,28 +1029,28 @@ def Scry.Cs.reportFileOf (r : Scry.Cs.FileResult) (raw : List Scry.RuleFinding)
     let sink := Scry.Cs.findingSinkOf m rel f;
     let placed := Scry.Cs.placedOf r.text (Scry.wfId "cs" f rel) f m;
     let id := Scry.wfId "cs" f rel;
-    { Scry.reportFindingOf rel m f p.2 .none with
+    { Scry.ReportCmd.reportFindingOf rel m f p.2 .none with
         anchor := id, id := id, sinkLine := sink.line, sinkColumn := sink.column
       , endLine := sink.endLine, endColumn := sink.endColumn
       , pathSteps := placed.1, reindexed := placed.2.1, rejected := placed.2.2 }) pairs;
-  let rf := Scry.ReportFile.mk rel (Scry.reportFileAnchor rel) r.text pages [] [] [] [];
+  let rf := Scry.ReportFile.mk rel (Scry.ReportCmd.reportFileAnchor rel) r.text pages [] [] [] [];
   match r.store with
   | .some (.ok store) => let f := Scry.Cs.factsOf store r.text rf.anchor base;
     (rf, f.1, Nat.add base (Scry.CstStore.nodeCount store), f.2)
   | .some (.error why) => (rf, [], base, 0)
   | .none => (rf, [], base, 0)
 
-/-- The reader's models of every file (the C# half of `Scry.webModelsGo`): findings,
+/-- The reader's models of every file (the C# half of `Scry.WebCmd.webModelsGo`): findings,
 `sink`/`flow` rows and `ast` rows, in the walk's order. Each file's `ReportFile` carries its
 own findings (`Scry.Cs.reportFileOf` filters `raw`), and its fact node ids count one
 sequence (its findings first, then its `ast` rows), so a rebuild numbers them the same
 way. The fourth list is `(file, rows the cap left out)`, for the manifest. -/
 partial def Scry.Cs.bundleModelsGo (raw : List Scry.RuleFinding) (checks : List Bool)
     (m : Scry.OriginMap) :
-    List Scry.Cs.FileResult → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding ×
-      List Web.Source.Model.Source.FactRow × List (String × Nat))
-  | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
-      ([] : List Web.Source.Model.Source.FactRow), ([] : List (String × Nat)))
+    List Scry.Cs.FileResult → EIO (List Scry.QuireCore.Source.File × List Scry.QuireCore.Source.Finding ×
+      List Scry.QuireCore.Source.FactRow × List (String × Nat))
+  | .nil => EIO.pure (([] : List Scry.QuireCore.Source.File), ([] : List Scry.QuireCore.Source.Finding),
+      ([] : List Scry.QuireCore.Source.FactRow), ([] : List (String × Nat)))
   | .cons r rest => do
     let built := Scry.Cs.reportFileOf r raw checks m 0;
     let model := Scry.bundleModelOf built.1 built.2.1 0;
@@ -1140,11 +1140,11 @@ page that pointed at them would mount nothing. It lists what `data/` holds inste
 pointing at the reader: the same bundle served by `scry web`'s host (copy `web/`'s
 `index.html` route, or serve `data/` from any page that loads `source-app.js`) draws it.
 A path or a rule is escaped, so a source's markup never becomes the page's. -/
-def Scry.Cs.bundlePage (files : List Web.Source.Model.Source.File) (findings : List Web.Source.Model.Source.Finding) : String :=
-  let row : Web.Source.Model.Source.File → String := fun f =>
+def Scry.Cs.bundlePage (files : List Scry.QuireCore.Source.File) (findings : List Scry.QuireCore.Source.Finding) : String :=
+  let row : Scry.QuireCore.Source.File → String := fun f =>
     "<li><code>" ++ Scry.htmlEsc f.path ++ "</code> — " ++ Nat.repr f.lines
     ++ " lines, " ++ Scry.htmlEsc f.language ++ "</li>\n";
-  let frow : Web.Source.Model.Source.Finding → String := fun f =>
+  let frow : Scry.QuireCore.Source.Finding → String := fun f =>
     "<li><code>" ++ Scry.htmlEsc f.rule ++ "</code> at <code>" ++ Scry.htmlEsc f.path
     ++ ":" ++ Nat.repr f.line ++ "</code></li>\n";
   let findingSection := match findings with
@@ -1206,8 +1206,8 @@ def Scry.Cs.writeBundle (assetsOpt uiOpt : Option String) (out : String) (t : Sc
   -- shows the source with an infoview and its findings are walkable - the same page
   -- `scry web` writes for C. The SSR comes from the UI trace's `initial`, exactly as the
   -- C path does it (`WebCmd.wiz:382-385`).
-  let bundle := Web.Source.Static.Source.Bundle.mk "static" Scry.sourceTool files findings facts;
-  let trace := Scry.webUiTraceJson bundle;
+  let bundle := Scry.QuireCore.Source.Bundle.mk "static" Scry.sourceTool files findings facts;
+  let trace := Scry.WebCmd.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
     | .error _ => "";
@@ -1442,7 +1442,7 @@ def Scry.Cs.reportOf (target kind : String) (w : Scry.Cs.Walk)
 def Scry.Cs.padRight (n : Nat) (s : String) : String :=
   match Nat.le n (String.length s) with
   | .true => s
-  | .false => s ++ Scry.Cs.spaces (Nat.sub n (String.length s))
+  | .false => s ++ Scry.CsCst.Cs.spaces (Nat.sub n (String.length s))
 
 def Scry.Cs.showCount (n : Nat) : String := Nat.repr n
 
@@ -1684,8 +1684,8 @@ def Scry.Cs.parseArgs (args : List String) : Except String Scry.Cs.Opts :=
     (Scry.Cs.Opts.mk "" .false .none .none .true .none .none .none .none
       (.some 900) (.some 2000000) .none) args
 
-def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.RunBudget :=
-  Scry.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
+def Scry.Cs.budgetOf (opts : Scry.Cs.Opts) : Scry.Budget.RunBudget :=
+  Scry.Budget.RunBudget.mk opts.timeoutSecs opts.maxNodes opts.maxRounds .false
 
 def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String)
     (wantStore : Bool) : EIO Scry.Cs.FileResult := do
@@ -1695,11 +1695,11 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   cst ← EIO.lift (Scry.Native.toCstStoreIn "c_sharp" rel st);
   let b := Scry.Cs.budgetOf opts;
   -- Bound before the nested `match`: a `(← ...)` inside a match scrutinee does not parse.
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
   let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.csModels rel text
-      (Scry.Cs.ofStore text cst);
+      (Scry.CsCst.Cs.ofStore text cst);
   -- The two limits refund the file as a **reported row**, never a silent skip: a file that
   -- was not analysed has to say why, or its absence from the findings reads as "clean".
   match Scry.Budget.tooManyNodes b rel nodes with
@@ -1843,7 +1843,7 @@ def Scry.Cs.run (args : List String) : EIO Nat := do
       let wantStore : Bool := match opts.bundle with
         | .some _ => .true
         | .none => .false;
-      startMs ← EIO.lift Scry.nowMs;
+      startMs ← EIO.lift Scry.Budget.nowMs;
       results ← Scry.Cs.analyseAll opts startMs wantStore t.walk.files;
       pack ← match opts.taint with
         | .false => EIO.pure ((.ok .none) : Except String (Option (String × Scry.RulePack)))
@@ -1878,14 +1878,14 @@ def Scry.Cs.run (args : List String) : EIO Nat := do
             | .some n => Scry.analyzeBoundedModels Scry.csModels prog p (.some n)
             | .none => Scry.analyzeCModels Scry.csModels prog p;
           -- A `--max-rounds` stop is a **partial** result, and it must say so: a solution
-          -- that hit the cap is not a fixpoint, so the findings below it are not complete.
+          -- that hit the cap is not a Scry.AiFixpoint.fixpoint, so the findings below it are not complete.
           -- (The cap also applies to the summary loop, which `PtResult.rounds` does not
           -- count, so this reports the points-to half by name rather than claiming the
           -- whole analysis converged.)
           let roundNote := match opts.maxRounds with
             | .some n => match Nat.le n pr.pointsTo.rounds with
               | .true => [Scry.Cs.Diag.mk .warning "max-rounds reached"
-                  "(points-to)" ("the points-to fixpoint used its " ++ Nat.repr n
+                  "(points-to)" ("the points-to Scry.AiFixpoint.fixpoint used its " ++ Nat.repr n
                     ++ "-round cap and did not converge; findings below it are partial")]
               | .false => []
             | .none => [];

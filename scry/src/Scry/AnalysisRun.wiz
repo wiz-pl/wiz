@@ -41,7 +41,7 @@ and analyses the project; the run store only preserves the result.
 -/
 
 /-- The manifest of one analysis run. -/
-structure Scry.RunManifest where
+structure Scry.AnalysisRun.RunManifest where
   schema : String
   project : String
   inputDigest : String
@@ -55,7 +55,7 @@ structure Scry.RunManifest where
   sarif : String
   status : Nat
 
-def Scry.runManifestJson (m : Scry.RunManifest) : Json :=
+def Scry.AnalysisRun.runManifestJson (m : Scry.AnalysisRun.RunManifest) : Json :=
   Json.mkObj
     [ ("schema", Json.mkStr m.schema)
     , ("project", Json.mkStr m.project)
@@ -69,24 +69,24 @@ def Scry.runManifestJson (m : Scry.RunManifest) : Json :=
     , ("sarif", Json.mkStr m.sarif)
     , ("status", Json.ofNat m.status) ]
 
-def Scry.runManifestText (m : Scry.RunManifest) : String :=
-  String.append (Json.render (Scry.runManifestJson m)) "\n"
+def Scry.AnalysisRun.runManifestText (m : Scry.AnalysisRun.RunManifest) : String :=
+  String.append (Json.render (Scry.AnalysisRun.runManifestJson m)) "\n"
 
-def Scry.runNatOf (j : Json) (k : String) : Option Nat :=
+def Scry.AnalysisRun.runNatOf (j : Json) (k : String) : Option Nat :=
   match Json.get j k with
   | .some v => Json.asNat v
   | .none => .none
 
-def Scry.runManifestOfText (text : String) : Except String Scry.RunManifest :=
+def Scry.AnalysisRun.runManifestOfText (text : String) : Except String Scry.AnalysisRun.RunManifest :=
   match Json.parse text with
   | .error e => .error (String.append "analysis run: invalid JSON: " e)
   | .ok j =>
     match Json.getStr j "schema" with
     | "scry-analysis-run/1" =>
-      match Scry.runNatOf j "generation", Scry.runNatOf j "rows",
-          Scry.runNatOf j "fingerprint", Scry.runNatOf j "status" with
+      match Scry.AnalysisRun.runNatOf j "generation", Scry.AnalysisRun.runNatOf j "rows",
+          Scry.AnalysisRun.runNatOf j "fingerprint", Scry.AnalysisRun.runNatOf j "status" with
       | .some gen, .some rows, .some fp, .some status =>
-        .ok (Scry.RunManifest.mk "scry-analysis-run/1"
+        .ok (Scry.AnalysisRun.RunManifest.mk "scry-analysis-run/1"
           (Json.getStr j "project") (Json.getStr j "inputDigest")
           (Json.getStr j "store") (U64.ofNat gen) rows (U64.ofNat fp)
           (Json.getStr j "report") (Json.getStr j "human") (Json.getStr j "sarif") status)
@@ -95,80 +95,80 @@ def Scry.runManifestOfText (text : String) : Except String Scry.RunManifest :=
         (String.append s "\" is not scry-analysis-run/1"))
 
 /-- The last path segment (the manifest's files are relative to its directory). -/
-def Scry.runBaseName (path : String) : String :=
+def Scry.AnalysisRun.runBaseName (path : String) : String :=
   match List.reverse (String.splitOn path "/") with
   | .nil => path
   | .cons x _ => x
 
 /-- The parent directory of a path (`""` for a bare name). -/
-def Scry.runParentDir (path : String) : String :=
+def Scry.AnalysisRun.runParentDir (path : String) : String :=
   match List.reverse (String.splitOn path "/") with
   | .nil => ""
   | .cons _ rest => String.intercalate "/" (List.reverse rest)
 
-def Scry.runManifestPath (cache : Scry.CacheOpts) (id : String) : String :=
+def Scry.AnalysisRun.runManifestPath (cache : Scry.CacheOpts) (id : String) : String :=
   String.append cache.dir (String.append "/findings-"
     (String.append id ".manifest.json"))
 
-def Scry.runReportPath (cache : Scry.CacheOpts) (id : String) : String :=
+def Scry.AnalysisRun.runReportPath (cache : Scry.CacheOpts) (id : String) : String :=
   String.append cache.dir (String.append "/findings-"
     (String.append id ".report.json"))
 
-def Scry.runHumanPath (cache : Scry.CacheOpts) (id : String) : String :=
+def Scry.AnalysisRun.runHumanPath (cache : Scry.CacheOpts) (id : String) : String :=
   String.append cache.dir (String.append "/findings-"
     (String.append id ".report.txt"))
 
-def Scry.runSarifPath (cache : Scry.CacheOpts) (id : String) : String :=
+def Scry.AnalysisRun.runSarifPath (cache : Scry.CacheOpts) (id : String) : String :=
   String.append cache.dir (String.append "/findings-" (String.append id ".sarif"))
 
 /-- Fold a string into a running digest. -/
-def Scry.runDigestStr (h : U64) (s : String) : U64 :=
-  List.foldl (fun acc c => Scry.fnvStep acc (U64.ofNat (Char.code c)))
-    (Scry.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
+def Scry.AnalysisRun.runDigestStr (h : U64) (s : String) : U64 :=
+  List.foldl (fun acc c => Scry.Identity.fnvStep acc (U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
 
 /-- The run's input identity: project root, every unit's path, preprocessing and full
 CST digests, the original file paths/texts (origins), and the rule pack. The lowering's
 version is `Scry.cstFullDigest` plus the preprocessed text; rule changes are the pack's
 canonical JSON. -/
-def Scry.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : String :=
-  let h0 := Scry.runDigestStr Scry.fnvOffset p.root;
+def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : String :=
+  let h0 := Scry.AnalysisRun.runDigestStr Scry.Identity.fnvOffset p.root;
   let h1 := List.foldl (fun acc u =>
-    let a := Scry.runDigestStr acc u.path;
-    let b := Scry.runDigestStr a (Scry.lowerPreDigest u.pre);
-    let c := Scry.runDigestStr b (Scry.cstFullDigest u.store);
-    let d := List.foldl (fun x s => Scry.runDigestStr x s) c u.tu.paths;
-    List.foldl (fun x s => Scry.runDigestStr x s) d u.tu.files) h0 p.units;
+    let a := Scry.AnalysisRun.runDigestStr acc u.path;
+    let b := Scry.AnalysisRun.runDigestStr a (Scry.lowerPreDigest u.pre);
+    let c := Scry.AnalysisRun.runDigestStr b (Scry.cstFullDigest u.store);
+    let d := List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) c u.tu.paths;
+    List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) d u.tu.files) h0 p.units;
   let h2 := List.foldl (fun acc r =>
-    Scry.runDigestStr acc (Json.render (Scry.ruleJson "c" r))) h1 pack.rules;
+    Scry.AnalysisRun.runDigestStr acc (Json.render (Scry.ruleJson "c" r))) h1 pack.rules;
   Nat.repr (UIntN.toNat h2)
 
 /-- Write the run's projections and manifest for the generation `cacheFindings` already
 committed. The rows are the same `QuireFindings` rows the index holds; the store basename
 is the one `cacheFindings` wrote. -/
-def Scry.saveAnalysisRun (cache : Scry.CacheOpts) (id : String) (digest : String)
-    (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : EIO Scry.RunManifest := do
+def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.CacheOpts) (id : String) (digest : String)
+    (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : EIO Scry.AnalysisRun.RunManifest := do
   Scry.mkdirp cache.dir;
   let rows := Scry.fiDedupe (Scry.rowsOfReport rep);
   let keys := List.map Scry.FindingsIndexRow.key rows;
   let fp := Scry.fiPrint keys;
-  let reportName := Scry.runBaseName (Scry.runReportPath cache id);
-  let humanName := Scry.runBaseName (Scry.runHumanPath cache id);
-  let sarifName := Scry.runBaseName (Scry.runSarifPath cache id);
-  step1 ← Scry.cacheWriteAtomic (Scry.runReportPath cache id)
+  let reportName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runReportPath cache id);
+  let humanName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runHumanPath cache id);
+  let sarifName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runSarifPath cache id);
+  step1 ← Scry.cacheWriteAtomic (Scry.AnalysisRun.runReportPath cache id)
     (String.append (Json.render rep.json) "\n");
-  step2 ← Scry.cacheWriteAtomic (Scry.runHumanPath cache id)
+  step2 ← Scry.cacheWriteAtomic (Scry.AnalysisRun.runHumanPath cache id)
     (String.append (Scry.ProjectReport.human rep) "\n");
-  step3 ← Scry.cacheWriteAtomic (Scry.runSarifPath cache id)
+  step3 ← Scry.cacheWriteAtomic (Scry.AnalysisRun.runSarifPath cache id)
     (String.append (Json.render rep.sarifJson) "\n");
-  let m := Scry.RunManifest.mk "scry-analysis-run/1" id digest
-    (Scry.runBaseName (Scry.findingsCachePath cache id)) gen (List.length rows) fp
+  let m := Scry.AnalysisRun.RunManifest.mk "scry-analysis-run/1" id digest
+    (Scry.AnalysisRun.runBaseName (Scry.findingsCachePath cache id)) gen (List.length rows) fp
     reportName humanName sarifName status;
-  step4 ← Scry.cacheWriteAtomic (Scry.runManifestPath cache id) (Scry.runManifestText m);
+  step4 ← Scry.cacheWriteAtomic (Scry.AnalysisRun.runManifestPath cache id) (Scry.AnalysisRun.runManifestText m);
   EIO.pure m
 
 /-- A manifest plus the projections it names, read back together. -/
-structure Scry.RunLoaded where
-  manifest : Scry.RunManifest
+structure Scry.AnalysisRun.RunLoaded where
+  manifest : Scry.AnalysisRun.RunManifest
   report : String
   human : String
   sarif : String
@@ -177,17 +177,17 @@ structure Scry.RunLoaded where
 the persisted JSON, human and SARIF projections. A missing manifest is `cold`; a
 generation the store does not hold, or whose rows disagree with the manifest, is
 `stale`/`corrupt`. -/
-def Scry.loadRunAt (manifestPath : String) :
-    EIO (Except String Scry.RunLoaded) := do
+def Scry.AnalysisRun.loadRunAt (manifestPath : String) :
+    EIO (Except String Scry.AnalysisRun.RunLoaded) := do
   there ← EIO.lift (FS.exists manifestPath);
   match there with
   | .false => EIO.pure (.error "cold")
   | .true => do
     text ← FS.readFile manifestPath;
-    match Scry.runManifestOfText text with
+    match Scry.AnalysisRun.runManifestOfText text with
     | .error e => EIO.pure (.error e)
     | .ok m => do
-      let dir := Scry.runParentDir manifestPath;
+      let dir := Scry.AnalysisRun.runParentDir manifestPath;
       let store := Path.join dir m.store;
       loaded ← Scry.fiLoadRun store m.generation;
       match loaded with
@@ -199,8 +199,8 @@ def Scry.loadRunAt (manifestPath : String) :
           report ← FS.readFile (Path.join dir m.report);
           human ← FS.readFile (Path.join dir m.human);
           sarif ← FS.readFile (Path.join dir m.sarif);
-          EIO.pure (.ok (Scry.RunLoaded.mk m report human sarif))
+          EIO.pure (.ok (Scry.AnalysisRun.RunLoaded.mk m report human sarif))
 
-def Scry.loadRun (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String Scry.RunLoaded) :=
-  Scry.loadRunAt (Scry.runManifestPath cache id)
+def Scry.AnalysisRun.loadRun (cache : Scry.CacheOpts) (id : String) :
+    EIO (Except String Scry.AnalysisRun.RunLoaded) :=
+  Scry.AnalysisRun.loadRunAt (Scry.AnalysisRun.runManifestPath cache id)

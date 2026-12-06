@@ -35,7 +35,7 @@ The limits are a contract for large inputs (defaults: 300 s, 2 000 000 CST nodes
 stage that can run long checkpoints between rounds/functions and refuses with a message
 when `--timeout` expires; `Scry.Native.installTimeout` arms `SIGALRM` as a last resort so
 even one huge function's rule evaluation cannot hang the run. `--max-rounds` stops a
-fixpoint early and marks the result `truncated`, with a `scry/budget/*` diagnostic.
+Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/budget/*` diagnostic.
 
 * **parse.** `Scry.Native.parse`/`toCstStore` (S1). Tree-sitter recovers from syntax
   errors, so a file with `ERROR`/`MISSING` nodes is refused by default; `--allow-errors`
@@ -119,10 +119,10 @@ def Scry.emptyTaintOpts (file : String) : Scry.TaintOpts :=
     (.some 300) (.some 2000000) .none .false Scry.defaultModels
 
 /-- The budget view of the options (`--progress` is included there too). -/
-def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.RunBudget :=
-  Scry.RunBudget.mk o.timeoutSecs o.maxNodes o.maxRounds o.progress
+def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.Budget.RunBudget :=
+  Scry.Budget.RunBudget.mk o.timeoutSecs o.maxNodes o.maxRounds o.progress
 
-/-- Print a line on stdout (the CLI's `say`; `Scry.say` lives in `Scry.Cli`, which
+/-- Print a line on stdout (the CLI's `say`; `Scry.Cli.say` lives in `Scry.Cli`, which
 imports this module, so it cannot be used here). -/
 def Scry.taintSay (s : String) : EIO Unit := EIO.lift (IO.println s)
 
@@ -176,7 +176,7 @@ def Scry.taintUsage : String :=
   ++ "                      [--timeout SECS] [--max-nodes N] [--max-rounds N]\n"
   ++ "                      [--progress]\n"
   ++ "  limits: default --timeout 300 --max-nodes 2000000; 0 disables a limit.\n"
-  ++ "  A truncated fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
+  ++ "  A truncated Scry.AiFixpoint.fixpoint is reported as scry/budget/* and \"truncated\": true.\n"
 
 /-- Parse the flags after `scry taint`. Flags may come in any order; the first
 non-flag argument is the C source. -/
@@ -410,7 +410,7 @@ structure Scry.DiffMode where
   label : String
   context : Nat
   all : Bool
-  selection : Scry.DiffSelection
+  selection : Scry.Diff.DiffSelection
   /-- The diff parsed to no files (the analysed file is unchanged). -/
   emptyDiff : Bool
   /-- How many files the diff mentioned (for the summary). -/
@@ -431,8 +431,8 @@ structure Scry.DiffTally where
   unlocated : Nat
 
 /-- An empty selection (the `--diff all` mode still carries one for uniform rendering). -/
-def Scry.emptyDiffSelection : Scry.DiffSelection :=
-  Scry.DiffSelection.mk "" .false .false .false .false .none 0 .nil 0 0
+def Scry.emptyDiffSelection : Scry.Diff.DiffSelection :=
+  Scry.Diff.DiffSelection.mk "" .false .false .false .false .none 0 .nil 0 0
 
 def Scry.loadDiffMode (o : Scry.TaintOpts) : EIO (Option Scry.DiffMode) :=
   let context := match o.diffContext with
@@ -450,18 +450,18 @@ def Scry.loadDiffMode (o : Scry.TaintOpts) : EIO (Option Scry.DiffMode) :=
           "--end-of-options", base, "--", o.file] "";
       match out.status.success with
       | .true =>
-        let fs := Scry.parseDiff out.stdout;
+        let fs := Scry.Diff.parseDiff out.stdout;
         EIO.pure (.some (Scry.DiffMode.mk ("--diff " ++ base) context .false
-          (Scry.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+          (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
       | .false => EIO.fail ("git diff " ++ base ++ " failed ("
           ++ out.status.toString ++ ")" ++ match String.trim out.stderr with
             | "" => ""
             | e => ": " ++ e)
   | .none, .some p => do
     text ← FS.readFile p;
-    let fs := Scry.parseDiff text;
+    let fs := Scry.Diff.parseDiff text;
     EIO.pure (.some (Scry.DiffMode.mk ("--changed-lines " ++ p) context .false
-      (Scry.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
+      (Scry.Diff.diffSelect o.file context fs) (List.isEmpty fs) (List.length fs)))
   | .some _, .some _ => EIO.fail "--diff and --changed-lines are mutually exclusive"
 
 /-- The first path step whose origin is on a changed line. -/
@@ -469,7 +469,7 @@ def Scry.firstChangedPathLine (dm : Scry.DiffMode) (m : Scry.OriginMap) :
     List Scry.PathNode → Option Nat
   | .nil => .none
   | .cons p rest => match Scry.originAt m p.func p.point with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => .some o.line
       | .false => Scry.firstChangedPathLine dm m rest
     | .none => Scry.firstChangedPathLine dm m rest
@@ -495,7 +495,7 @@ def Scry.diffHitFinding (dm : Scry.DiffMode) (m : Scry.OriginMap)
   match Scry.diffFileVerdict dm with
   | .some h => h
   | .none => match Scry.originAt m f.func f.sink with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => Scry.DiffHit.mk .true "sink" o.line
       | .false => match Scry.firstChangedPathLine dm m f.path with
         | .some line => Scry.DiffHit.mk .true "path" line
@@ -508,7 +508,7 @@ def Scry.diffHitBoundary (dm : Scry.DiffMode) (b : Scry.BoundaryFinding) : Scry.
   match Scry.diffFileVerdict dm with
   | .some h => h
   | .none => match b.origin with
-    | .some o => match Scry.diffLineInRanges o.line dm.selection.ranges with
+    | .some o => match Scry.Diff.diffLineInRanges o.line dm.selection.ranges with
       | .true => Scry.DiffHit.mk .true "sink" o.line
       | .false => Scry.DiffHit.mk .false "unchanged" o.line
     | .none => Scry.DiffHit.mk .true "unlocated" 0
@@ -681,7 +681,7 @@ def Scry.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.MemWarning) :
 -- ## Derivation status
 
 def Scry.findingChecked (pr : Scry.ProgramResult) (f : Scry.RuleFinding) : Bool :=
-  match Scry.certifyFinding pr f with
+  match Scry.Certify.certifyFinding pr f with
   | .some c => c.verified
   | .none => .false
 
@@ -873,7 +873,7 @@ structure Scry.TaintReport where
   /-- One `checked` flag per finding, in order. -/
   checks : List Bool
   /-- The certificates behind `checks` (the workflow bundle keeps them as evidence). -/
-  certificates : List (Option Scry.Certificate)
+  certificates : List (Option Scry.Certify.Certificate)
   origins : Scry.OriginMap
   boundaries : List Scry.BoundaryFinding
   /-- Points-to diagnostics: unknown memory, use after free, unresolved indirect calls. -/
@@ -885,27 +885,27 @@ structure Scry.TaintReport where
   nodes : Nat
   /-- Wall time of the run, in milliseconds (informational). -/
   elapsedMs : Nat
-  /-- True when a fixpoint stopped at its `--max-rounds` bound: the findings are real
+  /-- True when a Scry.AiFixpoint.fixpoint stopped at its `--max-rounds` bound: the findings are real
   derivations, but recall is reduced and the report says so. -/
   truncated : Bool
-  /-- Rounds the summary fixpoint ran (`--max-rounds`). -/
+  /-- Rounds the summary Scry.AiFixpoint.fixpoint ran (`--max-rounds`). -/
   summaryRounds : Nat
-  /-- False when the summary fixpoint ran out of rounds. -/
+  /-- False when the summary Scry.AiFixpoint.fixpoint ran out of rounds. -/
   summaryComplete : Bool
   /-- `scry/budget/*` diagnostics explaining a truncated run. -/
-  budgetNotes : List Scry.BudgetNote
+  budgetNotes : List Scry.Budget.BudgetNote
 
 /-- A stage line (stderr) after `name` finished. -/
 def Scry.reportStage (o : Scry.TaintOpts) (startMs : Nat) (name detail : String) :
     EIO Unit := do
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   EIO.lift (Scry.Budget.stage (Scry.TaintOpts.toBudget o) name (Nat.sub now startMs) detail)
 
 /-- Refuse to continue when `--timeout` has expired, naming the stage that was running.
 This is a **clear refusal**, not a silent hang: no findings are printed, the message says
 how far the run got, and the exit status is non-zero. -/
 def Scry.checkDeadline (o : Scry.TaintOpts) (startMs : Nat) (stage : String) : EIO Unit := do
-  now ← EIO.lift Scry.nowMs;
+  now ← EIO.lift Scry.Budget.nowMs;
   match Scry.Budget.expired (Scry.TaintOpts.toBudget o) startMs now with
   | .false => EIO.pure ()
   | .true => EIO.fail (o.file ++ ": timeout after " ++ Nat.repr (Nat.sub now startMs)
@@ -914,7 +914,7 @@ def Scry.checkDeadline (o : Scry.TaintOpts) (startMs : Nat) (stage : String) : E
       ++ "s); no analysis result was produced. Raise --timeout, or bound the work with"
       ++ " --max-nodes/--max-rounds")
 
-/-- How a stopped fixpoint names its bound: the user's flag when given, otherwise the
+/-- How a stopped Scry.AiFixpoint.fixpoint names its bound: the user's flag when given, otherwise the
 internal historical bound (so a message never claims a flag the caller did not pass). -/
 def Scry.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
   match maxRounds with
@@ -925,27 +925,27 @@ def Scry.limitText (maxRounds : Option Nat) (ran : Nat) : String :=
 printed as a boundary-style warning and written to SARIF, so a caller cannot mistake a
 truncated run for a complete one. -/
 def Scry.pointsToBudgetNotes (maxRounds : Option Nat) (pt : Scry.PtResult) :
-    List Scry.BudgetNote :=
+    List Scry.Budget.BudgetNote :=
   match pt.complete with
   | .true => .nil
-  | .false => List.cons (Scry.BudgetNote.mk "scry/budget/points-to-incomplete"
+  | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/points-to-incomplete"
       ("points-to stopped after " ++ Nat.repr pt.rounds ++ " round(s) "
        ++ Scry.limitText maxRounds pt.rounds
        ++ ": the location sets are a lower bound, so recall is reduced (findings that"
        ++ " are reported are still real derivations)")) .nil
 
-/-- The `scry/budget/*` note a capped summary fixpoint earns. -/
+/-- The `scry/budget/*` note a capped summary Scry.AiFixpoint.fixpoint earns. -/
 def Scry.summariesBudgetNotes (maxRounds : Option Nat) (rounds : Nat) (complete : Bool) :
-    List Scry.BudgetNote :=
+    List Scry.Budget.BudgetNote :=
   match complete with
   | .true => .nil
-  | .false => List.cons (Scry.BudgetNote.mk "scry/budget/summaries-incomplete"
-      ("summary fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
+  | .false => List.cons (Scry.Budget.BudgetNote.mk "scry/budget/summaries-incomplete"
+      ("summary Scry.AiFixpoint.fixpoint stopped after " ++ Nat.repr rounds ++ " round(s) "
        ++ Scry.limitText maxRounds rounds
        ++ ": parameter/return/memory summaries are a lower bound, so recall is reduced"))
       .nil
 
-/-- Evaluate every function of the summary fixpoint one at a time, checking `--timeout`
+/-- Evaluate every function of the summary Scry.AiFixpoint.fixpoint one at a time, checking `--timeout`
 between them and printing a progress line every ten functions. This is what makes a
 function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of running
 silently for a minute. -/
@@ -961,7 +961,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
     match o.progress with
     | .true => match Nat.beq (Nat.mod i 10) 0 with
       | .true => do
-        now ← EIO.lift Scry.nowMs;
+        now ← EIO.lift Scry.Budget.nowMs;
         EIO.lift (IO.ePrintln ("scry: [stage] " ++ tag ++ " function "
           ++ Nat.repr (Nat.succ i) ++ "/" ++ Nat.repr total ++ " " ++ fn.name
           ++ " elapsed=" ++ Nat.repr (Nat.sub now startMs) ++ "ms"))
@@ -977,7 +977,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
       (Nat.succ i) total;
     EIO.pure (List.cons r rs)
 
-/-- The result of the summary fixpoint: the stable summaries plus the evaluations made
+/-- The result of the summary Scry.AiFixpoint.fixpoint: the stable summaries plus the evaluations made
 under them (reusable as the final results, so convergence does not pay a second pass). -/
 structure Scry.SummaryRun where
   summaries : List Scry.Summary
@@ -987,7 +987,7 @@ structure Scry.SummaryRun where
   `complete` (the summaries did not move); otherwise the caller re-evaluates. -/
   results : List Scry.FuncResult
 
-/-- The summary fixpoint, one round at a time (so `--timeout` and progress can act
+/-- The summary Scry.AiFixpoint.fixpoint, one round at a time (so `--timeout` and progress can act
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
@@ -1011,7 +1011,7 @@ partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
     | .false => Scry.summaryRounds o startMs p graph pack pt entries plans k (Nat.succ rounds)
         next
 
-/-- The summary fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
+/-- The summary Scry.AiFixpoint.fixpoint's fuel: its historical bound, or `--max-rounds` when given. -/
 def Scry.summaryFuel (o : Scry.TaintOpts) (p : Wil.Program) (pt : Scry.PtResult) : Nat :=
   let historical := Nat.add 8 (Nat.add (Nat.add (List.length p.funcs)
     (Scry.totalParams p.funcs)) (Scry.ptLocCount pt));
@@ -1044,16 +1044,16 @@ def Scry.parseRecoveryFindings (uri text : String) (cst : Scry.CstStore) (errs :
       | .none => .none
     .cons (Scry.BoundaryFinding.mk "scry/lowering/parse-recovery" message "<unit>" 0 origin) .nil
 
-def Scry.certVerified : Option Scry.Certificate → Bool
+def Scry.certVerified : Option Scry.Certify.Certificate → Bool
   | .some c => c.verified
   | .none => .false
 
 /-- Refuse to analyse when the rule pack and the analysis registry disagree: a `check`
 name no row implements (the old behaviour was a silent skip: zero findings and exit 0), or
-a row the pipeline can never select. `Scry.registryProblems` is the two-direction check;
+a row the pipeline can never select. `Scry.Registry.registryProblems` is the two-direction check;
 this only turns it into the CLI's loud failure. -/
 def Scry.refuseRegistryProblems (o : Scry.TaintOpts) (pack : Scry.RulePack) : EIO Unit :=
-  match Scry.registryProblems Scry.analyses pack with
+  match Scry.Registry.registryProblems Scry.Registry.analyses pack with
   | .nil => EIO.pure ()
   | .cons first rest =>
     EIO.fail (o.file ++ ": " ++ first
@@ -1061,7 +1061,7 @@ def Scry.refuseRegistryProblems (o : Scry.TaintOpts) (pack : Scry.RulePack) : EI
         | .zero => ""
         | n => " (and " ++ Nat.repr n ++ " more registry problem(s))"))
 
-/-- The analysis tail shared by the C and C# frontends: points-to, the summary fixpoint,
+/-- The analysis tail shared by the C and C# frontends: points-to, the summary Scry.AiFixpoint.fixpoint,
 the rule pack, certificates, origins and the real budget fields. The caller has already
 parsed (`cst` and its node count) and lowered (`tu`) **from that same store**; this
 function never re-parses and certifies each finding once.
@@ -1090,7 +1090,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   let sums0 := List.map (fun fn => Scry.Summary.mk fn.name .nil .false .nil) prog.funcs;
   let summaryFuel := Scry.summaryFuel o prog pt;
   -- Plans depend on the function, the rule pack, points-to and the entry policy only,
-  -- so they are built once; the summary fixpoint and the final pass reuse them.
+  -- so they are built once; the summary Scry.AiFixpoint.fixpoint and the final pass reuse them.
   let plans := Scry.prepareAllWithEntriesModels models prog pack pt entries;
   Scry.reportStage o startMs "plans" (Nat.repr (List.length plans) ++ " plan(s)");
   Scry.checkDeadline o startMs "plans";
@@ -1109,7 +1109,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     | .none => .false;
   -- The memory analyses are the registry's rows: the model pack is in the input
   -- record, and this call is the only pipeline hook.
-  let analyses := Scry.runAnalyses Scry.analyses models pack prog pt results;
+  let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack prog pt results;
   let nulls : List Scry.MemWarning := match o.nullDeref, nullTables with
     | .true, .some tablesOf => Scry.nullDerefWarningsWith prog tablesOf
     | .true, .none => Scry.nullDerefWarnings prog
@@ -1135,12 +1135,12 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (List.length tu.funcs)) (Scry.boundaryFindings o.file idx tu);
   let memory := Scry.memoryFindings origins pr.warnings;
   -- One certificate per finding; `checks` is derived from it, not computed again.
-  let certificates := List.map (fun f => Scry.certifyFinding pr f) findings;
+  let certificates := List.map (fun f => Scry.Certify.certifyFinding pr f) findings;
   let checks := List.map Scry.certVerified certificates;
   let notes := List.append (Scry.pointsToBudgetNotes o.maxRounds pr.pointsTo)
     (Scry.summariesBudgetNotes o.maxRounds run.rounds run.complete);
   let truncated := Bool.or (Bool.not pr.pointsTo.complete) (Bool.not run.complete);
-  endMs ← EIO.lift Scry.nowMs;
+  endMs ← EIO.lift Scry.Budget.nowMs;
   EIO.pure (Scry.TaintReport.mk o.file errs pack tu findings checks certificates origins
     boundaries memory pr.pointsTo nodes (Nat.sub endMs startMs) truncated run.rounds
     run.complete notes)
@@ -1169,7 +1169,7 @@ def Scry.analyzeStore (o : Scry.TaintOpts) (startMs : Nat) (text : String) (idx 
     Scry.analyzeLowered o startMs text idx cst nodes tu pack o.models .none
 
 /-- The C# pipeline from a parsed store to the report. The lowering reads the
-`Scry.CstStore` directly through `Scry.Cs.ofStore`; it is **not** rendered to a spill and
+`Scry.CstStore` directly through `Scry.CsCst.Cs.ofStore`; it is **not** rendered to a spill and
 parsed again (the old path spent one extra serialise/parse per file). Origins work because
 `Scry.CsLower` gives every statement a `Wil.Span` into the `.cs` text. -/
 def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
@@ -1185,13 +1185,13 @@ def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.refuseRegistryProblems o pack;
-    let l := Scry.Cs.lowerCstWithModels Scry.csModels o.file text (Scry.Cs.ofStore text cst);
+    let l := Scry.Cs.lowerCstWithModels Scry.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
     let tu := Scry.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
     Scry.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs)
       ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.checkDeadline o startMs "lower";
     Scry.analyzeLowered o startMs text idx cst nodes tu pack Scry.csModels
-      (.some (fun fn => Scry.Cs.nullTablesOf l fn))
+      (.some (fun fn => Scry.CsNull.Cs.nullTablesOf l fn))
 
 /-- Parse a C# file with tree-sitter-c-sharp and run the pipeline on that one store. -/
 def Scry.analyzeCsFile (o : Scry.TaintOpts) (startMs : Nat) (text : String)
@@ -1207,7 +1207,7 @@ def Scry.analyzeCsFile (o : Scry.TaintOpts) (startMs : Nat) (text : String)
 
 /-- The pipeline up to the report: parse, lower, analyse, certify-status, locate. -/
 def Scry.analyzeFile (o : Scry.TaintOpts) : EIO Scry.TaintReport := do
-  startMs ← EIO.lift Scry.nowMs;
+  startMs ← EIO.lift Scry.Budget.nowMs;
   text ← FS.readFile o.file;
   let idx := Scry.TextIndex.ofString text;
   Scry.reportStage o startMs "read" (Nat.repr (Scry.textByteLength text) ++ " bytes, "

@@ -13,7 +13,7 @@ the next model can be chosen from data instead of from guesswork:
 
     cs-externals PATH [PACK.scry]
 
-`PATH` is anything `scry cs` accepts (a directory, a `.csproj`, a `.sln`/`.slnx`, one
+`PATH` is anything `scry cs` Scry.AiFixpoint.accepts (a directory, a `.csproj`, a `.sln`/`.slnx`, one
 `.cs`), and the file Optic.set is exactly `Scry.CsCmd`'s walk (same exclusions). With no pack
 argument it reads the frontend's default pack (`scry/corpus/csharp/csharp.scry`, then
 `rules/csharp.scry`), so the findings are comparable with `scry cs`'s.

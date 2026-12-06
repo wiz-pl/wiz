@@ -248,11 +248,11 @@ def Snapshot.getNode (s : Snapshot) (id : U64) : Option Node :=
   | .some p => Patch.apply p (U64Map.find s.root.pages id)
   | .none => U64Map.find s.root.pages id
 
-/-- The store's counted read path: one primary-node fetch, recorded as `Cost.node`.
+/-- The store's counted read path: one primary-node fetch, recorded as `Scry.QuireCore.Cost.node`.
 A query that never reaches this function (an index-only scan) reads no primary node,
-so its `Cost.nodes` is zero. -/
-def Snapshot.fetch (s : Snapshot) (id : U64) : Option Node × Cost :=
-  (Snapshot.getNode s id, Cost.node)
+so its `Scry.QuireCore.Cost.nodes` is zero. -/
+def Snapshot.fetch (s : Snapshot) (id : U64) : Option Node × Scry.QuireCore.Cost :=
+  (Snapshot.getNode s id, Scry.QuireCore.Cost.node)
 
 /-- The primary keys in the snapshot's base pages (a table scan's entries). -/
 def Snapshot.nodeIds (s : Snapshot) : List U64 := U64Map.keys s.root.pages

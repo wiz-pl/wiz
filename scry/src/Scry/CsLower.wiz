@@ -3074,7 +3074,7 @@ statements. -/
 def Scry.Cs.sectionPattern (c : Scry.Cst) (sec : Nat) : Option Nat :=
   List.find (fun j =>
     let k := c.kindOf j;
-    Bool.and (Bool.not (Scry.Cs.isStmtKind k))
+    Bool.and (Bool.not (Scry.CsCst.Cs.isStmtKind k))
       (Bool.and (Bool.not (String.eq k "when_clause"))
         (Bool.and (Bool.not (String.eq k "comment"))
           (Bool.not (String.eq k "default_switch_label"))))) (Scry.kids c sec)
@@ -3082,7 +3082,7 @@ def Scry.Cs.sectionPattern (c : Scry.Cst) (sec : Nat) : Option Nat :=
 def Scry.Cs.sectionWhen (c : Scry.Cst) (sec : Nat) : Option Nat := Scry.childK c sec "when_clause"
 
 def Scry.Cs.sectionStmts (c : Scry.Cst) (sec : Nat) : List Nat :=
-  List.filter (fun j => Scry.Cs.isStmtKind (c.kindOf j)) (Scry.kids c sec)
+  List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c sec)
 
 /-- Branch to `body` when the guard holds and to `fb` when it fails. The pattern's
 bindings are already installed; a guard that declares its own (`when o is T x`) installs
@@ -3242,7 +3242,7 @@ then sees all of them; nothing a branch contains is dropped). -/
 partial def Scry.Cs.lowerPreproc (c : Scry.Cst) (n : Nat) : Scry.Cs.M Unit := do
   Scry.Cs.warn c n (c.kindOf n ++ " not modelled: the condition is not evaluated, every branch is lowered");
   Scry.Cs.scoped (Scry.Cs.lowerStmts c
-    (List.filter (fun j => Scry.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n)));
+    (List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n)));
   match Scry.childF c n "alternative" with
   | .some a => Scry.Cs.lowerPreproc c a
   | .none => Scry.Cs.pure ()
@@ -3592,8 +3592,8 @@ partial def Scry.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.Cs.M Unit := do
   else if String.eq k "lock_statement" then Scry.Cs.scoped (do
     Scry.Cs.warn c n "lock_statement not modelled: the body is lowered, but mutual exclusion is not";
     let kids := Scry.kids c n;
-    let body := List.find (fun j => Scry.Cs.isStmtKind (c.kindOf j)) kids;
-    match List.find (fun j => Bool.not (Scry.Cs.isStmtKind (c.kindOf j))) kids with
+    let body := List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) kids;
+    match List.find (fun j => Bool.not (Scry.CsCst.Cs.isStmtKind (c.kindOf j))) kids with
     | .some e => do
       o ← Scry.Cs.lowerExpr c e;
       Scry.Cs.emit c n (Wil.Stmt.call .none (.direct "System.Threading.Monitor.Enter")
@@ -3613,7 +3613,7 @@ partial def Scry.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.Cs.M Unit := do
         ign ← Scry.Cs.lowerVarDecl c vd;
         Scry.Cs.pure ()
       | .none => Scry.Cs.pure ());
-    (match List.find (fun j => Scry.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
+    (match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
       | .some b => Scry.Cs.lowerStmt c b
       | .none => Scry.Cs.pure ()))
   else if Bool.or (String.eq k "checked_statement") (String.eq k "unsafe_statement") then
@@ -3627,7 +3627,7 @@ partial def Scry.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.Cs.M Unit := do
     Scry.Cs.lowerPreproc c n
   else if String.eq k "labeled_statement" then Scry.Cs.scoped (do
     Scry.Cs.warn c n "labeled_statement not modelled: the label is ignored, the body is lowered";
-    match List.find (fun j => Scry.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
+    match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
     | .some b => Scry.Cs.lowerStmt c b
     | .none => Scry.Cs.pure ())
   else Scry.Cs.warn c n (k ++ " not modelled")
@@ -4149,7 +4149,7 @@ def Scry.Cs.lowerCtorInit (c : Scry.Cst) (n : Nat) (k : Scry.Cs.Cls) : Scry.Cs.M
     r ← Scry.Cs.lowerArgs c argsN;
     Scry.Cs.bindOuts c r.2;
     s ← Scry.Cs.st;
-    -- the view renames the `this` token to `this_expression` (`Scry.Cs.viewKind`)
+    -- the view renames the `this` token to `this_expression` (`Scry.CsCst.Cs.viewKind`)
     let isThis : Bool := match Scry.childK c ci "this_expression" with
       | .some _ => .true
       | .none => .false;
@@ -4518,7 +4518,7 @@ def Scry.Cs.firstDeclOf (c : Scry.Cst) (decls : List (String × Nat)) (d : Strin
   | .some e => Nat.beq e.2 d.2
   | .none => .true
 
-/-- Lower a parsed C# file (`c` is its `Scry.Cs.ofStore` view) with an explicit model
+/-- Lower a parsed C# file (`c` is its `Scry.CsCst.Cs.ofStore` view) with an explicit model
 pack; the default wrapper is `Scry.Cs.lowerCst`. -/
 def Scry.Cs.lowerCstWithModels (models : Scry.ModelPack) (path : String) (text : String)
     (c : Scry.Cst) : Scry.Cs.Lowered :=
@@ -4601,7 +4601,7 @@ def Scry.Cs.frontendWithModels (models : Scry.ModelPack) (path : String) (text :
     (spill : String) : Scry.Cs.FrontResult :=
   match Scry.CstStore.ofText spill with
   | .error e => .err (path ++ ": error: bad spill: " ++ e)
-  | .ok s => .ok (Scry.Cs.lowerCstWithModels models path text (Scry.Cs.ofStore text s))
+  | .ok s => .ok (Scry.Cs.lowerCstWithModels models path text (Scry.CsCst.Cs.ofStore text s))
 
 def Scry.Cs.frontend (path : String) (text : String) (spill : String) : Scry.Cs.FrontResult :=
   Scry.Cs.frontendWithModels Scry.csModels path text spill

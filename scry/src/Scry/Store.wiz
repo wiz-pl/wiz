@@ -64,10 +64,10 @@ def Scry.memRow (row : List U64) (rows : List (List U64)) : Bool :=
 /-- A row hashed starting from `seed` (`Scry.Identity.fnvWords`; one row element is one
 word). A hash is only a bucket selector: equality is always checked against the stored
 rows, so collisions cannot change an answer. -/
-def Scry.rowHash (seed : U64) (row : List U64) : U64 := Scry.fnvWords seed row
+def Scry.rowHash (seed : U64) (row : List U64) : U64 := Scry.Identity.fnvWords seed row
 
 /-- A row's hash. The seed is the hash's offset basis. -/
-def Scry.hashRow (row : List U64) : U64 := Scry.rowHash Scry.fnvOffset row
+def Scry.hashRow (row : List U64) : U64 := Scry.rowHash Scry.Identity.fnvOffset row
 
 /-- The index key for column `c` holding `v`. -/
 def Scry.colKey (c : Nat) (v : U64) : U64 :=

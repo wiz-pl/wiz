@@ -12,7 +12,7 @@ Hand-built Wil programs for the S4 rule pack and interprocedural engine
 * `returnProgram` — a callee returns `getenv()`; the caller's result of the call reaches
   `system` (return-value summary);
 * `recursionProgram` — `rec(n, x)` sinks `x` and calls itself; `main` passes the source as
-  the *second* parameter, so only the parameter fixpoint finds the sink;
+  the *second* parameter, so only the parameter Scry.AiFixpoint.fixpoint finds the sink;
 * `formatProgram` — the format-string rule fires on `printf`'s argument 0;
 * `fprintfProgram` — the same rule's `fprintf` sink on argument 1, with a clean stream;
 * `getsProgram` — the forbidden-call rule fires without any taint;

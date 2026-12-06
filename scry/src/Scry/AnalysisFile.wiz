@@ -160,11 +160,11 @@ def Scry.boolEq (a b : Bool) : Bool :=
 -- `Scry.revFnv`/`Scry.revHex` are aliases of the one hash (`Scry.Identity`); the
 -- revision records still name the algorithm (`fnv1a64`) next to the value.
 
-/-- The 64-bit hash of a string (alias of `Scry.fnv`). -/
-def Scry.revFnv (s : String) : Nat := Scry.fnv s
+/-- The 64-bit hash of a string (alias of `Scry.Identity.fnv`). -/
+def Scry.revFnv (s : String) : Nat := Scry.Identity.fnv s
 
-/-- A 64-bit hash value as 16 hex digits (alias of `Scry.hex16`). -/
-def Scry.revHex (n : Nat) : String := Scry.hex16 n
+/-- A 64-bit hash value as 16 hex digits (alias of `Scry.Identity.hex16`). -/
+def Scry.revHex (n : Nat) : String := Scry.Identity.hex16 n
 
 /-- A call site (or error site) as the claim sees it: a graph node, the file it is in,
 and its span. -/
@@ -685,7 +685,7 @@ def Scry.mergeFacts (fs : List Scry.Facts) : Except String Scry.Facts :=
   let rels := match List.isEmpty acc.fileOf with
     | .true => acc.rels
     | .false => Scry.addRelation acc.rels "file_of" 2 acc.fileOf;
-  Scry.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
+  Scry.Facts.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
     acc.edges (Scry.renumberRelations rels)
 
 /-- The empty store (a vacuous claim, not a crash). -/

@@ -14,7 +14,7 @@ import Scry.ProjectIO
 -- * `--json` and `--sarif` in one command report the same ids (and two runs are
 --   byte-identical);
 -- * `--baseline` suppresses a known finding (exit 0) and names + exits 1 on a new one;
--- * `--budget` fails with the count in the message, and accepts a severity cap;
+-- * `--budget` fails with the count in the message, and Scry.AiFixpoint.accepts a severity cap;
 -- * `--fail-on-finding` gates a run without a baseline;
 -- * the web bundle's `data/findings.json` id is the SARIF id (one derivation).
 

@@ -26,7 +26,7 @@ namespace Tests.Elab
 /-- The driver program. `cc` is the test toolchain's C compiler (the driver runs
 `cc -E` on each translation unit). -/
 def scryProjectSource (cc : String) : String :=
-  "import Scry.NativeLink\nimport Sys\nimport Text\nimport Json\n" ++
+  "import Deriving\nimport Scry.NativeLink\nimport Sys\nimport Text\nimport Json\n" ++
   "import Scry.Project\nimport Scry.ProjectIO\nimport Scry.ProjectTaint\n" ++
   "import Scry.ProjectCache\nimport Scry.QuireFindings\nimport Scry.TaintCmd\n\n" ++
   "def check (label : String) (ok : Bool) : EIO Unit :=\n" ++

@@ -28,7 +28,7 @@ for the suite (`Tests.scryLoader`). -/
 def loader : IO (Name → Option String) := Tests.scryLoader
 
 def imports : String :=
-  "import Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
+  "import Deriving\nimport Scry.AnalysisFile\nimport Scry.Facts\nimport Web.Widget\nimport Json\nimport Text\n"
 
 def runProbe (body : String) : IO (List String) := do
   let src := imports ++ body ++ "\n"
@@ -53,7 +53,7 @@ def fixtures : String :=
   "  Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label\n" ++
   "def store (files : List Scry.SourceFile) (nodes : List Scry.Node) (edges : List Scry.Edge)\n" ++
   "    (rels : List Scry.Relation) : Scry.Facts :=\n" ++
-  "  match Scry.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
+  "  match Scry.Facts.finishFacts \"scry-facts\" 1 \"c\" files nodes edges rels with\n" ++
   "  | .ok f => f\n" ++
   "  | .error _ => Scry.emptyGraph\n" ++
   "def alpha : Scry.Facts := store\n" ++

@@ -29,7 +29,7 @@ implementation.
 
 -- ## Options
 
-structure Scry.ReportOpts where
+structure Scry.ReportCmd.ReportOpts where
   path : String
   out : String
   rules : Option String
@@ -41,76 +41,76 @@ structure Scry.ReportOpts where
   maxNodes : Option Nat
   maxRounds : Option Nat
 
-def Scry.emptyReportOpts : Scry.ReportOpts :=
-  Scry.ReportOpts.mk "" "report.html" .none .false .none .none .none
+def Scry.ReportCmd.emptyReportOpts : Scry.ReportCmd.ReportOpts :=
+  Scry.ReportCmd.ReportOpts.mk "" "report.html" .none .false .none .none .none
     (.some 300) (.some 2000000) .none
 
-def Scry.reportUsage : String :=
+def Scry.ReportCmd.reportUsage : String :=
   "usage: scry report FILE.c|DIR [--out FILE] [--rules FILE] [--allow-errors]\n"
   ++ "                      [--diff BASE|all] [--changed-lines FILE] [--diff-context N]\n"
   ++ "                      [--timeout SECS] [--max-nodes N] [--max-rounds N]\n"
   ++ "  writes one self-contained HTML page (default --out report.html).\n"
 
 /-- Parse the flags after `scry report`; flags may come in any order. -/
-partial def Scry.reportArgsGo (path : Option String) (o : Scry.ReportOpts) :
-    List String → Except String Scry.ReportOpts
+partial def Scry.ReportCmd.reportArgsGo (path : Option String) (o : Scry.ReportCmd.ReportOpts) :
+    List String → Except String Scry.ReportCmd.ReportOpts
   | .nil => match path with
     | .some p => .ok { o with path := p }
-    | .none => .error Scry.reportUsage
+    | .none => .error Scry.ReportCmd.reportUsage
   | .cons a rest => match a with
     | "--out" => match rest with
-      | .cons p more => Scry.reportArgsGo path { o with out := p } more
+      | .cons p more => Scry.ReportCmd.reportArgsGo path { o with out := p } more
       | .nil => .error "--out needs an output file"
     | "--rules" => match rest with
-      | .cons p more => Scry.reportArgsGo path { o with rules := .some p } more
+      | .cons p more => Scry.ReportCmd.reportArgsGo path { o with rules := .some p } more
       | .nil => .error "--rules needs a file"
-    | "--allow-errors" => Scry.reportArgsGo path { o with allowErrors := .true } rest
+    | "--allow-errors" => Scry.ReportCmd.reportArgsGo path { o with allowErrors := .true } rest
     | "--diff" => match rest with
-      | .cons p more => Scry.reportArgsGo path { o with diff := .some p } more
+      | .cons p more => Scry.ReportCmd.reportArgsGo path { o with diff := .some p } more
       | .nil => .error "--diff needs a base revision or 'all'"
     | "--changed-lines" => match rest with
-      | .cons p more => Scry.reportArgsGo path { o with changedLines := .some p } more
+      | .cons p more => Scry.ReportCmd.reportArgsGo path { o with changedLines := .some p } more
       | .nil => .error "--changed-lines needs a unified-diff file"
     | "--diff-context" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.reportArgsGo path { o with diffContext := .some n } more
+        | .some n => Scry.ReportCmd.reportArgsGo path { o with diffContext := .some n } more
         | .none => .error ("--diff-context needs a number, not \"" ++ p ++ "\"")
       | .nil => .error "--diff-context needs a number"
     | "--timeout" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.reportArgsGo path { o with timeoutSecs := .some n } more
+        | .some n => Scry.ReportCmd.reportArgsGo path { o with timeoutSecs := .some n } more
         | .none => .error ("--timeout needs a number of seconds, not \"" ++ p ++ "\"")
       | .nil => .error "--timeout needs a number of seconds"
     | "--max-nodes" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.reportArgsGo path { o with maxNodes := .some n } more
+        | .some n => Scry.ReportCmd.reportArgsGo path { o with maxNodes := .some n } more
         | .none => .error ("--max-nodes needs a node count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-nodes needs a node count"
     | "--max-rounds" => match rest with
       | .cons p more => match String.parseNat p with
-        | .some n => Scry.reportArgsGo path { o with maxRounds := .some n } more
+        | .some n => Scry.ReportCmd.reportArgsGo path { o with maxRounds := .some n } more
         | .none => .error ("--max-rounds needs a round count, not \"" ++ p ++ "\"")
       | .nil => .error "--max-rounds needs a round count"
-    | "--help" => .error Scry.reportUsage
+    | "--help" => .error Scry.ReportCmd.reportUsage
     | _ => match String.startsWith a "--" with
-      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.reportUsage)
+      | .true => .error ("unknown flag " ++ a ++ "\n" ++ Scry.ReportCmd.reportUsage)
       | .false => match path with
-        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.reportUsage)
-        | .none => Scry.reportArgsGo (.some a) o rest
+        | .some _ => .error ("unexpected argument " ++ a ++ "\n" ++ Scry.ReportCmd.reportUsage)
+        | .none => Scry.ReportCmd.reportArgsGo (.some a) o rest
 
 /-- Validate `--diff` when the report options are parsed (the same shape `scry taint`
-accepts). -/
-def Scry.reportCheckDiff (o : Scry.ReportOpts) : Except String Scry.ReportOpts :=
+Scry.AiFixpoint.accepts). -/
+def Scry.ReportCmd.reportCheckDiff (o : Scry.ReportCmd.ReportOpts) : Except String Scry.ReportCmd.ReportOpts :=
   match o.diff with
   | .none => .ok o
   | .some b => match Bool.or (String.eq b "all") (Scry.validDiffBase b) with
     | .true => .ok o
     | .false => .error (Scry.diffBaseError b)
 
-def Scry.reportArgs (args : List String) : Except String Scry.ReportOpts :=
-  match Scry.reportArgsGo .none Scry.emptyReportOpts args with
+def Scry.ReportCmd.reportArgs (args : List String) : Except String Scry.ReportCmd.ReportOpts :=
+  match Scry.ReportCmd.reportArgsGo .none Scry.ReportCmd.emptyReportOpts args with
   | .error e => .error e
-  | .ok o => match Scry.reportCheckDiff o with
+  | .ok o => match Scry.ReportCmd.reportCheckDiff o with
     | .error e => .error e
     | .ok o => match o.diff, o.changedLines with
       | .some _, .some _ => .error "--diff and --changed-lines are mutually exclusive"
@@ -123,20 +123,20 @@ def Scry.reportArgs (args : List String) : Except String Scry.ReportOpts :=
       | _, _ => .ok o
 
 /-- The taint options for one file: this command is the same pipeline, not a copy. -/
-def Scry.reportTaintOpts (o : Scry.ReportOpts) (file : String) : Scry.TaintOpts :=
+def Scry.ReportCmd.reportTaintOpts (o : Scry.ReportCmd.ReportOpts) (file : String) : Scry.TaintOpts :=
   { Scry.emptyTaintOpts file with rules := o.rules, allowErrors := o.allowErrors,
     diff := o.diff, changedLines := o.changedLines, diffContext := o.diffContext,
     timeoutSecs := o.timeoutSecs, maxNodes := o.maxNodes, maxRounds := o.maxRounds }
 
 -- ## Filling the page structures
 
-def Scry.reportStepOf (m : Scry.OriginMap) (p : Scry.PathNode) : Scry.ReportStep :=
+def Scry.ReportCmd.reportStepOf (m : Scry.OriginMap) (p : Scry.PathNode) : Scry.ReportStep :=
   match Scry.originAt m p.func p.point with
   | .some o => Scry.ReportStep.mk (Scry.PathKind.show p.kind) p.func o.uri o.line o.column
       o.endLine o.endColumn
   | .none => Scry.ReportStep.mk (Scry.PathKind.show p.kind) p.func "" 0 0 0 0
 
-def Scry.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFinding)
+def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFinding)
     (checked : Bool) (hit : Option Scry.DiffHit) : Scry.ReportFinding :=
   let sink := match Scry.originAt m f.func f.sink with
     | .some o => o
@@ -166,7 +166,7 @@ def Scry.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFind
     sink.line
     sink.column
     checked
-    (List.map (Scry.reportStepOf m) f.path)
+    (List.map (Scry.ReportCmd.reportStepOf m) f.path)
     shown
     matchedBy
     diffLine
@@ -176,7 +176,7 @@ def Scry.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFind
     []                              -- reindexed
     []                              -- rejected
 
-def Scry.reportWarningOf (w : Scry.BoundaryFinding) (hit : Option Scry.DiffHit) :
+def Scry.ReportCmd.reportWarningOf (w : Scry.BoundaryFinding) (hit : Option Scry.DiffHit) :
     Scry.ReportWarning :=
   let line := match w.origin with
     | .some o => o.line
@@ -191,24 +191,24 @@ def Scry.reportWarningOf (w : Scry.BoundaryFinding) (hit : Option Scry.DiffHit) 
 
 /-- Zip findings, their checked flags and their diff hits (like `Scry.findingRows`,
 but into the page's structure). -/
-partial def Scry.reportFindingsGo (file : String) (m : Scry.OriginMap) :
+partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.OriginMap) :
     List Scry.RuleFinding → List Bool → List Scry.DiffHit → List Scry.ReportFinding
   | .nil, _, _ => .nil
   | .cons f fs, .cons c cs, .cons h hs =>
-    List.cons (Scry.reportFindingOf file m f c (.some h))
-      (Scry.reportFindingsGo file m fs cs hs)
+    List.cons (Scry.ReportCmd.reportFindingOf file m f c (.some h))
+      (Scry.ReportCmd.reportFindingsGo file m fs cs hs)
   | .cons f fs, .cons c cs, .nil =>
-    List.cons (Scry.reportFindingOf file m f c .none)
-      (Scry.reportFindingsGo file m fs cs .nil)
+    List.cons (Scry.ReportCmd.reportFindingOf file m f c .none)
+      (Scry.ReportCmd.reportFindingsGo file m fs cs .nil)
   | .cons f fs, .nil, .cons h hs =>
-    List.cons (Scry.reportFindingOf file m f .false (.some h))
-      (Scry.reportFindingsGo file m fs .nil hs)
+    List.cons (Scry.ReportCmd.reportFindingOf file m f .false (.some h))
+      (Scry.ReportCmd.reportFindingsGo file m fs .nil hs)
   | .cons f fs, .nil, .nil =>
-    List.cons (Scry.reportFindingOf file m f .false .none)
-      (Scry.reportFindingsGo file m fs .nil .nil)
+    List.cons (Scry.ReportCmd.reportFindingOf file m f .false .none)
+      (Scry.ReportCmd.reportFindingsGo file m fs .nil .nil)
 
 /-- The diff hits for findings (empty outside diff mode, or in `--diff all`). -/
-def Scry.reportFindingHits (dm : Option Scry.DiffMode) (m : Scry.OriginMap)
+def Scry.ReportCmd.reportFindingHits (dm : Option Scry.DiffMode) (m : Scry.OriginMap)
     (fs : List Scry.RuleFinding) : List Scry.DiffHit :=
   match dm with
   | .none => .nil
@@ -216,7 +216,7 @@ def Scry.reportFindingHits (dm : Option Scry.DiffMode) (m : Scry.OriginMap)
     | .true => .nil
     | .false => List.map (fun f => Scry.diffHitFinding d m f) fs
 
-def Scry.reportWarningHits (dm : Option Scry.DiffMode) (ws : List Scry.BoundaryFinding) :
+def Scry.ReportCmd.reportWarningHits (dm : Option Scry.DiffMode) (ws : List Scry.BoundaryFinding) :
     List Scry.DiffHit :=
   match dm with
   | .none => .nil
@@ -224,7 +224,7 @@ def Scry.reportWarningHits (dm : Option Scry.DiffMode) (ws : List Scry.BoundaryF
     | .true => .nil
     | .false => List.map (fun w => Scry.diffHitBoundary d w) ws
 
-def Scry.reportDiffLines (dm : Option Scry.DiffMode) (fh : List Scry.DiffHit)
+def Scry.ReportCmd.reportDiffLines (dm : Option Scry.DiffMode) (fh : List Scry.DiffHit)
     (bh : List Scry.DiffHit) (mh : List Scry.DiffHit) : List String × List String :=
   match dm with
   | .none => (.nil, .nil)
@@ -235,32 +235,32 @@ def Scry.reportDiffLines (dm : Option Scry.DiffMode) (fh : List Scry.DiffHit)
        Scry.diffSummaryLines d (Scry.diffTally fh) (Scry.diffTally bh) (Scry.diffTally mh))
 
 /-- A stable file anchor from the normalized path (never a line number). -/
-def Scry.reportFileAnchor (file : String) : String :=
+def Scry.ReportCmd.reportFileAnchor (file : String) : String :=
   "file_" ++ Scry.wfHex (Scry.wfFnv (Scry.wfNormalizePath file))
 
 /-- Analyse one file and fill its page section. -/
-def Scry.reportFileOf (o : Scry.ReportOpts) (file : String) : EIO Scry.ReportFile := do
+def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) : EIO Scry.ReportFile := do
   text ← FS.readFile file;
-  let topts := Scry.reportTaintOpts o file;
+  let topts := Scry.ReportCmd.reportTaintOpts o file;
   rep ← Scry.analyzeFile topts;
   dm ← Scry.loadDiffMode topts;
-  let fh := Scry.reportFindingHits dm rep.origins rep.findings;
-  let bh := Scry.reportWarningHits dm rep.boundaries;
-  let mh := Scry.reportWarningHits dm rep.memory;
-  let findings := Scry.reportFindingsGo file rep.origins rep.findings rep.checks fh;
-  let boundaries := List.map (fun r => Scry.reportWarningOf r.w r.hit)
+  let fh := Scry.ReportCmd.reportFindingHits dm rep.origins rep.findings;
+  let bh := Scry.ReportCmd.reportWarningHits dm rep.boundaries;
+  let mh := Scry.ReportCmd.reportWarningHits dm rep.memory;
+  let findings := Scry.ReportCmd.reportFindingsGo file rep.origins rep.findings rep.checks fh;
+  let boundaries := List.map (fun r => Scry.ReportCmd.reportWarningOf r.w r.hit)
     (Scry.warnRows rep.boundaries bh);
-  let memory := List.map (fun r => Scry.reportWarningOf r.w r.hit)
+  let memory := List.map (fun r => Scry.ReportCmd.reportWarningOf r.w r.hit)
     (Scry.warnRows rep.memory mh);
-  let diffLines := Scry.reportDiffLines dm fh bh mh;
-  EIO.pure (Scry.ReportFile.mk file (Scry.reportFileAnchor file) text
+  let diffLines := Scry.ReportCmd.reportDiffLines dm fh bh mh;
+  EIO.pure (Scry.ReportFile.mk file (Scry.ReportCmd.reportFileAnchor file) text
     (Scry.reportSortFindings findings) boundaries memory diffLines.1 diffLines.2)
 
 -- ## Discovery and the command
 
 /-- What a `*.c` walk found, and what it saw but cannot analyse. `cs` is the number of
 `*.cs` files the walk passed Optic.over (0 for a file target). -/
-structure Scry.ReportWalk where
+structure Scry.ReportCmd.ReportWalk where
   files : List String
   links : List String
   cs : Nat
@@ -268,8 +268,8 @@ structure Scry.ReportWalk where
 /-- One file, or every `*.c` under a directory (recursive, hidden directories skipped),
 sorted so a directory report is byte-stable. The links are the symbolic links the walk
 refused to follow. A `*.cs` file is counted, never read: C# is `scry cs`'s front end
-(`Scry.refuseCsOnly` turns a non-empty `cs` with no `.c` into a refusal). -/
-def Scry.reportWalkOf (path : String) : EIO Scry.ReportWalk := do
+(`Scry.ReportCmd.refuseCsOnly` turns a non-empty `cs` with no `.c` into a refusal). -/
+def Scry.ReportCmd.reportWalkOf (path : String) : EIO Scry.ReportCmd.ReportWalk := do
   present ← EIO.lift (FS.exists path);
   match present with
   | .false => EIO.fail (path ++ ": no such file or directory")
@@ -280,34 +280,34 @@ def Scry.reportWalkOf (path : String) : EIO Scry.ReportWalk := do
       let cs := match String.endsWith path ".cs" with
         | .true => 1
         | .false => 0;
-      EIO.pure (Scry.ReportWalk.mk (List.cons path .nil) (.nil : List String) cs)
+      EIO.pure (Scry.ReportCmd.ReportWalk.mk (List.cons path .nil) (.nil : List String) cs)
     | .true => do
       w ← Scry.ProjectIO.walkGo path;
       -- A walk that saw no `*.cs` needs no second pass Optic.over the names.
       -- `walkGo` already counts the `*.cs` files it declined to read (`skipped`), so
       -- adding `countCs` on top reported a one-file tree as "2 *.cs file(s)". Trust the
       -- walk: it is the same roots and the same skips by construction.
-      EIO.pure (Scry.ReportWalk.mk (Scry.sortStrings w.files) w.links w.skipped)
+      EIO.pure (Scry.ReportCmd.ReportWalk.mk (Scry.ProjectIO.sortStrings w.files) w.links w.skipped)
 
 /-- The C# refusal, shared by `scry web` and `scry report`: a target with no `*.c` but
 some `*.cs` is a miss, not an empty report. Both commands read `*.c` only, so before
 this check a C# tree produced an empty bundle and exit 0 — indistinguishable from a
 clean project. The message names the command that does analyse it. -/
-def Scry.refuseCsOnly (cmd : String) (target : String) (w : Scry.ReportWalk) : String :=
+def Scry.ReportCmd.refuseCsOnly (cmd : String) (target : String) (w : Scry.ReportCmd.ReportWalk) : String :=
   "scry " ++ cmd ++ ": " ++ target ++ " has no *.c file, but " ++ Nat.repr w.cs
   ++ " *.cs file(s); this command analyses C only. Use `scry cs " ++ target
   ++ "` for C# (or point it at a C tree)."
 
-/-- Analyse a path's `*.c` files (`Scry.reportWalkOf`), refusing a C#-only tree. The
+/-- Analyse a path's `*.c` files (`Scry.ReportCmd.reportWalkOf`), refusing a C#-only tree. The
 second list is the symbolic links the walk refused to follow. -/
-def Scry.reportFilesOf (path : String) : EIO (List String × List String) := do
-  w ← Scry.reportWalkOf path;
+def Scry.ReportCmd.reportFilesOf (path : String) : EIO (List String × List String) := do
+  w ← Scry.ReportCmd.reportWalkOf path;
   match Bool.and (Nat.beq w.files.length 0) (Nat.lt 0 w.cs) with
-  | .true => EIO.fail (Scry.refuseCsOnly "report" path w)
+  | .true => EIO.fail (Scry.ReportCmd.refuseCsOnly "report" path w)
   | .false => EIO.pure (w.files, w.links)
 
 /-- `p` made absolute against the current directory and normalised (`.`, `..`). -/
-def Scry.reportAbsPath (p : String) : EIO String :=
+def Scry.ReportCmd.reportAbsPath (p : String) : EIO String :=
   match String.startsWith p "/" with
   | .true => EIO.pure (Scry.normalisePath p)
   | .false => do
@@ -315,7 +315,7 @@ def Scry.reportAbsPath (p : String) : EIO String :=
     EIO.pure (Scry.normalisePath (Path.join cwd p))
 
 /-- Whether `target` (a real path) is one of the files this report reads. -/
-partial def Scry.reportIsInput (target : String) : List String → EIO Bool
+partial def Scry.ReportCmd.reportIsInput (target : String) : List String → EIO Bool
   | .nil => EIO.pure .false
   | .cons f rest => do
     real ← EIO.lift (FS.realPath f);
@@ -324,15 +324,15 @@ partial def Scry.reportIsInput (target : String) : List String → EIO Bool
       | .error _ => String.eq (Scry.normalisePath f) target;
     match hit with
     | .true => EIO.pure .true
-    | .false => Scry.reportIsInput target rest
+    | .false => Scry.ReportCmd.reportIsInput target rest
 
 /-- The path to write the page to, after refusing the two ways `--out` could destroy
 something: a symlink (a committed `report.html -> ~/.bashrc` is truncated by
 `FS.writeFile`'s `O_TRUNC`), and a path that is one of the files this run reads (or a
 `*.c` under the corpus directory, which the next run would analyse). The parent is
 resolved with `realpath`, so a symlinked directory cannot redirect the write either. -/
-def Scry.reportOutTarget (o : Scry.ReportOpts) (files : List String) : EIO String := do
-  absOut ← Scry.reportAbsPath o.out;
+def Scry.ReportCmd.reportOutTarget (o : Scry.ReportCmd.ReportOpts) (files : List String) : EIO String := do
+  absOut ← Scry.ReportCmd.reportAbsPath o.out;
   st ← EIO.lift (FS.linkStat absOut);
   match st with
   | .ok s => match s.kind with
@@ -344,7 +344,7 @@ def Scry.reportOutTarget (o : Scry.ReportOpts) (files : List String) : EIO Strin
   let target := match rp with
     | .ok d => Path.join d (Scry.baseName absOut)
     | .error _ => absOut;
-  clash ← Scry.reportIsInput target files;
+  clash ← Scry.ReportCmd.reportIsInput target files;
   match clash with
   | .true => EIO.fail ("--out " ++ o.out ++ " (" ++ target
       ++ ") is one of the files this report reads; refusing to overwrite an input")
@@ -364,20 +364,20 @@ def Scry.reportOutTarget (o : Scry.ReportOpts) (files : List String) : EIO Strin
           ++ " (choose a name outside " ++ o.path ++ ", or one that is not *.c)")
       | .false => EIO.pure target
 
-partial def Scry.reportFilesGo (o : Scry.ReportOpts) : List String → EIO (List Scry.ReportFile)
+partial def Scry.ReportCmd.reportFilesGo (o : Scry.ReportCmd.ReportOpts) : List String → EIO (List Scry.ReportFile)
   | .nil => EIO.pure .nil
   | .cons f rest => do
-    r ← Scry.reportFileOf o f;
-    rs ← Scry.reportFilesGo o rest;
+    r ← Scry.ReportCmd.reportFileOf o f;
+    rs ← Scry.ReportCmd.reportFilesGo o rest;
     EIO.pure (List.cons r rs)
 
 /-- `scry report …`: write one self-contained page and say what it contains. -/
-def Scry.reportRun (o : Scry.ReportOpts) : EIO Nat := do
-  found ← Scry.reportFilesOf o.path;
+def Scry.ReportCmd.reportRun (o : Scry.ReportCmd.ReportOpts) : EIO Nat := do
+  found ← Scry.ReportCmd.reportFilesOf o.path;
   let files := found.1;
   let links := found.2;
-  out ← Scry.reportOutTarget o files;
-  reps ← Scry.reportFilesGo o files;
+  out ← Scry.ReportCmd.reportOutTarget o files;
+  reps ← Scry.ReportCmd.reportFilesGo o files;
   let linkNote := match links with
     | .nil => ""
     | _ => "Skipped " ++ Nat.repr (List.length links)
@@ -398,7 +398,7 @@ def Scry.reportRun (o : Scry.ReportOpts) : EIO Nat := do
     ++ " finding(s); no timestamp, stable finding ids)"));
   EIO.pure 0
 
-def Scry.reportCmd (args : List String) : EIO Nat :=
-  match Scry.reportArgs args with
-  | .ok o => Scry.reportRun o
+def Scry.ReportCmd.reportCmd (args : List String) : EIO Nat :=
+  match Scry.ReportCmd.reportArgs args with
+  | .ok o => Scry.ReportCmd.reportRun o
   | .error e => EIO.fail e

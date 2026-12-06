@@ -9,13 +9,13 @@ import Scry.Quire
 # Page cursors: index scans Optic.over Quire's fact pages
 
 The pure slice's `Cursor` walks `U64Map` entries; this is the page-backed one. It walks
-only the index-root page and the fact chains of the slots a `KeyRange` can reach, so an
+only the index-root page and the fact chains of the slots a `Scry.QuireCore.KeyRange` can reach, so an
 equality query touches one slot's pages instead of every index entry, and an index-only
 query reads no primary page at all.
 
 The plan mirrors `Cursor.wiz`: `filterKey` tightens the range *before* the first step
 (pushdown), `next` consumes the linear handle, `fold`/`foldUntil` are the supported
-loops, and `Cost` carries the read-path counts. The new field is `Cost.pages`: the 4 KiB
+loops, and `Scry.QuireCore.Cost` carries the read-path counts. The new field is `Scry.QuireCore.Cost.pages`: the 4 KiB
 mapped pages the plan touched (the index root, each fact page, and each primary leaf for
 a `follow`).
 
@@ -39,14 +39,14 @@ partial def QOrdOf (d : IndexDef) : List IndexDef → Nat
 
 /-- Fold a slot's facts (newest first): the first fact for a node decides whether it is
 in the queried range. -/
-partial def QFoldFacts (fs : List QFact) (kr : KeyRange)
+partial def QFoldFacts (fs : List QFact) (kr : Scry.QuireCore.KeyRange)
     (m : U64Map (U64 × Bool)) : U64Map (U64 × Bool) :=
   match fs with
   | [] => m
   | List.cons f rest =>
     match U64Map.find m f.node with
     | .some _ => QFoldFacts rest kr m
-    | .none => match KeyRange.contains kr f.value with
+    | .none => match Scry.QuireCore.KeyRange.contains kr f.value with
       | .true => QFoldFacts rest kr (U64Map.insert m f.node (f.value, f.add))
       | .false => QFoldFacts rest kr m
 
@@ -59,7 +59,7 @@ def QLiveList : List (U64 × (U64 × Bool)) → List (U64 × U64)
     | .false => QLiveList rest
 
 /-- The live entries of a slot for a range. -/
-def QFactsLive (fs : List QFact) (kr : KeyRange) : List (U64 × U64) :=
+def QFactsLive (fs : List QFact) (kr : Scry.QuireCore.KeyRange) : List (U64 × U64) :=
   QLiveList (U64Map.toList (QFoldFacts fs kr U64Map.empty))
 
 -- ## The plan
@@ -71,14 +71,14 @@ structure QPlan (a : Type) where
   snap : QSnapshot
   ord : Nat
   slots : Nat
-  range : KeyRange
+  range : Scry.QuireCore.KeyRange
   heads : List Nat
   pending : List Nat
   cur : List (U64 × U64)
   project : U64 → U64 → Option Node → Option a
   needNode : Bool
   post : List (a → Bool)
-  cost : Cost
+  cost : Scry.QuireCore.Cost
 
 /-- One advance: the end (and the final cost), or a value and the continuation. -/
 inductive QAdvanced (a : Type) where
@@ -97,45 +97,45 @@ inductive QStep (a : Type) where
 -- ## Making a plan
 
 /-- The global slots (the index root's head numbers) of a local range. -/
-def QGlobalSlots (ord slots : Nat) (kr : KeyRange) : List Nat :=
+def QGlobalSlots (ord slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat :=
   List.map (fun s => Nat.add (Nat.mul ord slots) s) (QSlotsFor slots kr)
 
 /-- An index scan Optic.over `kr`. `needNode` decides whether a candidate is followed to the
 primary; `project` says what the plan yields. -/
-def QCursor.ofIndex {a : Type} (s : QSnapshot) (d : IndexDef) (kr : KeyRange)
+def QCursor.ofIndex {a : Type} (s : QSnapshot) (d : IndexDef) (kr : Scry.QuireCore.KeyRange)
     (project : U64 → U64 → Option Node → Option a) (needNode : Bool) : QCursor a :=
   let slots := QSlotsPer (List.length s.indices);
   let ord := QOrdOf d s.indices;
   let heads := QDirRead s.map s.indexRoot.toNat;
   let cost := match Nat.beq s.indexRoot.toNat 0 with
-    | .true => Cost.zero
-    | .false => Cost.page;
+    | .true => Scry.QuireCore.Cost.zero
+    | .false => Scry.QuireCore.Cost.page;
   QCursor.mk (QPlan.mk s ord slots kr heads (QGlobalSlots ord slots kr) []
     project needNode [] cost)
 
 /-- Index-only scan: the indexed value, no primary read. -/
-def QSnapshot.indexOnlyRange (d : IndexDef) (kr : KeyRange) (s : QSnapshot) : QCursor U64 :=
+def QSnapshot.indexOnlyRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : QSnapshot) : QCursor U64 :=
   QCursor.ofIndex s d kr (fun v _ _ => .some v) .false
 
 /-- Index-only scan of the primary ids (the index entry carries both). -/
-def QSnapshot.indexCursorRange (d : IndexDef) (kr : KeyRange) (s : QSnapshot) : QCursor U64 :=
+def QSnapshot.indexCursorRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : QSnapshot) : QCursor U64 :=
   QCursor.ofIndex s d kr (fun _ id _ => .some id) .false
 
 /-- An index scan for one key. -/
 def QSnapshot.indexCursor (d : IndexDef) (v : U64) (s : QSnapshot) : QCursor U64 :=
-  QSnapshot.indexCursorRange d (KeyRange.eq v) s
+  QSnapshot.indexCursorRange d (Scry.QuireCore.KeyRange.eq v) s
 
 /-- Index scan followed to the primary nodes. -/
-def QSnapshot.indexNodesRange (d : IndexDef) (kr : KeyRange) (s : QSnapshot) : QCursor Node :=
+def QSnapshot.indexNodesRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : QSnapshot) : QCursor Node :=
   QCursor.ofIndex s d kr (fun _ _ n => n) .true
 
 /-- Every entry of an index, followed to its node. -/
 def QSnapshot.indexNodesAll (d : IndexDef) (s : QSnapshot) : QCursor Node :=
-  QSnapshot.indexNodesRange d KeyRange.all s
+  QSnapshot.indexNodesRange d Scry.QuireCore.KeyRange.all s
 
 /-- An index scan for one key, followed to the nodes. -/
 def QSnapshot.indexNodes (d : IndexDef) (v : U64) (s : QSnapshot) : QCursor Node :=
-  QSnapshot.indexNodesRange d (KeyRange.eq v) s
+  QSnapshot.indexNodesRange d (Scry.QuireCore.KeyRange.eq v) s
 
 -- ## Advancing
 
@@ -151,13 +151,13 @@ partial def QAdvance {a : Type} (p : QPlan a) : QAdvanced a :=
       let head := QNth p.heads slot 0;
       let (fs, pages) := QReadFacts p.snap.map head p.fuel p.ord;
       let live := QFactsLive fs p.range;
-      let cost := Cost.add p.cost (Cost.add (Cost.pageN pages)
-        (Cost.mk 0 (List.length fs) 0));
+      let cost := Scry.QuireCore.Cost.add p.cost (Scry.QuireCore.Cost.add (Scry.QuireCore.Cost.pageN pages)
+        (Scry.QuireCore.Cost.mk 0 (List.length fs) 0));
       QAdvance (QPlan.mk p.snap p.ord p.slots p.range p.heads rest live p.project
         p.needNode p.post cost)
   | List.cons (v, id) rest =>
     let cost := match p.needNode with
-      | .true => Cost.add p.cost (Cost.mk 1 0 1)
+      | .true => Scry.QuireCore.Cost.add p.cost (Scry.QuireCore.Cost.mk 1 0 1)
       | .false => p.cost;
     let got := match p.needNode with
       | .true => QReadNode p.snap.map p.snap.root id
@@ -188,14 +188,14 @@ def QCursor.close {a : Type} (1 c : QCursor a) : Unit :=
 
 /-- Fold the plan (the recursion is on the ω plan, not the linear handle). -/
 partial def QCursor.foldPlan {a b : Type} (p : QPlan a) (k : b → a → b) (b0 : b)
-    : b × Cost :=
+    : b × Scry.QuireCore.Cost :=
   match QAdvance p with
   | .done p' => (b0, p'.cost)
   | .more x p' => QCursor.foldPlan p' k (k b0 x)
 
 /-- Fold with early exit. -/
-partial def QCursor.foldUntilPlan {a b : Type} (p : QPlan a) (k : b → a → Control b)
-    (b0 : b) : b × Cost :=
+partial def QCursor.foldUntilPlan {a b : Type} (p : QPlan a) (k : b → a → Scry.QuireCore.Control b)
+    (b0 : b) : b × Scry.QuireCore.Cost :=
   match QAdvance p with
   | .done p' => (b0, p'.cost)
   | .more x p' => match k b0 x with
@@ -203,7 +203,7 @@ partial def QCursor.foldUntilPlan {a b : Type} (p : QPlan a) (k : b → a → Co
     | .go b' => QCursor.foldUntilPlan p' k b'
 
 /-- Fold the handle once, returning the value and its read-path cost. -/
-def QCursor.foldWith {a b : Type} (1 c : QCursor a) (k : b → a → b) (b0 : b) : b × Cost :=
+def QCursor.foldWith {a b : Type} (1 c : QCursor a) (k : b → a → b) (b0 : b) : b × Scry.QuireCore.Cost :=
   match c with
   | .mk p => QCursor.foldPlan p k b0
 
@@ -218,7 +218,7 @@ def QCursor.length {a : Type} (1 c : QCursor a) : Nat :=
   QCursor.fold c (fun n _ => Nat.succ n) 0
 
 /-- The first result, and the cost up to it (early exit). -/
-def QCursor.firstWith {a : Type} (1 c : QCursor a) : Option a × Cost :=
+def QCursor.firstWith {a : Type} (1 c : QCursor a) : Option a × Scry.QuireCore.Cost :=
   match c with
   | .mk p => match QAdvance p with
     | .done p' => (Option.none, p'.cost)
@@ -228,31 +228,31 @@ def QCursor.firstWith {a : Type} (1 c : QCursor a) : Option a × Cost :=
 
 /-- Tighten the plan's range before its first step; after that the predicate is a
 post-filter (the same results, no re-read). -/
-def QCursor.pushKey {a : Type} (pred : KeyPred) (test : a → Bool)
+def QCursor.pushKey {a : Type} (pred : Scry.QuireCore.KeyPred) (test : a → Bool)
     (1 c : QCursor a) : QCursor a :=
   match c with
   | .mk p => match Nat.beq p.cost.keys 0 with
     | .true =>
-      let r' := KeyRange.tighten p.range pred;
+      let r' := Scry.QuireCore.KeyRange.tighten p.range pred;
       QCursor.mk (QPlan.mk p.snap p.ord p.slots r' p.heads
         (QGlobalSlots p.ord p.slots r') [] p.project p.needNode p.post p.cost)
     | .false => QCursor.mk { p with post := List.append p.post [test] }
 
 /-- Push an equality/range predicate into an index-only plan (the key *is* the indexed
 field). -/
-def QCursor.filterKey (pred : KeyPred) (1 c : QCursor U64) : QCursor U64 :=
-  QCursor.pushKey pred (fun v => KeyPred.test pred v) c
+def QCursor.filterKey (pred : Scry.QuireCore.KeyPred) (1 c : QCursor U64) : QCursor U64 :=
+  QCursor.pushKey pred (fun v => Scry.QuireCore.KeyPred.test pred v) c
 
 /-- Push a predicate into a followed index scan; on another index it stays a post-filter
 on the node's field. -/
-def QCursor.filterOnNode (d : IndexDef) (pred : KeyPred)
+def QCursor.filterOnNode (d : IndexDef) (pred : Scry.QuireCore.KeyPred)
     (1 c : QCursor Node) : QCursor Node :=
-  QCursor.pushKey pred (fun n => KeyPred.test pred (Node.field n d.field.toNat)) c
+  QCursor.pushKey pred (fun n => Scry.QuireCore.KeyPred.test pred (Node.field n d.field.toNat)) c
 
 /-- An index-only query with a pushed predicate. -/
-def QSnapshot.indexOnlyWhere (d : IndexDef) (pred : KeyPred) (s : QSnapshot) : QCursor U64 :=
-  QCursor.filterKey pred (QSnapshot.indexOnlyRange d KeyRange.all s)
+def QSnapshot.indexOnlyWhere (d : IndexDef) (pred : Scry.QuireCore.KeyPred) (s : QSnapshot) : QCursor U64 :=
+  QCursor.filterKey pred (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s)
 
 /-- An index→primary query with a pushed predicate. -/
-def QSnapshot.indexNodesWhere (d : IndexDef) (pred : KeyPred) (s : QSnapshot) : QCursor Node :=
+def QSnapshot.indexNodesWhere (d : IndexDef) (pred : Scry.QuireCore.KeyPred) (s : QSnapshot) : QCursor Node :=
   QCursor.filterOnNode d pred (QSnapshot.indexNodesAll d s)

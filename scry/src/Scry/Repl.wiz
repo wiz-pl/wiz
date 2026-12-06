@@ -278,10 +278,10 @@ partial def Scry.Repl.statsList : List Scry.Repl.Unit → IO (List Scry.Stats)
     ss ← Scry.Repl.statsList rest;
     match s with | .some s => IO.pure (List.cons s ss) | .none => IO.pure ss
 
-def Scry.Repl.statsAdd (a b : Scry.Stats) : Scry.Stats := Scry.statsSum a b
+def Scry.Repl.statsAdd (a b : Scry.Stats) : Scry.Stats := Scry.Parse.statsSum a b
 
 def Scry.Repl.statsTotal : List Scry.Stats → Scry.Stats
-  | .nil => Scry.emptyStats
+  | .nil => Scry.Parse.emptyStats
   | .cons s rest => Scry.Repl.statsAdd s (Scry.Repl.statsTotal rest)
 
 def Scry.Repl.statsJson (s : Scry.Stats) : Json := Json.mkObj
@@ -347,13 +347,13 @@ partial def Scry.Repl.collectFacts : List Scry.Repl.Unit → IO (List Scry.Facts
 def Scry.Repl.kindNodes (kind : String) : IO (List Scry.Node) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  IO.pure (List.concat (List.map (fun f => Scry.queryKind f kind) fs))
+  IO.pure (List.concat (List.map (fun f => Scry.Query.queryKind f kind) fs))
 
 /-- Nodes of a kind across the loaded units. -/
 def Scry.Repl.queryKind (kind : String) : IO (List Scry.Node) := do
   ns ← Scry.Repl.kindNodes kind;
   let human := "query kind " ++ kind ++ ": " ++ Nat.repr (List.length ns) ++ " match(es)"
-    ++ List.foldr (fun n acc => "\n  " ++ Scry.renderNodeLine n ++ acc) "" ns;
+    ++ List.foldr (fun n acc => "\n  " ++ Scry.Query.renderNodeLine n ++ acc) "" ns;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "kind"), ("kind", Json.mkStr kind)
@@ -364,7 +364,7 @@ def Scry.Repl.queryKind (kind : String) : IO (List Scry.Node) := do
 def Scry.Repl.queryEdge (label : String) : IO (List Scry.Edge) := do
   us ← Scry.Repl.readUnits;
   fs ← Scry.Repl.collectFacts us;
-  let es := List.concat (List.map (fun f => Scry.queryEdge f label) fs);
+  let es := List.concat (List.map (fun f => Scry.Query.queryEdge f label) fs);
   let human := "query edge " ++ label ++ ": " ++ Nat.repr (List.length es) ++ " match(es)"
     ++ List.foldr (fun e acc => "\n  " ++ Nat.repr e.src.n ++ " -> " ++ Nat.repr e.dst.n
         ++ " " ++ e.label ++ acc) "" es;
@@ -383,7 +383,7 @@ def Scry.Repl.queryRel (name : String) : IO (List (List Nat)) := do
   let ts := List.concat (List.map (fun f => match Scry.findRelation f.relations name with
     | .some r => r.tuples | .none => .nil) fs);
   let human := "query relation " ++ name ++ ": " ++ Nat.repr (List.length ts) ++ " tuple(s)"
-    ++ List.foldr (fun t acc => "\n  " ++ Scry.renderTuple t ++ acc) "" ts;
+    ++ List.foldr (fun t acc => "\n  " ++ Scry.Query.renderTuple t ++ acc) "" ts;
   Scry.Repl.emit human (Json.mkObj
     [ ("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "query")
     , ("query", Json.mkStr "rel"), ("rel", Json.mkStr name)
@@ -416,7 +416,7 @@ def Scry.Repl.explain (id : Nat) : IO String := do
   | .nil => do
     IO.println "explain: nothing loaded";
     IO.pure ""
-  | .cons f _ => match Scry.explainNode f (Scry.nodeId id) with
+  | .cons f _ => match Scry.Query.explainNode f (Scry.nodeId id) with
     | .error e => do
       IO.println ("explain: " ++ e);
       IO.pure ""
@@ -433,7 +433,7 @@ structure Scry.Repl.ReportUnit where
   report : Scry.TaintReport
 
 def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
-    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certificate) : Json × Scry.WfRecord :=
+    (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate) : Json × Scry.WfRecord :=
   let id := Scry.wfId "c" f rep.file;
   let key := Scry.wfSemanticKey "c" f rep.file;
   let lineHash := Scry.wfLineHash "c" f "";
@@ -450,12 +450,12 @@ def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
     artifacts .none .none .none .none .none firstSeen now)
 
 def Scry.Repl.recordOfPair (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pair : Scry.RuleFinding × Option Scry.Certificate) : Scry.WfRecord :=
+    (pair : Scry.RuleFinding × Option Scry.Certify.Certificate) : Scry.WfRecord :=
   let r := Scry.Repl.findingRecordJson rep st now pair.1 pair.2;
   r.2
 
 def Scry.Repl.addRecords (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
-    (pairs : List (Scry.RuleFinding × Option Scry.Certificate)) : Scry.WfStore :=
+    (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.WfStore :=
   List.foldr (fun pair st => Scry.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
 
 def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
@@ -481,7 +481,7 @@ def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
         -- the same pipeline as `scry taint` (`Scry.analyzeStore`), from the cached store
         let o := Scry.TaintOpts.mk u.source rules .none .false .false .false .false .false .none .none
           .none (.some 300) (.some 2000000) .none .false Scry.defaultModels;
-        startMs ← Scry.nowMs;
+        startMs ← Scry.Budget.nowMs;
         Scry.Repl.optEIO "taint" (Scry.analyzeStore o startMs source
           (Scry.TextIndex.ofString source) cst (Scry.CstStore.nodeCount cst))
 
@@ -771,13 +771,13 @@ def Scry.Repl.repro (id : String) : IO Nat := do
 
 -- ## Diff-aware findings
 
-def Scry.Repl.gitDiff (base source : String) : IO (List Scry.DiffFile) := do
+def Scry.Repl.gitDiff (base source : String) : IO (List Scry.Diff.DiffFile) := do
   out ← Scry.wfTryOutput "git" ["diff", "-U0", "--no-color", "-M", base, "--", source] "" SpawnOptions.default;
   match out with
   | .none => do
     IO.println "diff: git not found";
     IO.pure .nil
-  | .some o => IO.pure (Scry.parseDiff o.stdout)
+  | .some o => IO.pure (Scry.Diff.parseDiff o.stdout)
 
 def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
   match Json.getPath r.finding ["location", "startLine"] with
@@ -785,7 +785,7 @@ def Scry.Repl.findingLine (r : Scry.WfRecord) : Option Nat :=
   | _ => .none
 
 def Scry.Repl.inRanges (line : Nat) (rs : List (Nat × Nat)) : Bool :=
-  Scry.diffLineInRanges line rs
+  Scry.Diff.diffLineInRanges line rs
 
 partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.WfRecord → List Scry.WfRecord
   | .nil => .nil
@@ -795,7 +795,7 @@ partial def Scry.Repl.filterRanges (rs : List (Nat × Nat)) : List Scry.WfRecord
       | .false => Scry.Repl.filterRanges rs rest
     | .none => List.cons r (Scry.Repl.filterRanges rs rest)
 
-partial def Scry.Repl.gatherDiffs (base : String) : List String → IO (List Scry.DiffFile)
+partial def Scry.Repl.gatherDiffs (base : String) : List String → IO (List Scry.Diff.DiffFile)
   | .nil => IO.pure .nil
   | .cons s rest => do
     fs ← Scry.Repl.gitDiff base s;
@@ -820,8 +820,8 @@ def Scry.Repl.diff (base : String) : IO Nat := do
     let sources := List.map (fun r => r.source) st.findings;
     files ← Scry.Repl.gatherDiffs base sources;
     let ranges := List.concat (List.map (fun r =>
-        (Scry.diffSelect r.source 0 files).ranges) st.findings);
-    let uniq := Scry.diffMergeRanges ranges;
+        (Scry.Diff.diffSelect r.source 0 files).ranges) st.findings);
+    let uniq := Scry.Diff.diffMergeRanges ranges;
     let shown := Scry.Repl.filterRanges uniq st.findings;
     let suppressed := Nat.sub (List.length st.findings) (List.length shown);
     Scry.Repl.write Scry.Repl.diffPath (String.append (Json.render (Json.mkObj

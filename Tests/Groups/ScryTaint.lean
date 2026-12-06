@@ -54,10 +54,10 @@ namespace Tests.ScryTaint
 def libLoader : IO (Name → Option String) := Tests.scryLoader
 
 def prototypeImports : String :=
-  "import Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\nimport Text\n"
+  "import Deriving\nimport Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\nimport Text\n"
 
 def ruleImports : String :=
-  "import Scry.Analysis\n" ++
+  "import Deriving\nimport Scry.Analysis\n" ++
   "import Scry.Taint\n" ++
   "import Scry.TaintExamples\n" ++
   "import Scry.Rules\n" ++
@@ -81,7 +81,7 @@ def pipelineImports : String :=
 
 /-- The prototype modules plus the e-graph layer (`Scry.EgraphWil`/`Extract`/`Taint`). -/
 def egraphImports : String :=
-  "import Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\n" ++
+  "import Deriving\nimport Scry.Analysis\nimport Scry.Taint\nimport Scry.TaintExamples\n" ++
   "import Scry.EgraphWil\nimport Scry.EgraphExtract\nimport Scry.EgraphTaint\nimport Text\n"
 
 /-- Run `body` with `imports` prepended and return the `#eval` message texts. -/
@@ -124,16 +124,16 @@ def prelude : String :=
   "  Nat.add (Nat.mul (List.length p) 1000000)\n" ++
   "    (Nat.add (Nat.mul (headNat p) 1000) (lastNat p))\n"
 
-/-- The e-graph prelude: `diffCode` encodes a `Scry.WgeDiff` (before/after alert counts,
+/-- The e-graph prelude: `diffCode` encodes a `Scry.EgraphTaint.WgeDiff` (before/after alert counts,
 added, removed, rewritten statements); `diffSoundCode` adds 1 when no alert was added. -/
 def egraphPrelude : String := prelude ++
-  "def diffCode (d : Scry.WgeDiff) : Nat :=\n" ++
+  "def diffCode (d : Scry.EgraphTaint.WgeDiff) : Nat :=\n" ++
   "  Nat.add (Nat.mul (List.length d.before) 100000)\n" ++
   "    (Nat.add (Nat.mul (List.length d.after) 10000)\n" ++
   "      (Nat.add (Nat.mul d.added 1000)\n" ++
   "        (Nat.add (Nat.mul d.removed 100) (Nat.mul d.rewritten 10))))\n" ++
-  "def diffSoundCode (d : Scry.WgeDiff) : Nat :=\n" ++
-  "  Nat.add (diffCode d) (if Scry.wgeTaintSound d then 1 else 0)\n"
+  "def diffSoundCode (d : Scry.EgraphTaint.WgeDiff) : Nat :=\n" ++
+  "  Nat.add (diffCode d) (if Scry.EgraphTaint.wgeTaintSound d then 1 else 0)\n"
 
 /-- The rule-pack prelude: `pathCode3`/`kindsCode` encode a `PathNode` path, and the
 helpers read group-ranked rules and JSON objects. -/
@@ -443,12 +443,12 @@ def group : Group where
           "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
           "def prR : Scry.ProgramResult := Scry.analyze Scry.recursionProgram Scry.demoRules\n" ++
           "def prG : Scry.ProgramResult := Scry.analyze Scry.getsProgram Scry.demoRules\n" ++
-          "#eval match Scry.certifyAll prI with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
-          "#eval match Scry.certifyAll prR with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
-          "#eval match Scry.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
+          "#eval match Scry.Certify.certifyAll prI with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
+          "#eval match Scry.Certify.certifyAll prR with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0\n" ++
+          "#eval match Scry.Certify.certifyAll prG with | .cons c .nil => Nat.add (if c.verified then 100 else 0) (Nat.add (Nat.mul (List.length c.axioms) 10) (List.length c.assumptions)) | _ => 0") [131, 131, 110]
         evalRuleTexts (rulePrelude ++
           "def prI : Scry.ProgramResult := Scry.analyze Scry.interprocProgram Scry.demoRules\n" ++
-          "#eval match Scry.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
+          "#eval match Scry.Certify.certifyAll prI with | .cons c _ => (match Scry.findResult prI c.finding.func with | .some r => Scry.Derivation.check Scry.ruleTaintProgram r.edb.db { c.derivation with root := 999 } | .none => (.false : Bool)) | .nil => (.false : Bool)") [".false"] },
     { name := "SARIF: version, driver, rules, result, locations, related locations and round-trip",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
@@ -493,20 +493,20 @@ def group : Group where
         Elab.cRunIO src expected },
     { name := "nullness: allocation, call and literal sources; the guard kills the null",
       run := fun _ => evalRuleNats
-        ("#eval List.length (Scry.nullDerefWarnings Scry.nullAlloc)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullChecked)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullCall)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullParam)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullLiteral)\n" ++
+        ("#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullAlloc)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullChecked)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullCall)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullParam)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullLiteral)\n" ++
          "#eval if String.eq (Scry.MemWarnKind.show Scry.MemWarnKind.nullDereference) \"null-dereference\" then 1 else 0\n") [1, 0, 1, 0, 1, 1] },
     { name := "nullness: a constant-false status guard makes the dereference unreachable",
       run := fun _ => evalRuleNats
-        ("#eval List.length (Scry.nullDerefWarnings Scry.nullStatus)\n" ++
-         "#eval List.length (Scry.nullDerefWarnings Scry.nullStatusChecked)\n") [1, 0] },
+        ("#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullStatus)\n" ++
+         "#eval List.length (Scry.nullDerefWarnings Scry.NullExamples.nullStatusChecked)\n") [1, 0] },
     { name := "nullness: opt-in via Scry.analyzeWithNull and reported as a memory diagnostic",
       run := fun _ => do
         evalRuleNats (rulePrelude ++
-          "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.nullAlloc Scry.demoRules\n" ++
+          "def prN : Scry.ProgramResult := Scry.analyzeWithNull Scry.NullExamples.nullAlloc Scry.demoRules\n" ++
           "#eval List.length (Scry.programFindings prN)\n" ++
           "#eval List.length (List.filter (fun w => String.eq (Scry.MemWarnKind.show w.kind) \"null-dereference\") prN.warnings)\n") [0, 1] },
     { name := "path rule: opt-in pack, path sinks, the argv directive and the realpath sanitiser",
@@ -554,29 +554,29 @@ def group : Group where
          "#eval List.length (Scry.findings Scry.taintDirect Scry.demoSpec)") [1, 1, 0, 0, 0, 1] },
     { name := "e-graph extract: x + 0 -> x rewrites one statement and keeps the finding",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4)") [110011] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4)") [110011] },
     { name := "e-graph extract: x & 0 -> 0 drops the masked false positive, adds none",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4)") [100111] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4)") [100111] },
     { name := "e-graph extract: a multi-block function is left alone, taint unchanged",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4)") [110001] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4)") [110001] },
     { name := "e-graph extract: two definitions of x block the candidate, taint unchanged",
       run := fun _ => evalEgraphNats (egraphPrelude ++
-        "#eval diffSoundCode (Scry.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4)") [110001] },
+        "#eval diffSoundCode (Scry.EgraphTaint.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4)") [110001] },
     { name := "e-graph extract: no corpus program gains a taint alert",
       run := fun _ => evalEgraphNats
-        ("#eval List.length (List.filter (fun d => Bool.not (Scry.wgeTaintSound d))\n" ++
-         "  [ Scry.wgeTaintDiff Scry.taintDirect Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintSanitised Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintClean Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintLoop Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintFp Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintFn Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4\n" ++
-         "  , Scry.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4\n" ++
+        ("#eval List.length (List.filter (fun d => Bool.not (Scry.EgraphTaint.wgeTaintSound d))\n" ++
+         "  [ Scry.EgraphTaint.wgeTaintDiff Scry.taintDirect Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintRewrite Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintSanitised Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintClean Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintBranch Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintLoop Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintFp Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintFn Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintMasked Scry.demoSpec 4\n" ++
+         "  , Scry.EgraphTaint.wgeTaintDiff Scry.taintReassign Scry.demoSpec 4\n" ++
          "  ])") [0] }
   ]
 

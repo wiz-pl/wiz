@@ -15,7 +15,7 @@ import WordMap
 
 **Interprocedural taint for direct and resolved indirect calls** (`import Scry.Interproc`):
 a call graph from `Wil`, argument -> parameter taint, return-value summaries, and a
-summary fixpoint that handles recursion.
+summary Scry.AiFixpoint.fixpoint that handles recursion.
 
 An indirect call (`fp(x)`, `(*fp)(x)`) is resolved by `Scry.PointsTo` to the functions its
 function-pointer value may hold. Every resolved target becomes a call site (so argument
@@ -35,11 +35,11 @@ For a direct call `r = f(a0, …, an)` at point `n`:
 * **return value.** A function summarises to `retTainted` when a `ret x` uses a tainted
   `x`. At every call site to a function whose summary says so, the call's result
   register is seeded with `retsrc`, so the caller's def-use graph carries the taint on.
-* **recursion.** Both summaries are monotone, so a round-robin fixpoint over `params`
+* **recursion.** Both summaries are monotone, so a round-robin Scry.AiFixpoint.fixpoint over `params`
   (sets of positions) and `retTainted` (a boolean) terminates; the number of rounds is
   bounded by the number of functions plus parameters.
 
-The fixpoint uses `Scry.RuleTaint.evaluateFunc`, which is one Datalog evaluation per
+The Scry.AiFixpoint.fixpoint uses `Scry.RuleTaint.evaluateFunc`, which is one Datalog evaluation per
 function per round. The final results are recomputed once with the stable summaries; the
 findings and paths are read from those.
 
@@ -110,19 +110,19 @@ def Scry.callGraph (p : Wil.Program) (pt : Scry.PtResult) : Scry.CallGraph :=
 structure Scry.CallIndex where
   /-- The graph's sites in graph order (the old iteration order). -/
   sites : List Scry.CallSite
-  fromCaller : Scry.NameMap Scry.CallSite
-  toCallee : Scry.NameMap Scry.CallSite
+  fromCaller : Scry.Index.NameMap Scry.CallSite
+  toCallee : Scry.Index.NameMap Scry.CallSite
 
 def Scry.callIndex (g : Scry.CallGraph) : Scry.CallIndex :=
   Scry.CallIndex.mk g.sites
-    (Scry.NameMap.fromList (List.map (fun s => (s.caller, s)) g.sites))
-    (Scry.NameMap.fromList (List.map (fun s => (s.callee, s)) g.sites))
+    (Scry.Index.NameMap.fromList (List.map (fun s => (s.caller, s)) g.sites))
+    (Scry.Index.NameMap.fromList (List.map (fun s => (s.callee, s)) g.sites))
 
 def Scry.sitesToIn (ci : Scry.CallIndex) (callee : String) : List Scry.CallSite :=
-  Scry.NameMap.findAll ci.toCallee callee
+  Scry.Index.NameMap.findAll ci.toCallee callee
 
 def Scry.sitesFromIn (ci : Scry.CallIndex) (caller : String) : List Scry.CallSite :=
-  Scry.NameMap.findAll ci.fromCaller caller
+  Scry.Index.NameMap.findAll ci.fromCaller caller
 
 def Scry.siteAtIn (ci : Scry.CallIndex) (caller : String) (node : Nat) :
     Option Scry.CallSite :=
@@ -206,12 +206,12 @@ structure Scry.Summary where
 
 /-- Summaries by function name; built once per round, not per site. -/
 def Scry.summaryIndex (sums : List Scry.Summary) :
-    Scry.NameMap Scry.Summary :=
-  Scry.NameMap.fromList (List.map (fun s => (s.name, s)) sums)
+    Scry.Index.NameMap Scry.Summary :=
+  Scry.Index.NameMap.fromList (List.map (fun s => (s.name, s)) sums)
 
-def Scry.summaryOfIn (ix : Scry.NameMap Scry.Summary) (name : String) :
+def Scry.summaryOfIn (ix : Scry.Index.NameMap Scry.Summary) (name : String) :
     Scry.Summary :=
-  match Scry.NameMap.find ix name with
+  match Scry.Index.NameMap.find ix name with
   | .some s => s
   | .none => Scry.Summary.mk name .nil .false .nil
 
@@ -226,7 +226,7 @@ def Scry.seedSetEq (a b : List Scry.MemSeed) : Bool :=
     (List.all (fun m => List.any (fun x =>
       String.eq (Scry.memSeedKey x) (Scry.memSeedKey m)) a) b)
 
-def Scry.summariesEqIn (ix : Scry.NameMap Scry.Summary)
+def Scry.summariesEqIn (ix : Scry.Index.NameMap Scry.Summary)
     (a : List Scry.Summary) : Bool :=
   List.foldr (fun s acc =>
     if acc then
@@ -287,17 +287,17 @@ def Scry.taintEntries (results : List Scry.FuncResult) : List Scry.TaintIdxEntry
 
 /-- Taint entries by function name. -/
 def Scry.taintIndex (idxs : List Scry.TaintIdxEntry) :
-    Scry.NameMap Scry.TaintIdxEntry :=
-  Scry.NameMap.fromList (List.map (fun e => (e.name, e)) idxs)
+    Scry.Index.NameMap Scry.TaintIdxEntry :=
+  Scry.Index.NameMap.fromList (List.map (fun e => (e.name, e)) idxs)
 
 /-- Every callee's tainted argument positions, computed in **one** pass: one taint index
 per result, then each call site looks its caller up. The old path called `argTainted`
 (which scanned every taint row and every data edge) for every argument of every site of
 every callee, and re-scanned the taint-entry list for every site. -/
 def Scry.paramContribFromIn (ci : Scry.CallIndex)
-    (idxs : Scry.NameMap Scry.TaintIdxEntry) : List (String × List Nat) :=
+    (idxs : Scry.Index.NameMap Scry.TaintIdxEntry) : List (String × List Nat) :=
   List.foldl (fun acc site =>
-    match Scry.NameMap.find idxs site.caller with
+    match Scry.Index.NameMap.find idxs site.caller with
     | .none => acc
     | .some e =>
       let ps := Scry.concatLists (fun p =>
@@ -316,11 +316,11 @@ def Scry.paramContribMap (graph : Scry.CallGraph) (results : List Scry.FuncResul
   Scry.paramContribFrom graph (Scry.taintEntries results)
 
 def Scry.contribIndex (m : List (String × List Nat)) :
-    Scry.NameMap (List Nat) :=
-  Scry.NameMap.fromList m
+    Scry.Index.NameMap (List Nat) :=
+  Scry.Index.NameMap.fromList m
 
-def Scry.contribOfIn (ix : Scry.NameMap (List Nat)) (callee : String) : List Nat :=
-  match Scry.NameMap.find ix callee with
+def Scry.contribOfIn (ix : Scry.Index.NameMap (List Nat)) (callee : String) : List Nat :=
+  match Scry.Index.NameMap.find ix callee with
   | .none => List.nil
   | .some ps => ps
 
@@ -331,7 +331,7 @@ def Scry.contribOf (m : List (String × List Nat)) (callee : String) : List Nat 
 
 /-- The call results a function gets from callees that return tainted values. -/
 def Scry.retSeedsOfIn (ci : Scry.CallIndex)
-    (sums : Scry.NameMap Scry.Summary) (caller : String) :
+    (sums : Scry.Index.NameMap Scry.Summary) (caller : String) :
     List (Nat × Nat) :=
   Scry.concatLists (fun site =>
     if (Scry.summaryOfIn sums site.callee).retTainted then
@@ -371,11 +371,11 @@ def Scry.argvParamsOf (pack : Scry.RulePack) (fn : Wil.Func) : List Nat :=
   | _, _ => .nil
 
 /-- Evaluate one function under the current summaries (the unit of the summary
-fixpoint). Exposed so a driver can checkpoint between functions for `--timeout`. The
+Scry.AiFixpoint.fixpoint). Exposed so a driver can checkpoint between functions for `--timeout`. The
 entry sources are the C-ABI policy's parameter seeds for exported entries. -/
 def Scry.evalWithEntriesModelsIn (models : Scry.ModelPack) (ci : Scry.CallIndex)
     (pack : Scry.RulePack) (pt : Scry.PtResult) (entries : List (String × Nat))
-    (sums : Scry.NameMap Scry.Summary) (allMems : List Scry.MemSeed)
+    (sums : Scry.Index.NameMap Scry.Summary) (allMems : List Scry.MemSeed)
     (fn : Wil.Func) : Scry.FuncResult :=
   Scry.evaluateFuncWithModels models fn pack pt
     (Scry.seedsForAll allMems fn.name)
@@ -402,7 +402,7 @@ def Scry.evalWith (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtR
 
 def Scry.resultsWithEntriesModelsIn (models : Scry.ModelPack) (p : Wil.Program)
     (pack : Scry.RulePack) (pt : Scry.PtResult) (ci : Scry.CallIndex)
-    (sums : Scry.NameMap Scry.Summary) (allMems : List Scry.MemSeed)
+    (sums : Scry.Index.NameMap Scry.Summary) (allMems : List Scry.MemSeed)
     (entries : List (String × Nat)) : List Scry.FuncResult :=
   List.map (Scry.evalWithEntriesModelsIn models ci pack pt entries sums allMems) p.funcs
 
@@ -416,7 +416,7 @@ def Scry.resultsWithEntries (p : Wil.Program) (pack : Scry.RulePack)
     (entries : List (String × Nat)) : List Scry.FuncResult :=
   Scry.resultsWithEntriesModels Scry.defaultModels p pack graph pt sums entries
 
-/-- `evalWith` with a precomputed plan (the summary fixpoint prepares every function's
+/-- `evalWith` with a precomputed plan (the summary Scry.AiFixpoint.fixpoint prepares every function's
 plan once, not once per round). -/
 def Scry.evalWithPrepared (graph : Scry.CallGraph) (pt : Scry.PtResult)
     (plan : Scry.FuncPlan) (sums : List Scry.Summary) (fn : Wil.Func) : Scry.FuncResult :=
@@ -437,7 +437,7 @@ def Scry.evalWithPreparedM (graph : Scry.CallGraph) (pt : Scry.PtResult)
 `scry/src/Scry/TaintCmd` still calls the unindexed spelling per function; switching it
 to this one is what removes the last per-function summary scan from `scry taint`. -/
 def Scry.evalWithPreparedMIn (ci : Scry.CallIndex)
-    (sums : Scry.NameMap Scry.Summary) (plan : Scry.FuncPlan)
+    (sums : Scry.Index.NameMap Scry.Summary) (plan : Scry.FuncPlan)
     (allMems : List Scry.MemSeed) (fn : Wil.Func) : Scry.FuncResult :=
   Scry.evaluateFuncWithPlan fn plan (Scry.seedsForAll allMems fn.name)
     (Scry.summaryOfIn sums fn.name).params
@@ -469,7 +469,7 @@ def Scry.prepareAll (p : Wil.Program) (pack : Scry.RulePack) (pt : Scry.PtResult
 results expose and the return flags, plus the tainted memory locations. Every name
 lookup here is a bucket read; the lists still decide the answer. -/
 def Scry.growSummariesIn (p : Wil.Program) (pack : Scry.RulePack)
-    (ci : Scry.CallIndex) (prev : Scry.NameMap Scry.Summary)
+    (ci : Scry.CallIndex) (prev : Scry.Index.NameMap Scry.Summary)
     (results : List Scry.FuncResult) : List Scry.Summary :=
   let mems := Scry.dedupSeeds (Scry.concatLists (fun r => Scry.resultMemSeeds r) results);
   let entries := Scry.taintEntries results;
@@ -479,7 +479,7 @@ def Scry.growSummariesIn (p : Wil.Program) (pack : Scry.RulePack)
     let old := Scry.summaryOfIn prev fn.name;
     let contrib := Scry.unionNat (Scry.contribOfIn contribs fn.name)
       (Scry.argvParamsOf pack fn);
-    let ret := match Scry.NameMap.find eix fn.name with
+    let ret := match Scry.Index.NameMap.find eix fn.name with
       | .some e => e.retTainted
       | .none => (.false : Bool);
     Scry.Summary.mk fn.name (Scry.unionNat old.params contrib)
@@ -493,7 +493,7 @@ def Scry.growSummaries (p : Wil.Program) (pack : Scry.RulePack) (graph : Scry.Ca
 with the argument-taint contributions the results expose and the return flags. -/
 def Scry.stepSummariesWithEntriesModelsIn (models : Scry.ModelPack) (p : Wil.Program)
     (pack : Scry.RulePack) (ci : Scry.CallIndex) (pt : Scry.PtResult)
-    (prevList : List Scry.Summary) (prev : Scry.NameMap Scry.Summary)
+    (prevList : List Scry.Summary) (prev : Scry.Index.NameMap Scry.Summary)
     (entries : List (String × Nat)) : List Scry.Summary :=
   let allMems := Scry.allMemSeeds prevList;
   Scry.growSummariesIn p pack ci prev
@@ -518,7 +518,7 @@ def Scry.stepSummaries (p : Wil.Program) (pack : Scry.RulePack) (graph : Scry.Ca
 on `(function, pack, points-to, entry sources)`, so recomputing it per round was pure
 overhead; the evaluation inputs are exactly those `evalWithPreparedM` uses. -/
 partial def Scry.resultsWithPlansIn (ci : Scry.CallIndex)
-    (sums : Scry.NameMap Scry.Summary) (allMems : List Scry.MemSeed) :
+    (sums : Scry.Index.NameMap Scry.Summary) (allMems : List Scry.MemSeed) :
     List Scry.FuncPlan → List Wil.Func → List Scry.FuncResult
   | .nil, _ => .nil
   | .cons plan plans, .cons fn fns =>
@@ -581,17 +581,17 @@ structure Scry.ProgramResult where
 `programFindings`. A bucket keeps the result/program order, so every lookup returns the
 same first match as the old scans. -/
 structure Scry.PathIndex where
-  results : Scry.NameMap Scry.FuncResult
+  results : Scry.Index.NameMap Scry.FuncResult
   calls : Scry.CallIndex
 
 def Scry.findingPathIndex (pr : Scry.ProgramResult) : Scry.PathIndex :=
   Scry.PathIndex.mk
-    (Scry.NameMap.fromList (List.map (fun r => (r.fn.name, r)) pr.results))
+    (Scry.Index.NameMap.fromList (List.map (fun r => (r.fn.name, r)) pr.results))
     (Scry.callIndex pr.graph)
 
-def Scry.findResultIn (ix : Scry.NameMap Scry.FuncResult) (name : String) :
+def Scry.findResultIn (ix : Scry.Index.NameMap Scry.FuncResult) (name : String) :
     Option Scry.FuncResult :=
-  Scry.NameMap.find ix name
+  Scry.Index.NameMap.find ix name
 
 def Scry.findResult (pr : Scry.ProgramResult) (name : String) : Option Scry.FuncResult :=
   List.find (fun r => String.eq r.fn.name name) pr.results
@@ -691,7 +691,7 @@ def Scry.keepMemWarning (hasLifetime : Bool) (w : Scry.MemWarning) : Bool :=
   | _ => .true
 
 /-- Analyse a program with an explicit model pack: points-to first, then the summary
-fixpoint, then one final evaluation per function. `withNull` appends the S5 nullness
+Scry.AiFixpoint.fixpoint, then one final evaluation per function. `withNull` appends the S5 nullness
 pass's diagnostics (opt-in through `Scry.analyzeWithNull`). -/
 def Scry.analyzeCoreBoundedModels (models : Scry.ModelPack) (p : Wil.Program)
     (pack0 : Scry.RulePack) (entryMode : Bool) (maxRounds : Option Nat)
@@ -714,7 +714,7 @@ def Scry.analyzeCoreBoundedModels (models : Scry.ModelPack) (p : Wil.Program)
     | .none => .false;
   -- The memory analyses are the registry's rows: the model pack is in the input record,
   -- so this call is the only pipeline hook.
-  let analyses := Scry.runAnalyses Scry.analyses models pack p pt results;
+  let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack p pt results;
   let nulls : List Scry.MemWarning := match withNull with
     | .true => Scry.nullDerefWarnings p
     | .false => .nil;
@@ -724,7 +724,7 @@ def Scry.analyzeCoreBoundedModels (models : Scry.ModelPack) (p : Wil.Program)
         (Scry.concatLists (fun r => r.plan.memWarnings) results)
         (Scry.concatLists (fun r => Scry.unmodelledWarningsOfModelsIn models pix r)
           results)))
-    (List.append (List.append analyses.warnings nulls) (Scry.registryWarnings pack)));
+    (List.append (List.append analyses.warnings nulls) (Scry.Registry.registryWarnings pack)));
   let memoryFindings := analyses.findings;
   Scry.ProgramResult.mk results sums graph pt warnings memoryFindings
 

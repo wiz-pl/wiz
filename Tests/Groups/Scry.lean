@@ -32,7 +32,7 @@ namespace Tests.Scry
 /-- An example file's `main`, under the interpreter, with every library importable. -/
 def interp (name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs (src ++ "\n#eval main") [expected]
+  Elab.okLibs ("import Deriving\n" ++ src ++ "\n#eval main") [expected]
 
 /-- An example run through another import: the file's `import Scry.Egraph` line is
 swapped for `mod`. `Scry.EgraphNative` is now the compatibility import of the one
@@ -40,7 +40,7 @@ engine, so the six differential examples keep the same source and digest through
 the case pins that the compatibility name still brings the whole surface. -/
 def interpAs (mod name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs ((src.replace "import Scry.Egraph" s!"import {mod}") ++ "\n#eval main") [expected]
+  Elab.okLibs ("import Deriving\n" ++ (src.replace "import Scry.Egraph" s!"import {mod}") ++ "\n#eval main") [expected]
 
 /-- The same, compiled to C and to LLVM. -/
 def compiled (name expected : String) : IO Unit := do

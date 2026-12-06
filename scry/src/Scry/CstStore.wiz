@@ -393,7 +393,7 @@ def Scry.CstStore.pathName (s : Scry.CstStore) (i : Nat) : String :=
 /-- The model view of the columns, checked by `Scry.Facts.finishFacts` (ids in order,
 endpoints and parents in range, spans ordered, tuple lengths = arity). -/
 def Scry.CstStore.toFacts (s : Scry.CstStore) : Except String Scry.Facts :=
-  Scry.finishFacts "scry-facts" 1 s.language (Scry.CstStore.filesOf s)
+  Scry.Facts.finishFacts "scry-facts" 1 s.language (Scry.CstStore.filesOf s)
     (Scry.CstStore.nodesOf s) (Scry.CstStore.edgesOf s) (Scry.CstStore.relationsOf s)
 
 -- ## Stats

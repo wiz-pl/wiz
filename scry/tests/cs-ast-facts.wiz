@@ -112,9 +112,9 @@ def deepText (n : Nat) : String := fills "x" (Nat.succ n)
 
 /-- The old per-node span walk: map both byte ends to UTF-16 units with `unitOfByte`
 (a walk of the whole text per call), exactly as the retired `Scry.Cs.nodeSpan` did. -/
-def nodeSpan (text : String) (sp : Scry.Span) : Option Source.Span :=
+def nodeSpan (text : String) (sp : Scry.Span) : Option Scry.QuireCore.Source.Span :=
   match Scry.Cs.unitOfByte text sp.start, Scry.Cs.unitOfByte text sp.stop with
-  | .some a, .some b => .some (Source.Span.make a b)
+  | .some a, .some b => .some (Scry.QuireCore.Source.Span.make a b)
   | _, _ => .none
 
 /-- One placeable node's oracle row: id, parent (`""` for a root), order, the `depth`
@@ -197,7 +197,7 @@ def sortedRows (all : List Oracle) : List Oracle :=
 def say (s : String) : EIO Unit := EIO.lift (IO.println s)
 
 /-- A row's column `k` (`""` when absent). -/
-def col (r : Source.FactRow) (k : String) : String :=
+def col (r : Scry.QuireCore.Source.FactRow) (k : String) : String :=
   match List.find (fun p => String.eq p.1 k) r.columns with
   | .some p => p.2
   | .none => "<missing " ++ k ++ ">"
@@ -207,7 +207,7 @@ def numOf (s : String) : Nat :=
   | .some n => n
   | .none => 0
 
-def rowId (r : Source.FactRow) : Nat :=
+def rowId (r : Scry.QuireCore.Source.FactRow) : Nat :=
   match String.stripPrefix r.node "n" with
     | .some rest => numOf rest
     | .none => 0
@@ -219,7 +219,7 @@ def check (label : String) (ok : Bool) : EIO Unit :=
         (fun _ => Process.exit 1))
 
 /-- One row against its oracle: id, parent, order and span. -/
-def rowOk (r : Source.FactRow) (o : Oracle) : Bool :=
+def rowOk (r : Scry.QuireCore.Source.FactRow) (o : Oracle) : Bool :=
   Bool.and (String.eq (col r "parent") o.parent)
     (Bool.and (Nat.beq (numOf (col r "order")) o.order)
       (Bool.and (Nat.beq r.span.start o.start)
