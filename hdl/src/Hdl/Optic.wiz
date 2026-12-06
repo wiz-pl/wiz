@@ -6,83 +6,83 @@ import OpticDerive
 Optics for HDL bundles (`import Hdl.Optic`). Hdl.Core.Design:
 wiz-notes/cohesion-hardware.md, 2.2; the optics are lib/Optic.wiz's.
 
-A bundle `structure Tx (r : Hdl.Core.HwTy → Type) where …` derives `Lens` as any structure
-does (`deriving Hdl.Core.Bundle, Lens`): `Tx.lineL : Lens (Tx r) (r Bit)`, one lens at every
-representation, so a step can update one field (`Lens.over Tx.leftL dec s`) and a proof
-that the other fields are unchanged is `Lens.Indep` (derived, by `rfl`) or `rfl` itself.
-The step combinator is `Hdl.Optic.zoomP` (a `LensP`); `Hdl.Optic.zoom` is its store-lens shim
-(`LensP.ofLens`), so derived lenses and `examples/hdl-optic.wiz` keep their types. The
-data lenses (`Hdl.Optic.Core.Bundle.lens`, `Hdl.Optic.Core.HwTy.fstL`/`sndL`) stay the store form — that is the data
-`deriving Hdl.Core.Bundle` gives — with a `LensP` lift (`Hdl.Optic.Core.Bundle.lensP`, `Hdl.Optic.Core.HwTy.fstLP`/`sndLP`).
+A bundle `structure Tx (r : Hdl.Core.HwTy → Type) where …` derives `Optic.Lens` as any structure
+does (`deriving Hdl.Core.Bundle, Optic.Lens`): `Tx.lineL : Optic.Lens (Tx r) (r Bit)`, one Optic.lens at every
+representation, so a step can update one field (`Optic.Lens.over Tx.leftL dec s`) and a proof
+that the other fields are unchanged is `Optic.Lens.Indep` (derived, by `rfl`) or `rfl` itself.
+The step combinator is `Hdl.Optic.zoomP` (a `Optic.LensP`); `Hdl.Optic.zoom` is its store-Optic.lens shim
+(`Optic.LensP.ofLens`), so derived lenses and `examples/hdl-optic.wiz` keep their types. The
+data lenses (`Hdl.Optic.Core.Bundle.lens`, `Hdl.Optic.Core.HwTy.fstL`/`Optic.sndL`) stay the store form — that is the data
+`deriving Hdl.Core.Bundle` gives — with a `Optic.LensP` lift (`Hdl.Optic.Core.Bundle.lensP`, `Hdl.Optic.Core.HwTy.fstLP`/`sndLP`).
 This module adds what is specific to hardware:
 
-* `Hdl.Optic.zoomP l g` (`Hdl.Optic.zoom` for a store lens): run a sub-step `g` on the part of the
+* `Hdl.Optic.zoomP l g` (`Hdl.Optic.zoom` for a store Optic.lens): run a sub-step `g` on the part of the
   state that `l` selects; with `Hdl.Optic.zoomP_frame` (or `Hdl.Optic.zoom_frame`), every place
-  independent of `l` is unchanged (the frame rule; `LensP.Indep` is the hypothesis).
+  independent of `l` is unchanged (the frame rule; `Optic.LensP.Indep` is the hypothesis).
 * `Hdl.Optic.Core.Bundle.lensP b` (`Hdl.Optic.Core.Bundle.lens b`): a bundle's packed code and its structure, as an
   optic at values, and `Hdl.Optic.Core.Bundle.Lawful b` (derived bundles: by `rfl`).
-* `Hdl.Optic.Core.HwTy.fstLP`/`sndLP` (`Hdl.Optic.Core.HwTy.fstL`/`sndL`): the components of a product code at values.
+* `Hdl.Optic.Core.HwTy.fstLP`/`sndLP` (`Hdl.Optic.Core.HwTy.fstL`/`Optic.sndL`): the components of a product code at values.
 -/
 
 /-- `g` on the place `l` of `s`: its next value is put back, the output passed on. The
-profunctor form: one optic, run at `Forget` for the read and `Hom` for the write. -/
-def Hdl.Optic.zoomP {S : Type} {ω T : Type} {I O : Type} (l : LensP S S T T) (g : T → I → T × O) (s : S) (x : I) : S × O :=
-  let r := g (view l s) x;
-  (over l (fun (_ : T) => r.1) s, r.2)
+profunctor form: one optic, run at `Optic.Forget` for the read and `Optic.Hom` for the write. -/
+def Hdl.Optic.zoomP {S : Type} {ω T : Type} {I O : Type} (l : Optic.LensP S S T T) (g : T → I → T × O) (s : S) (x : I) : S × O :=
+  let r := g (Optic.view l s) x;
+  (Optic.over l (fun (_ : T) => r.1) s, r.2)
 
-/-- `g` on the place `l` of `s`: `Hdl.Optic.zoomP` with a store lens lifted by
-`LensP.ofLens`. The signature `Lens S T` is what derived field lenses have. -/
-def Hdl.Optic.zoom {S : Type} {ω T : Type} {I O : Type} (l : Lens S T) (g : T → I → T × O) (s : S) (x : I) : S × O :=
-  let lp : LensP S S T T := LensP.ofLens l;
+/-- `g` on the place `l` of `s`: `Hdl.Optic.zoomP` with a store Optic.lens lifted by
+`Optic.LensP.ofLens`. The signature `Optic.Lens S T` is what derived field lenses have. -/
+def Hdl.Optic.zoom {S : Type} {ω T : Type} {I O : Type} (l : Optic.Lens S T) (g : T → I → T × O) (s : S) (x : I) : S × O :=
+  let lp : Optic.LensP S S T T := Optic.LensP.ofLens l;
   Hdl.Optic.zoomP lp g s x
 
 /-- What the zoomed step does to the place itself. -/
-def Hdl.Optic.zoom_get {S : Type} {ω T : Type} {I O : Type} (l : Lens S T) (hl : Lens.Lawful l) (g : T → I → T × O) (s : S) (x : I) :
-    Lens.get l (Hdl.Optic.zoom l g s x).1 = (g (Lens.get l s) x).1 :=
-  hl.2.1 s (g (Lens.get l s) x).1
+def Hdl.Optic.zoom_get {S : Type} {ω T : Type} {I O : Type} (l : Optic.Lens S T) (hl : Optic.Lens.Lawful l) (g : T → I → T × O) (s : S) (x : I) :
+    Optic.Lens.get l (Hdl.Optic.zoom l g s x).1 = (g (Optic.Lens.get l s) x).1 :=
+  hl.2.1 s (g (Optic.Lens.get l s) x).1
 
-/-- The same, on the profunctor lens (`LensP.PutGet`). -/
-def Hdl.Optic.zoomP_get {S : Type} {ω T : Type} {I O : Type} (l : LensP S S T T) (hl : LensP.Lawful l) (g : T → I → T × O)
+/-- The same, on the profunctor Optic.lens (`Optic.LensP.PutGet`). -/
+def Hdl.Optic.zoomP_get {S : Type} {ω T : Type} {I O : Type} (l : Optic.LensP S S T T) (hl : Optic.LensP.Lawful l) (g : T → I → T × O)
     (s : S) (x : I) :
-    view l (Hdl.Optic.zoomP l g s x).1 = (g (view l s) x).1 :=
-  hl.2.1 s (g (view l s) x).1
+    Optic.view l (Hdl.Optic.zoomP l g s x).1 = (g (Optic.view l s) x).1 :=
+  hl.2.1 s (g (Optic.view l s) x).1
 
 /-- Independence the other way round (derived lenses state it for fields in order). -/
-def Hdl.Optic.indep_symm {S A B : Type} (l : Lens S A) (m : Lens S B) (h : Lens.Indep l m) : Lens.Indep m l :=
-  (h.2.1, h.1, fun (s : S) (b : B) (a : A) => Eq.symm (h.2.2 s a b))
+def Hdl.Optic.indep_symm {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (h : Optic.Lens.Indep l m) : Optic.Lens.Indep m l :=
+  (h.2.1, h.1, fun (s : S) (b : B) (a : A) => Logic.Eq.symm (h.2.2 s a b))
 
 /-- The profunctor form of `Hdl.Optic.indep_symm`. -/
-def Hdl.Optic.indep_symmP {S A B : Type} (l : LensP S S A A) (m : LensP S S B B)
-    (h : LensP.Indep l m) : LensP.Indep m l :=
-  LensP.indep_symm l m h
+def Hdl.Optic.indep_symmP {S A B : Type} (l : Optic.LensP S S A A) (m : Optic.LensP S S B B)
+    (h : Optic.LensP.Indep l m) : Optic.LensP.Indep m l :=
+  Optic.LensP.indep_symm l m h
 
 /-- The frame rule: a place `m` independent of `l` is unchanged by a step zoomed into
 `l`. -/
-def Hdl.Optic.zoom_frame {S : Type} {ω T : Type} {ω U : Type} {I O : Type} (l : Lens S T) (m : Lens S U) (h : Lens.Indep l m) (g : T → I → T × O) (s : S) (x : I) :
-    Lens.get m (Hdl.Optic.zoom l g s x).1 = Lens.get m s :=
-  h.1 s (g (Lens.get l s) x).1
+def Hdl.Optic.zoom_frame {S : Type} {ω T : Type} {ω U : Type} {I O : Type} (l : Optic.Lens S T) (m : Optic.Lens S U) (h : Optic.Lens.Indep l m) (g : T → I → T × O) (s : S) (x : I) :
+    Optic.Lens.get m (Hdl.Optic.zoom l g s x).1 = Optic.Lens.get m s :=
+  h.1 s (g (Optic.Lens.get l s) x).1
 
-/-- The frame rule on profunctor lenses: `LensP.Indep` is the hypothesis, and a derived
-`S.f_g_indep` supplies it through `LensP.ofLens_indep`. -/
-def Hdl.Optic.zoomP_frame {S : Type} {ω T : Type} {ω U : Type} {I O : Type} (l : LensP S S T T) (m : LensP S S U U)
-    (h : LensP.Indep l m) (g : T → I → T × O) (s : S) (x : I) :
-    view m (Hdl.Optic.zoomP l g s x).1 = view m s :=
-  h.1 s (g (view l s) x).1
+/-- The frame rule on profunctor lenses: `Optic.LensP.Indep` is the hypothesis, and a derived
+`S.f_g_indep` supplies it through `Optic.LensP.ofLens_indep`. -/
+def Hdl.Optic.zoomP_frame {S : Type} {ω T : Type} {ω U : Type} {I O : Type} (l : Optic.LensP S S T T) (m : Optic.LensP S S U U)
+    (h : Optic.LensP.Indep l m) (g : T → I → T × O) (s : S) (x : I) :
+    Optic.view m (Hdl.Optic.zoomP l g s x).1 = Optic.view m s :=
+  h.1 s (g (Optic.view l s) x).1
 
 
 ------------------------------------------------------------------------------------
 -- Bundles as lenses at values
 
 -- the structure inside the packed value
-/-- The structure inside a bundle's packed value, as a lens at values. -/
-def Hdl.Optic.Core.Bundle.lens {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) : Lens (Hdl.Core.HwTy.El b.code) (F Hdl.Core.HwTy.El) :=
+/-- The structure inside a bundle's packed value, as a Optic.lens at values. -/
+def Hdl.Optic.Core.Bundle.lens {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) : Optic.Lens (Hdl.Core.HwTy.El b.code) (F Hdl.Core.HwTy.El) :=
   fun (v : Hdl.Core.HwTy.El b.code) => (Hdl.Core.Bundle.ofEl b v, fun (s : F Hdl.Core.HwTy.El) => Hdl.Core.Bundle.toEl b s)
 
-/-- The same, as a profunctor lens (the `LensP.ofLens` lift; the store form is the data,
+/-- The same, as a profunctor Optic.lens (the `Optic.LensP.ofLens` lift; the store form is the data,
 since `deriving Hdl.Core.Bundle` gives the packing). -/
 def Hdl.Optic.Core.Bundle.lensP {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) :
-    LensP (Hdl.Core.HwTy.El b.code) (Hdl.Core.HwTy.El b.code) (F Hdl.Core.HwTy.El) (F Hdl.Core.HwTy.El) :=
-  LensP.ofLens (Hdl.Optic.Core.Bundle.lens b)
+    Optic.LensP (Hdl.Core.HwTy.El b.code) (Hdl.Core.HwTy.El b.code) (F Hdl.Core.HwTy.El) (F Hdl.Core.HwTy.El) :=
+  Optic.LensP.ofLens (Hdl.Optic.Core.Bundle.lens b)
 
 -- packing and unpacking are inverse (`deriving Hdl.Core.Bundle` gives such bundles: `rfl`)
 /-- Packing and unpacking are inverse (`deriving Hdl.Core.Bundle` gives such bundles: by `rfl`). -/
@@ -90,31 +90,31 @@ def Hdl.Optic.Core.Bundle.Lawful {F : (Hdl.Core.HwTy → Type) → Type} (b : Hd
   ((v : Hdl.Core.HwTy.El b.code) → Hdl.Core.Bundle.toEl b (Hdl.Core.Bundle.ofEl b v) = v) × ((s : F Hdl.Core.HwTy.El) → Hdl.Core.Bundle.ofEl b (Hdl.Core.Bundle.toEl b s) = s)
 
 /-- `Hdl.Optic.Core.Bundle.lens b` is lawful when the bundle's packing is. -/
-def Hdl.Optic.Core.Bundle.lens_lawful {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) (h : Hdl.Optic.Core.Bundle.Lawful b) : Lens.Lawful (Hdl.Optic.Core.Bundle.lens b) :=
+def Hdl.Optic.Core.Bundle.lens_lawful {F : (Hdl.Core.HwTy → Type) → Type} (b : Hdl.Core.Bundle F) (h : Hdl.Optic.Core.Bundle.Lawful b) : Optic.Lens.Lawful (Hdl.Optic.Core.Bundle.lens b) :=
   (h.1, fun (v : Hdl.Core.HwTy.El b.code) (s : F Hdl.Core.HwTy.El) => h.2 s, fun (v : Hdl.Core.HwTy.El b.code) (s t : F Hdl.Core.HwTy.El) => rfl)
 
 ------------------------------------------------------------------------------------
 -- Product codes
 
 /-- The first component of a product code, at values. -/
-def Hdl.Optic.Core.HwTy.fstL {0 a b : Hdl.Core.HwTy} : Lens (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El a) :=
+def Hdl.Optic.Core.HwTy.fstL {0 a b : Hdl.Core.HwTy} : Optic.Lens (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El a) :=
   fun (p : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) => (p.1, fun (x : Hdl.Core.HwTy.El a) => (x, p.2))
 /-- The second component of a product code, at values. -/
-def Hdl.Optic.Core.HwTy.sndL {0 a b : Hdl.Core.HwTy} : Lens (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El b) :=
+def Hdl.Optic.Core.HwTy.sndL {0 a b : Hdl.Core.HwTy} : Optic.Lens (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El b) :=
   fun (p : Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) => (p.2, fun (y : Hdl.Core.HwTy.El b) => (p.1, y))
-/-- The first component of a product code, at values, as a profunctor lens. -/
+/-- The first component of a product code, at values, as a profunctor Optic.lens. -/
 def Hdl.Optic.Core.HwTy.fstLP {0 a b : Hdl.Core.HwTy} :
-    LensP (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El a) (Hdl.Core.HwTy.El a) :=
-  LensP.ofLens (@Hdl.Optic.Core.HwTy.fstL a b)
-/-- The second component of a product code, at values, as a profunctor lens. -/
+    Optic.LensP (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El a) (Hdl.Core.HwTy.El a) :=
+  Optic.LensP.ofLens (@Hdl.Optic.Core.HwTy.fstL a b)
+/-- The second component of a product code, at values, as a profunctor Optic.lens. -/
 def Hdl.Optic.Core.HwTy.sndLP {0 a b : Hdl.Core.HwTy} :
-    LensP (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El b) (Hdl.Core.HwTy.El b) :=
-  LensP.ofLens (@Hdl.Optic.Core.HwTy.sndL a b)
+    Optic.LensP (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El (Hdl.Core.HwTy.prod a b)) (Hdl.Core.HwTy.El b) (Hdl.Core.HwTy.El b) :=
+  Optic.LensP.ofLens (@Hdl.Optic.Core.HwTy.sndL a b)
 
 /-- `Hdl.Optic.Core.HwTy.fstL` is lawful (every law by `rfl`). -/
-def Hdl.Optic.Core.HwTy.fstL_lawful {0 a b : Hdl.Core.HwTy} : Lens.Lawful (@Hdl.Optic.Core.HwTy.fstL a b) := (fun s => rfl, fun s x => rfl, fun s x y => rfl)
+def Hdl.Optic.Core.HwTy.fstL_lawful {0 a b : Hdl.Core.HwTy} : Optic.Lens.Lawful (@Hdl.Optic.Core.HwTy.fstL a b) := (fun s => rfl, fun s x => rfl, fun s x y => rfl)
 /-- `Hdl.Optic.Core.HwTy.sndL` is lawful (every law by `rfl`). -/
-def Hdl.Optic.Core.HwTy.sndL_lawful {0 a b : Hdl.Core.HwTy} : Lens.Lawful (@Hdl.Optic.Core.HwTy.sndL a b) := (fun s => rfl, fun s x => rfl, fun s x y => rfl)
+def Hdl.Optic.Core.HwTy.sndL_lawful {0 a b : Hdl.Core.HwTy} : Optic.Lens.Lawful (@Hdl.Optic.Core.HwTy.sndL a b) := (fun s => rfl, fun s x => rfl, fun s x y => rfl)
 /-- The two components of a product code are independent. -/
-def Hdl.Optic.Core.HwTy.fst_snd_indep {0 a b : Hdl.Core.HwTy} : Lens.Indep (@Hdl.Optic.Core.HwTy.fstL a b) (@Hdl.Optic.Core.HwTy.sndL a b) :=
+def Hdl.Optic.Core.HwTy.fst_snd_indep {0 a b : Hdl.Core.HwTy} : Optic.Lens.Indep (@Hdl.Optic.Core.HwTy.fstL a b) (@Hdl.Optic.Core.HwTy.sndL a b) :=
   (fun s x => rfl, fun s y => rfl, fun s x y => rfl)

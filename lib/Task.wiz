@@ -101,12 +101,12 @@ def Task.race_eq_right {0 A : Type} (f g : Unit → A) (h : f () = g ()) : Task.
 /-- `par` is every function applied to `()`. -/
 def Task.par_eq {0 A : Type} : (fs : List (Unit → A)) → Task.par fs = List.map (fun f => f ()) fs
   | .nil => rfl
-  | .cons f fs => Eq.congrArg (List.cons (f ())) (Task.par_eq fs)
+  | .cons f fs => Logic.Eq.congrArg (List.cons (f ())) (Task.par_eq fs)
 
 /-- `parMap` is `List.map`. -/
 def Task.parMap_eq {0 A B : Type} (f : A → B) : (xs : List A) → Task.parMap f xs = List.map f xs
   | .nil => rfl
-  | .cons x xs => Eq.congrArg (List.cons (f x)) (Task.parMap_eq f xs)
+  | .cons x xs => Logic.Eq.congrArg (List.cons (f x)) (Task.parMap_eq f xs)
 
 -- ## Compiled code: runtime/rt_con.inc (`wiz_task_*`)
 --

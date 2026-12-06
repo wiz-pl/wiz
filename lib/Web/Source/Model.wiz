@@ -310,7 +310,7 @@ def Web.Source.Model.Source.Page.ack (s : Web.Source.Model.Source.Page) (kind : 
     | .false => s
   | .none => s
 
-/-- Store a decoded answer in the panel its `request` names. A definition answer also
+/-- Optic.Store a decoded answer in the panel its `request` names. A definition answer also
 focuses its first located target and opens that file (a "jump to source"): the info
 panel keeps every target, so a target outside the bundle is still named. -/
 def Web.Source.Model.Source.Page.answer (s : Web.Source.Model.Source.Page) (a : Web.Source.Model.Source.Answer) : Web.Source.Model.Source.Page :=

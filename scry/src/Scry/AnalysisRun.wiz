@@ -32,7 +32,7 @@ mismatch (`stale`/`corrupt`), then returns the persisted projections. `ProjectIO
 `--json`/`--sarif` from the loaded run, and `--from-run MANIFEST` renders a run with no
 analysis at all.
 
-The input digest is FNV-1a-64 over the project root, each unit's original path, its
+The input digest is FNV-1a-64 Optic.over the project root, each unit's original path, its
 preprocessed digest and full-CST digest, the original file paths and texts the lowering
 read, and the rule pack's canonical JSON. It names what produced the rows; it is not a
 cryptographic signature. This is the durable home Stage C (the whole-program analysis

@@ -7,154 +7,154 @@ import Functor
 
 Two layers in one module.
 
-**Profunctor optics (the default).** The representation programming should reach for.
+**Optic.Profunctor optics (the default).** The representation programming should reach for.
 An optic is a transformer of profunctors `P : Type → Type → Type`, polymorphic in `P`:
 
-    Iso       S T A B := {P} → [Profunctor P]                → P A B → P S T
-    LensP     S T A B := {P} → [Profunctor P] → [Strong P]    → P A B → P S T
-    PrismP    S T A B := {P} → [Profunctor P] → [Choice P]    → P A B → P S T
-    TraversalP S T A B := {P} → [Profunctor P] → [Wandering P] → P A B → P S T
+    Optic.Iso       S T A B := {P} → [Optic.Profunctor P]                → P A B → P S T
+    Optic.LensP     S T A B := {P} → [Optic.Profunctor P] → [Optic.Strong P]    → P A B → P S T
+    Optic.PrismP    S T A B := {P} → [Optic.Profunctor P] → [Optic.Choice P]    → P A B → P S T
+    Optic.TraversalP S T A B := {P} → [Optic.Profunctor P] → [Optic.Wandering P] → P A B → P S T
 
-One optic, many interpretations: `over` is `Hom`, `view` is `Forget`, `toListOf` is
-`ForgetList`, `preview` is `ForgetOpt`, and `overWrite` is `Writer Δ` (update and
-write-set in one pass). `LensP.ofLens` lifts the store `Lens` below, so derived field
-lenses are usable with this layer at no loss; `LensP.toLens` is the other direction, and
-`Traversal.ofP` does the same for a store `Traversal`.
+One optic, many interpretations: `Optic.over` is `Optic.Hom`, `Optic.view` is `Optic.Forget`, `Optic.toListOf` is
+`Optic.ForgetList`, `Optic.preview` is `Optic.ForgetOpt`, and `Optic.overWrite` is `Optic.Writer Δ` (update and
+write-Optic.set in one pass). `Optic.LensP.ofLens` lifts the store `Optic.Lens` below, so derived field
+lenses are usable with this layer at no loss; `Optic.LensP.toLens` is the other direction, and
+`Optic.Traversal.ofP` does the same for a store `Optic.Traversal`.
 
 **The store encoding (compatibility).** Optics for borrows (RD11), the target library
 of Feral's lowering of mutable borrows. See wiz-notes/borrows-as-optics.md. A Feral
 function that returns `&mut A` borrowed from a lender `S` lowers (Aeneas style) to a
 forward value and a backward closure: `S → Result (A × (A → S))`. That is a (partial)
-costate coalgebra `S → Result (Store A S)`, and when its body is a place expression
-(fields, indices, variant payloads) it is a lawful partial lens. The representation
+costate coalgebra `S → Result (Optic.Store A S)`, and when its body is a place expression
+(fields, indices, variant payloads) it is a lawful partial Optic.lens. The representation
 stays the closure form, which is what reference counting with reuse wants, and a
-returned borrow (`Mut`) is a first-class `Store`: a pure optic can be turned into one
-with `LensP.toLens` (run at `Forget`, then at `Hom` per write), but the optic value
+returned borrow (`Mut`) is a first-class `Optic.Store`: a pure optic can be turned into one
+with `Optic.LensP.toLens` (run at `Optic.Forget`, then at `Optic.Hom` per write), but the optic value
 itself cannot be the field (it is `Type 1`), and a profunctor optic has no error/absent
 branch to hand the lender back. The profunctor form does not replace it; it is kept.
 
-Store definitions: `Store` (a borrowed value and how to put it back), `Lens` and
-`PLens` (total and partial places), `zoom` (run a `&mut` function on a sub-place),
-`Affine` (`Option<&mut A>`), `TraverseMut` (`iter_mut`), the lens laws
-(`Lens.Lawful`, `PLens.Lawful`, `Lens.Indep`) and proofs that composition keeps them
-(`Lens.comp_lawful`, `List.atL_lawful`). `Result`, `Error` and their specification
+Optic.Store definitions: `Optic.Store` (a borrowed value and how to put it back), `Optic.Lens` and
+`Optic.PLens` (total and partial places), `Optic.zoom` (run a `&mut` function on a sub-place),
+`Optic.Affine` (`Option<&mut A>`), `Optic.TraverseMut` (`iter_mut`), the Optic.lens laws
+(`Optic.Lens.Lawful`, `Optic.PLens.Lawful`, `Optic.Lens.Indep`) and proofs that composition keeps them
+(`Optic.Lens.comp_lawful`, `Optic.List.atL_lawful`). `Result`, `Error` and their specification
 predicates are in lib/Data/Result.wiz.
 
 ```
 import Optic
 
-def p : Pair2 Nat Nat := Pair2.mk 1 2
-#term view fstL ((1, Bool.true) : Nat × Bool)           -- 1
-#term over fstL Nat.succ ((1, Bool.true) : Nat × Bool)  -- (2, .true)
-#term Lens.get Pair2.fstL p                             -- 1
-#term Result.map Store.pos (List.atL 1 [7, 8])   -- .ok 8
+def p : Optic.Pair2 Nat Nat := Optic.Pair2.mk 1 2
+#term Optic.view Optic.fstL ((1, Bool.true) : Nat × Bool)           -- 1
+#term Optic.over Optic.fstL Nat.succ ((1, Bool.true) : Nat × Bool)  -- (2, .true)
+#term Optic.Lens.get Optic.Pair2.fstL p                             -- 1
+#term Result.map Optic.Store.pos (Optic.List.atL 1 [7, 8])   -- .ok 8
 ```
 -/
 
 -- `Result`, `Error` and their specification predicates are in lib/Data/Result.wiz.
 
--- ## Store: a value and a way to put it back
+-- ## Optic.Store: a value and a way to put it back
 --
--- `Store A S` is "an `A` borrowed out of an `S`": the borrow's current value, and the
+-- `Optic.Store A S` is "an `A` borrowed out of an `S`": the borrow's current value, and the
 -- backward function that rebuilds the lender from the borrow's final value.
 
-/-- `Store A S`, "an `A` borrowed out of an `S`": the borrow's current value, and the
+/-- `Optic.Store A S`, "an `A` borrowed out of an `S`": the borrow's current value, and the
 backward function that rebuilds the lender from the borrow's final value. -/
-def Store (A S : Type) : Type := A × (A → S)
+def Optic.Store (A S : Type) : Type := A × (A → S)
 /-- A store from the current value and the backward function. -/
-def Store.mk {A S : Type} (a : A) (k : A → S) : Store A S := (a, k)
+def Optic.Store.mk {A S : Type} (a : A) (k : A → S) : Optic.Store A S := (a, k)
 /-- The borrowed value. -/
-def Store.pos {A S : Type} (st : Store A S) : A := st.1
+def Optic.Store.pos {A S : Type} (st : Optic.Store A S) : A := st.1
 /-- End the borrow with a final value: the rebuilt lender. -/
-def Store.put {A S : Type} (st : Store A S) (a : A) : S := st.2 a
+def Optic.Store.put {A S : Type} (st : Optic.Store A S) (a : A) : S := st.2 a
 /-- End the borrow without writing to it. -/
-def Store.extract {A S : Type} (st : Store A S) : S := st.2 st.1
+def Optic.Store.extract {A S : Type} (st : Optic.Store A S) : S := st.2 st.1
 /-- A borrow of a borrow (a reborrow `&mut (*r).f`): its put goes through both. -/
-def Store.comp {A B S : Type} (st : Store A S) (m : A → Store B A) : Store B S :=
+def Optic.Store.comp {A B S : Type} (st : Optic.Store A S) (m : A → Optic.Store B A) : Optic.Store B S :=
   let inner := m st.1;
   (inner.1, fun b => st.2 (inner.2 b))
 /-- A borrow out of `A` (which may fail), seen as a borrow out of `S`, given how to put
 `A` back into `S`. -/
-def Store.underR {A B S : Type} (k : A → S) (r : Result (Store B A)) : Result (Store B S) :=
-  Result.map (fun (inner : Store B A) => (inner.1, fun b => k (inner.2 b))) r
-/-- `Store.comp` when the inner borrow may fail (`&mut (*r)[i]`). -/
-def Store.compP {A B S : Type} (st : Store A S) (m : A → Result (Store B A)) : Result (Store B S) :=
-  Store.underR st.2 (m st.1)
+def Optic.Store.underR {A B S : Type} (k : A → S) (r : Result (Optic.Store B A)) : Result (Optic.Store B S) :=
+  Result.map (fun (inner : Optic.Store B A) => (inner.1, fun b => k (inner.2 b))) r
+/-- `Optic.Store.comp` when the inner borrow may fail (`&mut (*r)[i]`). -/
+def Optic.Store.compP {A B S : Type} (st : Optic.Store A S) (m : A → Result (Optic.Store B A)) : Result (Optic.Store B S) :=
+  Optic.Store.underR st.2 (m st.1)
 
 -- ## Lenses
 --
--- `Lens S A`: a total place (`&mut s.f`). `PLens S A`: a place whose get may panic
+-- `Optic.Lens S A`: a total place (`&mut s.f`). `Optic.PLens S A`: a place whose get may panic
 -- (`&mut v[i]`); whether it fails depends only on the lender, never on the value put.
 
-/-- `Lens S A`: a total place in an `S` (`&mut s.f`), as a function from the lender to a
-`Store`. `Pair2.fstL` is an example. -/
-def Lens (S A : Type) : Type := S → Store A S
-/-- `PLens S A`: a place whose get may panic (`&mut v[i]`); whether it fails depends only
-on the lender, never on the value put. `List.atL` is an example. -/
-def PLens (S A : Type) : Type := S → Result (Store A S)
+/-- `Optic.Lens S A`: a total place in an `S` (`&mut s.f`), as a function from the lender to a
+`Optic.Store`. `Optic.Pair2.fstL` is an example. -/
+def Optic.Lens (S A : Type) : Type := S → Optic.Store A S
+/-- `Optic.PLens S A`: a place whose get may panic (`&mut v[i]`); whether it fails depends only
+on the lender, never on the value put. `Optic.List.atL` is an example. -/
+def Optic.PLens (S A : Type) : Type := S → Result (Optic.Store A S)
 
 /-- The whole value as a place. -/
-def Lens.id {S : Type} : Lens S S := fun s => (s, fun s' => s')
-/-- Read a place: `Lens.get Pair2.fstL (Pair2.mk 1 2) = 1`. -/
-def Lens.get {S A : Type} (l : Lens S A) (s : S) : A := (l s).1
+def Optic.Lens.id {S : Type} : Optic.Lens S S := fun s => (s, fun s' => s')
+/-- Read a place: `Optic.Lens.get Optic.Pair2.fstL (Optic.Pair2.mk 1 2) = 1`. -/
+def Optic.Lens.get {S A : Type} (l : Optic.Lens S A) (s : S) : A := (l s).1
 /-- Write a place, giving the new lender. -/
-def Lens.set {S A : Type} (l : Lens S A) (s : S) (a : A) : S := (l s).2 a
+def Optic.Lens.set {S A : Type} (l : Optic.Lens S A) (s : S) (a : A) : S := (l s).2 a
 /-- Update a place with `f`. -/
-def Lens.over {S A : Type} (l : Lens S A) (f : A → A) (s : S) : S :=
+def Optic.Lens.over {S A : Type} (l : Optic.Lens S A) (f : A → A) (s : S) : S :=
   let st := l s;
   st.2 (f st.1)
 /-- A place inside a place (`s.f.g`). -/
-def Lens.comp {S A B : Type} (l : Lens S A) (m : Lens A B) : Lens S B :=
-  fun s => Store.comp (l s) m
-/-- A total lens is a partial one that never fails. -/
-def Lens.toP {S A : Type} (l : Lens S A) : PLens S A := fun s => .ok (l s)
+def Optic.Lens.comp {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens A B) : Optic.Lens S B :=
+  fun s => Optic.Store.comp (l s) m
+/-- A total Optic.lens is a partial one that never fails. -/
+def Optic.Lens.toP {S A : Type} (l : Optic.Lens S A) : Optic.PLens S A := fun s => .ok (l s)
 
 /-- A partial place inside a partial place (`v[i][j]`): fails if either does. -/
-def PLens.comp {S A B : Type} (l : PLens S A) (m : PLens A B) : PLens S B := fun s =>
-  Result.bind (l s) (fun st => Store.compP st m)
+def Optic.PLens.comp {S A B : Type} (l : Optic.PLens S A) (m : Optic.PLens A B) : Optic.PLens S B := fun s =>
+  Result.bind (l s) (fun st => Optic.Store.compP st m)
 
-/-- Update a partial place with `f`: the partial counterpart of `Lens.over`. -/
-def PLens.over {S A : Type} (l : PLens S A) (f : A → A) (s : S) : Result S :=
+/-- Update a partial place with `f`: the partial counterpart of `Optic.Lens.over`. -/
+def Optic.PLens.over {S A : Type} (l : Optic.PLens S A) (f : A → A) (s : S) : Result S :=
   Result.bind (l s) (fun st => .ok (st.2 (f st.1)))
 
--- ## Traversal (store encoding): a pure read-and-update
+-- ## Optic.Traversal (store encoding): a pure read-and-update
 --
--- The engine-facing companion of the profunctor `TraversalP` below. It is the store
+-- The engine-facing companion of the profunctor `Optic.TraversalP` below. It is the store
 -- encoding, not profunctor optics: `overAll` runs a plain `A → A` through the places
--- and the lens's backward function records any writes (the engine's write-set). Use
--- `TraversalP` in new code; this is what a store lens gives without a second pass.
+-- and the Optic.lens's backward function records any writes (the engine's write-Optic.set). Use
+-- `Optic.TraversalP` in new code; this is what a store Optic.lens gives without a second pass.
 
-/-- A read-and-update traversal: every focus matching a predicate. `view` reads the
+/-- A read-and-update traversal: every focus matching a predicate. `Optic.view` reads the
 foci; `overAll` applies `f` to each and records the writes through the places' backward
-functions (the engine's write-set). -/
-structure Traversal (S A : Type) where
-  view : S → List A
+functions (the engine's write-Optic.set). -/
+structure Optic.Traversal (S A : Type) where
+  Optic.view : S → List A
   overAll : (A → A) → S → S
 
-/-- The one-focus traversal induced by a lens. -/
-def Traversal.ofLens {S A : Type} (l : Lens S A) : Traversal S A :=
-  Traversal.mk (fun s => [Lens.get l s])
-    (fun f s => Lens.over l f s)
+/-- The one-focus traversal induced by a Optic.lens. -/
+def Optic.Traversal.ofLens {S A : Type} (l : Optic.Lens S A) : Optic.Traversal S A :=
+  Optic.Traversal.mk (fun s => [Optic.Lens.get l s])
+    (fun f s => Optic.Lens.over l f s)
 
--- ## zoom: run a state transformer through a place
+-- ## Optic.zoom: run a state transformer through a place
 --
 -- A function taking `&mut X` lowers to `X → Result (B × X)` (the value is handed back).
--- Calling it on a sub-place of `s` is `zoom`: borrow, run, put back. This is also the
+-- Calling it on a sub-place of `s` is `Optic.zoom`: borrow, run, put back. This is also the
 -- lowering of a `FnMut` closure that captures `&mut x` (state passing, RD5).
 
 /-- Run a state transformer on a place of `s`: borrow, run, put back. A function taking
 `&mut X` lowers to `X → Result (B × X)` (the value is handed back), and calling it on
-a sub-place of `s` is `zoom`. This is also the lowering of a `FnMut` closure that
+a sub-place of `s` is `Optic.zoom`. This is also the lowering of a `FnMut` closure that
 captures `&mut x` (state passing, RD5). -/
-def zoom {S X B : Type} (l : Lens S X) (m : X → Result (B × X)) (s : S) : Result (B × S) :=
+def Optic.zoom {S X B : Type} (l : Optic.Lens S X) (m : X → Result (B × X)) (s : S) : Result (B × S) :=
   let st := l s;
   Result.map (fun (r : B × X) => (r.1, st.2 r.2)) (m st.1)
 
-/-- `zoom` through a partial place: fails if the place does. -/
-def zoomP {S X B : Type} (l : PLens S X) (m : X → Result (B × X)) (s : S) : Result (B × S) :=
+/-- `Optic.zoom` through a partial place: fails if the place does. -/
+def Optic.zoomP {S X B : Type} (l : Optic.PLens S X) (m : X → Result (B × X)) (s : S) : Result (B × S) :=
   Result.bind (l s) (fun st => Result.map (fun (r : B × X) => (r.1, st.2 r.2)) (m st.1))
 
--- ## Affine: `Option<&mut A>`
+-- ## Optic.Affine: `Option<&mut A>`
 --
 -- A place that may not exist (`v.get_mut(i)`, `if let Some(x) = &mut o`). `none`
 -- carries the lender back unchanged; `some` is a borrow. Unlike `Option A × (Option A
@@ -164,23 +164,23 @@ def zoomP {S X B : Type} (l : PLens S X) (m : X → Result (B × X)) (s : S) : R
 `if let Some(x) = &mut o`). `none` carries the lender back unchanged; `some` is a
 borrow. Unlike `Option A × (Option A → S)`, the backward function can't be given the
 wrong variant. -/
-inductive Affine (A S : Type) where
+inductive Optic.Affine (A S : Type) where
   | none (s : S)
   | some (a : A) (k : A → S)
 
 /-- An affine place: a place that may not exist, found by a function that may panic. -/
-def ALens (S A : Type) : Type := S → Result (Affine A S)
+def Optic.ALens (S A : Type) : Type := S → Result (Optic.Affine A S)
 
 /-- The lender, after ending the borrow (if any) with its current value. -/
-def Affine.extract {A S : Type} : Affine A S → S
+def Optic.Affine.extract {A S : Type} : Optic.Affine A S → S
   | .none s => s
   | .some a k => k a
 /-- End the borrow (if any) with `f` of its current value. -/
-def Affine.over {A S : Type} (f : A → A) : Affine A S → S
+def Optic.Affine.over {A S : Type} (f : A → A) : Optic.Affine A S → S
   | .none s => s
   | .some a k => k (f a)
 /-- A borrow into a borrow that may not exist: `none` if either is missing. -/
-def Affine.comp {A B S : Type} (x : Affine A S) (m : A → Affine B A) : Affine B S := match x with
+def Optic.Affine.comp {A B S : Type} (x : Optic.Affine A S) (m : A → Optic.Affine B A) : Optic.Affine B S := match x with
   | .none s => .none s
   | .some a k => (match m a with
     | .none a' => .none (k a')
@@ -193,120 +193,120 @@ def Affine.comp {A B S : Type} (x : Affine A S) (m : A → Affine B A) : Affine 
 /-- `for x in s.iter_mut() { body }` with loop state `σ`: run the body on each element, in
 order, threading `σ`, stopping at the first error. Instances should run in place (take
 each element, run the body, put it back). -/
-class TraverseMut (S : Type) (A : outParam Type) where
+class Optic.TraverseMut (S : Type) (A : outParam Type) where
   traverseM : {σ : Type} → (A → σ → Result (A × σ)) → S → σ → Result (S × σ)
 
-/-- `iter_mut` over a list (`TraverseMut`'s instance for `List`). -/
-def List.traverseM {A σ : Type} (f : A → σ → Result (A × σ)) : List A → σ → Result (List A × σ)
+/-- `iter_mut` Optic.over a list (`Optic.TraverseMut`'s instance for `List`). -/
+def Optic.List.traverseM {A σ : Type} (f : A → σ → Result (A × σ)) : List A → σ → Result (List A × σ)
   | .nil, st => .ok ((List.nil : List A), st)
   | .cons x xs, st => Result.bind (f x st) (fun r =>
-      Result.map (fun (r' : List A × σ) => (List.cons r.1 r'.1, r'.2)) (List.traverseM f xs r.2))
+      Result.map (fun (r' : List A × σ) => (List.cons r.1 r'.1, r'.2)) (Optic.List.traverseM f xs r.2))
 
-/-- Lists are traversed front to back, by `List.traverseM`. -/
-instance {A : Type} : TraverseMut (List A) A where
-  traverseM := fun f xs st => List.traverseM f xs st
+/-- Lists are traversed front to back, by `Optic.List.traverseM`. -/
+instance {A : Type} : Optic.TraverseMut (List A) A where
+  traverseM := fun f xs st => Optic.List.traverseM f xs st
 
 -- ## Laws (quantity 0: propositions, erased)
 --
--- Stated on successful calls. For a total lens they are equations; for a partial lens
+-- Stated on successful calls. For a total Optic.lens they are equations; for a partial Optic.lens
 -- `Result.All` says "if it succeeds", and `Result.Holds` says "it succeeds, and".
 
 /-- GetPut: a borrow that is never written leaves the lender unchanged. -/
-def Lens.GetPut {S A : Type} (l : Lens S A) : Prop := (s : S) → (l s).2 (l s).1 = s
+def Optic.Lens.GetPut {S A : Type} (l : Optic.Lens S A) : Prop := (s : S) → (l s).2 (l s).1 = s
 /-- PutGet: borrowing again after a write sees the write. -/
-def Lens.PutGet {S A : Type} (l : Lens S A) : Prop := (s : S) → (a : A) → (l ((l s).2 a)).1 = a
+def Optic.Lens.PutGet {S A : Type} (l : Optic.Lens S A) : Prop := (s : S) → (a : A) → (l ((l s).2 a)).1 = a
 /-- PutPut: a second borrow of the same place rebuilds the lender the same way. -/
-def Lens.PutPut {S A : Type} (l : Lens S A) : Prop :=
+def Optic.Lens.PutPut {S A : Type} (l : Optic.Lens S A) : Prop :=
   (s : S) → (a b : A) → (l ((l s).2 a)).2 b = (l s).2 b
-/-- A lawful lens: GetPut, PutGet and PutPut. -/
-def Lens.Lawful {S A : Type} (l : Lens S A) : Prop := Lens.GetPut l × Lens.PutGet l × Lens.PutPut l
+/-- A lawful Optic.lens: GetPut, PutGet and PutPut. -/
+def Optic.Lens.Lawful {S A : Type} (l : Optic.Lens S A) : Prop := Optic.Lens.GetPut l × Optic.Lens.PutGet l × Optic.Lens.PutPut l
 
-/-- GetPut for a partial lens: if it succeeds, a borrow that is never written leaves the
+/-- GetPut for a partial Optic.lens: if it succeeds, a borrow that is never written leaves the
 lender unchanged. -/
-def PLens.GetPut {S A : Type} (l : PLens S A) : Prop :=
-  (s : S) → Result.All (fun (st : Store A S) => st.2 st.1 = s) (l s)
-/-- PutGet for a partial lens: if it succeeds, borrowing again after a write succeeds and
+def Optic.PLens.GetPut {S A : Type} (l : Optic.PLens S A) : Prop :=
+  (s : S) → Result.All (fun (st : Optic.Store A S) => st.2 st.1 = s) (l s)
+/-- PutGet for a partial Optic.lens: if it succeeds, borrowing again after a write succeeds and
 sees the write. -/
-def PLens.PutGet {S A : Type} (l : PLens S A) : Prop :=
-  (s : S) → Result.All (fun (st : Store A S) => (a : A) → Result.Holds (fun (st' : Store A S) => st'.1 = a) (l (st.2 a))) (l s)
-/-- PutPut for a partial lens: if it succeeds, borrowing again after a write succeeds and
+def Optic.PLens.PutGet {S A : Type} (l : Optic.PLens S A) : Prop :=
+  (s : S) → Result.All (fun (st : Optic.Store A S) => (a : A) → Result.Holds (fun (st' : Optic.Store A S) => st'.1 = a) (l (st.2 a))) (l s)
+/-- PutPut for a partial Optic.lens: if it succeeds, borrowing again after a write succeeds and
 rebuilds the lender the same way. -/
-def PLens.PutPut {S A : Type} (l : PLens S A) : Prop :=
-  (s : S) → Result.All (fun (st : Store A S) => (a b : A) →
-    Result.Holds (fun (st' : Store A S) => st'.2 b = st.2 b) (l (st.2 a))) (l s)
-/-- A lawful partial lens: GetPut, PutGet and PutPut. -/
-def PLens.Lawful {S A : Type} (l : PLens S A) : Prop := PLens.GetPut l × PLens.PutGet l × PLens.PutPut l
+def Optic.PLens.PutPut {S A : Type} (l : Optic.PLens S A) : Prop :=
+  (s : S) → Result.All (fun (st : Optic.Store A S) => (a b : A) →
+    Result.Holds (fun (st' : Optic.Store A S) => st'.2 b = st.2 b) (l (st.2 a))) (l s)
+/-- A lawful partial Optic.lens: GetPut, PutGet and PutPut. -/
+def Optic.PLens.Lawful {S A : Type} (l : Optic.PLens S A) : Prop := Optic.PLens.GetPut l × Optic.PLens.PutGet l × Optic.PLens.PutPut l
 
 /-- Two places are independent (disjoint borrows, `split_at_mut`): a put to one neither
 changes the other's value nor depends on the order of the puts. -/
-def Lens.Indep {S A B : Type} (l : Lens S A) (m : Lens S B) : Prop :=
+def Optic.Lens.Indep {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) : Prop :=
   ((s : S) → (a : A) → (m ((l s).2 a)).1 = (m s).1) ×
   ((s : S) → (b : B) → (l ((m s).2 b)).1 = (l s).1) ×
   ((s : S) → (a : A) → (b : B) → (m ((l s).2 a)).2 b = (l ((m s).2 b)).2 a)
 
 /-- Two independent places borrowed at once (`let (a, b) = (&mut s.x, &mut s.y)`). -/
-def Lens.pair {S A B : Type} (l : Lens S A) (m : Lens S B) : Lens S (A × B) := fun s =>
+def Optic.Lens.pair {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) : Optic.Lens S (A × B) := fun s =>
   (((l s).1, (m s).1), fun ab => (m ((l s).2 ab.1)).2 ab.2)
 
 /-- The resolution equation, which `final(r)` specs desugar to: whatever the borrow's
 final value `fin`, the lender's final value is `put fin`. It holds by definition;
 stated so that specs can cite it. -/
-def Store.final {A S : Type} (st : Store A S) (fin : A) : Store.put st fin = st.2 fin := rfl
+def Optic.Store.final {A S : Type} (st : Optic.Store A S) (fin : A) : Optic.Store.put st fin = st.2 fin := rfl
 
 -- ## The frame rule, for values
 --
--- A zoom through `l` can't change a place `n` independent of `l` (`Lens.Indep l n`): the
+-- A Optic.zoom through `l` can't change a place `n` independent of `l` (`Optic.Lens.Indep l n`): the
 -- value-level reading of separation logic's frame rule (`Triple.frame`, lib/Hoare.wiz) and
 -- of Feral's "a callee can't touch what it isn't lent". Stated for a successful call
 -- (`Result.All`); see docs/resources.md.
 
-/-- `zoom` of `r` into the place `n`, whose value is `y` whatever the input (the frame: `n`
+/-- `Optic.zoom` of `r` into the place `n`, whose value is `y` whatever the input (the frame: `n`
 is unchanged). -/
-def zoom.frameAt {S X Y B : Type} (n : Lens S Y) (k : X → S) (y : Y) (hk : (x : X) → (n (k x)).1 = y) :
+def Optic.zoom.frameAt {S X Y B : Type} (n : Optic.Lens S Y) (k : X → S) (y : Y) (hk : (x : X) → (n (k x)).1 = y) :
     (r : Result (B × X)) →
     Result.All (fun (p : B × S) => (n p.2).1 = y) (Result.map (fun (p : B × X) => (p.1, k p.2)) r)
   | .ok p => hk p.2
   | .err e => ()
-/-- The frame rule for `zoom`: a place `n` independent of `l` is unchanged. -/
-def zoom.frame {S X Y B : Type} (l : Lens S X) (n : Lens S Y) (i : Lens.Indep l n)
+/-- The frame rule for `Optic.zoom`: a place `n` independent of `l` is unchanged. -/
+def Optic.zoom.frame {S X Y B : Type} (l : Optic.Lens S X) (n : Optic.Lens S Y) (i : Optic.Lens.Indep l n)
     (m : X → Result (B × X)) (s : S) :
-    Result.All (fun (p : B × S) => (n p.2).1 = (n s).1) (zoom l m s) :=
-  zoom.frameAt n (l s).2 (n s).1 (fun x => i.1 s x) (m (l s).1)
+    Result.All (fun (p : B × S) => (n p.2).1 = (n s).1) (Optic.zoom l m s) :=
+  Optic.zoom.frameAt n (l s).2 (n s).1 (fun x => i.1 s x) (m (l s).1)
 
 -- ## Examples: lawful lenses
 --
 -- A structure field, and the head of a non-empty list. The front end would generate
 -- these laws (by `rfl` or by cases) for every place function it emits.
 
-/-- A pair as a structure, for the example lenses `Pair2.fstL` and `Pair2.sndL`. -/
-structure Pair2 (A B : Type) where
+/-- A pair as a structure, for the example lenses `Optic.Pair2.fstL` and `Optic.Pair2.sndL`. -/
+structure Optic.Pair2 (A B : Type) where
   fst : A
   snd : B
 
 /-- The place `p.fst`. -/
-def Pair2.fstL {A B : Type} : Lens (Pair2 A B) A := fun s =>
-  (s.fst, fun a => Pair2.mk a s.snd)
+def Optic.Pair2.fstL {A B : Type} : Optic.Lens (Optic.Pair2 A B) A := fun s =>
+  (s.fst, fun a => Optic.Pair2.mk a s.snd)
 /-- The place `p.snd`. -/
-def Pair2.sndL {A B : Type} : Lens (Pair2 A B) B := fun s =>
-  (s.snd, fun b => Pair2.mk s.fst b)
+def Optic.Pair2.sndL {A B : Type} : Optic.Lens (Optic.Pair2 A B) B := fun s =>
+  (s.snd, fun b => Optic.Pair2.mk s.fst b)
 
-/-- `Pair2.fstL` is lawful (every law by `rfl`). -/
-def Pair2.fstL_lawful {A B : Type} : @Lens.Lawful (Pair2 A B) A (@Pair2.fstL A B) :=
+/-- `Optic.Pair2.fstL` is lawful (every law by `rfl`). -/
+def Optic.Pair2.fstL_lawful {A B : Type} : @Optic.Lens.Lawful (Optic.Pair2 A B) A (@Optic.Pair2.fstL A B) :=
   (fun s => rfl, fun s a => rfl, fun s a b => rfl)
-/-- `Pair2.sndL` is lawful (every law by `rfl`). -/
-def Pair2.sndL_lawful {A B : Type} : @Lens.Lawful (Pair2 A B) B (@Pair2.sndL A B) :=
+/-- `Optic.Pair2.sndL` is lawful (every law by `rfl`). -/
+def Optic.Pair2.sndL_lawful {A B : Type} : @Optic.Lens.Lawful (Optic.Pair2 A B) B (@Optic.Pair2.sndL A B) :=
   (fun s => rfl, fun s a => rfl, fun s a b => rfl)
 /-- The two fields of a pair are independent places. -/
-def Pair2.indep {A B : Type} : @Lens.Indep (Pair2 A B) A B (@Pair2.fstL A B) (@Pair2.sndL A B) :=
+def Optic.Pair2.indep {A B : Type} : @Optic.Lens.Indep (Optic.Pair2 A B) A B (@Optic.Pair2.fstL A B) (@Optic.Pair2.sndL A B) :=
   (fun s a => rfl, fun s b => rfl, fun s a b => rfl)
 
 /-- `&mut v[0]` on a list: panics (`.outOfBounds`) on the empty list. -/
-def List.headL {A : Type} : PLens (List A) A
+def Optic.List.headL {A : Type} : Optic.PLens (List A) A
   | .nil => .err .outOfBounds
   | .cons x xs => .ok (x, fun x' => List.cons x' xs)
 
-/-- `List.headL` is a lawful partial lens (by cases on the list). -/
-def List.headL_lawful {A : Type} : PLens.Lawful (@List.headL A) :=
+/-- `Optic.List.headL` is a lawful partial Optic.lens (by cases on the list). -/
+def Optic.List.headL_lawful {A : Type} : Optic.PLens.Lawful (@Optic.List.headL A) :=
   (fun s => match s with
     | .nil => ()
     | .cons x xs => refl (List.cons x xs),
@@ -320,415 +320,415 @@ def List.headL_lawful {A : Type} : PLens.Lawful (@List.headL A) :=
 -- ## Composition preserves lawfulness
 --
 -- A reborrow chain `&mut (*r).f.g` is a composite of field lenses, so its laws follow
--- from theirs. (Equational reasoning with lib/Logic.wiz's `Eq.congrArg`, `Eq.trans`, `Eq.symm` and
--- `Eq.substProp`.)
+-- from theirs. (Equational reasoning with lib/Logic.wiz's `Logic.Eq.congrArg`, `Logic.Eq.trans`, `Logic.Eq.symm` and
+-- `Logic.Eq.substProp`.)
 
 /-- The composite of two lawful lenses is lawful: a reborrow chain `&mut (*r).f.g` is a
 composite of field lenses, so its laws follow from theirs. -/
-def Lens.comp_lawful {S A B : Type} (l : Lens S A) (m : Lens A B)
-    (hl : Lens.Lawful l) (hm : Lens.Lawful m) : Lens.Lawful (Lens.comp l m) :=
-  (fun s => Eq.trans (Eq.congrArg (l s).2 (hm.1 (l s).1)) (hl.1 s),
-   fun s b => Eq.trans
-     (Eq.congrArg (fun x => (m x).1) (hl.2.1 s ((m (l s).1).2 b)))
+def Optic.Lens.comp_lawful {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens A B)
+    (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m) : Optic.Lens.Lawful (Optic.Lens.comp l m) :=
+  (fun s => Logic.Eq.trans (Logic.Eq.congrArg (l s).2 (hm.1 (l s).1)) (hl.1 s),
+   fun s b => Logic.Eq.trans
+     (Logic.Eq.congrArg (fun x => (m x).1) (hl.2.1 s ((m (l s).1).2 b)))
      (hm.2.1 (l s).1 b),
-   fun s b c => Eq.trans
-     (Eq.congrArg (fun x => (l ((l s).2 ((m (l s).1).2 b))).2 ((m x).2 c)) (hl.2.1 s ((m (l s).1).2 b)))
-     (Eq.trans
-       (Eq.congrArg (l ((l s).2 ((m (l s).1).2 b))).2 (hm.2.2 (l s).1 b c))
+   fun s b c => Logic.Eq.trans
+     (Logic.Eq.congrArg (fun x => (l ((l s).2 ((m (l s).1).2 b))).2 ((m x).2 c)) (hl.2.1 s ((m (l s).1).2 b)))
+     (Logic.Eq.trans
+       (Logic.Eq.congrArg (l ((l s).2 ((m (l s).1).2 b))).2 (hm.2.2 (l s).1 b c))
        (hl.2.2 s ((m (l s).1).2 b) ((m (l s).1).2 c))))
 
 /-- GetPut for two independent places borrowed at once. (PutGet and PutPut hold too, by
 `Indep`; their proofs are in Tests/fixtures/feral/Optic.wiz until the elaborator compares an
-equation of pairs with its computed form; `Lens.pair_putGet` is PutGet.) -/
-def Lens.pair_getPut {S A B : Type} (l : Lens S A) (m : Lens S B) (hl : Lens.Lawful l) (hm : Lens.Lawful m) :
-    Lens.GetPut (Lens.pair l m) := fun s =>
-  @Eq.substProp S (fun (y : S) => (m y).2 (m s).1 = s) s ((l s).2 (l s).1) (Eq.symm (hl.1 s)) (hm.1 s)
+equation of pairs with its computed form; `Optic.Lens.pair_putGet` is PutGet.) -/
+def Optic.Lens.pair_getPut {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m) :
+    Optic.Lens.GetPut (Optic.Lens.pair l m) := fun s =>
+  @Logic.Eq.substProp S (fun (y : S) => (m y).2 (m s).1 = s) s ((l s).2 (l s).1) (Logic.Eq.symm (hl.1 s)) (hm.1 s)
 
 /-- Equality of a pair with a pair-valued variable, componentwise. The equation computes to
 `(e : a = p.1) × (cast B B _ b = p.2)` (the second component's type is cast along the
 first's equation, and `B` is a variable, so the cast is stuck): `castRefl` removes it. -/
 def Optic.pairEq {A B : Type} (a : A) (b : B) (p : A × B) (e₁ : a = p.1) (e₂ : b = p.2) : (a, b) = p :=
-  (e₁, Eq.trans (@castRefl B rfl b) e₂)
+  (e₁, Logic.Eq.trans (@castRefl B rfl b) e₂)
 /-- PutGet for two independent places borrowed at once, from the laws of each and `Indep`. -/
-def Lens.pair_putGet {S A B : Type} (l : Lens S A) (m : Lens S B) (hl : Lens.Lawful l) (hm : Lens.Lawful m)
-    (hi : Lens.Indep l m) : Lens.PutGet (Lens.pair l m) := fun s ab =>
+def Optic.Lens.pair_putGet {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (hl : Optic.Lens.Lawful l) (hm : Optic.Lens.Lawful m)
+    (hi : Optic.Lens.Indep l m) : Optic.Lens.PutGet (Optic.Lens.pair l m) := fun s ab =>
   Optic.pairEq ((l ((m ((l s).2 ab.1)).2 ab.2)).1) ((m ((m ((l s).2 ab.1)).2 ab.2)).1) ab
-    (Eq.trans (hi.2.1 ((l s).2 ab.1) ab.2) (hl.2.1 s ab.1))
+    (Logic.Eq.trans (hi.2.1 ((l s).2 ab.1) ab.2) (hl.2.1 s ab.1))
     (hm.2.1 ((l s).2 ab.1) ab.2)
 
 /-- `underR` preserves GetPut, case by case on the inner result. This and the lemmas below
-are for a partial lens behind a lens whose put-then-get is definitional (a field, a
-constructor's argument): the composite's laws are the inner lens's. -/
-def Store.underR_gp {A B S : Type} (k : A → S) (a : A) (s : S) (hk : k a = s) : (r : Result (Store B A)) →
-    Result.All (fun (st : Store B A) => st.2 st.1 = a) r →
-    Result.All (fun (st : Store B S) => st.2 st.1 = s) (Store.underR k r)
-  | .ok st, h => Eq.trans (Eq.congrArg k h) hk
+are for a partial Optic.lens behind a Optic.lens whose put-then-get is definitional (a field, a
+constructor's argument): the composite's laws are the inner Optic.lens's. -/
+def Optic.Store.underR_gp {A B S : Type} (k : A → S) (a : A) (s : S) (hk : k a = s) : (r : Result (Optic.Store B A)) →
+    Result.All (fun (st : Optic.Store B A) => st.2 st.1 = a) r →
+    Result.All (fun (st : Optic.Store B S) => st.2 st.1 = s) (Optic.Store.underR k r)
+  | .ok st, h => Logic.Eq.trans (Logic.Eq.congrArg k h) hk
   | .err e, h => ()
 /-- `underR` keeps the borrowed value: a successful get still sees `b`. -/
-def Store.underR_get {A B S : Type} (k : A → S) (b : B) : (r : Result (Store B A)) →
-    Result.Holds (fun (st : Store B A) => st.1 = b) r →
-    Result.Holds (fun (st : Store B S) => st.1 = b) (Store.underR k r)
+def Optic.Store.underR_get {A B S : Type} (k : A → S) (b : B) : (r : Result (Optic.Store B A)) →
+    Result.Holds (fun (st : Optic.Store B A) => st.1 = b) r →
+    Result.Holds (fun (st : Optic.Store B S) => st.1 = b) (Optic.Store.underR k r)
   | .ok st, h => h
   | .err e, h => h
-/-- One step of `Store.underR_pg`: PutGet through `underR`, for one store. -/
-def Store.underR_pg1 {A B S : Type} (k : A → S) (m : PLens A B) (C : PLens S B)
-    (hC : (x : A) → @Store.underR A B S k (m x) = C (k x)) (st : Store B A) (b : B)
-    (h : Result.Holds (fun (st' : Store B A) => st'.1 = b) (m (st.2 b))) :
-    Result.Holds (fun (st' : Store B S) => st'.1 = b) (C (k (st.2 b))) :=
-  @Eq.substProp (Result (Store B S)) (Result.Holds (fun (st' : Store B S) => st'.1 = b))
-    (Store.underR k (m (st.2 b))) (C (k (st.2 b))) (hC (st.2 b))
-    (Store.underR_get k b (m (st.2 b)) h)
+/-- One step of `Optic.Store.underR_pg`: PutGet through `underR`, for one store. -/
+def Optic.Store.underR_pg1 {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C : Optic.PLens S B)
+    (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) (st : Optic.Store B A) (b : B)
+    (h : Result.Holds (fun (st' : Optic.Store B A) => st'.1 = b) (m (st.2 b))) :
+    Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b) (C (k (st.2 b))) :=
+  @Logic.Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b))
+    (Optic.Store.underR k (m (st.2 b))) (C (k (st.2 b))) (hC (st.2 b))
+    (Optic.Store.underR_get k b (m (st.2 b)) h)
 /-- `underR` preserves PutGet. -/
-def Store.underR_pg {A B S : Type} (k : A → S) (m : PLens A B) (C : PLens S B)
-    (hC : (x : A) → @Store.underR A B S k (m x) = C (k x)) : (r : Result (Store B A)) →
-    Result.All (fun (st : Store B A) => (b : B) →
-      Result.Holds (fun (st' : Store B A) => st'.1 = b) (m (st.2 b))) r →
-    Result.All (fun (st : Store B S) => (b : B) →
-      Result.Holds (fun (st' : Store B S) => st'.1 = b) (C (st.2 b))) (Store.underR k r)
-  | .ok st, h => fun b => Store.underR_pg1 k m C hC st b (h b)
+def Optic.Store.underR_pg {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C : Optic.PLens S B)
+    (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) : (r : Result (Optic.Store B A)) →
+    Result.All (fun (st : Optic.Store B A) => (b : B) →
+      Result.Holds (fun (st' : Optic.Store B A) => st'.1 = b) (m (st.2 b))) r →
+    Result.All (fun (st : Optic.Store B S) => (b : B) →
+      Result.Holds (fun (st' : Optic.Store B S) => st'.1 = b) (C (st.2 b))) (Optic.Store.underR k r)
+  | .ok st, h => fun b => Optic.Store.underR_pg1 k m C hC st b (h b)
   | .err e, h => ()
 /-- `underR` puts back through `k`: a put of `b` that gave `t` now gives `k t`. -/
-def Store.underR_put {A B S : Type} (k : A → S) (b : B) (t : A) : (r : Result (Store B A)) →
-    Result.Holds (fun (st : Store B A) => st.2 b = t) r →
-    Result.Holds (fun (st : Store B S) => st.2 b = k t) (Store.underR k r)
-  | .ok st, h => Eq.congrArg k h
+def Optic.Store.underR_put {A B S : Type} (k : A → S) (b : B) (t : A) : (r : Result (Optic.Store B A)) →
+    Result.Holds (fun (st : Optic.Store B A) => st.2 b = t) r →
+    Result.Holds (fun (st : Optic.Store B S) => st.2 b = k t) (Optic.Store.underR k r)
+  | .ok st, h => Logic.Eq.congrArg k h
   | .err e, h => h
-/-- One step of `Store.underR_pp`: PutPut through `underR`, for one store. -/
-def Store.underR_pp1 {A B S : Type} (k : A → S) (m : PLens A B) (C : PLens S B)
-    (hC : (x : A) → @Store.underR A B S k (m x) = C (k x)) (st : Store B A) (a b : B)
-    (h : Result.Holds (fun (st' : Store B A) => st'.2 b = st.2 b) (m (st.2 a))) :
-    Result.Holds (fun (st' : Store B S) => st'.2 b = k (st.2 b)) (C (k (st.2 a))) :=
-  @Eq.substProp (Result (Store B S)) (Result.Holds (fun (st' : Store B S) => st'.2 b = k (st.2 b)))
-    (Store.underR k (m (st.2 a))) (C (k (st.2 a))) (hC (st.2 a))
-    (Store.underR_put k b (st.2 b) (m (st.2 a)) h)
+/-- One step of `Optic.Store.underR_pp`: PutPut through `underR`, for one store. -/
+def Optic.Store.underR_pp1 {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C : Optic.PLens S B)
+    (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) (st : Optic.Store B A) (a b : B)
+    (h : Result.Holds (fun (st' : Optic.Store B A) => st'.2 b = st.2 b) (m (st.2 a))) :
+    Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = k (st.2 b)) (C (k (st.2 a))) :=
+  @Logic.Eq.substProp (Result (Optic.Store B S)) (Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = k (st.2 b)))
+    (Optic.Store.underR k (m (st.2 a))) (C (k (st.2 a))) (hC (st.2 a))
+    (Optic.Store.underR_put k b (st.2 b) (m (st.2 a)) h)
 /-- `underR` preserves PutPut. -/
-def Store.underR_pp {A B S : Type} (k : A → S) (m : PLens A B) (C : PLens S B)
-    (hC : (x : A) → @Store.underR A B S k (m x) = C (k x)) : (r : Result (Store B A)) →
-    Result.All (fun (st : Store B A) => (a b : B) →
-      Result.Holds (fun (st' : Store B A) => st'.2 b = st.2 b) (m (st.2 a))) r →
-    Result.All (fun (st : Store B S) => (a b : B) →
-      Result.Holds (fun (st' : Store B S) => st'.2 b = st.2 b) (C (st.2 a))) (Store.underR k r)
-  | .ok st, h => fun a b => Store.underR_pp1 k m C hC st a b (h a b)
+def Optic.Store.underR_pp {A B S : Type} (k : A → S) (m : Optic.PLens A B) (C : Optic.PLens S B)
+    (hC : (x : A) → @Optic.Store.underR A B S k (m x) = C (k x)) : (r : Result (Optic.Store B A)) →
+    Result.All (fun (st : Optic.Store B A) => (a b : B) →
+      Result.Holds (fun (st' : Optic.Store B A) => st'.2 b = st.2 b) (m (st.2 a))) r →
+    Result.All (fun (st : Optic.Store B S) => (a b : B) →
+      Result.Holds (fun (st' : Optic.Store B S) => st'.2 b = st.2 b) (C (st.2 a))) (Optic.Store.underR k r)
+  | .ok st, h => fun a b => Optic.Store.underR_pp1 k m C hC st a b (h a b)
   | .err e, h => ()
 
 /-- `&mut v[i]` on a list (the kernel model of a vector): panics (`.outOfBounds`) past
-the end. A lawful partial lens, by induction on the index (`List.atL_lawful`). -/
-def List.atL {A : Type} : Nat → PLens (List A) A
+the end. A lawful partial Optic.lens, by induction on the index (`Optic.List.atL_lawful`). -/
+def Optic.List.atL {A : Type} : Nat → Optic.PLens (List A) A
   | _, .nil => .err .outOfBounds
   | .zero, .cons x xs => .ok (x, fun x' => List.cons x' xs)
-  | .succ i, .cons x xs => Store.underR (List.cons x) (List.atL i xs)
+  | .succ i, .cons x xs => Optic.Store.underR (List.cons x) (Optic.List.atL i xs)
 
-/-- GetPut for `List.atL`. -/
-def List.atL_gp {A : Type} : (i : Nat) → (s : List A) →
-    Result.All (fun (st : Store A (List A)) => st.2 st.1 = s) (List.atL i s)
+/-- GetPut for `Optic.List.atL`. -/
+def Optic.List.atL_gp {A : Type} : (i : Nat) → (s : List A) →
+    Result.All (fun (st : Optic.Store A (List A)) => st.2 st.1 = s) (Optic.List.atL i s)
   | _, .nil => ()
   | .zero, .cons x xs => refl (List.cons x xs)
-  | .succ i, .cons x xs => Store.underR_gp (List.cons x) xs (List.cons x xs) rfl (List.atL i xs) (List.atL_gp i xs)
-/-- PutGet for `List.atL`. -/
-def List.atL_pg {A : Type} : (i : Nat) → (s : List A) →
-    Result.All (fun (st : Store A (List A)) => (a : A) →
-      Result.Holds (fun (st' : Store A (List A)) => st'.1 = a) (List.atL i (st.2 a))) (List.atL i s)
+  | .succ i, .cons x xs => Optic.Store.underR_gp (List.cons x) xs (List.cons x xs) rfl (Optic.List.atL i xs) (Optic.List.atL_gp i xs)
+/-- PutGet for `Optic.List.atL`. -/
+def Optic.List.atL_pg {A : Type} : (i : Nat) → (s : List A) →
+    Result.All (fun (st : Optic.Store A (List A)) => (a : A) →
+      Result.Holds (fun (st' : Optic.Store A (List A)) => st'.1 = a) (Optic.List.atL i (st.2 a))) (Optic.List.atL i s)
   | _, .nil => ()
   | .zero, .cons x xs => fun a => refl a
-  | .succ i, .cons x xs => Store.underR_pg (List.cons x) (List.atL i) (List.atL (Nat.succ i)) (fun y => rfl) (List.atL i xs) (List.atL_pg i xs)
-/-- PutPut for `List.atL`. -/
-def List.atL_pp {A : Type} : (i : Nat) → (s : List A) →
-    Result.All (fun (st : Store A (List A)) => (a b : A) →
-      Result.Holds (fun (st' : Store A (List A)) => st'.2 b = st.2 b) (List.atL i (st.2 a))) (List.atL i s)
+  | .succ i, .cons x xs => Optic.Store.underR_pg (List.cons x) (Optic.List.atL i) (Optic.List.atL (Nat.succ i)) (fun y => rfl) (Optic.List.atL i xs) (Optic.List.atL_pg i xs)
+/-- PutPut for `Optic.List.atL`. -/
+def Optic.List.atL_pp {A : Type} : (i : Nat) → (s : List A) →
+    Result.All (fun (st : Optic.Store A (List A)) => (a b : A) →
+      Result.Holds (fun (st' : Optic.Store A (List A)) => st'.2 b = st.2 b) (Optic.List.atL i (st.2 a))) (Optic.List.atL i s)
   | _, .nil => ()
   | .zero, .cons x xs => fun a b => refl (List.cons b xs)
-  | .succ i, .cons x xs => Store.underR_pp (List.cons x) (List.atL i) (List.atL (Nat.succ i)) (fun y => rfl) (List.atL i xs) (List.atL_pp i xs)
-/-- `List.atL i` is a lawful partial lens. -/
-def List.atL_lawful {A : Type} (i : Nat) : PLens.Lawful (@List.atL A i) :=
-  (fun s => List.atL_gp i s, fun s => List.atL_pg i s, fun s => List.atL_pp i s)
+  | .succ i, .cons x xs => Optic.Store.underR_pp (List.cons x) (Optic.List.atL i) (Optic.List.atL (Nat.succ i)) (fun y => rfl) (Optic.List.atL i xs) (Optic.List.atL_pp i xs)
+/-- `Optic.List.atL i` is a lawful partial Optic.lens. -/
+def Optic.List.atL_lawful {A : Type} (i : Nat) : Optic.PLens.Lawful (@Optic.List.atL A i) :=
+  (fun s => Optic.List.atL_gp i s, fun s => Optic.List.atL_pg i s, fun s => Optic.List.atL_pp i s)
 
 -- ====================================================================================
--- Profunctor optics (the default)
+-- Optic.Profunctor optics (the default)
 -- ====================================================================================
 --
 -- The van Laarhoven/profunctor encoding. An optic is a transformer of profunctors
 -- `P : Type → Type → Type`, polymorphic in `P`: the caller picks `P` and its instances.
--- No rank-2 `∀` is needed, because `P` is an ordinary `Π` over `Type → Type → Type`.
+-- No rank-2 `∀` is needed, because `P` is an ordinary `Π` Optic.over `Type → Type → Type`.
 --
--- `P` is chosen per interpretation: `Hom` updates, `Forget R` reads one value,
--- `ForgetList R` reads all foci, `ForgetOpt R` reads at most one, and `Writer Δ`
--- updates while recording a delta (the engine's write-set).
+-- `P` is chosen per interpretation: `Optic.Hom` updates, `Optic.Forget R` reads one value,
+-- `Optic.ForgetList R` reads all foci, `Optic.ForgetOpt R` reads at most one, and `Optic.Writer Δ`
+-- updates while recording a delta (the engine's write-Optic.set).
 --
 -- Names ending in `P` are the profunctor forms, so they coexist with the store
--- encoding's `Lens`/`PLens`/`ALens` above (`LensP`, `PrismP`, `TraversalP`, `IsoP`).
--- A superclass is an instance-implicit parameter (`[super : Profunctor P]`), not
--- `extends`, so every signature that forms `Strong P` also carries `[Profunctor P]`;
--- at a variable `P` a class method is applied with `@` (`@Strong.first' P d i …`),
+-- encoding's `Optic.Lens`/`Optic.PLens`/`Optic.ALens` above (`Optic.LensP`, `Optic.PrismP`, `Optic.TraversalP`, `IsoP`).
+-- A superclass is an instance-implicit parameter (`[super : Optic.Profunctor P]`), not
+-- `extends`, so every signature that forms `Optic.Strong P` also carries `[Optic.Profunctor P]`;
+-- at a variable `P` a class method is applied with `@` (`@Optic.Strong.first' P d i …`),
 -- because instance search does not run on a variable head.
 
--- ## Sums (the `Choice` side)
+-- ## Sums (the `Optic.Choice` side)
 
-/-- A disjoint sum, the type `Choice` acts on. (lib/Eff.wiz's `Sum` carries the effect
+/-- A disjoint sum, the type `Optic.Choice` acts on. (lib/Eff.wiz's `Sum` carries the effect
 row vocabulary; this one is only the optic's coproduct.) -/
-inductive Coprod (A B : Type) where
+inductive Optic.Coprod (A B : Type) where
   | inl (a : A)
   | inr (b : B)
 
 -- ## The classes
 
 /-- A profunctor: `dimap` maps both ends, contravariantly in the source. -/
-class Profunctor (P : Type → Type → Type) where
+class Optic.Profunctor (P : Type → Type → Type) where
   dimap : {A B C D : Type} → (A → B) → (C → D) → P B C → P A D
 
-/-- `Strong`: the profunctor can carry a context `C` alongside (`first'`). -/
-class Strong (P : Type → Type → Type) [super : Profunctor P] where
+/-- `Optic.Strong`: the profunctor can carry a context `C` alongside (`first'`). -/
+class Optic.Strong (P : Type → Type → Type) [super : Optic.Profunctor P] where
   first' : {A B C : Type} → P A B → P (A × C) (B × C)
 
-/-- `Choice`: the profunctor can carry a sum (`left'`). -/
-class Choice (P : Type → Type → Type) [super : Profunctor P] where
-  left' : {A B C : Type} → P A B → P (Coprod A C) (Coprod B C)
+/-- `Optic.Choice`: the profunctor can carry a sum (`left'`). -/
+class Optic.Choice (P : Type → Type → Type) [super : Optic.Profunctor P] where
+  left' : {A B C : Type} → P A B → P (Optic.Coprod A C) (Optic.Coprod B C)
 
-/-- `Wandering`: the profunctor can visit any number of foci (the traversal power). The
+/-- `Optic.Wandering`: the profunctor can visit any number of foci (the traversal power). The
 argument is the traversal itself, polymorphic in an applicative `F`. -/
-class Wandering (P : Type → Type → Type) [super : Profunctor P] where
+class Optic.Wandering (P : Type → Type → Type) [super : Optic.Profunctor P] where
   wander : {A B S T : Type} →
     ({F : Type → Type} → [i : Applicative F] → (A → F B) → S → F T) → P A B → P S T
 
 /-- `lmap`: map the source. -/
-def Profunctor.lmap {P : Type → Type → Type} [d : Profunctor P] {A B C : Type}
+def Optic.Profunctor.lmap {P : Type → Type → Type} [d : Optic.Profunctor P] {A B C : Type}
     (f : A → B) (x : P B C) : P A C :=
-  @Profunctor.dimap P d A B C C f (fun c => c) x
+  @Optic.Profunctor.dimap P d A B C C f (fun c => c) x
 /-- `rmap`: map the target. -/
-def Profunctor.rmap {P : Type → Type → Type} [d : Profunctor P] {A B C : Type}
+def Optic.Profunctor.rmap {P : Type → Type → Type} [d : Optic.Profunctor P] {A B C : Type}
     (g : B → C) (x : P A B) : P A C :=
-  @Profunctor.dimap P d A A B C (fun a => a) g x
+  @Optic.Profunctor.dimap P d A A B C (fun a => a) g x
 
 /-- The second component of a pair, from `first'` and a swap. -/
-def Strong.second' {P : Type → Type → Type} [d : Profunctor P] [i : Strong P]
+def Optic.Strong.second' {P : Type → Type → Type} [d : Optic.Profunctor P] [i : Optic.Strong P]
     {A B C : Type} (x : P A B) : P (C × A) (C × B) :=
-  @Profunctor.dimap P d (C × A) (A × C) (B × C) (C × B)
+  @Optic.Profunctor.dimap P d (C × A) (A × C) (B × C) (C × B)
     (fun ca => (ca.2, ca.1)) (fun bc => (bc.2, bc.1))
-    (@Strong.first' P d i A B C x)
+    (@Optic.Strong.first' P d i A B C x)
 
 /-- The right injection of a sum, from `left'` and a swap. -/
-def Choice.right' {P : Type → Type → Type} [d : Profunctor P] [c : Choice P]
-    {A B C : Type} (x : P A B) : P (Coprod C A) (Coprod C B) :=
-  @Profunctor.dimap P d (Coprod C A) (Coprod A C) (Coprod B C) (Coprod C B)
+def Optic.Choice.right' {P : Type → Type → Type} [d : Optic.Profunctor P] [c : Optic.Choice P]
+    {A B C : Type} (x : P A B) : P (Optic.Coprod C A) (Optic.Coprod C B) :=
+  @Optic.Profunctor.dimap P d (Optic.Coprod C A) (Optic.Coprod A C) (Optic.Coprod B C) (Optic.Coprod C B)
     (fun ca => match ca with | .inl c => .inr c | .inr a => .inl a)
     (fun cb => match cb with | .inl b => .inr b | .inr c => .inl c)
-    (@Choice.left' P d c A B C x)
+    (@Optic.Choice.left' P d c A B C x)
 
 -- ## The optics
 
-/-- An iso: a profunctor transformer for any `Profunctor`. -/
-def Iso (S T A B : Type) : Type 1 :=
-  {P : Type → Type → Type} → [pf : Profunctor P] → (P A B → P S T)
-/-- A lens: `Strong` (a focus in a product context). -/
-def LensP (S T A B : Type) : Type 1 :=
-  {P : Type → Type → Type} → [pf : Profunctor P] → [st : Strong P] → (P A B → P S T)
-/-- A prism: `Choice` (a focus in a sum context). -/
-def PrismP (S T A B : Type) : Type 1 :=
-  {P : Type → Type → Type} → [pf : Profunctor P] → [ch : Choice P] → (P A B → P S T)
-/-- A traversal: `Wandering` (any number of foci). -/
-def TraversalP (S T A B : Type) : Type 1 :=
-  {P : Type → Type → Type} → [pf : Profunctor P] → [wd : Wandering P] →
+/-- An Optic.iso: a profunctor transformer for any `Optic.Profunctor`. -/
+def Optic.Iso (S T A B : Type) : Type 1 :=
+  {P : Type → Type → Type} → [pf : Optic.Profunctor P] → (P A B → P S T)
+/-- A Optic.lens: `Optic.Strong` (a focus in a product context). -/
+def Optic.LensP (S T A B : Type) : Type 1 :=
+  {P : Type → Type → Type} → [pf : Optic.Profunctor P] → [st : Optic.Strong P] → (P A B → P S T)
+/-- A Optic.prism: `Optic.Choice` (a focus in a sum context). -/
+def Optic.PrismP (S T A B : Type) : Type 1 :=
+  {P : Type → Type → Type} → [pf : Optic.Profunctor P] → [ch : Optic.Choice P] → (P A B → P S T)
+/-- A traversal: `Optic.Wandering` (any number of foci). -/
+def Optic.TraversalP (S T A B : Type) : Type 1 :=
+  {P : Type → Type → Type} → [pf : Optic.Profunctor P] → [wd : Optic.Wandering P] →
     (P A B → P S T)
 
-/-- An iso from `to : S → A` and `from : B → T`. -/
-def iso {S T A B : Type} (to : S → A) (from : B → T) : Iso S T A B :=
-  fun {P : Type → Type → Type} [d : Profunctor P] =>
-    @Profunctor.dimap P d S A B T to from
+/-- An Optic.iso from `to : S → A` and `from : B → T`. -/
+def Optic.iso {S T A B : Type} (to : S → A) (from : B → T) : Optic.Iso S T A B :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] =>
+    @Optic.Profunctor.dimap P d S A B T to from
 
-/-- A lens from `get` and `put`: `s ↦ (get s, s)` through `first'`. -/
-def lens {S T A B : Type} (get : S → A) (put : S → B → T) : LensP S T A B :=
-  fun {P : Type → Type → Type} [d : Profunctor P] [i : Strong P] (x : P A B) =>
-    @Profunctor.dimap P d S (A × S) (B × S) T
+/-- A Optic.lens from `get` and `put`: `s ↦ (get s, s)` through `first'`. -/
+def Optic.lens {S T A B : Type} (get : S → A) (put : S → B → T) : Optic.LensP S T A B :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] [i : Optic.Strong P] (x : P A B) =>
+    @Optic.Profunctor.dimap P d S (A × S) (B × S) T
       (fun s => (get s, s))
       (fun bs => put bs.2 bs.1)
-      (@Strong.first' P d i A B S x)
+      (@Optic.Strong.first' P d i A B S x)
 
-/-- A prism from a matcher `S → A ⊕ T` (`.inl` is a focus; `.inr` is the rebuilt
+/-- A Optic.prism from a matcher `S → A ⊕ T` (`.inl` is a focus; `.inr` is the rebuilt
 non-match) and a builder `B → T`. -/
-def prism {S T A B : Type} (matchS : S → Coprod A T) (build : B → T) :
-    PrismP S T A B :=
-  fun {P : Type → Type → Type} [d : Profunctor P] [c : Choice P] (x : P A B) =>
-    @Profunctor.dimap P d S (Coprod A T) (Coprod B T) T
+def Optic.prism {S T A B : Type} (matchS : S → Optic.Coprod A T) (build : B → T) :
+    Optic.PrismP S T A B :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] [c : Optic.Choice P] (x : P A B) =>
+    @Optic.Profunctor.dimap P d S (Optic.Coprod A T) (Optic.Coprod B T) T
       matchS
       (fun cb => match cb with | .inl b => build b | .inr t => t)
-      (@Choice.left' P d c A B T x)
+      (@Optic.Choice.left' P d c A B T x)
 
 /-- A traversal from a `traverse`-shaped function. -/
-def traversalOf {S T A B : Type}
+def Optic.traversalOf {S T A B : Type}
     (trav : {F : Type → Type} → [i : Applicative F] → (A → F B) → S → F T) :
-    TraversalP S T A B :=
-  fun {P : Type → Type → Type} [d : Profunctor P] [w : Wandering P] (x : P A B) =>
-    @Wandering.wander P d w A B S T trav x
+    Optic.TraversalP S T A B :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] [w : Optic.Wandering P] (x : P A B) =>
+    @Optic.Wandering.wander P d w A B S T trav x
 
 -- ## Interpretations
 
-/-- `Hom`: the update interpretation (`P A B = A → B`). -/
-def Hom (A B : Type) : Type := A → B
-/-- `Id`: the identity applicative, used to run a traversal at `Hom`. -/
-def Id (A : Type) : Type := A
-/-- `Forget R`: the read-one interpretation (`P S T = S → R`). -/
-def Forget (R S T : Type) : Type := S → R
-/-- `ForgetList R`: the read-many interpretation (`P S T = S → List R`). -/
-def ForgetList (R S T : Type) : Type := S → List R
-/-- `ForgetOpt R`: the read-at-most-one interpretation (`P S T = S → Option R`). -/
-def ForgetOpt (R S T : Type) : Type := S → Option R
-/-- `ConstList R`: the constant applicative used by `ForgetList`'s `wander`. -/
-def ConstList (R X : Type) : Type := List R
+/-- `Optic.Hom`: the update interpretation (`P A B = A → B`). -/
+def Optic.Hom (A B : Type) : Type := A → B
+/-- `Optic.Id`: the identity applicative, used to run a traversal at `Optic.Hom`. -/
+def Optic.Id (A : Type) : Type := A
+/-- `Optic.Forget R`: the read-one interpretation (`P S T = S → R`). -/
+def Optic.Forget (R S T : Type) : Type := S → R
+/-- `Optic.ForgetList R`: the read-many interpretation (`P S T = S → List R`). -/
+def Optic.ForgetList (R S T : Type) : Type := S → List R
+/-- `Optic.ForgetOpt R`: the read-at-most-one interpretation (`P S T = S → Option R`). -/
+def Optic.ForgetOpt (R S T : Type) : Type := S → Option R
+/-- `Optic.ConstList R`: the constant applicative used by `Optic.ForgetList`'s `wander`. -/
+def Optic.ConstList (R X : Type) : Type := List R
 
-/-- `Writer Δ`: an update that also records a delta (`P S T = S → T × Δ`). -/
-def Writer (M S T : Type) : Type := S → T × M
+/-- `Optic.Writer Δ`: an update that also records a delta (`P S T = S → T × Δ`). -/
+def Optic.Writer (M S T : Type) : Type := S → T × M
 /-- The writer applicative `X ↦ X × Δ`. -/
-def WriterF (M X : Type) : Type := X × M
+def Optic.WriterF (M X : Type) : Type := X × M
 
-instance : Profunctor Hom where
+instance : Optic.Profunctor Optic.Hom where
   dimap := fun f g h => fun a => g (h (f a))
-instance : Strong Hom where
+instance : Optic.Strong Optic.Hom where
   first' := fun h ac => (h ac.1, ac.2)
-instance : Choice Hom where
+instance : Optic.Choice Optic.Hom where
   left' := fun h x => match x with
     | .inl a => .inl (h a)
     | .inr c => .inr c
-instance : Applicative Id where
+instance : Applicative Optic.Id where
   pure := fun a => a
   seq := fun f a => f a
-instance : Wandering Hom where
+instance : Optic.Wandering Optic.Hom where
   wander := fun (trav : {F : Type → Type} → [i : Applicative F] → (A → F B) → S → F T)
-      (h : A → B) (s : S) => trav (F := Id) (fun a => h a) s
+      (h : A → B) (s : S) => trav (F := Optic.Id) (fun a => h a) s
 
-instance {R : Type} : Profunctor (Forget R) where
+instance {R : Type} : Optic.Profunctor (Optic.Forget R) where
   dimap := fun f g h => fun a => h (f a)
-instance {R : Type} : Strong (Forget R) where
+instance {R : Type} : Optic.Strong (Optic.Forget R) where
   first' := fun h ac => h ac.1
 
-instance {R : Type} : Profunctor (ForgetList R) where
+instance {R : Type} : Optic.Profunctor (Optic.ForgetList R) where
   dimap := fun f g h => fun a => h (f a)
-instance {R : Type} : Strong (ForgetList R) where
+instance {R : Type} : Optic.Strong (Optic.ForgetList R) where
   first' := fun h ac => h ac.1
-instance {R : Type} : Choice (ForgetList R) where
+instance {R : Type} : Optic.Choice (Optic.ForgetList R) where
   left' := fun h x => match x with
     | .inl a => h a
     | .inr c => List.nil
-instance {R : Type} : Applicative (ConstList R) where
+instance {R : Type} : Applicative (Optic.ConstList R) where
   pure := fun x => List.nil
   seq := fun xs ys => List.append xs ys
-instance {ω R : Type} : Wandering (ForgetList R) where
+instance {ω R : Type} : Optic.Wandering (Optic.ForgetList R) where
   wander := fun (trav : {F : Type → Type} → [i : Applicative F] → (A → F B) → S → F T)
-      (h : A → List R) (s : S) => trav (F := ConstList R) h s
+      (h : A → List R) (s : S) => trav (F := Optic.ConstList R) h s
 
-instance {R : Type} : Profunctor (ForgetOpt R) where
+instance {R : Type} : Optic.Profunctor (Optic.ForgetOpt R) where
   dimap := fun f g h => fun a => h (f a)
-instance {R : Type} : Strong (ForgetOpt R) where
+instance {R : Type} : Optic.Strong (Optic.ForgetOpt R) where
   first' := fun h ac => h ac.1
-instance {R : Type} : Choice (ForgetOpt R) where
+instance {R : Type} : Optic.Choice (Optic.ForgetOpt R) where
   left' := fun h x => match x with
     | .inl a => h a
     | .inr c => Option.none
 
-/-- The monoid of deltas a `Writer` interpretation accumulates. -/
-class Delta (M : Type) where
+/-- The monoid of deltas a `Optic.Writer` interpretation accumulates. -/
+class Optic.Delta (M : Type) where
   empty : M
   append : M → M → M
 /-- Lists are the delta monoid of independent records. -/
-instance {A : Type} : Delta (List A) where
+instance {A : Type} : Optic.Delta (List A) where
   empty := List.nil
   append := List.append
 
-instance {M : Type} [m : Delta M] : Applicative (WriterF M) where
-  pure := fun x => (x, Delta.empty)
-  seq := fun gd xd => (gd.1 xd.1, Delta.append gd.2 xd.2)
-instance {M : Type} : Profunctor (Writer M) where
+instance {M : Type} [m : Optic.Delta M] : Applicative (Optic.WriterF M) where
+  pure := fun x => (x, Optic.Delta.empty)
+  seq := fun gd xd => (gd.1 xd.1, Optic.Delta.append gd.2 xd.2)
+instance {M : Type} : Optic.Profunctor (Optic.Writer M) where
   dimap := fun f g h => fun a => let r := h (f a); (g r.1, r.2)
-instance {M : Type} : Strong (Writer M) where
+instance {M : Type} : Optic.Strong (Optic.Writer M) where
   first' := fun h ac => let r := h ac.1; ((r.1, ac.2), r.2)
-instance {M : Type} [m : Delta M] : Choice (Writer M) where
+instance {M : Type} [m : Optic.Delta M] : Optic.Choice (Optic.Writer M) where
   left' := fun h x => match x with
     | .inl a => let r := h a; (.inl r.1, r.2)
-    | .inr c => (.inr c, Delta.empty)
-instance {ω M : Type} [m : Delta M] : Wandering (Writer M) where
+    | .inr c => (.inr c, Optic.Delta.empty)
+instance {ω M : Type} [m : Optic.Delta M] : Optic.Wandering (Optic.Writer M) where
   wander := fun (trav : {F : Type → Type} → [i : Applicative F] → (A → F B) → S → F T)
-      (h : A → B × M) (s : S) => trav (F := WriterF M) h s
+      (h : A → B × M) (s : S) => trav (F := Optic.WriterF M) h s
 
 -- ## Reading and writing
 
-/-- `view`: run a lens at `Forget`. -/
-def view {S : Type} {ω A : Type} (l : LensP S S A A) (s : S) : A :=
-  l (P := Forget A) (fun a => a) s
-/-- `over`: run a lens at `Hom`. -/
-def over {S T A B : Type} (l : LensP S T A B) (f : A → B) (s : S) : T :=
-  l (P := Hom) f s
-/-- `set`: `over` with a constant. -/
-def set {S T A B : Type} (l : LensP S T A B) (b : B) (s : S) : T :=
-  over l (fun a => b) s
-/-- `toListOf` for a traversal: run it at `ForgetList`. -/
-def toListOf {S T B : Type} {ω A : Type} (tr : TraversalP S T A B) (s : S) : List A :=
-  tr (P := ForgetList A) (fun a => [a]) s
-/-- `toListOf` for a prism: the same `ForgetList` interpretation, typed at `PrismP`. -/
-def toListOfP {S T B : Type} {ω A : Type} (pr : PrismP S T A B) (s : S) : List A :=
-  pr (P := ForgetList A) (fun a => [a]) s
-/-- `preview`: run a prism at `ForgetOpt`. -/
-def preview {S : Type} {ω A : Type} (pr : PrismP S S A A) (s : S) : Option A :=
-  pr (P := ForgetOpt A) (fun a => Option.some a) s
-/-- `over` for a traversal. -/
-def overT {S T A B : Type} (tr : TraversalP S T A B) (f : A → B) (s : S) : T :=
-  tr (P := Hom) f s
-/-- `over` for a prism. -/
-def overP {S T A B : Type} (pr : PrismP S T A B) (f : A → B) (s : S) : T :=
-  pr (P := Hom) f s
-/-- `over` for an iso. -/
-def overI {S T A B : Type} (i : Iso S T A B) (f : A → B) (s : S) : T :=
-  i (P := Hom) f s
-/-- `view` for an iso (the `Forget` interpretation is a profunctor). -/
-def viewI {S : Type} {ω A : Type} (i : Iso S S A A) (s : S) : A :=
-  i (P := Forget A) (fun a => a) s
-/-- `over` that records a delta: the write-set interpretation. `f` returns the new focus
-and the delta for it; the optic composes the deltas with `Delta.append`. -/
-def overWrite {S T A B : Type} {ω M : Type} [m : Delta M] (tr : TraversalP S T A B)
+/-- `Optic.view`: run a Optic.lens at `Optic.Forget`. -/
+def Optic.view {S : Type} {ω A : Type} (l : Optic.LensP S S A A) (s : S) : A :=
+  l (P := Optic.Forget A) (fun a => a) s
+/-- `Optic.over`: run a Optic.lens at `Optic.Hom`. -/
+def Optic.over {S T A B : Type} (l : Optic.LensP S T A B) (f : A → B) (s : S) : T :=
+  l (P := Optic.Hom) f s
+/-- `Optic.set`: `Optic.over` with a constant. -/
+def Optic.set {S T A B : Type} (l : Optic.LensP S T A B) (b : B) (s : S) : T :=
+  Optic.over l (fun a => b) s
+/-- `Optic.toListOf` for a traversal: run it at `Optic.ForgetList`. -/
+def Optic.toListOf {S T B : Type} {ω A : Type} (tr : Optic.TraversalP S T A B) (s : S) : List A :=
+  tr (P := Optic.ForgetList A) (fun a => [a]) s
+/-- `Optic.toListOf` for a Optic.prism: the same `Optic.ForgetList` interpretation, typed at `Optic.PrismP`. -/
+def Optic.toListOfP {S T B : Type} {ω A : Type} (pr : Optic.PrismP S T A B) (s : S) : List A :=
+  pr (P := Optic.ForgetList A) (fun a => [a]) s
+/-- `Optic.preview`: run a Optic.prism at `Optic.ForgetOpt`. -/
+def Optic.preview {S : Type} {ω A : Type} (pr : Optic.PrismP S S A A) (s : S) : Option A :=
+  pr (P := Optic.ForgetOpt A) (fun a => Option.some a) s
+/-- `Optic.over` for a traversal. -/
+def Optic.overT {S T A B : Type} (tr : Optic.TraversalP S T A B) (f : A → B) (s : S) : T :=
+  tr (P := Optic.Hom) f s
+/-- `Optic.over` for a Optic.prism. -/
+def Optic.overP {S T A B : Type} (pr : Optic.PrismP S T A B) (f : A → B) (s : S) : T :=
+  pr (P := Optic.Hom) f s
+/-- `Optic.over` for an Optic.iso. -/
+def Optic.overI {S T A B : Type} (i : Optic.Iso S T A B) (f : A → B) (s : S) : T :=
+  i (P := Optic.Hom) f s
+/-- `Optic.view` for an Optic.iso (the `Optic.Forget` interpretation is a profunctor). -/
+def Optic.viewI {S : Type} {ω A : Type} (i : Optic.Iso S S A A) (s : S) : A :=
+  i (P := Optic.Forget A) (fun a => a) s
+/-- `Optic.over` that records a delta: the write-Optic.set interpretation. `f` returns the new focus
+and the delta for it; the optic composes the deltas with `Optic.Delta.append`. -/
+def Optic.overWrite {S T A B : Type} {ω M : Type} [m : Optic.Delta M] (tr : Optic.TraversalP S T A B)
     (f : A → B × M) (s : S) : T × M :=
-  tr (P := Writer M) f s
-/-- The lens version of `overWrite`. -/
-def overWriteL {S T A B : Type} {ω M : Type} [m : Delta M] (l : LensP S T A B)
+  tr (P := Optic.Writer M) f s
+/-- The Optic.lens version of `Optic.overWrite`. -/
+def Optic.overWriteL {S T A B : Type} {ω M : Type} [m : Optic.Delta M] (l : Optic.LensP S T A B)
     (f : A → B × M) (s : S) : T × M :=
-  l (P := Writer M) f s
-/-- The prism version of `overWrite`. -/
-def overWriteP {S T A B : Type} {ω M : Type} [m : Delta M] (pr : PrismP S T A B)
+  l (P := Optic.Writer M) f s
+/-- The Optic.prism version of `Optic.overWrite`. -/
+def Optic.overWriteP {S T A B : Type} {ω M : Type} [m : Optic.Delta M] (pr : Optic.PrismP S T A B)
     (f : A → B × M) (s : S) : T × M :=
-  pr (P := Writer M) f s
+  pr (P := Optic.Writer M) f s
 
 -- ## Composition
 
 /-- Compose two lenses (`s.f.g`). -/
-def LensP.comp {S T A B C D : Type} (l : LensP S T A B) (m : LensP A B C D) :
-    LensP S T C D :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] [st : Strong P] (x : P C D) =>
+def Optic.LensP.comp {S T A B C D : Type} (l : Optic.LensP S T A B) (m : Optic.LensP A B C D) :
+    Optic.LensP S T C D :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] [st : Optic.Strong P] (x : P C D) =>
     l (P := P) (m (P := P) x)
 /-- Compose two traversals (every focus of the inner under every focus of the outer). -/
-def TraversalP.comp {S T A B C D : Type} (l : TraversalP S T A B)
-    (m : TraversalP A B C D) : TraversalP S T C D :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] [wd : Wandering P] (x : P C D) =>
+def Optic.TraversalP.comp {S T A B C D : Type} (l : Optic.TraversalP S T A B)
+    (m : Optic.TraversalP A B C D) : Optic.TraversalP S T C D :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] [wd : Optic.Wandering P] (x : P C D) =>
     l (P := P) (m (P := P) x)
 /-- Compose two prisms. -/
-def PrismP.comp {S T A B C D : Type} (l : PrismP S T A B) (m : PrismP A B C D) :
-    PrismP S T C D :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] [ch : Choice P] (x : P C D) =>
+def Optic.PrismP.comp {S T A B C D : Type} (l : Optic.PrismP S T A B) (m : Optic.PrismP A B C D) :
+    Optic.PrismP S T C D :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] [ch : Optic.Choice P] (x : P C D) =>
     l (P := P) (m (P := P) x)
 /-- Compose two isos. -/
-def IsoP.comp {S T A B C D : Type} (l : Iso S T A B) (m : Iso A B C D) :
-    Iso S T C D :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] (x : P C D) =>
+def Optic.IsoP.comp {S T A B C D : Type} (l : Optic.Iso S T A B) (m : Optic.Iso A B C D) :
+    Optic.Iso S T C D :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] (x : P C D) =>
     l (P := P) (m (P := P) x)
 
 -- ## Common optics
 
-/-- The first component of a pair, as a profunctor lens. -/
-def fstL {A C : Type} : LensP (A × C) (A × C) A A :=
-  fun {P : Type → Type → Type} [d : Profunctor P] [i : Strong P] =>
-    @Strong.first' P d i A A C
+/-- The first component of a pair, as a profunctor Optic.lens. -/
+def Optic.fstL {A C : Type} : Optic.LensP (A × C) (A × C) A A :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] [i : Optic.Strong P] =>
+    @Optic.Strong.first' P d i A A C
 /-- The second component of a pair. -/
-def sndL {A C : Type} : LensP (C × A) (C × A) A A :=
-  fun {P : Type → Type → Type} [d : Profunctor P] [i : Strong P] =>
-    @Strong.second' P d i A A C
+def Optic.sndL {A C : Type} : Optic.LensP (C × A) (C × A) A A :=
+  fun {P : Type → Type → Type} [d : Optic.Profunctor P] [i : Optic.Strong P] =>
+    @Optic.Strong.second' P d i A A C
 
 /-- Every element of a list, as a traversal. -/
-def listWander {A B : Type} {F : Type → Type} [i : Applicative F] (f : A → F B) :
+def Optic.listWander {A B : Type} {F : Type → Type} [i : Applicative F] (f : A → F B) :
     List A → F (List B)
   | .nil => @Applicative.pure F i (List B) (List.nil)
   | .cons x xs =>
@@ -736,16 +736,16 @@ def listWander {A B : Type} {F : Type → Type} [i : Applicative F] (f : A → F
       (@Applicative.seq F i B (List B → List B)
         (@Applicative.pure F i (B → List B → List B) (fun b bs => List.cons b bs))
         (f x))
-      (listWander f xs)
-/-- The list traversal function, named so it can be passed to `traversalOf`. -/
-def listTrav {A : Type} : {F : Type → Type} → [i : Applicative F] →
+      (Optic.listWander f xs)
+/-- The list traversal function, named so it can be passed to `Optic.traversalOf`. -/
+def Optic.listTrav {A : Type} : {F : Type → Type} → [i : Applicative F] →
     (A → F A) → List A → F (List A) :=
-  fun {F : Type → Type} [i : Applicative F] f xs => listWander (A := A) (B := A) f xs
+  fun {F : Type → Type} [i : Applicative F] f xs => Optic.listWander (A := A) (B := A) f xs
 /-- The list traversal. -/
-def listT {A : Type} : TraversalP (List A) (List A) A A := traversalOf listTrav
-/-- The head of a list, as a prism (0 or 1 focus). -/
-def headP {A : Type} : PrismP (List A) (List A) A A :=
-  prism
+def Optic.listT {A : Type} : Optic.TraversalP (List A) (List A) A A := Optic.traversalOf Optic.listTrav
+/-- The head of a list, as a Optic.prism (0 or 1 focus). -/
+def Optic.headP {A : Type} : Optic.PrismP (List A) (List A) A A :=
+  Optic.prism
     (fun s => match s with
       | .nil => .inr List.nil
       | .cons x xs => .inl x)
@@ -753,7 +753,7 @@ def headP {A : Type} : PrismP (List A) (List A) A A :=
 
 /-- Every element of a list that satisfies `keep`, as a traversal (the shape of an index
 bucket: the predicate chooses the entries in the bucket). -/
-def listWanderWhere {A : Type} (keep : A → Bool) {F : Type → Type} [i : Applicative F]
+def Optic.listWanderWhere {A : Type} (keep : A → Bool) {F : Type → Type} [i : Applicative F]
     (f : A → F A) : List A → F (List A)
   | .nil => @Applicative.pure F i (List A) List.nil
   | .cons x xs =>
@@ -763,218 +763,218 @@ def listWanderWhere {A : Type} (keep : A → Bool) {F : Type → Type} [i : Appl
         (@Applicative.seq F i A (List A → List A)
           (@Applicative.pure F i (A → List A → List A) (fun a as => List.cons a as))
           (f x))
-        (listWanderWhere keep f xs)
+        (Optic.listWanderWhere keep f xs)
     | .false =>
       @Applicative.seq F i (List A) (List A)
         (@Applicative.seq F i A (List A → List A)
           (@Applicative.pure F i (A → List A → List A) (fun a as => List.cons a as))
           (@Applicative.pure F i A x))
-        (listWanderWhere keep f xs)
-/-- The filtered-list traversal function, named so it can be passed to `traversalOf`. -/
-def listWhereTrav {A : Type} (keep : A → Bool) : {F : Type → Type} → [i : Applicative F] →
+        (Optic.listWanderWhere keep f xs)
+/-- The filtered-list traversal function, named so it can be passed to `Optic.traversalOf`. -/
+def Optic.listWhereTrav {A : Type} (keep : A → Bool) : {F : Type → Type} → [i : Applicative F] →
     (A → F A) → List A → F (List A) :=
-  fun {F : Type → Type} [i : Applicative F] f xs => listWanderWhere keep f xs
+  fun {F : Type → Type} [i : Applicative F] f xs => Optic.listWanderWhere keep f xs
 /-- Every element of a list that satisfies `keep`. -/
-def listWhereT {A : Type} (keep : A → Bool) : TraversalP (List A) (List A) A A :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] [wd : Wandering P] (x : P A A) =>
-    @Wandering.wander P pf wd A A (List A) (List A) (listWhereTrav keep) x
+def Optic.listWhereT {A : Type} (keep : A → Bool) : Optic.TraversalP (List A) (List A) A A :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] [wd : Optic.Wandering P] (x : P A A) =>
+    @Optic.Wandering.wander P pf wd A A (List A) (List A) (Optic.listWhereTrav keep) x
 
 -- ## Laws
 
 /-- `dimap id id = id`. -/
-def Profunctor.Lawful (P : Type → Type → Type) [d : Profunctor P] : Prop :=
+def Optic.Profunctor.Lawful (P : Type → Type → Type) [d : Optic.Profunctor P] : Prop :=
   {A B : Type} → (x : P A B) →
-    @Profunctor.dimap P d A A B B (fun a => a) (fun b => b) x = x
+    @Optic.Profunctor.dimap P d A A B B (fun a => a) (fun b => b) x = x
 
 /-- `first'` is natural in both ends. -/
-def Strong.Lawful (P : Type → Type → Type) [d : Profunctor P] [i : Strong P] : Prop :=
+def Optic.Strong.Lawful (P : Type → Type → Type) [d : Optic.Profunctor P] [i : Optic.Strong P] : Prop :=
   {A A' B B' C : Type} → (f : A' → A) → (g : B → B') → (x : P A B) →
-    @Strong.first' P d i A' B' C (@Profunctor.dimap P d A' A B B' f g x) =
-    @Profunctor.dimap P d (A' × C) (A × C) (B × C) (B' × C)
+    @Optic.Strong.first' P d i A' B' C (@Optic.Profunctor.dimap P d A' A B B' f g x) =
+    @Optic.Profunctor.dimap P d (A' × C) (A × C) (B × C) (B' × C)
       (fun ac => (f ac.1, ac.2)) (fun bc => (g bc.1, bc.2))
-      (@Strong.first' P d i A B C x)
+      (@Optic.Strong.first' P d i A B C x)
 
 /-- `left'` is natural in both ends. -/
-def Choice.Lawful (P : Type → Type → Type) [d : Profunctor P] [c : Choice P] : Prop :=
+def Optic.Choice.Lawful (P : Type → Type → Type) [d : Optic.Profunctor P] [c : Optic.Choice P] : Prop :=
   {A A' B B' C : Type} → (f : A' → A) → (g : B → B') → (x : P A B) →
-    @Choice.left' P d c A' B' C (@Profunctor.dimap P d A' A B B' f g x) =
-    @Profunctor.dimap P d (Coprod A' C) (Coprod A C) (Coprod B C) (Coprod B' C)
+    @Optic.Choice.left' P d c A' B' C (@Optic.Profunctor.dimap P d A' A B B' f g x) =
+    @Optic.Profunctor.dimap P d (Optic.Coprod A' C) (Optic.Coprod A C) (Optic.Coprod B C) (Optic.Coprod B' C)
       (fun ac => match ac with | .inl a => .inl (f a) | .inr c => .inr c)
       (fun bc => match bc with | .inl b => .inl (g b) | .inr c => .inr c)
-      (@Choice.left' P d c A B C x)
+      (@Optic.Choice.left' P d c A B C x)
 
 /-- The identity traversal, as a named function. -/
-def idTrav {A : Type} : {F : Type → Type} → [i : Applicative F] →
+def Optic.idTrav {A : Type} : {F : Type → Type} → [i : Applicative F] →
     (A → F A) → A → F A :=
   fun {F : Type → Type} [i : Applicative F] f a => f a
 /-- The identity traversal wanders to the identity. -/
-def Wandering.Lawful (P : Type → Type → Type) [d : Profunctor P] [w : Wandering P] : Prop :=
+def Optic.Wandering.Lawful (P : Type → Type → Type) [d : Optic.Profunctor P] [w : Optic.Wandering P] : Prop :=
   {A : Type} → (x : P A A) →
-    @Wandering.wander P d w A A A A (idTrav (A := A)) x = x
+    @Optic.Wandering.wander P d w A A A A (Optic.idTrav (A := A)) x = x
 
 -- The laws hold for the interpretations used here (all by computation; the equations
--- are of functions, so `funext` is available if a pointwise proof is needed).
-/-- `Hom` is a lawful profunctor (by `rfl`). -/
-def Hom.profunctorLawful : Profunctor.Lawful Hom :=
+-- are of functions, so `Logic.funext` is available if a pointwise proof is needed).
+/-- `Optic.Hom` is a lawful profunctor (by `rfl`). -/
+def Optic.Hom.profunctorLawful : Optic.Profunctor.Lawful Optic.Hom :=
   fun {A B} x => rfl
-/-- `Hom` is a lawful strong profunctor (by `rfl`). -/
-def Hom.strongLawful : Strong.Lawful Hom :=
+/-- `Optic.Hom` is a lawful strong profunctor (by `rfl`). -/
+def Optic.Hom.strongLawful : Optic.Strong.Lawful Optic.Hom :=
   fun {A A' B B' C} f g x => rfl
-/-- `Hom` is a lawful choice profunctor (by `rfl`). -/
-def Hom.choiceLawful : Choice.Lawful Hom :=
+/-- `Optic.Hom` is a lawful choice profunctor (by `rfl`). -/
+def Optic.Hom.choiceLawful : Optic.Choice.Lawful Optic.Hom :=
   fun {A A' B B' C} f g x =>
-    funext (fun y => match y with
+    Logic.funext (fun y => match y with
       | .inl a => rfl
       | .inr c => rfl)
-/-- `Hom` is a lawful wandering profunctor (by `rfl`). -/
-def Hom.wanderingLawful : Wandering.Lawful Hom :=
+/-- `Optic.Hom` is a lawful wandering profunctor (by `rfl`). -/
+def Optic.Hom.wanderingLawful : Optic.Wandering.Lawful Optic.Hom :=
   fun {A} x => rfl
-/-- `ForgetList R` is a lawful profunctor (by `rfl`). -/
-def ForgetList.profunctorLawful {R : Type} : Profunctor.Lawful (ForgetList R) :=
+/-- `Optic.ForgetList R` is a lawful profunctor (by `rfl`). -/
+def Optic.ForgetList.profunctorLawful {R : Type} : Optic.Profunctor.Lawful (Optic.ForgetList R) :=
   fun {A B} x => rfl
-/-- `ForgetList R` is a lawful strong profunctor (by `rfl`). -/
-def ForgetList.strongLawful {R : Type} : Strong.Lawful (ForgetList R) :=
+/-- `Optic.ForgetList R` is a lawful strong profunctor (by `rfl`). -/
+def Optic.ForgetList.strongLawful {R : Type} : Optic.Strong.Lawful (Optic.ForgetList R) :=
   fun {A A' B B' C} f g x => rfl
-/-- `ForgetList R` is a lawful choice profunctor (by `rfl`). -/
-def ForgetList.choiceLawful {R : Type} : Choice.Lawful (ForgetList R) :=
+/-- `Optic.ForgetList R` is a lawful choice profunctor (by `rfl`). -/
+def Optic.ForgetList.choiceLawful {R : Type} : Optic.Choice.Lawful (Optic.ForgetList R) :=
   fun {A A' B B' C} f g x =>
-    funext (fun y => match y with
+    Logic.funext (fun y => match y with
       | .inl a => rfl
       | .inr c => rfl)
-/-- `ForgetList R` is a lawful wandering profunctor (by `rfl`). -/
-def ForgetList.wanderingLawful {ω R : Type} : Wandering.Lawful (ForgetList R) :=
+/-- `Optic.ForgetList R` is a lawful wandering profunctor (by `rfl`). -/
+def Optic.ForgetList.wanderingLawful {ω R : Type} : Optic.Wandering.Lawful (Optic.ForgetList R) :=
   fun {A} x => rfl
 
--- ## Lens laws, on the interpretations
+-- ## Optic.Lens laws, on the interpretations
 
 /-- GetPut: reading and writing back the same value is the identity. -/
-def LensP.GetPut {S A : Type} (l : LensP S S A A) : Prop :=
-  (s : S) → over l (fun a => a) s = s
+def Optic.LensP.GetPut {S A : Type} (l : Optic.LensP S S A A) : Prop :=
+  (s : S) → Optic.over l (fun a => a) s = s
 /-- PutGet: a write is what a subsequent read sees. -/
-def LensP.PutGet {S A : Type} (l : LensP S S A A) : Prop :=
-  (s : S) → (a : A) → view l (over l (fun b => a) s) = a
+def Optic.LensP.PutGet {S A : Type} (l : Optic.LensP S S A A) : Prop :=
+  (s : S) → (a : A) → Optic.view l (Optic.over l (fun b => a) s) = a
 /-- PutPut: the last write wins. -/
-def LensP.PutPut {S A : Type} (l : LensP S S A A) : Prop :=
-  (s : S) → (a b : A) → over l (fun c => b) (over l (fun c => a) s) =
-    over l (fun c => b) s
-/-- A lawful profunctor lens: GetPut, PutGet and PutPut. -/
-def LensP.Lawful {S A : Type} (l : LensP S S A A) : Prop :=
-  LensP.GetPut l × LensP.PutGet l × LensP.PutPut l
+def Optic.LensP.PutPut {S A : Type} (l : Optic.LensP S S A A) : Prop :=
+  (s : S) → (a b : A) → Optic.over l (fun c => b) (Optic.over l (fun c => a) s) =
+    Optic.over l (fun c => b) s
+/-- A lawful profunctor Optic.lens: GetPut, PutGet and PutPut. -/
+def Optic.LensP.Lawful {S A : Type} (l : Optic.LensP S S A A) : Prop :=
+  Optic.LensP.GetPut l × Optic.LensP.PutGet l × Optic.LensP.PutPut l
 
--- ## Store lenses as profunctor lenses
+-- ## Optic.Store lenses as profunctor lenses
 
--- The lift is one way: a store `Lens` is a get and a put, which is exactly what `lens`
+-- The lift is one way: a store `Optic.Lens` is a get and a put, which is exactly what `Optic.lens`
 -- needs. The other direction is not definable, and is why the store encoding stays: a
--- polymorphic optic is a transformer, so it cannot hand back the `Store A S` (the value
+-- polymorphic optic is a transformer, so it cannot hand back the `Optic.Store A S` (the value
 -- and the put-back) that a returned borrow (`Mut` in lib/Region.wiz) carries.
 
-/-- A store lens, as a profunctor lens, at a chosen `P` (fully applied, so it can be
-used where a profunctor optic is being built rather than passed). `view`/`over` agree
-definitionally with `Lens.get`/`Lens.over`. -/
-def LensP.ofLensAt {S A : Type} (l : Lens S A) {P : Type → Type → Type}
-    [pf : Profunctor P] [st : Strong P] (x : P A A) : P S S :=
-  @Profunctor.dimap P pf S (A × S) (A × S) S
-    (fun s => (Lens.get l s, s))
-    (fun bs => Lens.set l bs.2 bs.1)
-    (@Strong.first' P pf st A A S x)
+/-- A store Optic.lens, as a profunctor Optic.lens, at a chosen `P` (fully applied, so it can be
+used where a profunctor optic is being built rather than passed). `Optic.view`/`Optic.over` agree
+definitionally with `Optic.Lens.get`/`Optic.Lens.over`. -/
+def Optic.LensP.ofLensAt {S A : Type} (l : Optic.Lens S A) {P : Type → Type → Type}
+    [pf : Optic.Profunctor P] [st : Optic.Strong P] (x : P A A) : P S S :=
+  @Optic.Profunctor.dimap P pf S (A × S) (A × S) S
+    (fun s => (Optic.Lens.get l s, s))
+    (fun bs => Optic.Lens.set l bs.2 bs.1)
+    (@Optic.Strong.first' P pf st A A S x)
 
-/-- A store lens, as a profunctor lens. `view`/`over` agree definitionally with
-`Lens.get`/`Lens.over` (`LensP.ofLens_view`, `LensP.ofLens_over`), so derived field
-lenses (`deriving Lens`) work with this layer. Bind it to a name before passing it to
-`view`/`over`: a partially applied definition whose result is an optic cannot be an
-argument (`LensP.ofLens l` is fine in a `def` body, not in an argument position). -/
-def LensP.ofLens {S A : Type} (l : Lens S A) : LensP S S A A :=
-  fun {P : Type → Type → Type} [pf : Profunctor P] [st : Strong P] (x : P A A) =>
-    @LensP.ofLensAt S A l P pf st x
-/-- `LensP.ofLensAt` reads as the store lens's get (by `rfl`). -/
-def LensP.ofLens_view {S A : Type} (l : Lens S A) (s : S) :
-    LensP.ofLensAt l (P := Forget A) (fun a => a) s = Lens.get l s := rfl
-/-- `LensP.ofLensAt` writes as the store lens's over (by `rfl`). -/
-def LensP.ofLens_over {S A : Type} (l : Lens S A) (f : A → A) (s : S) :
-    LensP.ofLensAt l (P := Hom) f s = Lens.over l f s := rfl
+/-- A store Optic.lens, as a profunctor Optic.lens. `Optic.view`/`Optic.over` agree definitionally with
+`Optic.Lens.get`/`Optic.Lens.over` (`Optic.LensP.ofLens_view`, `Optic.LensP.ofLens_over`), so derived field
+lenses (`deriving Optic.Lens`) work with this layer. Bind it to a name before passing it to
+`Optic.view`/`Optic.over`: a partially applied definition whose result is an optic cannot be an
+argument (`Optic.LensP.ofLens l` is fine in a `def` body, not in an argument position). -/
+def Optic.LensP.ofLens {S A : Type} (l : Optic.Lens S A) : Optic.LensP S S A A :=
+  fun {P : Type → Type → Type} [pf : Optic.Profunctor P] [st : Optic.Strong P] (x : P A A) =>
+    @Optic.LensP.ofLensAt S A l P pf st x
+/-- `Optic.LensP.ofLensAt` reads as the store Optic.lens's get (by `rfl`). -/
+def Optic.LensP.ofLens_view {S A : Type} (l : Optic.Lens S A) (s : S) :
+    Optic.LensP.ofLensAt l (P := Optic.Forget A) (fun a => a) s = Optic.Lens.get l s := rfl
+/-- `Optic.LensP.ofLensAt` writes as the store Optic.lens's Optic.over (by `rfl`). -/
+def Optic.LensP.ofLens_over {S A : Type} (l : Optic.Lens S A) (f : A → A) (s : S) :
+    Optic.LensP.ofLensAt l (P := Optic.Hom) f s = Optic.Lens.over l f s := rfl
 
 /-- GetPut transfers through the lift. -/
-def LensP.ofLens_getPut {S A : Type} (l : Lens S A) (h : Lens.Lawful l) (s : S) :
-    LensP.ofLensAt l (P := Hom) (fun a => a) s = s := h.1 s
+def Optic.LensP.ofLens_getPut {S A : Type} (l : Optic.Lens S A) (h : Optic.Lens.Lawful l) (s : S) :
+    Optic.LensP.ofLensAt l (P := Optic.Hom) (fun a => a) s = s := h.1 s
 /-- PutGet transfers through the lift. -/
-def LensP.ofLens_putGet {S A : Type} (l : Lens S A) (h : Lens.Lawful l) (s : S) (a : A) :
-    LensP.ofLensAt l (P := Forget A) (fun x => x)
-      (LensP.ofLensAt l (P := Hom) (fun x => a) s) = a := h.2.1 s a
+def Optic.LensP.ofLens_putGet {S A : Type} (l : Optic.Lens S A) (h : Optic.Lens.Lawful l) (s : S) (a : A) :
+    Optic.LensP.ofLensAt l (P := Optic.Forget A) (fun x => x)
+      (Optic.LensP.ofLensAt l (P := Optic.Hom) (fun x => a) s) = a := h.2.1 s a
 /-- PutPut transfers through the lift. -/
-def LensP.ofLens_putPut {S A : Type} (l : Lens S A) (h : Lens.Lawful l) (s : S) (a b : A) :
-    LensP.ofLensAt l (P := Hom) (fun c => b)
-      (LensP.ofLensAt l (P := Hom) (fun c => a) s) =
-    LensP.ofLensAt l (P := Hom) (fun c => b) s := h.2.2 s a b
+def Optic.LensP.ofLens_putPut {S A : Type} (l : Optic.Lens S A) (h : Optic.Lens.Lawful l) (s : S) (a b : A) :
+    Optic.LensP.ofLensAt l (P := Optic.Hom) (fun c => b)
+      (Optic.LensP.ofLensAt l (P := Optic.Hom) (fun c => a) s) =
+    Optic.LensP.ofLensAt l (P := Optic.Hom) (fun c => b) s := h.2.2 s a b
 
 -- ## From a pure optic back to a place
 --
--- The lift `LensP.ofLens` is definitional; the other direction recovers a store by
--- running the optic at `Forget` for the value and at `Hom` for each write. It is how a
--- pure optic becomes a place the borrow API can use (`Mut` still *stores* a `Store`;
--- it cannot store a `LensP`, which is `Type 1` and has no lender).
+-- The lift `Optic.LensP.ofLens` is definitional; the other direction recovers a store by
+-- running the optic at `Optic.Forget` for the value and at `Optic.Hom` for each write. It is how a
+-- pure optic becomes a place the borrow API can use (`Mut` still *stores* a `Optic.Store`;
+-- it cannot store a `Optic.LensP`, which is `Type 1` and has no lender).
 
-/-- The store lens of a profunctor lens: `view` for the get, `set` for the put. -/
-def LensP.toLens {S : Type} {ω A : Type} (l : LensP S S A A) : Lens S A :=
-  fun s => (view l s, fun a => set l a s)
+/-- The store Optic.lens of a profunctor Optic.lens: `Optic.view` for the get, `Optic.set` for the put. -/
+def Optic.LensP.toLens {S : Type} {ω A : Type} (l : Optic.LensP S S A A) : Optic.Lens S A :=
+  fun s => (Optic.view l s, fun a => Optic.set l a s)
 
-/-- `LensP.toLens` reads as `view` (by `rfl`). -/
-def LensP.toLens_get {S : Type} {ω A : Type} (l : LensP S S A A) (s : S) :
-    Lens.get (LensP.toLens l) s = view l s := rfl
+/-- `Optic.LensP.toLens` reads as `Optic.view` (by `rfl`). -/
+def Optic.LensP.toLens_get {S : Type} {ω A : Type} (l : Optic.LensP S S A A) (s : S) :
+    Optic.Lens.get (Optic.LensP.toLens l) s = Optic.view l s := rfl
 
-/-- `LensP.toLens` writes as `set` (by `rfl`). -/
-def LensP.toLens_set {S : Type} {ω A : Type} (l : LensP S S A A) (s : S) (a : A) :
-    Lens.set (LensP.toLens l) s a = set l a s := rfl
+/-- `Optic.LensP.toLens` writes as `Optic.set` (by `rfl`). -/
+def Optic.LensP.toLens_set {S : Type} {ω A : Type} (l : Optic.LensP S S A A) (s : S) (a : A) :
+    Optic.Lens.set (Optic.LensP.toLens l) s a = Optic.set l a s := rfl
 
--- ## Independence, restated on `view`/`over`
+-- ## Independence, restated on `Optic.view`/`Optic.over`
 --
--- The store `Lens.Indep` says two places are disjoint *in the lender*: a put to one
+-- The store `Optic.Lens.Indep` says two places are disjoint *in the lender*: a put to one
 -- leaves the other's value alone, and the two put-backs agree. A profunctor optic does
 -- not expose the lender (only `P S T`), so the put-back clause has no statement; the
 -- frame rule needs exactly the first two clauses, and they are stateable at `P`.
 
 /-- Two profunctor places are independent when a write to one does not change what the
 other reads, and the two writes commute. This is the frame rule's hypothesis restated
-on `view`/`over`; the store `Lens.Indep` also says the two put-backs agree, which a
+on `Optic.view`/`Optic.over`; the store `Optic.Lens.Indep` also says the two put-backs agree, which a
 profunctor optic does not expose. -/
-def LensP.Indep {S A B : Type} (l : LensP S S A A) (m : LensP S S B B) : Prop :=
-  ((s : S) → (a : A) → view m (over l (fun _ => a) s) = view m s) ×
-  ((s : S) → (b : B) → view l (over m (fun _ => b) s) = view l s) ×
+def Optic.LensP.Indep {S A B : Type} (l : Optic.LensP S S A A) (m : Optic.LensP S S B B) : Prop :=
+  ((s : S) → (a : A) → Optic.view m (Optic.over l (fun _ => a) s) = Optic.view m s) ×
+  ((s : S) → (b : B) → Optic.view l (Optic.over m (fun _ => b) s) = Optic.view l s) ×
   ((s : S) → (a : A) → (b : B) →
-    over m (fun _ => b) (over l (fun _ => a) s) = over l (fun _ => a) (over m (fun _ => b) s))
+    Optic.over m (fun _ => b) (Optic.over l (fun _ => a) s) = Optic.over l (fun _ => a) (Optic.over m (fun _ => b) s))
 
 /-- Independence is symmetric. -/
-def LensP.indep_symm {S A B : Type} (l : LensP S S A A) (m : LensP S S B B)
-    (h : LensP.Indep l m) : LensP.Indep m l :=
-  (h.2.1, h.1, fun s b a => Eq.symm (h.2.2 s a b))
+def Optic.LensP.indep_symm {S A B : Type} (l : Optic.LensP S S A A) (m : Optic.LensP S S B B)
+    (h : Optic.LensP.Indep l m) : Optic.LensP.Indep m l :=
+  (h.2.1, h.1, fun s b a => Logic.Eq.symm (h.2.2 s a b))
 
-/-- Store independence (the `deriving Lens` statement `S.f_g_indep`) transfers to the
+/-- Optic.Store independence (the `deriving Optic.Lens` statement `S.f_g_indep`) transfers to the
 lifted optics, so a derived proof is exactly the hypothesis the profunctor frame rule
 wants. -/
-def LensP.ofLens_indep {S A B : Type} (l : Lens S A) (m : Lens S B) (h : Lens.Indep l m) :
-    LensP.Indep (S := S) (A := A) (B := B) (LensP.ofLens l) (LensP.ofLens m) :=
+def Optic.LensP.ofLens_indep {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S B) (h : Optic.Lens.Indep l m) :
+    Optic.LensP.Indep (S := S) (A := A) (B := B) (Optic.LensP.ofLens l) (Optic.LensP.ofLens m) :=
   (fun s a => h.1 s a, fun s b => h.2.1 s b, fun s a b => h.2.2 s a b)
 
--- ## The pair lens, proved lawful
+-- ## The pair Optic.lens, proved lawful
 
-/-- `fstL` obeys GetPut (the componentwise pair equation; pair eta is not definitional). -/
-def fstL_getPut {A C : Type} : LensP.GetPut (S := A × C) (A := A) fstL :=
+/-- `Optic.fstL` obeys GetPut (the componentwise pair equation; pair eta is not definitional). -/
+def Optic.fstL_getPut {A C : Type} : Optic.LensP.GetPut (S := A × C) (A := A) Optic.fstL :=
   fun s => Optic.pairEq s.1 s.2 s rfl rfl
-/-- `fstL` obeys PutGet. -/
-def fstL_putGet {A C : Type} : LensP.PutGet (S := A × C) (A := A) fstL :=
+/-- `Optic.fstL` obeys PutGet. -/
+def Optic.fstL_putGet {A C : Type} : Optic.LensP.PutGet (S := A × C) (A := A) Optic.fstL :=
   fun s a => rfl
-/-- `fstL` obeys PutPut. -/
-def fstL_putPut {A C : Type} : LensP.PutPut (S := A × C) (A := A) fstL :=
+/-- `Optic.fstL` obeys PutPut. -/
+def Optic.fstL_putPut {A C : Type} : Optic.LensP.PutPut (S := A × C) (A := A) Optic.fstL :=
   fun s a b => rfl
-/-- `fstL` is a lawful profunctor lens. -/
-def fstL_lawful {A C : Type} : LensP.Lawful (S := A × C) (A := A) fstL :=
-  (fstL_getPut, fstL_putGet, fstL_putPut)
+/-- `Optic.fstL` is a lawful profunctor Optic.lens. -/
+def Optic.fstL_lawful {A C : Type} : Optic.LensP.Lawful (S := A × C) (A := A) Optic.fstL :=
+  (Optic.fstL_getPut, Optic.fstL_putGet, Optic.fstL_putPut)
 
 -- ## A store traversal from a profunctor traversal
 
-/-- The store `Traversal` of a profunctor one: `view` is `toListOf` and `overAll` is
-`overT`. This is the compatibility wrapper an engine keeps when it wants the
-`view`/`overAll` pair but writes the optic once, at `P`. The focus must carry whatever
+/-- The store `Optic.Traversal` of a profunctor one: `Optic.view` is `Optic.toListOf` and `overAll` is
+`Optic.overT`. This is the compatibility wrapper an engine keeps when it wants the
+`Optic.view`/`overAll` pair but writes the optic once, at `P`. The focus must carry whatever
 the update needs to name its write (e.g. a key): `overAll` sees only the focus, while
-the store encoding's backward function can close over it. -/
-def Traversal.ofP {S : Type} {ω A : Type} (t : TraversalP S S A A) : Traversal S A :=
-  Traversal.mk (fun s => toListOf t s) (fun f s => overT t f s)
+the store encoding's backward function can close Optic.over it. -/
+def Optic.Traversal.ofP {S : Type} {ω A : Type} (t : Optic.TraversalP S S A A) : Optic.Traversal S A :=
+  Optic.Traversal.mk (fun s => Optic.toListOf t s) (fun f s => Optic.overT t f s)

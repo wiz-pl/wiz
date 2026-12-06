@@ -358,9 +358,9 @@ def Web.Selfhost.editorOffset (text prefix : String) (codePoints : Nat) : Nat :=
 
 /-- The end of the token at `at`: white space or the end of the text (the parse error's
 underline). -/
-partial def Web.Selfhost.tokenStopUnits (us : U32Array) (len at : Nat) : Nat :=
+partial def Web.Selfhost.tokenStopUnits (us : WordArray.U32Array) (len at : Nat) : Nat :=
   if Nat.le len at then at
-  else if Web.EditorModel.isSpaceUnit (U32Array.getD us at 0).toNat then at
+  else if Web.EditorModel.isSpaceUnit (WordArray.U32Array.getD us at 0).toNat then at
   else Web.Selfhost.tokenStopUnits us len (at + 1)
 
 /-- The end of the token at `at` in the indexed text. -/
@@ -542,16 +542,16 @@ def Web.Selfhost.completionPrefixJson (text : String) (offset : Nat) : String :=
   Json.render (Json.mkObj [("start", Json.ofNat p.1), ("prefix", Json.mkStr p.2)])
 
 /-- Walk back over identifier units from `i`. -/
-partial def Web.Selfhost.wordStartGo (us : U32Array) (i : Nat) : Nat :=
+partial def Web.Selfhost.wordStartGo (us : WordArray.U32Array) (i : Nat) : Nat :=
   if Nat.beq i 0 then 0
-  else if Web.EditorModel.isIdentUnit (U32Array.getD us (i - 1) 0).toNat
+  else if Web.EditorModel.isIdentUnit (WordArray.U32Array.getD us (i - 1) 0).toNat
     then Web.Selfhost.wordStartGo us (i - 1)
     else i
 
 /-- Walk forward over identifier units from `i`. -/
-partial def Web.Selfhost.wordEndGo (us : U32Array) (len i : Nat) : Nat :=
+partial def Web.Selfhost.wordEndGo (us : WordArray.U32Array) (len i : Nat) : Nat :=
   if Nat.le len i then i
-  else if Web.EditorModel.isIdentUnit (U32Array.getD us i 0).toNat
+  else if Web.EditorModel.isIdentUnit (WordArray.U32Array.getD us i 0).toNat
     then Web.Selfhost.wordEndGo us len (i + 1)
     else i
 

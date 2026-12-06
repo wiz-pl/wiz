@@ -62,18 +62,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Rat.wiz",
-      "name": "Q",
-      "modules": [
-        "lib/Rat.wiz",
-        "selfhost/Kernel.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Rat.wiz (the rationals' structure Q) and selfhost/Kernel.wiz (the self-hosted kernel's inductive Q) are independent. There is no import path either way and no scanned module imports both.",
-      "owner": "Rat (lib/Rat.wiz) and the self-hosted kernel (selfhost/Kernel.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Scope.wiz",
       "name": "Scope",
       "modules": [

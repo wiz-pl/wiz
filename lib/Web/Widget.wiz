@@ -53,7 +53,7 @@ back is quoted as a Wiz string literal, so it cannot become source.
 * No client-side state: every event round-trips to the kernel. With the `batch`
   driver that is a `wiz check` of the whole notebook per event.
 * A widget tree has no typed handlers (`Web.Loom.on`); the VDOM is monomorphic in
-  `Web.Widget.NoMsg`. Events travel over the comm because a Jupyter front end cannot
+  `Web.Widget.NoMsg`. Events travel Optic.over the comm because a Jupyter front end cannot
   dispatch a Wiz inductive anyway.
 * **Values reach the callback.** `Web.Widget.Event` carries the browser's `value` and
   `Web.Widget.handle` passes it through, so a slider callback can read the new number.
@@ -164,7 +164,7 @@ def Web.Widget.ofJson (j : Json) : Web.Widget.Widget :=
 -- ## The VDOM
 
 /-- The message type of a widget tree. Widgets carry no `Web.Loom.on` handlers (events go
-over the comm), so the tree is monomorphic in this empty type. -/
+Optic.over the comm), so the tree is monomorphic in this empty type. -/
 inductive Web.Widget.NoMsg where
   | noMsg
 

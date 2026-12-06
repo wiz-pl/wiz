@@ -2,9 +2,9 @@ import FeralCore
 import Feral
 -- Returning a mutable borrow. The front end emits `get_mut.Spec` from the `spec` item
 -- below; hand-lowered: Tests/fixtures/feral/lowered/03_get_mut.wiz (which also has the generated
--- lens laws and the proof of the same spec over the place).
+-- Optic.lens laws and the proof of the same spec Optic.over the place).
 
--- the model's `set` (the spec's `final(v) = old(v).set i final(result)`)
+-- the model's `Optic.set` (the spec's `final(v) = old(v).set i final(result)`)
 def List.set {A : Type} : Nat → List A → A → List A
   | _, .nil, _ => .nil
   | .zero, .cons _ xs, y => .cons y xs
@@ -12,7 +12,7 @@ def List.set {A : Type} : Nat → List A → A → List A
 
 feral
   fn get_mut {'a} (v : &'a mut Vec U64) (i : USize) : &'a mut U64
-  := &mut v[i]                                       -- a place expression: a lawful partial lens
+  := &mut v[i]                                       -- a place expression: a lawful partial Optic.lens
 
   -- `result` is the borrow's value; `final(result)` is the fresh `fin` the spec
   -- quantifies, and `final(v)` is the lender's value when the borrow ends.

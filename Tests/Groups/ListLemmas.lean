@@ -31,7 +31,7 @@ def listLemmasGroup : Group where
           "#eval List.all (fun x => Nat.beq x 2) [1, 2, 3]\n" ++
           "#eval Bool.not (Bool.and .true .false)\n" ++
           "#eval Bool.or (Bool.not .true) .false\n" ++
-          "#check Bool.and_eq_true\n")
+          "#check Logic.Bool.and_eq_true\n")
           [
             "List.map_map : {A : Type} → {B : Type} → {C : Type} → (g : B → C) → (f : A → B) → (l : List A) → List.map B C g (List.map A B f l) = List.map A C (fun x => g (f x)) l",
             "List.mem_append : {A : Type} → (x : A) → (l : List A) → (m : List A) → (x ∈ List.append A l m ↔ x ∈ l ∨ x ∈ m)",
@@ -44,7 +44,7 @@ def listLemmasGroup : Group where
             ".false",
             ".true",
             ".false",
-            "Bool.and_eq_true : (a : Bool) → (b : Bool) → (Bool.and a b = .true ↔ a = .true ∧ b = .true)"
+            "Logic.Bool.and_eq_true : (a : Bool) → (b : Bool) → (Bool.and a b = .true ↔ a = .true ∧ b = .true)"
           ] },
     { name := "map fusion, append and length in proofs", run := fun _ =>
         okLibs ("import Data.ListLemmas\n" ++
@@ -53,7 +53,7 @@ def listLemmasGroup : Group where
           "  List.map_map f g l\n" ++
           "def fusionTwice {A B C D : Type} (f : C → D) (g : B → C) (h : A → B) (l : List A) :\n" ++
           "    List.map f (List.map g (List.map h l)) = List.map (fun x => f (g (h x))) l :=\n" ++
-          "  Eq.trans (List.map_map f g (List.map h l))\n" ++
+          "  Logic.Eq.trans (List.map_map f g (List.map h l))\n" ++
           "    (List.map_map (fun x => f (g x)) h l)\n" ++
           "def appendAssoc {A : Type} (l m n : List A) :\n" ++
           "    List.append (List.append l m) n = List.append l (List.append m n) :=\n" ++
@@ -90,15 +90,15 @@ def listLemmasGroup : Group where
           "def anyAppend {A : Type} (p : A → Bool) (l m : List A)\n" ++
           "    (h : List.any p (List.append l m) = .true) :\n" ++
           "    List.any p l = .true ∨ List.any p m = .true :=\n" ++
-          "  (Bool.or_eq_true (List.any p l) (List.any p m)).1\n" ++
-          "    (@Eq.mp' Bool (List.any p (List.append l m))\n" ++
+          "  (Logic.Bool.or_eq_true (List.any p l) (List.any p m)).1\n" ++
+          "    (@Logic.Eq.mp' Bool (List.any p (List.append l m))\n" ++
           "      (Bool.or (List.any p l) (List.any p m)) (fun t => t = .true)\n" ++
           "      (List.any_append p l m) h)\n" ++
           "def allAppend {A : Type} (p : A → Bool) (l m : List A)\n" ++
           "    (h : List.all p (List.append l m) = .true) :\n" ++
           "    List.all p l = .true ∧ List.all p m = .true :=\n" ++
-          "  (Bool.and_eq_true (List.all p l) (List.all p m)).1\n" ++
-          "    (@Eq.mp' Bool (List.all p (List.append l m))\n" ++
+          "  (Logic.Bool.and_eq_true (List.all p l) (List.all p m)).1\n" ++
+          "    (@Logic.Eq.mp' Bool (List.all p (List.append l m))\n" ++
           "      (Bool.and (List.all p l) (List.all p m)) (fun t => t = .true)\n" ++
           "      (List.all_append p l m) h)") },
     { name := "reverse, membership and the Boolean laws", run := fun _ =>
@@ -115,13 +115,13 @@ def listLemmasGroup : Group where
           "  List.mem_append x l m\n" ++
           "def deMorgan (a b : Bool) :\n" ++
           "    Bool.not (Bool.and a b) = Bool.or (Bool.not a) (Bool.not b) :=\n" ++
-          "  Bool.not_and a b\n" ++
+          "  Logic.Bool.not_and a b\n" ++
           "def andBridge (a b : Bool) (h : Bool.and a b = .true) : a = .true :=\n" ++
-          "  ((Bool.and_eq_true a b).1 h).1\n" ++
+          "  ((Logic.Bool.and_eq_true a b).1 h).1\n" ++
           "def absorption (a b : Bool) : Bool.and a (Bool.or a b) = a :=\n" ++
-          "  Bool.and_absorb a b\n" ++
+          "  Logic.Bool.and_absorb a b\n" ++
           "def notBridge (a : Bool) : (Bool.not a = .true) ↔ a = .false :=\n" ++
-          "  Bool.not_eq_true a") }
+          "  Logic.Bool.not_eq_true a") }
   ]
 
 builtin_initialize registerGroup listLemmasGroup

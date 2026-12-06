@@ -52,8 +52,8 @@ inductive CxOp where
 
 /-- `Int.beq` is sound. -/
 def cxIntBeqSound : (a b : Int) → Int.beq a b = .true → a = b
-  | .ofNat m, .ofNat n, h => Eq.congrArg Int.ofNat (Nat.beq_eq m n h)
-  | .negSucc m, .negSucc n, h => Eq.congrArg Int.negSucc (Nat.beq_eq m n h)
+  | .ofNat m, .ofNat n, h => Logic.Eq.congrArg Int.ofNat (Nat.beq_eq m n h)
+  | .negSucc m, .negSucc n, h => Logic.Eq.congrArg Int.negSucc (Nat.beq_eq m n h)
   | .ofNat _, .negSucc _, h => absurd h.1
   | .negSucc _, .ofNat _, h => absurd h.1
 
@@ -92,7 +92,7 @@ def cxStatusEq_refl : (a : CxStatus) → cxStatusEq a a = .true
 /-- `cxStatusEq` is complete. -/
 def cxStatusEq_complete : (a b : CxStatus) → a = b → cxStatusEq a b = .true :=
   fun (a b : CxStatus) (h : a = b) =>
-    Eq.substProp (fun (z : CxStatus) => cxStatusEq a z = .true) h
+    Logic.Eq.substProp (fun (z : CxStatus) => cxStatusEq a z = .true) h
       (cxStatusEq_refl a)
 
 /-- Equality of payments. -/
@@ -102,8 +102,8 @@ def cxPayEq (a b : CxPay) : Bool :=
 /-- Equality of payments from equal fields. -/
 def cxPay_mk_congr (a a' : Int) (s s' : CxStatus) (ha : a = a') (hs : s = s') :
     CxPay.mk a s = CxPay.mk a' s' :=
-  Eq.trans (Eq.congrArg (fun (z : Int) => CxPay.mk z s) ha)
-    (Eq.congrArg (fun (z : CxStatus) => CxPay.mk a' z) hs)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => CxPay.mk z s) ha)
+    (Logic.Eq.congrArg (fun (z : CxStatus) => CxPay.mk a' z) hs)
 
 /-- `cxPayEq` is sound. -/
 def cxPayEq_sound (a b : CxPay) (h : cxPayEq a b = .true) : a = b :=
@@ -115,12 +115,12 @@ def cxPayEq_sound (a b : CxPay) (h : cxPayEq a b = .true) : a = b :=
 
 /-- `cxPayEq` is reflexive. -/
 def cxPayEq_refl (a : CxPay) : cxPayEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Int.beq a.amt a.amt) (cxStatusEq a.status a.status))
-    (And.intro (cxIntBeqRefl a.amt) (cxStatusEq_refl a.status))
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.amt a.amt) (cxStatusEq a.status a.status))
+    (Logic.And.intro (cxIntBeqRefl a.amt) (cxStatusEq_refl a.status))
 
 /-- `cxPayEq` is complete. -/
 def cxPayEq_complete (a b : CxPay) (h : a = b) : cxPayEq a b = .true :=
-  Eq.substProp (fun (z : CxPay) => cxPayEq a z = .true) h (cxPayEq_refl a)
+  Logic.Eq.substProp (fun (z : CxPay) => cxPayEq a z = .true) h (cxPayEq_refl a)
 
 /-- Equality of optional integers. -/
 def cxOptIntEq : Option Int → Option Int → Bool
@@ -131,7 +131,7 @@ def cxOptIntEq : Option Int → Option Int → Bool
 /-- `cxOptIntEq` is sound. -/
 def cxOptIntEq_sound : (a b : Option Int) → cxOptIntEq a b = .true → a = b
   | .none, .none, _ => rfl
-  | .some a, .some b, h => Eq.congrArg (fun (z : Int) => Option.some z) (cxIntBeqSound a b h)
+  | .some a, .some b, h => Logic.Eq.congrArg (fun (z : Int) => Option.some z) (cxIntBeqSound a b h)
   | .none, .some _, h => absurd h.1
   | .some _, .none, h => absurd h.1
 
@@ -143,7 +143,7 @@ def cxOptIntEq_refl : (a : Option Int) → cxOptIntEq a a = .true
 /-- `cxOptIntEq` is complete. -/
 def cxOptIntEq_complete : (a b : Option Int) → a = b → cxOptIntEq a b = .true :=
   fun (a b : Option Int) (h : a = b) =>
-    Eq.substProp (fun (z : Option Int) => cxOptIntEq a z = .true) h
+    Logic.Eq.substProp (fun (z : Option Int) => cxOptIntEq a z = .true) h
       (cxOptIntEq_refl a)
 
 /-- Equality of states. -/
@@ -158,10 +158,10 @@ def cxState_mk_congr (earned earned' : Int) (pays pays' : List CxPay)
     (closed closed' : List Nat) (seen seen' : Option Int)
     (he : earned = earned') (hp : pays = pays') (hc : closed = closed') (hs : seen = seen') :
     CxState.mk earned pays closed seen = CxState.mk earned' pays' closed' seen' :=
-  Eq.trans (Eq.congrArg (fun (z : Int) => CxState.mk z pays closed seen) he)
-    (Eq.trans (Eq.congrArg (fun (z : List CxPay) => CxState.mk earned' z closed seen) hp)
-      (Eq.trans (Eq.congrArg (fun (z : List Nat) => CxState.mk earned' pays' z seen) hc)
-        (Eq.congrArg (fun (z : Option Int) => CxState.mk earned' pays' closed' z) hs)))
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => CxState.mk z pays closed seen) he)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : List CxPay) => CxState.mk earned' z closed seen) hp)
+      (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : List Nat) => CxState.mk earned' pays' z seen) hc)
+        (Logic.Eq.congrArg (fun (z : Option Int) => CxState.mk earned' pays' closed' z) hs)))
 
 /-- `cxStateEq` is sound. -/
 def cxStateEq_sound (a b : CxState) (h : cxStateEq a b = .true) : a = b :=
@@ -187,22 +187,22 @@ def cxStateEq_sound (a b : CxState) (h : cxStateEq a b = .true) : a = b :=
 
 /-- `cxStateEq` is reflexive. -/
 def cxStateEq_refl (a : CxState) : cxStateEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Int.beq a.earned a.earned)
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.earned a.earned)
       (Bool.and (List.eqBy cxPayEq a.pays a.pays)
         (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen))))
-    (And.intro (cxIntBeqRefl a.earned)
-      (Iff.mpr (Bool.and_eq_true (List.eqBy cxPayEq a.pays a.pays)
+    (Logic.And.intro (cxIntBeqRefl a.earned)
+      (Logic.Iff.mpr (Logic.Bool.and_eq_true (List.eqBy cxPayEq a.pays a.pays)
           (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen)))
-        (And.intro (List.eqBy_refl cxPayEq cxPayEq_refl a.pays)
-          (Iff.mpr (Bool.and_eq_true (List.eqBy Nat.beq a.closed a.closed)
+        (Logic.And.intro (List.eqBy_refl cxPayEq cxPayEq_refl a.pays)
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (List.eqBy Nat.beq a.closed a.closed)
               (cxOptIntEq a.seen a.seen))
-            (And.intro
+            (Logic.And.intro
               (List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
               (cxOptIntEq_refl a.seen))))))
 
 /-- `cxStateEq` is complete. -/
 def cxStateEq_complete (a b : CxState) (h : a = b) : cxStateEq a b = .true :=
-  Eq.substProp (fun (z : CxState) => cxStateEq a z = .true) h
+  Logic.Eq.substProp (fun (z : CxState) => cxStateEq a z = .true) h
     (cxStateEq_refl a)
 
 -- ## Reading states
@@ -351,7 +351,7 @@ def cxSpecCheck_ok : cxSpecCheck = Checker.Report.ok 114 := rfl
 /-- The safe order satisfies the forbidden-state predicate nowhere on its reachable set. -/
 def cxSpecSafe (s : CxState) (h : Checker.Model.Reachable cxSpecModel s) :
     cxBad s = .false :=
-  Iff.mp (Bool.not_eq_true (cxBad s))
+  Logic.Iff.mp (Logic.Bool.not_eq_true (cxBad s))
     (Checker.Model.check_ok_spec cxSpecModel 1000 114 cxSpecCheck_ok s h)
 
 -- ## Rendering

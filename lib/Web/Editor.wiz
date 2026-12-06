@@ -37,7 +37,7 @@ inductive Web.Editor.WebEditor.Msg where
 is ready. -/
 def Web.Editor.WebEditor.initial (text : String) : Web.Editor.WebEditor := Web.Editor.WebEditor.mk text "" .true 0
 
-/-- The text replaced (`wiz_loom_show` on the page: the page may set it when it loads a
+/-- The text replaced (`wiz_loom_show` on the page: the page may Optic.set it when it loads a
 sample, a share link, or the initial program). -/
 def Web.Editor.WebEditor.withText (s : Web.Editor.WebEditor) (text : String) : Web.Editor.WebEditor :=
   Web.Editor.WebEditor.mk text s.count s.disabled s.runs

@@ -7,7 +7,7 @@ import Web.Source.Span
 
 The per-file fact table: which rows sit at an offset, and which findings touch it.
 
-The shape is the relation shape `Scry.Store` uses (`lib/Scry/Store.wiz`: a relation is a
+The shape is the relation shape `Scry.Store` uses (`lib/Scry/Optic.Store.wiz`: a relation is a
 name and tuples of node ids) restricted to what a reader needs: a kind, a node id, a
 UTF-16 span and named columns. `factsAt` is the only lookup the info view performs, so a
 new fact kind is a row in the bundle, not a new branch in the view.

@@ -583,7 +583,7 @@ def Scry.Repl.findingsStore : IO Scry.WfStore := do
   Scry.Repl.ioOr "findings" Scry.wfEmptyStore
     (EIO.bind (Scry.wfLoadDb Scry.Repl.findingsPath) (fun l => EIO.pure l.store))
 
-/-- Run the taint pipeline over every loaded unit (from the cached CST, never re-parsing
+/-- Run the taint pipeline Optic.over every loaded unit (from the cached CST, never re-parsing
 the C), record the findings in the workflow store, and return the finding count. -/
 def Scry.Repl.taintWith (rules : Option String) : IO Nat := do
   us ← Scry.Repl.readUnits;

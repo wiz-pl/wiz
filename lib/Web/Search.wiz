@@ -113,7 +113,7 @@ partial def Web.Search.insert (h : Web.Search.Hit) (xs : List Web.Search.Hit) : 
     | .true => List.append [h] xs
     | .false => List.append [x] (Web.Search.insert h rest)
 
-/-- `Web.Search.insert` over the list. -/
+/-- `Web.Search.insert` Optic.over the list. -/
 partial def Web.Search.sortHits (xs : List Web.Search.Hit) (acc : List Web.Search.Hit) : List Web.Search.Hit :=
   match xs with
   | .nil => acc

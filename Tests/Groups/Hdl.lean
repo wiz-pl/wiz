@@ -367,25 +367,25 @@ def hdlGroup : Group where
     { name := "optics: deriving Lens on structures and bundles (laws, independence by rfl); a step zoomed into a field, the frame rule", run := fun _ => do
         okLibs (← Tests.hdlRead "examples/hdl-optic.wiz")
           ["([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0], Bool.true)"]
-        okLibs ("import OpticDerive\nstructure P where\n  x : Nat\n  y : Bool\n  z : Nat\n  deriving Lens\n" ++
-          "structure Q (A : Type) (n : Nat) where\n  a : A\n  b : List A\n  deriving Lens\n" ++
+        okLibs ("import OpticDerive\nstructure P where\n  x : Nat\n  y : Bool\n  z : Nat\n  deriving Optic.Lens\n" ++
+          "structure Q (A : Type) (n : Nat) where\n  a : A\n  b : List A\n  deriving Optic.Lens\n" ++
           -- (t1 is general: the closed `Lens.get … = .true` reduces to `True`, so it
           -- cannot be told from `True.intro`; a variable's projection does not reduce)
-          "def t1 (p : P) : Lens.get P.yL p = p.y := rfl\n" ++
-          "def t2 : Lens.set P.zL (P.mk 1 .true 3) 7 = P.mk 1 .true 7 := rfl\n" ++
-          "def t3 : Lens.Indep P.xL P.zL := P.x_z_indep\n" ++
-          "def t4 : Lens.set (@Q.bL Nat 3) (Q.mk 1 .nil) (.cons 2 .nil) = Q.mk 1 (.cons 2 .nil) := rfl\n" ++
-          "def t5 {A : Type} {n : Nat} : Lens.Lawful (@Q.aL A n) := Q.aL_lawful\n" ++
-          "#eval Lens.get P.zL (Lens.set P.xL (P.mk 1 .true 3) 9)\n" ++
+          "def t1 (p : P) : Optic.Lens.get P.yL p = p.y := rfl\n" ++
+          "def t2 : Optic.Lens.set P.zL (P.mk 1 .true 3) 7 = P.mk 1 .true 7 := rfl\n" ++
+          "def t3 : Optic.Lens.Indep P.xL P.zL := P.x_z_indep\n" ++
+          "def t4 : Optic.Lens.set (@Q.bL Nat 3) (Q.mk 1 .nil) (.cons 2 .nil) = Q.mk 1 (.cons 2 .nil) := rfl\n" ++
+          "def t5 {A : Type} {n : Nat} : Optic.Lens.Lawful (@Q.aL A n) := Q.aL_lawful\n" ++
+          "#eval Optic.Lens.get P.zL (Optic.Lens.set P.xL (P.mk 1 .true 3) 9)\n" ++
           -- (the `#check`s pin the statements: deleting or weakening a theorem changes
           -- this list, so the final `#eval` alone cannot keep the case green)
           "#check t1\n#check t2\n#check t3\n#check t4\n#check t5\n")
           ["3",
-           "t1 : (p : P) → Lens.get P Bool P.yL p = p.2.1",
+           "t1 : (p : P) → Optic.Lens.get P Bool P.yL p = p.2.1",
            "t2 : (1, .true, 7, fun fields✝ => ()) = (1, .true, 7, fun fields✝ => ())",
-           "t3 : Lens.Indep P Nat Nat P.xL P.zL",
+           "t3 : Optic.Lens.Indep P Nat Nat P.xL P.zL",
            "t4 : (1, .cons 2 .nil, fun phantom✝ fields✝ => ()) = (1, .cons 2 .nil, fun phantom✝ fields✝ => ())",
-           "t5 : {A : Type} → {n : Nat} → Lens.Lawful (Q A n) A (Q.aL A n)"] },
+           "t5 : {A : Type} → {n : Nat} → Optic.Lens.Lawful (Q A n) A (Q.aL A n)"] },
     { name := "docs/hardware.md's example: a circuit refines a specification; a temporal property of every run; simulation agrees", run := fun _ => do
         okLibs (← IO.FS.readFile "examples/hardware-tour.wiz") ["([2, 0, 0, 1, 2, 0], Bool.true)"] },
     { name := "memories: RAM with a registered read, ROM, enable and reset; values = netlist; read/write lemmas; misuse reported; Verilog arrays", run := fun _ => do
@@ -504,7 +504,7 @@ def hdlGroup : Group where
         okLibs ("import Trace\nimport Deriving\n" ++
           "def cnt : Mealy Nat Bool Nat := fun (s : Nat) (b : Bool) => (match b with | .true => Nat.succ s | .false => s, s)\n" ++
           "def up : Trace Bool := Trace.const .true\n" ++
-          "def steps : Nat.All (fun (k : Nat) => (cnt k .true).1 = Nat.succ k) 3 := And.intro (And.intro (And.intro True.intro rfl) rfl) rfl\n" ++
+          "def steps : Nat.All (fun (k : Nat) => (cnt k .true).1 = Nat.succ k) 3 := Logic.And.intro (Logic.And.intro (Logic.And.intro Logic.True.intro rfl) rfl) rfl\n" ++
           "def run3 (t : Nat) (h0 : Mealy.stateAt cnt 0 up t = 0) : Mealy.stateAt cnt 0 up (Nat.add 3 t) = 3 :=\n" ++
           "  Mealy.follows cnt 0 up (fun (k : Nat) => k) t 3 h0 (fun (k : Nat) (hk : Nat.lt k 3 = .true) => Nat.all_spec (fun (j : Nat) => (cnt j .true).1 = Nat.succ j) 3 steps k hk) 3 rfl\n" ++
           "def lem (a b c d e f g i j : Bool) : Bool.or a (Bool.not a) = .true :=\n" ++
@@ -515,7 +515,7 @@ def hdlGroup : Group where
           "def evenInv (s : Nat) : Prop := True\n" ++
           "def same (t : Nat) : Mealy.stateAt cnt 0 (Trace.map (fun (b : Bool) => b) up) t = Mealy.stateAt cnt 0 up t :=\n" ++
           "  Mealy.simulatesInv cnt cnt (fun (s : Nat) => s) (fun (b : Bool) => b) (fun (o : Nat) => o) evenInv\n" ++
-          "    (fun (s : Nat) (b : Bool) (h : evenInv s) => True.intro) (fun (s : Nat) (b : Bool) (h : evenInv s) => refl (cnt s b)) 0 True.intro up t\n" ++
+          "    (fun (s : Nat) (b : Bool) (h : evenInv s) => Logic.True.intro) (fun (s : Nat) (b : Bool) (h : evenInv s) => refl (cnt s b)) 0 Logic.True.intro up t\n" ++
           "#eval Mealy.stateAt (Mealy.seq cnt acc) (0, 0) up 4\n")
           ["(4, 6)"] },
     { name := "H14 T: temporal properties (UART idle-high and delivery for ever, valid/ready refinement, stability, liveness)", run := fun _ => do

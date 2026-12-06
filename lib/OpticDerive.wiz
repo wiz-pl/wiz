@@ -3,31 +3,31 @@ import Deriving
 /-!
 # OpticDerive
 
-`deriving Lens` (`import OpticDerive`): a lens per field of a structure, its laws, and
+`deriving Optic.Lens` (`import OpticDerive`): a Optic.lens per field of a structure, its laws, and
 the independence of every two distinct fields. For `structure S Δ where f₁ : T₁ … fₙ : Tₙ`
 it defines, with the parameters Δ implicit,
 
-    S.fL         : Lens (S Δ) T                       get `s.f`, put by rebuilding `S.mk …`
-    S.fL_lawful  : Lens.Lawful S.fL                    by `rfl`
-    S.f_g_indep  : Lens.Indep S.fL S.gL                for f before g, by `rfl`
+    S.fL         : Optic.Lens (S Δ) T                       get `s.f`, put by rebuilding `S.mk …`
+    S.fL_lawful  : Optic.Lens.Lawful S.fL                    by `rfl`
+    S.f_g_indep  : Optic.Lens.Indep S.fL S.gL                for f before g, by `rfl`
 
 the same names and statements as Feral's lowering of `struct` (lib/Feral.wiz,
 `Fe.lensDefs`), so lowered code can use the deriver. The lenses are ordinary values:
-for an HDL bundle (`structure Tx (r : HwTy → Type)`) `Tx.lineL : Lens (Tx r) (r Bit)` is
-one lens at every representation, on values (proofs) and on wires (synthesis); see
+for an HDL bundle (`structure Tx (r : HwTy → Type)`) `Tx.lineL : Optic.Lens (Tx r) (r Bit)` is
+one Optic.lens at every representation, on values (proofs) and on wires (synthesis); see
 hdl/src/Hdl/Optic.wiz. Fields whose types depend on earlier fields are not supported (a
-put would have to change the type). The profunctor layer (`lib/Optic.wiz`, `LensP`)
-reads and updates a derived lens through `LensP.ofLens` (`LensP.ofLens_view`/
-`LensP.ofLens_over` agree by `rfl`); the store form stays the derived data because the
+put would have to change the type). The profunctor layer (`lib/Optic.wiz`, `Optic.LensP`)
+reads and updates a derived Optic.lens through `Optic.LensP.ofLens` (`Optic.LensP.ofLens_view`/
+`Optic.LensP.ofLens_over` agree by `rfl`); the store form stays the derived data because the
 independence proofs (`S.f_g_indep`) and a returned borrow (`lib/Region.wiz`'s `Mut`) need
 it.
 
-Independence is not a store-only notion: `LensP.Indep` restates it on `view`/`over`
-(write one place, read the other; the two writes commute), and `LensP.ofLens_indep`
+Independence is not a store-only notion: `Optic.LensP.Indep` restates it on `Optic.view`/`Optic.over`
+(write one place, read the other; the two writes commute), and `Optic.LensP.ofLens_indep`
 turns a derived `S.f_g_indep` into exactly that hypothesis, so a hardware or UI frame
 proof can be stated at `P` without a second derivation. The deriver keeps emitting the
-store lens (Feral's contract and the `rfl` independence proofs are its callers); a
-profunctor-only consumer uses `S.fLP := LensP.ofLens S.fL` at the use site, which is
+store Optic.lens (Feral's contract and the `rfl` independence proofs are its callers); a
+profunctor-only consumer uses `S.fLP := Optic.LensP.ofLens S.fL` at the use site, which is
 definitionally the same optic. Design: wiz-notes/cohesion-hardware.md 2.2.
 -/
 
@@ -52,7 +52,7 @@ def OpticDerive.lensRef (n : String) (delta : List Syntax) (f : String) : Syntax
   Syntax.mkApp (Syntax.mkNode "term.explicit" (.cons (.atom "@")
     (.cons (Syntax.mkIdent (String.append n (String.append "." (String.append f "L")))) .nil))) delta
 
-/-- `S.f_g_indep : Lens.Indep S.fL S.gL` for each field `g` after `f` (by `rfl`). -/
+/-- `S.f_g_indep : Optic.Lens.Indep S.fL S.gL` for each field `g` after `f` (by `rfl`). -/
 def OpticDerive.indeps (n : String) (delta : List Syntax) (ps : List ParamView) (tyS : Syntax) (f : FieldView) :
     List FieldView → List Syntax
   | .nil => .nil
@@ -63,7 +63,7 @@ def OpticDerive.indeps (n : String) (delta : List Syntax) (ps : List ParamView) 
     let tg := FieldView.type g;
     let lf := OpticDerive.lensRef n delta (FieldView.name f);
     let lg := OpticDerive.lensRef n delta (FieldView.name g);
-    let ty := OpticDerive.pis ps `(term| @Lens.Indep $tyS $tf $tg $lf $lg);
+    let ty := OpticDerive.pis ps `(term| @Optic.Lens.Indep $tyS $tf $tg $lf $lg);
     .cons `(command| def $nm : $ty := (fun s a => rfl, fun s b => rfl, fun s a b => rfl))
       (OpticDerive.indeps n delta ps tyS f gs)
 
@@ -72,7 +72,7 @@ def OpticDerive.allIndeps (n : String) (delta : List Syntax) (ps : List ParamVie
   | .nil => .nil
   | .cons f fs => List.append (OpticDerive.indeps n delta ps tyS f fs) (OpticDerive.allIndeps n delta ps tyS fs)
 
-/-- `S.fL : Lens (S Δ) T` and `S.fL_lawful : Lens.Lawful S.fL` for each field. -/
+/-- `S.fL : Optic.Lens (S Δ) T` and `S.fL_lawful : Optic.Lens.Lawful S.fL` for each field. -/
 def OpticDerive.lenses (n ctor : String) (delta : List Syntax) (ps : List ParamView) (tyS : Syntax) (all : List FieldView) :
     List FieldView → List Syntax
   | .nil => .nil
@@ -88,18 +88,18 @@ def OpticDerive.lenses (n ctor : String) (delta : List Syntax) (ps : List ParamV
     let xv := Syntax.mkVar "x✝";
     let get := Derive.proj sv fname;
     let mk := Syntax.mkApp (Syntax.mkVar ctor) (OpticDerive.mkArgs sv xv fname all);
-    let ty := OpticDerive.pis ps `(term| Lens $tyS $t);
+    let ty := OpticDerive.pis ps `(term| Optic.Lens $tyS $t);
     let l := OpticDerive.lensRef n delta fname;
-    let lawTy := OpticDerive.pis ps `(term| @Lens.Lawful $tyS $t $l);
+    let lawTy := OpticDerive.pis ps `(term| @Optic.Lens.Lawful $tyS $t $l);
     .cons `(command| def $nm : $ty := fun $s => ($get, fun $x => $mk))
       (.cons `(command| def $lawN : $lawTy := (fun s => rfl, fun s a => rfl, fun s a b => rfl))
         (OpticDerive.lenses n ctor delta ps tyS all fs))
 
-/-- `deriving Lens` for a structure: a lens per field, its laws, and the independence of
+/-- `deriving Optic.Lens` for a structure: a Optic.lens per field, its laws, and the independence of
 every two distinct fields. -/
-def deriveLens : Deriver := fun n => do
-  v ← Derive.lookup "Lens" n;
-  Derive.noIndices "Lens" v;
+def OpticDerive.deriveLens : Deriver := fun n => do
+  v ← Derive.lookup "Optic.Lens" n;
+  Derive.noIndices "Optic.Lens" v;
   match IndView.ctors v with
   | .cons c .nil => do
     let ps := IndView.params v;
@@ -108,5 +108,5 @@ def deriveLens : Deriver := fun n => do
     let fs := CtorView.fields c;
     MacroM.pure (List.append (OpticDerive.lenses n (Derive.ctorName v c) delta ps tyS fs fs)
       (OpticDerive.allIndeps n delta ps tyS fs))
-  | _ => MacroM.throw (String.append "Lens: not a structure: " n)
-attribute [deriver Lens] deriveLens
+  | _ => MacroM.throw (String.append "Optic.Lens: not a structure: " n)
+attribute [deriver Optic.Lens] OpticDerive.deriveLens

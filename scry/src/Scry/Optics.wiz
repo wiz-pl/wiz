@@ -241,7 +241,7 @@ def Scry.Traversal.OverList {S A : Type} (t : Scry.Traversal S A) : Prop :=
 /-- `List.map id xs = xs`. -/
 def Scry.listMapId {A : Type} : (xs : List A) → List.map (fun x => x) xs = xs
   | .nil => rfl
-  | .cons x xs => Eq.congrArg (List.cons x) (Scry.listMapId xs)
+  | .cons x xs => Logic.Eq.congrArg (List.cons x) (Scry.listMapId xs)
 
 /-- The list traversal: every element, in order; `over` is `List.map`. -/
 def Scry.Traversal.list {A : Type} : Scry.Traversal (List A) A :=

@@ -56,7 +56,7 @@ and `Hdl.Pipe.Flow.stage name init f` is a combinational function followed by th
 `Hdl.Pipe.Flow.toCircuit` lowers a flow to an ordinary `Hdl.Core.Circuit` over `Hdl.Pipe.FlowIn`/`Hdl.Pipe.FlowOut`, so the
 same simulation, netlist, Verilog and temporal-logic tools apply.
 
-Not here yet: multi-clock flows (a `Hdl.Pipe.Flow` is one `Hdl.Core.Circuit`, one clock), memories in a
+Logic.Not here yet: multi-clock flows (a `Hdl.Pipe.Flow` is one `Hdl.Core.Circuit`, one clock), memories in a
 flow, true fork/join of independent ready/valid channels (the data-path `Pipe` has
 `fanout`/`join`), and a proved throughput theorem (the latency is tracked; the
 one-item-per-cycle and no-loss properties are tested, and the `TL` protocol lemmas are
@@ -185,17 +185,17 @@ def Hdl.Pipe.verilog {ω i o : Hdl.Core.HwTy} (name : String) (p : Pipe i o) : S
 /-- `Hdl.Core.map` with the identity is the identity. -/
 def Hdl.Pipe.map_id {A : Type} : (xs : List A) → Hdl.Core.map (fun x => x) xs = xs
   | .nil => rfl
-  | .cons x xs => Eq.congrArg (List.cons x) (Hdl.Pipe.map_id xs)
+  | .cons x xs => Logic.Eq.congrArg (List.cons x) (Hdl.Pipe.map_id xs)
 
 /-- A combinational pipeline maps its function over the trace. -/
 def Hdl.Pipe.run_comb {ω i o : Hdl.Core.HwTy} (f : Hdl.Core.Comb i o) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Pipe.run (Hdl.Pipe.comb f) xs = Hdl.Core.map (Hdl.Core.Comb.el f) xs :=
-  Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.comb f) xs)
+  Logic.Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.comb f) xs)
     (Hdl.Core.Circuit.runFrom_comb f (BitVec.ofNat 0 0) xs)
 
 /-- `Hdl.Pipe.id` is the identity on values. -/
 def Hdl.Pipe.run_id {ω i : Hdl.Core.HwTy} (xs : List (Hdl.Core.HwTy.El i)) : Hdl.Pipe.run Hdl.Pipe.id xs = xs :=
-  Eq.trans (@Hdl.Pipe.run_comb i i (Hdl.Pipe.Comb.id : Hdl.Core.Comb i i) xs) (@Hdl.Pipe.map_id (Hdl.Core.HwTy.El i) xs)
+  Logic.Eq.trans (@Hdl.Pipe.run_comb i i (Hdl.Pipe.Comb.id : Hdl.Core.Comb i i) xs) (@Hdl.Pipe.map_id (Hdl.Core.HwTy.El i) xs)
 
 /-- `Hdl.Pipe.seq` runs the first pipeline, then the second on its outputs. -/
 def Hdl.Pipe.run_seq {ω i m o : Hdl.Core.HwTy} (a : Pipe i m) (b : Pipe m o) (xs : List (Hdl.Core.HwTy.El i)) :
@@ -205,23 +205,23 @@ def Hdl.Pipe.run_seq {ω i m o : Hdl.Core.HwTy} (a : Pipe i m) (b : Pipe m o) (x
 /-- Left identity: `Hdl.Pipe.id |>> p` has `p`'s outputs. -/
 def Hdl.Pipe.run_seq_id_left {ω i o : Hdl.Core.HwTy} (p : Pipe i o) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Pipe.run (Hdl.Pipe.seq Hdl.Pipe.id p) xs = Hdl.Pipe.run p xs :=
-  Eq.trans (Hdl.Pipe.run_seq Hdl.Pipe.id p xs)
-    (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El i)) => Hdl.Pipe.run p ys) (Hdl.Pipe.run_id xs))
+  Logic.Eq.trans (Hdl.Pipe.run_seq Hdl.Pipe.id p xs)
+    (Logic.Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El i)) => Hdl.Pipe.run p ys) (Hdl.Pipe.run_id xs))
 
 /-- Right identity: `p |>> Hdl.Pipe.id` has `p`'s outputs. -/
 def Hdl.Pipe.run_seq_id_right {ω i o : Hdl.Core.HwTy} (p : Pipe i o) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Pipe.run (Hdl.Pipe.seq p Hdl.Pipe.id) xs = Hdl.Pipe.run p xs :=
-  Eq.trans (Hdl.Pipe.run_seq p Hdl.Pipe.id xs) (Hdl.Pipe.run_id (Hdl.Pipe.run p xs))
+  Logic.Eq.trans (Hdl.Pipe.run_seq p Hdl.Pipe.id xs) (Hdl.Pipe.run_id (Hdl.Pipe.run p xs))
 
 /-- Associativity: `(a |>> b) |>> c` and `a |>> (b |>> c)` have the same outputs (their
 states are nested differently, which `Hdl.Core.Circuit.run` does not observe). -/
 def Hdl.Pipe.run_seq_assoc {ω i a b c o : Hdl.Core.HwTy} (p : Pipe i a) (q : Pipe a b) (r : Pipe b o)
     (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Pipe.run (Hdl.Pipe.seq (Hdl.Pipe.seq p q) r) xs = Hdl.Pipe.run (Hdl.Pipe.seq p (Hdl.Pipe.seq q r)) xs :=
-  Eq.trans
-    (Eq.trans (Hdl.Pipe.run_seq (Hdl.Pipe.seq p q) r xs)
-      (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El b)) => Hdl.Pipe.run r ys) (Hdl.Pipe.run_seq p q xs)))
-    (Eq.symm (Eq.trans (Hdl.Pipe.run_seq p (Hdl.Pipe.seq q r) xs)
+  Logic.Eq.trans
+    (Logic.Eq.trans (Hdl.Pipe.run_seq (Hdl.Pipe.seq p q) r xs)
+      (Logic.Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El b)) => Hdl.Pipe.run r ys) (Hdl.Pipe.run_seq p q xs)))
+    (Logic.Eq.symm (Logic.Eq.trans (Hdl.Pipe.run_seq p (Hdl.Pipe.seq q r) xs)
       (Hdl.Pipe.run_seq q r (Hdl.Pipe.run p xs))))
 
 /-- Parallel composition: each pipeline runs on its half of the inputs, the outputs zip. -/

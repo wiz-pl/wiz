@@ -102,35 +102,35 @@ sink 32 units past its call - 1271..1289 for a call at 1274..1292). That is an
 `Web.Source.Span.Source.Span` conversion should not inherit it, so it derives its own table from the text
 it was given. Returns the number of lines and the text's length too, so one walk is all. -/
 structure Web.Source.Span.Source.Span.LineTable where
-  starts : U32Array
-  ends : U32Array
+  starts : WordArray.U32Array
+  ends : WordArray.U32Array
   length : Nat
 
-partial def Web.Source.Span.Source.Span.lineTableGo (off : Nat) (starts ends : U32Array) :
+partial def Web.Source.Span.Source.Span.lineTableGo (off : Nat) (starts ends : WordArray.U32Array) :
     List Nat → Web.Source.Span.Source.Span.LineTable
-  | .nil => Web.Source.Span.Source.Span.LineTable.mk starts (U32Array.push ends (U32.ofNat off)) off
+  | .nil => Web.Source.Span.Source.Span.LineTable.mk starts (WordArray.U32Array.push ends (U32.ofNat off)) off
   | .cons u rest => match Nat.beq u 10 with
-    | .true => Web.Source.Span.Source.Span.lineTableGo (off + 1) (U32Array.push starts (U32.ofNat (off + 1)))
-        (U32Array.push ends (U32.ofNat off)) rest
+    | .true => Web.Source.Span.Source.Span.lineTableGo (off + 1) (WordArray.U32Array.push starts (U32.ofNat (off + 1)))
+        (WordArray.U32Array.push ends (U32.ofNat off)) rest
     | .false => Web.Source.Span.Source.Span.lineTableGo (off + 1) starts ends rest
 
 def Web.Source.Span.Source.Span.lineTableOf (text : String) : Web.Source.Span.Source.Span.LineTable :=
-  Web.Source.Span.Source.Span.lineTableGo 0 (U32Array.ofList [U32.ofNat 0]) U32Array.empty
+  Web.Source.Span.Source.Span.lineTableGo 0 (WordArray.U32Array.ofList [U32.ofNat 0]) WordArray.U32Array.empty
     (Web.EditorModel.units text)
 
 /-- The 0-based line and the UTF-16 offset of its start in `t`, clamped into the text. -/
 def Web.Source.Span.Source.Span.lineStartIn (t : Web.Source.Span.Source.Span.LineTable) (line : Nat) : Nat :=
-  let n := U32Array.size t.starts;
+  let n := WordArray.U32Array.size t.starts;
   match Nat.lt line n with
-    | .true => (U32Array.getD t.starts line 0).toNat
+    | .true => (WordArray.U32Array.getD t.starts line 0).toNat
     | .false => t.length
 
 /-- The UTF-16 offset of the end of line `line` (0-based): its own newline, or the text's
 end. -/
 def Web.Source.Span.Source.Span.lineEndIn (t : Web.Source.Span.Source.Span.LineTable) (line : Nat) : Nat :=
-  let n := U32Array.size t.ends;
+  let n := WordArray.U32Array.size t.ends;
   match Nat.lt line n with
-    | .true => (U32Array.getD t.ends line 0).toNat
+    | .true => (WordArray.U32Array.getD t.ends line 0).toNat
     | .false => t.length
 
 /-- The UTF-16 offset of a 1-based code-point line/column (scry's origin shape). A `line`

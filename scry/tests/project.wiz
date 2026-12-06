@@ -87,8 +87,8 @@ def main : IO Unit := EIO.toIO (do
   | .error e => check ("compdb parse: " ++ e) .false
   | .ok cmds => do
     check "compdb: two entries" (Nat.beq (List.length cmds) 2);
-    let c1 := List.getD cmds 0 (Scry.CompileCommand.mk "" "" .nil);
-    let c2 := List.getD cmds 1 (Scry.CompileCommand.mk "" "" .nil);
+    let c1 := WordArray.List.getD cmds 0 (Scry.CompileCommand.mk "" "" .nil);
+    let c2 := WordArray.List.getD cmds 1 (Scry.CompileCommand.mk "" "" .nil);
     check "compdb: -I and -D kept, -c/-o/-MMD dropped"
       (Bool.and (contains c1.flags "-I") (Bool.and (contains c1.flags "inc")
         (Bool.and (contains c1.flags "-DFOO=1")

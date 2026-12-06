@@ -14,7 +14,7 @@ import Scry.QuireFindings
 -- a generation, the JSON/human/SARIF projections, and a manifest naming the input digest
 -- and the generation. The test reads the run back through the manifest (the same path
 -- `--from-run` uses) and compares every projection with the in-memory report; it also
--- proves a warm row set is a hit, the generation is pinned, and a tampered manifest is
+-- proves a warm row Optic.set is a hit, the generation is pinned, and a tampered manifest is
 -- refused. `cc` must be on PATH (as for `scry project`).
 
 def check (label : String) (ok : Bool) : EIO Unit :=
@@ -69,7 +69,7 @@ def run : EIO Unit := do
 
   -- A second run on the same rows is a hit and keeps the generation (no second commit).
   idx2 ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
-  check "run: a warm row set is a hit" (String.eq idx2.reason "hit");
+  check "run: a warm row Optic.set is a hit" (String.eq idx2.reason "hit");
   check "run: a hit keeps the generation" (UIntN.beq idx2.generation idx.generation);
 
   -- A different project's input digest differs.

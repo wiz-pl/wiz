@@ -217,7 +217,7 @@ def Hdl.Signal.pure_at {d : Hdl.Core.ClockDomain} {A : Type} (a : A) : (t : Nat)
 defined (productivity, stated). -/
 def Hdl.Signal.sample_length {d : Hdl.Core.ClockDomain} {A : Type} : (n : Nat) → (s : Signal d A) → List.length (Hdl.Signal.sample n s) = n
   | .zero, s => rfl
-  | .succ n, s => Eq.congrArg Nat.succ (Hdl.Signal.sample_length n s.tail)
+  | .succ n, s => Logic.Eq.congrArg Nat.succ (Hdl.Signal.sample_length n s.tail)
 
 ------------------------------------------------------------------------------------
 -- State
@@ -275,8 +275,8 @@ def Hdl.Signal.mealy_at {d : Hdl.Core.ClockDomain} {S I O : Type} (f : S → I �
     Hdl.Signal.at (Hdl.Signal.mealy f s xs) t = Mealy.outAt f s (Hdl.Signal.toTrace xs) t
   | .zero, s, xs => rfl
   | .succ t, s, xs =>
-    Eq.trans (Hdl.Signal.mealy_at f t (f s xs.head).1 xs.tail)
-      (Eq.symm (Mealy.outAt_succ f s (Hdl.Signal.toTrace xs) t))
+    Logic.Eq.trans (Hdl.Signal.mealy_at f t (f s xs.head).1 xs.tail)
+      (Logic.Eq.symm (Mealy.outAt_succ f s (Hdl.Signal.toTrace xs) t))
 
 ------------------------------------------------------------------------------------
 -- Equivalence: pointwise (equality at ν is stuck)
@@ -290,16 +290,16 @@ def Hdl.Signal.Eqv.refl {d : Hdl.Core.ClockDomain} {A : Type} (s : Signal d A) :
   fun (t : Nat) => rfl
 /-- Equivalence is symmetric. -/
 def Hdl.Signal.Eqv.symm {d : Hdl.Core.ClockDomain} {A : Type} {s s' : Signal d A} (h : Hdl.Signal.Eqv s s') : Hdl.Signal.Eqv s' s :=
-  fun (t : Nat) => Eq.symm (h t)
+  fun (t : Nat) => Logic.Eq.symm (h t)
 /-- Equivalence is transitive. -/
 def Hdl.Signal.Eqv.trans {d : Hdl.Core.ClockDomain} {A : Type} {s s' s'' : Signal d A}
     (h : Hdl.Signal.Eqv s s') (h' : Hdl.Signal.Eqv s' s'') : Hdl.Signal.Eqv s s'' :=
-  fun (t : Nat) => Eq.trans (h t) (h' t)
+  fun (t : Nat) => Logic.Eq.trans (h t) (h' t)
 
-/-- Equivalent signals have equal traces (`funext` is a definition). -/
+/-- Equivalent signals have equal traces (`Logic.funext` is a definition). -/
 def Hdl.Signal.Eqv.toTrace {d : Hdl.Core.ClockDomain} {A : Type} {s s' : Signal d A} (h : Hdl.Signal.Eqv s s') :
     Hdl.Signal.toTrace s = Hdl.Signal.toTrace s' :=
-  funext h
+  Logic.funext h
 
 /-- Bisimulation: a relation that relates the heads and is closed under `tail` relates
 only equivalent signals. -/
@@ -327,7 +327,7 @@ def Hdl.Signal.sat {d : Hdl.Core.ClockDomain} {A : Type} (s : Signal d A) (φ : 
 /-- Equivalent signals satisfy the same formulas. -/
 def Hdl.Signal.sat_eqv {d : Hdl.Core.ClockDomain} {A : Type} {s s' : Signal d A} (h : Hdl.Signal.Eqv s s') (φ : TL A) :
     Hdl.Signal.sat s φ = Hdl.Signal.sat s' φ :=
-  Eq.congrArg (fun (σ : Trace A) => TL.sat σ φ) (Hdl.Signal.Eqv.toTrace h)
+  Logic.Eq.congrArg (fun (σ : Trace A) => TL.sat σ φ) (Hdl.Signal.Eqv.toTrace h)
 
 ------------------------------------------------------------------------------------
 -- Signals of hardware values: the `Hdl.Core.Hw` representation
@@ -403,14 +403,14 @@ def Hdl.Signal.ofCircuit_at {d : Hdl.Core.ClockDomain} {i o : Hdl.Core.HwTy} (c 
 /-- The same, as traces. -/
 def Hdl.Signal.toTrace_ofCircuit {d : Hdl.Core.ClockDomain} {i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Signal d (Hdl.Core.HwTy.El i)) :
     Hdl.Signal.toTrace (Hdl.Signal.ofCircuit c xs) = Hdl.Core.Circuit.trace c (Hdl.Signal.toTrace xs) :=
-  funext (Hdl.Signal.ofCircuit_at c xs)
+  Logic.funext (Hdl.Signal.ofCircuit_at c xs)
 
 /-- A temporal property of a circuit's signal is the property of its trace, so what is
 proved of one transfers to the other (and from there through `Hdl.Core.Circuit.Simulates` to the
 netlist). -/
 def Hdl.Signal.sat_ofCircuit {d : Hdl.Core.ClockDomain} {i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Signal d (Hdl.Core.HwTy.El i)) (φ : TL (Hdl.Core.HwTy.El o)) :
     Hdl.Signal.sat (Hdl.Signal.ofCircuit c xs) φ = TL.sat (Hdl.Core.Circuit.trace c (Hdl.Signal.toTrace xs)) φ :=
-  Eq.congrArg (fun (σ : Trace (Hdl.Core.HwTy.El o)) => TL.sat σ φ) (Hdl.Signal.toTrace_ofCircuit c xs)
+  Logic.Eq.congrArg (fun (σ : Trace (Hdl.Core.HwTy.El o)) => TL.sat σ φ) (Hdl.Signal.toTrace_ofCircuit c xs)
 
 /-- `Hdl.Core.Circuit.delay` from any state `s` is `register s` (the induction behind
 `ofCircuit_delay`). -/
@@ -419,7 +419,7 @@ def Hdl.Signal.delay_from {d : Hdl.Core.ClockDomain} (t : Hdl.Core.HwTy) (v : Hd
     Hdl.Signal.at (Hdl.Signal.mealy (Hdl.Core.Circuit.stepEl (Hdl.Core.Circuit.delay t v)) s xs) n = Hdl.Signal.at (Hdl.Signal.register s xs) n
   | .zero, s, xs => rfl
   | .succ n, s, xs =>
-    Eq.trans (Hdl.Signal.delay_from t v n xs.head xs.tail) (Hdl.Signal.register_head_tail xs n)
+    Logic.Eq.trans (Hdl.Signal.delay_from t v n xs.head xs.tail) (Hdl.Signal.register_head_tail xs n)
 
 /-- `register` is `Hdl.Core.Circuit.delay`. -/
 def Hdl.Signal.ofCircuit_delay {d : Hdl.Core.ClockDomain} (t : Hdl.Core.HwTy) (init : Hdl.Core.HwTy.El t) (xs : Signal d (Hdl.Core.HwTy.El t)) :
@@ -451,7 +451,7 @@ def Hdl.Signal.ofCircuit_delay {d : Hdl.Core.ClockDomain} (t : Hdl.Core.HwTy) (i
 --   ("expected ... ν (Signal.desc d A) ... inferred ... ν^j ...").
 -- * The `Eqv` congruences for the sized combinators are not `rfl`: at `∞` a step of
 --   `mapS f s` is a `cocon` whose payload is `f (out s).1`, and the hypothesis is
---   pointwise (`Hdl.Signal.at`), so the step needs `mapS_at` and `Eq.congrArg` to move the
+--   pointwise (`Hdl.Signal.at`), so the step needs `mapS_at` and `Logic.Eq.congrArg` to move the
 --   equality under `f` (`zipWithS`/`zipWith3S` use `congrArg2`/`congrArg3`). They are
 --   the same proof shape as `Eqv.map`, with the sized observation law in place of the
 --   unsized one.
@@ -459,9 +459,9 @@ def Hdl.Signal.ofCircuit_delay {d : Hdl.Core.ClockDomain} (t : Hdl.Core.HwTy) (i
 /-- `f` respects three equalities (a local copy: the library has `congrArg`/`congrArg2`). -/
 def Hdl.Signal.congrArg3 {A B C D : Type} (f : A → B → C → D) {a a' : A} {b b' : B} {c c' : C}
     (ea : a = a') (eb : b = b') (ec : c = c') : f a b c = f a' b' c' :=
-  Eq.trans (Eq.congrArg (fun (x : A) => f x b c) ea)
-    (Eq.trans (Eq.congrArg (fun (y : B) => f a' y c) eb)
-      (Eq.congrArg (fun (z : C) => f a' b' z) ec))
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (x : A) => f x b c) ea)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (y : B) => f a' y c) eb)
+      (Logic.Eq.congrArg (fun (z : C) => f a' b' z) ec))
 
 /-- `registerS` at a size, first observation: the register's head is `init`. -/
 def Hdl.Signal.registerS_head {d : Hdl.Core.ClockDomain} {A : Type} {i : Size} (init : A)
@@ -488,8 +488,8 @@ def Hdl.Signal.fix_unfold {d : Hdl.Core.ClockDomain} {A : Type}
 `registerS init` (the body that only raises the size). -/
 def Hdl.Signal.register_fixed_unique {d : Hdl.Core.ClockDomain} {A : Type} (init : A) (h : Signal d A)
     (hfix : Hdl.Signal.Eqv h (Hdl.Signal.register init h)) : Hdl.Signal.Eqv h (Hdl.Signal.pure init)
-  | .zero => Eq.trans (hfix 0) rfl
-  | .succ t => Eq.trans (Eq.trans (hfix (Nat.succ t)) rfl)
+  | .zero => Logic.Eq.trans (hfix 0) rfl
+  | .succ t => Logic.Eq.trans (Logic.Eq.trans (hfix (Nat.succ t)) rfl)
     (Hdl.Signal.register_fixed_unique init h hfix t)
 
 /-- `fix` of the pure delay is the constant `init` (the counter's body with the feedback
@@ -500,7 +500,7 @@ def Hdl.Signal.fix_pure {d : Hdl.Core.ClockDomain} {A : Type} (init : A) :
         Hdl.Signal.registerS init (Hdl.Signal.pureS (i := i) init)))
       (Hdl.Signal.pure init)
   | .zero => rfl
-  | .succ t => Eq.trans (Hdl.Signal.pureS_at init t) (Eq.symm (Hdl.Signal.pure_at init (Nat.succ t)))
+  | .succ t => Logic.Eq.trans (Hdl.Signal.pureS_at init t) (Logic.Eq.symm (Hdl.Signal.pure_at init (Nat.succ t)))
 
 /-- `fix` of the delay agrees with the circuit spelling: `register` is `Hdl.Core.Circuit.delay`
 (`ofCircuit_delay`), and both are `pure init`. -/
@@ -605,50 +605,50 @@ def Hdl.Signal.counterLoop_sample {d : Hdl.Core.ClockDomain} :
 /-- Congruence: equivalent inputs give equivalent `map` results. -/
 def Hdl.Signal.Eqv.map {d : Hdl.Core.ClockDomain} {A B : Type} (f : A → B) {s s' : Signal d A}
     (h : Hdl.Signal.Eqv s s') : Hdl.Signal.Eqv (Hdl.Signal.map f s) (Hdl.Signal.map f s') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.map_at f s t)
-    (Eq.trans (Eq.congrArg f (h t)) (Eq.symm (Hdl.Signal.map_at f s' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.map_at f s t)
+    (Logic.Eq.trans (Logic.Eq.congrArg f (h t)) (Logic.Eq.symm (Hdl.Signal.map_at f s' t)))
 
 /-- Congruence for `zipWith`. -/
 def Hdl.Signal.Eqv.zipWith {d : Hdl.Core.ClockDomain} {A B C : Type} (f : A → B → C)
     {a a' : Signal d A} (ha : Hdl.Signal.Eqv a a') {b b' : Signal d B} (hb : Hdl.Signal.Eqv b b') :
     Hdl.Signal.Eqv (Hdl.Signal.zipWith f a b) (Hdl.Signal.zipWith f a' b') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.zipWith_at f a b t)
-    (Eq.trans (Eq.congrArg2 f (ha t) (hb t)) (Eq.symm (Hdl.Signal.zipWith_at f a' b' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.zipWith_at f a b t)
+    (Logic.Eq.trans (Logic.Eq.congrArg2 f (ha t) (hb t)) (Logic.Eq.symm (Hdl.Signal.zipWith_at f a' b' t)))
 
 /-- Congruence for `zipWith3` (the unsized `if`/`Mux` instance is this operation). -/
 def Hdl.Signal.Eqv.zipWith3 {d : Hdl.Core.ClockDomain} {A B C D : Type} (f : A → B → C → D)
     {a a' : Signal d A} (ha : Hdl.Signal.Eqv a a') {b b' : Signal d B} (hb : Hdl.Signal.Eqv b b')
     {c c' : Signal d C} (hc : Hdl.Signal.Eqv c c') :
     Hdl.Signal.Eqv (Hdl.Signal.zipWith3 f a b c) (Hdl.Signal.zipWith3 f a' b' c') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.zipWith3_at f a b c t)
-    (Eq.trans (Hdl.Signal.congrArg3 f (ha t) (hb t) (hc t))
-      (Eq.symm (Hdl.Signal.zipWith3_at f a' b' c' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.zipWith3_at f a b c t)
+    (Logic.Eq.trans (Hdl.Signal.congrArg3 f (ha t) (hb t) (hc t))
+      (Logic.Eq.symm (Hdl.Signal.zipWith3_at f a' b' c' t)))
 
-/-- Congruence for `mapS`: equivalent inputs give equivalent sized maps. Not `rfl`: the
+/-- Congruence for `mapS`: equivalent inputs give equivalent sized maps. Logic.Not `rfl`: the
 step compares `f` applied to two observations that agree only pointwise, so the proof
-goes through `mapS_at` and `Eq.congrArg` (the sized analogue of `Eqv.map`). -/
+goes through `mapS_at` and `Logic.Eq.congrArg` (the sized analogue of `Eqv.map`). -/
 def Hdl.Signal.Eqv.mapS {d : Hdl.Core.ClockDomain} {A B : Type} (f : A → B) {s s' : Signal d A}
     (h : Hdl.Signal.Eqv s s') :
     Hdl.Signal.Eqv (Hdl.Signal.mapS (i := ∞) f s) (Hdl.Signal.mapS (i := ∞) f s') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.mapS_at f s t)
-    (Eq.trans (Eq.congrArg f (h t)) (Eq.symm (Hdl.Signal.mapS_at f s' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.mapS_at f s t)
+    (Logic.Eq.trans (Logic.Eq.congrArg f (h t)) (Logic.Eq.symm (Hdl.Signal.mapS_at f s' t)))
 
 /-- Congruence for `zipWithS` (both inputs, the function fixed). -/
 def Hdl.Signal.Eqv.zipWithS {d : Hdl.Core.ClockDomain} {A B C : Type} (f : A → B → C)
     {a a' : Signal d A} (ha : Hdl.Signal.Eqv a a') {b b' : Signal d B} (hb : Hdl.Signal.Eqv b b') :
     Hdl.Signal.Eqv (Hdl.Signal.zipWithS (i := ∞) f a b) (Hdl.Signal.zipWithS (i := ∞) f a' b') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.zipWithS_at f a b t)
-    (Eq.trans (Eq.congrArg2 f (ha t) (hb t))
-      (Eq.symm (Hdl.Signal.zipWithS_at f a' b' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.zipWithS_at f a b t)
+    (Logic.Eq.trans (Logic.Eq.congrArg2 f (ha t) (hb t))
+      (Logic.Eq.symm (Hdl.Signal.zipWithS_at f a' b' t)))
 
 /-- Congruence for `zipWith3S` (the sized `if`/`Mux` instance is this operation). -/
 def Hdl.Signal.Eqv.zipWith3S {d : Hdl.Core.ClockDomain} {A B C D : Type} (f : A → B → C → D)
     {a a' : Signal d A} (ha : Hdl.Signal.Eqv a a') {b b' : Signal d B} (hb : Hdl.Signal.Eqv b b')
     {c c' : Signal d C} (hc : Hdl.Signal.Eqv c c') :
     Hdl.Signal.Eqv (Hdl.Signal.zipWith3S (i := ∞) f a b c) (Hdl.Signal.zipWith3S (i := ∞) f a' b' c') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.zipWith3S_at f a b c t)
-    (Eq.trans (Hdl.Signal.congrArg3 f (ha t) (hb t) (hc t))
-      (Eq.symm (Hdl.Signal.zipWith3S_at f a' b' c' t)))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.zipWith3S_at f a b c t)
+    (Logic.Eq.trans (Hdl.Signal.congrArg3 f (ha t) (hb t) (hc t))
+      (Logic.Eq.symm (Hdl.Signal.zipWith3S_at f a' b' c' t)))
 
 /-- Congruence for `register` (a state cell keeps equivalent inputs equivalent). -/
 def Hdl.Signal.Eqv.register {d : Hdl.Core.ClockDomain} {A : Type} (init : A) {s s' : Signal d A}
@@ -667,9 +667,9 @@ def Hdl.Signal.Eqv.registerS {d : Hdl.Core.ClockDomain} {A : Type} (init : A) {s
 def Hdl.Signal.Eqv.mealy {d : Hdl.Core.ClockDomain} {S I O : Type} (f : S → I → S × O) (st : S)
     {xs xs' : Signal d I} (h : Hdl.Signal.Eqv xs xs') :
     Hdl.Signal.Eqv (Hdl.Signal.mealy f st xs) (Hdl.Signal.mealy f st xs') :=
-  fun (t : Nat) => Eq.trans (Hdl.Signal.mealy_at f t st xs)
-    (Eq.trans (Eq.congrArg (fun (σ : Trace I) => Mealy.outAt f st σ t) (Hdl.Signal.Eqv.toTrace h))
-      (Eq.symm (Hdl.Signal.mealy_at f t st xs')))
+  fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.mealy_at f t st xs)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (σ : Trace I) => Mealy.outAt f st σ t) (Hdl.Signal.Eqv.toTrace h))
+      (Logic.Eq.symm (Hdl.Signal.mealy_at f t st xs')))
 
 /-- Congruence for the circuit bridge: equivalent inputs give an equivalent signal. This
 is the `ofCircuit` transfer (and with `toTrace_ofCircuit`/`sat_ofCircuit`, the transfer

@@ -10,21 +10,21 @@ import RingTactic
 
 def ex (a b : Int) : (a - b) * (a + b) = a * a - b * b := by ring
 def nat (a b c : Nat) : (a + b) * c = c * b + a * c := by ring
-def rat (p q : Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring
+def rat (p q : Rat.Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring
 def all : (a b : Nat) → a + b = b + a := by ring   -- the binders are introduced
 ```
 
 The goal (after introducing its `∀`s) is `lhs = rhs` at `Nat` or `Int`, or `lhs ≈ rhs`
-at `Q` (lib/Rat.wiz). The tactic looks inside the equation with `TacticM.eqView`, reifies
-both sides as expressions over atoms (`NatExpr`, `IntExpr`, `QExpr`: the normalisers of
+at `Rat.Q` (lib/Rat.wiz). The tactic looks inside the equation with `TacticM.eqView`, reifies
+both sides as expressions over atoms (`Ring.NatExpr`, `IntExpr`, `Rat.QExpr`: the normalisers of
 `nat_ring!`, `int_ring!` and `q_ring!`), compares their normal forms itself, so that a
 false equation gets a clear error, and closes the goal with the normaliser's soundness
-lemma (`NatExpr.prove ρ e₁ e₂ Ring.trivial`), which the kernel checks by computing the
+lemma (`Ring.NatExpr.prove ρ e₁ e₂ Ring.trivial`), which the kernel checks by computing the
 normal forms again.
 
 Reification reads elaborated terms, not syntax: `+`, `*`, `-` (binary and unary, not at
 `Nat`) through their classes (`Add.add`, …, and the heterogeneous `HAdd.hAdd`, …, once
-they exist) or as `Nat.add`/`Int.add`/`Q.add` …; numerals (`OfNat.ofNat`, literals);
+they exist) or as `Nat.add`/`Int.add`/`Rat.Q.add` …; numerals (`OfNat.ofNat`, literals);
 `Nat.succ`. Every other subterm is an atom, and two atoms are the same when their terms
 are equal (`Expr.beq`), so `f x` and `f (x)` are one atom, unlike in `nat_ring!`.
 -/
@@ -74,10 +74,10 @@ def RingT.op (e : Expr) : RingT.Op := match Expr.view e with
     else if Expr.nameEq n "Sub.sub" then RingT.op2 RingT.Op.sub 2 args
     else if Expr.nameEq n "HSub.hSub" then RingT.op2 RingT.Op.sub 4 args
     else if Expr.nameEq n "Neg.neg" then RingT.op1 RingT.Op.neg 2 args
-    else if Bool.or (Expr.nameEq n "Nat.add") (Bool.or (Expr.nameEq n "Int.add") (Expr.nameEq n "Q.add")) then RingT.op2 RingT.Op.add 0 args
-    else if Bool.or (Expr.nameEq n "Nat.mul") (Bool.or (Expr.nameEq n "Int.mul") (Expr.nameEq n "Q.mul")) then RingT.op2 RingT.Op.mul 0 args
-    else if Bool.or (Expr.nameEq n "Int.sub") (Expr.nameEq n "Q.sub") then RingT.op2 RingT.Op.sub 0 args
-    else if Bool.or (Expr.nameEq n "Int.neg") (Expr.nameEq n "Q.neg") then RingT.op1 RingT.Op.neg 0 args
+    else if Bool.or (Expr.nameEq n "Nat.add") (Bool.or (Expr.nameEq n "Int.add") (Expr.nameEq n "Rat.Q.add")) then RingT.op2 RingT.Op.add 0 args
+    else if Bool.or (Expr.nameEq n "Nat.mul") (Bool.or (Expr.nameEq n "Int.mul") (Expr.nameEq n "Rat.Q.mul")) then RingT.op2 RingT.Op.mul 0 args
+    else if Bool.or (Expr.nameEq n "Int.sub") (Expr.nameEq n "Rat.Q.sub") then RingT.op2 RingT.Op.sub 0 args
+    else if Bool.or (Expr.nameEq n "Int.neg") (Expr.nameEq n "Rat.Q.neg") then RingT.op1 RingT.Op.neg 0 args
     else if Expr.nameEq n "Nat.succ" then RingT.op1 RingT.Op.succ 0 args
     else if Expr.nameEq n "OfNat.ofNat" then RingT.numeral args
     else .none
@@ -131,8 +131,8 @@ def RingT.reify (signed : Bool) : Nat → Expr → List Expr → RingT.E × List
 
 -- ## The three normalisers
 
-/-- As a `NatExpr` (no `-` occurs: `RingT.reify .false` makes atoms of it). -/
-def RingT.E.toNat : RingT.E → NatExpr
+/-- As a `Ring.NatExpr` (no `-` occurs: `RingT.reify .false` makes atoms of it). -/
+def RingT.E.toNat : RingT.E → Ring.NatExpr
   | .atom i => .atom i
   | .lit n => .lit n
   | .add a b => .add (RingT.E.toNat a) (RingT.E.toNat b)
@@ -147,15 +147,15 @@ def RingT.E.toInt : RingT.E → IntExpr
   | .mul a b => .mul (RingT.E.toInt a) (RingT.E.toInt b)
   | .neg a => .neg (RingT.E.toInt a)
   | .sub a b => .sub (RingT.E.toInt a) (RingT.E.toInt b)
-/-- As a `QExpr`. -/
-def RingT.E.toQ : RingT.E → QExpr
+/-- As a `Rat.QExpr`. -/
+def RingT.E.toQ : RingT.E → Rat.QExpr
   | .atom i => .atom i
   | .lit n => .lit n
   | .add a b => .add (RingT.E.toQ a) (RingT.E.toQ b)
   | .mul a b => .mul (RingT.E.toQ a) (RingT.E.toQ b)
   | .neg a => .neg (RingT.E.toQ a)
   | .sub a b => .sub (RingT.E.toQ a) (RingT.E.toQ b)
-/-- As a term of the expression type `pre` (`"NatExpr"`, `"IntExpr"`, `"QExpr"`). -/
+/-- As a term of the expression type `pre` (`"Ring.NatExpr"`, `"IntExpr"`, `"Rat.QExpr"`). -/
 def RingT.E.toExpr (pre : String) : RingT.E → Expr
   | .atom i => .app (.const (String.append pre ".atom")) (.lit i)
   | .lit n => .app (.const (String.append pre ".lit")) (.lit n)
@@ -168,19 +168,19 @@ def RingT.listE (ty : Expr) : List Expr → Expr
   | .nil => .app (.const "List.nil") ty
   | .cons x xs => Expr.mkApp (.const "List.cons") (.cons ty (.cons x (.cons (RingT.listE ty xs) .nil)))
 
-/-- The normal forms of `a` and `b` agree, at the carrier `ty` (`"Nat"`, `"Int"`, `"Q"`).
+/-- The normal forms of `a` and `b` agree, at the carrier `ty` (`"Nat"`, `"Int"`, `"Rat.Q"`).
 (The same Boolean the kernel computes from `Ring.trivial`.) -/
 def RingT.agree (ty : String) (n : Nat) (a b : RingT.E) : Bool :=
-  if Expr.nameEq ty "Nat" then NatPoly.beq (NatExpr.norm (RingT.E.toNat a)) (NatExpr.norm (RingT.E.toNat b))
+  if Expr.nameEq ty "Nat" then Ring.NatPoly.beq (Ring.NatExpr.norm (RingT.E.toNat a)) (Ring.NatExpr.norm (RingT.E.toNat b))
   else if Expr.nameEq ty "Int" then IntPoly.beq (IntExpr.norm (RingT.E.toInt a)) (IntExpr.norm (RingT.E.toInt b))
   else
     let qa := RingT.E.toQ a;
     let qb := RingT.E.toQ b;
-    Bool.and (Bool.and (QExpr.wf n qa) (QExpr.wf n qb))
-      (IntPoly.beq (IntExpr.norm (.mul (QExpr.toFrac qa).1 (QExpr.toFrac qb).2)) (IntExpr.norm (.mul (QExpr.toFrac qb).1 (QExpr.toFrac qa).2)))
+    Bool.and (Bool.and (Rat.QExpr.wf n qa) (Rat.QExpr.wf n qb))
+      (IntPoly.beq (IntExpr.norm (.mul (Rat.QExpr.toFrac qa).1 (Rat.QExpr.toFrac qb).2)) (IntExpr.norm (.mul (Rat.QExpr.toFrac qb).1 (Rat.QExpr.toFrac qa).2)))
 /-- The expression type of a carrier. -/
 def RingT.pre (ty : String) : String :=
-  if Expr.nameEq ty "Nat" then "NatExpr" else if Expr.nameEq ty "Int" then "IntExpr" else "QExpr"
+  if Expr.nameEq ty "Nat" then "Ring.NatExpr" else if Expr.nameEq ty "Int" then "IntExpr" else "Rat.QExpr"
 
 -- ## The tactic
 
@@ -218,23 +218,23 @@ def RingT.isConst (n : String) (e : Expr) : Bool := match Expr.view e with
   | .const m .nil => Expr.nameEq m n
   | _ => .false
 
-/-- `Equiv.equiv Q inst a b` (`a ≈ b` at `Q`): its sides. -/
+/-- `Equiv.equiv Rat.Q inst a b` (`a ≈ b` at `Rat.Q`): its sides. -/
 def RingT.equivQ (ty : Expr) : Option (Expr × Expr) := match Expr.view ty with
   | .const n (.cons q (.cons _ (.cons a (.cons b .nil)))) =>
-    if Bool.and (Expr.nameEq n "Equiv.equiv") (RingT.isConst "Q" q) then .some (a, b) else .none
+    if Bool.and (Expr.nameEq n "Equiv.equiv") (RingT.isConst "Rat.Q" q) then .some (a, b) else .none
   | _ => .none
 
 syntax (name := ring) "ring" : tactic
-/-- `ring`: close a goal `lhs = rhs` at `Nat` or `Int`, or `lhs ≈ rhs` at `Q`, that is an
+/-- `ring`: close a goal `lhs = rhs` at `Nat` or `Int`, or `lhs ≈ rhs` at `Rat.Q`, that is an
 identity of commutative (semi)rings. -/
 def Tactic.ring : Tactic := fun _ => do
   g0 ← TacticM.mainGoal;
   g ← RingT.introAll 1000 g0;
   ty ← TacticM.goalType g;
-  -- `p ≈ q` at `Q` first: `TacticM.eqView` would see the integer equation it unfolds to
+  -- `p ≈ q` at `Rat.Q` first: `TacticM.eqView` would see the integer equation it unfolds to
   match RingT.equivQ ty with
   | .some ab => do
-    RingT.close g "Q" ab.1 ab.2;
+    RingT.close g "Rat.Q" ab.1 ab.2;
     TacticM.replaceMainGoal .nil
   | .none => do
     eqn ← TacticM.eqView g ty;
@@ -246,6 +246,6 @@ def Tactic.ring : Tactic := fun _ => do
       else if RingT.isConst "Int" eq.1 then do
         RingT.close g "Int" eq.2.1 eq.2.2;
         TacticM.replaceMainGoal .nil
-      else TacticM.fail "ring: the goal is an equation, but not at Nat or Int (at Q, state it with ≈)"
-    | .none => TacticM.fail "ring: the goal is not an equation `lhs = rhs` (at Nat or Int) or `lhs ≈ rhs` (at Q)"
+      else TacticM.fail "ring: the goal is an equation, but not at Nat or Int (at Rat.Q, state it with ≈)"
+    | .none => TacticM.fail "ring: the goal is not an equation `lhs = rhs` (at Nat or Int) or `lhs ≈ rhs` (at Rat.Q)"
 attribute [tactic tactic.ring] Tactic.ring

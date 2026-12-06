@@ -4,7 +4,7 @@ import IO
 import Scry.AnalysisFile
 import Scry.QuireGraph
 /-!
-# `analysis.wiz`: a scry run as an ordinary Wiz file, over a Quire graph
+# `analysis.wiz`: a scry run as an ordinary Wiz file, Optic.over a Quire graph
 
 Run it from the repository root:
 
@@ -14,7 +14,7 @@ wiz -I Tests/fixtures/storage-engine -I Tests/fixtures/scry-analysis -I scry/src
 
 The pure part is checkable in the editor (`wiz check`, hover, diagnostics): `manifest`,
 `graphView`, `claim` and `display` are ordinary definitions. `main` is the effectful runner:
-it checks the revision, opens the Quire snapshot, re-queries the view, and prints the
+it checks the revision, opens the Quire snapshot, re-queries the Optic.view, and prints the
 claim and the widget payload.
 
 * `#ingest "fixtures" into "graph.quire"` is a declaration. The command
@@ -32,7 +32,7 @@ claim and the widget payload.
 #ingest "fixtures" into "graph.quire"
 
 /-- The manifest sidecar written by ingest (the revision, the Quire generation, the
-interning tables and the claim's view). -/
+interning tables and the claim's Optic.view). -/
 def manifestText : String := include_str "graph.quire.manifest.json"
 
 /-- The manifest; a malformed or absent one is the empty manifest, which makes the claim
@@ -42,7 +42,7 @@ def manifest : Scry.Manifest :=
   | .ok m => m
   | .error _ => Scry.emptyManifest
 
-/-- The view the claim is about (the ingest-time projection; `main` re-queries Quire). -/
+/-- The Optic.view the claim is about (the ingest-time projection; `main` re-queries Quire). -/
 def graphView : Scry.GraphView := manifest.view
 
 /-- The claim this analysis states. -/
@@ -100,7 +100,7 @@ def main : IO Unit := do
           leave 3
         | .true => match Scry.sameView manifest.view live with
           | .false => do
-            IO.println "revision: the manifest's view differs from the store's live view";
+            IO.println "revision: the manifest's Optic.view differs from the store's live Optic.view";
             leave 3
           | .true => do
             IO.println (Scry.renderClaim claim);

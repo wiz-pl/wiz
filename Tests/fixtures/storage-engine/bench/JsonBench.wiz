@@ -15,7 +15,7 @@ A record is
 (about 100 bytes). 100k records is ~10 MB, inside `Json.maxInput`.
 
 The array is written as bytes (one rendered record at a time, comma-separated) rather
-than as one `Json.mkArr`: `Jsons.toList`/the renderer are not tail-recursive, and a
+than as one `Json.mkArr`: `Json.Jsons.toList`/the renderer are not tail-recursive, and a
 100k-element list would be a 100k-frame recursion in the baseline. The file is still
 one JSON array written with one `FS.writeBytes`; `read`/`parse` is `lib/Json` unchanged.
 -/
@@ -77,7 +77,7 @@ def readJson (path : String) : EIO Json := do
   | .ok j => EIO.pure j
 
 /-- The record's array, or an empty one for a non-array (a parse of the wrong shape). -/
-def arrayOf : Json → Jsons
+def arrayOf : Json → Json.Jsons
   | .arr xs => xs
   | _ => .nil
 
@@ -93,36 +93,36 @@ def withState (r : Json) (state : String) : Json :=
 
 def isState (r : Json) (s : String) : Bool := String.eq (Json.getStr r "state") s
 
--- Tail folds over the parser's `Jsons` (never `Jsons.toList`, which is not tail).
-partial def countJsonsGo (acc : Nat) : Jsons → Nat
+-- Tail folds over the parser's `Json.Jsons` (never `Json.Jsons.toList`, which is not tail).
+partial def countJsonsGo (acc : Nat) : Json.Jsons → Nat
   | .nil => acc
   | .cons _ xs => countJsonsGo (Nat.succ acc) xs
 
-def countJsons (xs : Jsons) : Nat := countJsonsGo 0 xs
+def countJsons (xs : Json.Jsons) : Nat := countJsonsGo 0 xs
 
-partial def countStateGo (s : String) (acc : Nat) : Jsons → Nat
+partial def countStateGo (s : String) (acc : Nat) : Json.Jsons → Nat
   | .nil => acc
   | .cons x xs =>
     match isState x s with
     | .true => countStateGo s (Nat.succ acc) xs
     | .false => countStateGo s acc xs
 
-def countState (s : String) (xs : Jsons) : Nat := countStateGo s 0 xs
+def countState (s : String) (xs : Json.Jsons) : Nat := countStateGo s 0 xs
 
 /-- The first `n` elements (bounded recursion: the chunk size). -/
-def Jsons.take : Nat → Jsons → Jsons
+def Json.Jsons.take : Nat → Json.Jsons → Json.Jsons
   | .zero, _ => .nil
   | .succ _, .nil => .nil
-  | .succ k, .cons x xs => .cons x (Jsons.take k xs)
+  | .succ k, .cons x xs => .cons x (Json.Jsons.take k xs)
 
 /-- Without the first `n` elements. -/
-partial def Jsons.drop : Nat → Jsons → Jsons
+partial def Json.Jsons.drop : Nat → Json.Jsons → Json.Jsons
   | .zero, xs => xs
   | .succ _, .nil => .nil
-  | .succ k, .cons _ xs => Jsons.drop k xs
+  | .succ k, .cons _ xs => Json.Jsons.drop k xs
 
 /-- Rewrite a chunk of at most 500 elements, rendering each with `Json.render`. -/
-partial def rewriteChunk (b : Bytes) (mid : Nat) (first : Bool) : Jsons → Bytes
+partial def rewriteChunk (b : Bytes) (mid : Nat) (first : Bool) : Json.Jsons → Bytes
   | .nil => b
   | .cons r rs =>
     let b := comma first b;
@@ -132,12 +132,12 @@ partial def rewriteChunk (b : Bytes) (mid : Nat) (first : Bool) : Jsons → Byte
     rewriteChunk (Bytes.append b (Bytes.ofUtf8 (Json.render r'))) mid .false rs
 
 /-- The rewritten array body, in chunks (bounded recursion). -/
-partial def rewriteAll (b : Bytes) (mid : Nat) (first : Bool) : Jsons → Bytes
+partial def rewriteAll (b : Bytes) (mid : Nat) (first : Bool) : Json.Jsons → Bytes
   | .nil => b
-  | xs => rewriteAll (rewriteChunk b mid first (Jsons.take 500 xs)) mid .false
-      (Jsons.drop 500 xs)
+  | xs => rewriteAll (rewriteChunk b mid first (Json.Jsons.take 500 xs)) mid .false
+      (Json.Jsons.drop 500 xs)
 
-def renderRewritten (xs : Jsons) (mid : Nat) : Bytes :=
+def renderRewritten (xs : Json.Jsons) (mid : Nat) : Bytes :=
   Bytes.append (Bytes.ofUtf8 "[")
     (Bytes.append (rewriteAll Bytes.empty mid .true xs) (Bytes.ofUtf8 "]"))
 

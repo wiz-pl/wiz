@@ -176,16 +176,16 @@ def Hdl.Verified.Hv.notLt0 : (k : Nat) → Nat.lt k 0 = .true → False
   | .zero, h => absurd h.1
   | .succ _, h => absurd h.1
 def Hdl.Verified.Hv.ltSucc : (k n : Nat) → Nat.lt k (Nat.succ n) = .true → (Nat.lt k n = .true) ∨ (k = n)
-  | .zero, .zero, _ => Or.inr rfl
-  | .zero, .succ _, _ => Or.inl rfl
+  | .zero, .zero, _ => Logic.Or.inr rfl
+  | .zero, .succ _, _ => Logic.Or.inl rfl
   | .succ k, .zero, h => absurd (Hdl.Verified.Hv.notLt0 k h)
-  | .succ k, .succ n, h => Or.imp (fun x => x) (fun e => Eq.congrArg Nat.succ e) (Hdl.Verified.Hv.ltSucc k n h)
+  | .succ k, .succ n, h => Logic.Or.imp (fun x => x) (fun e => Logic.Eq.congrArg Nat.succ e) (Hdl.Verified.Hv.ltSucc k n h)
 def Hdl.Verified.allBelow_sound (p : Nat → Bool) : (n k : Nat) → Hdl.Verified.allBelow p n = .true → Nat.lt k n = .true → p k = .true
   | .zero, .zero, _, hk => absurd hk.1
   | .zero, .succ _, _, hk => absurd hk.1
-  | .succ n, k, h, hk => Or.elim (Hdl.Verified.Hv.ltSucc k n hk)
+  | .succ n, k, h, hk => Logic.Or.elim (Hdl.Verified.Hv.ltSucc k n hk)
     (fun l => Hdl.Verified.allBelow_sound p n k (Hdl.Verified.Hv.andR (p n) (Hdl.Verified.allBelow p n) h) l)
-    (fun e => Eq.substProp (fun (j : Nat) => p j = .true) (Eq.symm e) (Hdl.Verified.Hv.andL (p n) (Hdl.Verified.allBelow p n) h))
+    (fun e => Logic.Eq.substProp (fun (j : Nat) => p j = .true) (Logic.Eq.symm e) (Hdl.Verified.Hv.andL (p n) (Hdl.Verified.allBelow p n) h))
 
 -- ## The properties, one input at a time (decided for every input below a bound by `rfl`
 -- in examples/hdl-verified.wiz, or by trusted evaluation in examples/hdl-verified-native.wiz)

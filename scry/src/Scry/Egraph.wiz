@@ -17,7 +17,7 @@ A Datalog relation of equalities can feed it with `mergeFacts`/`mergeRows`.
 This module is the collapse of the two engines that used to live here, `Scry.Egraph`
 (the reference list model) and `Scry.EgraphNative` (the native tables). The *surface* is
 the reference one: `Scry.EGraph`, `Scry.ENode`, `Scry.ETerm`, `Scry.Pat`,
-`Scry.Rewrite`, `costs : U64Array` with `Scry.EGraph.inf`, and
+`Scry.Rewrite`, `costs : WordArray.U64Array` with `Scry.EGraph.inf`, and
 `applyAt`/`applyMatches` without a rule index. The *representation* is the native one
 for the part that was superlinear: `etable` is a `U64Map` from an e-node hash to a bucket
 of `(e-node, class)`, so `add` and `rebuild` no longer scan a flat association list.
@@ -29,7 +29,7 @@ of `(e-node, class)`, so `add` and `rebuild` no longer scan a flat association l
   (`args : List Nat`). Leaves are nodes with no arguments. The op is an uninterpreted
   symbol number; scry's IR assigns the numbers.
 * **E-class.** A union-find over dense ids `0 … next - 1`. `parent` and `rank` are
-  `U64Array`s indexed by id (union by rank; `find` follows parent pointers), so a
+  `WordArray.U64Array`s indexed by id (union by rank; `find` follows parent pointers), so a
   compiled `find` step and a `union` write are O(1) rather than a list scan; the model
   (`#eval`) is still the list, so the engine stays ordinary Wiz under the interpreter.
 * **E-node table.** `nodes` is the flat e-node table, `(class id, node)`, most recently
@@ -92,10 +92,10 @@ def Scry.egConcatMap {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
   | .cons x xs => List.append (f x) (Scry.egConcatMap f xs)
 
-/-- `n` copies of `v` as a `U64Array` (the dense union-find / cost tables). -/
-def Scry.egU64Rep : Nat → Nat → U64Array
-  | .zero, _ => U64Array.empty
-  | .succ k, v => U64Array.push (Scry.egU64Rep k v) (U64.ofNat v)
+/-- `n` copies of `v` as a `WordArray.U64Array` (the dense union-find / cost tables). -/
+def Scry.egU64Rep : Nat → Nat → WordArray.U64Array
+  | .zero, _ => WordArray.U64Array.empty
+  | .succ k, v => WordArray.U64Array.push (Scry.egU64Rep k v) (U64.ofNat v)
 
 def Scry.egCountUp : Nat → Nat → List Nat
   | .zero, _ => .nil
@@ -228,8 +228,8 @@ every id is dense, stored class ids and stored node arguments are roots, and `et
 maps each distinct canonical e-node to its class. `nodes` is newest first (extraction
 ties and matcher order depend on it); `log` is newest first. -/
 structure Scry.EGraph where
-  parent : U64Array
-  rank : U64Array
+  parent : WordArray.U64Array
+  rank : WordArray.U64Array
   /-- the e-node table, `(class id, canonical node)`, newest first -/
   nodes : List (Nat × Scry.ENode)
   /-- e-node hash → bucket of (canonical e-node, class id) -/
@@ -239,18 +239,18 @@ structure Scry.EGraph where
   log : List Scry.UnionStep
 
 def Scry.EGraph.empty : Scry.EGraph :=
-  Scry.EGraph.mk U64Array.empty U64Array.empty .nil U64Map.empty 0 .nil
+  Scry.EGraph.mk WordArray.U64Array.empty WordArray.U64Array.empty .nil U64Map.empty 0 .nil
 
 /-- Path-following `find` with a `size + 1` fuel bound (a corrupted cycle ends at the
 bound rather than looping). -/
 def Scry.EGraph.findGo (g : Scry.EGraph) : Nat → Nat → Nat
   | .zero, x => x
   | .succ k, x =>
-    let p := UIntN.toNat (U64Array.getD g.parent x (U64.ofNat x));
+    let p := UIntN.toNat (WordArray.U64Array.getD g.parent x (U64.ofNat x));
     if Nat.beq p x then x else Scry.EGraph.findGo g k p
 
 def Scry.EGraph.find (g : Scry.EGraph) (x : Nat) : Nat :=
-  Scry.EGraph.findGo g (Nat.succ (U64Array.size g.parent)) x
+  Scry.EGraph.findGo g (Nat.succ (WordArray.U64Array.size g.parent)) x
 
 /-- Canonicalise the children of a node. -/
 def Scry.ENode.canon (g : Scry.EGraph) (n : Scry.ENode) : Scry.ENode :=
@@ -279,7 +279,7 @@ def Scry.EGraph.nodesOf (g : Scry.EGraph) (cls : Nat) : List Scry.ENode :=
 otherwise a fresh class is allocated. One bucket lookup, one cons.
 
 The record is destructured and rebuilt with `mk` (`not` `{ g with … }`) so the old
-record is consumed: `U64Array.push` and `U64Map.insert` then update in place. A record
+record is consumed: `WordArray.U64Array.push` and `U64Map.insert` then update in place. A record
 update leaves the old value live, the array/map is shared, and every push/insert copies
 the whole table — that is the O(n²) this module used to have. -/
 def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
@@ -294,8 +294,8 @@ def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
       let bucket := U64Map.findD etable (U64.ofNat h) .nil;
       let etable' := U64Map.insert etable (U64.ofNat h) (.cons (c, id) bucket);
       (Scry.EGraph.mk
-        (U64Array.push parent (U64.ofNat id))
-        (U64Array.push rank (U64.ofNat 0))
+        (WordArray.U64Array.push parent (U64.ofNat id))
+        (WordArray.U64Array.push rank (U64.ofNat 0))
         (.cons (id, c) nodes) etable' (Nat.succ id) log, id)
 
 -- ## Union, rebuild, congruence closure
@@ -310,18 +310,18 @@ def Scry.EGraph.unionWhy (g : Scry.EGraph) (a b : Nat) (why : Scry.UnionReason) 
   else
     match g with
     | .mk parent rank nodes etable next log =>
-      let rka := UIntN.toNat (U64Array.getD rank ra (U64.ofNat 0));
-      let rkb := UIntN.toNat (U64Array.getD rank rb (U64.ofNat 0));
+      let rka := UIntN.toNat (WordArray.U64Array.getD rank ra (U64.ofNat 0));
+      let rkb := UIntN.toNat (WordArray.U64Array.getD rank rb (U64.ofNat 0));
       let log' := List.cons (Scry.UnionStep.mk ra rb why) log;
       if Nat.lt rka rkb then
-        (Scry.EGraph.mk (U64Array.set parent ra (U64.ofNat rb)) rank nodes etable
+        (Scry.EGraph.mk (WordArray.U64Array.set parent ra (U64.ofNat rb)) rank nodes etable
           next log', .true)
       else if Nat.lt rkb rka then
-        (Scry.EGraph.mk (U64Array.set parent rb (U64.ofNat ra)) rank nodes etable
+        (Scry.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra)) rank nodes etable
           next log', .true)
       else
-        (Scry.EGraph.mk (U64Array.set parent rb (U64.ofNat ra))
-          (U64Array.set rank ra (U64.ofNat (Nat.succ rka))) nodes etable next log', .true)
+        (Scry.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra))
+          (WordArray.U64Array.set rank ra (U64.ofNat (Nat.succ rka))) nodes etable next log', .true)
 
 /-- `union`: link two roots by rank, recording an explicit merge. -/
 def Scry.EGraph.union (g : Scry.EGraph) (a b : Nat) : Scry.EGraph × Bool :=
@@ -334,11 +334,11 @@ def Scry.EGraph.compressFrom : Nat → Nat → Scry.EGraph → Scry.EGraph
     match g with
     | .mk parent rank nodes etable next log =>
       Scry.EGraph.compressFrom k (Nat.succ i)
-        (Scry.EGraph.mk (U64Array.set parent i (U64.ofNat r)) rank nodes etable next log)
+        (Scry.EGraph.mk (WordArray.U64Array.set parent i (U64.ofNat r)) rank nodes etable next log)
 
 /-- Point every id at its root (path compression, done once per rebuild pass). -/
 def Scry.EGraph.compress (g : Scry.EGraph) : Scry.EGraph :=
-  Scry.EGraph.compressFrom (U64Array.size g.parent) 0 g
+  Scry.EGraph.compressFrom (WordArray.U64Array.size g.parent) 0 g
 
 /-- One rebuild pass: canonicalise and hash-cons each node into a fresh table, unioning
 classes whose canonical nodes coincide. Nodes are consed onto a fresh list (never
@@ -385,7 +385,7 @@ def Scry.EGraph.rebuildLoop : Nat → Scry.EGraph → Scry.EGraph
 /-- Congruence closure and canonicalisation. At most `next + 1` passes: a changed pass
 performs at least one union, and there are only `next - 1` unions. -/
 def Scry.EGraph.rebuild (g : Scry.EGraph) : Scry.EGraph :=
-  Scry.EGraph.rebuildLoop (Nat.succ (U64Array.size g.parent)) g
+  Scry.EGraph.rebuildLoop (Nat.succ (WordArray.U64Array.size g.parent)) g
 
 /-- The class representatives (`find i = i`). -/
 def Scry.EGraph.roots (g : Scry.EGraph) : List Nat :=
@@ -440,14 +440,14 @@ partial def Scry.EGraph.ensureFrom (g : Scry.EGraph) (fuel : Nat) (target : Nat)
   match fuel with
   | .zero => g
   | .succ k =>
-    if Nat.le (Nat.succ target) (U64Array.size g.parent) then g
+    if Nat.le (Nat.succ target) (WordArray.U64Array.size g.parent) then g
     else
       match g with
       | .mk parent rank nodes etable next log =>
-        let i := U64Array.size parent;
+        let i := WordArray.U64Array.size parent;
         Scry.EGraph.ensureFrom
-          (Scry.EGraph.mk (U64Array.push parent (U64.ofNat i))
-            (U64Array.push rank (U64.ofNat 0)) nodes etable
+          (Scry.EGraph.mk (WordArray.U64Array.push parent (U64.ofNat i))
+            (WordArray.U64Array.push rank (U64.ofNat 0)) nodes etable
             (Nat.max next (Nat.succ i)) log) k target
 
 def Scry.EGraph.ensure (g : Scry.EGraph) (id : Nat) : Scry.EGraph :=
@@ -459,7 +459,7 @@ def Scry.EGraph.ensure (g : Scry.EGraph) (id : Nat) : Scry.EGraph :=
 ignored). Datalog equality facts are `List U64` rows of e-class ids; an id the graph has
 not interned yet is grown first. The loop is tail-recursive in the graph and the flag:
 a non-tail `(rest.1, …)` keeps every intermediate graph alive in the caller's frame, so
-the next union's `U64Array.set` sees a shared parent array and copies it (O(n²)). -/
+the next union's `WordArray.U64Array.set` sees a shared parent array and copies it (O(n²)). -/
 def Scry.EGraph.mergeRowsGo : List (List U64) → Scry.EGraph → Bool → Scry.EGraph × Bool
   | .nil, g, ch => (g, ch)
   | .cons row rows, g, ch =>
@@ -516,31 +516,31 @@ def Scry.egCodeLt (a b : Nat) : Bool :=
   else Nat.lt a b
 
 /-- The encoded cost at class `i` (an absent class has no finite term). -/
-def Scry.egCodeAt (costs : U64Array) (i : Nat) : Option Nat :=
-  Scry.egCodeOpt (UIntN.toNat (U64Array.getD costs i (U64.ofNat 0)))
+def Scry.egCodeAt (costs : WordArray.U64Array) (i : Nat) : Option Nat :=
+  Scry.egCodeOpt (UIntN.toNat (WordArray.U64Array.getD costs i (U64.ofNat 0)))
 
 /-- The sum of the children's costs, if all are finite. -/
-def Scry.ENode.argsCost (costs : U64Array) : List Nat → Option Nat
+def Scry.ENode.argsCost (costs : WordArray.U64Array) : List Nat → Option Nat
   | .nil => .some 0
   | .cons a as => Scry.egAddOpt (Scry.egCodeAt costs a) (Scry.ENode.argsCost costs as)
 
 /-- `1 + weight op + the children's costs`; `none` if a child has no finite term. The
 leading `1` bounds a cheapest derivation tree's height by its cost. -/
-def Scry.ENode.costOpt (w : Nat → Nat) (costs : U64Array) (n : Scry.ENode) : Option Nat :=
+def Scry.ENode.costOpt (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.ENode) : Option Nat :=
   Scry.egAddOpt (.some (Nat.succ (w n.op))) (Scry.ENode.argsCost costs n.args)
 
 def Scry.EGraph.costPass (g : Scry.EGraph) (w : Nat → Nat) :
-    List (Nat × Scry.ENode) → U64Array → U64Array
+    List (Nat × Scry.ENode) → WordArray.U64Array → WordArray.U64Array
   | .nil, costs => costs
   | .cons p rest, costs =>
     let cls := Scry.EGraph.find g p.1;
-    let old := UIntN.toNat (U64Array.getD costs cls (U64.ofNat 0));
+    let old := UIntN.toNat (WordArray.U64Array.getD costs cls (U64.ofNat 0));
     let code := Scry.egOptCode (Scry.ENode.costOpt w costs p.2);
     let costs' := if Scry.egCodeLt code old then
-      U64Array.set costs cls (U64.ofNat code) else costs;
+      WordArray.U64Array.set costs cls (U64.ofNat code) else costs;
     Scry.EGraph.costPass g w rest costs'
 
-def Scry.EGraph.costIter (g : Scry.EGraph) (w : Nat → Nat) : Nat → U64Array → U64Array
+def Scry.EGraph.costIter (g : Scry.EGraph) (w : Nat → Nat) : Nat → WordArray.U64Array → WordArray.U64Array
   | .zero, costs => costs
   | .succ k, costs =>
     Scry.EGraph.costIter g w k (Scry.EGraph.costPass g w g.nodes costs)
@@ -548,7 +548,7 @@ def Scry.EGraph.costIter (g : Scry.EGraph) (w : Nat → Nat) : Nat → U64Array 
 /-- The encoded (option) costs: `next + 1` relaxation passes suffice for a shortest
 derivation tree (a shortest tree repeats no class on a root-to-leaf path when every node
 costs at least one). -/
-def Scry.EGraph.costCodes (g : Scry.EGraph) (w : Nat → Nat) : U64Array :=
+def Scry.EGraph.costCodes (g : Scry.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
   Scry.EGraph.costIter g w (Nat.succ g.next) (Scry.egU64Rep g.next 0)
 
 /-- A cost per class id as `Option Nat` (`none` when nothing finite reaches it). -/
@@ -564,18 +564,18 @@ def Scry.EGraph.costOpt (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) : Option
 
 /-- Convert optional costs to the dense `Nat` cost array, mapping "no finite term" and
 every cost at or above `inf` to `inf`. This is the reference cost table. -/
-def Scry.egCostsArray : List (Option Nat) → U64Array → U64Array
+def Scry.egCostsArray : List (Option Nat) → WordArray.U64Array → WordArray.U64Array
   | .nil, acc => acc
   | .cons o os, acc =>
     let c := match o with
       | .none => Scry.EGraph.inf
       | .some n => if Nat.lt n Scry.EGraph.inf then n else Scry.EGraph.inf;
-    Scry.egCostsArray os (U64Array.push acc (U64.ofNat c))
+    Scry.egCostsArray os (WordArray.U64Array.push acc (U64.ofNat c))
 
 /-- A cost per class id (`inf` when nothing finite reaches it, and for a cost at or
 above `inf`). -/
-def Scry.EGraph.costs (g : Scry.EGraph) (w : Nat → Nat) : U64Array :=
-  Scry.egCostsArray (Scry.EGraph.costsOpt g w) U64Array.empty
+def Scry.EGraph.costs (g : Scry.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
+  Scry.egCostsArray (Scry.EGraph.costsOpt g w) WordArray.U64Array.empty
 
 def Scry.EGraph.cost (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) : Nat :=
   match Scry.EGraph.costOpt g w cls with
@@ -584,14 +584,14 @@ def Scry.EGraph.cost (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) : Nat :=
 
 /-- `1 + weight op + the children's costs`, with `inf` for a child with no finite cost.
 This is the reference cost of a node (the `Option` form is `ENode.costOpt`). -/
-def Scry.ENode.cost (w : Nat → Nat) (costs : U64Array) (n : Scry.ENode) : Nat :=
+def Scry.ENode.cost (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.ENode) : Nat :=
   List.foldr (fun a acc => Nat.add
-    (UIntN.toNat (U64Array.getD costs a (U64.ofNat Scry.EGraph.inf))) acc)
+    (UIntN.toNat (WordArray.U64Array.getD costs a (U64.ofNat Scry.EGraph.inf))) acc)
     (Nat.succ (w n.op)) n.args
 
 /-- The cheapest node of a list under fixed costs (the first one on a tie; `nodes` is
 most-recent-first, so later-added nodes win ties). -/
-def Scry.EGraph.bestIn (w : Nat → Nat) (costs : U64Array) :
+def Scry.EGraph.bestIn (w : Nat → Nat) (costs : WordArray.U64Array) :
     List Scry.ENode → Option (Scry.ENode × Nat) → Option (Scry.ENode × Nat)
   | .nil, best => best
   | .cons n ns, best =>
@@ -605,7 +605,7 @@ mutual
 /-- Build a cheapest term of a class with `fuel` depth left. The class cost bounds the
 fuel, and a cheapest node's children all cost strictly less, so the recursion is
 bounded even when the e-class contains a cycle. -/
-partial def Scry.EGraph.buildTerm (g : Scry.EGraph) (w : Nat → Nat) (costs : U64Array) :
+partial def Scry.EGraph.buildTerm (g : Scry.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
     Nat → Nat → Option Scry.ETerm
   | .zero, _ => .none
   | .succ k, cls =>
@@ -615,7 +615,7 @@ partial def Scry.EGraph.buildTerm (g : Scry.EGraph) (w : Nat → Nat) (costs : U
       match Scry.EGraph.buildArgs g w costs k p.1.args with
       | .none => .none
       | .some ts => .some (.tnode p.1.op ts)
-partial def Scry.EGraph.buildArgs (g : Scry.EGraph) (w : Nat → Nat) (costs : U64Array) :
+partial def Scry.EGraph.buildArgs (g : Scry.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
     Nat → List Nat → Option Scry.ETerms
   | _, .nil => .some .tnil
   | k, .cons a as =>

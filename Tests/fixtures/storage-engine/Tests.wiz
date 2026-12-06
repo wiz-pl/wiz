@@ -11,12 +11,12 @@ wiz check -I Tests/fixtures/storage-engine Tests/fixtures/storage-engine/Tests.w
 
 The cases, in the order the note's plan asks for them:
 
-1. recording optics: `over (Lens.comp l m) (+1)` writes exactly one `addCount` patch,
+1. recording optics: `Optic.over (Optic.Lens.comp l m) (+1)` writes exactly one `addCount` patch,
    and two `+1`s from one base compose to one `addCount 2` (recorded as the optics run,
    with no second pass);
-2. `PLens.over` on an existing node succeeds and on an absent node fails;
+2. `Optic.PLens.over` on an existing node succeeds and on an absent node fails;
 3. two `+1`s from the same base both commit and sum;
-4. a stale `set` is rejected (and a fresh one commits);
+4. a stale `Optic.set` is rejected (and a fresh one commits);
 5. a unique-index duplicate is rejected, including two in one transaction;
 6. a delete is a tombstone in the index delta, and the index is maintained
    incrementally at commit; the committed index equals `rebuildIndex`;
@@ -24,7 +24,7 @@ The cases, in the order the note's plan asks for them:
    commit's delta to the base root reproduces the committed index;
 8. an index scan via `Cursor.follow`, and a table scan and an index scan accepted by
    the same `Cursor Node` function;
-9. `foldUntil` early exit (the step runs twice over a three-node scan), and `fold`;
+9. `foldUntil` early exit (the step runs twice Optic.over a three-node scan), and `fold`;
 10. a transaction that began before a delete is stale.
 -/
 
@@ -78,7 +78,7 @@ def countOfSnapshot (s : Snapshot) (id : U64) : Nat :=
   | .none => 0
   | .some n => n.count.toNat
 
-/-- 0: no patch; 1: `set`; 2: `addCount`; 3: `del`. -/
+/-- 0: no patch; 1: `Optic.set`; 2: `addCount`; 3: `del`. -/
 def patchTag : Option Patch → Nat
   | .none => 0
   | .some .del => 3
@@ -95,7 +95,7 @@ def bucketLen (r : Root) (ix : U64) (v : U64) : Nat :=
 def sameIds (a b : List U64) : Bool :=
   Bool.and (List.all (fun x => List.hasU64 x b) a) (List.all (fun x => List.hasU64 x a) b)
 
-/-- Two roots agree on one bucket (set equality; insertion order is not observable). -/
+/-- Two roots agree on one bucket (Optic.set equality; insertion order is not observable). -/
 def bucketEq (a b : Root) (ix : U64) (v : U64) : Bool :=
   sameIds (Root.lookupIndex a ix v) (Root.lookupIndex b ix v)
 
@@ -112,7 +112,7 @@ def deltaOf (s : Snapshot) : IndexDelta := Db.indexDeltaOf db0 (entriesOf s)
 -- ## 1. Recording optics: one patch, and no second pass
 
 def sBump1 : Snapshot :=
-  Lens.over (Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL)
+  Optic.Lens.over (Optic.Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL)
     (fun c => c + 1) s0
 
 #eval WriteSet.size sBump1.ws                 -- 1: one key touched
@@ -125,9 +125,9 @@ def sBump1 : Snapshot :=
 #eval U64Map.size sBump1.root.pages           -- 3 (the base root is untouched)
 
 -- Two updates through the same composite: the second is composed into the same
--- write-set entry (`addCount 1 ∘ addCount 1 = addCount 2`), not diffed afterwards.
+-- write-Optic.set entry (`addCount 1 ∘ addCount 1 = addCount 2`), not diffed afterwards.
 def sBump2 : Snapshot :=
-  Lens.over (Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL)
+  Optic.Lens.over (Optic.Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL)
     (fun c => c + 1) sBump1
 
 #eval WriteSet.size sBump2.ws                 -- 1 (still one key)
@@ -136,21 +136,21 @@ def sBump2 : Snapshot :=
 
 -- Two different nodes: two entries (a diff of the whole map would not be smaller).
 def sBumpTwo : Snapshot :=
-  Lens.over (Lens.comp (nodeOr (u64 2) (Node.mk 0 0 0)) Node.countL)
+  Optic.Lens.over (Optic.Lens.comp (nodeOr (u64 2) (Node.mk 0 0 0)) Node.countL)
     (fun c => c + 1) sBump1
 
 #eval WriteSet.size sBumpTwo.ws               -- 2
 
--- ## 2. PLens.over
+-- ## 2. Optic.PLens.over
 
-#eval isOk (PLens.over (PLens.comp (nodeAt (u64 1)) (Lens.toP Node.countL))
+#eval isOk (Optic.PLens.over (Optic.PLens.comp (nodeAt (u64 1)) (Optic.Lens.toP Node.countL))
   (fun c => c + 1) s0)                        -- 1 (node 1 exists)
-#eval isOk (PLens.over (PLens.comp (nodeAt (u64 9)) (Lens.toP Node.countL))
+#eval isOk (Optic.PLens.over (Optic.PLens.comp (nodeAt (u64 9)) (Optic.Lens.toP Node.countL))
   (fun c => c + 1) s0)                        -- 0 (absent: no place)
-#eval isOk (PLens.over (nodeAt (u64 9)) (fun n => n) s0) -- 0
+#eval isOk (Optic.PLens.over (nodeAt (u64 9)) (fun n => n) s0) -- 0
 
 def sPBump : Result Snapshot :=
-  PLens.over (PLens.comp (nodeAt (u64 1)) (Lens.toP Node.countL)) (fun c => c + 1) s0
+  Optic.PLens.over (Optic.PLens.comp (nodeAt (u64 1)) (Optic.Lens.toP Node.countL)) (fun c => c + 1) s0
 
 #eval match sPBump with
   | .ok s => WriteSet.size s.ws
@@ -158,18 +158,18 @@ def sPBump : Result Snapshot :=
 
 -- ## 3. Two `+1`s from one base: both commit, and sum
 
-def dbA : Db := (Db.commit db0 (Lens.over
-  (Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)).1
+def dbA : Db := (Db.commit db0 (Optic.Lens.over
+  (Optic.Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)).1
 
-def dbB : Db × Outcome := Db.commit dbA (Lens.over
-  (Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)
+def dbB : Db × Outcome := Db.commit dbA (Optic.Lens.over
+  (Optic.Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)
 
 #eval isCommitted dbB.2                       -- 1
 #eval countOf dbB.1 (u64 1)                   -- 2
 #eval bucketLen dbB.1.root (IndexDef.uid countIndex) (u64 2) -- 1 (index follows)
 #eval bucketLen dbB.1.root (IndexDef.uid countIndex) (u64 1) -- 0
 
--- ## 4. A stale `set` is rejected; a fresh one commits
+-- ## 4. A stale `Optic.set` is rejected; a fresh one commits
 
 #eval isRejected (Db.commit dbA (setLabel (u64 1) (U32.ofNat 9) s0)).2 -- 1
 #eval isCommitted (Db.commit db0 (setLabel (u64 1) (U32.ofNat 9) s0)).2 -- 1
@@ -201,8 +201,8 @@ def dbDel : Db := (Db.commit db0 sDel3).1
   [u64 1, u64 2, u64 9])                       -- 1 (incremental = recompute)
 
 -- a transaction that began before the delete is stale
-#eval isRejected (Db.commit dbDel (Lens.over
-  (Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)).2 -- 1
+#eval isRejected (Db.commit dbDel (Optic.Lens.over
+  (Optic.Lens.comp (nodeOr (u64 1) (Node.mk 0 0 0)) Node.countL) (fun c => c + 1) s0)).2 -- 1
 
 -- ## 7. An index delta's fold
 
@@ -226,13 +226,13 @@ def db1 : Db := (Db.commit db0 sBump1).1
 #eval boolToNat (sameIndex db1.root (Root.rebuildIndex db1.root indexDefs) countIndex
   [u64 0, u64 1, u64 2])                       -- 1
 
--- ## 7b. The index traversal (ω update) and its view (the query)
+-- ## 7b. The index traversal (ω update) and its Optic.view (the query)
 
-#eval List.length (Traversal.view (indexTraversal kindIndex (u64 1)) s0) -- 2
-#eval List.length (Traversal.view (indexTraversal kindIndex (u64 9)) s0) -- 0
+#eval List.length (Optic.Traversal.view (indexTraversal kindIndex (u64 1)) s0) -- 2
+#eval List.length (Optic.Traversal.view (indexTraversal kindIndex (u64 9)) s0) -- 0
 
 def sBumpKind : Snapshot :=
-  Traversal.overAll (indexTraversal kindIndex (u64 1))
+  Optic.Traversal.overAll (indexTraversal kindIndex (u64 1))
     (fun n => { n with count := n.count + 1 }) s0
 
 #eval WriteSet.size sBumpKind.ws               -- 2 (nodes 1 and 3, one patch each)

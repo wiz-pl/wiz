@@ -14,7 +14,7 @@ def stdGroup : Group where
   cases := [
     -- (7e) integers
     { name := "integers: arithmetic, literals, printing", run := fun _ =>
-        okLibs ("import Int\n#eval (-3 : Int) * 4 + 2\n#eval (5 : Int) - 8\n#eval (-7 : Int) / 2\n#eval (-7 : Int) % 2\n" ++
+        okLibs ("import Deriving\nimport Int\n#eval (-3 : Int) * 4 + 2\n#eval (5 : Int) - 8\n#eval (-7 : Int) / 2\n#eval (-7 : Int) % 2\n" ++
           "def t : (-3 : Int) * 4 + 2 = -10 := rfl\ndef u (a : Int) : 0 + a = a := Int.zero_add a\n#run (2 : Int) - 3 * 4\n#eval Int.natAbs (-5)\n" ++
           "#eval Int.lt (-2) 1\n#eval Int.toNat (-4)")
           ["-10", "-3", "-3", "-1", "-10", "5", ".true", "0"] },
@@ -26,7 +26,7 @@ def stdGroup : Group where
     { name := "integers: compiled (C)", run := fun _ =>
         cRunLibs "import Int\ndef main : Int := (-3 : Int) * 4 + 2" "-10" },
     { name := "7f: x + 1 and 1 + x at words, Int and BitVec: the numeral takes the operand's type", run := fun _ =>
-        okLibs ("import Word\nimport Int\nimport BitVec\ndef a (x : U8) : U8 := x + 1\ndef b (x : U8) : U8 := 1 + x\n" ++
+        okLibs ("import Deriving\nimport Word\nimport Int\nimport BitVec\ndef a (x : U8) : U8 := x + 1\ndef b (x : U8) : U8 := 1 + x\n" ++
           "def c (x : Int) : Int := 1 - x * 2\ndef d (x : BitVec 8) : BitVec 8 := x + 1\ndef e (x : U32) : U32 := x + (1 + 2) * 3\n" ++
           "def f (xs : List U8) : List U8 := List.cons 1 xs\n#eval (a 255).toNat\n#eval (b 1).toNat\n#eval c 5\n#eval (d 7).toNat\n#eval (e 1).toNat\n" ++
           "def g (x : I16) := 2 * x - 1\n#eval (g 3).toNat")
@@ -51,10 +51,10 @@ def stdGroup : Group where
           "def r1 (n : Nat) : (n + 0) * 1 = n := by\n  rw (Nat.mul_one (n + 0))\n  rw (Nat.add_zero n)\n  rfl\n" ++
           "def r2 (n : Nat) : n * 0 = 0 := by\n  rw (Nat.mul_zero n)\n  rfl\n" ++
           "def r3 (n : Nat) : 1 * n = n := by\n  rw (Nat.one_mul n)\n  rfl\n" ++
-          "def r4 (b : Bool) (n : Nat) : (if !(!b) then n else 0) = (if b then n else 0) := by\n  rw (Bool.not_not b)\n  rfl\n" ++
-          "def r5 (b : Bool) : (b && Bool.true) = b := by\n  rw (Bool.and_true b)\n  rfl\n" ++
-          "def r6 (b : Bool) : (b && Bool.false) = Bool.false := by\n  rw (Bool.and_false b)\n  rfl\n" ++
-          "def r7 (b : Bool) : (b || Bool.false) = b := by\n  rw (Bool.or_false b)\n  rfl\n" ++
+          "def r4 (b : Bool) (n : Nat) : (if !(!b) then n else 0) = (if b then n else 0) := by\n  rw (Logic.Bool.not_not b)\n  rfl\n" ++
+          "def r5 (b : Bool) : (b && Bool.true) = b := by\n  rw (Logic.Bool.and_true b)\n  rfl\n" ++
+          "def r6 (b : Bool) : (b && Bool.false) = Bool.false := by\n  rw (Logic.Bool.and_false b)\n  rfl\n" ++
+          "def r7 (b : Bool) : (b || Bool.false) = b := by\n  rw (Logic.Bool.or_false b)\n  rfl\n" ++
           "def r8 {A : Type} (xs : List A) : List.append xs .nil = xs := by\n  rw (List.append_nil xs)\n  rfl\n" ++
           "def r9 {A : Type} (xs ys : List A) : List.length (List.append xs ys) = List.length xs + List.length ys := by\n  rw (List.length_append_eq xs ys)\n  rfl\n" ++
           "def r10 (f : Nat → Nat) (g : Nat → Nat) (xs : List Nat) :\n    List.map f (List.map g xs) = List.map (fun x => f (g x)) xs := by\n  rw (List.map_map f g xs)\n  rfl\n" ++
@@ -64,19 +64,19 @@ def stdGroup : Group where
           "def r14 (a : Int) : a - 0 = a := by\n  rw (Int.sub_zero a)\n  rfl\n" ++
           "def r15 (a : Int) : a + 0 = a := by\n  rw (Int.add_zero a)\n  rfl\n" ++
           "-- definitional equations: checked by application (their type computes to True, so `rw` cannot use them)\n" ++
-          "def d1 (b : Nat) : b ^ 0 = 1 := Nat.pow_zero b\n" ++
-          "def d2 (b n : Nat) : b ^ Nat.succ n = b * b ^ n := Nat.pow_succ b n\n" ++
+          "def d1 (b : Nat) : b ^ 0 = 1 := SimpLemmas.Nat.pow_zero b\n" ++
+          "def d2 (b n : Nat) : b ^ Nat.succ n = b * b ^ n := SimpLemmas.Nat.pow_succ b n\n" ++
           "def d3 (n : Nat) : 0 + n = n := Nat.zero_add n\n" ++
           "def d4 (n : Nat) : 0 * n = 0 := Nat.zero_mul n\n" ++
-          "def d5 (a b : Nat) : (if Bool.true then a else b) = a := Bool.if_true a b\n" ++
-          "def d6 (a b : Nat) : (if Bool.false then a else b) = b := Bool.if_false a b\n" ++
+          "def d5 (a b : Nat) : (if Bool.true then a else b) = a := SimpLemmas.Bool.if_true a b\n" ++
+          "def d6 (a b : Nat) : (if Bool.false then a else b) = b := SimpLemmas.Bool.if_false a b\n" ++
           "def d7 {A : Type} (xs : List A) : .nil ++ xs = xs := List.nil_append xs\n" ++
           "def d8 {A B : Type} (f : A → B) : List.map f .nil = .nil := List.map_nil f\n" ++
           "def d9 {A B : Type} (f : A → B) (x : A) (xs : List A) :\n    List.map f (.cons x xs) = .cons (f x) (List.map f xs) := List.map_cons f x xs\n" ++
-          "def d10 {A B : Type} (f : A → B) : Option.map f .none = .none := Option.map_none f\n" ++
-          "def d11 {A B : Type} (f : A → B) (a : A) : Option.map f (.some a) = .some (f a) := Option.map_some f a\n" ++
-          "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := Prod.fst_mk a b\n" ++
-          "def d13 (a b : Nat) : ((a, b) : Nat × Nat).2 = b := Prod.snd_mk a b\n" ++
+          "def d10 {A B : Type} (f : A → B) : Option.map f .none = .none := SimpLemmas.Option.map_none f\n" ++
+          "def d11 {A B : Type} (f : A → B) (a : A) : Option.map f (.some a) = .some (f a) := SimpLemmas.Option.map_some f a\n" ++
+          "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := SimpLemmas.Prod.fst_mk a b\n" ++
+          "def d13 (a b : Nat) : ((a, b) : Nat × Nat).2 = b := SimpLemmas.Prod.snd_mk a b\n" ++
           "def d14 (a : Int) : 0 + a = a := Int.zero_add a\n") },
     { name := "nat_ring! proves semiring identities by reflection", run := fun _ =>
         okLibs ("import Ring\ndef t (a b c : Nat) : (a + b) * (a + c) = a * a + a * c + b * a + b * c :=\n" ++
@@ -103,18 +103,18 @@ def stdGroup : Group where
           ["Int.abs_sub_le : (a : Int) → (b : Int) → (c : Int) → Int.Le (Int.abs (a - c)) (Int.abs (a - b) + Int.abs (b - c))",
            "'Int.abs_sub_le' does not depend on any axioms"] },
     { name := "rationals: an ordered field up to ≈, and q_ring!", run := fun _ =>
-        okLibs ("import Rat\ndef half : Q := Q.mk 1 2 rfl\ndef a : half + half ≈ 1 := rfl\ndef b : half < 1 := rfl\n" ++
-          "def c (p q : Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q := q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++
-          "def d (p q r : Q) (h : p ≤ q) (h' : q < r) : p < r := Q.lt_of_le_of_lt h h'\n" ++
-          "#eval (Q.div 1 half).num\n#check Q.mul_inv\n#check Q.abs_sub_le\n#check Q.lt_ceil\n#print axioms Q.lt_ceil")
-          ["2", "Q.mul_inv : (p : Q) → ¬p.1 = 0 → p * Q.inv p ≈ 1",
-           "Q.abs_sub_le : (p : Q) → (q : Q) → (r : Q) → Q.abs (p - r) ≤ Q.abs (p - q) + Q.abs (q - r)",
-           "Q.lt_ceil : (p : Q) → p < Q.ofNat (Q.ceil p)",
-           "'Q.lt_ceil' does not depend on any axioms"] },
+        okLibs ("import Rat\ndef half : Rat.Q := Rat.Q.mk 1 2 rfl\ndef a : half + half ≈ 1 := rfl\ndef b : half < 1 := rfl\n" ++
+          "def c (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q := q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++
+          "def d (p q r : Rat.Q) (h : p ≤ q) (h' : q < r) : p < r := Rat.Q.lt_of_le_of_lt h h'\n" ++
+          "#eval (Rat.Q.div 1 half).num\n#check Rat.Q.mul_inv\n#check Rat.Q.abs_sub_le\n#check Rat.Q.lt_ceil\n#print axioms Rat.Q.lt_ceil")
+          ["2", "Rat.Q.mul_inv : (p : Rat.Q) → ¬p.1 = 0 → p * Rat.Q.inv p ≈ 1",
+           "Rat.Q.abs_sub_le : (p : Rat.Q) → (q : Rat.Q) → (r : Rat.Q) → Rat.Q.abs (p - r) ≤ Rat.Q.abs (p - q) + Rat.Q.abs (q - r)",
+           "Rat.Q.lt_ceil : (p : Rat.Q) → p < Rat.Q.ofNat (Rat.Q.ceil p)",
+           "'Rat.Q.lt_ceil' does not depend on any axioms"] },
     { name := "ring: the tactic reads the goal (Nat, Int, ≈ at Q; binders introduced)", run := fun _ =>
         okLibs ("import RingTactic\ndef a (x y : Int) : (x - y) * (x + y) = x * x - y * y := by ring\n" ++
           "def b : (m n : Nat) → Nat.succ m * n = n + m * n := by ring\n" ++
-          "def c (p q : Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring\n" ++
+          "def c (p q : Rat.Q) : (p + q) * (p - q) ≈ p * p - q * q := by ring\n" ++
           "def d (f : Int → Int) (x : Int) : f x * (x + 1) - f (x) = x * f x := by ring\n" ++
           "def e (x : Int) : (x + 2) * (x - 3) = x * x - x - 6 := by ring\n#print axioms c")
           ["'c' does not depend on any axioms"] },
@@ -130,7 +130,7 @@ def stdGroup : Group where
           "  IO.println (Nat.toString (Array.getD (Array.set a 9 5) 9 0));\n  IO.println (Nat.toString (Array.getD a 9 0))")
           "81\n5\n81\n" },
     { name := "Compose: `∘` is a class (its laws hold at functions), and printing round-trips", run := fun _ =>
-        okLibs ("import Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
+        okLibs ("import Deriving\nimport Compose\n#eval (Nat.succ ∘ Nat.succ) 0\n" ++
           "#check fun (n : Nat) => (Nat.succ ∘ Nat.succ) n\n" ++
           "#check Compose.id_left\n#print axioms Compose.assoc\n#print axioms Compose.id_left\n#print axioms Compose.id_right\n" ++
           "instance : Compose Bool Bool Bool := Compose.mk (fun g f x => Bool.not (g (f x)))\n" ++

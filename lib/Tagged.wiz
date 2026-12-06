@@ -60,7 +60,7 @@ def TT.ofJson (j : Json) : TT := match Json.get j "text" with
         | .str s => .text s
         | _ => .text ""
 /-- `TT.ofJson` on each element. -/
-def TT.ofJsons (xs : Jsons) : TTs := match xs with
+def TT.ofJsons (xs : Json.Jsons) : TTs := match xs with
   | .nil => .nil
   | .cons x rest => .cons (TT.ofJson x) (TT.ofJsons rest)
 end

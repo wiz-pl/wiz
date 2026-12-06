@@ -181,8 +181,8 @@ def group : Group where
     { name := "the unifier meets an equation with its computed form (unify-computed-equations)", run := fun _ =>
         okOptic ("import Optic\n" ++
           "def t3 (x : Nat) (xs ys : List Nat) (h : xs = ys) : List.cons x xs = List.cons x ys :=\n" ++
-          "  Eq.congrArg (List.cons x) h\n" ++
-          "def t4 (a b : Nat) (h : a = b) : Nat.succ a = Nat.succ b := Eq.congrArg Nat.succ h") },
+          "  Logic.Eq.congrArg (List.cons x) h\n" ++
+          "def t4 (a b : Nat) (h : a = b) : Nat.succ a = Nat.succ b := Logic.Eq.congrArg Nat.succ h") },
     -- (#257) the expected equation is stuck on the third argument of `Eq.trans`
     -- (`L = ?c`), and the given equation's type has already computed to a Σ of field
     -- equations: the unifier reads the original sides off the Σ (`eqDataSides?`, #256)
@@ -193,14 +193,14 @@ def group : Group where
           "def L2 : List Nat := .cons 1 (.cons 2 .nil)\n" ++
           "def e1 : L = L2 := refl L\n"
         okLib (pre ++
-          "def t (y : List Nat) (h : y = L) : y = L2 := Eq.trans h e1\n" ++
-          "def t2 (y : List Nat) (h : y = L) : y = L2 := Eq.trans h (refl L)")
+          "def t (y : List Nat) (h : y = L) : y = L2 := Logic.Eq.trans h e1\n" ++
+          "def t2 (y : List Nat) (h : y = L) : y = L2 := Logic.Eq.trans h (refl L)")
         -- the issue's own reproducer: a lemma's equation (data `Int`) computed first
         okLibs ("import Int\nimport Logic\n" ++
-          "def c2 (a : Nat) : Int.ofNat a + 0 = Int.ofNat a := Eq.trans (Int.add_zero (Int.ofNat a)) rfl")
+          "def c2 (a : Nat) : Int.ofNat a + 0 = Int.ofNat a := Logic.Eq.trans (Int.add_zero (Int.ofNat a)) rfl")
         -- only the sides that unify are accepted
         failsLibW (pre ++ "def L3 : List Nat := .cons 1 (.cons 3 .nil)\n" ++
-          "def bad (y : List Nat) (h : y = L) : y = L3 := Eq.trans h e1") "type mismatch" },
+          "def bad (y : List Nat) (h : y = L) : y = L3 := Logic.Eq.trans h e1") "type mismatch" },
     -- agent/elab-stretch
     { name := "numerals and notation in class field types (numerals-in-class-decls)", run := fun _ =>
         okLib ("import Prelude\ninductive HwTy where\n  | bits (n : Nat)\nclass Hw (r : HwTy → Type) where\n" ++
@@ -364,8 +364,8 @@ def group : Group where
         okLib "import Prelude\ndef k (a : Nat) : 0 + a = a := rfl\ndef m (xs : List Nat) : List.append List.nil xs = xs := rfl"
         -- (agent elab-whnf's case) under a constructor whose motive is a hole: the kernel
         -- used to answer "expected False, inferred True"
-        failsLibs "import Logic\ndef t : Ex (fun (m : Nat) => 3 = m) := Ex.intro _ 4 rfl" "rfl: the two sides are not definitionally equal"
-        okLibs "import Logic\ndef t : Ex (fun (m : Nat) => 3 = m) := Ex.intro _ 3 rfl"
+        failsLibs "import Logic\ndef t : Logic.Ex (fun (m : Nat) => 3 = m) := Logic.Ex.intro _ 4 rfl" "rfl: the two sides are not definitionally equal"
+        okLibs "import Logic\ndef t : Logic.Ex (fun (m : Nat) => 3 = m) := Logic.Ex.intro _ 3 rfl"
         -- so a tactic can try it: `rfl` fails, and the alternative runs
         okLib "import Prelude\ndef a (r x : Nat) (h : r = Nat.succ x) : r = Nat.succ x := by first | rfl | exact h"
         failsLib "import Prelude\ndef c (r x : Nat) : r = Nat.succ x := by rfl" "rfl: the two sides are not definitionally equal"
@@ -576,7 +576,7 @@ def group : Group where
         -- `fun {r} [_] => f`, with an instance hole made while `?r` was unsolved: "could not
         -- infer instance" on the binary of #92. Now the two types are unified first, as Lean
         -- does, and `f` stays `f` (the `#check`).
-        okLibs "import Logic\ninductive HwTy where\n  | bits (n : Nat)\nclass Hw (r : HwTy → Type) where\n  lit : (ω n : Nat) → Nat → r (HwTy.bits n)\ndef El : HwTy → Type\n  | .bits n => Nat\ninstance : Hw El where\n  lit := fun n k => k\ndef Comb (i o : HwTy) : Type 1 := {r : HwTy → Type} → [Hw r] → r i → r o\ndef Comb.el {i o : HwTy} (f : Comb i o) (x : El i) : El o := f x\ndef mapL {A B : Type} (f : A → B) : List A → List B\n  | .nil => .nil\n  | .cons a as => .cons (f a) (mapL f as)\ndef consEq {A : Type} (x : A) {xs ys : List A} (e : xs = ys) : List.cons x xs = List.cons x ys :=\n  Eq.congrArg (List.cons x) e\ndef h {i o : HwTy} (f : Comb i o) : (xs : List (El i)) → mapL (Comb.el f) xs = mapL (fun (x : El i) => Comb.el f x) xs\n  | .nil => refl (@List.nil (El o))\n  | .cons x xs => consEq (Comb.el f x) (h f xs)\n\n#check fun (f : Comb (HwTy.bits 1) (HwTy.bits 2)) => Comb.el f" ["fun f => Comb.el (.bits 1) (.bits 2) f : Comb (.bits 1) (.bits 2) → El (.bits 1) → El (.bits 2)"] },
+        okLibs "import Logic\ninductive HwTy where\n  | bits (n : Nat)\nclass Hw (r : HwTy → Type) where\n  lit : (ω n : Nat) → Nat → r (HwTy.bits n)\ndef El : HwTy → Type\n  | .bits n => Nat\ninstance : Hw El where\n  lit := fun n k => k\ndef Comb (i o : HwTy) : Type 1 := {r : HwTy → Type} → [Hw r] → r i → r o\ndef Comb.el {i o : HwTy} (f : Comb i o) (x : El i) : El o := f x\ndef mapL {A B : Type} (f : A → B) : List A → List B\n  | .nil => .nil\n  | .cons a as => .cons (f a) (mapL f as)\ndef consEq {A : Type} (x : A) {xs ys : List A} (e : xs = ys) : List.cons x xs = List.cons x ys :=\n  Logic.Eq.congrArg (List.cons x) e\ndef h {i o : HwTy} (f : Comb i o) : (xs : List (El i)) → mapL (Comb.el f) xs = mapL (fun (x : El i) => Comb.el f x) xs\n  | .nil => refl (@List.nil (El o))\n  | .cons x xs => consEq (Comb.el f x) (h f xs)\n\n#check fun (f : Comb (HwTy.bits 1) (HwTy.bits 2)) => Comb.el f" ["fun f => Comb.el (.bits 1) (.bits 2) f : Comb (.bits 1) (.bits 2) → El (.bits 1) → El (.bits 2)"] },
     { name := "a clause definition's type: instance holes still pending are solved before it is closed (hdl-cleanup)", run := fun _ =>
         -- `Comb.el f` checks `f : Comb i o` against `Comb ?i ?o`, which η-expands `f` to
         -- `fun {r} [_] => f ?inst` while `?r` is unsolved: `?inst` is pending, and the type
@@ -601,7 +601,7 @@ def group : Group where
         -- types are the same (it would compute away). The level is named at the call site:
         -- the carrier is a product, so `?u` occurs only in an implicit argument's type
         -- (`wiz-notes/wishful/level-from-implicit-type.md`).
-        okLibs "import Logic\ndef fstEq {A B : Type} {p q : (_ : A) × B} (e : p = q) : p.1 = q.1 := Eq.congrArg.{0, 0} (fun (r : (_ : A) × B) => r.1) e\ndef t1 (f : Nat → (_ : Nat) × Nat) (h : (x : Nat) → f x = (x, x)) (y : Nat) : (f y).1 = y := fstEq (h y)\ndef t2 (f : Nat → (_ : Nat) × Nat) (y : Nat) (h : f y = (y, y)) : (f y).1 = y := fstEq h\ndef t3 (f : Nat → (_ : Nat) × Nat) (h : (x : Nat) → f x = (x, x)) (y : Nat) : (f y).1 = y :=\n  Eq.congrArg.{0, 0} (fun (r : (_ : Nat) × Nat) => r.1) (h y)\n" },
+        okLibs "import Logic\ndef fstEq {A B : Type} {p q : (_ : A) × B} (e : p = q) : p.1 = q.1 := Logic.Eq.congrArg.{0, 0} (fun (r : (_ : A) × B) => r.1) e\ndef t1 (f : Nat → (_ : Nat) × Nat) (h : (x : Nat) → f x = (x, x)) (y : Nat) : (f y).1 = y := fstEq (h y)\ndef t2 (f : Nat → (_ : Nat) × Nat) (y : Nat) (h : f y = (y, y)) : (f y).1 = y := fstEq h\ndef t3 (f : Nat → (_ : Nat) × Nat) (h : (x : Nat) → f x = (x, x)) (y : Nat) : (f y).1 = y :=\n  Logic.Eq.congrArg.{0, 0} (fun (r : (_ : Nat) × Nat) => r.1) (h y)\n" },
     { name := "pruning: a `let` of an inferred `match` (icestick-cpu C6)", run := fun _ =>
         -- the match's type `?T n` meets `List (?A n x✝)` from a branch, where `x✝` (the
         -- scrutinee) is in scope: `?A` can't depend on `x✝`, so it is pruned to `?A' n`
@@ -647,12 +647,12 @@ def group : Group where
           "def bad (c : Ch Q) : Ch P.stop := Ch.next c Bool.true") "mismatch" },
     { name := "nested Ex.intro with motive holes: no ill-typed first-order solution (vApp panic)", run := fun _ => do
         okLibs ("import Logic\n" ++
-          "def t : Ex (fun (n : Nat) => Ex (fun (m : Nat) => n = m)) := Ex.intro _ 3 (Ex.intro _ 3 rfl)\n" ++
-          "def t' : Ex (fun (n : Nat) => Ex (fun (m : Nat) => n = m)) := Ex.intro _ 3 (Ex.intro (fun (m : Nat) => 3 = m) 3 rfl)")
+          "def t : Logic.Ex (fun (n : Nat) => Logic.Ex (fun (m : Nat) => n = m)) := Logic.Ex.intro _ 3 (Logic.Ex.intro _ 3 rfl)\n" ++
+          "def t' : Logic.Ex (fun (n : Nat) => Logic.Ex (fun (m : Nat) => n = m)) := Logic.Ex.intro _ 3 (Logic.Ex.intro (fun (m : Nat) => 3 = m) 3 rfl)")
         -- without an expected type the motives can't be inferred: an error, not a panic
         -- (since agent/elab-bugs the inner `Ex.intro` waits for nothing better and no
         -- ill-typed guess is made: `rfl` meets the unsolved motive `?P ?w`)
-        failsLibs "import Logic\ndef t := Ex.intro _ 3 (Ex.intro _ 3 rfl)" "rfl: the expected type is not an equation" },
+        failsLibs "import Logic\ndef t := Logic.Ex.intro _ 3 (Logic.Ex.intro _ 3 rfl)" "rfl: the expected type is not an equation" },
     { name := "a universe level fixed only by an implicit argument's type is solved (wiz-cats B1)", run := fun _ =>
         -- `eqSymm.{?u}` under a binder in a constructor argument: `?A := B.R x x` is solved,
         -- and `?u` comes from its type (the binder's type was a hole when `?A` was made)
@@ -712,7 +712,7 @@ def group : Group where
           "axiom ofPair_negate (a b : Nat) : -(Int.ofPair a b) = Int.ofPair b a\n" ++
           "axiom ofPair_add (a b c d : Nat) : Int.ofPair a b + Int.ofPair c d = Int.ofPair (a + c) (b + d)\n" ++
           "def r (a b c d : Nat) : Int.ofPair a b + -(Int.ofPair c d) = Int.ofPair (a + d) (b + c) :=\n" ++
-          "  Eq.trans (Eq.congrArg (fun y => Int.ofPair _ _ + y) (ofPair_negate _ _)) (ofPair_add _ _ _ _)\n")
+          "  Logic.Eq.trans (Logic.Eq.congrArg (fun y => Int.ofPair _ _ + y) (ofPair_negate _ _)) (ofPair_add _ _ _ _)\n")
           "outside the pattern fragment" },
     { name := "a recursive call may pass the parameters and only the structural argument (wiz-reals P12)", run := fun _ =>
         okLib ("import Prelude\n" ++
@@ -735,7 +735,7 @@ def group : Group where
           "def use.{a, b} {C : Cat.{a, b}} {F G : Fn C Types} (α : NT F G) (X : C.Obj) (x : F.obj X) : α.app X x = α.app X x :=\n" ++
           "  α.nat X x\n") },
     { name := "`|>` at any universe, so on proofs too (wiz-reals P8)", run := fun _ =>
-        okLib "import Logic\ndef p (a b : Nat) (h : a = b) : b = a := h |> Eq.symm\n" },
+        okLib "import Logic\ndef p (a b : Nat) (h : a = b) : b = a := h |> Logic.Eq.symm\n" },
     { name := "Nat.toString of numbers of 2^64 and above (wiz-reals B3)", run := fun _ =>
         ioRun ("import IO\ndef main : IO Unit := do\n  IO.println (Nat.toString (Nat.pow 10 30));\n" ++
           "  IO.println (Nat.toString (Nat.add (Nat.pow 10 36) 7));\n  IO.println (Nat.toString 1000000000000000000);\n" ++

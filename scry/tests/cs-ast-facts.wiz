@@ -5,7 +5,7 @@ import Scry.NativeLink
 import Scry.CsCmd
 import Text
 -- The `ast` rows `scry cs --bundle` writes are tabulated once per file (`Scry.Cs.factsOf`:
--- one unit-table pass over the text, one id-order pass over the nodes, a level walk for
+-- one unit-table pass Optic.over the text, one id-order pass Optic.over the nodes, a level walk for
 -- the cap) instead of per node (`unitOfByte`, `nodeDepth`, `nodeSlot` and `nodeTitle` per
 -- node – the O(nodes²) that made a big tree's bundle superlinear). The rewrite is sound
 -- only if it gives the **same rows** as the old per-node walk, so this test keeps that
@@ -16,7 +16,7 @@ import Text
 -- (`nodeDepthFrom 512`, `nodeSlotFrom`, `insertAstKey`).
 --
 -- The stores come from `Scry.Facts.ofText` (the loader every `scry-cst` spill goes
--- through), over three trees:
+-- through), Optic.over three trees:
 --
 -- * `nested`: four levels, two children at each level, so `order` and `depth` are
 --   non-trivial and the cap keeps everything;
@@ -31,7 +31,7 @@ import Text
 def fills (x : String) (k : Nat) : String :=
   String.join (List.map (fun _ => x) (Scry.range k))
 
-/-- `f` over the elements with their indices. -/
+/-- `f` Optic.over the elements with their indices. -/
 partial def indexGo {A B : Type} (f : Nat → A → B) : Nat → List A → List B
   | _, .nil => .nil
   | i, .cons x rest => List.cons (f i x) (indexGo f (Nat.succ i) rest)
@@ -186,7 +186,7 @@ def depthKey (r : Oracle) : Nat :=
   | .some d => d
   | .none => 0
 
-/-- The oracle's kept rows, in the export's order: the cap chooses a *set* (the
+/-- The oracle's kept rows, in the export's order: the cap chooses a *Optic.set* (the
 shallowest, then id), but `astRowsGo` writes the parse's id order, not the sort order. -/
 def sortedRows (all : List Oracle) : List Oracle :=
   let keys := List.take Scry.Cs.astFactCap

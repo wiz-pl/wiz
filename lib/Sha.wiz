@@ -197,6 +197,6 @@ def Sha.sha256 (msg : List U8) : List U8 :=
 def Sha.sha256Hex (msg : List U8) : String := Encoding.hexEncode (Sha.sha256 msg)
 
 /-- `Sha.sha256` over a `Bytes` buffer. -/
-def Sha.sha256Bytes (b : Bytes) : Bytes := Bytes.ofU8s (Sha.sha256 (Bytes.toU8s b))
+def Sha.sha256Bytes (b : Bytes) : Bytes := Data.WordBytes.Bytes.ofU8s (Sha.sha256 (Data.WordBytes.Bytes.toU8s b))
 /-- `Sha.sha256Hex` over a `Bytes` buffer. -/
-def Sha.sha256BytesHex (b : Bytes) : String := Sha.sha256Hex (Bytes.toU8s b)
+def Sha.sha256BytesHex (b : Bytes) : String := Sha.sha256Hex (Data.WordBytes.Bytes.toU8s b)
