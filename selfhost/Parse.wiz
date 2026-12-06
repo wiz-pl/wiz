@@ -98,7 +98,10 @@ def PD.firstTokens : PD → FirstTokens
   | .node _ p => PD.firstTokens p
   | .withPosition p => PD.firstTokens p
   | .withoutPosition p => PD.firstTokens p
-  | .colGt | .colGe | .noWs | .checkPrec _ => .eps
+  | .colGt => .eps
+  | .colGe => .eps
+  | .noWs => .eps
+  | .checkPrec _ => .eps
 
 inductive Leading where
   | mk (kind : String) (prec priority : Nat) (p : PD)
