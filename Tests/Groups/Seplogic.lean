@@ -96,11 +96,11 @@ def seplogicGroup : Group where
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.reverse 10 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 7\n" ++
           "#eval HoareExamples.Prog.show (HoareExamples.Prog.reverse 2 1) (HoareExamples.Heap.ofList (.cons 1 (.cons 3 (.cons 2 (.cons 5 (.cons 3 (.cons 0 .nil)))))) 1) 7 7\n" ++
           "#eval HoareExamples.Prog.show (Prog.bind (Prog.ref 7) (fun l => Prog.read l)) HProp.Heap.empty 0 2")
-          [".some ((), .cons .none (.cons (.some 20) (.cons (.some 10) .nil)))",
+          ["Option.some ((), [Option.none, Option.some 20, Option.some 10])",
            -- reversed: the cell at 5 (value 3) points to 3 (value 2), which points to 1 (value 1)
-           ".some (5, .cons .none (.cons (.some 1) (.cons (.some 0) (.cons (.some 2) (.cons (.some 1) (.cons (.some 3) (.cons (.some 3) .nil)))))))",
+           "Option.some (5, [Option.none, Option.some 1, Option.some 0, Option.some 2, Option.some 1, Option.some 3, Option.some 3])",
            -- not enough fuel: a fault
-           ".none", ".some (7, .cons (.some 7) (.cons .none .nil))"] },
+           "Option.none", "Option.some (7, [Option.some 7, Option.none])"] },
     { name := "xsimpl: cancellation up to AC, ∃ on both sides, pure facts, emp, htop and wands", run := fun _ =>
         okLibs ("import HoareTactics\n" ++
           "def e1 (a b c : HProp Nat) : (a ⋆ b) ⋆ c ⊢ c ⋆ (b ⋆ a) := by xsimpl\n" ++
@@ -127,7 +127,7 @@ def seplogicGroup : Group where
            "HoareExamples.Prog.length_spec : (L : List Nat) → (fuel : Nat) → (p : Nat) → Nat.lt (List.length Nat L) fuel = .true → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.length fuel p ⦃r, ⌜r = List.length Nat L⌝ ⋆ HoareExamples.MList L p⦄",
            "HoareExamples.Prog.incrAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length Nat L) f = .true → (p : Nat) → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.incrAll f p ⦃_, HoareExamples.MList (HoareExamples.List.incr L) p⦄",
            "HoareExamples.Prog.freeAll.spec : (L : List Nat) → (f : Nat) → Nat.lt (List.length Nat L) f = .true → (p : Nat) → ⦃HoareExamples.MList L p⦄ HoareExamples.Prog.freeAll f p ⦃_, HProp.emp Nat⦄",
-           ".some (1, .cons (.some 1) .nil)", ".some (3, .nil)"] },
+           "Option.some (1, [Option.some 1])", "Option.some (3, [])"] },
     { name := "xgo steps through values computed through private structures (Region's Uniq, as Feral lowers)", run := fun _ => do
         let src := "import HoareTactics\nimport Region\n" ++
           "def incrU {0 ρ : Region} (1 r : Uniq ρ Nat) : Result1 Unit (Uniq ρ Nat) :=\n" ++
@@ -195,7 +195,7 @@ def seplogicGroup : Group where
           "    (k : (ab : Nat × Unit) → Triple ((EffHeap.Cell.post p x (@EffHeap.CellOp.get Nat p) ab.1 ⋆ EffHeap.Cell.post q y (@EffHeap.CellOp.put Nat q 7) ab.2) ⋆ H) (Prog.ret ab) Q) :\n" ++
           "    Triple (((p ↦ x) ⋆ (q ↦ y)) ⋆ H) (Prog.bind (EffHeap.Cell.both21 (@EffHeap.CellOp.get Nat p) (@EffHeap.CellOp.put Nat q 7)) (fun ab => Prog.ret ab)) Q :=\n" ++
           "  (EffHeap.Cell.commute p q x y EffHeap.CellOp.get (EffHeap.CellOp.put 7) H (fun ab => Prog.ret ab) Q k).2\n")
-          [".some (.some 11, .some 21)"]
+          ["Option.some (Option.some 11, Option.some 21)"]
         failsLibs ("import EffHeap\n" ++
           "def incrBoth (p q : Nat) : Eff (Row.cons (EffHeap.Cell Nat p) (Row.cons (EffHeap.Cell Nat q) Row.nil)) Unit := do\n" ++
           "  a ← EffHeap.Cell.get p;\n" ++
