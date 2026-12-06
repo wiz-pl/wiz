@@ -25,4 +25,4 @@ def myIntros : Tactic := fun _ => do
 attribute [tactic tactic.intros2] myIntros
 
 def snd : Nat → Nat → Nat := by intros2; exact b
-#eval snd 1 2
+#term snd 1 2

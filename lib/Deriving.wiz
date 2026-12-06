@@ -38,6 +38,9 @@ instance : Inhabited Nat := Inhabited.mk 0
 instance : BEq Nat := BEq.mk Nat.beq
 /-- `Nat.beq`, as `DecidableEq`. -/
 instance : DecidableEq Nat := DecidableEq.mk Nat.beq
+/-- The unit value, `()`. -/
+instance : Repr Unit := Repr.mk (fun _ _ => "()")
+
 /-- A decimal numeral (`Nat.repr`). -/
 instance : Repr Nat := Repr.mk (fun n _ => Nat.repr n)
 /-- The empty string. -/

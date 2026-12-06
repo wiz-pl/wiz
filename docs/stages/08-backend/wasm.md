@@ -241,10 +241,23 @@ These are deliberate for this target; none of them affects the C or LLVM backend
   `wiz_apply` frame per step, because that runtime function must free its argument
   buffers after the call; a chain through direct calls and joins is fully flat.
 * **No IO, FFI, exceptions or host imports beyond big integers.** `main` must not be
-  `IO`; foreign functions other than the five `Array` externs are compile errors. Native
+  `IO`; foreign functions other than the five `Array` externs are compile errors. An
+  `extern "host.…"` capability (`lib/Host.wiz`) is refused at compile time here, as is
+  any other name outside the import set: a `host.` capability is a JavaScript-target
+  feature today (next bullet). Native
   `String`/`Bytes`/`StrMap`/`WordArray`/`WordMap`/`Intern` operations, machine words,
   threads and POSIX are not implemented. Wasm exception handling and a GC proposal are
   not used; a future host could provide more imports.
+* **`host.` capabilities are JavaScript-target only.** `lib/Host.wiz` declares a
+  capability boundary (`extern "host.fs.open"` and friends) for a program that runs in a
+  host page or worker. Only `wiz build --target js` accepts the prefix: it resolves the
+  name against the registry the page installs and the emitted `main` checks that every
+  capability the program reaches is registered before any user code runs
+  (`WIZ_HOST_MISSING: …`). This backend refuses a `host.` extern at compile time — it has
+  no import for one — and the C backend has no binding for it (a `host.` cname is not a
+  C identifier), so a program that calls a capability is a JS-target program, not a
+  portable one. Making the three agree (an import here, a mangled or diagnosed name on
+  C) is open. `lib/Host.wiz` says the same and is the canonical text for the boundary.
 * **Call arguments** are copied through a 256-slot scratch buffer: a `pap`/`ap` with more
   than 256 arguments is a compile error. (Direct calls are not limited.)
 * **Big integers** live in the host: shifting by or exponentiating to an enormous number

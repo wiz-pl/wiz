@@ -6,21 +6,21 @@ inductive Nat where
 def add : Nat → Nat → Nat
   | .zero, n => n
   | .succ m, n => .succ (add m n)
-#eval add (.succ .zero) (.succ (.succ .zero))
+#term add (.succ .zero) (.succ (.succ .zero))
 def fib {i : Size} : Nat^i → Nat
   | .zero => .succ .zero
   | .succ .zero => .succ .zero
   | .succ (.succ n) => add (fib n) (fib (.succ n))
-#eval fib (.succ (.succ (.succ (.succ (.succ .zero)))))
+#term fib (.succ (.succ (.succ (.succ (.succ .zero)))))
 coinductive Stream (A : Type) where
   head : A
   tail : Stream A
 def nats (n : Nat) : Stream Nat
   | .head => n
   | .tail => nats (.succ n)
-#eval (nats .zero).tail.tail.head
+#term (nats .zero).tail.tail.head
 def swap {A B : Type} (p : A × B) : B × A := (p.2, p.1)
-#eval swap (Nat.zero, Nat.succ Nat.zero)
+#term swap (Nat.zero, Nat.succ Nat.zero)
 
 inductive Vec (A : Type) : Nat → Type where
   | nil : Vec A .zero

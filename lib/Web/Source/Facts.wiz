@@ -17,34 +17,34 @@ positions; this module additionally ignores a row whose span misses the file, so
 damaged hand-written bundle degrades to "no row" rather than a view that underlines past
 the end.
 
-`factsAt`'s use of `Source.Span.contains` carries a non-BMP character in an inline
+`factsAt`'s use of `Web.Source.Span.Source.Span.contains` carries a non-BMP character in an inline
 comment: the reader, the editor model and the LSP wire all count UTF-16 code units, so
 that line is what makes the source-reader's hover/definition tests real UTF-16 tests
 (`web/source_live_test.mjs`, `web/source_chrome_test.mjs`).
 -/
 /-- The fact rows of one file. -/
-def Source.factsInFile (facts : List Source.FactRow) (fileId : String) : List Source.FactRow :=
+def Web.Source.Facts.Source.factsInFile (facts : List Web.Source.Model.Source.FactRow) (fileId : String) : List Web.Source.Model.Source.FactRow :=
   List.filter (fun r => String.eq r.fileId fileId) facts
 
 /-- The fact rows whose span contains `offset`, in bundle order. -/
-def Source.factsAt (facts : List Source.FactRow) (fileId : String) (offset : Nat) :
-    List Source.FactRow :=
+def Web.Source.Facts.Source.factsAt (facts : List Web.Source.Model.Source.FactRow) (fileId : String) (offset : Nat) :
+    List Web.Source.Model.Source.FactRow :=
   List.filter (fun r => Bool.and (String.eq r.fileId fileId)
-    /- 😀 UTF-16 fixture -/ (Source.Span.contains r.span offset)) facts
+    /- 😀 UTF-16 fixture -/ (Web.Source.Span.Source.Span.contains r.span offset)) facts
 
 /-- The findings of a file whose span contains `offset`, in bundle order. -/
-def Source.findingsAt (findings : List Source.Finding) (fileId : String) (offset : Nat) :
-    List Source.Finding :=
+def Web.Source.Facts.Source.findingsAt (findings : List Web.Source.Model.Source.Finding) (fileId : String) (offset : Nat) :
+    List Web.Source.Model.Source.Finding :=
   List.filter (fun f => Bool.and (String.eq f.fileId fileId)
-    (Source.Span.contains f.span offset)) findings
+    (Web.Source.Span.Source.Span.contains f.span offset)) findings
 
 /-- The finding whose semantic id is `id`, if any. -/
-def Source.findingById (findings : List Source.Finding) (id : String) :
-    Option Source.Finding :=
+def Web.Source.Facts.Source.findingById (findings : List Web.Source.Model.Source.Finding) (id : String) :
+    Option Web.Source.Model.Source.Finding :=
   List.find (fun f => String.eq f.id id) findings
 
 /-- The fact rows of a file that overlap a span (for a hover at a range). -/
-def Source.factsOverlapping (facts : List Source.FactRow) (fileId : String)
-    (span : Source.Span) : List Source.FactRow :=
+def Web.Source.Facts.Source.factsOverlapping (facts : List Web.Source.Model.Source.FactRow) (fileId : String)
+    (span : Web.Source.Span.Source.Span) : List Web.Source.Model.Source.FactRow :=
   List.filter (fun r => Bool.and (String.eq r.fileId fileId)
-    (Source.Span.overlaps r.span span)) facts
+    (Web.Source.Span.Source.Span.overlaps r.span span)) facts

@@ -17,20 +17,20 @@ import Web.Source.View
 def text : String :=
   "int main(void) {\n  char *p = getenv(\"CMD\");\n  system(p);\n  return 0;\n}\n"
 
-def file : Source.File :=
-  Source.File.mk "file_00000000000000f1" "demo.c" "c" text
-    (EditorModel.lineCount (EditorModel.index text))
+def file : Web.Source.Model.Source.File :=
+  Web.Source.Model.Source.File.mk "file_00000000000000f1" "demo.c" "c" text
+    (Web.EditorModel.lineCount (Web.EditorModel.index text))
 
 /-- Line 3, columns 3..12 (1-based code points): `system(p)`. -/
-def sinkSpan : Source.Span :=
-  Source.Span.ofOrigin (EditorModel.index text) 3 3 3 12
+def sinkSpan : Web.Source.Span.Source.Span :=
+  Web.Source.Span.Source.Span.ofOrigin (Web.EditorModel.index text) 3 3 3 12
 
-def finding : Source.Finding :=
-  Source.Finding.mk "f_00000000000000a1" file.id file.path "command-injection" "warning"
+def finding : Web.Source.Model.Source.Finding :=
+  Web.Source.Model.Source.Finding.mk "f_00000000000000a1" file.id file.path "command-injection" "warning"
     "hand-written fixture: attacker text reaches a command" sinkSpan 3 3 .true ""
 
-def facts : List Source.FactRow :=
-  [ Source.FactRow.mk "sink" "n0" file.id sinkSpan
+def facts : List Web.Source.Model.Source.FactRow :=
+  [ Web.Source.Model.Source.FactRow.mk "sink" "n0" file.id sinkSpan
       [ ("rule", "command-injection")
       , ("severity", "warning")
       , ("message", "hand-written fixture: attacker text reaches a command")
@@ -39,8 +39,8 @@ def facts : List Source.FactRow :=
       ]
   ]
 
-def page0 : Source.Page :=
-  Source.Page.loaded Source.Page.initial "static" "scry fixture" [file] [finding] facts
+def page0 : Web.Source.Model.Source.Page :=
+  Web.Source.Model.Source.Page.loaded Web.Source.Model.Source.Page.initial "static" "scry fixture" [file] [finding] facts
 
 def hoverJson : String :=
   "{\"schema\":\"scry.source.answer/1\",\"request\":\"hover\",\"status\":\"ok\","
@@ -72,26 +72,26 @@ def infoJson : String :=
   ++ Nat.repr sinkSpan.stop ++ "},\"spanText\":\"3:3-3:12\",\"line\":3,\"column\":3,"
   ++ "\"checked\":true,\"claimId\":\"\"}]}"
 
-def applyAnswer (s : Source.Page) (json : String) : Source.Page :=
-  match Source.Static.decodeAnswer json with
-  | .some a => Source.Page.answer s a
+def applyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Static.Source.Static.decodeAnswer json with
+  | .some a => Web.Source.Model.Source.Page.answer s a
   | .none => s
 
-def stepJson (name : String) (from to : Source.Page) : Json :=
+def stepJson (name : String) (from to : Web.Source.Model.Source.Page) : Json :=
   Json.mkObj
     [ ("name", Json.mkStr name)
-    , ("patches", Json.mkStr (Loom.LiveApp.patches Source.View.app from to))
-    , ("html", Json.mkStr (Loom.LiveApp.html Source.View.app to))
+    , ("patches", Json.mkStr (Web.Loom.LiveApp.patches Web.Source.View.Source.View.app from to))
+    , ("html", Json.mkStr (Web.Loom.LiveApp.html Web.Source.View.Source.View.app to))
     ]
 
 def main : IO Unit := do
-  let selected := Source.Page.step page0 (.select finding.id)
+  let selected := Web.Source.Model.Source.Page.step page0 (.select finding.id)
   let hovered := applyAnswer selected hoverJson
   let informed := applyAnswer hovered infoJson
-  let routed := Source.Page.route page0 (String.append "#/f/" finding.id)
+  let routed := Web.Source.Model.Source.Page.route page0 (String.append "#/f/" finding.id)
   let j := Json.mkObj
     [ ("schema", Json.mkStr "scry.source.ui/1")
-    , ("initial", Json.mkStr (Loom.LiveApp.html Source.View.app page0))
+    , ("initial", Json.mkStr (Web.Loom.LiveApp.html Web.Source.View.Source.View.app page0))
     , ("steps", Json.mkArr
         [ stepJson (String.append "select:" finding.id) page0 selected
         , stepJson (String.append "hover:" finding.id) selected hovered

@@ -16,19 +16,19 @@ extern "js_patch" Js.patch : String → IO Unit
 inductive DocsMsg where
   | none
 
-def app : Loom.App Search.Model DocsMsg := Loom.App.mk Search.initial
+def app : Web.Loom.App Web.Search.Model DocsMsg := Web.Loom.App.mk Web.Search.initial
   (fun _ s => s)
-  (fun s => Search.view s)
+  (fun s => Web.Search.view s)
 
-def patched (s s' : Search.Model) : IO Search.Model := do
-  Js.patch (Loom.App.patches app s s');
+def patched (s s' : Web.Search.Model) : IO Web.Search.Model := do
+  Js.patch (Web.Loom.App.patches app s s');
   IO.pure s'
 
-def init : Search.Model := Search.initial
-def html (s : Search.Model) : String := Loom.App.html app s
-def step (s : Search.Model) (_ev : String) : IO Search.Model := IO.pure s
-def effect (s : Search.Model) (kind a b : String) : IO Search.Model :=
-  patched s (Search.effect s kind a b)
+def init : Web.Search.Model := Web.Search.initial
+def html (s : Web.Search.Model) : String := Web.Loom.App.html app s
+def step (s : Web.Search.Model) (_ev : String) : IO Web.Search.Model := IO.pure s
+def effect (s : Web.Search.Model) (kind a b : String) : IO Web.Search.Model :=
+  patched s (Web.Search.effect s kind a b)
 
 export "wiz_loom_init" init
 export "wiz_loom_html" html

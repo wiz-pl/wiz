@@ -11,7 +11,7 @@ import Web.Source.View
 # The source reader's entry points
 
 `web/source-static.js` mounts this module on `#app`: the reader is
-`Web.Source.View.app`, a `Loom.LiveApp Source.Page Source.Msg`. This file is only the C
+`Web.Source.View.app`, a `Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`. This file is only the C
 ABI (stage 9g's ownership rule: every exported function takes the state and returns the
 next one), exactly as `web/playground-ui.wiz` is for the playground.
 
@@ -34,65 +34,65 @@ link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
 /-- Patch the page from `s` to `s'` and give `s'` back. -/
-def patched (s s' : Source.Page) : IO Source.Page := do
-  Js.patch (Loom.LiveApp.patches Source.View.app s s');
+def patched (s s' : Web.Source.Model.Source.Page) : IO Web.Source.Model.Source.Page := do
+  Js.patch (Web.Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
   IO.pure s'
 
-def loomInit : Source.Page := Source.Page.initial
-def loomHtml (s : Source.Page) : String := Loom.LiveApp.html Source.View.app s
-def loomStep (s : Source.Page) (ev : String) : IO Source.Page :=
-  patched s (Loom.LiveApp.step Source.View.app s ev)
+def loomInit : Web.Source.Model.Source.Page := Web.Source.Model.Source.Page.initial
+def loomHtml (s : Web.Source.Model.Source.Page) : String := Web.Loom.LiveApp.html Web.Source.View.Source.View.app s
+def loomStep (s : Web.Source.Model.Source.Page) (ev : String) : IO Web.Source.Model.Source.Page :=
+  patched s (Web.Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
 
 /-- Apply one host effect to the page.
     * `"hover-lsp" payload raw` — a live `textDocument/hover` result for `payload`;
     * `"hover-at" fileId offset` — the live reader's pointer: hover there;
     * `"definition-at" fileId offset` — the live reader's click: ask for a definition;
     * `"note" text` — a status line (a connection failure is a note, not an error page). -/
-def applyEffect (s : Source.Page) (kind a b : String) : Source.Page :=
+def applyEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : Web.Source.Model.Source.Page :=
   match kind with
-  | "bundle" => match Source.Static.decodeBundle a with
+  | "bundle" => match Web.Source.Static.Source.Static.decodeBundle a with
     | .some bundle =>
-      Source.Page.loaded s bundle.mode bundle.tool bundle.files bundle.findings bundle.facts
+      Web.Source.Model.Source.Page.loaded s bundle.mode bundle.tool bundle.files bundle.findings bundle.facts
     | .none => { s with note := "the bundle payload did not decode" }
-  | "answer" => match Source.Static.decodeAnswer b with
-    | .some answer => Source.Page.answer s answer
+  | "answer" => match Web.Source.Static.Source.Static.decodeAnswer b with
+    | .some answer => Web.Source.Model.Source.Page.answer s answer
     | .none => { s with note := String.append "the " (String.append a " answer did not decode") }
-  | "hover-lsp" => Source.Page.lspHover s a b
-  | "hover-at" => match Source.spanAtPayload a b with
-    | .some payload => Source.Page.askHover s payload
+  | "hover-lsp" => Web.Source.Model.Source.Page.lspHover s a b
+  | "hover-at" => match Web.Source.Model.Source.spanAtPayload a b with
+    | .some payload => Web.Source.Model.Source.Page.askHover s payload
     | .none => { s with note := "bad hover position" }
-  | "definition-at" => match Source.spanAtPayload a b with
-    | .some payload => Source.Page.askDefinition s payload
+  | "definition-at" => match Web.Source.Model.Source.spanAtPayload a b with
+    | .some payload => Web.Source.Model.Source.Page.askDefinition s payload
     | .none => { s with note := "bad definition position" }
-  | "route" => Source.Page.route s a
+  | "route" => Web.Source.Model.Source.Page.route s a
   | "note" => { s with note := a }
-  | "ack" => Source.Page.ack s a
+  | "ack" => Web.Source.Model.Source.Page.ack s a
   | _ => s
 
-def loomEffect (s : Source.Page) (kind a b : String) : IO Source.Page :=
+def loomEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : IO Web.Source.Model.Source.Page :=
   patched s (applyEffect s kind a b)
 
 /-- The pending request, as JSON (a read-only call: the driver retains first). -/
-def loomRequests (s : Source.Page) : String := Source.Page.requests s
+def loomRequests (s : Web.Source.Model.Source.Page) : String := Web.Source.Model.Source.Page.requests s
 
 /-- The reader has no default-preventing handler. -/
-def loomConsume (s : Source.Page) (ev : String) : Nat := 0
+def loomConsume (s : Web.Source.Model.Source.Page) (ev : String) : Nat := 0
 
 -- The editor's span query (`Web.EditorBridge`): a host that needs to turn a
 -- `LINE:CHAR-LINE:CHAR` marker into UTF-16 offsets asks this instead of re-implementing
 -- the conversion.
-def loomEditorSpan (text span : String) : String := EditorBridge.span text span
-def loomEditorIndex (version text : String) : String := EditorBridge.indexJson version text
+def loomEditorSpan (text span : String) : String := Web.EditorBridge.span text span
+def loomEditorIndex (version text : String) : String := Web.EditorBridge.indexJson version text
 
 -- The live adapter's position conversion: a UTF-16 offset as an LSP position and back,
 -- both through `Web.EditorModel` (the one line table). The host never counts lines.
-def loomEditorPosition (text offset : String) : String := EditorBridge.position text offset
+def loomEditorPosition (text offset : String) : String := Web.EditorBridge.position text offset
 def loomEditorOffset (text line character : String) : String :=
-  EditorBridge.offset text line character
+  Web.EditorBridge.offset text line character
 
 -- The definition result parsed by `Web.Hover` (the editor's rule): `{uri, range,
 -- label}` or `null`, so the host maps a URI to a bundle file without reading LSP shapes.
-def loomHoverTarget (result : String) : String := Hover.targetJson result
+def loomHoverTarget (result : String) : String := Web.Hover.targetJson result
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml

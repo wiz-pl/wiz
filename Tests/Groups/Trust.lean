@@ -664,13 +664,13 @@ def trustGroup : Group where
         -- through its public entry point in compiled code, in both backends.
         let expected := ".cons 1 (.cons 7 (.cons 2 (.cons 2 (.cons 3 .nil))))"
         let src := "import Web.EditorModel\n" ++
-          "def e1 : EditorModel.LspEntry := EditorModel.LspEntry.mk 0 3 \"term\" \"\" \"\" 0 .false \"\" .false .nil .false\n" ++
-          "def main : List Nat :=\n  let i := EditorModel.index \"abc\\ndef\";\n" ++
-          "  (.cons (EditorModel.lineOfOffset i 5)\n" ++
-          "  (.cons (EditorModel.tokenEnd i 5)\n" ++
-          "  (.cons (EditorModel.lineCount i)\n" ++
-          "  (.cons (List.length (EditorModel.splitGoals \"a\\n\\nb\"))\n" ++
-          "  (.cons (match EditorModel.lspLookup (.cons e1 .nil) 1 \"term\" with\n" ++
+          "def e1 : Web.EditorModel.LspEntry := Web.EditorModel.LspEntry.mk 0 3 \"term\" \"\" \"\" 0 .false \"\" .false .nil .false\n" ++
+          "def main : List Nat :=\n  let i := Web.EditorModel.index \"abc\\ndef\";\n" ++
+          "  (.cons (Web.EditorModel.lineOfOffset i 5)\n" ++
+          "  (.cons (Web.EditorModel.tokenEnd i 5)\n" ++
+          "  (.cons (Web.EditorModel.lineCount i)\n" ++
+          "  (.cons (List.length (Web.EditorModel.splitGoals \"a\\n\\nb\"))\n" ++
+          "  (.cons (match Web.EditorModel.lspLookup (.cons e1 .nil) 1 \"term\" with\n" ++
           "    | .some e => e.stop\n    | .none => 0)\n" ++
           "  .nil)))))\n"
         cRunOnDisk src expected
@@ -679,9 +679,9 @@ def trustGroup : Group where
         -- Hover.percentGo is a `partial` list walk on the hover path with no other test.
         let src := "import Web.Hover\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
           "def main : List Nat :=\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
           "  .nil)))\n"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))" (llvm := true) },

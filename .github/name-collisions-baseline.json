@@ -14,18 +14,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Rat.wiz",
-      "name": "Q",
-      "modules": [
-        "lib/Rat.wiz",
-        "selfhost/Kernel.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Rat.wiz (the rationals' structure Q) and selfhost/Kernel.wiz (the self-hosted kernel's inductive Q) are independent. There is no import path either way and no scanned module imports both.",
-      "owner": "Rat (lib/Rat.wiz) and the self-hosted kernel (selfhost/Kernel.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "scry/src/Scry/Codegen.wiz",
       "name": "Scry.boolD",
       "modules": [
@@ -107,18 +95,6 @@
       "scope": "",
       "reason": "project-wide only: lib/Deriving.wiz and selfhost/Macros.wiz are independent bootstrap implementations. The self-hosted frontend reimplements deriveRepr and does not import lib/Deriving; there is no import path either way and no common scanned importer.",
       "owner": "Deriving (lib/Deriving.wiz) and the self-hosted frontend (selfhost/Macros.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "lib/Web/Playground.wiz",
-      "name": "linesOf",
-      "modules": [
-        "lib/Web/Playground.wiz",
-        "selfhost/Cli.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Web/Playground.wiz and selfhost/Cli.wiz are independent: neither imports the other, transitively, and no scanned module imports both, so the name cannot be loaded twice in one run.",
-      "owner": "the two modules lib/Web/Playground.wiz and selfhost/Cli.wiz",
       "expires": "2027-05-01"
     }
   ]
