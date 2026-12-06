@@ -75,18 +75,6 @@
     },
     {
       "module": "scry/src/Scry/Codegen.wiz",
-      "name": "Scry.boolD",
-      "modules": [
-        "scry/src/Scry/Codegen.wiz",
-        "scry/src/Scry/Facts.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Facts.wiz (the fact-store loader) are separate tools. Neither imports the other, transitively, and no scanned module imports both.",
-      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz, scry/src/Scry/Facts.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "scry/src/Scry/Codegen.wiz",
       "name": "Scry.dedup",
       "modules": [
         "scry/src/Scry/Codegen.wiz",
