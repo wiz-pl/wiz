@@ -313,7 +313,7 @@ WIZ_API wiz_val wiz_lock_new(void) {
 WIZ_API wiz_val wiz_lock_acquire(wiz_val lv) {
   wiz_lock *l = (wiz_lock *)((wiz_ext *)lv)->ptr;
   pthread_mutex_lock(&l->mu);
-  WIZ_WAIT_WHILE(l->held, &l->cv, &l->mu, "Lock.acquire of a held lock would wait forever");
+  WIZ_WAIT_WHILE(l->held, &l->cv, &l->mu, "MVar.Lock.acquire of a held lock would wait forever");
   l->held = 1;
   pthread_mutex_unlock(&l->mu);
   wiz_dec(lv);
