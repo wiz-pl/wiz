@@ -369,8 +369,7 @@ def group : Group where
           "  | .cons a (.cons b .nil) => Nat.add (target a) (target b)\n" ++
           "  | _ => 999\n"
         let outs ← wizEvalRaw ("import Scry.Lower\nimport Text\n" ++ body)
-        checkEq [".cons 0 (.cons 999 (.cons 2 (.cons 999 .nil)))",
-                 ".cons 0 (.cons 1 (.cons 2 .nil))", "1998"] outs }
+        checkEq ["[0, 999, 2, 999]", "[0, 1, 2]", "1998"] outs }
   ]
 
 builtin_initialize registerGroup group
