@@ -155,26 +155,26 @@ def group : Group where
       run := fun _ => evalTexts (fixtures ++
         "def disp : String := Scry.analysisDisplay claim graphView\n" ++
         "#eval String.startsWith disp \"WIZ_WIDGET:\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => Json.getStr j \"schema\"\n" ++
         "  | .none => \"none\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => Json.getStr e \"schema\"\n" ++
         "    | .none => \"\"\n" ++
         "  | .none => \"\"\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => match Json.get e \"claim\" with\n" ++
         "      | .some c => Json.getStr c \"status\"\n" ++
         "      | .none => \"\"\n" ++
         "    | .none => \"\"\n" ++
         "  | .none => \"\"\n" ++
-        "#eval Nat.repr (List.length (Widget.widgetsOf disp))\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval Nat.repr (List.length (Web.Widget.widgetsOf disp))\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => String.contains (Json.getStr j \"html\") \"wiz-widget\"\n" ++
         "  | .none => Bool.false\n" ++
-        "#eval match Widget.parseDisplay disp with\n" ++
+        "#eval match Web.Widget.parseDisplay disp with\n" ++
         "  | .some j => match Json.get j \"scry\" with\n" ++
         "    | .some e => match Json.get e \"findings\" with\n" ++
         "      | .some fs => Nat.repr (List.length (Json.asList fs))\n" ++
