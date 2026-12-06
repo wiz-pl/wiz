@@ -334,12 +334,12 @@ def substPatParams (params : List Name) (args : List Syntax) (body : Syntax) : S
     -- structural recursion the equation compiler accepts for `as.map go`.
     | .node i k as =>
       if k == "term.ident" then
-        match as[0]? with
-        | some (.ident _ n) =>
+        match (Syntax.getArg (.node i k as) 0).getId? with
+        | some n =>
           match params.findIdx? (· == n) with
           | some j => (args[j]?).getD t
           | none => t
-        | _ => .node i k (as.map go)
+        | none => .node i k (as.map go)
       else .node i k (as.map go)
     | .ident i n => match params.findIdx? (· == n) with
       | some j => (args[j]?).getD t
