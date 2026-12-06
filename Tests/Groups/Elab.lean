@@ -167,16 +167,16 @@ def group : Group where
         -- `attribute [match_pattern] f` lets `f p…` be a pattern: `f`'s body with `p…` for
         -- its parameters (`expandPattern`). Lean needs the same permission; a plain def in
         -- a pattern is refused by both.
-        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+        okLibs ("import Deriving\nimport Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
           "attribute [match_pattern] pairPat\ndef f (xs : List Nat) : Nat := match xs with\n" ++
           "  | pairPat x y => x + y\n  | _ => 0\n#eval f [3, 4]\n#eval f [5, 6, 7]\n")
           ["7", "0"]
-        okLibs ("import Prelude\ndef nilPat : List Nat := []\nattribute [match_pattern] nilPat\n" ++
+        okLibs ("import Deriving\nimport Prelude\ndef nilPat : List Nat := []\nattribute [match_pattern] nilPat\n" ++
           "def g (xs : List Nat) : Nat := match xs with\n  | nilPat => 1\n  | _ => 0\n#eval g []\n#eval g [2]\n")
           ["1", "0"]
         -- the equation form (`def f … | p => …`) goes through the same pattern pass, and a
         -- match_pattern can be nested inside a constructor pattern
-        okLibs ("import Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
+        okLibs ("import Deriving\nimport Prelude\ndef pairPat (x y : Nat) : List Nat := [x, y]\n" ++
           "attribute [match_pattern] pairPat\ndef k : List Nat → Nat\n  | pairPat x y => x * 10 + y\n  | _ => 0\n" ++
           "#eval k [3, 4]\ndef nested (xs : List (List Nat)) : Nat := match xs with\n" ++
           "  | List.cons (pairPat a b) _ => a + b\n  | _ => 0\n#eval nested [[5, 6]]\n")
@@ -286,7 +286,7 @@ def usesInferred (n : Nat) : Nat := inferred n
         | .ok _ => throw (IO.userError "a syntax rule took the protected kind command.import")
         | .error e => check ((e.splitOn "is protected").length > 1) e
         -- a rule that merely *mentions* the word elsewhere is not affected
-        ok ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
+        okLib ("import Prelude\nsyntax \"x\" ident \"import\" : command\ndef t := 1") },
     { name := "term_elab: `local attribute` is visible in its module and gone outside it", run := fun _ => do
         -- Lean's `term_elab` extension is a `ScopedEnvExtension`, so a `local` registration is
         -- visible only in the module that made it. Wiz refused `local` outright ("only a no-op
