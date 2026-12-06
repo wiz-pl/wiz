@@ -336,9 +336,10 @@ partial def trailingLoop (c : Name) (cat : Category) (rbp : Nat) (lhs : Syntax) 
   let start := (← state).pos
   let errBefore := (← state).err
   let tk ← peekToken
-  let idxs :=
-    if c == "command" then Array.range cat.trailing.size
-    else tableIndices cat.trailingTable cat.trailingFallback tk
+  -- trailing alternatives are few and their first tokens are mostly `unknown`
+  -- (`term.app` is `many1 (colGt term)`), so the full loop is the safe shape: the
+  -- indexed set let `CellOp V l` parse `CellOp` alone and fail at `V`
+  let idxs := Array.range cat.trailing.size
   let mut cands := #[]
   for i in idxs do
     let tp := cat.trailing[i]!
