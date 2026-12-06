@@ -172,9 +172,9 @@ def Scry.WebCmd.webReportOpts (o : Scry.WebCmd.WebOpts) (file : String) : Scry.R
 `Scry.ReportCmd.reportFileOf`'s (the pipeline `scry report` runs), turned into the reader's tables by
 `Scry.bundleModelOf`; this is the C half, and `scry cs` is the C# half of the same shape. -/
 partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
-    List String → EIO (List Scry.QuireCore.Source.File × List Scry.QuireCore.Source.Finding × List Scry.QuireCore.Source.FactRow)
-  | .nil => EIO.pure (([] : List Scry.QuireCore.Source.File), ([] : List Scry.QuireCore.Source.Finding),
-      ([] : List Scry.QuireCore.Source.FactRow))
+    List String → EIO (List Web.Source.Model.Source.File × List Web.Source.Model.Source.Finding × List Web.Source.Model.Source.FactRow)
+  | .nil => EIO.pure (([] : List Web.Source.Model.Source.File), ([] : List Web.Source.Model.Source.Finding),
+      ([] : List Web.Source.Model.Source.FactRow))
   | .cons f rest => do
     rf ← Scry.ReportCmd.reportFileOf (Scry.WebCmd.webReportOpts o f) f;
     let m := Scry.bundleModelOf rf [] 0;
@@ -185,14 +185,14 @@ partial def Scry.WebCmd.webModelsGo (o : Scry.WebCmd.WebOpts) :
 /-- The reader model of one `--source` file: its text, no findings and no facts. The id
 is a content *name* rather than an analysis anchor, because nothing was analysed; the
 path is what `--source` was given (so the live host can form the LSP URI). -/
-def Scry.WebCmd.webSourceOf (path : String) : EIO Scry.QuireCore.Source.File := do
+def Scry.WebCmd.webSourceOf (path : String) : EIO Web.Source.Model.Source.File := do
   text ← FS.readFile path;
   let i := Web.EditorModel.index text;
-  EIO.pure (Scry.QuireCore.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
+  EIO.pure (Web.Source.Model.Source.File.mk (String.append "src_" (Scry.wfHex (Scry.wfFnv path)))
     path (Scry.webLanguage path) text (Web.EditorModel.lineCount i))
 
 /-- The `--source` files, in flag order, skipping a path that was already named. -/
-partial def Scry.WebCmd.webSourcesGo : List String → List String → EIO (List Scry.QuireCore.Source.File)
+partial def Scry.WebCmd.webSourcesGo : List String → List String → EIO (List Web.Source.Model.Source.File)
   | .nil, _ => EIO.pure []
   | .cons p rest, seen => match List.any (fun q => String.eq q p) seen with
     | .true => Scry.WebCmd.webSourcesGo rest seen
@@ -208,14 +208,14 @@ def Scry.WebCmd.webLinesJson (lines : List Web.Hover.Line) : Json :=
     , ("rule", Json.mkBool l.rule), ("ellipsis", Json.mkBool l.ellipsis) ]) lines)
 
 /-- `scry.source.answer/1`, the one schema both transports produce. -/
-def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Scry.QuireCore.Source.Span)
+def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Web.Source.Span.Source.Span)
     (spanText title rule severity findingId : String) (lines : List Web.Hover.Line)
-    (rows : List Scry.QuireCore.Source.FactRow) (findings : List Scry.QuireCore.Source.Finding)
+    (rows : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding)
     (indexOf : String → Option Web.EditorModel.PositionIndex) : String :=
-  let rowJson : Scry.QuireCore.Source.FactRow → Json := fun r => match indexOf r.fileId with
+  let rowJson : Web.Source.Model.Source.FactRow → Json := fun r => match indexOf r.fileId with
     | .some i => Scry.webFactJson i r
     | .none => Json.mkObj [("kind", Json.mkStr r.kind)];
-  let findingJson : Scry.QuireCore.Source.Finding → Json := fun f => match indexOf f.fileId with
+  let findingJson : Web.Source.Model.Source.Finding → Json := fun f => match indexOf f.fileId with
     | .some i => Scry.webFindingJson i f
     | .none => Json.mkObj [("id", Json.mkStr f.id), ("path", Json.mkStr f.path)];
   Json.render (Json.mkObj
@@ -238,8 +238,8 @@ def Scry.WebCmd.webAnswerJson (request fileId : String) (span : Option Scry.Quir
 
 /-- The hover answer for a finding: its rule, severity, derivation status, message and
 the sink text. This is what `web/source-static.js` produces in the browser. -/
-def Scry.WebCmd.webHoverAnswer (files : List Scry.QuireCore.Source.File) (facts : List Scry.QuireCore.Source.FactRow)
-    (f : Scry.QuireCore.Source.Finding) : String :=
+def Scry.WebCmd.webHoverAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
+    (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
     | .none => Web.EditorModel.index "";
@@ -256,37 +256,37 @@ def Scry.WebCmd.webHoverAnswer (files : List Scry.QuireCore.Source.File) (facts 
     , Web.Hover.textLine f.message
     , Web.Hover.codeLine sinkText
     ];
-  Scry.WebCmd.webAnswerJson "hover" f.fileId (.some f.span) (Scry.QuireCore.Source.Span.show i f.span)
-    (Scry.QuireCore.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
+  Scry.WebCmd.webAnswerJson "hover" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
+    (Web.Source.View.Source.View.title f) f.rule f.severity f.id lines [] [] (Scry.webIndexOf files)
 
 /-- The info answer for a finding's sink: the fact rows and the findings at that node. -/
-def Scry.WebCmd.webInfoAnswer (files : List Scry.QuireCore.Source.File) (facts : List Scry.QuireCore.Source.FactRow)
-    (findings : List Scry.QuireCore.Source.Finding) (f : Scry.QuireCore.Source.Finding) : String :=
+def Scry.WebCmd.webInfoAnswer (files : List Web.Source.Model.Source.File) (facts : List Web.Source.Model.Source.FactRow)
+    (findings : List Web.Source.Model.Source.Finding) (f : Web.Source.Model.Source.Finding) : String :=
   let i := match Scry.webIndexOf files f.fileId with
     | .some x => x
     | .none => Web.EditorModel.index "";
-  let rows := Scry.QuireCore.Source.factsAt facts f.fileId f.span.start;
-  let at := Scry.QuireCore.Source.findingsAt findings f.fileId f.span.start;
-  let title := String.append "Info at " (Scry.QuireCore.Source.Span.show i f.span);
-  Scry.WebCmd.webAnswerJson "info" f.fileId (.some f.span) (Scry.QuireCore.Source.Span.show i f.span)
+  let rows := Web.Source.Facts.Source.factsAt facts f.fileId f.span.start;
+  let at := Web.Source.Facts.Source.findingsAt findings f.fileId f.span.start;
+  let title := String.append "Info at " (Web.Source.Span.Source.Span.show i f.span);
+  Scry.WebCmd.webAnswerJson "info" f.fileId (.some f.span) (Web.Source.Span.Source.Span.show i f.span)
     title "" "" "" [] rows at (Scry.webIndexOf files)
 
 -- ## The UI trace
 
 /-- Apply an answer exactly as the runtime's `"answer"` effect does (decode, then store),
 so a trace that passes also checks the decoder. -/
-def Scry.WebCmd.webApplyAnswer (s : Scry.QuireCore.Source.Page) (json : String) : Scry.QuireCore.Source.Page :=
-  match Scry.QuireCore.Source.Static.decodeAnswer json with
-  | .some a => Scry.QuireCore.Source.Page.answer s a
+def Scry.WebCmd.webApplyAnswer (s : Web.Source.Model.Source.Page) (json : String) : Web.Source.Model.Source.Page :=
+  match Web.Source.Static.Source.Static.decodeAnswer json with
+  | .some a => Web.Source.Model.Source.Page.answer s a
   | .none => s
 
 /-- The three trace steps for one finding (select, hover, info), threading the page. -/
-def Scry.WebCmd.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Scry.QuireCore.Source.File)
-    (facts : List Scry.QuireCore.Source.FactRow) (findings : List Web.Source.Model.Source.Finding) :
-    Web.Source.Model.Source.Page → List Scry.QuireCore.Source.Finding → List Json → Scry.QuireCore.Source.Page × List Json
+def Scry.WebCmd.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (files : List Web.Source.Model.Source.File)
+    (facts : List Web.Source.Model.Source.FactRow) (findings : List Web.Source.Model.Source.Finding) :
+    Web.Source.Model.Source.Page → List Web.Source.Model.Source.Finding → List Json → Web.Source.Model.Source.Page × List Json
   | prev, .nil, acc => (prev, acc)
   | prev, .cons f rest, acc =>
-    let selected := Scry.QuireCore.Source.Page.step prev (.select f.id);
+    let selected := Web.Source.Model.Source.Page.step prev (.select f.id);
     let hovered := Scry.WebCmd.webApplyAnswer selected (Scry.WebCmd.webHoverAnswer files facts f);
     let informed := Scry.WebCmd.webApplyAnswer hovered (Scry.WebCmd.webInfoAnswer files facts findings f);
     let acc1 := List.append acc
@@ -307,8 +307,8 @@ def Scry.WebCmd.webTraceStepsGo (app : Web.Loom.LiveApp Web.Source.Model.Source.
 
 /-- The `#/f/<id>` route step for one finding. -/
 def Scry.WebCmd.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg)
-    (s0 : Scry.QuireCore.Source.Page) (f : Scry.QuireCore.Source.Finding) : Json :=
-  let routed := Scry.QuireCore.Source.Page.route s0 (String.append "#/f/" f.id);
+    (s0 : Web.Source.Model.Source.Page) (f : Web.Source.Model.Source.Finding) : Json :=
+  let routed := Web.Source.Model.Source.Page.route s0 (String.append "#/f/" f.id);
   Json.mkObj
     [ ("name", Json.mkStr (String.append "route:#/f/" f.id))
     , ("patches", Json.mkStr (Web.Loom.LiveApp.patches app s0 routed))
@@ -318,8 +318,8 @@ def Scry.WebCmd.webTraceRoute (app : Web.Loom.LiveApp Web.Source.Model.Source.Pa
 interactions the acceptance test replays. The patches are the real
 `Web.Loom.LiveApp.patches` of `Web.Source.View.app`, and every answer is decoded with
 `Web.Source.Static.decodeAnswer` before it is applied. -/
-def Scry.WebCmd.webUiTraceJson (b : Scry.QuireCore.Source.Bundle) : String :=
-  let app := Scry.QuireCore.Source.View.app;
+def Scry.WebCmd.webUiTraceJson (b : Web.Source.Static.Source.Bundle) : String :=
+  let app := Web.Source.View.Source.View.app;
   let s0 := Web.Source.Model.Source.Page.loaded Web.Source.Model.Source.Page.initial b.mode b.tool b.files b.findings b.facts;
   let answers := List.concat (List.map (fun f =>
       [ Json.mkObj
@@ -376,9 +376,9 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
   let tool := Scry.sourceTool;
   let payload := Json.render (Scry.webBundleUiJson "static" tool bundleFiles bundleFindings
     bundleFacts (Scry.webIndexOf bundleFiles));
-  let bundle := match Scry.QuireCore.Source.Static.decodeBundle payload with
+  let bundle := match Web.Source.Static.Source.Static.decodeBundle payload with
     | .some b => b
-    | .none => Scry.QuireCore.Source.Bundle.mk "static" tool bundleFiles bundleFindings bundleFacts;
+    | .none => Web.Source.Static.Source.Bundle.mk "static" tool bundleFiles bundleFindings bundleFacts;
   let trace := Scry.WebCmd.webUiTraceJson bundle;
   let ssr := match Json.parse trace with
     | .ok j => Json.getStr j "initial"
