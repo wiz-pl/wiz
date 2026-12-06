@@ -2,78 +2,6 @@
   "comment": "Global name-collision groups that exist today but cannot break a run (scripts/check-name-collisions.py --quiet). Every entry must name the exact module set, the reason the declarations cannot be loaded in one program, an owner and an expires date. An expired entry is an error; so is a stale entry whose group has disappeared. Prefer renaming the declaration or removing the entry over renewing it. A module here is a repository-relative .wiz path; module and modules identify the same set (module is the primary path).",
   "entries": [
     {
-      "module": "lib/Infoview.wiz",
-      "name": "Goal",
-      "modules": [
-        "lib/Infoview.wiz",
-        "selfhost/Match.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Infoview.wiz (the infoview protocol) and selfhost/Match.wiz (the self-hosted frontend) are independent programs. Neither imports the other, transitively, and no scanned module imports both, so Goal cannot be loaded twice in one run.",
-      "owner": "Infoview (lib/Infoview.wiz) and the self-hosted frontend (selfhost/Match.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "lib/Rat.wiz",
-      "name": "Q",
-      "modules": [
-        "lib/Rat.wiz",
-        "selfhost/Kernel.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Rat.wiz (the rationals' structure Q) and selfhost/Kernel.wiz (the self-hosted kernel's inductive Q) are independent. There is no import path either way and no scanned module imports both.",
-      "owner": "Rat (lib/Rat.wiz) and the self-hosted kernel (selfhost/Kernel.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "scry/src/Scry/Codegen.wiz",
-      "name": "Scry.boolD",
-      "modules": [
-        "scry/src/Scry/Codegen.wiz",
-        "scry/src/Scry/Facts.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Facts.wiz (the fact-store loader) are separate tools. Neither imports the other, transitively, and no scanned module imports both.",
-      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz, scry/src/Scry/Facts.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "scry/src/Scry/Codegen.wiz",
-      "name": "Scry.dedup",
-      "modules": [
-        "scry/src/Scry/Codegen.wiz",
-        "scry/src/Scry/Lower.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Lower.wiz (C to Wil) have no import path between them and no common scanned importer, so the two dedup functions cannot meet in one run.",
-      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz) and the C frontend (scry/src/Scry/Lower.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "lib/Grail.wiz",
-      "name": "Step",
-      "modules": [
-        "lib/Grail.wiz",
-        "selfhost/Coinductive.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Grail.wiz (the tactic framework) and selfhost/Coinductive.wiz (the self-hosted frontend) are independent: neither imports the other and no scanned module imports both.",
-      "owner": "Grail (lib/Grail.wiz) and the self-hosted frontend (selfhost/Coinductive.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
-      "module": "selfhost/Cof.wiz",
-      "name": "branches",
-      "modules": [
-        "selfhost/Cof.wiz",
-        "selfhost/Elab.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: selfhost/Cof.wiz is not in the self-hosted compiler's module graph with selfhost/Elab.wiz. There is no import path between them and no common scanned importer, so neither branches function is loaded by the other's program.",
-      "owner": "Self-hosted Cof (selfhost/Cof.wiz) and the self-hosted frontend (selfhost/Elab.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Deriving.wiz",
       "name": "deriveBEq",
       "modules": [
@@ -110,15 +38,87 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Web/Playground.wiz",
-      "name": "linesOf",
+      "module": "lib/Grail.wiz",
+      "name": "Step",
       "modules": [
-        "lib/Web/Playground.wiz",
-        "selfhost/Cli.wiz"
+        "lib/Grail.wiz",
+        "selfhost/Coinductive.wiz"
       ],
       "scope": "",
-      "reason": "project-wide only: lib/Web/Playground.wiz and selfhost/Cli.wiz are independent: neither imports the other, transitively, and no scanned module imports both, so the name cannot be loaded twice in one run.",
-      "owner": "the two modules lib/Web/Playground.wiz and selfhost/Cli.wiz",
+      "reason": "project-wide only: lib/Grail.wiz (the tactic framework) and selfhost/Coinductive.wiz (the self-hosted frontend) are independent: neither imports the other and no scanned module imports both.",
+      "owner": "Grail (lib/Grail.wiz) and the self-hosted frontend (selfhost/Coinductive.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "lib/Infoview.wiz",
+      "name": "Goal",
+      "modules": [
+        "lib/Infoview.wiz",
+        "selfhost/Match.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: lib/Infoview.wiz (the infoview protocol) and selfhost/Match.wiz (the self-hosted frontend) are independent programs. Neither imports the other, transitively, and no scanned module imports both, so Goal cannot be loaded twice in one run.",
+      "owner": "Infoview (lib/Infoview.wiz) and the self-hosted frontend (selfhost/Match.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "lib/Rat.wiz",
+      "name": "Q",
+      "modules": [
+        "lib/Rat.wiz",
+        "selfhost/Kernel.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: lib/Rat.wiz (the rationals' structure Q) and selfhost/Kernel.wiz (the self-hosted kernel's inductive Q) are independent. There is no import path either way and no scanned module imports both.",
+      "owner": "Rat (lib/Rat.wiz) and the self-hosted kernel (selfhost/Kernel.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "lib/Scope.wiz",
+      "name": "Scope",
+      "modules": [
+        "lib/Scope.wiz",
+        "selfhost/Frontend.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: lib/Scope.wiz (the region/scope library's `Scope` handle) and selfhost/Frontend.wiz (the self-hosted frontend's name-resolution `Scope`) are independent: neither imports the other, transitively, and no scanned module imports both.",
+      "owner": "Regions (lib/Scope.wiz) and the self-hosted frontend (selfhost/Frontend.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "scry/src/Scry/Codegen.wiz",
+      "name": "Scry.boolD",
+      "modules": [
+        "scry/src/Scry/Codegen.wiz",
+        "scry/src/Scry/Facts.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Facts.wiz (the fact-store loader) are separate tools. Neither imports the other, transitively, and no scanned module imports both.",
+      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz, scry/src/Scry/Facts.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "scry/src/Scry/Codegen.wiz",
+      "name": "Scry.dedup",
+      "modules": [
+        "scry/src/Scry/Codegen.wiz",
+        "scry/src/Scry/Lower.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Lower.wiz (C to Wil) have no import path between them and no common scanned importer, so the two dedup functions cannot meet in one run.",
+      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz) and the C frontend (scry/src/Scry/Lower.wiz)",
+      "expires": "2027-05-01"
+    },
+    {
+      "module": "selfhost/Cof.wiz",
+      "name": "branches",
+      "modules": [
+        "selfhost/Cof.wiz",
+        "selfhost/Elab.wiz"
+      ],
+      "scope": "",
+      "reason": "project-wide only: selfhost/Cof.wiz is not in the self-hosted compiler's module graph with selfhost/Elab.wiz. There is no import path between them and no common scanned importer, so neither branches function is loaded by the other's program.",
+      "owner": "Self-hosted Cof (selfhost/Cof.wiz) and the self-hosted frontend (selfhost/Elab.wiz)",
       "expires": "2027-05-01"
     }
   ]

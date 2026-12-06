@@ -466,6 +466,16 @@ def report(
     stale: list[BaselineEntry] = []
     if not reachable and baseline_entries is not None:
         matched, stale = apply_baseline(collisions, scan, baseline_entries, REPO)
+        if legacy is not None:
+            # `--module-prefix` models stage 3: a declaration's global name is
+            # prefixed unless an allowlist row keeps the written one.  A group can
+            # therefore exist today (stage 0) and vanish under the model; the
+            # stage-0 `--quiet` run still requires its baseline entry and checks it,
+            # so only an entry that is stale in both models is stale here.
+            stage0 = group_collisions(scan.decls, None)
+            _, stage0_stale = apply_baseline(stage0, scan, baseline_entries, REPO)
+            still_group = {entry.key for entry in stage0_stale}
+            stale = [entry for entry in stale if entry.key in still_group]
 
     subject = co_groups if reachable else collisions
     matched_groups = {(scope, name) for scope, name, _modules in matched}
