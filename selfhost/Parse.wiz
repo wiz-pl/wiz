@@ -125,49 +125,44 @@ def addTokensTo (m : StrMap (List Nat)) (ix : Nat) : List String → StrMap (Lis
   | .cons t ts =>
     addTokensTo (StrMap.insert m (Str.ofString t) (List.append (StrMap.findD m (Str.ofString t) .nil) (.cons ix .nil))) ix ts
 
-def addLeadEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (l : Leading) :
-    StrMap (List Nat) × List Nat :=
+structure BuildState where
+  table : StrMap (List Nat)
+  fallback : List Nat
+
+def addLeadEntry (st : BuildState) (ix : Nat) (l : Leading) : BuildState :=
   match l with
   | .mk _ _ _ p => match PD.firstTokens p with
-    | .tokens ts => (addTokensTo m ix ts, fb)
-    | .optTokens ts => (addTokensTo m ix ts, fb)
-    | _ => (m, .cons ix fb)
+    | .tokens ts => BuildState.mk (addTokensTo st.table ix ts) st.fallback
+    | .optTokens ts => BuildState.mk (addTokensTo st.table ix ts) st.fallback
+    | _ => BuildState.mk st.table (.cons ix st.fallback)
 
-def addTrailEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (t : Trailing) :
-    StrMap (List Nat) × List Nat :=
+def addTrailEntry (st : BuildState) (ix : Nat) (t : Trailing) : BuildState :=
   match t with
   | .mk _ _ _ _ p => match PD.firstTokens p with
-    | .tokens ts => (addTokensTo m ix ts, fb)
-    | .optTokens ts => (addTokensTo m ix ts, fb)
-    | _ => (m, .cons ix fb)
+    | .tokens ts => BuildState.mk (addTokensTo st.table ix ts) st.fallback
+    | .optTokens ts => BuildState.mk (addTokensTo st.table ix ts) st.fallback
+    | _ => BuildState.mk st.table (.cons ix st.fallback)
 
-def buildLead (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ls : List Leading) :
-    StrMap (List Nat) × List Nat :=
+def buildLead (st : BuildState) (ix : Nat) (ls : List Leading) : BuildState :=
   match ls with
-  | .nil => (m, fb)
+  | .nil => st
   | .cons l rest =>
-    let r := addLeadEntry m fb ix l
-    match r with
-    | .mk m' fb' => buildLead m' fb' (ix + 1) rest
+    let r := addLeadEntry st ix l
+    buildLead r (ix + 1) rest
 
-def buildTrail (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ts : List Trailing) :
-    StrMap (List Nat) × List Nat :=
+def buildTrail (st : BuildState) (ix : Nat) (ts : List Trailing) : BuildState :=
   match ts with
-  | .nil => (m, fb)
+  | .nil => st
   | .cons t rest =>
-    let r := addTrailEntry m fb ix t
-    match r with
-    | .mk m' fb' => buildTrail m' fb' (ix + 1) rest
+    let r := addTrailEntry st ix t
+    buildTrail r (ix + 1) rest
 
 def buildCatTable (c : Cat) : CatTable :=
   match c with
   | .mk _ leading trailing =>
-    let rl := buildLead StrMap.empty .nil 0 leading
-    match rl with
-    | .mk lt lf =>
-      let rt := buildTrail StrMap.empty .nil 0 trailing
-      match rt with
-      | .mk tt tf => CatTable.mk lt lf tt tf
+    let rl := buildLead (BuildState.mk StrMap.empty .nil) 0 leading
+    let rt := buildTrail (BuildState.mk StrMap.empty .nil) 0 trailing
+    CatTable.mk rl.table rl.fallback rt.table rt.fallback
 
 def buildTables (cats : List Cat) : StrMap CatTable :=
   match cats with
@@ -325,6 +320,7 @@ def tokKeys : Peek → List String
   | .tok (.ident v) _ _ => .cons identKey (.cons v .nil)
   | .tok (.num _) _ _ => .cons numKey .nil
   | .tok (.str _) _ _ => .cons strKey .nil
+  | .tok (.error _) _ _ => .nil
 
 def selFromKeys (keys : List String) (table : StrMap (List Nat)) (fb : List Nat) : List Nat :=
   match keys with
