@@ -91,7 +91,7 @@ def Registry.liveGo (keep : Nat) : Nat → List RootRef → List RootRef
     | .true => List.cons e rest
     | .false => rest
 
-/-- The live set of the policy: newest `K` union pinned. -/
+/-- The live Optic.set of the policy: newest `K` union pinned. -/
 def Registry.live (r : Registry) : List RootRef := Registry.liveGo r.keep 0 r.refs
 
 /-- Exactly what a commit is allowed to build on: `gen` is live. -/
@@ -104,7 +104,7 @@ def Registry.minGen (r : Registry) : U64 :=
     | .true => e.gen
     | .false => a) (U64.ofNat 0) (Registry.live r)
 
-/-- Forget every root the policy no longer keeps. -/
+/-- Optic.Forget every root the policy no longer keeps. -/
 def Registry.trim (r : Registry) : Registry := Registry.mk (Registry.live r) r.keep
 
 /-- Point the registry at a compacted image: keep only the roots the plan copied, with

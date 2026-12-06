@@ -13,7 +13,7 @@ and `mmap` natives are `wiz run` code). It exercises the format the benchmark us
 
 * seed 500 nodes in one commit, then read them back through the snapshot and through a
   fresh open (the meta pick, no map materialisation);
-* an update through the recording lens (`qsetField`), a delete, and the index facts
+* an update through the recording Optic.lens (`qsetField`), a delete, and the index facts
   those write;
 * stale and unique rejection;
 * the page cursor: an equality index-only query reads one slot's pages, a full scan reads
@@ -303,7 +303,7 @@ def main : IO Unit := EIO.toIO (do
   r13 ← expect r12 "follow reads one primary page per node"
     (Nat.beq followed.2.nodes 100);
 
-  -- Update node 7: state 2 -> 3 through the lens.
+  -- Update node 7: state 2 -> 3 through the Optic.lens.
   s2 ← getQ h;
   oUp ← putQ h (qsetField (u64 7) Node.labelL (U32.ofNat 3) s2);
   r14 ← expect r13 "the update commits" (succeeded oUp);
@@ -319,9 +319,9 @@ def main : IO Unit := EIO.toIO (do
   r19 ← expect r18 "node 8 is gone" (Bool.not (has s4 8));
   r20 ← expect r19 "state 3 excludes the deleted node" (Nat.beq (eqCost s4 stateIndex (u64 3)).1 100);
 
-  -- A snapshot taken before the update is stale for a `set`.
+  -- A snapshot taken before the update is stale for a `Optic.set`.
   oStale ← putQ h (qsetField (u64 7) Node.labelL (U32.ofNat 4) s2);
-  r21 ← expect r20 "a stale set is rejected" (Bool.not (succeeded oStale));
+  r21 ← expect r20 "a stale Optic.set is rejected" (Bool.not (succeeded oStale));
 
   -- Reopen: a meta pick, then the same reads.
   closeQ h;

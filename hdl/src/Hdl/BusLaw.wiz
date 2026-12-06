@@ -373,7 +373,7 @@ def Hdl.BusLaw.Bus.Law.ReadAfterWriteStep {ω aw ab dw : Nat} (shift : Nat)
 
 /-- A one-bit value that is true is `Hdl.Bits.Bit.one` (so a `mux` on it reduces). -/
 def Hdl.BusLaw.Bus.Law.bit_eq_one (x : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) (h : Hdl.BusLaw.Bus.Law.bit x = .true) : x = Hdl.Bits.Bit.one :=
-  Eq.trans (Eq.symm (Hdl.Bits.Bit.ofBool_toBool x)) (Eq.congrArg Hdl.Bits.Bit.ofBool h)
+  Logic.Eq.trans (Logic.Eq.symm (Hdl.Bits.Bit.ofBool_toBool x)) (Logic.Eq.congrArg Hdl.Bits.Bit.ofBool h)
 
 /-- `Nat.beq` is reflexive (a local copy: `Hdl.BusLaw` does not import `HProp`). -/
 def Hdl.BusLaw.Bus.Law.natBeqSelf : (n : Nat) → Nat.beq n n = .true
@@ -448,23 +448,23 @@ def Hdl.BusLaw.Bus.Law.memWrite_zero {ω aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl
 def Hdl.BusLaw.Bus.Law.ramWEnable {ω aw ab dw : Nat} (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
     (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one) :
     Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Hdl.Bits.Bit.one :=
-  Eq.trans
-    (Eq.congrArg (fun (w : BitVec 1) => Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) w) hwe)
-    (Eq.trans (Hdl.Bits.Bit.and_one_r (Hdl.Bus.ramWGo s q)) hgo)
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (w : BitVec 1) => Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) w) hwe)
+    (Logic.Eq.trans (Hdl.Bits.Bit.and_one_r (Hdl.Bus.ramWGo s q)) hgo)
 
 /-- **RAM write (pointwise).** With the request taken (`go = 1`) and `we = 1`, the next
 state's cells at every word are the enabled masked write of `ramWMerged`. (Pointwise
 rather than an equality of the two memory *functions*: a memory is a function, and the
-value-level `Eq.congrArg` over a function-valued result is needlessly awkward.) -/
+value-level `Logic.Eq.congrArg` over a function-valued result is needlessly awkward.) -/
 def Hdl.BusLaw.Bus.Law.ramWStep_write {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El)
     (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one)
     (x : BitVec ab) :
     (Hdl.Bus.ramWNext shift s q).cells x =
       Hdl.Core.Hw.memWrite s.cells Hdl.Bits.Bit.one (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) x :=
-  Eq.trans
-    (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
       (Hdl.BusLaw.Bus.Law.ramWNext_cells shift s q))
-    (Eq.congrArg (fun (en : BitVec 1) =>
+    (Logic.Eq.congrArg (fun (en : BitVec 1) =>
         Hdl.Core.Hw.memWrite s.cells en (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) x)
       (Hdl.BusLaw.Bus.Law.ramWEnable s q hgo hwe))
 
@@ -475,11 +475,11 @@ def Hdl.BusLaw.Bus.Law.ramWStep_read_same {ω aw ab dw : Nat} (shift : Nat) (s :
     (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (hgo : Hdl.Bus.ramWGo s q = Hdl.Bits.Bit.one) (hwe : q.we = Hdl.Bits.Bit.one) :
     Hdl.Core.Hw.memRead (Hdl.Bus.ramWNext shift s q).cells (Hdl.Bus.ramWIndex shift ab q)
       = Hdl.Bus.ramWMerged shift s q :=
-  Eq.trans
-    (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) =>
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) =>
         Hdl.Core.Hw.memRead m (Hdl.Bus.ramWIndex shift ab q)) (Hdl.BusLaw.Bus.Law.ramWNext_cells shift s q))
-    (Eq.trans
-      (Eq.congrArg (fun (en : BitVec 1) =>
+    (Logic.Eq.trans
+      (Logic.Eq.congrArg (fun (en : BitVec 1) =>
           Hdl.Core.Hw.memRead (Hdl.Core.Hw.memWrite s.cells en (Hdl.Bus.ramWIndex shift ab q)
             (Hdl.Bus.ramWMerged shift s q)) (Hdl.Bus.ramWIndex shift ab q))
         (Hdl.BusLaw.Bus.Law.ramWEnable s q hgo hwe))
@@ -493,8 +493,8 @@ def Hdl.BusLaw.Bus.Law.ramWStep_read_other {ω aw ab dw : Nat} (shift : Nat) (s 
     (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (ix : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits ab))
     (h : BitVec.beq (Hdl.Bus.ramWIndex shift ab q) ix = .false) :
     Hdl.Core.Hw.memRead (Hdl.Bus.ramWNext shift s q).cells ix = Hdl.Core.Hw.memRead s.cells ix :=
-  Eq.trans
-    (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => Hdl.Core.Hw.memRead m ix)
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => Hdl.Core.Hw.memRead m ix)
       (Hdl.BusLaw.Bus.Law.ramWNext_cells shift s q))
     (Hdl.Core.HwTy.El.memRead_write_miss s.cells (Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we)
       (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) ix h)
@@ -504,13 +504,13 @@ def Hdl.BusLaw.Bus.Law.ramWStep_no_write {ω aw ab dw : Nat} (shift : Nat) (s : 
     (q : Hdl.Bus.ReqW aw dw Hdl.Core.HwTy.El) (h : Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we = Hdl.Bits.Bit.zero)
     (x : BitVec ab) :
     (Hdl.Bus.ramWNext shift s q).cells x = s.cells x :=
-  Eq.trans
-    (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
       (Hdl.BusLaw.Bus.Law.ramWNext_cells shift s q))
-    (Eq.trans
-      (Eq.congrArg (fun (en : BitVec 1) =>
+    (Logic.Eq.trans
+      (Logic.Eq.congrArg (fun (en : BitVec 1) =>
           Hdl.Core.Hw.memWrite s.cells en (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q) x) h)
-      (Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
+      (Logic.Eq.congrArg (fun (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem ab dw)) => m x)
         (Hdl.BusLaw.Bus.Law.memWrite_zero s.cells (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q))))
 
 ------------------------------------------------------------------------------------
@@ -599,7 +599,7 @@ def Hdl.BusLaw.Bus.Law.notAndFalse (a : Bool) : Bool.not (Bool.and a .false) = .
 /-- From `a = false` and `a = true`, anything: the two Boolean constants differ. -/
 def Hdl.BusLaw.Bus.Law.trueEqFalse (a : Bool) (hf : a = .false) (ht : a = .true) :
     Bool.true = Bool.false :=
-  Eq.substProp (fun (z : Bool) => z = .false) ht hf
+  Logic.Eq.substProp (fun (z : Bool) => z = .false) ht hf
 
 /-- `a` cannot be both `.false` and `.true`. -/
 def Hdl.BusLaw.Bus.Law.ackContra (a : Bool) (hf : a = .false) (ht : a = .true) : False :=
@@ -624,14 +624,14 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_mutex {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.Cor
   Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
       Hdl.BusLaw.Bus.Law.AtMostOneAckStepS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra
         (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true)
-    (Hdl.BusLaw.Bus.Law.notAndFalse (Hdl.BusLaw.Bus.Law.ackS resp)) True.intro g
+    (Hdl.BusLaw.Bus.Law.notAndFalse (Hdl.BusLaw.Bus.Law.ackS resp)) Logic.True.intro g
 
 /-- While a request is in flight, `Hdl.Bus.pick` grants it to the owner. -/
 def Hdl.BusLaw.Bus.Law.pick_busy (s : Hdl.Bus.Arb Hdl.Core.HwTy.El) (av bv : Hdl.Core.HwTy.El Hdl.Bus.Bit)
     (h : s.busy = Hdl.Bits.Bit.one) : Hdl.Bus.pick s av bv = s.owner :=
-  Eq.substProp (fun (z : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
+  Logic.Eq.substProp (fun (z : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
       Hdl.Bus.pick (Hdl.Bus.Arb.mk z s.owner s.last) av bv = s.owner)
-    (Eq.symm h) rfl
+    (Logic.Eq.symm h) rfl
 
 /-- Single-owner, step form: if the grant is the owner (`g = s.owner`), an answer to
 `a` forces the owner to be 0 and an answer to `b` forces it to be 1. Combined with
@@ -645,12 +645,12 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_ownerAckSelf {ω aw dw : Nat} (s : Hdl.Bus.Arb 
   Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true → x = Hdl.Bits.Bit.zero) ∧
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true → x = Hdl.Bits.Bit.one))
-    (And.intro
+    (Logic.And.intro
       (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).ra = .true) => rfl)
       (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).rb = .true) =>
         absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.zero a b resp).rb)
           (Hdl.BusLaw.Bus.Law.ackNoResp (dw := dw)) h)))
-    (And.intro
+    (Logic.And.intro
       (fun (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.one a b resp).ra = .true) =>
         absurd (Hdl.BusLaw.Bus.Law.ackContra (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s Hdl.Bits.Bit.one a b resp).ra)
           (Hdl.BusLaw.Bus.Law.ackNoResp (dw := dw)) h))
@@ -665,12 +665,12 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_ownerAck {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.
       s.owner = Hdl.Bits.Bit.zero) ∧
     (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s g a b resp).rb = .true →
       s.owner = Hdl.Bits.Bit.one) :=
-  Eq.substProp (fun (x : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
+  Logic.Eq.substProp (fun (x : Hdl.Core.HwTy.El Hdl.Bus.Bit) =>
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true →
         s.owner = Hdl.Bits.Bit.zero) ∧
       (Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true →
         s.owner = Hdl.Bits.Bit.one))
-    (Eq.symm hg) (Hdl.BusLaw.Bus.Law.arbStepAt_ownerAckSelf s a b resp)
+    (Logic.Eq.symm hg) (Hdl.BusLaw.Bus.Law.arbStepAt_ownerAckSelf s a b resp)
 
 /-- Progress of one indexed step: if the slave acknowledges this cycle, at least one
 master is answered. (`g = 0` answers `a`, `g = 1` answers `b`; the non-selected
@@ -683,7 +683,7 @@ def Hdl.BusLaw.Bus.Law.arbStepAt_someAck {ω aw dw : Nat} (s : Hdl.Bus.Arb Hdl.C
   Hdl.Bits.Bit.ind (fun (x : BitVec 1) =>
       Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).ra = .true ∨
       Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbOutAt s x a b resp).rb = .true)
-    (Or.inl hack) (Or.inr hack) g
+    (Logic.Or.inl hack) (Logic.Or.inr hack) g
 
 /-- The circuit trace's output is the indexed step at the current state and the
 round-robin grant (definitional, stated so the progress theorem can be read). -/
@@ -738,26 +738,26 @@ def Hdl.BusLaw.Bus.Law.ArbNLaw {ω n dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw
 
 /-- From `a = b`, `Nat.beq a b` is true. -/
 def Hdl.BusLaw.Bus.Law.beqOfEq (a b : Nat) (h : a = b) : Nat.beq a b = .true :=
-  Eq.substProp (fun (z : Nat) => Nat.beq a z = .true) h (Hdl.BusLaw.Bus.Law.natBeqSelf a)
+  Logic.Eq.substProp (fun (z : Nat) => Nat.beq a z = .true) h (Hdl.BusLaw.Bus.Law.natBeqSelf a)
 
 /-- `Hdl.Bus.respAt g resp i` acknowledges only when `i = g`. -/
 def Hdl.BusLaw.Bus.Law.ackIfBeq {ω dw : Nat} (i g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
     (h : Hdl.BusLaw.Bus.Law.ackS (if Nat.beq i g then resp else Hdl.Bus.noResp) = .true) :
     Nat.beq i g = .true :=
-  Or.elim (Bool.cases (Nat.beq i g))
+  Logic.Or.elim (Logic.Bool.cases (Nat.beq i g))
     (fun (e : Nat.beq i g = .true) => e)
     (fun (e : Nat.beq i g = .false) =>
       absurd (Hdl.BusLaw.Bus.Law.ackContra
         (Hdl.BusLaw.Bus.Law.ackS (if Bool.false then resp else Hdl.Bus.noResp))
         (Hdl.BusLaw.Bus.Law.ackNoResp (dw := dw))
-        (Eq.substProp (fun (z : Bool) =>
+        (Logic.Eq.substProp (fun (z : Bool) =>
             Hdl.BusLaw.Bus.Law.ackS (if z then resp else Hdl.Bus.noResp) = .true) e h)))
 
 /-- The granted master's response is the slave's acknowledgement. -/
 def Hdl.BusLaw.Bus.Law.respAt_ack_of {ω dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
     (i : Nat) (h : i = g) (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) :
     Hdl.BusLaw.Bus.Law.ackS (Hdl.Bus.respAt g resp i) = .true :=
-  Eq.trans (Eq.congrArg (fun (z : Bool) =>
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Bool) =>
       Hdl.BusLaw.Bus.Law.ackS (if z then resp else Hdl.Bus.noResp)) (Hdl.BusLaw.Bus.Law.beqOfEq i g h)) ha
 
 /-- A non-granted master is quiet: the N-master mutual-exclusion half. -/
@@ -791,33 +791,33 @@ def Hdl.BusLaw.Bus.Law.arbNStep_resp_law {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
       (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs))
       resp
       (fun (i : Fin n) => Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i) :=
-  And.intro
+  Logic.And.intro
     (fun (i j : Fin n) (hij : ¬ (i.val = j.val))
         (h : Hdl.BusLaw.Bus.Law.ackS (Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i) = .true ∧
              Hdl.BusLaw.Bus.Law.ackS (Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 j) = .true) =>
-      hij (Eq.trans
+      hij (Logic.Eq.trans
         (Hdl.BusLaw.Bus.Law.respAt_ack_val
           (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)) resp i.val
-          (Eq.trans (Eq.symm (Eq.congrArg Hdl.BusLaw.Bus.Law.ackS
+          (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.congrArg Hdl.BusLaw.Bus.Law.ackS
             (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp i))) h.1))
-        (Eq.symm (Hdl.BusLaw.Bus.Law.respAt_ack_val
+        (Logic.Eq.symm (Hdl.BusLaw.Bus.Law.respAt_ack_val
           (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)) resp j.val
-          (Eq.trans (Eq.symm (Eq.congrArg Hdl.BusLaw.Bus.Law.ackS
+          (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.congrArg Hdl.BusLaw.Bus.Law.ackS
             (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp j))) h.2)))))
     (fun (i : Fin n) (hi : i.val = (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)))
         (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) =>
-      Eq.trans (Eq.congrArg Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp i))
+      Logic.Eq.trans (Logic.Eq.congrArg Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp i))
         (Hdl.BusLaw.Bus.Law.respAt_ack_of
           (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)) resp i.val hi ha))
 
 /-- The N-master response function satisfies the ownership/progress law. -/
 def Hdl.BusLaw.Bus.Law.respAt_law {ω n dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
     Hdl.BusLaw.Bus.Law.ArbNLaw g resp (fun (i : Fin n) => Hdl.Bus.respAt g resp i.val) :=
-  And.intro
+  Logic.And.intro
     (fun (i j : Fin n) (hij : ¬ (i.val = j.val))
         (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.Bus.respAt g resp i.val) = .true ∧
              Hdl.BusLaw.Bus.Law.ackS (Hdl.Bus.respAt g resp j.val) = .true) =>
-      hij (Eq.trans (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp i.val h.1)
-        (Eq.symm (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp j.val h.2))))
+      hij (Logic.Eq.trans (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp i.val h.1)
+        (Logic.Eq.symm (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp j.val h.2))))
     (fun (i : Fin n) (h : i.val = g) (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) =>
       Hdl.BusLaw.Bus.Law.respAt_ack_of g resp i.val h ha)

@@ -17,25 +17,25 @@ checkable view and the native store is what scales.
 
 ```
 CstStore
-  kinds    : InternTable     kind name, by U32 id
-  fields   : InternTable     field name, by U32 id (node fields and edge labels)
-  paths    : InternTable     source path, by U32 id
-  kindCol  : U32Array        node -> kind id
-  fieldCol : U32Array        node -> field id of its parent arc (0 = none)
-  flags    : U32Array        node -> 1 named | 2 ERROR | 4 MISSING
-  parent   : U32Array        node -> parent + 1 (0 = root)
-  spans    : U64Array        node -> (start << 32) | stop  (byte offsets)
-  fileCol  : U32Array        node -> file id
-  nextSib  : U32Array        node -> next sibling + 1 (0 = last)
-  childOff : U32Array        node count + 1 offsets into `children`
-  children : U32Array        child node ids, grouped by parent, tree order
-  childField : U32Array      the field id of each child arc
-  edgeSrc/edgeDst/edgeLabel : U32Array   edges by id (the CSR above is derived)
-  bytes    : U64Array        file -> size in bytes
-  relNames : InternTable     relation name, by U32 id
-  relArity : U32Array        relation -> arity
-  relOff   : U32Array        relation count + 1 offsets into `relTuples`
-  relTuples: U32Array        flattened tuples (node ids)
+  kinds    : Intern.InternTable     kind name, by U32 id
+  fields   : Intern.InternTable     field name, by U32 id (node fields and edge labels)
+  paths    : Intern.InternTable     source path, by U32 id
+  kindCol  : WordArray.U32Array        node -> kind id
+  fieldCol : WordArray.U32Array        node -> field id of its parent arc (0 = none)
+  flags    : WordArray.U32Array        node -> 1 named | 2 ERROR | 4 MISSING
+  parent   : WordArray.U32Array        node -> parent + 1 (0 = root)
+  spans    : WordArray.U64Array        node -> (start << 32) | stop  (byte offsets)
+  fileCol  : WordArray.U32Array        node -> file id
+  nextSib  : WordArray.U32Array        node -> next sibling + 1 (0 = last)
+  childOff : WordArray.U32Array        node count + 1 offsets into `children`
+  children : WordArray.U32Array        child node ids, grouped by parent, tree order
+  childField : WordArray.U32Array      the field id of each child arc
+  edgeSrc/edgeDst/edgeLabel : WordArray.U32Array   edges by id (the CSR above is derived)
+  bytes    : WordArray.U64Array        file -> size in bytes
+  relNames : Intern.InternTable     relation name, by U32 id
+  relArity : WordArray.U32Array        relation -> arity
+  relOff   : WordArray.U32Array        relation count + 1 offsets into `relTuples`
+  relTuples: WordArray.U32Array        flattened tuples (node ids)
 ```
 
 Per node that is 4 (kind) + 4 (field) + 4 (flags) + 4 (parent) + 8 (span) + 4 (file)
@@ -47,7 +47,7 @@ comparing `U32`s.
 The store is **immutable after `ofFacts`**: that is what lets the parallel parser (S1,
 remaining) send a foreign store handle to another thread. `lib/WordArray.wiz` updates
 arrays in place only when they are unique, so building a store from lists
-(`U32Array.ofList`) is the cheap path and later reads see the same columns.
+(`WordArray.U32Array.ofList`) is the cheap path and later reads see the same columns.
 
 `render`/`ofText` are the store's spill format, `scry-cst 1`: one text line per table
 entry, tab-separated records, `-` for the empty string. It is deliberately simple (S1
@@ -89,27 +89,27 @@ def Scry.parentEntry (p : Option Scry.NodeId) : Nat := match p with
 /-- The byte offsets where each line starts (`0`, then one past every `\n`), scanning a
 `Bytes` buffer forward. The same table `Scry.lineStartsOf` builds from a `String`, but
 without materialising the whole file as a `List Char`. -/
-def Scry.lineStartsOfBytesGo (b : Bytes) (n : Nat) : Nat → U32Array → U32Array
+def Scry.lineStartsOfBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
     Scry.lineStartsOfBytesGo b n k
       (match Nat.beq (Bytes.get b i) 10 with
-        | .true => U32Array.push acc (U32.ofNat (Nat.succ i))
+        | .true => WordArray.U32Array.push acc (U32.ofNat (Nat.succ i))
         | .false => acc)
 
 /-- The line-start offsets of a byte buffer. -/
-def Scry.lineStartsOfBytes (b : Bytes) : U32Array :=
+def Scry.lineStartsOfBytes (b : Bytes) : WordArray.U32Array :=
   Scry.lineStartsOfBytesGo b (Bytes.size b) (Bytes.size b)
-    (U32Array.ofList (List.cons (U32.ofNat 0) .nil))
+    (WordArray.U32Array.ofList (List.cons (U32.ofNat 0) .nil))
 
 /-- Binary search for the largest line-start index whose offset is `<= off`. -/
-partial def Scry.lineIndexGo (starts : U32Array) (off : Nat) (lo hi : Nat) : Nat :=
+partial def Scry.lineIndexGo (starts : WordArray.U32Array) (off : Nat) (lo hi : Nat) : Nat :=
   match Nat.lt lo hi with
   | .false => lo
   | .true =>
     let mid := Nat.div (Nat.add (Nat.add lo hi) 1) 2;
-    match Nat.le (UIntN.toNat (U32Array.get starts mid)) off with
+    match Nat.le (UIntN.toNat (WordArray.U32Array.get starts mid)) off with
     | .true => Scry.lineIndexGo starts off mid hi
     | .false => Scry.lineIndexGo starts off lo (Nat.sub mid 1)
 
@@ -117,13 +117,13 @@ partial def Scry.lineIndexGo (starts : U32Array) (off : Nat) (lo hi : Nat) : Nat
 table. This is the bytes-backed path's lookup (`Scry.Cst.ofStoreBytes`): it has no byte
 map, and its fixtures are ASCII (the shim's offsets are bytes; a UTF-8 identifier would
 need a byte slice). The text-backed paths use `Scry.TextIndex` and `Scry.lineColFrom`. -/
-def Scry.lineColFromBytes (starts : U32Array) (off : Nat) : Nat × Nat :=
-  let n := U32Array.size starts;
+def Scry.lineColFromBytes (starts : WordArray.U32Array) (off : Nat) : Nat × Nat :=
+  let n := WordArray.U32Array.size starts;
   match Nat.beq n 0 with
   | .true => (1, Nat.succ off)
   | .false =>
     let i := Scry.lineIndexGo starts off 0 (Nat.sub n 1);
-    (Nat.succ i, Nat.succ (Nat.sub off (UIntN.toNat (U32Array.get starts i))))
+    (Nat.succ i, Nat.succ (Nat.sub off (UIntN.toNat (WordArray.U32Array.get starts i))))
 
 /-- The bytes as text: UTF-8 when they are valid, otherwise Latin-1 (one character per
 byte, which is the lowering's byte-as-character convention for a non-ASCII file). -/
@@ -160,67 +160,67 @@ structure Scry.CstStore where
   /-- The source language (`"c"` in this package). -/
   language : String
   /-- Node kind names, by id. -/
-  kinds : InternTable
+  kinds : Intern.InternTable
   /-- Field/label names, by id. -/
-  fields : InternTable
+  fields : Intern.InternTable
   /-- Source paths, by file id. -/
-  paths : InternTable
+  paths : Intern.InternTable
   /-- The node columns. -/
-  kindCol : U32Array
-  fieldCol : U32Array
-  flags : U32Array
-  parent : U32Array
-  spans : U64Array
-  fileCol : U32Array
-  nextSib : U32Array
+  kindCol : WordArray.U32Array
+  fieldCol : WordArray.U32Array
+  flags : WordArray.U32Array
+  parent : WordArray.U32Array
+  spans : WordArray.U64Array
+  fileCol : WordArray.U32Array
+  nextSib : WordArray.U32Array
   /-- CSR: `children[childOff[i] .. childOff[i+1])` are node `i`'s children. -/
-  childOff : U32Array
-  children : U32Array
-  childField : U32Array
+  childOff : WordArray.U32Array
+  children : WordArray.U32Array
+  childField : WordArray.U32Array
   /-- Edges by id (the CSR is derived from these rows). -/
-  edgeSrc : U32Array
-  edgeDst : U32Array
-  edgeLabel : U32Array
+  edgeSrc : WordArray.U32Array
+  edgeDst : WordArray.U32Array
+  edgeLabel : WordArray.U32Array
   /-- Files: their sizes. -/
-  bytes : U64Array
+  bytes : WordArray.U64Array
   /-- Relations: names, arities, CSR tuples. -/
-  relNames : InternTable
-  relArity : U32Array
-  relOff : U32Array
-  relTuples : U32Array
+  relNames : Intern.InternTable
+  relArity : WordArray.U32Array
+  relOff : WordArray.U32Array
+  relTuples : WordArray.U32Array
 
 -- ## Reading the columns
 
 /-- The number of nodes. -/
-def Scry.CstStore.nodeCount (s : Scry.CstStore) : Nat := U32Array.size s.kindCol
+def Scry.CstStore.nodeCount (s : Scry.CstStore) : Nat := WordArray.U32Array.size s.kindCol
 /-- The number of edges. -/
-def Scry.CstStore.edgeCount (s : Scry.CstStore) : Nat := U32Array.size s.edgeSrc
+def Scry.CstStore.edgeCount (s : Scry.CstStore) : Nat := WordArray.U32Array.size s.edgeSrc
 /-- The number of relations. -/
-def Scry.CstStore.relationCount (s : Scry.CstStore) : Nat := U32Array.size s.relArity
+def Scry.CstStore.relationCount (s : Scry.CstStore) : Nat := WordArray.U32Array.size s.relArity
 
 /-- Node `i`'s kind name. -/
 def Scry.CstStore.kindName (s : Scry.CstStore) (i : Nat) : String :=
-  InternTable.lookup s.kinds (U32Array.get s.kindCol i)
+  Intern.InternTable.lookup s.kinds (WordArray.U32Array.get s.kindCol i)
 
 /-- Node `i`'s field name (`""` when its parent arc has none). -/
 def Scry.CstStore.fieldName (s : Scry.CstStore) (i : Nat) : String :=
-  InternTable.lookup s.fields (U32Array.get s.fieldCol i)
+  Intern.InternTable.lookup s.fields (WordArray.U32Array.get s.fieldCol i)
 
 /-- Node `i`'s span. -/
 def Scry.CstStore.spanOf (s : Scry.CstStore) (i : Nat) : Scry.Span :=
-  let w := U64Array.get s.spans i;
+  let w := WordArray.U64Array.get s.spans i;
   Scry.Span.mk (Scry.spanStart w) (Scry.spanStop w)
 
 /-- Node `i`'s parent, `none` for a root. -/
 def Scry.CstStore.parentOf (s : Scry.CstStore) (i : Nat) : Option Scry.NodeId :=
-  let p := UIntN.toNat (U32Array.get s.parent i);
+  let p := UIntN.toNat (WordArray.U32Array.get s.parent i);
   match Nat.beq p 0 with
   | .true => .none
   | .false => .some (Scry.nodeId (Nat.sub p 1))
 
 /-- Node `i`'s next sibling, `none` for a last child. -/
 def Scry.CstStore.nextSiblingOf (s : Scry.CstStore) (i : Nat) : Option Scry.NodeId :=
-  let p := UIntN.toNat (U32Array.get s.nextSib i);
+  let p := UIntN.toNat (WordArray.U32Array.get s.nextSib i);
   match Nat.beq p 0 with
   | .true => .none
   | .false => .some (Scry.nodeId (Nat.sub p 1))
@@ -231,7 +231,7 @@ def Scry.zipU32 : List U32 → List U32 → List (U32 × U32)
   | _, _ => .nil
 
 /-- `(children, childField)` rows `lo … hi-1` as a list, reading the arrays by index.
-The obvious `U32Array.toList` + `List.drop` version is **O(nodes)** per call (it copies
+The obvious `WordArray.U32Array.toList` + `List.drop` version is **O(nodes)** per call (it copies
 the whole column), which made lowering the 1.1 M-node `parser.c` quadratic; this walk is
 O(children). -/
 partial def Scry.CstStore.arcsFrom (s : Scry.CstStore) (lo hi : Nat) :
@@ -239,13 +239,13 @@ partial def Scry.CstStore.arcsFrom (s : Scry.CstStore) (lo hi : Nat) :
   match Nat.lt lo hi with
   | .false => .nil
   | .true => List.cons
-      (Scry.nodeId (UIntN.toNat (U32Array.get s.children lo)), U32Array.get s.childField lo)
+      (Scry.nodeId (UIntN.toNat (WordArray.U32Array.get s.children lo)), WordArray.U32Array.get s.childField lo)
       (Scry.CstStore.arcsFrom s (Nat.succ lo) hi)
 
 /-- Node `i`'s children, in tree order, with their field ids. -/
 def Scry.CstStore.childArcs (s : Scry.CstStore) (i : Nat) : List (Scry.NodeId × U32) :=
-  let lo := UIntN.toNat (U32Array.get s.childOff i);
-  let hi := UIntN.toNat (U32Array.get s.childOff (Nat.succ i));
+  let lo := UIntN.toNat (WordArray.U32Array.get s.childOff i);
+  let hi := UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
   Scry.CstStore.arcsFrom s lo hi
 
 /-- Node `i`'s children, in tree order. -/
@@ -264,11 +264,11 @@ def Scry.CstStore.childrenIn (s : Scry.CstStore) (i : Nat) (fid : U32) : List Sc
   List.map (fun p => p.1) (List.filter (fun p => UIntN.beq p.2 fid) (Scry.CstStore.childArcs s i))
 
 /-- Node `i`'s field id on its parent arc. -/
-def Scry.CstStore.fieldIdOf (s : Scry.CstStore) (i : Nat) : U32 := U32Array.get s.fieldCol i
+def Scry.CstStore.fieldIdOf (s : Scry.CstStore) (i : Nat) : U32 := WordArray.U32Array.get s.fieldCol i
 
 /-- Node `i`'s flags. -/
 def Scry.CstStore.flagsOf (s : Scry.CstStore) (i : Nat) : Nat :=
-  UIntN.toNat (U32Array.get s.flags i)
+  UIntN.toNat (WordArray.U32Array.get s.flags i)
 
 /-- Whether node `i` is named (flags bit 0). -/
 def Scry.CstStore.namedOf (s : Scry.CstStore) (i : Nat) : Bool :=
@@ -288,7 +288,7 @@ def Scry.CstStore.missingOf (s : Scry.CstStore) (i : Nat) : Bool :=
 structural recursion would have to pass the current element along, which Wiz's
 termination checker refuses). -/
 def Scry.rowPairs (row : List Nat) : List (Nat × Nat) :=
-  List.map (fun j => (List.getD row j 0, List.getD row (Nat.succ j) 0))
+  List.map (fun j => (WordArray.List.getD row j 0, WordArray.List.getD row (Nat.succ j) 0))
     (Scry.schemaRange (Nat.sub (List.length row) 1))
 
 /-- The value for key `i` (0 when absent), with the +1 sentinel. -/
@@ -303,11 +303,11 @@ sibling column is that CSR's consecutive pairs. JSON v1 has no per-node file col
 `fileCol` is 0 here (the shim sets it when one store holds several files). -/
 def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
   let nodeCount := List.length f.nodes;
-  let kindP := InternTable.internAll InternTable.empty (List.map (fun n => n.kind) f.nodes);
-  let fieldP := InternTable.internAll InternTable.empty
+  let kindP := Intern.InternTable.internAll Intern.InternTable.empty (List.map (fun n => n.kind) f.nodes);
+  let fieldP := Intern.InternTable.internAll Intern.InternTable.empty
     (List.append (List.map (fun n => n.field) f.nodes) (List.map (fun e => e.label) f.edges));
-  let pathP := InternTable.internAll InternTable.empty (List.map (fun s => s.path) f.files);
-  let relP := InternTable.internAll InternTable.empty (List.map (fun r => r.name) f.relations);
+  let pathP := Intern.InternTable.internAll Intern.InternTable.empty (List.map (fun s => s.path) f.files);
+  let relP := Intern.InternTable.internAll Intern.InternTable.empty (List.map (fun r => r.name) f.relations);
   let fieldIds := fieldP.2;
   let edgeLabelIds := List.drop nodeCount fieldIds;
   let pairs := List.concat (List.map
@@ -320,27 +320,27 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
     kindP.1
     fieldP.1
     pathP.1
-    (U32Array.ofList kindP.2)
-    (U32Array.ofList (List.take nodeCount fieldIds))
-    (U32Array.ofList (List.map (fun n => U32.ofNat (Scry.flagsOf n)) f.nodes))
-    (U32Array.ofList (List.map (fun n => U32.ofNat (Scry.parentEntry n.parent)) f.nodes))
-    (U64Array.ofList (List.map (fun n => Scry.packSpan n.span) f.nodes))
-    (U32Array.replicate nodeCount (U32.ofNat 0))
-    (U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
+    (WordArray.U32Array.ofList kindP.2)
+    (WordArray.U32Array.ofList (List.take nodeCount fieldIds))
+    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.flagsOf n)) f.nodes))
+    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.parentEntry n.parent)) f.nodes))
+    (WordArray.U64Array.ofList (List.map (fun n => Scry.packSpan n.span) f.nodes))
+    (WordArray.U32Array.replicate nodeCount (U32.ofNat 0))
+    (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
       (Scry.schemaRange nodeCount)))
-    (U32Array.ofList (List.map U32.ofNat f.out.offsets))
-    (U32Array.ofList (List.map (fun n => U32.ofNat n.n) f.out.targets))
-    (U32Array.ofList (List.map (fun lab => match InternTable.find fieldP.1 lab with
+    (WordArray.U32Array.ofList (List.map U32.ofNat f.out.offsets))
+    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat n.n) f.out.targets))
+    (WordArray.U32Array.ofList (List.map (fun lab => match Intern.InternTable.find fieldP.1 lab with
       | .some i => i
       | .none => U32.ofNat 0) f.out.labels))
-    (U32Array.ofList (List.map (fun e => U32.ofNat e.src.n) f.edges))
-    (U32Array.ofList (List.map (fun e => U32.ofNat e.dst.n) f.edges))
-    (U32Array.ofList edgeLabelIds)
-    (U64Array.ofList (List.map (fun s => U64.ofNat s.bytes) f.files))
+    (WordArray.U32Array.ofList (List.map (fun e => U32.ofNat e.src.n) f.edges))
+    (WordArray.U32Array.ofList (List.map (fun e => U32.ofNat e.dst.n) f.edges))
+    (WordArray.U32Array.ofList edgeLabelIds)
+    (WordArray.U64Array.ofList (List.map (fun s => U64.ofNat s.bytes) f.files))
     relP.1
-    (U32Array.ofList (List.map (fun r => U32.ofNat r.arity) f.relations))
-    (U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf tupleCounts 0)))
-    (U32Array.ofList (List.map U32.ofNat flatTuples))
+    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.arity) f.relations))
+    (WordArray.U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf tupleCounts 0)))
+    (WordArray.U32Array.ofList (List.map U32.ofNat flatTuples))
 
 -- ## Back to the model
 
@@ -354,41 +354,41 @@ def Scry.CstStore.nodesOf (s : Scry.CstStore) : List Scry.Node :=
 /-- The edges of `s`, in id order. -/
 def Scry.CstStore.edgesOf (s : Scry.CstStore) : List Scry.Edge :=
   List.map (fun i => Scry.Edge.mk (Scry.edgeId i)
-    (Scry.nodeId (UIntN.toNat (U32Array.get s.edgeSrc i)))
-    (Scry.nodeId (UIntN.toNat (U32Array.get s.edgeDst i)))
-    (InternTable.lookup s.fields (U32Array.get s.edgeLabel i)))
+    (Scry.nodeId (UIntN.toNat (WordArray.U32Array.get s.edgeSrc i)))
+    (Scry.nodeId (UIntN.toNat (WordArray.U32Array.get s.edgeDst i)))
+    (Intern.InternTable.lookup s.fields (WordArray.U32Array.get s.edgeLabel i)))
     (Scry.schemaRange (Scry.CstStore.edgeCount s))
 
 /-- The `arity` relation-tuple values at offsets `lo … lo+arity-1`, read from
 `relTuples` by index. Reading the array directly keeps one row O(arity); the older
-`U32Array.toList` + `List.drop` per row was O(tuples) per row, O(tuples²) for the store. -/
+`WordArray.U32Array.toList` + `List.drop` per row was O(tuples) per row, O(tuples²) for the store. -/
 def Scry.CstStore.tupleRow (s : Scry.CstStore) (lo arity : Nat) : List Nat :=
-  List.map (fun k => UIntN.toNat (U32Array.get s.relTuples (Nat.add lo k)))
+  List.map (fun k => UIntN.toNat (WordArray.U32Array.get s.relTuples (Nat.add lo k)))
     (Scry.schemaRange arity)
 
 /-- The relations of `s`, in id order. -/
 def Scry.CstStore.relationsOf (s : Scry.CstStore) : List Scry.Relation :=
   List.map (fun i =>
-    let lo := UIntN.toNat (U32Array.get s.relOff i);
-    let hi := UIntN.toNat (U32Array.get s.relOff (Nat.succ i));
-    let arity := UIntN.toNat (U32Array.get s.relArity i);
+    let lo := UIntN.toNat (WordArray.U32Array.get s.relOff i);
+    let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
+    let arity := UIntN.toNat (WordArray.U32Array.get s.relArity i);
     let count := match arity with
       | .zero => 0
       | .succ _ => Nat.div (Nat.sub hi lo) arity;
     let row := fun (j : Nat) =>
       Scry.CstStore.tupleRow s (Nat.add lo (Nat.mul j arity)) arity;
-    Scry.Relation.mk (Scry.Id.mk i) (InternTable.lookup s.relNames (U32.ofNat i)) arity
+    Scry.Relation.mk (Scry.Id.mk i) (Intern.InternTable.lookup s.relNames (U32.ofNat i)) arity
       (List.map row (Scry.schemaRange count)))
     (Scry.schemaRange (Scry.CstStore.relationCount s))
 
 /-- The store's source files, in id order. -/
 def Scry.CstStore.filesOf (s : Scry.CstStore) : List Scry.SourceFile :=
-  List.map (fun i => Scry.SourceFile.mk i (InternTable.lookup s.paths (U32.ofNat i))
-    (UIntN.toNat (U64Array.get s.bytes i))) (Scry.schemaRange (InternTable.size s.paths))
+  List.map (fun i => Scry.SourceFile.mk i (Intern.InternTable.lookup s.paths (U32.ofNat i))
+    (UIntN.toNat (WordArray.U64Array.get s.bytes i))) (Scry.schemaRange (Intern.InternTable.size s.paths))
 
 /-- File `i`'s path (the interned path table; `""` when it is not there). -/
 def Scry.CstStore.pathName (s : Scry.CstStore) (i : Nat) : String :=
-  InternTable.lookup s.paths (U32.ofNat i)
+  Intern.InternTable.lookup s.paths (U32.ofNat i)
 
 /-- The model view of the columns, checked by `Scry.Facts.finishFacts` (ids in order,
 endpoints and parents in range, spans ordered, tuple lengths = arity). -/
@@ -400,7 +400,7 @@ def Scry.CstStore.toFacts (s : Scry.CstStore) : Except String Scry.Facts :=
 
 /-- Node `i`'s parent entry (`0` for a root). -/
 def Scry.parentIdx (s : Scry.CstStore) (i : Nat) : Nat :=
-  UIntN.toNat (U32Array.get s.parent i)
+  UIntN.toNat (WordArray.U32Array.get s.parent i)
 
 /-- The parent chain length of node `i`; `fuel` cuts a cycle (`toFacts` refuses one). -/
 def Scry.depthAt (s : Scry.CstStore) : Nat → Nat → Nat
@@ -434,39 +434,39 @@ def Scry.CstStore.errorCount (s : Scry.CstStore) : Nat :=
 /-- The number of relation tuples (not values: a tuple has `arity` values). -/
 def Scry.CstStore.tupleCount (s : Scry.CstStore) : Nat :=
   List.foldl (fun acc r =>
-    let arity := UIntN.toNat (U32Array.get s.relArity r);
+    let arity := UIntN.toNat (WordArray.U32Array.get s.relArity r);
     match arity with
     | .zero => acc
     | .succ _ =>
-      let lo := UIntN.toNat (U32Array.get s.relOff r);
-      let hi := UIntN.toNat (U32Array.get s.relOff (Nat.succ r));
+      let lo := UIntN.toNat (WordArray.U32Array.get s.relOff r);
+      let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ r));
       Nat.add acc (Nat.div (Nat.sub hi lo) arity))
     0 (Scry.schemaRange (Scry.CstStore.relationCount s))
 
 /-- The stats block, from the columns (same shape as `Scry.statsOf` on the model).
-The histograms are one pass per column into a `U32Array`, rendered in first-appearance
+The histograms are one pass per column into a `WordArray.U32Array`, rendered in first-appearance
 order (as before), so `statsOf` costs O(nodes) and allocates O(distinct kinds + fields)
 strings, not one string per node. `tuples` counts tuples, not values. -/
 def Scry.CstStore.statsOf (s : Scry.CstStore) : Scry.Stats :=
   let n := Scry.CstStore.nodeCount s;
-  let kh := Scry.histogramOfColumn (InternTable.size s.kinds) s.kindCol;
-  let lh := Scry.histogramOfColumn (InternTable.size s.fields) s.edgeLabel;
+  let kh := Scry.histogramOfColumn (Intern.InternTable.size s.kinds) s.kindCol;
+  let lh := Scry.histogramOfColumn (Intern.InternTable.size s.fields) s.edgeLabel;
   let fuel := Nat.succ n;
-  Scry.Stats.mk (InternTable.size s.paths) n (Scry.CstStore.edgeCount s)
+  Scry.Stats.mk (Intern.InternTable.size s.paths) n (Scry.CstStore.edgeCount s)
     (Scry.CstStore.relationCount s) (Scry.CstStore.tupleCount s)
     (Scry.rootCountOfColumn s.parent)
     (Scry.maxDepthOfColumn (Scry.depthAt s fuel) n s.parent)
     (Scry.errorCountOfColumn s.flags)
-    (Scry.countsOfHistogram (fun i => InternTable.lookup s.kinds (U32.ofNat i)) kh)
-    (Scry.countsOfHistogram (fun i => InternTable.lookup s.fields (U32.ofNat i)) lh)
+    (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.kinds (U32.ofNat i)) kh)
+    (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.fields (U32.ofNat i)) lh)
 
 /-- The store's kind id for a kind name (the generated schema's `C.Kind.name` way in). -/
 def Scry.CstStore.kindIdOf (s : Scry.CstStore) (name : String) : Option U32 :=
-  InternTable.find s.kinds name
+  Intern.InternTable.find s.kinds name
 
 /-- The store's field id for a field name. -/
 def Scry.CstStore.fieldIdByName (s : Scry.CstStore) (name : String) : Option U32 :=
-  InternTable.find s.fields name
+  Intern.InternTable.find s.fields name
 
 -- ## The spill format
 
@@ -491,21 +491,21 @@ def Scry.cstJoinLines (ls : List String) : String :=
 
 /-- One node row: kind, field, flags, parent, file, start, stop. -/
 def Scry.nodeRow (s : Scry.CstStore) (i : Nat) : String :=
-  Scry.renderNats [UIntN.toNat (U32Array.get s.kindCol i),
-    UIntN.toNat (U32Array.get s.fieldCol i), UIntN.toNat (U32Array.get s.flags i),
-    UIntN.toNat (U32Array.get s.parent i), UIntN.toNat (U32Array.get s.fileCol i),
+  Scry.renderNats [UIntN.toNat (WordArray.U32Array.get s.kindCol i),
+    UIntN.toNat (WordArray.U32Array.get s.fieldCol i), UIntN.toNat (WordArray.U32Array.get s.flags i),
+    UIntN.toNat (WordArray.U32Array.get s.parent i), UIntN.toNat (WordArray.U32Array.get s.fileCol i),
     (Scry.CstStore.spanOf s i).start, (Scry.CstStore.spanOf s i).stop]
 
 /-- One edge row: source, target, label id. -/
 def Scry.edgeRow (s : Scry.CstStore) (i : Nat) : String :=
-  Scry.renderNats [UIntN.toNat (U32Array.get s.edgeSrc i),
-    UIntN.toNat (U32Array.get s.edgeDst i), UIntN.toNat (U32Array.get s.edgeLabel i)]
+  Scry.renderNats [UIntN.toNat (WordArray.U32Array.get s.edgeSrc i),
+    UIntN.toNat (WordArray.U32Array.get s.edgeDst i), UIntN.toNat (WordArray.U32Array.get s.edgeLabel i)]
 
 /-- A relation's rows: a header (`name <TAB> arity <TAB> count`) and its tuple lines. -/
 def Scry.relRows (s : Scry.CstStore) (i : Nat) : List String :=
-  let arity := UIntN.toNat (U32Array.get s.relArity i);
-  let lo := UIntN.toNat (U32Array.get s.relOff i);
-  let hi := UIntN.toNat (U32Array.get s.relOff (Nat.succ i));
+  let arity := UIntN.toNat (WordArray.U32Array.get s.relArity i);
+  let lo := UIntN.toNat (WordArray.U32Array.get s.relOff i);
+  let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
   let count := match arity with
     | .zero => 0
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
@@ -513,13 +513,13 @@ def Scry.relRows (s : Scry.CstStore) (i : Nat) : List String :=
     Scry.CstStore.tupleRow s (Nat.add lo (Nat.mul j arity)) arity)
     (Scry.schemaRange count);
   List.append
-    [Scry.cstEnc (InternTable.lookup s.relNames (U32.ofNat i)) ++ "\t"
+    [Scry.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i)) ++ "\t"
       ++ Nat.repr arity ++ "\t" ++ Nat.repr (List.length rows)]
     (List.map Scry.renderNats rows)
 
 /-- The names of an intern table, by id (for rendering the spill format). -/
-def Scry.tableNames (t : InternTable) : List String :=
-  List.map (fun i => InternTable.lookup t (U32.ofNat i)) (Scry.schemaRange (InternTable.size t))
+def Scry.tableNames (t : Intern.InternTable) : List String :=
+  List.map (fun i => Intern.InternTable.lookup t (U32.ofNat i)) (Scry.schemaRange (Intern.InternTable.size t))
 
 /-- The store as the `scry-cst 1` text format (see the module doc). -/
 def Scry.CstStore.render (s : Scry.CstStore) : String :=
@@ -529,20 +529,20 @@ def Scry.CstStore.render (s : Scry.CstStore) : String :=
   let kindLines := List.map Scry.cstEnc (Scry.tableNames s.kinds);
   let fieldLines := List.map Scry.cstEnc (Scry.tableNames s.fields);
   let pathLines := List.map Scry.cstEnc (Scry.tableNames s.paths);
-  let byteLines := List.map (fun i => Nat.repr (UIntN.toNat (U64Array.get s.bytes i)))
-    (Scry.schemaRange (U64Array.size s.bytes));
+  let byteLines := List.map (fun i => Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)))
+    (Scry.schemaRange (WordArray.U64Array.size s.bytes));
   let nodeLines := List.map (Scry.nodeRow s) (Scry.schemaRange n);
   let edgeLines := List.map (Scry.edgeRow s) (Scry.schemaRange m);
   let relLines := List.concat (List.map (Scry.relRows s) (Scry.schemaRange r));
   let l0 := ["scry-cst 1",
     "language\t" ++ Scry.cstEnc s.language,
-    "kinds\t" ++ Nat.repr (InternTable.size s.kinds)];
+    "kinds\t" ++ Nat.repr (Intern.InternTable.size s.kinds)];
   let l1 := List.append l0 kindLines;
-  let l2 := List.append l1 ["fields\t" ++ Nat.repr (InternTable.size s.fields)];
+  let l2 := List.append l1 ["fields\t" ++ Nat.repr (Intern.InternTable.size s.fields)];
   let l3 := List.append l2 fieldLines;
-  let l4 := List.append l3 ["paths\t" ++ Nat.repr (InternTable.size s.paths)];
+  let l4 := List.append l3 ["paths\t" ++ Nat.repr (Intern.InternTable.size s.paths)];
   let l5 := List.append l4 pathLines;
-  let l6 := List.append l5 ["bytes\t" ++ Nat.repr (U64Array.size s.bytes)];
+  let l6 := List.append l5 ["bytes\t" ++ Nat.repr (WordArray.U64Array.size s.bytes)];
   let l7 := List.append l6 byteLines;
   let l8 := List.append l7 ["nodes\t" ++ Nat.repr n];
   let l9 := List.append l8 nodeLines;
@@ -630,7 +630,7 @@ def Scry.parseRelTable (r : Nat) (ls : List String) :
 -- ## The parsed sections, as columns
 
 /-- The `i`th value of a row, 0 when short (the loader checks the length). -/
-def Scry.rowAt (row : List Nat) (i : Nat) : Nat := List.getD row i 0
+def Scry.rowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
 
 /-- The edges of `n` nodes, grouped by source (one list of edge rows per node, in edge
 order). -/
@@ -659,31 +659,31 @@ def Scry.CstStore.finish (language : String) (kindNames fieldNames paths : List 
           let tupleCounts := List.map (fun r => Nat.mul (List.length r.tuples) r.arity) rels;
           let flat := List.concat (List.map (fun r => List.concat r.tuples) rels);
           let store := Scry.CstStore.mk language
-            (InternTable.internAll InternTable.empty kindNames).1 (InternTable.internAll InternTable.empty fieldNames).1
-            (InternTable.internAll InternTable.empty paths).1
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) nodeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) nodeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) nodeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 3)) nodeRows))
-            (U64Array.ofList (List.map (fun r => Scry.packSpan
+            (Intern.InternTable.internAll Intern.InternTable.empty kindNames).1 (Intern.InternTable.internAll Intern.InternTable.empty fieldNames).1
+            (Intern.InternTable.internAll Intern.InternTable.empty paths).1
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 3)) nodeRows))
+            (WordArray.U64Array.ofList (List.map (fun r => Scry.packSpan
               (Scry.Span.mk (Scry.rowAt r 5) (Scry.rowAt r 6))) nodeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 4)) nodeRows))
-            (U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 4)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
               (Scry.schemaRange n)))
-            (U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf
+            (WordArray.U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf
               (List.map List.length rows) 0)))
-            (U32Array.ofList (List.concat (List.map (fun row =>
+            (WordArray.U32Array.ofList (List.concat (List.map (fun row =>
               List.map (fun e => U32.ofNat (Scry.rowAt e 1)) row) rows)))
-            (U32Array.ofList (List.concat (List.map (fun row =>
+            (WordArray.U32Array.ofList (List.concat (List.map (fun row =>
               List.map (fun e => U32.ofNat (Scry.rowAt e 2)) row) rows)))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) edgeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) edgeRows))
-            (U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) edgeRows))
-            (U64Array.ofList (List.map U64.ofNat bytes))
-            (InternTable.internAll InternTable.empty (List.map (fun r => r.name) rels)).1
-            (U32Array.ofList (List.map (fun r => U32.ofNat r.arity) rels))
-            (U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf tupleCounts 0)))
-            (U32Array.ofList (List.map U32.ofNat flat));
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) edgeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) edgeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) edgeRows))
+            (WordArray.U64Array.ofList (List.map U64.ofNat bytes))
+            (Intern.InternTable.internAll Intern.InternTable.empty (List.map (fun r => r.name) rels)).1
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.arity) rels))
+            (WordArray.U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf tupleCounts 0)))
+            (WordArray.U32Array.ofList (List.map U32.ofNat flat));
           match Scry.CstStore.toFacts store with
           | .error e => .error ("scry-cst: " ++ e)
           | .ok _ => .ok store

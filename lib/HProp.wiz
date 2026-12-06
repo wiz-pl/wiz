@@ -5,24 +5,24 @@ A shallow separation logic over a model heap (stage 24b), after Charguéraud's
 *Separation Logic Foundations* (Software Foundations vol. 6, "SLF"), chapters Hprop and
 Himpl. The program logic built on it is in `Hoare` (lib/Hoare.wiz).
 
-A heap is a total function from locations to optional values, `Heap V := Nat → Option V`,
-and a heap predicate is a predicate on heaps, `HProp V := Heap V → Prop`. The main
+A heap is a total function from locations to optional values, `HProp.Heap V := Nat → Option V`,
+and a heap predicate is a predicate on heaps, `HProp V := HProp.Heap V → Prop`. The main
 definitions:
 
-* `emp` (the empty heap), `l ↦ v` (`pts`, exactly one cell), `hpure P` (a pure fact,
-  SLF's `\[P]`), `htop`, `hexists`, `hforall`;
-* the separating conjunction `H₁ ⋆ H₂` (`star`: the heap splits into two disjoint parts)
-  and the magic wand `H₁ −∗ H₂` (`wand`);
-* entailment `H ⊢ H'` (`Entails`), a partial order;
-* the laws: `star.comm`, `star.assoc`, `star.emp_l`, the frame property `star.mono`,
-  `wand.adjoint`, `pts.same_loc`, ….
+* `HProp.emp` (the empty heap), `l ↦ v` (`HProp.pts`, exactly one cell), `HProp.hpure P` (a pure fact,
+  SLF's `\[P]`), `HProp.htop`, `HProp.hexists`, `HProp.hforall`;
+* the separating conjunction `H₁ ⋆ H₂` (`HProp.star`: the heap splits into two disjoint parts)
+  and the magic HProp.wand `H₁ −∗ H₂` (`HProp.wand`);
+* entailment `H ⊢ H'` (`HProp.Entails`), a partial order;
+* the laws: `HProp.star.comm`, `HProp.star.assoc`, `HProp.star.emp_l`, the frame property `HProp.star.mono`,
+  `HProp.wand.adjoint`, `HProp.pts.same_loc`, ….
 
 Two things make this cheaper in Wiz than in Coq:
 
 * Observational equality is extensional. An equation of heaps computes to pointwise
   equality (`h₁ = h₂` *is* `(0 l : Nat) → h₁ l = h₂ l`), and an equation of heap
-  predicates computes to pointwise `↔`. SLF's `himpl_antisym` needs the propext and
-  funext axioms in Coq; here it is a pair of lambdas (`Entails.antisym`), and every law
+  predicates computes to pointwise `↔`. SLF's `himpl_antisym` needs the Logic.propext and
+  Logic.funext axioms in Coq; here it is a pair of lambdas (`HProp.Entails.antisym`), and every law
   that is an equation of heap predicates is proved without an axiom.
 * Heaps are total functions (SLF uses finite maps). Nothing here needs finiteness; the
   program logic gets fresh locations from a bound kept with the heap instead.
@@ -31,7 +31,7 @@ No law here needs an axiom. For example, `⋆` is commutative as an *equation*:
 
 ```
 def swapCells (l m : Nat) (v w : Nat) : (l ↦ v) ⋆ (m ↦ w) = (m ↦ w) ⋆ (l ↦ v) :=
-  star.comm (l ↦ v) (m ↦ w)
+  HProp.star.comm (l ↦ v) (m ↦ w)
 ``` -/
 
 -- ## Quantities in proofs
@@ -40,50 +40,50 @@ def swapCells (l m : Nat) (v w : Nat) : (l ↦ v) ⋆ (m ↦ w) = (m ↦ w) ⋆ 
 -- (`H : HProp V`) are bound at 0, since they only appear in types; heaps, locations and
 -- values are bound at ω, since the pointwise lemmas at the bottom match on them; and an
 -- equation that *computes* to a Π with an erased binder (heaps, heap predicates) is
--- proved through `Heap.ext` / `HProp.ext`, which take the unerased form (see `funext`).
+-- proved through `HProp.Heap.ext` / `HProp.ext`, which take the unerased form (see `Logic.funext`).
 
 -- ## Options, pointwise
 
 /-- Whether an option is `none`. -/
-def Option.isNone {A : Type} : Option A → Bool
+def HProp.Option.isNone {A : Type} : Option A → Bool
   | .none => .true
   | .some _ => .false
 /-- Left-biased choice: the first option if it is `some`, else the second. Pointwise, this
-is the union of two heaps at one location (`Heap.union`). -/
-def Option.orElse {A : Type} : Option A → Option A → Option A
+is the union of two heaps at one location (`HProp.Heap.union`). -/
+def HProp.Option.orElse {A : Type} : Option A → Option A → Option A
   | .some v, _ => .some v
   | .none, o => o
 /-- `o` is `none`, as a proposition: the location is free. -/
-def Option.Free {A : Type} (o : Option A) : Prop := Option.isNone o = .true
+def HProp.Option.Free {A : Type} (o : Option A) : Prop := HProp.Option.isNone o = .true
 
-/-- `none` is a right unit of `Option.orElse` (it is a left unit by computation). -/
-def Option.orElse_none {A : Type} : (o : Option A) → Option.orElse o .none = o
+/-- `none` is a right unit of `HProp.Option.orElse` (it is a left unit by computation). -/
+def HProp.Option.orElse_none {A : Type} : (o : Option A) → HProp.Option.orElse o .none = o
   | .none => rfl
   | .some v => rfl
-/-- `Option.orElse` is associative. -/
-def Option.orElse_assoc {A : Type} : (a b c : Option A) →
-    Option.orElse (Option.orElse a b) c = Option.orElse a (Option.orElse b c)
+/-- `HProp.Option.orElse` is associative. -/
+def HProp.Option.orElse_assoc {A : Type} : (a b c : Option A) →
+    HProp.Option.orElse (HProp.Option.orElse a b) c = HProp.Option.orElse a (HProp.Option.orElse b c)
   | .none, b, c => rfl
   | .some v, b, c => rfl
-/-- `Option.orElse` is commutative when at least one side is free (disjointness, at one
+/-- `HProp.Option.orElse` is commutative when at least one side is free (disjointness, at one
 location). -/
-def Option.orElse_comm {A : Type} : (a b : Option A) → Option.Free a ∨ Option.Free b →
-    Option.orElse a b = Option.orElse b a
-  | .none, b, d => Eq.symm (Option.orElse_none b)
+def HProp.Option.orElse_comm {A : Type} : (a b : Option A) → HProp.Option.Free a ∨ HProp.Option.Free b →
+    HProp.Option.orElse a b = HProp.Option.orElse b a
+  | .none, b, d => Logic.Eq.symm (HProp.Option.orElse_none b)
   | .some v, .none, d => rfl
   | .some v, .some w, d => d (Option.some v = Option.some w) (fun e => absurd e.1) (fun e => absurd e.1)
 /-- The union is free exactly where both sides are. -/
-def Option.free_orElse {A : Type} : (a b : Option A) →
-    (Option.Free (Option.orElse a b) ↔ Option.Free a ∧ Option.Free b)
+def HProp.Option.free_orElse {A : Type} : (a b : Option A) →
+    (HProp.Option.Free (HProp.Option.orElse a b) ↔ HProp.Option.Free a ∧ HProp.Option.Free b)
   | .none, b => (fun f => (rfl, f), fun f => f.2)
   | .some v, b => (fun f => absurd f.1, fun f => absurd f.1.1)
 
 /-- `Nat.beq n n` computes to `true`, for every `n`. -/
-def Nat.beq_refl : (n : Nat) → Nat.beq n n = .true
+def HProp.Nat.beq_refl : (n : Nat) → Nat.beq n n = .true
   | .zero => rfl
-  | .succ n => Nat.beq_refl n
-/-- `some v` where the test holds, `none` otherwise: `Option.when .true 3 = .some 3`. -/
-def Option.when {A : Type} (b : Bool) (v : A) : Option A := match b with
+  | .succ n => HProp.Nat.beq_refl n
+/-- `some v` where the test holds, `none` otherwise: `HProp.Option.when .true 3 = .some 3`. -/
+def HProp.Option.when {A : Type} (b : Bool) (v : A) : Option A := match b with
   | .true => .some v
   | .false => .none
 
@@ -91,319 +91,319 @@ def Option.when {A : Type} (b : Bool) (v : A) : Option A := match b with
 
 /-- A model heap: a total map from locations (`Nat`) to optional values; `none` means the
 location is free. -/
-def Heap (V : Type) : Type := Nat → Option V
+def HProp.Heap (V : Type) : Type := Nat → Option V
 /-- The empty heap: every location is free. -/
-def Heap.empty {V : Type} : Heap V := fun _ => .none
+def HProp.Heap.empty {V : Type} : HProp.Heap V := fun _ => .none
 /-- The heap with exactly one cell, `v` at location `l`. -/
-def Heap.single {V : Type} (l : Nat) (v : V) : Heap V := fun l' => Option.when (Nat.beq l l') v
+def HProp.Heap.single {V : Type} (l : Nat) (v : V) : HProp.Heap V := fun l' => HProp.Option.when (Nat.beq l l') v
 /-- The union of two heaps, left-biased where both have a cell (for disjoint heaps, the
-bias never matters: `Heap.union_comm`). -/
-def Heap.union {V : Type} (h₁ h₂ : Heap V) : Heap V := fun l => Option.orElse (h₁ l) (h₂ l)
+bias never matters: `HProp.Heap.union_comm`). -/
+def HProp.Heap.union {V : Type} (h₁ h₂ : HProp.Heap V) : HProp.Heap V := fun l => HProp.Option.orElse (h₁ l) (h₂ l)
 /-- Two heaps are disjoint: every location is free in at least one of them. -/
-def Heap.Disj {V : Type} (h₁ h₂ : Heap V) : Prop :=
-  (l : Nat) → Option.Free (h₁ l) ∨ Option.Free (h₂ l)
+def HProp.Heap.Disj {V : Type} (h₁ h₂ : HProp.Heap V) : Prop :=
+  (l : Nat) → HProp.Option.Free (h₁ l) ∨ HProp.Option.Free (h₂ l)
 
-/-- Heap extensionality: an equation of heaps is pointwise. It needs no axiom, since the
+/-- HProp.Heap extensionality: an equation of heaps is pointwise. It needs no axiom, since the
 equation *computes* to `(0 l : Nat) → h₁ l = h₂ l`; this lemma takes the unerased form. -/
-def Heap.ext {V : Type} {0 h₁ h₂ : Heap V} (p : (l : Nat) → h₁ l = h₂ l) : h₁ = h₂ := p
-/-- `Eq.symm` at the type of heaps. -/
-def Heap.symm {V : Type} {0 h₁ h₂ : Heap V} (e : h₁ = h₂) : h₂ = h₁ := @Eq.symm (Heap V) h₁ h₂ e
-/-- `Eq.trans` at the type of heaps. -/
-def Heap.trans {V : Type} {0 h₁ h₂ h₃ : Heap V} (e₁ : h₁ = h₂) (e₂ : h₂ = h₃) : h₁ = h₃ :=
-  @Eq.trans (Heap V) h₁ h₂ h₃ e₁ e₂
+def HProp.Heap.ext {V : Type} {0 h₁ h₂ : HProp.Heap V} (p : (l : Nat) → h₁ l = h₂ l) : h₁ = h₂ := p
+/-- `Logic.Eq.symm` at the type of heaps. -/
+def HProp.Heap.symm {V : Type} {0 h₁ h₂ : HProp.Heap V} (e : h₁ = h₂) : h₂ = h₁ := @Logic.Eq.symm (HProp.Heap V) h₁ h₂ e
+/-- `Logic.Eq.trans` at the type of heaps. -/
+def HProp.Heap.trans {V : Type} {0 h₁ h₂ h₃ : HProp.Heap V} (e₁ : h₁ = h₂) (e₂ : h₂ = h₃) : h₁ = h₃ :=
+  @Logic.Eq.trans (HProp.Heap V) h₁ h₂ h₃ e₁ e₂
 /-- Transport a property of heaps along an equation of heaps. -/
-def Heap.subst {V : Type} (0 P : Heap V → Prop) {0 h₁ h₂ : Heap V} (e : h₁ = h₂) (p : P h₁) : P h₂ :=
-  @Eq.substProp (Heap V) P h₁ h₂ e p
-/-- Rewrite the left operand of a `Heap.union`. -/
-def Heap.congrUnionL {V : Type} {0 h₁ h₁' : Heap V} (h₂ : Heap V) (e : h₁ = h₁') :
-    Heap.union h₁ h₂ = Heap.union h₁' h₂ :=
-  @Eq.congrArg (Heap V) (Heap V) (fun (x : Heap V) => Heap.union x h₂) h₁ h₁' e
+def HProp.Heap.subst {V : Type} (0 P : HProp.Heap V → Prop) {0 h₁ h₂ : HProp.Heap V} (e : h₁ = h₂) (p : P h₁) : P h₂ :=
+  @Logic.Eq.substProp (HProp.Heap V) P h₁ h₂ e p
+/-- Rewrite the left operand of a `HProp.Heap.union`. -/
+def HProp.Heap.congrUnionL {V : Type} {0 h₁ h₁' : HProp.Heap V} (h₂ : HProp.Heap V) (e : h₁ = h₁') :
+    HProp.Heap.union h₁ h₂ = HProp.Heap.union h₁' h₂ :=
+  @Logic.Eq.congrArg (HProp.Heap V) (HProp.Heap V) (fun (x : HProp.Heap V) => HProp.Heap.union x h₂) h₁ h₁' e
 
-/-- `Heap.single l v` holds `v` at `l`. -/
-def Heap.single_at {V : Type} (l : Nat) (v : V) : Heap.single l v l = .some v :=
-  transp (fun b _ => Option.when b v = .some v) rfl (@Eq.symm Bool (Nat.beq l l) .true (Nat.beq_refl l))
+/-- `HProp.Heap.single l v` holds `v` at `l`. -/
+def HProp.Heap.single_at {V : Type} (l : Nat) (v : V) : HProp.Heap.single l v l = .some v :=
+  transp (fun b _ => HProp.Option.when b v = .some v) rfl (@Logic.Eq.symm Bool (Nat.beq l l) .true (HProp.Nat.beq_refl l))
 
-/-- The union laws: `Heap.empty` is a left unit of `Heap.union`. -/
-def Heap.union_empty_l {V : Type} (h : Heap V) : Heap.union Heap.empty h = h := Heap.ext (fun l => rfl)
-/-- `Heap.empty` is a right unit of `Heap.union`. -/
-def Heap.union_empty_r {V : Type} (h : Heap V) : Heap.union h Heap.empty = h :=
-  Heap.ext (fun l => Option.orElse_none (h l))
-/-- `Heap.union` is associative. -/
-def Heap.union_assoc {V : Type} (h₁ h₂ h₃ : Heap V) :
-    Heap.union (Heap.union h₁ h₂) h₃ = Heap.union h₁ (Heap.union h₂ h₃) :=
-  Heap.ext (fun l => Option.orElse_assoc (h₁ l) (h₂ l) (h₃ l))
+/-- The union laws: `HProp.Heap.empty` is a left unit of `HProp.Heap.union`. -/
+def HProp.Heap.union_empty_l {V : Type} (h : HProp.Heap V) : HProp.Heap.union HProp.Heap.empty h = h := HProp.Heap.ext (fun l => rfl)
+/-- `HProp.Heap.empty` is a right unit of `HProp.Heap.union`. -/
+def HProp.Heap.union_empty_r {V : Type} (h : HProp.Heap V) : HProp.Heap.union h HProp.Heap.empty = h :=
+  HProp.Heap.ext (fun l => HProp.Option.orElse_none (h l))
+/-- `HProp.Heap.union` is associative. -/
+def HProp.Heap.union_assoc {V : Type} (h₁ h₂ h₃ : HProp.Heap V) :
+    HProp.Heap.union (HProp.Heap.union h₁ h₂) h₃ = HProp.Heap.union h₁ (HProp.Heap.union h₂ h₃) :=
+  HProp.Heap.ext (fun l => HProp.Option.orElse_assoc (h₁ l) (h₂ l) (h₃ l))
 /-- The union of disjoint heaps is commutative. -/
-def Heap.union_comm {V : Type} (h₁ h₂ : Heap V) (d : Heap.Disj h₁ h₂) :
-    Heap.union h₁ h₂ = Heap.union h₂ h₁ :=
-  Heap.ext (fun l => Option.orElse_comm (h₁ l) (h₂ l) (d l))
+def HProp.Heap.union_comm {V : Type} (h₁ h₂ : HProp.Heap V) (d : HProp.Heap.Disj h₁ h₂) :
+    HProp.Heap.union h₁ h₂ = HProp.Heap.union h₂ h₁ :=
+  HProp.Heap.ext (fun l => HProp.Option.orElse_comm (h₁ l) (h₂ l) (d l))
 
-/-- The disjointness laws: `Heap.Disj` is symmetric. -/
-def Heap.disj_symm {V : Type} {0 h₁ h₂ : Heap V} (d : Heap.Disj h₁ h₂) : Heap.Disj h₂ h₁ :=
-  fun l => Or.symm (d l)
+/-- The disjointness laws: `HProp.Heap.Disj` is symmetric. -/
+def HProp.Heap.disj_symm {V : Type} {0 h₁ h₂ : HProp.Heap V} (d : HProp.Heap.Disj h₁ h₂) : HProp.Heap.Disj h₂ h₁ :=
+  fun l => Logic.Or.symm (d l)
 /-- The empty heap is disjoint from every heap (on the left). -/
-def Heap.disj_empty_l {V : Type} (h : Heap V) : Heap.Disj Heap.empty h := fun l => Or.inl rfl
+def HProp.Heap.disj_empty_l {V : Type} (h : HProp.Heap V) : HProp.Heap.Disj HProp.Heap.empty h := fun l => Logic.Or.inl rfl
 /-- Every heap is disjoint from the empty heap (on the right). -/
-def Heap.disj_empty_r {V : Type} (h : Heap V) : Heap.Disj h Heap.empty := fun l => Or.inr rfl
+def HProp.Heap.disj_empty_r {V : Type} (h : HProp.Heap V) : HProp.Heap.Disj h HProp.Heap.empty := fun l => Logic.Or.inr rfl
 /-- `h₁ ⊎ h₂` is disjoint from `h₃` only if both parts are. -/
-def Heap.disj_union_l {V : Type} (h₁ h₂ : Heap V) {0 h₃ : Heap V} (d : Heap.Disj (Heap.union h₁ h₂) h₃) :
-    Heap.Disj h₁ h₃ ∧ Heap.Disj h₂ h₃ :=
-  (fun l => Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).1) (fun f => f) (d l),
-   fun l => Or.imp (fun f => ((Option.free_orElse (h₁ l) (h₂ l)).1 f).2) (fun f => f) (d l))
+def HProp.Heap.disj_union_l {V : Type} (h₁ h₂ : HProp.Heap V) {0 h₃ : HProp.Heap V} (d : HProp.Heap.Disj (HProp.Heap.union h₁ h₂) h₃) :
+    HProp.Heap.Disj h₁ h₃ ∧ HProp.Heap.Disj h₂ h₃ :=
+  (fun l => Logic.Or.imp (fun f => ((HProp.Option.free_orElse (h₁ l) (h₂ l)).1 f).1) (fun f => f) (d l),
+   fun l => Logic.Or.imp (fun f => ((HProp.Option.free_orElse (h₁ l) (h₂ l)).1 f).2) (fun f => f) (d l))
 /-- `h₁ ⊎ h₂` is disjoint from `h₃` if both parts are. -/
-def Heap.disj_union_l_intro {V : Type} (h₁ h₂ : Heap V) {0 h₃ : Heap V} (d₁ : Heap.Disj h₁ h₃) (d₂ : Heap.Disj h₂ h₃) :
-    Heap.Disj (Heap.union h₁ h₂) h₃ := fun l =>
-  Or.elim (d₁ l)
-    (fun f₁ => Or.elim (d₂ l)
-      (fun f₂ => Or.inl ((Option.free_orElse (h₁ l) (h₂ l)).2 (f₁, f₂)))
-      (fun f₃ => Or.inr f₃))
-    (fun f₃ => Or.inr f₃)
+def HProp.Heap.disj_union_l_intro {V : Type} (h₁ h₂ : HProp.Heap V) {0 h₃ : HProp.Heap V} (d₁ : HProp.Heap.Disj h₁ h₃) (d₂ : HProp.Heap.Disj h₂ h₃) :
+    HProp.Heap.Disj (HProp.Heap.union h₁ h₂) h₃ := fun l =>
+  Logic.Or.elim (d₁ l)
+    (fun f₁ => Logic.Or.elim (d₂ l)
+      (fun f₂ => Logic.Or.inl ((HProp.Option.free_orElse (h₁ l) (h₂ l)).2 (f₁, f₂)))
+      (fun f₃ => Logic.Or.inr f₃))
+    (fun f₃ => Logic.Or.inr f₃)
 /-- `h₁` is disjoint from `h₂ ⊎ h₃` only if it is disjoint from both. -/
-def Heap.disj_union_r {V : Type} {0 h₁ : Heap V} (h₂ h₃ : Heap V) (d : Heap.Disj h₁ (Heap.union h₂ h₃)) :
-    Heap.Disj h₁ h₂ ∧ Heap.Disj h₁ h₃ :=
-  And.imp (fun d' => Heap.disj_symm d') (fun d' => Heap.disj_symm d')
-    (Heap.disj_union_l h₂ h₃ (Heap.disj_symm d))
+def HProp.Heap.disj_union_r {V : Type} {0 h₁ : HProp.Heap V} (h₂ h₃ : HProp.Heap V) (d : HProp.Heap.Disj h₁ (HProp.Heap.union h₂ h₃)) :
+    HProp.Heap.Disj h₁ h₂ ∧ HProp.Heap.Disj h₁ h₃ :=
+  Logic.And.imp (fun d' => HProp.Heap.disj_symm d') (fun d' => HProp.Heap.disj_symm d')
+    (HProp.Heap.disj_union_l h₂ h₃ (HProp.Heap.disj_symm d))
 /-- `h₁` is disjoint from `h₂ ⊎ h₃` if it is disjoint from both. -/
-def Heap.disj_union_r_intro {V : Type} {0 h₁ : Heap V} (h₂ h₃ : Heap V) (d₁ : Heap.Disj h₁ h₂) (d₂ : Heap.Disj h₁ h₃) :
-    Heap.Disj h₁ (Heap.union h₂ h₃) :=
-  Heap.disj_symm (Heap.disj_union_l_intro h₂ h₃ (Heap.disj_symm d₁) (Heap.disj_symm d₂))
+def HProp.Heap.disj_union_r_intro {V : Type} {0 h₁ : HProp.Heap V} (h₂ h₃ : HProp.Heap V) (d₁ : HProp.Heap.Disj h₁ h₂) (d₂ : HProp.Heap.Disj h₁ h₃) :
+    HProp.Heap.Disj h₁ (HProp.Heap.union h₂ h₃) :=
+  HProp.Heap.disj_symm (HProp.Heap.disj_union_l_intro h₂ h₃ (HProp.Heap.disj_symm d₁) (HProp.Heap.disj_symm d₂))
 /-- Rewrite the left heap of a disjointness along an equation of heaps. -/
-def Heap.disj_eq_l {V : Type} {0 h h' : Heap V} (h₂ : Heap V) (e : h = h') (d : Heap.Disj h h₂) : Heap.Disj h' h₂ :=
-  @Heap.subst V (fun (x : Heap V) => Heap.Disj x h₂) h h' e d
+def HProp.Heap.disj_eq_l {V : Type} {0 h h' : HProp.Heap V} (h₂ : HProp.Heap V) (e : h = h') (d : HProp.Heap.Disj h h₂) : HProp.Heap.Disj h' h₂ :=
+  @HProp.Heap.subst V (fun (x : HProp.Heap V) => HProp.Heap.Disj x h₂) h h' e d
 /-- Rewrite the right heap of a disjointness along an equation of heaps. -/
-def Heap.disj_eq_r {V : Type} (h₁ : Heap V) {0 h h' : Heap V} (e : h = h') (d : Heap.Disj h₁ h) : Heap.Disj h₁ h' :=
-  @Heap.subst V (fun (x : Heap V) => Heap.Disj h₁ x) h h' e d
+def HProp.Heap.disj_eq_r {V : Type} (h₁ : HProp.Heap V) {0 h h' : HProp.Heap V} (e : h = h') (d : HProp.Heap.Disj h₁ h) : HProp.Heap.Disj h₁ h' :=
+  @HProp.Heap.subst V (fun (x : HProp.Heap V) => HProp.Heap.Disj h₁ x) h h' e d
 /-- Two singletons at one location overlap: they are never disjoint. -/
-def Heap.disj_single {V : Type} (l : Nat) (v w : V) : ¬ Heap.Disj (Heap.single l v) (Heap.single l w) :=
-  fun d => Or.elim (d l)
-    (fun f => absurd (@Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l v l) (.some v) (Heap.single_at l v) f).1)
-    (fun f => absurd (@Eq.substProp (Option V) (fun (o : Option V) => Option.Free o) (Heap.single l w l) (.some w) (Heap.single_at l w) f).1)
+def HProp.Heap.disj_single {V : Type} (l : Nat) (v w : V) : ¬ HProp.Heap.Disj (HProp.Heap.single l v) (HProp.Heap.single l w) :=
+  fun d => Logic.Or.elim (d l)
+    (fun f => absurd (@Logic.Eq.substProp (Option V) (fun (o : Option V) => HProp.Option.Free o) (HProp.Heap.single l v l) (.some v) (HProp.Heap.single_at l v) f).1)
+    (fun f => absurd (@Logic.Eq.substProp (Option V) (fun (o : Option V) => HProp.Option.Free o) (HProp.Heap.single l w l) (.some w) (HProp.Heap.single_at l w) f).1)
 
--- ## Heap predicates
+-- ## HProp.Heap predicates
 
-/-- A heap predicate: a proposition about a heap. `emp`, `l ↦ v` and `H₁ ⋆ H₂` are heap
+/-- A heap predicate: a proposition about a heap. `HProp.emp`, `l ↦ v` and `H₁ ⋆ H₂` are heap
 predicates. -/
-def HProp (V : Type) : Type := Heap V → Prop
+def HProp (V : Type) : Type := HProp.Heap V → Prop
 
 /-- Entailment `H ⊢ H'`: every heap satisfying `H` satisfies `H'`. -/
-def Entails {V : Type} (H H' : HProp V) : Prop := (h : Heap V) → H h → H' h
-infix:15 " ⊢ " => Entails
+def HProp.Entails {V : Type} (H H' : HProp V) : Prop := (h : HProp.Heap V) → H h → H' h
+infix:15 " ⊢ " => HProp.Entails
 
 /-- The empty heap predicate: the heap has no cells. -/
-def emp {V : Type} : HProp V := fun h => h = Heap.empty
+def HProp.emp {V : Type} : HProp V := fun h => h = HProp.Heap.empty
 /-- Points-to, `l ↦ v`: the heap is exactly the one cell `l` holding `v`. -/
-def pts {V : Type} (l : Nat) (v : V) : HProp V := fun h => h = Heap.single l v
-infix:60 " ↦ " => pts
+def HProp.pts {V : Type} (l : Nat) (v : V) : HProp V := fun h => h = HProp.Heap.single l v
+infix:60 " ↦ " => HProp.pts
 /-- A pure fact that owns no cells (SLF's `\[P]`): `P` holds and the heap is empty. -/
-def hpure {V : Type} (P : Prop) : HProp V := fun h => P ∧ h = Heap.empty
+def HProp.hpure {V : Type} (P : Prop) : HProp V := fun h => P ∧ h = HProp.Heap.empty
 /-- Anything at all (SLF's `\GC`, the garbage collector's predicate). -/
-def htop {V : Type} : HProp V := fun h => True
+def HProp.htop {V : Type} : HProp V := fun h => True
 /-- The existential over heap predicates: some `a` with `J a`. -/
-def hexists {V A : Type} (J : A → HProp V) : HProp V := fun h => ∃ a : A, J a h
--- Notation (13o): `⌜P⌝` is `hpure P` (SLF's `\[P]`, Iris's `⌜P⌝`), `∃ʰ x, H` and
--- `∃ʰ (x : A), H` are `hexists (fun x => H)` (SLF's `\exists`); both print that way.
-notation:max "⌜" P "⌝" => hpure P
+def HProp.hexists {V A : Type} (J : A → HProp V) : HProp V := fun h => ∃ a : A, J a h
+-- Notation (13o): `⌜P⌝` is `HProp.hpure P` (SLF's `\[P]`, Iris's `⌜P⌝`), `∃ʰ x, H` and
+-- `∃ʰ (x : A), H` are `HProp.hexists (fun x => H)` (SLF's `\exists`); both print that way.
+notation:max "⌜" P "⌝" => HProp.hpure P
 syntax:lead (name := hex) "∃ʰ " ident "," term : term
 syntax:lead (name := hexTyped) "∃ʰ " "(" ident ":" term ")" "," term : term
 macro_rules
-  | `(term| ∃ʰ $x, $b) => `(term| hexists (fun $x => $b))
+  | `(term| ∃ʰ $x, $b) => `(term| HProp.hexists (fun $x => $b))
 macro_rules
-  | `(term| ∃ʰ ($x : $A), $b) => `(term| hexists (fun ($x : $A) => $b))
-app_unexpander hexists
+  | `(term| ∃ʰ ($x : $A), $b) => `(term| HProp.hexists (fun ($x : $A) => $b))
+app_unexpander HProp.hexists
   | `(term| $f (fun $x => $b)) => `(term| ∃ʰ $x, $b)
 /-- The universal over heap predicates: `J a` for every `a`. -/
-def hforall {V A : Type} (J : A → HProp V) : HProp V := fun h => (a : A) → J a h
+def HProp.hforall {V A : Type} (J : A → HProp V) : HProp V := fun h => (a : A) → J a h
 /-- `h` splits into the disjoint parts `h₁` (satisfying `H₁`) and `h₂` (satisfying `H₂`):
-the body of `star`, with the split named. -/
-def StarAt {V : Type} (H₁ H₂ : HProp V) (h h₁ h₂ : Heap V) : Prop :=
-  Heap.Disj h₁ h₂ ∧ h = Heap.union h₁ h₂ ∧ H₁ h₁ ∧ H₂ h₂
+the body of `HProp.star`, with the split named. -/
+def HProp.StarAt {V : Type} (H₁ H₂ : HProp V) (h h₁ h₂ : HProp.Heap V) : Prop :=
+  HProp.Heap.Disj h₁ h₂ ∧ h = HProp.Heap.union h₁ h₂ ∧ H₁ h₁ ∧ H₂ h₂
 /-- The separating conjunction `H₁ ⋆ H₂`: the heap splits into two disjoint parts, one
 satisfying `H₁` and the other `H₂`. `(l ↦ v) ⋆ (m ↦ w)` implies `l ≠ m`
-(`pts.same_loc`). -/
-def star {V : Type} (H₁ H₂ : HProp V) : HProp V := fun h =>
-  ∃ h₁ h₂ : Heap V, StarAt H₁ H₂ h h₁ h₂
-infixr:55 " ⋆ " => star
-/-- The magic wand `H₁ −∗ H₂`: whatever disjoint heap satisfies `H₁`, adding it gives `H₂`.
-It is the right adjoint of `⋆` (`wand.adjoint`). -/
-def wand {V : Type} (H₁ H₂ : HProp V) : HProp V := fun h =>
-  (h' : Heap V) → Heap.Disj h h' → H₁ h' → H₂ (Heap.union h h')
-infixr:52 " −∗ " => wand
+(`HProp.pts.same_loc`). -/
+def HProp.star {V : Type} (H₁ H₂ : HProp V) : HProp V := fun h =>
+  ∃ h₁ h₂ : HProp.Heap V, HProp.StarAt H₁ H₂ h h₁ h₂
+infixr:55 " ⋆ " => HProp.star
+/-- The magic HProp.wand `H₁ −∗ H₂`: whatever disjoint heap satisfies `H₁`, adding it gives `H₂`.
+It is the right adjoint of `⋆` (`HProp.wand.adjoint`). -/
+def HProp.wand {V : Type} (H₁ H₂ : HProp V) : HProp V := fun h =>
+  (h' : HProp.Heap V) → HProp.Heap.Disj h h' → H₁ h' → H₂ (HProp.Heap.union h h')
+infixr:52 " −∗ " => HProp.wand
 
-/-- Introduce `⋆` from a named split (`StarAt`). Introducing and eliminating the two
+/-- Introduce `⋆` from a named split (`HProp.StarAt`). Introducing and eliminating the two
 existentials is the only awkward part of `⋆`. -/
-def star.intro {V : Type} (0 H₁ H₂ : HProp V) (h h₁ h₂ : Heap V) (s : StarAt H₁ H₂ h h₁ h₂) : star H₁ H₂ h :=
-  Ex.intro (fun (a : Heap V) => ∃ b : Heap V, StarAt H₁ H₂ h a b) h₁
-    (Ex.intro (fun (b : Heap V) => StarAt H₁ H₂ h h₁ b) h₂ s)
+def HProp.star.intro {V : Type} (0 H₁ H₂ : HProp V) (h h₁ h₂ : HProp.Heap V) (s : HProp.StarAt H₁ H₂ h h₁ h₂) : HProp.star H₁ H₂ h :=
+  Logic.Ex.intro (fun (a : HProp.Heap V) => ∃ b : HProp.Heap V, HProp.StarAt H₁ H₂ h a b) h₁
+    (Logic.Ex.intro (fun (b : HProp.Heap V) => HProp.StarAt H₁ H₂ h h₁ b) h₂ s)
 /-- Eliminate `⋆`: to prove `R` from `(H₁ ⋆ H₂) h`, prove it for every split of `h`. -/
-def star.elim {V : Type} {0 H₁ H₂ : HProp V} {0 h : Heap V} (s : star H₁ H₂ h) (0 R : Prop)
-    (k : (h₁ h₂ : Heap V) → StarAt H₁ H₂ h h₁ h₂ → R) : R :=
+def HProp.star.elim {V : Type} {0 H₁ H₂ : HProp V} {0 h : HProp.Heap V} (s : HProp.star H₁ H₂ h) (0 R : Prop)
+    (k : (h₁ h₂ : HProp.Heap V) → HProp.StarAt H₁ H₂ h h₁ h₂ → R) : R :=
   s R (fun h₁ s₁ => s₁ R (fun h₂ s₂ => k h₁ h₂ s₂))
 
 -- ## Entailment is a partial order
 
 /-- Entailment is reflexive. -/
-def Entails.refl {V : Type} (0 H : HProp V) : H ⊢ H := fun h p => p
+def HProp.Entails.refl {V : Type} (0 H : HProp V) : H ⊢ H := fun h p => p
 /-- Entailment is transitive. -/
-def Entails.trans {V : Type} {0 H₁ H₂ H₃ : HProp V} (a : H₁ ⊢ H₂) (b : H₂ ⊢ H₃) : H₁ ⊢ H₃ :=
+def HProp.Entails.trans {V : Type} {0 H₁ H₂ H₃ : HProp V} (a : H₁ ⊢ H₂) (b : H₂ ⊢ H₃) : H₁ ⊢ H₃ :=
   fun h p => b h (a h p)
 /-- Extensionality for heap predicates: an equation of heap predicates is pointwise `↔` (it
-computes to `(0 h : Heap V) → (0 _ : (0 _ : H h) → H' h) × ((0 _ : H' h) → H h)`), so
+computes to `(0 h : HProp.Heap V) → (0 _ : (0 _ : H h) → H' h) × ((0 _ : H' h) → H h)`), so
 this needs no axiom. -/
-def HProp.ext {V : Type} {0 H H' : HProp V} (p : (h : Heap V) → H h = H' h) : H = H' := p
+def HProp.ext {V : Type} {0 H H' : HProp V} (p : (h : HProp.Heap V) → H h = H' h) : H = H' := p
 /-- Entailment is antisymmetric: mutual entailment is equality (SLF's `himpl_antisym`, here
-without propext). -/
-def Entails.antisym {V : Type} {0 H H' : HProp V} (a : H ⊢ H') (b : H' ⊢ H) : H = H' :=
-  HProp.ext (fun h => Iff.toEq (a h, b h))
+without Logic.propext). -/
+def HProp.Entails.antisym {V : Type} {0 H H' : HProp V} (a : H ⊢ H') (b : H' ⊢ H) : H = H' :=
+  HProp.ext (fun h => Logic.Iff.toEq (a h, b h))
 /-- Equal heap predicates entail each other. -/
-def Entails.ofEq {V : Type} {0 H H' : HProp V} (e : H = H') : H ⊢ H' :=
-  fun h p => (@Eq.symm (HProp V) H H' e h).2 p
+def HProp.Entails.ofEq {V : Type} {0 H H' : HProp V} (e : H = H') : H ⊢ H' :=
+  fun h p => (@Logic.Eq.symm (HProp V) H H' e h).2 p
 
 -- ## The laws of `⋆` (SLF, Hprop: star_comm, star_assoc, star_hempty_l/r)
 
-/-- `H₁ ⋆ H₂ ⊢ H₂ ⋆ H₁` (one half of `star.comm`). -/
-def star.comm_entails {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ H₂ ⊢ H₂ ⋆ H₁ := fun h s =>
-  star.elim s (star H₂ H₁ h) (fun h₁ h₂ a => star.intro H₂ H₁ h h₂ h₁
-    (Heap.disj_symm a.1, (Heap.trans a.2.1 (Heap.union_comm h₁ h₂ a.1), (a.2.2.2, a.2.2.1))))
+/-- `H₁ ⋆ H₂ ⊢ H₂ ⋆ H₁` (one half of `HProp.star.comm`). -/
+def HProp.star.comm_entails {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ H₂ ⊢ H₂ ⋆ H₁ := fun h s =>
+  HProp.star.elim s (HProp.star H₂ H₁ h) (fun h₁ h₂ a => HProp.star.intro H₂ H₁ h h₂ h₁
+    (HProp.Heap.disj_symm a.1, (HProp.Heap.trans a.2.1 (HProp.Heap.union_comm h₁ h₂ a.1), (a.2.2.2, a.2.2.1))))
 /-- `⋆` is commutative (SLF, Hprop: `star_comm`), as an equation. -/
-def star.comm {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ H₂ = H₂ ⋆ H₁ :=
-  Entails.antisym (star.comm_entails H₁ H₂) (star.comm_entails H₂ H₁)
+def HProp.star.comm {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ H₂ = H₂ ⋆ H₁ :=
+  HProp.Entails.antisym (HProp.star.comm_entails H₁ H₂) (HProp.star.comm_entails H₂ H₁)
 
-/-- The heart of `star.assoc_l`: re-associate the heaps of a nested split. -/
-def star.assoc_build {V : Type} (0 H₁ H₂ H₃ : HProp V) (h h₁₂ h₁ h₂ h₃ : Heap V)
-    (a : StarAt (H₁ ⋆ H₂) H₃ h h₁₂ h₃) (b : StarAt H₁ H₂ h₁₂ h₁ h₂) : (H₁ ⋆ (H₂ ⋆ H₃)) h :=
-  let d := Heap.disj_union_l h₁ h₂ (Heap.disj_eq_l h₃ b.2.1 a.1);
-  star.intro H₁ (H₂ ⋆ H₃) h h₁ (Heap.union h₂ h₃)
-    (Heap.disj_union_r_intro h₂ h₃ b.1 d.1,
-     (Heap.trans a.2.1 (Heap.trans (Heap.congrUnionL h₃ b.2.1) (Heap.union_assoc h₁ h₂ h₃)),
-      (b.2.2.1, star.intro H₂ H₃ (Heap.union h₂ h₃) h₂ h₃ (d.2, (rfl, (b.2.2.2, a.2.2.2))))))
+/-- The heart of `HProp.star.assoc_l`: re-associate the heaps of a nested split. -/
+def HProp.star.assoc_build {V : Type} (0 H₁ H₂ H₃ : HProp V) (h h₁₂ h₁ h₂ h₃ : HProp.Heap V)
+    (a : HProp.StarAt (H₁ ⋆ H₂) H₃ h h₁₂ h₃) (b : HProp.StarAt H₁ H₂ h₁₂ h₁ h₂) : (H₁ ⋆ (H₂ ⋆ H₃)) h :=
+  let d := HProp.Heap.disj_union_l h₁ h₂ (HProp.Heap.disj_eq_l h₃ b.2.1 a.1);
+  HProp.star.intro H₁ (H₂ ⋆ H₃) h h₁ (HProp.Heap.union h₂ h₃)
+    (HProp.Heap.disj_union_r_intro h₂ h₃ b.1 d.1,
+     (HProp.Heap.trans a.2.1 (HProp.Heap.trans (HProp.Heap.congrUnionL h₃ b.2.1) (HProp.Heap.union_assoc h₁ h₂ h₃)),
+      (b.2.2.1, HProp.star.intro H₂ H₃ (HProp.Heap.union h₂ h₃) h₂ h₃ (d.2, (rfl, (b.2.2.2, a.2.2.2))))))
 /-- `(H₁ ⋆ H₂) ⋆ H₃ ⊢ H₁ ⋆ (H₂ ⋆ H₃)`. -/
-def star.assoc_l {V : Type} (0 H₁ H₂ H₃ : HProp V) : (H₁ ⋆ H₂) ⋆ H₃ ⊢ H₁ ⋆ (H₂ ⋆ H₃) := fun h s =>
-  star.elim s (star H₁ (H₂ ⋆ H₃) h) (fun h₁₂ h₃ a => star.elim a.2.2.1 (star H₁ (H₂ ⋆ H₃) h) (fun h₁ h₂ b =>
-    star.assoc_build H₁ H₂ H₃ h h₁₂ h₁ h₂ h₃ a b))
-/-- `H₁ ⋆ (H₂ ⋆ H₃) ⊢ (H₁ ⋆ H₂) ⋆ H₃`, derived from `star.assoc_l` and commutativity. -/
-def star.assoc_r {V : Type} (0 H₁ H₂ H₃ : HProp V) : H₁ ⋆ (H₂ ⋆ H₃) ⊢ (H₁ ⋆ H₂) ⋆ H₃ :=
-  Entails.trans (star.comm_entails H₁ (H₂ ⋆ H₃))
-  (Entails.trans (star.assoc_l H₂ H₃ H₁)
-  (Entails.trans (star.comm_entails H₂ (H₃ ⋆ H₁))
-  (Entails.trans (star.assoc_l H₃ H₁ H₂)
-                 (star.comm_entails H₃ (H₁ ⋆ H₂)))))
+def HProp.star.assoc_l {V : Type} (0 H₁ H₂ H₃ : HProp V) : (H₁ ⋆ H₂) ⋆ H₃ ⊢ H₁ ⋆ (H₂ ⋆ H₃) := fun h s =>
+  HProp.star.elim s (HProp.star H₁ (H₂ ⋆ H₃) h) (fun h₁₂ h₃ a => HProp.star.elim a.2.2.1 (HProp.star H₁ (H₂ ⋆ H₃) h) (fun h₁ h₂ b =>
+    HProp.star.assoc_build H₁ H₂ H₃ h h₁₂ h₁ h₂ h₃ a b))
+/-- `H₁ ⋆ (H₂ ⋆ H₃) ⊢ (H₁ ⋆ H₂) ⋆ H₃`, derived from `HProp.star.assoc_l` and commutativity. -/
+def HProp.star.assoc_r {V : Type} (0 H₁ H₂ H₃ : HProp V) : H₁ ⋆ (H₂ ⋆ H₃) ⊢ (H₁ ⋆ H₂) ⋆ H₃ :=
+  HProp.Entails.trans (HProp.star.comm_entails H₁ (H₂ ⋆ H₃))
+  (HProp.Entails.trans (HProp.star.assoc_l H₂ H₃ H₁)
+  (HProp.Entails.trans (HProp.star.comm_entails H₂ (H₃ ⋆ H₁))
+  (HProp.Entails.trans (HProp.star.assoc_l H₃ H₁ H₂)
+                 (HProp.star.comm_entails H₃ (H₁ ⋆ H₂)))))
 /-- `⋆` is associative (SLF, Hprop: `star_assoc`), as an equation. -/
-def star.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : (H₁ ⋆ H₂) ⋆ H₃ = H₁ ⋆ (H₂ ⋆ H₃) :=
-  Entails.antisym (star.assoc_l H₁ H₂ H₃) (star.assoc_r H₁ H₂ H₃)
+def HProp.star.assoc {V : Type} (0 H₁ H₂ H₃ : HProp V) : (H₁ ⋆ H₂) ⋆ H₃ = H₁ ⋆ (H₂ ⋆ H₃) :=
+  HProp.Entails.antisym (HProp.star.assoc_l H₁ H₂ H₃) (HProp.star.assoc_r H₁ H₂ H₃)
 
-/-- `emp ⋆ H ⊢ H`. -/
-def star.emp_l_entails {V : Type} (0 H : HProp V) : emp ⋆ H ⊢ H := fun h s =>
-  star.elim s (H h) (fun h₁ h₂ a =>
-    Heap.subst H (Heap.symm (Heap.trans a.2.1 (Heap.trans (Heap.congrUnionL h₂ a.2.2.1) (Heap.union_empty_l h₂))))
+/-- `HProp.emp ⋆ H ⊢ H`. -/
+def HProp.star.emp_l_entails {V : Type} (0 H : HProp V) : HProp.emp ⋆ H ⊢ H := fun h s =>
+  HProp.star.elim s (H h) (fun h₁ h₂ a =>
+    HProp.Heap.subst H (HProp.Heap.symm (HProp.Heap.trans a.2.1 (HProp.Heap.trans (HProp.Heap.congrUnionL h₂ a.2.2.1) (HProp.Heap.union_empty_l h₂))))
       a.2.2.2)
-/-- `H ⊢ emp ⋆ H`. -/
-def star.emp_l_intro {V : Type} (0 H : HProp V) : H ⊢ emp ⋆ H := fun h p =>
-  star.intro emp H h Heap.empty h (Heap.disj_empty_l h, (Heap.symm (Heap.union_empty_l h), (rfl, p)))
-/-- `emp` is a left unit of `⋆` (SLF: `star_hempty_l`). -/
-def star.emp_l {V : Type} (0 H : HProp V) : emp ⋆ H = H :=
-  Entails.antisym (star.emp_l_entails H) (star.emp_l_intro H)
-/-- `H ⊢ H ⋆ emp`. -/
-def star.emp_r_intro {V : Type} (0 H : HProp V) : H ⊢ H ⋆ emp :=
-  Entails.trans (star.emp_l_intro H) (star.comm_entails emp H)
-/-- `H ⋆ emp ⊢ H`. -/
-def star.emp_r_entails {V : Type} (0 H : HProp V) : H ⋆ emp ⊢ H :=
-  Entails.trans (star.comm_entails H emp) (star.emp_l_entails H)
-/-- `emp` is a right unit of `⋆` (SLF: `star_hempty_r`). -/
-def star.emp_r {V : Type} (0 H : HProp V) : H ⋆ emp = H :=
-  @Eq.trans (HProp V) (star H (@emp V)) (star (@emp V) H) H (star.comm H (@emp V)) (star.emp_l H)
+/-- `H ⊢ HProp.emp ⋆ H`. -/
+def HProp.star.emp_l_intro {V : Type} (0 H : HProp V) : H ⊢ HProp.emp ⋆ H := fun h p =>
+  HProp.star.intro HProp.emp H h HProp.Heap.empty h (HProp.Heap.disj_empty_l h, (HProp.Heap.symm (HProp.Heap.union_empty_l h), (rfl, p)))
+/-- `HProp.emp` is a left unit of `⋆` (SLF: `star_hempty_l`). -/
+def HProp.star.emp_l {V : Type} (0 H : HProp V) : HProp.emp ⋆ H = H :=
+  HProp.Entails.antisym (HProp.star.emp_l_entails H) (HProp.star.emp_l_intro H)
+/-- `H ⊢ H ⋆ HProp.emp`. -/
+def HProp.star.emp_r_intro {V : Type} (0 H : HProp V) : H ⊢ H ⋆ HProp.emp :=
+  HProp.Entails.trans (HProp.star.emp_l_intro H) (HProp.star.comm_entails HProp.emp H)
+/-- `H ⋆ HProp.emp ⊢ H`. -/
+def HProp.star.emp_r_entails {V : Type} (0 H : HProp V) : H ⋆ HProp.emp ⊢ H :=
+  HProp.Entails.trans (HProp.star.comm_entails H HProp.emp) (HProp.star.emp_l_entails H)
+/-- `HProp.emp` is a right unit of `⋆` (SLF: `star_hempty_r`). -/
+def HProp.star.emp_r {V : Type} (0 H : HProp V) : H ⋆ HProp.emp = H :=
+  @Logic.Eq.trans (HProp V) (HProp.star H (@HProp.emp V)) (HProp.star (@HProp.emp V) H) H (HProp.star.comm H (@HProp.emp V)) (HProp.star.emp_l H)
 
 -- ## The frame property: `⋆` is monotone (SLF, Himpl: himpl_frame_l/r)
 
 /-- The frame property, on the left (SLF, Himpl: `himpl_frame_l`): `H₁ ⊢ H₁'` gives
 `H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂`. -/
-def star.mono_l {V : Type} {0 H₁ H₁' : HProp V} (0 H₂ : HProp V) (m : H₁ ⊢ H₁') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂ :=
-  fun h s => star.elim s (star H₁' H₂ h) (fun h₁ h₂ a =>
-    star.intro H₁' H₂ h h₁ h₂ (a.1, (a.2.1, (m h₁ a.2.2.1, a.2.2.2))))
+def HProp.star.mono_l {V : Type} {0 H₁ H₁' : HProp V} (0 H₂ : HProp V) (m : H₁ ⊢ H₁') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂ :=
+  fun h s => HProp.star.elim s (HProp.star H₁' H₂ h) (fun h₁ h₂ a =>
+    HProp.star.intro H₁' H₂ h h₁ h₂ (a.1, (a.2.1, (m h₁ a.2.2.1, a.2.2.2))))
 /-- The frame property, on the right: `H₂ ⊢ H₂'` gives `H₁ ⋆ H₂ ⊢ H₁ ⋆ H₂'`. -/
-def star.mono_r {V : Type} (0 H₁ : HProp V) {0 H₂ H₂' : HProp V} (m : H₂ ⊢ H₂') : H₁ ⋆ H₂ ⊢ H₁ ⋆ H₂' :=
-  fun h s => star.elim s (star H₁ H₂' h) (fun h₁ h₂ a =>
-    star.intro H₁ H₂' h h₁ h₂ (a.1, (a.2.1, (a.2.2.1, m h₂ a.2.2.2))))
+def HProp.star.mono_r {V : Type} (0 H₁ : HProp V) {0 H₂ H₂' : HProp V} (m : H₂ ⊢ H₂') : H₁ ⋆ H₂ ⊢ H₁ ⋆ H₂' :=
+  fun h s => HProp.star.elim s (HProp.star H₁ H₂' h) (fun h₁ h₂ a =>
+    HProp.star.intro H₁ H₂' h h₁ h₂ (a.1, (a.2.1, (a.2.2.1, m h₂ a.2.2.2))))
 /-- `⋆` is monotone in both arguments. -/
-def star.mono {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (m₁ : H₁ ⊢ H₁') (m₂ : H₂ ⊢ H₂') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂' :=
-  Entails.trans (star.mono_l H₂ m₁) (star.mono_r H₁' m₂)
+def HProp.star.mono {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (m₁ : H₁ ⊢ H₁') (m₂ : H₂ ⊢ H₂') : H₁ ⋆ H₂ ⊢ H₁' ⋆ H₂' :=
+  HProp.Entails.trans (HProp.star.mono_l H₂ m₁) (HProp.star.mono_r H₁' m₂)
 
 -- ## Pure facts and quantifiers (SLF, Hprop: hstar_hpure_l, hstar_hexists)
 
 /-- `\[P] ⋆ H` holds of `h` iff `P` does and `H h` (SLF, Hprop: `hstar_hpure_l`). -/
-def star.pure_l {V : Type} (0 P : Prop) (0 H : HProp V) (h : Heap V) : ((hpure P ⋆ H) h ↔ P ∧ H h) :=
-  (fun s => star.elim s (P ∧ H h) (fun h₁ h₂ a =>
-     (a.2.2.1.1, Heap.subst H (Heap.symm (Heap.trans a.2.1
-        (Heap.trans (Heap.congrUnionL h₂ a.2.2.1.2) (Heap.union_empty_l h₂)))) a.2.2.2)),
-   fun p => star.intro (hpure P) H h Heap.empty h
-     (Heap.disj_empty_l h, (Heap.symm (Heap.union_empty_l h), ((p.1, rfl), p.2))))
+def HProp.star.pure_l {V : Type} (0 P : Prop) (0 H : HProp V) (h : HProp.Heap V) : ((HProp.hpure P ⋆ H) h ↔ P ∧ H h) :=
+  (fun s => HProp.star.elim s (P ∧ H h) (fun h₁ h₂ a =>
+     (a.2.2.1.1, HProp.Heap.subst H (HProp.Heap.symm (HProp.Heap.trans a.2.1
+        (HProp.Heap.trans (HProp.Heap.congrUnionL h₂ a.2.2.1.2) (HProp.Heap.union_empty_l h₂)))) a.2.2.2)),
+   fun p => HProp.star.intro (HProp.hpure P) H h HProp.Heap.empty h
+     (HProp.Heap.disj_empty_l h, (HProp.Heap.symm (HProp.Heap.union_empty_l h), ((p.1, rfl), p.2))))
 /-- `\[P]` holds of the empty heap, given a proof of `P`. -/
-def hpure.intro {V : Type} {P : Prop} (p : P) : @hpure V P Heap.empty := (p, rfl)
+def HProp.hpure.intro {V : Type} {P : Prop} (p : P) : @HProp.hpure V P HProp.Heap.empty := (p, rfl)
 /-- To prove something from `\[P] ⋆ H`, assume `P`. -/
-def hpure.elim_l {V : Type} {P : Prop} {0 H H' : HProp V} (k : P → (H ⊢ H')) : hpure P ⋆ H ⊢ H' :=
-  fun h s => let r := (star.pure_l P H h).1 s; k r.1 h r.2
+def HProp.hpure.elim_l {V : Type} {P : Prop} {0 H H' : HProp V} (k : P → (H ⊢ H')) : HProp.hpure P ⋆ H ⊢ H' :=
+  fun h s => let r := (HProp.star.pure_l P H h).1 s; k r.1 h r.2
 /-- Prove `\[P] ⋆ H'` from a proof of `P` and `H ⊢ H'`. -/
-def hpure.intro_r {V : Type} {P : Prop} {0 H H' : HProp V} (p : P) (m : H ⊢ H') : H ⊢ hpure P ⋆ H' :=
-  fun h q => (star.pure_l P H' h).2 (p, m h q)
+def HProp.hpure.intro_r {V : Type} {P : Prop} {0 H H' : HProp V} (p : P) (m : H ⊢ H') : H ⊢ HProp.hpure P ⋆ H' :=
+  fun h q => (HProp.star.pure_l P H' h).2 (p, m h q)
 /-- `\[False]` entails anything. -/
-def hpure.false_l {V : Type} (0 H : HProp V) : hpure False ⊢ H := fun h p => absurd p.1
+def HProp.hpure.false_l {V : Type} (0 H : HProp V) : HProp.hpure False ⊢ H := fun h p => absurd p.1
 
-/-- Introduce `hexists` with a witness `a`. -/
-def hexists.intro {V A : Type} (0 J : A → HProp V) (a : A) {0 H : HProp V} (m : H ⊢ J a) : H ⊢ hexists J :=
-  fun h q => Ex.intro (fun (x : A) => J x h) a (m h q)
-/-- Eliminate `hexists` on the left of `⊢`: prove the entailment for every witness. -/
-def hexists.elim {V A : Type} {0 J : A → HProp V} {0 H : HProp V} (k : (a : A) → (J a ⊢ H)) : hexists J ⊢ H :=
+/-- Introduce `HProp.hexists` with a witness `a`. -/
+def HProp.hexists.intro {V A : Type} (0 J : A → HProp V) (a : A) {0 H : HProp V} (m : H ⊢ J a) : H ⊢ HProp.hexists J :=
+  fun h q => Logic.Ex.intro (fun (x : A) => J x h) a (m h q)
+/-- Eliminate `HProp.hexists` on the left of `⊢`: prove the entailment for every witness. -/
+def HProp.hexists.elim {V A : Type} {0 J : A → HProp V} {0 H : HProp V} (k : (a : A) → (J a ⊢ H)) : HProp.hexists J ⊢ H :=
   fun h q => q (H h) (fun a p => k a h p)
-/-- `(∃ x, J x) ⋆ H ⊢ ∃ x, (J x ⋆ H)` (one half of `star.exists_l`). -/
-def star.exists_l_entails {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
-    hexists J ⋆ H ⊢ hexists (fun (a : A) => J a ⋆ H) := fun h s =>
-  star.elim s (hexists (fun (a : A) => J a ⋆ H) h) (fun h₁ h₂ a =>
-    a.2.2.1 (hexists (fun (x : A) => J x ⋆ H) h) (fun x j =>
-      Ex.intro (fun (y : A) => star (J y) H h) x (star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (j, a.2.2.2))))))
+/-- `(∃ x, J x) ⋆ H ⊢ ∃ x, (J x ⋆ H)` (one half of `HProp.star.exists_l`). -/
+def HProp.star.exists_l_entails {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
+    HProp.hexists J ⋆ H ⊢ HProp.hexists (fun (a : A) => J a ⋆ H) := fun h s =>
+  HProp.star.elim s (HProp.hexists (fun (a : A) => J a ⋆ H) h) (fun h₁ h₂ a =>
+    a.2.2.1 (HProp.hexists (fun (x : A) => J x ⋆ H) h) (fun x j =>
+      Logic.Ex.intro (fun (y : A) => HProp.star (J y) H h) x (HProp.star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (j, a.2.2.2))))))
 /-- `(∃ x, J x) ⋆ H = ∃ x, (J x ⋆ H)` (SLF, Hprop: `hstar_hexists`). -/
-def star.exists_l {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
-    hexists J ⋆ H = hexists (fun (a : A) => J a ⋆ H) := Entails.antisym
-  (star.exists_l_entails J H)
-  (hexists.elim (fun x => star.mono_l H (hexists.intro J x (Entails.refl (J x)))))
+def HProp.star.exists_l {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
+    HProp.hexists J ⋆ H = HProp.hexists (fun (a : A) => J a ⋆ H) := HProp.Entails.antisym
+  (HProp.star.exists_l_entails J H)
+  (HProp.hexists.elim (fun x => HProp.star.mono_l H (HProp.hexists.intro J x (HProp.Entails.refl (J x)))))
 /-- `(∀ x, J x) ⋆ H ⊢ ∀ x, (J x ⋆ H)` (only this direction holds). -/
-def star.forall_l {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
-    hforall J ⋆ H ⊢ hforall (fun (a : A) => J a ⋆ H) := fun h s x =>
-  star.elim s (star (J x) H h) (fun h₁ h₂ a => star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (a.2.2.1 x, a.2.2.2))))
-/-- Introduce `hforall` on the right of `⊢`. -/
-def hforall.intro {V A : Type} {0 J : A → HProp V} {0 H : HProp V} (k : (a : A) → (H ⊢ J a)) : H ⊢ hforall J :=
+def HProp.star.forall_l {V A : Type} (0 J : A → HProp V) (0 H : HProp V) :
+    HProp.hforall J ⋆ H ⊢ HProp.hforall (fun (a : A) => J a ⋆ H) := fun h s x =>
+  HProp.star.elim s (HProp.star (J x) H h) (fun h₁ h₂ a => HProp.star.intro (J x) H h h₁ h₂ (a.1, (a.2.1, (a.2.2.1 x, a.2.2.2))))
+/-- Introduce `HProp.hforall` on the right of `⊢`. -/
+def HProp.hforall.intro {V A : Type} {0 J : A → HProp V} {0 H : HProp V} (k : (a : A) → (H ⊢ J a)) : H ⊢ HProp.hforall J :=
   fun h q a => k a h q
-/-- Instantiate `hforall` at `a`. -/
-def hforall.elim {V A : Type} (0 J : A → HProp V) (a : A) : hforall J ⊢ J a := fun h q => q a
+/-- Instantiate `HProp.hforall` at `a`. -/
+def HProp.hforall.elim {V A : Type} (0 J : A → HProp V) (a : A) : HProp.hforall J ⊢ J a := fun h q => q a
 
--- ## The magic wand (SLF, Himpl: hwand_equiv)
+-- ## The magic HProp.wand (SLF, Himpl: hwand_equiv)
 
 /-- Currying: `H₁ ⋆ H₂ ⊢ H₃` gives `H₁ ⊢ H₂ −∗ H₃`. -/
-def wand.intro {V : Type} {0 H₁ H₂ H₃ : HProp V} (m : H₁ ⋆ H₂ ⊢ H₃) : H₁ ⊢ H₂ −∗ H₃ :=
-  fun h p h' d q => m (Heap.union h h') (star.intro H₁ H₂ (Heap.union h h') h h' (d, (rfl, (p, q))))
+def HProp.wand.intro {V : Type} {0 H₁ H₂ H₃ : HProp V} (m : H₁ ⋆ H₂ ⊢ H₃) : H₁ ⊢ H₂ −∗ H₃ :=
+  fun h p h' d q => m (HProp.Heap.union h h') (HProp.star.intro H₁ H₂ (HProp.Heap.union h h') h h' (d, (rfl, (p, q))))
 /-- Uncurrying: `H₁ ⊢ H₂ −∗ H₃` gives `H₁ ⋆ H₂ ⊢ H₃`. -/
-def wand.elim {V : Type} {0 H₁ H₂ H₃ : HProp V} (m : H₁ ⊢ H₂ −∗ H₃) : H₁ ⋆ H₂ ⊢ H₃ :=
-  fun h s => star.elim s (H₃ h) (fun h₁ h₂ a =>
-    Heap.subst H₃ (Heap.symm a.2.1) (m h₁ a.2.2.1 h₂ a.1 a.2.2.2))
+def HProp.wand.elim {V : Type} {0 H₁ H₂ H₃ : HProp V} (m : H₁ ⊢ H₂ −∗ H₃) : H₁ ⋆ H₂ ⊢ H₃ :=
+  fun h s => HProp.star.elim s (H₃ h) (fun h₁ h₂ a =>
+    HProp.Heap.subst H₃ (HProp.Heap.symm a.2.1) (m h₁ a.2.2.1 h₂ a.1 a.2.2.2))
 /-- `H₁ ⋆ H₂ ⊢ H₃` iff `H₁ ⊢ H₂ −∗ H₃` (SLF, Himpl: `hwand_equiv`). -/
-def wand.adjoint {V : Type} (0 H₁ H₂ H₃ : HProp V) : ((H₁ ⋆ H₂ ⊢ H₃) ↔ (H₁ ⊢ H₂ −∗ H₃)) :=
-  (fun m => wand.intro m, fun m => wand.elim m)
-/-- Modus ponens for the wand: `H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂`. -/
-def wand.cancel {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂ :=
-  Entails.trans (star.comm_entails H₁ (H₁ −∗ H₂)) (wand.elim (Entails.refl (H₁ −∗ H₂)))
-/-- The wand is antitone on the left and monotone on the right. -/
-def wand.mono {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (m₁ : H₁' ⊢ H₁) (m₂ : H₂ ⊢ H₂') : (H₁ −∗ H₂) ⊢ (H₁' −∗ H₂') :=
-  fun h w h' d q => m₂ (Heap.union h h') (w h' d (m₁ h' q))
-/-- A frame outside a wand moves in: `(H₁ −∗ H₂) ⋆ H ⊢ H₁ −∗ (H₂ ⋆ H)`. -/
-def wand.frame {V : Type} (0 H₁ H₂ H : HProp V) : (H₁ −∗ H₂) ⋆ H ⊢ H₁ −∗ (H₂ ⋆ H) :=
-  wand.intro
-    (Entails.trans (star.assoc_l (H₁ −∗ H₂) H H₁)
-    (Entails.trans (star.mono_r (H₁ −∗ H₂) (star.comm_entails H H₁))
-    (Entails.trans (star.assoc_r (H₁ −∗ H₂) H₁ H)
-                   (star.mono_l H (wand.elim (Entails.refl (H₁ −∗ H₂)))))))
+def HProp.wand.adjoint {V : Type} (0 H₁ H₂ H₃ : HProp V) : ((H₁ ⋆ H₂ ⊢ H₃) ↔ (H₁ ⊢ H₂ −∗ H₃)) :=
+  (fun m => HProp.wand.intro m, fun m => HProp.wand.elim m)
+/-- Modus ponens for the HProp.wand: `H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂`. -/
+def HProp.wand.cancel {V : Type} (0 H₁ H₂ : HProp V) : H₁ ⋆ (H₁ −∗ H₂) ⊢ H₂ :=
+  HProp.Entails.trans (HProp.star.comm_entails H₁ (H₁ −∗ H₂)) (HProp.wand.elim (HProp.Entails.refl (H₁ −∗ H₂)))
+/-- The HProp.wand is antitone on the left and monotone on the right. -/
+def HProp.wand.mono {V : Type} {0 H₁ H₁' H₂ H₂' : HProp V} (m₁ : H₁' ⊢ H₁) (m₂ : H₂ ⊢ H₂') : (H₁ −∗ H₂) ⊢ (H₁' −∗ H₂') :=
+  fun h w h' d q => m₂ (HProp.Heap.union h h') (w h' d (m₁ h' q))
+/-- A frame outside a HProp.wand moves in: `(H₁ −∗ H₂) ⋆ H ⊢ H₁ −∗ (H₂ ⋆ H)`. -/
+def HProp.wand.frame {V : Type} (0 H₁ H₂ H : HProp V) : (H₁ −∗ H₂) ⋆ H ⊢ H₁ −∗ (H₂ ⋆ H) :=
+  HProp.wand.intro
+    (HProp.Entails.trans (HProp.star.assoc_l (H₁ −∗ H₂) H H₁)
+    (HProp.Entails.trans (HProp.star.mono_r (H₁ −∗ H₂) (HProp.star.comm_entails H H₁))
+    (HProp.Entails.trans (HProp.star.assoc_r (H₁ −∗ H₂) H₁ H)
+                   (HProp.star.mono_l H (HProp.wand.elim (HProp.Entails.refl (H₁ −∗ H₂)))))))
 
 -- ## Points-to
 
 /-- A cell can't be owned twice: `(l ↦ v) ⋆ (l ↦ w) ⊢ \[False]` (SLF, Hprop:
 `hstar_hsingle_same_loc`). -/
-def pts.same_loc {V : Type} (l : Nat) (v w : V) : (l ↦ v) ⋆ (l ↦ w) ⊢ hpure False :=
-  fun h s => star.elim s (hpure False h) (fun h₁ h₂ a =>
-    absurd (Heap.disj_single l v w
-      (Heap.disj_eq_l (Heap.single l w) a.2.2.1 (Heap.disj_eq_r h₁ a.2.2.2 a.1))))
+def HProp.pts.same_loc {V : Type} (l : Nat) (v w : V) : (l ↦ v) ⋆ (l ↦ w) ⊢ HProp.hpure False :=
+  fun h s => HProp.star.elim s (HProp.hpure False h) (fun h₁ h₂ a =>
+    absurd (HProp.Heap.disj_single l v w
+      (HProp.Heap.disj_eq_l (HProp.Heap.single l w) a.2.2.1 (HProp.Heap.disj_eq_r h₁ a.2.2.2 a.1))))

@@ -429,26 +429,26 @@ needs when a node moves into the middle. -/
 def List.append_four {A : Type} (a b c d : List A) :
     List.append (List.append a (List.append b c)) d =
       List.append a (List.append b (List.append c d)) :=
-  Eq.trans
+  Logic.Eq.trans
     (List.append_assoc a (List.append b c) d)
-    (Eq.congrArg (fun z => List.append a z) (List.append_assoc b c d))
+    (Logic.Eq.congrArg (fun z => List.append a z) (List.append_assoc b c d))
 
 /-- `lengthGo` is the length plus the accumulator. -/
 def listLengthGo_add {A : Type} : (l : List A) → (acc : Nat) →
     listLengthGo l acc = Nat.add (List.length l) acc
   | .nil, acc => rfl
-  | .cons _ xs, acc => Eq.congrArg Nat.succ (listLengthGo_add xs acc)
+  | .cons _ xs, acc => Logic.Eq.congrArg Nat.succ (listLengthGo_add xs acc)
 
 /-- `lengthGo` at zero is `List.length`. -/
 def listLengthGo_length {A : Type} (l : List A) :
     listLengthGo l 0 = List.length l :=
-  Eq.trans (listLengthGo_add l 0) (Nat.add_zero (List.length l))
+  Logic.Eq.trans (listLengthGo_add l 0) (Nat.add_zero (List.length l))
 
 /-- The accumulator splits at `++`. -/
 def listLengthGo_append {A : Type} : (l m : List A) → (acc : Nat) →
     listLengthGo (List.append l m) acc = listLengthGo l (listLengthGo m acc)
   | .nil, m, acc => rfl
-  | .cons _ xs, m, acc => Eq.congrArg Nat.succ (listLengthGo_append xs m acc)
+  | .cons _ xs, m, acc => Logic.Eq.congrArg Nat.succ (listLengthGo_append xs m acc)
 
 /-- The monoid accumulator splits at `++`. -/
 def listMeasureGo_append {A M : Type} [mo : Monoid M] [Measure A M] :
@@ -456,7 +456,7 @@ def listMeasureGo_append {A M : Type} [mo : Monoid M] [Measure A M] :
       listMeasureGo (List.append l m) acc = listMeasureGo l (listMeasureGo m acc)
   | .nil, m, acc => rfl
   | .cons x xs, m, acc =>
-    Eq.congrArg (fun z => Monoid.mul (Measure.measure x) z) (listMeasureGo_append xs m acc)
+    Logic.Eq.congrArg (fun z => Monoid.mul (Measure.measure x) z) (listMeasureGo_append xs m acc)
 
 /-- Each element's measure equals the measure of its leaves, with an accumulator. -/
 def elemMeasureGo {A M : Type} [mo : Monoid M] [Measure A M] (law : Monoid.Lawful mo)
@@ -464,32 +464,32 @@ def elemMeasureGo {A M : Type} [mo : Monoid M] [Measure A M] (law : Monoid.Lawfu
       Monoid.mul (elemMeasure e) acc = listMeasureGo (elemToList e) acc
   | .base a, acc => rfl
   | .node2 a b _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (law.1 (elemMeasure a) (elemMeasure b) acc)
-      (Eq.trans
-        (Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z) (elemMeasureGo law b acc))
-        (Eq.trans
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z) (elemMeasureGo law b acc))
+        (Logic.Eq.trans
           (elemMeasureGo law a (listMeasureGo (elemToList b) acc))
-          (Eq.symm (listMeasureGo_append (elemToList a) (elemToList b) acc))))
+          (Logic.Eq.symm (listMeasureGo_append (elemToList a) (elemToList b) acc))))
   | .node3 a b c _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (law.1 (elemMeasure a) (Monoid.mul (elemMeasure b) (elemMeasure c)) acc)
-      (Eq.trans
-        (Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
           (law.1 (elemMeasure b) (elemMeasure c) acc))
-        (Eq.trans
-          (Eq.congrArg (fun z => Monoid.mul (elemMeasure a) (Monoid.mul (elemMeasure b) z))
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) (Monoid.mul (elemMeasure b) z))
             (elemMeasureGo law c acc))
-          (Eq.trans
-            (Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure a) z)
               (elemMeasureGo law b (listMeasureGo (elemToList c) acc)))
-            (Eq.trans
+            (Logic.Eq.trans
               (elemMeasureGo law a
                 (listMeasureGo (elemToList b) (listMeasureGo (elemToList c) acc)))
-              (Eq.trans
-                (Eq.congrArg (fun z => listMeasureGo (elemToList a) z)
-                  (Eq.symm (listMeasureGo_append (elemToList b) (elemToList c) acc)))
-                (Eq.symm (listMeasureGo_append (elemToList a)
+              (Logic.Eq.trans
+                (Logic.Eq.congrArg (fun z => listMeasureGo (elemToList a) z)
+                  (Logic.Eq.symm (listMeasureGo_append (elemToList b) (elemToList c) acc)))
+                (Logic.Eq.symm (listMeasureGo_append (elemToList a)
                   (List.append (elemToList b) (elemToList c)) acc)))))))
 
 /-- A list of elements measures the concatenation of their leaves. -/
@@ -498,12 +498,12 @@ def listElemMeasureGo_concat {A M : Type} [mo : Monoid M] [Measure A M]
       listElemMeasureGo xs acc = listMeasureGo (List.concatMap elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
-    Eq.trans
-      (Eq.congrArg (fun z => Monoid.mul (elemMeasure x) z)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun z => Monoid.mul (elemMeasure x) z)
         (listElemMeasureGo_concat law xs acc))
-      (Eq.trans
+      (Logic.Eq.trans
         (elemMeasureGo law x (listMeasureGo (List.concatMap elemToList xs) acc))
-        (Eq.symm (listMeasureGo_append (elemToList x)
+        (Logic.Eq.symm (listMeasureGo_append (elemToList x)
           (List.concatMap elemToList xs) acc)))
 
 /-- Each element's size equals the length of its leaves, with an accumulator. -/
@@ -511,32 +511,32 @@ def elemSizeGo {A : Type} {l : Nat} : (e : Elem A l) → (acc : Nat) →
     Nat.add (elemSize e) acc = listLengthGo (elemToList e) acc
   | .base _, acc => rfl
   | .node2 a b _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (Nat.add_assoc (elemSize a) (elemSize b) acc)
-      (Eq.trans
-        (Eq.congrArg (fun z => Nat.add (elemSize a) z) (elemSizeGo b acc))
-        (Eq.trans
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z) (elemSizeGo b acc))
+        (Logic.Eq.trans
           (elemSizeGo a (listLengthGo (elemToList b) acc))
-          (Eq.symm (listLengthGo_append (elemToList a) (elemToList b) acc))))
+          (Logic.Eq.symm (listLengthGo_append (elemToList a) (elemToList b) acc))))
   | .node3 a b c _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (Nat.add_assoc (elemSize a) (Nat.add (elemSize b) (elemSize c)) acc)
-      (Eq.trans
-        (Eq.congrArg (fun z => Nat.add (elemSize a) z)
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z)
           (Nat.add_assoc (elemSize b) (elemSize c) acc))
-        (Eq.trans
-          (Eq.congrArg (fun z => Nat.add (elemSize a) (Nat.add (elemSize b) z))
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) (Nat.add (elemSize b) z))
             (elemSizeGo c acc))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add (elemSize a) z)
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add (elemSize a) z)
               (elemSizeGo b (listLengthGo (elemToList c) acc)))
-            (Eq.trans
+            (Logic.Eq.trans
               (elemSizeGo a
                 (listLengthGo (elemToList b) (listLengthGo (elemToList c) acc)))
-              (Eq.trans
-                (Eq.congrArg (fun z => listLengthGo (elemToList a) z)
-                  (Eq.symm (listLengthGo_append (elemToList b) (elemToList c) acc)))
-                (Eq.symm (listLengthGo_append (elemToList a)
+              (Logic.Eq.trans
+                (Logic.Eq.congrArg (fun z => listLengthGo (elemToList a) z)
+                  (Logic.Eq.symm (listLengthGo_append (elemToList b) (elemToList c) acc)))
+                (Logic.Eq.symm (listLengthGo_append (elemToList a)
                   (List.append (elemToList b) (elemToList c)) acc)))))))
 
 /-- A list of elements has the length of the concatenation of their leaves. -/
@@ -544,11 +544,11 @@ def listElemSizeGo_concat {A : Type} {l : Nat} : (xs : List (Elem A l)) → (acc
     listElemSizeGo xs acc = listLengthGo (List.concatMap elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
-    Eq.trans
-      (Eq.congrArg (fun z => Nat.add (elemSize x) z) (listElemSizeGo_concat xs acc))
-      (Eq.trans
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun z => Nat.add (elemSize x) z) (listElemSizeGo_concat xs acc))
+      (Logic.Eq.trans
         (elemSizeGo x (listLengthGo (List.concatMap elemToList xs) acc))
-        (Eq.symm (listLengthGo_append (elemToList x)
+        (Logic.Eq.symm (listLengthGo_append (elemToList x)
           (List.concatMap elemToList xs) acc)))
 
 /-- **The measure law.** A tree's measure is the monoid fold of its leaves in order, for
@@ -559,30 +559,30 @@ def FT.measureGo_toList {A M : Type} [mo : Monoid M] [Measure A M]
   | .empty, acc => rfl
   | .single e _, acc => elemMeasureGo law e acc
   | .cat s t _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (FT.measureGo_toList law s (FT.measureGo t acc))
-      (Eq.trans
-        (Eq.congrArg (fun z => listMeasureGo (FT.toList s) z)
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => listMeasureGo (FT.toList s) z)
           (FT.measureGo_toList law t acc))
-        (Eq.symm (listMeasureGo_append (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.symm (listMeasureGo_append (FT.toList s) (FT.toList t) acc)))
   | .deep p m s _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (listElemMeasureGo_concat law (Digit.toList p)
         (FT.measureGo m (listElemMeasureGo (Digit.toList s) acc)))
-      (Eq.trans
-        (Eq.congrArg
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg
           (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p)) z)
           (FT.measureGo_toList law m (listElemMeasureGo (Digit.toList s) acc)))
-        (Eq.trans
-          (Eq.congrArg
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg
             (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p))
               (listMeasureGo (FT.toList m) z))
             (listElemMeasureGo_concat law (Digit.toList s) acc))
-          (Eq.symm (Eq.trans
+          (Logic.Eq.symm (Logic.Eq.trans
             (listMeasureGo_append
               (List.concatMap elemToList (Digit.toList p))
               (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s))) acc)
-            (Eq.congrArg
+            (Logic.Eq.congrArg
               (fun z => listMeasureGo (List.concatMap elemToList (Digit.toList p)) z)
               (listMeasureGo_append (FT.toList m)
                 (List.concatMap elemToList (Digit.toList s)) acc))))))
@@ -593,30 +593,30 @@ def FT.sizeGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : Nat) →
   | .empty, acc => rfl
   | .single e _, acc => elemSizeGo e acc
   | .cat s t _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (FT.sizeGo_toList s (FT.sizeGo t acc))
-      (Eq.trans
-        (Eq.congrArg (fun z => listLengthGo (FT.toList s) z)
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => listLengthGo (FT.toList s) z)
           (FT.sizeGo_toList t acc))
-        (Eq.symm (listLengthGo_append (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.symm (listLengthGo_append (FT.toList s) (FT.toList t) acc)))
   | .deep p m s _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (listElemSizeGo_concat (Digit.toList p)
         (FT.sizeGo m (listElemSizeGo (Digit.toList s) acc)))
-      (Eq.trans
-        (Eq.congrArg
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg
           (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p)) z)
           (FT.sizeGo_toList m (listElemSizeGo (Digit.toList s) acc)))
-        (Eq.trans
-          (Eq.congrArg
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg
             (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p))
               (listLengthGo (FT.toList m) z))
             (listElemSizeGo_concat (Digit.toList s) acc))
-          (Eq.symm (Eq.trans
+          (Logic.Eq.symm (Logic.Eq.trans
             (listLengthGo_append
               (List.concatMap elemToList (Digit.toList p))
               (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s))) acc)
-            (Eq.congrArg
+            (Logic.Eq.congrArg
               (fun z => listLengthGo (List.concatMap elemToList (Digit.toList p)) z)
               (listLengthGo_append (FT.toList m)
                 (List.concatMap elemToList (Digit.toList s)) acc))))))
@@ -624,7 +624,7 @@ def FT.sizeGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : Nat) →
 /-- The size law, in the user-facing form. -/
 def FT.size_eq {A : Type} {l : Nat} (t : FT A l) :
     FT.size t = List.length (FT.toList t) :=
-  Eq.trans (FT.sizeGo_toList t 0) (listLengthGo_length (FT.toList t))
+  Logic.Eq.trans (FT.sizeGo_toList t 0) (listLengthGo_length (FT.toList t))
 
 /-- The measure law, in the user-facing form. -/
 def FT.measure_eq {A M : Type} [mo : Monoid M] [Measure A M] (law : Monoid.Lawful mo)
@@ -638,10 +638,10 @@ def FT.listToListGo_toList {A : Type} {l : Nat} : (xs : List (Elem A l)) → (ac
     FT.listToListGo xs acc = List.append (List.concatMap elemToList xs) acc
   | .nil, acc => rfl
   | .cons x xs, acc =>
-    Eq.trans
-      (Eq.congrArg (fun z => List.append (elemToList x) z)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun z => List.append (elemToList x) z)
         (FT.listToListGo_toList xs acc))
-      (Eq.symm (List.append_assoc (elemToList x) (List.concatMap elemToList xs) acc))
+      (Logic.Eq.symm (List.append_assoc (elemToList x) (List.concatMap elemToList xs) acc))
 
 /-- `toListGo` is `toList` then the accumulator. -/
 def FT.toListGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : List A) →
@@ -649,30 +649,30 @@ def FT.toListGo_toList {A : Type} {l : Nat} : (t : FT A l) → (acc : List A) �
   | .empty, acc => rfl
   | .single e _, acc => rfl
   | .cat s t _, acc =>
-    Eq.trans
+    Logic.Eq.trans
       (FT.toListGo_toList s (FT.toListGo t acc))
-      (Eq.trans
-        (Eq.congrArg (fun z => List.append (FT.toList s) z)
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => List.append (FT.toList s) z)
           (FT.toListGo_toList t acc))
-        (Eq.symm (List.append_assoc (FT.toList s) (FT.toList t) acc)))
+        (Logic.Eq.symm (List.append_assoc (FT.toList s) (FT.toList t) acc)))
   | .deep p m s _, acc =>
-    Eq.trans
-      (Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
         (FT.toListGo_toList m (FT.listToListGo (Digit.toList s) acc)))
-      (Eq.trans
+      (Logic.Eq.trans
         (FT.listToListGo_toList (Digit.toList p)
           (List.append (FT.toList m) (FT.listToListGo (Digit.toList s) acc)))
-        (Eq.trans
-          (Eq.congrArg (fun z => List.append
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg (fun z => List.append
               (List.concatMap elemToList (Digit.toList p))
               (List.append (FT.toList m) z))
             (FT.listToListGo_toList (Digit.toList s) acc))
-          (Eq.symm (Eq.trans
+          (Logic.Eq.symm (Logic.Eq.trans
             (List.append_assoc
               (List.concatMap elemToList (Digit.toList p))
               (List.append (FT.toList m) (List.concatMap elemToList (Digit.toList s)))
               acc)
-            (Eq.congrArg (fun z => List.append
+            (Logic.Eq.congrArg (fun z => List.append
                 (List.concatMap elemToList (Digit.toList p)) z)
               (List.append_assoc (FT.toList m)
                 (List.concatMap elemToList (Digit.toList s)) acc))))))
@@ -688,28 +688,28 @@ def FT.toListGo_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) (acc : Lis
   | .deep p m (.two a b) _ => rfl
   | .deep p m (.three a b c) _ => rfl
   | .deep p m (.four a b c d) _ =>
-      Eq.trans
-        (Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
+      Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) z)
           (FT.toListGo_push m (.node3 a b c
             (Nat.add (elemSizeCached a) (Nat.add (elemSizeCached b) (elemSizeCached c))))
             (List.append (elemToList d) (List.append (elemToList e) acc))))
-        (Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) (FT.toListGo m z))
+        (Logic.Eq.congrArg (fun z => FT.listToListGo (Digit.toList p) (FT.toListGo m z))
           (List.append_four (elemToList a) (elemToList b) (elemToList c)
             (List.append (elemToList d) (List.append (elemToList e) acc))))
   | .cat s u _ =>
       -- the goal's two sides are this equation definitionally (the `cat` clause of
       -- `push` and of `toListGo`), so the `congrArg` alone is the proof
-      Eq.congrArg (fun z => FT.toListGo s z) (FT.toListGo_push u e acc)
+      Logic.Eq.congrArg (fun z => FT.toListGo s z) (FT.toListGo_push u e acc)
 
 /-- **Push on the back**, in the user-facing form:
 `toList (push t e) = toList t ++ elemToList e`. -/
 def FT.toList_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) :
     FT.toList (FT.push t e) = List.append (FT.toList t) (elemToList e) :=
-  Eq.trans (Eq.symm (List.append_nil (FT.toList (FT.push t e))))
-    (Eq.trans (Eq.symm (FT.toListGo_toList (FT.push t e) .nil))
-      (Eq.trans (FT.toListGo_push t e .nil)
-        (Eq.trans (FT.toListGo_toList t (List.append (elemToList e) .nil))
-          (Eq.congrArg (fun z => List.append (FT.toList t) z)
+  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FT.toList (FT.push t e))))
+    (Logic.Eq.trans (Logic.Eq.symm (FT.toListGo_toList (FT.push t e) .nil))
+      (Logic.Eq.trans (FT.toListGo_push t e .nil)
+        (Logic.Eq.trans (FT.toListGo_toList t (List.append (elemToList e) .nil))
+          (Logic.Eq.congrArg (fun z => List.append (FT.toList t) z)
             (List.append_nil (elemToList e))))))
 
 /-- **Push on the front.** `pushFront` prepends one element, with an accumulator. -/
@@ -723,13 +723,13 @@ def FT.toListGo_pushFront {A : Type} {l : Nat} :
   | .deep (.two a b) m s _, e, acc => rfl
   | .deep (.three a b c) m s _, e, acc => rfl
   | .deep (.four a b c d) m s _, e, acc =>
-      Eq.trans
-        (Eq.congrArg (fun z => List.append (elemToList e)
+      Logic.Eq.trans
+        (Logic.Eq.congrArg (fun z => List.append (elemToList e)
             (List.append (elemToList a) z))
           (FT.toListGo_pushFront m (.node3 b c d
             (Nat.add (elemSizeCached b) (Nat.add (elemSizeCached c) (elemSizeCached d))))
             (FT.listToListGo (Digit.toList s) acc)))
-        (Eq.congrArg (fun z => List.append (elemToList e)
+        (Logic.Eq.congrArg (fun z => List.append (elemToList e)
             (List.append (elemToList a) z))
           (List.append_four (elemToList b) (elemToList c) (elemToList d)
             (FT.toListGo m (FT.listToListGo (Digit.toList s) acc))))
@@ -739,19 +739,19 @@ def FT.toListGo_pushFront {A : Type} {l : Nat} :
 `toList (pushFront t e) = elemToList e ++ toList t`. -/
 def FT.toList_pushFront {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) :
     FT.toList (FT.pushFront t e) = List.append (elemToList e) (FT.toList t) :=
-  Eq.trans (Eq.symm (List.append_nil (FT.toList (FT.pushFront t e))))
-    (Eq.trans (Eq.symm (FT.toListGo_toList (FT.pushFront t e) .nil))
-      (Eq.trans (FT.toListGo_pushFront t e .nil)
-        (Eq.congrArg (fun z => List.append (elemToList e) z)
-          (Eq.trans (FT.toListGo_toList t .nil) (List.append_nil (FT.toList t))))))
+  Logic.Eq.trans (Logic.Eq.symm (List.append_nil (FT.toList (FT.pushFront t e))))
+    (Logic.Eq.trans (Logic.Eq.symm (FT.toListGo_toList (FT.pushFront t e) .nil))
+      (Logic.Eq.trans (FT.toListGo_pushFront t e .nil)
+        (Logic.Eq.congrArg (fun z => List.append (elemToList e) z)
+          (Logic.Eq.trans (FT.toListGo_toList t .nil) (List.append_nil (FT.toList t))))))
 
 /-- `Seq.ofList` reads back as the list. -/
 def Seq.toList_ofList {A : Type} : (l : List A) → Seq.toList (Seq.ofList l) = l
   | .nil => rfl
   | .cons x xs =>
-    Eq.trans
+    Logic.Eq.trans
       (FT.toList_pushFront (FT.ofList (List.map (fun a => Elem.base a) xs)) (.base x))
-      (Eq.congrArg (fun z => List.append (elemToList (.base x)) z) (Seq.toList_ofList xs))
+      (Logic.Eq.congrArg (fun z => List.append (elemToList (.base x)) z) (Seq.toList_ofList xs))
 
 /-- **The catenation law.** `Seq.append` reads as the two readings concatenated: one
 case per constructor pair, because `FT.append`'s empty checks are the definition. -/
@@ -762,13 +762,13 @@ def Seq.toList_append {A : Type} (s t : Seq A) :
 /-- **The catenation size law.** `Seq.size` adds up over `Seq.append`. -/
 def Seq.size_append {A : Type} (s t : Seq A) :
     Seq.size (Seq.append s t) = Nat.add (Seq.size s) (Seq.size t) :=
-  Eq.trans (FT.size_eq (Seq.append s t))
-    (Eq.trans (Eq.congrArg List.length (Seq.toList_append s t))
-      (Eq.trans (List.length_append_eq (Seq.toList s) (Seq.toList t))
-        (Eq.trans
-          (Eq.congrArg (fun z => Nat.add z (List.length (Seq.toList t)))
-            (Eq.symm (FT.size_eq s)))
-          (Eq.congrArg (Nat.add (Seq.size s)) (Eq.symm (FT.size_eq t))))))
+  Logic.Eq.trans (FT.size_eq (Seq.append s t))
+    (Logic.Eq.trans (Logic.Eq.congrArg List.length (Seq.toList_append s t))
+      (Logic.Eq.trans (List.length_append_eq (Seq.toList s) (Seq.toList t))
+        (Logic.Eq.trans
+          (Logic.Eq.congrArg (fun z => Nat.add z (List.length (Seq.toList t)))
+            (Logic.Eq.symm (FT.size_eq s)))
+          (Logic.Eq.congrArg (Nat.add (Seq.size s)) (Logic.Eq.symm (FT.size_eq t))))))
 
 -- ## Examples
 

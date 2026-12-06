@@ -63,7 +63,7 @@ def Scry.ProjectIO.parentDir (p : String) : String :=
   | .cons _ .nil => match String.startsWith p "/" with
     | .true => "/"
     | .false => "."
-  | parts => String.intercalate "/" (List.dropLast parts)
+  | parts => String.intercalate "/" (WordArray.List.dropLast parts)
 
 
 /-- Values of the include-directory flags in front of a compile command, resolved
@@ -137,7 +137,7 @@ partial def Scry.ProjectIO.stripLinesGo (paths : List String) :
   | .nil, _ => .nil
   | .cons l rest, .nil => List.cons l (Scry.ProjectIO.stripLinesGo paths rest .nil)
   | .cons l rest, .cons f fs =>
-    let p := List.getD paths f "";
+    let p := WordArray.List.getD paths f "";
     let l2 := match Scry.Project.isSystemPath p with
       | .true => Scry.blankLine l
       | .false => l;
@@ -288,7 +288,7 @@ partial def Scry.ProjectIO.buildUnits (cc : String) (allowErrors : Bool) (keepSy
 reported, never descended: a repo link to an outside tree would otherwise embed those
 sources in a report, and `ln -s .. src/up` would recurse without bound).
 
-`skipped` counts the `.cs` files the `*.c` walk passed over, so a C# tree is reported as
+`skipped` counts the `.cs` files the `*.c` walk passed Optic.over, so a C# tree is reported as
 a miss instead of an empty success (see `Scry.reportWalk`). -/
 structure Scry.ProjectIO.Walk where
   files : List String
@@ -305,7 +305,7 @@ def Scry.ProjectIO.underRoot (root p : String) : Bool :=
 user named and `visited` the real directories already entered: a directory reached by
 another name cannot be walked twice. Symbolic links and escaping directories are
 returned in `links` and not followed. A `*.cs` file is counted in `skipped` (and not
-read): `scry cs` is the front end for C#, and an empty `*.c` walk over a C# tree must
+read): `scry cs` is the front end for C#, and an empty `*.c` walk Optic.over a C# tree must
 not look like a clean run (`Scry.reportWalk`). -/
 mutual
 partial def Scry.ProjectIO.walkNames (root : String) (visited : List String) (dir : String) :

@@ -45,23 +45,23 @@ def List.eqBy_sound {A : Type} (eq : A → A → Bool)
   | .cons x xs, .cons y ys, h =>
       let hx := Bool.and_true_left (eq x y) (List.eqBy eq xs ys) h
       let hr := Bool.and_true_right (eq x y) (List.eqBy eq xs ys) h
-      Eq.substProp (fun (z : A) => List.cons x xs = List.cons z ys) (he x y hx)
-        (Eq.congrArg (List.cons x) (List.eqBy_sound eq he xs ys hr))
+      Logic.Eq.substProp (fun (z : A) => List.cons x xs = List.cons z ys) (he x y hx)
+        (Logic.Eq.congrArg (List.cons x) (List.eqBy_sound eq he xs ys hr))
 
 /-- `List.eqBy` is reflexive when the element equality is. -/
 def List.eqBy_refl {A : Type} (eq : A → A → Bool)
     (he : (a : A) → eq a a = .true) : (l : List A) → List.eqBy eq l l = .true
   | .nil => rfl
   | .cons x xs =>
-      Iff.mpr (Bool.and_eq_true (eq x x) (List.eqBy eq xs xs))
-        (And.intro (he x) (List.eqBy_refl eq he xs))
+      Logic.Iff.mpr (Logic.Bool.and_eq_true (eq x x) (List.eqBy eq xs xs))
+        (Logic.And.intro (he x) (List.eqBy_refl eq he xs))
 
 /-- `List.eqBy` is complete: equal lists compare equal, given a complete element test. -/
 def List.eqBy_complete {A : Type} (eq : A → A → Bool)
     (he : (a b : A) → a = b → eq a b = .true) :
     (l m : List A) → l = m → List.eqBy eq l m = .true :=
   fun (l m : List A) (h : l = m) =>
-    Eq.substProp (fun (z : List A) => List.eqBy eq l z = .true) h
+    Logic.Eq.substProp (fun (z : List A) => List.eqBy eq l z = .true) h
       (List.eqBy_refl eq (fun (a : A) => he a a rfl) l)
 
 /-- A phase as text. -/
@@ -114,11 +114,11 @@ def TwoPC.Small.mem_singleIf {N : Nat} :
     (b : Bool) → (x y : TwoPC.Small N) → y ∈ TwoPC.Small.singleIf b x →
     b = .true ∧ y = x
   | .true, x, y, h =>
-      And.intro rfl
-        (Or.elim (Iff.mp (List.mem_cons_iff y x ([] : List (TwoPC.Small N))) h)
+      Logic.And.intro rfl
+        (Logic.Or.elim (Logic.Iff.mp (List.mem_cons_iff y x ([] : List (TwoPC.Small N))) h)
           (fun (e : y = x) => e)
-          (fun (hn : y ∈ ([] : List (TwoPC.Small N))) => False.elim hn))
-  | .false, x, y, h => False.elim h
+          (fun (hn : y ∈ ([] : List (TwoPC.Small N))) => Logic.False.elim hn))
+  | .false, x, y, h => Logic.False.elim h
 
 /-- The executable transitions of one decision action. -/
 def TwoPC.Small.nextAct (N : Nat) (a : TwoPC.SmallAct N) (s : TwoPC.Small N) :
@@ -169,8 +169,8 @@ def TwoPC.Small.beq2 (s t : TwoPC.Small 2) : Bool :=
 /-- Equality of small states from equal fields. -/
 def TwoPC.Small.mk_congr (c c' : Phase) (p p' : List Phase) (hc : c = c') (hp : p = p') :
     @TwoPC.Small.mk 2 c p = @TwoPC.Small.mk 2 c' p' :=
-  Eq.trans (Eq.congrArg (fun (z : Phase) => @TwoPC.Small.mk 2 z p) hc)
-    (Eq.congrArg (fun (z : List Phase) => @TwoPC.Small.mk 2 c' z) hp)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Phase) => @TwoPC.Small.mk 2 z p) hc)
+    (Logic.Eq.congrArg (fun (z : List Phase) => @TwoPC.Small.mk 2 c' z) hp)
 
 /-- `beq2` is sound. -/
 def TwoPC.Small.beq2_sound (s t : TwoPC.Small 2) (h : TwoPC.Small.beq2 s t = .true) : s = t :=
@@ -181,9 +181,9 @@ def TwoPC.Small.beq2_sound (s t : TwoPC.Small 2) (h : TwoPC.Small.beq2 s t = .tr
 
 /-- `beq2` is complete. -/
 def TwoPC.Small.beq2_complete (s t : TwoPC.Small 2) (h : s = t) : TwoPC.Small.beq2 s t = .true :=
-  Eq.substProp (fun (z : TwoPC.Small 2) => TwoPC.Small.beq2 s z = .true) h
-    (Iff.mpr (Bool.and_eq_true (Phase.eq s.c s.c) (List.eqBy Phase.eq s.p s.p))
-      (And.intro (Phase.eq_complete s.c s.c rfl)
+  Logic.Eq.substProp (fun (z : TwoPC.Small 2) => TwoPC.Small.beq2 s z = .true) h
+    (Logic.Iff.mpr (Logic.Bool.and_eq_true (Phase.eq s.c s.c) (List.eqBy Phase.eq s.p s.p))
+      (Logic.And.intro (Phase.eq_complete s.c s.c rfl)
         (List.eqBy_refl Phase.eq (fun (a : Phase) => Phase.eq_complete a a rfl) s.p)))
 
 /-- Boolean implication. -/
@@ -191,9 +191,9 @@ def Bool.imp (a b : Bool) : Bool := Bool.or (Bool.not a) b
 
 /-- A true implication with a true antecedent has a true consequent. -/
 def Bool.imp_true (a b : Bool) (h : Bool.imp a b = .true) (ha : a = .true) : b = .true :=
-  Or.elim (Iff.mp (Bool.or_eq_true (Bool.not a) b) h)
+  Logic.Or.elim (Logic.Iff.mp (Logic.Bool.or_eq_true (Bool.not a) b) h)
     (fun (hn : Bool.not a = .true) =>
-      False.elim (Bool.trueNeFalse (Eq.trans (Eq.symm ha) (Iff.mp (Bool.not_eq_true a) hn))))
+      Logic.False.elim (Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm ha) (Logic.Iff.mp (Logic.Bool.not_eq_true a) hn))))
     (fun (hb : b = .true) => hb)
 
 /-- The Boolean safety invariant for `N = 2`. -/

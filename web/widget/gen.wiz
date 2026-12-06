@@ -9,7 +9,7 @@ import Json
 import Text
 import Web.Widget
 
--- The callback a notebook author writes: set the value of the widget that fired.
+-- The callback a notebook author writes: Optic.set the value of the widget that fired.
 def onEvent (e : Web.Widget.Event) (ws : List Web.Widget.Widget) : List Web.Widget.Widget :=
   List.map (fun w => match String.eq w.id e.widget with
     | .true => Web.Widget.setValue w e.value

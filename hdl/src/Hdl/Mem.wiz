@@ -116,7 +116,7 @@ direction). -/
 def Hdl.Mem.write_write_other {ω aw dw : Nat} (m : Hdl.Mem.Store aw dw) (a b : BitVec aw)
     (d e : BitVec dw) (h : BitVec.beq b a = .false) :
     Hdl.Mem.read (Hdl.Mem.write (Hdl.Mem.write m Hdl.Mem.one a d) Hdl.Mem.one b e) a = d :=
-  Eq.trans (Hdl.Mem.read_write_other (Hdl.Mem.write m Hdl.Mem.one a d) b a e h)
+  Logic.Eq.trans (Hdl.Mem.read_write_other (Hdl.Mem.write m Hdl.Mem.one a d) b a e h)
     (Hdl.Mem.read_write_same m a d)
 
 ------------------------------------------------------------------------------------
@@ -385,18 +385,18 @@ def Hdl.Mem.ramNext1_eq_write {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Mem.Ram
     (q : Hdl.Mem.Req aw dw Hdl.Core.HwTy.El) (h : q.we = Hdl.Mem.one) :
     (Hdl.Mem.ramNext1 shift ab dw s q).cells
       = Hdl.Mem.write s.cells Hdl.Mem.one (Hdl.Mem.index shift ab q.addr) q.wdata :=
-  Eq.substProp (fun (we : BitVec 1) => (Hdl.Mem.Ram.mk
+  Logic.Eq.substProp (fun (we : BitVec 1) => (Hdl.Mem.Ram.mk
       (@Hdl.Core.Hw.memWrite Hdl.Core.HwTy.El _ ab dw s.cells we (Hdl.Mem.index shift ab q.addr) q.wdata)
       (BitVec.ofNat 2 0)).cells
       = Hdl.Mem.write s.cells Hdl.Mem.one (Hdl.Mem.index shift ab q.addr) q.wdata)
-    (Eq.symm h) rfl
+    (Logic.Eq.symm h) rfl
 
 /-- **RAM read-after-write.** A one-cycle RAM request with `we = 1` writes `wdata`, so
 the next state's read of the same word is `wdata`. -/
 def Hdl.Mem.ram1_write_read {ω aw ab dw : Nat} (shift : Nat) (s : Hdl.Mem.Ram ab dw Hdl.Core.HwTy.El)
     (q : Hdl.Mem.Req aw dw Hdl.Core.HwTy.El) (h : q.we = Hdl.Mem.one) :
     Hdl.Mem.read (Hdl.Mem.ramNext1 shift ab dw s q).cells (Hdl.Mem.index shift ab q.addr) = q.wdata :=
-  Eq.trans
-    (Eq.congrArg (fun (m : Hdl.Mem.Store ab dw) => Hdl.Mem.read m (Hdl.Mem.index shift ab q.addr))
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (m : Hdl.Mem.Store ab dw) => Hdl.Mem.read m (Hdl.Mem.index shift ab q.addr))
       (Hdl.Mem.ramNext1_eq_write shift s q h))
     (Hdl.Mem.read_write_same s.cells (Hdl.Mem.index shift ab q.addr) q.wdata)

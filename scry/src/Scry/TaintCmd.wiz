@@ -294,18 +294,18 @@ def Scry.loadTaintPack (rules : Option String) : EIO Scry.RulePack :=
 /-- The byte offsets where each line starts (`0`, then one past every `\n`). Built once
 per file: the old `lineColAt` walked the source from byte 0 for **every** origin entry,
 which is O(points × file) and dominated the report on a real file. -/
-def Scry.lineStartsBytesGo (b : Bytes) (n : Nat) : Nat → U32Array → U32Array
+def Scry.lineStartsBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
     let acc' := match Nat.beq (Bytes.get b i) 10 with
-      | .true => U32Array.push acc (U32.ofNat (Nat.succ i))
+      | .true => WordArray.U32Array.push acc (U32.ofNat (Nat.succ i))
       | .false => acc;
     Scry.lineStartsBytesGo b n k acc'
 
-def Scry.lineStartsOf (text : String) : U32Array :=
+def Scry.lineStartsOf (text : String) : WordArray.U32Array :=
   let b := Bytes.ofString text;
-  Scry.lineStartsBytesGo b (Bytes.size b) (Bytes.size b) (U32Array.ofList [(U32.ofNat 0)])
+  Scry.lineStartsBytesGo b (Bytes.size b) (Bytes.size b) (WordArray.U32Array.ofList [(U32.ofNat 0)])
 
 /-- A text with the two indexes a span→location conversion needs: the byte→character
 map (columns are characters, spans are bytes) and the byte offset of each line start.
@@ -313,7 +313,7 @@ Built once per file; a `Wil.Span` is a byte range, and every column this module 
 (SARIF and the human report) is a 1-based character column. -/
 structure Scry.TextIndex where
   map : Scry.ByteMap
-  lineStarts : U32Array
+  lineStarts : WordArray.U32Array
 
 /-- The indexes of `text`, built in one pass over it. -/
 def Scry.TextIndex.ofString (text : String) : Scry.TextIndex :=
@@ -324,12 +324,12 @@ offsets; the column goes through the text's byte map, so a multibyte character b
 the span does not inflate it. -/
 def Scry.lineColFrom (idx : Scry.TextIndex) (off : Nat) : Nat × Nat :=
   let starts := idx.lineStarts;
-  let n := U32Array.size starts;
+  let n := WordArray.U32Array.size starts;
   match Nat.beq n 0 with
   | .true => (1, Nat.succ (Scry.ByteMap.charOfByte idx.map off))
   | .false =>
     let i := Scry.lineIndexGo starts off 0 (Nat.sub n 1);
-    let lo := UIntN.toNat (U32Array.get starts i);
+    let lo := UIntN.toNat (WordArray.U32Array.get starts i);
     (Nat.succ i, Scry.ByteMap.colOf idx.map off lo)
 
 /-- The old signature, kept for callers that only have the text (it builds the byte map
@@ -1211,7 +1211,7 @@ def Scry.analyzeFile (o : Scry.TaintOpts) : EIO Scry.TaintReport := do
   text ← FS.readFile o.file;
   let idx := Scry.TextIndex.ofString text;
   Scry.reportStage o startMs "read" (Nat.repr (Scry.textByteLength text) ++ " bytes, "
-    ++ Nat.repr (U32Array.size idx.lineStarts) ++ " lines");
+    ++ Nat.repr (WordArray.U32Array.size idx.lineStarts) ++ " lines");
   match String.endsWith o.file ".cs" with
   | .true => Scry.analyzeCsFile o startMs text idx
   | .false => do

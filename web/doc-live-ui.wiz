@@ -33,7 +33,7 @@ def html (s : Web.Loom.Session DocLive Web.DocLive.DocLiveMsg) : String := Web.L
 /-- The panel's first-render hash, the client half of adopt-and-listen: a page that
 server-renders `#doc-live` writes `data-wiz-ssr` with the same `Web.Loom.Session.ssrHash`,
 and `mount` then adopts the existing nodes instead of replacing them
-(`web/framework/adopt.js`). The hash is over the normalised tree (sorted attributes,
+(`web/framework/adopt.js`). The hash is Optic.over the normalised tree (sorted attributes,
 collapsed white space, keys and a length/node-count witness), so an HTML spelling
 difference is not a mismatch. -/
 def ssrHash (s : Web.Loom.Session DocLive Web.DocLive.DocLiveMsg) : String :=

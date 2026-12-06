@@ -12,7 +12,7 @@ import Scry.ProjectIO
 
 `scry findings emit` is the machine-readable side of a run. It analyses one file or a
 directory with **the same** `Scry.analyzeFile` entry point `scry taint`, `scry report`
-and `scry web` use, and writes two renderings of exactly the same finding set:
+and `scry web` use, and writes two renderings of exactly the same finding Optic.set:
 
 ```
 scry findings emit FILE.c|DIR (--json OUT | --sarif OUT)…
@@ -38,7 +38,7 @@ scry findings emit FILE.c|DIR (--json OUT | --sarif OUT)…
 * `--update-baseline FILE` writes the ids the run found and exits 0, so a baseline is
   bootstrapped from the same pipeline that consumes it.
 
-Ordering is by id, so two runs over the same input are byte-identical. Outputs are
+Ordering is by id, so two runs Optic.over the same input are byte-identical. Outputs are
 written before a gate is decided: a failed gate never hides the evidence. Human
 diagnostics (the summary, new-finding names, budget messages) go to **stderr** while
 `--json -` uses stdout, so a pipe sees only JSON.
@@ -322,18 +322,18 @@ def Scry.sarifFingerprints (runs : List Json) : List String :=
 gate fails closed. -/
 def Scry.baselineIdsOfJson (j : Json) : Except String (List String) :=
   match j with
-  | .arr xs => Scry.baselineStringsGo .nil (Jsons.toList xs)
+  | .arr xs => Scry.baselineStringsGo .nil (Json.Jsons.toList xs)
   | .obj _ => match Json.get j "ids" with
     | .some v => match v with
-      | .arr xs => Scry.baselineStringsGo .nil (Jsons.toList xs)
+      | .arr xs => Scry.baselineStringsGo .nil (Json.Jsons.toList xs)
       | _ => .error "\"ids\" must be an array of strings"
     | .none => match Json.get j "findings" with
       | .some v => match v with
-        | .arr xs => Scry.baselineFindingIdsGo .nil (Jsons.toList xs)
+        | .arr xs => Scry.baselineFindingIdsGo .nil (Json.Jsons.toList xs)
         | _ => .error "\"findings\" must be an array"
       | .none => match Json.get j "runs" with
         | .some v => match v with
-          | .arr xs => .ok (Scry.sarifFingerprints (Jsons.toList xs))
+          | .arr xs => .ok (Scry.sarifFingerprints (Json.Jsons.toList xs))
           | _ => .error "\"runs\" must be an array"
         | .none => .error
             "expected a baseline object (\"ids\"), a findings report, or a SARIF log"
@@ -389,7 +389,7 @@ def Scry.emitBudgetJson (limits : List Scry.BudgetLimit)
     , ("exceeded", Json.mkBool (Scry.budgetFailed limits fs)) ]
 
 /-- The plain JSON report. `total` is every finding the analysis produced; `findings`
-is the post-baseline set (and `counts.baselineSuppressed` says how many were known). -/
+is the post-baseline Optic.set (and `counts.baselineSuppressed` says how many were known). -/
 def Scry.emitJson (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (files : List Scry.EmitFileReport) (findings : List Scry.EmitFinding)
     (warnings : List Scry.EmitWarning) (notes : List (String × Scry.BudgetNote))
@@ -511,7 +511,7 @@ def Scry.emitUsage : String :=
   ++ "  --baseline suppresses known ids; a new finding is named and exits 1.\n"
   ++ "  --budget N caps new findings; error=N/warning=N/note=N caps one severity.\n"
   ++ "  --update-baseline writes the ids this run found and exits 0.\n"
-  ++ "  exit: 0 clean, 1 new finding/--fail-on-finding/over budget/usage or IO.\n"
+  ++ "  exit: 0 clean, 1 new finding/--fail-on-finding/Optic.over budget/usage or IO.\n"
 
 /-- The one-line addition to `scry findings --help`. -/
 def Scry.emitHelpLine : String :=

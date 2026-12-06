@@ -99,7 +99,7 @@ def jNat (j : Json) (path : List String) : Nat :=
 
 def jList (j : Json) (path : List String) : List Json :=
   match jAt j path with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 
 def readJson (path : String) : EIO Json := do
@@ -153,7 +153,7 @@ def relative (p : String) : Bool :=
 /-- A fact row's column `k` (the first pair with that key). -/
 def column (r : Json) (k : String) : String :=
   let pairOf : Json → Option String := fun p => match p with
-    | .arr xs => match Jsons.toList xs with
+    | .arr xs => match Json.Jsons.toList xs with
       | .cons k0 (.cons v _) => match k0 with
         | .str s => match String.eq s k with
           | .true => match v with

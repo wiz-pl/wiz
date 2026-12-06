@@ -80,21 +80,21 @@ def Option.okOr {A : Type} (e : Error) : Option A → Result A
   | .none => .err e
 def Vec.index {A : Type} (v : Vec A) (i : U64) : Result A := Option.okOr .outOfBounds (List.getOpt i.val v.items)
 def Vec.mkL {A : Type} (items : List A) : Vec A := Vec.mk items
--- the place `v.items` (a field lens), and `&mut v[i]`, as a lawful partial lens: in the
--- model it is `List.atL`; natively it is `takeAt`/`fillAt` (the hole is a scalar)
-def Vec.itemsL {A : Type} : Lens (Vec A) (List A) := fun v =>
+-- the place `v.items` (a field Optic.lens), and `&mut v[i]`, as a lawful partial Optic.lens: in the
+-- model it is `Optic.List.atL`; natively it is `takeAt`/`fillAt` (the hole is a scalar)
+def Vec.itemsL {A : Type} : Optic.Lens (Vec A) (List A) := fun v =>
   (v.items, Vec.mkL)
-def Vec.indexMut {A : Type} (i : U64) : PLens (Vec A) A :=
-  PLens.comp (Lens.toP Vec.itemsL) (List.atL i.val)
+def Vec.indexMut {A : Type} (i : U64) : Optic.PLens (Vec A) A :=
+  Optic.PLens.comp (Optic.Lens.toP Vec.itemsL) (Optic.List.atL i.val)
 -- its laws (what the front end generates for a place function): the composite's laws
--- are `List.atL`'s, because putting into the `items` field and reading it back is
+-- are `Optic.List.atL`'s, because putting into the `items` field and reading it back is
 -- definitional
-def Vec.indexMut_lawful {A : Type} (i : U64) : PLens.Lawful (@Vec.indexMut A i) :=
-  (fun v => Store.underR_gp Vec.mkL v.items v rfl (List.atL i.val v.items) (List.atL_gp i.val v.items),
-   fun v => Store.underR_pg Vec.mkL (List.atL i.val) (Vec.indexMut i) (fun x => rfl)
-     (List.atL i.val v.items) (List.atL_pg i.val v.items),
-   fun v => Store.underR_pp Vec.mkL (List.atL i.val) (Vec.indexMut i) (fun x => rfl)
-     (List.atL i.val v.items) (List.atL_pp i.val v.items))
+def Vec.indexMut_lawful {A : Type} (i : U64) : Optic.PLens.Lawful (@Vec.indexMut A i) :=
+  (fun v => Optic.Store.underR_gp Vec.mkL v.items v rfl (Optic.List.atL i.val v.items) (Optic.List.atL_gp i.val v.items),
+   fun v => Optic.Store.underR_pg Vec.mkL (Optic.List.atL i.val) (Vec.indexMut i) (fun x => rfl)
+     (Optic.List.atL i.val v.items) (Optic.List.atL_pg i.val v.items),
+   fun v => Optic.Store.underR_pp Vec.mkL (Optic.List.atL i.val) (Vec.indexMut i) (fun x => rfl)
+     (Optic.List.atL i.val v.items) (Optic.List.atL_pp i.val v.items))
 -- `v.get_mut(i)`: `Option<&mut A>`, a borrow of the element or the vector back
 def Vec.getMut {0 ρ : Region} {A : Type} (i : U64) (1 v : Uniq ρ (Vec A)) : MutOpt ρ A (Vec A) :=
   match Mut.ofPLens v (Vec.indexMut i) with

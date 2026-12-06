@@ -5,8 +5,8 @@ import Data.ListLemmas
 /-!
 # WordArray
 
-Unboxed arrays of machine words (`import WordArray`): `U8Array`, `U32Array` and
-`U64Array`, functional values updated in place when they are unique (as `Array`).
+Unboxed arrays of machine words (`import WordArray`): `WordArray.U8Array`, `WordArray.U32Array` and
+`WordArray.U64Array`, functional values updated in place when they are unique (as `Array`).
 
 The model. Each is a list of words, and every operation below is defined on that
 list: the kernel computes with the definitions, proofs see them (the laws at the
@@ -19,7 +19,7 @@ then a `cons`-cell drop; `get`/`set`/`slice`/`append` read through `toList`.
 
 Compiled code runs natives instead (`runtime/`, `wiz_warray_*`), by
 `implemented_by`. An array is then a header and one C array of `uint8_t`, `uint32_t`
-or `uint64_t` with its length: no element is a Wiz object, so a 1M-element `U32Array`
+or `uint64_t` with its length: no element is a Wiz object, so a 1M-element `WordArray.U32Array`
 is 4 MB with nothing for reference counting to visit (an `Array U32` is 8 MB of
 `wiz_val`s; a `List U32` 24 MB of cells). An update copies the array when it is
 shared and changes it in place when it is unique. C code given an array (`link_c`,
@@ -32,380 +32,380 @@ nothing, as in the model. Where they part: the natives abort when memory runs ou
 The tests (group `natives`) run the same programs under the interpreter (the model)
 and compiled (the natives), C and LLVM.
 
-Not here: arrays of other widths (`U16`, `I32`; add one the same way), in-place
+Logic.Not here: arrays of other widths (`U16`, `I32`; add one the same way), in-place
 slices that share storage (a slice copies, unless it is a unique prefix), sorting.
 -/
 
-def List.getD {A : Type} : List A → Nat → A → A
+def WordArray.List.getD {A : Type} : List A → Nat → A → A
   | .nil, _, d => d
   | .cons x _, .zero, _ => x
-  | .cons _ xs, .succ i, d => List.getD xs i d
+  | .cons _ xs, .succ i, d => WordArray.List.getD xs i d
 -- `y` at `i` (the same list when `i` is out of range)
-def List.setAt {A : Type} : List A → Nat → A → List A
+def WordArray.List.setAt {A : Type} : List A → Nat → A → List A
   | .nil, _, _ => .nil
   | .cons _ xs, .zero, y => .cons y xs
-  | .cons x xs, .succ i, y => .cons x (List.setAt xs i y)
-def List.dropLast {A : Type} : List A → List A
+  | .cons x xs, .succ i, y => .cons x (WordArray.List.setAt xs i y)
+def WordArray.List.dropLast {A : Type} : List A → List A
   | .nil => .nil
   | .cons x xs => match xs with
     | .nil => .nil
-    | .cons _ _ => .cons x (List.dropLast xs)
+    | .cons _ _ => .cons x (WordArray.List.dropLast xs)
 
 -- Laws (the arrays' laws below follow from these)
 
 -- The model stores the list **reversed** (see the module note), so `push` is a
--- `cons` and `U8Array.size_push` is `rfl`; the old `List.length_snoc` lemma (the
+-- `cons` and `WordArray.U8Array.size_push` is `rfl`; the old `List.length_snoc` lemma (the
 -- `List.append l [x]` push) is neither used nor needed. It is deliberately absent:
 -- the self-hosted frontend rejected its equation (libdiff classified it as the
--- `WordArray.wiz:50 List.length_snoc` real bug, which then hid `U32Array`/`U64Array`
+-- `WordArray.wiz:50 List.length_snoc` real bug, which then hid `WordArray.U32Array`/`WordArray.U64Array`
 -- from `Egraph`, `EqPlan` and `Lower`). Keep the invariant: add a snoc-shaped law
 -- only if a definition goes back to appending at the end of the stored list.
-def List.getD_snoc {A : Type} (x d : A) : (l : List A) →
-    List.getD (List.append l (.cons x .nil)) (List.length l) d = x
+def WordArray.List.getD_snoc {A : Type} (x d : A) : (l : List A) →
+    WordArray.List.getD (List.append l (.cons x .nil)) (List.length l) d = x
   | .nil => rfl
-  | .cons _ xs => List.getD_snoc x d xs
+  | .cons _ xs => WordArray.List.getD_snoc x d xs
 
 /-- `getD` at the pushed index in the reversed representation: pushing `x` conses it
 onto the stored (reversed) list, so its reading is `reverse l ++ [x]`. -/
-def List.getD_push_rev {A : Type} (x d : A) (l : List A) :
-    List.getD (List.reverse (List.cons x l)) (List.length l) d = x :=
-  Eq.trans
-    (Eq.congrArg (fun (i : Nat) => List.getD (List.reverse (List.cons x l)) i d)
-      (Eq.symm (List.length_reverse l)))
-    (Eq.trans
-      (Eq.congrArg (fun t => List.getD t (List.length (List.reverse l)) d)
+def WordArray.List.getD_push_rev {A : Type} (x d : A) (l : List A) :
+    WordArray.List.getD (List.reverse (List.cons x l)) (List.length l) d = x :=
+  Logic.Eq.trans
+    (Logic.Eq.congrArg (fun (i : Nat) => WordArray.List.getD (List.reverse (List.cons x l)) i d)
+      (Logic.Eq.symm (List.length_reverse l)))
+    (Logic.Eq.trans
+      (Logic.Eq.congrArg (fun t => WordArray.List.getD t (List.length (List.reverse l)) d)
         (List.reverse_cons x l))
-      (List.getD_snoc x d (List.reverse l)))
-def List.length_setAt {A : Type} (y : A) : (l : List A) → (i : Nat) →
-    List.length (List.setAt l i y) = List.length l
+      (WordArray.List.getD_snoc x d (List.reverse l)))
+def WordArray.List.length_setAt {A : Type} (y : A) : (l : List A) → (i : Nat) →
+    List.length (WordArray.List.setAt l i y) = List.length l
   | .nil, _ => rfl
   | .cons _ _, .zero => rfl
-  | .cons _ xs, .succ i => Eq.congrArg Nat.succ (List.length_setAt y xs i)
-def List.getD_setAt {A : Type} (y d : A) : (l : List A) → (i : Nat) →
-    Nat.lt i (List.length l) = .true → List.getD (List.setAt l i y) i d = y
+  | .cons _ xs, .succ i => Logic.Eq.congrArg Nat.succ (WordArray.List.length_setAt y xs i)
+def WordArray.List.getD_setAt {A : Type} (y d : A) : (l : List A) → (i : Nat) →
+    Nat.lt i (List.length l) = .true → WordArray.List.getD (WordArray.List.setAt l i y) i d = y
   | .nil, .zero, h => absurd h.1
   | .nil, .succ _, h => absurd h.1
   | .cons _ _, .zero, _ => rfl
-  | .cons _ xs, .succ i, h => List.getD_setAt y d xs i h
-def List.length_append {A : Type} : (l m : List A) →
+  | .cons _ xs, .succ i, h => WordArray.List.getD_setAt y d xs i h
+def WordArray.List.length_append {A : Type} : (l m : List A) →
     List.length (List.append l m) = Nat.add (List.length l) (List.length m)
   | .nil, _ => rfl
-  | .cons _ xs, m => Eq.congrArg Nat.succ (List.length_append xs m)
+  | .cons _ xs, m => Logic.Eq.congrArg Nat.succ (WordArray.List.length_append xs m)
 
--- ## U8Array
+-- ## WordArray.U8Array
 
-sealed inductive U8Array where
+sealed inductive WordArray.U8Array where
   | private mk (toList : List U8)
 
 /-- The elements in order (the stored list is reversed). -/
-def U8Array.toList : U8Array → List U8
+def WordArray.U8Array.toList : WordArray.U8Array → List U8
   | .mk l => List.reverse l
-def U8Array.ofList (l : List U8) : U8Array := .mk (List.reverse l)
-def U8Array.empty : U8Array := .mk .nil
-def U8Array.size (a : U8Array) : Nat := match a with
+def WordArray.U8Array.ofList (l : List U8) : WordArray.U8Array := .mk (List.reverse l)
+def WordArray.U8Array.empty : WordArray.U8Array := .mk .nil
+def WordArray.U8Array.size (a : WordArray.U8Array) : Nat := match a with
   | .mk l => List.length l
 -- the element at `i`, or `d` (`get`: or 0)
-def U8Array.getD (a : U8Array) (i : Nat) (d : U8) : U8 := List.getD a.toList i d
-def U8Array.get (a : U8Array) (i : Nat) : U8 := U8Array.getD a i (U8.ofNat 0)
+def WordArray.U8Array.getD (a : WordArray.U8Array) (i : Nat) (d : U8) : U8 := WordArray.List.getD a.toList i d
+def WordArray.U8Array.get (a : WordArray.U8Array) (i : Nat) : U8 := WordArray.U8Array.getD a i (U8.ofNat 0)
 -- `x` at `i` (nothing changes when `i ≥ size a`)
-def U8Array.set (a : U8Array) (i : Nat) (x : U8) : U8Array := U8Array.ofList (List.setAt a.toList i x)
+def WordArray.U8Array.set (a : WordArray.U8Array) (i : Nat) (x : U8) : WordArray.U8Array := WordArray.U8Array.ofList (WordArray.List.setAt a.toList i x)
 -- a `cons` on the stored (reversed) list: O(1), the model's builder step
-def U8Array.push (a : U8Array) (x : U8) : U8Array := match a with
+def WordArray.U8Array.push (a : WordArray.U8Array) (x : U8) : WordArray.U8Array := match a with
   | .mk l => .mk (.cons x l)
 -- without the last element: drop the stored list's head
-def U8Array.pop (a : U8Array) : U8Array := match a with
+def WordArray.U8Array.pop (a : WordArray.U8Array) : WordArray.U8Array := match a with
   | .mk l => match l with
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def U8Array.slice (a : U8Array) (start n : Nat) : U8Array := U8Array.ofList (List.take n (List.drop start a.toList))
-def U8Array.append (a b : U8Array) : U8Array := U8Array.ofList (List.append a.toList b.toList)
+def WordArray.U8Array.slice (a : WordArray.U8Array) (start n : Nat) : WordArray.U8Array := WordArray.U8Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U8Array.append (a b : WordArray.U8Array) : WordArray.U8Array := WordArray.U8Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
-def U8Array.toList_ofList (l : List U8) : U8Array.toList (U8Array.ofList l) = l :=
+def WordArray.U8Array.toList_ofList (l : List U8) : WordArray.U8Array.toList (WordArray.U8Array.ofList l) = l :=
   List.reverse_reverse l
 -- (Wiz loops over the operations above, so natives too when compiled)
-def U8Array.pushN (x : U8) : Nat → U8Array → U8Array
+def WordArray.U8Array.pushN (x : U8) : Nat → WordArray.U8Array → WordArray.U8Array
   | .zero, a => a
-  | .succ n, a => U8Array.pushN x n (U8Array.push a x)
-def U8Array.replicate (n : Nat) (x : U8) : U8Array := U8Array.pushN x n U8Array.empty
-def U8Array.foldlFrom {B : Type} (a : U8Array) (f : B → U8 → B) : Nat → Nat → B → B
+  | .succ n, a => WordArray.U8Array.pushN x n (WordArray.U8Array.push a x)
+def WordArray.U8Array.replicate (n : Nat) (x : U8) : WordArray.U8Array := WordArray.U8Array.pushN x n WordArray.U8Array.empty
+def WordArray.U8Array.foldlFrom {B : Type} (a : WordArray.U8Array) (f : B → U8 → B) : Nat → Nat → B → B
   | .zero, _, b => b
-  | .succ k, i, b => U8Array.foldlFrom a f k (Nat.succ i) (f b (U8Array.get a i))
+  | .succ k, i, b => WordArray.U8Array.foldlFrom a f k (Nat.succ i) (f b (WordArray.U8Array.get a i))
 -- `f (… (f b a[0]) …) a[n-1]`, by index
-def U8Array.foldl {B : Type} (f : B → U8 → B) (b : B) (a : U8Array) : B :=
-  U8Array.foldlFrom a f (U8Array.size a) 0 b
+def WordArray.U8Array.foldl {B : Type} (f : B → U8 → B) (b : B) (a : WordArray.U8Array) : B :=
+  WordArray.U8Array.foldlFrom a f (WordArray.U8Array.size a) 0 b
 
-extern "wiz_u8array_of_list" U8Array.ofListNative : List U8 → U8Array
-extern "wiz_warray_to_list" U8Array.toListNative : U8Array → List U8
-attribute [implemented_by U8Array.ofListNative U8Array.toListNative] U8Array.mk
+extern "wiz_u8array_of_list" WordArray.U8Array.ofListNative : List U8 → WordArray.U8Array
+extern "wiz_warray_to_list" WordArray.U8Array.toListNative : WordArray.U8Array → List U8
+attribute [implemented_by WordArray.U8Array.ofListNative WordArray.U8Array.toListNative] WordArray.U8Array.mk
 -- the model stores the list reversed, so the two boundaries are natives: compiled
 -- `ofList`/`toList` take the array's forward order, exactly as before
-attribute [implemented_by U8Array.ofListNative] U8Array.ofList
-attribute [implemented_by U8Array.toListNative] U8Array.toList
-extern "wiz_u8array_empty" U8Array.emptyNative : U8Array
-extern "wiz_warray_size" U8Array.sizeNative : U8Array → NatObj
-extern "wiz_warray_get" U8Array.getDNative : U8Array → NatObj → U8 → U8
-extern "wiz_warray_set" U8Array.setNative : U8Array → NatObj → U8 → U8Array
-extern "wiz_warray_push" U8Array.pushNative : U8Array → U8 → U8Array
-extern "wiz_warray_pop" U8Array.popNative : U8Array → U8Array
-extern "wiz_warray_slice" U8Array.sliceNative : U8Array → NatObj → NatObj → U8Array
-extern "wiz_warray_append" U8Array.appendNative : U8Array → U8Array → U8Array
-attribute [implemented_by U8Array.emptyNative] U8Array.empty
-attribute [implemented_by U8Array.sizeNative] U8Array.size
-attribute [implemented_by U8Array.getDNative] U8Array.getD
-attribute [implemented_by U8Array.setNative] U8Array.set
-attribute [implemented_by U8Array.pushNative] U8Array.push
-attribute [implemented_by U8Array.popNative] U8Array.pop
-attribute [implemented_by U8Array.sliceNative] U8Array.slice
-attribute [implemented_by U8Array.appendNative] U8Array.append
+attribute [implemented_by WordArray.U8Array.ofListNative] WordArray.U8Array.ofList
+attribute [implemented_by WordArray.U8Array.toListNative] WordArray.U8Array.toList
+extern "wiz_u8array_empty" WordArray.U8Array.emptyNative : WordArray.U8Array
+extern "wiz_warray_size" WordArray.U8Array.sizeNative : WordArray.U8Array → NatObj
+extern "wiz_warray_get" WordArray.U8Array.getDNative : WordArray.U8Array → NatObj → U8 → U8
+extern "wiz_warray_set" WordArray.U8Array.setNative : WordArray.U8Array → NatObj → U8 → WordArray.U8Array
+extern "wiz_warray_push" WordArray.U8Array.pushNative : WordArray.U8Array → U8 → WordArray.U8Array
+extern "wiz_warray_pop" WordArray.U8Array.popNative : WordArray.U8Array → WordArray.U8Array
+extern "wiz_warray_slice" WordArray.U8Array.sliceNative : WordArray.U8Array → NatObj → NatObj → WordArray.U8Array
+extern "wiz_warray_append" WordArray.U8Array.appendNative : WordArray.U8Array → WordArray.U8Array → WordArray.U8Array
+attribute [implemented_by WordArray.U8Array.emptyNative] WordArray.U8Array.empty
+attribute [implemented_by WordArray.U8Array.sizeNative] WordArray.U8Array.size
+attribute [implemented_by WordArray.U8Array.getDNative] WordArray.U8Array.getD
+attribute [implemented_by WordArray.U8Array.setNative] WordArray.U8Array.set
+attribute [implemented_by WordArray.U8Array.pushNative] WordArray.U8Array.push
+attribute [implemented_by WordArray.U8Array.popNative] WordArray.U8Array.pop
+attribute [implemented_by WordArray.U8Array.sliceNative] WordArray.U8Array.slice
+attribute [implemented_by WordArray.U8Array.appendNative] WordArray.U8Array.append
 -- laws (on the model; the natives are trusted to keep them)
-def U8Array.size_empty : U8Array.size U8Array.empty = 0 := rfl
-def U8Array.size_push (a : U8Array) (x : U8) : U8Array.size (U8Array.push a x) = Nat.succ (U8Array.size a) :=
+def WordArray.U8Array.size_empty : WordArray.U8Array.size WordArray.U8Array.empty = 0 := rfl
+def WordArray.U8Array.size_push (a : WordArray.U8Array) (x : U8) : WordArray.U8Array.size (WordArray.U8Array.push a x) = Nat.succ (WordArray.U8Array.size a) :=
   match a with
   | .mk _ => rfl
-def U8Array.getD_push (a : U8Array) (x d : U8) : U8Array.getD (U8Array.push a x) (U8Array.size a) d = x :=
+def WordArray.U8Array.getD_push (a : WordArray.U8Array) (x d : U8) : WordArray.U8Array.getD (WordArray.U8Array.push a x) (WordArray.U8Array.size a) d = x :=
   match a with
-  | .mk l => List.getD_push_rev x d l
-def U8Array.size_set (a : U8Array) (i : Nat) (x : U8) : U8Array.size (U8Array.set a i x) = U8Array.size a :=
+  | .mk l => WordArray.List.getD_push_rev x d l
+def WordArray.U8Array.size_set (a : WordArray.U8Array) (i : Nat) (x : U8) : WordArray.U8Array.size (WordArray.U8Array.set a i x) = WordArray.U8Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
-      (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
-        (List.length_setAt x (List.reverse l) i)
+    Logic.Eq.trans
+      (List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Logic.Eq.trans
+        (WordArray.List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
-def U8Array.getD_set (a : U8Array) (i : Nat) (x d : U8) :
-    Nat.lt i (U8Array.size a) = .true → U8Array.getD (U8Array.set a i x) i d = x :=
+def WordArray.U8Array.getD_set (a : WordArray.U8Array) (i : Nat) (x d : U8) :
+    Nat.lt i (WordArray.U8Array.size a) = .true → WordArray.U8Array.getD (WordArray.U8Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
-        (U8Array.toList_ofList (List.setAt (List.reverse l) i x)))
-      (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
-def U8Array.size_append (a b : U8Array) : U8Array.size (U8Array.append a b) = Nat.add (U8Array.size a) (U8Array.size b) :=
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
+        (WordArray.U8Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+def WordArray.U8Array.size_append (a b : WordArray.U8Array) : WordArray.U8Array.size (WordArray.U8Array.append a b) = Nat.add (WordArray.U8Array.size a) (WordArray.U8Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
-          (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+        (Logic.Eq.trans
+          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
-def U8Array.ofList_toList : (a : U8Array) → U8Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U8Array.mk t) (List.reverse_reverse l)
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+def WordArray.U8Array.ofList_toList : (a : WordArray.U8Array) → WordArray.U8Array.ofList a.toList = a
+  | .mk l => Logic.Eq.congrArg (fun t => WordArray.U8Array.mk t) (List.reverse_reverse l)
 
--- ## U32Array
+-- ## WordArray.U32Array
 
-sealed inductive U32Array where
+sealed inductive WordArray.U32Array where
   | private mk (toList : List U32)
 
 /-- The elements in order (the stored list is reversed). -/
-def U32Array.toList : U32Array → List U32
+def WordArray.U32Array.toList : WordArray.U32Array → List U32
   | .mk l => List.reverse l
-def U32Array.ofList (l : List U32) : U32Array := .mk (List.reverse l)
-def U32Array.empty : U32Array := .mk .nil
-def U32Array.size (a : U32Array) : Nat := match a with
+def WordArray.U32Array.ofList (l : List U32) : WordArray.U32Array := .mk (List.reverse l)
+def WordArray.U32Array.empty : WordArray.U32Array := .mk .nil
+def WordArray.U32Array.size (a : WordArray.U32Array) : Nat := match a with
   | .mk l => List.length l
 -- the element at `i`, or `d` (`get`: or 0)
-def U32Array.getD (a : U32Array) (i : Nat) (d : U32) : U32 := List.getD a.toList i d
-def U32Array.get (a : U32Array) (i : Nat) : U32 := U32Array.getD a i (U32.ofNat 0)
+def WordArray.U32Array.getD (a : WordArray.U32Array) (i : Nat) (d : U32) : U32 := WordArray.List.getD a.toList i d
+def WordArray.U32Array.get (a : WordArray.U32Array) (i : Nat) : U32 := WordArray.U32Array.getD a i (U32.ofNat 0)
 -- `x` at `i` (nothing changes when `i ≥ size a`)
-def U32Array.set (a : U32Array) (i : Nat) (x : U32) : U32Array := U32Array.ofList (List.setAt a.toList i x)
+def WordArray.U32Array.set (a : WordArray.U32Array) (i : Nat) (x : U32) : WordArray.U32Array := WordArray.U32Array.ofList (WordArray.List.setAt a.toList i x)
 -- a `cons` on the stored (reversed) list: O(1), the model's builder step
-def U32Array.push (a : U32Array) (x : U32) : U32Array := match a with
+def WordArray.U32Array.push (a : WordArray.U32Array) (x : U32) : WordArray.U32Array := match a with
   | .mk l => .mk (.cons x l)
 -- without the last element: drop the stored list's head
-def U32Array.pop (a : U32Array) : U32Array := match a with
+def WordArray.U32Array.pop (a : WordArray.U32Array) : WordArray.U32Array := match a with
   | .mk l => match l with
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def U32Array.slice (a : U32Array) (start n : Nat) : U32Array := U32Array.ofList (List.take n (List.drop start a.toList))
-def U32Array.append (a b : U32Array) : U32Array := U32Array.ofList (List.append a.toList b.toList)
+def WordArray.U32Array.slice (a : WordArray.U32Array) (start n : Nat) : WordArray.U32Array := WordArray.U32Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U32Array.append (a b : WordArray.U32Array) : WordArray.U32Array := WordArray.U32Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
-def U32Array.toList_ofList (l : List U32) : U32Array.toList (U32Array.ofList l) = l :=
+def WordArray.U32Array.toList_ofList (l : List U32) : WordArray.U32Array.toList (WordArray.U32Array.ofList l) = l :=
   List.reverse_reverse l
 -- (Wiz loops over the operations above, so natives too when compiled)
-def U32Array.pushN (x : U32) : Nat → U32Array → U32Array
+def WordArray.U32Array.pushN (x : U32) : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, a => a
-  | .succ n, a => U32Array.pushN x n (U32Array.push a x)
-def U32Array.replicate (n : Nat) (x : U32) : U32Array := U32Array.pushN x n U32Array.empty
-def U32Array.foldlFrom {B : Type} (a : U32Array) (f : B → U32 → B) : Nat → Nat → B → B
+  | .succ n, a => WordArray.U32Array.pushN x n (WordArray.U32Array.push a x)
+def WordArray.U32Array.replicate (n : Nat) (x : U32) : WordArray.U32Array := WordArray.U32Array.pushN x n WordArray.U32Array.empty
+def WordArray.U32Array.foldlFrom {B : Type} (a : WordArray.U32Array) (f : B → U32 → B) : Nat → Nat → B → B
   | .zero, _, b => b
-  | .succ k, i, b => U32Array.foldlFrom a f k (Nat.succ i) (f b (U32Array.get a i))
+  | .succ k, i, b => WordArray.U32Array.foldlFrom a f k (Nat.succ i) (f b (WordArray.U32Array.get a i))
 -- `f (… (f b a[0]) …) a[n-1]`, by index
-def U32Array.foldl {B : Type} (f : B → U32 → B) (b : B) (a : U32Array) : B :=
-  U32Array.foldlFrom a f (U32Array.size a) 0 b
+def WordArray.U32Array.foldl {B : Type} (f : B → U32 → B) (b : B) (a : WordArray.U32Array) : B :=
+  WordArray.U32Array.foldlFrom a f (WordArray.U32Array.size a) 0 b
 
-extern "wiz_u32array_of_list" U32Array.ofListNative : List U32 → U32Array
-extern "wiz_warray_to_list" U32Array.toListNative : U32Array → List U32
-attribute [implemented_by U32Array.ofListNative U32Array.toListNative] U32Array.mk
+extern "wiz_u32array_of_list" WordArray.U32Array.ofListNative : List U32 → WordArray.U32Array
+extern "wiz_warray_to_list" WordArray.U32Array.toListNative : WordArray.U32Array → List U32
+attribute [implemented_by WordArray.U32Array.ofListNative WordArray.U32Array.toListNative] WordArray.U32Array.mk
 -- the model stores the list reversed, so the two boundaries are natives: compiled
 -- `ofList`/`toList` take the array's forward order, exactly as before
-attribute [implemented_by U32Array.ofListNative] U32Array.ofList
-attribute [implemented_by U32Array.toListNative] U32Array.toList
-extern "wiz_u32array_empty" U32Array.emptyNative : U32Array
-extern "wiz_warray_size" U32Array.sizeNative : U32Array → NatObj
-extern "wiz_warray_get" U32Array.getDNative : U32Array → NatObj → U32 → U32
-extern "wiz_warray_set" U32Array.setNative : U32Array → NatObj → U32 → U32Array
-extern "wiz_warray_push" U32Array.pushNative : U32Array → U32 → U32Array
-extern "wiz_warray_pop" U32Array.popNative : U32Array → U32Array
-extern "wiz_warray_slice" U32Array.sliceNative : U32Array → NatObj → NatObj → U32Array
-extern "wiz_warray_append" U32Array.appendNative : U32Array → U32Array → U32Array
-attribute [implemented_by U32Array.emptyNative] U32Array.empty
-attribute [implemented_by U32Array.sizeNative] U32Array.size
-attribute [implemented_by U32Array.getDNative] U32Array.getD
-attribute [implemented_by U32Array.setNative] U32Array.set
-attribute [implemented_by U32Array.pushNative] U32Array.push
-attribute [implemented_by U32Array.popNative] U32Array.pop
-attribute [implemented_by U32Array.sliceNative] U32Array.slice
-attribute [implemented_by U32Array.appendNative] U32Array.append
+attribute [implemented_by WordArray.U32Array.ofListNative] WordArray.U32Array.ofList
+attribute [implemented_by WordArray.U32Array.toListNative] WordArray.U32Array.toList
+extern "wiz_u32array_empty" WordArray.U32Array.emptyNative : WordArray.U32Array
+extern "wiz_warray_size" WordArray.U32Array.sizeNative : WordArray.U32Array → NatObj
+extern "wiz_warray_get" WordArray.U32Array.getDNative : WordArray.U32Array → NatObj → U32 → U32
+extern "wiz_warray_set" WordArray.U32Array.setNative : WordArray.U32Array → NatObj → U32 → WordArray.U32Array
+extern "wiz_warray_push" WordArray.U32Array.pushNative : WordArray.U32Array → U32 → WordArray.U32Array
+extern "wiz_warray_pop" WordArray.U32Array.popNative : WordArray.U32Array → WordArray.U32Array
+extern "wiz_warray_slice" WordArray.U32Array.sliceNative : WordArray.U32Array → NatObj → NatObj → WordArray.U32Array
+extern "wiz_warray_append" WordArray.U32Array.appendNative : WordArray.U32Array → WordArray.U32Array → WordArray.U32Array
+attribute [implemented_by WordArray.U32Array.emptyNative] WordArray.U32Array.empty
+attribute [implemented_by WordArray.U32Array.sizeNative] WordArray.U32Array.size
+attribute [implemented_by WordArray.U32Array.getDNative] WordArray.U32Array.getD
+attribute [implemented_by WordArray.U32Array.setNative] WordArray.U32Array.set
+attribute [implemented_by WordArray.U32Array.pushNative] WordArray.U32Array.push
+attribute [implemented_by WordArray.U32Array.popNative] WordArray.U32Array.pop
+attribute [implemented_by WordArray.U32Array.sliceNative] WordArray.U32Array.slice
+attribute [implemented_by WordArray.U32Array.appendNative] WordArray.U32Array.append
 -- laws (on the model; the natives are trusted to keep them)
-def U32Array.size_empty : U32Array.size U32Array.empty = 0 := rfl
-def U32Array.size_push (a : U32Array) (x : U32) : U32Array.size (U32Array.push a x) = Nat.succ (U32Array.size a) :=
+def WordArray.U32Array.size_empty : WordArray.U32Array.size WordArray.U32Array.empty = 0 := rfl
+def WordArray.U32Array.size_push (a : WordArray.U32Array) (x : U32) : WordArray.U32Array.size (WordArray.U32Array.push a x) = Nat.succ (WordArray.U32Array.size a) :=
   match a with
   | .mk _ => rfl
-def U32Array.getD_push (a : U32Array) (x d : U32) : U32Array.getD (U32Array.push a x) (U32Array.size a) d = x :=
+def WordArray.U32Array.getD_push (a : WordArray.U32Array) (x d : U32) : WordArray.U32Array.getD (WordArray.U32Array.push a x) (WordArray.U32Array.size a) d = x :=
   match a with
-  | .mk l => List.getD_push_rev x d l
-def U32Array.size_set (a : U32Array) (i : Nat) (x : U32) : U32Array.size (U32Array.set a i x) = U32Array.size a :=
+  | .mk l => WordArray.List.getD_push_rev x d l
+def WordArray.U32Array.size_set (a : WordArray.U32Array) (i : Nat) (x : U32) : WordArray.U32Array.size (WordArray.U32Array.set a i x) = WordArray.U32Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
-      (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
-        (List.length_setAt x (List.reverse l) i)
+    Logic.Eq.trans
+      (List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Logic.Eq.trans
+        (WordArray.List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
-def U32Array.getD_set (a : U32Array) (i : Nat) (x d : U32) :
-    Nat.lt i (U32Array.size a) = .true → U32Array.getD (U32Array.set a i x) i d = x :=
+def WordArray.U32Array.getD_set (a : WordArray.U32Array) (i : Nat) (x d : U32) :
+    Nat.lt i (WordArray.U32Array.size a) = .true → WordArray.U32Array.getD (WordArray.U32Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
-        (U32Array.toList_ofList (List.setAt (List.reverse l) i x)))
-      (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
-def U32Array.size_append (a b : U32Array) : U32Array.size (U32Array.append a b) = Nat.add (U32Array.size a) (U32Array.size b) :=
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
+        (WordArray.U32Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+def WordArray.U32Array.size_append (a b : WordArray.U32Array) : WordArray.U32Array.size (WordArray.U32Array.append a b) = Nat.add (WordArray.U32Array.size a) (WordArray.U32Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
-          (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+        (Logic.Eq.trans
+          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
-def U32Array.ofList_toList : (a : U32Array) → U32Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U32Array.mk t) (List.reverse_reverse l)
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+def WordArray.U32Array.ofList_toList : (a : WordArray.U32Array) → WordArray.U32Array.ofList a.toList = a
+  | .mk l => Logic.Eq.congrArg (fun t => WordArray.U32Array.mk t) (List.reverse_reverse l)
 
--- ## U64Array
+-- ## WordArray.U64Array
 
-sealed inductive U64Array where
+sealed inductive WordArray.U64Array where
   | private mk (toList : List U64)
 
 /-- The elements in order (the stored list is reversed). -/
-def U64Array.toList : U64Array → List U64
+def WordArray.U64Array.toList : WordArray.U64Array → List U64
   | .mk l => List.reverse l
-def U64Array.ofList (l : List U64) : U64Array := .mk (List.reverse l)
-def U64Array.empty : U64Array := .mk .nil
-def U64Array.size (a : U64Array) : Nat := match a with
+def WordArray.U64Array.ofList (l : List U64) : WordArray.U64Array := .mk (List.reverse l)
+def WordArray.U64Array.empty : WordArray.U64Array := .mk .nil
+def WordArray.U64Array.size (a : WordArray.U64Array) : Nat := match a with
   | .mk l => List.length l
 -- the element at `i`, or `d` (`get`: or 0)
-def U64Array.getD (a : U64Array) (i : Nat) (d : U64) : U64 := List.getD a.toList i d
-def U64Array.get (a : U64Array) (i : Nat) : U64 := U64Array.getD a i (U64.ofNat 0)
+def WordArray.U64Array.getD (a : WordArray.U64Array) (i : Nat) (d : U64) : U64 := WordArray.List.getD a.toList i d
+def WordArray.U64Array.get (a : WordArray.U64Array) (i : Nat) : U64 := WordArray.U64Array.getD a i (U64.ofNat 0)
 -- `x` at `i` (nothing changes when `i ≥ size a`)
-def U64Array.set (a : U64Array) (i : Nat) (x : U64) : U64Array := U64Array.ofList (List.setAt a.toList i x)
+def WordArray.U64Array.set (a : WordArray.U64Array) (i : Nat) (x : U64) : WordArray.U64Array := WordArray.U64Array.ofList (WordArray.List.setAt a.toList i x)
 -- a `cons` on the stored (reversed) list: O(1), the model's builder step
-def U64Array.push (a : U64Array) (x : U64) : U64Array := match a with
+def WordArray.U64Array.push (a : WordArray.U64Array) (x : U64) : WordArray.U64Array := match a with
   | .mk l => .mk (.cons x l)
 -- without the last element: drop the stored list's head
-def U64Array.pop (a : U64Array) : U64Array := match a with
+def WordArray.U64Array.pop (a : WordArray.U64Array) : WordArray.U64Array := match a with
   | .mk l => match l with
     | .nil => .mk .nil
     | .cons _ t => .mk t
 -- the elements `[start, start + n)`, cut at the end
-def U64Array.slice (a : U64Array) (start n : Nat) : U64Array := U64Array.ofList (List.take n (List.drop start a.toList))
-def U64Array.append (a b : U64Array) : U64Array := U64Array.ofList (List.append a.toList b.toList)
+def WordArray.U64Array.slice (a : WordArray.U64Array) (start n : Nat) : WordArray.U64Array := WordArray.U64Array.ofList (List.take n (List.drop start a.toList))
+def WordArray.U64Array.append (a b : WordArray.U64Array) : WordArray.U64Array := WordArray.U64Array.ofList (List.append a.toList b.toList)
 /-- `toList` after `ofList` is the identity (two reversals). -/
-def U64Array.toList_ofList (l : List U64) : U64Array.toList (U64Array.ofList l) = l :=
+def WordArray.U64Array.toList_ofList (l : List U64) : WordArray.U64Array.toList (WordArray.U64Array.ofList l) = l :=
   List.reverse_reverse l
 -- (Wiz loops over the operations above, so natives too when compiled)
-def U64Array.pushN (x : U64) : Nat → U64Array → U64Array
+def WordArray.U64Array.pushN (x : U64) : Nat → WordArray.U64Array → WordArray.U64Array
   | .zero, a => a
-  | .succ n, a => U64Array.pushN x n (U64Array.push a x)
-def U64Array.replicate (n : Nat) (x : U64) : U64Array := U64Array.pushN x n U64Array.empty
-def U64Array.foldlFrom {B : Type} (a : U64Array) (f : B → U64 → B) : Nat → Nat → B → B
+  | .succ n, a => WordArray.U64Array.pushN x n (WordArray.U64Array.push a x)
+def WordArray.U64Array.replicate (n : Nat) (x : U64) : WordArray.U64Array := WordArray.U64Array.pushN x n WordArray.U64Array.empty
+def WordArray.U64Array.foldlFrom {B : Type} (a : WordArray.U64Array) (f : B → U64 → B) : Nat → Nat → B → B
   | .zero, _, b => b
-  | .succ k, i, b => U64Array.foldlFrom a f k (Nat.succ i) (f b (U64Array.get a i))
+  | .succ k, i, b => WordArray.U64Array.foldlFrom a f k (Nat.succ i) (f b (WordArray.U64Array.get a i))
 -- `f (… (f b a[0]) …) a[n-1]`, by index
-def U64Array.foldl {B : Type} (f : B → U64 → B) (b : B) (a : U64Array) : B :=
-  U64Array.foldlFrom a f (U64Array.size a) 0 b
+def WordArray.U64Array.foldl {B : Type} (f : B → U64 → B) (b : B) (a : WordArray.U64Array) : B :=
+  WordArray.U64Array.foldlFrom a f (WordArray.U64Array.size a) 0 b
 
-extern "wiz_u64array_of_list" U64Array.ofListNative : List U64 → U64Array
-extern "wiz_warray_to_list" U64Array.toListNative : U64Array → List U64
-attribute [implemented_by U64Array.ofListNative U64Array.toListNative] U64Array.mk
+extern "wiz_u64array_of_list" WordArray.U64Array.ofListNative : List U64 → WordArray.U64Array
+extern "wiz_warray_to_list" WordArray.U64Array.toListNative : WordArray.U64Array → List U64
+attribute [implemented_by WordArray.U64Array.ofListNative WordArray.U64Array.toListNative] WordArray.U64Array.mk
 -- the model stores the list reversed, so the two boundaries are natives: compiled
 -- `ofList`/`toList` take the array's forward order, exactly as before
-attribute [implemented_by U64Array.ofListNative] U64Array.ofList
-attribute [implemented_by U64Array.toListNative] U64Array.toList
-extern "wiz_u64array_empty" U64Array.emptyNative : U64Array
-extern "wiz_warray_size" U64Array.sizeNative : U64Array → NatObj
-extern "wiz_warray_get" U64Array.getDNative : U64Array → NatObj → U64 → U64
-extern "wiz_warray_set" U64Array.setNative : U64Array → NatObj → U64 → U64Array
-extern "wiz_warray_push" U64Array.pushNative : U64Array → U64 → U64Array
-extern "wiz_warray_pop" U64Array.popNative : U64Array → U64Array
-extern "wiz_warray_slice" U64Array.sliceNative : U64Array → NatObj → NatObj → U64Array
-extern "wiz_warray_append" U64Array.appendNative : U64Array → U64Array → U64Array
-attribute [implemented_by U64Array.emptyNative] U64Array.empty
-attribute [implemented_by U64Array.sizeNative] U64Array.size
-attribute [implemented_by U64Array.getDNative] U64Array.getD
-attribute [implemented_by U64Array.setNative] U64Array.set
-attribute [implemented_by U64Array.pushNative] U64Array.push
-attribute [implemented_by U64Array.popNative] U64Array.pop
-attribute [implemented_by U64Array.sliceNative] U64Array.slice
-attribute [implemented_by U64Array.appendNative] U64Array.append
+attribute [implemented_by WordArray.U64Array.ofListNative] WordArray.U64Array.ofList
+attribute [implemented_by WordArray.U64Array.toListNative] WordArray.U64Array.toList
+extern "wiz_u64array_empty" WordArray.U64Array.emptyNative : WordArray.U64Array
+extern "wiz_warray_size" WordArray.U64Array.sizeNative : WordArray.U64Array → NatObj
+extern "wiz_warray_get" WordArray.U64Array.getDNative : WordArray.U64Array → NatObj → U64 → U64
+extern "wiz_warray_set" WordArray.U64Array.setNative : WordArray.U64Array → NatObj → U64 → WordArray.U64Array
+extern "wiz_warray_push" WordArray.U64Array.pushNative : WordArray.U64Array → U64 → WordArray.U64Array
+extern "wiz_warray_pop" WordArray.U64Array.popNative : WordArray.U64Array → WordArray.U64Array
+extern "wiz_warray_slice" WordArray.U64Array.sliceNative : WordArray.U64Array → NatObj → NatObj → WordArray.U64Array
+extern "wiz_warray_append" WordArray.U64Array.appendNative : WordArray.U64Array → WordArray.U64Array → WordArray.U64Array
+attribute [implemented_by WordArray.U64Array.emptyNative] WordArray.U64Array.empty
+attribute [implemented_by WordArray.U64Array.sizeNative] WordArray.U64Array.size
+attribute [implemented_by WordArray.U64Array.getDNative] WordArray.U64Array.getD
+attribute [implemented_by WordArray.U64Array.setNative] WordArray.U64Array.set
+attribute [implemented_by WordArray.U64Array.pushNative] WordArray.U64Array.push
+attribute [implemented_by WordArray.U64Array.popNative] WordArray.U64Array.pop
+attribute [implemented_by WordArray.U64Array.sliceNative] WordArray.U64Array.slice
+attribute [implemented_by WordArray.U64Array.appendNative] WordArray.U64Array.append
 -- laws (on the model; the natives are trusted to keep them)
-def U64Array.size_empty : U64Array.size U64Array.empty = 0 := rfl
-def U64Array.size_push (a : U64Array) (x : U64) : U64Array.size (U64Array.push a x) = Nat.succ (U64Array.size a) :=
+def WordArray.U64Array.size_empty : WordArray.U64Array.size WordArray.U64Array.empty = 0 := rfl
+def WordArray.U64Array.size_push (a : WordArray.U64Array) (x : U64) : WordArray.U64Array.size (WordArray.U64Array.push a x) = Nat.succ (WordArray.U64Array.size a) :=
   match a with
   | .mk _ => rfl
-def U64Array.getD_push (a : U64Array) (x d : U64) : U64Array.getD (U64Array.push a x) (U64Array.size a) d = x :=
+def WordArray.U64Array.getD_push (a : WordArray.U64Array) (x d : U64) : WordArray.U64Array.getD (WordArray.U64Array.push a x) (WordArray.U64Array.size a) d = x :=
   match a with
-  | .mk l => List.getD_push_rev x d l
-def U64Array.size_set (a : U64Array) (i : Nat) (x : U64) : U64Array.size (U64Array.set a i x) = U64Array.size a :=
+  | .mk l => WordArray.List.getD_push_rev x d l
+def WordArray.U64Array.size_set (a : WordArray.U64Array) (i : Nat) (x : U64) : WordArray.U64Array.size (WordArray.U64Array.set a i x) = WordArray.U64Array.size a :=
   match a with
   | .mk l =>
-    Eq.trans
-      (List.length_reverse (List.setAt (List.reverse l) i x))
-      (Eq.trans
-        (List.length_setAt x (List.reverse l) i)
+    Logic.Eq.trans
+      (List.length_reverse (WordArray.List.setAt (List.reverse l) i x))
+      (Logic.Eq.trans
+        (WordArray.List.length_setAt x (List.reverse l) i)
         (List.length_reverse l))
-def U64Array.getD_set (a : U64Array) (i : Nat) (x d : U64) :
-    Nat.lt i (U64Array.size a) = .true → U64Array.getD (U64Array.set a i x) i d = x :=
+def WordArray.U64Array.getD_set (a : WordArray.U64Array) (i : Nat) (x d : U64) :
+    Nat.lt i (WordArray.U64Array.size a) = .true → WordArray.U64Array.getD (WordArray.U64Array.set a i x) i d = x :=
   match a with
   | .mk l => fun h =>
-    Eq.trans
-      (Eq.congrArg (fun s => List.getD s i d)
-        (U64Array.toList_ofList (List.setAt (List.reverse l) i x)))
-      (List.getD_setAt x d (List.reverse l) i
-        (Eq.trans (Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
-def U64Array.size_append (a b : U64Array) : U64Array.size (U64Array.append a b) = Nat.add (U64Array.size a) (U64Array.size b) :=
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun s => WordArray.List.getD s i d)
+        (WordArray.U64Array.toList_ofList (WordArray.List.setAt (List.reverse l) i x)))
+      (WordArray.List.getD_setAt x d (List.reverse l) i
+        (Logic.Eq.trans (Logic.Eq.congrArg (fun n => Nat.lt i n) (List.length_reverse l)) h))
+def WordArray.U64Array.size_append (a b : WordArray.U64Array) : WordArray.U64Array.size (WordArray.U64Array.append a b) = Nat.add (WordArray.U64Array.size a) (WordArray.U64Array.size b) :=
   match a with
   | .mk l => match b with
     | .mk m =>
-      Eq.trans
+      Logic.Eq.trans
         (List.length_reverse (List.append (List.reverse l) (List.reverse m)))
-        (Eq.trans
-          (List.length_append (List.reverse l) (List.reverse m))
-          (Eq.trans
-            (Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
+        (Logic.Eq.trans
+          (WordArray.List.length_append (List.reverse l) (List.reverse m))
+          (Logic.Eq.trans
+            (Logic.Eq.congrArg (fun z => Nat.add z (List.length (List.reverse m)))
               (List.length_reverse l))
-            (Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
-def U64Array.ofList_toList : (a : U64Array) → U64Array.ofList a.toList = a
-  | .mk l => Eq.congrArg (fun t => U64Array.mk t) (List.reverse_reverse l)
+            (Logic.Eq.congrArg (Nat.add (List.length l)) (List.length_reverse m))))
+def WordArray.U64Array.ofList_toList : (a : WordArray.U64Array) → WordArray.U64Array.ofList a.toList = a
+  | .mk l => Logic.Eq.congrArg (fun t => WordArray.U64Array.mk t) (List.reverse_reverse l)

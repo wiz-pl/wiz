@@ -29,8 +29,8 @@ Everything is pure, so `#eval` runs it:
 -/
 
 mutual
-/-- A JSON value. Arrays and objects hold values, so `Json`, `Jsons` (the elements of an
-array) and `JFields` (the fields of an object) are mutual: Wiz has no nested inductive
+/-- A JSON value. Arrays and objects hold values, so `Json`, `Json.Jsons` (the elements of an
+array) and `Json.JFields` (the fields of an object) are mutual: Wiz has no nested inductive
 types. `int neg n` is the integer `n`, negative when `neg`; `dec text` is any other
 number, as its text. -/
 inductive Json where
@@ -39,17 +39,17 @@ inductive Json where
   | int (neg : Bool) (n : Nat)
   | dec (text : String)
   | str (s : String)
-  | arr (xs : Jsons)
-  | obj (fs : JFields)
-/-- The elements of a JSON array, a list of `Json` (see `Jsons.ofList`, `Jsons.toList`). -/
-inductive Jsons where
+  | arr (xs : Json.Jsons)
+  | obj (fs : Json.JFields)
+/-- The elements of a JSON array, a list of `Json` (see `Json.Jsons.ofList`, `Json.Jsons.toList`). -/
+inductive Json.Jsons where
   | nil
-  | cons (head : Json) (tail : Jsons)
-/-- The fields of a JSON object, in order: key–value pairs (see `JFields.ofList`,
-`JFields.find`). -/
-inductive JFields where
+  | cons (head : Json) (tail : Json.Jsons)
+/-- The fields of a JSON object, in order: key–value pairs (see `Json.JFields.ofList`,
+`Json.JFields.find`). -/
+inductive Json.JFields where
   | fnil
-  | fcons (key : String) (val : Json) (tail : JFields)
+  | fcons (key : String) (val : Json) (tail : Json.JFields)
 end
 
 /-- Whether `lo ≤ c ≤ hi`. -/
@@ -138,14 +138,14 @@ def Json.emit (ascii : Bool) (j : Json) (tail : List Char) : List Char := match 
     | .fnil => Json.lit "{}" tail
     | .fcons k v rest => .cons (Json.chr 123) (Json.emitField ascii k v (Json.emitFields ascii rest tail))
 /-- The rest of an array after its first element, and the closing `]`. -/
-def Json.emitRest (ascii : Bool) (xs : Jsons) (tail : List Char) : List Char := match xs with
+def Json.emitRest (ascii : Bool) (xs : Json.Jsons) (tail : List Char) : List Char := match xs with
   | .nil => .cons (Json.chr 93) tail
   | .cons x rest => .cons (Json.chr 44) (Json.emit ascii x (Json.emitRest ascii rest tail))
 /-- One field, `"key":value`. -/
 def Json.emitField (ascii : Bool) (k : String) (v : Json) (tail : List Char) : List Char :=
   Json.quoteChars ascii k (.cons (Json.chr 58) (Json.emit ascii v tail))
 /-- The rest of an object after its first field, and the closing `}`. -/
-def Json.emitFields (ascii : Bool) (fs : JFields) (tail : List Char) : List Char := match fs with
+def Json.emitFields (ascii : Bool) (fs : Json.JFields) (tail : List Char) : List Char := match fs with
   | .fnil => .cons (Json.chr 125) tail
   | .fcons k v rest => .cons (Json.chr 44) (Json.emitField ascii k v (Json.emitFields ascii rest tail))
 end
@@ -160,7 +160,7 @@ def Json.renderAscii (j : Json) : String := .mk (Json.emit .true j .nil)
 
 /-- The result of a parser: the value and the rest of the input, or a message and the
 input where it failed. -/
-inductive JParse (A : Type) where
+inductive Json.JParse (A : Type) where
   | ok (a : A) (rest : List Char)
   | err (msg : String) (rest : List Char)
 
@@ -187,7 +187,7 @@ def Json.skipWs : List Char → List Char
 (`Chars.stripPrefix` in lib/Text.wiz). -/
 def Json.expect : List Char → List Char → Option (List Char) := Chars.stripPrefix
 /-- Parses the keyword `lit` (`true`, `false`, `null`) as the value `v`. -/
-def Json.keyword (lit : String) (v : Json) (s : List Char) : JParse Json :=
+def Json.keyword (lit : String) (v : Json) (s : List Char) : Json.JParse Json :=
   match Json.expect (String.chars lit) s with
   | .some rest => .ok v rest
   | .none => .err "unexpected character" s
@@ -200,19 +200,19 @@ def Json.drop1 : List Char → List Char
   | .nil => .nil
   | .cons _ cs => cs
 /-- Whether an array's elements are empty. -/
-def Json.isNil : Jsons → Bool
+def Json.isNil : Json.Jsons → Bool
   | .nil => .true
   | _ => .false
 /-- Whether an object's fields are empty. -/
-def Json.isNilF : JFields → Bool
+def Json.isNilF : Json.JFields → Bool
   | .fnil => .true
   | _ => .false
 /-- The elements reversed onto `acc`. -/
-def Json.revJsons : Jsons → Jsons → Jsons
+def Json.revJsons : Json.Jsons → Json.Jsons → Json.Jsons
   | .nil, acc => acc
   | .cons x xs, acc => Json.revJsons xs (.cons x acc)
 /-- The fields reversed onto `acc`. -/
-def Json.revFields : JFields → JFields → JFields
+def Json.revFields : Json.JFields → Json.JFields → Json.JFields
   | .fnil, acc => acc
   | .fcons k v xs, acc => Json.revFields xs (.fcons k v acc)
 
@@ -254,7 +254,7 @@ def Json.surrogate (hi : Nat) (s : List Char) : Nat × List Char :=
 mutual
 /-- The body of a string literal after its opening quote, up to and including the closing
 one; `acc` holds the characters read so far, reversed. -/
-def Json.strBody (s : List Char) (acc : List Char) : JParse String := match s with
+def Json.strBody (s : List Char) (acc : List Char) : Json.JParse String := match s with
   | .nil => .err "unterminated string" s
   | .cons c rest => match Nat.beq (Char.code c) 34 with
     | .true => .ok (.mk (Json.revOnto acc .nil)) rest
@@ -267,7 +267,7 @@ def Json.strBody (s : List Char) (acc : List Char) : JParse String := match s wi
         | .cons e rest2 => Json.strEscape (Char.code e) rest2 acc
 /-- After a backslash in a string: the escape `e` (`\n`, `\uXXXX`, …), then the rest of
 the string. -/
-def Json.strEscape (e : Nat) (s : List Char) (acc : List Char) : JParse String :=
+def Json.strEscape (e : Nat) (s : List Char) (acc : List Char) : Json.JParse String :=
   match Nat.beq e 117 with
   | .true => match Json.hex4 s with
     | .none => .err "bad \\u escape" s
@@ -334,7 +334,7 @@ def Json.expPart (s : List Char) (acc : List Char) : Option (Bool × List Char �
 
 /-- A number: `-`? (`0` | digits) fraction? exponent?. Without a fraction or an exponent
 it is a `Json.int`, else a `Json.dec` keeping its text. -/
-def Json.number (s : List Char) : JParse Json :=
+def Json.number (s : List Char) : Json.JParse Json :=
   let neg := Nat.beq (Json.peek s) 45;
   let s1 : List Char := match neg with
     | .true => Json.drop1 s
@@ -361,7 +361,7 @@ mutual
 remaining nesting budget: entering an array or object spends one, and at zero the input
 is refused with its offset instead of recursing (a document of `[` characters must not
 crash the process). -/
-def Json.valueAt (fuel : Nat) (s0 : List Char) : JParse Json :=
+def Json.valueAt (fuel : Nat) (s0 : List Char) : Json.JParse Json :=
   let s := Json.skipWs s0;
   let c := Json.peek s;
   match Nat.beq c 123 with
@@ -389,7 +389,7 @@ def Json.valueAt (fuel : Nat) (s0 : List Char) : JParse Json :=
                 | .false => .err "unexpected character" s
 /-- The rest of an array, after `[` (and whitespace); `acc` is the elements so far,
 reversed. `fuel` is the budget for each element (see `Json.valueAt`). -/
-def Json.arrayAt (fuel : Nat) (s : List Char) (acc : Jsons) : JParse Json :=
+def Json.arrayAt (fuel : Nat) (s : List Char) (acc : Json.Jsons) : Json.JParse Json :=
   match Bool.and (Nat.beq (Json.peek s) 93) (Json.isNil acc) with
   | .true => .ok (.arr .nil) (Json.drop1 s)
   | .false => match Json.valueAt fuel s with
@@ -403,7 +403,7 @@ def Json.arrayAt (fuel : Nat) (s : List Char) (acc : Jsons) : JParse Json :=
       | .nil => .err "unexpected end of input" .nil
 /-- The rest of an object, after `{` (and whitespace); `acc` is the fields so far,
 reversed. `fuel` is the budget for each value (see `Json.valueAt`). -/
-def Json.objectAt (fuel : Nat) (s : List Char) (acc : JFields) : JParse Json :=
+def Json.objectAt (fuel : Nat) (s : List Char) (acc : Json.JFields) : Json.JParse Json :=
   match Bool.and (Nat.beq (Json.peek s) 125) (Json.isNilF acc) with
   | .true => .ok (.obj .fnil) (Json.drop1 s)
   | .false => match Nat.beq (Json.peek s) 34 with
@@ -426,12 +426,12 @@ def Json.objectAt (fuel : Nat) (s : List Char) (acc : JFields) : JParse Json :=
 end
 
 /-- One value with the default nesting budget (see `Json.valueAt`). -/
-def Json.value (s : List Char) : JParse Json := Json.valueAt Json.maxDepth s
+def Json.value (s : List Char) : Json.JParse Json := Json.valueAt Json.maxDepth s
 /-- An array body with the default nesting budget. -/
-def Json.array (s : List Char) (acc : Jsons) : JParse Json :=
+def Json.array (s : List Char) (acc : Json.Jsons) : Json.JParse Json :=
   Json.arrayAt Json.maxDepth s acc
 /-- An object body with the default nesting budget. -/
-def Json.object (s : List Char) (acc : JFields) : JParse Json :=
+def Json.object (s : List Char) (acc : Json.JFields) : Json.JParse Json :=
   Json.objectAt Json.maxDepth s acc
 
 /-- A whole document: one value, then only whitespace. An error says what went wrong and
@@ -472,32 +472,32 @@ def Json.mkNull : Json := .null
 /-- A JSON boolean. -/
 def Json.mkBool (b : Bool) : Json := .bool b
 /-- A list of values as an array's elements. -/
-def Jsons.ofList : List Json → Jsons
+def Json.Jsons.ofList : List Json → Json.Jsons
   | .nil => .nil
-  | .cons x xs => .cons x (Jsons.ofList xs)
+  | .cons x xs => .cons x (Json.Jsons.ofList xs)
 /-- An array's elements as a list. -/
-def Jsons.toList : Jsons → List Json
+def Json.Jsons.toList : Json.Jsons → List Json
   | .nil => .nil
-  | .cons x xs => .cons x (Jsons.toList xs)
+  | .cons x xs => .cons x (Json.Jsons.toList xs)
 /-- A list of key–value pairs as an object's fields. -/
-def JFields.ofList : List (String × Json) → JFields
+def Json.JFields.ofList : List (String × Json) → Json.JFields
   | .nil => .fnil
-  | .cons p ps => .fcons p.1 p.2 (JFields.ofList ps)
+  | .cons p ps => .fcons p.1 p.2 (Json.JFields.ofList ps)
 /-- A JSON array: `Json.mkArr [Json.ofNat 1, Json.ofNat 2]` renders as `[1,2]`. -/
-def Json.mkArr (xs : List Json) : Json := .arr (Jsons.ofList xs)
+def Json.mkArr (xs : List Json) : Json := .arr (Json.Jsons.ofList xs)
 /-- A JSON object from its fields in order: `Json.mkObj [("a", Json.ofNat 1)]` renders as
 `{"a":1}`. -/
-def Json.mkObj (fs : List (String × Json)) : Json := .obj (JFields.ofList fs)
+def Json.mkObj (fs : List (String × Json)) : Json := .obj (Json.JFields.ofList fs)
 
 /-- The value of the first field named `key`, if any. -/
-def JFields.find : JFields → String → Option Json
+def Json.JFields.find : Json.JFields → String → Option Json
   | .fnil, _ => .none
   | .fcons k v rest, key => match String.eq k key with
     | .true => .some v
-    | .false => JFields.find rest key
+    | .false => Json.JFields.find rest key
 /-- The field `key` of an object (`none` if it has none, or isn't an object). -/
 def Json.get (j : Json) (key : String) : Option Json := match j with
-  | .obj fs => JFields.find fs key
+  | .obj fs => Json.JFields.find fs key
   | _ => .none
 /-- Follows a path of keys: `Json.getPath j ["params", "position", "line"]`. -/
 def Json.getPath : Json → List String → Option Json
@@ -519,7 +519,7 @@ def Json.asBool : Json → Option Bool
   | _ => .none
 /-- An array's elements; the empty list for anything else. -/
 def Json.asList : Json → List Json
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => .nil
 /-- Whether the value is `null`. -/
 def Json.isNull : Json → Bool

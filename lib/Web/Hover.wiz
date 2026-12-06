@@ -70,7 +70,7 @@ def Web.Hover.contents (result : Json) : List (String × String × String) :=
     | .some c => c
     | .none => result;
   match raw with
-  | .arr xs => Web.Hover.parts (Jsons.toList xs)
+  | .arr xs => Web.Hover.parts (Json.Jsons.toList xs)
   | _ => Web.Hover.parts [raw]
 
 /-- The single text lines of a hover result: fenced `{language, value}` parts get a
@@ -274,7 +274,7 @@ def Web.Hover.oneTargets (xs : List Json) : List Web.Hover.Target :=
 them; the page has one editor). -/
 def Web.Hover.target (result : Json) : Option Web.Hover.Target :=
   match result with
-  | .arr xs => match Web.Hover.oneTargets (Jsons.toList xs) with
+  | .arr xs => match Web.Hover.oneTargets (Json.Jsons.toList xs) with
     | .cons t _ => .some t
     | .nil => .none
   | _ => Web.Hover.oneTarget result

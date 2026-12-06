@@ -3,12 +3,12 @@ import Sys
 /-!
 # Handle
 
-Owned handles (`import Handle`; cohesion step M6, wiz-notes/cohesion-resources.md;
+Handle.Owned handles (`import Handle`; cohesion step M6, wiz-notes/cohesion-resources.md;
 docs/libraries.md).
 
 An OS handle (a `File`, an `Fd`, a `Child`) is an ordinary (ω) value in lib/Sys.wiz,
 closed by its finalizer when the last reference goes, or by an explicit close that the
-type system does not track. `Owned h` is the obligation to release `h`: a token at
+type system does not track. `Handle.Owned h` is the obligation to release `h`: a token at
 quantity 1, indexed by the handle (as `MVar.Hole m` and `Lock.Guard l` are, 25d), so
 
  * it can't be dropped: every acquired handle is released exactly once, on every path;
@@ -18,123 +18,123 @@ quantity 1, indexed by the handle (as `MVar.Hole m` and `Lock.Guard l` are, 25d)
    with the closure that captured it (`Chan.fork`).
 
 **Which handles this covers.** Only handles obtained through the owned constructors
-below (`File.withOwned`, `Fd.withOwned`, `Process.spawnOwned`): each opens a fresh
+below (`Handle.File.withOwned`, `Handle.Fd.withOwned`, `Handle.Process.spawnOwned`): each opens a fresh
 handle and mints its one token, and nothing else can mint one (`Handle.own` is private),
-so for those handles the release (`File.releaseOwned`, …: the real close, not an
+so for those handles the release (`Handle.File.releaseOwned`, …: the real close, not an
 overridable instance) happens exactly once. A handle from lib/Sys.wiz's ω API
 (`File.open`, …) has no token and nothing here says anything about it.
 
 What it does not do: `h` itself stays an ω value, so code that calls lib/Sys.wiz's
 operations on `h` directly (`File.close h` inside `Handle.use`'s action, say) is not
 checked. Making the handles themselves linear (and
-the operations direct style, `(1 o : Owned f) → … → IO (Owned f)`) needs linear Σ fields
+the operations direct style, `(1 o : Handle.Owned f) → … → IO (Handle.Owned f)`) needs linear Σ fields
 (linear-case stage 2); then lib/Sys.wiz and lib/Serial.wiz move onto this module.
 
-A piped `Process.spawnOwned` cannot deadlock its release: `Child.releaseOwned` drains
+A piped `Handle.Process.spawnOwned` cannot deadlock its release: `Handle.Child.releaseOwned` drains
 stdout and stderr (`Child.communicate c ""`) before waiting. The drained output is
-dropped then, so collect it first with `Child.communicateOwned` (or
+dropped then, so collect it first with `Handle.Child.communicateOwned` (or
 `Handle.use c o (fun c => Child.communicate c input)`) if you need it.
 
 Trusted: the two natives `wiz_handle_own`/`wiz_handle_disown` (runtime/: an empty
-box, as an MVar hole) and their private `extern`s; nothing else reaches `Owned`. Extern
+box, as an MVar hole) and their private `extern`s; nothing else reaches `Handle.Owned`. Extern
 privacy is by name only: another module could bind `wiz_handle_own` with any type (it
 would show in `#print axioms`), the same gap as MVar.Hole, Lock.Guard and Chan.
 -/
 
 /-- The obligation to release the handle `h`: a token at quantity 1, indexed by the handle
 (as `MVar.Hole m` and `Lock.Guard l` are), so it can be neither dropped nor copied. -/
-axiom Owned : {H : Type} → H → Type
-private extern "wiz_handle_own" Owned.mint : {0 H : Type} → {0 h : H} → IO (Owned h)
-private extern "wiz_handle_disown" Owned.burn : {0 H : Type} → {0 h : H} → (1 o : Owned h) → IO Unit
+axiom Handle.Owned : {H : Type} → H → Type
+private extern "wiz_handle_own" Handle.Owned.mint : {0 H : Type} → {0 h : H} → IO (Handle.Owned h)
+private extern "wiz_handle_disown" Handle.Owned.burn : {0 H : Type} → {0 h : H} → (1 o : Handle.Owned h) → IO Unit
 
 -- own a fresh `h` (private: only the owned constructors below, which create `h`, mint)
-private def Handle.own {H B : Type} (h : H) (1 k : (1 o : Owned h) → IO B) : IO B :=
-  fun w => let 1 (o, w') := @Owned.mint H h w; k o w'
+private def Handle.own {H B : Type} (h : H) (1 k : (1 o : Handle.Owned h) → IO B) : IO B :=
+  fun w => let 1 (o, w') := @Handle.Owned.mint H h w; k o w'
 -- release `h` with `close`, using up the token; `k` gets the close's result (private: the
 -- public releases fix `close`)
-private def Handle.releaseWith {H B : Type} (close : H → EIO Unit) (h : H) (1 o : Owned h)
+private def Handle.releaseWith {H B : Type} (close : H → EIO Unit) (h : H) (1 o : Handle.Owned h)
     (1 k : (r : Except String Unit) → IO B) : IO B := do1
-  Owned.burn o;
+  Handle.Owned.burn o;
   r ← close h;
   k r
 /-- An operation on an owned handle: the token goes in and comes back. -/
-def Handle.use {H A B : Type} (h : H) (1 o : Owned h) (act : H → IO A) (1 k : (a : A) → (1 o : Owned h) → IO B) : IO B := do1
+def Handle.use {H A B : Type} (h : H) (1 o : Handle.Owned h) (act : H → IO A) (1 k : (a : A) → (1 o : Handle.Owned h) → IO B) : IO B := do1
   a ← act h;
   k a o
 -- acquire a fresh handle with `acquire` (an error owns nothing), then `k` owns it. `k` is
 -- an ordinary function (it runs only if `acquire` succeeds), so it can't capture another
 -- linear value: an acquisition that fails would leave that value unused.
-private def Handle.with {H B : Type} (acquire : EIO H) (k : (h : H) → (1 o : Owned h) → EIO B) : EIO B := do
+private def Handle.with {H B : Type} (acquire : EIO H) (k : (h : H) → (1 o : Handle.Owned h) → EIO B) : EIO B := do
   h ← acquire;
   Handle.own h (k h)
 
 -- ## The handles of lib/Sys.wiz: owned constructors and their releases
 
 /-- `File.open p mode`, owned: a fresh handle and its token. -/
-def File.withOwned {B : Type} (p mode : String) (k : (f : File) → (1 o : Owned f) → EIO B) : EIO B :=
+def Handle.File.withOwned {B : Type} (p mode : String) (k : (f : File) → (1 o : Handle.Owned f) → EIO B) : EIO B :=
   Handle.with (File.open p mode) k
 -- close it; `k` gets the close's result (an error is reported, not dropped)
 /-- Close the file; `k` gets the close's result (an error is reported, not dropped). -/
-def File.releaseOwned {B : Type} (f : File) (1 o : Owned f) (1 k : (r : Except String Unit) → IO B) : IO B :=
+def Handle.File.releaseOwned {B : Type} (f : File) (1 o : Handle.Owned f) (1 k : (r : Except String Unit) → IO B) : IO B :=
   Handle.releaseWith (fun (f : File) => File.close f) f o k
 /-- `Fd.open p a fl`, owned. -/
-def Fd.withOwned {B : Type} (p : String) (a : Access) (fl : OpenFlags) (k : (f : Fd) → (1 o : Owned f) → EIO B) : EIO B :=
+def Handle.Fd.withOwned {B : Type} (p : String) (a : Access) (fl : OpenFlags) (k : (f : Fd) → (1 o : Handle.Owned f) → EIO B) : EIO B :=
   Handle.with (Fd.open p a fl) k
 /-- Close the descriptor; `k` gets the close's result. -/
-def Fd.releaseOwned {B : Type} (f : Fd) (1 o : Owned f) (1 k : (r : Except String Unit) → IO B) : IO B :=
+def Handle.Fd.releaseOwned {B : Type} (f : Fd) (1 o : Handle.Owned f) (1 k : (r : Except String Unit) → IO B) : IO B :=
   Handle.releaseWith (fun (f : Fd) => Fd.close f) f o k
 /-- `Process.spawn …`, owned: released by waiting for the child. A piped stdout or stderr
 is drained by the release (so a child that fills the pipe cannot deadlock it); to keep
-that output, `Child.communicate` it first (`Handle.use c o` or `Child.communicateOwned`). -/
-def Process.spawnOwned {B : Type} (cmd : String) (args : List String) (stdin stdout stderr : Stdio)
-    (k : (c : Child) → (1 o : Owned c) → EIO B) : EIO B :=
+that output, `Child.communicate` it first (`Handle.use c o` or `Handle.Child.communicateOwned`). -/
+def Handle.Process.spawnOwned {B : Type} (cmd : String) (args : List String) (stdin stdout stderr : Stdio)
+    (k : (c : Child) → (1 o : Handle.Owned c) → EIO B) : EIO B :=
   Handle.with (Process.spawn cmd args stdin stdout stderr) k
 -- wait for it; `k` gets the exit status, or the error
 /-- Wait for the child, draining its pipes first: `k` gets the exit status, or the error
 (the drain's, or the wait's). -/
-def Child.releaseOwned {B : Type} (c : Child) (1 o : Owned c) (1 k : (r : Except String ExitStatus) → IO B) : IO B :=
-  fun w => let 1 (u, w') := Owned.burn o w;
+def Handle.Child.releaseOwned {B : Type} (c : Child) (1 o : Handle.Owned c) (1 k : (r : Except String ExitStatus) → IO B) : IO B :=
+  fun w => let 1 (u, w') := Handle.Owned.burn o w;
     IO.bind (EIO.bind (Child.communicate c "") (fun _ => Child.wait c)) k w'
 
 -- ## Direct style: operations on owned handles as `IO1` actions (cohesion M6 part 2)
 --
 -- The token goes in and comes back as the second component of the result, so a block is
--- straight-line code in `do1` (`(r, o) ⇐ File.writeOwned f o "x";`, lib/IO.wiz) instead
+-- straight-line code in `do1` (`(r, o) ⇐ Handle.File.writeOwned f o "x";`, lib/IO.wiz) instead
 -- of nested continuations. lib/Sys.wiz's ω API is unchanged; only these owned variants
--- are `IO1`. Acquisition stays in continuation style (`File.withOwned`), since taking a
+-- are `IO1`. Acquisition stays in continuation style (`Handle.File.withOwned`), since taking a
 -- linear token out of an `Except` needs a linear `match` (linear-case stage 2).
 
 -- any operation on an owned handle: its result, and the token back
 /-- Any operation on an owned handle, in direct style: its result, and the token back. -/
-def Handle.use1 {H A : Type} (h : H) (1 o : Owned h) (act : H → IO A) : IO1 ((a : A) × Owned h) := fun w =>
+def Handle.use1 {H A : Type} (h : H) (1 o : Handle.Owned h) (act : H → IO A) : IO1 ((a : A) × Handle.Owned h) := fun w =>
   let 1 (a, w') := act h w; ((a, o), w')
 
 /-- `File.write`, owned (direct style). -/
-def File.writeOwned (f : File) (1 o : Owned f) (s : String) : IO1 ((r : Except String Unit) × Owned f) :=
+def Handle.File.writeOwned (f : File) (1 o : Handle.Owned f) (s : String) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : File) => File.write f s)
 /-- `File.readLine`, owned (direct style). -/
-def File.readLineOwned (f : File) (1 o : Owned f) : IO1 ((r : Except String (Option String)) × Owned f) :=
+def Handle.File.readLineOwned (f : File) (1 o : Handle.Owned f) : IO1 ((r : Except String (Option String)) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : File) => File.readLine f)
 /-- `File.readAll`, owned (direct style). -/
-def File.readAllOwned (f : File) (1 o : Owned f) : IO1 ((r : Except String String) × Owned f) :=
+def Handle.File.readAllOwned (f : File) (1 o : Handle.Owned f) : IO1 ((r : Except String String) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : File) => File.readAll f)
 /-- `File.flush`, owned (direct style). -/
-def File.flushOwned (f : File) (1 o : Owned f) : IO1 ((r : Except String Unit) × Owned f) :=
+def Handle.File.flushOwned (f : File) (1 o : Handle.Owned f) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : File) => File.flush f)
 /-- `Fd.write`, owned (direct style). -/
-def Fd.writeOwned (f : Fd) (1 o : Owned f) (b : Bytes) : IO1 ((r : Except String Unit) × Owned f) :=
+def Handle.Fd.writeOwned (f : Fd) (1 o : Handle.Owned f) (b : Bytes) : IO1 ((r : Except String Unit) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Fd) => Fd.write f b)
 /-- `Child.communicate`, owned (direct style): collect the output while keeping the token
 (`Child.readStdout`/`Child.readStderr` then give it), before the release. -/
-def Child.communicateOwned (c : Child) (1 o : Owned c) (input : String) : IO1 ((r : Except String Unit) × Owned c) :=
+def Handle.Child.communicateOwned (c : Child) (1 o : Handle.Owned c) (input : String) : IO1 ((r : Except String Unit) × Handle.Owned c) :=
   Handle.use1 c o (fun (c : Child) => Child.communicate c input)
 /-- `Fd.read`, owned (direct style). -/
-def Fd.readOwned (f : Fd) (1 o : Owned f) (n : Nat) : IO1 ((r : Except String (Option Bytes)) × Owned f) :=
+def Handle.Fd.readOwned (f : Fd) (1 o : Handle.Owned f) (n : Nat) : IO1 ((r : Except String (Option Bytes)) × Handle.Owned f) :=
   Handle.use1 f o (fun (f : Fd) => Fd.read f n)
 -- close, in direct style: the token is used up, the result is unrestricted
 /-- Close the file, in direct style: the token is used up, the result unrestricted. -/
-def File.closeOwned (f : File) (1 o : Owned f) : EIO Unit := File.releaseOwned f o (fun r => IO.pure r)
+def Handle.File.closeOwned (f : File) (1 o : Handle.Owned f) : EIO Unit := Handle.File.releaseOwned f o (fun r => IO.pure r)
 /-- Close the descriptor, in direct style: the token is used up. -/
-def Fd.closeOwned (f : Fd) (1 o : Owned f) : EIO Unit := Fd.releaseOwned f o (fun r => IO.pure r)
+def Handle.Fd.closeOwned (f : Fd) (1 o : Handle.Owned f) : EIO Unit := Handle.Fd.releaseOwned f o (fun r => IO.pure r)
 /-- Wait for the child, in direct style: the token is used up. -/
-def Child.waitOwned (c : Child) (1 o : Owned c) : EIO ExitStatus := Child.releaseOwned c o (fun r => IO.pure r)
+def Handle.Child.waitOwned (c : Child) (1 o : Handle.Owned c) : EIO ExitStatus := Handle.Child.releaseOwned c o (fun r => IO.pure r)

@@ -4,7 +4,7 @@ import Word
 import Text
 import Functor
 /-!
-# Linear cursors over a plan
+# Linear cursors Optic.over a plan
 
 The query half of the storage design. A cursor is a linear handle around a **plan**:
 a source, a state (the entries or items not yet consumed), the filters and projection

@@ -53,8 +53,8 @@ def prog : IO Nat :=
     Scope.spawn s (IO.pure 20) (fun s ja =>
     Scope.spawn s (IO.pure 22) (fun s jb =>
     IO.bind (Scope.close s) (fun d =>
-    IO.bind (Join.get ja) (fun a =>
-    IO.bind (Join.get jb) (fun b => IO.pure (a + b, d)))))))
+    IO.bind (Scope.Join.get ja) (fun a =>
+    IO.bind (Scope.Join.get jb) (fun b => IO.pure (a + b, d)))))))
 def total : List Nat → Nat
   | .nil => 0
   | .cons x xs => x + total xs
@@ -115,7 +115,7 @@ def taskGroup : Group where
         | some (.error e) => throw (IO.userError e.message)
         | none => pure () },
     { name := "a task's handle can't escape its scope (the region trick)", run := fun _ => do
-        failsLibs ("import Scope\ndef escape : IO (Join Region.static Nat) :=\n" ++
+        failsLibs ("import Scope\ndef escape : IO (Scope.Join Region.static Nat) :=\n" ++
           "  Scope.with (fun ρ s => Scope.spawn s (IO.pure 1) (fun s j =>\n" ++
           "    IO.bind (Scope.close s) (fun d => IO.pure (j, d))))") "type mismatch"
         failsLibs ("import Scope\ndef escape :=\n" ++
@@ -123,7 +123,7 @@ def taskGroup : Group where
           "    IO.bind (Scope.close s) (fun d => IO.pure (j, d))))") "escapes the scope" },
     { name := "a scope is closed exactly once, by its own body", run := fun _ => do
         -- dropped
-        failsLibs "import Scope\ndef drop {ρ : Region} (1 s : Scope ρ) (d : Done ρ) : IO (Nat × Done ρ) := IO.pure (1, d)"
+        failsLibs "import Scope\ndef drop {ρ : Region} (1 s : Scope ρ) (d : Scope.Done ρ) : IO (Nat × Scope.Done ρ) := IO.pure (1, d)"
           "quantity 1"
         -- closed twice
         failsLibs ("import Scope\ndef twice : IO Nat :=\n" ++
@@ -140,7 +140,7 @@ def taskGroup : Group where
           "type mismatch"
         -- no scope, and no proof of a close, from nowhere
         failsLibs "import Scope\ndef forged : Scope Region.static := Scope.mk List.nil" "private to module Scope"
-        failsLibs "import Scope\ndef ignore : IO Nat :=\n  Scope.with (fun ρ s => IO.pure (1, Done.mk))"
+        failsLibs "import Scope\ndef ignore : IO Nat :=\n  Scope.with (fun ρ s => IO.pure (1, Scope.Done.mk))"
           "private to module Scope" }
   ]
 

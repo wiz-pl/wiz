@@ -80,15 +80,15 @@ structure Scry.Cst where
   node back to the original source; token spellings come from here. It is sliced from a
   precomputed word array of `pre.text`, in O(span) rather than O(file): a `String` is a
   `List Char` in this runtime, so taking a token from the middle with `String.drop` was
-  O(file) per identifier, i.e. quadratic on a real file. A `U32Array` (not `Bytes`) is
+  O(file) per identifier, i.e. quadratic on a real file. A `WordArray.U32Array` (not `Bytes`) is
   deliberate: it has a pure list model, so the same lowering runs in the Lean test
   interpreter as well as in compiled code. -/
   nodeText : Nat → String
 
 /-- The text of words `[start, start + len)` as a string. -/
-def Scry.Cst.wordsText (a : U32Array) (start len : Nat) : String :=
+def Scry.Cst.wordsText (a : WordArray.U32Array) (start len : Nat) : String :=
   String.ofChars (List.map (fun x => Char.mk (UIntN.toNat x))
-    (U32Array.toList (U32Array.slice a start len)))
+    (WordArray.U32Array.toList (WordArray.U32Array.slice a start len)))
 
 /-- The view of a *preprocessed* shim store: every node's span is mapped back through
 the `cc -E` line markers to the original file, byte range, line and column, and
@@ -108,8 +108,8 @@ def Scry.Cst.ofPreprocessed (pre : Scry.Preprocessed) (s : Scry.CstStore) : Scry
       | .none => .none
       | .some x => .some x.n)
     (fun i => List.map (fun x => x.n) (Scry.CstStore.childrenOf s i))
-    (fun f => List.getD pre.texts f "")
-    (fun f => List.getD pre.paths f "")
+    (fun f => WordArray.List.getD pre.texts f "")
+    (fun f => WordArray.List.getD pre.paths f "")
     (List.length pre.paths)
     (fun i => let sp := Scry.CstStore.spanOf s i;
       let a := Scry.ByteMap.charOfByte pre.textMap sp.start;
@@ -183,7 +183,7 @@ needs the text to honour them.
 rendering, which the single-file `scry taint` path does not use. A caller that needs
 the original texts reads them with `FS.readFile` and uses `Scry.Cst.ofStore`, which
 pays for them. -/
-def Scry.Cst.ofStoreBytesAt (path : String) (b : Bytes) (starts : U32Array)
+def Scry.Cst.ofStoreBytesAt (path : String) (b : Bytes) (starts : WordArray.U32Array)
     (s : Scry.CstStore) : Scry.Cst :=
   match Scry.markerLinesFrom b 0 (Bytes.size b) .true with
   | .true => Scry.Cst.ofStore (Scry.bytesText b) s
@@ -219,7 +219,7 @@ def Scry.Cst.textOf (c : Scry.Cst) (i : Nat) : String := c.nodeText i
 character index, so the file's byte map is built here (O(file) per call: this is for
 tests and the REPL, not the lowering's per-token path). -/
 def Scry.spanText (files : List String) (sp : Wil.Span) : String :=
-  match List.getD files sp.file "" with
+  match WordArray.List.getD files sp.file "" with
   | text => Scry.ByteMap.slice (Scry.ByteMap.ofString text) sp.start sp.stop
 
 -- ## Reading the tree
@@ -778,7 +778,7 @@ def Scry.dropSuffix (cs : List Char) : List Char :=
     | .false => cs
 
 /-- A C integer literal (decimal, `0x` hex, or leading-0 octal) as a value and whether
-it is unsigned. Not modelled: digit separators, binary literals, `L`-typed widths. -/
+it is unsigned. Logic.Not modelled: digit separators, binary literals, `L`-typed widths. -/
 def Scry.parseCInt (text : String) : Option (Nat × Bool) :=
   let cs := String.chars (String.trim text);
   let us := Scry.litUnsigned cs;
@@ -1773,7 +1773,7 @@ def Scry.lowerSwitch (c : Scry.Cst) (n : Nat) : Scry.LM Unit := do
     exitB ← Scry.newBlock;
     let pairs := Scry.zipCases cases blocks;
     let defaultB := match Scry.defaultIndexOf 0 cases with
-      | .some i => List.getD blocks i exitB
+      | .some i => WordArray.List.getD blocks i exitB
       | .none => exitB;
     Scry.emitDispatch c v o defaultB pairs;
     Scry.emitCases c o exitB pairs;
@@ -2660,7 +2660,7 @@ partial def Scry.lowerSitesOfFunc (fid : Nat) (base : Nat) : List Wil.Block → 
   | .nil => .nil
   | .cons b rest =>
     let here := List.map (fun p =>
-        let st := List.getD b.stmts p.1 (.nop Wil.noSpan);
+        let st := WordArray.List.getD b.stmts p.1 (.nop Wil.noSpan);
         Scry.Site.mk fid (Nat.add base p.1) 0 p.1 (.some st) .none (Wil.stmtOrigin st))
       (Scry.zipIdx b.stmts 0);
     let termSite := Scry.Site.mk fid (Nat.add base (List.length b.stmts)) 0

@@ -9,7 +9,7 @@ order, proved by hand from `0` and `succ`.
 The order is the Prelude's Boolean `Nat.le`, made a proposition by `= .true`
 (`Nat.Le m n := Nat.le m n = .true`). An equation of Booleans computes, so
 `Nat.Le (succ m) (succ n)` *is* `Nat.Le m n` and `Nat.Le 0 n` is `True`: many order
-facts hold by `rfl`, and case splits use `Bool.cases`. `m ≤ n` and `m < n` (lib/Data/Order.wiz)
+facts hold by `rfl`, and case splits use `Logic.Bool.cases`. `m ≤ n` and `m < n` (lib/Data/Order.wiz)
 are `Nat.Le` and `Nat.Lt`.
 
 Main definitions: the laws `Nat.add_comm`, `Nat.add_assoc`,
@@ -23,7 +23,7 @@ three-way comparison. Identities of `+` and `*` are better proved by `nat_ring!`
 import Nat
 
 def ex (a b : Nat) : a + b + 0 = b + a :=
-  Eq.trans (Nat.add_zero (a + b)) (Nat.add_comm a b)
+  Logic.Eq.trans (Nat.add_zero (a + b)) (Nat.add_comm a b)
 def le : Nat.Le 2 5 := rfl
 ```
 -/
@@ -45,38 +45,38 @@ def congrArg.{u, v} {A : Type u} {B : Type v} (f : A → B) {0 a b : A} (e : a =
 /-- `congrArg` for a function of two arguments. -/
 def congrArg2 {A B C : Type} (f : A → B → C) {0 a a' : A} {0 b b' : B} (e : a = a') (e' : b = b') :
     f a b = f a' b' :=
-  Eq.trans (Eq.congrArg (fun x => f x b) e) (Eq.congrArg (f a') e')
+  Logic.Eq.trans (Logic.Eq.congrArg (fun x => f x b) e) (Logic.Eq.congrArg (f a') e')
 -- ## Addition
 
 /-- `n + 0 = n` (`+` recurses on its first argument, so this needs induction). -/
 def Nat.add_zero : (n : Nat) → n + 0 = n
   | .zero => rfl
-  | .succ n => Eq.congrArg Nat.succ (Nat.add_zero n)
+  | .succ n => Logic.Eq.congrArg Nat.succ (Nat.add_zero n)
 /-- `0 + n = n`, by computation. -/
 def Nat.zero_add (n : Nat) : 0 + n = n := rfl
 /-- `m + (n + 1) = (m + n) + 1`. -/
 def Nat.add_succ : (m n : Nat) → m + Nat.succ n = Nat.succ (m + n)
   | .zero, _ => rfl
-  | .succ m, n => Eq.congrArg Nat.succ (Nat.add_succ m n)
+  | .succ m, n => Logic.Eq.congrArg Nat.succ (Nat.add_succ m n)
 /-- `(m + 1) + n = (m + n) + 1`, by computation. -/
 def Nat.succ_add (m n : Nat) : Nat.succ m + n = Nat.succ (m + n) := rfl
 /-- Addition is commutative. -/
 def Nat.add_comm : (m n : Nat) → m + n = n + m
-  | .zero, n => Eq.symm (Nat.add_zero n)
-  | .succ m, n => Eq.trans (Eq.congrArg Nat.succ (Nat.add_comm m n)) (Eq.symm (Nat.add_succ n m))
+  | .zero, n => Logic.Eq.symm (Nat.add_zero n)
+  | .succ m, n => Logic.Eq.trans (Logic.Eq.congrArg Nat.succ (Nat.add_comm m n)) (Logic.Eq.symm (Nat.add_succ n m))
 /-- Addition is associative. -/
 def Nat.add_assoc : (a b c : Nat) → a + b + c = a + (b + c)
   | .zero, _, _ => rfl
-  | .succ a, b, c => Eq.congrArg Nat.succ (Nat.add_assoc a b c)
+  | .succ a, b, c => Logic.Eq.congrArg Nat.succ (Nat.add_assoc a b c)
 /-- `a + (b + c) = b + (a + c)`. -/
 def Nat.add_left_comm (a b c : Nat) : a + (b + c) = b + (a + c) :=
   calc a + (b + c)
-      = a + b + c := Eq.symm (Nat.add_assoc a b c)
-       _ = b + a + c := Eq.congrArg (fun x => x + c) (Nat.add_comm a b)
+      = a + b + c := Logic.Eq.symm (Nat.add_assoc a b c)
+       _ = b + a + c := Logic.Eq.congrArg (fun x => x + c) (Nat.add_comm a b)
        _ = b + (a + c) := Nat.add_assoc b a c
 /-- `n + 1 = succ n`. -/
 def Nat.add_one (n : Nat) : n + 1 = Nat.succ n :=
-  Eq.trans (Nat.add_succ n 0) (Eq.congrArg Nat.succ (Nat.add_zero n))
+  Logic.Eq.trans (Nat.add_succ n 0) (Logic.Eq.congrArg Nat.succ (Nat.add_zero n))
 /-- `succ` is injective (an equation of constructors computes to one of their fields). -/
 def Nat.succ_inj {0 m n : Nat} (e : Nat.succ m = Nat.succ n) : m = n := e
 /-- Cancel a summand on the left: `k + m = k + n → m = n`. -/
@@ -105,35 +105,35 @@ def Nat.mul_succ : (m n : Nat) → m * Nat.succ n = m + m * n
   | .zero, _ => rfl
   | .succ m, n =>
     -- succ n + m * succ n = succ m + (n + m * n)
-    Eq.congrArg Nat.succ
-      (Eq.trans (Eq.congrArg (fun x => n + x) (Nat.mul_succ m n)) (Nat.add_left_comm n m (m * n)))
+    Logic.Eq.congrArg Nat.succ
+      (Logic.Eq.trans (Logic.Eq.congrArg (fun x => n + x) (Nat.mul_succ m n)) (Nat.add_left_comm n m (m * n)))
 /-- Multiplication is commutative. -/
 def Nat.mul_comm : (m n : Nat) → m * n = n * m
-  | .zero, n => Eq.symm (Nat.mul_zero n)
-  | .succ m, n => Eq.trans (Eq.congrArg (fun x => n + x) (Nat.mul_comm m n)) (Eq.symm (Nat.mul_succ n m))
+  | .zero, n => Logic.Eq.symm (Nat.mul_zero n)
+  | .succ m, n => Logic.Eq.trans (Logic.Eq.congrArg (fun x => n + x) (Nat.mul_comm m n)) (Logic.Eq.symm (Nat.mul_succ n m))
 /-- `1 * n = n`. -/
 def Nat.one_mul (n : Nat) : 1 * n = n := Nat.add_zero n
 /-- `n * 1 = n`. -/
-def Nat.mul_one (n : Nat) : n * 1 = n := Eq.trans (Nat.mul_comm n 1) (Nat.one_mul n)
+def Nat.mul_one (n : Nat) : n * 1 = n := Logic.Eq.trans (Nat.mul_comm n 1) (Nat.one_mul n)
 /-- Multiplication distributes over addition on the right. -/
 def Nat.add_mul : (a b c : Nat) → (a + b) * c = a * c + b * c
   | .zero, _, _ => rfl
-  | .succ a, b, c => Eq.trans (Eq.congrArg (fun x => c + x) (Nat.add_mul a b c)) (Eq.symm (Nat.add_assoc c (a * c) (b * c)))
+  | .succ a, b, c => Logic.Eq.trans (Logic.Eq.congrArg (fun x => c + x) (Nat.add_mul a b c)) (Logic.Eq.symm (Nat.add_assoc c (a * c) (b * c)))
 /-- Multiplication distributes over addition on the left. -/
 def Nat.mul_add (a b c : Nat) : a * (b + c) = a * b + a * c :=
   calc a * (b + c)
       = (b + c) * a := Nat.mul_comm a (b + c)
        _ = b * a + c * a := Nat.add_mul b c a
-       _ = a * b + a * c := Eq.congrArg2 (fun x y => x + y) (Nat.mul_comm b a) (Nat.mul_comm c a)
+       _ = a * b + a * c := Logic.Eq.congrArg2 (fun x y => x + y) (Nat.mul_comm b a) (Nat.mul_comm c a)
 /-- Multiplication is associative. -/
 def Nat.mul_assoc : (a b c : Nat) → a * b * c = a * (b * c)
   | .zero, _, _ => rfl
-  | .succ a, b, c => Eq.trans (Nat.add_mul b (a * b) c) (Eq.congrArg (fun x => b * c + x) (Nat.mul_assoc a b c))
+  | .succ a, b, c => Logic.Eq.trans (Nat.add_mul b (a * b) c) (Logic.Eq.congrArg (fun x => b * c + x) (Nat.mul_assoc a b c))
 /-- `a * (b * c) = b * (a * c)`. -/
 def Nat.mul_left_comm (a b c : Nat) : a * (b * c) = b * (a * c) :=
   calc a * (b * c)
-      = a * b * c := Eq.symm (Nat.mul_assoc a b c)
-       _ = b * a * c := Eq.congrArg (fun x => x * c) (Nat.mul_comm a b)
+      = a * b * c := Logic.Eq.symm (Nat.mul_assoc a b c)
+       _ = b * a * c := Logic.Eq.congrArg (fun x => x * c) (Nat.mul_comm a b)
        _ = b * (a * c) := Nat.mul_assoc b a c
 
 -- ## Comparisons as data
@@ -143,7 +143,7 @@ def Nat.beq_eq : (m n : Nat) → Nat.beq m n = .true → m = n
   | .zero, .zero, _ => rfl
   | .zero, .succ _, h => absurd h.1
   | .succ _, .zero, h => absurd h.1
-  | .succ m, .succ n, h => Eq.congrArg Nat.succ (Nat.beq_eq m n h)
+  | .succ m, .succ n, h => Logic.Eq.congrArg Nat.succ (Nat.beq_eq m n h)
 
 /-- The result of a three-way comparison. -/
 inductive Ordering where
@@ -173,7 +173,7 @@ def Nat.cmp_eq : (m n : Nat) → Nat.cmp m n = .eq → m = n
   | .zero, .zero, _ => rfl
   | .zero, .succ _, h => absurd h.1
   | .succ _, .zero, h => absurd h.1
-  | .succ m, .succ n, h => Eq.congrArg Nat.succ (Nat.cmp_eq m n h)
+  | .succ m, .succ n, h => Logic.Eq.congrArg Nat.succ (Nat.cmp_eq m n h)
 
 -- ## Order
 
@@ -184,7 +184,7 @@ def Nat.lt_zero : (n : Nat) → Nat.lt n 0 = .false
 /-- `n + 1 ≤ 0` is impossible. (`Nat.Le (succ n) 0` is `Nat.lt n 0 = .true`, stuck on
 `n`, so this needs a case split.) -/
 def Nat.not_succ_le_zero (n : Nat) (h : Nat.Le (Nat.succ n) 0) : False :=
-  Bool.trueNeFalse (Eq.trans (Eq.symm h) (Nat.lt_zero n))
+  Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm h) (Nat.lt_zero n))
 /-- `0 ≤ n`, by computation. -/
 def Nat.zero_le (n : Nat) : Nat.Le 0 n := rfl
 /-- `≤` is reflexive. -/
@@ -194,10 +194,10 @@ def Nat.le_refl : (n : Nat) → Nat.Le n n
 /-- (P0 `omega`) `a ≤ b` from `a = b`, with all arguments explicit (a proof term `omega`
 can build without inserting implicits). -/
 def Nat.le_of_eq (a b : Nat) (e : a = b) : Nat.Le a b :=
-  Eq.substProp (fun (x : Nat) => Nat.Le a x) e (Nat.le_refl a)
+  Logic.Eq.substProp (fun (x : Nat) => Nat.Le a x) e (Nat.le_refl a)
 /-- (P0 `omega`) `b ≤ a` from `a = b`, with all arguments explicit. -/
 def Nat.le_of_eq_sym (a b : Nat) (e : a = b) : Nat.Le b a :=
-  Nat.le_of_eq b a (Eq.symm e)
+  Nat.le_of_eq b a (Logic.Eq.symm e)
 /-- `n ≤ n + 1`. -/
 def Nat.le_succ : (n : Nat) → Nat.Le n (Nat.succ n)
   | .zero => rfl
@@ -213,11 +213,11 @@ def Nat.le_antisymm : (a b : Nat) → Nat.Le a b → Nat.Le b a → a = b
   | .zero, .zero, _, _ => rfl
   | .zero, .succ b, _, h => absurd (Nat.not_succ_le_zero b h)
   | .succ a, .zero, h, _ => absurd (Nat.not_succ_le_zero a h)
-  | .succ a, .succ b, h, h' => Eq.congrArg Nat.succ (Nat.le_antisymm a b h h')
+  | .succ a, .succ b, h, h' => Logic.Eq.congrArg Nat.succ (Nat.le_antisymm a b h h')
 /-- `≤` is total. -/
 def Nat.le_cases : (a b : Nat) → Nat.Le a b ∨ Nat.Le b a
-  | .zero, _ => Or.inl rfl
-  | .succ _, .zero => Or.inr rfl
+  | .zero, _ => Logic.Or.inl rfl
+  | .succ _, .zero => Logic.Or.inr rfl
   | .succ a, .succ b => Nat.le_cases a b
 /-- If `Nat.le a b` is false then `b < a`. -/
 def Nat.not_le : (a b : Nat) → Nat.le a b = .false → Nat.Lt b a
@@ -226,7 +226,7 @@ def Nat.not_le : (a b : Nat) → Nat.le a b = .false → Nat.Lt b a
   | .succ a, .succ b, h => Nat.not_le a b h
 /-- `a ≤ b` or `b < a`: which one is decided by `Nat.le a b`. -/
 def Nat.le_or_lt (a b : Nat) : Nat.Le a b ∨ Nat.Lt b a :=
-  Or.imp (fun (h : Nat.le a b = .true) => h) (fun h => Nat.not_le a b h) (Bool.cases (Nat.le a b))
+  Logic.Or.imp (fun (h : Nat.le a b = .true) => h) (fun h => Nat.not_le a b h) (Logic.Bool.cases (Nat.le a b))
 /-- `<` is irreflexive. -/
 def Nat.lt_irrefl : (n : Nat) → Nat.Lt n n → False
   | .zero, h => absurd h.1
@@ -251,16 +251,16 @@ def Nat.lt_trans (a b c : Nat) (h : Nat.Lt a b) (h' : Nat.Lt b c) : Nat.Lt a c :
 -- transport a proof along `=`, so `a = b ≤ c` and `a ≤ b = c` both give `a ≤ c`.
 /-- `a = b → b ≤ c → a ≤ c`. -/
 instance {0 a b c : Nat} : Trans (a = b) (b ≤ c) (a ≤ c) :=
-  Trans.mk (fun e h => Eq.mp' (fun (x : Nat) => Nat.Le x c) (Eq.symm e) h)
+  Trans.mk (fun e h => Logic.Eq.mp' (fun (x : Nat) => Nat.Le x c) (Logic.Eq.symm e) h)
 /-- `a ≤ b → b = c → a ≤ c`. -/
 instance {0 a b c : Nat} : Trans (a ≤ b) (b = c) (a ≤ c) :=
-  Trans.mk (fun h e => Eq.mp' (fun (x : Nat) => Nat.Le a x) e h)
+  Trans.mk (fun h e => Logic.Eq.mp' (fun (x : Nat) => Nat.Le a x) e h)
 /-- `a = b → b < c → a < c`. -/
 instance {0 a b c : Nat} : Trans (a = b) (b < c) (a < c) :=
-  Trans.mk (fun e h => Eq.mp' (fun (x : Nat) => Nat.Lt x c) (Eq.symm e) h)
+  Trans.mk (fun e h => Logic.Eq.mp' (fun (x : Nat) => Nat.Lt x c) (Logic.Eq.symm e) h)
 /-- `a < b → b = c → a < c`. -/
 instance {0 a b c : Nat} : Trans (a < b) (b = c) (a < c) :=
-  Trans.mk (fun h e => Eq.mp' (fun (x : Nat) => Nat.Lt a x) e h)
+  Trans.mk (fun h e => Logic.Eq.mp' (fun (x : Nat) => Nat.Lt a x) e h)
 /-- `a ≤ b → b ≤ c → a ≤ c`. -/
 instance {0 a b c : Nat} : Trans (a ≤ b) (b ≤ c) (a ≤ c) :=
   Trans.mk (fun h h' => Nat.le_trans a b c h h')
@@ -282,15 +282,15 @@ def Nat.le_add_right : (a k : Nat) → Nat.Le a (a + k)
   | .succ a, k => Nat.le_add_right a k
 /-- `a ≤ k + a`. -/
 def Nat.le_add_left (a k : Nat) : Nat.Le a (k + a) :=
-  Eq.mp' (fun (x : Nat) => Nat.Le a x) (Nat.add_comm a k) (Nat.le_add_right a k)
+  Logic.Eq.mp' (fun (x : Nat) => Nat.Le a x) (Nat.add_comm a k) (Nat.le_add_right a k)
 /-- Adding on the left is monotone. -/
 def Nat.add_le_add_left : (k a b : Nat) → Nat.Le a b → Nat.Le (k + a) (k + b)
   | .zero, _, _, h => h
   | .succ k, a, b, h => Nat.add_le_add_left k a b h
 /-- Adding on the right is monotone. -/
 def Nat.add_le_add_right (k a b : Nat) (h : Nat.Le a b) : Nat.Le (a + k) (b + k) :=
-  Eq.mp' (fun (x : Nat) => Nat.Le x (b + k)) (Nat.add_comm k a)
-    (Eq.mp' (fun (x : Nat) => Nat.Le (k + a) x) (Nat.add_comm k b) (Nat.add_le_add_left k a b h))
+  Logic.Eq.mp' (fun (x : Nat) => Nat.Le x (b + k)) (Nat.add_comm k a)
+    (Logic.Eq.mp' (fun (x : Nat) => Nat.Le (k + a) x) (Nat.add_comm k b) (Nat.add_le_add_left k a b h))
 /-- `a ≤ b → c ≤ d → a + c ≤ b + d`. -/
 def Nat.add_le_add (a b c d : Nat) (h : Nat.Le a b) (h' : Nat.Le c d) : Nat.Le (a + c) (b + d) :=
   Nat.le_trans (a + c) (b + c) (b + d) (Nat.add_le_add_right c a b h) (Nat.add_le_add_left b c d h')
@@ -301,16 +301,16 @@ def Nat.le_of_add_le_add_left : (k a b : Nat) → Nat.Le (k + a) (k + b) → Nat
 /-- Cancel a summand on the right of `≤`. -/
 def Nat.le_of_add_le_add_right (k a b : Nat) (h : Nat.Le (a + k) (b + k)) : Nat.Le a b :=
   Nat.le_of_add_le_add_left k a b
-    (Eq.mp' (fun (x : Nat) => Nat.Le x (k + b)) (Nat.add_comm a k)
-      (Eq.mp' (fun (x : Nat) => Nat.Le (a + k) x) (Nat.add_comm b k) h))
+    (Logic.Eq.mp' (fun (x : Nat) => Nat.Le x (k + b)) (Nat.add_comm a k)
+      (Logic.Eq.mp' (fun (x : Nat) => Nat.Le (a + k) x) (Nat.add_comm b k) h))
 /-- `b = a + k → a ≤ b`. -/
 def Nat.le_of_eq_add (a b k : Nat) (e : b = a + k) : Nat.Le a b :=
-  Eq.mpr' (fun (x : Nat) => Nat.Le a x) e (Nat.le_add_right a k)
+  Logic.Eq.mpr' (fun (x : Nat) => Nat.Le a x) e (Nat.le_add_right a k)
 
 /-- (P0 `omega`) `a ≤ c` from `a + k = c`, with all arguments explicit (the right
 orientation for an equality hypothesis whose left side is a sum). -/
 def Nat.le_of_eq_add' (a c k : Nat) (h : Nat.add a k = c) : Nat.Le a c :=
-  Eq.substProp (fun (x : Nat) => Nat.Le a x) h (Nat.le_add_right a k)
+  Logic.Eq.substProp (fun (x : Nat) => Nat.Le a x) h (Nat.le_add_right a k)
 /-- `a + (k + 1) ≤ a` is impossible. -/
 def Nat.not_add_succ_le : (a x : Nat) → Nat.Le (a + Nat.succ x) a → False
   | .zero, x, h => Nat.not_succ_le_zero x h
@@ -321,8 +321,8 @@ def Nat.mul_le_mul_left : (k a b : Nat) → Nat.Le a b → Nat.Le (k * a) (k * b
   | .succ k, a, b, h => Nat.add_le_add a b (k * a) (k * b) h (Nat.mul_le_mul_left k a b h)
 /-- Multiplying on the right is monotone. -/
 def Nat.mul_le_mul_right (k a b : Nat) (h : Nat.Le a b) : Nat.Le (a * k) (b * k) :=
-  Eq.mp' (fun (x : Nat) => Nat.Le x (b * k)) (Nat.mul_comm k a)
-    (Eq.mp' (fun (x : Nat) => Nat.Le (k * a) x) (Nat.mul_comm k b) (Nat.mul_le_mul_left k a b h))
+  Logic.Eq.mp' (fun (x : Nat) => Nat.Le x (b * k)) (Nat.mul_comm k a)
+    (Logic.Eq.mp' (fun (x : Nat) => Nat.Le (k * a) x) (Nat.mul_comm k b) (Nat.mul_le_mul_left k a b h))
 /-- `a ≤ b → c ≤ d → a * c ≤ b * d`. -/
 def Nat.mul_le_mul (a b c d : Nat) (h : Nat.Le a b) (h' : Nat.Le c d) : Nat.Le (a * c) (b * d) :=
   Nat.le_trans (a * c) (b * c) (b * d) (Nat.mul_le_mul_right c a b h) (Nat.mul_le_mul_left b c d h')
@@ -335,7 +335,7 @@ def Nat.mul_pos (a b : Nat) (ha : Nat.Lt 0 a) (hb : Nat.Lt 0 b) : Nat.Lt 0 (a * 
 /-- `pred (subFrom a (b + 1)) = subFrom a b`, the step behind `Nat.succ_sub_succ`. -/
 def Nat.pred_subFrom_succ : (a b : Nat) → Nat.pred (Nat.subFrom a (Nat.succ b)) = Nat.subFrom a b
   | .zero, _ => rfl
-  | .succ a, b => Eq.congrArg Nat.pred (Nat.pred_subFrom_succ a b)
+  | .succ a, b => Logic.Eq.congrArg Nat.pred (Nat.pred_subFrom_succ a b)
 /-- `(b + 1) - (a + 1) = b - a`. -/
 def Nat.succ_sub_succ (b a : Nat) : Nat.succ b - Nat.succ a = b - a := Nat.pred_subFrom_succ a b
 /-- `n - 0 = n`, by computation. -/
@@ -343,30 +343,30 @@ def Nat.sub_zero (n : Nat) : n - 0 = n := rfl
 /-- `0 - n = 0`. -/
 def Nat.zero_sub : (n : Nat) → 0 - n = 0
   | .zero => rfl
-  | .succ n => Eq.congrArg Nat.pred (Nat.zero_sub n)
+  | .succ n => Logic.Eq.congrArg Nat.pred (Nat.zero_sub n)
 /-- `(a + k) - a = k`. -/
 def Nat.add_sub_cancel_left : (a k : Nat) → a + k - a = k
   | .zero, _ => rfl
-  | .succ a, k => Eq.trans (Nat.succ_sub_succ (a + k) a) (Nat.add_sub_cancel_left a k)
+  | .succ a, k => Logic.Eq.trans (Nat.succ_sub_succ (a + k) a) (Nat.add_sub_cancel_left a k)
 /-- `n - (n + k) = 0`. -/
 def Nat.sub_self_add : (n k : Nat) → n - (n + k) = 0
   | .zero, k => Nat.zero_sub k
-  | .succ n, k => Eq.trans (Nat.succ_sub_succ n (n + k)) (Nat.sub_self_add n k)
+  | .succ n, k => Logic.Eq.trans (Nat.succ_sub_succ n (n + k)) (Nat.sub_self_add n k)
 /-- `(a + k) - (b + k) = a - b`. -/
 def Nat.add_sub_add_right : (a b k : Nat) → (a + k) - (b + k) = a - b
   | a, b, .zero =>
-    Eq.congrArg2 (fun x y => x - y) (Nat.add_zero a) (Nat.add_zero b)
+    Logic.Eq.congrArg2 (fun x y => x - y) (Nat.add_zero a) (Nat.add_zero b)
   | a, b, .succ k =>
     calc a + Nat.succ k - (b + Nat.succ k)
         = Nat.succ (a + k) - Nat.succ (b + k) :=
-          Eq.congrArg2 (fun x y => x - y) (Nat.add_succ a k) (Nat.add_succ b k)
+          Logic.Eq.congrArg2 (fun x y => x - y) (Nat.add_succ a k) (Nat.add_succ b k)
          _ = a + k - (b + k) := Nat.succ_sub_succ (a + k) (b + k)
          _ = a - b := Nat.add_sub_add_right a b k
 /-- `a ≤ b → a + (b - a) = b`: the difference. -/
 def Nat.add_sub_of_le : (a b : Nat) → Nat.Le a b → a + (b - a) = b
   | .zero, _, _ => rfl
   | .succ a, .zero, h => absurd (Nat.not_succ_le_zero a h)
-  | .succ a, .succ b, h => Eq.congrArg Nat.succ (Eq.trans (Eq.congrArg (fun x => a + x) (Nat.succ_sub_succ b a)) (Nat.add_sub_of_le a b h))
+  | .succ a, .succ b, h => Logic.Eq.congrArg Nat.succ (Logic.Eq.trans (Logic.Eq.congrArg (fun x => a + x) (Nat.succ_sub_succ b a)) (Nat.add_sub_of_le a b h))
 
 -- ## The default `simp` set
 --

@@ -138,9 +138,9 @@ def linearCaseGroup : Group where
     { name := "linear-review: a lock guard can't be forgotten (the deadlock repro is rejected)", run := fun _ =>
         rejectsLibs ("import IO\nimport MVar\n" ++ stashDef ++
           "def forget {T B : Type} (1 t : T) (1 k : IO B) : IO B := let 1 g := stash t; k\n" ++
-          "def main : IO Unit :=\n  IO.bind Lock.new (fun l =>\n" ++
-          "    IO.bind (Lock.acquire l (fun g => forget g (IO.println \"first acquire; guard forgotten\")))\n" ++
-          "      (fun _ => Lock.acquire l (fun g => Lock.release l g (IO.println \"second acquire\"))))\n") "variable g declared with quantity 1 but used 0" },
+          "def main : IO Unit :=\n  IO.bind MVar.Lock.new (fun l =>\n" ++
+          "    IO.bind (MVar.Lock.acquire l (fun g => forget g (IO.println \"first acquire; guard forgotten\")))\n" ++
+          "      (fun _ => MVar.Lock.acquire l (fun g => MVar.Lock.release l g (IO.println \"second acquire\"))))\n") "variable g declared with quantity 1 but used 0" },
     { name := "the linear match runs, compiled", run := fun _ =>
         ioRun ("import IO\ninductive Res1 (A : Type) where\n  | ok (1 a : A)\n  | err (e : Nat) (1 back : A)\n" ++
           "def get (1 r : Res1 Nat) : Nat := match r with\n  | .ok n => n\n  | .err e n => n\n" ++

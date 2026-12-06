@@ -125,8 +125,8 @@ def Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo (n : Hdl.Core.Netlist) (hm : n.
       (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) Hdl.Core.Vec.empty;
     let out := Hdl.Core.map (Hdl.Core.NetPort.read vals) n.outputs;
     let regs' := Hdl.Core.NetReg.loadAll vals n.regs regs;
-    Eq.trans
-      (Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
         Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty) regs' ms xs (List.cons out acc))
         (Hdl.Netlist.Core.NetMem.storeAll_nil vals n.mems hm))
       (Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo n hm regs' xs (List.cons out acc))
@@ -137,14 +137,14 @@ def Hdl.Netlist.Core.Netlist.simulate_eq_runFrom (n : Hdl.Core.Netlist) (hm : n.
     (inputs : List (List Nat)) :
     Hdl.Core.Netlist.simulate n inputs =
       Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs :=
-  Eq.trans (Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_go n inputs)
-    (Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
+  Logic.Eq.trans (Logic.Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_go n inputs)
+    (Logic.Eq.congrArg (fun (ms : List (Hdl.Core.HTrie Nat)) =>
         Hdl.Core.Netlist.simulateGo n (Hdl.Core.SimNode.ofNodes n.nodes Hdl.Core.Vec.empty)
           (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) ms inputs [])
       (Hdl.Netlist.Core.Netlist.mapMemInit_nil n.mems hm)))
-    (Eq.trans (Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo n hm
+    (Logic.Eq.trans (Hdl.Netlist.Core.Netlist.simulateGo_eq_runGo n hm
         (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
-      (Eq.trans (Hdl.Netlist.Core.Netlist.runGo_eq n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
+      (Logic.Eq.trans (Hdl.Netlist.Core.Netlist.runGo_eq n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs [])
         (Hdl.Netlist.rev_nil (Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.map (fun (r : Hdl.Core.NetReg) => r.init) n.regs) inputs))))
 
 /-- `Hdl.Core.Netlist.simulate = Hdl.Netlist.Core.Netlist.run` for a memoryless netlist. -/
@@ -154,7 +154,7 @@ def Hdl.Netlist.Core.Netlist.run_eq_runFrom (n : Hdl.Core.Netlist) (inputs : Lis
 /-- `Hdl.Core.Netlist.simulate = Hdl.Netlist.Core.Netlist.run` for a memoryless netlist. -/
 def Hdl.Netlist.Core.Netlist.simulate_eq_run (n : Hdl.Core.Netlist) (hm : n.mems = [])
     (inputs : List (List Nat)) : Hdl.Core.Netlist.simulate n inputs = Hdl.Netlist.Core.Netlist.run n inputs :=
-  Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n hm inputs) (Eq.symm (Hdl.Netlist.Core.Netlist.run_eq_runFrom n inputs))
+  Logic.Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n hm inputs) (Logic.Eq.symm (Hdl.Netlist.Core.Netlist.run_eq_runFrom n inputs))
 
 --------------------------------------------------------------------------------
 -- The simulation relation between a circuit and its netlist
@@ -191,14 +191,14 @@ def Hdl.Netlist.Core.Circuit.Simulates.runFrom {ω i o : Hdl.Core.HwTy} {0 c : H
   | s, .cons x xs =>
     let q := Hdl.Netlist.Core.Netlist.cycle n (Hdl.Core.HwTy.leaves c.st s) (Hdl.Core.HwTy.leaves i x);
     let p := h.stepOk s x;
-    Eq.trans
-      (Eq.congrArg (fun (r : List Nat) =>
+    Logic.Eq.trans
+      (Logic.Eq.congrArg (fun (r : List Nat) =>
         List.cons q.1 (Hdl.Netlist.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))) p.2)
-      (Eq.trans
-        (Eq.congrArg (fun (y : List Nat) =>
+      (Logic.Eq.trans
+        (Logic.Eq.congrArg (fun (y : List Nat) =>
           List.cons y (Hdl.Netlist.Core.Netlist.runFrom n (Hdl.Core.HwTy.leaves c.st (Hdl.Core.Circuit.stepEl c s x).1)
             (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))) p.1)
-        (Eq.congrArg (fun (ys : List (List Nat)) =>
+        (Logic.Eq.congrArg (fun (ys : List (List Nat)) =>
           List.cons (Hdl.Core.HwTy.leaves o (Hdl.Core.Circuit.stepEl c s x).2) ys)
           (Hdl.Netlist.Core.Circuit.Simulates.runFrom h (Hdl.Core.Circuit.stepEl c s x).1 xs)))
 
@@ -209,12 +209,12 @@ def Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run {ω i o : Hdl.Core.HwTy} 
     (h : Hdl.Netlist.Core.Circuit.Simulates c n) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Netlist.simulate n (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs) =
       Hdl.Core.map (Hdl.Core.HwTy.leaves o) (Hdl.Core.Circuit.run c xs) :=
-  Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n h.memFree (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))
-    (Eq.trans
-      (Eq.congrArg (fun (r : List Nat) =>
+  Logic.Eq.trans (Hdl.Netlist.Core.Netlist.simulate_eq_runFrom n h.memFree (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs))
+    (Logic.Eq.trans
+      (Logic.Eq.congrArg (fun (r : List Nat) =>
         Hdl.Netlist.Core.Netlist.runFrom n r (Hdl.Core.map (Hdl.Core.HwTy.leaves i) xs)) h.initOk)
-      (Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.runFrom h c.init xs)
-        (Eq.symm (Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) =>
+      (Logic.Eq.trans (Hdl.Netlist.Core.Circuit.Simulates.runFrom h c.init xs)
+        (Logic.Eq.symm (Logic.Eq.congrArg (fun (ys : List (Hdl.Core.HwTy.El o)) =>
           Hdl.Core.map (Hdl.Core.HwTy.leaves o) ys) (Hdl.Core.Circuit.run_eq c xs)))))
 
 /-- The theorem on the leaf encoding `Hdl.Core.Circuit.runLeaves` (the form the `hdl` tests use). -/

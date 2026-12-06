@@ -503,10 +503,10 @@ def Hdl.Core.BitVec.isTrue_ofNat_low (n : Nat) : (b : Bool) →
     (h : Bits.low 1 n = BitVec.toNat (Hdl.Core.Bool.toBits b)) → Hdl.Core.BitVec.isTrue (BitVec.ofNat 1 n) = b
   | .true, h =>
     let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .true := Hdl.BitPack.BitVec.ofNat_low n (Hdl.Core.Bool.toBits .true) h;
-    Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.true) (Eq.symm e) (refl Bool.true)
+    Logic.Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.true) (Logic.Eq.symm e) (refl Bool.true)
   | .false, h =>
     let e : BitVec.ofNat 1 n = Hdl.Core.Bool.toBits .false := Hdl.BitPack.BitVec.ofNat_low n (Hdl.Core.Bool.toBits .false) h;
-    Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.false) (Eq.symm e) (refl Bool.false)
+    Logic.Eq.substProp (fun (v : BitVec 1) => Hdl.Core.BitVec.isTrue v = Bool.false) (Logic.Eq.symm e) (refl Bool.false)
 
 -- (H14 S4) The shifts by a signal and the signed comparison on numbers below `2^w`: the
 -- value simulation, the netlist simulation and `Hdl.Sim` all compute with these. An
@@ -1375,7 +1375,7 @@ def Hdl.Core.RList.ofListAux {A : Type} : List A → Hdl.Core.RList A → Hdl.Co
 def Hdl.Core.RList.ofList {A : Type} (xs : List A) : Hdl.Core.RList A := Hdl.Core.RList.ofListAux (Hdl.Core.reverse xs) Hdl.Core.RList.nil
 
 /-- A growing vector: element `k` is the `k`-th pushed (`count` elements), on a random-access
-list. The netlist simulator keeps node values in one. (Not the length-indexed `Vec`
+list. The netlist simulator keeps node values in one. (Logic.Not the length-indexed `Vec`
 of lib/Vec.wiz.) -/
 structure Hdl.Core.Vec (A : Type) where
   count : Nat
@@ -1773,15 +1773,15 @@ elements of the trace. -/
 def Hdl.Core.Circuit.runFrom_mealy {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : (s : Hdl.Core.HwTy.El c.st) → (xs : List (Hdl.Core.HwTy.El i)) →
     Hdl.Core.Circuit.runFrom c s xs = Mealy.run (Hdl.Core.Circuit.mealy c) s xs
   | s, .nil => rfl
-  | s, .cons x xs => Eq.congrArg (List.cons (Hdl.Core.Circuit.stepEl c s x).2) (Hdl.Core.Circuit.runFrom_mealy c (Hdl.Core.Circuit.stepEl c s x).1 xs)
+  | s, .cons x xs => Logic.Eq.congrArg (List.cons (Hdl.Core.Circuit.stepEl c s x).2) (Hdl.Core.Circuit.runFrom_mealy c (Hdl.Core.Circuit.stepEl c s x).1 xs)
 /-- (the statement hdl/src/Hdl/Temporal.wiz uses) -/
 def Hdl.Core.Mealy.runFrom_take {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Nat) (s : Hdl.Core.HwTy.El c.st) (xs : Trace (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Circuit.runFrom c s (Trace.take n xs) = Trace.take n (Mealy.outAt (Hdl.Core.Circuit.stepEl c) s xs) :=
-  Eq.trans (Hdl.Core.Circuit.runFrom_mealy c s (Trace.take n xs)) (Mealy.run_take (Hdl.Core.Circuit.mealy c) n s xs)
+  Logic.Eq.trans (Hdl.Core.Circuit.runFrom_mealy c s (Trace.take n xs)) (Mealy.run_take (Hdl.Core.Circuit.mealy c) n s xs)
 /-- `Hdl.Core.Circuit.run` of `n` cycles is the first `n` elements of `Hdl.Core.Circuit.trace`. -/
 def Hdl.Core.Circuit.run_take {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Nat) (xs : Trace (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Circuit.run c (Trace.take n xs) = Trace.take n (Hdl.Core.Circuit.trace c xs) :=
-  Eq.trans (Hdl.Core.Circuit.run_eq c (Trace.take n xs)) (Hdl.Core.Mealy.runFrom_take c n c.init xs)
+  Logic.Eq.trans (Hdl.Core.Circuit.run_eq c (Trace.take n xs)) (Hdl.Core.Mealy.runFrom_take c n c.init xs)
 
 ------------------------------------------------------------------------------------
 -- Composition. Each combinator's state is made of its parts' states; the lemmas after
@@ -1922,7 +1922,7 @@ def Hdl.Core.snds {A B : Type} : List (A × B) → List B
 
 /-- Equal lists stay equal with the same head. -/
 def Hdl.Core.consEq {A : Type} (x : A) {0 xs ys : List A} (e : xs = ys) : List.cons x xs = List.cons x ys :=
-  Eq.congrArg (List.cons x) e
+  Logic.Eq.congrArg (List.cons x) e
 
 /-- Combinational code at values. -/
 def Hdl.Core.Comb.el {0 i o : Hdl.Core.HwTy} (f : Hdl.Core.Comb i o) (x : Hdl.Core.HwTy.El i) : Hdl.Core.HwTy.El o := f x
@@ -2005,7 +2005,7 @@ def Hdl.Core.Circuit.stepEl_registerE {ω t : Hdl.Core.HwTy} (v : Hdl.Core.HwTy.
 def Hdl.Core.memWr_miss {0 aw dw : Nat} (m : BitVec aw → BitVec dw) (a : BitVec aw) (d : BitVec dw) (b : BitVec aw)
     (h : BitVec.beq a b = .false) : (we : Bool) → Hdl.Core.memWr we m a d b = m b
   | .false => rfl
-  | .true => Eq.substProp (fun (hit : Bool) => Hdl.Core.memPick hit d (m b) = m b) (Eq.symm h) rfl
+  | .true => Logic.Eq.substProp (fun (hit : Bool) => Hdl.Core.memPick hit d (m b) = m b) (Logic.Eq.symm h) rfl
 /-- A read after a write to another address is the read before it. -/
 def Hdl.Core.HwTy.El.memRead_write_miss {0 aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw)) (we : Hdl.Core.HwTy.El Hdl.Core.HwTy.bit) (a : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw))
     (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw)) (b : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) (h : BitVec.beq (a : BitVec aw) b = .false) :
@@ -2015,7 +2015,7 @@ def Hdl.Core.HwTy.El.memRead_write_miss {0 aw dw : Nat} (m : Hdl.Core.HwTy.El (H
 def Hdl.Core.HwTy.El.memRead_write_hit {0 aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw)) (a : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw))
     (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw)) (b : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) (h : BitVec.beq (a : BitVec aw) b = .true) :
     Hdl.Core.HwTy.El.memRead (Hdl.Core.HwTy.El.memWrite m (BitVec.ofNat 1 1) a d) b = d :=
-  Eq.substProp (fun (hit : Bool) => Hdl.Core.memPick hit (d : BitVec dw) ((m : BitVec aw → BitVec dw) b) = d) (Eq.symm h) rfl
+  Logic.Eq.substProp (fun (hit : Bool) => Hdl.Core.memPick hit (d : BitVec dw) ((m : BitVec aw → BitVec dw) b) = d) (Logic.Eq.symm h) rfl
 /-- A disabled write leaves every read unchanged. -/
 def Hdl.Core.HwTy.El.memRead_write_off {0 aw dw : Nat} (m : Hdl.Core.HwTy.El (Hdl.Core.HwTy.mem aw dw)) (a : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw))
     (d : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits dw)) (b : Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits aw)) :
@@ -2024,23 +2024,23 @@ def Hdl.Core.HwTy.El.memRead_write_off {0 aw dw : Nat} (m : Hdl.Core.HwTy.El (Hd
 /-- `Hdl.Core.Circuit.runFrom_seq` for `Hdl.Core.Circuit.run`. -/
 def Hdl.Core.Circuit.run_seq {ω i m o : Hdl.Core.HwTy} (a : Hdl.Core.Circuit i m) (b : Hdl.Core.Circuit m o) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Circuit.run (Hdl.Core.Circuit.seq a b) xs = Hdl.Core.Circuit.run b (Hdl.Core.Circuit.run a xs) :=
-  Eq.trans (Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.seq a b) xs) (Hdl.Core.Circuit.runFrom_seq a b a.init b.init xs))
-    (Eq.symm (Eq.trans (Hdl.Core.Circuit.run_eq b (Hdl.Core.Circuit.run a xs)) (Eq.congrArg (Hdl.Core.Circuit.runFrom b b.init) (Hdl.Core.Circuit.run_eq a xs))))
+  Logic.Eq.trans (Logic.Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.seq a b) xs) (Hdl.Core.Circuit.runFrom_seq a b a.init b.init xs))
+    (Logic.Eq.symm (Logic.Eq.trans (Hdl.Core.Circuit.run_eq b (Hdl.Core.Circuit.run a xs)) (Logic.Eq.congrArg (Hdl.Core.Circuit.runFrom b b.init) (Hdl.Core.Circuit.run_eq a xs))))
 /-- `Hdl.Core.Circuit.runFrom_delay` for `Hdl.Core.Circuit.run`: the trace shifted, `v` first. -/
 def Hdl.Core.Circuit.run_delay {ω t : Hdl.Core.HwTy} (v : Hdl.Core.HwTy.El t) (xs : List (Hdl.Core.HwTy.El t)) :
     Hdl.Core.Circuit.run (Hdl.Core.Circuit.delay t v) xs = Hdl.Core.shift v xs :=
-  Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.delay t v) xs) (Hdl.Core.Circuit.runFrom_delay v v xs)
+  Logic.Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.delay t v) xs) (Hdl.Core.Circuit.runFrom_delay v v xs)
 /-- `Hdl.Core.Circuit.runFrom_par` for `Hdl.Core.Circuit.run`. -/
 def Hdl.Core.Circuit.run_par {ω i1 o1 i2 o2 : Hdl.Core.HwTy} (a : Hdl.Core.Circuit i1 o1) (b : Hdl.Core.Circuit i2 o2) (xs : List (Hdl.Core.HwTy.El i1 × Hdl.Core.HwTy.El i2)) :
     Hdl.Core.Circuit.run (Hdl.Core.Circuit.par a b) xs = Hdl.Core.zip (Hdl.Core.Circuit.run a (Hdl.Core.fsts xs)) (Hdl.Core.Circuit.run b (Hdl.Core.snds xs)) :=
-  Eq.trans (Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.par a b) xs) (Hdl.Core.Circuit.runFrom_par a b a.init b.init xs))
-    (Eq.symm (Eq.trans (Eq.congrArg (fun (l : List (Hdl.Core.HwTy.El o1)) => Hdl.Core.zip l (Hdl.Core.Circuit.run b (Hdl.Core.snds xs))) (Hdl.Core.Circuit.run_eq a (Hdl.Core.fsts xs)))
-      (Eq.congrArg (Hdl.Core.zip (Hdl.Core.Circuit.runFrom a a.init (Hdl.Core.fsts xs))) (Hdl.Core.Circuit.run_eq b (Hdl.Core.snds xs)))))
+  Logic.Eq.trans (Logic.Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.par a b) xs) (Hdl.Core.Circuit.runFrom_par a b a.init b.init xs))
+    (Logic.Eq.symm (Logic.Eq.trans (Logic.Eq.congrArg (fun (l : List (Hdl.Core.HwTy.El o1)) => Hdl.Core.zip l (Hdl.Core.Circuit.run b (Hdl.Core.snds xs))) (Hdl.Core.Circuit.run_eq a (Hdl.Core.fsts xs)))
+      (Logic.Eq.congrArg (Hdl.Core.zip (Hdl.Core.Circuit.runFrom a a.init (Hdl.Core.fsts xs))) (Hdl.Core.Circuit.run_eq b (Hdl.Core.snds xs)))))
 /-- `Hdl.Core.Circuit.runFrom_named` for `Hdl.Core.Circuit.run`. -/
 def Hdl.Core.Circuit.run_named {ω i o : Hdl.Core.HwTy} (name : String) (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Circuit.run (Hdl.Core.Circuit.named name c) xs = Hdl.Core.Circuit.run c xs :=
-  Eq.trans (Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.named name c) xs) (Hdl.Core.Circuit.runFrom_named name c c.init xs))
-    (Eq.symm (Hdl.Core.Circuit.run_eq c xs))
+  Logic.Eq.trans (Logic.Eq.trans (Hdl.Core.Circuit.run_eq (Hdl.Core.Circuit.named name c) xs) (Hdl.Core.Circuit.runFrom_named name c c.init xs))
+    (Logic.Eq.symm (Hdl.Core.Circuit.run_eq c xs))
 
 ------------------------------------------------------------------------------------
 -- Synthesis: the step at the wire instance. Ports: one per leaf of the input and the
@@ -3674,7 +3674,7 @@ def Hdl.Core.BitPack.derived_field {A : Type} (F : Hdl.Core.BitPack A)
     (h : Bits.low F.width n = (F.pack a).toNat) :
     F.unpack (BitVec.ofNat F.width n) = a :=
   let e : BitVec.ofNat F.width n = F.pack a := Hdl.BitPack.BitVec.ofNat_low n (F.pack a) h;
-  Eq.substProp (fun (v : BitVec F.width) => F.unpack v = a) (Eq.symm e) (law a)
+  Logic.Eq.substProp (fun (v : BitVec F.width) => F.unpack v = a) (Logic.Eq.symm e) (law a)
 
 /-- the number of bits for `k` values: the least `w` with `k ≤ 2^w` -/
 def Hdl.Core.clog2Go : Nat → Nat → Nat → Nat
@@ -4089,7 +4089,7 @@ def Hdl.Core.HdlDerive.checkFieldTypes (n : String) : List CtorView → MacroM U
 --   def T.decode (tag payload : Nat) : T := if tag = 0 then … else …
 --   def T.unpack (x : BitVec T.width) : T := T.decode (Bits.high P x.toNat) (Bits.low P x.toNat)
 --
--- so the proof can rewrite the numeric `toNat`, tag and payload with `Eq.substProp`
+-- so the proof can rewrite the numeric `toNat`, tag and payload with `Logic.Eq.substProp`
 -- before the kernel reduces `T.decode`, and the field decoders with
 -- `Hdl.BitPack.Bits.pack_field`/`Hdl.BitPack.BitVec.ofNat_low` (and a derived field's own `unpack_pack`).
 
@@ -4174,7 +4174,7 @@ def Hdl.Core.HdlDerive.lawFold (v : IndView) (c : CtorView) (payload0 hpay paylo
     let e := Hdl.Core.HdlDerive.fieldProof payload0 hpay payloadW allPacked cw i f fs;
     let fi := Hdl.Core.nthD xv orig i;
     let di := Hdl.Core.nthD xv decoded i;
-    `(term| @Eq.substProp $ft $motive $fi $di (Eq.symm $e) $after)
+    `(term| @Logic.Eq.substProp $ft $motive $fi $di (Logic.Eq.symm $e) $after)
 
 def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV : Syntax) (i : Nat) (c : CtorView) : Syntax :=
   let fs := CtorView.fields c;
@@ -4198,12 +4198,12 @@ def Hdl.Core.HdlDerive.lawOf (v : IndView) (tagV payV wV decodeV unpackV packV :
   let hX := `(term| Hdl.BitPack.Bits.add_mul_pow_lt' $tagi $tagV $payV $payloadShift $hTag $hPayload);
   let hto := `(term| Hdl.BitPack.BitVec.toNat_ofNat_lt $wV $X $hX);
   let eTag := `(term| Hdl.BitPack.Bits.packed_tag $payV $tagi $payloadShift $hPayload);
-  let eTagged := `(term| @Eq.substProp Nat
+  let eTagged := `(term| @Logic.Eq.substProp Nat
     (fun (t : Nat) => $decodeV t $payload0 = $ctorOrig)
-    $tagi (Bits.high $payV $X) (Eq.symm $eTag) $eFields);
-  let final := `(term| @Eq.substProp Nat
+    $tagi (Bits.high $payV $X) (Logic.Eq.symm $eTag) $eFields);
+  let final := `(term| @Logic.Eq.substProp Nat
     (fun (n : Nat) => $decodeV (Bits.high $payV n) (Bits.low $payV n) = $ctorOrig)
-    $X (BitVec.toNat ($packV $ctorOrig)) (Eq.symm $hto) $eTagged);
+    $X (BitVec.toNat ($packV $ctorOrig)) (Logic.Eq.symm $hto) $eTagged);
   `(term| ($final : $unpackV ($packV $ctorOrig) = $ctorOrig))
 
 /-- The `T.rec` methods of the round-trip law, one per constructor, with its index. -/

@@ -55,7 +55,7 @@ private def AccAt (n : Nat) : Type := Acc Nat Nat.Lt n
 
 /-- `a ≤ b` and `a ≠ b` give `a < b` (in the `Nat.Le`/`Nat.Lt` form). -/
 def Nat.lt_of_le_of_beq_false : (a b : Nat) → Nat.Le a b → Nat.beq a b = .false → Nat.Lt a b
-  | .zero, .zero, _, h => absurd (Bool.trueNeFalse h)
+  | .zero, .zero, _, h => absurd (Logic.Bool.trueNeFalse h)
   | .zero, .succ _, _, _ => rfl
   | .succ _, .zero, h, _ => absurd (Nat.not_succ_le_zero _ h)
   | .succ a, .succ b, h, h' => Nat.lt_of_le_of_beq_false a b h h'
@@ -82,7 +82,7 @@ def Nat.strongRec {C : Nat → Type}
 
 /-- `Nat.pred n < n` for a positive `n`. -/
 def Nat.lt_pred (n : Nat) (h : Nat.lt 0 n = .true) : Nat.Lt (Nat.pred n) n
-  | .zero, h => absurd (Bool.trueNeFalse (Eq.symm h))
+  | .zero, h => absurd (Logic.Bool.trueNeFalse (Logic.Eq.symm h))
   | .succ k, _ => Nat.lt_succ_self k
 
 
@@ -99,7 +99,7 @@ def Nat.lt_succ_n (i n : Nat) (h : Nat.Lt i n) : Nat.Lt i (Nat.succ n) :=
 on `k`, the subtrahend, first (the structural rule); `Nat.pred_le` and the hypothesis of
 the step carry the rest. -/
 def Nat.sub_lt_succ : (k n : Nat) → Nat.Lt k n → Nat.Lt (Nat.sub n (Nat.succ k)) n
-  | .zero, .zero, h => absurd (Bool.trueNeFalse (Eq.symm h))
+  | .zero, .zero, h => absurd (Logic.Bool.trueNeFalse (Logic.Eq.symm h))
   | .zero, .succ j, _ => Nat.lt_succ_self j
   | .succ k, .zero, h => absurd (Nat.not_succ_le_zero (Nat.succ k) h)
   | .succ k, .succ j, h =>

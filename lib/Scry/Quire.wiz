@@ -25,7 +25,7 @@ retired under `drafts/storage-engine/retired/` with the drafts that used it.
 
 Little-endian, 4 KiB pages, the 32-byte header `Mmap.wiz` already decodes
 (`kind u16 | n u16 | free u16 | flags u16 | txid u64 | checksum u64 | right u32 |
-reserved u32`). Checksums are FNV-1a-64 over the page with the checksum field zeroed
+reserved u32`). Checksums are FNV-1a-64 Optic.over the page with the checksum field zeroed
 (the native `wiz_store_bytes_fnv`, so a 4 KiB page is one C loop, not 4096 Wiz steps).
 
 | page | kind | payload |
@@ -89,7 +89,7 @@ same path have two open file descriptions, and `flock` separates them:
   slots. `openQ`'s share would only be needed if pages were reused.
 * **compaction** is offline and single-writer. `compactQ` takes `LOCK_EX` without
   waiting and refuses (`compact: another process holds the writer lock`) when a writer is
-  in its section. It rewrites a new file and `rename`s it over the path; a handle in
+  in its section. It rewrites a new file and `rename`s it Optic.over the path; a handle in
   another process that was opened before the rename still commits to the old inode, so
   such a handle must be reopened (the draft engine's stated limit, unchanged here).
   A reader keeps its old inode and keeps reading.
@@ -107,7 +107,7 @@ live record once and writes a fresh image. Neither is on the commit, open or que
 
 link_c "quire_seal.c"
 
-/-- Seal a page: FNV-1a-64 over its bytes with the 8-byte checksum field at `off` read
+/-- Seal a page: FNV-1a-64 Optic.over its bytes with the 8-byte checksum field at `off` read
 as zero, then write the hash there. Takes and returns the page (no copy). A 4 KiB page
 hashed in Wiz would be 4096 interpreter/compiler steps, which dominates a small commit;
 this is the module's C companion (`quire_seal.c` in this directory). The C name has no
@@ -401,7 +401,7 @@ def QReadMeta (m : Map) : Option QMeta :=
 -- ## Snapshots and the handle
 
 /-- A page-backed snapshot: a generation, a mapping, the two roots, the schema, and the
-pending write-set. It is an ordinary value; the mapping is reference-counted. -/
+pending write-Optic.set. It is an ordinary value; the mapping is reference-counted. -/
 structure QSnapshot where
   gen : U64
   map : Map
@@ -430,7 +430,7 @@ structure QHandle where
 
 -- ## Reading a snapshot
 
-/-- A node through the pending write-set (the overlay wins over the pages). -/
+/-- A node through the pending write-Optic.set (the overlay wins Optic.over the pages). -/
 def QSnapshot.getNode (s : QSnapshot) (id : U64) : Option Node :=
   match U64Map.find s.ws id with
   | .some p => Patch.apply p (QReadNode s.map s.root id)
@@ -446,14 +446,14 @@ def QSnapshot.record (s : QSnapshot) (id : U64) (p : Option Patch) : QSnapshot :
   | .none => s
   | .some q => { s with ws := WriteSet.combine s.ws id q }
 
-/-- The place of an existing node (partial lens: the backward function records). -/
-def qnodeAt (id : U64) : PLens QSnapshot Node := fun s =>
+/-- The place of an existing node (partial Optic.lens: the backward function records). -/
+def qnodeAt (id : U64) : Optic.PLens QSnapshot Node := fun s =>
   match QSnapshot.getNode s id with
   | .none => .err .outOfBounds
   | .some n => .ok (n, fun n' => QSnapshot.record s id (Patch.ofChange n n'))
 
 /-- The place of a node with a create-on-first-write default. -/
-def qnodeOr (id : U64) (d : Node) : Lens QSnapshot Node := fun s =>
+def qnodeOr (id : U64) (d : Node) : Optic.Lens QSnapshot Node := fun s =>
   let cur := match QSnapshot.getNode s id with
     | .some n => n
     | .none => d;
@@ -464,13 +464,13 @@ def qnodeOr (id : U64) (d : Node) : Lens QSnapshot Node := fun s =>
       | .false => QSnapshot.record s id (.some (.set n')))
 
 /-- Set a field through the optic (the benchmark's update). -/
-def qsetField (id : U64) (l : Lens Node U32) (v : U32) (s : QSnapshot) : QSnapshot :=
-  Lens.over (Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
+def qsetField (id : U64) (l : Optic.Lens Node U32) (v : U32) (s : QSnapshot) : QSnapshot :=
+  Optic.Lens.over (Optic.Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
     (fun _ => v) s
 
 /-- `+1` on the counter through the optic. -/
 def qbump (id : U64) (s : QSnapshot) : QSnapshot :=
-  Lens.over (Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
+  Optic.Lens.over (Optic.Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
     Node.countL) (fun c => c + 1) s
 
 -- ## Index layout and facts
@@ -860,8 +860,8 @@ partial def QUniqueForDef (d : IndexDef) (ord : Nat) (slots : Nat)
         | .none =>
           QUniqueForDef d ord slots changed changedList stMap stRoot stIndexRoot fuel rest
 
-/-- The unique check over the schema (position `ord` is the index's slot block).
-`check` is the set of changes to report; `changed` is the state to resolve them in (for
+/-- The unique check Optic.over the schema (position `ord` is the index's slot block).
+`check` is the Optic.set of changes to report; `changed` is the state to resolve them in (for
 a batch, the accepted prefix plus the current transaction). The sorted list of `changed`
 is built only when a unique index is actually reached: a schema with none (the findings
 store's) pays nothing, which is what keeps the per-transaction cost of a group constant. -/
@@ -898,7 +898,7 @@ def QUniqueCheck (h : QHandle) (st : QState) (entries : List (U64 × Patch))
   let changed := U64Map.ofList changedList;
   QUniqueCheckOver h st changedList changed
 
-/-- First-committer-wins: `set`/`del` need the version the transaction read, `addCount`
+/-- First-committer-wins: `Optic.set`/`del` need the version the transaction read, `addCount`
 only needs the key to exist. `seen` is read from the transaction's own mapping, `now`
 from the published one. -/
 partial def QCheckOps (txMap : Map) (txRoot : U64) (stMap : Map) (stRoot : U64)
@@ -954,7 +954,7 @@ def QBatchMerge (nodes : U64Map (Option Node)) (st : QState)
 /-- First-committer-wins for one key inside a batch. `same` means the transaction's base
 is the published state, so a key the batch has not changed still has the version the
 transaction read: the hot path does no page read. A key the batch *has* changed is at the
-batch's generation, so `set`/`del` from an older base conflict. -/
+batch's generation, so `Optic.set`/`del` from an older base conflict. -/
 def QBatchSetCheck (same : Bool) (st : QState) (nodes : U64Map (Option Node)) (g : U64)
     (txMap : Map) (txRoot : U64) (id : U64) : Option CommitError :=
   match same with
@@ -970,8 +970,8 @@ def QBatchSetCheck (same : Bool) (st : QState) (nodes : U64Map (Option Node)) (g
     | .true => .none
     | .false => .some (.conflict id seen now)
 
-/-- The per-key rule over a batch: `addCount` needs the key to exist (and rebases over the
-batch's earlier deltas), `set`/`del` need the version the transaction read. -/
+/-- The per-key rule Optic.over a batch: `addCount` needs the key to exist (and rebases Optic.over the
+batch's earlier deltas), `Optic.set`/`del` need the version the transaction read. -/
 partial def QCheckBatchOps (same : Bool) (st : QState) (nodes : U64Map (Option Node))
     (g : U64) (txMap : Map) (txRoot : U64)
     : List (U64 × Patch) → Option CommitError
@@ -1359,7 +1359,7 @@ def closeQ (h : QHandle) : EIO Unit := do
   Fd.close st.fd
 
 /-- Compact: write the live records (and the recomputed indices) to `<path>.compact`,
-fsync it, rename it over the path, and reopen. A mapped old snapshot keeps the old
+fsync it, rename it Optic.over the path, and reopen. A mapped old snapshot keeps the old
 inode (POSIX), so it survives. -/
 def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : EIO QState := do
   let tmp := String.append path ".compact";

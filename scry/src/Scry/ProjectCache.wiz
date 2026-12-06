@@ -65,7 +65,7 @@ parse key's inputs.
 ## The lowering cache
 
 `Scry.lowerCacheSave`/`Scry.lowerCacheLoad` store one TU per record at
-`DIR/lower-<key>.tu` whenever `Scry.CacheOpts.enabled` is set (the same opt-in as the
+`DIR/lower-<key>.tu` whenever `Scry.CacheOpts.enabled` is Optic.set (the same opt-in as the
 parse cache; there is no second flag). An entry is the unit's `Scry.TU` — every
 function/block/statement/terminator with its span and register types, the warnings in
 order, and the external calls — plus the parse error count, written as one canonical
@@ -253,18 +253,18 @@ def Scry.digestStr (h : U64) (s : String) : U64 :=
     (Scry.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
 
 /-- Mix an intern table (its names, in id order) into a running hash. -/
-def Scry.digestTable (h : U64) (t : InternTable) : U64 :=
-  List.foldl (fun acc s => Scry.digestStr acc s) h (InternTable.toList t)
+def Scry.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
+  List.foldl (fun acc s => Scry.digestStr acc s) h (Intern.InternTable.toList t)
 
 /-- Mix a `U32` column, with its length, into a running hash. -/
-def Scry.digestU32 (h : U64) (a : U32Array) : U64 :=
-  U32Array.foldl (fun acc x => Scry.fnvStep acc (U64.ofNat (UIntN.toNat x)))
-    (Scry.fnvStep h (U64.ofNat (U32Array.size a))) a
+def Scry.digestU32 (h : U64) (a : WordArray.U32Array) : U64 :=
+  WordArray.U32Array.foldl (fun acc x => Scry.fnvStep acc (U64.ofNat (UIntN.toNat x)))
+    (Scry.fnvStep h (U64.ofNat (WordArray.U32Array.size a))) a
 
 /-- Mix a `U64` column, with its length, into a running hash. -/
-def Scry.digestU64 (h : U64) (a : U64Array) : U64 :=
-  U64Array.foldl (fun acc x => Scry.fnvStep acc x)
-    (Scry.fnvStep h (U64.ofNat (U64Array.size a))) a
+def Scry.digestU64 (h : U64) (a : WordArray.U64Array) : U64 :=
+  WordArray.U64Array.foldl (fun acc x => Scry.fnvStep acc x)
+    (Scry.fnvStep h (U64.ofNat (WordArray.U64Array.size a))) a
 
 /-- Mix a list of naturals (with its length) into a running hash. -/
 def Scry.digestNats (h : U64) (xs : List Nat) : U64 :=
@@ -330,7 +330,7 @@ partial def Scry.mkdirp (dir : String) : EIO Unit :=
       let parent := match String.splitOn dir "/" with
         | .nil => ""
         | .cons _ .nil => ""
-        | parts => String.intercalate "/" (List.dropLast parts);
+        | parts => String.intercalate "/" (WordArray.List.dropLast parts);
       Scry.mkdirp parent;
       FS.createDir dir
 
@@ -412,7 +412,7 @@ def Scry.cacheLoad (dir key pre : String) : EIO (Except String (Scry.CstStore ×
     | .error _ => EIO.pure (.error "corrupt")
     | .ok text => EIO.pure (Scry.cacheEntryOf key pre text)
 
-/-- Write `text` to `p` atomically: a sibling `.tmp`, then rename over the target. A
+/-- Write `text` to `p` atomically: a sibling `.tmp`, then rename Optic.over the target. A
 `.tmp` that is a symbolic link is refused: `FS.writeFile` opens with `O_TRUNC`, so a
 committed `<entry>.tmp -> ~/.bashrc` would otherwise truncate the target. Both cache
 formats write exactly one record through this function. -/
@@ -427,7 +427,7 @@ def Scry.cacheWriteAtomic (p text : String) : EIO Unit := do
   FS.writeFile tmp text;
   FS.rename tmp p
 
-/-- Write a cache entry atomically (sibling `.tmp`, then rename over the target). -/
+/-- Write a cache entry atomically (sibling `.tmp`, then rename Optic.over the target). -/
 def Scry.cacheSave (dir key pre errors digest cst : String) : EIO Unit := do
   Scry.mkdirp dir;
   Scry.cacheWriteAtomic (Scry.cachePath dir key)
@@ -589,7 +589,7 @@ def Scry.adFiles (tu : Scry.TU) : List String :=
     (List.map (fun p =>
       let i := p.1;
       let text := p.2;
-      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (List.getD tu.paths i "")
+      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (WordArray.List.getD tu.paths i "")
         ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.fnv text))
       (Scry.zipIdx tu.files 0))
 
@@ -646,7 +646,7 @@ partial def Scry.lowerKeyFiles : List String → List String → List String
           (List.cons (Scry.cacheKeyField (Nat.repr (Scry.fnv t)))
             (Scry.lowerKeyFiles ps ts)))
 
-/-- The lowering key: the full set of inputs the lowering reads — the entry format, the
+/-- The lowering key: the full Optic.set of inputs the lowering reads — the entry format, the
 lowerer identity, the full CST digest, the preprocessing digest (the preprocessed text
 **and its line map**), the unit's target path, the original file paths and text digests,
 and the recovery mode. It is deliberately **not** the parse cache's outer key: the CST
@@ -673,7 +673,7 @@ def Scry.lowerCacheKey (cst pre target : String) (paths texts : List String)
 /-- The first element of a tagged JSON array and its remaining elements. -/
 def Scry.lcTagArgs (j : Json) : Option (String × List Json) := do
   let xs := Json.asList j;
-  t ← Json.asString (List.getD xs 0 Json.null);
+  t ← Json.asString (WordArray.List.getD xs 0 Json.null);
   .some (t, List.drop 1 xs)
 
 /-- A required string field of a JSON object. -/
@@ -694,7 +694,7 @@ def Scry.lcArrField (j : Json) (k : String) : Option (List Json) :=
   | .some v => .some (Json.asList v)
   | .none => .none
 
-/-- `f` over every element, or `none` if any element does not decode (so a malformed
+/-- `f` Optic.over every element, or `none` if any element does not decode (so a malformed
 element is corruption, not a silently shorter list). -/
 partial def Scry.lcAllOpt {A : Type} (f : Json → Option A) : List Json → Option (List A)
   | .nil => .some .nil
@@ -779,8 +779,8 @@ def Scry.lcVarJson (v : Wil.Var) : Json :=
 
 def Scry.lcVarOfJson (j : Json) : Option Wil.Var := do
   let xs := Json.asList j;
-  i ← Json.asNat (List.getD xs 0 Json.null);
-  t ← Scry.lcTyOfJson (List.getD xs 1 Json.null);
+  i ← Json.asNat (WordArray.List.getD xs 0 Json.null);
+  t ← Scry.lcTyOfJson (WordArray.List.getD xs 1 Json.null);
   .some (Wil.Var.mk i t)
 
 /-- A `Wil.Span` as `[file, start, stop, node, line, col]`. -/

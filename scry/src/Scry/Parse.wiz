@@ -79,8 +79,8 @@ def Scry.renderParseStatsNative (st : ScryStore) (s : Scry.CstStore) : String :=
   ++ "language: " ++ s.language ++ "\n"
   ++ "bytes: " ++ Nat.repr (Scry.Native.storeBytes st) ++ "\n"
   ++ Scry.renderStats (Scry.CstStore.statsOf s)
-  ++ "csr out: " ++ Nat.repr (U32Array.size s.childOff) ++ " offsets, "
-  ++ Nat.repr (U32Array.size s.children) ++ " arcs\n"
+  ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
+  ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
 
 /-- The report for a `scry-cst 1` spill: the banner, then the same stats and CSR counts
@@ -90,8 +90,8 @@ def Scry.renderParseStatsCst (s : Scry.CstStore) : String :=
   ++ "format: scry-cst v1\n"
   ++ "language: " ++ s.language ++ "\n"
   ++ Scry.renderStats (Scry.CstStore.statsOf s)
-  ++ "csr out: " ++ Nat.repr (U32Array.size s.childOff) ++ " offsets, "
-  ++ Nat.repr (U32Array.size s.children) ++ " arcs\n"
+  ++ "csr out: " ++ Nat.repr (WordArray.U32Array.size s.childOff) ++ " offsets, "
+  ++ Nat.repr (WordArray.U32Array.size s.children) ++ " arcs\n"
   ++ "csr in: (not stored: the shim's tree walk is outward)\n"
 
 /-- Load `path` as a JSON fact store. -/

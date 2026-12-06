@@ -62,7 +62,8 @@ def target(module: str, name: str) -> str:
     return module + "." + name
 
 
-def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
+def rename_lean_strings(s: str, pairs, module: str, force: bool = False,
+                        module_imports: dict[str, set[str]] | None = None) -> str:
     """Rename inside Lean string literals, except a case's `name := "..."`.
 
     Test drivers embed Wiz programs and their expected output as Lean strings, so a
@@ -88,6 +89,19 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
     def_starts = [m.start() for m in re.finditer(r'(?:^|\n)(?:private\s+)?(?:def|example|theorem)\s', s, re.M)]
     scope_import: dict[tuple[int, int], bool] = {}
 
+    def visible(text: str) -> bool:
+        """Is `module` visible through `text`'s imports (transitively)?"""
+        if module_imports is None:
+            return bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", text))
+        seen = set(re.findall(r"import\s+([\w.]+)", text))
+        frontier = list(seen)
+        while frontier:
+            for n in module_imports.get(frontier.pop(), ()):
+                if n not in seen:
+                    seen.add(n)
+                    frontier.append(n)
+        return module in seen
+
     def in_importing_scope(i: int) -> bool:
         import bisect
         kc = bisect.bisect_right(case_starts, i) - 1
@@ -108,8 +122,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
         else:
             return False
         if key not in scope_import:
-            scope_import[key] = bool(re.search(r"import\s+" + re.escape(module) + r"(?![\w.])",
-                                               s[start:end]))
+            scope_import[key] = visible(s[start:end])
         return scope_import[key]
     out = []
     i, n = 0, len(s)
@@ -137,7 +150,7 @@ def rename_lean_strings(s: str, pairs, module: str, force: bool = False) -> str:
             prefix = s[line_start:i]
             if re.search(r'name\s*:=\s*$', prefix):
                 out.append(lit)  # the case title, not a program
-            elif force or re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", lit) or in_importing_scope(i):
+            elif force or visible(lit) or in_importing_scope(i):
                 # A *program* literal is renamed only when it imports the module. A file
                 # can hold several programs: Hdl.lean's `shareLetHook` imports Prelude
                 # only, and its own `class ShareLet` is not Core's, but a file-level
@@ -168,6 +181,9 @@ def main() -> int:
                     help="rewrite this file even when it does not import the module (a .wiz "
                          "example naming the module's declarations through a re-export, or a "
                          ".lean driver's literals); repeatable")
+    ap.add_argument("--lean-only", action="store_true",
+                    help="run only the embedded-program pass; leave the .wiz sources alone "
+                         "(for a driver fix after the declarations are already migrated)")
     ap.add_argument("--skip-name", action="append", default=[],
                     help="inside a forced file, leave this old name alone (a lookalike from "
                          "another module, e.g. lib's BitVec.isTrue); repeatable")
@@ -205,15 +221,33 @@ def main() -> int:
     # (`import` is not re-exported), so the scope is the **direct** importers — and the
     # scan must cover the packages, not only the seven source roots: `hdl/examples/` sits
     # outside `hdl/src`, and skipping it left `hdl-pipe.wiz`'s 92 uses untouched.
-    scoped: set[str] = {args.file}
+    # A module's declarations are visible to every file that imports it, directly or
+    # through a chain: importing merges the imported module's whole state, so a use in a
+    # transitive importer resolves exactly as in a direct one. The old direct-only scope
+    # left those uses stale (`lib/Ring.wiz` reaches `Eq.symm` through `Nat → Logic`; it was
+    # the first normal-Prelude failure after the Logic batch).
+    imports_of: dict[str, set[str]] = {}
     for p in (q for q in ROOT.rglob("*.wiz")
               if ".lake" not in q.parts and ".git" not in q.parts):
         try:
             text = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             continue
-        if re.search(r"^import\s+" + re.escape(module) + r"\s*$", text, re.M):
-            scoped.add(p.relative_to(ROOT).as_posix())
+        imports_of[p.relative_to(ROOT).as_posix()] = set(
+            re.findall(r"^(?:open\s+)?import\s+([\w.]+)\s*$", text, re.M))
+    impl = {rel: module_of(rel) for rel in imports_of}
+    module_imports: dict[str, set[str]] = {}
+    for rel, ims in imports_of.items():
+        module_imports.setdefault(impl[rel], set()).update(ims)
+    seen: set[str] = {module}
+    changed_seen = True
+    while changed_seen:
+        changed_seen = False
+        for rel, ims in imports_of.items():
+            if ims & seen and impl[rel] not in seen:
+                seen.add(impl[rel])
+                changed_seen = True
+    scoped: set[str] = {args.file} | {rel for rel in imports_of if impl[rel] in seen}
 
     roots = [ROOT / r for r in args.roots.split(",") if (ROOT / r).exists()]
     generated = {"selfhost/LegacyNames.wiz", "Wiz/LegacyNamesData.lean", "legacy-names.tsv"}
@@ -224,16 +258,43 @@ def main() -> int:
     changed = []
     forced = set(args.force_file)
     skip = set(args.skip_name)
-    for p in files:
+    for p in ([] if args.lean_only else files):
         try:
             s = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
         rel = p.relative_to(ROOT).as_posix()
+        # `.lean` files are handled below, where only program string literals are
+        # rewritten (comments and case titles are not code). The generic rewrite here
+        # would rename prose in a forced driver.
+        if p.suffix in ('.lean', '.md'):
+            continue
         # A forced file may use both the module's declarations and another module's
         # identically named one (`BitVec.isTrue` is Hdl.Core's lemma and lib's); the
         # caller names the lookalikes to leave alone.
         fpairs = [(n, t) for n, t in pairs if n not in skip] if rel in forced else pairs
+        # A bare old name can be the file's *own* declaration (`HTree`'s constructor
+        # `emp`, `Patch`'s `set`); renaming it corrupts a local name, and the compiler
+        # then rejects the constructor. The batch is about uses of the renamed module's
+        # names, so leave a name the file itself declares alone and report it.
+        own: set[str] = set()
+        if p.suffix == '.wiz':
+            try:
+                decls, _ = wizdecls.scan_file(p, module_of(rel), rel)
+                own = {d.source for d in decls}
+            except Exception:
+                own = set()
+            for line in s.splitlines():
+                m = re.match(r"\s*\| ([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(|$)", line)
+                if m:
+                    own.add(m.group(1))
+        kept: list[tuple[str, str]] = []
+        for name, t in fpairs:
+            if '.' not in name and name in own:
+                print(f"  SKIP-LOCAL {rel}: '{name}' is declared in this file")
+            else:
+                kept.append((name, t))
+        fpairs = kept
         b = s
         for name, t in sorted(fpairs, key=lambda nt: len(nt[0]), reverse=True):
             s = re.sub(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", t, s)
@@ -267,9 +328,11 @@ def main() -> int:
             # A forced driver names the module's declarations through a re-export
             # (`Hdl.Signal`'s programs use `ClockDomain` from Hdl.Core without an
             # `import Hdl.Core` literal).
-            if not force and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s):
+            if (not force and module_imports is None
+                    and not re.search(r"import\s+" + re.escape(module) + r"(?![\w.])", s)):
                 continue
-            t = rename_lean_strings(s, pairs, module, force=force)
+            t = rename_lean_strings(s, pairs, module, force=force,
+                                    module_imports=module_imports)
             if t != s:
                 cnt = sum(len(re.findall(r"(?<![A-Za-z0-9_.])" + re.escape(name) + r"(?![A-Za-z0-9_])", s))
                           for name, _ in pairs)

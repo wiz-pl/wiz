@@ -24,10 +24,10 @@ structure Model where
   items : List Item
   show : Bool
 
-def Model.countL : Lens Model Nat := fun s => (s.count, fun n => Model.mk n s.items s.show)
-def Model.itemsL : Lens Model (List Item) := fun s => (s.items, fun xs => Model.mk s.count xs s.show)
-def Model.showL : Lens Model Bool := fun s => (s.show, fun b => Model.mk s.count s.items b)
-def Item.doneL (i : Item) : Lens Item Bool := fun x => (x.done, fun b => Item.mk x.id x.name b)
+def Model.countL : Optic.Lens Model Nat := fun s => (s.count, fun n => Model.mk n s.items s.show)
+def Model.itemsL : Optic.Lens Model (List Item) := fun s => (s.items, fun xs => Model.mk s.count xs s.show)
+def Model.showL : Optic.Lens Model Bool := fun s => (s.show, fun b => Model.mk s.count s.items b)
+def Item.doneL (i : Item) : Optic.Lens Item Bool := fun x => (x.done, fun b => Item.mk x.id x.name b)
 
 def Item.view (i : Item) : Web.Loom.VNode Msg :=
   Web.Loom.keyed (Nat.toString i.id)
@@ -53,7 +53,7 @@ def app : Web.Loom.App Model Msg := Web.Loom.App.mk
     | .dec => Web.Loom.setState Model.countL (fun n => Nat.sub n 1) s
     | .toggle id => Web.Loom.setState Model.itemsL
         (Web.Loom.map (fun (i : Item) => match Nat.beq id i.id with
-          | .true => Lens.over (Item.doneL i) (fun b => match b with | .true => .false | .false => .true) i
+          | .true => Optic.Lens.over (Item.doneL i) (fun b => match b with | .true => .false | .false => .true) i
           | .false => i)) s)
   counterView
 

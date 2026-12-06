@@ -137,7 +137,7 @@ def cxIngestSettlements (text : String) : Option (List CxSchedule) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseScheduleList (Jsons.toList xs)
+    | .arr xs => cxParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "schedules" with
       | .cons _ _ => cxParseScheduleList (Json.getList j "schedules")
@@ -249,8 +249,8 @@ def cxTraceStateEq (a b : CxTraceState) : Bool :=
 
 def cxTraceState_mk_congr (i i' : Nat) (s s' : CxState) (hi : i = i') (hs : s = s') :
     CxTraceState.mk i s = CxTraceState.mk i' s' :=
-  Eq.trans (Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
-    (Eq.congrArg (fun (z : CxState) => CxTraceState.mk i' z) hs)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
+    (Logic.Eq.congrArg (fun (z : CxState) => CxTraceState.mk i' z) hs)
 
 def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
   cxTraceState_mk_congr a.index b.index a.state b.state
@@ -259,11 +259,11 @@ def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) :
       (Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
 
 def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
-    (And.intro (TwoPC.natBeqRefl a.index) (cxStateEq_refl a.state))
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
+    (Logic.And.intro (TwoPC.natBeqRefl a.index) (cxStateEq_refl a.state))
 
 def cxTraceStateEq_complete (a b : CxTraceState) (h : a = b) : cxTraceStateEq a b = .true :=
-  Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
+  Logic.Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
     (cxTraceStateEq_refl a)
 
 def cxOpAt : List CxOp → Nat → Option CxOp
@@ -543,8 +543,8 @@ def hcPhaseEq_refl : (p : HcPhase) → hcPhaseEq p p = .true
 def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
   | .idle, .idle, _ => rfl
   | .locked, .locked, _ => rfl
-  | .gotFirst a, .gotFirst b, h => Eq.congrArg HcPhase.gotFirst (cxIntBeqSound a b h)
-  | .seen a, .seen b, h => Eq.congrArg HcPhase.seen (cxIntBeqSound a b h)
+  | .gotFirst a, .gotFirst b, h => Logic.Eq.congrArg HcPhase.gotFirst (cxIntBeqSound a b h)
+  | .seen a, .seen b, h => Logic.Eq.congrArg HcPhase.seen (cxIntBeqSound a b h)
   | .onItsWay, .onItsWay, _ => rfl
   | .done, .done, _ => rfl
   | .idle, .locked, h => absurd h.1
@@ -580,7 +580,7 @@ def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
 
 def hcPhaseEq_complete : (a b : HcPhase) → a = b → hcPhaseEq a b = .true :=
   fun (a b : HcPhase) (h : a = b) =>
-    Eq.substProp (fun (z : HcPhase) => hcPhaseEq a z = .true) h (hcPhaseEq_refl a)
+    Logic.Eq.substProp (fun (z : HcPhase) => hcPhaseEq a z = .true) h (hcPhaseEq_refl a)
 
 def hcOptNatEq : Option Nat → Option Nat → Bool
   | .none, .none => .true
@@ -593,20 +593,20 @@ def hcOptNatEq_refl : (a : Option Nat) → hcOptNatEq a a = .true
 
 def hcOptNatEq_sound : (a b : Option Nat) → hcOptNatEq a b = .true → a = b
   | .none, .none, _ => rfl
-  | .some a, .some b, h => Eq.congrArg (fun (z : Nat) => Option.some z) (Nat.beq_eq a b h)
+  | .some a, .some b, h => Logic.Eq.congrArg (fun (z : Nat) => Option.some z) (Nat.beq_eq a b h)
   | .none, .some _, h => absurd h.1
   | .some _, .none, h => absurd h.1
 
 def hcOptNatEq_complete : (a b : Option Nat) → a = b → hcOptNatEq a b = .true :=
   fun (a b : Option Nat) (h : a = b) =>
-    Eq.substProp (fun (z : Option Nat) => hcOptNatEq a z = .true) h (hcOptNatEq_refl a)
+    Logic.Eq.substProp (fun (z : Option Nat) => hcOptNatEq a z = .true) h (hcOptNatEq_refl a)
 
 def hcPairEq (a b : Nat × HcPhase) : Bool :=
   Bool.and (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2)
 
 def hcPair_mk_congr (i i' : Nat) (p p' : HcPhase) (hi : i = i') (hp : p = p') :
     (i, p) = (i', p') :=
-  Eq.congrArg2.{0, 0, 0} (fun (x : Nat) (y : HcPhase) => (x, y)) hi hp
+  Logic.Eq.congrArg2.{0, 0, 0} (fun (x : Nat) (y : HcPhase) => (x, y)) hi hp
 
 def hcPairEq_sound (a b : Nat × HcPhase) (h : hcPairEq a b = .true) : a = b :=
   hcPair_mk_congr a.1 b.1 a.2 b.2
@@ -614,11 +614,11 @@ def hcPairEq_sound (a b : Nat × HcPhase) (h : hcPairEq a b = .true) : a = b :=
     (hcPhaseEq_sound a.2 b.2 (Bool.and_true_right (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
 
 def hcPairEq_refl (a : Nat × HcPhase) : hcPairEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Nat.beq a.1 a.1) (hcPhaseEq a.2 a.2))
-    (And.intro (TwoPC.natBeqRefl a.1) (hcPhaseEq_refl a.2))
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.1 a.1) (hcPhaseEq a.2 a.2))
+    (Logic.And.intro (TwoPC.natBeqRefl a.1) (hcPhaseEq_refl a.2))
 
 def hcPairEq_complete (a b : Nat × HcPhase) (h : a = b) : hcPairEq a b = .true :=
-  Eq.substProp.{0} (fun (z : Nat × HcPhase) => hcPairEq a z = .true) h (hcPairEq_refl a)
+  Logic.Eq.substProp.{0} (fun (z : Nat × HcPhase) => hcPairEq a z = .true) h (hcPairEq_refl a)
 
 def hcStateEq (a b : HcState) : Bool :=
   Bool.and (Int.beq a.posted b.posted)
@@ -630,10 +630,10 @@ def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
     (hp : posted = posted') (hi : incoming = incoming')
     (hl : lock = lock') (hph : phases = phases') :
     HcState.mk posted incoming lock phases = HcState.mk posted' incoming' lock' phases' :=
-  Eq.trans (Eq.congrArg (fun (z : Int) => HcState.mk z incoming lock phases) hp)
-    (Eq.trans (Eq.congrArg (fun (z : Int) => HcState.mk posted' z lock phases) hi)
-      (Eq.trans (Eq.congrArg (fun (z : Option Nat) => HcState.mk posted' incoming' z phases) hl)
-        (Eq.congrArg (fun (z : List (Nat × HcPhase)) => HcState.mk posted' incoming' lock' z) hph)))
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => HcState.mk z incoming lock phases) hp)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => HcState.mk posted' z lock phases) hi)
+      (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Option Nat) => HcState.mk posted' incoming' z phases) hl)
+        (Logic.Eq.congrArg (fun (z : List (Nat × HcPhase)) => HcState.mk posted' incoming' lock' z) hph)))
 
 def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
   let h1 := Bool.and_true_left (Int.beq a.posted b.posted)
@@ -657,19 +657,19 @@ def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
     (List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
 
 def hcStateEq_refl (a : HcState) : hcStateEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Int.beq a.posted a.posted)
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.posted a.posted)
       (Bool.and (Int.beq a.incoming a.incoming)
         (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))))
-    (And.intro (cxIntBeqRefl a.posted)
-      (Iff.mpr (Bool.and_eq_true (Int.beq a.incoming a.incoming)
+    (Logic.And.intro (cxIntBeqRefl a.posted)
+      (Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.incoming a.incoming)
           (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases)))
-        (And.intro (cxIntBeqRefl a.incoming)
-          (Iff.mpr (Bool.and_eq_true (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))
-            (And.intro (hcOptNatEq_refl a.lock)
+        (Logic.And.intro (cxIntBeqRefl a.incoming)
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))
+            (Logic.And.intro (hcOptNatEq_refl a.lock)
               (List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
 
 def hcStateEq_complete (a b : HcState) (h : a = b) : hcStateEq a b = .true :=
-  Eq.substProp (fun (z : HcState) => hcStateEq a z = .true) h (hcStateEq_refl a)
+  Logic.Eq.substProp (fun (z : HcState) => hcStateEq a z = .true) h (hcStateEq_refl a)
 
 -- ## The reservation schedule
 
@@ -765,7 +765,7 @@ def hcIngestReservations (text : String) : Option (List HcSchedule) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => hcParseScheduleList (Jsons.toList xs)
+    | .arr xs => hcParseScheduleList (Json.Jsons.toList xs)
     | _ =>
       match Json.getList j "holdingCap" with
       | .cons _ _ => hcParseScheduleList (Json.getList j "holdingCap")
@@ -873,8 +873,8 @@ def hcTraceStateEq (a b : HcTraceState) : Bool :=
 
 def hcTraceState_mk_congr (i i' : Nat) (s s' : HcState) (hi : i = i') (hs : s = s') :
     HcTraceState.mk i s = HcTraceState.mk i' s' :=
-  Eq.trans (Eq.congrArg (fun (z : Nat) => HcTraceState.mk z s) hi)
-    (Eq.congrArg (fun (z : HcState) => HcTraceState.mk i' z) hs)
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => HcTraceState.mk z s) hi)
+    (Logic.Eq.congrArg (fun (z : HcState) => HcTraceState.mk i' z) hs)
 
 def hcTraceStateEq_sound (a b : HcTraceState) (h : hcTraceStateEq a b = .true) : a = b :=
   hcTraceState_mk_congr a.index b.index a.state b.state
@@ -883,11 +883,11 @@ def hcTraceStateEq_sound (a b : HcTraceState) (h : hcTraceStateEq a b = .true) :
       (Bool.and_true_right (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
 
 def hcTraceStateEq_refl (a : HcTraceState) : hcTraceStateEq a a = .true :=
-  Iff.mpr (Bool.and_eq_true (Nat.beq a.index a.index) (hcStateEq a.state a.state))
-    (And.intro (TwoPC.natBeqRefl a.index) (hcStateEq_refl a.state))
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (hcStateEq a.state a.state))
+    (Logic.And.intro (TwoPC.natBeqRefl a.index) (hcStateEq_refl a.state))
 
 def hcTraceStateEq_complete (a b : HcTraceState) (h : a = b) : hcTraceStateEq a b = .true :=
-  Eq.substProp (fun (z : HcTraceState) => hcTraceStateEq a z = .true) h (hcTraceStateEq_refl a)
+  Logic.Eq.substProp (fun (z : HcTraceState) => hcTraceStateEq a z = .true) h (hcTraceStateEq_refl a)
 
 def hcOpAt : List HcOp → Nat → Option HcOp
   | .nil, _ => .none
@@ -1173,7 +1173,7 @@ def cxIngestCases (text : String) : Option (List CxCase) :=
   | .error _ => .none
   | .ok j =>
     match j with
-    | .arr xs => cxParseCasesClassified (Jsons.toList xs)
+    | .arr xs => cxParseCasesClassified (Json.Jsons.toList xs)
     | _ =>
       let hasSched := cxJsonHas j "schedules";
       let hasCap := cxJsonHas j "holdingCap";

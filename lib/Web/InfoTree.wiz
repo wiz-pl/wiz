@@ -54,7 +54,7 @@ partial def Web.InfoTree.strAt (j : Json) : List String → String
 
 /-- An array's elements, or none for any other value. -/
 def Web.InfoTree.arrOf (j : Json) : List Json := match j with
-  | .arr xs => Jsons.toList xs
+  | .arr xs => Json.Jsons.toList xs
   | _ => []
 
 /-- The strings at the front of a list (a missing one is the empty string). -/
@@ -65,7 +65,7 @@ def Web.InfoTree.strings (js : List Json) : List String := List.map (fun j => ma
 /-- The `[info, body]` of a tagged-text `tag`, if that is the shape. -/
 def Web.InfoTree.tagParts (o : Option Json) : Option (Json × Json) := match o with
   | .some v => match v with
-    | .arr xs => match Jsons.toList xs with
+    | .arr xs => match Json.Jsons.toList xs with
       | .cons info (.cons body .nil) => .some (info, body)
       | _ => .none
     | _ => .none
@@ -216,7 +216,7 @@ mutual
 /-- A typed tagged text as a Loom tree, numbering tags from `next`; `mkMsg` turns a tag's
 index into the pane's message (a click selects it). A text leaf goes through
 `Web.Highlight.text`, the same escaped-text path the hover card and the source pane use;
-the tag classes stay the infoview protocol's (`tt k-KIND`), not the docs' `hl-*` set. -/
+the tag classes stay the infoview protocol's (`tt k-KIND`), not the docs' `hl-*` Optic.set. -/
 partial def Web.InfoTree.view {M : Type} (sel next : Nat) (mkMsg : Nat → M)
     (n : Web.InfoTree.Node) : Web.Loom.VNode M × Nat :=
   match n with
@@ -334,7 +334,7 @@ structure Web.InfoTree.HighlightBlock where
 one of the eight. -/
 def Web.InfoTree.tokenOf (v : Json) : Option Web.Highlight.Token :=
   match v with
-  | .arr xs => match Jsons.toList xs with
+  | .arr xs => match Json.Jsons.toList xs with
     | .cons a (.cons b (.cons c .nil)) =>
       match Json.asNat a, Json.asNat b, Json.asString c with
       | .some start, .some stop, .some cls =>
@@ -381,7 +381,7 @@ partial def Web.InfoTree.blocksOf (xs : List Json) : List Web.InfoTree.Highlight
 
 /-- The blocks of a `wiz.highlight/1` object, or `[]` when the schema is absent or the
 object is malformed. At most `MAX_SPANS` spans in total (`docs-highlighting.md` §5.2);
-over the cap is no highlighting, never a truncated block. -/
+Optic.over the cap is no highlighting, never a truncated block. -/
 def Web.InfoTree.highlightBlocks (j : Json) : List Web.InfoTree.HighlightBlock :=
   match String.eq (Json.getStr j "schema") "wiz.highlight/1" with
   | .false => []
@@ -389,7 +389,7 @@ def Web.InfoTree.highlightBlocks (j : Json) : List Web.InfoTree.HighlightBlock :
     match Json.get j "blocks" with
     | .none => []
     | .some (.arr xs) =>
-      let blocks := Web.InfoTree.blocksOf (Jsons.toList xs);
+      let blocks := Web.InfoTree.blocksOf (Json.Jsons.toList xs);
       let total := List.foldl (fun n b => n + List.length b.tokens) 0 blocks;
       match Nat.le total 10000 with
       | .true => blocks

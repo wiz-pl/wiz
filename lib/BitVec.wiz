@@ -156,14 +156,14 @@ def BitVec.toNat_eq {0 n : Nat} (a : BitVec n) : BitVec.toNat a = UIntN.toNat (B
   refl (BitVec.toNat a)
 /-- Addition of bit vectors is commutative. -/
 def BitVec.add_comm {ω n : Nat} (a b : BitVec n) : BitVec.add a b = BitVec.add b a :=
-  Eq.congrArg (UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
+  Logic.Eq.congrArg (UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
 /-- A one-bit word is 0 or 1 (its bits are below 2: `UIntN.toNat_lt`). -/
 def BitVec.lt2_cases : (n : Nat) → Nat.lt n 2 = .true → (n = 0) ∨ (n = 1)
-  | .zero, _ => Or.inl rfl
-  | .succ .zero, _ => Or.inr rfl
+  | .zero, _ => Logic.Or.inl rfl
+  | .succ .zero, _ => Logic.Or.inr rfl
   | .succ (.succ .zero), h => absurd h.1
   | .succ (.succ (.succ _)), h => absurd h.1
 /-- A `UIntN 1` is `0` or `1`. -/
-def UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
-  Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
-    (fun e => Or.inl (UIntN.ext x 0 e)) (fun e => Or.inr (UIntN.ext x 1 e))
+def BitVec.UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
+  Logic.Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
+    (fun e => Logic.Or.inl (UIntN.ext x 0 e)) (fun e => Logic.Or.inr (UIntN.ext x 1 e))

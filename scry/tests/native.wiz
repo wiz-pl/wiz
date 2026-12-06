@@ -58,8 +58,8 @@ def main : IO Unit := EIO.toIO (do
   EIO.lift (checkStr "node 2 field" (Scry.CstStore.fieldName cst 2) "type");
   EIO.lift (checkStr "node 2 span" (showSpan (Scry.CstStore.spanOf cst 2)) "[0,3)");
   EIO.lift (checkStr "node 2 parent" (showOpt (Scry.CstStore.parentOf cst 2)) "1");
-  EIO.lift (checkNat "csr offsets" (U32Array.size cst.childOff) 56);
-  EIO.lift (checkNat "csr arcs" (U32Array.size cst.children) 54);
+  EIO.lift (checkNat "csr offsets" (WordArray.U32Array.size cst.childOff) 56);
+  EIO.lift (checkNat "csr arcs" (WordArray.U32Array.size cst.children) 54);
   first ← EIO.lift (Scry.Native.firstChildColumn st);
-  EIO.lift (checkNat "root first child" (UIntN.toNat (U32Array.get first 0)) 2);
+  EIO.lift (checkNat "root first child" (UIntN.toNat (WordArray.U32Array.get first 0)) 2);
   malformed)

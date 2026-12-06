@@ -71,7 +71,7 @@ ui-trace.json                        the SSR and scripted patch trace (acceptanc
 **Determinism.** Files come in the walk's sorted order; findings are sorted by semantic
 id; a fact's node id is its position; the manifest pins every file's FNV-1a-64 content
 hash and says the hash is not a signature. No timestamp, machine name or elapsed time is
-written, so two runs over the same input are byte-identical (`sha256sum data/*.json`).
+written, so two runs Optic.over the same input are byte-identical (`sha256sum data/*.json`).
 
 **Nothing private.** The bundle embeds exactly the source this run was asked to analyse.
 The command reads no rule pack, workspace note or private path.

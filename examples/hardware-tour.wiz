@@ -15,7 +15,7 @@ def B2 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 2
 structure Light (r : Hdl.Core.HwTy → Type) where
   phase : r B2
   waiting : r Bit
-  deriving Hdl.Core.Bundle, Lens
+  deriving Hdl.Core.Bundle, Optic.Lens
 
 structure Sensors (r : Hdl.Core.HwTy → Type) where
   car : r Bit
@@ -32,14 +32,14 @@ def lightStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Light r) (x : Se
   let p := nextPhase s.phase s.waiting x.tick;
   -- a car is remembered until the light leaves green
   let w := (s.waiting ||| x.car) &&& (p === 0);
-  Hdl.Core.Hw.pair (Light.pack (Lens.set Light.waitingL (Lens.set Light.phaseL s p) w)) s.phase
+  Hdl.Core.Hw.pair (Light.pack (Optic.Lens.set Light.waitingL (Optic.Lens.set Light.phaseL s p) w)) s.phase
 
 def Light.start : Light Hdl.Core.HwTy.El := Light.mk 2 0
 def lightC : Hdl.Core.Circuit Sensors.code B2 :=
   Hdl.Core.Circuit.bundled Light.bundle Sensors.bundle (Hdl.Core.Bundle.mk B2 (fun x => x) (fun x => x)) Light.start lightStep
 
 ------------------------------------------------------------------------------------
--- 2. The specification: an abstract machine over an enumeration, inputs as Booleans.
+-- 2. The specification: an abstract machine Optic.over an enumeration, inputs as Booleans.
 
 inductive Color where
   | green
@@ -150,7 +150,7 @@ def light_safe (xs : Trace (Bool × Bool)) (t : Nat)
 def light_phase (xs : Trace (Bool × Bool)) (t : Nat) :
     (Hdl.Core.Bundle.ofEl Light.bundle (Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t)).phase =
       Color.code (Mealy.stateAt specStep Abs.start xs t).color :=
-  Eq.congrArg (fun (s : Hdl.Core.HwTy.El lightC.st) => (Hdl.Core.Bundle.ofEl Light.bundle s).phase) (refines xs t)
+  Logic.Eq.congrArg (fun (s : Hdl.Core.HwTy.El lightC.st) => (Hdl.Core.Bundle.ofEl Light.bundle s).phase) (refines xs t)
 
 ------------------------------------------------------------------------------------
 -- 5. Simulation, the netlist and Verilog: what a simulation shows is what the theorems

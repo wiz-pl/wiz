@@ -2476,12 +2476,12 @@ def surfaceNotExProgram : String :=
   "import Logic\n" ++
   "def notIntro (P : Prop) (h : P → False) : ¬ P := h\n" ++
   "def useNot (P : Prop) (h : ¬ P) : P → False := h\n" ++
-  "def exIntro (P : Nat → Prop) (a : Nat) (p : P a) : (∃ x : Nat, P x) := Ex.intro P a p\n" ++
-  "def exParen (P : Nat → Prop) (a : Nat) (p : P a) : (∃ (x : Nat), P x) := Ex.intro P a p\n" ++
+  "def exIntro (P : Nat → Prop) (a : Nat) (p : P a) : (∃ x : Nat, P x) := Logic.Ex.intro P a p\n" ++
+  "def exParen (P : Nat → Prop) (a : Nat) (p : P a) : (∃ (x : Nat), P x) := Logic.Ex.intro P a p\n" ++
   "def exTwo (P : Nat → Nat → Prop) (a b : Nat) (p : P a b) : (∃ x y : Nat, P x y) :=\n" ++
-  "  Ex.intro (fun x => ∃ y, P x y) a (Ex.intro (fun y => P a y) b p)\n" ++
+  "  Logic.Ex.intro (fun x => ∃ y, P x y) a (Logic.Ex.intro (fun y => P a y) b p)\n" ++
   "def exUse (P : Nat → Prop) (R : Prop) (h : ∃ x : Nat, P x) (k : (a : Nat) → P a → R) : R :=\n" ++
-  "  Ex.elim h k\n"
+  "  Logic.Ex.elim h k\n"
 
 /-- (E-K) A natural-number type for `Kernel.wiz`'s number literals, written as kernel terms:
 `N` (the description `arg Enum2 [ret, rec ret]`), its constructors, and definitions by

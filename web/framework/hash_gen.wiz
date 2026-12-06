@@ -1,5 +1,5 @@
 -- A fixture for web/framework/hash_test.mjs: the normalised SSR tree hash
--- (`Web.Loom.ssrHash`) over trees that differ only in HTML spelling, and over real changes.
+-- (`Web.Loom.ssrHash`) Optic.over trees that differ only in HTML spelling, and Optic.over real changes.
 --
 --   wiz run -I <repo>/lib web/framework/hash_gen.wiz
 import IO

@@ -175,7 +175,7 @@ structure Scry.AfCallSite where
   stop : Nat
 
 /-- The projection a claim is about. It is computed from the merged facts at ingest time
-and re-computed from Quire by the runner; comparing the two is the "manifest/view is
+and re-computed from Quire by the runner; comparing the two is the "manifest/Optic.view is
 behind the store" check. -/
 structure Scry.GraphView where
   calls : List Scry.AfCallSite
@@ -192,9 +192,9 @@ structure Scry.FileDigest where
   bytes : Nat
   hash : String
 
-/-- What a graph was built from. `kind` is `tree` (a hash over the files read) or `git`
+/-- What a graph was built from. `kind` is `tree` (a hash Optic.over the files read) or `git`
 (a commit, plus a dirty-tree hash when the checkout is not clean). `value` is the
-revision the manifest names; `dirtyHash` is set only for a dirty git checkout, so a
+revision the manifest names; `dirtyHash` is Optic.set only for a dirty git checkout, so a
 dirty tree is not mistaken for its commit. -/
 structure Scry.Revision where
   kind : String
@@ -204,7 +204,7 @@ structure Scry.Revision where
   dirtyHash : String
 
 /-- The manifest: the revision the graph corresponds to, the Quire file and generation,
-the encoding tables, and the small view the file's claim is about. It is JSON, written
+the encoding tables, and the small Optic.view the file's claim is about. It is JSON, written
 next to the graph; it is the artifact the earlier design called the "lock file". -/
 structure Scry.Manifest where
   schema : String
@@ -222,7 +222,7 @@ structure Scry.Manifest where
   nodeCount : Nat
   edgeRowCount : Nat
   relationRowCount : Nat
-  view : Scry.GraphView
+  Optic.view : Scry.GraphView
 
 /-- The value of `#ingest` when no graph exists yet. -/
 def Scry.emptyRevision : Scry.Revision :=
@@ -297,7 +297,7 @@ def Scry.callSiteOfJson (j : Json) : Scry.AfCallSite :=
     (Scry.natOfJson (Scry.nthJson span 0 Json.mkNull) 0)
     (Scry.natOfJson (Scry.nthJson span 1 Json.mkNull) 0)
 
-/-- A graph view as JSON. -/
+/-- A graph Optic.view as JSON. -/
 def Scry.graphViewJson (v : Scry.GraphView) : Json :=
   Json.mkObj [
     ("calls", Json.mkArr (List.map Scry.callSiteJson v.calls)),
@@ -307,7 +307,7 @@ def Scry.graphViewJson (v : Scry.GraphView) : Json :=
     ("edgeCount", Json.ofNat v.edgeCount),
     ("relationRows", Json.ofNat v.relationRows) ]
 
-/-- A graph view from JSON. -/
+/-- A graph Optic.view from JSON. -/
 def Scry.graphViewOfJson (j : Json) : Scry.GraphView :=
   Scry.GraphView.mk
     (List.map Scry.callSiteOfJson (Json.asList (Scry.jsonAt j "calls")))
@@ -332,7 +332,7 @@ def Scry.manifestJson (m : Scry.Manifest) : Json :=
     ("nodeCount", Json.ofNat m.nodeCount),
     ("edgeRowCount", Json.ofNat m.edgeRowCount),
     ("relationRowCount", Json.ofNat m.relationRowCount),
-    ("view", Scry.graphViewJson m.view) ]
+    ("Optic.view", Scry.graphViewJson m.view) ]
 
 /-- The manifest as text (one JSON line). -/
 def Scry.manifestText (m : Scry.Manifest) : String := Json.render (Scry.manifestJson m)
@@ -354,7 +354,7 @@ def Scry.manifestOfText (text : String) : Except String Scry.Manifest :=
         (Scry.jsonNatD j "nodeCount" 0)
         (Scry.jsonNatD j "edgeRowCount" 0)
         (Scry.jsonNatD j "relationRowCount" 0)
-        (Scry.graphViewOfJson (Scry.jsonAt j "view")))
+        (Scry.graphViewOfJson (Scry.jsonAt j "Optic.view")))
     | s => .error (String.append "manifest: schema \"" (String.append s "\" is not scry-graph-manifest/1"))
 
 /-- What the analysis should say about the graph's revision. -/
@@ -393,7 +393,7 @@ def Scry.renderRevisionVerdict : Scry.RevisionVerdict → String
     let b := String.append a (String.append ", source " (Scry.renderRevision c));
     String.append b (String.append "): " reason)
 
--- ## The view
+-- ## The Optic.view
 
 /-- The first source file's path, or `""`. -/
 def Scry.firstFilePath (f : Scry.Facts) : String :=
@@ -453,8 +453,8 @@ structure Scry.AnalysisFinding where
   start : Nat
   stop : Nat
 
-/-- A claim's verdict: "proved" is a universal statement about this view, "refuted"
-carries counterexamples, "vacuous" means the view has no subject node. -/
+/-- A claim's verdict: "proved" is a universal statement about this Optic.view, "refuted"
+carries counterexamples, "vacuous" means the Optic.view has no subject node. -/
 structure Scry.ClaimResult where
   name : String
   status : String
@@ -516,7 +516,7 @@ def Scry.renderClaim (r : Scry.ClaimResult) : String :=
       String.append acc (String.append (String.append "\n  " x.id)
         (String.append " " x.message))) "" r.findings))
 
--- ## Comparing the manifest's view with the live Quire query
+-- ## Comparing the manifest's Optic.view with the live Quire query
 
 /-- Whether two site lists have the same node ids. -/
 def Scry.sameSites (xs ys : List Scry.AfCallSite) : Bool :=
@@ -590,11 +590,11 @@ def Scry.analysisBundle (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
   let ws := Scry.analysisWidgets r v;
   let ext := Scry.analysisExt r v;
   match Web.Widget.bundle ws with
-  | .obj fs => Json.obj (JFields.fcons "kind" (Json.mkStr "scry.analysis")
-      (JFields.fcons "mimeType" (Json.mkStr "text/html")
-        (JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
-          (JFields.fcons "summary" (Json.mkStr r.summary)
-            (JFields.fcons "scry" ext fs)))))
+  | .obj fs => Json.obj (Json.JFields.fcons "kind" (Json.mkStr "scry.analysis")
+      (Json.JFields.fcons "mimeType" (Json.mkStr "text/html")
+        (Json.JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
+          (Json.JFields.fcons "summary" (Json.mkStr r.summary)
+            (Json.JFields.fcons "scry" ext fs)))))
   | other => other
 
 /-- The display string: `WIZ_WIDGET:` plus the bundle. -/

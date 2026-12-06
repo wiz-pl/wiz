@@ -57,12 +57,12 @@ structure Web.EditorModel.PositionIndex where
   text : String
   version : Nat
   length : Nat
-  lineStarts : U32Array
-  units : Option U32Array
+  lineStarts : WordArray.U32Array
+  units : Option WordArray.U32Array
 
 /-- The UTF-16 units of a string, as a native array (`PageSize` pushes, one copy). -/
-def Web.EditorModel.unitsArray (s : String) : U32Array :=
-  U32Array.ofList (List.map U32.ofNat (Web.EditorModel.units s))
+def Web.EditorModel.unitsArray (s : String) : WordArray.U32Array :=
+  WordArray.U32Array.ofList (List.map U32.ofNat (Web.EditorModel.units s))
 
 /-- The line starts and length only (the units are built on demand): the first keyup
 after an edit needs positions and spans, not the whole UTF-16 expansion. -/
@@ -80,7 +80,7 @@ partial def Web.EditorModel.lineTableGo (cs : List Char) (off : Nat) (lines : Li
 def Web.EditorModel.indexVersion (version : Nat) (text : String) : Web.EditorModel.PositionIndex :=
   let r := Web.EditorModel.lineTableGo (String.chars text) 0 [0];
   Web.EditorModel.PositionIndex.mk text version r.1
-    (U32Array.ofList (List.map U32.ofNat r.2)) .none
+    (WordArray.U32Array.ofList (List.map U32.ofNat r.2)) .none
 
 /-- The index of `text` (version 0). -/
 def Web.EditorModel.index (text : String) : Web.EditorModel.PositionIndex :=
@@ -100,7 +100,7 @@ def Web.EditorModel.indexJson (version : Nat) (text : String) : String :=
     [ ("v", Json.ofNat 1)
     , ("version", Json.ofNat version)
     , ("length", Json.ofNat i.length)
-    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (U32Array.toList i.lineStarts)))
+    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList i.lineStarts)))
     ])
 
 /-- The index a host cached from `indexJson`, rebuilt around `text` (units are left out:
@@ -115,17 +115,17 @@ def Web.EditorModel.indexFromJson (text json : String) : Web.EditorModel.Positio
           | .none => 0) (Json.asList v)
       | .none => [0];
     Web.EditorModel.PositionIndex.mk text (Json.getNat j "version") (Json.getNat j "length")
-      (U32Array.ofList (List.map U32.ofNat lines)) .none
+      (WordArray.U32Array.ofList (List.map U32.ofNat lines)) .none
 
 /-- The units of the index, built from its text if the index came from `indexFromJson`. -/
-def Web.EditorModel.unitsOfIndex (i : Web.EditorModel.PositionIndex) : U32Array :=
+def Web.EditorModel.unitsOfIndex (i : Web.EditorModel.PositionIndex) : WordArray.U32Array :=
   match i.units with
   | .some us => us
   | .none => Web.EditorModel.unitsArray i.text
 
 /-- The elements of a word array as ordinary naturals. -/
-def Web.EditorModel.natsOfUnits (us : U32Array) : List Nat :=
-  List.map (fun x => x.toNat) (U32Array.toList us)
+def Web.EditorModel.natsOfUnits (us : WordArray.U32Array) : List Nat :=
+  List.map (fun x => x.toNat) (WordArray.U32Array.toList us)
 
 /-- The code point of a UTF-16 surrogate pair, or `none` when they are not a pair. -/
 def Web.EditorModel.pair (hi lo : Nat) : Option Nat :=
@@ -205,14 +205,14 @@ structure Web.EditorModel.Position where
   character : Nat
 
 /-- The number of lines in the index (a trailing newline starts one more, empty line). -/
-def Web.EditorModel.lineCount (i : Web.EditorModel.PositionIndex) : Nat := U32Array.size i.lineStarts
+def Web.EditorModel.lineCount (i : Web.EditorModel.PositionIndex) : Nat := WordArray.U32Array.size i.lineStarts
 
 /-- The first line whose start is after `off` (the binary search behind `lineOfOffset`). -/
-partial def Web.EditorModel.firstLineAfter (lines : U32Array) (lo hi off : Nat) : Nat :=
+partial def Web.EditorModel.firstLineAfter (lines : WordArray.U32Array) (lo hi off : Nat) : Nat :=
   if Nat.le hi lo then lo
   else
     let mid := Nat.div (lo + hi) 2;
-    if Nat.le (U32Array.getD lines mid 0).toNat off
+    if Nat.le (WordArray.U32Array.getD lines mid 0).toNat off
     then Web.EditorModel.firstLineAfter lines (mid + 1) hi off
     else Web.EditorModel.firstLineAfter lines lo mid off
 
@@ -229,7 +229,7 @@ def Web.EditorModel.lineOfOffset (i : Web.EditorModel.PositionIndex) (offset : N
 line). -/
 def Web.EditorModel.lineStartAt (i : Web.EditorModel.PositionIndex) (line : Nat) : Nat :=
   if Nat.lt line (Web.EditorModel.lineCount i)
-  then (U32Array.getD i.lineStarts line 0).toNat
+  then (WordArray.U32Array.getD i.lineStarts line 0).toNat
   else i.length
 
 /-- The UTF-16 offset of the end of line `line` (just before its newline, or the text's
@@ -341,9 +341,9 @@ structure Web.EditorModel.Segment where
   message : String
 
 /-- Scan to the next white space or the end, from `i`. -/
-partial def Web.EditorModel.tokenEndGo (us : U32Array) (len i : Nat) : Nat :=
+partial def Web.EditorModel.tokenEndGo (us : WordArray.U32Array) (len i : Nat) : Nat :=
   if Nat.le len i then i
-  else if Web.EditorModel.isSpaceUnit (U32Array.getD us i 0).toNat then i
+  else if Web.EditorModel.isSpaceUnit (WordArray.U32Array.getD us i 0).toNat then i
   else Web.EditorModel.tokenEndGo us len (i + 1)
 
 /-- The offset just past the token at `offset`: to the next white space or the end, and
@@ -353,7 +353,7 @@ def Web.EditorModel.tokenEnd (i : Web.EditorModel.PositionIndex) (offset : Nat) 
   if Nat.le i.length at then at
   else
     let us := Web.EditorModel.unitsOfIndex i;
-    if Web.EditorModel.isSpaceUnit (U32Array.getD us at 0).toNat then at + 1
+    if Web.EditorModel.isSpaceUnit (WordArray.U32Array.getD us at 0).toNat then at + 1
     else Web.EditorModel.tokenEndGo us i.length (at + 1)
 
 /-- The `[start, end)` pieces of a range, one per line (a piece never contains `\n`). -/
@@ -501,9 +501,9 @@ def Web.EditorModel.isIdentifierChar (c : String) : Bool :=
   | _ => .false
 
 /-- Walk back over identifier units from `i`. -/
-partial def Web.EditorModel.identStartGo (us : U32Array) (i : Nat) : Nat :=
+partial def Web.EditorModel.identStartGo (us : WordArray.U32Array) (i : Nat) : Nat :=
   if Nat.beq i 0 then 0
-  else if Web.EditorModel.isIdentUnit (U32Array.getD us (i - 1) 0).toNat
+  else if Web.EditorModel.isIdentUnit (WordArray.U32Array.getD us (i - 1) 0).toNat
     then Web.EditorModel.identStartGo us (i - 1)
     else i
 
@@ -514,10 +514,10 @@ def Web.EditorModel.identifierPrefix (i : Web.EditorModel.PositionIndex) (offset
   (start, Web.EditorModel.slice i start at)
 
 /-- Whether a `--` has been seen on the current line, scanning `[0, at)`. -/
-partial def Web.EditorModel.commentGo (us : U32Array) (at idx prev : Nat) (seen : Bool) : Bool :=
+partial def Web.EditorModel.commentGo (us : WordArray.U32Array) (at idx prev : Nat) (seen : Bool) : Bool :=
   if Nat.le at idx then seen
   else
-    let u := (U32Array.getD us idx 0).toNat;
+    let u := (WordArray.U32Array.getD us idx 0).toNat;
     if Web.EditorModel.isNewline u then Web.EditorModel.commentGo us at (idx + 1) 0 .false
     else Web.EditorModel.commentGo us at (idx + 1) u (seen || (Nat.beq prev 45 && Nat.beq u 45))
 
@@ -1031,7 +1031,7 @@ def Web.EditorModel.lspIndexJson (text prefix entriesJson : String) : String :=
     [ ("v", Json.ofNat 1)
     , ("version", Json.ofNat 0)
     , ("length", Json.ofNat doc.length)
-    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (U32Array.toList doc.lineStarts)))
+    , ("lines", Json.mkArr (List.map (fun x => Json.ofNat x.toNat) (WordArray.U32Array.toList doc.lineStarts)))
     , ("entries", Json.mkArr (List.map (fun e => Json.mkObj
         [ ("start", Json.ofNat e.start)
         , ("stop", Json.ofNat e.stop)

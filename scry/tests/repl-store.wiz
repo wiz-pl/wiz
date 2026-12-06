@@ -68,7 +68,7 @@ def run : EIO Unit := do
   -- 3. A body left at the old state is repaired on load (the index row wins).
   stepb ← Scry.wfWriteBundle ({ r with artifacts := newArt, state := .new, history := r.history });
   repaired ← Scry.wfLoadDb Scry.Repl.findingsPath;
-  check "repl store: the row state wins over a stale body"
+  check "repl store: the row state wins Optic.over a stale body"
     (String.eq (stateOf repaired.store id) "confirmed");
   check "repl store: a synthetic repair entry is appended"
     (match Scry.wfFind repaired.store id with

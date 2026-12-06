@@ -21,7 +21,7 @@ def loomPrelude : String :=
   "import IO\nimport Optic\nimport Web.Loom\n" ++
   "inductive Msg where\n  | inc\n" ++
   "structure Web.Playground.Model where\n  count : Nat\n" ++
-  "def countL : Lens Web.Playground.Model Nat := fun s => (s.count, fun n => Web.Playground.Model.mk n)\n" ++
+  "def countL : Optic.Lens Web.Playground.Model Nat := fun s => (s.count, fun n => Web.Playground.Model.mk n)\n" ++
   "def counterView (s : Web.Playground.Model) : Web.Loom.VNode Msg :=\n" ++
   "  Web.Loom.el \"div\" [Web.Loom.class \"counter\"]\n" ++
   "    [Web.Loom.el \"p\" List.nil [Web.Loom.text \"count \", Web.Loom.text (Nat.toString s.count)],\n" ++
@@ -75,7 +75,7 @@ def goalsPrelude : String :=
   "     Json.field \"items\" (Json.mkArr [item body])])\n" ++
   "def paneHtml (body : String) : String :=\n" ++
   "  Web.Loom.toHtml (Web.Goals.panel M.tag M.span M.reconnect M.key\n" ++
-  "    (Web.Goals.effect Web.Goals.initial \"view\" (paneView body) \"\"))\n"
+  "    (Web.Goals.effect Web.Goals.initial \"Optic.view\" (paneView body) \"\"))\n"
 
 def loomGroup : Group where
   name := "loom"

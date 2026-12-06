@@ -664,7 +664,7 @@ def Scry.boundsUseRowsAt (pt : Scry.PtResult)
 /-- The distinct access points of a use row list (column 0). -/
 def Scry.boundsUsePoints (uses : List (List Nat)) : List Nat :=
   List.foldr (fun row acc =>
-    let p := List.getD row 0 0;
+    let p := WordArray.List.getD row 0 0;
     if List.any (Nat.beq p) acc then acc else List.cons p acc) .nil uses
 
 /-- The guard/use/before rows of one function. `before` is the dominance relation

@@ -90,7 +90,7 @@ def wrongStarChain (n : Nat) : String :=
   let hs := (List.range n).map (s!"H{·}")
   let chain (last : String) := hs.foldr (fun h acc => s!"{h} ⋆ ({acc})") last
   s!"import HProp\ndef bad (p a b : Nat) ({" ".intercalate hs} : HProp Nat) :\n  {chain "p ↦ a"} ⊢ {chain "p ↦ b"} :=\n" ++
-  s!"  Entails.refl ({chain "p ↦ a"})\n"
+  s!"  HProp.Entails.refl ({chain "p ↦ a"})\n"
 
 /-- A class with `n` methods shaped like the HDL's `Hw` (an implicit index, two
 arguments), and an instance given by `where`. -/
