@@ -344,7 +344,7 @@ expect "WIZ_NO_THREADS: MVars and locks, nothing marked shared" 0 ok "" "$tmp/st
 expect "WIZ_NO_THREADS: main runs on the calling thread" 0 7 "" "$tmp/st" main
 expect "WIZ_NO_THREADS: a channel sends before it receives" 0 "chan 42" "" "$tmp/st" chan
 expect "WIZ_NO_THREADS: Chan.fork stops with a clear message" 3 "" \
-  "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)" "$tmp/st" fork
+  "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)" "$tmp/st" fork
 expect "WIZ_NO_THREADS: receiving on an empty channel stops" 3 "" \
   "wiz: Chan.recv on an empty channel would wait forever: threads are not available" "$tmp/st" recv
 expect "WIZ_NO_THREADS: taking from an empty MVar stops" 3 "" \
@@ -352,7 +352,7 @@ expect "WIZ_NO_THREADS: taking from an empty MVar stops" 3 "" \
 expect "WIZ_NO_THREADS: putting into a full MVar stops" 3 "" \
   "wiz: MVar.put into a full MVar would wait forever: threads are not available" "$tmp/st" put
 expect "WIZ_NO_THREADS: acquiring a held lock stops" 3 "" \
-  "wiz: Lock.acquire of a held lock would wait forever: threads are not available" "$tmp/st" lock
+  "wiz: MVar.Lock.acquire of a held lock would wait forever: threads are not available" "$tmp/st" lock
 # The recovery boundary (rt_con.inc): an armed `wiz_stop_run` catches a clean stop, so
 # the runtime survives with the code; with no boundary armed, `exit` is still `exit`.
 expect "the boundary catches Process.exit and the next call runs" 0 survived \
