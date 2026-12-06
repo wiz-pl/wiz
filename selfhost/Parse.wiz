@@ -88,16 +88,16 @@ def PD.firstTokens : PD → FirstTokens
   | .str => .tokens (.cons strKey .nil)
   | .cat _ _ => .unknown
   | .empty => .eps
-  | .seq p q => ftSeq p.firstTokens q.firstTokens
-  | .many p => ftOpt p.firstTokens
-  | .many1 p => p.firstTokens
-  | .optional p => ftOpt p.firstTokens
-  | .sepBy p _ _ => ftOpt p.firstTokens
-  | .sepBy1 p _ _ => p.firstTokens
-  | .orelse p q => ftMerge p.firstTokens q.firstTokens
-  | .node _ p => p.firstTokens
-  | .withPosition p => p.firstTokens
-  | .withoutPosition p => p.firstTokens
+  | .seq p q => ftSeq (PD.firstTokens p) (PD.firstTokens q)
+  | .many p => ftOpt (PD.firstTokens p)
+  | .many1 p => PD.firstTokens p
+  | .optional p => ftOpt (PD.firstTokens p)
+  | .sepBy p _ _ => ftOpt (PD.firstTokens p)
+  | .sepBy1 p _ _ => PD.firstTokens p
+  | .orelse p q => ftMerge (PD.firstTokens p) (PD.firstTokens q)
+  | .node _ p => PD.firstTokens p
+  | .withPosition p => PD.firstTokens p
+  | .withoutPosition p => PD.firstTokens p
   | .colGt | .colGe | .noWs | .checkPrec _ => .eps
 
 inductive Leading where
@@ -120,12 +120,12 @@ def emptyCatTable : CatTable := .mk StrMap.empty .nil StrMap.empty .nil
 def addTokensTo (m : StrMap (List Nat)) (ix : Nat) : List String → StrMap (List Nat)
   | .nil => m
   | .cons t ts =>
-    addTokensTo (StrMap.insert m t (List.append (StrMap.findD m t .nil) (.cons ix .nil))) ix ts
+    addTokensTo (StrMap.insert m (Str.ofString t) (List.append (StrMap.findD m (Str.ofString t) .nil) (.cons ix .nil))) ix ts
 
 def addLeadEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (l : Leading) :
     StrMap (List Nat) × List Nat :=
   match l with
-  | .mk _ _ _ p => match p.firstTokens with
+  | .mk _ _ _ p => match PD.firstTokens p with
     | .tokens ts => (addTokensTo m ix ts, fb)
     | .optTokens ts => (addTokensTo m ix ts, fb)
     | _ => (m, .cons ix fb)
@@ -133,7 +133,7 @@ def addLeadEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (l : Leading
 def addTrailEntry (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (t : Trailing) :
     StrMap (List Nat) × List Nat :=
   match t with
-  | .mk _ _ _ _ p => match p.firstTokens with
+  | .mk _ _ _ _ p => match PD.firstTokens p with
     | .tokens ts => (addTokensTo m ix ts, fb)
     | .optTokens ts => (addTokensTo m ix ts, fb)
     | _ => (m, .cons ix fb)
@@ -163,7 +163,7 @@ def buildTables (cats : List Cat) : StrMap CatTable :=
   match cats with
   | .nil => StrMap.empty
   | .cons c rest => match c with
-    | .mk name _ _ => StrMap.insert (buildTables rest) name (buildCatTable c)
+    | .mk name _ _ => StrMap.insert (buildTables rest) (Str.ofString name) (buildCatTable c)
 
 -- syntax trees are the prelude's `SyntaxF`; a parser's results are a `List Syntax`
 def toArgs : List Syntax → SyntaxF .false
@@ -319,14 +319,14 @@ def tokKeys : Peek → List String
 def selFromKeys (keys : List String) (table : StrMap (List Nat)) (fb : List Nat) : List Nat :=
   match keys with
   | .nil => fb
-  | .cons k rest => selFromKeys rest table (List.append fb (StrMap.findD table k .nil))
+  | .cons k rest => selFromKeys rest table (List.append fb (StrMap.findD table (Str.ofString k) .nil))
 
 def leadSel (ts : StrMap CatTable) (name : String) (p : Peek) : List Nat :=
-  match StrMap.findD ts name emptyCatTable with
+  match StrMap.findD ts (Str.ofString name) emptyCatTable with
   | .mk lt lf _ _ => selFromKeys (tokKeys p) lt lf
 
 def trailSel (ts : StrMap CatTable) (name : String) (p : Peek) : List Nat :=
-  match StrMap.findD ts name emptyCatTable with
+  match StrMap.findD ts (Str.ofString name) emptyCatTable with
   | .mk _ _ tt tf => selFromKeys (tokKeys p) tt tf
 
 def containsNat (n : Nat) : List Nat → Bool
