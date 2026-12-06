@@ -118,7 +118,7 @@ structure CatTable where
   trailTable : StrMap (List Nat)
   trailFallback : List Nat
 
-def emptyCatTable : CatTable := .mk StrMap.empty .nil StrMap.empty .nil
+def emptyCatTable : CatTable := CatTable.mk StrMap.empty .nil StrMap.empty .nil
 
 def addTokensTo (m : StrMap (List Nat)) (ix : Nat) : List String → StrMap (List Nat)
   | .nil => m
@@ -145,22 +145,29 @@ def buildLead (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ls : List Lead
     StrMap (List Nat) × List Nat :=
   match ls with
   | .nil => (m, fb)
-  | .cons l rest => match addLeadEntry m fb ix l with
+  | .cons l rest =>
+    let r := addLeadEntry m fb ix l
+    match r with
     | .mk m' fb' => buildLead m' fb' (ix + 1) rest
 
 def buildTrail (m : StrMap (List Nat)) (fb : List Nat) (ix : Nat) (ts : List Trailing) :
     StrMap (List Nat) × List Nat :=
   match ts with
   | .nil => (m, fb)
-  | .cons t rest => match addTrailEntry m fb ix t with
+  | .cons t rest =>
+    let r := addTrailEntry m fb ix t
+    match r with
     | .mk m' fb' => buildTrail m' fb' (ix + 1) rest
 
 def buildCatTable (c : Cat) : CatTable :=
   match c with
   | .mk _ leading trailing =>
-    match buildLead StrMap.empty .nil 0 leading with
-    | .mk lt lf => match buildTrail StrMap.empty .nil 0 trailing with
-      | .mk tt tf => .mk lt lf tt tf
+    let rl := buildLead StrMap.empty .nil 0 leading
+    match rl with
+    | .mk lt lf =>
+      let rt := buildTrail StrMap.empty .nil 0 trailing
+      match rt with
+      | .mk tt tf => CatTable.mk lt lf tt tf
 
 def buildTables (cats : List Cat) : StrMap CatTable :=
   match cats with
