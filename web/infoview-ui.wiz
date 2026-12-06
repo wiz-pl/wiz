@@ -10,28 +10,40 @@ import Web.Loom
 
 `web/infoview.js` mounts this module on the body: the header, the editor (unless
 `?follow=1`) and the goals pane from `Web.InfoviewPage`. The page keeps the endpoint
-rule, the socket and the caret; the runtime keeps the markup and the selection.
+rule, the socket and the caret; the runtime keeps the markup and the selection, in a
+`Web.Loom.Session` (`Web.Loom.Shell`): a step dispatches against the retained tree and renders
+the next state once, so an event is one render, not two, and `"batch"` is the shell's
+for every panel.
 -/
 
 link_c "js.c"
 link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
-def patched (s s' : InfoviewPage) : IO InfoviewPage := do
-  Js.patch (Web.Loom.LiveApp.patches Web.InfoviewPage.infoviewApp s s');
-  IO.pure s'
+/-- The infoview's effect interpreter (its only per-page half). -/
+def shell : Web.Loom.Shell InfoviewPage InfoviewPage.Msg :=
+  Web.Loom.Shell.mk Web.InfoviewPage.infoviewApp
+    (fun s kind a b => Web.InfoviewPage.effect s kind a b)
+    Web.InfoviewPage.requests
+    (fun e _ => Web.InfoviewPage.consume e)
 
-def loomInit : InfoviewPage := Web.InfoviewPage.initial
-def loomHtml (s : InfoviewPage) : String := Web.Loom.LiveApp.html Web.InfoviewPage.infoviewApp s
-def loomStep (s : InfoviewPage) (ev : String) : IO InfoviewPage :=
-  patched s (Web.Loom.LiveApp.step Web.InfoviewPage.infoviewApp s ev)
-def loomEffect (s : InfoviewPage) (kind a b : String) : IO InfoviewPage :=
-  patched s (Web.InfoviewPage.effect s kind a b)
-def loomRequests (s : InfoviewPage) : String := Web.InfoviewPage.requests s
-def loomConsume (s : InfoviewPage) (ev : String) : Nat :=
-  match Web.InfoviewPage.consume (Web.Loom.splitEvent ev) with
-  | .true => 1
-  | .false => 0
+def patched (r : Web.Loom.Session InfoviewPage InfoviewPage.Msg × String) :
+    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) := do
+  Js.patch r.2;
+  IO.pure r.1
+
+def loomInit : Web.Loom.Session InfoviewPage InfoviewPage.Msg := Web.Loom.Shell.session shell
+def loomHtml (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) : String := Web.Loom.Shell.html shell s
+def loomStep (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (ev : String) :
+    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) :=
+  patched (Web.Loom.Shell.step shell s ev)
+def loomEffect (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (kind a b : String) :
+    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) :=
+  patched (Web.Loom.Shell.apply shell s kind a b)
+def loomRequests (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) : String :=
+  Web.Loom.Shell.pending shell s
+def loomConsume (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (ev : String) : Nat :=
+  Web.Loom.Shell.prevents shell s ev
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml

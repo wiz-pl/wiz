@@ -37,6 +37,16 @@ designer/builder, the data path of each surface, the single validation table, th
 envelope and the adopt contract are canonical in `docs/notes/loom-wire-protocol.md`.
 This comment states only what the renderer guarantees; it does not restate that model.
 
+## The page shell
+
+A page's runtime (`web/playground-ui.wiz`, `web/infoview-ui.wiz`, `web/source-ui.wiz`,
+`web/docs-ui.wiz`, `web/doc-live-ui.wiz`) is a `Web.Loom.Shell`: the page's `Web.Loom.LiveApp`,
+its one effect interpreter, its request renderer and its key policy. The shell owns the
+rest — the `Web.Loom.Session` (the state *and the tree it rendered*), the SSR and its hash,
+the step, the patch round-trip, and `"batch"`. A shell that keeps its tree renders the
+next state once per event; rendering both sides per patch (`Web.Loom.LiveApp.patches`) is
+what the five shells did before, and costs three renders for one event's worth of work.
+
 ## Components and local state
 
 A component is a record of `init`, `update` and `Optic.view` (`Web.Loom.Component`), with props
@@ -918,6 +928,71 @@ def Web.Loom.LiveApp.effectSessionJson {S M : Type} (a : Web.Loom.LiveApp S M)
     (s : Web.Loom.Session S M) (next : S) : Web.Loom.Session S M × String :=
   let r := Web.Loom.LiveApp.advance a s next;
   (r.1, Web.Loom.patchesJson r.2)
+
+-- ## The page shell
+
+/-- What a page's runtime is, once: its page (a `Web.Loom.LiveApp`), the one effect
+interpreter the shell keeps (`state → kind → a → b → state`, the `"batch"` and `"ack"`
+shape every panel already speaks), the hook that renders a serviced request as the
+page's `[{"kind","payload"}]` JSON, and the hook that says whether a marked key consumes
+its default. Everything else — the session, the retained tree, the SSR and the hash, the
+step, the patch round-trip, `"batch"` and `"ack"` — is `Web.Loom.Shell`'s, the same code for
+every page. A page keeps only its `effect` interpreter and its extra exports
+(`web/playground-ui.wiz` and friends).
+
+`"ack"` is not special: it is the page's own effect kind and reaches its interpreter. -/
+structure Web.Loom.Shell (S M : Type) where
+  app : Web.Loom.LiveApp S M
+  effect : S → String → String → String → S
+  requests : S → String
+  consume : Web.Loom.Event → S → Bool
+
+/-- The shell's first session (the SSR the page mounts). -/
+def Web.Loom.Shell.session {S M : Type} (sh : Web.Loom.Shell S M) : Web.Loom.Session S M :=
+  Web.Loom.LiveApp.session sh.app
+
+/-- The session's HTML (the retained tree, never a second render). -/
+def Web.Loom.Shell.html {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M) : String :=
+  Web.Loom.Session.html s
+
+/-- The session's normalised tree hash (`data-wiz-ssr`). -/
+def Web.Loom.Shell.ssrHash {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M) : String :=
+  Web.Loom.Session.ssrHash s
+
+/-- One event: dispatch against the retained tree, render the next state once, and give
+the session and the patch JSON for `js_patch`. -/
+def Web.Loom.Shell.step {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M) (ev : String) :
+    Web.Loom.Session S M × String :=
+  Web.Loom.LiveApp.stepSessionJson sh.app s ev
+
+/-- One effect, rendered once. `kind` selects the page's interpreter, except for the one
+the shell owns: `"batch"`, whose `b` is a JSON array of `{kind,a,b}` (a hover answers
+several fields at once). The shell folds every entry into the state, in order, and the
+page renders **once**, after the last one — the effect-ordering fix for every panel at
+once, not just the one that had it. A payload that is not a JSON array leaves the page
+unchanged (no partial batch). `"ack"` is the page's own kind and goes through its
+interpreter like any other, so a panel's serviced-request bookkeeping still runs. -/
+def Web.Loom.Shell.apply {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M)
+    (kind a b : String) : Web.Loom.Session S M × String :=
+  let next := match String.eq kind "batch" with
+    | .true => match Json.parse b with
+      | .error _ => s.state
+      | .ok j => List.foldl (fun acc e => sh.effect acc (Json.getStr e "kind")
+          (Json.getStr e "a") (Json.getStr e "b")) s.state (Json.asList j)
+    | .false => sh.effect s.state kind a b;
+  Web.Loom.LiveApp.effectSessionJson sh.app s next
+
+/-- The page's pending requests, as JSON. A read: the driver retains the state first. -/
+def Web.Loom.Shell.pending {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M) : String :=
+  sh.requests s.state
+
+/-- Whether a handled `Web.Loom.onPrevent` event consumes the browser's default (the driver
+asks after the step; `1` means prevent). -/
+def Web.Loom.Shell.prevents {S M : Type} (sh : Web.Loom.Shell S M) (s : Web.Loom.Session S M)
+    (ev : String) : Nat :=
+  match sh.consume (Web.Loom.splitEvent ev) s.state with
+  | .true => 1
+  | .false => 0
 
 /-- Dispatch one browser event string (`Web.Loom.splitEvent`), giving the message its
 payload. A stale index from a previous render cannot fire the wrong message: the event

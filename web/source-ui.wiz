@@ -11,9 +11,11 @@ import Web.Source.View
 # The source reader's entry points
 
 `web/source-static.js` mounts this module on `#app`: the reader is
-`Web.Source.View.app`, a `Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`. This file is only the C
-ABI (stage 9g's ownership rule: every exported function takes the state and returns the
-next one), exactly as `web/playground-ui.wiz` is for the playground.
+`Web.Source.View.app`, a `Web.Loom.LiveApp Web.Source.Model.Source.Page Web.Source.Model.Source.Msg`, held in a
+`Web.Loom.Session` (`Web.Loom.Shell`): a step dispatches against the retained tree and renders
+the next state once. This file is only the C ABI (stage 9g's ownership rule: every
+exported function takes the state and returns the next one), exactly as
+`web/playground-ui.wiz` is for the playground.
 
 Two runtime interfaces, not one per panel:
 
@@ -33,17 +35,9 @@ link_c "js.c"
 link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
-/-- Patch the page from `s` to `s'` and give `s'` back. -/
-def patched (s s' : Web.Source.Model.Source.Page) : IO Web.Source.Model.Source.Page := do
-  Js.patch (Web.Loom.LiveApp.patches Web.Source.View.Source.View.app s s');
-  IO.pure s'
+/-- Apply one host effect to the page: the reader's only per-page half (the session, the
+step, the one render per event and `"batch"` are `Web.Loom.Shell`'s).
 
-def loomInit : Web.Source.Model.Source.Page := Web.Source.Model.Source.Page.initial
-def loomHtml (s : Web.Source.Model.Source.Page) : String := Web.Loom.LiveApp.html Web.Source.View.Source.View.app s
-def loomStep (s : Web.Source.Model.Source.Page) (ev : String) : IO Web.Source.Model.Source.Page :=
-  patched s (Web.Loom.LiveApp.step Web.Source.View.Source.View.app s ev)
-
-/-- Apply one host effect to the page.
     * `"hover-lsp" payload raw` — a live `textDocument/hover` result for `payload`;
     * `"hover-at" fileId offset` — the live reader's pointer: hover there;
     * `"definition-at" fileId offset` — the live reader's click: ask for a definition;
@@ -69,14 +63,33 @@ def applyEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : Web.Sou
   | "ack" => Web.Source.Model.Source.Page.ack s a
   | _ => s
 
-def loomEffect (s : Web.Source.Model.Source.Page) (kind a b : String) : IO Web.Source.Model.Source.Page :=
-  patched s (applyEffect s kind a b)
+/-- The reader's shell: its app, its one effect interpreter, its pending request, and
+the fact that it has no default-preventing handler. -/
+def shell : Web.Loom.Shell Web.Source.Model.Source.Page Web.Source.Model.Source.Msg :=
+  Web.Loom.Shell.mk Web.Source.View.Source.View.app applyEffect Web.Source.Model.Source.Page.requests (fun _ _ => .false)
+
+/-- Patch the page from the retained tree to the next one, and give the session back. -/
+def patched (r : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg × String) :
+    IO (Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) := do
+  Js.patch r.2;
+  IO.pure r.1
+
+def loomInit : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg := Web.Loom.Shell.session shell
+def loomHtml (s : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) : String := Web.Loom.Shell.html shell s
+def loomStep (s : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (ev : String) :
+    IO (Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) :=
+  patched (Web.Loom.Shell.step shell s ev)
+def loomEffect (s : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (kind a b : String) :
+    IO (Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) :=
+  patched (Web.Loom.Shell.apply shell s kind a b)
 
 /-- The pending request, as JSON (a read-only call: the driver retains first). -/
-def loomRequests (s : Web.Source.Model.Source.Page) : String := Web.Source.Model.Source.Page.requests s
+def loomRequests (s : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) : String :=
+  Web.Loom.Shell.pending shell s
 
 /-- The reader has no default-preventing handler. -/
-def loomConsume (s : Web.Source.Model.Source.Page) (ev : String) : Nat := 0
+def loomConsume (s : Web.Loom.Session Web.Source.Model.Source.Page Web.Source.Model.Source.Msg) (ev : String) : Nat :=
+  Web.Loom.Shell.prevents shell s ev
 
 -- The editor's span query (`Web.EditorBridge`): a host that needs to turn a
 -- `LINE:CHAR-LINE:CHAR` marker into UTF-16 offsets asks this instead of re-implementing
