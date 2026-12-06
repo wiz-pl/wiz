@@ -256,14 +256,14 @@ def group : Group where
           "  let hdr : String := \"int puts(const char *);\\n\";\n" ++
           "  let lm := Scry.preprocess \"a.c\" lmText\n" ++
           "    (.cons (\"a.c\", aText) (.cons (\"/usr/include/stdio.h\", hdr) .nil));\n" ++
-          "  let off := List.getD lm.lineStart 3 0;\n" ++
+          "  let off := WordArray.List.getD lm.lineStart 3 0;\n" ++
           "  let sp := Scry.mapSpan lm 0 off (Nat.add off 8);\n" ++
           "  let checks : List Bool := [\n" ++
           "    Nat.beq (List.length lm.paths) 2,\n" ++
-          "    Nat.beq (List.getD lm.lineFile 3 9) 1,\n" ++
-          "    Nat.beq (List.getD lm.lineOrig 3 9) 1,\n" ++
-          "    Nat.beq (List.getD lm.lineFile 5 9) 0,\n" ++
-          "    Nat.beq (List.getD lm.lineOrig 5 9) 2,\n" ++
+          "    Nat.beq (WordArray.List.getD lm.lineFile 3 9) 1,\n" ++
+          "    Nat.beq (WordArray.List.getD lm.lineOrig 3 9) 1,\n" ++
+          "    Nat.beq (WordArray.List.getD lm.lineFile 5 9) 0,\n" ++
+          "    Nat.beq (WordArray.List.getD lm.lineOrig 5 9) 2,\n" ++
           "    Nat.beq lm.systemMarkers 1,\n" ++
           "    Bool.and (Nat.beq sp.file 1) (Bool.and (Nat.beq sp.line 1) (Nat.beq sp.col 1)),\n" ++
           "    Nat.beq (String.length (String.trim (Scry.lineText lm.text lm.lineStart 0))) 0];\n" ++
@@ -334,7 +334,7 @@ def group : Group where
           "  | .none => 999\n" ++
           "#eval match tu with\n" ++
           "  | .some t => let e := Scry.edbOf t.funcs;\n" ++
-          "      match List.all (fun r => Nat.le (List.getD r 2 0) (List.getD r 3 0)) e.spans with\n" ++
+          "      match List.all (fun r => Nat.le (WordArray.List.getD r 2 0) (WordArray.List.getD r 3 0)) e.spans with\n" ++
           "      | .true => 1 | .false => 0\n" ++
           "  | .none => 999\n"
         let outs ← wizEval "branch" src cst body

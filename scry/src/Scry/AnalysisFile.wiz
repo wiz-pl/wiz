@@ -222,7 +222,7 @@ structure Scry.Manifest where
   nodeCount : Nat
   edgeRowCount : Nat
   relationRowCount : Nat
-  Optic.view : Scry.GraphView
+  view : Scry.GraphView
 
 /-- The value of `#ingest` when no graph exists yet. -/
 def Scry.emptyRevision : Scry.Revision :=
@@ -332,7 +332,7 @@ def Scry.manifestJson (m : Scry.Manifest) : Json :=
     ("nodeCount", Json.ofNat m.nodeCount),
     ("edgeRowCount", Json.ofNat m.edgeRowCount),
     ("relationRowCount", Json.ofNat m.relationRowCount),
-    ("Optic.view", Scry.graphViewJson m.view) ]
+    ("view", Scry.graphViewJson m.view) ]
 
 /-- The manifest as text (one JSON line). -/
 def Scry.manifestText (m : Scry.Manifest) : String := Json.render (Scry.manifestJson m)
@@ -354,7 +354,7 @@ def Scry.manifestOfText (text : String) : Except String Scry.Manifest :=
         (Scry.jsonNatD j "nodeCount" 0)
         (Scry.jsonNatD j "edgeRowCount" 0)
         (Scry.jsonNatD j "relationRowCount" 0)
-        (Scry.graphViewOfJson (Scry.jsonAt j "Optic.view")))
+        (Scry.graphViewOfJson (Scry.jsonAt j "view")))
     | s => .error (String.append "manifest: schema \"" (String.append s "\" is not scry-graph-manifest/1"))
 
 /-- What the analysis should say about the graph's revision. -/
