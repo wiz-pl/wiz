@@ -9,28 +9,40 @@ import Web.Loom
 `web/framework/mount.js`; the page is the static tree `web/landing/static_gen.wiz`
 wrote at build time. This file is only the C ABI (stage 9g's ownership rule: an
 exported function consumes its state and returns the next one). There are no effects
-and no editor queries, so the three exports the driver requires plus the SSR hash are
-the whole interface.
+and no editor queries, so the shell's effect interpreter is the identity, its request
+renderer is always `[]`, and no key consumes the default; the session, the retained
+tree, the SSR and its hash, and the step are `Web.Loom.Shell`'s, like every other page.
 -/
 
 link_c "js.c"
 link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
-/-- Patch the page from `s` to `s'` and give `s'` back. -/
-def patched (s s' : Web.Landing.State) : IO Web.Landing.State := do
-  Js.patch (Web.Loom.LiveApp.patches Web.Landing.app s s');
-  IO.pure s'
+/-- The landing page's shell: its `LiveApp`, no effects, no requests and no key that
+consumes the browser's default. -/
+def shell : Web.Loom.Shell Web.Landing.State Web.Landing.Msg :=
+  Web.Loom.Shell.mk Web.Landing.app
+    (fun s _ _ _ => s)
+    (fun _ => "[]")
+    (fun _ _ => .false)
 
-def loomInit : Web.Landing.State := Web.Landing.initial
-def loomHtml (s : Web.Landing.State) : String := Web.Loom.LiveApp.html Web.Landing.app s
+/-- Patch the page from the shell's returned session and give the session back. -/
+def patched (r : Web.Loom.Session Web.Landing.State Web.Landing.Msg × String) :
+    IO (Web.Loom.Session Web.Landing.State Web.Landing.Msg) := do
+  Js.patch r.2;
+  IO.pure r.1
+
+def loomInit : Web.Loom.Session Web.Landing.State Web.Landing.Msg := Web.Loom.Shell.session shell
+def loomHtml (s : Web.Loom.Session Web.Landing.State Web.Landing.Msg) : String := Web.Loom.Shell.html shell s
 
 /-- The first-render identity the static page writes as `data-wiz-ssr`: the normalised
 tree hash, so the browser adopts the server-rendered tree instead of replacing it. -/
-def loomSsrHash (s : Web.Landing.State) : String := Web.Loom.LiveApp.ssrHash Web.Landing.app s
+def loomSsrHash (s : Web.Loom.Session Web.Landing.State Web.Landing.Msg) : String :=
+  Web.Loom.Shell.ssrHash shell s
 
-def loomStep (s : Web.Landing.State) (ev : String) : IO Web.Landing.State :=
-  patched s (Web.Loom.LiveApp.step Web.Landing.app s ev)
+def loomStep (s : Web.Loom.Session Web.Landing.State Web.Landing.Msg) (ev : String) :
+    IO (Web.Loom.Session Web.Landing.State Web.Landing.Msg) :=
+  patched (Web.Loom.Shell.step shell s ev)
 
 export "wiz_loom_init" loomInit
 export "wiz_loom_html" loomHtml

@@ -8,7 +8,7 @@ set_option compiler.extract_closed false
 
 namespace Tests.Elab
 
-/-! ## Web.Loom: the Loom UI framework for Wiz (lib/Web/Loom.wiz)
+/-! ## Web.Loom: the Loom UI framework for Wiz (lib/Web/Web.Loom.wiz)
 
 The framework's own half is pure, so these cases are elaboration and evaluation:
 deterministic SSR, lens-addressed local state and its patches, keyed reorder, event
@@ -18,7 +18,7 @@ same tree, `web/framework/gen.wiz`. -/
 
 /-- A counter Web.Playground.app (props-free), a keyed list, and `Msg`, shared by the cases. -/
 def loomPrelude : String :=
-  "import IO\nimport Optic\nimport Web.Loom\n" ++
+  "import Deriving\nimport IO\nimport Optic\nimport Web.Loom\n" ++
   "inductive Msg where\n  | inc\n" ++
   "structure Web.Playground.Model where\n  count : Nat\n" ++
   "def countL : Lens Web.Playground.Model Nat := fun s => (s.count, fun n => Web.Playground.Model.mk n)\n" ++
@@ -79,7 +79,7 @@ def goalsPrelude : String :=
 
 def loomGroup : Group where
   name := "loom"
-  exercise := "lib/Web/Loom.wiz (web UI framework)"
+  exercise := "lib/Web/Web.Loom.wiz (web UI framework)"
   cases := [
     { name := "SSR: a component tree renders deterministic HTML", run := fun _ =>
         okLoom (loomPrelude ++
@@ -383,6 +383,82 @@ def loomGroup : Group where
           "#term Web.Loom.patchesJson stepped.2\n" ++
           "#term String.eq (Web.Loom.LiveApp.effectSessionJson live stepped.1 (Web.Playground.Model.mk 5)).1.rendered.html (Web.Loom.App.html Web.Playground.app (Web.Playground.Model.mk 5))")
           ["1", r#""[{\"op\":\"text\",\"path\":\"0.0.0\",\"text\":\"count 1\"}]""#, ".true"] },
+    { name := "shells: a page is one runtime, and it renders once per event (audit cluster 5)", run := fun _ =>
+        -- `Web.Loom.Shell` is what every page shell (`web/playground-ui.wiz` and friends) is
+        -- built from: the session, the SSR and the hash, the step, the one effect, and
+        -- `"batch"`. The page supplies its Web.Playground.app, its effect interpreter, its requests and
+        -- its key policy and nothing else. The one render per event is the session's
+        -- shape (`advance` renders the next state and diffs the retained tree, checked by
+        -- the `session:` case above); what this case pins is that the shell's patches are
+        -- `Rendered.diff (render s) (render s')` for steps, effects and batches, that a
+        -- batch equals its effects one at a time, and that the no-ops are `[]`.
+        okLoom (loomPrelude ++
+          -- One page, five fields of state, two effects (`"n"`, `"note"`), a request the
+          -- shell reads, and a key policy the shell reads.
+          "structure P where\n" ++
+          "  n : Nat\n" ++
+          "  note : String\n" ++
+          "def pView (s : P) : Web.Loom.VNode Msg :=\n" ++
+          "  Web.Loom.el \"div\" [] [Web.Loom.text (Nat.toString s.n), Web.Loom.text \" \", Web.Loom.text s.note,\n" ++
+          "    Web.Loom.on \"click\" Msg.inc (Web.Loom.el \"button\" [] [Web.Loom.text \"+\"])]\n" ++
+          "def pApp : Web.Loom.LiveApp P Msg := Web.Loom.LiveApp.mk\n" ++
+          "  (P.mk 0 \"\") (fun m _ s => match m with | .inc => { s with n := s.n + 1 }) pView\n" ++
+          "def pShell : Web.Loom.Shell P Msg := Web.Loom.Shell.mk pApp\n" ++
+          "  (fun s kind a b => match kind with\n" ++
+          "    | \"note\" => { s with note := a }\n" ++
+          "    | \"n\" => { s with n := Web.Loom.natOr0 a }\n" ++
+          "    | _ => s)\n" ++
+          "  (fun s => if Nat.beq s.n 0 then \"[]\" else \"[{\\\"kind\\\":\\\"note\\\",\\\"payload\\\":\\\"\\\"}]\")\n" ++
+          "  (fun e _ => String.eq e.name \"keydown\")\n" ++
+          "def s0 : Web.Loom.Session P Msg := Web.Loom.Shell.session pShell\n" ++
+          -- one step: the state advances, the patch is the diff, the tree is the render
+          "def r1 := Web.Loom.Shell.step pShell s0 \"click\\n0\\n\"\n" ++
+          "#eval r1.1.state.n\n" ++
+          "#eval Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp r1.1.state))\n" ++
+          "#eval r1.2\n" ++
+          "#eval String.eq r1.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp r1.1.state)))\n" ++
+          "#eval String.eq r1.1.rendered.html (Web.Loom.LiveApp.html pApp r1.1.state)\n" ++
+          "#eval String.eq r1.1.rendered.ssrHash (Web.Loom.LiveApp.ssrHash pApp r1.1.state)\n" ++
+          -- one effect is one render, too; and the shell's html/hash read the tree it has
+          "def r2 := Web.Loom.Shell.apply pShell s0 \"n\" \"3\" \"\"\n" ++
+          "#eval r2.1.state.n\n" ++
+          "#eval r2.2\n" ++
+          "#eval String.eq (Web.Loom.Shell.html pShell r2.1) r2.1.rendered.html\n" ++
+          "#eval String.eq (Web.Loom.Shell.ssrHash pShell r2.1) r2.1.rendered.ssrHash\n" ++
+          -- a batch of three is one render, and its state is the three one at a time
+          "def batched := Web.Loom.Shell.apply pShell s0 \"batch\"\n" ++
+          "  \"\" \"[{\\\"kind\\\":\\\"n\\\",\\\"a\\\":\\\"2\\\",\\\"b\\\":\\\"\\\"},{\\\"kind\\\":\\\"note\\\",\\\"a\\\":\\\"a\\\",\\\"b\\\":\\\"\\\"},{\\\"kind\\\":\\\"n\\\",\\\"a\\\":\\\"5\\\",\\\"b\\\":\\\"\\\"}]\"\n" ++
+          "def onByOne := Web.Loom.Shell.apply pShell\n" ++
+          "  (Web.Loom.Shell.apply pShell (Web.Loom.Shell.apply pShell s0 \"n\" \"2\" \"\").1 \"note\" \"a\" \"\").1\n" ++
+          "  \"n\" \"5\" \"\"\n" ++
+          "#eval batched.1.state.n\n" ++
+          "#eval batched.1.state.note\n" ++
+          "#eval String.eq batched.1.rendered.html onByOne.1.rendered.html\n" ++
+          "#eval String.eq batched.2 (Web.Loom.patchesJson (Web.Loom.Rendered.diff s0.rendered (Web.Loom.LiveApp.render pApp batched.1.state)))\n" ++
+          -- a stale index, a wrong event name and an unknown effect are no-ops with no patches
+          "#eval Web.Loom.Shell.step pShell r1.1 \"click\\n9\\n\" |> fun r => r.2\n" ++
+          "#eval Web.Loom.Shell.step pShell r1.1 \"keydown\\n0\\n\" |> fun r => r.2\n" ++
+          "#eval Web.Loom.Shell.apply pShell r1.1 \"nonesuch\" \"\" \"\" |> fun r => r.2\n" ++
+          -- requests and consume are the page's, through the session
+          "#eval Web.Loom.Shell.pending pShell s0\n" ++
+          "#eval Web.Loom.Shell.pending pShell r1.1\n" ++
+          "#eval Web.Loom.Shell.prevents pShell r1.1 \"keydown\\n0\\n\"\n" ++
+          "#eval Web.Loom.Shell.prevents pShell r1.1 \"click\\n0\\n\"\n" ++
+          -- a malformed batch leaves the page alone (no partial application)
+          "#eval Web.Loom.Shell.apply pShell r2.1 \"batch\" \"\" \"not json\" |> fun r => r.2")
+          ["1",
+           r#""[{\"op\":\"text\",\"path\":\"0.0\",\"text\":\"1 \"}]""#,
+           r#""[{\"op\":\"text\",\"path\":\"0.0\",\"text\":\"1 \"}]""#,
+           ".true", ".true", ".true",
+           "3",
+           r#""[{\"op\":\"text\",\"path\":\"0.0\",\"text\":\"3 \"}]""#,
+           ".true", ".true",
+           "5", r#""a""#, ".true", ".true",
+           r#""[]""#, r#""[]""#, r#""[]""#,
+           r#""[]""#, r#""[{\"kind\":\"note\",\"payload\":\"\"}]""#,
+           "1", "0",
+           r#""[]""#] },
+
     { name := "Widget: a slider and a plot render to the prefixed bundle, and an event patches it", run := fun _ =>
         -- Web.Widget's display format is the kernel's contract (`WIZ_WIDGET:` plus the
         -- bundle JSON); the plot's placeholder is `div.wiz-plot-canvas`. `handle` re-enters

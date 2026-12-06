@@ -40,34 +40,44 @@ link_c "js.c"
 link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
-/-- Patch the page from `s` to `s'` and give `s'` back (the page holds the state). -/
-def patched (s s' : Web.Playground.Page) : IO Web.Playground.Page := do
-  Js.patch (Web.Loom.LiveApp.patches Web.Playground.pageApp s s');
-  IO.pure s'
+/-- The playground's shell: its app, its one effect interpreter, its pending requests and
+its key policy. The session, the retained tree, the step, the one render per event and
+`"batch"` are `Web.Loom.Shell`'s, the same code the infoview, the docs search and the source
+reader run; `"ack"` is `Web.Playground.Page.effect`'s own kind. -/
+def shell : Web.Loom.Shell Web.Playground.Page Web.Playground.PageMsg :=
+  Web.Loom.Shell.mk Web.Playground.pageApp
+    (fun s kind a b => Web.Playground.Page.effect s kind a b)
+    Web.Playground.Page.requests
+    (fun e s => Web.Playground.Page.consume e s)
 
-def loomInit : Web.Playground.Page := Web.Playground.Page.initial
-def loomHtml (s : Web.Playground.Page) : String := Web.Loom.LiveApp.html Web.Playground.pageApp s
+/-- Patch the page from the retained tree to the next one, and give the session back. -/
+def patched (r : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg × String) :
+    IO (Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) := do
+  Js.patch r.2;
+  IO.pure r.1
+
+def loomInit : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg := Web.Loom.Shell.session shell
+def loomHtml (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) : String := Web.Loom.Shell.html shell s
 
 /-- The first-render identity the static page writes as `data-wiz-ssr`: a hash of the
 normalised tree (`Web.Loom.LiveApp.ssrHash`), so the browser adopts the server-rendered
 page instead of replacing it, and an HTML formatting difference does not force a
 replace. -/
-def loomSsrHash (s : Web.Playground.Page) : String := Web.Loom.LiveApp.ssrHash Web.Playground.pageApp s
+def loomSsrHash (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) : String := Web.Loom.Shell.ssrHash shell s
 
-def loomStep (s : Web.Playground.Page) (ev : String) : IO Web.Playground.Page :=
-  patched s (Web.Loom.LiveApp.step Web.Playground.pageApp s ev)
-def loomEffect (s : Web.Playground.Page) (kind a b : String) : IO Web.Playground.Page :=
-  patched s (Web.Playground.Page.effect s kind a b)
+def loomStep (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) (ev : String) : IO (Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) :=
+  patched (Web.Loom.Shell.step shell s ev)
+def loomEffect (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) (kind a b : String) :
+    IO (Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) :=
+  patched (Web.Loom.Shell.apply shell s kind a b)
 
 /-- The pending effect requests, as JSON (a read-only call: the driver retains first). -/
-def loomRequests (s : Web.Playground.Page) : String := Web.Playground.Page.requests s
+def loomRequests (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) : String := Web.Loom.Shell.pending shell s
 
 /-- Whether the runtime consumed a handled `Web.Loom.onPrevent` event's default action
 (`web/framework/driver.js` calls this after the step; `1` means prevent). -/
-def loomConsume (s : Web.Playground.Page) (ev : String) : Nat :=
-  match Web.Playground.Page.consume (Web.Loom.splitEvent ev) s with
-  | .true => 1
-  | .false => 0
+def loomConsume (s : Web.Loom.Session Web.Playground.Page Web.Playground.PageMsg) (ev : String) : Nat :=
+  Web.Loom.Shell.prevents shell s ev
 
 -- The editor's pure rules are `lib/Web/EditorBridge.wiz` (the same twenty rules the
 -- infoview and the source reader re-export). The page asks one question at a time and
