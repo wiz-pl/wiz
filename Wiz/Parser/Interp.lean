@@ -301,20 +301,29 @@ partial def categoryLoop (c : Name) (rbp : Nat) : P Syntax := do
   let idxs :=
     if c == "command" then Array.range cat.leading.size
     else tableIndices cat.leadingTable cat.leadingFallback tk
-  let mut leading := #[]
-  for i in idxs do
-    let lp := cat.leading[i]!
-    if lp.prec ≥ rbp then
-      let run := withCtx (fun c => { c with prec := rbp }) (runDescr (.node lp.kind lp.p))
-      if let some cand ← tryAlternative (run >>= fun r => pure r[0]!)
-          lp.prec lp.priority i then
-        leading := leading.push cand
-  let some best := Candidate.best leading | do
-    -- nothing got past the first token: say "expected term", not every token a term
-    -- can start with
-    let p ← nextPos
-    collapseErrAt p errBefore c
-    failAt p c
+  let runAlts (idxs : Array Nat) : P (Option Candidate) := do
+    let mut leading := #[]
+    for i in idxs do
+      let lp := cat.leading[i]!
+      if lp.prec ≥ rbp then
+        let run := withCtx (fun c => { c with prec := rbp }) (runDescr (.node lp.kind lp.p))
+        if let some cand ← tryAlternative (run >>= fun r => pure r[0]!)
+            lp.prec lp.priority i then
+          leading := leading.push cand
+    pure (Candidate.best leading)
+  let best? ← runAlts idxs
+  let best ← match best? with
+    | some b => pure b
+    | none =>
+      -- the indexed set found nothing (a local attribute can leave the imported
+      -- category's table stale): retry the full leading array, the pre-table loop
+      let full? ← runAlts (Array.range cat.leading.size)
+      match full? with
+      | some b => pure b
+      | none =>
+        let p ← nextPos
+        collapseErrAt p errBefore c
+        failAt p c
   commit best
   trailingLoop c cat rbp best.stx best.prec
   --|ex
