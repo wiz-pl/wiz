@@ -259,7 +259,7 @@ def toolchainGroup : Group where
         checkEq "[2:1: info: 3]" (toString (s.messages.toList.map (·.render src))) },
     { name := "#262: `wiz check -I src FILE` and `wiz check FILE -I src` both find the package's modules", run := fun _ => do
         let dir ← mkTree [("src/Neutral/B.wiz", "import Prelude\ndef b : Nat := 1\n"),
-                          ("src/Neutral/A.wiz", "import Neutral.B\n#term b\n")]
+                          ("src/Neutral/A.wiz", "import Neutral.B\n#term Neutral.B.b\n")]
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         for args in [["check", "-I", "src", "src/Neutral/A.wiz"], ["check", "src/Neutral/A.wiz", "-I", "src"],
                      ["-I", "src", "check", "src/Neutral/A.wiz"]] do

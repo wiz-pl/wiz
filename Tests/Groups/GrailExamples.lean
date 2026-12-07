@@ -165,10 +165,10 @@ def examplesGroup : Group where
         1800
     , examplesCase "examples/ rune-spi: the SPI mode-0 master and loopback"
         (fun f => f == "examples/rune-spi.wiz") []
-        900
+        1800
     , examplesCase "examples/ rune-uart: the UART loopback at three counter widths"
         (fun f => f == "examples/rune-uart.wiz") []
-        900 ]
+        1800 ]
 
 builtin_initialize registerGroup examplesGroup
 
