@@ -66,7 +66,7 @@ private def secret : Nat := 0
 "
 
 def useSrc : String := "import Shapes.Basic
-/-- Twice the area, see `Shapes.Basic.Shape.area`. -/
+/-- Twice the area, see `Shape.area`. -/
 def twice (s : Shapes.Basic.Shape) : Nat :=
   Nat.add (Shapes.Basic.Area.area s) (Shapes.Basic.Area.area s)
 "
@@ -802,13 +802,13 @@ def docGroup : Group where
         checkHas md "## Contents"
         checkHas md "#notation"
         checkHas md "## Notation and precedence"
-        -- (a declaration with an implicit argument: the elaborated type keeps it; names
-        -- are global, not module-qualified, so the anchor is the bare name)
-        checkHas md "<a id=\"ident\"></a>"
+        -- (a declaration with an implicit argument: the elaborated type keeps it; the
+        -- reference page is one page for all modules, so anchors are module-qualified)
+        checkHas md "<a id=\"Ref.A.ident\"></a>"
         checkHas md "def · `Ref/A.wiz:"
         checkHas md "{A : Type} → A → A"
         -- (a class and its two instances, with their types)
-        checkHas md "<a id=\"Sized\"></a>"
+        checkHas md "<a id=\"Ref.A.Sized\"></a>"
         checkHas md "**Instances of this class (2)**"
         checkHas md "Sized Pair"
         checkHas md "Sized Nat"
@@ -826,9 +826,9 @@ def docGroup : Group where
         -- (the generated page links to the manual, and the manual to the pages)
         let html ← IO.FS.readFile (out / "reference.html")
         checkHas html "id=\"module-Ref.A\""
-        checkHas html "id=\"ident\""
+        checkHas html "id=\"Ref.A.ident\""
         let page ← IO.FS.readFile (out / "Ref.A.html")
-        checkHas page "href=\"reference.html#ident\""
+        checkHas page "href=\"reference.html#Ref.A.ident\""
         checkHas page "href=\"reference.html#module-Ref.A\""
         -- (--check passes on what was just written, and fails when it changes)
         let o ← runOut (← wiz) ["doc", (dir / "src").toString, "-o", (dir / "site2").toString,

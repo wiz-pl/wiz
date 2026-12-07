@@ -32,22 +32,22 @@ def liftGroup : Group where
   exercise := "Q4 (lifted description fields)"
   cases := [
     { name := "a proof field is lifted invisibly: constructor, pattern, printing", run := fun _ =>
-        okLib (liftPrelude ++ "#eval Pos.val (Pos.mk 3 rfl)\n#check Pos.mk\n#reduce Pos.mk 3 rfl\n#reduce Pos.val (Pos.mk 3 rfl)")
+        okLib (liftPrelude ++ "#term Pos.val (Pos.mk 3 rfl)\n#check Pos.mk\n#reduce Pos.mk 3 rfl\n#reduce Pos.val (Pos.mk 3 rfl)")
           ["3", "Pos.mk : (n : Nat) → n = n → Pos", ".mk 3 ()", "3"] },
     { name := "the fields of Prod.{u,v} and the tag of a polymorphic type are lifted invisibly", run := fun _ =>
-        okLib (liftPrelude ++ "#check Prod2.mk\n#eval Prod2.snd (Prod2.mk 1 Bool.true)\n#reduce Prod2.mk 1 Bool.false\n" ++
+        okLib (liftPrelude ++ "#check Prod2.mk\n#term Prod2.snd (Prod2.mk 1 Bool.true)\n#reduce Prod2.mk 1 Bool.false\n" ++
             "#check Prod2.casesOn\n#reduce Prod2.desc Nat Bool")
           ["Prod2.mk : {A : Type ?u0} → {B : Type ?u1} → A → B → Prod2 A B", ".true", ".mk 1 .false",
            "Prod2.casesOn : {A : Type ?u0} → {B : Type ?u1} → (0 motive : Prod2 A B → Sort ?u2) → ((a : A) → (b : B) → motive (.mk a b)) → (x : Prod2 A B) → motive x",
            "Desc.arg ω (ULift Enum [mk]) (fun t => ecase t [Desc.arg ω (ULift Nat) (fun a => Desc.arg ω (ULift Bool) (fun b => Desc.ret ()))])"] },
     { name := "an infinitary field over a smaller domain, in a type in Type 1 (structural recursion through it)", run := fun _ =>
-        okLib (liftPrelude ++ "#eval depth (T3.node (fun _ => T3.node (fun _ => T3.leaf)))\n" ++
+        okLib (liftPrelude ++ "#term depth (T3.node (fun _ => T3.node (fun _ => T3.leaf)))\n" ++
             "inductive Tr : Type 1 where\n  | leaf\n  | node (T : Type) (f : T → Tr)\n" ++
-            "def Tr.size (t : Tr) : Nat := match t with\n  | .leaf => 0\n  | .node _ _ => 1\n#eval Tr.size (Tr.node Nat (fun _ => Tr.leaf))")
+            "def Tr.size (t : Tr) : Nat := match t with\n  | .leaf => 0\n  | .node _ _ => 1\n#term Tr.size (Tr.node Nat (fun _ => Tr.leaf))")
           ["2", "1"] },
     { name := "a lifted proof field in a coinductive type", run := fun _ =>
         okLib ("import Prelude\ncoinductive S where\n  hd : Nat\n  ok : True\n  tl : S\n" ++
-            "def zs : S\n  | .hd => 0\n  | .ok => ()\n  | .tl => zs\n#eval S.hd (S.tl zs)\n#check S.ok") ["0", "S.ok : S → True"] },
+            "def zs : S\n  | .hd => 0\n  | .ok => ()\n  | .tl => zs\n#term S.hd (S.tl zs)\n#check S.ok") ["0", "S.ok : S → True"] },
     { name := "lifting is erased: the #ir of a lifted type is the unlifted one's", run := fun _ => do
         let src := "import Prelude\ninductive Box.{u} (A : Type u) : Type u where\n  | box (a : A)\n" ++
           "def unbox.{u} {A : Type u} (b : Box A) : A := match b with\n  | .box a => a\n" ++

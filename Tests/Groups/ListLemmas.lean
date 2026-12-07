@@ -17,20 +17,20 @@ def listLemmasGroup : Group where
     { name := "the library checks, also next to Json, Vec and Functor", run := fun _ => do
         okLibs "import Data.ListLemmas"
         okLibs ("import Json\nimport Vec\nimport Functor\nimport Data.ListLemmas\n" ++
-          "#eval Nat.repr 42") ["\"42\""] },
+          "#term Nat.repr 42") ["\"42\""] },
     { name := "membership, the binder notation and evals (#check/#eval)", run := fun _ =>
         okLibs ("import Data.ListLemmas\n" ++
           "#check List.map_map\n" ++
           "#check List.mem_append\n" ++
           "#check List.all_eq_true\n" ++
           "#check (fun (x : Nat) (l : List Nat) => ∀ y ∈ l, x ∈ l)\n" ++
-          "#eval List.map Nat.succ [1, 2, 3]\n" ++
-          "#eval List.filter (fun x => Nat.lt x 3) [1, 2, 3]\n" ++
-          "#eval List.reverse [1, 2, 3]\n" ++
-          "#eval List.any (fun x => Nat.beq x 2) [1, 2, 3]\n" ++
-          "#eval List.all (fun x => Nat.beq x 2) [1, 2, 3]\n" ++
-          "#eval Bool.not (Bool.and .true .false)\n" ++
-          "#eval Bool.or (Bool.not .true) .false\n" ++
+          "#term List.map Nat.succ [1, 2, 3]\n" ++
+          "#term List.filter (fun x => Nat.lt x 3) [1, 2, 3]\n" ++
+          "#term List.reverse [1, 2, 3]\n" ++
+          "#term List.any (fun x => Nat.beq x 2) [1, 2, 3]\n" ++
+          "#term List.all (fun x => Nat.beq x 2) [1, 2, 3]\n" ++
+          "#term Bool.not (Bool.and .true .false)\n" ++
+          "#term Bool.or (Bool.not .true) .false\n" ++
           "#check Logic.Bool.and_eq_true\n")
           [
             "List.map_map : {A : Type} → {B : Type} → {C : Type} → (g : B → C) → (f : A → B) → (l : List A) → List.map B C g (List.map A B f l) = List.map A C (fun x => g (f x)) l",

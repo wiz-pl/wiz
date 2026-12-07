@@ -12,7 +12,7 @@ The trust-ledger counts below are generated from `.github/trust-baseline.tsv` by
 `scripts/trust-counts.py --write` and checked by `scripts/trust-counts.py --check` (the
 `native` group runs the check), so this file cannot drift from the ledger.
 
-<!-- trust-counts: rows=857 partial=253 axiom_rows=267 builtin_rows=261 native_rows=76 implemented_by=71 repr=5 extern_declarations=233 seal=8 other_builtin=20 pure_axioms=34 distinct_reasons=558 shared_reasons=299 legacy=0 expired=0 -->
+<!-- trust-counts: rows=866 partial=254 axiom_rows=271 builtin_rows=265 native_rows=76 implemented_by=71 repr=5 extern_declarations=237 seal=8 other_builtin=20 pure_axioms=34 distinct_reasons=560 shared_reasons=306 legacy=0 expired=0 -->
 
 ## [Unreleased]
 

@@ -8,7 +8,7 @@ def pkgFiles : List (String × String) :=
   [("grail.wiz", "import Grail\ndef package : Package := Package.new \"demo\"\n  |> Package.lib \"mylib\" \"src\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
    ("src/Demo/Two.wiz", "import Prelude\ndef two : Nat := 2\n"),
    ("src/Demo/Three.wiz", "import Prelude\ndef three : Nat := 3\n"),
-   ("app.wiz", "import Demo.Two\n#eval two + two\n")]
+   ("app.wiz", "import Demo.Two\n#term two + two\n")]
 
 /-- Run `grail build app` in a package directory through this driver's grail (a child
 process, so its jobs are separate processes too). -/
@@ -104,7 +104,7 @@ def grailLspDiagnostics (dir : System.FilePath) (file : String) : IO (Option (Li
 def grailLspCase : Case :=
     { name := "grail lsp: the server knows the package's modules", run := fun _ => do
         let dir ← mkTree (pkgFiles ++ [("main.wiz", "import Demo.Two
-#eval two
+#term two
 ")])
         let some ds ← grailLspDiagnostics dir "main.wiz"
           | skipMissing "no grail beside the test driver; lake build grail"
@@ -113,7 +113,7 @@ def grailLspCase : Case :=
         -- a broken grail.wiz: the server still starts, with the package directory as a root
         IO.FS.writeFile (dir / "grail.wiz") "import Grail\ndef package : Package := 3\n"
         IO.FS.writeFile (dir / "Root.wiz") "import Prelude\ndef r : Nat := 5\n"
-        IO.FS.writeFile (dir / "main.wiz") "import Root\n#eval r\n"
+        IO.FS.writeFile (dir / "main.wiz") "import Root\n#term r\n"
         let some ds ← grailLspDiagnostics dir "main.wiz" | return
         check (ds.any (· == "5")) s!"diagnostics with a broken grail.wiz: {ds}" }
 

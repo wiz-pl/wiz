@@ -21,7 +21,7 @@ def persistentGroup : Group where
   cases := [
     { name := "the model (#eval) passes every check", run := fun _ => do
         let src ← IO.FS.readFile "examples/persistent.wiz"
-        okLibs (src ++ "\n#eval main\n") ["0"] },
+        okLibs (src ++ "\n#term main\n") ["0"] },
     { name := "compiled (C) passes every check", run := fun _ => do
         let src ← IO.FS.readFile "examples/persistent.wiz"
         cRunLibs src "0" },

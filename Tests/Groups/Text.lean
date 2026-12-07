@@ -18,20 +18,20 @@ def textGroup : Group where
     -- copies of Text's functions use Text's
     { name := "Text imports together with Json, Deriving, Hoare, Hdl.Core and Functor", run := fun _ => do
         for m in ["Json", "Deriving", "Hoare", "Hdl.Core", "Functor"] do
-          okLibs s!"import Text\nimport {m}\n#eval Nat.repr 120" ["\"120\""]
-          okLibs s!"import {m}\nimport Text\n#eval String.eq \"ab\" \"ab\"" [".true"]
+          okLibs s!"import Text\nimport {m}\n#term Nat.repr 120" ["\"120\""]
+          okLibs s!"import {m}\nimport Text\n#term String.eq \"ab\" \"ab\"" [".true"]
         okLibs ("import Json\nimport Deriving\nimport Hoare\nimport Hdl.Core\nimport Functor\nimport Text\n" ++
-          "#eval List.reverse (.cons 1 (.cons 2 .nil))\n#eval String.beq \"a\" \"b\"")
+          "#eval List.reverse (.cons 1 (.cons 2 .nil))\n#term String.beq \"a\" \"b\"")
           ["[2, 1]", ".false"] },
     { name := "split, join, trim, replace, prefixes, numbers (#eval)", run := fun _ =>
-        okLibs ("import Text\n#eval String.splitOn \"a,b,,c\" \",\"\n#eval String.splitOn \"a::b::\" \"::\"\n" ++
-          "#eval String.splitOn \"abc\" \"\"\n#eval String.intercalate \", \" (.cons \"a\" (.cons \"b\" .nil))\n" ++
-          "#eval String.trim \"  hi there \\n\"\n#eval String.replace \"it's\" \"'\" \"'\\\\''\"\n" ++
-          "#eval String.stripPrefix \"refs/tags/v1\" \"refs/tags/\"\n#eval String.stripSuffix \"v1^{}\" \"^{}\"\n" ++
-          "#eval String.endsWith \"abc\" \"bc\"\n#eval String.contains \"hello world\" \"o w\"\n" ++
-          "#eval String.parseNat \"1203\"\n#eval String.parseNat \"12a\"\n#eval Nat.repr 1234567890123\n" ++
-          "#eval String.lt \"abc\" \"abd\"\n#eval String.dropEnd 3 \"abcdef\"\n" ++
-          "#eval String.lookup \"b\" (.cons (\"a\", 1) (.cons (\"b\", 2) .nil))\n")
+        okLibs ("import Text\n#term String.splitOn \"a,b,,c\" \",\"\n#term String.splitOn \"a::b::\" \"::\"\n" ++
+          "#term String.splitOn \"abc\" \"\"\n#term String.intercalate \", \" (.cons \"a\" (.cons \"b\" .nil))\n" ++
+          "#term String.trim \"  hi there \\n\"\n#term String.replace \"it's\" \"'\" \"'\\\\''\"\n" ++
+          "#term String.stripPrefix \"refs/tags/v1\" \"refs/tags/\"\n#term String.stripSuffix \"v1^{}\" \"^{}\"\n" ++
+          "#term String.endsWith \"abc\" \"bc\"\n#term String.contains \"hello world\" \"o w\"\n" ++
+          "#term String.parseNat \"1203\"\n#term String.parseNat \"12a\"\n#term Nat.repr 1234567890123\n" ++
+          "#term String.lt \"abc\" \"abd\"\n#term String.dropEnd 3 \"abcdef\"\n" ++
+          "#term String.lookup \"b\" (.cons (\"a\", 1) (.cons (\"b\", 2) .nil))\n")
           [".cons \"a\" (.cons \"b\" (.cons \"\" (.cons \"c\" .nil)))", ".cons \"a\" (.cons \"b\" (.cons \"\" .nil))",
            ".cons \"abc\" .nil", "\"a, b\"", "\"hi there\"", "\"it'\\\\''s\"", ".some \"v1\"", ".some \"v1\"",
            ".true", ".true", ".some 1203", ".none", "\"1234567890123\"", ".true", "\"abc\"", ".some 2"] },
