@@ -287,7 +287,7 @@ def group : Group where
         IO.FS.writeFile (other / "data.txt") "elsewhere\n"
         let uriIn (d : System.FilePath) : String := s!"file://{d}/main.wiz"
         let srv : LSP.Server := { (← server) with folders := [dir] }
-        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#eval s\n"
+        let src := "import Prelude\ndef s : String := include_str \"data.txt\"\n#term s\n"
         -- a valid sibling include: no error, and the text arrives (`#eval` prints it)
         let (srv, out) ← openAt srv (uriIn dir) src
         checkEq ([] : List String) (errorsIn out)
@@ -311,7 +311,7 @@ def group : Group where
         -- an `include_str` in an imported module resolves against that module's file
         let libs := (← server).libs.insert "Extra" (s!"{dir}/Extra.wiz", "import Prelude\ndef data : String := include_str \"data.txt\"\n")
         let srv : LSP.Server := { srv with libs }
-        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#eval data\n"
+        let (_, out) ← openAt srv (uriIn dir) "import Prelude\nimport Extra\n#term data\n"
         checkEq ([] : List String) (errorsIn out)
         checkEq ["\"bye\\n\""] (infosIn out) }
   ]
@@ -1159,7 +1159,7 @@ def serverGroup : Group where
           "macro_rules\n  | `(term| run_calc [ $t ] done) => `(term| $t)\n" ++
           "macro_rules\n  | `(term| run_calc when $c yes $a no $b done) => `(term| match run_calc $c done with | .true => run_calc $a done | .false => run_calc $b done)\n" ++
           "def no (yes : Nat) : Nat := yes\n" ++
-          "#eval run_calc when [Bool.true] yes [no 1] no [3] done\n" ++
+          "#term run_calc when [Bool.true] yes [no 1] no [3] done\n" ++
           "def k : Nat → Nat := by\n  intro n\n  exact n\n"
         let (srv, _) ← openDoc src
         let (_, out) ← LSP.handle srv (req "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"textDocument/semanticTokens/full\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"}}}")
@@ -1226,7 +1226,7 @@ def serverGroup : Group where
           "syntax (name := var) ident : calc_e\nsyntax (name := host) \"[\" term \"]\" : calc_e\n" ++
           "syntax:20 (name := ifE) \"when\" calc_e \"yes\" calc_e:20 \"no\" calc_e:20 : calc_e\n" ++
           "syntax (name := calc) \"run_calc\" calc_e \"done\" : term\n" ++
-          "#eval run_calc when [0] ye\n#eval run_calc wh\n"
+          "#term run_calc when [0] ye\n#term run_calc wh\n"
         let (srv, _) ← openDoc src
         checkEq ["yes"] (labels (← completions srv src (offAfter src "] ye")))
         checkEq ["when"] (labels (← completions srv src (offAfter src "run_calc wh"))) },

@@ -68,7 +68,7 @@ def taskGroup : Group where
   exercise := "lib/Task.wiz, lib/Scope.wiz, runtime/ task natives (stage 31)"
   cases := [
     { name := "the model: tasks are their values (#eval, #run)", run := fun _ =>
-        okLibs (taskProg ++ "#eval one\n#eval two\n#eval many\n#eval deep\n#eval raced\n#run Task.par [fun _ => 1, fun _ => 2]")
+        okLibs (taskProg ++ "#term one\n#term two\n#term many\n#term deep\n#term raced\n#run Task.par [fun _ => 1, fun _ => 2]")
           ["500500", "(5050, 20100)", "36012000", "1010000", "4501500", ".cons 1 (.cons 2 .nil)"] },
     { name := "the model's laws, and facts about task programs, by rfl", run := fun _ =>
         okLibs (taskProg ++ "def l1 : Task.parMap work [10, 20] = [55, 210] := rfl\n" ++

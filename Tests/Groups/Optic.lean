@@ -94,7 +94,7 @@ def opticGroup : Group where
           "#term Optic.Lens.set pairS (Optic.Pair2.mk 1 2) 5\n" ++
           "def indepP : Optic.LensP.Indep pairP (Optic.LensP.ofLens Optic.Pair2.sndL) := Optic.LensP.ofLens_indep Optic.Pair2.fstL Optic.Pair2.sndL Optic.Pair2.indep\n" ++
           "def listS : Optic.Traversal (List Nat) Nat := Optic.Traversal.ofP (Optic.listT (A := Nat))\n" ++
-          "#term Optic.Traversal.view listS (List.cons 1 (List.cons 2 List.nil))\n" ++
+          "#term Optic.view listS (List.cons 1 (List.cons 2 List.nil))\n" ++
           "#term Optic.toListOf (Optic.listT (A := Nat)) (List.cons 1 (List.cons 2 List.nil))\n")
           ["1", "(5, 2, ())", ".cons 1 (.cons 2 .nil)", ".cons 1 (.cons 2 .nil)"] }
   ]

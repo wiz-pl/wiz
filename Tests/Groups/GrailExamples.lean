@@ -158,9 +158,11 @@ def examplesGroup : Group where
     , examplesCase "examples/ from import_c: the library, Scry and Pervasive examples"
         (fun f => !(f < "examples/import_c") && !f.startsWith "examples/rune-")
         ["examples/natives-bench.wiz", "examples/plot.wiz", "examples/scry-datalog-bench.wiz"]
-    , examplesCase "examples/ rune-ddr: the DDR interface against the model controller"
+    , -- (the DDR model is the heavy one: a loaded `library` shard at jobs 4 took it past
+      -- 900 s; the case's own limit is the only lever, the shard's total still fits)
+      examplesCase "examples/ rune-ddr: the DDR interface against the model controller"
         (fun f => f == "examples/rune-ddr.wiz") []
-        900
+        1800
     , examplesCase "examples/ rune-spi: the SPI mode-0 master and loopback"
         (fun f => f == "examples/rune-spi.wiz") []
         900
