@@ -236,8 +236,9 @@ def cliGroup : Group where
           -- the runtime `rt.c` includes `../runtime/*.inc`, so the `--rt` directory's
           -- parent needs the checkout's `runtime/` files too (the compile failed on a
           -- missing `rt_num.inc` before this copy)
-          let runtimeFiles ← (← IO.FS.readDir "runtime").toList.mapM fun e =>
-            pure (s!"runtime/{e.fileName}", ← IO.FS.readFile e.path)
+          let runtimeFiles ← (← IO.FS.readDir "runtime").toList.mapM fun e => do
+            let text ← IO.FS.readFile e.path
+            pure (s!"runtime/{e.fileName}", text)
           let files := #[(s!"{rtDir}/rt.c", rtText), ("a b;c$d/prog.wiz", prog)] ++ runtimeFiles.toArray
           -- (the `--rt` after FILE overrides the checkout's; the words after FILE that
           -- do not start with `-` are the program's own arguments)
