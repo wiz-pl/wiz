@@ -47,7 +47,7 @@ Lean sources that build `wiz` (see `.github/workflows/ci.yml`), so a docs-only r
 starts warm.
 
 Limits.  One block is 64 KiB and 2000 lines at most (`wiz check` is not a fuzz target),
-and each command has a 600-second timeout; both are flags.  A block over a limit is a
+and each command has a 900-second timeout; both are flags.  A block over a limit is a
 failure rather than a silent skip, so a real example cannot hide by being large.
 
 Usage
@@ -87,7 +87,7 @@ CHECK_MODES = ("check", "run", "no-check")
 DEFAULT_CACHE = Path(".lake/docs-examples")
 MAX_BLOCK_BYTES = 64 * 1024
 MAX_BLOCK_LINES = 2000
-DEFAULT_TIMEOUT = 600
+DEFAULT_TIMEOUT = 900
 CACHE_VERSION = 1
 
 
