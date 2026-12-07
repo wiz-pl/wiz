@@ -97,7 +97,7 @@ cannot tell which case hung, and `balance` then leaves it out of the reported ta
   (the selfhost shards peak at about 4.5 GB per job; one job runs at a time per runner),
   60 GB of disk (the Nix store: `wiz` is ~1.8 GB with its closure; the test driver's
   output is ~165 MB but its closure includes `wiz`, so ~2.0 GB; plus cache.nixos.org's
-  dev shell, the Wiz caches under `~/.cache/wiz`, `.grail` and `/tmp/wiz-selfhost-*`).
+  dev shell, and the Wiz caches under `~/.cache/wiz` and `.grail`).
   There is no `.lake` build any more. The opt-in nightly fixpoint
   (`.github/workflows/fixpoint.yml`) needs **7 GiB free** (the fixpoint's declaration:
   stage 2's self-compile has peaked at 6.3 GiB); it checks `MemAvailable` before the run
@@ -261,9 +261,8 @@ big one, with smaller `--cpus`/`--memory`) to take several heavy shards at once.
 
 Each job starts with an empty container. The Nix store comes from the image and from
 Cachix: the `lean` job's `nix build .#wiz .#tests` store paths, and its
-`.#selfhost-compiler`/`.#selfhost-checker`, are published and the shards substitute
-them. The Wiz build caches (`~/.cache/wiz`, `.grail`,
-`/tmp/wiz-selfhost-*`) and the per-subset workspace caches below still come from the
+`.#selfhost-compiler`, are published and the shards substitute them. The Wiz build
+caches (`~/.cache/wiz`, `.grail`) and the per-subset workspace caches below still come from the
 GitHub Actions cache, as on GitHub's runners, but the **trusted** elaboration layer is
 not one of them: every shard also reads the packaged `$wiz/share/wiz/cache` (a Nix
 derivation, substituted with the `wiz` store path) through `--cache-ro`, and a pull
@@ -295,7 +294,7 @@ restores its own subset's previous entry and recompiles what changed.
 | `lean` | `.lake/docs-examples` | `subset-v1-lean-<os>-<arch>-<toolchain12>-docs-examples-<lean12>` |
 | `docs examples` | `.lake/docs-examples` | `subset-v1-docs-<os>-<arch>-<toolchain12>-examples-<docs12>` |
 | `packages` | `scry/.grail` | `subset-v1-packages-<os>-<arch>-<toolchain12>-<compiler-key>-<packages12>` |
-| `tests` | `~/.cache/wiz`, `.grail`, `/tmp/wiz-selfhost-*` | `subset-v1-tests-wizlib-<os>-<arch>-<toolchain12>-[pr-<N>-]<shard>-<compiler-key>-<selfhost/lib hash>-<tests12>-<wizlib12>-<wiz tree hash>` |
+| `tests` | `~/.cache/wiz`, `.grail` | `subset-v1-tests-wizlib-<os>-<arch>-<toolchain12>-[pr-<N>-]<shard>-<compiler-key>-<selfhost/lib hash>-<tests12>-<wizlib12>-<wiz tree hash>` |
 | `trust ledger` | `.lake/trust-cache` | `subset-v1-wizlib-<os>-<arch>-<toolchain12>-[pr-<N>-]<driver sha>-<wizlib12>` |
 
 `web`, `wasm` and `runtime` own no Actions cache: the modules are Nix store paths in

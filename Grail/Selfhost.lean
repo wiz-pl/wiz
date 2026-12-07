@@ -26,13 +26,10 @@ open Wiz
 /-- The program for `role` (`checker` or `compiler`), and the toolchain as an input
 (`self.wiz`). -/
 def Runner.selfhostSources (r : Runner) (role : String) : IO (String × String) := do
-  let files := if role == "checker" then Selfhost.checkerFiles else Selfhost.compilerFiles
-  let srcs ← files.mapM fun (f : String) => IO.FS.readFile (r.ctx.dir / f)
-  -- the library root is baked into the checker: it is copied to `/tmp` before it runs
-  let cwd ← IO.currentDir
-  let prog := if role == "checker" then Selfhost.checkerSource srcs s!"{cwd}/lib"
-    else Selfhost.compilerSource srcs
-  pure (prog, Selfhost.selfSource srcs)
+  -- one program: `checker` and `compiler` are the same source (the checker role is the
+  -- binary's `check --plain`), so the role only names the installed target
+  let srcs ← Selfhost.compilerFiles.mapM fun (f : String) => IO.FS.readFile (r.ctx.dir / f)
+  pure (Selfhost.compilerSource srcs, Selfhost.selfSource srcs)
 
 /-- Where the generated program for `role` is installed, relative to the package. -/
 def genFile (role : String) : String := s!".grail/gen/{role}.wiz"

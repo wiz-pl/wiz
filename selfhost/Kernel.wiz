@@ -1,4 +1,6 @@
 import IO
+-- (this file is a module: its dependencies, named as such)
+import Protected
 namespace __root__
 -- A type checker in Wiz (stage 14a): the core of `Wiz/Core`, for a small calculus:
 -- variables (de Bruijn indices), universes `U n`, Π types, λ, application, Σ types,

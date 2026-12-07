@@ -1,3 +1,6 @@
+-- (this file is a module: its dependencies, named as such)
+import Macros
+import BuildInfo
 namespace __root__
 -- (A14) Modules. `import M` loads the module `M`: the file `M.wiz` under the first `-I`
 -- root that has it, else in the working directory (`A.B` is `A/B.wiz`). Each module is

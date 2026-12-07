@@ -1,3 +1,11 @@
+-- (this file is a module: its dependencies, named as such)
+import Protected
+import Natives
+import DescNames
+import AttrNames
+import CGlue
+import Parse
+import Builtin
 namespace __root__
 -- From text to a checked term, all in Wiz (stage 14b): the lexer and parser read the
 -- full Wiz grammar, and this scope checker turns the syntax of a few term forms into

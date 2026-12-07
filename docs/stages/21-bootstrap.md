@@ -513,7 +513,7 @@ that prints one C file.
   f.c (paths are relative to the .wiz file)"). The frontend is pure, so the compiler's
   driver checks the paths after it (`missingLinks` in `Backend.wiz`, with C's `access`),
   relative to the input's directory, and reports them with the frontend's errors (exit
-  code 1, no C). The checker (`checkerSource`) doesn't check them.
+  code 1, no C). The checker role (the same binary's `check --plain`) doesn't check them.
 * Still not mirrored: `import_c` (9b, 9i: it needs the preprocessed header, which the
   driver would have to get from `cc -E`, and a C parser in Wiz, `FFI/CParse.lean`) and
   `glue` (9c: the checked C subset of `FFI/CGlue.lean`, again a C parser and checker).
@@ -1195,16 +1195,13 @@ the cases that cannot — they call the Lean kernel API in process, need the add
 eliminator, or compare two strings. The shard plan (`.github/test-shards.json`, the
 `selfhost` shard split 3) selects both groups.
 
-The pipeline's own build is cached under `/tmp/wiz-selfhost-KEY/`, keyed by the content
-of the selfhost sources, the embedded C runtime and the C compiler flags (`Toolchain.id`),
-not by the test binary's mtime; an exclusive `flock` on `KEY/.lock` means two concurrent
-cases build it once (the first waits, the second reuses), and the executable appears only
-by an atomic rename, so a failed build leaves nothing a later case trusts. A
-`WIZ_SELFHOST_COMPILER`/`WIZ_SELFHOST_CHECKER` override is accepted only when its
-`<binary>.selfhost-id` sidecar matches `tests --selfhost-identity compiler|checker`; a
-stale artifact from another tree is refused rather than silently used. The
-`=selfhost-host` case "two concurrent lookups of an unbuilt selfhost program build it
-once" exercises the lock with two `--selfhost-cache-probe` children.
+The pipeline's own build is the content-keyed Nix derivation `.#selfhost-compiler`
+(the checked-in module graph, one C unit per module), not a `/tmp` cache: the `lean` job
+builds it once and every shard takes the store path. The test driver accepts the path
+only when its `<binary>.selfhost-id` sidecar matches `tests --selfhost-identity
+compiler`, so a stale artifact from another tree is refused rather than silently used;
+without `--selfhost-compiler`/`WIZ_SELFHOST_COMPILER` the selfhost cases fail with the
+derivation's name instead of building a second compiler.
 
 ## 21ae: the library against the self-hosted compiler (`=selfhost-libdiff`)
 

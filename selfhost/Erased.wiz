@@ -1,3 +1,5 @@
+-- (this file is a module: its dependencies, named as such)
+import Modules
 namespace __root__
 -- The backend's first half, in Wiz (stage 21): from the kernel terms the self-hosted
 -- frontend checks, the erased program (`ETm`), its λ-lifting, and the **shared erasure

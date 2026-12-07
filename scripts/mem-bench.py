@@ -66,7 +66,7 @@ MIB = 1024
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import selfhost_files
 
-CHECKER_FILES = selfhost_files.files("checkerFiles")
+CHECKER_FILES = selfhost_files.files("compilerFiles")
 FRONTEND_FILES = selfhost_files.files("frontendFiles")
 
 # name, argv template, cap in MiB, what it is
@@ -210,7 +210,7 @@ def ensure_checker(wiz, quiet=False, force=False, timeout=1800, interval=0.02):
     # checker's own entry/target are gone). `source()` is the preamble `compilerSource`
     # injects, shared with the other benches so a new injected definition cannot leave
     # one of them writing a program that does not build.
-    text = selfhost_files.source("checkerFiles")
+    text = selfhost_files.source("compilerFiles")
     changed = write_if_different(src, text)
     fresh = os.path.exists(exe) and not force and not changed and all(
         os.path.getmtime(os.path.join(ROOT, f)) <= os.path.getmtime(exe)

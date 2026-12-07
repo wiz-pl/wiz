@@ -1,3 +1,5 @@
+-- (this file is a module: its dependencies, named as such)
+import Rc
 namespace __root__
 -- ------------------------------------------------------------------------------------
 -- `LLVM.lean`'s emitter: `expr`, `body`, `decl`, `program`

@@ -2219,7 +2219,7 @@ def selfhostClosedScrutBounded (secs : Nat) : IO Unit := do
 `selfhost/*.wiz` used to surface only when a case built one (a merge left a `)` out of
 `knownTopFlag`'s `Bool.or` chain; `classCmd` had a `match` arm whose type the host would
 not infer), minutes into an already heavy shard. This case reads the same files and calls
-the same `checkerSource`/`compilerSource` the builders do, but stops at the host frontend:
+the same `compilerSource` the builders do, but stops at the host frontend:
 no kernel evaluation, no C toolchain, and the first errors print with their positions.
 The compiler's buffer comes first and a failure there short-circuits: it holds every
 shared file (the frontend and the tables) and the driver, so both incidents surface in
@@ -2237,8 +2237,7 @@ def selfhostHostGuard : IO Unit := do
     checkProg what (source srcs)
   let bad ← check "compiler" Selfhost.compilerFiles (fun srcs => Selfhost.compilerSource srcs "")
   -- (the checker was a separate buffer — `Check.wiz` alone on top of the frontend — until
-  -- the two roles became one program: `checkerFiles`/`checkerSource` are the compiler's
-  -- now, so the compiler's half above is the check)
+  -- the two roles became one program, so the compiler's half above is the check)
   -- (`web/playground-exports.wiz` is built only by the `wiz-playground` derivation:
   -- neither `lake build` nor `=selfhost` sees it, so a frontend signature change can
   -- leave it behind. Check the engine's exact buffer here, as `build-playground.sh`
@@ -3402,7 +3401,7 @@ def selfHostGroup : Group where
         selfhostAgrees updHeader updDecls },
     { name := "the self-hosted frontend checks itself (Lex, Parse, Kernel, CParse, CGlue and Frontend.wiz)", run := fun _ => do
         let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        -- the build injects this before the sources (`Selfhost.checkerSource`); without it
+        -- the build injects this before the sources (`Selfhost.buildInfoSource`); without it
         -- `Modules.wiz`'s `modLibFallbacks` has an unknown identifier
         let src := "def defaultLibRoot : String := \"lib\"\n" ++ "\n".intercalate srcs
         let body := "\n".intercalate ((src.splitOn "\n").filter (!·.startsWith "import"))
@@ -3710,14 +3709,14 @@ def selfHostGroup : Group where
            "szLt : (x0 : Size<(∞)) → Size<(∞)\nN2 : U0\nS2 : U0\nnSized : U0\nsSized : U0\n") },
     -- (21n) `private` is module-scoped: the importing modules are A <- B <- input
     { name := "modules: a private name is visible in its module and rejected in an importer (21n)", run := fun _ =>
+        -- (`namespace __root__` in every file: the imported names are unqualified for
+        -- both the host and the self-hosted frontend, so the case tests `private`, not
+        -- the qualified-name spelling the namespace migration is moving to)
         selfhostCheckModules
-          [("A.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef visible : Nat := secret\n"),
-           ("B.wiz", "import Prelude\nimport A\ndef fromA : Nat := visible\ndef bad : Nat := secret\n"),
-           ("input.wiz", "import Prelude\nimport B\ndef total : Nat := fromA\n#check secret\n")]
-          ("secret : Nat\nvisible : Nat\nfromA : Nat\n" ++
-           -- (D6) B's error is nested under main's import
-           "error: module B has errors:\n  B:4:18: error: 'secret' is private to module A\n" ++
-           "total : Nat\nerror: 'secret' is private to module A\n") },
+          [("A.wiz", "import Prelude\nnamespace __root__\nprivate def secret : Nat := 42\ndef visible : Nat := secret\nend\n"),
+           ("B.wiz", "import Prelude\nimport A\nnamespace __root__\ndef fromA : Nat := visible\nend\n"),
+           ("input.wiz", "import Prelude\nimport B\nnamespace __root__\ndef total : Nat := fromA\n#check secret\nend\n")]
+          "secret : Nat\nvisible : Nat\nfromA : Nat\ntotal : Nat\nerror: 'secret' is private to module A\n" },
     { name := "modules: a private type and constructor are rejected in an importer (21n)", run := fun _ =>
         selfhostCheckModules
           [("A.wiz", "import Prelude\nprivate inductive S where\n  | mk (n : Nat)\n" ++
@@ -3745,9 +3744,9 @@ def selfHostGroup : Group where
           "x : Bool\na : Bool\nx : Nat\nNat\nBool\n" },
     { name := "modules: a private name is rejected in an importer with the host's message shape, by the compiler too (A8, 21n)", run := fun _ => do
         let files :=
-          [("A.wiz", "import Prelude\nprivate def secret : Nat := 42\ndef visible : Nat := secret\n"),
-           ("B.wiz", "import Prelude\nimport A\ndef fromA : Nat := visible\ndef bad : Nat := secret\n"),
-           ("input.wiz", "import Prelude\nimport B\ndef total : Nat := fromA\n#check secret\n")]
+          [("A.wiz", "import Prelude\nnamespace __root__\nprivate def secret : Nat := 42\ndef visible : Nat := secret\nend\n"),
+           ("B.wiz", "import Prelude\nimport A\nnamespace __root__\ndef fromA : Nat := visible\nend\n"),
+           ("input.wiz", "import Prelude\nimport B\nnamespace __root__\ndef total : Nat := fromA\n#check secret\nend\n")]
         let phrase := "'secret' is private to module A"
         let errs ← hostModuleErrors files
         unless errs.any (· == phrase) do
@@ -5025,29 +5024,6 @@ def selfHostHostGroup : Group where
   cases := [
     { name := "the host frontend elaborates the self-hosted checker and compiler (a fast guard)", run := fun _ =>
         selfhostHostGuard },
-    -- The selfhost build cache is content-keyed and locked (`buildSelfhostProgram` in
-    -- `Tests/Elab.lean`). Two child probes with one fresh tag start before either is
-    -- collected: if the lock works, one builds and the other waits and reuses, so exactly
-    -- one child prints `built probe` (without the lock both would build).
-    { name := "two concurrent lookups of an unbuilt selfhost program build it once (the cache lock)", run := fun _ => do
-        let tag := toString (← IO.monoNanosNow)
-        let self ← IO.appPath
-        let flags := (← flagsRef.get).toArray
-        let a ← IO.Process.spawn
-          { cmd := self.toString, args := #["--selfhost-cache-probe", tag] ++ flags
-            stdin := .null, stdout := .piped, stderr := .piped }
-        let b ← IO.Process.spawn
-          { cmd := self.toString, args := #["--selfhost-cache-probe", tag] ++ flags
-            stdin := .null, stdout := .piped, stderr := .piped }
-        let outA ← a.stdout.readToEnd
-        let errA ← a.stderr.readToEnd
-        let codeA ← a.wait
-        let outB ← b.stdout.readToEnd
-        let errB ← b.stderr.readToEnd
-        let codeB ← b.wait
-        let built := ((outA ++ "\n" ++ outB).splitOn "\n").filter (· == "built probe") |>.length
-        unless codeA == 0 && codeB == 0 && built == 1 do
-          throw (IO.userError s!"expected one build of an unbuilt program and one reuse, got {built} build(s) (exit {codeA}/{codeB}):\n--- probe 1 ---\n{outA}{errA}\n--- probe 2 ---\n{outB}{errB}") },
     { name := "the additive match (T.casesOnA) runs, compiled by the Lean compiler (21v)", run := fun _ =>
         ioRun linearMatchProgram "3\n5\n6\n" },
     { name := "Kernel.wiz quantity terms: the same variable is the same quantity, and a Σ at a stuck non-variable quantity is rejected, as in the Lean kernel (21x, review probes 7a, 15b)", run := fun _ => do
@@ -5070,15 +5046,14 @@ def selfHostHostGroup : Group where
     -- compiler).
     { name := "the injection assertion rejects a child that did not run the stub (the stub meta-case's mutation self-test)", run := fun _ => do
         let stub := "/tmp/selfhost-stub/echo-stub"
-        let injected := s!"selfhost-override compiler source=env path={stub} id=- pid=41\n" ++
-          s!"selfhost-cache source=env dir=/tmp/selfhost-stub pid=41\n"
+        let injected := s!"selfhost-override compiler source=env path={stub} id=- pid=41\n"
         let n ← checkInjection "the injected child" stub injected
         unless n == 1 do throw (IO.userError s!"expected one override line, counted {n}")
-        -- the mutations: the real programs (by flag, by the environment naming another
+        -- the mutations: the real program (by flag, by the environment naming another
         -- path, or by a build), and the child that never reached the pipeline at all
         let mutations :=
           [ s!"selfhost-override compiler source=flag path=/nix/store/x/bin/compiler id=abc pid=7\n",
-            s!"selfhost-override checker source=env path=/tmp/wiz-selfhost-1234/checker id=- pid=8\n",
+            s!"selfhost-override compiler source=env path=/tmp/wiz-selfhost-1234/compiler id=- pid=8\n",
             s!"selfhost-override compiler source=build path=/tmp/wiz-selfhost-1/compiler id=- pid=9\n",
             "" ]
         for bad in mutations do
@@ -5087,10 +5062,11 @@ def selfHostHostGroup : Group where
           unless why.startsWith "source=" do
             throw (IO.userError s!"the refusal does not read `source=…`:\n{why}")
         note "3 mutations refused, 1 injected child accepted" },
-    -- The anti-vacuity case: the pipeline group must fail when its compiler/checker is a
-    -- stub that echoes `input.wiz`. It runs each case of `selfhost` in a child process
-    -- with `WIZ_SELFHOST_COMPILER`/`WIZ_SELFHOST_CHECKER` set (the override in
-    -- `Tests/Elab.lean`), so a new case that forgets to invoke the pipeline fails here.
+    -- The anti-vacuity case: the pipeline group must fail when its compiler is a stub that
+    -- echoes `input.wiz`. It runs each case of `selfhost` in a child process with
+    -- `WIZ_SELFHOST_COMPILER` set (the override in `Tests/Elab.lean`; the checker role is
+    -- the same program's `check --plain`), so a new case that forgets to invoke the
+    -- pipeline fails here.
     --
     -- Each case is bounded (600 s, then `SIGKILL` ten seconds later) and its output goes
     -- to a file, not a pipe: `IO.Process.output` waits for the pipe's EOF, and a process
@@ -5113,21 +5089,19 @@ def selfHostHostGroup : Group where
         let self ← IO.appPath
         -- The mutation self-tests (never set in a normal run or in CI).  The stub can
         -- fail to take effect in two ways, and both must be caught:
-        --   "env"  the environment names the *real* programs instead of the stub;
-        --   "flag" the real programs arrive as flags, which beat the environment --
+        --   "env"  the environment names the *real* program instead of the stub;
+        --   "flag" the real program arrives as a flag, which beats the environment --
         --          exactly the pre-2a3cfb3ba precedence that made this case vacuous.
         let mutation := (← IO.getEnv "WIZ_SELFHOST_STUB_MUTATION").getD ""
         let real? ← if mutation == "" then pure none
-          else match ← selfhostCompiler, ← selfhostChecker with
-            | .ok c, .ok k => pure (some (c.toString, k.toString))
-            | .error e, _ => throw (IO.userError s!"the mutation needs a real compiler: {e}")
-            | _, .error e => throw (IO.userError s!"the mutation needs a real checker: {e}")
-        let (injected, checkerInjected) :=
+          else match ← selfhostCompiler with
+            | .ok c => pure (some c.toString)
+            | .error e => throw (IO.userError s!"the mutation needs a real compiler: {e}")
+        let injected :=
           match mutation, real? with
-          | "env", some (c, k) => (c, k)
-          | _, _ => (stub.toString, stub.toString)
-        let env : Array (String × Option String) :=
-          #[("WIZ_SELFHOST_COMPILER", some injected), ("WIZ_SELFHOST_CHECKER", some checkerInjected)]
+          | "env", some c => c
+          | _, _ => stub.toString
+        let env : Array (String × Option String) := #[("WIZ_SELFHOST_COMPILER", some injected)]
         -- The stub must reach the children as an OVERRIDE, so the driver flags that name
         -- the real self-hosted programs have to be dropped here: the flag wins over the
         -- environment (`selfhostBinaryOverride`), and CI passes both flags to every shard,
@@ -5136,14 +5110,12 @@ def selfHostHostGroup : Group where
         -- what catches a regression of exactly that.
         let rec stripSelfhostFlags : List String → List String
           | "--selfhost-compiler" :: _ :: rest => stripSelfhostFlags rest
-          | "--selfhost-checker" :: _ :: rest => stripSelfhostFlags rest
           | f :: rest => f :: stripSelfhostFlags rest
           | [] => []
         let stripped := (stripSelfhostFlags (← flagsRef.get)).toArray
         let flags :=
           match mutation, real? with
-          | "flag", some (c, k) =>
-            #["--selfhost-compiler", c, "--selfhost-checker", k] ++ stripped
+          | "flag", some c => #["--selfhost-compiler", c] ++ stripped
           | _, _ => stripped
         let caseBound := 600
         let sweepBound := 2700
@@ -5199,15 +5171,6 @@ def selfHostHostGroup : Group where
         unless passed.isEmpty do
           throw (IO.userError s!"{passed.size} of {selfHostGroup.cases.length} =selfhost cases pass with a stub compiler/checker that echoes its input; they do not test the pipeline:\n{"\n".intercalate passed.toList}\n{log}")
         note s!"all {selfHostGroup.cases.length} =selfhost cases failed with the echo stub" },
-    { name := "a relative --selfhost-cache is resolved to an absolute path", run := fun _ => do
-        -- the runner starts the compiler in a fresh temp cwd and passes `exe.toString`, so a
-        -- relative cache directory would make every case die with 127 although the binary
-        -- exists (three jobs were lost to that across two lanes)
-        let saved ← selfhostCacheRef.get
-        selfhostCacheRef.set (some "relative-cache-dir")
-        let d ← selfhostCacheDir
-        selfhostCacheRef.set saved
-        check d.isAbsolute s!"the cache directory must be absolute, got {d}" },
     { name := "the generated selfhost tables are current (regenerate with `lake build genSelfhostTables`)", run := fun _ => do
         -- the checked-in file is what the selfhost builds read; a grammar change that
         -- does not regenerate it is a stale compiler, so fail here (CI runs this shard
@@ -5239,7 +5202,7 @@ def selfHostHostGroup : Group where
         unless file == (← Selfhost.tablesFileCurrent) do
           throw (IO.userError s!"selfhost/Tables.wiz is stale: run `lake build genSelfhostTables` and commit it (file {file.length} bytes, the tables now {Selfhost.tablesFile.length})") },
     { name := "the unlisted-source rules: a fragment is reported, a listed file and a module are not", run := fun _ => do
-        -- the guard `buildSelfhostProgram` refuses with, on a synthetic tree: a `.wiz`
+        -- the guard `selfhostBuild` refuses with, on a synthetic tree: a `.wiz`
         -- fragment that no list names is the stale-binary case; a *listed* file is fine
         -- even when it starts with `import` (`BackendJs.wiz` is a fragment inside
         -- `compilerFiles`, and a first-line rule alone once reported it); a standalone
@@ -5255,13 +5218,12 @@ def selfHostHostGroup : Group where
         let stray ← unlistedSourcesIn dir listed dead
         checkEq #[(dir / "Fragment.wiz").toString] stray },
     { name := "every selfhost source is in the compiler's file list or a standalone module", run := fun _ => do
-        -- `compilerSource` concatenates `Selfhost.compilerFiles`; a new `selfhost/*.wiz`
-        -- that nobody adds is silently absent from the built compiler, and a stale `tests`
-        -- binary then builds an older program (this is how a 00:13 `tests` reported
-        -- `unknown identifier 'surfaceBuiltinNames'`: its list predated `DescNames.wiz`).
-        -- A *module* (`import …` on its first line, e.g. `Cof.wiz`) is the one allowed
-        -- exception: `scripts/selfhost-check.sh` derives and checks those on their own.
-        -- the same derivation `buildSelfhostProgram` refuses to build with
+        -- The identity (`Selfhost.toolchainId`) hashes `Selfhost.compilerFiles`; a new
+        -- `selfhost/*.wiz` that nobody adds is silently absent from the identity, so a
+        -- stale override (or a `tests` binary whose list predates the file) could be
+        -- accepted for sources it does not name. A *module* (`import …` on its first
+        -- line, e.g. `Cof.wiz`) is the one allowed exception: it is checked on its own.
+        -- the same identity `selfhostBuild` refuses to use
         let stray ← selfhostUnlistedSources
         unless stray.isEmpty do
           throw (IO.userError s!"{stray.size} selfhost source(s) are in neither compilerFiles nor a standalone module: {stray.toList}") },

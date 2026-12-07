@@ -2,9 +2,9 @@
 """The self-hosted toolchain's module lists, derived from `Wiz/Selfhost.lean`.
 
 `Wiz/Selfhost.lean` is the one source of truth: `frontendFiles`, `backendFiles`,
-`tableFiles`, `driverFiles`, `mainFiles`, `checkerFiles` (now the compiler's list) and
+`tableFiles`, `driverFiles`, `mainFiles` and
 `compilerFiles`.  The bench harnesses used to keep hand copies of the checker's list
-(one even said "must match `Selfhost.checkerFiles`" and had already drifted in order),
+(one even said "must match the compiler's list" and had already drifted in order),
 which is the manual-table defect: a new module had to be added in three places.
 
 This module parses the definitions — literal `List String`s and `++` chains of the
@@ -156,7 +156,7 @@ def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
 
 
 def files(name: str, lean: Path = LEAN) -> list:
-    """The list `name` (`checkerFiles`, `frontendFiles`, …), in order."""
+    """The list `name` (`compilerFiles`, `frontendFiles`, …), in order."""
     env = lists(lean)
     if name not in env:
         raise KeyError(f"{name!r} is not a List String in {lean} (have: {', '.join(env)})")

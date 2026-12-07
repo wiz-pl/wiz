@@ -63,8 +63,8 @@ TIME = shutil.which("time") or "/run/current-system/sw/bin/time"
 CORPUS = [
     ("selfhost/Lex.wiz", "small"),
     ("selfhost/Kernel.wiz", "medium"),
-    ("bench/.build/selfhost-all.wiz", "large (the checker's modules: Lex … Modules)"),
-    ("bench/.build/compiler.wiz", "xlarge (the whole toolchain)"),
+    ("selfhost/Modules.wiz", "large (the checker's frontend closure)"),
+    ("selfhost/Main.wiz", "xlarge (the whole toolchain module graph)"),
 ]
 
 # The first `selfhost-bench-before.json` run (2026-11-15, 627b48f6) recorded why each
@@ -81,59 +81,9 @@ REJECTED = [
     ("examples/std.wiz", "unknown identifier Str.append"),
 ]
 
-# `Selfhost.checkerFiles` (the one program: it is `compilerFiles` — the checker role is
-# its `check --plain`) is the list `Selfhost.checkerSource` concatenates, in order.  Read it
-# from there: the hand copy that used to live here said "must match" and had already
-# drifted in order.
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-import selfhost_files
-
-SELFHOST_ALL_FILES = selfhost_files.files("checkerFiles")
-SELFHOST_ALL = os.path.join("bench", ".build", "selfhost-all.wiz")
-
-MODES = ("cold", "warm")
-
-
-def git(*args):
-    try:
-        return subprocess.run(["git", "-C", ROOT, *args], capture_output=True,
-                              text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return ""
-
-
-def lines_of(path):
-    try:
-        with open(os.path.join(ROOT, path), "rb") as f:
-            data = f.read()
-        return len(data.splitlines()), len(data)
-    except OSError:
-        return 0, 0
-
-
-def ensure_selfhost_all():
-    """Write the checker's concatenated source, exactly as `Selfhost.checkerSource` does.
-
-    It is generated from checked-in sources, so the corpus entry is reproducible; a
-    stale copy is rewritten before the run.
-    """
-    parts = []
-    for path in SELFHOST_ALL_FILES:
-        with open(os.path.join(ROOT, path)) as f:
-            parts.append("\n".join(l for l in f.read().split("\n")
-                                   if not l.startswith("import")))
-    text = "import IO\nimport Std\n" + "\n".join(parts)
-    out = os.path.join(ROOT, SELFHOST_ALL)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    try:
-        with open(out) as f:
-            old = f.read()
-    except OSError:
-        old = None
-    if old != text:
-        with open(out, "w") as f:
-            f.write(text)
-    return out
+# The selfhost sources are real modules: the corpus names a module root and the
+# checked-in file, and both tools get `-I selfhost` (no generated concatenation).
+SELFHOST_MODULES = "selfhost"
 
 
 class Run:
@@ -172,14 +122,18 @@ def one_run(cmd, cwd):
 def check_cmd(tool, path, mode, cache=None):
     """The like-for-like ``check`` command for one side.
 
-    ``tool`` is ``host`` or ``self``.  The self-hosted driver needs ``-I lib`` because
-    its module roots are the ``-I`` directories and the working directory only; the
-    Lean host already has the toolchain's ``lib/`` first.  Both run from the repo root.
+    ``tool`` is ``host`` or ``self``.  A ``selfhost/`` file imports its siblings, so
+    both sides get ``-I selfhost``; the self-hosted driver also needs ``-I lib`` because
+    its module roots are the ``-I`` directories and the working directory only, while
+    the Lean host already has the toolchain's ``lib/`` first.  Both run from the repo root.
     """
     flags = ["--no-cache"] if mode == "cold" else ["--cache", cache]
+    roots = []
+    if path.startswith(SELFHOST_MODULES + "/"):
+        roots += ["-I", SELFHOST_MODULES]
     if tool == "host":
-        return [HOST, "check", *flags, path]
-    return [SELF, "check", *flags, "-I", "lib", path]
+        return [HOST, "check", *roots, *flags, path]
+    return [SELF, "check", *roots, "-I", "lib", *flags, path]
 
 
 def run_pair(path, mode, caches, order):
@@ -396,12 +350,9 @@ def main(argv=None):
         if not os.path.exists(exe):
             raise SystemExit(f"{name} binary not found: {exe}\n"
                              "build it with bench/selfhost-build.sh (under heavy)")
-    ensure_selfhost_all()
     missing = [p for p, _ in CORPUS if not os.path.exists(os.path.join(ROOT, p))]
     if missing:
-        raise SystemExit("corpus file(s) missing: " + ", ".join(missing) +
-                         "\nbuild the self-hosted compiler with bench/selfhost-build.sh "
-                         "(it generates bench/.build/compiler.wiz)")
+        raise SystemExit("corpus file(s) missing: " + ", ".join(missing))
 
     doc = None
     if os.path.exists(args.json):

@@ -269,7 +269,8 @@ def optimizeProgram (decls : Array Decl) : Array Decl :=
     if wrap.contains d.name then
       let n := d.params.size
       let ps := (List.range n).toArray
-      some { name := ownedWrapper d.name, params := ps, body := .vdecl n (.fap d.name ps) (.ret n) }
+      some { name := ownedWrapper d.name, params := ps, moduleName := d.moduleName,
+             body := .vdecl n (.fap d.name ps) (.ret n) }
     else none
   let decls := if wrap.isEmpty then decls else decls.map fun d => { d with body := toWrappers wrap d.body }
   (decls ++ wrappers).map fun d =>

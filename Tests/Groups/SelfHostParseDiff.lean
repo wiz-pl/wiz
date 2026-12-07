@@ -114,12 +114,11 @@ def selfhostParser (t : ParserTables) : IO (Except String System.FilePath) := do
   let prog := "import IO\nimport Std\n" ++ lexSrc ++ "\n" ++ parseSrc ++ "\n" ++
     Selfhost.wizTables t ++
     s!"def tokens : List String := {Selfhost.wizList (t.tokens.toList.map Selfhost.wizLit)}\n" ++ driver
-  let stamp := toString (← (← IO.appPath).metadata).modified.sec
-  let dir : System.FilePath := (← Tests.Elab.selfhostCacheDir) / s!"wiz-selfhost-{hash (prog ++ stamp)}"
+  -- (a fresh directory: the probe is cheap to build, and the removed compiler cache is
+  -- not a place for test artifacts any more)
+  let dir ← IO.FS.createTempDir
   let exe := dir / "parser"
-  if ← exe.pathExists then return .ok exe
   let start ← IO.monoMsNow
-  IO.FS.createDirAll dir
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let ioLib ← IO.FS.readFile "lib/IO.wiz"
   let stdLib ← IO.FS.readFile "lib/Std.wiz"

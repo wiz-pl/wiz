@@ -1,4 +1,8 @@
 import Prelude
+-- (this file is a module: its dependencies, named as such)
+import Ir
+import Llvm
+import Runtime
 
 namespace __root__
 -- The JavaScript backend, over the LOWERED IR (`IREx`/`IRB`/`IRDecl`), which is

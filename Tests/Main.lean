@@ -201,29 +201,18 @@ def suiteToolchain (args : List String) (readLocal : Bool) : IO (Wiz.Toolchain �
   let base ← grammarLinkPath base
   pure (base.parseFlags args)
 
-/-- The composed self-hosted program as source, for the Nix derivations that build
-`.#selfhost-compiler`/`.#selfhost-checker` (`Wiz/Selfhost.lean` holds the composition; a
-derivation cannot call Lean, so the driver prints it).
-
-`--lib-root DIR` bakes `DIR` in as `defaultLibRoot`. A derivation must pass it: the
-program runs from the test cache and the cases' temp directories, where "beside the
-executable" finds no `lib/`, and a store path has no checkout ancestors. Without a
-root a program that imports the ordinary `Prelude` fails with `cannot find module
-Prelude`. The bare form keeps the historical defaults (`""` for the compiler, `"lib"`
-for the checker). -/
-def selfhostSource (name : String) (root : Option String) : IO UInt32 := do
-  let (files, render) ← match name with
-    | "compiler" =>
-      pure (Wiz.Selfhost.compilerFiles,
-        fun srcs => Wiz.Selfhost.compilerSource srcs (root.getD ""))
-    | "checker" =>
-      pure (Wiz.Selfhost.checkerFiles,
-        fun srcs => Wiz.Selfhost.checkerSource srcs (root.getD "lib"))
-    | _ => do
-      IO.eprintln s!"--selfhost-source: 'compiler' or 'checker', not '{name}'"
-      return 2
+/-- `--selfhost-buildinfo NAME [--lib-root DIR]`: the generated `BuildInfo` module a build
+writes beside the checked-in `selfhost/` sources (the checked-in copy has development
+defaults): the source identity and the baked library root. -/
+def selfhostBuildInfo (name : String) (root : Option String) : IO UInt32 := do
+  let files? ← match name with
+    | "compiler" => pure (some Wiz.Selfhost.compilerFiles)
+    | _ => pure none
+  let some files := files? | do
+    IO.eprintln s!"--selfhost-buildinfo: 'compiler', not '{name}'"
+    return 2
   let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
-  IO.print (render srcs)
+  IO.print (Wiz.Selfhost.buildInfoSource (Wiz.Selfhost.toolchainId srcs) (root.getD ""))
   pure 0
 
 /-- `lake test` runs everything; `lake test -- conv rig` runs only groups whose name
@@ -306,18 +295,11 @@ def mainImpl (args : List String) : IO UInt32 := do
     | IO.eprintln "--jobs needs a count of at least 1"; return 2
   caseJobsRef.set jobs
   caseJobsSetRef.set jobsArg.isSome
-  -- `--selfhost-cache DIR`: the directory the self-hosted compiler and checker are built
-  -- in and kept (default: the system temp directory). A flag, not an environment
-  -- variable, so a run states where its cache lives and every case's process inherits it.
-  let (cacheArg, args) := takeFlag "--selfhost-cache" args
-  selfhostCacheRef.set (cacheArg.map System.FilePath.mk)
-  -- `--selfhost-compiler PATH` / `--selfhost-checker PATH`: use these binaries instead of
-  -- building them (they win over `WIZ_SELFHOST_COMPILER`/`_CHECKER`, which stay as the
-  -- stub-compiler escape hatch for a child process).
+  -- `--selfhost-compiler PATH`: the one self-hosted program (the checker role is its
+  -- `check --plain`). It wins over `WIZ_SELFHOST_COMPILER`, which stays as the
+  -- stub-compiler escape hatch for a child process.
   let (compilerArg, args) := takeFlag "--selfhost-compiler" args
   selfhostCompilerRef.set (compilerArg.map System.FilePath.mk)
-  let (checkerArg, args) := takeFlag "--selfhost-checker" args
-  selfhostCheckerRef.set (checkerArg.map System.FilePath.mk)
   -- `--part i/n`: the part of a split sweep to run (`=selfhost-libdiff`), passed on to
   -- each case's process; not given, a case runs the whole sweep (`1/1`)
   let (partArg, args) := takeFlag "--part" args
@@ -338,27 +320,22 @@ def mainImpl (args : List String) : IO UInt32 := do
   setTestTimeLimit timeoutLimit
   -- the processes the suite starts get the toolchain as flags
   let child := match args with
-    | "--run-case" :: _ | "--prop-long" :: _ | "--prop-replay" :: _ | ["--prop-no-sizes"] | ["--prop-trace"] | "--check" :: _ | "--check-libs" :: _ | "--probe-reuse" :: _ | "--probe-reuse-ir" :: _ | "--panic-probe" :: _ | "--grail-job" :: _ | "--trust-ledger" :: _ | ["--list"] | ["--list-shards"] | ["--list-parallel"] | "--list-cases" :: _ | "--allocs" :: _ | "--libdiff-host" :: _ | "--part" :: _ | "--selfhost-identity" :: _ | "--selfhost-cache-probe" :: _ | "--selfhost-override-probe" :: _ => true
+    | "--run-case" :: _ | "--prop-long" :: _ | "--prop-replay" :: _ | ["--prop-no-sizes"] | ["--prop-trace"] | "--check" :: _ | "--check-libs" :: _ | "--probe-reuse" :: _ | "--probe-reuse-ir" :: _ | "--panic-probe" :: _ | "--grail-job" :: _ | "--trust-ledger" :: _ | ["--list"] | ["--list-shards"] | ["--list-parallel"] | "--list-cases" :: _ | "--allocs" :: _ | "--libdiff-host" :: _ | "--part" :: _ | "--selfhost-identity" :: _ | "--selfhost-override-probe" :: _ => true
     | _ => false
   let (tc, args') ← suiteToolchain args (readLocal := !child)
   toolchainRef.set tc
   flagsRef.set (tc.toFlags ++ (if traceGuesses then ["--trace-guess-fallback"] else [])
     ++ (if statsArg then ["--stats"] else [])
     ++ (if allowMissing then ["--allow-missing-deps"] else [])
-    ++ (match cacheArg with | some d => ["--selfhost-cache", d] | none => [])
-    ++ (match compilerArg with | some p => ["--selfhost-compiler", p] | none => [])
-    ++ (match checkerArg with | some p => ["--selfhost-checker", p] | none => []))
+    ++ (match compilerArg with | some p => ["--selfhost-compiler", p] | none => []))
   match args' with
   -- one case in this process: what `Group.run` starts for each case
   | ["--run-case", group, ix] =>
     match (← findGroup group) >>= fun g => ix.toNat? >>= (g.cases[·]?) with
     | some c => c.runHere
     | none => do IO.eprintln s!"no such case: {group} #{ix}"; pure 2
-  -- The composed self-hosted program as source, for the Nix derivations that build
-  -- `.#selfhost-compiler`/`.#selfhost-checker` (`Wiz/Selfhost.lean` holds the
-  -- composition; a derivation cannot call Lean, so the driver prints it).
-  | ["--selfhost-source", name] => selfhostSource name none
-  | ["--selfhost-source", name, "--lib-root", root] => selfhostSource name (some root)
+  | ["--selfhost-buildinfo", name] => selfhostBuildInfo name none
+  | ["--selfhost-buildinfo", name, "--lib-root", root] => selfhostBuildInfo name (some root)
   | "--run" :: rest => runOne rest
   -- (D1) check a file with the given regularity mode, in a child process that the test
   -- can time out: `Elab.checkDiverges`
@@ -405,10 +382,8 @@ def mainImpl (args : List String) : IO UInt32 := do
   -- the library against the self-hosted compiler (`=selfhost-libdiff`): the host side
   -- of one file (a bounded child of the sweep), and the sweep itself
   | "--libdiff-host" :: rest => Elab.libDiffHostMain rest
-  -- the selfhost build cache's identity (what a `WIZ_SELFHOST_*` override must match)
-  -- and its lock test hook (two concurrent probes with one tag build once)
+  -- the selfhost build identity (what a `WIZ_SELFHOST_*` override must match)
   | "--selfhost-identity" :: rest => Elab.selfhostIdentityMain (rest.headD "")
-  | "--selfhost-cache-probe" :: rest => Elab.selfhostCacheProbe (rest.headD "")
   -- The effective-value line on its own, for the unit case in `=testrunner`: the three
   -- sources print `source=flag|env|build`, so a line that loses its source is caught
   -- without building a self-hosted program.

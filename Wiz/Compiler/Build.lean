@@ -102,6 +102,12 @@ def irProgram (s : CommandState R) (n : Name) (lib : Bool := false) : Except Str
       pure ([n], ETerm.global n, d.type)
   let code ← (compileReachable s.globals s.builtins (roots ++ ex.map (·.2))).mapError toString
   let decls ← IR.lowerProgram code main (ex.toArray.map fun (sig, f) => (C.exportEntry sig.cname, .global f))
+  -- the compilation unit of each declaration: the module its global was elaborated in
+  -- (`Globals.declModule`, recorded by `Globals.insert`). `lowerProgram`'s generated
+  -- helpers (a native wrapper, a constructor's inline body) have no global of their own
+  -- and stay in the support unit.
+  let decls := decls.map fun d =>
+    { d with moduleName := (s.globals.declModule[d.name]?).getD "" }
   pure (IR.optimizeProgram (IR.hoistConsts decls), ty)
 
 /-- Header includes and glue functions, in order. -/
@@ -214,28 +220,41 @@ def splitObjectKey (i : SplitObject) : String :=
     ([i.cc, "\n".intercalate i.flags.toList, i.text, i.header] ++
       i.env.toList.map fun (k, v) => k ++ "=" ++ v.getD "")
 
-/-- Compile the C of a program. One translation unit by default; with `--split N` a
-support unit (`-DWIZ_API=`: the runtime and glue are exported) and `N` units of generated
-functions are compiled by `cc -c` in parallel (stage 15k), then linked. `--lib` stays one
-object file. The split is opt-in: it makes the build faster but the C compiler cannot
-inline across unit boundaries, so the generated program runs slower (see 15k). -/
+/-- Compile the C of a program. Without `--split` the unit is the **module**: a support
+unit (`-DWIZ_API=`: the runtime, glue, exported wrappers and `main`) and one unit per
+module, compiled by `cc -c` and linked. `--split N` cuts the declarations into `N`
+contiguous units instead (stage 15k's build-time optimisation; `--split 1` is one unit),
+for a program that was not elaborated as modules. A multi-unit build is faster but the C
+compiler cannot inline across unit boundaries, so the generated program runs a little
+slower (see 15k). `--lib` stays one object file. -/
 def compileDecls (tc : Toolchain) (decls : Array IR.Decl) (io : Bool) (extra : String)
     (unbox : Bool) (exports : List RVal.ExternSig) (link : Link) (lib noMain : Bool)
     (out : System.FilePath) (split : Nat := 0) : IO (Except String Unit) := do
-  let src := C.program decls io extra unbox exports noMain
-  let n := split
-  if lib || n < 2 || decls.size < 2 then
-    return ← compileC tc src out link lib
+  -- (the single-unit C is only built when it is the result: it is the whole program)
+  -- (`split = 0` is the module build; a module-less program, and one with a single
+  -- module, stay one unit — the support unit alone is not worth a link)
+  let moduleParts? : Option (Array (String × String)) :=
+    if lib || split != 0 || decls.size < 2 then none
+    else
+      let ps := C.moduleParts decls
+      if ps.size < 2 then none
+      else some (ps.zipIdx.map fun ((m, text), i) =>
+        -- (`m` is a dotted identifier; the index keeps `a.b` and `a_b` apart)
+        let safe := String.join (m.toList.map fun c => if c.isAlphanum then c.toString else "_")
+        (s!"m{i}-{safe}", text))
+  let chunkParts? : Option (Array (String × String)) :=
+    if lib || split < 2 || decls.size < 2 then none
+    else some ((C.splitParts decls split).zipIdx.map fun (text, i) => (s!"part{i}", text))
+  let some parts := moduleParts? <|> chunkParts? | return ← compileC tc (C.program decls io extra unbox exports noMain) out link lib
   let dir := (out.parent.getD ".") / ((out.fileName.getD "wiz") ++ ".split")
   IO.FS.createDirAll dir
   let header := "wiz_split.h"
   let headerText := C.splitHeader decls exports
   IO.FS.writeFile (dir / header) headerText
-  let parts := C.splitParts decls n
   -- (deterministic inputs; a part whose inputs are unchanged reuses its object)
   let inputs : Array (String × String × Bool) :=
     #[("support", C.splitSupport decls io extra unbox exports noMain, true)] ++
-    parts.zipIdx.map fun (p : String × Nat) => (s!"part{p.2}", C.splitPartText header p.1, false)
+    parts.map fun (name, text) => (name, C.splitPartText header text, false)
   let cc := tc.cc
   let cflags := tc.cflags.toArray
   let map ← pathMapFlags tc.cflags dir

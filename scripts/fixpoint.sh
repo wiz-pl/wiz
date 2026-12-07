@@ -252,13 +252,15 @@ if [ "$compare_only" = 0 ]; then
   step "stage 1: the Lean wiz build of the self-hosted compiler"
   # shellcheck disable=SC2086
   run_step "stage 1: the Lean wiz build of the compiler" "$PWD" /dev/null \
-    .lake/build/bin/wiz build "$out/compiler.wiz" -o "$out/compiler" \
+    .lake/build/bin/wiz build "$out/compiler.wiz" -I "$out/toolchain" -o "$out/compiler" \
     --cflags "$WIZ_CFLAGS" --ldflags "$WIZ_LDFLAGS"
   done_
 
   step "stage 1 compiles the toolchain (self1.c)"
-  run_step "stage 1 compiles the toolchain (self1.c)" "$out/run" "$out/self1.c" \
-    "$out/compiler" "${mode[@]}"
+  # (`build`, not the one-shot mode: the one-shot mode takes no `-I` roots, and the
+  # toolchain is a module graph now; `build` writes the C to `-o`)
+  run_step "stage 1 compiles the toolchain (self1.c)" "$out/run" /dev/null \
+    "$out/compiler" build input.wiz -o "$out/self1.c" -I "$out/toolchain" "${mode[@]}"
   done_
 
   k=2
@@ -277,8 +279,8 @@ if [ "$compare_only" = 0 ]; then
     done_
 
     step "stage $k compiles the toolchain (self$k.c)"
-    run_step "stage $k compiles the toolchain (self$k.c)" "$out/run" "$out/self$k.c" \
-      "$out/stage$k" "${mode[@]}"
+    run_step "stage $k compiles the toolchain (self$k.c)" "$out/run" /dev/null \
+      "$out/stage$k" build input.wiz -o "$out/self$k.c" -I "$out/toolchain" "${mode[@]}"
     done_
     k=$((k + 1))
   done

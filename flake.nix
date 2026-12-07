@@ -1443,10 +1443,12 @@ EOF
           # every fresh runner rebuilds them and concurrent cases can build twice (perf
           # review H2: ~9,257 s of a suite run, 9.8%). A derivation is the same program
           # with a content key, substitutable, and the test flags
-          # (`--selfhost-compiler/--selfhost-checker`) take the store path.
+          # (`--selfhost-compiler`) takes the store path.
           #
-          # The composition lives in `Wiz/Selfhost.lean` (which files, in which order),
-          # so the driver prints it: `tests --selfhost-source compiler|checker`.
+          # The program is the checked-in module graph (`selfhost/Main.wiz` and its
+          # imports; `Wiz/Selfhost.compilerFiles` is the identity list). The build
+          # overwrites `selfhost/BuildInfo.wiz` with its own values:
+          # `tests --selfhost-buildinfo compiler|checker`.
           # `selfhostProgramWith { wizPkg, testsPkg }` is the same derivation built with
           # those packages (the shape `towerFor` uses): CI passes the `lean` job's
           # seeded store paths on a pull request, where the pure `wiz`/`tests` do not
@@ -1467,13 +1469,19 @@ EOF
               # this program from their cache and temp directories, not from the
               # checkout, so "beside the executable" cannot find `Prelude.wiz`. The
               # install phase puts `lib/` there.
-              ${testsPkg}/bin/tests --selfhost-source ${name} --lib-root "$out/lib" > ${from}.wiz
+              #
+              # The build identity is a module of its own (`selfhost/BuildInfo.wiz`, which
+              # is checked in with development defaults): overwrite it with this build's
+              # release string, source hash and library root, then build the checked-in
+              # **module graph** from its root. No source is concatenated, and no
+              # `--split`: `wiz build` emits one `.c`/`.o` per module and links them.
+              ${testsPkg}/bin/tests --selfhost-buildinfo ${name} --lib-root "$out/lib" > selfhost/BuildInfo.wiz
               # The compiler's own C is ~53 MB: `-O2` peaks over the 16 GB runner's
               # memory (the 12 GB OOM) and dominates the lean job; `-O1` keeps the
               # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
               # the GMP include the compiler build needs is repeated here; the
               # wrapper's `--ldflags`/`--gmp` stay.
-              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build ${from}.wiz -o ${name}
+              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I selfhost -o ${name}
               runHook postBuild
             '';
             installPhase = ''
@@ -1500,10 +1508,9 @@ EOF
           };
           selfhostProgram = name: from:
             selfhostProgramWith { wizPkg = wiz; testsPkg = tests; } name from;
+          # one program: the checker role is the compiler's `check --plain`, so there is
+          # one derivation and one binary, not a second build of a second program
           selfhost-compiler = selfhostProgram "compiler" "selfhost-compiler";
-          # one program: the checker role is the compiler's `check --plain`, so this is the
-          # same derivation (same name, same source), not a second build of a second binary
-          selfhost-checker = selfhostProgram "compiler" "selfhost-compiler";
           scry = pkgs.stdenv.mkDerivation {
             pname = "scry";
             inherit (unwrapped) version;
@@ -1554,7 +1561,7 @@ EOF
           inherit wiz unwrapped tower tests reference wiz-nvim nvim-wiz tree-sitter-c-sharp scry-native scry
                    wiz-web wiz-playground wiz-playground-ui wiz-landing-ui wiz-source-ui release-tarball
                    wasm-fixtures web-bundle docs-lib docs-site pages release-bin
-                   selfhost-compiler selfhost-checker
+                   selfhost-compiler
                    release-unwrapped release-tower;
           # a function, not a package: `tower` is `towerFor wiz`, and `lib.towerWith`
           # is CI's seeded build. `packages` removes it (see below).
@@ -1595,14 +1602,12 @@ EOF
       lib = forAll (pkgs: {
         withLakeCache = lakeCache: packagesWith pkgs lakeCache;
         empty-lake = emptyLake pkgs;
-        # `lib.selfhostWith { wiz, tests }` is `.#selfhost-compiler`/`.#selfhost-checker`
+        # `lib.selfhostWith { wiz, tests }` is `.#selfhost-compiler`
         # built with those packages. CI passes the lean job's seeded store paths through
         # `builtins.storePath`, so a pull request does not cold-build the pure compiler.
         selfhostWith = { wiz, tests }: {
+          # one program: the checker role is `check --plain` on the same binary
           compiler = (packagesWith pkgs null).selfhostProgramWith
-            { wizPkg = wiz; testsPkg = tests; } "compiler" "selfhost-compiler";
-          # the checker role is `check --plain` on the same program (one binary)
-          checker = (packagesWith pkgs null).selfhostProgramWith
             { wizPkg = wiz; testsPkg = tests; } "compiler" "selfhost-compiler";
         };
         # `lib.towerWith wizPkg` is `.#tower` built with that `wiz` package. CI passes

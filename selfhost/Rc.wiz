@@ -1,3 +1,5 @@
+-- (this file is a module: its dependencies, named as such)
+import Ir
 namespace __root__
 -- ------------------------------------------------------------------------------------
 -- **Reference counting over the IR** (C7). The C backend's destination is one RC

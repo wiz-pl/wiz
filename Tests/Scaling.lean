@@ -1146,8 +1146,8 @@ def probeChecker (opts : List String := []) : IO Unit := do
   let say (what : String) : IO Unit := do
     IO.eprintln s!"[{((← IO.monoMsNow) - t0) / 1000} s] {what}: {← rss}"
     try IO.FS.writeFile "/proc/self/clear_refs" "5" catch _ => pure ()
-  let src ← Selfhost.checkerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let prog := Selfhost.checkerSource src
+  let src ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+  let prog := Selfhost.compilerSource src
   say "start"
   let st ← elabOk prog (unbox := opts.contains "unbox")
   say s!"frontend ({st.globals.decls.size} globals)"
@@ -1205,8 +1205,8 @@ def probeReuse : IO UInt32 := do
       unless bad.isEmpty do failures := failures + 1
     catch e => IO.println s!"{m}: not compiled ({(toString e).take 120})"
   let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let checkSrcs ← Selfhost.checkerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  for (what, prog) in [("selfhost checker", Selfhost.checkerSource checkSrcs), ("selfhost compiler", Selfhost.compilerSource srcs)] do
+  -- one program: the checker role is the compiler's `check --plain`
+  for (what, prog) in [("selfhost (checker role)", Selfhost.compilerSource srcs)] do
     let st := runFrontend (R := ZeroOneMany) prog { trustedModule := Tests.libModule, loader }
     let errs := (st.messages.filter (·.severity == .error)).map fun m => m.render prog
     unless errs.isEmpty do throw (IO.userError s!"{what}: unexpected errors:\n{"\n".intercalate (errs.toList.take 5)}")

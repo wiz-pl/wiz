@@ -11,8 +11,7 @@ lake test -- '=selfhost#0,3'          # only cases 0 and 3 of the group "selfhos
 lake test -- --list                   # the group names
 lake test -- --list-cases =selfhost   # the selected cases: GROUP<tab>INDEX<tab>NAME
 lake test -- --timings t.jsonl rig    # also append each case's time to t.jsonl
-lake test -- --selfhost-cache /tmp/wiz-selfhost   # where the self-hosted programs are built
-lake test -- --selfhost-compiler P --selfhost-checker P  # use these instead of building them
+lake test -- --selfhost-compiler P  # the self-hosted program (a store path's bin/compiler)
 .lake/build/bin/tests --run selfhost 3  # one case (also selfhost#3): exit 0 passed, 1 failed, 3 skipped
 ```
 
@@ -21,40 +20,28 @@ failed so far and the size of the selection, with its wall time (`[3/0/42]   ✓
 (12.345 s)`; a shard's total spans its groups), and every group its total.
 `--timings FILE` (with `--shard NAME` as a label) appends one line of JSON per case:
 `shard`, `group`, `index`, `case`, `seconds`, `ok`, and `notes`, which say which shared
-programs the case used and built (`Tests.note`: `uses checker`, `built checker 331.2`;
-the self-hosted checker and compiler are built by the first case that needs them and
-kept under `/tmp`, unless the run is handed them as flags — the three below).
+programs the case used (`Tests.note`: `uses compiler`).
 
-**The self-hosted program.** The suite composes the self-hosted frontend into **one**
-program (`selfhost/*.wiz` checked and built by this toolchain) and runs it in the
-`selfhost` and differential-sweep cases: the *compiler*, whose `check --plain` is the
-*checker* role (the output the retired `selfhost/Check.wiz` printed). Three flags decide
-where it comes from, and each wins over the `WIZ_SELFHOST_*` environment variable of the
-same name (the `_COMPILER`/`_CHECKER` variables stay for the case that sets one on a
-child process; both name the one binary; `WIZ_SELFHOST_CACHE` is a general fallback):
+**The self-hosted program.** The suite builds nothing itself: the self-hosted frontend
+is the checked-in **module graph** (`selfhost/Main.wiz` and its imports), and the case
+driver runs the compiler that `nix build .#selfhost-compiler` produces. One program:
+its `check --plain` is the *checker* role (the output the retired `selfhost/Check.wiz`
+printed). `--selfhost-compiler PATH` (or `WIZ_SELFHOST_COMPILER`) names the binary and
+wins over the environment variable (which stays for the case that sets one on a child
+process). The path must be built from *this* tree: its `<binary>.selfhost-id` sidecar
+must hold `tests --selfhost-identity compiler` (the source hash), or the driver refuses
+it. A missing flag is an error naming the derivation, not a case that "could not run":
 
-* `--selfhost-cache DIR` builds and keeps them in `DIR` instead of `/tmp`
-  (`WIZ_SELFHOST_CACHE`). The value is passed on to every case's process, so a run
-  cannot end up with cases using different caches.
-* `--selfhost-compiler PATH` / `--selfhost-checker PATH` use that binary instead of
-  building one (`WIZ_SELFHOST_COMPILER`/`_CHECKER`); with one program they are the same
-  path. The path is a *store path* the caller promised exists: a path that is not there
-  is an error naming it, not a case that "could not run".
-* `--selfhost-source compiler|checker` is the driver's own mode, not a test selection:
-  it prints the composed program as source and exits. It exists because a derivation
-  cannot call Lean, so `.#selfhost-compiler` (and `.#selfhost-checker`, the same
-  derivation) build exactly what it prints.
+```
+lake test -- --selfhost-compiler "$(nix build .#selfhost-compiler --no-link --print-out-paths)/bin/compiler"
+```
 
-The flags are the reason CI builds the program once: the `lean` job builds it
-(`nix build .#selfhost-compiler` on a master push; `.#selfhost-checker` is the same
-derivation, kept as the role's name;
-`lib.selfhostWith { wiz; tests; }` over its seeded build on a pull request or an
-integration push) and passes the store paths to every shard as
-`--selfhost-compiler`/`--selfhost-checker`, instead of each fresh runner rebuilding them
-in `/tmp` (9,257 s, 9.8 % of a suite run; perf H2). A local run can do the same:
-`lake test -- --selfhost-compiler "$(nix build .#selfhost-compiler
---no-link --print-out-paths)/bin/compiler" --selfhost-checker "$(nix build
-.#selfhost-checker --no-link --print-out-paths)/bin/compiler"`.
+CI's `lean` job builds that derivation once (`lib.selfhostWith { wiz; tests; }` over its
+seeded build on a pull request or an integration push) and passes the store path to every
+shard. This replaced the driver's `/tmp` build cache (9,257 s, 9.8 % of a suite run;
+perf H2) and the separate checker build: one source list, one binary, one identity.
+`tests --selfhost-buildinfo compiler --lib-root DIR` prints the `BuildInfo` module the
+derivation writes before building the graph.
 
 An unimplemented exercise shows up as `✗ ... not implemented yet (hit a sorry)`. A case
 that cannot run here because a dependency is absent (no C toolchain, no `nix`, …) calls
@@ -441,16 +428,17 @@ like from the outside. CI's per-shard Summary step runs the source sweep, so the
 check runs in the workflow rather than in review. `--self-test` proves both rules on
 synthetic inputs.
 
-### Shrinking a selfhost-checker failure (`scripts/delta-wiz.py`)
+### Shrinking a selfhost compiler failure (`scripts/delta-wiz.py`)
 
 The selfhost checker reads `input.wiz` from its working directory and takes `-I DIR`, so a
 failing module can be shrunk with no build: the script removes top-level chunks
 (declarations, comments, commands) and keeps a removal while the checker still prints the
-chosen marker. Take the checker path from the failing case's
-`selfhost-override checker source=build path=…` line.
+chosen marker. Take the compiler path from the failing case's
+`selfhost-override compiler path=…` line (the store path CI passed) or from
+`nix build .#selfhost-compiler --no-link --print-out-paths`.
 
 ```sh
-python3 scripts/delta-wiz.py --checker /tmp/wiz-selfhost-…/checker --lib lib \
+python3 scripts/delta-wiz.py --checker "$(nix build .#selfhost-compiler --no-link --print-out-paths)/bin/compiler" --lib lib \
   --input /tmp/a17-repro.wiz --marker "expected Eq(" --out /tmp/a17-min.wiz
 ```
 
@@ -1056,7 +1044,7 @@ not invalidate the others:
 | `.#docs-site` | the site's chrome over `.#docs-lib`'s pages: the landing page, guide, benchmark page, playground and licences; `/source/` is absent | `docsSiteSource` (the same source as `.#docs-lib`, including `web/build-landing.sh` and `web/build-site.sh` through `siteAssetFiles`), `docs-lib`, `web-bundle`, `wiz-landing-ui`, `wiz`; `reference` reaches it through `docs-lib` |
 | `.#pages` | the exact `doc-site` tree the `deploy-docs` job uploads: `docs-site` plus the `scry` source reader under `/source/` | `docs-site`, `scry` (the `.#scry` derivation), `web/source-*` and `web/framework/`, `wiz-source-ui`, `tree-sitter-c-sharp` |
 | `.#scry` | the analysis CLI, `grail build scry` as a store path (`bin/scry`); `.#pages` builds the `/source/` bundle with it, while `packages (scry)` and `scry.yml` still run that build in-tree | `scry/`, `lib/`, `wiz`, `tree-sitter-c-sharp` |
-| `.#selfhost-compiler`, `.#selfhost-checker` | the self-hosted frontend's compiler and checker as binaries, composed by `Wiz/Selfhost.lean` and printed by `tests --selfhost-source`; the `lean` job builds them once and the shards take the store paths | `selfhost/`, `lib/`, `wiz`, `tests` |
+| `.#selfhost-compiler` | the self-hosted frontend as one binary, built from the checked-in module graph (`selfhost/Main.wiz`); its `check --plain` is the checker role. The derivation writes `BuildInfo.wiz` (`tests --selfhost-buildinfo`) and `wiz build` emits one C unit per module | `wiz`, `tests` |
 | `.#release-bin` | the binary release tarball (`wiz-<arch>-linux.tar.gz` and `.sha256`): portable `wiz`/`grail`/`tower`, `lib/`, `editors/`, licences and the infoview module (`wiz-web`) | `lib/`, `editors/`, the `release-licenses` directory under `scripts/`, the licence files, `web/wasm-host.mjs`, `release-unwrapped`, `release-tower`, `wiz-web` |
 | `.#release-tarball` / `.#source-tarball` | the deterministic source tarball, manifest and SBOM (unchanged) | the source tree |
 
@@ -1370,11 +1358,8 @@ setup action keeps the elan cache for those
 * **Split shards.** A shard with `"split": N` runs as N jobs `NAME-1` … `NAME-N`, each a
   list of `=GROUP#I,J,…` selectors. `scripts/ci.py` balances the parts with the case
   times in `.github/test-timings.json`: the cases that use the same shared program (the
-  self-hosted checker or compiler, which the first case that needs it builds) stay in
-  one part, so each program is built once, and the other cases fill the parts up. In CI
-  the programs come from `lean` as `--selfhost-compiler/--selfhost-checker` store paths,
-  so a part usually builds nothing; the rule is what keeps the `/tmp` fallback and local
-  runs from building the same program twice.
+  self-hosted compiler) stay in one part, so a local miss pays its build once. In CI the
+  program comes from `lean` as a `--selfhost-compiler` store path, so no part builds it.
   A new case counts as its group's median, with the programs most of its group uses.
   `"split-cases": true` gives up that first rule for a shard whose cases are siblings
   over disjoint inputs (the four parts of `selfhost-libdiff`, one file range each), where
@@ -1703,14 +1688,13 @@ the generated reference manual (`result/index.md`, and `result/site`).
   read-only in the store, so a miss (a user's own module) is elaborated and written to
   the write cache as usual.
 * **The Wiz build caches.** Each test shard keeps what the suite builds from Wiz
-  programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`),
-  `.grail`, and — the fallback only — the self-hosted checker and compiler that the
-  tests compile into `/tmp/wiz-selfhost-*`. In CI the `lean` job builds them once
-  (`nix build .#selfhost-compiler .#selfhost-checker` on a master push;
+  programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`) and
+  `.grail`. The self-hosted compiler is not built by the suite: in CI the `lean` job
+  builds it once (`nix build .#selfhost-compiler` on a master push;
   `lib.selfhostWith { wiz; tests; }` over its seeded build on a pull request or an
-  integration push) and the shard passes the store paths as
-  `--selfhost-compiler`/`--selfhost-checker`, so this cache stays cold unless the
-  realisation failed (the shard warns) or the run is a local one. The cache key
+  integration push) and the shard passes the store path as `--selfhost-compiler`; a
+  local run passes the same flag (without one, the selfhost cases fail with the
+  derivation's name). The cache key
   starts with a hash of everything the compiler
   is made of (the `.lean` files, Lean, `flake.lock`), and partial hits only come from the
   same compiler (the elaboration cache's own keys include the wiz binary's hash, but the
@@ -1749,8 +1733,8 @@ the generated reference manual (`result/index.md`, and `result/site`).
 * **Storage.** CI no longer stores the build in the Actions cache: the build lives in the
   Nix store and is shared through Cachix (~350 MB for `wiz` plus its closure; the test
   driver is ~165 MB, with `wiz` in its closure, on x86_64-linux). The Actions cache now
-  holds only the per-shard Wiz build caches (the elaboration cache, `.grail`,
-  `/tmp/wiz-selfhost-*`) and the elan toolchain (~770 MB, saved only by `master`; pull
+  holds only the per-shard Wiz build caches (the elaboration cache, `.grail`)
+  and the elan toolchain (~770 MB, saved only by `master`; pull
   requests restore master's entry), which only the fixpoint/release jobs still need.
   Artifacts are short-lived: test logs 3 days, `test-timings` 7 days on master (2
   elsewhere), `test-timings-baseline` 7 days, the release tarball 90 days for a tag,

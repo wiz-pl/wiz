@@ -584,6 +584,25 @@ def splitParts (decls : Array IR.Decl) (n : Nat) : Array String := Id.run do
     size := size + t.utf8ByteSize
   if cur.isEmpty then parts else parts.push cur
 
+/-- The program's declarations grouped by their module: one translation unit per module,
+in first-appearance order (declarations keep `lowerProgram`'s name order within a unit).
+The module is the unit, not a count: a build of the self-hosted compiler is 28-ish real
+translation units, and a module edited alone changes one of them. `""` is the group of
+declarations with no module of their own (the lowering's generated helpers); the support
+unit is still separate. -/
+def moduleParts (decls : Array IR.Decl) : Array (Name × String) := Id.run do
+  let _ : Unit := match checkDecls decls with
+    | .error e => panic! s!"C backend: {e}"
+    | .ok _ => ()
+  let arities := decls.foldl (fun m d => m.insert d.name d.params.size) {}
+  let cafs := IR.cafs decls
+  let mut order : Array Name := #[]
+  let mut texts : Std.HashMap Name (Array String) := {}
+  for d in decls do
+    if !texts.contains d.moduleName then order := order.push d.moduleName
+    texts := texts.insert d.moduleName ((texts.getD d.moduleName #[]).push (decl arities cafs d true))
+  order.map fun m => (m, String.join (texts.getD m #[]).toList)
+
 /-- A part's C text. -/
 def splitPartText (header body : String) : String :=
   s!"#include \"{header}\"\n\n" ++ body

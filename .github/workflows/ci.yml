@@ -425,11 +425,10 @@ jobs:
       # the store paths of this commit's build (the shards substitute them from Cachix)
       wiz: ${{ steps.nix.outputs.wiz }}
       tests: ${{ steps.nix.outputs.tests }}
-      # the two self-hosted programs (perf H2): built once here and passed to the shards
-      # as `--selfhost-compiler/--selfhost-checker`, instead of every case's `/tmp` cache
-      # rebuilding them from source on a fresh runner
+      # the self-hosted program (perf H2): built once here and passed to the shards as
+      # `--selfhost-compiler`; the test driver no longer builds a compiler itself, and the
+      # checker role is the same program's `check --plain`
       selfhost-compiler: ${{ steps.selfhost.outputs.compiler }}
-      selfhost-checker: ${{ steps.selfhost.outputs.checker }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -553,11 +552,11 @@ jobs:
           echo "wiz: $wiz"; echo "tests: $tests"
           du -sh "$wiz" "$tests"
           nix path-info -S "$wiz" "$tests" | sed 's/^/closure: /'
-      - name: The self-hosted programs (nix build .#selfhost-compiler .#selfhost-checker)
-        # Perf H2: the suite used to build these in a `/tmp` cache keyed on the test
-        # binary's mtime, ~20 times per run (9,257 s, 9.8%). They are derivations now, so
-        # this job builds each once and the shards take the store paths through
-        # `--selfhost-compiler/--selfhost-checker`.
+      - name: The self-hosted program (nix build .#selfhost-compiler)
+        # Perf H2: the suite used to build it in a `/tmp` cache keyed on the test
+        # binary's mtime, ~20 times per run (9,257 s, 9.8%). It is a derivation now, so
+        # this job builds it once and the shards take the store path through
+        # `--selfhost-compiler` (the checker role is its `check --plain`).
         #
         # A pull request takes `lib.selfhostWith` with this job's *seeded* `wiz`/`tests`
         # store paths (the pure packages do not exist there, so `.#selfhost-compiler`
@@ -576,13 +575,10 @@ jobs:
             sys=$(nix eval --impure --raw --expr builtins.currentSystem)
             expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".selfhostWith { wiz = builtins.storePath \"$WIZ\"; tests = builtins.storePath \"$TESTS\"; }"
             comp=$(nix build --impure --no-link --print-out-paths --expr "($expr).compiler")
-            check=$(nix build --impure --no-link --print-out-paths --expr "($expr).checker")
           else
             comp=$(nix build .#selfhost-compiler --no-link --print-out-paths)
-            check=$(nix build .#selfhost-checker --no-link --print-out-paths)
           fi
           echo "compiler=$comp" >> "$GITHUB_OUTPUT"
-          echo "checker=$check" >> "$GITHUB_OUTPUT"
           du -sh "$comp" "$check"
       - name: Save the lean subset cache (a pull request, or an integration push)
         # Untrusted and subset-keyed: this is the only writer of this key, and only a
@@ -1165,24 +1161,19 @@ jobs:
           # that uses one fails to exec - or, in a group that turns any error into a
           # skip, disappears as "the selfhost compiler is unavailable".
           shc='${{ needs.lean.outputs.selfhost-compiler }}'
-          shk='${{ needs.lean.outputs.selfhost-checker }}'
           if [ -z "$wiz" ] || [ -z "$tests" ] || ! nix build --no-link "$wiz" "$tests"; then
             nix build .#wiz .#tests --no-link -L
             wiz=$(nix path-info .#wiz)
             tests=$(nix path-info .#tests)
           fi
-          if [ -n "$shc" ] && [ -n "$shk" ] && nix build --no-link "$shc" "$shk"; then
+          if [ -n "$shc" ] && nix build --no-link "$shc"; then
             echo "selfhost_compiler=$shc" >> "$GITHUB_OUTPUT"
-            echo "selfhost_checker=$shk" >> "$GITHUB_OUTPUT"
           else
-            # left empty on purpose: the tests step reads these outputs, so an empty value
-            # is what makes the driver build the programs in its /tmp cache. Warning only
-            # (the suite still runs), but the message has to be true - it used to say the
-            # driver would build them while the tests step still had the un-realised paths
-            # from `needs.lean.outputs` and the new pathExists guard then threw.
-            echo "::warning title=selfhost::the self-hosted store paths are not substitutable; this shard will build them in /tmp"
+            # The test driver does not build a compiler any more: a selfhost case without
+            # this store path fails with the message naming the derivation. Warning only,
+            # because the other groups in this shard do not need it.
+            echo "::warning title=selfhost::the self-hosted compiler store path is not substitutable; the selfhost cases will fail (build .#selfhost-compiler)"
             echo "selfhost_compiler=" >> "$GITHUB_OUTPUT"
-            echo "selfhost_checker=" >> "$GITHUB_OUTPUT"
           fi
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
@@ -1202,17 +1193,10 @@ jobs:
           echo "$wiz/bin" >> "$GITHUB_PATH"
           du -sh "$wiz" "$tests"
       # What the suite builds from Wiz programs, kept between runs: the elaboration cache
-      # (`--cache`, which the grail-selfhost test uses), grail's `.grail` (the test's
-      # build of the self-hosted checker) and — the fallback only, because `lean` normally
-      # hands this job `--selfhost-compiler/--selfhost-checker` store paths — the
-      # self-hosted checker and compiler that Tests/Elab.lean compiles under /tmp. The
-      # /tmp programs are keyed by their source and the *driver's mtime only*
-      # (Tests/Elab.lean: `hash (prog ++ stamp)`), and a Nix store path's mtime is a
-      # constant, while the libraries they are compiled
-      # against (`lib/Prelude.wiz`, `lib/IO.wiz`, `lib/Std.wiz`, `lib/Sys.wiz`) are read
-      # from the working tree at build time. So the cache key carries those inputs too:
-      # `selfhost/*.wiz` (the tables are `selfhost/Tables.wiz`) and `lib/*.wiz`, on top
-      # of the compiler inputs (`compiler-key`). `restore-keys` stops at that hash, so a
+      # (`--cache`, which the grail-selfhost test uses) and grail's `.grail` (the test's
+      # build of the self-hosted checker). The self-hosted compiler itself is the store
+      # path `lean` hands this job. The cache key carries the compiler inputs
+      # (`compiler-key`); `restore-keys` stops at that hash, so a
       # Prelude change never restores a checker built from the old one; entries restored
       # under the same hash saw the same selfhost/lib sources, and both the elaboration
       # cache and the selfhost programs' inputs are then identical or content-addressed,
@@ -1255,13 +1239,10 @@ jobs:
           SELECT: ${{ matrix.shard.select }}
           JOBS: ${{ matrix.shard.jobs }}
           ALLOW_MISSING_DEPS: "${{ matrix.shard['allow-missing-deps'] }}"
-          # the self-hosted programs from the `lean` job (perf H2); empty means the
-          # driver builds them in its `/tmp` cache as before
-          # the realised paths from this job's nix step (empty when realisation failed, in
-          # which case the driver builds in /tmp); not `needs.lean.outputs`, which are
-          # strings that may name paths this runner never substituted
+          # the realised self-hosted compiler from this job's nix step (not
+          # `needs.lean.outputs`, which is a string that may name a path this runner never
+          # substituted); empty means the selfhost cases fail with the derivation's name
           SELFHOST_COMPILER: ${{ steps.nix.outputs.selfhost_compiler }}
-          SELFHOST_CHECKER: ${{ steps.nix.outputs.selfhost_checker }}
         run: |
           mapfile -t sel <<< "$SELECT"
           mkdir -p logs ~/.cache/wiz
@@ -1297,21 +1278,15 @@ jobs:
           # place a cache miss (or a layer that was substituted from Cachix) can be
           # told apart from a source change, so it names the store path it read.
           echo "tests -- --cache ~/.cache/wiz --cache-ro ${ro[1]} ${jobs_s:+$jobs_s }${allow[*]-}${allow:+ }${sel[*]}"
-          # The self-hosted programs are store paths from the `lean` job (perf H2): built
-          # once there, substituted here, instead of each case's `/tmp` cache rebuilding
-          # them from source on a fresh runner. Empty when `lean` produced none (a shard
-          # can run without it), in which case the driver builds as before.
+          # The self-hosted program is a store path from the `lean` job (perf H2): built
+          # once there, substituted here. The checker role is the same program's
+          # `check --plain`, so there is one flag. Empty means the selfhost cases fail
+          # with the derivation's name (the driver no longer builds one).
           shflags=()
-          if [ -n "$SELFHOST_COMPILER" ] && [ -n "$SELFHOST_CHECKER" ]; then
-            # one program: the checker role is its `check --plain`, and the lean job's two
-            # outputs are the same store path (the binary is `compiler`)
-            shflags=(--selfhost-compiler "$SELFHOST_COMPILER/bin/compiler" \
-                     --selfhost-checker "$SELFHOST_CHECKER/bin/compiler")
+          if [ -n "$SELFHOST_COMPILER" ]; then
+            shflags=(--selfhost-compiler "$SELFHOST_COMPILER/bin/compiler")
           else
-            # Loud on purpose: the shard still runs, but it pays the `/tmp` build this
-            # change exists to remove (perf H2), so a silent fallback would hide a
-            # broken lean-job output for as long as nobody read the timings.
-            echo "::warning title=selfhost::the lean job produced no self-hosted programs; this shard builds them in /tmp (perf H2)"
+            echo "::warning title=selfhost::the lean job produced no self-hosted compiler; the selfhost cases will fail"
           fi
           # the Nix-built driver, exactly as `lake test -- …` would run it; every case's
           # time as JSON lines (scripts/ci.py summary and baseline read them)
