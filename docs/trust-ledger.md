@@ -8,7 +8,7 @@ The counts below are generated from the file (not hand-typed):
 `scripts/trust-counts.py --write` rewrites this marker, `--check` fails when it drifts,
 and the `native` group runs the check.
 
-<!-- trust-counts: rows=857 partial=253 axiom_rows=267 builtin_rows=261 native_rows=76 implemented_by=71 repr=5 extern_declarations=233 seal=8 other_builtin=20 pure_axioms=34 distinct_reasons=558 shared_reasons=299 legacy=0 expired=0 -->
+<!-- trust-counts: rows=866 partial=254 axiom_rows=271 builtin_rows=265 native_rows=76 implemented_by=71 repr=5 extern_declarations=237 seal=8 other_builtin=20 pure_axioms=34 distinct_reasons=560 shared_reasons=306 legacy=0 expired=0 -->
 
 ## What is a source of trust
 
