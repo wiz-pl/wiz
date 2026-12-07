@@ -173,7 +173,8 @@ def runWizC (program : String) : IO Got := do
       return .failed s!"selfhost frontend: {comp.stdout.take 1000}{comp.stderr.take 2000}"
     let rt := (← IO.currentDir) / "selfhost"
     let args := #["-O1", "-w", s!"-I{rt}"] ++ tc.gcCflags.toArray ++
-      #[(dir / "out.c").toString, "-o", (dir / "prog").toString] ++ tc.gcLdflags.toArray
+      #[(dir / "out.c").toString, "-o", (dir / "prog").toString] ++
+      tc.gmp.toArray ++ tc.gcLdflags.toArray
     let cc ← IO.Process.output { cmd := tc.cc, args, cwd := dir }
     if cc.exitCode != 0 then
       match noC cc.stderr with
