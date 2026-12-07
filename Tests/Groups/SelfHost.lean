@@ -4424,7 +4424,10 @@ def selfHostGroup : Group where
         let main := s!"def main : IO Unit := printAll {wizList calls}\n"
         let printAll := "def printAll : List String → IO Unit\n  | .nil => IO.pure ()\n  | .cons s ss => do\n    IO.println s;\n    printAll ss\n"
         unless (expected.filter (· != "error")).length ≥ 30 do throw (IO.userError "too few well-typed terms")
-        selfhostCompileRun (kernel ++ "\n" ++ verdict ++ printAll ++ main) ("\n".intercalate expected ++ "\n") },
+        -- (the C is built at `-O0`, as the other output differentials: the 400 terms make
+        -- the prelude-large program's `-O2` cc1 the memory peak, 16 GB's OOM edge)
+        selfhostCompileRun (kernel ++ "\n" ++ verdict ++ printAll ++ main) ("\n".intercalate expected ++ "\n")
+          (opt := "-O0") },
     -- P2 (soundness review of PR #61). A suspended proof never reaches these positions from
     -- a checked term (it only sits in the proof positions of `cast` and `transp`), so the
     -- values are built by hand, in both kernels.
