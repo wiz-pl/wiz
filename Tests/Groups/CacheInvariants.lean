@@ -380,7 +380,9 @@ def cacheInvariantsGroup : Group where
         let before ← snapshot ro
         let o ← run #["cache", "prune", "--cache", write.toString, "--cache-ro", ro.toString,
                        "--days", "7"]
-        checkEq 0 o.exitCode
+        -- (a refusal's reason is on stderr; `checkEq` on the code alone hides it)
+        if o.exitCode != 0 then
+          throw (IO.userError s!"prune: exit {o.exitCode}\nstdout: {o.stdout}\nstderr: {o.stderr}")
         check ((o.stdout.splitOn "cache prune: removed 3 files").length > 1) s!"stdout: {o.stdout}"
         check ((o.stderr.splitOn "never pruned").length > 1) s!"stderr: {o.stderr}"
         check (!(← oldEntry.pathExists) && !(← oldRegion.pathExists) &&
