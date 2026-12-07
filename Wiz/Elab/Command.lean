@@ -4551,7 +4551,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | some (cmd', r) =>
       modify fun s => { s with nextScope := s.nextScope + 1 }
       recordExp (.rule r.site r.module) (some cmd')
-      elabCommand cmd'
+      elabCommand (prefixDeclName s.globals.namespacePrefix s.module s.legacy cmd')
     | none =>
       -- (HD8) a command macro, written in Wiz
       match s.cmdMacros.lookup k with
@@ -4583,7 +4583,9 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                 match parseCommand chars (← get).tables pos with
                 | .ok (stx, stop) =>
                   let before := (← get).globals.order.size
-                  elabCommand (Elab.locateMarked cmd info spans stx)
+                  let st ← get
+                  elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy
+                    (Elab.locateMarked cmd info spans stx))
                   -- what it declares is declared at the input node (go to definition
                   -- inside the block; the frontend keeps these over the whole command)
                   if !spans.isEmpty then
@@ -4597,7 +4599,12 @@ a proposition is not data (proofs are erased and all its proofs are definitional
               let errorsAfter : Nat := ((← get).messages.filter (·.severity == .error)).size
               if errorsAfter > errorsBefore then
                 report .error info s!"macro {f}: the generated source was rejected (an internal error of the macro, unless reported above); it is:\n{text}"
-            | _ => elabCommand c
+            | _ =>
+              -- a user command macro's declarations take the module prefix like written
+              -- ones (`theorem aTheorem` in package `Kinds.All` is `Kinds.All.aTheorem`,
+              -- not a bare `aTheorem` that collides across modules)
+              let st ← get
+              elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
       | none => match s.procMacros.lookup k with
         | some f =>
           -- a `Macro` for a command kind: one command

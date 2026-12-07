@@ -852,11 +852,12 @@ def docGroup : Group where
             "structure", "class", "inductive", "coinductive", "sealed inductive", "instance",
             "theorem", "abbrev"] do
           checkHas md s!"{k} · `Kinds/All.wiz:"
-        -- (the anchors are the fully qualified names, and the signature is the type)
+        -- (the anchors are the fully qualified names, and the signature is the type;
+        -- command macros' expansions take the module prefix too, as written ones do)
         for n in ["aDef", "aEqns", "aPartial", "anAxiom", "anExtern", "aHandle", "aGlue",
             "AKindsPair", "AStructure", "AStructure.area", "AClass", "anInstance",
             "AnInductive", "ACoinductive", "ASealed", "aTheorem", "aLemma", "anAbbrev"] do
-          checkHas md s!"<a id=\"{n}\"></a>"
+          checkHas md s!"<a id=\"Kinds.All.{n}\"></a>"
         checkHas md "```text\nNat → Nat\n```"
         check (!has md "Nat.succ") "a declaration's body is in the manual" },
     { name := "wiz doc --languages: an external wiz.doc.languages/1 spec renders hdl fences; duplicates and `wiz` are refused", run := fun _ => do
