@@ -9,10 +9,10 @@ set_option compiler.extract_closed false
 namespace Tests.Elab
 
 /-- (S0) A differential test of a native structure: `examples/NAME.wiz`'s `main` gives the
-same value under `#eval` and `#run` (the model) and compiled, C and LLVM (the natives). -/
+same value under `#term` and `#run` (the model) and compiled, C and LLVM (the natives). -/
 def nativesSame (name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  okLibs (src ++ "\n#eval main\n#run main\n") [expected, expected]
+  okLibs (src ++ "\n#term main\n#run main\n") [expected, expected]
   cRunLibs src expected
   cRunLibs src expected (llvm := true)
 
@@ -67,9 +67,9 @@ def nativesGroup : Group where
   name := "natives"
   exercise := "S0: lib/WordArray.wiz, lib/WordMap.wiz, lib/Intern.wiz (docs/stages/29-natives.md)"
   cases := [
-    { name := "word arrays: the model (#eval, #run) and the natives (C, LLVM) agree", run := fun _ =>
+    { name := "word arrays: the model (#term, #run) and the natives (C, LLVM) agree", run := fun _ =>
         nativesSame "wordarray" "24057236113" },
-    { name := "arrays: the model (#eval, #run) and the natives (C, LLVM) agree", run := fun _ =>
+    { name := "arrays: the model (#term, #run) and the natives (C, LLVM) agree", run := fun _ =>
         nativesSame "array" "1039243342" },
     { name := "word maps: the model and the natives agree (growing, erasing, keys above 2^63)", run := fun _ =>
         nativesSame "wordmap" "6735556925" },
@@ -89,8 +89,8 @@ def nativesGroup : Group where
     { name := "the map's find/insert law holds on the model; #print axioms lists the natives", run := fun _ => do
         okLibs ("import WordArray\nimport WordMap\n#check WordArray.U32Array.getD_set\n" ++
           "def m : U64Map Nat := U64Map.ofList [(U64.ofNat 1, 10), (U64.ofNat 2, 20)]\n" ++
-          "#eval (match U64Map.find (U64Map.insert m (U64.ofNat 3) 30) (U64.ofNat 3) with | .some v => v | .none => 0)\n" ++
-          "#eval (match U64Map.find (U64Map.insert m (U64.ofNat 2) 22) (U64.ofNat 2) with | .some v => v | .none => 0)")
+          "#term (match U64Map.find (U64Map.insert m (U64.ofNat 3) 30) (U64.ofNat 3) with | .some v => v | .none => 0)\n" ++
+          "#term (match U64Map.find (U64Map.insert m (U64.ofNat 2) 22) (U64.ofNat 2) with | .some v => v | .none => 0)")
           ["WordArray.U32Array.getD_set : (a : WordArray.U32Array) → (i : Nat) → (x : U32) → (d : U32) → Nat.lt i (WordArray.U32Array.size a) = .true → WordArray.U32Array.getD (WordArray.U32Array.set a i x) i d = x",
            "30", "22"]
         let src := "import WordArray\ndef len (a : WordArray.U8Array) : Nat := WordArray.U8Array.size (WordArray.U8Array.push a (U8.ofNat 1))\n#print axioms len"
