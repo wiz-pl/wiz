@@ -428,9 +428,10 @@ def compiled (src : String) (llvm : Bool) : IO (Option String) := do
     if e.isToolchain then skipMissing "no toolchain"; pure none
     else throw (IO.userError e.message)
 
-/-- What `#eval main` prints. -/
+/-- What `#term main` prints (the constructor readback `#eval` used to print; `#eval`
+now goes through `Repr`, and these programs' expected values are the readback). -/
 def evaluated (src : String) : IO String := do
-  let s ← elabLib (src ++ "#eval main\n")
+  let s ← elabLib (src ++ "#term main\n")
   match s.messages.toList.filter (·.severity == .info) |>.getLast? with
   | some m => pure m.text
   | none => throw (IO.userError "#eval printed nothing")

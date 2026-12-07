@@ -66,8 +66,9 @@ private def secret : Nat := 0
 "
 
 def useSrc : String := "import Shapes.Basic
-/-- Twice the area, see `Shape.area`. -/
-def twice (s : Shape) : Nat := Nat.add (Area.area s) (Area.area s)
+/-- Twice the area, see `Shapes.Basic.Shape.area`. -/
+def twice (s : Shapes.Basic.Shape) : Nat :=
+  Nat.add (Shapes.Basic.Area.area s) (Shapes.Basic.Area.area s)
 "
 
 def pkgFiles : List (String × String) :=

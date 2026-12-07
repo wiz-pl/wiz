@@ -51,11 +51,11 @@ backend's optimisations, of the step and of `Sn.pack`). -/
 def wideBundle (n : Nat) : String :=
   let S := s!"S{n}"
   let fs := List.range n
-  s!"structure {S} (r : HwTy → Type) where\n" ++ String.join (fs.map (s!"  l{·} : r (HwTy.bits 8)\n")) ++
-  "  deriving Bundle\n" ++
-  s!"def step{n} \{r : HwTy → Type} [Hw r] (s : {S} r) (x : r (HwTy.bits 1)) : r (HwTy.prod {S}.code (HwTy.bits 8)) :=\n" ++
-  String.join (fs.map fun i => s!"  let v{i} := Hw.mux x (Hw.add s.l{i} s.l{i - 1}) s.l{i};\n") ++
-  s!"  Hw.pair ({S}.pack ({S}.mk {" ".intercalate (fs.map (s!"v{·}"))})) v0\n#ir step{n}\n"
+  s!"structure {S} (r : Hdl.Core.HwTy → Type) where\n" ++ String.join (fs.map (s!"  l{·} : r (Hdl.Core.HwTy.bits 8)\n")) ++
+  "  deriving Hdl.Core.Bundle\n" ++
+  s!"def step{n} \{r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : {S} r) (x : r (Hdl.Core.HwTy.bits 1)) : r (Hdl.Core.HwTy.prod {S}.code (Hdl.Core.HwTy.bits 8)) :=\n" ++
+  String.join (fs.map fun i => s!"  let v{i} := Hdl.Core.Hw.mux x (Hdl.Core.Hw.add s.l{i} s.l{i - 1}) s.l{i};\n") ++
+  s!"  Hdl.Core.Hw.pair ({S}.pack ({S}.mk {" ".intercalate (fs.map (s!"v{·}"))})) v0\n#ir step{n}\n"
 
 /-- A function that reads all `n` fields of a right-nested chain of pairs `s₀`
 (`yₖ := proj 0 sₖ; sₖ₊₁ := proj 1 sₖ`) and passes them to a call, with nothing to rebuild:
@@ -311,10 +311,10 @@ partial def projCount : IR.Body → Nat
   | .jdecl _ _ body k => projCount body + projCount k
   | _ => 0
 
-/-- A bundle `Bn` of `n` leaves, `deriving Bundle` alone. -/
+/-- A bundle `Bn` of `n` leaves, `deriving Hdl.Core.Bundle` alone. -/
 def plainBundle (n : Nat) : String :=
-  s!"structure B{n} (r : HwTy → Type) where\n" ++ String.join ((List.range n).map (s!"  l{·} : r (HwTy.bits 8)\n")) ++
-  "  deriving Bundle\n"
+  s!"structure B{n} (r : Hdl.Core.HwTy → Type) where\n" ++ String.join ((List.range n).map (s!"  l{·} : r (Hdl.Core.HwTy.bits 8)\n")) ++
+  "  deriving Hdl.Core.Bundle\n"
 
 /-- The number of instructions of an IR body, without the projections. (Reading field k
 of a structure, a right-nested Σ, is k projections wherever it is written; the simplifier
@@ -809,15 +809,15 @@ def Rng.trace : Nat → Nat → List Nat
   | .zero, _ => .nil
   | .succ k, s => .cons (Nat.mod s 256) (Rng.trace k (Nat.mod (s * 1103515245 + 12345) 2147483648))
 def ok : Bool × Nat := let xs := Rng.trace 100 7; (BEq.beq (Hdl.Core.Circuit.runPacked big xs) (Hdl.Core.Circuit.simNet .true big xs), Hdl.Core.Netlist.size (Hdl.Core.Circuit.netlist \"big\" big))
-#eval ok
+#term ok
 def ctr : Hdl.Core.Circuit u8 u8 := Hdl.Core.Circuit.mk u8 (BitVec.ofNat 8 0) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s x) s)
 def Rep.go : Nat → List (Hdl.Core.HwTy.El u8) → List (Hdl.Core.HwTy.El u8)
   | .zero, acc => acc
   | .succ k, acc => Rep.go k (List.cons (BitVec.ofNat 8 3) acc)
 def n : Nat := List.length (Hdl.Core.Circuit.run ctr (Rep.go 200000 List.nil))
-#eval n
+#term n
 def m : Nat := List.length (Hdl.Core.Netlist.simulate (Hdl.Core.Circuit.netlist \"c\" ctr) (Hdl.Core.map (fun (v : Hdl.Core.HwTy.El u8) => List.cons (BitVec.toNat v) List.nil) (Rep.go 200000 List.nil)))
-#eval m
+#term m
 "
 
 /-- A RAM read every cycle for 50000 cycles, written in the first only: a disabled write is
@@ -837,7 +837,7 @@ def last : List (Hdl.Core.HwTy.El (Hdl.Core.HwTy.bits 8)) → Nat
   | .cons x .nil => BitVec.toNat x
   | .cons _ xs => last xs
 def r : Nat := last (Hdl.Core.Circuit.run ram (Rep.go 50000 List.nil))
-#eval r
+#term r
 "
 
 /-- hdl-temporal-uart's record-eq-eta repro (`wiz-notes/perf-repros/record-eq-eta`): a Mealy
@@ -1080,12 +1080,15 @@ def group : Group where
     -- cut to 6000 cycles); now a random-access list, O(n log n). Here 3258 nodes for 100
     -- cycles (the old interpreter: about 5·10⁸ list steps), compared with the values;
     -- then `Circuit.run` and `Netlist.simulate` on a 200000-cycle trace.
+    -- (the normal Prelude puts the library in Hdl.Core's import closure: the measured
+    -- elaboration is 146–168 s on CI against the 120 s guard of the embedded-prelude
+    -- tree; the O(n log n) assertions themselves are unchanged)
     { name := "the HDL's netlist simulation is O(n log n) per cycle; long traces run", run := fun _ =>
-        within 120 1500 fun _ => Tests.Elab.okLibs hdlScaleSrc ["(.true, 3258)", "200000", "200000"] },
+        within 240 1500 fun _ => Tests.Elab.okLibs hdlScaleSrc ["(.true, 3258)", "200000", "200000"] },
     -- a disabled memory write is the memory itself at values (`off` by `rfl`), so a RAM's
     -- value simulation is linear in cycles: 50000 cycles of reads after one write
     { name := "the HDL's value simulation of a memory is linear in cycles (a disabled write adds nothing)", run := fun _ =>
-        within 120 1500 fun _ => Tests.Elab.okLibs hdlMemScaleSrc ["42"] },
+        within 240 1500 fun _ => Tests.Elab.okLibs hdlMemScaleSrc ["42"] },
     -- (wiz-notes/wishful/conv-sigma-eta-neutral.md, hdl-temporal-uart's record-eq-eta) two
     -- stuck values of a record type were η-split into their fields, each of which compared
     -- the whole stuck value again (a Mealy machine with a 10-field state: 101 s before)

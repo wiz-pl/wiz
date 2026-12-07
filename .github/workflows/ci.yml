@@ -740,9 +740,10 @@ jobs:
       needs.changes.outputs.subset_packages == 'true' &&
       needs.lean.result == 'success'
     runs-on: ubuntu-latest
-    # 60 min: scry's `grail build scry` is the longest single package (~12 min measured
-    # in scry.yml); each matrix leg now waits only for its own work.
-    timeout-minutes: 60
+    # 90 min: the legs are independent; scry's `grail build scry` is ~12 min, but the
+    # Hdl standalone leg (32 examples, `grail build`/`grail test` in a copied package)
+    # was cancelled at the old 60-minute wall on the normal-Prelude tree.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
