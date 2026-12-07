@@ -1,4 +1,5 @@
 import Tower.Install
+import Deriving
 -- tower's commands (stage 26c; ported from the Lean reference implementation,
 -- `Tower/Cli.lean`, removed in 26h).
 --
@@ -198,6 +199,8 @@ structure Tower.Cli.Opts where
   source : Option String
   force : Bool
   rest : List String
+-- (`#eval` prints through `Repr`, stage 21u: the tests print the parsed options)
+deriving instance Repr for Tower.Cli.Opts
 
 partial def Tower.Cli.installOpts : List String → Tower.Cli.Opts
   | .nil => Tower.Cli.Opts.mk .nil .none .false .nil
