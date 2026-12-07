@@ -397,8 +397,15 @@ def Scry.WebCmd.webRun (o : Scry.WebCmd.WebOpts) : EIO Nat := do
          ("lsp-client.js", "lsp-client.js")]);
   frameworkCopied ← (match assets with
     | .none => EIO.pure ([] : List String)
-    | .some d => Scry.webCopyFrameworkGo d out
-        ["mount.js", "driver.js", "runtime.js", "adopt.js"]);
+    | .some d => do
+      -- The framework's module graph, not a hand list: `driver.js` grew an import of
+      -- `wire.js` and the copy list did not, so the page's dynamic
+      -- `import("./framework/mount.js")` failed with "Failed to fetch dynamically
+      -- imported module" while the SSR stayed in place. Copy every `.js` beside it;
+      -- the browser loads only what the imports reach.
+      names ← FS.listDir (String.append d "/framework");
+      Scry.webCopyFrameworkGo d out
+        (List.filter (fun n => String.endsWith n ".js") names));
   runtimeCopied ← (match o.ui with
     | .none => EIO.pure Bool.false
     | .some src => Scry.webCopyUi src out);

@@ -245,6 +245,31 @@ its 3664 s on n jobs without changing what any file is compared against. `--ratc
 compares the run's verdicts with a checked-in `file<TAB>verdict` baseline and exits 1 on
 a regression (a file that was `ok` and no longer is, or a new file with a gap); the
 group's sweep cases use `Tests/libdiff-baseline.tsv`. -/
+/-- The composed self-hosted program as source, for the Nix derivations that build
+`.#selfhost-compiler`/`.#selfhost-checker` (`Wiz/Selfhost.lean` holds the composition; a
+derivation cannot call Lean, so the driver prints it).
+
+`--lib-root DIR` bakes `DIR` in as `defaultLibRoot`. A derivation must pass it: the
+program runs from the test cache and the cases' temp directories, where "beside the
+executable" finds no `lib/`, and a store path has no checkout ancestors. Without a
+root a program that imports the ordinary `Prelude` fails with `cannot find module
+Prelude`. The bare form keeps the historical defaults (`""` for the compiler, `"lib"`
+for the checker). -/
+def selfhostSource (name : String) (root : Option String) : IO UInt32 := do
+  let (files, render) ← match name with
+    | "compiler" =>
+      pure (Wiz.Selfhost.compilerFiles,
+        fun srcs => Wiz.Selfhost.compilerSource srcs (root.getD ""))
+    | "checker" =>
+      pure (Wiz.Selfhost.checkerFiles,
+        fun srcs => Wiz.Selfhost.checkerSource srcs (root.getD "lib"))
+    | _ => do
+      IO.eprintln s!"--selfhost-source: 'compiler' or 'checker', not '{name}'"
+      return 2
+  let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
+  IO.print (render srcs)
+  pure 0
+
 def mainImpl (args : List String) : IO UInt32 := do
   -- a `panic!` fails the case that hits it (each case runs in its own process), as it
   -- fails `wiz check`; `--panic-probe continue` turns it off again
@@ -332,16 +357,8 @@ def mainImpl (args : List String) : IO UInt32 := do
   -- The composed self-hosted program as source, for the Nix derivations that build
   -- `.#selfhost-compiler`/`.#selfhost-checker` (`Wiz/Selfhost.lean` holds the
   -- composition; a derivation cannot call Lean, so the driver prints it).
-  | ["--selfhost-source", name] =>
-    let (files, render) ← match name with
-      | "compiler" => pure (Wiz.Selfhost.compilerFiles, fun srcs => Wiz.Selfhost.compilerSource srcs "")
-      | "checker" => pure (Wiz.Selfhost.checkerFiles, Wiz.Selfhost.checkerSource)
-      | _ => do
-        IO.eprintln s!"--selfhost-source: 'compiler' or 'checker', not '{name}'"
-        return 2
-    let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
-    IO.print (render srcs)
-    pure 0
+  | ["--selfhost-source", name] => selfhostSource name none
+  | ["--selfhost-source", name, "--lib-root", root] => selfhostSource name (some root)
   | "--run" :: rest => runOne rest
   -- (D1) check a file with the given regularity mode, in a child process that the test
   -- can time out: `Elab.checkDiverges`

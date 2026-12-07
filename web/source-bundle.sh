@@ -78,9 +78,14 @@ need() {
   [ -f "$OUT/$1" ] || { echo "source-bundle: scry web wrote no $OUT/$1" >&2; exit 1; }
 }
 for f in index.html app.js app.css source-static.js source-live.js lsp-client.js \
-         framework/mount.js framework/driver.js framework/runtime.js framework/adopt.js \
          data/manifest.json data/findings.json; do
   need "$f"
+done
+# The framework's whole `.js` surface, from the source directory: the page imports its
+# graph dynamically, and a hand list here missed `wire.js` once (the browser then failed
+# "Failed to fetch dynamically imported module" and left the SSR unmounted).
+for f in "$ASSETS"/framework/*.js; do
+  need "framework/$(basename "$f")"
 done
 
 # The runtime, both halves. `scry web --ui` copies only the module; `source-app.js` imports

@@ -487,16 +487,11 @@ EOF
                 ./web/build-playground.sh ./web/playground-exports.wiz
                 # the module list the script reads from the Lean side, one source for both
                 ./Wiz/Selfhost.lean
-                # (every file `frontendFiles` names: `build-playground.sh` reads that list
-                # out of `Wiz/Selfhost.lean`, so a module missing here is a missing file in
-                # the sandbox, not a smaller build)
-                ./selfhost/Lex.wiz ./selfhost/Parse.wiz ./selfhost/Protected.wiz
-                ./selfhost/Kernel.wiz ./selfhost/CParse.wiz ./selfhost/CGlue.wiz
-                ./selfhost/Builtin.wiz ./selfhost/Natives.wiz
-                ./selfhost/Frontend.wiz ./selfhost/Coinductive.wiz ./selfhost/Inductive.wiz
-                ./selfhost/Match.wiz ./selfhost/Elab.wiz ./selfhost/Commands.wiz
-                ./selfhost/Macros.wiz ./selfhost/Modules.wiz
-                ./selfhost/Tables.wiz
+                # the whole directory, not a hand list of `frontendFiles`: the list grew
+                # `DescNames.wiz`/`AttrNames.wiz` and this copy did not, so the sandbox
+                # failed on `sed: can't read selfhost/DescNames.wiz`. `build-playground.sh`
+                # still reads the modules it concatenates out of `Wiz/Selfhost.lean`.
+                ./selfhost
                 # the page files the script copies into OUT, and the generator that
                 # fills the static-complete page (the same Loom renderer as the runtime)
                 ./web/playground.html ./web/playground.js
@@ -1468,7 +1463,11 @@ EOF
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
-              ${testsPkg}/bin/tests --selfhost-source ${name} > ${from}.wiz
+              # `$out/lib` is the library root baked in as `defaultLibRoot`: the tests run
+              # this program from their cache and temp directories, not from the
+              # checkout, so "beside the executable" cannot find `Prelude.wiz`. The
+              # install phase puts `lib/` there.
+              ${testsPkg}/bin/tests --selfhost-source ${name} --lib-root "$out/lib" > ${from}.wiz
               # No --cflags/--ldflags/--gmp here: the wrapped `wiz` already carries the
               # toolchain's full flags (GMP, and Boehm's -lgc through --gc-ldflags), and
               # these options REPLACE the wrapper's rather than adding to them - spelling
@@ -1479,6 +1478,11 @@ EOF
             installPhase = ''
               runHook preInstall
               install -Dm755 ${name} $out/bin/${name}
+              # The library the program's `defaultLibRoot` names, beside the binary so
+              # the derivation is self-contained: the whole `lib/` (the ordinary Prelude
+              # and every module it can import), not just the seeded five.
+              mkdir -p $out/lib
+              cp -R lib/. $out/lib/
               # The identity the harness checks for an override (`<exe>.selfhost-id` must
               # equal `tests --selfhost-identity <name>` for this tree): a property of the
               # artifact, so a store path from CI is accepted and a stale /tmp binary is
