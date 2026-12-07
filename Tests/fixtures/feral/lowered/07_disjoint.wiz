@@ -8,11 +8,11 @@ structure Stats where
   misses : U64
 
 -- generated for every field: a lens, its laws, and independence of distinct fields
-def Stats.hitsL : Lens Stats U64 := fun s => (s.hits, fun h => Stats.mk h s.misses)
-def Stats.missesL : Lens Stats U64 := fun s => (s.misses, fun m => Stats.mk s.hits m)
-def Stats.hitsL_lawful : Lens.Lawful Stats.hitsL := (fun s => rfl, fun s a => rfl, fun s a b => rfl)
-def Stats.missesL_lawful : Lens.Lawful Stats.missesL := (fun s => rfl, fun s a => rfl, fun s a b => rfl)
-def Stats.hits_misses_indep : Lens.Indep Stats.hitsL Stats.missesL :=
+def Stats.hitsL : Optic.Lens Stats U64 := fun s => (s.hits, fun h => Stats.mk h s.misses)
+def Stats.missesL : Optic.Lens Stats U64 := fun s => (s.misses, fun m => Stats.mk s.hits m)
+def Stats.hitsL_lawful : Optic.Lens.Lawful Stats.hitsL := (fun s => rfl, fun s a => rfl, fun s a b => rfl)
+def Stats.missesL_lawful : Optic.Lens.Lawful Stats.missesL := (fun s => rfl, fun s a => rfl, fun s a b => rfl)
+def Stats.hits_misses_indep : Optic.Lens.Indep Stats.hitsL Stats.missesL :=
   (fun s a => rfl, fun s b => rfl, fun s a b => rfl)
 
 -- fn bump2 {'a 'b} (a : &'a mut U64) (b : &'b mut U64) : Unit := { *a += 1; *b += 2 }
@@ -54,7 +54,7 @@ def record {0 ρ : Region} (1 s : Uniq ρ Stats) : Result1 Unit (Uniq ρ Stats) 
       | .err e => .err e r)
 
 -- (2) The same through the optics library: a borrow of one field through its lens
--- (`Uniq.zoom`), then one borrow of both places (`Lens.pair`, lawful because the
+-- (`Uniq.zoom`), then one borrow of both places (`Optic.Lens.pair`, lawful because the
 -- fields are independent) split into two live borrows (`Uniq.both`).
 def record_optic {0 ρ : Region} (1 s : Uniq ρ Stats) : Result1 Unit (Uniq ρ Stats) :=
   match Uniq.zoom Stats.hitsL s (fun ρ' h s x =>
@@ -63,7 +63,7 @@ def record_optic {0 ρ : Region} (1 s : Uniq ρ Stats) : Result1 Unit (Uniq ρ S
     | .ok y => .ok () (Uniq.write x y)
     | .err e => .err e x) with
   | .ok u s =>
-    Uniq.zoom (Lens.pair Stats.hitsL Stats.missesL) s (fun ρ' h s hm =>
+    Uniq.zoom (Optic.Lens.pair Stats.hitsL Stats.missesL) s (fun ρ' h s hm =>
       Uniq.both hm (fun ρ'' h' a b => bump2 a b))
   | .err e s => .err e s
 

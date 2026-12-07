@@ -438,9 +438,9 @@ def group : Group where
     { name := "Text's helpers: Fe.split and handle-pack words, byte for byte, and linear on long input", run := fun _ => do
         -- (the prefixes are accumulated reversed and reversed once; the output is what the
         -- former quadratic `List.append acc (.cons c .nil)` loops gave)
-        let src := pre ++
+        let src := "import Deriving\n" ++ pre ++
           "#term Fe.split \"x.f.g\"\n#term Fe.split \"\"\n#term Fe.split \".f\"\n" ++
-          "#term Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
+          "#eval Fe.wordsOf .nil (String.chars \"  (x,y) ,  (a, (b, c)) \")\n" ++
           "def rep (n : Nat) (c : Char) (acc : List Char) : List Char := match n with\n" ++
           "  | .zero => acc\n  | .succ m => rep m c (.cons c acc)\n" ++
           "def longName : String := String.ofChars (List.append (rep 20000 (Char.mk 97) .nil) (String.chars \".tail\"))\n" ++
