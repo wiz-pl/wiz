@@ -107,7 +107,7 @@ def pieceOf (o : Options) (mods : Array Module) (names : List String) (wasm : Bo
     ("d", (docText doc).take 500 |>.toString), ("s", ""), ("u", pageOf m.name)]]
   for e in es do
     for x in #[e] ++ e.children do
-      rows := rows.push (Json.mkObj [("n", x.name), ("m", m.name), ("k", x.kind),
+      rows := rows.push (Json.mkObj [("n", shortOf m.name x.name), ("m", m.name), ("k", x.kind),
         ("d", (docText x.doc).take 500 |>.toString),
         ("s", (x.sigText.take 500).toString), ("u", apiHref m x)])
   let tEnd ← IO.monoMsNow

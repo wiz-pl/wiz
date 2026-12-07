@@ -683,7 +683,7 @@ def docGroup : Group where
         -- the JSON the Wasm module reads: tagged text and the subterm table
         checkHas basic "<script type=\"application/json\" id=\"wiz-doc-data\">"
         let data ← IO.FS.readFile (out / "Shapes.Basic.json")
-        checkHas data "\"tag\":[{\"kind\":\"const\",\"name\":\"Shape\""
+        checkHas data "\"tag\":[{\"kind\":\"const\",\"name\":\"Shapes.Basic.Shape\""
         checkHas data "\"definition\":{\"href\":\"#Shape\"" },
     { name := "grail doc: the package's lib targets", run := fun _ => do
         let dir ← mkTree pkgFiles
@@ -818,7 +818,7 @@ def docGroup : Group where
         checkHas md "Sized Ref.A.Pair"
         checkHas md "Sized Nat"
         -- (its field, with a doc comment)
-        checkHas md "<a id=\"Sized.size\"></a>"
+        checkHas md "<a id=\"Ref.A.Sized.size\"></a>"
         checkHas md "— how big it is"
         -- (the module's own infix operator, with precedence and associativity)
         checkHas md "| `+?` | infixl | 33 | left |"

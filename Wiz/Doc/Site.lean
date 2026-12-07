@@ -373,7 +373,7 @@ def apiSection (c : Ctx) (m : Module) (es : Array Entry) : String :=
 /-- The API index's rows as JSON (`api.json`): the machine-readable form of `api.html`. -/
 def apiRows (m : Module) (es : Array Entry) : Array Json :=
   es.flatMap fun e => (#[e] ++ e.children).map fun x =>
-    Json.mkObj [("name", x.name), ("module", m.name), ("kind", x.kind),
+    Json.mkObj [("name", shortOf m.name x.name), ("module", m.name), ("kind", x.kind),
       ("sig", x.sigText), ("doc", docText x.doc), ("href", apiHref m x)]
 
 /-- JSON inside `<script>`: `</` can't end the element. -/

@@ -88,7 +88,7 @@ def floatProgram (cells : Array SCell) : String :=
 
 /-- `main : IO Unit`, printing one value per line, in the selfhost Prelude fragment. -/
 def selfhostProgram (cells : Array SCell) : String :=
-  "import Prelude\nimport IO\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
+  "import Prelude\nimport IO\nimport Text\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
   "def main : IO Unit := do\n" ++
   (String.join (cells.toList.map fun c =>
     s!"  IO.println (Nat.toString ({c.expr}));\n")) ++
