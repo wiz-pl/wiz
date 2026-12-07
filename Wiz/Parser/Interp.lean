@@ -133,7 +133,8 @@ def tableIndices (table : Std.HashMap String (Array Nat)) (fallback : Array Nat)
   let keys := match tk with
     | some t => tokenKeys t.tok
     | none => []
-  keys.foldl (fun (acc : Array Nat) k => acc ++ table.getD k #[]) fallback
+  keys.foldl (fun (acc : Array Nat) k =>
+    (table.getD k #[]).foldl (fun (a : Array Nat) x => a.push x) acc) fallback
 
 
 mutual

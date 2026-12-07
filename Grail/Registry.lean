@@ -190,7 +190,7 @@ def lookupVendor (dir : System.FilePath) (sha256 : String) : IO (Option System.F
     let mut hits : Array System.FilePath := #[]
     for e in ← dir.readDir do
       if e.fileName.startsWith (sha256 ++ ".") then hits := hits.push e.path
-    if let some p := (hits.qsort (fun a b => a.toString < b.toString)).toList.head? then
+    if let some p := (hits.qsort (fun a b => a.toString < b.toString)).toList.head? then  -- complexity: ok (a handful of hash files)
       return some p
   pure none
 

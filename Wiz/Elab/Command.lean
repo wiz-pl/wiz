@@ -2383,7 +2383,7 @@ private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck
     if pos != 0 then return .notApplicable
     -- the structural argument's type head, for qualifying a dotted constructor
     let domHead := typeHead ((d.getArg 4).getArg 1)
-    infos := infos ++ [(name, binders.size, domHead, cls)]
+    infos := infos ++ [(name, binders.size, domHead, cls)]  -- complexity: ok (one entry per clause)
   let group := infos.map (·.1)
   for (name, nParams, _, cls) in infos do
     for (pats, rhs) in cls do

@@ -188,7 +188,7 @@ def runtimeNativeNames (runtime : String) : List String :=
     match (runtime.splitOn "Object.entries({").drop 1 with
     | [] => []
     | s :: _ => ((s.splitOn "})) {").headD "").splitOn "\n" |>.filterMap tableEntry
-  (literal ++ fromTable).eraseDups
+  (literal ++ fromTable).eraseDups  -- complexity: ok (the native tables are a handful of entries)
 
 def checkExtern (nativeNames : List String) (key : Name) : Except String Unit :=
   match RVal.ExternSig.ofKey? key with

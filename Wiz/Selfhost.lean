@@ -114,9 +114,9 @@ def libraryKinds (before after : ParserTables) : List Name := Id.run do
     let bl := leadOf before n
     let bt := trailOf before n
     for lp in c.leading.toList do
-      unless bl.contains (ruleTextL lp) || seedKinds.contains lp.kind do out := out ++ [lp.kind]
+      unless bl.contains (ruleTextL lp) || seedKinds.contains lp.kind do out := out ++ [lp.kind]  -- complexity: ok (a few dozen rules, once at build)
     for tp in c.trailing.toList do
-      unless bt.contains (ruleTextT tp) || seedKinds.contains tp.kind do out := out ++ [tp.kind]
+      unless bt.contains (ruleTextT tp) || seedKinds.contains tp.kind do out := out ++ [tp.kind]  -- complexity: ok (a few dozen rules, once at build)
   pure out
 
 def wizTables (t : ParserTables) (excluded : List Name := []) (pfx : String := "") : String := Id.run do
@@ -131,13 +131,13 @@ def wizTables (t : ParserTables) (excluded : List Name := []) (pfx : String := "
       if excluded.contains lp.kind then continue
       let rn := pfx ++ ruleName i lp.kind
       i := i + 1
-      out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"
+      out := out ++ s!"def {rn} : Leading := Leading.mk {wizLit lp.kind} {lp.prec} {lp.priority} {wizPD lp.p}\n"  -- complexity: ok (a few dozen rules, once at build)
       lsteps := lsteps ++ [(n, rn, "registerLeading")]
     for tp in cat.trailing.toList do
       if excluded.contains tp.kind then continue
       let rn := pfx ++ ruleName i tp.kind
       i := i + 1
-      out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"
+      out := out ++ s!"def {rn} : Trailing := Trailing.mk {wizLit tp.kind} {tp.prec} {tp.lhsPrec} {tp.priority} {wizPD tp.p}\n"  -- complexity: ok (a few dozen rules, once at build)
       tsteps := tsteps ++ [(n, rn, "registerTrailing")]
   -- the categories, empty, one `Cat.mk` each: NOT `List.map` — that is `lib/Text.wiz`, and the
   -- checker program has only `import Prelude`
@@ -287,7 +287,7 @@ def runtimeNatives : IO (List String) := do
       else none
     if let some r := raw then
       let n := unmangle r.trimAscii.toString
-      if !n.isEmpty && !out.contains n then out := out ++ [n]
+      if !n.isEmpty && !out.contains n then out := out ++ [n]  -- complexity: ok (the runtime's NATIVE list is small, once at build)
   pure out
 
 /-- `selfhost/Natives.wiz`: the derived list as a checked-in module, like the tables. -/

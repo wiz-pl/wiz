@@ -3073,9 +3073,9 @@ partial def compileMatch (ctx : LocalCtx R) (vars : List Lvl) (clauses : List (M
     -- all variables: bind them and elaborate the right-hand side
     let mut binds := cl.binds
     for (ns, v) in asViews, x in vars do
-      for n in ns do binds := binds ++ [(n, typeOf x, Val.var x)]
+      for n in ns do binds := binds ++ [(n, typeOf x, Val.var x)]  -- complexity: ok (the clause's binders are a handful)
       if let .var n := v then
-        binds := binds ++ [(n, typeOf x, Val.var x)]
+        binds := binds ++ [(n, typeOf x, Val.var x)]  -- complexity: ok (the clause's binders are a handful)
     let mut rhs := cl.rhs
     if let some rc := rc then
       let ihType (l : Lvl) : Option (VTy R) := ctx.types[ctx.lvl - l - 1]?
