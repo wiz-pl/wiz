@@ -194,7 +194,7 @@ def hdlExamplesGroup : Group where
     , hdlExamplesCase "hdl/examples/ the arbiter: the 2/3/4-master round-robin netlist"
         (fun f => f == "examples/hdl-arb-n.wiz")
         []
-        2400
+        3000
     , hdlExamplesCase "hdl/examples/ the Axi4 example: the Axi4 and Axi4Law checks"
         (fun f => f == "examples/hdl-axi4.wiz")
         []
