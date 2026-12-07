@@ -150,7 +150,7 @@ def toolchainGroup : Group where
         check ((tc.render.splitOn "cache-verify strict").length > 1) tc.render },
     { name := "wiz cache verify/manifest, and a --cache-ro layer is refused unless opted in", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#term x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let run (args : Array String) := IO.Process.output { cmd := wiz, args, cwd := some dir }
@@ -253,7 +253,7 @@ def toolchainGroup : Group where
     { name := "-I DIR adds a module root", run := fun _ => do
         let dir ← mkTree [("Pkg/Three.wiz", "import Prelude\ndef three : Nat := 3\n")]
         let (tc, _) := ({} : Toolchain).parseFlags ["check", "main.wiz", "-I", dir.toString]
-        let src := "import Pkg.Three\n#term three\n"
+        let src := "import Pkg.Three\n#term Pkg.Three.three\n"
         let ms ← Module.loadClosure ("lib" :: tc.searchPath) src
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := loaderOf ms }
         checkEq "[2:1: info: 3]" (toString (s.messages.toList.map (·.render src))) },
@@ -303,7 +303,7 @@ def toolchainGroup : Group where
         checkEq 2 (← run #["cache", "prune", "--bogus"]).exitCode },
     { name := "--cache-prune DAYS prunes the write cache before a run (a pruned entry is a miss)", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#term x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let base : Array String := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
@@ -333,7 +333,7 @@ def toolchainGroup : Group where
         checkEq 1 (← go #["--cache-prune", "0"]).exitCode },
     { name := "--cache-ro with --region-cache serves the read-only layer (opted in) and never writes it", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#term x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let ro ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let coldArgs : Array String := #["check", "main.wiz", "-I", dir.toString, "--cache", ro.toString,
@@ -456,7 +456,7 @@ def toolchainGroup : Group where
         let storeOff ← Cache.Store.layered (R := ZeroOneMany) (some write) [] binary (.off)
         check (← storeOff.getEntry k).isSome "the explicit off mode lost the old lookup" },
     { name := "wiz check --region-cache: a warm run comes from regions, and corrupt ones are misses", run := fun _ => do
-        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"), ("main.wiz", "import M\n#term x\n")]
+        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"), ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,

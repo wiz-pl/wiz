@@ -273,13 +273,13 @@ def toolingGroup : Group where
         -- a prelude module is an ordinary module: it imports the Prelude itself
         IO.FS.writeFile (dir / "Pre.wiz") "import Prelude\ndef preValue : Nat := 40 + 2\n"
         -- `--prelude M` (with `-I DIR`) is an implicit `import M` before the session
-        let (code, out, err) := ← runRepl "#term preValue + 1\n#check preValue\n:quit\n"
+        let (code, out, err) := ← runRepl "#term Pre.preValue + 1\n#check Pre.preValue\n:quit\n"
           ["-I", dir.toString, "--prelude", "Pre"]
         checkEq 0 code
         check ((out.splitOn "43").length > 1) s!"the prelude's value is not in scope:\n{out}\n{err}"
         check ((out.splitOn "preValue : Nat").length > 1) s!"the prelude's definition is not in scope:\n{out}\n{err}"
         -- `-p` is the short form
-        let (code, out, err) := ← runRepl "#term preValue\n:quit\n" ["-I", dir.toString, "-p", "Pre"]
+        let (code, out, err) := ← runRepl "#term Pre.preValue\n:quit\n" ["-I", dir.toString, "-p", "Pre"]
         checkEq 0 code
         check ((out.splitOn "42").length > 1) s!"`-p` did not import the module:\n{out}\n{err}"
         -- a missing module is an error at startup, before any input is read

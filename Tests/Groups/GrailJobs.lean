@@ -10,7 +10,7 @@ def diamondFiles : List (String × String) :=
    ("src/B.wiz", "import A\ndef b : Nat := a + 1\n"),
    ("src/C.wiz", "import A\ndef c : Nat := a + 2\n"),
    ("src/D.wiz", "import B\nimport C\ndef d : Nat := b + c\n"),
-   ("app.wiz", "import D\n#term d\n")]
+   ("app.wiz", "import D\n#term D.d\n")]
 
 def grailJobsGroup : Group where
   name := "grail-jobs"
