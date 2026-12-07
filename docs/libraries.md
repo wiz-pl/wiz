@@ -1802,6 +1802,7 @@ that names the rule (`length is not a multiple of 4`, `misplaced padding`,
 low bits of the last character are ignored, as RFC 4648 permits a decoder to do.
 
 ```wiz
+import Deriving
 import Sha
 import Encoding
 
@@ -1982,7 +1983,7 @@ import Rat
 
 def t (a b c : Nat) : (a + b) * c = c * b + a * c := nat_ring! (a + b) * c = c * b + a * c
 def u (a b : Int) : (a - b) * (a + b) = a * a - b * b := int_ring! (a - b) * (a + b) = a * a - b * b
-def v (p q : Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q :=
+def v (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q :=
   q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q
 ```
 
@@ -2561,6 +2562,7 @@ subcommands. `Args.Flag.on long short` is a switch, `Args.Flag.arg long short` t
 value, and a flag's `name` is the key in the result, so `--mem` and `-m` share one value.
 
 ```wiz
+import Deriving
 import Args
 
 def spec : Args.Spec :=

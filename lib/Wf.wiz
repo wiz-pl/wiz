@@ -23,6 +23,7 @@ inductive Acc (A : Type) (R : A → A → Prop) : A → Type where
 `Acc.inv` for the smaller values. `Nat.strongRec` is the recursor:
 
 ```wiz
+import Wf
 def sumTo (n : Nat) : Nat :=
   Nat.strongRec (C := fun _ => Nat)
     (fun (n : Nat) (rec : (m : Nat) → Nat.Lt m n → Nat) =>

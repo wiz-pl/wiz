@@ -138,7 +138,7 @@ def Caf.fontGo : Nat → List Nat → List Nat
 
 def Caf.font : List Nat := Caf.fontGo 128 .nil
 
-def Caf.fontT : Display.RomT := Display.romBuild 7 Caf.font
+def Caf.fontT : Hdl.Display.RomT := Hdl.Display.romBuild 7 Caf.font
 
 def Caf.progGo : Nat → List Nat → List Nat
   | .zero, acc => acc
@@ -148,10 +148,10 @@ def Caf.progGo : Nat → List Nat → List Nat
 
 def Caf.prog : List Nat := Caf.progGo 256 .nil
 
-def Caf.progT : Display.RomT := Display.romBuild 8 Caf.prog
+def Caf.progT : Hdl.Display.RomT := Hdl.Display.romBuild 8 Caf.prog
 
--- a pure read (the value simulation's `Display.romAt`, on Nats)
-def Caf.read : Nat → Display.RomT → Nat
+-- a pure read (the value simulation's `Hdl.Display.romAt`, on Nats)
+def Caf.read : Nat → Hdl.Display.RomT → Nat
   | a, .leaf v => v
   | a, .node k hi lo => match Nat.testBit a k with
     | .true => Caf.read a hi

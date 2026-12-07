@@ -54,6 +54,7 @@ native code through C and runs it; `wiz build FILE -o OUT` keeps the executable.
 ## 1: values and functions
 
 ```wiz
+import Deriving
 import Prelude
 
 def answer : Nat := 42
@@ -87,6 +88,7 @@ The Prelude has the usual types: `Nat` (arbitrary precision), `Bool`, `String`,
 literals:
 
 ```wiz
+import Deriving
 def describe (n : Nat) : String :=
   let big := Nat.lt 100 n;
   if big then "big" else "small"
@@ -104,6 +106,7 @@ below is `examples/tour/06b-calc.wiz`, checked in the `tour` group.)
 ## 2: inductive types and pattern matching
 
 ```wiz
+import Deriving
 inductive Shape where
   | circle (r : Nat)
   | rect (w h : Nat)
@@ -122,6 +125,7 @@ An `inductive` type lists its constructors, which live in its namespace:
 on a smaller piece of the argument (it is *structural*, so the checker knows it stops):
 
 ```wiz
+import Deriving
 inductive Tree (A : Type) where
   | leaf
   | node (l : Tree A) (x : A) (r : Tree A)
@@ -229,6 +233,7 @@ second component's type depends on the first. (`examples/tour/03-structures.wiz`
 ## 4: type classes and numerals
 
 ```wiz
+import Deriving
 import Text
 
 class Describe (A : Type) where
@@ -260,6 +265,7 @@ other than `Nat` is `OfNat.ofNat 5`, so the same syntax works at every numeric t
 that has instances:
 
 ```wiz
+import Deriving
 import Int
 import Word
 
@@ -286,6 +292,7 @@ A type can depend on a value. The classic example is the vector, a list whose ty
 how long it is:
 
 ```wiz
+import Deriving
 inductive Vec (A : Type) : Nat → Type where
   | nil : Vec A .zero
   | cons {0 n : Nat} (x : A) (xs : Vec A n) : Vec A (.succ n)
@@ -419,8 +426,8 @@ import Logic
 
 def double (n : Nat) : Nat := n + n
 
-def and_swap {P Q : Prop} (h : P ∧ Q) : Q ∧ P := And.intro h.2 h.1
-def exists_double : ∃ n, double n = 8 := Ex.intro (fun n => double n = 8) 4 rfl
+def and_swap {P Q : Prop} (h : P ∧ Q) : Q ∧ P := Logic.And.intro h.2 h.1
+def exists_double : ∃ n, double n = 8 := Logic.Ex.intro (fun n => double n = 8) 4 rfl
 ```
 
 Equality in Wiz is **observational**: `a = b` is not an inductive type but computes
@@ -534,6 +541,7 @@ An inductive type is defined by how you build its values, and a **coinductive** 
 what you can observe of them. A stream has a head and a tail, forever:
 
 ```wiz
+import Deriving
 coinductive Stream (A : Type) where
   head : A
   tail : Stream A
@@ -612,23 +620,23 @@ simulated by evaluation and turned into Verilog.
 ```wiz
 import Hdl.Core
 
-def B4 : HwTy := HwTy.bits 4
+def B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4
 
 -- Combinational logic is a function over any representation `r` of signals: run it on
 -- values to simulate it, or on wires to get a netlist.
-def addThree {r : HwTy → Type} [Hw r] (x : r B4) : r B4 := Hw.add x (Hw.lit 4 3)
+def addThree {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (x : r B4) : r B4 := Hdl.Core.Hw.add x (Hdl.Core.Hw.lit 4 3)
 
 -- A circuit is a state type, an initial state and a step: (state, input) ↦ (next, output).
 -- This one sums its inputs (mod 16) and outputs the sum so far.
-def acc : Circuit B4 B4 :=
-  Circuit.mk B4 (BitVec.ofNat 4 0) (fun s x => Hw.pair (Hw.add s x) s)
+def acc : Hdl.Core.Circuit B4 B4 :=
+  Hdl.Core.Circuit.mk B4 (BitVec.ofNat 4 0) (fun s x => Hdl.Core.Hw.pair (Hdl.Core.Hw.add s x) s)
 
 -- circuits compose: `acc` after `addThree`
-def pipeline : Circuit B4 B4 := Circuit.seq (Circuit.comb addThree) acc
+def pipeline : Hdl.Core.Circuit B4 B4 := Hdl.Core.Circuit.seq (Hdl.Core.Circuit.comb addThree) acc
 
-#eval Circuit.runPacked pipeline [1, 2, 3, 4]          -- .cons 0 (.cons 4 (.cons 9 (.cons 15 .nil)))
-#eval Circuit.simNet Bool.true pipeline [1, 2, 3, 4]   -- the same, from the netlist
-def verilog : String := Verilog.emit (Circuit.netlist "pipeline" pipeline)
+#eval Hdl.Core.Circuit.runPacked pipeline [1, 2, 3, 4]          -- .cons 0 (.cons 4 (.cons 9 (.cons 15 .nil)))
+#eval Hdl.Core.Circuit.simNet Bool.true pipeline [1, 2, 3, 4]   -- the same, from the netlist
+def verilog : String := Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist "pipeline" pipeline)
 ```
 
 `Hw r` is a type class whose instances are *representations* of signals. At values,

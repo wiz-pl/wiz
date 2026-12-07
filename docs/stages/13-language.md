@@ -24,6 +24,7 @@ Writing the lexer and parser in Wiz showed what the language lacked:
 ## 13a: named arguments
 
 ```wiz
+import Deriving
 class BitPack (A : Type) where
   width : Nat
 instance : BitPack Bool where
@@ -202,6 +203,7 @@ code builds and observes them only through the library's combinators and `sample
 ## 13c: `if`, `&&`, `||`, `!` in the Prelude
 
 ```wiz
+import Deriving
 import Prelude
 def clamp (n : Nat) : Nat := if Nat.lt n 10 then n else 10
 #eval Nat.beq 1 1 && !(Nat.beq 2 3) || Bool.false    -- .true
@@ -254,12 +256,12 @@ Tests: group `language`.
 
 ```wiz
 import Logic
-def two : ∃ n : Nat, n + n = 4 := Ex.intro _ 2 rfl
+def two : ∃ n : Nat, n + n = 4 := Logic.Ex.intro _ 2 rfl
 def swap {A : Type} {P : A → A → Prop} (h : ∃ x y, P x y) : ∃ y x, P x y :=
-  Ex.elim h (fun x h' => Ex.elim h' (fun y p =>
-    Ex.intro (fun y => ∃ x, P x y) y (Ex.intro (fun x => P x y) x p)))
+  Logic.Ex.elim h (fun x h' => Logic.Ex.elim h' (fun y p =>
+    Logic.Ex.intro (fun y => ∃ x, P x y) y (Logic.Ex.intro (fun x => P x y) x p)))
 def nope : ¬ (exists (b : Bool), b = .true ∧ b = .false) :=
-  fun h => Ex.elim h (fun b p => Bool.trueNeFalse (Eq.trans (Eq.symm p.1) p.2))
+  fun h => Logic.Ex.elim h (fun b p => Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm p.1) p.2))
 ```
 
 `lib/Logic.wiz` has binder notation for its Church-encoded `Ex`: `∃ x, P` is

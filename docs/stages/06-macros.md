@@ -26,6 +26,7 @@ macro_rules
 ## 6b: the prelude, literals and procedural macros
 
 ```wiz
+import Deriving
 import Prelude
 #eval 100 * 100 * 100 - 1          -- 999999, computed natively
 def t : 2 + 2 = 4 := refl 4         -- the kernel computes on literals too

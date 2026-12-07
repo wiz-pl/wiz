@@ -438,7 +438,7 @@ opt-outs, and the glue checks).
 ```wiz
 import Serial
 def main : IO Unit := EIO.toIO (do
-  port ← Serial.open "/dev/ttyUSB1" (SerialConfig.raw8N1 .b115200);
+  port ← Serial.open "/dev/ttyUSB1" (Serial.SerialConfig.raw8N1 .b115200);
   Fd.write port (Bytes.range 256);                      -- every byte value, NUL included
   r ← Fd.readExactlyWithin port 2 (Duration.seconds 2);
   match r with
