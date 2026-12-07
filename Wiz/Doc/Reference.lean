@@ -201,12 +201,12 @@ def Data.instanceSigOf (d : Data) (n : Name) : String := d.instanceSig.getD n ""
 
 /-- A link target for a documented name, inside the manual. -/
 def Data.href? (d : Data) (n : String) : Option String :=
-  if d.names.contains n then some s!"#{n}" else
   -- a backticked short name in a doc comment names the one documented declaration with
-  -- that suffix (the manual's names are module-qualified after the migration)
+  -- that suffix (the manual's names are module-qualified after the migration); the
+  -- suffix is tried FIRST, because the set may also hold the short spelling
   match d.names.toList.filter (fun x => x.endsWith ("." ++ n)) with
   | [x] => some s!"#{x}"
-  | _ => none
+  | _ => if d.names.contains n then some s!"#{n}" else none
 
 /-- A doc comment as HTML (the doc pages' renderer; backticked names link inside the
 manual). The manual is Markdown, which has no span syntax: the fences stay plain. -/
