@@ -310,6 +310,7 @@ where
               | _ =>
                 let isolate (_ : Unit) :=
                   let start := { base with imported := m :: base.imported, messages := #[], module := m,
+                                              globals := { base.globals with namespacePrefix := m },
                                               checked := s.checked.insert m none }
                   let (iso, memo) := go' src base srcChars 0 start.atModuleStart memo
                   let iso := iso.checkUnclosedNamespaces
@@ -329,10 +330,12 @@ where
               | some iso => if s.pristine then ({ iso with checked, loader := s.loader, cHeaders := s.cHeaders, cSources := s.cSources,
                                                             includes := s.includes, headerDone := s.headerDone,
                                                             imported := iso.imported.filter (!s.imported.contains ·) ++ s.imported }, memo) else
-                  let start := { s with imported := m :: s.imported, messages := #[], module := m }
+                  let start := { s with imported := m :: s.imported, messages := #[], module := m,
+                                       globals := { s.globals with namespacePrefix := m } }
                   go' src base srcChars 0 start.atModuleStart memo
               | none =>
-                let start := { s with imported := m :: s.imported, messages := #[], module := m }
+                let start := { s with imported := m :: s.imported, messages := #[], module := m,
+                                     globals := { s.globals with namespacePrefix := m } }
                 go' src base srcChars 0 start.atModuleStart memo
             -- (13t) a namespace the module left open is an error in it
             let inner := inner.checkUnclosedNamespaces

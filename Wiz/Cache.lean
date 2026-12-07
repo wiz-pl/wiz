@@ -2403,7 +2403,7 @@ where
                        rerun := ← IO.mkRef #[], region := store.region.isSome,
                        entries := ← IO.mkRef #[] })
         else pure none
-      let (_, h) ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m }).atModuleStart k .write k none sink
+      let (_, h) ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m, globals := { base.globals with namespacePrefix := m } }).atModuleStart k .write k none sink
       store.markSeen k m
       pure (some h)
     -- (the isolated run above wrote the artifact if it was missing or unusable)
@@ -2415,7 +2415,7 @@ where
       | none => pure 0
     -- (the command loop still runs: imports, keys and duplicate checks are unchanged; the
     -- effects come from the region when it has them)
-    let (s', h) ← go keys base (m :: stack) src ({ s with imported := m :: s.imported, messages := #[], module := m }).atModuleStart k .replay k region
+    let (s', h) ← go keys base (m :: stack) src ({ s with imported := m :: s.imported, messages := #[], module := m, globals := { s.globals with namespacePrefix := m } }).atModuleStart k .replay k region
     let brokenAfter ← match store.manifests with
       | some ms => ms.broken.get
       | none => pure brokenBefore
@@ -2429,7 +2429,7 @@ where
                            rerun := ← IO.mkRef #[], region := true,
                            entries := ← IO.mkRef #[] })
             else pure none
-          let _ ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m }).atModuleStart k .write k none sink
+          let _ ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m, globals := { base.globals with namespacePrefix := m } }).atModuleStart k .write k none sink
           pure ()
       | none => pure ()
     -- after a fresh isolated run, the hits are that run's (the replay reads what it wrote)
