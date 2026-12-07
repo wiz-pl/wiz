@@ -111,7 +111,12 @@ jobs:
     # 1h30m0s with the `grail test` step still running (the annotation says so); the
     # train's goldens grew with scry-e2e/prover. A cold build (~25 min) plus the
     # goldens no longer fit in 90.
-    timeout-minutes: 120
+    #
+    # 180 on the namespace-migration line: run 47768851473 at 60c75667 was still in
+    # its `grail test` step at 94 minutes (the 120 limit had 26 left); the goldens'
+    # elaboration is slower under the ordinary Prelude, so keep a real setup+test
+    # budget rather than turning a long golden run into a wall cancellation.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
