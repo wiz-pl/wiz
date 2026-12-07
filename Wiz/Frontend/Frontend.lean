@@ -310,9 +310,9 @@ where
               | some (some errs) => (errs, s.checked, memo.get? m, memo)
               | _ =>
                 let isolate (_ : Unit) :=
+                  let globals := { base.globals with namespacePrefix := m }
                   let start := { base with imported := m :: base.imported, messages := #[], module := m,
-                                              globals := { base.globals with namespacePrefix := m },
-                                              checked := s.checked.insert m none }
+                                              globals := globals, checked := s.checked.insert m none }
                   let (iso, memo) := go' src base srcChars 0 start.atModuleStart memo
                   let iso := iso.checkUnclosedNamespaces
                   (({ state := iso, errs := iso.messages.filter (·.severity == .error) } : Isolated R), iso.checked, memo)
@@ -331,12 +331,14 @@ where
               | some iso => if s.pristine then ({ iso with checked, loader := s.loader, cHeaders := s.cHeaders, cSources := s.cSources,
                                                             includes := s.includes, headerDone := s.headerDone,
                                                             imported := iso.imported.filter (!s.imported.contains ·) ++ s.imported }, memo) else
+                  let globals := { s.globals with namespacePrefix := m }
                   let start := { s with imported := m :: s.imported, messages := #[], module := m,
-                                       globals := { s.globals with namespacePrefix := m } }
+                                        globals := globals }
                   go' src base srcChars 0 start.atModuleStart memo
               | none =>
+                let globals := { s.globals with namespacePrefix := m }
                 let start := { s with imported := m :: s.imported, messages := #[], module := m,
-                                     globals := { s.globals with namespacePrefix := m } }
+                                      globals := globals }
                 go' src base srcChars 0 start.atModuleStart memo
             -- (13t) a namespace the module left open is an error in it
             let inner := inner.checkUnclosedNamespaces
