@@ -4551,7 +4551,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | some (cmd', r) =>
       modify fun s => { s with nextScope := s.nextScope + 1 }
       recordExp (.rule r.site r.module) (some cmd')
-      elabCommand (prefixDeclName s.globals.namespacePrefix s.module s.legacy cmd')
+      elabCommand cmd'
     | none =>
       -- (HD8) a command macro, written in Wiz
       match s.cmdMacros.lookup k with
@@ -4583,9 +4583,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                 match parseCommand chars (← get).tables pos with
                 | .ok (stx, stop) =>
                   let before := (← get).globals.order.size
-                  let st ← get
-                  elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy
-                    (Elab.locateMarked cmd info spans stx))
+                  elabCommand (Elab.locateMarked cmd info spans stx)
                   -- what it declares is declared at the input node (go to definition
                   -- inside the block; the frontend keeps these over the whole command)
                   if !spans.isEmpty then
