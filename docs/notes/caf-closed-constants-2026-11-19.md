@@ -124,7 +124,10 @@ this note (and the stale-candidate status in the dogfooding note).
 
 ## Appendix: the `hdl/src/Hdl/Display.RomT` benchmark
 
-```wiz
+The block is the measured benchmark, not a checked example: it takes minutes at full
+size on the CI runner.
+
+```wiz no-check
 import Prelude
 import IO
 import Text
