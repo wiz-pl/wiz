@@ -97,7 +97,7 @@ def nativesGroup : Group where
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := ← libLoader }
         let out := String.intercalate "\n" (s.messages.toList.map (·.text))
         for a in ["native WordArray.U8Array.size := WordArray.U8Array.sizeNative", "native WordArray.U8Array.push := WordArray.U8Array.pushNative",
-            "native WordArray.U8Array := WordArray.U8Array.ofListNative/U8Array.toListNative", "WordArray.U8Array.seal✝"] do
+            "native WordArray.U8Array := WordArray.U8Array.ofListNative/WordArray.U8Array.toListNative", "WordArray.U8Array.seal✝"] do
           check ((out.splitOn a).length > 1) s!"{a} not listed:\n{out}" },
     { name := "a unique array or map is updated in place (200k updates each, linear)", run := fun _ =>
         cRunLibs ("import WordArray\nimport WordMap\ndef fill : Nat → WordArray.U32Array → WordArray.U32Array\n  | .zero, a => a\n" ++

@@ -740,10 +740,12 @@ jobs:
       needs.changes.outputs.subset_packages == 'true' &&
       needs.lean.result == 'success'
     runs-on: ubuntu-latest
-    # 90 min: the legs are independent; scry's `grail build scry` is ~12 min, but the
-    # Hdl standalone leg (32 examples, `grail build`/`grail test` in a copied package)
-    # was cancelled at the old 60-minute wall on the normal-Prelude tree.
-    timeout-minutes: 90
+    # 300 min, the hdl test shard's own wall: the standalone leg runs the same 32
+    # examples (`grail build`/`grail test` in a copied package) as that shard, whose
+    # cases may take 3000 s each. It was cancelled at 60 min, then again at 90
+    # (run 47831955378), so 90 is below the work, not above it. scry's `grail build
+    # scry` is ~12 min; the longer wall costs only the leg that needs it.
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:

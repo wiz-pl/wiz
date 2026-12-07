@@ -159,14 +159,14 @@ def toolchainGroup : Group where
         checkEq 0 cold.exitCode
         checkEq "main.wiz:2:1: info: 2\n" cold.stdout
         -- (a full scan: the manifests match the bytes)
-        let v0 ← run #["cache", "verify", "--cache", cache.toString]
+        let v0 ← run #["cache", "verify", "--no-cache", "--cache", cache.toString]
         checkEq 0 v0.exitCode
         -- (each layer prints `DIR: N modules, …, N unmanifested`; match the separators too,
         -- or a read-only layer of 120 modules reads as an empty one)
         check ((v0.stdout.splitOn ": 0 modules").length == 1) s!"no modules verified: {v0.stdout}"
         check ((v0.stdout.splitOn ", 0 unmanifested").length > 1) s!"unmanifested: {v0.stdout}"
         -- (the generation index names its predecessor and an expiry)
-        let m ← run #["cache", "manifest", "--cache", cache.toString, "--valid-days", "1"]
+        let m ← run #["cache", "manifest", "--no-cache", "--cache", cache.toString, "--valid-days", "1"]
         checkEq 0 m.exitCode
         let gen ← IO.FS.readFile (cache / "manifest.sexpr")
         check ((gen.splitOn "(valid-until ").length > 1) gen
@@ -176,11 +176,11 @@ def toolchainGroup : Group where
           | throw (IO.userError "no manifest entry")
         checkEq "wizc" ent.kind
         let _ ← flipByte entryFile
-        checkEq 1 (← run #["cache", "verify", "--cache", cache.toString]).exitCode
+        checkEq 1 (← run #["cache", "verify", "--no-cache", "--cache", cache.toString]).exitCode
         let warm ← run (base ++ #["--cache", cache.toString])
         checkEq 0 warm.exitCode
         checkEq cold.stdout warm.stdout
-        checkEq 0 (← run #["cache", "verify", "--cache", cache.toString]).exitCode
+        checkEq 0 (← run #["cache", "verify", "--no-cache", "--cache", cache.toString]).exitCode
         -- (a read-only layer: refused by default, its manifests are self-signed)
         let ro := cache
         let before ← snapshot ro

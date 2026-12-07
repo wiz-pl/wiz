@@ -49,6 +49,7 @@ def withSelfhostCli (k : System.FilePath → IO Unit) : IO Unit := do
   | .ok exe => k exe
 
 def cliHello : String := "import Prelude
+import IO
 def main : IO Unit := do
   IO.println \"hello from the selfhost driver\";
   IO.println (Nat.toString (Nat.add 40 2))
@@ -221,6 +222,7 @@ def cliGroup : Group where
           let rtDir := "rt dir;x$y"
           let rtText ← IO.FS.readFile "selfhost/rt.c"
           let prog := "import Prelude\n" ++
+            "import IO\n" ++
             "def printAll : List String → IO Unit\n" ++
             "  | .nil => IO.pure ()\n" ++
             "  | .cons s rest => do\n" ++
@@ -247,6 +249,7 @@ def cliGroup : Group where
           let cacheDir ← IO.FS.createTempDir
           let cache := (cacheDir / "c").toString
           let prog := "import Prelude\n" ++
+            "import IO\n" ++
             "extern \"raise\" (header := \"signal.h\") cRaise : Nat → IO Unit\n" ++
             "def main : IO Unit := do\n" ++
             "  cRaise 11;\n" ++
@@ -654,7 +657,7 @@ def cliGroup : Group where
         let files2 := #[("axioms.wiz", cliNativeRefl ++ "#print axioms x\n")]
         let (c, out, _) ← cliRun exe files2 #["check", "axioms.wiz", "--trust-native", "--types"]
         checkEq 0 c
-        cliCheck out "axioms.wiz:2:1: info: x : Eq(Nat, (Nat.succ Nat.zero), (Nat.succ Nat.zero))" "the declaration's type"
+        cliCheck out "axioms.wiz:2:1: info: x : Eq(Nat, 1, 1)" "the declaration's type"
         cliCheck out "'x' depends on axioms: [x.native✝]" "the axiom"
         -- `build` with the flag writes the C; without it, no artifact and exit 1
         let (dir, c, out, err) ← cliRunDir exe files #["build", "native.wiz", "-o", "out.c", "--trust-native"]

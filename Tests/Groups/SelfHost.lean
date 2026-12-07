@@ -118,7 +118,9 @@ of the frontend takes over 20 minutes on the dev nodes — the pre-A17 base tree
 same, so it is the work, not a regression — while CI may be faster. The default keeps the
 stall detector tight; a slow gate raises it with `WIZ_SELFHOST_COMPILE_SECS`. -/
 def selfhostCompileSecs : IO String := do
-  pure ((← IO.getEnv "WIZ_SELFHOST_COMPILE_SECS").getD "300")
+  -- (the 400-random-term kernel case compiles for 300.8 s on a 16 GB CI runner; the
+  -- 300 s guard was below it. The case's own wall is 3600 s.)
+  pure ((← IO.getEnv "WIZ_SELFHOST_COMPILE_SECS").getD "900")
 
 /-- The per-`wiz run` stall guard for a CLI-hosted case, from `WIZ_SELFHOST_CLI_SECS`
 (default as given): the #422 case is 749.8 s isolated against its 900 s guard, so a slow
@@ -4921,45 +4923,19 @@ def selfHostGroup : Group where
            "inductive T where\n  | mk\n" ++
            "attribute [deriver MyC] myDeriver\n" ++
            "deriving instance MyC for T\n", true, false)] },
-    -- a move between the self-hosted sources cannot leave a stale copy: Wiz has one
-    -- namespace, so a name the generated program declares twice either fails to
-    -- elaborate ("already declared") or, when the stale copy comes first, hides the real
-    -- definition and every use says `unknown identifier` (the tactic-runner move did
-    -- exactly that with `Commands.wiz`'s `exportCmd`/`sealBase`). The same scan as
-    -- `scripts/selfhost_files.py --dups`, checked here before any C toolchain.
-    Case.mk "the composed program declares no top-level name twice" (fun _ => do
-        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let prog := Selfhost.compilerSource srcs
-        let mut seen : Std.HashMap String (List Nat) := {}
-        let mut i := 0
-        for line in prog.splitOn "\n" do
-          i := i + 1
-          let t := line.trimAscii.toString
-          let rest : Option String :=
-            if t.startsWith "partial def " then some ((t.drop "partial def ".length).toString)
-            else if t.startsWith "inductive " then some ((t.drop "inductive ".length).toString)
-            else if t.startsWith "structure " then some ((t.drop "structure ".length).toString)
-            else if t.startsWith "def " then some ((t.drop "def ".length).toString)
-            else none
-          if let some r := rest then
-            let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
-            if !name.isEmpty then
-              seen := seen.insert name ((seen[name]? |>.getD []) ++ [i])
-        let dups := seen.toList.filter fun (_, ls) => ls.length > 1
-        unless dups.isEmpty do
-          let parts := dups.map fun (n, ls) => s!"{n} at lines {ls}"
-          throw (IO.userError s!"declared twice in the composed program: {", ".intercalate parts}")),
-    -- and the *real* check the duplicate scan approximates: the host frontend elaborates
-    -- the composed program. A moved definition that still needs a name from a later file
-    -- (or a stale second copy) fails here in two minutes instead of after the C build.
-    Case.mk "the composed program elaborates in the host frontend (no file-order dependency left)" (fun _ => do
-        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let prog := Selfhost.compilerSource srcs
-        let loader ← selfhostLoader
-        let st := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
-        let errs := ((st.messages.filter (·.severity == .error)).map fun m => m.render prog).toList
-        unless errs.isEmpty do
-          throw (IO.userError s!"the host frontend rejects the composed program:\n{"\n".intercalate (errs.take 8)}"))
+    { name := "(30f) the self-hosted frontend: a superclass is an instance-implicit parameter (A10)", run := fun _ =>
+        selfhostCheckFile superclassParam superclassParamExpected },
+    { name := "(30f) the self-hosted backend: a class with a superclass parameter compiles and runs (A10)", run := fun _ =>
+        selfhostCompileRun superclassProgram "5\n" },
+    -- the import header (13u): the self-hosted loader skips imports, so it must agree
+    { name := "13u: comments and imports form the header (accepted)", run := fun _ =>
+        selfhostChecks "import Prelude\n-- a comment\n/- a block -/\ndef two : Nat := 1 + 1\n#check two\n" },
+    { name := "13u: an import after a declaration is an error", run := fun _ =>
+        selfhostCheckFails "import Prelude\ndef two : Nat := 1 + 1\nimport Prelude\n"
+          "input.wiz:3:1: error: imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)\n" },
+    { name := "13u: an import inside `mutual` is an error naming the block", run := fun _ =>
+        selfhostCheckFails "import Prelude\nmutual\nimport Prelude\ndef two : Nat := 1 + 1\nend\n"
+          "input.wiz:2:1: error: `import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command\n" },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
@@ -5359,20 +5335,48 @@ def selfHostHostGroup : Group where
         | some d => unless d.derivedEquations do throw (IO.userError "natRec has no derived equations: the test does not reach checkImplAgrees")
         | none => throw (IO.userError "natRec was not declared") },
 
-    { name := "(30f) the self-hosted frontend: a superclass is an instance-implicit parameter (A10)", run := fun _ =>
-        selfhostCheckFile superclassParam superclassParamExpected },
-    { name := "(30f) the self-hosted backend: a class with a superclass parameter compiles and runs (A10)", run := fun _ =>
-        selfhostCompileRun superclassProgram "5\n" },
-    -- the import header (13u): the self-hosted loader skips imports, so it must agree
-    { name := "13u: comments and imports form the header (accepted)", run := fun _ =>
-        selfhostChecks "import Prelude\n-- a comment\n/- a block -/\ndef two : Nat := 1 + 1\n#check two\n" },
-    { name := "13u: an import after a declaration is an error", run := fun _ =>
-        selfhostCheckFails "import Prelude\ndef two : Nat := 1 + 1\nimport Prelude\n"
-          "input.wiz:3:1: error: imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)\n" },
-    { name := "13u: an import inside `mutual` is an error naming the block", run := fun _ =>
-        selfhostCheckFails "import Prelude\nmutual\nimport Prelude\ndef two : Nat := 1 + 1\nend\n"
-          "input.wiz:2:1: error: `import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command\n" }
-
+    -- (These two are host-side source checks: they do not reach the self-hosted
+    -- pipeline, so they belong here, not in `selfhost` -- the echoing-stub sweep in
+    -- `selfhost-host` fails any `selfhost` case that never starts the pipeline.)
+    -- a move between the self-hosted sources cannot leave a stale copy: Wiz has one
+    -- namespace, so a name the generated program declares twice either fails to
+    -- elaborate ("already declared") or, when the stale copy comes first, hides the real
+    -- definition and every use says `unknown identifier` (the tactic-runner move did
+    -- exactly that with `Commands.wiz`'s `exportCmd`/`sealBase`). The same scan as
+    -- `scripts/selfhost_files.py --dups`, checked here before any C toolchain.
+    Case.mk "the composed program declares no top-level name twice" (fun _ => do
+        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let prog := Selfhost.compilerSource srcs
+        let mut seen : Std.HashMap String (List Nat) := {}
+        let mut i := 0
+        for line in prog.splitOn "\n" do
+          i := i + 1
+          let t := line.trimAscii.toString
+          let rest : Option String :=
+            if t.startsWith "partial def " then some ((t.drop "partial def ".length).toString)
+            else if t.startsWith "inductive " then some ((t.drop "inductive ".length).toString)
+            else if t.startsWith "structure " then some ((t.drop "structure ".length).toString)
+            else if t.startsWith "def " then some ((t.drop "def ".length).toString)
+            else none
+          if let some r := rest then
+            let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
+            if !name.isEmpty then
+              seen := seen.insert name ((seen[name]? |>.getD []) ++ [i])
+        let dups := seen.toList.filter fun (_, ls) => ls.length > 1
+        unless dups.isEmpty do
+          let parts := dups.map fun (n, ls) => s!"{n} at lines {ls}"
+          throw (IO.userError s!"declared twice in the composed program: {", ".intercalate parts}")),
+    -- and the *real* check the duplicate scan approximates: the host frontend elaborates
+    -- the composed program. A moved definition that still needs a name from a later file
+    -- (or a stale second copy) fails here in two minutes instead of after the C build.
+    Case.mk "the composed program elaborates in the host frontend (no file-order dependency left)" (fun _ => do
+        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let prog := Selfhost.compilerSource srcs
+        let loader ← selfhostLoader
+        let st := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
+        let errs := ((st.messages.filter (·.severity == .error)).map fun m => m.render prog).toList
+        unless errs.isEmpty do
+          throw (IO.userError s!"the host frontend rejects the composed program:\n{"\n".intercalate (errs.take 8)}"))
   ]
 
 builtin_initialize registerGroup selfHostGroup

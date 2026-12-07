@@ -2187,7 +2187,8 @@ The test fails when one flips: a fixed difference is then removed from here.
   (the Lean kernel's `eval` gives `∞`), and its syntactic tests then see two sizes: it is
   stuck or stricter, never more permissive.
 * K1 (first audit): quantities at a proposition Σ are ignored by the Lean kernel's
-  conversion and compared by `Kernel.wiz`'s.
+  conversion; `Kernel.wiz`'s now ignores them too (a Σ whose two sorts are zero), and the
+  pair is pinned as agreeing so the old comparison cannot come back.
 * PH-K3: under a stuck cast between propositions, `Kernel.wiz`'s normal form keeps a
   glued application that the Lean kernel's unfolds. -/
 def pinned : List (String × Bool × MTm × Bool) :=
@@ -2217,7 +2218,7 @@ def pinned : List (String × Bool × MTm × Bool) :=
    ("PH-K1: Size< ∞ ≤ Size< ↑∞", false, .ann (.lam (.var 0)) (.pi (.sizeLt .szInf) SL), false),
    ("PH-K1: zero : μ^(↑∞)", false, .ann (.con (.pair (.tag 2 0) (.pair .star .star))) Gi, false),
    ("K1: (0 x : False) × False ≡ (x : False) × False", false,
-     conv .prop (.sorted 0 0 (.sigmaq .zero .pfalse .pfalse)) (.sorted 0 0 (.sigma .pfalse .pfalse)), true),
+     conv .prop (.sorted 0 0 (.sigmaq .zero .pfalse .pfalse)) (.sorted 0 0 (.sigma .pfalse .pfalse)), false),
    ("PH-K3: a glued application under a stuck cast between propositions, normal form", true,
      .ann (.lam (.cast L L (.var 0) (.app (.app (.const "idP" [1]) L) (.up .star)))) (.pi (.eqTy L L) L), true)]
 

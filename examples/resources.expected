@@ -1,2 +1,2 @@
-examples/resources.wiz:46:1: info: Except.error (2, 1)
+examples/resources.wiz:46:1: info: .ok (2, 1)
 examples/resources.wiz:78:1: info: Option.some ((), [Option.none, Option.some (U64.lit 20), Option.some (U64.lit 10), Option.some (U64.lit 30)])

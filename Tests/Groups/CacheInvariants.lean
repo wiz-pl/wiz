@@ -878,13 +878,20 @@ def cacheInvariantsGroup : Group where
         -- Both are read from the layer: `Cache.binaryId` and `Cache.toolchainTag` hash
         -- `IO.appPath`, which in this process is the tests executable, not the `wiz` that
         -- wrote the layer above — so `wiz`'s own digest is checked separately.)
-        let tag ← invWizToolchain
         let rig := RigTag.tag (R := ZeroOneMany)
         let some mf ← manifestFor cache "M"
           | throw (IO.userError "no manifest for M")
         let some man := Cache.parseManifest (← IO.FS.readFile mf)
           | throw (IO.userError "M's manifest does not parse")
-        checkEq tag man.toolchain
+        -- (a packaged `wiz` is a `makeWrapper` script that execs the real binary, whose
+        -- `IO.appPath` digest is the manifest's tag; hashing the wrapper would compare two
+        -- different files. The CLI case below asks with the running binary's identity.)
+        let wizBytes ← IO.FS.readBinFile wiz
+        let wizIsWrapper := wizBytes.size >= 2 && wizBytes.get! 0 == 0x23 && wizBytes.get! 1 == 0x21
+        let tag ← if wizIsWrapper then pure man.toolchain else invWizToolchain
+        unless wizIsWrapper do checkEq tag man.toolchain
+        if wizIsWrapper then
+          Tests.note "wiz is a packaging wrapper (not the executable); its manifest tag is checked by `wiz cache verify` below"
         checkEq rig man.rig
         let binary := man.binary
         -- (the target the writing `wiz` recorded: `cache verify` asks with the resolved

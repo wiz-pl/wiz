@@ -360,6 +360,7 @@ def cliDiffDriverHelp : String :=
   "  a closed `main : Nat` lowered to the host's IR; `--llvm` is its alias;\n" ++
   "  --wasm/--split are the host's and are refused),\n" ++
   "  -v (cache hits and misses), --types (each declaration's type),\n" ++
+  "  --key (A14) print the module graph's cache key instead of the output lines,\n" ++
   "  --trust-native (27a: `def X : a = b := native_refl` is decided by running a and\n" ++
   "  b, not by the kernel; `#print axioms` lists the axiom it adds. There is no\n" ++
   "  --native-fuel: the self-hosted evaluator has no step counter),\n" ++
@@ -367,7 +368,8 @@ def cliDiffDriverHelp : String :=
   "  selfhost runtime, default selfhost), --cflags FLAGS, --ldflags FLAGS (word\n" ++
   "  lists, as the host reads them), --trust-smt (the `smt` tactic is refused: no\n" ++
   "  solver here, C15);\n" ++
-  "  backend: --rc, --rc-owned, --gc, --unbox-structs, --lib, --no-main, --header\n" ++
+  "  backend: --rc, --rc-owned, --rc-ir, --unbox-structs, --lib, --no-main, --header\n" ++
+  "           (--gc is withdrawn: the runtime is reference-counted)\n" ++
   "\n" ++
   "without a command: input.wiz in the working directory to standard output\n\n"
 def cliDiffGroup : Group where
@@ -459,18 +461,19 @@ def cliDiffGroup : Group where
         checkEq "" s.out
         checkEq ("f.wiz:2:53: error: SMT solving is not enabled: `smt` closes a goal on an " ++
           "SMT solver's word, which the kernel does not check; run with --trust-smt to allow it\n") s.err },
-    { name := "prelude surface: `import Prelude` alone carries `IO` in the self-hosted toolchain only", run := fun _ => withSelfhostCli fun exe => do
+    { name := "prelude surface: `import Prelude` alone carries no `IO` in either toolchain", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
-        -- (the selfhost loader canonicalises `IO`/`Std`/`Sys` to its one embedded prelude,
-        -- so `IO.println` resolves without `import IO`; the host has a module for it)
+        -- (the embedded prelude is gone: both toolchains load `lib/Prelude.wiz`, which has
+        -- no `IO`; the host quotes the name, the driver carries its code and no quotes)
         let src := "import Prelude\ndef main : IO Unit := do\n  IO.println \"hi\"\n"
         let spec : CliDiffSpec := { files := #[("p.wiz", src)], args := #["check", "p.wiz"] }
         let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
         checkEq 1 h.code
+        checkEq 1 s.code
         cliCheck h.err "unknown identifier 'IO'" "the host's Prelude"
-        checkEq 0 s.code
-        checkEq "" s.err
-        cliDiffKnown "prelude: the self-hosted Prelude is one embedded module that includes the IO natives, and `import IO` is canonicalised to it; the host's `lib/Prelude.wiz` has no `IO`, so a file that omits `import IO` compiles only there (A14/C12)" },
+        cliCheck s.err "unknown identifier IO" "the driver's Prelude"
+        cliDiffKnown "prelude: both load `lib/Prelude.wiz`, which has no `IO`; an `import IO` is needed in both (the old embedded self-hosted prelude is gone)" },
     { name := "usage: a missing FILE, extra arguments and an unknown command agree (exit 2)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         for args in [#["check"], #["nonsense"], #["check", "--bogus", "x.wiz"],
@@ -531,15 +534,15 @@ def cliDiffGroup : Group where
         checkEq 1 sW.code
         checkEq "" sW.out
         cliCheck sW.err "unsupported target wasm: the self-hosted backend emits C and LLVM (C5)" "the driver's rejection"
-        -- (the names the host learned later: a known name is not a capability. `js` is a
-        -- C5 gap; `bpf`/`ebpf` are the probe backend and get the targets-ext §4 sentence)
+        -- (the names the host learned later: `js` is the one-shot's module target, and
+        -- `check` compiles nothing, so both accept it; `bpf`/`ebpf` are the probe backend
+        -- and get the targets-ext §4 sentence)
         for t in ["js"] do
           let spec : CliDiffSpec := { files := files, args := #["check", "good.wiz", "--target", t] }
           let (h, s) ← cliDiffBoth host exe spec
+          cliDiffSame spec h s
           checkEq 0 h.code
-          checkEq 1 s.code
-          checkEq "" s.out
-          cliCheck s.err s!"unsupported target {t}: the self-hosted backend emits C and LLVM (C5)" "the driver's rejection"
+          checkEq 0 s.code
         for t in ["bpf", "ebpf"] do
           let spec : CliDiffSpec := { files := files, args := #["check", "good.wiz", "--target", t] }
           let (h, s) ← cliDiffBoth host exe spec
@@ -547,7 +550,7 @@ def cliDiffGroup : Group where
           checkEq 1 s.code
           checkEq "" s.out
           cliCheck s.err "unsupported-target: the backend 'ebpf' reads bpf-core/1" "the driver's probe refusal"
-        cliDiffKnown "flags: `--llvm` selects the host's LLVM path and is C5's first slice here; `--wasm` is still refused (exit 1), as `--target wasm` (C5); `js` is a known name with no self-hosted backend (C5); `bpf`/`ebpf` are the host's probe backend, refused with the targets-ext §4 sentence" },
+        cliDiffKnown "flags: `--llvm` selects the host's LLVM path and is C5's first slice here; `--wasm` is still refused (exit 1), as `--target wasm` (C5); `js` is accepted by `check` in both (the one-shot's module target; `build`/`run` refuse it); `bpf`/`ebpf` are the host's probe backend, refused with the targets-ext §4 sentence" },
     { name := "build --split N: the host splits the C into N units, the driver refuses it (C5)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let tc ← cliDiffHostToolchain
@@ -633,7 +636,7 @@ def cliDiffGroup : Group where
     { name := "-I: a module root is searched in both", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let files := #[("lib/M.wiz", "import Prelude\ndef one : Nat := 1\n"),
-                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := one\n")]
+                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
         let spec : CliDiffSpec := { files := files, args := #["check", "-I", "lib", "main.wiz"] }
         let (h, s) ← cliDiffBoth host exe spec
         cliDiffSame spec h s
@@ -667,7 +670,7 @@ def cliDiffGroup : Group where
     { name := "-I: an error inside a module (the host nests it under the import)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let files := #[("lib/M.wiz", cliBadModule),
-                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := one\n")]
+                       ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
         let spec : CliDiffSpec := { files := files, args := #["check", "-I", "lib", "main.wiz"]
                                     continuations := true }
         let (h, s) ← cliDiffBoth host exe spec

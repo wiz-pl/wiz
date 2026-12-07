@@ -106,7 +106,7 @@ def taskGroup : Group where
           "  xs ← Scope.all (count 50);\n  IO.println (Nat.toString (total xs))\n") "42\ntwo\n1275\n" },
     { name := "scopes, WIZ_NO_THREADS: spawning stops at the thread it needs", run := fun _ =>
         noThreadsFails (scopeProg ++ "def main : IO Unit := IO.bind prog (fun n => IO.println (Nat.toString n))")
-          "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)" },
+          "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)" },
     { name := "scopes, WIZ_NO_THREADS: a scope with nothing to spawn needs no thread", run := fun _ => do
         match ← cRunLibsFlags ("import IO\nimport Scope\ndef main : IO Unit :=\n" ++
             "  IO.bind (Scope.with (fun ρ s => IO.bind (Scope.close s) (fun d => IO.pure (42, d))))\n" ++
