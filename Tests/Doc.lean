@@ -158,7 +158,7 @@ def theoremMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.theorem] theoremMacro
+attribute [macro command.theorem] Kinds.All.theoremMacro
 
 /-- A user command: a `lemma` is a theorem. -/
 syntax (name := lemma) \"lemma\" ident \":\" term \":=\" term : command
@@ -169,7 +169,7 @@ def lemmaMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.lemma] lemmaMacro
+attribute [macro command.lemma] Kinds.All.lemmaMacro
 
 /-- A user command: an `abbrev` is a definition too (Wiz has no reducibility hints). -/
 syntax (name := abbrev) \"abbrev\" ident \":\" term \":=\" term : command
@@ -180,7 +180,7 @@ def abbrevMacro : CommandMacro := fun stx =>
   let e := Syntax.getArg stx 5;
   MacroM.pure (.cons `(command| def $n : $t := $e) .nil)
 
-attribute [macro command.abbrev] abbrevMacro
+attribute [macro command.abbrev] Kinds.All.abbrevMacro
 
 /-- a definition -/
 def aDef (n : Nat) : Nat := n
@@ -267,11 +267,11 @@ def undocumentedKind : Nat := 0
 private def aSecret : Nat := 0
 
 -- (commands that declare nothing: no entry)
-#check aDef
-attribute [inline] withBody
-notation:max \"kindsBang\" n => aDef n
+#check Kinds.All.aDef
+attribute [inline] Kinds.All.withBody
+notation:max \"kindsBang\" n => Kinds.All.aDef n
 syntax (name := kindsSyntax) \"kinds_syntax\" : command
-export \"kinds_export\" withBody
+export \"kinds_export\" Kinds.All.withBody
 "
 
 def kindsPkgFiles : List (String × String) :=

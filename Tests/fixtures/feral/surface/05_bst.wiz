@@ -38,6 +38,6 @@ def build (ins : (0 ρ : Region) → (1 t : Uniq ρ Tree) → U64 → Result1 Un
     | .err e => .err e
 def keys : List Nat := .cons 5 (.cons 2 (.cons 8 (.cons 2 (.cons 7 (.cons 1 .nil)))))
 
-#eval Result.map Tree.toNats (build (fun ρ => @insert ρ) keys .leaf)
-#eval Result.map Tree.toNats (build (fun ρ => @insert_loop ρ) keys .leaf)
+#term Result.map Tree.toNats (build (fun ρ => @insert ρ) keys .leaf)
+#term Result.map Tree.toNats (build (fun ρ => @insert_loop ρ) keys .leaf)
 -- both: .ok [1, 2, 5, 7, 8]

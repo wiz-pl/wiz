@@ -26,5 +26,5 @@ feral
   }
 end
 
-#eval Result.map U64.toNat main
+#term Result.map U64.toNat main
 -- .ok 8

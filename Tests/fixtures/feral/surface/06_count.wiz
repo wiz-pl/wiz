@@ -24,7 +24,7 @@ def show (r : Result (Except Overflow U64)) : Result (Except String Nat) := matc
   | .ok (.error _) => .ok (.error "Overflow")
   | .err e => .err e
 
-#eval show (sum_from (U64.lit 0) (U64.lit 5))
+#term show (sum_from (U64.lit 0) (U64.lit 5))
 -- .ok (.ok 10)
-#eval show (sum_from (U64.lit 18446744073709551610) (U64.lit 5))
+#term show (sum_from (U64.lit 18446744073709551610) (U64.lit 5))
 -- .ok (.error "Overflow")    (a returned error, not a panic)

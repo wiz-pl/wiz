@@ -39,7 +39,7 @@ def main : Result (U64 × U64) :=
   | .ok p => let (b, a) := p; .ok (a, b)                    -- the borrow of a ended: (a, b)
   | .err e => .err e
 
-#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) main
+#term Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) main
 -- (2, 1)
 
 def swapLists (xs ys : List Nat) : Result (List Nat × List Nat) :=
@@ -49,5 +49,5 @@ def swapLists (xs ys : List Nat) : Result (List Nat × List Nat) :=
     | .err e rx => .err e rx) with
   | .ok p => let (ys, xs) := p; .ok (xs, ys)
   | .err e => .err e
-#eval swapLists (List.cons 1 List.nil) List.nil
+#term swapLists (List.cons 1 List.nil) List.nil
 -- .ok (.nil, .cons 1 .nil)

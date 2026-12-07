@@ -204,13 +204,13 @@ def cacheInvariantsGroup : Group where
     /- I5/I12 — a foreign layer is default-deny; only an explicit opt-in serves it. -/
     { name := "a foreign --cache-ro layer is refused by default; the opt-ins serve it", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         -- (the API path: cold write into a layer, then read it as a foreign layer)
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
         let ro ← IO.FS.createTempDir
-        let src := "import M\n#eval x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold ro src init rig
         let expected := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {expected}"
@@ -276,7 +276,7 @@ def cacheInvariantsGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#eval x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold cache src init rig opts
         let good := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {good}"
@@ -398,7 +398,7 @@ def cacheInvariantsGroup : Group where
         checkEq before (← snapshot ro)
         -- (`--cache-prune DAYS` runs before the elaboration, on the write cache only)
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let w2 ← IO.FS.createTempDir
         let ro2 ← IO.FS.createTempDir
         let cold ← IO.Process.output {
@@ -427,12 +427,12 @@ def cacheInvariantsGroup : Group where
     /- I7 — off is the old unverified text store: no manifests, no regions. -/
     { name := "--cache-verify off reads and writes no regions (and writes no manifests)", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
         let opts : Cache.RegionOptions := { rig }
-        let src := "import M\n#eval x\n"
+        let src := "import M\n#term x\n"
         let offCache ← IO.FS.createTempDir
         let off ← invCold offCache src init rig opts .off
         let expected := off.messages.toList.map (·.render src)
@@ -488,7 +488,7 @@ def cacheInvariantsGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#eval x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold cache src init rig opts
         let good := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {good}"
@@ -570,7 +570,7 @@ def cacheInvariantsGroup : Group where
     /- I6 — every read-only command is a scan, never a repair. -/
     { name := "cache verify/manifest and a warm run leave a read-only layer byte-identical", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let ro ← IO.FS.createTempDir
         -- (the layer must be written by the same `wiz` that verifies it below: U2 makes a
         -- manifest from another executable `foreign`, and an in-process `invCold` would be
@@ -678,14 +678,14 @@ def cacheInvariantsGroup : Group where
     availability only: the output does not change and no layer is modified. -/
     { name := "a poisoned read layer hides a valid write-cache region (global poison)", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
         let opts : Cache.RegionOptions := { rig }
         let w ← IO.FS.createTempDir
         let ro ← IO.FS.createTempDir
-        let src := "import M\n#eval x\n"
+        let src := "import M\n#term x\n"
         let coldW ← invCold w src init rig opts
         let coldRo ← invCold ro src init rig opts
         check (!coldW.messages.any (·.severity == .error)) s!"write cold: {coldW.messages.toList.map (·.text)}"
@@ -863,7 +863,7 @@ def cacheInvariantsGroup : Group where
     { name := "cache verify refuses a self-consistent layer from another toolchain, rig or target (U2)",
       run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let cache ← IO.FS.createTempDir
         let wiz ← invWiz
         let cold ← IO.Process.output {
@@ -939,7 +939,7 @@ def cacheInvariantsGroup : Group where
     { name := "wiz cache verify fails on a layer whose toolchain tag is not this binary's", run := fun _ => do
         let cache ← IO.FS.createTempDir
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1 + 1\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term x\n")]
         let wiz ← invWiz
         let cold ← IO.Process.output {
           cmd := wiz, cwd := some dir,

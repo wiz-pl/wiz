@@ -236,9 +236,9 @@ def group : Group where
           "def mealy {S I O : Type} (f : S → I → S × O) : S → List I → List O\n  | _, .nil => .nil\n" ++
           "  | s, .cons i is => .cons (f s i).2 (mealy f (f s i).1 is)\n" ++
           "def cnt (inp : List Bool) : List Nat := mealy (fun s i => match i with | .true => (Nat.succ s, s) | .false => (s, s)) 0 inp\n" ++
-          "#eval sel2 (List.cons .true (List.cons .false .nil)) (List.cons 1 (List.cons 2 .nil)) (List.cons 3 (List.cons 4 .nil))\n" ++
-          "#eval cnt (List.cons .true (List.cons .true .nil))")
-          [".cons 1 (.cons 4 .nil)", ".cons 0 (.cons 1 .nil)"] },
+          "#term sel2 (List.cons .true (List.cons .false .nil)) (List.cons 1 (List.cons 2 .nil)) (List.cons 3 (List.cons 4 .nil))\n" ++
+          "#term cnt (List.cons .true (List.cons .true .nil))")
+          ["[1, 4]", "[0, 1]"] },
     { name := "a constructor with a pair argument in a match branch (placeholders solved directly)", run := fun _ =>
         okLib ("import Prelude\ninductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A .zero\n" ++
           "  | cons {0 n : Nat} (x : A) (xs : Vec A n) : Vec A (.succ n)\n" ++
@@ -248,7 +248,7 @@ def group : Group where
         okLib ("import Prelude\nstructure P where\n  a : Nat\n  b : Nat\n" ++
           "def app {S B : Type} (s : S) (k : S → B) : B := k s\n" ++
           "def f (p : P) : Nat := match p with\n  | (x, y, _) => app x (fun x => Nat.add x y)\n" ++
-          "#eval f (P.mk 2 3)") ["5"] },
+          "#term f (P.mk 2 3)") ["5"] },
     { name := "named arguments: explicit, implicit and instance parameters (13a)", run := fun _ =>
         okLib ("import Prelude\nclass BitPack (A : Type) where\n  width : Nat\ninstance : BitPack Bool := BitPack.mk 1\n" ++
           "def bitWidth (0 A : Type) [BitPack A] : Nat := BitPack.width (A := A)\n" ++
@@ -591,7 +591,7 @@ def group : Group where
         okLib ("import Prelude\nstructure P where\n  x : Nat\n  y : Nat\n" ++
           "def P.sum (p : P) : Nat := Nat.add p.x p.y\ndef Q.origin : P := P.mk 1 2\n" ++
           "def a : Nat := Q.origin.x\ndef b : Nat := Q.origin.sum\ndef c (p : P) : Nat := p.sum\n" ++
-          "#eval a\n#eval b\n#eval c (P.mk 3 4)") ["1", "3", "7"] },
+          "#term a\n#term b\n#term c (P.mk 3 4)") ["1", "3", "7"] },
     { name := "dotted names through a derived definition: `Cnt.bundle.toEl` (cohesion-hardware)", run := fun _ =>
         okLibs "import Hdl.Core\ndef B4 : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 4\ndef Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bit\nstructure Cnt (r : Hdl.Core.HwTy → Type) where\n  count : r B4\n  up : r Bit\n  deriving Hdl.Core.Bundle\ndef z : Cnt Hdl.Core.HwTy.El := Cnt.mk (BitVec.ofNat 4 3) (BitVec.ofNat 1 1)\ndef e1 : Hdl.Core.HwTy.El Cnt.bundle.code := Hdl.Core.Bundle.toEl Cnt.bundle z\ndef e2 : Hdl.Core.HwTy.El Cnt.bundle.code := Cnt.bundle.toEl z\n" },
     { name := "an equation at a product type: η for projected holes, stale casts (cohesion-hardware)", run := fun _ =>
@@ -717,7 +717,7 @@ def group : Group where
     { name := "a recursive call may pass the parameters and only the structural argument (wiz-reals P12)", run := fun _ =>
         okLib ("import Prelude\n" ++
           "def go (n : Nat) : Nat → Nat → Nat\n  | .zero, lo => Nat.add lo n\n" ++
-          "  | .succ f, lo => (fun (g : Nat → Nat) => g (Nat.succ lo)) (go n f)\n#eval go 3 2 1") ["6"] },
+          "  | .succ f, lo => (fun (g : Nat → Nat) => g (Nat.succ lo)) (go n f)\n#term go 3 2 1") ["6"] },
     { name := "a binder's type with a hole solved later computes when applied (wiz-cats B7)", run := fun _ =>
         -- `α : NT F G` with the codomain category a hole when `α` is bound: the naturality
         -- equation is stuck on it, and is evaluated again (a Π, by funext) when applied

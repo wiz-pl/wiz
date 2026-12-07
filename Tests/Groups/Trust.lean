@@ -182,7 +182,7 @@ def trustGroup : Group where
           "def double : N → N\n  | .z => .z\n  | .s n => .s (.s (double n))\n" ++
           "inductive V (A : Type) : N → Type where\n  | nil : V A .z\n  | cons {n : N} (x : A) (xs : V A n) : V A (.s n)\n" ++
           "def vlen {A : Type} {0 n : N} : V A n → N\n  | .nil => .z\n  | .cons _ xs => .s (vlen xs)\n" ++
-          "#eval double (add (.s .z) (.s .z))\n"
+          "#term double (add (.s .z) (.s .z))\n"
         let s := runFrontend (R := ZeroOneMany) src
         check (s.messages.all (·.severity != .error)) s!"errors: {s.messages.toList.map (·.text)}"
         for n in ["add", "double", "vlen"] do
@@ -199,7 +199,7 @@ def trustGroup : Group where
     { name := "recursive definitions: a local variable named like the definition is an error", run := fun _ => do
         -- `f n` inside `f`'s equations is the recursive call; with a local `f` in scope that
         -- was ambiguous (the compiled equations once called the local: `f 2 = 0` was proved
-        -- and `#eval f 2` printed `3`), so it is rejected with a hint to rename
+        -- and `#term f 2` printed `3`), so it is rejected with a hint to rename
         let n := "inductive N where\n  | z\n  | s (n : N)\n"
         let msg := "a local variable named f shadows the recursive definition f"
         fails (n ++ "def f : N → N\n  | .z => .z\n  | .s n => (fun (f : N → N) => f n) (fun x => .s (.s x))\n") msg
@@ -209,7 +209,7 @@ def trustGroup : Group where
         fails (n ++ "def f (f : N) : N → N\n  | .z => f\n  | .s n => f n\n") "rename a local variable called f"
         -- renamed, it is the recursive call
         ok (n ++ "def f : N → N\n  | .z => .z\n  | .s n => (fun (g : N → N) => f n) (fun x => .s (.s x))\n" ++
-            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#eval f (.s (.s .z))\n#run f (.s (.s .z))\n")
+            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#term f (.s (.s .z))\n#run f (.s (.s .z))\n")
           [".z", ".z"] },
     { name := "recursive definitions: compiled equations derived from the value agree with it, with and without moving calls out of nested splits", run := fun _ => do
         -- nested patterns revert the hypotheses into an inner split (`last`, `leftmost`), a
@@ -295,16 +295,16 @@ def trustGroup : Group where
         check (!groundEqDesc g 0 I (atL .zero) (atL (.succ .zero))) "Box.desc.{0} and Box.desc.{1} were identified" },
     { name := "recursive definitions: a local variable named like the definition doesn't capture its calls in compiled code", run := fun _ =>
         -- (#82's regression test.) `f n` is a recursive call (the kernel's definition
-        -- recurses, so `f 2 = 0`); the compiled equations called the local `f`, and `#eval f 2`
+        -- recurses, so `f 2 = 0`); the compiled equations called the local `f`, and `#term f 2`
         -- was `3`. Such a local is an error now (the previous case), so the same programs
         -- with the locals renamed: compiled code still computes what `refl` proves
         ok ("inductive N where\n  | z\n  | s (n : N)\n" ++
             "def f : N → N\n  | .z => .z\n  | .s n => (fun (f2 : N → N) => f n) (fun x => .s (.s x))\n" ++
-            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#eval f (.s (.s .z))\n#run f (.s (.s .z))\n" ++
+            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#term f (.s (.s .z))\n#run f (.s (.s .z))\n" ++
             "def g : N → N\n  | .z => .z\n  | .s n => let g2 : N → N := fun x => .s (.s x); g n\n" ++
-            "def gThm : g (.s (.s .z)) = .z := refl N.z\n#eval g (.s (.s .z))\n" ++
+            "def gThm : g (.s (.s .z)) = .z := refl N.z\n#term g (.s (.s .z))\n" ++
             "def h : N → (N → N) → N\n  | .z, _ => .z\n  | .s n, h2 => h n (fun x => .s x)\n" ++
-            "def hThm : h (.s (.s .z)) (fun x => .s x) = .z := refl N.z\n#eval h (.s (.s .z)) (fun x => .s x)\n")
+            "def hThm : h (.s (.s .z)) (fun x => .s x) = .z := refl N.z\n#term h (.s (.s .z)) (fun x => .s x)\n")
           [".z", ".z", ".z", ".z"] },
     { name := "recursive definitions: compiled code keeps an outer index that a method mentions", run := fun _ =>
         -- the value's hypothesis keeps the outer `n` (3 + 3 + 3); the compiled equations
@@ -314,12 +314,12 @@ def trustGroup : Group where
             "  | cons {ω n : Nat} (x : Nat) (xs : V n) : V (Nat.succ n)\n" ++
             "def g {ω n : Nat} : V n → Nat\n  | .nil => 0\n  | .cons _ xs => n + g xs\n" ++
             "def v3 : V 3 := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
-            "def thm : g v3 = 9 := refl 9\n#eval g v3\n#run g v3\n" ++
+            "def thm : g v3 = 9 := refl 9\n#term g v3\n#run g v3\n" ++
             "inductive W : Nat → Type where\n  | nil : W 0\n" ++
             "  | cons {0 n : Nat} (x : Nat) (xs : W n) : W (Nat.succ n)\n" ++
             "def h {ω n : Nat} : W n → Nat\n  | .nil => 0\n  | .cons _ xs => n + h xs\n" ++
             "def w3 : W 3 := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
-            "def thmW : h w3 = 9 := refl 9\n#eval h w3\n#run h w3\n")
+            "def thmW : h w3 = 9 := refl 9\n#term h w3\n#run h w3\n")
           ["9", "9", "9", "9"] },
     { name := "recursive definitions: compiled equations whose calls are not on fields are rejected (t1-review M1)", run := fun _ => do
         -- probes t1-191-kernel / t1-191-unit: each of these agrees with the value where the
@@ -436,7 +436,7 @@ def trustGroup : Group where
         for r in ["builtin nat.pow := P", "builtin nat := N", "builtin nat.zero := N.zero", "builtin nat.succ := N.succ"] do
           check ((l.splitOn r).length > 1) s!"{r} is not listed: {l}" },
     { name := "Prelude registrations are trusted and compute natively", run := fun _ =>
-        okLib "import Prelude\ndef t : 2 + 2 = 4 := refl 4\n#print axioms t\n#eval 3 * 7 + Nat.pow 2 10\n"
+        okLib "import Prelude\ndef t : 2 + 2 = 4 := refl 4\n#print axioms t\n#term 3 * 7 + Nat.pow 2 10\n"
           ["'t' does not depend on any axioms", "1045"] },
     { name := "#print axioms: the Prelude's castRefl", run := fun _ =>
         okLib ("import Prelude\n#print axioms castRefl\n" ++
@@ -586,7 +586,7 @@ def trustGroup : Group where
           "  (.cons ((UIntN.ofNat 127 (Nat.add (Nat.pow 2 126) 1)).toNat)\n" ++
           "  (.cons ((UIntN.ofNat 128 (Nat.add (Nat.pow 2 127) 1)).toNat)\n" ++
           "  .nil)))))))))\n"
-        okLib (src ++ s!"def t : main = ({expected} : List Nat) := refl main\n#eval main\n#run main\n")
+        okLib (src ++ s!"def t : main = ({expected} : List Nat) := refl main\n#term main\n#run main\n")
           [expected, expected]
         cRun src expected
         cRun src expected (llvm := true)

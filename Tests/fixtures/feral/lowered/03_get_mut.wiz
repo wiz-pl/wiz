@@ -53,9 +53,9 @@ def run (xs : List Nat) : Result (List Nat) :=
   | .ok r => .ok (List.map U64.toNat r.2.items)
   | .err e => .err e
 
-#eval run (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))
+#term run (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))
 -- .ok [1, 12, 3]
-#eval run (List.cons 1 List.nil)
+#term run (List.cons 1 List.nil)
 -- .err .outOfBounds
 
 -- The spec's proof. (The front end would emit these from the place expression `v[i]`;

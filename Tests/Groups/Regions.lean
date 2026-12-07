@@ -166,15 +166,15 @@ def regionsGroup : Group where
   cases := [
     { name := "handles in different regions are different types; regions are inferred", run := fun _ => do
         okLibs ("import Region\ndef same {0 ρ : Region} (m : Mut ρ Nat (List Nat)) : Mut ρ Nat (List Nat) := m\n" ++
-          "def get {0 ρ : Region} (x : Shr ρ Nat) : Nat := x.val\n#eval Shr.borrow Region.static 4 (fun ρ h x => .ok (get x))") [".ok 4"]
+          "def get {0 ρ : Region} (x : Shr ρ Nat) : Nat := x.val\n#term Shr.borrow Region.static 4 (fun ρ h x => .ok (get x))") [".ok 4"]
         failsLibs "import Region\ndef bad {0 ρ ρ' : Region} (m : Mut ρ Nat (List Nat)) : Mut ρ' Nat (List Nat) := m" "mismatch"
         failsLibs "import Region\ndef bad {0 ρ ρ' : Region} (x : Shr ρ Nat) : Shr ρ' Nat := x" "mismatch" },
     { name := "a mutable borrow scope hands the lender back", run := fun _ =>
         okLibs ("import Region\n" ++ regionsPush ++
-          "#eval Uniq.borrow Region.static List.nil (fun ρ h v r => push1 r)") [".ok ((), .cons 1 .nil)"] },
+          "#term Uniq.borrow Region.static List.nil (fun ρ h v r => push1 r)") [".ok ((), .cons 1 .nil)"] },
     { name := "outlives evidence from nested scopes lets a reference flow outward", run := fun _ =>
         okLibs ("import Region\n" ++ regionsLongest ++
-          "#eval Shr.borrow Region.static 3 (fun ρa ha a => Shr.borrow ρa 5 (fun ρb hb b =>\n" ++
+          "#term Shr.borrow Region.static 3 (fun ρa ha a => Shr.borrow ρa 5 (fun ρb hb b =>\n" ++
           "  match longest hb a b with\n  | .ok r => .ok r.val\n  | .err e => .err e))") [".ok 5"] },
     { name := "without the bound, a &'a is not a &'b", run := fun _ =>
         failsLibs ("import Region\ndef longest {0 ρa ρb : Region} (x : Shr ρa Nat) (y : Shr ρb Nat) : Result (Shr ρb Nat) :=\n" ++
@@ -197,13 +197,13 @@ def regionsGroup : Group where
           "    | .ok u r2 => .ok () (r1, r2)\n    | .err e r2 => .err e (r1, r2)) with\n" ++
           "  | .ok q r1 => .ok () r1\n  | .err e r1 => .err e r1)") "mismatch" },
     { name := "swap through two &mut, each borrow in its own region", run := fun _ =>
-        okLibs ("import Region\n" ++ regionsSwap ++ regionsTwo "t" "a" "swap ra rb" ++ "#eval t") [".ok (2, 1)"] },
+        okLibs ("import Region\n" ++ regionsSwap ++ regionsTwo "t" "a" "swap ra rb" ++ "#term t") [".ok (2, 1)"] },
     { name := "a linked list through &mut: recursion on reborrows of the tails, and a cursor", run := fun _ =>
-        okLibs ("import Region\n" ++ regionsList ++ "#eval listMain (List.cons 1 (List.cons 2 List.nil))")
+        okLibs ("import Region\n" ++ regionsList ++ "#term listMain (List.cons 1 (List.cons 2 List.nil))")
           [".ok (.cons 2 (.cons 3 (.cons 7 .nil)))"] },
     { name := "returning one of two &mut borrows needs 'a : 'b (Mut.weaken)", run := fun _ => do
         okLibs ("import Region\n" ++ regionsPick ++ regionsSetPick ++
-          regionsTwo "t1" "a" "setPick hb .true ra rb" ++ regionsTwo "t2" "a" "setPick hb .false ra rb" ++ "#eval t1\n#eval t2")
+          regionsTwo "t1" "a" "setPick hb .true ra rb" ++ regionsTwo "t2" "a" "setPick hb .false ra rb" ++ "#term t1\n#term t2")
           [".ok (10, 2)", ".ok (1, 10)"]
         failsLibs ("import Region\n" ++ regionsPick (bound := false)) "mismatch"
         -- the bound pointing the wrong way: b is borrowed first, so only 'b : 'a is known
@@ -230,7 +230,7 @@ def regionsGroup : Group where
           "    | .err e x => .err e x) with\n" ++
           "  | .ok p => .ok (p.2, p.1)\n" ++
           "  | .err e => .err e\n" ++
-          "#eval main\n") [".ok (2, 1)"]
+          "#term main\n") [".ok (2, 1)"]
         -- E0499 by linearity: one &mut passed twice
         failsLibs ("import Region\n" ++
           "def swap {0 ρa ρb : Region} (1 x : Uniq ρa Nat) (1 y : Uniq ρb Nat) : Result1 Unit ((1 _ : Uniq ρa Nat) × Uniq ρb Nat) :=\n" ++
@@ -248,7 +248,7 @@ def regionsGroup : Group where
         -- KNOWN GAP (pinned; needs linear lenders and Copy, K3): the lender is an ω value,
         -- so a body that names the Lent token differently still reads it while it is lent (E0502)
         okLibs ("import Region\ndef lender (v : List Nat) : Result (Nat × List Nat) := Uniq.borrow Region.static v (fun ρ h tok r =>\n" ++
-          "  .ok (List.length v) (Uniq.write r List.nil))\n#eval lender (List.cons 1 List.nil)") [".ok (1, .nil)"] },
+          "  .ok (List.length v) (Uniq.write r List.nil))\n#term lender (List.cons 1 List.nil)") [".ok (1, .nil)"] },
     { name := "handles can't be forged outside lib/Region.wiz (private constructors, 13b)", run := fun _ => do
         failsLibs "import Region\ndef forge {0 ρ : Region} : Shr ρ Nat := Shr.mk 5" "'Shr.mk' is private to module Region"
         failsLibs "import Region\ndef forge {0 ρ : Region} (s : List Nat) : Uniq ρ (List Nat) := Uniq.mk s" "private"
@@ -261,7 +261,7 @@ def regionsGroup : Group where
         failsLibs ("import Region\nstructure MyShr (ρ : Region) (A : Type) where\n  val : A\n" ++
           "def forge {ρ : Region} (x : Nat) : Shr ρ Nat := cast rfl (MyShr.mk x : MyShr ρ Nat)") "not definitionally equal" },
     { name := "shared reborrows, zooms and pair borrows keep the lender and hand it back", run := fun _ =>
-        okLibs ("import Region\n" ++ regionsOptics ++ "#eval tShare\n#eval tShareIn\n#eval tZoom\n#eval tBoth")
+        okLibs ("import Region\n" ++ regionsOptics ++ "#term tShare\n#term tShareIn\n#term tZoom\n#term tBoth")
           [".ok (2, .cons 1 (.cons 2 .nil))", ".ok ((1, .cons 3 .nil), 5)", ".ok (1, 9, 2, ())", ".ok (3, 1, 2)"] },
     { name := "the profunctor bridges: Uniq.zoomP, Mut.ofLensP and MutOpt.ofPrism keep the lender", run := fun _ =>
         okLibs ("import Region\nimport Logic\n" ++
@@ -277,8 +277,8 @@ def regionsGroup : Group where
           "  Uniq.borrow Region.static (Optic.Coprod.inl 5) (fun ρ h l r => somePrismTest r)\n" ++
           "def tNone : Result (Nat × Optic.Coprod Nat Bool) :=\n" ++
           "  Uniq.borrow Region.static (Optic.Coprod.inr Bool.true) (fun ρ h l r => somePrismTest r)\n" ++
-          "#eval match tSome with | .ok (n, c) => \"some \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
-          "#eval match tNone with | .ok (n, c) => \"none \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
+          "#term match tSome with | .ok (n, c) => \"some \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
+          "#term match tNone with | .ok (n, c) => \"none \" ++ Nat.repr n ++ \" \" ++ showC c | .err e => \"err\"\n" ++
           "def fstP : Optic.LensP (Optic.Pair2 Nat Nat) (Optic.Pair2 Nat Nat) Nat Nat := Optic.LensP.ofLens Optic.Pair2.fstL\n" ++
           "def zoomP1 {0 ρ : Region} (1 p : Uniq ρ (Optic.Pair2 Nat Nat)) : Result1 Nat (Uniq ρ (Optic.Pair2 Nat Nat)) :=\n" ++
           "  Uniq.zoomP fstP p (fun ρ' h t x => let 1 (n, x) := Uniq.peek x; .ok n (Uniq.write x 9))\n" ++
@@ -287,12 +287,12 @@ def regionsGroup : Group where
           "  let 1 (n, m) := Mut.peek m;\n" ++
           "  let 1 u := Mut.release (Mut.set m 9);\n" ++
           "  .ok n u\n" ++
-          "#eval Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => zoomP1 r)\n" ++
-          "#eval Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => borrowP r)")
+          "#term Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => zoomP1 r)\n" ++
+          "#term Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => borrowP r)")
           ["\"some 5 inl 9\"", "\"none 0 inr true\"", ".ok (1, 9, 2, ())", ".ok (1, 9, 2, ())"] },
     { name := "a returned borrow's spec: one scope consumes it (final result); double consume and use after the scope are still rejected", run := fun _ => do
         okLibs ("import Region\n" ++ regionsFinal ++
-          "#eval Uniq.borrow Region.static 3 (fun ρ h l v =>\n" ++
+          "#term Uniq.borrow Region.static 3 (fun ρ h l v =>\n" ++
           "  match ret_self v with\n" ++
           "  | .ok m => let 1 (cur, m) := Mut.peek m; let 1 u := Mut.close m 9; .ok cur u\n" ++
           "  | .err e v => .err e v)\n") [".ok (3, 9)"]
@@ -319,7 +319,7 @@ def regionsGroup : Group where
           "  | .ok p => .ok (p.2, p.1)\n  | .err e => .err e\n" ++
           "def t1 : Result (Unit × List Nat) := scoped List.nil\n" ++
           "def t0 : Result (Unit × List Nat) := direct List.nil\n" ++
-          "def t2 : Result (List Nat × List Nat) := nested List.nil List.nil\n#run t1\n#eval t1\n#run t2\n" ++
+          "def t2 : Result (List Nat × List Nat) := nested List.nil List.nil\n#run t1\n#term t1\n#run t2\n" ++
           "def shared (xs : List Nat) : Result Nat := Shr.borrow Region.static xs (fun ρ h x => .ok (List.length x.val))\n" ++
           "#run Shr.borrow Region.static 4 (fun ρ h x => .ok (get x))") (unbox := true)
         let msgs := s.messages.toList.map (·.text)
@@ -347,10 +347,10 @@ def regionsGroup : Group where
         okLibs ("import Region\nstructure P where\n  a : Nat\ninstance : RegionFree P := RegionFree.mk ()\n" ++
           "def okP : Result P := Shr.borrow Region.static 1 (fun ρ h x => .ok (P.mk x.val))\n" ++
           "def useP (p : P) : Nat := p.a\n" ++
-          "#eval match okP with | .ok p => Result.ok (useP p) | .err e => Result.err e\n" ++
+          "#term match okP with | .ok p => Result.ok (useP p) | .err e => Result.err e\n" ++
           "def okL : Result (List (Nat × Bool)) :=\n" ++
           "  Shr.borrow Region.static 1 (fun ρ h x => .ok (List.cons (x.val, Bool.true) List.nil))\n" ++
-          "#eval okL")
+          "#term okL")
           [".ok 1", ".ok (.cons (1, .true) .nil)"]
         -- The hole: `B := (0 r : Region) × Shr r A` is a closed type that packages the
         -- scope's fresh region and the handle. Before RegionFree this was accepted.

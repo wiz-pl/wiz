@@ -25,12 +25,12 @@ def bump.Spec (x : U64) (step : U64) : Prop :=
 def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 #check @bump.Spec
 
-#eval Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
+#term Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
 -- .ok 7
 
 def run (n : Nat) : Result (Nat × Nat) :=
   match Uniq.borrow Region.static (U64.mk n) (fun ρ h l r => bump r (U64.mk 2)) with
   | .ok p => .ok (U64.toNat p.1, U64.toNat p.2)
   | .err e => .err e
-#eval run 5
+#term run 5
 -- .ok (7, 7)

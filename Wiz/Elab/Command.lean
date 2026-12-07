@@ -2083,8 +2083,14 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let keepPos {α : Type} (xs : List α) (dropped : List Nat) : List α :=
     let n := xs.length
     (xs.zipIdx.filter fun (_, i) => !dropped.contains (n - 1 - i)).map (·.1)
+  -- `tokenMap` is `tokens`' membership index; filtering one without rebuilding the other
+  -- leaves a dropped token "known" to `addTokens`, which then never re-adds it to
+  -- `tokens`. The importer of a module with a `local` notation then cannot use its own
+  -- `infixr " & "` (`unexpected character '&'`, `=language`).
+  let tokens := t.tokens.filter used.contains
+  let tokenMap := tokens.foldl (fun (m : Std.HashMap String Unit) tok => m.insert tok ()) {}
   let s' := { reset with
-    tables := { t with cats := cats', tokens := t.tokens.filter used.contains }
+    tables := { t with cats := cats', tokens, tokenMap }
     macros := keep (·.kind) inner.macros rules
     procMacros := keep (·.1) inner.procMacros procs
     tactics := (keepPos inner.tactics tacs).filter (!kinds.contains ·.1)

@@ -27,6 +27,6 @@ def fill (n : U64) : Result (Vec U64) :=
   | .ok v => .ok v
   | .err e => .err e
 
-#eval Result.map (fun (v : Vec U64) => List.length v.items) (fill (U64.lit 5))
+#term Result.map (fun (v : Vec U64) => List.length v.items) (fill (U64.lit 5))
 -- 10
-#eval Result.map (fun (v : Vec U64) => v.items) (fill (U64.lit 2))
+#term Result.map (fun (v : Vec U64) => v.items) (fill (U64.lit 2))

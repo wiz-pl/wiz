@@ -121,7 +121,7 @@ def tacticGroup : Group where
           "def b : Box := by constructor; exact 7\n" ++
           "def whichB : Box → Nat\n  | .mk n => n\n" ++
           "def whichN : Named → Nat\n  | .mk n => n\n" ++
-          "#eval whichB b\n#eval whichN n")
+          "#term whichB b\n#term whichN n")
           ["7", "7"]
         -- fields of a structure are the new goals, in the constructor's order
         failsLib ("import Prelude\nstructure Point where\n  x : Nat\n  y : Bool\n" ++
@@ -130,14 +130,14 @@ def tacticGroup : Group where
     { name := "(D6) constructor: several constructors, the first that applies wins (as the self-hosted op)", run := fun _ =>
         okLib ("import Prelude\ninductive Two where\n  | a\n  | b\n" ++
           "def which : Two → Nat\n  | .a => 1\n  | .b => 2\n" ++
-          "def t : Two := by constructor\n#eval which t")
+          "def t : Two := by constructor\n#term which t")
           ["1"] },
     { name := "(D6) constructor: an indexed family's index is solved by unification; a constructor that does not fit is skipped", run := fun _ => do
         okLib ("import Prelude\ninductive Head (A : Type) : Nat → Type where\n" ++
           "  | atZero : Head A 0\n  | atOne (x : A) : Head A 1\n" ++
           "def h : Head Nat 1 := by constructor; exact 7\n" ++
           "def hv : Head Nat 1 → Nat\n  | .atOne x => x\n" ++
-          "#eval hv h")
+          "#term hv h")
           ["7"]
         -- `atOne` solves the index (1) and leaves its field; a `Vec` cons leaves both
         -- fields, with the index solved in the recursive one
@@ -161,7 +161,7 @@ def tacticGroup : Group where
     { name := "a failing tactic is an error at the tactic", run := fun _ =>
         failsLib "import Prelude\ndef bad : Nat := by assumption" "assumption: no hypothesis matches the goal" },
     { name := "the proof term is checked by the kernel", run := fun _ =>
-        okLib "import Prelude\ndef k : Nat → Nat := by intro n; exact (n + 1)\n#eval k 41" ["42"] },
+        okLib "import Prelude\ndef k : Nat → Nat := by intro n; exact (n + 1)\n#term k 41" ["42"] },
     { name := "a user-defined tactic, written in Wiz", run := fun _ =>
         okLib ("import Prelude\nsyntax (name := intros2) \"intros2\" : tactic\n" ++
           "def myIntros : Tactic := fun _ => do\n  g ← TacticM.mainGoal;\n  g1 ← TacticM.intro g \"a\";\n  g2 ← TacticM.intro g1 \"b\";\n" ++
@@ -506,7 +506,7 @@ def tacticGroup : Group where
     { name := "two subgoals: the second survives the first exact", run := fun _ =>
         okLib ("import Prelude\nstructure Pairish where\n  a : Nat\n  b : Nat\n" ++
           "def p : Pairish := by\n  constructor\n  exact 1\n  exact 2\n" ++
-          "#eval p.a\n#eval p.b")
+          "#term p.a\n#term p.b")
           ["1", "2"] },
     -- case analysis (docs/stages/06-macros.md, 6j)
     { name := "by_cases splits a Bool expression into its two equations", run := fun _ =>

@@ -39,7 +39,7 @@ def find (x : Nat) : Result (Option Nat) := match Shr.borrow Region.static sorte
   | .ok (.some i) => .ok (.some i.val)
   | .ok .none => .ok .none
   | .err e => .err e
-#eval find 7
+#term find 7
 -- .ok (.some 3)
-#eval find 4
+#term find 4
 -- .ok .none

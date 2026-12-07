@@ -41,5 +41,5 @@ def show : Result (Except Overflow LList) → Result (List Nat)
   | .ok (.error _) => .err (.panic "Overflow")
   | .err e => .err e
 
-#eval show main
+#term show main
 -- .ok [2, 3, 7]
