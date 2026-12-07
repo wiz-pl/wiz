@@ -116,10 +116,11 @@ jobs:
     # its `grail test` step at 94 minutes (the 120 limit had 26 left); the goldens'
     # elaboration is slower under the ordinary Prelude, so keep a real setup+test
     # budget rather than turning a long golden run into a wall cancellation.
-    # 240: the normal-Prelude build of the two largest scry tests (bench, diff) does
-    # not fit the old 3600 s job limit; the run keeps `--timeout 7200` for the build
-    # and `--test-timeout 2400` for the test, so the job needs the 4-hour wall.
-    timeout-minutes: 240
+    # 360: run 47831955565 hit the 4-hour wall with the bench and diff builds still
+    # in their `--timeout 7200` (both timed out with no output) and the remaining
+    # heavy goldens unrun. The scry app build alone is 1h37m; the per-build timeout
+    # is 4h (2x the measured 7200) and the test timeout stays 2400.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -217,7 +218,7 @@ jobs:
           # `grammarLinkPath` is the equivalent; W24).
           log="$RUNNER_TEMP/grail-test.log"
           set +e
-          grail -L "$SCRY_TS_CS_L" --timeout 7200 test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
+          grail -L "$SCRY_TS_CS_L" --timeout 14400 test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
           rc=$?
           set -e
           exit "$rc"
