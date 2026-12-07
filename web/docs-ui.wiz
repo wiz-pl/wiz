@@ -20,7 +20,7 @@ is a `Web.Loom.LiveApp` with one never-dispatched message (the shell needs the a
 inductive DocsMsg where
   | none
 
-def app : Web.Loom.App Web.Search.Model DocsMsg := Web.Loom.App.mk Web.Search.initial
+def app : Web.Loom.LiveApp Web.Search.Model DocsMsg := Web.Loom.LiveApp.mk Web.Search.initial
   (fun _ _ s => s)
   (fun s => Web.Search.view s)
 

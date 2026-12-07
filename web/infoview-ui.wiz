@@ -21,28 +21,28 @@ link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
 /-- The infoview's effect interpreter (its only per-page half). -/
-def shell : Web.Loom.Shell InfoviewPage InfoviewPage.Msg :=
+def shell : Web.Loom.Shell InfoviewPage Web.InfoviewPage.Msg :=
   Web.Loom.Shell.mk Web.InfoviewPage.infoviewApp
     (fun s kind a b => Web.InfoviewPage.effect s kind a b)
     Web.InfoviewPage.requests
     (fun e _ => Web.InfoviewPage.consume e)
 
-def patched (r : Web.Loom.Session InfoviewPage InfoviewPage.Msg × String) :
-    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) := do
+def patched (r : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg × String) :
+    IO (Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) := do
   Js.patch r.2;
   IO.pure r.1
 
-def loomInit : Web.Loom.Session InfoviewPage InfoviewPage.Msg := Web.Loom.Shell.session shell
-def loomHtml (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) : String := Web.Loom.Shell.html shell s
-def loomStep (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (ev : String) :
-    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) :=
+def loomInit : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg := Web.Loom.Shell.session shell
+def loomHtml (s : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) : String := Web.Loom.Shell.html shell s
+def loomStep (s : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) (ev : String) :
+    IO (Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) :=
   patched (Web.Loom.Shell.step shell s ev)
-def loomEffect (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (kind a b : String) :
-    IO (Web.Loom.Session InfoviewPage InfoviewPage.Msg) :=
+def loomEffect (s : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) (kind a b : String) :
+    IO (Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) :=
   patched (Web.Loom.Shell.apply shell s kind a b)
-def loomRequests (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) : String :=
+def loomRequests (s : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) : String :=
   Web.Loom.Shell.pending shell s
-def loomConsume (s : Web.Loom.Session InfoviewPage InfoviewPage.Msg) (ev : String) : Nat :=
+def loomConsume (s : Web.Loom.Session InfoviewPage Web.InfoviewPage.Msg) (ev : String) : Nat :=
   Web.Loom.Shell.prevents shell s ev
 
 export "wiz_loom_init" loomInit
