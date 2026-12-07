@@ -43,7 +43,7 @@ end
 def swap_ok (a b : U64) : swap.Spec a b := (rfl, rfl)
 def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 
-#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
+#term Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
 
 -- ## 3. On the heap: the same function, its arguments in two cells
 --
@@ -75,4 +75,4 @@ def swapCells_frame (p q r : Nat) (a b c : U64) :
   xapp (swapCells_spec p q a b)
 
 -- and it runs: cells 1 and 2 swapped, cell 3 kept
-#eval HoareExamples.Prog.show (swapCells 1 2) (HoareExamples.Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4
+#term HoareExamples.Prog.show (swapCells 1 2) (HoareExamples.Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4
