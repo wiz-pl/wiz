@@ -2131,7 +2131,11 @@ def buildSelfhostProgram (name prog : String) : IO (Except String (System.FilePa
   let stray ← selfhostUnlistedSources
   unless stray.isEmpty do
     return .error s!"this tests binary's Selfhost.compilerFiles predates the tree ({stray.size} unlisted: {stray.toList}); rebuild tests"
-  let tc ← toolchain
+  -- (the compiler's own C is ~53 MB; `-O2` peaks over the 16 GB runner and dominates
+  -- the build (`compiler-*.c`; the 12 GB OOM), while `-O0` doubles the compiler's
+  -- runtime. `-O1` keeps it fast enough and fits.)
+  let tc0 ← toolchain
+  let tc : Wiz.Toolchain := { tc0 with cflags := tc0.cflags ++ ["-O1"] }
   let dir : System.FilePath := (← selfhostCacheDir) / s!"wiz-selfhost-{selfhostCacheKey name prog tc}"
   let exe := dir / name
   note s!"uses {name}"

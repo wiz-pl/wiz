@@ -1468,11 +1468,12 @@ EOF
               # checkout, so "beside the executable" cannot find `Prelude.wiz`. The
               # install phase puts `lib/` there.
               ${testsPkg}/bin/tests --selfhost-source ${name} --lib-root "$out/lib" > ${from}.wiz
-              # No --cflags/--ldflags/--gmp here: the wrapped `wiz` already carries the
-              # toolchain's full flags (GMP, and Boehm's -lgc through --gc-ldflags), and
-              # these options REPLACE the wrapper's rather than adding to them - spelling
-              # them here was a second, drifting copy that worked only by flag order.
-              ${wizPkg}/bin/wiz --cc cc build ${from}.wiz -o ${name}
+              # The compiler's own C is ~53 MB: `-O2` peaks over the 16 GB runner's
+              # memory (the 12 GB OOM) and dominates the lean job; `-O1` keeps the
+              # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
+              # the GMP include the compiler build needs is repeated here; the
+              # wrapper's `--ldflags`/`--gmp` stay.
+              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build ${from}.wiz -o ${name}
               runHook postBuild
             '';
             installPhase = ''
