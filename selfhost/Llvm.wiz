@@ -407,19 +407,21 @@ def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
     | .ok es0 => match llvmEntry "main" es0 with
       | .none => .err "the LLVM backend needs a definition `main`"
       | .some body => match mainType all with
-        | .some (.const n _ _ _ _) => match strEq n "Nat" with
-          | .false => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has another type (C5)"
-          | .true => match lamsOf body with
-            | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
-            | .zero =>
-              -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
-              let es := liftAll es0;
-              let names := reachGo es (.cons "main" .nil) .nil;
-              match lowerReachGo es names .nil with
-              | .err m => .err m
-              | .ok ds => match entryDecl es with
+        | .some ty => match ty with
+          | .const n _ _ _ _ => match strEq n "Nat" with
+            | .false => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has another type (C5)"
+            | .true => match lamsOf body with
+              | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
+              | .zero =>
+                -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
+                let es := liftAll es0;
+                let names := reachGo es (.cons "main" .nil) .nil;
+                match lowerReachGo es names .nil with
                 | .err m => .err m
-                | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
+                | .ok ds => match entryDecl es with
+                  | .err m => .err m
+                  | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
+          | _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has another type (C5)"
         | .none => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has no definition"
 
 -- The LLVM text of the program, or why this program is outside the slice
