@@ -124,11 +124,11 @@ def Optic.PLens.over {S A : Type} (l : Optic.PLens S A) (f : A → A) (s : S) : 
 -- and the Optic.lens's backward function records any writes (the engine's write-Optic.set). Use
 -- `Optic.TraversalP` in new code; this is what a store Optic.lens gives without a second pass.
 
-/-- A read-and-update traversal: every focus matching a predicate. `Optic.viewT` reads the
-foci; `overAll` applies `f` to each and records the writes through the places' backward
+/-- A read-and-update traversal: every focus matching a predicate. `viewT` reads the
+foci, the field of the returned value; `overAll` applies `f` to each and records the writes through the places' backward
 functions (the engine's write-Optic.set). -/
 structure Optic.Traversal (S A : Type) where
-  Optic.viewT : S → List A
+  viewT : S → List A
   overAll : (A → A) → S → S
 
 /-- The one-focus traversal induced by a Optic.lens. -/
