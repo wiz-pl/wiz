@@ -827,7 +827,7 @@ def docGroup : Group where
         checkHas md "<a href=\"#Ref.A.Sized\"><code>Sized</code></a>"
         -- (a module without doc comments is still a section, with its declaration)
         checkHas md "## Ref.Empty"
-        checkHas md "<a id=\"quiet\"></a>"
+        checkHas md "<a id=\"Ref.Empty.quiet\"></a>"
         -- (the generated page links to the manual, and the manual to the pages)
         let html ← IO.FS.readFile (out / "reference.html")
         checkHas html "id=\"module-Ref.A\""
