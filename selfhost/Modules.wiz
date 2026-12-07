@@ -231,6 +231,13 @@ def listDrop : Nat → List String → List String
 def Run.withOut (r : Run) (out : List String) : Run := match r with
   | .mk _ gs cats tokens notes => .mk out gs cats tokens notes
 
+/-- `body`'s output lines with `base`'s globals and tables: a module with errors is not
+imported, so its declarations (and its parser tables) must not reach its importer -- the
+host discards it too (D6), and an importer's later command that used one of its names is
+then an `unknown identifier`, as under the host. -/
+def Run.withGsOf (body base : Run) : Run := match body, base with
+  | .mk out _ _ _ _, .mk _ gs cats tokens notes => .mk out gs cats tokens notes
+
 -- `@NAME:OFFSET text` (a line the loader tagged, D6) → its module, offset and text
 inductive TLine where
   | mk (name : String) (off : Nat) (text : String)
@@ -421,8 +428,15 @@ def modLoadOne (tab : List ModSrc) (l : ModLoad) (name : String) : ModLoad :=
             -- a module: its own errors are nested into its importer's report; its other
             -- lines (a `#check`'s info) stay at their own position
             | .cons _ _ =>
+              -- (D6) a module that reported an error is not imported: keep its lines
+              -- (they are nested at the `import`) but not what it declared, so the
+              -- importer's later commands see the host's `unknown identifier`.
+              let loaded := match blk with
+                | .mk _ errs _ => match errs with
+                  | .nil => body
+                  | .cons _ _ => Run.withGsOf body run2b;
               let newTotal := Nat.sub (List.length (Run.out body)) entryLen;
-              .mk (Run.withOut body (List.append (keepNonErr (listTake newTotal (Run.out body)))
+              .mk (Run.withOut loaded (List.append (keepNonErr (listTake newTotal (Run.out body)))
                     (listDrop newTotal (Run.out body))))
                 (modMark vis2 name 2) stack (.cons name order2) (blockPut blocks2 blk) flat3
 def modLoadAll (tab : List ModSrc) (l : ModLoad) : List String → ModLoad
@@ -651,8 +665,8 @@ partial def modLibOne : List Cat → List String → String → List String → 
 end
 
 
--- every module of `modLibOrder`, each from the first root (then the
--- fallback) that has it; `none` when one of them is missing
+-- every module of `modLibOrder`, each from the first root (the library fallback
+-- before the user roots, see `modSeedLib`) that has it; `none` when one is missing
 mutual
 partial def modLibLoad : List Cat → List String → List String → List String → List ModSrc → IO (Option (List ModSrc))
   | _, _, _, .nil, acc => IO.pure (.some (List.reverseOf acc .nil))
@@ -667,8 +681,11 @@ end
 -- library module is an error the caller reports.
 def modSeedLib (cats : List Cat) (tokens : List String) (roots : List String)
     (root : ModSrc) : IO (List ModSrc) :=
+  -- the library's five modules come from the build's library root first, then the user
+  -- roots: a `Prelude.wiz` in a `-I` root is a shadow the host ignores (it warns), so it
+  -- must not replace the prelude here either (the local file would import itself).
   IO.bind modLibFallbacks (fun fb =>
-    IO.bind (modLibLoad cats tokens (List.append roots fb) modLibOrder .nil) (fun ms =>
+    IO.bind (modLibLoad cats tokens (List.append fb roots) modLibOrder .nil) (fun ms =>
       match ms with
       | .none => IO.pure (.cons root .nil)
       | .some ls => IO.pure (List.append ls (.cons root .nil))))

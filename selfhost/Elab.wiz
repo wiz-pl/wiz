@@ -1715,7 +1715,11 @@ def inferT1Kinds : StrMap InferEntry :=
     ("term.fun",
         fun gs es cx s sp => match Nat.beq (lenL (binders (kids (kid s 1)))) (lenL (fieldsOf (kids (kid s 1)))) with
           | .true => match binderQs (kids (kid s 1)) with
-            | .some qs => .some (inferLams gs es cx (binderDflts (kids (kid s 1))) qs (fieldsOf (kids (kid s 1))) (kid s 3) (spKid sp 3))
+            -- annotate: the kernel can't infer the type of a bare lambda (e.g. `(fun x => b) a`),
+            -- as the host frontend's `infer` does for `term.fun`
+            | .some qs => .some (match inferLams gs es cx (binderDflts (kids (kid s 1))) qs (fieldsOf (kids (kid s 1))) (kid s 3) (spKid sp 3) with
+              | .ok t ty es2 => .ok (.ann t (quote (Cx.lvl cx) (force es2 ty))) ty es2
+              | e => e)
             | .none => .some (.err qtyErr)
           | .false => .some (.err "cannot infer the type of a λ; add a type ascription")),
     ("term.structUpdate", fun gs es cx s _ => .some (structUpdT gs es cx s)),
