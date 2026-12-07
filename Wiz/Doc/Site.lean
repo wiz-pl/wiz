@@ -261,7 +261,11 @@ def entries (c : Ctx) (src : String) : Array Entry := Id.run do
 
 /-- Code in backticks in a doc comment links to the declaration it names. -/
 def docLink (c : Ctx) (code : String) : Option String :=
-  c.href? code
+  -- (`Shape.area` in a doc comment is a short name; the declaration's key is
+  -- `Shapes.Basic.Shape.area` after the module qualification)
+  match c.href? code with
+  | some h => some h
+  | none => c.modules.findSome? fun m => c.href? (m ++ "." ++ code)
 
 def docHtml (c : Ctx) (doc : Option String) : String :=
   match doc with

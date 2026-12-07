@@ -290,7 +290,10 @@ def elabBasic (cache : Option System.FilePath := none) : IO (CommandState ZeroOn
 def elabKinds : IO (CommandState ZeroOneMany) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let loader : Name → Option String := fun m => if m == "Prelude" then some prelude else none
-  pure (runFrontend kindsSrc { loader, trustedModule := Tests.libModule })
+  let init : CommandState ZeroOneMany :=
+    { loader, trustedModule := Tests.libModule, module := "Kinds.All",
+      globals := { ({} : Globals ZeroOneMany) with namespacePrefix := "Kinds.All" } }
+  pure (runFrontend kindsSrc init)
 
 def docOf (s : CommandState ZeroOneMany) (n : Name) : String :=
   match s.declDocs.get? n with
@@ -474,7 +477,7 @@ def docGroup : Group where
         let s ← elabKinds
         let errs := s.messages.filter (·.severity == .error)
         check errs.isEmpty s!"{errs.toList.map (·.text)}"
-        for p in [("aDef", "def"), ("aEqns", "def"), ("withBody", "def"),
+        for p in [("aDef", "def"), ("aEqns", "def"), ("Kinds.All.withBody", "def"),
             ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
             ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
             ("AStructure", "structure"), ("AStructure.area", "def"), ("AClass", "class"),
@@ -495,27 +498,27 @@ def docGroup : Group where
         let dir ← mkTree kindsPkgFiles
         let out ← makeSite dir
         let html ← IO.FS.readFile (out / "Kinds.All.html")
-        for p in [("aDef", "def"), ("aEqns", "def"), ("withBody", "def"),
-            ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
-            ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
-            ("AStructure", "structure"), ("AStructure.area", "def"), ("AClass", "class"),
-            ("anInstance", "instance"), ("AnInductive", "inductive"),
-            ("ACoinductive", "coinductive"), ("ASealed", "sealed inductive"),
-            ("aTheorem", "theorem"), ("aLemma", "theorem"), ("anAbbrev", "abbrev"),
-            ("undocumentedKind", "def")] do
+        for p in [("Kinds.All.aDef", "def"), ("Kinds.All.aEqns", "def"), ("Kinds.All.withBody", "def"),
+            ("Kinds.All.aPartial", "partial def"), ("Kinds.All.anAxiom", "axiom"), ("Kinds.All.anExtern", "extern"),
+            ("Kinds.All.aHandle", "foreign type"), ("Kinds.All.aGlue", "glue"), ("Kinds.All.AKindsPair", "c struct"),
+            ("Kinds.All.AStructure", "structure"), ("Kinds.All.AStructure.area", "def"), ("Kinds.All.AClass", "class"),
+            ("Kinds.All.anInstance", "instance"), ("Kinds.All.AnInductive", "inductive"),
+            ("Kinds.All.ACoinductive", "coinductive"), ("Kinds.All.ASealed", "sealed inductive"),
+            ("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aLemma", "theorem"), ("Kinds.All.anAbbrev", "abbrev"),
+            ("Kinds.All.undocumentedKind", "def")] do
           checkEq p.2 (kindOn html p.1)
-        for p in [("AStructure.x", "field"), ("AStructure.mk", "constructor"),
-            ("AKindsPair.a", "field"), ("AKindsPair.mk", "constructor"),
-            ("AClass.size", "field"), ("AnInductive.aCtor", "constructor"),
-            ("ACoinductive.head", "field"), ("ASealed.seal", "constructor")] do
+        for p in [("Kinds.All.AStructure.x", "field"), ("Kinds.All.AStructure.mk", "constructor"),
+            ("Kinds.All.AKindsPair.a", "field"), ("Kinds.All.AKindsPair.mk", "constructor"),
+            ("Kinds.All.AClass.size", "field"), ("Kinds.All.AnInductive.aCtor", "constructor"),
+            ("Kinds.All.ACoinductive.head", "field"), ("Kinds.All.ASealed.seal", "constructor")] do
           checkEq p.2 (childKindOn html p.1)
         -- the signature is the type or the statement, not the body
         check (has (declHead html "withBody") "Nat") (declHead html "withBody")
         check (!has (declHead html "withBody") "succ") "withBody's body is in its signature"
-        check (!has (declHead html "aTheorem") "succ") "aTheorem's proof is in its signature"
-        check (has (declHead html "anInstance") "AClass") (declHead html "anInstance")
-        check (has (declHead html "anAxiom") "Nat") (declHead html "anAxiom")
-        check (has (declHead html "aPartial") "Nat → Nat") (declHead html "aPartial")
+        check (!has (declHead html "Kinds.All.aTheorem") "succ") "aTheorem's proof is in its signature"
+        check (has (declHead html "Kinds.All.anInstance") "Kinds.All.AClass") (declHead html "Kinds.All.anInstance")
+        check (has (declHead html "Kinds.All.anAxiom") "Nat") (declHead html "Kinds.All.anAxiom")
+        check (has (declHead html "Kinds.All.aPartial") "Nat → Nat") (declHead html "Kinds.All.aPartial")
         -- a dotted name keeps its fully qualified anchor
         checkHas html "id=\"AStructure.area\""
         -- private, auxiliary and non-declaring commands make no entry
@@ -533,14 +536,14 @@ def docGroup : Group where
         let .ok j := Lean.Json.parse text | throw (IO.userError "api.json is not JSON")
         let some (.arr decls) := (j.getObjVal? "decls").toOption
           | throw (IO.userError "api.json has no decls")
-        for p in [("aTheorem", "theorem"), ("aPartial", "partial def"),
-            ("AKindsPair", "c struct"), ("anExtern", "extern"), ("aHandle", "foreign type")] do
+        for p in [("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aPartial", "partial def"),
+            ("Kinds.All.AKindsPair", "c struct"), ("Kinds.All.anExtern", "extern"), ("Kinds.All.aHandle", "foreign type")] do
           let some d := decls.find? (fun d => field d "name" == p.1)
             | throw (IO.userError s!"{p.1} is not in api.json")
           checkEq p.2 (field d "kind")
         let idx ← IO.FS.readFile (out / "search.js")
         let some rows := searchRows? idx | throw (IO.userError "search.js is not the index")
-        for p in [("aTheorem", "theorem"), ("aGlue", "glue"), ("anInstance", "instance")] do
+        for p in [("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aGlue", "glue"), ("Kinds.All.anInstance", "instance")] do
           let some r := rows.find? (fun r => field r "n" == p.1)
             | throw (IO.userError s!"{p.1} is not in the search index")
           checkEq p.2 (field r "k")

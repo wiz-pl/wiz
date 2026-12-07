@@ -149,7 +149,8 @@ partial def Syntax.nodesOfKind (k : Name) (stx : Syntax) : Array Syntax :=
   if stx.isOfKind k then #[stx] else stx.args.foldl (fun acc a => acc ++ a.nodesOfKind k) #[]
 
 /-- Is `n` the declaration written `x` (or its private kernel name)? -/
-def declIs (n x : Name) : Bool := n == x || n.endsWith ("._0." ++ x)
+def declIs (n x : Name) : Bool :=
+  n == x || n.endsWith ("." ++ x) || n.endsWith ("._0." ++ x)
 
 /-- What a command's declarations are, and their doc comments (`docCommentBefore`, at
 the command, a constructor, a field). `added`: the names the command declared, in order.
