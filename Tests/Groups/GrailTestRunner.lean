@@ -5,7 +5,7 @@ open Wiz Tests
 
 def testPkg : List (String × String) :=
   [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
-   ("tests/two.wiz", "import Prelude\n#eval 1 + 1\n"),
+   ("tests/two.wiz", "import Prelude\nimport Deriving\n#eval 1 + 1\n"),
    ("tests/sub/bad.wiz", "import Prelude\ndef b : Nat := true\n")]
 
 def testRunnerGroup : Group where
@@ -21,7 +21,7 @@ def testRunnerGroup : Group where
         check (res.all (!·.ok)) "a test without .expected passed"
         let (res, _) ← runTests dir tc (update := true)
         check (res.all (·.ok)) "--update failed"
-        checkEq "tests/two.wiz:2:1: info: 2\n" (← IO.FS.readFile (dir / "tests/two.expected"))
+        checkEq "tests/two.wiz:3:1: info: 2\n" (← IO.FS.readFile (dir / "tests/two.expected"))
         let bad ← IO.FS.readFile (dir / "tests/sub/bad.expected")
         check ((bad.splitOn "tests/sub/bad.wiz:2:").length > 1 && (bad.splitOn "error").length > 1) s!"bad.expected: {bad}"
         let (res, _) ← runTests dir tc
@@ -81,7 +81,7 @@ def testRunnerGroup : Group where
         -- --rerun leaves the .expected files alone
         checkEq expected (← IO.FS.readFile (dir / "tests/two.expected")) },
     { name := "a wrong output fails, with the first difference", run := fun _ => do
-        let dir ← mkTree (testPkg ++ [("tests/two.expected", "tests/two.wiz:2:1: info: 3\n")])
+        let dir ← mkTree (testPkg ++ [("tests/two.expected", "tests/two.wiz:3:1: info: 3\n")])
         let tc : Toolchain := { cacheDir := some (← IO.FS.createTempDir) }
         let (res, _) ← runTests dir tc
         let some two := res.find? (·.file == "tests/two.wiz") | throw (IO.userError "no test two")
@@ -93,8 +93,8 @@ def testRunnerGroup : Group where
         let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
           ("tests/hello.wiz", "import IO\ndef main : IO Unit := IO.println \"hi\"\n"),
           ("tests/hello.expected", "hi\n"),
-          ("tests/two.wiz", "-- test: check\nimport Prelude\n#eval 1 + 1\n"),
-          ("tests/two.expected", "tests/two.wiz:3:1: info: 3\n")]
+          ("tests/two.wiz", "-- test: check\nimport Prelude\nimport Deriving\n#eval 1 + 1\n"),
+          ("tests/two.expected", "tests/two.wiz:4:1: info: 3\n")]
         let tc : Toolchain := { cacheDir := some (← IO.FS.createTempDir) }
         let (res, _) ← runTests dir tc
         let some hello := res.find? (·.file == "tests/hello.wiz") | throw (IO.userError "no test hello")
