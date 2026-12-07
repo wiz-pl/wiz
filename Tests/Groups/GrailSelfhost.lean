@@ -22,8 +22,11 @@ def grailSelfhostGroup : Group where
         let .ok theirs ← Tests.Elab.selfhostChecker | throw (IO.userError "the tests' checker failed")
         let work ← IO.FS.createTempDir
         IO.FS.writeFile (work / "input.wiz") "import Prelude\ndef two : Nat := 1 + 1\n#check two\n"
-        let a ← IO.Process.output { cmd := mine.toString, args := #["check", "--plain"], cwd := work }
-        let b ← IO.Process.output { cmd := theirs.toString, args := #["check", "--plain"], cwd := work }
+        -- (the selfhost CLI's `check` takes FILE and prints the diagnostics on stdout;
+        -- `--plain` is not a check option, so `check --plain` treated the flag as the
+        -- file and both programs printed nothing)
+        let a ← IO.Process.output { cmd := mine.toString, args := #["check", "input.wiz"], cwd := work }
+        let b ← IO.Process.output { cmd := theirs.toString, args := #["check", "input.wiz"], cwd := work }
         checkEq b.stdout a.stdout
         check (!a.stdout.isEmpty) "no output"
         -- again: nothing runs
