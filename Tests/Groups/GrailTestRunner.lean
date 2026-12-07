@@ -216,7 +216,11 @@ def testRunnerGroup : Group where
           catch _ => pure false
         unless speaks do
           skipMissing s!"the supervisor {self} does not speak `--grail-job` (its answer is not `bad job …`)"
-        let ok ← Grail.cliMain ["-C", dir.toString, "--test-timeout", "900", "test"] (some self)
+        -- (`--no-cache`: the packaged supervisor (`makeWrapper` adds a store `--cache-ro`)
+        -- serves an `ir` entry whose `main.c` path is the store tree; a fresh tree's
+        -- `obj` then fails with a missing `main.c` (test (library-8), run 47831955378).
+        -- The case is about the timeout flag, so it runs with its own writes only.)
+        let ok ← Grail.cliMain ["-C", dir.toString, "--no-cache", "--test-timeout", "900", "test"] (some self)
         -- Every job of the inner run is spawned as `<supervisor> --grail-job …`, and `self` is a
         -- RELATIVE path resolved against this process's working directory. When the control run
         -- fails, the first question is which binary was the supervisor: a grail older than the
@@ -231,7 +235,7 @@ def testRunnerGroup : Group where
         -- (ii) with the 1 s limit the case must fail. A failure is only accepted as proof
         -- because (i) passed: the two runs differ in the flag alone.
         let dir2 ← mkSlow
-        let rc ← Grail.cliMain ["-C", dir2.toString, "--test-timeout", "1", "test"] (some self)
+        let rc ← Grail.cliMain ["-C", dir2.toString, "--no-cache", "--test-timeout", "1", "test"] (some self)
         check (rc != 0) s!"a 1 s limit written before `test` must fail the case (rc {rc}): the leading options were dropped" },
     { name := "-- test: run compiles and runs main", run := fun _ => do
         let dir ← mkTree [("grail.wiz", "import Grail\ndef package : Package := Package.new \"t\" |> Package.tests \"tests\" \"tests\"\n"),
