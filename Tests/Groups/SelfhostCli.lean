@@ -239,7 +239,7 @@ def cliGroup : Group where
           let args := #["run", "a b;c$d/prog.wiz"] ++ opts ++
             #["--rt", rtDir, "one two", "a;b", "$HOME", "it's", "back\\slash", "--cache", cache]
           let (c, out, err) ← cliRun exe files args
-          checkEq 0 c
+          unless c == 0 do throw (IO.userError s!"run failed ({c}):\n{err}")
           checkEq "5\none two\na;b\n$HOME\nit's\nback\\slash\n" out
           checkEq "" err },
     { name := "run: a program killed by a signal is a failure, not exit 0", run := fun _ => do
@@ -767,7 +767,7 @@ def cliGroup : Group where
         let (dir, c, out, err) ← cliRunDir exe #[("b.wiz", cliHello)] #["build", "b.wiz", "-o", "b.ll", "--target", "llvm"]
         checkEq 1 c
         checkEq "" out
-        cliCheck err "the LLVM backend's first slice" "the slice's error"
+        cliCheck err "the LLVM backend's slice" "the slice's error"
         unless !(← (dir / "b.ll").pathExists) do
           throw (IO.userError "the LLVM build wrote an artifact for a program outside the slice") }
   ]

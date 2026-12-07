@@ -387,23 +387,40 @@ def irAnyLink : List Foreign → Bool
     | .link _ _ => .true
     | _ => irAnyLink rest
 
+-- The `main` global's type: the slice accepts only a closed `main : Nat`, and the
+-- body's head lambdas do not tell a `main : IO Unit` whose body is an application
+-- from a `Nat` value (the `C`-shaped `IO` action is an application, not a λ).
+partial def mainTypeGo (all : Array Global) (i : Nat) : Option Tm :=
+  match Nat.lt i (Array.size all) with
+  | .true => match Array.getD all i (.mk "?" .nil .star .star .star .nil .nil) with
+    | .mk n _ ty _ _ _ _ => match strEq n "main" with
+      | .true => .some ty
+      | .false => mainTypeGo all (Nat.succ i)
+  | .false => .none
+
+def mainType (all : Array Global) : Option Tm := mainTypeGo all 0
+
 def genLLVMCore (all : Array Global) (ffi : List Foreign) : LLVMR :=
   -- (22i's `unbox` is the C backend's: the LLVM slice does not unbox)
   match eraseGlobals .false .false ffi all .nil .nil (Array.size all) with
     | .err m => .err ("the erasure failed: " +++ m)
     | .ok es0 => match llvmEntry "main" es0 with
       | .none => .err "the LLVM backend needs a definition `main`"
-      | .some body => match lamsOf body with
-        | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
-        | .zero =>
-          -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
-          let es := liftAll es0;
-          let names := reachGo es (.cons "main" .nil) .nil;
-          match lowerReachGo es names .nil with
-          | .err m => .err m
-          | .ok ds => match entryDecl es with
-            | .err m => .err m
-            | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
+      | .some body => match mainType all with
+        | .some (.const n _ _ _ _) => match strEq n "Nat" with
+          | .false => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has another type (C5)"
+          | .true => match lamsOf body with
+            | .succ _ => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` is a function (`IO`, or arguments), which needs closure conversion and the runtime"
+            | .zero =>
+              -- (`liftAll`: the slice's lowering has no λ arm, so the closures are lifted first)
+              let es := liftAll es0;
+              let names := reachGo es (.cons "main" .nil) .nil;
+              match lowerReachGo es names .nil with
+              | .err m => .err m
+              | .ok ds => match entryDecl es with
+                | .err m => .err m
+                | .ok d => .ok (llvmProgram (List.append ds (.cons d .nil)))
+        | .none => .err "the LLVM backend's slice compiles a closed `main : Nat`; this `main` has no definition"
 
 -- The LLVM text of the program, or why this program is outside the slice
 def genLLVM (gs : Globals) : LLVMR := match gs with
