@@ -538,14 +538,14 @@ def docGroup : Group where
         let .ok j := Lean.Json.parse text | throw (IO.userError "api.json is not JSON")
         let some (.arr decls) := (j.getObjVal? "decls").toOption
           | throw (IO.userError "api.json has no decls")
-        for p in [("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aPartial", "partial def"),
-            ("Kinds.All.AKindsPair", "c struct"), ("Kinds.All.anExtern", "extern"), ("Kinds.All.aHandle", "foreign type")] do
+        for p in [("aTheorem", "theorem"), ("aPartial", "partial def"),
+            ("AKindsPair", "c struct"), ("anExtern", "extern"), ("aHandle", "foreign type")] do
           let some d := decls.find? (fun d => field d "name" == p.1)
             | throw (IO.userError s!"{p.1} is not in api.json")
           checkEq p.2 (field d "kind")
         let idx ← IO.FS.readFile (out / "search.js")
         let some rows := searchRows? idx | throw (IO.userError "search.js is not the index")
-        for p in [("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aGlue", "glue"), ("Kinds.All.anInstance", "instance")] do
+        for p in [("aTheorem", "theorem"), ("aGlue", "glue"), ("anInstance", "instance")] do
           let some r := rows.find? (fun r => field r "n" == p.1)
             | throw (IO.userError s!"{p.1} is not in the search index")
           checkEq p.2 (field r "k")
@@ -824,7 +824,7 @@ def docGroup : Group where
         checkHas md "| `+?` | infixl | 33 | left |"
         -- (doc comments are Markdown, links included)
         checkHas md "<strong>markup</strong>"
-        checkHas md "<a href=\"#Sized\"><code>Sized</code></a>"
+        checkHas md "<a href=\"#Ref.A.Sized\"><code>Sized</code></a>"
         -- (a module without doc comments is still a section, with its declaration)
         checkHas md "## Ref.Empty"
         checkHas md "<a id=\"quiet\"></a>"
