@@ -39,10 +39,10 @@ def modulesGroup : Group where
         checkEq ["m.h"] (Module.headersOf "  -- import_c \"x.h\"\ndef x := 1\nimport_c \"m.h\"\n") },
     { name := "a file reaches modules in subdirectories", run := fun _ => do
         let dir ← mkTree libFiles
-        let ms ← Module.loadClosure ["lib", dir] "import Use\n#term Use.four\n"
+        let ms ← Module.loadClosure ["lib", dir] "import Use\n#term four\n"
         checkEq ["Data.Two", "Prelude", "Use"] (ms.toList.map (·.1) |>.toArray.qsort (· < ·)).toList
-        let s := runFrontend (R := ZeroOneMany) "import Use\n#term Use.four\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
-        checkEq "[2:1: info: 4]" (toString (s.messages.toList.map (·.render "import Use\n#term Use.four\n")))
+        let s := runFrontend (R := ZeroOneMany) "import Use\n#term four\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
+        checkEq "[2:1: info: 4]" (toString (s.messages.toList.map (·.render "import Use\n#term four\n")))
         let all ← Module.listRoot dir
         checkEq #["Data.Two", "Other", "Use"] (all.map (·.1)) },
     { name := "a module's key changes with it and with what it imports, only", run := fun _ => do
@@ -188,7 +188,7 @@ def modulesGroup : Group where
             module := "M", key := k.fast, keySha := k.strong }
         let rstats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some rstats }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn) (rig := rig)
         check (!s0.messages.any (·.severity == .error)) s!"messages: {s0.messages.toList.map (·.text)}"
@@ -391,8 +391,8 @@ def modulesGroup : Group where
           ("params", Lean.Json.mkObj [("textDocument", Lean.Json.mkObj [("uri", "file:///t.wiz"), ("text", src)])])])
         check ((out[0]!.compress.splitOn "module Sneaky has errors").length > 1) s!"diagnostics: {out[0]!.compress}"
         -- a module that imports what it uses is fine, and its declarations are seen
-        let s := runFrontend (R := ZeroOneMany) "import Prelude\nimport Fine\n#term Fine.three\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
-        checkEq "[3:1: info: 3]" (toString (s.messages.toList.map (·.render "import Prelude\nimport Fine\n#term Fine.three\n"))) },
+        let s := runFrontend (R := ZeroOneMany) "import Prelude\nimport Fine\n#term three\n" { trustedModule := Tests.libModule, loader := loaderOf ms }
+        checkEq "[3:1: info: 3]" (toString (s.messages.toList.map (·.render "import Prelude\nimport Fine\n#term three\n"))) },
     { name := "two modules declaring one name: an error at the import, whatever the path or order", run := fun _ => do
         -- wiz-notes/soundness-probes/is-import-shadowing: M.A's `pa : b = true` was checked
         -- against its own `b`; with M.B's `b := false` replacing it, `pa` proved `false = true`
@@ -518,7 +518,7 @@ def modulesGroup : Group where
           let warm := (← Cache.elaborateCached (some cache) [] src init 0).1
           pure [("cold cache", cold), ("warm cache", warm), ("no cache", ← Cache.elaborateUncached src init),
                 ("runFrontend", runFrontend src init)]
-        let src := "import Q.M\n#term Q.M.three\n#term Q.M.shown\ndef x := Q.M.Od.s\n"
+        let src := "import Q.M\n#term three\n#term shown\ndef x := Od.s\n"
         for (how, s) in ← paths src do
           checkEq (how, "[2:1: info: 3, 3:1: info: \"Ev.s (Od.s Ev.z)\", 4:10: error: 'Od.s' is private to module Q.M]")
             (how, toString (s.messages.toList.map (·.render src))) },
@@ -629,7 +629,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         let good := s0.messages.toList.map (·.render src)
@@ -671,7 +671,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         let good := s0.messages.toList.map (·.render src)
@@ -723,7 +723,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
+        let src := "import Use\nimport Other\n#term four + one\n"
         let ro ← IO.FS.createTempDir
         let (cold, _) ← Cache.elaborateCached (some ro) [] src init 0 (region := some opts)
           (verify := .warn)
@@ -791,7 +791,7 @@ def modulesGroup : Group where
         let cache ← IO.FS.createTempDir
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let (r0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some { rig })
           (verify := .warn)
         let expected := r0.messages.toList.map (·.render src)
@@ -811,7 +811,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
+        let src := "import Use\nimport Other\n#term four + one\n"
         let (cold, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         check (!cold.messages.any (·.severity == .error)) s!"messages: {cold.messages.toList.map (·.text)}"
@@ -830,7 +830,7 @@ def modulesGroup : Group where
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1\n")]
         let cache ← IO.FS.createTempDir
         let rig := RigTag.tag (R := ZeroOneMany)
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let recheck : IO (CommandState ZeroOneMany) := do
           let ms ← Module.loadAll ["lib", dir]
           let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
@@ -859,7 +859,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import Use\nimport Other\n#term Use.four + Other.one\n"
+        let src := "import Use\nimport Other\n#term four + one\n"
         -- (cold: the text entries, manifests and regions in `ro`, as a Nix store would ship them)
         let ro ← IO.FS.createTempDir
         let (cold, _) ← Cache.elaborateCached (some ro) [] src init 0 (region := some opts)
