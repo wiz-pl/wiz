@@ -167,7 +167,7 @@ def main : IO Unit := EIO.toIO (do
   check "warning sarif fingerprint matches"
     (String.eq (jStr ew.sarif ["partialFingerprints", "scry/v1"]) ew.id);
 
-  -- The report's counts and arrays come from the same Optic.set.
+  -- The report's counts and arrays come from the same set.
   let report := Scry.emitJson { Scry.emptyOutputOpts with path := "a.c" }
     pack [Scry.EmitFileReport.mk "a.c" 0 1 .false] [e] [ew] .nil 1 0 1 .false .none;
   check "report schema" (String.eq (jStr report ["schema"]) "scry-findings/1");

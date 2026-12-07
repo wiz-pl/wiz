@@ -106,7 +106,7 @@ def main : IO Unit := EIO.toIO (do
   check "diff all: header" (String.contains pa "diff: all findings");
   check "diff all: no suppressed block" (Bool.not (String.contains pa "Suppressed findings"));
 
-  -- 7. security-02/03/04: --out cannot write through a symlink or Optic.over an input, and
+  -- 7. security-02/03/04: --out cannot write through a symlink or over an input, and
   -- the walk does not follow directory symlinks.
   tmp ← FS.createTempDir;
   FS.writeFile (tmp ++ "/src.c") "int main(void) { return 0; }\n";

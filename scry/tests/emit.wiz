@@ -191,7 +191,7 @@ def main : IO Unit := EIO.toIO (do
     -- 5. Budgets fail on the count and name it; a severity cap is independent.
     rb1 ← run ["findings", "emit", "tests/fixtures/emit",
       "--json", "build/emit-budget.json", "--budget", "1"];
-    check "budget: Optic.over the total exits 1" (Nat.beq rb1.code 1);
+    check "budget: over the total exits 1" (Nat.beq rb1.code 1);
     check "budget: the message names the count"
       (Bool.and (String.contains rb1.err "budget exceeded:")
         (String.contains rb1.err "2 finding(s)"));

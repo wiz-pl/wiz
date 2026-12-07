@@ -1,4 +1,4 @@
-tests/optics.wiz:41:1: info: "cst 7/6/2"
+tests/optics.wiz:42:1: info: "cst 7/6/2"
 tests/optics.wiz:48:1: info: "kinds translation_unit,function_definition,identifier,compound_statement,call_expression,identifier,ERROR"
 tests/optics.wiz:51:1: info: "focus4 call_expression"
 tests/optics.wiz:55:1: info: "edges function 4"

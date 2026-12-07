@@ -214,7 +214,7 @@ jobs:
           # `grammarLinkPath` is the equivalent; W24).
           log="$RUNNER_TEMP/grail-test.log"
           set +e
-          grail -L "$SCRY_TS_CS_L" test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
+          grail -L "$SCRY_TS_CS_L" --timeout 3600 test --test-timeout 2400 "${tests[@]}" 2>&1 | tee "$log"
           rc=$?
           set -e
           exit "$rc"
