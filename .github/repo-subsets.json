@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/repo-subsets.py",
-  "git": "unstaged",
+  "git": "a45eff92c989ea97f1ef207b015e668fac5ac9a9",
   "subsets": {
     "docs": {
       "files": 123,
@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "d0441ad1450bf126d831e07d39e4f42bf5cf279b90980305895387cac1b17de8"
+      "sha256": "40e40793ec38d230032c042934783aeb3584e0c4c67a500da1912a2ac79e6835"
     },
     "lean": {
       "files": 168,
