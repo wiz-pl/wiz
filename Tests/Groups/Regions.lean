@@ -88,8 +88,8 @@ def regionsOptics : String := r#"def share1 {0 ρ : Region} (1 r : Uniq ρ (List
 def shareIn1 {0 ρa ρb : Region} (1 r : Uniq ρb (List Nat)) (1 o : Uniq ρa Nat) :
     Result1 Nat ((1 _ : Uniq ρa Nat) × Uniq ρb (List Nat)) :=
   Uniq.shareIn r o (fun ρ' h o x => .ok (List.length x.val) o)
-def zoom1 {0 ρ : Region} (1 p : Uniq ρ (Pair2 Nat Nat)) : Result1 Nat (Uniq ρ (Pair2 Nat Nat)) :=
-  Uniq.zoom Pair2.fstL p (fun ρ' h t x => let 1 (n, x) := Uniq.peek x; .ok n (Uniq.write x 9))
+def zoom1 {0 ρ : Region} (1 p : Uniq ρ (Optic.Pair2 Nat Nat)) : Result1 Nat (Uniq ρ (Optic.Pair2 Nat Nat)) :=
+  Uniq.zoom Optic.Pair2.fstL p (fun ρ' h t x => let 1 (n, x) := Uniq.peek x; .ok n (Uniq.write x 9))
 def both1 {0 ρ : Region} (1 p : Uniq ρ (Nat × Nat)) : Result1 Nat (Uniq ρ (Nat × Nat)) :=
   Uniq.both p (fun ρ' h a b =>
     let 1 (x, a) := Uniq.peek a;
@@ -101,8 +101,8 @@ def tShareIn : Result ((Nat × List Nat) × Nat) :=
   Uniq.borrow Region.static 5 (fun ρa ha la ra =>
     Uniq.borrowIn Region.static (List.cons 3 List.nil) ra (fun ρb hb lb ra rb =>
       shareIn1 rb ra))
-def tZoom : Result (Nat × Pair2 Nat Nat) :=
-  Uniq.borrow Region.static (Pair2.mk 1 2) (fun ρ h l r => zoom1 r)
+def tZoom : Result (Nat × Optic.Pair2 Nat Nat) :=
+  Uniq.borrow Region.static (Optic.Pair2.mk 1 2) (fun ρ h l r => zoom1 r)
 def tBoth : Result (Nat × (Nat × Nat)) :=
   Uniq.borrow Region.static (1, 2) (fun ρ h l r => both1 r)
 "#

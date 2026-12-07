@@ -194,7 +194,7 @@ def hdlExamplesGroup : Group where
     , hdlExamplesCase "hdl/examples/ the arbiter: the 2/3/4-master round-robin netlist"
         (fun f => f == "examples/hdl-arb-n.wiz")
         []
-        1800
+        2400
     , hdlExamplesCase "hdl/examples/ the Axi4 example: the Axi4 and Axi4Law checks"
         (fun f => f == "examples/hdl-axi4.wiz")
         []
@@ -207,7 +207,7 @@ def hdlExamplesGroup : Group where
         (fun f => f < "examples/hdl-display.wiz" && f != "examples/hdl-arb-n.wiz"
           && f != "examples/hdl-axi4.wiz" && f != "examples/hdl-bus-law.wiz")
         ["examples/hdl-crc-link.wiz"]
-        900
+        1800
     , hdlExamplesCase "hdl/examples/ display to operators: the display, formal and match goldens"
         (fun f => !(f < "examples/hdl-display.wiz") && f < "examples/hdl-operators.wiz")
         []

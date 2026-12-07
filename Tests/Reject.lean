@@ -194,6 +194,14 @@ def accepted (name src : String) (extra : List (Name × String) := [])
       throw (IO.userError s!"rejected a program that must stay accepted:\n{"\n".intercalate errs.toList}")
     if cli then cliCheck src extra false
 
+/-- A program that must stay accepted by `wiz check` only. The CLI runs modules with
+`modulePrefix := true`, while the in-process `Cache` path (the `frontend` above) keeps
+the stage-0 bare names; a source that names an imported module's declarations cannot be
+accepted by both, so the two modes get their own case. -/
+def acceptedCli (name src : String) (extra : List (Name × String) := []) : Case where
+  name := name
+  run := fun _ => cliCheck src extra false
+
 /-- A program that should be rejected but is currently accepted: an `xfail`, with the
 reason in a test note. It fails when the elaborator starts rejecting it, so the case
 moves to `rejected` (or the reason is revisited). -/

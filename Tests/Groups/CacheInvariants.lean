@@ -210,7 +210,7 @@ def cacheInvariantsGroup : Group where
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
         let ro ← IO.FS.createTempDir
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold ro src init rig
         let expected := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {expected}"
@@ -276,7 +276,7 @@ def cacheInvariantsGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold cache src init rig opts
         let good := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {good}"
@@ -434,7 +434,7 @@ def cacheInvariantsGroup : Group where
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
         let opts : Cache.RegionOptions := { rig }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let offCache ← IO.FS.createTempDir
         let off ← invCold offCache src init rig opts .off
         let expected := off.messages.toList.map (·.render src)
@@ -490,7 +490,7 @@ def cacheInvariantsGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let cold ← invCold cache src init rig opts
         let good := cold.messages.toList.map (·.render src)
         check (!cold.messages.any (·.severity == .error)) s!"cold: {good}"
@@ -687,7 +687,7 @@ def cacheInvariantsGroup : Group where
         let opts : Cache.RegionOptions := { rig }
         let w ← IO.FS.createTempDir
         let ro ← IO.FS.createTempDir
-        let src := "import M\n#term M.x\n"
+        let src := "import M\n#term x\n"
         let coldW ← invCold w src init rig opts
         let coldRo ← invCold ro src init rig opts
         check (!coldW.messages.any (·.severity == .error)) s!"write cold: {coldW.messages.toList.map (·.text)}"

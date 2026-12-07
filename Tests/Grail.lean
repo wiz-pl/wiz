@@ -170,7 +170,7 @@ def registryTree : IO (System.FilePath × System.FilePath × String × Toolchain
     s!"(index (package \"greet\" (version \"1.2.0\" (source \"file://{tar}\") (sha256 \"{sha}\") (toolchain \">=0.1.0\") (deps))))\n"
   let dir ← mkTree [
     ("grail.wiz", s!"import Grail\ndef package : Package := Package.new \"app\"\n  |> Package.set \"index\" \"{idx}\"\n  |> Package.require \"greet\" \"^1\"\n  |> Package.check \"app\" \"app.wiz\"\n"),
-    ("app.wiz", "import Greet.Hello\n#eval hello + 1\n")]
+    ("app.wiz", "import Greet.Hello\n#term hello + 1\n")]
   pure (root, dir, sha, { cacheDir := some cache })
 
 /-- Run `grail test` in-process on a package directory. `filters` are the same path

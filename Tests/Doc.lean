@@ -477,27 +477,7 @@ def docGroup : Group where
         let s ← elabKinds
         let errs := s.messages.filter (·.severity == .error)
         check errs.isEmpty s!"{errs.toList.map (·.text)}"
-        for p in [("aDef", "def"), ("aEqns", "def"), ("Kinds.All.withBody", "def"),
-            ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
-            ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
-            ("AStructure", "structure"), ("AStructure.area", "def"), ("AClass", "class"),
-            ("anInstance", "instance"), ("AnInductive", "inductive"),
-            ("ACoinductive", "coinductive"), ("ASealed", "sealed inductive"),
-            ("aTheorem", "theorem"), ("aLemma", "theorem"), ("anAbbrev", "abbrev"),
-            ("undocumentedKind", "def")] do
-          checkEq p.2 ((docOf s p.1).splitOn "|" |>.headD "")
-        -- (constructors and fields: their kind and parent)
-        checkEq "field|the x|AStructure" (docOf s "AStructure.x")
-        checkEq "field|the first|AKindsPair" (docOf s "AKindsPair.a")
-        checkEq "constructor|-|AStructure" (docOf s "AStructure.mk")
-        checkEq "constructor|a constructor|AnInductive" (docOf s "AnInductive.aCtor")
-        checkEq "field|the observation|ACoinductive" (docOf s "ACoinductive.head")
-        checkEq "constructor|the only constructor|ASealed" (docOf s "ASealed.seal")
-        checkEq "field|how big|AClass" (docOf s "AClass.size") },
-    { name := "wiz doc: every command kind that declares a name is an entry with its kind and signature", run := fun _ => do
-        let dir ← mkTree kindsPkgFiles
-        let out ← makeSite dir
-        let html ← IO.FS.readFile (out / "Kinds.All.html")
+        -- (the state's `namespacePrefix` is `Kinds.All`: `declDocs` keys are qualified)
         for p in [("Kinds.All.aDef", "def"), ("Kinds.All.aEqns", "def"), ("Kinds.All.withBody", "def"),
             ("Kinds.All.aPartial", "partial def"), ("Kinds.All.anAxiom", "axiom"), ("Kinds.All.anExtern", "extern"),
             ("Kinds.All.aHandle", "foreign type"), ("Kinds.All.aGlue", "glue"), ("Kinds.All.AKindsPair", "c struct"),
@@ -506,19 +486,41 @@ def docGroup : Group where
             ("Kinds.All.ACoinductive", "coinductive"), ("Kinds.All.ASealed", "sealed inductive"),
             ("Kinds.All.aTheorem", "theorem"), ("Kinds.All.aLemma", "theorem"), ("Kinds.All.anAbbrev", "abbrev"),
             ("Kinds.All.undocumentedKind", "def")] do
+          checkEq p.2 ((docOf s p.1).splitOn "|" |>.headD "")
+        -- (constructors and fields: their kind and parent)
+        checkEq "field|the x|Kinds.All.AStructure" (docOf s "Kinds.All.AStructure.x")
+        checkEq "field|the first|Kinds.All.AKindsPair" (docOf s "Kinds.All.AKindsPair.a")
+        checkEq "constructor|-|Kinds.All.AStructure" (docOf s "Kinds.All.AStructure.mk")
+        checkEq "constructor|a constructor|Kinds.All.AnInductive" (docOf s "Kinds.All.AnInductive.aCtor")
+        checkEq "field|the observation|Kinds.All.ACoinductive" (docOf s "Kinds.All.ACoinductive.head")
+        checkEq "constructor|the only constructor|Kinds.All.ASealed" (docOf s "Kinds.All.ASealed.seal")
+        checkEq "field|how big|Kinds.All.AClass" (docOf s "Kinds.All.AClass.size") },
+    { name := "wiz doc: every command kind that declares a name is an entry with its kind and signature", run := fun _ => do
+        let dir ← mkTree kindsPkgFiles
+        let out ← makeSite dir
+        let html ← IO.FS.readFile (out / "Kinds.All.html")
+        -- (the page's `id`s are module-relative: `shortOf` strips `Kinds.All.`)
+        for p in [("aDef", "def"), ("aEqns", "def"), ("withBody", "def"),
+            ("aPartial", "partial def"), ("anAxiom", "axiom"), ("anExtern", "extern"),
+            ("aHandle", "foreign type"), ("aGlue", "glue"), ("AKindsPair", "c struct"),
+            ("AStructure", "structure"), ("AStructure.area", "def"), ("AClass", "class"),
+            ("anInstance", "instance"), ("AnInductive", "inductive"),
+            ("ACoinductive", "coinductive"), ("ASealed", "sealed inductive"),
+            ("aTheorem", "theorem"), ("aLemma", "theorem"), ("anAbbrev", "abbrev"),
+            ("undocumentedKind", "def")] do
           checkEq p.2 (kindOn html p.1)
-        for p in [("Kinds.All.AStructure.x", "field"), ("Kinds.All.AStructure.mk", "constructor"),
-            ("Kinds.All.AKindsPair.a", "field"), ("Kinds.All.AKindsPair.mk", "constructor"),
-            ("Kinds.All.AClass.size", "field"), ("Kinds.All.AnInductive.aCtor", "constructor"),
-            ("Kinds.All.ACoinductive.head", "field"), ("Kinds.All.ASealed.seal", "constructor")] do
+        for p in [("AStructure.x", "field"), ("AStructure.mk", "constructor"),
+            ("AKindsPair.a", "field"), ("AKindsPair.mk", "constructor"),
+            ("AClass.size", "field"), ("AnInductive.aCtor", "constructor"),
+            ("ACoinductive.head", "field"), ("ASealed.seal", "constructor")] do
           checkEq p.2 (childKindOn html p.1)
         -- the signature is the type or the statement, not the body
         check (has (declHead html "withBody") "Nat") (declHead html "withBody")
         check (!has (declHead html "withBody") "succ") "withBody's body is in its signature"
-        check (!has (declHead html "Kinds.All.aTheorem") "succ") "aTheorem's proof is in its signature"
-        check (has (declHead html "Kinds.All.anInstance") "Kinds.All.AClass") (declHead html "Kinds.All.anInstance")
-        check (has (declHead html "Kinds.All.anAxiom") "Nat") (declHead html "Kinds.All.anAxiom")
-        check (has (declHead html "Kinds.All.aPartial") "Nat → Nat") (declHead html "Kinds.All.aPartial")
+        check (!has (declHead html "aTheorem") "succ") "aTheorem's proof is in its signature"
+        check (has (declHead html "anInstance") "AClass") (declHead html "anInstance")
+        check (has (declHead html "anAxiom") "Nat") (declHead html "anAxiom")
+        check (has (declHead html "aPartial") "Nat → Nat") (declHead html "aPartial")
         -- a dotted name keeps its fully qualified anchor
         checkHas html "id=\"AStructure.area\""
         -- private, auxiliary and non-declaring commands make no entry
@@ -643,7 +645,7 @@ def docGroup : Group where
             "href=\"index.html\"", "class=\"api-sig\"", "class=\"lede\""] do
           checkHas api frag
         -- the signature on the index retains its cross-links (to the module's page)
-        checkHas api "<a href=\"Shapes.Basic.html#Shape\">Shape</a>"
+        checkHas api "<a href=\"Shapes.Basic.html#Shape\">Shapes.Basic.Shape</a>"
         -- api.json is the same index, for machines
         let text ← IO.FS.readFile (out / "api.json")
         let .ok j := Lean.Json.parse text | throw (IO.userError "api.json is not JSON")
@@ -676,8 +678,8 @@ def docGroup : Group where
         check (!has basic "type=\"module\"") "a module script without the Wasm module"
         -- the signature as text, with links, in the page itself
         checkHas basic "<span class=\"decl-name\">Shape.area</span> : <span class=\"sig-type\" id=\"sig-"
-        checkHas basic "<a href=\"#Shape\">Shape</a> → <a href=\"#Nat\">Nat</a>" <|>
-          checkHas basic "<a href=\"#Shape\">Shape</a> → Nat"
+        checkHas basic "<a href=\"#Shape\">Shapes.Basic.Shape</a> → <a href=\"#Nat\">Nat</a>" <|>
+          checkHas basic "<a href=\"#Shape\">Shapes.Basic.Shape</a> → Nat"
         -- the JSON the Wasm module reads: tagged text and the subterm table
         checkHas basic "<script type=\"application/json\" id=\"wiz-doc-data\">"
         let data ← IO.FS.readFile (out / "Shapes.Basic.json")
@@ -720,12 +722,12 @@ def docGroup : Group where
         check ((lines.headD "").startsWith "sig-0: <span class=\"tt k-pi\" data-ref=\"") (lines.headD "")
         checkHas o.stdout "<span class=\"tt k-const\" data-ref="
         -- hovering `Shape`: what it is, where it is documented
-        checkHas o.stdout "info: <span class=\"kind\">const</span> <code>Shape : Type</code><div class=\"def\">defined at <a href=\"Shapes.Basic.html#Shape\">"
+        checkHas o.stdout "info: <span class=\"kind\">const</span> <code>Shapes.Basic.Shape : Type</code><div class=\"def\">defined at <a href=\"Shapes.Basic.html#Shape\">"
         -- clicking a constant goes to its definition; clicking the arrow selects it
         checkHas o.stdout "go: Shapes.Basic.html#Shape"
         checkHas o.stdout "tt k-pi sel"
         -- the arrow key moves the selection to the next tag
-        checkHas o.stdout "data-idx=\"1\" title=\"Shape\""
+        checkHas o.stdout "data-idx=\"1\" title=\"Shapes.Basic.Shape\""
         check (lines.any (fun l => has l "sel\" data-ref" && has l "data-idx=\"1\"")) o.stdout },
     { name := "wiz doc --serve: the client is only in served pages, and the server serves the tree and its sources", run := fun _ => do
         let dir ← mkTree pkgFiles
@@ -813,7 +815,7 @@ def docGroup : Group where
         -- (a class and its two instances, with their types)
         checkHas md "<a id=\"Ref.A.Sized\"></a>"
         checkHas md "**Instances of this class (2)**"
-        checkHas md "Sized Pair"
+        checkHas md "Sized Ref.A.Pair"
         checkHas md "Sized Nat"
         -- (its field, with a doc comment)
         checkHas md "<a id=\"Sized.size\"></a>"

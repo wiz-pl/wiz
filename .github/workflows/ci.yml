@@ -1119,8 +1119,12 @@ jobs:
     # Unset (the default): every shard on ubuntu-latest, as before.
     runs-on: ${{ matrix.shard.heavy && vars.WIZ_RUNNER_HEAVY != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.WIZ_RUNNER_HEAVY || 'ubuntu-latest' }}
     # the groups are split into parts (test-shards.json) to keep each one short: library
-    # into 12, since the measured shards were 55-85 min (one passed 90) at 8 parts
-    timeout-minutes: 120
+    # into 12, since the measured shards were 55-85 min (one passed 90) at 8 parts.
+    # `hdl` is the exception: after the namespace migration its examples elaborate the
+    # ordinary Prelude (hdl-verified 532 s + 381 s, Axi4 1297 s, bus law 251 s, the
+    # 2400 s arbiter and 1800 s up-to-display cases), and the 114309fc run reached
+    # case 7/14 at the 120-minute wall. The shard gets 300; the rest keep 120.
+    timeout-minutes: ${{ matrix.shard.name == 'hdl' && 300 || 120 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.lean.outputs.matrix) }}

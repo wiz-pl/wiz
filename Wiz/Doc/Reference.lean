@@ -315,11 +315,22 @@ The same manual as a page of the site, so that a module page can link a declarat
 its entry. The signatures keep the pages' cross-links (to every module's page), and the
 doc comments are the same Markdown. -/
 
+/-- A reference-page signature: the declaration's `sigHtml` was made with its own module's
+page as the current one, so its `#name` links point at that page's anchors; on the
+one-page manual those anchors do not exist. Re-render the tagged type with this context
+(`current = ""`), which links every documented constant to its module's page. -/
+def refSigBlock (c : Ctx) (e : Entry) (short : String) : String :=
+  let d? := c.st.globals.find? e.name
+  let shown := match d? with
+    | some d => if short.isEmpty then shortOf c.current (shownName d) else short
+    | none => shortOf c.current e.name
+  s!"<pre class=\"sig\"><code><span class=\"decl-name\">{htmlEscape shown}</span> : <span class=\"sig-type\" id=\"{e.sigId}\">{fallbackHtml c e.subs e.tt}</span></code></pre>"
+
 def refChildHtml (c : Ctx) (k : Entry) : String :=
   let short := match k.name.splitOn "." |>.getLast? with
     | some s => s
     | none => k.name
-  s!"<li class=\"{htmlEscape k.kind}\" id=\"{htmlEscape k.name}\">{sigBlock c k short}{docHtml c k.doc}</li>"
+  s!"<li class=\"{htmlEscape k.kind}\" id=\"{htmlEscape k.name}\">{refSigBlock c k short}{docHtml c k.doc}</li>"
 
 def refInstancesHtml (_c : Ctx) (d : Data) (e : Entry) : String :=
   let is := d.instancesFor e
@@ -341,7 +352,7 @@ def refEntryHtml (c : Ctx) (o : Options) (m : Module) (d : Data) (e : Entry) : S
   s!"<div class=\"decl ref\" id=\"{htmlEscape e.name}\">" ++
   s!"<div class=\"decl-head\"><span class=\"kind\">{htmlEscape e.kind}</span> " ++
   s!"<a class=\"anchor\" href=\"#{htmlEscape e.name}\">{htmlEscape e.name}</a>{sourceLink o m e.line}</div>" ++
-  sigBlock c e "" ++ docHtml c e.doc ++ kids ++ refInstancesHtml c d e ++ "</div>\n"
+  refSigBlock c e "" ++ docHtml c e.doc ++ kids ++ refInstancesHtml c d e ++ "</div>\n"
 
 def refNotationHtml (d : Data) : String :=
   if d.ops.isEmpty then "<p class=\"nothing\">No operator notation is declared.</p>" else

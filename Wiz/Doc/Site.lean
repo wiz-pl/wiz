@@ -158,7 +158,7 @@ def subJson (c : Ctx) (sub : Subterm ZeroOneMany) : Json :=
     | none => Json.null
   let defn := match sub.kind, sub.name with
     | "const", some n => match c.href? n, c.st.declSites.get? n with
-      | some h, some (_, m) => Json.mkObj [("href", h), ("uri", (if m.isEmpty then c.current else m) ++ "." ++ n)]
+      | some h, some (_, _m) => Json.mkObj [("href", h), ("uri", n)]
       | _, _ => Json.null
     | _, _ => Json.null
   Json.mkObj [("kind", sub.kind), ("name", match sub.name with | some n => Json.str n | none => Json.null),

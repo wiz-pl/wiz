@@ -253,7 +253,7 @@ def toolchainGroup : Group where
     { name := "-I DIR adds a module root", run := fun _ => do
         let dir ← mkTree [("Pkg/Three.wiz", "import Prelude\ndef three : Nat := 3\n")]
         let (tc, _) := ({} : Toolchain).parseFlags ["check", "main.wiz", "-I", dir.toString]
-        let src := "import Pkg.Three\n#term Pkg.Three.three\n"
+        let src := "import Pkg.Three\n#term three\n"
         let ms ← Module.loadClosure ("lib" :: tc.searchPath) src
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := loaderOf ms }
         checkEq "[2:1: info: 3]" (toString (s.messages.toList.map (·.render src))) },

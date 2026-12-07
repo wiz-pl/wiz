@@ -440,8 +440,11 @@ def group : Group where
        "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n")
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
-    accepted "accept: a module's own private names, through its public API"
-      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)] (cli := true),
+    accepted "accept: a module's own private names, through its public API (frontend)"
+      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)],
+    -- (the CLI's `modulePrefix`: the imported module's declarations are `Priv.Tok…`)
+    acceptedCli "accept: a module's own private names, through its public API (wiz check)"
+      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)],
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
