@@ -143,7 +143,14 @@ def vBuiltin? (g : Globals R) (n : Name) : Option (Val R) := do
   -- (its `nat.` key: other registrations on `n`, such as `inline`, don't hide it)
   let k ← match g.natBuiltinByName[n]? with
     | some k => some k
-    | none => (g.builtins.find? fun (k, m) => m == n && k.startsWith "nat.").map (·.1)
+    | none =>
+      -- (the builtins index is populated by every Globals the frontend builds; only a
+      -- record literal, as the tests write, has the list without the maps. Scanning the
+      -- list for every non-nat constant showed as 11.7% `List.find?` in the scry app
+      -- build's profile; the index makes it a lookup, or nothing.)
+      if g.builtinByName.isEmpty then
+        (g.builtins.find? fun (k, m) => m == n && k.startsWith "nat.").map (·.1)
+      else none
   if k == "nat.zero" then some (.natLit 0)
   else if natOpArity k == 1 then some (.lam "a" (.mk [] (.natOp k #[.var 0])))
   else some (.lam "a" (.mk [] (.lam "b" (.natOp k #[.var 1, .var 0]))))
