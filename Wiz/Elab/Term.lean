@@ -1437,8 +1437,8 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
   let steps := (stx.getArg 1).args
   if steps.isEmpty then throwAt ctx.info "calc needs at least one step"
   let g ← getGlobals
-  unless g.contains "Trans" && g.contains "Trans.trans" do
-    throwAt ctx.info "calc needs the `Trans` class (`class Trans (p q r : Prop)`), which is in lib/Logic.wiz: `import Logic` (or any library that imports it)"
+  unless g.contains "Logic.Trans" && g.contains "Logic.Trans.trans" do
+    throwAt ctx.info "calc needs the `Trans` class (`class Logic.Trans (p q r : Prop)`), which is in lib/Logic.wiz: `import Logic` (or any library that imports it)"
   let mut result? : Option (Term R × Term R) := none   -- (proof, relation as a Term)
   let mut prevRhs? : Option (Term R) := none
   for step in steps do
@@ -1485,9 +1485,9 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
           | some m => m
           | none => lhs
         -- (13b) typed by `Trans`'s third parameter (`MetaEntry.type?`)
-        let rTy? ← constArgType? "Trans" [] [← evalIn ctx resType, propTy]
+        let rTy? ← constArgType? "Logic.Trans" [] [← evalIn ctx resType, propTy]
         let rM ← freshMeta ctx "the relation this calc step composes to" rTy?
-        let goalTy : VTy R := vApp g (vApp g (vApp g (eval g [] (.const "Trans" []))
+        let goalTy : VTy R := vApp g (vApp g (vApp g (eval g [] (.const "Logic.Trans" []))
           (← evalIn ctx resType)) propTy) (← evalIn ctx rM)
         let some inst ← (try synthInstance ctx goalTy catch _ => pure none) | do
           let resS ← showTermM ctx (← zonk ctx.lvl resType)
@@ -1495,7 +1495,7 @@ partial def elabCalc (ctx : LocalCtx R) (stx : Syntax) : ElabM R (Term R × VTy 
           let meetS ← showTermM ctx (← zonk ctx.lvl meet)
           throwAt propStx.info s!"calc: no `Trans` instance composes\n  {resS}\nwith\n  {propS}\nat the middle term\n  {meetS}\n(register one: `instance : Trans … … …`, or check that the middle terms agree)"
         let r ← zonk ctx.lvl rM
-        let tm := .app (.app (.app (.app (.app (.app (.const "Trans.trans" [])
+        let tm := .app (.app (.app (.app (.app (.app (.const "Logic.Trans.trans" [])
           resType) propZ) r) inst) res) proof
         pure (tm, r)
     result? := some next

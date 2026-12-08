@@ -351,32 +351,32 @@ def Rat.Q.lt_trans {ω p q r : Rat.Q} (h1 : p < q) (h2 : q < r) : p < r := Rat.Q
 -- Adjacent `calc` steps compose through `Trans` (lib/Logic.wiz). `≈` is the rationals'
 -- equality (`Rat.Q.Eq`), so the `≈` instances transport `≤` and `<` along it.
 /-- `p ≈ q → q ≤ r → p ≤ r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≈ q) (q ≤ r) (p ≤ r) :=
-  Trans.mk (fun h h' => Rat.Q.le_congr (Rat.Q.symm h) (Rat.Q.refl r) h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≈ q) (q ≤ r) (p ≤ r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.le_congr (Rat.Q.symm h) (Rat.Q.refl r) h')
 /-- `p ≤ q → q ≈ r → p ≤ r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≤ q) (q ≈ r) (p ≤ r) :=
-  Trans.mk (fun h h' => Rat.Q.le_congr (Rat.Q.refl p) h' h)
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≤ q) (q ≈ r) (p ≤ r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.le_congr (Rat.Q.refl p) h' h)
 /-- `p ≈ q → q < r → p < r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≈ q) (q < r) (p < r) :=
-  Trans.mk (fun h h' => Rat.Q.lt_congr (Rat.Q.symm h) (Rat.Q.refl r) h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≈ q) (q < r) (p < r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.lt_congr (Rat.Q.symm h) (Rat.Q.refl r) h')
 /-- `p < q → q ≈ r → p < r`. -/
-instance {0 p q r : Rat.Q} : Trans (p < q) (q ≈ r) (p < r) :=
-  Trans.mk (fun h h' => Rat.Q.lt_congr (Rat.Q.refl p) h' h)
+instance {0 p q r : Rat.Q} : Logic.Trans (p < q) (q ≈ r) (p < r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.lt_congr (Rat.Q.refl p) h' h)
 /-- `p ≈ q → q ≈ r → p ≈ r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≈ q) (q ≈ r) (p ≈ r) :=
-  Trans.mk (fun h h' => Rat.Q.trans h h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≈ q) (q ≈ r) (p ≈ r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.trans h h')
 /-- `p ≤ q → q ≤ r → p ≤ r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≤ q) (q ≤ r) (p ≤ r) :=
-  Trans.mk (fun h h' => Rat.Q.le_trans h h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≤ q) (q ≤ r) (p ≤ r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.le_trans h h')
 /-- `p ≤ q → q < r → p < r`. -/
-instance {0 p q r : Rat.Q} : Trans (p ≤ q) (q < r) (p < r) :=
-  Trans.mk (fun h h' => Rat.Q.lt_of_le_of_lt h h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p ≤ q) (q < r) (p < r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.lt_of_le_of_lt h h')
 /-- `p < q → q ≤ r → p < r`. -/
-instance {0 p q r : Rat.Q} : Trans (p < q) (q ≤ r) (p < r) :=
-  Trans.mk (fun h h' => Rat.Q.lt_of_lt_of_le h h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p < q) (q ≤ r) (p < r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.lt_of_lt_of_le h h')
 /-- `p < q → q < r → p < r`. -/
-instance {0 p q r : Rat.Q} : Trans (p < q) (q < r) (p < r) :=
-  Trans.mk (fun h h' => Rat.Q.lt_trans h h')
+instance {0 p q r : Rat.Q} : Logic.Trans (p < q) (q < r) (p < r) :=
+  Logic.Trans.mk (fun h h' => Rat.Q.lt_trans h h')
 /-- `≤` is antisymmetric, up to `≈`. -/
 def Rat.Q.le_antisymm {ω p q : Rat.Q} (h1 : p ≤ q) (h2 : q ≤ p) : p ≈ q :=
   Int.le_antisymm _ _ h1 h2

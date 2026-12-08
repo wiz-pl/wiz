@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "2d7c373723c6879176060d391bdd36a14f57e56163dbf08ece0b28ff1a459933"
+def sourceDigest : String := "bf290057384de5495a4bdc8d62038d76ff88e822b3dcf703e59b8814dd7147d0"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -1589,7 +1589,6 @@ def keys : Array String :=
     "IntRing	IntPoly.keyProd_merge",
     "IntRing	IntPoly.mul",
     "IntRing	IntPoly.mulMono",
-    "Logic	Trans",
     "Nat	Ordering",
     "Nat	Ordering.andThen",
     "Nat	Ordering.andThen_eq",
@@ -1608,9 +1607,9 @@ def keys : Array String :=
     "Region	Mut.comp",
     "Region	Mut.finish",
     "Region	Mut.mapBack",
-    "Region	Mut.ofLens"] ++
-  #["Region	Mut.ofLensP",
-    "Region	Mut.ofPLens",
+    "Region	Mut.ofLens",
+    "Region	Mut.ofLensP"] ++
+  #["Region	Mut.ofPLens",
     "Region	Mut.ofR",
     "Region	Mut.ofUniq",
     "Region	Mut.peek",
@@ -2008,9 +2007,9 @@ def keys : Array String :=
     "Scry.Bench	Scry.BenchMetrics",
     "Scry.Bench	Scry.BenchOpts",
     "Scry.Bench	Scry.BenchRun",
-    "Scry.Bench	Scry.BenchRunAll"] ++
-  #["Scry.Bench	Scry.BenchSlice",
-    "Scry.Bench	Scry.BenchSummary",
+    "Scry.Bench	Scry.BenchRunAll",
+    "Scry.Bench	Scry.BenchSlice"] ++
+  #["Scry.Bench	Scry.BenchSummary",
     "Scry.Bench	Scry.BenchVerdict",
     "Scry.Bench	Scry.benchAddedInRun",
     "Scry.Bench	Scry.benchAdvisory",
@@ -2408,9 +2407,9 @@ def keys : Array String :=
     "Scry.CsCmd	Scry.Cs.findingKey",
     "Scry.CsCmd	Scry.Cs.findingRows",
     "Scry.CsCmd	Scry.Cs.findingSinkOf",
-    "Scry.CsCmd	Scry.Cs.findingTotal"] ++
-  #["Scry.CsCmd	Scry.Cs.finish",
-    "Scry.CsCmd	Scry.Cs.firstUnitIn",
+    "Scry.CsCmd	Scry.Cs.findingTotal",
+    "Scry.CsCmd	Scry.Cs.finish"] ++
+  #["Scry.CsCmd	Scry.Cs.firstUnitIn",
     "Scry.CsCmd	Scry.Cs.gated",
     "Scry.CsCmd	Scry.Cs.hasWildcard",
     "Scry.CsCmd	Scry.Cs.includeItems",
@@ -2808,9 +2807,9 @@ def keys : Array String :=
     "Scry.CstOptics	Scry.Cst.nodeSpan",
     "Scry.CstOptics	Scry.Cst.relationArity",
     "Scry.CstOptics	Scry.Cst.relationColumnF",
-    "Scry.CstOptics	Scry.Cst.relationName"] ++
-  #["Scry.CstOptics	Scry.Cst.relationTuplesF",
-    "Scry.CstOptics	Scry.CstStore.edgesF",
+    "Scry.CstOptics	Scry.Cst.relationName",
+    "Scry.CstOptics	Scry.Cst.relationTuplesF"] ++
+  #["Scry.CstOptics	Scry.CstStore.edgesF",
     "Scry.CstOptics	Scry.CstStore.nodesF",
     "Scry.CstOptics	Scry.CstStore.relationsF",
     "Scry.CstOptics	Scry.Facts.allTuplesF",
@@ -3208,9 +3207,9 @@ def keys : Array String :=
     "Scry.Dynamic	Scry.dynLast",
     "Scry.Dynamic	Scry.dynLinkAt",
     "Scry.Dynamic	Scry.dynLinks",
-    "Scry.Dynamic	Scry.dynLinksGo"] ++
-  #["Scry.Dynamic	Scry.dynLoadWitness",
-    "Scry.Dynamic	Scry.dynLocInText",
+    "Scry.Dynamic	Scry.dynLinksGo",
+    "Scry.Dynamic	Scry.dynLoadWitness"] ++
+  #["Scry.Dynamic	Scry.dynLocInText",
     "Scry.Dynamic	Scry.dynMarker",
     "Scry.Dynamic	Scry.dynMemStr",
     "Scry.Dynamic	Scry.dynNotEmpty",
@@ -3608,9 +3607,9 @@ def keys : Array String :=
     "Scry.Eval	Scry.evalRound",
     "Scry.Eval	Scry.evalStratum",
     "Scry.Eval	Scry.evalStratumB",
-    "Scry.Eval	Scry.evalStratumLoop"] ++
-  #["Scry.Eval	Scry.evalStratumLoopB",
-    "Scry.Eval	Scry.factHash",
+    "Scry.Eval	Scry.evalStratumLoop",
+    "Scry.Eval	Scry.evalStratumLoopB"] ++
+  #["Scry.Eval	Scry.factHash",
     "Scry.Eval	Scry.findStepA",
     "Scry.Eval	Scry.findStepL",
     "Scry.Eval	Scry.inStratum",
@@ -4008,9 +4007,9 @@ def keys : Array String :=
     "Scry.Lower	Scry.updateSlot",
     "Scry.Lower	Scry.varRows",
     "Scry.Lower	Scry.warnAt",
-    "Scry.Lower	Scry.warnHere"] ++
-  #["Scry.Lower	Scry.warnSp",
-    "Scry.Lower	Scry.zeroAt",
+    "Scry.Lower	Scry.warnHere",
+    "Scry.Lower	Scry.warnSp"] ++
+  #["Scry.Lower	Scry.zeroAt",
     "Scry.Lower	Scry.zipCases",
     "Scry.Lower	Scry.zipIdx",
     "Scry.Lower	Scry.zipIdxGo",
@@ -4408,9 +4407,9 @@ def keys : Array String :=
     "Scry.PointsTo	Scry.locTable",
     "Scry.PointsTo	Scry.locText",
     "Scry.PointsTo	Scry.locUnion",
-    "Scry.PointsTo	Scry.locUnknown"] ++
-  #["Scry.PointsTo	Scry.memAdd",
-    "Scry.PointsTo	Scry.memGet",
+    "Scry.PointsTo	Scry.locUnknown",
+    "Scry.PointsTo	Scry.memAdd"] ++
+  #["Scry.PointsTo	Scry.memGet",
     "Scry.PointsTo	Scry.memMapCovers",
     "Scry.PointsTo	Scry.memMapEq",
     "Scry.PointsTo	Scry.mix64",
@@ -4808,9 +4807,9 @@ def keys : Array String :=
     "Scry.Prover	Scry.guardCovers",
     "Scry.Prover	Scry.guardPoints",
     "Scry.Prover	Scry.guardRowsOf",
-    "Scry.Prover	Scry.invAdd"] ++
-  #["Scry.Prover	Scry.invDb",
-    "Scry.Prover	Scry.invLocAdd",
+    "Scry.Prover	Scry.invAdd",
+    "Scry.Prover	Scry.invDb"] ++
+  #["Scry.Prover	Scry.invLocAdd",
     "Scry.Prover	Scry.invLocMem",
     "Scry.Prover	Scry.invMem",
     "Scry.Prover	Scry.invOfClaim",
@@ -5208,9 +5207,9 @@ def keys : Array String :=
     "Scry.QuireMmap	StoreError.message",
     "Scry.QuireStorage	Bytes.zeros",
     "Scry.QuireStorage	Bytes.zerosAux",
-    "Scry.QuireStorage	CommitError"] ++
-  #["Scry.QuireStorage	Db",
-    "Scry.QuireStorage	Db.applyIndex",
+    "Scry.QuireStorage	CommitError",
+    "Scry.QuireStorage	Db"] ++
+  #["Scry.QuireStorage	Db.applyIndex",
     "Scry.QuireStorage	Db.applyPages",
     "Scry.QuireStorage	Db.applyVersions",
     "Scry.QuireStorage	Db.checkOp",
@@ -5608,9 +5607,9 @@ def keys : Array String :=
     "Scry.Rules	Scry.RulePack",
     "Scry.Rules	Scry.RulePack.forbiddenRules",
     "Scry.Rules	Scry.RulePack.memoryRuleFor",
-    "Scry.Rules	Scry.RulePack.memoryRules"] ++
-  #["Scry.Rules	Scry.RulePack.render",
-    "Scry.Rules	Scry.RulePack.sourcesArgv",
+    "Scry.Rules	Scry.RulePack.memoryRules",
+    "Scry.Rules	Scry.RulePack.render"] ++
+  #["Scry.Rules	Scry.RulePack.sourcesArgv",
     "Scry.Rules	Scry.RulePack.taintRules",
     "Scry.Rules	Scry.RuleSink",
     "Scry.Rules	Scry.RuleSink.render",
@@ -6008,9 +6007,9 @@ def keys : Array String :=
     "Scry.TaintExamples	Scry.indirectKnownCallee",
     "Scry.TaintExamples	Scry.indirectKnownMain",
     "Scry.TaintExamples	Scry.indirectKnownProgram",
-    "Scry.TaintExamples	Scry.loopFn"] ++
-  #["Scry.TaintExamples	Scry.memAcrossProgram",
-    "Scry.TaintExamples	Scry.memMainFn",
+    "Scry.TaintExamples	Scry.loopFn",
+    "Scry.TaintExamples	Scry.memAcrossProgram"] ++
+  #["Scry.TaintExamples	Scry.memMainFn",
     "Scry.TaintExamples	Scry.memReaderFn",
     "Scry.TaintExamples	Scry.memWriterFn",
     "Scry.TaintExamples	Scry.sanitisedFn",
@@ -6408,9 +6407,9 @@ def keys : Array String :=
     "Scry.WorkflowCmd	Scry.wfSourceStep",
     "Scry.WorkflowCmd	Scry.wfStaticAfterJson",
     "Scry.WorkflowCmd	Scry.wfStaticJson",
-    "Scry.WorkflowCmd	Scry.wfStaticPath"] ++
-  #["Scry.WorkflowCmd	Scry.wfStorePath",
-    "Scry.WorkflowCmd	Scry.wfStrAt",
+    "Scry.WorkflowCmd	Scry.wfStaticPath",
+    "Scry.WorkflowCmd	Scry.wfStorePath"] ++
+  #["Scry.WorkflowCmd	Scry.wfStrAt",
     "Scry.WorkflowCmd	Scry.wfVerdictExit",
     "Scry.WorkflowCmd	Scry.wfWitnessEnv",
     "Scry.WorkflowCmd	Scry.wfWitnessReject",
@@ -6808,9 +6807,9 @@ def keys : Array String :=
     "Text	Chars.replaceGo",
     "Text	Chars.splitGo",
     "Text	Chars.splitOn",
-    "Text	Chars.stripPrefix"] ++
-  #["Text	DecidableEq",
-    "Text	Inhabited",
+    "Text	Chars.stripPrefix",
+    "Text	DecidableEq"] ++
+  #["Text	Inhabited",
     "Text	List.all",
     "Text	List.any",
     "Text	List.beqBy",
