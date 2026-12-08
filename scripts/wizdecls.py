@@ -495,7 +495,7 @@ def script_targets(repo: Path) -> set[str]:
     Two forms, both read from the scripts that act on them (the invocation is the source
     of truth, no file list here): `build FILE … --no-main` (a JS page: module `""`, so no
     declaration gets the path prefix) and `cat "$ROOT/FILE"` (spliced into a generated
-    program — the same fragment rule as `selfhost.compilerFiles`).  122 allowlist rows came
+    program — the same fragment rule as the module graph).  122 allowlist rows came
     from these (`web/*-ui.wiz`, `web/Web.wiz`, `web/playground-exports.wiz`)."""
     out: set[str] = set()
     scripts = sorted(repo.glob("*/build*.sh")) + sorted(repo.glob("scripts/*.sh"))
@@ -543,7 +543,7 @@ def manifest_targets(repo: Path) -> set[str]:
 
 def selfhost_fragments() -> set[str]:
     """The `selfhost/*.wiz` files that are *concatenated* into one program
-    (`Wiz.Selfhost.compilerFiles`), not modules compiled on their own.
+    (the module graph `selfhost/Main.wiz` reaches), not modules compiled on their own.
 
     The namespace allowlist's module is the file path; a fragment has no such module, so
     scanning it invents allowlist rows that no migration batch can ever delete (26 came from

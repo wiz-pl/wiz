@@ -144,7 +144,7 @@ def under_module_prefix(decl: Decl) -> bool:
 # scanner is shared; the roots are policy and stay here (and in check-names).
 DEFAULT_ROOTS = ("lib", "scry/src", "scry/gen", "hdl/src", "tower", "web", "selfhost")
 
-# (selfhost fragments are not modules; the scanner derives them from compilerFiles)
+# (selfhost fragments are not modules; the scanner derives them from the module graph)
 FRAGMENTS = frozenset(wizdecls.selfhost_fragments())
 
 

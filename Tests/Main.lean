@@ -205,14 +205,11 @@ def suiteToolchain (args : List String) (readLocal : Bool) : IO (Wiz.Toolchain �
 writes beside the checked-in `selfhost/` sources (the checked-in copy has development
 defaults): the source identity and the baked library root. -/
 def selfhostBuildInfo (name : String) (root : Option String) : IO UInt32 := do
-  let files? ← match name with
-    | "compiler" => pure (some Wiz.Selfhost.compilerFiles)
-    | _ => pure none
-  let some files := files? | do
+  if name != "compiler" then
     IO.eprintln s!"--selfhost-buildinfo: 'compiler', not '{name}'"
     return 2
-  let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
-  IO.print (Wiz.Selfhost.buildInfoSource (Wiz.Selfhost.toolchainId srcs) (root.getD ""))
+  let srcs ← Wiz.Selfhost.compilerSources
+  IO.print (Wiz.Selfhost.buildInfoSource (Wiz.Selfhost.toolchainId srcs.toList) (root.getD ""))
   pure 0
 
 /-- `lake test` runs everything; `lake test -- conv rig` runs only groups whose name

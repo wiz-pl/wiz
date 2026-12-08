@@ -5212,7 +5212,7 @@ def selfHostHostGroup : Group where
         -- the guard `selfhostBuild` refuses with, on a synthetic tree: a `.wiz`
         -- fragment that no list names is the stale-binary case; a *listed* file is fine
         -- even when it starts with `import` (`BackendJs.wiz` is a fragment inside
-        -- `compilerFiles`, and a first-line rule alone once reported it); a standalone
+        -- the module graph, and a first-line rule alone once reported it); a standalone
         -- module (`import …`) is checked by `scripts/selfhost-check.sh` instead.
         let dir ← IO.FS.createTempDir
         IO.FS.writeFile (dir / "Listed.wiz") "def x : Nat := 0\n"
@@ -5224,16 +5224,15 @@ def selfHostHostGroup : Group where
         let dead := [(dir / "Dead.wiz").toString]
         let stray ← unlistedSourcesIn dir listed dead
         checkEq #[(dir / "Fragment.wiz").toString] stray },
-    { name := "every selfhost source is in the compiler's file list or a standalone module", run := fun _ => do
-        -- The identity (`Selfhost.toolchainId`) hashes `Selfhost.compilerFiles`; a new
-        -- `selfhost/*.wiz` that nobody adds is silently absent from the identity, so a
-        -- stale override (or a `tests` binary whose list predates the file) could be
-        -- accepted for sources it does not name. A *module* (`import …` on its first
-        -- line, e.g. `Cof.wiz`) is the one allowed exception: it is checked on its own.
+    { name := "every selfhost source is reachable from selfhost/Main.wiz or a standalone module", run := fun _ => do
+        -- The identity (`Selfhost.toolchainId`) hashes the module graph's closure; a
+        -- `selfhost/*.wiz` fragment the root does not reach is silently outside it, so
+        -- the check reports it. A *module* (`import …` on its first line, e.g.
+        -- `Cof.wiz`) is the one allowed exception: it is checked on its own.
         -- the same identity `selfhostBuild` refuses to use
         let stray ← selfhostUnlistedSources
         unless stray.isEmpty do
-          throw (IO.userError s!"{stray.size} selfhost source(s) are in neither compilerFiles nor a standalone module: {stray.toList}") },
+          throw (IO.userError s!"{stray.size} selfhost source(s) are outside the module graph and not standalone modules: {stray.toList}") },
     { name := "both kernels compare propositions by equivalence (and agree on it below)", run := fun _ => do
         -- the domains' equation is an equivalence, not `False`
         match MTm.propShapes.map leanVerdict with
@@ -5311,9 +5310,10 @@ def selfHostHostGroup : Group where
     -- one namespace, so a name declared in two files is a duplicate. The Nix selfhost
     -- derivation checks the module graph itself; this scan is the fast, cheap guard.)
     Case.mk "the selfhost sources declare no top-level name twice" (fun _ => do
-        let texts ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let files ← Selfhost.compilerPaths
+        let texts ← files.mapM (fun (f : String) => IO.FS.readFile f)
         let mut seen : Std.HashMap String (List String) := {}
-        for (f, text) in Selfhost.compilerFiles.zip texts do
+        for (f, text) in files.toList.zip texts.toList do
           for line in text.splitOn "\n" do
             let t := line.trimAscii.toString
             let rest : Option String :=

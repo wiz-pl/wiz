@@ -45,7 +45,7 @@ Requirements this design meets, each in its own section below:
 
 | term | meaning |
 |---|---|
-| `self.wiz` | the toolchain's source as one program: `selfhost/*.wiz` assembled (imports stripped, files concatenated in `compilerFiles` order, with `wizVersion` and `toolchainId`) |
+| `self.wiz` | the toolchain's source as one program: the `selfhost/Main.wiz` module graph (imports kept; the root and its closure, with `wizVersion` and `toolchainId` from the closure) |
 | `wizc` | the self-hosted compiler as an executable: run in a directory holding `input.wiz`, it prints C (`--rc` picks reference counting) |
 | `T(B)` | the C that executable `B` prints for `self.wiz` |
 | `CC(c)` | the executable built from C text `c` with the pinned recipe (nixpkgs' static cc, `-O2 -w`, `selfhost/rt.c`) |

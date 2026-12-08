@@ -15,12 +15,12 @@ def gen (out : String) : IO Unit := do
   -- (the module names are the path from the root: `selfhost.Cli` is `selfhost/Cli.wiz`)
   let tc : System.FilePath := System.FilePath.mk out / "toolchain" / "selfhost"
   IO.FS.createDirAll tc
-  let files := Selfhost.compilerFiles
-  let srcs ← files.mapM fun (f : String) => IO.FS.readFile f
+  let files ← Selfhost.compilerPaths
+  let srcs ← Selfhost.compilerSources
   for f in files do
     let name := (System.FilePath.mk f).fileName.getD f
     IO.FS.writeFile (tc / name) (← IO.FS.readFile f)
-  IO.FS.writeFile (tc / "BuildInfo.wiz") (Selfhost.buildInfoSource (Selfhost.toolchainId srcs) "")
+  IO.FS.writeFile (tc / "BuildInfo.wiz") (Selfhost.buildInfoSource (Selfhost.toolchainId srcs.toList) "")
   let root ← IO.FS.readFile (tc / "Main.wiz")
   IO.FS.writeFile s!"{out}/compiler.wiz" root
   IO.FS.writeFile s!"{out}/self.wiz" root

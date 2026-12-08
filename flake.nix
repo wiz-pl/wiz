@@ -1446,7 +1446,7 @@ EOF
           # (`--selfhost-compiler`) takes the store path.
           #
           # The program is the checked-in module graph (`selfhost/Main.wiz` and its
-          # imports; `Wiz/Selfhost.compilerFiles` is the identity list). The build
+          # imports; the identity is the graph closure, `Wiz.Selfhost.compilerSources`). The build
           # overwrites `selfhost/BuildInfo.wiz` with its own values:
           # `tests --selfhost-buildinfo compiler|checker`.
           # `selfhostProgramWith { wizPkg, testsPkg }` is the same derivation built with

@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""The self-hosted toolchain's module lists, derived from `Wiz/Selfhost.lean`.
+"""The self-hosted toolchain's module sets.
 
-`Wiz/Selfhost.lean` is the one source of truth: `frontendFiles`, `backendFiles`,
-`tableFiles`, `driverFiles`, `mainFiles` and
-`compilerFiles`.  The bench harnesses used to keep hand copies of the checker's list
-(one even said "must match the compiler's list" and had already drifted in order),
-which is the manual-table defect: a new module had to be added in three places.
+`compilerFiles` is **derived from the module graph**, not listed: `selfhost/Main.wiz`
+and its `selfhost.*` import closure, sorted by module name, excluding the generated
+`selfhost/BuildInfo.wiz` (the identity excludes it too: it embeds the identity). This
+mirrors `Wiz.Selfhost.compilerPaths`/`compilerSources`, the Lean source of truth.
 
-This module parses the definitions — literal `List String`s and `++` chains of the
-names — so the callers read the same list the generator does.  If a definition stops
-being a literal/`++` expression this raises instead of guessing, which is what the
-`--print` self-check is for.
+`frontendFiles`/`backendFiles` are the playground/probe **concatenation orders**; they
+are read from `Wiz/Selfhost.lean` because the order is the build script's, not the
+compiler identity. The bench harnesses used to keep hand copies (one even said "must
+match the compiler's list" and had already drifted in order).
 
-    scripts/selfhost_files.py                 # every list, with its length
-    scripts/selfhost_files.py --print NAME    # one list, one path per line
+    scripts/selfhost_files.py                 # the lists, with their lengths
+    scripts/selfhost_files.py --print NAME    # one set, one path per line
 """
 import json
 import re
@@ -108,6 +107,39 @@ _DECL = re.compile(
     r"([A-Za-z_][A-Za-z0-9_'.]*)")
 
 
+def _selfhost_imports(text: str) -> list:
+    """The `selfhost.*` modules a source imports (the same line scan as `Wiz.Module`)."""
+    out = []
+    for line in text.splitlines():
+        s = line.strip()
+        for pfx in ("import ", "open import "):
+            if s.startswith(pfx):
+                name = s[len(pfx):].strip().split()[0] if s[len(pfx):].strip() else ""
+                if name.startswith("selfhost.") and name not in out:
+                    out.append(name)
+                break
+    return out
+
+
+def compiler_files(root: Path = ROOT) -> list:
+    """The compiler's own modules: the closure of `selfhost/Main.wiz`, sorted."""
+    entry = root / "selfhost" / "Main.wiz"
+    seen = {"selfhost/Main.wiz"}
+    todo = _selfhost_imports(entry.read_text())
+    while todo:
+        name = todo.pop()
+        rel = name.replace(".", "/") + ".wiz"
+        if rel in seen:
+            continue
+        path = root / rel
+        if not path.exists():
+            continue
+        seen.add(rel)
+        todo.extend(_selfhost_imports(path.read_text()))
+    seen.discard("selfhost/BuildInfo.wiz")
+    return sorted(seen)
+
+
 def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
     """Top-level names the generated program declares twice (the same name in two files).
 
@@ -116,7 +148,7 @@ def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
     fails with `unknown identifier` at every use that needs a later definition. Both
     happened while moving the tactic runner; this is the check that names the pair.
     """
-    text = source(name, lean=lean)
+    text = "\n".join((ROOT / f).read_text() for f in files(name, lean=lean))
     seen: dict = {}
     for m in _DECL.finditer(text):
         seen.setdefault(m.group(1), []).append(text.count("\n", 0, m.start()) + 1)
@@ -124,10 +156,13 @@ def duplicates(name: str = "compilerFiles", lean: Path = LEAN) -> list:
 
 
 def files(name: str, lean: Path = LEAN) -> list:
-    """The list `name` (`compilerFiles`, `frontendFiles`, …), in order."""
+    """The set `name`: `compilerFiles` is derived from the module graph; the
+    concatenation orders are read from `Wiz/Selfhost.lean`."""
+    if name == "compilerFiles":
+        return compiler_files()
     env = lists(lean)
     if name not in env:
-        raise KeyError(f"{name!r} is not a List String in {lean} (have: {', '.join(env)})")
+        raise KeyError(f"{name!r} is not a derived set or a List String in {lean} (have: compilerFiles, {', '.join(env)})")
     return env[name]
 
 

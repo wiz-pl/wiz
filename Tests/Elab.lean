@@ -2061,11 +2061,10 @@ def selfhostBinaryOverride (identity : String) : IO (Option System.FilePath) := 
     throw (IO.userError s!"{var}={path} does not exist")
   return some exe
 
-/-- The `selfhost/*.wiz` files on disk that this binary's `Selfhost.compilerFiles` does not
-list and that are not standalone modules (a module starts with `import`, e.g.
-`selfhost/Cof.wiz`; `scripts/selfhost-check.sh` checks those on their own). A stale `tests`
-binary concatenates an older program: a 00:13 binary predated `DescNames.wiz`, so the host
-frontend reported `unknown identifier 'surfaceBuiltinNames'` while building the compiler. -/
+/-- The `selfhost/*.wiz` files on disk that the module graph (`Selfhost.compilerPaths`)
+does not reach and that are not standalone modules (a module starts with `import`, e.g.
+`selfhost/Cof.wiz`; `scripts/selfhost-check.sh` checks those on their own). A fragment the
+root does not import is outside the identity: it would not be built, silently. -/
 def unlistedSourcesIn (dir : System.FilePath) (listed dead : List String) : IO (Array String) := do
   let mut stray : Array String := #[]
   for e in ← dir.readDir do
@@ -2081,19 +2080,20 @@ def selfhostUnlistedSources : IO (Array String) := do
   for d in Selfhost.selfhostDeadSources do
     unless ← (System.FilePath.mk d).pathExists do
       throw (IO.userError s!"declared-dead selfhost source {d} is gone; remove it from Selfhost.selfhostDeadSources")
-  unlistedSourcesIn "selfhost" Selfhost.compilerFiles Selfhost.selfhostDeadSources
+  -- the compiler's own files are the module graph's closure (`Selfhost.compilerPaths`);
+  -- a fragment on disk that the root does not reach is either a stale file or a missing
+  -- import, not something to add to a list
+  let listed ← Selfhost.compilerPaths
+  unlistedSourcesIn "selfhost" listed.toList Selfhost.selfhostDeadSources
 
 /-- The identity of a self-hosted program's sources (the `Wiz.Selfhost.toolchainId` the
 compiler embeds in its own source): what a `WIZ_SELFHOST_*` override's `.selfhost-id`
 sidecar must hold. `tests --selfhost-identity compiler|checker` prints it. -/
 def selfhostIdentity (name : String) : IO (Except String String) := do
-  let files? ← match name with
-    | "compiler" => pure (some Selfhost.compilerFiles)
-    | _ => pure none
-  let some files := files? |
+  if name != "compiler" then
     return .error s!"unknown selfhost program {name} (compiler)"
-  let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
-  return .ok (Selfhost.toolchainId srcs)
+  let srcs ← Selfhost.compilerSources
+  return .ok (Selfhost.toolchainId srcs.toList)
 
 /-- `tests --selfhost-identity NAME`: print the identity an override's `.selfhost-id`
 must hold, for the CI job that builds the compiler and checker once and exports them. -/
@@ -2112,13 +2112,13 @@ runner, and carries its `.selfhost-id`. A local run builds one first
 (`nix build .#selfhost-compiler`) and passes `--selfhost-compiler $path/bin/compiler`
 (and the same path for `--selfhost-checker`); CI does exactly that. -/
 def selfhostBuild (role : String) : IO (Except String System.FilePath) := do
-  let src ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let id := Selfhost.toolchainId src
-  -- A stale `tests` binary would name the wrong sources, so the identity it checks and
-  -- the store path's sidecar would agree on the wrong thing (see `selfhostUnlistedSources`).
+  let src ← Selfhost.compilerSources
+  let id := Selfhost.toolchainId src.toList
+  -- the identity is derived from the tree's module graph, so a stale `tests` binary
+  -- cannot name a different source set; a fragment the graph misses is still reported
   let stray ← selfhostUnlistedSources
   unless stray.isEmpty do
-    return .error s!"this tests binary's Selfhost.compilerFiles predates the tree ({stray.size} unlisted: {stray.toList}); rebuild tests"
+    return .error s!"the selfhost module graph does not reach ({stray.size} fragment(s): {stray.toList}); import it from selfhost/Main.wiz or check it as a standalone module"
   match ← selfhostBinaryOverride id with
   | some exe =>
     note "uses compiler"

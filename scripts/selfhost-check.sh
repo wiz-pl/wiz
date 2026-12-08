@@ -12,7 +12,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 "$root/.lake/build/bin/wiz" check "$root/selfhost/Main.wiz" -I "$root" -I "$root/lib"
 
-# A `selfhost/*.wiz` that is not in `compilerFiles` and is a module (`import ...` on its
+# A `selfhost/*.wiz` that the module graph does not reach and is a module (`import ...` on its
 # first line, e.g. the cubical solver `Cof.wiz`) is checked on its own; membership is
 # what decides, not the first line alone (`BackendJs.wiz` also starts with `import` but
 # is in the list).

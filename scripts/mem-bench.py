@@ -61,8 +61,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KIB = 1024
 MIB = 1024
 
-# The toolchain's module lists are the ones `Wiz/Selfhost.lean` concatenates; derive
-# them instead of keeping a second copy (the copies here had drifted in order).
+# The toolchain's module sets: `compilerFiles` is derived from the module graph by
+# `selfhost_files.py` (not listed); the concatenation orders are read from `Wiz/Selfhost.lean`.
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import selfhost_files
 

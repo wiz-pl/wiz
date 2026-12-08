@@ -31,9 +31,9 @@ def Runner.selfhostSources (r : Runner) (_role : String) : IO (String × String)
   -- the checked-in `selfhost/Main.wiz`; its imports (`selfhost.Cli`, …) resolve from the
   -- package directory. The source-identity comment makes the `.source` job's content key
   -- cover every module, not just the root.
-  let srcs ← Selfhost.compilerFiles.mapM fun (f : String) => IO.FS.readFile (r.ctx.dir / f)
+  let srcs ← Selfhost.compilerSources r.ctx.dir
   let root ← IO.FS.readFile (r.ctx.dir / "selfhost" / "Main.wiz")
-  pure ("-- toolchain " ++ Selfhost.toolchainId srcs ++ "\n" ++ root, root)
+  pure ("-- toolchain " ++ Selfhost.toolchainId srcs.toList ++ "\n" ++ root, root)
 
 /-- Where the generated program for `role` is installed, relative to the package. -/
 def genFile (role : String) : String := s!".grail/gen/{role}.wiz"
