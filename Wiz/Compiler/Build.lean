@@ -280,17 +280,24 @@ def compileDecls (tc : Toolchain) (decls : Array IR.Decl) (io : Bool) (extra : S
     unless hit do
       IO.FS.writeFile (dir / (name ++ ".c")) text
       todo := todo.push (name, api, stamp)
-  let tasks ← todo.mapM fun (name, api, stamp) =>
-    IO.asTask (prio := .dedicated) do
-      match ← ccOne (name ++ ".c") (name ++ ".o") api with
-      | .ok () => IO.FS.writeFile (dir / (name ++ ".stamp")) stamp; pure (.ok ())
-      | .error e => pure (.error e)
   let collect (t : Task (Except IO.Error (Except String Unit))) : IO Unit := do
     match t.get with
     | .ok (.ok ()) => pure ()
     | .ok (.error e) => if (← err.get).isNone then err.set (some e)
     | .error e => if (← err.get).isNone then err.set (some (toString e))
-  for t in tasks do collect t
+  -- (each unit's `cc`/`emcc -O2` can take 2-4 GB; compiling every unit at once
+  -- exhausted the 16 GB CI runner in both the selfhost compiler build and the Wasm
+  -- source-ui build. Two at a time stays within memory and still overlaps the work.)
+  let maxParallel := 2
+  let mut i := 0
+  while i < todo.size do
+    let tasks ← (todo.extract i (min todo.size (i + maxParallel))).mapM fun (name, api, stamp) =>
+      IO.asTask (prio := .dedicated) do
+        match ← ccOne (name ++ ".c") (name ++ ".o") api with
+        | .ok () => IO.FS.writeFile (dir / (name ++ ".stamp")) stamp; pure (.ok ())
+        | .error e => pure (.error e)
+    for t in tasks do collect t
+    i := i + maxParallel
   if let some e ← err.get then return .error e
   let objs := inputs.map fun (name, _, _) => (dir / (name ++ ".o")).toString
   let srcArgs := if link.sources.isEmpty then #[] else #["-O2", "-w", "-ffp-contract=off"] ++ link.sources ++ cflags
