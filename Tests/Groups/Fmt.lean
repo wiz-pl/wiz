@@ -56,10 +56,41 @@ def checkFile (path : String) : IO Unit := do
   unless twice.refused.isEmpty do fail path "the reprint has a refused command" twice.refused
   checkEq once.text twice.text
 
+/-- The state the Wiz formatter is compiled from: the module `Fmt` and its imports. -/
+def wizInitial : IO (CommandState ZeroOneMany) := do
+  let mods ← Module.loadClosure ["lib"] "import Fmt\n"
+  pure (runFrontend (R := ZeroOneMany) "import Fmt\n"
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule })
+
+/-- The Wiz formatter, compiled once per process (the `=fmt` differential cases share it). -/
+initialize wizRef : IO.Ref (Option Wiz.Fmt.WizFmt) ← IO.mkRef none
+
+def wizFormatter : IO Wiz.Fmt.WizFmt := do
+  match ← wizRef.get with
+  | some w => pure w
+  | none =>
+    let s ← wizInitial
+    match Wiz.Fmt.prepareWiz s with
+    | .error e => throw (IO.userError s!"cannot compile the Wiz formatter: {e}")
+    | .ok w =>
+      wizRef.set (some w)
+      pure w
+
+/-- The Wiz formatter (`lib/Fmt.wiz`) gives the same text, refusals and parse errors as
+the Lean reference formatter on this file. -/
+def checkWizFile (w : Wiz.Fmt.WizFmt) (path : String) : IO Unit := do
+  let src ← IO.FS.readFile path
+  let lean := Fmt.run (← initial path src) src {}
+  let wiz := Wiz.Fmt.runWiz w (← initial path src) src {}
+  checkEq ("\n".intercalate lean.errors.toList) ("\n".intercalate wiz.errors.toList)
+  checkEq lean.text wiz.text
+  checkEq ("\n".intercalate lean.refused.toList) ("\n".intercalate wiz.refused.toList)
+
 def group : Group where
   name := "fmt"
   exercise := "11aa: wiz fmt gate (idempotence and reparse)"
-  cases := corpus.map fun path => { name := path, run := fun _ => checkFile path }
+  cases := corpus.map (fun path => { name := path, run := fun _ => checkFile path }) ++
+    corpus.map (fun path => { name := s!"{path} (Wiz)", run := fun _ => do checkWizFile (← wizFormatter) path })
 
 builtin_initialize registerGroup group
 

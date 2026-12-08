@@ -1,0 +1,289 @@
+import Text
+/-!
+# Elab: the host interface for the command/elaboration stack
+
+The target architecture (`wiz-notes/host-boundary-2026-12-08.md`) puts the parser,
+the command loop, tactics, deriving, `fmt`/`repr` and the LSP **above** one interface;
+the Lean host (today) and the Wiz selfhost (once its driver can) *provide* that
+interface. This module is the contract.
+
+It is a request type, not a record of host functions: Wiz values must survive the
+interpreter boundary, and a request is the shape both sides already know (`Tac`, in
+`lib/Prelude.wiz`, is the same idea for tactics). An upper layer is written against
+`Elab.HostM`; an implementation answers the requests:
+
+* the **Lean host** decodes a `HostM` value in its interpreter and answers from the
+  elaborator state (`Wiz/HostM.lean`);
+* the **Wiz selfhost** matches the value directly, because it is Wiz code. Its frontend
+  implements classes/instances (`selfhost/Commands.wiz`, `selfhost/Frontend.wiz`), so
+  the `instance : Monad HostM` below is available to it too; what it does not yet have
+  is the formatter's input (per-node source ranges in its parser), not a class.
+
+`HostM` is deliberately small and is driven by its first real consumer, `lib/Fmt.wiz`:
+`formats` (the parser table, as printing rules), `source` (the text being formatted)
+and `report` (why a command was refused). The command-level requests (`lookup`,
+`declare`, `freshMeta`, `unify`) are the next consumer's contract — the command loop —
+and the host answers them only when that consumer exists.
+
+Names are top-level and dotted (`Elab.Span`), like `lib/Args.wiz`: a `namespace` block
+inside a library module interacts badly with a `mutual` block's `end` (it closes the
+namespace), and the mutual syntax tree below needs `mutual`.
+
+## The data
+
+`Elab.Stx` is syntax **with source positions**. The prelude's `Syntax` drops positions
+at the interpreter boundary (a macro sees a tree, not ranges), and a formatter needs the
+ranges for the original spelling of a literal and for the comments between leaves. So
+the host encodes its syntax into `Stx`; that is the one operation a new implementation
+must provide for `fmt` (the selfhost's parser currently keeps no ranges per node — that
+is the stated gap).
+-/
+
+/-- A half-open character range in the source. -/
+structure Elab.Span where
+  start : Nat
+  stop : Nat
+
+/-- How a message is reported; `error` is what makes a check fail. -/
+inductive Elab.Severity where
+  | info
+  | warning
+  | error
+
+/-- A declaration as the environment exposes it to an upper layer. -/
+structure Elab.Decl where
+  /-- the resolved kernel name -/
+  name : String
+  /-- `def`, `inductive`, `class`, … (the command kind of the declaration) -/
+  kind : String
+  /-- its type, printed by the host, when the consumer asked for it -/
+  type : Option String
+
+/-- The parser combinator language, as data. The constructors and their order match the
+Lean `ParserDescr` (`Wiz/Parser/Descr.lean`), so the host's encoder is a direct walk.
+`seq` is binary (`p` then `q`), like the selfhost's `PD.seq`: a Wiz inductive cannot
+nest a `List PD`. -/
+inductive Elab.PD where
+  | atom (tok : String)
+  | nonReserved (tok : String)
+  | ident
+  | num
+  | str
+  | cat (name : String) (prec : Nat)
+  | seq (p : Elab.PD) (q : Elab.PD)
+  | many (p : Elab.PD)
+  | many1 (p : Elab.PD)
+  | optional (p : Elab.PD)
+  | sepBy (p : Elab.PD) (sep : String) (trailing : Bool)
+  | sepBy1 (p : Elab.PD) (sep : String) (trailing : Bool)
+  | orelse (p : Elab.PD) (q : Elab.PD)
+  | node (kind : String) (p : Elab.PD)
+  | withPosition (p : Elab.PD)
+  | withoutPosition (p : Elab.PD)
+  | colGt
+  | colGe
+  | noWs
+  | checkPrec (prec : Nat)
+  /-- no items (an empty `seq` in the host's array shape) -/
+  | empty
+
+/-- How a syntax kind prints: its parser rule and the declared spelling of its token.
+The host builds this from the parser tables in effect at a command (`PPFormat` in
+`Wiz/Format.lean`). `raw` is the source spelling of the atom (`" + "`, `"!"`), in the
+order the rules declared it. -/
+structure Elab.Format where
+  /-- the syntax kind this rule prints (`term.app`) -/
+  kind : String
+  cat : String
+  leading : Bool
+  prec : Nat
+  lhsPrec : Nat
+  descr : Elab.PD
+  raw : List String
+
+/-- Syntax with its source range. `node` covers the whole construct; a `num`/`str`
+literal is a node and its range covers the literal, as the host's `leafSpans` reads it.
+`missing` (an omitted optional part) has no range: `start = stop = 0`.
+The children are a mutual list (`StxList`, as the prelude's `SyntaxF`): a Wiz inductive
+cannot nest `List Stx` inside itself. -/
+mutual
+inductive Elab.Stx where
+  | missing
+  | atom (start stop : Nat) (val : String)
+  | ident (start stop : Nat) (val : String)
+  | node (start stop : Nat) (kind : String) (args : Elab.StxList)
+inductive Elab.StxList where
+  | nil
+  | cons (head : Elab.Stx) (tail : Elab.StxList)
+end
+
+/-- The children, as a `List` an upper layer can walk. -/
+def Elab.StxList.toList : Elab.StxList → List Elab.Stx
+  | .nil => .nil
+  | .cons x xs => .cons x (Elab.StxList.toList xs)
+
+/-- The reverse: a `List` back into the mutual representation. -/
+def Elab.StxList.ofList : List Elab.Stx → Elab.StxList
+  | .nil => .nil
+  | .cons x xs => .cons x (Elab.StxList.ofList xs)
+
+def Elab.Stx.start : Elab.Stx → Nat
+  | .missing => 0
+  | .atom s _ _ => s
+  | .ident s _ _ => s
+  | .node s _ _ _ => s
+
+def Elab.Stx.stop : Elab.Stx → Nat
+  | .missing => 0
+  | .atom _ t _ => t
+  | .ident _ t _ => t
+  | .node _ t _ _ => t
+
+def Elab.Stx.kind : Elab.Stx → String
+  | .node _ _ k _ => k
+  | .atom _ _ _ => "atom"
+  | .ident _ _ _ => "ident"
+  | .missing => "missing"
+
+/-- A node's children (`[]` for a leaf): what an upper layer walks. -/
+def Elab.Stx.args : Elab.Stx → List Elab.Stx
+  | .node _ _ _ as => Elab.StxList.toList as
+  | _ => .nil
+
+/-- The `i`th child of a list, or `missing`. -/
+def Elab.Stx.nth (xs : List Elab.Stx) (i : Nat) : Elab.Stx := match xs with
+  | .nil => .missing
+  | .cons x rest => match i with
+    | .zero => x
+    | .succ k => Elab.Stx.nth rest k
+
+/-- The `i`th child of a node, or `missing`. -/
+def Elab.Stx.arg (s : Elab.Stx) (i : Nat) : Elab.Stx := Elab.Stx.nth (Elab.Stx.args s) i
+
+/-! ## The requests -/
+
+/-- One request in the free monad: the upper layer builds one of these and the host
+interprets it. `pure` is a completed computation; every request carries its
+continuation (the `Tac` shape, so a runtime value can be decoded without existentials). -/
+inductive Elab.HostM (A : Type) where
+  | pure (a : A)
+  /-- The parser tables in effect: the printing rules, by syntax kind. -/
+  | formats (k : List Elab.Format → Elab.HostM A)
+  /-- The text being checked/formatted. -/
+  | source (k : String → Elab.HostM A)
+  /-- The leaf and node ranges of a syntax tree, in source order (pre-order). -/
+  | spans (stx : Elab.Stx) (k : List Elab.Span → Elab.HostM A)
+  /-- The declaration `n`, if it is in scope. -/
+  | lookup (n : String) (k : Option Elab.Decl → Elab.HostM A)
+  /-- Insert a declaration (the command loop's effect; a formatter never calls it). -/
+  | declare (d : Elab.Decl) (k : Unit → Elab.HostM A)
+  /-- A fresh metavariable/number, for generated names. -/
+  | freshMeta (hint : String) (k : Nat → Elab.HostM A)
+  /-- Are the two reflected terms definitionally equal (unifying metavariables)? -/
+  | unify (a b : Nat) (k : Bool → Elab.HostM A)
+  /-- The value of an option (`pp.notation`, `width`, …). -/
+  | option (key : String) (k : Option String → Elab.HostM A)
+  /-- Report a message at the current command. -/
+  | report (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostM A)
+
+/-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
+def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
+  | .pure a => f a
+  | .formats k => .formats (fun fs => Elab.HostM.bind (k fs) f)
+  | .source k => .source (fun s => Elab.HostM.bind (k s) f)
+  | .spans stx k => .spans stx (fun sp => Elab.HostM.bind (k sp) f)
+  | .lookup n k => .lookup n (fun d => Elab.HostM.bind (k d) f)
+  | .declare d k => .declare d (fun u => Elab.HostM.bind (k u) f)
+  | .freshMeta h k => .freshMeta h (fun n => Elab.HostM.bind (k n) f)
+  | .unify a b k => .unify a b (fun r => Elab.HostM.bind (k r) f)
+  | .option key k => .option key (fun v => Elab.HostM.bind (k v) f)
+  | .report sev msg k => .report sev msg (fun u => Elab.HostM.bind (k u) f)
+
+instance : Monad Elab.HostM where
+  pure := Elab.HostM.pure
+  bind := Elab.HostM.bind
+
+def Elab.HostM.map {A B : Type} (f : A → B) (x : Elab.HostM A) : Elab.HostM B :=
+  Elab.HostM.bind x (fun a => .pure (f a))
+
+/-- The operations, as a record. An upper layer that is parameterized over the monad can
+take this instead of naming `HostM`; the selfhost supplies its own instance when it
+interprets a layer. -/
+structure Elab.Host (M : Type → Type) where
+  formats : M (List Elab.Format)
+  source : M String
+  spans : Elab.Stx → M (List Elab.Span)
+  lookup : String → M (Option Elab.Decl)
+  declare : Elab.Decl → M Unit
+  freshMeta : String → M Nat
+  unify : Nat → Nat → M Bool
+  option : String → M (Option String)
+  report : Elab.Severity → String → M Unit
+
+/-- The Wiz-side instance: every operation is its `HostM` request. -/
+def Elab.hostM : Elab.Host Elab.HostM :=
+  Elab.Host.mk (.formats (fun fs => .pure fs))
+    (.source (fun s => .pure s))
+    (fun stx => .spans stx (fun sp => .pure sp))
+    (fun n => .lookup n (fun d => .pure d))
+    (fun d => .declare d (fun _ => .pure ()))
+    (fun h => .freshMeta h (fun n => .pure n))
+    (fun a b => .unify a b (fun r => .pure r))
+    (fun k => .option k (fun v => .pure v))
+    (fun sev msg => .report sev msg (fun _ => .pure ()))
+
+/-- The span of a node, as the formatter's `Ctx` wants it. -/
+def Elab.spanOf (stx : Elab.Stx) : Elab.Span := Elab.Span.mk (Elab.Stx.start stx) (Elab.Stx.stop stx)
+
+/-! ## A Wiz implementation of the interface
+
+`run` is the selfhost's answer to the requests (and the formatter's test harness): it
+threads the data an implementation has. The command-level requests have honest pure
+meanings here — `declare` changes nothing because this implementation has no
+environment, `freshMeta` counts, `unify` is `false` (it has no kernel), `report`
+accumulates. The Lean host answers them from its elaborator instead; an implementation
+that cannot answer a request must fail, never invent one. A failed interpretation is
+`none` (the partial definition's default), not a wrong value.
+
+The selfhost can construct an `Impl` from its frontend tables and its parser's ranges;
+until the parser records ranges, its `spans` field is a function returning `[]`, and a
+formatter that needs a range refuses the command rather than guessing one.
+-/
+
+/-- What a Wiz-side implementation has: the parser tables, the text, the spans, the
+options, and the environment it can answer for. -/
+structure Elab.Impl where
+  formats : List Elab.Format
+  source : String
+  spans : Elab.Stx → List Elab.Span
+  lookup : String → Option Elab.Decl
+  option : String → Option String
+  /-- the number `freshMeta` returns next -/
+  next : Nat
+
+/-- The result of interpreting a `HostM`: its value, the messages it reported, and the
+next fresh number. -/
+structure Elab.Ran (A : Type) where
+  value : A
+  messages : List String
+  next : Nat
+
+/-- Interpret the requests against `impl`. `none`: the chain ended in a request this
+implementation cannot answer (the partial definition's default; a real failure). -/
+partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (next : Nat)
+    (m : Elab.HostM A) : Option (Elab.Ran A) :=
+  match m with
+  | .pure a => .some (Elab.Ran.mk a msgs next)
+  | .formats k => Elab.runWith impl msgs next (k impl.formats)
+  | .source k => Elab.runWith impl msgs next (k impl.source)
+  | .spans stx k => Elab.runWith impl msgs next (k (impl.spans stx))
+  | .lookup n k => Elab.runWith impl msgs next (k (impl.lookup n))
+  | .declare _ k => Elab.runWith impl msgs next (k ())
+  | .freshMeta _ k => Elab.runWith impl msgs (Nat.succ next) (k next)
+  | .unify _ _ k => Elab.runWith impl msgs next (k Bool.false)
+  | .option key k => Elab.runWith impl msgs next (k (impl.option key))
+  | .report _ msg k => Elab.runWith impl (.cons msg msgs) next (k ())
+
+/-- The value, messages and fresh counter of `m`, from `impl`. -/
+def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran A) :=
+  Elab.runWith impl .nil impl.next m
