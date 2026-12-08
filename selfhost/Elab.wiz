@@ -1750,6 +1750,17 @@ def inferT1Kinds : StrMap InferEntry :=
                   (show (scopeNames (Cx.sc cx)) d (quote d v)))))
   ]
 
+-- `.c` reached in an inference position (or checked against a type that is still a
+-- metavariable): the host's message (`checkData?`, `Wiz/Elab/Term.lean:1898`). The
+-- constructor's type is only known from an expected type, so there is nothing to infer.
+def dotCtorErr (s : Syntax) : String :=
+  let c := match kid s 1 with
+    | .ident n => n
+    | _ => "_";
+  String.append
+    (String.append (String.append "." c)
+      (String.append " needs an expected type that is an inductive type, and nothing here says which type it is; write T." c))
+    (String.append (String.append ", or give the type, as in (." c) " : T)")
 -- The kind `inferT2` dispatches on: the chain's arms as table entries, in its order,
 -- each handler being that arm's body unchanged. `inferT1_0` falls through to `inferT2`,
 -- and `inferT2`'s last `.false` is the "unsupported syntax" error, which is the
@@ -1785,6 +1796,10 @@ def inferT2Kinds : StrMap InferEntry :=
     ("term.hole",
         fun _ es cx _ _ => match newMeta es cx (.vsort (.lnum 1)) with
           | .mk mt es1 => .some (.ok mt (.vsort (.lnum 1)) es1)),
+    -- `.c` has no inferred type: it is a constructor of the expected type (`checkT0`'s
+    -- `dotCtor` arm); saying so is better than "unsupported syntax" (the host does this
+    -- for `.c` with no expected type too)
+    ("term.dotIdent", fun _ _ _ s _ => .some (.err (dotCtorErr s))),
     ("term.namedArg", fun _ _ _ _ _ => .some (.err "a named argument `(x := e)` is only allowed as an argument of an application"))
   ]
 
@@ -2491,7 +2506,11 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
           let rhs' := rewriteRec mc binds' (ihNamesOf ihLvls binds') lrhs;
           let cx' := bindCx cx binds';
           match checkT gs es cx' rhs' expected .none with
-          | .err m => .err m
+          -- the shared body is checked before the split, so a clause whose right-hand
+          -- side needs the expected type (`.c` against an untyped `let`'s match, still a
+          -- metavariable) fails here; copy the clause instead (`tryCatch` in the host's
+          -- shared catch-all, `Wiz/Elab/Term.lean:3046`)
+          | .err _ => splitCol gs mc es cx expected cols top ihLvls cls k
           | .ok b _ es0 => match drain gs es0 with
             | .none => .err "could not elaborate a constructor argument"
             | .some es0' => match resolveAll gs es0' 100 with
