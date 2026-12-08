@@ -2238,7 +2238,7 @@ def selfhostHostGuard : IO Unit := do
     if errs.isEmpty then pure [] else
       pure (s!"the host frontend rejects the {what} ({errs.size} error(s)):"
         :: errs.toList.take 5)
-  let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
+  let srcs ← Selfhost.frontendSources
   let tables ← IO.FS.readFile "selfhost/Tables.wiz"
   let exports ← IO.FS.readFile "web/playground-exports.wiz"
   -- `defaultLibRoot` is build-provided (the Nix derivation writes it into BuildInfo);
@@ -3392,7 +3392,7 @@ def selfHostGroup : Group where
     { name := "the self-hosted frontend: structure update verdicts, as in the Lean frontend (13i, 13p)", run := fun _ =>
         selfhostAgrees updHeader updDecls },
     { name := "the self-hosted frontend checks itself (Lex, Parse, Kernel, CParse, CGlue and Frontend.wiz)", run := fun _ => do
-        let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let srcs ← Selfhost.frontendSources
         -- the build injects this before the sources (`Selfhost.buildInfoSource`); without it
         -- `Modules.wiz`'s `modLibFallbacks` has an unknown identifier
         let src := "def defaultLibRoot : String := \"lib\"\n" ++ "\n".intercalate srcs
@@ -4374,7 +4374,7 @@ def selfHostGroup : Group where
         -- `(True → Unit) = ((True → True) → Unit)` computes to the domains' equivalence: with
         -- the sorts `sortTy` fills in, and (mandatory sorts) with those the sorts pass fills
         -- in where none were written (`normalize` runs it), so both are the same
-        let src ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let src ← Selfhost.frontendSources
         let body := "\n".intercalate (src.map fun f => "\n".intercalate ((f.splitOn "\n").filter (!·.startsWith "import")))
         let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++ body ++ "\n" ++
           "def gTy (X : Tm) : Tm := piH X (.unit (ln 1))\n" ++
@@ -4390,7 +4390,7 @@ def selfHostGroup : Group where
         if (← IO.getEnv "WIZ_SELFHOST_SLOW") != some "1" then
           skip "slow self-compile/host run (20+ min on the dev nodes); set WIZ_SELFHOST_SLOW=1"
           return
-        let src ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let src ← Selfhost.frontendSources
         let body := "\n".intercalate (src.map fun f => "\n".intercalate ((f.splitOn "\n").filter (!·.startsWith "import")))
         let t := Builtin.tables
         let bad := "(fun (x : Type) => x"
@@ -4781,7 +4781,7 @@ def selfHostGroup : Group where
           return
         -- the backend test does not need the CLI driver (which expects the generated
         -- parser tables and toolchain constants): checker + Backend only
-        let src ← (Selfhost.frontendFiles ++ Selfhost.backendFiles).mapM (fun (f : String) => IO.FS.readFile f)
+        let src ← (← Selfhost.frontendSources) ++ (← Selfhost.backendSources)
         let show1 (q : String) := s!"(match eraseCheck .nil empty (.letq {q} (.enum 2) (.tag 2 0) (.tag 2 1)) (.venum 2) with\n    | .ok e => showE e\n    | .err m => String.append \"error: \" m)"
         let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++ "\n".intercalate (src.map Selfhost.strip) ++ "\n" ++
           s!"def main : IO Unit := do\n  IO.println {show1 ".qz"};\n  IO.println {show1 ".qo"};\n  IO.println {show1 ".qw"}\n"

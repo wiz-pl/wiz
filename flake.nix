@@ -485,12 +485,11 @@ EOF
               fileset = fs.unions [
                 # the engine (the self-hosted frontend) and the export
                 ./web/build-playground.sh ./web/playground-exports.wiz
-                # the module list the script reads from the Lean side, one source for both
-                ./Wiz/Selfhost.lean
-                # the whole directory, not a hand list of `frontendFiles`: the list grew
+                # the frontend closure comes from the tests binary's Lean helper
+                # (`--selfhost-paths frontend`); the graph itself is ./selfhost
+                # the whole directory, not a hand list of frontend modules: the closure grew
                 # `DescNames.wiz`/`AttrNames.wiz` and this copy did not, so the sandbox
-                # failed on `sed: can't read selfhost/DescNames.wiz`. `build-playground.sh`
-                # still reads the modules it concatenates out of `Wiz/Selfhost.lean`.
+                # failed on `sed: can't read selfhost/DescNames.wiz`.
                 ./selfhost
                 # the page files the script copies into OUT, and the generator that
                 # fills the static-complete page (the same Loom renderer as the runtime)
@@ -520,10 +519,10 @@ EOF
               ];
             };
             # node: web/playground_static.mjs fills the static-complete page.
-            nativeBuildInputs = [ wc pkgs.emscripten pkgs.nodejs ];
+            nativeBuildInputs = [ wc tests pkgs.emscripten pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz TESTS=${tests}/bin/tests
               # -O1: emcc runs binaryen's `wasm-opt` at -O2 and up, and on this module that
               # stage peaks at 16.9 GiB (measured 2026-11-18) — it is SIGKILLed on a 16 GB
               # CI runner. -O1 (LLVM's, without binaryen) is 2.3 GiB and ~3 min faster, for

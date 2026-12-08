@@ -212,6 +212,21 @@ def selfhostBuildInfo (name : String) (root : Option String) : IO UInt32 := do
   IO.print (Wiz.Selfhost.buildInfoSource (Wiz.Selfhost.toolchainId srcs.toList) (root.getD ""))
   pure 0
 
+/-- `--selfhost-paths NAME` (`frontend`, `backend`, `compiler`): the derived module
+paths from the module graph, one per line. The playground concatenates the frontend in
+this order; nothing listed. -/
+def selfhostPaths (name : String) : IO UInt32 := do
+  let ps? ← match name with
+    | "frontend" => pure (some (← Wiz.Selfhost.frontendModules))
+    | "backend" => pure (some (← Wiz.Selfhost.backendModules))
+    | "compiler" => pure (some (← Wiz.Selfhost.compilerModules))
+    | _ => pure none
+  let some ps := ps? | do
+    IO.eprintln s!"--selfhost-paths: frontend|backend|compiler, not '{name}'"
+    return 2
+  for (_, p) in ps do IO.println p.toString
+  pure 0
+
 /-- `lake test` runs everything; `lake test -- conv rig` runs only groups whose name
 starts with one of the arguments, `lake test -- =c` only the group named `c`, and
 `lake test -- =selfhost#0,3` only cases 0 and 3 of the group `selfhost`.
@@ -317,7 +332,7 @@ def mainImpl (args : List String) : IO UInt32 := do
   setTestTimeLimit timeoutLimit
   -- the processes the suite starts get the toolchain as flags
   let child := match args with
-    | "--run-case" :: _ | "--prop-long" :: _ | "--prop-replay" :: _ | ["--prop-no-sizes"] | ["--prop-trace"] | "--check" :: _ | "--check-libs" :: _ | "--probe-reuse" :: _ | "--probe-reuse-ir" :: _ | "--panic-probe" :: _ | "--grail-job" :: _ | "--trust-ledger" :: _ | ["--list"] | ["--list-shards"] | ["--list-parallel"] | "--list-cases" :: _ | "--allocs" :: _ | "--libdiff-host" :: _ | "--part" :: _ | "--selfhost-identity" :: _ | "--selfhost-override-probe" :: _ => true
+    | "--run-case" :: _ | "--prop-long" :: _ | "--prop-replay" :: _ | ["--prop-no-sizes"] | ["--prop-trace"] | "--check" :: _ | "--check-libs" :: _ | "--probe-reuse" :: _ | "--probe-reuse-ir" :: _ | "--panic-probe" :: _ | "--grail-job" :: _ | "--trust-ledger" :: _ | ["--list"] | ["--list-shards"] | ["--list-parallel"] | "--list-cases" :: _ | "--allocs" :: _ | "--libdiff-host" :: _ | "--part" :: _ | "--selfhost-identity" :: _ | "--selfhost-paths" :: _ | "--selfhost-override-probe" :: _ => true
     | _ => false
   let (tc, args') ← suiteToolchain args (readLocal := !child)
   toolchainRef.set tc
@@ -381,6 +396,8 @@ def mainImpl (args : List String) : IO UInt32 := do
   | "--libdiff-host" :: rest => Elab.libDiffHostMain rest
   -- the selfhost build identity (what a `WIZ_SELFHOST_*` override must match)
   | "--selfhost-identity" :: rest => Elab.selfhostIdentityMain (rest.headD "")
+  -- the derived selfhost module paths (the playground's frontend order)
+  | "--selfhost-paths" :: rest => selfhostPaths (rest.headD "")
   -- The effective-value line on its own, for the unit case in `=testrunner`: the three
   -- sources print `source=flag|env|build`, so a line that loses its source is caught
   -- without building a self-hosted program.

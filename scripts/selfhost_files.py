@@ -6,10 +6,11 @@ and its `selfhost.*` import closure, sorted by module name, excluding the genera
 `selfhost/BuildInfo.wiz` (the identity excludes it too: it embeds the identity). This
 mirrors `Wiz.Selfhost.compilerPaths`/`compilerSources`, the Lean source of truth.
 
-`frontendFiles`/`backendFiles` are the playground/probe **concatenation orders**; they
-are read from `Wiz/Selfhost.lean` because the order is the build script's, not the
-compiler identity. The bench harnesses used to keep hand copies (one even said "must
-match the compiler's list" and had already drifted in order).
+`frontendFiles`/`backendFiles` are also **derived**: the frontend is the closure of
+`selfhost.Modules` (minus the build-injected `BuildInfo`), the backend the closure of
+`selfhost.BackendC` minus the frontend, both in dependency order. The bench harnesses
+used to keep hand copies (one even said "must match the compiler's list" and had already
+drifted in order).
 
     scripts/selfhost_files.py                 # the lists, with their lengths
     scripts/selfhost_files.py --print NAME    # one set, one path per line
@@ -121,6 +122,35 @@ def _selfhost_imports(text: str) -> list:
     return out
 
 
+def _closure_order(entry: str, root: Path = ROOT) -> list:
+    """The import closure of `entry` (a `selfhost.*` module), dependencies first."""
+    seen = []
+    def go(name):
+        rel = name.replace(".", "/") + ".wiz"
+        if rel in seen:
+            return
+        path = root / rel
+        if not path.exists():
+            return
+        for m in _selfhost_imports(path.read_text()):
+            go(m)
+        seen.append(rel)
+    go(entry)
+    return seen
+
+
+def frontend_files(root: Path = ROOT) -> list:
+    """The frontend: the closure of `selfhost.Modules`, `BuildInfo` excluded."""
+    return [f for f in _closure_order("selfhost.Modules", root) if f != "selfhost/BuildInfo.wiz"]
+
+
+def backend_files(root: Path = ROOT) -> list:
+    """The C backend's own modules: the closure of `selfhost.BackendC` minus the frontend."""
+    fe = set(frontend_files(root))
+    return [f for f in _closure_order("selfhost.BackendC", root)
+            if f != "selfhost/BuildInfo.wiz" and f not in fe]
+
+
 def compiler_files(root: Path = ROOT) -> list:
     """The compiler's own modules: the closure of `selfhost/Main.wiz`, sorted."""
     entry = root / "selfhost" / "Main.wiz"
@@ -160,9 +190,13 @@ def files(name: str, lean: Path = LEAN) -> list:
     concatenation orders are read from `Wiz/Selfhost.lean`."""
     if name == "compilerFiles":
         return compiler_files()
+    if name == "frontendFiles":
+        return frontend_files()
+    if name == "backendFiles":
+        return backend_files()
     env = lists(lean)
     if name not in env:
-        raise KeyError(f"{name!r} is not a derived set or a List String in {lean} (have: compilerFiles, {', '.join(env)})")
+        raise KeyError(f"{name!r} is not a derived set or a List String in {lean} (have: compilerFiles, frontendFiles, backendFiles, {', '.join(env)})")
     return env[name]
 
 

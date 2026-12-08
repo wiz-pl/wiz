@@ -343,23 +343,56 @@ def attrNamesFile : String :=
     "def builtinAttrNames : List String := " ++
     wizList (Wiz.builtinAttributes.map (fun a => wizLit (toString a.name))) ++ "\nend\n"
 
-/-- The playground engine's and the probes' **concatenation order** (not the compiler
-identity): the frontend modules, dependencies first, for a build that assembles one
-source with its own `main`. The compiler's file set is derived from the module graph
-(`compilerModules`). -/
-def frontendFiles : List String :=
-  ["selfhost/Lex.wiz", "selfhost/Parse.wiz", "selfhost/Builtin.wiz", "selfhost/Protected.wiz", "selfhost/Kernel.wiz",
-   "selfhost/CParse.wiz", "selfhost/CGlue.wiz", "selfhost/Natives.wiz", "selfhost/DescNames.wiz",
-   "selfhost/AttrNames.wiz",
-   "selfhost/Frontend.wiz", "selfhost/Coinductive.wiz", "selfhost/Inductive.wiz",
-   "selfhost/Match.wiz", "selfhost/Elab.wiz", "selfhost/Commands.wiz",
-   "selfhost/Macros.wiz", "selfhost/Modules.wiz"]
+/-- The import closure of `entry`, depth-first in the source's import order, each module
+once: dependencies first, the entry last. This is the loader's order for the
+concatenation/probe sets (the identity sorts separately, `compilerModules`). -/
+partial def closureOrderGo (roots : List System.FilePath) (n : Name)
+    (seen : Std.HashSet Name) (out : Array (Name × System.FilePath)) :
+    IO (Std.HashSet Name × Array (Name × System.FilePath)) := do
+  if seen.contains n then return (seen, out)
+  let seen := seen.insert n
+  match ← Wiz.Module.resolve roots n with
+  | none => return (seen, out)
+  | some p =>
+    let text ← IO.FS.readFile p
+    let (seen, out) ← (Wiz.Module.importsOf text).foldlM (init := (seen, out)) fun (seen, out) m => do
+      if m.startsWith "selfhost." then closureOrderGo roots m seen out
+      else pure (seen, out)
+    pure (seen, out.push (n, Wiz.Module.relPath n))
 
-/-- The backend's **concatenation order** (same role as `frontendFiles`: a build-script
-input, not the compiler identity). -/
-def backendFiles : List String :=
-  ["selfhost/Erased.wiz", "selfhost/C.wiz", "selfhost/Ir.wiz", "selfhost/Rc.wiz",
-   "selfhost/Llvm.wiz", "selfhost/BackendC.wiz"]
+def closureOrder (root : System.FilePath := ".") (entry : Name) :
+    IO (Array (Name × System.FilePath)) := do
+  let roots ← Wiz.Module.roots [root]
+  return (← closureOrderGo roots entry {} #[]).2
+
+/-- The **frontend** modules: the import closure of `selfhost.Modules` (the frontend's
+module loader), in dependency order, minus the build-injected `BuildInfo`. This is the
+old hand-ordered 18-file set (`Lex` … `Modules`), now derived; `Tables` is not in this
+graph (the playground/probes add it separately). -/
+def frontendModules (root : System.FilePath := ".") : IO (Array (Name × System.FilePath)) := do
+  let ms ← closureOrder root "selfhost.Modules"
+  return ms.filter fun (n, _) => n != "selfhost.BuildInfo"
+
+/-- The **C backend's own** modules: the closure of `selfhost.BackendC` minus the
+frontend (the backend reaches `Modules` through `Erased`), in dependency order. This is
+the old 6-file set (`Erased`, `C`, `Ir`, `Rc`, `Llvm`, `BackendC`). -/
+def backendModules (root : System.FilePath := ".") : IO (Array (Name × System.FilePath)) := do
+  let fe ← frontendModules root
+  let fen := fe.map fun (n, _) => n
+  let be ← closureOrder root "selfhost.BackendC"
+  return be.filter fun (n, _) =>
+    n != "selfhost.BuildInfo" && !fen.any (fun m => m == n)
+
+/-- The texts of `ms`, in order (a list, the shape the probe concatenations use). -/
+def moduleSources (root : System.FilePath := ".") (ms : Array (Name × System.FilePath)) :
+    IO (List String) :=
+  ms.toList.mapM fun (_, p) => IO.FS.readFile (root / p)
+
+def frontendSources (root : System.FilePath := ".") : IO (List String) := do
+  moduleSources root (← frontendModules root)
+
+def backendSources (root : System.FilePath := ".") : IO (List String) := do
+  moduleSources root (← backendModules root)
 
 /-- The compiler's own modules, from the **module graph**: the import closure of
 `selfhost/Main.wiz` under `root` (the same `-I .` the build uses), plus the root,
@@ -371,9 +404,9 @@ def compilerModules (root : System.FilePath := ".") : IO (Array (Name × System.
   let src ← IO.FS.readFile entry
   let mods ← Wiz.Module.loadClosure (← Wiz.Module.roots [root]) src
   let self := mods.toList.filterMap fun (n, _) =>
-    if n.toString.startsWith "selfhost." then some n else none
+    if n.startsWith "selfhost." then some n else none
   let names : List Name := ("selfhost.Main" : Name) :: self
-  pure ((names.mergeSort (fun a b => a.toString < b.toString)).map fun n =>
+  pure ((names.mergeSort (fun a b => a < b)).map fun n =>
     (n, Wiz.Module.relPath n)).toArray
 
 /-- The compiler's source paths, relative to the package root, sorted by module name. -/
@@ -387,7 +420,7 @@ graph (including the root and the checked-in `Tables.wiz`) is hashed. -/
 def compilerSources (root : System.FilePath := ".") : IO (Array String) := do
   let ms ← compilerModules root
   let ps := ms.filterMap fun (n, p) =>
-    if n.toString == "selfhost.BuildInfo" then none else some p.toString
+    if n == "selfhost.BuildInfo" then none else some p.toString
   ps.mapM fun p => IO.FS.readFile (root / System.FilePath.mk p)
 
 /-- Generated selfhost sources that the module graph does not reach and no selfhost code
