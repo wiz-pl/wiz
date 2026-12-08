@@ -469,7 +469,10 @@ build_wiz_side "$work/b"
 build_grail_side "$work/a"
 build_grail_side "$work/b"
 
-compare_tree "wiz out" "$work/a/out" "$work/b/out"
+# (the split units' `.stamp` files are cache keys: their key hashes the build
+# directory, so they are build-local by design. The objects, the C and the binary are
+# compared; the keys are not artifacts.)
+compare_tree "wiz out" "$work/a/out" "$work/b/out" '\.stamp$' 
 if [ -x "$grail" ]; then
   compare_tree "grail .grail" "$work/a/src/.grail" "$work/b/src/.grail" '^log/'
 else
