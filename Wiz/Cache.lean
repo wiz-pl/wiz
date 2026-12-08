@@ -902,12 +902,30 @@ structure RegionOptions where
   rig : String
   /-- where to count hits and misses, for `--region-stats` and tests -/
   stats : Option (IO.Ref RegionCounts) := none
-  /-- a build tree: module-path-named `.owiz`/`.iwiz` artifacts (`wiz build --build-dir`).
-  When set, the tree is the module-artifact source (a module with no `.owiz` there is a
-  miss), instead of the content-keyed `.wizr` layer -/
+  /-- the base directory of the source-colocated artifacts; `some "."` (the default for
+  `wiz check`/`build`) writes `<source>.owiz`/`.iwiz` next to the `.wiz` file. A build
+  tree with module-path names is still available by setting `sourceOf` to none and
+  `modulePaths` to true. -/
   owizDir : Option System.FilePath := none
-  /-- also write the `.iwiz` info artifact into `owizDir` -/
+  /-- also write the `.iwiz` info artifact -/
   iwiz : Bool := false
+  /-- the root file's source path (relative to `owizDir`), so its artifacts are written
+  next to the source (`selfhost/Main.owiz`) -/
+  rootSource : Option System.FilePath := none
+  /-- a module's source path, for the source-colocated artifact (`lib/Foo.wiz` ->
+  `lib/Foo.owiz`); set from the loaded module graph -/
+  sourceOf : Name → Option System.FilePath := fun _ => none
+  /-- may the source artifact for this module be written? (the default writes only
+  sources under the working tree; a toolchain's read-only library is read, not written.) -/
+  writeSource : Name → Bool := fun _ => true
+  /-- with no source path for a module, fall back to the module-path name (`Foo.owiz`) in
+  `owizDir`; false for the default source-colocated mode, true for an explicit tree -/
+  modulePaths : Bool := true
+  /-- use the content-keyed `.wizr` layer as well (the `--region-cache` opt-in) -/
+  content : Bool := true
+  /-- a write failure is an error (an explicit build tree); false for the default
+  source-colocated artifacts, where a read-only source is simply not written -/
+  strict : Bool := true
 
 /-- The `.wizr` file for module `key` as `binary`. The fast half keeps the old shape; a
 key with a strong half adds it to the name, so two colliding fast keys never share a region
@@ -933,6 +951,10 @@ by name. Both are the same `ModuleArtifact`; only the naming and the trust story
 The root file's module is `""`; its artifacts are `core.owiz`/`core.iwiz`
 (`Module.artifactPath`). A `.owiz` is a compacted region, so it has the same `.wizs`
 checksum sidecar as a `.wizr` (`owizSumFile`: `<module>.owiz.wizs`). -/
+
+/-- A source path relative to `dir`, unless it is already absolute. -/
+def atDir (dir p : System.FilePath) : System.FilePath :=
+  if System.FilePath.isAbsolute p then p else dir / p
 
 /-- The `.owiz` file of module `m` in build tree `dir`. -/
 def owizFile (dir : System.FilePath) (m : Name) : System.FilePath :=
@@ -2098,16 +2120,28 @@ def writeModuleRegion (dir : System.FilePath) (binary : UInt64) (rig : String) (
       key := key.fast, keySha := key.strong, toolchainSha := key.toolchain, targetSha := key.target,
       effects, keys, complete, rerun }
 
+/-- Read a module artifact at an explicit file (the source-colocated artifacts use this;
+module-path artifacts use `readModuleArtifact`). -/
+def readModuleArtifactFile (file : System.FilePath) (m : Name) (binary : UInt64) (rig : String)
+    (key : Key) : IO (Option (ModuleArtifact R)) := do
+  match ← readRegionFile (R := R) file none (some (owizSumFile file)) with
+  | some a => pure (if a.module == m && a.fits binary key rig then some a else none)
+  | none => pure none
+
 /-- Read the module-path-named artifact of module `m` from build tree `dir`, if its header
 fits `key` (the transitive input key), `binary` and `rig`. A missing, truncated, corrupt
 or mismatched file is a miss; a stale file is not migrated. The file is not removed: the
 isolated elaboration that follows a miss overwrites it. -/
 def readModuleArtifact (dir : System.FilePath) (m : Name) (binary : UInt64) (rig : String)
-    (key : Key) : IO (Option (ModuleArtifact R)) := do
-  let file := owizFile dir m
-  match ← readRegionFile (R := R) file none (some (owizSumFile file)) with
-  | some a => pure (if a.module == m && a.fits binary key rig then some a else none)
-  | none => pure none
+    (key : Key) : IO (Option (ModuleArtifact R)) :=
+  readModuleArtifactFile (R := R) (owizFile dir m) m binary rig key
+
+/-- Write a module artifact to an explicit file (the source-colocated root artifact uses
+`<root>.owiz`; module artifacts use `owizFile`). -/
+def writeModuleArtifactFile (file : System.FilePath) (a : ModuleArtifact R) : IO Unit := do
+  if let some d := file.parent then IO.FS.createDirAll d
+  let _ ← writeRegionFile (R := R) file a (sumFile := some (owizSumFile file))
+  pure ()
 
 /-- Write a module's `.owiz` into build tree `dir` (the build's output, named by module
 path). Atomic, like the content cache: the image and its checksum go to temporary names
@@ -2116,15 +2150,19 @@ def writeModuleArtifact (dir : System.FilePath) (binary : UInt64) (rig : String)
     (m : Name) (effects : Array (Effect R)) (keys : Array UInt64)
     (imports : Array (Name × UInt64 × String)) (openImports : Array Name)
     (complete : Bool) (rerun : Array (Nat × Nat)) (direct : Bool) : IO Unit := do
-  let file := owizFile dir m
-  if let some d := file.parent then IO.FS.createDirAll d
   let a : ModuleArtifact R :=
     { magic := regionMagic, format := regionFormat, binary, textSalt := salt, rig, module := m,
       imports, openImports, key := key.fast, keySha := key.strong, binarySha := key.binary,
       toolchainSha := key.toolchain, targetSha := key.target, effects, keys, complete, direct,
       rerun }
-  let _ ← writeRegionFile (R := R) file a (sumFile := some (owizSumFile file))
-  pure ()
+  writeModuleArtifactFile (owizFile dir m) a
+
+/-- A source file's sibling info artifact: `A/B.wiz` -> `A/B.iwiz` (the colocated form a
+toolchain ships). -/
+def iwizOfSource (src : System.FilePath) : System.FilePath := src.withExtension "iwiz"
+
+/-- A source file's sibling environment artifact: `A/B.wiz` -> `A/B.owiz`. -/
+def owizOfSource (src : System.FilePath) : System.FilePath := src.withExtension "owiz"
 
 /-- Read an `.iwiz` file: S-expression text, so a truncated or corrupt file is a parse
 miss (`Sx.parse`), never a wrong fact. -/
@@ -2312,6 +2350,7 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
   let inWrite (dir : System.FilePath) : Bool :=
     some dir.toString == write.map (·.toString)
   let read (k : Key) : IO (Option (ModuleArtifact R)) := do
+    if !opts.content then return none
     let some ms := manifests | pure none
     ms.load k
     if ← ms.poisonedFor k then
@@ -2336,25 +2375,52 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
         if ms.mode == .strict then
           ms.bump fun c => { c with mismatches := c.mismatches + 1 }
         pure none
-  let readOwiz (m : Name) (k : Key) : IO (Option (ModuleArtifact R)) :=
+  let readOwiz (m : Name) (k : Key) : IO (Option (ModuleArtifact R)) := do
     match opts.owizDir with
-    | none => read k
-    | some dir => readModuleArtifact (R := R) dir m binary opts.rig k
+    | none => if opts.content then read k else pure none
+    | some dir =>
+      match opts.sourceOf m with
+      | some src => do
+        match ← readModuleArtifactFile (R := R) (owizOfSource (atDir dir src)) m binary opts.rig k with
+        | some a => pure (some a)
+        | none =>
+          if opts.modulePaths then readModuleArtifact (R := R) dir m binary opts.rig k
+          else if opts.content then read k else pure none
+      | none =>
+        if opts.modulePaths then readModuleArtifact (R := R) dir m binary opts.rig k
+        else if opts.content then read k else pure none
   let putModule (a : ModuleArtifact R) : IO Unit :=
     match opts.owizDir with
     | none => pure ()
     | some dir => do
-      -- (a build output, not a cache: a failed write is the build's error)
-      writeModuleArtifact (R := R) dir binary opts.rig
-        { fast := a.key, strong := a.keySha, toolchain := a.toolchainSha,
-          target := a.targetSha, binary := a.binarySha }
-        a.module a.effects a.keys a.imports a.openImports a.complete a.rerun a.direct
-      if opts.iwiz then
-        writeIwizArtifact dir ({ a with binary, textSalt := salt, rig := opts.rig })
+      let tagged : ModuleArtifact R := { a with binary, textSalt := salt, rig := opts.rig }
+      let writeArtifacts (m : Name) (file : System.FilePath) : IO Unit := do
+        let write := fun () => do
+          writeModuleArtifactFile (R := R) file tagged
+          if opts.iwiz then
+            writeIwizFile (file.withExtension "iwiz") (Iwiz.ofArtifact tagged)
+        if opts.strict then write () else try write () catch _ => pure ()
+      -- (the module's source path is the default; a module path is the explicit build
+      -- tree's fallback, and a source outside the working tree is read-only)
+      match opts.sourceOf a.module with
+      | some src =>
+        if opts.writeSource a.module then
+          writeArtifacts a.module (owizOfSource (atDir dir src))
+      | none =>
+        if opts.modulePaths then
+          writeArtifacts a.module (owizFile dir a.module)
+      -- (the root file also gets its artifacts next to the source)
+      if a.module == "" then
+        if let some root := opts.rootSource then
+          let src := atDir dir root
+          if opts.writeSource "" then
+            writeArtifacts "" (owizOfSource src)
   pure {
     get := fun k => read k
     getModule := fun m k => readOwiz m k
-    put := fun a => match write, manifests with
+    put := fun a =>
+      if !opts.content then pure none else
+      match write, manifests with
       | some dir, some ms => do
         -- (a pure cache: a region that cannot be written, say because `Effect` grew a
         -- closure, must not fail the run; the `.wizc` entries remain the authority)

@@ -48,10 +48,14 @@ def usage : String := "usage:
                                    (default 1: one unit; a split build is faster but the
                                    generated program runs somewhat slower, stage 15k)
   wiz build FILE -o OUT --build-dir DIR
-                                   also write the per-module build tree: DIR/<module>.owiz
-                                   (environment delta + input keys), .iwiz (declaration
-                                   sites and docs), .c/.o (one unit per module; implies
-                                   the C per-module build, not --split/--lib/--no-main)
+                                   also write the per-module C tree DIR/<module>.c/.o
+                                   (one unit per module; implies the C per-module build,
+                                   not --split/--lib/--no-main); the .owiz/.iwiz artifacts
+                                   are written beside the .wiz sources by default
+  wiz symbols MODULE [--iwiz-dir DIR] [--json]
+                                   print a module's declarations, sites and docs from
+                                   its .iwiz (DIR/<module>.iwiz, else <source>.iwiz),
+                                   falling back to elaboration when it is stale/missing
   wiz build FILE -o OUT --lib      … or the exported functions to an object file, with OUT.h
   wiz build FILE -o OUT --no-main  … or the exported functions, linked without a `main`
                                    (say, a Wasm module: --cc emcc --ldflags --no-entry)
@@ -66,7 +70,7 @@ def usage : String := "usage:
                                    run the test driver (`.lake/build/bin/tests`, or PATH)
   wiz doc [MODULE|FILE|DIR…] -o OUT [--lib] [--source-url URL] [--title T] [--web DIR]
                                   [--serve [--port N] [--lsp PORT]] [--jobs N] [-v|-q]
-                                  [--no-highlight] [--languages FILE]
+                                  [--no-highlight] [--languages FILE] [--iwiz-dir DIR]
                                    documentation: a static site (one page per module,
                                    index, search, reference); --lib: the toolchain's library;
                                    source links are URL + path in its root + #L<line>;
@@ -317,8 +321,8 @@ def takeSplitOpt : List String → Except String (Option Nat × List String)
     return (k, a :: rest)
   | [] => return (none, [])
 
-/-- `wiz build --build-dir DIR`: also write the per-module build tree
-(`DIR/<module>.owiz`, `.iwiz`, `.c`, `.o`). -/
+/-- `wiz build --build-dir DIR`: the per-module C tree; the `.owiz`/`.iwiz` artifacts are
+colocated with the sources by default. -/
 initialize buildDirOpt : IO.Ref (Option String) ← IO.mkRef none
 
 /-- Take `--build-dir DIR` out of the arguments. -/
@@ -406,10 +410,12 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
 reach, `import A.B` is `A/B.wiz` under a root, read up front: the frontend is pure), the
 C headers, `link_c` sources and `include_str` files, and the kernel/printing options. -/
 def initState (tc : Toolchain) (path : String) (input : String) (lint : LintOptions := {}) :
-    IO (CommandState ZeroOneMany × Std.HashMap String String) := do
+    IO (CommandState ZeroOneMany × Std.HashMap String String × Std.HashMap Name System.FilePath) := do
   let roots ← moduleRoots tc
   let closure ← Module.loadClosure roots input
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, src) => m.insert n src) {}
+  let srcPaths : Std.HashMap Name System.FilePath :=
+    closure.fold (fun m n (p, _) => m.insert n p) {}
   -- the C headers of the file and of the modules it imports
   let headers ← Build.preprocessHeaders tc (String.join (input :: lib.values))
   -- (9f) the `link_c` files, each relative to its own file
@@ -425,7 +431,7 @@ def initState (tc : Toolchain) (path : String) (input : String) (lint : LintOpti
        text := s!"{p} is ignored: module {n} is the toolchain's own ({roots.head!}), which a module root cannot replace" } : Msg)
   let init ← initStateOf tc lib headers (some (Module.cSourceResolver sources))
     (some (Module.includeResolver includes)) own shadow.toArray lint
-  pure (init, headers)
+  pure (init, headers, srcPaths)
 
 /-- Elaborate a file, through the toolchain's cache (if any); the number is the cache hits
 (one per command replayed from the cache), for `wiz doc -v`. `sets` are the already
@@ -434,30 +440,48 @@ does not replay its `lint`/`lint-set` commands). -/
 def elaborateHitsCore (tc : Toolchain) (path : String) (input : String)
     (lint : LintOptions := {}) (sets : Array LintPackageSet := #[]) (fresh : Bool := false) :
     IO (CommandState ZeroOneMany × Nat) := do
-  let (init, headers) ← initState tc path input lint
+  let (init, headers, srcPaths) ← initState tc path input lint
   let init := { init with lintPackageSets := sets, lintSets := lint.sets }
   let (regularity, predicativeProp) ← kernelOpts.get
   let lazyProofs ← lazyProofsOpt.get
   let inertReg ← inertOpt.get
   let (proofSteps, traceProofSteps) ← proofStepsOpt.get
   let unboxStructs ← unboxOpt.get
-  -- (`--build-dir` writes the per-module artifact tree; it needs the cache path even
-  -- when the user did not pass `--cache`)
-  let buildDir ← buildDirOpt.get
+  -- (the module artifacts are colocated with the sources by default; a source outside
+  -- the working tree — a toolchain's read-only `lib/` — is read but not written)
+  let cwd ← IO.currentDir
+  let underCwd (p : System.FilePath) : Bool :=
+    let s := p.toString
+    !s.startsWith "/" || s.startsWith (cwd.toString ++ "/") || s == cwd.toString
+  let rootPath := System.FilePath.mk path
+  let rootSource : Option System.FilePath :=
+    if path.endsWith ".wiz" && underCwd rootPath then some rootPath else none
   -- the cache doesn't know the experimental options
   let cacheOn := regularity == .off && !predicativeProp && lazyProofs && inertReg == .conv && !unboxStructs &&
       proofSteps == Budget.defaultSteps && !traceProofSteps && !(← strictPrivacyOpt.get) && !(← ppAllOpt.get) &&
       !(← traceGuessesRef.get) && !lint.enabled && !fresh
-  if cacheOn && (tc.cacheDir.isSome || !tc.readCaches.isEmpty || buildDir.isSome) then
+  if cacheOn then
     -- the key starts from the headers the file sees; modules enter it by their own keys
     let key₀ := hash (toString (headers.toList.map (·.2)))
     let key₀Tag := Smt.Sha256.hexFramed "wiz-cache/root-headers-v1"
       (headers.toList.flatMap fun (n, t) => [n, t])
-    let region ← if (← regionCacheOpt.get) || buildDir.isSome then
-        pure (some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats,
-                      owizDir := buildDir.map System.FilePath.mk,
-                      iwiz := buildDir.isSome } : Cache.RegionOptions))
-      else pure none
+    let content ← regionCacheOpt.get
+    -- (a read-only cache layer, or `--region-cache`, is an explicit cache mode: the
+    -- content `.wizr`/text layers are used, not the source-colocated build outputs)
+    let source := tc.readCaches.isEmpty && !content
+    let region :=
+      if content || source then
+        some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats,
+                owizDir := if source then some (System.FilePath.mk ".") else none,
+                iwiz := source,
+                sourceOf := if source then fun m => srcPaths[m]? else fun _ => none,
+                writeSource := if source then (fun m =>
+                  match srcPaths[m]? with
+                  | some p => underCwd p
+                  | none => true) else fun _ => false,
+                modulePaths := !source, strict := !source, content,
+                rootSource := if source then rootSource else none } : Cache.RegionOptions)
+      else none
     let verify := (Cache.VerifyMode.ofString? tc.cacheVerify).getD .warn
     pure (← Cache.elaborateCached tc.cacheDir tc.readCaches input init key₀
       (toolchain := tc.id) (region := region)
@@ -521,6 +545,9 @@ structure DocArgs where
   highlight : Bool := true
   /-- `--languages FILE` (repeatable): external `wiz.doc.languages/1` registries -/
   languages : List String := []
+  /-- `--iwiz-dir DIR`: take declaration docs from `DIR/<module>.iwiz` when its header
+  fits (by default the `.iwiz` next to the module's source) -/
+  iwizDir : Option String := none
   inputs : List String := []
 
 def docArgs (a : DocArgs) : List String → Except String DocArgs
@@ -553,6 +580,7 @@ def docArgs (a : DocArgs) : List String → Except String DocArgs
   | "--check" :: rest => docArgs { a with check := true } rest
   | "--no-highlight" :: rest => docArgs { a with highlight := false } rest
   | "--languages" :: f :: rest => docArgs { a with languages := a.languages ++ [f] } rest
+  | "--iwiz-dir" :: d :: rest => docArgs { a with iwizDir := some d } rest
   | x :: rest => if x.startsWith "-" then throw s!"wiz doc: unknown option {x}" else docArgs { a with inputs := x :: a.inputs } rest
 
 /-- The path of `p` relative to `root` (`p` itself if it isn't under it). -/
@@ -590,6 +618,111 @@ state, so the cap bounds the memory as well as the cores). -/
 def autoJobs : IO Nat := do
   let cores ← cpuCount
   pure (min cores 8)
+
+/-- The module key the elaborator computes for `m` from an initialized state: the same
+fast mix (options), strong toolchain tag and import closure as `Cache.elaborateWith`'s
+`keyOf`, so a `.iwiz` written by a build checks against a later consumer. -/
+def moduleKeyOf (tc : Toolchain) (s : CommandState ZeroOneMany) (m : Name) : Cache.Key :=
+  let includes := s.includes.getD (fun _ rel => .error s!"include_str: no file {rel}")
+  let stc := Cache.toolchainOptionsTag tc.tag s.termInfo s.trustNative s.nativeFuel
+    (Cache.smtKey s.smt)
+  let tcFast := if s.termInfo then mixHash tc.id 1 else tc.id
+  let tcFast := if s.trustNative then
+      mixHash tcFast (mixHash (hash "trust-native") (hash s.nativeFuel))
+    else tcFast
+  let tcFast := match Cache.smtKey s.smt with | some k => mixHash tcFast k | none => tcFast
+  { fast := Cache.moduleKey s.loader s.cHeaders tcFast m s.trustedModule includes
+    strong := Cache.moduleKeyStrong s.loader s.cHeaders tcFast m s.trustedModule stc
+      tc.targetTag includes
+    toolchain := stc, target := tc.targetTag }
+
+/-- `wiz symbols`' arguments: a module, and where to find its `.iwiz` (by default next to
+its source). -/
+structure SymbolsArgs where
+  module : Option String := none
+  iwizDir : Option String := none
+  json : Bool := false
+  deriving Inhabited
+
+partial def symbolsArgs : List String → Except String SymbolsArgs
+  | [] => pure {}
+  | "--json" :: rest => do
+    let a ← symbolsArgs rest
+    pure { a with json := true }
+  | "--iwiz-dir" :: d :: rest => do
+    if d.startsWith "-" then throw "--iwiz-dir needs a directory"
+    let a ← symbolsArgs rest
+    pure { a with iwizDir := some d }
+  | "--iwiz-dir" :: [] => throw "--iwiz-dir needs a directory"
+  | a :: rest => do
+    let cur ← symbolsArgs rest
+    if let some m := cur.module then throw s!"wiz symbols: one module, not {a} and {m}"
+    pure { cur with module := some a }
+
+/-- The declaration's doc record from an `.iwiz` facts array. -/
+def findDoc? (docs : Array (Name × DeclDoc)) (n : Name) : Option DeclDoc :=
+  (docs.find? fun (m, _) => m == n).map (·.2)
+
+/-- `wiz symbols MODULE [--iwiz-dir DIR] [--json]`: print a module's declarations, their
+sites and docs. The file `DIR/<module>.iwiz` (or `<source>.iwiz` when no dir is given) is
+read when its header fits the source's current key; a stale or missing artifact is a miss
+and the module is elaborated as a fallback. The `.iwiz` is info only: it never elaborates
+or checks the module. -/
+def symbolsCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
+  let a ← match symbolsArgs args with
+    | .ok a => pure a
+    | .error e => IO.eprintln e; return 2
+  let some name := a.module | do
+    IO.eprintln "wiz symbols: give a module name"; pure 2
+  let roots ← moduleRoots tc
+  let all ← Module.loadAll roots
+  let some (f, src) := all.get? name | do
+    IO.eprintln s!"wiz symbols: no module {name}"; pure 1
+  let path := f.toString
+  -- the module's key, from the same loader/headers/options as the build
+  let (init, _, _) ← initState tc path s!"import {name}\n"
+  let key := moduleKeyOf tc init name
+  let iwFile := match a.iwizDir with
+    | some d => Cache.iwizFile (System.FilePath.mk d) name
+    | none => Cache.iwizOfSource f
+  let iw? ← Cache.readIwizFile iwFile
+  let iw? := match iw? with
+    | some iw =>
+      let importsFit := iw.imports.all fun (n, kf, ks) =>
+        let kn := moduleKeyOf tc init n
+        kn.fast == kf && (ks.isEmpty || kn.strong == ks)
+      if iw.fits name key && importsFit then some iw else none
+    | none => none
+  let (decls, docs, fromIwiz) ← match iw? with
+    | some iw => pure (iw.decls, iw.docs, true)
+    | none => do
+      -- (a stale/missing info artifact: the source is the authority)
+      let (s, _) ← elaborateHits tc path s!"import {name}\n"
+      let ds := s.globals.order.filterMap fun n =>
+        match s.declSites.get? n with
+        | some (i, md) => if md == name then some (n, i, md) else none
+        | none => none
+      let dcs := ds.filterMap fun (n, _, _) =>
+        (s.declDocs.get? n).map fun d => (n, d)
+      pure (ds, dcs, false)
+  let rows := decls.map fun (n, info, md) =>
+    let (l, c) := lineCol src info.start
+    let d := findDoc? docs n
+    (n, md, l + 1, c + 1, d.map (·.kind) |>.getD "", d.bind (·.doc) |>.getD "")
+  if a.json then
+    let json := rows.map fun (n, md, l, c, kind, doc) =>
+      Lean.Json.mkObj [("name", Lean.Json.str n), ("kind", Lean.Json.str kind),
+        ("module", Lean.Json.str md),
+        ("line", Lean.Json.num (Lean.JsonNumber.fromNat l)),
+        ("column", Lean.Json.num (Lean.JsonNumber.fromNat c)),
+        ("doc", Lean.Json.str doc)]
+    IO.println (Lean.Json.arr json).compress
+  else
+    IO.println s!"module {name}: {rows.size} declarations ({(if fromIwiz then ".iwiz" else "elaborated")})"
+    for (n, md, l, c, kind, doc) in rows do
+      let doc := if doc.isEmpty then "" else "\t" ++ doc
+      IO.println s!"{n}\t{kind}\t{md}:{l}:{c}{doc}"
+  pure 0
 
 /-- (11s) `wiz doc`: the modules to document, then the site (`Wiz.Doc.run`). -/
 def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
@@ -647,7 +780,23 @@ def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     (web.toList ++ [System.FilePath.mk "web", base / "web"]).eraseDups -- complexity: ok (at most three candidate directories)
   -- (the site keeps its title with --reference; the manual has its own)
   let o : Doc.Options := { out := out, sourceUrl := a.sourceUrl, title := a.title.getD "Wiz documentation", web := web, assets := assets, serve := a.serve, lsp := a.lsp, reference := a.reference.map System.FilePath.mk, check := a.check, referenceTitle := a.title.getD "Wiz standard library reference", verbose := a.verbose, jobs := jobs, highlight := a.highlight, languages := a.languages.map System.FilePath.mk }
-  let r ← Doc.run (fun m => elaborateHits tc "<doc>" s!"import {m}\n") mods o
+  -- (`--iwiz-dir` / the colocated `.iwiz`: the declaration docs come from the info
+  -- artifact when its header fits; the page's types still come from elaboration)
+  let sourceOf (m : String) : Option System.FilePath :=
+    (wanted.find? fun (n, _, _) => n == m).map fun (_, f, _) => f
+  let elabMod (m : String) : IO (Doc.St × Nat) := do
+    let (s, h) ← elaborateHits tc "<doc>" s!"import {m}\n"
+    let some f := sourceOf m | pure (s, h)
+    let iwFile := match a.iwizDir with
+      | some d => Cache.iwizFile (System.FilePath.mk d) m
+      | none => Cache.iwizOfSource f
+    let some iw ← Cache.readIwizFile iwFile | pure (s, h)
+    let key := moduleKeyOf tc s m
+    if iw.fits m key then
+      let s := iw.docs.foldl (fun s (n, d) => { s with declDocs := s.declDocs.insert n d }) s
+      pure (s, h)
+    else pure (s, h)
+  let r ← Doc.run elabMod mods o
   IO.println s!"wiz doc: {r.pages} modules, {out}/index.html"
   for f in r.written do IO.println s!"wiz doc: wrote {f}"
   if web.isNone then IO.println "wiz doc: no Wasm module (web/build.sh): the pages are plain HTML"
@@ -709,7 +858,7 @@ def fmtCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   else
     let path := a.input.getD "-"
     let input ← if path == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile path
-    let (init, _) ← initState tc (if path == "-" then "<stdin>" else path) input
+    let (init, _, _) ← initState tc (if path == "-" then "<stdin>" else path) input
     let r := Fmt.run init input { width := a.width, explain := a.explain }
     unless r.errors.isEmpty do
       for e in r.errors do IO.eprintln s!"{path}:{e}"
@@ -1515,6 +1664,7 @@ def mainImpl (args : List String) : IO UInt32 := do
     buildCmd tc path out targetEntry (noMain := true) (split := split) (attest := attest) (buildDir := buildDir)
   | "verify" :: rest => verifyCmd tc attest rest
   | "doc" :: rest => docCmd tc rest
+  | "symbols" :: rest => symbolsCmd tc rest
   | "fmt" :: rest => fmtCmd tc rest
   | ["run", path] => runCmd tc path targetEntry (split := split)
   -- `--llvm`/`--target llvm` are taken out above (`takeTarget`); the REPL needs the

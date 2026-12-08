@@ -1154,7 +1154,51 @@ def cacheInvariantsGroup : Group where
         let stats1 ← IO.mkRef ({} : Cache.RegionCounts)
         let s1 ← invAbRun cache1 tree init rig stats1
         check (!s1.globals.contains "forged") "a .iwiz declaration entered the environment"
-        checkEq ["2"] (invLastEval s1) }
+        checkEq ["2"] (invLastEval s1) },
+    { name := "the default writes .owiz/.iwiz beside the sources; wiz symbols reads the .iwiz", run := fun _ => do
+        let dir ← mkTree [("A.wiz", "import Prelude\ndef one : Nat := 1\n"),
+                          ("main.wiz", "import A\n#term A.one\n")]
+        let wiz ← invWiz
+        let cache ← IO.FS.createTempDir
+        let o ← IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
+                    "--cache-verify", "off"] }
+        check (o.exitCode == 0) s!"check: {o.stderr}"
+        for f in ["A.owiz", "A.iwiz", "main.owiz", "main.iwiz"] do
+          check (← (dir / f).pathExists) s!"{f} was not written beside the source"
+        -- (the consumer's default lookup is the source's sibling `.iwiz`)
+        let sym (extra : Array String) := IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["symbols", "A", "-I", dir.toString, "--no-cache"] ++ extra }
+        let s ← sym #[]
+        check (s.exitCode == 0) s!"symbols: {s.stderr}"
+        check ((s.stdout.splitOn "(.iwiz)").length > 1) s!"not served from .iwiz: {s.stdout}"
+        check ((s.stdout.splitOn "A.one").length > 1) s!"no A.one: {s.stdout}"
+        let j ← sym #["--json"]
+        check (j.exitCode == 0) s!"symbols --json: {j.stderr}"
+        check ((j.stdout.splitOn "\"name\":\"A.one\"").length > 1) s!"json: {j.stdout}"
+        check ((j.stdout.splitOn "\"module\":\"A\"").length > 1) s!"json module: {j.stdout}"
+        -- (the second consumer: `wiz doc --iwiz-dir` takes declaration docs from the .iwiz)
+        let iwFile := dir / "A.iwiz"
+        let some iw0 ← Cache.readIwizFile iwFile | throw (IO.userError "A.iwiz does not read back")
+        let iw0 := { iw0 with docs := iw0.docs.map fun (n, d) =>
+          if n == "A.one" then (n, { d with doc := some "FROM IWIZ" }) else (n, d) }
+        Cache.writeIwizFile iwFile iw0
+        let out := dir / "site"
+        let d ← IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["doc", "A", "-o", out.toString, "-I", dir.toString,
+                    "--no-highlight"] }
+        check (d.exitCode == 0) s!"doc: {d.stderr}"
+        let page ← IO.FS.readFile (out / "A.html")
+        check ((page.splitOn "FROM IWIZ").length > 1) "the .iwiz doc did not reach the page"
+        -- (a stale/missing artifact is a miss: the source is elaborated)
+        IO.FS.writeFile (dir / "A.iwiz") "(iwiz garbage"
+        let s2 ← sym #[]
+        check (s2.exitCode == 0) s!"symbols stale: {s2.stderr}"
+        check ((s2.stdout.splitOn "(elaborated)").length > 1) s!"stale .iwiz was served: {s2.stdout}"
+        check ((s2.stdout.splitOn "A.one").length > 1) s!"no A.one after fallback: {s2.stdout}" }
 
   ]
 

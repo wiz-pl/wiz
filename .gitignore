@@ -26,6 +26,11 @@ grail.local.wiz
 !scripts/fixtures/name-collisions/devshell/grail.local.wiz
 !scripts/fixtures/legacy-names/grail.local.wiz
 !scripts/fixtures/legacy-names-duplicate/grail.local.wiz
+# module artifacts written next to the sources by `wiz check`/`wiz build` (the default)
+*.owiz
+*.owiz.wizs
+*.iwiz
+
 __pycache__/
 /Tests/Groups.lean
 

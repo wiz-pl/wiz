@@ -1687,21 +1687,31 @@ the generated reference manual (`result/index.md`, and `result/site`).
   stale store path is never reused (a new build gets new keys). The cache is
   read-only in the store, so a miss (a user's own module) is elaborated and written to
   the write cache as usual.
-* **The module build tree (`wiz build --build-dir DIR`).** A build can also write the
-  per-module artifacts a Lean `.olean`/`.ilean` pair would: `DIR/<module>.owiz` is the
-  module's environment delta (its cacheable commands' `Effect`s) with the transitive input
-  key, the direct imports' keys and their `open import` flags in the header;
-  `DIR/<module>.iwiz` is the info artifact (declaration sites and docs) and is never read
-  to elaborate; `DIR/<module>.c`/`.o` are its C unit and object. The root file has no
-  module name and is `core`. A later run with the same `--build-dir` serves a module from
-  its `.owiz` (its imports from their own `.owiz`s, not by replaying the transitive
-  closure's source) when the header matches: the module key, toolchain, target, rig and
-  every direct import key are checked, and a stale or shadowed one is a miss that is
-  re-elaborated and rewritten. The `.iwiz` is an optimization only, with its own header,
-  and is never authority. `--build-dir` implies the C per-module build and cannot be
-  combined with `--split`, `--lib` or `--no-main`. The tree is a build output, not a
-  cache layer: it is not manifest-gated, and only `--cache` layers' `.wizc`/`.wizr`
-  files are shared or pruned.
+* **The module artifacts (`<source>.owiz` / `<source>.iwiz`).** By default a cached
+  `wiz check`/`wiz build` writes the artifacts a Lean `.olean`/`.ilean` pair would, next
+  to the `.wiz` sources (when no read-only cache layer and no `--region-cache` are in
+  use; those explicit cache modes keep their content `.wizc`/`.wizr` layers only): `<source>.owiz` is the module's environment delta (its cacheable
+  commands' `Effect`s) with the transitive input key, the direct imports' keys and their
+  `open import` flags; `<source>.iwiz` is the info artifact (declaration sites and docs)
+  and is never read to elaborate. The root file's are beside its source too
+  (`selfhost/Main.owiz`). A source outside the working tree (a toolchain's read-only
+  `lib/`) is read but not written. `--build-dir DIR` is the C per-module tree
+  (`<module>.c`/`.o`) only, and cannot be combined with `--split`, `--lib` or
+  `--no-main`. The Nix selfhost derivation relies on the default and installs `lib/`
+  (with its artifacts) and the `selfhost/` source tree (with its artifacts) under
+  `share/wiz/selfhost`.
+  A later run serves a module from its `.owiz` (its imports from their own `.owiz`s, not
+  by replaying the transitive closure's source) when the header matches: the module key,
+  toolchain, target, rig and every direct import key are checked, and a stale or shadowed
+  one is a miss that is re-elaborated and rewritten. The `.owiz`/`.iwiz` writes are a
+  best-effort build output in this default mode (a read-only source is skipped);
+  `--region-cache`'s content `.wizr` layer is still the explicit opt-in and only its
+  files are manifest-gated.
+  `wiz symbols MODULE` is the info consumer: it reads the sibling `<source>.iwiz` (or
+  `DIR/<module>.iwiz` with `--iwiz-dir` for a module-path tree), checks the module key
+  and direct import keys against the source, and falls back to elaboration on a miss;
+  `wiz doc` takes the declaration docs from the same artifact (`--iwiz-dir` overrides
+  its lookup).
 * **The Wiz build caches.** Each test shard keeps what the suite builds from Wiz
   programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`) and
   `.grail`. The self-hosted compiler is not built by the suite: in CI the `lean` job
