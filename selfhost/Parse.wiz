@@ -6,7 +6,7 @@ namespace __root__
 -- `ParserDescr` combinators), organised into syntax categories of leading and trailing
 -- parsers. A category is parsed Pratt-style; all alternatives are tried and the one that
 -- consumes the most input wins (then priority, then the one declared later); category
--- parses are memoised (packrat), in a `StrMap`.
+-- parses are memoised (packrat), in a persistent balanced tree keyed by the memo key.
 --
 -- The interpreter is a `mutual` block of partial definitions, like the Lean version.
 -- Sequences are binary (`seq`), since inductive types can't nest a `List` of themselves.
@@ -76,6 +76,80 @@ inductive Memo where
   | none
   | fail
   | ok (stx : Syntax) (stop : Nat)
+
+-- The memo: a persistent (structurally shared) balanced search tree keyed by the memo
+-- key. It replaces the `StrMap` the memo used to be: `StrMap` copies its whole table
+-- when the map is shared (`wiz_map_unique`), and the parser's state is live across every
+-- nested parse, so the map was shared at every `finishGrow` — O(entries) per category
+-- parsed, quadratic on a long command. An insert here copies only the O(log n) nodes on
+-- the path to the changed key and shares the rest.
+--
+-- The representation is an AVL tree (`Str.lt`, byte order, is the key order): each node
+-- caches its height, and an insert rebalances the one path it touched with a single or
+-- double rotation. Lookup, insert: O(log n) worst case.
+inductive MemoTree where
+  | leaf
+  | node (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) (h : Nat)
+
+def MemoTree.empty : MemoTree := .leaf
+def MemoTree.height : MemoTree → Nat
+  | .leaf => .zero
+  | .node _ _ _ _ h => h
+-- a node with its height
+def MemoTree.mkNode (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+  .node l k v r (Nat.add (Nat.max (MemoTree.height l) (MemoTree.height r)) 1)
+def MemoTree.findD (k : Str) (t : MemoTree) (d : Memo) : Memo := match t with
+  | .leaf => d
+  | .node l k' v r _ => match Str.eq k k' with
+    | .true => v
+    | .false => match Str.lt k k' with
+      | .true => MemoTree.findD k l d
+      | .false => MemoTree.findD k r d
+-- a single rotation: the left child is taller than the right one
+def MemoTree.rotR (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+  match l with
+  | .node ll lk lv lr _ => MemoTree.mkNode ll lk lv (MemoTree.mkNode lr k v r)
+  | .leaf => MemoTree.mkNode l k v r
+def MemoTree.rotL (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+  match r with
+  | .node rl rk rv rr _ => MemoTree.mkNode (MemoTree.mkNode l k v rl) rk rv rr
+  | .leaf => MemoTree.mkNode l k v r
+-- put `l k v r` back in balance: the subtrees are balanced, so they differ in height by
+-- at most two after one insert
+def MemoTree.balance (l : MemoTree) (k : Str) (v : Memo) (r : MemoTree) : MemoTree :=
+  let hl := MemoTree.height l;
+  let hr := MemoTree.height r;
+  match Nat.lt (Nat.add hr 1) hl with
+  | .true => match l with
+    -- left heavy: a taller left child of `l` is the left-right case
+    | .node ll lk lv lr _ =>
+      match Nat.lt (MemoTree.height ll) (MemoTree.height lr) with
+      | .true => match lr with
+        | .node lrl lrk lrv lrr _ =>
+          MemoTree.mkNode (MemoTree.mkNode ll lk lv lrl) lrk lrv (MemoTree.mkNode lrr k v r)
+        | .leaf => MemoTree.rotR l k v r
+      | .false => MemoTree.rotR l k v r
+    | .leaf => MemoTree.mkNode l k v r
+  | .false => match Nat.lt (Nat.add hl 1) hr with
+    | .true => match r with
+      -- right heavy: a taller right child of `r` is the right-left case
+      | .node rl rk rv rr _ =>
+        match Nat.lt (MemoTree.height rr) (MemoTree.height rl) with
+        | .true => match rl with
+          | .node rll rlk rlv rlr _ =>
+            MemoTree.mkNode (MemoTree.mkNode l k v rll) rlk rlv (MemoTree.mkNode rlr rk rv rr)
+          | .leaf => MemoTree.rotL l k v r
+        | .false => MemoTree.rotL l k v r
+      | .leaf => MemoTree.mkNode l k v r
+    | .false => MemoTree.mkNode l k v r
+def MemoTree.insert (k : Str) (v : Memo) (t : MemoTree) : MemoTree := match t with
+  | .leaf => .node .leaf k v .leaf 1
+  | .node l k' v' r _ => match Str.eq k k' with
+    | .true => MemoTree.mkNode l k v r
+    | .false => match Str.lt k k' with
+      | .true => MemoTree.balance (MemoTree.insert k v l) k' v' r
+      | .false => MemoTree.balance l k' v' (MemoTree.insert k v r)
+
 -- left recursion (seed-growing): a category parse in progress at a memo key, with the
 -- best result so far. `absent` is "no parse in progress"; `wait` is the first pass.
 inductive Seed where
@@ -89,7 +163,7 @@ inductive Seed where
 inductive SeedEntry where
   | mk (key : Str) (seed : Seed)
 inductive St where
-  | mk (pos errPos : Nat) (expected : List String) (memo : StrMap Memo)
+  | mk (pos errPos : Nat) (expected : List String) (memo : MemoTree)
        (seeds : List SeedEntry) (used : List Str)
 def St.pos : St → Nat
   | .mk p _ _ _ _ _ => p
@@ -99,9 +173,9 @@ def St.setPos (s : St) (p : Nat) : St := match s with
 def St.merge (s t : St) : St := match s with
   | .mk p _ _ _ _ _ => match t with
     | .mk _ e x m sd u => .mk p e x m sd u
-def St.memo : St → StrMap Memo
+def St.memo : St → MemoTree
   | .mk _ _ _ m _ _ => m
-def St.setMemo (s : St) (m : StrMap Memo) : St := match s with
+def St.setMemo (s : St) (m : MemoTree) : St := match s with
   | .mk p e x _ sd u => .mk p e x m sd u
 def St.seeds : St → List SeedEntry
   | .mk _ _ _ _ sd _ => sd
@@ -253,9 +327,9 @@ def tokenParser (c : Ctx) (s : St) (what : String) (accept : Tok → Option Synt
     | .some stx => .ok (one stx) (St.setPos s stop)
     | .none => failAt i what s
 
--- a successful alternative: what it built, where it stopped, its rank, its state (without
--- the memo: `commit` keeps the current one, and sharing it would make the next insert
--- copy the whole table)
+-- a successful alternative: what it built, where it stopped, its rank, and its state
+-- (`commit` takes the memo from the state the alternatives end in, so the candidate's
+-- own memo is only the one that keeps the state's position)
 inductive Cand where
   | mk (stx : Syntax) (stop prec priority index : Nat) (st : St)
 def Cand.better (c : Cand) (b : Cand) : Bool := match c with
@@ -404,19 +478,27 @@ def finishGrow (key : Str) (best : Option (Syntax × Nat)) (s : St) : Res :=
   match best with
   | .some (stx, stop) =>
     let s := St.setPos s stop;
-    .ok (one stx) (dropSeed (St.setMemo s (StrMap.insert (St.memo s) key (Memo.ok stx stop))) key)
+    .ok (one stx) (dropSeed (St.setMemo s (MemoTree.insert key (Memo.ok stx stop) (St.memo s))) key)
   | .none =>
-    .err (dropSeed (St.setMemo s (StrMap.insert (St.memo s) key Memo.fail)) key)
+    .err (dropSeed (St.setMemo s (MemoTree.insert key Memo.fail (St.memo s))) key)
 -- a category at a minimum precedence, memoised. A recursive call at a key whose parse is
 -- in progress gets its seed (`wait` = failure on the first pass); after a pass that used
--- a seed, the body is re-run with the memo cleared until it stops consuming more
--- (Warth's seed-growing), which is what makes a leading self-reference (`c? "+" num`)
--- terminate.
+-- a seed, the body is re-run from `base`, the memo as it was before this category
+-- started, until the seed stops growing (Warth's seed-growing), which is what makes a
+-- leading self-reference (`c? "+" num`) terminate.
+--
+-- Re-running from `base` (instead of clearing the memo) is what makes a category parse
+-- cheap: the entries made by a pass may have consulted the seed, whose value the next
+-- pass changes, so they cannot be kept; the entries from before the category started
+-- cannot have (a nested call that asks for this key is the `.wait`/`.some` case above),
+-- and throwing them away made every nested category parse discard its caller's memo, so
+-- the alternatives re-parsed terms that were already parsed (the do-block backtracking:
+-- `seq` and `letBind` both parse the rest of the block).
 partial def growCat (c : Ctx) (name : String) (rbp : Nat) (key : Str) (start : Nat)
-    (best : Option (Syntax × Nat)) (s : St) : Nat → Res
+    (best : Option (Syntax × Nat)) (s : St) (base : MemoTree) : Nat → Res
   | .zero => finishGrow key best s
   | .succ fuel =>
-    let s := St.setPos (St.setMemo s StrMap.empty) start;
+    let s := St.setPos (St.setMemo s base) start;
     match categoryLoop c name rbp s with
     | .err s1 => finishGrow key best s1
     | .ok items s1 =>
@@ -426,9 +508,9 @@ partial def growCat (c : Ctx) (name : String) (rbp : Nat) (key : Str) (start : N
       | .false => finishGrow key (.some (stx, stop)) s1
       | .true => match best with
         | .none =>
-          growCat c name rbp key start (.some (stx, stop)) (setSeed s1 key (Seed.some stx stop)) fuel
+          growCat c name rbp key start (.some (stx, stop)) (setSeed s1 key (Seed.some stx stop)) base fuel
         | .some (bstx, bstop) => match Nat.lt bstop stop with
-          | .true => growCat c name rbp key start (.some (stx, stop)) (setSeed s1 key (Seed.some stx stop)) fuel
+          | .true => growCat c name rbp key start (.some (stx, stop)) (setSeed s1 key (Seed.some stx stop)) base fuel
           -- a shorter pass (another leading alternative at the start) must not replace
           -- the longest seed
           | .false => match Nat.beq bstop stop with
@@ -436,7 +518,7 @@ partial def growCat (c : Ctx) (name : String) (rbp : Nat) (key : Str) (start : N
             | .false => finishGrow key (.some (bstx, bstop)) s1
 def categoryParser (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
   let key := memoKey c name rbp s;
-  match StrMap.findD (St.memo s) key Memo.none with
+  match MemoTree.findD key (St.memo s) Memo.none with
   | .ok stx stop => .ok (one stx) (St.setPos s stop)
   | .fail => failAt (nextPos c s) name s
   | .none => match seedOf s key with
@@ -444,8 +526,9 @@ def categoryParser (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
     | .some stx stop => .ok (one stx) (St.setPos (markSeedUsed s key) stop)
     | .absent =>
       let start := St.pos s;
+      let base := St.memo s;
       let s := resetSeedUsed (setSeed s key Seed.wait) key;
-      growCat c name rbp key start .none s (Array.size (Ctx.input c) + 1)
+      growCat c name rbp key start .none s base (Array.size (Ctx.input c) + 1)
 
 -- the Pratt loop: the best leading parser, then trailing parsers
 def categoryLoop (c : Ctx) (name : String) (rbp : Nat) (s : St) : Res :=
@@ -513,10 +596,10 @@ def leadAlts : List Leading → Ctx → Nat → Nat → St → Option Cand → A
     | .true => match runDescr (.node k p) (Ctx.withPrec c rbp) s with
       | .ok items s1 =>
         let stop := St.pos s1;
-        let m := St.memo s1;
-        let st := St.setMemo s1 StrMap.empty;
-        leadAlts rest c rbp (ix + 1) (St.setMemo (St.merge s st) m)
-          (best b (Cand.mk (firstItem items) stop prec prio ix st))
+        -- (`St.merge s s1` keeps `s.pos`: the next alternative starts where this one
+        -- did; the candidate carries the alternative's stop for `commit`)
+        leadAlts rest c rbp (ix + 1) (St.merge s s1)
+          (best b (Cand.mk (firstItem items) stop prec prio ix s1))
       | .err s1 => leadAlts rest c rbp (ix + 1) (St.merge s s1) b
 
 -- try the trailing parsers that apply after `lhs`; ignore those consuming nothing
@@ -529,10 +612,10 @@ def trailAlts : List Trailing → Ctx → Nat → Syntax → Nat → Nat → Nat
       | .ok items s1 => match Nat.lt start (St.pos s1) with
         | .true =>
           let stop := St.pos s1;
-          let m := St.memo s1;
-          let st := St.setMemo s1 StrMap.empty;
-          trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.setMemo (St.merge s st) m)
-            (best b (Cand.mk (mkNode k (.cons lhs items)) stop prec prio ix st))
+          -- (the running state keeps `s.pos`: the other trailing alternatives are
+          -- tried from the same place; the candidate's stop goes to `commit`)
+          trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.merge s s1)
+            (best b (Cand.mk (mkNode k (.cons lhs items)) stop prec prio ix s1))
         | .false => trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
       | .err s1 => trailAlts rest c rbp lhs lhsPrec start (ix + 1) (St.merge s s1) b
 
@@ -596,7 +679,7 @@ def showRes : Res → String
 def parse (cats : List Cat) (tokens : List String) (cat : String) (text : String) : String :=
   let input := String.codes text;
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
-  showRes (atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty .nil .nil)))
+  showRes (atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil MemoTree.empty .nil .nil)))
 
 -- the syntax tree of a whole input, for later stages
 inductive Parsed where
@@ -605,7 +688,7 @@ inductive Parsed where
 def parseSyntax (cats : List Cat) (tokens : List String) (cat : String) (text : String) : Parsed :=
   let input := String.codes text;
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
-  match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty .nil .nil)) with
+  match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil MemoTree.empty .nil .nil)) with
   | .ok items _ => .ok (firstItem items)
   | .err s => match s with
     | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
@@ -622,7 +705,7 @@ inductive PCmd where
   | err (msg : String)
 def parseCommandAtLines (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : PCmd :=
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 cols;
-  match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil StrMap.empty .nil .nil) with
+  match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil MemoTree.empty .nil .nil) with
   | .ok items s => .ok (firstItem items) (St.pos s)
   | .err s => match s with
     | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
