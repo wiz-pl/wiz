@@ -1086,7 +1086,7 @@ jobs:
       # What the suite builds from Wiz programs, kept between runs: the elaboration cache
       # (`--cache`, which the grail-selfhost test uses) and grail's `.grail` (the test's
       # build of the self-hosted checker). The self-hosted compiler itself is the store
-      # path `lean` hands this job. The cache key carries the compiler inputs
+      # path the `wiz` job hands this job. The cache key carries the compiler inputs
       # (`compiler-key`); `restore-keys` stops at that hash, so a
       # Prelude change never restores a checker built from the old one; entries restored
       # under the same hash saw the same selfhost/lib sources, and both the elaboration
