@@ -16,11 +16,12 @@ def grailSelfhostGroup : Group where
         let target := Grail.Target.selfhost "selfhost-compiler" "compiler"
         let r ← runner dir tc { name := "wiz", targets := [target], settings := [] } 4 log
         -- (the selfhost compiler build is the fixpoint: the CI lean job's
-        -- `nix build .#selfhost-compiler` measured 44 min (2640 s) on the runner;
-        -- grail's default 30 min job limit killed this case. The build then exceeded
-        -- the harness's 3600 s case wall on the runner (CI 48091443922), so the case
-        -- carries its own 5400 s wall below: the measured nix build plus half again.)
-        let r := { r with timeoutMs := 3600000 }
+        -- `nix build .#selfhost-compiler` measured 44 min (2640 s), but grail's path
+        -- on the runner needed ~5400 s: at the old 3600 s job limit the first build
+        -- was killed with 29 module units left, and the "again: nothing runs" call
+        -- recompiled them (CI 48155173989, expected 0 got 29). The job timeout is
+        -- 100 min and the case wall 7200 s, both above the measured build.)
+        let r := { r with timeoutMs := 6000000 }
         if !(← r.build [target] [target]) then
           if ((← log.get).splitOn "gmp.h").length > 1 then skipMissing "no toolchain"; return
           throw (IO.userError (← log.get))
@@ -39,7 +40,7 @@ def grailSelfhostGroup : Group where
         let r : Grail.Runner := { r with stats := ← IO.mkRef ({} : Grail.Stats), memo := ← IO.mkRef ({} : Grail.Memo) }
         check (← r.build [target] [target]) "the second build failed"
         checkEq 0 (← r.stats.get).ran
-      limit := some 5400 }
+      limit := some 7200 }
   ]
 
 builtin_initialize registerGroup grailSelfhostGroup
