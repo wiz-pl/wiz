@@ -2239,7 +2239,7 @@ def selfhostHostGuard : IO Unit := do
       pure (s!"the host frontend rejects the {what} ({errs.size} error(s)):"
         :: errs.toList.take 5)
   let srcs ← Selfhost.frontendSources
-  let tables ← IO.FS.readFile "selfhost/Tables.wiz"
+  let tables := Selfhost.strip (← IO.FS.readFile "selfhost/Tables.wiz")
   let exports ← IO.FS.readFile "web/playground-exports.wiz"
   -- `defaultLibRoot` is build-provided (the Nix derivation writes it into BuildInfo);
   -- the playground has no filesystem, so its value is the empty string, which
