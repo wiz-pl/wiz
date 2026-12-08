@@ -247,8 +247,9 @@ def parserDiffGroup : Group where
     { name := "the corpus parts cover every file exactly once", run := fun _ => do
         let files ← corpusFiles
         let parts ← parseDiffParts
-        let joined := parts.foldl (· ++ ·) (#[] : Array String)
-        checkEq files.toArray joined
+        -- (the parts hold the files in size order, not path order: compare as sets)
+        let joined := (parts.foldl (· ++ ·) (#[] : Array String)).qsort (· < ·)
+        checkEq (files.toArray.qsort (· < ·)) joined
         for p in parts do check (!p.isEmpty) "an empty corpus part" } ]
 
 builtin_initialize registerGroup parserDiffGroup
