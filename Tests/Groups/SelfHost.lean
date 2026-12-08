@@ -144,7 +144,10 @@ def selfhostRunWith (file : String) (k : String → IO Unit) (flags : Array Stri
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
     let secs ← selfhostCompileSecs
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
+    -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
+    -- repository, so give the compiler the repository root as a module root)
+    let root := (← IO.currentDir).toString
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     IO.FS.writeFile (dir / "out.c") out.stdout
     let rt := (← IO.currentDir) / "selfhost"
@@ -203,7 +206,10 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
     let secs ← selfhostCompileSecs
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
+    -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
+    -- repository, so give the compiler the repository root as a module root)
+    let root := (← IO.currentDir).toString
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
@@ -274,7 +280,10 @@ def selfhostCompileFails (file : String) (errors : String) (flags : Array String
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
     let secs ← selfhostCompileSecs
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString] ++ flags, cwd := dir }
+    -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
+    -- repository, so give the compiler the repository root as a module root)
+    let root := (← IO.currentDir).toString
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
     checkEq (1 : UInt32) out.exitCode
     checkEq errors out.stderr
     checkEq "" out.stdout
@@ -4278,7 +4287,10 @@ def selfHostGroup : Group where
         let t := Builtin.tables
         let expected := parseDiffCorpus.map fun (c, i) => leanParse t c i
         let calls := parseDiffCorpus.map fun (c, i) => s!"(parse cats tokens {wizLit c} {wizLit i})"
-        let prog := lexSrc ++ "\n" ++ parseSrc ++ "\n" ++ wizTables t ++
+        let stripImports (s : String) : String :=
+          "\n".intercalate ((s.splitOn "\n").filter (fun l => !l.startsWith "import "))
+        let prog := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++
+          stripImports lexSrc ++ "\n" ++ stripImports parseSrc ++ "\n" ++ wizTables t ++
           s!"def tokens : List String := {wizList (t.tokens.toList.map wizLit)}\n" ++
           s!"def main : IO Unit := printAll {wizList calls}\n"
         selfhostCompileRun prog ("\n".intercalate expected ++ "\n") },
@@ -4292,7 +4304,10 @@ def selfHostGroup : Group where
         let t := Builtin.tables
         let expected := parseDiffCorpus.map fun (c, i) => leanParse t c i
         let calls := parseDiffCorpus.map fun (c, i) => s!"(parse cats tokens {wizLit c} {wizLit i})"
-        let prog := lexSrc ++ "\n" ++ parseSrc ++ "\n" ++ tablesSrc ++
+        let stripImports (s : String) : String :=
+          "\n".intercalate ((s.splitOn "\n").filter (fun l => !l.startsWith "import "))
+        let prog := "import Prelude\nimport IO\nimport Std\nimport Sys\n" ++
+          stripImports lexSrc ++ "\n" ++ stripImports parseSrc ++ "\n" ++ stripImports tablesSrc ++
           s!"def main : IO Unit := printAll {wizList calls}\n"
         selfhostCompileRun prog ("\n".intercalate expected ++ "\n") },
     { name := "the type checker in Wiz", run := fun _ => do

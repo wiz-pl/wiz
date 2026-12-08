@@ -872,7 +872,7 @@ def dropQSrc : String :=
   "end\n"
 
 def kernelProgram (queries : List Query) : IO String := do
-  let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+  let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
   -- (P2) every query gets its proof markers first, with `Kernel.wiz`'s own pass, as the
   -- Lean side marks with `Mark.infer` (`leanAnswer`); a term the pre-P2 kernel rejects is
   -- not marked (the pass checks nothing), so it answers `error` as before
