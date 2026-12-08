@@ -814,8 +814,9 @@ def formatCommand (tables : Std.HashMap Name PPFormat) (src : Array Char) (cmd :
 `lib/Fmt.wiz` is the same algorithm above `Elab.HostM`. `prepareWiz` compiles it from a
 state that has `import Fmt`; `formatCommandWiz` encodes the parser rules, the source and
 the position-annotated syntax, runs `Fmt.driver`, and reads back the `Option String`.
-The Lean `formatCommand` stays as the reference oracle: the `=fmt-wiz` case compares the
-two on the corpus, so a divergence is a test failure rather than a silent change. -/
+The Lean `formatCommand` stays as the reference oracle: the `=fmt` group's Wiz cases
+compare the two on the corpus, so a divergence is a test failure rather than a silent
+change. -/
 
 structure WizFmt where
   code : Wiz.Code

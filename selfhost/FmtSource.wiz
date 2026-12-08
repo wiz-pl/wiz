@@ -1,0 +1,59 @@
+import Prelude
+import selfhost.Parse
+import selfhost.Macros
+import selfhost.FmtConv
+namespace __root__
+/-!
+# The selfhost formatter's file loop
+
+`FmtConv.runFmt` formats **one** command. A file is a sequence of commands whose grammar
+can change between them (`syntax`, `notation`, `declare_syntax_cat`), so the loop must
+interleave: parse the next command with the tables **then** in effect, format it, and
+step the checker's tables (`stepCommand`) before the next one. The text between
+commands (whitespace and comments) is kept verbatim.
+
+The tables start from the seed (`Tables.cats`/`tokens`) plus whatever the file's imports
+(and the library modules they reach) added; the CLI entry passes the `Run`'s tables after
+the imports (`modCheckImportsHT`).
+-/
+
+/-- `input[lo..hi)` as a `String`. -/
+partial def charsSlice (input : Array Nat) (i hi : Nat) : List Char :=
+  match Nat.lt i hi with
+  | .true => .cons (Char.mk (Array.getD input i 0)) (charsSlice input (Nat.succ i) hi)
+  | .false => .nil
+
+def sliceInput (input : Array Nat) (lo hi : Nat) : String :=
+  String.mk (charsSlice input lo hi)
+
+/-- Format the commands of `input` from `pos`, keeping the gaps between them. A command
+the formatter refuses (or a parse error) is kept verbatim. -/
+partial def formatSource (cats : List Cat) (tokens : List String) (input : Array Nat)
+    (cols : Array Nat) (pos : Nat) (gs : Globals) (out : String) : String :=
+  let start := skipWs input pos;
+  match Nat.lt start (Array.size input) with
+  | .false => String.append out (sliceInput input pos (Array.size input))
+  | .true =>
+    let gap := sliceInput input pos start;
+    match parseCommandAtLines cats tokens input cols pos with
+    | .err _ =>
+      String.append (String.append out gap) (sliceInput input start (Array.size input))
+    | .ok stx stop =>
+      let sp := spansAt input tokens pos stx;
+      let raw := sliceInput input start stop;
+      let text := match runFmt stx sp (convCats cats) raw with
+        | .some t => t
+        | .none => raw;
+      match stepCommand Bool.true cats tokens .nil input cols pos gs with
+      | .done =>
+        String.append (String.append (String.append out gap) text)
+          (sliceInput input stop (Array.size input))
+      | .next _ stop' gs' cats' tokens' _ =>
+        formatSource cats' tokens' input cols stop' gs' (String.append (String.append out gap) text)
+
+/-- `formatSource` from the beginning of `text`. -/
+def formatText (cats : List Cat) (tokens : List String) (text : String) : String :=
+  let input := String.codes text;
+  formatSource cats tokens input (columns input) 0 Globals.empty ""
+
+end

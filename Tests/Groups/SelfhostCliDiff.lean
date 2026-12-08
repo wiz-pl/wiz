@@ -339,6 +339,8 @@ def cliDiffDriverHelp : String :=
   "\n" ++
   "  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on\n" ++
   "                                  standard error; exit 1 if it has errors)\n" ++
+  "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same\n" ++
+  "                                  algorithm as `wiz fmt`, above Elab.HostM)\n" ++
   "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT\n" ++
   "                                  (--lib: OUT.c, OUT.h and the object OUT)\n" ++
   "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)\n" ++
@@ -981,17 +983,17 @@ def cliDiffGroup : Group where
           checkEq 2 h.code
           checkEq 0 s.code
         cliDiffKnown "flags: the driver also has `--include` (an -I alias), `--types` and `-v`; the host has -I only and no verbose/type switch (its `wiz check` prints info already)" },
-    { name := "subcommands: parse and fmt are the host's (the driver has no such command)", run := fun _ => withSelfhostCli fun exe => do
+    { name := "subcommands: parse is the host's (the driver has no such command)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let files := #[("f.wiz", cliGood)]
-        for args in [#["parse", "f.wiz"], #["fmt", "f.wiz"]] do
+        for args in [#["parse", "f.wiz"]] do
           let spec : CliDiffSpec := { files := files, args := args }
           let (h, s) ← cliDiffBoth host exe spec
           checkEq 0 h.code
           checkEq 2 s.code
           checkEq "" s.out
           cliCheck s.err s!"unknown command: {" ".intercalate args.toList}" "the driver's rejection"
-        cliDiffKnown "subcommands: parse, doc, fmt, repl, test-driver, cache prune|verify|manifest and lsp are the host's; the driver has check/build/run/version/help (D2/D8)" },
+        cliDiffKnown "subcommands: parse, doc, repl, test-driver, cache prune|verify|manifest and lsp are the host's; the driver has check/fmt/build/run/version/help (D2/D8)" },
     { name := "run: an IO program prints the same output and exits 0", run := fun _ => do
         match ← cliRunOptions with
         | none => skipMissing "no garbage collector, --gc-cflags"
@@ -1020,6 +1022,14 @@ def cliDiffGroup : Group where
           checkEq 0 s.code
           checkEq "hello from the selfhost driver\n42\n" s.out
           cliDiffKnown "`run`: the driver passes the words after FILE to the program (`run FILE ARG…`); the host's `run` has no program arguments and rejects them (exit 2)" },
+    { name := "fmt: the Wiz formatter above Elab.HostM gives the host's text", run := fun _ => withSelfhostCli fun exe => do
+        let host ← cliDiffHost
+        let spec : CliDiffSpec := { files := #[("f.wiz", "namespace Foo\nend\n")]
+                                    args := #["fmt", "f.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
+        checkEq 0 s.code
+        checkEq "namespace Foo\nend\n" s.out },
     { name := "help and version: the version line is exact and both usage texts are pinned", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let spec : CliDiffSpec := { args := #["--version"] }
@@ -1038,6 +1048,7 @@ def cliDiffGroup : Group where
         -- and the exact command list it documents (D2): one line per subcommand
         let cmds := (s2.out.splitOn "\n").filter (fun l => l.startsWith "  wiz-selfhost ")
         checkEq ["  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on",
+                 "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same",
                  "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT",
                  "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)",
                  "  wiz-selfhost version            print the version (also --version)",
@@ -1045,11 +1056,11 @@ def cliDiffGroup : Group where
                  "  wiz-selfhost lsp                a language server on stdin/stdout: initialize,"] cmds
         -- (the host's own list is the difference: these are the lines it has and the
         -- driver does not; each is asserted so implementing one fails the case)
-        for word in ["parse", "repl", "test-driver", "doc", "fmt", "cache prune"] do
+        for word in ["parse", "repl", "test-driver", "doc", "cache prune"] do
           cliCheck h2.out (s!"  wiz {word}") "host help"
           unless !((s2.out.splitOn (s!"  wiz-selfhost {word}")).length > 1) do
             throw (IO.userError s!"the driver now documents `{word}`: promote this case")
-        cliDiffKnown "usage text: the driver lists check/build/run/version/help/lsp; the host lists those and parse, repl, test-driver, doc, fmt, cache prune/verify/manifest (D2/D8)" },
+        cliDiffKnown "usage text: the driver lists check/fmt/build/run/version/help/lsp; the host lists those and parse, repl, test-driver, doc, cache prune/verify/manifest (D2/D8)" },
     { name := "warnings: the host warns about a shadowed Prelude (the driver has none yet)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let files := #[("Prelude.wiz", "import Prelude\ndef shadow : Nat := 0\n"),
