@@ -3530,8 +3530,12 @@ def dispatch : List String → IO Unit
         | .none => match parseOpts lead optsDefault with
           | .err msg => match strEq msg "no FILE" with
             | .true => match hasBackendFlag lead with
+              -- (a module root alone is still the one-shot mode: it reads `input.wiz`
+              -- and needs the root for a source that imports `selfhost.*`)
               | .true => legacyCmd lead
-              | .false => IO.println usageText
+              | .false => match modRoots lead with
+                | .nil => IO.println usageText
+                | .cons _ _ => legacyCmd lead
             | .false => usageError msg
           | .fail msg => do IO.ePrintln msg; Process.exit 1
           | .ok _ _ _ => IO.println usageText
