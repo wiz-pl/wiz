@@ -73,15 +73,6 @@
     },
     {
       "group": "selfhost-cli-diff",
-      "case": "build -o: a missing directory fails in both (exit 1, no artifact)",
-      "reason": "message: a missing `-o` directory is an uncaught `IO.FS.writeFile` exception",
-      "parity": "D4/D7",
-      "owner": "self-hosted driver parity (Tests/Groups/SelfhostCliDiff.lean, docs/stages/21-bootstrap.md)",
-      "expires": "2027-02-17",
-      "why": "documented self-host parity difference (D4/D7): the host lets the C write throw (a machine-dependent trace on stderr); the driver writes one line. Both exit 1 and write nothing."
-    },
-    {
-      "group": "selfhost-cli-diff",
       "case": "build --header: the driver's header-only mode (the host has no such flag)",
       "reason": "artifact: `--header` is the driver's header-only output",
       "parity": "D4",
