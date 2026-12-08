@@ -79,8 +79,10 @@ ENGINE="$OUT/playground.wiz"
   FILES=$(sed -n '/^def frontendFiles/,/\]/p' "$ROOT/Wiz/Selfhost.lean" | grep -o 'selfhost/[A-Za-z0-9_]*\.wiz')
   [ -n "$FILES" ] || { echo "build-playground: no frontendFiles in Wiz/Selfhost.lean" >&2; exit 1; }
   for f in $FILES; do sed '/^import/d' "$ROOT/$f"; done
-  cat "$ROOT/selfhost/Tables.wiz"
-  cat "$ROOT/web/playground-exports.wiz"
+  # (the tables are a module now; its import lines cannot appear after the frontend's
+  # declarations in the one generated file)
+  sed '/^import/d' "$ROOT/selfhost/Tables.wiz"
+  sed '/^import/d' "$ROOT/web/playground-exports.wiz"
 } > "$ENGINE"
 
 # 3. Wiz → C → wasm. wasm64 as in web/build.sh; the export is called from

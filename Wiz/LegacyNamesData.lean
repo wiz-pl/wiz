@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "8f1e0f15976f2ff7d9d3457b7b32a2d60d1926616797fcd25ba68cd9f2e0caea"
+def sourceDigest : String := "395b504b86d20da15ea189329df007c0059b50df9f3ceb9ff3208684f9fbe506"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -7035,7 +7035,29 @@ def keys : Array String :=
     "WordMap	U64Map.size",
     "WordMap	U64Map.sizeNative",
     "WordMap	U64Map.toList",
-    "WordMap	U64Map.toListNative"]
+    "WordMap	U64Map.toListNative",
+    "playground-exports	PgcTag",
+    "playground-exports	pgJoin",
+    "playground-exports	pgRoot",
+    "playground-exports	pgStopCode",
+    "playground-exports	pgStopRun",
+    "playground-exports	pgcDigits",
+    "playground-exports	pgcEsc",
+    "playground-exports	pgcEscC",
+    "playground-exports	pgcHex",
+    "playground-exports	pgcLine",
+    "playground-exports	pgcLines",
+    "playground-exports	pgcSev",
+    "playground-exports	pgcStr",
+    "playground-exports	pgcTag",
+    "playground-exports	pgiEntries",
+    "playground-exports	pgiEntry",
+    "playground-exports	pgiGoals",
+    "playground-exports	pgiHead",
+    "playground-exports	playgroundCheck",
+    "playground-exports	playgroundCheckText",
+    "playground-exports	playgroundEval",
+    "playground-exports	playgroundExit"]
 
 /-- Is `(module, written name)` in the stage-0 allowlist? -/
 def legacy (module name : String) : Bool :=
