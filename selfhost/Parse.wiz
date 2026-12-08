@@ -82,9 +82,15 @@ inductive Seed where
   | absent
   | wait
   | some (stx : Syntax) (stop : Nat)
+-- The seeds/used tables hold only parses that are in progress, so a list is the right
+-- shape: as `StrMap`s they kept an entry for every position ever parsed, and inserting
+-- into a shared map copies the whole table (`wiz_map_unique`), quadratic on a long
+-- command. The active entries are the parser's recursion stack (small).
+inductive SeedEntry where
+  | mk (key : Str) (seed : Seed)
 inductive St where
   | mk (pos errPos : Nat) (expected : List String) (memo : StrMap Memo)
-       (seeds : StrMap Seed) (used : StrMap Bool)
+       (seeds : List SeedEntry) (used : List Str)
 def St.pos : St → Nat
   | .mk p _ _ _ _ _ => p
 def St.setPos (s : St) (p : Nat) : St := match s with
@@ -97,18 +103,49 @@ def St.memo : St → StrMap Memo
   | .mk _ _ _ m _ _ => m
 def St.setMemo (s : St) (m : StrMap Memo) : St := match s with
   | .mk p e x _ sd u => .mk p e x m sd u
-def St.seeds : St → StrMap Seed
+def St.seeds : St → List SeedEntry
   | .mk _ _ _ _ sd _ => sd
-def St.used : St → StrMap Bool
+def St.used : St → List Str
   | .mk _ _ _ _ _ u => u
-def seedOf (s : St) (k : Str) : Seed := StrMap.findD (St.seeds s) k Seed.absent
+def seedFind (k : Str) (xs : List SeedEntry) : Seed := match xs with
+  | .nil => .absent
+  | .cons (.mk k' v) rest => match Str.eq k k' with
+    | .true => v
+    | .false => seedFind k rest
+def seedRemove (k : Str) (xs : List SeedEntry) : List SeedEntry := match xs with
+  | .nil => .nil
+  | .cons (.mk k' v) rest => match Str.eq k k' with
+    | .true => seedRemove k rest
+    | .false => .cons (.mk k' v) (seedRemove k rest)
+def usedHas (k : Str) (xs : List Str) : Bool := match xs with
+  | .nil => .false
+  | .cons k' rest => match Str.eq k k' with
+    | .true => .true
+    | .false => usedHas k rest
+def usedRemove (k : Str) (xs : List Str) : List Str := match xs with
+  | .nil => .nil
+  | .cons k' rest => match Str.eq k k' with
+    | .true => usedRemove k rest
+    | .false => .cons k' (usedRemove k rest)
+def seedOf (s : St) (k : Str) : Seed := seedFind k (St.seeds s)
 def setSeed (s : St) (k : Str) (v : Seed) : St := match s with
-  | .mk p e x m sd u => .mk p e x m (StrMap.insert sd k v) u
+  | .mk p e x m sd u =>
+    let sd := seedRemove k sd;
+    let sd := match v with
+      | .absent => sd
+      | _ => .cons (.mk k v) sd;
+    .mk p e x m sd u
 def markSeedUsed (s : St) (k : Str) : St := match s with
-  | .mk p e x m sd u => .mk p e x m sd (StrMap.insert u k .true)
-def seedWasUsed (s : St) (k : Str) : Bool := StrMap.findD (St.used s) k .false
+  | .mk p e x m sd u =>
+    .mk p e x m sd (match usedHas k u with
+      | .true => u
+      | .false => .cons k u)
+def seedWasUsed (s : St) (k : Str) : Bool := usedHas k (St.used s)
 def resetSeedUsed (s : St) (k : Str) : St := match s with
-  | .mk p e x m sd u => .mk p e x m sd (StrMap.insert u k .false)
+  | .mk p e x m sd u => .mk p e x m sd (usedRemove k u)
+-- finished: drop both entries (the lists hold in-progress parses only)
+def dropSeed (s : St) (k : Str) : St := match s with
+  | .mk p e x m sd u => .mk p e x m (seedRemove k sd) (usedRemove k u)
 
 -- the token table by first character (its code, or 128 for any other), so reading a
 -- token only tries those that can match
@@ -367,9 +404,9 @@ def finishGrow (key : Str) (best : Option (Syntax × Nat)) (s : St) : Res :=
   match best with
   | .some (stx, stop) =>
     let s := St.setPos s stop;
-    .ok (one stx) (setSeed (St.setMemo s (StrMap.insert (St.memo s) key (Memo.ok stx stop))) key Seed.absent)
+    .ok (one stx) (dropSeed (St.setMemo s (StrMap.insert (St.memo s) key (Memo.ok stx stop))) key)
   | .none =>
-    .err (setSeed (St.setMemo s (StrMap.insert (St.memo s) key Memo.fail)) key Seed.absent)
+    .err (dropSeed (St.setMemo s (StrMap.insert (St.memo s) key Memo.fail)) key)
 -- a category at a minimum precedence, memoised. A recursive call at a key whose parse is
 -- in progress gets its seed (`wait` = failure on the first pass); after a pass that used
 -- a seed, the body is re-run with the memo cleared until it stops consuming more
@@ -430,29 +467,39 @@ def trailingLoop (c : Ctx) (trs : List Trailing) (rbp : Nat) (lhs : Syntax) (lhs
   --| .ok (one lhs) s
   --sol>
 
--- iterations of `many p` after the ones in `acc`
+-- `xs` reversed, in front of `acc` (the parser probe's prelude has no `List.reverse`).
+def revOnto {A : Type} : List A → List A → List A
+  | .nil, acc => acc
+  | .cons x rest, acc => revOnto rest (.cons x acc)
+
+-- iterations of `many p` after the ones in `acc` (kept reversed: appending at the end
+-- copied the whole accumulated prefix at every item, quadratic on a long list)
 def manyLoop (c : Ctx) (p : PD) (acc : List Syntax) (s : St) : Res :=
   --<sol
   match runDescr p c s with
   | .ok items s1 => match Nat.beq (St.pos s1) (St.pos s) with
-    | .true => .ok acc s1
-    | .false => manyLoop c p (List.append acc (one (packItems items))) s1
-  | .err s1 => .ok acc (St.merge s s1)
+    | .true => .ok (revOnto acc .nil) s1
+    | .false => manyLoop c p (.cons (packItems items) acc) s1
+  | .err s1 => .ok (revOnto acc .nil) (St.merge s s1)
   --|ex
   --| .ok acc s
   --sol>
 
--- `(sep p)*` after `acc`, then an optional trailing `sep`
+-- `(sep p)*` after `acc` (kept reversed, like `manyLoop`), then an optional trailing
+-- `sep`
 def sepLoop (c : Ctx) (p : PD) (sp : String) (tr : Bool) (acc : List Syntax) (s : St) : Res :=
   --<sol
   match runDescr (.atom sp) c s with
-  | .err s1 => .ok acc (St.merge s s1)
+  | .err s1 => .ok (revOnto acc .nil) (St.merge s s1)
   | .ok sepItems s1 => match runDescr p c s1 with
-    | .ok items s2 => sepLoop c p sp tr (List.append acc (List.append sepItems (one (packItems items)))) s2
+    | .ok items s2 =>
+      -- the forward chunk is `sepItems ++ [items]`: its reverse is the item, then the
+      -- reversed sep
+      sepLoop c p sp tr (.cons (packItems items) (List.append (revOnto sepItems .nil) acc)) s2
     | .err s2 =>
       let s3 := St.merge s1 s2;
       match tr with
-      | .true => .ok (List.append acc sepItems) s3
+      | .true => .ok (revOnto (List.append (revOnto sepItems .nil) acc) .nil) s3
       | .false => failAt (nextPos c s3) "separated item" s3
   --|ex
   --| .ok acc s
@@ -491,32 +538,42 @@ def trailAlts : List Trailing → Ctx → Nat → Syntax → Nat → Nat → Nat
 
 end
 
--- the syntax tree as an S-expression (`Syntax.toSExpr` with atoms)
-def sexpr {b : Bool} : SyntaxF b → String
-  | .missing => "<missing>"
-  | .atom v => "\"" +++ v +++ "\""
-  | .ident n => n
-  | .node k args => match strEq k "num" with
+-- `s` reversed, in front of `acc`: `prependRev "ab" acc` is `'b' :: 'a' :: acc`.
+def prependRev (s : String) (acc : List Char) : List Char := match s with
+  | .mk cs => revOnto cs acc
+
+-- the syntax tree as an S-expression (`Syntax.toSExpr` with atoms), built into an
+-- accumulator in reverse. Every chunk is consed once, so the printed form costs one pass
+-- over the tree; the direct `+++` version copied the growing left operand at every node,
+-- quadratic in the printed size.
+def sexprRev {b : Bool} : SyntaxF b → List Char → List Char
+  | .missing, acc => prependRev "<missing>" acc
+  | .atom v, acc => prependRev "\"" (prependRev v (prependRev "\"" acc))
+  | .ident n, acc => prependRev n acc
+  | .node k args, acc => match strEq k "num" with
     | .true => match args with
       | .cons a _ => match a with
-        | .atom v => v
-        | _ => "?"
-      | .nil => "?"
+        | .atom v => prependRev v acc
+        | _ => prependRev "?" acc
+      | .nil => prependRev "?" acc
     | .false => match strEq k "str" with
       | .true => match args with
         | .cons a _ => match a with
-          | .atom v => "\"" +++ v +++ "\""
-          | _ => "?"
-        | .nil => "?"
+          | .atom v => prependRev "\"" (prependRev v (prependRev "\"" acc))
+          | _ => prependRev "?" acc
+        | .nil => prependRev "?" acc
       | .false => match strEq k "null" with
-        | .true => "[" +++ sexpr args +++ "]"
+        | .true => prependRev "]" (sexprRev args (prependRev "[" acc))
         | .false => match args with
-          | .nil => "(" +++ k +++ ")"
-          | .cons _ _ => "(" +++ k +++ " " +++ sexpr args +++ ")"
-  | .nil => ""
-  | .cons h t => match t with
-    | .nil => sexpr h
-    | .cons _ _ => sexpr h +++ " " +++ sexpr t
+          | .nil => prependRev ")" (prependRev k (prependRev "(" acc))
+          | .cons _ _ => prependRev ")" (sexprRev args (prependRev " " (prependRev k (prependRev "(" acc))))
+  | .nil, acc => acc
+  | .cons h t, acc => match t with
+    | .nil => sexprRev h acc
+    | .cons _ _ => sexprRev t (prependRev " " (sexprRev h acc))
+
+def sexpr {b : Bool} (x : SyntaxF b) : String := match revOnto (sexprRev x .nil) .nil with
+  | cs => .mk cs
 
 def showExpected : List String → String
   | .nil => ""
@@ -539,7 +596,7 @@ def showRes : Res → String
 def parse (cats : List Cat) (tokens : List String) (cat : String) (text : String) : String :=
   let input := String.codes text;
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
-  showRes (atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty StrMap.empty StrMap.empty)))
+  showRes (atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty .nil .nil)))
 
 -- the syntax tree of a whole input, for later stages
 inductive Parsed where
@@ -548,7 +605,7 @@ inductive Parsed where
 def parseSyntax (cats : List Cat) (tokens : List String) (cat : String) (text : String) : Parsed :=
   let input := String.codes text;
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 (columns input);
-  match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty StrMap.empty StrMap.empty)) with
+  match atEnd c (categoryParser c cat 0 (St.mk 0 0 .nil StrMap.empty .nil .nil)) with
   | .ok items _ => .ok (firstItem items)
   | .err s => match s with
     | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
@@ -565,7 +622,7 @@ inductive PCmd where
   | err (msg : String)
 def parseCommandAtLines (cats : List Cat) (tokens : List String) (input : Array Nat) (cols : Array Nat) (pos : Nat) : PCmd :=
   let c := Ctx.mk input (tokenBuckets tokens) cats .none 0 cols;
-  match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil StrMap.empty StrMap.empty StrMap.empty) with
+  match runDescr (.withPosition (PD.orelse importDescr (PD.cat "command" 0))) c (St.mk pos 0 .nil StrMap.empty .nil .nil) with
   | .ok items s => .ok (firstItem items) (St.pos s)
   | .err s => match s with
     | .mk _ e x _ _ _ => .err ("error " +++ Nat.toString e +++ ": expected " +++ showExpected x)
