@@ -2363,7 +2363,9 @@ partial def elaborateWith (store : Store R) (input : String) (init : CommandStat
     if !rootPath.isEmpty then
       if let some dir := ms.write then writeRootPointer dir rootPath manifestKey
   | none => pure ()
-  pure result
+  -- (test) `test.runner`'s summary, once for the target (the module checks above run
+  -- `go` directly and are not summarized)
+  pure (result.1.finishTests, result.2)
 where
   nativeKey (s : CommandState R) : UInt64 := mixHash (hash "trust-native") (hash s.nativeFuel)
   keyOf (keys : IO.Ref (Std.HashMap Name Key)) (m : Name) : IO Key := do

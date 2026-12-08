@@ -19,6 +19,7 @@ conventions a new one follows. Details are in the stage sections cited.
 | Feral (Rust-like) | `Feral` | `feral … end`, `#lower feral … end`, `#unchecked feral … end` | its own grammar (keyword scope `feral_kw`) | 22j |
 | HDL | `Hdl.Core` | import | `Hdl.Core`: none (combinators `Hw.add`, `Hw.mux`, `Circuit.mk` …); `Hdl.Pipe`: `\|>>` `***` `&>` | libraries.md, H14 |
 | optics | `Optic` | import | none (the target of Feral's lowering) | libraries.md |
+| tests | `Test` | `test … end`, `#expect "text"` | none (a block command; no word is reserved) | this page, "The test DSL" |
 
 **Entering a DSL.** `open` (13t) scopes names, not notation: a library's notation is on
 from its `import` to the end of the file, whether or not a namespace is open. A language
@@ -26,6 +27,67 @@ with a grammar of its own is a block command
 (`feral … end`) whose categories share one *keyword scope* (13j), so its words (`fn`,
 `mut`, `while` …) are keywords inside the block and ordinary identifiers outside it. The
 block's entry word (`feral`) is the one word it reserves everywhere.
+
+## The test DSL (`Test`)
+
+`import Test` adds a block command for tests of a Wiz file itself:
+
+```
+import Test
+set_option test.runner true
+
+test "a definition and its #check" impl lean expect success timeout 100s
+  def twice (n : Nat) : Nat := n + n
+  #check twice
+end
+
+#expect "42"
+#eval 40 + 2
+```
+
+`test` is a command syntax rule with a `command*` body (the shape of `command.mutual`,
+`Wiz/Parser/Builtin.lean`), and a `macro_rules` rule quotes the body into the
+registration command `_test_begin`. `#expect "text"` names the printed output of the
+command that follows it — any command (`#eval`, `#check`, `#reduce`, a `def`, …); its
+rule takes that command as its second item, so the two lines are one registration
+command `_expect` and the command is quoted, not elaborated at the `#expect` line.
+`#eval_expecting <command> => "text"` is the same with the command first (kept as an
+alias). The body is **not** elaborated where it was written. With
+`set_option test.runner true` the frontend elaborates each body in a captured scope,
+compares it with the expectation (`success`, `failure`, `expect output "text"`), and
+prints one stable line per case plus a summary:
+
+    test passed: "a passing case" (impl both)
+    test failed: "a failing expectation" (impl both): expected failure, got no error
+    test skipped: "a wiz case" (impl wiz)
+    test summary: 2 passed, 1 failed, 0 skipped
+
+A failed case is an error (`test-failure`, exit 1). With the option off the body is
+ordinary code of the file, so a test file is still a normal `.wiz` file.
+
+`impl lean|wiz|both` names the implementation: the Lean-hosted `wiz` runs `lean` and
+`both` and skips (with a line) a case for the other one; the self-hosted compiler is
+`wiz`, so `both` is the same file checked by both toolchains, not a second executor. `timeout N s` is recorded for an
+out-of-process driver; the in-process check is bounded by the checker itself.
+
+No word is reserved by the import: the block rule is a `test_block` category wrapped by
+a thin `command` rule, and a declared category's words are `nonReserved` (only `term`
+and `command` reserve), so `test` stays an ordinary identifier (`def test : Nat := 1`
+works) and the option words (`impl`, `expect`, `expecting`, `timeout`) are ordinary
+identifiers too. `#expect "42"` needs no separator because the command is last. The alias `#eval_expecting <command> =>
+"text"` does: the command's last term is greedy (`2 "42"` is an application), so a bare
+string would be read as its argument. `#eval` prints a `String` through its `Repr`
+instance, quoted: `#eval "as" ++ "df"` prints `"asdf"`, so that expectation is written
+`#expect "\"asdf\""`.
+
+`wiz fmt` does not know the block is one (a user rule), so it joins the closing `end` to
+the last body command (`#check twice end`). That re-parses the same way; the fixtures are
+kept in the formatter's output so `wiz fmt --check` passes.
+
+The Lean host implements the runner. The self-hosted frontend does not load the module
+yet: its command loop has no `register_option`, `set_option` registry or `_test_begin`
+handler (the syntax rules and `macro_rules` are forms it already supports). A host run
+skips `impl wiz` cases with the `test skipped:` line, so the gap is visible, not silent.
 
 ## Symbols and precedence
 

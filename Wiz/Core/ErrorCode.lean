@@ -100,6 +100,8 @@ def simpLemmaConditional := "simp-lemma-conditional"
 def quantity := "quantity"
 /-- any other error of the kernel's -/
 def kernelRejected := "kernel-rejected"
+/-- a `test.runner` case whose expectation failed (`lib/Test.wiz`) -/
+def testFailure := "test-failure"
 /-- the parser's errors -/
 def parseError := "parse-error"
 /-- (internal) unification outside the pattern fragment: the elaborator postpones on it;
@@ -114,7 +116,7 @@ def all : List String :=
    unknownParameter, namedArgument, unsolvedHole, unsolvedLevel, cannotInfer, unsolvedGoals,
    tacticFailed, typeExpected, binderMismatch, private_, duplicateDeclaration, unsupportedSyntax,
    duplicateHypothesis, duplicateConstructor, shadowedRecursive, notStructural, unknownSyntax, unknownClass,
-   unknownDeclaration, simpLemmaNotEquation, simpLemmaConditional, quantity, kernelRejected, parseError]
+   unknownDeclaration, simpLemmaNotEquation, simpLemmaConditional, quantity, kernelRejected, testFailure, parseError]
 
 /-- The code a message is reported with: internal codes become the public ones. -/
 def reported (code : String) : String :=

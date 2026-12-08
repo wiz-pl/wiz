@@ -77,6 +77,7 @@ lib/Sys.wiz
 lib/Tagged.wiz
 lib/Task.wiz
 lib/Temporal.wiz
+lib/Test.wiz
 lib/Text.wiz
 lib/Trace.wiz
 lib/Vec.wiz

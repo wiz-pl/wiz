@@ -271,6 +271,9 @@ cost is instance arguments in the frontend loop; the measurement is in
 `docs/building.md`, "The Lean build". -/
 @[nospecialize] partial def runFrontend (input : String) (s : CommandState R := {}) : CommandState R :=
   let out := (go input s input.toList.toArray 0 s).checkUnclosedNamespaces
+  -- (test) one summary line for a target that ran `test.runner` cases (the cache path
+  -- appends it in `Cache.elaborateWith`, which does not go through here)
+  let out := out.finishTests
   -- (lint) module-scope rules and per-site suppressions run once, after the target
   -- is elaborated; the pass never changes a declaration
   if out.lintEnabled then Lint.finish out input.toList.toArray else out
