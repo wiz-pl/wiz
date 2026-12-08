@@ -110,6 +110,14 @@ structure PState where
   /-- the seeds a recursive call actually used: only then does the category loop need
   the growing iterations (an ordinary grammar runs once) -/
   seedsUsed : Std.HashMap MemoKey Unit := {}
+  /-- The keys `memoStore` has added since the parse began, newest first, and the list's
+  length: a growing pass undoes the entries of the previous pass by erasing them. The
+  entries cannot be dropped by restoring a saved map: a saved map is *shared* with the
+  parse's state, and an insert into a shared `Std.HashMap` copies the whole table (a
+  snapshot per nested category made that quadratic in the input). A list cons is safe
+  under sharing. -/
+  journal : List MemoKey := []
+  journalLen : Nat := 0
 
 inductive PResult (α : Type) where
   | ok (a : α) (s : PState)
@@ -187,19 +195,32 @@ def memoLookup (k : MemoKey) : P (Option (Option (Syntax × Nat))) := fun _ s =>
   .ok s.memo[k]? s
 
 def memoStore (k : MemoKey) (v : Option (Syntax × Nat)) : P Unit := fun _ s =>
-  .ok () { s with memo := s.memo.insert k v }
+  let s := { s with memo := s.memo.insert k v }
+  let s := { s with journal := (k :: s.journal) }
+  .ok () { s with journalLen := s.journalLen + 1 }
+
+/-- The length of the memo journal: a growing pass erases the entries added after this
+mark, which are exactly the ones whose values may have consulted the previous seed. -/
+def journalMark : P Nat := fun _ s => .ok s.journalLen s
+
+/-- Erase the memo entries `memoStore` added after `mark`, and drop them from the
+journal. Unlike restoring a saved map this keeps the table unshared, so the next pass's
+inserts do not copy it. The entries were stored under the previous seed, which the next
+pass replaces, so they must not be reused. -/
+def undoMemoTo (mark : Nat) : P Unit := fun _ s => Id.run do
+  let n := s.journalLen - mark
+  let mut memo := s.memo
+  let mut js := s.journal
+  for _ in [0:n] do
+    match js with
+    | [] => break
+    | k :: rest => memo := memo.erase k; js := rest
+  return .ok () { s with memo, journal := js, journalLen := mark }
 
 /-- Drop the packrat cache (keeping the token and column caches). The growing
 iterations of a left-recursive category must not reuse entries computed with a shorter
-seed. -/
+seed. (`undoMemoTo` erases just the pass's entries; this drops them all.) -/
 def resetMemo : P Unit := fun _ s => .ok () { s with memo := {} }
-
-/-- Start a pass from `m`, the memo as it was before the category parse. `resetMemo`
-drops every entry, including the caller's (a nested category parse then re-parses the
-rest of the enclosing command); the entries made by an earlier pass of a growing
-category may have consulted the seed, so a growing pass uses the pre-category memo. -/
-def restoreMemo (m : Std.HashMap MemoKey (Option (Syntax × Nat))) : P Unit := fun _ s =>
-  .ok () { s with memo := m }
 
 /-- The seed of a category parse in progress. -/
 def seedLookup (k : MemoKey) : P (Option (Option (Syntax × Nat))) := fun _ s =>

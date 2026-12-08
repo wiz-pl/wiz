@@ -110,13 +110,17 @@ def tryAlternative (p : P Syntax) (prec priority index : Nat) : P (Option Candid
       let cols := s'.cols
       let state := { s' with memo := {}, toks := {} }
       .ok (some { stx, stop := s'.pos, prec, priority, index, state })
-        { s₀ with err := s'.err, memo, toks, cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed }
+        { s₀ with err := s'.err, memo, toks, cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed, journal := s'.journal, journalLen := s'.journalLen }
     | .error s' =>
-      .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed }
+      -- (the journal matters as much as the memo: an entry added by a failing
+      -- alternative is in both, and a growing pass undoes the two together)
+      .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed, journal := s'.journal, journalLen := s'.journalLen }
 
-/-- Commit to a candidate's state, keeping the accumulated errors and memo. -/
+/-- Commit to a candidate's state, keeping the accumulated errors and memo. The journal
+stays the caller's: it holds every entry in `s.memo` (all the alternatives' and the
+candidate's), and the next growing pass undoes exactly those. -/
 def commit (cand : Candidate) : P Unit := fun _ s =>
-  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks, seeds := s.seeds, seedsUsed := s.seedsUsed }
+  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks, seeds := s.seeds, seedsUsed := s.seedsUsed, journal := s.journal, journalLen := s.journalLen }
 
 /-- A parser's first token, as the keys of the dispatch table: an atom by its spelling, an
 identifier by the ident key and its spelling, numerals/strings by their keys. -/
@@ -388,10 +392,12 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
     | none =>
       let reserved := (← ctx).tables.reservedIn c
       let start := (← state).pos
-      -- the memo as it was before this category: a growing pass starts from it, not
-      -- from empty (clearing threw the caller's entries away, and the do-block
-      -- grammar re-parses the rest of a block through two routes)
-      let base := (← state).memo
+      -- the memo's journal at entry: a growing pass undoes only the entries added
+      -- after this mark, keeping the caller's (clearing threw them away, and the
+      -- do-block grammar re-parses the rest of a block through two routes). Erasing
+      -- them beats restoring a saved map: a saved map is shared with the state, and an
+      -- insert into a shared `Std.HashMap` copies the whole table.
+      let mark ← journalMark
       seedStore key none
       let mut best : Option (Syntax × Nat) := none
       let mut lastRes : Option (Syntax × Nat) := none
@@ -400,7 +406,7 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
       -- input. An ordinary (non-left-recursive) category runs once: `seedWasUsed` is
       -- false, so the first result is the answer.
       while more do
-        restoreMemo base
+        undoMemoTo mark
         setPos start
         match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
         | none => more := false
