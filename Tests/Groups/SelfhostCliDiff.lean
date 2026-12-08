@@ -895,7 +895,7 @@ def cliDiffGroup : Group where
         checkEq 0 h.code
         checkEq 0 s.code
         unless (← cliDiffExists h "nodir/out") do throw (IO.userError "the host wrote an artifact")
-        unless (← cliDiffExists s "nodir/out") do throw (IO.userError "the driver wrote an artifact")
+        unless (← cliDiffExists s "nodir/out") do throw (IO.userError "the driver wrote an artifact") },
         -- (both write the artifact; the host also makes `nodir/out.split`)
     { name := "build --header: the driver's header-only mode (the host has no such flag)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
