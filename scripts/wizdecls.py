@@ -496,7 +496,7 @@ def script_targets(repo: Path) -> set[str]:
     of truth, no file list here): `build FILE … --no-main` (a JS page: module `""`, so no
     declaration gets the path prefix) and `cat "$ROOT/FILE"` (spliced into a generated
     program — the same fragment rule as the module graph).  122 allowlist rows came
-    from these (`web/*-ui.wiz`, `web/Web.wiz`, `web/playground-exports.wiz`)."""
+    from these (`web/*-ui.wiz`, `web/Web.wiz`, `web/Playground.wiz`)."""
     out: set[str] = set()
     scripts = sorted(repo.glob("*/build*.sh")) + sorted(repo.glob("scripts/*.sh"))
     for sh in scripts:

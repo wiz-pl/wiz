@@ -94,7 +94,7 @@ static void wiz_panic(const char *msg) {
    build's refusal to fork or block), `wiz_sys_exit` (`Process.exit`) and a failed
    `IO.writeFile` all print what happened and then stop. Native builds keep calling
    `exit`, so the CLI's status, `atexit` and the stdio flush are unchanged. A host that
-   embeds the runtime (`web/playground-exports.wiz` in the Wasm playground) arms a
+   embeds the runtime (`web/Playground.wiz` in the Wasm playground) arms a
    boundary with `wiz_stop_run` (rt_con.inc): a clean stop then `longjmp`s back to it
    with the code, the module survives, and the next call still works.
 

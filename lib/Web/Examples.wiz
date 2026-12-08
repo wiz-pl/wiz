@@ -26,7 +26,7 @@ def Web.Examples.examples : List Web.Examples.Example :=
     Web.Examples.Example.mk "arithmetic" "Arithmetic"
       "import Prelude\n\ndef square (n : Nat) : Nat := n * n\n\n#check square\n#eval square 12\n#eval Nat.mod 100 7\n#eval Nat.beq (Nat.add 20 22) 42\n",
     Web.Examples.Example.mk "data" "Inductive data"
-      "import Prelude\n\ninductive Colour where\n  | red\n  | green\n  | blue\n\ndef favourite : Colour := Colour.green\n\n#check Colour\n#check favourite\n#eval favourite\n",
+      "import Prelude\n\ninductive Colour where\n  | red\n  | green\n  | blue\n  deriving Repr\n\ndef favourite : Colour := Colour.green\n\n#check Colour\n#check favourite\n#eval favourite\n",
     Web.Examples.Example.mk "patterns" "Pattern matching"
       "import Prelude\n\ndef negate : Bool → Bool\n  | .true => .false\n  | .false => .true\n\ndef even : Nat → Bool\n  | .zero => .true\n  | .succ n => negate (even n)\n\n#check even\n#eval even 10\n#eval even 7\n",
     Web.Examples.Example.mk "structures" "Structures"

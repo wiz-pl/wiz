@@ -2224,30 +2224,42 @@ def selfhostClosedScrutBounded (secs : Nat) : IO Unit := do
         throw (IO.userError s!"{label}: the compiler printed no C:\n{out.stdout.take 500}")
       note s!"#422 {label}: {t1 - t0} ms"
 
-/-- The host frontend elaborates the playground's export bundle (the frontend sources,
-the tables and `web/playground-exports.wiz`): a signature change that leaves the export
-behind is caught here, at the host frontend, instead of in the `wiz-playground`
-derivation. The self-hosted module graph is checked by the Nix selfhost derivation and
-the `selfhost` group's compiler build, so this host-only guard no longer elaborates a
-concatenated copy of it. -/
+/-- The host frontend elaborates the playground's engine as the module graph it is:
+`web/Playground.wiz` imports the self-hosted frontend (`selfhost.Modules`), the parser
+tables (`selfhost.Tables`) and declares the page's exports. The closure is loaded through
+the host's own module loader (`Wiz.Module.loadClosure`), so an export that names a stale
+signature, or an import the graph cannot resolve, is caught here instead of in the
+`wiz-playground` derivation. The run-time side — the same sources mounted in MEMFS — is
+what `web/build-playground.sh` embeds and `web/playground_test.mjs` exercises. -/
 def selfhostHostGuard : IO Unit := do
-  let loader ← selfhostLoader
+  let root := "web/Playground.wiz"
+  let src ← IO.FS.readFile root
+  -- The engine mounts the default-instances module in the run-time filesystem; the host
+  -- check below elaborates it too, so its imports are loaded as well (the engine's own
+  -- graph does not import `Text`, which the defaults do).
+  let defaults ← IO.FS.readFile "web/PlaygroundDefaults.wiz"
+  let roots ← Wiz.Module.roots [".", "lib"]
+  let mods ← Wiz.Module.loadClosure roots src
+  let dmods ← Wiz.Module.loadClosure roots defaults
+  let loader : Name → Option String := fun m =>
+    match mods[m]? with
+    | some (_, t) => some t
+    | none => match dmods[m]? with
+      | some (_, t) => some t
+      | none => none
   let checkProg (what : String) (prog : String) : IO (List String) := do
     let s := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
     let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render prog
     if errs.isEmpty then pure [] else
       pure (s!"the host frontend rejects the {what} ({errs.size} error(s)):"
         :: errs.toList.take 5)
-  let srcs ← Selfhost.frontendSources
-  let tables := Selfhost.strip (← IO.FS.readFile "selfhost/Tables.wiz")
-  let exports ← IO.FS.readFile "web/playground-exports.wiz"
-  -- `defaultLibRoot` is build-provided (the Nix derivation writes it into BuildInfo);
-  -- the playground has no filesystem, so its value is the empty string, which
-  -- `modLibFallbacks` reads as "no root baked in".
-  let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++
-    String.join (srcs.map Selfhost.strip) ++ tables ++ exports
-  let bad ← checkProg "playground export" prog
+  let bad ← checkProg "playground engine" src
   unless bad.isEmpty do throw (IO.userError ("\n".intercalate bad))
+  -- The engine mounts this module in the run-time filesystem and loads it before every
+  -- snippet; the host frontend checks it here so a broken default instance is a build
+  -- failure, not a page that reports "cannot find module" at run time.
+  let badDefaults ← checkProg "playground defaults" defaults
+  unless badDefaults.isEmpty do throw (IO.userError ("\n".intercalate badDefaults))
 
 /-- (A23) `#print axioms` on the forms the host distinguishes: a definition with no
 axioms, a chain to an axiom, an axiom, an inductive type and its constructor, an

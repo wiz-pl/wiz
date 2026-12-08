@@ -483,8 +483,15 @@ EOF
             src = fs.toSource {
               root = ./.;
               fileset = fs.unions [
-                # the engine (the self-hosted frontend) and the export
-                ./web/build-playground.sh ./web/playground-exports.wiz
+                # the engine's root module (the page's exports), which imports the
+                # self-hosted frontend and the tables like any other program; the
+                # default-instances source is mounted in MEMFS for the run-time loader
+                ./web/build-playground.sh ./web/Playground.wiz ./web/PlaygroundDefaults.wiz
+                # The engine is one module graph: `wiz build … -I .` resolves
+                # `selfhost.Modules`/`selfhost.Tables` from ./selfhost below. `./lib` is
+                # also mounted in the run-time MEMFS (`--embed-file`), so the browser
+                # loader seeds the library and a snippet can import the rest of it.
+                ./lib
                 # the frontend closure comes from the tests binary's Lean helper
                 # (`--selfhost-paths frontend`); the graph itself is ./selfhost
                 # the whole directory, not a hand list of frontend modules: the closure grew
@@ -506,7 +513,7 @@ EOF
                 ./web/framework/editor-text.js
                 # the page's runtime (web/build-playground-ui.sh, built below): its Wiz
                 # app, the FFI it links and the library modules it imports. The rest of
-                # lib/ resolves from the packaged toolchain's own library.
+                # lib/ is in the fileset above (the engine mounts it in MEMFS).
                 ./web/build-playground-ui.sh ./web/playground-ui.wiz ./web/js.c
                 # the same program also links `step.c` (the browser ABI's i32 word
                 # entry); leaving it out fails the derivation with

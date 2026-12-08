@@ -1,0 +1,51 @@
+-- The playground's default `Repr` instances, mounted in the run-time filesystem and
+-- loaded before every snippet (`web/Playground.wiz`'s `pgWithDefaults`). They are
+-- ordinary Wiz declarations checked by the engine's own frontend, not baked-in text.
+--
+-- Why not `lib/Deriving.wiz`: `#eval` prints through `Repr` (stage 21u), and Deriving is
+-- the library's source of the instances. The self-hosted frontend cannot check Deriving
+-- itself — its derivers are written against the elaborator's `Syntax`/`MacroM` API,
+-- which the self-hosted frontend does not implement (`libdiff-baseline.tsv` marks
+-- `lib/Deriving.wiz` diverging) — so mounting it would make every playground call fail
+-- before `Main`. The non-deriver instances (`Nat`, `Bool`, `String`, lists, `()`) are
+-- the ones a page example's `#eval` needs. `deriving Repr` on a user inductive still
+-- works: it is the self-hosted frontend's own built-in deriver, and `Repr` is the class
+-- `lib/Text.wiz` declares (a library module the loader seeds).
+import Prelude
+import Text
+
+-- `Nat.repr` (lib/Text.wiz) is `partial`, and the self-hosted kernel unfolds a partial
+-- definition one step: `Nat.repr 42` gets stuck at `Nat.reprGo 4` and `#eval` then
+-- refuses the non-literal result. This decimal form is a structural recursion on a
+-- small fuel, so the kernel computes it (`Nat.div`/`Nat.mod`/`Nat.add` are the
+-- registered native operations on literals). 64 digits cover the runtime's 64-bit words
+-- with room; at the cap the high part is dropped rather than guessing.
+def pgDefaultDigit (d : Nat) : String :=
+  String.mk (.cons (Char.mk (Nat.add 48 d)) .nil)
+
+def pgDefaultNatReprFuel : Nat → Nat → String
+  | .zero, _ => ""
+  | .succ f, n => match Nat.lt n 10 with
+    | .true => pgDefaultDigit n
+    | .false => String.append (pgDefaultNatReprFuel f (Nat.div n 10)) (pgDefaultDigit (Nat.mod n 10))
+
+def pgDefaultNatRepr (n : Nat) : String := pgDefaultNatReprFuel 64 n
+
+instance : Repr Unit := Repr.mk (fun _ _ => "()")
+
+instance : Repr Nat := Repr.mk (fun n _ => pgDefaultNatRepr n)
+
+-- `Bool` prints the constructor as the library's deriver does: `.true` / `.false`.
+instance : Repr Bool := Repr.mk (fun b _ => match b with
+  | .true => ".true"
+  | .false => ".false")
+
+-- A string as Wiz source: quoted (the escapes are Deriving's; a snippet that needs them
+-- imports nothing — this is only what `#eval` shows).
+instance : Repr String := Repr.mk (fun s _ => String.append "\"" (String.append s "\""))
+
+-- A list as `[x, y, z]`, the elements at the top level (as `Deriving`'s
+-- `List.reprPrec`, which this mirrors because that module cannot be mounted here).
+instance {A : Type} [Repr A] : Repr (List A) := Repr.mk (fun xs _ =>
+  String.append "[" (String.append
+    (String.intercalate ", " (List.map (fun x => Repr.reprPrec x 0) xs)) "]"))
