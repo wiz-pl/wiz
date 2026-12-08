@@ -15,6 +15,11 @@ def grailSelfhostGroup : Group where
         let log ← IO.mkRef ""
         let target := Grail.Target.selfhost "selfhost-compiler" "compiler"
         let r ← runner dir tc { name := "wiz", targets := [target], settings := [] } 4 log
+        -- (the selfhost compiler build is the fixpoint: the CI lean job's
+        -- `nix build .#selfhost-compiler` measured 44 min (2640 s) on the runner;
+        -- grail's default 30 min job limit killed this case. The case's own limit is
+        -- 3600 s, so one hour for the build is the measured bound.)
+        let r := { r with timeoutMs := 3600000 }
         if !(← r.build [target] [target]) then
           if ((← log.get).splitOn "gmp.h").length > 1 then skipMissing "no toolchain"; return
           throw (IO.userError (← log.get))
