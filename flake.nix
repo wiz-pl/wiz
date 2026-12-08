@@ -238,7 +238,7 @@
             "scroll.css" "scroll.js" "scroll-search.js" "highlight.css"
             "lsp-client.js" "doc-live.js" "doc-live.css"
             "framework/mount.js" "framework/driver.js" "framework/runtime.js"
-            "framework/adopt.js"
+            "framework/adopt.js" "framework/wire.js"
           ];
           docSiteSource = fs.toSource {
             root = ./web;
