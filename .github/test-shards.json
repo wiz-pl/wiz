@@ -40,6 +40,7 @@
     "split": 1,
     "split-cases": true,
     "heavy": true,
+    "jobs": 4,
     "select": [
       "=hdl-verified",
       "=hdl-uart-temporal",

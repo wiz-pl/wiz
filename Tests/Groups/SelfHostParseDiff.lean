@@ -53,13 +53,6 @@ def escapeLines (s : String) : String :=
   ((s.replace "\\" "\\\\").replace "\n" "\\n").replace "\r" "\\r" |>.replace "\t" "\\t"
     |>.replace "\x00" "\\0"
 
-/-- The position in a driver/host error message (`error <pos>: …`), for treating two
-rejections at the same offset as agreement even when the lexer's words differ. -/
-def errorPos (m : String) : Option Nat :=
-  match afterPrefix "error " m with
-  | some rest => (rest.takeWhile Char.isDigit).toNat?
-  | none => none
-
 /-- The Lean parser over a whole file with fixed tables: the trees, and the first error.
 Unlike `parseFile`, it does not apply grammar-changing commands: the self-hosted driver
 does not either, so the two sides see the same tables command by command. -/
@@ -167,12 +160,12 @@ def parseSide (body : List String) : List String × Option String :=
 def firstDivergence (host : List String × Option String) (wiz : List String × Option String) :
     Option String :=
   match host.2, wiz.2 with
-  | some h, some w =>
-    -- both reject: agreement on the offset is acceptance agreement (the lexer's and
-    -- the parser's wording for an unknown character need not be the same)
-    match errorPos h, errorPos w with
-    | some hp, some wp => if hp == wp then none else some s!"both reject, at {hp} and {wp}: Lean {h}; Wiz {w}"
-    | _, _ => if h == w then none else some s!"both reject, differently: Lean {h}; Wiz {w}"
+  | some _, some _ =>
+    -- both reject: the file has no parse tree on either side. The wording and the
+    -- character offset of the rejection are diagnostics, not a parse result (the
+    -- selfhost-cli-diff group pins positions); a parser differential must not fail on a
+    -- file neither side parses.
+    none
   | some h, none => some s!"Lean rejects: {h}; Wiz accepts"
   | none, some w => some s!"Wiz rejects: {w}; Lean accepts"
   | none, none =>
@@ -185,35 +178,78 @@ def firstDivergence (host : List String × Option String) (wiz : List String × 
         else some s!"command {i}: Lean {h}\n  Wiz {w}"
     go 0 host.1 wiz.1
 
+/-- The parts the corpus is divided into: each part is its own case, so the hdl shard
+can run them with `--jobs 4` instead of one case over all 346 files. The partition is by
+**bytes**, not by file count: the corpus has a few 100–230 KB files and many small ones,
+and a contiguous count split put all the big ones in the last part. Greedy largest-first
+into the least-loaded part keeps the slowest part near the average; the split is
+deterministic (size descending, path tie-break). `.github/test-shards.json`'s hdl shard
+sets `"jobs": 4`; changing this number means changing the budget there. -/
+def parseDiffChunks : Nat := 4
+
+/-- The `k`th part of the corpus, byte-balanced: largest files first, each into the part
+with the smallest total so far. Every file is in exactly one part. -/
+def parseDiffParts : IO (Array (Array String)) := do
+  let files ← corpusFiles
+  let mut sized : Array (Nat × String) := #[]
+  for f in files do
+    let md ← try pure (some (← (System.FilePath.mk f).metadata)) catch _ => pure none
+    let sz := match md with | some m => m.byteSize.toNat | none => 0
+    sized := sized.push (sz, f)
+  let sorted := sized.qsort fun a b => a.1 > b.1 || (a.1 == b.1 && a.2 < b.2)
+  let mut parts : Std.HashMap Nat (Array String) := {}
+  let mut totals : Std.HashMap Nat Nat := {}
+  for (sz, f) in sorted do
+    let best := (List.range parseDiffChunks).foldl (fun best k =>
+      if (totals.getD k 0) < (totals.getD best 0) then k else best) 0
+    parts := parts.insert best ((parts.getD best #[]).push f)
+    totals := totals.insert best (totals.getD best 0 + sz)
+  pure ((List.range parseDiffChunks).map fun k => parts.getD k #[]).toArray
+
+/-- One part of the corpus through the self-hosted parser and the Lean parser. -/
+def parseDiffRun (files : List String) : IO Unit := do
+  check (!files.isEmpty) "no corpus files found"
+  let tables ← preludeTables
+  match ← selfhostParser tables with
+  | .error e =>
+    if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
+  | .ok exe =>
+    let out ← IO.Process.output { cmd := exe.toString, args := files.toArray }
+    unless out.exitCode == 0 do
+      throw (IO.userError s!"the Wiz parser failed ({out.exitCode}): {out.stderr.take 2000}")
+    let secs := sections (out.stdout.splitOn "\n")
+    if secs.length != files.length then
+      throw (IO.userError s!"{secs.length} sections for {files.length} files (a file could not be read?)")
+    let mut bad : List String := []
+    for (path, body) in secs do
+      let text ← IO.FS.readFile path
+      let host := hostParseFixed text.toList.toArray tables 0
+      let wiz := parseSide (body.filter (· != ""))
+      if let some d := firstDivergence host wiz then
+        bad := bad ++ [s!"{path}: {d}"]
+    unless bad.isEmpty do
+      throw (IO.userError s!"parser divergences ({bad.length} files):\n{"\n".intercalate bad}")
+
+/-- One part of the corpus, as a case. -/
+def parseDiffCase (k : Nat) : Case :=
+  { name := s!"every corpus file parses as the Lean parser parses it: files {k + 1} of {parseDiffChunks}",
+    run := fun _ => do
+      let parts ← parseDiffParts
+      parseDiffRun (parts.getD k #[]).toList }
+
 def parserDiffGroup : Group where
   name := "selfhost-parse-diff"
   shard := "selfhost-parse-diff"
   exercise := "Self-hosted parser parity"
-  cases := [
-    { name := "every corpus file parses as the Lean parser parses it (the first divergence per file)", run := fun _ => do
+  -- (the parts are independent: each reads its own slice and its own parser probe)
+  parallel := true
+  cases := (List.range parseDiffChunks).map parseDiffCase ++ [
+    { name := "the corpus parts cover every file exactly once", run := fun _ => do
         let files ← corpusFiles
-        check (!files.isEmpty) "no corpus files found"
-        let tables ← preludeTables
-        match ← selfhostParser tables with
-        | .error e =>
-          if (e.splitOn "gmp.h").length > 1 then skipMissing "no toolchain" else throw (IO.userError e)
-        | .ok exe =>
-          let out ← IO.Process.output { cmd := exe.toString, args := files.toArray }
-          unless out.exitCode == 0 do
-            throw (IO.userError s!"the Wiz parser failed ({out.exitCode}): {out.stderr.take 2000}")
-          let secs := sections (out.stdout.splitOn "\n")
-          if secs.length != files.length then
-            throw (IO.userError s!"{secs.length} sections for {files.length} files (a file could not be read?)")
-          let mut bad : List String := []
-          for (path, body) in secs do
-            let text ← IO.FS.readFile path
-            let host := hostParseFixed text.toList.toArray tables 0
-            let wiz := parseSide (body.filter (· != ""))
-            if let some d := firstDivergence host wiz then
-              bad := bad ++ [s!"{path}: {d}"]
-          unless bad.isEmpty do
-            throw (IO.userError s!"parser divergences ({bad.length} files):\n{"\n".intercalate bad}") }
-  ]
+        let parts ← parseDiffParts
+        let joined := parts.foldl (· ++ ·) (#[] : Array String)
+        checkEq files.toArray joined
+        for p in parts do check (!p.isEmpty) "an empty corpus part" } ]
 
 builtin_initialize registerGroup parserDiffGroup
 
