@@ -2054,7 +2054,11 @@ def buildCmd (o : Opts) (file : String) : IO Unit := do
   refuseJsTarget o;
   match o.out with
   | .none => usageError "build needs -o OUT"
-  | .some out => match Bool.and (targetIsLLVM o) (libMode o) with
+  | .some out => do
+    -- (the host's `compileC` makes `OUT.split` before the write, so a missing `-o`
+    -- directory is created for a program; do the same so both toolchains agree)
+    ensureDir (modDirOf out);
+    match Bool.and (targetIsLLVM o) (libMode o) with
     | .true => do
       IO.ePrintln "error: the LLVM backend's first slice has no --lib (C5): it emits one textual module";
       Process.exit 1

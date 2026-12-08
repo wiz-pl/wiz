@@ -886,17 +886,17 @@ def cliDiffGroup : Group where
         checkEq 2 s.code
         checkEq 2 h.code
         cliCheck s.err "unknown command: build good.wiz" "the missing -o" },
-    { name := "build -o: a missing directory fails in both (exit 1, no artifact)", run := fun _ => withSelfhostCli fun exe => do
+    { name := "build -o: a missing directory is created in both", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
-        -- (a program with a `main`: the host reaches its C write, and throws there)
+        -- (a program with a `main`: both reach the write; the missing parent is made)
         let spec : CliDiffSpec := { files := #[("hello.wiz", cliHello)]
                                     args := #["build", "hello.wiz", "-o", "nodir/out"] }
         let (h, s) ← cliDiffBoth host exe spec
-        checkEq 1 h.code
-        checkEq 1 s.code
-        unless !(← cliDiffExists h "nodir/out") do throw (IO.userError "the host wrote an artifact")
-        unless !(← cliDiffExists s "nodir/out") do throw (IO.userError "the driver wrote an artifact")
-        cliDiffKnown "message: a missing `-o` directory is an uncaught `IO.FS.writeFile` exception in the host (a machine-dependent trace on stderr); the driver writes one line (`error: cannot write …`). Both exit 1 and write nothing (D4/D7)" },
+        checkEq 0 h.code
+        checkEq 0 s.code
+        unless (← cliDiffExists h "nodir/out") do throw (IO.userError "the host wrote an artifact")
+        unless (← cliDiffExists s "nodir/out") do throw (IO.userError "the driver wrote an artifact")
+        -- (both write the artifact; the host also makes `nodir/out.split`)
     { name := "build --header: the driver's header-only mode (the host has no such flag)", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let spec : CliDiffSpec := { files := #[("lib.wiz", cliExports)]
