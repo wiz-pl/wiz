@@ -839,17 +839,25 @@ def prepareWiz (s : CommandState ZeroOneMany) : Except String WizFmt := do
 /-- Format one command with the Wiz implementation. -/
 def formatCommandWiz (w : WizFmt) (tables : Std.HashMap Name PPFormat) (src : Array Char)
     (cmd : Syntax) (width : Nat) : Except String String := do
-  let formats := Wiz.HostM.encodeFormats tables
-  let source := Wiz.HostM.encodeSource (String.ofList src.toList)
-  let stx := Wiz.HostM.encodeStx cmd
+  let formats := Wiz.HostMFfi.encodeFormats tables
+  let source := Wiz.HostMFfi.encodeSource (String.ofList src.toList)
+  let stx := Wiz.HostMFfi.encodeStx cmd
+  -- the FFI values are checked on this side before they cross: a malformed value would
+  -- match a constructor the Wiz side does not have, which is an `unreachable` there
+  match Wiz.HostMFfi.checkFormats formats with
+  | .error e => throw s!"the formats FFI value is malformed: {e}"
+  | .ok () => pure ()
+  match Wiz.HostMFfi.checkStx stx with
+  | .error e => throw s!"the syntax FFI value is malformed: {e}"
+  | .ok () => pure ()
   let f := Wiz.run w.code [] (.global "Fmt.driver")
   let f := Wiz.apply w.code f stx
   let f := Wiz.apply w.code f (.nat width)
   let out ← Wiz.HostM.runHostM w.code formats source f
   match Wiz.HostM.decodeOptionString out with
-  | some (some text) => pure text
-  | some none => throw "the Wiz formatter refused this command"
-  | none => throw "the Wiz formatter returned a malformed result"
+  | .ok (some text) => pure text
+  | .ok none => throw "the Wiz formatter refused this command"
+  | .error e => throw s!"the Wiz formatter's result is malformed: {e}"
 
 /-! ### The driver: parse, format, check the reprint, repeat -/
 

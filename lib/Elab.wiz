@@ -101,21 +101,25 @@ structure Elab.Format where
   descr : Elab.PD
   raw : List String
 
-/-- Syntax with its source range. `node` covers the whole construct; a `num`/`str`
-literal is a node and its range covers the literal, as the host's `leafSpans` reads it.
-`missing` (an omitted optional part) has no range: `start = stop = 0`.
-The children are a mutual list (`StxList`, as the prelude's `SyntaxF`): a Wiz inductive
-cannot nest `List Stx` inside itself. -/
-mutual
-inductive Elab.Stx where
-  | missing
-  | atom (start stop : Nat) (val : String)
-  | ident (start stop : Nat) (val : String)
-  | node (start stop : Nat) (kind : String) (args : Elab.StxList)
-inductive Elab.StxList where
-  | nil
-  | cons (head : Elab.Stx) (tail : Elab.StxList)
-end
+/-- Syntax with its source range, as one indexed family (the prelude's `SyntaxF`
+shape): index `true` is a tree, index `false` a list of trees. `node` covers the whole
+construct; a `num`/`str` literal is a node and its range covers the literal, as the
+host's `leafSpans` reads it. `missing` (an omitted optional part) has no range:
+`start = stop = 0`.
+
+The family is indexed rather than a `mutual` block: the host merges a mutual block into
+one family with a *tag index*, which the Lean interpreter reaches as an erased field; the
+indexed form is the shape `SyntaxF` already uses and the interpreter runs. -/
+inductive Elab.StxF : Bool → Type where
+  | missing : Elab.StxF .true
+  | atom (start stop : Nat) (val : String) : Elab.StxF .true
+  | ident (start stop : Nat) (val : String) : Elab.StxF .true
+  | node (start stop : Nat) (kind : String) (args : Elab.StxF .false) : Elab.StxF .true
+  | nil : Elab.StxF .false
+  | cons (head : Elab.StxF .true) (tail : Elab.StxF .false) : Elab.StxF .false
+
+def Elab.Stx : Type := Elab.StxF .true
+def Elab.StxList : Type := Elab.StxF .false
 
 /-- The children, as a `List` an upper layer can walk. -/
 def Elab.StxList.toList : Elab.StxList → List Elab.Stx
@@ -160,6 +164,78 @@ def Elab.Stx.nth (xs : List Elab.Stx) (i : Nat) : Elab.Stx := match xs with
 /-- The `i`th child of a node, or `missing`. -/
 def Elab.Stx.arg (s : Elab.Stx) (i : Nat) : Elab.Stx := Elab.Stx.nth (Elab.Stx.args s) i
 
+/-! ## The typed witness (prototype)
+
+The witness for the generic `elab`/`eval` interface. A `Ty` code is the Wiz-side type;
+`El` is its Wiz denotation; `Tm A`/`Val A` are opaque typed handles whose **private
+constructor** only the `Elab` module (and the host, which constructs the runtime value)
+can use. `Cert` is an abstract token with no Wiz constructor: Wiz code can hold it and
+pass it back, but cannot forge a `Tm A`. The host issues the token after its kernel
+checked the term against `denote A`; the token is the runtime witness (the future
+version adds a host-side id table so `eval` rejects a forged id as well).
+
+`El`'s `host` case is an abstract host type: a Wiz-side code can name it, but only the
+host knows its structure. A `Reflect` instance/deriver will build `Ty` codes for the
+upper layers' types; the first slice has the base types and a non-dependent function.
+-/
+
+/-- A reflected type code. -/
+inductive Elab.Ty where
+  | nat
+  | bool
+  | string
+  | unit
+  | pi (a b : Elab.Ty)
+  /-- a host type, opaque to the Wiz side -/
+  | host (name : String)
+
+/-- A host type the Wiz side does not look inside. -/
+axiom Elab.HostTy : Type
+
+/-- The Wiz-side denotation of a type code. -/
+def Elab.El : Elab.Ty → Type
+  | .nat => Nat
+  | .bool => Bool
+  | .string => String
+  | .unit => Unit
+  | .pi a b => Elab.El a → Elab.El b
+  | .host _ => Elab.HostTy
+
+/-- A checked term at code `A`. The constructor is private to this module; other Wiz
+code can hold and pass a `Tm A` but cannot build one, and `Tm A`/`Tm B` are distinct
+types for distinct `A`/`B`. The witness is the **type index**, erased at runtime: no
+runtime certificate is needed. The host's `elabTm` is the only producer. -/
+inductive Elab.Tm (A : Elab.Ty) where
+  | private mk (expr : Expr)
+
+/-- An evaluated value at code `A`; the host builds it in `evalTm`. -/
+inductive Elab.Val (A : Elab.Ty) where
+  | private mk (expr : Expr)
+
+def Elab.Tm.expr {A : Elab.Ty} : Elab.Tm A → Expr
+  | .mk e => e
+
+def Elab.Val.expr {A : Elab.Ty} : Elab.Val A → Expr
+  | .mk e => e
+
+/-- A term whose code is only known at runtime (inference/heterogeneous storage). -/
+def Elab.TmAny : Type := (ty : Elab.Ty) × Elab.Tm ty
+
+/-- A value whose code is only known at runtime. -/
+def Elab.ValAny : Type := (ty : Elab.Ty) × Elab.Val ty
+
+/-- The code former: a Wiz type's `Ty` code. A deriver for inductives and instances for
+the base types/functions is the next slice; the class is the extension point. -/
+class Elab.Reflect (α : Type) where
+  code : Elab.Ty
+
+instance : Elab.Reflect Nat := Elab.Reflect.mk .nat
+instance : Elab.Reflect Bool := Elab.Reflect.mk .bool
+instance : Elab.Reflect String := Elab.Reflect.mk .string
+instance : Elab.Reflect Unit := Elab.Reflect.mk .unit
+instance {α β : Type} [Elab.Reflect α] [Elab.Reflect β] : Elab.Reflect (α → β) :=
+  Elab.Reflect.mk (.pi Elab.Reflect.code Elab.Reflect.code)
+
 /-! ## The requests -/
 
 /-- One request in the free monad: the upper layer builds one of these and the host
@@ -185,6 +261,13 @@ inductive Elab.HostM (A : Type) where
   | option (key : String) (k : Option String → Elab.HostM A)
   /-- Report a message at the current command. -/
   | report (sev : Elab.Severity) (msg : String) (k : Unit → Elab.HostM A)
+  /-- Elaborate `stx` at code `ty`; the host checks against `El ty` and returns a
+  certified `Tm ty`. -/
+  | elabTm (stx : Elab.Stx) (ty : Elab.Ty) (k : Elab.Tm ty → Elab.HostM A)
+  /-- Evaluate a typed term; the host validates the type index. -/
+  | evalTm (ty : Elab.Ty) (t : Elab.Tm ty) (k : Elab.Val ty → Elab.HostM A)
+  /-- Infer a term's code, then return it with the dependent pair. -/
+  | checkTm (stx : Elab.Stx) (k : Elab.TmAny → Elab.HostM A)
 
 /-- Run `x`, then `f` on its answer: the monadic bind, one arm per request. -/
 def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : Elab.HostM B := match x with
@@ -198,6 +281,9 @@ def Elab.HostM.bind {A B : Type} (x : Elab.HostM A) (f : A → Elab.HostM B) : E
   | .unify a b k => .unify a b (fun r => Elab.HostM.bind (k r) f)
   | .option key k => .option key (fun v => Elab.HostM.bind (k v) f)
   | .report sev msg k => .report sev msg (fun u => Elab.HostM.bind (k u) f)
+  | .elabTm stx ty k => .elabTm stx ty (fun t => Elab.HostM.bind (k t) f)
+  | .evalTm ty t k => .evalTm ty t (fun v => Elab.HostM.bind (k v) f)
+  | .checkTm stx k => .checkTm stx (fun t => Elab.HostM.bind (k t) f)
 
 instance : Monad Elab.HostM where
   pure := Elab.HostM.pure
@@ -283,6 +369,9 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
   | .unify _ _ k => Elab.runWith impl msgs next (k Bool.false)
   | .option key k => Elab.runWith impl msgs next (k (impl.option key))
   | .report _ msg k => Elab.runWith impl (.cons msg msgs) next (k ())
+  | .elabTm _ _ _ => .none
+  | .evalTm _ _ _ => .none
+  | .checkTm _ _ => .none
 
 /-- The value, messages and fresh counter of `m`, from `impl`. -/
 def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran A) :=

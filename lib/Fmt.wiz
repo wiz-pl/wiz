@@ -259,7 +259,7 @@ def Fmt.optAnyS (p : String → Bool) : Option String → Bool
 /-- Is a space needed between two chunks? (The rules of `Core/Pretty.lean`'s
 `needSpace`.) -/
 def Fmt.needSpace (a b : Fmt.Chunk) : Bool := match a, b with
-  | .text _ al _ ar asep astop _, .text _ bf _ br bsep bstart _ =>
+  | .text _ _ al ar asep _ astop, .text _ bf _ br bsep bstart _ =>
     match al, bf with
     | .some x, .some y =>
       if Fmt.optAnyS Fmt.endsWithWs ar then Bool.false
@@ -545,7 +545,7 @@ partial def Fmt.walkAtom (ctx : Fmt.Ctx) (kind : String) (f : Elab.Format) (args
     | .some (.atom st sp v) =>
       if Bool.not (String.eq v tok) then .error (kind +++ ": expected '" +++ tok +++ "', found '" +++ v +++ "'")
       else
-        let a := Elab.Stx.atom st sp v
+        let a := Elab.StxF.atom st sp v
         let cs := Fmt.leafChunks ctx a (Fmt.rawOf f tok)
         let after := if Bool.or (Bool.and (String.eq kind "command.def") (String.eq tok ":="))
               (Bool.or (Bool.and (String.eq kind "match.alt") (String.eq tok "=>"))
@@ -601,8 +601,8 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
   | .nonReserved tok => Fmt.walkAtom ctx kind f args i tok
   | .ident =>
     match Fmt.nthOpt args i with
-    | .some (.ident st sp n) => .ok (Fmt.leafChunks ctx (Elab.Stx.ident st sp n) .none, i + 1)
-    | .some (.node st sp "antiquot" as) => .ok (Fmt.antiquotChunks ctx (Elab.Stx.node st sp "antiquot" as), i + 1)
+    | .some (.ident st sp n) => .ok (Fmt.leafChunks ctx (Elab.StxF.ident st sp n) .none, i + 1)
+    | .some (.node st sp "antiquot" as) => .ok (Fmt.antiquotChunks ctx (Elab.StxF.node st sp "antiquot" as), i + 1)
     | _ => .error (kind +++ ": expected an identifier")
   | .num =>
     match Fmt.nthOpt args i with
