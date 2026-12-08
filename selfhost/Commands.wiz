@@ -913,11 +913,16 @@ partial def renameIdsList (f : String → Option String) : SyntaxF .false → Sy
   | .nil => .nil
   | .cons x xs => .cons (renameIdents f x) (renameIdsList f xs)
 end
+/-- the last of a split name's components -/
+def lastDotSegGo (last : String) : List String → String
+  | .nil => last
+  | .cons x rest => lastDotSegGo x rest
+
 /-- The last dot-separated component of a name. -/
 def lastDotSeg (n : String) : String :=
-  match List.reverse (splitDots n) with
+  match splitDots n with
   | .nil => n
-  | .cons x _ => x
+  | .cons x rest => lastDotSegGo x rest
 
 /-- The host's rule for a written declaration name under a module prefix
 (`Wiz/Elab/Command.lean`'s `prefixed`, without the retiring stage-0 allowlist): a name
