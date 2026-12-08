@@ -492,7 +492,7 @@ EOF
                 # also mounted in the run-time MEMFS (`--embed-file`), so the browser
                 # loader seeds the library and a snippet can import the rest of it.
                 ./lib
-                # the frontend closure comes from the tests binary's Lean helper
+                # the frontend closure comes from the wiz binary's Lean helper
                 # (`--selfhost-paths frontend`); the graph itself is ./selfhost
                 # the whole directory, not a hand list of frontend modules: the closure grew
                 # `DescNames.wiz`/`AttrNames.wiz` and this copy did not, so the sandbox
@@ -526,10 +526,10 @@ EOF
               ];
             };
             # node: web/playground_static.mjs fills the static-complete page.
-            nativeBuildInputs = [ wc tests pkgs.emscripten pkgs.nodejs ];
+            nativeBuildInputs = [ wc pkgs.emscripten pkgs.nodejs ];
             buildPhase = ''
               runHook preBuild
-              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz TESTS=${tests}/bin/tests
+              export HOME=$TMPDIR EM_CACHE=$TMPDIR/emscripten-cache WIZ=${wc}/bin/wiz
               # -O1: emcc runs binaryen's `wasm-opt` at -O2 and up, and on this module that
               # stage peaks at 16.9 GiB (measured 2026-11-18) — it is SIGKILLed on a 16 GB
               # CI runner. -O1 (LLVM's, without binaryen) is 2.3 GiB and ~3 min faster, for

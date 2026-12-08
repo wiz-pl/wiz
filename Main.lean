@@ -1363,6 +1363,21 @@ def kernelOpt : List String → Except String (Regularity × Bool × List String
     return (r, p, a :: rest)
   | [] => return (.off, false, [])
 
+/-- `--selfhost-paths NAME` (`frontend`, `backend`, `compiler`): the derived module
+paths, one per line, from `Wiz.Selfhost` (the same closure the builds use). The
+playground build uses this instead of a hand list or a second derivation. -/
+def selfhostPaths (name : String) : IO UInt32 := do
+  let ps? ← match name with
+    | "frontend" => pure (some (← Wiz.Selfhost.frontendModules))
+    | "backend" => pure (some (← Wiz.Selfhost.backendModules))
+    | "compiler" => pure (some (← Wiz.Selfhost.compilerModules))
+    | _ => pure none
+  let some ps := ps? | do
+    IO.eprintln s!"--selfhost-paths: frontend|backend|compiler, not '{name}'"
+    return 2
+  for (_, p) in ps do IO.println p.toString
+  pure 0
+
 def mainImpl (args : List String) : IO UInt32 := do
   -- (after the toolchain flags: the tarball's and tower's wrappers put `-I LIB` and
   -- their flags before the user's arguments)
@@ -1442,6 +1457,7 @@ def mainImpl (args : List String) : IO UInt32 := do
       | .error d => do IO.eprintln d.message; return 1
   let tc := { tc with backend := targetEntry.name }
   match args with
+  | "--selfhost-paths" :: rest => selfhostPaths (rest.headD "")
   | ["parse", "--imports", path] => importsCmd path
   | ["parse", path] => parseCmd path
   | "cache" :: "prune" :: rest => cachePruneCmd tc rest

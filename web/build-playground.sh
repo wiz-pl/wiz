@@ -9,7 +9,7 @@
 # `selfhost/Main.wiz` — there is no concatenated `playground.wiz` any more. The module
 # sources the run-time loader reads are written into Emscripten's MEMFS at instantiation
 # (`--embed-file`): the whole `lib/` tree at `/lib`, the derived frontend closure
-# (`tests --selfhost-paths frontend`) at its own paths, and the two selfhost sources the
+# (`wiz --selfhost-paths frontend`) at its own paths, and the two selfhost sources the
 # closure excludes by design (`Tables` is added separately, `BuildInfo` is build-injected)
 # so `import selfhost.X` resolves too. The loader is unchanged: `IO.readFile` serves them.
 #
@@ -57,7 +57,6 @@ if ! command -v emcc >/dev/null; then
   exec nix shell nixpkgs#emscripten -c "$0" "$@"
 fi
 WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
-TESTS=${TESTS:-"$ROOT/.lake/build/bin/tests"}
 # (after the compiler's own -O2, so emcc's last -O wins)
 # `-sMEMORY64` is a code-generation flag: emcc must see it when it compiles
 # each unit (the module build makes one object per module), not only at the link.
@@ -76,7 +75,7 @@ fi
 # frontend closure (`Wiz.Selfhost.frontendModules`, from the Lean helper) is used twice:
 # once by `wiz build` (through `import selfhost.Modules`), and once below to know which
 # sources to mount in the run-time filesystem — never as a hand list.
-FILES=$("$TESTS" --selfhost-paths frontend)
+FILES=$("$WIZ" --selfhost-paths frontend)
 [ -n "$FILES" ] || { echo "build-playground: the frontend closure is empty" >&2; exit 1; }
 
 # 2b. The run-time filesystem: `--embed-file SRC@DEST` writes SRC into MEMFS at DEST
