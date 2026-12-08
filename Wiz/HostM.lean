@@ -32,79 +32,77 @@ The tags (both sides must agree):
 
 namespace Wiz.HostM
 
-open Wiz (RVal)
+private def encBool (b : Bool) : RVal := Elab.mkCon (if b then 1 else 0) []
 
-open Wiz.Elab (mkCon)
-
-private def encBool (b : Bool) : RVal := mkCon (if b then 1 else 0) []
-
-private def encList (xs : List RVal) : RVal := xs.foldr (fun x t => mkCon 1 [x, t]) (mkCon 0 [])
+private def encList (xs : List RVal) : RVal := xs.foldr (fun x t => Elab.mkCon 1 [x, t]) (Elab.mkCon 0 [])
 
 /-- The `Elab.PD` encoding (tag 20, `empty`, is the host's `seq #[]`). -/
 partial def encodePD : ParserDescr → RVal
-  | .atom t => mkCon 0 [Wiz.Elab.encodeString t]
-  | .nonReserved t => mkCon 1 [Wiz.Elab.encodeString t]
-  | .ident => mkCon 2 []
-  | .num => mkCon 3 []
-  | .str => mkCon 4 []
-  | .cat n p => mkCon 5 [Wiz.Elab.encodeString n, .nat p]
+  | .atom t => Elab.mkCon 0 [Elab.encodeString t]
+  | .nonReserved t => Elab.mkCon 1 [Elab.encodeString t]
+  | .ident => Elab.mkCon 2 []
+  | .num => Elab.mkCon 3 []
+  | .str => Elab.mkCon 4 []
+  | .cat n p => Elab.mkCon 5 [Elab.encodeString n, .nat p]
   | .seq ps =>
     match ps.toList with
-    | [] => mkCon 20 []
+    | [] => Elab.mkCon 20 []
     | [p] => encodePD p
-    | p :: rest => mkCon 6 [encodePD p, encodePD (.seq rest.toArray)]
-  | .many p => mkCon 7 [encodePD p]
-  | .many1 p => mkCon 8 [encodePD p]
-  | .optional p => mkCon 9 [encodePD p]
-  | .sepBy p s tr => mkCon 10 [encodePD p, Wiz.Elab.encodeString s, encBool tr]
-  | .sepBy1 p s tr => mkCon 11 [encodePD p, Wiz.Elab.encodeString s, encBool tr]
-  | .orelse p q => mkCon 12 [encodePD p, encodePD q]
-  | .node k p => mkCon 13 [Wiz.Elab.encodeString k, encodePD p]
-  | .withPosition p => mkCon 14 [encodePD p]
-  | .withoutPosition p => mkCon 15 [encodePD p]
-  | .colGt => mkCon 16 []
-  | .colGe => mkCon 17 []
-  | .noWs => mkCon 18 []
-  | .checkPrec p => mkCon 19 [.nat p]
+    | p :: rest => Elab.mkCon 6 [encodePD p, encodePD (.seq rest.toArray)]
+  | .many p => Elab.mkCon 7 [encodePD p]
+  | .many1 p => Elab.mkCon 8 [encodePD p]
+  | .optional p => Elab.mkCon 9 [encodePD p]
+  | .sepBy p s tr => Elab.mkCon 10 [encodePD p, Elab.encodeString s, encBool tr]
+  | .sepBy1 p s tr => Elab.mkCon 11 [encodePD p, Elab.encodeString s, encBool tr]
+  | .orelse p q => Elab.mkCon 12 [encodePD p, encodePD q]
+  | .node k p => Elab.mkCon 13 [Elab.encodeString k, encodePD p]
+  | .withPosition p => Elab.mkCon 14 [encodePD p]
+  | .withoutPosition p => Elab.mkCon 15 [encodePD p]
+  | .colGt => Elab.mkCon 16 []
+  | .colGe => Elab.mkCon 17 []
+  | .noWs => Elab.mkCon 18 []
+  | .checkPrec p => Elab.mkCon 19 [.nat p]
 
 /-- One printing rule as `Elab.Format`. -/
 def encodeFormat (kind : Name) (f : PPFormat) : RVal :=
-  mkCon 0
-    [ Wiz.Elab.encodeString kind
-    , Wiz.Elab.encodeString f.cat
+  Elab.mkCon 0
+    [ Elab.encodeString kind
+    , Elab.encodeString f.cat
     , encBool f.leading
     , .nat f.prec
     , .nat f.lhsPrec
     , encodePD f.p
-    , encList (f.raw.toList.map Wiz.Elab.encodeString) ]
+    , encList (f.raw.toList.map Elab.encodeString) ]
 
 /-- The printing rules in effect, as the `formats` answer. -/
 def encodeFormats (m : Std.HashMap Name PPFormat) : RVal :=
   encList (m.toList.map fun (k, f) => encodeFormat k f)
 
-/-- Syntax with its source ranges, as `Elab.Stx`. `num`/`str` are leaves: the formatter
-reads their text from the node's own range, as the Lean `leafSpans` does. -/
+-- Syntax with its source ranges, as `Elab.Stx`. `num`/`str` are leaves: the formatter
+-- reads their text from the node's own range, as the Lean `leafSpans` does.
+mutual
 partial def encodeStx : Syntax → RVal
-  | .missing => mkCon 0 []
-  | .atom i v => mkCon 1 [.nat i.start, .nat i.stop, Wiz.Elab.encodeString v]
-  | .ident i n => mkCon 2 [.nat i.start, .nat i.stop, Wiz.Elab.encodeString n]
-  | .node i k as => mkCon 3 [.nat i.start, .nat i.stop, Wiz.Elab.encodeString k, encStxList as.toList]
+  | .missing => Elab.mkCon 0 []
+  | .atom i v => Elab.mkCon 1 [.nat i.start, .nat i.stop, Elab.encodeString v]
+  | .ident i n => Elab.mkCon 2 [.nat i.start, .nat i.stop, Elab.encodeString n]
+  | .node i k as => Elab.mkCon 3 [.nat i.start, .nat i.stop, Elab.encodeString k, encStxList as.toList]
 
 /-- The children of a node as `Elab.StxList`. -/
 partial def encStxList : List Syntax → RVal
-  | [] => mkCon 0 []
-  | a :: as => mkCon 1 [encodeStx a, encStxList as]
+  | [] => Elab.mkCon 0 []
+  | a :: as => Elab.mkCon 1 [encodeStx a, encStxList as]
+end
 
 /-- The `source` answer: the text as a Wiz `String`. -/
-def encodeSource (s : String) : RVal := Wiz.Elab.encodeString s
+def encodeSource (s : String) : RVal := Elab.encodeString s
 
 /-- Interpret a `HostM` value: `formats` and `source` from the driver, `pure` returns;
 any other request says so by name (it has no consumer yet). -/
-partial def runHostM (code : Wiz.Code) (formats source : RVal) (v : RVal) : Except String RVal :=
+partial def runHostM (code : Code) (formats source : RVal) (v : RVal) : Except String RVal :=
   match v.tag? with
   | some 0 => .ok (v.conField 0)
-  | some 1 => runHostM code formats source (Wiz.apply code (v.conField 0) formats)
-  | some 2 => runHostM code formats source (Wiz.apply code (v.conField 0) source)
+  | some 1 => runHostM code formats source (apply code (v.conField 0) formats)
+  | some 2 => runHostM code formats source (apply code (v.conField 0) source)
   | some 3 => .error "Elab.HostM.spans: the host has no consumer for this request yet"
   | some 4 => .error "Elab.HostM.lookup: the host has no consumer for this request yet"
   | some 5 => .error "Elab.HostM.declare: the host has no consumer for this request yet"

@@ -23,9 +23,11 @@ lib/Dist/TwoPhase.wiz
 lib/Dist/TwoPhaseFinite.wiz
 lib/Eff.wiz
 lib/EffHeap.wiz
+lib/Elab.wiz
 lib/Encoding.wiz
 lib/Feral.wiz
 lib/FingerTree.wiz
+lib/Fmt.wiz
 lib/Functor.wiz
 lib/Grail.wiz
 lib/HProp.wiz

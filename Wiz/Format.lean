@@ -822,8 +822,9 @@ structure WizFmt where
 
 /-- Compile the Wiz formatter from a state whose globals include `import Fmt`. -/
 def prepareWiz (s : CommandState ZeroOneMany) : Except String WizFmt := do
-  let code ← Wiz.compileReachable s.globals s.builtins ["Fmt.driver"] (externImpls := false)
-  pure { code }
+  match Wiz.compileReachable s.globals s.builtins ["Fmt.driver"] (externImpls := false) with
+  | .error e => throw s!"cannot compile Fmt.driver: {e}"
+  | .ok code => pure { code }
 
 /-- Format one command with the Wiz implementation. -/
 def formatCommandWiz (w : WizFmt) (tables : Std.HashMap Name PPFormat) (src : Array Char)

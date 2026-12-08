@@ -647,19 +647,24 @@ def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   Doc.Serve.acceptLoop fd site
   pure 0
 
-/-- (11aa) `wiz fmt`'s options: the file (or stdin), `--check`, `--width`. -/
+/-- (11aa) `wiz fmt`'s options: the file (or stdin), `--check`, `--width`,
+`--explain`, `--self-test`, and `--wiz` (the Wiz formatter). -/
 structure FmtArgs where
   input : Option String := none
   check : Bool := false
   width : Nat := 100
   explain : Bool := false
   selfTest : Bool := false
+  /-- run the Wiz formatter (`lib/Fmt.wiz`) above `Elab.HostM` instead of the Lean
+  reference formatter; the two are compared by the `=fmt` differential -/
+  wiz : Bool := false
 
 def fmtArgs (a : FmtArgs) : List String → Except String FmtArgs
   | [] => pure a
   | "--check" :: rest => fmtArgs { a with check := true } rest
   | "--explain" :: rest => fmtArgs { a with explain := true } rest
   | "--self-test" :: rest => fmtArgs { a with selfTest := true } rest
+  | "--wiz" :: rest => fmtArgs { a with wiz := true } rest
   | "--width" :: n :: rest => do
     let some w := n.toNat? | throw s!"wiz fmt: --width needs a number, not {n}"
     fmtArgs { a with width := w } rest
@@ -685,7 +690,16 @@ def fmtCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     let path := a.input.getD "-"
     let input ← if path == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile path
     let (init, _) ← initState tc (if path == "-" then "<stdin>" else path) input
-    let r := Fmt.run init input { width := a.width, explain := a.explain }
+    let r? ← if a.wiz then
+        -- the Wiz implementation, compiled from a state that has `import Fmt`
+        let (fmtInit, _) ← initState tc "<fmt>" "import Fmt\n"
+        match Fmt.prepareWiz fmtInit with
+        | .error e => do
+          IO.eprintln s!"wiz fmt --wiz: {e}"
+          pure none
+        | .ok w => pure (some (Fmt.runWiz w init input { width := a.width, explain := a.explain }))
+      else pure (some (Fmt.run init input { width := a.width, explain := a.explain }))
+    let some r := r? | return 1
     unless r.errors.isEmpty do
       for e in r.errors do IO.eprintln s!"{path}:{e}"
       IO.eprintln s!"wiz fmt: {path}: not formatted (the file did not parse)"

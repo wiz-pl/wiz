@@ -655,10 +655,10 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
         let isCalc := String.eq kind "term.calc"
         let aligned := Bool.or (Bool.or (String.eq kind "term.match") (String.eq kind "term.by")) isCalc
         if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (List.isEmpty es))) then
-          match Fmt.manyItems ctx cat kind f p es .nil with
+          match Fmt.manyItems ctx cat kind f p es 0 .nil with
           | .error e => .error e
           | .ok cs => .ok (.cons (Fmt.mkTextSpan (.nest 2 (Fmt.joinChunks cs)) 0 0) .nil, i + 1)
-        else match Fmt.manyItems ctx cat kind f p es .nil with
+        else match Fmt.manyItems ctx cat kind f p es 0 .nil with
           | .error e => .error e
           | .ok cs => .ok (cs, i + 1)
       | .none => .error (kind +++ ": expected a list")
@@ -673,10 +673,10 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
           let isCalc := String.eq kind "term.calc"
           let aligned := Bool.or (Bool.or (String.eq kind "term.match") (String.eq kind "term.by")) isCalc
           if Bool.and hard (Bool.and (Bool.not aligned) (Bool.not (List.isEmpty es))) then
-            match Fmt.manyItems ctx cat kind f p es .nil with
+            match Fmt.manyItems ctx cat kind f p es 0 .nil with
             | .error e => .error e
             | .ok cs => .ok (.cons (Fmt.mkTextSpan (.nest 2 (Fmt.joinChunks cs)) 0 0) .nil, i + 1)
-          else match Fmt.manyItems ctx cat kind f p es .nil with
+          else match Fmt.manyItems ctx cat kind f p es 0 .nil with
             | .error e => .error e
             | .ok cs => .ok (cs, i + 1)
       | .none => .error (kind +++ ": expected a list")
@@ -715,18 +715,18 @@ partial def Fmt.walk (ctx : Fmt.Ctx) (cat : String) (kind : String) (f : Elab.Fo
     | .none => .error (kind +++ ": expected a list")
 
 partial def Fmt.manyItems (ctx : Fmt.Ctx) (cat kind : String) (f : Elab.Format) (p : Elab.PD)
-    (es : List Elab.Stx) (acc : List Fmt.Chunk) : Except String (List Fmt.Chunk) :=
+    (es : List Elab.Stx) (idx : Nat) (acc : List Fmt.Chunk) : Except String (List Fmt.Chunk) :=
   match es with
   | .nil => .ok acc
   | .cons e rest =>
     let isCalc := String.eq kind "term.calc"
     let hard := Fmt.hardItems p
     let acc := if isCalc then
-        (match acc with | .nil => acc | _ => List.append acc (.cons (.brk .true) .nil))
+        (if Nat.beq idx 0 then acc else List.append acc (.cons (.brk .true) .nil))
       else if hard then List.append acc (.cons (.brk .true) .nil) else acc
     match Fmt.iter ctx cat kind f p e with
     | .error err => .error err
-    | .ok xs => Fmt.manyItems ctx cat kind f p rest (List.append acc xs)
+    | .ok xs => Fmt.manyItems ctx cat kind f p rest (idx + 1) (List.append acc xs)
 
 partial def Fmt.sepItems (ctx : Fmt.Ctx) (cat kind : String) (f : Elab.Format) (p : Elab.PD) (sep : String)
     (es : List Elab.Stx) (idx : Nat) (acc : List Fmt.Chunk) : Except String (List Fmt.Chunk) :=
