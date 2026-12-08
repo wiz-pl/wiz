@@ -147,7 +147,7 @@ def selfhostRunWith (file : String) (k : String → IO Unit) (flags : Array Stri
     -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
     -- repository, so give the compiler the repository root as a module root)
     let root := (← IO.currentDir).toString
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, "-I", root] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     IO.FS.writeFile (dir / "out.c") out.stdout
     let rt := (← IO.currentDir) / "selfhost"
@@ -209,7 +209,7 @@ def selfhostC (file : String) (flags : Array String := #[]) : IO (Option String)
     -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
     -- repository, so give the compiler the repository root as a module root)
     let root := (← IO.currentDir).toString
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, "-I", root] ++ flags, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the compiler failed ({out.exitCode}): {out.stderr}")
     return some out.stdout
 
@@ -283,7 +283,7 @@ def selfhostCompileFails (file : String) (errors : String) (flags : Array String
     -- (the source may be a module that imports `selfhost.*`; the temp cwd has no
     -- repository, so give the compiler the repository root as a module root)
     let root := (← IO.currentDir).toString
-    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, s!"-I{root}"] ++ flags, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #[secs, exe.toString, "-I", root] ++ flags, cwd := dir }
     checkEq (1 : UInt32) out.exitCode
     checkEq errors out.stderr
     checkEq "" out.stdout
