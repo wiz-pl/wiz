@@ -226,9 +226,9 @@ def parseDiffRun (files : List String) : IO Unit := do
       let host := hostParseFixed text.toList.toArray tables 0
       let wiz := parseSide (body.filter (· != ""))
       if let some d := firstDivergence host wiz then
-        bad := bad ++ [s!"{path}: {d}"]
+        bad := s!"{path}: {d}" :: bad
     unless bad.isEmpty do
-      throw (IO.userError s!"parser divergences ({bad.length} files):\n{"\n".intercalate bad}")
+      throw (IO.userError s!"parser divergences ({bad.length} files):\n{"\n".intercalate bad.reverse}")
 
 /-- One part of the corpus, as a case. -/
 def parseDiffCase (k : Nat) : Case :=
@@ -248,7 +248,7 @@ def parserDiffGroup : Group where
         let files ← corpusFiles
         let parts ← parseDiffParts
         -- (the parts hold the files in size order, not path order: compare as sets)
-        let joined := (parts.foldl (· ++ ·) (#[] : Array String)).qsort (· < ·)
+        let joined := (parts.foldl (fun acc p => p.foldl (fun a f => a.push f) acc) (#[] : Array String)).qsort (· < ·)
         checkEq (files.toArray.qsort (· < ·)) joined
         for p in parts do check (!p.isEmpty) "an empty corpus part" } ]
 
