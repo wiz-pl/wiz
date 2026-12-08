@@ -194,6 +194,13 @@ iterations of a left-recursive category must not reuse entries computed with a s
 seed. -/
 def resetMemo : P Unit := fun _ s => .ok () { s with memo := {} }
 
+/-- Start a pass from `m`, the memo as it was before the category parse. `resetMemo`
+drops every entry, including the caller's (a nested category parse then re-parses the
+rest of the enclosing command); the entries made by an earlier pass of a growing
+category may have consulted the seed, so a growing pass uses the pre-category memo. -/
+def restoreMemo (m : Std.HashMap MemoKey (Option (Syntax × Nat))) : P Unit := fun _ s =>
+  .ok () { s with memo := m }
+
 /-- The seed of a category parse in progress. -/
 def seedLookup (k : MemoKey) : P (Option (Option (Syntax × Nat))) := fun _ s =>
   .ok s.seeds[k]? s

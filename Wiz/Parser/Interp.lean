@@ -388,6 +388,10 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
     | none =>
       let reserved := (← ctx).tables.reservedIn c
       let start := (← state).pos
+      -- the memo as it was before this category: a growing pass starts from it, not
+      -- from empty (clearing threw the caller's entries away, and the do-block
+      -- grammar re-parses the rest of a block through two routes)
+      let base := (← state).memo
       seedStore key none
       let mut best : Option (Syntax × Nat) := none
       let mut lastRes : Option (Syntax × Nat) := none
@@ -396,7 +400,7 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
       -- input. An ordinary (non-left-recursive) category runs once: `seedWasUsed` is
       -- false, so the first result is the answer.
       while more do
-        resetMemo
+        restoreMemo base
         setPos start
         match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
         | none => more := false
