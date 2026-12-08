@@ -88,11 +88,30 @@ def checkWizFile (w : Wiz.Fmt.WizFmt) (path : String) : IO Unit := do
   checkEq lean.text wiz.text
   checkEq ("\n".intercalate lean.refused.toList) ("\n".intercalate wiz.refused.toList)
 
+/-- The selfhost conversion (`selfhost/FmtConv.wiz`): the parser's `SpT` span tree and
+`Tables.cats` become `Elab.Stx`/`Elab.Format`, and `Elab.run` (the Wiz-side interpreter)
+formats the command with no Lean host. The sample is the seed's `command.namespace` rule;
+`namespace Foo` must come back byte for byte. -/
+def checkSelfhostConv : IO Unit := do
+  let src := "import selfhost.FmtConv\nimport selfhost.Tables\nimport Deriving\n" ++
+    "def stx0 : Syntax := Syntax.mkNode \"command.namespace\" (List.cons (.atom \"namespace\") (List.cons (.ident \"Foo\") List.nil))\n" ++
+    "def sp0 : Option SpT := .some (.node \"command.namespace\" 0 13 (.cons (.leaf 0 9) (.cons (.leaf 10 13) .nil)))\n" ++
+    "#eval (runFmt stx0 sp0 (convCats cats) \"namespace Foo\")\n"
+  let mods ← Module.loadClosure ["lib", "."] src
+  let s := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (s.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"selfhost conversion errors:\n{"\n".intercalate errs.toList}")
+  let infos := (s.messages.filter (·.severity == .info)).toList.map (·.text)
+  checkEq "Option.some \"namespace Foo\"" ("\n".intercalate infos)
+
 def group : Group where
   name := "fmt"
   exercise := "11aa: wiz fmt gate (idempotence and reparse)"
   cases := corpus.map (fun path => { name := path, run := fun _ => checkFile path }) ++
-    corpus.map (fun path => { name := s!"{path} (Wiz)", run := fun _ => do checkWizFile (← wizFormatter) path })
+    corpus.map (fun path => { name := s!"{path} (Wiz)", run := fun _ => do checkWizFile (← wizFormatter) path }) ++
+    [{ name := "selfhost SpT/table conversion (Elab.run)", run := fun _ => checkSelfhostConv }]
 
 builtin_initialize registerGroup group
 
