@@ -173,17 +173,9 @@ defaults:
 #     pure `.#wiz`/`.#tests`/`.#selfhost-compiler` and the web modules to the trusted
 #     Cachix. The release/attestation path reads none of the PR entries.
 #
-# On this tree (linux/x64, toolchain d6162537714e) the exact keys are:
-#   subset-v1-lean-linux-x64-d6162537714e-pr-<N>-lean
-#   subset-v1-lean-linux-x64-d6162537714e-docs-examples-f5590ef639de
-#   subset-v1-docs-linux-x64-d6162537714e-examples-<docs12>
-#   subset-v1-packages-linux-x64-d6162537714e-<compiler-key>-c9d78b065f35
-#   subset-v1-tests-wizlib-linux-x64-d6162537714e-pr-<N>-<compiler-key>-<inputs>-tests12-...
-#   subset-v1-wizlib-linux-x64-d6162537714e-<driver sha>-8ed9ac2c4f10
-# `<docs12>` is read from .github/repo-subsets.json; it is not written out here because
-# this file (`.github/**`) is part of the `docs` subset, so any edit to it moves that
-# sha. The other subset shas are stable across CI edits. The toolchain part moves with
-# flake.lock/lean-toolchain.
+# The exact keys are `scripts/ci.py subset-key`'s output (each job prints them); they
+# are not copied here, because the subset hashes and the toolchain stamp move with the
+# tree.
 
 jobs:
   # Path filters: which jobs a pull request needs (scripts/ci.py changes; the shards'
@@ -1112,7 +1104,7 @@ jobs:
             prefix="pr-${{ github.event.pull_request.number }}-"
           fi
           python3 scripts/ci.py subset-key tests --with wizlib \
-            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/*.wiz', 'selfhost/Tables.wiz', 'lib/*.wiz') }}" \
+            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/**', 'lib/**') }}" \
             --suffix "${{ matrix.shard.name }}-${{ hashFiles('**/*.wiz') }}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - name: Restore the Wiz build caches (a pull request)
@@ -1328,7 +1320,7 @@ jobs:
             prefix="pr-${{ github.event.pull_request.number }}-"
           fi
           python3 scripts/ci.py subset-key tests --with wizlib \
-            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/*.wiz', 'selfhost/Tables.wiz', 'lib/*.wiz') }}" \
+            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/**', 'lib/**') }}" \
             --suffix "base-${{ hashFiles('**/*.wiz') }}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
       - name: Restore the Wiz cache (a pull request)
