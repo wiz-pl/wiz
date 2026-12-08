@@ -635,27 +635,21 @@ def cliDiffGroup : Group where
     { name := "-I: a module root is searched in both", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let m := ("lib/M.wiz", "import Prelude\ndef one : Nat := 1\n")
-        -- the host resolves an imported name with its module (`M.one`); the self-hosted
-        -- loader still imports it bare (`one`), which the host rejects. The `-I` search
-        -- itself is the same; the spelling is the known qualification gap.
-        let hostFiles := #[m, ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
-        let spec : CliDiffSpec := { files := hostFiles, args := #["check", "-I", "lib", "main.wiz"] }
-        let (h, _) ← cliDiffBoth host exe spec
+        -- both resolve an imported name with its module (`M.one`)
+        let files := #[m, ("main.wiz", "import Prelude\nimport M\ndef two : Nat := M.one\n")]
+        let spec : CliDiffSpec := { files := files, args := #["check", "-I", "lib", "main.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
         checkEq 0 h.code
-        checkEq "" h.err
-        let selfFiles := #[m, ("main.wiz", "import Prelude\nimport M\ndef two : Nat := one\n")]
-        let specS : CliDiffSpec := { files := selfFiles, args := #["check", "-I", "lib", "main.wiz"] }
-        let (_, s) ← cliDiffBoth host exe specS
         checkEq 0 s.code
+        checkEq "" h.err
         checkEq "" s.err
         -- the flags may come before the command, as in the host (`wiz -I src check f.wiz`)
-        let spec2 : CliDiffSpec := { files := hostFiles, args := #["-I", "lib", "check", "main.wiz"] }
-        let (h2, _) ← cliDiffBoth host exe spec2
+        let spec2 : CliDiffSpec := { files := files, args := #["-I", "lib", "check", "main.wiz"] }
+        let (h2, s2) ← cliDiffBoth host exe spec2
+        cliDiffSame spec2 h2 s2
         checkEq 0 h2.code
-        let specS2 : CliDiffSpec := { files := selfFiles, args := #["-I", "lib", "check", "main.wiz"] }
-        let (_, s2) ← cliDiffBoth host exe specS2
-        checkEq 0 s2.code
-        cliDiffKnown "module qualification: the host resolves `M.one`; the self-hosted loader imports the name bare (`one`), which the host rejects" },
+        checkEq 0 s2.code },
     { name := "-I: a missing module is at the import in both", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let spec : CliDiffSpec := { files := #[("main.wiz", cliMissingModule)]
