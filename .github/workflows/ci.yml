@@ -59,7 +59,7 @@ on:
 #     by a merge.
 concurrency:
   group: ci-${{ github.ref }}-${{ github.event_name == 'pull_request' && format('run-{0}', github.run_id) || github.sha }}-${{ github.event_name == 'schedule' && 'fixpoint' || 'checks' }}${{ github.event_name == 'workflow_dispatch' && format('-dispatch-{0}', github.run_id) || '' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/integration/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Least privilege: this workflow only reads the repository. The Cachix push uses the
 # CACHIX_AUTH_TOKEN secret (not a token permission); `deploy-docs` asks for its own
@@ -462,12 +462,10 @@ jobs:
       - name: Restore the lean subset cache (a pull request, or an integration push)
         # First choice of seed: this branch's previous successful `lean` build. It is
         # untrusted (a branch writes it, a branch reads it), and independent of the
-        # trusted namespace below and of any other subset's key. A push to an
-        # `integration/*` branch is treated like a pull request here: the previous run of
-        # the same branch is a legitimate seed, and without this every integration push
-        # paid a cold Lean build (the `lake-trusted` step below was PR-only too).
+        # trusted namespace below and of any other subset's key. The read-write cache is
+        # PR/local only: a merge-queue or branch push is cold.
         id: subset-cache
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/integration/'))
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .subset-cache/lean
@@ -482,7 +480,7 @@ jobs:
         # when the base predates the output or the cache does not hold it, and the build
         # falls back to `empty-lake` (never a failure).
         id: lake-trusted
-        if: (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/integration/'))) && steps.subset-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && steps.subset-cache.outputs.cache-hit != 'true'
         shell: bash
         # The base commit: on a pull request the merge target, on an integration push the
         # commit the branch was pushed from (`before`). An all-zero `before` (a new
@@ -507,7 +505,7 @@ jobs:
         # time. A master push keeps the pure build: its output is what the trusted cache
         # publishes.
         env:
-          USE_SEED: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/integration/')) }}
+          USE_SEED: ${{ github.event_name == 'pull_request' }}
         run: |
           # One build for every job: the shards substitute these store paths (master's
           # from the trusted cache; a pull request's from its PR cache when published).
@@ -579,15 +577,20 @@ jobs:
             comp=$(nix build .#selfhost-compiler --no-link --print-out-paths)
           fi
           echo "compiler=$comp" >> "$GITHUB_OUTPUT"
-          du -sh "$comp" "$check"
-      - name: Save the lean subset cache (a pull request, or an integration push)
-        # Untrusted and subset-keyed: this is the only writer of this key, and only a
-        # successful build reaches it (a failed lean build stops the job before this
-        # step). A later `lean` job restores it even if `docs`, `web` or a shard failed
-        # in between; a failed run never writes or poisons another subset's key. An
-        # integration push saves here too, so the next push to that branch is incremental
-        # (it used to be cold every time, because both this and the restore were PR-only).
-        if: (github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/integration/'))) && steps.subset-cache.outputs.cache-hit != 'true'
+          du -sh "$comp"
+      - name: Truncate the lean subset cache
+        # A read-write cache: cap it before saving, so a long-lived branch cannot grow
+        # the entry without bound. The content keys inside are what make a hit correct.
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -d .subset-cache/lean ]; then
+            python3 scripts/cache-truncate.py .subset-cache/lean --max-bytes 4G --max-entries 200000
+          fi
+      - name: Save the lean subset cache (a pull request)
+        # Save regardless of the build result: the modules that did compile are the next
+        # run's cache. PR-scoped and untrusted; a merge-queue or branch push never reads
+        # or writes it.
+        if: always() && github.event_name == 'pull_request' && steps.subset-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .subset-cache/lean
@@ -618,7 +621,7 @@ jobs:
           # not built here (#460), so it is not pushed.
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" cachix push "$CACHIX_NAME" \
             ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }} \
-            ${{ steps.selfhost.outputs.compiler }} ${{ steps.selfhost.outputs.checker }}
+            ${{ steps.selfhost.outputs.compiler }}
       - name: Publish the store paths to the PR cache
         # A pull request writes only its own untrusted cache, with its own token. If the
         # repository variable or secret is absent (or this is a fork), nothing is
@@ -634,7 +637,7 @@ jobs:
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_PR_AUTH_TOKEN" cachix push "$CACHIX_PR_NAME" \
             ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }} \
-            ${{ steps.selfhost.outputs.compiler }} ${{ steps.selfhost.outputs.checker }}
+            ${{ steps.selfhost.outputs.compiler }}
       - name: Every test case is in exactly one shard
         run: |
           python3 scripts/ci.py check-shards --self-test

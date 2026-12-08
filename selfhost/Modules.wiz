@@ -1,6 +1,6 @@
 -- (this file is a module: its dependencies, named as such)
-import Macros
-import BuildInfo
+import selfhost.Macros
+import selfhost.BuildInfo
 namespace __root__
 -- (A14) Modules. `import M` loads the module `M`: the file `M.wiz` under the first `-I`
 -- root that has it, else in the working directory (`A.B` is `A/B.wiz`). Each module is
@@ -338,13 +338,19 @@ inductive ModLoad where
 -- the program's output.
 def modLibOrder : List String := .cons "Prelude" (.cons "IO" (.cons "Text" (.cons "Std" (.cons "Sys" .nil))))
 
-def modRunBody (r : Run) (name : String) (text : String) : Run :=
+def modRunBody (r : Run) (name : String) (text : String) (root : Bool) : Run :=
   -- (21n) the module's commands run with `name` as the current module: its `private`
   -- declarations are private to it, and every name it declares is marked in its name.
   -- (D8 goals) each module's entries start empty; the root (`Main`) is loaded last, so
   -- the graph's globals end with the document's own entries.
   -- (13t) its namespaces and opens are its own: an `open` does not reach an importer
-  let gs0 := Globals.atModuleStart (Globals.lspReset (Globals.setModule (Run.gs r) name));
+  let base := Globals.atModuleStart (Globals.lspReset (Globals.setModule (Run.gs r) name));
+  -- (host parity: a user module's declarations take its path as their default namespace
+  -- (`A.visible`); `namespace __root__` opens the root, the library modules and the root
+  -- file stay bare)
+  let gs0 := match Bool.or root (elemStr name modLibOrder) with
+    | .true => base
+    | .false => Globals.withNs base name .nil .nil .nil;
   let input := String.codes text;
   let cols := columns input;
   -- No seeded `do` grammar, no injected tokens, no special case for `Prelude`:
@@ -411,7 +417,7 @@ def modLoadOne (tab : List ModSrc) (l : ModLoad) (name : String) : ModLoad :=
             -- (D6) the module's imports: nest each broken one under its `import`
             let nest := nestImportsGo tab run2 (.cons name stack) name blocks2 is;
             let run2b := match nest with | .mk r _ => r;
-            let body := modRunBody run2b name t;
+            let body := modRunBody run2b name t (match stack with | .nil => .true | .cons _ _ => .false);
             let loaderN := Nat.sub (List.length (Run.out run2)) entryLen;
             let bodyN := Nat.sub (List.length (Run.out body)) (List.length (Run.out run2b));
             let loaderAll := listTake loaderN (Run.out run2);

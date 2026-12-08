@@ -197,8 +197,17 @@ def testRunnerGroup : Group where
         -- proof that the flag arrived.
         -- The real `grail` is this test process's supervisor: `cliMain` in process has
         -- `IO.appPath` = the `tests` binary, and `tests --grail-job …` dies instantly.
-        let self : System.FilePath := ".lake/build/bin/grail"
-        unless ← self.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
+        let self0 : System.FilePath := ".lake/build/bin/grail"
+        unless ← self0.pathExists do skipMissing "no .lake/build/bin/grail in this checkout"
+        -- (the packaged `bin/grail` is a makeWrapper script that adds a store
+        -- `--cache-ro` layer; that layer still answers after `--no-cache`, and its `ir`
+        -- entries name a store tree, so a fresh tree's `obj` fails with a missing
+        -- `main.c`. Use the raw binary beside the wrapper when there is one: it speaks
+        -- `--grail-job` too and has no flags of its own.)
+        let self ← do
+          let p ← IO.FS.realPath self0
+          let raw := (p.parent.getD ".") / ".." / "share/.lake/build/bin/grail"
+          if ← raw.pathExists then IO.FS.realPath raw else pure p
         -- `skipMissing`, not a red: a supervisor that does not speak the job protocol
         -- (`--grail-job`, the first argument) answers with its **usage** text and the jobs
         -- never run — which is what CI's `obj tests/slow.wiz: no such file …/main.c` was

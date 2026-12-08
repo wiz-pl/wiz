@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import C
+import selfhost.C
 namespace __root__
 -- ------------------------------------------------------------------------------------
 -- (C5) The LLVM backend's first slice: `ETm` → the host's IR → the host's LLVM text.

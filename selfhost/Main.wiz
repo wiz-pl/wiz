@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Cli
+import selfhost.Cli
 namespace __root__
 -- The self-hosted compiler's entry point (stage 23e). The command line is
 -- `selfhost/Cli.wiz` (`dispatch`: `check`/`build`/`run`/`eval`/`lsp`, or, with no

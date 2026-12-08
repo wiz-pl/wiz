@@ -34,7 +34,9 @@ mkdir -p "$pkg"
 cd "$pkg"
 echo "hdl standalone: $pkg"
 echo "grail: $("$grail" --version 2>/dev/null | head -n 1)"
-"$grail" build
+# (the default 1800 s per job killed src/Hdl/Mem.wiz and two others on the CI
+# runner in run 47831955378; the package leg's 90-minute job has room for 3600 s)
+"$grail" --timeout 3600 build
 # The temporal UART example is a slow simulation (222 s recorded on a fast runner);
 # the 300 s grail default is too tight for a shared CI machine. Both positions of the
 # flag work since `test` seeds its options from the leading ones, and the flag after

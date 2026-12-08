@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Coinductive
+import selfhost.Coinductive
 namespace __root__
 -- **Exercise 16.1.** The description of a constructor's fields (`ctorDesc` in
 -- `Inductive.lean`): a field `(q x : A)` is `darg q A (fun x => …)`, a recursive one (of

@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Match
+import selfhost.Match
 namespace __root__
 -- **A19/B4** the coinduction primitives are recognised by name at the application
 -- (`builtinApp`); the type is outside the elaborator's mutual block, which holds only

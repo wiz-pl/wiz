@@ -2247,10 +2247,27 @@ def selfhostModuleCompileFails (files : List (String × String)) (phrases : List
       unless (out.stderr.splitOn phrase).length > 1 do
         throw (IO.userError s!"the compiler's error does not say {repr phrase}:\n{out.stderr}")
 
+/-- Wrap a module fixture's body in `namespace __root__` (unless it already names a
+namespace): the module-feature cases test `private`, imports and the like with bare
+names, which is the root-namespace spelling on both the host and the self-hosted
+frontend. A case that wants the default module qualification calls
+`selfhostModuleOutput` directly. -/
+def rootWrapped (t : String) : String :=
+  if (t.splitOn "\n").any (fun l => l.trimAscii.toString.startsWith "namespace ") then t
+  else
+    let rec splitImports : List String → List String × List String
+      | [] => ([], [])
+      | l :: rest =>
+        if l.startsWith "import " || l.startsWith "open import " then
+          let (a, b) := splitImports rest; (l :: a, b)
+        else ([], l :: rest)
+    let (imps, body) := splitImports (t.splitOn "\n")
+    String.intercalate "\n" (imps ++ ["namespace __root__"] ++ body ++ ["end"])
+
 /-- (A14) Check a set of module files with the self-hosted checker and compare its output. -/
 def selfhostCheckModules (files : List (String × String)) (expected : String)
     (args : Array String := #[]) : IO Unit := do
-  let some out ← selfhostModuleOutput files args | return
+  let some out ← selfhostModuleOutput (files.map fun (n, t) => (n, rootWrapped t)) args | return
   checkEq expected out
 
 /-- (A8, A14) The Lean frontend's error messages for a set of module files: `input.wiz`

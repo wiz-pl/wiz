@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Erased
+import selfhost.Erased
 namespace __root__
 -- **C generation** (21b). Each erased term becomes one C expression (GNU statement
 -- expressions `({ … })` for `let` and `case`); a `λ` is lifted to a C function of its

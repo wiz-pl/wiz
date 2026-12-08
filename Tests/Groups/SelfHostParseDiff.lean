@@ -79,6 +79,10 @@ and prints `C\t<tree>` per command or `E\t<error>`; `@@FILE\t<path>` starts a fi
 def selfhostParser (t : ParserTables) : IO (Except String System.FilePath) := do
   let lexSrc ← IO.FS.readFile "selfhost/Lex.wiz"
   let parseSrc ← IO.FS.readFile "selfhost/Parse.wiz"
+  -- (the parser probe is one program: drop the module `import` lines; `selfhost/Parse.wiz`
+  -- imports `selfhost.Lex`, which would otherwise appear after Lex's declarations)
+  let stripImports (t : String) : String :=
+    "\n".intercalate ((t.splitOn "\n").filter (fun l => !l.startsWith "import "))
   let driver :=
     "def escChars : List Char -> List Char\n" ++
     "  | .nil => .nil\n" ++
@@ -111,7 +115,7 @@ def selfhostParser (t : ParserTables) : IO (Except String System.FilePath) := do
     "def main : IO Unit := do\n" ++
     "  args ← IO.args;\n" ++
     "  runFiles cats tokens args\n"
-  let prog := "import IO\nimport Std\n" ++ lexSrc ++ "\n" ++ parseSrc ++ "\n" ++
+  let prog := "import IO\nimport Std\n" ++ stripImports lexSrc ++ "\n" ++ stripImports parseSrc ++ "\n" ++
     Selfhost.wizTables t ++
     s!"def tokens : List String := {Selfhost.wizList (t.tokens.toList.map Selfhost.wizLit)}\n" ++ driver
   -- (a fresh directory: the probe is cheap to build, and the removed compiler cache is

@@ -130,7 +130,8 @@ def check_cmd(tool, path, mode, cache=None):
     flags = ["--no-cache"] if mode == "cold" else ["--cache", cache]
     roots = []
     if path.startswith(SELFHOST_MODULES + "/"):
-        roots += ["-I", SELFHOST_MODULES]
+        # (the modules are named by their path from the package root: `selfhost.Cli`)
+        roots += ["-I", "."]
     if tool == "host":
         return [HOST, "check", *roots, *flags, path]
     return [SELF, "check", *roots, "-I", "lib", *flags, path]

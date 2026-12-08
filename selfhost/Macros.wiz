@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Commands
+import selfhost.Commands
 namespace __root__
 -- Notation and macros (stage 19b; A12). `notation`, `infixl`/`infixr`/`infix`, `syntax`
 -- and `macro_rules` all become parser-table changes and *macro rules*: a pattern tree, a

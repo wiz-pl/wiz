@@ -2215,46 +2215,29 @@ def selfhostClosedScrutBounded (secs : Nat) : IO Unit := do
         throw (IO.userError s!"{label}: the compiler printed no C:\n{out.stdout.take 500}")
       note s!"#422 {label}: {t1 - t0} ms"
 
-/-- The host frontend elaborates the two programs the cases below compile. A break in
-`selfhost/*.wiz` used to surface only when a case built one (a merge left a `)` out of
-`knownTopFlag`'s `Bool.or` chain; `classCmd` had a `match` arm whose type the host would
-not infer), minutes into an already heavy shard. This case reads the same files and calls
-the same `compilerSource` the builders do, but stops at the host frontend:
-no kernel evaluation, no C toolchain, and the first errors print with their positions.
-The compiler's buffer comes first and a failure there short-circuits: it holds every
-shared file (the frontend and the tables) and the driver, so both incidents surface in
-its half of the ~50 s, not after the checker's. -/
+/-- The host frontend elaborates the playground's export bundle (the frontend sources,
+the tables and `web/playground-exports.wiz`): a signature change that leaves the export
+behind is caught here, at the host frontend, instead of in the `wiz-playground`
+derivation. The self-hosted module graph is checked by the Nix selfhost derivation and
+the `selfhost` group's compiler build, so this host-only guard no longer elaborates a
+concatenated copy of it. -/
 def selfhostHostGuard : IO Unit := do
   let loader ← selfhostLoader
   let checkProg (what : String) (prog : String) : IO (List String) := do
     let s := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
     let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render prog
     if errs.isEmpty then pure [] else
-      pure (s!"the host frontend rejects the self-hosted {what} ({errs.size} error(s)):"
+      pure (s!"the host frontend rejects the {what} ({errs.size} error(s)):"
         :: errs.toList.take 5)
-  let check (what : String) (files : List String) (source : List String → String) : IO (List String) := do
-    let srcs ← files.mapM (fun (f : String) => IO.FS.readFile f)
-    checkProg what (source srcs)
-  let bad ← check "compiler" Selfhost.compilerFiles (fun srcs => Selfhost.compilerSource srcs "")
-  -- (the checker was a separate buffer — `Check.wiz` alone on top of the frontend — until
-  -- the two roles became one program, so the compiler's half above is the check)
-  -- (`web/playground-exports.wiz` is built only by the `wiz-playground` derivation:
-  -- neither `lake build` nor `=selfhost` sees it, so a frontend signature change can
-  -- leave it behind. Check the engine's exact buffer here, as `build-playground.sh`
-  -- assembles it: the frontend's files, the tables, then the export.)
-  let bad ← if bad.isEmpty then do
-    let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
-    let tables ← IO.FS.readFile "selfhost/Tables.wiz"
-    let exports ← IO.FS.readFile "web/playground-exports.wiz"
-    -- `defaultLibRoot` is build-provided (Wiz/Selfhost.lean injects it for the checker
-    -- and the compiler); the playground has no filesystem, so its value is the empty
-    -- string, which `modLibFallbacks` reads as "no root baked in". Without the line the
-    -- frontend does not elaborate at all (`unknown identifier 'defaultLibRoot'`) — the
-    -- guard caught this as 10 errors in the playground export.
-    let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++
-      String.join (srcs.map Selfhost.strip) ++ tables ++ exports
-    checkProg "playground export" prog
-    else pure bad
+  let srcs ← Selfhost.frontendFiles.mapM (fun (f : String) => IO.FS.readFile f)
+  let tables ← IO.FS.readFile "selfhost/Tables.wiz"
+  let exports ← IO.FS.readFile "web/playground-exports.wiz"
+  -- `defaultLibRoot` is build-provided (the Nix derivation writes it into BuildInfo);
+  -- the playground has no filesystem, so its value is the empty string, which
+  -- `modLibFallbacks` reads as "no root baked in".
+  let prog := "import IO\nimport Std\ndef defaultLibRoot : String := \"\"\n" ++
+    String.join (srcs.map Selfhost.strip) ++ tables ++ exports
+  let bad ← checkProg "playground export" prog
   unless bad.isEmpty do throw (IO.userError ("\n".intercalate bad))
 
 /-- (A23) `#print axioms` on the forms the host distinguishes: a definition with no
@@ -3717,6 +3700,15 @@ def selfHostGroup : Group where
            ("B.wiz", "import Prelude\nimport A\nnamespace __root__\ndef fromA : Nat := visible\nend\n"),
            ("input.wiz", "import Prelude\nimport B\nnamespace __root__\ndef total : Nat := fromA\n#check secret\nend\n")]
           "secret : Nat\nvisible : Nat\nfromA : Nat\ntotal : Nat\nerror: 'secret' is private to module A\n" },
+    { name := "modules: a user module's declarations are qualified (`A.visible`), unless `namespace __root__` (21n)", run := fun _ => do
+        -- (the host's module prefix: a declaration in a user module takes its path as its
+        -- default namespace; the root and `namespace __root__` stay bare. The selfhost
+        -- now matches it, so `A.visible` resolves and bare `visible` does not.)
+        let files :=
+          [("A.wiz", "import Prelude\ndef visible : Nat := 1\n"),
+           ("input.wiz", "import Prelude\nimport A\ndef total : Nat := A.visible\n#check visible\n")]
+        let some out ← selfhostModuleOutput files | return
+        checkEq "A.visible : Nat\ntotal : Nat\nerror: unknown identifier visible\n" out },
     { name := "modules: a private type and constructor are rejected in an importer (21n)", run := fun _ =>
         selfhostCheckModules
           [("A.wiz", "import Prelude\nprivate inductive S where\n  | mk (n : Nat)\n" ++
@@ -5300,48 +5292,29 @@ def selfHostHostGroup : Group where
         | some d => unless d.derivedEquations do throw (IO.userError "natRec has no derived equations: the test does not reach checkImplAgrees")
         | none => throw (IO.userError "natRec was not declared") },
 
-    -- (These two are host-side source checks: they do not reach the self-hosted
-    -- pipeline, so they belong here, not in `selfhost` -- the echoing-stub sweep in
-    -- `selfhost-host` fails any `selfhost` case that never starts the pipeline.)
-    -- a move between the self-hosted sources cannot leave a stale copy: Wiz has one
-    -- namespace, so a name the generated program declares twice either fails to
-    -- elaborate ("already declared") or, when the stale copy comes first, hides the real
-    -- definition and every use says `unknown identifier` (the tactic-runner move did
-    -- exactly that with `Commands.wiz`'s `exportCmd`/`sealBase`). The same scan as
-    -- `scripts/selfhost_files.py --dups`, checked here before any C toolchain.
-    Case.mk "the composed program declares no top-level name twice" (fun _ => do
-        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let prog := Selfhost.compilerSource srcs
-        let mut seen : Std.HashMap String (List Nat) := {}
-        let mut i := 0
-        for line in prog.splitOn "\n" do
-          i := i + 1
-          let t := line.trimAscii.toString
-          let rest : Option String :=
-            if t.startsWith "partial def " then some ((t.drop "partial def ".length).toString)
-            else if t.startsWith "inductive " then some ((t.drop "inductive ".length).toString)
-            else if t.startsWith "structure " then some ((t.drop "structure ".length).toString)
-            else if t.startsWith "def " then some ((t.drop "def ".length).toString)
-            else none
-          if let some r := rest then
-            let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
-            if !name.isEmpty then
-              seen := seen.insert name ((seen[name]? |>.getD []) ++ [i])
-        let dups := seen.toList.filter fun (_, ls) => ls.length > 1
+    -- (host-side source check: every file is its own module, but `__root__` names share
+    -- one namespace, so a name declared in two files is a duplicate. The Nix selfhost
+    -- derivation checks the module graph itself; this scan is the fast, cheap guard.)
+    Case.mk "the selfhost sources declare no top-level name twice" (fun _ => do
+        let texts ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
+        let mut seen : Std.HashMap String (List String) := {}
+        for (f, text) in Selfhost.compilerFiles.zip texts do
+          for line in text.splitOn "\n" do
+            let t := line.trimAscii.toString
+            let rest : Option String :=
+              if t.startsWith "partial def " then some ((t.drop "partial def ".length).toString)
+              else if t.startsWith "inductive " then some ((t.drop "inductive ".length).toString)
+              else if t.startsWith "structure " then some ((t.drop "structure ".length).toString)
+              else if t.startsWith "def " then some ((t.drop "def ".length).toString)
+              else none
+            if let some r := rest then
+              let name := ((r.splitOn " ").headD "").splitOn ":" |>.headD ""
+              if !name.isEmpty then
+                seen := seen.insert name ((seen[name]? |>.getD []) ++ [f])
+        let dups := seen.toList.filter fun (_, fs) => fs.length > 1
         unless dups.isEmpty do
-          let parts := dups.map fun (n, ls) => s!"{n} at lines {ls}"
-          throw (IO.userError s!"declared twice in the composed program: {", ".intercalate parts}")),
-    -- and the *real* check the duplicate scan approximates: the host frontend elaborates
-    -- the composed program. A moved definition that still needs a name from a later file
-    -- (or a stale second copy) fails here in two minutes instead of after the C build.
-    Case.mk "the composed program elaborates in the host frontend (no file-order dependency left)" (fun _ => do
-        let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-        let prog := Selfhost.compilerSource srcs
-        let loader ← selfhostLoader
-        let st := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
-        let errs := ((st.messages.filter (·.severity == .error)).map fun m => m.render prog).toList
-        unless errs.isEmpty do
-          throw (IO.userError s!"the host frontend rejects the composed program:\n{"\n".intercalate (errs.take 8)}"))
+          let parts := dups.map fun (n, fs) => s!"{n} in {", ".intercalate fs}"
+          throw (IO.userError s!"declared twice in the selfhost sources: {", ".intercalate parts}")),
   ]
 
 builtin_initialize registerGroup selfHostGroup

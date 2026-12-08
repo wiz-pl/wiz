@@ -1,9 +1,9 @@
 -- (this file is a module: its dependencies, named as such)
-import BackendC
-import BackendJs
-import Modules
-import Tables
-import BuildInfo
+import selfhost.BackendC
+import selfhost.BackendJs
+import selfhost.Modules
+import selfhost.Tables
+import selfhost.BuildInfo
 import Sys
 namespace __root__
 -- The self-hosted toolchain's driver (stage 21, gaps D2-D7 of

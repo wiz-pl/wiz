@@ -204,22 +204,30 @@ def ensure_checker(wiz, quiet=False, force=False, timeout=1800, interval=0.02):
     the largest step of a cold run, so it is what a runner's memory must cover.
     """
     d = work_dir()
-    src = os.path.join(d, "checker.wiz")
+    tc = os.path.join(d, "toolchain")
+    mods = os.path.join(tc, "selfhost")
+    os.makedirs(mods, exist_ok=True)
+    # the program is the checked-in module graph: copy it under the root the module
+    # names are relative to (`selfhost.Cli` is `selfhost/Cli.wiz`) and write this
+    # bench's build identity over the development defaults
+    for f in CHECKER_FILES:
+        shutil.copyfile(os.path.join(ROOT, f), os.path.join(mods, os.path.basename(f)))
+    build_info = os.path.join(mods, "BuildInfo.wiz")
+    write_if_different(build_info,
+                       "import Prelude\n\nnamespace __root__\n"
+                       f'def defaultLibRoot : String := "{ROOT}/lib"\n'
+                       'def wizVersion : String := "bench"\n'
+                       'def toolchainId : String := "bench"\nend\n')
+    src = os.path.join(mods, "Main.wiz")
     exe = os.path.join(d, "selfhost-checker")
-    # the one program: the checker role is its `check --plain` (since the merge, the
-    # checker's own entry/target are gone). `source()` is the preamble `compilerSource`
-    # injects, shared with the other benches so a new injected definition cannot leave
-    # one of them writing a program that does not build.
-    text = selfhost_files.source("compilerFiles")
-    changed = write_if_different(src, text)
-    fresh = os.path.exists(exe) and not force and not changed and all(
+    fresh = os.path.exists(exe) and not force and all(
         os.path.getmtime(os.path.join(ROOT, f)) <= os.path.getmtime(exe)
-        for f in CHECKER_FILES)
+        for f in CHECKER_FILES + [build_info])
     if fresh:
         return exe, "cached", {}
     if not quiet:
         print(f"building the self-hosted checker -> {exe}", file=sys.stderr)
-    r = run_measured([wiz, "build", src, "-o", exe] + build_flags(), ROOT,
+    r = run_measured([wiz, "build", src, "-I", tc, "-o", exe] + build_flags(), ROOT,
                      dict(os.environ), timeout, interval)
     if r["exit"] != 0 or r["timed_out"]:
         sys.stderr.write(r["stdout"])

@@ -345,6 +345,22 @@ def bundleIRSizes (ns : List Nat) : IO (List (Nat × Nat)) := do
 def listSource (n : Nat) : String :=
   String.join ((List.range n).map (s!"List.cons {·} (")) ++ "List.nil" ++ String.ofList (List.replicate n ')')
 
+/-- The self-hosted program's module graph (root + loader): the checked-in sources, with
+the package root as the module root (`selfhost.Cli` is `selfhost/Cli.wiz`). -/
+def selfhostGraph : IO (String × (Name → Option String)) := do
+  let root ← IO.FS.readFile "selfhost/Main.wiz"
+  let closure ← Wiz.Module.loadClosure ["lib", "."] root
+  pure (root, fun m => (closure[m]?).map (·.2))
+
+/-- Elaborate the self-hosted module graph, or fail. -/
+def elabSelfhostGraph (unbox : Bool := false) : IO (CommandState ZeroOneMany) := do
+  let (root, loader) ← selfhostGraph
+  let st := runFrontend (R := ZeroOneMany) root
+    { loader, trustedModule := Tests.libModule, globals := { unboxStructs := unbox } }
+  let errs := (st.messages.filter (·.severity == .error)).map fun m => m.render root
+  unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
+  pure st
+
 /-- Elaborate `src` (with the library), or fail. -/
 def elabOk (src : String) (unbox : Bool := false) : IO (CommandState ZeroOneMany) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
@@ -1146,10 +1162,8 @@ def probeChecker (opts : List String := []) : IO Unit := do
   let say (what : String) : IO Unit := do
     IO.eprintln s!"[{((← IO.monoMsNow) - t0) / 1000} s] {what}: {← rss}"
     try IO.FS.writeFile "/proc/self/clear_refs" "5" catch _ => pure ()
-  let src ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let prog := Selfhost.compilerSource src
   say "start"
-  let st ← elabOk prog (unbox := opts.contains "unbox")
+  let st ← elabSelfhostGraph (unbox := opts.contains "unbox")
   say s!"frontend ({st.globals.decls.size} globals)"
   let code ← match compileReachable st.globals st.builtins ["main"] with
     | .ok c => pure c
@@ -1204,10 +1218,10 @@ def probeReuse : IO UInt32 := do
       IO.println s!"{m}: {k} declarations, {bad.length} differ {bad.take 5}"
       unless bad.isEmpty do failures := failures + 1
     catch e => IO.println s!"{m}: not compiled ({(toString e).take 120})"
-  let srcs ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
   -- one program: the checker role is the compiler's `check --plain`
-  for (what, prog) in [("selfhost (checker role)", Selfhost.compilerSource srcs)] do
-    let st := runFrontend (R := ZeroOneMany) prog { trustedModule := Tests.libModule, loader }
+  let (root, graphLoader) ← selfhostGraph
+  for (what, prog, graphLoader) in [("selfhost (checker role)", root, graphLoader)] do
+    let st := runFrontend (R := ZeroOneMany) prog { trustedModule := Tests.libModule, loader := graphLoader }
     let errs := (st.messages.filter (·.severity == .error)).map fun m => m.render prog
     unless errs.isEmpty do throw (IO.userError s!"{what}: unexpected errors:\n{"\n".intercalate (errs.toList.take 5)}")
     let (bad, k) := reuseMismatches (← loweredOf st ["main"])

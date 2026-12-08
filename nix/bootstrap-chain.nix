@@ -44,7 +44,7 @@ let
       $CC -O2 -w -static -I${selfhostSrc}/selfhost ${gcFlags} wizc.c -o wizc ${gcLibs}
       mkdir run
       cp ${selfWiz} run/input.wiz
-      (cd run && ../wizc ${modeFlag}) > self.c
+      (cd run && ../wizc build input.wiz -o self.c -I ${selfhostSrc} ${modeFlag})
       runHook postBuild
     '';
     installPhase = ''
@@ -79,7 +79,8 @@ let
       grail build selfhost-compiler
       mkdir run
       cp .grail/gen/compiler-self.wiz run/input.wiz
-      (cd run && ../.grail/bin/selfhost-compiler ${modeFlag}) > seed.c
+      # (the toolchain is a module graph; `build` takes the root and the package dir)
+      (cd run && ../.grail/bin/selfhost-compiler build input.wiz -o seed.c -I ${selfhostSrc} ${modeFlag})
       runHook postBuild
     '';
     installPhase = ''
@@ -116,7 +117,7 @@ let
     let
       c1 = pkgs.runCommand "wiz-selfhost-c1-${version}" { } ''
         mkdir run; cp ${selfWiz} run/input.wiz
-        (cd run && ${pred}/bin/wizc ${modeFlag}) > $out
+        (cd run && ${pred}/bin/wizc build input.wiz -o $out -I ${selfhostSrc} ${modeFlag})
       '';
       s1 = stage { name = "wizc-stage1-${version}"; c = c1; inherit selfWiz; };
       # c1, s1 and c2 (= s1/self.c) are attributes of the result, so a check can compare

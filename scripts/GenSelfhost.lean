@@ -12,7 +12,8 @@ import Tests.Elab
 open Wiz Tests.Elab
 
 def gen (out : String) : IO Unit := do
-  let tc : System.FilePath := System.FilePath.mk out / "toolchain"
+  -- (the module names are the path from the root: `selfhost.Cli` is `selfhost/Cli.wiz`)
+  let tc : System.FilePath := System.FilePath.mk out / "toolchain" / "selfhost"
   IO.FS.createDirAll tc
   let files := Selfhost.compilerFiles
   let srcs ← files.mapM fun (f : String) => IO.FS.readFile f

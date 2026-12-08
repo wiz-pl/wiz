@@ -12,7 +12,7 @@ namespace Tests.Elab
 # The self-hosted toolchain's driver (stage 21, D2-D7)
 
 The `selfhost` group tests the toolchain's language; this group tests its *command line*:
-`selfhost/Cli.wiz`, the driver that `Wiz/Selfhost.compilerSource` puts after the parser
+`selfhost/Cli.wiz`, the driver that imports the parser
 tables. The cases run the compiler binary built by `selfhostCompiler` (the same binary
 the `selfhost` group uses, so a job builds it once) in a fresh directory.
 -/

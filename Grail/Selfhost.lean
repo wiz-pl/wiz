@@ -25,27 +25,37 @@ open Wiz
 
 /-- The program for `role` (`checker` or `compiler`), and the toolchain as an input
 (`self.wiz`). -/
-def Runner.selfhostSources (r : Runner) (role : String) : IO (String × String) := do
+def Runner.selfhostSources (r : Runner) (_role : String) : IO (String × String) := do
   -- one program: `checker` and `compiler` are the same source (the checker role is the
-  -- binary's `check --plain`), so the role only names the installed target
+  -- binary's `check --plain`), so the role only names the installed target. The root is
+  -- the checked-in `selfhost/Main.wiz`; its imports (`selfhost.Cli`, …) resolve from the
+  -- package directory. The source-identity comment makes the `.source` job's content key
+  -- cover every module, not just the root.
   let srcs ← Selfhost.compilerFiles.mapM fun (f : String) => IO.FS.readFile (r.ctx.dir / f)
-  pure (Selfhost.compilerSource srcs, Selfhost.selfSource srcs)
+  let root ← IO.FS.readFile (r.ctx.dir / "selfhost" / "Main.wiz")
+  pure ("-- toolchain " ++ Selfhost.toolchainId srcs ++ "\n" ++ root, root)
 
 /-- Where the generated program for `role` is installed, relative to the package. -/
 def genFile (role : String) : String := s!".grail/gen/{role}.wiz"
 def genSelf (role : String) : String := s!".grail/gen/{role}-self.wiz"
 
-/-- Run `exe` in a fresh directory with `input` as `input.wiz`; its output goes to `file`. -/
-def runOn (exe : System.FilePath) (input : String) (out : System.FilePath) (file : String) :
-    IO (Except String Unit) := do
+/-- Run `exe` in a fresh directory with `input` as `input.wiz`, as a module build of
+`input.wiz` rooted at `root` (the package directory the `selfhost.*` imports are under);
+its C goes to `file`. -/
+def runOn (exe : System.FilePath) (input : String) (out : System.FilePath) (file : String)
+    (root : System.FilePath) : IO (Except String Unit) := do
   let exe ← IO.FS.realPath exe  -- it runs in another directory
+  let root ← IO.FS.realPath root
   let work := out / "work"
   IO.FS.createDirAll work
   IO.FS.writeFile (work / "input.wiz") input
-  let o ← IO.Process.output { cmd := exe.toString, cwd := work }
+  let c := work / "out.c"
+  let o ← IO.Process.output { cmd := exe.toString, cwd := work, args := #["build", "input.wiz", "-o", c.toString, "-I", root.toString] }
+  let text ← if ← c.pathExists then pure (some (← IO.FS.readFile c)) else pure none
   IO.FS.removeDirAll work
   if o.exitCode != 0 then return .error s!"{exe} failed ({o.exitCode}): {o.stderr.take 2000}"
-  IO.FS.writeFile (out / file) o.stdout
+  let some text := text | return .error s!"{exe} wrote no C"
+  IO.FS.writeFile (out / file) text
   pure (.ok ())
 
 /-- The first line where stage 1's and stage 2's C differ. -/

@@ -1481,7 +1481,7 @@ EOF
               # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
               # the GMP include the compiler build needs is repeated here; the
               # wrapper's `--ldflags`/`--gmp` stay.
-              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I selfhost -o ${name}
+              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
               runHook postBuild
             '';
             installPhase = ''

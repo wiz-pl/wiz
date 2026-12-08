@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Frontend
+import selfhost.Frontend
 namespace __root__
 -- **Coinductive types (A19/B4)**. A coinductive type is not an inductive one for the
 -- match compiler (`Globals.ind` must not find it), so its `IndInfo` lives under

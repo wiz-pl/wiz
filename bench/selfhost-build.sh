@@ -20,11 +20,13 @@ cd "$ROOT"
 lake build wiz
 mkdir -p "$OUT/toolchain"
 
-# The program is the module graph, so build a copy of the sources (the build identity
-# module keeps its development defaults: "" lets the driver find `lib/` in the
-# checkout's ancestors from `bench/.build/`).
-cp selfhost/*.wiz "$OUT/toolchain/"
-./.lake/build/bin/wiz build "$OUT/toolchain/Main.wiz" -I "$OUT/toolchain" -o "$OUT/selfhost" \
+# The program is the module graph, so build a copy of the sources under the root the
+# module names are relative to (`import selfhost.Cli` is `selfhost/Cli.wiz`). The build
+# identity keeps its development defaults: "" lets the driver find `lib/` in the
+# checkout's ancestors from `bench/.build/`.
+mkdir -p "$OUT/toolchain/selfhost"
+cp selfhost/*.wiz "$OUT/toolchain/selfhost/"
+./.lake/build/bin/wiz build "$OUT/toolchain/selfhost/Main.wiz" -I "$OUT/toolchain" -o "$OUT/selfhost" \
   --cflags "${WIZ_CFLAGS:-}" --ldflags "${WIZ_LDFLAGS:-}"
 
 echo "built $ROOT/.lake/build/bin/wiz and $OUT/selfhost"

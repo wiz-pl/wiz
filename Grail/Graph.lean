@@ -174,6 +174,8 @@ def addTest (dir : System.FilePath) (libs : List String) (file : String) : Graph
 
 def addSelfhost (dir : System.FilePath) (libs : List String) (name role : String) : GraphM (List Nat) := do
   let source (role : String) := GraphM.add s!"generate {role}.wiz" (pure (.source role, #[], false))
+  -- (the selfhost modules are named by their path from the package dir: `selfhost.Cli`)
+  let libs := "." :: libs
   match role with
   | "checker" | "compiler" =>
     let some s ← source role | return []
@@ -475,7 +477,7 @@ def Runner.prep (r : Runner) (update : Bool) (results : TestResults) (n : Node)
     let input := r.ctx.dir / genSelf "compiler"
     let self ← IO.FS.readFile input
     let key := mixHash (hash "self1") (hash (toString [toString (hash (← IO.FS.readBinFile stage1)), self]))
-    pure (.job { key := key, timeoutMs := r.timeoutMs, how := .grail (node "run-on" [str stage1.toString, str input.toString, str "self1.c"]) })
+    pure (.job { key := key, timeoutMs := r.timeoutMs, how := .grail (node "run-on" [str stage1.toString, str input.toString, str "self1.c", str r.ctx.dir.toString]) })
   | .stage2 =>
     let self1 := (d 0).out / "self1.c"
     let rt ← IO.FS.readFile (r.ctx.dir / "selfhost" / "rt.c")
@@ -489,7 +491,7 @@ def Runner.prep (r : Runner) (update : Bool) (results : TestResults) (n : Node)
   | .self2 =>
     let input := r.ctx.dir / genSelf "compiler"
     let key := mixHash (hash "self2") (hash (toString [toString (d 0).key, ← IO.FS.readFile input]))
-    pure (.job { key := key, timeoutMs := r.timeoutMs, how := .grail (node "run-on" [str ((d 0).out / "stage2").toString, str input.toString, str "self2.c"]) })
+    pure (.job { key := key, timeoutMs := r.timeoutMs, how := .grail (node "run-on" [str ((d 0).out / "stage2").toString, str input.toString, str "self2.c", str r.ctx.dir.toString]) })
   | .command c tools inputs => r.prepCommand c tools inputs (d ·)
   | .fixpoint =>
     let self1 ← IO.FS.readFile ((d 0).out / "self1.c")
@@ -833,8 +835,8 @@ def Runner.runJob (r : Runner) (out : System.FilePath) : Sx → IO (Except Strin
     IO.FS.writeFile (out / "messages.txt") msgs
     writeCode r.ctx.dir out s
   | .l #[.a "ir", .a file] => do writeCode r.ctx.dir out (← r.elab file)
-  | .l #[.a "run-on", .a exe, .a input, .a file] => do
-    runOn exe (← IO.FS.readFile input) out file
+  | .l #[.a "run-on", .a exe, .a input, .a file, .a root] => do
+    runOn exe (← IO.FS.readFile input) out file (System.FilePath.mk root)
   | .l #[.a "test", .a file, .a kind, .a exe] => do
     let kind := if kind == "run" then TestKind.run else .check
     -- a program that times out or fails is a failed test, not an output (`--update`

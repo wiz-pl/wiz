@@ -1,5 +1,5 @@
 -- (this file is a module: its dependencies, named as such)
-import Inductive
+import selfhost.Inductive
 namespace __root__
 -- the result of elaborating a term: the term, its type, the metavariables
 inductive TE where
