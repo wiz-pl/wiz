@@ -913,6 +913,32 @@ partial def renameIdsList (f : String → Option String) : SyntaxF .false → Sy
   | .nil => .nil
   | .cons x xs => .cons (renameIdents f x) (renameIdsList f xs)
 end
+/-- The last dot-separated component of a name. -/
+def lastDotSeg (n : String) : String :=
+  match List.reverse (splitDots n) with
+  | .nil => n
+  | .cons x _ => x
+
+/-- The host's rule for a written declaration name under a module prefix
+(`Wiz/Elab/Command.lean`'s `prefixed`, without the retiring stage-0 allowlist): a name
+already under the prefix keeps it (the library's `Logic.Not` in module `Logic`), the
+entry names `main`/`package` stay bare, and a module's principal name (`Logic` in module
+`Logic`, or the leaf of `A.M` in module `A.M`) is the name. Any other name is prefixed. -/
+def prefName (p n : String) : String :=
+  match strEq p "" with
+  | .true => n
+  | .false => match startsWithS (p +++ ".") n with
+    | .true => n
+    | .false => match strEq n "main" with
+      | .true => n
+      | .false => match strEq n "package" with
+        | .true => n
+        | .false => match strEq n p with
+          | .true => n
+          | .false => match strEq n (lastDotSeg p) with
+            | .true => n
+            | .false => p +++ "." +++ n
+
 -- (13t) one of a `mutual` block's type names, as written: a member refers to its
 -- siblings unqualified (`| mk : B → A`), and the elaborator binds them as `N.A`, `N.B`
 def mutualTypeShorts : List Syntax → List String
@@ -936,9 +962,9 @@ def mutualTypeShorts : List Syntax → List String
 def rewriteShort (p : String) : List String → String → Option String
   | .nil, _ => .none
   | .cons sh rest, n => match strEq n sh with
-    | .true => .some (p +++ "." +++ sh)
+    | .true => .some (prefName p sh)
     | .false => match startsWithS (sh +++ ".") n with
-      | .true => .some (p +++ "." +++ n)
+      | .true => .some (prefName p n)
       | .false => rewriteShort p rest n
 -- (13t) Prefix the name a declaration command declares with the current namespace, so
 -- that `def bar` in `namespace Foo` is the global `Foo.bar`. The command's syntax is
@@ -950,15 +976,15 @@ partial def prefixDeclName (p : String) (cmd : Syntax) : Syntax := match p with
     | .nil => cmd
     | _ =>
       let namedAt : Nat → Syntax := fun i => match getIdOpt (kid cmd i) with
-        | .some n => setKid cmd i (.ident (p +++ "." +++ n))
+        | .some n => setKid cmd i (.ident (prefName p n))
         | .none => cmd;
       -- an optional name: the `null` node `optional ident` makes, a bare ident, or nothing
       let prefOpt : Syntax → Syntax := fun stx => match getIdOpt stx with
-        | .some n => .ident (p +++ "." +++ n)
+        | .some n => .ident (prefName p n)
         | .none => match stx with
           | .node k args => match args with
             | .cons x rest => .node k (.cons (match getIdOpt x with
-                | .some n => .ident (p +++ "." +++ n)
+                | .some n => .ident (prefName p n)
                 | .none => x) rest)
             | .nil => stx
           | _ => stx;
@@ -966,13 +992,13 @@ partial def prefixDeclName (p : String) (cmd : Syntax) : Syntax := match p with
       -- T`, which the elaborator binds as `N.T`)
       let typeDecl : Syntax :=
         let named := match getIdOpt (kid cmd 1) with
-          | .some n => setKid cmd 1 (.ident (p +++ "." +++ n))
+          | .some n => setKid cmd 1 (.ident (prefName p n))
           | .none => cmd;
         match getIdOpt (kid cmd 1) with
         | .some sh => renameIdents (fun n => match strEq n sh with
-            | .true => .some (p +++ "." +++ sh)
+            | .true => .some (prefName p sh)
             | .false => match startsWithS (sh +++ ".") n with
-              | .true => .some (p +++ "." +++ n)
+              | .true => .some (prefName p n)
               | .false => .none) named
         | .none => named;
       let k := kindOf cmd;
