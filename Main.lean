@@ -47,6 +47,11 @@ def usage : String := "usage:
   wiz build FILE -o OUT [--split N]  compile the program as N C units in parallel
                                    (default 1: one unit; a split build is faster but the
                                    generated program runs somewhat slower, stage 15k)
+  wiz build FILE -o OUT --build-dir DIR
+                                   also write the per-module build tree: DIR/<module>.owiz
+                                   (environment delta + input keys), .iwiz (declaration
+                                   sites and docs), .c/.o (one unit per module; implies
+                                   the C per-module build, not --split/--lib/--no-main)
   wiz build FILE -o OUT --lib      … or the exported functions to an object file, with OUT.h
   wiz build FILE -o OUT --no-main  … or the exported functions, linked without a `main`
                                    (say, a Wasm module: --cc emcc --ldflags --no-entry)
@@ -312,6 +317,22 @@ def takeSplitOpt : List String → Except String (Option Nat × List String)
     return (k, a :: rest)
   | [] => return (none, [])
 
+/-- `wiz build --build-dir DIR`: also write the per-module build tree
+(`DIR/<module>.owiz`, `.iwiz`, `.c`, `.o`). -/
+initialize buildDirOpt : IO.Ref (Option String) ← IO.mkRef none
+
+/-- Take `--build-dir DIR` out of the arguments. -/
+def takeBuildDirOpt : List String → Except String (Option String × List String)
+  | "--build-dir" :: d :: rest => do
+    if d.startsWith "-" then throw "--build-dir needs a directory"
+    let (_, rest) ← takeBuildDirOpt rest
+    return (some d, rest)
+  | "--build-dir" :: [] => throw "--build-dir needs a directory"
+  | a :: rest => do
+    let (d, rest) ← takeBuildDirOpt rest
+    return (d, a :: rest)
+  | [] => return (none, [])
+
 /-- Take `--attest [FILE]` out of the arguments: `some FILE` when a file is given,
 `some ""` for the bare flag (the default path, `OUT.attest.json`), `none` without it.
 `--attest` also takes no file when the next word is another flag. -/
@@ -420,18 +441,22 @@ def elaborateHitsCore (tc : Toolchain) (path : String) (input : String)
   let inertReg ← inertOpt.get
   let (proofSteps, traceProofSteps) ← proofStepsOpt.get
   let unboxStructs ← unboxOpt.get
+  -- (`--build-dir` writes the per-module artifact tree; it needs the cache path even
+  -- when the user did not pass `--cache`)
+  let buildDir ← buildDirOpt.get
   -- the cache doesn't know the experimental options
   let cacheOn := regularity == .off && !predicativeProp && lazyProofs && inertReg == .conv && !unboxStructs &&
       proofSteps == Budget.defaultSteps && !traceProofSteps && !(← strictPrivacyOpt.get) && !(← ppAllOpt.get) &&
       !(← traceGuessesRef.get) && !lint.enabled && !fresh
-  if cacheOn && (tc.cacheDir.isSome || !tc.readCaches.isEmpty) then
+  if cacheOn && (tc.cacheDir.isSome || !tc.readCaches.isEmpty || buildDir.isSome) then
     -- the key starts from the headers the file sees; modules enter it by their own keys
     let key₀ := hash (toString (headers.toList.map (·.2)))
     let key₀Tag := Smt.Sha256.hexFramed "wiz-cache/root-headers-v1"
       (headers.toList.flatMap fun (n, t) => [n, t])
-    let region ← if ← regionCacheOpt.get then
-        pure (some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats } :
-          Cache.RegionOptions))
+    let region ← if (← regionCacheOpt.get) || buildDir.isSome then
+        pure (some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats,
+                      owizDir := buildDir.map System.FilePath.mk,
+                      iwiz := buildDir.isSome } : Cache.RegionOptions))
       else pure none
     let verify := (Cache.VerifyMode.ofString? tc.cacheVerify).getD .warn
     pure (← Cache.elaborateCached tc.cacheDir tc.readCaches input init key₀
@@ -1027,13 +1052,23 @@ is checked by the resolver first; the payload's own code then runs. There is no 
 that means C: a payload this driver cannot run was already refused with
 `entry-unsupported`, and a new `CoreDriver` constructor is a compile error here. -/
 def buildCmd (tc : Toolchain) (path out : String) (entry : Wiz.Ext.Entry) (lib : Bool := false)
-    (noMain : Bool := false) (split : Nat := 0) (attest : Option String := none) : IO UInt32 := do
+    (noMain : Bool := false) (split : Nat := 0) (attest : Option String := none)
+    (buildDir : Option String := none) : IO UInt32 := do
   match Wiz.Ext.resolveBackendFor entry.name (buildNeeds lib noMain split attest) with
   | .error d => refuseTarget d
   | .ok entry =>
     match entry.coreDriver? with
     | .error d => refuseTarget d
-    | .ok driver =>
+    | .ok driver => do
+      if buildDir.isSome && (lib || noMain || split != 0) then
+        IO.eprintln "--build-dir writes one C unit per module: it cannot be combined with --lib, --no-main or --split"
+        return 2
+      if buildDir.isSome then
+        match driver with
+        | .c => pure ()
+        | _ =>
+          IO.eprintln "--build-dir writes the C per-module tree; use --target c"
+          return 2
       match driver with
       | .bpf =>
         -- the input is the typed core (`bpf.toml` + `bpf-core/1`), not the untyped IR;
@@ -1063,7 +1098,8 @@ def buildCmd (tc : Toolchain) (path out : String) (entry : Wiz.Ext.Entry) (lib :
             | .ok () => IO.eprintln s!"wiz: attestation written to {file}"; pure 0
       | .c => do
         let some s ← elabFile tc path | pure 1
-        match ← Build.build tc s "main" out false lib noMain split false with
+        match ← Build.build tc s "main" out false lib noMain split false
+            (tree := buildDir.map System.FilePath.mk) with
         | .error e => IO.eprintln e; pure 1
         | .ok _ =>
           match attest with
@@ -1424,6 +1460,11 @@ def mainImpl (args : List String) : IO UInt32 := do
       if let some k := k then splitOpt.set k
       pure a
     | .error e => do IO.eprintln e; return 1
+  let args ← match takeBuildDirOpt args with
+    | .ok (d, a) => do
+      if let some d := d then buildDirOpt.set (some d)
+      pure a
+    | .error e => do IO.eprintln e; return 1
   let args ← match takeAttestOpt args with
     | .ok (o, a) => pure (a, o)
     | .error e => do IO.eprintln e; return 1
@@ -1456,6 +1497,7 @@ def mainImpl (args : List String) : IO UInt32 := do
       | .ok e => pure e
       | .error d => do IO.eprintln d.message; return 1
   let tc := { tc with backend := targetEntry.name }
+  let buildDir ← buildDirOpt.get
   match args with
   | "--selfhost-paths" :: rest => selfhostPaths (rest.headD "")
   | ["parse", "--imports", path] => importsCmd path
@@ -1465,10 +1507,12 @@ def mainImpl (args : List String) : IO UInt32 := do
   | "cache" :: "manifest" :: rest => cacheManifestCmd tc rest
   | ["check", path] => checkCmd tc path
   | "lint" :: rest => lintCmd tc rest
-  | ["build", path, "-o", out] => buildCmd tc path out targetEntry (split := split) (attest := attest)
-  | ["build", path, "-o", out, "--lib"] => buildCmd tc path out targetEntry true (split := split) (attest := attest)
+  | ["build", path, "-o", out] =>
+    buildCmd tc path out targetEntry (split := split) (attest := attest) (buildDir := buildDir)
+  | ["build", path, "-o", out, "--lib"] =>
+    buildCmd tc path out targetEntry true (split := split) (attest := attest) (buildDir := buildDir)
   | ["build", path, "-o", out, "--no-main"] =>
-    buildCmd tc path out targetEntry (noMain := true) (split := split) (attest := attest)
+    buildCmd tc path out targetEntry (noMain := true) (split := split) (attest := attest) (buildDir := buildDir)
   | "verify" :: rest => verifyCmd tc attest rest
   | "doc" :: rest => docCmd tc rest
   | "fmt" :: rest => fmtCmd tc rest

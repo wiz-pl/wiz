@@ -1479,7 +1479,15 @@ EOF
               # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
               # the GMP include the compiler build needs is repeated here; the
               # wrapper's `--ldflags`/`--gmp` stay.
-              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
+              #
+              # `wiz build --build-dir modules` also writes the per-module build tree:
+              # `modules/<module>.owiz` (the environment delta and its input keys),
+              # `.iwiz` (declaration sites/docs), and the `.c`/`.o` units. The install
+              # keeps the `.owiz`/`.iwiz` artifacts beside the binary (34 files each,
+              # 24 MiB for this graph; the `.c`/`.o` are build intermediates and stay in
+              # the build tree). Nothing reads the tree from the installed toolchain yet;
+              # `wiz build --build-dir` accepts a directory for that.
+              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name} --build-dir modules
               runHook postBuild
             '';
             installPhase = ''
@@ -1490,6 +1498,12 @@ EOF
               # and every module it can import), not just the seeded five.
               mkdir -p $out/lib
               cp -R lib/. $out/lib/
+              # The module artifacts the build wrote (`--build-dir modules` above):
+              # `.owiz` (environment delta + input keys) and `.iwiz` (sites/docs) by
+              # module path, beside the binary. The `.c`/`.o` units are not shipped.
+              mkdir -p $out/share/wiz
+              (cd modules && find . \( -name '*.owiz' -o -name '*.iwiz' \) -print |
+                xargs -r cp --parents -t "$out/share/wiz")
               # The identity the harness checks for an override (`<exe>.selfhost-id` must
               # equal `tests --selfhost-identity <name>` for this tree): a property of the
               # artifact, so a store path from CI is accepted and a stale /tmp binary is
