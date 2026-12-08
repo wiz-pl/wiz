@@ -8,8 +8,10 @@
 # does not export fails to evaluate here, in seconds, which is what the night's
 # `flake.nix:1484`/`:1504` breaks needed (`.#selfhost-compiler` was fine).
 #
-# Inputs are the *pure* packages, not seeded store paths: `drvPath` is what this file
-# is for, and a pure derivation evaluates with nothing built or substituted.
+# Inputs are the *pure* packages, not the lean job's store paths: `drvPath` is what this
+# file is for, and a pure derivation evaluates with nothing built or substituted. The
+# cached variations (`wizCacheDir`) are named separately so a change to the wrapper is
+# visible too.
 #
 # Evaluation only.  The selector evaluates it three ways:
 #   names:    nix eval --impure --json --expr 'builtins.attrNames (import …)' --apply …
@@ -32,24 +34,31 @@ let
         if (v.type or "") == "derivation" then [{ name = "pkg-${n}"; value = v; }] else [ ])
       (builtins.attrNames attrs));
 
-  # The one place CI writes the two `lib.*With` calls (ci.yml lines ~594 and ~846).
+  # The one place CI writes the `lib.*With` calls (ci.yml: `lean`, `wiz`, `packages`).
   seeded = { wiz = pkgs.wiz; tests = pkgs.tests; };
 in
   derivations pkgs // {
     # `nix build (…lib."$sys".selfhostWith { wiz = …; tests = …; }).compiler`
     "lib-selfhostWith-compiler" = (lib.selfhostWith seeded).compiler;
-    "lib-selfhostWith-checker" = (lib.selfhostWith seeded).checker;
+    # the cached variant: `wizCacheDir` changes the derivation's build phase
+    "lib-selfhostWith-cache" =
+      (lib.selfhostWith (seeded // { wizCacheDir = "/tmp/wiz-cache"; })).compiler;
     # `nix build (…lib."$sys".towerWith (builtins.storePath <wiz>))`
     "lib-towerWith-wiz" = lib.towerWith pkgs.wiz;
-    # `nix build --expr (…lib."$sys".webWith (builtins.storePath <wiz>)).<attr>` - the four
-    # web packages the `wasm` job builds with the seeded compiler (ci.yml, the
-    # pull_request branch of "nix build (wiz-web, …)"). Without these rows the
-    # touched-derivations selector never inspects them, so a change that would rebuild a
-    # web package could be skipped.
-    "lib-webWith-wiz-web" = (lib.webWith pkgs.wiz).wiz-web;
-    "lib-webWith-wiz-playground" = (lib.webWith pkgs.wiz).wiz-playground;
-    "lib-webWith-wiz-playground-ui" = (lib.webWith pkgs.wiz).wiz-playground-ui;
-    "lib-webWith-wiz-source-ui" = (lib.webWith pkgs.wiz).wiz-source-ui;
-    # scripts/lake-cache.sh: the trusted Lake seed, `(lib.withLakeCache empty-lake).unwrapped.lake`
-    "lib-withLakeCache-lake-seed" = (lib.withLakeCache lib.empty-lake).unwrapped.lake;
+    # `nix build --expr (…lib."$sys".webWithCache { wizPkg; wizCacheDir; }).<attr>` - the
+    # four web packages the `wiz` job builds. Without these rows the touched-derivations
+    # selector never inspects them, so a change that would rebuild a web package could be
+    # skipped.
+    # the cached variants (the `wiz` job's PR path)
+    "lib-webWithCache-wiz-web" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = "/tmp/wiz-cache"; }).wiz-web;
+    "lib-webWithCache-wiz-playground" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = "/tmp/wiz-cache"; }).wiz-playground;
+    "lib-webWithCache-wiz-playground-ui" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = "/tmp/wiz-cache"; }).wiz-playground-ui;
+    "lib-webWithCache-wiz-source-ui" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = "/tmp/wiz-cache"; }).wiz-source-ui;
+    # scripts/cache-build.sh: the packages built against a read-write `.lake` directory
+    "lib-withLakeDir-wiz" = (lib.withLakeDir "/tmp/wiz-lake-cache").wiz;
+    "lib-withLakeDir-tests" = (lib.withLakeDir "/tmp/wiz-lake-cache").tests;
   }

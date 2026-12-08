@@ -77,7 +77,10 @@
                                      subset's `sha256` from .github/repo-subsets.json;
                                      the prefix stops before the subset hashes, so a
                                      later run restores its own subset's previous
-                                     entry and recompiles what changed.
+                                     entry and recompiles what changed. The
+                                     read-write compile caches restore with the prefix
+                                     and save under `<prefix>run-<run_id>-<attempt>-<job>`,
+                                     so every run can extend the entry it restored.
   scripts/ci.py check-ci-shaped [--self-test] [CI_YML] [CI_SHAPED]
                                      every `lib.` call in ci.yml has a row in
                                      .github/ci-shaped.nix, the expression set
@@ -88,8 +91,8 @@
                                      makes "the derivation changed" visible to the
                                      selector. A call with no row is an error (the
                                      selector would silently not look), a row whose
-                                     call ci.yml no longer makes is a warning
-                                     (`lib.withLakeCache` is scripts/lake-cache.sh's and
+                                     call ci.yml no longer makes is a warning (a
+                                     `lib.withLakeDir` call in scripts/cache-build.sh
                                      has no ci.yml call on purpose). `--self-test`
                                      checks the rule on a synthetic pair of files
   scripts/ci.py timings [--warn-ratio F] [--max-ratio F] LOG|JSONL..
@@ -2302,7 +2305,7 @@ LIB_CALL = re.compile(
 # A row of ci-shaped.nix: `"lib-<call>-<what>" = …;`
 CI_SHAPED_ROW = re.compile(r'"lib-([A-Za-z0-9_-]+)"\s*=')
 # the other scripts that call `flake.lib` (their rows are not stale in ci-shaped.nix)
-OTHER_CALL_FILES = [os.path.join(ROOT, "scripts", "lake-cache.sh")]
+OTHER_CALL_FILES = [os.path.join(ROOT, "scripts", "cache-build.sh")]
 
 
 def lib_calls(text):
@@ -2325,8 +2328,7 @@ def check_ci_shaped(workflow=None, shaped=None):
     `scripts/touched-derivations.sh` evaluates what this file names, so a call site
     with no row would be invisible to it -- a silent hole, not a failure.
     A row whose call no checkout script calls is stale and warned about (not an error:
-    `lib.withLakeCache` is scripts/lake-cache.sh's, `lib.empty-lake` is an argument and
-    not a derivation, so neither needs a ci.yml row)."""
+    `lib.withLakeDir` is scripts/cache-build.sh's, so it needs no ci.yml row)."""
     workflow = workflow or WORKFLOW
     shaped = shaped or CI_SHAPED
     try:
@@ -2382,7 +2384,7 @@ def check_ci_shaped_self_test():
   {
     "lib-selfhostWith-compiler" = (flake.lib.${system}.selfhostWith {}).compiler;
     "lib-towerWith-wiz" = flake.lib.${system}.towerWith flake.packages.${system}.wiz;
-    "lib-withLakeCache-lake-seed" = 1;
+    "lib-withLakeDir-wiz" = 1;
   }
 """
     shaped_missing = """{ flake, system }:
@@ -2392,7 +2394,7 @@ def check_ci_shaped_self_test():
 """
     cases = [
         ("both calls have a row", shaped_ok, 0),
-        ("the withLakeCache row is extra, not an error", shaped_new, 0),
+        ("the withLakeDir row is extra, not an error", shaped_new, 0),
         ("a call with no row fails", shaped_missing, 1),
     ]
     with tempfile.TemporaryDirectory(prefix="ci-shaped-selftest-") as tmp:
