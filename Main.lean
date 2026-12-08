@@ -693,11 +693,19 @@ def fmtCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     let r? ← if a.wiz then
         -- the Wiz implementation, compiled from a state that has `import Fmt`
         let (fmtInit, _) ← initState tc "<fmt>" "import Fmt\n"
+        -- the formatter is compiled by name; the CLI's state prefixes module
+        -- declarations (`modulePrefix := true`), which would name it `Fmt.Fmt.driver`,
+        -- and `initState` only loads the loader: elaborate `import Fmt` to fill the
+        -- globals `prepareWiz` compiles
+        let fmtInit := runFrontend "import Fmt\n" { fmtInit with modulePrefix := false }
         match Fmt.prepareWiz fmtInit with
         | .error e => do
           IO.eprintln s!"wiz fmt --wiz: {e}"
           pure none
-        | .ok w => pure (some (Fmt.runWiz w init input { width := a.width, explain := a.explain }))
+        | .ok w => do
+          unless w.failed.isEmpty do
+            IO.eprintln s!"wiz fmt --wiz: unerasable declarations: {w.failed}"
+          pure (some (Fmt.runWiz w init input { width := a.width, explain := a.explain }))
       else pure (some (Fmt.run init input { width := a.width, explain := a.explain }))
     let some r := r? | return 1
     unless r.errors.isEmpty do

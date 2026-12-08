@@ -73,6 +73,8 @@ def wizFormatter : IO Wiz.Fmt.WizFmt := do
     match Wiz.Fmt.prepareWiz s with
     | .error e => throw (IO.userError s!"cannot compile the Wiz formatter: {e}")
     | .ok w =>
+      unless w.failed.isEmpty do
+        throw (IO.userError s!"the Wiz formatter has unerasable declarations: {w.failed}")
       wizRef.set (some w)
       pure w
 

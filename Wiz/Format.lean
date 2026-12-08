@@ -819,12 +819,22 @@ two on the corpus, so a divergence is a test failure rather than a silent change
 
 structure WizFmt where
   code : Wiz.Code
+  /-- declarations on the formatter's call graph that could not be erased; a reached one
+  is `Prim.unreachable` at runtime, so the test/prepare surfaces them by name -/
+  failed : List (Name × String) := []
 
 /-- Compile the Wiz formatter from a state whose globals include `import Fmt`. -/
 def prepareWiz (s : CommandState ZeroOneMany) : Except String WizFmt := do
-  match Wiz.compileReachable s.globals s.builtins ["Fmt.driver"] (externImpls := false) with
+  match Wiz.compileReachableE s.globals s.builtins ["Fmt.driver"] (externImpls := false) with
   | .error e => throw s!"cannot compile Fmt.driver: {e}"
-  | .ok code => pure { code }
+  | .ok (code, failed) =>
+    -- a declaration with neither a value nor an impl (`eraseDecl`'s `none` branch) is
+    -- erased as `Prim.unreachable` *without* an entry in `failed`; a reached one is the
+    -- panic this names, so surface it with the erasure failures
+    let noBody := code.toList.filterMap fun (n, e) => match e with
+      | .prim .unreachable args => if args.isEmpty then some (n, "no body (erased as unreachable)") else none
+      | _ => none
+    pure { code, failed := failed ++ noBody }
 
 /-- Format one command with the Wiz implementation. -/
 def formatCommandWiz (w : WizFmt) (tables : Std.HashMap Name PPFormat) (src : Array Char)
