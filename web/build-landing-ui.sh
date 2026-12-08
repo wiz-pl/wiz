@@ -43,7 +43,7 @@ if [ ! -f "$OUT/gmp/mini-gmp.c" ]; then
 fi
 # Wiz → C → wasm, the playground UI's flags without the editor/index exports: this app
 # has state, SSR, a hash and one event, and nothing else crosses the boundary.
-(cd "$ROOT" && "$WIZ" -I "$ROOT/lib" --cc emcc --cflags "-I$OUT/gmp -DWIZ_NO_THREADS -ffile-prefix-map=$ROOT=. -ffile-prefix-map=$OUT=." \
+(cd "$ROOT" && "$WIZ" -I "$ROOT/lib" --cc emcc --cflags "-sMEMORY64=1 -I$OUT/gmp -DWIZ_NO_THREADS -ffile-prefix-map=$ROOT=. -ffile-prefix-map=$OUT=." \
   --gmp "$OUT/gmp/mini-gmp.c" \
   --ldflags "-sMEMORY64=1 -sSTACK_SIZE=33554432 --no-entry \
 -sALLOW_MEMORY_GROWTH -sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,node \

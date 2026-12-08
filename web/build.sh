@@ -56,7 +56,9 @@ WIZ=${WIZ:-$ROOT/.lake/build/bin/wiz}
 # directory whose absolute paths would otherwise be recorded in the Wasm (the release
 # scan caught `/home/runner/work/wiz/wiz/web-out`). Map both to `.`; without `-g` the
 # flags still rewrite `__FILE__`/the generated C's path.
-CFLAGS="-I$OUT/gmp -DWIZ_NO_THREADS -ffile-prefix-map=$ROOT=. -ffile-prefix-map=$OUT=."
+# `-sMEMORY64` is a code-generation flag: emcc must see it when it compiles
+# each unit (the module build makes one object per module), not only at the link.
+CFLAGS="-sMEMORY64=1 -I$OUT/gmp -DWIZ_NO_THREADS -ffile-prefix-map=$ROOT=. -ffile-prefix-map=$OUT=."
 [ -z "$OPT" ] || CFLAGS="$CFLAGS -O$OPT"
 
 # 1. mini-gmp from GMP's source tarball, behind a <gmp.h>
