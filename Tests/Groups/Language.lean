@@ -108,7 +108,7 @@ def languageGroup : Group where
         failsLib "import Prelude\ndef badRel {0 n : Nat} : Nat := n" "quantity 0 but used 1"
         failsLib "import Prelude\ndef lem (n : Nat) : n = n := refl n\ndef badLin (1 n : Nat) : Nat := let h : n = n := lem n; 0" "quantity 1 but used 0"
         -- the Wiz kernel: `fun n => p n refl` at `(0 n : Unit) → n = n`, `p` a proof function
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def uPf : Tm := .lam (.lam (.var 0))\n" ++
           "def uPTy : Tm := .pi .qw (ln 1) (ln 0) (.unit (ln 1)) (.pi .qw (ln 0) (ln 0) (.eq (.unit (ln 1)) (.var 0) (.var 0)) (.eq (.unit (ln 1)) (.var 1) (.var 1)))\n" ++
           "def uQTy : Tm := .pi .qz (ln 1) (ln 0) (.unit (ln 1)) (.eq (.unit (ln 1)) (.var 0) (.var 0))\n" ++
@@ -124,7 +124,7 @@ def languageGroup : Group where
           "def sp {A : Type} {P : A → Prop} (1 p : (1 x : A) × P x) : A := let 1 (a, h) := p; a\n" ++
           "def twice (1 h : True) : True × True := (h, h)")
         failsLib "import Prelude\ndef drop (1 n : Nat) : Nat := 0" "quantity 1 but used 0"
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def lOk (ty v : Tm) : String := match checkDecl ty (.some (markClosed v ty)) with\n  | .ok _ _ => \"ok\"\n  | .err _ => \"error\"\n" ++
           "def main : IO Unit := do\n  IO.println (lOk (.pi .qo (ln 0) (ln 0) .ptrue .ptrue) (.lam (.var 0)));\n" ++
           "  IO.println (lOk (.pi .qo (ln 1) (ln 1) (.unit (ln 1)) (.unit (ln 1))) (.lam .star))\n"

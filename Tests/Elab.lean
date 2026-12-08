@@ -487,6 +487,22 @@ def ioRun (src : String) (expected : String) (args : Array String := #[]) (llvm 
     (cflags : List String := []) (split : Nat := 0) : IO Unit :=
   ioRunWith src (checkEq expected ·) args llvm cflags (split := split)
 
+/-- `src` with every `import selfhost.X` replaced by the text of `selfhost/X.wiz` (its own
+`selfhost.*` imports inlined recursively); the other `import` lines are dropped because
+the other imports stay because they load the libraries (`import IO` brings the
+Prelude into the state). For tests that run a module's text through the in-process
+loader, which has no file system: the module graph is read from disk here instead of
+through a hand-written module table. -/
+partial def inlineSelfhostImports (src : String) : IO String := do
+  let mut out : Array String := #[]
+  for l in src.splitOn "\n" do
+    if l.startsWith "import selfhost." then
+      let m := (l.drop "import selfhost.".length).toString
+      out := out.push (← inlineSelfhostImports (← IO.FS.readFile s!"selfhost/{m}.wiz"))
+    else
+      out := out.push l
+  return "\n".intercalate out.toList
+
 /-- Run a program through the CLI `wiz run` and compare its stdout. The in-process
 `runFrontend` evaluates closed `match` scrutinees while elaborating them (#422: 30+ min
 where the CLI takes 8 s), so a case whose program has many of those must use the CLI
