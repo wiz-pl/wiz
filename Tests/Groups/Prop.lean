@@ -2252,7 +2252,7 @@ def wizCase (b : Budget) : IO Unit := do
   for r in roles do
     let mine := (qs.zip expected).filter (·.1.2.1 == r)
     IO.println s!"      {mine.length} × {r} ({(mine.filter (·.2 != "error")).length} not `error`)"
-  let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+  let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
   let verdict :=
     "def rawVerdict (t : Tm) : String := match infer empty t with\n  | .ok ty _ => show .nil 0 (quote 0 ty)\n  | .err _ => \"error\"\n" ++
     "def markedVerdict (t : Tm) : String := rawVerdict (MR.tm (markInfer (TCtx.relevant empty) t))\n" ++
