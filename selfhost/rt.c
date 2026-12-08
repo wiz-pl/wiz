@@ -1597,6 +1597,10 @@ const char *wiz_sys_getenv(const char *k) {
   return v ? v : "";
 }
 
+/* `Sys.errno` (`lib/Sys.wiz`): the C library's errno, the value the Lean runtime
+   tracks in `wiz_sys_err` (`runtime/rt_sys.inc`). */
+uint64_t wiz_sys_errno(void) { return (uint64_t)errno; }
+
 /* The driver's `--cache-prune` (`selfhost/Cli.wiz`): the host runtime's directory,
    stat, unlink and wall-clock leaves (`runtime/rt_sys.inc`), in this runtime's value
    representation. A stat result is `[kind, size, mtime seconds, mtime nanoseconds,

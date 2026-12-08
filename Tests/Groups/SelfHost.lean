@@ -4244,19 +4244,19 @@ def selfHostGroup : Group where
     -- Each case runs the kernel program twice: through the Lean host, against its pinned
     -- output, and then through the self-hosted compiler, which must print the same output.
     { name := "(E-K) Kernel.wiz literals: the registered operations compute natively on literals (exact past 64 bits), with the zero shortcuts and the stuck applications of the Lean kernel", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekArithCalls
         ioRun prog ekArithExpected (split := 8)
         selfhostCompileRun prog ekArithExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: a literal and its unary numeral are convertible both ways (the equation, conversion, ind looking inside a literal)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekConvCalls
         ioRun prog ekConvExpected (split := 8)
         selfhostCompileRun prog ekConvExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: different numbers, a literal at another type and ill-typed registrations are rejected", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekRejectCalls
         ioRun prog ekRejectExpected (split := 8)
         selfhostCompileRun prog ekRejectExpected (flags := #["--rc"]) (opt := "-O0") },
@@ -4266,13 +4266,13 @@ def selfHostGroup : Group where
     -- glued until its value is needed; `vEq` does not force an expansive `Nat.pow`; `nf`
     -- computes. The pow case would allocate 2^(2^28) if the equation forced its sides.
     { name := "(B13) Kernel.wiz literals: a big literal, a glued `Nat` operation, an expansive `Nat.pow` that is not forced, and `nf` that computes", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let prog := kernel ++ "\n" ++ ekNatDefs ++ ekMain ekLazyCalls
         ioRun prog ekLazyExpected (split := 8)
         selfhostCompileRun prog ekLazyExpected (flags := #["--rc"]) (opt := "-O0") },
 
     { name := "(E-K) Kernel.wiz literals: 77 * 130 + 3 = 10013 by literals is at least 10 times faster than by unary numerals", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         -- the ratio is measured on the host build (the clock is not in the embedded
         -- prelude, so the self-hosted program below prints the verdicts only); the unary
         -- side is the slow one, so give the loaded-shard machine a longer budget
@@ -4333,7 +4333,7 @@ def selfHostGroup : Group where
           s!"def main : IO Unit := printAll {wizList calls}\n"
         selfhostCompileRun prog ("\n".intercalate expected ++ "\n") },
     { name := "the type checker in Wiz", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let defs := "def idTy : Tm := piH (.univ 0) (piH (.var 0) (.var 1))\n" ++
           "def idTm : Tm := .ann (.lam (.lam (.var 0))) idTy\n" ++
           "def cnat : Tm := piH (.univ 0) (piH (piH (.var 0) (.var 1)) (piH (.var 1) (.var 2)))\n" ++
@@ -4354,7 +4354,7 @@ def selfHostGroup : Group where
     -- constants by name, without their universe levels, so two stuck cases whose
     -- environments held `d.{0}` and `d.{1}` were convertible: a closed term of type `False`
     { name := "W1: a constant at two universe levels is not the same value (the fast path for stuck cases)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let probe :=
           "def dVal : Tm := sortsTy (piH (.sortL (.lparam \"u\")) (piH (.var 0) (piH (.var 1) (piH (piH (.var 2) .prop)\n" ++
           "  (piH (.app (.var 0) (.var 2)) (.app (.var 1) (.var 2)))))))\n" ++
@@ -4428,7 +4428,7 @@ def selfHostGroup : Group where
     { name := "Kernel.wiz quantity terms: the same variable is the same quantity, and a Σ at a stuck non-variable quantity is rejected, as in the Lean kernel (21x, review probes 7a, 15b)", run := fun _ => do
         -- (`MTm` has no `Qty` terms; the Lean kernel's verdicts are in
         -- wiz-notes/fieldq-review-probes: 7a accepted, 15b rejected by `qtyPoly`)
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         -- (mandatory sorts: the sorts pass fills the `Π`s' holes, as the frontend runs it)
         let verdict := "def piW (a b : Tm) : Tm := .pi .qw .lhole .lhole a b\n" ++
           "def verdict (t : Tm) : String := match infer empty (sortsInfer t) with\n  | .ok _ _ => \"ok\"\n  | .err _ => \"error\"\n"
@@ -4439,7 +4439,7 @@ def selfHostGroup : Group where
         selfhostCompileRun (kernel ++ "\n" ++ verdict ++ s!"def main : IO Unit := do\n  IO.println (verdict {p7a});\n  IO.println (verdict {p15b})\n")
           "ok\nerror\n" },
     { name := "the Wiz kernel agrees with the Lean kernel (400 random terms)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let mut terms : Array MTm := MTm.samples.toArray
         let mut seed := 42
         for i in [0:400] do
@@ -4485,7 +4485,7 @@ def selfHostGroup : Group where
         -- (I-2) and with no `absurd`, where the type was not seen to be a proposition: a
         -- suspended proof and a `refl` head are two proofs, equal in both kernels
         checkEq "true" (toString (conv g #[] E (pf #[.fst]) (.neutral (.refl E (.tag ls 0)) #[.fst])))
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def b2s : Bool → String\n  | .true => \"true\"\n  | .false => \"false\"\n" ++
           "def pf : Head := .hprf .nil .star\n" ++
           "def rf : Head := .hrefl (.venum 2) (.vtag 2 0)\n" ++
@@ -4527,7 +4527,7 @@ def selfHostGroup : Group where
         let m : Term ZeroOneMany := (Term.prf (.param "u") .tt).instLevels ["u"] [.zero]
         unless (eval g [] m) matches .neutral (.prf ..) #[] do throw (IO.userError "prf.{u} at u := 0 is not suspended")
         -- the Wiz kernel's traversals
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def b2s : Bool → String\n  | .true => \"true\"\n  | .false => \"false\"\n" ++
           "def z : Lvl := .lnum 0\n" ++
           "def main : IO Unit := do\n" ++
@@ -4539,7 +4539,7 @@ def selfHostGroup : Group where
           "  IO.println (b2s (tmEq (quote 1 (eval (.cons (fresh 0) .nil) (.prf z (.var 0)))) (.prf z (.var 0))))\n"
         selfhostCompileRun (kernel ++ "\n" ++ main) "true\nfalse\nfalse\nfalse\ntrue\ntrue\n" },
     { name := "P2: the proof marker is required and verified, by both kernels (terms without the marking pass)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let samples := MTm.markerSamples
         let show' (b : Bool) : String := if b then "ok" else "error"
         for (t, ok) in samples, i in [0:samples.length] do
@@ -4572,7 +4572,7 @@ def selfHostGroup : Group where
         | .error (.unmarkedProof ..) => throw (IO.userError "the error of the first check was reported")
         | .error _ => pure () },
     { name := "P1/PF-C: regularity is decided by conversion in both kernels (the probes as core terms; the type-position control)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let samples := MTm.convSamples
         let show' (b : Bool) : String := if b then "ok" else "error"
         -- the Lean kernel, by default (`conv`)
@@ -4629,7 +4629,7 @@ def selfHostGroup : Group where
         -- with both sorts known and not propositions it computes (a λ), as before
         let G : Term ZeroOneMany := .pi "x" .default ω (.unit 1) (.unit 1) ⟨1, 1⟩
         unless (vCast g (eval g [] G) (eval g [] G) e f) matches .lam .. do throw (IO.userError "an annotated Π cast is stuck")
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def shape (v : Val) : String := match whnf v with\n  | .vne (.hcast _ _ _ _) .snil => \"stuck\"\n  | .vlam _ _ => \"lam\"\n  | .vpair _ _ => \"pair\"\n  | _ => \"other\"\n" ++
           "def okT (t : Tm) : String := match infer empty t with\n  | .ok _ _ => \"ok\"\n  | .err m => m\n" ++
           "def FP : Val := eval .nil (.pi .qw (.lnum 1) (.lnum 0) (.unit (ln 1)) .ptrue)\n" ++
@@ -4655,7 +4655,7 @@ def selfHostGroup : Group where
           let ms := (← IO.monoMsNow) - t0
           unless ms < 5000 do throw (IO.userError s!"k = {k}: the Lean kernel took {ms} ms")
         -- the same term as a relevant `let` is rejected unmarked, as before
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let calls := [3, 4, 6].map fun k => s!"(rawVerdict {(MTm.proofTower k).toWiz})"
         let printAll := "def printAll : List String → IO Unit\n  | .nil => IO.pure ()\n  | .cons s ss => do\n    IO.println s;\n    printAll ss\n"
         selfhostCompileRun (kernel ++ "\n" ++ wizVerdict ++ printAll ++ s!"def main : IO Unit := printAll {wizList calls}\n") "True\nTrue\nTrue\n" },
@@ -4672,7 +4672,7 @@ def selfHostGroup : Group where
         | .ok (ty, _) =>
           unless ((reprStr (quote g 0 ty)).splitOn "a proof was not read back: it needs more than 1000000 evaluation steps").length > 1 do
             throw (IO.userError s!"the Lean read-back of the type did not stop at the budget: {(reprStr (quote g 0 ty)).take 400}")
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         -- (and the stub is no constant: the kernel rejects a term that holds it, with the message)
         let stub := "(.prf (.lnum 0) (.axiomC proofStub .star))"
         let main := s!"def main : IO Unit := do\n  IO.println (rawVerdict {t.toWiz});\n  IO.println (match infer empty {stub} with\n    | .ok _ _ => \"ok\"\n    | .err m => m)\n"
@@ -4715,7 +4715,7 @@ def selfHostGroup : Group where
             | .lam _ (.lam _ (.cast ..)) | .lam _ (.lam _ (.lam _ (.lam _ (.cast ..)))) => true
             | _ => false
           unless isStuck == !computes do throw (IO.userError s!"{name}: expected {if computes then "a reduct" else "a stuck cast"}, got {repr nf}")
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let calls := cases.map fun (_, (ty, v), _) => s!"  both {v.toWiz} {ty.toWiz};\n"
         let (_, cV) := castCase (fn 2 1 (.unit 1) (.unit 0)) (fn 2 1 (.unit 1) (.enum 2))
         let main := "def okT (t : Tm) : String := match infer empty t with\n  | .ok _ _ => \"ok\"\n  | .err _ => \"error\"\n" ++
@@ -4751,7 +4751,7 @@ def selfHostGroup : Group where
         unless (addDecl g (Decl.withSorts g d)) matches .error (.unmarkedProof ..) do throw (IO.userError "the unmarked term was not rejected for its inner proof")
         -- ... and the pass marks it
         if let .error e := addDecl g (Decl.withMarks g d) then throw (IO.userError s!"the marked term is rejected: {e}")
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def okD (v : Tm) : String := match checkDecl .ptrue (.some (sortsClosed v .ptrue)) with\n  | .ok _ _ => \"ok\"\n  | .err _ => \"error\"\n" ++
           s!"def main : IO Unit := do\n  IO.println (okD {v.toWiz});\n  IO.println (okD (markClosed {v.toWiz} .ptrue))\n"
         selfhostCompileRun (kernel ++ "\n" ++ main) "error\nok\n" },
@@ -4773,7 +4773,7 @@ def selfHostGroup : Group where
         -- `(A : Prop) → A → A`): suspended, and applying it only grows its spine
         unless (inst 1 (.enum ["a", "b"]) (.tag ["a", "b"] 1)) matches .tag _ 1 do throw (IO.userError "k.{1} did not compute")
         unless (inst 0 (.unit 0) .tt) matches .neutral (.prf ..) #[.app _, .app _] do throw (IO.userError "k.{0} was evaluated")
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let main := "def kTy : Tm := sortsTy " ++ ty.toWiz ++ "\ndef kV : Tm := markClosed " ++ v.toWiz ++ " kTy\n" ++
           "def kAt (l : Nat) (A a : Tm) : Val := whnf (eval .nil (.app (.app (.const \"k\" (.cons \"u\" .nil) (.cons (.lnum l) .nil) kV kTy) A) a))\n" ++
           "def shape : Val → String\n  | .vtag _ _ => \"tag\"\n  | .vne (.hprf _ _) (.sapp (.sapp .snil _) _) => \"suspended\"\n  | _ => \"other\"\n" ++
@@ -4782,7 +4782,7 @@ def selfHostGroup : Group where
           "  IO.println (shape (kAt 1 (.enum 2) (.tag 2 1)));\n  IO.println (shape (kAt 0 .ptrue .star))\n"
         selfhostCompileRun (kernel ++ "\n" ++ main) "error\nok\ntag\nsuspended\n" },
     { name := "the Wiz kernel checks declarations at symbolic levels like the Lean kernel", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let decls := MTm.declSamples ++ MTm.levelPuzzles 200
         let expected := decls.map leanDeclVerdict
         unless (expected.filter (· == "ok")).length ≥ 60 do throw (IO.userError "too few valid declarations")
@@ -4816,7 +4816,7 @@ def selfHostGroup : Group where
               throw (IO.userError s!"unexpected erasure at 1 / ω: {o} / {w} (expected like {kept}…)")
           | _ => throw (IO.userError s!"unexpected output: {out}") },
     { name := "D1 (Abel–Coquand): both kernels check the let-encoded program, with regularity on too (P2: its let-bound proofs are marked, and never evaluated)", run := fun _ => do
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         let control := MTm.abelCoquand false
         unless leanVerdict control != "error" do throw (IO.userError "the Lean kernel rejects the control")
         selfhostCompileRun (kernel ++ "\n" ++ wizVerdict ++ s!"def main : IO Unit := IO.println (markedVerdict {control.toWiz})\n")
@@ -5058,7 +5058,7 @@ def selfHostHostGroup : Group where
     { name := "Kernel.wiz quantity terms: the same variable is the same quantity, and a Σ at a stuck non-variable quantity is rejected, as in the Lean kernel (21x, review probes 7a, 15b)", run := fun _ => do
         -- (`MTm` has no `Qty` terms; the Lean kernel's verdicts are in
         -- wiz-notes/fieldq-review-probes: 7a accepted, 15b rejected by `qtyPoly`)
-        let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+        let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
         -- (mandatory sorts: the sorts pass fills the `Π`s' holes, as the frontend runs it)
         let verdict := "def piW (a b : Tm) : Tm := .pi .qw .lhole .lhole a b\n" ++
           "def verdict (t : Tm) : String := match infer empty (sortsInfer t) with\n  | .ok _ _ => \"ok\"\n  | .err _ => \"error\"\n"

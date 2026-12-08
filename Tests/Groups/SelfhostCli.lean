@@ -348,13 +348,13 @@ def cliGroup : Group where
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 1 c
         cliCheck err "cache miss: " "cold"
-        cliCheck err "main.wiz:3:16: error: 'secret' is private to module A [private]" "cold diagnostic"
+        cliCheck err "main.wiz:3:16: error: 'A.secret' is private to module A [private]" "cold diagnostic"
         -- a warm hit replays it: the visibility check is an elaboration-time lookup, and
         -- the key covers both modules' texts
         let (c, _, err) ← cliRun exe files #["check", "main.wiz", "--cache", cache, "-v"]
         checkEq 1 c
         cliCheck err "cache hit: " "warm"
-        cliCheck err "main.wiz:3:16: error: 'secret' is private to module A [private]" "warm diagnostic"
+        cliCheck err "main.wiz:3:16: error: 'A.secret' is private to module A [private]" "warm diagnostic"
         -- the same module with a public reference checks (a private name is visible in
         -- its own module), cold and warm
         let files2 := #[("A.wiz", "import Prelude\nprivate def secret : Nat := 42\n"),
