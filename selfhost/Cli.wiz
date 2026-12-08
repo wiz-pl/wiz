@@ -3539,7 +3539,11 @@ def dispatch : List String → IO Unit
               | .true => legacyCmd lead
               | .false => match modRoots lead with
                 | .nil => IO.println usageText
-                | .cons _ _ => legacyCmd lead
+                -- (the one-shot mode is the mode that reads `input.wiz`; a root with no
+                -- such file is the host's flags-alone usage, as `SelfhostCliDiff` pins)
+                | .cons _ _ => IO.bind (pathExists "input.wiz") (fun ok => match ok with
+                  | .true => legacyCmd lead
+                  | .false => IO.println usageText)
             | .false => usageError msg
           | .fail msg => do IO.ePrintln msg; Process.exit 1
           | .ok _ _ _ => IO.println usageText
