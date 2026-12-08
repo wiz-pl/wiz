@@ -5351,7 +5351,7 @@ def selfHostHostGroup : Group where
         let dups := seen.toList.filter fun (_, fs) => fs.length > 1
         unless dups.isEmpty do
           let parts := dups.map fun (n, fs) => s!"{n} in {", ".intercalate fs}"
-          throw (IO.userError s!"declared twice in the selfhost sources: {", ".intercalate parts}")),
+          throw (IO.userError s!"declared twice in the selfhost sources: {", ".intercalate parts}")) none,
   ]
 
 builtin_initialize registerGroup selfHostGroup

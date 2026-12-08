@@ -69,6 +69,11 @@ def libModule (m : String) : Bool := m != ""
 structure Case where
   name : String
   run  : Unit → IO Unit  -- a thunk: test bodies must not run at start-up
+  /-- A wall limit for this case alone, when its measured build is far above the
+  group default (the grail selfhost-compiler case: the nix build measured 2640 s and
+  the grail path exceeded the 3600 s default on the runner). `none` uses
+  `--test-timeout`; the result line prints whichever applied. -/
+  limit : Option Nat := none
 
 structure Group where
   name     : String
@@ -285,18 +290,20 @@ def timeoutAvailable : IO Bool := do
   timeoutAvailableRef.set (some b)
   return b
 
-/-- The limit a case's line reports: the configured one, unless this machine cannot
-enforce it. -/
-def effectiveLimit : IO (Option Nat) := do
-  if ← timeoutAvailable then testTimeLimit else pure none
+/-- The limit a case's line reports: the case's own, else the configured one, unless
+this machine cannot enforce it. -/
+def effectiveLimitOf (limit : Option Nat) : IO (Option Nat) := do
+  if ← timeoutAvailable then pure limit else pure none
+
+def effectiveLimit : IO (Option Nat) := do effectiveLimitOf (← testTimeLimit)
 
 /-- The command and arguments that run one case: the driver under `timeout` when the
 run has a wall limit (`timeout --kill-after=10 N SELF --run-case GROUP I …`), so the
 grandchildren a case starts are killed with it. -/
-def caseCommand (self : System.FilePath) (g : Group) (i : Nat) (flags : Array String) :
-    IO (String × Array String) := do
+def caseCommand (self : System.FilePath) (g : Group) (i : Nat) (flags : Array String)
+    (configured : Option Nat) : IO (String × Array String) := do
   let args := #["--run-case", g.name, toString i] ++ flags
-  if let some secs ← effectiveLimit then
+  if let some secs ← effectiveLimitOf configured then
     return ("timeout", #["--kill-after=10", toString secs, self.toString] ++ args)
   return (self.toString, args)
 
@@ -417,7 +424,6 @@ def Group.run (g : Group) (only : Option (List Nat) := none)
   -- into it); the other cases ignore it
   let part ← casePart
   let partArgs := if part.isEmpty then #[] else #["--part", part]
-  let limit ← effectiveLimit
   let mut results := #[]
   let mut n := start
   -- failures printed so far (skips are not failures: a skip is a pass with a reason)
@@ -425,8 +431,10 @@ def Group.run (g : Group) (only : Option (List Nat) := none)
   for c in g.cases, i in [0:g.cases.length] do
     if let some ixs := only then
       unless ixs.contains i do continue
+    let tl ← testTimeLimit
+    let limit ← effectiveLimitOf (c.limit <|> tl)
     let began ← IO.monoMsNow
-    let (cmd, args) ← caseCommand self g i (jobArgs ++ partArgs ++ (← flagsRef.get).toArray)
+    let (cmd, args) ← caseCommand self g i (jobArgs ++ partArgs ++ (← flagsRef.get).toArray) (c.limit <|> tl)
     let child ← IO.Process.spawn
       { cmd, args, stdin := .null, stdout := .piped, stderr := .piped }
     let outT ← IO.asTask child.stdout.readToEnd Task.Priority.dedicated
@@ -471,7 +479,11 @@ group, as it was sequentially: `Ctrl-C` at the terminal reaches the running case
 The process is the run's `timeout` wrapper when there is a wall limit (`caseCommand`). -/
 private def startCase (self : System.FilePath) (g : Group) (i : Nat) (flags : Array String) : IO Live := do
   let start ← IO.monoMsNow
-  let (cmd, args) ← caseCommand self g i flags
+  let tl ← testTimeLimit
+  let configured := match g.cases[i]? with
+    | some c => c.limit <|> tl
+    | none => tl
+  let (cmd, args) ← caseCommand self g i flags configured
   let child ← IO.Process.spawn
     { cmd, args, stdin := .null, stdout := .piped, stderr := .piped }
   let out ← IO.asTask child.stdout.readToEnd Task.Priority.dedicated
@@ -500,7 +512,6 @@ def Group.runJobs (g : Group) (jobs : Nat) (only : Option (List Nat) := none)
   let flags := (if part.isEmpty then #[] else #["--part", part]) ++ (← flagsRef.get).toArray
   let todo := (List.range g.cases.length).filter fun i => only.all (·.contains i)
   let total := total.getD todo.length
-  let limit ← effectiveLimit
   let pending ← IO.mkRef todo
   let live ← IO.mkRef ([] : List Live)
   let results ← IO.mkRef ([] : List CaseResult)
@@ -530,6 +541,8 @@ def Group.runJobs (g : Group) (jobs : Nat) (only : Option (List Nat) := none)
         live.set rest
         let some c := g.cases[l.index]?
           | throw (IO.userError s!"no case {l.index} in {g.name}")
+        let tl ← testTimeLimit
+        let limit ← effectiveLimitOf (c.limit <|> tl)
         forwardGuessLines g l.index stderr
         let r := caseResult c l.index code stdout stderr ms
         let r := if timedOut code && !r.ok then { r with output := limitMessage limit } else r

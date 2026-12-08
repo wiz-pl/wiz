@@ -206,7 +206,10 @@ def testRunnerGroup : Group where
         -- `--grail-job` too and has no flags of its own.)
         let self ← do
           let p ← IO.FS.realPath self0
-          let raw := (p.parent.getD ".") / ".." / "share/.lake/build/bin/grail"
+          -- (the wrapper's raw binary sits at `$out/share/wiz/.lake/build/bin/grail`,
+          -- the flake's `share=$out/share/wiz` layout; `$out/share/.lake/...` is not
+          -- installed, which sent CI back to the wrapper)
+          let raw := (p.parent.getD ".") / ".." / "share" / "wiz" / ".lake/build/bin/grail"
           if ← raw.pathExists then IO.FS.realPath raw else pure p
         -- `skipMissing`, not a red: a supervisor that does not speak the job protocol
         -- (`--grail-job`, the first argument) answers with its **usage** text and the jobs

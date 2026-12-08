@@ -706,8 +706,10 @@ def group : Group where
         failsLib "import Prelude\ndef f (n : Nat) : Nat := (n" "unexpected end of input; expected" },
     { name := "a failing unification under a binder fails fast (wiz-reals S1: one unfolding order per layer)", run := fun _ =>
         -- each `Int.ofPair` is `Nat.sub` five definitions deep; trying both unfolding orders
-        -- at every layer took 17 s
-        failsLibsWithin 8 ("import Int\nimport Logic\n" ++
+        -- at every layer took 17 s. The bound is 12 s: the CI library-3 shard runs 4 cases
+        -- at once and this case took 8.3 s there (CI 48091443922), while 12 s still rejects
+        -- the 17 s regression.
+        failsLibsWithin 12 ("import Int\nimport Logic\n" ++
           "def Int.ofPair (a b : Nat) : Int := Int.subNatNat a b\n" ++
           "axiom ofPair_negate (a b : Nat) : -(Int.ofPair a b) = Int.ofPair b a\n" ++
           "axiom ofPair_add (a b c d : Nat) : Int.ofPair a b + Int.ofPair c d = Int.ofPair (a + c) (b + d)\n" ++

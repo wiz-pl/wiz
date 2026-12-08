@@ -450,7 +450,12 @@ def mainImpl (args : List String) : IO UInt32 := do
     let record (g : Group) (r : CaseResult) : IO Unit := do
       if let some file := timings then
         let h ← IO.FS.Handle.mk file .append
-        h.putStrLn (timingLine shard g.name r (← effectiveLimit))
+        -- the case's own wall (or the run's), the same number the log line prints
+        let tl ← testTimeLimit
+        let configured := match g.cases[r.index]? with
+          | some c => c.limit <|> tl
+          | none => tl
+        h.putStrLn (timingLine shard g.name r (← effectiveLimitOf configured))
     let mut passed := 0
     let mut failed := 0
     let mut skipped := 0
