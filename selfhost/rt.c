@@ -1601,6 +1601,15 @@ const char *wiz_sys_getenv(const char *k) {
    tracks in `wiz_sys_err` (`runtime/rt_sys.inc`). */
 uint64_t wiz_sys_errno(void) { return (uint64_t)errno; }
 
+/* `Env.setRaw`/`Env.unsetRaw` (`lib/Sys.wiz`): 0 or errno, the Lean runtime's
+   `wiz_sys_status(setenv(...))` (`runtime/rt_sys.inc`). */
+uint64_t wiz_sys_setenv(const char *k, const char *v) {
+  return setenv(k, v, 1) < 0 ? (uint64_t)errno : 0;
+}
+uint64_t wiz_sys_unsetenv(const char *k) {
+  return unsetenv(k) < 0 ? (uint64_t)errno : 0;
+}
+
 /* `Sys.errorMessage` (`lib/Sys.wiz`): the C library's message, with the runtime's
    pseudo-errnos, as the Lean runtime's `wiz_sys_strerror` (`runtime/rt_sys.inc`). */
 const char *wiz_sys_strerror(uint64_t e) {
