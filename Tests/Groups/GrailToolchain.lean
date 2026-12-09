@@ -49,7 +49,12 @@ def toolchainGroup : Group where
         -- the test driver any more**: `--allow-missing-deps` is a flag, and the environment
         -- variable that used to be its equivalent is gone, because a variable that can turn
         -- a failure into a skip is the same defect as a `PATH` that silently finds the wrong
-        -- compiler. So the allowed set is empty for every file, including `Tests/Main.lean`.
+        -- compiler. The one environment read is the CI's cache hit log
+        -- (`WIZ_CACHE_HIT_LOG` in `Wiz/Cache.lean`): a diagnostic sink that records every
+        -- served entry, never an input, and only that file may read it. Every other file,
+        -- including `Tests/Main.lean`, reads no WIZ_* variable.
+        let allowedFor (f : System.FilePath) : List String :=
+          if f.toString == "Wiz/Cache.lean" then ["WIZ_CACHE_HIT_LOG"] else []
         let files := (← leanFiles "Wiz") ++ (← leanFiles "Grail") ++ #[System.FilePath.mk "Main.lean", "Tests/Main.lean"]
         for f in files do
           let text ← IO.FS.readFile f
@@ -58,7 +63,7 @@ def toolchainGroup : Group where
             match s.splitOn "\"" with
             | v :: _ => "WIZ" ++ v
             | [] => "WIZ?"
-          checkEq ([] : List String) reads },
+          checkEq (allowedFor f) reads },
     { name := "wiz: an unknown flag or command is an error (exit 2), the usage alone is not", run := fun _ => do
         let wiz := ".lake/build/bin/wiz"
         let run (args : Array String) := IO.Process.output { cmd := wiz, args }
