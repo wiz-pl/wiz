@@ -27,7 +27,7 @@ const ok = (cond, what, detail = "") => {
 const loom = readFileSync(new URL("../../lib/Web/Loom.wiz", import.meta.url), "utf-8");
 
 // `Loom.Patch.opOf`'s arms: `| .<ctor> … => "<op>"`, up to the next top-level definition.
-const opOf = loom.slice(loom.indexOf("def Loom.Patch.opOf"));
+const opOf = loom.slice(loom.indexOf("def Web.Loom.Patch.opOf"));
 const body = opOf.slice(0, opOf.indexOf("\n\ndef "));
 const arms = [...body.matchAll(/^\s*\|\s*\.([a-zA-Z]+)[^=]*=>\s*"([^"]+)"/gm)].map((m) => [m[1], m[2]]);
 
@@ -49,7 +49,7 @@ ok(JSON.stringify([...WIRE_OPS]) === JSON.stringify(PATCH_OPS),
 // `toJson` writes the op through `Patch.op`, so the JSON name and the dispatch name cannot
 // disagree: a literal `"op", "replace"` in `toJson` would be a second spelling.
 {
-  const toJson = loom.slice(loom.indexOf("def Loom.Patch.toJson"));
+  const toJson = loom.slice(loom.indexOf("def Web.Loom.Patch.toJson"));
   const finish = toJson.indexOf("\n\ndef Loom.patchesJson");
   const json = toJson.slice(0, finish);
   const literals = [...json.matchAll(/"op"\s*\(\s*Json\.mkStr\s+"([^"]+)"\s*\)/g)].map((m) => m[1]);
