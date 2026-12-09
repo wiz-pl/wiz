@@ -320,7 +320,7 @@ blocked: a phantom parameter whose phantom would raise the type's universe gets 
 
 The lowering's residual obligations — the properties the kernel does **not** prove about
 the Rust source — are the checked list in
-[`Tests/fixtures/feral/OBLIGATIONS.md`](../../Tests/fixtures/feral/OBLIGATIONS.md): E0502 (front end and
+`Tests/fixtures/feral/OBLIGATIONS.md`: E0502 (front end and
 lowering), the packed region (now kernel types), one use per handle (kernel types), and
 the per-scope `RegionFree` instance, each with the negative test that pins it. The
 related E0515/E0597/E0499/E0506 errors are in the same ledger; E0506 is covered by the
