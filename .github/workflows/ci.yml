@@ -1129,7 +1129,14 @@ jobs:
     # ordinary Prelude (hdl-verified 532 s + 381 s, Axi4 1297 s, bus law 251 s, the
     # 2400 s arbiter and 1800 s up-to-display cases), and the 114309fc run reached
     # case 7/14 at the 120-minute wall. The shard gets 300; the rest keep 120.
-    timeout-minutes: ${{ matrix.shard.name == 'hdl' && 300 || 120 }}
+    #
+    # A `selfhost-*` shard carries the grail self-hosted fixpoint case, which alone
+    # measured ~90 min on the runner (Tests/Groups/GrailSelfhost.lean's 6000 s build
+    # job), so its total sits at the old 120 wall: measured on 48285463090, selfhost-1
+    # finished at 90 min, selfhost-4 at 100 and selfhost-3 at 116, and selfhost-2 was
+    # cancelled at 120 with the shard still running. They get 150; `selfhost-libdiff-*`
+    # shares the name and finishes at ~50, so the wall costs it nothing.
+    timeout-minutes: ${{ matrix.shard.name == 'hdl' && 300 || (contains(matrix.shard.name, 'selfhost') && 150 || 120) }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.lean.outputs.matrix) }}
