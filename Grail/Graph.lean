@@ -461,14 +461,6 @@ def Runner.prep (r : Runner) (update : Bool) (results : TestResults) (n : Node)
         else r.judgeTest file update results (.ok (← IO.FS.readFile (out / "actual"))) })
   | .source role =>
     let (prog, self) ← r.selfhostSources role
-    -- (write the generated sources before the jobs below are planned: the link and
-    -- stage jobs read `genFile`/`genSelf` at planning time, and a stale or missing
-    -- file from a previous build keyed them on different text, so on a cold `.grail`
-    -- the next build re-ran all 29 compiler units (the "again: nothing runs" case).
-    -- The content is deterministic from the sources, and `onOk` installs the same.)
-    IO.FS.createDirAll (r.ctx.dir / ".grail" / "gen")
-    IO.FS.writeFile (r.ctx.dir / genFile role) prog
-    IO.FS.writeFile (r.ctx.dir / genSelf role) self
     let key := mixHash (hash "selfhost-source") (hash (toString [role, toString r.ctx.binId, prog]))
     pure (.job {
       key := key, timeoutMs := r.timeoutMs,
@@ -739,6 +731,18 @@ partial def Runner.schedule (r : Runner) (g : Graph)
 
 /-- Build these targets (of a package with targets `all`); false if anything failed. -/
 def Runner.build (r : Runner) (all targets : List Target) : IO Bool := do
+  -- (the generated selfhost sources the graph keys read must exist before the plan:
+  -- a cold `.grail` otherwise keys the link job on a missing file, the run installs
+  -- it, and the next build keys on the new file and re-runs all 29 compiler units --
+  -- the "again: nothing runs" check in `=grail-selfhost`)
+  for t in targets do
+    match t with
+    | .selfhost _ role =>
+      let (prog, self) ← r.selfhostSources role
+      IO.FS.createDirAll (r.ctx.dir / ".grail" / "gen")
+      IO.FS.writeFile (r.ctx.dir / genFile role) prog
+      IO.FS.writeFile (r.ctx.dir / genSelf role) self
+    | _ => pure ()
   let g ← try
       if let .error e := checkCommands all then throw (IO.userError e)
       let (_, g) ← (targets.forM fun t => do let _ ← addTarget r.ctx.dir (libsOf all) all t).run {}
