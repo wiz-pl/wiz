@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/repo-subsets.py",
-  "git": "unstaged",
+  "git": "987b1d004434e56d757cb6403fb4945890d6b48c",
   "subsets": {
     "docs": {
       "files": 123,
@@ -11,7 +11,7 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "8b2439020cd0085ce07fd5b8fbc77de4a8cbe098c702a523753b13c1440c0f22"
+      "sha256": "49e928984cf28788b2e83482a2bd3465e23c3b607509c1cbb9a2c38ae9167c34"
     },
     "lean": {
       "files": 170,
@@ -27,7 +27,7 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "edbcb06be910e5c7a046417a6c7b1fbb9bb90a48dc4a76c35b04d79db0a700d4"
+      "sha256": "09d51dc09360385a7a92132de5e675791ab55320a83cab0cee77dc65c51fd754"
     },
     "packages": {
       "files": 995,
@@ -47,19 +47,19 @@
       "sha256": "967f201133045d0d572916a2faa0a93416c0cfcf55f87a4fbd054d9a695f6f78"
     },
     "tests": {
-      "files": 553,
+      "files": 556,
       "paths": [
         "Tests/**",
         "web/**"
       ],
-      "sha256": "d74c81a3ec8be9004b908118d40dc8002ca73315a8fa424b3e86df62aa4689d7"
+      "sha256": "9c377155c8a05b1cba4ede79dd337d8dc80025135704363c46c50666842dbf97"
     },
     "wizlib": {
-      "files": 115,
+      "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "5a59875368fe01d8563eec8d05000b2b194a2490a4c1096980fcc4083408b7e1"
+      "sha256": "caf8788c0999971b9f4f101da5ba1ec87b9a7ab74409bbc2a11eaa47c4ba0a4d"
     }
   }
 }

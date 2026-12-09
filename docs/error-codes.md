@@ -50,6 +50,7 @@ table lists exactly those. Messages not listed here have no code yet.
 | `simp-lemma-conditional` | `attribute [simp] f` where `f` has a premise before its equation (S3) | `attribute [simp] f` for `f : n = 0 → g n = n` | |
 | `quantity` | a variable used against its quantity (erased, linear) | | |
 | `kernel-rejected` | any other error of the kernel's | | |
+| `test-failure` | a `test.runner` case whose expectation failed (`lib/Test.wiz`) | `test "…" expect success` with an error in its body | fix the body, or the expectation |
 | `parse-error` | the parser's errors | `def := 1` | |
 
 ## Lint codes

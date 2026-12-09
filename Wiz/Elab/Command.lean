@@ -78,6 +78,67 @@ def importErrorsText (m : String) (src : String) (errs : Array Msg) : String :=
   let throughTxt := through.toList.map fun e => s!"imported module {m} → {e.text}"
   "\n".intercalate ((if ownTxt.isEmpty then [] else [ownTxt]) ++ throughTxt)
 
+/-- The normalized options of a `test` line (`lib/Test.wiz`): the implementation(s)
+the case is for, the expectation, its output payload, and the declared time limit.
+Malformed options are collected with their position, not raised: they are reported by
+the command that owns them, and an error in a test file is the file's error. -/
+structure TestOpts where
+  /-- `lean`, `wiz`, `both`; empty is `both` -/
+  impls : List String := []
+  /-- `success`, `failure` or `output` -/
+  expect : String := "success"
+  /-- the payload of `expect output` -/
+  output : Option String := none
+  /-- seconds, for an out-of-process driver; the in-process check is bounded by the
+  checker itself -/
+  timeout : Option Nat := none
+  /-- malformed options, with their position -/
+  errors : Array (SourceInfo × String) := #[]
+  deriving Inhabited
+
+/-- Read the `test_opt` children of a `test` line (`lib/Test.wiz`). -/
+def parseTestOpts (opts : Array Syntax) : TestOpts :=
+  let bad (info : SourceInfo) (text : String) (o : TestOpts) : TestOpts :=
+    { o with errors := o.errors.push (info, text) }
+  let o := opts.foldl (init := {}) fun o opt =>
+    match opt.kind with
+    | "test_opt.optImpl" => match (opt.getArg 1).getId? with
+      | some n => { o with impls := o.impls ++ [n] }
+      | none => bad opt.info "impl needs an implementation (lean, wiz or both)" o
+    | "test_opt.optExpect" | "test_opt.optExpecting" => match (opt.getArg 1).getId? with
+      | some n =>
+        if ["success", "failure"].contains n then
+          { o with expect := n }
+        else bad opt.info s!"unknown expectation '{n}' (use success, failure or `expect output \"text\"`)" o
+      | none => bad opt.info "expect needs success, failure or output" o
+    | "test_opt.optExpectOutput" | "test_opt.optExpectingOutput" =>
+      match (opt.getArg 2).getStr? with
+      | some v => { o with expect := "output", output := some v }
+      | none => bad opt.info "expect output needs a string literal" o
+    | "test_opt.optTimeout" => match (opt.getArg 1).getNat? with
+      | some n => { o with timeout := some n }
+      | none => bad opt.info "timeout needs a number of seconds" o
+    | k => bad opt.info s!"unknown test option '{k}'" o
+  o
+
+/-- The implementation names a `test` line asks for, normalized (`both` when none is
+written). -/
+def TestOpts.implNames (o : TestOpts) : List String :=
+  if o.impls.isEmpty then ["both"] else o.impls
+
+/-- The `impl …` text of a test's result line. -/
+def TestOpts.implText (o : TestOpts) : String := ", ".intercalate o.implNames
+
+/-- Whether the implementation `impl` (`lean` for the Lean host, `wiz` for the
+self-hosted compiler) should run this case. -/
+def TestOpts.wants (o : TestOpts) (impl : String) : Bool :=
+  o.implNames.contains impl || o.implNames.contains "both"
+
+/-- One stable line of `test.runner` output. -/
+def testLine (verdict desc implText detail : String) : String :=
+  let d := if detail.isEmpty then "" else ": " ++ detail
+  s!"test {verdict}: \"{desc}\" (impl {implText}){d}"
+
 /-- (11s) A declaration, for documentation: what made it (`def`, `inductive`,
 `structure`, `class`, `instance`, `axiom`, `coinductive`, `extern`, …, or `constructor`
 and `field` for those of a type, `auxiliary` for what the elaborator adds for its own
@@ -216,6 +277,12 @@ structure CommandState (R : Type) where
   lintRules : List String := []
   /-- (lint) the target's direct imports, with the `import` command's range -/
   lintImports : Array (Name × SourceInfo) := #[]
+  /-- (test) the `test.runner` cases run, for the per-file summary line -/
+  testPassed : Nat := 0
+  /-- (test) the cases whose expectation failed -/
+  testFailed : Nat := 0
+  /-- (test) the cases skipped because they are for the other implementation -/
+  testSkipped : Nat := 0
   /-- (lint) direct imports that contribute an effect (instance, syntax, notation,
   builtin, attribute, export, FFI/link code), so `W302` never reports them -/
   lintEffectful : Std.HashSet Name := {}
@@ -361,6 +428,17 @@ def CommandState.optValue? (s : CommandState R) (n : Name) : Option OptValue :=
   match s.optValues.get? n with
   | some v => some v
   | none => (s.optDecl? n).map (·.default)
+
+/-- (test) The per-file summary line for `test.runner`, appended once by the driver
+that checked the target: a suite that ran no cases and a suite that silently lost them
+look the same otherwise. A module's cases never reach the importer (its `test.runner`
+is its own), so only the target (`module` `""`) is summarized. -/
+def CommandState.finishTests (s : CommandState R) : CommandState R :=
+  if s.module == "" && s.testPassed + s.testFailed + s.testSkipped > 0 then
+    let msg : Msg := { info := {}, severity := .info,
+                       text := s!"test summary: {s.testPassed} passed, {s.testFailed} failed, {s.testSkipped} skipped" }
+    { s with messages := s.messages.push msg }
+  else s
 
 /-- Set an option's value in the state, and apply its action (`pp.notation`/`pp.all`
 update the pretty printer's `useNotation`). -/
@@ -2043,6 +2121,11 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
                             attrUses := (dropAt inner.attrUses useIxs).filter
                               fun (a, _, _) => !localAttrNames.contains a,
                             optValues := outer.optValues,
+                            -- (test) a module's test cases are the module's (`test.runner`
+                            -- is off there unless it sets it); not the importer's summary
+                            testPassed := outer.testPassed,
+                            testFailed := outer.testFailed,
+                            testSkipped := outer.testSkipped,
                             -- (import header) the importer's header is not the module's
                             headerDone := outer.headerDone,
                             nsStack := outer.nsStack,
@@ -4503,6 +4586,107 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           d.name == n || (d.name.startsWith (n ++ ".") && !d.name.endsWith "._owned")
         report .info cmd.info ("\n".intercalate (mine.toList.map (·.toString)))
       | .error err => report .error cmd.info s!"#ir: {err}"
+  | "command.testBegin" =>
+    -- (test DSL, `lib/Test.wiz`) `test "desc" <opts> <body> end` is quoted by the
+    -- module's `macro_rules` into `_test_begin "desc" <opts> <body>`: the body is a
+    -- `test_body` syntax tree of commands, so it is checked here, not at the line that
+    -- wrote it. With `test.runner` off the body is ordinary code of this file; with it
+    -- on the body is run in a captured scope, compared with the expectation, and only
+    -- the result line is kept (the declarations it made do not leak).
+    let descStx := cmd.getArg 1
+    let desc? := (descStx.getArg 0).getStr?
+    let desc := desc?.getD ""
+    let o := parseTestOpts ((cmd.getArg 2).getArg 0).args
+    let body := ((cmd.getArg 3).getArg 0).args
+    for (info, text) in o.errors do reportC info s!"test: {text}" ErrorCode.testFailure
+    let badImpl := o.implNames.filter fun i => !["lean", "wiz", "both"].contains i
+    for i in badImpl do
+      reportC descStx.info s!"test: unknown implementation \"{i}\" (use lean, wiz or both)" ErrorCode.testFailure
+    -- the host is `lean`; `impl wiz` cases are for the self-hosted compiler and are
+    -- skipped here (the same file, checked by that compiler, runs them)
+    let runnerOn := ((← get).optValue? "test.runner").bind OptValue.asBool? |>.getD false
+    let runBody : StateM (CommandState R) Unit := do
+      for c in body do
+        let st ← get
+        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
+    if desc?.isNone then
+      reportC descStx.info "test: the description must be a string literal" ErrorCode.testFailure
+    if desc?.isNone || !badImpl.isEmpty then
+      pure ()
+    else if !runnerOn then
+      -- an ordinary check: the body is just code, in this file's scope
+      runBody
+    else if !o.wants "lean" then
+      report .info descStx.info (testLine "skipped" desc o.implText "")
+      modify fun st => { st with testSkipped := st.testSkipped + 1 }
+    else
+      let saved ← get
+      let n0 := saved.messages.size
+      runBody
+      let after ← get
+      let msgs : Array Msg := after.messages.extract n0 after.messages.size
+      let errors := msgs.filter (fun m => m.severity == .error)
+      -- what the body printed: the text of every message, one per line (`#eval`'s value,
+      -- `#check`'s type, a declaration's error, …)
+      let outputText := "\n".intercalate (msgs.toList.map (fun m => m.text))
+      let (ok, detail) := match o.expect with
+        | "failure" => if errors.isEmpty then (false, "expected failure, got no error") else (true, "")
+        | "output" =>
+          let want := o.output.getD ""
+          if outputText == want then (true, "") else (false, s!"expected output \"{want}\", got \"{outputText}\"")
+        | _ =>
+          if errors.isEmpty then (true, "")
+          else
+            let first := match errors.toList with
+              | [] => ""
+              | e :: _ => e.text
+            (false, s!"expected success, got {errors.size} error(s): {first}")
+      let line := testLine (if ok then "passed" else "failed") desc o.implText detail
+      let msg : Msg := if ok then { info := descStx.info, severity := .info, text := line }
+        else { info := descStx.info, severity := .error, text := line, code := ErrorCode.testFailure }
+      modify fun _ => { saved with
+        messages := saved.messages.push msg,
+        testPassed := saved.testPassed + (if ok then 1 else 0),
+        testFailed := saved.testFailed + (if ok then 0 else 1) }
+  | "command.expectRun" =>
+    -- `#expect "text"` before any command (`lib/Test.wiz`; `#eval_expecting <cmd> =>
+    -- "text"` expands to the same node): the command's printed messages are captured
+    -- and compared with the string. Off, the command is ordinary code; on, it runs in a
+    -- captured scope and only the result line is kept.
+    let expectedStx := cmd.getArg 1
+    let inner := cmd.getArg 2
+    let expected? := (expectedStx.getArg 0).getStr?
+    let runnerOn := ((← get).optValue? "test.runner").bind OptValue.asBool? |>.getD false
+    match expected? with
+    | none =>
+      reportC expectedStx.info "#expect: the expected text must be a string literal" ErrorCode.testFailure
+    | some expected =>
+      -- the inner command is a command of this file: a declaration in it takes the
+      -- namespace prefix like a written one (the frontend's `step` does the same for
+      -- the commands it reads)
+      let runInner : StateM (CommandState R) Unit := do
+        let st ← get
+        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy inner)
+      if !runnerOn then
+        runInner
+      else
+        let saved ← get
+        let n0 := saved.messages.size
+        runInner
+        let after ← get
+        let msgs : Array Msg := after.messages.extract n0 after.messages.size
+        let actual := "\n".intercalate (msgs.toList.map (fun m => m.text))
+        let ok := actual == expected
+        -- `reprStr`: a text with quotes or newlines stays unambiguous in the line
+        let what := s!"#expect {reprStr expected} {inner.reprint}"
+        let line := if ok then s!"test passed: {what}"
+          else s!"test failed: {what}: expected {reprStr expected}, got {reprStr actual}"
+        let msg : Msg := if ok then { info := inner.info, severity := .info, text := line }
+          else { info := inner.info, severity := .error, text := line, code := ErrorCode.testFailure }
+        modify fun _ => { saved with
+          messages := saved.messages.push msg,
+          testPassed := saved.testPassed + (if ok then 1 else 0),
+          testFailed := saved.testFailed + (if ok then 0 else 1) }
   | "command.syntax" | "command.declareSyntaxCat" =>
     match updateTables s.tables cmd with
     | .ok tables =>

@@ -1,0 +1,23 @@
+import Test
+
+-- The mixed fixture: one passing case, one case whose expectation fails, one passing
+-- `#expect` and one failing `#expect`. `wiz check` exits 1 (a failing case is an
+-- error), and the runner's lines are the golden:
+--
+--   test passed: "a passing case" (impl both)
+--   test failed: "a failing expectation" (impl both): expected failure, got no error
+--   test passed: #expect "42" #eval 40 + 2
+--   test failed: #expect "41" #eval 40 + 2: expected "41", got "42"
+--   test summary: 2 passed, 2 failed, 0 skipped
+set_option test.runner true
+
+test "a passing case" impl both expect success
+  def twice (n : Nat) : Nat := n + n
+  #check twice end
+
+test "a failing expectation" impl both expect failure
+  def fine : Nat := 1 end
+
+#expect "42" #eval 40 + 2
+
+#expect "41" #eval 40 + 2
