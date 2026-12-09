@@ -50,6 +50,16 @@ in
     "lib-webWith-wiz-playground" = (lib.webWith pkgs.wiz).wiz-playground;
     "lib-webWith-wiz-playground-ui" = (lib.webWith pkgs.wiz).wiz-playground-ui;
     "lib-webWith-wiz-source-ui" = (lib.webWith pkgs.wiz).wiz-source-ui;
+    "lib-webWith-wiz-landing-ui" = (lib.webWith pkgs.wiz).wiz-landing-ui;
+    # `nix build --expr (…lib."$sys".pagesWith (builtins.storePath <wiz>)).<attr>` -- the
+    # `docs` job's seeded chain (ci.yml, the pull_request branch of "The site and the
+    # source reader"): the API pages, the site chrome over them, the reader bundle and
+    # the CLI it links. `docs-site`'s closure carries the web bundle and the landing
+    # module the wasm job publishes; `docs-lib` carries the manual.
+    "lib-pagesWith-docs-lib" = (lib.pagesWith pkgs.wiz).docs-lib;
+    "lib-pagesWith-docs-site" = (lib.pagesWith pkgs.wiz).docs-site;
+    "lib-pagesWith-pages" = (lib.pagesWith pkgs.wiz).pages;
+    "lib-pagesWith-scry" = (lib.pagesWith pkgs.wiz).scry;
     # scripts/lake-cache.sh: the trusted Lake seed, `(lib.withLakeCache empty-lake).unwrapped.lake`
     "lib-withLakeCache-lake-seed" = (lib.withLakeCache lib.empty-lake).unwrapped.lake;
   }

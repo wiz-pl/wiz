@@ -403,7 +403,7 @@ EOF
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
-              ${wiz}/bin/wiz doc --lib -o site --reference manual
+              ${wc}/bin/wiz doc --lib -o site --reference manual
               runHook postBuild
             '';
             installPhase = ''
@@ -755,7 +755,7 @@ EOF
               export HOME=$TMPDIR
               mkdir -p $out
               while read -r name expected; do
-                ${wiz}/bin/wiz build "scripts/wasm-fixtures/$name.wiz" -o "$out/$name.wasm" --target wasm
+                ${wc}/bin/wiz build "scripts/wasm-fixtures/$name.wiz" -o "$out/$name.wasm" --target wasm
                 printf '%s\n' "$expected" > "$out/$name.expected"
               done < scripts/wasm-fixtures/expected.tsv
               cp web/wasm-host.mjs $out/wasm-host.mjs
@@ -858,12 +858,12 @@ EOF
             pname = "wiz-docs-lib";
             inherit (unwrapped) version;
             src = docsSiteSource;
-            nativeBuildInputs = [ wiz pkgs.python3 pkgs.gnugrep ];
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
               mkdir -p out
-              ${wiz}/bin/wiz doc --lib --jobs 4 -o out/docs --web ${web-bundle} \
+              ${wc}/bin/wiz doc --lib --jobs 4 -o out/docs --web ${web-bundle} \
                 --source-url ${lib.escapeShellArg "${sourceUrl}/lib/"}
               cp ${reference}/index.md out/docs/reference.md
               runHook postBuild
@@ -883,7 +883,7 @@ EOF
             pname = "wiz-docs-site";
             inherit (unwrapped) version;
             src = docsSiteSource;
-            nativeBuildInputs = [ wiz pkgs.python3 pkgs.gnugrep ];
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
@@ -960,7 +960,7 @@ EOF
             pname = "wiz-pages";
             inherit (unwrapped) version;
             src = pagesSource;
-            nativeBuildInputs = [ wiz pkgs.python3 pkgs.gnugrep ];
+            nativeBuildInputs = [ wc pkgs.python3 pkgs.gnugrep ];
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
@@ -1516,7 +1516,7 @@ EOF
               root = ./.;
               fileset = fs.unions [ ./scry ./lib ];
             };
-            nativeBuildInputs = [ wiz ];
+            nativeBuildInputs = [ wc ];
             buildInputs = [ pkgs.gmp ];
             buildPhase = ''
               runHook preBuild
@@ -1531,7 +1531,7 @@ EOF
               # and `-L` points the resolver at the store, so the tree stays free of
               # build artifacts.
               export SCRY_TREE_SITTER_C_SHARP=${tree-sitter-c-sharp}
-              ( cd scry && HOME=$TMPDIR ${wiz}/bin/grail -L ${tree-sitter-c-sharp}/src build scry )
+              ( cd scry && HOME=$TMPDIR ${wc}/bin/grail -L ${tree-sitter-c-sharp}/src build scry )
               runHook postBuild
             '';
             installPhase = ''
@@ -1621,6 +1621,21 @@ EOF
             w = packagesWithNse pkgs null { wizOverride = wizPkg; };
           in {
             inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui;
+          };
+        # `lib.pagesWith wizPkg` is `.#pages` built with that `wiz`. CI's docs job passes
+        # the lean job's store path on a pull request: before this it built the pure
+        # `.#pages`, whose `wiz` chain cold-built `wiz-unwrapped` (32 min) and `wiz` (10
+        # min) inside a 60-minute wall (CI 48285463090, cancelled at 59m27s of the
+        # build). The docs derive their pages through `docs-lib`/`docs-site`, so the same
+        # seeding reaches `wiz doc`; the web modules (`wiz-web`, the landing and source
+        # UIs, the bundle) are `wc` too and substitute from the PR cache the wasm job
+        # writes. The seed is an input, so the derivation differs from the pure `.#pages`
+        # (which master and a local `nix build` still take).
+        pagesWith = wizPkg:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; };
+          in {
+            inherit (w) docs-lib docs-site pages scry;
           };
       });
 

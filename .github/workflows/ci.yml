@@ -1491,7 +1491,7 @@ jobs:
             exit 1
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" cachix push "$CACHIX_NAME" \
-            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }}
+            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
       - name: Publish the store paths to the PR cache
         # A pull request writes only its own untrusted cache, with its own token. If the
         # repository variable or secret is absent (or this is a fork), nothing is
@@ -1505,7 +1505,7 @@ jobs:
             exit 0
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_PR_AUTH_TOKEN" cachix push "$CACHIX_PR_NAME" \
-            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }}
+            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
 
   # (11s, ci-01) The playground and the site's JavaScript, on every pull request that
   # touches `web/**` (and on a push, where `changes --all` sets web=true). `web/test.sh`
@@ -1634,11 +1634,12 @@ jobs:
     runs-on: ubuntu-latest
     # The derivations do the work now: `.#pages` is `.#docs-site` (the site's chrome over
     # `.#docs-lib`'s API pages) plus the source reader built from `.#scry` and
-    # `.#wiz-source-ui`. Cachix substitutes what it holds and the job runs no build command
-    # of its own, but a pull request's `.#docs-lib` names the pure `wiz` (not the seeded
-    # build its `lean` job made), so that chain can still compile here until a seeded
-    # `pagesWith` lands.
-    # 60 min is the cold case only (a `lib/` change with no cache).
+    # `.#wiz-source-ui`. Cachix substitutes what it holds and the job runs no build
+    # command of its own. A pull request takes `lib.pagesWith` with the lean job's
+    # seeded compiler (`wc`), so `docs-lib`/`docs-site`/`pages`/`scry`/`reference` never
+    # instantiate `wiz-unwrapped`; the web modules they consume are the wasm job's.
+    # 60 min covers the remaining cold work (`wiz doc --lib` over every module and the
+    # site/reader assembly); measured before the seed: the compiler alone was 42 min.
     timeout-minutes: 60
     outputs:
       path: ${{ steps.pages.outputs.path }}
@@ -1659,9 +1660,31 @@ jobs:
         # (`.#wiz-source-ui`) are inputs with hashes rather than steps in this job. The
         # build runs the site contract (`web/check-site.sh`) itself; the second job
         # checks the published tree again and drives the reader in Chromium.
+        #
+        # A pull request builds the chain **with the lean job's seeded compiler**
+        # (`lib.pagesWith (builtins.storePath <wiz>)`): `docs-lib`, `docs-site`, `pages`,
+        # `scry` and the manual (`reference`) all name `wc`, and the web modules the
+        # chain needs are the wasm job's (it publishes them). Without the seed the pure
+        # `.#pages` cold-built `wiz-unwrapped` for 32 minutes and `wiz` for 10 more
+        # inside this job's 60-minute wall (run 48285463090, cancelled at 59m27s of the
+        # build). The guard proves the derivation graph carries no compiler build before
+        # starting, exactly as the wasm job's does for the web packages.
         id: pages
         run: |
-          p=$(nix build .#pages --no-link --print-out-paths)
+          wiz='${{ needs.lean.outputs.wiz }}'
+          if [ "${{ github.event_name }}" = pull_request ] && [ -n "$wiz" ] \
+             && nix build --no-link "$wiz" --option max-jobs 0; then
+            sys=$(nix eval --impure --raw --expr builtins.currentSystem)
+            expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".pagesWith (builtins.storePath \"$wiz\")"
+            for attr in docs-lib docs-site pages scry; do
+              drv=$(nix eval --impure --raw --expr "($expr).$attr.drvPath")
+              nix derivation show "$drv" > "$RUNNER_TEMP/$attr.json"
+              python3 scripts/check-seeded-wiz.py "$RUNNER_TEMP/$attr.json" "$wiz"
+            done
+            p=$(nix build --impure --no-link --print-out-paths -L --expr "($expr).pages")
+          else
+            p=$(nix build .#pages --no-link --print-out-paths)
+          fi
           echo "path=$p" >> "$GITHUB_OUTPUT"
           echo "pages: $p"
           du -sh "$p"
