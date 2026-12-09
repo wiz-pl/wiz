@@ -1198,7 +1198,27 @@ def cacheInvariantsGroup : Group where
         let s2 ← sym #[]
         check (s2.exitCode == 0) s!"symbols stale: {s2.stderr}"
         check ((s2.stdout.splitOn "(elaborated)").length > 1) s!"stale .iwiz was served: {s2.stdout}"
-        check ((s2.stdout.splitOn "A.one").length > 1) s!"no A.one after fallback: {s2.stdout}" }
+        check ((s2.stdout.splitOn "A.one").length > 1) s!"no A.one after fallback: {s2.stdout}" },
+    /- The CI's last-hit log: a hit appends the served file, so `cache-truncate.py
+    --hit-log` can move its mtime forward before evicting. (The atime is not a reliable
+    stamp: a noatime mount never updates it.) -/
+    { name := "a served entry is recorded in the last-hit log", run := fun _ => do
+        let cache ← IO.FS.createTempDir
+        let log := cache / "hits.log"
+        let store ← Cache.Store.layered (R := ZeroOneMany) (some cache) [] 7
+        let key : Cache.Key := { fast := 12345, strong := "last-hit-test" }
+        store.put key (invEffect "hit" (some 1))
+        let old ← Cache.cacheHitLog.get
+        Cache.cacheHitLog.set (some log)
+        let got ← store.get key
+        Cache.cacheHitLog.set old
+        check got.isSome "the cache entry was not served"
+        let text ← IO.FS.readFile log
+        let lines := text.splitOn "\n" |>.filter (· != "")
+        check (lines.length == 1) s!"expected one hit line, got {repr lines}"
+        let line := lines.headD ""
+        check (line.endsWith ".wizc") s!"the hit line is not a cache entry: {line}"
+        check (line.startsWith cache.toString) s!"the hit is not this layer's: {line}" }
 
   ]
 

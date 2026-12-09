@@ -42,6 +42,23 @@ namespace Wiz.Cache
 
 variable {R : Type} [QRig R] [DecidableEq R] [ToString R] [QuantitySyntax R] [IsoCache R]
 
+/-- The CI's cache hit log (`WIZ_CACHE_HIT_LOG`, one served path per line). A
+read-write cache is truncated by last use; an atime is not a reliable stamp (a
+`noatime` mount never updates it), so the reader writes the entries it serves and
+`scripts/cache-truncate.py --hit-log` moves their mtimes forward before eviction.
+Best effort: a log that cannot be written never fails a hit. -/
+initialize cacheHitLog : IO.Ref (Option System.FilePath) ←
+  IO.mkRef ((← IO.getEnv "WIZ_CACHE_HIT_LOG").map System.FilePath.mk)
+
+/-- Record that `file` was served from a cache layer (see `cacheHitLog`). -/
+def recordCacheHit (file : System.FilePath) : IO Unit := do
+  match ← cacheHitLog.get with
+  | none => pure ()
+  | some log =>
+    try
+      IO.FS.withFile log .append fun h => h.putStrLn file.toString
+    catch _ => pure ()
+
 inductive Sx where
   | a (s : String)
   | l (xs : Array Sx)
@@ -2240,7 +2257,9 @@ def Store.layeredCore (write : Option System.FilePath) (reads : List System.File
       for dir in dirs do
         let f := dir / file
         if ← f.pathExists then
-          if let some e := (Sx.parse (← IO.FS.readFile f)).bind Effect.ofSx? then return some (e, none)
+          if let some e := (Sx.parse (← IO.FS.readFile f)).bind Effect.ofSx? then
+            recordCacheHit f
+            return some (e, none)
       pure none
     | some ms =>
       if ← ms.poisonedFor k then
@@ -2250,6 +2269,7 @@ def Store.layeredCore (write : Option System.FilePath) (reads : List System.File
       | some list =>
         for (ent, dir) in list do
           if let some eff ← readVerifiedEffect (R := R) (dir / ent.file) ent then
+            recordCacheHit (dir / ent.file)
             ms.bump fun c => { c with hits := c.hits + 1 }
             return some (eff, some (ent, dir))
         ms.bump fun c => { c with mismatches := c.mismatches + 1 }
@@ -2363,6 +2383,7 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
               (expected := some (ent.size, ent.sha256)) with
           | some a =>
             if a.fits binary k opts.rig then
+              recordCacheHit (dir / ent.file)
               ms.bump fun c => { c with regions := c.regions + 1 }
               return some a
             else if inWrite dir then removeRegionFiles (dir / ent.file)

@@ -36,10 +36,11 @@ it. A missing flag is an error naming the derivation, not a case that "could not
 lake test -- --selfhost-compiler "$(nix build .#selfhost-compiler --no-link --print-out-paths)/bin/compiler"
 ```
 
-CI's `lean` job builds that derivation once (`lib.selfhostWith { wiz; tests; }` over its
-seeded build on a pull request or an integration push) and passes the store path to every
-shard. This replaced the driver's `/tmp` build cache (9,257 s, 9.8 % of a suite run;
-perf H2) and the separate checker build: one source list, one binary, one identity.
+CI's `wiz` job builds that derivation once (`lib.selfhostWith { wiz; tests; wizCacheDir; }`
+over the `lean` job's build on a pull request, the pure `.#selfhost-compiler` on master)
+and passes the store path to every shard. This replaced the driver's `/tmp` build cache
+(9,257 s, 9.8 % of a suite run; perf H2) and the separate checker build: one source list,
+one binary, one identity.
 `tests --selfhost-buildinfo compiler --lib-root DIR` prints the `BuildInfo` module the
 derivation writes before building the graph.
 
@@ -1140,9 +1141,8 @@ which grail and the test driver read (`Tests/Main.lean`; flags to `lake test -- 
 `wiz` takes flags. Nothing reads environment variables.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to
-`master`. The toolchain is built **once**, with Nix: the `lean` job runs
-`nix build .#wiz .#tests` (nixpkgs' Lean, no Lake artifact cache) and publishes those
-two store paths to Cachix with
+`master`. The toolchain is built **once**, by the `lean` job, which publishes its
+`wiz` and `tests` store paths to Cachix with
 
 ```sh
 nix develop .#ci -c cachix push badlydrawnwizards $(nix path-info .#wiz .#tests)
@@ -1150,41 +1150,51 @@ nix develop .#ci -c cachix push badlydrawnwizards $(nix path-info .#wiz .#tests)
 
 The shell `.#ci` carries `cachix` from the flake's locked nixpkgs, so no global
 registry lookup is involved. `CACHIX_AUTH_TOKEN` (the repository secret) is in the
-master push step's environment only. A Nix build has no Lake artifact cache: a commit's
-first build compiles every module in the sandbox (Lean comes from nixpkgs), and a rerun
-of the same commit substitutes the store paths. Only a push to master writes the
-trusted cache; a pull request's `lean` job writes its own untrusted cache instead
+master push step's environment only. Only a push to master writes the trusted cache; a
+pull request publishes its own (cached) paths to its untrusted PR cache
 (`CACHIX_PR_NAME` and `CACHIX_PR_AUTH_TOKEN`), and without that secret it publishes
 nothing and its shards build the paths. A merge-queue run publishes nothing either, so
 its shards build too.
 
-A **pull request**'s `lean` job does not compile from scratch. A push to master's
-`lake_seed` job builds flake.nix's `withLakeCache` with `empty-lake`: a cold compile
-*inside the derivation* (the sandbox enforces it — no cache, no dev shell), whose second
-output `lake` carries what Lake wrote — `.lake/build/lib`, `.lake/build/ir`,
-`.lake/config` and the `toolchain` stamp, without `build/bin` (a consumer relinks) and
-without `.lake/cache` (the build phase keeps that in `$TMPDIR`). The job publishes that
-output's store path — the flake's `.#lake-seed` — to the trusted Cachix. A pull request
-first restores its own PR-scoped `lean` subset cache (`.subset-cache/lean`, keyed by the
-`lean` subset's sha and the toolchain, not by the whole tree), then its own previous
-untrusted seed, then names its **base commit's** `.#lake-seed` derivation and
-**substitutes** that store path from the trusted Cachix (`scripts/lake-cache.sh
-trusted`); it builds `withLakeCache <seed>`: the
-same function, so Lake recompiles only the modules whose inputs changed. The producer's
-`bin` **should** be byte-identical to the pure build's — it is the same sources compiled
-by the same Lake — and the equality is asserted by the seed measurement's `cmp` of all
-three binaries; that measurement has **not yet run in CI**, so the claim is a design
-expectation, not a measured fact. It is what would make the producer a trustworthy
-substitute for the compile; **nothing a pull request writes is read by a
-trusted job** — its only write is that PR-scoped subset cache, never the trusted
-Cachix, and the producer only ever passes `empty-lake` (its job has no restore
-step). A missing seed is `empty-lake`, the same cold
-build, never an error. Those store paths differ from the pure build's — the seed is an
-input — so the shards, `trust-ledger`, `web` and `wasm` ask for the `lean` job's
-paths directly (`nix build /nix/store/…`, which substitutes them from Cachix) instead of
-recomputing the derivation. Pushes, the merge queue and the release workflows keep the
-pure `nix build`: the trusted cache and every release artifact name the pure derivation,
-and nothing in the release path reads `withLakeCache`.
+A **pull request**'s `lean` job does not compile from scratch. It builds in a
+**read-write cache**: the job restores `.cache/lean` (the `.lake` tree) from the
+previous run of the same PR, and the derivation (`flake.nix`'s `lib.withLakeDir`,
+driven by `scripts/cache-build.sh`) symlinks `.lake` at that host directory and lets
+Lake read and write it. The derivation runs with the sandbox disabled because the
+directory is outside the store; only the PR/local path does that. Lake keys an olean on
+its inputs' content hashes, so it recompiles exactly what the branch changed. The cache
+is not a trusted seed and not a store path: a miss is the same cold compile, never a
+failure, and the job saves the directory again with `if: always()`, so a failed build
+still leaves the modules it did compile for the next attempt. The full cache key names
+`flake.lock`, `lean-toolchain`, the architecture and the `lean` subset's sha, and a
+pull request's key is PR-scoped (`pr-<N>`), so a branch never restores another branch's
+entry. The cached build's store paths differ from the pure build's, so the shards,
+`trust-ledger`, `web`, `wiz`, `docs` and `packages` ask for the `lean` job's paths
+directly (`nix build /nix/store/…`, which substitutes them from Cachix) instead of
+recomputing the derivation. Only the PR/local path runs with `sandbox = false` (the cache directory
+is a host path outside the store); a merge-queue, master or release build stays
+sandboxed, and the runner is ephemeral.
+
+The `wiz` job needs `lean` and builds the Wiz programs: the self-hosted compiler and
+the four Wasm page modules. On a pull request it restores `~/.cache/wiz` (the Wiz
+elaboration/region cache), passes `--cache` to those derivations (again with the sandbox
+disabled; the cache is a host directory), and saves it with `if: always()`; a
+merge-queue, master or dispatch run builds the pure derivations and no cache. The test
+shards need both jobs: `lean` gives them the driver, `wiz` the self-hosted compiler and
+the page modules. Nothing in `lean` builds a Wiz program.
+
+Before saving, `scripts/cache-truncate.py` caps each cache to its byte/entry budget.
+Eviction is by **last use**: a cache reader records the entries it serves (the Wiz
+`WIZ_CACHE_HIT_LOG`, or the Lean build's `.built-modules` list of rebuilt modules — the
+rest were served), the script moves those entries' mtimes to the current time, and the
+oldest mtimes are removed first. `--reset-atimes`/`--bump-hits` is the fallback for the
+`.grail` and self-hosted `/tmp` caches, which do not write a hit log (a noatime mount
+never updates atime, so the log is the precise path). The budgets are per cache and
+printed in the job.
+
+Pushes, the merge queue and the release workflows keep the pure `nix build`: the
+trusted cache and every release artifact name the pure derivation, and nothing in the
+release path reads a pull request's cache or its store paths.
 
 `.#reference` (the standard library's reference manual, made with the pure `wiz`, the
 cached one on a master push) is an input of `.#docs-lib`, so the `docs` job's
@@ -1192,16 +1202,9 @@ cached one on a master push) is an input of `.#docs-lib`, so the `docs` job's
 Every job pulls from Cachix through `cachix-action`, which is set up for substitution
 only (`skipPush: true`); on a pull request it reads the trusted cache anonymously, and
 the jobs that substitute this commit's store paths (the test shards, `trust-ledger`,
-`web`, `wasm`, `docs`, `lean` and `packages`) also add the PR cache as an extra
-substituter for that job only. No job on the critical path runs `lake build` directly,
-and the `.lake`
-Actions caches are the `lake_seed` job's cold seed, a pull request's restore of it, and
-the per-subset caches in [ci-runner.md](ci-runner.md) (a PR's `lean`
-`.subset-cache/lean`, a shard's Wiz caches,
-and the package cache); a failed job writes none of them. The shards run the
-Nix-built test driver
-(`packages.tests`), not
-`lake test`, and symlink the store `wiz`
+`web`, `wiz`, `docs`, `lean` and `packages`) also add the PR cache as an extra
+substituter for that job only. The test shards run the Nix-built test driver
+(`packages.tests`), not `lake test`, and symlink the store `wiz`
 and `grail` into the checkout's `.lake/build/bin`, which some cases and
 `scripts/trust-ledger.sh` name directly (the driver also carries the wrapped `wiz` and
 `grail` beside itself, which `Tests/Groups/Grail*.lean` look for). The dev shell (`nix develop`)
@@ -1305,17 +1308,17 @@ setup action keeps the elan cache for those
   (`web/check-site.sh`) and the Chromium reader test on that artifact. `.#pages` is the
   derivation chain `.#docs-lib` → `.#docs-site` → `.#pages` ("Nix artifacts for CI and
   releases"), so the job runs no build command of its own. It can still compile, though:
-  on a pull request `.#docs-lib` names the pure `wiz`, not the seeded build the PR's
+  on a pull request `.#docs-lib` names the pure `wiz`, not the cached build the PR's
   `lean` job made, so that chain is a cold build there (the timeout is sized for it) until
-  a seeded `pagesWith` lands. `deploy-docs` is the one master-push-only
+  a cached `pagesWith` lands. `deploy-docs` is the one master-push-only
   step: it publishes the same artifact to GitHub Pages, and it is not a required check, so
   a Pages outage does not fail the suite. `CI result` requires `docs` and `docs check`
-  together whenever code and web changed (the job needs `lean` and `wasm`, which gate the
+  together whenever code and web changed (the job needs `lean` and `wiz`, which gate the
   same condition). See "Documentation site" below.
 * **The playground and the site's JavaScript** (the `web` job): on a pull request that
   changes `web/**` (and on a push), `web/test.sh` runs with `WIZ_WEB_NO_BROWSER=1`. The
   three Wasm modules (`web/build.sh`, `web/build-playground.sh` and the playground's Loom
-  UI, `web/build-playground-ui.sh`) are not built here: the `wasm` job builds them
+  UI, `web/build-playground-ui.sh`) are not built here: the `wiz` job builds them
   once as the Nix derivations `packages.wiz-web`, `packages.wiz-playground` and
   `packages.wiz-playground-ui` (flake.nix) and publishes them to Cachix, and `web/test.sh`
   copies those directories (`WIZ_WEB_FROM`, `WIZ_PLAYGROUND_FROM`,
@@ -1714,12 +1717,15 @@ the generated reference manual (`result/index.md`, and `result/site`).
   its lookup).
 * **The Wiz build caches.** Each test shard keeps what the suite builds from Wiz
   programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`) and
-  `.grail`. The self-hosted compiler is not built by the suite: in CI the `lean` job
+  `.grail`. The self-hosted compiler is not built by the suite: in CI the `wiz` job
   builds it once (`nix build .#selfhost-compiler` on a master push;
-  `lib.selfhostWith { wiz; tests; }` over its seeded build on a pull request or an
-  integration push) and the shard passes the store path as `--selfhost-compiler`; a
-  local run passes the same flag (without one, the selfhost cases fail with the
-  derivation's name). The cache key
+  `lib.selfhostWith { wiz; tests; wizCacheDir; }` over the `lean` job's build on a pull
+  request) and the shard passes the store path as `--selfhost-compiler`; a local run
+  passes the same flag (without one, the selfhost cases fail with the derivation's
+  name). The Wiz cache is restored and saved only on a pull request, saved with
+  `if: always()`, and truncated by last use (`scripts/cache-truncate.py`); the shard's
+  key has the same PR/compiler scope as the `wiz` job's, so the first job warms the
+  cache and every shard extends it. The cache key
   starts with a hash of everything the compiler
   is made of (the `.lean` files, Lean, `flake.lock`), and partial hits only come from the
   same compiler (the elaboration cache's own keys include the wiz binary's hash, but the
@@ -1778,9 +1784,10 @@ the generated reference manual (`result/index.md`, and `result/site`).
   `"inputs"` (backends, library) for any non-docs change. The `lean` job runs whenever
   `code` changed (it emits the shard matrix every non-empty `shards` list needs); the
   `packages` and `runtime` jobs run only when their subset (`scry/`/`hdl/`/`tower/`, or
-  `runtime/`/`c/`) changed, and `web`/`wasm` when a `web/` file did. So a PR touching
-  only, say, `lib/Json.wiz` runs the `lean` job (warm: its sources and seed are
-  unchanged) and the shards, but skips the packages/runtime jobs. `CI result` counts
+  `runtime/`/`c/`) changed, and `web`/`wiz` when a `web/` file did. So a PR touching
+  only, say, `lib/Json.wiz` runs the `lean` job (warm: its sources are unchanged, so the
+  served `.lake` cache recompiles nothing) and the shards, but skips the
+  packages/runtime jobs. `CI result` counts
   a job the filter skipped as fine and a job it wanted only if it succeeded. Pushes to
   `master`, the merge queue and manual runs always run everything, so a missing input
   shows up there at the latest. A test that starts reading a new file belongs in a shard
@@ -1947,13 +1954,14 @@ that blocks when it is broken teaches people `--no-verify`.
 
 ### `lib.*With` and the derivations a diff changes
 
-`nix build .#X` evaluates the `packages` path, and CI's seeded builds go through
-`lib.selfhostWith { wiz; tests; }` and `lib.towerWith wiz` instead; a `lib` call that
+`nix build .#X` evaluates the `packages` path, and CI's builds go through
+`lib.selfhostWith { wiz; tests; wizCacheDir; }`, `lib.webWithCache { wizPkg; wizCacheDir; }`
+and `lib.towerWith wiz` instead; a `lib` call that
 reads an attribute `packages` does not export (`flake.nix:1484`, `:1504`) therefore breaks
 CI while `.#X` stays green. `.github/ci-shaped.nix` names one attribute per derivation CI
 evaluates or builds (every `packages.${system}` derivation plus each `lib.*` call as
-ci.yml writes it), and `scripts/ci.py check-ci-shaped` fails when ci.yml gains a `lib.`
-call with no row there, so the set cannot drift.
+ci.yml and scripts/cache-build.sh write it), and `scripts/ci.py check-ci-shaped` fails
+when ci.yml gains a `lib.` call with no row there, so the set cannot drift.
 
 ```sh
 scripts/touched-derivations.sh origin/integration/train13 --select-only   # seconds: eval only
@@ -2161,7 +2169,7 @@ page has no static fallback: a missing runtime module is a playground that canno
 The `.#wiz-playground` derivation runs both scripts, so one store path carries the engine
 and the page; `.#web-bundle` merges it with the other module outputs, and `.#docs-site`
 copies that bundle (`web/build-site.sh`), so on a master push the docs job runs no
-Emscripten build. On a seeded run the pure modules are not in any cache the run wrote,
+Emscripten build. On a cached run the pure modules are not in any cache the run wrote,
 so the docs job may build them.
 
 | path | what it is |

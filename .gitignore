@@ -9,7 +9,8 @@
 
 # Lean
 .lake
-.lake-seed*
+# the pull request's read-write .lake cache (CI; local builds use `.lake`)
+.cache/
 .wiz-cache/
 web/out/
 doc-site/

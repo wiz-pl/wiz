@@ -1,26 +1,33 @@
 # Wiz CI. See "Continuous integration" in docs/building.md.
 #
 # Runs on `master` (the integration branch, with the solutions in it) and on pull
-# requests into it: the full suite, split into shards (.github/test-shards.json). The
-# toolchain is built once, with Nix, and a push to master publishes it to the trusted
-# Cachix cache (a pull request publishes only to its own untrusted PR cache); the test
-# shards substitute those store paths instead of rebuilding (no Lake build and no
-# `.lake` Actions cache on the critical path).
+# requests into it: the full suite, split into shards (.github/test-shards.json). A
+# push to master publishes the built store paths to the trusted Cachix cache (a pull
+# request publishes only to its own untrusted PR cache); the test shards substitute
+# those store paths instead of rebuilding.
 #
-# Lake seeds have a direction: a push to master's `lake_seed` job builds
-# `withLakeCache empty-lake` — a cold compile *inside* the derivation, whose `.lake`
-# output is the seed — and publishes that store path (`.#lake-seed`) to the trusted
-# Cachix; a pull request restores its own untrusted seed first and otherwise names its
-# base commit's `.#lake-seed` and substitutes it from Cachix, then builds
-# `withLakeCache <seed>` (flake.nix), recompiling only the modules the branch changed.
-# Nothing a pull request writes is read by a trusted job: the producer only ever passes
-# `empty-lake` (it has no restore step), a pull request never writes this namespace, and
-# its only write is the PR-scoped `lean` subset cache (`.subset-cache/lean`, keyed by
-# the `lean` subset's sha). Pushes, the merge queue and the release path keep the pure
-# `nix build`. The exercise tree
-# (scripts/mkexercises.py) is checked only when a release is tagged: release.yml's
-# `exercise tree` job, which must pass before anything is published (it still builds
-# with Lake, as does the weekly fixpoint).
+# The Lean host (`lean`) and the Wiz builds (`wiz`) are separate sequential jobs. For a
+# pull request they build in a **read-write cache**: the `lean` job restores
+# `.cache/lean` (the `.lake` tree) and the `wiz` job restores `~/.cache/wiz` (the
+# Wiz elaboration/region cache); both save them with `if: always()` after the build,
+# so a failed compile still leaves what succeeded for the next attempt. `merge_group`,
+# master, release and dispatch runs neither restore nor save: they are cold, and what
+# lands is built from the merged tree with no branch-local state. Before a save
+# `scripts/cache-truncate.py` records the entries served this run (the reader's hit
+# log, or the atime fallback) and prunes the cache to its byte/entry budget, so
+# eviction is LRU by last use, not by write time.
+#
+# The `wiz` job needs `lean` and builds the Wiz packages (the self-hosted compiler and
+# the Wasm page modules) from the lean job's store paths; the test shards need both.
+# Nothing in `lean` builds a Wiz program.
+#
+# Trust direction: a pull request's caches are untrusted and PR-scoped. Its store paths
+# go only to the untrusted PR Cachix; its `.cache/lean`/`~/.cache/wiz` Actions entries
+# are restored only by jobs of that PR. A master push publishes the pure, cold build to
+# the trusted Cachix, and the release/attestation path stays on the pure derivation.
+# The exercise tree (scripts/mkexercises.py) is checked only when a release is tagged:
+# release.yml's `exercise tree` job, which must pass before anything is published (it
+# still builds with Lake, as does the weekly fixpoint).
 name: CI
 
 on:
@@ -103,12 +110,11 @@ defaults:
 #   docs_examples           | docs                           | code == false && docs
 #   source tarball          | release artifacts              | code
 #   attestation verifier    | scripts/attest                 | always
-#   lean                    | lean (wiz/tests build)         | code
-#   lake seed               | lean (the cold seed)           | push to master && code
+#   lean                    | lean (the host wiz/tests)      | code
+#   wiz                     | tests (selfhost + web)         | code
 #   trust ledger            | wizlib (walks lib/)            | code
 #   STC metatheory          | STC.lean, STC/                 | stc || code
 #   tests                   | tests (the shard matrix)       | shards != []
-#   wasm modules            | web (Wasm page modules)        | web
 #   web                     | web (browser-free tests)       | web
 #   docs, docs check        | docs (the published site)      | code && web, not schedule
 #   deploy docs to Pages    | docs                           | a push to master
@@ -122,11 +128,12 @@ defaults:
 # subset, so an input the table does not classify still runs every job (as
 # `changes --all` does for a push). The `lean` job also reads `tests/` and `runtime/`
 # through flake.nix's build fileset, and it emits the shard matrix, so it runs for any
-# `code` change; on a `wizlib`/`packages` change the sources and seed are unchanged and
-# the build is warm (Cachix substitutes the store paths or Lake recompiles nothing).
+# `code` change; on a `wizlib`/`packages` change the sources are unchanged and the
+# build is warm (Cachix substitutes the store paths or Lake recompiles nothing).
 #
-# Subset caches (the untrusted/PR reuse rule). `scripts/ci.py subset-key NAME
-# [--with NAME] [--scope S] [--suffix S]` prints one `key=` and one `prefix=`:
+# Read-write build caches (a pull request only; a merge-queue, master or dispatch run
+# neither restores nor saves them). `scripts/ci.py subset-key NAME [--with NAME]
+# [--scope S] [--suffix S]` prints one `key=` and one `prefix=`:
 #
 #   key    subset-v1-<name>[-<name>…]-<os>-<arch>-<toolchain12>[-<scope>]-<sha12>[-<sha12>…][-<suffix>]
 #   prefix subset-v1-<name>[-<name>…]-<os>-<arch>-<toolchain12>[-<scope>]-
@@ -135,43 +142,40 @@ defaults:
 #   <toolchain12>  first 12 hex of sha256(flake.lock + lean-toolchain)
 #   <os>/<arch>    runner.os/runner.arch, lowercased
 #
-#   job            path(s) cached                  exact key (os/arch/toolchain elided)
+#   job            path(s) cached                  restore-keys (os/arch/toolchain elided)
 #   -------------- ------------------------------- -----------------------------------
-#   lean           .subset-cache/lean             subset-v1-lean-…-<lean12>
-#   lean           .lake/docs-examples            subset-v1-lean-…-docs-examples-<lean12>
-#   docs_examples  .lake/docs-examples            subset-v1-docs-…-examples-<docs12>
-#   packages       scry/.grail                    subset-v1-packages-…-<compiler-key>-<packages12>
-#   tests          ~/.cache/wiz, .grail,          subset-v1-tests-wizlib-…-<shard>-
-#                  /tmp/wiz-selfhost-*            <compiler-key>-<selfhost/lib>-<tests12>-
-#                                                 <wizlib12>-<wiz tree>
-#   trust_ledger   .lake/trust-cache              subset-v1-wizlib-…-<driver sha>-<wizlib12>
-#   web, wasm, runtime  (no Actions cache)        their products are Nix store paths in the
-#                                                 PR Cachix cache (content-addressed) or the
-#                                                 runtime script is a temporary build
+#   lean           .cache/lean (the `.lake` tree)  subset-v1-lean-…-pr-<N>-
+#   wiz            ~/.cache/wiz                    subset-v1-tests-wizlib-…-pr-<N>-<compiler>-<inputs>-
+#   tests          ~/.cache/wiz, .grail,           (the same scope as `wiz`)
+#                  /tmp/wiz-selfhost-*
+#   lean           .lake/docs-examples             subset-v1-lean-…-docs-examples-<lean12>
+#   docs_examples  .lake/docs-examples             subset-v1-docs-…-examples-<docs12>
+#   packages       scry/.grail                     subset-v1-packages-…-<compiler-key>-<packages12>
+#   trust_ledger   .lake/trust-cache               subset-v1-wizlib-…-<driver sha>-<wizlib12>
+#   web, runtime   (no Actions cache)              their products are Nix store paths in the
+#                                                  PR Cachix cache, or a temporary build
 #
-#   * restore: `actions/cache/restore` with `key: steps.<subset-key>.outputs.key` and
-#     `restore-keys: steps.<subset-key>.outputs.prefix`, in the job that owns the subset;
-#   * save: `actions/cache/save` with the same key, guarded only by the restore's
-#     `cache-hit != 'true'`. There is no `always()`. A failed build (or a failed
-#     docs/package/test step for that cache) reaches no save step, so it cannot write a
-#     cache for the next run to trust. The lean seed is saved right after the Nix build,
-#     so a later docs/web failure does not discard it.
-#   * the trusted Lake seed is not an Actions entry: `lake_seed` publishes the
-#     `.#lake-seed` store path to Cachix, and a PR substitutes its base commit's output
-#     (`scripts/lake-cache.sh trusted`). A PR writes only the subset keys above, and a
-#     PR's Actions entries are PR-scoped and untrusted.
+#   * The `lean`/`wiz`/`tests` caches are a read-write pair: the `lean` job's `.cache/lean`
+#     is the host's `.lake`, and the `wiz` job's `~/.cache/wiz` is the elaboration cache
+#     the shards also use. They are restored on `pull_request` only, with
+#     `restore-keys` = the prefix (never an exact `key`), and saved under a per-run key
+#     `<prefix>run-<run_id>-<run_attempt>-<job>`. The exact key never exists, so
+#     `cache-hit` is false and the save always runs; a run that extends a restored entry
+#     writes a new one instead of failing on GitHub's immutable keys.
+#   * The truncate and save steps run with `if: always()` (and only for a pull
+#     request): a failed build still leaves the modules it compiled for the next
+#     attempt. Before saving, `scripts/cache-truncate.py --hit-log/--bump-hits` moves
+#     the entries served this run's last-use stamp forward, then prunes each cache to
+#     its `--max-bytes/--max-entries` budget (printed in the log).
+#   * `docs_examples`, `packages` and `trust_ledger` keep success-only entries: they are
+#     check results, not compile caches.
+#   * A PR's Actions entries are PR-scoped and untrusted; a master push publishes the
+#     pure `.#wiz`/`.#tests`/`.#selfhost-compiler` and the web modules to the trusted
+#     Cachix. The release/attestation path reads none of the PR entries.
 #
-# On this tree (linux/x64, toolchain d6162537714e) the exact keys are:
-#   subset-v1-lean-linux-x64-d6162537714e-f5590ef639de
-#   subset-v1-lean-linux-x64-d6162537714e-docs-examples-f5590ef639de
-#   subset-v1-docs-linux-x64-d6162537714e-examples-<docs12>
-#   subset-v1-packages-linux-x64-d6162537714e-<compiler-key>-c9d78b065f35
-#   subset-v1-tests-wizlib-linux-x64-d6162537714e-<shard>-<compiler-key>-<selfhost/lib>-03517ef46948-8ed9ac2c4f10-<wiz tree>
-#   subset-v1-wizlib-linux-x64-d6162537714e-<driver sha>-8ed9ac2c4f10
-# `<docs12>` is read from .github/repo-subsets.json; it is not written out here because
-# this file (`.github/**`) is part of the `docs` subset, so any edit to it moves that
-# sha. The other subset shas are stable across CI edits. The toolchain part moves with
-# flake.lock/lean-toolchain.
+# The exact keys are `scripts/ci.py subset-key`'s output (each job prints them); they
+# are not copied here, because the subset hashes and the toolchain stamp move with the
+# tree.
 
 jobs:
   # Path filters: which jobs a pull request needs (scripts/ci.py changes; the shards'
@@ -393,20 +397,24 @@ jobs:
         shell: bash
         run: python3 -m unittest discover -s scripts/attest/tests -v
 
-  # The Lean subset's job: one Nix build of `wiz` and the test driver, which is the one
-  # build every other job substitutes (a push to master publishes it; a pull request
-  # publishes only to its own untrusted cache). It also carries the checks that need the
-  # built compiler or test driver: `check-shards`, the shard matrix the `tests` job
-  # expands, the reproducibility corpus, and the docs examples (which run against the
-  # `wiz` this job just built, so a fork PR needs no second build). The package checks
-  # live in `packages`, the runtime's own compile in `runtime`; both run beside this
-  # job instead of serialising after the build.
+  # The Lean host's job: one Nix build of `wiz` and the test driver, which every other
+  # job substitutes (a push to master publishes the pure build; a pull request publishes
+  # its build only to the untrusted PR cache). A pull request's build reads and writes
+  # `.cache/lean` (the `.lake` tree) in place: the derivation's cache directory is the
+  # restored host path, not a read-only seed. A merge-queue, master or dispatch run
+  # builds the pure derivation and neither restores nor saves the cache.
+  #
+  # It also carries the checks that need the built compiler or test driver:
+  # `check-shards`, the shard matrix the `tests` job expands, the reproducibility corpus,
+  # and the docs examples (which run against the `wiz` this job just built, so a fork PR
+  # needs no second build). The Wiz builds (the self-hosted compiler and the Wasm
+  # modules) are the `wiz` job; nothing here builds a Wiz program.
   #
   # Gating: `code` (not `subset_lean` alone). The matrix is a job output, and every
-  # shard that runs needs it plus the `tests`/`wiz` store paths, so skipping this job
+  # shard that runs needs it plus the `wiz`/`tests` store paths, so skipping this job
   # on a `wizlib` or `packages` change would leave `fromJSON('')` for a non-empty
-  # `shards` list. The build itself is warm on those changes: the sources and seed are
-  # unchanged, so Cachix substitutes or Lake recompiles nothing.
+  # `shards` list. The build itself is warm on those changes: on a pull request the
+  # `.lake` cache is served; on master Cachix substitutes the store paths.
   lean:
     name: lean
     needs: changes
@@ -424,15 +432,11 @@ jobs:
       tree: solution # only the summary's title reads it (there is one tree now)
       matrix: ${{ steps.shards.outputs.matrix }}
       # what identifies the compiler and test driver (and the C toolchain they use); the
-      # test shards key their Wiz build caches on it
+      # `wiz` job and the test shards key their Wiz cache on it
       compiler-key: ${{ steps.key.outputs.compiler }}
       # the store paths of this commit's build (the shards substitute them from Cachix)
       wiz: ${{ steps.nix.outputs.wiz }}
       tests: ${{ steps.nix.outputs.tests }}
-      # the self-hosted program (perf H2): built once here and passed to the shards as
-      # `--selfhost-compiler`; the test driver no longer builds a compiler itself, and the
-      # checker role is the same program's `check --plain`
-      selfhost-compiler: ${{ steps.selfhost.outputs.compiler }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -442,7 +446,7 @@ jobs:
           # dispatch read the public cache anonymously.
           cachix-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.CACHIX_AUTH_TOKEN || '' }}
           # A pull request adds its own untrusted cache, so a store path a previous run
-          # of this PR published substitutes even when the subset cache key changed.
+          # of this PR published substitutes even when the cache key changed.
           cachix-pr-name: ${{ github.event_name == 'pull_request' && env.CACHIX_PR_NAME || '' }}
           cachix-pr-token: ${{ github.event_name == 'pull_request' && secrets.CACHIX_PR_AUTH_TOKEN || '' }}
           # no Lake here: nixpkgs' Lean builds the packages (elan is only for the
@@ -455,150 +459,92 @@ jobs:
           # what identifies the compiler and test driver (and the C toolchain they use)
           echo "compiler=${{ hashFiles('flake.lock', 'flake.nix', 'lean-toolchain', 'lake-manifest.json', 'lakefile.lean', '**/*.lean', 'runtime/**', 'c/**') }}" >> "$GITHUB_OUTPUT"
       - name: Subset cache key (the lean subset)
-        # The untrusted, subset-keyed cache: `subset-v1-lean-<os>-<arch>-<toolchain
-        # sha12>-<lean sha12>` (see scripts/ci.py subset-key and the "Subset caches"
-        # block at the top of the workflow). It names only the `lean` subset, so a
-        # `runtime` or `tests` change still offers the previous lean entry; Lake
-        # recompiles the modules whose inputs changed.
+        # The read-write `.lake` key: `subset-v1-lean-<os>-<arch>-<toolchain sha12>-
+        # pr-<N>-<lean sha12>` (see scripts/ci.py subset-key and the "Read-write build
+        # caches" block at the top of the workflow). The PR scope keeps one branch's
+        # entry out of another's; the subset's sha moves with the Lean sources, so a
+        # source change is a fresh key and Lake recompiles what changed.
         id: subset-key
         shell: bash
-        run: python3 scripts/ci.py subset-key lean >> "$GITHUB_OUTPUT"
-      - name: Restore the lean subset cache (a pull request, or an integration push)
-        # First choice of seed: this branch's previous successful `lean` build. It is
-        # untrusted (a branch writes it, a branch reads it), and independent of the
-        # trusted namespace below and of any other subset's key. The read-write cache is
-        # PR/local only: a merge-queue or branch push is cold.
-        id: subset-cache
+        run: |
+          scope=""
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            scope="pr-${{ github.event.pull_request.number }}"
+          fi
+          if [ -n "$scope" ]; then
+            python3 scripts/ci.py subset-key lean --scope "$scope" >> "$GITHUB_OUTPUT"
+          else
+            python3 scripts/ci.py subset-key lean >> "$GITHUB_OUTPUT"
+          fi
+      - name: Restore the Lean cache (a pull request)
+        # A pull request only. The `key` is this run's (never present: we save under it),
+        # so `cache-hit` is false and the save below always runs; `restore-keys` serves
+        # the most recent entry of this PR. A merge-queue or master run has no restore.
+        id: lean-cache
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .subset-cache/lean
-          key: ${{ steps.subset-key.outputs.key }}
+          path: .cache/lean
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-lean
           restore-keys: ${{ steps.subset-key.outputs.prefix }}
-      - name: Trusted Lake seed (the base commit's flake output, from Cachix)
-        # The second choice (the PR's own lean subset cache is the first): the base
-        # commit's `.#lake-seed` derivation (flake.nix). It is the same output master's
-        # `lake_seed` job builds and publishes to the trusted Cachix, so Nix names the
-        # store path and substitutes it; there is no tarball in an Actions cache, and
-        # nothing a pull request writes can enter this cache. `trusted` prints `empty`
-        # when the base predates the output or the cache does not hold it, and the build
-        # falls back to `empty-lake` (never a failure).
-        id: lake-trusted
-        if: github.event_name == 'pull_request' && steps.subset-cache.outputs.cache-hit != 'true'
-        shell: bash
-        # The base commit: on a pull request the merge target, on an integration push the
-        # commit the branch was pushed from (`before`). An all-zero `before` (a new
-        # branch) yields no seed, which is the same "empty" the script already handles.
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+      - name: Reset the Lean cache hit clock (a pull request)
+        # The derivation writes a `.built-modules` list; the atime reset is the fallback
+        # for readers that cannot write one. The truncate step below turns the served
+        # entries into recent mtimes before evicting.
+        if: github.event_name == 'pull_request'
         run: |
-          base="$BASE"
-          case "$base" in ''|*[!0]*) ;; *) echo "seed=empty" >> "$GITHUB_OUTPUT"; echo "trusted seed: empty (no base commit)"; exit 0 ;; esac
-          dir="$RUNNER_TEMP/lake-base"
-          rm -rf "$dir"; mkdir -p "$dir"
-          git fetch --no-tags --depth=1 origin "$base"
-          git archive "$base" | tar -x -C "$dir"
-          seed=$(scripts/lake-cache.sh trusted "$dir")
-          echo "seed=$seed" >> "$GITHUB_OUTPUT"
-          echo "trusted seed: $seed"
-      - name: nix build (wiz, grail and the test driver; seeded on a PR or an integration push)
+          mkdir -p .cache/lean
+          python3 scripts/cache-truncate.py .cache/lean --reset-atimes
+      - name: nix build (wiz and the test driver; the read-write .lake cache on a pull request)
         id: nix
-        # A seeded build for a pull request *and* for a push to an integration branch:
-        # both have a legitimate base to seed from (the merge target, the pushed-from
-        # commit). Before this, an integration push took the pure build and was cold every
-        # time. A master push keeps the pure build: its output is what the trusted cache
-        # publishes.
         env:
-          USE_SEED: ${{ github.event_name == 'pull_request' }}
+          USE_CACHE: ${{ github.event_name == 'pull_request' }}
         run: |
           # One build for every job: the shards substitute these store paths (master's
           # from the trusted cache; a pull request's from its PR cache when published).
           # `packages.wiz` is the default package; `packages.tests` is the test driver,
-          # from the same build.
-          # No .#reference here: only `.#docs-lib` (inside the docs job's `.#pages`)
-          # reads it, and no shard waits on it. The docs job builds it inside `.#pages`
-          # from the **pure** `wiz`: the same store path as this one on a master push,
-          # and a different one when this job takes the seeded path (`USE_SEED`), where
-          # the docs job builds or substitutes the pure toolchain itself.
-          if [ "$USE_SEED" = "true" ]; then
-            # The seeded fast path (a pull request, or an integration push): the same
-            # packages from a seeded `.lake`
-            # (flake.nix's withLakeCache, a different derivation), so Lake recompiles
-            # only the modules the branch changed. The seed is this branch's own
-            # previous lean cache, else the base commit's `.#lake-seed` substituted from
-            # the trusted Cachix, else `empty-lake` (the cold build — a miss is never a
-            # failure). This build's `.lake` is saved below under the untrusted,
-            # lean-keyed subset cache; only `lake_seed` on master publishes the trusted
-            # store path.
-            seed=$(scripts/lake-cache.sh choose .subset-cache/lean \
-              "${{ steps.lake-trusted.outputs.seed }}")
-            echo "seed: $seed"
-            scripts/lake-cache.sh build "$seed" wiz tests unwrapped.lake | tee lake-paths
+          # from the same build. No .#reference here: only `.#docs-lib` (inside the docs
+          # job's `.#pages`) reads it, and no shard waits on it.
+          if [ "$USE_CACHE" = "true" ]; then
+            # The read-write path: the derivation symlinks `.lake` at the restored
+            # `.cache/lean/.lake` and Lake extends it in place. A miss is a cold build,
+            # never a failure; a failed build's modules are saved below with `always()`.
+            scripts/cache-build.sh .cache/lean wiz tests | tee lake-paths
             wiz=$(sed -n 's/^wiz=//p' lake-paths)
             tests=$(sed -n 's/^tests=//p' lake-paths)
-            lake=$(sed -n 's/^unwrapped\.lake=//p' lake-paths)
-            scripts/lake-cache.sh save "$lake" .subset-cache/lean
           else
-            # Not a pull request (a push, the merge queue, a manual run): the pure
-            # build, which is what the trusted cache and the release path use.
+            # A push, the merge queue or a dispatch: the pure build, which is what the
+            # trusted cache and the release path use.
             nix build .#wiz .#tests --no-link -L
             wiz=$(nix path-info .#wiz)
             tests=$(nix path-info .#tests)
           fi
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
-          # The one statement of "this run built the seeded variants": the self-hosted
-          # programs below take the same branch, so an integration push (seeded) and a
-          # merge_group run (not seeded) cannot disagree with it.
-          echo "seeded=$USE_SEED" >> "$GITHUB_OUTPUT"
           echo "wiz: $wiz"; echo "tests: $tests"
           du -sh "$wiz" "$tests"
           nix path-info -S "$wiz" "$tests" | sed 's/^/closure: /'
-      - name: The self-hosted program (nix build .#selfhost-compiler)
-        # Perf H2: the suite used to build it in a `/tmp` cache keyed on the test
-        # binary's mtime, ~20 times per run (9,257 s, 9.8%). It is a derivation now, so
-        # this job builds it once and the shards take the store path through
-        # `--selfhost-compiler` (the checker role is its `check --plain`).
-        #
-        # A pull request takes `lib.selfhostWith` with this job's *seeded* `wiz`/`tests`
-        # store paths (the pure packages do not exist there, so `.#selfhost-compiler`
-        # would cold-build the pure compiler); a master push takes the pure attributes,
-        # whose outputs the trusted cache then serves to everyone.
-        id: selfhost
-        env:
-          WIZ: ${{ steps.nix.outputs.wiz }}
-          TESTS: ${{ steps.nix.outputs.tests }}
-          # the same statement the nix step took (PR *or* integration push), not a second
-          # guess at it: `event != 'push'` was wrong for merge_group (pure attributes on
-          # a run whose wiz/tests are seeded) and for an integration push (the reverse)
-          SEEDED: ${{ steps.nix.outputs.seeded }}
-        run: |
-          if [ "$SEEDED" = true ]; then
-            sys=$(nix eval --impure --raw --expr builtins.currentSystem)
-            expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".selfhostWith { wiz = builtins.storePath \"$WIZ\"; tests = builtins.storePath \"$TESTS\"; }"
-            comp=$(nix build --impure --no-link --print-out-paths --expr "($expr).compiler")
-          else
-            comp=$(nix build .#selfhost-compiler --no-link --print-out-paths)
-          fi
-          echo "compiler=$comp" >> "$GITHUB_OUTPUT"
-          du -sh "$comp"
-      - name: Truncate the lean subset cache
-        # A read-write cache: cap it before saving, so a long-lived branch cannot grow
-        # the entry without bound. The content keys inside are what make a hit correct.
+      - name: Truncate the Lean cache (a pull request)
+        # The derivation's `.built-modules` names every module Lake rebuilt; every other
+        # module under `.lake` was served, so its mtime moves to now before the oldest
+        # entries are pruned. The budget is per cache and printed.
         if: always() && github.event_name == 'pull_request'
         run: |
-          if [ -d .subset-cache/lean ]; then
-            python3 scripts/cache-truncate.py .subset-cache/lean --max-bytes 4G --max-entries 200000
+          if [ -d .cache/lean ]; then
+            python3 scripts/cache-truncate.py .cache/lean \
+              --built-log .cache/lean/.built-modules \
+              --max-bytes 4G --max-entries 200000
+            rm -f .cache/lean/.built-modules
           fi
-      - name: Save the lean subset cache (a pull request)
+      - name: Save the Lean cache (a pull request)
         # Save regardless of the build result: the modules that did compile are the next
         # run's cache. PR-scoped and untrusted; a merge-queue or branch push never reads
-        # or writes it.
-        if: always() && github.event_name == 'pull_request' && steps.subset-cache.outputs.cache-hit != 'true'
+        # or writes it. The per-run key is why a save after a restore succeeds.
+        if: always() && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .subset-cache/lean
-          key: ${{ steps.subset-key.outputs.key }}
+          path: .cache/lean
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-lean
       - name: The source tarball is reproducible under Nix
         # a second build in a different build directory, compared byte for byte
         # (Nix 2.34 calls it --rebuild; older releases spell it --check)
@@ -622,10 +568,10 @@ jobs:
             exit 1
           fi
           # .#reference is an input of `.#docs-lib` (inside the docs job's `.#pages`),
-          # not built here (#460), so it is not pushed.
+          # not built here (#460), so it is not pushed. The Wiz outputs are the `wiz`
+          # job's and are published there.
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" cachix push "$CACHIX_NAME" \
-            ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }} \
-            ${{ steps.selfhost.outputs.compiler }}
+            ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }}
       - name: Publish the store paths to the PR cache
         # A pull request writes only its own untrusted cache, with its own token. If the
         # repository variable or secret is absent (or this is a fork), nothing is
@@ -640,8 +586,7 @@ jobs:
             exit 0
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_PR_AUTH_TOKEN" cachix push "$CACHIX_PR_NAME" \
-            ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }} \
-            ${{ steps.selfhost.outputs.compiler }}
+            ${{ steps.nix.outputs.wiz }} ${{ steps.nix.outputs.tests }}
       - name: Every test case is in exactly one shard
         run: |
           python3 scripts/ci.py check-shards --self-test
@@ -708,8 +653,8 @@ jobs:
           python3 scripts/check-docs-examples.py --wiz "${{ steps.nix.outputs.wiz }}/bin/wiz"
       - name: Save the docs examples cache
         # Only a successful check reaches this step, so a failed docs check cannot write
-        # its key. The entry is a read-only check result; the lean build's own cache was
-        # already saved above, independently.
+        # its key. The entry is a read-only check result; the Lean cache was already
+        # saved above, independently.
         if: steps.docs-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -723,11 +668,11 @@ jobs:
   # "package" steps (the example index and a program built outside the checkout) is
   # here too. It runs only when `scry/`, `hdl/` or `tower/` changed.
   #
-  # It substitutes the lean job's `wiz`/`grail` (a pull request's seeded path from the
+  # It substitutes the lean job's `wiz`/`grail` (a pull request's cached path from the
   # PR cache; anything else from the trusted cache) with
   # `nix build --option max-jobs 0`, so the package builds use exactly the compiler this
   # commit publishes and the substitution never falls back to a cold `wiz-unwrapped`.
-  # Tower is built with `lib.towerWith (builtins.storePath <seeded wiz>)` and guarded by
+  # Tower is built with `lib.towerWith (builtins.storePath <wiz>)` and guarded by
   # `scripts/check-seeded-wiz.py`; Hdl and Scry keep their in-job `$wiz`/`grail` path.
   packages:
     name: packages (${{ matrix.package }})
@@ -759,7 +704,7 @@ jobs:
         with:
           cachix-name: ${{ env.CACHIX_NAME }}
           cachix-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.CACHIX_AUTH_TOKEN || '' }}
-          # to substitute the lean job's seeded `wiz` on a pull request (its store path
+          # to substitute the lean job's `wiz` on a pull request (its store path
           # is in the PR cache, or a miss falls back to the pure derivation below)
           cachix-pr-name: ${{ github.event_name == 'pull_request' && env.CACHIX_PR_NAME || '' }}
           cachix-pr-token: ${{ github.event_name == 'pull_request' && secrets.CACHIX_PR_AUTH_TOKEN || '' }}
@@ -784,8 +729,8 @@ jobs:
           path: scry/.grail
           key: ${{ steps.subset-key.outputs.key }}
           restore-keys: ${{ steps.subset-key.outputs.prefix }}
-      - name: wiz (the lean job's seeded compiler, substituted from Cachix)
-        # The seeded compiler is a store path: `nix build --option max-jobs 0` is
+      - name: wiz (the lean job's compiler, substituted from Cachix)
+        # The compiler is a store path: `nix build --option max-jobs 0` is
         # substitution only (the configured trusted/PR caches; no local build jobs), so
         # a cache miss fails here instead of falling back to the pure `.#wiz` and
         # cold-building `wiz-unwrapped`.
@@ -797,7 +742,7 @@ jobs:
             exit 1
           fi
           if ! nix build --no-link "$wiz" --option max-jobs 0; then
-            echo "::error title=packages::the seeded wiz $wiz is not substitutable from the PR or trusted cache; refusing a cold wiz-unwrapped build"
+            echo "::error title=packages::the wiz store path $wiz is not substitutable from the PR or trusted cache; refusing a cold wiz-unwrapped build"
             exit 1
           fi
           echo "wiz: substituted $wiz"
@@ -827,9 +772,9 @@ jobs:
           cd scry
           cp ../grail.local.wiz .
           "$GRAIL" -L "$TS_CS/src" build scry
-      - name: "tower is the third package build (seeded with the lean job's wiz)"
+      - name: "tower is the third package build (with the lean job's wiz)"
         if: matrix.package == 'tower'
-        # `lib.towerWith (builtins.storePath <seeded wiz>)` makes the seeded compiler an
+        # `lib.towerWith (builtins.storePath <wiz>)` makes that compiler an
         # input source of tower-unwrapped, so Nix substitutes it and never starts
         # `wiz-unwrapped`. The guard asserts that on the derivation graph before the
         # build; it is what the old `nix build .#tower` lacked.
@@ -912,72 +857,6 @@ jobs:
         # dev-shell check now: `nix develop -c scripts/test-embed.sh`.)
         run: scripts/test-runtime.sh
 
-  # The trusted Lake seed (a push to master). The trust direction is in
-  # scripts/lake-cache.sh's header and in docs/building.md; it is structural here:
-  #
-  #   * the producer is `withLakeCache empty-lake`: the same function a pull request
-  #     calls, applied to an empty seed, so the **sandbox** is the cold boundary —
-  #     no cache is restored, no dev shell, no impure path. Its `bin` is **expected** to
-  #     be byte-identical to the pure build's (the same compile); the seed measurement's
-  #     `cmp` is the evidence and has not yet run, so this is a design expectation, not a
-  #     measured fact, and it is what makes the producer a trustworthy substitute;
-  #   * its `unwrapped.lake` output (`.lake/build/lib`, `.lake/build/ir`, `.lake/config`
-  #     and the toolchain stamp; no `build/bin`, no `.lake/cache`) is the seed,
-  #     `.#lake-seed`. The job publishes that store path to the trusted Cachix; this
-  #     job is its only writer. A pull request names its base commit's same output and
-  #     substitutes the path (`scripts/lake-cache.sh trusted`) — there is no trusted
-  #     Actions-cache entry for `.lake`, and a pull request writes only its own
-  #     PR-scoped subset cache;
-  #   * nothing waits on it (it runs beside `lean`, off the shards' critical path). It
-  #     needs no elan (`lean: false`): nixpkgs' Lean compiles it, exactly as the pure
-  #     build does.
-  lake_seed:
-    name: lake seed
-    needs: changes
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    # the cold compile (no prewarm: this job builds only `unwrapped`), with slack
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: ./.github/actions/setup
-        with:
-          cachix-name: ${{ env.CACHIX_NAME }}
-          # substitution only here (cachix-action's skipPush); the explicit step below
-          # publishes exactly this job's seed
-          cachix-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          # nixpkgs' Lean, as the pure build uses: no elan and no dev-shell `lake build`
-          lean: false
-      - name: Build the cold seed (.#lake-seed)
-        # There is no restore step anywhere in this job: the seed comes from this
-        # derivation (`withLakeCache empty-lake`'s `lake` output), so a pull request's
-        # `.lake` can never become the trusted one. The store path is pushed below; a
-        # pull request names its base commit's same output and substitutes it.
-        id: seed
-        shell: bash
-        run: |
-          lake=$(nix build .#lake-seed --no-link --print-out-paths -L)
-          echo "seed: $lake"
-          echo "lake=$lake" >> "$GITHUB_OUTPUT"
-      - name: Publish the trusted seed to Cachix
-        # The trusted substituter is the only place a pull request can get this seed.
-        # An empty token would silently stop the seed from advancing (review ci-13), so
-        # fail loudly, as the `lean` job's publish step does.
-        env:
-          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-        run: |
-          if [ -z "$CACHIX_AUTH_TOKEN" ]; then
-            echo "::error title=Cachix::CACHIX_AUTH_TOKEN is empty on a run that must publish"
-            exit 1
-          fi
-          nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" \
-            cachix push "$CACHIX_NAME" "${{ steps.seed.outputs.lake }}"
-          # A pull request's `trusted` check reads this cache; a push that did not make
-          # the seed substitutable would silently send every PR back to a cold build.
-          nix path-info --store "https://$CACHIX_NAME.cachix.org" \
-            "${{ steps.seed.outputs.lake }}" >/dev/null
-          echo "published and substitutable: ${{ steps.seed.outputs.lake }}"
-
   # The trust ledger (scripts/trust-ledger.sh, .github/trust-baseline.tsv): every
   # declaration of `lib/` (and the axiom-free example) goes through `#print axioms`, and a
   # source of trust the reviewed baseline does not list fails the run, as does an expired
@@ -1018,7 +897,7 @@ jobs:
       - name: nix build (the test driver, from Cachix), and point .lake at it
         id: nix
         run: |
-          # The lean job's driver (a PR's from the seeded build); a store path
+          # The lean job's driver (a PR's from the cached build); a store path
           # substitutes directly, and a missing one (a fork, or a lean job whose paths
           # were not published) falls back to the derivation.
           tests='${{ needs.lean.outputs.tests }}'
@@ -1115,8 +994,8 @@ jobs:
   # fork, or a pull request with no PR cache, builds them here.
   tests:
     name: test (${{ matrix.shard.name }})
-    needs: [changes, lean]
-    if: needs.changes.outputs.shards != '[]'
+    needs: [changes, lean, wiz]
+    if: needs.changes.outputs.shards != '[]' && needs.wiz.result == 'success'
     # A "heavy" shard (.github/test-shards.json) runs on the self-hosted runner whose
     # label is the repository variable WIZ_RUNNER_HEAVY (docs/ci-runner.md), when that is
     # set and the code is this repository's: a pull request from a fork never runs there
@@ -1170,17 +1049,18 @@ jobs:
         id: nix
         run: |
           # The store paths the lean job published (master's pure ones; a pull
-          # request's from its seeded `.lake` build). Asking for a store path
+          # request's from its cached `.lake` build), and the `wiz` job's self-hosted
+          # compiler. Asking for a store path
           # substitutes it from the caches directly — the derivation hash of a PR's
           # cached build cannot be recomputed here — and a fork (no PR cache) or a
           # missing path falls back to the derivation, as before.
           wiz='${{ needs.lean.outputs.wiz }}'
           tests='${{ needs.lean.outputs.tests }}'
-          # the self-hosted programs are store paths too (perf H2), and nothing else in
-          # this job demands them: without this line they stay strings and every case
-          # that uses one fails to exec - or, in a group that turns any error into a
+          # the self-hosted program is the `wiz` job's store path (perf H2), and nothing
+          # else in this job demands it: without this line it stays a string and every
+          # case that uses one fails to exec - or, in a group that turns any error into a
           # skip, disappears as "the selfhost compiler is unavailable".
-          shc='${{ needs.lean.outputs.selfhost-compiler }}'
+          shc='${{ needs.wiz.outputs.selfhost-compiler }}'
           if [ -z "$wiz" ] || [ -z "$tests" ] || ! nix build --no-link "$wiz" "$tests"; then
             nix build .#wiz .#tests --no-link -L
             wiz=$(nix path-info .#wiz)
@@ -1215,25 +1095,25 @@ jobs:
       # What the suite builds from Wiz programs, kept between runs: the elaboration cache
       # (`--cache`, which the grail-selfhost test uses) and grail's `.grail` (the test's
       # build of the self-hosted checker). The self-hosted compiler itself is the store
-      # path `lean` hands this job. The cache key carries the compiler inputs
+      # path the `wiz` job hands this job. The cache key carries the compiler inputs
       # (`compiler-key`); `restore-keys` stops at that hash, so a
       # Prelude change never restores a checker built from the old one; entries restored
       # under the same hash saw the same selfhost/lib sources, and both the elaboration
       # cache and the selfhost programs' inputs are then identical or content-addressed,
       # so a partial hit (other Wiz files) is safe.
       - name: Subset cache key (the tests subset)
-        # `subset-v1-tests-wizlib-<os>-<arch>-<toolchain sha12>-<shard>-
-        # <compiler-key>-<selfhost/lib hash>-<tests sha12>-<wizlib sha12>-<all Wiz
-        # files hash>`.
-        # The required components are the `tests` subset's sha and the toolchain; the
-        # scope adds the shard, the driver's compiler key and the selfhost/lib inputs
-        # whose programs the cache holds (a Prelude change must not restore a checker
-        # built from the old one), and the suffix is the whole Wiz tree the shard saw.
-        # `wizlib` is a second subset in the key because the cache reads `lib/`.
+        # `subset-v1-tests-wizlib-<os>-<arch>-<toolchain sha12>-pr-<N>-<compiler-key>-
+        # <selfhost/lib hash>-<tests sha12>-<wizlib sha12>-<shard>-<all Wiz files hash>`.
+        # The scope is shared with the `wiz` job (PR, compiler key, selfhost/lib inputs),
+        # so a shard restores the entry that job just wrote; the shard name and the Wiz
+        # tree hash are in the suffix (the exact key) and not in the restore prefix, so
+        # the first shard of a run restores the base entry and the later ones can restore
+        # any shard's. `wizlib` is a second subset in the key because the cache reads
+        # `lib/`.
         id: subset-key
         shell: bash
         run: |
-          # A pull request's entry is PR-scoped: master's `.cache/wiz` is never offered
+          # A pull request's entry is PR-scoped: master's `~/.cache/wiz` is never offered
           # to it (the trusted layer is the packaged Nix cache below), and its own
           # previous runs still match.
           prefix=""
@@ -1241,28 +1121,50 @@ jobs:
             prefix="pr-${{ github.event.pull_request.number }}-"
           fi
           python3 scripts/ci.py subset-key tests --with wizlib \
-            --scope "${prefix}${{ matrix.shard.name }}-${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/*.wiz', 'selfhost/Tables.wiz', 'lib/*.wiz') }}" \
-            --suffix "${{ hashFiles('**/*.wiz') }}" >> "$GITHUB_OUTPUT"
+            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/**', 'lib/**') }}" \
+            --suffix "${{ matrix.shard.name }}-${{ hashFiles('**/*.wiz') }}" >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
-      - name: Restore the Wiz build caches (writable; PR-scoped on a pull request)
+      - name: Restore the Wiz build caches (a pull request)
+        # A pull request only. The key is this run's (never present: we save under it),
+        # so `cache-hit` is false and the save below always runs; `restore-keys` serves
+        # the most recent entry of this PR, which may be the `wiz` job's base entry or
+        # another shard's. A merge-queue or master run has no restore.
         id: wiz-cache
+        if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/wiz
             .grail
             /tmp/wiz-selfhost-*
-          key: ${{ steps.subset-key.outputs.key }}
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard.name }}
           restore-keys: ${{ steps.subset-key.outputs.prefix }}
+      - name: Reset the Wiz cache hit clock (a pull request)
+        # `WIZ_CACHE_HIT_LOG` is the precise stamp (the reader writes every entry it
+        # serves); the atime reset is the fallback for `.grail` and the self-hosted
+        # `/tmp` cache, which do not write one.
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir -p "$HOME/.cache/wiz" .grail
+          python3 scripts/cache-truncate.py "$HOME/.cache/wiz" --reset-atimes
+          python3 scripts/cache-truncate.py .grail --reset-atimes
+          shopt -s nullglob
+          for d in /tmp/wiz-selfhost-*; do
+            python3 scripts/cache-truncate.py "$d" --reset-atimes
+          done
       - name: tests -- ${{ matrix.shard.name }}
         env:
           SELECT: ${{ matrix.shard.select }}
           JOBS: ${{ matrix.shard.jobs }}
           ALLOW_MISSING_DEPS: "${{ matrix.shard['allow-missing-deps'] }}"
-          # the realised self-hosted compiler from this job's nix step (not
-          # `needs.lean.outputs`, which is a string that may name a path this runner never
-          # substituted); empty means the selfhost cases fail with the derivation's name
+          # the realised self-hosted compiler from the `wiz` job (not a `needs` string
+          # that may name a path this runner never substituted); empty means the selfhost
+          # cases fail with the derivation's name
           SELFHOST_COMPILER: ${{ steps.nix.outputs.selfhost_compiler }}
+          # the reader's last-hit stamp: every cache entry `wiz`/`grail`/the driver
+          # serves is appended here, and `cache-truncate.py --hit-log` moves its mtime
+          # forward before eviction (a filesystem mounted noatime never updates atime).
+          WIZ_CACHE_HIT_LOG: ${{ runner.temp }}/wiz-cache-hits.txt
         run: |
           mapfile -t sel <<< "$SELECT"
           mkdir -p logs ~/.cache/wiz
@@ -1315,18 +1217,39 @@ jobs:
             "${shflags[@]}" \
             --timings "logs/${{ matrix.shard.name }}.jsonl" \
             --shard "${{ matrix.shard.name }}" "${sel[@]}" 2>&1 | tee "logs/${{ matrix.shard.name }}.log"
-      - name: Save the Wiz build caches (PR-scoped on a pull request)
-        # Only a shard whose tests passed reaches this step (the old `always()` wrote a
-        # failed shard's cache). A shard that succeeds while another subset fails still
-        # saves its own key, so the next run of this PR restores it.
-        if: steps.wiz-cache.outputs.cache-hit != 'true'
+      - name: Truncate the Wiz build caches (a pull request)
+        # The reader's hit log is the precise last-use stamp for `~/.cache/wiz`; the
+        # `.grail` and self-hosted `/tmp` caches use the atime fallback. Each cache has
+        # its own budget, printed in the log, and a failure to truncate never hides the
+        # test verdict (the save below still runs with `always()`).
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -d "$HOME/.cache/wiz" ]; then
+            python3 scripts/cache-truncate.py "$HOME/.cache/wiz" \
+              --hit-log "${WIZ_CACHE_HIT_LOG:-$RUNNER_TEMP/wiz-cache-hits.txt}" \
+              --max-bytes 4G --max-entries 200000
+          fi
+          if [ -d .grail ]; then
+            python3 scripts/cache-truncate.py .grail --bump-hits \
+              --max-bytes 2G --max-entries 200000
+          fi
+          shopt -s nullglob
+          for d in /tmp/wiz-selfhost-*; do
+            python3 scripts/cache-truncate.py "$d" --bump-hits \
+              --max-bytes 2G --max-entries 200000
+          done
+      - name: Save the Wiz build caches (a pull request)
+        # Save regardless of the test result: the entries the shard compiled are the next
+        # run's cache. PR-scoped and untrusted; a merge-queue or branch push never reads
+        # or writes it. The per-run key is why a save after a restore succeeds.
+        if: always() && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/wiz
             .grail
             /tmp/wiz-selfhost-*
-          key: ${{ steps.subset-key.outputs.key }}
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.shard.name }}
       - name: Summary
         if: always()
         run: |
@@ -1347,135 +1270,140 @@ jobs:
           # always uploaded (the `CI result` job sums them up), but kept briefly
           retention-days: 3
 
-  # (11s) The Wiz→wasm page modules as Nix derivations (`packages.wiz-web`,
-  # `packages.wiz-playground`, `packages.wiz-playground-ui` and `packages.wiz-source-ui`;
-  # flake.nix), built once here and published to Cachix. They used to be built inside
-  # `web`'s test step (95 % of
-  # its 608 s, with `wasm-opt -O2`'s 8–10 GiB peak as the tail that once reached 55 min)
-  # and again in every `docs` job on a push; `web` now takes them from here through
-  # `web/modules-from-store.sh`, and `docs` takes the **pure** modules as `.#pages`
-  # inputs. On a seeded run those are not the modules this job built, so the docs job
-  # builds them (or substitutes them from master's cache) itself. The reader's module is
-  # also what `scry web --ui` puts in the published `/source/` bundle.
+  # The Wiz subset's job: the self-hosted compiler and the Wasm page modules, built
+  # from the Lean host. It needs `lean` and runs before the test shards, `web` and
+  # `docs`; nothing in `lean` builds a Wiz program.
   #
-  # It is not in `lean`: a 10-minute wasm build there would sit on the shards' critical
-  # path. Here it runs beside the shards. It waits for `lean` when that runs, so its
-  # `wiz` is a substitute (if `lean` were skipped, the unchanged `wiz`/`wiz-unwrapped`
-  # substitute from Cachix too).
+  # A pull request's build reads and writes `~/.cache/wiz` (the Wiz elaboration/region
+  # cache) in place: the self-hosted and WebAssembly derivations run with the sandbox
+  # disabled and pass `--cache` the restored directory, so the cache the test shards use
+  # is warmed here. A merge-queue, master or dispatch run builds the pure derivations and
+  # neither restores nor saves the cache.
   #
-  # It owns no Actions cache: the modules are Nix store paths, published to the PR
-  # Cachix cache and reused path by path on a later run with the same `web/` inputs.
-  # The Lake seed it restores is the master/PR seed input, not a subset output.
-  wasm:
-    name: wasm modules
+  # The four Wasm modules (`packages.wiz-web`, `packages.wiz-playground`,
+  # `packages.wiz-playground-ui`, `packages.wiz-source-ui`; flake.nix) used to be a
+  # separate `wasm` job. They are built once here and published to Cachix; `web` takes
+  # them through `web/modules-from-store.sh`, and `docs` takes the pure modules as
+  # `.#pages` inputs. They share the self-hosted build's compiler and Wiz cache, so the
+  # two Wiz products are one sequential job instead of two cold starts.
+  #
+  # The playground engine is the expensive module (`--opt 1` in flake.nix, because
+  # `wasm-opt`'s -O2 peak does not fit a 16 GB runner), hence `--max-jobs 1`.
+  wiz:
+    name: wiz
     needs: [changes, lean]
     if: >-
-      !cancelled() && needs.changes.outputs.web == 'true' &&
-      (needs.lean.result == 'success' || needs.lean.result == 'skipped')
+      !cancelled() && github.event_name != 'schedule' &&
+      needs.changes.outputs.code == 'true' && needs.lean.result == 'success'
     runs-on: ubuntu-latest
-    # one cold module (~10 min: the playground engine) or seconds on a Cachix hit.
-    # 75, not 45: run 44795685025 hit the 45-minute limit after 45m15s on a cold
-    # Cachix miss (the nix build of both derivations), and GitHub reports a timed-out
-    # job as "The operation was canceled." — the annotation is the timeout.
-    timeout-minutes: 75
-    # The paths it built (and pushed). A pull request's are *seeded* derivations:
-    # their store paths differ from `.#wiz-web` and friends, so `web` must take these,
-    # not the pure attrs (which can never match). `docs` takes the pure attrs; see the
-    # job comment above.
+    # the self-hosted compiler plus one cold Wasm module (~10 min: the playground
+    # engine) or seconds on a Cachix hit. The old Wasm-only job was 75; the
+    # self-hosted build is added, so 120.
+    timeout-minutes: 120
     outputs:
+      # the self-hosted program (perf H2): built once here and passed to the shards as
+      # `--selfhost-compiler`; the checker role is the same program's `check --plain`
+      selfhost-compiler: ${{ steps.nix.outputs.selfhost_compiler }}
+      # the modules `web`/`docs` consume (a pull request's store paths differ from the
+      # pure attributes, so they name these outputs).
       web: ${{ steps.nix.outputs.web }}
       playground: ${{ steps.nix.outputs.playground }}
       ui: ${{ steps.nix.outputs.ui }}
       landing: ${{ steps.nix.outputs.landing }}
+      source_ui: ${{ steps.nix.outputs.source_ui }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
         with:
           cachix-name: ${{ env.CACHIX_NAME }}
-          # Only a push to master gets the trusted token. A pull request reads the trusted
-          # cache anonymously and instead adds the untrusted PR cache, which is where the
-          # `lean` job publishes `wiz`/`wiz-unwrapped`: without it every web derivation
-          # rebuilt `wiz-unwrapped` from source (the cold 45-minute miss).
+          # Only a push to master gets the trusted token. A pull request reads the
+          # trusted cache anonymously and adds the untrusted PR cache, where the `lean`
+          # job publishes `wiz`/`wiz-unwrapped`: without it every web/selfhost
+          # derivation rebuilt `wiz-unwrapped` from source (the cold 45-minute miss).
           cachix-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.CACHIX_AUTH_TOKEN || '' }}
           cachix-pr-name: ${{ github.event_name == 'pull_request' && env.CACHIX_PR_NAME || '' }}
           cachix-pr-token: ${{ github.event_name == 'pull_request' && secrets.CACHIX_PR_AUTH_TOKEN || '' }}
           lean: false
-      - name: Subset cache key (the PR's lean seed)
-        id: lean-subset-key
-        if: github.event_name == 'pull_request'
+      - name: Subset cache key (the Wiz cache)
+        # The same scope as the test shards: `subset-v1-tests-wizlib-<os>-<arch>-
+        # <toolchain>-pr-<N>-<compiler-key>-<selfhost/lib hash>-...`. The `base` suffix is
+        # this job's exact key; shards restore with the prefix (which also matches the
+        # base entry and each other's), so a run warms the cache once and every shard
+        # extends it.
+        id: subset-key
         shell: bash
-        run: python3 scripts/ci.py subset-key lean >> "$GITHUB_OUTPUT"
-      - name: Restore the PR's lean subset cache (a pull request)
-        # The PR's own previous `withLakeCache` `.lake` (saved by the `lean` job); this
-        # job runs after it. Untrusted and PR-scoped, like the `lean` job's first choice.
-        id: lean-seed
+        run: |
+          prefix=""
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            prefix="pr-${{ github.event.pull_request.number }}-"
+          fi
+          python3 scripts/ci.py subset-key tests --with wizlib \
+            --scope "${prefix}${{ needs.lean.outputs.compiler-key }}-${{ hashFiles('selfhost/**', 'lib/**') }}" \
+            --suffix "base-${{ hashFiles('**/*.wiz') }}" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      - name: Restore the Wiz cache (a pull request)
+        # A pull request only. The key is this run's (never present: we save under it),
+        # so `cache-hit` is false and the save below always runs; `restore-keys` serves
+        # the most recent entry of this PR. A merge-queue or master run has no restore.
+        id: wiz-cache
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .subset-cache/lean
-          key: ${{ steps.lean-subset-key.outputs.key }}
-          restore-keys: ${{ steps.lean-subset-key.outputs.prefix }}
-      - name: Trusted Lake seed (the base commit's flake output, from Cachix)
-        # The base commit's `.#lake-seed`, substituted from the trusted Cachix exactly
-        # as in the `lean` job; `empty` means the cache does not hold it.
-        id: lake-trusted
-        if: github.event_name == 'pull_request' && steps.lean-seed.outputs.cache-hit != 'true'
-        shell: bash
+          path: ~/.cache/wiz
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-wiz
+          restore-keys: ${{ steps.subset-key.outputs.prefix }}
+      - name: Reset the Wiz cache hit clock (a pull request)
+        # The Nix builds read and write the cache with the sandbox disabled, so the
+        # atime fallback records the entries they serve; the shards use the reader's hit
+        # log. Both are best-effort (a noatime mount never updates atime).
+        if: github.event_name == 'pull_request'
         run: |
-          base="${{ github.event.pull_request.base.sha }}"
-          dir="$RUNNER_TEMP/lake-base"
-          rm -rf "$dir"; mkdir -p "$dir"
-          git fetch --no-tags --depth=1 origin "$base"
-          git archive "$base" | tar -x -C "$dir"
-          seed=$(scripts/lake-cache.sh trusted "$dir")
-          echo "seed=$seed" >> "$GITHUB_OUTPUT"
-          echo "trusted seed: $seed"
-      - name: nix build (wiz-web, wiz-playground, wiz-playground-ui, wiz-source-ui)
+          mkdir -p "$HOME/.cache/wiz"
+          python3 scripts/cache-truncate.py "$HOME/.cache/wiz" --reset-atimes
+      - name: nix build (the self-hosted compiler and the Wasm modules)
         id: nix
+        env:
+          USE_CACHE: ${{ github.event_name == 'pull_request' }}
         run: |
-          # They share `wiz`, the emscripten closure and mini-gmp; the playground engine is
-          # the expensive one (`--opt 1` in flake.nix, because `wasm-opt`'s -O2 peak does
-          # not fit a 16 GB runner). `--max-jobs 1`: one at a time, for the same reason.
-          # `wiz` and emscripten are substitutes.
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            # A pull request builds the four web packages **with the lean job's seeded
-            # compiler**, through `lib.webWith (builtins.storePath <wiz>)`. Without it
-            # every derivation falls back to the pure `.#wiz`, which instantiates
-            # `wiz-unwrapped`: run 45433827374 spent 31 minutes on
-            # `wiz-unwrapped-0.1.0.drv` (17:26:10-17:57:23), started `wiz-0.1.0.drv` at
-            # 17:57:23, and the job was killed at the 75-minute wall before it finished.
-            # The seeded path is a store input, so Nix substitutes it instead.
-            wiz='${{ needs.lean.outputs.wiz }}'
-            if [ -z "$wiz" ]; then
-              echo "::error title=wasm::the lean job produced no wiz store path"
-              exit 1
-            fi
-            if ! nix build --no-link "$wiz" --option max-jobs 0; then
-              echo "::error title=wasm::the seeded wiz $wiz is not substitutable; refusing a cold build"
-              exit 1
+          cache="$HOME/.cache/wiz"
+          mkdir -p "$cache"
+          wiz='${{ needs.lean.outputs.wiz }}'
+          tests='${{ needs.lean.outputs.tests }}'
+          if [ "$USE_CACHE" = "true" ]; then
+            # The lean job's paths substitute directly (a PR's from its PR cache); a
+            # fork, or a missing path, falls back to the pure derivation. The cache
+            # directory is a host path, so the derivation runs with `sandbox = false`:
+            # only PR/local runs take this path.
+            if [ -z "$wiz" ] || [ -z "$tests" ] || \
+               ! nix build --no-link "$wiz" "$tests" --option max-jobs 0; then
+              nix build .#wiz .#tests --no-link -L
+              wiz=$(nix path-info .#wiz)
+              tests=$(nix path-info .#tests)
             fi
             sys=$(nix eval --impure --raw --expr builtins.currentSystem)
-            expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith (builtins.storePath \"$wiz\")"
+            sh_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".selfhostWith { wiz = builtins.storePath \"$wiz\"; tests = builtins.storePath \"$tests\"; wizCacheDir = \"$cache\"; }"
+            shc=$(nix build --impure --no-link --print-out-paths --option sandbox false --expr "($sh_expr).compiler")
+            web_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWithCache { wizPkg = builtins.storePath \"$wiz\"; wizCacheDir = \"$cache\"; }"
             # Prove on the derivation graph that none of the four builds a `wiz`, before
             # building any of them (the same guard `packages` uses for tower).
             for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui wiz-landing-ui; do
-              drv=$(nix eval --impure --raw --expr "($expr).$attr.drvPath")
+              drv=$(nix eval --impure --raw --expr "($web_expr).$attr.drvPath")
               nix derivation show "$drv" > "$RUNNER_TEMP/$attr.json"
               python3 scripts/check-seeded-wiz.py "$RUNNER_TEMP/$attr.json" "$wiz"
             done
             # One `nix build -L --print-out-paths` per attribute, so each variable is *the
-            # path that build produced*. Two earlier versions failed here: `nix build` over
-            # four attrs prints paths sorted by hash, not in argument order (so `sed -n 1p`
-            # named the wrong module — `web` then failed with "…wiz-source-ui… has no
-            # wiz-infoview.mjs", run 45499005660), and `nix eval …outPath` returns the
-            # derivation's *predicted* output, which need not exist for `--no-link`
-            # (`du: cannot access /nix/store/…-wiz-web-0.1.0`, run #1661).
-            web=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-web")
-            playground=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-playground")
-            ui=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-playground-ui")
-            source_ui=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-source-ui")
-            landing=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-landing-ui")
+            # path that build produced*. `nix build` over four attrs prints paths sorted by
+            # hash, not in argument order, and `nix eval …outPath` is only the predicted
+            # output (run 45499005660 and run #1661).
+            web=$(nix build --impure --no-link --print-out-paths --option sandbox false --max-jobs 1 -L --expr "($web_expr).wiz-web")
+            playground=$(nix build --impure --no-link --print-out-paths --option sandbox false --max-jobs 1 -L --expr "($web_expr).wiz-playground")
+            ui=$(nix build --impure --no-link --print-out-paths --option sandbox false --max-jobs 1 -L --expr "($web_expr).wiz-playground-ui")
+            source_ui=$(nix build --impure --no-link --print-out-paths --option sandbox false --max-jobs 1 -L --expr "($web_expr).wiz-source-ui")
+            landing=$(nix build --impure --no-link --print-out-paths --option sandbox false --max-jobs 1 -L --expr "($web_expr).wiz-landing-ui")
           else
+            # A push, the merge queue or a dispatch: the pure derivations, which are what
+            # the trusted cache publishes.
+            shc=$(nix build .#selfhost-compiler --no-link --print-out-paths)
             nix build .#wiz-web .#wiz-playground .#wiz-playground-ui .#wiz-source-ui .#wiz-landing-ui --no-link -L --max-jobs 1
             web=$(nix path-info .#wiz-web)
             playground=$(nix path-info .#wiz-playground)
@@ -1483,18 +1411,37 @@ jobs:
             source_ui=$(nix path-info .#wiz-source-ui)
             landing=$(nix path-info .#wiz-landing-ui)
           fi
+          echo "selfhost_compiler=$shc" >> "$GITHUB_OUTPUT"
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "playground=$playground" >> "$GITHUB_OUTPUT"
           echo "ui=$ui" >> "$GITHUB_OUTPUT"
           echo "source_ui=$source_ui" >> "$GITHUB_OUTPUT"
+          echo "selfhost: $shc"; echo "wiz-web: $web"; echo "wiz-playground: $playground"
+          echo "wiz-playground-ui: $ui"; echo "wiz-source-ui: $source_ui"
           echo "landing=$landing" >> "$GITHUB_OUTPUT"
-          echo "wiz-web: $web"; echo "wiz-playground: $playground"; echo "wiz-playground-ui: $ui"
-          echo "wiz-source-ui: $source_ui"
-          du -sh "$web" "$playground" "$ui" "$source_ui"
+          du -sh "$shc" "$web" "$playground" "$ui" "$source_ui" "$landing"
+      - name: Truncate the Wiz cache (a pull request)
+        # The atime fallback (the Nix builds do not write the reader's hit log); the
+        # budget is per cache and printed. A failure here never hides the build verdict.
+        if: always() && github.event_name == 'pull_request'
+        run: |
+          if [ -d "$HOME/.cache/wiz" ]; then
+            python3 scripts/cache-truncate.py "$HOME/.cache/wiz" --bump-hits \
+              --max-bytes 4G --max-entries 200000
+          fi
+      - name: Save the Wiz cache (a pull request)
+        # Save regardless of the build result: the entries that did compile are the next
+        # run's cache. PR-scoped and untrusted; a merge-queue or branch push never reads
+        # or writes it. The per-run key is why a save after a restore succeeds.
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/wiz
+          key: ${{ steps.subset-key.outputs.prefix }}run-${{ github.run_id }}-${{ github.run_attempt }}-wiz
       - name: Publish the store paths to Cachix (master)
-        # `web` and `docs` substitute these; the same token rule as the compiler's push:
-        # only a push to master writes the trusted cache. A merge-queue run and a pull
-        # request publish nothing here (a PR writes its own untrusted cache below).
+        # `web`/`docs` substitute these; the same token rule as the compiler's push: only
+        # a push to master writes the trusted cache. A merge-queue run and a pull request
+        # publish nothing here (a PR writes its own untrusted cache below).
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -1504,25 +1451,25 @@ jobs:
             exit 1
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" cachix push "$CACHIX_NAME" \
-            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
+            ${{ steps.nix.outputs.selfhost_compiler }} ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
       - name: Publish the store paths to the PR cache
         # A pull request writes only its own untrusted cache, with its own token. If the
         # repository variable or secret is absent (or this is a fork), nothing is
-        # published: `web` builds the modules itself.
+        # published: the shards/web build the paths themselves.
         if: github.event_name == 'pull_request'
         env:
           CACHIX_PR_AUTH_TOKEN: ${{ secrets.CACHIX_PR_AUTH_TOKEN }}
         run: |
           if [ -z "$CACHIX_PR_NAME" ] || [ -z "$CACHIX_PR_AUTH_TOKEN" ]; then
-            echo "::warning title=Cachix::no CACHIX_PR_AUTH_TOKEN: the modules are not published"
+            echo "::warning title=Cachix::no CACHIX_PR_AUTH_TOKEN: the store paths are not published"
             exit 0
           fi
           nix develop .#ci --command env CACHIX_AUTH_TOKEN="$CACHIX_PR_AUTH_TOKEN" cachix push "$CACHIX_PR_NAME" \
-            ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
+            ${{ steps.nix.outputs.selfhost_compiler }} ${{ steps.nix.outputs.web }} ${{ steps.nix.outputs.playground }} ${{ steps.nix.outputs.ui }} ${{ steps.nix.outputs.source_ui }} ${{ steps.nix.outputs.landing }}
 
   # (11s, ci-01) The playground and the site's JavaScript, on every pull request that
   # touches `web/**` (and on a push, where `changes --all` sets web=true). `web/test.sh`
-  # runs its browser-free half on the two modules `wasm` built: the search box,
+  # runs its browser-free half on the two modules `wiz` built: the search box,
   # the benchmark page and site check, the playground's language client and self-hosted
   # server shim (against stubs), the infoview's and playground's modules under Node, and a
   # `wiz doc` page's module. `WIZ_WEB_NO_BROWSER` stops it before the Chromium half
@@ -1530,27 +1477,27 @@ jobs:
   # protocol), which still needs a browser and stays local. The framework's browser half
   # is a Node DOM double (`web/framework/test.sh`), so it runs here too. This job is in
   # `result`: a missing module or a failing web test fails `CI result`. It owns no
-  # Actions cache: it builds no module (`wasm` did) and its product is the check result.
+  # Actions cache: it builds no module (`wiz` did) and its product is the check result.
   web:
     name: web
-    # Ordered behind `lean` when it runs, so `nix build .#wiz` substitutes this commit's
-    # store path from Cachix instead of rebuilding it here (and instead of competing with
-    # the build for the runner). A `lean` skip must not skip this job, hence the explicit
-    # result check rather than a bare `needs`.
-    needs: [changes, lean, wasm]
+    # Ordered behind `lean` and `wiz` when they run, so `nix build .#wiz` substitutes
+    # this commit's store path from Cachix instead of rebuilding it here (and instead of
+    # competing with the build for the runner). A `lean` skip must not skip this job,
+    # hence the explicit result checks rather than a bare `needs`.
+    needs: [changes, lean, wiz]
     if: >-
       !cancelled() && needs.changes.outputs.web == 'true' &&
       (needs.lean.result == 'success' || needs.lean.result == 'skipped') &&
-      needs.wasm.result == 'success'
+      needs.wiz.result == 'success'
     runs-on: ubuntu-latest
     # 45 min: the Node tests are ~1 min, but the landing step's `nix build
     # .#wiz-landing-ui` pulls `wiz-landing-ui`, `wiz` and **`wiz-unwrapped`** into the
-    # evaluation, and on a seeded run none of them is in the cache - measured on run
+    # evaluation, and on a cached build none of them is in the cache - measured on run
     # 45376147953: three derivations to build plus 683 MiB of chromium/cadical to fetch,
     # against a 30-minute wall. `wiz` itself comes from `lean` (see the `nix build`
     # step); the landing module does not, so this job pays for a cold Lean build of the
     # compiler to build one `.mjs`. Raising the wall is the honest stopgap; making
-    # `wasm` publish `wiz-landing-ui` so this step substitutes is the real fix.
+    # `wiz` publish `wiz-landing-ui` so this step substitutes is the real fix.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -1568,7 +1515,7 @@ jobs:
         id: nix
 
         run: |
-          # the lean job's wiz: a pull request's from its seeded `.lake` build (a
+          # the lean job's wiz: a pull request's from its cached `.lake` build (a
           # store path substitutes directly); a miss falls back to the derivation
           wiz='${{ needs.lean.outputs.wiz }}'
           if [ -z "$wiz" ] || ! nix build --no-link "$wiz"; then
@@ -1576,16 +1523,16 @@ jobs:
           fi
           echo "wiz=$wiz" >> "$GITHUB_OUTPUT"
           du -sh "$wiz"
-      - name: The Wasm modules (from Cachix; wasm built them)
+      - name: The Wasm modules (from Cachix; wiz built them)
         id: modules
         env:
-          # the producer's seeded paths (a pull request's differ from the pure attrs).
+          # the producer's paths (a pull request's differ from the pure attrs).
           # No trusted Cachix token here: a same-repo PR could read it from the
           # environment, and only master may write the trusted cache. A PR's miss takes
           # the script's build-them-here fallback (as a fork's does).
-          WIZ_MODULES_WEB: ${{ needs.wasm.outputs.web }}
-          WIZ_MODULES_PLAYGROUND: ${{ needs.wasm.outputs.playground }}
-          WIZ_MODULES_UI: ${{ needs.wasm.outputs.ui }}
+          WIZ_MODULES_WEB: ${{ needs.wiz.outputs.web }}
+          WIZ_MODULES_PLAYGROUND: ${{ needs.wiz.outputs.playground }}
+          WIZ_MODULES_UI: ${{ needs.wiz.outputs.ui }}
         run: sh web/modules-from-store.sh
       - name: The browser-free half of web/test.sh
         env:
@@ -1615,7 +1562,7 @@ jobs:
           # (the wasm job builds the landing module with the seeded compiler and
           # publishes it; the pure `.#wiz-landing-ui` instantiates `wiz-unwrapped` and
           # was a cold Lean build against this job's 45-minute wall -- CI 48285463090)
-          ui='${{ needs.wasm.outputs.landing }}'
+          ui='${{ needs.wiz.outputs.landing }}'
           if [ -n "$ui" ]; then
             # (the path is the wasm job's; realize it from the cache it pushed)
             nix build --no-link "$ui" || ui=""
@@ -1638,7 +1585,7 @@ jobs:
   # is not a defect in the commit (docs/building.md, "Documentation site").
   docs:
     name: docs pages
-    needs: [lean, wasm]
+    needs: [lean, wiz]
     # Built on a pull request as well as a push: the source reader is where a
     # `/source/` regression shows up before merge, and it cost a master red to discover
     # that when this was push-only. Only the *deploy* to Pages stays merge-action-only
@@ -1661,7 +1608,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cachix-name: ${{ env.CACHIX_NAME }}
-          # Same cache rule as the wasm job: the PR cache carries `wiz`; the trusted
+          # Same cache rule as the `wiz` job: the PR cache carries `wiz`; the trusted
           # token is for a master push only.
           cachix-token: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && secrets.CACHIX_AUTH_TOKEN || '' }}
           cachix-pr-name: ${{ github.event_name == 'pull_request' && env.CACHIX_PR_NAME || '' }}
@@ -1804,9 +1751,10 @@ jobs:
     # on master (review ci-02). On a merge-queue entry `web` is true, so they are
     # required there too; when `want_docs` is false the two are `skipped` and accepted.
     # `packages` and `runtime` are required exactly when their subset changed; `lean`
-    # whenever `code` did (it carries the matrix), and `tests` whenever `shards` is not
+    # whenever `code` did (it carries the matrix), `wiz` whenever `code` did (the
+    # self-hosted compiler and the Wasm modules), and `tests` whenever `shards` is not
     # empty.
-    needs: [changes, docs_style, name_collisions_reachable, docs_examples, source-tarball, attest, lean, lake_seed, trust_ledger, stc, tests, wasm, web, docs, docs_check, packages, runtime]
+    needs: [changes, docs_style, name_collisions_reachable, docs_examples, source-tarball, attest, lean, wiz, trust_ledger, stc, tests, web, docs, docs_check, packages, runtime]
     if: always() && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     # 10 min: download the logs, the summary, the skip lint and the balance check
@@ -1928,7 +1876,7 @@ jobs:
           echo "docs examples: ${{ needs.docs_examples.result }}"
           echo "source tarball: ${{ needs['source-tarball'].result }}"
           echo "attestation: ${{ needs.attest.result }}"
-          echo "lean: ${{ needs.lean.result }}, lake seed: ${{ needs.lake_seed.result }}, trust ledger: ${{ needs.trust_ledger.result }}, stc: ${{ needs.stc.result }}, tests: ${{ needs.tests.result }}, wasm modules: ${{ needs.wasm.result }}, web: ${{ needs.web.result }}, docs: ${{ needs.docs.result }}"
+          echo "lean: ${{ needs.lean.result }}, wiz: ${{ needs.wiz.result }}, trust ledger: ${{ needs.trust_ledger.result }}, stc: ${{ needs.stc.result }}, tests: ${{ needs.tests.result }}, web: ${{ needs.web.result }}, docs: ${{ needs.docs.result }}"
           echo "packages: ${{ needs.packages.result }}, runtime: ${{ needs.runtime.result }}"
           # the path filter must have run; a job it skipped is not a failure, but outside
           # pull requests (and whenever the filter wants them) every job must succeed
@@ -1949,13 +1897,9 @@ jobs:
           # The site is built and checked on a pull request as well as a push (the source
           # reader is where a `/source/` regression shows up), so it is required whenever
           # it could run: `lean` ran (the job needs it), the `web` filter matched (the
-          # `wasm` job, which `docs` also needs, only runs then), and the event is not the
+          # `wiz` job, which `docs` also needs, only runs then), and the event is not the
           # schedule. `deploy-docs` stays out of the gate: a Pages outage is not a defect.
           want_docs=$([ "$code" = true ] && [ "${{ needs.changes.outputs.web }}" = true ] && [ "${{ github.event_name }}" != schedule ] && echo true || echo false)
-          # The cold trusted seed is a master push's job only (it publishes the trusted
-          # store path); another event's seeded build falls back to a cold build, so the
-          # seed job is not required there.
-          want_seed=$([ "${{ github.event_name }}" = push ] && [ "${{ github.ref }}" = refs/heads/master ] && echo true || echo false)
           # a docs-only change has no lean job, so `docs_examples` builds wiz and checks
           # the snippets; a code change runs the same check in `lean`
           want_docs_examples=$([ "$code" = false ] && [ "$docs" = true ] && echo true || echo false)
@@ -1969,15 +1913,12 @@ jobs:
           check "source tarball" "${{ needs['source-tarball'].result }}" "$code"
           check "attestation" "${{ needs.attest.result }}" true
           check lean "${{ needs.lean.result }}" "$code"
-          # the cold trusted seed only runs on a push to master; a PR's seeded build
-          # falls back to the cold build when it is missing, so it is not required there
-          check "lake seed" "${{ needs.lake_seed.result }}" "$want_seed"
+          # the Wiz builds are required whenever code changed: the shards take the
+          # self-hosted compiler from this job, and web/docs take its page modules
+          check wiz "${{ needs.wiz.result }}" "$code"
           check "trust ledger" "${{ needs.trust_ledger.result }}" "$code"
           check "STC metatheory" "${{ needs.stc.result }}" "$want_stc"
           check tests "${{ needs.tests.result }}" "$want_tests"
-          # the two page modules are a prerequisite of `web` (and of `docs`, which needs
-          # `wasm`): a failure here is red even though `web` then skips
-          check "wasm modules" "${{ needs.wasm.result }}" "$web"
           # a change to web/** must build the playground and pass its Node tests; the
           # job is skipped (and that is fine) only when the filter does not want it
           check web "${{ needs.web.result }}" "$web"

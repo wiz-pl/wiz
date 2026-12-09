@@ -8,8 +8,10 @@
 # does not export fails to evaluate here, in seconds, which is what the night's
 # `flake.nix:1484`/`:1504` breaks needed (`.#selfhost-compiler` was fine).
 #
-# Inputs are the *pure* packages, not seeded store paths: `drvPath` is what this file
-# is for, and a pure derivation evaluates with nothing built or substituted.
+# Inputs are the *pure* packages, not the lean job's store paths: `drvPath` is what
+# this file is for, and a pure derivation evaluates with nothing built or substituted.
+# The cached variations (`wizCacheDir`, `withLakeDir`) are named separately so their
+# shape is compared too.
 #
 # `flake` is the checkout the packages come from (`builtins.getFlake "<commit>"`), and
 # `epoch` is the commit time every package is built with: the flake's own by default
@@ -58,8 +60,10 @@ let
         if (v.type or "") == "derivation" then [{ name = "pkg-${n}"; value = v; }] else [ ])
       (builtins.attrNames attrs));
 
-  # The one place CI writes the two `lib.*With` calls (ci.yml lines ~594 and ~846).
+  # The one place CI writes the `lib.*With` calls (ci.yml: `lean`, `wiz`, `packages`).
   seeded = { wiz = pkgs.wiz; tests = pkgs.tests; };
+  # A fixed path only names the cached derivation shape; nothing is built here.
+  wizCache = "/tmp/wiz-cache";
 in
   # `__epoch`: the commit time the packages above were *really* built with -- `false`
   # when this checkout's flake.nix takes no `epoch`, because then the pin above could
@@ -70,9 +74,21 @@ in
   { __epoch = if pinned_ok then epoch else false; } // derivations pkgs // {
     # `nix build (…lib."$sys".selfhostWith { wiz = …; tests = …; }).compiler`
     "lib-selfhostWith-compiler" = (lib.selfhostWith seeded).compiler;
-    "lib-selfhostWith-checker" = (lib.selfhostWith seeded).checker;
+    # the cached variant: `wizCacheDir` changes the derivation's build phase
+    "lib-selfhostWith-cache" =
+      (lib.selfhostWith (seeded // { wizCacheDir = wizCache; })).compiler;
     # `nix build (…lib."$sys".towerWith (builtins.storePath <wiz>))`
     "lib-towerWith-wiz" = lib.towerWith pkgs.wiz;
-    # scripts/lake-cache.sh: the trusted Lake seed, `(lib.withLakeCache empty-lake).unwrapped.lake`
-    "lib-withLakeCache-lake-seed" = (lib.withLakeCache lib.empty-lake).unwrapped.lake;
+    # `lib.webWithCache`: the four web packages the `wiz` job builds.
+    "lib-webWithCache-wiz-web" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = wizCache; }).wiz-web;
+    "lib-webWithCache-wiz-playground" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = wizCache; }).wiz-playground;
+    "lib-webWithCache-wiz-playground-ui" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = wizCache; }).wiz-playground-ui;
+    "lib-webWithCache-wiz-source-ui" =
+      (lib.webWithCache { wizPkg = pkgs.wiz; wizCacheDir = wizCache; }).wiz-source-ui;
+    # scripts/cache-build.sh: the packages built against a read-write `.lake` directory
+    "lib-withLakeDir-wiz" = (lib.withLakeDir "/tmp/wiz-lake-cache").wiz;
+    "lib-withLakeDir-tests" = (lib.withLakeDir "/tmp/wiz-lake-cache").tests;
   }

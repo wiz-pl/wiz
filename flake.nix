@@ -18,7 +18,7 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs }:
+  outputs = args@{ self, nixpkgs, ... }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
@@ -65,42 +65,29 @@
           export WIZ_GC_LDFLAGS=${lib.escapeShellArg tc.gc-ldflags}
         '';
 
-      # The empty seed `withLakeCache` starts from: a real store path, so the function's
-      # argument is never nullable and the producer is an ordinary derivation whose cold
-      # compile the sandbox enforces (no cache, no dev shell, no network).
-      #
-      # `.lake/build/.keep` is load-bearing: nixpkgs' fixupPhase prunes empty
-      # directories, so an empty `.lake/build` disappears and the seed becomes an
-      # empty store path. `lake-cache.sh build` then refuses it (`$seed/.lake is
-      # missing`) and `withLakeCache` asserts the same. The file is what keeps the
-      # directory, and it costs nothing in the build.
-      emptyLake = pkgs:
-        pkgs.runCommand "empty-lake" { } ''
-          mkdir -p $out/.lake/build
-          : > $out/.lake/build/.keep
-          install -Dm644 ${./lean-toolchain} $out/toolchain
-        '';
-
       packagesFor = pkgs: packagesWith pkgs null;
 
-      # The same packages, built from a prebuilt `.lake` (`lakeCache`): a *different*
-      # derivation from the pure build (the seed is an input, so the hash differs).
-      # Applied to `empty-lake` it is the trusted producer (a cold build inside the
-      # sandbox); applied to a restored seed it is a pull request's warm build. The
-      # `unwrapped` derivation also has a `lake` output: the seed the producer saves.
-      # A flake output cannot be a function in `packages`, but `lib` may hold one.
-      withLakeCache = pkgs: lakeCache: packagesWith pkgs lakeCache;
+      # The same packages, built with a **read-write** `.lake` cache directory: the
+      # directory is an input only by path (its contents are not in the derivation
+      # hash), so a pull request's cached compilation is reused and extended by the
+      # build, instead of being copied from a read-only store seed. The build runs with
+      # the sandbox relaxed (`scripts/cache-build.sh` passes `--option sandbox false`):
+      # the path is a host directory outside the store, and only PR/local builds use it.
+      # `lakeCacheDir = null` is the pure release/merge build.
+      packagesWith = pkgs: lakeCacheDir: packagesWithNse pkgs lakeCacheDir { };
 
-      packagesWith = pkgs: lakeCache: packagesWithNse pkgs lakeCache { };
-
-      # `wizOverride` is the seeded compiler for the web packages (`lib.webWith`, CI's
-      # `builtins.storePath`). Without it they take the pure `wiz`, which instantiates
+      # `wizOverride` is the compiler the web/selfhost packages run (`lib.webWith`,
+      # `lib.selfhostWith`). Without it they take the pure `wiz`, which instantiates
       # `wiz-unwrapped` — the cold compile the `web` job fell into on every pull request.
-      # `wizOverride` is the compiler the web packages run. It is used **as an identifier**
-      # in `nativeBuildInputs = [ wc … ]` - never through a conditional or a function
-      # application, which Nix cannot coerce to a derivation and reports as "expected a set
-      # but found a string with context: /nix/store/…". `null` means "the tree's own `wiz`".
-      packagesWithNse = pkgs: lakeCache: { wizOverride ? null }:
+      # It is used **as an identifier** in `nativeBuildInputs = [ wc … ]` - never through a
+      # conditional or a function application, which Nix cannot coerce to a derivation and
+      # reports as "expected a set but found a string with context: /nix/store/…". `null`
+      # means "the tree's own `wiz`".
+      #
+      # `wizCacheDir` is the PR's read-write Wiz elaboration/region cache: when set, the
+      # compiler wrapper passes `--cache DIR`, so the WebAssembly/self-hosted builds extend
+      # the same directory the test shards use. `null` is the pure build.
+      packagesWithNse = pkgs: lakeCacheDir: { wizOverride ? null, wizCacheDir ? null }:
         let
           lib = pkgs.lib;
           fs = lib.fileset;
@@ -110,7 +97,10 @@
           # The commit this evaluation is from: the release's REVISION file, the
           # documentation's source links, and the epoch the archive metadata uses.
           revision = self.rev or self.dirtyRev or "unknown";
-          epoch = toString self.lastModified;
+          # `touched-plan.nix` pins a comparison to another commit's time; an ordinary
+          # `nix build` uses this checkout's own commit time.
+          epoch = let e = args.epoch or null; in
+            if e != null then toString e else toString self.lastModified;
           sourceUrl = "https://github.com/wiz-pl/wiz/blob/${revision}";
 
           # every file the build reads: a change elsewhere (README, tests, Wiz programs)
@@ -155,41 +145,40 @@
               '';
             };
 
-          # The same three binaries from `lakeCache`'s compiled modules. Lake keys an
-          # olean on its inputs' content hashes, so it recompiles exactly what the tree
-          # changed and links the rest; the `toolchain` stamp refuses a seed built for
-          # another lean-toolchain. This derivation has two outputs:
-          #   `out`   the binaries, exactly as the pure build has them (a build from
-          #           `empty-lake` is the same compile, so its bytes are identical);
-          #   `lake`  what Lake wrote, for the next build: `.lake/build/lib` (oleans,
-          #           `.ilean`, traces), `.lake/build/ir`, `.lake/config`, and the
-          #           `toolchain` stamp. `build/bin` is left out (the consumer relinks
-          #           in seconds) and `.lake/cache` never exists here (the build phase
-          #           puts `LAKE_CACHE_DIR` in `$TMPDIR`).
-          cachedUnwrapped =
-            assert lib.assertMsg (lakeCache != null)
-              "flake.nix withLakeCache: no lakeCache seed";
-            assert lib.assertMsg (builtins.pathExists (lakeCache + "/toolchain"))
-              "flake.nix withLakeCache: ${toString lakeCache} has no toolchain stamp (a seed is a withLakeCache `lake` output or `empty-lake`)";
-            assert lib.assertMsg
-              ((builtins.readFile (lakeCache + "/toolchain")) == (builtins.readFile ./lean-toolchain))
-              "flake.nix withLakeCache: ${toString lakeCache} was built for another lean-toolchain; refusing a stale .lake";
+          # The same three binaries from the pull request's read-write `.lake`
+          # directory (`lakeCacheDir`, a host path outside the store; the derivation
+          # hash names the path, not its contents). Lake keys an olean on its inputs'
+          # content hashes, so it recompiles exactly what the tree changed and links the
+          # rest. The build writes through the `.lake` symlink: a failed build leaves the
+          # modules it did compile for the next run, and `scripts/cache-truncate.py`
+          # caps the directory before the Actions cache saves it. Only a PR/local build
+          # passes a non-null directory; the release/merge path is `pureUnwrapped`.
+          cacheUnwrapped =
+            assert lib.assertMsg (lakeCacheDir != null)
+              "flake.nix: lakeCacheDir is null in the cache build";
             pkgs.stdenv.mkDerivation {
               pname = "wiz-unwrapped-lake-cache";
               version = "0.1.0";
               src = buildSrc;
               nativeBuildInputs = [ lean ];
-              outputs = [ "out" "lake" ];
               buildPhase = ''
                 runHook preBuild
                 export HOME=$TMPDIR LAKE_CACHE_DIR=$TMPDIR/lake-cache
-                if [ ! -d ${lakeCache}/.lake ]; then
-                  echo "withLakeCache: ${lakeCache}/.lake is missing" >&2
-                  exit 1
-                fi
-                cp -a ${lakeCache}/.lake .lake
-                chmod -R u+w .lake
-                lake build wiz grail tests
+                cache=${lib.escapeShellArg lakeCacheDir}
+                mkdir -p "$cache/.lake"
+                ln -s "$cache/.lake" .lake
+                # `lake build` names every module it rebuilt; the rest of the modules in
+                # `.lake` are the ones it served, the last-use stamp
+                # `scripts/cache-truncate.py --built-log` moves forward before eviction.
+                log=$TMPDIR/lake-build.log
+                : > "$log"
+                set +e
+                lake build wiz grail tests 2>&1 | tee "$log"
+                rc=''${PIPESTATUS[0]}
+                set -e
+                { grep -oE 'Built [A-Za-z0-9_.]+' "$log" || true; } \
+                  | sed 's/^Built //' | sort -u > "$cache/.built-modules"
+                [ "$rc" -eq 0 ] || exit "$rc"
                 runHook postBuild
               '';
               installPhase = ''
@@ -197,21 +186,11 @@
                 # the binaries, as the pure derivation installs them
                 mkdir -p $out/bin
                 install -m755 .lake/build/bin/wiz .lake/build/bin/grail .lake/build/bin/tests $out/bin/
-                if [ ! -d .lake/build/lib ]; then
-                  echo "withLakeCache: lake build wrote no .lake/build/lib" >&2
-                  exit 1
-                fi
-                # the next build's seed, without the linked binaries
-                mkdir -p $lake/.lake/build
-                cp -a .lake/build/lib $lake/.lake/build/lib
-                if [ -d .lake/build/ir ]; then cp -a .lake/build/ir $lake/.lake/build/ir; fi
-                if [ -d .lake/config ]; then cp -a .lake/config $lake/.lake/config; fi
-                install -Dm644 ${./lean-toolchain} $lake/toolchain
                 runHook postInstall
               '';
             };
 
-          unwrapped = if lakeCache == null then pureUnwrapped else cachedUnwrapped;
+          unwrapped = if lakeCacheDir == null then pureUnwrapped else cacheUnwrapped;
 
           # The toolchain as flags (stage 23a: nothing reads the environment). Flags on
           # the command line come later and win.
@@ -356,17 +335,19 @@ EOF
               platforms = systems;
             };
           };
-          # The compiler the web packages run (`WIZ=…` and their `nativeBuildInputs`).
-          # `lib.webWith <store path>` sets it to the lean job's seeded build, so a pull
-          # request substitutes it instead of cold-building `wiz-unwrapped` — the same
-          # mechanism as `towerFor`. `null` means the tree's own `wiz`; a seeded
-          # `builtins.storePath` is a *string with context*, which `nativeBuildInputs`
-          # accepts exactly as `towerFor`'s `wizPkg` does. Three earlier attempts in this
-          # expression (a flag, an attribute selection, a function application) were chasing
-          # a bug that was never here: the failure was `.wiz-source-ui` binding inside the
-          # `webWith` *argument* at the call site in `ci.yml`, and it fails identically with
-          # a derivation argument.
-          wc = if wizOverride == null then wiz else wizOverride;
+          # The compiler the web/selfhost packages run (`WIZ=…` and their
+          # `nativeBuildInputs`). `lib.webWith <store path>` sets it to the lean job's
+          # build, so a pull request substitutes it instead of cold-building
+          # `wiz-unwrapped` (the same mechanism as `towerFor`). `null` means the tree's
+          # own `wiz`; a `builtins.storePath` is a *string with context*, which
+          # `nativeBuildInputs` accepts exactly as `towerFor`'s `wizPkg` does.
+          # `wizCacheDir` wraps it with `--cache DIR` (the PR's read-write Wiz cache);
+          # the wrapper is a derivation, so the compiler remains a build input.
+          wcBase = if wizOverride == null then wiz else wizOverride;
+          wc = if wizCacheDir == null then wcBase else pkgs.writeShellScriptBin "wiz" ''
+            exec ${wcBase}/bin/wiz --cache ${lib.escapeShellArg wizCacheDir} "$@"
+          '';
+
           # The test driver (`tests --list`, `tests --run GROUP INDEX`), from the same
           # build as wiz and grail (so `nix build .#wiz` builds it too). The driver looks
           # for `wiz`/`grail` beside itself (`IO.appPath.parent` in Tests/Grail.lean), so
@@ -1447,11 +1428,12 @@ EOF
           # imports; the identity is the graph closure, `Wiz.Selfhost.compilerSources`). The build
           # overwrites `selfhost/BuildInfo.wiz` with its own values:
           # `tests --selfhost-buildinfo compiler|checker`.
-          # `selfhostProgramWith { wizPkg, testsPkg }` is the same derivation built with
-          # those packages (the shape `towerFor` uses): CI passes the `lean` job's
-          # seeded store paths on a pull request, where the pure `wiz`/`tests` do not
-          # exist. `selfhostProgram` is the pure default.
-          selfhostProgramWith = { wizPkg, testsPkg }: name: from: pkgs.stdenv.mkDerivation {
+          # `selfhostProgramWith { wizPkg, testsPkg, wizCacheDir ? null }` is the same
+          # derivation built with those packages (the shape `towerFor` uses): CI passes
+          # the `lean` job's store paths on a pull request, where the pure `wiz`/`tests`
+          # do not exist, and `wizCacheDir` is the PR's read-write Wiz cache. The pure
+          # default has no cache directory.
+          selfhostProgramWith = { wizPkg, testsPkg, wizCacheDir ? null }: name: from: pkgs.stdenv.mkDerivation {
             pname = "wiz-selfhost-${name}";
             inherit (unwrapped) version;
             src = fs.toSource {
@@ -1463,6 +1445,9 @@ EOF
             buildPhase = ''
               runHook preBuild
               export HOME=$TMPDIR
+              ${lib.optionalString (wizCacheDir != null) ''
+                mkdir -p ${lib.escapeShellArg wizCacheDir}
+              ''}
               # `$out/lib` is the library root baked in as `defaultLibRoot`: the tests run
               # this program from their cache and temp directories, not from the
               # checkout, so "beside the executable" cannot find `Prelude.wiz`. The
@@ -1485,7 +1470,7 @@ EOF
               # and the root's beside `selfhost/Main.wiz`. The C units stay in
               # `<name>.split` and are not installed. The artifacts are info deltas, not
               # authority; the source remains the input.
-              ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
+              ${wizPkg}/bin/wiz ${lib.optionalString (wizCacheDir != null) "--cache ${lib.escapeShellArg wizCacheDir} "}--cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
               runHook postBuild
             '';
             installPhase = ''
@@ -1583,13 +1568,6 @@ EOF
           # shellHook sources, so a job whose `nix develop --command` did not run the
           # hook can still get the toolchain flags (scripts/wiz-env.sh).
           wiz-env = toolchainEnv pkgs;
-          # The trusted Lake seed as a package: `withLakeCache empty-lake`'s `lake`
-          # output (the compiled `.lake` directory without the linked binaries). A master
-          # push builds this and publishes the store path to the trusted Cachix; a pull
-          # request names its base commit's output, substitutes it and passes it to
-          # `withLakeCache` (scripts/lake-cache.sh `trusted`). The seed is a derivation
-          # output, not a tarball in an Actions cache.
-          lake-seed = (packagesWith pkgs (emptyLake pkgs)).unwrapped.lake;
           source-tarball = release-tarball;
           default = wiz;
           wizc = bootstrapChain.wizc;
@@ -1603,30 +1581,31 @@ EOF
       legacyPackages = forAll (pkgs: { inherit (packagesFor pkgs) bootstrapChain towerFor; });
 
       # The function set (a flake output cannot be a function, so `packages` cannot hold
-      # `withLakeCache`). CI's producer and consumer both call it through
-      # scripts/lake-cache.sh:
-      #   nix build --impure --expr \
-      #     'let f = builtins.getFlake "/path/to/checkout"; in
-      #      (f.lib."x86_64-linux".withLakeCache f.lib."x86_64-linux"."empty-lake").unwrapped.lake'
+      # these). CI evaluates them with `--impure --expr`:
+      #   * `withLakeDir DIR` is the packages built against a read-write `.lake`
+      #     directory (a PR/local build; `scripts/cache-build.sh`);
+      #   * `selfhostWith`/`webWithCache` take the lean job's store paths and the PR's
+      #     writable Wiz cache; `towerWith`/`webWith` are the pure shapes.
       lib = forAll (pkgs: {
-        withLakeCache = lakeCache: packagesWith pkgs lakeCache;
-        empty-lake = emptyLake pkgs;
-        # `lib.selfhostWith { wiz, tests }` is `.#selfhost-compiler`
-        # built with those packages. CI passes the lean job's seeded store paths through
-        # `builtins.storePath`, so a pull request does not cold-build the pure compiler.
-        selfhostWith = { wiz, tests }: {
+        withLakeDir = lakeCacheDir: packagesWith pkgs lakeCacheDir;
+        # `lib.selfhostWith { wiz, tests, wizCacheDir ? null }` is
+        # `.#selfhost-compiler` built with those packages. CI passes the lean job's store
+        # paths, so a pull request does not cold-build the pure compiler, and the
+        # optional Wiz cache is the one the `wiz` job restored.
+        selfhostWith = { wiz, tests, wizCacheDir ? null }: {
           # one program: the checker role is `check --plain` on the same binary
           compiler = (packagesWith pkgs null).selfhostProgramWith
-            { wizPkg = wiz; testsPkg = tests; } "compiler" "selfhost-compiler";
+            { wizPkg = wiz; testsPkg = tests; inherit wizCacheDir; }
+            "compiler" "selfhost-compiler";
         };
         # `lib.towerWith wizPkg` is `.#tower` built with that `wiz` package. CI passes
-        # the lean job's store path through `builtins.storePath`, so the seeded compiler
-        # is a build input and `wiz-unwrapped` is never instantiated.
+        # the lean job's store path, so the seeded compiler is a build input and
+        # `wiz-unwrapped` is never instantiated.
         towerWith = wizPkg: (packagesWith pkgs null).towerFor wizPkg;
         # `lib.webWith wizPkg` is the same web packages (`wiz-web`, `wiz-playground`,
-        # `wiz-playground-ui`, `wiz-source-ui`, `wasm-fixtures`, `site`) built with that
-        # `wiz`. CI passes the lean job's store path, so the `web` job substitutes the
-        # compiler instead of rebuilding `wiz-unwrapped` for every web derivation.
+        # `wiz-playground-ui`, `wiz-source-ui`) built with that `wiz`; CI passes the
+        # lean job's store path, so the `wiz` job substitutes the compiler instead of
+        # rebuilding `wiz-unwrapped` for every web derivation.
         webWith = wizPkg:
           let
             w = packagesWithNse pkgs null { wizOverride = wizPkg; };
@@ -1648,6 +1627,14 @@ EOF
             w = packagesWithNse pkgs null { wizOverride = wizPkg; };
           in {
             inherit (w) docs-lib docs-site pages scry;
+          };
+        # The same web packages with the PR's read-write Wiz cache (`--cache DIR`).
+        webWithCache = { wizPkg, wizCacheDir }:
+          let
+            w = packagesWithNse pkgs null { wizOverride = wizPkg; inherit wizCacheDir; };
+          in {
+            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui
+              wiz-landing-ui;
           };
       });
 

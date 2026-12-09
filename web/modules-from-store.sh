@@ -35,9 +35,10 @@ if [ -n "${WIZ_WEB_BUNDLE:-}" ]; then
   exit 0
 fi
 ids=".#wiz-web .#wiz-playground .#wiz-playground-ui"
-# The producer's paths, when the workflow passes them. On a pull request they are
-# `withLakeCache` derivations (the seed is an input), so their store paths differ
-# from the pure attrs above; recomputing those can never match what was pushed.
+# The producer's paths, when the workflow passes them. On a pull request they come from
+# the `wiz` job's `lib.webWithCache` (the lean job's compiler is an input), so their
+# store paths differ from the pure attrs above; recomputing those can never match what
+# was pushed.
 producer="${WIZ_MODULES_WEB:-} ${WIZ_MODULES_PLAYGROUND:-} ${WIZ_MODULES_UI:-}"
 if [ -n "${WIZ_MODULES_WEB:-}" ] && [ -n "${WIZ_MODULES_PLAYGROUND:-}" ] && [ -n "${WIZ_MODULES_UI:-}" ] \
    && paths=$(nix build $producer --no-link --print-out-paths --max-jobs 0 2>/dev/null); then

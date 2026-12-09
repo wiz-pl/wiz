@@ -308,7 +308,7 @@ compare_compilers() { # A B label
 
 copy_compiler_tree() { # src dest
   ( cd "$1" && tar -cf - \
-      --exclude='./.git' --exclude='./.lake' --exclude='./.lake-cache' --exclude='./.direnv' \
+      --exclude='./.git' --exclude='./.lake' --exclude='./.lake-cache' --exclude='./.cache' --exclude='./.direnv' \
       --exclude='./grail.local.wiz' . ) | ( cd "$2" && tar -xf - )
 }
 

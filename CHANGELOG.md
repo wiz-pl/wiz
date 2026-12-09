@@ -89,18 +89,18 @@ The trust-ledger counts below are generated from `.github/trust-baseline.tsv` by
   `MyChar`/`List`/`String` can define its literal encoding; a mismatch is reported at the
   literal, not left to the kernel (`tests =elab`, `=reject`).
 
-* ci: a pull request's `build` job starts from a `.lake` a **cold** derivation saved
-  (`flake.nix`'s `withLakeCache`, keyed by `flake.lock`, `lean-toolchain`, the
-  architecture and the `lean`/`runtime` subset hashes), so Lake recompiles only the
-  modules the branch changed. The seed is the `lake` output of the master-only
-  `lake_seed` job's `withLakeCache empty-lake` build (a cold compile the sandbox
-  enforces), whose `bin` is intended to be byte-identical to the pure build's (the
-  `cmp` is the seed measurement's assertion, not yet run in CI); nothing a pull request
-  writes is ever read by a trusted job. Pushes, the merge queue and the release path
-  keep the pure `nix build`, and a missing seed is the same cold build, not a failure.
-  The subset hashes are one committed table, `.github/repo-subsets.json`
-  (`scripts/repo-subsets.py`), which the `docs_style` job checks and
-  `.githooks/pre-commit` refreshes (`git config core.hooksPath .githooks`).
+* ci: a pull request's `lean` and `wiz` jobs build in **read-write caches** — `.cache/lean`
+  (the `.lake` tree) and `~/.cache/wiz` (the Wiz elaboration/region cache) — and save
+  them with `if: always()`, so a failed build still leaves the modules it compiled. The
+  caches are restored on a pull request only: a merge-queue, master or release run is
+  cold and builds the pure derivation, so what lands has no branch-local state.
+  `scripts/cache-truncate.py` caps each cache by last use (the reader's hit log or the
+  Lean build's rebuilt-module list; atime is the fallback), not by write time. The `lean`
+  job hands its store paths to the sequential `wiz` job (the self-hosted compiler and
+  the Wasm page modules), and the shards need both. Nothing a pull request writes is read
+  by a trusted job. The subset hashes are one committed table,
+  `.github/repo-subsets.json` (`scripts/repo-subsets.py`), which the `docs_style` job
+  checks and `.githooks/pre-commit` refreshes (`git config core.hooksPath .githooks`).
 
 * docs: the claims the state-of-the-art review found were not what the pages said are now
   precise or named as limitations, each with its measurement or test:
