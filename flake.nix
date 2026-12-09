@@ -1620,7 +1620,8 @@ EOF
           let
             w = packagesWithNse pkgs null { wizOverride = wizPkg; };
           in {
-            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui;
+            inherit (w) wiz-web wiz-playground wiz-playground-ui wiz-source-ui
+              wiz-landing-ui;
           };
         # `lib.pagesWith wizPkg` is `.#pages` built with that `wiz`. CI's docs job passes
         # the lean job's store path on a pull request: before this it built the pure
