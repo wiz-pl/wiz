@@ -1,3 +1,4 @@
+#define _GNU_SOURCE 1
 /* The runtime of the self-hosted backend (stages 21b, 21w): what `Backend.wiz` generates
    `#include`s. A value is a tagged word. A scalar (`BOX(n)`, low bit 1) is a number, a
    tag, or `◾`; anything else points to an object: a constructor (a tag and fields;
@@ -1576,144 +1577,42 @@ void wiz_release(void *v) { dec((V)v); }
 void wiz_retain(void *v) { inc((V)v); }
 long wiz_live_objects(void) { return (long)((int64_t)rt_live + rt_live_exited - (int64_t)rt_rooted()); }
 
-/* The driver's whole-file write (`selfhost/Cli.wiz`: the cache entries and `-o`): 0 or
-   1. The same interface as the Lean runtime's `wiz_sys_write_file` (`runtime/wiz.c`), so
-   the generated driver builds with either runtime. */
-uint64_t wiz_sys_write_file(const char *p, const char *s, int append) {
-  FILE *f = fopen(p, append ? "ab" : "wb");
-  if (!f) return 1;
-  size_t n = strlen(s);
-  int ok = fwrite(s, 1, n, f) == n;
-  if (fclose(f) != 0) ok = 0;
-  return ok ? 0 : 1;
+/* ---- system interfaces (stage 9h, lib/Sys.wiz): the shared Lean runtime leaf
+   (`runtime/rt_sys.inc`), so the whole `Sys` surface has one implementation. The
+   self-hosted runtime's value encoding is `(tag, payload chain)` (see `ctorv`), so the
+   leaf's helpers map as below. ---- */
+static void *wiz_xcalloc(size_t n, size_t s) {
+  void *p = calloc(n, s);
+  if (!p) { fprintf(stderr, "wiz: out of memory\n"); abort(); }
+  return p;
 }
-
-/* The driver's `$HOME` (`selfhost/Cli.wiz`: the default cache directory): the same
-   interface as the Lean runtime's `wiz_sys_getenv` (`runtime/rt_sys.inc`), which is ""
-   for a variable that is not set. The result is static (or the environment's), so the
-   caller copies it (`rt_out_str`). */
-const char *wiz_sys_getenv(const char *k) {
-  const char *v = getenv(k);
-  return v ? v : "";
+static char *wiz_xstrdup(const char *s) {
+  size_t n = strlen(s) + 1;
+  char *p = (char *)wiz_xmalloc(n);
+  memcpy(p, s, n);
+  return p;
 }
-
-/* `Sys.errno` (`lib/Sys.wiz`): the C library's errno, the value the Lean runtime
-   tracks in `wiz_sys_err` (`runtime/rt_sys.inc`). */
-uint64_t wiz_sys_errno(void) { return (uint64_t)errno; }
-
-/* `Env.listRaw` (`lib/Sys.wiz`): every variable, sorted by name, as the flat list
-   name, value, name, value, ... the Lean runtime's `wiz_sys_environ` builds. */
-static int rt_cmp_env(const void *a, const void *b) {
-  return strcmp(*(const char *const *)a, *(const char *const *)b);
+/* the leaf's `wiz_con(tag, n, fields)`: the runtime's constructor object, whose payload
+   is the field chain ending in a sentinel (`ctorv1`/`ctorv2` build the same) */
+static V wiz_con(uint32_t tag, uint32_t n, V *fields) {
+  if (n == 0) return nul(tag);
+  V payload = BOX(0);
+  for (uint32_t i = n; i > 0; i--) payload = pair(fields[i - 1], payload);
+  return pair(BOX(tag), payload);
 }
-
-V wiz_sys_environ(void) {
-  extern char **environ;
-  size_t n = 0;
-  for (char **e = environ; e && *e; e++) n++;
-  char **v = n ? (char **)malloc(n * sizeof(char *)) : NULL;
-  if (n && !v) return nilv();
-  for (size_t i = 0; i < n; i++) v[i] = environ[i];
-  qsort(v, n, sizeof(char *), rt_cmp_env);
-  V l = nilv();
-  for (size_t i = n; i > 0; i--) {
-    char *kv = strdup(v[i - 1]);
-    if (!kv) continue;
-    char *eq = strchr(kv, '=');
-    if (!eq) { free(kv); continue; }
-    *eq = 0;
-    l = consv(rt_out_str(eq + 1), l);
-    l = consv(rt_out_str(kv), l);
-    free(kv);
-  }
-  free(v);
-  return l;
+static uint32_t wiz_tag(V v) { return tagof(fld(v, 0)); }
+static V wiz_field_ref(V v, uint32_t i) {
+  V p = fld(v, 1);
+  for (uint32_t k = 0; k < i; k++) p = fld(p, 1);
+  return fld(p, 0);
 }
-
-/* `Env.currentDir` (`lib/Sys.wiz`): the working directory ("" when it cannot be read). */
-const char *wiz_sys_getcwd(void) {
-  static char buf[4096];
-  return getcwd(buf, sizeof buf) ? buf : "";
-}
-
-/* `Env.setRaw`/`Env.unsetRaw` (`lib/Sys.wiz`): 0 or errno, the Lean runtime's
-   `wiz_sys_status(setenv(...))` (`runtime/rt_sys.inc`). */
-uint64_t wiz_sys_setenv(const char *k, const char *v) {
-  return setenv(k, v, 1) < 0 ? (uint64_t)errno : 0;
-}
-uint64_t wiz_sys_unsetenv(const char *k) {
-  return unsetenv(k) < 0 ? (uint64_t)errno : 0;
-}
-
-/* `Sys.errorMessage` (`lib/Sys.wiz`): the C library's message, with the runtime's
-   pseudo-errnos, as the Lean runtime's `wiz_sys_strerror` (`runtime/rt_sys.inc`). */
-const char *wiz_sys_strerror(uint64_t e) {
-  if (e == 100000) return "end of file"; /* WIZ_SYS_EOF */
-  if (e == 100001) return "timed out";   /* WIZ_SYS_TIMEOUT */
-  if (e == 100002) return "busy";        /* WIZ_SYS_BUSY */
-  return strerror((int)e);
-}
-
-/* The driver's `--cache-prune` (`selfhost/Cli.wiz`): the host runtime's directory,
-   stat, unlink and wall-clock leaves (`runtime/rt_sys.inc`), in this runtime's value
-   representation. A stat result is `[kind, size, mtime seconds, mtime nanoseconds,
-   mode]` (`kind`: 0 file, 1 directory, 2 link, 3 other), or `nil` with the error. */
-uint64_t wiz_sys_clock_ns(uint64_t which) {
-  struct timespec t;
-  clock_gettime(which == 0 ? CLOCK_MONOTONIC : CLOCK_REALTIME, &t);
-  return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
-}
-
-V wiz_sys_stat(const char *p, int follow) {
-  struct stat st;
-  if ((follow ? stat(p, &st) : lstat(p, &st)) < 0) return nilv();
-  uint64_t kind = S_ISREG(st.st_mode) ? 0 : S_ISDIR(st.st_mode) ? 1 : S_ISLNK(st.st_mode) ? 2 : 3;
-  V l = nilv();
-  l = consv(rt_out_nat((uint64_t)(st.st_mode & 07777)), l);
-  l = consv(rt_out_nat((uint64_t)st.st_mtim.tv_nsec), l);
-  l = consv(rt_out_nat((uint64_t)st.st_mtim.tv_sec), l);
-  l = consv(rt_out_nat((uint64_t)st.st_size), l);
-  l = consv(rt_out_nat(kind), l);
-  return l;
-}
-
-/* the names in a directory (without . and ..), sorted, as `wiz_sys_list_dir` */
-V wiz_sys_list_dir(const char *p) {
-  DIR *d = opendir(p);
-  if (!d) return nilv();
-  size_t n = 0, cap = 16;
-  char **v = (char **)malloc(cap * sizeof(char *));
-  if (!v) { closedir(d); return nilv(); }
-  struct dirent *e;
-  while ((e = readdir(d))) {
-    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-    if (n == cap) {
-      cap *= 2;
-      char **nv = (char **)realloc(v, cap * sizeof(char *));
-      if (!nv) break;
-      v = nv;
-    }
-    char *name = strdup(e->d_name);
-    if (!name) break;
-    v[n++] = name;
-  }
-  closedir(d);
-  /* (insertion sort: the host sorts too, so two runs see one order) */
-  for (size_t i = 1; i < n; i++) {
-    char *x = v[i];
-    size_t j = i;
-    while (j > 0 && strcmp(v[j - 1], x) > 0) { v[j] = v[j - 1]; j--; }
-    v[j] = x;
-  }
-  V l = nilv();
-  for (size_t i = n; i > 0; i--) { l = consv(rt_out_str(v[i - 1]), l); free(v[i - 1]); }
-  free(v);
-  return l;
-}
-
-uint64_t wiz_sys_unlink(const char *p) {
-  return unlink(p) < 0 ? (uint64_t)errno : 0;
-}
+#define wiz_out_string rt_out_str
+#define wiz_in_string rt_in_str
+#define wiz_out_nat rt_out_nat
+static void wiz_clean_exit(int code) { fflush(NULL); exit(code); }
+#define wiz_in_ptr rt_in_ptr
+#define WIZ_SYS_NO_PRINT 1
+#include "../runtime/rt_sys.inc"
 
 /* the program needs a big stack (deep recursion): raise the limit and start again (a
    thread with a big stack would do, but the collector's stopping of the world lost

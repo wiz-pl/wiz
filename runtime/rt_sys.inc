@@ -1234,7 +1234,9 @@ WIZ_API wiz_val wiz_sys_fd_poll(wiz_val fds, wiz_val events, int timed, uint64_t
 }
 
 /* ---- output: a generic tree, read back by the compiler using the type ---- */
-
+/* (the self-hosted runtime does not have the host's raw-pointer/big/closure tag
+   surface; its `wiz_print` is the host's debug/LLVM helper, so it skips this block) */
+#ifndef WIZ_SYS_NO_PRINT
 static void wiz_print(wiz_val v) {
   if (WIZ_IS_SCALAR(v)) { printf("%lu", (unsigned long)WIZ_UNBOX(v)); return; }
   wiz_hdr *h = (wiz_hdr *)v;
@@ -1248,3 +1250,4 @@ static void wiz_print(wiz_val v) {
 
 /* WIZ_SET as a function, for the LLVM backend */
 WIZ_API void wiz_set(wiz_val o, uint32_t i, wiz_val v) { WIZ_SET(o, i, v); }
+#endif /* WIZ_SYS_NO_PRINT */
