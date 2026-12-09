@@ -1601,6 +1601,41 @@ const char *wiz_sys_getenv(const char *k) {
    tracks in `wiz_sys_err` (`runtime/rt_sys.inc`). */
 uint64_t wiz_sys_errno(void) { return (uint64_t)errno; }
 
+/* `Env.listRaw` (`lib/Sys.wiz`): every variable, sorted by name, as the flat list
+   name, value, name, value, ... the Lean runtime's `wiz_sys_environ` builds. */
+static int rt_cmp_env(const void *a, const void *b) {
+  return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+V wiz_sys_environ(void) {
+  extern char **environ;
+  size_t n = 0;
+  for (char **e = environ; e && *e; e++) n++;
+  char **v = n ? (char **)malloc(n * sizeof(char *)) : NULL;
+  if (n && !v) return nilv();
+  for (size_t i = 0; i < n; i++) v[i] = environ[i];
+  qsort(v, n, sizeof(char *), rt_cmp_env);
+  V l = nilv();
+  for (size_t i = n; i > 0; i--) {
+    char *kv = strdup(v[i - 1]);
+    if (!kv) continue;
+    char *eq = strchr(kv, '=');
+    if (!eq) { free(kv); continue; }
+    *eq = 0;
+    l = consv(rt_out_str(eq + 1), l);
+    l = consv(rt_out_str(kv), l);
+    free(kv);
+  }
+  free(v);
+  return l;
+}
+
+/* `Env.currentDir` (`lib/Sys.wiz`): the working directory ("" when it cannot be read). */
+const char *wiz_sys_getcwd(void) {
+  static char buf[4096];
+  return getcwd(buf, sizeof buf) ? buf : "";
+}
+
 /* `Env.setRaw`/`Env.unsetRaw` (`lib/Sys.wiz`): 0 or errno, the Lean runtime's
    `wiz_sys_status(setenv(...))` (`runtime/rt_sys.inc`). */
 uint64_t wiz_sys_setenv(const char *k, const char *v) {
