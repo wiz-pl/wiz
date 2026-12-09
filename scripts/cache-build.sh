@@ -36,8 +36,13 @@ system() {
 }
 
 case ${1:-} in
-  build)
-    shift
+  -h|--help)
+    usage
+    ;;
+  *)
+    # (the documented interface is `cache-build.sh CACHE ATTR...`; the earlier
+    # parser also demanded a `build` keyword the header, ci.yml and docs never
+    # pass -- CI 48419247635 printed the usage and exited 2 in the lean step)
     [ $# -ge 2 ] || { usage >&2; exit 2; }
     cache=$1
     shift
@@ -51,12 +56,5 @@ case ${1:-} in
           in (f.lib.\"$sys\".withLakeDir \"$cache\").$attr")
       printf '%s=%s\n' "$attr" "$out"
     done
-    ;;
-  -h|--help)
-    usage
-    ;;
-  *)
-    usage >&2
-    exit 2
     ;;
 esac
