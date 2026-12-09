@@ -1601,6 +1601,15 @@ const char *wiz_sys_getenv(const char *k) {
    tracks in `wiz_sys_err` (`runtime/rt_sys.inc`). */
 uint64_t wiz_sys_errno(void) { return (uint64_t)errno; }
 
+/* `Sys.errorMessage` (`lib/Sys.wiz`): the C library's message, with the runtime's
+   pseudo-errnos, as the Lean runtime's `wiz_sys_strerror` (`runtime/rt_sys.inc`). */
+const char *wiz_sys_strerror(uint64_t e) {
+  if (e == 100000) return "end of file"; /* WIZ_SYS_EOF */
+  if (e == 100001) return "timed out";   /* WIZ_SYS_TIMEOUT */
+  if (e == 100002) return "busy";        /* WIZ_SYS_BUSY */
+  return strerror((int)e);
+}
+
 /* The driver's `--cache-prune` (`selfhost/Cli.wiz`): the host runtime's directory,
    stat, unlink and wall-clock leaves (`runtime/rt_sys.inc`), in this runtime's value
    representation. A stat result is `[kind, size, mtime seconds, mtime nanoseconds,
