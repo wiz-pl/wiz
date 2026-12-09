@@ -142,8 +142,15 @@ async function noScriptPage(chromePath, url) {
         if (html.includes('id="carousel"') && html.includes("</html>")) break;
       } catch { /* the document is being replaced */ }
     }
-    const metrics = await call("Page.getLayoutMetrics");
-    const scrollY = metrics.cssLayoutViewport ? metrics.cssLayoutViewport.pageY : 0;
+    // The fragment scroll is a browser action that can land a frame or more after
+    // the DOM is readable; poll for the observable effect instead of sampling once
+    // (CI 48380168625 sampled before the scroll: :target was set, pageY was 0).
+    let scrollY = 0;
+    for (let i = 0; i < 50 && scrollY === 0; i++) {
+      await sleep(100);
+      const metrics = await call("Page.getLayoutMetrics");
+      scrollY = metrics.cssLayoutViewport ? metrics.cssLayoutViewport.pageY : 0;
+    }
     // The vectors panel, by id, to ask for its computed style.
     const doc = (await call("DOM.getDocument", { depth: -1 })).root;
     const hit = await call("DOM.querySelector", { nodeId: doc.nodeId, selector: '[id="/s/vectors"]' });
