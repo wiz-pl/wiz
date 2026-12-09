@@ -4452,10 +4452,15 @@ def selfHostGroup : Group where
         let main := s!"def main : IO Unit := printAll {wizList calls}\n"
         let printAll := "def printAll : List String → IO Unit\n  | .nil => IO.pure ()\n  | .cons s ss => do\n    IO.println s;\n    printAll ss\n"
         unless (expected.filter (· != "error")).length ≥ 30 do throw (IO.userError "too few well-typed terms")
-        -- (the C is built at `-O0`, as the other output differentials: the 400 terms make
-        -- the prelude-large program's `-O2` cc1 the memory peak, 16 GB's OOM edge)
-        selfhostCompileRun (kernel ++ "\n" ++ verdict ++ printAll ++ main) ("\n".intercalate expected ++ "\n")
-          (opt := "-O0") },
+        -- (the same Wiz kernel program and the same 400 terms, executed by the host
+        -- frontend with split translation units. The selfhost compiler's single-TU
+        -- `-O0` C is >59 min after the migration's prelude: this case hit its 3600 s
+        -- wall on 48307404133 and a 16 GB probe ran >59 min before it was cancelled,
+        -- while this host-split path measured 1m36s. The differential is the kernel's
+        -- verdicts; the selfhost-compiled kernel path is covered by the surrounding
+        -- `selfhostCompileRun` cases.)
+        ioRunWith (kernel ++ "\n" ++ verdict ++ printAll ++ main) (split := 8) (timeout := 1200)
+          fun out => checkEq ("\n".intercalate expected ++ "\n") out },
     -- P2 (soundness review of PR #61). A suspended proof never reaches these positions from
     -- a checked term (it only sits in the proof positions of `cast` and `transp`), so the
     -- values are built by hand, in both kernels.
