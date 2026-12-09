@@ -50,6 +50,35 @@ def invNatValue? (s : CommandState ZeroOneMany) (n : Name) : Option Nat :=
   | some d => match d.value with | some (.natLit k) => some k | _ => none
   | none => none
 
+/-- A state's declarations in order, with their full representation: the cold (text)
+build and a warm `.owiz` build must agree on this, which is stronger than "the `#eval`
+printed the same number". -/
+def invStateSig (s : CommandState ZeroOneMany) : List String :=
+  s.globals.order.toList.map fun n => s!"{n}:{repr (s.globals.find? n)}"
+
+/-- The `#eval` message texts of a state, in order. -/
+def invEvalTexts (s : CommandState ZeroOneMany) : List String :=
+  s.messages.toList.filter (·.severity == .info) |>.map (·.text)
+
+/-- The last info message: the root file's `#eval` (an imported module may have its own
+`#term`/`#eval` infos, which come first). -/
+def invLastEval (s : CommandState ZeroOneMany) : List String :=
+  (invEvalTexts s).reverse.take 1
+
+/-- A two-module fixture: `B` imports `A`, and `A` imports the toolchain's `Prelude`. -/
+def invAbFiles (aValue : Nat) : List (String × String) :=
+  [("A.wiz", s!"import Prelude\ndef one : Nat := {aValue}\n"),
+   ("B.wiz", "import A\ndef two : Nat := Nat.add one one\n")]
+
+/-- Elaborate the fixture's root through a fresh write cache, with the build tree `tree`
+as the module-artifact source (and writer). -/
+def invAbRun (cache tree : System.FilePath) (init : CommandState ZeroOneMany)
+    (rig : String) (stats : IO.Ref Cache.RegionCounts) : IO (CommandState ZeroOneMany) := do
+  let opts : Cache.RegionOptions := { rig, stats := some stats, owizDir := some tree, iwiz := true }
+  let (s, _) ← Cache.elaborateCached (some cache) [] "import B\nimport Deriving\n#eval two\n" init 0
+    (region := some opts) (verify := .off)
+  pure s
+
 /-- Every file under `dir`, recursively. -/
 partial def invEveryFile (dir : System.FilePath) : IO (Array System.FilePath) := do
   let mut out := #[]
@@ -973,7 +1002,203 @@ def cacheInvariantsGroup : Group where
         checkEq 1 v.exitCode
         check ((v.stdout.splitOn ", 1 foreign").length > 1) s!"no refusal reported: {v.stdout}"
         check ((v.stdout.splitOn ", 0 mismatched").length > 1)
-          s!"the refusal was reported as a byte mismatch, not an identity one: {v.stdout}" }
+          s!"the refusal was reported as a byte mismatch, not an identity one: {v.stdout}" },
+
+    /- The build tree: `wiz build --build-dir` writes one artifact per module, named by
+    module path; a warm run loads the environment deltas directly (`direct`) and never
+    replays the closure. -/
+    { name := "a build tree writes <module>.owiz/.iwiz; a warm run applies them directly", run := fun _ => do
+        let dir ← mkTree (invAbFiles 1)
+        let ms ← Module.loadAll ["lib", dir]
+        let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
+        let rig := RigTag.tag (R := ZeroOneMany)
+        let cache0 ← IO.FS.createTempDir
+        let tree ← IO.FS.createTempDir
+        let stats0 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s0 ← invAbRun cache0 tree init rig stats0
+        let errs := s0.messages.filter (·.severity == .error)
+        check errs.isEmpty s!"cold: {errs.toList.map (·.text)}"
+        checkEq ["2"] (invLastEval s0)
+        for f in ["Prelude.owiz", "A.owiz", "B.owiz", "core.owiz",
+                  "Prelude.iwiz", "A.iwiz", "B.iwiz", "core.iwiz"] do
+          check (← (tree / f).pathExists) s!"{f} was not written"
+        let binary ← Cache.binaryId (some cache0)
+        let kA := invModuleKey ms "A"
+        let kP := invModuleKey ms "Prelude"
+        let some a ← Cache.readModuleArtifact (R := ZeroOneMany) tree "A" binary rig kA
+          | throw (IO.userError "A.owiz does not read back")
+        checkEq "A" a.module
+        checkEq kA.fast a.key
+        checkEq kA.strong a.keySha
+        checkEq 1 a.imports.size
+        checkEq "Prelude" a.imports[0]!.1
+        check a.direct "A has only imports and defs: its artifact is a whole delta"
+        check (a.effects.size > 0) "A.owiz holds no effects"
+        check (a.importsFit #[("Prelude", kP.fast, kP.strong)]) "A's header lost its import key"
+        check (!a.importsFit #[("Prelude", kP.fast + 1, kP.strong)]) "the import fast key is not checked"
+        check (!a.importsFit #[("Prelude", kP.fast, "0000")]) "the import strong key is not checked"
+        let some iw ← Cache.readIwizArtifact tree "A" kA
+          | throw (IO.userError "A.iwiz does not read back")
+        checkEq "A" iw.module
+        checkEq kA.fast iw.key
+        check (iw.decls.any fun (n, _, _) => n == "one") "A.iwiz has no site for `one`"
+        check (iw.docs.any fun (n, _) => n == "one") "A.iwiz has no doc entry for `one`"
+        check (iw.importsFit #[("Prelude", kP.fast, kP.strong)]) "A.iwiz lost its import key"
+        check (!iw.importsFit #[("Prelude", kP.fast + 1, kP.strong)])
+          "A.iwiz does not check its import key"
+        -- a warm run with an empty write cache: B and A come from their `.owiz` without a
+        -- text replay of the closure (Prelude has syntax/macros, so it is replayed, but
+        -- from its own artifact, not from the importer's text)
+        let cache1 ← IO.FS.createTempDir
+        let stats1 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s1 ← invAbRun cache1 tree init rig stats1
+        let errs1 := s1.messages.filter (·.severity == .error)
+        check errs1.isEmpty s!"warm: {errs1.toList.map (·.text)}"
+        check ((← stats1.get).directs >= 2) s!"no module was loaded directly: {repr (← stats1.get)}"
+        check ((← stats1.get).commands > 0) "no command came from a .owiz"
+        checkEq (invStateSig s0) (invStateSig s1)
+        checkEq (invEvalTexts s0) (invEvalTexts s1) },
+    { name := "a .owiz is a miss when its module's own text changed", run := fun _ => do
+        let dir ← mkTree (invAbFiles 1)
+        let ms1 ← Module.loadAll ["lib", dir]
+        let init1 : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms1 }
+        let rig := RigTag.tag (R := ZeroOneMany)
+        let cache0 ← IO.FS.createTempDir
+        let tree ← IO.FS.createTempDir
+        let stats0 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s0 ← invAbRun cache0 tree init1 rig stats0
+        checkEq ["2"] (invLastEval s0)
+        let binary ← Cache.binaryId (some cache0)
+        let kA1 := invModuleKey ms1 "A"
+        let kP := invModuleKey ms1 "Prelude"
+        -- forge A's artifact with a value the text does not say, under the *old* key
+        Cache.writeModuleArtifact (R := ZeroOneMany) tree binary rig kA1 "A"
+          #[invEffect "one" (some 999)] #[] #[("Prelude", kP.fast, kP.strong)] #[] true #[] true
+        let some forged ← Cache.readModuleArtifact (R := ZeroOneMany) tree "A" binary rig kA1
+          | throw (IO.userError "the forged A.owiz does not read back")
+        checkEq (some 999) (invNatValue? (forged.effects.foldl (fun s e => e.apply s) {}) "one")
+        -- change A: the old artifact is stale, and must not be served
+        let (_, a41) := (invAbFiles 41).head!
+        IO.FS.writeFile (dir / "A.wiz") a41
+        let ms2 ← Module.loadAll ["lib", dir]
+        let kA2 := invModuleKey ms2 "A"
+        check (kA1.fast != kA2.fast) "A's key did not change with its text"
+        check (← Cache.readModuleArtifact (R := ZeroOneMany) tree "A" binary rig kA2).isNone
+          "a stale A.owiz was served"
+        let cache1 ← IO.FS.createTempDir
+        let stats1 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s1 ← invAbRun cache1 tree ({ init1 with loader := loaderOf ms2 }) rig stats1
+        checkEq ["82"] (invLastEval s1)
+        check (← Cache.readModuleArtifact (R := ZeroOneMany) tree "A" binary rig kA2).isSome
+          "the stale A.owiz was not rewritten" },
+    { name := "a .owiz is a miss when a direct import changed (the header's import keys)", run := fun _ => do
+        let dir ← mkTree (invAbFiles 1)
+        let ms1 ← Module.loadAll ["lib", dir]
+        let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms1 }
+        let rig := RigTag.tag (R := ZeroOneMany)
+        let cache0 ← IO.FS.createTempDir
+        let tree ← IO.FS.createTempDir
+        let stats0 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s0 ← invAbRun cache0 tree init rig stats0
+        checkEq ["2"] (invLastEval s0)
+        let binary ← Cache.binaryId (some cache0)
+        let kA1 := invModuleKey ms1 "A"
+        -- change A; B's text is unchanged, but its key changes through the import
+        let (_, a41) := (invAbFiles 41).head!
+        IO.FS.writeFile (dir / "A.wiz") a41
+        let ms2 ← Module.loadAll ["lib", dir]
+        let kA2 := invModuleKey ms2 "A"
+        let kB2 := invModuleKey ms2 "B"
+        check (kA1.fast != kA2.fast) "A's key did not change"
+        -- forge B at its *new* transitive key, but with A's old key in the header: the
+        -- transitive key check passes and the direct-import check must refuse it
+        Cache.writeModuleArtifact (R := ZeroOneMany) tree binary rig kB2 "B"
+          #[invEffect "two" (some 999)] #[] #[("A", kA1.fast, kA1.strong)] #[] true #[] true
+        let some forged ← Cache.readModuleArtifact (R := ZeroOneMany) tree "B" binary rig kB2
+          | throw (IO.userError "the forged B.owiz does not read back")
+        check (forged.fits binary kB2 rig) "the fixture does not fit its key"
+        check (!forged.importsFit #[("A", kA2.fast, kA2.strong)]) "the import header was not checked"
+        let cache1 ← IO.FS.createTempDir
+        let stats1 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s1 ← invAbRun cache1 tree ({ init with loader := loaderOf ms2 }) rig stats1
+        checkEq ["82"] (invLastEval s1)
+        let some b2 ← Cache.readModuleArtifact (R := ZeroOneMany) tree "B" binary rig kB2
+          | throw (IO.userError "B.owiz was not rewritten")
+        check (b2.importsFit #[("A", kA2.fast, kA2.strong)]) "the rewritten header still has the old import key" },
+    { name := "a missing or stale .iwiz is a miss, and .iwiz is never authority for elaboration", run := fun _ => do
+        let dir ← mkTree (invAbFiles 1)
+        let ms ← Module.loadAll ["lib", dir]
+        let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
+        let rig := RigTag.tag (R := ZeroOneMany)
+        let cache0 ← IO.FS.createTempDir
+        let tree ← IO.FS.createTempDir
+        let stats0 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s0 ← invAbRun cache0 tree init rig stats0
+        checkEq ["2"] (invLastEval s0)
+        let kA := invModuleKey ms "A"
+        let some iw ← Cache.readIwizArtifact tree "A" kA
+          | throw (IO.userError "A.iwiz does not read back")
+        -- (a stale key, another module's name, or garbage: none of them is served)
+        Cache.writeIwizFile (tree / "A.iwiz") ({ iw with key := iw.key + 1 })
+        check (← Cache.readIwizArtifact tree "A" kA).isNone "a stale .iwiz was served"
+        Cache.writeIwizFile (tree / "A.iwiz") iw
+        check (← Cache.readIwizArtifact tree "B" kA).isNone "another module's .iwiz was served"
+        IO.FS.writeFile (tree / "A.iwiz") "(iwiz garbage"
+        check (← Cache.readIwizArtifact tree "A" kA).isNone "garbage parsed as an .iwiz"
+        -- (forged facts: an elaboration with the tree must not learn a `forged` declaration
+        -- from the info artifact; it comes from the `.owiz`/text only)
+        let forged : Cache.Iwiz :=
+          { iw with decls := #[("forged", default, "A")] }
+        Cache.writeIwizFile (tree / "A.iwiz") forged
+        let cache1 ← IO.FS.createTempDir
+        let stats1 ← IO.mkRef ({} : Cache.RegionCounts)
+        let s1 ← invAbRun cache1 tree init rig stats1
+        check (!s1.globals.contains "forged") "a .iwiz declaration entered the environment"
+        checkEq ["2"] (invLastEval s1) },
+    { name := "the default writes .owiz/.iwiz beside the sources; wiz symbols reads the .iwiz", run := fun _ => do
+        let dir ← mkTree [("A.wiz", "import Prelude\ndef one : Nat := 1\n"),
+                          ("main.wiz", "import A\n#term A.one\n")]
+        let wiz ← invWiz
+        let cache ← IO.FS.createTempDir
+        let o ← IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
+                    "--cache-verify", "off"] }
+        check (o.exitCode == 0) s!"check: {o.stderr}"
+        for f in ["A.owiz", "A.iwiz", "main.owiz", "main.iwiz"] do
+          check (← (dir / f).pathExists) s!"{f} was not written beside the source"
+        -- (the consumer's default lookup is the source's sibling `.iwiz`)
+        let sym (extra : Array String) := IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["symbols", "A", "-I", dir.toString, "--no-cache"] ++ extra }
+        let s ← sym #[]
+        check (s.exitCode == 0) s!"symbols: {s.stderr}"
+        check ((s.stdout.splitOn "(.iwiz)").length > 1) s!"not served from .iwiz: {s.stdout}"
+        check ((s.stdout.splitOn "A.one").length > 1) s!"no A.one: {s.stdout}"
+        let j ← sym #["--json"]
+        check (j.exitCode == 0) s!"symbols --json: {j.stderr}"
+        check ((j.stdout.splitOn "\"name\":\"A.one\"").length > 1) s!"json: {j.stdout}"
+        check ((j.stdout.splitOn "\"module\":\"A\"").length > 1) s!"json module: {j.stdout}"
+        -- (the second consumer: `wiz doc --iwiz-dir` takes declaration docs from the .iwiz)
+        let iwFile := dir / "A.iwiz"
+        let some iw0 ← Cache.readIwizFile iwFile | throw (IO.userError "A.iwiz does not read back")
+        let iw0 := { iw0 with docs := iw0.docs.map fun (n, d) =>
+          if n == "A.one" then (n, { d with doc := some "FROM IWIZ" }) else (n, d) }
+        Cache.writeIwizFile iwFile iw0
+        let out := dir / "site"
+        let d ← IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["doc", "A", "-o", out.toString, "-I", dir.toString,
+                    "--no-highlight"] }
+        check (d.exitCode == 0) s!"doc: {d.stderr}"
+        let page ← IO.FS.readFile (out / "A.html")
+        check ((page.splitOn "FROM IWIZ").length > 1) "the .iwiz doc did not reach the page"
+        -- (a stale/missing artifact is a miss: the source is elaborated)
+        IO.FS.writeFile (dir / "A.iwiz") "(iwiz garbage"
+        let s2 ← sym #[]
+        check (s2.exitCode == 0) s!"symbols stale: {s2.stderr}"
+        check ((s2.stdout.splitOn "(elaborated)").length > 1) s!"stale .iwiz was served: {s2.stdout}"
+        check ((s2.stdout.splitOn "A.one").length > 1) s!"no A.one after fallback: {s2.stdout}" }
 
   ]
 

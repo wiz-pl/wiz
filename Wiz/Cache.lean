@@ -802,15 +802,17 @@ counts: a state must not outlive the region it was built from). -/
 (`salt` covers the same ground for the text entries), and when the file's framing changes.
 1: a bare `Lean.CompactedRegion` image. 2: the image and, beside it, a `.wizs` sidecar
 holding the image's 8-byte little-endian hash (`regionSumFile`). 3: the SHA-256 content,
-toolchain and target keys, and the strong key in the file name. A file of the wrong format
-(or without its sidecar) is a miss, never migrated (`RegionStore.layered`: the write cache
-drops and rewrites it, a read-only cache keeps it). Old format-2 files are ignored by their
-old names too, so an old cache is a clean miss and regenerates with the new key. -/
-def regionFormat : Nat := 3
+toolchain and target keys, and the strong key in the file name. 4: the module artifact's
+direct imports (name and key) and `direct`, and the module-path-named `.owiz` build-tree
+artifacts (`owizFile`). A file of the wrong format (or without its sidecar) is a miss,
+never migrated (`RegionStore.layered`: the write cache drops and rewrites it, a read-only
+cache keeps it). Old format-3 files are ignored by their old names too, so an old cache is
+a clean miss and regenerates with the new key. -/
+def regionFormat : Nat := 4
 
-/-- `"wizreg03"` (format 3): checked after a region is read (Lean's header is the first
-line). A format-2 file ("wizreg02") has no SHA-256 key fields and fails `fits`. -/
-def regionMagic : UInt64 := 0x77697A7265673033
+/-- `"wizreg04"` (format 4): checked after a region is read (Lean's header is the first
+line). A format-3 file ("wizreg03") has no import header and fails `fits`. -/
+def regionMagic : UInt64 := 0x77697A7265673034
 
 /-- What one module contributes to an importer, as pure data. -/
 structure ModuleArtifact (R : Type) where
@@ -828,6 +830,12 @@ structure ModuleArtifact (R : Type) where
   rig : String := ""
   /-- the module these effects belong to -/
   module : Name := ""
+  /-- the module's direct imports, in source order: name, fast key and strong key. The
+  transitive `key` already mixes these; the header makes a stale or shadowed import a
+  precise, cheap miss (`importsFit`) -/
+  imports : Array (Name × UInt64 × String) := #[]
+  /-- the direct imports that were `open import` (a subset of `imports`) -/
+  openImports : Array Name := #[]
   /-- the module key (`moduleKey`: text, headers and imports) -/
   key : UInt64 := 0
   /-- the strong module key (`moduleKeyStrong`) -/
@@ -843,12 +851,24 @@ structure ModuleArtifact (R : Type) where
   importer's extra syntax) falls back to the text instead of taking the wrong effect -/
   keys : Array UInt64 := #[]
   /-- every command was cacheable: no `import`/`syntax`/`macro` needs rerunning, so a
-  loader may skip the per-command loop (commit 3; the writer records it, the reader does
-  not act on it yet) -/
+  loader may skip the per-command loop -/
   complete : Bool := false
-  /-- the source ranges of the commands that are not cacheable, for the rerun path
-  (commit 3) -/
+  /-- every non-cacheable command was an `import`/`open import`: the artifact is a whole
+  environment delta, so a loader applies `effects` after `imports` and parses no source -/
+  direct : Bool := false
+  /-- the source ranges of the commands that are not cacheable, for the rerun path -/
   rerun : Array (Nat × Nat) := #[]
+
+/-- Do this artifact's direct imports match the loader's current ones? The names and
+keys must agree; a strong key the loader leaves empty accepts the old fast-only form. The
+transitive `key` already covers the import list, so this is a second, explicit check (a
+changed import is a miss here even if a 64-bit key collision or a shadowed module root
+made the transitive key agree). -/
+def ModuleArtifact.importsFit (a : ModuleArtifact R)
+    (imports : Array (Name × UInt64 × String)) : Bool :=
+  a.imports.size == imports.size &&
+    (a.imports.toList.zip imports.toList).all fun ((n₁, k₁, s₁), (n₂, k₂, s₂)) =>
+      n₁ == n₂ && k₁ == k₂ && (s₂.isEmpty || s₁ == s₂)
 
 /-- Does this artifact belong to module `key` of `binary`, under `rig`, for this strong
 toolchain/target namespace? The 64-bit `key` is only the index; the SHA-256 fields are the
@@ -872,6 +892,8 @@ structure RegionCounts where
   misses : Nat := 0
   /-- command effects that came from a region -/
   commands : Nat := 0
+  /-- modules loaded directly from a `.owiz` (no command loop, no source parse) -/
+  directs : Nat := 0
   deriving Inhabited, Repr
 
 /-- `--region-cache`'s settings. -/
@@ -880,6 +902,30 @@ structure RegionOptions where
   rig : String
   /-- where to count hits and misses, for `--region-stats` and tests -/
   stats : Option (IO.Ref RegionCounts) := none
+  /-- the base directory of the source-colocated artifacts; `some "."` (the default for
+  `wiz check`/`build`) writes `<source>.owiz`/`.iwiz` next to the `.wiz` file. A build
+  tree with module-path names is still available by setting `sourceOf` to none and
+  `modulePaths` to true. -/
+  owizDir : Option System.FilePath := none
+  /-- also write the `.iwiz` info artifact -/
+  iwiz : Bool := false
+  /-- the root file's source path (relative to `owizDir`), so its artifacts are written
+  next to the source (`selfhost/Main.owiz`) -/
+  rootSource : Option System.FilePath := none
+  /-- a module's source path, for the source-colocated artifact (`lib/Foo.wiz` ->
+  `lib/Foo.owiz`); set from the loaded module graph -/
+  sourceOf : Name → Option System.FilePath := fun _ => none
+  /-- may the source artifact for this module be written? (the default writes only
+  sources under the working tree; a toolchain's read-only library is read, not written.) -/
+  writeSource : Name → Bool := fun _ => true
+  /-- with no source path for a module, fall back to the module-path name (`Foo.owiz`) in
+  `owizDir`; false for the default source-colocated mode, true for an explicit tree -/
+  modulePaths : Bool := true
+  /-- use the content-keyed `.wizr` layer as well (the `--region-cache` opt-in) -/
+  content : Bool := true
+  /-- a write failure is an error (an explicit build tree); false for the default
+  source-colocated artifacts, where a read-only source is simply not written -/
+  strict : Bool := true
 
 /-- The `.wizr` file for module `key` as `binary`. The fast half keeps the old shape; a
 key with a strong half adds it to the name, so two colliding fast keys never share a region
@@ -887,6 +933,121 @@ file (and an old fast-only file is a miss, never read under the new key). -/
 def regionFileName (binary : UInt64) (key : Key) : String :=
   if key.strong.isEmpty then s!"{mixHash binary key.fast}.wizr"
   else s!"{mixHash binary key.fast}-{key.strong}.wizr"
+
+/-! ## The build tree: module-path-named artifacts
+
+A cache file is named by its **content** key (safe to share, and a changed input simply
+misses); a build output is named by the **module path**, like `.lake/build/lib/lean`'s
+`.olean`s, so a toolchain can ship `A/B.owiz` beside the binary and a module can be found
+by name. Both are the same `ModuleArtifact`; only the naming and the trust story differ:
+
+* `<dir>/<module>.owiz` — the environment delta (`effects`), its transitive key and the
+  direct imports' keys. It is an output of an isolated elaboration of the module, and its
+  header is checked on load (`fits` + `importsFit`); a stale or shadowed one is a miss.
+* `<dir>/<module>.iwiz` — info only (declaration sites and docs, the same data a `.wizc`
+  effect carries); it is **never** read to elaborate, only for docs/symbols. Its own
+  `key`/`keySha` make a stale file a miss, not a wrong answer.
+
+The root file's module is `""`; its artifacts are `core.owiz`/`core.iwiz`
+(`Module.artifactPath`). A `.owiz` is a compacted region, so it has the same `.wizs`
+checksum sidecar as a `.wizr` (`owizSumFile`: `<module>.owiz.wizs`). -/
+
+/-- A source path relative to `dir`, unless it is already absolute. -/
+def atDir (dir p : System.FilePath) : System.FilePath :=
+  if System.FilePath.isAbsolute p then p else dir / p
+
+/-- The `.owiz` file of module `m` in build tree `dir`. -/
+def owizFile (dir : System.FilePath) (m : Name) : System.FilePath :=
+  dir / (Module.artifactPath m ++ ".owiz")
+
+/-- The `.iwiz` info file of module `m` in build tree `dir`. -/
+def iwizFile (dir : System.FilePath) (m : Name) : System.FilePath :=
+  dir / (Module.artifactPath m ++ ".iwiz")
+
+/-- A build-tree artifact's checksum sidecar. `.wizr` uses `regionSumFile` (the
+extension is replaced); a `.owiz` keeps its name and appends `.wizs`, so `A.owiz` and
+its checksum `A.owiz.wizs` sort together and neither can be mistaken for the `.iwiz`. -/
+def owizSumFile (file : System.FilePath) : System.FilePath :=
+  System.FilePath.mk (file.toString ++ ".wizs")
+
+/-- The `.iwiz` format: bump it when `DeclDoc`/`SourceInfo` or the fields change. -/
+def iwizVersion : Nat := 1
+
+/-- An info artifact (Lean's `.ilean` analogue): declaration sites and docs of one
+module, with the input keys that make a stale file a miss. It is never authority for
+elaboration; the `.wizc`/`.owiz` effects are. -/
+structure Iwiz where
+  /-- `iwizVersion` -/
+  version : Nat := iwizVersion
+  /-- the module these facts are about -/
+  module : Name := ""
+  /-- the module key (`moduleKey`) -/
+  key : UInt64 := 0
+  /-- the strong module key (`moduleKeyStrong`) -/
+  keySha : String := ""
+  /-- the strong toolchain namespace (`Toolchain.tag`) -/
+  toolchainSha : String := ""
+  /-- the strong target namespace (`Toolchain.targetTag`) -/
+  targetSha : String := ""
+  /-- the direct imports, name + both keys -/
+  imports : Array (Name × UInt64 × String) := #[]
+  /-- every declaration's site: name, its command's range, and its module -/
+  decls : Array (Name × SourceInfo × String) := #[]
+  /-- every declaration's doc comment and kind -/
+  docs : Array (Name × DeclDoc) := #[]
+
+def Iwiz.toSx (i : Iwiz) : Sx :=
+  list [.a "iwiz", nat i.version, str i.module, str (toString i.key), str i.keySha,
+        str i.toolchainSha, str i.targetSha,
+        list (i.imports.toList.map fun (n, k, s) => list [str n, str (toString k), str s]),
+        list (i.decls.toList.map fun (n, inf, m) => list [str n, info inf, str m]),
+        list (i.docs.toList.map fun (n, d) =>
+          list [str n, str d.kind, list (d.doc.toList.map str), names d.parent.toList, nat d.start])]
+
+def Iwiz.ofSx? (x : Sx) : Option Iwiz := do
+  let #[tag, ver, mod, key, ksha, tsha, tgt, imps, decls, docs] ← items? x | none
+  unless (← atom? tag) == "iwiz" do none
+  pure {
+    version := ← (← atom? ver).toNat?
+    module := ← atom? mod
+    key := (← (← atom? key).toNat?).toUInt64
+    keySha := ← atom? ksha
+    toolchainSha := ← atom? tsha
+    targetSha := ← atom? tgt
+    imports := ← (← items? imps).mapM fun x => do
+      let #[n, k, s] ← items? x | none
+      pure (← atom? n, (← (← atom? k).toNat?).toUInt64, ← atom? s)
+    decls := ← (← items? decls).mapM fun x => do
+      let #[n, i, m] ← items? x | none
+      pure (← atom? n, ← dinfo i, ← atom? m)
+    docs := ← (← items? docs).mapM fun x => do
+      let #[n, k, d, p, st] ← items? x | none
+      pure (← atom? n, { kind := ← atom? k, doc := (← (← items? d).toList.mapM atom?).head?,
+                         parent := (← dnames p).head?, start := ← (← atom? st).toNat? }) }
+
+/-- Does this info artifact belong to module `m` under `key`? `version` and the module
+name always count; a strong key the loader leaves empty accepts the old fast-only form. -/
+def Iwiz.fits (i : Iwiz) (m : Name) (key : Key) : Bool :=
+  i.version == iwizVersion && i.module == m && i.key == key.fast &&
+  (key.strong.isEmpty || i.keySha == key.strong) &&
+  (key.toolchain.isEmpty || i.toolchainSha == key.toolchain) &&
+  (key.target.isEmpty || i.targetSha == key.target)
+
+/-- Do the info artifact's direct imports match the loader's current ones? The same
+explicit check the `.owiz` header offers; the transitive `key` covers the list, so this is
+a second, precise one for a consumer that has the loader's keys. -/
+def Iwiz.importsFit (i : Iwiz) (imports : Array (Name × UInt64 × String)) : Bool :=
+  i.imports.size == imports.size &&
+    (i.imports.toList.zip imports.toList).all fun ((n₁, k₁, s₁), (n₂, k₂, s₂)) =>
+      n₁ == n₂ && k₁ == k₂ && (s₂.isEmpty || s₁ == s₂)
+
+/-- The info artifact of an elaborated module, from the same `Effect` stream the `.owiz`
+holds (the `sites`/`docs` fields): `.iwiz` is a projection, not a second elaboration. -/
+def Iwiz.ofArtifact (a : ModuleArtifact R) : Iwiz :=
+  { version := iwizVersion, module := a.module, key := a.key, keySha := a.keySha,
+    toolchainSha := a.toolchainSha, targetSha := a.targetSha, imports := a.imports,
+    decls := a.effects.flatMap (·.sites), docs := a.effects.flatMap (·.docs) }
+
 
 /-! ## Output manifests (`--cache-verify`)
 
@@ -1788,9 +1949,14 @@ def readVerifiedEffect (f : System.FilePath) (e : ManifestEntry) : IO (Option (E
 mismatched tag as a miss (and dropping the file). -/
 structure RegionStore (R : Type) where
   get : Key → IO (Option (ModuleArtifact R))
+  /-- like `get`, for a module whose path names its build-tree `.owiz` -/
+  getModule : Name → Key → IO (Option (ModuleArtifact R))
   /-- write `a`; the store fills in `binary`, `salt` and `rig`, and returns the manifest
   entry (none without a write cache) -/
   put : ModuleArtifact R → IO (Option ManifestEntry)
+  /-- write `a`'s module-path-named `.owiz`/`.iwiz` into the build tree (a no-op without
+  one). Unlike `put`, a build output is not manifest-gated: it is the named artifact. -/
+  putModule : ModuleArtifact R → IO Unit
   stats : Option (IO.Ref RegionCounts) := none
   /-- the output manifests (`--cache-verify`), shared with the text store -/
   manifests : Option ManifestStore := none
@@ -1881,12 +2047,14 @@ checksum is checked first, so a bit flip never reaches the type-erased reader) o
 load. With `expected`, the bytes are also checked against a manifest's size and SHA-256
 (one read of the image serves both checks). The region is kept alive for the process
 (`regionRoots`). -/
-def readRegionFile (file : System.FilePath) (expected : Option (Nat × String) := none) :
+def readRegionFile (file : System.FilePath) (expected : Option (Nat × String) := none)
+    (sumFile : Option System.FilePath := none) :
     IO (Option (ModuleArtifact R)) := do
+  let sumFile := sumFile.getD (regionSumFile file)
   try
     if !(← file.pathExists) then return none
     let md ← file.metadata
-    let side ← IO.FS.readBinFile (regionSumFile file)
+    let side ← IO.FS.readBinFile sumFile
     if side.size != 8 then return none
     let bytes ← IO.FS.readBinFile file
     if u64OfBytes side != hash bytes then return none
@@ -1902,18 +2070,19 @@ def readRegionFile (file : System.FilePath) (expected : Option (Nat × String) :
   catch _ => pure none
 
 /-- Delete a region and its checksum (both, so neither is left behind). -/
-def removeRegionFiles (file : System.FilePath) : IO Unit := do
+def removeRegionFiles (file : System.FilePath) (sumFile : Option System.FilePath := none) : IO Unit := do
   removeQuietly file
-  removeQuietly (regionSumFile file)
+  removeQuietly (sumFile.getD (regionSumFile file))
 
 /-- Write an artifact to `file`: Lean writes a temporary image, its bytes are hashed into a
 temporary `.wizs`, and both are renamed into place (image first: a reader that sees the new
 image with the old checksum gets a clean miss, never a wrong term). Returns the manifest
 entry for the bytes written (the SHA-256 is computed from the same read as the checksum). -/
-def writeRegionFile (file : System.FilePath) (a : ModuleArtifact R) : IO (Option ManifestEntry) := do
+def writeRegionFile (file : System.FilePath) (a : ModuleArtifact R)
+    (sumFile : Option System.FilePath := none) : IO (Option ManifestEntry) := do
   let stamp := s!".tmp{← IO.Process.getPID}-{← IO.monoNanosNow}"
   let tmp := file.toString ++ stamp
-  let sumFile := regionSumFile file
+  let sumFile := sumFile.getD (regionSumFile file)
   let sumTmp := sumFile.toString ++ stamp
   try
     regionSave tmp (Lean.Name.mkSimple a.module) a
@@ -1951,6 +2120,74 @@ def writeModuleRegion (dir : System.FilePath) (binary : UInt64) (rig : String) (
       key := key.fast, keySha := key.strong, toolchainSha := key.toolchain, targetSha := key.target,
       effects, keys, complete, rerun }
 
+/-- Read a module artifact at an explicit file (the source-colocated artifacts use this;
+module-path artifacts use `readModuleArtifact`). -/
+def readModuleArtifactFile (file : System.FilePath) (m : Name) (binary : UInt64) (rig : String)
+    (key : Key) : IO (Option (ModuleArtifact R)) := do
+  match ← readRegionFile (R := R) file none (some (owizSumFile file)) with
+  | some a => pure (if a.module == m && a.fits binary key rig then some a else none)
+  | none => pure none
+
+/-- Read the module-path-named artifact of module `m` from build tree `dir`, if its header
+fits `key` (the transitive input key), `binary` and `rig`. A missing, truncated, corrupt
+or mismatched file is a miss; a stale file is not migrated. The file is not removed: the
+isolated elaboration that follows a miss overwrites it. -/
+def readModuleArtifact (dir : System.FilePath) (m : Name) (binary : UInt64) (rig : String)
+    (key : Key) : IO (Option (ModuleArtifact R)) :=
+  readModuleArtifactFile (R := R) (owizFile dir m) m binary rig key
+
+/-- Write a module artifact to an explicit file (the source-colocated root artifact uses
+`<root>.owiz`; module artifacts use `owizFile`). -/
+def writeModuleArtifactFile (file : System.FilePath) (a : ModuleArtifact R) : IO Unit := do
+  if let some d := file.parent then IO.FS.createDirAll d
+  let _ ← writeRegionFile (R := R) file a (sumFile := some (owizSumFile file))
+  pure ()
+
+/-- Write a module's `.owiz` into build tree `dir` (the build's output, named by module
+path). Atomic, like the content cache: the image and its checksum go to temporary names
+beside it and are renamed into place. -/
+def writeModuleArtifact (dir : System.FilePath) (binary : UInt64) (rig : String) (key : Key)
+    (m : Name) (effects : Array (Effect R)) (keys : Array UInt64)
+    (imports : Array (Name × UInt64 × String)) (openImports : Array Name)
+    (complete : Bool) (rerun : Array (Nat × Nat)) (direct : Bool) : IO Unit := do
+  let a : ModuleArtifact R :=
+    { magic := regionMagic, format := regionFormat, binary, textSalt := salt, rig, module := m,
+      imports, openImports, key := key.fast, keySha := key.strong, binarySha := key.binary,
+      toolchainSha := key.toolchain, targetSha := key.target, effects, keys, complete, direct,
+      rerun }
+  writeModuleArtifactFile (owizFile dir m) a
+
+/-- A source file's sibling info artifact: `A/B.wiz` -> `A/B.iwiz` (the colocated form a
+toolchain ships). -/
+def iwizOfSource (src : System.FilePath) : System.FilePath := src.withExtension "iwiz"
+
+/-- A source file's sibling environment artifact: `A/B.wiz` -> `A/B.owiz`. -/
+def owizOfSource (src : System.FilePath) : System.FilePath := src.withExtension "owiz"
+
+/-- Read an `.iwiz` file: S-expression text, so a truncated or corrupt file is a parse
+miss (`Sx.parse`), never a wrong fact. -/
+def readIwizFile (file : System.FilePath) : IO (Option Iwiz) := do
+  try
+    if !(← file.pathExists) then return none
+    pure ((Sx.parse (← IO.FS.readFile file)).bind Iwiz.ofSx?)
+  catch _ => pure none
+
+/-- Write an `.iwiz` atomically (a reader sees the old file or the whole new one). -/
+def writeIwizFile (file : System.FilePath) (i : Iwiz) : IO Unit := do
+  if let some d := file.parent then IO.FS.createDirAll d
+  writeAtomic file i.toSx.render
+
+/-- Module `m`'s info artifact, if its own header matches `key` (the same input keys the
+`.owiz` carries). A stale or mismatched `.iwiz` is `none`; elaboration never reads it. -/
+def readIwizArtifact (dir : System.FilePath) (m : Name) (key : Key) : IO (Option Iwiz) := do
+  match ← readIwizFile (iwizFile dir m) with
+  | some i => pure (if i.fits m key then some i else none)
+  | none => pure none
+
+/-- Write module `a`'s info artifact; `Iwiz.ofArtifact` projects it from the `.owiz`. -/
+def writeIwizArtifact (dir : System.FilePath) (a : ModuleArtifact R) : IO Unit :=
+  writeIwizFile (iwizFile dir a.module) (Iwiz.ofArtifact a)
+
 /-- Where command effects are kept: a write directory and read-only directories (the
 layered shared cache), or memory (for one run without the cache: modules are still
 elaborated in isolation, so the cache on or off gives the same results). A store may also
@@ -1970,6 +2207,9 @@ structure Store (R : Type) where
   manifests : Option ManifestStore := none
   /-- the binary id the file names mix in -/
   binary : UInt64 := 0
+  /-- the store writes a module-path-named build tree (`RegionOptions.owizDir`): its root
+  file's `core.owiz` is written even though the root has no content-keyed region -/
+  artifacts : Bool := false
 
 /-- A layered store: entries are looked up in `write` first, then in each of `reads` in
 order, and written only to `write` (none: `put` does nothing). A read cache is never
@@ -2081,6 +2321,10 @@ structure RegionSink (R : Type) where
   keys : IO.Ref (Array UInt64)
   /-- the source ranges of the commands that are not cacheable (commit 3's rerun path) -/
   rerun : IO.Ref (Array (Nat × Nat))
+  /-- the module's direct imports, in source order: name, fast key, strong key -/
+  imports : IO.Ref (Array (Name × UInt64 × String))
+  /-- the direct imports that were `open import` -/
+  openImports : IO.Ref (Array Name)
   /-- also write a module region (`false` for the root file, which has none) -/
   region : Bool := true
   /-- the `wizc` entries written into the write cache, for the module manifest -/
@@ -2106,6 +2350,7 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
   let inWrite (dir : System.FilePath) : Bool :=
     some dir.toString == write.map (·.toString)
   let read (k : Key) : IO (Option (ModuleArtifact R)) := do
+    if !opts.content then return none
     let some ms := manifests | pure none
     ms.load k
     if ← ms.poisonedFor k then
@@ -2130,9 +2375,52 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
         if ms.mode == .strict then
           ms.bump fun c => { c with mismatches := c.mismatches + 1 }
         pure none
+  let readOwiz (m : Name) (k : Key) : IO (Option (ModuleArtifact R)) := do
+    match opts.owizDir with
+    | none => if opts.content then read k else pure none
+    | some dir =>
+      match opts.sourceOf m with
+      | some src => do
+        match ← readModuleArtifactFile (R := R) (owizOfSource (atDir dir src)) m binary opts.rig k with
+        | some a => pure (some a)
+        | none =>
+          if opts.modulePaths then readModuleArtifact (R := R) dir m binary opts.rig k
+          else if opts.content then read k else pure none
+      | none =>
+        if opts.modulePaths then readModuleArtifact (R := R) dir m binary opts.rig k
+        else if opts.content then read k else pure none
+  let putModule (a : ModuleArtifact R) : IO Unit :=
+    match opts.owizDir with
+    | none => pure ()
+    | some dir => do
+      let tagged : ModuleArtifact R := { a with binary, textSalt := salt, rig := opts.rig }
+      let writeArtifacts (m : Name) (file : System.FilePath) : IO Unit := do
+        let write := fun () => do
+          writeModuleArtifactFile (R := R) file tagged
+          if opts.iwiz then
+            writeIwizFile (file.withExtension "iwiz") (Iwiz.ofArtifact tagged)
+        if opts.strict then write () else try write () catch _ => pure ()
+      -- (the module's source path is the default; a module path is the explicit build
+      -- tree's fallback, and a source outside the working tree is read-only)
+      match opts.sourceOf a.module with
+      | some src =>
+        if opts.writeSource a.module then
+          writeArtifacts a.module (owizOfSource (atDir dir src))
+      | none =>
+        if opts.modulePaths then
+          writeArtifacts a.module (owizFile dir a.module)
+      -- (the root file also gets its artifacts next to the source)
+      if a.module == "" then
+        if let some root := opts.rootSource then
+          let src := atDir dir root
+          if opts.writeSource "" then
+            writeArtifacts "" (owizOfSource src)
   pure {
     get := fun k => read k
-    put := fun a => match write, manifests with
+    getModule := fun m k => readOwiz m k
+    put := fun a =>
+      if !opts.content then pure none else
+      match write, manifests with
       | some dir, some ms => do
         -- (a pure cache: a region that cannot be written, say because `Effect` grew a
         -- closure, must not fail the run; the `.wizc` entries remain the authority)
@@ -2154,6 +2442,7 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
           pure e
         catch _ => pure none
       | _, _ => pure none
+    putModule
     stats := opts.stats
     manifests }
 
@@ -2168,7 +2457,7 @@ def Store.layeredRegion (write : Option System.FilePath) (reads : List System.Fi
       unsignedReads))
   let store ← Store.layeredCore write reads binary manifests
   let region ← RegionStore.layered write reads binary opts manifests
-  pure { store with region := some region }
+  pure { store with region := some region, artifacts := opts.owizDir.isSome }
 
 /-- The store in `dir` with module regions (`--region-cache`), for the rig `opts.rig`. -/
 def Store.diskRegion (dir : System.FilePath) (binary : UInt64) (opts : RegionOptions) :
@@ -2267,12 +2556,34 @@ def Store.getRegion (s : Store R) (k : Key) : IO (Option (ModuleArtifact R)) :=
   | some r => r.get k
   | none => pure none
 
+/-- Module `m`'s artifact, named by its path in the build tree when the store has one
+(`RegionOptions.owizDir`), else the content-keyed region -/
+def Store.getModuleRegion (s : Store R) (m : Name) (k : Key) : IO (Option (ModuleArtifact R)) :=
+  match s.region with
+  | some r => r.getModule m k
+  | none => pure none
+
 /-- Save a module artifact as its region (a no-op without `--region-cache`); returns the
 manifest entry of the bytes written (none when nothing was written). -/
 def Store.putRegion (s : Store R) (a : ModuleArtifact R) : IO (Option ManifestEntry) :=
   match s.region with
   | some r => r.put a
   | none => pure none
+
+/-- Write a module artifact into the build tree (a no-op without `RegionOptions.owizDir`). -/
+def Store.putModuleArtifact (s : Store R) (a : ModuleArtifact R) : IO Unit :=
+  match s.region with
+  | some r => r.putModule a
+  | none => pure ()
+
+/-- Count one module loaded directly from a `.owiz`. -/
+def Store.countDirect (s : Store R) : IO Unit :=
+  match s.region with
+  | some r =>
+    match r.stats with
+    | some stats => stats.modify fun c => { c with directs := c.directs + 1 }
+    | none => pure ()
+  | none => pure ()
 
 /-- Count a module that the region cache served (or did not; a no-op without stats). -/
 def Store.countRegion (s : Store R) (hit : Bool) : IO Unit :=
@@ -2353,10 +2664,12 @@ partial def elaborateWith (store : Store R) (input : String) (init : CommandStat
     ms.load manifestKey
     if let some pk := prevKey then
       unless pk.strong == manifestKey.strong do ms.load pk
-  let rootSink : Option (RegionSink R) ← match store.manifests with
-    | some _ => pure (some { module := init.module, effects := ← IO.mkRef #[], keys := ← IO.mkRef #[],
-                             rerun := ← IO.mkRef #[], region := false, entries := ← IO.mkRef #[] })
-    | none => pure none
+  let rootSink : Option (RegionSink R) ←
+    if store.manifests.isSome || store.artifacts then
+      pure (some { module := init.module, effects := ← IO.mkRef #[], keys := ← IO.mkRef #[],
+                   rerun := ← IO.mkRef #[], imports := ← IO.mkRef #[],
+                   openImports := ← IO.mkRef #[], region := false, entries := ← IO.mkRef #[] })
+    else pure none
   let result ← go keys init [] input { init with headerDone := false } chainKey .write manifestKey none rootSink
   match store.manifests with
   | some ms =>
@@ -2378,6 +2691,79 @@ where
       init.trustedModule includes
     keys.set memo
     pure ((memo.get? m).getD (Key.ofFast 0))
+  /-- Bring `m` in (the body of an `import`/`open import` command): the state, the cache
+  hits from its elaboration, and whether the importer must abort (a duplicate declaration
+  means the module's later commands were checked with it imported, so they must not be
+  replayed without it). Shared by the text loop and the `.owiz` direct loader. -/
+  importInto (keys : IO.Ref (Std.HashMap Name Key)) (base : CommandState R) (stack : List Name)
+      (s : CommandState R) (m : Name) (info : SourceInfo) (openImport : Bool) :
+      IO (CommandState R × Nat × Bool) := do
+    let openIt (s : CommandState R) : CommandState R :=
+      if openImport && !stack.contains m then
+        { s with globals := { s.globals with opens := s.globals.opens ++ [m] } }
+      else s
+    if stack.contains m then
+      let msg : Msg := { info := info, severity := .error, text := s!"import cycle through {m}",
+                         code := ErrorCode.importCycle }
+      return (openIt ({ s with messages := s.messages.push msg }), 0, false)
+    else if !s.imported.contains m then
+      match s.loader m with
+      | none =>
+        let msg : Msg := { info := info, severity := .error, text := s!"unknown module {m}",
+                           code := ErrorCode.unknownModule }
+        return (openIt ({ s with messages := s.messages.push msg }), 0, false)
+      | some src =>
+        let (inner, h) ← importModule keys base stack s m src
+        let errs := inner.messages.filter (·.severity == .error)
+        let msg : Msg := { info := info, severity := .error, code := ErrorCode.moduleErrors,
+                           text := importErrorsText m src errs }
+        -- (a module's warnings, such as an unchecked `builtin`, are shown at the import)
+        let warns := (inner.messages.filter (·.severity == .warning)).map fun w =>
+          ({ info := info, severity := .warning, text := s!"module {m}: {w.render src}" } : Msg)
+        -- (13m) the module's `local` notation stays in it
+        let inner := inner.endModule s
+        -- a module that would replace a declaration this file already has (from another
+        -- module, or its own) is not brought in at all: the rest of its commands were
+        -- checked against its own declaration, not this file's
+        if errs.any (·.code == "duplicate-declaration") then
+          -- (the code goes up with it: an importer of an importer is dropped too)
+          let dup := (errs.find? (·.code == "duplicate-declaration")).map (·.text) |>.getD msg.text
+          let s' : CommandState R :=
+            { s with messages := s.messages.push { msg with text := dup, code := "duplicate-declaration" } ++ warns,
+                     imported := m :: s.imported, pristine := false }
+          return (openIt s', h, !stack.isEmpty)
+        else
+          let s' : CommandState R :=
+            { inner with messages := (if errs.isEmpty then s.messages else s.messages.push msg) ++ warns,
+                         module := s.module, infos := s.infos }
+          return (openIt s', h, false)
+    else
+      return (openIt s, 0, false)
+  /-- Serve `m` from its `.owiz`: bring in its direct imports (each from its own artifact,
+  recursively) and apply the module's cacheable effects, without parsing the module's
+  source. This is the same state the text/effect replay produces when every command is
+  cacheable or an import; `none` means the artifact cannot reproduce it (a duplicate
+  declaration) and the caller must replay the text. -/
+  loadDirect (keys : IO.Ref (Std.HashMap Name Key)) (base : CommandState R)
+      (stack : List Name) (s : CommandState R) (m : Name) (a : ModuleArtifact R) :
+      IO (Option (CommandState R)) := do
+    let s0 : CommandState R :=
+      { s with imported := m :: s.imported, messages := #[], module := m,
+               globals := { s.globals with namespacePrefix := m } }
+    let mut st := s0.atModuleStart
+    let mut ok := true
+    for imp in a.imports do
+      let n := imp.1
+      let (st', _, ab) ← importInto keys base stack st n {} (a.openImports.contains n)
+      st := st'
+      if ab then
+        ok := false
+        break
+    if !ok then return none
+    for e in a.effects do
+      st := e.apply st
+      store.countRegionCommand
+    pure (some st.checkUnclosedNamespaces)
   /-- Bring module `m` into `s`: elaborate it in isolation first if the cache has not
   seen it, then replay it from the cache. -/
   importModule (keys : IO.Ref (Std.HashMap Name Key)) (base : CommandState R) (stack : List Name)
@@ -2386,28 +2772,60 @@ where
     -- (the module's output manifest, if a layer has one: its entries gate the text and
     -- region lookups below)
     if let some ms := store.manifests then ms.load k
-    -- (`--region-cache`) the module's artifact: one region for all its cacheable commands
-    let region₀ ← store.getRegion k
+    -- (the module's artifact: the build tree's `.owiz` when there is one,
+    -- otherwise `--region-cache`'s content-keyed region)
+    let buildTree := store.artifacts
+    let region₀? ← store.getModuleRegion m k
+    -- (the build tree's header carries the direct imports; the content `.wizr` cache
+    -- keeps its transitive key only, so the check applies to the build tree)
+    let importsFit ← if buildTree then
+        match region₀? with
+        | some a => do
+          let mut ok := true
+          for (n, kf, ks) in a.imports do
+            let kn ← keyOf keys n
+            unless kn.fast == kf && (ks.isEmpty || kn.strong == ks) do ok := false
+          pure ok
+        | none => pure true
+      else pure true
+    let region₀ := if importsFit then region₀? else none
     store.countRegion region₀.isSome
+    -- (a build-tree artifact whose only non-cacheable commands are imports is a whole
+    -- environment delta: apply it without parsing the module's text. Its imports load
+    -- from their own artifacts, so the transitive closure is not replayed. `none` falls
+    -- through to the text/effect replay.)
+    if buildTree && region₀.isSome then
+      if let some a := region₀ then
+        if a.direct then
+          if let some s' ← loadDirect keys base stack s m a then
+            store.countDirect
+            return (s', 0)
     -- with the region cache on, a warm module without an artifact is elaborated in
-    -- isolation once more (from its `.wizc` entries) to write it: one extra pass, once
-    -- (likewise a module with no valid manifest: one pass writes its manifest)
-    let needManifest ← match store.manifests with
+    -- isolation once more (from its `.wizc` entries) to write it: one extra pass, once.
+    -- (In the build tree, a served artifact is the module's delta; only a missing one
+    -- needs the pass. The content cache keeps the old manifest repair: an incomplete
+    -- `.wizc` manifest is repaired by an isolated pass.)
+    let needManifest ← if buildTree then pure false else
+      match store.manifests with
       | some ms => do pure (ms.write.isSome && !(← ms.validFor k))
       | none => pure false
     let rebuild := (store.region.isSome && region₀.isNone) || needManifest
-    let fresh ← if (← store.seen k) && !rebuild then pure none else do
+    let needed ← if buildTree then
+        pure ((region₀.isSome || (← store.seen k)) && !rebuild)
+      else pure ((← store.seen k) && !rebuild)
+    let fresh ← if needed then pure none else do
       let sink : Option (RegionSink R) ←
         if store.region.isSome || store.manifests.isSome then
           pure (some { module := m, effects := ← IO.mkRef #[], keys := ← IO.mkRef #[],
-                       rerun := ← IO.mkRef #[], region := store.region.isSome,
+                       rerun := ← IO.mkRef #[], imports := ← IO.mkRef #[],
+                       openImports := ← IO.mkRef #[], region := store.region.isSome,
                        entries := ← IO.mkRef #[] })
         else pure none
       let (_, h) ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m, globals := { base.globals with namespacePrefix := m } }).atModuleStart k .write k none sink
       store.markSeen k m
       pure (some h)
     -- (the isolated run above wrote the artifact if it was missing or unusable)
-    let region ← if region₀.isSome then pure region₀ else if rebuild then store.getRegion k else pure none
+    let region ← if region₀.isSome then pure region₀ else if rebuild then store.getModuleRegion m k else pure none
     -- (a manifested entry that failed its digest is repaired by one more isolated pass,
     -- which can write; a replay must not write effects that could depend on the importer)
     let brokenBefore ← match store.manifests with
@@ -2426,7 +2844,8 @@ where
           let sink : Option (RegionSink R) ←
             if store.region.isSome then
               pure (some { module := m, effects := ← IO.mkRef #[], keys := ← IO.mkRef #[],
-                           rerun := ← IO.mkRef #[], region := true,
+                           rerun := ← IO.mkRef #[], imports := ← IO.mkRef #[],
+                           openImports := ← IO.mkRef #[], region := true,
                            entries := ← IO.mkRef #[] })
             else pure none
           let _ ← go keys base (m :: stack) src ({ base with imported := [m], messages := #[], module := m, globals := { base.globals with namespacePrefix := m } }).atModuleStart k .write k none sink
@@ -2447,6 +2866,9 @@ where
     -- (`complete` in the artifact: every command is cacheable, so the region could replace
     -- the loop; commit 3 uses it)
     let mut allCacheable := true
+    -- (every non-cacheable command was an import: the artifact is a whole environment
+    -- delta, and a loader applies it without parsing the module's text)
+    let mut allDirect := true
     -- (a parse error or an aborted module: no region is written for it)
     let mut aborted := false
     -- (which effect in the module's region is next; imports and non-cacheable commands
@@ -2465,6 +2887,7 @@ where
         if cmd.isOfKind "command.import" || cmd.isOfKind "command.openImport" then
           if s.headerDone then
             -- (import header) an import after a declaration: not brought in, one error
+            allDirect := false
             s := { s with messages := s.messages.push { info := cmd.info, severity := .error, code := ErrorCode.importOrder, text := "imports must precede declarations: an `import` may appear only at the top of the file, before every other command (comments are not commands)" } }
             pos := stop
             continue
@@ -2473,51 +2896,25 @@ where
           let openImport := cmd.isOfKind "command.openImport"
           let m := ((cmd.getArg (if openImport then 2 else 1)).getId?).getD "_"
           -- what the rest of the file sees depends on the module's text, through its key
-          key := key.mixKey (← keyOf keys m)
-          if stack.contains m then
-            s := { s with messages := s.messages.push { info := cmd.info, severity := .error, text := s!"import cycle through {m}", code := ErrorCode.importCycle } }
-          else if !s.imported.contains m then
-            match s.loader m with
-            | none => s := { s with messages := s.messages.push { info := cmd.info, severity := .error, text := s!"unknown module {m}", code := ErrorCode.unknownModule } }
-            | some src =>
-              let (inner, h) ← importModule keys base stack s m src
-              hits := hits + h
-              let errs := inner.messages.filter (·.severity == .error)
-              let msg : Msg := { info := cmd.info, severity := .error, code := ErrorCode.moduleErrors,
-                                 text := importErrorsText m src errs }
-              -- (a module's warnings, such as an unchecked `builtin`, are shown at the import)
-              let warns := (inner.messages.filter (·.severity == .warning)).map fun w =>
-                ({ info := cmd.info, severity := .warning, text := s!"module {m}: {w.render src}" } : Msg)
-              -- (13m) the module's `local` notation stays in it
-              let inner := inner.endModule s
-              -- a module that would replace a declaration this file already has (from
-              -- another module, or its own) is not brought in at all: the rest of its
-              -- commands were checked against its own declaration, not this file's
-              if errs.any (·.code == "duplicate-declaration") then
-                -- (the code goes up with it: an importer of an importer is dropped too)
-                let dup := (errs.find? (·.code == "duplicate-declaration")).map (·.text) |>.getD msg.text
-                s := { s with messages := s.messages.push { msg with text := dup, code := "duplicate-declaration" } ++ warns,
-                              imported := m :: s.imported, pristine := false }
-                -- in a module, that is the end of it: its later commands were checked
-                -- (and their effects cached) with `m` imported, and replayed without it
-                -- they would refer to declarations that aren't there, or to the other
-                -- module's (the macro interpreter then ran a deriver of lib/Deriving.wiz
-                -- with lib/Text.wiz dropped, and panicked). The importer drops the module.
-                unless stack.isEmpty do
-                  aborted := true
-                  break
-              else
-              s := { inner with messages := (if errs.isEmpty then s.messages else s.messages.push msg) ++ warns,
-                                module := s.module, infos := s.infos }
-          -- (13u) `open import M` is `import M` plus a file-scope `open M`, whether
-          -- M was just loaded or was already imported by this file
-          if openImport && !stack.contains m then
-            s := { s with globals := { s.globals with opens := s.globals.opens ++ [m] } }
+          let kn ← keyOf keys m
+          key := key.mixKey kn
+          -- (the artifact's header: its direct imports and their keys; `importsFit` checks
+          -- them on load, so a changed or shadowed import is an explicit miss)
+          if let some sink := sink then do
+            sink.imports.modify (·.push (m, kn.fast, kn.strong))
+            if openImport then sink.openImports.modify (·.push m)
+          let (s', h, ab) ← importInto keys base stack s m cmd.info openImport
+          s := s'
+          hits := hits + h
+          if ab then
+            aborted := true
+            break
           pos := stop
           continue
         let cacheable? := cacheable.contains cmd.kind
         unless cacheable? do
           allCacheable := false
+          allDirect := false
           if let some sink := sink then sink.rerun.modify (·.push (pos, stop))
         let cached : Option (CacheHit R) ←
           if !cacheable? then pure none
@@ -2571,14 +2968,18 @@ where
     -- for an aborted run: the entries before a parse error were elaborated and their bytes
     -- are valid, and without a manifest every run re-elaborated the file's whole prefix)
     if let some sink := sink then
+      let artifact : ModuleArtifact R :=
+        { magic := regionMagic, format := regionFormat, module := sink.module,
+          key := key₀.fast, keySha := key₀.strong, binarySha := key₀.binary,
+          toolchainSha := key₀.toolchain, targetSha := key₀.target,
+          effects := ← sink.effects.get, keys := ← sink.keys.get,
+          complete := allCacheable, direct := allDirect && !aborted,
+          rerun := ← sink.rerun.get, imports := ← sink.imports.get,
+          openImports := ← sink.openImports.get }
+      -- (the build tree names the artifact by module path; the root's is `core.owiz`)
+      if !aborted then store.putModuleArtifact artifact
       let regionEntry ←
-        if sink.region && !aborted then
-          store.putRegion { magic := regionMagic, format := regionFormat, module := sink.module,
-                            key := key₀.fast, keySha := key₀.strong,
-                            binarySha := key₀.binary, toolchainSha := key₀.toolchain,
-                            targetSha := key₀.target,
-                            effects := ← sink.effects.get, keys := ← sink.keys.get,
-                            complete := allCacheable, rerun := ← sink.rerun.get }
+        if sink.region && !aborted then store.putRegion artifact
         else pure none
       if let some ms := store.manifests then
         -- (the root pseudo-module's manifest is per root file: `mkey` has the file's text)

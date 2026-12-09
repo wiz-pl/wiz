@@ -16,6 +16,16 @@ namespace Wiz.Module
 def relPath (m : Name) : System.FilePath :=
   System.FilePath.mk ("/".intercalate (m.splitOn ".") ++ ".wiz")
 
+/-- The build-tree path of a module's artifacts: `A.B` ↦ `A/B`, the root file (`""`)
+↦ `core`. Each component keeps alphanumerics and `_`; anything else is `_`, so a module
+name can never leave the tree (a `.` separates directories, as `relPath` does). -/
+def artifactPath (m : Name) : String :=
+  if m == "" then "core" else
+  let part (s : String) : String :=
+    let s := String.ofList (s.toList.map fun c => if c.isAlphanum || c == '_' then c else '_')
+    if s.isEmpty then "_" else s
+  "/".intercalate ((m.splitOn ".").map part)
+
 /-- `A/B.wiz` (relative to a root) ↦ `A.B`. -/
 def nameOf (rel : System.FilePath) : Name :=
   let s := rel.toString

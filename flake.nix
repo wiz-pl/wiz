@@ -1479,6 +1479,12 @@ EOF
               # compiler fast and fits. `--cflags` *replaces* the wrapper's list, so
               # the GMP include the compiler build needs is repeated here; the
               # wrapper's `--ldflags`/`--gmp` stay.
+              #
+              # `wiz build` writes the module artifacts next to the sources by default:
+              # `lib/Foo.owiz`/`.iwiz` beside `lib/Foo.wiz`, the same for `selfhost/`,
+              # and the root's beside `selfhost/Main.wiz`. The C units stay in
+              # `<name>.split` and are not installed. The artifacts are info deltas, not
+              # authority; the source remains the input.
               ${wizPkg}/bin/wiz --cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
               runHook postBuild
             '';
@@ -1490,6 +1496,11 @@ EOF
               # and every module it can import), not just the seeded five.
               mkdir -p $out/lib
               cp -R lib/. $out/lib/
+              # The artifacts are next to the sources: `lib/` above already carries
+              # `lib/Foo.owiz`/`.iwiz`; install the selfhost source tree and its
+              # artifacts under share/wiz/selfhost (the root's are beside Main.wiz).
+              mkdir -p $out/share/wiz
+              cp -R selfhost $out/share/wiz/selfhost
               # The identity the harness checks for an override (`<exe>.selfhost-id` must
               # equal `tests --selfhost-identity <name>` for this tree): a property of the
               # artifact, so a store path from CI is accepted and a stale /tmp binary is
