@@ -454,8 +454,7 @@ EOF
                 ./web/scroll.js ./web/scroll-search.js ./web/scroll.css ./web/highlight.css
                 ./web/overlays.css
                 ./web/doc-live.js ./web/doc-live.css
-                ./web/framework/mount.js ./web/framework/driver.js ./web/framework/runtime.js
-                ./web/framework/adopt.js ./web/framework/editor-text.js
+                ./web/framework
                 ./web/infoview-ui.wiz ./web/docs-ui.wiz ./web/doc-live-ui.wiz
                 ./web/build-infoview-ui.sh ./web/build-docs-ui.sh ./web/build-doc-live-ui.sh
               ];
@@ -508,9 +507,7 @@ EOF
                 ./web/playground-engine.js
                 # the entry point's mount contract (mount imports driver, which imports
                 # runtime.js and adopt.js): build-playground.sh copies all of them
-                ./web/framework/mount.js ./web/framework/driver.js
-                ./web/framework/runtime.js ./web/framework/adopt.js
-                ./web/framework/editor-text.js
+                ./web/framework
                 # the page's runtime (web/build-playground-ui.sh, built below): its Wiz
                 # app, the FFI it links and the library modules it imports. The rest of
                 # lib/ is in the fileset above (the engine mounts it in MEMFS).
@@ -565,8 +562,7 @@ EOF
                 ./web/build-playground-ui.sh ./web/playground-ui.wiz ./web/js.c
                 # this program links `step.c` too (the browser ABI's i32 word entry).
                 ./web/step.c
-                ./web/framework/driver.js ./web/framework/runtime.js
-                ./web/framework/adopt.js ./web/framework/mount.js
+                ./web/framework
                 ./lib
               ];
             };
@@ -603,8 +599,7 @@ EOF
                 # entry); leaving it out fails the derivation with
                 # "link_c: no file step.c" - the class of the siteAssetFiles bug.
                 ./web/step.c
-                ./web/framework/driver.js ./web/framework/runtime.js
-                ./web/framework/adopt.js ./web/framework/mount.js
+                ./web/framework
                 ./lib
               ];
             };
@@ -844,9 +839,7 @@ EOF
             "web/overlays.css" "web/widgets.css" "web/lsp-client.js" "web/widgets.js"
             "web/playground-lsp.js" "web/hover.js" "web/selfhost-lsp-shim.js"
             "web/playground-engine.js" "web/squiggles.js" "web/completions.js"
-            "web/framework/mount.js" "web/framework/driver.js"
-            "web/framework/runtime.js" "web/framework/editor-text.js"
-            "web/framework/adopt.js"
+            "web/framework"
             "web/licenses/index.html" "web/licenses/LGPL-3.0.txt"
           ];
           docsSiteSource = fs.toSource {
@@ -960,8 +953,7 @@ EOF
               # ("scry web wrote no source-live.js"), so both are build inputs.
               ./web/source-bundle.sh ./web/source-app.js ./web/source.css
               ./web/source-static.js ./web/source-live.js ./web/lsp-client.js
-              ./web/framework/mount.js ./web/framework/driver.js
-              ./web/framework/runtime.js ./web/framework/adopt.js
+              ./web/framework
             ];
           };
           pages = pkgs.stdenv.mkDerivation {

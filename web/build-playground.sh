@@ -133,7 +133,5 @@ cp "$ROOT/web/playground.js" \
 # The entry point imports the mount contract statically (web/framework/mount.js), which
 # imports the driver, its patch applier and the adopt verifier.
 mkdir -p "$OUT/framework"
-cp "$ROOT/web/framework/mount.js" "$ROOT/web/framework/driver.js" \
-  "$ROOT/web/framework/runtime.js" "$ROOT/web/framework/adopt.js" \
-  "$ROOT/web/framework/editor-text.js" "$OUT/framework/"
+cp "$ROOT"/web/framework/*.js "$OUT/framework/"
 echo "built $OUT/wiz-playground.mjs"

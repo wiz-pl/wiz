@@ -52,6 +52,5 @@ fi
 -sDEFAULT_LIBRARY_FUNCS_TO_INCLUDE=\$stringToNewUTF8,\$UTF8ToString" \
   build web/landing_ui.wiz -o "$OUT/wiz-landing-ui.mjs" --no-main)
 mkdir -p "$OUT/framework"
-cp "$ROOT/web/framework/mount.js" "$ROOT/web/framework/driver.js" \
-  "$ROOT/web/framework/runtime.js" "$ROOT/web/framework/adopt.js" "$OUT/framework/"
+cp "$ROOT"/web/framework/*.js "$OUT/framework/"
 echo "built $OUT/wiz-landing-ui.mjs"

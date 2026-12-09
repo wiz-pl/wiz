@@ -62,6 +62,5 @@ fi
 # The page loads the module and the mount contract at runtime; both live beside
 # playground.js, also under a framework/ subdirectory for the framework's modules.
 mkdir -p "$OUT/framework"
-cp "$ROOT/web/framework/driver.js" "$ROOT/web/framework/runtime.js" \
-  "$ROOT/web/framework/adopt.js" "$ROOT/web/framework/mount.js" "$OUT/framework/"
+cp "$ROOT"/web/framework/*.js "$OUT/framework/"
 echo "built $OUT/wiz-playground-ui.mjs"

@@ -60,6 +60,5 @@ done
 # The mount contract is a static import of app.js; copy it beside the page, as
 # build-playground-ui.sh does for the playground.
 mkdir -p "$OUT/framework"
-cp "$ROOT/web/framework/mount.js" "$ROOT/web/framework/driver.js" \
-  "$ROOT/web/framework/runtime.js" "$ROOT/web/framework/adopt.js" "$OUT/framework/"
+cp "$ROOT"/web/framework/*.js "$OUT/framework/"
 echo "built $OUT/index.html"

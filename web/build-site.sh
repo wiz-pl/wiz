@@ -81,9 +81,7 @@ done
 # playground's entry point: mount.js imports driver.js, which imports runtime.js, and both
 # mount.js and driver.js import adopt.js (the island decision). Copy all of them.
 mkdir -p "$SITE/playground/framework"
-cp "$ROOT/web/framework/mount.js" "$ROOT/web/framework/driver.js" \
-  "$ROOT/web/framework/runtime.js" "$ROOT/web/framework/editor-text.js" \
-  "$ROOT/web/framework/adopt.js" "$SITE/playground/framework/"
+cp "$ROOT"/web/framework/*.js "$SITE/playground/framework/"
 # The page's two modules and the engine's side-car wasm. There is no static fallback:
 # a missing module publishes a playground that cannot start, so stop here instead.
 for f in wiz-playground.mjs wiz-playground.wasm wiz-playground-ui.mjs wiz-playground-ui.wasm; do
