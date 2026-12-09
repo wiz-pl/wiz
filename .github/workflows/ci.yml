@@ -1373,6 +1373,7 @@ jobs:
       web: ${{ steps.nix.outputs.web }}
       playground: ${{ steps.nix.outputs.playground }}
       ui: ${{ steps.nix.outputs.ui }}
+      landing: ${{ steps.nix.outputs.landing }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -1444,7 +1445,7 @@ jobs:
             expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith (builtins.storePath \"$wiz\")"
             # Prove on the derivation graph that none of the four builds a `wiz`, before
             # building any of them (the same guard `packages` uses for tower).
-            for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui; do
+            for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui wiz-landing-ui; do
               drv=$(nix eval --impure --raw --expr "($expr).$attr.drvPath")
               nix derivation show "$drv" > "$RUNNER_TEMP/$attr.json"
               python3 scripts/check-seeded-wiz.py "$RUNNER_TEMP/$attr.json" "$wiz"
@@ -1460,17 +1461,20 @@ jobs:
             playground=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-playground")
             ui=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-playground-ui")
             source_ui=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-source-ui")
+            landing=$(nix build --impure --no-link --print-out-paths --max-jobs 1 -L --expr "($expr).wiz-landing-ui")
           else
-            nix build .#wiz-web .#wiz-playground .#wiz-playground-ui .#wiz-source-ui --no-link -L --max-jobs 1
+            nix build .#wiz-web .#wiz-playground .#wiz-playground-ui .#wiz-source-ui .#wiz-landing-ui --no-link -L --max-jobs 1
             web=$(nix path-info .#wiz-web)
             playground=$(nix path-info .#wiz-playground)
             ui=$(nix path-info .#wiz-playground-ui)
             source_ui=$(nix path-info .#wiz-source-ui)
+            landing=$(nix path-info .#wiz-landing-ui)
           fi
           echo "web=$web" >> "$GITHUB_OUTPUT"
           echo "playground=$playground" >> "$GITHUB_OUTPUT"
           echo "ui=$ui" >> "$GITHUB_OUTPUT"
           echo "source_ui=$source_ui" >> "$GITHUB_OUTPUT"
+          echo "landing=$landing" >> "$GITHUB_OUTPUT"
           echo "wiz-web: $web"; echo "wiz-playground: $playground"; echo "wiz-playground-ui: $ui"
           echo "wiz-source-ui: $source_ui"
           du -sh "$web" "$playground" "$ui" "$source_ui"
@@ -1595,7 +1599,17 @@ jobs:
         env:
           WIZ: ${{ steps.nix.outputs.wiz }}/bin/wiz
         run: |
-          ui=$(nix build .#wiz-landing-ui --no-link --print-out-paths --max-jobs 1)
+          # (the wasm job builds the landing module with the seeded compiler and
+          # publishes it; the pure `.#wiz-landing-ui` instantiates `wiz-unwrapped` and
+          # was a cold Lean build against this job's 45-minute wall -- CI 48285463090)
+          ui='${{ needs.wasm.outputs.landing }}'
+          if [ -n "$ui" ]; then
+            # (the path is the wasm job's; realize it from the cache it pushed)
+            nix build --no-link "$ui" || ui=""
+          fi
+          if [ -z "$ui" ]; then
+            ui=$(nix build .#wiz-landing-ui --no-link --print-out-paths --max-jobs 1)
+          fi
           chrome=$(nix shell --inputs-from . nixpkgs#chromium -c sh -c 'command -v chromium')
           sh web/landing/test.sh --ui "$ui" --require-ui --chrome "$chrome"
 
