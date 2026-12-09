@@ -460,6 +460,16 @@ def modCheckRunHT (cats : List Cat) (tokens : List String) (trust smtTrust : Boo
     (tab : List ModSrc) (roots : List String) : ModLoad :=
   modLoadAll tab (.mk (Run.mk .nil (Globals.withSmtTrust (Globals.withTrust (Globals.withHeaders Globals.empty headers) trust) smtTrust)
     cats tokens .nil) StrMap.empty .nil .nil .nil .nil) roots
+-- (fmt) the run of the `root` module's imports only: the dependency-first state the
+-- root's own text starts from. A formatter steps the root itself (`FmtSource`), so
+-- running it here would run its commands twice; `check`/`build` run the whole graph with
+-- `modCheckRunHT`. The imports are the ones the loader read into the graph (`modImports`),
+-- not a second parse of the text; an import-less root starts from the seed, as in the host.
+def modCheckImportsHT (cats : List Cat) (tokens : List String) (trust smtTrust : Bool)
+    (headers : List Header) (tab : List ModSrc) (root : String) : ModLoad :=
+  match modFind tab root with
+  | .some m => modCheckRunHT cats tokens trust smtTrust headers tab (modImports m)
+  | .none => modCheckRunHT cats tokens trust smtTrust headers tab .nil
 -- (C14) `--trust-native` alone: the branch's driver and tests use this name
 def modCheckRunHTrust (cats : List Cat) (tokens : List String) (trust : Bool) (headers : List Header)
     (tab : List ModSrc) (roots : List String) : ModLoad :=

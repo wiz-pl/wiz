@@ -2,6 +2,7 @@
 import selfhost.BackendC
 import selfhost.BackendJs
 import selfhost.Modules
+import selfhost.FmtSource
 import selfhost.Tables
 import selfhost.BuildInfo
 import Sys
@@ -1198,6 +1199,7 @@ inductive Arg where
 
 inductive Kind where
   | check
+  | fmt
   | build
   | run
   | eval
@@ -1420,6 +1422,8 @@ def usageText : String :=
   "\n" +++
   "  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on\n" +++
   "                                  standard error; exit 1 if it has errors)\n" +++
+  "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same\n" +++
+  "                                  algorithm as `wiz fmt`, above Elab.HostM)\n" +++
   "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT\n" +++
   "                                  (--lib: OUT.c, OUT.h and the object OUT)\n" +++
   "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)\n" +++
@@ -1688,6 +1692,25 @@ def checkCmd (o : Opts) (file : String) : IO Unit := do
   | .some g => match elemStr "--key" args with
     | .true => IO.println (keyOfGraph o "check" g)
     | .false => checkGraph o g
+
+/-- `fmt FILE`: format the file above `Elab.HostM` with the selfhost's own parser data
+(`SpT` + `Tables`), the Wiz-side `Elab.run`; no Lean host in the loop. The loader runs
+the file's imports first (`modCheckImportsHT`: the graph's own import list, so an
+import-less file starts from the seed as in the host, and the library modules only run
+when an import reaches them); the file's commands are then formatted interleaved with
+the checker's table steps. -/
+def fmtCmd (o : Opts) (file : String) : IO Unit := do
+  gopt ← loadGraph o.roots file;
+  match gopt with
+  | .none => missingFile file
+  | .some (.mk tab hs) =>
+    let text := modTextOr tab "Main" "";
+    match modCheckImportsHT cats tokens o.trustNative o.trustSmt hs tab "Main" with
+    | .mk run _ _ _ _ _ =>
+      let input := String.codes text;
+      let out := formatSource (Run.catsOf run) (Run.tokensOf run)
+        input (columns input) 0 (Run.gs run) "";
+      IO.print out
 
 -- ------------------------------------------------------------------------------------
 -- build: the C, to OUT
@@ -3426,6 +3449,7 @@ def lspCmd (args : List String) : IO Unit := lspLoop args lspStart
 
 def kindName : Kind → String
   | .check => "check"
+  | .fmt => "fmt"
   | .build => "build"
   | .run => "run"
   | .eval => "eval"
@@ -3457,6 +3481,13 @@ def parseThen (k : Kind) (args : List String) : IO Unit := do
         | .nil => match extra with
           | .nil => checkCmd o file
           | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "check" (.cons file extra))))
+    | .fmt => match o.out with
+      | .some _ => usageError "unknown flag: -o"
+      | .none => match o.backend with
+        | .cons b _ => usageError (String.append "unknown flag: " b)
+        | .nil => match extra with
+          | .nil => fmtCmd o file
+          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "fmt" (.cons file extra))))
     | .build => match extra with
       | .nil => match o.out with
         | .none => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
@@ -3551,43 +3582,45 @@ def dispatch : List String → IO Unit
           | .help => IO.println usageText
       | .cons b rest3 => match strEq b "check" with
         | .true => parseThen .check (List.append lead rest3)
-        | .false => match strEq b "build" with
-          | .true => parseThen .build (List.append lead rest3)
-          | .false => match strEq b "run" with
-            | .true => parseThen .run (List.append lead rest3)
-            | .false => match strEq b "eval" with
-              | .true => parseThen .eval (List.append lead rest3)
-              | .false => match strEq b "version" with
-                | .true => IO.println versionText
-                | .false => match strEq b "help" with
-                  | .true => IO.println usageText
-                  | .false => match strEq b "--version" with
-                    | .true => match rest3 with
-                      | .nil => IO.println versionText
-                      | .cons _ _ => usageError "unknown flag: --version"
-                    | .false => match strEq b "--help" with
+        | .false => match strEq b "fmt" with
+          | .true => parseThen .fmt (List.append lead rest3)
+          | .false => match strEq b "build" with
+            | .true => parseThen .build (List.append lead rest3)
+            | .false => match strEq b "run" with
+              | .true => parseThen .run (List.append lead rest3)
+              | .false => match strEq b "eval" with
+                | .true => parseThen .eval (List.append lead rest3)
+                | .false => match strEq b "version" with
+                  | .true => IO.println versionText
+                  | .false => match strEq b "help" with
+                    | .true => IO.println usageText
+                    | .false => match strEq b "--version" with
                       | .true => match rest3 with
-                        | .nil => IO.println usageText
-                        | .cons _ _ => usageError "unknown flag: --help"
-                      | .false => match strEq b "-h" with
+                        | .nil => IO.println versionText
+                        | .cons _ _ => usageError "unknown flag: --version"
+                      | .false => match strEq b "--help" with
                         | .true => match rest3 with
                           | .nil => IO.println usageText
-                          | .cons _ _ => usageError "unknown flag: -h"
-                        | .false => match strEq b "lsp" with
-                          -- (`lsp` takes no options: the workspace roots are the ones
-                          -- `initialize` names; a flag before it is the host's error)
-                          | .true => match lead with
-                            | .cons f _ => usageError (String.append "unknown flag: " f)
-                            | .nil => match rest3 with
-                              | .nil => lspCmd (.nil : List String)
-                              | .cons x _ => match strStarts "-" x with
-                                | .true => usageError (String.append "unknown flag: " x)
-                                | .false => usageError (String.append "unknown command: " (argv (.cons "lsp" rest3)))
-                          | .false => match unknownTopFlag lead with
-                            | .some f => usageError (String.append "unknown flag: " f)
-                            | .none => match strStarts "-" b with
-                              | .true => usageError (String.append "unknown flag: " b)
-                              | .false => usageError (String.append "unknown command: " (argv (.cons b rest3)))
+                          | .cons _ _ => usageError "unknown flag: --help"
+                        | .false => match strEq b "-h" with
+                          | .true => match rest3 with
+                            | .nil => IO.println usageText
+                            | .cons _ _ => usageError "unknown flag: -h"
+                          | .false => match strEq b "lsp" with
+                            -- (`lsp` takes no options: the workspace roots are the ones
+                            -- `initialize` names; a flag before it is the host's error)
+                            | .true => match lead with
+                              | .cons f _ => usageError (String.append "unknown flag: " f)
+                              | .nil => match rest3 with
+                                | .nil => lspCmd (.nil : List String)
+                                | .cons x _ => match strStarts "-" x with
+                                  | .true => usageError (String.append "unknown flag: " x)
+                                  | .false => usageError (String.append "unknown command: " (argv (.cons "lsp" rest3)))
+                            | .false => match unknownTopFlag lead with
+                              | .some f => usageError (String.append "unknown flag: " f)
+                              | .none => match strStarts "-" b with
+                                | .true => usageError (String.append "unknown flag: " b)
+                                | .false => usageError (String.append "unknown command: " (argv (.cons b rest3)))
 
 -- (`main` is `selfhost/Main.wiz`: the entry point is a module of its own, last.)
 end
