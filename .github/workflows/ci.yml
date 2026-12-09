@@ -414,8 +414,12 @@ jobs:
     runs-on: ubuntu-latest
     # one cold Nix build (unwrapped + prewarm), then the Cachix push of ~1.8 GB. A pull
     # request's seeded build is the incremental one only after its first run (a miss is
-    # the same cold build); the timeout covers the cold case.
-    timeout-minutes: 90
+    # the same cold build); the timeout covers the cold case. Measured on
+    # 48239907044 (2026-12-09): step 8 (nix build) 22 min, step 9 (the derived-closure
+    # selfhost compiler) 59 min, the checks/repro/docs examples ~10 min, so 90 was
+    # reached exactly at the cache-save step after every substantive step passed; 150
+    # covers a cold run with margin.
+    timeout-minutes: 150
     outputs:
       tree: solution # only the summary's title reads it (there is one tree now)
       matrix: ${{ steps.shards.outputs.matrix }}
