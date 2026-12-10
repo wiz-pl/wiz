@@ -120,7 +120,11 @@ jobs:
     # in their `--timeout 7200` (both timed out with no output) and the remaining
     # heavy goldens unrun. The scry app build alone is 1h37m; the per-build timeout
     # is 4h (2x the measured 7200) and the test timeout stays 2400.
-    timeout-minutes: 360
+    # 360 was the old bound. The agent tree's cold pure `wiz` build (the reader's
+    # inputs) ran 239+ minutes on the runner before the goldens even started; the
+    # wall must let the cold build finish and publish to the PR cache so the next
+    # run substitutes it. 480 with the measured cold step and the goldens.
+    timeout-minutes: 480
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
