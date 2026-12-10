@@ -126,14 +126,14 @@ def derivingGroup : Group where
           [".true", ".true", ".false",
            "instBEqVecAX : {A : Type} → [inst✝ : BEq A] → {x : Nat} → BEq (Vec A x)"] },
     { name := "deriving instance BEq for lib/Vec and lib/Vec's Fin", run := fun _ =>
-        okLibs ("import Deriving\nimport Vec\nderiving instance BEq for Vec\nderiving instance BEq for Fin\n" ++
+        okLibs ("import Deriving\nimport Vec\nderiving instance BEq for Vec\nderiving instance BEq for Vec.Fin\n" ++
           "def v : Vec Nat 3 := Vec.fromList [1, 2, 3]\n" ++
           "def w : Vec Nat 3 := Vec.fromList [1, 2, 3]\n" ++
           "def u : Vec Nat 3 := Vec.fromList [1, 2, 4]\n" ++
           "#eval BEq.beq v w\n#eval BEq.beq v u\n" ++
           "#eval BEq.beq (Vec.nil : Vec Nat 0) (Vec.nil : Vec Nat 0)\n" ++
-          "#eval BEq.beq (Fin.of 5 3 rfl) (Fin.of 5 3 rfl)\n" ++
-          "#eval BEq.beq (Fin.of 5 3 rfl) (Fin.of 5 4 rfl)")
+          "#eval BEq.beq (Vec.Fin.of 5 3 rfl) (Vec.Fin.of 5 3 rfl)\n" ++
+          "#eval BEq.beq (Vec.Fin.of 5 3 rfl) (Vec.Fin.of 5 4 rfl)")
           [".true", ".false", ".true", ".true", ".false"] },
     { name := "deriving BEq for a width-indexed family: the index is a compared field", run := fun _ =>
         okDeriving ("import Deriving\ninductive Bits : Nat → Type where\n  | mk (w : Nat) (bits : Nat) : Bits w\n" ++
