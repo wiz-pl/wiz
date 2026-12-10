@@ -1677,6 +1677,16 @@ the generated reference manual (`result/index.md`, and `result/site`).
     Std's closure is elaborated once, into the user cache. Warming *every* `lib` module
     in grail's namespace would add another ~4,100 entries and ~50 MB for about 3
     minutes of build time, which is not worth it for the uncommon imports.
+  The `wiz` prewarm writes the `.owiz` environment deltas while it checks (a later
+  check's module replays from an earlier one's artifact, which is faster than the text
+  cache), then removes them before the store is sealed: the wrapper serves the cache
+  with `--cache-ro`, where the source `.owiz` deltas are off, so an installed `.owiz`
+  would never be served. The small `.iwiz` info files stay beside `share/wiz/lib`'s
+  sources for `wiz symbols` and `wiz doc`. Each check is bounded by
+  `PREWARM_TIMEOUT` (300 s): a timed-out module is skipped with a warning (the cache is
+  best-effort, so a user elaborates that one module), while a real check error still
+  fails the build. The grail warm writes no source artifacts (grail has no source
+  mode).
   Flags parse left to right: a later `--no-cache` turns both the packaged cache and the
   write cache off (and clears the packaged layer's opt-in), and a user's `--cache-ro DIR`
   appends another read-only layer (`--cache-ro` is repeatable and searched in the order
@@ -1700,9 +1710,10 @@ the generated reference manual (`result/index.md`, and `result/site`).
   (`selfhost/Main.owiz`). A source outside the working tree (a toolchain's read-only
   `lib/`) is read but not written. `--build-dir DIR` is the C per-module tree
   (`<module>.c`/`.o`) only, and cannot be combined with `--split`, `--lib` or
-  `--no-main`. The Nix selfhost derivation relies on the default and installs `lib/`
-  (with its artifacts) and the `selfhost/` source tree (with its artifacts) under
-  `share/wiz/selfhost`.
+  `--no-main`. The Nix `selfhost` derivation installs `lib/` and the `selfhost/` source
+  tree under `share/wiz/selfhost`; the packaged `wiz` prewarm writes the `.iwiz` info
+  files beside `share/wiz/lib`'s sources (the `.owiz` deltas are not served by its
+  read-only wrapper cache; see the packaged-cache section).
   A later run serves a module from its `.owiz` (its imports from their own `.owiz`s, not
   by replaying the transitive closure's source) when the header matches: the module key,
   toolchain, target, rig and every direct import key are checked, and a stale or shadowed
@@ -1715,6 +1726,13 @@ the generated reference manual (`result/index.md`, and `result/site`).
   and direct import keys against the source, and falls back to elaboration on a miss;
   `wiz doc` takes the declaration docs from the same artifact (`--iwiz-dir` overrides
   its lookup).
+  `--no-owiz` writes only the `.iwiz` info artifact and neither writes nor reads the
+  `.owiz` environment deltas. The packaged `wiz` prewarm writes the `.owiz` while it
+  checks (a later check's module replays from an earlier one's artifact, faster than
+  from the text cache) and removes them before the store is sealed: the wrappers serve
+  that cache with `--cache-ro`, where the source artifacts are off, so an installed
+  `.owiz` would never be served. The `.iwiz` files remain for `wiz symbols` and
+  `wiz doc`.
 * **The Wiz build caches.** Each test shard keeps what the suite builds from Wiz
   programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`) and
   `.grail`. The self-hosted compiler is not built by the suite: in CI the `wiz` job

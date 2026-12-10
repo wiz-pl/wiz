@@ -1205,6 +1205,38 @@ def cacheInvariantsGroup : Group where
         check (s2.exitCode == 0) s!"symbols stale: {s2.stderr}"
         check ((s2.stdout.splitOn "(elaborated)").length > 1) s!"stale .iwiz was served: {s2.stdout}"
         check ((s2.stdout.splitOn "A.one").length > 1) s!"no A.one after fallback: {s2.stdout}" },
+    { name := "--no-owiz writes only the .iwiz info artifact; a warm run keeps it that way", run := fun _ => do
+        let dir ← mkTree [("A.wiz", "import Prelude\ndef one : Nat := 1\n"),
+                          ("main.wiz", "import A\n#term A.one\n")]
+        let wiz ← invWiz
+        let cache ← IO.FS.createTempDir
+        let run (extra : Array String) := IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
+                    "--cache-verify", "off"] ++ extra }
+        let o ← run #["--no-owiz"]
+        check (o.exitCode == 0) s!"check --no-owiz: {o.stderr}"
+        for f in ["A.owiz", "main.owiz"] do
+          check (!(← (dir / f).pathExists)) s!"{f} was written with --no-owiz"
+        for f in ["A.iwiz", "main.iwiz"] do
+          check (← (dir / f).pathExists) s!"{f} was not written with --no-owiz"
+        -- (the info consumer still reads the sibling `.iwiz`)
+        let sym ← IO.Process.output {
+          cmd := wiz, cwd := some dir,
+          args := #["symbols", "A", "-I", dir.toString, "--no-cache"] }
+        check (sym.exitCode == 0) s!"symbols: {sym.stderr}"
+        check ((sym.stdout.splitOn "(.iwiz)").length > 1) s!"not served from .iwiz: {sym.stdout}"
+        -- (a warm `--no-owiz` run is served by the text cache, not re-elaborated to write
+        -- an `.owiz` it will not write; and no `.owiz` appears)
+        let o2 ← run #["--no-owiz"]
+        check (o2.exitCode == 0) s!"warm check --no-owiz: {o2.stderr}"
+        for f in ["A.owiz", "main.owiz"] do
+          check (!(← (dir / f).pathExists)) s!"{f} appeared on a warm --no-owiz run"
+        -- (the opt-out is per run: the default still writes both)
+        let o3 ← run #[]
+        check (o3.exitCode == 0) s!"default check: {o3.stderr}"
+        for f in ["A.owiz", "A.iwiz", "main.owiz", "main.iwiz"] do
+          check (← (dir / f).pathExists) s!"{f} was not written by the default" },
     /- The CI's last-hit log: a hit appends the served file, so `cache-truncate.py
     --hit-log` can move its mtime forward before evicting. (The atime is not a reliable
     stamp: a noatime mount never updates it.) -/

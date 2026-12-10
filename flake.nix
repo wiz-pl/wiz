@@ -275,6 +275,21 @@
               # from starting one wiz process per module.
               # A lib module that does not check is a real failure: xargs runs the rest and
               # exits non-zero, and the phase fails.
+              #
+              # The `.owiz` files are a build-time cache for the prewarm itself: a check's
+              # module replays from an earlier check's artifact, which is faster than
+              # replaying the text cache (measured on a 20-module subset: 36 s with the
+              # artifacts against 54 s with `--no-owiz`). They are not part of the packaged
+              # cache, though: the wrappers serve it with `--cache-ro` (an explicit cache
+              # mode where the source artifacts are off), so an installed `.owiz` would
+              # never be served. Remove them before the store is sealed; the small `.iwiz`
+              # info files stay beside `share/wiz/lib`'s sources for `wiz symbols` and
+              # `wiz doc`.
+              #
+              # Each check is bounded (`PREWARM_TIMEOUT`, 300 s): a module that takes
+              # longer is skipped with a warning instead of consuming the job's wall (the
+              # cold cache only means a user elaborates that module once). A real check
+              # error still fails the build.
               export HOME=$TMPDIR
               cd $share
               cache=$share/cache
@@ -302,7 +317,15 @@ shift 5
 root=$(mktemp "$tmp/lib-import.XXXXXX.wiz")
 trap 'rm -f "$root"' EXIT
 printf 'import %s\n' "$module" > "$root"
-"$wiz" "$@" --cache "$cache" -I "$lib" check "$root"
+limit=''${PREWARM_TIMEOUT:-300}
+set +e
+timeout --kill-after=10 "$limit" "$wiz" "$@" --cache "$cache" -I "$lib" check "$root"
+rc=$?
+set -e
+case "$rc" in
+  124|137) echo "prewarm: skipped $module after $limit s (timeout)" >&2; exit 0 ;;
+esac
+exit "$rc"
 EOF
               if [ "$prewarm" = 1 ]; then
               echo "prewarm: $jobs concurrent wiz check processes"
@@ -311,6 +334,11 @@ EOF
                 printf '%s\n' "$m"
               done | xargs -P "$jobs" -I@ sh "$TMPDIR/check-module.sh" \
                 "$PWD/.lake/build/bin/wiz" "$cache" "$share/lib" "$TMPDIR" @ ${addArgs tcFlags}
+              # The prewarm's `.owiz` files are a build-time cache, not a toolchain
+              # output: keep the small `.iwiz` info artifacts for `wiz symbols`/`wiz doc`,
+              # drop the environment deltas before the store is sealed.
+              find lib -name '*.owiz' -delete
+              find lib -name '*.owiz.wizs' -delete
               # grail elaborates in-process under its *own* binary hash (the build file,
               # Grail and Prelude, before every command, and each `check` job), so it
               # hits none of the entries above: the two namespaces are disjoint by
@@ -1501,11 +1529,12 @@ EOF
               # the GMP include the compiler build needs is repeated here; the
               # wrapper's `--ldflags`/`--gmp` stay.
               #
-              # `wiz build` writes the module artifacts next to the sources by default:
-              # `lib/Foo.owiz`/`.iwiz` beside `lib/Foo.wiz`, the same for `selfhost/`,
-              # and the root's beside `selfhost/Main.wiz`. The C units stay in
-              # `<name>.split` and are not installed. The artifacts are info deltas, not
-              # authority; the source remains the input.
+              # The packaged wrapper serves its cache with `--cache-ro`, an explicit
+              # cache mode where the source-colocated artifacts are off, so this build
+              # does not write `.owiz`/`.iwiz` into `selfhost` or `lib`; the host
+              # package's prewarm writes the `.iwiz` info files beside `share/wiz/lib`'s
+              # sources. The C units stay in `<name>.split` and are not installed; the
+              # source remains the input.
               ${wizPkg}/bin/wiz ${lib.optionalString (wizCacheDir != null) "--cache ${lib.escapeShellArg wizCacheDir} "}--cc cc --cflags "-I${pkgs.gmp.dev}/include -O1" build selfhost/Main.wiz -I . -o ${name}
               runHook postBuild
             '';
@@ -1517,9 +1546,11 @@ EOF
               # and every module it can import), not just the seeded five.
               mkdir -p $out/lib
               cp -R lib/. $out/lib/
-              # The artifacts are next to the sources: `lib/` above already carries
-              # `lib/Foo.owiz`/`.iwiz`; install the selfhost source tree and its
-              # artifacts under share/wiz/selfhost (the root's are beside Main.wiz).
+              # `lib` goes beside the executable (the compiler's runtime
+              # `defaultLibRoot`); install the `selfhost` source tree under
+              # share/wiz/selfhost. Both are source copies (not generated artifact
+              # trees); the host package's `share/wiz/lib` carries the `.iwiz` info
+              # files its prewarm writes.
               mkdir -p $out/share/wiz
               cp -R selfhost $out/share/wiz/selfhost
               # The identity the harness checks for an override (`<exe>.selfhost-id` must

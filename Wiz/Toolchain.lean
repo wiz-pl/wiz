@@ -38,6 +38,11 @@ structure Toolchain where
   same cache layers as the text entries; the text entries stay the authority and the
   fallback -/
   regionCache : Bool := false
+  /-- write and read the source-colocated `.owiz` environment deltas. On by default;
+  `--no-owiz` turns them off while the sibling `.iwiz` info artifact is still written
+  (a build that does not need the environment deltas; the packaged prewarm writes them
+  during its checks and removes them, see `docs/building.md`). -/
+  owiz : Bool := true
   /-- (`--region-stats`) print what the region cache served, per process (a process that
   did not elaborate, or one without `regionCache`, reports zeros) -/
   regionStats : Bool := false
@@ -137,6 +142,7 @@ def set (t : Toolchain) (key value : String) : Option Toolchain :=
   | "cache-ro-unsigned" => some (t.markLastRead (value == "true"))
   | "region-cache" => some { t with regionCache := value == "true" }
   | "region-stats" => some { t with regionStats := value == "true" }
+  | "owiz" => some { t with owiz := value == "true" }
   | "root" => some { t with searchPath := t.searchPath ++ [System.FilePath.mk value] }
   | "native-fuel" => value.toNat?.map fun n => { t with nativeFuel := some n }
   | _ => none
@@ -147,7 +153,8 @@ def set (t : Toolchain) (key value : String) : Option Toolchain :=
 a read-only cache, searched in the order given), `--cache-ro-unsigned` (serve the `--cache-ro` layer just before it although its manifests
 are not authenticated; off by default), `--region-cache` (serve module effects
 from `.wizr` regions in those layers; experimental), `--region-stats` (print what those
-regions served, per process), `--no-cache` (both: no write cache and
+regions served, per process), `--no-owiz` (write/read no source-colocated `.owiz`
+environment deltas; the `.iwiz` info artifact is still written), `--no-cache` (both: no write cache and
 no read caches; a later `--cache` or `--cache-ro` adds one again), `-I DIR`, (27a)
 `--trust-native`, `--native-fuel N`, (28b) `--sat-solver CMD`, `--solver-timeout MS`,
 (28a) `--trust-smt`, `--smt-solver CMD` (flags only, not settings of a grail file). -/
@@ -158,6 +165,7 @@ partial def parseFlags (t : Toolchain) : List String → Toolchain × List Strin
     parseFlags { t with cacheDir := none, readCaches := [], unsignedReads := [] } rest
   | "--region-cache" :: rest => parseFlags { t with regionCache := true } rest
   | "--region-stats" :: rest => parseFlags { t with regionStats := true } rest
+  | "--no-owiz" :: rest => parseFlags { t with owiz := false } rest
   | "--trust-native" :: rest => parseFlags { t with trustNative := true } rest
   | "--sat-solver" :: cmd :: rest => parseFlags { t with satSolver := some cmd } rest
   | "--trust-smt" :: rest => parseFlags { t with trustSmt := true } rest
@@ -193,6 +201,7 @@ def toFlags (t : Toolchain) : List String :=
    | none => if t.readCaches.isEmpty then ["--no-cache"] else "--no-cache" :: reads) ++
   (if t.regionCache then ["--region-cache"] else []) ++
   (if t.regionStats then ["--region-stats"] else []) ++
+  (if t.owiz then [] else ["--no-owiz"]) ++
   (if t.cacheVerify == "warn" then [] else ["--cache-verify", t.cacheVerify]) ++
   t.searchPath.flatMap (fun d => ["-I", d.toString]) ++
   t.linkPath.flatMap (fun d => ["-L", d.toString]) ++
@@ -233,7 +242,7 @@ def render (t : Toolchain) : String :=
   s!"gc-cflags {" ".intercalate t.gcCflags}\ngc-ldflags {" ".intercalate t.gcLdflags}\n" ++
   String.join (t.readCaches.map fun d =>
     s!"cache-ro {d}\n" ++ (if t.isUnsignedRead d then "cache-ro-unsigned\n" else "")) ++
-  s!"cache {(t.cacheDir.map toString).getD "(off)"}\nregion-cache {t.regionCache}\nregion-stats {t.regionStats}\n" ++
+  s!"cache {(t.cacheDir.map toString).getD "(off)"}\nregion-cache {t.regionCache}\nregion-stats {t.regionStats}\nowiz {t.owiz}\n" ++
   s!"roots {" ".intercalate (t.searchPath.map toString)}\n" ++
   s!"link path {" ".intercalate (t.linkPath.map toString)}\n" ++
   s!"cache-verify {t.cacheVerify}\n"

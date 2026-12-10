@@ -149,7 +149,9 @@ unboxed; not stable under substitution, so off by default)
 --trace-guess-fallback (13b, a diagnostic; turns the cache off): print (stderr) each declaration
   whose guessed hole solutions reach the whole-declaration recheck, and why
 toolchain: --cc X (default: a release's own share/wiz/cc, else cc), --cflags \"…\" --ldflags \"…\" (where GMP lives),
-  --libs \"…\" (say -lm), --gmp \"…\" (default -lgmp), --llc X (default llc)"
+  --libs \"…\" (say -lm), --gmp \"…\" (default -lgmp), --llc X (default llc),
+  --no-owiz (write only the .iwiz info artifact, not the .owiz environment delta; a
+  build that does not need the source-colocated environment deltas)"
 
 def parseCmd (path : String) : IO UInt32 := do
   let input ← IO.FS.readFile path
@@ -497,7 +499,7 @@ def elaborateHitsCore (tc : Toolchain) (path : String) (input : String)
       if content || source then
         some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats,
                 owizDir := if source then some (System.FilePath.mk ".") else none,
-                iwiz := source,
+                owiz := tc.owiz, iwiz := source,
                 sourceOf := if source then fun m => srcPaths[m]? else fun _ => none,
                 writeSource := if source then (fun m =>
                   match srcPaths[m]? with

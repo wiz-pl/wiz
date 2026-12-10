@@ -255,6 +255,23 @@ def toolchainGroup : Group where
         check ((full.render.splitOn "cache /w\nregion-cache true\n").length > 1) full.render
         check ((fullStats.render.splitOn "region-cache true\nregion-stats true\n").length > 1) fullStats.render
         check ((({} : Toolchain).render.splitOn "region-cache false\nregion-stats false\n").length > 1) ({} : Toolchain).render },
+    { name := "--no-owiz is a toolchain flag and a build-file setting", run := fun _ => do
+        let parse (args : List String) := ({} : Toolchain).parseFlags args
+        let (tc, rest) := parse ["--no-owiz", "check", "x.wiz"]
+        checkEq ["check", "x.wiz"] rest
+        check (!tc.owiz) "the flag did not clear owiz"
+        check ({} : Toolchain).owiz "owiz is off by default"
+        -- (the build-file setting: `(set "owiz" "false")`)
+        checkEq (some "false") ((({} : Toolchain).set "owiz" "false").map fun t => toString t.owiz)
+        checkEq (some "true") ((({} : Toolchain).set "owiz" "true").map fun t => toString t.owiz)
+        -- (forwarded to every job, beside the layered cache flags)
+        let full : Toolchain := { cacheDir := some "/w", readCaches := ["/a"], owiz := false }
+        check (full.toFlags.contains "--no-owiz") "toFlags drops no-owiz"
+        let (back, rest) := parse full.toFlags
+        checkEq [] rest
+        checkEq (repr full).pretty (repr back).pretty
+        check ((full.render.splitOn "owiz false").length > 1) full.render
+        check ((({} : Toolchain).render.splitOn "owiz true").length > 1) ({} : Toolchain).render },
     { name := "-I DIR adds a module root", run := fun _ => do
         let dir ← mkTree [("Pkg/Three.wiz", "import Prelude\ndef three : Nat := 3\n")]
         let (tc, _) := ({} : Toolchain).parseFlags ["check", "main.wiz", "-I", dir.toString]

@@ -924,6 +924,8 @@ structure RegionOptions where
   tree with module-path names is still available by setting `sourceOf` to none and
   `modulePaths` to true. -/
   owizDir : Option System.FilePath := none
+  /-- write/read the `.owiz` environment deltas (`--no-owiz` clears it) -/
+  owiz : Bool := true
   /-- also write the `.iwiz` info artifact -/
   iwiz : Bool := false
   /-- the root file's source path (relative to `owizDir`), so its artifacts are written
@@ -1977,6 +1979,10 @@ structure RegionStore (R : Type) where
   stats : Option (IO.Ref RegionCounts) := none
   /-- the output manifests (`--cache-verify`), shared with the text store -/
   manifests : Option ManifestStore := none
+  /-- does this store write/read a region (a content `.wizr`, or a source `.owiz`)? A
+  `--no-owiz` source store does not, so a module the text cache has seen is replayed
+  instead of re-elaborated in isolation just to write an artifact it will not write. -/
+  wantsRegion : Bool := true
 
 -- (`CompactedRegion.save`/`read` are `unsafe opaque`: `α` is erased at the boundary and the
 -- caller must load with the type it saved. The `opaque` wrappers keep the loader safe, as
@@ -2397,6 +2403,13 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
           ms.bump fun c => { c with mismatches := c.mismatches + 1 }
         pure none
   let readOwiz (m : Name) (k : Key) : IO (Option (ModuleArtifact R)) := do
+    -- (`--no-owiz`: the `.owiz` is neither written nor read; the sibling `.iwiz` is
+    -- still written for the info consumers, which read it directly)
+    if !opts.owiz then
+      if opts.content then
+        return (← read k)
+      else
+        return none
     match opts.owizDir with
     | none => if opts.content then read k else pure none
     | some dir =>
@@ -2417,7 +2430,8 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
       let tagged : ModuleArtifact R := { a with binary, textSalt := salt, rig := opts.rig }
       let writeArtifacts (m : Name) (file : System.FilePath) : IO Unit := do
         let write := fun () => do
-          writeModuleArtifactFile (R := R) file tagged
+          if opts.owiz then
+            writeModuleArtifactFile (R := R) file tagged
           if opts.iwiz then
             writeIwizFile (file.withExtension "iwiz") (Iwiz.ofArtifact tagged)
         if opts.strict then write () else try write () catch _ => pure ()
@@ -2465,7 +2479,8 @@ def RegionStore.layered (write : Option System.FilePath) (reads : List System.Fi
       | _, _ => pure none
     putModule
     stats := opts.stats
-    manifests }
+    manifests
+    wantsRegion := opts.content || (opts.owizDir.isSome && opts.owiz) }
 
 /-- A layered store with module regions (`--region-cache`): the text entries and the
 regions are searched in the same layer order, with one shared manifest index. -/
@@ -2596,6 +2611,12 @@ def Store.putModuleArtifact (s : Store R) (a : ModuleArtifact R) : IO Unit :=
   match s.region with
   | some r => r.putModule a
   | none => pure ()
+
+/-- Does this store write/read a region? (`--no-owiz`'s source store does not.) -/
+def Store.wantsRegion (s : Store R) : Bool :=
+  match s.region with
+  | some r => r.wantsRegion
+  | none => false
 
 /-- Count one module loaded directly from a `.owiz`. -/
 def Store.countDirect (s : Store R) : IO Unit :=
@@ -2832,7 +2853,7 @@ where
       match store.manifests with
       | some ms => do pure (ms.write.isSome && !(← ms.validFor k))
       | none => pure false
-    let rebuild := (store.region.isSome && region₀.isNone) || needManifest
+    let rebuild := (store.wantsRegion && region₀.isNone) || needManifest
     let needed ← if buildTree then
         pure ((region₀.isSome || (← store.seen k)) && !rebuild)
       else pure ((← store.seen k) && !rebuild)
