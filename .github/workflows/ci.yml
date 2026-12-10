@@ -427,7 +427,13 @@ jobs:
     # selfhost compiler) 59 min, the checks/repro/docs examples ~10 min, so 90 was
     # reached exactly at the cache-save step after every substantive step passed; 150
     # covers a cold run with margin.
-    timeout-minutes: 150
+    #
+    # The ci-cache read-write path makes step 8 itself the cold Lake build against the
+    # restored host `.lake`: on its first run it was still building at 117 minutes
+    # (the pure path's 22 is the sandbox tmpfs; the host-dir cache is slower). The run
+    # saves its partial cache with `always()`, so the next run resumes warm and is
+    # incremental; 300 covers a cold first run on a slower runner with margin.
+    timeout-minutes: 300
     outputs:
       tree: solution # only the summary's title reads it (there is one tree now)
       matrix: ${{ steps.shards.outputs.matrix }}
@@ -1021,7 +1027,9 @@ jobs:
     # `grail-selfhost` case spent 85m41s (13:04:57-14:30:38) before the 482 s matrix,
     # 94 minutes against the 120 wall. Any shard whose select includes
     # `grail-selfhost` gets the 150 too.
-    timeout-minutes: ${{ matrix.shard.name == 'hdl' && 300 || ((contains(matrix.shard.name, 'selfhost') || contains(matrix.shard.select, 'grail-selfhost')) && 150 || 120) }}
+    # (generous: the first ci-cache run showed cold builds can be several times the
+    # warm ones, and the shards share the machine; the fixpoint ceiling stays by name.)
+    timeout-minutes: ${{ matrix.shard.name == 'hdl' && 360 || ((contains(matrix.shard.name, 'selfhost') || contains(matrix.shard.select, 'grail-selfhost')) && 240 || 180) }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.lean.outputs.matrix) }}
@@ -1298,8 +1306,10 @@ jobs:
     runs-on: ubuntu-latest
     # the self-hosted compiler plus one cold Wasm module (~10 min: the playground
     # engine) or seconds on a Cachix hit. The old Wasm-only job was 75; the
-    # self-hosted build is added, so 120.
-    timeout-minutes: 120
+    # self-hosted build is added, so 120 was the first bound. The ci-cache run's cold
+    # five-module build took ~40 min; 180 is the not-conservative bound for a slower
+    # runner or a PR-cache miss.
+    timeout-minutes: 180
     outputs:
       # the self-hosted program (perf H2): built once here and passed to the shards as
       # `--selfhost-compiler`; the checker role is the same program's `check --plain`
@@ -1498,7 +1508,7 @@ jobs:
     # step); the landing module does not, so this job pays for a cold Lean build of the
     # compiler to build one `.mjs`. Raising the wall is the honest stopgap; making
     # `wiz` publish `wiz-landing-ui` so this step substitutes is the real fix.
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: ./.github/actions/setup
@@ -1598,9 +1608,11 @@ jobs:
     # command of its own. A pull request takes `lib.pagesWith` with the lean job's
     # seeded compiler (`wc`), so `docs-lib`/`docs-site`/`pages`/`scry`/`reference` never
     # instantiate `wiz-unwrapped`; the web modules they consume are the wasm job's.
-    # 60 min covers the remaining cold work (`wiz doc --lib` over every module and the
+    # 60 min covered the remaining cold work (`wiz doc --lib` over every module and the
     # site/reader assembly); measured before the seed: the compiler alone was 42 min.
-    timeout-minutes: 60
+    # With the seeded chain the cold docs work measured ~5.5 min for docs-lib; 90 is
+    # the not-conservative bound for a slower runner.
+    timeout-minutes: 90
     outputs:
       path: ${{ steps.pages.outputs.path }}
     steps:
