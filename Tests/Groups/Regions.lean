@@ -114,7 +114,7 @@ def regionsFinal : String :=
   "def ret_self {0 ρ : Region} (1 v : Uniq ρ Nat) : Borrowed (Mut ρ Nat Nat) (Uniq ρ Nat) :=\n" ++
   "  Borrowed.ok (Mut.whole v)\n" ++
   "def ret_self.Spec (v : Nat) : Prop :=\n" ++
-  "  (fin : Nat) → Result.Holds (fun (r : (Nat × Nat)) => (r.1 = v) × (r.2 = fin)) (\n" ++
+  "  (fin : Nat) → Data.Result.Holds (fun (r : (Nat × Nat)) => (r.1 = v) × (r.2 = fin)) (\n" ++
   "    Uniq.borrow Region.static v (fun ρ1 h1 l1 v =>\n" ++
   "      match ret_self v with\n" ++
   "      | .ok m =>\n" ++

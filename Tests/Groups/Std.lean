@@ -73,8 +73,8 @@ def stdGroup : Group where
           "def d7 {A : Type} (xs : List A) : .nil ++ xs = xs := List.nil_append xs\n" ++
           "def d8 {A B : Type} (f : A → B) : List.map f .nil = .nil := List.map_nil f\n" ++
           "def d9 {A B : Type} (f : A → B) (x : A) (xs : List A) :\n    List.map f (.cons x xs) = .cons (f x) (List.map f xs) := List.map_cons f x xs\n" ++
-          "def d10 {A B : Type} (f : A → B) : Option.map f .none = .none := SimpLemmas.Option.map_none f\n" ++
-          "def d11 {A B : Type} (f : A → B) (a : A) : Option.map f (.some a) = .some (f a) := SimpLemmas.Option.map_some f a\n" ++
+          "def d10 {A B : Type} (f : A → B) : Functor.Option.map f .none = .none := SimpLemmas.Option.map_none f\n" ++
+          "def d11 {A B : Type} (f : A → B) (a : A) : Functor.Option.map f (.some a) = .some (f a) := SimpLemmas.Option.map_some f a\n" ++
           "def d12 (a b : Nat) : ((a, b) : Nat × Nat).1 = a := SimpLemmas.Prod.fst_mk a b\n" ++
           "def d13 (a b : Nat) : ((a, b) : Nat × Nat).2 = b := SimpLemmas.Prod.snd_mk a b\n" ++
           "def d14 (a : Int) : 0 + a = a := Int.zero_add a\n") },
@@ -136,7 +136,7 @@ def stdGroup : Group where
           "instance : Compose Bool Bool Bool := Compose.mk (fun g f x => Bool.not (g (f x)))\n" ++
           "#eval (Bool.not ∘ Bool.not) Bool.true\n")
           ["2", "fun n => (Nat.succ ∘ Nat.succ) n : Nat → Nat",
-           "Compose.id_left : {α : Type} → {β : Type} → (f : α → β) → (0 x : α) → id β (f x) = f x",
+           "Compose.id_left : {α : Type} → {β : Type} → (f : α → β) → (0 x : α) → Compose.id β (f x) = f x",
            "'Compose.assoc' does not depend on any axioms",
            "'Compose.id_left' does not depend on any axioms",
            "'Compose.id_right' does not depend on any axioms", ".false"] },
