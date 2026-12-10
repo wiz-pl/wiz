@@ -284,7 +284,13 @@
               case "$jobs" in *[!0-9]*) jobs=0 ;; esac
               if [ "$jobs" -le 0 ]; then jobs=4; fi
               [ "$jobs" -le 8 ] || jobs=8
-              echo "prewarm: $jobs concurrent wiz check processes"
+              # The packaged build prewarms the cache; the read-write (pull request)
+              # build does not. On the cold run 48499414704 (2026-12-10) this prewarm
+              # ran from 07:53:59 to the job's 300-minute wall at 12:52:48 without
+              # finishing; the lean job's work is the Lake build, and the test shards
+              # fill their own Wiz cache. The store still gets an empty cache
+              # directory for `--cache-ro` to serve.
+              prewarm=${if lakeCacheDir == null then "1" else "0"}
               cat > "$TMPDIR/check-module.sh" <<'EOF'
 #!/bin/sh
 # check-module.sh WIZ CACHE LIB TMP FLAGS... MODULE: check `import MODULE` through a
@@ -298,6 +304,8 @@ trap 'rm -f "$root"' EXIT
 printf 'import %s\n' "$module" > "$root"
 "$wiz" "$@" --cache "$cache" -I "$lib" check "$root"
 EOF
+              if [ "$prewarm" = 1 ]; then
+              echo "prewarm: $jobs concurrent wiz check processes"
               find lib -name '*.wiz' | LC_ALL=C sort | while IFS= read -r f; do
                 m=''${f#lib/}; m=''${m%.wiz}; m=''${m//\//.}
                 printf '%s\n' "$m"
@@ -323,6 +331,7 @@ EOF
                 '  |> Package.check "std" "main.wiz"' > "$warm/grail.wiz"
               printf 'import Std\n' > "$warm/main.wiz"
               .lake/build/bin/grail ${addArgs tcFlags} -C "$warm" --cache "$cache" build
+              fi
               # The binary's memo names the build-time executable path in its stamp, and the
               # per-root pointers name the build-time import files; both are write-cache
               # aids that a `--cache-ro` layer never reads, so the store ships neither.
