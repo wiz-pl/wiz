@@ -1369,6 +1369,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           mkdir -p "$HOME/.cache/wiz"
+          # (the web builds run as the Nix build user; the restored cache and the
+          # runner's home prefixes must be reachable/writable for it, as for the
+          # lean `.lake` in cache-build.sh)
+          sh scripts/cache-chmod.sh "$HOME/.cache/wiz"
           python3 scripts/cache-truncate.py "$HOME/.cache/wiz" --reset-atimes
       - name: nix build (the self-hosted compiler and the Wasm modules)
         id: nix

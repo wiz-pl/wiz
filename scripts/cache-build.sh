@@ -48,14 +48,11 @@ case ${1:-} in
     shift
     mkdir -p "$cache"
     cache=$(cd "$cache" && pwd)
+    "$root/scripts/cache-chmod.sh" "$cache"
     # The derivation's build runs as the Nix build user and `mkdir -p`s the cache
-    # path. The checkout lives under the runner's home, which that user cannot
-    # traverse (CI 48421931286: `mkdir: cannot create directory '/home/runner'`), so
-    # make every prefix traversable and the cache itself writable. The runner is
-    # ephemeral; the directory is the PR's own cache.
-    p=$cache
-    while [ "$p" != "/" ]; do chmod o+x "$p" 2>/dev/null || true; p=$(dirname "$p"); done
-    chmod -R a+rwX "$cache" 2>/dev/null || true
+    # path; the checkout's prefixes and the restored files are the runner's. The
+    # helper makes the path traversable and the cache writable for that user (the
+    # runner is ephemeral; the directory is the PR's own cache).
     sys=$(system)
     for attr in "$@"; do
       out=$(nix build -L --impure --no-link --print-out-paths --option sandbox false \

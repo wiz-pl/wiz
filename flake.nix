@@ -163,6 +163,11 @@
               nativeBuildInputs = [ lean ];
               buildPhase = ''
                 runHook preBuild
+                # (the unsandboxed build inherits a TMPDIR the build user may not
+                # own; on the CI runner it was under /home/runner and Lake's
+                # artifact-cache replay failed with EPERM. A fresh /tmp dir is the
+                # build user's own.)
+                export TMPDIR=$(mktemp -d /tmp/wiz-lake-tmp.XXXXXX)
                 export HOME=$TMPDIR LAKE_CACHE_DIR=$TMPDIR/lake-cache
                 cache=${lib.escapeShellArg lakeCacheDir}
                 mkdir -p "$cache/.lake"
