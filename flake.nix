@@ -164,11 +164,14 @@
               buildPhase = ''
                 runHook preBuild
                 # (the unsandboxed build inherits a TMPDIR the build user may not
-                # own; on the CI runner it was under /home/runner and Lake's
-                # artifact-cache replay failed with EPERM. A fresh /tmp dir is the
-                # build user's own.)
+                # own; a fresh /tmp dir is the build user's own.)
                 export TMPDIR=$(mktemp -d /tmp/wiz-lake-tmp.XXXXXX)
-                export HOME=$TMPDIR LAKE_CACHE_DIR=$TMPDIR/lake-cache
+                # `LAKE_CACHE_DIR` is Lake's *local artifact cache*: on a replay it
+                # chmods the replayed olean and hard-links it into the cache, which
+                # fails with EPERM on the restored runner-owned files under the build
+                # user (48449579707, 48452557307). The host `.lake` is this build's
+                # cache; without the directory Lake keeps no artifact cache.
+                export HOME=$TMPDIR
                 cache=${lib.escapeShellArg lakeCacheDir}
                 mkdir -p "$cache/.lake"
                 ln -s "$cache/.lake" .lake
@@ -178,11 +181,7 @@
                 log=$TMPDIR/lake-build.log
                 : > "$log"
                 set +e
-                # `--no-cache` disables Lake's own artifact cache: the host `.lake`
-                # (this derivation's `cache`) is the cache here, and the artifact
-                # cache's writes/ownership on the restored runner-owned oleans fail
-                # with EPERM under the build user (CI 48452557307).
-                lake --no-cache build wiz grail tests 2>&1 | tee "$log"
+                lake build wiz grail tests 2>&1 | tee "$log"
                 rc=''${PIPESTATUS[0]}
                 set -e
                 { grep -oE 'Built [A-Za-z0-9_.]+' "$log" || true; } \
