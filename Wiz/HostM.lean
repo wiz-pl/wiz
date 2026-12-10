@@ -123,7 +123,7 @@ and reflect the normal form. The handles are the run's (the `Tm` was built by it
 def evalBase (ctx : HostCtx) (tag : Nat) (exprR : RVal) :
     Except String (RVal × Array (Term ZeroOneMany × Nat)) := do
   let want ← baseHint tag
-  let t ← match runSt ctx.st do
+  let (expr, hs) ← match runSt ctx.st do
     let t ← Elab.reify ctx.handles exprR 0
     match Wiz.infer { globals := ctx.st.globals, proof := true } t with
     | .error e => throwAt {} s!"evalTm: the kernel type check failed: {e}"
@@ -131,11 +131,14 @@ def evalBase (ctx : HostCtx) (tag : Nat) (exprR : RVal) :
       match hintOf vty with
       | some h => if h == want then pure () else throwAt {} s!"evalTm: the term has type head {h}, not {want} (code {tag})"
       | none => throwAt {} s!"evalTm: the term's type has no head name, not {want}"
-    Elab.whnfTerm {} t
+      -- the type-directed reflect: constructor values are encoded by name (the plain
+      -- `reflect` marks data opaque), so a Bool reads back as `Expr.const "Bool.true"`
+      let t ← Elab.whnfTerm {} t
+      let (r, hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) t (some vty)).run ctx.handles
+      pure (r, hs)
   with
   | .error e => throw s!"evalTm: {e.msg}"
-  | .ok t => pure t
-  let (expr, hs) := (Elab.reflect t 0).run ctx.handles
+  | .ok p => pure p
   pure (expr, hs)
 
 /-- Interpret a `HostM` value from `ctx`: `formats`/`source` from the driver, `pure`

@@ -143,10 +143,8 @@ def checkTypedWitness : IO Unit := do
       | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
   -- nat: the elaborated `natLit` reflects to `Expr.lit`; evalTm reifies, whnfs, reflects
   runOne (.node info "term.num" #[.node info "num" #[.atom info "42"]]) 0 "42"
-  -- bool: the constructor value is a normal form the plain `reflect` marks opaque (it
-  -- encodes constants and literals directly; a constructor's reflected form is the
-  -- follow-up); the request and its type check are what this slice proves
-  runOne (.node info "term.ident" #[.ident info "Bool.true"]) 1 "opaque"
+  -- bool: the type-directed reflect (`reflectT`) encodes the constructor by name
+  runOne (.node info "term.ident" #[.ident info "Bool.true"]) 1 "Bool.true"
   -- string: the literal has no `Expr` constructor, so the value is an opaque handle
   runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) 2 "opaque"
 
