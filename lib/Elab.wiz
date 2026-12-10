@@ -376,3 +376,12 @@ partial def Elab.runWith {A : Type} (impl : Elab.Impl) (msgs : List String) (nex
 /-- The value, messages and fresh counter of `m`, from `impl`. -/
 def Elab.run {A : Type} (impl : Elab.Impl) (m : Elab.HostM A) : Option (Elab.Ran A) :=
   Elab.runWith impl .nil impl.next m
+
+/-- `elabTm` as a `HostM` value, so an upper layer can use `←` (the request's continuation
+is `pure`). The host checks the syntax at the code and returns the certified witness. -/
+def Elab.elabTmOp (stx : Elab.Stx) (ty : Elab.Ty) : Elab.HostM (Elab.Tm ty) :=
+  .elabTm stx ty (fun t => .pure t)
+
+/-- `evalTm` as a `HostM` value; the host validates the type index and evaluates. -/
+def Elab.evalTmOp (ty : Elab.Ty) (t : Elab.Tm ty) : Elab.HostM (Elab.Val ty) :=
+  .evalTm ty t (fun v => .pure v)

@@ -1,4 +1,6 @@
 import Tests.Elab
+import Wiz.HostM
+import Wiz.HostMFfi
 
 open Wiz
 
@@ -96,6 +98,57 @@ def dumpTac : Tactic := fun _ => do
   TacticM.trace (Expr.dump ty)
 attribute [tactic tactic.dump] dumpTac
 "
+
+
+/-- The typed witness (`elabTm`/`evalTm`) on the three base codes: compile a Wiz reader
+that elaborates and evaluates a term `Stx`, then run it through the host interpreter with
+the elaborator state. `reader` returns the reflected result's shape: a `Nat` literal's
+number, a `Bool` constructor's name, or `opaque` for a string literal (the Wiz `Expr`
+has no string constructor; the handle is what the first slice hands back). -/
+def checkTypedWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s : Elab.Stx) (ty : Elab.Ty) : Elab.HostM String := do\n" ++
+    "  t ← Elab.elabTmOp s ty;\n" ++
+    "  v ← Elab.evalTmOp ty t;\n" ++
+    "  match v.expr with\n" ++
+    "  | .lit n => Elab.HostM.pure (Nat.repr n)\n" ++
+    "  | .const n => Elab.HostM.pure n\n" ++
+    "  | _ => Elab.HostM.pure \"opaque\"\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"typed witness source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let runOne (stx : Syntax) (ty : Nat) (want : String) : IO Unit := do
+    let arg := Wiz.HostMFfi.encodeStx stx
+    match Wiz.HostMFfi.checkStx arg with
+    | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+    | .ok () => pure ()
+    let f := Wiz.run code [] (.global "reader")
+    let f := Wiz.apply code f arg
+    let f := Wiz.apply code f (Wiz.HostMFfi.encodeBaseTy ty)
+    match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+        (Wiz.HostMFfi.encodeSource "") f with
+    | .error e => throw (IO.userError s!"runHostMIn: {e}")
+    | .ok (v, _) => match v.toString? with
+      | some s => checkEq want s
+      | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
+  -- nat: the elaborated `natLit` reflects to `Expr.lit`; evalTm reifies, whnfs, reflects
+  runOne (.node info "term.num" #[.node info "num" #[.atom info "42"]]) 0 "42"
+  -- bool: the constructor value is a normal form the plain `reflect` marks opaque (it
+  -- encodes constants and literals directly; a constructor's reflected form is the
+  -- follow-up); the request and its type check are what this slice proves
+  runOne (.node info "term.ident" #[.ident info "Bool.true"]) 1 "opaque"
+  -- string: the literal has no `Expr` constructor, so the value is an opaque handle
+  runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) 2 "opaque"
 
 def tacticGroup : Group where
   name := "tactics"
@@ -551,7 +604,8 @@ def tacticGroup : Group where
         checkEq [3] (ds.map fun d => LSP.getNat d ["range", "start", "line"])
         let (_, r) ← LSP.handle srv ((Lean.Json.parse "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"wiz/plainGoal\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"},\"position\":{\"line\":3,\"character\":5}}}").toOption.get!)
         checkEq "```wiz\nn : Nat\n⊢ Nat\n```\n\nn : Nat\n⊢ Nat" (LSP.getStr r[0]! ["result", "rendered"])
-        checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") }
+        checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") },
+    { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup

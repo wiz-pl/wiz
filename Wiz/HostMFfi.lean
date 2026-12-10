@@ -33,6 +33,10 @@ when their requests get a consumer).
       (`Stx := StxF true`, `StxList := StxF false`; one indexed family, flat tags)
     Elab.HostM:   0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declare
                   6 freshMeta | 7 unify | 8 option | 9 report
+                  10 elabTm | 11 evalTm | 12 checkTm
+    Elab.Ty:     0 nat | 1 bool | 2 string | 3 unit | 4 pi (2 fields) | 5 host (1)
+    Elab.Tm/Val: one constructor `mk`, tag 0, one field: the reflected `Expr` RVal
+                 (the `reflect`/`reify` encoding in `Wiz/Elab/Tactic.lean`)
 -/
 
 namespace Wiz.HostMFfi
@@ -180,6 +184,86 @@ end
 
 /-- The `source` answer. -/
 def encodeSource (s : String) : RVal := encodeString s
+
+/-- A base type code, for the typed-witness first slice (`Elab.Ty.nat/.bool/.string`). -/
+def encodeBaseTy : Nat → RVal
+  | 0 => mkCon 0 []
+  | 1 => mkCon 1 []
+  | _ => mkCon 2 []
+
+/-! ## Decoders (the Wiz → host direction)
+
+`elabTm`/`evalTm` take `Elab.Stx`/`Elab.Ty`/`Elab.Tm` values built by Wiz code, so the
+host must read them. These are the inverse of the encoders above, checked field by field
+(the same tags and field counts); a malformed value is a named error, not a wrong term.
+-/
+
+def decodeString (v : RVal) : Except String String :=
+  match v.toString? with
+  | some s => .ok s
+  | none => .error "expected a String"
+
+mutual
+partial def decodeStx (v : RVal) : Except String Syntax := do
+  let (t, fs) ← tagOf "Elab.Stx" v
+  match t with
+  | 0 => if fs.isEmpty then pure .missing else .error s!"Elab.Stx.missing: {fs.size} fields, expected 0"
+  | 1 =>
+    if fs.size != 3 then .error s!"Elab.Stx.atom: {fs.size} fields, expected 3"
+    else do
+      let start ← checkNat fs[0]!
+      let stop ← checkNat fs[1]!
+      let val ← decodeString fs[2]!
+      pure (.atom { start, stop } val)
+  | 2 =>
+    if fs.size != 3 then .error s!"Elab.Stx.ident: {fs.size} fields, expected 3"
+    else do
+      let start ← checkNat fs[0]!
+      let stop ← checkNat fs[1]!
+      let val ← decodeString fs[2]!
+      pure (.ident { start, stop } val)
+  | 3 =>
+    if fs.size != 4 then .error s!"Elab.Stx.node: {fs.size} fields, expected 4"
+    else do
+      let start ← checkNat fs[0]!
+      let stop ← checkNat fs[1]!
+      let kind ← decodeString fs[2]!
+      let args ← decodeStxListGo fs[3]! #[]
+      pure (.node { start, stop } kind args)
+  | _ => .error s!"Elab.Stx: unknown constructor tag {t}"
+
+partial def decodeStxListGo : RVal → Array Syntax → Except String (Array Syntax)
+  | .obj 4 fs, acc => if fs.isEmpty then .ok acc else .error s!"Elab.StxList.nil: {fs.size} fields, expected 0"
+  | .obj 5 fs, acc =>
+    if fs.size != 2 then .error s!"Elab.StxList.cons: {fs.size} fields, expected 2"
+    else do
+      let h ← decodeStx fs[0]!
+      decodeStxListGo fs[1]! (acc.push h)
+  | .obj t _, _ => .error s!"Elab.StxList: tag {t}, expected 4 (nil) or 5 (cons)"
+  | _, _ => .error "Elab.StxList: malformed list"
+end
+
+def decodeStxList (v : RVal) : Except String (Array Syntax) := decodeStxListGo v #[]
+
+/-- Decode a `Elab.Ty` to the tag of a base code (nat/bool/string); the other codes are
+not wired in the first witness slice (unit/pi/host), and saying so is the contract. -/
+def decodeTy (v : RVal) : Except String Nat := do
+  let (t, fs) ← tagOf "Elab.Ty" v
+  match t with
+  | 0 => if fs.isEmpty then pure 0 else .error s!"Elab.Ty.nat: {fs.size} fields, expected 0"
+  | 1 => if fs.isEmpty then pure 1 else .error s!"Elab.Ty.bool: {fs.size} fields, expected 0"
+  | 2 => if fs.isEmpty then pure 2 else .error s!"Elab.Ty.string: {fs.size} fields, expected 0"
+  | 3 => .error "Elab.HostM: the typed witness wires nat, bool and string; unit is not wired"
+  | 4 => .error "Elab.HostM: the typed witness wires nat, bool and string; pi is not wired"
+  | 5 => .error "Elab.HostM: the typed witness wires nat, bool and string; host is not wired"
+  | _ => .error s!"Elab.Ty: unknown constructor tag {t}"
+
+/-- The reflected `Expr` field of an `Elab.Tm`/`Elab.Val` (one constructor `mk`, tag 0). -/
+def decodeTmExpr (v : RVal) : Except String RVal := do
+  let (t, fs) ← tagOf "Elab.Tm" v
+  if t != 0 then .error s!"Elab.Tm: constructor tag {t}, expected 0 (mk)"
+  else if fs.size != 1 then .error s!"Elab.Tm.mk: {fs.size} fields, expected 1"
+  else pure fs[0]!
 
 /-! ## Validators (the runtime check) -/
 
