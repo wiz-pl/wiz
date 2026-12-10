@@ -328,7 +328,7 @@ end
 
 /-- Every live record, in chunk order. -/
 def QAllRecords (m : Map) (root : U64) : List Rec :=
-  List.flatMap (QWalkDir m root.toNat (QRootLevel m root.toNat) 0)
+  Functor.List.flatMap (QWalkDir m root.toNat (QRootLevel m root.toNat) 0)
     (fun (e : Nat × Nat) => QLeafRecs m e.2)
 
 /-- Find `id` among the first `k` records of a leaf. -/
@@ -511,7 +511,7 @@ partial def QFactsOfDefs (defs : List IndexDef) (ord : Nat) (id : U64)
 /-- Every fact a transaction's entries contribute. -/
 def QFactsOfEntries (defs : List IndexDef) (entries : List (U64 × Patch))
     (oldOf : U64 → Option Node) : List QFact :=
-  List.flatMap entries (fun (e : U64 × Patch) =>
+  Functor.List.flatMap entries (fun (e : U64 × Patch) =>
     let old := oldOf e.1;
     let new := Patch.apply e.2 old;
     QFactsOfDefs defs 0 e.1 old new)
@@ -810,7 +810,7 @@ partial def QFactsOfRecordDefs (defs : List IndexDef) (ord : Nat) (r : Rec) : Li
 
 /-- Every record's add facts (the compacted index is recomputed, not copied). -/
 def QFactsOfRecords (defs : List IndexDef) (recs : List Rec) : List QFact :=
-  List.flatMap recs (fun (r : Rec) => QFactsOfRecordDefs defs 0 r)
+  Functor.List.flatMap recs (fun (r : Rec) => QFactsOfRecordDefs defs 0 r)
 
 /-- Write a fresh image (pages from 2) holding `recs` and the indices recomputed from
 them. Returns `(pageCount, root, indexRoot)`. -/
@@ -1047,7 +1047,7 @@ changed twice inside the batch contributes one remove and one add, not two: no
 intermediate state is ever published. -/
 def QFactsOfNodeChanges (defs : List IndexDef) (changes : List (U64 × Option Node))
     (oldOf : U64 → Option Node) : List QFact :=
-  List.flatMap changes (fun (c : U64 × Option Node) =>
+  Functor.List.flatMap changes (fun (c : U64 × Option Node) =>
     QFactsOfDefs defs 0 c.1 (oldOf c.1) c.2)
 
 /-- The pages of a batch and its two new roots. -/

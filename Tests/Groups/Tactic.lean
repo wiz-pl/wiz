@@ -495,8 +495,8 @@ def tacticGroup : Group where
         failsLibs "import Omega\ndef bad (n : Nat) : Nat.Lt n n := by\n  omega_cert"
           "omega: no proof" },
     { name := "omega_cert: the real-shadow lemma is proved, not assumed", run := fun _ =>
-        okLibs "import Omega\n#print axioms Nat.omegaFM"
-          ["'Nat.omegaFM' does not depend on any axioms"] },
+        okLibs "import Omega\n#print axioms Omega.Nat.omegaFM"
+          ["'Omega.Nat.omegaFM' does not depend on any axioms"] },
     { name := "omega_cert does not reverse a hypothesis", run := fun _ =>
         failsLibs "import Omega\ndef bad (a b : Nat) (h : Nat.Le a b) : Nat.Le b a := by\n  omega_cert"
           "omega: no proof" },

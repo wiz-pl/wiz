@@ -47,12 +47,12 @@ def vecGroup : Group where
     { name := "the libraries check, theorems included", run := fun _ =>
         okLibs "import Vec\nimport BitVec" },
     { name := "access by Fin, and update", run := fun _ =>
-        okLibs (vecPrelude ++ "#term Vec.get v3 (Fin.of 3 2 rfl)\n#term Vec.toList (Vec.set v3 (Fin.of 3 1 rfl) 99)\n" ++
+        okLibs (vecPrelude ++ "#term Vec.get v3 (Vec.Fin.of 3 2 rfl)\n#term Vec.toList (Vec.set v3 (Vec.Fin.of 3 1 rfl) 99)\n" ++
           "#term Vec.head v3\n#term Vec.toList (Vec.tail v3)\n#term Vec.last v3\n#term Vec.toList (Vec.init v3)")
           ["30", ".cons 10 (.cons 99 (.cons 30 .nil))", "10", ".cons 20 (.cons 30 .nil)", "30", ".cons 10 (.cons 20 .nil)"] },
     { name := "an index out of range is rejected", run := fun _ =>
         -- (13b) the elaborator compares the two sides of `rfl` itself (`3 < 3` is `.false`)
-        failsLibs (vecPrelude ++ "def bad : Nat := Vec.get v3 (Fin.of 3 3 rfl)") "rfl: the two sides are not definitionally equal" },
+        failsLibs (vecPrelude ++ "def bad : Nat := Vec.get v3 (Vec.Fin.of 3 3 rfl)") "rfl: the two sides are not definitionally equal" },
     { name := "maps, zips and folds", run := fun _ =>
         okLibs (vecPrelude ++ "#term Vec.toList (Vec.map Nat.succ v3)\n#term Vec.toList (Vec.zipWith Nat.add v3 w3)\n" ++
           "#term Vec.foldr Nat.add 0 v3\n#term Vec.foldl (fun acc x => acc * 10 + x) 0 w3\n#term Vec.toList (Vec.zip v3 w3)")
@@ -60,7 +60,7 @@ def vecGroup : Group where
            ".cons (10, 1) (.cons (20, 2) (.cons (30, 3) .nil))"] },
     { name := "building and reshaping", run := fun _ =>
         okLibs (vecPrelude ++ "#term Vec.toList (Vec.append v3 w3)\n#term Vec.toList (Vec.reverse v3)\n" ++
-          "#term Vec.toList (Vec.replicate 2 7)\n#term Vec.toList (Vec.splitAt 1 v3).2\n#term Vec.toList (Vec.ofFn 4 Fin.val)\n" ++
+          "#term Vec.toList (Vec.replicate 2 7)\n#term Vec.toList (Vec.splitAt 1 v3).2\n#term Vec.toList (Vec.ofFn 4 Vec.Fin.val)\n" ++
           "#term Vec.toList (Vec.shiftIn 5 v3)\n#term Vec.toList (Vec.fromList (.cons 4 (.cons 5 .nil)))")
           [".cons 10 (.cons 20 (.cons 30 (.cons 1 (.cons 2 (.cons 3 .nil)))))", ".cons 30 (.cons 20 (.cons 10 .nil))",
            ".cons 7 (.cons 7 .nil)", ".cons 20 (.cons 30 .nil)", ".cons 0 (.cons 1 (.cons 2 (.cons 3 .nil)))",
@@ -82,10 +82,10 @@ def vecGroup : Group where
           ["fun e => .cons 10 (.cons 20 (.cons 30 .nil))"] },
     { name := "map_map, get_set and get_map, with the castRefl axiom (D1)", run := fun _ =>
         okLibs (vecPrelude ++ "def mm : Vec.map Nat.succ (Vec.map Nat.succ w3) = Vec.map (fun a => Nat.succ (Nat.succ a)) w3 := Vec.map_map Nat.succ Nat.succ w3\n" ++
-          "def gs {A : Type} {0 n : Nat} (v : Vec A n) (i : Fin n) (x : A) : Vec.get (Vec.set v i x) i = x := Vec.get_set v i x\n" ++
-          "def gm {A B : Type} (f : A → B) {0 n : Nat} (v : Vec A n) (i : Fin n) : Vec.get (Vec.map f v) i = f (Vec.get v i) := Vec.get_map f v i\n") },
+          "def gs {A : Type} {0 n : Nat} (v : Vec A n) (i : Vec.Fin n) (x : A) : Vec.get (Vec.set v i x) i = x := Vec.get_set v i x\n" ++
+          "def gm {A B : Type} (f : A → B) {0 n : Nat} (v : Vec A n) (i : Vec.Fin n) : Vec.get (Vec.map f v) i = f (Vec.get v i) := Vec.get_map f v i\n") },
     { name := "compiled, through the IR and C", run := fun _ => do
-        okLibs (vecPrelude ++ "#run Vec.toList (Vec.reverse v3)\n#run Vec.get (Vec.set v3 (Fin.of 3 2 rfl) 7) (Fin.of 3 2 rfl)\n" ++
+        okLibs (vecPrelude ++ "#run Vec.toList (Vec.reverse v3)\n#run Vec.get (Vec.set v3 (Vec.Fin.of 3 2 rfl) 7) (Vec.Fin.of 3 2 rfl)\n" ++
           "#run Vec.toList (Vec.zipWith Nat.mul v3 w3)")
           [".cons 30 (.cons 20 (.cons 10 .nil))", "7", ".cons 10 (.cons 40 (.cons 90 .nil))"]
         cRunLibs (vecPrelude ++ "def main : Nat := Vec.foldl Nat.add 0 (Vec.zipWith Nat.mul (Vec.reverse v3) (Vec.init (Vec.snoc w3 9)))") "100" },

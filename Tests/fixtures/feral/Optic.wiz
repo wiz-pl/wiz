@@ -5,7 +5,7 @@ import Optic
 
 -- ## 1. Laws with ∃ and ∧ (the statement in borrows-as-optics.md §3.1)
 --
--- lib/Optic.wiz states partial-Optic.lens laws with `Result.All`/`Result.Holds` and Σ types,
+-- lib/Optic.wiz states partial-Optic.lens laws with `Data.Result.All`/`Data.Result.Holds` and Σ types,
 -- because Wiz has no `∃`/`∧`/`¬` yet. The intended statement, which a `progress`-style
 -- tactic would use as rewrite rules:
 
@@ -40,7 +40,7 @@ def Optic.Lens.pair_putPut {S A B : Type} (l : Optic.Lens S A) (m : Optic.Lens S
 -- generates (and Tests/fixtures/feral/lowered/03_get_mut.wiz checks, written by hand):
 --
 --   def get_mut.spec (v : Vec U64) (i : U64) : Prop :=
---     Result.All (fun r => (Vec.index v i = .ok r.1) × ((fin : U64) → (r.2 fin).items = …)) (get_mut v i)
+--     Data.Result.All (fun r => (Vec.index v i = .ok r.1) × ((fin : U64) → (r.2 fin).items = …)) (get_mut v i)
 --
 -- The library form of the desugaring, once spec clauses exist:
 def Optic.Store.Ensures {A S : Type} (st : Optic.Store A S) (P : A → A → S → Prop) : Prop :=

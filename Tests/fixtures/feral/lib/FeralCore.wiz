@@ -1,7 +1,7 @@
 import Optic
 import Region
 import Text
--- The runtime of lowered DSL code, beyond `lib/Optic.wiz` (which has `Result`, `Error`
+-- The runtime of lowered DSL code, beyond `lib/Optic.wiz` (which has `Result`, `Data.Result.Error`
 -- and the optics). This file CHECKS today, but it holds stand-ins for work owned by other
 -- tracks, so it lives in Tests/fixtures/feral/lib until they land:
 --   * `U64` is a Nat-backed stand-in for RD9's machine integers (agent/natives-ints):
@@ -75,7 +75,7 @@ def List.getOpt {A : Type} : Nat → List A → Option A
   | .zero, .cons x _ => .some x
   | .succ i, .cons _ xs => List.getOpt i xs
 -- `v[i]` (a read through `&self`; the element is shared)
-def Option.okOr {A : Type} (e : Error) : Option A → Result A
+def Option.okOr {A : Type} (e : Data.Result.Error) : Option A → Result A
   | .some x => .ok x
   | .none => .err e
 def Vec.index {A : Type} (v : Vec A) (i : U64) : Result A := Option.okOr .outOfBounds (List.getOpt i.val v.items)

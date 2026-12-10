@@ -452,11 +452,11 @@ def Hdl.Signal.ofCircuit_delay {d : Hdl.Core.ClockDomain} (t : Hdl.Core.HwTy) (i
 -- * The `Eqv` congruences for the sized combinators are not `rfl`: at `∞` a step of
 --   `mapS f s` is a `cocon` whose payload is `f (out s).1`, and the hypothesis is
 --   pointwise (`Hdl.Signal.at`), so the step needs `mapS_at` and `Logic.Eq.congrArg` to move the
---   equality under `f` (`zipWithS`/`zipWith3S` use `congrArg2`/`congrArg3`). They are
+--   equality under `f` (`zipWithS`/`zipWith3S` use `Nat.congrArg2`/`congrArg3`). They are
 --   the same proof shape as `Eqv.map`, with the sized observation law in place of the
 --   unsized one.
 
-/-- `f` respects three equalities (a local copy: the library has `congrArg`/`congrArg2`). -/
+/-- `f` respects three equalities (a local copy: the library has `Nat.congrArg`/`Nat.congrArg2`). -/
 def Hdl.Signal.congrArg3 {A B C D : Type} (f : A → B → C → D) {a a' : A} {b b' : B} {c c' : C}
     (ea : a = a') (eb : b = b') (ec : c = c') : f a b c = f a' b' c' :=
   Logic.Eq.trans (Logic.Eq.congrArg (fun (x : A) => f x b c) ea)

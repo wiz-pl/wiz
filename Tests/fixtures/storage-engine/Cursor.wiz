@@ -236,7 +236,7 @@ def Cursor.filterMap {a b : Type} (f : a → Option b) (1 c : Cursor a) : Cursor
     match p.state with
     | .items xs =>
       Cursor.mk (Plan.mk p.source
-        (State.items (List.flatMap xs (fun x => match keep x with
+        (State.items (Functor.List.flatMap xs (fun x => match keep x with
           | .true => Scry.QuireCore.Option.toList (f x)
           | .false => [])))
         p.pre [] (fun _ _ => Option.none) p.fetch p.needNode .false
@@ -318,7 +318,7 @@ def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Scry.QuireCore.
       | .none => Bool.false;
     match p.state with
     | .items xs =>
-      let es := List.flatMap xs (fun k => match keepKey k with
+      let es := Functor.List.flatMap xs (fun k => match keepKey k with
         | .true => [Scry.QuireCore.Entry.mk k k]
         | .false => []);
       Cursor.mk (Plan.mk p.source (State.entries es) p.pre [] project fetch

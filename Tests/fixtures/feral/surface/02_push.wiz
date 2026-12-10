@@ -17,6 +17,6 @@ feral
   }
 end
 
-#term Result.map (fun (v : Vec U64) => List.length v.items) (fill (U64.lit 5))
+#term Data.Result.map (fun (v : Vec U64) => List.length v.items) (fill (U64.lit 5))
 -- 10
-#term Result.map (fun (v : Vec U64) => v.items) (fill (U64.lit 2))
+#term Data.Result.map (fun (v : Vec U64) => v.items) (fill (U64.lit 2))

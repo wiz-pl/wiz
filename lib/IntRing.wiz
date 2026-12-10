@@ -308,7 +308,7 @@ def IntPoly.addEq : Bool → Int → List Nat → IntPoly → IntPoly
   | .false, c, xs, p => .cons (c, xs) p
 /-- One step of `IntPoly.addMono`, given how `xs` compares with the head's key `ys`;
 `rec` is the result for the tail. -/
-def IntPoly.addMonoO : Ordering → Int → List Nat → Int → List Nat → IntPoly → IntPoly → IntPoly
+def IntPoly.addMonoO : Nat.Ordering → Int → List Nat → Int → List Nat → IntPoly → IntPoly → IntPoly
   | .lt, c, xs, d, ys, p, _ => .cons (c, xs) (.cons (d, ys) p)
   | .eq, c, xs, d, _, p, _ => IntPoly.addEq (Int.beq (c + d) 0) (c + d) xs p
   | .gt, _, _, d, ys, _, rec => .cons (d, ys) rec
@@ -379,7 +379,7 @@ def IntPoly.eval_addEq (ρ : List Int) (s : Int) (xs : List Nat) (p : IntPoly) :
 /-- Soundness of `IntPoly.addMonoO`. -/
 def IntPoly.eval_addMonoO (ρ : List Int) (c : Int) (xs : List Nat) (d : Int) (ys : List Nat) (p rec : IntPoly)
     (ih : IntPoly.eval ρ rec = c * IntPoly.keyProd ρ xs + IntPoly.eval ρ p) :
-    (o : Ordering) → Ring.Key.cmp xs ys = o →
+    (o : Nat.Ordering) → Ring.Key.cmp xs ys = o →
     IntPoly.eval ρ (IntPoly.addMonoO o c xs d ys p rec) = c * IntPoly.keyProd ρ xs + (d * IntPoly.keyProd ρ ys + IntPoly.eval ρ p)
   | .lt, _ => rfl
   | .eq, h =>

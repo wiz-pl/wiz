@@ -37,7 +37,7 @@ def Root.indexKeysInRange (r : Root) (ix : U64) (kr : Scry.QuireCore.KeyRange) :
 /-- The index entries in `kr`: `(key, primary id)` pairs. This reads no primary node;
 the ids are the index's payload. -/
 def Snapshot.indexEntries (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Snapshot) : List Scry.QuireCore.Entry :=
-  List.flatMap (Root.indexKeysInRange s.root (IndexDef.uid d) kr)
+  Functor.List.flatMap (Root.indexKeysInRange s.root (IndexDef.uid d) kr)
     (fun v => List.map (fun id => Scry.QuireCore.Entry.mk v id)
       (Root.lookupIndex s.root (IndexDef.uid d) v))
 

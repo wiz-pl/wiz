@@ -2936,9 +2936,9 @@ def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
 -- `spec f …` becomes a proposition next to the lowered `f`, to be proved in Wiz:
 --
 --   def f.Spec {ρ…} (0 hb… : Outlives …) {T…} (x : X) … : Prop :=
---     P → … → Result.Holds (fun (r : R) => Q₁ × …) (f hb… x …)
+--     P → … → Data.Result.Holds (fun (r : R) => Q₁ × …) (f hb… x …)
 --
--- total correctness (`Result.Holds`: `f` doesn't panic, and `Q` holds), the reading that
+-- total correctness (`Data.Result.Holds`: `f` doesn't panic, and `Q` holds), the reading that
 -- lines up with separation logic's triples (lib/Hoare.wiz, lib/HeapBorrow.wiz). In the
 -- clauses an argument stands for its value (`x.val` for a borrow), `result` for the
 -- returned value, `old x` for an `&mut` argument's value on entry and `final x` for its
@@ -2956,7 +2956,7 @@ def Fe.ctorLines : List (String × List (String × Fe.Ty)) → String
 -- value back. `old x` is then `x` and `final x` the lender's final value:
 --
 --   def f.Spec {T…} (x : A) … : Prop :=
---     P → … → Result.Holds (fun (r : (R × A) × …) => Q₁ × …)
+--     P → … → Data.Result.Holds (fun (r : (R × A) × …) => Q₁ × …)
 --       (Uniq.borrow Region.static x (fun ρ₁ _ _ x => … f x …))
 --
 -- (handle 1's final value is the outermost component of `r`, handle `i` is `r.1…1.2`.)
@@ -3123,7 +3123,7 @@ def Fe.specLin (sig : Fe.Sig) (hs : List String) (cls : List (Nat × Syntax))
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr (Fe.paramTyL hs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Fe.arrows reqs
-          ("Result.Holds (fun (r : " +++ Fe.nestTy (Fe.tyStr sig.ret) hts +++ ") => "
+          ("Data.Result.Holds (fun (r : " +++ Fe.nestTy (Fe.tyStr sig.ret) hts +++ ") => "
             +++ Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")")))
 /-- The value-level spec of a returned borrow (`final result`, L18/LOWERING.md). One
 lender, opened in the caller's scope; the borrow is consumed (`Mut.close`) on both
@@ -3161,7 +3161,7 @@ def Fe.specBorrow (sig : Fe.Sig) (cls : List (Nat × Syntax))
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr (Fe.paramTyL vs q) +++ ")") sig.params)
         +++ ": Prop :=\n  " +++ Fe.arrows reqs
-          ("(fin : " +++ Fe.tyStr a +++ ") →\n  Result.Holds (fun (r : (" +++ Fe.tyStr a +++ " × " +++ Fe.tyStr s +++ ")) => "
+          ("(fin : " +++ Fe.tyStr a +++ ") →\n  Data.Result.Holds (fun (r : (" +++ Fe.tyStr a +++ " × " +++ Fe.tyStr s +++ ")) => "
             +++ Fe.joinWith " × " enss +++ ") (\n    " +++ scope +++ ")"))
     | _ => .error "spec: an internal error: a returned borrow with no lender")
   | _, .mutb _ _ _, .cons _ (.cons _ _), _ =>
@@ -3203,7 +3203,7 @@ def Fe.specOf (sig : Fe.Sig) (cls : List (Nat × Syntax)) : Except String String
           | .nil => ""
           | ts => "{" +++ Fe.words ts +++ ": Type} ")
         +++ Fe.words (List.map (fun (q : String × Fe.Ty) => "(" +++ q.1 +++ " : " +++ Fe.tyStr q.2 +++ ")") sig.params)
-        +++ ": Prop :=\n  " +++ Fe.arrows reqs ("Result.Holds (fun (r : " +++ Fe.packTyStr (Fe.tyStr sig.ret) hts +++ ") => "
+        +++ ": Prop :=\n  " +++ Fe.arrows reqs ("Data.Result.Holds (fun (r : " +++ Fe.packTyStr (Fe.tyStr sig.ret) hts +++ ") => "
           +++ Fe.joinWith " × " enss +++ ") (" +++ call +++ ")"))
 /-- The `def f.Spec … : Prop` of a `spec f requires … ensures …` item. -/
 def Fe.specText (g : Fe.Glob) (p : List Nat) (it : Syntax) : Except String String :=

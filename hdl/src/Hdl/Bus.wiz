@@ -270,7 +270,7 @@ def Hdl.Bus.respAt {ω dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy
 
 /-- The response vector: the granted master gets `resp`, everyone else a quiet response. -/
 def Hdl.Bus.respN {ω dw : Nat} (n g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Vec (Hdl.Bus.Resp dw Hdl.Core.HwTy.El) n :=
-  Vec.ofFn n (fun (i : Fin n) => Hdl.Bus.respAt g resp i.val)
+  Vec.ofFn n (fun (i : Vec.Fin n) => Hdl.Bus.respAt g resp i.val)
 
 /-- One cycle of the N-master arbiter. It mirrors `Hdl.Bus.arbStepAtBits` on value vectors:
 the grant is `owner` while busy, else the round-robin choice; the owner keeps the bus

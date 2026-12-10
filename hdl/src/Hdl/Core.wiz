@@ -3984,7 +3984,7 @@ def Hdl.Core.HdlDerive.isKnownUnpackable (t : Syntax) : Bool :=
   let base := fun (s : String) => Bool.or (Hdl.Core.HdlDerive.isVar s t) (Hdl.Core.HdlDerive.isAppHead s t);
   Bool.or (base "Nat") (Bool.or (base "Int") (Bool.or (base "String") (Bool.or (base "Char")
     (Bool.or (base "List") (Bool.or (base "Option") (Bool.or (base "Unit") (Bool.or (base "Vec")
-      (Bool.or (base "Fin") (Bool.or (base "Type") (Bool.or (base "Prop") (base "SProp")))))))))))
+      (Bool.or (base "Vec.Fin") (Bool.or (base "Type") (Bool.or (base "Prop") (base "SProp")))))))))))
 
 /-- A closed numeral (`Hdl.Core.HdlDerive.num 3`) as a number, if it is one. -/
 def Hdl.Core.HdlDerive.natLit (t : Syntax) : Option Nat :=

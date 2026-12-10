@@ -33,17 +33,17 @@ def Nat.Le (m n : Nat) : Prop := Nat.le m n = .true
 /-- `m < n` on natural numbers: `m + 1 ≤ n`. -/
 def Nat.Lt (m n : Nat) : Prop := Nat.Le (Nat.succ m) n
 /-- `m ≤ n` is `Nat.Le m n`. -/
-instance : LE Nat := LE.mk Nat.Le
+instance : Class.LE Nat := Class.LE.mk Nat.Le
 /-- `m < n` is `Nat.Lt m n`. -/
-instance : LT Nat := LT.mk Nat.Lt
+instance : Class.LT Nat := Class.LT.mk Nat.Lt
 
 -- ## Equality helpers
 
 /-- Applying `f` to equal arguments gives equal results. -/
-def congrArg.{u, v} {A : Type u} {B : Type v} (f : A → B) {0 a b : A} (e : a = b) : f a = f b :=
+def Nat.congrArg.{u, v} {A : Type u} {B : Type v} (f : A → B) {0 a b : A} (e : a = b) : f a = f b :=
   transp (fun b _ => f a = f b) (refl (f a)) e
-/-- `congrArg` for a function of two arguments. -/
-def congrArg2 {A B C : Type} (f : A → B → C) {0 a a' : A} {0 b b' : B} (e : a = a') (e' : b = b') :
+/-- `Nat.congrArg` for a function of two arguments. -/
+def Nat.congrArg2 {A B C : Type} (f : A → B → C) {0 a a' : A} {0 b b' : B} (e : a = a') (e' : b = b') :
     f a b = f a' b' :=
   Logic.Eq.trans (Logic.Eq.congrArg (fun x => f x b) e) (Logic.Eq.congrArg (f a') e')
 -- ## Addition
@@ -146,24 +146,24 @@ def Nat.beq_eq : (m n : Nat) → Nat.beq m n = .true → m = n
   | .succ m, .succ n, h => Logic.Eq.congrArg Nat.succ (Nat.beq_eq m n h)
 
 /-- The result of a three-way comparison. -/
-inductive Ordering where
+inductive Nat.Ordering where
   | lt
   | eq
   | gt
 
 /-- Lexicographic combination: the first comparison, unless it is `eq`. -/
-def Ordering.andThen : Ordering → Ordering → Ordering
+def Nat.Ordering.andThen : Nat.Ordering → Nat.Ordering → Nat.Ordering
   | .lt, _ => .lt
   | .eq, o => o
   | .gt, _ => .gt
 /-- `andThen` is `eq` only when both are. -/
-def Ordering.andThen_eq : (a b : Ordering) → Ordering.andThen a b = .eq → (a = .eq) ∧ (b = .eq)
+def Nat.Ordering.andThen_eq : (a b : Nat.Ordering) → Nat.Ordering.andThen a b = .eq → (a = .eq) ∧ (b = .eq)
   | .lt, _, h => absurd h.1
   | .eq, _, h => (rfl, h)
   | .gt, _, h => absurd h.1
 
 /-- Three-way comparison of natural numbers. -/
-def Nat.cmp : Nat → Nat → Ordering
+def Nat.cmp : Nat → Nat → Nat.Ordering
   | .zero, .zero => .eq
   | .zero, .succ _ => .lt
   | .succ _, .zero => .gt

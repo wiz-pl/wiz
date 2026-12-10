@@ -31,9 +31,9 @@ def Int.Le (a b : Int) : Prop := Int.NonNeg (b - a)
 def Int.Lt (a b : Int) : Prop := Int.Le (a + 1) b
 
 /-- `a ≤ b` is `Int.Le a b`. -/
-instance : LE Int := LE.mk Int.Le
+instance : Class.LE Int := Class.LE.mk Int.Le
 /-- `a < b` is `Int.Lt a b`. -/
-instance : LT Int := LT.mk Int.Lt
+instance : Class.LT Int := Class.LT.mk Int.Lt
 
 /-- Transport `Int.NonNeg` along an equation (`int_ring!` gives the equation). -/
 def Int.NonNeg.congr {ω a b : Int} (e : a = b) (h : Int.NonNeg a) : Int.NonNeg b :=

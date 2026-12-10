@@ -698,7 +698,7 @@ def FT.toListGo_push {A : Type} {l : Nat} (t : FT A l) (e : Elem A l) (acc : Lis
             (List.append (elemToList d) (List.append (elemToList e) acc))))
   | .cat s u _ =>
       -- the goal's two sides are this equation definitionally (the `cat` clause of
-      -- `push` and of `toListGo`), so the `congrArg` alone is the proof
+      -- `push` and of `toListGo`), so the `Nat.congrArg` alone is the proof
       Logic.Eq.congrArg (fun z => FT.toListGo s z) (FT.toListGo_push u e acc)
 
 /-- **Push on the back**, in the user-facing form:

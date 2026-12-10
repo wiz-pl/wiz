@@ -20,12 +20,12 @@ def ex (n : Nat) : n ≤ n + 1 := Nat.le_add_right n 1
 -/
 
 /-- `a ≤ b`: a (non-strict) order on `A`. -/
-class LE (A : Type) where
+class Class.LE (A : Type) where
   le : A → A → Prop
 /-- `a < b`: a strict order on `A`. -/
-class LT (A : Type) where
+class Class.LT (A : Type) where
   lt : A → A → Prop
 /-- `a ≈ b`: an equivalence on `A` that stands in for equality (a setoid), for types
 whose equality is coarser than `=`, such as unreduced fractions. -/
-class Equiv (A : Type) where
+class Class.Equiv (A : Type) where
   equiv : A → A → Prop

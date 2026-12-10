@@ -53,11 +53,11 @@ def Ring.NatExpr.eval (ρ : List Nat) : Ring.NatExpr → Nat
 
 /-- Lexicographic comparison of keys (sorted lists of atom indices: a monomial's
 variables, with repetition). -/
-def Ring.Key.cmp : List Nat → List Nat → Ordering
+def Ring.Key.cmp : List Nat → List Nat → Nat.Ordering
   | .nil, .nil => .eq
   | .nil, .cons _ _ => .lt
   | .cons _ _, .nil => .gt
-  | .cons x xs, .cons y ys => Ordering.andThen (Nat.cmp x y) (Ring.Key.cmp xs ys)
+  | .cons x xs, .cons y ys => Nat.Ordering.andThen (Nat.cmp x y) (Ring.Key.cmp xs ys)
 
 /-- Keys that compare `eq` are equal. -/
 def Ring.Key.cmp_eq : (xs ys : List Nat) → Ring.Key.cmp xs ys = .eq → xs = ys
@@ -65,7 +65,7 @@ def Ring.Key.cmp_eq : (xs ys : List Nat) → Ring.Key.cmp xs ys = .eq → xs = y
   | .nil, .cons _ _, h => absurd h.1
   | .cons _ _, .nil, h => absurd h.1
   | .cons x xs, .cons y ys, h =>
-    let hs := Ordering.andThen_eq (Nat.cmp x y) (Ring.Key.cmp xs ys) h;
+    let hs := Nat.Ordering.andThen_eq (Nat.cmp x y) (Ring.Key.cmp xs ys) h;
     Logic.Eq.congrArg2 List.cons (Nat.cmp_eq x y hs.1) (Ring.Key.cmp_eq xs ys hs.2)
 
 /-- The product of the atoms of a key. -/
@@ -100,7 +100,7 @@ def Ring.NatPoly.eval (ρ : List Nat) : Ring.NatPoly → Nat
 
 /-- One step of `Ring.NatPoly.addMono`: add the monomial `c·xs` to a polynomial whose
 head is `d·ys`, given how `xs` compares with `ys`; `rec` is the result for the tail. -/
-def Ring.NatPoly.addMonoO : Ordering → Nat → List Nat → Nat → List Nat → Ring.NatPoly → Ring.NatPoly → Ring.NatPoly
+def Ring.NatPoly.addMonoO : Nat.Ordering → Nat → List Nat → Nat → List Nat → Ring.NatPoly → Ring.NatPoly → Ring.NatPoly
   | .lt, c, xs, d, ys, p, _ => .cons (c, xs) (.cons (d, ys) p)
   | .eq, c, xs, d, _, p, _ => .cons (c + d, xs) p
   | .gt, _, _, d, ys, _, rec => .cons (d, ys) rec
@@ -162,7 +162,7 @@ def Ring.Key.prod_merge (ρ : List Nat) : (xs ys : List Nat) →
 /-- Soundness of `Ring.NatPoly.addMonoO`. -/
 def Ring.NatPoly.eval_addMonoO (ρ : List Nat) (c : Nat) (xs : List Nat) (d : Nat) (ys : List Nat) (p rec : Ring.NatPoly)
     (ih : Ring.NatPoly.eval ρ rec = c * Ring.Key.prod ρ xs + Ring.NatPoly.eval ρ p) :
-    (o : Ordering) → Ring.Key.cmp xs ys = o →
+    (o : Nat.Ordering) → Ring.Key.cmp xs ys = o →
     Ring.NatPoly.eval ρ (Ring.NatPoly.addMonoO o c xs d ys p rec) = c * Ring.Key.prod ρ xs + (d * Ring.Key.prod ρ ys + Ring.NatPoly.eval ρ p)
   | .lt, _ => rfl
   | .eq, h =>

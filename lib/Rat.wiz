@@ -46,11 +46,11 @@ def Rat.Q.Le (p q : Rat.Q) : Prop := Int.Le (p.num * q.den) (q.num * p.den)
 /-- `p < q`: `p.num · q.den < q.num · p.den`. -/
 def Rat.Q.Lt (p q : Rat.Q) : Prop := Int.Lt (p.num * q.den) (q.num * p.den)
 /-- `p ≈ q` is `Rat.Q.Eq p q`. -/
-instance : Equiv Rat.Q := Equiv.mk Rat.Q.Eq
+instance : Class.Equiv Rat.Q := Class.Equiv.mk Rat.Q.Eq
 /-- `p ≤ q` is `Rat.Q.Le p q`. -/
-instance : LE Rat.Q := LE.mk Rat.Q.Le
+instance : Class.LE Rat.Q := Class.LE.mk Rat.Q.Le
 /-- `p < q` is `Rat.Q.Lt p q`. -/
-instance : LT Rat.Q := LT.mk Rat.Q.Lt
+instance : Class.LT Rat.Q := Class.LT.mk Rat.Q.Lt
 
 /-- An integer as a rational, `a / 1`. -/
 def Rat.Q.ofInt (a : Int) : Rat.Q := Rat.Q.mk a 1 rfl

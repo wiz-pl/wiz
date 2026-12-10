@@ -719,21 +719,21 @@ def Hdl.BusLaw.Bus.Law.arbProgress {ω aw dw : Nat}
 -- slave's response (progress when the grant is valid). Stating it on the function keeps
 -- the proof out of `Vec.get`/`Vec.ofFn` (whose reduction on a symbolic length is huge).
 
-/-- At most one master is answered by a response function on `Fin n`. -/
+/-- At most one master is answered by a response function on `Vec.Fin n`. -/
 def Hdl.BusLaw.Bus.Law.AtMostOneAckN {ω n dw : Nat}
-    (rs : Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
-  (i j : Fin n) → ¬ (i.val = j.val) →
+    (rs : Vec.Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
+  (i j : Vec.Fin n) → ¬ (i.val = j.val) →
     ¬ (Hdl.BusLaw.Bus.Law.ackS (rs i) = .true ∧ Hdl.BusLaw.Bus.Law.ackS (rs j) = .true)
 
 /-- The granted master (index `g`) is the one answered when the slave acknowledges. -/
 def Hdl.BusLaw.Bus.Law.GrantedAnsweredN {ω n dw : Nat}
-    (rs : Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
-  (i : Fin n) → i.val = g → Hdl.BusLaw.Bus.Law.ackS resp = .true →
+    (rs : Vec.Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
+  (i : Vec.Fin n) → i.val = g → Hdl.BusLaw.Bus.Law.ackS resp = .true →
     Hdl.BusLaw.Bus.Law.ackS (rs i) = .true
 
 /-- The N-master ownership/progress law for one response function. -/
 def Hdl.BusLaw.Bus.Law.ArbNLaw {ω n dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
-    (rs : Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
+    (rs : Vec.Fin n → Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Prop :=
   Hdl.BusLaw.Bus.Law.AtMostOneAckN rs ∧ Hdl.BusLaw.Bus.Law.GrantedAnsweredN rs g resp
 
 /-- From `a = b`, `Nat.beq a b` is true. -/
@@ -774,11 +774,11 @@ def Hdl.BusLaw.Bus.Law.arbNStep_resp {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
 
 /-- One output of the value step is the response function at that index. -/
 def Hdl.BusLaw.Bus.Law.arbNStep_get {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
-    (qs : Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) (i : Fin n) :
+    (qs : Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) (i : Vec.Fin n) :
     Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i =
       Hdl.Bus.respAt (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs))
         resp i.val :=
-  Vec.get_ofFn n (fun (j : Fin n) => Hdl.Bus.respAt
+  Vec.get_ofFn n (fun (j : Vec.Fin n) => Hdl.Bus.respAt
     (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)) resp j.val) i
 
 /-- The value model's response vector (`Hdl.Bus.arbNStep`) satisfies the ownership/progress
@@ -790,9 +790,9 @@ def Hdl.BusLaw.Bus.Law.arbNStep_resp_law {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
     Hdl.BusLaw.Bus.Law.ArbNLaw
       (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs))
       resp
-      (fun (i : Fin n) => Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i) :=
+      (fun (i : Vec.Fin n) => Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i) :=
   Logic.And.intro
-    (fun (i j : Fin n) (hij : ¬ (i.val = j.val))
+    (fun (i j : Vec.Fin n) (hij : ¬ (i.val = j.val))
         (h : Hdl.BusLaw.Bus.Law.ackS (Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 i) = .true ∧
              Hdl.BusLaw.Bus.Law.ackS (Vec.get (Hdl.Bus.arbNStep n aw dw s qs resp).2 j) = .true) =>
       hij (Logic.Eq.trans
@@ -804,7 +804,7 @@ def Hdl.BusLaw.Bus.Law.arbNStep_resp_law {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
           (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)) resp j.val
           (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.congrArg Hdl.BusLaw.Bus.Law.ackS
             (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp j))) h.2)))))
-    (fun (i : Fin n) (hi : i.val = (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)))
+    (fun (i : Vec.Fin n) (hi : i.val = (if s.busy then s.owner else Hdl.Bus.pickN n s.last (Hdl.Bus.validVec qs)))
         (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) =>
       Logic.Eq.trans (Logic.Eq.congrArg Hdl.BusLaw.Bus.Law.ackS (Hdl.BusLaw.Bus.Law.arbNStep_get s qs resp i))
         (Hdl.BusLaw.Bus.Law.respAt_ack_of
@@ -812,12 +812,12 @@ def Hdl.BusLaw.Bus.Law.arbNStep_resp_law {ω n aw dw : Nat} (s : Hdl.Bus.ArbN)
 
 /-- The N-master response function satisfies the ownership/progress law. -/
 def Hdl.BusLaw.Bus.Law.respAt_law {ω n dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
-    Hdl.BusLaw.Bus.Law.ArbNLaw g resp (fun (i : Fin n) => Hdl.Bus.respAt g resp i.val) :=
+    Hdl.BusLaw.Bus.Law.ArbNLaw g resp (fun (i : Vec.Fin n) => Hdl.Bus.respAt g resp i.val) :=
   Logic.And.intro
-    (fun (i j : Fin n) (hij : ¬ (i.val = j.val))
+    (fun (i j : Vec.Fin n) (hij : ¬ (i.val = j.val))
         (h : Hdl.BusLaw.Bus.Law.ackS (Hdl.Bus.respAt g resp i.val) = .true ∧
              Hdl.BusLaw.Bus.Law.ackS (Hdl.Bus.respAt g resp j.val) = .true) =>
       hij (Logic.Eq.trans (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp i.val h.1)
         (Logic.Eq.symm (Hdl.BusLaw.Bus.Law.respAt_ack_val g resp j.val h.2))))
-    (fun (i : Fin n) (h : i.val = g) (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) =>
+    (fun (i : Vec.Fin n) (h : i.val = g) (ha : Hdl.BusLaw.Bus.Law.ackS resp = .true) =>
       Hdl.BusLaw.Bus.Law.respAt_ack_of g resp i.val h ha)

@@ -20,20 +20,20 @@ import Text
 -- small fuel, so the kernel computes it (`Nat.div`/`Nat.mod`/`Nat.add` are the
 -- registered native operations on literals). 64 digits cover the runtime's 64-bit words
 -- with room; at the cap the high part is dropped rather than guessing.
-def pgDefaultDigit (d : Nat) : String :=
+def PlaygroundDefaults.pgDefaultDigit (d : Nat) : String :=
   String.mk (.cons (Char.mk (Nat.add 48 d)) .nil)
 
-def pgDefaultNatReprFuel : Nat → Nat → String
+def PlaygroundDefaults.pgDefaultNatReprFuel : Nat → Nat → String
   | .zero, _ => ""
   | .succ f, n => match Nat.lt n 10 with
-    | .true => pgDefaultDigit n
-    | .false => String.append (pgDefaultNatReprFuel f (Nat.div n 10)) (pgDefaultDigit (Nat.mod n 10))
+    | .true => PlaygroundDefaults.pgDefaultDigit n
+    | .false => String.append (PlaygroundDefaults.pgDefaultNatReprFuel f (Nat.div n 10)) (PlaygroundDefaults.pgDefaultDigit (Nat.mod n 10))
 
-def pgDefaultNatRepr (n : Nat) : String := pgDefaultNatReprFuel 64 n
+def PlaygroundDefaults.pgDefaultNatRepr (n : Nat) : String := PlaygroundDefaults.pgDefaultNatReprFuel 64 n
 
 instance : Repr Unit := Repr.mk (fun _ _ => "()")
 
-instance : Repr Nat := Repr.mk (fun n _ => pgDefaultNatRepr n)
+instance : Repr Nat := Repr.mk (fun n _ => PlaygroundDefaults.pgDefaultNatRepr n)
 
 -- `Bool` prints the constructor as the library's deriver does: `.true` / `.false`.
 instance : Repr Bool := Repr.mk (fun b _ => match b with

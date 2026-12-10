@@ -38,7 +38,7 @@ scry findings emit FILE.c|DIR (--json OUT | --sarif OUT)…
 * `--update-baseline FILE` writes the ids the run found and exits 0, so a baseline is
   bootstrapped from the same pipeline that consumes it.
 
-Ordering is by id, so two runs Optic.over the same input are byte-identical. Outputs are
+Nat.Ordering is by id, so two runs Optic.over the same input are byte-identical. Outputs are
 written before a gate is decided: a failed gate never hides the evidence. Human
 diagnostics (the summary, new-finding names, budget messages) go to **stderr** while
 `--json -` uses stdout, so a pipe sees only JSON.

@@ -70,16 +70,16 @@ def SimpLemmas.Bool.if_false {A : Type} (a b : A) : (if Bool.false then a else b
 -- ## Option and pairs
 
 /-- Mapping over `none` is `none`. -/
-def SimpLemmas.Option.map_none {A B : Type} (f : A → B) : Option.map f .none = .none := rfl
+def SimpLemmas.Option.map_none {A B : Type} (f : A → B) : Functor.Option.map f .none = .none := rfl
 /-- Mapping over `some a` applies the function. -/
 def SimpLemmas.Option.map_some {A B : Type} (f : A → B) (a : A) :
-    Option.map f (.some a) = .some (f a) := rfl
+    Functor.Option.map f (.some a) = .some (f a) := rfl
 /-- The first projection of a pair. -/
 def SimpLemmas.Prod.fst_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).1 = a := rfl
 /-- The second projection of a pair. -/
 def SimpLemmas.Prod.snd_mk {A B : Type} (a : A) (b : B) : ((a, b) : A × B).2 = b := rfl
 
--- Logic.Not registered: `Option.map f none` and `(a, b).1` compute to a data value or a
--- variable, and `Option.map f (some a)` computes to a constructor carrying `f` and `a`;
+-- Logic.Not registered: `Functor.Option.map f none` and `(a, b).1` compute to a data value or a
+-- variable, and `Functor.Option.map f (some a)` computes to a constructor carrying `f` and `a`;
 -- `Tac.rewriteAt` refuses a constructor-valued pattern with rule variables, and the
 -- other left sides have already computed away in the goal. The rules stay explicit.

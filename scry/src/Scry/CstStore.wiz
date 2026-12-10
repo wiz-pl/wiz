@@ -577,7 +577,7 @@ def Scry.parseStrTable (n : Nat) (ls : List String) :
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated string table"
-    | .cons s rest => Except.bind (Scry.parseStrTable k rest)
+    | .cons s rest => Functor.Except.bind (Scry.parseStrTable k rest)
         (fun p => .ok (.cons (Scry.cstDec s) p.1, p.2))
 
 /-- `n` number lines, and the rest. -/
@@ -586,7 +586,7 @@ def Scry.parseNatTable (n : Nat) (ls : List String) :
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated number table"
-    | .cons s rest => Except.bind (Scry.parseNatTable k rest)
+    | .cons s rest => Functor.Except.bind (Scry.parseNatTable k rest)
         (fun p => .ok (.cons (Scry.natOfLine s) p.1, p.2))
 
 /-- One record line as its tab-separated numbers. -/
@@ -599,7 +599,7 @@ def Scry.parseRecordTable (n : Nat) (ls : List String) :
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated record table"
-    | .cons s rest => Except.bind (Scry.parseRecordTable k rest)
+    | .cons s rest => Functor.Except.bind (Scry.parseRecordTable k rest)
         (fun p => .ok (.cons (Scry.recordOf s) p.1, p.2))
 
 /-- A relation header and its tuple rows. -/
@@ -621,8 +621,8 @@ def Scry.parseRelTable (r : Nat) (ls : List String) :
     | .cons h rest => match String.splitOn h "\t" with
       | .cons name (.cons arityS (.cons countS .nil)) =>
         match String.parseNat (String.trim arityS), String.parseNat (String.trim countS) with
-        | .some arity, .some count => Except.bind (Scry.parseRecordTable count rest)
-            (fun p => Except.bind (Scry.parseRelTable k p.2)
+        | .some arity, .some count => Functor.Except.bind (Scry.parseRecordTable count rest)
+            (fun p => Functor.Except.bind (Scry.parseRelTable k p.2)
               (fun q => .ok (.cons (Scry.CstRel.mk (Scry.cstDec name) arity p.1) q.1, q.2)))
         | _, _ => .error "scry-cst: bad relation header"
       | _ => .error "scry-cst: bad relation header"
@@ -706,49 +706,49 @@ def Scry.CstStore.ofText (text : String) : Except String Scry.CstStore :=
           match Scry.countLine "kinds\t" kindsHdr with
           | .none => .error "scry-cst: expected a kinds section"
           | .some nk =>
-            Except.bind (Scry.parseStrTable nk rest2) (fun pk =>
+            Functor.Except.bind (Scry.parseStrTable nk rest2) (fun pk =>
             match pk.2 with
             | .nil => .error "scry-cst: truncated after kinds"
             | .cons fieldsHdr rest3 =>
               match Scry.countLine "fields\t" fieldsHdr with
               | .none => .error "scry-cst: expected a fields section"
               | .some nf =>
-                Except.bind (Scry.parseStrTable nf rest3) (fun pf =>
+                Functor.Except.bind (Scry.parseStrTable nf rest3) (fun pf =>
                 match pf.2 with
                 | .nil => .error "scry-cst: truncated after fields"
                 | .cons pathsHdr rest4 =>
                   match Scry.countLine "paths\t" pathsHdr with
                   | .none => .error "scry-cst: expected a paths section"
                   | .some np =>
-                    Except.bind (Scry.parseStrTable np rest4) (fun pp =>
+                    Functor.Except.bind (Scry.parseStrTable np rest4) (fun pp =>
                     match pp.2 with
                     | .nil => .error "scry-cst: truncated after paths"
                     | .cons bytesHdr rest5 =>
                       match Scry.countLine "bytes\t" bytesHdr with
                       | .none => .error "scry-cst: expected a bytes section"
                       | .some nb =>
-                        Except.bind (Scry.parseNatTable nb rest5) (fun pb =>
+                        Functor.Except.bind (Scry.parseNatTable nb rest5) (fun pb =>
                         match pb.2 with
                         | .nil => .error "scry-cst: truncated after bytes"
                         | .cons nodesHdr rest6 =>
                           match Scry.countLine "nodes\t" nodesHdr with
                           | .none => .error "scry-cst: expected a nodes section"
                           | .some nn =>
-                            Except.bind (Scry.parseRecordTable nn rest6) (fun pn =>
+                            Functor.Except.bind (Scry.parseRecordTable nn rest6) (fun pn =>
                             match pn.2 with
                             | .nil => .error "scry-cst: truncated after nodes"
                             | .cons edgesHdr rest7 =>
                               match Scry.countLine "edges\t" edgesHdr with
                               | .none => .error "scry-cst: expected an edges section"
                               | .some ne =>
-                                Except.bind (Scry.parseRecordTable ne rest7) (fun pe =>
+                                Functor.Except.bind (Scry.parseRecordTable ne rest7) (fun pe =>
                                 match pe.2 with
                                 | .nil => .error "scry-cst: truncated after edges"
                                 | .cons relsHdr rest8 =>
                                   match Scry.countLine "relations\t" relsHdr with
                                   | .none => .error "scry-cst: expected a relations section"
                                   | .some nr =>
-                                    Except.bind (Scry.parseRelTable nr rest8) (fun pr =>
+                                    Functor.Except.bind (Scry.parseRelTable nr rest8) (fun pr =>
                                     Scry.CstStore.finish
                                       (Scry.cstDec (Scry.afterTab langLine)) pk.1 pf.1 pp.1
                                       pb.1 nn pn.1 ne pe.1 pr.1)))))))

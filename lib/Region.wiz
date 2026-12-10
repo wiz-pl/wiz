@@ -124,7 +124,7 @@ inductive Uniq (ρ : Region) (A : Type) where
 /-- what a scope's body gives back: a result or an error, and the handle either way -/
 inductive Result1 (B H : Type) where
   | ok (b : B) (1 h : H)
-  | err (e : Error) (1 h : H)
+  | err (e : Data.Result.Error) (1 h : H)
 
 /-- The quantity-polymorphic form of `Result1`: the handle `H` is carried on **both**
 branches at `%q`, and the value `B` is unrestricted. At `q = 1` this is exactly `Result1`
@@ -135,7 +135,7 @@ The ordinary `Result` is not an instance: its `err` has no handle.
 `wiz-notes/result-q.md`. -/
 inductive ResultH (q : Qty) (B H : Type) where
   | ok (b : B) (%q h : H)
-  | err (e : Error) (%q h : H)
+  | err (e : Data.Result.Error) (%q h : H)
 
 /-- `Result1 B H` as a `ResultH 1 B H` (the identity: the two types are definitionally
 equal, both elaborating to the same description). -/
@@ -162,7 +162,7 @@ def ResultH.bind {0 q : Qty} {A B H : Type} (1 x : ResultH q A H)
 unrestricted (each is dropped on the other path), so they must consume the handle. -/
 def ResultH.elim {0 q : Qty} {A H C : Type}
     (onOk : (a : A) → (%q h : H) → C)
-    (onErr : (e : Error) → (%q h : H) → C)
+    (onErr : (e : Data.Result.Error) → (%q h : H) → C)
     (1 x : ResultH q A H) : C := match x with
   | .ok a h => onOk a h
   | .err e h => onErr e h
@@ -336,7 +336,7 @@ inductive MutOpt (ρ : Region) (A S : Type) where
 back (`err`, D8: no resource is dropped on the error path). -/
 inductive Borrowed (M H : Type) where
   | ok (1 m : M)
-  | err (e : Error) (1 h : H)
+  | err (e : Data.Result.Error) (1 h : H)
 
 /-- `&mut r.p` for a place with a (partial) Optic.lens -/
 def Mut.ofLens {0 ρ : Region} {S A : Type} (1 r : Uniq ρ S) (l : Optic.Lens S A) : Mut ρ A S :=
@@ -456,14 +456,14 @@ instance : RegionFree Nat := RegionFree.mk ()
 instance : RegionFree Bool := RegionFree.mk ()
 instance : RegionFree Char := RegionFree.mk ()
 instance : RegionFree String := RegionFree.mk ()
-instance : RegionFree Error := RegionFree.mk ()
+instance : RegionFree Data.Result.Error := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (List A) := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (Option A) := RegionFree.mk ()
 instance {E A : Type} [RegionFree E] [RegionFree A] : RegionFree (Except E A) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (A × B) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (A → B) := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (Result A) := RegionFree.mk ()
-instance {0 q : Qty} {A : Type} [RegionFree A] : RegionFree (ResultQ q A) := RegionFree.mk ()
+instance {0 q : Qty} {A : Type} [RegionFree A] : RegionFree (Data.Result.ResultQ q A) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (Result1 A B) := RegionFree.mk ()
 instance {0 q : Qty} {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (ResultH q A B) :=
   RegionFree.mk ()

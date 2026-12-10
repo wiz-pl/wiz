@@ -33,7 +33,7 @@ def stdGroup : Group where
           ["0", "2", "-9", "8", "10", "5"] },
     { name := "order notation: ≤, < and ≈ are classes (lib/Data/Order.wiz)", run := fun _ =>
         okLibs ("import Data.Order\ndef Bool.Le (a b : Bool) : Prop := Bool.or (Bool.not a) b = .true\n" ++
-          "instance : LE Bool := LE.mk Bool.Le\ninstance : Equiv Bool := Equiv.mk (fun a b => a = b)\n" ++
+          "instance : Class.LE Bool := Class.LE.mk Bool.Le\ninstance : Class.Equiv Bool := Class.Equiv.mk (fun a b => a = b)\n" ++
           "def t : Bool.false ≤ Bool.true := rfl\ndef u : Bool.true ≈ Bool.true := rfl\n#check Bool.false ≤ Bool.true")
           ["Bool.false ≤ Bool.true : Prop"] },
     -- arithmetic library: lib/Nat.wiz, Ring.wiz, IntRing.wiz, IntOrder.wiz, Rat.wiz

@@ -449,7 +449,7 @@ facts. `base` is the *current* primary map (the commit rebases deltas onto it), 
 transaction's base root. -/
 def IndexDelta.ofEntries (defs : List IndexDef) (base : U64Map Node)
     (entries : List (U64 × Patch)) : IndexDelta :=
-  IndexDelta.fold (List.flatMap entries (fun e =>
+  IndexDelta.fold (Functor.List.flatMap entries (fun e =>
     let old := U64Map.find base e.1;
     let new := Patch.apply e.2 old;
     List.map (fun d => IndexDelta.ofChange d e.1 old new) defs))
@@ -482,25 +482,25 @@ def Root.applyDeltas (r : Root) (ds : List IndexDelta) : Root :=
 /-- Walk the bucket's keys, running `f` on each `(key, node)` and putting the result
 back through the snapshot's recording store. The applicative sequences the deltas (at
 `Optic.Writer`) or the reads (at `Optic.ForgetList`). -/
-def indexWanderGo (d : IndexDef) (v : U64) {F : Type → Type} [i : Applicative F]
+def indexWanderGo (d : IndexDef) (v : U64) {F : Type → Type} [i : Functor.Applicative F]
     (f : U64 × Node → F (U64 × Node)) : List U64 → Snapshot → F Snapshot
-  | .nil, s => @Applicative.pure F i Snapshot s
+  | .nil, s => @Functor.Applicative.pure F i Snapshot s
   | .cons id ids, s =>
     match Snapshot.getNode s id with
     | .none => indexWanderGo d v f ids s
     | .some n =>
-      @Applicative.seq F i Snapshot Snapshot
-        (@Applicative.seq F i (U64 × Node) (Snapshot → Snapshot)
-          (@Applicative.pure F i (U64 × Node → Snapshot → Snapshot)
+      @Functor.Applicative.seq F i Snapshot Snapshot
+        (@Functor.Applicative.seq F i (U64 × Node) (Snapshot → Snapshot)
+          (@Functor.Applicative.pure F i (U64 × Node → Snapshot → Snapshot)
             (fun p => fun s' => Snapshot.record s' id (Patch.ofChange n p.2)))
           (f (id, n)))
         (indexWanderGo d v f ids s)
 
 /-- The bucket's traversal function, named so it can be passed to `Optic.traversalOf`. -/
 def indexTrav (d : IndexDef) (v : U64) :
-    {F : Type → Type} → [i : Applicative F] →
+    {F : Type → Type} → [i : Functor.Applicative F] →
       (U64 × Node → F (U64 × Node)) → Snapshot → F Snapshot :=
-  fun {F : Type → Type} [i : Applicative F] f s =>
+  fun {F : Type → Type} [i : Functor.Applicative F] f s =>
     indexWanderGo d v f (Root.lookupIndex s.root (IndexDef.uid d) v) s
 
 /-- Every node in the bucket of index `d` at key `v`, as a profunctor traversal. The

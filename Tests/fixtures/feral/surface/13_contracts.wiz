@@ -24,7 +24,7 @@ end
 def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 #check @bump.Spec
 
-#term Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
+#term Data.Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
 -- .ok 7
 
 def run (n : Nat) : Result (Nat × Nat) :=

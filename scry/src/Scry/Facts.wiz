@@ -67,7 +67,7 @@ def Scry.Facts.boolD (j : Json) (key : String) (d : Bool) : Bool := match Json.g
 /-- Map a decoder over an array's elements, stopping at the first error. -/
 def Scry.Facts.decodeAll {A : Type} (f : Json → Except String A) : List Json → Except String (List A)
   | .nil => .ok .nil
-  | .cons j rest => Except.bind (f j) (fun a => Except.bind (Scry.Facts.decodeAll f rest)
+  | .cons j rest => Functor.Except.bind (f j) (fun a => Functor.Except.bind (Scry.Facts.decodeAll f rest)
       (fun as => .ok (.cons a as)))
 
 -- ## Rows
@@ -93,20 +93,20 @@ def Scry.Facts.decodeParent (j : Json) : Except String (Option Scry.NodeId) :=
 
 /-- One node row. -/
 def Scry.Facts.decodeNode (j : Json) : Except String Scry.Node :=
-  Except.bind (Scry.Facts.reqNat j "id") (fun id =>
-  Except.bind (Scry.Facts.reqStr j "kind") (fun kind =>
-  Except.bind (Scry.Facts.decodeParent j) (fun parent =>
-  Except.bind (Scry.Facts.decodeSpan j) (fun span =>
+  Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
+  Functor.Except.bind (Scry.Facts.reqStr j "kind") (fun kind =>
+  Functor.Except.bind (Scry.Facts.decodeParent j) (fun parent =>
+  Functor.Except.bind (Scry.Facts.decodeSpan j) (fun span =>
   .ok (Scry.Node.mk (Scry.nodeId id) kind (Scry.Facts.strD j "field" "") parent span
     (Scry.Facts.boolD j "named" .true) (Scry.Facts.boolD j "error" .false)
     (Scry.Facts.boolD j "missing" .false))))))
 
 /-- One edge row. -/
 def Scry.Facts.decodeEdge (j : Json) : Except String Scry.Edge :=
-  Except.bind (Scry.Facts.reqNat j "id") (fun id =>
-  Except.bind (Scry.Facts.reqNat j "src") (fun src =>
-  Except.bind (Scry.Facts.reqNat j "dst") (fun dst =>
-  Except.bind (Scry.Facts.reqStr j "label") (fun label =>
+  Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
+  Functor.Except.bind (Scry.Facts.reqNat j "src") (fun src =>
+  Functor.Except.bind (Scry.Facts.reqNat j "dst") (fun dst =>
+  Functor.Except.bind (Scry.Facts.reqStr j "label") (fun label =>
   .ok (Scry.Edge.mk (Scry.edgeId id) (Scry.nodeId src) (Scry.nodeId dst) label)))))
 
 /-- One tuple's values (natural numbers). -/
@@ -117,16 +117,16 @@ def Scry.Facts.decodeTuple (j : Json) : Except String (List Nat) :=
 
 /-- One relation row. -/
 def Scry.Facts.decodeRelation (j : Json) : Except String Scry.Relation :=
-  Except.bind (Scry.Facts.reqNat j "id") (fun id =>
-  Except.bind (Scry.Facts.reqStr j "name") (fun name =>
-  Except.bind (Scry.Facts.reqNat j "arity") (fun arity =>
-  Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeTuple (Scry.Facts.optArr j "tuples")) (fun tuples =>
+  Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
+  Functor.Except.bind (Scry.Facts.reqStr j "name") (fun name =>
+  Functor.Except.bind (Scry.Facts.reqNat j "arity") (fun arity =>
+  Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeTuple (Scry.Facts.optArr j "tuples")) (fun tuples =>
   .ok (Scry.Relation.mk (Scry.Id.mk id) name arity tuples)))))
 
 /-- One source-file row. -/
 def Scry.Facts.decodeFile (j : Json) : Except String Scry.SourceFile :=
-  Except.bind (Scry.Facts.reqNat j "id") (fun id =>
-  Except.bind (Scry.Facts.reqStr j "path") (fun path =>
+  Functor.Except.bind (Scry.Facts.reqNat j "id") (fun id =>
+  Functor.Except.bind (Scry.Facts.reqStr j "path") (fun path =>
   .ok (Scry.SourceFile.mk id path (Scry.Facts.natD j "bytes" 0))))
 
 -- ## Validation
@@ -183,7 +183,7 @@ def Scry.Facts.checkTuple (total : Nat) (rid : Nat) (row : Nat) : List Nat → E
 def Scry.Facts.checkTupleRows (total : Nat) (rid : Nat) :
     List (List Nat) → Nat → Except String Unit
   | .nil, _ => .ok ()
-  | .cons t rest, row => Except.bind (Scry.Facts.checkTuple total rid row t)
+  | .cons t rest, row => Functor.Except.bind (Scry.Facts.checkTuple total rid row t)
       (fun _ => Scry.Facts.checkTupleRows total rid rest (Nat.succ row))
 
 /-- Every tuple of a relation has `arity` values (and its row id is its index). -/
@@ -199,7 +199,7 @@ def Scry.Facts.checkRelation (total : Nat) (i : Nat) (r : Scry.Relation) : Excep
 /-- The relation rows, each checked. -/
 def Scry.Facts.checkRelations (total : Nat) : Nat → List Scry.Relation → Except String Unit
   | _, .nil => .ok ()
-  | i, .cons r rest => Except.bind (Scry.Facts.checkRelation total i r)
+  | i, .cons r rest => Functor.Except.bind (Scry.Facts.checkRelation total i r)
       (fun _ => Scry.Facts.checkRelations total (Nat.succ i) rest)
 
 -- ## Loading
@@ -212,24 +212,24 @@ def Scry.Facts.finishFacts (format : String) (version : Nat) (language : String)
   | .false => .error ("unsupported version " ++ Nat.repr version ++ " (this loader reads 1)")
   | .true => match String.eq format "scry-facts" with
     | .false => .error ("format \"" ++ format ++ "\" is not \"scry-facts\"")
-    | .true => Except.bind (Scry.Facts.checkFiles 0 files) (fun _ =>
-      Except.bind (Scry.Facts.checkFactNodes (List.length nodes) 0 nodes) (fun _ =>
-      Except.bind (Scry.Facts.checkEdges (List.length nodes) 0 edges) (fun _ =>
-      Except.bind (Scry.Facts.checkRelations (List.length nodes) 0 rels) (fun _ =>
+    | .true => Functor.Except.bind (Scry.Facts.checkFiles 0 files) (fun _ =>
+      Functor.Except.bind (Scry.Facts.checkFactNodes (List.length nodes) 0 nodes) (fun _ =>
+      Functor.Except.bind (Scry.Facts.checkEdges (List.length nodes) 0 edges) (fun _ =>
+      Functor.Except.bind (Scry.Facts.checkRelations (List.length nodes) 0 rels) (fun _ =>
       .ok (Scry.Facts.mk format version language files nodes edges rels
         (Scry.adjOf (List.length nodes) edges .true)
         (Scry.adjOf (List.length nodes) edges .false))))))
 
 /-- Load a fact store from a JSON value. -/
 def Scry.Facts.ofJson (j : Json) : Except String Scry.Facts :=
-  Except.bind (Scry.Facts.reqStr j "format") (fun format =>
-  Except.bind (Scry.Facts.reqNat j "version") (fun version =>
-  Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeFile (Scry.Facts.optArr j "files")) (fun files =>
-  Except.bind (Scry.Facts.reqArr j "nodes") (fun nodeJs =>
-  Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeNode nodeJs) (fun nodes =>
-  Except.bind (Scry.Facts.reqArr j "edges") (fun edgeJs =>
-  Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeEdge edgeJs) (fun edges =>
-  Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeRelation (Scry.Facts.optArr j "relations")) (fun rels =>
+  Functor.Except.bind (Scry.Facts.reqStr j "format") (fun format =>
+  Functor.Except.bind (Scry.Facts.reqNat j "version") (fun version =>
+  Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeFile (Scry.Facts.optArr j "files")) (fun files =>
+  Functor.Except.bind (Scry.Facts.reqArr j "nodes") (fun nodeJs =>
+  Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeNode nodeJs) (fun nodes =>
+  Functor.Except.bind (Scry.Facts.reqArr j "edges") (fun edgeJs =>
+  Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeEdge edgeJs) (fun edges =>
+  Functor.Except.bind (Scry.Facts.decodeAll Scry.Facts.decodeRelation (Scry.Facts.optArr j "relations")) (fun rels =>
   Scry.Facts.finishFacts format version (Scry.Facts.strD j "language" "unknown") files nodes edges rels))))))))
 
 /-- Load a fact store from JSON text. -/

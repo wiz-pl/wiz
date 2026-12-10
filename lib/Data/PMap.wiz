@@ -43,7 +43,7 @@ Laws (`find_empty`, `size_empty`) are proved on the definitions. The other expec
 rotations; they are checked by the tests (group `persistent`) rather than proved here.
 -/
 
--- (`Ordering` is lib/Nat.wiz's three-way comparison type; the `Compare` class and its
+-- (`Nat.Ordering` is lib/Nat.wiz's three-way comparison type; the `Compare` class and its
 -- instances are lib/Compare.wiz's, so `String` can have one without this module.)
 
 -- ## The tree
@@ -106,7 +106,7 @@ def Tree.balance {K V : Type} (l : Tree K V) (k : K) (v : V) (r : Tree K V) : Tr
 
 /-- Insert `k ↦ v`: replace the value when the key is there, otherwise add an entry.
 Only the nodes on the search path are copied. -/
-def Tree.insert {K V : Type} (cmp : K → K → Ordering) (k : K) (v : V) :
+def Tree.insert {K V : Type} (cmp : K → K → Nat.Ordering) (k : K) (v : V) :
     Tree K V → Tree K V
   | .leaf => .node .leaf k v .leaf (Nat.succ .zero)
   | .node l kk vv r n => match cmp k kk with
@@ -123,7 +123,7 @@ def Tree.deleteMin {K V : Type} : Tree K V → Option (K × V × Tree K V)
     | .some p => .some (p.1, p.2.1, Tree.balance p.2.2 k v r)
 
 /-- Remove `k` (the map is unchanged when it is not there). -/
-def Tree.erase {K V : Type} (cmp : K → K → Ordering) (k : K) : Tree K V → Tree K V
+def Tree.erase {K V : Type} (cmp : K → K → Nat.Ordering) (k : K) : Tree K V → Tree K V
   | .leaf => .leaf
   | .node l kk vv r _ => match cmp k kk with
     | .lt => Tree.balance (Tree.erase cmp k l) kk vv r
@@ -137,7 +137,7 @@ def Tree.erase {K V : Type} (cmp : K → K → Ordering) (k : K) : Tree K V → 
           | .some p => Tree.balance l p.1 p.2.1 p.2.2
 
 /-- `k`'s value, if it is there. -/
-def Tree.find {K V : Type} (cmp : K → K → Ordering) (k : K) : Tree K V → Option V
+def Tree.find {K V : Type} (cmp : K → K → Nat.Ordering) (k : K) : Tree K V → Option V
   | .leaf => .none
   | .node l kk vv r _ => match cmp k kk with
     | .lt => Tree.find cmp k l
