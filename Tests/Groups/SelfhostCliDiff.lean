@@ -51,7 +51,7 @@ Driver lines that are not diagnostics (`unknown flag: …`, the version line) ar
 verbatim, with `wiz-selfhost` read as `wiz`. Two blocks are not compared by default:
 
 * **the usage text** after a usage error (everything from the line that starts `usage`):
-  the driver documents the subset it has (no `parse`/`doc`/`fmt`/`lsp`; `--llvm` is
+  the driver documents the subset it has (no `parse`/`doc`/`lsp`; `--llvm` is
   C5's first slice).
   The help case pins the driver's whole usage text and says which host commands it
   lacks, so this is a checked difference, not an unchecked block;
@@ -340,7 +340,8 @@ def cliDiffDriverHelp : String :=
   "  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on\n" ++
   "                                  standard error; exit 1 if it has errors)\n" ++
   "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same\n" ++
-  "                                  algorithm as `wiz fmt`, above Elab.HostM)\n" ++
+  "                                  algorithm as `wiz fmt`, above Elab.HostM;\n" ++
+  "                                  --check, --width N and --explain as there)\n" ++
   "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT\n" ++
   "                                  (--lib: OUT.c, OUT.h and the object OUT)\n" ++
   "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)\n" ++
@@ -1030,6 +1031,36 @@ def cliDiffGroup : Group where
         cliDiffSame spec h s
         checkEq 0 s.code
         checkEq "namespace Foo\nend\n" s.out },
+    { name := "fmt --check: a file that would change exits 1 without output", run := fun _ => withSelfhostCli fun exe => do
+        let host ← cliDiffHost
+        let spec : CliDiffSpec := { files := #[("f.wiz", "namespace Foo\n  end\n")]
+                                    args := #["fmt", "--check", "f.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
+        checkEq 1 s.code
+        checkEq "" s.out },
+    { name := "fmt --check: a formatted file exits 0", run := fun _ => withSelfhostCli fun exe => do
+        let host ← cliDiffHost
+        let spec : CliDiffSpec := { files := #[("f.wiz", "namespace Foo\nend\n")]
+                                    args := #["fmt", "--check", "f.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
+        checkEq 0 s.code
+        checkEq "" s.out },
+    { name := "fmt --width: the host's layout width, not a fixed 100", run := fun _ => withSelfhostCli fun exe => do
+        let host ← cliDiffHost
+        let spec : CliDiffSpec := { files := #[("f.wiz", "def f (n : Nat) : Nat :=\n  match n with\n  | .zero => 0\n  | .succ n => n\n")]
+                                    args := #["fmt", "--width", "20", "f.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
+        checkEq 0 s.code },
+    { name := "fmt: comments and blank lines keep the host's layout", run := fun _ => withSelfhostCli fun exe => do
+        let host ← cliDiffHost
+        let spec : CliDiffSpec := { files := #[("f.wiz", "-- a comment\n\n\nnamespace Foo\n  def x : Nat := 1\nend\n")]
+                                    args := #["fmt", "f.wiz"] }
+        let (h, s) ← cliDiffBoth host exe spec
+        cliDiffSame spec h s
+        checkEq 0 s.code },
     { name := "help and version: the version line is exact and both usage texts are pinned", run := fun _ => withSelfhostCli fun exe => do
         let host ← cliDiffHost
         let spec : CliDiffSpec := { args := #["--version"] }

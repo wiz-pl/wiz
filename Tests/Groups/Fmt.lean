@@ -96,7 +96,7 @@ def checkSelfhostConv : IO Unit := do
   let src := "import selfhost.FmtConv\nimport selfhost.Tables\nimport Deriving\n" ++
     "def stx0 : Syntax := Syntax.mkNode \"command.namespace\" (List.cons (.atom \"namespace\") (List.cons (.ident \"Foo\") List.nil))\n" ++
     "def sp0 : Option SpT := .some (.node \"command.namespace\" 0 13 (.cons (.leaf 0 9) (.cons (.leaf 10 13) .nil)))\n" ++
-    "#eval (runFmt stx0 sp0 (convCats cats) \"namespace Foo\")\n"
+    "#eval (runFmt 100 stx0 sp0 (convCats cats) \"namespace Foo\")\n"
   let mods ← Module.loadClosure ["lib", "."] src
   let s := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }

@@ -106,11 +106,11 @@ end
 /-- Format one command from the selfhost parser's data. `Elab.run` answers `formats` and
 `source`; `spans`/`lookup`/`option` have no consumer in the formatter (the ranges are
 already in the `Stx`), so they answer nothing. -/
-def runFmt (stx : Syntax) (sp : Option SpT) (formats : List Elab.Format) (src : String) :
-    Option String :=
+def runFmt (width : Nat) (stx : Syntax) (sp : Option SpT) (formats : List Elab.Format)
+    (src : String) : Option String :=
   let impl : Elab.Impl :=
     Elab.Impl.mk formats src (fun _ => .nil) (fun _ => .none) (fun _ => .none) 0
-  match Elab.run impl (Fmt.driver (convStx stx sp) 100) with
+  match Elab.run impl (Fmt.driver (convStx stx sp) width) with
   | .some r => r.value
   | .none => .none
 

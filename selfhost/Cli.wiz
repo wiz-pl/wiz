@@ -1423,7 +1423,8 @@ def usageText : String :=
   "  wiz-selfhost check FILE         elaborate and type check FILE (diagnostics on\n" +++
   "                                  standard error; exit 1 if it has errors)\n" +++
   "  wiz-selfhost fmt FILE           format FILE with the Wiz formatter (the same\n" +++
-  "                                  algorithm as `wiz fmt`, above Elab.HostM)\n" +++
+  "                                  algorithm as `wiz fmt`, above Elab.HostM;\n" +++
+  "                                  --check, --width N and --explain as there)\n" +++
   "  wiz-selfhost build FILE -o OUT  write the generated C (or LLVM IR) to OUT\n" +++
   "                                  (--lib: OUT.c, OUT.h and the object OUT)\n" +++
   "  wiz-selfhost run FILE [ARG]...  compile `main` and run it (also `eval`)\n" +++
@@ -1693,13 +1694,25 @@ def checkCmd (o : Opts) (file : String) : IO Unit := do
     | .true => IO.println (keyOfGraph o "check" g)
     | .false => checkGraph o g
 
-/-- `fmt FILE`: format the file above `Elab.HostM` with the selfhost's own parser data
-(`SpT` + `Tables`), the Wiz-side `Elab.run`; no Lean host in the loop. The loader runs
-the file's imports first (`modCheckImportsHT`: the graph's own import list, so an
-import-less file starts from the seed as in the host, and the library modules only run
-when an import reaches them); the file's commands are then formatted interleaved with
-the checker's table steps. -/
-def fmtCmd (o : Opts) (file : String) : IO Unit := do
+-- the refusals of a format run, one `FILE:line N: left as written (…)` per line
+partial def printRefused (file : String) : List String → IO Unit
+  | .nil => IO.pure ()
+  | .cons m rest => do
+    IO.ePrintln (String.append (String.append file ":") m);
+    printRefused file rest
+
+/-- `fmt FILE [--check] [--width N] [--explain]`: format the file above `Elab.HostM`
+with the selfhost's own parser data (`SpT` + `Tables`), the Wiz-side `Elab.run`; no Lean
+host in the loop. The loader runs the file's imports first (`modCheckImportsHT`: the
+graph's own import list, so an import-less file starts from the seed as in the host, and
+the library modules only run when an import reaches them); the file's commands are then
+formatted interleaved with the checker's table steps. The driver is the host's: a
+reprint is kept only when it parses back to the same tree, a refused command is reported
+at its line and the original text is kept, and a parse error stops the file (exit 2).
+`--width` is the host's layout width (default 100); `--check` writes nothing and exits 1
+when the file would change; `--explain` prints the refused command's would-be text. -/
+def fmtFile (o : Opts) (file : String) (check : Bool) (width : Nat) (explain : Bool) :
+    IO Unit := do
   gopt ← loadGraph o.roots file;
   match gopt with
   | .none => missingFile file
@@ -1708,9 +1721,26 @@ def fmtCmd (o : Opts) (file : String) : IO Unit := do
     match modCheckImportsHT cats tokens o.trustNative o.trustSmt hs tab "Main" with
     | .mk run _ _ _ _ _ =>
       let input := String.codes text;
-      let out := formatSource (Run.catsOf run) (Run.tokensOf run)
-        input (columns input) 0 (Run.gs run) "";
-      IO.print out
+      let r := formatSource width explain (Run.catsOf run) (Run.tokensOf run)
+        input (columns input) 0 (Run.gs run) "" .nil;
+      match r.error with
+      | .some e => do
+        IO.ePrintln (String.append (String.append file ":") e);
+        IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted (the file did not parse)"));
+        Process.exit 2
+      | .none => do
+        printRefused file r.refused;
+        match check with
+        | .true => match strEq r.text text with
+          | .true => IO.pure ()
+          | .false => do
+            IO.ePrintln (String.append "wiz fmt: " (String.append file ": not formatted"));
+            Process.exit 1
+        | .false => do
+          IO.print r.text;
+          match r.refused with
+          | .nil => IO.pure ()
+          | .cons _ _ => Process.exit 1
 
 -- ------------------------------------------------------------------------------------
 -- build: the C, to OUT
@@ -3457,62 +3487,110 @@ def kindName : Kind → String
 -- a command and its arguments as the user wrote them, for `unknown command: …`
 def argv (words : List String) : String := joinSpaces words
 
-def parseThen (k : Kind) (args : List String) : IO Unit := do
-  cache ← defaultCache;
-  match parseOpts args { optsDefault with cache := .some cache } with
-  | .version => IO.println versionText
-  | .help => IO.println usageText
-  -- (the host's `takeTarget`/`--cache-verify` mode errors print the message alone, exit 1)
-  | .fail msg => do IO.ePrintln msg; Process.exit 1
-  -- (the Lean-hosted `wiz` answers a command without its FILE or with extra arguments
-  -- with `unknown command: …`; its flags are positional, and it has no `-o` for check)
-  | .err msg => match strEq msg "no FILE" with
-    | .true => usageError (String.append "unknown command: " (kindName k))
-    | .false => usageError msg
-  | .ok o file extra => do
-    -- (`--cache-prune`: before the command, so this process has not read what it deletes)
-    pruneMaybe o;
-    match k with
-    | .check => match o.out with
-      -- (the host finds the first flag-looking argument; `-o` is not a `check` option)
-      | .some _ => usageError "unknown flag: -o"
-      | .none => match o.backend with
-        | .cons b _ => usageError (String.append "unknown flag: " b)
-        | .nil => match extra with
-          | .nil => checkCmd o file
-          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "check" (.cons file extra))))
-    | .fmt => match o.out with
-      | .some _ => usageError "unknown flag: -o"
-      | .none => match o.backend with
-        | .cons b _ => usageError (String.append "unknown flag: " b)
-        | .nil => match extra with
-          | .nil => fmtCmd o file
-          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "fmt" (.cons file extra))))
-    | .build => match extra with
-      | .nil => match o.out with
-        | .none => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
-        | .some _ => buildCmd o file
-      | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
-    | .run => runCmd o file extra
-    | .eval => runCmd o file extra
 
--- (the Lean-hosted `wiz` takes its toolchain flags before the command too:
--- `wiz -I src check f.wiz`, `wiz --cache d build f.wiz -o out`; `-o`/`--cache`/`-I`
--- take a value, the rest do not)
+-- `fmt`'s own flags, extracted before `parseOpts`: `--check`, `--explain` and
+-- `--width N` may come before or after FILE (the host's `fmtArgs` does the same); the
+-- other commands do not know them, so `parseOpts` still refuses them there.
+inductive FmtArg where
+  | ok (rest : List String) (check : Bool) (width : Nat) (explain : Bool)
+  | err (msg : String)
+
+partial def fmtArgsGo (args : List String) (acc : List String) (check : Bool) (width : Nat)
+    (explain : Bool) : FmtArg :=
+  match args with
+  | .nil => .ok (List.reverseOf acc .nil) check width explain
+  | .cons a rest => match strEq a "--check" with
+    | .true => fmtArgsGo rest acc .true width explain
+    | .false => match strEq a "--explain" with
+      | .true => fmtArgsGo rest acc check width .true
+      | .false => match strEq a "--width" with
+        | .true => match rest with
+          | .nil => .err "wiz fmt: unknown option --width"
+          | .cons n r2 => match readNatFull n with
+            | .none => .err (String.append "wiz fmt: --width needs a number, not " n)
+            | .some k => fmtArgsGo r2 acc check k explain
+        | .false => fmtArgsGo rest (.cons a acc) check width explain
+
+/-- `fmt FILE [--check] [--width N] [--explain]`: the host's fmt command, with its own
+flags (they are not `Opts`: the other commands refuse them). -/
+def fmtCmd (args : List String) : IO Unit := do
+  cache ← defaultCache;
+  match fmtArgsGo args .nil .false 100 .false with
+  | .err msg => do IO.ePrintln msg; Process.exit 2
+  | .ok rest check width explain =>
+    match parseOpts rest { optsDefault with cache := .some cache } with
+    | .version => IO.println versionText
+    | .help => IO.println usageText
+    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    | .err msg => match strEq msg "no FILE" with
+      | .true => usageError "unknown command: fmt"
+      | .false => usageError msg
+    | .ok o file extra => do
+      pruneMaybe o;
+      match o.out with
+      | .some _ => usageError "unknown flag: -o"
+      | .none => match o.backend with
+        | .cons b _ => usageError (String.append "unknown flag: " b)
+        | .nil => match extra with
+          | .nil => fmtFile o file check width explain
+          | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "fmt" (.cons file extra))))
+
+def parseThen (k : Kind) (args : List String) : IO Unit := do
+  match k with
+  | .fmt => fmtCmd args
+  | _ => do
+    cache ← defaultCache;
+    match parseOpts args { optsDefault with cache := .some cache } with
+    | .version => IO.println versionText
+    | .help => IO.println usageText
+    -- (the host's `takeTarget`/`--cache-verify` mode errors print the message alone, exit 1)
+    | .fail msg => do IO.ePrintln msg; Process.exit 1
+    -- (the Lean-hosted `wiz` answers a command without its FILE or with extra arguments
+    -- with `unknown command: …`; its flags are positional, and it has no `-o` for check)
+    | .err msg => match strEq msg "no FILE" with
+      | .true => usageError (String.append "unknown command: " (kindName k))
+      | .false => usageError msg
+    | .ok o file extra => do
+      -- (`--cache-prune`: before the command, so this process has not read what it deletes)
+      pruneMaybe o;
+      match k with
+      | .check => match o.out with
+        -- (the host finds the first flag-looking argument; `-o` is not a `check` option)
+        | .some _ => usageError "unknown flag: -o"
+        | .none => match o.backend with
+          | .cons b _ => usageError (String.append "unknown flag: " b)
+          | .nil => match extra with
+            | .nil => checkCmd o file
+            | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "check" (.cons file extra))))
+      | .fmt => fmtCmd args
+      | .build => match extra with
+        | .nil => match o.out with
+          | .none => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
+          | .some _ => buildCmd o file
+        | .cons _ _ => usageError (String.append "unknown command: " (argv (.cons "build" (.cons file extra))))
+      | .run => runCmd o file extra
+      | .eval => runCmd o file extra
+
+  -- (the Lean-hosted `wiz` takes its toolchain flags before the command too:
+  -- `wiz -I src check f.wiz`, `wiz --cache d build f.wiz -o out`; `-o`/`--cache`/`-I`
+  -- take a value, the rest do not)
+
 def takesValueFlag (a : String) : Bool :=
   Bool.or (strEq a "-I") (Bool.or (strEq a "--include") (Bool.or (strEq a "-o")
     (Bool.or (strEq a "--cache") (Bool.or (strEq a "--cache-ro") (Bool.or (strEq a "--cache-prune")
       (Bool.or (strEq a "--cache-verify") (Bool.or (strEq a "--target")
         (Bool.or (strEq a "--split") (Bool.or (strEq a "--cc") (Bool.or (strEq a "--llc")
-          (Bool.or (strEq a "--rt") (Bool.or (strEq a "--cflags") (strEq a "--ldflags")))))))))))))
+          (Bool.or (strEq a "--rt") (Bool.or (strEq a "--cflags") (Bool.or (strEq a "--ldflags")
+            (strEq a "--width"))))))))))))))
 
 def knownTopFlag (a : String) : Bool :=
   match stripPrefix "--cache-verify=" a with
   | .some _ => .true
-  | .none => Bool.or (takesValueFlag a) (Bool.or (strEq a "--no-cache") (Bool.or (strEq a "-v")
-    (Bool.or (strEq a "--verbose") (Bool.or (strEq a "--types")
-      (Bool.or (strEq a "--llvm") (Bool.or (strEq a "--wasm")
-        (Bool.or (strEq a "--trust-native") (Bool.or (strEq a "--trust-smt") (strEq a "--plain")))))))))
+  | .none => Bool.or (takesValueFlag a) (Bool.or (strEq a "--check") (Bool.or (strEq a "--explain")
+    (Bool.or (strEq a "--no-cache") (Bool.or (strEq a "-v")
+      (Bool.or (strEq a "--verbose") (Bool.or (strEq a "--types")
+        (Bool.or (strEq a "--llvm") (Bool.or (strEq a "--wasm")
+          (Bool.or (strEq a "--trust-native") (Bool.or (strEq a "--trust-smt") (strEq a "--plain")))))))))))
 inductive LeadSplit where
   | mk (lead : List String) (rest : List String)
 
