@@ -178,7 +178,11 @@
                 log=$TMPDIR/lake-build.log
                 : > "$log"
                 set +e
-                lake build wiz grail tests 2>&1 | tee "$log"
+                # `--no-cache` disables Lake's own artifact cache: the host `.lake`
+                # (this derivation's `cache`) is the cache here, and the artifact
+                # cache's writes/ownership on the restored runner-owned oleans fail
+                # with EPERM under the build user (CI 48452557307).
+                lake --no-cache build wiz grail tests 2>&1 | tee "$log"
                 rc=''${PIPESTATUS[0]}
                 set -e
                 { grep -oE 'Built [A-Za-z0-9_.]+' "$log" || true; } \
