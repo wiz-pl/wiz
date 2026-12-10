@@ -84,6 +84,16 @@ instance, quoted: `#eval "as" ++ "df"` prints `"asdf"`, so that expectation is w
 the last body command (`#check twice end`). That re-parses the same way; the fixtures are
 kept in the formatter's output so `wiz fmt --check` passes.
 
+The option can be set from the command line, without editing the file:
+`wiz check --set-option test.runner=true FILE` (repeatable; the value is parsed by the
+option's declared kind and wins over the file's `set_option`, so a mistyped value is
+reported at the `register_option`). `tools/test-runner.wiz` is the out-of-process
+runner: it walks a directory for `*.wiz` files importing `Test`, sets the option per
+file, runs the host (or the self-hosted compiler with `--wiz PATH`), applies
+`--timeout SECS`, and reports one line per file plus `--jsonl` records per case. It
+exits 1 on a failed case, a timeout, or a file that ran no cases. Build it with
+`wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test`.
+
 The Lean host implements the runner. The self-hosted frontend does not load the module
 yet: its command loop has no `register_option`, `set_option` registry or `_test_begin`
 handler (the syntax rules and `macro_rules` are forms it already supports). A host run

@@ -1,0 +1,265 @@
+import Sys
+import Args
+import Json
+/-!
+# test-runner
+
+The out-of-process runner for the `Test` DSL (`lib/Test.wiz`). A test file is a normal
+`.wiz` file: `import Test`, `test … end` blocks and `#expect`; the file's frontend run
+prints one `test passed|failed|skipped:` line per case and a `test summary:` line. This
+program finds test files, runs one implementation (or both) on each with a time limit,
+and reports the cases (human lines, or JSONL with `--jsonl`).
+
+```
+wiz-test Tests/fixtures/test-runner
+wiz-test --impl both --wiz .lake/build/bin/selfhost-compiler tests/
+```
+
+The host is `--lean PATH` (default `$WIZ_LEAN`, then `wiz` on `PATH`); the self-hosted
+compiler is `--wiz PATH` (default `$WIZ_SELFHOST`). The runner sets
+`test.runner=true` for the host with `--set-option`, so a test file does not have to
+carry the option; the self-hosted CLI has no `--set-option` yet, so a `wiz` run needs
+the file to set it (and the self-hosted frontend cannot load the DSL yet: the run
+reports its error, it does not pass silently).
+
+A directory is walked for `*.wiz` files that mention `import Test`; a file argument is
+run as given. Exit status: 0 when every case passed or was skipped, 1 when a case
+failed, a file timed out, or a file ran no cases (a green run that ran nothing looks
+the same as a green run otherwise); a usage error prints the usage and exits 1.
+-/
+
+def usage : String :=
+  "usage: wiz-test [options] PATH...\n" ++ "  --impl lean|wiz|both   implementation(s) to run (default lean)\n" ++ "  --lean PATH            the host compiler (default $WIZ_LEAN, then `wiz`)\n" ++ "  --wiz PATH             the self-hosted compiler (default $WIZ_SELFHOST)\n" ++ "  --timeout SECS         per-file time limit (default 300)\n" ++ "  --jsonl                print one JSON object per case (no human lines)\n"
+
+def spec : Args.Spec :=
+  Args.Spec.mk [Args.Flag.arg "impl" "", Args.Flag.arg "lean" "", Args.Flag.arg "wiz" "", Args.Flag.arg "timeout" "", Args.Flag.on "jsonl" ""] []
+
+structure Case where
+  verdict : String
+  text : String
+  impl : String
+
+structure FileResult where
+  file : String
+  impl : String
+  status : String
+  code : Nat
+  passed : Nat
+  failed : Nat
+  skipped : Nat
+  cases : List Case
+  detail : String
+
+-- ## Text helpers
+
+def after (s pre : String) : Option String := match s.splitOn pre with
+  | .cons _ (.cons rest _) => .some rest
+  | _ => .none
+
+def before (s sep : String) : Option String := match s.splitOn sep with
+  | .cons first _ => .some first
+  | .nil => .none
+
+def truncate (s : String) : String := match Nat.lt (String.length s) 240 with
+  | .true => s
+  | .false => String.append (String.take 240 s) "…"
+
+-- ## The frontend's lines
+
+def caseOf (verdict rest impl : String) : Case := match rest.splitOn " (impl " with
+  | .cons text (.cons tag _) => Case.mk verdict text (match before tag ")" with
+    | .some t => t
+    | .none => impl)
+  | _ => Case.mk verdict rest impl
+
+/-- One `test passed|failed|skipped: …` line. The block cases end in `(impl …)`; the
+`#expect` cases do not, so they take the driver's implementation. -/
+def parseCase (line impl : String) : Option Case := match after line "test passed: " with
+  | .some r => .some (caseOf "passed" r impl)
+  | .none => match after line "test failed: " with
+    | .some r => .some (caseOf "failed" r impl)
+    | .none => match after line "test skipped: " with
+      | .some r => .some (caseOf "skipped" r impl)
+      | .none => .none
+
+def parseCases (lines : List String) (impl : String) : List Case :=
+  List.foldr (fun line acc => match parseCase line impl with
+    | .some c => .cons c acc
+    | .none => acc) .nil lines
+
+def count (verdict : String) (cs : List Case) : Nat :=
+  List.length (List.filter (fun c => String.eq c.verdict verdict) cs)
+
+-- ## Walking
+
+def skipEntry (e : String) : Bool :=
+  Bool.or (String.eq e ".") (Bool.or (String.eq e "..") (Bool.or (String.eq e ".git") (Bool.or (String.eq e ".lake") (String.eq e ".scratch"))))
+
+partial def collect : List String → List String → EIO (List String)
+  | .nil, acc => EIO.pure acc
+  | .cons p rest, acc => do isDir ← EIO.lift (FS.isDir p); match isDir with
+    | .true =>
+      do entries ← FS.listDir p; let entries := List.filter (fun e =>
+        Bool.not (skipEntry e)) entries; let next := List.map (fun e =>
+          Path.join p e) entries; collect (List.append next rest) acc
+    | .false => collect rest (.cons p acc)
+
+def testFile (p : String) : EIO Bool := do match String.endsWith p ".wiz" with
+  | .false => EIO.pure .false
+  | .true => do src ← FS.readFile p; match src.splitOn "import Test" with
+    | .cons _ (.cons _ _) => EIO.pure .true
+    | _ => EIO.pure .false
+
+partial def filterTest : List String → List String → EIO (List String)
+  | .nil, acc => EIO.pure acc
+  | .cons p rest, acc => do keep ← testFile p; match keep with
+    | .true => filterTest rest (.cons p acc)
+    | .false => filterTest rest acc
+
+/-- The test files of the arguments: a file is run as given; a directory is walked
+for `*.wiz` files importing `Test`. -/
+partial def testFiles : List String → List String → EIO (List String)
+  | .nil, acc => EIO.pure acc
+  | .cons p rest, acc => do isDir ← EIO.lift (FS.isDir p); match isDir with
+    | .true =>
+      do found ← collect (.cons p .nil) .nil; kept ← filterTest found .nil; testFiles rest (List.append kept acc)
+    | .false => testFiles rest (.cons p acc)
+
+-- ## Running
+
+partial def insertSorted (x : String) : List String → List String
+  | .nil => .cons x .nil
+  | .cons y ys => match String.lt x y with
+    | .true => .cons x (.cons y ys)
+    | .false => .cons y (insertSorted x ys)
+
+partial def sortStrings : List String → List String
+  | .nil => .nil
+  | .cons x xs => insertSorted x (sortStrings xs)
+
+def argvFor (impl file : String) : List String := match impl with
+  | "lean" => ["check", "--set-option", "test.runner=true", file]
+  | _ => ["check", "--plain", file]
+
+def exitCode : ExitStatus → Nat
+  | .exited n => n
+  | .signaled _ => 128
+
+def runTool (tool : String) (args : List String) (secs : Nat) : EIO Output :=
+  Process.output "timeout" (.cons (Nat.toString secs) (.cons tool args)) ""
+
+/-- The first line that carries a diagnostic: the host prefixes it with the file and
+position (`…: error: …`), the self-hosted checker prints `error: …` alone (and can exit
+0 after one: the driver must not read that exit status as a pass). -/
+def errorLine (lines : List String) : Option String :=
+  List.find (fun l => match after l "error: " with
+    | .some _ => .true
+    | .none => .false) lines
+
+def errorDetail (lines : List String) : String := match errorLine lines with
+  | .some l => truncate l
+  | .none => match lines with
+    | .cons l _ => truncate l
+    | .nil => ""
+
+def resultOf (file impl : String) (out : Output) : FileResult :=
+  let lines := String.splitOn (String.append out.stdout out.stderr) "\n";
+  let cases := parseCases lines impl;
+  let code := exitCode out.status;
+  let passed := count "passed" cases;
+  let failed := count "failed" cases;
+  let skipped := count "skipped" cases;
+  let firstFailure := List.find (fun l => String.startsWith l "test failed:") lines;
+  let status := match Nat.beq code 124 with
+    | .true => "timeout"
+    | .false => match Nat.beq failed 0 with
+      | .false => "failed"
+      | .true => match errorLine lines with
+        | .some _ => "error"
+        | .none => match Nat.beq code 0 with
+          | .false => "error"
+          | .true => match List.length cases with
+            | 0 => "no-tests"
+            | _ => "ok";
+  let detail := match status with
+    | "failed" => match firstFailure with
+      | .some l => truncate l
+      | .none => ""
+    | "timeout" => "time limit"
+    | "error" => errorDetail lines
+    | "no-tests" => "the file ran no cases (import Test and test.runner?)"
+    | _ => "";
+  FileResult.mk file impl status code passed failed skipped cases detail
+
+def fileJson (r : FileResult) : Json :=
+  Json.mkObj [("kind", Json.mkStr "file"), ("file", Json.mkStr r.file), ("impl", Json.mkStr r.impl), ("status", Json.mkStr r.status), ("code", Json.ofNat r.code), ("passed", Json.ofNat r.passed), ("failed", Json.ofNat r.failed), ("skipped", Json.ofNat r.skipped), ("ok", Json.mkBool (String.eq r.status "ok"))]
+
+def caseJson (r : FileResult) (c : Case) : Json :=
+  Json.mkObj [("kind", Json.mkStr "case"), ("file", Json.mkStr r.file), ("impl", Json.mkStr c.impl), ("case", Json.mkStr c.text), ("outcome", Json.mkStr c.verdict), ("ok", Json.mkBool (String.eq c.verdict "passed"))]
+
+def resultOk (r : FileResult) : Bool := String.eq r.status "ok"
+
+partial def reportCases (r : FileResult) (jsonl : Bool) : List Case → EIO Unit
+  | .nil => EIO.pure ()
+  | .cons c rest => do match jsonl with
+    | .true => EIO.lift (IO.println (Json.render (caseJson r c)))
+    | .false =>
+      EIO.lift (IO.println (String.append "  " (String.append c.verdict (String.append ": " c.text)))); reportCases r jsonl rest
+
+def humanLine (r : FileResult) : String :=
+  String.append r.file (String.append " " (String.append r.impl (String.append " " (String.append r.status (String.append " " (String.append (Nat.toString r.passed) (String.append "/" (String.append (Nat.toString r.failed) (String.append "/" (String.append (Nat.toString r.skipped) (String.append " (exit " (String.append (Nat.toString r.code) ")"))))))))))))
+
+def report (r : FileResult) (jsonl : Bool) : EIO Unit := do match jsonl with
+  | .true => EIO.lift (IO.println (Json.render (fileJson r)))
+  | .false => EIO.lift (IO.println (humanLine r)); match String.isEmpty r.detail with
+    | .true => EIO.pure ()
+    | .false => EIO.lift (IO.println (String.append "  " r.detail)); reportCases r jsonl r.cases
+
+partial def runEach (impl tool : String) (files : List String) (secs : Nat) (jsonl : Bool) (ok : Bool) : EIO Bool :=
+  match files with
+  | .nil => EIO.pure ok
+  | .cons file rest =>
+    do out ← runTool tool (argvFor impl file) secs; let r := resultOf file impl out; report r jsonl; runEach impl tool rest secs jsonl (Bool.and ok (resultOk r))
+
+def runImpls (impl lean wiz : String) (files : List String) (secs : Nat) (jsonl : Bool) : EIO Bool :=
+  match impl with
+  | "lean" => runEach "lean" lean files secs jsonl .true
+  | "wiz" => runEach "wiz" wiz files secs jsonl .true
+  | _ => do ok ← runEach "lean" lean files secs jsonl .true; runEach "wiz" wiz files secs jsonl ok
+
+def mainRun (args : List String) : EIO Unit := do match Args.parse spec args with
+  | .error u => EIO.fail (String.append usage (String.append "\n" (Args.Usage.message u)))
+  | .ok p => do let impl := match p.value "impl" with
+    | .some v => v
+    | .none => "lean"; let secs := match p.value "timeout" with
+      | .some n => match String.parseNat n with
+        | .some k => k
+        | .none => 300
+      | .none => 300; leanEnv ← EIO.lift (Env.get "WIZ_LEAN"); let lean := match p.value "lean" with
+        | .some v => v
+        | .none => match leanEnv with
+          | .some v => v
+          | .none =>
+            "wiz"; wizEnv ← EIO.lift (Env.get "WIZ_SELFHOST"); let wizTool := match p.value "wiz" with
+              | .some v => .some v
+              | .none =>
+                wizEnv; match Bool.or (String.eq impl "lean") (Bool.or (String.eq impl "wiz") (String.eq impl "both")) with
+                  | .false => EIO.fail (String.append "unknown implementation: " impl)
+                  | .true => match Bool.and (Bool.not (String.eq impl "lean")) (match wizTool with
+                    | .some _ => .false
+                    | .none => .true) with
+                    | .true => EIO.fail "--impl wiz|both needs --wiz PATH or $WIZ_SELFHOST"
+                    | .false => match p.positionals with
+                      | .nil => EIO.fail usage
+                      | _ =>
+                        do files ← testFiles p.positionals .nil; let files := sortStrings files; match files with
+                          | .nil =>
+                            EIO.fail "no test files (a directory is walked for *.wiz importing Test)"
+                          | _ => do let jsonl := p.has "jsonl"; let wizName := match wizTool with
+                            | .some w => w
+                            | .none =>
+                              ""; ok ← runImpls impl lean wizName files secs jsonl; match ok with
+                                | .true => EIO.pure ()
+                                | .false => EIO.lift (Process.exit 1)
+
+def main : IO Unit := do args ← IO.args; EIO.toIO (mainRun args)

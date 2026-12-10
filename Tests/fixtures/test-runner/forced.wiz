@@ -1,0 +1,10 @@
+import Test
+
+-- The out-of-process runner sets the option per file
+-- (`wiz check --set-option test.runner=true`), so this fixture does not carry it:
+-- without the flag the cases are ordinary code (no runner output, exit 0); with it
+-- they run and print the result lines.
+test "forced: a #check body" impl lean expect success
+  #check 1 end
+
+#expect "42" #eval 40 + 2

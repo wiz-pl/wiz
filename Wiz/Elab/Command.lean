@@ -375,6 +375,11 @@ structure CommandState (R : Type) where
   /-- the options explicitly set in this module; an option not here has its declared
   default (`CommandState.optValue?`). A module's options end with its import. -/
   optValues : Std.HashMap Name OptValue := {}
+  /-- `--set-option NAME=VALUE` from the command line, as written: read by
+  `optValue?` against the option's declared kind, so the CLI never guesses a type
+  before the module that registers the option is loaded. The CLI wins over a file's
+  `set_option`; a value that does not parse is reported at the `register_option`. -/
+  cliOptions : List (Name × String) := []
   /-- no-op attribute applications `(attribute, target, arguments)`, latest first -/
   attrUses : List (Name × Name × Array String) := []
   /-- (local) the positions of no-op applications that end with the module -/
@@ -423,11 +428,26 @@ def CommandState.attrDecl? (s : CommandState R) (n : Name) : Option AttributeDec
 def CommandState.optDecl? (s : CommandState R) (n : Name) : Option OptDecl :=
   s.optDecls.find? (·.name == n)
 
-/-- The value of an option in this state: what was set, or its declared default. -/
+/-- Parse a command-line option value by its declared kind. `String` and `Name` take the
+text as written; `Bool`/`Nat` must be the literal (`true`, `false`, digits). -/
+def parseOptText (kind : OptKind) (text : String) : Option OptValue :=
+  match kind with
+  | .boolean => match text with
+    | "true" => some (.bool true)
+    | "false" => some (.bool false)
+    | _ => none
+  | .natural => text.toNat?.map .nat
+  | .string => some (.str text)
+  | .name => some (.name text)
+
 def CommandState.optValue? (s : CommandState R) (n : Name) : Option OptValue :=
-  match s.optValues.get? n with
-  | some v => some v
-  | none => (s.optDecl? n).map (·.default)
+  -- a `--set-option` value wins over the file's `set_option` and the default
+  match s.cliOptions.find? (fun kv => kv.1 == n) with
+  | some (_, text) => (s.optDecl? n).bind fun d => parseOptText d.kind text
+  | none =>
+    match s.optValues.get? n with
+    | some v => some v
+    | none => (s.optDecl? n).map (·.default)
 
 /-- (test) The per-file summary line for `test.runner`, appended once by the driver
 that checked the target: a suite that ran no cases and a suite that silently lost them
@@ -4079,7 +4099,15 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         if n == "_" || n.isEmpty then report .error nameStx.info "register_option needs a name"
         else if let some d := s.optDecl? n then
           report .error nameStx.info s!"option '{d.name}' is already registered"
-        else modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
+        else
+          -- a `--set-option NAME=VALUE` for this option is validated here, where its
+          -- declared type is known (the CLI carries the text, not a typed value)
+          match s.cliOptions.find? (fun kv => kv.1 == n) with
+          | some (_, text) =>
+            match parseOptText kind text with
+            | some _ => modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
+            | none => report .error nameStx.info s!"--set-option {n}={text}: {kind.expects}"
+          | none => modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
   | "command.attr" =>
     -- (TT-04) `attribute [foo args] x`: the registry says what `foo` takes and does
     let aStx := cmd.getArg 2

@@ -13,11 +13,27 @@ exit 1).
 * `mixed.wiz` — one passing block case, one whose `expect failure` holds no error, one
   passing `#expect` and one failing `#expect`; exit 1, summary
   `2 passed, 2 failed, 0 skipped`.
+* `forced.wiz` — no `set_option` line: the runner sets it with
+  `--set-option test.runner=true`; two passing cases with the flag, no runner output
+  without it.
 
 Run them from the repository root with the built host:
 
     .lake/build/bin/wiz check Tests/fixtures/test-runner/passing.wiz
     .lake/build/bin/wiz check Tests/fixtures/test-runner/mixed.wiz
+    .lake/build/bin/wiz check --set-option test.runner=true Tests/fixtures/test-runner/forced.wiz
 
-The `impl wiz` case under `passing.wiz` is skipped by the Lean host and says so; the
-self-hosted compiler does not run the test DSL yet (`docs/dsls.md`).
+The out-of-process runner (`tools/test-runner.wiz`, built with `wiz build`) walks a
+directory for `*.wiz` files importing `Test`, sets `test.runner=true` per file for the
+host, applies a `timeout`, and reports one line per file plus `--jsonl` records per
+case:
+
+    .lake/build/bin/wiz build tools/test-runner.wiz -o .lake/build/bin/wiz-test
+    .lake/build/bin/wiz-test --lean .lake/build/bin/wiz --impl lean \
+        Tests/fixtures/test-runner/passing.wiz Tests/fixtures/test-runner/forced.wiz
+    .lake/build/bin/wiz-test --lean .lake/build/bin/wiz --impl lean --jsonl Tests/fixtures/test-runner
+
+`--impl wiz|both` runs the self-hosted compiler (`--wiz PATH`); it reports the DSL's
+current selfhost gap as an error, not a pass. The `impl wiz` case under `passing.wiz`
+is skipped by the Lean host and says so; the self-hosted compiler does not run the
+test DSL yet (`docs/dsls.md`).

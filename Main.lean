@@ -120,6 +120,8 @@ manifests are self-signed, so the layer is refused unless --cache-ro-unsigned),
 --cache-ro-unsigned (serve the --cache-ro layer just before it although it is
 unauthenticated; it does not cover a later --cache-ro),
 --no-cache (both), -I DIR (another module root, after lib/),
+--set-option NAME=VALUE (a registered option, e.g. test.runner=true: parsed by the
+  option's declared kind and wins over the file's set_option),
 --cache-prune DAYS (before the run: from the write cache only, remove keyed
   .wizc/.wizm/.wizr files older than DAYS days; a pruned entry is just a miss, and
   --cache-ro layers are never pruned)
@@ -243,6 +245,27 @@ initialize strictPrivacyOpt : IO.Ref Bool ← IO.mkRef false
 
 /-- (11r) `--pp-all`: terms print without notation. -/
 initialize ppAllOpt : IO.Ref Bool ← IO.mkRef false
+
+/-- `--set-option NAME=VALUE` (repeatable): a registered option's value, as written. It
+wins over the file's `set_option`; the value is parsed by the declared kind when the
+option is read, so the command line does not need to know a module's registry. -/
+initialize setOptionArgsRef : IO.Ref (List (Name × String)) ← IO.mkRef []
+
+/-- Take `--set-option NAME=VALUE` out of the arguments; the value may contain `=`. -/
+def takeSetOptions : List String → Except String (List (Name × String) × List String)
+  | "--set-option" :: spec :: rest => do
+    let (n, v) ← match spec.splitOn "=" with
+      | [] => throw "--set-option needs NAME=VALUE"
+      | n :: parts =>
+        if n.isEmpty then throw s!"--set-option needs NAME=VALUE, not '{spec}'"
+        else pure (n, "=".intercalate parts)
+    let (more, args) ← takeSetOptions rest
+    return ((n, v) :: more, args)
+  | ["--set-option"] => throw "--set-option needs NAME=VALUE"
+  | a :: rest => do
+    let (more, args) ← takeSetOptions rest
+    return (more, a :: args)
+  | [] => return ([], [])
 
 /-- P2: proofs are never evaluated, unless `--eager-proofs` (the old behaviour). -/
 initialize lazyProofsOpt : IO.Ref Bool ← IO.mkRef true
@@ -393,6 +416,7 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
   let inertReg ← inertOpt.get
   let (proofSteps, traceProofSteps) ← proofStepsOpt.get
   let unboxStructs ← unboxOpt.get
+  let cliOptions ← setOptionArgsRef.get
   let init : CommandState ZeroOneMany :=
     { loader := (lib[·]?), cHeaders := (headers[·]?), cSources, includes,
       messages,
@@ -403,7 +427,7 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
       nativeFuel := tc.nativeFuel.getD NativeRun.defaultFuel, smt := ← tc.smt.resolve,
       lintEnabled := lint.enabled, lintPath := lint.path,
       lintPublicRoots := lint.publicRoots, lintRules := lint.rules,
-      lintSets := lint.sets }
+      lintSets := lint.sets, cliOptions }
   pure init
 
 /-- The initial state the frontend runs from: the module loader (every module the file can
@@ -1647,6 +1671,9 @@ def mainImpl (args : List String) : IO UInt32 := do
     | .ok (k, a) => do
       if let some k := k then cachePruneOpt.set (some k)
       pure a
+    | .error e => do IO.eprintln e; return 1
+  let args ← match takeSetOptions args with
+    | .ok (opts, a) => do setOptionArgsRef.set opts; pure a
     | .error e => do IO.eprintln e; return 1
   -- a `panic!` (a kernel-internal failure) ends a batch command with status 1 instead of
   -- going on with a default value; the language server keeps running
