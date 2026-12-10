@@ -266,7 +266,7 @@ def pickNAll : Bool :=
 
 -- n = 3 inputs: request vector from a mask, and an always-ready (or not) sink
 def reqsN3 (m : Nat) : Vec (Hdl.Bus.Req 8 8 Hdl.Core.HwTy.El) 3 :=
-  Vec.ofFn 3 (fun (i : Fin 3) => Hdl.Bus.Req.mk
+  Vec.ofFn 3 (fun (i : Vec.Fin 3) => Hdl.Bus.Req.mk
     (BitVec.ofNat 1 (n01 (bitAt m i.val))) (BitVec.ofNat 1 0)
     (BitVec.ofNat 8 i.val) (BitVec.ofNat 8 0))
 

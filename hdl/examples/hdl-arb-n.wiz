@@ -40,7 +40,7 @@ def bitAt (m k : Nat) : Bool :=
 -- `cycleMask n k`; the sink answers three cycles out of four.
 
 def reqsN (n m : Nat) : Vec (Hdl.Bus.Req 8 8 Hdl.Core.HwTy.El) n :=
-  Vec.ofFn n (fun (i : Fin n) => Hdl.Bus.Req.mk
+  Vec.ofFn n (fun (i : Vec.Fin n) => Hdl.Bus.Req.mk
     (BitVec.ofNat 1 (match bitAt m i.val with | .true => 1 | .false => 0))
     (BitVec.ofNat 1 0) (BitVec.ofNat 8 i.val) (BitVec.ofNat 8 0))
 
