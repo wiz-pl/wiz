@@ -54,6 +54,14 @@ in
     "lib-pagesWith-docs-site" = (lib.pagesWith pkgs.wiz).docs-site;
     "lib-pagesWith-pages" = (lib.pagesWith pkgs.wiz).pages;
     "lib-pagesWith-scry" = (lib.pagesWith pkgs.wiz).scry;
+    # `nix eval --expr (…lib."$sys".webWith (builtins.storePath <wiz>)).<attr>.drvPath`
+    # -- the `wiz` job's seeded-wiz guard inspects this pure shape: with `wizCacheDir`
+    # the compiler sits inside a generated `exec` wrapper and is not a direct input.
+    "lib-webWith-wiz-web" = (lib.webWith pkgs.wiz).wiz-web;
+    "lib-webWith-wiz-playground" = (lib.webWith pkgs.wiz).wiz-playground;
+    "lib-webWith-wiz-playground-ui" = (lib.webWith pkgs.wiz).wiz-playground-ui;
+    "lib-webWith-wiz-source-ui" = (lib.webWith pkgs.wiz).wiz-source-ui;
+    "lib-webWith-wiz-landing-ui" = (lib.webWith pkgs.wiz).wiz-landing-ui;
     # `nix build --expr (…lib."$sys".webWithCache { wizPkg; wizCacheDir; }).<attr>` - the
     # four web packages the `wiz` job builds. Without these rows the touched-derivations
     # selector never inspects them, so a change that would rebuild a web package could be

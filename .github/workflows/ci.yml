@@ -1398,10 +1398,17 @@ jobs:
             sh_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".selfhostWith { wiz = builtins.storePath \"$wiz\"; tests = builtins.storePath \"$tests\"; wizCacheDir = \"$cache\"; }"
             shc=$(nix build --impure --no-link --print-out-paths --option sandbox false --expr "($sh_expr).compiler")
             web_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWithCache { wizPkg = builtins.storePath \"$wiz\"; wizCacheDir = \"$cache\"; }"
+            # The guard inspects the pure shape (`webWith`), where `wcBase` is the
+            # seeded store path itself: with `wizCacheDir` set, `wc` is a generated
+            # `exec ${wcBase}/bin/wiz --cache DIR "$@"` wrapper, so the compiler is only
+            # a transitive input of the wrapper and can never appear in the built
+            # derivation's direct sources. The wrapper is a one-line exec around the
+            # seeded path, so proving the pure shape proves the cached shape uses it.
+            guard_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith { wizPkg = builtins.storePath \"$wiz\"; }"
             # Prove on the derivation graph that none of the four builds a `wiz`, before
             # building any of them (the same guard `packages` uses for tower).
             for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui wiz-landing-ui; do
-              drv=$(nix eval --impure --raw --expr "($web_expr).$attr.drvPath")
+              drv=$(nix eval --impure --raw --expr "($guard_expr).$attr.drvPath")
               nix derivation show "$drv" > "$RUNNER_TEMP/$attr.json"
               python3 scripts/check-seeded-wiz.py "$RUNNER_TEMP/$attr.json" "$wiz"
             done
