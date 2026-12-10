@@ -1404,7 +1404,7 @@ jobs:
             # a transitive input of the wrapper and can never appear in the built
             # derivation's direct sources. The wrapper is a one-line exec around the
             # seeded path, so proving the pure shape proves the cached shape uses it.
-            guard_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith { wizPkg = builtins.storePath \"$wiz\"; }"
+            guard_expr="let f = builtins.getFlake \"$PWD\"; in f.lib.\"$sys\".webWith (builtins.storePath \"$wiz\")"
             # Prove on the derivation graph that none of the four builds a `wiz`, before
             # building any of them (the same guard `packages` uses for tower).
             for attr in wiz-web wiz-playground wiz-playground-ui wiz-source-ui wiz-landing-ui; do
