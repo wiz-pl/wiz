@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "11074de93fac5d8823213508b9cf0d584dea59a00f78d9c1b50af58f13c5620a"
+def legacySourceDigest : String := "7ed6ee4c70ca1b267e527ab0b16c0092ba94d5b7f2948428b7f70e8a3651da59"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -177,36 +177,6 @@ def legacyNameKeys : List String := [
   "BitBlast#Bits.wsub_bit",
   "BitBlast#Bits.wxor_bit",
   "BitBlast#Bits.xor_bit",
-  "BitVecAdd#BitVec.adc",
-  "BitVecAdd#BitVec.adcB",
-  "BitVecAdd#BitVec.adcForm",
-  "BitVecAdd#BitVec.adcFormToNat",
-  "BitVecAdd#BitVec.adcW1",
-  "BitVecAdd#BitVec.adcW2_one",
-  "BitVecAdd#BitVec.adcW2_zero",
-  "BitVecAdd#BitVec.adc_eq",
-  "BitVecAdd#BitVec.adc_one",
-  "BitVecAdd#BitVec.adc_one_toNat",
-  "BitVecAdd#BitVec.adc_zero",
-  "BitVecAdd#BitVec.adc_zero_toNat",
-  "BitVecAdd#BitVec.catToNat",
-  "BitVecAdd#BitVec.muxBit",
-  "BitVecAdd#BitVec.zext1",
-  "BitVecAdd#BitVec.zext1ToNat",
-  "BitVecAdd#Bits.borrow_gt",
-  "BitVecAdd#Bits.borrow_le",
-  "BitVecAdd#Bits.cat_lt",
-  "BitVecAdd#Bits.dec32_add_lt",
-  "BitVecAdd#Bits.dec32_lt",
-  "BitVecAdd#Bits.div_div",
-  "BitVecAdd#Bits.div_low_pow",
-  "BitVecAdd#Bits.div_low_succ",
-  "BitVecAdd#Bits.div_one_of",
-  "BitVecAdd#Bits.div_two",
-  "BitVecAdd#Bits.div_two_add",
-  "BitVecAdd#Bits.low33_cat",
-  "BitVecAdd#Bits.low33_cat0",
-  "BitVecAdd#Bits.mul2_add",
   "BitVecShift#BitVec.and_one_left",
   "BitVecShift#BitVec.and_zero_left",
   "BitVecShift#BitVec.and_zero_toNat",
