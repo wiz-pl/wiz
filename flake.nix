@@ -166,15 +166,16 @@
                 # (the unsandboxed build inherits a TMPDIR the build user may not
                 # own; a fresh /tmp dir is the build user's own.)
                 export TMPDIR=$(mktemp -d /tmp/wiz-lake-tmp.XXXXXX)
-                # `LAKE_CACHE_DIR` is Lake's *local artifact cache*: on a replay it
-                # chmods the replayed olean and hard-links it into the cache, which
-                # fails with EPERM on the restored runner-owned files under the build
-                # user (48449579707, 48452557307). The host `.lake` is this build's
-                # cache; without the directory Lake keeps no artifact cache.
                 export HOME=$TMPDIR
                 cache=${lib.escapeShellArg lakeCacheDir}
-                mkdir -p "$cache/.lake"
-                ln -s "$cache/.lake" .lake
+                # The restored cache is the runner's; Lake's module-artifact cache
+                # chmods and hard-links the files it reuses, and the build user cannot
+                # do either to another user's files (EPERM: 48449579707, 48452557307).
+                # Copy the cache as the build user -- the copy's files are its own --
+                # build on the copy, then copy the result back for the Actions cache.
+                mkdir -p "$cache/.lake" "$TMPDIR/lake"
+                cp -a "$cache/.lake/." "$TMPDIR/lake/" 2>/dev/null || true
+                ln -s "$TMPDIR/lake" .lake
                 # `lake build` names every module it rebuilt; the rest of the modules in
                 # `.lake` are the ones it served, the last-use stamp
                 # `scripts/cache-truncate.py --built-log` moves forward before eviction.
@@ -186,6 +187,7 @@
                 set -e
                 { grep -oE 'Built [A-Za-z0-9_.]+' "$log" || true; } \
                   | sed 's/^Built //' | sort -u > "$cache/.built-modules"
+                cp -a "$TMPDIR/lake/." "$cache/.lake/" 2>/dev/null || true
                 [ "$rc" -eq 0 ] || exit "$rc"
                 runHook postBuild
               '';
