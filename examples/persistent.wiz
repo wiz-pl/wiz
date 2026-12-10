@@ -198,8 +198,8 @@ def Key.a : Key → Nat
   | .mk a _ => a
 def Key.b : Key → Nat
   | .mk _ b => b
-def Key.cmp (x y : Key) : Ordering :=
-  Ordering.andThen (Nat.cmp (Key.a x) (Key.a y)) (Nat.cmp (Key.b x) (Key.b y))
+def Key.cmp (x y : Key) : Nat.Ordering :=
+  Nat.Ordering.andThen (Nat.cmp (Key.a x) (Key.a y)) (Nat.cmp (Key.b x) (Key.b y))
 instance : Compare Key := Compare.mk Key.cmp
 
 def checkGeneric : Nat :=

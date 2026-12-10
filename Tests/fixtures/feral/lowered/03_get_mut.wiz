@@ -28,7 +28,7 @@ def List.set {A : Type} : Nat → List A → A → List A
 -- (stated on the place's store: `get_mut v i` is `Mut.ofPLens v (get_mut.place i)`, whose
 -- borrow is that store, `Mut.ofR`, so `*result` is `st.1` and `final(v)` is `st.2 fin`)
 def get_mut.spec {0 ρ : Region} (v : Uniq ρ (Vec U64)) (i : U64) : Prop :=
-  Result.All (fun (st : Optic.Store U64 (Vec U64)) =>
+  Data.Result.All (fun (st : Optic.Store U64 (Vec U64)) =>
     (Vec.index (Uniq.get v) i = .ok st.1) × ((fin : U64) → (st.2 fin).items = List.set i.val (Uniq.get v).items fin))
     (get_mut.place i (Uniq.get v))
 
@@ -61,32 +61,32 @@ def run (xs : List Nat) : Result (List Nat) :=
 -- The spec's proof. (The front end would emit these from the place expression `v[i]`;
 -- they are library lemmas about `Optic.List.atL`, instantiated.)
 def List.atL_set_under {A : Type} (x : A) (i : Nat) (xs : List A) : (r : Result (Optic.Store A (List A))) →
-    Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.set i xs fin) r →
-    Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.cons x (List.set i xs fin))
+    Data.Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.set i xs fin) r →
+    Data.Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.cons x (List.set i xs fin))
       (Optic.Store.underR (List.cons x) r)
   | .ok st, h => fun fin => @Logic.Eq.congrArg (List A) (List A) (List.cons x) (st.2 fin) (List.set i xs fin) (h fin)
   | .err e, h => ()
 def List.atL_set {A : Type} : (i : Nat) → (s : List A) →
-    Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.set i s fin) (Optic.List.atL i s)
+    Data.Result.All (fun (st : Optic.Store A (List A)) => (fin : A) → st.2 fin = List.set i s fin) (Optic.List.atL i s)
   | _, .nil => ()
   | .zero, .cons x xs => fun fin => refl (List.cons fin xs)
   | .succ i, .cons x xs => List.atL_set_under x i xs (Optic.List.atL i xs) (List.atL_set i xs)
 def List.atL_get_under {A : Type} (x : A) (g : Option A) : (r : Result (Optic.Store A (List A))) →
-    Result.All (fun (st : Optic.Store A (List A)) => g = Option.some st.1) r →
-    Result.All (fun (st : Optic.Store A (List A)) => g = Option.some st.1) (Optic.Store.underR (List.cons x) r)
+    Data.Result.All (fun (st : Optic.Store A (List A)) => g = Option.some st.1) r →
+    Data.Result.All (fun (st : Optic.Store A (List A)) => g = Option.some st.1) (Optic.Store.underR (List.cons x) r)
   | .ok st, h => h
   | .err e, h => ()
 def List.atL_get {A : Type} : (i : Nat) → (s : List A) →
-    Result.All (fun (st : Optic.Store A (List A)) => List.getOpt i s = Option.some st.1) (Optic.List.atL i s)
+    Data.Result.All (fun (st : Optic.Store A (List A)) => List.getOpt i s = Option.some st.1) (Optic.List.atL i s)
   | _, .nil => ()
   | .zero, .cons x xs => refl (Option.some x)
   | .succ i, .cons x xs => List.atL_get_under x (List.getOpt i xs) (Optic.List.atL i xs) (List.atL_get i xs)
 
 -- the spec at the value level: what `v[i]`'s place gives, under `Vec`'s `items` lens
 def get_mut.spec_place (s : Vec U64) (i : U64) : (r : Result (Optic.Store U64 (List U64))) →
-    Result.All (fun (st : Optic.Store U64 (List U64)) => List.getOpt i.val s.items = Option.some st.1) r →
-    Result.All (fun (st : Optic.Store U64 (List U64)) => (fin : U64) → st.2 fin = List.set i.val s.items fin) r →
-    Result.All (fun (st : Optic.Store U64 (Vec U64)) =>
+    Data.Result.All (fun (st : Optic.Store U64 (List U64)) => List.getOpt i.val s.items = Option.some st.1) r →
+    Data.Result.All (fun (st : Optic.Store U64 (List U64)) => (fin : U64) → st.2 fin = List.set i.val s.items fin) r →
+    Data.Result.All (fun (st : Optic.Store U64 (Vec U64)) =>
       (Vec.index s i = .ok st.1) × ((fin : U64) → (st.2 fin).items = List.set i.val s.items fin))
       (Optic.Store.underR Vec.mkL r)
   | .ok st, hg, hs =>

@@ -30,8 +30,8 @@ def opticGroup : Group where
     { name := "lenses get, put and compose", run := fun _ =>
         okOptic ("import Optic\n#term Optic.Lens.set Optic.Pair2.fstL (Optic.Pair2.mk 1 2) 5\n" ++
           "#term Optic.Lens.over (Optic.Lens.comp Optic.Pair2.sndL Optic.Pair2.fstL) Nat.succ (Optic.Pair2.mk 1 (Optic.Pair2.mk 10 20))\n" ++
-          "#term Result.map (fun (st : Optic.Store Nat (List Nat)) => st.2 42) (Optic.List.atL 1 (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))\n" ++
-          "#term Result.map Optic.Store.extract (Optic.List.atL 5 (List.cons 1 List.nil))")
+          "#term Data.Result.map (fun (st : Optic.Store Nat (List Nat)) => st.2 42) (Optic.List.atL 1 (List.cons 1 (List.cons 2 (List.cons 3 List.nil))))\n" ++
+          "#term Data.Result.map Optic.Store.extract (Optic.List.atL 5 (List.cons 1 List.nil))")
           ["(5, 2, ())", "(1, (11, 20, ()), ())", ".ok (.cons 1 (.cons 42 (.cons 3 .nil)))", ".err .outOfBounds"] },
     { name := "zoom, affine borrows and traversals", run := fun _ =>
         okOptic ("import Optic\n#term Optic.zoom Optic.Pair2.fstL (fun (n : Nat) => Result.ok (n, n + 1)) (Optic.Pair2.mk 7 8)\n" ++
@@ -51,12 +51,12 @@ def opticGroup : Group where
     { name := "the frame rule for values: a zoom keeps every independent place", run := fun _ => do
         okOptic ("import Optic\n" ++
           "def t (m : Nat → Result (Unit × Nat)) (s : Optic.Pair2 Nat Nat) :\n" ++
-          "    Result.All (fun (p : Unit × Optic.Pair2 Nat Nat) => (Optic.Pair2.sndL p.2).1 = (Optic.Pair2.sndL s).1) (Optic.zoom Optic.Pair2.fstL m s) :=\n" ++
+          "    Data.Result.All (fun (p : Unit × Optic.Pair2 Nat Nat) => (Optic.Pair2.sndL p.2).1 = (Optic.Pair2.sndL s).1) (Optic.zoom Optic.Pair2.fstL m s) :=\n" ++
           "  Optic.zoom.frame Optic.Pair2.fstL Optic.Pair2.sndL Optic.Pair2.indep m s")
         -- the zoomed place itself is not kept
         failsOptic ("import Optic\n" ++
           "def bad (m : Nat → Result (Unit × Nat)) (s : Optic.Pair2 Nat Nat) :\n" ++
-          "    Result.All (fun (p : Unit × Optic.Pair2 Nat Nat) => (Optic.Pair2.fstL p.2).1 = (Optic.Pair2.fstL s).1) (Optic.zoom Optic.Pair2.fstL m s) :=\n" ++
+          "    Data.Result.All (fun (p : Unit × Optic.Pair2 Nat Nat) => (Optic.Pair2.fstL p.2).1 = (Optic.Pair2.fstL s).1) (Optic.zoom Optic.Pair2.fstL m s) :=\n" ++
           "  Optic.zoom.frame Optic.Pair2.fstL Optic.Pair2.sndL Optic.Pair2.indep m s") "type mismatch" },
     { name := "profunctor optics: one optic, five interpretations, and the class laws", run := fun _ =>
         okOptic ("import Optic\n" ++

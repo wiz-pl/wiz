@@ -6,7 +6,7 @@ import FeralCore
 -- fn idf (a : U64) requires (True) ensures (result = a) : U64 := a
 def idf (a : U64) : Result U64 := Result.ok a
 def idf.Spec (a : U64) : Prop :=
-  (True) → Result.Holds (fun (r : U64) => (r = a)) (idf a)
+  (True) → Data.Result.Holds (fun (r : U64) => (r = a)) (idf a)
 
 -- fn bump {'a} (x : &'a mut U64) (step : U64)
 --   requires (Nat.lt x.val 100 = .true)
@@ -19,13 +19,13 @@ def bump {0 ρ : Region} (1 x : Uniq ρ U64) (step : U64) : Result1 U64 (Uniq ρ
   | .err e => .err e x)
 def bump.Spec (x : U64) (step : U64) : Prop :=
   (Nat.lt x.val 100 = .true) →
-    Result.Holds (fun (r : (U64 × U64)) => (r.2.val = Nat.add x.val step.val) × (r.1 = r.2))
+    Data.Result.Holds (fun (r : (U64 × U64)) => (r.2.val = Nat.add x.val step.val) × (r.1 = r.2))
       (Uniq.borrow Region.static x (fun ρ1 h1 l1 x => bump x step))
 
 def idf_ok (a : U64) : idf.Spec a := fun _ => rfl
 #check @bump.Spec
 
-#term Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
+#term Data.Result.map (fun (u : U64) => u.val) (idf (U64.lit 7))
 -- .ok 7
 
 def run (n : Nat) : Result (Nat × Nat) :=

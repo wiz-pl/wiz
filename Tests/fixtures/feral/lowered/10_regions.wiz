@@ -41,5 +41,5 @@ def main : Result U64 :=
         | .err e => .err e)
       | .err e => .err e))
 
-#term Result.map U64.toNat main
+#term Data.Result.map U64.toNat main
 -- .ok 8

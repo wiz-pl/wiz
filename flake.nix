@@ -926,8 +926,10 @@ EOF
               if grep -a -R -E '/nix/store/[0-9a-z]{32}-' site >/dev/null; then
                 echo "docs-site: a page names a build store path" >&2; exit 1
               fi
-              if grep -a -R "$PWD" site >/dev/null; then
-                echo "docs-site: a page names the build root" >&2; exit 1
+              if grep -a -R -l "$PWD" site > "$TMPDIR/build-root-pages" 2>/dev/null; then
+                echo "docs-site: a page names the build root:" >&2
+                sed "s|^|  |" "$TMPDIR/build-root-pages" >&2
+                exit 1
               fi
               runHook postCheck
             '';

@@ -43,7 +43,7 @@ end
 def swap_ok (a b : U64) : swap.Spec a b := (rfl, rfl)
 def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 
-#term Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
+#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
 
 -- ## 3. On the heap: the same function, its arguments in two cells
 --
@@ -52,7 +52,7 @@ def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 -- cells' values (the shape `Uniq.borrow` gives a caller).
 
 def swapCells (p q : Nat) : Prog U64 Unit :=
-  HeapBorrow.Prog.borrowMut2 p q (fun a b => Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
+  HeapBorrow.Prog.borrowMut2 p q (fun a b => Data.Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
 
 -- (a) by the x-tactics directly: `xgo` steps through the reads, the Feral function (which
 -- computes to `.ok (b, a)`) and the writes

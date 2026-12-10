@@ -54,5 +54,5 @@ def main : Result LList :=
     | .err e => .err e)
   | .err e => .err e
 
-#term Result.map LList.toNats main
+#term Data.Result.map LList.toNats main
 -- .ok [2, 3, 7]

@@ -27,7 +27,7 @@ def main (c : Bool) : Result (U64 × U64) :=
   | .ok p => let (b, a) := p; .ok (a, b)
   | .err e => .err e
 
-#term Result.map (fun (p : U64 × U64) => let (a, b) := p; ((a.val, b.val) : Nat × Nat)) (main .true)
+#term Data.Result.map (fun (p : U64 × U64) => let (a, b) := p; ((a.val, b.val) : Nat × Nat)) (main .true)
 -- .ok (10, 2)
-#term Result.map (fun (p : U64 × U64) => let (a, b) := p; ((a.val, b.val) : Nat × Nat)) (main .false)
+#term Data.Result.map (fun (p : U64 × U64) => let (a, b) := p; ((a.val, b.val) : Nat × Nat)) (main .false)
 -- .ok (1, 10)
