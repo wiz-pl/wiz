@@ -199,8 +199,8 @@ def runReopenFast (n : Nat) (path : String) : EIO Unit := do
 def runQuery (n : Nat) (path : String) : EIO Unit := do
   h ← openQ path schema;
   s ← getQ h;
-  let res := QCursor.foldWith
-    (QCursor.filterKey (Scry.QuireCore.KeyPred.eq (u64 2)) (QSnapshot.indexOnlyRange stateIndex Scry.QuireCore.KeyRange.all s))
+  let res := Scry.QuireCursor.QCursor.foldWith
+    (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.eq (u64 2)) (Scry.QuireCursor.QSnapshot.indexOnlyRange stateIndex Scry.QuireCore.KeyRange.all s))
     (fun acc _ => Nat.succ acc) 0;
   closeQ h;
   EIO.lift (IO.println (String.append "count " (Nat.toString res.1)));

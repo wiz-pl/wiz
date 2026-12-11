@@ -74,7 +74,7 @@ def has (s : QSnapshot) (i : Nat) : Bool :=
 
 /-- The equality query the benchmark runs: `indexCursor` + `filterKey`. -/
 def eqCost (s : QSnapshot) (d : IndexDef) (v : U64) : Nat × Scry.QuireCore.Cost :=
-  QCursor.foldWith (QCursor.filterKey (Scry.QuireCore.KeyPred.eq v) (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
+  Scry.QuireCursor.QCursor.foldWith (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.eq v) (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
 
 /-- A node with a distinctive value, for the batch tests. -/
@@ -107,11 +107,11 @@ def countRejected (os : List Outcome) : Nat :=
     | .rejected _ => Nat.succ n) 0 os
 
 def allCost (s : QSnapshot) (d : IndexDef) : Nat × Scry.QuireCore.Cost :=
-  QCursor.foldWith (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s) (fun n _ => Nat.succ n) 0
+  Scry.QuireCursor.QCursor.foldWith (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s) (fun n _ => Nat.succ n) 0
 
 def rangeCost (s : QSnapshot) (d : IndexDef) (lo hi : U64) : Nat × Scry.QuireCore.Cost :=
-  QCursor.foldWith
-    (QCursor.filterKey (Scry.QuireCore.KeyPred.between lo hi) (QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
+  Scry.QuireCursor.QCursor.foldWith
+    (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.between lo hi) (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
 
 /-- The group-commit checks: one generation for a group, the crash between the pages
@@ -297,8 +297,8 @@ def main : IO Unit := EIO.toIO (do
   r11 ← expect r10 "a range reads fewer pages than a full scan and no node"
     (Bool.and (Nat.lt rng.2.pages all.2.pages) (Nat.beq rng.2.nodes 0));
   -- The index→primary composite: one leaf read per result.
-  let followed := QCursor.foldWith
-    (QSnapshot.indexNodesWhere stateIndex (Scry.QuireCore.KeyPred.eq (u64 2)) s1) (fun n _ => Nat.succ n) 0;
+  let followed := Scry.QuireCursor.QCursor.foldWith
+    (Scry.QuireCursor.QSnapshot.indexNodesWhere stateIndex (Scry.QuireCore.KeyPred.eq (u64 2)) s1) (fun n _ => Nat.succ n) 0;
   r12 ← expect r11 "follow returns 100 nodes" (Nat.beq followed.1 100);
   r13 ← expect r12 "follow reads one primary page per node"
     (Nat.beq followed.2.nodes 100);

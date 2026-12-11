@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "cfa500d744670dfb059470cbe709d955585514f39481632575340c96990ecd68"
+def legacySourceDigest : String := "57953c44f475e09aed7ea8cc633b2ddf30ff3da63b95cd494f887eb31750a648"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -4777,37 +4777,6 @@ def legacyNameKeys : List String := [
   "Scry.Quire#qnodeOr",
   "Scry.Quire#qsetField",
   "Scry.Quire#tryPutQ",
-  "Scry.QuireCursor#QAdvance",
-  "Scry.QuireCursor#QAdvanced",
-  "Scry.QuireCursor#QCursor",
-  "Scry.QuireCursor#QCursor.close",
-  "Scry.QuireCursor#QCursor.filterKey",
-  "Scry.QuireCursor#QCursor.filterOnNode",
-  "Scry.QuireCursor#QCursor.firstWith",
-  "Scry.QuireCursor#QCursor.fold",
-  "Scry.QuireCursor#QCursor.foldPlan",
-  "Scry.QuireCursor#QCursor.foldUntilPlan",
-  "Scry.QuireCursor#QCursor.foldWith",
-  "Scry.QuireCursor#QCursor.length",
-  "Scry.QuireCursor#QCursor.next",
-  "Scry.QuireCursor#QCursor.ofIndex",
-  "Scry.QuireCursor#QCursor.pushKey",
-  "Scry.QuireCursor#QFactsLive",
-  "Scry.QuireCursor#QFoldFacts",
-  "Scry.QuireCursor#QGlobalSlots",
-  "Scry.QuireCursor#QLiveList",
-  "Scry.QuireCursor#QOrdOf",
-  "Scry.QuireCursor#QPlan",
-  "Scry.QuireCursor#QPlan.fuel",
-  "Scry.QuireCursor#QSnapshot.indexCursor",
-  "Scry.QuireCursor#QSnapshot.indexCursorRange",
-  "Scry.QuireCursor#QSnapshot.indexNodes",
-  "Scry.QuireCursor#QSnapshot.indexNodesAll",
-  "Scry.QuireCursor#QSnapshot.indexNodesRange",
-  "Scry.QuireCursor#QSnapshot.indexNodesWhere",
-  "Scry.QuireCursor#QSnapshot.indexOnlyRange",
-  "Scry.QuireCursor#QSnapshot.indexOnlyWhere",
-  "Scry.QuireCursor#QStep",
   "Scry.QuireFindings#Scry.FindingKey",
   "Scry.QuireFindings#Scry.FindingKey.ofRec",
   "Scry.QuireFindings#Scry.FindingsIndexRow",
