@@ -11,7 +11,7 @@ import Scry.Models
 
 The lowering half of scry's C# frontend (design `CSHARP.md` §3). It takes a
 tree-sitter-c-sharp store (the shim's, or a checked-in `scry-cst` spill) through the
-`Scry.Cst` view of `Scry.CsCst` (the interface the C lowering walks) and lowers every
+`Scry.Lower.Cst` view of `Scry.CsCst` (the interface the C lowering walks) and lowers every
 method, constructor and property accessor to a `Wil.Func`.
 
 The conventions that rules depend on:
@@ -67,7 +67,7 @@ policy the callback table (`Scry.CsLower.Cs.callbacks`) knows (`List.ForEach`, `
 to the receiver's value (the element abstraction the lowering has); the call still passes
 an opaque function value.
 
-What is not modelled is **havoc plus a warning** (`Scry.Warning`, with the node's
+What is not modelled is **havoc plus a warning** (`Scry.Lower.Warning`, with the node's
 origin): `out`/`ref` targets (havoc'd after the call), floating point arithmetic, calls
 through delegates, a name a pattern declares *inside* a subpattern (`{ P: var x }`),
 which would need a path the lowering does not build, and a lambda whose call site is not
@@ -159,12 +159,12 @@ def Scry.CsLower.Cs.isRefTy (t : Wil.Ty) : Bool := match t with
 
 /-- The spelling of a type node with generic arguments and `?` erased (`List<string>`
 is `List`, `string?` is `string`, arrays keep `[]`). -/
-partial def Scry.CsLower.Cs.typeText (c : Scry.Cst) (n : Nat) : String :=
+partial def Scry.CsLower.Cs.typeText (c : Scry.Lower.Cst) (n : Nat) : String :=
   let k := c.kindOf n;
   if String.eq k "generic_name" then match c.childrenOf n with
     | .cons i _ => c.textOf i
     | .nil => c.textOf n
-  else if String.eq k "qualified_name" then match Scry.childF c n "qualifier", Scry.childF c n "name" with
+  else if String.eq k "qualified_name" then match Scry.Lower.childF c n "qualifier", Scry.Lower.childF c n "name" with
     | .some q, .some m => Scry.CsLower.Cs.typeText c q ++ "." ++ Scry.CsLower.Cs.typeText c m
     | _, _ => c.textOf n
   else if String.eq k "nullable_type" then match c.childrenOf n with
@@ -177,8 +177,8 @@ partial def Scry.CsLower.Cs.typeText (c : Scry.Cst) (n : Nat) : String :=
 
 /-- Is a declaration's `type:` child a `nullable_type` (`T?`)? Only the top level
 matters: `string?[]` is an array of nullable strings, not a nullable array. -/
-def Scry.CsLower.Cs.typeNullable (c : Scry.Cst) (n : Nat) : Bool :=
-  match Scry.childF c n "type" with
+def Scry.CsLower.Cs.typeNullable (c : Scry.Lower.Cst) (n : Nat) : Bool :=
+  match Scry.Lower.childF c n "type" with
   | .some t => String.eq (c.kindOf t) "nullable_type"
   | .none => .false
 
@@ -260,7 +260,7 @@ def Scry.CsLower.Cs.refTy (enums : List String) (t : String) : Bool :=
 
 /-- The annotation of an initialiser whose declared type is `var`: C# infers `T?` from
 an `as`/`?.`/`null` expression, and leaves the variable non-null-annotated otherwise. -/
-def Scry.CsLower.Cs.exprAnn (c : Scry.Cst) (e : Nat) : Scry.CsLower.Cs.NullAnn :=
+def Scry.CsLower.Cs.exprAnn (c : Scry.Lower.Cst) (e : Nat) : Scry.CsLower.Cs.NullAnn :=
   let k := c.kindOf e;
   if Bool.or (String.eq k "as_expression")
       (Bool.or (String.eq k "conditional_access_expression") (String.eq k "null_literal")) then
@@ -366,8 +366,8 @@ without `?` is oblivious to the nullness analysis. The type spelling is used
 uncanonicalised: `wilTy` maps every non-primitive name to a pointer, so the only
 misclassification would be an enum treated as a reference, and an enum value is non-null
 either way. -/
-def Scry.CsLower.Cs.annAt (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (n : Nat) : Scry.CsLower.Cs.NullAnn :=
-  match Scry.childF c n "type" with
+def Scry.CsLower.Cs.annAt (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (n : Nat) : Scry.CsLower.Cs.NullAnn :=
+  match Scry.Lower.childF c n "type" with
   | .some t =>
     if String.eq (c.kindOf t) "nullable_type" then .maybeNull
     else if Bool.and u.nullableCtx (Scry.CsLower.Cs.refTy u.enums (Scry.CsLower.Cs.typeText c t)) then
@@ -429,7 +429,7 @@ structure Scry.CsLower.Cs.LFn where
 
 /-- The lowering state: the C lowering's block builder plus C#'s scope. -/
 structure Scry.CsLower.Cs.LS where
-  ls : Scry.LState
+  ls : Scry.Lower.LState
   env : List Scry.CsLower.Cs.Local
   cls : Scry.CsLower.Cs.Cls
   unit : Scry.CsLower.Cs.Unit
@@ -472,7 +472,7 @@ def Scry.CsLower.Cs.st : Scry.CsLower.Cs.M Scry.CsLower.Cs.LS := fun s => (s, s)
 def Scry.CsLower.Cs.modify (f : Scry.CsLower.Cs.LS → Scry.CsLower.Cs.LS) : Scry.CsLower.Cs.M Unit := fun s => (f s, ())
 
 /-- Run a block-builder action of the C lowering. -/
-def Scry.CsLower.Cs.lift {A : Type} (m : Scry.LM A) : Scry.CsLower.Cs.M A := fun s =>
+def Scry.CsLower.Cs.lift {A : Type} (m : Scry.Lower.LM A) : Scry.CsLower.Cs.M A := fun s =>
   match m s.ls with
   | (ls1, a) => ({ s with ls := ls1 }, a)
 
@@ -548,9 +548,9 @@ def Scry.CsLower.Cs.fieldIndex : Nat → String → List (String × String) → 
 
 -- ## Emitting
 
-def Scry.CsLower.Cs.warn (c : Scry.Cst) (n : Nat) (m : String) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.warnAt c n m)
+def Scry.CsLower.Cs.warn (c : Scry.Lower.Cst) (n : Nat) (m : String) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.Lower.warnAt c n m)
 
-/-- The numeric encoding of an annotation in `Scry.LState.nullFacts` (the lowering state
+/-- The numeric encoding of an annotation in `Scry.Lower.LState.nullFacts` (the lowering state
 is in the shared module and cannot name this one's types). -/
 def Scry.CsLower.Cs.annCode : Scry.CsLower.Cs.NullAnn → Nat
   | .maybeNull => 0
@@ -580,18 +580,18 @@ def Scry.CsLower.Cs.recordPoint (node v : Nat) (k : Scry.CsLower.Cs.PointKind) :
   Scry.CsLower.Cs.modify (fun s => { s with ls := { s.ls with
     nullPoints := List.cons (s.ls.fname, node, v, Scry.CsLower.Cs.pointCode k) s.ls.nullPoints } })
 
-def Scry.CsLower.Cs.fresh (ty : Wil.Ty) : Scry.CsLower.Cs.M Wil.Var := Scry.CsLower.Cs.lift (Scry.fresh ty)
+def Scry.CsLower.Cs.fresh (ty : Wil.Ty) : Scry.CsLower.Cs.M Wil.Var := Scry.CsLower.Cs.lift (Scry.Lower.fresh ty)
 
-def Scry.CsLower.Cs.emit (c : Scry.Cst) (n : Nat) (st : Wil.Stmt) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.emitAt c n st)
+def Scry.CsLower.Cs.emit (c : Scry.Lower.Cst) (n : Nat) (st : Wil.Stmt) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.Lower.emitAt c n st)
 
-def Scry.CsLower.Cs.seal (c : Scry.Cst) (n : Nat) (t : Wil.Term) : Scry.CsLower.Cs.M Unit :=
-  Scry.CsLower.Cs.lift (Scry.seal (Wil.withTermOrigin t (Scry.originOf c n)))
+def Scry.CsLower.Cs.seal (c : Scry.Lower.Cst) (n : Nat) (t : Wil.Term) : Scry.CsLower.Cs.M Unit :=
+  Scry.CsLower.Cs.lift (Scry.Lower.seal (Wil.withTermOrigin t (Scry.Lower.originOf c n)))
 
-def Scry.CsLower.Cs.newBlock : Scry.CsLower.Cs.M Nat := Scry.CsLower.Cs.lift Scry.newBlock
+def Scry.CsLower.Cs.newBlock : Scry.CsLower.Cs.M Nat := Scry.CsLower.Cs.lift Scry.Lower.newBlock
 
-def Scry.CsLower.Cs.startBlock (b : Nat) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.startBlock b)
+def Scry.CsLower.Cs.startBlock (b : Nat) : Scry.CsLower.Cs.M Unit := Scry.CsLower.Cs.lift (Scry.Lower.startBlock b)
 
-def Scry.CsLower.Cs.goto (c : Scry.Cst) (n : Nat) (b : Nat) : Scry.CsLower.Cs.M Unit :=
+def Scry.CsLower.Cs.goto (c : Scry.Lower.Cst) (n : Nat) (b : Nat) : Scry.CsLower.Cs.M Unit :=
   Scry.CsLower.Cs.seal c n (.goto (Wil.mkBlockId b) Wil.noSpan)
 
 def Scry.CsLower.Cs.live : Scry.CsLower.Cs.M Bool := do
@@ -610,14 +610,14 @@ def Scry.CsLower.Cs.ev (v : Wil.Var) (ty : String) : Scry.CsLower.Cs.EV := Scry.
 def Scry.CsLower.Cs.evFn (v : Wil.Var) (ty : String) (f : Option String) : Scry.CsLower.Cs.EV :=
   Scry.CsLower.Cs.EV.mk v ty f
 
-def Scry.CsLower.Cs.havoc (c : Scry.Cst) (n : Nat) (ty : Wil.Ty) (what : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+def Scry.CsLower.Cs.havoc (c : Scry.Lower.Cst) (n : Nat) (ty : Wil.Ty) (what : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   Scry.CsLower.Cs.warn c n (what ++ " not modelled: havoc");
   v ← Scry.CsLower.Cs.fresh ty;
   Scry.CsLower.Cs.emit c n (Wil.havoc v);
   Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev v "?")
 
 /-- A fresh bit for a nondeterministic branch, and the condition `bit != 0`. -/
-def Scry.CsLower.Cs.coin (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
+def Scry.CsLower.Cs.coin (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
   h ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
   Scry.CsLower.Cs.emit c n (Wil.havoc h);
   z ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
@@ -627,7 +627,7 @@ def Scry.CsLower.Cs.coin (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond :
 /-- A fresh nondeterministic bit as a value: a runtime test the lowering does not decide
 (a type test, a property pattern's conditions). Both outcomes are possible, which is the
 honest abstraction for taint; it is not a warning, because nothing is skipped. -/
-def Scry.CsLower.Cs.freshBit (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Var := do
+def Scry.CsLower.Cs.freshBit (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Var := do
   b ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
   Scry.CsLower.Cs.emit c n (Wil.havoc b);
   Scry.CsLower.Cs.pure b
@@ -644,7 +644,7 @@ def Scry.CsLower.Cs.mayNullAt (n : Nat) (v : Wil.Var) : Scry.CsLower.Cs.M Unit :
 pattern is never null (C# does not match a type against null), so a pattern's boolean is
 made to imply this; the nullness analysis then refines `x` on the test's true edge
 through the branch condition. -/
-def Scry.CsLower.Cs.nonNullBit (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Var := do
+def Scry.CsLower.Cs.nonNullBit (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Var := do
   z ← Scry.CsLower.Cs.fresh x.v.ty;
   Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default x.v.ty));
   b ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
@@ -652,7 +652,7 @@ def Scry.CsLower.Cs.nonNullBit (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV)
   Scry.CsLower.Cs.pure b
 
 /-- `a && b` as a one-bit value. -/
-def Scry.CsLower.Cs.andBit (c : Scry.Cst) (n : Nat) (a b : Wil.Var) : Scry.CsLower.Cs.M Wil.Var := do
+def Scry.CsLower.Cs.andBit (c : Scry.Lower.Cst) (n : Nat) (a b : Wil.Var) : Scry.CsLower.Cs.M Wil.Var := do
   r ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
   Scry.CsLower.Cs.emit c n (Wil.binop r .and a b);
   Scry.CsLower.Cs.pure r
@@ -660,7 +660,7 @@ def Scry.CsLower.Cs.andBit (c : Scry.Cst) (n : Nat) (a b : Wil.Var) : Scry.CsLow
 /-- `x == null` (`isNull := .true`) or `x != null` (`isNull := .false`) as a
 `System.Boolean` bit: the default value of `x`'s type is the null of a pointer and the
 zero of an integer, so one comparison covers both. -/
-def Scry.CsLower.Cs.nullTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (isNull : Bool) :
+def Scry.CsLower.Cs.nullTest (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (isNull : Bool) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   z ← Scry.CsLower.Cs.fresh x.v.ty;
   Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default x.v.ty));
@@ -700,7 +700,7 @@ def Scry.CsLower.Cs.maybeNullCall (name : String) : Bool :=
      ".Find", ".FindAsync", "System.Environment.GetEnvironmentVariable"]
 
 /-- A direct call with a result. -/
-def Scry.CsLower.Cs.call (c : Scry.Cst) (n : Nat) (name : String) (args : List Wil.Var) (retTy : String) :
+def Scry.CsLower.Cs.call (c : Scry.Lower.Cst) (n : Nat) (name : String) (args : List Wil.Var) (retTy : String) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   wt ← Scry.CsLower.Cs.wilOf retTy;
   r ← Scry.CsLower.Cs.fresh wt;
@@ -765,7 +765,7 @@ def Scry.CsLower.Cs.nthArg : List Wil.Var → Nat → Option Wil.Var
 
 /-- Emit the template of a known expansion, or `.none` when its argument is absent (a
 malformed call falls back to the ordinary path rather than becoming havoc-free). -/
-partial def Scry.CsLower.Cs.expandCall (c : Scry.Cst) (n : Nat) (e : Scry.CsLower.Cs.Expand)
+partial def Scry.CsLower.Cs.expandCall (c : Scry.Lower.Cst) (n : Nat) (e : Scry.CsLower.Cs.Expand)
     (args : List Wil.Var) : Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV) :=
   match e with
   | .arg i => match Scry.CsLower.Cs.nthArg args i with
@@ -802,7 +802,7 @@ def Scry.CsLower.Cs.setLocalFn (name : String) (f : Option String) : Scry.CsLowe
 
 /-- Declare a local: a fresh register initialised from `e` (a copy, so later writes do
 not alias the initialiser's register). -/
-def Scry.CsLower.Cs.declareA (c : Scry.Cst) (n : Nat) (name : String) (ty awaitTy : String)
+def Scry.CsLower.Cs.declareA (c : Scry.Lower.Cst) (n : Nat) (name : String) (ty awaitTy : String)
     (ann : Scry.CsLower.Cs.NullAnn) (e : Option Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Var := do
   wt ← Scry.CsLower.Cs.wilOf ty;
   v ← Scry.CsLower.Cs.fresh wt;
@@ -816,7 +816,7 @@ def Scry.CsLower.Cs.declareA (c : Scry.Cst) (n : Nat) (name : String) (ty awaitT
 /-- Declare a pattern's local and schedule its assignment on the edge where the binding
 holds: the operand is copied into the local only there, so before that the local has no
 value (and no taint flow). -/
-def Scry.CsLower.Cs.patternBinding (c : Scry.Cst) (p : Nat) (positive : Bool) (name : String)
+def Scry.CsLower.Cs.patternBinding (c : Scry.Lower.Cst) (p : Nat) (positive : Bool) (name : String)
     (ty : String) (src : Wil.Var) : Scry.CsLower.Cs.M Unit := do
   wt ← Scry.CsLower.Cs.wilOf ty;
   v ← Scry.CsLower.Cs.fresh wt;
@@ -824,7 +824,7 @@ def Scry.CsLower.Cs.patternBinding (c : Scry.Cst) (p : Nat) (positive : Bool) (n
   Scry.CsLower.Cs.modify (fun s =>
     { s with pending := .cons (Scry.CsLower.Cs.PatBind.mk positive v src) s.pending })
 
-def Scry.CsLower.Cs.declare (c : Scry.Cst) (n : Nat) (name : String) (ty : String)
+def Scry.CsLower.Cs.declare (c : Scry.Lower.Cst) (n : Nat) (name : String) (ty : String)
     (ann : Scry.CsLower.Cs.NullAnn) (e : Option Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Var :=
   Scry.CsLower.Cs.declareA c n name ty "" ann e
 
@@ -833,7 +833,7 @@ def Scry.CsLower.Cs.ownMethod (s : Scry.CsLower.Cs.LS) (m : String) : Option Scr
   List.find (fun x => String.eq x.name m) s.cls.methods
 
 /-- The name of a `simple name` node (an identifier or the identifier of a generic name). -/
-def Scry.CsLower.Cs.nameText (c : Scry.Cst) (n : Nat) : String :=
+def Scry.CsLower.Cs.nameText (c : Scry.Lower.Cst) (n : Nat) : String :=
   match String.eq (c.kindOf n) "generic_name" with
   | .true => match c.childrenOf n with
     | .cons i _ => c.textOf i
@@ -855,7 +855,7 @@ def Scry.CsLower.Cs.nameofText (s : String) : String :=
   | .nil => "nameof"
 
 /-- The binary operator token of a node. -/
-def Scry.CsLower.Cs.opOf (c : Scry.Cst) (n : Nat) : String := Scry.tokenF c n "operator"
+def Scry.CsLower.Cs.opOf (c : Scry.Lower.Cst) (n : Nat) : String := Scry.Lower.tokenF c n "operator"
 
 def Scry.CsLower.Cs.arith (op : String) : Option Wil.Op :=
   if String.eq op "+" then .some .add
@@ -880,11 +880,11 @@ def Scry.CsLower.Cs.arith (op : String) : Option Wil.Op :=
 
 /-- Every identifier spelling in a subtree (a conservative free-name scan; it descends
 past scopes, which only ever adds names a warning can ignore). -/
-partial def Scry.CsLower.Cs.identsIn (c : Scry.Cst) (n : Nat) : List String :=
+partial def Scry.CsLower.Cs.identsIn (c : Scry.Lower.Cst) (n : Nat) : List String :=
   List.concat (List.map (fun j =>
     match String.eq (c.kindOf j) "identifier" with
     | .true => .cons (c.textOf j) .nil
-    | .false => Scry.CsLower.Cs.identsIn c j) (Scry.kids c n))
+    | .false => Scry.CsLower.Cs.identsIn c j) (Scry.Lower.kids c n))
 
 /-- `+=` is `+`, and so on. -/
 def Scry.CsLower.Cs.compoundOp (op : String) : String := String.dropEnd 1 op
@@ -895,14 +895,14 @@ def Scry.CsLower.Cs.setupParams : List (String × String × Scry.CsLower.Cs.Null
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons p rest => do
     wt ← Scry.CsLower.Cs.wilOf p.2.1;
-    v ← Scry.CsLower.Cs.lift (Scry.freshParam wt);
+    v ← Scry.CsLower.Cs.lift (Scry.Lower.freshParam wt);
     Scry.CsLower.Cs.bindLocal p.1 v p.2.1;
     Scry.CsLower.Cs.recordAnn v p.2.2;
     Scry.CsLower.Cs.setupParams rest
 
 /-- Warn once for each recorded lambda that was never invoked in this method: its body
 was not lowered, and the warning names the local or field whose call site is unknown. -/
-partial def Scry.CsLower.Cs.warnLams (c : Scry.Cst) : List (String × Scry.CsLower.Cs.Lam) → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.warnLams (c : Scry.Lower.Cst) : List (String × Scry.CsLower.Cs.Lam) → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons (_, l) rest => do
     (match l.used with
@@ -977,7 +977,7 @@ def Scry.CsLower.Cs.callbackOf (name : String) (arity : Nat) : Option Scry.CsLow
 mutual
 /-- If `n` names a type (an identifier not in scope, a dotted path of such, a predefined
 type), its canonical name. -/
-partial def Scry.CsLower.Cs.typePath (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
+partial def Scry.CsLower.Cs.typePath (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf n;
   if Bool.or (String.eq k "identifier") (String.eq k "generic_name") then
@@ -989,7 +989,7 @@ partial def Scry.CsLower.Cs.typePath (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.
       | .none => Scry.CsLower.Cs.pure (.some (Scry.CsLower.Cs.canon s.unit s.cls nm))
   else if String.eq k "predefined_type" then Scry.CsLower.Cs.pure (.some (Scry.CsLower.Cs.canon s.unit s.cls (c.textOf n)))
   else if String.eq k "member_access_expression" then
-    match Scry.childF c n "expression", Scry.childF c n "name" with
+    match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "name" with
     | .some e, .some m => do
       p ← Scry.CsLower.Cs.typePath c e;
       match p with
@@ -1036,14 +1036,14 @@ def Scry.CsLower.Cs.asyncResult (name : String) : Option String :=
 
 /-- The simple method name of a call's function node (`""` when the callee is not a
 plain name or a member access). -/
-def Scry.CsLower.Cs.calleeSimple (c : Scry.Cst) (n : Nat) : String :=
-  match Scry.childF c n "function" with
+def Scry.CsLower.Cs.calleeSimple (c : Scry.Lower.Cst) (n : Nat) : String :=
+  match Scry.Lower.childF c n "function" with
   | .some f =>
     let fk := c.kindOf f;
     if Bool.or (String.eq fk "identifier") (String.eq fk "generic_name") then
       Scry.CsLower.Cs.nameText c f
     else if Bool.or (String.eq fk "member_access_expression") (String.eq fk "conditional_access_expression") then
-      match Scry.childF c f "name" with
+      match Scry.Lower.childF c f "name" with
       | .some mn => Scry.CsLower.Cs.nameText c mn
       | .none => ""
     else ""
@@ -1053,9 +1053,9 @@ def Scry.CsLower.Cs.calleeSimple (c : Scry.Cst) (n : Nat) : String :=
 can resolve it to a method of the unit (directly, on a type path, or on a local whose
 declared type is a class of the unit). Only pure lookups are used: the receiver is never
 lowered here, because the call itself has already been lowered. -/
-partial def Scry.CsLower.Cs.callRetRaw (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
+partial def Scry.CsLower.Cs.callRetRaw (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
   s ← Scry.CsLower.Cs.st;
-  match Scry.childF c n "function" with
+  match Scry.Lower.childF c n "function" with
   | .none => Scry.CsLower.Cs.pure (.none : Option String)
   | .some f =>
     let fk := c.kindOf f;
@@ -1064,7 +1064,7 @@ partial def Scry.CsLower.Cs.callRetRaw (c : Scry.Cst) (n : Nat) : Scry.CsLower.C
       | .some om => Scry.CsLower.Cs.pure (.some om.2.retRaw)
       | .none => Scry.CsLower.Cs.pure (.none : Option String)
     else if Bool.or (String.eq fk "member_access_expression") (String.eq fk "conditional_access_expression") then
-      match Scry.childF c f "expression", Scry.childF c f "name" with
+      match Scry.Lower.childF c f "expression", Scry.Lower.childF c f "name" with
       | .some e, .some mn => do
         let m := Scry.CsLower.Cs.nameText c mn;
         if String.eq (c.kindOf e) "this_expression" then
@@ -1090,15 +1090,15 @@ when the callee's CLR spelling can be read without lowering the receiver: a type
 gives `Type.M` (`HttpClient.GetStringAsync`), and an unresolved receiver falls back to
 the bare method name. What the name table `asyncResult` does not know, the value table
 still answers for a static call (`Task.Delay` yields nothing). -/
-partial def Scry.CsLower.Cs.tableAwaited (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
-  match Scry.childF c n "function" with
+partial def Scry.CsLower.Cs.tableAwaited (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M (Option String) := do
+  match Scry.Lower.childF c n "function" with
   | .none => Scry.CsLower.Cs.pure (.none : Option String)
   | .some f =>
     let fk := c.kindOf f;
     if Bool.or (String.eq fk "identifier") (String.eq fk "generic_name") then
       Scry.CsLower.Cs.pure (Scry.Models.csAwaitedType (Scry.CsLower.Cs.nameText c f))
     else if Bool.or (String.eq fk "member_access_expression") (String.eq fk "conditional_access_expression") then
-      match Scry.childF c f "expression", Scry.childF c f "name" with
+      match Scry.Lower.childF c f "expression", Scry.Lower.childF c f "name" with
       | .some r, .some mn => do
         let m := Scry.CsLower.Cs.nameText c mn;
         p ← Scry.CsLower.Cs.typePath c r;
@@ -1115,7 +1115,7 @@ partial def Scry.CsLower.Cs.tableAwaited (c : Scry.Cst) (n : Nat) : Scry.CsLower
 changes to the awaited `T`. The type comes from a unit method's raw
 `Task<T>`/`ValueTask<T>`, a local declared as `Task<T>`, the C# value table, or the async
 BCL name table; otherwise it is `?` and the value still flows. -/
-partial def Scry.CsLower.Cs.awaitedType (c : Scry.Cst) (e : Nat) (fallback : String) : Scry.CsLower.Cs.M String := do
+partial def Scry.CsLower.Cs.awaitedType (c : Scry.Lower.Cst) (e : Nat) (fallback : String) : Scry.CsLower.Cs.M String := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf e;
   if String.eq k "identifier" then
@@ -1153,19 +1153,19 @@ partial def Scry.CsLower.Cs.awaitedType (c : Scry.Cst) (e : Nat) (fallback : Str
 
 /-- The parameter names of a lambda (`x => …` is one `implicit_parameter`;
 `(x, int y) => …` is a `parameter_list`). -/
-def Scry.CsLower.Cs.lambdaParams (c : Scry.Cst) (n : Nat) : List String :=
-  match Scry.childF c n "parameters" with
+def Scry.CsLower.Cs.lambdaParams (c : Scry.Lower.Cst) (n : Nat) : List String :=
+  match Scry.Lower.childF c n "parameters" with
   | .some p =>
     if String.eq (c.kindOf p) "parameter_list" then
-      List.map (fun q => match Scry.childF c q "name" with
+      List.map (fun q => match Scry.Lower.childF c q "name" with
         | .some nm => c.textOf nm
-        | .none => c.textOf q) (Scry.childrenK c p "parameter")
+        | .none => c.textOf q) (Scry.Lower.childrenK c p "parameter")
     else .cons (c.textOf p) .nil
   | .none => .nil
 
 /-- A lambda's body and whether it is an expression or a block. -/
-def Scry.CsLower.Cs.lambdaBody (c : Scry.Cst) (n : Nat) : Option (Nat × Bool) :=
-  match Scry.childF c n "body" with
+def Scry.CsLower.Cs.lambdaBody (c : Scry.Lower.Cst) (n : Nat) : Option (Nat × Bool) :=
+  match Scry.Lower.childF c n "body" with
   | .some b => .some (b, Bool.not (String.eq (c.kindOf b) "block"))
   | .none => .none
 
@@ -1186,14 +1186,14 @@ def Scry.CsLower.Cs.markLamUsed (key : String) : Scry.CsLower.Cs.M Unit :=
 
 /-- An opaque function value for a lambda expression, with no warning (used when the
 lambda is recorded for an inline call site). -/
-def Scry.CsLower.Cs.lambdaValue (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+def Scry.CsLower.Cs.lambdaValue (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   r ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
   Scry.CsLower.Cs.emit c n (Wil.fnptr r ("$lambda:" ++ Nat.repr n));
   Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r "?")
 
 /-- The value of a lambda expression where no call site is known: an opaque function
 value plus a warning that names the site that would have invoked it. -/
-def Scry.CsLower.Cs.lambdaEscape (c : Scry.Cst) (n : Nat) (site : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+def Scry.CsLower.Cs.lambdaEscape (c : Scry.Lower.Cst) (n : Nat) (site : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   Scry.CsLower.Cs.warn c n (match String.eq site "" with
     | .true => "lambda body not lowered: no call site is known (it is passed as an argument or returned)"
     | .false => "lambda body not lowered: passed to " ++ site ++ ", whose call site is unknown");
@@ -1201,7 +1201,7 @@ def Scry.CsLower.Cs.lambdaEscape (c : Scry.Cst) (n : Nat) (site : String) : Scry
 
 /-- Record a lambda assigned to a local or field so a call in the same method can lower
 its body inline. -/
-def Scry.CsLower.Cs.registerLambda (c : Scry.Cst) (n : Nat) (key target : String) : Scry.CsLower.Cs.M Unit :=
+def Scry.CsLower.Cs.registerLambda (c : Scry.Lower.Cst) (n : Nat) (key target : String) : Scry.CsLower.Cs.M Unit :=
   match Scry.CsLower.Cs.lambdaBody c n with
   | .some b => Scry.CsLower.Cs.bindLam key
       (Scry.CsLower.Cs.Lam.mk (Scry.CsLower.Cs.lambdaParams c n) b.1 b.2 n target .false)
@@ -1210,7 +1210,7 @@ def Scry.CsLower.Cs.registerLambda (c : Scry.Cst) (n : Nat) (key target : String
 /-- The assignment target of a lambda, as `(key, human name)`: a local, or a field of
 the current class (instance or static) written directly or through `this`/the class
 name. -/
-partial def Scry.CsLower.Cs.lambdaTarget (c : Scry.Cst) (lhs : Nat) : Scry.CsLower.Cs.M (Option (String × String)) := do
+partial def Scry.CsLower.Cs.lambdaTarget (c : Scry.Lower.Cst) (lhs : Nat) : Scry.CsLower.Cs.M (Option (String × String)) := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf lhs;
   if String.eq k "identifier" then
@@ -1221,7 +1221,7 @@ partial def Scry.CsLower.Cs.lambdaTarget (c : Scry.Cst) (lhs : Nat) : Scry.CsLow
       | .some _ => Scry.CsLower.Cs.pure (.some (s.cls.qname ++ "." ++ nm, "field " ++ s.cls.qname ++ "." ++ nm))
       | .none => Scry.CsLower.Cs.pure (.none : Option (String × String))
   else if String.eq k "member_access_expression" then
-    match Scry.childF c lhs "expression", Scry.childF c lhs "name" with
+    match Scry.Lower.childF c lhs "expression", Scry.Lower.childF c lhs "name" with
     | .some e, .some mn => do
       let m := Scry.CsLower.Cs.nameText c mn;
       if String.eq (c.kindOf e) "this_expression" then
@@ -1242,7 +1242,7 @@ partial def Scry.CsLower.Cs.lambdaTarget (c : Scry.Cst) (lhs : Nat) : Scry.CsLow
 
 /-- Bind a lambda's parameters to the call's argument values, copying so an assignment
 to a parameter does not write the caller's register. -/
-partial def Scry.CsLower.Cs.bindLambdaArgs (c : Scry.Cst) (n : Nat) : List String → List Wil.Var → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.bindLambdaArgs (c : Scry.Lower.Cst) (n : Nat) : List String → List Wil.Var → Scry.CsLower.Cs.M Unit
   | .nil, _ => Scry.CsLower.Cs.pure ()
   | .cons p ps, args => match args with
     | .cons a rest => do
@@ -1259,7 +1259,7 @@ partial def Scry.CsLower.Cs.bindLambdaArgs (c : Scry.Cst) (n : Nat) : List Strin
 /-- Lower a recorded lambda's body inline at its call site. An expression body is its
 value; a block body gets an exit block that `return` jumps to, so a `return` inside the
 lambda does not return from the enclosing method. -/
-partial def Scry.CsLower.Cs.invokeLambda (c : Scry.Cst) (n : Nat) (key : String) (lam : Scry.CsLower.Cs.Lam)
+partial def Scry.CsLower.Cs.invokeLambda (c : Scry.Lower.Cst) (n : Nat) (key : String) (lam : Scry.CsLower.Cs.Lam)
     (args : List Wil.Var) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s0 ← Scry.CsLower.Cs.st;
   match List.any (fun k => String.eq k key) s0.lamBusy with
@@ -1296,7 +1296,7 @@ partial def Scry.CsLower.Cs.invokeLambda (c : Scry.Cst) (n : Nat) (key : String)
 /-- The value of one argument. A lambda or a method group passed to a callee we do not
 model is an opaque function value with a warning that names the callee; every other
 expression is lowered normally. -/
-partial def Scry.CsLower.Cs.argumentValue (c : Scry.Cst) (e : Nat) (site : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.argumentValue (c : Scry.Lower.Cst) (e : Nat) (site : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   if String.eq (c.kindOf e) "lambda_expression" then
     Scry.CsLower.Cs.lambdaEscape c e site
@@ -1319,18 +1319,18 @@ partial def Scry.CsLower.Cs.argumentValue (c : Scry.Cst) (e : Nat) (site : Strin
 /-- The argument expressions of an `argument_list`, lowered left to right; `out`
 declarations are collected to be bound (havoc'd) after the call. `site` is the callee's
 name for a lambda argument's warning (empty when the callee is not known). -/
-partial def Scry.CsLower.Cs.lowerArgsAt (c : Scry.Cst) (site : String) : List Nat → Scry.CsLower.Cs.M (List Wil.Var × List Nat)
+partial def Scry.CsLower.Cs.lowerArgsAt (c : Scry.Lower.Cst) (site : String) : List Nat → Scry.CsLower.Cs.M (List Wil.Var × List Nat)
   | .nil => Scry.CsLower.Cs.pure ((.nil : List Wil.Var), (.nil : List Nat))
   | .cons a rest => do
-    r ← (match Scry.childK c a "declaration_expression" with
+    r ← (match Scry.Lower.childK c a "declaration_expression" with
       | .some d => do
         v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
         Scry.CsLower.Cs.emit c d (Wil.cst v .nul);
         Scry.CsLower.Cs.pure (v, [d])
-      | .none => match Scry.childF c a "expression" with
+      | .none => match Scry.Lower.childF c a "expression" with
         | .some e => do
           x ← Scry.CsLower.Cs.argumentValue c e site;
-          outs ← (match Scry.childK c a "modifier" with
+          outs ← (match Scry.Lower.childK c a "modifier" with
             | .some m => match Bool.or (String.eq (c.textOf m) "out") (String.eq (c.textOf m) "ref") with
               | .true => Scry.CsLower.Cs.pure [e]
               | .false => Scry.CsLower.Cs.pure (.nil : List Nat)
@@ -1343,26 +1343,26 @@ partial def Scry.CsLower.Cs.lowerArgsAt (c : Scry.Cst) (site : String) : List Na
     Scry.CsLower.Cs.pure (List.cons r.1 more.1, List.append r.2 more.2)
 
 /-- `lowerArgsAt` with no callee name (an unknown argument site). -/
-def Scry.CsLower.Cs.lowerArgs (c : Scry.Cst) (xs : List Nat) : Scry.CsLower.Cs.M (List Wil.Var × List Nat) :=
+def Scry.CsLower.Cs.lowerArgs (c : Scry.Lower.Cst) (xs : List Nat) : Scry.CsLower.Cs.M (List Wil.Var × List Nat) :=
   Scry.CsLower.Cs.lowerArgsAt c "" xs
 
 /-- Evaluate a call's arguments and lower the recorded lambda's body inline. -/
-partial def Scry.CsLower.Cs.callLambda (c : Scry.Cst) (n : Nat) (key : String) (lam : Scry.CsLower.Cs.Lam) :
+partial def Scry.CsLower.Cs.callLambda (c : Scry.Lower.Cst) (n : Nat) (key : String) (lam : Scry.CsLower.Cs.Lam) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
-  let argsN : List Nat := match Scry.childF c n "arguments" with
-    | .some a => Scry.kids c a
+  let argsN : List Nat := match Scry.Lower.childF c n "arguments" with
+    | .some a => Scry.Lower.kids c a
     | .none => .nil;
   r ← Scry.CsLower.Cs.lowerArgsAt c ("lambda " ++ key) argsN;
   Scry.CsLower.Cs.bindOuts c r.2;
   Scry.CsLower.Cs.invokeLambda c n key lam r.1
 
 /-- After a call: an `out var x` declares `x`, an `out`/`ref` target is havoc'd. -/
-partial def Scry.CsLower.Cs.bindOuts (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.bindOuts (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons o rest => do
     Scry.CsLower.Cs.warn c o "out/ref argument not modelled: havoc";
     (match String.eq (c.kindOf o) "declaration_expression" with
-      | .true => match Scry.childF c o "name", Scry.childF c o "type" with
+      | .true => match Scry.Lower.childF c o "name", Scry.Lower.childF c o "type" with
         | .some nm, .some ty => do
           t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
           wt ← Scry.CsLower.Cs.wilOf t0;
@@ -1377,8 +1377,8 @@ partial def Scry.CsLower.Cs.bindOuts (c : Scry.Cst) : List Nat → Scry.CsLower.
 
 /-- The lambda node of an argument, when the argument is a lambda expression
 (`ForEach(x => …)`: the `argument` wraps it in its `expression` field). -/
-def Scry.CsLower.Cs.lambdaArg (c : Scry.Cst) (a : Nat) : Option Nat :=
-  match Scry.childF c a "expression" with
+def Scry.CsLower.Cs.lambdaArg (c : Scry.Lower.Cst) (a : Nat) : Option Nat :=
+  match Scry.Lower.childF c a "expression" with
   | .some e => match String.eq (c.kindOf e) "lambda_expression" with
     | .true => .some e
     | .false => .none
@@ -1389,7 +1389,7 @@ def Scry.CsLower.Cs.lambdaArg (c : Scry.Cst) (a : Nat) : Option Nat :=
 callback's position is inlined: its first parameter receives the value the table names
 (the receiver, for a collection operator), and the argument itself still lowers to an
 opaque `fnptr`. -/
-partial def Scry.CsLower.Cs.lowerArgCb (c : Scry.Cst) (n : Nat) (site : String) (cb : Scry.CsLower.Cs.Callback)
+partial def Scry.CsLower.Cs.lowerArgCb (c : Scry.Lower.Cst) (n : Nat) (site : String) (cb : Scry.CsLower.Cs.Callback)
     (soFar : List Wil.Var) (a : Nat) : Scry.CsLower.Cs.M (Wil.Var × List Nat) := do
   let idx := List.length soFar;
   match Scry.CsLower.Cs.lambdaArg c a with
@@ -1412,15 +1412,15 @@ partial def Scry.CsLower.Cs.lowerArgCb (c : Scry.Cst) (n : Nat) (site : String) 
     else do
       x ← Scry.CsLower.Cs.argumentValue c lamNode site;
       Scry.CsLower.Cs.pure (x.v, (.nil : List Nat))
-  | .none => match Scry.childK c a "declaration_expression" with
+  | .none => match Scry.Lower.childK c a "declaration_expression" with
     | .some d => do
       v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
       Scry.CsLower.Cs.emit c d (Wil.cst v .nul);
       Scry.CsLower.Cs.pure (v, [d])
-    | .none => match Scry.childF c a "expression" with
+    | .none => match Scry.Lower.childF c a "expression" with
       | .some e => do
         x ← Scry.CsLower.Cs.argumentValue c e site;
-        outs ← (match Scry.childK c a "modifier" with
+        outs ← (match Scry.Lower.childK c a "modifier" with
           | .some m => match Bool.or (String.eq (c.textOf m) "out") (String.eq (c.textOf m) "ref") with
             | .true => Scry.CsLower.Cs.pure [e]
             | .false => Scry.CsLower.Cs.pure (.nil : List Nat)
@@ -1432,7 +1432,7 @@ partial def Scry.CsLower.Cs.lowerArgCb (c : Scry.Cst) (n : Nat) (site : String) 
 
 /-- Lower a modelled call's arguments left to right, inlining a direct lambda at the
 callback's position. -/
-partial def Scry.CsLower.Cs.lowerArgsCb (c : Scry.Cst) (n : Nat) (site : String) (cb : Scry.CsLower.Cs.Callback)
+partial def Scry.CsLower.Cs.lowerArgsCb (c : Scry.Lower.Cst) (n : Nat) (site : String) (cb : Scry.CsLower.Cs.Callback)
     (soFar : List Wil.Var) : List Nat → Scry.CsLower.Cs.M (List Wil.Var × List Nat)
   | .nil => Scry.CsLower.Cs.pure ((.nil : List Wil.Var), (.nil : List Nat))
   | .cons a rest => do
@@ -1444,11 +1444,11 @@ partial def Scry.CsLower.Cs.lowerArgsCb (c : Scry.Cst) (n : Nat) (site : String)
 `Scry.CsLower.Cs.expansions` is emitted as its template (a copy, a concat, a guard) instead of a
 call; a lambda passed directly to a callee whose invocation policy the callback table
 knows is inlined at the call; every other name keeps the ordinary call. -/
-partial def Scry.CsLower.Cs.finishCall (c : Scry.Cst) (n : Nat) (name : String) (pre : List Wil.Var)
+partial def Scry.CsLower.Cs.finishCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (pre : List Wil.Var)
     (retTy : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
-  let argsN : List Nat := match Scry.childF c n "arguments" with
-    | .some a => Scry.kids c a
+  let argsN : List Nat := match Scry.Lower.childF c n "arguments" with
+    | .some a => Scry.Lower.kids c a
     | .none => .nil;
   let arity := Nat.add (List.length pre) (List.length argsN);
   match Scry.CsLower.Cs.callbackOf name arity with
@@ -1463,7 +1463,7 @@ partial def Scry.CsLower.Cs.finishCall (c : Scry.Cst) (n : Nat) (name : String) 
 
 /-- The ordinary call path: lower the arguments, then emit the call, or the template of
 a known expansion. -/
-partial def Scry.CsLower.Cs.ordinaryCall (c : Scry.Cst) (n : Nat) (name : String) (pre : List Wil.Var)
+partial def Scry.CsLower.Cs.ordinaryCall (c : Scry.Lower.Cst) (n : Nat) (name : String) (pre : List Wil.Var)
     (retTy : String) (argsN : List Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   r ← Scry.CsLower.Cs.lowerArgsAt c name argsN;
@@ -1484,7 +1484,7 @@ partial def Scry.CsLower.Cs.ordinaryCall (c : Scry.Cst) (n : Nat) (name : String
   | .none => callNow
 
 /-- The ordinary resolution for a bare call name. -/
-partial def Scry.CsLower.Cs.ownCall (c : Scry.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (m : String) :
+partial def Scry.CsLower.Cs.ownCall (c : Scry.Lower.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (m : String) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
   match Scry.CsLower.Cs.methodOwner s.unit s.cls m with
   | .some om => match om.2.isStatic, s.this with
@@ -1497,7 +1497,7 @@ partial def Scry.CsLower.Cs.ownCall (c : Scry.Cst) (n : Nat) (s : Scry.CsLower.C
 /-- `f(args)` for a bare name: a local holding a known method group calls its target
 directly (so the taint engine sees the callee); otherwise the unit's method table decides,
 and an unknown name warns (a delegate call with no known target). -/
-partial def Scry.CsLower.Cs.callByName (c : Scry.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (m : String) :
+partial def Scry.CsLower.Cs.callByName (c : Scry.Lower.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (m : String) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
   match Scry.CsLower.Cs.lookupLocal s m with
   | .some l => match l.fn with
@@ -1518,7 +1518,7 @@ def Scry.CsLower.Cs.instanceRetOf (s : Scry.CsLower.Cs.LS) (recvTy : String) (m 
 /-- An instance call `T.m(recv, args)`: a unit method when `T` is a class of the unit.
 The receiver is a dereference (C# fails at the call when it is null), so it is published
 as a `deref` point fact. -/
-partial def Scry.CsLower.Cs.instanceCall (c : Scry.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (m : String) :
+partial def Scry.CsLower.Cs.instanceCall (c : Scry.Lower.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (m : String) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   Scry.CsLower.Cs.derefAt n recv;
@@ -1529,7 +1529,7 @@ expansion (`$method:Ns.Class.Method`), so this needs no resolution beyond the un
 method table. A static target also records `fn`, which lets a call through a local that
 holds this value reach the method; an instance target keeps `fn = none` because the
 receiver would have to be captured first (its value still names the target). -/
-def Scry.CsLower.Cs.methodGroup (c : Scry.Cst) (n : Nat) (q : String) (m : Scry.CsLower.Cs.Meth) :
+def Scry.CsLower.Cs.methodGroup (c : Scry.Lower.Cst) (n : Nat) (q : String) (m : Scry.CsLower.Cs.Meth) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
   Scry.CsLower.Cs.emit c n (Wil.fnptr v ("$method:" ++ q ++ "." ++ m.name));
@@ -1539,7 +1539,7 @@ def Scry.CsLower.Cs.methodGroup (c : Scry.Cst) (n : Nat) (q : String) (m : Scry.
 
 /-- The ordinary `e.M(args)` path: a static/unit method when `e` names a type, else an
 instance call on the receiver's static type. -/
-partial def Scry.CsLower.Cs.memberCall (c : Scry.Cst) (n : Nat) (e : Nat) (m : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.memberCall (c : Scry.Lower.Cst) (n : Nat) (e : Nat) (m : String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   tp ← Scry.CsLower.Cs.typePath c e;
   match tp with
@@ -1553,9 +1553,9 @@ partial def Scry.CsLower.Cs.memberCall (c : Scry.Cst) (n : Nat) (e : Nat) (m : S
     Scry.CsLower.Cs.instanceCall c n recv m
 
 /-- `f(args)`, `x.M(args)`, `T.M(args)`, `this.M(args)`. -/
-partial def Scry.CsLower.Cs.lowerCall (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.lowerCall (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
-  match Scry.childF c n "function" with
+  match Scry.Lower.childF c n "function" with
   | .none => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "call without a callee"
   | .some f =>
     let fk := c.kindOf f;
@@ -1564,8 +1564,8 @@ partial def Scry.CsLower.Cs.lowerCall (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
       if String.eq m "nameof" then do
         -- `nameof(x)` is a compile-time constant naming `x`; the argument's spelling is
         -- the whole expansion, so no symbol resolution is involved (see `nameofText`).
-        let nm : String := (match Scry.childF c n "arguments" with
-          | .some a => match Scry.kids c a with
+        let nm : String := (match Scry.Lower.childF c n "arguments" with
+          | .some a => match Scry.Lower.kids c a with
             | .cons x _ => Scry.CsLower.Cs.nameofText (c.textOf x)
             | .nil => "nameof"
           | .none => "nameof");
@@ -1580,7 +1580,7 @@ partial def Scry.CsLower.Cs.lowerCall (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
         | .some lam => Scry.CsLower.Cs.callLambda c n (s.cls.qname ++ "." ++ m) lam
         | .none => Scry.CsLower.Cs.callByName c n s m
     else if Bool.or (String.eq fk "member_access_expression") (String.eq fk "conditional_access_expression") then
-      match Scry.childF c f "expression", Scry.childF c f "name" with
+      match Scry.Lower.childF c f "expression", Scry.Lower.childF c f "name" with
       | .some e, .some mn => do
         let m := Scry.CsLower.Cs.nameText c mn;
         if String.eq (c.kindOf f) "conditional_access_expression" then do
@@ -1597,8 +1597,8 @@ partial def Scry.CsLower.Cs.lowerCall (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     else do
       Scry.CsLower.Cs.warn c f "call through a delegate value: unknown target";
       x ← Scry.CsLower.Cs.lowerExpr c f;
-      let argsN : List Nat := match Scry.childF c n "arguments" with
-        | .some a => Scry.kids c a
+      let argsN : List Nat := match Scry.Lower.childF c n "arguments" with
+        | .some a => Scry.Lower.kids c a
         | .none => .nil;
       r ← Scry.CsLower.Cs.lowerArgs c argsN;
       v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
@@ -1606,7 +1606,7 @@ partial def Scry.CsLower.Cs.lowerCall (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev v "?")
 
 /-- The static half of `readField` (a bare static field name). -/
-partial def Scry.CsLower.Cs.readFieldStatic (c : Scry.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) (name : String) :
+partial def Scry.CsLower.Cs.readFieldStatic (c : Scry.Lower.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) (name : String) :
     Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV) :=
   match Scry.CsLower.Cs.fieldIndex 0 name k.statics with
   | .some fi => do
@@ -1630,7 +1630,7 @@ partial def Scry.CsLower.Cs.readFieldStatic (c : Scry.Cst) (n : Nat) (k : Scry.C
 declared `T?` (or any reference field outside a `#nullable enable` context) yields a
 maybe-null value: the memory layer has no field nullness, so the read publishes the
 frontend's annotation as a point fact. -/
-partial def Scry.CsLower.Cs.readField (c : Scry.Cst) (n : Nat) (obj : Wil.Var) (k : Scry.CsLower.Cs.Cls) (name : String) :
+partial def Scry.CsLower.Cs.readField (c : Scry.Lower.Cst) (n : Nat) (obj : Wil.Var) (k : Scry.CsLower.Cs.Cls) (name : String) :
     Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV) :=
   match Scry.CsLower.Cs.fieldIndex 0 name k.fields with
   | .some fi => do
@@ -1653,7 +1653,7 @@ partial def Scry.CsLower.Cs.readField (c : Scry.Cst) (n : Nat) (obj : Wil.Var) (
 /-- Read a **static** field of a class of the unit (including a `const`): no receiver, so
 an instance field is not in scope. A static method's bare identifier must not read field
 0 of parameter 0. -/
-partial def Scry.CsLower.Cs.readStaticField (c : Scry.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) (name : String) :
+partial def Scry.CsLower.Cs.readStaticField (c : Scry.Lower.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) (name : String) :
     Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV) :=
   match Scry.CsLower.Cs.fieldIndex 0 name k.statics with
   | .some fi => do
@@ -1666,7 +1666,7 @@ partial def Scry.CsLower.Cs.readStaticField (c : Scry.Cst) (n : Nat) (k : Scry.C
   | .none => Scry.CsLower.Cs.pure (.none : Option Scry.CsLower.Cs.EV)
 
 /-- The address of field `name` (instance or static) of class `k`. -/
-partial def Scry.CsLower.Cs.fieldAddr (c : Scry.Cst) (n : Nat) (obj : Option Wil.Var) (k : Scry.CsLower.Cs.Cls) (name : String) :
+partial def Scry.CsLower.Cs.fieldAddr (c : Scry.Lower.Cst) (n : Nat) (obj : Option Wil.Var) (k : Scry.CsLower.Cs.Cls) (name : String) :
     Scry.CsLower.Cs.M (Option Wil.Var) :=
   match Scry.CsLower.Cs.fieldIndex 0 name k.fields, obj with
   | .some fi, .some o => do
@@ -1692,7 +1692,7 @@ def Scry.CsLower.Cs.memberTy (s : Scry.CsLower.Cs.LS) (recvTy : String) (m : Str
 
 /-- The value of `recv.P` (not a call): a field, a property getter, or a method group.
 Every getter is a call, so the receiver is published as a dereference. -/
-partial def Scry.CsLower.Cs.memberOf (c : Scry.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (m : String) :
+partial def Scry.CsLower.Cs.memberOf (c : Scry.Lower.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (m : String) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   match Scry.CsLower.Cs.findCls s.unit recv.ty with
@@ -1717,7 +1717,7 @@ partial def Scry.CsLower.Cs.memberOf (c : Scry.Cst) (n : Nat) (recv : Scry.CsLow
 /-- `x?.m(args)` / `x?.P`: evaluate the receiver once, branch on `x == null`, and use
 the member's value only on the non-null edge. The join's value is `T?` where C# says so;
 the result is published as maybe-null. `k` lowers the non-null edge's value. -/
-partial def Scry.CsLower.Cs.guardResult (c : Scry.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (retTy : String)
+partial def Scry.CsLower.Cs.guardResult (c : Scry.Lower.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (retTy : String)
     (k : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   wt ← Scry.CsLower.Cs.wilOf retTy;
   r ← Scry.CsLower.Cs.fresh wt;
@@ -1739,15 +1739,15 @@ partial def Scry.CsLower.Cs.guardResult (c : Scry.Cst) (n : Nat) (recv : Scry.Cs
   Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r retTy)
 
 /-- The non-null edge of `x?[i]`: evaluate the index and read `get_Item`. -/
-partial def Scry.CsLower.Cs.guardElement (c : Scry.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (elemTy : String)
+partial def Scry.CsLower.Cs.guardElement (c : Scry.Lower.Cst) (n : Nat) (recv : Scry.CsLower.Cs.EV) (elemTy : String)
     (argsN : List Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   r ← Scry.CsLower.Cs.lowerArgs c argsN;
   Scry.CsLower.Cs.derefAt n recv;
   Scry.CsLower.Cs.call c n (recv.ty ++ ".get_Item") (List.cons recv.v r.1) elemTy
 
 /-- `e.P` (not a call); `e?.P` is guarded (see `guardResult`). -/
-partial def Scry.CsLower.Cs.lowerMember (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do  s ← Scry.CsLower.Cs.st;
-  match Scry.childF c n "expression", Scry.childF c n "name" with
+partial def Scry.CsLower.Cs.lowerMember (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do  s ← Scry.CsLower.Cs.st;
+  match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "name" with
   | .some e, .some mn => do
     let m := Scry.CsLower.Cs.nameText c mn;
     if String.eq (c.kindOf n) "conditional_access_expression" then do
@@ -1774,7 +1774,7 @@ partial def Scry.CsLower.Cs.lowerMember (c : Scry.Cst) (n : Nat) : Scry.CsLower.
 
 /-- Store `v` into the lvalue `lhs` (a local, a field of the unit, an external property
 or indexer). -/
-partial def Scry.CsLower.Cs.assignTo (c : Scry.Cst) (n : Nat) (lhs : Nat) (v : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.assignTo (c : Scry.Lower.Cst) (n : Nat) (lhs : Nat) (v : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf lhs;
   if String.eq k "identifier" then
@@ -1791,7 +1791,7 @@ partial def Scry.CsLower.Cs.assignTo (c : Scry.Cst) (n : Nat) (lhs : Nat) (v : S
       | .some p => Scry.CsLower.Cs.emit c n (Wil.store p v.v)
       | .none => Scry.CsLower.Cs.warn c lhs ("assignment to unknown " ++ nm ++ " not modelled")
   else if String.eq k "member_access_expression" then
-    match Scry.childF c lhs "expression", Scry.childF c lhs "name" with
+    match Scry.Lower.childF c lhs "expression", Scry.Lower.childF c lhs "name" with
     | .some e, .some mn => do
       let m := Scry.CsLower.Cs.nameText c mn;
       tp ← Scry.CsLower.Cs.typePath c e;
@@ -1816,22 +1816,22 @@ partial def Scry.CsLower.Cs.assignTo (c : Scry.Cst) (n : Nat) (lhs : Nat) (v : S
           Scry.CsLower.Cs.emit c n (Wil.Stmt.call .none (.direct (recv.ty ++ ".set_" ++ m)) [recv.v, v.v] Wil.noSpan)
     | _, _ => Scry.CsLower.Cs.warn c lhs "assignment target not modelled"
   else if String.eq k "element_access_expression" then
-    match Scry.childF c lhs "expression", Scry.childF c lhs "subscript" with
+    match Scry.Lower.childF c lhs "expression", Scry.Lower.childF c lhs "subscript" with
     | .some e, .some sub => do
       recv ← Scry.CsLower.Cs.lowerExpr c e;
       Scry.CsLower.Cs.derefAt n recv;
-      r ← Scry.CsLower.Cs.lowerArgs c (Scry.kids c sub);
+      r ← Scry.CsLower.Cs.lowerArgs c (Scry.Lower.kids c sub);
       Scry.CsLower.Cs.emit c n (Wil.Stmt.call .none (.direct (recv.ty ++ ".set_Item"))
         (List.append (List.cons recv.v r.1) [v.v]) Wil.noSpan)
     | _, _ => Scry.CsLower.Cs.warn c lhs "assignment target not modelled"
-  else if String.eq k "parenthesized_expression" then match Scry.kids c lhs with
+  else if String.eq k "parenthesized_expression" then match Scry.Lower.kids c lhs with
     | .cons i _ => Scry.CsLower.Cs.assignTo c n i v
     | .nil => Scry.CsLower.Cs.pure ()
   else Scry.CsLower.Cs.warn c lhs ("assignment to " ++ k ++ " not modelled")
 
 /-- `x = e`, `x op= e`, `x ??= e`. -/
-partial def Scry.CsLower.Cs.lowerAssign (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
-  match Scry.childF c n "left", Scry.childF c n "right" with
+partial def Scry.CsLower.Cs.lowerAssign (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
+  match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
   | .some l, .some r => do
     let op := Scry.CsLower.Cs.opOf c n;
     v ← (match String.eq op "=" with
@@ -1853,7 +1853,7 @@ partial def Scry.CsLower.Cs.lowerAssign (c : Scry.Cst) (n : Nat) : Scry.CsLower.
 
 /-- A binary operation on two values: string `+` is `String.Concat`, integer operators
 are Wil operators, `??` picks the right side when the left is null. -/
-partial def Scry.CsLower.Cs.binop (c : Scry.Cst) (n : Nat) (op : String) (a b : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
+partial def Scry.CsLower.Cs.binop (c : Scry.Lower.Cst) (n : Nat) (op : String) (a b : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
   let isStr := Bool.or (String.eq a.ty "System.String") (String.eq b.ty "System.String");
   if Bool.and (String.eq op "+") (Bool.or isStr (Bool.not (Bool.and (Scry.CsLower.Cs.isIntTy a.v.ty) (Scry.CsLower.Cs.isIntTy b.v.ty)))) then
     Scry.CsLower.Cs.call c n "System.String.Concat" [a.v, b.v] "System.String"
@@ -1904,17 +1904,17 @@ partial def Scry.CsLower.Cs.intValue (text : String) : Option Nat :=
   String.parseNat (String.ofChars (List.filter (fun ch => Scry.CsLower.Cs.isDigit (Char.code ch)) (String.chars text)))
 
 /-- The name a pattern declares (`is T x`, `is { … } x`, `is var x`), if any. -/
-def Scry.CsLower.Cs.patternName (c : Scry.Cst) (p : Nat) : Option String :=
-  match Scry.childF c p "name" with
+def Scry.CsLower.Cs.patternName (c : Scry.Lower.Cst) (p : Nat) : Option String :=
+  match Scry.Lower.childF c p "name" with
   | .some nm => .some (c.textOf nm)
   | .none => .none
 
 /-- A name declared *inside* a pattern (`is T { P: var x }`): the lowering would have to
 install it on a path it does not build, so it is reported instead of silently dropped. -/
-partial def Scry.CsLower.Cs.nestedBinding (c : Scry.Cst) (p : Nat) : Option String :=
-  Scry.CsLower.Cs.nestedBindingIn c (Scry.kids c p)
+partial def Scry.CsLower.Cs.nestedBinding (c : Scry.Lower.Cst) (p : Nat) : Option String :=
+  Scry.CsLower.Cs.nestedBindingIn c (Scry.Lower.kids c p)
 
-partial def Scry.CsLower.Cs.nestedBindingIn (c : Scry.Cst) : List Nat → Option String
+partial def Scry.CsLower.Cs.nestedBindingIn (c : Scry.Lower.Cst) : List Nat → Option String
   | .nil => .none
   | .cons j rest =>
     let k := c.kindOf j;
@@ -1929,7 +1929,7 @@ partial def Scry.CsLower.Cs.nestedBindingIn (c : Scry.Cst) : List Nat → Option
 /-- The test `x is <operand>` for a constant operand node: `null` and integer literals
 are compared exactly; anything else (a type name, an enum member, a string) is a
 nondeterministic bit, because the lowering cannot tell a constant from a type here. -/
-partial def Scry.CsLower.Cs.constantTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
+partial def Scry.CsLower.Cs.constantTest (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   let vk := c.kindOf v;
   if String.eq vk "null_literal" then Scry.CsLower.Cs.nullTest c n x (Bool.not neg)
@@ -1945,11 +1945,11 @@ partial def Scry.CsLower.Cs.constantTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
 /-- The `||` / `&&` tail tree-sitter-c-sharp swallows into a constant pattern
 (`x is null || rest`): the left spine is the constant compared with `x`, the tail is
 ordinary code, lowered here so nothing is skipped. -/
-partial def Scry.CsLower.Cs.constantTail (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (b : Nat)
+partial def Scry.CsLower.Cs.constantTail (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (b : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
-  match Scry.childF c b "left", Scry.childF c b "right" with
+  match Scry.Lower.childF c b "left", Scry.Lower.childF c b "right" with
   | .some l, .some r => do
-    let op := Scry.tokenF c b "operator";
+    let op := Scry.Lower.tokenF c b "operator";
     a ← (match String.eq (c.kindOf l) "binary_expression" with
       | .true => Scry.CsLower.Cs.constantTail c n x l neg
       | .false => Scry.CsLower.Cs.constantTest c n x l neg);
@@ -1975,25 +1975,25 @@ partial def Scry.CsLower.Cs.constantTail (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
 /-- Lower the expressions of a pattern's subpatterns (`{ Count: > 0 }`, a relational
 pattern's operand) for their effects, so a call inside one is analysed even though the
 comparison is not evaluated. -/
-partial def Scry.CsLower.Cs.lowerSubpatterns (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.lowerSubpatterns (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons j rest => do
-    (match String.eq (c.kindOf j) "relational_pattern", Scry.childF c j "expression" with
+    (match String.eq (c.kindOf j) "relational_pattern", Scry.Lower.childF c j "expression" with
       | .true, .some e => do
         ign ← Scry.CsLower.Cs.lowerExpr c e;
         Scry.CsLower.Cs.pure ()
       | _, _ => Scry.CsLower.Cs.pure ());
-    Scry.CsLower.Cs.lowerSubpatterns c (Scry.kids c j);
+    Scry.CsLower.Cs.lowerSubpatterns c (Scry.Lower.kids c j);
     Scry.CsLower.Cs.lowerSubpatterns c rest
 
 /-- The value of `x is <pattern>`, and the bindings `p` declares on the test's true edge
 (`condPending` installs them there). `neg` inverts a *constant* test (`is not null`); it
 never applies to a condition the grammar swallowed into the pattern. -/
-partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat)
+partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   let k := c.kindOf p;
   if String.eq k "constant_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons v _ =>
       (match String.eq (c.kindOf v) "binary_expression" with
         | .true => Scry.CsLower.Cs.constantTail c n x v neg
@@ -2002,7 +2002,7 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
       b ← Scry.CsLower.Cs.freshBit c n;
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev b "System.Boolean")
   else if String.eq k "declaration_pattern" then do
-    (match Scry.childF c p "name", Scry.childF c p "type" with
+    (match Scry.Lower.childF c p "name", Scry.Lower.childF c p "type" with
       | .some nm, .some ty => do
         t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
         Scry.CsLower.Cs.patternBinding c p (Bool.not neg) (c.textOf nm) t0 x.v
@@ -2039,7 +2039,7 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
     -- property / positional conditions are not compared, like a `switch` label
     (match Scry.CsLower.Cs.patternName c p with
       | .some nm => do
-        t0 ← (match Scry.childF c p "type" with
+        t0 ← (match Scry.Lower.childF c p "type" with
           | .some t => Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c t)
           | .none => Scry.CsLower.Cs.pure x.ty);
         Scry.CsLower.Cs.patternBinding c p (Bool.not neg) nm t0 x.v
@@ -2047,15 +2047,15 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
     (match Scry.CsLower.Cs.nestedBinding c p with
       | .some nm => Scry.CsLower.Cs.warn c p ("nested pattern binding " ++ nm ++ " not modelled")
       | .none => Scry.CsLower.Cs.pure ());
-    Scry.CsLower.Cs.lowerSubpatterns c (Scry.kids c p);
+    Scry.CsLower.Cs.lowerSubpatterns c (Scry.Lower.kids c p);
     b ← Scry.CsLower.Cs.freshBit c n;
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev b "System.Boolean")
   else if Bool.or (String.eq k "relational_pattern") (String.eq k "list_pattern") then do
-    Scry.CsLower.Cs.lowerSubpatterns c (Scry.kids c p);
+    Scry.CsLower.Cs.lowerSubpatterns c (Scry.Lower.kids c p);
     b ← Scry.CsLower.Cs.freshBit c n;
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev b "System.Boolean")
   else if String.eq k "parenthesized_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons inner _ => Scry.CsLower.Cs.lowerPattern c n x inner neg
     | .nil => do
       b ← Scry.CsLower.Cs.freshBit c n;
@@ -2064,7 +2064,7 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
     let alts := List.filter (fun j =>
       Bool.not (String.eq (c.kindOf j) (match String.eq k "and_pattern" with
         | .true => "and"
-        | .false => "or"))) (Scry.kids c p);
+        | .false => "or"))) (Scry.Lower.kids c p);
     -- C# forbids a declaration in a disjunctive/conjunctive pattern; if one appears, say
     -- so: its copy would be installed on an edge its alternative does not imply
     (match alts with
@@ -2075,7 +2075,7 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
       | .nil => Scry.CsLower.Cs.pure ());
     Scry.CsLower.Cs.combinePatterns c n x alts (String.eq k "and_pattern")
   else if String.eq k "negated_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons inner _ => Scry.CsLower.Cs.lowerPattern c n x inner (Bool.not neg)
     | .nil => do
       b ← Scry.CsLower.Cs.freshBit c n;
@@ -2086,7 +2086,7 @@ partial def Scry.CsLower.Cs.lowerPattern (c : Scry.Cst) (n : Nat) (x : Scry.CsLo
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev b "System.Boolean")
 
 /-- `or` / `and` patterns: the disjunction (conjunction) of their alternatives' bits. -/
-partial def Scry.CsLower.Cs.combinePatterns (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) :
+partial def Scry.CsLower.Cs.combinePatterns (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) :
     List Nat → Bool → Scry.CsLower.Cs.M Scry.CsLower.Cs.EV
   | .nil, _ => do
     b ← Scry.CsLower.Cs.freshBit c n;
@@ -2104,7 +2104,7 @@ partial def Scry.CsLower.Cs.combinePatterns (c : Scry.Cst) (n : Nat) (x : Scry.C
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r "System.Boolean")
 
 /-- Lower an expression to a value. -/
-partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf n;
   if String.eq k "integer_literal" then
@@ -2144,7 +2144,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r "System.Char")
     | _ => Scry.CsLower.Cs.havoc c n Wil.u16 "escaped character literal"
   else if String.eq k "interpolated_string_expression" then do
-    parts ← Scry.CsLower.Cs.lowerHoles c (Scry.kids c n);
+    parts ← Scry.CsLower.Cs.lowerHoles c (Scry.Lower.kids c n);
     Scry.CsLower.Cs.call c n "System.String.Concat" parts "System.String"
   else if String.eq k "identifier" then
     let nm := c.textOf n;
@@ -2166,22 +2166,22 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
   else if String.eq k "this_expression" then match s.this with
     | .some th => Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev th s.cls.qname)
     | .none => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "this in a static method"
-  else if String.eq k "parenthesized_expression" then match Scry.kids c n with
+  else if String.eq k "parenthesized_expression" then match Scry.Lower.kids c n with
     | .cons i _ => Scry.CsLower.Cs.lowerExpr c i
     | .nil => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "empty parentheses"
   else if String.eq k "invocation_expression" then Scry.CsLower.Cs.lowerCall c n
   else if Bool.and (String.eq k "conditional_access_expression")
-      (match Scry.childF c n "name" with | .some _ => .false | .none => .true) then do
+      (match Scry.Lower.childF c n "name" with | .some _ => .false | .none => .true) then do
     -- `x?[i]`: the grammar puts the index in an `element_binding_expression`, which the
     -- view does not unwrap (only a member binding). The receiver is guarded exactly as
     -- `x?.P` is, and `get_Item` is the element read.
-    match Scry.childF c n "expression" with
+    match Scry.Lower.childF c n "expression" with
     | .some e => do
       recv ← Scry.CsLower.Cs.lowerExpr c e;
       let eb : Option Nat := List.find (fun j =>
-        String.eq (c.kindOf j) "element_binding_expression") (Scry.kids c n);
+        String.eq (c.kindOf j) "element_binding_expression") (Scry.Lower.kids c n);
       let argsN : List Nat := match eb with
-        | .some b => Scry.kids c b
+        | .some b => Scry.Lower.kids c b
         | .none => .nil;
       let elemTy : String := match String.stripSuffix recv.ty "[]" with
         | .some t => t
@@ -2192,11 +2192,11 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
   else if Bool.or (String.eq k "member_access_expression") (String.eq k "conditional_access_expression") then
     Scry.CsLower.Cs.lowerMember c n
   else if String.eq k "element_access_expression" then
-    match Scry.childF c n "expression", Scry.childF c n "subscript" with
+    match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "subscript" with
     | .some e, .some sub => do
       recv ← Scry.CsLower.Cs.lowerExpr c e;
       Scry.CsLower.Cs.derefAt n recv;
-      r ← Scry.CsLower.Cs.lowerArgs c (Scry.kids c sub);
+      r ← Scry.CsLower.Cs.lowerArgs c (Scry.Lower.kids c sub);
       let elemTy : String := match String.stripSuffix recv.ty "[]" with
         | .some t => t
         | .none => "?";
@@ -2204,14 +2204,14 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     | _, _ => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "element access"
   else if String.eq k "assignment_expression" then Scry.CsLower.Cs.lowerAssign c n
   else if String.eq k "binary_expression" then
-    match Scry.childF c n "left", Scry.childF c n "right" with
+    match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
     | .some l, .some r => do
       a ← Scry.CsLower.Cs.lowerExpr c l;
       b ← Scry.CsLower.Cs.lowerExpr c r;
       Scry.CsLower.Cs.binop c n (Scry.CsLower.Cs.opOf c n) a b
     | _, _ => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "binary expression"
   else if String.eq k "prefix_unary_expression" then
-    match Scry.childF c n "operand" with
+    match Scry.Lower.childF c n "operand" with
     | .some o => do
       let op := Scry.CsLower.Cs.opOf c n;
       a ← Scry.CsLower.Cs.lowerExpr c o;
@@ -2238,7 +2238,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
         Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r a.ty)
     | .none => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "unary expression"
   else if String.eq k "postfix_unary_expression" then
-    match Scry.childF c n "operand" with
+    match Scry.Lower.childF c n "operand" with
     | .some o => do
       let op := Scry.CsLower.Cs.opOf c n;
       a ← Scry.CsLower.Cs.lowerExpr c o;
@@ -2259,7 +2259,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
         Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev old a.ty)
     | .none => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "postfix expression"
   else if String.eq k "conditional_expression" then
-    match Scry.childF c n "condition", Scry.childF c n "consequence", Scry.childF c n "alternative" with
+    match Scry.Lower.childF c n "condition", Scry.Lower.childF c n "consequence", Scry.Lower.childF c n "alternative" with
     | .some cn, .some a, .some b => do
       cb ← Scry.CsLower.Cs.condPending c cn;
       tb ← Scry.CsLower.Cs.newBlock;
@@ -2283,7 +2283,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
         | .false => x.ty))
     | _, _, _ => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "conditional expression"
   else if String.eq k "cast_expression" then
-    match Scry.childF c n "type", Scry.childF c n "value" with
+    match Scry.Lower.childF c n "type", Scry.Lower.childF c n "value" with
     | .some ty, .some e => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
@@ -2297,7 +2297,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r t0)
     | _, _ => Scry.CsLower.Cs.havoc c n Wil.Ty.unknown "cast"
   else if String.eq k "as_expression" then
-    match Scry.childF c n "expression", Scry.childF c n "type" with
+    match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "type" with
     | .some e, .some ty => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
@@ -2308,14 +2308,14 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r t0)
     | _, _ => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "as"
   else if String.eq k "is_pattern_expression" then
-    match Scry.childF c n "expression", Scry.childF c n "pattern" with
+    match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "pattern" with
     | .some e, .some p => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       Scry.CsLower.Cs.lowerPattern c n x p .false
     | _, _ => Scry.CsLower.Cs.havoc c n (Wil.Ty.int 1 .false) "is test"
   else if String.eq k "is_expression" then
     -- the pre-pattern `o is T`: a runtime type test, no binding
-    match Scry.childF c n "left" with
+    match Scry.Lower.childF c n "left" with
     | .some e => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       b ← Scry.CsLower.Cs.freshBit c n;
@@ -2324,28 +2324,28 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
   else if String.eq k "object_creation_expression" then Scry.CsLower.Cs.lowerNew c n
   else if Bool.or (String.eq k "array_creation_expression") (String.eq k "implicit_array_creation_expression") then do
     -- elements flow into the array object (sizes are arguments)
-    let ty : String := match Scry.childF c n "type" with
+    let ty : String := match Scry.Lower.childF c n "type" with
       | .some t => Scry.CsLower.Cs.typeText c t
       | .none => "?[]";
-    sizes ← (match Scry.childF c n "type" with
-      | .some t => match Scry.childF c t "rank" with
-        | .some rk => Scry.CsLower.Cs.lowerExprs c (Scry.kids c rk)
+    sizes ← (match Scry.Lower.childF c n "type" with
+      | .some t => match Scry.Lower.childF c t "rank" with
+        | .some rk => Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c rk)
         | .none => Scry.CsLower.Cs.pure (.nil : List Wil.Var)
       | .none => Scry.CsLower.Cs.pure (.nil : List Wil.Var));
-    elems ← (match Scry.childF c n "initializer" with
-      | .some ini => Scry.CsLower.Cs.lowerExprs c (Scry.kids c ini)
+    elems ← (match Scry.Lower.childF c n "initializer" with
+      | .some ini => Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c ini)
       | .none => Scry.CsLower.Cs.pure (.nil : List Wil.Var));
     t0 ← Scry.CsLower.Cs.canonM ty;
     Scry.CsLower.Cs.call c n "System.Array.$new" (List.append sizes elems) t0
   else if String.eq k "implicit_object_creation_expression" then
     Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "target-typed new() without a declared type"
   else if String.eq k "await_expression" then
-    match Scry.childF c n "expression" with
+    match Scry.Lower.childF c n "expression" with
     | .some e => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       t ← Scry.CsLower.Cs.awaitedType c e x.ty;
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev x.v t)
-    | .none => match List.find (fun j => Bool.not (String.eq (c.kindOf j) "await")) (Scry.kids c n) with
+    | .none => match List.find (fun j => Bool.not (String.eq (c.kindOf j) "await")) (Scry.Lower.kids c n) with
       | .some e => do
         x ← Scry.CsLower.Cs.lowerExpr c e;
         t ← Scry.CsLower.Cs.awaitedType c e x.ty;
@@ -2356,7 +2356,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     Scry.CsLower.Cs.emit c n (Wil.globalRef r ("$type:" ++ c.textOf n));
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r "System.Type")
   else if String.eq k "default_expression" then do
-    t0 ← (match Scry.childF c n "type" with
+    t0 ← (match Scry.Lower.childF c n "type" with
       | .some ty => Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty)
       | .none => Scry.CsLower.Cs.pure "?");
     wt ← Scry.CsLower.Cs.wilOf t0;
@@ -2364,7 +2364,7 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     Scry.CsLower.Cs.emit c n (Wil.cst r (Wil.Val.default wt));
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r t0)
   else if String.eq k "throw_expression" then do
-    (match Scry.kids c n with
+    (match Scry.Lower.kids c n with
       | .cons e _ => do
         ign ← Scry.CsLower.Cs.lowerExpr c e;
         Scry.CsLower.Cs.pure ()
@@ -2384,12 +2384,12 @@ partial def Scry.CsLower.Cs.lowerExpr (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "target-typed new() without a declared type"
   else Scry.CsLower.Cs.havoc c n Wil.Ty.unknown k
 
-partial def Scry.CsLower.Cs.lowerExprs (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M (List Wil.Var)
+partial def Scry.CsLower.Cs.lowerExprs (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M (List Wil.Var)
   | .nil => Scry.CsLower.Cs.pure .nil
   | .cons e rest => do
     x ← (match String.eq (c.kindOf e) "initializer_expression" with
       | .true => do
-        xs ← Scry.CsLower.Cs.lowerExprs c (Scry.kids c e);
+        xs ← Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c e);
         Scry.CsLower.Cs.call c e "System.Array.$new" xs "?"
       | .false => Scry.CsLower.Cs.lowerExpr c e);
     xs ← Scry.CsLower.Cs.lowerExprs c rest;
@@ -2397,9 +2397,9 @@ partial def Scry.CsLower.Cs.lowerExprs (c : Scry.Cst) : List Nat → Scry.CsLowe
 
 /-- The holes of an interpolated string, as values (the literal text is untainted and
 not passed). -/
-partial def Scry.CsLower.Cs.lowerHoles (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M (List Wil.Var)
+partial def Scry.CsLower.Cs.lowerHoles (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M (List Wil.Var)
   | .nil => Scry.CsLower.Cs.pure .nil
-  | .cons h rest => match Scry.childF c h "expression" with
+  | .cons h rest => match Scry.Lower.childF c h "expression" with
     | .some e => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       xs ← Scry.CsLower.Cs.lowerHoles c rest;
@@ -2408,7 +2408,7 @@ partial def Scry.CsLower.Cs.lowerHoles (c : Scry.Cst) : List Nat → Scry.CsLowe
 
 /-- A type guess from an expression's shape, for values whose type the lowering needs
 before it can evaluate them (a `switch` expression's arms). -/
-def Scry.CsLower.Cs.typeHint (c : Scry.Cst) (n : Nat) : String :=
+def Scry.CsLower.Cs.typeHint (c : Scry.Lower.Cst) (n : Nat) : String :=
   let k := c.kindOf n;
   if Bool.or (String.eq k "string_literal") (Bool.or (String.eq k "verbatim_string_literal")
       (String.eq k "interpolated_string_expression")) then "System.String"
@@ -2418,26 +2418,26 @@ def Scry.CsLower.Cs.typeHint (c : Scry.Cst) (n : Nat) : String :=
 
 /-- The value expression of a `switch_expression_arm`: its last named child that is
 neither a pattern nor a `when_clause`. -/
-def Scry.CsLower.Cs.armValue (c : Scry.Cst) (a : Nat) : Option Nat :=
+def Scry.CsLower.Cs.armValue (c : Scry.Lower.Cst) (a : Nat) : Option Nat :=
   List.find (fun j =>
     let k := c.kindOf j;
     Bool.not (Bool.or (String.endsWith k "_pattern")
       (Bool.or (String.eq k "when_clause")
         (Bool.or (String.eq k "discard") (String.eq k "parenthesized_variable_designation")))))
-    (List.reverse (Scry.kids c a))
+    (List.reverse (Scry.Lower.kids c a))
 
 /-- The pattern of a `switch_expression_arm`: its first child that is neither the value
 expression nor a `when_clause`. -/
-def Scry.CsLower.Cs.armPattern (c : Scry.Cst) (a : Nat) : Option Nat :=
+def Scry.CsLower.Cs.armPattern (c : Scry.Lower.Cst) (a : Nat) : Option Nat :=
   match Scry.CsLower.Cs.armValue c a with
   | .some v => List.find (fun j => Bool.and (Bool.not (Nat.beq j v))
-      (Bool.not (String.eq (c.kindOf j) "when_clause"))) (Scry.kids c a)
+      (Bool.not (String.eq (c.kindOf j) "when_clause"))) (Scry.Lower.kids c a)
   | .none => .none
 
-def Scry.CsLower.Cs.armWhen (c : Scry.Cst) (a : Nat) : Option Nat := Scry.childK c a "when_clause"
+def Scry.CsLower.Cs.armWhen (c : Scry.Lower.Cst) (a : Nat) : Option Nat := Scry.Lower.childK c a "when_clause"
 
 /-- The arm that takes every value (`_ =>`, no guard): the chain's fallback. -/
-def Scry.CsLower.Cs.armIsFallback (c : Scry.Cst) (a : Nat) : Bool :=
+def Scry.CsLower.Cs.armIsFallback (c : Scry.Lower.Cst) (a : Nat) : Bool :=
   match Scry.CsLower.Cs.armPattern c a with
   | .some p => Bool.and (String.eq (c.kindOf p) "discard")
       (match Scry.CsLower.Cs.armWhen c a with | .none => .true | .some _ => .false)
@@ -2446,7 +2446,7 @@ def Scry.CsLower.Cs.armIsFallback (c : Scry.Cst) (a : Nat) : Bool :=
 /-- The chain of a switch expression: the same label tests as a `switch` statement, each
 guard checked with the arm's binding installed; the arm body then copies its value into
 `r`. `fb` is the fallback arm's block (or the join). -/
-partial def Scry.CsLower.Cs.emitArmTests (c : Scry.Cst) (x : Scry.CsLower.Cs.EV) (at : Nat) :
+partial def Scry.CsLower.Cs.emitArmTests (c : Scry.Lower.Cst) (x : Scry.CsLower.Cs.EV) (at : Nat) :
     List (Nat × Nat) → Nat → Scry.CsLower.Cs.M Unit
   | .nil, fb => Scry.CsLower.Cs.goto c at fb
   | .cons (a, body) rest, fb => do
@@ -2486,8 +2486,8 @@ partial def Scry.CsLower.Cs.emitArmTests (c : Scry.Cst) (x : Scry.CsLower.Cs.EV)
 arm's value copied into one result register, so taint in any arm reaches the result.
 A `_` arm without a guard is the fallback; a guard is evaluated after the arm's binding
 is installed, and only its true edge reaches the arm's value. -/
-partial def Scry.CsLower.Cs.lowerSwitch (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
-  let kids := Scry.kids c n;
+partial def Scry.CsLower.Cs.lowerSwitch (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+  let kids := Scry.Lower.kids c n;
   let arms := List.filter (fun j => String.eq (c.kindOf j) "switch_expression_arm") kids;
   x ← (match kids with
     | .cons scrut _ => Scry.CsLower.Cs.lowerExpr c scrut
@@ -2514,14 +2514,14 @@ partial def Scry.CsLower.Cs.lowerSwitch (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev r ty)
 
 /-- Pair each arm with its block, in order. -/
-partial def Scry.CsLower.Cs.zipArms (c : Scry.Cst) : List Nat → List Nat → List (Nat × Nat)
+partial def Scry.CsLower.Cs.zipArms (c : Scry.Lower.Cst) : List Nat → List Nat → List (Nat × Nat)
   | .cons a arest, .cons b brest => .cons (a, b) (Scry.CsLower.Cs.zipArms c arest brest)
   | _, _ => .nil
 
 /-- The arms of a `switch` expression: one block per arm, its value copied to `r`. The
 pattern's binding and the `when` guard were emitted on the arm's edge (see
 `emitArmTests`), so the block is entered only where they held. -/
-partial def Scry.CsLower.Cs.lowerArms (c : Scry.Cst) (arms : List Nat) (bs : List Nat) (r : Wil.Var)
+partial def Scry.CsLower.Cs.lowerArms (c : Scry.Lower.Cst) (arms : List Nat) (bs : List Nat) (r : Wil.Var)
     (jb : Nat) (base : List Scry.CsLower.Cs.Local) : Scry.CsLower.Cs.M Unit :=
   match arms, bs with
   | .cons a arest, .cons b brest => do
@@ -2539,15 +2539,15 @@ partial def Scry.CsLower.Cs.lowerArms (c : Scry.Cst) (arms : List Nat) (bs : Lis
 /-- `x with { P = e }`: the declaration's initialiser values are evaluated (a sink
 inside one is analysed) and the result is a copy of `x`. Members are not updated, so the
 result keeps `x`'s fields (and its taint) — the loss is reported. -/
-partial def Scry.CsLower.Cs.lowerWith (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
+partial def Scry.CsLower.Cs.lowerWith (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
   -- `with_expression` has no field for the source: it is the child that is neither the
   -- `with` token nor the `with_initializer`
   match List.find (fun j =>
       Bool.and (Bool.not (String.eq (c.kindOf j) "with_initializer"))
-        (Bool.not (String.eq (c.kindOf j) "with"))) (Scry.kids c n) with
+        (Bool.not (String.eq (c.kindOf j) "with"))) (Scry.Lower.kids c n) with
   | .some src => do
     x ← Scry.CsLower.Cs.lowerExpr c src;
-    ign ← Scry.CsLower.Cs.lowerWithVals c (Scry.childrenK c n "with_initializer");
+    ign ← Scry.CsLower.Cs.lowerWithVals c (Scry.Lower.childrenK c n "with_initializer");
     r ← Scry.CsLower.Cs.fresh x.v.ty;
     Scry.CsLower.Cs.emit c n (Wil.copy r x.v);
     Scry.CsLower.Cs.warn c n "with expression: the copy's members are not updated (it keeps the original's values)";
@@ -2556,14 +2556,14 @@ partial def Scry.CsLower.Cs.lowerWith (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
 
 /-- The value of one `with_initializer` (`member_name expression`): its last child. The
 member name is not read, so lowering it would only give a spurious "unknown name". -/
-def Scry.CsLower.Cs.withInitValue (c : Scry.Cst) (e : Nat) : Nat :=
-  match List.reverse (Scry.kids c e) with
+def Scry.CsLower.Cs.withInitValue (c : Scry.Lower.Cst) (e : Nat) : Nat :=
+  match List.reverse (Scry.Lower.kids c e) with
   | .cons v _ => v
   | .nil => e
 
 /-- A `with` initialiser's values, evaluated for their effects (a sink inside one is
 analysed). One `with_initializer` per member, so they are all visited. -/
-partial def Scry.CsLower.Cs.lowerWithVals (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.lowerWithVals (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons i rest => do
     ign ← Scry.CsLower.Cs.lowerExpr c (Scry.CsLower.Cs.withInitValue c i);
@@ -2572,11 +2572,11 @@ partial def Scry.CsLower.Cs.lowerWithVals (c : Scry.Cst) : List Nat → Scry.CsL
 /-- One level of collection-element wrapper: a `collection_element` holds an
 `expression_element` or a `spread_element`, which in turn holds the expression
 (tree-sitter-c-sharp v0.23.5's shape). -/
-def Scry.CsLower.Cs.unwrapElem (c : Scry.Cst) (e : Nat) : Nat :=
+def Scry.CsLower.Cs.unwrapElem (c : Scry.Lower.Cst) (e : Nat) : Nat :=
   let k := c.kindOf e;
   match Bool.or (String.eq k "collection_element")
       (Bool.or (String.eq k "expression_element") (String.eq k "spread_element")) with
-  | .true => match Scry.kids c e with
+  | .true => match Scry.Lower.kids c e with
     | .cons x _ => x
     | .nil => e
   | .false => e
@@ -2584,37 +2584,37 @@ def Scry.CsLower.Cs.unwrapElem (c : Scry.Cst) (e : Nat) : Nat :=
 /-- A collection expression's elements (`[a, b, ..rest]`): the wrapper nodes
 (`collection_element`, `expression_element`, `spread_element`) are unwrapped to the
 value expressions, so an element's value (and its taint) reaches the array. -/
-def Scry.CsLower.Cs.collectionElems (c : Scry.Cst) (n : Nat) : List Nat :=
-  List.map (fun e => Scry.CsLower.Cs.unwrapElem c (Scry.CsLower.Cs.unwrapElem c e)) (Scry.kids c n)
+def Scry.CsLower.Cs.collectionElems (c : Scry.Lower.Cst) (n : Nat) : List Nat :=
+  List.map (fun e => Scry.CsLower.Cs.unwrapElem c (Scry.CsLower.Cs.unwrapElem c e)) (Scry.Lower.kids c n)
 
 /-- `[a, b, ..rest]` (C# 12): an array whose elements (and spread sources) are arguments,
 so taint in any element reaches the result. -/
-partial def Scry.CsLower.Cs.lowerCollection (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.lowerCollection (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   xs ← Scry.CsLower.Cs.lowerExprs c (Scry.CsLower.Cs.collectionElems c n);
   Scry.CsLower.Cs.call c n "System.Array.$new" xs "?[]"
 
 /-- The clauses of a query body: each clause's expressions are evaluated for their
 effects (a sink inside one is analysed); the `select` value is returned. Clauses whose
 value would matter but are not modelled (`join`, `group`, `orderby`) are reported. -/
-partial def Scry.CsLower.Cs.queryBody (c : Scry.Cst) (skip : Nat) : List Nat → Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV)
+partial def Scry.CsLower.Cs.queryBody (c : Scry.Lower.Cst) (skip : Nat) : List Nat → Scry.CsLower.Cs.M (Option Scry.CsLower.Cs.EV)
   | .nil => Scry.CsLower.Cs.pure (.none : Option Scry.CsLower.Cs.EV)
   | .cons k ks => do
     if Nat.beq k skip then Scry.CsLower.Cs.queryBody c skip ks
     else
       let kind := c.kindOf k;
       if String.eq kind "select_clause" then
-        (match Scry.kids c k with
+        (match Scry.Lower.kids c k with
           | .cons e _ => do
             x ← Scry.CsLower.Cs.lowerExpr c e;
             Scry.CsLower.Cs.pure (.some x)
           | .nil => Scry.CsLower.Cs.queryBody c skip ks)
       else if String.eq kind "where_clause" then do
-        ign ← Scry.CsLower.Cs.lowerExprs c (Scry.kids c k);
+        ign ← Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c k);
         Scry.CsLower.Cs.queryBody c skip ks
       else if String.eq kind "let_clause" then do
-        (match Scry.childF c k "name" with
+        (match Scry.Lower.childF c k "name" with
           | .some nm => do
-            (match Scry.kids c k with
+            (match Scry.Lower.kids c k with
               | .cons e _ => (match Nat.beq e nm with
                 | .true => Scry.CsLower.Cs.pure ()
                 | .false => do
@@ -2625,18 +2625,18 @@ partial def Scry.CsLower.Cs.queryBody (c : Scry.Cst) (skip : Nat) : List Nat →
         Scry.CsLower.Cs.queryBody c skip ks
       else do
         Scry.CsLower.Cs.warn c k (kind ++ " in a query is not modelled: its value is havoc");
-        ign ← Scry.CsLower.Cs.lowerExprs c (Scry.kids c k);
+        ign ← Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c k);
         Scry.CsLower.Cs.queryBody c skip ks
 
 /-- `from x in src where … select f(x)`: the range variable is an element of `src`
 (`get_Item(src, 0)`, so it is tainted when `src` is), each clause is evaluated for its
 effects, and the result is `System.Linq.Enumerable.Select(src, value)` — a call with the
 source as an argument, so taint in the source reaches the query's result. -/
-partial def Scry.CsLower.Cs.lowerQuery (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
-  match Scry.childK c n "from_clause" with
-  | .some fc => match Scry.childF c fc "name" with
+partial def Scry.CsLower.Cs.lowerQuery (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
+  match Scry.Lower.childK c n "from_clause" with
+  | .some fc => match Scry.Lower.childF c fc "name" with
     | .none => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "query without a range variable"
-    | .some nm => match List.find (fun j => Bool.not (Nat.beq j nm)) (Scry.kids c fc) with
+    | .some nm => match List.find (fun j => Bool.not (Nat.beq j nm)) (Scry.Lower.kids c fc) with
       | .none => Scry.CsLower.Cs.havoc c n (Wil.Ty.ptr Wil.Ty.dyn) "query without a source"
       | .some sn => do
         src ← Scry.CsLower.Cs.lowerExpr c sn;
@@ -2647,7 +2647,7 @@ partial def Scry.CsLower.Cs.lowerQuery (c : Scry.Cst) (n : Nat) : Scry.CsLower.C
           | .none => "?";
         elem ← Scry.CsLower.Cs.call c fc (src.ty ++ ".get_Item") (List.cons src.v (List.cons z .nil)) et;
         Scry.CsLower.Cs.bindLocal (c.textOf nm) elem.v elem.ty;
-        sel ← Scry.CsLower.Cs.queryBody c fc (Scry.kids c n);
+        sel ← Scry.CsLower.Cs.queryBody c fc (Scry.Lower.kids c n);
         match sel with
         | .some s => Scry.CsLower.Cs.call c n "System.Linq.Enumerable.Select" (List.cons src.v (List.cons s.v .nil)) src.ty
         | .none => Scry.CsLower.Cs.pure src
@@ -2656,7 +2656,7 @@ partial def Scry.CsLower.Cs.lowerQuery (c : Scry.Cst) (n : Nat) : Scry.CsLower.C
 /-- Store positional constructor arguments into the leading fields of `o` (a record's or a
 primary constructor's parameters): `gep` + `store` per argument, so taint in the
 argument reaches the field. `budget` is the number of positional fields. -/
-partial def Scry.CsLower.Cs.storePos (c : Scry.Cst) (n : Nat) (o : Wil.Var) (budget : Nat) :
+partial def Scry.CsLower.Cs.storePos (c : Scry.Lower.Cst) (n : Nat) (o : Wil.Var) (budget : Nat) :
     List Wil.Var → Nat → Scry.CsLower.Cs.M Unit
   | .nil, _ => Scry.CsLower.Cs.pure ()
   | .cons v vs, i => match Nat.lt i budget with
@@ -2670,15 +2670,15 @@ partial def Scry.CsLower.Cs.storePos (c : Scry.Cst) (n : Nat) (o : Wil.Var) (bud
 /-- `new T(args) { X = e, … }`; `ty0` is the target type of a target-typed `new(…)`. The
 argument expressions are always lowered (a sink inside one is analysed), and for a
 record or primary constructor they are stored into its leading fields. -/
-partial def Scry.CsLower.Cs.lowerNewTy (c : Scry.Cst) (n : Nat) (ty0 : Option String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
+partial def Scry.CsLower.Cs.lowerNewTy (c : Scry.Lower.Cst) (n : Nat) (ty0 : Option String) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
   t0 ← (match ty0 with
     | .some t => Scry.CsLower.Cs.canonM t
-    | .none => match Scry.childF c n "type" with
+    | .none => match Scry.Lower.childF c n "type" with
       | .some ty => Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty)
       | .none => Scry.CsLower.Cs.pure "?");
-  let argsN : List Nat := match Scry.childF c n "arguments" with
-    | .some a => Scry.kids c a
+  let argsN : List Nat := match Scry.Lower.childF c n "arguments" with
+    | .some a => Scry.Lower.kids c a
     | .none => .nil;
   r ← Scry.CsLower.Cs.lowerArgsAt c (t0 ++ "..ctor") argsN;
   Scry.CsLower.Cs.bindOuts c r.2;
@@ -2694,23 +2694,23 @@ partial def Scry.CsLower.Cs.lowerNewTy (c : Scry.Cst) (n : Nat) (ty0 : Option St
         | .false => Scry.CsLower.Cs.pure ());
       Scry.CsLower.Cs.pure (Scry.CsLower.Cs.ev o t0)
     | .none => Scry.CsLower.Cs.call c n (t0 ++ "..ctor") r.1 t0);
-  (match Scry.childF c n "initializer" with
-    | .some ini => Scry.CsLower.Cs.lowerInit c obj (Scry.kids c ini)
+  (match Scry.Lower.childF c n "initializer" with
+    | .some ini => Scry.CsLower.Cs.lowerInit c obj (Scry.Lower.kids c ini)
     | .none => Scry.CsLower.Cs.pure ());
   Scry.CsLower.Cs.pure obj
 
 /-- `new T(args)` (or the external type's constructor call). -/
-partial def Scry.CsLower.Cs.lowerNew (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
+partial def Scry.CsLower.Cs.lowerNew (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV :=
   Scry.CsLower.Cs.lowerNewTy c n .none
 
 /-- An object or collection initialiser's elements: `X = e` sets a member, anything else
 is `Add(e)`. -/
-partial def Scry.CsLower.Cs.lowerInit (c : Scry.Cst) (obj : Scry.CsLower.Cs.EV) : List Nat → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.lowerInit (c : Scry.Lower.Cst) (obj : Scry.CsLower.Cs.EV) : List Nat → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons e rest => do
     s ← Scry.CsLower.Cs.st;
     (match Bool.and (String.eq (c.kindOf e) "assignment_expression") (String.eq (Scry.CsLower.Cs.opOf c e) "=") with
-      | .true => match Scry.childF c e "left", Scry.childF c e "right" with
+      | .true => match Scry.Lower.childF c e "left", Scry.Lower.childF c e "right" with
         | .some l, .some r => do
           v ← Scry.CsLower.Cs.lowerExpr c r;
           let m := c.textOf l;
@@ -2729,14 +2729,14 @@ partial def Scry.CsLower.Cs.lowerInit (c : Scry.Cst) (obj : Scry.CsLower.Cs.EV) 
 
 /-- A condition: comparisons, `&&`, `||`, `!` structurally; any other value `v != 0`. -/
 /-- Is `p` the constant `null` (possibly parenthesized)? -/
-partial def Scry.CsLower.Cs.isNullPattern (c : Scry.Cst) (p : Nat) : Bool :=
+partial def Scry.CsLower.Cs.isNullPattern (c : Scry.Lower.Cst) (p : Nat) : Bool :=
   let k := c.kindOf p;
   if String.eq k "constant_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons v _ => String.eq (c.kindOf v) "null_literal"
     | .nil => .false
   else if String.eq k "parenthesized_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons i _ => Scry.CsLower.Cs.isNullPattern c i
     | .nil => .false
   else .false
@@ -2746,11 +2746,11 @@ test itself (`x is not null` is the not-null branch condition), and a type test'
 edge also implies `x != null`; both refinements reach the nullness analysis only when
 they are the branch condition, not a 0/1 value compared with zero. Bindings are
 scheduled on the pattern's true edge, as `lowerPattern` does. -/
-partial def Scry.CsLower.Cs.patternCond (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat) :
+partial def Scry.CsLower.Cs.patternCond (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat) :
     Scry.CsLower.Cs.M Wil.Cond := do
   let k := c.kindOf p;
   if String.eq k "negated_pattern" then
-    match Scry.kids c p with
+    match Scry.Lower.kids c p with
     | .cons inner _ =>
       if Scry.CsLower.Cs.isNullPattern c inner then do
         -- `x is not null`: the condition is the not-null test on `x` itself, which is
@@ -2770,7 +2770,7 @@ partial def Scry.CsLower.Cs.patternCond (c : Scry.Cst) (n : Nat) (x : Scry.CsLow
     Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default x.v.ty));
     Scry.CsLower.Cs.pure (Wil.Cond.cmp .eq x.v z)
   else if Bool.or (String.eq k "declaration_pattern") (String.eq k "type_pattern") then do
-    (match Scry.childF c p "name", Scry.childF c p "type" with
+    (match Scry.Lower.childF c p "name", Scry.Lower.childF c p "type" with
       | .some nm, .some ty => do
         t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
         Scry.CsLower.Cs.patternBinding c p .true (c.textOf nm) t0 x.v
@@ -2790,14 +2790,14 @@ partial def Scry.CsLower.Cs.patternCond (c : Scry.Cst) (n : Nat) (x : Scry.CsLow
     Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default b.v.ty));
     Scry.CsLower.Cs.pure (Wil.Cond.cmp .ne b.v z)
 
-partial def Scry.CsLower.Cs.lowerCond (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
+partial def Scry.CsLower.Cs.lowerCond (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
   let k := c.kindOf n;
-  if String.eq k "parenthesized_expression" then match Scry.kids c n with
+  if String.eq k "parenthesized_expression" then match Scry.Lower.kids c n with
     | .cons i _ => Scry.CsLower.Cs.lowerCond c i
     | .nil => Scry.CsLower.Cs.pure (Wil.Cond.const .true)
   else if String.eq k "boolean_literal" then Scry.CsLower.Cs.pure (Wil.Cond.const (String.eq (c.textOf n) "true"))
   else if Bool.and (String.eq k "prefix_unary_expression") (String.eq (Scry.CsLower.Cs.opOf c n) "!") then
-    match Scry.childF c n "operand" with
+    match Scry.Lower.childF c n "operand" with
     | .some o => do
       mark ← Scry.CsLower.Cs.markPending;
       x ← Scry.CsLower.Cs.lowerCond c o;
@@ -2807,7 +2807,7 @@ partial def Scry.CsLower.Cs.lowerCond (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
     | .none => Scry.CsLower.Cs.pure (Wil.Cond.const .true)
   else if String.eq k "binary_expression" then
     let op := Scry.CsLower.Cs.opOf c n;
-    match Scry.childF c n "left", Scry.childF c n "right" with
+    match Scry.Lower.childF c n "left", Scry.Lower.childF c n "right" with
     | .some l, .some r =>
       if Bool.or (String.eq op "&&") (String.eq op "||") then do
         a ← Scry.CsLower.Cs.lowerCond c l;
@@ -2825,14 +2825,14 @@ partial def Scry.CsLower.Cs.lowerCond (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs
         | .none => Scry.CsLower.Cs.valueCond c n
     | _, _ => Scry.CsLower.Cs.valueCond c n
   else if String.eq k "is_pattern_expression" then
-    match Scry.childF c n "expression", Scry.childF c n "pattern" with
+    match Scry.Lower.childF c n "expression", Scry.Lower.childF c n "pattern" with
     | .some e, .some p => do
       x ← Scry.CsLower.Cs.lowerExpr c e;
       Scry.CsLower.Cs.patternCond c n x p
     | _, _ => Scry.CsLower.Cs.valueCond c n
   else Scry.CsLower.Cs.valueCond c n
 
-partial def Scry.CsLower.Cs.valueCond (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
+partial def Scry.CsLower.Cs.valueCond (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Wil.Cond := do
   x ← Scry.CsLower.Cs.lowerExpr c n;
   z ← Scry.CsLower.Cs.fresh x.v.ty;
   Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default x.v.ty));
@@ -2888,7 +2888,7 @@ def Scry.CsLower.Cs.flipPending (mark : List Scry.CsLower.Cs.PatBind) : Scry.CsL
   Scry.CsLower.Cs.modify (fun s2 => { s2 with pending := List.append new mark })
 
 /-- Lower a condition and take the pattern bindings it declared. -/
-def Scry.CsLower.Cs.condPending (c : Scry.Cst) (n : Nat) :
+def Scry.CsLower.Cs.condPending (c : Scry.Lower.Cst) (n : Nat) :
     Scry.CsLower.Cs.M (Wil.Cond × List Scry.CsLower.Cs.PatBind) := do
   mark ← Scry.CsLower.Cs.markPending;
   cond ← Scry.CsLower.Cs.lowerCond c n;
@@ -2897,7 +2897,7 @@ def Scry.CsLower.Cs.condPending (c : Scry.Cst) (n : Nat) :
 
 /-- Assign the bindings that hold on the edge `positive` selects (the condition's true or
 false block): that is what makes the binding guarded by the condition. -/
-partial def Scry.CsLower.Cs.installPending (c : Scry.Cst) (n : Nat) (positive : Bool) :
+partial def Scry.CsLower.Cs.installPending (c : Scry.Lower.Cst) (n : Nat) (positive : Bool) :
     List Scry.CsLower.Cs.PatBind → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons b rest => do
@@ -2916,7 +2916,7 @@ partial def Scry.CsLower.Cs.negatives : List Scry.CsLower.Cs.PatBind → List Sc
 
 /-- A pattern binding that no condition site installed: report it rather than let it
 silently vanish (an `is` outside a condition, or in a `switch`/`when` clause). -/
-def Scry.CsLower.Cs.dropPending (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+def Scry.CsLower.Cs.dropPending (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   match s.pending with
   | .nil => Scry.CsLower.Cs.pure ()
@@ -2927,13 +2927,13 @@ def Scry.CsLower.Cs.dropPending (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Uni
 /-- Report bindings a condition site cannot install (a `do`-`while` condition's edges,
 or a loop condition's false edge): the names stay in scope without a value, which must
 be said rather than assumed. -/
-partial def Scry.CsLower.Cs.droppedPending (c : Scry.Cst) (n : Nat) :
+partial def Scry.CsLower.Cs.droppedPending (c : Scry.Lower.Cst) (n : Nat) :
     List Scry.CsLower.Cs.PatBind → String → Scry.CsLower.Cs.M Unit
   | .nil, _ => Scry.CsLower.Cs.pure ()
   | .cons _ _, what => Scry.CsLower.Cs.warn c n (what ++ " is not installed")
 
 /-- Leave towards the innermost catch dispatch, or out of the function. -/
-partial def Scry.CsLower.Cs.throwHere (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.throwHere (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   match s.catchTo with
   | .some b => Scry.CsLower.Cs.goto c n b
@@ -2956,13 +2956,13 @@ def Scry.CsLower.Cs.isConstLit (k : String) : Bool :=
     "string_literal", "verbatim_string_literal", "raw_string_literal"]
 
 /-- A boolean value as a branch condition (`bit != 0`). -/
-def Scry.CsLower.Cs.bitCond (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Cond := do
+def Scry.CsLower.Cs.bitCond (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) : Scry.CsLower.Cs.M Wil.Cond := do
   z ← Scry.CsLower.Cs.fresh x.v.ty;
   Scry.CsLower.Cs.emit c n (Wil.cst z (Wil.Val.default x.v.ty));
   Scry.CsLower.Cs.pure (Wil.Cond.cmp .ne x.v z)
 
 /-- `x == v` (or `!=` when `neg`): the value comparison a constant switch label makes. -/
-def Scry.CsLower.Cs.cmpLabel (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Wil.Var) (neg : Bool) :
+def Scry.CsLower.Cs.cmpLabel (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Wil.Var) (neg : Bool) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   b ← Scry.CsLower.Cs.fresh (Wil.Ty.int 1 .false);
   Scry.CsLower.Cs.emit c n (Wil.binop b (match neg with | .true => .ne | .false => .eq) x.v v);
@@ -2973,10 +2973,10 @@ The value is not in the tree: the label is compared against a **distinct symboli
 value** (`globalRef "$const:A.B"`), so two labels never alias. A reference scrutinee can
 be compared to it; an integer one cannot (there is no integer to invent), so that label
 is an unknown test and the caller reports it. -/
-partial def Scry.CsLower.Cs.labelNamed (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
+partial def Scry.CsLower.Cs.labelNamed (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   s ← Scry.CsLower.Cs.st;
-  match Scry.childF c v "expression", Scry.childF c v "name" with
+  match Scry.Lower.childF c v "expression", Scry.Lower.childF c v "name" with
   | .some qn, .some mn => do
     let q := Scry.CsLower.Cs.nameText c qn;
     let m := Scry.CsLower.Cs.nameText c mn;
@@ -3004,7 +3004,7 @@ distinct symbolic value; a bare name is a **type test** (tree-sitter parses `cas
 `T =>` as a `constant_pattern` around an identifier, and C# means the type). Anything
 else — and an external constant against an integer scrutinee — is an unknown test, which
 `Scry.CsLower.Cs.labelUncompared` reports. -/
-partial def Scry.CsLower.Cs.labelConstTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
+partial def Scry.CsLower.Cs.labelConstTest (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (v : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   let vk := c.kindOf v;
   if Scry.CsLower.Cs.isConstLit vk then do
@@ -3022,7 +3022,7 @@ partial def Scry.CsLower.Cs.labelConstTest (c : Scry.Cst) (n : Nat) (x : Scry.Cs
 `discard` label (`case _:` / `_ =>`) is unconditional; every other pattern (a type
 test, `var`, or/and, and the unknown kinds) goes through `lowerPattern`, which also
 schedules the bindings `installPending` puts on the true edge. -/
-partial def Scry.CsLower.Cs.labelTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat)
+partial def Scry.CsLower.Cs.labelTest (c : Scry.Lower.Cst) (n : Nat) (x : Scry.CsLower.Cs.EV) (p : Nat)
     (neg : Bool) : Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   let k := c.kindOf p;
   if String.eq k "constant_pattern" then
@@ -3040,7 +3040,7 @@ partial def Scry.CsLower.Cs.labelTest (c : Scry.Cst) (n : Nat) (x : Scry.CsLower
 /-- The reason a label's test is **not compared**, when it is one the lowering cannot
 decide, or `none` for a compared label and for a type test (a runtime fact, like `is T`,
 which is not a warning). -/
-def Scry.CsLower.Cs.labelUncompared (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (x : Scry.CsLower.Cs.EV) (p : Nat) :
+def Scry.CsLower.Cs.labelUncompared (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (x : Scry.CsLower.Cs.EV) (p : Nat) :
     Option String :=
   let k := c.kindOf p;
   if String.eq k "constant_pattern" then
@@ -3050,7 +3050,7 @@ def Scry.CsLower.Cs.labelUncompared (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (x
       if Bool.or (Scry.CsLower.Cs.isConstLit vk) (String.eq vk "identifier") then .none
       else if String.eq vk "prefix_unary_expression" then .none
       else if String.eq vk "member_access_expression" then
-        (match Scry.childF c v "expression", Scry.childF c v "name" with
+        (match Scry.Lower.childF c v "expression", Scry.Lower.childF c v "name" with
           | .some qn, .some mn =>
             match Scry.CsLower.Cs.enumValue u (Scry.CsLower.Cs.nameText c qn) (Scry.CsLower.Cs.nameText c mn) with
             | .some _ => .none
@@ -3071,29 +3071,29 @@ def Scry.CsLower.Cs.labelUncompared (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (x
 
 /-- A section's label pattern (`none` for `default`), its `when` guard, and its
 statements. -/
-def Scry.CsLower.Cs.sectionPattern (c : Scry.Cst) (sec : Nat) : Option Nat :=
+def Scry.CsLower.Cs.sectionPattern (c : Scry.Lower.Cst) (sec : Nat) : Option Nat :=
   List.find (fun j =>
     let k := c.kindOf j;
     Bool.and (Bool.not (Scry.CsCst.Cs.isStmtKind k))
       (Bool.and (Bool.not (String.eq k "when_clause"))
         (Bool.and (Bool.not (String.eq k "comment"))
-          (Bool.not (String.eq k "default_switch_label"))))) (Scry.kids c sec)
+          (Bool.not (String.eq k "default_switch_label"))))) (Scry.Lower.kids c sec)
 
-def Scry.CsLower.Cs.sectionWhen (c : Scry.Cst) (sec : Nat) : Option Nat := Scry.childK c sec "when_clause"
+def Scry.CsLower.Cs.sectionWhen (c : Scry.Lower.Cst) (sec : Nat) : Option Nat := Scry.Lower.childK c sec "when_clause"
 
-def Scry.CsLower.Cs.sectionStmts (c : Scry.Cst) (sec : Nat) : List Nat :=
-  List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c sec)
+def Scry.CsLower.Cs.sectionStmts (c : Scry.Lower.Cst) (sec : Nat) : List Nat :=
+  List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.Lower.kids c sec)
 
 /-- Branch to `body` when the guard holds and to `fb` when it fails. The pattern's
 bindings are already installed; a guard that declares its own (`when o is T x`) installs
 them on its true edge too. -/
-def Scry.CsLower.Cs.emitGuard (c : Scry.Cst) (at : Nat) (w : Option Nat) (body fb : Nat) :
+def Scry.CsLower.Cs.emitGuard (c : Scry.Lower.Cst) (at : Nat) (w : Option Nat) (body fb : Nat) :
     Scry.CsLower.Cs.M Unit :=
   match w with
   | .none => Scry.CsLower.Cs.goto c at body
   | .some wn => do
     s ← Scry.CsLower.Cs.st;
-    let expr : Nat := match Scry.kids c wn with
+    let expr : Nat := match Scry.Lower.kids c wn with
       | .cons e _ => e
       | .nil => wn;
     mark ← Scry.CsLower.Cs.markPending;
@@ -3109,7 +3109,7 @@ ordinary code, lowered here so nothing is skipped. -/
 -- ## Statements
 
 /-- After a statement inside `try`: it may have thrown. -/
-partial def Scry.CsLower.Cs.mayThrow (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.mayThrow (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   match s.catchTo, s.ls.live with
   | .some b, .true => do
@@ -3119,7 +3119,7 @@ partial def Scry.CsLower.Cs.mayThrow (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.
     Scry.CsLower.Cs.startBlock nb
   | _, _ => Scry.CsLower.Cs.pure ()
 
-partial def Scry.CsLower.Cs.lowerStmts (c : Scry.Cst) : List Nat → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.lowerStmts (c : Scry.Lower.Cst) : List Nat → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons st rest => do
     Scry.CsLower.Cs.lowerStmt c st;
@@ -3133,40 +3133,40 @@ partial def Scry.CsLower.Cs.scoped (m : Scry.CsLower.Cs.M Unit) : Scry.CsLower.C
   Scry.CsLower.Cs.modify (fun s2 => { s2 with env := s.env })
 
 /-- A `variable_declaration`: each declarator becomes a local. -/
-partial def Scry.CsLower.Cs.lowerVarDecl (c : Scry.Cst) (d : Nat) : Scry.CsLower.Cs.M (List Scry.CsLower.Cs.Local) := do
-  let declTy : String := match Scry.childF c d "type" with
+partial def Scry.CsLower.Cs.lowerVarDecl (c : Scry.Lower.Cst) (d : Nat) : Scry.CsLower.Cs.M (List Scry.CsLower.Cs.Local) := do
+  let declTy : String := match Scry.Lower.childF c d "type" with
     | .some t => Scry.CsLower.Cs.typeText c t
     | .none => "var";
-  let declTyRaw : String := match Scry.childF c d "type" with
+  let declTyRaw : String := match Scry.Lower.childF c d "type" with
     | .some t => c.textOf t
     | .none => "var";
   s ← Scry.CsLower.Cs.st;
   let declAnn : Scry.CsLower.Cs.NullAnn :=
     if String.eq declTy "var" then
-      match Scry.childrenK c d "variable_declarator" with
-      | .cons v _ => (match Scry.childF c v "value" with
+      match Scry.Lower.childrenK c d "variable_declarator" with
+      | .cons v _ => (match Scry.Lower.childF c v "value" with
         | .some x => Scry.CsLower.Cs.exprAnn c x
         | .none => .oblivious)
       | .nil => .oblivious
     else Scry.CsLower.Cs.annAt c s.unit d;
-  Scry.CsLower.Cs.declGo c declTy declTyRaw declAnn (Scry.childrenK c d "variable_declarator")
+  Scry.CsLower.Cs.declGo c declTy declTyRaw declAnn (Scry.Lower.childrenK c d "variable_declarator")
 
 /-- The names bound by a `tuple_pattern` / `parenthesized_variable_designation`
 (`var (a, (b, _)) = …`): identifiers, nested patterns, discards dropped. -/
-partial def Scry.CsLower.Cs.designationNames (c : Scry.Cst) (n : Nat) : List String :=
+partial def Scry.CsLower.Cs.designationNames (c : Scry.Lower.Cst) (n : Nat) : List String :=
   List.concat (List.map (fun j =>
     let k := c.kindOf j;
     if String.eq k "identifier" then .cons (c.textOf j) .nil
     else if Bool.or (String.eq k "tuple_pattern")
         (String.eq k "parenthesized_variable_designation") then
       Scry.CsLower.Cs.designationNames c j
-    else .nil) (Scry.kids c n))
+    else .nil) (Scry.Lower.kids c n))
 
 /-- Bind the names of a `var (a, b) = …` declaration to fresh havoc'd values. The
 tuple's components are not modelled; binding the names keeps the rest of the method
 analysable instead of "unknown name" at every later use (the site is named by
 `deconstruction not modelled`). -/
-partial def Scry.CsLower.Cs.bindDecon (c : Scry.Cst) (n : Nat) : List String → Scry.CsLower.Cs.M (List Scry.CsLower.Cs.Local)
+partial def Scry.CsLower.Cs.bindDecon (c : Scry.Lower.Cst) (n : Nat) : List String → Scry.CsLower.Cs.M (List Scry.CsLower.Cs.Local)
   | .nil => Scry.CsLower.Cs.pure .nil
   | .cons nm rest => do
     v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
@@ -3175,14 +3175,14 @@ partial def Scry.CsLower.Cs.bindDecon (c : Scry.Cst) (n : Nat) : List String →
     more ← Scry.CsLower.Cs.bindDecon c n rest;
     Scry.CsLower.Cs.pure (List.cons (Scry.CsLower.Cs.Local.mk nm v "?" "" .none) more)
 
-partial def Scry.CsLower.Cs.declGo (c : Scry.Cst) (declTy declTyRaw : String) (declAnn : Scry.CsLower.Cs.NullAnn) :
+partial def Scry.CsLower.Cs.declGo (c : Scry.Lower.Cst) (declTy declTyRaw : String) (declAnn : Scry.CsLower.Cs.NullAnn) :
     List Nat → Scry.CsLower.Cs.M (List Scry.CsLower.Cs.Local)
   | .nil => Scry.CsLower.Cs.pure .nil
-  | .cons v rest => match Scry.childK c v "tuple_pattern" with
+  | .cons v rest => match Scry.Lower.childK c v "tuple_pattern" with
     | .some tp => do
       Scry.CsLower.Cs.warn c v "deconstruction not modelled: each name is a havoc";
       -- the right-hand side is still evaluated, so a sink inside it is analysed
-      (match Scry.childF c v "value" with
+      (match Scry.Lower.childF c v "value" with
         | .some x => do
           ign ← Scry.CsLower.Cs.lowerExpr c x;
           Scry.CsLower.Cs.pure ()
@@ -3191,10 +3191,10 @@ partial def Scry.CsLower.Cs.declGo (c : Scry.Cst) (declTy declTyRaw : String) (d
       more ← Scry.CsLower.Cs.declGo c declTy declTyRaw declAnn rest;
       Scry.CsLower.Cs.pure (List.append xs more)
     | .none => do
-      let name : String := match Scry.childF c v "name" with
+      let name : String := match Scry.Lower.childF c v "name" with
         | .some nm => c.textOf nm
         | .none => "";
-      e ← (match Scry.childF c v "value" with
+      e ← (match Scry.Lower.childF c v "value" with
         | .some x => do
           ev ← (if Bool.and (String.eq (c.kindOf x) "lambda_expression")
               (Bool.not (String.eq name "")) then do
@@ -3211,7 +3211,7 @@ partial def Scry.CsLower.Cs.declGo (c : Scry.Cst) (declTy declTyRaw : String) (d
       -- a declared `Task<T>` local carries the type `await` yields; `var t = FooAsync()`
       -- takes it from the callee's raw return type
       aw ← (match String.eq declTyRaw "var" with
-        | .true => match Scry.childF c v "value" with
+        | .true => match Scry.Lower.childF c v "value" with
           | .some x => do
             rawOpt ← Scry.CsLower.Cs.callRetRaw c x;
             match rawOpt with
@@ -3239,11 +3239,11 @@ partial def Scry.CsLower.Cs.declGo (c : Scry.Cst) (declTy declTyRaw : String) (d
 /-- A preprocessor `#if`/`#elif`/`#else` in statement position: the condition is not
 evaluated, so every branch's body is lowered, each as its own block (the enclosing flow
 then sees all of them; nothing a branch contains is dropped). -/
-partial def Scry.CsLower.Cs.lowerPreproc (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.lowerPreproc (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   Scry.CsLower.Cs.warn c n (c.kindOf n ++ " not modelled: the condition is not evaluated, every branch is lowered");
   Scry.CsLower.Cs.scoped (Scry.CsLower.Cs.lowerStmts c
-    (List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n)));
-  match Scry.childF c n "alternative" with
+    (List.filter (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.Lower.kids c n)));
+  match Scry.Lower.childF c n "alternative" with
   | .some a => Scry.CsLower.Cs.lowerPreproc c a
   | .none => Scry.CsLower.Cs.pure ()
 
@@ -3266,7 +3266,7 @@ def Scry.CsLower.Cs.findLocalFn (s : Scry.CsLower.Cs.LS) (name : String) : Optio
 /-- The values a call passes for a local function's captures: the caller's current
 locals, or a havoc when the name is no longer bound (the body named a local this call
 site does not see). -/
-partial def Scry.CsLower.Cs.captureVars (c : Scry.Cst) (n : Nat) : List String → Scry.CsLower.Cs.M (List Wil.Var)
+partial def Scry.CsLower.Cs.captureVars (c : Scry.Lower.Cst) (n : Nat) : List String → Scry.CsLower.Cs.M (List Wil.Var)
   | .nil => Scry.CsLower.Cs.pure .nil
   | .cons nm rest => do
     s ← Scry.CsLower.Cs.st;
@@ -3281,7 +3281,7 @@ partial def Scry.CsLower.Cs.captureVars (c : Scry.Cst) (n : Nat) : List String �
 /-- A call to a local function: `Caller.$local:Name(this?, captures…, args…)`. The
 function exists in the program, so the analysis sees its body and its stores; nothing is
 inlined at the call site. -/
-partial def Scry.CsLower.Cs.callLocalFn (c : Scry.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (f : Scry.CsLower.Cs.LFn) :
+partial def Scry.CsLower.Cs.callLocalFn (c : Scry.Lower.Cst) (n : Nat) (s : Scry.CsLower.Cs.LS) (f : Scry.CsLower.Cs.LFn) :
     Scry.CsLower.Cs.M Scry.CsLower.Cs.EV := do
   caps ← Scry.CsLower.Cs.captureVars c n f.captures;
   let pre : List Wil.Var := match s.this, f.capThis with
@@ -3294,28 +3294,28 @@ current body (`extraFuncs`). Its captures are the caller's locals and parameters
 body names, as leading parameters after the caller's `this`; the declaration point is
 the C# scope boundary, so a local declared later is not a capture. Lowering the body
 before the rest of the caller is fine: it has its own registers and blocks. -/
-partial def Scry.CsLower.Cs.lowerLocalFn (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.lowerLocalFn (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s0 ← Scry.CsLower.Cs.st;
-  let name := match Scry.childF c n "name" with
+  let name := match Scry.Lower.childF c n "name" with
     | .some x => c.textOf x
     | .none => "local";
   let qname := Scry.CsLower.Cs.localFnName s0.ls.fname name (Scry.CsLower.Cs.countLocalFn name s0.localFns);
-  let ps : List (String × String × Scry.CsLower.Cs.NullAnn) := match Scry.childF c n "parameters" with
+  let ps : List (String × String × Scry.CsLower.Cs.NullAnn) := match Scry.Lower.childF c n "parameters" with
     | .some pl => List.map (fun p =>
-        let nm := match Scry.childF c p "name" with
+        let nm := match Scry.Lower.childF c p "name" with
           | .some x => c.textOf x
           | .none => "";
-        let ty := match Scry.childF c p "type" with
+        let ty := match Scry.Lower.childF c p "type" with
           | .some t => Scry.CsLower.Cs.typeText c t
           | .none => "?";
         (nm, Scry.CsLower.Cs.canon s0.unit s0.cls ty, Scry.CsLower.Cs.annAt c s0.unit p))
-        (Scry.childrenK c pl "parameter")
+        (Scry.Lower.childrenK c pl "parameter")
     | .none => .nil;
   let uses := Scry.CsLower.Cs.identsIn c n;
   let caps := List.filter (fun l => Bool.and
       (List.any (fun u => String.eq u l.name) uses)
       (Bool.not (List.any (fun d => String.eq d l.name) (List.map (fun p => p.1) ps)))) s0.env;
-  let ret := match Scry.childF c n "type" with
+  let ret := match Scry.Lower.childF c n "type" with
     | .some t => Scry.CsLower.Cs.canon s0.unit s0.cls (Scry.CsLower.Cs.typeText c t)
     | .none => "System.Void";
   let capThis : Bool := match s0.this with
@@ -3328,14 +3328,14 @@ partial def Scry.CsLower.Cs.lowerLocalFn (c : Scry.Cst) (n : Nat) : Scry.CsLower
   Scry.CsLower.Cs.modify (fun s => { s with localFns := .cons lf s.localFns });
   let ls1 := { s0.ls with nextVar := 0, nextBlock := 1, curBlock := 0, curStmts := .nil
     , live := .true, done := .nil, locals := .nil, params := .nil, env := .nil
-    , fname := qname, retTy := Wil.Ty.ptr Wil.Ty.dyn, funcOrigin := Scry.originOf c n
+    , fname := qname, retTy := Wil.Ty.ptr Wil.Ty.dyn, funcOrigin := Scry.Lower.originOf c n
     , breakTo := .none, contTo := .none };
   let inner0 : Scry.CsLower.Cs.LS := Scry.CsLower.Cs.LS.mk ls1 .nil s0.cls s0.unit .none .none .nil .nil .nil
     .none .nil .nil (.cons lf s0.localFns);
   let prog : Scry.CsLower.Cs.M Unit := (do
     (match capThis with
       | .true => do
-        th ← Scry.CsLower.Cs.lift (Scry.freshParam (Wil.Ty.ptr Wil.Ty.dyn));
+        th ← Scry.CsLower.Cs.lift (Scry.Lower.freshParam (Wil.Ty.ptr Wil.Ty.dyn));
         Scry.CsLower.Cs.modify (fun s => { s with this := .some th })
       | .false => Scry.CsLower.Cs.pure ());
     -- a capture keeps the caller's value; the lowering does not retain the local's
@@ -3343,9 +3343,9 @@ partial def Scry.CsLower.Cs.lowerLocalFn (c : Scry.Cst) (n : Nat) : Scry.CsLower
     Scry.CsLower.Cs.setupParams (List.map (fun l => (l.name, l.ty, Scry.CsLower.Cs.NullAnn.oblivious)) caps);
     Scry.CsLower.Cs.setupParams ps;
     Scry.CsLower.Cs.startBlock 0;
-    (match Scry.childF c n "body" with
+    (match Scry.Lower.childF c n "body" with
       | .some b => match String.eq (c.kindOf b) "arrow_expression_clause" with
-        | .true => match Scry.kids c b with
+        | .true => match Scry.Lower.kids c b with
           | .cons e _ => do
             x ← Scry.CsLower.Cs.lowerExpr c e;
             match String.eq ret "System.Void" with
@@ -3363,17 +3363,17 @@ partial def Scry.CsLower.Cs.lowerLocalFn (c : Scry.Cst) (n : Nat) : Scry.CsLower
   let s1 := (prog inner0).1;
   let ls := s1.ls;
   let fn := Wil.Func.mk qname ls.params (List.reverse ls.locals) (Wil.mkBlockId 0)
-    (Scry.assemble ls.nextBlock ls.done) (Scry.originOf c n);
+    (Scry.Lower.assemble ls.nextBlock ls.done) (Scry.Lower.originOf c n);
   -- the body's diagnostics belong to this file: `s1` started from a copy of the
   -- caller's state, so keep only the ones the body added
-  let added : List Scry.Warning := List.take
+  let added : List Scry.Lower.Warning := List.take
     (Nat.sub (List.length ls.warnings) (List.length s0.ls.warnings)) ls.warnings;
   Scry.CsLower.Cs.modify (fun s => { s with
     ls := { s.ls with warnings := List.append added s.ls.warnings },
     extraFuncs := List.append s.extraFuncs (List.append (.cons fn .nil) s1.extraFuncs) })
 
 /-- A loop body with `break`/`continue` targets. -/
-partial def Scry.CsLower.Cs.loopBody (c : Scry.Cst) (body : Nat) (brk cont : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.loopBody (c : Scry.Lower.Cst) (body : Nat) (brk cont : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   Scry.CsLower.Cs.modify (fun s2 => { s2 with ls := { s2.ls with breakTo := .some brk, contTo := .some cont } });
   Scry.CsLower.Cs.scoped (Scry.CsLower.Cs.lowerStmt c body);
@@ -3381,27 +3381,27 @@ partial def Scry.CsLower.Cs.loopBody (c : Scry.Cst) (body : Nat) (brk cont : Nat
 
 /-- A statement: lower it, then report any pattern binding it left un-installed (an `is`
 outside a condition, or one in a `switch`/`when` clause the lowering does not reach). -/
-partial def Scry.CsLower.Cs.lowerStmt (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.lowerStmt (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   Scry.CsLower.Cs.lowerStmtGo c n;
   Scry.CsLower.Cs.dropPending c n
 
-partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   let k := c.kindOf n;
-  if String.eq k "block" then Scry.CsLower.Cs.scoped (Scry.CsLower.Cs.lowerStmts c (Scry.kids c n))
+  if String.eq k "block" then Scry.CsLower.Cs.scoped (Scry.CsLower.Cs.lowerStmts c (Scry.Lower.kids c n))
   else if String.eq k "empty_statement" then Scry.CsLower.Cs.pure ()
   -- a top-level statement is a wrapper around one statement (`global_statement`), which
   -- is what `<stem>.Main` receives; unwrap it or every top-level statement would be a
   -- warning and no code at all
-  else if String.eq k "global_statement" then match Scry.kids c n with
+  else if String.eq k "global_statement" then match Scry.Lower.kids c n with
     | .cons x _ => Scry.CsLower.Cs.lowerStmt c x
     | .nil => Scry.CsLower.Cs.pure ()
-  else if String.eq k "expression_statement" then match Scry.kids c n with
+  else if String.eq k "expression_statement" then match Scry.Lower.kids c n with
     | .cons e _ => do
       ign ← Scry.CsLower.Cs.lowerExpr c e;
       Scry.CsLower.Cs.pure ()
     | .nil => Scry.CsLower.Cs.pure ()
-  else if String.eq k "local_declaration_statement" then match Scry.childK c n "variable_declaration" with
+  else if String.eq k "local_declaration_statement" then match Scry.Lower.childK c n "variable_declaration" with
     | .some d => do
       ign ← Scry.CsLower.Cs.lowerVarDecl c d;
       Scry.CsLower.Cs.pure ()
@@ -3409,7 +3409,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
   else if String.eq k "return_statement" then
     match s.lamRet with
     | .some (b, rvOpt) => do
-      (match Scry.kids c n with
+      (match Scry.Lower.kids c n with
         | .cons e _ => do
           x ← Scry.CsLower.Cs.lowerExpr c e;
           (match rvOpt with
@@ -3417,7 +3417,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
             | .none => Scry.CsLower.Cs.pure ())
         | .nil => Scry.CsLower.Cs.pure ());
       Scry.CsLower.Cs.goto c n b
-    | .none => match Scry.kids c n with
+    | .none => match Scry.Lower.kids c n with
       | .cons e _ => do
         x ← (if String.eq (c.kindOf e) "lambda_expression" then
             Scry.CsLower.Cs.lambdaEscape c e ""
@@ -3431,14 +3431,14 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     | .some b => Scry.CsLower.Cs.goto c n b
     | .none => Scry.CsLower.Cs.warn c n "continue outside a loop"
   else if String.eq k "throw_statement" then do
-    (match Scry.kids c n with
+    (match Scry.Lower.kids c n with
       | .cons e _ => do
         ign ← Scry.CsLower.Cs.lowerExpr c e;
         Scry.CsLower.Cs.pure ()
       | .nil => Scry.CsLower.Cs.pure ());
     Scry.CsLower.Cs.throwHere c n
   else if String.eq k "if_statement" then
-    match Scry.childF c n "condition", Scry.childF c n "consequence" with
+    match Scry.Lower.childF c n "condition", Scry.Lower.childF c n "consequence" with
     | .some cn, .some a => do
       cb ← Scry.CsLower.Cs.condPending c cn;
       tb ← Scry.CsLower.Cs.newBlock;
@@ -3451,14 +3451,14 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
       Scry.CsLower.Cs.goto c n jb;
       Scry.CsLower.Cs.startBlock fb;
       Scry.CsLower.Cs.installPending c cn .false cb.2;
-      (match Scry.childF c n "alternative" with
+      (match Scry.Lower.childF c n "alternative" with
         | .some b => Scry.CsLower.Cs.scoped (Scry.CsLower.Cs.lowerStmt c b)
         | .none => Scry.CsLower.Cs.pure ());
       Scry.CsLower.Cs.goto c n jb;
       Scry.CsLower.Cs.startBlock jb
     | _, _ => Scry.CsLower.Cs.warn c n "malformed if"
   else if String.eq k "while_statement" then
-    match Scry.childF c n "condition", Scry.childF c n "body" with
+    match Scry.Lower.childF c n "condition", Scry.Lower.childF c n "body" with
     | .some cn, .some body => do
       hb ← Scry.CsLower.Cs.newBlock;
       bb ← Scry.CsLower.Cs.newBlock;
@@ -3476,7 +3476,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
       Scry.CsLower.Cs.startBlock xb
     | _, _ => Scry.CsLower.Cs.warn c n "malformed while"
   else if String.eq k "do_statement" then
-    match Scry.childF c n "condition", Scry.childF c n "body" with
+    match Scry.Lower.childF c n "condition", Scry.Lower.childF c n "body" with
     | .some cn, .some body => do
       bb ← Scry.CsLower.Cs.newBlock;
       cb ← Scry.CsLower.Cs.newBlock;
@@ -3492,7 +3492,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
       Scry.CsLower.Cs.startBlock xb
     | _, _ => Scry.CsLower.Cs.warn c n "malformed do"
   else if String.eq k "for_statement" then Scry.CsLower.Cs.scoped (do
-    (match Scry.childrenF c n "initializer" with
+    (match Scry.Lower.childrenF c n "initializer" with
       | .cons i rest => match String.eq (c.kindOf i) "variable_declaration" with
         | .true => do
           ign ← Scry.CsLower.Cs.lowerVarDecl c i;
@@ -3507,7 +3507,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     xb ← Scry.CsLower.Cs.newBlock;
     Scry.CsLower.Cs.goto c n hb;
     Scry.CsLower.Cs.startBlock hb;
-    cbs ← (match Scry.childF c n "condition" with
+    cbs ← (match Scry.Lower.childF c n "condition" with
       | .some cn => do
         cb ← Scry.CsLower.Cs.condPending c cn;
         Scry.CsLower.Cs.seal c n (.br cb.1 (Wil.mkBlockId bb) (Wil.mkBlockId xb) Wil.noSpan);
@@ -3519,16 +3519,16 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     Scry.CsLower.Cs.installPending c n .true cbs;
     Scry.CsLower.Cs.droppedPending c n (Scry.CsLower.Cs.negatives cbs)
       "a pattern binding on a loop condition's false edge";
-    (match Scry.childF c n "body" with
+    (match Scry.Lower.childF c n "body" with
       | .some body => Scry.CsLower.Cs.loopBody c body xb ub
       | .none => Scry.CsLower.Cs.pure ());
     Scry.CsLower.Cs.goto c n ub;
     Scry.CsLower.Cs.startBlock ub;
-    ign ← Scry.CsLower.Cs.lowerExprs c (Scry.childrenF c n "update");
+    ign ← Scry.CsLower.Cs.lowerExprs c (Scry.Lower.childrenF c n "update");
     Scry.CsLower.Cs.goto c n hb;
     Scry.CsLower.Cs.startBlock xb)
   else if String.eq k "foreach_statement" then
-    match Scry.childF c n "type", Scry.childF c n "left", Scry.childF c n "right", Scry.childF c n "body" with
+    match Scry.Lower.childF c n "type", Scry.Lower.childF c n "left", Scry.Lower.childF c n "right", Scry.Lower.childF c n "body" with
     | .some ty, .some nm, .some coll, .some body => Scry.CsLower.Cs.scoped (do
       xs ← Scry.CsLower.Cs.lowerExpr c coll;
       en ← Scry.CsLower.Cs.call c n (xs.ty ++ ".GetEnumerator") [xs.v] "?";
@@ -3555,12 +3555,12 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
       Scry.CsLower.Cs.startBlock xb)
     | _, _, _, _ => Scry.CsLower.Cs.warn c n "malformed foreach"
   else if String.eq k "switch_statement" then
-    match Scry.childF c n "value", Scry.childF c n "body" with
+    match Scry.Lower.childF c n "value", Scry.Lower.childF c n "body" with
     | .some v, .some body => do
       x ← Scry.CsLower.Cs.lowerExpr c v;
       s0 ← Scry.CsLower.Cs.st;
       xb ← Scry.CsLower.Cs.newBlock;
-      let secs := Scry.childrenK c body "switch_section";
+      let secs := Scry.Lower.childrenK c body "switch_section";
       let groups := Scry.CsLower.Cs.switchGroups c .nil secs;
       bs ← Scry.CsLower.Cs.sectionBlocks (List.length groups);
       let (pairs, defB) := Scry.CsLower.Cs.labelPairs c groups bs;
@@ -3572,7 +3572,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     | _, _ => Scry.CsLower.Cs.warn c n "malformed switch"
   else if String.eq k "try_statement" then Scry.CsLower.Cs.lowerTry c n
   else if String.eq k "using_statement" then Scry.CsLower.Cs.scoped (do
-    res ← (match Scry.kids c n with
+    res ← (match Scry.Lower.kids c n with
       | .cons r _ => match String.eq (c.kindOf r) "variable_declaration" with
         | .true => do
           ls ← Scry.CsLower.Cs.lowerVarDecl c r;
@@ -3581,7 +3581,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
           x ← Scry.CsLower.Cs.lowerExpr c r;
           Scry.CsLower.Cs.pure [x]
       | .nil => Scry.CsLower.Cs.pure (.nil : List Scry.CsLower.Cs.EV));
-    (match Scry.childF c n "body" with
+    (match Scry.Lower.childF c n "body" with
       | .some b => Scry.CsLower.Cs.lowerStmt c b
       | .none => Scry.CsLower.Cs.pure ());
     Scry.CsLower.Cs.dispose c n res)
@@ -3591,7 +3591,7 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
   -- semantics the lowering does not model (not about the body, which is no longer lost).
   else if String.eq k "lock_statement" then Scry.CsLower.Cs.scoped (do
     Scry.CsLower.Cs.warn c n "lock_statement not modelled: the body is lowered, but mutual exclusion is not";
-    let kids := Scry.kids c n;
+    let kids := Scry.Lower.kids c n;
     let body := List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) kids;
     match List.find (fun j => Bool.not (Scry.CsCst.Cs.isStmtKind (c.kindOf j))) kids with
     | .some e => do
@@ -3608,18 +3608,18 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
       | .none => Scry.CsLower.Cs.pure ())
   else if String.eq k "fixed_statement" then Scry.CsLower.Cs.scoped (do
     Scry.CsLower.Cs.warn c n "fixed_statement not modelled: the pinned pointer is unknown, the body is lowered";
-    (match List.find (fun j => String.eq (c.kindOf j) "variable_declaration") (Scry.kids c n) with
+    (match List.find (fun j => String.eq (c.kindOf j) "variable_declaration") (Scry.Lower.kids c n) with
       | .some vd => do
         ign ← Scry.CsLower.Cs.lowerVarDecl c vd;
         Scry.CsLower.Cs.pure ()
       | .none => Scry.CsLower.Cs.pure ());
-    (match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
+    (match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.Lower.kids c n) with
       | .some b => Scry.CsLower.Cs.lowerStmt c b
       | .none => Scry.CsLower.Cs.pure ()))
   else if Bool.or (String.eq k "checked_statement") (String.eq k "unsafe_statement") then
     Scry.CsLower.Cs.scoped (do
       Scry.CsLower.Cs.warn c n (k ++ " not modelled: the body is lowered, its semantics are not");
-      match List.find (fun j => String.eq (c.kindOf j) "block") (Scry.kids c n) with
+      match List.find (fun j => String.eq (c.kindOf j) "block") (Scry.Lower.kids c n) with
       | .some b => Scry.CsLower.Cs.lowerStmt c b
       | .none => Scry.CsLower.Cs.pure ())
   else if Bool.or (String.eq k "preproc_if") (Bool.or (String.eq k "preproc_elif")
@@ -3627,12 +3627,12 @@ partial def Scry.CsLower.Cs.lowerStmtGo (c : Scry.Cst) (n : Nat) : Scry.CsLower.
     Scry.CsLower.Cs.lowerPreproc c n
   else if String.eq k "labeled_statement" then Scry.CsLower.Cs.scoped (do
     Scry.CsLower.Cs.warn c n "labeled_statement not modelled: the label is ignored, the body is lowered";
-    match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.kids c n) with
+    match List.find (fun j => Scry.CsCst.Cs.isStmtKind (c.kindOf j)) (Scry.Lower.kids c n) with
     | .some b => Scry.CsLower.Cs.lowerStmt c b
     | .none => Scry.CsLower.Cs.pure ())
   else Scry.CsLower.Cs.warn c n (k ++ " not modelled")
 
-partial def Scry.CsLower.Cs.dispose (c : Scry.Cst) (n : Nat) : List Scry.CsLower.Cs.EV → Scry.CsLower.Cs.M Unit
+partial def Scry.CsLower.Cs.dispose (c : Scry.Lower.Cst) (n : Nat) : List Scry.CsLower.Cs.EV → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons r rest => do
     Scry.CsLower.Cs.emit c n (Wil.Stmt.call .none (.direct (r.ty ++ ".Dispose")) [r.v] Wil.noSpan);
@@ -3646,7 +3646,7 @@ partial def Scry.CsLower.Cs.sectionBlocks : Nat → Scry.CsLower.Cs.M (List Nat)
     Scry.CsLower.Cs.pure (List.cons b bs)
 
 /-- A nondeterministic choice among `targets`, then `last` (or the final target). -/
-partial def Scry.CsLower.Cs.dispatch (c : Scry.Cst) (n : Nat) (targets : List Nat) (last : Option Nat) : Scry.CsLower.Cs.M Unit :=
+partial def Scry.CsLower.Cs.dispatch (c : Scry.Lower.Cst) (n : Nat) (targets : List Nat) (last : Option Nat) : Scry.CsLower.Cs.M Unit :=
   match targets, last with
   | .nil, .some l => Scry.CsLower.Cs.goto c n l
   | .nil, .none => Scry.CsLower.Cs.seal c n (.unreachable Wil.noSpan)
@@ -3661,7 +3661,7 @@ partial def Scry.CsLower.Cs.dispatch (c : Scry.Cst) (n : Nat) (targets : List Na
 /-- Group a switch's sections: consecutive sections with no statements are alternative
 labels of the next section with statements (`case 1: case 2: …`); a trailing group with
 no statements is a label that falls out of the switch. -/
-partial def Scry.CsLower.Cs.switchGroups (c : Scry.Cst) (acc : List Nat) : List Nat → List (List Nat)
+partial def Scry.CsLower.Cs.switchGroups (c : Scry.Lower.Cst) (acc : List Nat) : List Nat → List (List Nat)
   | .nil => match acc with
     | .nil => .nil
     | _ => .cons acc .nil
@@ -3673,7 +3673,7 @@ partial def Scry.CsLower.Cs.switchGroups (c : Scry.Cst) (acc : List Nat) : List 
 /-- Every label of a group and the block its section's statements start in, plus the
 `default` group's block (the chain's fallback). A label is a section with a pattern;
 `default` has none. -/
-partial def Scry.CsLower.Cs.labelPairs (c : Scry.Cst) (groups : List (List Nat)) (bs : List Nat) :
+partial def Scry.CsLower.Cs.labelPairs (c : Scry.Lower.Cst) (groups : List (List Nat)) (bs : List Nat) :
     List (Nat × Nat) × Option Nat :=
   match groups, bs with
   | .nil, _ => (.nil, .none)
@@ -3697,7 +3697,7 @@ partial def Scry.CsLower.Cs.labelPairs (c : Scry.Cst) (groups : List (List Nat))
 /-- The chain of a switch statement: for each label, its test and a branch to the label's
 edge block, which installs the section's binding and checks its `when` guard before the
 statements. `fb` is the `default` section's block (or the exit). -/
-partial def Scry.CsLower.Cs.emitLabels (c : Scry.Cst) (x : Scry.CsLower.Cs.EV) (at : Nat) :
+partial def Scry.CsLower.Cs.emitLabels (c : Scry.Lower.Cst) (x : Scry.CsLower.Cs.EV) (at : Nat) :
     List (Nat × Nat) → Nat → Scry.CsLower.Cs.M Unit
   | .nil, fb => Scry.CsLower.Cs.goto c at fb
   | .cons (sec, body) rest, fb => do
@@ -3735,7 +3735,7 @@ partial def Scry.CsLower.Cs.emitLabels (c : Scry.Cst) (x : Scry.CsLower.Cs.EV) (
 
 /-- The bodies of a switch's label groups: each is a block, the sections' statements
 lowered with `break` targeting the exit. -/
-partial def Scry.CsLower.Cs.lowerGroups (c : Scry.Cst) (groups : List (List Nat)) (bs : List Nat)
+partial def Scry.CsLower.Cs.lowerGroups (c : Scry.Lower.Cst) (groups : List (List Nat)) (bs : List Nat)
     (xb : Nat) (base : List Scry.CsLower.Cs.Local) : Scry.CsLower.Cs.M Unit :=
   match groups, bs with
   | .cons g grest, .cons b brest => do
@@ -3756,22 +3756,22 @@ partial def Scry.CsLower.Cs.lowerGroups (c : Scry.Cst) (groups : List (List Nat)
   | _, _ => Scry.CsLower.Cs.pure ()
 
 /-- `try { … } catch (T e) { … } finally { … }` (see the module doc). -/
-partial def Scry.CsLower.Cs.lowerTry (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
+partial def Scry.CsLower.Cs.lowerTry (c : Scry.Lower.Cst) (n : Nat) : Scry.CsLower.Cs.M Unit := do
   s ← Scry.CsLower.Cs.st;
   dispatchB ← Scry.CsLower.Cs.newBlock;
   after ← Scry.CsLower.Cs.newBlock;
-  fin ← (match Scry.childK c n "finally_clause" with
+  fin ← (match Scry.Lower.childK c n "finally_clause" with
     | .some _ => do
       b ← Scry.CsLower.Cs.newBlock;
       Scry.CsLower.Cs.pure b
     | .none => Scry.CsLower.Cs.pure after);
   Scry.CsLower.Cs.modify (fun s2 => { s2 with catchTo := .some dispatchB });
-  (match Scry.childF c n "body" with
+  (match Scry.Lower.childF c n "body" with
     | .some b => Scry.CsLower.Cs.lowerStmt c b
     | .none => Scry.CsLower.Cs.pure ());
   Scry.CsLower.Cs.modify (fun s2 => { s2 with catchTo := s.catchTo });
   Scry.CsLower.Cs.goto c n fin;
-  let clauses := Scry.childrenK c n "catch_clause";
+  let clauses := Scry.Lower.childrenK c n "catch_clause";
   bs ← Scry.CsLower.Cs.sectionBlocks (List.length clauses);
   Scry.CsLower.Cs.startBlock dispatchB;
   -- an exception no clause catches propagates outwards
@@ -3780,23 +3780,23 @@ partial def Scry.CsLower.Cs.lowerTry (c : Scry.Cst) (n : Nat) : Scry.CsLower.Cs.
   Scry.CsLower.Cs.startBlock prop;
   Scry.CsLower.Cs.throwHere c n;
   Scry.CsLower.Cs.lowerCatches c clauses bs fin;
-  (match Scry.childK c n "finally_clause" with
+  (match Scry.Lower.childK c n "finally_clause" with
     | .some f => do
       Scry.CsLower.Cs.startBlock fin;
-      (match Scry.kids c f with
+      (match Scry.Lower.kids c f with
         | .cons b _ => Scry.CsLower.Cs.lowerStmt c b
         | .nil => Scry.CsLower.Cs.pure ());
       Scry.CsLower.Cs.goto c f after
     | .none => Scry.CsLower.Cs.pure ());
   Scry.CsLower.Cs.startBlock after
 
-partial def Scry.CsLower.Cs.lowerCatches (c : Scry.Cst) (clauses : List Nat) (bs : List Nat) (fin : Nat) : Scry.CsLower.Cs.M Unit :=
+partial def Scry.CsLower.Cs.lowerCatches (c : Scry.Lower.Cst) (clauses : List Nat) (bs : List Nat) (fin : Nat) : Scry.CsLower.Cs.M Unit :=
   match clauses, bs with
   | .cons cl crest, .cons b brest => do
     Scry.CsLower.Cs.startBlock b;
     Scry.CsLower.Cs.scoped (do
-      (match Scry.childK c cl "catch_declaration" with
-        | .some d => match Scry.childF c d "name", Scry.childF c d "type" with
+      (match Scry.Lower.childK c cl "catch_declaration" with
+        | .some d => match Scry.Lower.childF c d "name", Scry.Lower.childF c d "type" with
           | .some nm, .some ty => do
             t0 ← Scry.CsLower.Cs.canonM (Scry.CsLower.Cs.typeText c ty);
             v ← Scry.CsLower.Cs.fresh (Wil.Ty.ptr Wil.Ty.dyn);
@@ -3804,20 +3804,20 @@ partial def Scry.CsLower.Cs.lowerCatches (c : Scry.Cst) (clauses : List Nat) (bs
             Scry.CsLower.Cs.bindLocal (c.textOf nm) v t0
           | _, _ => Scry.CsLower.Cs.pure ()
         | .none => Scry.CsLower.Cs.pure ());
-      fbinds ← (match Scry.childK c cl "catch_filter_clause" with
+      fbinds ← (match Scry.Lower.childK c cl "catch_filter_clause" with
         | .some flt => do
           -- the filter is not compared (the handler stays reachable), but its
           -- expressions are evaluated so a sink inside one is analysed, and a pattern
           -- binding it declares is assigned where the handler is entered
           mark ← Scry.CsLower.Cs.markPending;
-          ign ← Scry.CsLower.Cs.lowerExprs c (Scry.kids c flt);
+          ign ← Scry.CsLower.Cs.lowerExprs c (Scry.Lower.kids c flt);
           bs ← Scry.CsLower.Cs.cutPending mark;
           Scry.CsLower.Cs.pure bs
         | .none => Scry.CsLower.Cs.pure (.nil : List Scry.CsLower.Cs.PatBind));
       Scry.CsLower.Cs.installPending c cl .true fbinds;
       Scry.CsLower.Cs.droppedPending c cl (Scry.CsLower.Cs.negatives fbinds)
         "a pattern binding in a catch filter's false branch";
-      (match Scry.childF c cl "body" with
+      (match Scry.Lower.childF c cl "body" with
         | .some body => Scry.CsLower.Cs.lowerStmt c body
         | .none => Scry.CsLower.Cs.pure ()));
     Scry.CsLower.Cs.goto c cl fin;
@@ -3828,126 +3828,126 @@ end
 -- ## Declarations
 
 /-- The modifiers of a member. -/
-def Scry.CsLower.Cs.modsOf (c : Scry.Cst) (n : Nat) : List String :=
-  List.map (fun m => c.textOf m) (Scry.childrenK c n "modifier")
+def Scry.CsLower.Cs.modsOf (c : Scry.Lower.Cst) (n : Nat) : List String :=
+  List.map (fun m => c.textOf m) (Scry.Lower.childrenK c n "modifier")
 
-def Scry.CsLower.Cs.isStaticMember (c : Scry.Cst) (n : Nat) : Bool :=
+def Scry.CsLower.Cs.isStaticMember (c : Scry.Lower.Cst) (n : Nat) : Bool :=
   -- a `const` is a static field; it has no receiver
   Bool.or (String.elem "static" (Scry.CsLower.Cs.modsOf c n)) (String.elem "const" (Scry.CsLower.Cs.modsOf c n))
 
 def Scry.CsLower.Cs.isTypeDecl (k : String) : Bool :=
   String.elem k ["class_declaration", "struct_declaration", "interface_declaration", "record_declaration"]
 
-def Scry.CsLower.Cs.memberName (c : Scry.Cst) (n : Nat) : String := match Scry.childF c n "name" with
+def Scry.CsLower.Cs.memberName (c : Scry.Lower.Cst) (n : Nat) : String := match Scry.Lower.childF c n "name" with
   | .some nm => c.textOf nm
   | .none => ""
 
 /-- The declared type spelling of a member. -/
-def Scry.CsLower.Cs.memberType (c : Scry.Cst) (n : Nat) : String := match Scry.childF c n "type" with
+def Scry.CsLower.Cs.memberType (c : Scry.Lower.Cst) (n : Nat) : String := match Scry.Lower.childF c n "type" with
   | .some t => Scry.CsLower.Cs.typeText c t
   | .none => "void"
 
 /-- The declared type exactly as written, before generics are erased (`Task<string>`,
 `List<ProcessStartInfo>`): `await` needs the type argument, which `typeText` drops. -/
-def Scry.CsLower.Cs.memberTypeRaw (c : Scry.Cst) (n : Nat) : String := match Scry.childF c n "type" with
+def Scry.CsLower.Cs.memberTypeRaw (c : Scry.Lower.Cst) (n : Nat) : String := match Scry.Lower.childF c n "type" with
   | .some t => c.textOf t
   | .none => "void"
 
 /-- Fields of a `field_declaration`: (name, type spelling). -/
-def Scry.CsLower.Cs.fieldNames (c : Scry.Cst) (n : Nat) : List (String × String) :=
-  match Scry.childK c n "variable_declaration" with
+def Scry.CsLower.Cs.fieldNames (c : Scry.Lower.Cst) (n : Nat) : List (String × String) :=
+  match Scry.Lower.childK c n "variable_declaration" with
   | .some d =>
     let ty := Scry.CsLower.Cs.memberType c d;
-    List.map (fun v => (Scry.CsLower.Cs.memberName c v, ty)) (Scry.childrenK c d "variable_declarator")
+    List.map (fun v => (Scry.CsLower.Cs.memberName c v, ty)) (Scry.Lower.childrenK c d "variable_declarator")
   | .none => .nil
 
 /-- The names a `field_declaration` declares with a `T?` type. -/
-def Scry.CsLower.Cs.fieldNullNames (c : Scry.Cst) (n : Nat) : List String :=
-  match Scry.childK c n "variable_declaration" with
+def Scry.CsLower.Cs.fieldNullNames (c : Scry.Lower.Cst) (n : Nat) : List String :=
+  match Scry.Lower.childK c n "variable_declaration" with
   | .some d => if Scry.CsLower.Cs.typeNullable c d then
-      List.map (fun v => Scry.CsLower.Cs.memberName c v) (Scry.childrenK c d "variable_declarator")
+      List.map (fun v => Scry.CsLower.Cs.memberName c v) (Scry.Lower.childrenK c d "variable_declarator")
     else .nil
   | .none => .nil
 
 /-- The positional parameters of a type declaration that are declared `T?`. -/
-def Scry.CsLower.Cs.posNullNames (c : Scry.Cst) (n : Nat) : List String :=
-  match Scry.childK c n "parameter_list" with
+def Scry.CsLower.Cs.posNullNames (c : Scry.Lower.Cst) (n : Nat) : List String :=
+  match Scry.Lower.childK c n "parameter_list" with
   | .some ps => List.concat (List.map (fun p =>
-      match Scry.childF c p "type" with
+      match Scry.Lower.childF c p "type" with
       | .some t => if String.eq (c.kindOf t) "nullable_type" then
           .cons (Scry.CsLower.Cs.memberName c p) .nil
         else .nil
-      | .none => .nil) (Scry.childrenK c ps "parameter"))
+      | .none => .nil) (Scry.Lower.childrenK c ps "parameter"))
   | .none => .nil
 
 /-- An auto-property: an accessor list whose accessors have no body. -/
-def Scry.CsLower.Cs.isAutoProp (c : Scry.Cst) (n : Nat) : Bool :=
-  match Scry.childF c n "accessors" with
-  | .some al => List.all (fun a => match Scry.childF c a "body" with
+def Scry.CsLower.Cs.isAutoProp (c : Scry.Lower.Cst) (n : Nat) : Bool :=
+  match Scry.Lower.childF c n "accessors" with
+  | .some al => List.all (fun a => match Scry.Lower.childF c a "body" with
       | .some _ => .false
-      | .none => .true) (Scry.childrenK c al "accessor_declaration")
+      | .none => .true) (Scry.Lower.childrenK c al "accessor_declaration")
   | .none => .false
 
 /-- The initialisers of one `field_declaration`, in declarator order (`int a = 1, b = 2;`
 is two). An event field is a delegate, not a value: it has no initialiser here. -/
-def Scry.CsLower.Cs.fieldInits (c : Scry.Cst) (n : Nat) : List Scry.CsLower.Cs.Init :=
+def Scry.CsLower.Cs.fieldInits (c : Scry.Lower.Cst) (n : Nat) : List Scry.CsLower.Cs.Init :=
   match String.eq (c.kindOf n) "event_field_declaration",
-      Scry.childK c n "variable_declaration" with
+      Scry.Lower.childK c n "variable_declaration" with
   | .true, _ => .nil
   | _, .some vd =>
-    List.concat (List.map (fun v => match Scry.childF c v "value" with
+    List.concat (List.map (fun v => match Scry.Lower.childF c v "value" with
         | .some val => .cons (Scry.CsLower.Cs.Init.mk (Scry.CsLower.Cs.memberName c v) val
             (Scry.CsLower.Cs.memberType c vd) v) .nil
-        | .none => .nil) (Scry.childrenK c vd "variable_declarator"))
+        | .none => .nil) (Scry.Lower.childrenK c vd "variable_declarator"))
   | _, .none => .nil
 
 /-- The initialiser of an auto-property (`public string C { get; } = "x";`), if any. -/
-def Scry.CsLower.Cs.propInit (c : Scry.Cst) (n : Nat) : List Scry.CsLower.Cs.Init :=
-  match Scry.CsLower.Cs.isAutoProp c n, Scry.childF c n "value" with
+def Scry.CsLower.Cs.propInit (c : Scry.Lower.Cst) (n : Nat) : List Scry.CsLower.Cs.Init :=
+  match Scry.CsLower.Cs.isAutoProp c n, Scry.Lower.childF c n "value" with
   | .true, .some v => .cons (Scry.CsLower.Cs.Init.mk (Scry.CsLower.Cs.memberName c n) v
       (Scry.CsLower.Cs.memberType c n) n) .nil
   | _, _ => .nil
 
 /-- The parameter count of a member. -/
-def Scry.CsLower.Cs.arityOf (c : Scry.Cst) (n : Nat) : Nat := match Scry.childF c n "parameters" with
-  | .some ps => List.length (Scry.childrenK c ps "parameter")
+def Scry.CsLower.Cs.arityOf (c : Scry.Lower.Cst) (n : Nat) : Nat := match Scry.Lower.childF c n "parameters" with
+  | .some ps => List.length (Scry.Lower.childrenK c ps "parameter")
   | .none => 0
 
 /-- The positional parameters of a type declaration (`record R(int X, string? Y)`): they
 are the record's properties, i.e. fields, in declaration order. -/
-def Scry.CsLower.Cs.posParams (c : Scry.Cst) (n : Nat) : List (String × String) :=
-  match Scry.childK c n "parameter_list" with
+def Scry.CsLower.Cs.posParams (c : Scry.Lower.Cst) (n : Nat) : List (String × String) :=
+  match Scry.Lower.childK c n "parameter_list" with
   | .some ps => List.map (fun p => (Scry.CsLower.Cs.memberName c p, Scry.CsLower.Cs.memberType c p))
-      (Scry.childrenK c ps "parameter")
+      (Scry.Lower.childrenK c ps "parameter")
   | .none => .nil
 
 /-- The type of a `base_list` entry: a class writes the type directly
 (`class C : B`), a positional record wraps it in `primary_constructor_base_type`
 (`record R(int X) : B(X)`). -/
-def Scry.CsLower.Cs.baseEntryText (c : Scry.Cst) (n : Nat) : String :=
+def Scry.CsLower.Cs.baseEntryText (c : Scry.Lower.Cst) (n : Nat) : String :=
   if String.eq (c.kindOf n) "primary_constructor_base_type" then
-    match Scry.kids c n with
+    match Scry.Lower.kids c n with
     | .cons t _ => Scry.CsLower.Cs.typeText c t
     | .nil => c.textOf n
   else Scry.CsLower.Cs.typeText c n
 
 /-- The `base_list`'s first entry: the base class (`Base` in `class C : Base, IFoo`). -/
-def Scry.CsLower.Cs.baseOf (c : Scry.Cst) (n : Nat) : String :=
-  match Scry.childK c n "base_list" with
-  | .some bl => match Scry.kids c bl with
+def Scry.CsLower.Cs.baseOf (c : Scry.Lower.Cst) (n : Nat) : String :=
+  match Scry.Lower.childK c n "base_list" with
+  | .some bl => match Scry.Lower.kids c bl with
     | .cons t _ => Scry.CsLower.Cs.baseEntryText c t
     | .nil => ""
   | .none => ""
 
 /-- Pass 1 for one type declaration: its members (spellings canonicalised later). -/
-def Scry.CsLower.Cs.scanClass (c : Scry.Cst) (ns : String) (n : Nat) : Scry.CsLower.Cs.Cls :=
+def Scry.CsLower.Cs.scanClass (c : Scry.Lower.Cst) (ns : String) (n : Nat) : Scry.CsLower.Cs.Cls :=
   let simple := Scry.CsLower.Cs.memberName c n;
   let qname : String := match String.isEmpty ns with
     | .true => simple
     | .false => ns ++ "." ++ simple;
   let pos := Scry.CsLower.Cs.posParams c n;
-  let ms : List Nat := match Scry.childF c n "body" with
-    | .some b => Scry.kids c b
+  let ms : List Nat := match Scry.Lower.childF c n "body" with
+    | .some b => Scry.Lower.kids c b
     | .none => .nil;
   List.foldl (fun (k : Scry.CsLower.Cs.Cls) m =>
     let mk := c.kindOf m;
@@ -3983,7 +3983,7 @@ def Scry.CsLower.Cs.scanClass (c : Scry.Cst) (ns : String) (n : Nat) : Scry.CsLo
 
 /-- Every type declaration under `items` with its namespace: (namespace, node). Nested
 classes are named `Outer.Inner`. -/
-partial def Scry.CsLower.Cs.typeDecls (c : Scry.Cst) (ns : String) : List Nat → List (String × Nat)
+partial def Scry.CsLower.Cs.typeDecls (c : Scry.Lower.Cst) (ns : String) : List Nat → List (String × Nat)
   | .nil => .nil
   | .cons i rest =>
     let k := c.kindOf i;
@@ -3991,47 +3991,47 @@ partial def Scry.CsLower.Cs.typeDecls (c : Scry.Cst) (ns : String) : List Nat �
       | .true => b
       | .false => a ++ "." ++ b;
     if String.eq k "namespace_declaration" then
-      let nm : String := match Scry.childF c i "name" with
+      let nm : String := match Scry.Lower.childF c i "name" with
         | .some x => c.textOf x
         | .none => "";
-      let inner : List Nat := match Scry.childF c i "body" with
-        | .some b => Scry.kids c b
+      let inner : List Nat := match Scry.Lower.childF c i "body" with
+        | .some b => Scry.Lower.kids c b
         | .none => .nil;
       List.append (Scry.CsLower.Cs.typeDecls c (join ns nm) inner) (Scry.CsLower.Cs.typeDecls c ns rest)
     else if String.eq k "file_scoped_namespace_declaration" then
       -- tree-sitter-c-sharp gives `namespace N;` as a small node whose *following
       -- siblings* are the declarations (they are not children of it): prefix the rest
       -- of this list, or every type in a file-scoped-namespace file is dropped
-      let nm : String := match Scry.childF c i "name" with
+      let nm : String := match Scry.Lower.childF c i "name" with
         | .some x => c.textOf x
         | .none => "";
       Scry.CsLower.Cs.typeDecls c (join ns nm) rest
     else if Scry.CsLower.Cs.isTypeDecl k then
-      let nested : List (String × Nat) := match Scry.childF c i "body" with
-        | .some b => Scry.CsLower.Cs.typeDecls c (join ns (Scry.CsLower.Cs.memberName c i)) (Scry.kids c b)
+      let nested : List (String × Nat) := match Scry.Lower.childF c i "body" with
+        | .some b => Scry.CsLower.Cs.typeDecls c (join ns (Scry.CsLower.Cs.memberName c i)) (Scry.Lower.kids c b)
         | .none => .nil;
       .cons (ns, i) (List.append nested (Scry.CsLower.Cs.typeDecls c ns rest))
     else Scry.CsLower.Cs.typeDecls c ns rest
 
 /-- `using` directives (namespace names), anywhere in the unit. -/
-partial def Scry.CsLower.Cs.usingsOf (c : Scry.Cst) (n : Nat) : List String :=
+partial def Scry.CsLower.Cs.usingsOf (c : Scry.Lower.Cst) (n : Nat) : List String :=
   List.concat (List.map (fun i =>
     let k := c.kindOf i;
-    if String.eq k "using_directive" then match List.reverse (Scry.kids c i) with
+    if String.eq k "using_directive" then match List.reverse (Scry.Lower.kids c i) with
       | .cons nm _ => .cons (c.textOf nm) .nil
       | .nil => .nil
     else if Bool.or (String.eq k "namespace_declaration") (String.eq k "file_scoped_namespace_declaration") then
       List.append
-        (match Scry.childF c i "name" with
+        (match Scry.Lower.childF c i "name" with
           | .some x => .cons (c.textOf x) .nil
           | .none => .nil)
-        (match Scry.childF c i "body" with
+        (match Scry.Lower.childF c i "body" with
           | .some b => Scry.CsLower.Cs.usingsOf c b
           | .none => Scry.CsLower.Cs.usingsOf c i)
-    else .nil) (Scry.kids c n))
+    else .nil) (Scry.Lower.kids c n))
 
 /-- Enum names (simple and qualified). -/
-partial def Scry.CsLower.Cs.enumsOf (c : Scry.Cst) (ns : String) (n : Nat) : List String :=
+partial def Scry.CsLower.Cs.enumsOf (c : Scry.Lower.Cst) (ns : String) (n : Nat) : List String :=
   List.concat (List.map (fun i =>
     let k := c.kindOf i;
     if String.eq k "enum_declaration" then
@@ -4040,28 +4040,28 @@ partial def Scry.CsLower.Cs.enumsOf (c : Scry.Cst) (ns : String) (n : Nat) : Lis
         | .true => nm
         | .false => ns ++ "." ++ nm) .nil)
     else if Bool.or (String.eq k "namespace_declaration") (String.eq k "file_scoped_namespace_declaration") then
-      let nm : String := match Scry.childF c i "name" with
+      let nm : String := match Scry.Lower.childF c i "name" with
         | .some x => c.textOf x
         | .none => "";
-      match Scry.childF c i "body" with
+      match Scry.Lower.childF c i "body" with
       | .some b => Scry.CsLower.Cs.enumsOf c nm b
       | .none => Scry.CsLower.Cs.enumsOf c nm i
-    else if Scry.CsLower.Cs.isTypeDecl k then match Scry.childF c i "body" with
+    else if Scry.CsLower.Cs.isTypeDecl k then match Scry.Lower.childF c i "body" with
       | .some b => Scry.CsLower.Cs.enumsOf c ns b
       | .none => .nil
-    else .nil) (Scry.kids c n))
+    else .nil) (Scry.Lower.kids c n))
 
 /-- The rows of an enum's members, with their values: an explicit value is read when it
 is a plain decimal literal, otherwise the sequence continues from the previous member.
 A member whose explicit value is not a decimal literal (and every member after it) is
 omitted: its value is unknown. -/
-partial def Scry.CsLower.Cs.enumMemberRows (c : Scry.Cst) (prev : Nat) : List Nat → List (String × Nat)
+partial def Scry.CsLower.Cs.enumMemberRows (c : Scry.Lower.Cst) (prev : Nat) : List Nat → List (String × Nat)
   | .nil => .nil
   | .cons m rest =>
-    let nm : String := match Scry.childF c m "name" with
+    let nm : String := match Scry.Lower.childF c m "name" with
       | .some x => c.textOf x
       | .none => "";
-    match Scry.childF c m "value" with
+    match Scry.Lower.childF c m "value" with
     | .some vn => match String.parseNat (String.trim (c.textOf vn)) with
       | .some v => .cons (nm, v) (Scry.CsLower.Cs.enumMemberRows c (Nat.succ v) rest)
       | .none => .nil
@@ -4070,7 +4070,7 @@ partial def Scry.CsLower.Cs.enumMemberRows (c : Scry.Cst) (prev : Nat) : List Na
 /-- Every enum member the unit declares with its value, keyed by both the simple and the
 qualified enum name (like `enumsOf`). A label compares an enum member only when it is in
 this table (`Scry.CsLower.Cs.enumValue`). -/
-partial def Scry.CsLower.Cs.enumValuesOf (c : Scry.Cst) (ns : String) (n : Nat) :
+partial def Scry.CsLower.Cs.enumValuesOf (c : Scry.Lower.Cst) (ns : String) (n : Nat) :
     List (String × String × Nat) :=
   List.concat (List.map (fun i =>
     let k := c.kindOf i;
@@ -4079,24 +4079,24 @@ partial def Scry.CsLower.Cs.enumValuesOf (c : Scry.Cst) (ns : String) (n : Nat) 
       let q := match String.isEmpty ns with
         | .true => nm
         | .false => ns ++ "." ++ nm;
-      match Scry.childF c i "body" with
+      match Scry.Lower.childF c i "body" with
       | .some b =>
-        let rows := Scry.CsLower.Cs.enumMemberRows c 0 (Scry.childrenK c b "enum_member_declaration");
+        let rows := Scry.CsLower.Cs.enumMemberRows c 0 (Scry.Lower.childrenK c b "enum_member_declaration");
         List.concat (List.map (fun r =>
           .cons (nm, r.1, r.2) (.cons (q, r.1, r.2) .nil)) rows)
       | .none => .nil
     else if Bool.or (String.eq k "namespace_declaration")
         (String.eq k "file_scoped_namespace_declaration") then
-      let nm : String := match Scry.childF c i "name" with
+      let nm : String := match Scry.Lower.childF c i "name" with
         | .some x => c.textOf x
         | .none => "";
-      match Scry.childF c i "body" with
+      match Scry.Lower.childF c i "body" with
       | .some b => Scry.CsLower.Cs.enumValuesOf c nm b
       | .none => Scry.CsLower.Cs.enumValuesOf c nm i
-    else if Scry.CsLower.Cs.isTypeDecl k then match Scry.childF c i "body" with
+    else if Scry.CsLower.Cs.isTypeDecl k then match Scry.Lower.childF c i "body" with
       | .some b => Scry.CsLower.Cs.enumValuesOf c ns b
       | .none => .nil
-    else .nil) (Scry.kids c n))
+    else .nil) (Scry.Lower.kids c n))
 
 /-- Canonicalise the member type spellings of a class once the unit is known. -/
 def Scry.CsLower.Cs.canonCls (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) : Scry.CsLower.Cs.Cls :=
@@ -4106,12 +4106,12 @@ def Scry.CsLower.Cs.canonCls (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls
 
 -- ## Functions
 
-/-- The lowered unit: functions and warnings (newest first, like `Scry.TU`). -/
+/-- The lowered unit: functions and warnings (newest first, like `Scry.Lower.TU`). -/
 structure Scry.CsLower.Cs.Lowered where
   path : String
   text : String
   funcs : List Wil.Func
-  warnings : List Scry.Warning
+  warnings : List Scry.Lower.Warning
   /-- The annotation EDB: one entry per declared register whose type says something
   about nullability (`nullable(var)` and `nonnull(var)`). -/
   nulls : List Scry.CsLower.Cs.NullFact
@@ -4126,12 +4126,12 @@ def Scry.CsLower.Cs.zip3 : List (String × String) → List Scry.CsLower.Cs.Null
   | .cons p rest, .cons a more => .cons (p.1, p.2, a) (Scry.CsLower.Cs.zip3 rest more)
 
 /-- Parameters: `(name, canonical type, declared annotation)`. -/
-def Scry.CsLower.Cs.paramsOf (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (n : Nat) :
+def Scry.CsLower.Cs.paramsOf (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (n : Nat) :
     List (String × String × Scry.CsLower.Cs.NullAnn) :=
-  match Scry.childF c n "parameters" with
+  match Scry.Lower.childF c n "parameters" with
   | .some ps => List.map (fun p => (Scry.CsLower.Cs.memberName c p,
       Scry.CsLower.Cs.canon u k (Scry.CsLower.Cs.memberType c p), Scry.CsLower.Cs.annAt c u p))
-      (Scry.childrenK c ps "parameter")
+      (Scry.Lower.childrenK c ps "parameter")
   | .none => .nil
 
 /-- `: base(a…)` / `: this(a…)` on a constructor: evaluate the arguments (a sink inside
@@ -4139,18 +4139,18 @@ one is still analysed) and call the target constructor with `this` as argument 0
 target is the base class (`k.base`, a class of the unit or an external name); when the
 base is not declared, the call is still emitted under the written name, like any other
 external constructor. -/
-def Scry.CsLower.Cs.lowerCtorInit (c : Scry.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) : Scry.CsLower.Cs.M Unit := do
-  match Scry.childK c n "constructor_initializer" with
+def Scry.CsLower.Cs.lowerCtorInit (c : Scry.Lower.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) : Scry.CsLower.Cs.M Unit := do
+  match Scry.Lower.childK c n "constructor_initializer" with
   | .none => Scry.CsLower.Cs.pure ()
   | .some ci => do
-    let argsN : List Nat := match Scry.childK c ci "argument_list" with
-      | .some a => Scry.kids c a
+    let argsN : List Nat := match Scry.Lower.childK c ci "argument_list" with
+      | .some a => Scry.Lower.kids c a
       | .none => .nil;
     r ← Scry.CsLower.Cs.lowerArgs c argsN;
     Scry.CsLower.Cs.bindOuts c r.2;
     s ← Scry.CsLower.Cs.st;
     -- the view renames the `this` token to `this_expression` (`Scry.CsCst.Cs.viewKind`)
-    let isThis : Bool := match Scry.childK c ci "this_expression" with
+    let isThis : Bool := match Scry.Lower.childK c ci "this_expression" with
       | .some _ => .true
       | .none => .false;
     let target : String := match isThis with
@@ -4177,9 +4177,9 @@ def Scry.CsLower.Cs.lowerCtorInit (c : Scry.Cst) (n : Nat) (k : Scry.CsLower.Cs.
 /-- Does the constructor's `: this(…)` initializer target the same class? Then the
 target constructor is the one that runs the instance initialisers (C# runs them once,
 in the constructor that does not chain). -/
-def Scry.CsLower.Cs.ctorChainsThis (c : Scry.Cst) (n : Nat) : Bool :=
-  match Scry.childK c n "constructor_initializer" with
-  | .some ci => match Scry.childK c ci "this_expression" with
+def Scry.CsLower.Cs.ctorChainsThis (c : Scry.Lower.Cst) (n : Nat) : Bool :=
+  match Scry.Lower.childK c n "constructor_initializer" with
+  | .some ci => match Scry.Lower.childK c ci "this_expression" with
     | .some _ => .true
     | .none => .false
   | .none => .false
@@ -4188,7 +4188,7 @@ def Scry.CsLower.Cs.ctorChainsThis (c : Scry.Cst) (n : Nat) : Bool :=
 stored into the member's cell — the object's slot for an instance initialiser (the
 constructor's `this`), the class's static cell for a static one. C# runs them after the
 base/`this` call and before the constructor body. -/
-partial def Scry.CsLower.Cs.lowerInits (c : Scry.Cst) (k : Scry.CsLower.Cs.Cls) (isStatic : Bool) :
+partial def Scry.CsLower.Cs.lowerInits (c : Scry.Lower.Cst) (k : Scry.CsLower.Cs.Cls) (isStatic : Bool) :
     List Scry.CsLower.Cs.Init → Scry.CsLower.Cs.M Unit
   | .nil => Scry.CsLower.Cs.pure ()
   | .cons i rest => do
@@ -4213,25 +4213,25 @@ value is returned unless `void`); `stmts` is a top-level statement list instead
 functions hoisted out of this body (local functions), which the caller adds to the
 program. -/
 structure Scry.CsLower.Cs.FnOut where
-  ls : Scry.LState
+  ls : Scry.Lower.LState
   fn : Wil.Func
   /-- Functions hoisted out of the body (a local function, and its own hoisted ones). -/
   extra : List Wil.Func
 
-def Scry.CsLower.Cs.lowerFuncOf (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (ls0 : Scry.LState)
+def Scry.CsLower.Cs.lowerFuncOf (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (ls0 : Scry.Lower.LState)
     (n : Nat) (qname : String) (isStatic : Bool) (params : List (String × String × Scry.CsLower.Cs.NullAnn))
     (retVoid : Bool) (isCtor : Bool) (body : Option Nat) (stmts : List Nat)
     (pre : Scry.CsLower.Cs.M Unit) : Scry.CsLower.Cs.FnOut :=
   let ls1 := { ls0 with nextVar := 0, nextBlock := 1, curBlock := 0, curStmts := .nil
     , live := .true, done := .nil, locals := .nil, params := .nil, env := .nil
-    , fname := qname, retTy := Wil.Ty.ptr Wil.Ty.dyn, funcOrigin := Scry.originOf c n
+    , fname := qname, retTy := Wil.Ty.ptr Wil.Ty.dyn, funcOrigin := Scry.Lower.originOf c n
     , breakTo := .none, contTo := .none };
   let s0 := Scry.CsLower.Cs.LS.mk ls1 .nil k u .none .none .nil .nil .nil .none .nil .nil .nil;
   let prog : Scry.CsLower.Cs.M Unit := (do
     (match isStatic with
       | .true => Scry.CsLower.Cs.pure ()
       | .false => do
-        th ← Scry.CsLower.Cs.lift (Scry.freshParam (Wil.Ty.ptr Wil.Ty.dyn));
+        th ← Scry.CsLower.Cs.lift (Scry.Lower.freshParam (Wil.Ty.ptr Wil.Ty.dyn));
         Scry.CsLower.Cs.modify (fun s => { s with this := .some th }));
     Scry.CsLower.Cs.setupParams params;
     Scry.CsLower.Cs.startBlock 0;
@@ -4253,7 +4253,7 @@ def Scry.CsLower.Cs.lowerFuncOf (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : S
       | .cons _ _ => Scry.CsLower.Cs.lowerStmts c stmts
       | .nil => (match body with
         | .some b => match String.eq (c.kindOf b) "arrow_expression_clause" with
-          | .true => match Scry.kids c b with
+          | .true => match Scry.Lower.kids c b with
             | .cons e _ => do
               x ← Scry.CsLower.Cs.lowerExpr c e;
               match retVoid with
@@ -4274,28 +4274,28 @@ def Scry.CsLower.Cs.lowerFuncOf (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : S
   let s1 := (prog s0).1;
   let ls := s1.ls;
   Scry.CsLower.Cs.FnOut.mk ls (Wil.Func.mk qname ls.params (List.reverse ls.locals) (Wil.mkBlockId 0)
-    (Scry.assemble ls.nextBlock ls.done) (Scry.originOf c n)) s1.extraFuncs
+    (Scry.Lower.assemble ls.nextBlock ls.done) (Scry.Lower.originOf c n)) s1.extraFuncs
 
 /-- Lower one function body (see `Scry.CsLower.Cs.lowerFuncOf`; no top-level statement list). -/
-def Scry.CsLower.Cs.lowerFunc (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (ls0 : Scry.LState)
+def Scry.CsLower.Cs.lowerFunc (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) (ls0 : Scry.Lower.LState)
     (n : Nat) (qname : String) (isStatic : Bool) (params : List (String × String × Scry.CsLower.Cs.NullAnn))
     (retVoid : Bool) (isCtor : Bool) (body : Option Nat) : Scry.CsLower.Cs.FnOut :=
   Scry.CsLower.Cs.lowerFuncOf c u k ls0 n qname isStatic params retVoid isCtor body .nil (Scry.CsLower.Cs.pure ())
 
 /-- The `argument_list` of a type declaration's `base_list` (`record R(int X) : B(X)`),
 the primary constructor's base call. -/
-def Scry.CsLower.Cs.baseArgsOf (c : Scry.Cst) (n : Nat) : Option Nat :=
-  match Scry.childK c n "base_list" with
+def Scry.CsLower.Cs.baseArgsOf (c : Scry.Lower.Cst) (n : Nat) : Option Nat :=
+  match Scry.Lower.childK c n "base_list" with
   | .none => .none
-  | .some bl => match Scry.kids c bl with
+  | .some bl => match Scry.Lower.kids c bl with
     | .cons t _ => match String.eq (c.kindOf t) "primary_constructor_base_type" with
-      | .true => List.find (fun i => String.eq (c.kindOf i) "argument_list") (Scry.kids c t)
-      | .false => List.find (fun i => String.eq (c.kindOf i) "argument_list") (Scry.kids c bl)
+      | .true => List.find (fun i => String.eq (c.kindOf i) "argument_list") (Scry.Lower.kids c t)
+      | .false => List.find (fun i => String.eq (c.kindOf i) "argument_list") (Scry.Lower.kids c bl)
     | .nil => .none
 
 /-- Store each positional parameter into its field of `this`: the body C# generates for
 a record's or a primary constructor's parameters (`this.<X>k__BackingField = X`). -/
-partial def Scry.CsLower.Cs.storePrimary (c : Scry.Cst) (n : Nat) : List (String × String) → Nat →
+partial def Scry.CsLower.Cs.storePrimary (c : Scry.Lower.Cst) (n : Nat) : List (String × String) → Nat →
     Scry.CsLower.Cs.M Unit
   | .nil, _ => Scry.CsLower.Cs.pure ()
   | .cons p rest, i => do
@@ -4311,11 +4311,11 @@ partial def Scry.CsLower.Cs.storePrimary (c : Scry.Cst) (n : Nat) : List (String
 /-- The primary constructor's base call (`record P(int A) : Money(A)`): its arguments are
 evaluated (a sink inside one is still analysed) and the target constructor is called
 with `this` as argument 0, exactly as for a `: base(…)` initializer. -/
-def Scry.CsLower.Cs.lowerPrimaryBase (c : Scry.Cst) (k : Scry.CsLower.Cs.Cls) :
+def Scry.CsLower.Cs.lowerPrimaryBase (c : Scry.Lower.Cst) (k : Scry.CsLower.Cs.Cls) :
     Option Nat → Scry.CsLower.Cs.M Unit
   | .none => Scry.CsLower.Cs.pure ()
   | .some a => do
-    r ← Scry.CsLower.Cs.lowerArgs c (Scry.kids c a);
+    r ← Scry.CsLower.Cs.lowerArgs c (Scry.Lower.kids c a);
     Scry.CsLower.Cs.bindOuts c r.2;
     s ← Scry.CsLower.Cs.st;
     let target := Scry.CsLower.Cs.canon s.unit k k.base;
@@ -4330,8 +4330,8 @@ def Scry.CsLower.Cs.lowerPrimaryBase (c : Scry.Cst) (k : Scry.CsLower.Cs.Cls) :
 /-- Lower the constructor a record's or a primary constructor's parameter list implies:
 the parameters are the leading fields, the body stores each one into its field and
 returns `this`, and a base call (`: B(a…)`) runs first. -/
-def Scry.CsLower.Cs.lowerPrimaryCtor (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
-    (ls0 : Scry.LState) (n : Nat) (baseArgs : Option Nat) : Scry.CsLower.Cs.FnOut :=
+def Scry.CsLower.Cs.lowerPrimaryCtor (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
+    (ls0 : Scry.Lower.LState) (n : Nat) (baseArgs : Option Nat) : Scry.CsLower.Cs.FnOut :=
   let ps := List.take k.pos k.fields;
   let anns : List Scry.CsLower.Cs.NullAnn := List.map (fun p =>
       if String.elem p.1 k.nullFields then .maybeNull
@@ -4344,16 +4344,16 @@ def Scry.CsLower.Cs.lowerPrimaryCtor (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (
 
 /-- The implicit parameterless constructor of a class whose only job is to run its
 field/property initialisers (`class C { int x = 1; }`). -/
-def Scry.CsLower.Cs.lowerInitCtor (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
-    (ls0 : Scry.LState) (n : Nat) : Scry.CsLower.Cs.FnOut :=
+def Scry.CsLower.Cs.lowerInitCtor (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
+    (ls0 : Scry.Lower.LState) (n : Nat) : Scry.CsLower.Cs.FnOut :=
   Scry.CsLower.Cs.lowerFuncOf c u k ls0 n (k.qname ++ "..ctor") .false .nil .true .true .none .nil
     (Scry.CsLower.Cs.pure ())
 
 /-- The synthetic static constructor: it runs the static field/property initialisers in
 declaration order (C# runs them on type initialisation, which the lowering does not
 model; the function is emitted so a reader sees the stores and their order). -/
-def Scry.CsLower.Cs.lowerCctor (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
-    (ls0 : Scry.LState) (n : Nat) : Scry.CsLower.Cs.FnOut :=
+def Scry.CsLower.Cs.lowerCctor (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls)
+    (ls0 : Scry.Lower.LState) (n : Nat) : Scry.CsLower.Cs.FnOut :=
   Scry.CsLower.Cs.lowerFuncOf c u k ls0 n (k.qname ++ "..cctor") .true .nil .true .false .none .nil
     (Scry.CsLower.Cs.lowerInits c k .true k.sinits)
 
@@ -4361,21 +4361,21 @@ def Scry.CsLower.Cs.lowerCctor (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Sc
 struct or record with positional parameters. The constructor is generated by C# even
 when the type has hand-written constructor *overloads* (a `: this(…)` call targets it),
 so `hasCtor` does not suppress it. -/
-def Scry.CsLower.Cs.needsPrimaryCtor (c : Scry.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) : Bool :=
+def Scry.CsLower.Cs.needsPrimaryCtor (c : Scry.Lower.Cst) (n : Nat) (k : Scry.CsLower.Cs.Cls) : Bool :=
   let kind := c.kindOf n;
   Bool.and (Nat.lt 0 k.pos)
     (String.elem kind ["class_declaration", "struct_declaration", "record_declaration"])
 
 /-- The functions of one class's members. -/
-def Scry.CsLower.Cs.lowerMembers (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) :
-    Scry.LState → List Nat → Scry.LState × List Wil.Func
+def Scry.CsLower.Cs.lowerMembers (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (k : Scry.CsLower.Cs.Cls) :
+    Scry.Lower.LState → List Nat → Scry.Lower.LState × List Wil.Func
   | ls, .nil => (ls, .nil)
   | ls, .cons m rest =>
     let mk := c.kindOf m;
     let st := Scry.CsLower.Cs.isStaticMember c m;
-    let here : Scry.LState × List Wil.Func :=
+    let here : Scry.Lower.LState × List Wil.Func :=
       if String.eq mk "method_declaration" then
-        match Scry.childF c m "body" with
+        match Scry.Lower.childF c m "body" with
         | .some b =>
           let r := Scry.CsLower.Cs.lowerFunc c u k ls m (k.qname ++ "." ++ Scry.CsLower.Cs.memberName c m) st
             (Scry.CsLower.Cs.paramsOf c u k m) (String.eq (Scry.CsLower.Cs.memberType c m) "void") .false (.some b);
@@ -4383,7 +4383,7 @@ def Scry.CsLower.Cs.lowerMembers (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : 
         | .none => (ls, .nil)
       else if String.eq mk "constructor_declaration" then
         let r := Scry.CsLower.Cs.lowerFunc c u k ls m (k.qname ++ "..ctor") st (Scry.CsLower.Cs.paramsOf c u k m)
-          .true .true (Scry.childF c m "body");
+          .true .true (Scry.Lower.childF c m "body");
         (r.ls, List.append (.cons r.fn .nil) r.extra)
       else if String.eq mk "property_declaration" then
         match Scry.CsLower.Cs.isAutoProp c m with
@@ -4391,15 +4391,15 @@ def Scry.CsLower.Cs.lowerMembers (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : 
         | .false =>
           let pname := Scry.CsLower.Cs.memberName c m;
           let pty := Scry.CsLower.Cs.canon u k (Scry.CsLower.Cs.memberType c m);
-          match Scry.childF c m "value", Scry.childF c m "accessors" with
+          match Scry.Lower.childF c m "value", Scry.Lower.childF c m "accessors" with
           | .some arrow, .none =>
             let r := Scry.CsLower.Cs.lowerFunc c u k ls m (k.qname ++ ".get_" ++ pname) st
               (.nil : List (String × String × Scry.CsLower.Cs.NullAnn)) .false .false (.some arrow);
             (r.ls, List.append (.cons r.fn .nil) r.extra)
           | _, .some al =>
-            List.foldl (fun (acc : Scry.LState × List Wil.Func) a =>
+            List.foldl (fun (acc : Scry.Lower.LState × List Wil.Func) a =>
               let an := Scry.CsLower.Cs.memberName c a;
-              match Scry.childF c a "body" with
+              match Scry.Lower.childF c a "body" with
               | .some b =>
                 let isGet := String.eq an "get";
                 let r := Scry.CsLower.Cs.lowerFunc c u k acc.1 a (k.qname ++ "." ++ an ++ "_" ++ pname) st
@@ -4408,7 +4408,7 @@ def Scry.CsLower.Cs.lowerMembers (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : 
                     | .false => .cons ("value", pty, Scry.CsLower.Cs.annAt c u m) .nil)
                   (Bool.not isGet) .false (.some b);
                 (r.ls, List.append acc.2 (List.append (.cons r.fn .nil) r.extra))
-              | .none => acc) (ls, .nil) (Scry.childrenK c al "accessor_declaration")
+              | .none => acc) (ls, .nil) (Scry.Lower.childrenK c al "accessor_declaration")
           | _, _ => (ls, .nil)
       else (ls, .nil);
     let rest2 := Scry.CsLower.Cs.lowerMembers c u k here.1 rest;
@@ -4418,24 +4418,24 @@ def Scry.CsLower.Cs.lowerMembers (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (k : 
 member whose own initialiser comes later in the same file (the read sees the default).
 Declaration order itself is modelled (`lowerInits`), so a plain initialiser has no
 warning. -/
-partial def Scry.CsLower.Cs.initOrderWarnings (c : Scry.Cst) (k : Scry.CsLower.Cs.Cls) (q : String) :
-    List Scry.CsLower.Cs.Init → Nat → List Scry.Warning
+partial def Scry.CsLower.Cs.initOrderWarnings (c : Scry.Lower.Cst) (k : Scry.CsLower.Cs.Cls) (q : String) :
+    List Scry.CsLower.Cs.Init → Nat → List Scry.Lower.Warning
   | .nil, _ => .nil
   | .cons i rest, idx =>
     let later := List.drop (Nat.succ idx) k.sinits;
     let reads := List.filter (fun nm => List.any (fun j => String.eq j.name nm) later)
       (Scry.CsLower.Cs.identsIn c i.value);
-    let here : List Scry.Warning := match reads with
-      | .cons nm _ => .cons (Scry.Warning.mk q ("initialiser of " ++ i.name
+    let here : List Scry.Lower.Warning := match reads with
+      | .cons nm _ => .cons (Scry.Lower.Warning.mk q ("initialiser of " ++ i.name
           ++ " cannot be ordered: it reads " ++ nm
-          ++ ", which is initialised later") (Scry.originOf c i.decl)) .nil
+          ++ ", which is initialised later") (Scry.Lower.originOf c i.decl)) .nil
       | .nil => .nil;
     List.append here (Scry.CsLower.Cs.initOrderWarnings c k q rest (Nat.succ idx))
 
 /-- The warnings for initialisers the lowering cannot order (newest first, like
-`Scry.TU.warnings`). Field and property initialisers themselves are run by the
+`Scry.Lower.TU.warnings`). Field and property initialisers themselves are run by the
 constructors (`lowerInits`) and by the synthetic `..cctor`, so they do not warn. -/
-def Scry.CsLower.Cs.initWarnings (c : Scry.Cst) (u : Scry.CsLower.Cs.Unit) (decls : List (String × Nat)) : List Scry.Warning :=
+def Scry.CsLower.Cs.initWarnings (c : Scry.Lower.Cst) (u : Scry.CsLower.Cs.Unit) (decls : List (String × Nat)) : List Scry.Lower.Warning :=
   List.reverse (List.concat (List.map (fun (d : String × Nat) =>
     let k := Scry.CsLower.Cs.scanClass c d.1 d.2;
     Scry.CsLower.Cs.initOrderWarnings c k k.qname k.sinits 0) decls))
@@ -4452,22 +4452,22 @@ def Scry.CsLower.Cs.isLoweredMember (k : String) : Bool :=
     "preproc_undef", "preproc_pragma", "preproc_warning", "preproc_error"]
 
 /-- One warning per member of a type body the lowering does not handle. -/
-def Scry.CsLower.Cs.memberWarnings (c : Scry.Cst) (decls : List (String × Nat)) : List Scry.Warning :=
+def Scry.CsLower.Cs.memberWarnings (c : Scry.Lower.Cst) (decls : List (String × Nat)) : List Scry.Lower.Warning :=
   List.reverse (List.concat (List.map (fun (d : String × Nat) =>
     let q := (Scry.CsLower.Cs.scanClass c d.1 d.2).qname;
-    let ms : List Nat := match Scry.childF c d.2 "body" with
-      | .some b => Scry.kids c b
+    let ms : List Nat := match Scry.Lower.childF c d.2 "body" with
+      | .some b => Scry.Lower.kids c b
       | .none => .nil;
     List.concat (List.map (fun m =>
       let k := c.kindOf m;
       if Scry.CsLower.Cs.isLoweredMember k then .nil
-      else .cons (Scry.Warning.mk q (k ++ " member not modelled: no code is lowered for it")
-        (Scry.originOf c m)) .nil) ms)) decls))
+      else .cons (Scry.Lower.Warning.mk q (k ++ " member not modelled: no code is lowered for it")
+        (Scry.Lower.originOf c m)) .nil) ms)) decls))
 
 /-- A warning for every top-level declaration the frontend does not lower: a `#if`
 block (its branches are not read) and any other item that is not a type, a namespace, a
 `using` or a top-level statement. -/
-def Scry.CsLower.Cs.itemWarnings (c : Scry.Cst) : List Scry.Warning :=
+def Scry.CsLower.Cs.itemWarnings (c : Scry.Lower.Cst) : List Scry.Lower.Warning :=
   let known := ["using_directive", "namespace_declaration", "file_scoped_namespace_declaration",
     "global_statement", "global_attribute", "comment", "extern_alias_directive",
     "shebang_directive", "preproc_nullable", "preproc_region", "preproc_endregion",
@@ -4476,8 +4476,8 @@ def Scry.CsLower.Cs.itemWarnings (c : Scry.Cst) : List Scry.Warning :=
     let k := c.kindOf i;
     if Scry.CsLower.Cs.isTypeDecl k then .nil
     else if String.elem k known then .nil
-    else .cons (Scry.Warning.mk "<global>" (k ++ " not modelled: no code is lowered for it")
-      (Scry.originOf c i)) .nil) (Scry.kids c 0))
+    else .cons (Scry.Lower.Warning.mk "<global>" (k ++ " not modelled: no code is lowered for it")
+      (Scry.Lower.originOf c i)) .nil) (Scry.Lower.kids c 0))
 
 /-- Merge the second declaration of a class into the first when both are in this file
 (`partial class C`): members in declaration order, the constructor flag and the base OR'd. -/
@@ -4512,7 +4512,7 @@ def Scry.CsLower.Cs.stemOf (path : String) : String :=
 /-- Is this the first declaration of its class in the file? `partial class C` is one
 class table after `mergeOne`, so a constructor the compiler implies is emitted once, at
 the first part, not once per part. -/
-def Scry.CsLower.Cs.firstDeclOf (c : Scry.Cst) (decls : List (String × Nat)) (d : String × Nat) : Bool :=
+def Scry.CsLower.Cs.firstDeclOf (c : Scry.Lower.Cst) (decls : List (String × Nat)) (d : String × Nat) : Bool :=
   let q := (Scry.CsLower.Cs.scanClass c d.1 d.2).qname;
   match List.find (fun e => String.eq (Scry.CsLower.Cs.scanClass c e.1 e.2).qname q) decls with
   | .some e => Nat.beq e.2 d.2
@@ -4521,20 +4521,20 @@ def Scry.CsLower.Cs.firstDeclOf (c : Scry.Cst) (decls : List (String × Nat)) (d
 /-- Lower a parsed C# file (`c` is its `Scry.CsCst.Cs.ofStore` view) with an explicit model
 pack; the default wrapper is `Scry.CsLower.Cs.lowerCst`. -/
 def Scry.CsLower.Cs.lowerCstWithModels (models : Scry.Models.ModelPack) (path : String) (text : String)
-    (c : Scry.Cst) : Scry.CsLower.Cs.Lowered :=
-  let decls := Scry.CsLower.Cs.typeDecls c "" (Scry.kids c 0);
+    (c : Scry.Lower.Cst) : Scry.CsLower.Cs.Lowered :=
+  let decls := Scry.CsLower.Cs.typeDecls c "" (Scry.Lower.kids c 0);
   let raw0 := List.map (fun d => Scry.CsLower.Cs.scanClass c d.1 d.2) decls;
   let raw := List.foldl (fun acc k => Scry.CsLower.Cs.mergeOne acc k .true)
     (.nil : List Scry.CsLower.Cs.Cls) raw0;
   let u0 := Scry.CsLower.Cs.Unit.mk raw (Scry.CsLower.Cs.enumsOf c "" 0) (Scry.CsLower.Cs.enumValuesOf c "" 0)
     (List.append ["System"] (Scry.CsLower.Cs.usingsOf c 0)) (Scry.CsLower.Cs.nullableEnabled text);
   let u := { u0 with classes := List.map (Scry.CsLower.Cs.canonCls u0) raw };
-  let r := List.foldl (fun (acc : Scry.LState × List Wil.Func) d =>
+  let r := List.foldl (fun (acc : Scry.Lower.LState × List Wil.Func) d =>
     let k : Scry.CsLower.Cs.Cls := match Scry.CsLower.Cs.findCls u (Scry.CsLower.Cs.scanClass c d.1 d.2).qname with
       | .some x => x
       | .none => Scry.CsLower.Cs.Cls.empty;
-    let ms : List Nat := match Scry.childF c d.2 "body" with
-      | .some b => Scry.kids c b
+    let ms : List Nat := match Scry.Lower.childF c d.2 "body" with
+      | .some b => Scry.Lower.kids c b
       | .none => .nil;
     let r1 := Scry.CsLower.Cs.lowerMembers c u k acc.1 ms;
     -- the compiler's own constructors: a primary one (positional parameters), the
@@ -4546,30 +4546,30 @@ def Scry.CsLower.Cs.lowerCstWithModels (models : Scry.Models.ModelPack) (path : 
     let p1 : Option Scry.CsLower.Cs.FnOut := match first, Scry.CsLower.Cs.needsPrimaryCtor c d.2 k with
       | .true, .true => .some (Scry.CsLower.Cs.lowerPrimaryCtor c u k r1.1 d.2 (Scry.CsLower.Cs.baseArgsOf c d.2))
       | _, _ => .none;
-    let st1 : Scry.LState := match p1 with
+    let st1 : Scry.Lower.LState := match p1 with
       | .some p => p.ls
       | .none => r1.1;
     let i1 : Option Scry.CsLower.Cs.FnOut := match first, Scry.CsLower.Cs.needsInitCtor k with
       | .true, .true => .some (Scry.CsLower.Cs.lowerInitCtor c u k st1 d.2)
       | _, _ => .none;
-    let st2 : Scry.LState := match i1 with
+    let st2 : Scry.Lower.LState := match i1 with
       | .some p => p.ls
       | .none => st1;
     let c1 : Option Scry.CsLower.Cs.FnOut := match first, Scry.CsLower.Cs.anyInits k.sinits with
       | .true, .true => .some (Scry.CsLower.Cs.lowerCctor c u k st2 d.2)
       | _, _ => .none;
-    let st3 : Scry.LState := match c1 with
+    let st3 : Scry.Lower.LState := match c1 with
       | .some p => p.ls
       | .none => st2;
     let synth : List Wil.Func := List.concat (List.map (fun o => match o with
       | .some p => List.append (.cons p.fn .nil) p.extra
       | .none => .nil) [p1, i1, c1]);
     (st3, List.append acc.2 (List.append synth r1.2)))
-    ({ Scry.emptyState with models := models }, (.nil : List Wil.Func)) decls;
+    ({ Scry.Lower.emptyState with models := models }, (.nil : List Wil.Func)) decls;
   -- top-level statements are `Program.<Main>$` in C#: lower them as `<stem>.Main`.
-  let globals := Scry.childrenK c 0 "global_statement";
+  let globals := Scry.Lower.childrenK c 0 "global_statement";
   let stem := Scry.CsLower.Cs.stemOf path;
-  let r2 : Scry.LState × List Wil.Func := match globals with
+  let r2 : Scry.Lower.LState × List Wil.Func := match globals with
     | .nil => r
     | .cons g0 _ =>
       let k : Scry.CsLower.Cs.Cls := { Scry.CsLower.Cs.Cls.empty with qname := stem, simple := stem };
@@ -4587,7 +4587,7 @@ def Scry.CsLower.Cs.lowerCstWithModels (models : Scry.Models.ModelPack) (path : 
         (List.append (Scry.CsLower.Cs.itemWarnings c) r2.1.warnings))) nulls nullPoints
 
 /-- Lower a parsed C# file with the default model pack. -/
-def Scry.CsLower.Cs.lowerCst (path : String) (text : String) (c : Scry.Cst) : Scry.CsLower.Cs.Lowered :=
+def Scry.CsLower.Cs.lowerCst (path : String) (text : String) (c : Scry.Lower.Cst) : Scry.CsLower.Cs.Lowered :=
   Scry.CsLower.Cs.lowerCstWithModels Scry.Models.defaultModels path text c
 
 /-- The result of the frontend on a spill: lowered, or an unreadable spill. -/
@@ -4674,7 +4674,7 @@ def Scry.CsLower.Cs.rhsText (e : Wil.Rhs) : String := match e with
   | .load p => "load " ++ Scry.CsLower.Cs.vName p
   | .gep p k => "gep " ++ Scry.CsLower.Cs.vName p ++ ", " ++ Nat.repr k
   | .alloc k => "alloc " ++ Nat.repr k
-  | .havoc t => "havoc " ++ Scry.tyShow t
+  | .havoc t => "havoc " ++ Scry.Lower.tyShow t
   | .slot k => "slot " ++ Nat.repr k
   | .globalRef g => "global " ++ g
   | .fnptr f => "fnptr " ++ f
@@ -4720,13 +4720,13 @@ def Scry.CsLower.Cs.funcText (f : Wil.Func) : String :=
     String.intercalate "\n" (List.append (.cons ("  b" ++ Nat.repr p.1 ++ ":") .nil)
       (List.append (List.map (fun s => "    " ++ Scry.CsLower.Cs.stmtText s) p.2.stmts)
         (.cons ("    " ++ Scry.CsLower.Cs.termText p.2.term) .nil))))
-    (Scry.zipIdx f.blocks 0);
+    (Scry.Lower.zipIdx f.blocks 0);
   String.intercalate "\n" (.cons header blocks)
 
 /-- The lowering golden: every function, then the warnings (oldest first) with lines. -/
 def Scry.CsLower.Cs.loweredText (l : Scry.CsLower.Cs.Lowered) : String :=
   let fs := List.map Scry.CsLower.Cs.funcText l.funcs;
-  let ws := List.map (fun (w : Scry.Warning) =>
+  let ws := List.map (fun (w : Scry.Lower.Warning) =>
     "warning: " ++ w.func ++ ":" ++ Nat.repr w.span.line ++ ": " ++ w.message) (List.reverse l.warnings);
   String.intercalate "\n" (List.append fs ws)
 
@@ -4739,7 +4739,7 @@ def Scry.CsLower.Cs.lowerRender (path : String) (text : String) (spill : String)
 first): the location golden, which pins the column as well as the message. A byte column
 would move right by one for every multibyte character earlier on the line. -/
 def Scry.CsLower.Cs.loweredLocations (l : Scry.CsLower.Cs.Lowered) : String :=
-  String.intercalate "\n" (List.map (fun (w : Scry.Warning) =>
+  String.intercalate "\n" (List.map (fun (w : Scry.Lower.Warning) =>
     w.func ++ ":" ++ Nat.repr w.span.line ++ ":" ++ Nat.repr w.span.col ++ " " ++ w.message)
     (List.reverse l.warnings))
 

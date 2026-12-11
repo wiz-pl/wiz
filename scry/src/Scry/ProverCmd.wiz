@@ -71,7 +71,7 @@ def Scry.ProverCmd.proLowerFile (path text spill : String) : Option Scry.ProverC
       let l := Scry.CsLower.Cs.lowerCst path text (Scry.CsCst.Cs.ofStore text store);
       .some (Scry.ProverCmd.ProLowered.mk l.funcs (List.length l.warnings))
     | .false =>
-      let t := Scry.lowerTU path (Scry.Cst.ofStore text store);
+      let t := Scry.Lower.lowerTU path (Scry.Lower.Cst.ofStore text store);
       .some (Scry.ProverCmd.ProLowered.mk t.funcs (List.length t.warnings))
 
 /-- A relation's row count. -/

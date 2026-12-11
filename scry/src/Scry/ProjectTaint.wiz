@@ -79,7 +79,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
       let g := Scry.flatten f;
-      let entries := Scry.filterMapOpt (fun n => match Scry.spanAtPoint g n with
+      let entries := Scry.Lower.filterMapOpt (fun n => match Scry.spanAtPoint g n with
         | .none => .none
         | .some sp => .some (Scry.OriginEntry.mk f.name n (p.originOf u sp)))
         (Scry.schemaRange g.count);
@@ -92,7 +92,7 @@ def Scry.Project.origins (p : Scry.Project) : Scry.OriginMap :=
 -- ## Lowering-boundary warnings
 
 def Scry.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.ProjectUnit)
-    (w : Scry.Warning) : Scry.BoundaryFinding :=
+    (w : Scry.Lower.Warning) : Scry.BoundaryFinding :=
   Scry.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
     (.some (p.originOf u w.span))
 
@@ -148,7 +148,7 @@ def Scry.ProjectReport.checkedCount (r : Scry.ProjectReport) : Nat :=
 
 /-- Counts for one file. -/
 def Scry.ProjectReport.fileOf (r : Scry.ProjectReport) (path : String) : Scry.ProjectFile :=
-  let pairs := Scry.zipIdx r.findings 0;
+  let pairs := Scry.Lower.zipIdx r.findings 0;
   let here := List.filter (fun p => String.eq (r.findingFile p.2) path) pairs;
   let checkedHere := List.length (List.filter (fun p => r.checkedOf p.1) here);
   Scry.ProjectFile.mk path (List.length here) checkedHere
@@ -184,7 +184,7 @@ def Scry.ProjectFile.json (f : Scry.ProjectFile) : Json :=
     , ("memory", Json.ofNat f.memory) ]
 
 def Scry.ProjectReport.findingJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
-  let indexed := Scry.zipIdx r.findings 0;
+  let indexed := Scry.Lower.zipIdx r.findings 0;
   List.map (fun p => Scry.findingJson r.origins p.2 (r.checkedOf p.1))
     (List.filter (fun p => String.eq (r.findingFile p.2) path) indexed)
 

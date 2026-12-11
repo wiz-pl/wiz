@@ -369,8 +369,8 @@ def Scry.Cli.egraphRun (o : Scry.Cli.EgraphOpts) (file : String) : EIO Nat := do
       EIO.pure 2
     | .ok src => do
       cst ← EIO.lift (Scry.Native.toCstStore file st);
-      let c := Scry.Cst.ofStore src cst;
-      let tu := Scry.lowerTU file c;
+      let c := Scry.Lower.Cst.ofStore src cst;
+      let tu := Scry.Lower.lowerTU file c;
       let p := Wil.program tu.funcs;
       let b := Scry.wgBuildProgram p;
       let s := Scry.wgSaturate o.fuel b.g .nil;

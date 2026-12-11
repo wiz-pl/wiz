@@ -40,7 +40,7 @@ Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/bu
 * **parse.** `Scry.Native.parse`/`toCstStore` (S1). Data.PMap.Tree-sitter recovers from syntax
   errors, so a file with `ERROR`/`MISSING` nodes is refused by default; `--allow-errors`
   analyses the recovered tree, says how many error nodes it did, and adds a
-  `scry/lowering/parse-recovery` warning. `Scry.lowerTU` unwraps recovery `ERROR` nodes,
+  `scry/lowering/parse-recovery` warning. `Scry.Lower.lowerTU` unwraps recovery `ERROR` nodes,
   so a single top-level `ERROR` cannot silently turn the whole unit into zero findings.
 * **lower.** `Scry.Lower.lowerTU` (S2). Every statement/terminator carries a `Wil.Span`;
   `Scry.originEntries` turns those into the `Scry.OriginMap` SARIF and the human output
@@ -367,7 +367,7 @@ def Scry.originEntryAt (uri : String) (idx : Scry.TextIndex) (fn : Wil.Func) (g 
 def Scry.originEntriesOfFunc (uri : String) (idx : Scry.TextIndex) (fn : Wil.Func) :
     List Scry.OriginEntry :=
   let g := Scry.flatten fn;
-  Scry.filterMapOpt (fun n => Scry.originEntryAt uri idx fn g n) (Scry.range g.count)
+  Scry.Lower.filterMapOpt (fun n => Scry.originEntryAt uri idx fn g n) (Scry.range g.count)
 
 /-- Every `(function, program point) -> span` entry of the lowered unit. -/
 def Scry.originEntries (uri : String) (idx : Scry.TextIndex) (funcs : List Wil.Func) :
@@ -661,12 +661,12 @@ def Scry.baselineState (dm : Option Scry.DiffMode) (h : Scry.DiffHit) : Option S
 
 -- ## Lowering-boundary warnings
 
-def Scry.boundaryOfWarning (uri : String) (idx : Scry.TextIndex) (w : Scry.Warning) :
+def Scry.boundaryOfWarning (uri : String) (idx : Scry.TextIndex) (w : Scry.Lower.Warning) :
     Scry.BoundaryFinding :=
   Scry.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
     (.some (Scry.originOfSpanAt uri idx w.span))
 
-def Scry.boundaryFindings (uri : String) (idx : Scry.TextIndex) (tu : Scry.TU) :
+def Scry.boundaryFindings (uri : String) (idx : Scry.TextIndex) (tu : Scry.Lower.TU) :
     List Scry.BoundaryFinding :=
   List.map (Scry.boundaryOfWarning uri idx) tu.warnings
 
@@ -868,7 +868,7 @@ structure Scry.TaintReport where
   parseErrors : Nat
   pack : Scry.RulePack
   /-- The lowered translation unit (its `warnings` are the boundary report). -/
-  tu : Scry.TU
+  tu : Scry.Lower.TU
   findings : List Scry.RuleFinding
   /-- One `checked` flag per finding, in order. -/
   checks : List Bool
@@ -1022,7 +1022,7 @@ def Scry.summaryFuel (o : Scry.TaintOpts) (p : Wil.Program) (pt : Scry.PtResult)
     | .false => n
 
 /-- The whole-file diagnostic for a recovered tree. Data.PMap.Tree-sitter can wrap every
-declaration after a syntax error in one top-level `ERROR`; `Scry.lowerTU` unwraps those
+declaration after a syntax error in one top-level `ERROR`; `Scry.Lower.lowerTU` unwraps those
 nodes and keeps their partial facts, but the analysis is still partial. This warning
 makes that explicit, so `--allow-errors` can never report a silent empty unit: when no
 function could be recovered it says so instead of returning 0 findings with no evidence.
@@ -1070,7 +1070,7 @@ function never re-parses and certifies each finding once.
 the limits they actually used (`truncated`, `summaryRounds`, `summaryComplete`,
 `budgetNotes`). -/
 def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
-    (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.TU)
+    (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.Lower.TU)
     (pack : Scry.RulePack) (models : Scry.Models.ModelPack)
     (nullTables : Option (Wil.Func → Scry.Nullness.NullTables)) : EIO Scry.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
@@ -1161,8 +1161,8 @@ def Scry.analyzeStore (o : Scry.TaintOpts) (startMs : Nat) (text : String) (idx 
       ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.refuseRegistryProblems o pack;
-    let c := Scry.Cst.ofStore text cst;
-    let tu := Scry.lowerTUWithModels o.file o.models c;
+    let c := Scry.Lower.Cst.ofStore text cst;
+    let tu := Scry.Lower.lowerTUWithModels o.file o.models c;
     Scry.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs) ++ " functions, "
       ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.checkDeadline o startMs "lower";
@@ -1186,7 +1186,7 @@ def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       ++ " memory rule(s)");
     Scry.refuseRegistryProblems o pack;
     let l := Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
-    let tu := Scry.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
+    let tu := Scry.Lower.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
     Scry.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs)
       ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.checkDeadline o startMs "lower";

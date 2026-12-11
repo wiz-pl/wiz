@@ -8,7 +8,7 @@ import Scry.Lower
 scry parses C# with the vendored **tree-sitter-c-sharp v0.23.5** (`native/README.md`)
 through the same shim as C (`scry_parse "c_sharp"`); `scry-cst FILE.cs` spills the
 store, and the tests read checked-in spills (`corpus/csharp/**/*.cst`). This module
-turns such a `Scry.CstStore` into the `Scry.Cst` that `Scry.CsLower` walks.
+turns such a `Scry.CstStore` into the `Scry.Lower.Cst` that `Scry.CsLower` walks.
 
 The store has every tree-sitter node, punctuation included. The view keeps a node's
 **named** children and its anonymous tokens that sit on a field (`operator: "+"`,
@@ -118,9 +118,9 @@ def Scry.CsCst.Cs.viewChildren (s : Scry.CstStore) (i : Nat) : List Nat :=
       | .false => .cons j .nil) kept)
 
 /-- The C# view of a tree-sitter-c-sharp store whose spans index `text`. -/
-def Scry.CsCst.Cs.ofStore (text : String) (s : Scry.CstStore) : Scry.Cst :=
-  let b := Scry.Cst.ofStore text s;
-  Scry.Cst.mk b.count
+def Scry.CsCst.Cs.ofStore (text : String) (s : Scry.CstStore) : Scry.Lower.Cst :=
+  let b := Scry.Lower.Cst.ofStore text s;
+  Scry.Lower.Cst.mk b.count
     (fun i => Scry.CsCst.Cs.viewKind s i)
     (fun i => Scry.CsCst.Cs.viewField s i)
     b.spanOf b.parentOf
@@ -153,7 +153,7 @@ def Scry.CsCst.Cs.closeLines : List String → List String
 
 /-- Node `i` at indentation `d`: `field: (kind …)`, a leaf with its text, an anonymous
 token as its quoted spelling (or `(kind "text")` when the view renames it). -/
-partial def Scry.CsCst.Cs.renderView (s : Scry.CstStore) (c : Scry.Cst) (d : Nat) (i : Nat) : List String :=
+partial def Scry.CsCst.Cs.renderView (s : Scry.CstStore) (c : Scry.Lower.Cst) (d : Nat) (i : Nat) : List String :=
   let pad := Scry.CsCst.Cs.spaces (Nat.mul 2 d);
   let f := c.fieldOf i;
   let pre := match String.isEmpty f with

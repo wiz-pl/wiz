@@ -79,7 +79,7 @@ def Scry.coverFile (pack : Scry.RulePack) (p : String) : EIO Unit := do
     EIO.lift (IO.println ("FILE\t" ++ p ++ "\t" ++ Nat.repr (List.length l.funcs) ++ "\t"
       ++ Nat.repr (List.length l.warnings) ++ "\t" ++ Nat.repr (List.length fs)));
     EIO.lift (IO.print (String.intercalate ""
-      (List.map (fun (w : Scry.Warning) => "WARN\t" ++ p ++ "\t" ++ w.message ++ "\n") l.warnings)));
+      (List.map (fun (w : Scry.Lower.Warning) => "WARN\t" ++ p ++ "\t" ++ w.message ++ "\n") l.warnings)));
     EIO.lift (IO.print (String.intercalate ""
       (List.map (fun (f : Scry.RuleFinding) => "FIND\t" ++ p ++ "\t" ++ f.rule ++ "\t" ++ f.func
         ++ "\t" ++ f.name ++ "\t" ++ Nat.repr f.arg ++ "\n") fs)))

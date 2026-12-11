@@ -7,7 +7,7 @@ import Scry.Preproc
 /-!
 # Scry.Project: multi-file C projects
 
-S2 lowers one translation unit at a time (`Scry.lowerTU`): its function symbols,
+S2 lowers one translation unit at a time (`Scry.Lower.lowerTU`): its function symbols,
 origins, CFG, direct-call graph and facts EDB are all unit-local. A C *project* is
 several translation units that share declarations and call each other. This module is
 the project-level front end:
@@ -24,12 +24,12 @@ the project-level front end:
   (`Scry.forbiddenCompdbFlag`), checked before the allowlist. `Scry.ProjectIO`
   resolves a relative `directory` against the database file and keeps `file` relative to
   it, which is how `cc -E` sees the entry.
-* `Scry.ProjectUnit` pairs a TU's `Scry.Preprocessed` line map, `Scry.Cst` and lowered
-  `Scry.TU`. The IO driver in `Scry.ProjectIO` builds one per source file with that
+* `Scry.ProjectUnit` pairs a TU's `Scry.Preprocessed` line map, `Scry.Lower.Cst` and lowered
+  `Scry.Lower.TU`. The IO driver in `Scry.ProjectIO` builds one per source file with that
   file's own flags. Origins stay in the **original** file/line/column (`Scry.mapSpan`).
 * `Scry.projectOfUnits` merges the units: a project file table (shared headers dedupe by
   path), a flattened function table, the cross-TU direct-call graph, unresolved calls,
-  duplicate definitions, and one project-level `Scry.Edb` (`assign`, `cfg`, `call`,
+  duplicate definitions, and one project-level `Scry.Lower.Edb` (`assign`, `cfg`, `call`,
   `def`, `use`, `span`) whose sites and function ids are project-global.
 
 ## Call resolution policy
@@ -307,7 +307,7 @@ def Scry.argumentsFlags (file : String) (args : List String) : Except String (Li
 /-- The arguments of one compile-database entry: `arguments` if present, else the
 shell-split `command`. `file` is used to drop the source argument. -/
 def Scry.entryArguments (j : Json) (file : String) : List String :=
-  let args := Scry.filterMapOpt (fun x => Json.asString x) (Json.getList j "arguments");
+  let args := Scry.Lower.filterMapOpt (fun x => Json.asString x) (Json.getList j "arguments");
   match args with
   | .nil => match Json.get j "command" with
     | .some (.str s) => Scry.splitWords s
@@ -354,8 +354,8 @@ the number of `ERROR`/`MISSING` nodes its parse had (`0` unless `--allow-errors`
 structure Scry.ProjectUnit where
   path : String
   pre : Scry.Preprocessed
-  cst : Scry.Cst
-  tu : Scry.TU
+  cst : Scry.Lower.Cst
+  tu : Scry.Lower.TU
   errors : Nat
   /-- The CST columns the `cst` view was built from. Kept for artifact dumps and
   differential tests (the view exposes kind/field/span/parent/children but not flags,
@@ -364,9 +364,9 @@ structure Scry.ProjectUnit where
   store : Scry.CstStore
 
 /-- Build a unit from an already-preprocessed CST. -/
-def Scry.unitOfPre (path : String) (pre : Scry.Preprocessed) (cst : Scry.Cst)
+def Scry.unitOfPre (path : String) (pre : Scry.Preprocessed) (cst : Scry.Lower.Cst)
     (errors : Nat) (store : Scry.CstStore) : Scry.ProjectUnit :=
-  Scry.ProjectUnit.mk path pre cst (Scry.lowerTU path cst) errors store
+  Scry.ProjectUnit.mk path pre cst (Scry.Lower.lowerTU path cst) errors store
 
 -- ## The project file table
 
@@ -451,7 +451,7 @@ structure Scry.Project where
   /-- TUs skipped by `--skip-broken`: `(path, reason)`. -/
   skipped : List (String × String)
   /-- The project-level facts EDB. -/
-  edb : Scry.Edb
+  edb : Scry.Lower.Edb
 
 /-- `n` copies of `x`. -/
 def Scry.repeat {A : Type} (n : Nat) (x : A) : List A :=
@@ -508,13 +508,13 @@ def Scry.renameFunc (tu : Nat) (f : Wil.Func) : Wil.Func :=
     (List.map (Scry.renameBlock rename) f.blocks) f.origin
 
 /-- Rename a warning's function name to its qualified name. -/
-def Scry.renameWarning (tu : Nat) (w : Scry.Warning) : Scry.Warning :=
-  Scry.Warning.mk (Scry.qualifyName tu w.func) w.message w.span
+def Scry.renameWarning (tu : Nat) (w : Scry.Lower.Warning) : Scry.Lower.Warning :=
+  Scry.Lower.Warning.mk (Scry.qualifyName tu w.func) w.message w.span
 
 /-- Qualify every function and warning of one unit. -/
 def Scry.qualifyUnit (tu : Nat) (u : Scry.ProjectUnit) : Scry.ProjectUnit :=
   let funcs := List.map (Scry.renameFunc tu) u.tu.funcs;
-  let tu2 := Scry.TU.mk u.tu.path u.tu.files u.tu.paths funcs
+  let tu2 := Scry.Lower.TU.mk u.tu.path u.tu.files u.tu.paths funcs
     (List.map (Scry.renameWarning tu) u.tu.warnings) u.tu.externalCalls;
   Scry.ProjectUnit.mk u.path u.pre u.cst tu2 u.errors u.store
 
@@ -576,7 +576,7 @@ partial def Scry.resolveAllGo (all : List Wil.Func) (funcTu : List Nat)
     (i : Nat) (acc : Scry.CallSet) : List Wil.Func → Scry.CallSet
   | .nil => acc
   | .cons f rest =>
-    let acc2 := Scry.resolveNames all funcTu i (Scry.dedup (Scry.calleesOf f)) acc;
+    let acc2 := Scry.resolveNames all funcTu i (Scry.Lower.dedup (Scry.Lower.calleesOf f)) acc;
     Scry.resolveAllGo all funcTu (Nat.succ i) acc2 rest
 
 /-- The global indices of the functions named `name`. -/
@@ -645,7 +645,7 @@ def Scry.remapSpan (siteBase : Nat) (map : List Nat) (row : List Nat) : List Nat
 
 /-- The project call rows of one unit: `[global site, callee + 1]`, `0` for unresolved. -/
 partial def Scry.callRowsGo (funcs : List Wil.Func) (funcTu : List Nat)
-    (funcBase : Nat) (siteBase : Nat) : List Scry.Site → List (List Nat)
+    (funcBase : Nat) (siteBase : Nat) : List Scry.Lower.Site → List (List Nat)
   | .nil => .nil
   | .cons s rest => match s.stmt with
     | .some (.call _ (.direct name) _ _) =>
@@ -664,7 +664,7 @@ partial def Scry.projectEdbGo (funcs : List Wil.Func) (funcTu : List Nat)
   match units with
   | .nil => acc
   | .cons u rest =>
-    let le := Scry.edbOf u.tu.funcs;
+    let le := Scry.Lower.edbOf u.tu.funcs;
     let map := WordArray.List.getD maps uIdx .nil;
     let nextSite := Nat.add siteBase le.siteCount;
     let nextFunc := Nat.add funcBase (List.length u.tu.funcs);
@@ -674,7 +674,7 @@ partial def Scry.projectEdbGo (funcs : List Wil.Func) (funcTu : List Nat)
       (List.append (List.reverse (List.map (Scry.addFirstTwo siteBase) le.cfgs))
         acc.cfgs)
       (List.append (Scry.callRowsGo funcs funcTu funcBase siteBase
-        (Scry.allSites u.tu.funcs)) acc.calls)
+        (Scry.Lower.allSites u.tu.funcs)) acc.calls)
       (List.append (List.reverse (List.map (Scry.addFirst siteBase) le.defs))
         acc.defs)
       (List.append (List.reverse (List.map (Scry.addFirst siteBase) le.uses))
@@ -730,7 +730,7 @@ def Scry.projectOfUnitsWith (root : String) (units0 : List Scry.ProjectUnit)
   let cs := Scry.resolveAllGo fr.1 fr.2 0 (Scry.CallSet.mk .nil .nil) fr.1;
   let parts := Scry.projectEdbGo fr.1 fr.2 ft.2 units 0 0 0
     (Scry.EdbParts.mk .nil .nil .nil .nil .nil .nil 0);
-  let edb := Scry.Edb.mk (List.reverse parts.assigns) (List.reverse parts.cfgs)
+  let edb := Scry.Lower.Edb.mk (List.reverse parts.assigns) (List.reverse parts.cfgs)
     (List.reverse parts.calls) (List.reverse parts.defs) (List.reverse parts.uses)
     (List.reverse parts.spans) parts.sites;
   Scry.Project.mk units root ft.1.paths ft.1.texts fr.1 fr.2
@@ -774,7 +774,7 @@ def Scry.Project.funcUnit (p : Scry.Project) (i : Nat) : Option Scry.ProjectUnit
 
 /-- The functions the project analysis sees (first definitions plus every static). -/
 def Scry.Project.analyzedFuncs (p : Scry.Project) : List Wil.Func :=
-  Scry.filterMapOpt (fun i => Scry.nthOpt p.funcs i) p.analyzed
+  Scry.Lower.filterMapOpt (fun i => Scry.nthOpt p.funcs i) p.analyzed
 
 /-- The whole-project Wil program. Static names are already unit-qualified, so a callee
 name is unique across translation units. -/
@@ -845,11 +845,11 @@ def Scry.Project.summary (p : Scry.Project) : String :=
     "warnings: " ++ Nat.repr p.warnings ++ ", lowering errors: " ++ Nat.repr p.errors];
   let units := List.map (fun pair =>
     let u := pair.2;
-    let sites := (Scry.edbOf u.tu.funcs).siteCount;
+    let sites := (Scry.Lower.edbOf u.tu.funcs).siteCount;
     "unit " ++ Nat.repr pair.1 ++ ": " ++ Nat.repr (List.length u.tu.funcs)
       ++ " function(s), " ++ Nat.repr sites ++ " site(s), "
       ++ Nat.repr (List.length u.tu.warnings) ++ " warning(s), "
-      ++ Nat.repr u.errors ++ " error(s)") (Scry.zipIdx p.units 0);
+      ++ Nat.repr u.errors ++ " error(s)") (Scry.Lower.zipIdx p.units 0);
   String.join (List.map (fun l => l ++ "\n") (List.append header units))
 
 /-- Function names of `p` that match `name` (exact). -/
@@ -866,19 +866,19 @@ def Scry.Project.renderFuncs (p : Scry.Project) (name : String) : String :=
 /-- Rows of a named relation. -/
 def Scry.Project.relation (p : Scry.Project) (name : String) : Except String String :=
   match String.eq name "assign" with
-  | .true => .ok (Scry.renderRel "assign" p.edb.assigns)
+  | .true => .ok (Scry.Lower.renderRel "assign" p.edb.assigns)
   | .false => match String.eq name "cfg" with
-    | .true => .ok (Scry.renderRel "cfg" p.edb.cfgs)
+    | .true => .ok (Scry.Lower.renderRel "cfg" p.edb.cfgs)
     | .false => match String.eq name "call" with
-      | .true => .ok (Scry.renderRel "call" p.edb.calls)
+      | .true => .ok (Scry.Lower.renderRel "call" p.edb.calls)
       | .false => match String.eq name "def" with
-        | .true => .ok (Scry.renderRel "def" p.edb.defs)
+        | .true => .ok (Scry.Lower.renderRel "def" p.edb.defs)
         | .false => match String.eq name "use" with
-          | .true => .ok (Scry.renderRel "use" p.edb.uses)
+          | .true => .ok (Scry.Lower.renderRel "use" p.edb.uses)
           | .false => match String.eq name "span" with
-            | .true => .ok (Scry.renderRel "span" p.edb.spans)
+            | .true => .ok (Scry.Lower.renderRel "span" p.edb.spans)
             | .false => match String.eq name "callgraph" with
-              | .true => .ok (Scry.renderRel "callgraph"
+              | .true => .ok (Scry.Lower.renderRel "callgraph"
                   (List.map (fun e => [e.1, e.2]) p.callGraph))
               | .false => match String.eq name "unresolved" with
                 | .true => .ok (String.join (List.map (fun r =>
@@ -898,12 +898,12 @@ def Scry.Project.relation (p : Scry.Project) (name : String) : Except String Str
                       | .false => match String.eq name "files" with
                       | .true => .ok (String.join (List.map (fun pair =>
                           "file\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n")
-                          (Scry.zipIdx p.paths 0)))
+                          (Scry.Lower.zipIdx p.paths 0)))
                       | .false => match String.eq name "funcs" with
                         | .true => .ok (String.join (List.map (fun pair =>
                             "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
                               ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n")
-                            (Scry.zipIdx p.funcs 0)))
+                            (Scry.Lower.zipIdx p.funcs 0)))
                         | .false => .error ("unknown relation \"" ++ name
                             ++ "\" (assign, cfg, call, def, use, span, callgraph, unresolved, dup, symbols, skipped, files, funcs)")
 
@@ -918,7 +918,7 @@ def Scry.renderProjectEdb (p : Scry.Project) : String :=
     ++ "\nsites\t" ++ Nat.repr p.edb.siteCount ++ "\n";
   let funcs := String.join (List.map (fun pair =>
     "function\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2.name ++ "\t"
-      ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n") (Scry.zipIdx p.funcs 0));
+      ++ Nat.repr (WordArray.List.getD p.funcTu pair.1 0) ++ "\n") (Scry.Lower.zipIdx p.funcs 0));
   let syms := String.join (List.map (fun s =>
     "symbol\t" ++ s.qualified ++ "\t" ++ Nat.repr s.tu ++ "\t" ++ Nat.repr s.func
       ++ "\t" ++ (match s.isStatic with | .true => "static" | .false => "global")
@@ -926,14 +926,14 @@ def Scry.renderProjectEdb (p : Scry.Project) : String :=
   let skipped := String.join (List.map (fun x =>
     "skipped\t" ++ x.1 ++ "\t" ++ x.2 ++ "\n") p.skipped);
   let files := String.join (List.map (fun pair =>
-    "file\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n") (Scry.zipIdx p.paths 0));
-  let tail := Scry.renderRel "assign" p.edb.assigns
-    ++ Scry.renderRel "cfg" p.edb.cfgs
-    ++ Scry.renderRel "call" p.edb.calls
-    ++ Scry.renderRel "def" p.edb.defs
-    ++ Scry.renderRel "use" p.edb.uses
-    ++ Scry.renderRel "span" p.edb.spans
-    ++ Scry.renderRel "callgraph" (List.map (fun e => [e.1, e.2]) p.callGraph)
+    "file\t" ++ Nat.repr pair.1 ++ "\t" ++ pair.2 ++ "\n") (Scry.Lower.zipIdx p.paths 0));
+  let tail := Scry.Lower.renderRel "assign" p.edb.assigns
+    ++ Scry.Lower.renderRel "cfg" p.edb.cfgs
+    ++ Scry.Lower.renderRel "call" p.edb.calls
+    ++ Scry.Lower.renderRel "def" p.edb.defs
+    ++ Scry.Lower.renderRel "use" p.edb.uses
+    ++ Scry.Lower.renderRel "span" p.edb.spans
+    ++ Scry.Lower.renderRel "callgraph" (List.map (fun e => [e.1, e.2]) p.callGraph)
     ++ String.join (List.map (fun r =>
         "unresolved\t" ++ Nat.repr r.1 ++ "\t" ++ r.2 ++ "\n") p.unresolved)
     ++ String.join (List.map (fun r =>

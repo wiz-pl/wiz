@@ -22,7 +22,7 @@ the outer key did not change. A stale hit therefore cannot silently reuse a tree
 different code.
 
 The second cache is the **per-TU lowering** (`Stage B` of
-`wiz-notes/incremental-scry.md` §6.2): the `Scry.TU` a CST lowers to, keyed by the
+`wiz-notes/incremental-scry.md` §6.2): the `Scry.Lower.TU` a CST lowers to, keyed by the
 inputs lowering actually reads — the full CST digest, the lowering/version identity, the
 preprocessing digest, the unit target, and the original file paths and text digests
 (origins and warnings carry original positions, which come from the line map and texts,
@@ -66,7 +66,7 @@ parse key's inputs.
 
 `Scry.lowerCacheSave`/`Scry.lowerCacheLoad` store one TU per record at
 `DIR/lower-<key>.tu` whenever `Scry.CacheOpts.enabled` is Optic.set (the same opt-in as the
-parse cache; there is no second flag). An entry is the unit's `Scry.TU` — every
+parse cache; there is no second flag). An entry is the unit's `Scry.Lower.TU` — every
 function/block/statement/terminator with its span and register types, the warnings in
 order, and the external calls — plus the parse error count, written as one canonical
 JSON record per line. It contains no project-global id: the merge
@@ -80,7 +80,7 @@ The key names every input the lowering reads:
 | the entry format and `Scry.projectLowererVersion` | a writer or lowering change is a clean miss |
 | `Scry.cstFullDigest` | the exact CST the lowering consumed (all columns, including the ones the spill does not write) |
 | `Scry.lowerPreDigest pre` | headers and macros (`cc -E` output) **and the line map**: a same-length `#line` rewrite blanks to the same text but changes every origin |
-| the unit target (`Scry.TU.path`) | two units with identical text at different paths must not share a TU |
+| the unit target (`Scry.Lower.TU.path`) | two units with identical text at different paths must not share a TU |
 | every original file path and text digest | every `Wil.Span` and warning carries an original file/line/column from the line map and texts, not from the preprocessed text (H5) |
 | `--allow-errors` | explicit, alongside the CST digest that already distinguishes a recovery tree |
 
@@ -571,11 +571,11 @@ partial def Scry.adFuncsGo (i : Nat) : List Wil.Func → List String
   | .cons f rest => List.append (Scry.adFunc i f) (Scry.adFuncsGo (Nat.succ i) rest)
 
 /-- One warning: function, message, origin. -/
-def Scry.adWarning (w : Scry.Warning) : String :=
+def Scry.adWarning (w : Scry.Lower.Warning) : String :=
   "warning\t" ++ w.func ++ "\t" ++ w.message ++ "\t" ++ Scry.adSpan w.span
 
 /-- Every warning, in the TU's order (newest first). -/
-def Scry.adWarnings (ws : List Scry.Warning) : List String :=
+def Scry.adWarnings (ws : List Scry.Lower.Warning) : List String :=
   List.map (fun w => Scry.adWarning w) ws
 
 /-- Every external call, in the TU's order. -/
@@ -584,20 +584,20 @@ def Scry.adExternals (xs : List (String × String)) : List String :=
 
 /-- The source files of a TU: index, path, text length, and a 64-bit digest of the
 text (so a line-map/text change is visible even when the CST is identical). -/
-def Scry.adFiles (tu : Scry.TU) : List String :=
+def Scry.adFiles (tu : Scry.Lower.TU) : List String :=
   List.append [ "files\t" ++ Nat.repr (List.length tu.files) ]
     (List.map (fun p =>
       let i := p.1;
       let text := p.2;
       "file\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (WordArray.List.getD tu.paths i "")
         ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.Identity.fnv text))
-      (Scry.zipIdx tu.files 0))
+      (Scry.Lower.zipIdx tu.files 0))
 
 /-- The canonical dump of one lowered translation unit: path, error count, CST digest,
 files, every function/block/statement/terminator with its origin, warnings and external
 calls. This is the `.tu` shape `scry-artifacts` writes and the differential harness
 compares; the lowering cache stores the same content (in a versioned JSON record). -/
-def Scry.tuDump (tu : Scry.TU) (path : String) (errors : Nat)
+def Scry.tuDump (tu : Scry.Lower.TU) (path : String) (errors : Nat)
     (storeDigest : String) : String :=
   let files := Scry.adFiles tu;
   let funcs := Scry.adFuncsGo 0 tu.funcs;
@@ -621,10 +621,10 @@ def Scry.tuDump (tu : Scry.TU) (path : String) (errors : Nat)
 entry from another format is a clean miss and is rewritten. -/
 def Scry.lowerCacheMagic : String := "scry-project-lower 1"
 
-/-- The identity of the lowering that produced a cached `Scry.TU`. It is the manual
+/-- The identity of the lowering that produced a cached `Scry.Lower.TU`. It is the manual
 contract (like `Scry.projectCacheFrontend`): bump it in the same commit as any change to
-`Scry.lowerTU`/`Scry.lowerTUWithModels`, `Scry.lowerFuncs`, the state-machine passes, or
-`Scry.Models.defaultModels`. A stale `Scry.TU` is worse than a re-lowering, so this is a
+`Scry.Lower.lowerTU`/`Scry.Lower.lowerTUWithModels`, `Scry.Lower.lowerFuncs`, the state-machine passes, or
+`Scry.Models.defaultModels`. A stale `Scry.Lower.TU` is worse than a re-lowering, so this is a
 deliberate version stamp rather than a guess. -/
 def Scry.projectLowererVersion : String := "c-lower-1 default-models"
 
@@ -1060,21 +1060,21 @@ def Scry.lcFuncOfJson (j : Json) : Option Wil.Func := do
   blocks ← Scry.lcAllOpt Scry.lcBlockOfJson bs;
   .some (Wil.Func.mk name params locals (Wil.mkBlockId entry) blocks o)
 
-/-- A `Scry.Warning`. -/
-def Scry.lcWarningJson (w : Scry.Warning) : Json :=
+/-- A `Scry.Lower.Warning`. -/
+def Scry.lcWarningJson (w : Scry.Lower.Warning) : Json :=
   Json.mkObj
     [ ("func", Json.mkStr w.func)
     , ("message", Json.mkStr w.message)
     , ("span", Scry.lcSpanJson w.span) ]
 
-def Scry.lcWarningOfJson (j : Json) : Option Scry.Warning := do
+def Scry.lcWarningOfJson (j : Json) : Option Scry.Lower.Warning := do
   func ← Scry.lcStrField j "func";
   message ← Scry.lcStrField j "message";
   let sopt := Json.get j "span";
   sp ← match sopt with
     | .some x => Scry.lcSpanOfJson x
     | .none => .none;
-  .some (Scry.Warning.mk func message sp)
+  .some (Scry.Lower.Warning.mk func message sp)
 
 /-- An external call as `[caller, callee]`. -/
 def Scry.lcExternalJson (p : String × String) : Json :=
@@ -1090,7 +1090,7 @@ def Scry.lcExternalOfJson (j : Json) : Option (String × String) :=
 /-- The lowering entry's body: one JSON line per function, warning and external call,
 in the TU's canonical order. `Scry.adLines` gives every line (including the last) a
 trailing newline, so the body is self-delimiting. -/
-def Scry.lowerBodyOf (tu : Scry.TU) : String :=
+def Scry.lowerBodyOf (tu : Scry.Lower.TU) : String :=
   Scry.adLines (List.append
     (List.map (fun f => "func\t" ++ Json.render (Scry.lcFuncJson f)) tu.funcs)
     (List.append
@@ -1098,7 +1098,7 @@ def Scry.lowerBodyOf (tu : Scry.TU) : String :=
       (List.map (fun e => "external\t" ++ Json.render (Scry.lcExternalJson e))
         tu.externalCalls)))
 
-/-- The TU's file texts, padded with `""` to the path count. `Scry.lowerTUWithModels` reads
+/-- The TU's file texts, padded with `""` to the path count. `Scry.Lower.lowerTUWithModels` reads
 `fileText i` for `i < List.length pre.paths` and `getD` returns `""` past the text list;
 the cache must reconstruct exactly that list. -/
 partial def Scry.lowerPadTexts : List String → List String → List String
@@ -1111,12 +1111,12 @@ partial def Scry.lowerPadTexts : List String → List String → List String
 elaborator does not flatten pattern matches on nested pairs. -/
 structure Scry.LowerBody where
   funcs : List Wil.Func
-  warnings : List Scry.Warning
+  warnings : List Scry.Lower.Warning
   externals : List (String × String)
 
 /-- Parse the body lines. Every line must be a `func`, `warning` or `external` record and
 decode; anything else is corruption (never a partial TU). -/
-partial def Scry.lcBodyParseGo (funcs : List Wil.Func) (warnings : List Scry.Warning)
+partial def Scry.lcBodyParseGo (funcs : List Wil.Func) (warnings : List Scry.Lower.Warning)
     (externals : List (String × String)) : List String →
     Except String Scry.LowerBody
   | .nil => .ok (Scry.LowerBody.mk (List.reverse funcs) (List.reverse warnings)
@@ -1146,13 +1146,13 @@ partial def Scry.lcBodyParseGo (funcs : List Wil.Func) (warnings : List Scry.War
 body parser has already rejected malformed lines; here a count mismatch or a body that
 does not re-render identically is corruption. -/
 def Scry.lowerBodyCheck (target : String) (paths texts : List String) (body : String)
-    (fc wc ec : Nat) (bodyParsed : Scry.LowerBody) : Except String Scry.TU :=
+    (fc wc ec : Nat) (bodyParsed : Scry.LowerBody) : Except String Scry.Lower.TU :=
   let countsOk := Bool.and (Nat.beq (List.length bodyParsed.funcs) fc)
     (Bool.and (Nat.beq (List.length bodyParsed.warnings) wc)
       (Nat.beq (List.length bodyParsed.externals) ec));
   match countsOk with
   | .true =>
-    let tu := Scry.TU.mk target (Scry.lowerPadTexts paths texts) paths
+    let tu := Scry.Lower.TU.mk target (Scry.lowerPadTexts paths texts) paths
       bodyParsed.funcs bodyParsed.warnings bodyParsed.externals;
     match String.eq (Scry.lowerBodyOf tu) body with
     | .true => .ok tu
@@ -1268,7 +1268,7 @@ does not match is `corrupt`. Both are recomputed and rewritten, so neither can b
 hit. The body is re-rendered and compared after parsing: a decoder that drops or reorders
 a field is corruption, not a silently different TU. -/
 def Scry.lowerCacheOf (key cst pre target : String) (errors : Nat)
-    (paths texts : List String) (text : String) : Except String Scry.TU :=
+    (paths texts : List String) (text : String) : Except String Scry.Lower.TU :=
   match String.splitOn text "\n" with
   | .cons magic (.cons lowerLine (.cons keyLine (.cons cstLine (.cons preLine
       (.cons targetLine (.cons errLine (.cons funcsLine (.cons warnLine
@@ -1287,7 +1287,7 @@ def Scry.lowerCacheOf (key cst pre target : String) (errors : Nat)
 /-- Read and validate one lowering entry. An absent entry is `cold`, an unreadable one
 `corrupt`, and another state's entry `miss`; all three recompute. -/
 def Scry.lowerCacheLoad (dir key cst pre target : String) (errors : Nat)
-    (paths texts : List String) : EIO (Except String Scry.TU) := do
+    (paths texts : List String) : EIO (Except String Scry.Lower.TU) := do
   let p := Scry.lowerCachePath dir key;
   there ← EIO.lift (FS.exists p);
   match there with
@@ -1301,7 +1301,7 @@ def Scry.lowerCacheLoad (dir key cst pre target : String) (errors : Nat)
 /-- The entry text: a fixed header naming every key input and the body's length/digest,
 then the body (one canonical JSON record per line). `Scry.lowerCacheOf` requires all of
 it to agree before returning a TU. -/
-def Scry.lowerEntryText (key cst pre target : String) (errors : Nat) (tu : Scry.TU) : String :=
+def Scry.lowerEntryText (key cst pre target : String) (errors : Nat) (tu : Scry.Lower.TU) : String :=
   let body := Scry.lowerBodyOf tu;
   Scry.lowerCacheMagic ++ "\nlowerer " ++ Scry.projectLowererVersion
     ++ "\nkey " ++ key ++ "\ncst " ++ cst ++ "\npre " ++ pre
@@ -1316,7 +1316,7 @@ def Scry.lowerEntryText (key cst pre target : String) (errors : Nat) (tu : Scry.
 /-- Write one lowering entry atomically (a sibling `.tmp` and a rename, through the same
 `Scry.cacheWriteAtomic` the parse cache uses). -/
 def Scry.lowerCacheSave (dir key cst pre target : String) (errors : Nat)
-    (tu : Scry.TU) : EIO Unit := do
+    (tu : Scry.Lower.TU) : EIO Unit := do
   Scry.mkdirp dir;
   Scry.cacheWriteAtomic (Scry.lowerCachePath dir key)
     (Scry.lowerEntryText key cst pre target errors tu)

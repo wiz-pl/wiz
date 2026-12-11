@@ -42,7 +42,7 @@ def loadTexts : List String → EIO (List (String × String))
         t ← FS.readFile p;
         EIO.pure (.cons (p, t) rest')
 
-def fnNamed (t : Scry.TU) (name : String) : Option Wil.Func :=
+def fnNamed (t : Scry.Lower.TU) (name : String) : Option Wil.Func :=
   List.find (fun f => String.eq f.name name) t.funcs
 
 /-- Every statement and terminator origin of `f`, in block order. -/
@@ -51,8 +51,8 @@ def spansOf (f : Wil.Func) : List Wil.Span :=
     (.cons (Wil.termOrigin b.term) .nil)) f.blocks)
 
 /-- The first span of `f` whose original text is `text`. -/
-def spanWith (t : Scry.TU) (f : Wil.Func) (text : String) : Option Wil.Span :=
-  List.find (fun sp => String.eq (Scry.spanText t.files sp) text) (spansOf f)
+def spanWith (t : Scry.Lower.TU) (f : Wil.Func) (text : String) : Option Wil.Span :=
+  List.find (fun sp => String.eq (Scry.Lower.spanText t.files sp) text) (spansOf f)
 
 /-- Do two origins agree field by field? -/
 def spanEq (a b : Wil.Span) : Bool :=
@@ -60,7 +60,7 @@ def spanEq (a b : Wil.Span) : Bool :=
     [(a.file, b.file), (a.start, b.start), (a.stop, b.stop), (a.node, b.node),
      (a.line, b.line), (a.col, b.col)]
 
-/-- The nodes whose indexed origin (`Scry.mapSpanAt`, what `Scry.Cst.ofPreprocessed`
+/-- The nodes whose indexed origin (`Scry.mapSpanAt`, what `Scry.Lower.Cst.ofPreprocessed`
 uses) differs from the reference `Scry.mapSpan`, and how many reference origins took the
 line fallback (so both branches are compared). -/
 def spanDisagreements (pre : Scry.Preprocessed) (store : Scry.CstStore) : Nat × Nat :=
@@ -88,8 +88,8 @@ def main : IO Unit := EIO.toIO (do
     let pre := Scry.preprocess path out.stdout texts;
     st ← Scry.Native.parseCheckedText path pre.text;
     store ← EIO.lift (Scry.Native.toCstStore path st);
-    let cst := Scry.Cst.ofPreprocessed pre store;
-    let tu := Scry.lowerTU path cst;
+    let cst := Scry.Lower.Cst.ofPreprocessed pre store;
+    let tu := Scry.Lower.lowerTU path cst;
     let real := List.length (List.filter (fun p => Bool.not (String.startsWith p "<")) pre.paths);
     EIO.lift (checkEq "warnings" (List.length tu.warnings) 0);
     let dis := spanDisagreements pre store;
@@ -114,19 +114,19 @@ def main : IO Unit := EIO.toIO (do
       | .none => fail "inc.h path: not in the file table");
     EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "int a = TWICE(3);" with
-        | .some sp => IO.println ("macro origin: " ++ Scry.spanText tu.files sp
+        | .some sp => IO.println ("macro origin: " ++ Scry.Lower.spanText tu.files sp
             ++ " (line " ++ Nat.repr sp.line ++ ")")
         | .none => fail "macro origin: not found"
       | .none => fail "macro origin: main not found");
     EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "int b = a + OFFSET;" with
-        | .some sp => IO.println ("conditional origin: " ++ Scry.spanText tu.files sp
+        | .some sp => IO.println ("conditional origin: " ++ Scry.Lower.spanText tu.files sp
             ++ " (line " ++ Nat.repr sp.line ++ ")")
         | .none => fail "conditional origin: not found"
       | .none => fail "conditional origin: main not found");
     EIO.lift (match fnNamed tu "main" with
       | .some f => match spanWith tu f "return bump(b);" with
-        | .some sp => IO.println ("return origin: " ++ Scry.spanText tu.files sp
+        | .some sp => IO.println ("return origin: " ++ Scry.Lower.spanText tu.files sp
             ++ " (line " ++ Nat.repr sp.line ++ ")")
         | .none => fail "return origin: not found"
       | .none => fail "return origin: main not found");
@@ -141,7 +141,7 @@ def main : IO Unit := EIO.toIO (do
       | .some f =>
         let p := WordArray.List.getD tu.paths f.origin.file "";
         match Bool.and (String.endsWith p "preproc/inc.h")
-            (String.startsWith (Scry.spanText tu.files f.origin) "static int bump(int x) {") with
+            (String.startsWith (Scry.Lower.spanText tu.files f.origin) "static int bump(int x) {") with
         | .true => IO.println ("header origin: inc.h (line " ++ Nat.repr f.origin.line ++ ")")
         | .false => fail ("header origin: " ++ p ++ " line " ++ Nat.repr f.origin.line)
       | .none => fail "header origin: static:bump not found"

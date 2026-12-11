@@ -1256,7 +1256,7 @@ def Scry.Cs.constructOf (m : String) : String :=
             | .true => "property initialiser not modelled (starts as default)"
             | .false => m
 
-def Scry.Cs.diagOfWarning (path : String) (w : Scry.Warning) : Scry.Cs.Diag :=
+def Scry.Cs.diagOfWarning (path : String) (w : Scry.Lower.Warning) : Scry.Cs.Diag :=
   Scry.Cs.Diag.mk .warning (Scry.Cs.constructOf w.message) (Scry.Cs.spanLoc path w.span)
     w.message
 

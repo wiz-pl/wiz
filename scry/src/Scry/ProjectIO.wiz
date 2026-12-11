@@ -17,7 +17,7 @@ translation unit it runs the toolchain's preprocessor with **that unit's own fla
 (`cc -E -ffreestanding …`), blanks the line markers with `Scry.Preproc`, blanks
 system-header bodies (the line map stays exact, but glibc's inline bodies are not
 analysed), parses the resulting text with the S1 shim, maps every node back to the
-original file/line/column and lowers it with `Scry.lowerTU`. Then
+original file/line/column and lowers it with `Scry.Lower.lowerTU`. Then
 `Scry.projectOfUnits` resolves calls across units and builds the project EDB. The
 `--keep-system-headers` flag disables the blanking.
 
@@ -38,7 +38,7 @@ The outer key covers the source path/text, the unit's flags, `--allow-errors` an
 an edited header or macro is a miss rather than a stale hit. The entry also names its
 format and frontend stamp, and records a digest of every CST column (recomputed on load),
 so a lossy spill round trip is a miss; a corrupt or truncated entry is recomputed and
-rewritten. The same opt-in also caches each unit's lowered `Scry.TU`, keyed by the full
+rewritten. The same opt-in also caches each unit's lowered `Scry.Lower.TU`, keyed by the full
 CST digest, the lowerer identity, the preprocessing digest, the unit target and the
 original file/text digests; a cold run writes it, a warm run reconstructs the identical
 TU (see the lowering-cache section of `Scry.ProjectCache`).
@@ -186,13 +186,13 @@ def Scry.ProjectIO.saveIfMiss (cache : Scry.CacheOpts) (hit : Bool) (stats : Scr
     EIO.pure (Scry.CacheStats.writeOne stats)
 
 /-- Reuse or compute one TU's lowering under the lowering cache: a hit returns the cached
-`Scry.TU` (no lowering runs), a miss lowers once, records it and writes one atomic entry.
-With the cache off this is exactly one `Scry.lowerTU` and no extra hashing. -/
+`Scry.Lower.TU` (no lowering runs), a miss lowers once, records it and writes one atomic entry.
+With the cache off this is exactly one `Scry.Lower.lowerTU` and no extra hashing. -/
 def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.CacheOpts)
-    (cst : Scry.Cst) (dg target : String) (errors : Nat) (pre : Scry.Preprocessed)
-    (stats : Scry.CacheStats) : EIO (Scry.TU × Scry.CacheStats) :=
+    (cst : Scry.Lower.Cst) (dg target : String) (errors : Nat) (pre : Scry.Preprocessed)
+    (stats : Scry.CacheStats) : EIO (Scry.Lower.TU × Scry.CacheStats) :=
   match cache.enabled with
-  | .false => EIO.pure (Scry.lowerTU target cst, stats)
+  | .false => EIO.pure (Scry.Lower.lowerTU target cst, stats)
   | .true => do
     let lpd := Scry.lowerPreDigest pre;
     let lkey := Scry.lowerCacheKey dg lpd target pre.paths pre.texts allowErrors;
@@ -200,7 +200,7 @@ def Scry.ProjectIO.lowerUnit (allowErrors : Bool) (cache : Scry.CacheOpts)
     match lowerFound with
     | .ok tu => EIO.pure (tu, Scry.CacheStats.lowerHitOne stats)
     | .error r => do
-      let tu := Scry.lowerTU target cst;
+      let tu := Scry.Lower.lowerTU target cst;
       Scry.lowerCacheSave cache.dir lkey dg lpd target errors tu;
       EIO.pure (tu, Scry.CacheStats.lowerWriteOne (Scry.CacheStats.lowerMissOne stats r))
 
@@ -249,7 +249,7 @@ def Scry.ProjectIO.buildUnit (cc : String) (allowErrors : Bool) (keepSystem : Bo
   | .true => EIO.fail (cmd.file ++ ": " ++ Nat.repr errors
       ++ " ERROR/MISSING node(s) in the preprocessed text (use --allow-errors)")
   | .false => do
-    let cst := Scry.Cst.ofPreprocessed pre store;
+    let cst := Scry.Lower.Cst.ofPreprocessed pre store;
     let dg := Scry.cstFullDigest store;
     stats2 ← Scry.ProjectIO.saveIfMiss cache hit stats1 cache.dir key pd
       (Nat.repr errors) dg (Scry.CstStore.render store);
