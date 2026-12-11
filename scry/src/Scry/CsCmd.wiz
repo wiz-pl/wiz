@@ -1268,7 +1268,7 @@ def Scry.Cs.diagOfMem (m : Scry.OriginMap) (w : Scry.MemWarning) : Scry.Cs.Diag 
 
 /-- One lowered file's result. A file that parses but produces no function is a
 warning row, not a silent zero. -/
-def Scry.Cs.resultOfLowered (path text : String) (l : Scry.Cs.Lowered) : Scry.Cs.FileResult :=
+def Scry.Cs.resultOfLowered (path text : String) (l : Scry.CsLower.Cs.Lowered) : Scry.Cs.FileResult :=
   let warnings := List.map (Scry.Cs.diagOfWarning path) l.warnings;
   let extra := match l.funcs with
     | .nil => [Scry.Cs.Diag.mk .warning "no functions lowered" path ""]
@@ -1277,7 +1277,7 @@ def Scry.Cs.resultOfLowered (path text : String) (l : Scry.Cs.Lowered) : Scry.Cs
     (List.append extra warnings) .none
 
 /-- One spill's result (the Lean tests' path: they cannot call the native shim). -/
-def Scry.Cs.resultOfFront (path : String) (r : Scry.Cs.FrontResult) : Scry.Cs.FileResult :=
+def Scry.Cs.resultOfFront (path : String) (r : Scry.CsLower.Cs.FrontResult) : Scry.Cs.FileResult :=
   match r with
   | .ok l => Scry.Cs.resultOfLowered path l.text l
   | .err m => Scry.Cs.FileResult.mk path .false 1 .nil ""
@@ -1698,7 +1698,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   now ← EIO.lift Scry.Budget.nowMs;
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
-  let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.Models.csModels rel text
+  let lower := fun (_ : Unit) => Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels rel text
       (Scry.CsCst.Cs.ofStore text cst);
   -- The two limits refund the file as a **reported row**, never a silent skip: a file that
   -- was not analysed has to say why, or its absence from the findings reads as "clean".
@@ -1873,7 +1873,7 @@ def Scry.Cs.run (args : List String) : EIO Nat := do
         | _ => do
           -- `--max-rounds` reaches the fixpoints, as it does in `scry taint`: the bounded
           -- variant is the same analysis with the round cap threaded through.
-          let prog := Scry.Cs.resolveCalls (Wil.program funcs);
+          let prog := Scry.CsLower.Cs.resolveCalls (Wil.program funcs);
           let pr := match opts.maxRounds with
             | .some n => Scry.analyzeBoundedModels Scry.Models.csModels prog p (.some n)
             | .none => Scry.analyzeCModels Scry.Models.csModels prog p;

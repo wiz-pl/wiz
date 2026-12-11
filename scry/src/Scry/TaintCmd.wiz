@@ -1185,7 +1185,7 @@ def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.refuseRegistryProblems o pack;
-    let l := Scry.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
+    let l := Scry.CsLower.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
     let tu := Scry.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
     Scry.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs)
       ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");

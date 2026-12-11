@@ -44,7 +44,7 @@ def Scry.traceFindings (fs : List Scry.RuleFinding) : List String :=
 def Scry.traceOne (m : Scry.OriginMap) (r : Scry.FuncResult) : EIO Unit := do
   Scry.traceSay ("== " ++ r.fn.name);
   Scry.traceSay "lowered:";
-  Scry.traceSay (Scry.Cs.funcText r.fn);
+  Scry.traceSay (Scry.CsLower.Cs.funcText r.fn);
   let srcs := Scry.tracePairs m r.fn.name r.plan.sources;
   Scry.traceSay ("sources " ++ Nat.repr (List.length srcs));
   Scry.traceSay (String.intercalate "\n" srcs);
@@ -90,7 +90,7 @@ def Scry.traceRun (args : List String) : EIO Unit :=
     | .none => Scry.traceSay "error: no rule pack found"
     | .some (packPath, pack) => do
       Scry.traceSay ("# pack " ++ packPath ++ " (" ++ Nat.repr (List.length pack.rules) ++ " rules)");
-      let prog := Scry.Cs.resolveCalls (Wil.program funcs);
+      let prog := Scry.CsLower.Cs.resolveCalls (Wil.program funcs);
       let pr := Scry.analyzeC prog pack;
       let hits := List.filter (fun r => Scry.traceContains r.fn.name needle) pr.results;
       match hits with
