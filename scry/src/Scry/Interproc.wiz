@@ -716,7 +716,7 @@ def Scry.analyzeCoreBoundedModels (models : Scry.ModelPack) (p : Wil.Program)
   -- so this call is the only pipeline hook.
   let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack p pt results;
   let nulls : List Scry.MemWarning := match withNull with
-    | .true => Scry.nullDerefWarnings p
+    | .true => Scry.Nullness.nullDerefWarnings p
     | .false => .nil;
   let warnings := Scry.dedupWarnings (List.append
     (List.filter (Scry.keepMemWarning hasLifetime)

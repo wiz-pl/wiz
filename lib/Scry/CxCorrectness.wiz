@@ -172,8 +172,8 @@ def cxObsEq (a b : CxObs) : Bool :=
     (Bool.and (Int.beq a.paid b.paid)
       (Bool.and (Int.beq a.inFlight b.inFlight)
         (Bool.and (Int.beq a.posted b.posted)
-          (Bool.and (List.eqBy cxPayEq a.payments b.payments)
-            (Bool.and (List.eqBy Nat.beq a.closed b.closed)
+          (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.payments b.payments)
+            (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
               (cxOptIntEq a.seen b.seen))))))
 
 def cxObsShowInt (a : Int) : String :=
@@ -623,7 +623,7 @@ def hcPairEq_complete (a b : Nat × HcPhase) (h : a = b) : hcPairEq a b = .true 
 def hcStateEq (a b : HcState) : Bool :=
   Bool.and (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)))
+      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)))
 
 def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
     (lock lock' : Option Nat) (phases phases' : List (Nat × HcPhase))
@@ -638,35 +638,35 @@ def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
 def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
   let h1 := Trace.Bool.and_true_left (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
+      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases))) h;
   let h2 := Trace.Bool.and_true_right (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
-      (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
+      (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases))) h;
   let h2a := Trace.Bool.and_true_left (Int.beq a.incoming b.incoming)
-    (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
+    (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)) h2;
   let h2b := Trace.Bool.and_true_right (Int.beq a.incoming b.incoming)
-    (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
+    (Bool.and (hcOptNatEq a.lock b.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases)) h2;
   let h3a := Trace.Bool.and_true_left (hcOptNatEq a.lock b.lock)
-    (List.eqBy hcPairEq a.phases b.phases) h2b;
+    (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases) h2b;
   let h3b := Trace.Bool.and_true_right (hcOptNatEq a.lock b.lock)
-    (List.eqBy hcPairEq a.phases b.phases) h2b;
+    (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases) h2b;
   hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
     (cxIntBeqSound a.posted b.posted h1)
     (cxIntBeqSound a.incoming b.incoming h2a)
     (hcOptNatEq_sound a.lock b.lock h3a)
-    (List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
+    (Dist.TwoPhaseFinite.List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
 
 def hcStateEq_refl (a : HcState) : hcStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.posted a.posted)
       (Bool.and (Int.beq a.incoming a.incoming)
-        (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))))
+        (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))))
     (Logic.And.intro (cxIntBeqRefl a.posted)
       (Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.incoming a.incoming)
-          (Bool.and (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases)))
+          (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases)))
         (Logic.And.intro (cxIntBeqRefl a.incoming)
-          (Logic.Iff.mpr (Logic.Bool.and_eq_true (hcOptNatEq a.lock a.lock) (List.eqBy hcPairEq a.phases a.phases))
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))
             (Logic.And.intro (hcOptNatEq_refl a.lock)
-              (List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
+              (Dist.TwoPhaseFinite.List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
 
 def hcStateEq_complete (a b : HcState) (h : a = b) : hcStateEq a b = .true :=
   Logic.Eq.substProp (fun (z : HcState) => hcStateEq a z = .true) h (hcStateEq_refl a)

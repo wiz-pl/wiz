@@ -641,7 +641,7 @@ def Scry.ProjectIO.attempt {A : Type} (x : EIO A) : EIO (Except String A) :=
 /-- The findings index's project id: a hash of the analysed translation-unit paths. An
 edit with the same paths keeps the id; the row fingerprint then turns it into a miss. -/
 def Scry.ProjectIO.projectIndexId (p : Scry.Project) : String :=
-  Scry.fiIdOf (String.intercalate "\u{0}" (List.map (fun u => u.path) p.units))
+  Scry.QuireFindings.fiIdOf (String.intercalate "\u{0}" (List.map (fun u => u.path) p.units))
 
 /-- The exit status of a completed project report. `3` means nothing was analysed (no
 translation unit produced a function), so "no findings" is never confused with "did not

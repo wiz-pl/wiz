@@ -35,8 +35,8 @@ def run : EIO Unit := do
   pack ← Scry.loadTaintPack .none;
   let rep := Scry.analyzeProject p pack built.2;
   let id := Scry.ProjectIO.projectIndexId p;
-  let rows := Scry.fiDedupe (Scry.rowsOfReport rep);
-  let keys := List.map Scry.FindingsIndexRow.key rows;
+  let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
+  let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   idx ← Scry.cacheFindings cache id (Scry.rowsOfReport rep);
   check "run: the first run commits a generation"
     (Nat.lt 0 (UIntN.toNat idx.generation));
@@ -49,7 +49,7 @@ def run : EIO Unit := do
     (UIntN.beq m.generation idx.generation);
   check "manifest: the rows and fingerprint agree"
     (Bool.and (Nat.beq m.rows (List.length rows))
-      (UIntN.beq m.fingerprint (Scry.fiPrint keys)));
+      (UIntN.beq m.fingerprint (Scry.QuireFindings.fiPrint keys)));
   check "manifest: the input digest is the project's"
     (String.eq m.inputDigest digest);
 

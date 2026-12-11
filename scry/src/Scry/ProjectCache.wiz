@@ -1371,23 +1371,23 @@ def Scry.findingsCachePath (cache : Scry.CacheOpts) (id : String) : String :=
 /-- Read the findings index. `error "cold"` when absent, `error "corrupt"` for a
 truncated, garbage or stale document; neither is a failure of the run. -/
 def Scry.findingsLoad (cache : Scry.CacheOpts) (id : String) :
-    EIO (Except String (List Scry.FindingKey)) :=
+    EIO (Except String (List Scry.QuireFindings.FindingKey)) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => do
-    loaded ← Scry.fiLoadJson p;
+    loaded ← Scry.QuireFindings.fiLoadJson p;
     match loaded with
     | .error e => EIO.pure (.error e)
-    | .ok rows => EIO.pure (.ok (List.map Scry.FindingsIndexRow.key rows))
-  | .quire => Scry.fiLoadQuire p
+    | .ok rows => EIO.pure (.ok (List.map Scry.QuireFindings.FindingsIndexRow.key rows))
+  | .quire => Scry.QuireFindings.fiLoadQuire p
 
 /-- Write the findings index. -/
 def Scry.findingsSave (cache : Scry.CacheOpts) (id : String)
-    (rows : List Scry.FindingsIndexRow) : EIO Unit :=
+    (rows : List Scry.QuireFindings.FindingsIndexRow) : EIO Unit :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
-  | .json => Scry.fiSaveJson p rows
-  | .quire => Scry.fiSaveQuire p rows
+  | .json => Scry.QuireFindings.fiSaveJson p rows
+  | .quire => Scry.QuireFindings.fiSaveQuire p rows
 
 /-- The warm read: `(rows, fingerprint)`. Quire reads the meta and two sentinel records
 (a warm run is O(1), not a page walk); JSON parses the document, which is the format's
@@ -1397,13 +1397,13 @@ def Scry.findingsProbe (cache : Scry.CacheOpts) (id : String) :
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
   | .json => do
-    loaded ← Scry.fiLoadJson p;
+    loaded ← Scry.QuireFindings.fiLoadJson p;
     match loaded with
     | .error e => EIO.pure (.error e)
     | .ok rows =>
-      let ks := List.map Scry.FindingsIndexRow.key rows;
-      EIO.pure (.ok (List.length ks, Scry.fiPrint ks, U64.ofNat 0))
-  | .quire => Scry.fiProbe p
+      let ks := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+      EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, U64.ofNat 0))
+  | .quire => Scry.QuireFindings.fiProbe p
 
 /-- The index hit: how many findings have `severity`. `quire` answers through the
 severity index (no primary read); `json` parses and filters the document. -/
@@ -1411,11 +1411,11 @@ def Scry.findingsQuery (cache : Scry.CacheOpts) (id : String) (severity : Nat) :
     EIO (Except String Nat) :=
   let p := Scry.findingsCachePath cache id;
   match cache.backend with
-  | .json => Scry.fiCountSeverityJson p severity
-  | .quire => Scry.fiCountSeverityQuire p (U32.ofNat severity)
+  | .json => Scry.QuireFindings.fiCountSeverityJson p severity
+  | .quire => Scry.QuireFindings.fiCountSeverityQuire p (U32.ofNat severity)
 
 /-- The severity counts of `rows`: the numbers a query must reproduce. -/
-def Scry.severityCounts (rows : List Scry.FindingsIndexRow) : List (Nat × Nat) :=
+def Scry.severityCounts (rows : List Scry.QuireFindings.FindingsIndexRow) : List (Nat × Nat) :=
   List.map (fun n => (n, List.length (List.filter (fun r => Nat.beq r.severity n) rows)))
     [0, 1, 2]
 
@@ -1423,7 +1423,7 @@ def Scry.severityCounts (rows : List Scry.FindingsIndexRow) : List (Nat × Nat) 
 JSON). `corrupt` removes a damaged Quire image before the fresh commit; a valid store or
 a cold file is appended to. -/
 def Scry.findingsSaveRun (cache : Scry.CacheOpts) (id : String)
-    (rows : List Scry.FindingsIndexRow) (corrupt : Bool) : EIO U64 :=
+    (rows : List Scry.QuireFindings.FindingsIndexRow) (corrupt : Bool) : EIO U64 :=
   match cache.backend with
   | .json => do
     Scry.findingsSave cache id rows;
@@ -1432,7 +1432,7 @@ def Scry.findingsSaveRun (cache : Scry.CacheOpts) (id : String)
     match corrupt with
     | .true => FS.removeAll (Scry.findingsCachePath cache id)
     | .false => EIO.pure ();
-    saved ← Scry.fiSaveRun (Scry.findingsCachePath cache id) rows;
+    saved ← Scry.QuireFindings.fiSaveRun (Scry.findingsCachePath cache id) rows;
     EIO.pure saved.1
 
 /-- Check the findings index for this run, and write it on a cold or stale entry. The
@@ -1440,9 +1440,9 @@ report is never read from the index: the index is a derived projection, so an in
 cannot change what the analysis reports. A hit requires the same row count and
 fingerprint; a stale or corrupt entry is rewritten. -/
 def Scry.cacheFindings (cache : Scry.CacheOpts) (id : String)
-    (rows0 : List Scry.FindingsIndexRow) : EIO Scry.FindingsCacheStats :=
-  let rows := Scry.fiDedupe rows0;
-  let want := List.map Scry.FindingsIndexRow.key rows;
+    (rows0 : List Scry.QuireFindings.FindingsIndexRow) : EIO Scry.FindingsCacheStats :=
+  let rows := Scry.QuireFindings.fiDedupe rows0;
+  let want := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let stats := Scry.FindingsCacheStats.mk (Scry.CacheBackend.show cache.backend) ""
     (List.length rows) (Scry.severityCounts rows) (U64.ofNat 0);
   match cache.enabled with
@@ -1451,7 +1451,7 @@ def Scry.cacheFindings (cache : Scry.CacheOpts) (id : String)
     loaded ← Scry.findingsProbe cache id;
     match loaded with
     | .ok pr => match Bool.and (Nat.beq pr.1 (List.length want))
-          (UIntN.beq pr.2.1 (Scry.fiPrint want)) with
+          (UIntN.beq pr.2.1 (Scry.QuireFindings.fiPrint want)) with
       | .true => EIO.pure { stats with reason := "hit", generation := pr.2.2 }
       | .false => do
         Scry.mkdirp cache.dir;

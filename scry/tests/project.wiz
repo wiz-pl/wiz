@@ -451,7 +451,7 @@ def main : IO Unit := EIO.toIO (do
   ql ← Scry.findingsLoad fquire fid;
   let sameKeys : Bool := match jl, ql with
     | .ok a, .ok b => Bool.and (Nat.beq (List.length a) (List.length b))
-        (UIntN.beq (Scry.fiPrint a) (Scry.fiPrint b))
+        (UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))
     | _, _ => Bool.false;
   check "index: json and quire hold the same findings" sameKeys;
   let sev0 := List.length (List.filter (fun r => Nat.beq r.severity 0) frows);

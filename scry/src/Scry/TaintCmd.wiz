@@ -1072,7 +1072,7 @@ the limits they actually used (`truncated`, `summaryRounds`, `summaryComplete`,
 def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.TU)
     (pack : Scry.RulePack) (models : Scry.ModelPack)
-    (nullTables : Option (Wil.Func → Scry.NullTables)) : EIO Scry.TaintReport := do
+    (nullTables : Option (Wil.Func → Scry.Nullness.NullTables)) : EIO Scry.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   let prog := Wil.program tu.funcs;
   let pt := Scry.pointsToBounded prog o.maxRounds;
@@ -1111,8 +1111,8 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   -- record, and this call is the only pipeline hook.
   let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack prog pt results;
   let nulls : List Scry.MemWarning := match o.nullDeref, nullTables with
-    | .true, .some tablesOf => Scry.nullDerefWarningsWith prog tablesOf
-    | .true, .none => Scry.nullDerefWarnings prog
+    | .true, .some tablesOf => Scry.Nullness.nullDerefWarningsWith prog tablesOf
+    | .true, .none => Scry.Nullness.nullDerefWarnings prog
     | .false, _ => .nil;
   let warnings := Scry.dedupWarnings (List.append
     (List.filter (Scry.keepMemWarning hasLifetime)

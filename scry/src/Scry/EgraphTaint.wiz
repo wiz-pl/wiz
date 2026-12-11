@@ -41,12 +41,12 @@ def Scry.EgraphTaint.wgeMemAlert (a : Scry.EgraphTaint.WgeAlert) (xs : List Scry
   List.any (fun b => Scry.EgraphTaint.wgeAlertEq a b) xs
 
 /-- Every alert of one function, tagged with the function name. -/
-def Scry.EgraphTaint.wgeAlertsInFunc (fn : Wil.Func) (spec : Scry.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
+def Scry.EgraphTaint.wgeAlertsInFunc (fn : Wil.Func) (spec : Scry.Taint.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
   List.map (fun f => Scry.EgraphTaint.WgeAlert.mk fn.name f.sink f.name f.arg)
-    (Scry.findingsInFunc fn spec)
+    (Scry.Taint.findingsInFunc fn spec)
 
 /-- Every alert of a program, in function order and then the engine's derivation order. -/
-def Scry.EgraphTaint.wgeAlerts (p : Wil.Program) (spec : Scry.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
+def Scry.EgraphTaint.wgeAlerts (p : Wil.Program) (spec : Scry.Taint.TaintSpec) : List Scry.EgraphTaint.WgeAlert :=
   Scry.concatMap (fun fn => Scry.EgraphTaint.wgeAlertsInFunc fn spec) p.funcs
 
 def Scry.EgraphTaint.wgeAlertsAdded (before after : List Scry.EgraphTaint.WgeAlert) : Nat :=
@@ -66,10 +66,10 @@ structure Scry.EgraphTaint.WgeDiff where
   stop : String
 
 /-- Taint before and after the checked transformation, under the same spec and fuel. -/
-def Scry.EgraphTaint.wgeTaintDiff (p : Wil.Program) (spec : Scry.TaintSpec) (fuel : Nat) :
+def Scry.EgraphTaint.wgeTaintDiff (p : Wil.Program) (spec : Scry.Taint.TaintSpec) (fuel : Nat) :
     Scry.EgraphTaint.WgeDiff :=
   let before := Scry.EgraphTaint.wgeAlerts p spec;
-  let t := Scry.wgeRewriteProgram fuel p;
+  let t := Scry.EgraphExtract.wgeRewriteProgram fuel p;
   let after := Scry.EgraphTaint.wgeAlerts t.program spec;
   Scry.EgraphTaint.WgeDiff.mk before after
     (Scry.EgraphTaint.wgeAlertsAdded before after) (Scry.EgraphTaint.wgeAlertsRemoved before after)

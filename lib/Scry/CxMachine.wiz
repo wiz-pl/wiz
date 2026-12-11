@@ -149,8 +149,8 @@ def cxOptIntEq_complete : (a b : Option Int) → a = b → cxOptIntEq a b = .tru
 /-- Equality of states. -/
 def cxStateEq (a b : CxState) : Bool :=
   Bool.and (Int.beq a.earned b.earned)
-    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
-      (Bool.and (List.eqBy Nat.beq a.closed b.closed)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
         (cxOptIntEq a.seen b.seen)))
 
 /-- Equality of states from equal fields. -/
@@ -166,38 +166,38 @@ def cxState_mk_congr (earned earned' : Int) (pays pays' : List CxPay)
 /-- `cxStateEq` is sound. -/
 def cxStateEq_sound (a b : CxState) (h : cxStateEq a b = .true) : a = b :=
   let h1 := Trace.Bool.and_true_left (Int.beq a.earned b.earned)
-    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
-      (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
   let h2 := Trace.Bool.and_true_right (Int.beq a.earned b.earned)
-    (Bool.and (List.eqBy cxPayEq a.pays b.pays)
-      (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
-  let h2a := Trace.Bool.and_true_left (List.eqBy cxPayEq a.pays b.pays)
-    (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
-  let h2b := Trace.Bool.and_true_right (List.eqBy cxPayEq a.pays b.pays)
-    (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
-  let h3a := Trace.Bool.and_true_left (List.eqBy Nat.beq a.closed b.closed)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
+  let h2a := Trace.Bool.and_true_left (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays b.pays)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
+  let h2b := Trace.Bool.and_true_right (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays b.pays)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
+  let h3a := Trace.Bool.and_true_left (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
     (cxOptIntEq a.seen b.seen) h2b;
-  let h3b := Trace.Bool.and_true_right (List.eqBy Nat.beq a.closed b.closed)
+  let h3b := Trace.Bool.and_true_right (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
     (cxOptIntEq a.seen b.seen) h2b;
   cxState_mk_congr a.earned b.earned a.pays b.pays a.closed b.closed a.seen b.seen
     (cxIntBeqSound a.earned b.earned h1)
-    (List.eqBy_sound cxPayEq cxPayEq_sound a.pays b.pays h2a)
-    (List.eqBy_sound Nat.beq Nat.beq_eq a.closed b.closed h3a)
+    (Dist.TwoPhaseFinite.List.eqBy_sound cxPayEq cxPayEq_sound a.pays b.pays h2a)
+    (Dist.TwoPhaseFinite.List.eqBy_sound Nat.beq Nat.beq_eq a.closed b.closed h3a)
     (cxOptIntEq_sound a.seen b.seen h3b)
 
 /-- `cxStateEq` is reflexive. -/
 def cxStateEq_refl (a : CxState) : cxStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.earned a.earned)
-      (Bool.and (List.eqBy cxPayEq a.pays a.pays)
-        (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen))))
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays a.pays)
+        (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen))))
     (Logic.And.intro (cxIntBeqRefl a.earned)
-      (Logic.Iff.mpr (Logic.Bool.and_eq_true (List.eqBy cxPayEq a.pays a.pays)
-          (Bool.and (List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen)))
-        (Logic.And.intro (List.eqBy_refl cxPayEq cxPayEq_refl a.pays)
-          (Logic.Iff.mpr (Logic.Bool.and_eq_true (List.eqBy Nat.beq a.closed a.closed)
+      (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.pays a.pays)
+          (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed) (cxOptIntEq a.seen a.seen)))
+        (Logic.And.intro (Dist.TwoPhaseFinite.List.eqBy_refl cxPayEq cxPayEq_refl a.pays)
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed)
               (cxOptIntEq a.seen a.seen))
             (Logic.And.intro
-              (List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
+              (Dist.TwoPhaseFinite.List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
               (cxOptIntEq_refl a.seen))))))
 
 /-- `cxStateEq` is complete. -/

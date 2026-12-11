@@ -148,9 +148,9 @@ is the one `cacheFindings` wrote. -/
 def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.CacheOpts) (id : String) (digest : String)
     (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : EIO Scry.AnalysisRun.RunManifest := do
   Scry.mkdirp cache.dir;
-  let rows := Scry.fiDedupe (Scry.rowsOfReport rep);
-  let keys := List.map Scry.FindingsIndexRow.key rows;
-  let fp := Scry.fiPrint keys;
+  let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
+  let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
+  let fp := Scry.QuireFindings.fiPrint keys;
   let reportName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runReportPath cache id);
   let humanName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runHumanPath cache id);
   let sarifName := Scry.AnalysisRun.runBaseName (Scry.AnalysisRun.runSarifPath cache id);
@@ -189,7 +189,7 @@ def Scry.AnalysisRun.loadRunAt (manifestPath : String) :
     | .ok m => do
       let dir := Scry.AnalysisRun.runParentDir manifestPath;
       let store := Path.join dir m.store;
-      loaded ← Scry.fiLoadRun store m.generation;
+      loaded ← Scry.QuireFindings.fiLoadRun store m.generation;
       match loaded with
       | .error e => EIO.pure (.error e)
       | .ok (keys, count, fp) =>

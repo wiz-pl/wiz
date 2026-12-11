@@ -20,8 +20,8 @@ that does. This program has no native shim.
 
 def i2s (n : Nat) : String := Nat.toString n
 
-def mkRow (i : Nat) : Scry.FindingsIndexRow :=
-  Scry.FindingsIndexRow.make
+def mkRow (i : Nat) : Scry.QuireFindings.FindingsIndexRow :=
+  Scry.QuireFindings.FindingsIndexRow.make
     (String.append "rule-" (i2s (Nat.mod i 100)))
     (Nat.mod i 3)
     (String.append "file-" (i2s (Nat.mod i 1024)))
@@ -29,13 +29,13 @@ def mkRow (i : Nat) : Scry.FindingsIndexRow :=
     (String.append "fn-" (i2s (Nat.mod i 256)))
     (String.append "message " (i2s i))
 
-partial def rowsGo (n i : Nat) (acc : List Scry.FindingsIndexRow) :
-    List Scry.FindingsIndexRow :=
+partial def rowsGo (n i : Nat) (acc : List Scry.QuireFindings.FindingsIndexRow) :
+    List Scry.QuireFindings.FindingsIndexRow :=
   match Nat.le i n with
   | .true => rowsGo n (Nat.succ i) (List.cons (mkRow i) acc)
   | .false => acc
 
-def rowsOf (n : Nat) : List Scry.FindingsIndexRow := List.reverse (rowsGo n 1 [])
+def rowsOf (n : Nat) : List Scry.QuireFindings.FindingsIndexRow := List.reverse (rowsGo n 1 [])
 
 def firstWord (s : String) : String :=
   match String.splitOn (String.trim s) " " with
