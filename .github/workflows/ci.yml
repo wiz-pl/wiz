@@ -915,6 +915,9 @@ jobs:
           # the ledger driver and the fixture scripts name `.lake/build/bin/tests`
           mkdir -p .lake/build/bin
           ln -sf "$tests/bin/tests" .lake/build/bin/tests
+          # `invWiz` prefers the unwrapped binary for the source-artifact cases: the
+          # `wiz` wrapper serves --cache-ro, where the colocated artifacts are off by design
+          ln -sf "$tests/bin/wiz-unwrapped" .lake/build/bin/wiz-unwrapped
       - name: Subset cache key (the wizlib subset)
         # `subset-v1-wizlib-<os>-<arch>-<toolchain sha12>-<driver sha>-<wizlib sha12>`:
         # the walk reads lib/, so the lib subset's sha is the cache identity; the driver
@@ -1098,6 +1101,7 @@ jobs:
           ln -sf "$wiz/bin/wiz" .lake/build/bin/wiz
           ln -sf "$wiz/bin/grail" .lake/build/bin/grail
           ln -sf "$tests/bin/tests" .lake/build/bin/tests
+          ln -sf "$tests/bin/wiz-unwrapped" .lake/build/bin/wiz-unwrapped
           echo "$wiz/bin" >> "$GITHUB_PATH"
           du -sh "$wiz" "$tests"
       # What the suite builds from Wiz programs, kept between runs: the elaboration cache
