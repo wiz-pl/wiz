@@ -377,6 +377,7 @@ EOF
             pname = "wiz-tests";
             inherit (unwrapped) version;
             dontUnpack = true;
+            nativeBuildInputs = [ pkgs.makeWrapper ];
             installPhase = ''
               runHook preInstall
               mkdir -p $out/bin
@@ -384,8 +385,13 @@ EOF
               install -m755 ${wiz}/bin/wiz $out/bin/wiz
               # the unwrapped compiler: the cache/source-artifact cases need the binary
               # that writes artifacts beside the sources (the wrapper serves --cache-ro,
-              # a mode where they are off by design)
-              install -m755 ${unwrapped}/bin/wiz $out/bin/wiz-unwrapped
+              # a mode where they are off by design). It still needs the packaged library
+              # and toolchain flags: the raw binary copied here would look for `lib/` in
+              # $out's ancestors and fail `import Prelude` from a temp cwd (library-3's
+              # `--cache-verify off` case).
+              makeWrapper ${unwrapped}/bin/wiz $out/bin/wiz-unwrapped \
+                --prefix PATH : ${lib.makeBinPath [ pkgs.coreutils ]} \
+                --add-flags ${addFlags (tcFlags ++ [ "-I" "${wiz}/share/wiz/lib" ])}
               install -m755 ${wiz}/bin/grail $out/bin/grail
               runHook postInstall
             '';
