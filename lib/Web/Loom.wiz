@@ -150,7 +150,7 @@ def Web.Loom.ofList {M : Type} : List (Web.Loom.VNode M) → Web.Loom.VNode M
 /-- A text node (escaped when rendered; a patch carries its unescaped text). -/
 def Web.Loom.text {M : Type} (s : String) : Web.Loom.VNode M := .text s .nil
 /-- Raw HTML, **not escaped**: only for output that is already trusted HTML (for
-instance `TT.toHtml`, which escapes its own text). Every other text path escapes. -/
+instance `Tagged.TT.toHtml`, which escapes its own text). Every other text path escapes. -/
 def Web.Loom.raw {M : Type} (html : String) : Web.Loom.VNode M := .raw html .nil
 /-- An element: a tag, attributes and children. -/
 def Web.Loom.el {M : Type} (tag : String) (attrs : List Web.Loom.Attr) (kids : List (Web.Loom.VNode M)) : Web.Loom.VNode M :=
@@ -195,7 +195,7 @@ def Web.Loom.onPrevent {M : Type} (event : String) (msg : M) (node : Web.Loom.VN
 /-- A group of siblings, for a children list (do not use a group as one child). -/
 def Web.Loom.seq {M : Type} (kids : List (Web.Loom.VNode M)) : Web.Loom.VNode M := Web.Loom.ofList kids
 
-/-- Lift a component's Optic.view into a page's message type (Elm's `Html.map`): a child with
+/-- Lift a component's Optic.view into a page's message type (Elm's `Tagged.Html.map`): a child with
 its own `Msg` composes into a page whose message type is larger, wrapping every handler's
 message with `f`. Handler order and indices are the child's, so the patches do not move.
 (`Web.Loom.map` is the framework's list helper; this is the tree one.) -/
@@ -294,20 +294,20 @@ def Web.Loom.sortAttrs : List Web.Loom.Attr → List Web.Loom.Attr
   | .nil => .nil
   | .cons a rest => Web.Loom.insertAttr a (Web.Loom.sortAttrs rest)
 
-/-- Add `pieces` in list order after `h`. `Html` appends (its accumulator is reversed
+/-- Add `pieces` in list order after `h`. `Tagged.Html` appends (its accumulator is reversed
 and `Web.Loom.canonical` reverses once at the end), so the call nesting is reversed here:
 the first piece is added first. -/
-def Web.Loom.litForward : List String → Html → Html
+def Web.Loom.litForward : List String → Tagged.Html → Tagged.Html
   | .nil, h => h
-  | .cons s rest, h => Web.Loom.litForward rest (Html.lit s h)
+  | .cons s rest, h => Web.Loom.litForward rest (Tagged.Html.lit s h)
 
 /-- One attribute: `A<len>:<name>=<len>:<value>`. -/
-def Web.Loom.canonAttr (a : Web.Loom.Attr) (h : Html) : Html :=
+def Web.Loom.canonAttr (a : Web.Loom.Attr) (h : Tagged.Html) : Tagged.Html :=
   Web.Loom.litForward ["A", Nat.repr (String.length a.1), ":", a.1, "=",
     Nat.repr (String.length a.2), ":", a.2] h
 
 /-- The attributes, in sorted order. -/
-def Web.Loom.canonAttrs : List Web.Loom.Attr → Html → Html
+def Web.Loom.canonAttrs : List Web.Loom.Attr → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .cons a rest, h => Web.Loom.canonAttrs rest (Web.Loom.canonAttr a h)
 
@@ -315,7 +315,7 @@ mutual
 /-- One rendered node and its siblings, in canonical form. Text is normalised unless
 `verbatim` (inside `<pre>`/`<textarea>`), attributes are sorted, and the element's key
 is included; an element ends with `z`. -/
-partial def Web.Loom.canonRNode (verbatim : Bool) : Web.Loom.RNode → Html → Html
+partial def Web.Loom.canonRNode (verbatim : Bool) : Web.Loom.RNode → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .text s n, h =>
     let t := match verbatim with | .true => s | .false => Web.Loom.normaliseText s;
@@ -330,15 +330,15 @@ partial def Web.Loom.canonRNode (verbatim : Bool) : Web.Loom.RNode → Html → 
 
 /-- An element: `e<len>:<tag>k<len>:<key>a<n>:<attrs>c<nodes>z`. -/
 partial def Web.Loom.canonElement (verbatim : Bool) (t k : String) (a : List Web.Loom.Attr)
-    (cs : Web.Loom.RNode) (h : Html) : Html :=
+    (cs : Web.Loom.RNode) (h : Tagged.Html) : Tagged.Html :=
   let sorted := Web.Loom.sortAttrs a;
   let h1 := Web.Loom.litForward
     ["e", Nat.repr (String.length t), ":", t, "k", Nat.repr (String.length k), ":", k,
      "a", Nat.repr (List.length sorted), ":"] h;
   let h2 := Web.Loom.canonAttrs sorted h1;
-  let h3 := Html.lit "c" h2;
+  let h3 := Tagged.Html.lit "c" h2;
   let h4 := Web.Loom.canonRNode verbatim cs h3;
-  Html.lit "z" h4
+  Tagged.Html.lit "z" h4
 end
 
 /-- Every node in the chain and below it. -/
@@ -350,7 +350,7 @@ partial def Web.Loom.nodeCount : Web.Loom.RNode → Nat
 
 /-- The canonical string of a sibling chain. -/
 def Web.Loom.canonical (ns : List Web.Loom.RNode) : String :=
-  match Web.Loom.canonRNode .false (Web.Loom.RNode.ofList ns) (Html.mk List.nil 0) with
+  match Web.Loom.canonRNode .false (Web.Loom.RNode.ofList ns) (Tagged.Html.mk List.nil 0) with
   | .mk acc _ => String.mk (List.revOnto acc [])
 
 /-- The normalised tree hash of a sibling chain: `t1-<fnv8>-<length>-<nodes>`. -/
@@ -441,27 +441,27 @@ partial def Web.Loom.toR {M : Type} : Web.Loom.VNode M → Web.Loom.Out M → We
     (r.1, r.2)
 
 /-- An attribute's HTML: ` name="value"`, escaped. -/
-def Web.Loom.attrHtml (a : Web.Loom.Attr) (h : Html) : Html :=
-  Html.lit "\"" (Html.lit (Tagged.esc a.2) (Html.lit "=\"" (Html.lit a.1 (Html.lit " " h))))
+def Web.Loom.attrHtml (a : Web.Loom.Attr) (h : Tagged.Html) : Tagged.Html :=
+  Tagged.Html.lit "\"" (Tagged.Html.lit (Tagged.esc a.2) (Tagged.Html.lit "=\"" (Tagged.Html.lit a.1 (Tagged.Html.lit " " h))))
 
 /-- Attributes' HTML, left to right. -/
-def Web.Loom.attrsHtml : List Web.Loom.Attr → Html → Html
+def Web.Loom.attrsHtml : List Web.Loom.Attr → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .cons a rest, h => Web.Loom.attrsHtml rest (Web.Loom.attrHtml a h)
 
 /-- An opening tag, `<tag attrs>`, before `h`. -/
-def Web.Loom.openTag (tag : String) (attrs : List Web.Loom.Attr) (h : Html) : Html :=
-  Html.lit ">" (Web.Loom.attrsHtml attrs (Html.lit tag (Html.lit "<" h)))
+def Web.Loom.openTag (tag : String) (attrs : List Web.Loom.Attr) (h : Tagged.Html) : Tagged.Html :=
+  Tagged.Html.lit ">" (Web.Loom.attrsHtml attrs (Tagged.Html.lit tag (Tagged.Html.lit "<" h)))
 
 /-- A closing tag, `</tag>`, before `h`. -/
-def Web.Loom.closeTag (tag : String) (h : Html) : Html :=
-  Html.lit ">" (Html.lit tag (Html.lit "</" h))
+def Web.Loom.closeTag (tag : String) (h : Tagged.Html) : Tagged.Html :=
+  Tagged.Html.lit ">" (Tagged.Html.lit tag (Tagged.Html.lit "</" h))
 
 /-- A rendered node and its following siblings, as HTML, before `h`. -/
-def Web.Loom.renderRNode : Web.Loom.RNode → Html → Html
+def Web.Loom.renderRNode : Web.Loom.RNode → Tagged.Html → Tagged.Html
   | .nil, h => h
-  | .text s n, h => Web.Loom.renderRNode n (Html.lit (Tagged.esc s) h)
-  | .raw r n, h => Web.Loom.renderRNode n (Html.lit r h)
+  | .text s n, h => Web.Loom.renderRNode n (Tagged.Html.lit (Tagged.esc s) h)
+  | .raw r n, h => Web.Loom.renderRNode n (Tagged.Html.lit r h)
   | .el t k a cs n, h =>
     let opened := Web.Loom.openTag t a h;
     match Web.Loom.void t with
@@ -469,7 +469,7 @@ def Web.Loom.renderRNode : Web.Loom.RNode → Html → Html
     | .false => Web.Loom.renderRNode n (Web.Loom.closeTag t (Web.Loom.renderRNode cs opened))
 
 /-- A rendered tree as an HTML string. -/
-def Web.Loom.htmlOf (n : Web.Loom.RNode) : String := match Web.Loom.renderRNode n (Html.mk [] 0) with
+def Web.Loom.htmlOf (n : Web.Loom.RNode) : String := match Web.Loom.renderRNode n (Tagged.Html.mk [] 0) with
   | .mk acc _ => String.mk (List.revOnto acc [])
 
 /-- A rendered Optic.view: its tree (for diffing), its HTML, and its handler table

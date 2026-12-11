@@ -12,7 +12,7 @@ browser (HTML with `data-ref` attributes). Pure functions; the terminal program
 documentation's pages (11s).
 
 * Reading the server's answers: `Infoview.Goals.ofJson`, `Infoview.TacView.ofJson`, `Infoview.Items.ofJson`.
-* The terminal: `Infoview.View.ofInfo` lays everything out as lines of `Piece`s;
+* The terminal: `Infoview.View.ofInfo` lays everything out as lines of `Tagged.Piece`s;
   `Infoview.ansiLines` (or `Infoview.plainLines`) turns them into text, and
   `Infoview.View.navigate` / `Infoview.tagAt` move and find the selection.
 * The browser: `Infoview.htmlInfo`, numbered the same way, so selections agree.
@@ -29,10 +29,10 @@ def show (width : Nat) (answer : Json) : List String :=
 
 /-- A hypothesis: `x y : A` (several names, one type), or `x : A := v` (with a value). -/
 inductive Infoview.Hyp where
-  | mk (names : List String) (type : TT) (val : Option TT)
+  | mk (names : List String) (type : Tagged.TT) (val : Option Tagged.TT)
 /-- A goal: its case name (empty if it has none), its hypotheses and its type. -/
 inductive Infoview.Goal where
-  | mk (name : String) (hyps : List Infoview.Hyp) (type : TT)
+  | mk (name : String) (hyps : List Infoview.Hyp) (type : Tagged.TT)
 
 -- ## From JSON (the protocol's `wiz/interactiveGoals` result)
 
@@ -44,13 +44,13 @@ def Infoview.strings : List Json → List String
     | _ => "") (Infoview.strings js)
 /-- A hypothesis from the protocol's JSON (`{"names", "type", "val"?}`). -/
 def Infoview.Hyp.ofJson (j : Json) : Infoview.Hyp :=
-  let ty : TT := match Json.get j "type" with
-    | .some t => TT.ofJson t
+  let ty : Tagged.TT := match Json.get j "type" with
+    | .some t => Tagged.TT.ofJson t
     | .none => .text "";
-  let val : Option TT := match Json.get j "val" with
+  let val : Option Tagged.TT := match Json.get j "val" with
     | .some v => match Json.isNull v with
       | .true => .none
-      | .false => .some (TT.ofJson v)
+      | .false => .some (Tagged.TT.ofJson v)
     | .none => .none;
   .mk (Infoview.strings (Json.getList j "names")) ty val
 /-- `Infoview.Hyp.ofJson` on each element. -/
@@ -59,8 +59,8 @@ def Infoview.hyps : List Json → List Infoview.Hyp
   | .cons j js => .cons (Infoview.Hyp.ofJson j) (Infoview.hyps js)
 /-- A goal from the protocol's JSON (`{"userName", "hyps", "type"}`). -/
 def Infoview.Goal.ofJson (j : Json) : Infoview.Goal :=
-  let ty : TT := match Json.get j "type" with
-    | .some t => TT.ofJson t
+  let ty : Tagged.TT := match Json.get j "type" with
+    | .some t => Tagged.TT.ofJson t
     | .none => .text "";
   .mk (Json.getStr j "userName") (Infoview.hyps (Json.getList j "hyps")) ty
 /-- `Infoview.Goal.ofJson` on each element. -/
@@ -114,7 +114,7 @@ def Infoview.span (sp : Bool) : List Char → List Char × List Char
         (List.cons c r.1, r.2)
 /-- The words of one piece's characters, with its style `k` and `tags`, onto `acc`
 (reversed). -/
-partial def Infoview.words (cs : List Char) (k : String) (tags : List Nat) (acc : List Piece) : List Piece :=
+partial def Infoview.words (cs : List Char) (k : String) (tags : List Nat) (acc : List Tagged.Piece) : List Tagged.Piece :=
   match cs with
   | .nil => acc
   | .cons c rest => match Infoview.isSpaceC c with
@@ -123,11 +123,11 @@ partial def Infoview.words (cs : List Char) (k : String) (tags : List Nat) (acc 
       let r := Infoview.span .false cs;
       Infoview.words r.2 k tags (.cons (.mk r.1 k tags) acc)
 /-- The pieces reversed onto `acc`. -/
-def Infoview.revPieces : List Piece → List Piece → List Piece
+def Infoview.revPieces : List Tagged.Piece → List Tagged.Piece → List Tagged.Piece
   | .nil, acc => acc
   | .cons p ps, acc => Infoview.revPieces ps (.cons p acc)
 /-- All the words of some pieces, in order. -/
-def Infoview.allWords : List Piece → List Piece → List Piece
+def Infoview.allWords : List Tagged.Piece → List Tagged.Piece → List Tagged.Piece
   | .nil, acc => Infoview.revPieces acc .nil
   | .cons (.mk cs k tags) ps, acc => Infoview.allWords ps (Infoview.words cs k tags acc)
 
@@ -136,7 +136,7 @@ def Infoview.spaces : Nat → List Char
   | .zero => .nil
   | .succ n => .cons (Json.chr 32) (Infoview.spaces n)
 /-- A continuation line's start: `indent` spaces (nothing for 0). -/
-def Infoview.indentLine (indent : Nat) : List Piece := match Nat.beq indent 0 with
+def Infoview.indentLine (indent : Nat) : List Tagged.Piece := match Nat.beq indent 0 with
   | .true => .nil
   | .false => .cons (.mk (Infoview.spaces indent) "" .nil) .nil
 /-- The longest prefix of `cs` at most `w` columns wide, and the rest. -/
@@ -159,10 +159,10 @@ def Infoview.isSpaceWord : List Char → Bool
 /-- The state of wrapping: the current line (reversed), its width in columns, and the
 finished lines (reversed). -/
 inductive Infoview.Wrap where
-  | mk (line : List Piece) (col : Nat) (lines : List (List Piece))
+  | mk (line : List Tagged.Piece) (col : Nat) (lines : List (List Tagged.Piece))
 
 /-- A (reversed) line without the spaces at its end. -/
-def Infoview.trimEnd : List Piece → List Piece
+def Infoview.trimEnd : List Tagged.Piece → List Tagged.Piece
   | .nil => .nil
   | .cons (.mk cs k tags) rest => match Infoview.isSpaceWord cs with
     | .true => Infoview.trimEnd rest
@@ -173,7 +173,7 @@ def Infoview.Wrap.break (indent : Nat) : Infoview.Wrap → Infoview.Wrap
 /-- Greedy word wrap of words to `width` columns. Continuation lines start with `indent`
 spaces; a space at a break is dropped, a newline in the text breaks, and a word longer
 than a line is cut. -/
-partial def Infoview.wrapWords (width indent : Nat) (ws : List Piece) (st : Infoview.Wrap) : Infoview.Wrap := match ws with
+partial def Infoview.wrapWords (width indent : Nat) (ws : List Tagged.Piece) (st : Infoview.Wrap) : Infoview.Wrap := match ws with
   | .nil => st
   | .cons (.mk cs k tags) rest => match st with
     | .mk line col lines =>
@@ -196,12 +196,12 @@ partial def Infoview.wrapWords (width indent : Nat) (ws : List Piece) (st : Info
                   (Infoview.Wrap.break indent (.mk (.cons (.mk r.1 k tags) line) (col + Infoview.width r.1) lines))
 
 /-- The lines reversed onto `acc`. -/
-def Infoview.revLines : List (List Piece) → List (List Piece) → List (List Piece)
+def Infoview.revLines : List (List Tagged.Piece) → List (List Tagged.Piece) → List (List Tagged.Piece)
   | .nil, acc => acc
   | .cons l ls, acc => Infoview.revLines ls (.cons l acc)
 /-- The lines of `pieces` (in order), wrapped to `width` (at least 8) with continuation
 lines indented by `indent`. -/
-def Infoview.wrap (width indent : Nat) (pieces : List Piece) : List (List Piece) :=
+def Infoview.wrap (width indent : Nat) (pieces : List Tagged.Piece) : List (List Tagged.Piece) :=
   match Infoview.wrapWords (Nat.max width 8) indent (Infoview.allWords pieces .nil) (.mk .nil 0 .nil) with
   | .mk line _ lines => Infoview.revLines (.cons (Infoview.revPieces line .nil) lines) .nil
 
@@ -209,7 +209,7 @@ def Infoview.wrap (width indent : Nat) (pieces : List Piece) : List (List Piece)
 
 /-- A whole view: its lines and the tags in it (in the order of their indices). -/
 inductive Infoview.View where
-  | mk (lines : List (List Piece)) (tags : List TagInfo)
+  | mk (lines : List (List Tagged.Piece)) (tags : List Tagged.TagInfo)
 
 -- ## Everything else at the cursor (`wiz/interactiveInfo`, stages 11q, 11w)
 
@@ -217,13 +217,13 @@ inductive Infoview.View where
 `{"kind", "title", "text"?, "type"?}`, a use of syntax or its expansion, an import, an
 instance, a declaration of the command, or a message (`text` and `type` may be null). -/
 inductive Infoview.InfoItem where
-  | mk (kind : String) (title : String) (text : String) (type : Option TT)
+  | mk (kind : String) (title : String) (text : String) (type : Option Tagged.TT)
 /-- An item from the protocol's JSON. -/
 def Infoview.InfoItem.ofJson (j : Json) : Infoview.InfoItem :=
-  let ty : Option TT := match Json.get j "type" with
+  let ty : Option Tagged.TT := match Json.get j "type" with
     | .some t => match Json.isNull t with
       | .true => .none
-      | .false => .some (TT.ofJson t)
+      | .false => .some (Tagged.TT.ofJson t)
     | .none => .none;
   .mk (Json.getStr j "kind") (Json.getStr j "title") (Json.getStr j "text") ty
 /-- `Infoview.InfoItem.ofJson` on each element. -/
@@ -259,11 +259,11 @@ def Infoview.InfoItem.head (i : Infoview.InfoItem) : String := match i with
 def Infoview.isEmptyStr (s : String) : Bool := Nat.beq (List.length (String.chars s)) 0
 
 /-- The tags reversed onto `acc`. -/
-def Infoview.revTags : List TagInfo → List TagInfo → List TagInfo
+def Infoview.revTags : List Tagged.TagInfo → List Tagged.TagInfo → List Tagged.TagInfo
   | .nil, acc => acc
   | .cons t ts, acc => Infoview.revTags ts (.cons t acc)
 /-- A piece of plain text with a style (`kind`) and no tags. -/
-def Infoview.str (s : String) (kind : String) : Piece := .mk (String.chars s) kind .nil
+def Infoview.str (s : String) (kind : String) : Tagged.Piece := .mk (String.chars s) kind .nil
 /-- Names separated by spaces. -/
 def Infoview.joinNames : List String → List Char
   | .nil => .nil
@@ -272,14 +272,14 @@ def Infoview.joinNames : List String → List Char
 
 /-- Tagged text as pieces in order, after `prefix`; its tags are numbered from the state's
 count. -/
-def Infoview.piecesOf (prefix : List Piece) (t : TT) (st : Flat) : Flat := match st with
-  | .mk _ n is => match TT.flatten t "" .nil (.mk (Infoview.revPieces prefix .nil) n is) with
+def Infoview.piecesOf (prefix : List Tagged.Piece) (t : Tagged.TT) (st : Tagged.Flat) : Tagged.Flat := match st with
+  | .mk _ n is => match Tagged.TT.flatten t "" .nil (.mk (Infoview.revPieces prefix .nil) n is) with
     | .mk ps n2 is2 => .mk (Infoview.revPieces ps .nil) n2 is2
 
 /-- A hypothesis's lines, `x y : A` (`:= v`), wrapped with an indent of 4. -/
-def Infoview.hypLines (width : Nat) (h : Infoview.Hyp) (st : Flat) : List (List Piece) × Flat := match h with
+def Infoview.hypLines (width : Nat) (h : Infoview.Hyp) (st : Tagged.Flat) : List (List Tagged.Piece) × Tagged.Flat := match h with
   | .mk names ty val =>
-    let pre : List Piece := .cons (.mk (Infoview.joinNames names) "name" .nil) (.cons (Infoview.str " : " "") .nil);
+    let pre : List Tagged.Piece := .cons (.mk (Infoview.joinNames names) "name" .nil) (.cons (Infoview.str " : " "") .nil);
     let st1 := Infoview.piecesOf pre ty st;
     match st1 with
     | .mk ps1 n1 is1 => match val with
@@ -288,7 +288,7 @@ def Infoview.hypLines (width : Nat) (h : Infoview.Hyp) (st : Flat) : List (List 
         | .mk ps2 n2 is2 => (Infoview.wrap width 4 (List.append ps1 ps2), .mk .nil n2 is2)
 
 /-- The lines of each hypothesis, tags numbered on. -/
-def Infoview.hypsLines (width : Nat) : List Infoview.Hyp → Flat → List (List Piece) × Flat
+def Infoview.hypsLines (width : Nat) : List Infoview.Hyp → Tagged.Flat → List (List Tagged.Piece) × Tagged.Flat
   | .nil, st => ([], st)
   | .cons h hs, st =>
     let a := Infoview.hypLines width h st;
@@ -296,9 +296,9 @@ def Infoview.hypsLines (width : Nat) : List Infoview.Hyp → Flat → List (List
     (List.append a.1 b.1, b.2)
 
 /-- One goal's lines: `case name`, the hypotheses, `⊢ type`. -/
-def Infoview.goalLines (width : Nat) (g : Infoview.Goal) (st : Flat) : List (List Piece) × Flat := match g with
+def Infoview.goalLines (width : Nat) (g : Infoview.Goal) (st : Tagged.Flat) : List (List Tagged.Piece) × Tagged.Flat := match g with
   | .mk name hyps ty =>
-    let header : List (List Piece) := match Nat.beq (List.length (String.chars name)) 0 with
+    let header : List (List Tagged.Piece) := match Nat.beq (List.length (String.chars name)) 0 with
       | .true => .nil
       | .false => .cons (.cons (.mk (List.append (String.chars "case ") (String.chars name)) "header" .nil) .nil) .nil;
     let hs := Infoview.hypsLines width hyps st;
@@ -306,12 +306,12 @@ def Infoview.goalLines (width : Nat) (g : Infoview.Goal) (st : Flat) : List (Lis
     | .mk ps n is => (List.append header (List.append hs.1 (Infoview.wrap width 2 ps)), .mk .nil n is)
 
 /-- The lines of each goal, a blank line between goals. -/
-def Infoview.goalsLines (width : Nat) : List Infoview.Goal → Flat → List (List Piece) × Flat
+def Infoview.goalsLines (width : Nat) : List Infoview.Goal → Tagged.Flat → List (List Tagged.Piece) × Tagged.Flat
   | .nil, st => ([], st)
   | .cons g gs, st =>
     let a := Infoview.goalLines width g st;
     let b := Infoview.goalsLines width gs a.2;
-    let gap : List (List Piece) := match gs with
+    let gap : List (List Tagged.Piece) := match gs with
       | .nil => .nil
       | .cons _ _ => .cons .nil .nil;
     (List.append a.1 (List.append gap b.1), b.2)
@@ -325,7 +325,7 @@ def Infoview.View.ofGoals (width : Nat) (gs : List Infoview.Goal) : Infoview.Vie
     | .mk _ _ is => .mk r.1 (Infoview.revTags is .nil)
 
 /-- A heading line (`Tactic state`, `Expected type`, …). -/
-def Infoview.header (s : String) : List Piece := .cons (Infoview.str s "header") .nil
+def Infoview.header (s : String) : List Tagged.Piece := .cons (Infoview.str s "header") .nil
 /-- The lines of a text (the current line reversed in `acc`). -/
 def Infoview.textLines : List Char → List Char → List (List Char)
   | .nil, acc => .cons (Json.revOnto acc .nil) .nil
@@ -333,11 +333,11 @@ def Infoview.textLines : List Char → List Char → List (List Char)
     | .true => .cons (Json.revOnto acc .nil) (Infoview.textLines cs .nil)
     | .false => Infoview.textLines cs (.cons c acc)
 /-- Lines of plain text, each wrapped. -/
-def Infoview.wrapLines (width : Nat) : List (List Char) → List (List Piece)
+def Infoview.wrapLines (width : Nat) : List (List Char) → List (List Tagged.Piece)
   | .nil => .nil
   | .cons l ls => List.append (Infoview.wrap width 0 (.cons (.mk l "" .nil) .nil)) (Infoview.wrapLines width ls)
 /-- Messages, each line wrapped, with a blank line between them. -/
-def Infoview.msgLines (width : Nat) : List String → List (List Piece)
+def Infoview.msgLines (width : Nat) : List String → List (List Tagged.Piece)
   | .nil => .nil
   | .cons m .nil => Infoview.wrapLines width (Infoview.textLines (String.chars m) .nil)
   | .cons m ms => List.append (Infoview.wrapLines width (Infoview.textLines (String.chars m) .nil)) (.cons .nil (Infoview.msgLines width ms))
@@ -347,63 +347,63 @@ def Infoview.indented : List (List Char) → List (List Char)
   | .cons l ls => .cons (.cons (Json.chr 32) (.cons (Json.chr 32) l)) (Infoview.indented ls)
 /-- One item's lines: `head : type` (wrapped, indent 4), or its title and its text
 (indented). -/
-def Infoview.itemLines (width : Nat) (i : Infoview.InfoItem) (st : Flat) : List (List Piece) × Flat := match i with
+def Infoview.itemLines (width : Nat) (i : Infoview.InfoItem) (st : Tagged.Flat) : List (List Tagged.Piece) × Tagged.Flat := match i with
   | .mk k title text ty => match String.eq k "widget" with
     -- a terminal cannot draw it: the title, and where to see the picture
     | .true =>
-      let hint : List Piece := .cons (.mk (String.chars "  (widget: open the browser infoview to draw it)") "dim" .nil) .nil;
+      let hint : List Tagged.Piece := .cons (.mk (String.chars "  (widget: open the browser infoview to draw it)") "dim" .nil) .nil;
       (List.append (Infoview.wrapLines width (.cons (String.chars title) .nil)) (Infoview.wrap width 0 hint), st)
     | .false => match ty with
       | .some t =>
-        let pre : List Piece := .cons (Infoview.str (Infoview.InfoItem.head i) "name") (.cons (Infoview.str " : " "") .nil);
+        let pre : List Tagged.Piece := .cons (Infoview.str (Infoview.InfoItem.head i) "name") (.cons (Infoview.str " : " "") .nil);
         match Infoview.piecesOf pre t st with
         | .mk ps n is => (Infoview.wrap width 4 ps, .mk .nil n is)
       | .none =>
-        let body : List (List Piece) := match Infoview.isEmptyStr text with
+        let body : List (List Tagged.Piece) := match Infoview.isEmptyStr text with
           | .true => .nil
           | .false => Infoview.wrapLines width (Infoview.indented (Infoview.textLines (String.chars text) .nil));
         (List.append (Infoview.wrapLines width (.cons (String.chars title) .nil)) body, st)
 /-- The items' lines, with a heading (after a blank line) where the section changes. -/
-partial def Infoview.itemsLines (width : Nat) (sec : String) : List Infoview.InfoItem → Flat → List (List Piece) × Flat
+partial def Infoview.itemsLines (width : Nat) (sec : String) : List Infoview.InfoItem → Tagged.Flat → List (List Tagged.Piece) × Tagged.Flat
   | .nil, st => ([], st)
   | .cons i is, st =>
     let s := Infoview.InfoItem.section i;
-    let head : List (List Piece) := match String.eq s sec with
+    let head : List (List Tagged.Piece) := match String.eq s sec with
       | .true => .nil
       | .false => .cons .nil (.cons (Infoview.header s) .nil);
     let a := Infoview.itemLines width i st;
     let b := Infoview.itemsLines width s is a.2;
     (List.append head (List.append a.1 b.1), b.2)
 /-- The lines without a leading blank one. -/
-def Infoview.dropBlank : List (List Piece) → List (List Piece)
+def Infoview.dropBlank : List (List Tagged.Piece) → List (List Tagged.Piece)
   | .cons .nil ls => ls
   | ls => ls
 /-- The whole infoview at a width: the tactic state (if the cursor is in a `by` block) and
 its messages, the expected type (if there is a term) and the other items, tags numbered
 across all of them. With nothing to show, one line saying so. -/
 def Infoview.View.ofInfo (width : Nat) (st : Option Infoview.TacView) (term : Option Infoview.Goal) (items : List Infoview.InfoItem) : Infoview.View :=
-  let tac0 : List (List Piece) × Flat := match st with
-    | .none => ([], Flat.mk [] 0 [])
+  let tac0 : List (List Tagged.Piece) × Tagged.Flat := match st with
+    | .none => ([], Tagged.Flat.mk [] 0 [])
     | .some (.mk gs _) => match gs with
       | .nil => (.cons (Infoview.header "Tactic state") (.cons (.cons (Infoview.str "No goals" "done") .nil) .nil), .mk .nil 0 .nil)
       | .cons _ _ =>
         let r := Infoview.goalsLines width gs (.mk .nil 0 .nil);
         (.cons (Infoview.header "Tactic state") r.1, r.2);
-  let tac : List (List Piece) × Flat := match st with
+  let tac : List (List Tagged.Piece) × Tagged.Flat := match st with
     | .none => tac0
     | .some (.mk _ msgs) => match msgs with
       | .nil => tac0
       | .cons _ _ => (List.append tac0.1 (.cons .nil (.cons (Infoview.header "Messages") (Infoview.msgLines width msgs))), tac0.2);
-  let all : List (List Piece) × Flat := match term with
+  let all : List (List Tagged.Piece) × Tagged.Flat := match term with
     | .none => tac
     | .some g =>
       let r := Infoview.goalLines width g tac.2;
-      let gap : List (List Piece) := match tac.1 with
+      let gap : List (List Tagged.Piece) := match tac.1 with
         | .nil => .nil
         | .cons _ _ => .cons .nil .nil;
       (List.append tac.1 (List.append gap (.cons (Infoview.header "Expected type") r.1)), r.2);
   let rest := Infoview.itemsLines width "" items all.2;
-  let all : List (List Piece) × Flat := match all.1 with
+  let all : List (List Tagged.Piece) × Tagged.Flat := match all.1 with
     | .nil => (Infoview.dropBlank rest.1, rest.2)
     | .cons _ _ => (List.append all.1 rest.1, rest.2);
   match all.1 with
@@ -421,7 +421,7 @@ def Infoview.View.ofState (width : Nat) (goals : Option (List Infoview.Goal)) (t
 
 /-- The innermost tag (index + 1) at column `col` (from 0) of a line, or 0: what a mouse
 click selects. -/
-def Infoview.tagAt : List Piece → Nat → Nat
+def Infoview.tagAt : List Tagged.Piece → Nat → Nat
   | .nil, _ => 0
   | .cons (.mk cs _ tags) ps, col =>
     let w := Infoview.width cs;
@@ -432,15 +432,15 @@ def Infoview.tagAt : List Piece → Nat → Nat
     | .false => Infoview.tagAt ps (col - w)
 
 /-- The view's lines. -/
-def Infoview.View.lines : Infoview.View → List (List Piece)
+def Infoview.View.lines : Infoview.View → List (List Tagged.Piece)
   | .mk ls _ => ls
 /-- The view's tags, in the order of their indices. -/
-def Infoview.View.tags : Infoview.View → List TagInfo
+def Infoview.View.tags : Infoview.View → List Tagged.TagInfo
   | .mk _ ts => ts
 
 -- ## Selection and navigation
-/-- The selection after a `Nav` key (`Tagged.navigate` on the view's tags). -/
-def Infoview.View.navigate (v : Infoview.View) (sel : Nat) (nav : Nav) : Nat := Tagged.navigate (Infoview.View.tags v) sel nav
+/-- The selection after a `Tagged.Nav` key (`Tagged.navigate` on the view's tags). -/
+def Infoview.View.navigate (v : Infoview.View) (sel : Nat) (nav : Tagged.Nav) : Nat := Tagged.navigate (Infoview.View.tags v) sel nav
 
 /-- Whether `n` is in the list. -/
 def Infoview.memNat : Nat → List Nat → Bool
@@ -451,11 +451,11 @@ def Infoview.selected (sel : Nat) (tags : List Nat) : Bool := match Nat.beq sel 
   | .true => .false
   | .false => Infoview.memNat (sel - 1) tags
 /-- Whether a line shows any of the selection. -/
-def Infoview.lineHas (sel : Nat) : List Piece → Bool
+def Infoview.lineHas (sel : Nat) : List Tagged.Piece → Bool
   | .nil => .false
   | .cons (.mk _ _ tags) ps => Bool.or (Infoview.selected sel tags) (Infoview.lineHas sel ps)
 /-- The first line showing the selection (0 if none), to scroll it into view. -/
-def Infoview.selLine (sel : Nat) : List (List Piece) → Nat → Nat
+def Infoview.selLine (sel : Nat) : List (List Tagged.Piece) → Nat → Nat
   | .nil, _ => 0
   | .cons l ls, i => match Infoview.lineHas sel l with
     | .true => i
@@ -511,50 +511,50 @@ def Infoview.safe : List Char → List Char → List Char
     | .true => Infoview.safe cs tail
     | .false => .cons c (Infoview.safe cs tail)
 /-- A line's pieces for the terminal: SGR before every piece, reset at the end. -/
-def Infoview.ansiPieces (sel : Nat) : List Piece → List Char → List Char
+def Infoview.ansiPieces (sel : Nat) : List Tagged.Piece → List Char → List Char
   | .nil, tail => Infoview.sgr "" tail
   | .cons (.mk cs k tags) ps, tail => Infoview.sgr (Infoview.pieceSgr sel k tags) (Infoview.safe cs (Infoview.ansiPieces sel ps tail))
 /-- A line for the terminal, with tag `sel` (index + 1) in reverse video. -/
-def Infoview.ansiLine (sel : Nat) (l : List Piece) : String := .mk (Infoview.ansiPieces sel l .nil)
+def Infoview.ansiLine (sel : Nat) (l : List Tagged.Piece) : String := .mk (Infoview.ansiPieces sel l .nil)
 /-- `Infoview.ansiLine` on each line. -/
-def Infoview.ansiLines (sel : Nat) : List (List Piece) → List String
+def Infoview.ansiLines (sel : Nat) : List (List Tagged.Piece) → List String
   | .nil => .nil
   | .cons l ls => .cons (Infoview.ansiLine sel l) (Infoview.ansiLines sel ls)
 /-- The plain text of a line (for tests and dumb terminals). -/
-def Infoview.plainLine (l : List Piece) : String := .mk (Infoview.safe (Tagged.piecesText (Infoview.revPieces l .nil) .nil) .nil)
+def Infoview.plainLine (l : List Tagged.Piece) : String := .mk (Infoview.safe (Tagged.piecesText (Infoview.revPieces l .nil) .nil) .nil)
 /-- `Infoview.plainLine` on each line. -/
-def Infoview.plainLines : List (List Piece) → List String
+def Infoview.plainLines : List (List Tagged.Piece) → List String
   | .nil => .nil
   | .cons l ls => .cons (Infoview.plainLine l) (Infoview.plainLines ls)
 
 /-- A hypothesis's names as HTML, separated by spaces. -/
-def Infoview.htmlNames : List String → Html → Html
+def Infoview.htmlNames : List String → Tagged.Html → Tagged.Html
   | .nil, h => h
-  | .cons n .nil, h => Html.add (Tagged.htmlText n .nil) h
-  | .cons n ns, h => Infoview.htmlNames ns (Html.lit " " (Html.add (Tagged.htmlText n .nil) h))
+  | .cons n .nil, h => Tagged.Html.add (Tagged.htmlText n .nil) h
+  | .cons n ns, h => Infoview.htmlNames ns (Tagged.Html.lit " " (Tagged.Html.add (Tagged.htmlText n .nil) h))
 /-- A hypothesis as HTML: `<div class="hyp">` with its names, its type and its value. -/
-def Infoview.htmlHyp (sel : Nat) (hy : Infoview.Hyp) (h : Html) : Html := match hy with
+def Infoview.htmlHyp (sel : Nat) (hy : Infoview.Hyp) (h : Tagged.Html) : Tagged.Html := match hy with
   | .mk names ty val =>
-    let h1 := TT.html sel ty (Html.lit "</span> : " (Infoview.htmlNames names (Html.lit "<div class=\"hyp\"><span class=\"names\">" h)));
-    let h2 : Html := match val with
+    let h1 := Tagged.TT.html sel ty (Tagged.Html.lit "</span> : " (Infoview.htmlNames names (Tagged.Html.lit "<div class=\"hyp\"><span class=\"names\">" h)));
+    let h2 : Tagged.Html := match val with
       | .none => h1
-      | .some v => TT.html sel v (Html.lit " := " h1);
-    Html.lit "</div>" h2
+      | .some v => Tagged.TT.html sel v (Tagged.Html.lit " := " h1);
+    Tagged.Html.lit "</div>" h2
 /-- Each hypothesis as HTML. -/
-def Infoview.htmlHyps (sel : Nat) : List Infoview.Hyp → Html → Html
+def Infoview.htmlHyps (sel : Nat) : List Infoview.Hyp → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .cons hy hs, h => Infoview.htmlHyps sel hs (Infoview.htmlHyp sel hy h)
 /-- A goal as HTML: `<div class="goal">` with its case name, hypotheses and target. -/
-def Infoview.htmlGoal (sel : Nat) (g : Infoview.Goal) (h : Html) : Html := match g with
+def Infoview.htmlGoal (sel : Nat) (g : Infoview.Goal) (h : Tagged.Html) : Tagged.Html := match g with
   | .mk name hyps ty =>
-    let h0 := Html.lit "<div class=\"goal\">" h;
-    let h1 : Html := match Nat.beq (List.length (String.chars name)) 0 with
+    let h0 := Tagged.Html.lit "<div class=\"goal\">" h;
+    let h1 : Tagged.Html := match Nat.beq (List.length (String.chars name)) 0 with
       | .true => h0
-      | .false => Html.lit "</div>" (Html.add (Tagged.htmlText name .nil) (Html.lit "<div class=\"case\">case " h0));
+      | .false => Tagged.Html.lit "</div>" (Tagged.Html.add (Tagged.htmlText name .nil) (Tagged.Html.lit "<div class=\"case\">case " h0));
     let h2 := Infoview.htmlHyps sel hyps h1;
-    Html.lit "</div></div>" (TT.html sel ty (Html.lit "<div class=\"target\"><span class=\"turnstile\">⊢</span> " h2))
+    Tagged.Html.lit "</div></div>" (Tagged.TT.html sel ty (Tagged.Html.lit "<div class=\"target\"><span class=\"turnstile\">⊢</span> " h2))
 /-- Each goal as HTML. -/
-def Infoview.htmlGoals (sel : Nat) : List Infoview.Goal → Html → Html
+def Infoview.htmlGoals (sel : Nat) : List Infoview.Goal → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .cons g gs, h => Infoview.htmlGoals sel gs (Infoview.htmlGoal sel g h)
 /-- The goals as HTML (`sel`: the selected tag's index + 1, or 0). -/
@@ -720,49 +720,49 @@ partial def Infoview.Key.decode (s : List Char) : List Infoview.Key := match s w
         | .false => .cons .escape (Infoview.Key.decode rest)
 
 /-- Messages as HTML, each in a `<pre class="message">`. -/
-def Infoview.htmlMsgs : List String → Html → Html
+def Infoview.htmlMsgs : List String → Tagged.Html → Tagged.Html
   | .nil, h => h
-  | .cons m ms, h => Infoview.htmlMsgs ms (Html.lit "</pre>" (Html.add (Tagged.htmlText m .nil) (Html.lit "<pre class=\"message\">" h)))
+  | .cons m ms, h => Infoview.htmlMsgs ms (Tagged.Html.lit "</pre>" (Tagged.Html.add (Tagged.htmlText m .nil) (Tagged.Html.lit "<pre class=\"message\">" h)))
 /-- One item as HTML. A widget is a titled placeholder here; the browser infoview
 draws the payload itself (`web/goals.js`), so this never inserts the SVG as text. -/
-def Infoview.htmlItem (sel : Nat) (i : Infoview.InfoItem) (h : Html) : Html := match i with
+def Infoview.htmlItem (sel : Nat) (i : Infoview.InfoItem) (h : Tagged.Html) : Tagged.Html := match i with
   | .mk k title text ty => match String.eq k "widget" with
-    | .true => Html.lit "</span></div>" (Html.add (Tagged.htmlText title .nil)
-        (Html.lit "<div class=\"widget\"><span class=\"names\">" h))
+    | .true => Tagged.Html.lit "</span></div>" (Tagged.Html.add (Tagged.htmlText title .nil)
+        (Tagged.Html.lit "<div class=\"widget\"><span class=\"names\">" h))
     | .false => match ty with
-      | .some t => Html.lit "</div>" (TT.html sel t (Html.lit "</span> : "
-          (Html.add (Tagged.htmlText (Infoview.InfoItem.head i) .nil) (Html.lit "<div class=\"item\"><span class=\"names\">" h))))
+      | .some t => Tagged.Html.lit "</div>" (Tagged.TT.html sel t (Tagged.Html.lit "</span> : "
+          (Tagged.Html.add (Tagged.htmlText (Infoview.InfoItem.head i) .nil) (Tagged.Html.lit "<div class=\"item\"><span class=\"names\">" h))))
       | .none =>
-        let h1 := Html.lit "</div>" (Html.add (Tagged.htmlText title .nil) (Html.lit "<div class=\"item-title\">" h));
+        let h1 := Tagged.Html.lit "</div>" (Tagged.Html.add (Tagged.htmlText title .nil) (Tagged.Html.lit "<div class=\"item-title\">" h));
         match Infoview.isEmptyStr text with
         | .true => h1
-        | .false => Html.lit "</pre>" (Html.add (Tagged.htmlText text .nil) (Html.lit "<pre class=\"item-text\">" h1))
+        | .false => Tagged.Html.lit "</pre>" (Tagged.Html.add (Tagged.htmlText text .nil) (Tagged.Html.lit "<pre class=\"item-text\">" h1))
 /-- The items as HTML, with a heading where the section changes. -/
-partial def Infoview.htmlItems (sel : Nat) (sec : String) : List Infoview.InfoItem → Html → Html
+partial def Infoview.htmlItems (sel : Nat) (sec : String) : List Infoview.InfoItem → Tagged.Html → Tagged.Html
   | .nil, h => h
   | .cons i is, h =>
     let s := Infoview.InfoItem.section i;
-    let h1 : Html := match String.eq s sec with
+    let h1 : Tagged.Html := match String.eq s sec with
       | .true => h
-      | .false => Html.lit "</h3>" (Html.add (Tagged.htmlText s .nil) (Html.lit "<h3>" h));
+      | .false => Tagged.Html.lit "</h3>" (Tagged.Html.add (Tagged.htmlText s .nil) (Tagged.Html.lit "<h3>" h));
     Infoview.htmlItems sel s is (Infoview.htmlItem sel i h1)
 /-- The whole infoview as HTML, numbered like `Infoview.View.ofInfo` (so selections agree): the
 tactic state, its messages, the expected type and the other items. -/
 def Infoview.htmlInfo (sel : Nat) (st : Option Infoview.TacView) (term : Option Infoview.Goal) (items : List Infoview.InfoItem) : String :=
-  let h0 : Html := .mk .nil 0;
-  let h1 : Html := match st with
+  let h0 : Tagged.Html := .mk .nil 0;
+  let h1 : Tagged.Html := match st with
     | .none => h0
     | .some (.mk gs _) => match gs with
-      | .nil => Html.lit "<h3>Tactic state</h3><div class=\"no-goals\">No goals</div>" h0
-      | .cons _ _ => Infoview.htmlGoals sel gs (Html.lit "<h3>Tactic state</h3>" h0);
-  let hm : Html := match st with
+      | .nil => Tagged.Html.lit "<h3>Tactic state</h3><div class=\"no-goals\">No goals</div>" h0
+      | .cons _ _ => Infoview.htmlGoals sel gs (Tagged.Html.lit "<h3>Tactic state</h3>" h0);
+  let hm : Tagged.Html := match st with
     | .none => h1
     | .some (.mk _ msgs) => match msgs with
       | .nil => h1
-      | .cons _ _ => Infoview.htmlMsgs msgs (Html.lit "<h3>Messages</h3>" h1);
-  let h2 : Html := match term with
+      | .cons _ _ => Infoview.htmlMsgs msgs (Tagged.Html.lit "<h3>Messages</h3>" h1);
+  let h2 : Tagged.Html := match term with
     | .none => hm
-    | .some g => Infoview.htmlGoal sel g (Html.lit "<h3>Expected type</h3>" hm);
+    | .some g => Infoview.htmlGoal sel g (Tagged.Html.lit "<h3>Expected type</h3>" hm);
   let h2 := Infoview.htmlItems sel "" items h2;
   match h2 with
   | .mk acc _ => match acc with

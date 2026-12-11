@@ -139,7 +139,7 @@ def WSt.select (s : WSt) (sel : Nat) : IO WSt :=
   match Tagged.nthTag (Infoview.View.tags (WSt.view s)) (sel - 1) with
   | .none => do Js.setHtml "info" ""; IO.pure s1
   | .some t => WSt.send s1 "wiz/subtermInfo" (Json.mkObj (.cons (Json.field "textDocument" (Json.mkObj (.cons (Json.field "uri" (Json.mkStr s.uri)) .nil)))
-      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (TagInfo.ref t))) .nil)))) 3
+      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (Tagged.TagInfo.ref t))) .nil)))) 3
 
 -- an event: its kind (the first line) and the rest
 def Web.splitLine : List Char → List Char → String × List Char
@@ -191,15 +191,15 @@ def WSt.onEvent (s : WSt) (ev : String) : IO WSt :=
             | .true =>
               let v := WSt.view s;
               let key := String.mk rest;
-              let nav : Nav := match String.eq key "ArrowRight" with
-                | .true => Nav.next
+              let nav : Tagged.Nav := match String.eq key "ArrowRight" with
+                | .true => Tagged.Nav.next
                 | .false => match String.eq key "ArrowLeft" with
-                  | .true => Nav.prev
+                  | .true => Tagged.Nav.prev
                   | .false => match String.eq key "ArrowUp" with
-                    | .true => Nav.out
+                    | .true => Tagged.Nav.out
                     | .false => match String.eq key "ArrowDown" with
-                      | .true => Nav.into
-                      | .false => Nav.clear;
+                      | .true => Tagged.Nav.into
+                      | .false => Tagged.Nav.clear;
               WSt.select s (Infoview.View.navigate v s.sel nav)
             | .false => IO.pure s
 
@@ -212,8 +212,8 @@ def Web.step (s : WSt) (ev : String) : IO WSt := do
 export "wiz_web_init" WSt.empty
 export "wiz_web_step" Web.step
 
--- (11s) A documentation page: its events (`DocPage.step`), the page's actions done here.
-def Doc.act : List DocAct → IO Unit
+-- (11s) A documentation page: its events (`Tagged.DocPage.step`), the page's actions done here.
+def Doc.act : List Tagged.DocAct → IO Unit
   | .nil => IO.pure ()
   | .cons a rest => do
     (match a with
@@ -221,11 +221,11 @@ def Doc.act : List DocAct → IO Unit
       | .info h => Js.setHtml "info" h
       | .go u => Js.go u);
     Doc.act rest
-def Doc.step (s : DocSt) (ev : String) : IO DocSt :=
-  let r := DocPage.step s ev;
+def Doc.step (s : Tagged.DocSt) (ev : String) : IO Tagged.DocSt :=
+  let r := Tagged.DocPage.step s ev;
   do
     Doc.act r.2;
     IO.pure r.1
 
-export "wiz_doc_init" DocSt.empty
+export "wiz_doc_init" Tagged.DocSt.empty
 export "wiz_doc_step" Doc.step

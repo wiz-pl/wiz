@@ -6,7 +6,7 @@ namespace Wiz
 namespace LegacyNames
 
 /-- SHA-256 of the source `legacy-names.tsv` this data was generated from. -/
-def sourceDigest : String := "57953c44f475e09aed7ea8cc633b2ddf30ff3da63b95cd494f887eb31750a648"
+def sourceDigest : String := "a2434afe1dda5df145c23113e7f174ec51e517fdafc536b8b2da33b38ad6e572"
 
 def keys : Array String :=
   #["BitBlast	Bits.addStmt",
@@ -6390,41 +6390,6 @@ def keys : Array String :=
     "Sys	Stdio",
     "Sys	Stdio.toNat",
     "Sys	Timed",
-    "Tagged	DocAct",
-    "Tagged	DocDecl",
-    "Tagged	DocDecl.href",
-    "Tagged	DocDecl.id",
-    "Tagged	DocDecl.infoAct",
-    "Tagged	DocDecl.ofJson",
-    "Tagged	DocDecl.render",
-    "Tagged	DocDecl.sub",
-    "Tagged	DocPage.step",
-    "Tagged	DocSt",
-    "Tagged	DocSt.empty",
-    "Tagged	DocSt.selInfo",
-    "Tagged	DocSt.select",
-    "Tagged	Flat",
-    "Tagged	Html",
-    "Tagged	Html.add",
-    "Tagged	Html.lit",
-    "Tagged	Nav",
-    "Tagged	Piece"] ++
-  #["Tagged	TT",
-    "Tagged	TT.flatten",
-    "Tagged	TT.flattenAll",
-    "Tagged	TT.html",
-    "Tagged	TT.htmlAll",
-    "Tagged	TT.ofJson",
-    "Tagged	TT.ofJsons",
-    "Tagged	TT.tags",
-    "Tagged	TT.toHtml",
-    "Tagged	TT.toString",
-    "Tagged	TTs",
-    "Tagged	TagInfo",
-    "Tagged	TagInfo.kind",
-    "Tagged	TagInfo.name",
-    "Tagged	TagInfo.parent",
-    "Tagged	TagInfo.ref",
     "Temporal	LTS",
     "Temporal	LTS.Fair",
     "Temporal	LTS.Run",
@@ -6443,8 +6408,8 @@ def keys : Array String :=
     "Temporal	TL.act",
     "Temporal	TL.always",
     "Temporal	TL.always_and",
-    "Temporal	TL.always_cons",
-    "Temporal	TL.always_during",
+    "Temporal	TL.always_cons"] ++
+  #["Temporal	TL.always_during",
     "Temporal	TL.always_ind",
     "Temporal	TL.always_mono",
     "Temporal	TL.always_next",
