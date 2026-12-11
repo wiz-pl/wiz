@@ -608,7 +608,7 @@ def trustGroup : Group where
         for src in bads do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a word was built or coerced outside Word.wiz: {ms}" },
-    { name := "the seal registrations: PMap, InternTable, U8/U32/U64Array, U64Map cannot be forged or coerced", run := fun _ => do
+    { name := "the seal registrations: PMap, InternTable, U8/U32/U64Array, WordMap.U64Map cannot be forged or coerced", run := fun _ => do
         -- Each ledger pair `axiom T.seal✝` + `builtin seal:T := T.seal✝` claims T is
         -- opaque. A private constructor that became reachable, or a look-alike that
         -- became convertible, would leave both rows unchanged.
@@ -618,7 +618,7 @@ def trustGroup : Group where
           "import WordArray\ndef bad : WordArray.U8Array := WordArray.U8Array.mk .nil",
           "import WordArray\ndef bad : WordArray.U32Array := WordArray.U32Array.mk .nil",
           "import WordArray\ndef bad : WordArray.U64Array := WordArray.U64Array.mk .nil",
-          "import WordMap\ndef bad : U64Map Nat := U64Map.mk PMap.empty" ]
+          "import WordMap\ndef bad : WordMap.U64Map Nat := WordMap.U64Map.mk PMap.empty" ]
         for src in bads do
           let ms ← messagesLib src
           check (ms.any fun m => m.startsWith "error" && (m.splitOn "private").length > 1)
@@ -629,22 +629,22 @@ def trustGroup : Group where
           "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : WordArray.U8Array) : Fake := a",
           "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : WordArray.U32Array) : Fake := a",
           "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : WordArray.U64Array) : Fake := a",
-          "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : U64Map Nat) : Fake := m" ]
+          "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : WordMap.U64Map Nat) : Fake := m" ]
         for src in lookalikes do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a look-alike was accepted as the sealed type: {ms}"
         -- and each user of the type still depends on the seal (the two rows together);
-        -- U64Map.empty also names its native registration
+        -- WordMap.U64Map.empty also names its native registration
         let ms ← messagesLib ("import Data.PMap\nimport Intern\nimport WordArray\nimport WordMap\n" ++
           "#print axioms PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
           "#print axioms WordArray.U8Array.empty\n#print axioms WordArray.U32Array.empty\n#print axioms WordArray.U64Array.empty\n" ++
-          "#print axioms U64Map.empty\n")
-        for n in ["PMap", "Intern.InternTable", "WordArray.U8Array", "WordArray.U32Array", "WordArray.U64Array", "U64Map"] do
+          "#print axioms WordMap.U64Map.empty\n")
+        for n in ["PMap", "Intern.InternTable", "WordArray.U8Array", "WordArray.U32Array", "WordArray.U64Array", "WordMap.U64Map"] do
           let ax := printAxiomsOf ms s!"{n}.empty"
           check (ax.any (fun a => a == s!"{n}.seal✝")) s!"{n}.empty does not depend on {n}.seal✝: {ax}"
-        let axMap := printAxiomsOf ms "U64Map.empty"
-        check (axMap.any (fun a => a == "native U64Map.empty := U64Map.emptyNative"))
-          s!"U64Map.empty no longer names its native: {axMap}" },
+        let axMap := printAxiomsOf ms "WordMap.U64Map.empty"
+        check (axMap.any (fun a => a == "native WordMap.U64Map.empty := WordMap.U64Map.emptyNative"))
+          s!"WordMap.U64Map.empty no longer names its native: {axMap}" },
     { name := "WordArray.ofList/toList: the native pair round-trips at 8/32/64 bits (C and LLVM)", run := fun _ => do
         -- The six WordArray native rows claim ofList/toList agree with the model's
         -- reversed-list representation; compile the round-trip with the natives.

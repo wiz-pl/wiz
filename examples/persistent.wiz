@@ -2,7 +2,7 @@ import Data.PMap
 import WordMap
 
 -- Persistent maps and sets (lib/Data/PMap.wiz): persistence, the BST invariant, sorted
--- `toList`, `fromList`/`toList` round trips, a differential test against `U64Map`, the
+-- `toList`, `fromList`/`toList` round trips, a differential test against `WordMap.U64Map`, the
 -- expected laws, structural sharing, sets, and a generic key type. `main` returns 0 when
 -- every check holds, otherwise the first failing check's code. Run it under `#eval`,
 -- `#run` and compiled (C and LLVM): group `persistent`.
@@ -116,24 +116,24 @@ def checkOrder : Nat :=
     (PMap.toList m);
   addChk (if Nat.beq folded listed then 0 else 256) c
 
--- ## 3. differential against the U64Map model (interpreted) and native backend (compiled)
+-- ## 3. differential against the WordMap.U64Map model (interpreted) and native backend (compiled)
 
-def diffSteps : Nat → Nat → PMap U64 Nat → U64Map Nat → Nat → Nat
+def diffSteps : Nat → Nat → PMap U64 Nat → WordMap.U64Map Nat → Nat → Nat
   | .zero, _, _, _, bad => bad
   | .succ n, x, pm, um, bad =>
     let y := next x;
     let k := key y;
     let op := Nat.mod y 8;
-    let bad' := if sameU64NatPairs (PMap.toList pm) (U64Map.toList um) then bad
+    let bad' := if sameU64NatPairs (PMap.toList pm) (WordMap.U64Map.toList um) then bad
       else Nat.succ bad;
-    if Nat.lt op 3 then diffSteps n y (PMap.insert pm k y) (U64Map.insert um k y) bad'
-    else if Nat.lt op 5 then diffSteps n y (PMap.erase pm k) (U64Map.erase um k) bad'
+    if Nat.lt op 3 then diffSteps n y (PMap.insert pm k y) (WordMap.U64Map.insert um k y) bad'
+    else if Nat.lt op 5 then diffSteps n y (PMap.erase pm k) (WordMap.U64Map.erase um k) bad'
     else
-      let bad2 := if Nat.beq (PMap.findD pm k 3) (U64Map.findD um k 3) then bad'
+      let bad2 := if Nat.beq (PMap.findD pm k 3) (WordMap.U64Map.findD um k 3) then bad'
         else Nat.succ bad';
       let sameC := match PMap.contains pm k with
-        | .true => U64Map.contains um k
-        | .false => Bool.not (U64Map.contains um k);
+        | .true => WordMap.U64Map.contains um k
+        | .false => Bool.not (WordMap.U64Map.contains um k);
       diffSteps n y pm um (if sameC then bad2 else Nat.succ bad2)
 
 def checkDifferential : Nat :=
@@ -141,7 +141,7 @@ def checkDifferential : Nat :=
   addChk (if sortedU64Pairs (PMap.toList m) then 0 else 1024)
     (addChk (if Nat.beq (PMap.size (PMap.insert m (key 32) 4)) 4 then 0 else 2048)
       (addChk (if Nat.beq (PMap.findD (PMap.insert m (key 32) 4) (key 32) 0) 4 then 0 else 4096)
-        (addChk (if Nat.beq (diffSteps 1500 3 PMap.empty U64Map.empty 0) 0 then 0 else 512) 0)))
+        (addChk (if Nat.beq (diffSteps 1500 3 PMap.empty WordMap.U64Map.empty 0) 0 then 0 else 512) 0)))
 
 -- ## 4. laws: find_insert, find_erase, size_insert (new and duplicate key), contains
 

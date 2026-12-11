@@ -50,17 +50,17 @@ import WordMap
 def fill : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, a => a
   | .succ n, a => WordArray.U32Array.push (fill n a) (U32.ofNat n)
-def mfill : Nat → U64Map Nat → U64Map Nat
+def mfill : Nat → WordMap.U64Map Nat → WordMap.U64Map Nat
   | .zero, m => m
-  | .succ n, m => mfill n (U64Map.insert m (U64.ofNat n) n)
-def total (a : WordArray.U32Array) (m : U64Map Nat) : Nat :=
-  WordArray.U32Array.foldl (fun s x => s + x.toNat) 0 a + U64Map.foldl (fun s k v => s + v) 0 m
+  | .succ n, m => mfill n (WordMap.U64Map.insert m (U64.ofNat n) n)
+def total (a : WordArray.U32Array) (m : WordMap.U64Map Nat) : Nat :=
+  WordArray.U32Array.foldl (fun s x => s + x.toNat) 0 a + WordMap.U64Map.foldl (fun s k v => s + v) 0 m
 def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let a := fill 1000 WordArray.U32Array.empty;
-  let m := mfill 500 U64Map.empty;
-  Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (total (WordArray.U32Array.set a 0 (U32.ofNat 100000)) (U64Map.erase m (U64.ofNat 1)))))
+  let m := mfill 500 WordMap.U64Map.empty;
+  Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (total (WordArray.U32Array.set a 0 (U32.ofNat 100000)) (WordMap.U64Map.erase m (U64.ofNat 1)))))
     (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun x =>
-      IO.println (Nat.toString (x + 1000000 * total (WordArray.U32Array.push a (U32.ofNat 1)) (U64Map.insert m (U64.ofNat 1) 0)))))))
+      IO.println (Nat.toString (x + 1000000 * total (WordArray.U32Array.push a (U32.ofNat 1)) (WordMap.U64Map.insert m (U64.ofNat 1) 0)))))))
 "
 
 def nativesGroup : Group where
@@ -78,7 +78,7 @@ def nativesGroup : Group where
     { name := "compiled code calls the natives: no list in the IR", run := fun _ => do
         let src := "import WordArray\nimport WordMap\nimport Intern\n" ++
           "def f (a : WordArray.U32Array) (i : Nat) : WordArray.U32Array := WordArray.U32Array.push (WordArray.U32Array.set a i (WordArray.U32Array.get a 0)) (U32.ofNat 3)\n" ++
-          "def g (m : U64Map Nat) (k : U64) : Nat := U64Map.findD (U64Map.insert (U64Map.erase m k) k 1) k 0\n" ++
+          "def g (m : WordMap.U64Map Nat) (k : U64) : Nat := WordMap.U64Map.findD (WordMap.U64Map.insert (WordMap.U64Map.erase m k) k 1) k 0\n" ++
           "def h (t : Intern.InternTable) (s : String) : U32 := (Intern.InternTable.intern t s).2\n#ir f\n#ir g\n#ir h"
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := ← libLoader }
         let out := String.intercalate "\n" (s.messages.toList.map (·.text))
@@ -88,9 +88,9 @@ def nativesGroup : Group where
         check ((out.splitOn "to_list").length == 1 && (out.splitOn "ctor").length == 1) s!"a list in:\n{out}" },
     { name := "the map's find/insert law holds on the model; #print axioms lists the natives", run := fun _ => do
         okLibs ("import WordArray\nimport WordMap\n#check WordArray.U32Array.getD_set\n" ++
-          "def m : U64Map Nat := U64Map.ofList [(U64.ofNat 1, 10), (U64.ofNat 2, 20)]\n" ++
-          "#term (match U64Map.find (U64Map.insert m (U64.ofNat 3) 30) (U64.ofNat 3) with | .some v => v | .none => 0)\n" ++
-          "#term (match U64Map.find (U64Map.insert m (U64.ofNat 2) 22) (U64.ofNat 2) with | .some v => v | .none => 0)")
+          "def m : WordMap.U64Map Nat := WordMap.U64Map.ofList [(U64.ofNat 1, 10), (U64.ofNat 2, 20)]\n" ++
+          "#term (match WordMap.U64Map.find (WordMap.U64Map.insert m (U64.ofNat 3) 30) (U64.ofNat 3) with | .some v => v | .none => 0)\n" ++
+          "#term (match WordMap.U64Map.find (WordMap.U64Map.insert m (U64.ofNat 2) 22) (U64.ofNat 2) with | .some v => v | .none => 0)")
           ["WordArray.U32Array.getD_set : (a : WordArray.U32Array) → (i : Nat) → (x : U32) → (d : U32) → Nat.lt i (WordArray.U32Array.size a) = .true → WordArray.U32Array.getD (WordArray.U32Array.set a i x) i d = x",
            "30", "22"]
         let src := "import WordArray\ndef len (a : WordArray.U8Array) : Nat := WordArray.U8Array.size (WordArray.U8Array.push a (U8.ofNat 1))\n#print axioms len"
@@ -102,8 +102,8 @@ def nativesGroup : Group where
     { name := "a unique array or map is updated in place (200k updates each, linear)", run := fun _ =>
         cRunLibs ("import WordArray\nimport WordMap\ndef fill : Nat → WordArray.U32Array → WordArray.U32Array\n  | .zero, a => a\n" ++
           "  | .succ n, a => fill n (WordArray.U32Array.set (WordArray.U32Array.push a (U32.ofNat n)) 0 (U32.ofNat n))\n" ++
-          "def mfill : Nat → U64Map Nat → U64Map Nat\n  | .zero, m => m\n  | .succ n, m => mfill n (U64Map.insert m (U64.ofNat (Nat.mod n 1000)) n)\n" ++
-          "def main : Nat := WordArray.U32Array.size (fill 200000 WordArray.U32Array.empty) + U64Map.size (mfill 200000 U64Map.empty)") "201000" },
+          "def mfill : Nat → WordMap.U64Map Nat → WordMap.U64Map Nat\n  | .zero, m => m\n  | .succ n, m => mfill n (WordMap.U64Map.insert m (U64.ofNat (Nat.mod n 1000)) n)\n" ++
+          "def main : Nat := WordArray.U32Array.size (fill 200000 WordArray.U32Array.empty) + WordMap.U64Map.size (mfill 200000 WordMap.U64Map.empty)") "201000" },
     { name := "C code reads a word array and makes one (wiz_warray_data/len/of_c), C and LLVM", run := fun _ => do
         let src := "import WordArray\nextern \"weighted_sum\" weightedSum : WordArray.U32Array → Nat\nextern \"squares\" squares : Nat → WordArray.U64Array\n" ++
           "def main : Nat := weightedSum (WordArray.U32Array.ofList [U32.ofNat 3, U32.ofNat 4, U32.ofNat 4294967295]) + " ++
