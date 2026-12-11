@@ -31,7 +31,7 @@ The parts:
 * `Hdl.Bus.arbNStep n aw dw`: the N-master generalisation over value vectors (`Vec`): a
   round-robin grant over a `last` index, the same hold-until-answered rule, and one
   response per master. `Hdl.Core.HwTy` has no vector code, so this is an executable reference
-  model (value-level `Mealy`), not a circuit; `Hdl.Bus.arbC` remains the synthesisable
+  model (value-level `Trace.Mealy`), not a circuit; `Hdl.Bus.arbC` remains the synthesisable
   two-master API;
 * `Hdl.Bus.routeC aw dw base size`: the address decode: requests inside `[base, base+size)`
   go to the slave, anything else is answered immediately with `err` high and zero data
@@ -290,10 +290,10 @@ def Hdl.Bus.arbNStep (n aw dw : Nat) (s : Hdl.Bus.ArbN)
     (if s.busy then s.last else if selV then g else s.last);
   (s', Hdl.Bus.respN n g resp)
 
-/-- The N-master arbiter as a value-level Mealy machine (input: all requests and the
+/-- The N-master arbiter as a value-level Trace.Mealy machine (input: all requests and the
 slave's answer; output: one response per master). -/
 def Hdl.Bus.arbNMealy (n aw dw : Nat) :
-    Mealy Hdl.Bus.ArbN (Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n × Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
+    Trace.Mealy Hdl.Bus.ArbN (Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n × Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
       (Vec (Hdl.Bus.Resp dw Hdl.Core.HwTy.El) n) :=
   fun s x => Hdl.Bus.arbNStep n aw dw s x.1 x.2
 

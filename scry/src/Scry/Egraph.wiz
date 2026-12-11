@@ -19,7 +19,7 @@ This module is the collapse of the two engines that used to live here, `Scry.Egr
 the reference one: `Scry.EGraph`, `Scry.ENode`, `Scry.ETerm`, `Scry.Pat`,
 `Scry.Rewrite`, `costs : WordArray.U64Array` with `Scry.EGraph.inf`, and
 `applyAt`/`applyMatches` without a rule index. The *representation* is the native one
-for the part that was superlinear: `etable` is a `U64Map` from an e-node hash to a bucket
+for the part that was superlinear: `etable` is a `WordMap.U64Map` from an e-node hash to a bucket
 of `(e-node, class)`, so `add` and `rebuild` no longer scan a flat association list.
 `Scry.EgraphNative` is now a compatibility module that imports this one; see its docs.
 
@@ -33,7 +33,7 @@ of `(e-node, class)`, so `add` and `rebuild` no longer scan a flat association l
   compiled `find` step and a `union` write are O(1) rather than a list scan; the model
   (`#eval`) is still the list, so the engine stays ordinary Wiz under the interpreter.
 * **E-node table.** `nodes` is the flat e-node table, `(class id, node)`, most recently
-  added first. `etable` is the hash cons: a `U64Map` from `ENode.hash` to a bucket of
+  added first. `etable` is the hash cons: a `WordMap.U64Map` from `ENode.hash` to a bucket of
   `(canonical e-node, class id)` pairs. The bucket resolves hash collisions with
   `ENode.beq`, so the table is a real hash cons, not a hash-only map. `add` does one
   bucket lookup and one cons; `rebuild` builds a fresh table with one lookup and insert
@@ -233,13 +233,13 @@ structure Scry.EGraph where
   /-- the e-node table, `(class id, canonical node)`, newest first -/
   nodes : List (Nat × Scry.ENode)
   /-- e-node hash → bucket of (canonical e-node, class id) -/
-  etable : U64Map (List (Scry.ENode × Nat))
+  etable : WordMap.U64Map (List (Scry.ENode × Nat))
   next : Nat
   /-- every union, newest first -/
   log : List Scry.UnionStep
 
 def Scry.EGraph.empty : Scry.EGraph :=
-  Scry.EGraph.mk WordArray.U64Array.empty WordArray.U64Array.empty .nil U64Map.empty 0 .nil
+  Scry.EGraph.mk WordArray.U64Array.empty WordArray.U64Array.empty .nil WordMap.U64Map.empty 0 .nil
 
 /-- Path-following `find` with a `size + 1` fuel bound (a corrupted cycle ends at the
 bound rather than looping). -/
@@ -262,7 +262,7 @@ def Scry.etableFindL (n : Scry.ENode) : List (Scry.ENode × Nat) → Option Nat
 
 /-- The hash-cons lookup: find the canonical e-node in its bucket. -/
 def Scry.EGraph.etableFind (g : Scry.EGraph) (n : Scry.ENode) : Option Nat :=
-  match U64Map.find g.etable (U64.ofNat (Scry.ENode.hash n)) with
+  match WordMap.U64Map.find g.etable (U64.ofNat (Scry.ENode.hash n)) with
   | .none => .none
   | .some bucket => Scry.etableFindL n bucket
 
@@ -279,7 +279,7 @@ def Scry.EGraph.nodesOf (g : Scry.EGraph) (cls : Nat) : List Scry.ENode :=
 otherwise a fresh class is allocated. One bucket lookup, one cons.
 
 The record is destructured and rebuilt with `mk` (`not` `{ g with … }`) so the old
-record is consumed: `WordArray.U64Array.push` and `U64Map.insert` then update in place. A record
+record is consumed: `WordArray.U64Array.push` and `WordMap.U64Map.insert` then update in place. A record
 update leaves the old value live, the array/map is shared, and every push/insert copies
 the whole table — that is the O(n²) this module used to have. -/
 def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
@@ -291,8 +291,8 @@ def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
     | .mk parent rank nodes etable next log =>
       let id := next;
       let h := Scry.ENode.hash c;
-      let bucket := U64Map.findD etable (U64.ofNat h) .nil;
-      let etable' := U64Map.insert etable (U64.ofNat h) (.cons (c, id) bucket);
+      let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
+      let etable' := WordMap.U64Map.insert etable (U64.ofNat h) (.cons (c, id) bucket);
       (Scry.EGraph.mk
         (WordArray.U64Array.push parent (U64.ofNat id))
         (WordArray.U64Array.push rank (U64.ofNat 0))
@@ -358,9 +358,9 @@ def Scry.EGraph.rebuildNodes :
       match acc with
       | .mk parent rank nodes etable next log =>
         let h := Scry.ENode.hash key;
-        let bucket := U64Map.findD etable (U64.ofNat h) .nil;
+        let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
         let acc' := Scry.EGraph.mk parent rank nodes
-          (U64Map.insert etable (U64.ofNat h) (.cons (key, cls) bucket)) next log;
+          (WordMap.U64Map.insert etable (U64.ofNat h) (.cons (key, cls) bucket)) next log;
         Scry.EGraph.rebuildNodes rest (.cons (cls, key) accNodes) acc' changed
     | .some other =>
       let other' := Scry.EGraph.find acc other;
@@ -378,7 +378,7 @@ def Scry.EGraph.rebuildLoop : Nat → Scry.EGraph → Scry.EGraph
     -- the record) every congruence union would copy the whole array.
     match g1 with
     | .mk parent rank nodes _ next log =>
-      let start := Scry.EGraph.mk parent rank .nil U64Map.empty next log;
+      let start := Scry.EGraph.mk parent rank .nil WordMap.U64Map.empty next log;
       let r := Scry.EGraph.rebuildNodes nodes .nil start .false;
       if r.2 then Scry.EGraph.rebuildLoop k r.1 else r.1
 
@@ -727,13 +727,13 @@ def Scry.EGraph.matches (g : Scry.EGraph) (p : Scry.Pat) : List (Nat × Scry.Bin
 
 /-- An analysis state: one lattice value per e-class (absent = `bot`). -/
 structure Scry.EClassAn where
-  vals : U64Map Interval
+  vals : WordMap.U64Map Interval
 
 def Scry.EClassAn.empty : Scry.EClassAn :=
-  Scry.EClassAn.mk U64Map.empty
+  Scry.EClassAn.mk WordMap.U64Map.empty
 
 def Scry.EClassAn.get (an : Scry.EClassAn) (cls : Nat) : Interval :=
-  U64Map.findD an.vals (U64.ofNat cls) Interval.ebot
+  WordMap.U64Map.findD an.vals (U64.ofNat cls) Interval.ebot
 
 /-- How a node's analysis value is computed from its operator and its children's
 values. Leaves are just nodes with no arguments. -/
@@ -746,7 +746,7 @@ not-yet-analysed child being read as `top`). -/
 def Scry.AnSpec.childValsOpt (an : Scry.EClassAn) : List Nat → Option (List Interval)
   | .nil => .some .nil
   | .cons a as =>
-    match U64Map.find an.vals (U64.ofNat a) with
+    match WordMap.U64Map.find an.vals (U64.ofNat a) with
     | .none => .none
     | .some v =>
       match Scry.AnSpec.childValsOpt an as with
@@ -755,14 +755,14 @@ def Scry.AnSpec.childValsOpt (an : Scry.EClassAn) : List Nat → Option (List In
 
 /-- The join of one class's value into the analysis map (a helper so the result type of
 the `if` is known). -/
-def Scry.egAnStep (same : Bool) (vals : U64Map Interval) (changed : Bool) (cls : Nat)
-    (nv : Interval) : U64Map Interval × Bool :=
-  if same then (vals, changed) else (U64Map.insert vals (U64.ofNat cls) nv, .true)
+def Scry.egAnStep (same : Bool) (vals : WordMap.U64Map Interval) (changed : Bool) (cls : Nat)
+    (nv : Interval) : WordMap.U64Map Interval × Bool :=
+  if same then (vals, changed) else (WordMap.U64Map.insert vals (U64.ofNat cls) nv, .true)
 
 /-- One join pass over every node: raise each class's value to the join with each of its
 nodes' values. -/
 def Scry.EGraph.anPass (g : Scry.EGraph) (spec : Scry.AnSpec) :
-    List (Nat × Scry.ENode) → U64Map Interval → Bool → U64Map Interval × Bool
+    List (Nat × Scry.ENode) → WordMap.U64Map Interval → Bool → WordMap.U64Map Interval × Bool
   | .nil, vals, changed => (vals, changed)
   | .cons p rest, vals, changed =>
     let cls := Scry.EGraph.find g p.1;
@@ -770,14 +770,14 @@ def Scry.EGraph.anPass (g : Scry.EGraph) (spec : Scry.AnSpec) :
     | .none => Scry.EGraph.anPass g spec rest vals changed
     | .some cvals =>
       let v := spec.node p.2.op cvals;
-      let old := U64Map.findD vals (U64.ofNat cls) Interval.ebot;
+      let old := WordMap.U64Map.findD vals (U64.ofNat cls) Interval.ebot;
       let nv := Interval.join old v;
       let same := Bool.and (Interval.le nv old) (Interval.le old nv);
       let r := Scry.egAnStep same vals changed cls nv;
       Scry.EGraph.anPass g spec rest r.1 r.2
 
-def Scry.EGraph.anPassGo (g : Scry.EGraph) (spec : Scry.AnSpec) : Nat → U64Map Interval →
-    U64Map Interval
+def Scry.EGraph.anPassGo (g : Scry.EGraph) (spec : Scry.AnSpec) : Nat → WordMap.U64Map Interval →
+    WordMap.U64Map Interval
   | .zero, vals => vals
   | .succ k, vals =>
     let r := Scry.EGraph.anPass g spec g.nodes vals .false;
@@ -788,7 +788,7 @@ passes. The bound is the node count, as for extraction; an analysis whose lattic
 infinite ascending chains (such as intervals on a growing term) may need a widening,
 which is future work. -/
 def Scry.EGraph.analyse (g : Scry.EGraph) (spec : Scry.AnSpec) : Scry.EClassAn :=
-  Scry.EClassAn.mk (Scry.EGraph.anPassGo g spec (Nat.succ g.next) U64Map.empty)
+  Scry.EClassAn.mk (Scry.EGraph.anPassGo g spec (Nat.succ g.next) WordMap.U64Map.empty)
 
 -- ## Rewriting and saturation
 

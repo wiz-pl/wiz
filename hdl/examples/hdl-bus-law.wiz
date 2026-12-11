@@ -305,7 +305,7 @@ def nIn3 (t : Nat) : Vec (Hdl.Bus.Req 8 8 Hdl.Core.HwTy.El) 3 × Hdl.Bus.Resp 8 
   (reqsN3 7, respN3 1)
 
 def nOut3 (t : Nat) : Vec (Hdl.Bus.Resp 8 Hdl.Core.HwTy.El) 3 :=
-  Mealy.outAt (Hdl.Bus.arbNMealy 3 8 8) Hdl.Bus.arbNInit nIn3 t
+  Trace.Mealy.outAt (Hdl.Bus.arbNMealy 3 8 8) Hdl.Bus.arbNInit nIn3 t
 
 def ackWithin3 (i : Nat) : Nat → Nat → Bool
   | .zero, _ => .false

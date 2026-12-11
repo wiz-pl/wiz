@@ -113,8 +113,8 @@ def step_ok (s : Abs) (x : Bool × Bool) :
 -- the circuit's state at every cycle is the image of the specification's
 def Abs.start : Abs := Abs.mk .red .false
 def refines (xs : Trace (Bool × Bool)) (t : Nat) :
-    Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t = embS (Mealy.stateAt specStep Abs.start xs t) :=
-  Mealy.simulates (Hdl.Core.Circuit.mealy lightC) specStep embS embI Color.code step_ok Abs.start xs t
+    Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t = embS (Trace.Mealy.stateAt specStep Abs.start xs t) :=
+  Trace.Mealy.simulates (Hdl.Core.Circuit.mealy lightC) specStep embS embI Color.code step_ok Abs.start xs t
 
 ------------------------------------------------------------------------------------
 -- 4. A temporal property, proved for every input trace: the light never goes from green
@@ -142,14 +142,14 @@ def spec_safe (s : Abs) (x : Bool × Bool) (h : Color.isGreen s.color = .true) :
 -- on the circuit's outputs: the phase it shows at `t` is green, then at `t + 1` it is
 -- not red; for every input trace and every `t`
 def light_safe (xs : Trace (Bool × Bool)) (t : Nat)
-    (h : Color.isGreen (Mealy.stateAt specStep Abs.start xs t).color = .true) :
-    Color.isRed (Mealy.stateAt specStep Abs.start xs (Nat.succ t)).color = .false :=
-  spec_safe (Mealy.stateAt specStep Abs.start xs t) (xs t) h
+    (h : Color.isGreen (Trace.Mealy.stateAt specStep Abs.start xs t).color = .true) :
+    Color.isRed (Trace.Mealy.stateAt specStep Abs.start xs (Nat.succ t)).color = .false :=
+  spec_safe (Trace.Mealy.stateAt specStep Abs.start xs t) (xs t) h
 
 -- and the circuit's phase register holds the code of that color (refinement)
 def light_phase (xs : Trace (Bool × Bool)) (t : Nat) :
     (Hdl.Core.Bundle.ofEl Light.bundle (Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t)).phase =
-      Color.code (Mealy.stateAt specStep Abs.start xs t).color :=
+      Color.code (Trace.Mealy.stateAt specStep Abs.start xs t).color :=
   Logic.Eq.congrArg (fun (s : Hdl.Core.HwTy.El lightC.st) => (Hdl.Core.Bundle.ofEl Light.bundle s).phase) (refines xs t)
 
 ------------------------------------------------------------------------------------

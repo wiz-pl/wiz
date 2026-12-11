@@ -8,7 +8,7 @@ import Scry.Quire
 /-!
 # Page cursors: index scans Optic.over Quire's fact pages
 
-The pure slice's `Cursor` walks `U64Map` entries; this is the page-backed one. It walks
+The pure slice's `Cursor` walks `WordMap.U64Map` entries; this is the page-backed one. It walks
 only the index-root page and the fact chains of the slots a `Scry.QuireCore.KeyRange` can reach, so an
 equality query touches one slot's pages instead of every index entry, and an index-only
 query reads no primary page at all.
@@ -40,14 +40,14 @@ partial def QOrdOf (d : IndexDef) : List IndexDef → Nat
 /-- Fold a slot's facts (newest first): the first fact for a node decides whether it is
 in the queried range. -/
 partial def QFoldFacts (fs : List QFact) (kr : Scry.QuireCore.KeyRange)
-    (m : U64Map (U64 × Bool)) : U64Map (U64 × Bool) :=
+    (m : WordMap.U64Map (U64 × Bool)) : WordMap.U64Map (U64 × Bool) :=
   match fs with
   | [] => m
   | List.cons f rest =>
-    match U64Map.find m f.node with
+    match WordMap.U64Map.find m f.node with
     | .some _ => QFoldFacts rest kr m
     | .none => match Scry.QuireCore.KeyRange.contains kr f.value with
-      | .true => QFoldFacts rest kr (U64Map.insert m f.node (f.value, f.add))
+      | .true => QFoldFacts rest kr (WordMap.U64Map.insert m f.node (f.value, f.add))
       | .false => QFoldFacts rest kr m
 
 /-- The live `(value, node)` pairs of a folded slot. -/
@@ -60,7 +60,7 @@ def QLiveList : List (U64 × (U64 × Bool)) → List (U64 × U64)
 
 /-- The live entries of a slot for a range. -/
 def QFactsLive (fs : List QFact) (kr : Scry.QuireCore.KeyRange) : List (U64 × U64) :=
-  QLiveList (U64Map.toList (QFoldFacts fs kr U64Map.empty))
+  QLiveList (WordMap.U64Map.toList (QFoldFacts fs kr WordMap.U64Map.empty))
 
 -- ## The plan
 

@@ -39,12 +39,12 @@ allocation at the call point, so `p = realloc(p, n)` leaves `p` on the new objec
 
 ## The semantics parameter
 
-`Scry.useAfterFreeCheckWith (s : Scry.Sem Scry.Event)` is the analysis over a semantics;
-`Scry.useAfterFreeCheck` is `useAfterFreeCheckWith Scry.Wil.concrete`, so the CLI path is
+`Scry.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event)` is the analysis over a semantics;
+`Scry.useAfterFreeCheck` is `useAfterFreeCheckWith Scry.Engine.Wil.concrete`, so the CLI path is
 unchanged. The parameterised part is the **event projection** (`s.events p`): the
 finding dispatch (`uFindingsAtEvent`) reads `load`/`store`/`free`/`call`/`callIndirect`
 events, not `Wil.Stmt` constructors. A second semantics may therefore supply guarded or
-merged events (a symbolic or e-graph projection) as long as it speaks `Scry.Event`; its
+merged events (a symbolic or e-graph projection) as long as it speaks `Scry.Engine.Event`; its
 `Ir`/`Conf`/`Obs` may be entirely its own.
 
 Two parts remain Wil-shaped, and the type parameter stops being cheap there:
@@ -523,7 +523,7 @@ and `free` are the same three accesses, a direct `call` contributes only its arg
 uses, and `callIndirect` adds the use of a freed function pointer. Every other event
 (including the semantics' `other`) is not a use. -/
 def Scry.uFindingsAtEvent (rule : Scry.MemoryRule) (fn : Wil.Func) (n : Nat)
-    (st : Scry.UState) (e : Scry.Event) : List Scry.RuleFinding :=
+    (st : Scry.UState) (e : Scry.Engine.Event) : List Scry.RuleFinding :=
   match e with
   | .load _ ptr =>
     match Scry.uFirstFreed st fn.name ptr with
@@ -555,12 +555,12 @@ its name, because the transfer (`uStep`) still reads `Wil.Stmt`s. -/
 structure Scry.UUnit where
   name : String
   func : Wil.Func
-  events : List (Nat × Scry.Event)
+  events : List (Nat × Scry.Engine.Event)
 
 /-- Split the semantics' events into one unit per function, in the program's function
 order. The event order is the semantics' own (for `Wil.concrete`, function/point
 order), so the finding order is the order the old point loop produced. -/
-def Scry.uUnits (es : List (Scry.ObservedEvent Scry.Event)) (funcs : List Wil.Func) :
+def Scry.uUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event)) (funcs : List Wil.Func) :
     List Scry.UUnit :=
   List.map (fun fn =>
     Scry.UUnit.mk fn.name fn
@@ -586,12 +586,12 @@ def Scry.uFindingsOfUnit (models : Scry.ModelPack) (rule : Scry.MemoryRule)
 /-- Run the `use-after-free` memory rule of `pack` over a semantics' events, reading
 external free effects from `models`. `s` supplies the projection (`s.events p`); `toWil`
 is the fact bundle's cast from the semantics' IR to a Wil program (`fun t => t.prog` for
-`Scry.Wil.concrete`). Wiz cannot state `s.Ir = Wil.Program`, so the cast is explicit:
+`Scry.Engine.Wil.concrete`). Wiz cannot state `s.Ir = Wil.Program`, so the cast is explicit:
 the summaries (`uCompleteEffects`) and the transfer (`uStep`) are still Wil-shaped, and
 only a semantics that can present the same program can run them. That is the honest
 limit recorded in `wiz-notes/scry-generic-engine.md`. -/
 def Scry.useAfterFreeCheckWithModels (models : Scry.ModelPack)
-    (s : Scry.Sem Scry.Event) (p : s.Ir) (toWil : s.Ir → Wil.Program)
+    (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (toWil : s.Ir → Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
   match pack.memoryRuleFor "use-after-free" with
   | .none => .nil
@@ -601,7 +601,7 @@ def Scry.useAfterFreeCheckWithModels (models : Scry.ModelPack)
     Scry.concatLists (fun u => Scry.uFindingsOfUnit models rule prog pt effects u)
       (Scry.uUnits (s.events p) prog.funcs)
 
-def Scry.useAfterFreeCheckWith (s : Scry.Sem Scry.Event) (p : s.Ir)
+def Scry.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir)
     (toWil : s.Ir → Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack) :
     List Scry.RuleFinding :=
   Scry.useAfterFreeCheckWithModels Scry.defaultModels s p toWil pt pack
@@ -610,8 +610,8 @@ def Scry.useAfterFreeCheckWith (s : Scry.Sem Scry.Event) (p : s.Ir)
 effects from `models`. This is the pack-threaded entry point. -/
 def Scry.lifetimeFindingsWithModels (models : Scry.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
-  Scry.useAfterFreeCheckWithModels models Scry.Wil.concrete
-    (Scry.WilTarget.mk p "" .nil) (fun t => t.prog) pt pack
+  Scry.useAfterFreeCheckWithModels models Scry.Engine.Wil.concrete
+    (Scry.Engine.WilTarget.mk p "" .nil) (fun t => t.prog) pt pack
 
 /-- Run the `use-after-free` memory rule of `pack` on the program. No memory rule in the
 pack means no findings (the pack is still the only way to enable the rule). -/

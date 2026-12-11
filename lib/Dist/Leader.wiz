@@ -141,7 +141,7 @@ def Leader.allForB_sound {N : Nat} (s : Leader N) (i : Nat) (hb : Leader.allForB
   fun (j : Nat) (hj : Nat.lt j N = .true) =>
     let hp := TwoPC.allN_spec (fun (k : Nat) =>
       Bool.and (Leader.getVoted s k) (Nat.beq (Leader.getCand s k) i)) N hb j hj
-    Logic.And.intro (Bool.and_true_left (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp) (Nat.beq_eq (Leader.getCand s j) i (Bool.and_true_right (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp))
+    Logic.And.intro (Trace.Bool.and_true_left (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp) (Nat.beq_eq (Leader.getCand s j) i (Trace.Bool.and_true_right (Leader.getVoted s j) (Nat.beq (Leader.getCand s j) i) hp))
 
 /-- A leader has every vote: the invariant of the election. -/
 def Leader.Inv {N : Nat} (s : Leader N) : Prop :=
@@ -270,10 +270,10 @@ def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Lea
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i))
-    let hi : Nat.lt i N = .true := Bool.and_true_left (Nat.lt i N) gT g
-    let g2 := Bool.and_true_right (Nat.lt i N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
-    let hnb := Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
+    let hi : Nat.lt i N = .true := Trace.Bool.and_true_left (Nat.lt i N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt i N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
+    let hnb := Trace.Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .follower) (Bool.not (Leader.getVoted s i)) g2
     let hn : Leader.getVoted s i = .false := Logic.Iff.mp (Logic.Bool.not_eq_true (Leader.getVoted s i)) hnb
     let hno := Leader.no_leader_of_not_voted s hinv i hi hn
     Logic.Eq.mpr' (fun (z : Leader N) =>
@@ -282,10 +282,10 @@ def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Lea
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j))
-    let hj : Nat.lt j N = .true := Bool.and_true_left (Nat.lt j N) gT g
-    let g2 := Bool.and_true_right (Nat.lt j N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
-    let hnb := Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
+    let hj : Nat.lt j N = .true := Trace.Bool.and_true_left (Nat.lt j N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt j N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
+    let hnb := Trace.Bool.and_true_right (Leader.Role.eq (Leader.getRole s i) .candidate) (Bool.not (Leader.getVoted s j)) g2
     let hn : Leader.getVoted s j = .false := Logic.Iff.mp (Logic.Bool.not_eq_true (Leader.getVoted s j)) hnb
     let hno := Leader.no_leader_of_not_voted s hinv j hj hn
     Logic.Eq.mpr' (fun (z : Leader N) =>
@@ -294,11 +294,11 @@ def Leader.preserve (N : Nat) : (a : Leader.Act N) → (s s' : Leader N) → Lea
     let h := Leader.mem_singleIf _ _ _ hmem
     let g := h.1
     let gT : Bool := Bool.and (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i)
-    let hi : Nat.lt i N = .true := Bool.and_true_left (Nat.lt i N) gT g
-    let g2 := Bool.and_true_right (Nat.lt i N) gT g
-    let g3 := Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i) g2
+    let hi : Nat.lt i N = .true := Trace.Bool.and_true_left (Nat.lt i N) gT g
+    let g2 := Trace.Bool.and_true_right (Nat.lt i N) gT g
+    let g3 := Trace.Bool.and_true_left (Leader.Role.eq (Leader.getRole s i) .candidate) (Leader.allForB s i) g2
     let hcand : Leader.getRole s i = Leader.Role.candidate := Leader.Role.eq_sound _ _ g3
-    let hall : Leader.allFor s i := Leader.allForB_sound s i (Bool.and_true_right _ _ g2)
+    let hall : Leader.allFor s i := Leader.allForB_sound s i (Trace.Bool.and_true_right _ _ g2)
     let hno := Leader.no_leader_of_allFor_candidate s i hinv hi hcand hall
     Logic.Eq.mpr' (fun (z : Leader N) => Leader.Inv z) h.2 (Leader.inv_after_elect s i hall hno)
 

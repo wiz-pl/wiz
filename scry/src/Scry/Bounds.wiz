@@ -71,7 +71,7 @@ produces the `unknown-memory` boundary, never a finding.
 `0` is the lowering's "size not statically known" marker. This is the event-sourced form
 of `boundsSizesOfFunc`: it reads the semantics' projection (`Sem.events`) rather than
 Wil's statement constructors. -/
-def Scry.boundsSizesOfEvents (es : List (Scry.ObservedEvent Scry.Event)) :
+def Scry.boundsSizesOfEvents (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event)) :
     List ((String × Nat) × Nat) :=
   Scry.concatLists (fun e =>
     match e.event with
@@ -93,7 +93,7 @@ def Scry.boundsSizesOfFunc (fn : Wil.Func) : List ((String × Nat) × Nat) :=
 
 /-- The same table from a Wil program, through the default semantics. -/
 def Scry.boundsSizes (p : Wil.Program) : List ((String × Nat) × Nat) :=
-  Scry.boundsSizesOfEvents (Scry.WilEvents (Scry.WilTarget.mk p "" .nil))
+  Scry.boundsSizesOfEvents (Scry.Engine.WilEvents (Scry.Engine.WilTarget.mk p "" .nil))
 
 def Scry.boundsSizeAt (sizes : List ((String × Nat) × Nat)) (func : String) (point : Nat) :
     Option Nat :=
@@ -405,7 +405,7 @@ the rest is the current Wil-specific fact bundle (the honest limit of this slice
 recorded in `wiz-notes/scry-generic-engine.md`). -/
 structure Scry.BoundsUnit where
   name : String
-  events : List (Nat × Scry.Event)
+  events : List (Nat × Scry.Engine.Event)
   result : Scry.FuncResult
 
 /-- Dispatch one event. This replaces the Wil-constructor match: a `store`, a `load` and
@@ -414,7 +414,7 @@ a direct `call` are the only events with a bounds obligation; everything else is
 def Scry.boundsEventStmtWith (models : Scry.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func)
-    (g : Scry.Fn) (n : Nat) (e : Scry.Event) : Scry.BoundsResult :=
+    (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
   match e with
   | .store p _ => Scry.boundsIndexAt writeRule readRule pt sizes r fn g n p .true
   | .load _ p => Scry.boundsIndexAt writeRule readRule pt sizes r fn g n p .false
@@ -424,7 +424,7 @@ def Scry.boundsEventStmtWith (models : Scry.ModelPack)
 
 def Scry.boundsEventStmt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func)
-    (g : Scry.Fn) (n : Nat) (e : Scry.Event) : Scry.BoundsResult :=
+    (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
   Scry.boundsEventStmtWith Scry.defaultModels writeRule readRule pt sizes r fn g n e
 
 def Scry.boundsOfUnitWith (models : Scry.ModelPack)
@@ -432,7 +432,7 @@ def Scry.boundsOfUnitWith (models : Scry.ModelPack)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.BoundsUnit) : Scry.BoundsResult :=
   let r0 := u.result;
   let g := r0.plan.info.g;
-  let run := fun (r : Scry.FuncResult) => List.foldr (fun (pe : Nat × Scry.Event) acc =>
+  let run := fun (r : Scry.FuncResult) => List.foldr (fun (pe : Nat × Scry.Engine.Event) acc =>
     Scry.boundsAppend acc
       (Scry.boundsEventStmtWith models writeRule readRule pt sizes r r.fn g pe.1 pe.2))
     Scry.boundsEmpty u.events;
@@ -454,7 +454,7 @@ def Scry.boundsOfUnit (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.P
 /-- The units of a run: one per function result, in result order (which is the program's
 function order, `Scry.evalAllStaged`). Each unit's events are the semantics' events for
 that function, in the order the semantics emitted them. -/
-def Scry.boundsUnits (es : List (Scry.ObservedEvent Scry.Event))
+def Scry.boundsUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event))
     (rs : List Scry.FuncResult) :
     List Scry.BoundsUnit :=
   Scry.concatLists (fun r =>
@@ -468,8 +468,8 @@ def Scry.boundsJoin (rs : List Scry.BoundsResult) : Scry.BoundsResult :=
 
 /-- Run the two out-of-bounds rules of `pack` over a semantics' events, reading copy
 shapes from `models`. `s` supplies the event projection (`s.events p`); the default is
-`Scry.Wil.concrete` and `Scry.defaultModels`. -/
-def Scry.boundsCheckWithModels (models : Scry.ModelPack) (s : Scry.Sem Scry.Event)
+`Scry.Engine.Wil.concrete` and `Scry.defaultModels`. -/
+def Scry.boundsCheckWithModels (models : Scry.ModelPack) (s : Scry.Engine.Sem Scry.Engine.Event)
     (p : s.Ir) (pt : Scry.PtResult) (pack : Scry.RulePack)
     (rs : List Scry.FuncResult) : Scry.BoundsResult :=
   let wr := pack.memoryRuleFor "out-of-bounds-write";
@@ -482,7 +482,7 @@ def Scry.boundsCheckWithModels (models : Scry.ModelPack) (s : Scry.Sem Scry.Even
     Scry.boundsJoin (List.map (fun u => Scry.boundsOfUnitWith models wr rr pt sizes u)
       (Scry.boundsUnits es rs))
 
-def Scry.boundsCheckWith (s : Scry.Sem Scry.Event) (p : s.Ir) (pt : Scry.PtResult)
+def Scry.boundsCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (pt : Scry.PtResult)
     (pack : Scry.RulePack) (rs : List Scry.FuncResult) : Scry.BoundsResult :=
   Scry.boundsCheckWithModels Scry.defaultModels s p pt pack rs
 
@@ -493,7 +493,7 @@ pack, byte-for-byte the analysis that ran before the `Sem` parameter existed. -/
 def Scry.boundsCheckModels (models : Scry.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.FuncResult) :
     Scry.BoundsResult :=
-  Scry.boundsCheckWithModels models Scry.Wil.concrete (Scry.WilTarget.mk p "" .nil)
+  Scry.boundsCheckWithModels models Scry.Engine.Wil.concrete (Scry.Engine.WilTarget.mk p "" .nil)
     pt pack rs
 
 def Scry.boundsCheck (p : Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack)

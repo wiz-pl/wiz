@@ -30,9 +30,9 @@ pages; the API does not change.
 -- ## Entries from the store
 
 /-- The index keys in `kr`, in increasing order (the index is ordered, so a range is a
-contiguous slice of `U64Map.keys`). -/
+contiguous slice of `WordMap.U64Map.keys`). -/
 def Root.indexKeysInRange (r : Root) (ix : U64) (kr : Scry.QuireCore.KeyRange) : List U64 :=
-  List.filter (fun v => Scry.QuireCore.KeyRange.contains kr v) (U64Map.keys (Root.indexOf r ix))
+  List.filter (fun v => Scry.QuireCore.KeyRange.contains kr v) (WordMap.U64Map.keys (Root.indexOf r ix))
 
 /-- The index entries in `kr`: `(key, primary id)` pairs. This reads no primary node;
 the ids are the index's payload. -/

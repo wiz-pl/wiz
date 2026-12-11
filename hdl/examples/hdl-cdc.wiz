@@ -7,7 +7,7 @@ import Hdl.Xdc
 # Clock-domain crossings (C3)
 
 A `Hdl.Core.Circuit` has one clock domain: all its registers tick together, and `Hdl.Core.Circuit.run` is
-one Mealy step per input. A design with two clocks is a composition of single-clock
+one Trace.Mealy step per input. A design with two clocks is a composition of single-clock
 circuits, each clocked by its own `Hdl.Core.ClockDomain`, wired at the top. Data that crosses
 from one domain into another must go through a synchroniser; `Hdl.Cdc.sync2` is two flops
 in the destination domain (a `Hdl.Prim.Core.Prim.declSync`).

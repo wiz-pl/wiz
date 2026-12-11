@@ -254,9 +254,9 @@ def cxTraceState_mk_congr (i i' : Nat) (s s' : CxState) (hi : i = i') (hs : s = 
 
 def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
   cxTraceState_mk_congr a.index b.index a.state b.state
-    (Nat.beq_eq a.index b.index (Bool.and_true_left (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
     (cxStateEq_sound a.state b.state
-      (Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
 
 def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
@@ -610,8 +610,8 @@ def hcPair_mk_congr (i i' : Nat) (p p' : HcPhase) (hi : i = i') (hp : p = p') :
 
 def hcPairEq_sound (a b : Nat × HcPhase) (h : hcPairEq a b = .true) : a = b :=
   hcPair_mk_congr a.1 b.1 a.2 b.2
-    (Nat.beq_eq a.1 b.1 (Bool.and_true_left (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
-    (hcPhaseEq_sound a.2 b.2 (Bool.and_true_right (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
+    (Nat.beq_eq a.1 b.1 (Trace.Bool.and_true_left (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
+    (hcPhaseEq_sound a.2 b.2 (Trace.Bool.and_true_right (Nat.beq a.1 b.1) (hcPhaseEq a.2 b.2) h))
 
 def hcPairEq_refl (a : Nat × HcPhase) : hcPairEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.1 a.1) (hcPhaseEq a.2 a.2))
@@ -636,19 +636,19 @@ def hcState_mk_congr (posted posted' : Int) (incoming incoming' : Int)
         (Logic.Eq.congrArg (fun (z : List (Nat × HcPhase)) => HcState.mk posted' incoming' lock' z) hph)))
 
 def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
-  let h1 := Bool.and_true_left (Int.beq a.posted b.posted)
+  let h1 := Trace.Bool.and_true_left (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
       (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
-  let h2 := Bool.and_true_right (Int.beq a.posted b.posted)
+  let h2 := Trace.Bool.and_true_right (Int.beq a.posted b.posted)
     (Bool.and (Int.beq a.incoming b.incoming)
       (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases))) h;
-  let h2a := Bool.and_true_left (Int.beq a.incoming b.incoming)
+  let h2a := Trace.Bool.and_true_left (Int.beq a.incoming b.incoming)
     (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
-  let h2b := Bool.and_true_right (Int.beq a.incoming b.incoming)
+  let h2b := Trace.Bool.and_true_right (Int.beq a.incoming b.incoming)
     (Bool.and (hcOptNatEq a.lock b.lock) (List.eqBy hcPairEq a.phases b.phases)) h2;
-  let h3a := Bool.and_true_left (hcOptNatEq a.lock b.lock)
+  let h3a := Trace.Bool.and_true_left (hcOptNatEq a.lock b.lock)
     (List.eqBy hcPairEq a.phases b.phases) h2b;
-  let h3b := Bool.and_true_right (hcOptNatEq a.lock b.lock)
+  let h3b := Trace.Bool.and_true_right (hcOptNatEq a.lock b.lock)
     (List.eqBy hcPairEq a.phases b.phases) h2b;
   hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
     (cxIntBeqSound a.posted b.posted h1)
@@ -878,9 +878,9 @@ def hcTraceState_mk_congr (i i' : Nat) (s s' : HcState) (hi : i = i') (hs : s = 
 
 def hcTraceStateEq_sound (a b : HcTraceState) (h : hcTraceStateEq a b = .true) : a = b :=
   hcTraceState_mk_congr a.index b.index a.state b.state
-    (Nat.beq_eq a.index b.index (Bool.and_true_left (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
+    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
     (hcStateEq_sound a.state b.state
-      (Bool.and_true_right (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
+      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (hcStateEq a.state b.state) h))
 
 def hcTraceStateEq_refl (a : HcTraceState) : hcTraceStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (hcStateEq a.state a.state))

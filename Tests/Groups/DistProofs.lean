@@ -22,10 +22,10 @@ def distProofsGroup : Group where
           "import Dist.Fairness\n" ++
           "import Dist.Leader\n" ++
           "import Dist.Bridge\n" ++
-          "#print axioms Refines.safety\n" ++
-          "#print axioms Refines.safetyInv\n" ++
-          "#print axioms Refines.comp\n" ++
-          "#print axioms Refines.liveness_fails\n" ++
+          "#print axioms Dist.Refine.Refines.safety\n" ++
+          "#print axioms Dist.Refine.Refines.safetyInv\n" ++
+          "#print axioms Dist.Refine.Refines.comp\n" ++
+          "#print axioms Dist.Refine.Refines.liveness_fails\n" ++
           "#print axioms Dist.Fairness.LTS.fairRank\n" ++
           "#print axioms Leader.safety\n" ++
           "#print axioms Leader.safety_unique\n" ++
@@ -34,10 +34,10 @@ def distProofsGroup : Group where
           "#print axioms Elect2.idleNotFair\n" ++
           "#print axioms Dist.Bridge.SpecModel.safety\n")
           [
-            "'Refines.safety' does not depend on any axioms",
-            "'Refines.safetyInv' does not depend on any axioms",
-            "'Refines.comp' does not depend on any axioms",
-            "'Refines.liveness_fails' does not depend on any axioms",
+            "'Dist.Refine.Refines.safety' does not depend on any axioms",
+            "'Dist.Refine.Refines.safetyInv' does not depend on any axioms",
+            "'Dist.Refine.Refines.comp' does not depend on any axioms",
+            "'Dist.Refine.Refines.liveness_fails' does not depend on any axioms",
             "'Dist.Fairness.LTS.fairRank' does not depend on any axioms",
             "'Leader.safety' does not depend on any axioms",
             "'Leader.safety_unique' does not depend on any axioms",

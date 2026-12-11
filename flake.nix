@@ -382,6 +382,10 @@ EOF
               mkdir -p $out/bin
               install -m755 ${unwrapped}/bin/tests $out/bin/tests
               install -m755 ${wiz}/bin/wiz $out/bin/wiz
+              # the unwrapped compiler: the cache/source-artifact cases need the binary
+              # that writes artifacts beside the sources (the wrapper serves --cache-ro,
+              # a mode where they are off by design)
+              install -m755 ${unwrapped}/bin/wiz $out/bin/wiz-unwrapped
               install -m755 ${wiz}/bin/grail $out/bin/grail
               runHook postInstall
             '';

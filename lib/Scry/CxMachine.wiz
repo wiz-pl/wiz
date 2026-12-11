@@ -109,9 +109,9 @@ def cxPay_mk_congr (a a' : Int) (s s' : CxStatus) (ha : a = a') (hs : s = s') :
 def cxPayEq_sound (a b : CxPay) (h : cxPayEq a b = .true) : a = b :=
   cxPay_mk_congr a.amt b.amt a.status b.status
     (cxIntBeqSound a.amt b.amt
-      (Bool.and_true_left (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
+      (Trace.Bool.and_true_left (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
     (cxStatusEq_sound a.status b.status
-      (Bool.and_true_right (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
+      (Trace.Bool.and_true_right (Int.beq a.amt b.amt) (cxStatusEq a.status b.status) h))
 
 /-- `cxPayEq` is reflexive. -/
 def cxPayEq_refl (a : CxPay) : cxPayEq a a = .true :=
@@ -165,19 +165,19 @@ def cxState_mk_congr (earned earned' : Int) (pays pays' : List CxPay)
 
 /-- `cxStateEq` is sound. -/
 def cxStateEq_sound (a b : CxState) (h : cxStateEq a b = .true) : a = b :=
-  let h1 := Bool.and_true_left (Int.beq a.earned b.earned)
+  let h1 := Trace.Bool.and_true_left (Int.beq a.earned b.earned)
     (Bool.and (List.eqBy cxPayEq a.pays b.pays)
       (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
-  let h2 := Bool.and_true_right (Int.beq a.earned b.earned)
+  let h2 := Trace.Bool.and_true_right (Int.beq a.earned b.earned)
     (Bool.and (List.eqBy cxPayEq a.pays b.pays)
       (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen))) h;
-  let h2a := Bool.and_true_left (List.eqBy cxPayEq a.pays b.pays)
+  let h2a := Trace.Bool.and_true_left (List.eqBy cxPayEq a.pays b.pays)
     (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
-  let h2b := Bool.and_true_right (List.eqBy cxPayEq a.pays b.pays)
+  let h2b := Trace.Bool.and_true_right (List.eqBy cxPayEq a.pays b.pays)
     (Bool.and (List.eqBy Nat.beq a.closed b.closed) (cxOptIntEq a.seen b.seen)) h2;
-  let h3a := Bool.and_true_left (List.eqBy Nat.beq a.closed b.closed)
+  let h3a := Trace.Bool.and_true_left (List.eqBy Nat.beq a.closed b.closed)
     (cxOptIntEq a.seen b.seen) h2b;
-  let h3b := Bool.and_true_right (List.eqBy Nat.beq a.closed b.closed)
+  let h3b := Trace.Bool.and_true_right (List.eqBy Nat.beq a.closed b.closed)
     (cxOptIntEq a.seen b.seen) h2b;
   cxState_mk_congr a.earned b.earned a.pays b.pays a.closed b.closed a.seen b.seen
     (cxIntBeqSound a.earned b.earned h1)

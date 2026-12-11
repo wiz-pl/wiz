@@ -237,7 +237,7 @@ def Hdl.Signal.registerS {d : Hdl.Core.ClockDomain} {A : Type} {i : Size} (init 
   | .head => init
   | .tail => s
 
-/-- A Mealy machine: the state `S` in a register, the output from the state and the
+/-- A Trace.Mealy machine: the state `S` in a register, the output from the state and the
 input. `coit`: the state is an argument, so a cycle costs O(1). -/
 def Hdl.Signal.mealy {d : Hdl.Core.ClockDomain} {S I O : Type} (f : S → I → S × O) (st : S) (xs : Signal d I) : Signal d O
   | .head => (f st xs.head).2
@@ -268,15 +268,15 @@ def Hdl.Signal.register_zero {d : Hdl.Core.ClockDomain} {A : Type} (init : A) (s
 def Hdl.Signal.register_succ {d : Hdl.Core.ClockDomain} {A : Type} (init : A) (s : Signal d A) (t : Nat) :
     Hdl.Signal.at (Hdl.Signal.register init s) (Nat.succ t) = Hdl.Signal.at s t := rfl
 
-/-- A `mealy` signal is the Mealy machine's output trace (`Mealy.outAt`, lib/Trace.wiz),
+/-- A `mealy` signal is the Trace.Mealy machine's output trace (`Trace.Mealy.outAt`, lib/Trace.wiz),
 at every cycle. -/
 def Hdl.Signal.mealy_at {d : Hdl.Core.ClockDomain} {S I O : Type} (f : S → I → S × O) :
     (t : Nat) → (s : S) → (xs : Signal d I) →
-    Hdl.Signal.at (Hdl.Signal.mealy f s xs) t = Mealy.outAt f s (Hdl.Signal.toTrace xs) t
+    Hdl.Signal.at (Hdl.Signal.mealy f s xs) t = Trace.Mealy.outAt f s (Hdl.Signal.toTrace xs) t
   | .zero, s, xs => rfl
   | .succ t, s, xs =>
     Logic.Eq.trans (Hdl.Signal.mealy_at f t (f s xs.head).1 xs.tail)
-      (Logic.Eq.symm (Mealy.outAt_succ f s (Hdl.Signal.toTrace xs) t))
+      (Logic.Eq.symm (Trace.Mealy.outAt_succ f s (Hdl.Signal.toTrace xs) t))
 
 ------------------------------------------------------------------------------------
 -- Equivalence: pointwise (equality at ν is stuck)
@@ -390,7 +390,7 @@ def Hdl.Signal.bundle2 {d : Hdl.Core.ClockDomain} {A B : Type} (p : Signal d A �
 ------------------------------------------------------------------------------------
 -- The bridge to `Hdl.Core.Circuit`
 
-/-- A circuit driven by a signal: the Mealy machine of its step, from its power-on
+/-- A circuit driven by a signal: the Trace.Mealy machine of its step, from its power-on
 state. -/
 def Hdl.Signal.ofCircuit {d : Hdl.Core.ClockDomain} {i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Signal d (Hdl.Core.HwTy.El i)) : Signal d (Hdl.Core.HwTy.El o) :=
   Hdl.Signal.mealy (Hdl.Core.Circuit.stepEl c) c.init xs
@@ -668,7 +668,7 @@ def Hdl.Signal.Eqv.mealy {d : Hdl.Core.ClockDomain} {S I O : Type} (f : S → I 
     {xs xs' : Signal d I} (h : Hdl.Signal.Eqv xs xs') :
     Hdl.Signal.Eqv (Hdl.Signal.mealy f st xs) (Hdl.Signal.mealy f st xs') :=
   fun (t : Nat) => Logic.Eq.trans (Hdl.Signal.mealy_at f t st xs)
-    (Logic.Eq.trans (Logic.Eq.congrArg (fun (σ : Trace I) => Mealy.outAt f st σ t) (Hdl.Signal.Eqv.toTrace h))
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (σ : Trace I) => Trace.Mealy.outAt f st σ t) (Hdl.Signal.Eqv.toTrace h))
       (Logic.Eq.symm (Hdl.Signal.mealy_at f t st xs')))
 
 /-- Congruence for the circuit bridge: equivalent inputs give an equivalent signal. This

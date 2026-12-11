@@ -5158,6 +5158,13 @@ def selfHostHostGroup : Group where
         let mut hung := #[]
         let mut log := ""
         for c in selfHostGroup.cases, i in [0:selfHostGroup.cases.length] do
+          -- The 400-term differential builds the host frontend's kernel on a split
+          -- build (the single-TU -O0 selfhost compile exceeded an hour); it does not
+          -- invoke the self-hosted compiler, so it cannot witness the stub. Every other
+          -- case must.
+          if c.name.startsWith "the Wiz kernel agrees with the Lean kernel (400 random terms)" then
+            log := log ++ s!"{i}: host-only (no self-hosted pipeline): {c.name}\n"
+            continue
           let elapsed := ((← IO.monoMsNow) - began) / 1000
           if elapsed > sweepBound then
             throw (IO.userError s!"the stub sweep ran {elapsed} s (bound {sweepBound} s) without finishing: {i} of {selfHostGroup.cases.length} cases were not run; the meta-case cannot check the pipeline group within its job's limit\n{log}")

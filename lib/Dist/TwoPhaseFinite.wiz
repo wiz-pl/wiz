@@ -43,8 +43,8 @@ def List.eqBy_sound {A : Type} (eq : A → A → Bool)
   | .nil, .cons y ys, h => absurd h.1
   | .cons x xs, .nil, h => absurd h.1
   | .cons x xs, .cons y ys, h =>
-      let hx := Bool.and_true_left (eq x y) (List.eqBy eq xs ys) h
-      let hr := Bool.and_true_right (eq x y) (List.eqBy eq xs ys) h
+      let hx := Trace.Bool.and_true_left (eq x y) (List.eqBy eq xs ys) h
+      let hr := Trace.Bool.and_true_right (eq x y) (List.eqBy eq xs ys) h
       Logic.Eq.substProp (fun (z : A) => List.cons x xs = List.cons z ys) (he x y hx)
         (Logic.Eq.congrArg (List.cons x) (List.eqBy_sound eq he xs ys hr))
 
@@ -175,9 +175,9 @@ def TwoPC.Small.mk_congr (c c' : Phase) (p p' : List Phase) (hc : c = c') (hp : 
 /-- `beq2` is sound. -/
 def TwoPC.Small.beq2_sound (s t : TwoPC.Small 2) (h : TwoPC.Small.beq2 s t = .true) : s = t :=
   TwoPC.Small.mk_congr s.c t.c s.p t.p
-    (Phase.eq_sound s.c t.c (Bool.and_true_left (Phase.eq s.c t.c) (List.eqBy Phase.eq s.p t.p) h))
+    (Phase.eq_sound s.c t.c (Trace.Bool.and_true_left (Phase.eq s.c t.c) (List.eqBy Phase.eq s.p t.p) h))
     (List.eqBy_sound Phase.eq Phase.eq_sound s.p t.p
-      (Bool.and_true_right (Phase.eq s.c t.c) (List.eqBy Phase.eq s.p t.p) h))
+      (Trace.Bool.and_true_right (Phase.eq s.c t.c) (List.eqBy Phase.eq s.p t.p) h))
 
 /-- `beq2` is complete. -/
 def TwoPC.Small.beq2_complete (s t : TwoPC.Small 2) (h : s = t) : TwoPC.Small.beq2 s t = .true :=

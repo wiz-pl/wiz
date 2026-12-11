@@ -87,8 +87,8 @@ structure St where
   line : Nat
   col : Nat
   session : Nat
-  goals : Option TacView
-  term : Option Goal
+  goals : Option Infoview.TacView
+  term : Option Infoview.Goal
   sel : Nat
   scroll : Nat
   info : List String
@@ -98,15 +98,15 @@ structure St where
   got : Nat
   opts : Opts
   -- (11w) what else is at the cursor (`wiz/interactiveInfo`)
-  items : List InfoItem
+  items : List Infoview.InfoItem
 
 def St.setConn (s : St) (fd : Nat) (buf : List Char) (next : Nat) (pending : List (Nat × Nat)) : St :=
   St.mk fd buf next pending s.uri s.line s.col s.session s.goals s.term s.sel s.scroll s.info s.status s.width s.height s.got s.opts s.items
 def St.setDoc (s : St) (uri : String) (line col session : Nat) : St :=
   St.mk s.fd s.buf s.next s.pending uri line col session s.goals s.term s.sel s.scroll s.info s.status s.width s.height s.got s.opts s.items
-def St.setGoals (s : St) (goals : Option TacView) (session : Nat) : St :=
+def St.setGoals (s : St) (goals : Option Infoview.TacView) (session : Nat) : St :=
   St.mk s.fd s.buf s.next s.pending s.uri s.line s.col session goals s.term 0 0 .nil s.status s.width s.height (s.got + 1) s.opts s.items
-def St.setTerm (s : St) (term : Option Goal) : St :=
+def St.setTerm (s : St) (term : Option Infoview.Goal) : St :=
   St.mk s.fd s.buf s.next s.pending s.uri s.line s.col s.session s.goals term 0 0 .nil s.status s.width s.height (s.got + 1) s.opts s.items
 def St.setSel (s : St) (sel scroll : Nat) : St :=
   St.mk s.fd s.buf s.next s.pending s.uri s.line s.col s.session s.goals s.term sel scroll s.info s.status s.width s.height s.got s.opts s.items
@@ -117,31 +117,31 @@ def St.setStatus (s : St) (status : String) : St :=
 def St.setSize (s : St) (w h : Nat) : St :=
   St.mk s.fd s.buf s.next s.pending s.uri s.line s.col s.session s.goals s.term s.sel s.scroll s.info s.status w h s.got s.opts s.items
 
-def St.setItems (s : St) (items : List InfoItem) : St :=
+def St.setItems (s : St) (items : List Infoview.InfoItem) : St :=
   St.mk s.fd s.buf s.next s.pending s.uri s.line s.col s.session s.goals s.term 0 0 .nil s.status s.width s.height (s.got + 1) s.opts items
 
-def St.view (s : St) : View := View.ofInfo s.width s.goals s.term s.items
+def St.view (s : St) : Infoview.View := Infoview.View.ofInfo s.width s.goals s.term s.items
 -- rows for the goals: all but the status bar, the rule and the info line
 def St.bodyRows (s : St) : Nat := s.height - 3
 
 -- ## Talking to the server
 
 def St.send (s : St) (method : String) (params : Json) (kind : Nat) : IO St := do
-  ok ← Sock.send s.fd (Rpc.frame (Rpc.request s.next method params));
+  ok ← Sock.send s.fd (Infoview.Rpc.frame (Infoview.Rpc.request s.next method params));
   IO.pure (St.setConn s s.fd s.buf (s.next + 1) (.cons (s.next, kind) s.pending))
 def St.notify (s : St) (method : String) (params : Json) : IO Unit := do
-  ok ← Sock.send s.fd (Rpc.frame (Json.render (Json.mkObj (.cons (Json.field "jsonrpc" (Json.mkStr "2.0"))
+  ok ← Sock.send s.fd (Infoview.Rpc.frame (Json.render (Json.mkObj (.cons (Json.field "jsonrpc" (Json.mkStr "2.0"))
     (.cons (Json.field "method" (Json.mkStr method)) (.cons (Json.field "params" params) .nil))))));
   IO.pure ()
 
 -- the goals and the expected type at the cursor
 def St.refresh (s : St) : IO St := do
-  s1 ← St.send s "wiz/interactiveGoals" (Rpc.position s.uri s.line s.col) 1;
-  s2 ← St.send s1 "wiz/interactiveTermGoal" (Rpc.position s.uri s.line s.col) 2;
-  St.send s2 "wiz/interactiveInfo" (Rpc.position s.uri s.line s.col) 4
+  s1 ← St.send s "wiz/interactiveGoals" (Infoview.Rpc.position s.uri s.line s.col) 1;
+  s2 ← St.send s1 "wiz/interactiveTermGoal" (Infoview.Rpc.position s.uri s.line s.col) 2;
+  St.send s2 "wiz/interactiveInfo" (Infoview.Rpc.position s.uri s.line s.col) 4
 
 -- what the selected subterm is
-def St.askInfo (s : St) : IO St := match Tagged.nthTag (View.tags (St.view s)) (s.sel - 1) with
+def St.askInfo (s : St) : IO St := match Tagged.nthTag (Infoview.View.tags (St.view s)) (s.sel - 1) with
   | .none => IO.pure (St.setInfo s .nil)
   | .some t => St.send s "wiz/subtermInfo" (Json.mkObj (.cons (Json.field "textDocument" (Json.mkObj (.cons (Json.field "uri" (Json.mkStr s.uri)) .nil)))
       (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (TagInfo.ref t))) .nil)))) 3
@@ -183,7 +183,7 @@ def St.onResponse (s : St) (j : Json) : IO St :=
   let kind := Infoview.lookup s.pending id;
   let s1 := St.setConn s s.fd s.buf s.next (Infoview.remove s.pending id);
   match Json.get j "error" with
-  | .some e => match Rpc.contentModified e with
+  | .some e => match Infoview.Rpc.contentModified e with
     -- the document changed; ask again
     | .true => St.refresh (St.setStatus s1 "document changed")
     -- (an error for the goals or the expected type counts as nothing to show)
@@ -204,15 +204,15 @@ def St.onResponse (s : St) (j : Json) : IO St :=
     match Nat.beq kind 1 with
     | .true => match Json.isNull r with
       | .true => IO.pure (St.setGoals s1 .none s1.session)
-      | .false => IO.pure (St.setGoals s1 (.some (TacView.ofJson r)) (Json.getNat r "session"))
+      | .false => IO.pure (St.setGoals s1 (.some (Infoview.TacView.ofJson r)) (Json.getNat r "session"))
     | .false => match Nat.beq kind 2 with
       | .true => match Json.get r "goal" with
-        | .some g => IO.pure (St.setTerm s1 (.some (Goal.ofJson g)))
+        | .some g => IO.pure (St.setTerm s1 (.some (Infoview.Goal.ofJson g)))
         | .none => IO.pure (St.setTerm s1 .none)
       | .false => match Nat.beq kind 3 with
         | .true => IO.pure (St.setInfo s1 (Infoview.infoLines r))
         | .false => match Nat.beq kind 4 with
-          | .true => IO.pure (St.setItems s1 (Items.ofJson r))
+          | .true => IO.pure (St.setItems s1 (Infoview.Items.ofJson r))
           | .false => IO.pure s1
 
 def St.onMessage (s : St) (j : Json) : IO St := match Json.get j "method" with
@@ -236,7 +236,7 @@ def St.onMessage (s : St) (j : Json) : IO St := match Json.get j "method" with
     | .none => IO.pure s
 
 -- every complete message in the buffer
-partial def St.drain (s : St) : IO St := match Rpc.unframe s.buf with
+partial def St.drain (s : St) : IO St := match Infoview.Rpc.unframe s.buf with
   | .none => IO.pure s
   | .some m =>
     let s1 := St.setConn s s.fd m.2 s.next s.pending;
@@ -285,7 +285,7 @@ def St.frame (s : St) : String :=
       | .true => "←/→ select  ↑/↓ out/in  j/k scroll  r refresh  q quit"
       | .false => "";
   String.mk (Infoview.moveTo 0 (Infoview.sgr "7" (List.append title (List.append pad
-    (Infoview.clearEol (Infoview.bodyRows s.sel (Infoview.drop s.scroll (View.lines v)) 1 (St.bodyRows s)
+    (Infoview.clearEol (Infoview.bodyRows s.sel (Infoview.drop s.scroll (Infoview.View.lines v)) 1 (St.bodyRows s)
       (Infoview.moveTo (s.height - 2) (Infoview.sgr "2" (List.append (Infoview.repeat s.width 9472)
         (Infoview.moveTo (s.height - 1) (Infoview.sgr "36" (List.append (Infoview.fit s.width infoText)
           (Infoview.clearEol .nil)))))))))))))
@@ -296,7 +296,7 @@ def St.draw (s : St) : IO Unit := Term.out (St.frame s)
 -- after the selection moved: scroll it into view, ask what it is
 def St.select (s : St) (sel : Nat) : IO St :=
   let v := St.view s;
-  let line := Infoview.selLine sel (View.lines v) 0;
+  let line := Infoview.selLine sel (Infoview.View.lines v) 0;
   let rows := Nat.max (St.bodyRows s) 1;
   let scroll : Nat := match Nat.lt line s.scroll with
     | .true => line
@@ -306,9 +306,9 @@ def St.select (s : St) (sel : Nat) : IO St :=
   St.askInfo (St.setSel s sel (match Nat.beq sel 0 with
     | .true => s.scroll
     | .false => scroll))
-def St.nav (s : St) (n : Nav) : IO St := St.select s (View.navigate (St.view s) s.sel n)
+def St.nav (s : St) (n : Nav) : IO St := St.select s (Infoview.View.navigate (St.view s) s.sel n)
 def St.scrollBy (s : St) (down : Bool) (k : Nat) : St :=
-  let total := List.length (View.lines (St.view s));
+  let total := List.length (Infoview.View.lines (St.view s));
   let maxScroll := total - Nat.max (St.bodyRows s) 1;
   St.setSel s s.sel (match down with
     | .true => Nat.max 0 (match Nat.lt maxScroll (s.scroll + k) with
@@ -326,7 +326,7 @@ def Infoview.nthLine : List (List Piece) → Nat → Option (List Piece)
   | .cons l _, .zero => .some l
   | .cons _ ls, .succ n => Infoview.nthLine ls n
 -- `none`: quit
-def St.key (s : St) (k : Key) : IO (Option St) := match k with
+def St.key (s : St) (k : Infoview.Key) : IO (Option St) := match k with
   | .right => do x ← St.nav s .next; IO.pure (.some x)
   | .left => do x ← St.nav s .prev; IO.pure (.some x)
   | .backtab => do x ← St.nav s .prev; IO.pure (.some x)
@@ -337,7 +337,7 @@ def St.key (s : St) (k : Key) : IO (Option St) := match k with
   | .pageUp => IO.pure (.some (St.scrollBy s .false (St.bodyRows s)))
   | .home => IO.pure (.some (St.setSel s s.sel 0))
   | .mouse b x y press => match Bool.and press (Nat.beq b 0) with
-    | .true => match Infoview.nthLine (Infoview.drop s.scroll (View.lines (St.view s))) (y - 2) with
+    | .true => match Infoview.nthLine (Infoview.drop s.scroll (Infoview.View.lines (St.view s))) (y - 2) with
       | .some l => do sx ← St.select s (Infoview.tagAt l (x - 1)); IO.pure (.some sx)
       | .none => IO.pure (.some s)
     | .false => match Nat.beq b 64 with
@@ -363,7 +363,7 @@ def St.key (s : St) (k : Key) : IO (Option St) := match k with
                   | .true => do x ← St.moveLine s .false; IO.pure (.some x)
                   | .false => IO.pure (.some s)
   | _ => IO.pure (.some s)
-partial def St.keys (s : St) (ks : List Key) : IO (Option St) := match ks with
+partial def St.keys (s : St) (ks : List Infoview.Key) : IO (Option St) := match ks with
   | .nil => IO.pure (.some s)
   | .cons k rest => do
     r ← St.key s k;
@@ -418,7 +418,7 @@ def St.onKeys (s : St) (bits : Nat) : IO (Option St) := match Infoview.bit bits 
   | .false => IO.pure (.some s)
   | .true => do
     ks ← Term.readKeys;
-    St.keys s (Key.decode (String.chars ks))
+    St.keys s (Infoview.Key.decode (String.chars ks))
 
 -- One round: wait for input, handle it, draw.
 partial def St.loop (s : St) : IO Unit := do
@@ -441,8 +441,8 @@ def printLines : List String → IO Unit
 -- dump never reads keys, and an inherited stdin at end of file is readable for ever,
 -- so `Sock.wait` would report it as a key on every round and the loop would spin.
 def St.printView (s : St) : IO Unit := match s.opts.ansi with
-  | .true => printLines (Infoview.ansiLines 0 (View.lines (St.view s)))
-  | .false => printLines (Infoview.plainLines (View.lines (St.view s)))
+  | .true => printLines (Infoview.ansiLines 0 (Infoview.View.lines (St.view s)))
+  | .false => printLines (Infoview.plainLines (Infoview.View.lines (St.view s)))
 def St.fail (msg : String) : IO Unit := do
   IO.println (String.append "wiz-infoview: " msg);
   Proc.exit 1

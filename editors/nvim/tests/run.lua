@@ -301,7 +301,11 @@ else
   test('the server starts on a wiz file and the infoview opens', function()
     vim.cmd('edit ' .. vim.fn.fnameescape(fixture))
     eq('wiz', vim.bo.filetype, 'filetype')
-    wait(20000, function()
+    -- 60 s: on a loaded CI shard the cold `wiz lsp` start (the fixture, the
+    -- toolchain's lib, the other parallel shards) exceeded the old 20 s
+    -- (run 48624215973's library-3: the case took 88 s and the client was not
+    -- up at 20 s; the infoview cases after it passed). The assertion is the same.
+    wait(60000, function()
       return require('wiz.lsp').client(0) ~= nil
     end, 'the wiz client')
     wait(5000, iv.is_open, 'the infoview window')

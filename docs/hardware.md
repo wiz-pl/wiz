@@ -8,10 +8,10 @@ controller. The libraries are described in [libraries.md](libraries.md) (section
 
 | piece | where | what it is |
 |---|---|---|
-| circuits | `hdl/src/Hdl/Core.wiz` | `Hdl.Core.Circuit i o`: a Mealy machine whose step is code over any representation `r : Hdl.Core.HwTy → Type` (values, or wires for synthesis) |
+| circuits | `hdl/src/Hdl/Core.wiz` | `Hdl.Core.Circuit i o`: a Trace.Mealy machine whose step is code over any representation `r : Hdl.Core.HwTy → Type` (values, or wires for synthesis) |
 | bundles | `hdl/src/Hdl/Core.wiz`, `hdl/src/Hdl/Optic.wiz` | structures of signals (`deriving Hdl.Core.Bundle`), with a lens per field (`deriving Lens`) |
 | memories | `hdl/src/Hdl/Core.wiz` | `Hdl.Core.HwTy.mem aw dw`, `Hdl.Core.Hw.memRead`/`memWrite`; block RAM on iCE40 |
-| traces | `lib/Trace.wiz` | `Trace A := Nat → A`, `Mealy`, invariants, refinement |
+| traces | `lib/Trace.wiz` | `Trace A := Nat → A`, `Trace.Mealy`, invariants, refinement |
 | temporal logic | `hdl/src/Hdl/Temporal.wiz` (PR #146) | `□`, `◇`, `○`, SVA-style implications, fairness, over traces |
 | property monitors | `hdl/src/Hdl/Formal.wiz` | an **unverified second rendering** of properties: `` `ifdef FORMAL `` `assert`/`assume`/`cover` monitors with `$past`/`$stable`/`anyconst`, plus a generated `.sby`; nothing relates it to the `TL` formulas. The CI case is skipped when `yosys`, `yosys-smtbmc` or `z3` is missing (`Tests/Groups/Hdl.lean:196-203`) |
 | bit reasoning | `hdl/src/Hdl/Bits.wiz` (PR, needs 22l) | laws of one-bit logic by case split; the bridge to `sat_decide` |
@@ -52,7 +52,7 @@ semantics as a lemma.
 
 ## 2. Its semantics: a trace
 
-A circuit is a Mealy machine (`Hdl.Core.Circuit.mealy c`), and its run along an input trace is a
+A circuit is a Trace.Mealy machine (`Hdl.Core.Circuit.mealy c`), and its run along an input trace is a
 trace: `Hdl.Core.Circuit.trace c xs : Trace (El o)`, with the states `Hdl.Core.Circuit.stateAt c xs`.
 Simulation (`Hdl.Core.Circuit.run`, on a list of inputs) is the prefix of it:
 `Hdl.Core.Circuit.run_take : run c (take n xs) = take n (trace c xs)`. So the waveform a
@@ -66,12 +66,12 @@ Abs × Color`). It is not hardware; it never needs to be synthesised.
 
 ## 4. Refinement: one step, then every cycle
 
-`Mealy.simulates` turns a one-step fact into a fact about every cycle of every run:
+`Trace.Mealy.simulates` turns a one-step fact into a fact about every cycle of every run:
 
 ```
 step_ok : (s : Abs) → (x : Bool × Bool) →
   Hdl.Core.Circuit.stepEl lightC (embS s) (embI x) = (embS (specStep s x).1, Color.code (specStep s x).2)
-refines xs t : Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t = embS (Mealy.stateAt specStep Abs.start xs t)
+refines xs t : Hdl.Core.Circuit.stateAt lightC (Trace.map embI xs) t = embS (Trace.Mealy.stateAt specStep Abs.start xs t)
 ```
 
 `embS` maps an abstract state to the circuit's state (the colour's code, the flag as a
@@ -90,8 +90,8 @@ C2 of the toy CPU). Three tools cover that, in increasing strength:
   equation of bits into one of Booleans, which `sat_decide` decides with a certificate
   the kernel checks (stage 28b).
 * Long closed runs (all 256 bytes through a UART at the board's baud rate) are bounded
-  checks: `Mealy.checkFrom` evaluated by `refl`, or by `native_refl` (stage 27a) when the
-  kernel's evaluation is too slow, and `Mealy.checkFrom_spec` turns the `true` into a
+  checks: `Trace.Mealy.checkFrom` evaluated by `refl`, or by `native_refl` (stage 27a) when the
+  kernel's evaluation is too slow, and `Trace.Mealy.checkFrom_spec` turns the `true` into a
   statement about the trace.
 
 ## 5. A temporal property

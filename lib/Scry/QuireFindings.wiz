@@ -94,7 +94,7 @@ def Scry.FindingsIndexRow.make (rule : String) (severity : Nat) (file : String) 
 identity are one record (the report still lists both). -/
 def Scry.fiDedupe (rows : List Scry.FindingsIndexRow) : List Scry.FindingsIndexRow :=
   List.map (fun p => p.2)
-    (U64Map.toList (U64Map.ofList (List.map (fun r => (r.id, r)) rows)))
+    (WordMap.U64Map.toList (WordMap.U64Map.ofList (List.map (fun r => (r.id, r)) rows)))
 
 /-- The numeric projection Quire stores. -/
 structure Scry.FindingKey where

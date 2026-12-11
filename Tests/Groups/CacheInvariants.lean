@@ -113,7 +113,13 @@ def invManifest (binary : UInt64) (key : Cache.Key) (entries : Array Cache.Manif
   { m0 with root := m0.rootOf }
 
 /-- The `wiz` binary the suite builds. -/
-def invWiz : IO String := do pure (← IO.FS.realPath ".lake/build/bin/wiz").toString
+def invWiz : IO String := do
+  -- the unwrapped compiler when the tests package ships it (the CI's .lake points at
+  -- that package): the user-facing `wiz` wrapper serves --cache-ro, where the
+  -- source-colocated artifacts are off by design, and the cases below write them
+  let u : System.FilePath := ".lake/build/bin/wiz-unwrapped"
+  if ← u.pathExists then pure (← IO.FS.realPath u).toString
+  else pure (← IO.FS.realPath ".lake/build/bin/wiz").toString
 
 /-- The toolchain tag of `wiz` itself: the SHA-256 of the executable that writes the layers
 these cases verify. `Cache.toolchainTag` hashes `IO.appPath`, which in a test process is the

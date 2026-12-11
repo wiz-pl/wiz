@@ -106,8 +106,8 @@ def onlyByte (b : Nat) (s : Hdl.Core.HwTy.El loopback.st) (x : Hdl.Core.HwTy.El 
 
 -- The two machines, with their types spelled out once (so that the elaborator doesn't
 -- reconstruct them from `Hdl.Core.Circuit.stepEl`'s type at every use)
-def txM : Mealy (Hdl.Core.HwTy.El txC.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Line.code) := Hdl.Core.Circuit.stepEl txC
-def loopM : Mealy (Hdl.Core.HwTy.El loopback.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Byte.code) := Hdl.Core.Circuit.stepEl loopback
+def txM : Trace.Mealy (Hdl.Core.HwTy.El txC.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Line.code) := Hdl.Core.Circuit.stepEl txC
+def loopM : Trace.Mealy (Hdl.Core.HwTy.El loopback.st) (Hdl.Core.HwTy.El Send.code) (Hdl.Core.HwTy.El Byte.code) := Hdl.Core.Circuit.stepEl loopback
 
 -- Where the runs settle: the idle transmitter, and the idle receiver holding byte `b`.
 def txIdle : Hdl.Core.HwTy.El txC.st := Hdl.Core.Bundle.toEl Tx.bundle Tx.idleState
@@ -136,28 +136,28 @@ def sendOnce_from (b : Nat) : Hdl.Temporal.Trace.From (sendOnce b) F quiet := Hd
 
 -- "The line is idle-high outside frames", at every cycle, when the byte is sent.
 def Uart.idleHigh_a5 :
-    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El txC.st × Hdl.Core.HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Mealy.obs txM txC.init (sendOnce 165)) 0 :=
+    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El txC.st × Hdl.Core.HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Trace.Mealy.obs txM txC.init (sendOnce 165)) 0 :=
   Hdl.Temporal.Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 165) quiet F txIdle
     (sendOnce_from 165) (refl Bool.true) (refl txIdle) txIdle_fixed txIdle_ok
 def Uart.idleHigh_00 :
-    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El txC.st × Hdl.Core.HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Mealy.obs txM txC.init (sendOnce 0)) 0 :=
+    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El txC.st × Hdl.Core.HwTy.El Send.code) => txIdleLineHigh o.1 o.2)) (Trace.Mealy.obs txM txC.init (sendOnce 0)) 0 :=
   Hdl.Temporal.Mealy.always_settled_const txM txIdleLineHigh txC.init (sendOnce 0) quiet F txIdle
     (sendOnce_from 0) (refl Bool.true) (refl txIdle) txIdle_fixed txIdle_ok
 
 -- "Every byte sent is received within 45 cycles", and "every byte reported is that byte",
 -- for ever.
 def Uart.delivers_a5 :
-    TL.within 45 (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 165 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
+    TL.within 45 (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 165 o.1 o.2)) (Trace.Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
   Hdl.Temporal.Mealy.findFrom_within loopM (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 165 o.1 o.2) 45 loopback.init (sendOnce 165) (refl .true)
 def Uart.delivers_00 :
-    TL.within 45 (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 0 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
+    TL.within 45 (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 0 o.1 o.2)) (Trace.Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
   Hdl.Temporal.Mealy.findFrom_within loopM (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => gotByte 0 o.1 o.2) 45 loopback.init (sendOnce 0) (refl .true)
 def Uart.onlyThat_a5 :
-    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => onlyByte 165 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
+    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => onlyByte 165 o.1 o.2)) (Trace.Mealy.obs loopM loopback.init (sendOnce 165)) 0 :=
   Hdl.Temporal.Mealy.always_settled_const loopM (onlyByte 165) loopback.init (sendOnce 165) quiet F (loopIdle 165)
     (sendOnce_from 165) (refl Bool.true) (refl (loopIdle 165)) (loopIdle_fixed 165) (loopIdle_ok 165)
 def Uart.onlyThat_00 :
-    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => onlyByte 0 o.1 o.2)) (Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
+    TL.always (TL.nowB (fun (o : Hdl.Core.HwTy.El loopback.st × Hdl.Core.HwTy.El Send.code) => onlyByte 0 o.1 o.2)) (Trace.Mealy.obs loopM loopback.init (sendOnce 0)) 0 :=
   Hdl.Temporal.Mealy.always_settled_const loopM (onlyByte 0) loopback.init (sendOnce 0) quiet F (loopIdle 0)
     (sendOnce_from 0) (refl Bool.true) (refl (loopIdle 0)) (loopIdle_fixed 0) (loopIdle_ok 0)
 
@@ -167,7 +167,7 @@ def Uart.arrival (b : Nat) : List Nat :=
   Hdl.Core.map (fun (o : Hdl.Core.HwTy.El Byte.code) => BitVec.toNat (Hdl.Core.Bundle.ofEl Byte.bundle o).valid)
     (Hdl.Core.Circuit.runFrom loopback loopback.init (Trace.take F (sendOnce b)))
 def Uart.prefix (n b : Nat) : Hdl.Core.Circuit.runFrom loopback loopback.init (Trace.take n (sendOnce b)) =
-    Trace.take n (Mealy.outAt loopM loopback.init (sendOnce b)) :=
+    Trace.take n (Trace.Mealy.outAt loopM loopback.init (sendOnce b)) :=
   Hdl.Core.Mealy.runFrom_take loopback n loopback.init (sendOnce b)
 def Uart.arrives_once : Hdl.Core.sum (Uart.arrival 165) = 1 := refl 1
 
@@ -250,9 +250,9 @@ def buf_step (s : Bool × D) (x : Bool × (D × Bool)) :
 
 -- So, for every input trace, the circuit's outputs are the specification's.
 def buf_refines (xs : Trace (Bool × (D × Bool))) (t : Nat) :
-    Mealy.outAt (Hdl.Core.Circuit.stepEl buf) buf.init (Trace.map embI xs) t =
-      embO (Mealy.outAt Spec.step (.false, BitVec.ofNat 8 0) xs t) :=
-  Mealy.simulatesOut (Hdl.Core.Circuit.stepEl buf) Spec.step embS embI embO buf_step (.false, BitVec.ofNat 8 0) xs t
+    Trace.Mealy.outAt (Hdl.Core.Circuit.stepEl buf) buf.init (Trace.map embI xs) t =
+      embO (Trace.Mealy.outAt Spec.step (.false, BitVec.ofNat 8 0) xs t) :=
+  Trace.Mealy.simulatesOut (Hdl.Core.Circuit.stepEl buf) Spec.step embS embI embO buf_step (.false, BitVec.ofNat 8 0) xs t
 
 -- Stability (AXI): an offered item that is not taken is offered again, unchanged, in the
 -- next cycle: `out_valid ∧ ¬out_ready |=> out_valid ∧ $stable(out_data)`.
@@ -261,7 +261,7 @@ def Spec.hold3 (d : D) : (v : Bool) → (y : D) → (r : Bool) → r = .false �
   | v, y, .true, h => absurd h.1
 def Spec.hold (d : D) (x : Bool × (D × Bool)) (h : x.2.2 = .false) : (Spec.step (.true, d) x).1 = (.true, d) :=
   Spec.hold3 d x.1 x.2.1 x.2.2 h
-def specRun (xs : Trace (Bool × (D × Bool))) : Trace (Bool × D) := Mealy.stateAt Spec.step (.false, BitVec.ofNat 8 0) xs
+def specRun (xs : Trace (Bool × (D × Bool))) : Trace (Bool × D) := Trace.Mealy.stateAt Spec.step (.false, BitVec.ofNat 8 0) xs
 def buf_stable (xs : Trace (Bool × (D × Bool))) (t : Nat) (d : D)
     (offered : specRun xs t = (.true, d)) (notTaken : (xs t).2.2 = .false) : specRun xs (Nat.succ t) = (.true, d) :=
   -- The carriers are products, so a level metavariable occurs only in an implicit
@@ -288,7 +288,7 @@ def handedOn (xs : Trace (Bool × (D × Bool))) (y : D) : TL (Bool × D) :=
   fun σ u => (xs u).2.2 = .true ∧ σ u = (.true, y)
 
 def buf_live (xs : Trace (Bool × (D × Bool))) (fair : (u : Nat) → ∃ k, (xs (Nat.add k u)).2.2 = .true)
-    (t : Nat) (accepted : (xs t).1 = .true) (ready : (Mealy.outAt Spec.step (.false, BitVec.ofNat 8 0) xs t).1 = .true) :
+    (t : Nat) (accepted : (xs t).1 = .true) (ready : (Trace.Mealy.outAt Spec.step (.false, BitVec.ofNat 8 0) xs t).1 = .true) :
     TL.eventually (handedOn xs (xs t).2.1) (specRun xs) (Nat.succ t) :=
   TL.fairStep (fun σ u => σ u = (.true, (xs t).2.1)) (handedOn xs (xs t).2.1) (fun (u : Nat) => (xs u).2.2) (specRun xs)
     (fun (u : Nat) (p : specRun xs u = (.true, (xs t).2.1)) (e : (xs u).2.2 = .false) => buf_stable xs u (xs t).2.1 p e)

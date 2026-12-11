@@ -253,11 +253,11 @@ def TwoPC.allN : (p : Nat → Bool) → Nat → Bool
 def TwoPC.allN_spec :
     (p : Nat → Bool) → (n : Nat) → TwoPC.allN p n = .true → (k : Nat) →
     Nat.lt k n = .true → p k = .true
-  | p, .zero, h, k, hk => absurd (Nat.lt_zero_absurd k hk)
-  | p, .succ n, h, .zero, hk => Bool.and_true_left (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h
+  | p, .zero, h, k, hk => absurd (Trace.Nat.lt_zero_absurd k hk)
+  | p, .succ n, h, .zero, hk => Trace.Bool.and_true_left (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h
   | p, .succ n, h, .succ k, hk =>
       TwoPC.allN_spec (fun (i : Nat) => p (Nat.succ i)) n
-        (Bool.and_true_right (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h) k hk
+        (Trace.Bool.and_true_right (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h) k hk
 
 /-- Every participant prepared, as a Boolean check over the `N` indices. -/
 def TwoPC.allPreparedB (N : Nat) (s : TwoPC N) : Bool :=
@@ -384,7 +384,7 @@ def TwoPC.natBeqFalse : (a b : Nat) → Nat.beq a b = .false → ¬ a = b :=
 /-- Every pair of numbers is equal or not (by `Nat.beq`). -/
 def TwoPC.natEqOrNe (a b : Nat) : a = b ∨ ¬ a = b :=
   Logic.Or.elim (Logic.Bool.cases (Nat.beq a b))
-    (fun (h : Nat.beq a b = .true) => Logic.Or.inl (Nat.eq_of_beq a b h))
+    (fun (h : Nat.beq a b = .true) => Logic.Or.inl (Trace.Nat.eq_of_beq a b h))
     (fun (h : Nat.beq a b = .false) => Logic.Or.inr (TwoPC.natBeqFalse a b h))
 
 /-- If the coordinator has not committed, no participant has. -/
@@ -576,8 +576,8 @@ def TwoPC.preserve (N : Nat) :
           (Bool.and (TwoPC.getPrep s i)
             (Bool.and (Phase.eq (TwoPC.getP s i) .init) (Bool.not (TwoPC.getCrashed s i)))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .prepared) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .prepared)
         (TwoPC.inv_setP_no_committed s i .prepared hinv
           (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))
@@ -588,8 +588,8 @@ def TwoPC.preserve (N : Nat) :
           (Bool.and (TwoPC.getPrep s i)
             (Bool.and (Phase.eq (TwoPC.getP s i) .init) (Bool.not (TwoPC.getCrashed s i)))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .aborted) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .aborted)
         (TwoPC.inv_setP_no_committed s i .aborted hinv
           (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))
@@ -605,9 +605,9 @@ def TwoPC.preserve (N : Nat) :
       let g := Bool.and (Phase.eq s.c .prepared)
         (Bool.and (TwoPC.allHeardB N s) (TwoPC.allPreparedB N s))
       let h := TwoPC.mem_singleIf g (TwoPC.setCommitted s) s' hmem
-      let g2 := Bool.and_true_right (Phase.eq s.c .prepared) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ h.1)
-      let hp := Bool.and_true_right (TwoPC.allHeardB N s) _ g2
+      let g2 := Trace.Bool.and_true_right (Phase.eq s.c .prepared) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ h.1)
+      let hp := Trace.Bool.and_true_right (TwoPC.allHeardB N s) _ g2
       let hall : TwoPC.allPrepared s :=
         fun (j : Nat) (hj : Nat.lt j N = .true) =>
           Phase.eq_sound (TwoPC.getP s j) .prepared
@@ -624,8 +624,8 @@ def TwoPC.preserve (N : Nat) :
         (Bool.and (Phase.eq s.c .committed)
           (Bool.and (Phase.eq (TwoPC.getP s i) .prepared) (Bool.not (TwoPC.getCrashed s i))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .committed) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .committed (Bool.and_true_left (Phase.eq s.c .committed) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .committed (Trace.Bool.and_true_left (Phase.eq s.c .committed) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .committed)
         (TwoPC.inv_setP_committed s i hinv hc) h.2.1 h.2.2.1
   | .abort i, s, s', hinv, hmem =>
@@ -633,8 +633,8 @@ def TwoPC.preserve (N : Nat) :
         (Bool.and (Phase.eq s.c .aborted)
           (Bool.and (Phase.eq (TwoPC.getP s i) .prepared) (Bool.not (TwoPC.getCrashed s i))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .aborted) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .aborted (Bool.and_true_left (Phase.eq s.c .aborted) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .aborted (Trace.Bool.and_true_left (Phase.eq s.c .aborted) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .aborted)
         (TwoPC.inv_setP_no_committed s i .aborted hinv
           (fun (hcomm : s.c = .committed) => Phase.aborted_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))

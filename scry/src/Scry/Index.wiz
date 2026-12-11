@@ -10,7 +10,7 @@ once here and passes it down; the representation is private to this module.
 `Scry.Index.NameMap V` is a hash-bucketed map from `String` to `V`. The bucket key is an
 FNV-1a hash of the name and each bucket keeps the names it holds, so a collision only
 makes the bucket longer and equality is always decided by `String.eq` (the same shape
-`Scry.TupleRel`'s hash index uses). A compiled `U64Map` is the native open-addressing
+`Scry.TupleRel`'s hash index uses). A compiled `WordMap.U64Map` is the native open-addressing
 table; the kernel/interpreter model is its sorted `PMap`, so a lookup is O(log n) there
 and expected O(1) in a `grail` build.
 
@@ -38,21 +38,21 @@ def Scry.Index.hashName (s : String) : U64 :=
 stored lists are the authoritative values. Insertion prepends to a bucket, so building
 with `fromList`'s `foldr` preserves the input order. -/
 structure Scry.Index.NameMap (V : Type) where
-  buckets : U64Map (List (String × V))
+  buckets : WordMap.U64Map (List (String × V))
 
-def Scry.Index.NameMap.empty {V : Type} : Scry.Index.NameMap V := Scry.Index.NameMap.mk U64Map.empty
+def Scry.Index.NameMap.empty {V : Type} : Scry.Index.NameMap V := Scry.Index.NameMap.mk WordMap.U64Map.empty
 
 /-- Add `k ↦ v`. The value list a key owns is ordered by insertion; `find` sees the most
 recent value and `findAll` every value (the program and model tables need duplicates). -/
 def Scry.Index.NameMap.insert {V : Type} (m : Scry.Index.NameMap V) (k : String) (v : V) :
     Scry.Index.NameMap V :=
   let h := Scry.Index.hashName k;
-  let b := U64Map.findD m.buckets h .nil;
-  Scry.Index.NameMap.mk (U64Map.insert m.buckets h (List.cons (k, v) b))
+  let b := WordMap.U64Map.findD m.buckets h .nil;
+  Scry.Index.NameMap.mk (WordMap.U64Map.insert m.buckets h (List.cons (k, v) b))
 
 /-- The first value stored for `k` (`none` when it is absent). -/
 def Scry.Index.NameMap.find {V : Type} (m : Scry.Index.NameMap V) (k : String) : Option V :=
-  match U64Map.find m.buckets (Scry.Index.hashName k) with
+  match WordMap.U64Map.find m.buckets (Scry.Index.hashName k) with
   | .none => .none
   | .some b => match List.find (fun p => String.eq p.1 k) b with
     | .none => .none
@@ -60,7 +60,7 @@ def Scry.Index.NameMap.find {V : Type} (m : Scry.Index.NameMap V) (k : String) :
 
 /-- Every value stored for `k`, in insertion order (duplicates included). -/
 def Scry.Index.NameMap.findAll {V : Type} (m : Scry.Index.NameMap V) (k : String) : List V :=
-  match U64Map.find m.buckets (Scry.Index.hashName k) with
+  match WordMap.U64Map.find m.buckets (Scry.Index.hashName k) with
   | .none => .nil
   | .some b => List.map (fun p => p.2) (List.filter (fun p => String.eq p.1 k) b)
 

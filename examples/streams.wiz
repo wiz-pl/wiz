@@ -30,7 +30,7 @@ def register {A : Type} (init : A) (s : Stream A) : Stream A
 -- The coconstructor: `Stream.mk h t` (or `.mk h t`) is the same cell.
 def zeroThenNats : Stream Nat := .mk .zero (nats .zero)
 
--- A Mealy machine: the state is the explicit arguments (`coit`).
+-- A Trace.Mealy machine: the state is the explicit arguments (`coit`).
 def mealy {S I O : Type} (f : S → I → S × O) (st : S) (i : Stream I) : Stream O
   | .head => (f st i.head).2
   | .tail => mealy f (f st i.head).1 i.tail

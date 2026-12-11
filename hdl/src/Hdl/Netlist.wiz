@@ -3,9 +3,9 @@ import Hdl.Core
 # Hdl.Netlist: the simulation theorem
 
 A `Hdl.Core.Circuit` (`Hdl.Core`) has two simulations: the value simulation `Hdl.Core.Circuit.run` (the
-Mealy step at `Hdl.Core.HwTy.El` values) and the netlist simulation `Hdl.Core.Netlist.simulate` (the
+Trace.Mealy step at `Hdl.Core.HwTy.El` values) and the netlist simulation `Hdl.Core.Netlist.simulate` (the
 synthesised netlist's nodes). They are different programs, so their agreement is a
-theorem, not a definition. This file proves it for the *Mealy core* subset:
+theorem, not a definition. This file proves it for the *Trace.Mealy core* subset:
 
 * one clock (`Hdl.Core.Netlist.clocks = [Hdl.Core.ClockDomain.sys]`),
 * no memories (`Hdl.Core.Netlist.mems = []`),
@@ -167,7 +167,7 @@ def Hdl.Netlist.Core.Netlist.StepOk {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circu
   q.1 = Hdl.Core.HwTy.leaves o (Hdl.Core.Circuit.stepEl c s x).2 ∧
     q.2 = Hdl.Core.HwTy.leaves c.st (Hdl.Core.Circuit.stepEl c s x).1
 
-/-- The smallest simulation relation for the single-clock, memoryless Mealy core: the
+/-- The smallest simulation relation for the single-clock, memoryless Trace.Mealy core: the
 netlist's initial register leaves are the circuit's initial state leaves, and one netlist
 cycle implements one `Hdl.Core.Circuit.stepEl`. -/
 structure Hdl.Netlist.Core.Circuit.Simulates {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Hdl.Core.Netlist) where
@@ -202,7 +202,7 @@ def Hdl.Netlist.Core.Circuit.Simulates.runFrom {ω i o : Hdl.Core.HwTy} {0 c : H
           List.cons (Hdl.Core.HwTy.leaves o (Hdl.Core.Circuit.stepEl c s x).2) ys)
           (Hdl.Netlist.Core.Circuit.Simulates.runFrom h (Hdl.Core.Circuit.stepEl c s x).1 xs)))
 
-/-- **The simulation theorem.** For a circuit and a netlist in the Mealy-core subset
+/-- **The simulation theorem.** For a circuit and a netlist in the Trace.Mealy-core subset
 (`Hdl.Netlist.Core.Circuit.Simulates`), the netlist simulation of any finite input trace is the value
 simulation, cycle for cycle. -/
 def Hdl.Netlist.Core.Circuit.Simulates.simulate_eq_run {ω i o : Hdl.Core.HwTy} {0 c : Hdl.Core.Circuit i o} {0 n : Hdl.Core.Netlist}

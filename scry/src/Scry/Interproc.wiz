@@ -30,7 +30,7 @@ For a direct call `r = f(a0, …, an)` at point `n`:
 
 * **argument -> parameter.** If `ai` is tainted at `n` (a tainted definition reaches the
   call), then parameter `i` of `f` is marked tainted. A tainted parameter is seeded at
-  `f`'s entry as an extra definition (`Scry.Analysis.fnInfoWith`), so the intraprocedural
+  `f`'s entry as an extra definition (`Scry.Engine.Analysis.fnInfoWith`), so the intraprocedural
   rules carry it from there.
 * **return value.** A function summarises to `retTainted` when a `ret x` uses a tainted
   `x`. At every call site to a function whose summary says so, the call's result
@@ -275,7 +275,7 @@ def Scry.contribAdd : List (String × List Nat) → String → List Nat → List
 structure Scry.TaintIdxEntry where
   name : String
   info : Scry.FnInfo
-  idx : U64Map (List Nat)
+  idx : WordMap.U64Map (List Nat)
   retTainted : Bool
 
 /-- Build one taint entry per function result (one pass over its taint rows). -/

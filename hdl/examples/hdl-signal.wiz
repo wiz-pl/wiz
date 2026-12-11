@@ -1,4 +1,4 @@
--- Clash-style signals (hdl/src/Hdl/Signal.wiz, stage 34a): counters as Mealy machines,
+-- Clash-style signals (hdl/src/Hdl/Signal.wiz, stage 34a): counters as Trace.Mealy machines,
 -- registers, combinational `Hdl.Core.Hw` code and bundles on signals, a temporal property, and
 -- wiz-rv's baud generator driven as a signal through `Hdl.Signal.ofCircuit`. Checked by the
 -- `hdl-signal` test group, which also checks that a size-keeping register, a
@@ -14,7 +14,7 @@ def Sys : Hdl.Core.ClockDomain := Hdl.Core.ClockDomain.sys
 ------------------------------------------------------------------------------------
 -- Counters
 
--- an unbounded counter, as a Mealy machine with no input
+-- an unbounded counter, as a Trace.Mealy machine with no input
 def natCounter {d : Hdl.Core.ClockDomain} : Signal d Nat :=
   Hdl.Signal.mealy (fun (s : Nat) (u : Unit) => (Nat.succ s, s)) Nat.zero (Hdl.Signal.pure ())
 

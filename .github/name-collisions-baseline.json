@@ -50,18 +50,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "lib/Infoview.wiz",
-      "name": "Goal",
-      "modules": [
-        "lib/Infoview.wiz",
-        "selfhost/Match.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: lib/Infoview.wiz (the infoview protocol) and selfhost/Match.wiz (the self-hosted frontend) are independent programs. Neither imports the other, transitively, and no scanned module imports both, so Goal cannot be loaded twice in one run.",
-      "owner": "Infoview (lib/Infoview.wiz) and the self-hosted frontend (selfhost/Match.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "lib/Scope.wiz",
       "name": "Scope",
       "modules": [

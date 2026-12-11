@@ -24,7 +24,7 @@ Hand-built Wil programs for the S4 rule pack and interprocedural engine
 * `indirectProgram` — a call through a function value: the graph records it as unknown,
   so neither its argument nor its result carries taint.
 
-Point numbering follows `Scry.Analysis` (statements then a terminator per block); the
+Point numbering follows `Scry.Engine.Analysis` (statements then a terminator per block); the
 comments name the interesting ones.
 
 The rule pack is `Scry.demoPackText` / `Scry.demoRules`: command injection (including

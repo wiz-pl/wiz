@@ -31,15 +31,15 @@ contract.
 
 `AnalysisSpec.sem` is the semantics the analysis runs on and `lift` reads the Wil program
 the frontends produce as a unit of that semantics. A bounds row is
-`Scry.Registry.boundsAnalysis Scry.Wil.concrete …`: the same function with a second `Sem` and a
+`Scry.Registry.boundsAnalysis Scry.Engine.Wil.concrete …`: the same function with a second `Sem` and a
 `lift` for its `Ir` is a second row, not a second pipeline. `run` receives the lifted
 `Ir`, so the engine really passes the semantics through; nothing re-reads
-`Scry.Wil.concrete` behind the analysis's back. (`Scry.Lifetime` is not yet
+`Scry.Engine.Wil.concrete` behind the analysis's back. (`Scry.Lifetime` is not yet
 event-parameterised — that is P1 — so its row names the default semantics it does read.)
 
 ## Why the table is an inductive, not `List`
 
-`Scry.Sem Scry.Event` has `Type`-valued fields, so a semantics value is `Type 1`, and a
+`Scry.Engine.Sem Scry.Engine.Event` has `Type`-valued fields, so a semantics value is `Type 1`, and a
 structure that stores one is itself `Type 1`. Wiz's `List (A : Type)` cannot hold it (the
 same reason `lib/Eff.wiz` declares `Row : Type 1` instead of using `List Effect`).
 `AnalysisTable` is the small cons-list that can; every helper below is the list operation
@@ -90,7 +90,7 @@ frontend's Wil program is read as one of its units, and the analysis itself. -/
 structure Scry.Registry.AnalysisSpec where
   checks : List String
   label : String
-  sem : Scry.Sem Scry.Event
+  sem : Scry.Engine.Sem Scry.Engine.Event
   lift : Wil.Program → sem.Ir
   run : Scry.Registry.AnalysisInput → sem.Ir → Scry.Registry.AnalysisOutput
 
@@ -105,8 +105,8 @@ inductive Scry.Registry.AnalysisTable : Type 1 where
 /-- The two out-of-bounds rules as one analysis: `Scry.boundsCheckWith` already reads both
 `check` names from the pack, so one row serves both and the per-function finding order is
 the order the analysis has always produced. `s` is the semantics whose `events` the
-analysis consumes; the default row passes `Scry.Wil.concrete`. -/
-def Scry.Registry.boundsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+analysis consumes; the default row passes `Scry.Engine.Wil.concrete`. -/
+def Scry.Registry.boundsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["out-of-bounds-write", "out-of-bounds-read"]
     "bounds"
@@ -120,7 +120,7 @@ def Scry.Registry.boundsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program �
 bundle directly (its event parameterisation is P1), so its row names the default semantics
 and uses the Wil-shaped entry; the row shape is the same as bounds', so extending it later
 is an edit to this constructor, not to either pipeline. -/
-def Scry.Registry.lifetimeAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+def Scry.Registry.lifetimeAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["use-after-free"]
     "lifetime"
@@ -132,7 +132,7 @@ def Scry.Registry.lifetimeAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program
 /-- The read-count premise rule (`Scry.Reads`). It reads only the program, so the row's
 semantics are the default Wil one and the lifted `Ir` is unused; a method with two or
 more read terminals is one finding. -/
-def Scry.Registry.readsAnalysis (s : Scry.Sem Scry.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
+def Scry.Registry.readsAnalysis (s : Scry.Engine.Sem Scry.Engine.Event) (lift : Wil.Program → s.Ir) : Scry.Registry.AnalysisSpec :=
   Scry.Registry.AnalysisSpec.mk
     ["one-read-one-statement"]
     "reads"
@@ -146,11 +146,11 @@ warnings, so this order is byte-for-byte the old sequence's output. The read-cou
 last: it is opt-in (no default pack selects it), so it can only append. -/
 def Scry.Registry.analyses : Scry.Registry.AnalysisTable :=
   .cons
-    (Scry.Registry.lifetimeAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+    (Scry.Registry.lifetimeAnalysis Scry.Engine.Wil.concrete (fun p => Scry.Engine.WilTarget.mk p "" .nil))
     (.cons
-      (Scry.Registry.boundsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+      (Scry.Registry.boundsAnalysis Scry.Engine.Wil.concrete (fun p => Scry.Engine.WilTarget.mk p "" .nil))
       (.cons
-        (Scry.Registry.readsAnalysis Scry.Wil.concrete (fun p => Scry.WilTarget.mk p "" .nil))
+        (Scry.Registry.readsAnalysis Scry.Engine.Wil.concrete (fun p => Scry.Engine.WilTarget.mk p "" .nil))
         .nil))
 
 -- ## Table operations

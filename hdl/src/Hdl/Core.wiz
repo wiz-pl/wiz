@@ -14,7 +14,7 @@ notes are in drafts/hdl/Synth.wiz and wiz-notes/hdl-usability.md.
 Combinational logic is *tagless-final* code, polymorphic in its representation
 `r : Hdl.Core.HwTy → Type` (the class `Hdl.Core.Hw`), with two instances: values (`Hdl.Core.HwTy.El`, for simulation
 and proofs) and wires (`Hdl.Core.Wire`, for netlist construction). The same definition is both the
-specification and the hardware. A sequential circuit is a `Hdl.Core.Circuit i o`, a Mealy machine
+specification and the hardware. A sequential circuit is a `Hdl.Core.Circuit i o`, a Trace.Mealy machine
 whose step is such code; its state is the registers.
 
 * **Types are codes** (`Hdl.Core.HwTy`): bit vectors, products, and `named s t`, a type with a name
@@ -1701,10 +1701,10 @@ def Hdl.Core.Net.finish (name : String) (clocks : List Hdl.Core.ClockDomain) (do
     (Hdl.Core.map (fun (m : Hdl.Core.NetMem) => Hdl.Core.NetMem.withDom dom (Hdl.Core.NetMem.remap r.2 m)) mems) clocks (Hdl.Core.reverse s.errs)
 
 ------------------------------------------------------------------------------------
--- Circuits: Mealy machines whose step is tagless-final code. The only way to make
+-- Circuits: Trace.Mealy machines whose step is tagless-final code. The only way to make
 -- feedback: the state is a register.
 
-/-- A sequential circuit: a Mealy machine with state type `st`, initial state `init` and a
+/-- A sequential circuit: a Trace.Mealy machine with state type `st`, initial state `init` and a
 step that is hardware code (at every representation): from the current state and the
 input, the next state and the output. The state is the registers; this is the only way
 to make feedback.
@@ -1753,31 +1753,31 @@ def Hdl.Core.Circuit.runAcc_eq {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o
 def Hdl.Core.Circuit.run_eq {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : List (Hdl.Core.HwTy.El i)) : Hdl.Core.Circuit.run c xs = Hdl.Core.Circuit.runFrom c c.init xs :=
   Hdl.Core.Circuit.runAcc_eq c c.init xs List.nil
 
-/-- The infinite semantics (lib/Trace.wiz): a circuit is a Mealy machine, and its run along
+/-- The infinite semantics (lib/Trace.wiz): a circuit is a Trace.Mealy machine, and its run along
 an input trace is a trace. `run` and `runFrom` are its finite prefixes
 (`Hdl.Core.Mealy.runFrom_take`, `Hdl.Core.Circuit.run_take`); temporal properties are stated over `Hdl.Core.Circuit.trace` and
 `Hdl.Core.Circuit.obs`. -/
-def Hdl.Core.Circuit.mealy {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : Mealy (Hdl.Core.HwTy.El c.st) (Hdl.Core.HwTy.El i) (Hdl.Core.HwTy.El o) := Hdl.Core.Circuit.stepEl c
+def Hdl.Core.Circuit.mealy {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : Trace.Mealy (Hdl.Core.HwTy.El c.st) (Hdl.Core.HwTy.El i) (Hdl.Core.HwTy.El o) := Hdl.Core.Circuit.stepEl c
 /-- The state at each cycle, along an input trace. -/
 def Hdl.Core.Circuit.stateAt {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Trace (Hdl.Core.HwTy.El i)) : Trace (Hdl.Core.HwTy.El c.st) :=
-  Mealy.stateAt (Hdl.Core.Circuit.mealy c) c.init xs
+  Trace.Mealy.stateAt (Hdl.Core.Circuit.mealy c) c.init xs
 /-- The outputs at each cycle, along an input trace. -/
 def Hdl.Core.Circuit.trace {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Trace (Hdl.Core.HwTy.El i)) : Trace (Hdl.Core.HwTy.El o) :=
-  Mealy.outAt (Hdl.Core.Circuit.mealy c) c.init xs
+  Trace.Mealy.outAt (Hdl.Core.Circuit.mealy c) c.init xs
 /-- the state and the input at each cycle -/
 def Hdl.Core.Circuit.obs {ω i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (xs : Trace (Hdl.Core.HwTy.El i)) : Trace (Hdl.Core.HwTy.El c.st × Hdl.Core.HwTy.El i) :=
-  Mealy.obs (Hdl.Core.Circuit.mealy c) c.init xs
+  Trace.Mealy.obs (Hdl.Core.Circuit.mealy c) c.init xs
 
-/-- `runFrom` is `Mealy.runFrom` of the step, so simulating `n` cycles gives the first `n`
+/-- `runFrom` is `Trace.Mealy.runFrom` of the step, so simulating `n` cycles gives the first `n`
 elements of the trace. -/
 def Hdl.Core.Circuit.runFrom_mealy {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) : (s : Hdl.Core.HwTy.El c.st) → (xs : List (Hdl.Core.HwTy.El i)) →
-    Hdl.Core.Circuit.runFrom c s xs = Mealy.run (Hdl.Core.Circuit.mealy c) s xs
+    Hdl.Core.Circuit.runFrom c s xs = Trace.Mealy.run (Hdl.Core.Circuit.mealy c) s xs
   | s, .nil => rfl
   | s, .cons x xs => Logic.Eq.congrArg (List.cons (Hdl.Core.Circuit.stepEl c s x).2) (Hdl.Core.Circuit.runFrom_mealy c (Hdl.Core.Circuit.stepEl c s x).1 xs)
 /-- (the statement hdl/src/Hdl/Temporal.wiz uses) -/
 def Hdl.Core.Mealy.runFrom_take {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Nat) (s : Hdl.Core.HwTy.El c.st) (xs : Trace (Hdl.Core.HwTy.El i)) :
-    Hdl.Core.Circuit.runFrom c s (Trace.take n xs) = Trace.take n (Mealy.outAt (Hdl.Core.Circuit.stepEl c) s xs) :=
-  Logic.Eq.trans (Hdl.Core.Circuit.runFrom_mealy c s (Trace.take n xs)) (Mealy.run_take (Hdl.Core.Circuit.mealy c) n s xs)
+    Hdl.Core.Circuit.runFrom c s (Trace.take n xs) = Trace.take n (Trace.Mealy.outAt (Hdl.Core.Circuit.stepEl c) s xs) :=
+  Logic.Eq.trans (Hdl.Core.Circuit.runFrom_mealy c s (Trace.take n xs)) (Trace.Mealy.run_take (Hdl.Core.Circuit.mealy c) n s xs)
 /-- `Hdl.Core.Circuit.run` of `n` cycles is the first `n` elements of `Hdl.Core.Circuit.trace`. -/
 def Hdl.Core.Circuit.run_take {0 i o : Hdl.Core.HwTy} (c : Hdl.Core.Circuit i o) (n : Nat) (xs : Trace (Hdl.Core.HwTy.El i)) :
     Hdl.Core.Circuit.run c (Trace.take n xs) = Trace.take n (Hdl.Core.Circuit.trace c xs) :=
