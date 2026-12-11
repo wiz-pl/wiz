@@ -7,7 +7,7 @@ namespace __root__
 -- checker imports, and the insert is structural because the program has no
 -- `List.foldl` (`lib/List.wiz` is not part of it).
 /-- SHA-256 of `legacy-names.tsv` this data was generated from. -/
-def legacySourceDigest : String := "fb02266c7b648e3cd362ae01b96838ece804273c9613ba1768d2866de7209233"
+def legacySourceDigest : String := "37f33c151f9e036f4159fa1bf2567d2e1583ff998abc2f96814e531cfae08a71"
 
 def legacyNameKeys : List String := [
   "BitBlast#Bits.addStmt",
@@ -4675,38 +4675,6 @@ def legacyNameKeys : List String := [
   "Scry.Prover#Scry.useRowsOf",
   "Scry.Prover#Scry.vacuity",
   "Scry.Prover#Scry.writeUseCount",
-  "Scry.ProverCmd#Scry.ProLowered",
-  "Scry.ProverCmd#Scry.ProverOpts",
-  "Scry.ProverCmd#Scry.ProverOpts.empty",
-  "Scry.ProverCmd#Scry.claimOf",
-  "Scry.ProverCmd#Scry.coverageJson",
-  "Scry.ProverCmd#Scry.invariantJson",
-  "Scry.ProverCmd#Scry.parseNats",
-  "Scry.ProverCmd#Scry.parseNatsGo",
-  "Scry.ProverCmd#Scry.parseRows",
-  "Scry.ProverCmd#Scry.parseRowsGo",
-  "Scry.ProverCmd#Scry.proDump",
-  "Scry.ProverCmd#Scry.proLowerFile",
-  "Scry.ProverCmd#Scry.proRel",
-  "Scry.ProverCmd#Scry.proRelN",
-  "Scry.ProverCmd#Scry.proverArgsGo",
-  "Scry.ProverCmd#Scry.proverAttempt",
-  "Scry.ProverCmd#Scry.proverCoverageLines",
-  "Scry.ProverCmd#Scry.proverHuman",
-  "Scry.ProverCmd#Scry.proverJson",
-  "Scry.ProverCmd#Scry.proverLoadPack",
-  "Scry.ProverCmd#Scry.proverMain",
-  "Scry.ProverCmd#Scry.proverPackCandidates",
-  "Scry.ProverCmd#Scry.proverReadFirst",
-  "Scry.ProverCmd#Scry.proverRun",
-  "Scry.ProverCmd#Scry.proverSarif",
-  "Scry.ProverCmd#Scry.proverUsage",
-  "Scry.ProverCmd#Scry.scriptOf",
-  "Scry.ProverCmd#Scry.spillOf",
-  "Scry.ProverCmd#Scry.verdictInvariant",
-  "Scry.ProverCmd#Scry.verdictJson",
-  "Scry.ProverCmd#Scry.verdictStatus",
-  "Scry.ProverCmd#Scry.verdictTag",
   "Scry.ProverExamples#Scry.coverScript",
   "Scry.ProverExamples#Scry.guardFn",
   "Scry.ProverExamples#Scry.guardFnInfo",

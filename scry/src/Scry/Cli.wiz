@@ -468,7 +468,7 @@ def Scry.Cli.helpText (cmd : String) : Option String :=
   | "cs" => .some Scry.Cs.usage
   | "correctness" => .some cxCorrectnessUsage
   | "egraph" => .some Scry.Cli.egraphUsage
-  | "prover" => .some Scry.proverUsage
+  | "prover" => .some Scry.ProverCmd.proverUsage
   | _ => .none
 
 /-- Run one command; the result is the exit status or an error message. -/
@@ -513,7 +513,7 @@ def Scry.Cli.dispatchGo (args : List String) : EIO Nat := match args with
   | .cons "correctness" rest => cxCorrectnessRun rest
   | .cons "fuzz-span" rest => Scry.FuzzCmd.fuzzSpanCmd rest
   | .cons "egraph" rest => Scry.Cli.egraphArgs rest
-  | .cons "prover" rest => Scry.proverMain rest
+  | .cons "prover" rest => Scry.ProverCmd.proverMain rest
   | .cons cmd rest => EIO.fail ("unknown command \"" ++ cmd ++ "\" (see scry help)")
 
 /-- `--help` before positional parsing: a command's arguments that ask for help print it
