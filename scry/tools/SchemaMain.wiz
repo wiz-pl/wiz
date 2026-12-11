@@ -22,7 +22,7 @@ def Scry.fail (m : String) : IO String :=
 def Scry.genOf (path : String) : IO String :=
   IO.bind (IO.readFile path) (fun text => match Json.parse text with
     | .error e => Scry.fail (path ++ ": invalid JSON: " ++ e)
-    | .ok j => match Scry.generate j with
+    | .ok j => match Scry.Codegen.generate j with
       | .error e => Scry.fail (path ++ ": " ++ e)
       | .ok out => IO.pure out)
 

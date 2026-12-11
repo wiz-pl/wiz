@@ -112,7 +112,7 @@ def Scry.Project.boundaries (p : Scry.Project) : List Scry.BoundaryFinding :=
 
 /-- Analyse the whole project: points-to, cross-TU summaries, rules, certificates,
 origins and per-unit boundary warnings. -/
-def Scry.analyzeProjectModels (models : Scry.ModelPack) (p : Scry.Project)
+def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project)
     (pack : Scry.RulePack) (cache : Scry.CacheStats) : Scry.ProjectReport :=
   let pr := Scry.analyzeModels models p.program pack;
   let findings := Scry.programFindings pr;
@@ -124,7 +124,7 @@ def Scry.analyzeProjectModels (models : Scry.ModelPack) (p : Scry.Project)
 
 def Scry.analyzeProject (p : Scry.Project) (pack : Scry.RulePack) (cache : Scry.CacheStats) :
     Scry.ProjectReport :=
-  Scry.analyzeProjectModels Scry.defaultModels p pack cache
+  Scry.analyzeProjectModels Scry.Models.defaultModels p pack cache
 
 /-- The origin URI of a finding's sink (`""` when the point has no physical origin). -/
 def Scry.ProjectReport.findingFile (r : Scry.ProjectReport) (f : Scry.RuleFinding) : String :=

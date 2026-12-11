@@ -249,15 +249,15 @@ def Scry.freeEffectEmpty (name : String) : Scry.FreeEffect :=
 pack's statement that the call frees one argument. The external case has no per-function
 locations here; `Scry.uCallFrees` turns the argument into locations at the call site.
 The pack is the only source of that free table (`realloc` used to be a `String.eq`). -/
-def Scry.effectAt (models : Scry.ModelPack) (es : List Scry.FreeEffect) (name : String) :
+def Scry.effectAt (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect) (name : String) :
     Option Scry.FreeEffect :=
   match List.find (fun e => String.eq e.name name) es with
   | .some e => .some e
-  | .none => match Scry.ModelPack.freeArgOf models name with
+  | .none => match Scry.Models.ModelPack.freeArgOf models name with
     | .some _ => .some (Scry.freeEffectEmpty name)
     | .none => .none
 
-def Scry.effectFrees (models : Scry.ModelPack) (es : List Scry.FreeEffect) (name : String) :
+def Scry.effectFrees (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect) (name : String) :
     List (Scry.Loc × Scry.PathNode) :=
   match Scry.effectAt models es name with
   | .none => .nil
@@ -269,14 +269,14 @@ def Scry.uCallTargets (p : Wil.Program) (pt : Scry.PtResult) (func : String)
 
 /-- The frees a call adds: the callee summaries plus the pack's external free model
 (`realloc` is now the entry's `.free 0`, not a `String.eq` here). -/
-def Scry.uCallFrees (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
+def Scry.uCallFrees (models : Scry.Models.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
     (es : List Scry.FreeEffect) (st : Scry.UState) (func : String) (point : Nat)
     (callee : Wil.Callee) (args : List Wil.Var) : List (Scry.Loc × Scry.PathNode) :=
   let fromCallees := Scry.concatLists (fun name => Scry.effectFrees models es name)
     (Scry.uCallTargets p pt func callee);
   let direct := match callee with
     | .indirect _ => .nil
-    | .direct name => match Scry.ModelPack.freeArgOfAt models name (List.length args) with
+    | .direct name => match Scry.Models.ModelPack.freeArgOfAt models name (List.length args) with
       | .some ai => match Wil.listNth args ai with
         | .some a => List.map (fun l =>
             (l, Scry.PathNode.mk func point a.index Scry.PathKind.free))
@@ -285,7 +285,7 @@ def Scry.uCallFrees (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtRes
       | .none => (.nil : List (Scry.Loc × Scry.PathNode));
   List.append fromCallees direct
 
-def Scry.uCallRetFreed (models : Scry.ModelPack) (es : List Scry.FreeEffect)
+def Scry.uCallRetFreed (models : Scry.Models.ModelPack) (es : List Scry.FreeEffect)
     (p : Wil.Program) (pt : Scry.PtResult) (func : String) (callee : Wil.Callee) :
     List Scry.Loc :=
   Scry.concatLists (fun name => match Scry.effectAt models es name with
@@ -293,7 +293,7 @@ def Scry.uCallRetFreed (models : Scry.ModelPack) (es : List Scry.FreeEffect)
     | .some e => e.retFreed) (Scry.uCallTargets p pt func callee)
 
 /-- One statement's forward transfer. `point` is the statement's program point. -/
-def Scry.uStep (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
+def Scry.uStep (models : Scry.Models.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
     (es : List Scry.FreeEffect) (fn : Wil.Func) (g : Scry.Fn) (n : Nat)
     (st : Scry.UState) : Scry.UState :=
   match Scry.nodeStmt g n with
@@ -344,7 +344,7 @@ def Scry.uStep (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
 -- ## Free summaries
 
 /-- Direct frees of a function, from the flow-insensitive points-to sets. -/
-def Scry.uDirectFrees (models : Scry.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
+def Scry.uDirectFrees (models : Scry.Models.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
     (g : Scry.Fn) : List (Scry.Loc × Scry.PathNode) :=
   Scry.concatLists (fun n =>
     match Scry.nodeStmt g n with
@@ -354,7 +354,7 @@ def Scry.uDirectFrees (models : Scry.ModelPack) (pt : Scry.PtResult) (fn : Wil.F
         List.map (fun l => (l, Scry.PathNode.mk fn.name n ptr.index Scry.PathKind.free))
           (Scry.ptLocs pt fn.name ptr.index)
       | .call _ (.direct name) args _ =>
-        match Scry.ModelPack.freeArgOfAt models name (List.length args) with
+        match Scry.Models.ModelPack.freeArgOfAt models name (List.length args) with
         | .some ai => match Wil.listNth args ai with
           | .some a => List.map (fun l =>
               (l, Scry.PathNode.mk fn.name n a.index Scry.PathKind.free))
@@ -363,7 +363,7 @@ def Scry.uDirectFrees (models : Scry.ModelPack) (pt : Scry.PtResult) (fn : Wil.F
         | .none => .nil
       | _ => .nil) (Scry.range g.count)
 
-def Scry.uEffectOf (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
+def Scry.uEffectOf (models : Scry.Models.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
     (es : List Scry.FreeEffect) (fn : Wil.Func) : Scry.FreeEffect :=
   let g := Scry.flatten fn;
   let direct := Scry.uDirectFrees models pt fn g;
@@ -379,7 +379,7 @@ def Scry.uEffectOf (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResu
 def Scry.uEffectFreesEq (a b : Scry.FreeEffect) : Bool :=
   Scry.locSetEq (List.map (fun q => q.1) a.frees) (List.map (fun q => q.1) b.frees)
 
-def Scry.uEffectsEq (models : Scry.ModelPack) (a b : List Scry.FreeEffect) : Bool :=
+def Scry.uEffectsEq (models : Scry.Models.ModelPack) (a b : List Scry.FreeEffect) : Bool :=
   Bool.and
     (List.all (fun e => match Scry.effectAt models b e.name with
       | .none => .false
@@ -388,7 +388,7 @@ def Scry.uEffectsEq (models : Scry.ModelPack) (a b : List Scry.FreeEffect) : Boo
       | .none => .false
       | .some f => Scry.uEffectFreesEq e f) b)
 
-partial def Scry.uEffectsLoop (models : Scry.ModelPack) (p : Wil.Program)
+partial def Scry.uEffectsLoop (models : Scry.Models.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (fuel : Nat) (es : List Scry.FreeEffect) : List Scry.FreeEffect :=
   match fuel with
   | .zero => es
@@ -408,7 +408,7 @@ def Scry.uRetFreedOf (pt : Scry.PtResult) (fn : Wil.Func) (g : Scry.Fn)
       List.filter (fun l => Scry.uHitsFreed l freed) (Scry.ptLocs pt fn.name v.index)
     | _ => .nil) (Scry.range g.count)
 
-def Scry.uCompleteEffects (models : Scry.ModelPack) (p : Wil.Program)
+def Scry.uCompleteEffects (models : Scry.Models.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) : List Scry.FreeEffect :=
   let fuel := Nat.add 8 (Nat.add (List.length p.funcs) (Scry.totalPoints p));
   let es := Scry.uEffectsLoop models p pt fuel
@@ -435,7 +435,7 @@ def Scry.uInsEq (a b : List (Nat × Scry.UState)) : Bool :=
   List.all (fun p => Scry.uStateEq p.2 (Scry.uInFind b p.1)) a
 
 /-- The forward fixpoint of one function. -/
-partial def Scry.uLoop (models : Scry.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
+partial def Scry.uLoop (models : Scry.Models.ModelPack) (p : Wil.Program) (pt : Scry.PtResult)
     (es : List Scry.FreeEffect) (fn : Wil.Func) (g : Scry.Fn) (fuel : Nat)
     (ins : List (Nat × Scry.UState)) : List (Nat × Scry.UState) :=
   match fuel with
@@ -570,7 +570,7 @@ def Scry.uUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event)) (funcs
 /-- Run one function's events through the finding dispatch. The dataflow state still
 comes from `uLoop`/`uStep` (the Wil-shaped transfer); only the *access dispatch* is the
 semantics' projection. -/
-def Scry.uFindingsOfUnit (models : Scry.ModelPack) (rule : Scry.MemoryRule)
+def Scry.uFindingsOfUnit (models : Scry.Models.ModelPack) (rule : Scry.MemoryRule)
     (p : Wil.Program) (pt : Scry.PtResult) (es : List Scry.FreeEffect)
     (u : Scry.UUnit) : List Scry.RuleFinding :=
   let fn := u.func;
@@ -590,7 +590,7 @@ is the fact bundle's cast from the semantics' IR to a Wil program (`fun t => t.p
 the summaries (`uCompleteEffects`) and the transfer (`uStep`) are still Wil-shaped, and
 only a semantics that can present the same program can run them. That is the honest
 limit recorded in `wiz-notes/scry-generic-engine.md`. -/
-def Scry.useAfterFreeCheckWithModels (models : Scry.ModelPack)
+def Scry.useAfterFreeCheckWithModels (models : Scry.Models.ModelPack)
     (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (toWil : s.Ir → Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
   match pack.memoryRuleFor "use-after-free" with
@@ -604,11 +604,11 @@ def Scry.useAfterFreeCheckWithModels (models : Scry.ModelPack)
 def Scry.useAfterFreeCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir)
     (toWil : s.Ir → Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack) :
     List Scry.RuleFinding :=
-  Scry.useAfterFreeCheckWithModels Scry.defaultModels s p toWil pt pack
+  Scry.useAfterFreeCheckWithModels Scry.Models.defaultModels s p toWil pt pack
 
 /-- Run the `use-after-free` memory rule of `pack` on the program, reading external free
 effects from `models`. This is the pack-threaded entry point. -/
-def Scry.lifetimeFindingsWithModels (models : Scry.ModelPack) (p : Wil.Program)
+def Scry.lifetimeFindingsWithModels (models : Scry.Models.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) : List Scry.RuleFinding :=
   Scry.useAfterFreeCheckWithModels models Scry.Engine.Wil.concrete
     (Scry.Engine.WilTarget.mk p "" .nil) (fun t => t.prog) pt pack
@@ -617,10 +617,10 @@ def Scry.lifetimeFindingsWithModels (models : Scry.ModelPack) (p : Wil.Program)
 pack means no findings (the pack is still the only way to enable the rule). -/
 def Scry.useAfterFreeCheck (p : Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack) :
     List Scry.RuleFinding :=
-  Scry.lifetimeFindingsWithModels Scry.defaultModels p pt pack
+  Scry.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack
 
 /-- The pre-`Sem` name for `useAfterFreeCheck`, kept so library callers (and the design
 note's defaults table) still resolve; it delegates to the pack-threaded entry point. -/
 def Scry.lifetimeFindings (p : Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack) :
     List Scry.RuleFinding :=
-  Scry.lifetimeFindingsWithModels Scry.defaultModels p pt pack
+  Scry.lifetimeFindingsWithModels Scry.Models.defaultModels p pt pack

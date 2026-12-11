@@ -54,7 +54,7 @@ def demoPack : Scry.RulePack := pack
 
 def demoRun : Scry.Registry.AnalysisOutput :=
   Scry.Registry.runAnalyses (Scry.Registry.AnalysisTable.append Scry.Registry.analyses (one demoAnalysis))
-    Scry.defaultModels demoPack
+    Scry.Models.defaultModels demoPack
     (Wil.Program.mk .nil)
     (Scry.PtResult.mk Scry.ptEmpty .nil U64Map.empty U64Map.empty .nil 0 .true) .nil
 

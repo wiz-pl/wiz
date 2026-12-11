@@ -345,15 +345,15 @@ structure Scry.BoundsCopy where
 /-- The `(destination, source, count)` positions of a modelled copy/read call. This is a
 view of the pack's `copyBounds` effects, not a second table: the C family names and their
 argument positions live only in `Scry.Models` now. -/
-def Scry.boundsCopyShapeWith (models : Scry.ModelPack) (name : String) (arity : Nat) :
+def Scry.boundsCopyShapeWith (models : Scry.Models.ModelPack) (name : String) (arity : Nat) :
     Option Scry.BoundsCopy :=
-  match Scry.ModelPack.copyShapeOf models name arity with
+  match Scry.Models.ModelPack.copyShapeOf models name arity with
   | .none => .none
   | .some s => .some (Scry.BoundsCopy.mk s.dst s.src s.count)
 
 /-- The default pack's copy shape (the compatibility spelling). -/
 def Scry.boundsCopyShape (name : String) (arity : Nat) : Option Scry.BoundsCopy :=
-  Scry.boundsCopyShapeWith Scry.defaultModels name arity
+  Scry.boundsCopyShapeWith Scry.Models.defaultModels name arity
 
 def Scry.boundsArgAt (args : List Nat) (i : Nat) : Option Nat := Wil.listNth args i
 
@@ -370,7 +370,7 @@ def Scry.boundsCopyCaps (rule : Option Scry.MemoryRule) (fn : Wil.Func) (g : Scr
 
 /-- Check a copy/read call. `read`/`recv` are the write side (the buffer they fill);
 `memcpy` and friends are the read side (the source they read). -/
-def Scry.boundsCopyAtWith (models : Scry.ModelPack)
+def Scry.boundsCopyAtWith (models : Scry.Models.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.BoundsResult :=
@@ -394,7 +394,7 @@ def Scry.boundsCopyAtWith (models : Scry.ModelPack)
 def Scry.boundsCopyAt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.BoundsResult :=
-  Scry.boundsCopyAtWith Scry.defaultModels writeRule readRule pt sizes r fn g point name args
+  Scry.boundsCopyAtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g point name args
 
 -- ## One function, over the semantics' events
 
@@ -411,7 +411,7 @@ structure Scry.BoundsUnit where
 /-- Dispatch one event. This replaces the Wil-constructor match: a `store`, a `load` and
 a direct `call` are the only events with a bounds obligation; everything else is
 `boundsEmpty`. -/
-def Scry.boundsEventStmtWith (models : Scry.ModelPack)
+def Scry.boundsEventStmtWith (models : Scry.Models.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func)
     (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
@@ -425,9 +425,9 @@ def Scry.boundsEventStmtWith (models : Scry.ModelPack)
 def Scry.boundsEventStmt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Wil.Func)
     (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
-  Scry.boundsEventStmtWith Scry.defaultModels writeRule readRule pt sizes r fn g n e
+  Scry.boundsEventStmtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g n e
 
-def Scry.boundsOfUnitWith (models : Scry.ModelPack)
+def Scry.boundsOfUnitWith (models : Scry.Models.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.BoundsUnit) : Scry.BoundsResult :=
   let r0 := u.result;
@@ -449,7 +449,7 @@ def Scry.boundsOfUnitWith (models : Scry.ModelPack)
 
 def Scry.boundsOfUnit (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.BoundsUnit) : Scry.BoundsResult :=
-  Scry.boundsOfUnitWith Scry.defaultModels writeRule readRule pt sizes u
+  Scry.boundsOfUnitWith Scry.Models.defaultModels writeRule readRule pt sizes u
 
 /-- The units of a run: one per function result, in result order (which is the program's
 function order, `Scry.evalAllStaged`). Each unit's events are the semantics' events for
@@ -468,8 +468,8 @@ def Scry.boundsJoin (rs : List Scry.BoundsResult) : Scry.BoundsResult :=
 
 /-- Run the two out-of-bounds rules of `pack` over a semantics' events, reading copy
 shapes from `models`. `s` supplies the event projection (`s.events p`); the default is
-`Scry.Engine.Wil.concrete` and `Scry.defaultModels`. -/
-def Scry.boundsCheckWithModels (models : Scry.ModelPack) (s : Scry.Engine.Sem Scry.Engine.Event)
+`Scry.Engine.Wil.concrete` and `Scry.Models.defaultModels`. -/
+def Scry.boundsCheckWithModels (models : Scry.Models.ModelPack) (s : Scry.Engine.Sem Scry.Engine.Event)
     (p : s.Ir) (pt : Scry.PtResult) (pack : Scry.RulePack)
     (rs : List Scry.FuncResult) : Scry.BoundsResult :=
   let wr := pack.memoryRuleFor "out-of-bounds-write";
@@ -484,13 +484,13 @@ def Scry.boundsCheckWithModels (models : Scry.ModelPack) (s : Scry.Engine.Sem Sc
 
 def Scry.boundsCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (pt : Scry.PtResult)
     (pack : Scry.RulePack) (rs : List Scry.FuncResult) : Scry.BoundsResult :=
-  Scry.boundsCheckWithModels Scry.defaultModels s p pt pack rs
+  Scry.boundsCheckWithModels Scry.Models.defaultModels s p pt pack rs
 
 /-- Run the two out-of-bounds rules of `pack`. Neither rule in the pack means no
 findings and no diagnostics; the pack is still the only way to enable the family.
 This is the **default instantiation**: Wil's concrete semantics and the default model
 pack, byte-for-byte the analysis that ran before the `Sem` parameter existed. -/
-def Scry.boundsCheckModels (models : Scry.ModelPack) (p : Wil.Program)
+def Scry.boundsCheckModels (models : Scry.Models.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.FuncResult) :
     Scry.BoundsResult :=
   Scry.boundsCheckWithModels models Scry.Engine.Wil.concrete (Scry.Engine.WilTarget.mk p "" .nil)
@@ -498,10 +498,10 @@ def Scry.boundsCheckModels (models : Scry.ModelPack) (p : Wil.Program)
 
 def Scry.boundsCheck (p : Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack)
     (rs : List Scry.FuncResult) : Scry.BoundsResult :=
-  Scry.boundsCheckModels Scry.defaultModels p pt pack rs
+  Scry.boundsCheckModels Scry.Models.defaultModels p pt pack rs
 
 /-- `boundsCheckModels`' findings. -/
-def Scry.boundsFindingsWithModels (models : Scry.ModelPack) (p : Wil.Program)
+def Scry.boundsFindingsWithModels (models : Scry.Models.ModelPack) (p : Wil.Program)
     (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.FuncResult) :
     List Scry.RuleFinding :=
   (Scry.boundsCheckModels models p pt pack rs).findings
@@ -617,7 +617,7 @@ def Scry.boundsIndexUsesAt (pt : Scry.PtResult)
 /-- The `use` rows of one copy/read call: the destination is a write of the count, the
 source (when the shape has one) a read. The count is the length; an unknown capacity is
 kept as `0` for the same reason as above. -/
-def Scry.boundsCopyUsesAtWith (models : Scry.ModelPack) (pt : Scry.PtResult)
+def Scry.boundsCopyUsesAtWith (models : Scry.Models.ModelPack) (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : List (List Nat) :=
   match Scry.boundsCopyShapeWith models name (List.length args) with
@@ -645,7 +645,7 @@ def Scry.boundsCopyUsesAtWith (models : Scry.ModelPack) (pt : Scry.PtResult)
 def Scry.boundsCopyUsesAt (pt : Scry.PtResult)
     (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : List (List Nat) :=
-  Scry.boundsCopyUsesAtWith Scry.defaultModels pt sizes r g point name args
+  Scry.boundsCopyUsesAtWith Scry.Models.defaultModels pt sizes r g point name args
 
 /-- The `use` rows one statement contributes: index writes and reads, and copy/read
 calls (whose destination is the write side). -/
@@ -682,7 +682,7 @@ are computed here when the production plan is flow-only (`dom` empty), exactly a
 `boundsOfUnitWith` does for a candidate finding. The capacities are the ones `Bounds`
 uses (`boundsPtrCaps`), so the cut and the out-of-bounds findings cannot disagree about
 an extent. -/
-def Scry.boundsFactsOfFuncWith (models : Scry.ModelPack) (pt : Scry.PtResult)
+def Scry.boundsFactsOfFuncWith (models : Scry.Models.ModelPack) (pt : Scry.PtResult)
     (r : Scry.FuncResult) : Scry.BoundsFacts :=
   let fn := r.fn;
   let g := r.plan.info.g;
@@ -700,7 +700,7 @@ def Scry.boundsFactsOfFuncWith (models : Scry.ModelPack) (pt : Scry.PtResult)
 
 def Scry.boundsFactsOfFunc (pt : Scry.PtResult) (r : Scry.FuncResult) :
     Scry.BoundsFacts :=
-  Scry.boundsFactsOfFuncWith Scry.defaultModels pt r
+  Scry.boundsFactsOfFuncWith Scry.Models.defaultModels pt r
 
 /-- Add the guard/use/before rows to a function's EDB. -/
 def Scry.addBoundsFacts (st : Scry.State Nat) (f : Scry.BoundsFacts) : Scry.State Nat :=

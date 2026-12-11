@@ -1698,7 +1698,7 @@ def Scry.Cs.analyseFile (opts : Scry.Cs.Opts) (startMs : Nat) (rel full : String
   now ← EIO.lift Scry.Budget.nowMs;
   let nodes := Scry.CstStore.nodeCount cst;
   let kept := Scry.Cs.keptStore wantStore cst rel text;
-  let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.csModels rel text
+  let lower := fun (_ : Unit) => Scry.Cs.lowerCstWithModels Scry.Models.csModels rel text
       (Scry.CsCst.Cs.ofStore text cst);
   -- The two limits refund the file as a **reported row**, never a silent skip: a file that
   -- was not analysed has to say why, or its absence from the findings reads as "clean".
@@ -1875,8 +1875,8 @@ def Scry.Cs.run (args : List String) : EIO Nat := do
           -- variant is the same analysis with the round cap threaded through.
           let prog := Scry.Cs.resolveCalls (Wil.program funcs);
           let pr := match opts.maxRounds with
-            | .some n => Scry.analyzeBoundedModels Scry.csModels prog p (.some n)
-            | .none => Scry.analyzeCModels Scry.csModels prog p;
+            | .some n => Scry.analyzeBoundedModels Scry.Models.csModels prog p (.some n)
+            | .none => Scry.analyzeCModels Scry.Models.csModels prog p;
           -- A `--max-rounds` stop is a **partial** result, and it must say so: a solution
           -- that hit the cap is not a Scry.AiFixpoint.fixpoint, so the findings below it are not complete.
           -- (The cap also applies to the summary loop, which `PtResult.rounds` does not

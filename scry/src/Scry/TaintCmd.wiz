@@ -106,9 +106,9 @@ structure Scry.TaintOpts where
   maxRounds : Option Nat
   /-- `--progress`: print one stage line per phase on stderr. -/
   progress : Bool
-  /-- The external-function model pack. The default is `Scry.defaultModels`; a caller
+  /-- The external-function model pack. The default is `Scry.Models.defaultModels`; a caller
   (a test or a future `--models` flag) can pass another pack without changing the CLI. -/
-  models : Scry.ModelPack
+  models : Scry.Models.ModelPack
 
 /-- The defaults are a **contract**, not an accident: a single file is analysed under a
 300 s wall-clock limit and a 2 M-node CST cap, so an unexpectedly large input produces a
@@ -116,7 +116,7 @@ clear refusal instead of an unbounded run. `--timeout 0` and `--max-nodes 0` dis
 the respective limit. -/
 def Scry.emptyTaintOpts (file : String) : Scry.TaintOpts :=
   Scry.TaintOpts.mk file .none .none .false .false .false .false .false .none .none .none
-    (.some 300) (.some 2000000) .none .false Scry.defaultModels
+    (.some 300) (.some 2000000) .none .false Scry.Models.defaultModels
 
 /-- The budget view of the options (`--progress` is included there too). -/
 def Scry.TaintOpts.toBudget (o : Scry.TaintOpts) : Scry.Budget.RunBudget :=
@@ -273,7 +273,7 @@ def Scry.packFromText (source text : String) : EIO Scry.RulePack :=
   let parsed := Scry.parseRulePack text;
   match parsed.rules with
   | .nil => EIO.fail (source ++ ": no rules")
-  | _ => EIO.pure (Scry.RulePack.withModels parsed)
+  | _ => EIO.pure (Scry.Models.RulePack.withModels parsed)
 
 /-- Load `--rules FILE`, or the default pack from the repository. -/
 def Scry.loadTaintPack (rules : Option String) : EIO Scry.RulePack :=
@@ -1071,7 +1071,7 @@ the limits they actually used (`truncated`, `summaryRounds`, `summaryComplete`,
 `budgetNotes`). -/
 def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
     (idx : Scry.TextIndex) (cst : Scry.CstStore) (nodes : Nat) (tu : Scry.TU)
-    (pack : Scry.RulePack) (models : Scry.ModelPack)
+    (pack : Scry.RulePack) (models : Scry.Models.ModelPack)
     (nullTables : Option (Wil.Func → Scry.Nullness.NullTables)) : EIO Scry.TaintReport := do
   let errs := Scry.CstStore.errorCount cst;
   let prog := Wil.program tu.funcs;
@@ -1185,12 +1185,12 @@ def Scry.analyzeCsStore (o : Scry.TaintOpts) (startMs : Nat) (text : String)
       ++ " taint rule(s), " ++ Nat.repr (List.length (Scry.RulePack.memoryRules pack))
       ++ " memory rule(s)");
     Scry.refuseRegistryProblems o pack;
-    let l := Scry.Cs.lowerCstWithModels Scry.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
+    let l := Scry.Cs.lowerCstWithModels Scry.Models.csModels o.file text (Scry.CsCst.Cs.ofStore text cst);
     let tu := Scry.TU.mk o.file [text] [o.file] l.funcs l.warnings .nil;
     Scry.reportStage o startMs "lower" (Nat.repr (List.length tu.funcs)
       ++ " functions, " ++ Nat.repr (List.length tu.warnings) ++ " boundary warnings");
     Scry.checkDeadline o startMs "lower";
-    Scry.analyzeLowered o startMs text idx cst nodes tu pack Scry.csModels
+    Scry.analyzeLowered o startMs text idx cst nodes tu pack Scry.Models.csModels
       (.some (fun fn => Scry.CsNull.Cs.nullTablesOf l fn))
 
 /-- Parse a C# file with tree-sitter-c-sharp and run the pipeline on that one store. -/

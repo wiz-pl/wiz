@@ -62,18 +62,6 @@
       "expires": "2027-05-01"
     },
     {
-      "module": "scry/src/Scry/Codegen.wiz",
-      "name": "Scry.dedup",
-      "modules": [
-        "scry/src/Scry/Codegen.wiz",
-        "scry/src/Scry/Lower.wiz"
-      ],
-      "scope": "",
-      "reason": "project-wide only: scry/src/Scry/Codegen.wiz (the schema generator) and scry/src/Scry/Lower.wiz (C to Wil) have no import path between them and no common scanned importer, so the two dedup functions cannot meet in one run.",
-      "owner": "Scry schema tooling (scry/src/Scry/Codegen.wiz) and the C frontend (scry/src/Scry/Lower.wiz)",
-      "expires": "2027-05-01"
-    },
-    {
       "module": "selfhost/Cof.wiz",
       "name": "branches",
       "modules": [

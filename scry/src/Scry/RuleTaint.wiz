@@ -77,7 +77,7 @@ used by the entry statement is added in `Scry.prepareFunc`.
 `Scry.Models` supplies effects the rule pack does not have to repeat: a model source or
 sanitiser is added after the pack's own facts and deduplicated, and a model sink is
 added only for a `(point, argument)` the pack does not already claim. The sink class
-selects the rule id (command/format/length/size); `Scry.RulePack.withModels` makes sure
+selects the rule id (command/format/length/size); `Scry.Models.RulePack.withModels` makes sure
 the descriptor exists. A model `copy`/`copyArgs` is a memory store: `sprintf(dst, fmt, t)`
 writes `t` into the destination's location closure, and a later load sees it. An
 unmodelled external has no copy rows and no model fact; `Scry.Interproc` reports it as
@@ -477,31 +477,31 @@ def Scry.dedupSinks (xs : List Scry.RuleSinkFact) : List Scry.RuleSinkFact :=
 /-- Source facts from the external model table, resolved against the call's result and
 arguments. A model is a fallback: the pack's own source lines are added first and the
 pair is deduplicated, so `getenv` is one `src` fact, not two. -/
-def Scry.modelSourcesAt (models : Scry.ModelPack) (n : Nat) (callResult : Option Nat)
+def Scry.modelSourcesAt (models : Scry.Models.ModelPack) (n : Nat) (callResult : Option Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  Scry.modelFlat (fun ref => match ref with
+  Scry.Models.modelFlat (fun ref => match ref with
     | .result => match callResult with
       | .some rv => [(n, rv)]
       | .none => .nil
     | .arg k => match Wil.listNth args k with
       | .some v => [(n, v.index)]
-      | .none => .nil) (Scry.ModelPack.sourcesOfAt models name (List.length args))
+      | .none => .nil) (Scry.Models.ModelPack.sourcesOfAt models name (List.length args))
 
 /-- Sanitiser facts from the external model table, including an in-place sanitiser. -/
-def Scry.modelSansAt (models : Scry.ModelPack) (n : Nat) (callResult : Option Nat)
+def Scry.modelSansAt (models : Scry.Models.ModelPack) (n : Nat) (callResult : Option Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  Scry.modelFlat (fun ref => match ref with
+  Scry.Models.modelFlat (fun ref => match ref with
     | .result => match callResult with
       | .some rv => [(n, rv)]
       | .none => .nil
     | .arg k => match Wil.listNth args k with
       | .some v => [(n, v.index)]
-      | .none => .nil) (Scry.ModelPack.sansOfAt models name (List.length args))
+      | .none => .nil) (Scry.Models.ModelPack.sansOfAt models name (List.length args))
 
 /-- Extra definitions a model call writes: a source argument and an in-place
 sanitiser argument are definitions at the call point, exactly like the rule pack's
 `source read arg 1`. A result source is an ordinary definition and is not included. -/
-def Scry.modelExtraDefsAt (models : Scry.ModelPack) (pack : Scry.RulePack) (n : Nat)
+def Scry.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scry.RulePack) (n : Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
   let sans : List (Nat × Nat) := match pack.trustsSanitiser name with
     | .true => Scry.modelSansAt models n .none name args
@@ -511,9 +511,9 @@ def Scry.modelExtraDefsAt (models : Scry.ModelPack) (pack : Scry.RulePack) (n : 
 /-- Sink facts from the external model table. The model sink class selects the rule id
 (`command-injection`, `format-string`, `buffer-overflow`, `integer-overflow`); the pack's
 metadata is used when it declares that rule, otherwise the model's defaults are used. -/
-def Scry.modelSinkFactsAt (models : Scry.ModelPack) (n : Nat) (name : String)
+def Scry.modelSinkFactsAt (models : Scry.Models.ModelPack) (n : Nat) (name : String)
     (args : List Wil.Var) (pack : Scry.RulePack) : List Scry.RuleSinkFact :=
-  Scry.modelFlat (fun ac =>
+  Scry.Models.modelFlat (fun ac =>
     let arg := ac.1;
     let cls := ac.2;
     match Wil.listNth args arg with
@@ -522,18 +522,18 @@ def Scry.modelSinkFactsAt (models : Scry.ModelPack) (n : Nat) (name : String)
       -- A log line is forged by a **string** argument; an integer (a length, a count)
       -- cannot carry a newline and is not a CWE-117 sink. The other model classes are
       -- argument-position sinks regardless of the value's type.
-      match Bool.and (Scry.SinkClass.isLog cls) (Bool.not (Scry.ptrLike v.ty)) with
+      match Bool.and (Scry.Models.SinkClass.isLog cls) (Bool.not (Scry.ptrLike v.ty)) with
       | .true => .nil
       | .false =>
-        let id := Scry.SinkClass.ruleId cls;
+        let id := Scry.Models.SinkClass.ruleId cls;
         let sev := match pack.taintRuleById id with
           | .some r => r.severity
-          | .none => Scry.SinkClass.severity cls;
+          | .none => Scry.Models.SinkClass.severity cls;
         let msg := match pack.taintRuleById id with
           | .some r => r.message
-          | .none => Scry.SinkClass.message cls;
+          | .none => Scry.Models.SinkClass.message cls;
         List.cons (Scry.RuleSinkFact.mk n arg v.index name id sev msg) .nil)
-    (Scry.ModelPack.sinksOfAt models name (List.length args))
+    (Scry.Models.ModelPack.sinksOfAt models name (List.length args))
 
 /-- One access's freed-location diagnostic: a free that reaches the access and may free
 one of its locations. -/
@@ -548,7 +548,7 @@ def Scry.freedWarning (g : Scry.Fn) (byLoc : WordMap.U64Map (List Nat)) (func : 
 `copyArgs` effect (a format call) against the actual arity, so every formatted argument
 is a source of the destination object. An unmodelled external has no copy rows; its
 result stays unknown via the points-to external rule and it is warned about explicitly. -/
-def Scry.copyScan (models : Scry.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
+def Scry.copyScan (models : Scry.Models.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
     (byLoc : WordMap.U64Map (List Nat)) (func : String) (n : Nat) (name : String)
     (args : List Wil.Var) : Scry.MemScan :=
   List.foldr (fun dstsrc acc =>
@@ -562,9 +562,9 @@ def Scry.copyScan (models : Scry.ModelPack) (pt : Scry.PtResult) (g : Scry.Fn)
         (List.append (List.append r.2
           (Scry.freedWarning g byLoc func n r.1 ("external " ++ name))) acc.warnings)
     | _, _ => acc) (Scry.MemScan.mk .nil .nil .nil)
-    (Scry.ModelPack.copyPairsOf models name (List.length args))
+    (Scry.Models.ModelPack.copyPairsOf models name (List.length args))
 
-def Scry.memScan (models : Scry.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
+def Scry.memScan (models : Scry.Models.ModelPack) (pt : Scry.PtResult) (fn : Wil.Func)
     (g : Scry.Fn) : Scry.MemScan :=
   let frees := Scry.fnFrees pt fn g;
   let byLoc := Scry.freeByLocOf frees;
@@ -620,10 +620,10 @@ parameters are tainted only through a caller. The points-to result supplies the 
 rows of the plan. Model rules are metadata only; adding them here means a direct
 `evaluateFunc` caller gets the same rule ids as `Scry.analyze`, without mutating the
 caller's pack. -/
-def Scry.prepareFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
+def Scry.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : Wil.Func)
     (pack0 : Scry.RulePack) (pt : Scry.PtResult)
     (entrySources : List Nat) : Scry.FuncPlan :=
-  let pack := Scry.RulePack.withModels pack0;
+  let pack := Scry.Models.RulePack.withModels pack0;
   let g := Scry.flatten fn;
   let taintRules := Scry.RulePack.taintRules pack;
   let forbidden := Scry.RulePack.forbiddenRules pack;
@@ -685,7 +685,7 @@ def Scry.prepareFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
 /-- The default-pack spelling of `prepareFuncWithModels` (kept for the old callers). -/
 def Scry.prepareFuncWith (fn : Wil.Func) (pack0 : Scry.RulePack) (pt : Scry.PtResult)
     (entrySources : List Nat) : Scry.FuncPlan :=
-  Scry.prepareFuncWithModels Scry.defaultModels fn pack0 pt entrySources
+  Scry.prepareFuncWithModels Scry.Models.defaultModels fn pack0 pt entrySources
 
 /-- A plan with no exported-entry parameter sources (the library/test API). -/
 def Scry.prepareFunc (fn : Wil.Func) (pack : Scry.RulePack) (pt : Scry.PtResult) :
@@ -994,7 +994,7 @@ def Scry.evaluateFuncWithPlan (fn : Wil.Func) (plan0 : Scry.FuncPlan)
   Scry.FuncResult.mk fn plan edb (Scry.eval (Scry.ruleTaintProgramFor plan) edb)
 
 /-- Evaluate one function with an explicit model pack, preparing its plan here. -/
-def Scry.evaluateFuncWithModels (models : Scry.ModelPack) (fn : Wil.Func)
+def Scry.evaluateFuncWithModels (models : Scry.Models.ModelPack) (fn : Wil.Func)
     (pack : Scry.RulePack) (pt : Scry.PtResult)
     (memSeeds : List Scry.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.FuncResult :=
@@ -1006,7 +1006,7 @@ function several times prepare the plan once and use `Scry.evaluateFuncWithPlan`
 def Scry.evaluateFuncWith (fn : Wil.Func) (pack : Scry.RulePack) (pt : Scry.PtResult)
     (memSeeds : List Scry.MemSeed) (paramTaint : List Nat) (retSeeds : List (Nat × Nat))
     (entrySources : List Nat) : Scry.FuncResult :=
-  Scry.evaluateFuncWithModels Scry.defaultModels fn pack pt memSeeds paramTaint retSeeds
+  Scry.evaluateFuncWithModels Scry.Models.defaultModels fn pack pt memSeeds paramTaint retSeeds
     entrySources
 
 /-- Evaluate one function with no exported-entry parameter sources. -/

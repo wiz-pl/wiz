@@ -624,7 +624,7 @@ def Scry.lowerCacheMagic : String := "scry-project-lower 1"
 /-- The identity of the lowering that produced a cached `Scry.TU`. It is the manual
 contract (like `Scry.projectCacheFrontend`): bump it in the same commit as any change to
 `Scry.lowerTU`/`Scry.lowerTUWithModels`, `Scry.lowerFuncs`, the state-machine passes, or
-`Scry.defaultModels`. A stale `Scry.TU` is worse than a re-lowering, so this is a
+`Scry.Models.defaultModels`. A stale `Scry.TU` is worse than a re-lowering, so this is a
 deliberate version stamp rather than a guess. -/
 def Scry.projectLowererVersion : String := "c-lower-1 default-models"
 

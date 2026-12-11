@@ -116,7 +116,7 @@ def Scry.externRun (args : List String) : EIO Unit :=
       -- are emitted only for names the CLR models cover, so the two tables line up.
       let beforeNames := List.concat (List.map (fun r =>
         List.map (fun nc => nc.1)
-          (Scry.unmodelledCallsWith Scry.isModelledCore prog r)) pr.results);
+          (Scry.unmodelledCallsWith Scry.Models.isModelledCore prog r)) pr.results);
       let beforeRows := Scry.externSort (Scry.externCount beforeNames);
       Scry.externSay ("unmodelled-before\t" ++ Nat.repr (Scry.externTotal beforeRows) ++ "\t"
         ++ Nat.repr (List.length beforeRows));

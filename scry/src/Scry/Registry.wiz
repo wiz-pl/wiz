@@ -71,7 +71,7 @@ call `runAnalyses`, so a row reads `i.models` and no pipeline changes when an an
 gains a model dependency. -/
 structure Scry.Registry.AnalysisInput where
   /-- The external-function model pack the pack's rules were resolved with (P4). -/
-  models : Scry.ModelPack
+  models : Scry.Models.ModelPack
   prog : Wil.Program
   pt : Scry.PtResult
   results : List Scry.FuncResult
@@ -225,7 +225,7 @@ def Scry.Registry.runEnabled (reg : Scry.Registry.AnalysisTable) (i : Scry.Regis
 /-- **The whole pipeline hook**: every enabled row, run in registry order. Both
 `Scry.analyzeStore` and `Scry.analyzeEntriesBound` call this and nothing else from the
 analysis set. -/
-def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry.ModelPack)
+def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry.Models.ModelPack)
     (pack : Scry.RulePack) (prog : Wil.Program) (pt : Scry.PtResult)
     (results : List Scry.FuncResult) : Scry.Registry.AnalysisOutput :=
   let i := Scry.Registry.AnalysisInput.mk models prog pt results pack;
