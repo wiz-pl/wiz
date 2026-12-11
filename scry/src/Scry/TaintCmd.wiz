@@ -37,7 +37,7 @@ when `--timeout` expires; `Scry.Native.installTimeout` arms `SIGALRM` as a last 
 even one huge function's rule evaluation cannot hang the run. `--max-rounds` stops a
 Scry.AiFixpoint.fixpoint early and marks the result `truncated`, with a `scry/budget/*` diagnostic.
 
-* **parse.** `Scry.Native.parse`/`toCstStore` (S1). Tree-sitter recovers from syntax
+* **parse.** `Scry.Native.parse`/`toCstStore` (S1). Data.PMap.Tree-sitter recovers from syntax
   errors, so a file with `ERROR`/`MISSING` nodes is refused by default; `--allow-errors`
   analyses the recovered tree, says how many error nodes it did, and adds a
   `scry/lowering/parse-recovery` warning. `Scry.lowerTU` unwraps recovery `ERROR` nodes,
@@ -1021,7 +1021,7 @@ def Scry.summaryFuel (o : Scry.TaintOpts) (p : Wil.Program) (pt : Scry.PtResult)
     | .true => historical
     | .false => n
 
-/-- The whole-file diagnostic for a recovered tree. Tree-sitter can wrap every
+/-- The whole-file diagnostic for a recovered tree. Data.PMap.Tree-sitter can wrap every
 declaration after a syntax error in one top-level `ERROR`; `Scry.lowerTU` unwraps those
 nodes and keeps their partial facts, but the analysis is still partial. This warning
 makes that explicit, so `--allow-errors` can never report a silent empty unit: when no

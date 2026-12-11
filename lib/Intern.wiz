@@ -39,9 +39,9 @@ the map from a string to its id, in first-occurrence order
 -- their first occurrence, as the C `of_list` does)
 private def Intern.InternTable.addStrs : PMap String U32 → List String → PMap String U32
   | m, .nil => m
-  | m, .cons s rest => match PMap.find m s with
+  | m, .cons s rest => match Data.PMap.find m s with
     | .some _ => Intern.InternTable.addStrs m rest
-    | .none => Intern.InternTable.addStrs (PMap.insert m s (U32.ofNat (PMap.size m))) rest
+    | .none => Intern.InternTable.addStrs (Data.PMap.insert m s (U32.ofNat (Data.PMap.size m))) rest
 
 sealed inductive Intern.InternTable where
   | private mk (ids : PMap String U32)
@@ -51,26 +51,26 @@ private def Intern.InternTable.ids : Intern.InternTable → PMap String U32
   | .mk m => m
 -- the map of a list of strings, indexed from 0
 private def Intern.InternTable.ofStrs (strs : List String) : PMap String U32 :=
-  Intern.InternTable.addStrs PMap.empty strs
+  Intern.InternTable.addStrs Data.PMap.empty strs
 -- the ids of a map, as a map from the id to the string
 private def Intern.InternTable.byId (m : PMap String U32) : PMap Nat String :=
-  PMap.foldl (fun acc s id => PMap.insert acc id.toNat s) PMap.empty m
+  Data.PMap.foldl (fun acc s id => Data.PMap.insert acc id.toNat s) Data.PMap.empty m
 -- the strings of a map, by id
 private def Intern.InternTable.strsOf (m : PMap String U32) : List String :=
-  List.map (fun e => e.2) (PMap.toList (Intern.InternTable.byId m))
+  List.map (fun e => e.2) (Data.PMap.toList (Intern.InternTable.byId m))
 
 -- the table of a list of strings: ids in list order, 0, 1, 2, …
 def Intern.InternTable.ofList (strs : List String) : Intern.InternTable := .mk (Intern.InternTable.ofStrs strs)
 def Intern.InternTable.empty : Intern.InternTable := Intern.InternTable.ofList .nil
 -- `s`'s id, if it has one
-def Intern.InternTable.find (t : Intern.InternTable) (s : String) : Option U32 := PMap.find t.ids s
+def Intern.InternTable.find (t : Intern.InternTable) (s : String) : Option U32 := Data.PMap.find t.ids s
 -- the table with `s`, and `s`'s id (a new one, `size t`, if `s` is new)
 def Intern.InternTable.intern (t : Intern.InternTable) (s : String) : Intern.InternTable × U32 :=
   match Intern.InternTable.find t s with
   | .some i => (t, i)
   | .none =>
-    let i := U32.ofNat (PMap.size t.ids);
-    (.mk (PMap.insert t.ids s i), i)
+    let i := U32.ofNat (Data.PMap.size t.ids);
+    (.mk (Data.PMap.insert t.ids s i), i)
 -- the string with id `i`, or ""
 def Intern.InternTable.lookupL : List (String × U32) → Nat → String
   | .nil, _ => ""
@@ -81,7 +81,7 @@ def Intern.InternTable.lookupL : List (String × U32) → Nat → String
 def Intern.InternTable.toList (t : Intern.InternTable) : List String := Intern.InternTable.strsOf t.ids
 def Intern.InternTable.size (t : Intern.InternTable) : Nat := List.length (Intern.InternTable.toList t)
 def Intern.InternTable.lookup (t : Intern.InternTable) (i : U32) : String :=
-  Intern.InternTable.lookupL (PMap.toList t.ids) i.toNat
+  Intern.InternTable.lookupL (Data.PMap.toList t.ids) i.toNat
 -- (Wiz functions over the operations above)
 -- the ids of a list of strings, interning each
 def Intern.InternTable.internAll : Intern.InternTable → List String → Intern.InternTable × List U32

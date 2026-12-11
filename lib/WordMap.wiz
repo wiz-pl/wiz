@@ -57,25 +57,25 @@ sealed inductive WordMap.U64Map (V : Type) where
 private def WordMap.U64Map.entries {V : Type} : WordMap.U64Map V → PMap U64 V
   | .mk m => m
 -- the entries, by increasing key
-def WordMap.U64Map.toList {V : Type} (m : WordMap.U64Map V) : List (U64 × V) := PMap.toList m.entries
-def WordMap.U64Map.empty {V : Type} : WordMap.U64Map V := .mk PMap.empty
+def WordMap.U64Map.toList {V : Type} (m : WordMap.U64Map V) : List (U64 × V) := Data.PMap.toList m.entries
+def WordMap.U64Map.empty {V : Type} : WordMap.U64Map V := .mk Data.PMap.empty
 -- `k` mapped to `v` (replacing `k`'s value, if any)
 def WordMap.U64Map.insert {V : Type} (m : WordMap.U64Map V) (k : U64) (v : V) : WordMap.U64Map V :=
-  .mk (PMap.insert m.entries k v)
+  .mk (Data.PMap.insert m.entries k v)
 -- without `k`
 def WordMap.U64Map.erase {V : Type} (m : WordMap.U64Map V) (k : U64) : WordMap.U64Map V :=
-  .mk (PMap.erase m.entries k)
-def WordMap.U64Map.find {V : Type} (m : WordMap.U64Map V) (k : U64) : Option V := PMap.find m.entries k
+  .mk (Data.PMap.erase m.entries k)
+def WordMap.U64Map.find {V : Type} (m : WordMap.U64Map V) (k : U64) : Option V := Data.PMap.find m.entries k
 -- `k`'s value, or `d`
 def WordMap.U64Map.findD {V : Type} (m : WordMap.U64Map V) (k : U64) (d : V) : V :=
-  PMap.findD m.entries k d
+  Data.PMap.findD m.entries k d
 def WordMap.U64Map.contains {V : Type} (m : WordMap.U64Map V) (k : U64) : Bool :=
   match WordMap.U64Map.find m k with
   | .none => .false
   | .some _ => .true
-def WordMap.U64Map.size {V : Type} (m : WordMap.U64Map V) : Nat := PMap.size m.entries
+def WordMap.U64Map.size {V : Type} (m : WordMap.U64Map V) : Nat := Data.PMap.size m.entries
 -- (Wiz functions over the operations above, so natives too when compiled)
-def WordMap.U64Map.ofList {V : Type} (l : List (U64 × V)) : WordMap.U64Map V := .mk (PMap.fromList l)
+def WordMap.U64Map.ofList {V : Type} (l : List (U64 × V)) : WordMap.U64Map V := .mk (Data.PMap.fromList l)
 -- `f (… (f b k₀ v₀) …) kₙ vₙ`, by increasing key
 def WordMap.U64Map.foldl {V B : Type} (f : B → U64 → V → B) (b : B) (m : WordMap.U64Map V) : B :=
   List.foldl (fun acc e => f acc e.1 e.2) b (WordMap.U64Map.toList m)

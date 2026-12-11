@@ -11,10 +11,10 @@ import Dist.Checker
 
 A schedule file carries a named schedule, its model, and events with the operations
 each event commits and the state the model says follows. This module
-reads the settlement schedule's events into `CxOp` observations, checks the observed
-states against the `cxStep` transcription, and runs the proved `Dist.Checker` over the
-observed operation list — once with the specification's order (`cxStep true`) and once
-with the code's order (`cxStep false`) — so a divergence is a concrete `bad path` on the
+reads the settlement schedule's events into `Scry.CxMachine.CxOp` observations, checks the observed
+states against the `Scry.CxMachine.cxStep` transcription, and runs the proved `Dist.Checker` over the
+observed operation list — once with the specification's order (`Scry.CxMachine.cxStep true`) and once
+with the code's order (`Scry.CxMachine.cxStep false`) — so a divergence is a concrete `bad path` on the
 code side and `ok` on the spec side.
 
 The check is bounded to the exported schedule: the trace model's `next` consumes exactly
@@ -28,14 +28,14 @@ structure CxObs where
   paid : Int
   inFlight : Int
   posted : Int
-  payments : List CxPay
+  payments : List Scry.CxMachine.CxPay
   closed : List Nat
   seen : Option Int
 
 /-- One event of the exported schedule. -/
 structure CxEvent where
   actor : String
-  steps : List CxOp
+  steps : List Scry.CxMachine.CxOp
   point : Option String
   state : Option CxObs
 
@@ -46,7 +46,7 @@ structure CxSchedule where
   events : List CxEvent
 
 /-- The initial state of the exported schedule (the spec's `State.init`). -/
-def cxZeroInit : CxState := CxState.mk 0 (.nil : List CxPay) (.nil : List Nat) .none
+def cxZeroInit : Scry.CxMachine.CxState := Scry.CxMachine.CxState.mk 0 (.nil : List Scry.CxMachine.CxPay) (.nil : List Nat) .none
 
 -- ## Parsing `schedules.json`
 
@@ -58,14 +58,14 @@ def cxJsonInt (j : Json) : Int :=
 
 def cxJsonIntD (j : Json) (k : String) : Int := cxJsonInt (match Json.get j k with | .some x => x | .none => Json.mkNull)
 
-def cxParseStatus (s : String) : CxStatus :=
+def cxParseStatus (s : String) : Scry.CxMachine.CxStatus :=
   match s with
   | "done" => .done
   | "refused" => .refused
   | _ => .inFlight
 
-def cxParsePay (j : Json) : CxPay :=
-  CxPay.mk (cxJsonIntD j "amount")
+def cxParsePay (j : Json) : Scry.CxMachine.CxPay :=
+  Scry.CxMachine.CxPay.mk (cxJsonIntD j "amount")
     (cxParseStatus (Json.getStr j "status"))
 
 def cxParseOptInt (j : Json) : Option Int :=
@@ -83,7 +83,7 @@ def cxParseObs (j : Json) : CxObs :=
       | _ => 0) (Json.getList j "closed"))
     (cxParseOptInt j)
 
-def cxParseOp (j : Json) : Option CxOp :=
+def cxParseOp (j : Json) : Option Scry.CxMachine.CxOp :=
   match Json.getStr j "op" with
   | "earn" => .some (.earn (cxJsonIntD j "amount"))
   | "readNet" => .some .readNet
@@ -155,7 +155,7 @@ def cxIngestSettlement (text : String) : Option CxSchedule :=
     | .cons first _ => .some first
 
 /-- The operations of every event, in order. -/
-def cxScheduleOps (s : CxSchedule) : List CxOp :=
+def cxScheduleOps (s : CxSchedule) : List Scry.CxMachine.CxOp :=
   cxConcatMap (fun (e : CxEvent) => e.steps) s.events
 
 /-- The named pause points, in order. -/
@@ -164,24 +164,24 @@ def cxSchedulePoints (s : CxSchedule) : List String :=
 
 -- ## Observations and the event-state check
 
-def cxObsOfState (s : CxState) : CxObs :=
-  CxObs.mk s.earned (cxPaidOut s) (cxInFlight s) (cxPosted s) s.pays s.closed s.seen
+def cxObsOfState (s : Scry.CxMachine.CxState) : CxObs :=
+  CxObs.mk s.earned (Scry.CxMachine.cxPaidOut s) (Scry.CxMachine.cxInFlight s) (Scry.CxMachine.cxPosted s) s.pays s.closed s.seen
 
 def cxObsEq (a b : CxObs) : Bool :=
   Bool.and (Int.beq a.earned b.earned)
     (Bool.and (Int.beq a.paid b.paid)
       (Bool.and (Int.beq a.inFlight b.inFlight)
         (Bool.and (Int.beq a.posted b.posted)
-          (Bool.and (Dist.TwoPhaseFinite.List.eqBy cxPayEq a.payments b.payments)
+          (Bool.and (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.payments b.payments)
             (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
-              (cxOptIntEq a.seen b.seen))))))
+              (Scry.CxMachine.cxOptIntEq a.seen b.seen))))))
 
 def cxObsShowInt (a : Int) : String :=
   match a with
   | .ofNat n => Nat.repr n
   | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
 
-def cxShowPayments : List CxPay → String
+def cxShowPayments : List Scry.CxMachine.CxPay → String
   | .nil => ""
   | .cons p ps =>
     String.append (String.append (cxObsShowInt p.amt) (match p.status with
@@ -199,16 +199,16 @@ def cxShowObs (o : CxObs) : String :=
                 | .none => "null"
                 | .some n => cxObsShowInt n))))))))))))))
 
-def cxRunFrom (step : CxState → CxOp → Option CxState) :
-    (s : CxState) → List CxOp → Option CxState
+def cxRunFrom (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
+    (s : Scry.CxMachine.CxState) → List Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState
   | s, .nil => .some s
   | s, .cons o os =>
     match step s o with
     | .some s' => cxRunFrom step s' os
     | .none => .none
 
-def cxRunEvents (step : CxState → CxOp → Option CxState) :
-    (s : CxState) → List CxEvent → Option (List CxState)
+def cxRunEvents (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) :
+    (s : Scry.CxMachine.CxState) → List CxEvent → Option (List Scry.CxMachine.CxState)
   | _, .nil => .some .nil
   | s, .cons e es =>
     match cxRunFrom step s e.steps with
@@ -218,7 +218,7 @@ def cxRunEvents (step : CxState → CxOp → Option CxState) :
       | .none => .none
       | .some ss => .some (List.cons s' ss)
 
-def cxCheckObsList : List CxState → List CxEvent → Option String
+def cxCheckObsList : List Scry.CxMachine.CxState → List CxEvent → Option String
   | .nil, .nil => .none
   | .cons s ss, .cons e es =>
     match e.state with
@@ -232,7 +232,7 @@ def cxCheckObsList : List CxState → List CxEvent → Option String
   | _, _ => .some "the schedule has a different number of events than the run"
 
 /-- Replay the schedule under one order and compare every event's state. -/
-def cxCheckSchedule (step : CxState → CxOp → Option CxState) (s : CxSchedule) : Option String :=
+def cxCheckSchedule (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (s : CxSchedule) : Option String :=
   match cxRunEvents step cxZeroInit s.events with
   | .none => .some "an event's steps are not enabled in this machine"
   | .some ss => cxCheckObsList ss s.events
@@ -242,36 +242,36 @@ def cxCheckSchedule (step : CxState → CxOp → Option CxState) (s : CxSchedule
 /-- A position in the exported operation list and the state there. -/
 structure CxTraceState where
   index : Nat
-  state : CxState
+  state : Scry.CxMachine.CxState
 
 def cxTraceStateEq (a b : CxTraceState) : Bool :=
-  Bool.and (Nat.beq a.index b.index) (cxStateEq a.state b.state)
+  Bool.and (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state)
 
-def cxTraceState_mk_congr (i i' : Nat) (s s' : CxState) (hi : i = i') (hs : s = s') :
+def cxTraceState_mk_congr (i i' : Nat) (s s' : Scry.CxMachine.CxState) (hi : i = i') (hs : s = s') :
     CxTraceState.mk i s = CxTraceState.mk i' s' :=
   Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Nat) => CxTraceState.mk z s) hi)
-    (Logic.Eq.congrArg (fun (z : CxState) => CxTraceState.mk i' z) hs)
+    (Logic.Eq.congrArg (fun (z : Scry.CxMachine.CxState) => CxTraceState.mk i' z) hs)
 
 def cxTraceStateEq_sound (a b : CxTraceState) (h : cxTraceStateEq a b = .true) : a = b :=
   cxTraceState_mk_congr a.index b.index a.state b.state
-    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
-    (cxStateEq_sound a.state b.state
-      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (cxStateEq a.state b.state) h))
+    (Nat.beq_eq a.index b.index (Trace.Bool.and_true_left (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state) h))
+    (Scry.CxMachine.cxStateEq_sound a.state b.state
+      (Trace.Bool.and_true_right (Nat.beq a.index b.index) (Scry.CxMachine.cxStateEq a.state b.state) h))
 
 def cxTraceStateEq_refl (a : CxTraceState) : cxTraceStateEq a a = .true :=
-  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (cxStateEq a.state a.state))
-    (Logic.And.intro (TwoPC.natBeqRefl a.index) (cxStateEq_refl a.state))
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Nat.beq a.index a.index) (Scry.CxMachine.cxStateEq a.state a.state))
+    (Logic.And.intro (TwoPC.natBeqRefl a.index) (Scry.CxMachine.cxStateEq_refl a.state))
 
 def cxTraceStateEq_complete (a b : CxTraceState) (h : a = b) : cxTraceStateEq a b = .true :=
   Logic.Eq.substProp (fun (z : CxTraceState) => cxTraceStateEq a z = .true) h
     (cxTraceStateEq_refl a)
 
-def cxOpAt : List CxOp → Nat → Option CxOp
+def cxOpAt : List Scry.CxMachine.CxOp → Nat → Option Scry.CxMachine.CxOp
   | .nil, _ => .none
   | .cons o os, .zero => .some o
   | .cons o os, .succ k => cxOpAt os k
 
-def cxTraceNext (step : CxState → CxOp → Option CxState) (ops : List CxOp)
+def cxTraceNext (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
     (t : CxTraceState) : List CxTraceState :=
   match cxOpAt ops t.index with
   | .none => .nil
@@ -281,47 +281,47 @@ def cxTraceNext (step : CxState → CxOp → Option CxState) (ops : List CxOp)
     | .some s' => List.cons (CxTraceState.mk (Nat.succ t.index) s') .nil
 
 /-- The model whose `next` is exactly the exported operation list. -/
-def cxTraceModel (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+def cxTraceModel (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
     Checker.Model CxTraceState :=
   Checker.Model.mk (List.cons (CxTraceState.mk 0 cxZeroInit) .nil)
     (cxTraceNext step ops)
-    (fun (t : CxTraceState) => Bool.not (cxBad t.state))
+    (fun (t : CxTraceState) => Bool.not (Scry.CxMachine.cxBad t.state))
     cxTraceStateEq cxTraceStateEq_sound cxTraceStateEq_complete
 
-def cxTraceCheck (step : CxState → CxOp → Option CxState) (ops : List CxOp) :
+def cxTraceCheck (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp) :
     Checker.Report CxTraceState :=
   Checker.Model.check (cxTraceModel step ops) 1000
 
 def cxSpecTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
-  cxTraceCheck (cxStep .true) (cxScheduleOps s)
+  cxTraceCheck (Scry.CxMachine.cxStep .true) (cxScheduleOps s)
 
 def cxCodeTraceCheck (s : CxSchedule) : Checker.Report CxTraceState :=
-  cxTraceCheck (cxStep .false) (cxScheduleOps s)
+  cxTraceCheck (Scry.CxMachine.cxStep .false) (cxScheduleOps s)
 
 -- ## Rendering the reports as JSON
 
 def cxJsonString (s : String) : String := Json.render (Json.str s)
 
-def cxShowStatus : CxStatus → String
+def cxShowStatus : Scry.CxMachine.CxStatus → String
   | .inFlight => "inFlight"
   | .done => "done"
   | .refused => "refused"
 
-def cxPayJson (p : CxPay) : String :=
+def cxPayJson (p : Scry.CxMachine.CxPay) : String :=
   String.append "{\"amount\":" (String.append (cxObsShowInt p.amt)
     (String.append ",\"status\":" (String.append (cxJsonString (cxShowStatus p.status)) "}")))
 
-def cxPaymentsJson (ps : List CxPay) : String :=
+def cxPaymentsJson (ps : List Scry.CxMachine.CxPay) : String :=
   String.append "[" (String.append (String.intercalate "," (List.map cxPayJson ps)) "]")
 
 def cxClosedJson (xs : List Nat) : String :=
   String.append "[" (String.append (String.intercalate "," (List.map Nat.repr xs)) "]")
 
-def cxStateJson (s : CxState) : String :=
+def cxStateJson (s : Scry.CxMachine.CxState) : String :=
   "{\"earned\":" ++ cxObsShowInt s.earned
-    ++ ",\"paid\":" ++ cxObsShowInt (cxPaidOut s)
-    ++ ",\"inFlight\":" ++ cxObsShowInt (cxInFlight s)
-    ++ ",\"posted\":" ++ cxObsShowInt (cxPosted s)
+    ++ ",\"paid\":" ++ cxObsShowInt (Scry.CxMachine.cxPaidOut s)
+    ++ ",\"inFlight\":" ++ cxObsShowInt (Scry.CxMachine.cxInFlight s)
+    ++ ",\"posted\":" ++ cxObsShowInt (Scry.CxMachine.cxPosted s)
     ++ ",\"payments\":" ++ cxPaymentsJson s.pays
     ++ ",\"closed\":" ++ cxClosedJson s.closed
     ++ ",\"seen\":" ++ (match s.seen with
@@ -385,7 +385,7 @@ structure CxCaseReport where
   diverges : Bool
 
 def cxSettlementReport (s : CxSchedule) (json : Bool) : CxCaseReport :=
-  let obs := cxCheckSchedule (cxStep .true) s;
+  let obs := cxCheckSchedule (Scry.CxMachine.cxStep .true) s;
   let spec := cxSpecTraceCheck s;
   let code := cxCodeTraceCheck s;
   CxCaseReport.mk
@@ -506,7 +506,7 @@ def hcStep (order : HcOrder) (cap : Int) (amt : Nat → Int) (s : HcState) : HcO
     | _ => .none
   | .admit i => match hcPhaseAt s.phases i with
     | .seen v =>
-      if cxLe (v + amt i) cap then
+      if Scry.CxMachine.cxLe (v + amt i) cap then
         .some { s with incoming := s.incoming + amt i, lock := hcFreeLock s i,
                       phases := hcSetPhase s.phases i .onItsWay }
       else .some { s with lock := hcFreeLock s i, phases := hcSetPhase s.phases i .done }
@@ -535,16 +535,16 @@ def hcPhaseEq : HcPhase → HcPhase → Bool
 def hcPhaseEq_refl : (p : HcPhase) → hcPhaseEq p p = .true
   | .idle => rfl
   | .locked => rfl
-  | .gotFirst a => cxIntBeqRefl a
-  | .seen a => cxIntBeqRefl a
+  | .gotFirst a => Scry.CxMachine.cxIntBeqRefl a
+  | .seen a => Scry.CxMachine.cxIntBeqRefl a
   | .onItsWay => rfl
   | .done => rfl
 
 def hcPhaseEq_sound : (a b : HcPhase) → hcPhaseEq a b = .true → a = b
   | .idle, .idle, _ => rfl
   | .locked, .locked, _ => rfl
-  | .gotFirst a, .gotFirst b, h => Logic.Eq.congrArg HcPhase.gotFirst (cxIntBeqSound a b h)
-  | .seen a, .seen b, h => Logic.Eq.congrArg HcPhase.seen (cxIntBeqSound a b h)
+  | .gotFirst a, .gotFirst b, h => Logic.Eq.congrArg HcPhase.gotFirst (Scry.CxMachine.cxIntBeqSound a b h)
+  | .seen a, .seen b, h => Logic.Eq.congrArg HcPhase.seen (Scry.CxMachine.cxIntBeqSound a b h)
   | .onItsWay, .onItsWay, _ => rfl
   | .done, .done, _ => rfl
   | .idle, .locked, h => absurd h.1
@@ -651,8 +651,8 @@ def hcStateEq_sound (a b : HcState) (h : hcStateEq a b = .true) : a = b :=
   let h3b := Trace.Bool.and_true_right (hcOptNatEq a.lock b.lock)
     (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases b.phases) h2b;
   hcState_mk_congr a.posted b.posted a.incoming b.incoming a.lock b.lock a.phases b.phases
-    (cxIntBeqSound a.posted b.posted h1)
-    (cxIntBeqSound a.incoming b.incoming h2a)
+    (Scry.CxMachine.cxIntBeqSound a.posted b.posted h1)
+    (Scry.CxMachine.cxIntBeqSound a.incoming b.incoming h2a)
     (hcOptNatEq_sound a.lock b.lock h3a)
     (Dist.TwoPhaseFinite.List.eqBy_sound hcPairEq hcPairEq_sound a.phases b.phases h3b)
 
@@ -660,10 +660,10 @@ def hcStateEq_refl (a : HcState) : hcStateEq a a = .true :=
   Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.posted a.posted)
       (Bool.and (Int.beq a.incoming a.incoming)
         (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))))
-    (Logic.And.intro (cxIntBeqRefl a.posted)
+    (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.posted)
       (Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.incoming a.incoming)
           (Bool.and (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases)))
-        (Logic.And.intro (cxIntBeqRefl a.incoming)
+        (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.incoming)
           (Logic.Iff.mpr (Logic.Bool.and_eq_true (hcOptNatEq a.lock a.lock) (Dist.TwoPhaseFinite.List.eqBy hcPairEq a.phases a.phases))
             (Logic.And.intro (hcOptNatEq_refl a.lock)
               (Dist.TwoPhaseFinite.List.eqBy_refl hcPairEq hcPairEq_refl a.phases))))))
@@ -906,7 +906,7 @@ def hcTraceModelAt (cap : Int) (step : HcState → HcOp → Option HcState)
     (ops : List HcOp) : Checker.Model HcTraceState :=
   Checker.Model.mk (List.cons (HcTraceState.mk 0 (HcState.mk 0 0 .none .nil)) .nil)
     (hcTraceNext step ops)
-    (fun (t : HcTraceState) => cxLe (hcUsed t.state) cap)
+    (fun (t : HcTraceState) => Scry.CxMachine.cxLe (hcUsed t.state) cap)
     hcTraceStateEq hcTraceStateEq_sound hcTraceStateEq_complete
 
 def hcTraceCheckAt (cap : Int) (step : HcState → HcOp → Option HcState)
@@ -927,35 +927,35 @@ def hcSpecTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
 def hcCodeTraceCheck (s : HcSchedule) : Checker.Report HcTraceState :=
   hcCodeTraceCheckAt 100000 (fun _ => 60000) s
 
-def cxSettlementInv (s : CxState) : Bool :=
-  Bool.and (cxAllPos s.pays)
-    (Bool.and (cxLe (cxPaidOut s + cxInFlight s) s.earned)
-      (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed)))
+def cxSettlementInv (s : Scry.CxMachine.CxState) : Bool :=
+  Bool.and (Scry.CxMachine.cxAllPos s.pays)
+    (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxPaidOut s + Scry.CxMachine.cxInFlight s) s.earned)
+      (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxInFlightCount s) 1) (Scry.CxMachine.cxNodup s.closed)))
 
 /-- The same invariant without `cover`. -/
-def cxWeakInv (s : CxState) : Bool :=
-  Bool.and (cxAllPos s.pays)
-    (Bool.and (cxLe (cxInFlightCount s) 1) (cxNodup s.closed))
+def cxWeakInv (s : Scry.CxMachine.CxState) : Bool :=
+  Bool.and (Scry.CxMachine.cxAllPos s.pays)
+    (Bool.and (Scry.CxMachine.cxLe (Scry.CxMachine.cxInFlightCount s) 1) (Scry.CxMachine.cxNodup s.closed))
 
-def cxTraceStates (step : CxState → CxOp → Option CxState) : CxState → List CxOp → List CxState
+def cxTraceStates (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) : Scry.CxMachine.CxState → List Scry.CxMachine.CxOp → List Scry.CxMachine.CxState
   | s, .nil => List.cons s .nil
   | s, .cons o os =>
     match step s o with
     | .some s' => List.cons s (cxTraceStates step s' os)
     | .none => List.cons s .nil
 
-def cxAnyBad : List CxState → Bool
+def cxAnyBad : List Scry.CxMachine.CxState → Bool
   | .nil => .false
-  | .cons s ss => Bool.or (cxBad s) (cxAnyBad ss)
+  | .cons s ss => Bool.or (Scry.CxMachine.cxBad s) (cxAnyBad ss)
 
-def cxAllInv (inv : CxState → Bool) : List CxState → Bool
+def cxAllInv (inv : Scry.CxMachine.CxState → Bool) : List Scry.CxMachine.CxState → Bool
   | .nil => .true
   | .cons s ss => Bool.and (inv s) (cxAllInv inv ss)
 
 /-- The invariant check on the observed trace: `ok`, `forbidden state`, or
 `invariant violated`. -/
-def cxInvVerdict (step : CxState → CxOp → Option CxState) (ops : List CxOp)
-    (inv : CxState → Bool) : String :=
+def cxInvVerdict (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState) (ops : List Scry.CxMachine.CxOp)
+    (inv : Scry.CxMachine.CxState → Bool) : String :=
   let states := cxTraceStates step cxZeroInit ops;
   match cxAnyBad states with
   | .true => "forbidden state"
@@ -1059,7 +1059,7 @@ def hcRunFile (file : String) (rest : List String) : EIO Nat := do
 
 -- ## Invariant checks on the reservation trace
 
-def hcInvAt (cap : Int) (s : HcState) : Bool := cxLe (hcUsed s) cap
+def hcInvAt (cap : Int) (s : HcState) : Bool := Scry.CxMachine.cxLe (hcUsed s) cap
 
 def hcInv (s : HcState) : Bool := hcInvAt 100000 s
 
@@ -1101,7 +1101,7 @@ def cxCaseName : CxCase → String
 /-- The per-event state cross-check for a case: `none` when every exported state agrees
 with the transcription, `some` with the first mismatching event otherwise. -/
 def cxCaseTranscription : CxCase → Option String
-  | .settlement s => cxCheckSchedule (cxStep .true) s
+  | .settlement s => cxCheckSchedule (Scry.CxMachine.cxStep .true) s
   | .reservation s => hcCheckSchedule (hcStep .holdsFirst 100000 (fun (_ : Nat) => 60000)) s
 
 def cxCaseReport (c : CxCase) (json : Bool) : CxCaseReport :=

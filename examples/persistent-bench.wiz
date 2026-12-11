@@ -32,22 +32,22 @@ def digestU64Pairs : List (U64 × Nat) → Nat
 
 def pmIns (n : Nat) : Nat → Nat → PMap U64 Nat → PMap U64 Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; pmIns n i y (PMap.insert m (keyOf n y) i)
+  | .succ i, x, m => let y := next x; pmIns n i y (Data.PMap.insert m (keyOf n y) i)
 def pmFind (n : Nat) (m : PMap U64 Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ i, x, acc =>
     let y := next x;
-    pmFind n m i y (Nat.mod (Nat.add acc (PMap.findD m (keyOf n y) 1)) 1000000007)
+    pmFind n m i y (Nat.mod (Nat.add acc (Data.PMap.findD m (keyOf n y) 1)) 1000000007)
 def pmErase (n : Nat) : Nat → Nat → PMap U64 Nat → PMap U64 Nat
   | .zero, _, m => m
-  | .succ i, x, m => let y := next x; pmErase n i y (PMap.erase m (keyOf n y))
+  | .succ i, x, m => let y := next x; pmErase n i y (Data.PMap.erase m (keyOf n y))
 
 def runPmap (n : Nat) : Nat :=
-  let m := pmIns n n 1 PMap.empty;
+  let m := pmIns n n 1 Data.PMap.empty;
   let f := pmFind n m n 2 0;
   let m2 := pmErase n (Nat.div n 2) 3 m;
-  Nat.mod (Nat.add (Nat.mul (PMap.size m2) 1000000007)
-    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (PMap.toList m2)) 7))) 1000000007
+  Nat.mod (Nat.add (Nat.mul (Data.PMap.size m2) 1000000007)
+    (Nat.add (Nat.mul f 3) (Nat.mul (digestU64Pairs (Data.PMap.toList m2)) 7))) 1000000007
 
 -- ## WordMap.U64Map
 
