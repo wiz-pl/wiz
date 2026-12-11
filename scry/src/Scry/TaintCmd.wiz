@@ -328,7 +328,7 @@ def Scry.lineColFrom (idx : Scry.TextIndex) (off : Nat) : Nat × Nat :=
   match Nat.beq n 0 with
   | .true => (1, Nat.succ (Scry.ByteMap.charOfByte idx.map off))
   | .false =>
-    let i := Scry.lineIndexGo starts off 0 (Nat.sub n 1);
+    let i := Scry.CstStore.lineIndexGo starts off 0 (Nat.sub n 1);
     let lo := UIntN.toNat (WordArray.U32Array.get starts i);
     (Nat.succ i, Scry.ByteMap.colOf idx.map off lo)
 

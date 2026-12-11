@@ -206,7 +206,7 @@ def Scry.Fuzz.parseFile (path : String) : EIO Scry.Fuzz.FuzzParsed := do
   cst ← EIO.lift (Scry.Native.toCstStore path st);
   let errors := Scry.Native.errorCount st;
   let roots := Scry.Fuzz.fuzzRootCount cst;
-  let text := Scry.bytesText src;
+  let text := Scry.CstStore.bytesText src;
   EIO.pure (Scry.Fuzz.FuzzParsed.mk
     (Scry.Fuzz.fuzzInputOf path (Bytes.size src) text cst errors roots) cst text)
 

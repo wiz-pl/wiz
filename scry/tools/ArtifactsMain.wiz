@@ -82,7 +82,7 @@ def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
     let j := Nat.add lo k;
     let f := WordArray.U32Array.get s.childField j;
     Nat.repr (UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
-      ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields f));
+      ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields f));
   String.append (Nat.repr lo) (String.append "\t" (String.append (Nat.repr hi)
     (String.append "\t" (String.intercalate " " arcs))))
 
@@ -92,7 +92,7 @@ def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
   Scry.adLine
     [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
     , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
-    , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.cstEnc (Intern.InternTable.lookup s.fields l) ]
+    , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
 
 /-- One relation's header and tuples. -/
 def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
@@ -107,7 +107,7 @@ def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
       Nat.repr (UIntN.toNat (WordArray.U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
-    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i))
+    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i))
         ++ "\t" ++ Nat.repr arity ++ "\t" ++ Nat.repr count ]
     (List.map (fun j => "tuple\t" ++ Nat.repr j ++ "\t" ++ tupleRow j)
       (Scry.schemaRange count))
@@ -124,11 +124,11 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let nb := WordArray.U64Array.size s.bytes;
   let nr := Intern.InternTable.size s.relNames;
   let kinds := Scry.adRange nk (fun i =>
-    "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.kinds i));
+    "kind\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.kinds i));
   let fields := Scry.adRange nf (fun i =>
-    "field\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.fields i));
+    "field\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.fields i));
   let paths := Scry.adRange np (fun i =>
-    "path\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.paths i));
+    "path\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.paths i));
   let bytes := Scry.adRange nb (fun i =>
     "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)));
   let nodes := Scry.adRange n (fun i =>
@@ -138,11 +138,11 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let edges := Scry.adRange m (fun i =>
     "edge\t" ++ Nat.repr i ++ "\t" ++ Scry.adEdgeRow s i);
   let relnames := Scry.adRange nr (fun i =>
-    "relname\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (Scry.adIntern s.relNames i));
+    "relname\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.relNames i));
   let rels := List.concat (List.map (fun i => Scry.adRelRows s i) (Scry.schemaRange r));
   Scry.adLines (List.concat
     [ [ "store\tv1"
-      , "language\t" ++ Scry.cstEnc s.language
+      , "language\t" ++ Scry.CstStore.cstEnc s.language
       , "kinds\t" ++ Nat.repr nk ]
     , kinds
     , [ "fields\t" ++ Nat.repr nf ]
@@ -241,7 +241,7 @@ def Scry.artifactCacheLine (s : Scry.CacheStats) : String :=
 partial def Scry.artifactUnitsGo (i : Nat) : List Scry.ProjectUnit → List String
   | .nil => .nil
   | .cons u rest => List.cons
-      ("unit\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc u.path)
+      ("unit\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc u.path)
       (Scry.artifactUnitsGo (Nat.succ i) rest)
 
 def Scry.artifactManifest (p : Scry.Project) (cache : Scry.CacheStats) : String :=
@@ -249,7 +249,7 @@ def Scry.artifactManifest (p : Scry.Project) (cache : Scry.CacheStats) : String 
   let skipped := List.map (fun x => "skipped\t" ++ x.1 ++ "\t" ++ x.2) p.skipped;
   Scry.adLines (List.concat
     [ [ "scry-artifacts 1"
-      , "root\t" ++ Scry.cstEnc p.root
+      , "root\t" ++ Scry.CstStore.cstEnc p.root
       , "units\t" ++ Nat.repr (List.length p.units) ]
     , units
     , skipped

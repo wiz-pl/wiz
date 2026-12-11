@@ -589,7 +589,7 @@ def Scry.adFiles (tu : Scry.TU) : List String :=
     (List.map (fun p =>
       let i := p.1;
       let text := p.2;
-      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.cstEnc (WordArray.List.getD tu.paths i "")
+      "file\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (WordArray.List.getD tu.paths i "")
         ++ "\t" ++ Nat.repr (String.length text) ++ "\t" ++ Nat.repr (Scry.Identity.fnv text))
       (Scry.zipIdx tu.files 0))
 
@@ -604,7 +604,7 @@ def Scry.tuDump (tu : Scry.TU) (path : String) (errors : Nat)
   let warnings := Scry.adWarnings tu.warnings;
   let externals := Scry.adExternals tu.externalCalls;
   Scry.adLines (List.concat
-    [ [ "unit\t" ++ Scry.cstEnc path
+    [ [ "unit\t" ++ Scry.CstStore.cstEnc path
       , "errors\t" ++ Nat.repr errors
       , "store-digest\t" ++ storeDigest ]
     , files

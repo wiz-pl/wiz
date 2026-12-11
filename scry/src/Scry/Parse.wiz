@@ -111,7 +111,7 @@ def Scry.Parse.loadCstFile (path : String) : EIO Scry.CstStore := do
 /-- The first byte of `b` that is not ASCII white space (the byte-wise `String.trim`
 prefix test), or `none` when the file is only white space. -/
 def Scry.Parse.firstNonSpaceByte (b : Bytes) : Option Nat :=
-  let i := Scry.skipSpaceBytes b 0 (Bytes.size b);
+  let i := Scry.CstStore.skipSpaceBytes b 0 (Bytes.size b);
   match Nat.lt i (Bytes.size b) with
   | .true => .some (Bytes.get b i)
   | .false => .none
@@ -123,13 +123,13 @@ decoded to `String` (it has to be, its reader is text-based). -/
 def Scry.Parse.parseBlock (path : String) : EIO Scry.Parse.ParseBlock := do
   bytes ← FS.readBytes path;
   match Bytes.startsWith bytes "scry-cst " with
-  | .true => match Scry.CstStore.ofText (Scry.bytesText bytes) with
+  | .true => match Scry.CstStore.ofText (Scry.CstStore.bytesText bytes) with
     | .error e => EIO.fail (path ++ ": " ++ e)
     | .ok s => EIO.pure (Scry.Parse.ParseBlock.mk (Scry.Parse.renderParseStatsCst s)
         (Scry.CstStore.statsOf s))
   | .false => match Scry.Parse.firstNonSpaceByte bytes with
     | .some b => match Nat.beq b 123 with
-      | .true => match Scry.Facts.ofText (Scry.bytesText bytes) with
+      | .true => match Scry.Facts.ofText (Scry.CstStore.bytesText bytes) with
         | .error e => EIO.fail (path ++ ": " ++ e)
         | .ok f => EIO.pure (Scry.Parse.ParseBlock.mk (Scry.Parse.renderParseStats f) (Scry.statsOf f))
       | .false => do

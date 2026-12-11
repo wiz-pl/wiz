@@ -57,30 +57,30 @@ the JSON fact store, and `tests/cst.wiz` checks the round trip.
 
 /-- The store refuses more nodes than a `U32` column can name (the +1 sentinels would
 not fit). -/
-def Scry.cstMaxNodes : Nat := 4294967294
+def Scry.CstStore.cstMaxNodes : Nat := 4294967294
 
 -- ## Packing a span
 
 /-- `(start << 32) | stop`: a span in one `U64` column (both offsets fit in 32 bits,
 which S1 checks when the shim fills the column). -/
-def Scry.packSpan (s : Scry.Span) : U64 :=
+def Scry.CstStore.packSpan (s : Scry.Span) : U64 :=
   UIntN.lor (UIntN.shiftLeft (U64.ofNat s.start) 32) (U64.ofNat s.stop)
 
 /-- The span's start (the high 32 bits). -/
-def Scry.spanStart (w : U64) : Nat := UIntN.toNat (UIntN.shiftRight w 32)
+def Scry.CstStore.spanStart (w : U64) : Nat := UIntN.toNat (UIntN.shiftRight w 32)
 
 /-- The span's stop (the low 32 bits). -/
-def Scry.spanStop (w : U64) : Nat :=
+def Scry.CstStore.spanStop (w : U64) : Nat :=
   UIntN.toNat (UIntN.land w (U64.ofNat 4294967295))
 
 /-- A node's flags: 1 named, 2 `ERROR`, 4 `MISSING`. -/
-def Scry.flagsOf (n : Scry.Node) : Nat :=
+def Scry.CstStore.nodeFlags (n : Scry.Node) : Nat :=
   Nat.add (match n.named with | .true => 1 | .false => 0)
     (Nat.add (match n.isError with | .true => 2 | .false => 0)
       (match n.missing with | .true => 4 | .false => 0))
 
 /-- A parent column entry: `parent + 1`, 0 for a root. -/
-def Scry.parentEntry (p : Option Scry.NodeId) : Nat := match p with
+def Scry.CstStore.parentEntry (p : Option Scry.NodeId) : Nat := match p with
   | .none => 0
   | .some x => Nat.succ x.n
 
@@ -89,66 +89,66 @@ def Scry.parentEntry (p : Option Scry.NodeId) : Nat := match p with
 /-- The byte offsets where each line starts (`0`, then one past every `\n`), scanning a
 `Bytes` buffer forward. The same table `Scry.lineStartsOf` builds from a `String`, but
 without materialising the whole file as a `List Char`. -/
-def Scry.lineStartsOfBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
+def Scry.CstStore.lineStartsOfBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U32Array → WordArray.U32Array
   | .zero, acc => acc
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
-    Scry.lineStartsOfBytesGo b n k
+    Scry.CstStore.lineStartsOfBytesGo b n k
       (match Nat.beq (Bytes.get b i) 10 with
         | .true => WordArray.U32Array.push acc (U32.ofNat (Nat.succ i))
         | .false => acc)
 
 /-- The line-start offsets of a byte buffer. -/
-def Scry.lineStartsOfBytes (b : Bytes) : WordArray.U32Array :=
-  Scry.lineStartsOfBytesGo b (Bytes.size b) (Bytes.size b)
+def Scry.CstStore.lineStartsOfBytes (b : Bytes) : WordArray.U32Array :=
+  Scry.CstStore.lineStartsOfBytesGo b (Bytes.size b) (Bytes.size b)
     (WordArray.U32Array.ofList (List.cons (U32.ofNat 0) .nil))
 
 /-- Binary search for the largest line-start index whose offset is `<= off`. -/
-partial def Scry.lineIndexGo (starts : WordArray.U32Array) (off : Nat) (lo hi : Nat) : Nat :=
+partial def Scry.CstStore.lineIndexGo (starts : WordArray.U32Array) (off : Nat) (lo hi : Nat) : Nat :=
   match Nat.lt lo hi with
   | .false => lo
   | .true =>
     let mid := Nat.div (Nat.add (Nat.add lo hi) 1) 2;
     match Nat.le (UIntN.toNat (WordArray.U32Array.get starts mid)) off with
-    | .true => Scry.lineIndexGo starts off mid hi
-    | .false => Scry.lineIndexGo starts off lo (Nat.sub mid 1)
+    | .true => Scry.CstStore.lineIndexGo starts off mid hi
+    | .false => Scry.CstStore.lineIndexGo starts off lo (Nat.sub mid 1)
 
 /-- A 1-based line and **byte-as-character** column for a byte offset, from a line-start
 table. This is the bytes-backed path's lookup (`Scry.Cst.ofStoreBytes`): it has no byte
 map, and its fixtures are ASCII (the shim's offsets are bytes; a UTF-8 identifier would
 need a byte slice). The text-backed paths use `Scry.TextIndex` and `Scry.lineColFrom`. -/
-def Scry.lineColFromBytes (starts : WordArray.U32Array) (off : Nat) : Nat × Nat :=
+def Scry.CstStore.lineColFromBytes (starts : WordArray.U32Array) (off : Nat) : Nat × Nat :=
   let n := WordArray.U32Array.size starts;
   match Nat.beq n 0 with
   | .true => (1, Nat.succ off)
   | .false =>
-    let i := Scry.lineIndexGo starts off 0 (Nat.sub n 1);
+    let i := Scry.CstStore.lineIndexGo starts off 0 (Nat.sub n 1);
     (Nat.succ i, Nat.succ (Nat.sub off (UIntN.toNat (WordArray.U32Array.get starts i))))
 
 /-- The bytes as text: UTF-8 when they are valid, otherwise Latin-1 (one character per
 byte, which is the lowering's byte-as-character convention for a non-ASCII file). -/
-def Scry.bytesText (b : Bytes) : String := match Bytes.toUtf8 b with
+def Scry.CstStore.bytesText (b : Bytes) : String := match Bytes.toUtf8 b with
   | .ok s => s
   | .error _ => Bytes.toLatin1 b
 
 /-- Is the byte one of the characters `String.trimLeft` skips? (`Char.isSpace`: space,
 or 9 … 13: tab, LF, VT, FF, CR.) -/
-def Scry.isSpaceByte (x : Nat) : Bool :=
+def Scry.CstStore.isSpaceByte (x : Nat) : Bool :=
   Bool.or (Nat.beq x 32) (Bool.and (Nat.le 9 x) (Nat.le x 13))
 
 /-- Skip space bytes from `i` (never past `n`). -/
-partial def Scry.skipSpaceBytes (b : Bytes) (i n : Nat) : Nat :=
+partial def Scry.CstStore.skipSpaceBytes (b : Bytes) (i n : Nat) : Nat :=
   if Nat.lt i n then
-    (if Scry.isSpaceByte (Bytes.get b i) then Scry.skipSpaceBytes b (Nat.succ i) n
+    (if Scry.CstStore.isSpaceByte (Bytes.get b i) then Scry.CstStore.skipSpaceBytes b (Nat.succ i) n
      else i)
   else i
 
 /-- Skip the white space at the start of one line (space, tab, CR, VT, FF — not LF):
 a line marker's `#` follows its own line's indentation, never the next line's. -/
-partial def Scry.skipSpaceLine (b : Bytes) (i n : Nat) : Nat :=
+partial def Scry.CstStore.skipSpaceLine (b : Bytes) (i n : Nat) : Nat :=
   if Nat.lt i n then
-    (if Bool.and (Scry.isSpaceByte (Bytes.get b i)) (Bool.not (Nat.beq (Bytes.get b i) 10))
-     then Scry.skipSpaceLine b (Nat.succ i) n
+    (if Bool.and (Scry.CstStore.isSpaceByte (Bytes.get b i)) (Bool.not (Nat.beq (Bytes.get b i) 10))
+     then Scry.CstStore.skipSpaceLine b (Nat.succ i) n
      else i)
   else i
 
@@ -209,7 +209,7 @@ def Scry.CstStore.fieldName (s : Scry.CstStore) (i : Nat) : String :=
 /-- Node `i`'s span. -/
 def Scry.CstStore.spanOf (s : Scry.CstStore) (i : Nat) : Scry.Span :=
   let w := WordArray.U64Array.get s.spans i;
-  Scry.Span.mk (Scry.spanStart w) (Scry.spanStop w)
+  Scry.Span.mk (Scry.CstStore.spanStart w) (Scry.CstStore.spanStop w)
 
 /-- Node `i`'s parent, `none` for a root. -/
 def Scry.CstStore.parentOf (s : Scry.CstStore) (i : Nat) : Option Scry.NodeId :=
@@ -226,8 +226,8 @@ def Scry.CstStore.nextSiblingOf (s : Scry.CstStore) (i : Nat) : Option Scry.Node
   | .false => .some (Scry.nodeId (Nat.sub p 1))
 
 /-- Pair two equal-length lists (the shorter one's length). -/
-def Scry.zipU32 : List U32 → List U32 → List (U32 × U32)
-  | .cons a as, .cons b bs => .cons (a, b) (Scry.zipU32 as bs)
+def Scry.CstStore.zipU32 : List U32 → List U32 → List (U32 × U32)
+  | .cons a as, .cons b bs => .cons (a, b) (Scry.CstStore.zipU32 as bs)
   | _, _ => .nil
 
 /-- `(children, childField)` rows `lo … hi-1` as a list, reading the arrays by index.
@@ -287,12 +287,12 @@ def Scry.CstStore.missingOf (s : Scry.CstStore) (i : Nat) : Bool :=
 /-- The consecutive pairs of a CSR row: `(x0, x1), (x1, x2), …`. By index (a
 structural recursion would have to pass the current element along, which Wiz's
 termination checker refuses). -/
-def Scry.rowPairs (row : List Nat) : List (Nat × Nat) :=
+def Scry.CstStore.rowPairs (row : List Nat) : List (Nat × Nat) :=
   List.map (fun j => (WordArray.List.getD row j 0, WordArray.List.getD row (Nat.succ j) 0))
     (Scry.schemaRange (Nat.sub (List.length row) 1))
 
 /-- The value for key `i` (0 when absent), with the +1 sentinel. -/
-def Scry.nextEntryOf (pairs : List (Nat × Nat)) (i : Nat) : Nat :=
+def Scry.CstStore.nextEntryOf (pairs : List (Nat × Nat)) (i : Nat) : Nat :=
   match List.find (fun p => Nat.beq p.1 i) pairs with
   | .none => 0
   | .some p => Nat.succ p.2
@@ -311,7 +311,7 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
   let fieldIds := fieldP.2;
   let edgeLabelIds := List.drop nodeCount fieldIds;
   let pairs := List.concat (List.map
-    (fun i => Scry.rowPairs (List.map (fun p => p.1.n) (Scry.arcsAt f.out i)))
+    (fun i => Scry.CstStore.rowPairs (List.map (fun p => p.1.n) (Scry.arcsAt f.out i)))
     (Scry.schemaRange nodeCount));
   let tupleCounts := List.map (fun r => Nat.mul (List.length r.tuples) r.arity) f.relations;
   let flatTuples := List.concat (List.map (fun r => List.concat r.tuples) f.relations);
@@ -322,11 +322,11 @@ def Scry.CstStore.ofFacts (f : Scry.Facts) : Scry.CstStore :=
     pathP.1
     (WordArray.U32Array.ofList kindP.2)
     (WordArray.U32Array.ofList (List.take nodeCount fieldIds))
-    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.flagsOf n)) f.nodes))
-    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.parentEntry n.parent)) f.nodes))
-    (WordArray.U64Array.ofList (List.map (fun n => Scry.packSpan n.span) f.nodes))
+    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.CstStore.nodeFlags n)) f.nodes))
+    (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat (Scry.CstStore.parentEntry n.parent)) f.nodes))
+    (WordArray.U64Array.ofList (List.map (fun n => Scry.CstStore.packSpan n.span) f.nodes))
     (WordArray.U32Array.replicate nodeCount (U32.ofNat 0))
-    (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
+    (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.CstStore.nextEntryOf pairs i))
       (Scry.schemaRange nodeCount)))
     (WordArray.U32Array.ofList (List.map U32.ofNat f.out.offsets))
     (WordArray.U32Array.ofList (List.map (fun n => U32.ofNat n.n) f.out.targets))
@@ -399,25 +399,25 @@ def Scry.CstStore.toFacts (s : Scry.CstStore) : Except String Scry.Facts :=
 -- ## Stats
 
 /-- Node `i`'s parent entry (`0` for a root). -/
-def Scry.parentIdx (s : Scry.CstStore) (i : Nat) : Nat :=
+def Scry.CstStore.parentIdx (s : Scry.CstStore) (i : Nat) : Nat :=
   UIntN.toNat (WordArray.U32Array.get s.parent i)
 
 /-- The parent chain length of node `i`; `fuel` cuts a cycle (`toFacts` refuses one). -/
-def Scry.depthAt (s : Scry.CstStore) : Nat → Nat → Nat
+def Scry.CstStore.depthAt (s : Scry.CstStore) : Nat → Nat → Nat
   | .zero, _ => 0
-  | .succ fuel, i => match Nat.beq (Scry.parentIdx s i) 0 with
+  | .succ fuel, i => match Nat.beq (Scry.CstStore.parentIdx s i) 0 with
     | .true => 0
-    | .false => Nat.succ (Scry.depthAt s fuel (Nat.sub (Scry.parentIdx s i) 1))
+    | .false => Nat.succ (Scry.CstStore.depthAt s fuel (Nat.sub (Scry.CstStore.parentIdx s i) 1))
 
 /-- The longest parent chain in `s` (0 for an empty store). -/
 def Scry.CstStore.maxDepth (s : Scry.CstStore) : Nat :=
   let fuel := Nat.succ (Scry.CstStore.nodeCount s);
-  List.foldl (fun m i => Scry.bumpMax m (Scry.depthAt s fuel i)) 0
+  List.foldl (fun m i => Scry.bumpMax m (Scry.CstStore.depthAt s fuel i)) 0
     (Scry.schemaRange (Scry.CstStore.nodeCount s))
 
 /-- Nodes with no parent. -/
 def Scry.CstStore.rootCount (s : Scry.CstStore) : Nat :=
-  List.length (List.filter (fun i => Nat.beq (Scry.parentIdx s i) 0)
+  List.length (List.filter (fun i => Nat.beq (Scry.CstStore.parentIdx s i) 0)
     (Scry.schemaRange (Scry.CstStore.nodeCount s)))
 
 /-- The first `ERROR`/`MISSING` node, in node (source) order. A recovery diagnostic
@@ -455,7 +455,7 @@ def Scry.CstStore.statsOf (s : Scry.CstStore) : Scry.Stats :=
   Scry.Stats.mk (Intern.InternTable.size s.paths) n (Scry.CstStore.edgeCount s)
     (Scry.CstStore.relationCount s) (Scry.CstStore.tupleCount s)
     (Scry.rootCountOfColumn s.parent)
-    (Scry.maxDepthOfColumn (Scry.depthAt s fuel) n s.parent)
+    (Scry.maxDepthOfColumn (Scry.CstStore.depthAt s fuel) n s.parent)
     (Scry.errorCountOfColumn s.flags)
     (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.kinds (U32.ofNat i)) kh)
     (Scry.countsOfHistogram (fun i => Intern.InternTable.lookup s.fields (U32.ofNat i)) lh)
@@ -473,36 +473,36 @@ def Scry.CstStore.fieldIdByName (s : Scry.CstStore) (name : String) : Option U32
 /-- A name as a table line (`<>` for the empty string, which node fields use). The
 sentinel is not `-`: `-` is the grammar kind of C's minus token, so a kind name would
 collide with the sentinel. -/
-def Scry.cstEnc (s : String) : String := match String.isEmpty s with
+def Scry.CstStore.cstEnc (s : String) : String := match String.isEmpty s with
   | .true => "<>"
   | .false => s
-/-- The inverse of `Scry.cstEnc`. -/
-def Scry.cstDec (s : String) : String := match String.eq s "<>" with
+/-- The inverse of `Scry.CstStore.cstEnc`. -/
+def Scry.CstStore.cstDec (s : String) : String := match String.eq s "<>" with
   | .true => ""
   | .false => s
 
 /-- The values of `l` as a tab-separated line. -/
-def Scry.renderNats (l : List Nat) : String :=
+def Scry.CstStore.renderNats (l : List Nat) : String :=
   String.intercalate "\t" (List.map Nat.repr l)
 
 /-- Lines joined with newlines, and a final newline. -/
-def Scry.cstJoinLines (ls : List String) : String :=
+def Scry.CstStore.cstJoinLines (ls : List String) : String :=
   List.foldr (fun l acc => l ++ "\n" ++ acc) "" ls
 
 /-- One node row: kind, field, flags, parent, file, start, stop. -/
-def Scry.nodeRow (s : Scry.CstStore) (i : Nat) : String :=
-  Scry.renderNats [UIntN.toNat (WordArray.U32Array.get s.kindCol i),
+def Scry.CstStore.nodeRow (s : Scry.CstStore) (i : Nat) : String :=
+  Scry.CstStore.renderNats [UIntN.toNat (WordArray.U32Array.get s.kindCol i),
     UIntN.toNat (WordArray.U32Array.get s.fieldCol i), UIntN.toNat (WordArray.U32Array.get s.flags i),
     UIntN.toNat (WordArray.U32Array.get s.parent i), UIntN.toNat (WordArray.U32Array.get s.fileCol i),
     (Scry.CstStore.spanOf s i).start, (Scry.CstStore.spanOf s i).stop]
 
 /-- One edge row: source, target, label id. -/
-def Scry.edgeRow (s : Scry.CstStore) (i : Nat) : String :=
-  Scry.renderNats [UIntN.toNat (WordArray.U32Array.get s.edgeSrc i),
+def Scry.CstStore.edgeRow (s : Scry.CstStore) (i : Nat) : String :=
+  Scry.CstStore.renderNats [UIntN.toNat (WordArray.U32Array.get s.edgeSrc i),
     UIntN.toNat (WordArray.U32Array.get s.edgeDst i), UIntN.toNat (WordArray.U32Array.get s.edgeLabel i)]
 
 /-- A relation's rows: a header (`name <TAB> arity <TAB> count`) and its tuple lines. -/
-def Scry.relRows (s : Scry.CstStore) (i : Nat) : List String :=
+def Scry.CstStore.relRows (s : Scry.CstStore) (i : Nat) : List String :=
   let arity := UIntN.toNat (WordArray.U32Array.get s.relArity i);
   let lo := UIntN.toNat (WordArray.U32Array.get s.relOff i);
   let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
@@ -513,12 +513,12 @@ def Scry.relRows (s : Scry.CstStore) (i : Nat) : List String :=
     Scry.CstStore.tupleRow s (Nat.add lo (Nat.mul j arity)) arity)
     (Scry.schemaRange count);
   List.append
-    [Scry.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i)) ++ "\t"
+    [Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i)) ++ "\t"
       ++ Nat.repr arity ++ "\t" ++ Nat.repr (List.length rows)]
-    (List.map Scry.renderNats rows)
+    (List.map Scry.CstStore.renderNats rows)
 
 /-- The names of an intern table, by id (for rendering the spill format). -/
-def Scry.tableNames (t : Intern.InternTable) : List String :=
+def Scry.CstStore.tableNames (t : Intern.InternTable) : List String :=
   List.map (fun i => Intern.InternTable.lookup t (U32.ofNat i)) (Scry.schemaRange (Intern.InternTable.size t))
 
 /-- The store as the `scry-cst 1` text format (see the module doc). -/
@@ -526,16 +526,16 @@ def Scry.CstStore.render (s : Scry.CstStore) : String :=
   let n := Scry.CstStore.nodeCount s;
   let m := Scry.CstStore.edgeCount s;
   let r := Scry.CstStore.relationCount s;
-  let kindLines := List.map Scry.cstEnc (Scry.tableNames s.kinds);
-  let fieldLines := List.map Scry.cstEnc (Scry.tableNames s.fields);
-  let pathLines := List.map Scry.cstEnc (Scry.tableNames s.paths);
+  let kindLines := List.map Scry.CstStore.cstEnc (Scry.CstStore.tableNames s.kinds);
+  let fieldLines := List.map Scry.CstStore.cstEnc (Scry.CstStore.tableNames s.fields);
+  let pathLines := List.map Scry.CstStore.cstEnc (Scry.CstStore.tableNames s.paths);
   let byteLines := List.map (fun i => Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)))
     (Scry.schemaRange (WordArray.U64Array.size s.bytes));
-  let nodeLines := List.map (Scry.nodeRow s) (Scry.schemaRange n);
-  let edgeLines := List.map (Scry.edgeRow s) (Scry.schemaRange m);
-  let relLines := List.concat (List.map (Scry.relRows s) (Scry.schemaRange r));
+  let nodeLines := List.map (Scry.CstStore.nodeRow s) (Scry.schemaRange n);
+  let edgeLines := List.map (Scry.CstStore.edgeRow s) (Scry.schemaRange m);
+  let relLines := List.concat (List.map (Scry.CstStore.relRows s) (Scry.schemaRange r));
   let l0 := ["scry-cst 1",
-    "language\t" ++ Scry.cstEnc s.language,
+    "language\t" ++ Scry.CstStore.cstEnc s.language,
     "kinds\t" ++ Nat.repr (Intern.InternTable.size s.kinds)];
   let l1 := List.append l0 kindLines;
   let l2 := List.append l1 ["fields\t" ++ Nat.repr (Intern.InternTable.size s.fields)];
@@ -550,60 +550,60 @@ def Scry.CstStore.render (s : Scry.CstStore) : String :=
   let l11 := List.append l10 edgeLines;
   let l12 := List.append l11 ["relations\t" ++ Nat.repr r];
   let l13 := List.append l12 relLines;
-  Scry.cstJoinLines l13
+  Scry.CstStore.cstJoinLines l13
 
 -- ## Parsing the spill format
 
 /-- A line's value after its first tab. -/
-def Scry.afterTab (l : String) : String :=
+def Scry.CstStore.afterTab (l : String) : String :=
   match String.splitOn l "\t" with
   | .cons _ (.cons v _) => v
   | _ => ""
 
 /-- The number after `prefix` on a section header line. -/
-def Scry.countLine (prefix : String) (l : String) : Option Nat :=
+def Scry.CstStore.countLine (prefix : String) (l : String) : Option Nat :=
   match String.stripPrefix l prefix with
   | .some s => String.parseNat (String.trim s)
   | .none => .none
 
 /-- A decimal number on a line, 0 when malformed. -/
-def Scry.natOfLine (l : String) : Nat := match String.parseNat (String.trim l) with
+def Scry.CstStore.natOfLine (l : String) : Nat := match String.parseNat (String.trim l) with
   | .some n => n
   | .none => 0
 
-/-- `n` string lines (decoded with `Scry.cstDec`), and the rest. -/
-def Scry.parseStrTable (n : Nat) (ls : List String) :
+/-- `n` string lines (decoded with `Scry.CstStore.cstDec`), and the rest. -/
+def Scry.CstStore.parseStrTable (n : Nat) (ls : List String) :
     Except String (List String × List String) := match n with
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated string table"
-    | .cons s rest => Functor.Except.bind (Scry.parseStrTable k rest)
-        (fun p => .ok (.cons (Scry.cstDec s) p.1, p.2))
+    | .cons s rest => Functor.Except.bind (Scry.CstStore.parseStrTable k rest)
+        (fun p => .ok (.cons (Scry.CstStore.cstDec s) p.1, p.2))
 
 /-- `n` number lines, and the rest. -/
-def Scry.parseNatTable (n : Nat) (ls : List String) :
+def Scry.CstStore.parseNatTable (n : Nat) (ls : List String) :
     Except String (List Nat × List String) := match n with
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated number table"
-    | .cons s rest => Functor.Except.bind (Scry.parseNatTable k rest)
-        (fun p => .ok (.cons (Scry.natOfLine s) p.1, p.2))
+    | .cons s rest => Functor.Except.bind (Scry.CstStore.parseNatTable k rest)
+        (fun p => .ok (.cons (Scry.CstStore.natOfLine s) p.1, p.2))
 
 /-- One record line as its tab-separated numbers. -/
-def Scry.recordOf (l : String) : List Nat :=
-  List.map Scry.natOfLine (String.splitOn l "\t")
+def Scry.CstStore.recordOf (l : String) : List Nat :=
+  List.map Scry.CstStore.natOfLine (String.splitOn l "\t")
 
 /-- `n` record lines (varying length), and the rest. -/
-def Scry.parseRecordTable (n : Nat) (ls : List String) :
+def Scry.CstStore.parseRecordTable (n : Nat) (ls : List String) :
     Except String (List (List Nat) × List String) := match n with
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated record table"
-    | .cons s rest => Functor.Except.bind (Scry.parseRecordTable k rest)
-        (fun p => .ok (.cons (Scry.recordOf s) p.1, p.2))
+    | .cons s rest => Functor.Except.bind (Scry.CstStore.parseRecordTable k rest)
+        (fun p => .ok (.cons (Scry.CstStore.recordOf s) p.1, p.2))
 
 /-- A relation header and its tuple rows. -/
-structure Scry.CstRel where
+structure Scry.CstStore.CstRel where
   /-- The relation's name. -/
   name : String
   /-- Its arity. -/
@@ -613,29 +613,29 @@ structure Scry.CstRel where
 
 /-- `r` relations (`name <TAB> arity <TAB> count`, then `count` tuple rows), and the
 rest. -/
-def Scry.parseRelTable (r : Nat) (ls : List String) :
-    Except String (List Scry.CstRel × List String) := match r with
+def Scry.CstStore.parseRelTable (r : Nat) (ls : List String) :
+    Except String (List Scry.CstStore.CstRel × List String) := match r with
   | .zero => .ok (.nil, ls)
   | .succ k => match ls with
     | .nil => .error "scry-cst: truncated relations"
     | .cons h rest => match String.splitOn h "\t" with
       | .cons name (.cons arityS (.cons countS .nil)) =>
         match String.parseNat (String.trim arityS), String.parseNat (String.trim countS) with
-        | .some arity, .some count => Functor.Except.bind (Scry.parseRecordTable count rest)
-            (fun p => Functor.Except.bind (Scry.parseRelTable k p.2)
-              (fun q => .ok (.cons (Scry.CstRel.mk (Scry.cstDec name) arity p.1) q.1, q.2)))
+        | .some arity, .some count => Functor.Except.bind (Scry.CstStore.parseRecordTable count rest)
+            (fun p => Functor.Except.bind (Scry.CstStore.parseRelTable k p.2)
+              (fun q => .ok (.cons (Scry.CstStore.CstRel.mk (Scry.CstStore.cstDec name) arity p.1) q.1, q.2)))
         | _, _ => .error "scry-cst: bad relation header"
       | _ => .error "scry-cst: bad relation header"
 
 -- ## The parsed sections, as columns
 
 /-- The `i`th value of a row, 0 when short (the loader checks the length). -/
-def Scry.rowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
+def Scry.CstStore.rowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
 
 /-- The edges of `n` nodes, grouped by source (one list of edge rows per node, in edge
 order). -/
-def Scry.csrOfRows (n : Nat) (edgeRows : List (List Nat)) : List (List (List Nat)) :=
-  List.map (fun i => List.filter (fun e => Nat.beq (Scry.rowAt e 0) i) edgeRows)
+def Scry.CstStore.csrOfRows (n : Nat) (edgeRows : List (List Nat)) : List (List (List Nat)) :=
+  List.map (fun i => List.filter (fun e => Nat.beq (Scry.CstStore.rowAt e 0) i) edgeRows)
     (Scry.schemaRange n)
 
 /-- Build a store from parsed tables (the sections of `scry-cst 1`). The CSR and
@@ -643,7 +643,7 @@ next-sibling columns are derived from the edge rows, so a spill file need not wr
 them; `toFacts` then checks the columns the same way the JSON loader does. -/
 def Scry.CstStore.finish (language : String) (kindNames fieldNames paths : List String)
     (bytes : List Nat) (n : Nat) (nodeRows : List (List Nat)) (m : Nat)
-    (edgeRows : List (List Nat)) (rels : List Scry.CstRel) : Except String Scry.CstStore :=
+    (edgeRows : List (List Nat)) (rels : List Scry.CstStore.CstRel) : Except String Scry.CstStore :=
   match Nat.beq (List.length nodeRows) n with
   | .false => .error "scry-cst: node count does not match its section"
   | .true => match Nat.beq (List.length edgeRows) m with
@@ -653,32 +653,32 @@ def Scry.CstStore.finish (language : String) (kindNames fieldNames paths : List 
       | .none => match List.find (fun r => Bool.not (Nat.beq (List.length r) 3)) edgeRows with
         | .some _ => .error "scry-cst: an edge row does not have 3 columns"
         | .none =>
-          let rows := Scry.csrOfRows n edgeRows;
+          let rows := Scry.CstStore.csrOfRows n edgeRows;
           let pairs := List.concat (List.map (fun row =>
-            Scry.rowPairs (List.map (fun e => Scry.rowAt e 1) row)) rows);
+            Scry.CstStore.rowPairs (List.map (fun e => Scry.CstStore.rowAt e 1) row)) rows);
           let tupleCounts := List.map (fun r => Nat.mul (List.length r.tuples) r.arity) rels;
           let flat := List.concat (List.map (fun r => List.concat r.tuples) rels);
           let store := Scry.CstStore.mk language
             (Intern.InternTable.internAll Intern.InternTable.empty kindNames).1 (Intern.InternTable.internAll Intern.InternTable.empty fieldNames).1
             (Intern.InternTable.internAll Intern.InternTable.empty paths).1
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) nodeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) nodeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) nodeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 3)) nodeRows))
-            (WordArray.U64Array.ofList (List.map (fun r => Scry.packSpan
-              (Scry.Span.mk (Scry.rowAt r 5) (Scry.rowAt r 6))) nodeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 4)) nodeRows))
-            (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.nextEntryOf pairs i))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 0)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 1)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 2)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 3)) nodeRows))
+            (WordArray.U64Array.ofList (List.map (fun r => Scry.CstStore.packSpan
+              (Scry.Span.mk (Scry.CstStore.rowAt r 5) (Scry.CstStore.rowAt r 6))) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 4)) nodeRows))
+            (WordArray.U32Array.ofList (List.map (fun i => U32.ofNat (Scry.CstStore.nextEntryOf pairs i))
               (Scry.schemaRange n)))
             (WordArray.U32Array.ofList (List.map U32.ofNat (Scry.offsetsOf
               (List.map List.length rows) 0)))
             (WordArray.U32Array.ofList (List.concat (List.map (fun row =>
-              List.map (fun e => U32.ofNat (Scry.rowAt e 1)) row) rows)))
+              List.map (fun e => U32.ofNat (Scry.CstStore.rowAt e 1)) row) rows)))
             (WordArray.U32Array.ofList (List.concat (List.map (fun row =>
-              List.map (fun e => U32.ofNat (Scry.rowAt e 2)) row) rows)))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 0)) edgeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 1)) edgeRows))
-            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.rowAt r 2)) edgeRows))
+              List.map (fun e => U32.ofNat (Scry.CstStore.rowAt e 2)) row) rows)))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 0)) edgeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 1)) edgeRows))
+            (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat (Scry.CstStore.rowAt r 2)) edgeRows))
             (WordArray.U64Array.ofList (List.map U64.ofNat bytes))
             (Intern.InternTable.internAll Intern.InternTable.empty (List.map (fun r => r.name) rels)).1
             (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.arity) rels))
@@ -703,52 +703,52 @@ def Scry.CstStore.ofText (text : String) : Except String Scry.CstStore :=
         match rest1 with
         | .nil => .error "scry-cst: truncated header"
         | .cons kindsHdr rest2 =>
-          match Scry.countLine "kinds\t" kindsHdr with
+          match Scry.CstStore.countLine "kinds\t" kindsHdr with
           | .none => .error "scry-cst: expected a kinds section"
           | .some nk =>
-            Functor.Except.bind (Scry.parseStrTable nk rest2) (fun pk =>
+            Functor.Except.bind (Scry.CstStore.parseStrTable nk rest2) (fun pk =>
             match pk.2 with
             | .nil => .error "scry-cst: truncated after kinds"
             | .cons fieldsHdr rest3 =>
-              match Scry.countLine "fields\t" fieldsHdr with
+              match Scry.CstStore.countLine "fields\t" fieldsHdr with
               | .none => .error "scry-cst: expected a fields section"
               | .some nf =>
-                Functor.Except.bind (Scry.parseStrTable nf rest3) (fun pf =>
+                Functor.Except.bind (Scry.CstStore.parseStrTable nf rest3) (fun pf =>
                 match pf.2 with
                 | .nil => .error "scry-cst: truncated after fields"
                 | .cons pathsHdr rest4 =>
-                  match Scry.countLine "paths\t" pathsHdr with
+                  match Scry.CstStore.countLine "paths\t" pathsHdr with
                   | .none => .error "scry-cst: expected a paths section"
                   | .some np =>
-                    Functor.Except.bind (Scry.parseStrTable np rest4) (fun pp =>
+                    Functor.Except.bind (Scry.CstStore.parseStrTable np rest4) (fun pp =>
                     match pp.2 with
                     | .nil => .error "scry-cst: truncated after paths"
                     | .cons bytesHdr rest5 =>
-                      match Scry.countLine "bytes\t" bytesHdr with
+                      match Scry.CstStore.countLine "bytes\t" bytesHdr with
                       | .none => .error "scry-cst: expected a bytes section"
                       | .some nb =>
-                        Functor.Except.bind (Scry.parseNatTable nb rest5) (fun pb =>
+                        Functor.Except.bind (Scry.CstStore.parseNatTable nb rest5) (fun pb =>
                         match pb.2 with
                         | .nil => .error "scry-cst: truncated after bytes"
                         | .cons nodesHdr rest6 =>
-                          match Scry.countLine "nodes\t" nodesHdr with
+                          match Scry.CstStore.countLine "nodes\t" nodesHdr with
                           | .none => .error "scry-cst: expected a nodes section"
                           | .some nn =>
-                            Functor.Except.bind (Scry.parseRecordTable nn rest6) (fun pn =>
+                            Functor.Except.bind (Scry.CstStore.parseRecordTable nn rest6) (fun pn =>
                             match pn.2 with
                             | .nil => .error "scry-cst: truncated after nodes"
                             | .cons edgesHdr rest7 =>
-                              match Scry.countLine "edges\t" edgesHdr with
+                              match Scry.CstStore.countLine "edges\t" edgesHdr with
                               | .none => .error "scry-cst: expected an edges section"
                               | .some ne =>
-                                Functor.Except.bind (Scry.parseRecordTable ne rest7) (fun pe =>
+                                Functor.Except.bind (Scry.CstStore.parseRecordTable ne rest7) (fun pe =>
                                 match pe.2 with
                                 | .nil => .error "scry-cst: truncated after edges"
                                 | .cons relsHdr rest8 =>
-                                  match Scry.countLine "relations\t" relsHdr with
+                                  match Scry.CstStore.countLine "relations\t" relsHdr with
                                   | .none => .error "scry-cst: expected a relations section"
                                   | .some nr =>
-                                    Functor.Except.bind (Scry.parseRelTable nr rest8) (fun pr =>
+                                    Functor.Except.bind (Scry.CstStore.parseRelTable nr rest8) (fun pr =>
                                     Scry.CstStore.finish
-                                      (Scry.cstDec (Scry.afterTab langLine)) pk.1 pf.1 pp.1
+                                      (Scry.CstStore.cstDec (Scry.CstStore.afterTab langLine)) pk.1 pf.1 pp.1
                                       pb.1 nn pn.1 ne pe.1 pr.1)))))))
