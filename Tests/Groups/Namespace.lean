@@ -176,11 +176,6 @@ prefix must be a no-op, not a doubling (`P.f` must not become `P.P.f`), so it ne
 allowlist row. -/
 def alreadyPrefixedMod : String := "def P.f : Unit := ()\n"
 
-/-- A module's name is not a namespace: its declarations are named as written in it. -/
-def plainMod : String := "def double (n : Unit) : Unit := n\n"
-
-def moduleNameNotNamespace : String := "import Plain\nopen Plain\n"
-
 /-- `open B as A` shadows a real namespace `A` for qualified names. -/
 def aliasShadows : String :=
   "namespace A\ndef x : Unit := ()\nend A\nnamespace B\ndef x : Unit := ()\nend B\n" ++
@@ -297,8 +292,6 @@ def namespaceGroup : Group where
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
         checkEq (repr ["f : Unit"]).pretty (repr ((s.messages.filter (·.severity == .info)).toList.map (·.text))).pretty },
-    { name := "an `open` names a namespace, not a module: a module's name opens nothing", run := fun _ =>
-        nsFails [("Plain", plainMod)] moduleNameNotNamespace "unknown namespace 'Plain'" },
     { name := "an `open … as` alias shadows a real namespace of the same prefix", run := fun _ =>
         nsOk [] aliasShadows ["B.x : Unit"] },
     { name := "a local binder shadows a name the `open` provides", run := fun _ =>
@@ -331,12 +324,16 @@ def namespaceGroup : Group where
         nsOk [] rootDotted ["Shared.g : Unit", "Inner.h : Unit", "use : Unit"] },
     { name := "(13t) the legacy allowlist is a sorted membership test (the stage-3 input)", run := fun _ => do
         -- the table is the model's stage-0 input; it must answer exactly, or a
-        -- declaration silently changes its absolute name (and `Args.Flag`-style names that
-        -- are already under the module prefix need no row at all)
-        check (Wiz.LegacyNames.legacy "BitBlast" "Bits.addStmt") "a baselined declaration is in the allowlist"
-        check (!Wiz.LegacyNames.legacy "BitBlast" "Bits.nope") "an unknown name in a known module is not"
-        check (!Wiz.LegacyNames.legacy "Nope" "Bits.addStmt") "a known name in an unknown module is not"
-        check (!Wiz.LegacyNames.legacy "Args" "Args.Flag") "a name-preserving declaration has no row" },
+        -- declaration silently changes its absolute name. The probe row is read from
+        -- the table itself: a hardcoded one goes stale as its batch deletes it.
+        let some key := Wiz.LegacyNames.keys[0]? | throw (IO.userError "the allowlist is empty")
+        let parts := key.splitOn "\t"
+        let m := parts[0]!
+        let n := parts[1]!
+        check (Wiz.LegacyNames.legacy m n) s!"a baselined declaration is in the allowlist: {key}"
+        check (!Wiz.LegacyNames.legacy m (n ++ ".nope")) "an unknown name in a known module is not"
+        check (!Wiz.LegacyNames.legacy "Nope" n) "a known name in an unknown module is not"
+        check (!Wiz.LegacyNames.legacy m (n ++ ".nope.deep")) "a longer unknown name is not" },
     { name := "(13v) `def __root__.x` declares the true global x, reachable as x and as __root__.x", run := fun _ =>
         nsOk [] rootDecl ["x : Unit", "x : Unit"] },
     { name := "(13v) `__root__` not as the first segment of a name is an error", run := fun _ =>

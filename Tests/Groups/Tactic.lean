@@ -427,7 +427,7 @@ def tacticGroup : Group where
           "local attribute [simp] locNil\n" ++
           "def inside {A : Type} (xs : List A) : List.append xs List.nil = xs := by\n  simp\n  rfl\n"
         okSimpLoc loc ("import SimpLoc\ndef outside {A : Type} (xs : List A) : " ++
-          "List.append xs List.nil = xs := by\n  simp\n  trace_state\n  exact (locNil xs)")
+          "List.append xs List.nil = xs := by\n  simp\n  trace_state\n  exact (SimpLoc.locNil xs)")
           ["A : Type\nxs : List A\n⊢ List.append A xs .nil = xs"] },
     { name := "simp: the annotated ListLemmas and Logic sets normalise real goals", run := fun _ => do
         -- No explicit rule list: append_nil, reverse_reverse and length_append_eq carry
