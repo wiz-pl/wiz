@@ -46,8 +46,8 @@ structure Plan (a : Type) where
   state : State a
   pre : List (Scry.QuireCore.Entry → Bool)
   post : List (a → Bool)
-  project : Scry.QuireCore.Entry → Option Node → Option a
-  fetch : U64 → Option Node × Scry.QuireCore.Cost
+  project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option a
+  fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost
   needNode : Bool
   indexOnly : Bool
   projection : Scry.QuireCore.Projection
@@ -82,8 +82,8 @@ def Cursor.fromList {a : Type} (xs : List a) : Cursor a :=
 and the counted fetcher. `indexOnly` records that `project` never needs the node;
 `projection` records which field the plan yields (`key`, `id`, `node`, `other`). -/
 def Cursor.fromEntries {a : Type} (source : Scry.QuireCore.Source) (es : List Scry.QuireCore.Entry)
-    (project : Scry.QuireCore.Entry → Option Node → Option a)
-    (fetch : U64 → Option Node × Scry.QuireCore.Cost)
+    (project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option a)
+    (fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
     (needNode : Bool) (indexOnly : Bool) (projection : Scry.QuireCore.Projection)
     (rerange : Option Scry.QuireCore.Rerange) : Cursor a :=
   Cursor.mk (Plan.mk source (State.entries es) [] [] project fetch
@@ -118,7 +118,7 @@ partial def advanceEntries {a : Type} (p : Plan a) : List Scry.QuireCore.Entry �
     match List.all (fun q => q e) p.pre with
     | .false => advanceEntries p0 rest
     | .true =>
-      let got : Option Node × Scry.QuireCore.Cost := match p.needNode with
+      let got : Option Scry.QuireStorage.Node × Scry.QuireCore.Cost := match p.needNode with
         | .true => p.fetch e.id
         | .false => (Option.none, Scry.QuireCore.Cost.zero);
       let p1 := { p0 with cost := Scry.QuireCore.Cost.add p0.cost got.2 };
@@ -306,8 +306,8 @@ def Cursor.pushKey {a : Type} (field : U32) (pred : Scry.QuireCore.KeyPred) (tes
 followed to its node. The old key filters become *entry* pre-filters, so a key the plan
 rejects is not fetched. `project` sees the fetched node (`none` skips a lagging index
 entry). -/
-def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Scry.QuireCore.Cost)
-    (project : Scry.QuireCore.Entry → Option Node → Option b)
+def Cursor.followKeys {b : Type} (fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
+    (project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option b)
     (1 c : Cursor U64) : Cursor b :=
   match c with
   | .mk p =>
@@ -330,7 +330,7 @@ def Cursor.followKeys {b : Type} (fetch : U64 → Option Node × Scry.QuireCore.
       let pre : List (Scry.QuireCore.Entry → Bool) := match p.needNode, p.post with
         | .false, .cons _ _ => List.append p.pre [preKey]
         | _, _ => p.pre;
-      let project' : Scry.QuireCore.Entry → Option Node → Option b := match p.needNode with
+      let project' : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option b := match p.needNode with
         | .false => project
         | .true => fun e n => match p.project e n with
           | .some x => match keepKey x with

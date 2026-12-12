@@ -22,30 +22,30 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
     | .false => IO.bind (IO.println (label ++ ": FAILED"))
         (fun _ => Sys.Process.exit 1))
 
-def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
-  match Scry.taintArgs args with
+def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
+  match Scry.TaintCmd.taintArgs args with
   | .ok o => Sys.EIO.pure o
   | .error e => Sys.EIO.fail e
 
-def oobFindings (rep : Scry.TaintReport) : List Scry.RuleFinding :=
+def oobFindings (rep : Scry.TaintCmd.TaintReport) : List Scry.RuleFinding :=
   List.filter (fun f => String.startsWith f.rule "out-of-bounds-") rep.findings
 
-def hasRule (rep : Scry.TaintReport) (rule : String) : Bool :=
+def hasRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
   List.any (fun f => String.eq f.rule rule) (oobFindings rep)
 
-def memRule (rep : Scry.TaintReport) (rule : String) : Bool :=
+def memRule (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
   List.any (fun b => String.eq b.rule rule) rep.memory
 
 def pathHasKind (path : List Scry.PathNode) (k : String) : Bool :=
   List.any (fun p => String.eq (Scry.PathKind.show p.kind) k) path
 
-def checkPack (label : String) (rep : Scry.TaintReport) : Sys.EIO Unit :=
+def checkPack (label : String) (rep : Scry.TaintCmd.TaintReport) : Sys.EIO Unit :=
   check (label ++ ": two memory rules in the pack")
     (Nat.beq (List.length (Scry.RulePack.memoryRules rep.pack)) 2)
 
 def checkVuln (label file rule : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/oob.scry"];
-  rep ← Scry.analyzeFile o;
+  rep ← Scry.TaintCmd.analyzeFile o;
   check (label ++ ": one out-of-bounds finding")
     (Nat.beq (List.length (oobFindings rep)) 1);
   check (label ++ ": rule " ++ rule) (hasRule rep rule);
@@ -60,7 +60,7 @@ def checkVuln (label file rule : String) : Sys.EIO Unit := do
 
 def checkSafe (label file : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/oob.scry"];
-  rep ← Scry.analyzeFile o;
+  rep ← Scry.TaintCmd.analyzeFile o;
   check (label ++ ": zero out-of-bounds findings")
     (Nat.beq (List.length (oobFindings rep)) 0);
   check (label ++ ": zero findings") (Nat.beq (List.length rep.findings) 0);
@@ -68,7 +68,7 @@ def checkSafe (label file : String) : Sys.EIO Unit := do
 
 def checkUnknown (label file : String) : Sys.EIO Unit := do
   o ← opts [file, "--rules", "rules/oob.scry"];
-  rep ← Scry.analyzeFile o;
+  rep ← Scry.TaintCmd.analyzeFile o;
   check (label ++ ": zero out-of-bounds findings")
     (Nat.beq (List.length (oobFindings rep)) 0);
   check (label ++ ": unknown-memory boundary")

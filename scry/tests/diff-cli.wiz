@@ -13,64 +13,64 @@ def check (label : String) (ok : Bool) : Sys.EIO Unit :=
 
 def main : IO Unit := Sys.EIO.toIO (do
   -- the sink line itself changed: exit 1
-  n1 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n1 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-sink.patch", "--fail-on-finding"];
   check "diff sink: exit 1" (Nat.beq n1 1);
 
   -- only an unrelated line changed: no finding in the diff, exit 0
-  n2 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n2 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-other.patch", "--fail-on-finding"];
   check "diff unchanged: exit 0" (Nat.beq n2 0);
 
   -- the source line changed but the sink line did not: still shown, exit 1
-  n3 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n3 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-source.patch", "--fail-on-finding"];
   check "diff path step: exit 1" (Nat.beq n3 1);
 
   -- the sink moved from run into main (delete + add): the new sink line counts, exit 1
-  n4 ← Scry.taintCmd ["tests/fixtures/taint-moved.c", "--changed-lines",
+  n4 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-moved.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-moved.patch", "--fail-on-finding"];
   check "diff moved sink: exit 1" (Nat.beq n4 1);
 
   -- a duplicate sink is added: the new one is shown, the old one is counted as suppressed
-  n5 ← Scry.taintCmd ["tests/fixtures/taint-added.c", "--changed-lines",
+  n5 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-added.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-added.patch", "--fail-on-finding"];
   check "diff added sink: exit 1" (Nat.beq n5 1);
 
   -- one line of context reaches the unchanged sink line: exit 1
-  n6 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n6 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-other.patch", "--diff-context", "1", "--fail-on-finding"];
   check "diff context 1: exit 1" (Nat.beq n6 1);
 
   -- --diff all is the unfiltered mode
-  n7 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--diff", "all", "--fail-on-finding"];
+  n7 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--diff", "all", "--fail-on-finding"];
   check "diff all: exit 1" (Nat.beq n7 1);
 
   -- flag validation
-  match Scry.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff", "HEAD",
+  match Scry.TaintCmd.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff", "HEAD",
       "--changed-lines", "tests/fixtures/diff/unsafe-sink.patch"] with
   | .error _ => check "flags: --diff and --changed-lines conflict" .true
   | .ok _ => check "flags: --diff and --changed-lines conflict" .false;
-  match Scry.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff-context", "1"] with
+  match Scry.TaintCmd.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff-context", "1"] with
   | .error _ => check "flags: --diff-context needs a diff" .true
   | .ok _ => check "flags: --diff-context needs a diff" .false;
-  match Scry.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff", "all",
+  match Scry.TaintCmd.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff", "all",
       "--diff-context", "1"] with
   | .error _ => check "flags: --diff all has no context" .true
   | .ok _ => check "flags: --diff all has no context" .false;
 
   -- security-05: a --diff value is a git revision, never an option spliced into argv
   check "diff base: --output=FILE refused"
-    (Bool.not (Scry.validDiffBase "--output=build/evil.sarif"));
-  check "diff base: --ext-diff refused" (Bool.not (Scry.validDiffBase "--ext-diff"));
-  check "diff base: a revision range refused" (Bool.not (Scry.validDiffBase "a..b"));
-  check "diff base: HEAD~1 accepted" (Scry.validDiffBase "HEAD~1");
-  check "diff base: origin/master accepted" (Scry.validDiffBase "origin/master");
-  match Scry.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff",
+    (Bool.not (Scry.TaintCmd.validDiffBase "--output=build/evil.sarif"));
+  check "diff base: --ext-diff refused" (Bool.not (Scry.TaintCmd.validDiffBase "--ext-diff"));
+  check "diff base: a revision range refused" (Bool.not (Scry.TaintCmd.validDiffBase "a..b"));
+  check "diff base: HEAD~1 accepted" (Scry.TaintCmd.validDiffBase "HEAD~1");
+  check "diff base: origin/master accepted" (Scry.TaintCmd.validDiffBase "origin/master");
+  match Scry.TaintCmd.taintArgs ["tests/fixtures/taint-unsafe.c", "--diff",
       "--output=build/evil.sarif"] with
   | .error _ => check "diff base: parse refuses an option" .true
   | .ok _ => check "diff base: parse refuses an option" .false;
-  evilRun ← Sys.EIO.lift (Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--diff",
+  evilRun ← Sys.EIO.lift (Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--diff",
     "--output=build/evil.sarif"]);
   let evilRefused :=
     match evilRun with
@@ -81,7 +81,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "diff base: git never wrote a file" (Bool.not evilWritten);
 
   -- a diff that names a different file: no entry, treated as unchanged with a note
-  n10 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n10 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-moved.patch", "--fail-on-finding"];
   check "diff no entry: exit 0" (Nat.beq n10 0);
 
@@ -90,7 +90,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   buildUnit ← (match buildOk with
     | .true => Sys.EIO.pure ()
     | .false => Sys.FS.createDir "build");
-  n8 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n8 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-other.patch", "--sarif", "build/diff-unchanged.sarif"];
   check "sarif unchanged: exit 0" (Nat.beq n8 0);
   s1 ← Sys.FS.readFile "build/diff-unchanged.sarif";
@@ -100,7 +100,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   check "sarif unchanged: partialFingerprints"
     (String.contains s1 "\"partialFingerprints\":{\"scry/v1\":\"f_");
 
-  n9 ← Scry.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
+  n9 ← Scry.TaintCmd.taintCmd ["tests/fixtures/taint-unsafe.c", "--changed-lines",
     "tests/fixtures/diff/unsafe-sink.patch", "--sarif", "build/diff-new.sarif"];
   check "sarif new: exit 0 without --fail-on-finding" (Nat.beq n9 0);
   s2 ← Sys.FS.readFile "build/diff-new.sarif";

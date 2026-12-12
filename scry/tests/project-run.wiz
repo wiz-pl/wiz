@@ -32,7 +32,7 @@ def run : Sys.EIO Unit := do
   let cache := Scry.ProjectCache.CacheOpts.mk .true dir .quire;
   built ← build "corpus/project/taint" cache;
   let p := built.1;
-  pack ← Scry.loadTaintPack .none;
+  pack ← Scry.TaintCmd.loadTaintPack .none;
   let rep := Scry.analyzeProject p pack built.2;
   let id := Scry.ProjectIO.projectIndexId p;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);

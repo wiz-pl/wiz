@@ -73,7 +73,7 @@ def Scry.DynamicCmd.dynArgs (args : List String) : Except String Scry.DynamicCmd
 
 -- ## Static sites and correlation
 
-def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintReport) : List Scry.Dynamic.DynSite :=
+def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintCmd.TaintReport) : List Scry.Dynamic.DynSite :=
   let findings := Scry.Dynamic.dynFilterMap (fun f => match Scry.originAt rep.origins f.func f.sink with
     | .some o => .some (Scry.Dynamic.DynSite.mk f.rule f.func (Scry.FindingKind.show f.kind)
         o.line o.column)
@@ -89,7 +89,7 @@ def Scry.DynamicCmd.dynSitesOf (rep : Scry.TaintReport) : List Scry.Dynamic.DynS
 /-- The full pipeline: probe, compile/run, parse, then static analysis and correlation.
 Static analysis is done with `--allow-errors` because the dynamic run is useful even
 when the frontend recovers from a macro/syntax error. -/
-def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.Dynamic.DynReport × Option Scry.TaintReport) := do
+def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.Dynamic.DynReport × Option Scry.TaintCmd.TaintReport) := do
   tmp ← Sys.FS.createTempDir;
   chain ← Scry.Dynamic.dynResolve o.dyn.cc tmp;
   Sys.FS.removeAll tmp;
@@ -97,13 +97,13 @@ def Scry.DynamicCmd.dynAnalyze (o : Scry.DynamicCmd.DynCliOpts) : Sys.EIO (Scry.
   match o.noStatic with
   | .true => Sys.EIO.pure (Scry.Dynamic.dynAttachStatic .nil "skipped" "--no-static" rep, .none)
   | .false => do
-    srep ← Scry.analyzeFile { Scry.emptyTaintOpts o.dyn.file with allowErrors := .true };
+    srep ← Scry.TaintCmd.analyzeFile { Scry.TaintCmd.emptyTaintOpts o.dyn.file with allowErrors := .true };
     let sites := Scry.DynamicCmd.dynSitesOf srep;
     Sys.EIO.pure (Scry.Dynamic.dynAttachStatic sites "ok" "" rep, .some srep)
 
 -- ## Rendering
 
-def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option Scry.TaintReport) : String :=
+def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option Scry.TaintCmd.TaintReport) : String :=
   match srep with
   | .none => Json.render (Scry.sarifWith "c" "scry" .nil (Scry.RulePack.mk .nil) .nil
       (Scry.Dynamic.dynSarifResults rep))
@@ -113,7 +113,7 @@ def Scry.DynamicCmd.dynSarifText (rep : Scry.Dynamic.DynReport) (srep : Option S
         (List.append r.boundaries r.memory))
       (Scry.Dynamic.dynSarifResults rep);
     Json.render (Scry.sarifWith "c" "scry" r.origins r.pack
-      (Scry.zipFindings r.findings r.checks) extra)
+      (Scry.TaintCmd.zipFindings r.findings r.checks) extra)
 
 def Scry.DynamicCmd.dynCmd (args : List String) : Sys.EIO Nat :=
   match Scry.DynamicCmd.dynArgs args with

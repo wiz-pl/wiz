@@ -14,15 +14,15 @@ def ok (label : String) (b : Bool) : Sys.EIO Unit :=
   | .true => Sys.EIO.pure ()
   | .false => Sys.EIO.fail (label ++ ": FAILED")
 
-def opts (file rules : String) : Scry.TaintOpts :=
-  { Scry.emptyTaintOpts file with rules := .some rules, timeoutSecs := .none }
+def opts (file rules : String) : Scry.TaintCmd.TaintOpts :=
+  { Scry.TaintCmd.emptyTaintOpts file with rules := .some rules, timeoutSecs := .none }
 
 def first (fs : List Scry.RuleFinding) : Option Scry.RuleFinding :=
   match fs with
   | .cons f _ => .some f
   | .nil => .none
 
-def locText (rep : Scry.TaintReport) (f : Scry.RuleFinding) : String :=
+def locText (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding) : String :=
   match Scry.originAt rep.origins f.func f.sink with
   | .some o => Nat.repr o.line ++ ":" ++ Nat.repr o.column
   | .none => "none"
@@ -32,10 +32,10 @@ def firstBool (bs : List Bool) : Option Bool :=
   | .cons b _ => .some b
   | .nil => .none
 
-def memCount (rep : Scry.TaintReport) (rule : String) : Nat :=
+def memCount (rep : Scry.TaintCmd.TaintReport) (rule : String) : Nat :=
   List.length (List.filter (fun b => String.eq b.rule rule) rep.memory)
 
-def hasNote (rep : Scry.TaintReport) (rule : String) : Bool :=
+def hasNote (rep : Scry.TaintCmd.TaintReport) (rule : String) : Bool :=
   List.any (fun n => String.eq n.rule rule) rep.budgetNotes
 
 def main : IO Unit := Sys.EIO.toIO (do
@@ -47,14 +47,14 @@ def main : IO Unit := Sys.EIO.toIO (do
   nullSpill ← Sys.FS.readFile "scry/corpus/csharp/parity/null-unsafe.cst";
   match Scry.CstStore.ofText cSpill, Scry.CstStore.ofText csSpill, Scry.CstStore.ofText nullSpill with
   | .ok cc, .ok sc, .ok nc => do
-    let cIdx := Scry.TextIndex.ofString cText;
-    let csIdx := Scry.TextIndex.ofString csText;
-    let nIdx := Scry.TextIndex.ofString nullText;
+    let cIdx := Scry.TaintCmd.TextIndex.ofString cText;
+    let csIdx := Scry.TaintCmd.TextIndex.ofString csText;
+    let nIdx := Scry.TaintCmd.TextIndex.ofString nullText;
     let cOpts := opts "scry/tests/fixtures/taint-unsafe.c" "scry/rules/default.scry";
     let csOpts := opts "scry/corpus/csharp/parity/taint-unsafe.cs" "scry/corpus/csharp/csharp.scry";
     let nOpts := opts "scry/corpus/csharp/parity/null-unsafe.cs" "scry/corpus/csharp/csharp.scry";
-    rc ← Scry.analyzeStore cOpts 0 cText cIdx cc (Scry.CstStore.nodeCount cc);
-    rs ← Scry.analyzeCsStore csOpts 0 csText csIdx sc (Scry.CstStore.nodeCount sc);
+    rc ← Scry.TaintCmd.analyzeStore cOpts 0 cText cIdx cc (Scry.CstStore.nodeCount cc);
+    rs ← Scry.TaintCmd.analyzeCsStore csOpts 0 csText csIdx sc (Scry.CstStore.nodeCount sc);
     match first rc.findings, first rs.findings with
     | .some fc, .some fs => do
       ok "parity: C has one finding" (Nat.beq (List.length rc.findings) 1);
@@ -76,7 +76,7 @@ def main : IO Unit := Sys.EIO.toIO (do
       ok "parity: the rule id is the same"
         (String.eq fc.rule fs.rule)
     | _, _ => ok "parity: both pipelines have a finding" .false;
-    rc0 ← Scry.analyzeStore { cOpts with maxRounds := .some 0 } 0 cText cIdx
+    rc0 ← Scry.TaintCmd.analyzeStore { cOpts with maxRounds := .some 0 } 0 cText cIdx
       cc (Scry.CstStore.nodeCount cc);
     ok "c max-rounds: truncated" rc0.truncated;
     ok "c max-rounds: zero summary rounds" (Nat.beq rc0.summaryRounds 0);
@@ -84,7 +84,7 @@ def main : IO Unit := Sys.EIO.toIO (do
     ok "c max-rounds: summaries-incomplete note"
       (hasNote rc0 "scry/budget/summaries-incomplete");
     ok "c max-rounds: at least one budget note" (Nat.lt 0 (List.length rc0.budgetNotes));
-    rs0 ← Scry.analyzeCsStore { csOpts with maxRounds := .some 0 } 0 csText csIdx
+    rs0 ← Scry.TaintCmd.analyzeCsStore { csOpts with maxRounds := .some 0 } 0 csText csIdx
       sc (Scry.CstStore.nodeCount sc);
     ok "cs max-rounds: truncated" rs0.truncated;
     ok "cs max-rounds: zero summary rounds" (Nat.beq rs0.summaryRounds 0);
@@ -92,8 +92,8 @@ def main : IO Unit := Sys.EIO.toIO (do
     ok "cs max-rounds: summaries-incomplete note"
       (hasNote rs0 "scry/budget/summaries-incomplete");
     ok "cs max-rounds: at least one budget note" (Nat.lt 0 (List.length rs0.budgetNotes));
-    n0 ← Scry.analyzeCsStore nOpts 0 nullText nIdx nc (Scry.CstStore.nodeCount nc);
-    n1 ← Scry.analyzeCsStore { nOpts with nullDeref := .true } 0 nullText nIdx nc
+    n0 ← Scry.TaintCmd.analyzeCsStore nOpts 0 nullText nIdx nc (Scry.CstStore.nodeCount nc);
+    n1 ← Scry.TaintCmd.analyzeCsStore { nOpts with nullDeref := .true } 0 nullText nIdx nc
       (Scry.CstStore.nodeCount nc);
     ok "null-deref: off has no null warning"
       (Nat.beq (memCount n0 "scry/memory/null-dereference") 0);

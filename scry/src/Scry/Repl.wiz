@@ -430,15 +430,15 @@ def Scry.Repl.explain (id : Nat) : IO String := do
 
 structure Scry.Repl.ReportUnit where
   source : String
-  report : Scry.TaintReport
+  report : Scry.TaintCmd.TaintReport
 
-def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
+def Scry.Repl.findingRecordJson (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore)
     (now : Nat) (f : Scry.RuleFinding) (cert : Option Scry.Certify.Certificate) : Json × Scry.WfRecord :=
   let id := Scry.wfId "c" f rep.file;
   let key := Scry.wfSemanticKey "c" f rep.file;
   let lineHash := Scry.wfLineHash "c" f "";
-  let checked := Scry.certVerified cert;
-  let finding := Scry.findingJson rep.origins f checked;
+  let checked := Scry.TaintCmd.certVerified cert;
+  let finding := Scry.TaintCmd.findingJson rep.origins f checked;
   let old := Scry.wfFind st id;
   let firstSeen := match old with | .some r => r.firstSeen | .none => now;
   let history := match old with
@@ -449,17 +449,17 @@ def Scry.Repl.findingRecordJson (rep : Scry.TaintReport) (st : Scry.WfStore)
   (finding, Scry.WfRecord.mk id key lineHash state history rep.file .none .false finding
     artifacts .none .none .none .none .none firstSeen now)
 
-def Scry.Repl.recordOfPair (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
+def Scry.Repl.recordOfPair (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore) (now : Nat)
     (pair : Scry.RuleFinding × Option Scry.Certify.Certificate) : Scry.WfRecord :=
   let r := Scry.Repl.findingRecordJson rep st now pair.1 pair.2;
   r.2
 
-def Scry.Repl.addRecords (rep : Scry.TaintReport) (st : Scry.WfStore) (now : Nat)
+def Scry.Repl.addRecords (rep : Scry.TaintCmd.TaintReport) (st : Scry.WfStore) (now : Nat)
     (pairs : List (Scry.RuleFinding × Option Scry.Certify.Certificate)) : Scry.WfStore :=
   List.foldr (fun pair st => Scry.wfUpsert st (Scry.Repl.recordOfPair rep st now pair)) st pairs
 
 def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
-    IO (Option Scry.TaintReport) := do
+    IO (Option Scry.TaintCmd.TaintReport) := do
   text ← Scry.Repl.readOpt u.cst;
   source ← Scry.Repl.unitText u;
   match text with
@@ -478,12 +478,12 @@ def Scry.Repl.analyzeUnit (rules : Option String) (u : Scry.Repl.Unit) :
           ++ " parse error node(s); load a clean file");
         IO.pure .none
       | .false => do
-        -- the same pipeline as `scry taint` (`Scry.analyzeStore`), from the cached store
-        let o := Scry.TaintOpts.mk u.source rules .none .false .false .false .false .false .none .none
+        -- the same pipeline as `scry taint` (`Scry.TaintCmd.analyzeStore`), from the cached store
+        let o := Scry.TaintCmd.TaintOpts.mk u.source rules .none .false .false .false .false .false .none .none
           .none (.some 300) (.some 2000000) .none .false Scry.Models.defaultModels;
         startMs ← Scry.Budget.nowMs;
-        Scry.Repl.optEIO "taint" (Scry.analyzeStore o startMs source
-          (Scry.TextIndex.ofString source) cst (Scry.CstStore.nodeCount cst))
+        Scry.Repl.optEIO "taint" (Scry.TaintCmd.analyzeStore o startMs source
+          (Scry.TaintCmd.TextIndex.ofString source) cst (Scry.CstStore.nodeCount cst))
 
 def Scry.Repl.taintJson (ru : Scry.Repl.ReportUnit) : Json :=
   let rep := ru.report;
@@ -492,15 +492,15 @@ def Scry.Repl.taintJson (ru : Scry.Repl.ReportUnit) : Json :=
     , ("file", Json.mkStr rep.file)
     , ("rules", Json.ofNat (List.length rep.pack.rules))
     , ("parseErrors", Json.ofNat rep.parseErrors)
-    , ("findings", Json.mkArr (List.map (fun p => Scry.findingJson rep.origins p.1 p.2)
-        (Scry.zipFindings rep.findings rep.checks)))
-    , ("boundary", Json.mkArr (List.map Scry.boundaryJson rep.boundaries))
-    , ("memory", Json.mkArr (List.map Scry.boundaryJson rep.memory))
+    , ("findings", Json.mkArr (List.map (fun p => Scry.TaintCmd.findingJson rep.origins p.1 p.2)
+        (Scry.TaintCmd.zipFindings rep.findings rep.checks)))
+    , ("boundary", Json.mkArr (List.map Scry.TaintCmd.boundaryJson rep.boundaries))
+    , ("memory", Json.mkArr (List.map Scry.TaintCmd.boundaryJson rep.memory))
     , ("counts", Json.mkObj
         [ ("findings", Json.ofNat (List.length rep.findings))
-        , ("checked", Json.ofNat (Scry.checkedCount rep.checks))
+        , ("checked", Json.ofNat (Scry.TaintCmd.checkedCount rep.checks))
         , ("unchecked", Json.ofNat (Nat.sub (List.length rep.findings)
-            (Scry.checkedCount rep.checks)))
+            (Scry.TaintCmd.checkedCount rep.checks)))
         , ("boundary", Json.ofNat (List.length rep.boundaries))
         , ("memory", Json.ofNat (List.length rep.memory)) ]) ]
 
@@ -525,9 +525,9 @@ def Scry.Repl.saveTaint (rus : List Scry.Repl.ReportUnit) : IO Unit := do
     [ ("schema", Json.mkStr "scry-repl-taint/1")
     , ("units", Json.mkArr (List.map Scry.Repl.taintJson rus)) ])) "\n")
 
-def Scry.Repl.renderFindingLine (rep : Scry.TaintReport) (f : Scry.RuleFinding)
+def Scry.Repl.renderFindingLine (rep : Scry.TaintCmd.TaintReport) (f : Scry.RuleFinding)
     (checked : Bool) : String :=
-  Scry.renderFinding rep.origins f checked
+  Scry.TaintCmd.renderFinding rep.origins f checked
 
 /-- Move one record's evidence to the store's `<dir>/<id>` layout and point the record at
 it. A missing old directory is fine: the body is written from the record either way. -/
@@ -607,15 +607,15 @@ def Scry.Repl.taintWith (rules : Option String) : IO Nat := do
     let checks := List.concat (List.map (fun r => r.checks) reports);
     let boundaries := List.concat (List.map (fun r => r.boundaries) reports);
     let memory := List.concat (List.map (fun r => r.memory) reports);
-    let checked := Scry.checkedCount checks;
+    let checked := Scry.TaintCmd.checkedCount checks;
     let human := String.intercalate "\n" (List.map (fun r =>
         "taint: " ++ r.file ++ " (" ++ Nat.repr (List.length r.pack.rules) ++ " rules)\n"
         ++ String.intercalate "\n" (List.map (fun p => Scry.Repl.renderFindingLine r p.1 p.2)
-            (Scry.zipFindings r.findings r.checks))
+            (Scry.TaintCmd.zipFindings r.findings r.checks))
         ++ (match List.length (List.append r.boundaries r.memory) with
           | .zero => ""
           | _ => "\n" ++ String.intercalate "\n"
-              (List.map Scry.renderBoundary (List.append r.boundaries r.memory)))) reports)
+              (List.map Scry.TaintCmd.renderBoundary (List.append r.boundaries r.memory)))) reports)
       ++ "\ntaint: " ++ Nat.repr (List.length findings) ++ " finding(s), "
       ++ Nat.repr checked ++ " checked, "
       ++ Nat.repr (Nat.sub (List.length findings) checked) ++ " unchecked, "
@@ -656,8 +656,8 @@ partial def Scry.Repl.uaf : IO Nat := do
     let human := match List.length uaf with
       | .zero => "uaf: 0 use-after-free warning(s)"
       | _ => "uaf: " ++ Nat.repr (List.length uaf) ++ " use-after-free warning(s)\n"
-          ++ String.intercalate "\n" (List.map (fun w => "  " ++ Scry.renderBoundary
-              (Scry.BoundaryFinding.mk (Json.getStr w "rule") (Json.getStr w "message")
+          ++ String.intercalate "\n" (List.map (fun w => "  " ++ Scry.TaintCmd.renderBoundary
+              (Scry.TaintCmd.BoundaryFinding.mk (Json.getStr w "rule") (Json.getStr w "message")
                 (Json.getStr w "function") 0 .none)) uaf)
     Scry.Repl.emit human (Json.mkObj
       [("schema", Json.mkStr "scry-repl/1"), ("command", Json.mkStr "uaf"),
@@ -932,7 +932,7 @@ partial def Scry.Repl.callsOf (f : Scry.Facts) (text : String) (callee : String)
       | .some fid => match Scry.findNode f.nodes fid with
         | .some fn => match String.eq (Scry.Repl.sourceAt text fn.span) callee with
           | .true =>
-            let (line, col) := Scry.lineColAt text n.span.start;
+            let (line, col) := Scry.TaintCmd.lineColAt text n.span.start;
             .some (Scry.Repl.CallSite.mk
               (match Scry.Repl.enclosingFunction f text n.id.n 64 with
                 | .some x => x | .none => "?")

@@ -158,7 +158,7 @@ def main : IO Unit := Sys.EIO.toIO (do
           ["limit"]) 1));
 
   -- A warning has the same b_ id in JSON and SARIF.
-  let w := Scry.BoundaryFinding.mk "scry/memory/use-after-free" "freed then used"
+  let w := Scry.TaintCmd.BoundaryFinding.mk "scry/memory/use-after-free" "freed then used"
     "main" 5 (.some (Scry.Origin.mk "a.c" 9 1 9 5));
   let ew := Scry.emitWarningOf "a.c" w;
   check "warning id is boundaryId" (String.eq ew.id

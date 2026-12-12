@@ -10,7 +10,7 @@ import Scry.QuireCursor
 
 The project driver (`Scry.ProjectIO`) computes findings that its report renders from
 JSON. This module is the **index** Optic.over those findings, in the shape the benchmark
-measured (`Tests/fixtures/storage-engine/bench/`): a finding is a 32-byte `Node`
+measured (`Tests/fixtures/storage-engine/bench/`): a finding is a 32-byte `Scry.QuireStorage.Node`
 
 | field | value |
 |---|---|
@@ -108,16 +108,16 @@ structure Scry.QuireFindings.FindingKey where
 def Scry.QuireFindings.FindingsIndexRow.key (r : Scry.QuireFindings.FindingsIndexRow) : Scry.QuireFindings.FindingKey :=
   Scry.QuireFindings.FindingKey.mk r.id (Scry.QuireFindings.fiHash32 r.rule) r.severity (Scry.QuireFindings.fiHash32 r.file) r.line
 
-/-- The 32-byte `Node` for a row: rule in `kind`, severity in `label`, file and line
+/-- The 32-byte `Scry.QuireStorage.Node` for a row: rule in `kind`, severity in `label`, file and line
 packed in `count`. -/
-def Scry.QuireFindings.FindingsIndexRow.node (r : Scry.QuireFindings.FindingsIndexRow) : Node :=
-  Node.mk (Scry.QuireFindings.fiHash32 r.rule)
+def Scry.QuireFindings.FindingsIndexRow.node (r : Scry.QuireFindings.FindingsIndexRow) : Scry.QuireStorage.Node :=
+  Scry.QuireStorage.Node.mk (Scry.QuireFindings.fiHash32 r.rule)
     (U64.ofNat (Nat.add (Nat.shiftLeft (UIntN.toNat (Scry.QuireFindings.fiHash32 r.file)) 32)
       (Nat.land r.line 4294967295)))
     (U32.ofNat r.severity)
 
 /-- The key a stored record decodes to. -/
-def Scry.QuireFindings.FindingKey.ofRec (r : Rec) : Scry.QuireFindings.FindingKey :=
+def Scry.QuireFindings.FindingKey.ofRec (r : Scry.QuireStorage.Rec) : Scry.QuireFindings.FindingKey :=
   Scry.QuireFindings.FindingKey.mk r.id r.node.kind
     (UIntN.toNat r.node.label)
     (U32.ofNat (Nat.shiftRight (UIntN.toNat r.node.count) 32))
@@ -142,10 +142,10 @@ def Scry.QuireFindings.fiPrintMagic : U32 := U32.ofNat 0x46505231
 def Scry.QuireFindings.fiFingerprintId : U64 := U64.ofNat 1
 
 /-- Rule (`kind`), severity (`label`) and file (`count`) indices, all non-unique. -/
-def Scry.QuireFindings.fiRuleIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
-def Scry.QuireFindings.fiSeverityIndex : IndexDef := IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .false
-def Scry.QuireFindings.fiFileIndex : IndexDef := IndexDef.mk (U32.ofNat 2) (U32.ofNat 1) .false
-def Scry.QuireFindings.fiIndices : List IndexDef :=
+def Scry.QuireFindings.fiRuleIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
+def Scry.QuireFindings.fiSeverityIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .false
+def Scry.QuireFindings.fiFileIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 2) (U32.ofNat 1) .false
+def Scry.QuireFindings.fiIndices : List Scry.QuireStorage.IndexDef :=
   [Scry.QuireFindings.fiRuleIndex, Scry.QuireFindings.fiSeverityIndex, Scry.QuireFindings.fiFileIndex]
 
 -- ## JSON backend
@@ -253,9 +253,9 @@ def Scry.QuireFindings.fiSaveQuire (path : String) (rows0 : List Scry.QuireFindi
   h ← Scry.Quire.openQ path Scry.QuireFindings.fiIndices;
   s ← Scry.Quire.getQ h;
   let s := Scry.QuireFindings.fiNodes s rows;
-  let sentinel := Node.mk Scry.QuireFindings.fiMagic (U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
+  let sentinel := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiMagic (U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiSentinelId (.some (.set sentinel));
-  let print := Node.mk Scry.QuireFindings.fiPrintMagic
+  let print := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiPrintMagic
     (Scry.QuireFindings.fiPrint (List.map Scry.QuireFindings.FindingsIndexRow.key rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiFingerprintId (.some (.set print));
   o ← Scry.Quire.putQ h s;
@@ -337,7 +337,7 @@ def Scry.QuireFindings.fiLoadQuire (path : String) : Sys.EIO (Except String (Lis
         -- generation's records in place (never overwritten), so a snapshot read keeps
         -- only the records this meta names. The sentinels are at the same generation.
         let rows := match good with
-          | .false => ([] : List Rec)
+          | .false => ([] : List Scry.QuireStorage.Rec)
           | .true => List.filter (fun r =>
               Bool.and (UIntN.beq r.version s.gen)
                 (Bool.and (Bool.not (UIntN.beq r.id Scry.QuireFindings.fiSentinelId))
@@ -363,9 +363,9 @@ def Scry.QuireFindings.fiSaveRun (path : String) (rows0 : List Scry.QuireFinding
   let rows := Scry.QuireFindings.fiDedupe rows0;
   let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let s := Scry.QuireFindings.fiNodes s rows;
-  let count := Node.mk Scry.QuireFindings.fiMagic (U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
+  let count := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiMagic (U64.ofNat (List.length rows)) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiSentinelId (.some (.set count));
-  let print := Node.mk Scry.QuireFindings.fiPrintMagic (Scry.QuireFindings.fiPrint keys) Scry.QuireFindings.fiSentinelLabel;
+  let print := Scry.QuireStorage.Node.mk Scry.QuireFindings.fiPrintMagic (Scry.QuireFindings.fiPrint keys) Scry.QuireFindings.fiSentinelLabel;
   let s := Scry.Quire.QSnapshot.record s Scry.QuireFindings.fiFingerprintId (.some (.set print));
   o ← Scry.Quire.putQ h s;
   Scry.Quire.closeQ h;

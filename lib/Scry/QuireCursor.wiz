@@ -28,7 +28,7 @@ fact in the new one, and the plan reads every slot a queried value can be in.
 -- ## Slot selection
 
 /-- The position of `d` in the schema (its slot block). -/
-partial def Scry.QuireCursor.QOrdOf (d : IndexDef) : List IndexDef → Nat
+partial def Scry.QuireCursor.QOrdOf (d : Scry.QuireStorage.IndexDef) : List Scry.QuireStorage.IndexDef → Nat
   | [] => 0
   | List.cons x xs =>
     match UIntN.beq x.id d.id with
@@ -75,7 +75,7 @@ structure Scry.QuireCursor.QPlan (a : Type) where
   heads : List Nat
   pending : List Nat
   cur : List (U64 × U64)
-  project : U64 → U64 → Option Node → Option a
+  project : U64 → U64 → Option Scry.QuireStorage.Node → Option a
   needNode : Bool
   post : List (a → Bool)
   cost : Scry.QuireCore.Cost
@@ -102,8 +102,8 @@ def Scry.QuireCursor.QGlobalSlots (ord slots : Nat) (kr : Scry.QuireCore.KeyRang
 
 /-- An index scan Optic.over `kr`. `needNode` decides whether a candidate is followed to the
 primary; `project` says what the plan yields. -/
-def Scry.QuireCursor.QCursor.ofIndex {a : Type} (s : Scry.Quire.QSnapshot) (d : IndexDef) (kr : Scry.QuireCore.KeyRange)
-    (project : U64 → U64 → Option Node → Option a) (needNode : Bool) : Scry.QuireCursor.QCursor a :=
+def Scry.QuireCursor.QCursor.ofIndex {a : Type} (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange)
+    (project : U64 → U64 → Option Scry.QuireStorage.Node → Option a) (needNode : Bool) : Scry.QuireCursor.QCursor a :=
   let slots := Scry.Quire.QSlotsPer (List.length s.indices);
   let ord := Scry.QuireCursor.QOrdOf d s.indices;
   let heads := Scry.Quire.QDirRead s.map s.indexRoot.toNat;
@@ -114,33 +114,33 @@ def Scry.QuireCursor.QCursor.ofIndex {a : Type} (s : Scry.Quire.QSnapshot) (d : 
     project needNode [] cost)
 
 /-- Index-only scan: the indexed value, no primary read. -/
-def Scry.QuireCursor.QSnapshot.indexOnlyRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
+def Scry.QuireCursor.QSnapshot.indexOnlyRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
   Scry.QuireCursor.QCursor.ofIndex s d kr (fun v _ _ => .some v) .false
 
 /-- Index-only scan of the primary ids (the index entry carries both). -/
-def Scry.QuireCursor.QSnapshot.indexCursorRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
+def Scry.QuireCursor.QSnapshot.indexCursorRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
   Scry.QuireCursor.QCursor.ofIndex s d kr (fun _ id _ => .some id) .false
 
 /-- An index scan for one key. -/
-def Scry.QuireCursor.QSnapshot.indexCursor (d : IndexDef) (v : U64) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
+def Scry.QuireCursor.QSnapshot.indexCursor (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
   Scry.QuireCursor.QSnapshot.indexCursorRange d (Scry.QuireCore.KeyRange.eq v) s
 
 /-- Index scan followed to the primary nodes. -/
-def Scry.QuireCursor.QSnapshot.indexNodesRange (d : IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Node :=
+def Scry.QuireCursor.QSnapshot.indexNodesRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Scry.QuireStorage.Node :=
   Scry.QuireCursor.QCursor.ofIndex s d kr (fun _ _ n => n) .true
 
 /-- Every entry of an index, followed to its node. -/
-def Scry.QuireCursor.QSnapshot.indexNodesAll (d : IndexDef) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Node :=
+def Scry.QuireCursor.QSnapshot.indexNodesAll (d : Scry.QuireStorage.IndexDef) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Scry.QuireStorage.Node :=
   Scry.QuireCursor.QSnapshot.indexNodesRange d Scry.QuireCore.KeyRange.all s
 
 /-- An index scan for one key, followed to the nodes. -/
-def Scry.QuireCursor.QSnapshot.indexNodes (d : IndexDef) (v : U64) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Node :=
+def Scry.QuireCursor.QSnapshot.indexNodes (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Scry.QuireStorage.Node :=
   Scry.QuireCursor.QSnapshot.indexNodesRange d (Scry.QuireCore.KeyRange.eq v) s
 
 -- ## Advancing
 
 /-- The fuel for a fact chain: a chain cannot be longer than the file's pages. -/
-def Scry.QuireCursor.QPlan.fuel {a : Type} (p : Scry.QuireCursor.QPlan a) : Nat := Nat.succ (Nat.div (Map.len p.snap.map) pageSize)
+def Scry.QuireCursor.QPlan.fuel {a : Type} (p : Scry.QuireCursor.QPlan a) : Nat := Nat.succ (Nat.div (Map.len p.snap.map) Scry.QuireStorage.pageSize)
 
 /-- The next result, or the end. The plan is an accumulator (no linear argument). -/
 partial def Scry.QuireCursor.QAdvance {a : Type} (p : Scry.QuireCursor.QPlan a) : Scry.QuireCursor.QAdvanced a :=
@@ -245,14 +245,14 @@ def Scry.QuireCursor.QCursor.filterKey (pred : Scry.QuireCore.KeyPred) (1 c : Sc
 
 /-- Push a predicate into a followed index scan; on another index it stays a post-filter
 on the node's field. -/
-def Scry.QuireCursor.QCursor.filterOnNode (d : IndexDef) (pred : Scry.QuireCore.KeyPred)
-    (1 c : Scry.QuireCursor.QCursor Node) : Scry.QuireCursor.QCursor Node :=
-  Scry.QuireCursor.QCursor.pushKey pred (fun n => Scry.QuireCore.KeyPred.test pred (Node.field n d.field.toNat)) c
+def Scry.QuireCursor.QCursor.filterOnNode (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred)
+    (1 c : Scry.QuireCursor.QCursor Scry.QuireStorage.Node) : Scry.QuireCursor.QCursor Scry.QuireStorage.Node :=
+  Scry.QuireCursor.QCursor.pushKey pred (fun n => Scry.QuireCore.KeyPred.test pred (Scry.QuireStorage.Node.field n d.field.toNat)) c
 
 /-- An index-only query with a pushed predicate. -/
-def Scry.QuireCursor.QSnapshot.indexOnlyWhere (d : IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
+def Scry.QuireCursor.QSnapshot.indexOnlyWhere (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor U64 :=
   Scry.QuireCursor.QCursor.filterKey pred (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s)
 
 /-- An index→primary query with a pushed predicate. -/
-def Scry.QuireCursor.QSnapshot.indexNodesWhere (d : IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Node :=
+def Scry.QuireCursor.QSnapshot.indexNodesWhere (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.Quire.QSnapshot) : Scry.QuireCursor.QCursor Scry.QuireStorage.Node :=
   Scry.QuireCursor.QCursor.filterOnNode d pred (Scry.QuireCursor.QSnapshot.indexNodesAll d s)

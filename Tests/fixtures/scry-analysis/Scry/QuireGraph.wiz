@@ -36,7 +36,7 @@ not a JSON document. This module is the bridge:
 
 The Quire API used: `Scry.Quire.openQ`/`Scry.Quire.getQ`/`Scry.Quire.putQ`/`Scry.Quire.closeQ`, `Scry.Quire.QSnapshot.record` (a write-Optic.set),
 `Scry.Quire.QSnapshot.getNode`, `Scry.QuireCursor.QSnapshot.indexCursorRange` (a `Scry.QuireCursor.QCursor` Optic.over primary ids), and `Scry.Quire.QSnapshot.gen`.
-`IndexDef` fields 0/1/2 are the record's kind/count/label; the three indices are
+`Scry.QuireStorage.IndexDef` fields 0/1/2 are the record's kind/count/label; the three indices are
 non-unique.
 -/
 
@@ -79,17 +79,17 @@ partial def Scry.G.ensureDir (p : String) : Sys.EIO Unit :=
 -- ## The schema and the id space
 
 /-- The kind index (field 0). -/
-def Scry.G.kindIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
+def Scry.G.kindIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
 /-- The count/column-0 index (field 1). -/
-def Scry.G.countIndex : IndexDef := IndexDef.mk (U32.ofNat 1) (U32.ofNat 1) .false
+def Scry.G.countIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 1) .false
 /-- The label/column-1 index (field 2). -/
-def Scry.G.labelIndex : IndexDef := IndexDef.mk (U32.ofNat 2) (U32.ofNat 2) .false
+def Scry.G.labelIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 2) (U32.ofNat 2) .false
 
 /-- The indices a graph file is opened with. -/
-def Scry.G.indices : List IndexDef :=
+def Scry.G.indices : List Scry.QuireStorage.IndexDef :=
   [Scry.G.kindIndex, Scry.G.countIndex, Scry.G.labelIndex]
 
-/-- Node-kind ids start at 1 (`0` means "unknown"). -/
+/-- Scry.QuireStorage.Node-kind ids start at 1 (`0` means "unknown"). -/
 def Scry.G.kindBase : Nat := 1
 /-- Edge-label relation ids start here. -/
 def Scry.G.edgeBase : Nat := 1000
@@ -135,7 +135,7 @@ def Scry.G.nthString : List String → Nat → String
 /-- The encoded graph plus what the commit needs. -/
 structure Scry.G.Encoded where
   manifest : Scry.Manifest
-  records : List (Nat × Node)
+  records : List (Nat × Scry.QuireStorage.Node)
   oldIds : List Nat
 
 /-- The first tuple that is not arity 2, with its relation name. -/
@@ -146,17 +146,17 @@ partial def Scry.G.badTuple : List Scry.Relation → Option (String × Nat)
     | .some _ => .some (r.name, r.arity)
     | .none => Scry.G.badTuple rest
 
-/-- A relation's rows: `(id, Node.mk relId col0 col1)`, ids from `next`. -/
+/-- A relation's rows: `(id, Scry.QuireStorage.Node.mk relId col0 col1)`, ids from `next`. -/
 partial def Scry.G.relationRows (next : Nat) (rels : List (String × Nat))
-    (rs : List Scry.Relation) : List (Nat × Node) × Nat :=
+    (rs : List Scry.Relation) : List (Nat × Scry.QuireStorage.Node) × Nat :=
   match rs with
   | [] => ([], next)
   | List.cons r rest =>
     let rid := Scry.G.lookupId rels r.name;
     let rows := Scry.mapIdxFrom next (fun i t => match t with
       | List.cons a (List.cons b _) =>
-        (i, Node.mk (U32.ofNat rid) (U64.ofNat a) (U32.ofNat b))
-      | _ => (i, Node.mk (U32.ofNat rid) (U64.ofNat 0) (U32.ofNat 0))) r.tuples;
+        (i, Scry.QuireStorage.Node.mk (U32.ofNat rid) (U64.ofNat a) (U32.ofNat b))
+      | _ => (i, Scry.QuireStorage.Node.mk (U32.ofNat rid) (U64.ofNat 0) (U32.ofNat 0))) r.tuples;
     let more := Scry.G.relationRows (Nat.add next (List.length r.tuples)) rels rest;
     (List.append rows more.1, more.2)
 
@@ -182,10 +182,10 @@ def Scry.G.encode (revision : Scry.Revision) (source graphPath : String)
             | .none => n.kind), n.id.n)) fileNodes;
     let n := List.length facts.nodes;
     let nodeRecs := Scry.mapIdxFrom 0 (fun i nd =>
-      (nd.id.n, Node.mk (U32.ofNat (Scry.G.lookupId kinds nd.kind))
+      (nd.id.n, Scry.QuireStorage.Node.mk (U32.ofNat (Scry.G.lookupId kinds nd.kind))
         (U64.ofNat nd.span.start) (U32.ofNat nd.span.stop))) facts.nodes;
     let edgeRecs := Scry.mapIdxFrom 0 (fun i e =>
-      (Nat.add n i, Node.mk (U32.ofNat (Scry.G.lookupId edgeLabels e.label))
+      (Nat.add n i, Scry.QuireStorage.Node.mk (U32.ofNat (Scry.G.lookupId edgeLabels e.label))
         (U64.ofNat e.src.n) (U32.ofNat e.dst.n))) facts.edges;
     let relRecs := Scry.G.relationRows (Nat.add n (List.length facts.edges)) rels facts.relations;
     let oldIds : List Nat := match old with
@@ -208,7 +208,7 @@ def Scry.G.idsOfKind (s : Scry.Quire.QSnapshot) (kindId : Nat) : List Nat :=
     (fun acc id => List.cons id.toNat acc) []
 
 /-- The record for `id`. -/
-def Scry.G.nodeOf (s : Scry.Quire.QSnapshot) (id : Nat) : Option Node :=
+def Scry.G.nodeOf (s : Scry.Quire.QSnapshot) (id : Nat) : Option Scry.QuireStorage.Node :=
   Scry.Quire.QSnapshot.getNode s (U64.ofNat id)
 
 /-- The file path of `id`, through the `file_of` relation (`[node, fileId]`). -/
@@ -266,7 +266,7 @@ def Scry.G.readGraph (path : String) (m : Scry.Manifest) : Sys.EIO (Scry.GraphVi
 -- ## Committing a new snapshot
 
 /-- A commit error as text. -/
-def Scry.G.commitError : CommitError → String
+def Scry.G.commitError : Scry.QuireStorage.CommitError → String
   | .stale b c => String.append "stale transaction (base " (String.append (Nat.repr b.toNat)
       (String.append ", current " (String.append (Nat.repr c.toNat) ")")))
   | .conflict id e a => String.append "conflict on " (String.append (Nat.repr id.toNat)

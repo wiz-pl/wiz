@@ -45,8 +45,8 @@ structure Scry.ProjectReport where
   /-- One status per finding, in the same order. -/
   checks : List Bool
   origins : Scry.OriginMap
-  boundaries : List Scry.BoundaryFinding
-  memory : List Scry.BoundaryFinding
+  boundaries : List Scry.TaintCmd.BoundaryFinding
+  memory : List Scry.TaintCmd.BoundaryFinding
   pointsTo : Scry.PtResult
   cache : Scry.ProjectCache.CacheStats
 
@@ -67,7 +67,7 @@ def Scry.Project.originOf (p : Scry.Project) (u : Scry.ProjectUnit) (sp : Scry.W
   let ft := p.spanFile u sp;
   match String.isEmpty ft.2 with
   | .true => Scry.Origin.mk ft.1 sp.line sp.col sp.line (Nat.add sp.col 1)
-  | .false => Scry.originOfSpan ft.1 ft.2 sp
+  | .false => Scry.TaintCmd.originOfSpan ft.1 ft.2 sp
 
 /-- Every `(function, program point) -> origin` entry, with **project-qualified** names
 and each span mapped through its own unit. -/
@@ -79,7 +79,7 @@ partial def Scry.Project.originsOfGo (p : Scry.Project) (i : Nat) (funcs : List 
     | .none => Scry.Project.originsOfGo p (Nat.succ i) rest acc
     | .some u =>
       let g := Scry.flatten f;
-      let entries := Scry.Lower.filterMapOpt (fun n => match Scry.spanAtPoint g n with
+      let entries := Scry.Lower.filterMapOpt (fun n => match Scry.TaintCmd.spanAtPoint g n with
         | .none => .none
         | .some sp => .some (Scry.OriginEntry.mk f.name n (p.originOf u sp)))
         (Scry.schemaRange g.count);
@@ -92,20 +92,20 @@ def Scry.Project.origins (p : Scry.Project) : Scry.OriginMap :=
 -- ## Lowering-boundary warnings
 
 def Scry.Project.boundaryOfFunc (p : Scry.Project) (u : Scry.ProjectUnit)
-    (w : Scry.Lower.Warning) : Scry.BoundaryFinding :=
-  Scry.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
+    (w : Scry.Lower.Warning) : Scry.TaintCmd.BoundaryFinding :=
+  Scry.TaintCmd.BoundaryFinding.mk "scry/lowering/boundary" w.message w.func 0
     (.some (p.originOf u w.span))
 
 /-- Every unit's lowering warnings, located in the original file. -/
 partial def Scry.Project.boundariesGo (p : Scry.Project) (units : List Scry.ProjectUnit)
-    (acc : List Scry.BoundaryFinding) : List Scry.BoundaryFinding :=
+    (acc : List Scry.TaintCmd.BoundaryFinding) : List Scry.TaintCmd.BoundaryFinding :=
   match units with
   | .nil => List.reverse acc
   | .cons u rest =>
     let ws := List.map (Scry.Project.boundaryOfFunc p u) u.tu.warnings;
     Scry.Project.boundariesGo p rest (List.append (List.reverse ws) acc)
 
-def Scry.Project.boundaries (p : Scry.Project) : List Scry.BoundaryFinding :=
+def Scry.Project.boundaries (p : Scry.Project) : List Scry.TaintCmd.BoundaryFinding :=
   Scry.Project.boundariesGo p p.units .nil
 
 -- ## The report
@@ -116,10 +116,10 @@ def Scry.analyzeProjectModels (models : Scry.Models.ModelPack) (p : Scry.Project
     (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) : Scry.ProjectReport :=
   let pr := Scry.Interproc.analyzeModels models p.program pack;
   let findings := Scry.Interproc.programFindings pr;
-  let checks := List.map (fun f => Scry.findingChecked pr f) findings;
+  let checks := List.map (fun f => Scry.TaintCmd.findingChecked pr f) findings;
   let origins := p.origins;
   let boundaries := p.boundaries;
-  let memory := Scry.memoryFindings origins pr.warnings;
+  let memory := Scry.TaintCmd.memoryFindings origins pr.warnings;
   Scry.ProjectReport.mk p pack findings checks origins boundaries memory pr.pointsTo cache
 
 def Scry.analyzeProject (p : Scry.Project) (pack : Scry.RulePack) (cache : Scry.ProjectCache.CacheStats) :
@@ -132,7 +132,7 @@ def Scry.ProjectReport.findingFile (r : Scry.ProjectReport) (f : Scry.RuleFindin
   | .some o => o.uri
   | .none => ""
 
-def Scry.boundaryFile (b : Scry.BoundaryFinding) : String :=
+def Scry.boundaryFile (b : Scry.TaintCmd.BoundaryFinding) : String :=
   match b.origin with
   | .some o => o.uri
   | .none => ""
@@ -185,15 +185,15 @@ def Scry.ProjectFile.json (f : Scry.ProjectFile) : Json :=
 
 def Scry.ProjectReport.findingJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
   let indexed := Scry.Lower.zipIdx r.findings 0;
-  List.map (fun p => Scry.findingJson r.origins p.2 (r.checkedOf p.1))
+  List.map (fun p => Scry.TaintCmd.findingJson r.origins p.2 (r.checkedOf p.1))
     (List.filter (fun p => String.eq (r.findingFile p.2) path) indexed)
 
 def Scry.ProjectReport.boundaryJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
-  List.map Scry.boundaryJson
+  List.map Scry.TaintCmd.boundaryJson
     (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.boundaries)
 
 def Scry.ProjectReport.memoryJsonAt (r : Scry.ProjectReport) (path : String) : List Json :=
-  List.map Scry.boundaryJson
+  List.map Scry.TaintCmd.boundaryJson
     (List.filter (fun b => String.eq (Scry.boundaryFile b) path) r.memory)
 
 def Scry.ProjectReport.fileJson (r : Scry.ProjectReport) (path : String) : Json :=
@@ -380,7 +380,7 @@ def Scry.Project.resultJsonAt (p : Scry.Project) (m : Scry.OriginMap) (pack : Sc
         , ("derivation", Json.mkStr (Scry.derivationText checked))
         , ("packRuleId", Json.mkStr f.rule) ]) ]
 
-def Scry.Project.boundaryResultJsonAt (p : Scry.Project) (b : Scry.BoundaryFinding) : Json :=
+def Scry.Project.boundaryResultJsonAt (p : Scry.Project) (b : Scry.TaintCmd.BoundaryFinding) : Json :=
   let loc := match b.origin with
     | .some o => Scry.Project.physicalJson p o
     | .none => Scry.logicalLocationJson b.func b.point;
@@ -413,7 +413,7 @@ def Scry.ProjectReport.sarifJson (r : Scry.ProjectReport) : Json :=
     , ("rules", rules) ];
   let findingResults := List.map (fun pair =>
     Scry.Project.resultJsonAt p r.origins r.pack pair.1 pair.2)
-    (Scry.zipFindings r.findings r.checks);
+    (Scry.TaintCmd.zipFindings r.findings r.checks);
   let extra := List.append
     (List.map (Scry.Project.boundaryResultJsonAt p) r.boundaries)
     (List.map (Scry.Project.boundaryResultJsonAt p) r.memory);

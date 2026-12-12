@@ -17,7 +17,7 @@ walks the in-memory `WordMap.U64Map` index. Quire is the engine the benchmark ne
 `O(1)` pages, an open is a meta pick (no map materialisation, no index rebuild), and a
 query walks index pages and nothing else.
 
-The page constants and the 32-byte `Rec` encoding are shared in `QuireStorage.wiz`; this
+The page constants and the 32-byte `Scry.QuireStorage.Rec` encoding are shared in `QuireStorage.wiz`; this
 module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which is
 retired under `drafts/storage-engine/retired/` with the drafts that used it.
 
@@ -31,7 +31,7 @@ reserved u32`). Checksums are FNV-1a-64 Optic.over the page with the checksum fi
 | page | kind | payload |
 |---|---|---|
 | 0, 1 | — | meta slots A/B (96 B at offset 0 / 4096), format 2 |
-| leaf | 1 | 32-byte `Rec`s (id, kind, label, count, version), sorted by id |
+| leaf | 1 | 32-byte `Scry.QuireStorage.Rec`s (id, kind, label, count, version), sorted by id |
 | directory | 2 | 1016 `u32` child pages; `flags` is the level (0 = leaves) |
 | index fact | 3 | 24-byte `(value u64, node u64, add u64)` facts; `right` is the older chain |
 | index root | 4 | 1016 `u32` heads, one block per declared index (`slot = ord*width + value % width`) |
@@ -144,38 +144,38 @@ structure Scry.Quire.QFact where
 
 /-- A page: the 32-byte header (checksum zero), the body, zero padding, checksum. -/
 def Scry.Quire.QPage.make (kind n flags : Nat) (txid right : U64) (body : Bytes) : Bytes :=
-  let h := LE.u16 Bytes.empty kind;
-  let h := LE.u16 h n;
-  let h := LE.u16 h 0;
-  let h := LE.u16 h flags;
-  let h := LE.u64 h txid;
-  let h := LE.u64 h (U64.ofNat 0);
-  let h := LE.u32 h (U32.ofNat right.toNat);
-  let h := LE.u32 h (U32.ofNat 0);
+  let h := Scry.QuireStorage.LE.u16 Bytes.empty kind;
+  let h := Scry.QuireStorage.LE.u16 h n;
+  let h := Scry.QuireStorage.LE.u16 h 0;
+  let h := Scry.QuireStorage.LE.u16 h flags;
+  let h := Scry.QuireStorage.LE.u64 h txid;
+  let h := Scry.QuireStorage.LE.u64 h (U64.ofNat 0);
+  let h := Scry.QuireStorage.LE.u32 h (U32.ofNat right.toNat);
+  let h := Scry.QuireStorage.LE.u32 h (U32.ofNat 0);
   let b := Bytes.append h body;
-  let b := Bytes.append b (Bytes.zeros (Nat.sub pageSize (Bytes.size b)));
+  let b := Bytes.append b (Scry.QuireStorage.Bytes.zeros (Nat.sub Scry.QuireStorage.pageSize (Bytes.size b)));
   Scry.Quire.QFnv.seal b 16
 
 /-- A leaf page: sorted records, kind 1. -/
-def Scry.Quire.QPage.leaf (txid : U64) (recs : List Rec) : Bytes :=
+def Scry.Quire.QPage.leaf (txid : U64) (recs : List Scry.QuireStorage.Rec) : Bytes :=
   Scry.Quire.QPage.make 1 (List.length recs) 0 txid (U64.ofNat 0)
-    (List.foldl (fun b r => Rec.encode b r) Bytes.empty recs)
+    (List.foldl (fun b r => Scry.QuireStorage.Rec.encode b r) Bytes.empty recs)
 
 /-- A directory page: `flags` is the level, kind 2. -/
 def Scry.Quire.QPage.dir (txid : U64) (level : Nat) (entries : List Nat) : Bytes :=
   Scry.Quire.QPage.make 2 (List.length entries) level txid (U64.ofNat 0)
-    (List.foldl (fun b e => LE.u32 b (U32.ofNat e)) Bytes.empty entries)
+    (List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (U32.ofNat e)) Bytes.empty entries)
 
 /-- An index-root page: one block of heads per index, kind 4. -/
 def Scry.Quire.QPage.indexRoot (txid : U64) (heads : List Nat) : Bytes :=
   Scry.Quire.QPage.make 4 (List.length heads) 0 txid (U64.ofNat 0)
-    (List.foldl (fun b e => LE.u32 b (U32.ofNat e)) Bytes.empty heads)
+    (List.foldl (fun b e => Scry.QuireStorage.LE.u32 b (U32.ofNat e)) Bytes.empty heads)
 
 /-- An index fact page: `(value, node, add)`, kind 3; `right` is the older chain. -/
 def Scry.Quire.QPage.facts (txid : U64) (right : U64) (fs : List Scry.Quire.QFact) : Bytes :=
   Scry.Quire.QPage.make 3 (List.length fs) 0 txid right
     (List.foldl (fun b f =>
-      LE.u64 (LE.u64 (LE.u64 b f.value) f.node)
+      Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 (Scry.QuireStorage.LE.u64 b f.value) f.node)
         (match f.add with | .true => U64.ofNat 1 | .false => U64.ofNat 0))
       Bytes.empty fs)
 
@@ -273,17 +273,17 @@ def Scry.Quire.QLeafOf (m : Map) (root : U64) (id : U64) : Nat :=
   Scry.Quire.QDirLookup m root.toNat (Scry.Quire.QRootLevel m root.toNat) (Nat.div id.toNat 127)
 
 /-- Decode `n` records of a leaf at `base`. -/
-partial def Scry.Quire.QLeafRecsAt (m : Map) (base : Nat) (i : Nat) : Nat → List Rec
+partial def Scry.Quire.QLeafRecsAt (m : Map) (base : Nat) (i : Nat) : Nat → List Scry.QuireStorage.Rec
   | .zero => []
   | .succ k =>
     let r := Store.recordAt m base i;
     List.cons
-      (Rec.mk r.id (Node.mk (U32.ofNat r.kind.toNat) r.count (U32.ofNat r.label.toNat))
+      (Scry.QuireStorage.Rec.mk r.id (Scry.QuireStorage.Node.mk (U32.ofNat r.kind.toNat) r.count (U32.ofNat r.label.toNat))
         r.version)
       (Scry.Quire.QLeafRecsAt m base (Nat.succ i) k)
 
 /-- The records of a leaf page (`n` capped to the slots that fit in the page). -/
-def Scry.Quire.QLeafRecs (m : Map) (page : Nat) : List Rec :=
+def Scry.Quire.QLeafRecs (m : Map) (page : Nat) : List Scry.QuireStorage.Rec :=
   match Scry.Quire.QBase m page with
   | .none => []
   | .some base => Scry.Quire.QLeafRecsAt m base 0 (Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage)
@@ -327,23 +327,23 @@ partial def Scry.Quire.QWalkLevelN (m : Map) (base : Nat) (n : Nat) (l : Nat) (c
 end
 
 /-- Every live record, in chunk order. -/
-def Scry.Quire.QAllRecords (m : Map) (root : U64) : List Rec :=
+def Scry.Quire.QAllRecords (m : Map) (root : U64) : List Scry.QuireStorage.Rec :=
   Functor.List.flatMap (Scry.Quire.QWalkDir m root.toNat (Scry.Quire.QRootLevel m root.toNat) 0)
     (fun (e : Nat × Nat) => Scry.Quire.QLeafRecs m e.2)
 
 /-- Find `id` among the first `k` records of a leaf. -/
-partial def Scry.Quire.QFindRec (m : Map) (base : Nat) : Nat → Nat → U64 → Option Rec
+partial def Scry.Quire.QFindRec (m : Map) (base : Nat) : Nat → Nat → U64 → Option Scry.QuireStorage.Rec
   | .zero, _, _ => .none
   | .succ k, i, id =>
     let r := Store.recordAt m base i;
     match UIntN.beq r.id id with
     | .true =>
-      .some (Rec.mk r.id (Node.mk (U32.ofNat r.kind.toNat) r.count (U32.ofNat r.label.toNat))
+      .some (Scry.QuireStorage.Rec.mk r.id (Scry.QuireStorage.Node.mk (U32.ofNat r.kind.toNat) r.count (U32.ofNat r.label.toNat))
         r.version)
     | .false => Scry.Quire.QFindRec m base k (Nat.succ i) id
 
 /-- The record for `id`, from `root` (the directory page). -/
-def Scry.Quire.QReadRec (m : Map) (root : U64) (id : U64) : Option Rec :=
+def Scry.Quire.QReadRec (m : Map) (root : U64) (id : U64) : Option Scry.QuireStorage.Rec :=
   match Scry.Quire.QBase m (Scry.Quire.QLeafOf m root id) with
   | .none => .none
   | .some base => match Store.capSlots (Scry.Quire.QPage.n m base) Scry.Quire.QLeafRecsPerPage with
@@ -351,7 +351,7 @@ def Scry.Quire.QReadRec (m : Map) (root : U64) (id : U64) : Option Rec :=
     | n => Scry.Quire.QFindRec m base n 0 id
 
 /-- The node for `id`. -/
-def Scry.Quire.QReadNode (m : Map) (root : U64) (id : U64) : Option Node :=
+def Scry.Quire.QReadNode (m : Map) (root : U64) (id : U64) : Option Scry.QuireStorage.Node :=
   match Scry.Quire.QReadRec m root id with
   | .none => .none
   | .some r => .some r.node
@@ -375,19 +375,19 @@ structure Scry.Quire.QMeta where
 /-- Encode a 96-byte meta slot (checksum at 88, field zeroed for the hash). -/
 def Scry.Quire.QMeta.encode (m : Scry.Quire.QMeta) : Bytes :=
   let b := Bytes.empty;
-  let b := LE.u64 b Scry.Quire.QMagic;
-  let b := LE.u32 b (U32.ofNat 2);
-  let b := LE.u32 b (U32.ofNat 0);
-  let b := LE.u64 b m.txid;
-  let b := LE.u64 b m.root;
-  let b := LE.u64 b m.indexRoot;
-  let b := LE.u64 b (U64.ofNat 0);
-  let b := LE.u64 b (U64.ofNat 0);
-  let b := LE.u64 b m.delEpoch;
-  let b := LE.u64 b (U64.ofNat 0);
-  let b := LE.u64 b (U64.ofNat 0);
-  let b := LE.u64 b m.pageCount;
-  let b := LE.u64 b (U64.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b Scry.Quire.QMagic;
+  let b := Scry.QuireStorage.LE.u32 b (U32.ofNat 2);
+  let b := Scry.QuireStorage.LE.u32 b (U32.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b m.txid;
+  let b := Scry.QuireStorage.LE.u64 b m.root;
+  let b := Scry.QuireStorage.LE.u64 b m.indexRoot;
+  let b := Scry.QuireStorage.LE.u64 b (U64.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b (U64.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b m.delEpoch;
+  let b := Scry.QuireStorage.LE.u64 b (U64.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b (U64.ofNat 0);
+  let b := Scry.QuireStorage.LE.u64 b m.pageCount;
+  let b := Scry.QuireStorage.LE.u64 b (U64.ofNat 0);
   Scry.Quire.QFnv.seal b 88
 
 /-- The valid format-2 slot with the larger `txid`, if any. -/
@@ -407,9 +407,9 @@ structure Scry.Quire.QSnapshot where
   map : Map
   root : U64
   indexRoot : U64
-  indices : List IndexDef
+  indices : List Scry.QuireStorage.IndexDef
   delEpoch : U64
-  ws : WriteSet
+  ws : Scry.QuireStorage.WriteSet
 
 /-- The published state of a store. `fd` stays open for commits and compaction. -/
 structure Scry.Quire.QState where
@@ -426,14 +426,14 @@ schema (the slot layout of the index root is fixed at open). -/
 structure Scry.Quire.QHandle where
   path : String
   state : MVar Scry.Quire.QState
-  indices : List IndexDef
+  indices : List Scry.QuireStorage.IndexDef
 
 -- ## Reading a snapshot
 
 /-- A node through the pending write-Optic.set (the overlay wins Optic.over the pages). -/
-def Scry.Quire.QSnapshot.getNode (s : Scry.Quire.QSnapshot) (id : U64) : Option Node :=
+def Scry.Quire.QSnapshot.getNode (s : Scry.Quire.QSnapshot) (id : U64) : Option Scry.QuireStorage.Node :=
   match WordMap.U64Map.find s.ws id with
-  | .some p => Patch.apply p (Scry.Quire.QReadNode s.map s.root id)
+  | .some p => Scry.QuireStorage.Patch.apply p (Scry.Quire.QReadNode s.map s.root id)
   | .none => Scry.Quire.QReadNode s.map s.root id
 
 /-- The version a snapshot's pages record for `id`. -/
@@ -441,41 +441,41 @@ def Scry.Quire.QSnapshot.versionOf (s : Scry.Quire.QSnapshot) (id : U64) : U64 :
   Scry.Quire.QReadVersion s.map s.root id
 
 /-- Record a patch (a no-op leaves the snapshot alone). -/
-def Scry.Quire.QSnapshot.record (s : Scry.Quire.QSnapshot) (id : U64) (p : Option Patch) : Scry.Quire.QSnapshot :=
+def Scry.Quire.QSnapshot.record (s : Scry.Quire.QSnapshot) (id : U64) (p : Option Scry.QuireStorage.Patch) : Scry.Quire.QSnapshot :=
   match p with
   | .none => s
-  | .some q => { s with ws := WriteSet.combine s.ws id q }
+  | .some q => { s with ws := Scry.QuireStorage.WriteSet.combine s.ws id q }
 
 /-- The place of an existing node (partial Optic.lens: the backward function records). -/
-def Scry.Quire.qnodeAt (id : U64) : Optic.PLens Scry.Quire.QSnapshot Node := fun s =>
+def Scry.Quire.qnodeAt (id : U64) : Optic.PLens Scry.Quire.QSnapshot Scry.QuireStorage.Node := fun s =>
   match Scry.Quire.QSnapshot.getNode s id with
   | .none => .err .outOfBounds
-  | .some n => .ok (n, fun n' => Scry.Quire.QSnapshot.record s id (Patch.ofChange n n'))
+  | .some n => .ok (n, fun n' => Scry.Quire.QSnapshot.record s id (Scry.QuireStorage.Patch.ofChange n n'))
 
 /-- The place of a node with a create-on-first-write default. -/
-def Scry.Quire.qnodeOr (id : U64) (d : Node) : Optic.Lens Scry.Quire.QSnapshot Node := fun s =>
+def Scry.Quire.qnodeOr (id : U64) (d : Scry.QuireStorage.Node) : Optic.Lens Scry.Quire.QSnapshot Scry.QuireStorage.Node := fun s =>
   let cur := match Scry.Quire.QSnapshot.getNode s id with
     | .some n => n
     | .none => d;
   (cur, fun n' => match Scry.Quire.QSnapshot.getNode s id with
-    | .some old => Scry.Quire.QSnapshot.record s id (Patch.ofChange old n')
-    | .none => match Node.beq d n' with
+    | .some old => Scry.Quire.QSnapshot.record s id (Scry.QuireStorage.Patch.ofChange old n')
+    | .none => match Scry.QuireStorage.Node.beq d n' with
       | .true => s
       | .false => Scry.Quire.QSnapshot.record s id (.some (.set n')))
 
 /-- Set a field through the optic (the benchmark's update). -/
-def Scry.Quire.qsetField (id : U64) (l : Optic.Lens Node U32) (v : U32) (s : Scry.Quire.QSnapshot) : Scry.Quire.QSnapshot :=
-  Optic.Lens.over (Optic.Lens.comp (Scry.Quire.qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
+def Scry.Quire.qsetField (id : U64) (l : Optic.Lens Scry.QuireStorage.Node U32) (v : U32) (s : Scry.Quire.QSnapshot) : Scry.Quire.QSnapshot :=
+  Optic.Lens.over (Optic.Lens.comp (Scry.Quire.qnodeOr id (Scry.QuireStorage.Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
     (fun _ => v) s
 
 /-- `+1` on the counter through the optic. -/
 def Scry.Quire.qbump (id : U64) (s : Scry.Quire.QSnapshot) : Scry.Quire.QSnapshot :=
-  Optic.Lens.over (Optic.Lens.comp (Scry.Quire.qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
-    Node.countL) (fun c => c + 1) s
+  Optic.Lens.over (Optic.Lens.comp (Scry.Quire.qnodeOr id (Scry.QuireStorage.Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
+    Scry.QuireStorage.Node.countL) (fun c => c + 1) s
 
 -- ## Index layout and facts
 
-/-- Facts per index when the schema has `k` indices (the identity of each `IndexDef` is
+/-- Facts per index when the schema has `k` indices (the identity of each `Scry.QuireStorage.IndexDef` is
 its position in the list, which is also its slot block). -/
 def Scry.Quire.QSlotsPer (k : Nat) : Nat :=
   match k with
@@ -487,21 +487,21 @@ def Scry.Quire.QSlotOf (slots : Nat) (ord : Nat) (v : U64) : Nat :=
   Nat.add (Nat.mul ord slots) (Nat.mod v.toNat slots)
 
 /-- The facts a changed record contributes to index `d` at position `ord`. -/
-def Scry.Quire.QFactsOfChange (ord : Nat) (d : IndexDef) (id : U64) (old new : Option Node)
+def Scry.Quire.QFactsOfChange (ord : Nat) (d : Scry.QuireStorage.IndexDef) (id : U64) (old new : Option Scry.QuireStorage.Node)
     : List Scry.Quire.QFact :=
   match old, new with
   | .none, .none => []
-  | .some a, .none => [Scry.Quire.QFact.mk ord (IndexDef.key d a) id .false]
-  | .none, .some b => [Scry.Quire.QFact.mk ord (IndexDef.key d b) id .true]
+  | .some a, .none => [Scry.Quire.QFact.mk ord (Scry.QuireStorage.IndexDef.key d a) id .false]
+  | .none, .some b => [Scry.Quire.QFact.mk ord (Scry.QuireStorage.IndexDef.key d b) id .true]
   | .some a, .some b =>
-    match UIntN.beq (IndexDef.key d a) (IndexDef.key d b) with
+    match UIntN.beq (Scry.QuireStorage.IndexDef.key d a) (Scry.QuireStorage.IndexDef.key d b) with
     | .true => []
-    | .false => [Scry.Quire.QFact.mk ord (IndexDef.key d a) id .false,
-                 Scry.Quire.QFact.mk ord (IndexDef.key d b) id .true]
+    | .false => [Scry.Quire.QFact.mk ord (Scry.QuireStorage.IndexDef.key d a) id .false,
+                 Scry.Quire.QFact.mk ord (Scry.QuireStorage.IndexDef.key d b) id .true]
 
 /-- One changed record's facts for every index, at each index's schema position. -/
-partial def Scry.Quire.QFactsOfDefs (defs : List IndexDef) (ord : Nat) (id : U64)
-    (old new : Option Node) : List Scry.Quire.QFact :=
+partial def Scry.Quire.QFactsOfDefs (defs : List Scry.QuireStorage.IndexDef) (ord : Nat) (id : U64)
+    (old new : Option Scry.QuireStorage.Node) : List Scry.Quire.QFact :=
   match defs with
   | [] => []
   | List.cons d ds =>
@@ -509,11 +509,11 @@ partial def Scry.Quire.QFactsOfDefs (defs : List IndexDef) (ord : Nat) (id : U64
       (Scry.Quire.QFactsOfDefs ds (Nat.succ ord) id old new)
 
 /-- Every fact a transaction's entries contribute. -/
-def Scry.Quire.QFactsOfEntries (defs : List IndexDef) (entries : List (U64 × Patch))
-    (oldOf : U64 → Option Node) : List Scry.Quire.QFact :=
-  Functor.List.flatMap entries (fun (e : U64 × Patch) =>
+def Scry.Quire.QFactsOfEntries (defs : List Scry.QuireStorage.IndexDef) (entries : List (U64 × Scry.QuireStorage.Patch))
+    (oldOf : U64 → Option Scry.QuireStorage.Node) : List Scry.Quire.QFact :=
+  Functor.List.flatMap entries (fun (e : U64 × Scry.QuireStorage.Patch) =>
     let old := oldOf e.1;
-    let new := Patch.apply e.2 old;
+    let new := Scry.QuireStorage.Patch.apply e.2 old;
     Scry.Quire.QFactsOfDefs defs 0 e.1 old new)
 
 /-- Group facts by global slot; within a slot the newest fact is first. -/
@@ -610,7 +610,7 @@ partial def Scry.Quire.QWriteDir (w : Scry.Quire.QWriter) (m : Map) (txid : U64)
     (w'', p)
 
 /-- Insert or replace `r`, keeping the records sorted by id. -/
-def Scry.Quire.QInsertRec : List Rec → Rec → List Rec
+def Scry.Quire.QInsertRec : List Scry.QuireStorage.Rec → Scry.QuireStorage.Rec → List Scry.QuireStorage.Rec
   | [], r => [r]
   | List.cons x xs, r =>
     match UIntN.lt r.id x.id with
@@ -620,17 +620,17 @@ def Scry.Quire.QInsertRec : List Rec → Rec → List Rec
       | .false => List.cons x (Scry.Quire.QInsertRec xs r)
 
 /-- Apply one chunk's changes to its records, stamping the commit generation. -/
-def Scry.Quire.QApplyChanges (recs : List Rec) (cs : List (U64 × Option Node)) (g : U64) : List Rec :=
+def Scry.Quire.QApplyChanges (recs : List Scry.QuireStorage.Rec) (cs : List (U64 × Option Scry.QuireStorage.Node)) (g : U64) : List Scry.QuireStorage.Rec :=
   List.foldl (fun rs c =>
     match c.2 with
     | .none => List.filter (fun r => Bool.not (UIntN.beq r.id c.1)) rs
-    | .some n => Scry.Quire.QInsertRec rs (Rec.mk c.1 n g)) recs cs
+    | .some n => Scry.Quire.QInsertRec rs (Scry.QuireStorage.Rec.mk c.1 n g)) recs cs
 
 /-- The changed leaves, written once per chunk. Returns the new `(chunk, leaf)` pairs. -/
 def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Map) (txid : U64) (oldRoot : U64) (oldLevel : Nat)
-    (byChunk : List (U64 × List (U64 × Option Node))) (g : U64)
+    (byChunk : List (U64 × List (U64 × Option Scry.QuireStorage.Node))) (g : U64)
     : Scry.Quire.QWriter × List (Nat × Nat) :=
-  List.foldl (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : U64 × List (U64 × Option Node)) =>
+  List.foldl (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : U64 × List (U64 × Option Scry.QuireStorage.Node)) =>
     let chunk := e.1.toNat;
     let oldLeaf := Scry.Quire.QDirLookup m oldRoot.toNat oldLevel chunk;
     let recs := Scry.Quire.QApplyChanges (Scry.Quire.QLeafRecs m oldLeaf) e.2 g;
@@ -638,11 +638,11 @@ def Scry.Quire.QWriteLeaves (w : Scry.Quire.QWriter) (m : Map) (txid : U64) (old
     (w1, List.append wp.2 [(chunk, leaf)])) (w, []) byChunk
 
 /-- The changes of a transaction, grouped by chunk. -/
-def Scry.Quire.QChangesByChunk (entries : List (U64 × Patch)) (oldOf : U64 → Option Node)
-    : WordMap.U64Map (List (U64 × Option Node)) :=
+def Scry.Quire.QChangesByChunk (entries : List (U64 × Scry.QuireStorage.Patch)) (oldOf : U64 → Option Scry.QuireStorage.Node)
+    : WordMap.U64Map (List (U64 × Option Scry.QuireStorage.Node)) :=
   List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
-    let ch := (e.1, Patch.apply e.2 (oldOf e.1));
+    let ch := (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1));
     match WordMap.U64Map.find m (U64.ofNat chunk) with
     | .none => WordMap.U64Map.insert m (U64.ofNat chunk) [ch]
     | .some xs => WordMap.U64Map.insert m (U64.ofNat chunk) (List.cons ch xs)) WordMap.U64Map.empty entries
@@ -724,12 +724,12 @@ def Scry.Quire.QWriterBytes (w : Scry.Quire.QWriter) : Bytes :=
 
 /-- Write `bytes` at page `start`. -/
 def Scry.Quire.QWriteAt (fd : Sys.Fd) (start : Nat) (bytes : Bytes) : Sys.EIO Unit := do
-  at ← Sys.Fd.seek fd (.start (Nat.mul start pageSize));
+  at ← Sys.Fd.seek fd (.start (Nat.mul start Scry.QuireStorage.pageSize));
   Sys.Fd.write fd bytes
 
 /-- Write the meta slot for `gen` and fsync: the commit point. -/
 def Scry.Quire.QWriteMeta (fd : Sys.Fd) (gen : U64) (m : Scry.Quire.QMeta) : Sys.EIO Unit := do
-  at ← Sys.Fd.seek fd (.start (Nat.mul (Nat.mod gen.toNat 2) pageSize));
+  at ← Sys.Fd.seek fd (.start (Nat.mul (Nat.mod gen.toNat 2) Scry.QuireStorage.pageSize));
   Sys.Fd.write fd (Scry.Quire.QMeta.encode m);
   Sys.Fd.sync fd
 
@@ -750,13 +750,13 @@ def Scry.Quire.QDurable (fd : Sys.Fd) (start : Nat) (bytes : Bytes) (gen : U64) 
     | .ok _ => Scry.Quire.QWriteMeta fd gen m
 
 /-- The changed records of a transaction: id → the node the commit would produce. -/
-def Scry.Quire.QChangedOf (entries : List (U64 × Patch)) (oldOf : U64 → Option Node)
-    : List (U64 × Option Node) :=
-  List.map (fun e => (e.1, Patch.apply e.2 (oldOf e.1))) entries
+def Scry.Quire.QChangedOf (entries : List (U64 × Scry.QuireStorage.Patch)) (oldOf : U64 → Option Scry.QuireStorage.Node)
+    : List (U64 × Option Scry.QuireStorage.Node) :=
+  List.map (fun e => (e.1, Scry.QuireStorage.Patch.apply e.2 (oldOf e.1))) entries
 
 /-- The effective node of `id` in the resulting state. -/
-def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Node)) (stMap : Map) (stRoot : U64)
-    (id : U64) : Option Node :=
+def Scry.Quire.QEffective (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Map) (stRoot : U64)
+    (id : U64) : Option Scry.QuireStorage.Node :=
   match WordMap.U64Map.find changed id with
   | .some n => n
   | .none => Scry.Quire.QReadNode stMap stRoot id
@@ -770,8 +770,8 @@ def Scry.Quire.QFoldLive (fs : List Scry.Quire.QFact) : List U64 :=
   List.map (fun e => e.1) (List.filter (fun e => e.2) (WordMap.U64Map.toList m))
 
 /-- A duplicate among the transaction's own writes for `d`. -/
-partial def Scry.Quire.QDupInChanged (d : IndexDef) (key : U64) (id : U64)
-    : List (U64 × Option Node) → Option CommitError
+partial def Scry.Quire.QDupInChanged (d : Scry.QuireStorage.IndexDef) (key : U64) (id : U64)
+    : List (U64 × Option Scry.QuireStorage.Node) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id2, new2) rest =>
     match new2 with
@@ -779,20 +779,20 @@ partial def Scry.Quire.QDupInChanged (d : IndexDef) (key : U64) (id : U64)
     | .some n2 =>
       match UIntN.beq id id2 with
       | .true => Scry.Quire.QDupInChanged d key id rest
-      | .false => match UIntN.beq (IndexDef.key d n2) key with
+      | .false => match UIntN.beq (Scry.QuireStorage.IndexDef.key d n2) key with
         | .true => .some (.duplicate d.id key)
         | .false => Scry.Quire.QDupInChanged d key id rest
 
 /-- A duplicate against the old index bucket for `d`'s slot. -/
-partial def Scry.Quire.QDupInBucket (d : IndexDef) (changed : WordMap.U64Map (Option Node)) (stMap : Map)
-    (stRoot : U64) (key : U64) (id : U64) : List U64 → Option CommitError
+partial def Scry.Quire.QDupInBucket (d : Scry.QuireStorage.IndexDef) (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (stMap : Map)
+    (stRoot : U64) (key : U64) (id : U64) : List U64 → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons id2 rest =>
     match UIntN.beq id id2 with
     | .true => Scry.Quire.QDupInBucket d changed stMap stRoot key id rest
     | .false => match Scry.Quire.QEffective changed stMap stRoot id2 with
       | .none => Scry.Quire.QDupInBucket d changed stMap stRoot key id rest
-      | .some n2 => match UIntN.beq (IndexDef.key d n2) key with
+      | .some n2 => match UIntN.beq (Scry.QuireStorage.IndexDef.key d n2) key with
         | .true => .some (.duplicate d.id key)
         | .false => Scry.Quire.QDupInBucket d changed stMap stRoot key id rest
 
@@ -801,20 +801,20 @@ def Scry.Quire.QSlotOfAll (slots : Nat) (ord : Nat) (v : U64) : Nat :=
   Nat.add (Nat.mul ord slots) (Nat.mod v.toNat slots)
 
 /-- One record's add facts for every index, at each index's schema position. -/
-partial def Scry.Quire.QFactsOfRecordDefs (defs : List IndexDef) (ord : Nat) (r : Rec) : List Scry.Quire.QFact :=
+partial def Scry.Quire.QFactsOfRecordDefs (defs : List Scry.QuireStorage.IndexDef) (ord : Nat) (r : Scry.QuireStorage.Rec) : List Scry.Quire.QFact :=
   match defs with
   | [] => []
   | List.cons d ds =>
-    List.append [Scry.Quire.QFact.mk ord (IndexDef.key d r.node) r.id .true]
+    List.append [Scry.Quire.QFact.mk ord (Scry.QuireStorage.IndexDef.key d r.node) r.id .true]
       (Scry.Quire.QFactsOfRecordDefs ds (Nat.succ ord) r)
 
 /-- Every record's add facts (the compacted index is recomputed, not copied). -/
-def Scry.Quire.QFactsOfRecords (defs : List IndexDef) (recs : List Rec) : List Scry.Quire.QFact :=
-  Functor.List.flatMap recs (fun (r : Rec) => Scry.Quire.QFactsOfRecordDefs defs 0 r)
+def Scry.Quire.QFactsOfRecords (defs : List Scry.QuireStorage.IndexDef) (recs : List Scry.QuireStorage.Rec) : List Scry.Quire.QFact :=
+  Functor.List.flatMap recs (fun (r : Scry.QuireStorage.Rec) => Scry.Quire.QFactsOfRecordDefs defs 0 r)
 
 /-- Write a fresh image (pages from 2) holding `recs` and the indices recomputed from
 them. Returns `(pageCount, root, indexRoot)`. -/
-def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Rec) (indices : List IndexDef)
+def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Scry.QuireStorage.Rec) (indices : List Scry.QuireStorage.IndexDef)
     (gen : U64) (del : U64) : Sys.EIO (Nat × Nat × Nat) := do
   let slots := Scry.Quire.QSlotsPer (List.length indices);
   let byChunk := WordMap.U64Map.toList (List.foldl (fun m r =>
@@ -824,7 +824,7 @@ def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Rec) (indices 
     | .some xs => WordMap.U64Map.insert m (U64.ofNat c) (List.cons r xs)) WordMap.U64Map.empty recs);
   let w0 : Scry.Quire.QWriter := Scry.Quire.QWriter.mk 2 [];
   let (w1, pairs) := List.foldl
-    (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : U64 × List Rec) =>
+    (fun (wp : Scry.Quire.QWriter × List (Nat × Nat)) (e : U64 × List Scry.QuireStorage.Rec) =>
       let (w, leaf) := Scry.Quire.QWriter.emit wp.1 (Scry.Quire.QPage.leaf gen (List.reverse e.2));
       (w, List.append wp.2 [(e.1.toNat, leaf)])) (w0, []) byChunk;
   let (w2, root) := match pairs with
@@ -840,16 +840,16 @@ def Scry.Quire.QWriteImage (fd : Sys.Fd) (src : Map) (recs : List Rec) (indices 
   Sys.EIO.pure (last, root, indexRoot)
 
 /-- The unique check for one index: every changed node's key appears nowhere else. -/
-partial def Scry.Quire.QUniqueForDef (d : IndexDef) (ord : Nat) (slots : Nat)
-    (changed : WordMap.U64Map (Option Node)) (changedList : List (U64 × Option Node))
+partial def Scry.Quire.QUniqueForDef (d : Scry.QuireStorage.IndexDef) (ord : Nat) (slots : Nat)
+    (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) (changedList : List (U64 × Option Scry.QuireStorage.Node))
     (stMap : Map) (stRoot : U64) (stIndexRoot : Nat) (fuel : Nat)
-    : List (U64 × Option Node) → Option CommitError
+    : List (U64 × Option Scry.QuireStorage.Node) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, new) rest =>
     match new with
     | .none => Scry.Quire.QUniqueForDef d ord slots changed changedList stMap stRoot stIndexRoot fuel rest
     | .some n =>
-      let key := IndexDef.key d n;
+      let key := Scry.QuireStorage.IndexDef.key d n;
       let slot := Scry.Quire.QSlotOfAll slots ord key;
       let head := Scry.Quire.QNth (Scry.Quire.QDirRead stMap stIndexRoot) slot 0;
       let bucket := Scry.Quire.QFoldLive (Scry.Quire.QReadFacts stMap head fuel ord).1;
@@ -866,8 +866,8 @@ a batch, the accepted prefix plus the current transaction). The sorted list of `
 is built only when a unique index is actually reached: a schema with none (the findings
 store's) pays nothing, which is what keeps the per-transaction cost of a group constant. -/
 partial def Scry.Quire.QUniqueDefsOver (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (slots : Nat) (fuel : Nat)
-    (changed : WordMap.U64Map (Option Node))
-    : Nat → List IndexDef → List (U64 × Option Node) → Option CommitError
+    (changed : WordMap.U64Map (Option Scry.QuireStorage.Node))
+    : Nat → List Scry.QuireStorage.IndexDef → List (U64 × Option Scry.QuireStorage.Node) → Option Scry.QuireStorage.CommitError
   | _, [], _ => .none
   | ord, List.cons d ds, check =>
     match d.unique with
@@ -879,21 +879,21 @@ partial def Scry.Quire.QUniqueDefsOver (h : Scry.Quire.QHandle) (st : Scry.Quire
 
 /-- The unique check for one transaction: its changes, resolved against the state the
 commit would produce. -/
-def Scry.Quire.QUniqueCheckOver (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (check : List (U64 × Option Node))
-    (changed : WordMap.U64Map (Option Node)) : Option CommitError :=
+def Scry.Quire.QUniqueCheckOver (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (check : List (U64 × Option Scry.QuireStorage.Node))
+    (changed : WordMap.U64Map (Option Scry.QuireStorage.Node)) : Option Scry.QuireStorage.CommitError :=
   let slots := Scry.Quire.QSlotsPer (List.length h.indices);
-  let fuel := Nat.succ (Nat.div (Map.len st.map) pageSize);
+  let fuel := Nat.succ (Nat.div (Map.len st.map) Scry.QuireStorage.pageSize);
   Scry.Quire.QUniqueDefsOver h st slots fuel changed 0 h.indices check
 
 /-- Whether the schema has a unique index (the only reason to build the resulting
 state's change map for the unique check). -/
-def Scry.Quire.QHasUnique (defs : List IndexDef) : Bool :=
+def Scry.Quire.QHasUnique (defs : List Scry.QuireStorage.IndexDef) : Bool :=
   List.any (fun d => d.unique) defs
 
 /-- The unique-index check on the resulting state. Small change sets only: the schema in
 the benchmark is non-unique, and the pure core has the general incremental check. -/
-def Scry.Quire.QUniqueCheck (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (entries : List (U64 × Patch))
-    (oldOf : U64 → Option Node) : Option CommitError :=
+def Scry.Quire.QUniqueCheck (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (entries : List (U64 × Scry.QuireStorage.Patch))
+    (oldOf : U64 → Option Scry.QuireStorage.Node) : Option Scry.QuireStorage.CommitError :=
   let changedList := Scry.Quire.QChangedOf entries oldOf;
   let changed := WordMap.U64Map.ofList changedList;
   Scry.Quire.QUniqueCheckOver h st changedList changed
@@ -902,7 +902,7 @@ def Scry.Quire.QUniqueCheck (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (e
 only needs the key to exist. `seen` is read from the transaction's own mapping, `now`
 from the published one. -/
 partial def Scry.Quire.QCheckOps (txMap : Map) (txRoot : U64) (stMap : Map) (stRoot : U64)
-    : List (U64 × Patch) → Option CommitError
+    : List (U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, p) es =>
     let seen := Scry.Quire.QReadVersion txMap txRoot id;
@@ -924,7 +924,7 @@ def Scry.Quire.QRemap (fd : Sys.Fd) (old : Map) (last : Nat) (oldPages : Nat) : 
   match Nat.beq last oldPages with
   | .true => IO.pure old
   | .false => do
-    r ← Store.mapFile fd (Nat.mul last pageSize);
+    r ← Store.mapFile fd (Nat.mul last Scry.QuireStorage.pageSize);
     match r with
     | .ok x => IO.pure x
     | .error _ => IO.pure old
@@ -934,29 +934,29 @@ def Scry.Quire.QRemap (fd : Sys.Fd) (old : Map) (last : Nat) (oldPages : Nat) : 
 /-- A batch's acceptance state: the outcomes so far (newest first, reversed at the end),
 the effective node of every accepted change, and the pending delete epoch. -/
 structure Scry.Quire.QBatchAcc where
-  outcomes : List Outcome
-  nodes : WordMap.U64Map (Option Node)
+  outcomes : List Scry.QuireStorage.Outcome
+  nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)
   del : U64
 
 /-- The effective node of `id` in a batch: the batch's accepted change, else the
 published page. -/
-def Scry.Quire.QBatchNode (nodes : WordMap.U64Map (Option Node)) (st : Scry.Quire.QState) (id : U64) : Option Node :=
+def Scry.Quire.QBatchNode (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)) (st : Scry.Quire.QState) (id : U64) : Option Scry.QuireStorage.Node :=
   match WordMap.U64Map.find nodes id with
   | .some n => n
   | .none => Scry.Quire.QReadNode st.map st.root id
 
 /-- Add a transaction's changes to the batch's effective state. -/
-def Scry.Quire.QBatchMerge (nodes : WordMap.U64Map (Option Node)) (st : Scry.Quire.QState)
-    (entries : List (U64 × Patch)) : WordMap.U64Map (Option Node) :=
-  List.foldl (fun m e => WordMap.U64Map.insert m e.1 (Patch.apply e.2 (Scry.Quire.QBatchNode m st e.1)))
+def Scry.Quire.QBatchMerge (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)) (st : Scry.Quire.QState)
+    (entries : List (U64 × Scry.QuireStorage.Patch)) : WordMap.U64Map (Option Scry.QuireStorage.Node) :=
+  List.foldl (fun m e => WordMap.U64Map.insert m e.1 (Scry.QuireStorage.Patch.apply e.2 (Scry.Quire.QBatchNode m st e.1)))
     nodes entries
 
 /-- First-committer-wins for one key inside a batch. `same` means the transaction's base
 is the published state, so a key the batch has not changed still has the version the
 transaction read: the hot path does no page read. A key the batch *has* changed is at the
 batch's generation, so `Optic.set`/`del` from an older base conflict. -/
-def Scry.Quire.QBatchSetCheck (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Node)) (g : U64)
-    (txMap : Map) (txRoot : U64) (id : U64) : Option CommitError :=
+def Scry.Quire.QBatchSetCheck (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node)) (g : U64)
+    (txMap : Map) (txRoot : U64) (id : U64) : Option Scry.QuireStorage.CommitError :=
   match same with
   | .true => match WordMap.U64Map.find nodes id with
     | .some _ => .some (.conflict id (Scry.Quire.QReadVersion txMap txRoot id) g)
@@ -972,9 +972,9 @@ def Scry.Quire.QBatchSetCheck (same : Bool) (st : Scry.Quire.QState) (nodes : Wo
 
 /-- The per-key rule Optic.over a batch: `addCount` needs the key to exist (and rebases Optic.over the
 batch's earlier deltas), `Optic.set`/`del` need the version the transaction read. -/
-partial def Scry.Quire.QCheckBatchOps (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Node))
+partial def Scry.Quire.QCheckBatchOps (same : Bool) (st : Scry.Quire.QState) (nodes : WordMap.U64Map (Option Scry.QuireStorage.Node))
     (g : U64) (txMap : Map) (txRoot : U64)
-    : List (U64 × Patch) → Option CommitError
+    : List (U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
   | [] => .none
   | List.cons (id, p) es =>
     match p with
@@ -992,27 +992,27 @@ partial def Scry.Quire.QCheckBatchOps (same : Bool) (st : Scry.Quire.QState) (no
 plus the accepted prefix, then the unique indices against the prefix plus this
 transaction. (The delete barrier is the fold's check.) -/
 def Scry.Quire.QBatchValidate (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (g : U64) (acc : Scry.Quire.QBatchAcc)
-    (tx : Scry.Quire.QSnapshot) (entries : List (U64 × Patch)) : Option CommitError :=
+    (tx : Scry.Quire.QSnapshot) (entries : List (U64 × Scry.QuireStorage.Patch)) : Option Scry.QuireStorage.CommitError :=
   match Scry.Quire.QCheckBatchOps (UIntN.beq tx.gen st.gen) st acc.nodes g tx.map tx.root entries with
   | .some e => .some e
   | .none => match Scry.Quire.QHasUnique h.indices with
     | .false => .none
     | .true =>
       let changes := List.map (fun e =>
-        (e.1, Patch.apply e.2 (Scry.Quire.QBatchNode acc.nodes st e.1))) entries;
+        (e.1, Scry.QuireStorage.Patch.apply e.2 (Scry.Quire.QBatchNode acc.nodes st e.1))) entries;
       let after := List.foldl (fun m c => WordMap.U64Map.insert m c.1 c.2) acc.nodes changes;
       Scry.Quire.QUniqueCheckOver h st changes after
 
 /-- Reject one transaction of a batch (the others are unaffected). -/
-def Scry.Quire.QBatchReject (acc : Scry.Quire.QBatchAcc) (e : CommitError) : Scry.Quire.QBatchAcc :=
+def Scry.Quire.QBatchReject (acc : Scry.Quire.QBatchAcc) (e : Scry.QuireStorage.CommitError) : Scry.Quire.QBatchAcc :=
   { acc with outcomes := List.cons (.rejected e) acc.outcomes }
 
 /-- Accept one transaction: its changes become the batch's effective state, its
 `committed` outcome joins the list (the final reverse restores input order), and a delete
 raises the batch's pending epoch. -/
 def Scry.Quire.QBatchAccept (acc : Scry.Quire.QBatchAcc) (st : Scry.Quire.QState) (g : U64)
-    (entries : List (U64 × Patch)) : Scry.Quire.QBatchAcc :=
-  let del := match List.any (fun e => Patch.isDel e.2) entries with
+    (entries : List (U64 × Scry.QuireStorage.Patch)) : Scry.Quire.QBatchAcc :=
+  let del := match List.any (fun e => Scry.QuireStorage.Patch.isDel e.2) entries with
     | .true => g
     | .false => acc.del;
   Scry.Quire.QBatchAcc.mk (List.cons (.committed g) acc.outcomes)
@@ -1033,8 +1033,8 @@ partial def Scry.Quire.QBatchFold (h : Scry.Quire.QHandle) (st : Scry.Quire.QSta
       | .none => Scry.Quire.QBatchFold h st g (Scry.Quire.QBatchAccept acc st g (WordMap.U64Map.toList tx.ws)) rest
 
 /-- A batch's changes grouped by chunk of 127 records. -/
-def Scry.Quire.QNodesByChunk (nodes : List (U64 × Option Node))
-    : WordMap.U64Map (List (U64 × Option Node)) :=
+def Scry.Quire.QNodesByChunk (nodes : List (U64 × Option Scry.QuireStorage.Node))
+    : WordMap.U64Map (List (U64 × Option Scry.QuireStorage.Node)) :=
   List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
     match WordMap.U64Map.find m (U64.ofNat chunk) with
@@ -1045,9 +1045,9 @@ def Scry.Quire.QNodesByChunk (nodes : List (U64 × Option Node))
 /-- Every fact a batch's changes contribute, from the base node to the final one. A key
 changed twice inside the batch contributes one remove and one add, not two: no
 intermediate state is ever published. -/
-def Scry.Quire.QFactsOfNodeChanges (defs : List IndexDef) (changes : List (U64 × Option Node))
-    (oldOf : U64 → Option Node) : List Scry.Quire.QFact :=
-  Functor.List.flatMap changes (fun (c : U64 × Option Node) =>
+def Scry.Quire.QFactsOfNodeChanges (defs : List Scry.QuireStorage.IndexDef) (changes : List (U64 × Option Scry.QuireStorage.Node))
+    (oldOf : U64 → Option Scry.QuireStorage.Node) : List Scry.Quire.QFact :=
+  Functor.List.flatMap changes (fun (c : U64 × Option Scry.QuireStorage.Node) =>
     Scry.Quire.QFactsOfDefs defs 0 c.1 (oldOf c.1) c.2)
 
 /-- The pages of a batch and its two new roots. -/
@@ -1058,7 +1058,7 @@ structure Scry.Quire.QBatchPages where
 
 /-- The pages of a batch and its two new roots. Reads only the old image. -/
 def Scry.Quire.QBatchPlan (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (g : U64)
-    (changes : List (U64 × Option Node)) : Scry.Quire.QBatchPages :=
+    (changes : List (U64 × Option Scry.QuireStorage.Node)) : Scry.Quire.QBatchPages :=
   let w0 : Scry.Quire.QWriter := Scry.Quire.QWriter.mk st.pageCount.toNat [];
   let level := Scry.Quire.QRootLevel st.map st.root.toNat;
   let byChunk := WordMap.U64Map.toList (Scry.Quire.QNodesByChunk changes);
@@ -1089,9 +1089,9 @@ def Scry.Quire.QBatchWrite (publish : Bool) (st : Scry.Quire.QState) (bytes : By
 it (the crash test's hook) the pages are written and synced but the commit record is not,
 so a reopen still sees the previous root. -/
 def Scry.Quire.QCommitBatchWith (publish : Bool) (h : Scry.Quire.QHandle) (st : Scry.Quire.QState)
-    (txs : List Scry.Quire.QSnapshot) : IO (Scry.Quire.QState × Except String (List Outcome)) := do
+    (txs : List Scry.Quire.QSnapshot) : IO (Scry.Quire.QState × Except String (List Scry.QuireStorage.Outcome)) := do
   let g := st.gen + U64.ofNat 1;
-  let acc0 := Scry.Quire.QBatchAcc.mk [] (WordMap.U64Map.empty : WordMap.U64Map (Option Node)) st.delEpoch;
+  let acc0 := Scry.Quire.QBatchAcc.mk [] (WordMap.U64Map.empty : WordMap.U64Map (Option Scry.QuireStorage.Node)) st.delEpoch;
   let acc := Scry.Quire.QBatchFold h st g acc0 txs;
   match WordMap.U64Map.size acc.nodes with
   | 0 => IO.pure (st, .ok acc.outcomes)
@@ -1113,7 +1113,7 @@ def Scry.Quire.QCommitBatchWith (publish : Bool) (h : Scry.Quire.QHandle) (st : 
           (U64.ofNat plan.indexRoot) (U64.ofNat last) acc.del, .ok acc.outcomes)
 
 /-- The validation of a transaction against the published state. -/
-def Scry.Quire.QValidate (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx : Scry.Quire.QSnapshot) : Option CommitError :=
+def Scry.Quire.QValidate (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx : Scry.Quire.QSnapshot) : Option Scry.QuireStorage.CommitError :=
   let entries := WordMap.U64Map.toList tx.ws;
   let curOf := fun id => Scry.Quire.QReadNode st.map st.root id;
   match Scry.Quire.QCheckOps tx.map tx.root st.map st.root entries with
@@ -1125,7 +1125,7 @@ def Scry.Quire.QValidate (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx :
 /-- The commit: validate, write the pages, switch the meta. Returns the new state or an
 error; the caller keeps the old state on error. -/
 def Scry.Quire.QCommit (h : Scry.Quire.QHandle) (st : Scry.Quire.QState) (tx : Scry.Quire.QSnapshot) :
-    IO (Scry.Quire.QState × Except String Outcome) := do
+    IO (Scry.Quire.QState × Except String Scry.QuireStorage.Outcome) := do
   let txGen := tx.gen;
   match UIntN.lt txGen st.delEpoch with
   | .true => IO.pure (st, .ok (.rejected (.stale txGen st.gen)))
@@ -1171,7 +1171,7 @@ def Scry.Quire.QStateOf (fd : Sys.Fd) (m : Map) (size : Nat) : Sys.EIO Scry.Quir
   | .some meta =>
     Sys.EIO.pure (Scry.Quire.QState.mk fd m meta.txid meta.root meta.indexRoot meta.pageCount meta.delEpoch)
   | .none =>
-    let pages := Nat.max 2 (Nat.div size pageSize);
+    let pages := Nat.max 2 (Nat.div size Scry.QuireStorage.pageSize);
     Sys.EIO.pure (Scry.Quire.QState.mk fd m (U64.ofNat 0) (U64.ofNat 0) (U64.ofNat 0)
       (U64.ofNat pages) (U64.ofNat 0))
 
@@ -1262,10 +1262,10 @@ The caller holds the exclusive lock, so a concurrent open cannot truncate or ini
 the file under this one. -/
 def Scry.Quire.QOpenState (fd : Sys.Fd) (verify : Bool) : Sys.EIO Scry.Quire.QState := do
   size ← Sys.Fd.seek fd (.fromEnd 0);
-  size' ← match Nat.lt size (Nat.mul 2 pageSize) with
+  size' ← match Nat.lt size (Nat.mul 2 Scry.QuireStorage.pageSize) with
     | .true => do
-      Sys.Fd.truncate fd (Nat.mul 2 pageSize);
-      Sys.EIO.pure (Nat.mul 2 pageSize)
+      Sys.Fd.truncate fd (Nat.mul 2 Scry.QuireStorage.pageSize);
+      Sys.EIO.pure (Nat.mul 2 Scry.QuireStorage.pageSize)
     | .false => Sys.EIO.pure size;
   m ← Store.mapFile fd size';
   st ← Scry.Quire.QStateOf fd m size';
@@ -1279,14 +1279,14 @@ the primary map is not materialised and no index is rebuilt. With `verify`, the 
 pages are checksummed as well. The handshake takes the exclusive lock (it may create,
 truncate or publish the initial meta) and releases it before returning; the handle does
 not hold a lock between operations. -/
-def Scry.Quire.openQV (path : String) (indices : List IndexDef) (verify : Bool) : Sys.EIO Scry.Quire.QHandle := do
+def Scry.Quire.openQV (path : String) (indices : List Scry.QuireStorage.IndexDef) (verify : Bool) : Sys.EIO Scry.Quire.QHandle := do
   fd ← Sys.Fd.open path .readWrite (Sys.OpenFlags.mk .true .false .false .false .false .false);
   st ← Scry.Quire.QWithLock fd .exclusive (Scry.Quire.QOpenState fd verify);
   cell ← Sys.EIO.lift (MVar.newFull st);
   Sys.EIO.pure (Scry.Quire.QHandle.mk path cell indices)
 
 /-- Open, verifying the meta and the two root pages (the default). -/
-def Scry.Quire.openQ (path : String) (indices : List IndexDef) : Sys.EIO Scry.Quire.QHandle :=
+def Scry.Quire.openQ (path : String) (indices : List Scry.QuireStorage.IndexDef) : Sys.EIO Scry.Quire.QHandle :=
   Scry.Quire.openQV path indices .true
 
 /-- The latest committed snapshot (no map materialisation). -/
@@ -1301,13 +1301,13 @@ meta, the page run, the syncs and the slot switch. A competitor's commit is ther
 either entirely before this section (its pages are in the state this transaction is
 validated against) or entirely after it (this commit is in the state the competitor
 sees). -/
-def Scry.Quire.putQ (h : Scry.Quire.QHandle) (tx : Scry.Quire.QSnapshot) : Sys.EIO Outcome :=
+def Scry.Quire.putQ (h : Scry.Quire.QHandle) (tx : Scry.Quire.QSnapshot) : Sys.EIO Scry.QuireStorage.Outcome :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (Scry.Quire.QCommitSection st (fun st' => Scry.Quire.QCommit h st' tx))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- A commit outcome, with success wrapped as `some` (the non-blocking form's result). -/
-def Scry.Quire.QSomeOutcome (o : Except String Outcome) : Except String (Option Outcome) :=
+def Scry.Quire.QSomeOutcome (o : Except String Scry.QuireStorage.Outcome) : Except String (Option Scry.QuireStorage.Outcome) :=
   match o with
   | .ok x => .ok (.some x)
   | .error e => .error e
@@ -1315,17 +1315,17 @@ def Scry.Quire.QSomeOutcome (o : Except String Outcome) : Except String (Option 
 /-- Commit one transaction without waiting for the writer lock: `none` when another open
 file description is in its commit section (the caller decides whether to wait or report
 `busy`), `some out` when the section ran. -/
-def Scry.Quire.tryPutQ (h : Scry.Quire.QHandle) (tx : Scry.Quire.QSnapshot) : Sys.EIO (Option Outcome) :=
+def Scry.Quire.tryPutQ (h : Scry.Quire.QHandle) (tx : Scry.Quire.QSnapshot) : Sys.EIO (Option Scry.QuireStorage.Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (Scry.Quire.QTryWithLock st.fd
-        (Sys.EIO.pure ((st, .ok (Option.none : Option Outcome)) :
-          Scry.Quire.QState × Except String (Option Outcome)))
+        (Sys.EIO.pure ((st, .ok (Option.none : Option Scry.QuireStorage.Outcome)) :
+          Scry.Quire.QState × Except String (Option Scry.QuireStorage.Outcome)))
         (do
           st' ← Scry.Quire.QRefresh st.fd st;
           r ← Sys.EIO.lift (Scry.Quire.QCommit h st' tx);
           Sys.EIO.pure (r.1, Scry.Quire.QSomeOutcome r.2)))
       (fun r => match r with
-        | .error e => MVar.fill h.state hole st (Sys.EIO.fail e : Sys.EIO (Option Outcome))
+        | .error e => MVar.fill h.state hole st (Sys.EIO.fail e : Sys.EIO (Option Scry.QuireStorage.Outcome))
         | .ok (st', out) => MVar.fill h.state hole st' (IO.pure out)))
 
 /-- Commit a batch of independent transactions with **one** durability point: the pages
@@ -1340,7 +1340,7 @@ durability grouping of independent transactions, not a logical unit, and one sta
 must not be able to abort the durability of the writers grouped with it. The group is
 atomic at the page level: all accepted entries appear together at one root, and a crash
 before the meta leaves the previous root (all or none). -/
-def Scry.Quire.putMany (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot) : Sys.EIO (List Outcome) :=
+def Scry.Quire.putMany (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot) : Sys.EIO (List Scry.QuireStorage.Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (Scry.Quire.QCommitSection st (fun st' => Scry.Quire.QCommitBatchWith .true h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
@@ -1348,7 +1348,7 @@ def Scry.Quire.putMany (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot
 /-- Test hook, not an API: write a batch's pages and `dataSync` them, but do not write the
 commit record. A reopen must still see the previous root: this is the kill between the
 batch's pages and its commit record. -/
-def Scry.Quire.putManyPagesOnly (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot) : Sys.EIO (List Outcome) :=
+def Scry.Quire.putManyPagesOnly (h : Scry.Quire.QHandle) (txs : List Scry.Quire.QSnapshot) : Sys.EIO (List Scry.QuireStorage.Outcome) :=
   MVar.borrow h.state (fun st hole =>
     IO.bind (Scry.Quire.QCommitSection st (fun st' => Scry.Quire.QCommitBatchWith .false h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
@@ -1361,10 +1361,10 @@ def Scry.Quire.closeQ (h : Scry.Quire.QHandle) : Sys.EIO Unit := do
 /-- Compact: write the live records (and the recomputed indices) to `<path>.compact`,
 fsync it, rename it Optic.over the path, and reopen. A mapped old snapshot keeps the old
 inode (POSIX), so it survives. -/
-def Scry.Quire.QDoCompact (path : String) (indices : List IndexDef) (st : Scry.Quire.QState) : Sys.EIO Scry.Quire.QState := do
+def Scry.Quire.QDoCompact (path : String) (indices : List Scry.QuireStorage.IndexDef) (st : Scry.Quire.QState) : Sys.EIO Scry.Quire.QState := do
   let tmp := String.append path ".compact";
   fd ← Sys.Fd.open tmp .readWrite (Sys.OpenFlags.mk .true .true .false .false .false .false);
-  Sys.Fd.truncate fd (Nat.mul 2 pageSize);
+  Sys.Fd.truncate fd (Nat.mul 2 Scry.QuireStorage.pageSize);
   let recs := Scry.Quire.QAllRecords st.map st.root;
   Scry.Quire.QWriteImage fd st.map recs indices st.gen st.delEpoch;
   Sys.Fd.close fd;

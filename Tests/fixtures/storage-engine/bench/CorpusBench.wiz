@@ -38,7 +38,7 @@ def i2s (n : Nat) : String := Nat.toString n
 def corpusReport (cc : String) : Sys.EIO (Scry.ProjectReport × List Scry.QuireFindings.FindingsIndexRow) := do
   built ← Scry.ProjectIO.buildProject "scry/corpus/project/taint" .none cc .true .false
     .false .nil Scry.ProjectCache.CacheOpts.none;
-  pack ← Scry.loadTaintPack .none;
+  pack ← Scry.TaintCmd.loadTaintPack .none;
   let rep := Scry.analyzeProject built.1 pack built.2;
   Sys.EIO.pure (rep, Scry.rowsOfReport rep)
 

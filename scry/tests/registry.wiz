@@ -58,8 +58,8 @@ def demoRun : Scry.Registry.AnalysisOutput :=
     (Scry.Wil.Program.mk .nil)
     (Scry.PtResult.mk Scry.ptEmpty .nil WordMap.U64Map.empty WordMap.U64Map.empty .nil 0 .true) .nil
 
-def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
-  match Scry.taintArgs args with
+def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
+  match Scry.TaintCmd.taintArgs args with
   | .ok o => Sys.EIO.pure o
   | .error e => Sys.EIO.fail e
 
@@ -114,7 +114,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- The CLI path: a pack with an unknown check is refused, not silently empty.
   Sys.FS.writeFile "/tmp/scry-registry-unknown.scry" "rule typo\n  kind memory\n  check out-of-bounds-writ\nend\n";
   o ← opts ["tests/fixtures/oob-write-heap.c", "--rules", "/tmp/scry-registry-unknown.scry"];
-  r ← Sys.EIO.lift (Scry.analyzeFile o);
+  r ← Sys.EIO.lift (Scry.TaintCmd.analyzeFile o);
   check "the CLI refuses an unknown check"
     (match r with
       | .error e => String.contains e "no analysis is registered"

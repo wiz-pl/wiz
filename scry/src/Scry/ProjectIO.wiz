@@ -727,7 +727,7 @@ def Scry.ProjectIO.runBuilt (query : Bool) (target : String) (opts : Scry.Projec
     match query with
     | .false => match opts.taint with
       | .true => do
-        packOpt ← Scry.ProjectIO.attempt (Scry.loadTaintPack opts.rules);
+        packOpt ← Scry.ProjectIO.attempt (Scry.TaintCmd.loadTaintPack opts.rules);
         match packOpt with
         | .error e => do
           Scry.ProjectIO.sayErr ("scry: " ++ e);

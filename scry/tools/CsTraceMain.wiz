@@ -27,7 +27,7 @@ def Scry.traceSay (s : String) : Sys.EIO Unit := Sys.EIO.lift (IO.println s)
 def Scry.traceContains (hay needle : String) : Bool := String.contains hay needle
 
 def Scry.traceLoc (m : Scry.OriginMap) (fn : String) (p : Nat) : String :=
-  Scry.locationText m fn p
+  Scry.TaintCmd.locationText m fn p
 
 def Scry.tracePairs (m : Scry.OriginMap) (fn : String) (ps : List (Nat × Nat)) : List String :=
   List.map (fun p => Scry.traceLoc m fn p.1 ++ "  var " ++ Nat.repr p.2) ps

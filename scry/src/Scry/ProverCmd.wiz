@@ -46,7 +46,7 @@ def Scry.ProverCmd.proRel (st : Scry.State Nat) (name : String) (rel : Nat) : St
   name ++ "[" ++ Nat.repr (List.length rows) ++ "] "
     ++ String.intercalate " " (List.map (fun row =>
         let cols := Scry.range (List.length row);
-        "(" ++ String.intercalate "," (List.map (fun k => Nat.repr (Scry.claimRowNat row k)) cols)
+        "(" ++ String.intercalate "," (List.map (fun k => Nat.repr (Scry.Prover.claimRowNat row k)) cols)
           ++ ")") rows)
 
 /-- The checked-in spill next to a `.cs`/`.c` file: `FILE.cs`/`FILE.c` -> `FILE.cst`. -/
@@ -201,24 +201,24 @@ def Scry.ProverCmd.proverLoadPack (path : Option String) : Sys.EIO (String × Sc
 -- ## The report
 
 /-- The claim this run establishes. -/
-def Scry.ProverCmd.claimOf (o : Scry.ProverCmd.ProverOpts) (fn : String) (guards : List Nat) : Scry.Claim :=
-  let base := if o.classify then Scry.Claim.constantOrBound fn [] []
-    else Scry.Claim.noFlow fn [] [];
+def Scry.ProverCmd.claimOf (o : Scry.ProverCmd.ProverOpts) (fn : String) (guards : List Nat) : Scry.Prover.Claim :=
+  let base := if o.classify then Scry.Prover.Claim.constantOrBound fn [] []
+    else Scry.Prover.Claim.noFlow fn [] [];
   match o.mode with
-  | "--cut" => Scry.Claim.cut fn (match o.guards with | .some gs => gs | .none => guards)
+  | "--cut" => Scry.Prover.Claim.cut fn (match o.guards with | .some gs => gs | .none => guards)
   | "--rows" => { base with invariant := o.rows }
   | _ => base
 
 /-- The script a run uses: `--cover` closes from the seeds; the default is the prover's
 default script. -/
-def Scry.ProverCmd.scriptOf (mode : String) : List Scry.Tactic :=
+def Scry.ProverCmd.scriptOf (mode : String) : List Scry.Prover.Tactic :=
   match mode with
-  | "--cover" => [Scry.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Tactic.intro Scry.RuleTaint.rtParam,
-                  Scry.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Tactic.close]
-  | _ => [Scry.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Tactic.intro Scry.RuleTaint.rtParam,
-          Scry.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Tactic.close, Scry.Tactic.split]
+  | "--cover" => [Scry.Prover.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Prover.Tactic.intro Scry.RuleTaint.rtParam,
+                  Scry.Prover.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Prover.Tactic.close]
+  | _ => [Scry.Prover.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Prover.Tactic.intro Scry.RuleTaint.rtParam,
+          Scry.Prover.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Prover.Tactic.close, Scry.Prover.Tactic.split]
 
-def Scry.ProverCmd.verdictTag : Scry.Verdict → String
+def Scry.ProverCmd.verdictTag : Scry.Prover.Verdict → String
   | .proved _ => "proved"
   | .refuted _ => "refuted"
   | .refused _ => "refused"
@@ -227,7 +227,7 @@ def Scry.ProverCmd.verdictTag : Scry.Verdict → String
 
 /-- Exit status of a final verdict: 0 proved, 1 refuted/refused/script-failed, 3
 vacuous (nothing analysed). -/
-def Scry.ProverCmd.verdictStatus : Scry.Verdict → Nat
+def Scry.ProverCmd.verdictStatus : Scry.Prover.Verdict → Nat
   | .proved _ => 0
   | .refuted _ => 1
   | .refused _ => 1
@@ -235,10 +235,10 @@ def Scry.ProverCmd.verdictStatus : Scry.Verdict → Nat
   | .vacuous _ => 3
 
 /-- The invariant rows and locations the verdict carries (empty for a non-proof). -/
-def Scry.ProverCmd.verdictInvariant (v : Scry.Verdict) : Scry.Inv :=
+def Scry.ProverCmd.verdictInvariant (v : Scry.Prover.Verdict) : Scry.Prover.Inv :=
   match v with
-  | .proved c => Scry.invOfClaim c
-  | _ => Scry.Inv.empty
+  | .proved c => Scry.Prover.invOfClaim c
+  | _ => Scry.Prover.Inv.empty
 
 def Scry.ProverCmd.coverageJson (st : Scry.State Nat) : Json :=
   Json.mkObj
@@ -254,28 +254,28 @@ def Scry.ProverCmd.coverageJson (st : Scry.State Nat) : Json :=
     , ("mtainted", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted))
     , ("guards", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard))
     , ("uses", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse))
-    , ("writes", Json.ofNat (Scry.writeUseCount st))
+    , ("writes", Json.ofNat (Scry.Prover.writeUseCount st))
     , ("before", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)) ]
 
-def Scry.ProverCmd.invariantJson (v : Scry.Verdict) : Json :=
+def Scry.ProverCmd.invariantJson (v : Scry.Prover.Verdict) : Json :=
   let inv := Scry.ProverCmd.verdictInvariant v;
   Json.mkObj
     [ ("rows", Json.ofNat (List.length inv.tainted))
-    , ("rowsText", Json.mkStr (Scry.showInv inv.tainted))
+    , ("rowsText", Json.mkStr (Scry.Prover.showInv inv.tainted))
     , ("locations", Json.ofNat (List.length inv.locations))
-    , ("locationsText", Json.mkStr (Scry.showLocs inv.locations)) ]
+    , ("locationsText", Json.mkStr (Scry.Prover.showLocs inv.locations)) ]
 
-def Scry.ProverCmd.verdictJson (v : Scry.Verdict) : Json :=
+def Scry.ProverCmd.verdictJson (v : Scry.Prover.Verdict) : Json :=
   Json.mkObj
     [ ("tag", Json.mkStr (Scry.ProverCmd.verdictTag v))
-    , ("text", Json.mkStr (Scry.Verdict.show v))
+    , ("text", Json.mkStr (Scry.Prover.Verdict.show v))
     , ("witness", Json.mkStr (match v with | .refuted w => w | _ => ""))
     , ("reason", Json.mkStr (match v with
         | .refused r => r | .vacuous r => r | .scriptFailed e => e | _ => "")) ]
 
 def Scry.ProverCmd.proverJson (o : Scry.ProverCmd.ProverOpts) (file fn packPath : String)
-    (funcs warnings findings : Nat) (st : Scry.State Nat) (claim : Scry.Claim)
-    (v : Scry.Verdict) (status : Nat) : Json :=
+    (funcs warnings findings : Nat) (st : Scry.State Nat) (claim : Scry.Prover.Claim)
+    (v : Scry.Prover.Verdict) (status : Nat) : Json :=
   Json.mkObj
     [ ("schema", Json.mkStr "scry-prover-report/1")
     , ("kind", Json.mkStr "prover")
@@ -290,7 +290,7 @@ def Scry.ProverCmd.proverJson (o : Scry.ProverCmd.ProverOpts) (file fn packPath 
     , ("functions", Json.ofNat funcs)
     , ("warnings", Json.ofNat warnings)
     , ("findings", Json.ofNat findings)
-    , ("property", Json.mkStr (Scry.Property.show claim.property))
+    , ("property", Json.mkStr (Scry.Prover.Property.show claim.property))
     , ("coverage", Scry.ProverCmd.coverageJson st)
     , ("verdict", match o.mode with
         | "--dump" => Json.mkObj
@@ -303,7 +303,7 @@ def Scry.ProverCmd.proverJson (o : Scry.ProverCmd.ProverOpts) (file fn packPath 
 /-- A SARIF log for one claim. A refuted claim is one `error` result whose message is the
 provenance witness; a refused/vacuous claim is a `note` (the run established nothing);
 a proved claim has no results. -/
-def Scry.ProverCmd.proverSarif (file fn : String) (claim : Scry.Claim) (v : Scry.Verdict) : Json :=
+def Scry.ProverCmd.proverSarif (file fn : String) (claim : Scry.Prover.Claim) (v : Scry.Prover.Verdict) : Json :=
   let ruleId := "scry/prover/" ++ (match claim.property with
     | .noFlow => "no-flow"
     | .constantOrBound => "constant-or-parameter-bound"
@@ -311,7 +311,7 @@ def Scry.ProverCmd.proverSarif (file fn : String) (claim : Scry.Claim) (v : Scry
   let rule := Json.mkObj
     [ ("id", Json.mkStr ruleId)
     , ("shortDescription", Json.mkObj
-        [("text", Json.mkStr ("prover claim: " ++ Scry.Property.show claim.property))]) ];
+        [("text", Json.mkStr ("prover claim: " ++ Scry.Prover.Property.show claim.property))]) ];
   let result := match v with
     | .refuted w => [Json.mkObj
         [ ("ruleId", Json.mkStr ruleId), ("level", Json.mkStr "error")
@@ -356,14 +356,14 @@ def Scry.ProverCmd.proverCoverageLines (st : Scry.State Nat) : List String :=
   , "MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)
   , "GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)
   , "USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)
-  , "WRITES\t" ++ Nat.repr (Scry.writeUseCount st)
+  , "WRITES\t" ++ Nat.repr (Scry.Prover.writeUseCount st)
   , "BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore) ]
 
 /-- The human report: the `key<TAB>value` lines `check.sh` asserts, in the same order
 the standalone driver printed them. -/
-def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (claim : Scry.Claim)
-    (st : Scry.State Nat) (v : Scry.Verdict) : Sys.EIO Unit := do
-  Sys.EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Property.show claim.property));
+def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (claim : Scry.Prover.Claim)
+    (st : Scry.State Nat) (v : Scry.Prover.Verdict) : Sys.EIO Unit := do
+  Sys.EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Prover.Property.show claim.property));
   Sys.EIO.lift (IO.println ("FUNCTION\t" ++ fn));
   Sys.EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)));
   Sys.EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)));
@@ -375,31 +375,31 @@ def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (cl
   Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)));
   Sys.EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)));
   Sys.EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)));
-  Sys.EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.writeUseCount st)));
+  Sys.EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.Prover.writeUseCount st)));
   Sys.EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)));
   match o.mode with
   | "--dump" => Scry.ProverCmd.proDump st
   | "--cut" => do
-    Sys.EIO.lift (IO.println ("CUT\t" ++ Scry.showCut claim.guards));
-    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
+    Sys.EIO.lift (IO.println ("CUT\t" ++ Scry.Prover.showCut claim.guards));
+    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Prover.Verdict.show v));
     match v with
     | .refuted w => Sys.EIO.lift (IO.println ("WITNESS\t" ++ w))
     | .refused r => Sys.EIO.lift (IO.println ("REFUSED\t" ++ r))
     | .vacuous r => Sys.EIO.lift (IO.println ("VACUOUS\t" ++ r))
     | .scriptFailed e => Sys.EIO.lift (IO.println ("SCRIPT_FAILED\t" ++ e))
     | .proved c => do
-      let inv := Scry.invOfClaim c;
+      let inv := Scry.Prover.invOfClaim c;
       Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
-      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
-      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
+      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.Prover.showInv inv.tainted));
+      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.Prover.showLocs inv.locations))
   | _ => do
-    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Verdict.show v));
+    Sys.EIO.lift (IO.println ("VERDICT\t" ++ Scry.Prover.Verdict.show v));
     match v with
     | .proved c => do
-      let inv := Scry.invOfClaim c;
+      let inv := Scry.Prover.invOfClaim c;
       Sys.EIO.lift (IO.println ("ROWS\t" ++ Nat.repr (List.length inv.tainted)));
-      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.showInv inv.tainted));
-      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.showLocs inv.locations))
+      Sys.EIO.lift (IO.println ("INV\t" ++ Scry.Prover.showInv inv.tainted));
+      Sys.EIO.lift (IO.println ("LOCS\t" ++ Scry.Prover.showLocs inv.locations))
     | .refuted w => Sys.EIO.lift (IO.println ("WITNESS\t" ++ w))
     | .refused r => Sys.EIO.lift (IO.println ("REFUSED\t" ++ r))
     | .vacuous r => Sys.EIO.lift (IO.println ("VACUOUS\t" ++ r))
@@ -452,14 +452,14 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
             let st0 := if Bool.or wantCut wantDump then
               Scry.addBoundsFacts r.edb (Scry.boundsFactsOfFunc pr.pointsTo r)
               else r.edb;
-            let claim := Scry.ProverCmd.claimOf o fn (Scry.guardPoints st0);
-            let v : Scry.Verdict := match o.mode with
-              | "--rows" => Scry.check Scry.RuleTaint.ruleTaintProgram st0 claim
-              | "--cut" => Scry.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim
-              | "--cover" => Scry.proveWithSpec Scry.RuleTaint.ruleTaintProgram st0 claim
+            let claim := Scry.ProverCmd.claimOf o fn (Scry.Prover.guardPoints st0);
+            let v : Scry.Prover.Verdict := match o.mode with
+              | "--rows" => Scry.Prover.check Scry.RuleTaint.ruleTaintProgram st0 claim
+              | "--cut" => Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim
+              | "--cover" => Scry.Prover.proveWithSpec Scry.RuleTaint.ruleTaintProgram st0 claim
                   (Scry.ProverCmd.scriptOf "--cover")
-              | "--dump" => (Scry.Verdict.proved claim)
-              | _ => Scry.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim;
+              | "--dump" => (Scry.Prover.Verdict.proved claim)
+              | _ => Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim;
             let status : Nat := match o.mode with
               | "--dump" => 0
               | _ => Scry.ProverCmd.verdictStatus v;

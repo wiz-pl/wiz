@@ -7,7 +7,7 @@ import Scry.Report
 # Scry.ReportCmd: `scry report`
 
 The IO half of the human page. It runs **the same pipeline as `scry taint`**
-(`Scry.analyzeFile`) Optic.over one C file or every `*.c` under a directory, and fills the pure
+(`Scry.TaintCmd.analyzeFile`) Optic.over one C file or every `*.c` under a directory, and fills the pure
 `Scry.Report` structures. It adds no analysis, no second lowering and no claim.
 
 ```
@@ -103,9 +103,9 @@ Scry.AiFixpoint.accepts). -/
 def Scry.ReportCmd.reportCheckDiff (o : Scry.ReportCmd.ReportOpts) : Except String Scry.ReportCmd.ReportOpts :=
   match o.diff with
   | .none => .ok o
-  | .some b => match Bool.or (String.eq b "all") (Scry.validDiffBase b) with
+  | .some b => match Bool.or (String.eq b "all") (Scry.TaintCmd.validDiffBase b) with
     | .true => .ok o
-    | .false => .error (Scry.diffBaseError b)
+    | .false => .error (Scry.TaintCmd.diffBaseError b)
 
 def Scry.ReportCmd.reportArgs (args : List String) : Except String Scry.ReportCmd.ReportOpts :=
   match Scry.ReportCmd.reportArgsGo .none Scry.ReportCmd.emptyReportOpts args with
@@ -123,8 +123,8 @@ def Scry.ReportCmd.reportArgs (args : List String) : Except String Scry.ReportCm
       | _, _ => .ok o
 
 /-- The taint options for one file: this command is the same pipeline, not a copy. -/
-def Scry.ReportCmd.reportTaintOpts (o : Scry.ReportCmd.ReportOpts) (file : String) : Scry.TaintOpts :=
-  { Scry.emptyTaintOpts file with rules := o.rules, allowErrors := o.allowErrors,
+def Scry.ReportCmd.reportTaintOpts (o : Scry.ReportCmd.ReportOpts) (file : String) : Scry.TaintCmd.TaintOpts :=
+  { Scry.TaintCmd.emptyTaintOpts file with rules := o.rules, allowErrors := o.allowErrors,
     diff := o.diff, changedLines := o.changedLines, diffContext := o.diffContext,
     timeoutSecs := o.timeoutSecs, maxNodes := o.maxNodes, maxRounds := o.maxRounds }
 
@@ -137,7 +137,7 @@ def Scry.ReportCmd.reportStepOf (m : Scry.OriginMap) (p : Scry.PathNode) : Scry.
   | .none => Scry.ReportStep.mk (Scry.PathKind.show p.kind) p.func "" 0 0 0 0
 
 def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scry.RuleFinding)
-    (checked : Bool) (hit : Option Scry.DiffHit) : Scry.ReportFinding :=
+    (checked : Bool) (hit : Option Scry.TaintCmd.DiffHit) : Scry.ReportFinding :=
   let sink := match Scry.originAt m f.func f.sink with
     | .some o => o
     | .none => Scry.Origin.mk file 0 0 0 0;
@@ -176,7 +176,7 @@ def Scry.ReportCmd.reportFindingOf (file : String) (m : Scry.OriginMap) (f : Scr
     []                              -- reindexed
     []                              -- rejected
 
-def Scry.ReportCmd.reportWarningOf (w : Scry.BoundaryFinding) (hit : Option Scry.DiffHit) :
+def Scry.ReportCmd.reportWarningOf (w : Scry.TaintCmd.BoundaryFinding) (hit : Option Scry.TaintCmd.DiffHit) :
     Scry.ReportWarning :=
   let line := match w.origin with
     | .some o => o.line
@@ -189,10 +189,10 @@ def Scry.ReportCmd.reportWarningOf (w : Scry.BoundaryFinding) (hit : Option Scry
     | .some h => h.visible;
   Scry.ReportWarning.mk w.rule w.message w.func line column shown
 
-/-- Zip findings, their checked flags and their diff hits (like `Scry.findingRows`,
+/-- Zip findings, their checked flags and their diff hits (like `Scry.TaintCmd.findingRows`,
 but into the page's structure). -/
 partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.OriginMap) :
-    List Scry.RuleFinding → List Bool → List Scry.DiffHit → List Scry.ReportFinding
+    List Scry.RuleFinding → List Bool → List Scry.TaintCmd.DiffHit → List Scry.ReportFinding
   | .nil, _, _ => .nil
   | .cons f fs, .cons c cs, .cons h hs =>
     List.cons (Scry.ReportCmd.reportFindingOf file m f c (.some h))
@@ -208,31 +208,31 @@ partial def Scry.ReportCmd.reportFindingsGo (file : String) (m : Scry.OriginMap)
       (Scry.ReportCmd.reportFindingsGo file m fs .nil .nil)
 
 /-- The diff hits for findings (empty outside diff mode, or in `--diff all`). -/
-def Scry.ReportCmd.reportFindingHits (dm : Option Scry.DiffMode) (m : Scry.OriginMap)
-    (fs : List Scry.RuleFinding) : List Scry.DiffHit :=
+def Scry.ReportCmd.reportFindingHits (dm : Option Scry.TaintCmd.DiffMode) (m : Scry.OriginMap)
+    (fs : List Scry.RuleFinding) : List Scry.TaintCmd.DiffHit :=
   match dm with
   | .none => .nil
   | .some d => match d.all with
     | .true => .nil
-    | .false => List.map (fun f => Scry.diffHitFinding d m f) fs
+    | .false => List.map (fun f => Scry.TaintCmd.diffHitFinding d m f) fs
 
-def Scry.ReportCmd.reportWarningHits (dm : Option Scry.DiffMode) (ws : List Scry.BoundaryFinding) :
-    List Scry.DiffHit :=
+def Scry.ReportCmd.reportWarningHits (dm : Option Scry.TaintCmd.DiffMode) (ws : List Scry.TaintCmd.BoundaryFinding) :
+    List Scry.TaintCmd.DiffHit :=
   match dm with
   | .none => .nil
   | .some d => match d.all with
     | .true => .nil
-    | .false => List.map (fun w => Scry.diffHitBoundary d w) ws
+    | .false => List.map (fun w => Scry.TaintCmd.diffHitBoundary d w) ws
 
-def Scry.ReportCmd.reportDiffLines (dm : Option Scry.DiffMode) (fh : List Scry.DiffHit)
-    (bh : List Scry.DiffHit) (mh : List Scry.DiffHit) : List String × List String :=
+def Scry.ReportCmd.reportDiffLines (dm : Option Scry.TaintCmd.DiffMode) (fh : List Scry.TaintCmd.DiffHit)
+    (bh : List Scry.TaintCmd.DiffHit) (mh : List Scry.TaintCmd.DiffHit) : List String × List String :=
   match dm with
   | .none => (.nil, .nil)
   | .some d => match d.all with
-    | .true => (Scry.diffHeaderLines d, .nil)
+    | .true => (Scry.TaintCmd.diffHeaderLines d, .nil)
     | .false =>
-      (Scry.diffHeaderLines d,
-       Scry.diffSummaryLines d (Scry.diffTally fh) (Scry.diffTally bh) (Scry.diffTally mh))
+      (Scry.TaintCmd.diffHeaderLines d,
+       Scry.TaintCmd.diffSummaryLines d (Scry.TaintCmd.diffTally fh) (Scry.TaintCmd.diffTally bh) (Scry.TaintCmd.diffTally mh))
 
 /-- A stable file anchor from the normalized path (never a line number). -/
 def Scry.ReportCmd.reportFileAnchor (file : String) : String :=
@@ -242,16 +242,16 @@ def Scry.ReportCmd.reportFileAnchor (file : String) : String :=
 def Scry.ReportCmd.reportFileOf (o : Scry.ReportCmd.ReportOpts) (file : String) : Sys.EIO Scry.ReportFile := do
   text ← Sys.FS.readFile file;
   let topts := Scry.ReportCmd.reportTaintOpts o file;
-  rep ← Scry.analyzeFile topts;
-  dm ← Scry.loadDiffMode topts;
+  rep ← Scry.TaintCmd.analyzeFile topts;
+  dm ← Scry.TaintCmd.loadDiffMode topts;
   let fh := Scry.ReportCmd.reportFindingHits dm rep.origins rep.findings;
   let bh := Scry.ReportCmd.reportWarningHits dm rep.boundaries;
   let mh := Scry.ReportCmd.reportWarningHits dm rep.memory;
   let findings := Scry.ReportCmd.reportFindingsGo file rep.origins rep.findings rep.checks fh;
   let boundaries := List.map (fun r => Scry.ReportCmd.reportWarningOf r.w r.hit)
-    (Scry.warnRows rep.boundaries bh);
+    (Scry.TaintCmd.warnRows rep.boundaries bh);
   let memory := List.map (fun r => Scry.ReportCmd.reportWarningOf r.w r.hit)
-    (Scry.warnRows rep.memory mh);
+    (Scry.TaintCmd.warnRows rep.memory mh);
   let diffLines := Scry.ReportCmd.reportDiffLines dm fh bh mh;
   Sys.EIO.pure (Scry.ReportFile.mk file (Scry.ReportCmd.reportFileAnchor file) text
     (Scry.reportSortFindings findings) boundaries memory diffLines.1 diffLines.2)

@@ -1,7 +1,7 @@
 import Word
 import Scry.QuireStorage
 /-!
-# Snapshot retention: the registry and its policy
+# Scry.QuireStorage.Snapshot retention: the registry and its policy
 
 A `Scry.QuireRegistry.RootRef` names one committed root: the generation a snapshot was taken at, the first
 page of its chain, the chain's length, the delete epoch it carried, and the number of
@@ -14,7 +14,7 @@ The policy (`Scry.QuireRegistry.Registry.live`) is the design note's second step
 
 A lease is bookkeeping here: `lease`/`release` increment and decrement `pins`, and a
 pinned root survives the count policy until the last reader releases it. (The design's
-end state attaches the lease to the `Snapshot` as an ω `foreign_type` finaliser; this
+end state attaches the lease to the `Scry.QuireStorage.Snapshot` as an ω `foreign_type` finaliser; this
 module supplies the counter that finaliser would drive. Nothing in the on-disk format
 depends on it.)
 

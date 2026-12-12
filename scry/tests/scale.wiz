@@ -26,16 +26,16 @@ def unless (label : String) (ok : Bool) : Sys.EIO Unit :=
   | .true => say (label ++ ": ok")
   | .false => Sys.EIO.fail (label ++ ": FAILED")
 
-def opts (args : List String) : Sys.EIO Scry.TaintOpts :=
+def opts (args : List String) : Sys.EIO Scry.TaintCmd.TaintOpts :=
   -- Every analysis in this file gets the budget its docstring claims (900 s). The
   -- library default is 300, which the 3.9 MB grammar exceeds on a cold runner; setting
   -- it per call is how one of the three was missed and timed out at 300.
   let args := List.append args (List.cons "--timeout" (List.cons "900" .nil));
-  match Scry.taintArgs args with
+  match Scry.TaintCmd.taintArgs args with
   | .ok o => Sys.EIO.pure o
   | .error e => Sys.EIO.fail e
 
-partial def countBoundary (bs : List Scry.BoundaryFinding) : Nat :=
+partial def countBoundary (bs : List Scry.TaintCmd.BoundaryFinding) : Nat :=
   match bs with
   | .nil => 0
   | .cons _ rest => Nat.succ (countBoundary rest)
@@ -70,7 +70,7 @@ def scale : Sys.EIO Unit := do
     -- The docstring above says 900 s, but the library default is 300: on a cold CI
     -- runner parsing the 3.9 MB grammar exceeds it, and the test then fails itself.
     o ← opts (List.cons path (List.cons "--allow-errors" .nil));
-    rep ← Scry.analyzeFile o;
+    rep ← Scry.TaintCmd.analyzeFile o;
     say ("scale: nodes=" ++ Nat.repr rep.nodes
       ++ " parseErrors=" ++ Nat.repr rep.parseErrors
       ++ " funcs=" ++ Nat.repr (List.length rep.tu.funcs)
@@ -86,14 +86,14 @@ def scale : Sys.EIO Unit := do
 
     o2 ← opts (List.cons path (List.cons "--allow-errors"
       (List.cons "--max-nodes" (List.cons "1000" .nil))));
-    raw ← Sys.EIO.lift (Scry.analyzeFile o2);
+    raw ← Sys.EIO.lift (Scry.TaintCmd.analyzeFile o2);
     match raw with
     | .error msg => say ("scale: max-nodes refused: " ++ msg)
     | .ok _ => Sys.EIO.fail "scale: max-nodes refusal: FAILED (the file was analysed)";
 
     o3 ← opts (List.cons path (List.cons "--allow-errors"
       (List.cons "--max-rounds" (List.cons "1" .nil))));
-    rep3 ← Scry.analyzeFile o3;
+    rep3 ← Scry.TaintCmd.analyzeFile o3;
     say ("scale: max-rounds truncated="
       ++ (match rep3.truncated with | .true => "true" | .false => "false")
       ++ " notes=" ++ Nat.repr (List.length rep3.budgetNotes)

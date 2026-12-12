@@ -16,12 +16,12 @@ The design is `wiz-notes/scry-prover.md`. This module is the smallest honest sli
 * the **proposition** is a *no-flow claim* about one function's fact graph: no `sink`
   use is reachable from the taint seeds, given an **invariant** over `(point, register)`
   pairs and memory locations;
-* the **proof object** is the invariant (`Scry.Claim`);
-* `Scry.check` validates the claim against the function's EDB **without running the
+* the **proof object** is the invariant (`Scry.Prover.Claim`);
+* `Scry.Prover.check` validates the claim against the function's EDB **without running the
   analysis and without calling the prover**; it rejects a claim that omits a seed,
   that is not closed under a taint or memory rule, or that admits an alert;
-* `Scry.prove` is the *search*: a small tactic script (`intro`, `apply`, `close`,
-  `split`) that builds an invariant. Its result is only accepted if `Scry.check`
+* `Scry.Prover.prove` is the *search*: a small tactic script (`intro`, `apply`, `close`,
+  `split`) that builds an invariant. Its result is only accepted if `Scry.Prover.check`
   accepts it.
 
 ## Why an invariant and not a derivation
@@ -37,7 +37,7 @@ a set `I` that
 is a genuine proof: by induction on the height of a derivation, every `tainted` fact is
 in `I`; hence the alert rule has no instance with premises in `I`. The checker verifies
 (1) and (2) by enumerating rule instances against the EDB. It never computes the
-fixpoint, and it does not trust `Scry.prove`.
+fixpoint, and it does not trust `Scry.Prover.prove`.
 
 ## Memory
 
@@ -75,7 +75,7 @@ ill-formed), or `vacuous`.
 /-- What a claim asserts about the selected sources. `noFlow` quantifies over every
 selected seed; `constantOrBound` is the same no-flow obligation over the *untrusted*
 sources (`src`, `retsrc`), leaving `param` flows allowed. -/
-inductive Scry.Property where
+inductive Scry.Prover.Property where
   /-- No selected seed reaches a sink (the taint/memory closure). -/
   | noFlow
   /-- No untrusted source reaches a sink argument (a `noFlow` over `src`/`retsrc`). -/
@@ -84,72 +84,72 @@ inductive Scry.Property where
   buffer's capacity: the cut over the claim's `guards` set. -/
   | cut
 
-def Scry.Property.show : Scry.Property → String
+def Scry.Prover.Property.show : Scry.Prover.Property → String
   | .noFlow => "no-flow"
   | .constantOrBound => "constant-or-parameter-bound"
   | .cut => "cut (every write is preceded by a check)"
 
 /-- Every seed relation the taint rules read. -/
-def Scry.allSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtParam, Scry.RuleTaint.rtRetSrc]
+def Scry.Prover.allSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtParam, Scry.RuleTaint.rtRetSrc]
 
 /-- The sources that are not a parameter bind: what `constantOrBound` must exclude. -/
-def Scry.untrustedSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtRetSrc]
+def Scry.Prover.untrustedSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtRetSrc]
 
 /-- A claim for one function: the invariant `I` (tainted rows), the derived tainted
 locations `M`, the source relations the claim quantifies over, and (for a `cut` claim)
 the guard points the certificate selects. `func` is a label only; the EDB identifies the
 function. -/
-structure Scry.Claim where
+structure Scry.Prover.Claim where
   func : String
   invariant : List (Nat × Nat)
   locations : List Nat
   sources : List Nat
-  property : Scry.Property
+  property : Scry.Prover.Property
   /-- The cut: the guard points a `cut` claim relies on. Unused by the other
   properties. A point is a control point with at least one `guard` row in the EDB. -/
   guards : List Nat
 
 /-- A no-flow claim over every source. -/
-def Scry.Claim.noFlow (func : String) (I : List (Nat × Nat)) (M : List Nat) : Scry.Claim :=
-  Scry.Claim.mk func I M Scry.allSources .noFlow []
+def Scry.Prover.Claim.noFlow (func : String) (I : List (Nat × Nat)) (M : List Nat) : Scry.Prover.Claim :=
+  Scry.Prover.Claim.mk func I M Scry.Prover.allSources .noFlow []
 
 /-- "Every sink argument is a constant or a parameter bind": no flow from the untrusted
 sources (`src`, `retsrc`); `param` flows are allowed. -/
-def Scry.Claim.constantOrBound (func : String) (I : List (Nat × Nat)) (M : List Nat) :
-    Scry.Claim :=
-  Scry.Claim.mk func I M Scry.untrustedSources .constantOrBound []
+def Scry.Prover.Claim.constantOrBound (func : String) (I : List (Nat × Nat)) (M : List Nat) :
+    Scry.Prover.Claim :=
+  Scry.Prover.Claim.mk func I M Scry.Prover.untrustedSources .constantOrBound []
 
 /-- A cut claim: every write use is preceded by a guard at one of `guards` that bounds
 its index/length by the buffer's capacity. The guard set is the certificate; the
 invariant and source fields are unused. -/
-def Scry.Claim.cut (func : String) (guards : List Nat) : Scry.Claim :=
-  Scry.Claim.mk func [] [] [] .cut guards
+def Scry.Prover.Claim.cut (func : String) (guards : List Nat) : Scry.Prover.Claim :=
+  Scry.Prover.Claim.mk func [] [] [] .cut guards
 
-def Scry.Claim.withSources (c : Scry.Claim) (s : List Nat) : Scry.Claim :=
+def Scry.Prover.Claim.withSources (c : Scry.Prover.Claim) (s : List Nat) : Scry.Prover.Claim :=
   { c with sources := s }
 
-def Scry.Claim.withGuards (c : Scry.Claim) (g : List Nat) : Scry.Claim :=
+def Scry.Prover.Claim.withGuards (c : Scry.Prover.Claim) (g : List Nat) : Scry.Prover.Claim :=
   { c with guards := g }
 
 /-- The source relations a claim quantifies over (`[]` is the legacy "all"). -/
-def Scry.selectedSources (c : Scry.Claim) : List Nat :=
-  if List.isEmpty c.sources then Scry.allSources else c.sources
+def Scry.Prover.selectedSources (c : Scry.Prover.Claim) : List Nat :=
+  if List.isEmpty c.sources then Scry.Prover.allSources else c.sources
 
 /-- The checker's answer. A refutation carries a provenance witness; a refusal says why
 the certificate was not accepted; a vacuous verdict says the claim mentions no source or
 no sink. -/
-inductive Scry.Verdict where
-  | proved (claim : Scry.Claim)
+inductive Scry.Prover.Verdict where
+  | proved (claim : Scry.Prover.Claim)
   | refuted (witness : String)
   | refused (reason : String)
   | scriptFailed (error : String)
   | vacuous (reason : String)
 
-def Scry.Verdict.isOk : Scry.Verdict → Bool
+def Scry.Prover.Verdict.isOk : Scry.Prover.Verdict → Bool
   | .proved _ => .true
   | _ => .false
 
-def Scry.Verdict.show : Scry.Verdict → String
+def Scry.Prover.Verdict.show : Scry.Prover.Verdict → String
   | .proved c => match c.property with
     | .noFlow => "proved"
     | .constantOrBound => "proved (every sink argument is constant or parameter-bound)"
@@ -162,51 +162,51 @@ def Scry.Verdict.show : Scry.Verdict → String
 -- ## Invariants
 
 /-- The certificate's state: the tainted rows and the derived tainted locations. -/
-structure Scry.Inv where
+structure Scry.Prover.Inv where
   tainted : List (Nat × Nat)
   locations : List Nat
 
-def Scry.Inv.empty : Scry.Inv := Scry.Inv.mk .nil .nil
+def Scry.Prover.Inv.empty : Scry.Prover.Inv := Scry.Prover.Inv.mk .nil .nil
 
-def Scry.invOfClaim (c : Scry.Claim) : Scry.Inv :=
-  Scry.Inv.mk c.invariant c.locations
+def Scry.Prover.invOfClaim (c : Scry.Prover.Claim) : Scry.Prover.Inv :=
+  Scry.Prover.Inv.mk c.invariant c.locations
 
-def Scry.claimOfInv (spec : Scry.Claim) (inv : Scry.Inv) : Scry.Claim :=
-  Scry.Claim.mk spec.func inv.tainted inv.locations spec.sources spec.property
+def Scry.Prover.claimOfInv (spec : Scry.Prover.Claim) (inv : Scry.Prover.Inv) : Scry.Prover.Claim :=
+  Scry.Prover.Claim.mk spec.func inv.tainted inv.locations spec.sources spec.property
     spec.guards
 
-def Scry.pairEq (a b : Nat × Nat) : Bool :=
+def Scry.Prover.pairEq (a b : Nat × Nat) : Bool :=
   if Nat.beq a.1 b.1 then Nat.beq a.2 b.2 else .false
 
 /-- Is `p` one of `I`'s rows? -/
-def Scry.invMem (p : Nat × Nat) (I : List (Nat × Nat)) : Bool :=
-  List.any (fun q => Scry.pairEq p q) I
+def Scry.Prover.invMem (p : Nat × Nat) (I : List (Nat × Nat)) : Bool :=
+  List.any (fun q => Scry.Prover.pairEq p q) I
 
 /-- Add a row to an invariant unless it is already there. -/
-def Scry.invAdd (p : Nat × Nat) (I : List (Nat × Nat)) : List (Nat × Nat) :=
-  if Scry.invMem p I then I else List.cons p I
+def Scry.Prover.invAdd (p : Nat × Nat) (I : List (Nat × Nat)) : List (Nat × Nat) :=
+  if Scry.Prover.invMem p I then I else List.cons p I
 
 /-- Is `l` a tainted location of the invariant? -/
-def Scry.invLocMem (l : Nat) (M : List Nat) : Bool :=
+def Scry.Prover.invLocMem (l : Nat) (M : List Nat) : Bool :=
   List.any (Nat.beq l) M
 
-def Scry.invLocAdd (l : Nat) (M : List Nat) : List Nat :=
-  if Scry.invLocMem l M then M else List.cons l M
+def Scry.Prover.invLocAdd (l : Nat) (M : List Nat) : List Nat :=
+  if Scry.Prover.invLocMem l M then M else List.cons l M
 
 /-- Insert a row, keeping the relation (the flag is not needed here). -/
-def Scry.tupleInsert (t : Scry.TupleRel) (row : List U64) : Scry.TupleRel :=
+def Scry.Prover.tupleInsert (t : Scry.TupleRel) (row : List U64) : Scry.TupleRel :=
   match Scry.TupleRel.insert t row with
   | (t', _) => t'
 
 /-- The invariant as a `tainted`/`mtainted` relation: relation 4 is replaced by `I`,
 and relation 13 is the EDB's location seeds **union** the invariant's derived locations. -/
-def Scry.invDb (db : Scry.Db Nat) (inv : Scry.Inv) : Scry.Db Nat :=
+def Scry.Prover.invDb (db : Scry.Db Nat) (inv : Scry.Prover.Inv) : Scry.Db Nat :=
   let tRows := List.foldr (fun (p : Nat × Nat) (acc : Scry.TupleRel) =>
-      Scry.tupleInsert acc [U64.ofNat p.1, U64.ofNat p.2])
+      Scry.Prover.tupleInsert acc [U64.ofNat p.1, U64.ofNat p.2])
     Scry.TupleRel.empty inv.tainted;
   let dbT := Scry.Db.setTupleAt db Scry.RuleTaint.rtTainted tRows;
   let lRows := List.foldr (fun (l : Nat) (acc : Scry.TupleRel) =>
-      Scry.tupleInsert acc [U64.ofNat l])
+      Scry.Prover.tupleInsert acc [U64.ofNat l])
     (Scry.Db.tupleAt dbT Scry.RuleTaint.rtMTainted) inv.locations;
   Scry.Db.setTupleAt dbT Scry.RuleTaint.rtMTainted lRows
 
@@ -214,13 +214,13 @@ def Scry.invDb (db : Scry.Db Nat) (inv : Scry.Inv) : Scry.Db Nat :=
 relation is the seed locations plus the invariant's derived locations. `evalAtoms`
 then enumerates exactly the rule instances whose tainted/mtainted premises are in the
 certificate. -/
-def Scry.invState (st : Scry.State Nat) (inv : Scry.Inv) : Scry.State Nat :=
-  Scry.State.mk (Scry.invDb st.db inv) st.steps st.next st.stepIdx
+def Scry.Prover.invState (st : Scry.State Nat) (inv : Scry.Prover.Inv) : Scry.State Nat :=
+  Scry.State.mk (Scry.Prover.invDb st.db inv) st.steps st.next st.stepIdx
 
 /-- Drop the seed relations the claim did not select, so the closure and the alert check
 only see the sources the claim is about. Memory seeds are kept: their provenance is
 outside this function, so they are conservatively part of every claim. -/
-def Scry.selectSources (db : Scry.Db Nat) (selected : List Nat) : Scry.Db Nat :=
+def Scry.Prover.selectSources (db : Scry.Db Nat) (selected : List Nat) : Scry.Db Nat :=
   let db := if Scry.natMem Scry.RuleTaint.rtSrc selected then db
     else Scry.Db.setTupleAt db Scry.RuleTaint.rtSrc Scry.TupleRel.empty;
   let db := if Scry.natMem Scry.RuleTaint.rtParam selected then db
@@ -232,21 +232,21 @@ def Scry.selectSources (db : Scry.Db Nat) (selected : List Nat) : Scry.Db Nat :=
 /-- A claim row's column as a `Nat` (absent columns read as 0). `Scry.Taint` also
 declares a `rowNat`, and the trust ledger imports the whole library at once, where a name
 two modules declare is an error; this copy is named for the claim. -/
-def Scry.claimRowNat (row : List U64) (i : Nat) : Nat :=
+def Scry.Prover.claimRowNat (row : List U64) (i : Nat) : Nat :=
   UIntN.toNat (WordArray.List.getD row i (U64.ofNat 0))
 
 /-- The first two columns of a row. -/
-def Scry.rowPair (row : List U64) : Nat × Nat :=
-  (Scry.claimRowNat row 0, Scry.claimRowNat row 1)
+def Scry.Prover.rowPair (row : List U64) : Nat × Nat :=
+  (Scry.Prover.claimRowNat row 0, Scry.Prover.claimRowNat row 1)
 
-def Scry.showPair (p : Nat × Nat) : String :=
+def Scry.Prover.showPair (p : Nat × Nat) : String :=
   "(" ++ Nat.repr p.1 ++ "," ++ Nat.repr p.2 ++ ")"
 
-def Scry.showInv (I : List (Nat × Nat)) : String :=
+def Scry.Prover.showInv (I : List (Nat × Nat)) : String :=
   String.append "{" (String.append
-    (String.intercalate " " (List.map Scry.showPair I)) "}")
+    (String.intercalate " " (List.map Scry.Prover.showPair I)) "}")
 
-def Scry.showLocs (M : List Nat) : String :=
+def Scry.Prover.showLocs (M : List Nat) : String :=
   String.append "{" (String.append
     (String.intercalate " " (List.map Nat.repr M)) "}")
 
@@ -254,72 +254,72 @@ def Scry.showLocs (M : List Nat) : String :=
 
 /-- One taint-head rule's closure: every instance whose tainted premises are `I` has its
 head in `I`. Returns the first offending instance. -/
-def Scry.firstBadInstance (args : List Scry.Term) (I : List (Nat × Nat)) (ri : Nat) :
+def Scry.Prover.firstBadInstance (args : List Scry.Term) (I : List (Nat × Nat)) (ri : Nat) :
     List (Scry.Env Nat × List Nat) → Option String
   | .nil => .none
   | .cons m rest =>
     let row := List.map (Scry.Term.eval m.1.vals) args;
-    let p := Scry.rowPair row;
-    if Scry.invMem p I then Scry.firstBadInstance args I ri rest
-    else .some ("rule " ++ Nat.repr ri ++ " derives tainted " ++ Scry.showPair p ++
+    let p := Scry.Prover.rowPair row;
+    if Scry.Prover.invMem p I then Scry.Prover.firstBadInstance args I ri rest
+    else .some ("rule " ++ Nat.repr ri ++ " derives tainted " ++ Scry.Prover.showPair p ++
       ", which is not in the invariant")
 
 /-- One location-head rule's closure: every instance whose tainted premises are `I` has
 its location in `M`. Returns the first offending instance. -/
-def Scry.firstBadLocInstance (args : List Scry.Term) (M : List Nat) (ri : Nat) :
+def Scry.Prover.firstBadLocInstance (args : List Scry.Term) (M : List Nat) (ri : Nat) :
     List (Scry.Env Nat × List Nat) → Option String
   | .nil => .none
   | .cons m rest =>
     let row := List.map (Scry.Term.eval m.1.vals) args;
-    let l := Scry.claimRowNat row 0;
-    if Scry.invLocMem l M then Scry.firstBadLocInstance args M ri rest
+    let l := Scry.Prover.claimRowNat row 0;
+    if Scry.Prover.invLocMem l M then Scry.Prover.firstBadLocInstance args M ri rest
     else .some ("rule " ++ Nat.repr ri ++ " derives mtainted " ++ Nat.repr l ++
       ", which is not in the invariant's locations")
 
-def Scry.checkRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
-    (inv : Scry.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
+def Scry.Prover.checkRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
+    (inv : Scry.Prover.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
   match r.head with
   | .tuple rel args =>
     if Nat.beq rel Scry.RuleTaint.rtTainted then
-      Scry.firstBadInstance args inv.tainted ri
+      Scry.Prover.firstBadInstance args inv.tainted ri
         (Scry.evalAtoms p.ops stI r.body Scry.Env.empty)
     else .none
   | .lat _ _ _ => .none
 
-def Scry.checkRulesClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
-    (inv : Scry.Inv) : List (Scry.Rule Nat) → Nat → Option String
+def Scry.Prover.checkRulesClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
+    (inv : Scry.Prover.Inv) : List (Scry.Rule Nat) → Nat → Option String
   | .nil, _ => .none
   | .cons r rest, ri =>
-    match Scry.checkRuleClosed p stI inv ri r with
+    match Scry.Prover.checkRuleClosed p stI inv ri r with
     | .some e => .some e
-    | .none => Scry.checkRulesClosed p stI inv rest (Nat.succ ri)
+    | .none => Scry.Prover.checkRulesClosed p stI inv rest (Nat.succ ri)
 
-def Scry.checkLocRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
-    (inv : Scry.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
+def Scry.Prover.checkLocRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
+    (inv : Scry.Prover.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
   match r.head with
   | .tuple rel args =>
     if Nat.beq rel Scry.RuleTaint.rtMTainted then
-      Scry.firstBadLocInstance args inv.locations ri
+      Scry.Prover.firstBadLocInstance args inv.locations ri
         (Scry.evalAtoms p.ops stI r.body Scry.Env.empty)
     else .none
   | .lat _ _ _ => .none
 
-def Scry.checkLocationsClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
-    (inv : Scry.Inv) : List (Scry.Rule Nat) → Nat → Option String
+def Scry.Prover.checkLocationsClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
+    (inv : Scry.Prover.Inv) : List (Scry.Rule Nat) → Nat → Option String
   | .nil, _ => .none
   | .cons r rest, ri =>
-    match Scry.checkLocRuleClosed p stI inv ri r with
+    match Scry.Prover.checkLocRuleClosed p stI inv ri r with
     | .some e => .some e
-    | .none => Scry.checkLocationsClosed p stI inv rest (Nat.succ ri)
+    | .none => Scry.Prover.checkLocationsClosed p stI inv rest (Nat.succ ri)
 
 /-- A row's columns, rendered. An alert's path is a sequence of rows, so the whole row
 matters, not only the sink and its argument. -/
-def Scry.renderClaimRow (row : List U64) : String :=
+def Scry.Prover.renderClaimRow (row : List U64) : String :=
   "(" ++ String.intercalate ","
-    (List.map (fun i => Nat.repr (Scry.claimRowNat row i)) (Scry.range (List.length row))) ++ ")"
+    (List.map (fun i => Nat.repr (Scry.Prover.claimRowNat row i)) (Scry.range (List.length row))) ++ ")"
 
 /-- The name of a taint relation, for a counterexample's path. -/
-def Scry.relName (rel : Nat) : String :=
+def Scry.Prover.relName (rel : Nat) : String :=
   if Nat.beq rel Scry.RuleTaint.rtFlow then "flow"
   else if Nat.beq rel Scry.RuleTaint.rtSrc then "src"
   else if Nat.beq rel Scry.RuleTaint.rtSink then "sink"
@@ -334,106 +334,106 @@ def Scry.relName (rel : Nat) : String :=
   else "rel " ++ Nat.repr rel
 
 /-- The positive body atoms of a matching instance, as `relation(row)` strings. -/
-def Scry.renderAtoms (m : Scry.Env Nat × List Nat) : List Scry.Atom → List String
+def Scry.Prover.renderAtoms (m : Scry.Env Nat × List Nat) : List Scry.Atom → List String
   | .nil => .nil
   | .cons a rest => match a with
-    | .pos rel args => List.cons (Scry.relName rel ++
-        Scry.renderClaimRow (List.map (Scry.Term.eval m.1.vals) args)) (Scry.renderAtoms m rest)
-    | _ => Scry.renderAtoms m rest
+    | .pos rel args => List.cons (Scry.Prover.relName rel ++
+        Scry.Prover.renderClaimRow (List.map (Scry.Term.eval m.1.vals) args)) (Scry.Prover.renderAtoms m rest)
+    | _ => Scry.Prover.renderAtoms m rest
 
 -- ## Provenance witnesses through memory
 
 /-- A term variable's value as a `Nat` at a match. -/
-def Scry.termNat (env : List (Nat × U64)) (n : Nat) : Nat :=
+def Scry.Prover.termNat (env : List (Nat × U64)) (n : Nat) : Nat :=
   UIntN.toNat (Scry.Term.eval env (Scry.Term.var n))
 
 /-- The head row of a match, for a taint relation's argument list. -/
-def Scry.matchHeadPair (m : Scry.Env Nat × List Nat) (args : List Scry.Term) : Nat × Nat :=
-  Scry.rowPair (List.map (Scry.Term.eval m.1.vals) args)
+def Scry.Prover.matchHeadPair (m : Scry.Env Nat × List Nat) (args : List Scry.Term) : Nat × Nat :=
+  Scry.Prover.rowPair (List.map (Scry.Term.eval m.1.vals) args)
 
 /-- The tainted premise of an alert (or other) rule's match. -/
-def Scry.taintedAtomPair (body : List Scry.Atom) (env : Scry.Env Nat) : Option (Nat × Nat) :=
+def Scry.Prover.taintedAtomPair (body : List Scry.Atom) (env : Scry.Env Nat) : Option (Nat × Nat) :=
   match body with
   | .nil => .none
   | .cons a rest => match a with
     | .pos rel args =>
       if Nat.beq rel Scry.RuleTaint.rtTainted then
-        .some (Scry.rowPair (List.map (Scry.Term.eval env.vals) args))
-      else Scry.taintedAtomPair rest env
-    | _ => Scry.taintedAtomPair rest env
+        .some (Scry.Prover.rowPair (List.map (Scry.Term.eval env.vals) args))
+      else Scry.Prover.taintedAtomPair rest env
+    | _ => Scry.Prover.taintedAtomPair rest env
 
 /-- A seed fact at `(n,v)`, with its relation name. -/
-def Scry.seedStep (st : Scry.State Nat) (n v : Nat) : Option String :=
+def Scry.Prover.seedStep (st : Scry.State Nat) (n v : Nat) : Option String :=
   let row := [U64.ofNat n, U64.ofNat v];
-  if Scry.Db.memTuple st.db Scry.RuleTaint.rtSrc row then .some ("src" ++ Scry.showPair (n, v))
-  else if Scry.Db.memTuple st.db Scry.RuleTaint.rtParam row then .some ("param" ++ Scry.showPair (n, v))
+  if Scry.Db.memTuple st.db Scry.RuleTaint.rtSrc row then .some ("src" ++ Scry.Prover.showPair (n, v))
+  else if Scry.Db.memTuple st.db Scry.RuleTaint.rtParam row then .some ("param" ++ Scry.Prover.showPair (n, v))
   else if Scry.Db.memTuple st.db Scry.RuleTaint.rtRetSrc row then
-    .some ("retsrc" ++ Scry.showPair (n, v))
+    .some ("retsrc" ++ Scry.Prover.showPair (n, v))
   else .none
 
 /-- The load-rule instance deriving `(n,v)`, as `(location, point, register)`. -/
-def Scry.findLoad (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
+def Scry.Prover.findLoad (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
     Option (Nat × Nat × Nat) :=
-  match List.find (fun m => Scry.pairEq
-      (Scry.matchHeadPair m [Scry.Term.var 0, Scry.Term.var 1]) (n, v))
+  match List.find (fun m => Scry.Prover.pairEq
+      (Scry.Prover.matchHeadPair m [Scry.Term.var 0, Scry.Term.var 1]) (n, v))
       (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleMemLoad.body Scry.Env.empty) with
   | .none => .none
-  | .some m => .some (Scry.termNat m.1.vals 2, n, v)
+  | .some m => .some (Scry.Prover.termNat m.1.vals 2, n, v)
 
 /-- The transfer-rule instance deriving `(n,v)`, as the tainted source `(d,u)`. -/
-def Scry.findTransfer (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
+def Scry.Prover.findTransfer (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
     Option (Nat × Nat) :=
-  match List.find (fun m => Scry.pairEq
-      (Scry.matchHeadPair m [Scry.Term.var 2, Scry.Term.var 3]) (n, v))
+  match List.find (fun m => Scry.Prover.pairEq
+      (Scry.Prover.matchHeadPair m [Scry.Term.var 2, Scry.Term.var 3]) (n, v))
       (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleProp.body Scry.Env.empty) with
   | .none => .none
-  | .some m => .some (Scry.termNat m.1.vals 0, Scry.termNat m.1.vals 1)
+  | .some m => .some (Scry.Prover.termNat m.1.vals 0, Scry.Prover.termNat m.1.vals 1)
 
 /-- The store-rule instance deriving location `l`, as `(d, storedPoint, storedVar)`. -/
-def Scry.findStore (p : Scry.Program Nat) (st : Scry.State Nat) (l : Nat) :
+def Scry.Prover.findStore (p : Scry.Program Nat) (st : Scry.State Nat) (l : Nat) :
     Option (Nat × Nat × Nat) :=
-  match List.find (fun m => Nat.beq (Scry.termNat m.1.vals 0) l)
+  match List.find (fun m => Nat.beq (Scry.Prover.termNat m.1.vals 0) l)
       (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleMemStore.body Scry.Env.empty) with
   | .none => .none
-  | .some m => .some (Scry.termNat m.1.vals 1, Scry.termNat m.1.vals 2,
-      Scry.termNat m.1.vals 3)
+  | .some m => .some (Scry.Prover.termNat m.1.vals 1, Scry.Prover.termNat m.1.vals 2,
+      Scry.Prover.termNat m.1.vals 3)
 
-def Scry.explainKey (mode a b : Nat) : String :=
+def Scry.Prover.explainKey (mode a b : Nat) : String :=
   Nat.repr mode ++ ":" ++ Nat.repr a ++ ":" ++ Nat.repr b
 
 /-- A provenance path for a tainted fact (`mode` 0) or a tainted location (`mode` 1)
 from the EDB and the invariant. `seen` breaks cycles, `fuel` bounds the walk. This is
 *explanation*, not part of the proof: the checker has already accepted or refuted the
 claim; the path names the store/load chain that produced a counterexample. -/
-partial def Scry.explainTaint (p : Scry.Program Nat) (st : Scry.State Nat) (fuel : Nat)
+partial def Scry.Prover.explainTaint (p : Scry.Program Nat) (st : Scry.State Nat) (fuel : Nat)
     (seen : List String) (mode : Nat) (a b : Nat) : List String :=
   if Nat.beq fuel 0 then [ "(too deep)" ]
   else
-    let key := Scry.explainKey mode a b;
+    let key := Scry.Prover.explainKey mode a b;
     if List.any (String.eq key) seen then [ "(cycle " ++ key ++ ")" ]
     else
       let seen' := List.cons key seen;
       let fuel' := Nat.sub fuel 1;
       if Nat.beq mode 0 then
-        match Scry.seedStep st a b with
+        match Scry.Prover.seedStep st a b with
         | .some s => [ s ]
         | .none =>
-          match Scry.findLoad p st a b with
+          match Scry.Prover.findLoad p st a b with
           | .some r =>
-            List.append (Scry.explainTaint p st fuel' seen' 1 r.1 0)
+            List.append (Scry.Prover.explainTaint p st fuel' seen' 1 r.1 0)
               [ "load(" ++ Nat.repr r.1 ++ "," ++ Nat.repr r.2.1 ++ "," ++
                  Nat.repr r.2.2 ++ ")" ]
           | .none =>
-            match Scry.findTransfer p st a b with
+            match Scry.Prover.findTransfer p st a b with
             | .some d =>
-              List.append (Scry.explainTaint p st fuel' seen' 0 d.1 d.2)
+              List.append (Scry.Prover.explainTaint p st fuel' seen' 0 d.1 d.2)
                 [ "flow(" ++ Nat.repr d.1 ++ "," ++ Nat.repr a ++ "," ++
                    Nat.repr d.2 ++ ")" ]
-            | .none => [ "tainted" ++ Scry.showPair (a, b) ]
+            | .none => [ "tainted" ++ Scry.Prover.showPair (a, b) ]
       else
-        match Scry.findStore p st a with
+        match Scry.Prover.findStore p st a with
         | .some s =>
-          List.append (Scry.explainTaint p st fuel' seen' 0 s.1 s.2.1)
+          List.append (Scry.Prover.explainTaint p st fuel' seen' 0 s.1 s.2.1)
             [ "store(" ++ Nat.repr a ++ "," ++ Nat.repr s.2.2 ++ "," ++
                Nat.repr s.2.1 ++ ")" ]
         | .none => [ "mtainted(" ++ Nat.repr a ++ ")" ]
@@ -441,25 +441,25 @@ partial def Scry.explainTaint (p : Scry.Program Nat) (st : Scry.State Nat) (fuel
 /-- The first alert instance in a match list, as a counterexample message. The message
 names the whole provenance path, including store/load edges, because "the alert rule
 fires at sink N" alone does not tell a reader which definition reached it. -/
-def Scry.alertWitness (p : Scry.Program Nat) (st : Scry.State Nat)
+def Scry.Prover.alertWitness (p : Scry.Program Nat) (st : Scry.State Nat)
     (args : List Scry.Term) (body : List Scry.Atom) (m : Scry.Env Nat × List Nat) :
     String :=
   let row := List.map (Scry.Term.eval m.1.vals) args;
-  let t := Scry.taintedAtomPair body m.1;
+  let t := Scry.Prover.taintedAtomPair body m.1;
   let d := match t with | .some q => q.1 | .none => 0;
   let v := match t with | .some q => q.2 | .none => 0;
-  let pre := Scry.explainTaint p st 64 .nil 0 d v;
+  let pre := Scry.Prover.explainTaint p st 64 .nil 0 d v;
   let path := List.append pre
-    [ "flow(" ++ Nat.repr d ++ "," ++ Nat.repr (Scry.claimRowNat row 0) ++ "," ++
+    [ "flow(" ++ Nat.repr d ++ "," ++ Nat.repr (Scry.Prover.claimRowNat row 0) ++ "," ++
        Nat.repr v ++ ")",
-      "sink(" ++ Nat.repr (Scry.claimRowNat row 0) ++ "," ++ Nat.repr (Scry.claimRowNat row 1) ++
+      "sink(" ++ Nat.repr (Scry.Prover.claimRowNat row 0) ++ "," ++ Nat.repr (Scry.Prover.claimRowNat row 1) ++
        "," ++ Nat.repr v ++ ")" ];
-  "the alert rule fires at sink " ++ Nat.repr (Scry.claimRowNat row 0) ++
-    " argument " ++ Nat.repr (Scry.claimRowNat row 1) ++ "; path " ++
+  "the alert rule fires at sink " ++ Nat.repr (Scry.Prover.claimRowNat row 0) ++
+    " argument " ++ Nat.repr (Scry.Prover.claimRowNat row 1) ++ "; path " ++
     String.intercalate " -> " path
 
 /-- The alert rule's instances under `I`: any one is a counterexample to the claim. -/
-def Scry.checkAlertRules (p : Scry.Program Nat) (stI : Scry.State Nat) :
+def Scry.Prover.checkAlertRules (p : Scry.Program Nat) (stI : Scry.State Nat) :
     List (Scry.Rule Nat) → Option String
   | .nil => .none
   | .cons r rest =>
@@ -467,61 +467,61 @@ def Scry.checkAlertRules (p : Scry.Program Nat) (stI : Scry.State Nat) :
     | .tuple rel args =>
       if Nat.beq rel Scry.RuleTaint.rtAlert then
         match Scry.evalAtoms p.ops stI r.body Scry.Env.empty with
-        | .nil => Scry.checkAlertRules p stI rest
-        | .cons m _ => .some (Scry.alertWitness p stI args r.body m)
-      else Scry.checkAlertRules p stI rest
-    | .lat _ _ _ => Scry.checkAlertRules p stI rest
+        | .nil => Scry.Prover.checkAlertRules p stI rest
+        | .cons m _ => .some (Scry.Prover.alertWitness p stI args r.body m)
+      else Scry.Prover.checkAlertRules p stI rest
+    | .lat _ _ _ => Scry.Prover.checkAlertRules p stI rest
 
 /-- How many rows the selected source relations have. -/
-def Scry.sourceRows (st : Scry.State Nat) (rels : List Nat) : Nat :=
+def Scry.Prover.sourceRows (st : Scry.State Nat) (rels : List Nat) : Nat :=
   List.foldl (fun acc r => Nat.add acc (Scry.Db.relSize st.db r)) 0 rels
 
-def Scry.claimSource (r : Nat) : String :=
+def Scry.Prover.claimSource (r : Nat) : String :=
   if Nat.beq r Scry.RuleTaint.rtSrc then "src"
   else if Nat.beq r Scry.RuleTaint.rtParam then "param"
   else if Nat.beq r Scry.RuleTaint.rtRetSrc then "retsrc"
   else "rel " ++ Nat.repr r
 
-def Scry.showSources (rels : List Nat) : String :=
-  String.intercalate "," (List.map Scry.claimSource rels)
+def Scry.Prover.showSources (rels : List Nat) : String :=
+  String.intercalate "," (List.map Scry.Prover.claimSource rels)
 
 -- ## The cut: every write is preceded by a check
 
 /-- A row decoded from the EDB (`use`/`guard`/`before` rows are built by
 `Scry.boundsFactsOfFunc` and read back here as `Nat`s). -/
-def Scry.natRowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
+def Scry.Prover.natRowAt (row : List Nat) (i : Nat) : Nat := WordArray.List.getD row i 0
 
-def Scry.renderNatRow (row : List Nat) : String :=
+def Scry.Prover.renderNatRow (row : List Nat) : String :=
   "(" ++ String.intercalate "," (List.map Nat.repr row) ++ ")"
 
-def Scry.guardRowsOf (st : Scry.State Nat) : List (List Nat) :=
+def Scry.Prover.guardRowsOf (st : Scry.State Nat) : List (List Nat) :=
   List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtGuard)
 
-def Scry.useRowsOf (st : Scry.State Nat) : List (List Nat) :=
+def Scry.Prover.useRowsOf (st : Scry.State Nat) : List (List Nat) :=
   List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtUse)
 
-def Scry.beforeRowsOf (st : Scry.State Nat) : List (List Nat) :=
+def Scry.Prover.beforeRowsOf (st : Scry.State Nat) : List (List Nat) :=
   List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtBefore)
 
 /-- Does the cut name `p`? -/
-def Scry.cutMem (p : Nat) (cut : List Nat) : Bool := List.any (Nat.beq p) cut
+def Scry.Prover.cutMem (p : Nat) (cut : List Nat) : Bool := List.any (Nat.beq p) cut
 
 /-- Is `node` before `usePoint` in the EDB's dominance relation? -/
-def Scry.beforeHolds (st : Scry.State Nat) (node usePoint : Nat) : Bool :=
+def Scry.Prover.beforeHolds (st : Scry.State Nat) (node usePoint : Nat) : Bool :=
   Scry.Db.memTuple st.db Scry.RuleTaint.rtBefore [U64.ofNat node, U64.ofNat usePoint]
 
 /-- Is this use a write? The cut quantifies over writes (an index store and a copy
 destination); reads are facts for a future read property. -/
-def Scry.useIsWrite (kind : Nat) : Bool :=
+def Scry.Prover.useIsWrite (kind : Nat) : Bool :=
   Bool.or (Nat.beq kind Scry.RuleTaint.useIndexWrite) (Nat.beq kind Scry.RuleTaint.useCopyWrite)
 
 /-- How many writes the cut claim must cover. -/
-def Scry.writeUseCount (st : Scry.State Nat) : Nat :=
+def Scry.Prover.writeUseCount (st : Scry.State Nat) : Nat :=
   List.foldl (fun acc u =>
-    if Scry.useIsWrite (Scry.natRowAt u 4) then Nat.succ acc else acc)
-    0 (Scry.useRowsOf st)
+    if Scry.Prover.useIsWrite (Scry.Prover.natRowAt u 4) then Nat.succ acc else acc)
+    0 (Scry.Prover.useRowsOf st)
 
-def Scry.useKindName (kind : Nat) : String :=
+def Scry.Prover.useKindName (kind : Nat) : String :=
   if Nat.beq kind Scry.RuleTaint.useIndexWrite then "store"
   else if Nat.beq kind Scry.RuleTaint.useIndexRead then "load"
   else if Nat.beq kind Scry.RuleTaint.useCopyWrite then "copy-write"
@@ -530,62 +530,62 @@ def Scry.useKindName (kind : Nat) : String :=
 
 /-- `value` fits a buffer of `cap` cells: an index must be strictly inside
 (`value < cap`); a copy length may equal the capacity (`value <= cap`). -/
-def Scry.cutFits (kind cap value : Nat) : Bool :=
+def Scry.Prover.cutFits (kind cap value : Nat) : Bool :=
   if Nat.beq kind Scry.RuleTaint.useIndexWrite then Nat.lt value cap
   else if Nat.beq kind Scry.RuleTaint.useIndexRead then Nat.lt value cap
   else Nat.le value cap
 
 /-- The known-constant code of a use: `none` for "not a constant", `some k` for `k`. -/
-def Scry.constCodeOfUse (u : List Nat) : Option Nat :=
-  match Scry.natRowAt u 5 with
+def Scry.Prover.constCodeOfUse (u : List Nat) : Option Nat :=
+  match Scry.Prover.natRowAt u 5 with
   | .zero => .none
   | .succ k => .some k
 
 /-- Does guard row `g` cover use `u` in cut `cut`? All five conditions: the same
 register, the point is in the cut, the guard point dominates the use, the bound-carrying
 edge's target dominates the use, and the bound fits the buffer. -/
-def Scry.guardCovers (st : Scry.State Nat) (cut : List Nat) (u g : List Nat) : Bool :=
-  let point := Scry.natRowAt u 0;
-  let var := Scry.natRowAt u 1;
-  let cap := Scry.natRowAt u 3;
-  let kind := Scry.natRowAt u 4;
-  let gp := Scry.natRowAt g 0;
-  let gv := Scry.natRowAt g 1;
-  let hi := Scry.natRowAt g 2;
-  let tg := Scry.natRowAt g 3;
+def Scry.Prover.guardCovers (st : Scry.State Nat) (cut : List Nat) (u g : List Nat) : Bool :=
+  let point := Scry.Prover.natRowAt u 0;
+  let var := Scry.Prover.natRowAt u 1;
+  let cap := Scry.Prover.natRowAt u 3;
+  let kind := Scry.Prover.natRowAt u 4;
+  let gp := Scry.Prover.natRowAt g 0;
+  let gv := Scry.Prover.natRowAt g 1;
+  let hi := Scry.Prover.natRowAt g 2;
+  let tg := Scry.Prover.natRowAt g 3;
   Bool.and (Nat.beq gv var)
-    (Bool.and (Scry.cutMem gp cut)
-      (Bool.and (Scry.beforeHolds st gp point)
-        (Bool.and (Scry.beforeHolds st tg point) (Scry.cutFits kind cap hi))))
+    (Bool.and (Scry.Prover.cutMem gp cut)
+      (Bool.and (Scry.Prover.beforeHolds st gp point)
+        (Bool.and (Scry.Prover.beforeHolds st tg point) (Scry.Prover.cutFits kind cap hi))))
 
-def Scry.findCover (st : Scry.State Nat) (cut : List Nat) (u : List Nat) :
+def Scry.Prover.findCover (st : Scry.State Nat) (cut : List Nat) (u : List Nat) :
     Option (List Nat) :=
-  List.find (fun g => Scry.guardCovers st cut u g) (Scry.guardRowsOf st)
+  List.find (fun g => Scry.Prover.guardCovers st cut u g) (Scry.Prover.guardRowsOf st)
 
-def Scry.showCut (cut : List Nat) : String :=
+def Scry.Prover.showCut (cut : List Nat) : String :=
   "{" ++ String.intercalate "," (List.map Nat.repr cut) ++ "}"
 
 /-- The counterexample for one write against one guard: name the guard and the use and
 say why the guard does not cover it (not selected, does not dominate, too weak, or the
 bound only holds on the wrong edge). -/
-def Scry.cutGuardMiss (st : Scry.State Nat) (cut : List Nat) (u g : List Nat) : String :=
-  let point := Scry.natRowAt u 0;
-  let var := Scry.natRowAt u 1;
-  let cap := Scry.natRowAt u 3;
-  let kind := Scry.natRowAt u 4;
-  let gp := Scry.natRowAt g 0;
-  let hi := Scry.natRowAt g 2;
-  let tg := Scry.natRowAt g 3;
-  let useS := "use" ++ Scry.renderNatRow u;
-  let gs := "guard" ++ Scry.renderNatRow g;
-  if Bool.not (Scry.cutMem gp cut) then
+def Scry.Prover.cutGuardMiss (st : Scry.State Nat) (cut : List Nat) (u g : List Nat) : String :=
+  let point := Scry.Prover.natRowAt u 0;
+  let var := Scry.Prover.natRowAt u 1;
+  let cap := Scry.Prover.natRowAt u 3;
+  let kind := Scry.Prover.natRowAt u 4;
+  let gp := Scry.Prover.natRowAt g 0;
+  let hi := Scry.Prover.natRowAt g 2;
+  let tg := Scry.Prover.natRowAt g 3;
+  let useS := "use" ++ Scry.Prover.renderNatRow u;
+  let gs := "guard" ++ Scry.Prover.renderNatRow g;
+  if Bool.not (Scry.Prover.cutMem gp cut) then
     "the write " ++ useS ++ " is guarded only by " ++ gs ++
-      ", which is not in the cut " ++ Scry.showCut cut ++ "; path " ++ gs ++
+      ", which is not in the cut " ++ Scry.Prover.showCut cut ++ "; path " ++ gs ++
       " -> " ++ useS
-  else if Bool.not (Scry.beforeHolds st gp point) then
+  else if Bool.not (Scry.Prover.beforeHolds st gp point) then
     gs ++ " does not dominate the write " ++ useS ++ "; path " ++ gs ++
       " -> " ++ useS
-  else if Bool.not (Scry.cutFits kind cap hi) then
+  else if Bool.not (Scry.Prover.cutFits kind cap hi) then
     gs ++ " allows register " ++ Nat.repr var ++ " up to " ++ Nat.repr hi ++
       " but the buffer holds " ++ Nat.repr cap ++ " cells; path " ++ gs ++
       " -> before(" ++ Nat.repr gp ++ "," ++ Nat.repr point ++ ") -> " ++ useS
@@ -596,12 +596,12 @@ def Scry.cutGuardMiss (st : Scry.State Nat) (cut : List Nat) (u g : List Nat) : 
 
 /-- The counterexample for one write: name the use, and the nearest guard and why it
 fails. -/
-def Scry.cutMiss (st : Scry.State Nat) (cut : List Nat) (u : List Nat) : String :=
-  let point := Scry.natRowAt u 0;
-  let var := Scry.natRowAt u 1;
-  let cap := Scry.natRowAt u 3;
-  let useS := "use" ++ Scry.renderNatRow u;
-  match Scry.constCodeOfUse u with
+def Scry.Prover.cutMiss (st : Scry.State Nat) (cut : List Nat) (u : List Nat) : String :=
+  let point := Scry.Prover.natRowAt u 0;
+  let var := Scry.Prover.natRowAt u 1;
+  let cap := Scry.Prover.natRowAt u 3;
+  let useS := "use" ++ Scry.Prover.renderNatRow u;
+  match Scry.Prover.constCodeOfUse u with
   | .some k =>
     if Nat.beq cap 0 then
       "the write " ++ useS ++ " has no statically known capacity (unknown-memory boundary)"
@@ -610,50 +610,50 @@ def Scry.cutMiss (st : Scry.State Nat) (cut : List Nat) (u : List Nat) : String 
   | .none =>
     if Nat.beq cap 0 then
       "the write " ++ useS ++ " has no statically known capacity (unknown-memory boundary)"
-    else match List.find (fun g => Nat.beq (Scry.natRowAt g 1) var)
-        (Scry.guardRowsOf st) with
+    else match List.find (fun g => Nat.beq (Scry.Prover.natRowAt g 1) var)
+        (Scry.Prover.guardRowsOf st) with
       | .none =>
         "the write " ++ useS ++ " has no guard on register " ++ Nat.repr var ++
           "; path " ++ useS
-      | .some g => Scry.cutGuardMiss st cut u g
+      | .some g => Scry.Prover.cutGuardMiss st cut u g
 
 /-- One write's obligation: a known constant that fits passes without a guard; otherwise
 a selected guard must cover it. -/
-def Scry.checkCutUse (st : Scry.State Nat) (cut : List Nat) (u : List Nat) :
+def Scry.Prover.checkCutUse (st : Scry.State Nat) (cut : List Nat) (u : List Nat) :
     Option String :=
-  let cap := Scry.natRowAt u 3;
-  let kind := Scry.natRowAt u 4;
-  match Scry.constCodeOfUse u with
+  let cap := Scry.Prover.natRowAt u 3;
+  let kind := Scry.Prover.natRowAt u 4;
+  match Scry.Prover.constCodeOfUse u with
   | .some k =>
-    if Nat.beq cap 0 then .some (Scry.cutMiss st cut u)
-    else if Scry.cutFits kind cap k then .none
-    else .some (Scry.cutMiss st cut u)
-  | .none => match Scry.findCover st cut u with
+    if Nat.beq cap 0 then .some (Scry.Prover.cutMiss st cut u)
+    else if Scry.Prover.cutFits kind cap k then .none
+    else .some (Scry.Prover.cutMiss st cut u)
+  | .none => match Scry.Prover.findCover st cut u with
     | .some _ => .none
-    | .none => .some (Scry.cutMiss st cut u)
+    | .none => .some (Scry.Prover.cutMiss st cut u)
 
-def Scry.firstCutMiss (st : Scry.State Nat) (cut : List Nat) :
+def Scry.Prover.firstCutMiss (st : Scry.State Nat) (cut : List Nat) :
     List (List Nat) → Option String
   | .nil => .none
-  | .cons u rest => match Scry.checkCutUse st cut u with
+  | .cons u rest => match Scry.Prover.checkCutUse st cut u with
     | .some w => .some w
-    | .none => Scry.firstCutMiss st cut rest
+    | .none => Scry.Prover.firstCutMiss st cut rest
 
 /-- A certificate may not name a point that has no guard row: the cut would then contain
 a control point that proves nothing. -/
-def Scry.checkCutPhantom (st : Scry.State Nat) : List Nat → Option String
+def Scry.Prover.checkCutPhantom (st : Scry.State Nat) : List Nat → Option String
   | .nil => .none
   | .cons p rest =>
-    if List.any (fun g => Nat.beq (Scry.natRowAt g 0) p) (Scry.guardRowsOf st) then
-      Scry.checkCutPhantom st rest
+    if List.any (fun g => Nat.beq (Scry.Prover.natRowAt g 0) p) (Scry.Prover.guardRowsOf st) then
+      Scry.Prover.checkCutPhantom st rest
     else .some ("the cut names point " ++ Nat.repr p ++ ", which has no guard fact")
 
 /-- The guard points present in the EDB, in row order. The default cut certificate. -/
-def Scry.guardPoints (st : Scry.State Nat) : List Nat :=
+def Scry.Prover.guardPoints (st : Scry.State Nat) : List Nat :=
   List.foldr (fun g acc =>
-    let p := Scry.natRowAt g 0;
+    let p := Scry.Prover.natRowAt g 0;
     if List.any (Nat.beq p) acc then acc else List.cons p acc) .nil
-    (Scry.guardRowsOf st)
+    (Scry.Prover.guardRowsOf st)
 
 /-- **The cut checker.** `c.property = .cut` with certificate `c.guards` asserts that
 every write use in the EDB is preceded by a guard at a point in `c.guards`, on the same
@@ -663,14 +663,14 @@ claim is about ordering and extents, not provenance.
 Obligations: the write set is non-empty (else `vacuous`); no named point lacks a guard
 row (else `refused`); every write is a known constant in range or is covered (else
 `refuted`, with the guard and use named). -/
-def Scry.checkCut (st : Scry.State Nat) (c : Scry.Claim) : Scry.Verdict :=
-  let writes := List.filter (fun u => Scry.useIsWrite (Scry.natRowAt u 4))
-    (Scry.useRowsOf st);
+def Scry.Prover.checkCut (st : Scry.State Nat) (c : Scry.Prover.Claim) : Scry.Prover.Verdict :=
+  let writes := List.filter (fun u => Scry.Prover.useIsWrite (Scry.Prover.natRowAt u 4))
+    (Scry.Prover.useRowsOf st);
   match writes with
   | .nil => .vacuous "the claim's write set is empty (no store or copy-write use rows)"
-  | .cons _ _ => match Scry.checkCutPhantom st c.guards with
+  | .cons _ _ => match Scry.Prover.checkCutPhantom st c.guards with
     | .some r => .refused r
-    | .none => match Scry.firstCutMiss st c.guards writes with
+    | .none => match Scry.Prover.firstCutMiss st c.guards writes with
       | .some w => .refuted w
       | .none => .proved c
 
@@ -678,13 +678,13 @@ def Scry.checkCut (st : Scry.State Nat) (c : Scry.Claim) : Scry.Verdict :=
 selected source relations are empty. A `constantOrBound` claim with sinks is not vacuous
 when the untrusted source set is empty: then every argument is a constant, which is one
 of the two allowed classes. -/
-def Scry.vacuity (st : Scry.State Nat) (c : Scry.Claim) : Option String :=
-  let sel := Scry.selectedSources c;
+def Scry.Prover.vacuity (st : Scry.State Nat) (c : Scry.Prover.Claim) : Option String :=
+  let sel := Scry.Prover.selectedSources c;
   match c.property with
   | .noFlow =>
-    if Nat.beq (Nat.add (Scry.sourceRows st sel)
+    if Nat.beq (Nat.add (Scry.Prover.sourceRows st sel)
         (Scry.Db.relSize st.db Scry.RuleTaint.rtMTainted)) 0 then
-      .some ("the claim's source set is empty (no rows in " ++ Scry.showSources sel ++
+      .some ("the claim's source set is empty (no rows in " ++ Scry.Prover.showSources sel ++
         ", and no tainted-location seeds)")
     else if Nat.beq (Scry.Db.relSize st.db Scry.RuleTaint.rtSink) 0 then
       .some "the claim's sink set is empty (no sink rows in this function)"
@@ -696,42 +696,42 @@ def Scry.vacuity (st : Scry.State Nat) (c : Scry.Claim) : Option String :=
   | .cut => .none
 
 /-- **The checker.** Validate `c` against the function's EDB. It is a pure function of
-the EDB, the rules and the claim; it does not run `Scry.prove`.
+the EDB, the rules and the claim; it does not run `Scry.Prover.prove`.
 
 Obligations, in order: the selected source set and the sink set are non-empty (else
 `vacuous`); `I` is closed under every tainted-head rule (including the load rule);
 `M` is closed under the store rule; the alert rule has no instance under `I`. A
 closure failure is a `refused` certificate; an alert instance is a `refuted` claim
 with a provenance witness. -/
-def Scry.check (p : Scry.Program Nat) (st : Scry.State Nat) (c : Scry.Claim) :
-    Scry.Verdict :=
+def Scry.Prover.check (p : Scry.Program Nat) (st : Scry.State Nat) (c : Scry.Prover.Claim) :
+    Scry.Prover.Verdict :=
   match c.property with
-  | .cut => Scry.checkCut st c
-  | _ => match Scry.vacuity st c with
+  | .cut => Scry.Prover.checkCut st c
+  | _ => match Scry.Prover.vacuity st c with
     | .some r => .vacuous r
     | .none =>
-      let stSel := Scry.State.mk (Scry.selectSources st.db (Scry.selectedSources c))
+      let stSel := Scry.State.mk (Scry.Prover.selectSources st.db (Scry.Prover.selectedSources c))
         st.steps st.next st.stepIdx;
-      let inv := Scry.invOfClaim c;
-      let stI := Scry.invState stSel inv;
-      match Scry.checkRulesClosed p stI inv p.rules 0 with
+      let inv := Scry.Prover.invOfClaim c;
+      let stI := Scry.Prover.invState stSel inv;
+      match Scry.Prover.checkRulesClosed p stI inv p.rules 0 with
       | .some e => .refused e
-      | .none => match Scry.checkLocationsClosed p stI inv p.rules 0 with
+      | .none => match Scry.Prover.checkLocationsClosed p stI inv p.rules 0 with
         | .some e => .refused e
-        | .none => match Scry.checkAlertRules p stI p.rules with
+        | .none => match Scry.Prover.checkAlertRules p stI p.rules with
           | .some w => .refuted w
           | .none => .proved c
 
 /-- Prove the cut over every guard point in the EDB (the default certificate). -/
-def Scry.proveCut (p : Scry.Program Nat) (st : Scry.State Nat) (func : String) :
-    Scry.Verdict :=
-  Scry.check p st (Scry.Claim.cut func (Scry.guardPoints st))
+def Scry.Prover.proveCut (p : Scry.Program Nat) (st : Scry.State Nat) (func : String) :
+    Scry.Prover.Verdict :=
+  Scry.Prover.check p st (Scry.Prover.Claim.cut func (Scry.Prover.guardPoints st))
 
 -- ## The tactic script (the search)
 
 /-- A tactic transforms the proof state. The scripts below are *search*; only the
-`Scry.Claim` they produce is checked. -/
-inductive Scry.Tactic where
+`Scry.Prover.Claim` they produce is checked. -/
+inductive Scry.Prover.Tactic where
   /-- Finite `∀`-introduction: add every row of an EDB relation to `I` (a seed). -/
   | intro (rel : Nat)
   /-- Apply one rule's tainted-head instances, adding their heads to `I`. -/
@@ -745,81 +745,81 @@ inductive Scry.Tactic where
 
 /-- The search's state: an invariant, or an early stop with a verdict (a refutation or
 vacuity may be found by `split` before the script ends). -/
-inductive Scry.Search where
-  | found (inv : Scry.Inv)
-  | stop (verdict : Scry.Verdict)
+inductive Scry.Prover.Search where
+  | found (inv : Scry.Prover.Inv)
+  | stop (verdict : Scry.Prover.Verdict)
 
 /-- Rows of an EDB relation as invariant rows. -/
-def Scry.rowsOf (st : Scry.State Nat) (rel : Nat) : List (Nat × Nat) :=
-  List.map Scry.rowPair (Scry.RuleTaint.rtRows st rel)
+def Scry.Prover.rowsOf (st : Scry.State Nat) (rel : Nat) : List (Nat × Nat) :=
+  List.map Scry.Prover.rowPair (Scry.RuleTaint.rtRows st rel)
 
 /-- Add every head of rule `r` (tainted rows or tainted locations) derivable in one
 round whose tainted/mtainted premises are in `inv`. -/
-def Scry.closeOne (p : Scry.Program Nat) (st : Scry.State Nat)
-    (inv : Scry.Inv) (r : Scry.Rule Nat) : Scry.Inv :=
-  let stI := Scry.invState st inv;
+def Scry.Prover.closeOne (p : Scry.Program Nat) (st : Scry.State Nat)
+    (inv : Scry.Prover.Inv) (r : Scry.Rule Nat) : Scry.Prover.Inv :=
+  let stI := Scry.Prover.invState st inv;
   match r.head with
   | .tuple rel args =>
     if Nat.beq rel Scry.RuleTaint.rtTainted then
       let t := List.foldl (fun (acc : List (Nat × Nat)) (m : Scry.Env Nat × List Nat) =>
-        Scry.invAdd (Scry.rowPair (List.map (Scry.Term.eval m.1.vals) args)) acc)
+        Scry.Prover.invAdd (Scry.Prover.rowPair (List.map (Scry.Term.eval m.1.vals) args)) acc)
         inv.tainted (Scry.evalAtoms p.ops stI r.body Scry.Env.empty);
-      Scry.Inv.mk t inv.locations
+      Scry.Prover.Inv.mk t inv.locations
     else if Nat.beq rel Scry.RuleTaint.rtMTainted then
       let m := List.foldl (fun (acc : List Nat) (m : Scry.Env Nat × List Nat) =>
-        Scry.invLocAdd (Scry.claimRowNat (List.map (Scry.Term.eval m.1.vals) args) 0) acc)
+        Scry.Prover.invLocAdd (Scry.Prover.claimRowNat (List.map (Scry.Term.eval m.1.vals) args) 0) acc)
         inv.locations (Scry.evalAtoms p.ops stI r.body Scry.Env.empty);
-      Scry.Inv.mk inv.tainted m
+      Scry.Prover.Inv.mk inv.tainted m
     else inv
   | .lat _ _ _ => inv
 
 /-- One closure round over every rule. -/
-def Scry.closeRound (p : Scry.Program Nat) (st : Scry.State Nat)
-    (rules : List (Scry.Rule Nat)) (inv : Scry.Inv) : Scry.Inv :=
-  List.foldl (fun acc r => Scry.closeOne p st acc r) inv rules
+def Scry.Prover.closeRound (p : Scry.Program Nat) (st : Scry.State Nat)
+    (rules : List (Scry.Rule Nat)) (inv : Scry.Prover.Inv) : Scry.Prover.Inv :=
+  List.foldl (fun acc r => Scry.Prover.closeOne p st acc r) inv rules
 
 /-- One closure round: re-derive heads from `inv` until the round adds nothing. The
 recursion is bounded by the number of rows in the EDB (each changing round adds at
 least one row), so the prover is total without a fixpoint proof. -/
-def Scry.closeFix (p : Scry.Program Nat) (st : Scry.State Nat) :
-    Nat → Scry.Inv → Scry.Inv
+def Scry.Prover.closeFix (p : Scry.Program Nat) (st : Scry.State Nat) :
+    Nat → Scry.Prover.Inv → Scry.Prover.Inv
   | .zero, inv => inv
   | .succ k, inv =>
-    let inv' := Scry.closeRound p st p.rules inv;
+    let inv' := Scry.Prover.closeRound p st p.rules inv;
     if Nat.beq (List.length inv'.tainted) (List.length inv.tainted) then
       (if Nat.beq (List.length inv'.locations) (List.length inv.locations) then inv
-       else Scry.closeFix p st k inv')
-    else Scry.closeFix p st k inv'
+       else Scry.Prover.closeFix p st k inv')
+    else Scry.Prover.closeFix p st k inv'
 
 /-- The number of closure rounds a script may take: at most one row per EDB fact. -/
-def Scry.roundBudget (st : Scry.State Nat) : Nat :=
+def Scry.Prover.roundBudget (st : Scry.State Nat) : Nat :=
   Nat.succ (List.foldl (fun acc r => Nat.add acc (Scry.Db.relSize st.db r)) 0
     [Scry.RuleTaint.rtFlow, Scry.RuleTaint.rtGen, Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtParam, Scry.RuleTaint.rtRetSrc,
      Scry.RuleTaint.rtMStore, Scry.RuleTaint.rtMLoad, Scry.RuleTaint.rtMTainted])
 
 /-- The rule at index `ri`, if any. -/
-def Scry.ruleAt (p : Scry.Program Nat) (ri : Nat) : Option (Scry.Rule Nat) :=
+def Scry.Prover.ruleAt (p : Scry.Program Nat) (ri : Nat) : Option (Scry.Rule Nat) :=
   Scry.listGetOpt p.rules ri
 
-def Scry.runTactic (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Claim) :
-    List Scry.Tactic → Scry.Inv → Scry.Search
+def Scry.Prover.runTactic (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Prover.Claim) :
+    List Scry.Prover.Tactic → Scry.Prover.Inv → Scry.Prover.Search
   | .nil, inv => .found inv
   | .cons t rest, inv =>
     match t with
     | .intro rel =>
-      Scry.runTactic p st spec rest
-        (Scry.Inv.mk (List.foldr (fun r acc => Scry.invAdd r acc) inv.tainted
-          (Scry.rowsOf st rel)) inv.locations)
+      Scry.Prover.runTactic p st spec rest
+        (Scry.Prover.Inv.mk (List.foldr (fun r acc => Scry.Prover.invAdd r acc) inv.tainted
+          (Scry.Prover.rowsOf st rel)) inv.locations)
     | .apply ri =>
-      match Scry.ruleAt p ri with
+      match Scry.Prover.ruleAt p ri with
       | .none => .stop (.scriptFailed ("apply " ++ Nat.repr ri ++ ": no such rule"))
       | .some r =>
-        Scry.runTactic p st spec rest (Scry.closeOne p st inv r)
-    | .close => Scry.runTactic p st spec rest (Scry.closeFix p st (Scry.roundBudget st) inv)
-    | .closeN n => Scry.runTactic p st spec rest (Scry.closeFix p st n inv)
+        Scry.Prover.runTactic p st spec rest (Scry.Prover.closeOne p st inv r)
+    | .close => Scry.Prover.runTactic p st spec rest (Scry.Prover.closeFix p st (Scry.Prover.roundBudget st) inv)
+    | .closeN n => Scry.Prover.runTactic p st spec rest (Scry.Prover.closeFix p st n inv)
     | .split =>
-      match Scry.check p st (Scry.claimOfInv spec inv) with
-      | .proved _ => Scry.runTactic p st spec rest inv
+      match Scry.Prover.check p st (Scry.Prover.claimOfInv spec inv) with
+      | .proved _ => Scry.Prover.runTactic p st spec rest inv
       | .refuted w => .stop (.refuted w)
       | .refused r => .stop (.refused r)
       | .scriptFailed e => .stop (.scriptFailed e)
@@ -827,61 +827,61 @@ def Scry.runTactic (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Cla
 
 /-- Run a script from the empty invariant, against the source-selected EDB, and return
 the invariant it built (for reports and for checking by hand). -/
-def Scry.searchWithSpec (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Claim)
-    (script : List Scry.Tactic) : Option Scry.Inv :=
-  let stSel := Scry.State.mk (Scry.selectSources st.db (Scry.selectedSources spec))
+def Scry.Prover.searchWithSpec (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Prover.Claim)
+    (script : List Scry.Prover.Tactic) : Option Scry.Prover.Inv :=
+  let stSel := Scry.State.mk (Scry.Prover.selectSources st.db (Scry.Prover.selectedSources spec))
     st.steps st.next st.stepIdx;
-  match Scry.runTactic p stSel spec script Scry.Inv.empty with
+  match Scry.Prover.runTactic p stSel spec script Scry.Prover.Inv.empty with
   | .stop _ => .none
   | .found inv => .some inv
 
 /-- Run a script from the empty invariant, against the source-selected EDB, and check
 the result with the claim's property/sources. -/
-def Scry.proveWithSpec (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Claim)
-    (script : List Scry.Tactic) : Scry.Verdict :=
-  let stSel := Scry.State.mk (Scry.selectSources st.db (Scry.selectedSources spec))
+def Scry.Prover.proveWithSpec (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Prover.Claim)
+    (script : List Scry.Prover.Tactic) : Scry.Prover.Verdict :=
+  let stSel := Scry.State.mk (Scry.Prover.selectSources st.db (Scry.Prover.selectedSources spec))
     st.steps st.next st.stepIdx;
-  match Scry.runTactic p stSel spec script Scry.Inv.empty with
+  match Scry.Prover.runTactic p stSel spec script Scry.Prover.Inv.empty with
   | .stop v => v
-  | .found inv => Scry.check p st (Scry.claimOfInv spec inv)
+  | .found inv => Scry.Prover.check p st (Scry.Prover.claimOfInv spec inv)
 
 /-- Search over every source and return the invariant (or `none` when the script stops
 on a refutation/vacuity/error). -/
-def Scry.searchWith (p : Scry.Program Nat) (st : Scry.State Nat)
-    (script : List Scry.Tactic) : Option Scry.Inv :=
-  Scry.searchWithSpec p st (Scry.Claim.noFlow "proved" .nil .nil) script
+def Scry.Prover.searchWith (p : Scry.Program Nat) (st : Scry.State Nat)
+    (script : List Scry.Prover.Tactic) : Option Scry.Prover.Inv :=
+  Scry.Prover.searchWithSpec p st (Scry.Prover.Claim.noFlow "proved" .nil .nil) script
 
 /-- The default script for a claim's source selection: seed each selected source
 relation, take the closure, check. -/
-def Scry.defaultTacticsFor (spec : Scry.Claim) : List Scry.Tactic :=
+def Scry.Prover.defaultTacticsFor (spec : Scry.Prover.Claim) : List Scry.Prover.Tactic :=
   List.append
-    (List.map (fun r => Scry.Tactic.intro r) (Scry.selectedSources spec))
-    [Scry.Tactic.close, Scry.Tactic.split]
+    (List.map (fun r => Scry.Prover.Tactic.intro r) (Scry.Prover.selectedSources spec))
+    [Scry.Prover.Tactic.close, Scry.Prover.Tactic.split]
 
 /-- The default script over every source. -/
-def Scry.defaultTactics : List Scry.Tactic :=
-  Scry.defaultTacticsFor (Scry.Claim.noFlow "proved" .nil .nil)
+def Scry.Prover.defaultTactics : List Scry.Prover.Tactic :=
+  Scry.Prover.defaultTacticsFor (Scry.Prover.Claim.noFlow "proved" .nil .nil)
 
 /-- Prove (or refute) a property over the sources the claim spec selects. The invariant
 in `spec` is ignored; the search starts empty. A `cut` claim has no search: its
 certificate is the guard set, so it is checked directly. -/
-def Scry.proveFor (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Claim) :
-    Scry.Verdict :=
+def Scry.Prover.proveFor (p : Scry.Program Nat) (st : Scry.State Nat) (spec : Scry.Prover.Claim) :
+    Scry.Prover.Verdict :=
   match spec.property with
-  | .cut => Scry.check p st spec
-  | _ => Scry.proveWithSpec p st spec (Scry.defaultTacticsFor spec)
+  | .cut => Scry.Prover.check p st spec
+  | _ => Scry.Prover.proveWithSpec p st spec (Scry.Prover.defaultTacticsFor spec)
 
 /-- The default no-flow claim over every source. -/
-def Scry.prove (p : Scry.Program Nat) (st : Scry.State Nat) : Scry.Verdict :=
-  Scry.proveFor p st (Scry.Claim.noFlow "proved" .nil .nil)
+def Scry.Prover.prove (p : Scry.Program Nat) (st : Scry.State Nat) : Scry.Prover.Verdict :=
+  Scry.Prover.proveFor p st (Scry.Prover.Claim.noFlow "proved" .nil .nil)
 
 /-- Run a script, from the empty invariant, over every source. -/
-def Scry.proveWith (p : Scry.Program Nat) (st : Scry.State Nat)
-    (script : List Scry.Tactic) : Scry.Verdict :=
-  Scry.proveWithSpec p st (Scry.Claim.noFlow "proved" .nil .nil) script
+def Scry.Prover.proveWith (p : Scry.Program Nat) (st : Scry.State Nat)
+    (script : List Scry.Prover.Tactic) : Scry.Prover.Verdict :=
+  Scry.Prover.proveWithSpec p st (Scry.Prover.Claim.noFlow "proved" .nil .nil) script
 
 /-- A script's text, for reports and tests. -/
-def Scry.renderScript : List Scry.Tactic → String
+def Scry.Prover.renderScript : List Scry.Prover.Tactic → String
   | .nil => ""
   | .cons t rest =>
     String.append (match t with
@@ -889,7 +889,7 @@ def Scry.renderScript : List Scry.Tactic → String
       | .apply ri => String.append "apply " (Nat.repr ri)
       | .close => "close"
       | .closeN n => String.append "closeN " (Nat.repr n)
-      | .split => "split") (String.append ";" (Scry.renderScript rest))
+      | .split => "split") (String.append ";" (Scry.Prover.renderScript rest))
 
 /-- The default script as text. -/
-def Scry.defaultScript : String := Scry.renderScript Scry.defaultTactics
+def Scry.Prover.defaultScript : String := Scry.Prover.renderScript Scry.Prover.defaultTactics

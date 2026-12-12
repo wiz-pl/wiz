@@ -945,7 +945,7 @@ def Scry.CsCmd.Cs.findingIn (m : Scry.OriginMap) (rel : String) (f : Scry.RuleFi
     | .none => rel;
   String.eq (Scry.Identity.normPath file) (Scry.Identity.normPath rel)
 
-/-- The pairs `p.1` carries already have one member per `f` in order (`Scry.zipFindings`
+/-- The pairs `p.1` carries already have one member per `f` in order (`Scry.TaintCmd.zipFindings`
 walks both lists together); only the pair is a constructor with two fields, which this
 dialect's `match` cannot take apart, so each field is read with its own accessor. -/
 def Scry.CsCmd.Cs.pairFinding (p : Scry.RuleFinding × Bool) : Scry.RuleFinding := p.1
@@ -958,7 +958,7 @@ keeps; the flag is per finding, so the filter carries the pair. -/
 def Scry.CsCmd.Cs.zipFindingsIn (m : Scry.OriginMap) (rel : String) (raw : List Scry.RuleFinding)
     (checks : List Bool) : List (Scry.RuleFinding × Bool) :=
   List.filter (fun p => Scry.CsCmd.Cs.findingIn m rel (Scry.CsCmd.Cs.pairFinding p))
-    (Scry.zipFindings raw checks)
+    (Scry.TaintCmd.zipFindings raw checks)
 
 /-- An empty `List Scry.RejectedOrigin`, spelled as a name so the walk's tuple components
 have a type where a bare `[]` literal would leave the element type unconstrained. -/
@@ -1264,7 +1264,7 @@ def Scry.CsCmd.Cs.diagOfWarning (path : String) (w : Scry.Lower.Warning) : Scry.
 the analysis did not know a memory location or an external call's effect. -/
 def Scry.CsCmd.Cs.diagOfMem (m : Scry.OriginMap) (w : Scry.RuleTaint.MemWarning) : Scry.CsCmd.Cs.Diag :=
   Scry.CsCmd.Cs.Diag.mk .warning (Scry.RuleTaint.MemWarnKind.show w.kind)
-    (Scry.locationText m w.func w.point) w.detail
+    (Scry.TaintCmd.locationText m w.func w.point) w.detail
 
 /-- One lowered file's result. A file that parses but produces no function is a
 warning row, not a silent zero. -/
@@ -1401,7 +1401,7 @@ def Scry.CsCmd.Cs.findingKey (f : Scry.RuleFinding) : String :=
 def Scry.CsCmd.Cs.addFinding (m : Scry.OriginMap) (f : Scry.RuleFinding) :
     List Scry.CsCmd.Cs.FindingRow → List Scry.CsCmd.Cs.FindingRow
   | .nil => [Scry.CsCmd.Cs.FindingRow.mk f.rule f.severity 1
-      (Scry.locationText m f.func f.sink)]
+      (Scry.TaintCmd.locationText m f.func f.sink)]
   | .cons r rest => match String.eq (r.rule ++ "|" ++ Scry.Severity.show r.severity)
       (Scry.CsCmd.Cs.findingKey f) with
     | .true => List.cons { r with count := Nat.succ r.count } rest
@@ -1415,7 +1415,7 @@ def Scry.CsCmd.Cs.findingRows (m : Scry.OriginMap) (fs : List Scry.RuleFinding) 
 /-- The origin map of every lowered function, for finding locations. -/
 def Scry.CsCmd.Cs.originMapOf (results : List Scry.CsCmd.Cs.FileResult) : Scry.OriginMap :=
   List.concat (List.map (fun r =>
-    Scry.originEntries r.path (Scry.TextIndex.ofString r.text) r.funcs) results)
+    Scry.TaintCmd.originEntries r.path (Scry.TaintCmd.TextIndex.ofString r.text) r.funcs) results)
 
 
 def Scry.CsCmd.Cs.countIf {A : Type} (p : A → Bool) (xs : List A) : Nat :=
@@ -1760,14 +1760,14 @@ def Scry.CsCmd.Cs.loadPack (rules : Option String) : Sys.EIO (Option (String × 
   match rules with
   | .some path => do
     text ← Sys.FS.readFile path;
-    pack ← Scry.packFromText path text;
+    pack ← Scry.TaintCmd.packFromText path text;
     Sys.EIO.pure (.some (path, pack))
   | .none => do
-    found ← Scry.readFirst Scry.CsCmd.Cs.defaultPackCandidates;
+    found ← Scry.TaintCmd.readFirst Scry.CsCmd.Cs.defaultPackCandidates;
     match found with
     | .none => Sys.EIO.pure .none
     | .some text => do
-      pack ← Scry.packFromText "scry/corpus/csharp/csharp.scry" text;
+      pack ← Scry.TaintCmd.packFromText "scry/corpus/csharp/csharp.scry" text;
       Sys.EIO.pure (.some ("scry/corpus/csharp/csharp.scry", pack))
 
 -- ## The command
@@ -1778,7 +1778,7 @@ def Scry.CsCmd.Cs.writeSarifOr (opts : Scry.CsCmd.Cs.Opts) (out : String)
     (analysis : Scry.CsCmd.Cs.Analysis) (status : Nat) : Sys.EIO Nat := do
   w ← Scry.CsCmd.Cs.attempt (Sys.FS.writeFile out (String.append
     (Scry.renderSarifWith "cs" "scry" analysis.origins analysis.pack
-      (Scry.zipFindings analysis.raw analysis.checks) .nil) "\n"));
+      (Scry.TaintCmd.zipFindings analysis.raw analysis.checks) .nil) "\n"));
   match w with
   | .error e => do
     Scry.CsCmd.Cs.sayErr ("scry cs: " ++ e);

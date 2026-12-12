@@ -9,7 +9,7 @@ import Scry.Sarif
 /-!
 # Scry.Bench: the taint benchmark and metric harness (S0/S2, with room for S1/S3/S4)
 
-`scry bench` runs the same pipeline `scry taint` uses (`Scry.analyzeFile`) over a
+`scry bench` runs the same pipeline `scry taint` uses (`Scry.TaintCmd.analyzeFile`) over a
 checked-in corpus, compares the findings with the manifest's expectations, and emits
 stable JSON and Markdown.
 
@@ -460,7 +460,7 @@ def Scry.benchZipFindings (fs : List Scry.RuleFinding) (cs : List Bool) :
   | .cons f rest, .cons c cs' => .cons (f, c) (Scry.benchZipFindings rest cs')
   | .cons f rest, .nil => .cons (f, .false) (Scry.benchZipFindings rest .nil)
 
-def Scry.benchFindingsOf (rep : Scry.TaintReport) : List Scry.BenchFinding :=
+def Scry.benchFindingsOf (rep : Scry.TaintCmd.TaintReport) : List Scry.BenchFinding :=
   List.map (fun p => Scry.benchFindingOf rep.origins p.1 p.2)
     (Scry.benchZipFindings rep.findings rep.checks)
 
@@ -633,8 +633,8 @@ def Scry.benchSummaryOf (rs : List Scry.BenchCaseResult) : Scry.BenchSummary :=
 
 -- ## Running the corpus
 
-def Scry.benchOptsFor (c : Scry.BenchCase) : Scry.TaintOpts :=
-  { Scry.emptyTaintOpts c.path with rules := c.rules }
+def Scry.benchOptsFor (c : Scry.BenchCase) : Scry.TaintCmd.TaintOpts :=
+  { Scry.TaintCmd.emptyTaintOpts c.path with rules := c.rules }
 
 def Scry.benchCaseResult (c : Scry.BenchCase) (outcome : String) (findings expected
     matched extra taint forbidden valid reach checked boundary blocking : Nat)
@@ -654,7 +654,7 @@ def Scry.benchRunCase (measure : Bool) (c : Scry.BenchCase) : Sys.EIO Scry.Bench
     text ← Sys.FS.readFile c.path;
     let bytes := String.length text;
     t0 ← Sys.EIO.lift Sys.Clock.monotonic;
-    rep ← Sys.EIO.lift (Scry.analyzeFile (Scry.benchOptsFor c));
+    rep ← Sys.EIO.lift (Scry.TaintCmd.analyzeFile (Scry.benchOptsFor c));
     t1 ← Sys.EIO.lift Sys.Clock.monotonic;
     let ms := match measure with
       | .true => Sys.Duration.toMillis (Sys.Duration.sub t1 t0)

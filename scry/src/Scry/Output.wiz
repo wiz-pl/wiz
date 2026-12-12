@@ -11,7 +11,7 @@ import Scry.ProjectIO
 # Scry.Output: one per-finding output pipeline (JSON + SARIF, baseline, budget)
 
 `scry findings emit` is the machine-readable side of a run. It analyses one file or a
-directory with **the same** `Scry.analyzeFile` entry point `scry taint`, `scry report`
+directory with **the same** `Scry.TaintCmd.analyzeFile` entry point `scry taint`, `scry report`
 and `scry web` use, and writes two renderings of exactly the same finding Optic.set:
 
 ```
@@ -228,7 +228,7 @@ def Scry.emitFindingOf (lang : String) (file : String) (m : Scry.OriginMap)
     , ("file", Json.mkStr shown)
     , ("level", Json.mkStr (Scry.Severity.sarif f.severity))
     , ("checked", Json.mkBool checked) ]
-    (List.append (Scry.findingFields m f checked)
+    (List.append (Scry.TaintCmd.findingFields m f checked)
       [ ("baselineState", match baseline with
           | .some b => Json.mkStr b
           | .none => Json.mkNull) ]));
@@ -237,7 +237,7 @@ def Scry.emitFindingOf (lang : String) (file : String) (m : Scry.OriginMap)
 
 /-- Build a warning's two renderings once. `file` is the analysed path SARIF uses for
 the `b_` id, matching `Scry.boundaryResultJsonFull`. -/
-def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWarning :=
+def Scry.emitWarningOf (file : String) (w : Scry.TaintCmd.BoundaryFinding) : Scry.EmitWarning :=
   let id := Scry.Identity.boundaryId w.rule file w.func w.message;
   let line := match w.origin with
     | .some o => o.line
@@ -250,14 +250,14 @@ def Scry.emitWarningOf (file : String) (w : Scry.BoundaryFinding) : Scry.EmitWar
     | .false => "boundary";
   let row := Json.mkObj (List.append
     [ ("id", Json.mkStr id), ("file", Json.mkStr file), ("level", Json.mkStr "warning") ]
-    (Scry.boundaryFields w));
+    (Scry.TaintCmd.boundaryFields w));
   Scry.EmitWarning.mk id w.rule w.message file line column w.func kind row
     (Scry.boundaryResultJsonFull w.rule w.origin w.func w.point w.message file .none)
 
 /-- An analysis budget note (`scry/budget/*`) as a warning row. Its function is
 `<budget>`, matching `scry taint`'s SARIF. -/
 def Scry.emitBudgetWarning (file : String) (n : Scry.Budget.BudgetNote) : Scry.EmitWarning :=
-  Scry.emitWarningOf file (Scry.BoundaryFinding.mk n.rule n.message "<budget>" 0 .none)
+  Scry.emitWarningOf file (Scry.TaintCmd.BoundaryFinding.mk n.rule n.message "<budget>" 0 .none)
 
 -- ## Deterministic order
 
@@ -440,8 +440,8 @@ def Scry.emitEmptyAcc : Scry.EmitAcc :=
 
 /-- The analysis options for one file: the same pipeline `scry taint`/`scry report`
 run, with the user's rules and resource limits. -/
-def Scry.emitTaintOpts (o : Scry.OutputOpts) (file : String) : Scry.TaintOpts :=
-  { Scry.emptyTaintOpts file with
+def Scry.emitTaintOpts (o : Scry.OutputOpts) (file : String) : Scry.TaintCmd.TaintOpts :=
+  { Scry.TaintCmd.emptyTaintOpts file with
     rules := o.rules, allowErrors := o.allowErrors,
     timeoutSecs := o.timeoutSecs, maxNodes := o.maxNodes, maxRounds := o.maxRounds }
 
@@ -473,9 +473,9 @@ def Scry.emitAddFindings (lang : String) (file : String) (m : Scry.OriginMap)
 def Scry.emitOne (o : Scry.OutputOpts) (pack : Scry.RulePack)
     (baselineMode : Bool) (baselineIds : List String)
     (acc : Scry.EmitAcc) (file : String) : Sys.EIO Scry.EmitAcc := do
-  rep ← Scry.analyzeFile (Scry.emitTaintOpts o file);
+  rep ← Scry.TaintCmd.analyzeFile (Scry.emitTaintOpts o file);
   let withFindings := Scry.emitAddFindings o.lang file rep.origins pack baselineMode
-    baselineIds acc (Scry.zipFindings rep.findings rep.checks);
+    baselineIds acc (Scry.TaintCmd.zipFindings rep.findings rep.checks);
   let boundaries := List.map (Scry.emitWarningOf file) rep.boundaries;
   let memory := List.map (Scry.emitWarningOf file) rep.memory;
   let notes := List.map (fun n => (file, n)) rep.budgetNotes;
@@ -611,7 +611,7 @@ def Scry.emitGateNew (findings : List Scry.EmitFinding) : Sys.EIO Unit :=
 
 /-- `scry findings emit …`: analyse, write both formats, then decide the gate. -/
 def Scry.emitRun (o : Scry.OutputOpts) : Sys.EIO Nat := do
-  pack ← Scry.loadTaintPack o.rules;
+  pack ← Scry.TaintCmd.loadTaintPack o.rules;
   let baselineMode : Bool := match o.baseline with
     | .some _ => .true
     | .none => .false;

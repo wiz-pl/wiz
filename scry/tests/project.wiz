@@ -41,13 +41,13 @@ def buildSkip (dir : String) : Sys.EIO (Scry.Project × Scry.ProjectCache.CacheS
 def reportOf (dir : String) (cache : Scry.ProjectCache.CacheOpts) :
     Sys.EIO (Scry.ProjectReport × Scry.ProjectCache.CacheStats) := do
   r ← build dir cache;
-  pack ← Scry.loadTaintPack .none;
+  pack ← Scry.TaintCmd.loadTaintPack .none;
   Sys.EIO.pure (Scry.analyzeProject r.1 pack r.2, r.2)
 
 /-- A report's findings, rendered in order, so two runs can be compared as text. -/
 def findingsText (rep : Scry.ProjectReport) : String :=
-  String.join (List.map (fun pair => Scry.renderFinding rep.origins pair.1 pair.2)
-    (Scry.zipFindings rep.findings rep.checks))
+  String.join (List.map (fun pair => Scry.TaintCmd.renderFinding rep.origins pair.1 pair.2)
+    (Scry.TaintCmd.zipFindings rep.findings rep.checks))
 
 def jNat (j : Json) (k : String) : Nat :=
   match Json.get j k with
@@ -299,7 +299,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   c2 ← build "corpus/project/taint" cache;
   let s2 := c2.2;
   check "cache: warm hit for every TU" (Bool.and (Nat.beq s2.hit 3) (Nat.beq s2.miss 0));
-  pack ← Scry.loadTaintPack .none;
+  pack ← Scry.TaintCmd.loadTaintPack .none;
   let repCold := Scry.analyzeProject c1.1 pack s1;
   let repWarm := Scry.analyzeProject c2.1 pack s2;
   check "cache: a warm cache reproduces the findings byte for byte" (String.eq (findingsText repCold) (findingsText repWarm));
@@ -314,7 +314,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   -- (package-relative, like every other fixture path here: `grail test` runs the test
   -- with the package directory as the working directory, so `scry/rules/…` would be
   -- `scry/scry/rules/…`)
-  oob ← Scry.loadTaintPack (.some "rules/oob.scry");
+  oob ← Scry.TaintCmd.loadTaintPack (.some "rules/oob.scry");
   let repOob := Scry.analyzeProject c2.1 oob s2;
   check "cache: a rule-pack change cannot replay stale findings" (Bool.not (String.eq (findingsText repWarm) (findingsText repOob)));
 

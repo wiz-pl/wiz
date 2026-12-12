@@ -18,7 +18,7 @@ surrounds it with `/proc/self/status`'s `VmHWM` (peak RSS) and prints the operat
 per group, instead of two syncs per record. `build` keeps the one-commit-per-record
 path (the old append) for comparison.
 
-A finding is a 32-byte `Node`: `kind` = rule id, `label` = state id, `count` packs the
+A finding is a 32-byte `Scry.QuireStorage.Node`: `kind` = rule id, `label` = state id, `count` packs the
 line, a path id and a function id. Strings are interned (the design's `lib/Intern.wiz`
 precedent), so the record is the numeric projection a findings query uses.
 -/
@@ -27,15 +27,15 @@ def u64 (n : Nat) : U64 := U64.ofNat n
 def u32 (n : Nat) : U32 := U32.ofNat n
 
 /-- Whether a commit outcome succeeded. -/
-def succeeded (o : Outcome) : Bool :=
+def succeeded (o : Scry.QuireStorage.Outcome) : Bool :=
   match o with
   | .committed _ => .true
   | .rejected _ => .false
 
 /-- Findings schema: rule (field 0) and state (field 2), both non-unique. -/
-def ruleIndex : IndexDef := IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
-def stateIndex : IndexDef := IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .false
-def schema : List IndexDef := [ruleIndex, stateIndex]
+def ruleIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
+def stateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .false
+def schema : List Scry.QuireStorage.IndexDef := [ruleIndex, stateIndex]
 
 /-- `count = line + path*2^20 + function*2^34 + severity*2^48`. -/
 def pack (i : Nat) : Nat :=
@@ -47,8 +47,8 @@ def pack (i : Nat) : Nat :=
     (Nat.add (Nat.mul fn 17179869184) (Nat.mul sev 281474976710656)))
 
 /-- Rule `i % 100`, state `i % 5`, packed line/path/function/severity. -/
-def mkNode (i : Nat) : Node :=
-  Node.mk (u32 (Nat.mod i 100)) (u64 (pack i)) (u32 (Nat.mod i 5))
+def mkNode (i : Nat) : Scry.QuireStorage.Node :=
+  Scry.QuireStorage.Node.mk (u32 (Nat.mod i 100)) (u64 (pack i)) (u32 (Nat.mod i 5))
 
 def setNode (s : Scry.Quire.QSnapshot) (i : Nat) : Scry.Quire.QSnapshot :=
   Scry.Quire.QSnapshot.record s (u64 i) (.some (.set (mkNode i)))
@@ -214,7 +214,7 @@ def runCompact (n : Nat) (path : String) : Sys.EIO Unit := do
 def runUpdate (n : Nat) (path : String) : Sys.EIO Unit := do
   h ← Scry.Quire.openQ path schema;
   s ← Scry.Quire.getQ h;
-  o ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 (Nat.div n 2)) Node.labelL (u32 4) s);
+  o ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 (Nat.div n 2)) Scry.QuireStorage.Node.labelL (u32 4) s);
   Scry.Quire.closeQ h;
   match o with
   | .committed _ => Sys.EIO.pure ()
