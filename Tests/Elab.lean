@@ -378,8 +378,8 @@ could not find the C toolchain; a program that ran and failed is the case's fail
 its exit code and stderr. Never match the program's stderr: a program may print "No such
 file or directory" itself, and that is then a failing test, not a missing toolchain. `what`
 prefixes the failure (`"(llvm) "`). -/
-def failRun (e : Build.RunError) (what : String := "") : IO Unit :=
-  if e.isToolchain then skipMissing "no toolchain" else throw (IO.userError (what ++ e.message))
+def failRun (e : Build.RunError) (what : String := "") (reason : String := "no toolchain") : IO Unit :=
+  if e.isToolchain then skipMissing reason else throw (IO.userError (what ++ e.message))
 
 /-- `cRun` with `loader` resolving `src`'s imports. -/
 def cRunWith (loader : Name → Option String) (src : String) (expected : String) (llvm : Bool := false)
@@ -558,14 +558,14 @@ def elabTree (files : List (String × String)) : IO (CommandState ZeroOneMany ×
 /-- `elabTree`, then build and run `main` (through C, or LLVM) and compare its output.
 `cflags` are appended to the toolchain's (e.g. `-fsanitize=thread`, 25a). -/
 def linkRun (files : List (String × String)) (expected : String) (llvm : Bool := false)
-    (cflags : List String := []) : IO Unit := do
+    (cflags : List String := []) (skipReason : String := "no toolchain") : IO Unit := do
   let (s, src, dir) ← elabTree files
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
   let tc ← toolchain
   match ← Build.runGlobal { tc with cflags := tc.cflags ++ cflags } s "main" dir llvm (timeout := some 120) with
   | .ok v => checkEq expected v
-  | .error e => failRun e
+  | .error e => failRun e (reason := skipReason)
 
 /-- `elabTree` with extra module roots (a package's `src`/`gen`, e.g. `scry/src`),
 after the toolchain's `lib` root and before the temp directory. This keeps `link_c` and
@@ -2395,11 +2395,11 @@ its output. Skips as "no toolchain" only when the *build* cannot find the compil
 a program that ran and failed is this case's failure, with its exit code and stderr (a
 program that prints "No such file or directory" itself is not a missing toolchain).
 `cflags` are appended to the toolchain's (e.g. `-fsanitize=thread`, 25a). -/
-def cRunLibs (src : String) (expected : String) (llvm : Bool := false) (cflags : List String := []) :
-    IO Unit := do
+def cRunLibs (src : String) (expected : String) (llvm : Bool := false) (cflags : List String := [])
+    (skipReason : String := "no toolchain") : IO Unit := do
   match ← cRunLibsOut src llvm cflags with
   | .ok v => checkEq expected v
-  | .error e => failRun e
+  | .error e => failRun e (reason := skipReason)
 
 /-- Build and run `main` with the whole library (`IO` …), through C or LLVM. -/
 def cRunIO (src : String) (expected : String) (llvm : Bool := false) : IO Unit := do

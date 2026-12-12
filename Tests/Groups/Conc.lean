@@ -439,9 +439,13 @@ def concGroup : Group where
         linkRun (← lockOrderFiles) "holder in\nsecond wants\nholder checks\nholder out\nsecond in\noverlap 0\nsecond got it\n" },
     { name := "the same programs under ThreadSanitizer report no data races", run := fun _ => do
         let tsan := ["-O1", "-g", "-fsanitize=thread"]
-        linkRun (← lockSumFiles) "counter 8000\noverlap 0\n" (cflags := tsan)
-        linkRun (← lockOrderFiles) "holder in\nsecond wants\nholder checks\nholder out\nsecond in\noverlap 0\nsecond got it\n" (cflags := tsan)
-        cRunLibs (← IO.FS.readFile "Tests/tsan/spawn.wiz") "spawned 20\n" (cflags := tsan) },
+        -- the TSan runtime is not part of every C toolchain (the store cc used by the
+        -- shards has no libtsan): name it, so the skip is a specific, allow-listed gap
+        -- rather than the generic "no toolchain" the lint (rightly) rejects
+        let tsanSkip := "no tsan runtime (libtsan)"
+        linkRun (← lockSumFiles) "counter 8000\noverlap 0\n" (cflags := tsan) (skipReason := tsanSkip)
+        linkRun (← lockOrderFiles) "holder in\nsecond wants\nholder checks\nholder out\nsecond in\noverlap 0\nsecond got it\n" (cflags := tsan) (skipReason := tsanSkip)
+        cRunLibs (← IO.FS.readFile "Tests/tsan/spawn.wiz") "spawned 20\n" (cflags := tsan) (skipReason := tsanSkip) },
     { name := "a lazy stream shared between threads", run := fun _ =>
         cRunLibs concStream "3998000\n" },
     { name := "closed definitions (CAFs, 15i) used by eight threads at once: a table and a memoised suspension in it", run := fun _ =>

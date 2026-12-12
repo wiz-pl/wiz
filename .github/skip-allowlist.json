@@ -96,6 +96,14 @@
       "owner": "selfhost CLI parity (Tests/Groups/SelfhostCliDiff.lean, selfhost/Cli.wiz)",
       "expires": "2027-05-19",
       "why": "The host's `run` takes flags only and rejects trailing arguments (exit 2); the self-hosted driver passes them to the program. That is a documented host caveat, not a regression, and it needs a host-side `run FILE ARG...` before the entry can go."
+    },
+    {
+      "group": "conc",
+      "case": "the same programs under ThreadSanitizer report no data races",
+      "reason": "no tsan runtime (libtsan)",
+      "owner": "concurrency runtime (Tests/Groups/Conc.lean, Tests/tsan)",
+      "expires": "2027-05-01",
+      "why": "the shards' C toolchain (the store gcc wrapper) has no libtsan, so the -fsanitize=thread link cannot run there; the case still runs wherever TSan is available. Named specifically so the skip lint does not confuse it with the dev shell's cc/GMP."
     }
   ]
 }
