@@ -586,7 +586,7 @@ def modulesGroup : Group where
         let cache ← IO.FS.createTempDir
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
-        let (s, _) ← Cache.elaborateCached (some cache) [] "import M\n#term y\n" init 0 (region := some { rig })
+        let (s, _) ← Cache.elaborateCached (some cache) [] "import M\n#term M.y\n" init 0 (region := some { rig })
           (verify := .warn)
         check (!s.messages.any (·.severity == .error)) s!"messages: {s.messages.toList.map (·.text)}"
         let binary ← Cache.binaryId (some cache)

@@ -508,7 +508,7 @@ def toolchainGroup : Group where
         let cache ← IO.FS.createTempDir
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
-        let src := "import Data.Two\ndef a : Nat := two\n#term a\n"
+        let src := "import Data.Two\ndef a : Nat := Data.Two.two\n#term a\n"
         let stats ← IO.mkRef ({} : Cache.VerifyCounts)
         let run : IO (CommandState ZeroOneMany) := do
           pure (← Cache.elaborateCached (some cache) [] src init 0 (verify := .warn)
