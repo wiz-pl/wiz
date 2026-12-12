@@ -113,7 +113,7 @@ def grailLspCase : Case :=
         -- a broken grail.wiz: the server still starts, with the package directory as a root
         IO.FS.writeFile (dir / "grail.wiz") "import Grail\ndef package : Package := 3\n"
         IO.FS.writeFile (dir / "Root.wiz") "import Prelude\ndef r : Nat := 5\n"
-        IO.FS.writeFile (dir / "main.wiz") "import Root\n#term r\n"
+        IO.FS.writeFile (dir / "main.wiz") "import Root\n#term Root.r\n"
         let some ds ← grailLspDiagnostics dir "main.wiz" | return
         check (ds.any (· == "5")) s!"diagnostics with a broken grail.wiz: {ds}" }
 
