@@ -1048,7 +1048,7 @@ def cacheInvariantsGroup : Group where
         checkEq "A" iw.module
         checkEq kA.fast iw.key
         check (iw.decls.any fun (n, _, _) => n == "A.one") "A.iwiz has no site for `A.one`"
-        check (iw.docs.any fun (n, _) => n == "one") "A.iwiz has no doc entry for `one`"
+        check (iw.docs.any fun (n, _) => n == "A.one") "A.iwiz has no doc entry for `A.one`"
         check (iw.importsFit #[("Prelude", kP.fast, kP.strong)]) "A.iwiz lost its import key"
         check (!iw.importsFit #[("Prelude", kP.fast + 1, kP.strong)])
           "A.iwiz does not check its import key"
