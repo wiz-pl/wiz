@@ -188,7 +188,7 @@ def modulesGroup : Group where
             module := "M", key := k.fast, keySha := k.strong }
         let rstats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some rstats }
-        let src := "import M\n#term x\n"
+        let src := "import M\n#term M.x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn) (rig := rig)
         check (!s0.messages.any (·.severity == .error)) s!"messages: {s0.messages.toList.map (·.text)}"
@@ -629,7 +629,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term x\n"
+        let src := "import M\n#term M.x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         let good := s0.messages.toList.map (·.render src)
@@ -671,7 +671,7 @@ def modulesGroup : Group where
         let rig := RigTag.tag (R := ZeroOneMany)
         let stats ← IO.mkRef ({} : Cache.RegionCounts)
         let opts : Cache.RegionOptions := { rig, stats := some stats }
-        let src := "import M\n#term x\n"
+        let src := "import M\n#term M.x\n"
         let (s0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some opts)
           (verify := .warn)
         let good := s0.messages.toList.map (·.render src)
@@ -791,7 +791,7 @@ def modulesGroup : Group where
         let cache ← IO.FS.createTempDir
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
         let rig := RigTag.tag (R := ZeroOneMany)
-        let src := "import M\n#term x\n"
+        let src := "import M\n#term M.x\n"
         let (r0, _) ← Cache.elaborateCached (some cache) [] src init 0 (region := some { rig })
           (verify := .warn)
         let expected := r0.messages.toList.map (·.render src)
@@ -830,7 +830,7 @@ def modulesGroup : Group where
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 1\n")]
         let cache ← IO.FS.createTempDir
         let rig := RigTag.tag (R := ZeroOneMany)
-        let src := "import M\n#term x\n"
+        let src := "import M\n#term M.x\n"
         let recheck : IO (CommandState ZeroOneMany) := do
           let ms ← Module.loadAll ["lib", dir]
           let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
