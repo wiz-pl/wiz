@@ -175,15 +175,15 @@ def Data.PMap.empty {K V : Type} : PMap K V := .mk .leaf
 
 /-- `m` with `k ↦ v` (replacing `k`'s value if it has one). The old map is unchanged. -/
 def Data.PMap.insert {K V : Type} [c : Compare K] (m : PMap K V) (k : K) (v : V) : PMap K V :=
-  .mk (Data.PMap.Tree.insert Compare.compare k v m.tree)
+  .mk (Data.PMap.Tree.insert Compare.compare k v (Data.PMap.tree m))
 
 /-- `m` without `k` (unchanged when `k` is not there). The old map is unchanged. -/
 def Data.PMap.erase {K V : Type} [c : Compare K] (m : PMap K V) (k : K) : PMap K V :=
-  .mk (Data.PMap.Tree.erase Compare.compare k m.tree)
+  .mk (Data.PMap.Tree.erase Compare.compare k (Data.PMap.tree m))
 
 /-- `k`'s value, if it has one. -/
 def Data.PMap.find {K V : Type} [c : Compare K] (m : PMap K V) (k : K) : Option V :=
-  Data.PMap.Tree.find Compare.compare k m.tree
+  Data.PMap.Tree.find Compare.compare k (Data.PMap.tree m)
 
 /-- `k`'s value, or `d`. -/
 def Data.PMap.findD {K V : Type} [c : Compare K] (m : PMap K V) (k : K) (d : V) : V :=
@@ -198,20 +198,20 @@ def Data.PMap.contains {K V : Type} [c : Compare K] (m : PMap K V) (k : K) : Boo
   | .some _ => .true
 
 /-- The number of entries (O(1)). -/
-def Data.PMap.size {K V : Type} (m : PMap K V) : Nat := Data.PMap.Tree.size m.tree
+def Data.PMap.size {K V : Type} (m : PMap K V) : Nat := Data.PMap.Tree.size (Data.PMap.tree m)
 
 /-- The height of the tree (O(n); for tests and diagnostics). -/
-def Data.PMap.height {K V : Type} (m : PMap K V) : Nat := Data.PMap.Tree.height m.tree
+def Data.PMap.height {K V : Type} (m : PMap K V) : Nat := Data.PMap.Tree.height (Data.PMap.tree m)
 
 /-- The entries by increasing key. -/
-def Data.PMap.toList {K V : Type} (m : PMap K V) : List (K × V) := Data.PMap.Tree.toListOnto m.tree .nil
+def Data.PMap.toList {K V : Type} (m : PMap K V) : List (K × V) := Data.PMap.Tree.toListOnto (Data.PMap.tree m) .nil
 
 /-- The keys by increasing key. -/
-def Data.PMap.keys {K V : Type} (m : PMap K V) : List K := Data.PMap.Tree.keysOnto m.tree .nil
+def Data.PMap.keys {K V : Type} (m : PMap K V) : List K := Data.PMap.Tree.keysOnto (Data.PMap.tree m) .nil
 
 /-- `f (… (f b k₀ v₀) …) kₙ vₙ`, by increasing key. -/
 def Data.PMap.foldl {K V B : Type} (f : B → K → V → B) (b : B) (m : PMap K V) : B :=
-  Data.PMap.Tree.foldl f m.tree b
+  Data.PMap.Tree.foldl f (Data.PMap.tree m) b
 
 /-- A map from a list of entries; a later entry for the same key wins. -/
 def Data.PMap.fromListAux {K V : Type} [c : Compare K] :
