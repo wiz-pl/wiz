@@ -13,7 +13,7 @@ reference under `#nullable enable`, the `!` assertion) as two tables:
   declaration got, so a Datalog rule can join it with `gen`/`use` facts. It is enough to
   express the CS8600 shape ("an annotated non-null variable is assigned a maybe-null
   value") without the abstract interpreter; the interpreter-side check is
-  `Scry.MemWarnKind.nullableAssignment` (`checkAssign` alarms).
+  `Scry.RuleTaint.MemWarnKind.nullableAssignment` (`checkAssign` alarms).
 * `Lowered.nullPoints` — facts keyed by the CST node every `Scry.Wil.Span` carries:
   `deref` (a receiver, element access or unboxing), `mayNull` (the value defined there
   is maybe-null: an `as`, a `T?` field read, a `FirstOrDefault`-shaped call, a `?.`
@@ -32,7 +32,7 @@ shared by C and C# (one `MemWarnKind`, one `--null-deref` switch, one
 `scry/memory/` family that `TaintCmd`/`ProjectTaint` classify as memory), and the
 `=scry-cs` group's parity case pins that C and C# report the same id for the same
 shape. The *annotation* check, which is C#-only, does use the design's family:
-`scry/cs/nullable-assignment` (`Scry.MemWarnKind.ruleId`).
+`scry/cs/nullable-assignment` (`Scry.RuleTaint.MemWarnKind.ruleId`).
 -/
 
 /-- The nullness tables of one function, split out of the file's annotation EDB and
@@ -64,7 +64,7 @@ def Scry.CsNull.Cs.nullTablesOf (l : Scry.CsLower.Cs.Lowered) (fn : Scry.Wil.Fun
 /-- Every nullness warning of one lowered C# file: a dereference of a maybe-null value
 (`scry/memory/null-dereference`) and a maybe-null assignment to a non-null-annotated
 variable (`scry/cs/nullable-assignment`). -/
-def Scry.CsNull.Cs.nullWarningsOf (l : Scry.CsLower.Cs.Lowered) : List Scry.MemWarning :=
+def Scry.CsNull.Cs.nullWarningsOf (l : Scry.CsLower.Cs.Lowered) : List Scry.RuleTaint.MemWarning :=
   Scry.Nullness.nullDerefWarningsWith (Scry.Wil.program l.funcs) (fun fn => Scry.CsNull.Cs.nullTablesOf l fn)
 
 /-- The annotation EDB as text: `nullable(function, %register)` and

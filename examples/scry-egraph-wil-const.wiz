@@ -28,12 +28,12 @@ def fn : Scry.Wil.Func :=
 def b : Scry.WgBuild := Scry.wgBuildProgram (Scry.Wil.program [fn])
 def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
 
-def classOfVar (g : Scry.EGraph) (i : Nat) : Nat :=
-  match Scry.EGraph.classOf g (Scry.ENode.leaf (Scry.wgVarOp i)) with
+def classOfVar (g : Scry.Egraph.EGraph) (i : Nat) : Nat :=
+  match Scry.Egraph.EGraph.classOf g (Scry.Egraph.ENode.leaf (Scry.wgVarOp i)) with
   | .some c => c
   | .none => 999
 
-def classOfConst (g : Scry.EGraph) (v : Scry.Wil.Val) : Nat :=
+def classOfConst (g : Scry.Egraph.EGraph) (v : Scry.Wil.Val) : Nat :=
   let a := Scry.wgAddConst g v;
   a.2
 
@@ -46,12 +46,12 @@ def main : Nat :=
   let b := classOfVar s.g 4;
   let c := classOfVar s.g 6;
   let d := classOfVar s.g 7;
-  Scry.EGraph.numClasses s.g * 1000000
-  + Scry.EGraph.numNodes s.g * 10000
+  Scry.Egraph.EGraph.numClasses s.g * 1000000
+  + Scry.Egraph.EGraph.numNodes s.g * 10000
   + s.folds * 1000
   + s.rewrites * 10
-  + bit (Scry.EGraph.sameClass s.g a c5)
-  + bit (Scry.EGraph.sameClass s.g b c5)
-  + bit (Scry.EGraph.sameClass s.g c c5)
-  + bit (Scry.EGraph.sameClass s.g d c10)
-  + bit (Scry.EGraph.canonical s.g)
+  + bit (Scry.Egraph.EGraph.sameClass s.g a c5)
+  + bit (Scry.Egraph.EGraph.sameClass s.g b c5)
+  + bit (Scry.Egraph.EGraph.sameClass s.g c c5)
+  + bit (Scry.Egraph.EGraph.sameClass s.g d c10)
+  + bit (Scry.Egraph.EGraph.canonical s.g)

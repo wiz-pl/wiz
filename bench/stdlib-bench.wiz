@@ -372,28 +372,28 @@ def runListIndex (n : Nat) : Nat :=
 
 -- ## E-graph union-find (Array-backed parent and rank)
 
-def egAddGo : Nat → Scry.EGraph → Scry.EGraph
+def egAddGo : Nat → Scry.Egraph.EGraph → Scry.Egraph.EGraph
   | .zero, g => g
-  | .succ k, g => egAddGo k (Scry.EGraph.add g (Scry.ENode.leaf k)).1
+  | .succ k, g => egAddGo k (Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf k)).1
 
-def egUnionGo (n : Nat) : Nat → Scry.EGraph → Scry.EGraph
+def egUnionGo (n : Nat) : Nat → Scry.Egraph.EGraph → Scry.Egraph.EGraph
   | .zero, g => g
   | .succ k, g =>
     let a := Nat.mod k n;
     let b := Nat.mod (k * 7919) n;
-    egUnionGo n k (Scry.EGraph.union g a b).1
+    egUnionGo n k (Scry.Egraph.EGraph.union g a b).1
 
-def egFindGo (g : Scry.EGraph) (n : Nat) : Nat → Nat → Nat → Nat
+def egFindGo (g : Scry.Egraph.EGraph) (n : Nat) : Nat → Nat → Nat → Nat
   | .zero, _, acc => acc
   | .succ k, x, acc =>
     let y := next x;
     let i := Nat.mod y n;
-    egFindGo g n k y (digest acc (Scry.EGraph.find g i))
+    egFindGo g n k y (digest acc (Scry.Egraph.EGraph.find g i))
 
 def runEgraph (n : Nat) : Nat :=
-  let g := egAddGo n Scry.EGraph.empty;
+  let g := egAddGo n Scry.Egraph.EGraph.empty;
   let g2 := egUnionGo n n g;
-  digest (Scry.EGraph.numNodes g2) (egFindGo g2 n (Nat.mul 10 n) 7 0)
+  digest (Scry.Egraph.EGraph.numNodes g2) (egFindGo g2 n (Nat.mul 10 n) 7 0)
 
 -- ## driver
 

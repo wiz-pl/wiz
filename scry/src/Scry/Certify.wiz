@@ -73,13 +73,13 @@ def Scry.Certify.certifyFinding (pr : Scry.ProgramResult) (f : Scry.RuleFinding)
           | .forbidden => [U64.ofNat f.sink]
           | .memory => (.nil : List U64);
         let rel := match f.kind with
-          | .taint => Scry.rtAlert
-          | .forbidden => Scry.rtBadAlert
-          | .memory => Scry.rtAlert;
-        match Scry.State.explainTuple Scry.ruleTaintProgram fr.edb.db st rel row with
+          | .taint => Scry.RuleTaint.rtAlert
+          | .forbidden => Scry.RuleTaint.rtBadAlert
+          | .memory => Scry.RuleTaint.rtAlert;
+        match Scry.State.explainTuple Scry.RuleTaint.ruleTaintProgram fr.edb.db st rel row with
         | .none => .none
         | .some d =>
-          let verified := Scry.Derivation.check Scry.ruleTaintProgram fr.edb.db d;
+          let verified := Scry.Derivation.check Scry.RuleTaint.ruleTaintProgram fr.edb.db d;
           .some (Scry.Certify.Certificate.mk f d (Scry.Certify.renderAxioms d) (Scry.Certify.assumptionsOf f) verified)
 
 /-- Certify every finding of a program. -/

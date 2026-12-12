@@ -90,10 +90,10 @@ def Scry.Property.show : Scry.Property → String
   | .cut => "cut (every write is preceded by a check)"
 
 /-- Every seed relation the taint rules read. -/
-def Scry.allSources : List Nat := [Scry.rtSrc, Scry.rtParam, Scry.rtRetSrc]
+def Scry.allSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtParam, Scry.RuleTaint.rtRetSrc]
 
 /-- The sources that are not a parameter bind: what `constantOrBound` must exclude. -/
-def Scry.untrustedSources : List Nat := [Scry.rtSrc, Scry.rtRetSrc]
+def Scry.untrustedSources : List Nat := [Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtRetSrc]
 
 /-- A claim for one function: the invariant `I` (tainted rows), the derived tainted
 locations `M`, the source relations the claim quantifies over, and (for a `cut` claim)
@@ -204,11 +204,11 @@ def Scry.invDb (db : Scry.Db Nat) (inv : Scry.Inv) : Scry.Db Nat :=
   let tRows := List.foldr (fun (p : Nat × Nat) (acc : Scry.TupleRel) =>
       Scry.tupleInsert acc [U64.ofNat p.1, U64.ofNat p.2])
     Scry.TupleRel.empty inv.tainted;
-  let dbT := Scry.Db.setTupleAt db Scry.rtTainted tRows;
+  let dbT := Scry.Db.setTupleAt db Scry.RuleTaint.rtTainted tRows;
   let lRows := List.foldr (fun (l : Nat) (acc : Scry.TupleRel) =>
       Scry.tupleInsert acc [U64.ofNat l])
-    (Scry.Db.tupleAt dbT Scry.rtMTainted) inv.locations;
-  Scry.Db.setTupleAt dbT Scry.rtMTainted lRows
+    (Scry.Db.tupleAt dbT Scry.RuleTaint.rtMTainted) inv.locations;
+  Scry.Db.setTupleAt dbT Scry.RuleTaint.rtMTainted lRows
 
 /-- An EDB state whose `tainted` relation is the invariant and whose `mtainted`
 relation is the seed locations plus the invariant's derived locations. `evalAtoms`
@@ -221,12 +221,12 @@ def Scry.invState (st : Scry.State Nat) (inv : Scry.Inv) : Scry.State Nat :=
 only see the sources the claim is about. Memory seeds are kept: their provenance is
 outside this function, so they are conservatively part of every claim. -/
 def Scry.selectSources (db : Scry.Db Nat) (selected : List Nat) : Scry.Db Nat :=
-  let db := if Scry.natMem Scry.rtSrc selected then db
-    else Scry.Db.setTupleAt db Scry.rtSrc Scry.TupleRel.empty;
-  let db := if Scry.natMem Scry.rtParam selected then db
-    else Scry.Db.setTupleAt db Scry.rtParam Scry.TupleRel.empty;
-  let db := if Scry.natMem Scry.rtRetSrc selected then db
-    else Scry.Db.setTupleAt db Scry.rtRetSrc Scry.TupleRel.empty;
+  let db := if Scry.natMem Scry.RuleTaint.rtSrc selected then db
+    else Scry.Db.setTupleAt db Scry.RuleTaint.rtSrc Scry.TupleRel.empty;
+  let db := if Scry.natMem Scry.RuleTaint.rtParam selected then db
+    else Scry.Db.setTupleAt db Scry.RuleTaint.rtParam Scry.TupleRel.empty;
+  let db := if Scry.natMem Scry.RuleTaint.rtRetSrc selected then db
+    else Scry.Db.setTupleAt db Scry.RuleTaint.rtRetSrc Scry.TupleRel.empty;
   db
 
 /-- A claim row's column as a `Nat` (absent columns read as 0). `Scry.Taint` also
@@ -280,7 +280,7 @@ def Scry.checkRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
     (inv : Scry.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
   match r.head with
   | .tuple rel args =>
-    if Nat.beq rel Scry.rtTainted then
+    if Nat.beq rel Scry.RuleTaint.rtTainted then
       Scry.firstBadInstance args inv.tainted ri
         (Scry.evalAtoms p.ops stI r.body Scry.Env.empty)
     else .none
@@ -298,7 +298,7 @@ def Scry.checkLocRuleClosed (p : Scry.Program Nat) (stI : Scry.State Nat)
     (inv : Scry.Inv) (ri : Nat) (r : Scry.Rule Nat) : Option String :=
   match r.head with
   | .tuple rel args =>
-    if Nat.beq rel Scry.rtMTainted then
+    if Nat.beq rel Scry.RuleTaint.rtMTainted then
       Scry.firstBadLocInstance args inv.locations ri
         (Scry.evalAtoms p.ops stI r.body Scry.Env.empty)
     else .none
@@ -320,17 +320,17 @@ def Scry.renderClaimRow (row : List U64) : String :=
 
 /-- The name of a taint relation, for a counterexample's path. -/
 def Scry.relName (rel : Nat) : String :=
-  if Nat.beq rel Scry.rtFlow then "flow"
-  else if Nat.beq rel Scry.rtSrc then "src"
-  else if Nat.beq rel Scry.rtSink then "sink"
-  else if Nat.beq rel Scry.rtTainted then "tainted"
-  else if Nat.beq rel Scry.rtSan then "san"
-  else if Nat.beq rel Scry.rtGen then "gen"
-  else if Nat.beq rel Scry.rtParam then "param"
-  else if Nat.beq rel Scry.rtRetSrc then "retsrc"
-  else if Nat.beq rel Scry.rtMStore then "store"
-  else if Nat.beq rel Scry.rtMLoad then "load"
-  else if Nat.beq rel Scry.rtMTainted then "mtainted"
+  if Nat.beq rel Scry.RuleTaint.rtFlow then "flow"
+  else if Nat.beq rel Scry.RuleTaint.rtSrc then "src"
+  else if Nat.beq rel Scry.RuleTaint.rtSink then "sink"
+  else if Nat.beq rel Scry.RuleTaint.rtTainted then "tainted"
+  else if Nat.beq rel Scry.RuleTaint.rtSan then "san"
+  else if Nat.beq rel Scry.RuleTaint.rtGen then "gen"
+  else if Nat.beq rel Scry.RuleTaint.rtParam then "param"
+  else if Nat.beq rel Scry.RuleTaint.rtRetSrc then "retsrc"
+  else if Nat.beq rel Scry.RuleTaint.rtMStore then "store"
+  else if Nat.beq rel Scry.RuleTaint.rtMLoad then "load"
+  else if Nat.beq rel Scry.RuleTaint.rtMTainted then "mtainted"
   else "rel " ++ Nat.repr rel
 
 /-- The positive body atoms of a matching instance, as `relation(row)` strings. -/
@@ -357,7 +357,7 @@ def Scry.taintedAtomPair (body : List Scry.Atom) (env : Scry.Env Nat) : Option (
   | .nil => .none
   | .cons a rest => match a with
     | .pos rel args =>
-      if Nat.beq rel Scry.rtTainted then
+      if Nat.beq rel Scry.RuleTaint.rtTainted then
         .some (Scry.rowPair (List.map (Scry.Term.eval env.vals) args))
       else Scry.taintedAtomPair rest env
     | _ => Scry.taintedAtomPair rest env
@@ -365,9 +365,9 @@ def Scry.taintedAtomPair (body : List Scry.Atom) (env : Scry.Env Nat) : Option (
 /-- A seed fact at `(n,v)`, with its relation name. -/
 def Scry.seedStep (st : Scry.State Nat) (n v : Nat) : Option String :=
   let row := [U64.ofNat n, U64.ofNat v];
-  if Scry.Db.memTuple st.db Scry.rtSrc row then .some ("src" ++ Scry.showPair (n, v))
-  else if Scry.Db.memTuple st.db Scry.rtParam row then .some ("param" ++ Scry.showPair (n, v))
-  else if Scry.Db.memTuple st.db Scry.rtRetSrc row then
+  if Scry.Db.memTuple st.db Scry.RuleTaint.rtSrc row then .some ("src" ++ Scry.showPair (n, v))
+  else if Scry.Db.memTuple st.db Scry.RuleTaint.rtParam row then .some ("param" ++ Scry.showPair (n, v))
+  else if Scry.Db.memTuple st.db Scry.RuleTaint.rtRetSrc row then
     .some ("retsrc" ++ Scry.showPair (n, v))
   else .none
 
@@ -376,7 +376,7 @@ def Scry.findLoad (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
     Option (Nat × Nat × Nat) :=
   match List.find (fun m => Scry.pairEq
       (Scry.matchHeadPair m [Scry.Term.var 0, Scry.Term.var 1]) (n, v))
-      (Scry.evalAtoms p.ops st Scry.rtRuleMemLoad.body Scry.Env.empty) with
+      (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleMemLoad.body Scry.Env.empty) with
   | .none => .none
   | .some m => .some (Scry.termNat m.1.vals 2, n, v)
 
@@ -385,7 +385,7 @@ def Scry.findTransfer (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
     Option (Nat × Nat) :=
   match List.find (fun m => Scry.pairEq
       (Scry.matchHeadPair m [Scry.Term.var 2, Scry.Term.var 3]) (n, v))
-      (Scry.evalAtoms p.ops st Scry.rtRuleProp.body Scry.Env.empty) with
+      (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleProp.body Scry.Env.empty) with
   | .none => .none
   | .some m => .some (Scry.termNat m.1.vals 0, Scry.termNat m.1.vals 1)
 
@@ -393,7 +393,7 @@ def Scry.findTransfer (p : Scry.Program Nat) (st : Scry.State Nat) (n v : Nat) :
 def Scry.findStore (p : Scry.Program Nat) (st : Scry.State Nat) (l : Nat) :
     Option (Nat × Nat × Nat) :=
   match List.find (fun m => Nat.beq (Scry.termNat m.1.vals 0) l)
-      (Scry.evalAtoms p.ops st Scry.rtRuleMemStore.body Scry.Env.empty) with
+      (Scry.evalAtoms p.ops st Scry.RuleTaint.rtRuleMemStore.body Scry.Env.empty) with
   | .none => .none
   | .some m => .some (Scry.termNat m.1.vals 1, Scry.termNat m.1.vals 2,
       Scry.termNat m.1.vals 3)
@@ -465,7 +465,7 @@ def Scry.checkAlertRules (p : Scry.Program Nat) (stI : Scry.State Nat) :
   | .cons r rest =>
     match r.head with
     | .tuple rel args =>
-      if Nat.beq rel Scry.rtAlert then
+      if Nat.beq rel Scry.RuleTaint.rtAlert then
         match Scry.evalAtoms p.ops stI r.body Scry.Env.empty with
         | .nil => Scry.checkAlertRules p stI rest
         | .cons m _ => .some (Scry.alertWitness p stI args r.body m)
@@ -477,9 +477,9 @@ def Scry.sourceRows (st : Scry.State Nat) (rels : List Nat) : Nat :=
   List.foldl (fun acc r => Nat.add acc (Scry.Db.relSize st.db r)) 0 rels
 
 def Scry.claimSource (r : Nat) : String :=
-  if Nat.beq r Scry.rtSrc then "src"
-  else if Nat.beq r Scry.rtParam then "param"
-  else if Nat.beq r Scry.rtRetSrc then "retsrc"
+  if Nat.beq r Scry.RuleTaint.rtSrc then "src"
+  else if Nat.beq r Scry.RuleTaint.rtParam then "param"
+  else if Nat.beq r Scry.RuleTaint.rtRetSrc then "retsrc"
   else "rel " ++ Nat.repr r
 
 def Scry.showSources (rels : List Nat) : String :=
@@ -495,25 +495,25 @@ def Scry.renderNatRow (row : List Nat) : String :=
   "(" ++ String.intercalate "," (List.map Nat.repr row) ++ ")"
 
 def Scry.guardRowsOf (st : Scry.State Nat) : List (List Nat) :=
-  List.map Scry.rtNats (Scry.rtRows st Scry.rtGuard)
+  List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtGuard)
 
 def Scry.useRowsOf (st : Scry.State Nat) : List (List Nat) :=
-  List.map Scry.rtNats (Scry.rtRows st Scry.rtUse)
+  List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtUse)
 
 def Scry.beforeRowsOf (st : Scry.State Nat) : List (List Nat) :=
-  List.map Scry.rtNats (Scry.rtRows st Scry.rtBefore)
+  List.map Scry.RuleTaint.rtNats (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtBefore)
 
 /-- Does the cut name `p`? -/
 def Scry.cutMem (p : Nat) (cut : List Nat) : Bool := List.any (Nat.beq p) cut
 
 /-- Is `node` before `usePoint` in the EDB's dominance relation? -/
 def Scry.beforeHolds (st : Scry.State Nat) (node usePoint : Nat) : Bool :=
-  Scry.Db.memTuple st.db Scry.rtBefore [U64.ofNat node, U64.ofNat usePoint]
+  Scry.Db.memTuple st.db Scry.RuleTaint.rtBefore [U64.ofNat node, U64.ofNat usePoint]
 
 /-- Is this use a write? The cut quantifies over writes (an index store and a copy
 destination); reads are facts for a future read property. -/
 def Scry.useIsWrite (kind : Nat) : Bool :=
-  Bool.or (Nat.beq kind Scry.useIndexWrite) (Nat.beq kind Scry.useCopyWrite)
+  Bool.or (Nat.beq kind Scry.RuleTaint.useIndexWrite) (Nat.beq kind Scry.RuleTaint.useCopyWrite)
 
 /-- How many writes the cut claim must cover. -/
 def Scry.writeUseCount (st : Scry.State Nat) : Nat :=
@@ -522,17 +522,17 @@ def Scry.writeUseCount (st : Scry.State Nat) : Nat :=
     0 (Scry.useRowsOf st)
 
 def Scry.useKindName (kind : Nat) : String :=
-  if Nat.beq kind Scry.useIndexWrite then "store"
-  else if Nat.beq kind Scry.useIndexRead then "load"
-  else if Nat.beq kind Scry.useCopyWrite then "copy-write"
-  else if Nat.beq kind Scry.useCopyRead then "copy-read"
+  if Nat.beq kind Scry.RuleTaint.useIndexWrite then "store"
+  else if Nat.beq kind Scry.RuleTaint.useIndexRead then "load"
+  else if Nat.beq kind Scry.RuleTaint.useCopyWrite then "copy-write"
+  else if Nat.beq kind Scry.RuleTaint.useCopyRead then "copy-read"
   else "use kind " ++ Nat.repr kind
 
 /-- `value` fits a buffer of `cap` cells: an index must be strictly inside
 (`value < cap`); a copy length may equal the capacity (`value <= cap`). -/
 def Scry.cutFits (kind cap value : Nat) : Bool :=
-  if Nat.beq kind Scry.useIndexWrite then Nat.lt value cap
-  else if Nat.beq kind Scry.useIndexRead then Nat.lt value cap
+  if Nat.beq kind Scry.RuleTaint.useIndexWrite then Nat.lt value cap
+  else if Nat.beq kind Scry.RuleTaint.useIndexRead then Nat.lt value cap
   else Nat.le value cap
 
 /-- The known-constant code of a use: `none` for "not a constant", `some k` for `k`. -/
@@ -683,14 +683,14 @@ def Scry.vacuity (st : Scry.State Nat) (c : Scry.Claim) : Option String :=
   match c.property with
   | .noFlow =>
     if Nat.beq (Nat.add (Scry.sourceRows st sel)
-        (Scry.Db.relSize st.db Scry.rtMTainted)) 0 then
+        (Scry.Db.relSize st.db Scry.RuleTaint.rtMTainted)) 0 then
       .some ("the claim's source set is empty (no rows in " ++ Scry.showSources sel ++
         ", and no tainted-location seeds)")
-    else if Nat.beq (Scry.Db.relSize st.db Scry.rtSink) 0 then
+    else if Nat.beq (Scry.Db.relSize st.db Scry.RuleTaint.rtSink) 0 then
       .some "the claim's sink set is empty (no sink rows in this function)"
     else .none
   | .constantOrBound =>
-    if Nat.beq (Scry.Db.relSize st.db Scry.rtSink) 0 then
+    if Nat.beq (Scry.Db.relSize st.db Scry.RuleTaint.rtSink) 0 then
       .some "the claim's sink set is empty (no sink rows in this function)"
     else .none
   | .cut => .none
@@ -751,7 +751,7 @@ inductive Scry.Search where
 
 /-- Rows of an EDB relation as invariant rows. -/
 def Scry.rowsOf (st : Scry.State Nat) (rel : Nat) : List (Nat × Nat) :=
-  List.map Scry.rowPair (Scry.rtRows st rel)
+  List.map Scry.rowPair (Scry.RuleTaint.rtRows st rel)
 
 /-- Add every head of rule `r` (tainted rows or tainted locations) derivable in one
 round whose tainted/mtainted premises are in `inv`. -/
@@ -760,12 +760,12 @@ def Scry.closeOne (p : Scry.Program Nat) (st : Scry.State Nat)
   let stI := Scry.invState st inv;
   match r.head with
   | .tuple rel args =>
-    if Nat.beq rel Scry.rtTainted then
+    if Nat.beq rel Scry.RuleTaint.rtTainted then
       let t := List.foldl (fun (acc : List (Nat × Nat)) (m : Scry.Env Nat × List Nat) =>
         Scry.invAdd (Scry.rowPair (List.map (Scry.Term.eval m.1.vals) args)) acc)
         inv.tainted (Scry.evalAtoms p.ops stI r.body Scry.Env.empty);
       Scry.Inv.mk t inv.locations
-    else if Nat.beq rel Scry.rtMTainted then
+    else if Nat.beq rel Scry.RuleTaint.rtMTainted then
       let m := List.foldl (fun (acc : List Nat) (m : Scry.Env Nat × List Nat) =>
         Scry.invLocAdd (Scry.claimRowNat (List.map (Scry.Term.eval m.1.vals) args) 0) acc)
         inv.locations (Scry.evalAtoms p.ops stI r.body Scry.Env.empty);
@@ -794,8 +794,8 @@ def Scry.closeFix (p : Scry.Program Nat) (st : Scry.State Nat) :
 /-- The number of closure rounds a script may take: at most one row per EDB fact. -/
 def Scry.roundBudget (st : Scry.State Nat) : Nat :=
   Nat.succ (List.foldl (fun acc r => Nat.add acc (Scry.Db.relSize st.db r)) 0
-    [Scry.rtFlow, Scry.rtGen, Scry.rtSrc, Scry.rtParam, Scry.rtRetSrc,
-     Scry.rtMStore, Scry.rtMLoad, Scry.rtMTainted])
+    [Scry.RuleTaint.rtFlow, Scry.RuleTaint.rtGen, Scry.RuleTaint.rtSrc, Scry.RuleTaint.rtParam, Scry.RuleTaint.rtRetSrc,
+     Scry.RuleTaint.rtMStore, Scry.RuleTaint.rtMLoad, Scry.RuleTaint.rtMTainted])
 
 /-- The rule at index `ri`, if any. -/
 def Scry.ruleAt (p : Scry.Program Nat) (ri : Nat) : Option (Scry.Rule Nat) :=

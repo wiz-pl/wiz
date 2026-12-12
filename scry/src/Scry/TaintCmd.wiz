@@ -672,10 +672,10 @@ def Scry.boundaryFindings (uri : String) (idx : Scry.TextIndex) (tu : Scry.Lower
 
 /-- The points-to diagnostics as warning findings, located with the same origin map the
 findings use. -/
-def Scry.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.MemWarning) :
+def Scry.memoryFindings (origins : Scry.OriginMap) (ws : List Scry.RuleTaint.MemWarning) :
     List Scry.BoundaryFinding :=
   List.map (fun w => Scry.BoundaryFinding.mk
-    (Scry.MemWarnKind.ruleId w.kind) w.detail
+    (Scry.RuleTaint.MemWarnKind.ruleId w.kind) w.detail
     w.func w.point (Scry.originAt origins w.func w.point)) ws
 
 -- ## Derivation status
@@ -835,7 +835,7 @@ def Scry.boundaryFields (b : Scry.BoundaryFinding) : List (String × Json) :=
   let loc := match b.origin with
     | .some o => Scry.originJson o
     | .none => Json.mkObj [("function", Json.mkStr b.func), ("programPoint", Json.ofNat b.point)];
-  let kindText := match Scry.memoryRuleId b.rule with
+  let kindText := match Scry.RuleTaint.memoryRuleId b.rule with
     | .true => "memory"
     | .false => "boundary";
   [ ("rule", Json.mkStr b.rule)
@@ -951,9 +951,9 @@ function-heavy file (e.g. tree-sitter's `query.c`) show where it is instead of r
 silently for a minute. -/
 partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : String)
     (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
-    (entries : List (String × Nat)) (plans : List Scry.FuncPlan)
-    (allMems : List Scry.MemSeed) (sums : List Scry.Summary) (funcs : List Scry.Wil.Func)
-    (i total : Nat) : Sys.EIO (List Scry.FuncResult) :=
+    (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
+    (allMems : List Scry.RuleTaint.MemSeed) (sums : List Scry.Summary) (funcs : List Scry.Wil.Func)
+    (i total : Nat) : Sys.EIO (List Scry.RuleTaint.FuncResult) :=
   match funcs with
   | .nil => Sys.EIO.pure .nil
   | .cons fn rest => do
@@ -972,7 +972,7 @@ partial def Scry.evalAllStaged (o : Scry.TaintOpts) (startMs : Nat) (tag : Strin
       | .nil => Scry.evalWithEntriesModels o.models graph pack pt entries sums fn;
     let plans' := match plans with
       | .cons _ prest => prest
-      | .nil => (List.nil : List Scry.FuncPlan);
+      | .nil => (List.nil : List Scry.RuleTaint.FuncPlan);
     rs ← Scry.evalAllStaged o startMs tag graph pack pt entries plans' allMems sums rest
       (Nat.succ i) total;
     Sys.EIO.pure (List.cons r rs)
@@ -985,14 +985,14 @@ structure Scry.SummaryRun where
   complete : Bool
   /-- The per-function results of the **last** round. They are the final results when
   `complete` (the summaries did not move); otherwise the caller re-evaluates. -/
-  results : List Scry.FuncResult
+  results : List Scry.RuleTaint.FuncResult
 
 /-- The summary Scry.AiFixpoint.fixpoint, one round at a time (so `--timeout` and progress can act
 between rounds). Returns the summaries, the rounds run, whether it converged, and the
 last round's results. -/
 partial def Scry.summaryRounds (o : Scry.TaintOpts) (startMs : Nat)
     (p : Scry.Wil.Program) (graph : Scry.CallGraph) (pack : Scry.RulePack) (pt : Scry.PtResult)
-    (entries : List (String × Nat)) (plans : List Scry.FuncPlan)
+    (entries : List (String × Nat)) (plans : List Scry.RuleTaint.FuncPlan)
     (fuel rounds : Nat) (sums : List Scry.Summary) :
     Sys.EIO Scry.SummaryRun :=
   match fuel with
@@ -1110,7 +1110,7 @@ def Scry.analyzeLowered (o : Scry.TaintOpts) (startMs : Nat) (text : String)
   -- The memory analyses are the registry's rows: the model pack is in the input
   -- record, and this call is the only pipeline hook.
   let analyses := Scry.Registry.runAnalyses Scry.Registry.analyses models pack prog pt results;
-  let nulls : List Scry.MemWarning := match o.nullDeref, nullTables with
+  let nulls : List Scry.RuleTaint.MemWarning := match o.nullDeref, nullTables with
     | .true, .some tablesOf => Scry.Nullness.nullDerefWarningsWith prog tablesOf
     | .true, .none => Scry.Nullness.nullDerefWarnings prog
     | .false, _ => .nil;

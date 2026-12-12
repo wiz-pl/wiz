@@ -124,8 +124,8 @@ def Scry.boundsCeilDiv (a b : Nat) : Nat :=
 
 -- ## Taint of the index / length
 
-def Scry.boundsUntrustedAt (r : Scry.FuncResult) (point var : Nat) : Bool :=
-  Scry.taintAtUse r.plan.info (Scry.resultTaint r) point var
+def Scry.boundsUntrustedAt (r : Scry.RuleTaint.FuncResult) (point var : Nat) : Bool :=
+  Scry.RuleTaint.taintAtUse r.plan.info (Scry.RuleTaint.resultTaint r) point var
 
 -- ## Constants reached at a point
 
@@ -243,13 +243,13 @@ def Scry.boundsFinding (rule : Scry.MemoryRule) (fn : Scry.Wil.Func) (point var 
   Scry.RuleFinding.mk rule.id rule.severity rule.message Scry.FindingKind.memory
     fn.name point what var [a, s]
 
-def Scry.boundsWarning (func : String) (point : Nat) (what : String) : Scry.MemWarning :=
-  Scry.MemWarning.mk Scry.MemWarnKind.unknownMemory func point
+def Scry.boundsWarning (func : String) (point : Nat) (what : String) : Scry.RuleTaint.MemWarning :=
+  Scry.RuleTaint.MemWarning.mk Scry.RuleTaint.MemWarnKind.unknownMemory func point
     (what ++ ": the object has no statically known size")
 
 structure Scry.BoundsResult where
   findings : List Scry.RuleFinding
-  warnings : List Scry.MemWarning
+  warnings : List Scry.RuleTaint.MemWarning
 
 def Scry.boundsEmpty : Scry.BoundsResult := Scry.BoundsResult.mk .nil .nil
 
@@ -310,7 +310,7 @@ def Scry.boundsCapCheck (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Func) (g 
 
 /-- Check one reached `gepVar` definition at an access. -/
 def Scry.boundsIndexSite (writeRule readRule : Option Scry.MemoryRule)
-    (pt : Scry.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult)
+    (pt : Scry.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult)
     (fn : Scry.Wil.Func) (g : Scry.Fn) (access : Nat) (site : Scry.BoundsIndexSite)
     (write : Bool) : Scry.BoundsResult :=
   match Scry.boundsUntrustedAt r site.point site.index.index with
@@ -328,7 +328,7 @@ def Scry.boundsIndexSite (writeRule readRule : Option Scry.MemoryRule)
 
 /-- Check one subscript site at an access: a write or a read through `var`. -/
 def Scry.boundsIndexAt (writeRule readRule : Option Scry.MemoryRule)
-    (pt : Scry.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult)
+    (pt : Scry.PtResult) (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult)
     (fn : Scry.Wil.Func) (g : Scry.Fn) (access var : Nat) (write : Bool) : Scry.BoundsResult :=
   List.foldr (fun site acc =>
     Scry.boundsAppend acc
@@ -372,7 +372,7 @@ def Scry.boundsCopyCaps (rule : Option Scry.MemoryRule) (fn : Scry.Wil.Func) (g 
 `memcpy` and friends are the read side (the source they read). -/
 def Scry.boundsCopyAtWith (models : Scry.Models.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.BoundsResult :=
   match Scry.boundsCopyShapeWith models name (List.length args) with
   | .none => Scry.boundsEmpty
@@ -392,7 +392,7 @@ def Scry.boundsCopyAtWith (models : Scry.Models.ModelPack)
               (Scry.boundsPtrCaps pt sizes fn.name srcVar)
 
 def Scry.boundsCopyAt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : Scry.BoundsResult :=
   Scry.boundsCopyAtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g point name args
 
@@ -406,14 +406,14 @@ recorded in `wiz-notes/scry-generic-engine.md`). -/
 structure Scry.BoundsUnit where
   name : String
   events : List (Nat × Scry.Engine.Event)
-  result : Scry.FuncResult
+  result : Scry.RuleTaint.FuncResult
 
 /-- Dispatch one event. This replaces the Wil-constructor match: a `store`, a `load` and
 a direct `call` are the only events with a bounds obligation; everything else is
 `boundsEmpty`. -/
 def Scry.boundsEventStmtWith (models : Scry.Models.ModelPack)
     (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Scry.Wil.Func)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func)
     (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
   match e with
   | .store p _ => Scry.boundsIndexAt writeRule readRule pt sizes r fn g n p .true
@@ -423,7 +423,7 @@ def Scry.boundsEventStmtWith (models : Scry.Models.ModelPack)
   | _ => Scry.boundsEmpty
 
 def Scry.boundsEventStmt (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (fn : Scry.Wil.Func)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (fn : Scry.Wil.Func)
     (g : Scry.Fn) (n : Nat) (e : Scry.Engine.Event) : Scry.BoundsResult :=
   Scry.boundsEventStmtWith Scry.Models.defaultModels writeRule readRule pt sizes r fn g n e
 
@@ -432,7 +432,7 @@ def Scry.boundsOfUnitWith (models : Scry.Models.ModelPack)
     (sizes : List ((String × Nat) × Nat)) (u : Scry.BoundsUnit) : Scry.BoundsResult :=
   let r0 := u.result;
   let g := r0.plan.info.g;
-  let run := fun (r : Scry.FuncResult) => List.foldr (fun (pe : Nat × Scry.Engine.Event) acc =>
+  let run := fun (r : Scry.RuleTaint.FuncResult) => List.foldr (fun (pe : Nat × Scry.Engine.Event) acc =>
     Scry.boundsAppend acc
       (Scry.boundsEventStmtWith models writeRule readRule pt sizes r r.fn g pe.1 pe.2))
     Scry.boundsEmpty u.events;
@@ -455,7 +455,7 @@ def Scry.boundsOfUnit (writeRule readRule : Option Scry.MemoryRule) (pt : Scry.P
 function order, `Scry.evalAllStaged`). Each unit's events are the semantics' events for
 that function, in the order the semantics emitted them. -/
 def Scry.boundsUnits (es : List (Scry.Engine.ObservedEvent Scry.Engine.Event))
-    (rs : List Scry.FuncResult) :
+    (rs : List Scry.RuleTaint.FuncResult) :
     List Scry.BoundsUnit :=
   Scry.concatLists (fun r =>
     List.cons (Scry.BoundsUnit.mk r.fn.name
@@ -471,7 +471,7 @@ shapes from `models`. `s` supplies the event projection (`s.events p`); the defa
 `Scry.Engine.Wil.concrete` and `Scry.Models.defaultModels`. -/
 def Scry.boundsCheckWithModels (models : Scry.Models.ModelPack) (s : Scry.Engine.Sem Scry.Engine.Event)
     (p : s.Ir) (pt : Scry.PtResult) (pack : Scry.RulePack)
-    (rs : List Scry.FuncResult) : Scry.BoundsResult :=
+    (rs : List Scry.RuleTaint.FuncResult) : Scry.BoundsResult :=
   let wr := pack.memoryRuleFor "out-of-bounds-write";
   let rr := pack.memoryRuleFor "out-of-bounds-read";
   match wr, rr with
@@ -483,7 +483,7 @@ def Scry.boundsCheckWithModels (models : Scry.Models.ModelPack) (s : Scry.Engine
       (Scry.boundsUnits es rs))
 
 def Scry.boundsCheckWith (s : Scry.Engine.Sem Scry.Engine.Event) (p : s.Ir) (pt : Scry.PtResult)
-    (pack : Scry.RulePack) (rs : List Scry.FuncResult) : Scry.BoundsResult :=
+    (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) : Scry.BoundsResult :=
   Scry.boundsCheckWithModels Scry.Models.defaultModels s p pt pack rs
 
 /-- Run the two out-of-bounds rules of `pack`. Neither rule in the pack means no
@@ -491,29 +491,29 @@ findings and no diagnostics; the pack is still the only way to enable the family
 This is the **default instantiation**: Wil's concrete semantics and the default model
 pack, byte-for-byte the analysis that ran before the `Sem` parameter existed. -/
 def Scry.boundsCheckModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.FuncResult) :
+    (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
     Scry.BoundsResult :=
   Scry.boundsCheckWithModels models Scry.Engine.Wil.concrete (Scry.Engine.WilTarget.mk p "" .nil)
     pt pack rs
 
 def Scry.boundsCheck (p : Scry.Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack)
-    (rs : List Scry.FuncResult) : Scry.BoundsResult :=
+    (rs : List Scry.RuleTaint.FuncResult) : Scry.BoundsResult :=
   Scry.boundsCheckModels Scry.Models.defaultModels p pt pack rs
 
 /-- `boundsCheckModels`' findings. -/
 def Scry.boundsFindingsWithModels (models : Scry.Models.ModelPack) (p : Scry.Wil.Program)
-    (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.FuncResult) :
+    (pt : Scry.PtResult) (pack : Scry.RulePack) (rs : List Scry.RuleTaint.FuncResult) :
     List Scry.RuleFinding :=
   (Scry.boundsCheckModels models p pt pack rs).findings
 
 /-- Flatten the one-element list `boundsCheck` builds (kept explicit so the order is the
 function order and each function's point order). -/
 def Scry.boundsFindings (p : Scry.Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack)
-    (rs : List Scry.FuncResult) : List Scry.RuleFinding :=
+    (rs : List Scry.RuleTaint.FuncResult) : List Scry.RuleFinding :=
   (Scry.boundsCheck p pt pack rs).findings
 
 def Scry.boundsWarnings (p : Scry.Wil.Program) (pt : Scry.PtResult) (pack : Scry.RulePack)
-    (rs : List Scry.FuncResult) : List Scry.MemWarning :=
+    (rs : List Scry.RuleTaint.FuncResult) : List Scry.RuleTaint.MemWarning :=
   (Scry.boundsCheck p pt pack rs).warnings
 
 -- ## Guard and use facts for the prover's cut
@@ -604,7 +604,7 @@ capacity of its base. `kind` is `useIndexWrite` or `useIndexRead`. A capacity of
 the lowering's "unknown" marker and is kept: a write into an unknown extent is a refusal,
 not a silent pass. -/
 def Scry.boundsIndexUsesAt (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (g : Scry.Fn)
     (access var kind : Nat) : List (List Nat) :=
   Scry.concatLists (fun site =>
     List.map (fun cap =>
@@ -618,7 +618,7 @@ def Scry.boundsIndexUsesAt (pt : Scry.PtResult)
 source (when the shape has one) a read. The count is the length; an unknown capacity is
 kept as `0` for the same reason as above. -/
 def Scry.boundsCopyUsesAtWith (models : Scry.Models.ModelPack) (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : List (List Nat) :=
   match Scry.boundsCopyShapeWith models name (List.length args) with
   | .none => .nil
@@ -630,7 +630,7 @@ def Scry.boundsCopyUsesAtWith (models : Scry.Models.ModelPack) (pt : Scry.PtResu
         | .none => .nil
         | .some dstVar => List.map (fun cap =>
             [point, countVar, Scry.boundsLocIdOf pt cap.1, cap.2,
-             Scry.useCopyWrite, konst])
+             Scry.RuleTaint.useCopyWrite, konst])
             (Scry.boundsPtrCaps pt sizes r.fn.name dstVar);
       let srcUses : List (List Nat) := match shape.src with
         | .none => .nil
@@ -638,25 +638,25 @@ def Scry.boundsCopyUsesAtWith (models : Scry.Models.ModelPack) (pt : Scry.PtResu
           | .none => .nil
           | .some srcVar => List.map (fun cap =>
               [point, countVar, Scry.boundsLocIdOf pt cap.1, cap.2,
-               Scry.useCopyRead, konst])
+               Scry.RuleTaint.useCopyRead, konst])
               (Scry.boundsPtrCaps pt sizes r.fn.name srcVar);
       List.append dstUses srcUses
 
 def Scry.boundsCopyUsesAt (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (g : Scry.Fn)
     (point : Nat) (name : String) (args : List Nat) : List (List Nat) :=
   Scry.boundsCopyUsesAtWith Scry.Models.defaultModels pt sizes r g point name args
 
 /-- The `use` rows one statement contributes: index writes and reads, and copy/read
 calls (whose destination is the write side). -/
 def Scry.boundsUseRowsAt (pt : Scry.PtResult)
-    (sizes : List ((String × Nat) × Nat)) (r : Scry.FuncResult) (g : Scry.Fn)
+    (sizes : List ((String × Nat) × Nat)) (r : Scry.RuleTaint.FuncResult) (g : Scry.Fn)
     (n : Nat) : List (List Nat) :=
   match Scry.nodeStmt g n with
   | .some (.store p _ _) =>
-    Scry.boundsIndexUsesAt pt sizes r g n p.index Scry.useIndexWrite
+    Scry.boundsIndexUsesAt pt sizes r g n p.index Scry.RuleTaint.useIndexWrite
   | .some (.assign _ (.load p) _) =>
-    Scry.boundsIndexUsesAt pt sizes r g n p.index Scry.useIndexRead
+    Scry.boundsIndexUsesAt pt sizes r g n p.index Scry.RuleTaint.useIndexRead
   | .some (.call _ (.direct name) args _) =>
     Scry.boundsCopyUsesAt pt sizes r g n name (List.map (fun v => v.index) args)
   | _ => .nil
@@ -683,7 +683,7 @@ are computed here when the production plan is flow-only (`dom` empty), exactly a
 uses (`boundsPtrCaps`), so the cut and the out-of-bounds findings cannot disagree about
 an extent. -/
 def Scry.boundsFactsOfFuncWith (models : Scry.Models.ModelPack) (pt : Scry.PtResult)
-    (r : Scry.FuncResult) : Scry.BoundsFacts :=
+    (r : Scry.RuleTaint.FuncResult) : Scry.BoundsFacts :=
   let fn := r.fn;
   let g := r.plan.info.g;
   let sizes := Scry.boundsSizesOfFunc fn;
@@ -698,15 +698,15 @@ def Scry.boundsFactsOfFuncWith (models : Scry.Models.ModelPack) (pt : Scry.PtRes
     (Scry.boundsUsePoints uses);
   Scry.BoundsFacts.mk guardRows uses beforeRows
 
-def Scry.boundsFactsOfFunc (pt : Scry.PtResult) (r : Scry.FuncResult) :
+def Scry.boundsFactsOfFunc (pt : Scry.PtResult) (r : Scry.RuleTaint.FuncResult) :
     Scry.BoundsFacts :=
   Scry.boundsFactsOfFuncWith Scry.Models.defaultModels pt r
 
 /-- Add the guard/use/before rows to a function's EDB. -/
 def Scry.addBoundsFacts (st : Scry.State Nat) (f : Scry.BoundsFacts) : Scry.State Nat :=
   let st := List.foldr (fun row acc =>
-    Scry.State.addTuple acc Scry.rtGuard (List.map U64.ofNat row)) st f.guards;
+    Scry.State.addTuple acc Scry.RuleTaint.rtGuard (List.map U64.ofNat row)) st f.guards;
   let st := List.foldr (fun row acc =>
-    Scry.State.addTuple acc Scry.rtUse (List.map U64.ofNat row)) st f.uses;
+    Scry.State.addTuple acc Scry.RuleTaint.rtUse (List.map U64.ofNat row)) st f.uses;
   List.foldr (fun row acc =>
-    Scry.State.addTuple acc Scry.rtBefore (List.map U64.ofNat row)) st f.before
+    Scry.State.addTuple acc Scry.RuleTaint.rtBefore (List.map U64.ofNat row)) st f.before

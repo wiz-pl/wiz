@@ -60,7 +60,7 @@ def main : Nat :=
     Scry.Db.relSize st.db 2 * 10000 +
     Scry.Db.relSize st.db 3 * 1000 +
     Scry.Db.relSize st.db 4 * 100 +
-    Scry.EGraph.numClasses g * 10 +
-    (if Scry.EGraph.sameClass g 1 2 then 1 else 0) +
+    Scry.Egraph.EGraph.numClasses g * 10 +
+    (if Scry.Egraph.EGraph.sameClass g 1 2 then 1 else 0) +
     (if Nat.beq (firstRow st.db 3) 1 then 1000000 else 0) +
-    (if Scry.EGraph.canonical g then 10000000 else 0)
+    (if Scry.Egraph.EGraph.canonical g then 10000000 else 0)

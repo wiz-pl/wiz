@@ -56,14 +56,14 @@ pre-canonical rows only. A canonicalisation-aware witness is future work.
 /-- The e-graphs of the plan, one per equality sort. A sort is dense and small, so a
 list is the right model. -/
 structure Scry.EqSorts where
-  graphs : List (Nat × Scry.EGraph)
+  graphs : List (Nat × Scry.Egraph.EGraph)
 
 def Scry.EqSorts.empty : Scry.EqSorts := Scry.EqSorts.mk .nil
 
-def Scry.EqSorts.graph (sorts : Scry.EqSorts) (s : Nat) : Scry.EGraph :=
-  Scry.assocGet Scry.EGraph.empty s sorts.graphs
+def Scry.EqSorts.graph (sorts : Scry.EqSorts) (s : Nat) : Scry.Egraph.EGraph :=
+  Scry.assocGet Scry.Egraph.EGraph.empty s sorts.graphs
 
-def Scry.EqSorts.setGraph (sorts : Scry.EqSorts) (s : Nat) (g : Scry.EGraph) : Scry.EqSorts :=
+def Scry.EqSorts.setGraph (sorts : Scry.EqSorts) (s : Nat) (g : Scry.Egraph.EGraph) : Scry.EqSorts :=
   Scry.EqSorts.mk (Scry.assocSet s g sorts.graphs)
 
 def Scry.EqSorts.size (sorts : Scry.EqSorts) : Nat := List.length sorts.graphs
@@ -91,7 +91,7 @@ def Scry.eqConcatMap {A B : Type} (f : A → List B) : List A → List B
 
 /-- An empty graph for every sort the schema names. -/
 def Scry.Plan.sorts {L : Type} (p : Scry.Plan L) : Scry.EqSorts :=
-  Scry.EqSorts.mk (List.foldr (fun s acc => .cons (s, Scry.EGraph.empty) acc)
+  Scry.EqSorts.mk (List.foldr (fun s acc => .cons (s, Scry.Egraph.EGraph.empty) acc)
     .nil (Scry.EqCols.sorts p.eqs))
 
 -- ## Equality assertions
@@ -129,11 +129,11 @@ def Scry.Plan.rowsForSort {L : Type} (p : Scry.Plan L) (s : Nat)
     .nil facts
 
 def Scry.planMergeGo {L : Type} (p : Scry.Plan L) (facts : List (Scry.PFact L)) :
-    List (Nat × Scry.EGraph) → Scry.EqSorts × Bool
+    List (Nat × Scry.Egraph.EGraph) → Scry.EqSorts × Bool
   | .nil => (Scry.EqSorts.mk .nil, .false)
   | .cons e rest =>
     let rows := Scry.Plan.rowsForSort p e.1 facts;
-    let m := Scry.EGraph.mergeFacts e.2 rows;
+    let m := Scry.Egraph.EGraph.mergeFacts e.2 rows;
     let r := Scry.planMergeGo p facts rest;
     (Scry.EqSorts.mk (.cons (e.1, m.1) r.1.graphs), Bool.or m.2 r.2)
 
@@ -151,7 +151,7 @@ def Scry.Plan.canonValue {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
     (rel col : Nat) (v : U64) : U64 :=
   match Scry.EqCols.sortAt p.eqs rel col with
   | .none => v
-  | .some s => U64.ofNat (Scry.EGraph.find (sorts.graph s) (UIntN.toNat v))
+  | .some s => U64.ofNat (Scry.Egraph.EGraph.find (sorts.graph s) (UIntN.toNat v))
 
 def Scry.Plan.canonRowFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
     (rel : Nat) : Nat → List U64 → List U64
@@ -343,22 +343,22 @@ readable there, and because the key columns are canonicalised, a guard sees one 
 per e-class after a rebuild. -/
 structure Scry.PlanRewrite (L : Type) where
   sort : Nat
-  rule : Scry.Rewrite
-  holds : Scry.Bindings → Scry.State L → Scry.EqSorts → Bool
+  rule : Scry.Egraph.Rewrite
+  holds : Scry.Egraph.Bindings → Scry.State L → Scry.EqSorts → Bool
 
 /-- One guarded rewrite on one graph: match, keep the matches the guard accepts, union
 each right-hand side, rebuild (congruence closure) when anything happened. -/
 def Scry.Plan.applyRewrite {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
-    (rw : Scry.PlanRewrite L) (g : Scry.EGraph) : Scry.EGraph × Bool :=
-  let m := Scry.EGraph.matches g rw.rule.lhs;
-  let a := Scry.EGraph.applyMatchesGuarded 0 rw.rule
-    (fun b _ => rw.holds b st sorts) Scry.EClassAn.empty m g .false;
-  if a.2 then (Scry.EGraph.rebuild a.1, .true) else (a.1, .false)
+    (rw : Scry.PlanRewrite L) (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph × Bool :=
+  let m := Scry.Egraph.EGraph.matches g rw.rule.lhs;
+  let a := Scry.Egraph.EGraph.applyMatchesGuarded 0 rw.rule
+    (fun b _ => rw.holds b st sorts) Scry.Egraph.EClassAn.empty m g .false;
+  if a.2 then (Scry.Egraph.EGraph.rebuild a.1, .true) else (a.1, .false)
 
 /-- Run every rewrite for sort `s`, newest graph threaded through the guards. -/
 def Scry.Plan.applyRewritesFor {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
-    (s : Nat) (rewrites : List (Scry.PlanRewrite L)) (g : Scry.EGraph) (ch : Bool) :
-    Scry.EGraph × Bool :=
+    (s : Nat) (rewrites : List (Scry.PlanRewrite L)) (g : Scry.Egraph.EGraph) (ch : Bool) :
+    Scry.Egraph.EGraph × Bool :=
   match rewrites with
   | .nil => (g, ch)
   | .cons rw rest =>
@@ -369,7 +369,7 @@ def Scry.Plan.applyRewritesFor {L : Type} (st : Scry.State L) (sorts : Scry.EqSo
 
 def Scry.Plan.applyRewritesGo {L : Type} (st : Scry.State L) (sorts : Scry.EqSorts)
     (rewrites : List (Scry.PlanRewrite L)) :
-    List (Nat × Scry.EGraph) → Scry.EqSorts × Bool
+    List (Nat × Scry.Egraph.EGraph) → Scry.EqSorts × Bool
   | .nil => (Scry.EqSorts.mk .nil, .false)
   | .cons e rest =>
     let a := Scry.Plan.applyRewritesFor st sorts e.1 rewrites e.2 .false;

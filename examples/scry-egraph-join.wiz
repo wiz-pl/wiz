@@ -58,13 +58,13 @@ def plan : Scry.Plan Interval :=
     []
 
 -- e-class ids: 0 = leaf 3, 1 = f 3, 2 = leaf 9, 3 = f 9, 4 = g 3
-def ga : Scry.EGraph :=
-  let e := Scry.EGraph.empty;
-  let c3 := Scry.EGraph.add e (Scry.ENode.leaf 3);
-  let f3 := Scry.EGraph.add c3.1 (Scry.ENode.mk 10 [c3.2]);
-  let c9 := Scry.EGraph.add f3.1 (Scry.ENode.leaf 9);
-  let f9 := Scry.EGraph.add c9.1 (Scry.ENode.mk 10 [c9.2]);
-  let g3 := Scry.EGraph.add f9.1 (Scry.ENode.mk 11 [c3.2]);
+def ga : Scry.Egraph.EGraph :=
+  let e := Scry.Egraph.EGraph.empty;
+  let c3 := Scry.Egraph.EGraph.add e (Scry.Egraph.ENode.leaf 3);
+  let f3 := Scry.Egraph.EGraph.add c3.1 (Scry.Egraph.ENode.mk 10 [c3.2]);
+  let c9 := Scry.Egraph.EGraph.add f3.1 (Scry.Egraph.ENode.leaf 9);
+  let f9 := Scry.Egraph.EGraph.add c9.1 (Scry.Egraph.ENode.mk 10 [c9.2]);
+  let g3 := Scry.Egraph.EGraph.add f9.1 (Scry.Egraph.ENode.mk 11 [c3.2]);
   g3.1
 
 def sorts0 : Scry.EqSorts := Scry.EqSorts.setGraph (Scry.Plan.sorts plan) 0 ga
@@ -81,22 +81,22 @@ def db : Scry.State Interval :=
 
 -- the analysis fact the rewrite is guarded by: itv(x) <= [0,5]
 def guardSmall (st : Scry.State Interval) (sorts : Scry.EqSorts)
-    (b : Scry.Bindings) : Bool :=
+    (b : Scry.Egraph.Bindings) : Bool :=
   let g := Scry.EqSorts.graph sorts 0;
-  let cls := Scry.EGraph.find g (Scry.EGraph.classOfVar b 0);
+  let cls := Scry.Egraph.EGraph.find g (Scry.Egraph.EGraph.classOfVar b 0);
   match Scry.Db.findLat st.db 2 [u cls] with
   | .none => .false
   | .some v => Interval.le v (Interval.range 0 5)
 
-def pFx : Scry.Pat := .pnode 10 (.pcons (.var 0) .pnil)
-def pGx : Scry.Pat := .pnode 11 (.pcons (.var 0) .pnil)
+def pFx : Scry.Egraph.Pat := .pnode 10 (.pcons (.var 0) .pnil)
+def pGx : Scry.Egraph.Pat := .pnode 11 (.pcons (.var 0) .pnil)
 
 def rw : Scry.PlanRewrite Interval :=
-  Scry.PlanRewrite.mk 0 (Scry.Rewrite.mk pFx pGx)
+  Scry.PlanRewrite.mk 0 (Scry.Egraph.Rewrite.mk pFx pGx)
     (fun b st sorts => guardSmall st sorts b)
 
-def classOfD (g : Scry.EGraph) (n : Scry.ENode) (d : Nat) : Nat :=
-  match Scry.EGraph.classOf g n with
+def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
+  match Scry.Egraph.EGraph.classOf g n with
   | .none => d
   | .some c => c
 
@@ -118,24 +118,24 @@ def main : Nat :=
   | .some r =>
     let st := r.1;
     let g := Scry.EqSorts.graph r.2 0;
-    let f3 := classOfD g (Scry.ENode.mk 10 [0]) 900;
-    let g3 := classOfD g (Scry.ENode.mk 11 [0]) 901;
-    let f9 := classOfD g (Scry.ENode.mk 10 [2]) 902;
-    let g9 := classOfD g (Scry.ENode.mk 11 [2]) 999;
-    let iv := match Scry.Db.findLat st.db 2 [u (Scry.EGraph.find g f3)] with
+    let f3 := classOfD g (Scry.Egraph.ENode.mk 10 [0]) 900;
+    let g3 := classOfD g (Scry.Egraph.ENode.mk 11 [0]) 901;
+    let f9 := classOfD g (Scry.Egraph.ENode.mk 10 [2]) 902;
+    let g9 := classOfD g (Scry.Egraph.ENode.mk 11 [2]) 999;
+    let iv := match Scry.Db.findLat st.db 2 [u (Scry.Egraph.EGraph.find g f3)] with
       | .none => Interval.ebot
       | .some v => v;
-    let extracted := Scry.EGraph.extract g f3;
+    let extracted := Scry.Egraph.EGraph.extract g f3;
     let extractionOk := match extracted with
       | .none => (.false : Bool)
       | .some t =>
-        if Nat.beq (headD (Scry.ETerm.toList t)) 11 then
-          Nat.beq (List.length (Scry.ETerm.toList t)) 2
+        if Nat.beq (headD (Scry.Egraph.ETerm.toList t)) 11 then
+          Nat.beq (List.length (Scry.Egraph.ETerm.toList t)) 2
         else (.false : Bool);
-    (if Scry.EGraph.sameClass g f3 g3 then 1000000 else 0) +
-    (if Scry.EGraph.sameClass g f9 g9 then 10000 else 0) +
+    (if Scry.Egraph.EGraph.sameClass g f3 g3 then 1000000 else 0) +
+    (if Scry.Egraph.EGraph.sameClass g f9 g9 then 10000 else 0) +
     intervalNat iv * 100 +
-    Scry.EGraph.numClasses g * 10 +
-    (if Scry.EGraph.canonical g then 1 else 0) +
+    Scry.Egraph.EGraph.numClasses g * 10 +
+    (if Scry.Egraph.EGraph.canonical g then 1 else 0) +
     (if Nat.beq g9 999 then 100000 else 100000000) +
     (if extractionOk then 0 else 1000000000)

@@ -611,7 +611,7 @@ value, and an assignment of a maybe-null value to a non-null-annotated variable.
 are read off the same post-Scry.AiFixpoint.fixpoint; they are separate alarm classes so the second can
 be reported where no dereference follows (the CS8600 shape). -/
 def Scry.Nullness.nullWarningsOfCfg (fnName : String) (ncfg : Scry.Nullness.NCfg) (st : Scry.AiFixpoint.AState)
-    (reach : List Nat) : List Scry.MemWarning :=
+    (reach : List Nat) : List Scry.RuleTaint.MemWarning :=
   Scry.concatLists (fun b =>
     let point := b.2.point;
     match Scry.memNat point reach with
@@ -626,14 +626,14 @@ def Scry.Nullness.nullWarningsOfCfg (fnName : String) (ncfg : Scry.Nullness.NCfg
         | .nullableAssign _ => .true
         | _ => .false) alarms;
       List.append
-        (List.map (fun _ => Scry.memWarning Scry.MemWarnKind.nullDereference fnName point
+        (List.map (fun _ => Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.nullDereference fnName point
           (Scry.Nullness.nullDetail b.2)) derefs)
-        (List.map (fun _ => Scry.memWarning Scry.MemWarnKind.nullableAssignment fnName point
+        (List.map (fun _ => Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.nullableAssignment fnName point
           (Scry.Nullness.nullDetail b.2)) assigns)) ncfg.blocks
 
 /-- The nullness warnings of one function, with the frontend's tables. -/
 def Scry.Nullness.nullWarningsOfFuncWith (fn : Scry.Wil.Func) (tab : List (String × Nat))
-    (tbls : Scry.Nullness.NullTables) : List Scry.MemWarning :=
+    (tbls : Scry.Nullness.NullTables) : List Scry.RuleTaint.MemWarning :=
   let g := Scry.flatten fn;
   match Nat.le g.count Scry.Nullness.maxNullPoints with
   | .false => .nil
@@ -645,22 +645,22 @@ def Scry.Nullness.nullWarningsOfFuncWith (fn : Scry.Wil.Func) (tab : List (Strin
     Scry.Nullness.nullWarningsOfCfg fn.name ncfg st reach
 
 /-- The nullness warnings of one function with no frontend facts. -/
-def Scry.Nullness.nullWarningsOfFunc (fn : Scry.Wil.Func) (tab : List (String × Nat)) : List Scry.MemWarning :=
+def Scry.Nullness.nullWarningsOfFunc (fn : Scry.Wil.Func) (tab : List (String × Nat)) : List Scry.RuleTaint.MemWarning :=
   Scry.Nullness.nullWarningsOfFuncWith fn tab Scry.Nullness.NullTables.empty
 
 /-- Deduplicate null warnings by function and point and kind (one per access; a
 dereference and an annotation alarm at the same statement stay separate). -/
-def Scry.Nullness.dedupNullWarnings (ws : List Scry.MemWarning) : List Scry.MemWarning :=
+def Scry.Nullness.dedupNullWarnings (ws : List Scry.RuleTaint.MemWarning) : List Scry.RuleTaint.MemWarning :=
   List.foldl (fun acc w =>
-    let key := w.func ++ "|" ++ Nat.repr w.point ++ "|" ++ Scry.MemWarnKind.show w.kind;
+    let key := w.func ++ "|" ++ Nat.repr w.point ++ "|" ++ Scry.RuleTaint.MemWarnKind.show w.kind;
     match List.any (fun x =>
-      String.eq (x.func ++ "|" ++ Nat.repr x.point ++ "|" ++ Scry.MemWarnKind.show x.kind) key) acc with
+      String.eq (x.func ++ "|" ++ Nat.repr x.point ++ "|" ++ Scry.RuleTaint.MemWarnKind.show x.kind) key) acc with
     | .true => acc
     | .false => List.append acc (List.cons w .nil)) .nil ws
 
 /-- Every nullness warning of a program. `Scry.analyzeWithNull` runs it; the default
 `Scry.analyze` does not (the CLI flag is `--null-deref`). -/
-def Scry.Nullness.nullDerefWarnings (p : Scry.Wil.Program) : List Scry.MemWarning :=
+def Scry.Nullness.nullDerefWarnings (p : Scry.Wil.Program) : List Scry.RuleTaint.MemWarning :=
   let tab := Scry.Nullness.retConstTable p;
   Scry.Nullness.dedupNullWarnings
     (Scry.concatLists (fun fn => Scry.Nullness.nullWarningsOfFunc fn tab) p.funcs)
@@ -669,7 +669,7 @@ def Scry.Nullness.nullDerefWarnings (p : Scry.Wil.Program) : List Scry.MemWarnin
 the `Scry.Wil.Func` itself: parameter facts need the function's parameter count, so a name
 alone is not enough. -/
 def Scry.Nullness.nullDerefWarningsWith (p : Scry.Wil.Program)
-    (tablesOf : Scry.Wil.Func → Scry.Nullness.NullTables) : List Scry.MemWarning :=
+    (tablesOf : Scry.Wil.Func → Scry.Nullness.NullTables) : List Scry.RuleTaint.MemWarning :=
   let tab := Scry.Nullness.retConstTable p;
   Scry.Nullness.dedupNullWarnings
     (Scry.concatLists (fun fn => Scry.Nullness.nullWarningsOfFuncWith fn tab (tablesOf fn)) p.funcs)

@@ -16,8 +16,8 @@ def s : Scry.WgStats := Scry.wgSaturate 8 b.g []
 def bit (x : Bool) : Nat := if x then 1 else 0
 
 def main : Nat :=
-  Scry.EGraph.numClasses s.g * 10000
-  + Scry.EGraph.numNodes s.g * 100
+  Scry.Egraph.EGraph.numClasses s.g * 10000
+  + Scry.Egraph.EGraph.numNodes s.g * 100
   + s.folds * 10
   + s.rewrites
   + bit (String.eq s.stop "fixpoint") * 100000

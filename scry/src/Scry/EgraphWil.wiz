@@ -27,7 +27,7 @@ that engine the two things a program analysis needs:
 
    A fold and an identity are both `union`s: the e-class of the expression is merged
    with the e-class of its result. `wgSaturate` runs a simplify pass, then any extra
-   `Scry.Rewrite` rules (relational e-matching from `Scry.Egraph`), rebuilds for
+   `Scry.Egraph.Rewrite` rules (relational e-matching from `Scry.Egraph`), rebuilds for
    congruence closure, and repeats while something changed, under a **fuel bound**. The
    result reports the classes/nodes, the rounds, the fold and rewrite counts and the stop
    reason (`fixpoint` or `fuel`), so a run is deterministic and inspectable.
@@ -149,12 +149,12 @@ def Scry.wgOpFromUn (op : Nat) : Option Scry.Wil.Op :=
 -- ## Reading a class
 
 /-- The first stored e-node of a class with operator `op`. -/
-def Scry.wgFindNode (g : Scry.EGraph) (op : Nat) (cls : Nat) : Option Scry.ENode :=
-  List.find (fun n => Nat.beq n.op op) (Scry.EGraph.nodesOf g cls)
+def Scry.wgFindNode (g : Scry.Egraph.EGraph) (op : Nat) (cls : Nat) : Option Scry.Egraph.ENode :=
+  List.find (fun n => Nat.beq n.op op) (Scry.Egraph.EGraph.nodesOf g cls)
 
 /-- The operator of the first leaf in a class (a literal or register leaf). -/
-def Scry.wgLeafOp (g : Scry.EGraph) (cls : Nat) : Option Nat :=
-  match List.find (fun n => List.isEmpty n.args) (Scry.EGraph.nodesOf g cls) with
+def Scry.wgLeafOp (g : Scry.Egraph.EGraph) (cls : Nat) : Option Nat :=
+  match List.find (fun n => List.isEmpty n.args) (Scry.Egraph.EGraph.nodesOf g cls) with
   | .some n => .some n.op
   | .none => .none
 
@@ -176,19 +176,19 @@ def Scry.wgVarOf (op : Nat) : Option Nat :=
     if Nat.lt op Scry.wgConstOp then .some (Nat.sub op Scry.wgVarBase) else .none
   else .none
 
-def Scry.wgVarOfNodes : List Scry.ENode → Option Nat
+def Scry.wgVarOfNodes : List Scry.Egraph.ENode → Option Nat
   | .nil => .none
   | .cons n rest => match Scry.wgVarOf n.op with
     | .some i => .some i
     | .none => Scry.wgVarOfNodes rest
 
-def Scry.wgVarOfClass (g : Scry.EGraph) (cls : Nat) : Option Nat :=
-  Scry.wgVarOfNodes (Scry.EGraph.nodesOf g cls)
+def Scry.wgVarOfClass (g : Scry.Egraph.EGraph) (cls : Nat) : Option Nat :=
+  Scry.wgVarOfNodes (Scry.Egraph.EGraph.nodesOf g cls)
 
 /-- A class represented as an integer constant, if it has one. The constant e-node has
 two children: a literal leaf for the bits and one for `2 * width + signed`. -/
-def Scry.wgConstOfClass (g : Scry.EGraph) (cls : Nat) : Option Scry.Wil.Val :=
-  match Scry.wgFindNode g Scry.wgConstOp (Scry.EGraph.find g cls) with
+def Scry.wgConstOfClass (g : Scry.Egraph.EGraph) (cls : Nat) : Option Scry.Wil.Val :=
+  match Scry.wgFindNode g Scry.wgConstOp (Scry.Egraph.EGraph.find g cls) with
   | .none => .none
   | .some n => match n.args with
     | .cons a (.cons t .nil) =>
@@ -201,82 +201,82 @@ def Scry.wgConstOfClass (g : Scry.EGraph) (cls : Nat) : Option Scry.Wil.Val :=
     | _ => .none
 
 /-- A shallow rendering of a class (constant, register, or class id). Rewrite logs use
-this; a full term extractor is `Scry.EGraph.extract`. -/
-def Scry.wgShowClass (g : Scry.EGraph) (cls : Nat) : String :=
+this; a full term extractor is `Scry.Egraph.EGraph.extract`. -/
+def Scry.wgShowClass (g : Scry.Egraph.EGraph) (cls : Nat) : String :=
   match Scry.wgConstOfClass g cls with
   | .some v => Scry.Wil.Val.show v
   | .none => match Scry.wgVarOfClass g cls with
     | .some i => String.append "v" (Nat.repr i)
-    | .none => String.append "c" (Nat.repr (Scry.EGraph.find g cls))
+    | .none => String.append "c" (Nat.repr (Scry.Egraph.EGraph.find g cls))
 
 -- ## Building from Wil
 
 /-- Intern a constant. Integers get a bits leaf and a type leaf; the other values get one
 distinct leaf (`null`, `undef`, or a pointer's block/offset). -/
-def Scry.wgAddConst (g : Scry.EGraph) (v : Scry.Wil.Val) : Scry.EGraph × Nat :=
+def Scry.wgAddConst (g : Scry.Egraph.EGraph) (v : Scry.Wil.Val) : Scry.Egraph.EGraph × Nat :=
   match v with
   | .int w s b =>
-    let a := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgLitBitsOp b));
-    let t := Scry.EGraph.add a.1 (Scry.ENode.leaf (Scry.wgLitTyOp w s));
-    Scry.EGraph.add t.1 (Scry.ENode.mk Scry.wgConstOp [a.2, t.2])
-  | .nul => Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOtherBase 0))
-  | .undef => Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOtherBase 1))
+    let a := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgLitBitsOp b));
+    let t := Scry.Egraph.EGraph.add a.1 (Scry.Egraph.ENode.leaf (Scry.wgLitTyOp w s));
+    Scry.Egraph.EGraph.add t.1 (Scry.Egraph.ENode.mk Scry.wgConstOp [a.2, t.2])
+  | .nul => Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOtherBase 0))
+  | .undef => Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOtherBase 1))
   | .ptr p o =>
-    Scry.EGraph.add g (Scry.ENode.leaf
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf
       (Nat.add Scry.wgOtherBase (Nat.add 2 (Nat.add (Nat.mul p 1000000) o))))
 
 /-- The e-node for a right-hand side. `g.next` keys an opaque value so `alloc`/`havoc`
 (and `slot`/`globalRef`/`fnptr`/`gepVar`) values are never conflated with an existing
 class. -/
-def Scry.wgRhs (g : Scry.EGraph) : Scry.Wil.Rhs → Scry.EGraph × Nat
-  | .use v => Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp v.index))
+def Scry.wgRhs (g : Scry.Egraph.EGraph) : Scry.Wil.Rhs → Scry.Egraph.EGraph × Nat
+  | .use v => Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgVarOp v.index))
   | .cst v => Scry.wgAddConst g v
   | .bin op a b =>
-    let ea := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp a.index));
-    let eb := Scry.EGraph.add ea.1 (Scry.ENode.leaf (Scry.wgVarOp b.index));
-    Scry.EGraph.add eb.1 (Scry.ENode.mk (Scry.wgBinOp op) [ea.2, eb.2])
+    let ea := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgVarOp a.index));
+    let eb := Scry.Egraph.EGraph.add ea.1 (Scry.Egraph.ENode.leaf (Scry.wgVarOp b.index));
+    Scry.Egraph.EGraph.add eb.1 (Scry.Egraph.ENode.mk (Scry.wgBinOp op) [ea.2, eb.2])
   | .un op a =>
-    let ea := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp a.index));
-    Scry.EGraph.add ea.1 (Scry.ENode.mk (Scry.wgUnOp op) [ea.2])
+    let ea := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgVarOp a.index));
+    Scry.Egraph.EGraph.add ea.1 (Scry.Egraph.ENode.mk (Scry.wgUnOp op) [ea.2])
   | .load p =>
-    let ep := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp p.index));
-    Scry.EGraph.add ep.1 (Scry.ENode.mk Scry.wgLoadOp [ep.2])
+    let ep := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgVarOp p.index));
+    Scry.Egraph.EGraph.add ep.1 (Scry.Egraph.ENode.mk Scry.wgLoadOp [ep.2])
   | .gep p off =>
-    let ep := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgVarOp p.index));
-    Scry.EGraph.add ep.1 (Scry.ENode.mk (Nat.add Scry.wgGepBase off) [ep.2])
+    let ep := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgVarOp p.index));
+    Scry.Egraph.EGraph.add ep.1 (Scry.Egraph.ENode.mk (Nat.add Scry.wgGepBase off) [ep.2])
   | .alloc cells =>
-    let c := Scry.EGraph.add g (Scry.ENode.leaf (Scry.wgLitBitsOp cells));
-    Scry.EGraph.add c.1 (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase c.1.next))
+    let c := Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Scry.wgLitBitsOp cells));
+    Scry.Egraph.EGraph.add c.1 (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase c.1.next))
   | .havoc _ =>
-    Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
   -- The points-to right-hand sides are opaque leaves too: a stack slot is a fresh block
   -- (like `alloc`), and a global's or function's address and a variable-index `gep` are
   -- values the fold/identity rules say nothing about, so no class is merged with them.
   | .slot _ =>
-    Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
   | .globalRef _ =>
-    Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
   | .fnptr _ =>
-    Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
   | .gepVar _ _ _ =>
-    Scry.EGraph.add g (Scry.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
+    Scry.Egraph.EGraph.add g (Scry.Egraph.ENode.leaf (Nat.add Scry.wgOpaqueBase g.next))
 
 /-- Build the e-classes of a statement list. Only `assign` makes an e-node;
 `x = e` unions the register leaf with the value's class. Controlled statements are
 ignored (a flow-sensitive build is a later pass). -/
-partial def Scry.wgBuildStmts (g : Scry.EGraph) : List Scry.Wil.Stmt → Scry.EGraph × Nat
+partial def Scry.wgBuildStmts (g : Scry.Egraph.EGraph) : List Scry.Wil.Stmt → Scry.Egraph.EGraph × Nat
   | .nil => (g, 0)
   | .cons s rest =>
     match s with
     | .assign x e _ =>
       let r := Scry.wgRhs g e;
-      let t := Scry.EGraph.add r.1 (Scry.ENode.leaf (Scry.wgVarOp x.index));
-      let u := Scry.EGraph.union t.1 t.2 r.2;
+      let t := Scry.Egraph.EGraph.add r.1 (Scry.Egraph.ENode.leaf (Scry.wgVarOp x.index));
+      let u := Scry.Egraph.EGraph.union t.1 t.2 r.2;
       let rest' := Scry.wgBuildStmts u.1 rest;
       (rest'.1, Nat.succ rest'.2)
     | _ => Scry.wgBuildStmts g rest
 
-partial def Scry.wgBuildBlocks (g : Scry.EGraph) : List Scry.Wil.Block → Scry.EGraph × Nat
+partial def Scry.wgBuildBlocks (g : Scry.Egraph.EGraph) : List Scry.Wil.Block → Scry.Egraph.EGraph × Nat
   | .nil => (g, 0)
   | .cons b rest =>
     let s := Scry.wgBuildStmts g b.stmts;
@@ -285,26 +285,26 @@ partial def Scry.wgBuildBlocks (g : Scry.EGraph) : List Scry.Wil.Block → Scry.
 
 /-- The built graph and its source counts. -/
 structure Scry.WgBuild where
-  g : Scry.EGraph
+  g : Scry.Egraph.EGraph
   funcs : Nat
   stmts : Nat
 
-partial def Scry.wgBuildProgramGo (g : Scry.EGraph) (funcs stmts : Nat) :
+partial def Scry.wgBuildProgramGo (g : Scry.Egraph.EGraph) (funcs stmts : Nat) :
     List Scry.Wil.Func → Scry.WgBuild
-  | .nil => Scry.WgBuild.mk (Scry.EGraph.rebuild g) funcs stmts
+  | .nil => Scry.WgBuild.mk (Scry.Egraph.EGraph.rebuild g) funcs stmts
   | .cons f rest =>
     let r := Scry.wgBuildBlocks g f.blocks;
     Scry.wgBuildProgramGo r.1 (Nat.succ funcs) (Nat.add stmts r.2) rest
 
 /-- Build a graph from a whole program. -/
 def Scry.wgBuildProgram (p : Scry.Wil.Program) : Scry.WgBuild :=
-  Scry.wgBuildProgramGo Scry.EGraph.empty 0 0 p.funcs
+  Scry.wgBuildProgramGo Scry.Egraph.EGraph.empty 0 0 p.funcs
 
 /-- The Datalog surface: merge equality rows (the first two columns) into a built graph.
 The rows are facts the Datalog engine derived; the e-graph consumes them and does not
 change the facts. -/
 def Scry.wgMergeEqRows (b : Scry.WgBuild) (rows : List (List U64)) : Scry.WgBuild :=
-  let r := Scry.EGraph.mergeFacts b.g rows;
+  let r := Scry.Egraph.EGraph.mergeFacts b.g rows;
   Scry.WgBuild.mk r.1 b.funcs b.stmts
 
 -- ## Rewrite facts
@@ -315,13 +315,13 @@ structure Scry.WgRewrite where
   to : String
 
 structure Scry.WgPass where
-  g : Scry.EGraph
+  g : Scry.Egraph.EGraph
   folds : Nat
   rewrites : Nat
   log : List Scry.WgRewrite
 
 structure Scry.WgStats where
-  g : Scry.EGraph
+  g : Scry.Egraph.EGraph
   rounds : Nat
   folds : Nat
   rewrites : Nat
@@ -347,18 +347,18 @@ def Scry.wgEvalUn (op : Scry.Wil.Op) (a : Scry.Wil.Val) : Option Scry.Wil.Val :=
   | .error _ => .none
 
 /-- Union the expression class with the target and log the event if it changed. -/
-def Scry.wgDoRewrite (g : Scry.EGraph) (expr target : Nat)
+def Scry.wgDoRewrite (g : Scry.Egraph.EGraph) (expr target : Nat)
     (rule from to : String) : Scry.WgPass :=
-  let u := Scry.EGraph.union g expr target;
+  let u := Scry.Egraph.EGraph.union g expr target;
   if u.2 then
     Scry.WgPass.mk u.1 0 1 (.cons (Scry.WgRewrite.mk rule from to) .nil)
   else Scry.WgPass.mk u.1 0 0 .nil
 
 /-- The same, counted as a constant fold (the report distinguishes folds from the
 algebraic identity rewrites). -/
-def Scry.wgDoFold (g : Scry.EGraph) (expr target : Nat)
+def Scry.wgDoFold (g : Scry.Egraph.EGraph) (expr target : Nat)
     (rule from to : String) : Scry.WgPass :=
-  let u := Scry.EGraph.union g expr target;
+  let u := Scry.Egraph.EGraph.union g expr target;
   if u.2 then
     Scry.WgPass.mk u.1 1 0 (.cons (Scry.WgRewrite.mk rule from to) .nil)
   else Scry.WgPass.mk u.1 0 0 .nil
@@ -390,13 +390,13 @@ def Scry.wgIdentity (op : Scry.Wil.Op) (ca cb : Nat) (vb : Option Scry.Wil.Val) 
 
 /-- The rewrite work for one e-node: fold it if both operands are constants, otherwise
 apply an identity. -/
-def Scry.wgSimplifyNode (g : Scry.EGraph) (cls : Nat) (n : Scry.ENode) : Scry.WgPass :=
+def Scry.wgSimplifyNode (g : Scry.Egraph.EGraph) (cls : Nat) (n : Scry.Egraph.ENode) : Scry.WgPass :=
   match Scry.wgOpFromBin n.op with
   | .some op => match n.args with
     | .cons a (.cons b .nil) =>
-      let ca := Scry.EGraph.find g a;
-      let cb := Scry.EGraph.find g b;
-      let c := Scry.EGraph.find g cls;
+      let ca := Scry.Egraph.EGraph.find g a;
+      let cb := Scry.Egraph.EGraph.find g b;
+      let c := Scry.Egraph.EGraph.find g cls;
       let va := Scry.wgConstOfClass g ca;
       let vb := Scry.wgConstOfClass g cb;
       let from := String.append (Scry.wgShowClass g ca)
@@ -416,20 +416,20 @@ def Scry.wgSimplifyNode (g : Scry.EGraph) (cls : Nat) (n : Scry.ENode) : Scry.Wg
   | .none => match Scry.wgOpFromUn n.op with
     | .some op => match n.args with
       | .cons a .nil =>
-        match Scry.wgConstOfClass g (Scry.EGraph.find g a) with
+        match Scry.wgConstOfClass g (Scry.Egraph.EGraph.find g a) with
         | .some x => match Scry.wgEvalUn op x with
           | .some v =>
             let m := Scry.wgAddConst g v;
             let from := String.append (Scry.wgOpName op)
-              (String.append " " (Scry.wgShowClass g (Scry.EGraph.find g a)));
-            Scry.wgDoFold m.1 (Scry.EGraph.find g cls) m.2 "fold" from (Scry.Wil.Val.show v)
+              (String.append " " (Scry.wgShowClass g (Scry.Egraph.EGraph.find g a)));
+            Scry.wgDoFold m.1 (Scry.Egraph.EGraph.find g cls) m.2 "fold" from (Scry.Wil.Val.show v)
           | .none => Scry.WgPass.mk g 0 0 .nil
         | .none => Scry.WgPass.mk g 0 0 .nil
       | _ => Scry.WgPass.mk g 0 0 .nil
     | .none => Scry.WgPass.mk g 0 0 .nil
 
-partial def Scry.wgSimplifyNodes (g : Scry.EGraph) :
-    List (Nat × Scry.ENode) → Scry.WgPass
+partial def Scry.wgSimplifyNodes (g : Scry.Egraph.EGraph) :
+    List (Nat × Scry.Egraph.ENode) → Scry.WgPass
   | .nil => Scry.WgPass.mk g 0 0 .nil
   | .cons p rest =>
     let r := Scry.wgSimplifyNode g p.1 p.2;
@@ -438,23 +438,23 @@ partial def Scry.wgSimplifyNodes (g : Scry.EGraph) :
       (Nat.add r.rewrites rest'.rewrites) (List.append r.log rest'.log)
 
 /-- One pass: a snapshot of the node table, then a rebuild to close congruence. -/
-def Scry.wgSimplify (g : Scry.EGraph) : Scry.WgPass :=
+def Scry.wgSimplify (g : Scry.Egraph.EGraph) : Scry.WgPass :=
   let r := Scry.wgSimplifyNodes g g.nodes;
-  Scry.WgPass.mk (Scry.EGraph.rebuild r.g) r.folds r.rewrites r.log
+  Scry.WgPass.mk (Scry.Egraph.EGraph.rebuild r.g) r.folds r.rewrites r.log
 
 -- ## Saturation with fuel
 
 /-- The fixed-point loop. It counts the final no-change round, so a clean graph reports
 `rounds = 1` and `stop = fixpoint`; a budget that runs out reports `stop = fuel`. -/
 partial def Scry.wgLoop (fuel rounds folds rewrites ruleRounds : Nat)
-    (g : Scry.EGraph) (extra : List Scry.Rewrite) (log : List Scry.WgRewrite) :
+    (g : Scry.Egraph.EGraph) (extra : List Scry.Egraph.Rewrite) (log : List Scry.WgRewrite) :
     Scry.WgStats :=
   match fuel with
   | .zero => Scry.WgStats.mk g rounds folds rewrites ruleRounds "fuel" log
   | .succ k =>
     let s := Scry.wgSimplify g;
-    let a := Scry.EGraph.applyRules extra s.g .false;
-    let g1 := Scry.EGraph.rebuild a.1;
+    let a := Scry.Egraph.EGraph.applyRules extra s.g .false;
+    let g1 := Scry.Egraph.EGraph.rebuild a.1;
     let changed := Bool.or (Bool.not (Nat.beq s.folds 0)) a.2;
     let changed2 := Bool.or changed (Bool.not (Nat.beq s.rewrites 0));
     let folds' := Nat.add folds s.folds;
@@ -468,8 +468,8 @@ partial def Scry.wgLoop (fuel rounds folds rewrites ruleRounds : Nat)
 
 /-- Saturate `g` under the built-in folds/identities and any extra e-matching rules.
 `fuel` bounds the rounds, so even a growing rule system terminates. -/
-def Scry.wgSaturate (fuel : Nat) (g : Scry.EGraph)
-    (extra : List Scry.Rewrite) : Scry.WgStats :=
+def Scry.wgSaturate (fuel : Nat) (g : Scry.Egraph.EGraph)
+    (extra : List Scry.Egraph.Rewrite) : Scry.WgStats :=
   Scry.wgLoop fuel 0 0 0 0 g extra .nil
 
 -- ## Rendering
@@ -483,8 +483,8 @@ def Scry.wgRenderReport (path : String) (b : Scry.WgBuild)
   let head := "egraph: " ++ path ++ "\n"
     ++ "functions: " ++ Nat.repr b.funcs ++ "\n"
     ++ "statements: " ++ Nat.repr b.stmts ++ "\n"
-    ++ "e-classes: " ++ Nat.repr (Scry.EGraph.numClasses s.g) ++ "\n"
-    ++ "e-nodes: " ++ Nat.repr (Scry.EGraph.numNodes s.g) ++ "\n"
+    ++ "e-classes: " ++ Nat.repr (Scry.Egraph.EGraph.numClasses s.g) ++ "\n"
+    ++ "e-nodes: " ++ Nat.repr (Scry.Egraph.EGraph.numNodes s.g) ++ "\n"
     ++ "rounds: " ++ Nat.repr s.rounds ++ "\n"
     ++ "folds: " ++ Nat.repr s.folds ++ "\n"
     ++ "rewrites: " ++ Nat.repr s.rewrites ++ "\n"

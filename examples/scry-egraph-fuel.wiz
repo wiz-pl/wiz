@@ -5,20 +5,20 @@ import Scry.Egraph
 -- `main` is the digest.
 
 -- ops: 0 = x, 1 = f (unary), 2 = g (unary)
-def pF : Scry.Pat := .pnode 1 (.pcons (.var 0) .pnil)
-def pGx : Scry.Pat := .pnode 2 (.pcons (.var 0) .pnil)
-def rGrow : Scry.Rewrite := Scry.Rewrite.mk pF (.pnode 1 (.pcons pGx .pnil))
+def pF : Scry.Egraph.Pat := .pnode 1 (.pcons (.var 0) .pnil)
+def pGx : Scry.Egraph.Pat := .pnode 2 (.pcons (.var 0) .pnil)
+def rGrow : Scry.Egraph.Rewrite := Scry.Egraph.Rewrite.mk pF (.pnode 1 (.pcons pGx .pnil))
 
-def ga : Scry.EGraph :=
-  let e := Scry.EGraph.empty;
-  let x := Scry.EGraph.add e (Scry.ENode.leaf 0);
-  let fx := Scry.EGraph.add x.1 (Scry.ENode.mk 1 [x.2]);
+def ga : Scry.Egraph.EGraph :=
+  let e := Scry.Egraph.EGraph.empty;
+  let x := Scry.Egraph.EGraph.add e (Scry.Egraph.ENode.leaf 0);
+  let fx := Scry.Egraph.EGraph.add x.1 (Scry.Egraph.ENode.mk 1 [x.2]);
   fx.1
 
 def main : Nat :=
-  let s0 := Scry.EGraph.saturate 0 ga [rGrow];
-  let s3 := Scry.EGraph.saturate 3 ga [rGrow];
-  Scry.EGraph.numNodes s0 * 1000 +
-  Scry.EGraph.numNodes s3 * 100 +
-  Scry.EGraph.numClasses s3 * 10 +
-  (if Scry.EGraph.canonical s3 then 1 else 0)
+  let s0 := Scry.Egraph.EGraph.saturate 0 ga [rGrow];
+  let s3 := Scry.Egraph.EGraph.saturate 3 ga [rGrow];
+  Scry.Egraph.EGraph.numNodes s0 * 1000 +
+  Scry.Egraph.EGraph.numNodes s3 * 100 +
+  Scry.Egraph.EGraph.numClasses s3 * 10 +
+  (if Scry.Egraph.EGraph.canonical s3 then 1 else 0)

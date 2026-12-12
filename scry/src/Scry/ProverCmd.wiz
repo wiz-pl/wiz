@@ -42,7 +42,7 @@ finding).
 
 /-- One relation's rows, rendered with the row's own width. -/
 def Scry.ProverCmd.proRel (st : Scry.State Nat) (name : String) (rel : Nat) : String :=
-  let rows := Scry.rtRows st rel;
+  let rows := Scry.RuleTaint.rtRows st rel;
   name ++ "[" ++ Nat.repr (List.length rows) ++ "] "
     ++ String.intercalate " " (List.map (fun row =>
         let cols := Scry.range (List.length row);
@@ -78,19 +78,19 @@ def Scry.ProverCmd.proLowerFile (path text spill : String) : Option Scry.ProverC
 def Scry.ProverCmd.proRelN (st : Scry.State Nat) (rel : Nat) : Nat := Scry.Db.relSize st.db rel
 
 def Scry.ProverCmd.proDump (st : Scry.State Nat) : Sys.EIO Unit := do
-  Sys.EIO.lift (IO.println ("src\t" ++ Scry.ProverCmd.proRel st "src" Scry.rtSrc));
-  Sys.EIO.lift (IO.println ("param\t" ++ Scry.ProverCmd.proRel st "param" Scry.rtParam));
-  Sys.EIO.lift (IO.println ("retsrc\t" ++ Scry.ProverCmd.proRel st "retsrc" Scry.rtRetSrc));
-  Sys.EIO.lift (IO.println ("sink\t" ++ Scry.ProverCmd.proRel st "sink" Scry.rtSink));
-  Sys.EIO.lift (IO.println ("flow\t" ++ Scry.ProverCmd.proRel st "flow" Scry.rtFlow));
-  Sys.EIO.lift (IO.println ("gen\t" ++ Scry.ProverCmd.proRel st "gen" Scry.rtGen));
-  Sys.EIO.lift (IO.println ("san\t" ++ Scry.ProverCmd.proRel st "san" Scry.rtSan));
-  Sys.EIO.lift (IO.println ("mstore\t" ++ Scry.ProverCmd.proRel st "mstore" Scry.rtMStore));
-  Sys.EIO.lift (IO.println ("mload\t" ++ Scry.ProverCmd.proRel st "mload" Scry.rtMLoad));
-  Sys.EIO.lift (IO.println ("mtainted\t" ++ Scry.ProverCmd.proRel st "mtainted" Scry.rtMTainted));
-  Sys.EIO.lift (IO.println ("guard\t" ++ Scry.ProverCmd.proRel st "guard" Scry.rtGuard));
-  Sys.EIO.lift (IO.println ("use\t" ++ Scry.ProverCmd.proRel st "use" Scry.rtUse));
-  Sys.EIO.lift (IO.println ("before\t" ++ Scry.ProverCmd.proRel st "before" Scry.rtBefore))
+  Sys.EIO.lift (IO.println ("src\t" ++ Scry.ProverCmd.proRel st "src" Scry.RuleTaint.rtSrc));
+  Sys.EIO.lift (IO.println ("param\t" ++ Scry.ProverCmd.proRel st "param" Scry.RuleTaint.rtParam));
+  Sys.EIO.lift (IO.println ("retsrc\t" ++ Scry.ProverCmd.proRel st "retsrc" Scry.RuleTaint.rtRetSrc));
+  Sys.EIO.lift (IO.println ("sink\t" ++ Scry.ProverCmd.proRel st "sink" Scry.RuleTaint.rtSink));
+  Sys.EIO.lift (IO.println ("flow\t" ++ Scry.ProverCmd.proRel st "flow" Scry.RuleTaint.rtFlow));
+  Sys.EIO.lift (IO.println ("gen\t" ++ Scry.ProverCmd.proRel st "gen" Scry.RuleTaint.rtGen));
+  Sys.EIO.lift (IO.println ("san\t" ++ Scry.ProverCmd.proRel st "san" Scry.RuleTaint.rtSan));
+  Sys.EIO.lift (IO.println ("mstore\t" ++ Scry.ProverCmd.proRel st "mstore" Scry.RuleTaint.rtMStore));
+  Sys.EIO.lift (IO.println ("mload\t" ++ Scry.ProverCmd.proRel st "mload" Scry.RuleTaint.rtMLoad));
+  Sys.EIO.lift (IO.println ("mtainted\t" ++ Scry.ProverCmd.proRel st "mtainted" Scry.RuleTaint.rtMTainted));
+  Sys.EIO.lift (IO.println ("guard\t" ++ Scry.ProverCmd.proRel st "guard" Scry.RuleTaint.rtGuard));
+  Sys.EIO.lift (IO.println ("use\t" ++ Scry.ProverCmd.proRel st "use" Scry.RuleTaint.rtUse));
+  Sys.EIO.lift (IO.println ("before\t" ++ Scry.ProverCmd.proRel st "before" Scry.RuleTaint.rtBefore))
 
 -- ## Options
 
@@ -213,10 +213,10 @@ def Scry.ProverCmd.claimOf (o : Scry.ProverCmd.ProverOpts) (fn : String) (guards
 default script. -/
 def Scry.ProverCmd.scriptOf (mode : String) : List Scry.Tactic :=
   match mode with
-  | "--cover" => [Scry.Tactic.intro Scry.rtSrc, Scry.Tactic.intro Scry.rtParam,
-                  Scry.Tactic.intro Scry.rtRetSrc, Scry.Tactic.close]
-  | _ => [Scry.Tactic.intro Scry.rtSrc, Scry.Tactic.intro Scry.rtParam,
-          Scry.Tactic.intro Scry.rtRetSrc, Scry.Tactic.close, Scry.Tactic.split]
+  | "--cover" => [Scry.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Tactic.intro Scry.RuleTaint.rtParam,
+                  Scry.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Tactic.close]
+  | _ => [Scry.Tactic.intro Scry.RuleTaint.rtSrc, Scry.Tactic.intro Scry.RuleTaint.rtParam,
+          Scry.Tactic.intro Scry.RuleTaint.rtRetSrc, Scry.Tactic.close, Scry.Tactic.split]
 
 def Scry.ProverCmd.verdictTag : Scry.Verdict → String
   | .proved _ => "proved"
@@ -242,20 +242,20 @@ def Scry.ProverCmd.verdictInvariant (v : Scry.Verdict) : Scry.Inv :=
 
 def Scry.ProverCmd.coverageJson (st : Scry.State Nat) : Json :=
   Json.mkObj
-    [ ("src", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtSrc))
-    , ("param", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtParam))
-    , ("retsrc", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtRetSrc))
-    , ("sink", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtSink))
-    , ("flow", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtFlow))
-    , ("gen", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtGen))
-    , ("san", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtSan))
-    , ("mstore", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtMStore))
-    , ("mload", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtMLoad))
-    , ("mtainted", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtMTainted))
-    , ("guards", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtGuard))
-    , ("uses", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtUse))
+    [ ("src", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc))
+    , ("param", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtParam))
+    , ("retsrc", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtRetSrc))
+    , ("sink", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink))
+    , ("flow", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow))
+    , ("gen", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen))
+    , ("san", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan))
+    , ("mstore", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore))
+    , ("mload", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad))
+    , ("mtainted", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted))
+    , ("guards", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard))
+    , ("uses", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse))
     , ("writes", Json.ofNat (Scry.writeUseCount st))
-    , ("before", Json.ofNat (Scry.ProverCmd.proRelN st Scry.rtBefore)) ]
+    , ("before", Json.ofNat (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)) ]
 
 def Scry.ProverCmd.invariantJson (v : Scry.Verdict) : Json :=
   let inv := Scry.ProverCmd.verdictInvariant v;
@@ -346,18 +346,18 @@ def Scry.ProverCmd.proverSarif (file fn : String) (claim : Scry.Claim) (v : Scry
 -- ## Rendering
 
 def Scry.ProverCmd.proverCoverageLines (st : Scry.State Nat) : List String :=
-  [ "SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSrc)
-  , "SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSink)
-  , "FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtFlow)
-  , "GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGen)
-  , "SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSan)
-  , "MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMStore)
-  , "MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMLoad)
-  , "MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMTainted)
-  , "GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGuard)
-  , "USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtUse)
+  [ "SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)
+  , "SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)
+  , "FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)
+  , "GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)
+  , "SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)
+  , "MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)
+  , "MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)
+  , "MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)
+  , "GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)
+  , "USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)
   , "WRITES\t" ++ Nat.repr (Scry.writeUseCount st)
-  , "BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtBefore) ]
+  , "BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore) ]
 
 /-- The human report: the `key<TAB>value` lines `check.sh` asserts, in the same order
 the standalone driver printed them. -/
@@ -365,18 +365,18 @@ def Scry.ProverCmd.proverHuman (o : Scry.ProverCmd.ProverOpts) (fn : String) (cl
     (st : Scry.State Nat) (v : Scry.Verdict) : Sys.EIO Unit := do
   Sys.EIO.lift (IO.println ("PROPERTY\t" ++ Scry.Property.show claim.property));
   Sys.EIO.lift (IO.println ("FUNCTION\t" ++ fn));
-  Sys.EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSrc)));
-  Sys.EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSink)));
-  Sys.EIO.lift (IO.println ("FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtFlow)));
-  Sys.EIO.lift (IO.println ("GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGen)));
-  Sys.EIO.lift (IO.println ("SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtSan)));
-  Sys.EIO.lift (IO.println ("MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMStore)));
-  Sys.EIO.lift (IO.println ("MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMLoad)));
-  Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtMTainted)));
-  Sys.EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtGuard)));
-  Sys.EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtUse)));
+  Sys.EIO.lift (IO.println ("SRC\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSrc)));
+  Sys.EIO.lift (IO.println ("SINK\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSink)));
+  Sys.EIO.lift (IO.println ("FLOW\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtFlow)));
+  Sys.EIO.lift (IO.println ("GEN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGen)));
+  Sys.EIO.lift (IO.println ("SAN\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtSan)));
+  Sys.EIO.lift (IO.println ("MSTORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMStore)));
+  Sys.EIO.lift (IO.println ("MLOAD\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMLoad)));
+  Sys.EIO.lift (IO.println ("MTAINTED\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtMTainted)));
+  Sys.EIO.lift (IO.println ("GUARDS\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtGuard)));
+  Sys.EIO.lift (IO.println ("USES\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtUse)));
   Sys.EIO.lift (IO.println ("WRITES\t" ++ Nat.repr (Scry.writeUseCount st)));
-  Sys.EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.rtBefore)));
+  Sys.EIO.lift (IO.println ("BEFORE\t" ++ Nat.repr (Scry.ProverCmd.proRelN st Scry.RuleTaint.rtBefore)));
   match o.mode with
   | "--dump" => Scry.ProverCmd.proDump st
   | "--cut" => do
@@ -454,12 +454,12 @@ def Scry.ProverCmd.proverRun (o : Scry.ProverCmd.ProverOpts) (file fn : String) 
               else r.edb;
             let claim := Scry.ProverCmd.claimOf o fn (Scry.guardPoints st0);
             let v : Scry.Verdict := match o.mode with
-              | "--rows" => Scry.check Scry.ruleTaintProgram st0 claim
-              | "--cut" => Scry.proveFor Scry.ruleTaintProgram st0 claim
-              | "--cover" => Scry.proveWithSpec Scry.ruleTaintProgram st0 claim
+              | "--rows" => Scry.check Scry.RuleTaint.ruleTaintProgram st0 claim
+              | "--cut" => Scry.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim
+              | "--cover" => Scry.proveWithSpec Scry.RuleTaint.ruleTaintProgram st0 claim
                   (Scry.ProverCmd.scriptOf "--cover")
               | "--dump" => (Scry.Verdict.proved claim)
-              | _ => Scry.proveFor Scry.ruleTaintProgram st0 claim;
+              | _ => Scry.proveFor Scry.RuleTaint.ruleTaintProgram st0 claim;
             let status : Nat := match o.mode with
               | "--dump" => 0
               | _ => Scry.ProverCmd.verdictStatus v;

@@ -30,18 +30,18 @@ def ed (st : Scry.State Nat) (a b : Nat) : Scry.State Nat :=
 def db : Scry.State Nat := ed (ed Scry.State.empty 0 1) 1 2
 
 -- ops: 0..2 = leaves a, b, c; 3 = f (unary)
-def ga : Scry.EGraph :=
-  let e := Scry.EGraph.empty;
-  let a := Scry.EGraph.add e (Scry.ENode.leaf 0);
-  let b := Scry.EGraph.add a.1 (Scry.ENode.leaf 1);
-  let c := Scry.EGraph.add b.1 (Scry.ENode.leaf 2);
-  let fa := Scry.EGraph.add c.1 (Scry.ENode.mk 3 [a.2]);
-  let fb := Scry.EGraph.add fa.1 (Scry.ENode.mk 3 [b.2]);
-  let fc := Scry.EGraph.add fb.1 (Scry.ENode.mk 3 [c.2]);
+def ga : Scry.Egraph.EGraph :=
+  let e := Scry.Egraph.EGraph.empty;
+  let a := Scry.Egraph.EGraph.add e (Scry.Egraph.ENode.leaf 0);
+  let b := Scry.Egraph.EGraph.add a.1 (Scry.Egraph.ENode.leaf 1);
+  let c := Scry.Egraph.EGraph.add b.1 (Scry.Egraph.ENode.leaf 2);
+  let fa := Scry.Egraph.EGraph.add c.1 (Scry.Egraph.ENode.mk 3 [a.2]);
+  let fb := Scry.Egraph.EGraph.add fa.1 (Scry.Egraph.ENode.mk 3 [b.2]);
+  let fc := Scry.Egraph.EGraph.add fb.1 (Scry.Egraph.ENode.mk 3 [c.2]);
   fc.1
 
-def classOfD (g : Scry.EGraph) (n : Scry.ENode) (d : Nat) : Nat :=
-  match Scry.EGraph.classOf g n with
+def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
+  match Scry.Egraph.EGraph.classOf g n with
   | .none => d
   | .some c => c
 
@@ -50,14 +50,14 @@ def main : Nat :=
   | .none => 900
   | .some st =>
     let rows := (Scry.Db.tupleAt st.db 1).toList;
-    let m := Scry.EGraph.mergeFacts ga rows;
-    let cfa := classOfD m.1 (Scry.ENode.mk 3 [0]) 901;
-    let cfb := classOfD m.1 (Scry.ENode.mk 3 [1]) 902;
-    let cfc := classOfD m.1 (Scry.ENode.mk 3 [2]) 903;
-    Scry.EGraph.numClasses m.1 * 1000 +
+    let m := Scry.Egraph.EGraph.mergeFacts ga rows;
+    let cfa := classOfD m.1 (Scry.Egraph.ENode.mk 3 [0]) 901;
+    let cfb := classOfD m.1 (Scry.Egraph.ENode.mk 3 [1]) 902;
+    let cfc := classOfD m.1 (Scry.Egraph.ENode.mk 3 [2]) 903;
+    Scry.Egraph.EGraph.numClasses m.1 * 1000 +
     Scry.Db.relSize st.db 1 * 100 +
-    (if Scry.EGraph.sameClass m.1 cfa cfb then 10 else 0) +
-    (if Scry.EGraph.sameClass m.1 cfb cfc then 1 else 0) +
-    (if Scry.EGraph.canonical m.1 then 100 else 0) +
+    (if Scry.Egraph.EGraph.sameClass m.1 cfa cfb then 10 else 0) +
+    (if Scry.Egraph.EGraph.sameClass m.1 cfb cfc then 1 else 0) +
+    (if Scry.Egraph.EGraph.canonical m.1 then 100 else 0) +
     (if m.2 then 10 else 0) +
     (if Nat.beq (Scry.Db.relSize st.db 1) 9 then 1000 else 0)

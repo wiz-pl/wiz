@@ -74,7 +74,7 @@ structure Scry.Registry.AnalysisInput where
   models : Scry.Models.ModelPack
   prog : Scry.Wil.Program
   pt : Scry.PtResult
-  results : List Scry.FuncResult
+  results : List Scry.RuleTaint.FuncResult
   pack : Scry.RulePack
 
 /-- The findings and diagnostics an analysis adds to the program result. `findings` are
@@ -82,7 +82,7 @@ appended in registry order; `warnings` too (the pipeline keeps its own taint war
 first, then the analyses' warnings, as before the registry existed). -/
 structure Scry.Registry.AnalysisOutput where
   findings : List Scry.RuleFinding
-  warnings : List Scry.MemWarning
+  warnings : List Scry.RuleTaint.MemWarning
 
 /-- One row of the registry. `checks` are the pack `check` names the analysis implements;
 `label` names it in diagnostics; `sem`/`lift`/`run` are the semantics it runs on, how the
@@ -227,7 +227,7 @@ def Scry.Registry.runEnabled (reg : Scry.Registry.AnalysisTable) (i : Scry.Regis
 analysis set. -/
 def Scry.Registry.runAnalyses (reg : Scry.Registry.AnalysisTable) (models : Scry.Models.ModelPack)
     (pack : Scry.RulePack) (prog : Scry.Wil.Program) (pt : Scry.PtResult)
-    (results : List Scry.FuncResult) : Scry.Registry.AnalysisOutput :=
+    (results : List Scry.RuleTaint.FuncResult) : Scry.Registry.AnalysisOutput :=
   let i := Scry.Registry.AnalysisInput.mk models prog pt results pack;
   Scry.Registry.joinAnalysisOutputs (Scry.Registry.runEnabled reg i)
 
@@ -307,7 +307,7 @@ def Scry.Registry.registryProblems (reg : Scry.Registry.AnalysisTable) (pack : S
 (`Scry.analyze`, `Scry.analyzeC`, …) return a `ProgramResult` and have no error channel, so
 they report a pack/registry disagreement here instead of silently running fewer analyses.
 The CLI checks `Scry.Registry.registryProblems` before analysing and fails instead. -/
-def Scry.Registry.registryWarnings (pack : Scry.RulePack) : List Scry.MemWarning :=
+def Scry.Registry.registryWarnings (pack : Scry.RulePack) : List Scry.RuleTaint.MemWarning :=
   List.map (fun problem =>
-    Scry.memWarning Scry.MemWarnKind.registry "<rules>" 0 problem)
+    Scry.RuleTaint.memWarning Scry.RuleTaint.MemWarnKind.registry "<rules>" 0 problem)
     (Scry.Registry.registryProblems Scry.Registry.analyses pack)

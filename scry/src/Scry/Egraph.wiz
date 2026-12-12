@@ -16,8 +16,8 @@ A Datalog relation of equalities can feed it with `mergeFacts`/`mergeRows`.
 
 This module is the collapse of the two engines that used to live here, `Scry.Egraph`
 (the reference list model) and `Scry.EgraphNative` (the native tables). The *surface* is
-the reference one: `Scry.EGraph`, `Scry.ENode`, `Scry.ETerm`, `Scry.Pat`,
-`Scry.Rewrite`, `costs : WordArray.U64Array` with `Scry.EGraph.inf`, and
+the reference one: `Scry.Egraph.EGraph`, `Scry.Egraph.ENode`, `Scry.Egraph.ETerm`, `Scry.Egraph.Pat`,
+`Scry.Egraph.Rewrite`, `costs : WordArray.U64Array` with `Scry.Egraph.EGraph.inf`, and
 `applyAt`/`applyMatches` without a rule index. The *representation* is the native one
 for the part that was superlinear: `etable` is a `WordMap.U64Map` from an e-node hash to a bucket
 of `(e-node, class)`, so `add` and `rebuild` no longer scan a flat association list.
@@ -88,113 +88,113 @@ compiled (C, LLVM). Nothing here is proved.
 
 -- ## Small list helpers
 
-def Scry.egConcatMap {A B : Type} (f : A → List B) : List A → List B
+def Scry.Egraph.egConcatMap {A B : Type} (f : A → List B) : List A → List B
   | .nil => .nil
-  | .cons x xs => List.append (f x) (Scry.egConcatMap f xs)
+  | .cons x xs => List.append (f x) (Scry.Egraph.egConcatMap f xs)
 
 /-- `n` copies of `v` as a `WordArray.U64Array` (the dense union-find / cost tables). -/
-def Scry.egU64Rep : Nat → Nat → WordArray.U64Array
+def Scry.Egraph.egU64Rep : Nat → Nat → WordArray.U64Array
   | .zero, _ => WordArray.U64Array.empty
-  | .succ k, v => WordArray.U64Array.push (Scry.egU64Rep k v) (U64.ofNat v)
+  | .succ k, v => WordArray.U64Array.push (Scry.Egraph.egU64Rep k v) (U64.ofNat v)
 
-def Scry.egCountUp : Nat → Nat → List Nat
+def Scry.Egraph.egCountUp : Nat → Nat → List Nat
   | .zero, _ => .nil
-  | .succ k, i => .cons i (Scry.egCountUp k (Nat.succ i))
+  | .succ k, i => .cons i (Scry.Egraph.egCountUp k (Nat.succ i))
 
-def Scry.egArgsBeq : List Nat → List Nat → Bool
+def Scry.Egraph.egArgsBeq : List Nat → List Nat → Bool
   | .nil, .nil => .true
   | .nil, .cons _ _ => .false
   | .cons _ _, .nil => .false
-  | .cons a as, .cons b bs => if Nat.beq a b then Scry.egArgsBeq as bs else .false
+  | .cons a as, .cons b bs => if Nat.beq a b then Scry.Egraph.egArgsBeq as bs else .false
 
 -- ## E-nodes and hashing
 
 /-- An e-node: an operator applied to the e-class ids of its children. -/
-structure Scry.ENode where
+structure Scry.Egraph.ENode where
   op : Nat
   args : List Nat
 
-def Scry.ENode.beq (a b : Scry.ENode) : Bool :=
-  if Nat.beq a.op b.op then Scry.egArgsBeq a.args b.args else .false
+def Scry.Egraph.ENode.beq (a b : Scry.Egraph.ENode) : Bool :=
+  if Nat.beq a.op b.op then Scry.Egraph.egArgsBeq a.args b.args else .false
 
-def Scry.ENode.leaf (op : Nat) : Scry.ENode := Scry.ENode.mk op .nil
+def Scry.Egraph.ENode.leaf (op : Nat) : Scry.Egraph.ENode := Scry.Egraph.ENode.mk op .nil
 
 /-- Mix one word into a hash, bounded by a prime below `2^31` so the accumulators stay
 small Nats (the value only has to be a hash, not collision-free). -/
-def Scry.egMix (h x : Nat) : Nat :=
+def Scry.Egraph.egMix (h x : Nat) : Nat :=
   Nat.mod (Nat.add (Nat.mul h 1000003) (Nat.add x 1)) 2147483647
 
 /-- A hash of an e-node: the operator, then a tag and each child. Buckets in `etable`
 resolve collisions. -/
-def Scry.ENode.hash (n : Scry.ENode) : Nat :=
-  List.foldr (fun a h => Scry.egMix h (Nat.add a 1))
-    (Scry.egMix n.op (List.length n.args)) n.args
+def Scry.Egraph.ENode.hash (n : Scry.Egraph.ENode) : Nat :=
+  List.foldr (fun a h => Scry.Egraph.egMix h (Nat.add a 1))
+    (Scry.Egraph.egMix n.op (List.length n.args)) n.args
 
 -- ## Terms and patterns
 
 mutual
 /-- A pattern for e-matching: a variable, or an operator applied to child patterns. -/
-inductive Scry.Pat where
+inductive Scry.Egraph.Pat where
   | var (n : Nat)
-  | pnode (op : Nat) (args : Scry.Pats)
+  | pnode (op : Nat) (args : Scry.Egraph.Pats)
 /-- A list of patterns (Wiz has no nested inductive types). -/
-inductive Scry.Pats where
+inductive Scry.Egraph.Pats where
   | pnil
-  | pcons (head : Scry.Pat) (tail : Scry.Pats)
+  | pcons (head : Scry.Egraph.Pat) (tail : Scry.Egraph.Pats)
 end
 
 mutual
 /-- An extracted term: an operator applied to child terms. -/
-inductive Scry.ETerm where
-  | tnode (op : Nat) (args : Scry.ETerms)
+inductive Scry.Egraph.ETerm where
+  | tnode (op : Nat) (args : Scry.Egraph.ETerms)
 /-- A list of terms. -/
-inductive Scry.ETerms where
+inductive Scry.Egraph.ETerms where
   | tnil
-  | tcons (head : Scry.ETerm) (tail : Scry.ETerms)
+  | tcons (head : Scry.Egraph.ETerm) (tail : Scry.Egraph.ETerms)
 end
 
-def Scry.ETerm.leaf (op : Nat) : Scry.ETerm := .tnode op .tnil
+def Scry.Egraph.ETerm.leaf (op : Nat) : Scry.Egraph.ETerm := .tnode op .tnil
 
-def Scry.ETerm.node1 (op : Nat) (a : Scry.ETerm) : Scry.ETerm :=
+def Scry.Egraph.ETerm.node1 (op : Nat) (a : Scry.Egraph.ETerm) : Scry.Egraph.ETerm :=
   .tnode op (.tcons a .tnil)
 
-def Scry.ETerm.node2 (op : Nat) (a b : Scry.ETerm) : Scry.ETerm :=
+def Scry.Egraph.ETerm.node2 (op : Nat) (a b : Scry.Egraph.ETerm) : Scry.Egraph.ETerm :=
   .tnode op (.tcons a (.tcons b .tnil))
 
-def Scry.Pats.length : Scry.Pats → Nat
+def Scry.Egraph.Pats.length : Scry.Egraph.Pats → Nat
   | .pnil => 0
-  | .pcons _ ps => Nat.succ (Scry.Pats.length ps)
+  | .pcons _ ps => Nat.succ (Scry.Egraph.Pats.length ps)
 
-def Scry.ETerms.length : Scry.ETerms → Nat
+def Scry.Egraph.ETerms.length : Scry.Egraph.ETerms → Nat
   | .tnil => 0
-  | .tcons _ ts => Nat.succ (Scry.ETerms.length ts)
+  | .tcons _ ts => Nat.succ (Scry.Egraph.ETerms.length ts)
 
 mutual
 /-- The number of pattern nodes (the depth budget of a match). -/
-partial def Scry.Pat.size : Scry.Pat → Nat
+partial def Scry.Egraph.Pat.size : Scry.Egraph.Pat → Nat
   | .var _ => 1
-  | .pnode _ args => Nat.succ (Scry.Pats.size args)
-partial def Scry.Pats.size : Scry.Pats → Nat
+  | .pnode _ args => Nat.succ (Scry.Egraph.Pats.size args)
+partial def Scry.Egraph.Pats.size : Scry.Egraph.Pats → Nat
   | .pnil => 0
-  | .pcons p ps => Nat.add (Scry.Pat.size p) (Scry.Pats.size ps)
+  | .pcons p ps => Nat.add (Scry.Egraph.Pat.size p) (Scry.Egraph.Pats.size ps)
 end
 
 mutual
 /-- The pre-order operator list of a term (for tests and rendering). -/
-partial def Scry.ETerm.toList : Scry.ETerm → List Nat
-  | .tnode op args => .cons op (Scry.ETerms.toList args)
-partial def Scry.ETerms.toList : Scry.ETerms → List Nat
+partial def Scry.Egraph.ETerm.toList : Scry.Egraph.ETerm → List Nat
+  | .tnode op args => .cons op (Scry.Egraph.ETerms.toList args)
+partial def Scry.Egraph.ETerms.toList : Scry.Egraph.ETerms → List Nat
   | .tnil => .nil
-  | .tcons t ts => List.append (Scry.ETerm.toList t) (Scry.ETerms.toList ts)
+  | .tcons t ts => List.append (Scry.Egraph.ETerm.toList t) (Scry.Egraph.ETerms.toList ts)
 end
 
 /-- The size of a term: one plus the sizes of its children. -/
 mutual
-partial def Scry.ETerm.size : Scry.ETerm → Nat
-  | .tnode _ args => Nat.succ (Scry.ETerms.size args)
-partial def Scry.ETerms.size : Scry.ETerms → Nat
+partial def Scry.Egraph.ETerm.size : Scry.Egraph.ETerm → Nat
+  | .tnode _ args => Nat.succ (Scry.Egraph.ETerms.size args)
+partial def Scry.Egraph.ETerms.size : Scry.Egraph.ETerms → Nat
   | .tnil => 0
-  | .tcons t ts => Nat.add (Scry.ETerm.size t) (Scry.ETerms.size ts)
+  | .tcons t ts => Nat.add (Scry.Egraph.ETerm.size t) (Scry.Egraph.ETerms.size ts)
 end
 
 -- ## Explanations
@@ -202,22 +202,22 @@ end
 /-- Why two classes were united. A `rewrite` carries the rule's index in the list the
 caller passed to `saturate`/`applyRules`; `merge` covers an explicit `union`/`merge`,
 and `congruence` a union discovered by `rebuild`. -/
-inductive Scry.UnionReason where
+inductive Scry.Egraph.UnionReason where
   | merge
   | congruence
   | rewrite (rule : Nat)
 
 /-- One recorded union: the two class ids (roots at the time) and why. -/
-structure Scry.UnionStep where
+structure Scry.Egraph.UnionStep where
   a : Nat
   b : Nat
-  reason : Scry.UnionReason
+  reason : Scry.Egraph.UnionReason
 
-def Scry.UnionReason.ruleId : Scry.UnionReason → Option Nat
+def Scry.Egraph.UnionReason.ruleId : Scry.Egraph.UnionReason → Option Nat
   | .rewrite i => .some i
   | _ => .none
 
-def Scry.UnionReason.isCongruence : Scry.UnionReason → Bool
+def Scry.Egraph.UnionReason.isCongruence : Scry.Egraph.UnionReason → Bool
   | .congruence => .true
   | _ => .false
 
@@ -227,50 +227,50 @@ def Scry.UnionReason.isCongruence : Scry.UnionReason → Bool
 every id is dense, stored class ids and stored node arguments are roots, and `etable`
 maps each distinct canonical e-node to its class. `nodes` is newest first (extraction
 ties and matcher order depend on it); `log` is newest first. -/
-structure Scry.EGraph where
+structure Scry.Egraph.EGraph where
   parent : WordArray.U64Array
   rank : WordArray.U64Array
   /-- the e-node table, `(class id, canonical node)`, newest first -/
-  nodes : List (Nat × Scry.ENode)
+  nodes : List (Nat × Scry.Egraph.ENode)
   /-- e-node hash → bucket of (canonical e-node, class id) -/
-  etable : WordMap.U64Map (List (Scry.ENode × Nat))
+  etable : WordMap.U64Map (List (Scry.Egraph.ENode × Nat))
   next : Nat
   /-- every union, newest first -/
-  log : List Scry.UnionStep
+  log : List Scry.Egraph.UnionStep
 
-def Scry.EGraph.empty : Scry.EGraph :=
-  Scry.EGraph.mk WordArray.U64Array.empty WordArray.U64Array.empty .nil WordMap.U64Map.empty 0 .nil
+def Scry.Egraph.EGraph.empty : Scry.Egraph.EGraph :=
+  Scry.Egraph.EGraph.mk WordArray.U64Array.empty WordArray.U64Array.empty .nil WordMap.U64Map.empty 0 .nil
 
 /-- Path-following `find` with a `size + 1` fuel bound (a corrupted cycle ends at the
 bound rather than looping). -/
-def Scry.EGraph.findGo (g : Scry.EGraph) : Nat → Nat → Nat
+def Scry.Egraph.EGraph.findGo (g : Scry.Egraph.EGraph) : Nat → Nat → Nat
   | .zero, x => x
   | .succ k, x =>
     let p := UIntN.toNat (WordArray.U64Array.getD g.parent x (U64.ofNat x));
-    if Nat.beq p x then x else Scry.EGraph.findGo g k p
+    if Nat.beq p x then x else Scry.Egraph.EGraph.findGo g k p
 
-def Scry.EGraph.find (g : Scry.EGraph) (x : Nat) : Nat :=
-  Scry.EGraph.findGo g (Nat.succ (WordArray.U64Array.size g.parent)) x
+def Scry.Egraph.EGraph.find (g : Scry.Egraph.EGraph) (x : Nat) : Nat :=
+  Scry.Egraph.EGraph.findGo g (Nat.succ (WordArray.U64Array.size g.parent)) x
 
 /-- Canonicalise the children of a node. -/
-def Scry.ENode.canon (g : Scry.EGraph) (n : Scry.ENode) : Scry.ENode :=
-  Scry.ENode.mk n.op (List.map (fun a => Scry.EGraph.find g a) n.args)
+def Scry.Egraph.ENode.canon (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Scry.Egraph.ENode :=
+  Scry.Egraph.ENode.mk n.op (List.map (fun a => Scry.Egraph.EGraph.find g a) n.args)
 
-def Scry.etableFindL (n : Scry.ENode) : List (Scry.ENode × Nat) → Option Nat
+def Scry.Egraph.etableFindL (n : Scry.Egraph.ENode) : List (Scry.Egraph.ENode × Nat) → Option Nat
   | .nil => .none
-  | .cons p rest => if Scry.ENode.beq n p.1 then .some p.2 else Scry.etableFindL n rest
+  | .cons p rest => if Scry.Egraph.ENode.beq n p.1 then .some p.2 else Scry.Egraph.etableFindL n rest
 
 /-- The hash-cons lookup: find the canonical e-node in its bucket. -/
-def Scry.EGraph.etableFind (g : Scry.EGraph) (n : Scry.ENode) : Option Nat :=
-  match WordMap.U64Map.find g.etable (U64.ofNat (Scry.ENode.hash n)) with
+def Scry.Egraph.EGraph.etableFind (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Option Nat :=
+  match WordMap.U64Map.find g.etable (U64.ofNat (Scry.Egraph.ENode.hash n)) with
   | .none => .none
-  | .some bucket => Scry.etableFindL n bucket
+  | .some bucket => Scry.Egraph.etableFindL n bucket
 
 /-- The e-nodes of a class (looked up by any id of the class), newest first. -/
-def Scry.EGraph.nodesOf (g : Scry.EGraph) (cls : Nat) : List Scry.ENode :=
-  let c := Scry.EGraph.find g cls;
+def Scry.Egraph.EGraph.nodesOf (g : Scry.Egraph.EGraph) (cls : Nat) : List Scry.Egraph.ENode :=
+  let c := Scry.Egraph.EGraph.find g cls;
   List.foldr (fun p acc =>
-    if Nat.beq (Scry.EGraph.find g p.1) c then .cons p.2 acc else acc)
+    if Nat.beq (Scry.Egraph.EGraph.find g p.1) c then .cons p.2 acc else acc)
     .nil g.nodes
 
 -- ## Adding e-nodes (hash consing)
@@ -282,18 +282,18 @@ The record is destructured and rebuilt with `mk` (`not` `{ g with … }`) so the
 record is consumed: `WordArray.U64Array.push` and `WordMap.U64Map.insert` then update in place. A record
 update leaves the old value live, the array/map is shared, and every push/insert copies
 the whole table — that is the O(n²) this module used to have. -/
-def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
-  let c := Scry.ENode.canon g n;
-  match Scry.EGraph.etableFind g c with
-  | .some id => (g, Scry.EGraph.find g id)
+def Scry.Egraph.EGraph.add (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Scry.Egraph.EGraph × Nat :=
+  let c := Scry.Egraph.ENode.canon g n;
+  match Scry.Egraph.EGraph.etableFind g c with
+  | .some id => (g, Scry.Egraph.EGraph.find g id)
   | .none =>
     match g with
     | .mk parent rank nodes etable next log =>
       let id := next;
-      let h := Scry.ENode.hash c;
+      let h := Scry.Egraph.ENode.hash c;
       let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
       let etable' := WordMap.U64Map.insert etable (U64.ofNat h) (.cons (c, id) bucket);
-      (Scry.EGraph.mk
+      (Scry.Egraph.EGraph.mk
         (WordArray.U64Array.push parent (U64.ofNat id))
         (WordArray.U64Array.push rank (U64.ofNat 0))
         (.cons (id, c) nodes) etable' (Nat.succ id) log, id)
@@ -302,141 +302,141 @@ def Scry.EGraph.add (g : Scry.EGraph) (n : Scry.ENode) : Scry.EGraph × Nat :=
 
 /-- Link two roots by rank, recording `why`. Does not rebuild: the result may have
 non-canonical nodes until `rebuild` (or `merge`) runs. -/
-def Scry.EGraph.unionWhy (g : Scry.EGraph) (a b : Nat) (why : Scry.UnionReason) :
-    Scry.EGraph × Bool :=
-  let ra := Scry.EGraph.find g a;
-  let rb := Scry.EGraph.find g b;
+def Scry.Egraph.EGraph.unionWhy (g : Scry.Egraph.EGraph) (a b : Nat) (why : Scry.Egraph.UnionReason) :
+    Scry.Egraph.EGraph × Bool :=
+  let ra := Scry.Egraph.EGraph.find g a;
+  let rb := Scry.Egraph.EGraph.find g b;
   if Nat.beq ra rb then (g, .false)
   else
     match g with
     | .mk parent rank nodes etable next log =>
       let rka := UIntN.toNat (WordArray.U64Array.getD rank ra (U64.ofNat 0));
       let rkb := UIntN.toNat (WordArray.U64Array.getD rank rb (U64.ofNat 0));
-      let log' := List.cons (Scry.UnionStep.mk ra rb why) log;
+      let log' := List.cons (Scry.Egraph.UnionStep.mk ra rb why) log;
       if Nat.lt rka rkb then
-        (Scry.EGraph.mk (WordArray.U64Array.set parent ra (U64.ofNat rb)) rank nodes etable
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent ra (U64.ofNat rb)) rank nodes etable
           next log', .true)
       else if Nat.lt rkb rka then
-        (Scry.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra)) rank nodes etable
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra)) rank nodes etable
           next log', .true)
       else
-        (Scry.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra))
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra))
           (WordArray.U64Array.set rank ra (U64.ofNat (Nat.succ rka))) nodes etable next log', .true)
 
 /-- `union`: link two roots by rank, recording an explicit merge. -/
-def Scry.EGraph.union (g : Scry.EGraph) (a b : Nat) : Scry.EGraph × Bool :=
-  Scry.EGraph.unionWhy g a b .merge
+def Scry.Egraph.EGraph.union (g : Scry.Egraph.EGraph) (a b : Nat) : Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.unionWhy g a b .merge
 
-def Scry.EGraph.compressFrom : Nat → Nat → Scry.EGraph → Scry.EGraph
+def Scry.Egraph.EGraph.compressFrom : Nat → Nat → Scry.Egraph.EGraph → Scry.Egraph.EGraph
   | .zero, _, g => g
   | .succ k, i, g =>
-    let r := Scry.EGraph.find g i;
+    let r := Scry.Egraph.EGraph.find g i;
     match g with
     | .mk parent rank nodes etable next log =>
-      Scry.EGraph.compressFrom k (Nat.succ i)
-        (Scry.EGraph.mk (WordArray.U64Array.set parent i (U64.ofNat r)) rank nodes etable next log)
+      Scry.Egraph.EGraph.compressFrom k (Nat.succ i)
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent i (U64.ofNat r)) rank nodes etable next log)
 
 /-- Point every id at its root (path compression, done once per rebuild pass). -/
-def Scry.EGraph.compress (g : Scry.EGraph) : Scry.EGraph :=
-  Scry.EGraph.compressFrom (WordArray.U64Array.size g.parent) 0 g
+def Scry.Egraph.EGraph.compress (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph :=
+  Scry.Egraph.EGraph.compressFrom (WordArray.U64Array.size g.parent) 0 g
 
 /-- One rebuild pass: canonicalise and hash-cons each node into a fresh table, unioning
 classes whose canonical nodes coincide. Nodes are consed onto a fresh list (never
 appended one at a time); the input is newest first, so reversing the accumulator
 restores the same order. `changed` says whether a union happened, so another pass is
 needed. -/
-def Scry.EGraph.rebuildNodes :
-    List (Nat × Scry.ENode) → List (Nat × Scry.ENode) → Scry.EGraph → Bool →
-      Scry.EGraph × Bool
+def Scry.Egraph.EGraph.rebuildNodes :
+    List (Nat × Scry.Egraph.ENode) → List (Nat × Scry.Egraph.ENode) → Scry.Egraph.EGraph → Bool →
+      Scry.Egraph.EGraph × Bool
   | .nil, accNodes, acc, changed =>
     ({ acc with nodes := List.revOnto accNodes .nil }, changed)
   | .cons p rest, accNodes, acc, changed =>
-    let cls := Scry.EGraph.find acc p.1;
-    let key := Scry.ENode.canon acc p.2;
-    match Scry.EGraph.etableFind acc key with
+    let cls := Scry.Egraph.EGraph.find acc p.1;
+    let key := Scry.Egraph.ENode.canon acc p.2;
+    match Scry.Egraph.EGraph.etableFind acc key with
     | .none =>
       match acc with
       | .mk parent rank nodes etable next log =>
-        let h := Scry.ENode.hash key;
+        let h := Scry.Egraph.ENode.hash key;
         let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
-        let acc' := Scry.EGraph.mk parent rank nodes
+        let acc' := Scry.Egraph.EGraph.mk parent rank nodes
           (WordMap.U64Map.insert etable (U64.ofNat h) (.cons (key, cls) bucket)) next log;
-        Scry.EGraph.rebuildNodes rest (.cons (cls, key) accNodes) acc' changed
+        Scry.Egraph.EGraph.rebuildNodes rest (.cons (cls, key) accNodes) acc' changed
     | .some other =>
-      let other' := Scry.EGraph.find acc other;
+      let other' := Scry.Egraph.EGraph.find acc other;
       if Nat.beq other' cls then
-        Scry.EGraph.rebuildNodes rest accNodes acc changed
+        Scry.Egraph.EGraph.rebuildNodes rest accNodes acc changed
       else
-        let u := Scry.EGraph.unionWhy acc cls other' .congruence;
-        Scry.EGraph.rebuildNodes rest accNodes u.1 .true
+        let u := Scry.Egraph.EGraph.unionWhy acc cls other' .congruence;
+        Scry.Egraph.EGraph.rebuildNodes rest accNodes u.1 .true
 
-def Scry.EGraph.rebuildLoop : Nat → Scry.EGraph → Scry.EGraph
+def Scry.Egraph.EGraph.rebuildLoop : Nat → Scry.Egraph.EGraph → Scry.Egraph.EGraph
   | .zero, g => g
   | .succ k, g =>
-    let g1 := Scry.EGraph.compress g;
+    let g1 := Scry.Egraph.EGraph.compress g;
     -- Consume `g1` before the pass: if its parent/rank arrays stayed live (shared with
     -- the record) every congruence union would copy the whole array.
     match g1 with
     | .mk parent rank nodes _ next log =>
-      let start := Scry.EGraph.mk parent rank .nil WordMap.U64Map.empty next log;
-      let r := Scry.EGraph.rebuildNodes nodes .nil start .false;
-      if r.2 then Scry.EGraph.rebuildLoop k r.1 else r.1
+      let start := Scry.Egraph.EGraph.mk parent rank .nil WordMap.U64Map.empty next log;
+      let r := Scry.Egraph.EGraph.rebuildNodes nodes .nil start .false;
+      if r.2 then Scry.Egraph.EGraph.rebuildLoop k r.1 else r.1
 
 /-- Congruence closure and canonicalisation. At most `next + 1` passes: a changed pass
 performs at least one union, and there are only `next - 1` unions. -/
-def Scry.EGraph.rebuild (g : Scry.EGraph) : Scry.EGraph :=
-  Scry.EGraph.rebuildLoop (Nat.succ (WordArray.U64Array.size g.parent)) g
+def Scry.Egraph.EGraph.rebuild (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph :=
+  Scry.Egraph.EGraph.rebuildLoop (Nat.succ (WordArray.U64Array.size g.parent)) g
 
 /-- The class representatives (`find i = i`). -/
-def Scry.EGraph.roots (g : Scry.EGraph) : List Nat :=
-  List.filter (fun i => Nat.beq (Scry.EGraph.find g i) i)
-    (Scry.egCountUp g.next 0)
+def Scry.Egraph.EGraph.roots (g : Scry.Egraph.EGraph) : List Nat :=
+  List.filter (fun i => Nat.beq (Scry.Egraph.EGraph.find g i) i)
+    (Scry.Egraph.egCountUp g.next 0)
 
-def Scry.EGraph.numClasses (g : Scry.EGraph) : Nat := List.length (Scry.EGraph.roots g)
-def Scry.EGraph.numNodes (g : Scry.EGraph) : Nat := List.length g.nodes
+def Scry.Egraph.EGraph.numClasses (g : Scry.Egraph.EGraph) : Nat := List.length (Scry.Egraph.EGraph.roots g)
+def Scry.Egraph.EGraph.numNodes (g : Scry.Egraph.EGraph) : Nat := List.length g.nodes
 
-def Scry.EGraph.sameClass (g : Scry.EGraph) (a b : Nat) : Bool :=
-  Nat.beq (Scry.EGraph.find g a) (Scry.EGraph.find g b)
+def Scry.Egraph.EGraph.sameClass (g : Scry.Egraph.EGraph) (a b : Nat) : Bool :=
+  Nat.beq (Scry.Egraph.EGraph.find g a) (Scry.Egraph.EGraph.find g b)
 
 /-- The class of a canonical e-node, if it is interned. -/
-def Scry.EGraph.classOf (g : Scry.EGraph) (n : Scry.ENode) : Option Nat :=
-  match Scry.EGraph.etableFind g (Scry.ENode.canon g n) with
+def Scry.Egraph.EGraph.classOf (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Option Nat :=
+  match Scry.Egraph.EGraph.etableFind g (Scry.Egraph.ENode.canon g n) with
   | .none => .none
-  | .some c => .some (Scry.EGraph.find g c)
+  | .some c => .some (Scry.Egraph.EGraph.find g c)
 
 /-- Whether a stored node has canonical children. -/
-def Scry.ENode.canonical (g : Scry.EGraph) (n : Scry.ENode) : Bool :=
+def Scry.Egraph.ENode.canonical (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Bool :=
   List.foldr (fun a acc =>
-    if Nat.beq (Scry.EGraph.find g a) a then acc else .false) .true n.args
+    if Nat.beq (Scry.Egraph.EGraph.find g a) a then acc else .false) .true n.args
 
 /-- The graph's canonical-form invariant: stored classes are roots, stored node children
 are roots, and the hash cons finds every stored node in its own class. -/
-def Scry.EGraph.canonical (g : Scry.EGraph) : Bool :=
+def Scry.Egraph.EGraph.canonical (g : Scry.Egraph.EGraph) : Bool :=
   List.foldr (fun p acc =>
-    if Nat.beq (Scry.EGraph.find g p.1) p.1 then
-      if Scry.ENode.canonical g p.2 then
-        match Scry.EGraph.etableFind g p.2 with
+    if Nat.beq (Scry.Egraph.EGraph.find g p.1) p.1 then
+      if Scry.Egraph.ENode.canonical g p.2 then
+        match Scry.Egraph.EGraph.etableFind g p.2 with
         | .none => .false
-        | .some c => if Nat.beq (Scry.EGraph.find g c) (Scry.EGraph.find g p.1) then acc else .false
+        | .some c => if Nat.beq (Scry.Egraph.EGraph.find g c) (Scry.Egraph.EGraph.find g p.1) then acc else .false
       else .false
     else .false) .true g.nodes
 
 /-- `union` followed by `rebuild`: the public merge primitive. The flag reports whether
 the graph changed (a union or a congruence that rebuild discovered). -/
-def Scry.EGraph.merge (g : Scry.EGraph) (a b : Nat) : Scry.EGraph × Bool :=
-  let u := Scry.EGraph.union g a b;
-  let g1 := Scry.EGraph.rebuild u.1;
+def Scry.Egraph.EGraph.merge (g : Scry.Egraph.EGraph) (a b : Nat) : Scry.Egraph.EGraph × Bool :=
+  let u := Scry.Egraph.EGraph.union g a b;
+  let g1 := Scry.Egraph.EGraph.rebuild u.1;
   let ch := if u.2 then .true
-    else Bool.not (Nat.beq (List.length (Scry.EGraph.roots g))
-                           (List.length (Scry.EGraph.roots g1)));
+    else Bool.not (Nat.beq (List.length (Scry.Egraph.EGraph.roots g))
+                           (List.length (Scry.Egraph.EGraph.roots g1)));
   (g1, ch)
 
 -- ## Growing the union-find for facts about ids it has not seen
 
 /-- Add classes until `id` exists (`ensure` is what a Datalog equality row uses: a fact
 may name a class the e-graph has not interned yet). -/
-partial def Scry.EGraph.ensureFrom (g : Scry.EGraph) (fuel : Nat) (target : Nat) :
-    Scry.EGraph :=
+partial def Scry.Egraph.EGraph.ensureFrom (g : Scry.Egraph.EGraph) (fuel : Nat) (target : Nat) :
+    Scry.Egraph.EGraph :=
   match fuel with
   | .zero => g
   | .succ k =>
@@ -445,13 +445,13 @@ partial def Scry.EGraph.ensureFrom (g : Scry.EGraph) (fuel : Nat) (target : Nat)
       match g with
       | .mk parent rank nodes etable next log =>
         let i := WordArray.U64Array.size parent;
-        Scry.EGraph.ensureFrom
-          (Scry.EGraph.mk (WordArray.U64Array.push parent (U64.ofNat i))
+        Scry.Egraph.EGraph.ensureFrom
+          (Scry.Egraph.EGraph.mk (WordArray.U64Array.push parent (U64.ofNat i))
             (WordArray.U64Array.push rank (U64.ofNat 0)) nodes etable
             (Nat.max next (Nat.succ i)) log) k target
 
-def Scry.EGraph.ensure (g : Scry.EGraph) (id : Nat) : Scry.EGraph :=
-  Scry.EGraph.ensureFrom g (Nat.succ id) id
+def Scry.Egraph.EGraph.ensure (g : Scry.Egraph.EGraph) (id : Nat) : Scry.Egraph.EGraph :=
+  Scry.Egraph.EGraph.ensureFrom g (Nat.succ id) id
 
 -- ## A merge usable from Datalog / lattice relations
 
@@ -460,520 +460,520 @@ ignored). Datalog equality facts are `List U64` rows of e-class ids; an id the g
 not interned yet is grown first. The loop is tail-recursive in the graph and the flag:
 a non-tail `(rest.1, …)` keeps every intermediate graph alive in the caller's frame, so
 the next union's `WordArray.U64Array.set` sees a shared parent array and copies it (O(n²)). -/
-def Scry.EGraph.mergeRowsGo : List (List U64) → Scry.EGraph → Bool → Scry.EGraph × Bool
+def Scry.Egraph.EGraph.mergeRowsGo : List (List U64) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | .nil, g, ch => (g, ch)
   | .cons row rows, g, ch =>
     match row with
     | .cons a (.cons b _) =>
       let ai := UIntN.toNat a;
       let bi := UIntN.toNat b;
-      let g1 := Scry.EGraph.ensure (Scry.EGraph.ensure g ai) bi;
-      let u := Scry.EGraph.union g1 ai bi;
-      Scry.EGraph.mergeRowsGo rows u.1 (if u.2 then .true else ch)
-    | _ => Scry.EGraph.mergeRowsGo rows g ch
+      let g1 := Scry.Egraph.EGraph.ensure (Scry.Egraph.EGraph.ensure g ai) bi;
+      let u := Scry.Egraph.EGraph.union g1 ai bi;
+      Scry.Egraph.EGraph.mergeRowsGo rows u.1 (if u.2 then .true else ch)
+    | _ => Scry.Egraph.EGraph.mergeRowsGo rows g ch
 
-def Scry.EGraph.mergeRows (rows : List (List U64)) (g : Scry.EGraph) :
-    Scry.EGraph × Bool :=
-  Scry.EGraph.mergeRowsGo rows g .false
+def Scry.Egraph.EGraph.mergeRows (rows : List (List U64)) (g : Scry.Egraph.EGraph) :
+    Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.mergeRowsGo rows g .false
 
 /-- A batch of equality facts: all unions, then one rebuild. This is what a Datalog
 stratum calls after it has derived equality tuples (or a lattice relation after its
 joins have collected a set of pairs). -/
-def Scry.EGraph.mergeFacts (g : Scry.EGraph) (rows : List (List U64)) :
-    Scry.EGraph × Bool :=
-  let r := Scry.EGraph.mergeRows rows g;
-  let g1 := Scry.EGraph.rebuild r.1;
+def Scry.Egraph.EGraph.mergeFacts (g : Scry.Egraph.EGraph) (rows : List (List U64)) :
+    Scry.Egraph.EGraph × Bool :=
+  let r := Scry.Egraph.EGraph.mergeRows rows g;
+  let g1 := Scry.Egraph.EGraph.rebuild r.1;
   let ch := if r.2 then .true
-    else Bool.not (Nat.beq (List.length (Scry.EGraph.roots g))
-                           (List.length (Scry.EGraph.roots g1)));
+    else Bool.not (Nat.beq (List.length (Scry.Egraph.EGraph.roots g))
+                           (List.length (Scry.Egraph.EGraph.roots g1)));
   (g1, ch)
 
 -- ## Extraction: minimal cost
 
 /-- The cost of a class that has no finite extraction (a cycle with no leaves). Large
 enough to be above any test-sized term. -/
-def Scry.EGraph.inf : Nat := 1000000
+def Scry.Egraph.EGraph.inf : Nat := 1000000
 
 /-- Add two optional costs (`none` is "no finite term"). -/
-def Scry.egAddOpt : Option Nat → Option Nat → Option Nat
+def Scry.Egraph.egAddOpt : Option Nat → Option Nat → Option Nat
   | .some a, .some b => .some (Nat.add a b)
   | _, _ => .none
 
 /-- Encode an optional cost for the dense cost array: `none` is `0`, `some n` is `n + 1`.
 `egCodeLt` is the order on codes, with `0` as infinity. -/
-def Scry.egOptCode : Option Nat → Nat
+def Scry.Egraph.egOptCode : Option Nat → Nat
   | .none => 0
   | .some n => Nat.succ n
 
-def Scry.egCodeOpt : Nat → Option Nat
+def Scry.Egraph.egCodeOpt : Nat → Option Nat
   | .zero => .none
   | .succ n => .some n
 
 /-- `a < b` on encoded costs (`0` is "no finite term", the largest). -/
-def Scry.egCodeLt (a b : Nat) : Bool :=
+def Scry.Egraph.egCodeLt (a b : Nat) : Bool :=
   if Nat.beq a 0 then .false
   else if Nat.beq b 0 then .true
   else Nat.lt a b
 
 /-- The encoded cost at class `i` (an absent class has no finite term). -/
-def Scry.egCodeAt (costs : WordArray.U64Array) (i : Nat) : Option Nat :=
-  Scry.egCodeOpt (UIntN.toNat (WordArray.U64Array.getD costs i (U64.ofNat 0)))
+def Scry.Egraph.egCodeAt (costs : WordArray.U64Array) (i : Nat) : Option Nat :=
+  Scry.Egraph.egCodeOpt (UIntN.toNat (WordArray.U64Array.getD costs i (U64.ofNat 0)))
 
 /-- The sum of the children's costs, if all are finite. -/
-def Scry.ENode.argsCost (costs : WordArray.U64Array) : List Nat → Option Nat
+def Scry.Egraph.ENode.argsCost (costs : WordArray.U64Array) : List Nat → Option Nat
   | .nil => .some 0
-  | .cons a as => Scry.egAddOpt (Scry.egCodeAt costs a) (Scry.ENode.argsCost costs as)
+  | .cons a as => Scry.Egraph.egAddOpt (Scry.Egraph.egCodeAt costs a) (Scry.Egraph.ENode.argsCost costs as)
 
 /-- `1 + weight op + the children's costs`; `none` if a child has no finite term. The
 leading `1` bounds a cheapest derivation tree's height by its cost. -/
-def Scry.ENode.costOpt (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.ENode) : Option Nat :=
-  Scry.egAddOpt (.some (Nat.succ (w n.op))) (Scry.ENode.argsCost costs n.args)
+def Scry.Egraph.ENode.costOpt (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.Egraph.ENode) : Option Nat :=
+  Scry.Egraph.egAddOpt (.some (Nat.succ (w n.op))) (Scry.Egraph.ENode.argsCost costs n.args)
 
-def Scry.EGraph.costPass (g : Scry.EGraph) (w : Nat → Nat) :
-    List (Nat × Scry.ENode) → WordArray.U64Array → WordArray.U64Array
+def Scry.Egraph.EGraph.costPass (g : Scry.Egraph.EGraph) (w : Nat → Nat) :
+    List (Nat × Scry.Egraph.ENode) → WordArray.U64Array → WordArray.U64Array
   | .nil, costs => costs
   | .cons p rest, costs =>
-    let cls := Scry.EGraph.find g p.1;
+    let cls := Scry.Egraph.EGraph.find g p.1;
     let old := UIntN.toNat (WordArray.U64Array.getD costs cls (U64.ofNat 0));
-    let code := Scry.egOptCode (Scry.ENode.costOpt w costs p.2);
-    let costs' := if Scry.egCodeLt code old then
+    let code := Scry.Egraph.egOptCode (Scry.Egraph.ENode.costOpt w costs p.2);
+    let costs' := if Scry.Egraph.egCodeLt code old then
       WordArray.U64Array.set costs cls (U64.ofNat code) else costs;
-    Scry.EGraph.costPass g w rest costs'
+    Scry.Egraph.EGraph.costPass g w rest costs'
 
-def Scry.EGraph.costIter (g : Scry.EGraph) (w : Nat → Nat) : Nat → WordArray.U64Array → WordArray.U64Array
+def Scry.Egraph.EGraph.costIter (g : Scry.Egraph.EGraph) (w : Nat → Nat) : Nat → WordArray.U64Array → WordArray.U64Array
   | .zero, costs => costs
   | .succ k, costs =>
-    Scry.EGraph.costIter g w k (Scry.EGraph.costPass g w g.nodes costs)
+    Scry.Egraph.EGraph.costIter g w k (Scry.Egraph.EGraph.costPass g w g.nodes costs)
 
 /-- The encoded (option) costs: `next + 1` relaxation passes suffice for a shortest
 derivation tree (a shortest tree repeats no class on a root-to-leaf path when every node
 costs at least one). -/
-def Scry.EGraph.costCodes (g : Scry.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
-  Scry.EGraph.costIter g w (Nat.succ g.next) (Scry.egU64Rep g.next 0)
+def Scry.Egraph.EGraph.costCodes (g : Scry.Egraph.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
+  Scry.Egraph.EGraph.costIter g w (Nat.succ g.next) (Scry.Egraph.egU64Rep g.next 0)
 
 /-- A cost per class id as `Option Nat` (`none` when nothing finite reaches it). -/
-def Scry.EGraph.costsOpt (g : Scry.EGraph) (w : Nat → Nat) : List (Option Nat) :=
-  let codes := Scry.EGraph.costCodes g w;
-  List.map (fun i => Scry.egCodeAt codes i) (Scry.egCountUp g.next 0)
+def Scry.Egraph.EGraph.costsOpt (g : Scry.Egraph.EGraph) (w : Nat → Nat) : List (Option Nat) :=
+  let codes := Scry.Egraph.EGraph.costCodes g w;
+  List.map (fun i => Scry.Egraph.egCodeAt codes i) (Scry.Egraph.egCountUp g.next 0)
 
 /-- The cheapest extraction cost of `cls` in the `Option` view, if it has a finite
 term. Unlike the `Nat` view there is no `inf` sentinel, so a weight at or above `inf`
 is an ordinary cost. -/
-def Scry.EGraph.costOpt (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) : Option Nat :=
-  Scry.egCodeAt (Scry.EGraph.costCodes g w) (Scry.EGraph.find g cls)
+def Scry.Egraph.EGraph.costOpt (g : Scry.Egraph.EGraph) (w : Nat → Nat) (cls : Nat) : Option Nat :=
+  Scry.Egraph.egCodeAt (Scry.Egraph.EGraph.costCodes g w) (Scry.Egraph.EGraph.find g cls)
 
 /-- Convert optional costs to the dense `Nat` cost array, mapping "no finite term" and
 every cost at or above `inf` to `inf`. This is the reference cost table. -/
-def Scry.egCostsArray : List (Option Nat) → WordArray.U64Array → WordArray.U64Array
+def Scry.Egraph.egCostsArray : List (Option Nat) → WordArray.U64Array → WordArray.U64Array
   | .nil, acc => acc
   | .cons o os, acc =>
     let c := match o with
-      | .none => Scry.EGraph.inf
-      | .some n => if Nat.lt n Scry.EGraph.inf then n else Scry.EGraph.inf;
-    Scry.egCostsArray os (WordArray.U64Array.push acc (U64.ofNat c))
+      | .none => Scry.Egraph.EGraph.inf
+      | .some n => if Nat.lt n Scry.Egraph.EGraph.inf then n else Scry.Egraph.EGraph.inf;
+    Scry.Egraph.egCostsArray os (WordArray.U64Array.push acc (U64.ofNat c))
 
 /-- A cost per class id (`inf` when nothing finite reaches it, and for a cost at or
 above `inf`). -/
-def Scry.EGraph.costs (g : Scry.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
-  Scry.egCostsArray (Scry.EGraph.costsOpt g w) WordArray.U64Array.empty
+def Scry.Egraph.EGraph.costs (g : Scry.Egraph.EGraph) (w : Nat → Nat) : WordArray.U64Array :=
+  Scry.Egraph.egCostsArray (Scry.Egraph.EGraph.costsOpt g w) WordArray.U64Array.empty
 
-def Scry.EGraph.cost (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) : Nat :=
-  match Scry.EGraph.costOpt g w cls with
-  | .none => Scry.EGraph.inf
-  | .some c => if Nat.lt c Scry.EGraph.inf then c else Scry.EGraph.inf
+def Scry.Egraph.EGraph.cost (g : Scry.Egraph.EGraph) (w : Nat → Nat) (cls : Nat) : Nat :=
+  match Scry.Egraph.EGraph.costOpt g w cls with
+  | .none => Scry.Egraph.EGraph.inf
+  | .some c => if Nat.lt c Scry.Egraph.EGraph.inf then c else Scry.Egraph.EGraph.inf
 
 /-- `1 + weight op + the children's costs`, with `inf` for a child with no finite cost.
 This is the reference cost of a node (the `Option` form is `ENode.costOpt`). -/
-def Scry.ENode.cost (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.ENode) : Nat :=
+def Scry.Egraph.ENode.cost (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.Egraph.ENode) : Nat :=
   List.foldr (fun a acc => Nat.add
-    (UIntN.toNat (WordArray.U64Array.getD costs a (U64.ofNat Scry.EGraph.inf))) acc)
+    (UIntN.toNat (WordArray.U64Array.getD costs a (U64.ofNat Scry.Egraph.EGraph.inf))) acc)
     (Nat.succ (w n.op)) n.args
 
 /-- The cheapest node of a list under fixed costs (the first one on a tie; `nodes` is
 most-recent-first, so later-added nodes win ties). -/
-def Scry.EGraph.bestIn (w : Nat → Nat) (costs : WordArray.U64Array) :
-    List Scry.ENode → Option (Scry.ENode × Nat) → Option (Scry.ENode × Nat)
+def Scry.Egraph.EGraph.bestIn (w : Nat → Nat) (costs : WordArray.U64Array) :
+    List Scry.Egraph.ENode → Option (Scry.Egraph.ENode × Nat) → Option (Scry.Egraph.ENode × Nat)
   | .nil, best => best
   | .cons n ns, best =>
-    let c := Scry.ENode.cost w costs n;
-    let best' : Option (Scry.ENode × Nat) := match best with
+    let c := Scry.Egraph.ENode.cost w costs n;
+    let best' : Option (Scry.Egraph.ENode × Nat) := match best with
       | .none => .some (n, c)
       | .some p => if Nat.lt c p.2 then .some (n, c) else .some p;
-    Scry.EGraph.bestIn w costs ns best'
+    Scry.Egraph.EGraph.bestIn w costs ns best'
 
 mutual
 /-- Build a cheapest term of a class with `fuel` depth left. The class cost bounds the
 fuel, and a cheapest node's children all cost strictly less, so the recursion is
 bounded even when the e-class contains a cycle. -/
-partial def Scry.EGraph.buildTerm (g : Scry.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
-    Nat → Nat → Option Scry.ETerm
+partial def Scry.Egraph.EGraph.buildTerm (g : Scry.Egraph.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
+    Nat → Nat → Option Scry.Egraph.ETerm
   | .zero, _ => .none
   | .succ k, cls =>
-    match Scry.EGraph.bestIn w costs (Scry.EGraph.nodesOf g cls) .none with
+    match Scry.Egraph.EGraph.bestIn w costs (Scry.Egraph.EGraph.nodesOf g cls) .none with
     | .none => .none
     | .some p =>
-      match Scry.EGraph.buildArgs g w costs k p.1.args with
+      match Scry.Egraph.EGraph.buildArgs g w costs k p.1.args with
       | .none => .none
       | .some ts => .some (.tnode p.1.op ts)
-partial def Scry.EGraph.buildArgs (g : Scry.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
-    Nat → List Nat → Option Scry.ETerms
+partial def Scry.Egraph.EGraph.buildArgs (g : Scry.Egraph.EGraph) (w : Nat → Nat) (costs : WordArray.U64Array) :
+    Nat → List Nat → Option Scry.Egraph.ETerms
   | _, .nil => .some .tnil
   | k, .cons a as =>
-    match Scry.EGraph.buildTerm g w costs k a with
+    match Scry.Egraph.EGraph.buildTerm g w costs k a with
     | .none => .none
     | .some t' =>
-      match Scry.EGraph.buildArgs g w costs k as with
+      match Scry.Egraph.EGraph.buildArgs g w costs k as with
       | .none => .none
       | .some ts' => .some (.tcons t' ts')
 end
 
 /-- The cheapest term of `cls` under `w`, or `none` when the class has no finite term. -/
-def Scry.EGraph.extractWith (g : Scry.EGraph) (w : Nat → Nat) (cls : Nat) :
-    Option Scry.ETerm :=
-  let c := Scry.EGraph.cost g w cls;
-  if Nat.lt c Scry.EGraph.inf then
-    Scry.EGraph.buildTerm g w (Scry.EGraph.costs g w) (Nat.succ c)
-      (Scry.EGraph.find g cls)
+def Scry.Egraph.EGraph.extractWith (g : Scry.Egraph.EGraph) (w : Nat → Nat) (cls : Nat) :
+    Option Scry.Egraph.ETerm :=
+  let c := Scry.Egraph.EGraph.cost g w cls;
+  if Nat.lt c Scry.Egraph.EGraph.inf then
+    Scry.Egraph.EGraph.buildTerm g w (Scry.Egraph.EGraph.costs g w) (Nat.succ c)
+      (Scry.Egraph.EGraph.find g cls)
   else .none
 
 /-- Unit-cost extraction: the term with the fewest nodes. -/
-def Scry.EGraph.extract (g : Scry.EGraph) (cls : Nat) : Option Scry.ETerm :=
-  Scry.EGraph.extractWith g (fun _ => 0) cls
+def Scry.Egraph.EGraph.extract (g : Scry.Egraph.EGraph) (cls : Nat) : Option Scry.Egraph.ETerm :=
+  Scry.Egraph.EGraph.extractWith g (fun _ => 0) cls
 
 -- ## Terms into the graph
 
 mutual
 /-- Intern a term, returning its class id. -/
-partial def Scry.EGraph.addTerm (g : Scry.EGraph) : Scry.ETerm → Scry.EGraph × Nat
+partial def Scry.Egraph.EGraph.addTerm (g : Scry.Egraph.EGraph) : Scry.Egraph.ETerm → Scry.Egraph.EGraph × Nat
   | .tnode op args =>
-    let r := Scry.EGraph.addTerms g args;
-    Scry.EGraph.add r.1 (Scry.ENode.mk op r.2)
-partial def Scry.EGraph.addTerms (g : Scry.EGraph) : Scry.ETerms → Scry.EGraph × List Nat
+    let r := Scry.Egraph.EGraph.addTerms g args;
+    Scry.Egraph.EGraph.add r.1 (Scry.Egraph.ENode.mk op r.2)
+partial def Scry.Egraph.EGraph.addTerms (g : Scry.Egraph.EGraph) : Scry.Egraph.ETerms → Scry.Egraph.EGraph × List Nat
   | .tnil => (g, .nil)
   | .tcons t ts =>
-    let r := Scry.EGraph.addTerm g t;
-    let r2 := Scry.EGraph.addTerms r.1 ts;
+    let r := Scry.Egraph.EGraph.addTerm g t;
+    let r2 := Scry.Egraph.EGraph.addTerms r.1 ts;
     (r2.1, .cons r.2 r2.2)
 end
 
 -- ## E-matching
 
 /-- An e-matching environment: pattern variable → e-class id. -/
-def Scry.Bindings : Type := List (Nat × Nat)
+def Scry.Egraph.Bindings : Type := List (Nat × Nat)
 
-def Scry.bindLookup (n : Nat) : Scry.Bindings → Option Nat
+def Scry.Egraph.bindLookup (n : Nat) : Scry.Egraph.Bindings → Option Nat
   | .nil => .none
-  | .cons b rest => if Nat.beq n b.1 then .some b.2 else Scry.bindLookup n rest
+  | .cons b rest => if Nat.beq n b.1 then .some b.2 else Scry.Egraph.bindLookup n rest
 
 /-- Pair pattern arguments with class ids, in order. -/
-def Scry.zipPats : Scry.Pats → List Nat → List (Scry.Pat × Nat)
+def Scry.Egraph.zipPats : Scry.Egraph.Pats → List Nat → List (Scry.Egraph.Pat × Nat)
   | .pnil, _ => .nil
-  | .pcons p ps, .cons a as => .cons (p, a) (Scry.zipPats ps as)
+  | .pcons p ps, .cons a as => .cons (p, a) (Scry.Egraph.zipPats ps as)
   | .pcons _ _, .nil => .nil
 
 /-- Every worklist that results from matching `pnode op args` against an e-node of
 `cls`: one per candidate e-node with the same operator and arity. -/
-def Scry.EGraph.expand (g : Scry.EGraph) (op : Nat) (args : Scry.Pats) (cls : Nat)
-    (rest : List (Scry.Pat × Nat)) : List (List (Scry.Pat × Nat)) :=
+def Scry.Egraph.EGraph.expand (g : Scry.Egraph.EGraph) (op : Nat) (args : Scry.Egraph.Pats) (cls : Nat)
+    (rest : List (Scry.Egraph.Pat × Nat)) : List (List (Scry.Egraph.Pat × Nat)) :=
   List.foldr (fun n acc =>
     if Nat.beq n.op op then
-      if Nat.beq (List.length n.args) (Scry.Pats.length args) then
-        .cons (List.append (Scry.zipPats args n.args) rest) acc
+      if Nat.beq (List.length n.args) (Scry.Egraph.Pats.length args) then
+        .cons (List.append (Scry.Egraph.zipPats args n.args) rest) acc
       else acc
-    else acc) .nil (Scry.EGraph.nodesOf g cls)
+    else acc) .nil (Scry.Egraph.EGraph.nodesOf g cls)
 
 /-- Relational e-matching by a worklist of pending `(pattern, class)` constraints and a
 list of branches (each a worklist plus its bindings). A node pattern branches over every
 matching e-node of the class; a variable either binds or checks against the root of an
 existing binding. -/
-partial def Scry.EGraph.matchBranches (g : Scry.EGraph) :
-    List (List (Scry.Pat × Nat) × Scry.Bindings) → List Scry.Bindings
+partial def Scry.Egraph.EGraph.matchBranches (g : Scry.Egraph.EGraph) :
+    List (List (Scry.Egraph.Pat × Nat) × Scry.Egraph.Bindings) → List Scry.Egraph.Bindings
   | .nil => .nil
   | .cons br branches =>
     match br.1 with
-    | .nil => .cons br.2 (Scry.EGraph.matchBranches g branches)
+    | .nil => .cons br.2 (Scry.Egraph.EGraph.matchBranches g branches)
     | .cons w rest =>
       match w.1 with
       | .var n =>
-        match Scry.bindLookup n br.2 with
+        match Scry.Egraph.bindLookup n br.2 with
         | .none =>
-          Scry.EGraph.matchBranches g
-            (.cons (rest, (.cons (n, Scry.EGraph.find g w.2) br.2)) branches)
+          Scry.Egraph.EGraph.matchBranches g
+            (.cons (rest, (.cons (n, Scry.Egraph.EGraph.find g w.2) br.2)) branches)
         | .some b =>
-          if Nat.beq (Scry.EGraph.find g b) (Scry.EGraph.find g w.2) then
-            Scry.EGraph.matchBranches g (.cons (rest, br.2) branches)
-          else Scry.EGraph.matchBranches g branches
+          if Nat.beq (Scry.Egraph.EGraph.find g b) (Scry.Egraph.EGraph.find g w.2) then
+            Scry.Egraph.EGraph.matchBranches g (.cons (rest, br.2) branches)
+          else Scry.Egraph.EGraph.matchBranches g branches
       | .pnode op args =>
-        let ws := Scry.EGraph.expand g op args w.2 rest;
+        let ws := Scry.Egraph.EGraph.expand g op args w.2 rest;
         match ws with
-        | .nil => Scry.EGraph.matchBranches g branches
+        | .nil => Scry.Egraph.EGraph.matchBranches g branches
         | .cons _ _ =>
-          Scry.EGraph.matchBranches g
+          Scry.Egraph.EGraph.matchBranches g
             (List.append (List.map (fun wk => (wk, br.2)) ws) branches)
 
 /-- Match a pattern at one class: every consistent binding. -/
-def Scry.EGraph.matchPat (g : Scry.EGraph) (p : Scry.Pat) (cls : Nat) :
-    List Scry.Bindings :=
-  Scry.EGraph.matchBranches g
-    (.cons ((.cons (p, Scry.EGraph.find g cls) .nil), .nil) .nil)
+def Scry.Egraph.EGraph.matchPat (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) (cls : Nat) :
+    List Scry.Egraph.Bindings :=
+  Scry.Egraph.EGraph.matchBranches g
+    (.cons ((.cons (p, Scry.Egraph.EGraph.find g cls) .nil), .nil) .nil)
 
 /-- Match a pattern at every class of the graph: the class and the binding. -/
-def Scry.EGraph.matches (g : Scry.EGraph) (p : Scry.Pat) : List (Nat × Scry.Bindings) :=
-  Scry.egConcatMap (fun cls =>
-    List.map (fun b => (cls, b)) (Scry.EGraph.matchPat g p cls))
-    (Scry.EGraph.roots g)
+def Scry.Egraph.EGraph.matches (g : Scry.Egraph.EGraph) (p : Scry.Egraph.Pat) : List (Nat × Scry.Egraph.Bindings) :=
+  Scry.Egraph.egConcatMap (fun cls =>
+    List.map (fun b => (cls, b)) (Scry.Egraph.EGraph.matchPat g p cls))
+    (Scry.Egraph.EGraph.roots g)
 
 -- ## E-class analyses
 
 /-- An analysis state: one lattice value per e-class (absent = `bot`). -/
-structure Scry.EClassAn where
+structure Scry.Egraph.EClassAn where
   vals : WordMap.U64Map Interval
 
-def Scry.EClassAn.empty : Scry.EClassAn :=
-  Scry.EClassAn.mk WordMap.U64Map.empty
+def Scry.Egraph.EClassAn.empty : Scry.Egraph.EClassAn :=
+  Scry.Egraph.EClassAn.mk WordMap.U64Map.empty
 
-def Scry.EClassAn.get (an : Scry.EClassAn) (cls : Nat) : Interval :=
+def Scry.Egraph.EClassAn.get (an : Scry.Egraph.EClassAn) (cls : Nat) : Interval :=
   WordMap.U64Map.findD an.vals (U64.ofNat cls) Interval.ebot
 
 /-- How a node's analysis value is computed from its operator and its children's
 values. Leaves are just nodes with no arguments. -/
-structure Scry.AnSpec where
+structure Scry.Egraph.AnSpec where
   node : Nat → List Interval → Interval
 
 /-- The children's values, in order, or `none` when a child has no value yet (the node
 waits for the next pass, so a value propagates from the leaves up instead of a
 not-yet-analysed child being read as `top`). -/
-def Scry.AnSpec.childValsOpt (an : Scry.EClassAn) : List Nat → Option (List Interval)
+def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → Option (List Interval)
   | .nil => .some .nil
   | .cons a as =>
     match WordMap.U64Map.find an.vals (U64.ofNat a) with
     | .none => .none
     | .some v =>
-      match Scry.AnSpec.childValsOpt an as with
+      match Scry.Egraph.AnSpec.childValsOpt an as with
       | .none => .none
       | .some vs => .some (.cons v vs)
 
 /-- The join of one class's value into the analysis map (a helper so the result type of
 the `if` is known). -/
-def Scry.egAnStep (same : Bool) (vals : WordMap.U64Map Interval) (changed : Bool) (cls : Nat)
+def Scry.Egraph.egAnStep (same : Bool) (vals : WordMap.U64Map Interval) (changed : Bool) (cls : Nat)
     (nv : Interval) : WordMap.U64Map Interval × Bool :=
   if same then (vals, changed) else (WordMap.U64Map.insert vals (U64.ofNat cls) nv, .true)
 
 /-- One join pass over every node: raise each class's value to the join with each of its
 nodes' values. -/
-def Scry.EGraph.anPass (g : Scry.EGraph) (spec : Scry.AnSpec) :
-    List (Nat × Scry.ENode) → WordMap.U64Map Interval → Bool → WordMap.U64Map Interval × Bool
+def Scry.Egraph.EGraph.anPass (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) :
+    List (Nat × Scry.Egraph.ENode) → WordMap.U64Map Interval → Bool → WordMap.U64Map Interval × Bool
   | .nil, vals, changed => (vals, changed)
   | .cons p rest, vals, changed =>
-    let cls := Scry.EGraph.find g p.1;
-    match Scry.AnSpec.childValsOpt (Scry.EClassAn.mk vals) p.2.args with
-    | .none => Scry.EGraph.anPass g spec rest vals changed
+    let cls := Scry.Egraph.EGraph.find g p.1;
+    match Scry.Egraph.AnSpec.childValsOpt (Scry.Egraph.EClassAn.mk vals) p.2.args with
+    | .none => Scry.Egraph.EGraph.anPass g spec rest vals changed
     | .some cvals =>
       let v := spec.node p.2.op cvals;
       let old := WordMap.U64Map.findD vals (U64.ofNat cls) Interval.ebot;
       let nv := Interval.join old v;
       let same := Bool.and (Interval.le nv old) (Interval.le old nv);
-      let r := Scry.egAnStep same vals changed cls nv;
-      Scry.EGraph.anPass g spec rest r.1 r.2
+      let r := Scry.Egraph.egAnStep same vals changed cls nv;
+      Scry.Egraph.EGraph.anPass g spec rest r.1 r.2
 
-def Scry.EGraph.anPassGo (g : Scry.EGraph) (spec : Scry.AnSpec) : Nat → WordMap.U64Map Interval →
+def Scry.Egraph.EGraph.anPassGo (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) : Nat → WordMap.U64Map Interval →
     WordMap.U64Map Interval
   | .zero, vals => vals
   | .succ k, vals =>
-    let r := Scry.EGraph.anPass g spec g.nodes vals .false;
-    if r.2 then Scry.EGraph.anPassGo g spec k r.1 else r.1
+    let r := Scry.Egraph.EGraph.anPass g spec g.nodes vals .false;
+    if r.2 then Scry.Egraph.EGraph.anPassGo g spec k r.1 else r.1
 
 /-- Join the analysis after a rebuild: start every class at `bot` and relax `next + 1`
 passes. The bound is the node count, as for extraction; an analysis whose lattice has
 infinite ascending chains (such as intervals on a growing term) may need a widening,
 which is future work. -/
-def Scry.EGraph.analyse (g : Scry.EGraph) (spec : Scry.AnSpec) : Scry.EClassAn :=
-  Scry.EClassAn.mk (Scry.EGraph.anPassGo g spec (Nat.succ g.next) WordMap.U64Map.empty)
+def Scry.Egraph.EGraph.analyse (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpec) : Scry.Egraph.EClassAn :=
+  Scry.Egraph.EClassAn.mk (Scry.Egraph.EGraph.anPassGo g spec (Nat.succ g.next) WordMap.U64Map.empty)
 
 -- ## Rewriting and saturation
 
 /-- A rewrite: match `lhs`, then union its class with an instance of `rhs`. -/
-structure Scry.Rewrite where
-  lhs : Scry.Pat
-  rhs : Scry.Pat
+structure Scry.Egraph.Rewrite where
+  lhs : Scry.Egraph.Pat
+  rhs : Scry.Egraph.Pat
 
 /-- A rewrite guarded by an analysis fact (e.g. "this variable is a known point"). -/
-structure Scry.GuardedRewrite where
-  rule : Scry.Rewrite
-  guard : Scry.Bindings → Scry.EClassAn → Bool
+structure Scry.Egraph.GuardedRewrite where
+  rule : Scry.Egraph.Rewrite
+  guard : Scry.Egraph.Bindings → Scry.Egraph.EClassAn → Bool
 
-def Scry.EGraph.classOfVar (b : Scry.Bindings) (n : Nat) : Nat :=
-  match Scry.bindLookup n b with
+def Scry.Egraph.EGraph.classOfVar (b : Scry.Egraph.Bindings) (n : Nat) : Nat :=
+  match Scry.Egraph.bindLookup n b with
   | .none => 0
   | .some c => c
 
 mutual
 /-- Instantiate a pattern: variables reuse their bound class, nodes are hash-consed. -/
-partial def Scry.EGraph.instantiate (g : Scry.EGraph) (b : Scry.Bindings) :
-    Scry.Pat → Scry.EGraph × Nat
-  | .var n => (g, Scry.EGraph.find g (Scry.EGraph.classOfVar b n))
+partial def Scry.Egraph.EGraph.instantiate (g : Scry.Egraph.EGraph) (b : Scry.Egraph.Bindings) :
+    Scry.Egraph.Pat → Scry.Egraph.EGraph × Nat
+  | .var n => (g, Scry.Egraph.EGraph.find g (Scry.Egraph.EGraph.classOfVar b n))
   | .pnode op args =>
-    let r := Scry.EGraph.instList g b args;
-    Scry.EGraph.add r.1 (Scry.ENode.mk op r.2)
-partial def Scry.EGraph.instList (g : Scry.EGraph) (b : Scry.Bindings) :
-    Scry.Pats → Scry.EGraph × List Nat
+    let r := Scry.Egraph.EGraph.instList g b args;
+    Scry.Egraph.EGraph.add r.1 (Scry.Egraph.ENode.mk op r.2)
+partial def Scry.Egraph.EGraph.instList (g : Scry.Egraph.EGraph) (b : Scry.Egraph.Bindings) :
+    Scry.Egraph.Pats → Scry.Egraph.EGraph × List Nat
   | .pnil => (g, .nil)
   | .pcons p ps =>
-    let r := Scry.EGraph.instantiate g b p;
-    let r2 := Scry.EGraph.instList r.1 b ps;
+    let r := Scry.Egraph.EGraph.instantiate g b p;
+    let r2 := Scry.Egraph.EGraph.instList r.1 b ps;
     (r2.1, .cons r.2 r2.2)
 end
 
 /-- Apply one match, recording the rule index: union the matched class with the
 instantiated right-hand side. The rule-index form is the one explanations need; the
 reference form is `applyAt`. The flag reports a union or a new e-node. -/
-def Scry.EGraph.applyAtN (g : Scry.EGraph) (rule : Nat) (r : Scry.Rewrite) (cls : Nat)
-    (b : Scry.Bindings) : Scry.EGraph × Bool :=
-  let i := Scry.EGraph.instantiate g b r.rhs;
-  let u := Scry.EGraph.unionWhy i.1 cls i.2 (.rewrite rule);
+def Scry.Egraph.EGraph.applyAtN (g : Scry.Egraph.EGraph) (rule : Nat) (r : Scry.Egraph.Rewrite) (cls : Nat)
+    (b : Scry.Egraph.Bindings) : Scry.Egraph.EGraph × Bool :=
+  let i := Scry.Egraph.EGraph.instantiate g b r.rhs;
+  let u := Scry.Egraph.EGraph.unionWhy i.1 cls i.2 (.rewrite rule);
   (u.1, if u.2 then .true else Nat.lt g.next i.1.next)
 
 /-- Apply one match under the reference form (rule `0` in the union log). -/
-def Scry.EGraph.applyAt (g : Scry.EGraph) (r : Scry.Rewrite) (cls : Nat)
-    (b : Scry.Bindings) : Scry.EGraph × Bool :=
-  Scry.EGraph.applyAtN g 0 r cls b
+def Scry.Egraph.EGraph.applyAt (g : Scry.Egraph.EGraph) (r : Scry.Egraph.Rewrite) (cls : Nat)
+    (b : Scry.Egraph.Bindings) : Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.applyAtN g 0 r cls b
 
-def Scry.EGraph.applyMatchesN (rule : Nat) (r : Scry.Rewrite) :
-    List (Nat × Scry.Bindings) → Scry.EGraph → Bool → Scry.EGraph × Bool
+def Scry.Egraph.EGraph.applyMatchesN (rule : Nat) (r : Scry.Egraph.Rewrite) :
+    List (Nat × Scry.Egraph.Bindings) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | .nil, g, ch => (g, ch)
   | .cons m ms, g, ch =>
-    let r' := Scry.EGraph.applyAtN g rule r m.1 m.2;
-    Scry.EGraph.applyMatchesN rule r ms r'.1 (if r'.2 then .true else ch)
+    let r' := Scry.Egraph.EGraph.applyAtN g rule r m.1 m.2;
+    Scry.Egraph.EGraph.applyMatchesN rule r ms r'.1 (if r'.2 then .true else ch)
 
 /-- Apply every match, recording rule `0`. -/
-def Scry.EGraph.applyMatches (r : Scry.Rewrite) :
-    List (Nat × Scry.Bindings) → Scry.EGraph → Bool → Scry.EGraph × Bool :=
-  Scry.EGraph.applyMatchesN 0 r
+def Scry.Egraph.EGraph.applyMatches (r : Scry.Egraph.Rewrite) :
+    List (Nat × Scry.Egraph.Bindings) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.applyMatchesN 0 r
 
 /-- `applyMatchesN`, filtered by a guard on the binding and the current e-class
 analysis. A match the guard rejects is skipped. -/
-def Scry.EGraph.applyMatchesGuarded (rule : Nat) (r : Scry.Rewrite)
-    (guard : Scry.Bindings → Scry.EClassAn → Bool) (an : Scry.EClassAn) :
-    List (Nat × Scry.Bindings) → Scry.EGraph → Bool → Scry.EGraph × Bool
+def Scry.Egraph.EGraph.applyMatchesGuarded (rule : Nat) (r : Scry.Egraph.Rewrite)
+    (guard : Scry.Egraph.Bindings → Scry.Egraph.EClassAn → Bool) (an : Scry.Egraph.EClassAn) :
+    List (Nat × Scry.Egraph.Bindings) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | .nil, g, ch => (g, ch)
   | .cons m ms, g, ch =>
     if guard m.2 an then
-      let r' := Scry.EGraph.applyAtN g rule r m.1 m.2;
-      Scry.EGraph.applyMatchesGuarded rule r guard an ms r'.1 (if r'.2 then .true else ch)
-    else Scry.EGraph.applyMatchesGuarded rule r guard an ms g ch
+      let r' := Scry.Egraph.EGraph.applyAtN g rule r m.1 m.2;
+      Scry.Egraph.EGraph.applyMatchesGuarded rule r guard an ms r'.1 (if r'.2 then .true else ch)
+    else Scry.Egraph.EGraph.applyMatchesGuarded rule r guard an ms g ch
 
-def Scry.EGraph.applyRuleN (g : Scry.EGraph) (rule : Nat) (r : Scry.Rewrite) :
-    Scry.EGraph × Bool :=
-  Scry.EGraph.applyMatchesN rule r (Scry.EGraph.matches g r.lhs) g .false
+def Scry.Egraph.EGraph.applyRuleN (g : Scry.Egraph.EGraph) (rule : Nat) (r : Scry.Egraph.Rewrite) :
+    Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.applyMatchesN rule r (Scry.Egraph.EGraph.matches g r.lhs) g .false
 
-def Scry.EGraph.applyRule (g : Scry.EGraph) (r : Scry.Rewrite) : Scry.EGraph × Bool :=
-  Scry.EGraph.applyRuleN g 0 r
+def Scry.Egraph.EGraph.applyRule (g : Scry.Egraph.EGraph) (r : Scry.Egraph.Rewrite) : Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.applyRuleN g 0 r
 
-def Scry.EGraph.applyRulesFrom :
-    Nat → List Scry.Rewrite → Scry.EGraph → Bool → Scry.EGraph × Bool
+def Scry.Egraph.EGraph.applyRulesFrom :
+    Nat → List Scry.Egraph.Rewrite → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | _, .nil, g, ch => (g, ch)
   | i, .cons r rest, g, ch =>
-    let a := Scry.EGraph.applyRuleN g i r;
-    Scry.EGraph.applyRulesFrom (Nat.succ i) rest a.1 (if a.2 then .true else ch)
+    let a := Scry.Egraph.EGraph.applyRuleN g i r;
+    Scry.Egraph.EGraph.applyRulesFrom (Nat.succ i) rest a.1 (if a.2 then .true else ch)
 
 /-- Apply every rule to every match; rule `i` is recorded as `.rewrite i` in the union
 log. -/
-def Scry.EGraph.applyRules (rules : List Scry.Rewrite) (g : Scry.EGraph) (ch : Bool) :
-    Scry.EGraph × Bool :=
-  Scry.EGraph.applyRulesFrom 0 rules g ch
+def Scry.Egraph.EGraph.applyRules (rules : List Scry.Egraph.Rewrite) (g : Scry.Egraph.EGraph) (ch : Bool) :
+    Scry.Egraph.EGraph × Bool :=
+  Scry.Egraph.EGraph.applyRulesFrom 0 rules g ch
 
 /-- Equality saturation with a fuel bound: apply every rule to every match, rebuild
 (congruence closure), and stop when a round changed nothing or the fuel runs out. The
 fuel is mandatory for non-terminating rewrite systems. -/
-def Scry.EGraph.saturate :
-    Nat → Scry.EGraph → List Scry.Rewrite → Scry.EGraph
+def Scry.Egraph.EGraph.saturate :
+    Nat → Scry.Egraph.EGraph → List Scry.Egraph.Rewrite → Scry.Egraph.EGraph
   | .zero, g, _ => g
   | .succ k, g, rules =>
-    let a := Scry.EGraph.applyRules rules g .false;
-    let g1 := Scry.EGraph.rebuild a.1;
-    let rebuilt := Bool.not (Nat.beq (Scry.EGraph.numClasses a.1)
-                                       (Scry.EGraph.numClasses g1));
-    if Bool.or a.2 rebuilt then Scry.EGraph.saturate k g1 rules else g1
+    let a := Scry.Egraph.EGraph.applyRules rules g .false;
+    let g1 := Scry.Egraph.EGraph.rebuild a.1;
+    let rebuilt := Bool.not (Nat.beq (Scry.Egraph.EGraph.numClasses a.1)
+                                       (Scry.Egraph.EGraph.numClasses g1));
+    if Bool.or a.2 rebuilt then Scry.Egraph.EGraph.saturate k g1 rules else g1
 
-def Scry.EGraph.applyGuardedFrom (an : Scry.EClassAn) :
-    Nat → List Scry.GuardedRewrite → Scry.EGraph → Bool → Scry.EGraph × Bool
+def Scry.Egraph.EGraph.applyGuardedFrom (an : Scry.Egraph.EClassAn) :
+    Nat → List Scry.Egraph.GuardedRewrite → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | _, .nil, g, ch => (g, ch)
   | i, .cons gr rest, g, ch =>
-    let m := Scry.EGraph.matches g gr.rule.lhs;
-    let a := Scry.EGraph.applyMatchesGuarded i gr.rule gr.guard an m g .false;
-    Scry.EGraph.applyGuardedFrom an (Nat.succ i) rest a.1 (if a.2 then .true else ch)
+    let m := Scry.Egraph.EGraph.matches g gr.rule.lhs;
+    let a := Scry.Egraph.EGraph.applyMatchesGuarded i gr.rule gr.guard an m g .false;
+    Scry.Egraph.EGraph.applyGuardedFrom an (Nat.succ i) rest a.1 (if a.2 then .true else ch)
 
 /-- Saturation with guarded rewrites: each round applies the currently enabled rules,
 rebuilds, then recomputes the e-class analysis (`analyse`) for the next round. -/
-def Scry.EGraph.saturateAn :
-    Nat → Scry.EGraph → List Scry.GuardedRewrite → Scry.AnSpec → Scry.EGraph
+def Scry.Egraph.EGraph.saturateAn :
+    Nat → Scry.Egraph.EGraph → List Scry.Egraph.GuardedRewrite → Scry.Egraph.AnSpec → Scry.Egraph.EGraph
   | .zero, g, _, _ => g
   | .succ k, g, rules, spec =>
-    let an := Scry.EGraph.analyse g spec;
-    let a := Scry.EGraph.applyGuardedFrom an 0 rules g .false;
-    let g1 := Scry.EGraph.rebuild a.1;
-    let rebuilt := Bool.not (Nat.beq (Scry.EGraph.numClasses a.1)
-                                       (Scry.EGraph.numClasses g1));
-    if Bool.or a.2 rebuilt then Scry.EGraph.saturateAn k g1 rules spec else g1
+    let an := Scry.Egraph.EGraph.analyse g spec;
+    let a := Scry.Egraph.EGraph.applyGuardedFrom an 0 rules g .false;
+    let g1 := Scry.Egraph.EGraph.rebuild a.1;
+    let rebuilt := Bool.not (Nat.beq (Scry.Egraph.EGraph.numClasses a.1)
+                                       (Scry.Egraph.EGraph.numClasses g1));
+    if Bool.or a.2 rebuilt then Scry.Egraph.EGraph.saturateAn k g1 rules spec else g1
 
 -- ## Explanations
 
 /-- The unions adjacent to `node` in the log, as `(other end, step)`. Class ids are the
 roots recorded at union time, so this walks the historical union graph, not only the
 current quotient. -/
-def Scry.EGraph.stepNeighbours (g : Scry.EGraph) (node : Nat) :
-    List (Nat × Scry.UnionStep) :=
+def Scry.Egraph.EGraph.stepNeighbours (g : Scry.Egraph.EGraph) (node : Nat) :
+    List (Nat × Scry.Egraph.UnionStep) :=
   List.foldr (fun s acc =>
     if Nat.beq s.a node then .cons (s.b, s) acc
     else if Nat.beq s.b node then .cons (s.a, s) acc
     else acc) .nil g.log
 
 /-- Extend a path with one step's other end. -/
-def Scry.egStepPair (path : List Scry.UnionStep) (p : Nat × Scry.UnionStep) :
-    Nat × List Scry.UnionStep :=
+def Scry.Egraph.egStepPair (path : List Scry.Egraph.UnionStep) (p : Nat × Scry.Egraph.UnionStep) :
+    Nat × List Scry.Egraph.UnionStep :=
   (p.1, List.cons p.2 path)
 
 /-- Breadth-first search over the union log; each queue item carries the path taken. -/
-partial def Scry.EGraph.explainFrom (g : Scry.EGraph) (target : Nat) (visited : List Nat)
-    (queue : List (Nat × List Scry.UnionStep)) : Option (List Scry.UnionStep) :=
+partial def Scry.Egraph.EGraph.explainFrom (g : Scry.Egraph.EGraph) (target : Nat) (visited : List Nat)
+    (queue : List (Nat × List Scry.Egraph.UnionStep)) : Option (List Scry.Egraph.UnionStep) :=
   match queue with
   | .nil => .none
   | .cons item rest =>
     if Nat.beq item.1 target then .some (List.revOnto item.2 .nil)
     else if List.any (fun v => Nat.beq v item.1) visited then
-      Scry.EGraph.explainFrom g target visited rest
+      Scry.Egraph.EGraph.explainFrom g target visited rest
     else
-      let next := List.map (Scry.egStepPair item.2)
-        (Scry.EGraph.stepNeighbours g item.1);
-      Scry.EGraph.explainFrom g target (.cons item.1 visited)
+      let next := List.map (Scry.Egraph.egStepPair item.2)
+        (Scry.Egraph.EGraph.stepNeighbours g item.1);
+      Scry.Egraph.EGraph.explainFrom g target (.cons item.1 visited)
         (List.append rest next)
 
 /-- A chain of recorded unions from `a` to `b`, or `none` when the log does not connect
 them. An empty chain means `a = b` was already true when the query ran (or they are the
 same id). Unconditional rewrites only: guarded rules record `.rewrite i` too, but the
 guard itself is not part of the chain. -/
-def Scry.EGraph.explain (g : Scry.EGraph) (a b : Nat) : Option (List Scry.UnionStep) :=
+def Scry.Egraph.EGraph.explain (g : Scry.Egraph.EGraph) (a b : Nat) : Option (List Scry.Egraph.UnionStep) :=
   if Nat.beq a b then .some .nil
-  else Scry.EGraph.explainFrom g b .nil (.cons (a, .nil) .nil)
+  else Scry.Egraph.EGraph.explainFrom g b .nil (.cons (a, .nil) .nil)
 
 /-- `explain` under its scry name: the rewrite chain between two classes. -/
-def Scry.EGraph.rewriteChain (g : Scry.EGraph) (a b : Nat) :
-    Option (List Scry.UnionStep) :=
-  Scry.EGraph.explain g a b
+def Scry.Egraph.EGraph.rewriteChain (g : Scry.Egraph.EGraph) (a b : Nat) :
+    Option (List Scry.Egraph.UnionStep) :=
+  Scry.Egraph.EGraph.explain g a b
 
 /-- The rule indices on a chain, in order. -/
-def Scry.chainRules (chain : List Scry.UnionStep) : List Nat :=
+def Scry.Egraph.chainRules (chain : List Scry.Egraph.UnionStep) : List Nat :=
   List.foldr (fun s acc => match s.reason with
     | .rewrite i => .cons i acc
     | _ => acc) .nil chain
 
-def Scry.chainHasCongruence (chain : List Scry.UnionStep) : Bool :=
-  List.any (fun s => Scry.UnionReason.isCongruence s.reason) chain
+def Scry.Egraph.chainHasCongruence (chain : List Scry.Egraph.UnionStep) : Bool :=
+  List.any (fun s => Scry.Egraph.UnionReason.isCongruence s.reason) chain
 
 -- ## Limits and stop reasons
 
 /-- Why saturation stopped. -/
-inductive Scry.StopReason where
+inductive Scry.Egraph.StopReason where
   | fixpoint
   | fuel
   | nodeCap
@@ -982,50 +982,50 @@ inductive Scry.StopReason where
 /-- Caps for `saturateLimited`. `maxRounds` is the fuel of `saturate`; `maxNodes` bounds
 the e-node table; `maxMillis`, when given, is checked against the caller's monotonic
 clock (`now`) once per round. -/
-structure Scry.Limits where
+structure Scry.Egraph.Limits where
   maxRounds : Nat
   maxNodes : Nat
   maxMillis : Option Nat
 
 /-- The outcome of a limited saturation. -/
-structure Scry.SaturateResult where
-  g : Scry.EGraph
+structure Scry.Egraph.SaturateResult where
+  g : Scry.Egraph.EGraph
   rounds : Nat
-  reason : Scry.StopReason
+  reason : Scry.Egraph.StopReason
 
 /-- Saturation with caps, reporting why it stopped. The clock is a parameter
 (`now : Nat → Nat`, milliseconds by round), so the loop stays pure and testable: a test
 passes a scripted clock, and an IO driver samples `Clock.monotonic` between rounds. A
 cap is checked *before* a round, except the fixpoint test, which is checked after one. -/
 mutual
-def Scry.EGraph.saturateLoop (now : Nat → Nat) (lim : Scry.Limits) (t0 : Nat)
-    (rounds : Nat) (g : Scry.EGraph) (rules : List Scry.Rewrite) : Scry.SaturateResult :=
+def Scry.Egraph.EGraph.saturateLoop (now : Nat → Nat) (lim : Scry.Egraph.Limits) (t0 : Nat)
+    (rounds : Nat) (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.Rewrite) : Scry.Egraph.SaturateResult :=
   if Nat.le lim.maxRounds rounds then
-    Scry.SaturateResult.mk g rounds .fuel
+    Scry.Egraph.SaturateResult.mk g rounds .fuel
   else match lim.maxMillis with
     | .some ms =>
       if Nat.le ms (Nat.sub (now (Nat.succ rounds)) t0) then
-        Scry.SaturateResult.mk g rounds .timeCap
-      else Scry.EGraph.saturateStep now lim t0 rounds g rules
-    | .none => Scry.EGraph.saturateStep now lim t0 rounds g rules
+        Scry.Egraph.SaturateResult.mk g rounds .timeCap
+      else Scry.Egraph.EGraph.saturateStep now lim t0 rounds g rules
+    | .none => Scry.Egraph.EGraph.saturateStep now lim t0 rounds g rules
 
-def Scry.EGraph.saturateStep (now : Nat → Nat) (lim : Scry.Limits) (t0 : Nat)
-    (rounds : Nat) (g : Scry.EGraph) (rules : List Scry.Rewrite) : Scry.SaturateResult :=
-  if Nat.le lim.maxNodes (Scry.EGraph.numNodes g) then
-    Scry.SaturateResult.mk g rounds .nodeCap
+def Scry.Egraph.EGraph.saturateStep (now : Nat → Nat) (lim : Scry.Egraph.Limits) (t0 : Nat)
+    (rounds : Nat) (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.Rewrite) : Scry.Egraph.SaturateResult :=
+  if Nat.le lim.maxNodes (Scry.Egraph.EGraph.numNodes g) then
+    Scry.Egraph.SaturateResult.mk g rounds .nodeCap
   else
-    let a := Scry.EGraph.applyRules rules g .false;
-    let g1 := Scry.EGraph.rebuild a.1;
-    let rebuilt := Bool.not (Nat.beq (Scry.EGraph.numClasses a.1)
-                                       (Scry.EGraph.numClasses g1));
+    let a := Scry.Egraph.EGraph.applyRules rules g .false;
+    let g1 := Scry.Egraph.EGraph.rebuild a.1;
+    let rebuilt := Bool.not (Nat.beq (Scry.Egraph.EGraph.numClasses a.1)
+                                       (Scry.Egraph.EGraph.numClasses g1));
     if Bool.or a.2 rebuilt then
-      Scry.EGraph.saturateLoop now lim t0 (Nat.succ rounds) g1 rules
-    else Scry.SaturateResult.mk g1 rounds .fixpoint
+      Scry.Egraph.EGraph.saturateLoop now lim t0 (Nat.succ rounds) g1 rules
+    else Scry.Egraph.SaturateResult.mk g1 rounds .fixpoint
 end
 
-def Scry.EGraph.saturateLimited (now : Nat → Nat) (lim : Scry.Limits)
-    (g : Scry.EGraph) (rules : List Scry.Rewrite) : Scry.SaturateResult :=
-  Scry.EGraph.saturateLoop now lim (now 0) 0 g rules
+def Scry.Egraph.EGraph.saturateLimited (now : Nat → Nat) (lim : Scry.Egraph.Limits)
+    (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.Rewrite) : Scry.Egraph.SaturateResult :=
+  Scry.Egraph.EGraph.saturateLoop now lim (now 0) 0 g rules
 
 -- ## Saturating with an analysis, limits and explanations together
 
@@ -1033,35 +1033,35 @@ def Scry.EGraph.saturateLimited (now : Nat → Nat) (lim : Scry.Limits)
 with guarded rules under the same caps as `saturateLimited`. The analysis is recomputed
 after every rebuild, as in `saturateAn`. -/
 mutual
-def Scry.EGraph.saturateAnLoop (now : Nat → Nat) (lim : Scry.Limits) (t0 : Nat)
-    (rounds : Nat) (g : Scry.EGraph) (rules : List Scry.GuardedRewrite)
-    (spec : Scry.AnSpec) : Scry.SaturateResult :=
+def Scry.Egraph.EGraph.saturateAnLoop (now : Nat → Nat) (lim : Scry.Egraph.Limits) (t0 : Nat)
+    (rounds : Nat) (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.GuardedRewrite)
+    (spec : Scry.Egraph.AnSpec) : Scry.Egraph.SaturateResult :=
   if Nat.le lim.maxRounds rounds then
-    Scry.SaturateResult.mk g rounds .fuel
+    Scry.Egraph.SaturateResult.mk g rounds .fuel
   else match lim.maxMillis with
     | .some ms =>
       if Nat.le ms (Nat.sub (now (Nat.succ rounds)) t0) then
-        Scry.SaturateResult.mk g rounds .timeCap
-      else Scry.EGraph.saturateAnStep now lim t0 rounds g rules spec
-    | .none => Scry.EGraph.saturateAnStep now lim t0 rounds g rules spec
+        Scry.Egraph.SaturateResult.mk g rounds .timeCap
+      else Scry.Egraph.EGraph.saturateAnStep now lim t0 rounds g rules spec
+    | .none => Scry.Egraph.EGraph.saturateAnStep now lim t0 rounds g rules spec
 
-def Scry.EGraph.saturateAnStep (now : Nat → Nat) (lim : Scry.Limits) (t0 : Nat)
-    (rounds : Nat) (g : Scry.EGraph) (rules : List Scry.GuardedRewrite)
-    (spec : Scry.AnSpec) : Scry.SaturateResult :=
-  if Nat.le lim.maxNodes (Scry.EGraph.numNodes g) then
-    Scry.SaturateResult.mk g rounds .nodeCap
+def Scry.Egraph.EGraph.saturateAnStep (now : Nat → Nat) (lim : Scry.Egraph.Limits) (t0 : Nat)
+    (rounds : Nat) (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.GuardedRewrite)
+    (spec : Scry.Egraph.AnSpec) : Scry.Egraph.SaturateResult :=
+  if Nat.le lim.maxNodes (Scry.Egraph.EGraph.numNodes g) then
+    Scry.Egraph.SaturateResult.mk g rounds .nodeCap
   else
-    let an := Scry.EGraph.analyse g spec;
-    let a := Scry.EGraph.applyGuardedFrom an 0 rules g .false;
-    let g1 := Scry.EGraph.rebuild a.1;
-    let rebuilt := Bool.not (Nat.beq (Scry.EGraph.numClasses a.1)
-                                       (Scry.EGraph.numClasses g1));
+    let an := Scry.Egraph.EGraph.analyse g spec;
+    let a := Scry.Egraph.EGraph.applyGuardedFrom an 0 rules g .false;
+    let g1 := Scry.Egraph.EGraph.rebuild a.1;
+    let rebuilt := Bool.not (Nat.beq (Scry.Egraph.EGraph.numClasses a.1)
+                                       (Scry.Egraph.EGraph.numClasses g1));
     if Bool.or a.2 rebuilt then
-      Scry.EGraph.saturateAnLoop now lim t0 (Nat.succ rounds) g1 rules spec
-    else Scry.SaturateResult.mk g1 rounds .fixpoint
+      Scry.Egraph.EGraph.saturateAnLoop now lim t0 (Nat.succ rounds) g1 rules spec
+    else Scry.Egraph.SaturateResult.mk g1 rounds .fixpoint
 end
 
-def Scry.EGraph.saturateAnLimited (now : Nat → Nat) (lim : Scry.Limits)
-    (g : Scry.EGraph) (rules : List Scry.GuardedRewrite) (spec : Scry.AnSpec) :
-    Scry.SaturateResult :=
-  Scry.EGraph.saturateAnLoop now lim (now 0) 0 g rules spec
+def Scry.Egraph.EGraph.saturateAnLimited (now : Nat → Nat) (lim : Scry.Egraph.Limits)
+    (g : Scry.Egraph.EGraph) (rules : List Scry.Egraph.GuardedRewrite) (spec : Scry.Egraph.AnSpec) :
+    Scry.Egraph.SaturateResult :=
+  Scry.Egraph.EGraph.saturateAnLoop now lim (now 0) 0 g rules spec

@@ -1262,8 +1262,8 @@ def Scry.Cs.diagOfWarning (path : String) (w : Scry.Lower.Warning) : Scry.Cs.Dia
 
 /-- A points-to/memory diagnostic as a coverage row. These are not findings: they say
 the analysis did not know a memory location or an external call's effect. -/
-def Scry.Cs.diagOfMem (m : Scry.OriginMap) (w : Scry.MemWarning) : Scry.Cs.Diag :=
-  Scry.Cs.Diag.mk .warning (Scry.MemWarnKind.show w.kind)
+def Scry.Cs.diagOfMem (m : Scry.OriginMap) (w : Scry.RuleTaint.MemWarning) : Scry.Cs.Diag :=
+  Scry.Cs.Diag.mk .warning (Scry.RuleTaint.MemWarnKind.show w.kind)
     (Scry.locationText m w.func w.point) w.detail
 
 /-- One lowered file's result. A file that parses but produces no function is a
