@@ -2758,9 +2758,12 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       if let some g := given? then
         unless closes g do
           report .error cmd.info s!"`end {g}` does not close the namespace `{full}` (write `end` or `end {short}`)"
+      -- (13t) at a module's top level the enclosing prefix is the module path (the
+      -- `""` main file has none); restoring `""` would make a declaration after the
+      -- block root (`end` dropped the module path).
       let outerNs := match rest with
         | (p, _, _, _) :: _ => p
-        | [] => ""
+        | [] => s.module
       -- (13t) `open` is block-scoped: the enclosing block's opens and aliases come back
       let g1 : Globals R := { s.globals with namespacePrefix := outerNs,
                                              opens := savedOpens, aliases := savedAliases }
