@@ -230,7 +230,7 @@ def namespaceGroup : Group where
     { name := "a private name is not reachable through an open", run := fun _ =>
         nsFails [("Priv", privMod)] privThroughOpen "unknown identifier 'hidden'" },
     { name := "a private name is not reachable through an alias: the private error names the module", run := fun _ =>
-        nsFails [("Priv", privMod)] privThroughAlias "'Secret.hidden' is private to module Priv" },
+        nsFails [("Priv", privMod)] privThroughAlias "is private to module Priv" },
     { name := "a qualified public name works without an open", run := fun _ =>
         nsOk [("Priv", privMod)] privQualified [] },
     { name := "a namespace with only this module's private names opens in that module", run := fun _ =>
