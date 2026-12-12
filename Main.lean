@@ -1,4 +1,5 @@
 import Wiz
+import Wiz.LegacyNamesData
 import Wiz.Attest
 import Wiz.Version
 import Wiz.Doc.Build
@@ -46,6 +47,15 @@ def usage : String := "usage:
   wiz build FILE -o OUT [--split N]  compile the program as N C units in parallel
                                    (default 1: one unit; a split build is faster but the
                                    generated program runs somewhat slower, stage 15k)
+  wiz build FILE -o OUT --build-dir DIR
+                                   also write the per-module C tree DIR/<module>.c/.o
+                                   (one unit per module; implies the C per-module build,
+                                   not --split/--lib/--no-main); the .owiz/.iwiz artifacts
+                                   are written beside the .wiz sources by default
+  wiz symbols MODULE [--iwiz-dir DIR] [--json]
+                                   print a module's declarations, sites and docs from
+                                   its .iwiz (DIR/<module>.iwiz, else <source>.iwiz),
+                                   falling back to elaboration when it is stale/missing
   wiz build FILE -o OUT --lib      … or the exported functions to an object file, with OUT.h
   wiz build FILE -o OUT --no-main  … or the exported functions, linked without a `main`
                                    (say, a Wasm module: --cc emcc --ldflags --no-entry)
@@ -60,7 +70,7 @@ def usage : String := "usage:
                                    run the test driver (`.lake/build/bin/tests`, or PATH)
   wiz doc [MODULE|FILE|DIR…] -o OUT [--lib] [--source-url URL] [--title T] [--web DIR]
                                   [--serve [--port N] [--lsp PORT]] [--jobs N] [-v|-q]
-                                  [--no-highlight] [--languages FILE]
+                                  [--no-highlight] [--languages FILE] [--iwiz-dir DIR]
                                    documentation: a static site (one page per module,
                                    index, search, reference); --lib: the toolchain's library;
                                    source links are URL + path in its root + #L<line>;
@@ -110,6 +120,8 @@ manifests are self-signed, so the layer is refused unless --cache-ro-unsigned),
 --cache-ro-unsigned (serve the --cache-ro layer just before it although it is
 unauthenticated; it does not cover a later --cache-ro),
 --no-cache (both), -I DIR (another module root, after lib/),
+--set-option NAME=VALUE (a registered option, e.g. test.runner=true: parsed by the
+  option's declared kind and wins over the file's set_option),
 --cache-prune DAYS (before the run: from the write cache only, remove keyed
   .wizc/.wizm/.wizr files older than DAYS days; a pruned entry is just a miss, and
   --cache-ro layers are never pruned)
@@ -137,7 +149,9 @@ unboxed; not stable under substitution, so off by default)
 --trace-guess-fallback (13b, a diagnostic; turns the cache off): print (stderr) each declaration
   whose guessed hole solutions reach the whole-declaration recheck, and why
 toolchain: --cc X (default: a release's own share/wiz/cc, else cc), --cflags \"…\" --ldflags \"…\" (where GMP lives),
-  --libs \"…\" (say -lm), --gmp \"…\" (default -lgmp), --llc X (default llc)"
+  --libs \"…\" (say -lm), --gmp \"…\" (default -lgmp), --llc X (default llc),
+  --no-owiz (write only the .iwiz info artifact, not the .owiz environment delta; a
+  build that does not need the source-colocated environment deltas)"
 
 def parseCmd (path : String) : IO UInt32 := do
   let input ← IO.FS.readFile path
@@ -234,6 +248,27 @@ initialize strictPrivacyOpt : IO.Ref Bool ← IO.mkRef false
 /-- (11r) `--pp-all`: terms print without notation. -/
 initialize ppAllOpt : IO.Ref Bool ← IO.mkRef false
 
+/-- `--set-option NAME=VALUE` (repeatable): a registered option's value, as written. It
+wins over the file's `set_option`; the value is parsed by the declared kind when the
+option is read, so the command line does not need to know a module's registry. -/
+initialize setOptionArgsRef : IO.Ref (List (Name × String)) ← IO.mkRef []
+
+/-- Take `--set-option NAME=VALUE` out of the arguments; the value may contain `=`. -/
+def takeSetOptions : List String → Except String (List (Name × String) × List String)
+  | "--set-option" :: spec :: rest => do
+    let (n, v) ← match spec.splitOn "=" with
+      | [] => throw "--set-option needs NAME=VALUE"
+      | n :: parts =>
+        if n.isEmpty then throw s!"--set-option needs NAME=VALUE, not '{spec}'"
+        else pure (n, "=".intercalate parts)
+    let (more, args) ← takeSetOptions rest
+    return ((n, v) :: more, args)
+  | ["--set-option"] => throw "--set-option needs NAME=VALUE"
+  | a :: rest => do
+    let (more, args) ← takeSetOptions rest
+    return (more, a :: args)
+  | [] => return ([], [])
+
 /-- P2: proofs are never evaluated, unless `--eager-proofs` (the old behaviour). -/
 initialize lazyProofsOpt : IO.Ref Bool ← IO.mkRef true
 
@@ -311,6 +346,22 @@ def takeSplitOpt : List String → Except String (Option Nat × List String)
     return (k, a :: rest)
   | [] => return (none, [])
 
+/-- `wiz build --build-dir DIR`: the per-module C tree; the `.owiz`/`.iwiz` artifacts are
+colocated with the sources by default. -/
+initialize buildDirOpt : IO.Ref (Option String) ← IO.mkRef none
+
+/-- Take `--build-dir DIR` out of the arguments. -/
+def takeBuildDirOpt : List String → Except String (Option String × List String)
+  | "--build-dir" :: d :: rest => do
+    if d.startsWith "-" then throw "--build-dir needs a directory"
+    let (_, rest) ← takeBuildDirOpt rest
+    return (some d, rest)
+  | "--build-dir" :: [] => throw "--build-dir needs a directory"
+  | a :: rest => do
+    let (d, rest) ← takeBuildDirOpt rest
+    return (d, a :: rest)
+  | [] => return (none, [])
+
 /-- Take `--attest [FILE]` out of the arguments: `some FILE` when a file is given,
 `some ""` for the bare flag (the default path, `OUT.attest.json`), `none` without it.
 `--attest` also takes no file when the next word is another flag. -/
@@ -367,30 +418,34 @@ def initStateOf (tc : Toolchain) (lib : Std.HashMap Name String) (headers : Std.
   let inertReg ← inertOpt.get
   let (proofSteps, traceProofSteps) ← proofStepsOpt.get
   let unboxStructs ← unboxOpt.get
+  let cliOptions ← setOptionArgsRef.get
   let init : CommandState ZeroOneMany :=
     { loader := (lib[·]?), cHeaders := (headers[·]?), cSources, includes,
       messages,
       globals := { regularity, predicativeProp, lazyProofs, inertReg, unboxStructs, proofSteps, traceProofSteps,
                    strictPrivacy := ← strictPrivacyOpt.get, pp := { useNotation := !(← ppAllOpt.get) } },
+      modulePrefix := true, legacy := Wiz.LegacyNames.legacy,
       trustedModule := own.contains, trustNative := tc.trustNative,
       nativeFuel := tc.nativeFuel.getD NativeRun.defaultFuel, smt := ← tc.smt.resolve,
       lintEnabled := lint.enabled, lintPath := lint.path,
       lintPublicRoots := lint.publicRoots, lintRules := lint.rules,
-      lintSets := lint.sets }
+      lintSets := lint.sets, cliOptions }
   pure init
 
 /-- The initial state the frontend runs from: the module loader (every module the file can
 reach, `import A.B` is `A/B.wiz` under a root, read up front: the frontend is pure), the
 C headers, `link_c` sources and `include_str` files, and the kernel/printing options. -/
 def initState (tc : Toolchain) (path : String) (input : String) (lint : LintOptions := {}) :
-    IO (CommandState ZeroOneMany × Std.HashMap String String) := do
+    IO (CommandState ZeroOneMany × Std.HashMap String String × Std.HashMap Name System.FilePath) := do
   let roots ← moduleRoots tc
   let closure ← Module.loadClosure roots input
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, src) => m.insert n src) {}
+  let srcPaths : Std.HashMap Name System.FilePath :=
+    closure.fold (fun m n (p, _) => m.insert n p) {}
   -- the C headers of the file and of the modules it imports
   let headers ← Build.preprocessHeaders tc (String.join (input :: lib.values))
   -- (9f) the `link_c` files, each relative to its own file
-  let sources ← Module.cSourceTable ((System.FilePath.mk path).parent.getD ".") input closure
+  let sources ← Module.cSourceTable tc.linkPath ((System.FilePath.mk path).parent.getD ".") input closure
   -- (include-str) the `include_str` files, each relative to its own file
   let includes ← Module.includeTable ((System.FilePath.mk path).parent.getD ".") input closure
   -- `builtin` registrations are trusted only in the toolchain's own library
@@ -402,7 +457,7 @@ def initState (tc : Toolchain) (path : String) (input : String) (lint : LintOpti
        text := s!"{p} is ignored: module {n} is the toolchain's own ({roots.head!}), which a module root cannot replace" } : Msg)
   let init ← initStateOf tc lib headers (some (Module.cSourceResolver sources))
     (some (Module.includeResolver includes)) own shadow.toArray lint
-  pure (init, headers)
+  pure (init, headers, srcPaths)
 
 /-- Elaborate a file, through the toolchain's cache (if any); the number is the cache hits
 (one per command replayed from the cache), for `wiz doc -v`. `sets` are the already
@@ -411,28 +466,51 @@ does not replay its `lint`/`lint-set` commands). -/
 def elaborateHitsCore (tc : Toolchain) (path : String) (input : String)
     (lint : LintOptions := {}) (sets : Array LintPackageSet := #[]) (fresh : Bool := false) :
     IO (CommandState ZeroOneMany × Nat) := do
-  let (init, headers) ← initState tc path input lint
+  let (init, headers, srcPaths) ← initState tc path input lint
   let init := { init with lintPackageSets := sets, lintSets := lint.sets }
   let (regularity, predicativeProp) ← kernelOpts.get
   let lazyProofs ← lazyProofsOpt.get
   let inertReg ← inertOpt.get
   let (proofSteps, traceProofSteps) ← proofStepsOpt.get
   let unboxStructs ← unboxOpt.get
+  -- (the module artifacts are colocated with the sources by default; a source outside
+  -- the working tree — a toolchain's read-only `lib/` — is read but not written)
+  let cwd ← IO.currentDir
+  let underCwd (p : System.FilePath) : Bool :=
+    let s := p.toString
+    !s.startsWith "/" || s.startsWith (cwd.toString ++ "/") || s == cwd.toString
+  let rootPath := System.FilePath.mk path
+  let rootSource : Option System.FilePath :=
+    if path.endsWith ".wiz" && underCwd rootPath then some rootPath else none
   -- the cache doesn't know the experimental options
   let cacheOn := regularity == .off && !predicativeProp && lazyProofs && inertReg == .conv && !unboxStructs &&
       proofSteps == Budget.defaultSteps && !traceProofSteps && !(← strictPrivacyOpt.get) && !(← ppAllOpt.get) &&
       !(← traceGuessesRef.get) && !lint.enabled && !fresh
-  if cacheOn && (tc.cacheDir.isSome || !tc.readCaches.isEmpty) then
+  if cacheOn then
     -- the key starts from the headers the file sees; modules enter it by their own keys
     let key₀ := hash (toString (headers.toList.map (·.2)))
     let key₀Tag := Smt.Sha256.hexFramed "wiz-cache/root-headers-v1"
       (headers.toList.flatMap fun (n, t) => [n, t])
-    let region ← if ← regionCacheOpt.get then
-        pure (some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats } :
-          Cache.RegionOptions))
-      else pure none
+    let content ← regionCacheOpt.get
+    -- (a read-only cache layer, or `--region-cache`, is an explicit cache mode: the
+    -- content `.wizr`/text layers are used, not the source-colocated build outputs)
+    let source := tc.readCaches.isEmpty && !content
+    let region :=
+      if content || source then
+        some ({ rig := RigTag.tag (R := ZeroOneMany), stats := some regionStats,
+                owizDir := if source then some (System.FilePath.mk ".") else none,
+                owiz := tc.owiz, iwiz := source,
+                sourceOf := if source then fun m => srcPaths[m]? else fun _ => none,
+                writeSource := if source then (fun m =>
+                  match srcPaths[m]? with
+                  | some p => underCwd p
+                  | none => true) else fun _ => false,
+                modulePaths := !source, strict := !source, content,
+                rootSource := if source then rootSource else none } : Cache.RegionOptions)
+      else none
     let verify := (Cache.VerifyMode.ofString? tc.cacheVerify).getD .warn
-    pure (← Cache.elaborateCached tc.cacheDir tc.readCaches input init key₀ (region := region)
+    pure (← Cache.elaborateCached tc.cacheDir tc.readCaches input init key₀
+      (toolchain := tc.id) (region := region)
       (verify := verify) (rig := RigTag.tag (R := ZeroOneMany))
       (stats := if verify == .off then none else some verifyStats)
       (strongToolchain := tc.tag) (targetTag := tc.targetTag) (rootTag := key₀Tag)
@@ -493,6 +571,9 @@ structure DocArgs where
   highlight : Bool := true
   /-- `--languages FILE` (repeatable): external `wiz.doc.languages/1` registries -/
   languages : List String := []
+  /-- `--iwiz-dir DIR`: take declaration docs from `DIR/<module>.iwiz` when its header
+  fits (by default the `.iwiz` next to the module's source) -/
+  iwizDir : Option String := none
   inputs : List String := []
 
 def docArgs (a : DocArgs) : List String → Except String DocArgs
@@ -525,6 +606,7 @@ def docArgs (a : DocArgs) : List String → Except String DocArgs
   | "--check" :: rest => docArgs { a with check := true } rest
   | "--no-highlight" :: rest => docArgs { a with highlight := false } rest
   | "--languages" :: f :: rest => docArgs { a with languages := a.languages ++ [f] } rest
+  | "--iwiz-dir" :: d :: rest => docArgs { a with iwizDir := some d } rest
   | x :: rest => if x.startsWith "-" then throw s!"wiz doc: unknown option {x}" else docArgs { a with inputs := x :: a.inputs } rest
 
 /-- The path of `p` relative to `root` (`p` itself if it isn't under it). -/
@@ -562,6 +644,111 @@ state, so the cap bounds the memory as well as the cores). -/
 def autoJobs : IO Nat := do
   let cores ← cpuCount
   pure (min cores 8)
+
+/-- The module key the elaborator computes for `m` from an initialized state: the same
+fast mix (options), strong toolchain tag and import closure as `Cache.elaborateWith`'s
+`keyOf`, so a `.iwiz` written by a build checks against a later consumer. -/
+def moduleKeyOf (tc : Toolchain) (s : CommandState ZeroOneMany) (m : Name) : Cache.Key :=
+  let includes := s.includes.getD (fun _ rel => .error s!"include_str: no file {rel}")
+  let stc := Cache.toolchainOptionsTag tc.tag s.termInfo s.trustNative s.nativeFuel
+    (Cache.smtKey s.smt)
+  let tcFast := if s.termInfo then mixHash tc.id 1 else tc.id
+  let tcFast := if s.trustNative then
+      mixHash tcFast (mixHash (hash "trust-native") (hash s.nativeFuel))
+    else tcFast
+  let tcFast := match Cache.smtKey s.smt with | some k => mixHash tcFast k | none => tcFast
+  { fast := Cache.moduleKey s.loader s.cHeaders tcFast m s.trustedModule includes
+    strong := Cache.moduleKeyStrong s.loader s.cHeaders tcFast m s.trustedModule stc
+      tc.targetTag includes
+    toolchain := stc, target := tc.targetTag }
+
+/-- `wiz symbols`' arguments: a module, and where to find its `.iwiz` (by default next to
+its source). -/
+structure SymbolsArgs where
+  module : Option String := none
+  iwizDir : Option String := none
+  json : Bool := false
+  deriving Inhabited
+
+partial def symbolsArgs : List String → Except String SymbolsArgs
+  | [] => pure {}
+  | "--json" :: rest => do
+    let a ← symbolsArgs rest
+    pure { a with json := true }
+  | "--iwiz-dir" :: d :: rest => do
+    if d.startsWith "-" then throw "--iwiz-dir needs a directory"
+    let a ← symbolsArgs rest
+    pure { a with iwizDir := some d }
+  | "--iwiz-dir" :: [] => throw "--iwiz-dir needs a directory"
+  | a :: rest => do
+    let cur ← symbolsArgs rest
+    if let some m := cur.module then throw s!"wiz symbols: one module, not {a} and {m}"
+    pure { cur with module := some a }
+
+/-- The declaration's doc record from an `.iwiz` facts array. -/
+def findDoc? (docs : Array (Name × DeclDoc)) (n : Name) : Option DeclDoc :=
+  (docs.find? fun (m, _) => m == n).map (·.2)
+
+/-- `wiz symbols MODULE [--iwiz-dir DIR] [--json]`: print a module's declarations, their
+sites and docs. The file `DIR/<module>.iwiz` (or `<source>.iwiz` when no dir is given) is
+read when its header fits the source's current key; a stale or missing artifact is a miss
+and the module is elaborated as a fallback. The `.iwiz` is info only: it never elaborates
+or checks the module. -/
+def symbolsCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
+  let a ← match symbolsArgs args with
+    | .ok a => pure a
+    | .error e => IO.eprintln e; return 2
+  let some name := a.module | do
+    IO.eprintln "wiz symbols: give a module name"; pure 2
+  let roots ← moduleRoots tc
+  let all ← Module.loadAll roots
+  let some (f, src) := all.get? name | do
+    IO.eprintln s!"wiz symbols: no module {name}"; pure 1
+  let path := f.toString
+  -- the module's key, from the same loader/headers/options as the build
+  let (init, _, _) ← initState tc path s!"import {name}\n"
+  let key := moduleKeyOf tc init name
+  let iwFile := match a.iwizDir with
+    | some d => Cache.iwizFile (System.FilePath.mk d) name
+    | none => Cache.iwizOfSource f
+  let iw? ← Cache.readIwizFile iwFile
+  let iw? := match iw? with
+    | some iw =>
+      let importsFit := iw.imports.all fun (n, kf, ks) =>
+        let kn := moduleKeyOf tc init n
+        kn.fast == kf && (ks.isEmpty || kn.strong == ks)
+      if iw.fits name key && importsFit then some iw else none
+    | none => none
+  let (decls, docs, fromIwiz) ← match iw? with
+    | some iw => pure (iw.decls, iw.docs, true)
+    | none => do
+      -- (a stale/missing info artifact: the source is the authority)
+      let (s, _) ← elaborateHits tc path s!"import {name}\n"
+      let ds := s.globals.order.filterMap fun n =>
+        match s.declSites.get? n with
+        | some (i, md) => if md == name then some (n, i, md) else none
+        | none => none
+      let dcs := ds.filterMap fun (n, _, _) =>
+        (s.declDocs.get? n).map fun d => (n, d)
+      pure (ds, dcs, false)
+  let rows := decls.map fun (n, info, md) =>
+    let (l, c) := lineCol src info.start
+    let d := findDoc? docs n
+    (n, md, l + 1, c + 1, d.map (·.kind) |>.getD "", d.bind (·.doc) |>.getD "")
+  if a.json then
+    let json := rows.map fun (n, md, l, c, kind, doc) =>
+      Lean.Json.mkObj [("name", Lean.Json.str n), ("kind", Lean.Json.str kind),
+        ("module", Lean.Json.str md),
+        ("line", Lean.Json.num (Lean.JsonNumber.fromNat l)),
+        ("column", Lean.Json.num (Lean.JsonNumber.fromNat c)),
+        ("doc", Lean.Json.str doc)]
+    IO.println (Lean.Json.arr json).compress
+  else
+    IO.println s!"module {name}: {rows.size} declarations ({(if fromIwiz then ".iwiz" else "elaborated")})"
+    for (n, md, l, c, kind, doc) in rows do
+      let doc := if doc.isEmpty then "" else "\t" ++ doc
+      IO.println s!"{n}\t{kind}\t{md}:{l}:{c}{doc}"
+  pure 0
 
 /-- (11s) `wiz doc`: the modules to document, then the site (`Wiz.Doc.run`). -/
 def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
@@ -619,7 +806,23 @@ def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     (web.toList ++ [System.FilePath.mk "web", base / "web"]).eraseDups -- complexity: ok (at most three candidate directories)
   -- (the site keeps its title with --reference; the manual has its own)
   let o : Doc.Options := { out := out, sourceUrl := a.sourceUrl, title := a.title.getD "Wiz documentation", web := web, assets := assets, serve := a.serve, lsp := a.lsp, reference := a.reference.map System.FilePath.mk, check := a.check, referenceTitle := a.title.getD "Wiz standard library reference", verbose := a.verbose, jobs := jobs, highlight := a.highlight, languages := a.languages.map System.FilePath.mk }
-  let r ← Doc.run (fun m => elaborateHits tc "<doc>" s!"import {m}\n") mods o
+  -- (`--iwiz-dir` / the colocated `.iwiz`: the declaration docs come from the info
+  -- artifact when its header fits; the page's types still come from elaboration)
+  let sourceOf (m : String) : Option System.FilePath :=
+    (wanted.find? fun (n, _, _) => n == m).map fun (_, f, _) => f
+  let elabMod (m : String) : IO (Doc.St × Nat) := do
+    let (s, h) ← elaborateHits tc "<doc>" s!"import {m}\n"
+    let some f := sourceOf m | pure (s, h)
+    let iwFile := match a.iwizDir with
+      | some d => Cache.iwizFile (System.FilePath.mk d) m
+      | none => Cache.iwizOfSource f
+    let some iw ← Cache.readIwizFile iwFile | pure (s, h)
+    let key := moduleKeyOf tc s m
+    if iw.fits m key then
+      let s := iw.docs.foldl (fun s (n, d) => { s with declDocs := s.declDocs.insert n d }) s
+      pure (s, h)
+    else pure (s, h)
+  let r ← Doc.run elabMod mods o
   IO.println s!"wiz doc: {r.pages} modules, {out}/index.html"
   for f in r.written do IO.println s!"wiz doc: wrote {f}"
   if web.isNone then IO.println "wiz doc: no Wasm module (web/build.sh): the pages are plain HTML"
@@ -644,19 +847,24 @@ def docCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   Doc.Serve.acceptLoop fd site
   pure 0
 
-/-- (11aa) `wiz fmt`'s options: the file (or stdin), `--check`, `--width`. -/
+/-- (11aa) `wiz fmt`'s options: the file (or stdin), `--check`, `--width`,
+`--explain`, `--self-test`, and `--wiz` (the Wiz formatter). -/
 structure FmtArgs where
   input : Option String := none
   check : Bool := false
   width : Nat := 100
   explain : Bool := false
   selfTest : Bool := false
+  /-- run the Wiz formatter (`lib/Fmt.wiz`) above `Elab.HostM` instead of the Lean
+  reference formatter; the two are compared by the `=fmt` differential -/
+  wiz : Bool := false
 
 def fmtArgs (a : FmtArgs) : List String → Except String FmtArgs
   | [] => pure a
   | "--check" :: rest => fmtArgs { a with check := true } rest
   | "--explain" :: rest => fmtArgs { a with explain := true } rest
   | "--self-test" :: rest => fmtArgs { a with selfTest := true } rest
+  | "--wiz" :: rest => fmtArgs { a with wiz := true } rest
   | "--width" :: n :: rest => do
     let some w := n.toNat? | throw s!"wiz fmt: --width needs a number, not {n}"
     fmtArgs { a with width := w } rest
@@ -681,8 +889,25 @@ def fmtCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   else
     let path := a.input.getD "-"
     let input ← if path == "-" then (← IO.getStdin).readToEnd else IO.FS.readFile path
-    let (init, _) ← initState tc (if path == "-" then "<stdin>" else path) input
-    let r := Fmt.run init input { width := a.width, explain := a.explain }
+    let (init, _, _) ← initState tc (if path == "-" then "<stdin>" else path) input
+    let r? ← if a.wiz then
+        -- the Wiz implementation, compiled from a state that has `import Fmt`
+        let (fmtInit, _, _) ← initState tc "<fmt>" "import Fmt\n"
+        -- the formatter is compiled by name; the CLI's state prefixes module
+        -- declarations (`modulePrefix := true`), which would name it `Fmt.Fmt.driver`,
+        -- and `initState` only loads the loader: elaborate `import Fmt` to fill the
+        -- globals `prepareWiz` compiles
+        let fmtInit := runFrontend "import Fmt\n" { fmtInit with modulePrefix := false }
+        match Fmt.prepareWiz fmtInit with
+        | .error e => do
+          IO.eprintln s!"wiz fmt --wiz: {e}"
+          pure none
+        | .ok w => do
+          unless w.failed.isEmpty do
+            IO.eprintln s!"wiz fmt --wiz: unerasable declarations: {w.failed}"
+          pure (some (Fmt.runWiz w init input { width := a.width, explain := a.explain }))
+      else pure (some (Fmt.run init input { width := a.width, explain := a.explain }))
+    let some r := r? | return 1
     unless r.errors.isEmpty do
       for e in r.errors do IO.eprintln s!"{path}:{e}"
       IO.eprintln s!"wiz fmt: {path}: not formatted (the file did not parse)"
@@ -736,14 +961,22 @@ def cacheVerifyCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
     IO.eprintln "cache verify: no cache (--cache DIR, --cache-ro DIR)"
     return 2
   let mut bad := 0
+  -- (who is asking: a manifest written by another toolchain, for another rig or another
+  -- target is a refusal, not a byte mismatch — U2. `tc` here is the resolved toolchain,
+  -- with the `--target` entry's canonical name already in `backend`.)
+  let tag ← Cache.toolchainTag tc.cacheDir
+  let rig := RigTag.tag (R := ZeroOneMany)
+  let targetTag := tc.targetTag
   for dir in dirs do
-    let c ← Cache.verifyLayer dir
+    let c ← Cache.verifyLayer dir (← Cache.binaryId tc.cacheDir) tag rig targetTag
     let note := if tc.readCaches.any (·.toString == dir.toString) then
       " (read-only: a manifest is integrity, not authenticity)"
     else ""
     IO.println (s!"cache verify: {dir}: {c.modules} modules, {c.entries} entries, {c.regions} regions, " ++
-      s!"{c.mismatches} mismatched, {c.missing} missing, {c.expired} expired, {c.unmanifested} unmanifested" ++ note)
-    if c.mismatches + c.missing + c.expired > 0 || (requireManifest && c.unmanifested > 0) then bad := bad + 1
+      s!"{c.mismatches} mismatched, {c.missing} missing, {c.expired} expired, {c.foreign} foreign, " ++
+      s!"{c.unmanifested} unmanifested" ++ note)
+    if c.mismatches + c.missing + c.expired + c.foreign > 0 ||
+        (requireManifest && c.unmanifested > 0) then bad := bad + 1
   pure (if bad == 0 then 0 else 1)
 
 /-- `wiz cache manifest`: rebuild (or, for a read-only layer, report) the generation index
@@ -766,11 +999,15 @@ def cacheManifestCmd (tc : Toolchain) (args : List String) : IO UInt32 := do
   if dirs.isEmpty then
     IO.eprintln "cache manifest: no cache (--cache DIR, --cache-ro DIR)"
     return 2
+  let tag ← Cache.toolchainTag tc.cacheDir
+  let rig := RigTag.tag (R := ZeroOneMany)
   for dir in dirs do
     let write := some dir.toString == tc.cacheDir.map (·.toString)
-    let (mods, entries) ← Cache.sealLayer dir write validUntil
+    let (mods, entries, foreign) ← Cache.sealLayer dir (← Cache.binaryId tc.cacheDir) tag rig
+      tc.targetTag write validUntil
     let what := if write then "generation written" else "read-only"
-    IO.println s!"cache manifest: {dir}: {mods} modules, {entries} entries ({what})"
+    let skipped := if foreign == 0 then "" else s!", {foreign} foreign (another toolchain, rig or target: not sealed)"
+    IO.println s!"cache manifest: {dir}: {mods} modules, {entries} entries ({what}){skipped}"
   pure 0
 
 /-- Read the file a command names. A missing one is one diagnostic at `1:1` (the
@@ -941,10 +1178,6 @@ def elabFile (tc : Toolchain) (path : String) : IO (Option (CommandState ZeroOne
     if m.severity == .error then IO.eprintln s!"{path}:{m.render input}"
   pure (if s.messages.any (·.severity == .error) then none else some s)
 
-/-- The backend names `wiz build --target` accepts. `ebpf` is the tracing-flavoured
-alias of the tree spelling `bpf`; both resolve to `Wiz.Compiler.Bpf`. -/
-def targets : List String := ["c", "llvm", "wasm", "bpf", "js", "ebpf"]
-
 /-- `wiz verify [--attest FILE] [--artifact-only] ARTIFACT`. -/
 def verifyCmd (tc : Toolchain) (attest : Option String) (args : List String) : IO UInt32 := do
   let artifactOnly := args.contains "--artifact-only"
@@ -961,99 +1194,160 @@ def verifyCmd (tc : Toolchain) (attest : Option String) (args : List String) : I
     IO.eprintln "usage: wiz verify [--attest FILE] [--artifact-only] ARTIFACT"
     pure 2
 
+/-- Resolve one `--target` spelling through the core table. The resolver's message is the
+CLI's message, so `unknown target …` and the capability refusals have one wording. -/
+def resolveTarget (name : String) : Except String Wiz.Ext.Entry :=
+  match Wiz.Ext.resolveBackend name with
+  | .ok e => pure e
+  | .error d => throw d.message
+
 /-- Take `--target NAME`, `--llvm` and `--wasm` out of the arguments; return the selected
-backend and the rest. A flag and a conflicting `--target` are an error, as is two
-different targets. -/
-def takeTarget : List String → Except String (Option String × List String)
+entry (with the spelling it was given, for a conflict message) and the rest. A flag and
+a conflicting `--target` are an error, as is two different targets. Resolution is through
+`Wiz.Ext`; a name that is not in the table never reaches a command. -/
+def takeTarget : List String → Except String (Option (String × Wiz.Ext.Entry) × List String)
   | [] => pure (none, [])
-  | "--target" :: [] => throw "--target needs c, llvm, wasm, bpf, js or ebpf"
+  | "--target" :: [] => throw s!"--target needs {Wiz.Ext.backendChoices}"
   | "--target" :: t :: rest => do
-    unless targets.contains t do throw s!"unknown target {t} (choose c, llvm, wasm, bpf, js or ebpf)"
+    let e ← resolveTarget t
     let (other, rest) ← takeTarget rest
     match other with
-    | some u => if u != t then throw s!"two targets: {t} and {u}" else pure (some t, rest)
-    | none => pure (some t, rest)
+    | some (u, _) => if u != t then throw s!"two targets: {t} and {u}" else pure (some (t, e), rest)
+    | none => pure (some (t, e), rest)
   | "--llvm" :: rest => do
+    let e ← resolveTarget "llvm"
     let (other, rest) ← takeTarget rest
     match other with
-    | some u => if u != "llvm" then throw s!"two targets: llvm and {u}" else pure (some "llvm", rest)
-    | none => pure (some "llvm", rest)
+    | some (u, _) => if u != "llvm" then throw s!"two targets: llvm and {u}" else pure (some ("llvm", e), rest)
+    | none => pure (some ("llvm", e), rest)
   | "--wasm" :: rest => do
+    let e ← resolveTarget "wasm"
     let (other, rest) ← takeTarget rest
     match other with
-    | some u => if u != "wasm" then throw s!"two targets: wasm and {u}" else pure (some "wasm", rest)
-    | none => pure (some "wasm", rest)
+    | some (u, _) => if u != "wasm" then throw s!"two targets: wasm and {u}" else pure (some ("wasm", e), rest)
+    | none => pure (some ("wasm", e), rest)
   | a :: rest => do
     let (t, rest) ← takeTarget rest
     pure (t, a :: rest)
 
-def buildCmd (tc : Toolchain) (path out : String) (target : String) (lib : Bool := false)
-    (noMain : Bool := false) (split : Nat := 0) (attest : Option String := none) : IO UInt32 := do
-  -- `bpf` (and its `ebpf` alias) is the one target whose input is not the untyped IR: it
-  -- consumes the typed core (`bpf.toml` + `bpf-core/1`) and emits C for
-  -- `clang -target bpf` (§1.2, §3.2). A tracepoint/uprobe program also writes the
-  -- `wiz-probe/1` descriptor.
-  if target == "bpf" || target == "ebpf" then
-    if attest.isSome then
-      IO.eprintln "wiz build --attest: the bpf target does not emit a build attestation"
-      pure 2
-    else
-      Wiz.Compiler.Bpf.buildCmd path out lib noMain split
-  else if target == "js" then
-    if attest.isSome then
-      IO.eprintln "wiz build --attest: the js target does not emit a build attestation"
-      pure 2
-    else if lib || noMain || split != 0 then
-      IO.eprintln "wiz build --target js: one ES module with a `main`; `--lib`, `--no-main` and `--split` do not apply"
-      pure 2
-    else do
-      let some s ← elabFile tc path | pure 1
-      match ← Build.buildJs s "main" (System.FilePath.mk out) with
-      | .error e => IO.eprintln e; pure 1
-      | .ok _ => pure 0
-  else if target == "wasm" && attest.isSome then
-    IO.eprintln "wiz build --attest: the wasm target does not emit a build attestation"
-    pure 2
-  else do
-    let some s ← elabFile tc path | pure 1
-    match ← Build.build tc s "main" out (target == "llvm") lib noMain split (target == "wasm") with
-    | .error e => IO.eprintln e; pure 1
-    | .ok _ =>
-      match attest with
-      | none => pure 0
-      | some file =>
-        let file : System.FilePath := System.FilePath.mk (if file.isEmpty then out ++ ".attest.json" else file)
-        match ← Attest.emit tc path (System.FilePath.mk out) (target == "llvm") lib noMain split file with
-        | .error e => IO.eprintln s!"attest: {e}"; pure 1
-        | .ok () => IO.eprintln s!"wiz: attestation written to {file}"; pure 0
+/-- Print a refusal and exit with the driver's status: a missing capability is a usage
+error (2); an unknown/duplicate/unsupported entry is 1. The line carries the stable code;
+the legacy `--target NAME` refusal is thrown by `takeTarget` as its message alone (the
+selfhost prints the same sentence, and `=selfhost-cli-diff` compares them). -/
+def refuseTarget (d : Wiz.Ext.Diagnostic) : IO UInt32 := do
+  IO.eprintln s!"{d.code}: {d.message}"
+  pure (if d.code.endsWith "-capability" then 2 else 1)
 
-def runCmd (tc : Toolchain) (path : String) (target : String) (split : Nat := 0) : IO UInt32 := do
-  if target == "bpf" || target == "ebpf" then do
-    IO.eprintln "wiz run --target bpf: the bpf backend builds an object; the ubpf/hosted \
+/-- The capabilities a build invocation needs. A build always emits; `--lib`/`--no-main`
+need `library`, `--split` needs `split`, `--attest` needs `attest`. -/
+def buildNeeds (lib noMain : Bool) (split : Nat) (attest : Option String) : List Wiz.Ext.Capability :=
+  [.emit] ++ (if lib || noMain then [.library] else []) ++
+    (if split != 0 then [.split] else []) ++ (if attest.isSome then [.attest] else [])
+
+/-- Build `main` through the entry's core driver. Every capability the invocation needs
+is checked by the resolver first; the payload's own code then runs. There is no `else`
+that means C: a payload this driver cannot run was already refused with
+`entry-unsupported`, and a new `CoreDriver` constructor is a compile error here. -/
+def buildCmd (tc : Toolchain) (path out : String) (entry : Wiz.Ext.Entry) (lib : Bool := false)
+    (noMain : Bool := false) (split : Nat := 0) (attest : Option String := none)
+    (buildDir : Option String := none) : IO UInt32 := do
+  match Wiz.Ext.resolveBackendFor entry.name (buildNeeds lib noMain split attest) with
+  | .error d => refuseTarget d
+  | .ok entry =>
+    match entry.coreDriver? with
+    | .error d => refuseTarget d
+    | .ok driver => do
+      if buildDir.isSome && (lib || noMain || split != 0) then
+        IO.eprintln "--build-dir writes one C unit per module: it cannot be combined with --lib, --no-main or --split"
+        return 2
+      if buildDir.isSome then
+        match driver with
+        | .c => pure ()
+        | _ =>
+          IO.eprintln "--build-dir writes the C per-module tree; use --target c"
+          return 2
+      match driver with
+      | .bpf =>
+        -- the input is the typed core (`bpf.toml` + `bpf-core/1`), not the untyped IR;
+        -- a tracepoint/uprobe program also writes the `wiz-probe/1` descriptor
+        Wiz.Compiler.Bpf.buildCmd path out lib noMain split
+      | .js => do
+        let some s ← elabFile tc path | pure 1
+        match ← Build.buildJs s "main" (System.FilePath.mk out) with
+        | .error e => IO.eprintln e; pure 1
+        | .ok _ => pure 0
+      | .wasm => do
+        let some s ← elabFile tc path | pure 1
+        match ← Build.build tc s "main" out false lib noMain split true with
+        | .error e => IO.eprintln e; pure 1
+        | .ok _ => pure 0
+      | .llvm => do
+        let some s ← elabFile tc path | pure 1
+        match ← Build.build tc s "main" out true lib noMain split false with
+        | .error e => IO.eprintln e; pure 1
+        | .ok _ =>
+          match attest with
+          | none => pure 0
+          | some file =>
+            let file : System.FilePath := System.FilePath.mk (if file.isEmpty then out ++ ".attest.json" else file)
+            match ← Attest.emit tc path (System.FilePath.mk out) true lib noMain split file with
+            | .error e => IO.eprintln s!"attest: {e}"; pure 1
+            | .ok () => IO.eprintln s!"wiz: attestation written to {file}"; pure 0
+      | .c => do
+        let some s ← elabFile tc path | pure 1
+        match ← Build.build tc s "main" out false lib noMain split false
+            (tree := buildDir.map System.FilePath.mk) with
+        | .error e => IO.eprintln e; pure 1
+        | .ok _ =>
+          match attest with
+          | none => pure 0
+          | some file =>
+            let file : System.FilePath := System.FilePath.mk (if file.isEmpty then out ++ ".attest.json" else file)
+            match ← Attest.emit tc path (System.FilePath.mk out) false lib noMain split file with
+            | .error e => IO.eprintln s!"attest: {e}"; pure 1
+            | .ok () => IO.eprintln s!"wiz: attestation written to {file}"; pure 0
+
+/-- Build and run `main` through the entry's core driver. `.run` (and `.split` for a
+split build) is refused by the resolver before a module is read. -/
+def runCmd (tc : Toolchain) (path : String) (entry : Wiz.Ext.Entry) (split : Nat := 0) : IO UInt32 := do
+  match Wiz.Ext.resolveBackendFor entry.name ([.run] ++ (if split != 0 then [.split] else [])) with
+  | .error d => refuseTarget d
+  | .ok entry =>
+    match entry.coreDriver? with
+    | .error d => refuseTarget d
+    | .ok driver => do
+      let some s ← elabFile tc path | pure 1
+      let dir ← IO.FS.createTempDir
+      -- (F11) the build's scratch directory is removed on every path: the run's output and
+      -- exit status are the same either way, and a failed cleanup is not the program's error
+      try
+        let print (v : String) : IO UInt32 := do
+          IO.print (if v.endsWith "\n" then v else v ++ "\n"); pure 0
+        match driver with
+        | .wasm =>
+          match ← Build.runWasmGlobal s "main" dir with
+          | .error e => IO.eprintln e; pure 1
+          | .ok v => print v
+        | .js =>
+          match ← Build.runJsGlobal s "main" dir with
+          | .error e => IO.eprintln e; pure 1
+          | .ok v => print v
+        | .llvm =>
+          match ← Build.runGlobal tc s "main" dir true (split := split) with
+          | .error e => IO.eprintln e.message; pure 1
+          | .ok v => print v
+        | .c =>
+          match ← Build.runGlobal tc s "main" dir false (split := split) with
+          | .error e => IO.eprintln e.message; pure 1
+          | .ok v => print v
+        | .bpf =>
+          -- (defensive: `bpf` does not declare `.run`, so the resolver refuses above; a
+          -- future entry that does gets the honest answer rather than a C fallback)
+          IO.eprintln "wiz run --target bpf: the bpf backend builds an object; the ubpf/hosted \
 oracle is not wired in P0 (it needs the ELF reader and the helper harness)"
-    pure 2
-  else do
-    let some s ← elabFile tc path | pure 1
-    let dir ← IO.FS.createTempDir
-    -- (F11) the build's scratch directory is removed on every path: the run's output and
-    -- exit status are the same either way, and a failed cleanup is not the program's error
-    try
-      let print (v : String) : IO UInt32 := do
-        IO.print (if v.endsWith "\n" then v else v ++ "\n"); pure 0
-      if target == "wasm" then
-        match ← Build.runWasmGlobal s "main" dir with
-        | .error e => IO.eprintln e; pure 1
-        | .ok v => print v
-      else if target == "js" then
-        match ← Build.runJsGlobal s "main" dir with
-        | .error e => IO.eprintln e; pure 1
-        | .ok v => print v
-      else
-        match ← Build.runGlobal tc s "main" dir (target == "llvm") (split := split) with
-        | .error e => IO.eprintln e.message; pure 1
-        | .ok v => print v
-    finally
-      try IO.FS.removeDirAll dir catch _ => pure ()
+          pure 2
+      finally
+        try IO.FS.removeDirAll dir catch _ => pure ()
 
 /-- The modules the REPL can import, and the hooks the frontend needs: every module under
 the roots (so a `:reset` need not read them again), its C headers and `link_c` files. -/
@@ -1062,7 +1356,7 @@ def replInit (tc : Toolchain) : IO (CommandState ZeroOneMany) := do
   let all ← Module.loadAll roots
   let lib : Std.HashMap Name String := all.fold (fun m n (_, src) => m.insert n src) {}
   let headers ← Build.preprocessHeaders tc (String.join (all.values.map (·.2)))
-  let sources ← Module.cSourceTable "." "" all
+  let sources ← Module.cSourceTable tc.linkPath "." "" all
   let includes ← Module.includeTable "." "" all
   initStateOf tc lib headers (some (Module.cSourceResolver sources))
     (some (Module.includeResolver includes)) (Module.fromFirstRoot roots all)
@@ -1302,6 +1596,21 @@ def kernelOpt : List String → Except String (Regularity × Bool × List String
     return (r, p, a :: rest)
   | [] => return (.off, false, [])
 
+/-- `--selfhost-paths NAME` (`frontend`, `backend`, `compiler`): the derived module
+paths, one per line, from `Wiz.Selfhost` (the same closure the builds use). The
+playground build uses this instead of a hand list or a second derivation. -/
+def selfhostPaths (name : String) : IO UInt32 := do
+  let ps? ← match name with
+    | "frontend" => pure (some (← Wiz.Selfhost.frontendModules))
+    | "backend" => pure (some (← Wiz.Selfhost.backendModules))
+    | "compiler" => pure (some (← Wiz.Selfhost.compilerModules))
+    | _ => pure none
+  let some ps := ps? | do
+    IO.eprintln s!"--selfhost-paths: frontend|backend|compiler, not '{name}'"
+    return 2
+  for (_, p) in ps do IO.println p.toString
+  pure 0
+
 def mainImpl (args : List String) : IO UInt32 := do
   -- (after the toolchain flags: the tarball's and tower's wrappers put `-I LIB` and
   -- their flags before the user's arguments)
@@ -1348,6 +1657,11 @@ def mainImpl (args : List String) : IO UInt32 := do
       if let some k := k then splitOpt.set k
       pure a
     | .error e => do IO.eprintln e; return 1
+  let args ← match takeBuildDirOpt args with
+    | .ok (d, a) => do
+      if let some d := d then buildDirOpt.set (some d)
+      pure a
+    | .error e => do IO.eprintln e; return 1
   let args ← match takeAttestOpt args with
     | .ok (o, a) => pure (a, o)
     | .error e => do IO.eprintln e; return 1
@@ -1360,6 +1674,9 @@ def mainImpl (args : List String) : IO UInt32 := do
       if let some k := k then cachePruneOpt.set (some k)
       pure a
     | .error e => do IO.eprintln e; return 1
+  let args ← match takeSetOptions args with
+    | .ok (opts, a) => do setOptionArgsRef.set opts; pure a
+    | .error e => do IO.eprintln e; return 1
   -- a `panic!` (a kernel-internal failure) ends a batch command with status 1 instead of
   -- going on with a default value; the language server keeps running
   unless args.head? == some "lsp" do exitOnPanic
@@ -1371,8 +1688,18 @@ def mainImpl (args : List String) : IO UInt32 := do
   let (target?, args) ← match takeTarget args with
     | .ok r => pure r
     | .error e => do IO.eprintln e; return 1
-  let target := target?.getD "c"
+  -- the entry, not its spelling: `--target ebpf` and `--target bpf` are one target, and
+  -- the canonical name is what enters the cache's target namespace
+  let targetEntry ← match target? with
+    | some (_, e) => pure e
+    | none =>
+      match Wiz.Ext.resolveBackend "c" with
+      | .ok e => pure e
+      | .error d => do IO.eprintln d.message; return 1
+  let tc := { tc with backend := targetEntry.name }
+  let buildDir ← buildDirOpt.get
   match args with
+  | "--selfhost-paths" :: rest => selfhostPaths (rest.headD "")
   | ["parse", "--imports", path] => importsCmd path
   | ["parse", path] => parseCmd path
   | "cache" :: "prune" :: rest => cachePruneCmd tc rest
@@ -1380,34 +1707,33 @@ def mainImpl (args : List String) : IO UInt32 := do
   | "cache" :: "manifest" :: rest => cacheManifestCmd tc rest
   | ["check", path] => checkCmd tc path
   | "lint" :: rest => lintCmd tc rest
-  | ["build", path, "-o", out] => buildCmd tc path out target (split := split) (attest := attest)
-  | ["build", path, "-o", out, "--lib"] => buildCmd tc path out target true (split := split) (attest := attest)
+  | ["build", path, "-o", out] =>
+    buildCmd tc path out targetEntry (split := split) (attest := attest) (buildDir := buildDir)
+  | ["build", path, "-o", out, "--lib"] =>
+    buildCmd tc path out targetEntry true (split := split) (attest := attest) (buildDir := buildDir)
   | ["build", path, "-o", out, "--no-main"] =>
-    buildCmd tc path out target (noMain := true) (split := split) (attest := attest)
+    buildCmd tc path out targetEntry (noMain := true) (split := split) (attest := attest) (buildDir := buildDir)
   | "verify" :: rest => verifyCmd tc attest rest
   | "doc" :: rest => docCmd tc rest
+  | "symbols" :: rest => symbolsCmd tc rest
   | "fmt" :: rest => fmtCmd tc rest
-  | ["run", path] => runCmd tc path target (split := split)
-  -- `--llvm`/`--target llvm` are taken out above (`takeTarget`), so the REPL is LLVM
-  -- when the selected target is; there is no wasm REPL (no `:run` through that backend)
+  | ["run", path] => runCmd tc path targetEntry (split := split)
+  -- `--llvm`/`--target llvm` are taken out above (`takeTarget`); the REPL needs the
+  -- entry's `.repl` capability, so wasm/js/bpf are refused by the resolver, not by name
   | "repl" :: rest => do
-    if target == "wasm" then
-      IO.eprintln "wiz repl: targets are c, llvm and bpf (no wasm REPL)"
-      pure 2
-    else if target == "js" then
-      IO.eprintln "wiz repl: targets are c, llvm and bpf (no js REPL)"
-      pure 2
-    else if target == "bpf" || target == "ebpf" then
-      IO.eprintln "wiz repl: the bpf backend has no REPL (a kernel program has no world)"
-      pure 2
-    else match takePrelude rest with
-      | .error e => IO.eprintln e; pure 2
-      | .ok (preludes, rest) => match takeReplScript rest with
+    match Wiz.Ext.resolveBackendFor targetEntry.name [.repl] with
+    | .error d => refuseTarget d
+    | .ok entry =>
+      match entry.coreDriver? with
+      | .error d => refuseTarget d
+      | .ok driver => match takePrelude rest with
         | .error e => IO.eprintln e; pure 2
-        | .ok (script, init, []) => replCmd tc (target == "llvm") preludes script init
-        | .ok (_, _, a :: _) =>
-          IO.eprintln s!"wiz repl: unknown argument {a}"
-          pure 2
+        | .ok (preludes, rest) => match takeReplScript rest with
+          | .error e => IO.eprintln e; pure 2
+          | .ok (script, init, []) => replCmd tc (driver == .llvm) preludes script init
+          | .ok (_, _, a :: _) =>
+            IO.eprintln s!"wiz repl: unknown argument {a}"
+            pure 2
   | "test-driver" :: rest => testDriverCmd rest
   | "lsp" :: opts => do
     match lspOptions opts with

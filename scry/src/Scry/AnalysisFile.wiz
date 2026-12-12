@@ -8,8 +8,8 @@ import Scry.Identity
 
 This module is the **pure** half of "a scry run is a Wiz file" (`wiz-notes/scry-as-wiz.md`).
 An `analysis.wiz` imports it, declares its ingestion with `#ingest`, loads a graph (from
-Quire, through `drafts/scry-analysis/QuireGraph.wiz`), states a claim and renders the
-result as a widget bundle.
+Quire, through `Tests/fixtures/scry-analysis/Scry/QuireGraph.wiz`), states a claim and
+renders the result as a widget bundle.
 
 Two corrections shape this module:
 
@@ -18,7 +18,8 @@ Two corrections shape this module:
   or a git commit), the Quire generation, and the tables needed to read the graph. The
   analysis compares the manifest with the tree on disk and reports **stale** with both
   revisions rather than analysing the wrong code. A writer lock, if one is needed at
-  all, is a separate mechanism (`drafts/scry-analysis/Ingest.wiz`, `WriterLock`).
+  all, is a separate mechanism (`Scry.G.withWriter` in
+  `Tests/fixtures/scry-analysis/Scry/QuireGraph.wiz`: an `flock` on `<graph>.writer`).
 * **the graph is Quire.** The manifest names the Quire file, the snapshot generation and
   the encoding tables. A re-ingest is a *new commit* (new generation and root) in the
   same store; the old snapshot stays readable to a reader that holds it.
@@ -159,11 +160,11 @@ def Scry.boolEq (a b : Bool) : Bool :=
 -- `Scry.revFnv`/`Scry.revHex` are aliases of the one hash (`Scry.Identity`); the
 -- revision records still name the algorithm (`fnv1a64`) next to the value.
 
-/-- The 64-bit hash of a string (alias of `Scry.fnv`). -/
-def Scry.revFnv (s : String) : Nat := Scry.fnv s
+/-- The 64-bit hash of a string (alias of `Scry.Identity.fnv`). -/
+def Scry.revFnv (s : String) : Nat := Scry.Identity.fnv s
 
-/-- A 64-bit hash value as 16 hex digits (alias of `Scry.hex16`). -/
-def Scry.revHex (n : Nat) : String := Scry.hex16 n
+/-- A 64-bit hash value as 16 hex digits (alias of `Scry.Identity.hex16`). -/
+def Scry.revHex (n : Nat) : String := Scry.Identity.hex16 n
 
 /-- A call site (or error site) as the claim sees it: a graph node, the file it is in,
 and its span. -/
@@ -174,7 +175,7 @@ structure Scry.AfCallSite where
   stop : Nat
 
 /-- The projection a claim is about. It is computed from the merged facts at ingest time
-and re-computed from Quire by the runner; comparing the two is the "manifest/view is
+and re-computed from Quire by the runner; comparing the two is the "manifest/Optic.view is
 behind the store" check. -/
 structure Scry.GraphView where
   calls : List Scry.AfCallSite
@@ -191,9 +192,9 @@ structure Scry.FileDigest where
   bytes : Nat
   hash : String
 
-/-- What a graph was built from. `kind` is `tree` (a hash over the files read) or `git`
+/-- What a graph was built from. `kind` is `tree` (a hash Optic.over the files read) or `git`
 (a commit, plus a dirty-tree hash when the checkout is not clean). `value` is the
-revision the manifest names; `dirtyHash` is set only for a dirty git checkout, so a
+revision the manifest names; `dirtyHash` is Optic.set only for a dirty git checkout, so a
 dirty tree is not mistaken for its commit. -/
 structure Scry.Revision where
   kind : String
@@ -203,7 +204,7 @@ structure Scry.Revision where
   dirtyHash : String
 
 /-- The manifest: the revision the graph corresponds to, the Quire file and generation,
-the encoding tables, and the small view the file's claim is about. It is JSON, written
+the encoding tables, and the small Optic.view the file's claim is about. It is JSON, written
 next to the graph; it is the artifact the earlier design called the "lock file". -/
 structure Scry.Manifest where
   schema : String
@@ -296,7 +297,7 @@ def Scry.callSiteOfJson (j : Json) : Scry.AfCallSite :=
     (Scry.natOfJson (Scry.nthJson span 0 Json.mkNull) 0)
     (Scry.natOfJson (Scry.nthJson span 1 Json.mkNull) 0)
 
-/-- A graph view as JSON. -/
+/-- A graph Optic.view as JSON. -/
 def Scry.graphViewJson (v : Scry.GraphView) : Json :=
   Json.mkObj [
     ("calls", Json.mkArr (List.map Scry.callSiteJson v.calls)),
@@ -306,7 +307,7 @@ def Scry.graphViewJson (v : Scry.GraphView) : Json :=
     ("edgeCount", Json.ofNat v.edgeCount),
     ("relationRows", Json.ofNat v.relationRows) ]
 
-/-- A graph view from JSON. -/
+/-- A graph Optic.view from JSON. -/
 def Scry.graphViewOfJson (j : Json) : Scry.GraphView :=
   Scry.GraphView.mk
     (List.map Scry.callSiteOfJson (Json.asList (Scry.jsonAt j "calls")))
@@ -392,7 +393,7 @@ def Scry.renderRevisionVerdict : Scry.RevisionVerdict → String
     let b := String.append a (String.append ", source " (Scry.renderRevision c));
     String.append b (String.append "): " reason)
 
--- ## The view
+-- ## The Optic.view
 
 /-- The first source file's path, or `""`. -/
 def Scry.firstFilePath (f : Scry.Facts) : String :=
@@ -452,8 +453,8 @@ structure Scry.AnalysisFinding where
   start : Nat
   stop : Nat
 
-/-- A claim's verdict: "proved" is a universal statement about this view, "refuted"
-carries counterexamples, "vacuous" means the view has no subject node. -/
+/-- A claim's verdict: "proved" is a universal statement about this Optic.view, "refuted"
+carries counterexamples, "vacuous" means the Optic.view has no subject node. -/
 structure Scry.ClaimResult where
   name : String
   status : String
@@ -515,7 +516,7 @@ def Scry.renderClaim (r : Scry.ClaimResult) : String :=
       String.append acc (String.append (String.append "\n  " x.id)
         (String.append " " x.message))) "" r.findings))
 
--- ## Comparing the manifest's view with the live Quire query
+-- ## Comparing the manifest's Optic.view with the live Quire query
 
 /-- Whether two site lists have the same node ids. -/
 def Scry.sameSites (xs ys : List Scry.AfCallSite) : Bool :=
@@ -559,14 +560,14 @@ def Scry.graphJson (v : Scry.GraphView) : Json :=
 
 /-- The widget list: a claim button, one button per finding (its value is the node id),
 and a `plot` carrying the claim JSON. -/
-def Scry.analysisWidgets (r : Scry.ClaimResult) (v : Scry.GraphView) : List Widget.Widget :=
-  let claimWidget := Widget.buttonValue "claim" "click" r.status
+def Scry.analysisWidgets (r : Scry.ClaimResult) (v : Scry.GraphView) : List Web.Widget.Widget :=
+  let claimWidget := Web.Widget.buttonValue "claim" "click" r.status
     (String.append (String.append "claim " r.name) (String.append ": " r.status))
     "Scry.analysisNoop";
   let findingWidgets := List.map (fun x =>
-    Widget.buttonValue (String.append "finding-" x.id) "click" (Nat.repr x.node)
+    Web.Widget.buttonValue (String.append "finding-" x.id) "click" (Nat.repr x.node)
       x.message "Scry.analysisNoop") r.findings;
-  let plot := Widget.plot "paths" "click" (Json.render (Scry.claimJson r)) "Scry.analysisNoop";
+  let plot := Web.Widget.plot "paths" "click" (Json.render (Scry.claimJson r)) "Scry.analysisNoop";
   List.cons claimWidget (List.append findingWidgets (List.cons plot .nil))
 
 /-- The payload's `scry` extension: the claim, the findings, the graph counts. -/
@@ -581,27 +582,27 @@ def Scry.analysisExt (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
 def Scry.analysisTitle (r : Scry.ClaimResult) : String :=
   String.append (String.append "claim " r.name) (String.append ": " r.status)
 
-/-- The bundle: `Widget.bundle`'s `wiz.widget/1` object with the card's `kind`,
+/-- The bundle: `Web.Widget.bundle`'s `wiz.widget/1` object with the card's `kind`,
 `mimeType`, `title` and `summary`, plus the `scry.analysis/1` extension. A widget host
 draws the extension itself (the claim, findings and graph counts); the `widgets` list
 and `html` stay for clients that only understand the Loom bundle. -/
 def Scry.analysisBundle (r : Scry.ClaimResult) (v : Scry.GraphView) : Json :=
   let ws := Scry.analysisWidgets r v;
   let ext := Scry.analysisExt r v;
-  match Widget.bundle ws with
-  | .obj fs => Json.obj (JFields.fcons "kind" (Json.mkStr "scry.analysis")
-      (JFields.fcons "mimeType" (Json.mkStr "text/html")
-        (JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
-          (JFields.fcons "summary" (Json.mkStr r.summary)
-            (JFields.fcons "scry" ext fs)))))
+  match Web.Widget.bundle ws with
+  | .obj fs => Json.obj (Json.JFields.fcons "kind" (Json.mkStr "scry.analysis")
+      (Json.JFields.fcons "mimeType" (Json.mkStr "text/html")
+        (Json.JFields.fcons "title" (Json.mkStr (Scry.analysisTitle r))
+          (Json.JFields.fcons "summary" (Json.mkStr r.summary)
+            (Json.JFields.fcons "scry" ext fs)))))
   | other => other
 
 /-- The display string: `WIZ_WIDGET:` plus the bundle. -/
 def Scry.analysisDisplay (r : Scry.ClaimResult) (v : Scry.GraphView) : String :=
-  String.append Widget.prefix (Json.render (Scry.analysisBundle r v))
+  String.append Web.Widget.prefix (Json.render (Scry.analysisBundle r v))
 
 /-- The no-op widget callback the payload names. -/
-def Scry.analysisNoop (_e : Widget.Event) (ws : List Widget.Widget) : List Widget.Widget := ws
+def Scry.analysisNoop (_e : Web.Widget.Event) (ws : List Web.Widget.Widget) : List Web.Widget.Widget := ws
 
 -- ## Merging stores (the frontend the prototype ingests)
 
@@ -684,7 +685,7 @@ def Scry.mergeFacts (fs : List Scry.Facts) : Except String Scry.Facts :=
   let rels := match List.isEmpty acc.fileOf with
     | .true => acc.rels
     | .false => Scry.addRelation acc.rels "file_of" 2 acc.fileOf;
-  Scry.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
+  Scry.Facts.finishFacts "scry-facts" 1 (Scry.mergeLanguage fs) acc.files acc.nodes
     acc.edges (Scry.renumberRelations rels)
 
 /-- The empty store (a vacuous claim, not a crash). -/

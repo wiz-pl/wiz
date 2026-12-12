@@ -19,22 +19,22 @@ Programs:
   `ENOMEM`, so the guard is constant-false and the dereference is unreachable.
 -/
 
-def Scry.np (n : Nat) : Wil.Var := Wil.var n (Wil.Ty.ptr Wil.Ty.unknown)
-def Scry.nint (n : Nat) : Wil.Var := Wil.var n Wil.i32
+def Scry.NullExamples.np (n : Nat) : Wil.Var := Wil.var n (Wil.Ty.ptr Wil.Ty.unknown)
+def Scry.NullExamples.nint (n : Nat) : Wil.Var := Wil.var n Wil.i32
 
 /-- `p = malloc(4); *p = 1`. Points: 0 alloc, 1 the value, 2 store, 3 return. -/
-def Scry.nullAlloc : Wil.Program :=
-  let p := Scry.np 0;
-  let one := Scry.nint 1;
+def Scry.NullExamples.nullAlloc : Wil.Program :=
+  let p := Scry.NullExamples.np 0;
+  let one := Scry.NullExamples.nint 1;
   Wil.program
     [ Wil.func "main" [] [p, one]
         [ Wil.block [Wil.alloc p 4, Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
 
 /-- `p = malloc(4); if (p == NULL) return; *p = 1`. -/
-def Scry.nullChecked : Wil.Program :=
-  let p := Scry.np 0;
-  let one := Scry.nint 1;
-  let zero := Scry.nint 2;
+def Scry.NullExamples.nullChecked : Wil.Program :=
+  let p := Scry.NullExamples.np 0;
+  let one := Scry.NullExamples.nint 1;
+  let zero := Scry.NullExamples.nint 2;
   Wil.program
     [ Wil.func "main" [] [p, one, zero]
         [ Wil.block [Wil.alloc p 4, Wil.num one 1, Wil.num zero 0]
@@ -43,41 +43,41 @@ def Scry.nullChecked : Wil.Program :=
         , Wil.block [] (Wil.ret .none) ] ]
 
 /-- `p = lookup(); *p = 1`. -/
-def Scry.nullCall : Wil.Program :=
-  let p := Scry.np 0;
-  let one := Scry.nint 1;
+def Scry.NullExamples.nullCall : Wil.Program :=
+  let p := Scry.NullExamples.np 0;
+  let one := Scry.NullExamples.nint 1;
   Wil.program
     [ Wil.func "main" [] [p, one]
         [ Wil.block [Wil.call (.some p) "lookup" [], Wil.num one 1, Wil.store p one]
             (Wil.ret .none) ] ]
 
 /-- `void f(int *p) { *p = 1 }` (no caller; the parameter is assumed valid). -/
-def Scry.nullParam : Wil.Program :=
-  let p := Scry.np 0;
-  let one := Scry.nint 1;
+def Scry.NullExamples.nullParam : Wil.Program :=
+  let p := Scry.NullExamples.np 0;
+  let one := Scry.NullExamples.nint 1;
   Wil.program
     [ Wil.func "f" [p] [one]
         [ Wil.block [Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
 
 /-- `p = NULL; *p = 1`. -/
-def Scry.nullLiteral : Wil.Program :=
-  let p := Scry.np 0;
-  let one := Scry.nint 1;
+def Scry.NullExamples.nullLiteral : Wil.Program :=
+  let p := Scry.NullExamples.np 0;
+  let one := Scry.NullExamples.nint 1;
   Wil.program
     [ Wil.func "main" [] [p, one]
         [ Wil.block [Wil.cst p .nul, Wil.num one 1, Wil.store p one] (Wil.ret .none) ] ]
 
 /-- `create() { return 1 }` (ENOMEM). -/
-def Scry.nullStatusHelper : Wil.Func :=
-  let r := Scry.nint 0;
+def Scry.NullExamples.nullStatusHelper : Wil.Func :=
+  let r := Scry.NullExamples.nint 0;
   Wil.func "create" [] [r]
     [ Wil.block [Wil.num r 1] (Wil.retV r) ]
 
 /-- `req = NULL; st = create(); req->method`. -/
-def Scry.nullStatus : Wil.Program :=
-  let req := Scry.np 0;
-  let st := Scry.nint 1;
-  let fld := Scry.nint 2;
+def Scry.NullExamples.nullStatus : Wil.Program :=
+  let req := Scry.NullExamples.np 0;
+  let st := Scry.NullExamples.nint 1;
+  let fld := Scry.NullExamples.nint 2;
   Wil.program
     [ Wil.func "main" [] [req, st, fld]
         [ Wil.block
@@ -86,14 +86,14 @@ def Scry.nullStatus : Wil.Program :=
             , Wil.gep fld req 0
             , Wil.load fld fld ]
             (Wil.ret .none) ]
-    , Scry.nullStatusHelper ]
+    , Scry.NullExamples.nullStatusHelper ]
 
 /-- `req = NULL; st = create(); if (st == SUCCESS) req->method`. -/
-def Scry.nullStatusChecked : Wil.Program :=
-  let req := Scry.np 0;
-  let st := Scry.nint 1;
-  let fld := Scry.nint 2;
-  let zero := Scry.nint 3;
+def Scry.NullExamples.nullStatusChecked : Wil.Program :=
+  let req := Scry.NullExamples.np 0;
+  let st := Scry.NullExamples.nint 1;
+  let fld := Scry.NullExamples.nint 2;
+  let zero := Scry.NullExamples.nint 3;
   Wil.program
     [ Wil.func "main" [] [req, st, fld, zero]
         [ Wil.block
@@ -103,4 +103,4 @@ def Scry.nullStatusChecked : Wil.Program :=
             (Wil.branch (Wil.condEq st zero) (Wil.mkBlockId 1) (Wil.mkBlockId 2))
         , Wil.block [Wil.gep fld req 0, Wil.load fld fld] (Wil.jump (Wil.mkBlockId 2))
         , Wil.block [] (Wil.ret .none) ]
-    , Scry.nullStatusHelper ]
+    , Scry.NullExamples.nullStatusHelper ]

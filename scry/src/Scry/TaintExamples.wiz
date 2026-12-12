@@ -308,8 +308,8 @@ def Scry.memAcrossProgram : Wil.Program :=
   Wil.program [Scry.memMainFn, Scry.memWriterFn, Scry.memReaderFn]
 
 /-- The demo spec used by the tests and the notes. -/
-def Scry.demoSpec : Scry.TaintSpec :=
-  Scry.TaintSpec.mk ["getenv", "recv"]
+def Scry.demoSpec : Scry.Taint.TaintSpec :=
+  Scry.Taint.TaintSpec.mk ["getenv", "recv"]
     ["sanitize", "escape_shell"]
     [("system", 0), ("printf", 0)]
 

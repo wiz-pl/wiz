@@ -64,7 +64,7 @@ def toolingGroup : Group where
     { name := "the shared cache gives the same results", run := fun _ => do
         let prelude ← IO.FS.readFile "lib/Prelude.wiz"
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => if m == "Prelude" then some prelude else none }
-        let src := "import Prelude\ninductive T where\n  | a\n  | b (t : T)\ndef size : T → Nat\n  | .a => 1\n  | .b t => size t + 1\n#eval size (.b (.b .a))\ndef bad : Nat := true\n"
+        let src := "import Prelude\ninductive T where\n  | a\n  | b (t : T)\ndef size : T → Nat\n  | .a => 1\n  | .b t => size t + 1\n#term size (.b (.b .a))\ndef bad : Nat := true\n"
         let plain := runFrontend src init
         let dir ← IO.FS.createTempDir
         let (cold, h1) ← Cache.elaborateCached (some dir) [] src init 0
@@ -158,7 +158,7 @@ def toolingGroup : Group where
     { name := "another build of wiz misses the shared cache (its binary is in the key)", run := fun _ => do
         let prelude ← IO.FS.readFile "lib/Prelude.wiz"
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := fun m => if m == "Prelude" then some prelude else none }
-        let src := "import Prelude\ndef two : Nat := 1 + 1\n#eval two\n"
+        let src := "import Prelude\ndef two : Nat := 1 + 1\n#term two\n"
         let dir ← IO.FS.createTempDir
         let (_, h1) ← Cache.elaborateCached (some dir) [] src init 0 (binary := some 1)
         let (_, h2) ← Cache.elaborateCached (some dir) [] src init 0 (binary := some 1)
@@ -231,8 +231,8 @@ def toolingGroup : Group where
         let (_, out) ← LSP.handle srv (req ("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"textDocument/hover\",\"params\":" ++
           "{\"textDocument\":{\"uri\":\"file:///t.wiz\"},\"position\":{\"line\":1,\"character\":9}}}"))
         check ((out[0]!.compress.splitOn "Nat : Type").length > 1) s!"no hover: {out[0]!.compress}" },
-    { name := "wiz repl: definitions persist, #eval prints, an error does not stop the session", run := fun _ => do
-        let input := "def answer : Nat := 41 + 1\n#eval answer\n#check answer\ndef bad : Nat := true\n#eval answer + 1\n:quit\n"
+    { name := "wiz repl: definitions persist, #term prints, an error does not stop the session", run := fun _ => do
+        let input := "def answer : Nat := 41 + 1\n#term answer\n#check answer\ndef bad : Nat := true\n#term answer + 1\n:quit\n"
         let (code, out, err) := ← runRepl input
         checkEq 0 code
         for frag in ["42", "answer : Nat", "43"] do
@@ -242,7 +242,7 @@ def toolingGroup : Group where
         -- `:quit` is not needed: the end of the file is the end of the session
         let dir ← IO.FS.createTempDir
         let script := dir / "session.wiz"
-        IO.FS.writeFile script "def x : Nat := 7\n#eval x + 1\n"
+        IO.FS.writeFile script "def x : Nat := 7\n#term x + 1\n"
         let child ← IO.Process.spawn { cmd := "sh", args := #["-c", s!"exec \"{← wizExe}\" repl < \"{script}\""],
                                         stdout := .piped, stderr := .piped }
         let out ← IO.asTask child.stdout.readToEnd Task.Priority.dedicated
@@ -261,7 +261,7 @@ def toolingGroup : Group where
         IO.FS.writeFile file "def three : Nat := 1 + 2\ndef bad : Nat := true\n"
         let missing := dir / "missing.wiz"
         let (code, out, err) := ← runRepl
-          s!"def two : Nat := 1 + 1\n:type two\n:load {file}\n#check three\n#eval three + 1\n:load {missing}\n#check two\n:quit\n"
+          s!"def two : Nat := 1 + 1\n:type two\n:load {file}\n#check three\n#term three + 1\n:load {missing}\n#check two\n:quit\n"
         checkEq 0 code
         check ((out.splitOn "two : Nat").length > 1) s!"`:type` printed nothing:\n{out}\n{err}"
         check ((out.splitOn "three : Nat").length > 1) s!"the loaded definition is not in scope:\n{out}\n{err}"
@@ -273,17 +273,17 @@ def toolingGroup : Group where
         -- a prelude module is an ordinary module: it imports the Prelude itself
         IO.FS.writeFile (dir / "Pre.wiz") "import Prelude\ndef preValue : Nat := 40 + 2\n"
         -- `--prelude M` (with `-I DIR`) is an implicit `import M` before the session
-        let (code, out, err) := ← runRepl "#eval preValue + 1\n#check preValue\n:quit\n"
+        let (code, out, err) := ← runRepl "#term Pre.preValue + 1\n#check Pre.preValue\n:quit\n"
           ["-I", dir.toString, "--prelude", "Pre"]
         checkEq 0 code
         check ((out.splitOn "43").length > 1) s!"the prelude's value is not in scope:\n{out}\n{err}"
         check ((out.splitOn "preValue : Nat").length > 1) s!"the prelude's definition is not in scope:\n{out}\n{err}"
         -- `-p` is the short form
-        let (code, out, err) := ← runRepl "#eval preValue\n:quit\n" ["-I", dir.toString, "-p", "Pre"]
+        let (code, out, err) := ← runRepl "#term Pre.preValue\n:quit\n" ["-I", dir.toString, "-p", "Pre"]
         checkEq 0 code
         check ((out.splitOn "42").length > 1) s!"`-p` did not import the module:\n{out}\n{err}"
         -- a missing module is an error at startup, before any input is read
-        let (code, out, err) := ← runRepl "#eval 1\n" ["--prelude", "NoSuchPrelude"]
+        let (code, out, err) := ← runRepl "#term 1\n" ["--prelude", "NoSuchPrelude"]
         checkEq 2 code
         check ((err.splitOn "unknown module NoSuchPrelude").length > 1)
           s!"no clear missing-module error:\n{out}\n{err}"

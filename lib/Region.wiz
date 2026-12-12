@@ -3,8 +3,8 @@ import Optic
 # Region
 
 Regions (Rust lifetimes) and borrow handles for Feral's lowering (RD12).
-Plan: wiz-notes/rust-dsl-plan.md; rules: drafts/feral/LOWERING.md (L1, L3,
-L4, L12, L17, L20–L22); hand-lowered programs: drafts/feral/lowered/.
+Plan: wiz-notes/rust-dsl-plan.md; rules: Tests/fixtures/feral/LOWERING.md (L1, L3,
+L4, L12, L17, L20–L22); hand-lowered programs: Tests/fixtures/feral/lowered/.
 
 A lifetime `'a` lowers to an erased variable `ρ : Region`. Every handle type below is a
 `structure` or an `inductive` with `ρ` as a parameter, so `ρ` is part of the type's
@@ -15,7 +15,7 @@ Borrow checking is typing: a borrow scope (`Shr.borrow`, `Uniq.borrow`,
 `Uniq.reborrow`, `Uniq.share`, `Uniq.zoom`, `Region.scope`) takes a body that is
 polymorphic in a fresh region `ρ`, and its result type `B` is chosen outside and must be
 `RegionFree` (below), so no handle at `ρ` can leave the scope, and `B` cannot itself
-quantify over `ρ` (as `runST`). Inside a mutable borrow the lender's
+quantify Optic.over `ρ` (as `runST`). Inside a mutable borrow the lender's
 name is rebound to a `Lent ρ S` token that has no operations, so using the lender while
 it is borrowed is a type mismatch. Mutable borrows (`Uniq`, `Mut`, `MutOpt`) are used
 at quantity 1: the kernel rejects passing one twice and keeping one past its scope. A
@@ -39,12 +39,12 @@ axiom Outlives.trans : (0 ρ₁ : Region) → (0 ρ₂ : Region) → (0 ρ₃ : 
 /-- `'static` outlives every region. -/
 axiom Outlives.static : (0 ρ : Region) → Outlives Region.static ρ
 
-/-- `B` does not quantify over a region. A scope's result value type `B` is chosen
+/-- `B` does not quantify Optic.over a region. A scope's result value type `B` is chosen
 outside the scope's fresh region, but `B` itself may be a *closed* type that quantifies
-over one (`(0 r : Region) × Shr r A`), which would let a handle leave the scope together
+Optic.over one (`(0 r : Region) × Shr r A`), which would let a handle leave the scope together
 with its region. Every scope therefore asks for this side condition at every result type
 (`RegionFree B`); the instances below are structural and there is deliberately **no**
-instance for `Region`, so a dependent Σ/Π over `Region` has none either. (Other
+instance for `Region`, so a dependent Σ/Π Optic.over `Region` has none either. (Other
 dependent Σ/Π, and user types, also have no structural instance: a scope's result is
 ordinary first-order data, or its type declares one.)
 
@@ -124,7 +124,7 @@ inductive Uniq (ρ : Region) (A : Type) where
 /-- what a scope's body gives back: a result or an error, and the handle either way -/
 inductive Result1 (B H : Type) where
   | ok (b : B) (1 h : H)
-  | err (e : Error) (1 h : H)
+  | err (e : Data.Result.Error) (1 h : H)
 
 /-- The quantity-polymorphic form of `Result1`: the handle `H` is carried on **both**
 branches at `%q`, and the value `B` is unrestricted. At `q = 1` this is exactly `Result1`
@@ -135,7 +135,7 @@ The ordinary `Result` is not an instance: its `err` has no handle.
 `wiz-notes/result-q.md`. -/
 inductive ResultH (q : Qty) (B H : Type) where
   | ok (b : B) (%q h : H)
-  | err (e : Error) (%q h : H)
+  | err (e : Data.Result.Error) (%q h : H)
 
 /-- `Result1 B H` as a `ResultH 1 B H` (the identity: the two types are definitionally
 equal, both elaborating to the same description). -/
@@ -162,7 +162,7 @@ def ResultH.bind {0 q : Qty} {A B H : Type} (1 x : ResultH q A H)
 unrestricted (each is dropped on the other path), so they must consume the handle. -/
 def ResultH.elim {0 q : Qty} {A H C : Type}
     (onOk : (a : A) → (%q h : H) → C)
-    (onErr : (e : Error) → (%q h : H) → C)
+    (onErr : (e : Data.Result.Error) → (%q h : H) → C)
     (1 x : ResultH q A H) : C := match x with
   | .ok a h => onOk a h
   | .err e h => onErr e h
@@ -177,7 +177,7 @@ def ResultH.mapHandle {q : Qty} {A H K : Type} (f : (%q h : H) → K) (1 x : Res
 /-- A plain `Result` with a handle attached: the handle is handed back on **both**
 branches. At `q = 1` (the only useful instance, as for `ResultH.bind`) the handle is
 linear, and `ResultH 1 B H` is `Result1 B H`; this is what a scope that has to hold a
-handle over a shared borrow (`Uniq.share`) returns. -/
+handle Optic.over a shared borrow (`Uniq.share`) returns. -/
 def ResultH.ofResult {B H : Type} (1 h : H) (r : Result B) : ResultH 1 B H :=
   match r with
   | .ok b => .ok b h
@@ -263,19 +263,19 @@ through the shared borrow's body and come back with its result -/
 def Shr.borrowIn {S B H : Type} [RegionFree B] (0 σ : Region) (s : S) (1 outer : H)
     (1 body : (0 ρ : Region) → (0 h : Outlives σ ρ) → (1 o : H) → Shr ρ S → Result1 B H) : Result1 B H :=
   body σ (Outlives.refl σ) outer (Shr.mk s)
-/-- `&mut r.p` for a place with a *pure* optic (`LensP`): the store is recovered with
-`LensP.toLens` before the body runs, so the borrow is the same `Store` the store-lens
+/-- `&mut r.p` for a place with a *pure* optic (`Optic.LensP`): the store is recovered with
+`Optic.LensP.toLens` before the body runs, so the borrow is the same `Optic.Store` the store-Optic.lens
 form builds. -/
-def Uniq.zoomP {0 ρ : Region} {S : Type} {ω X : Type} {B : Type} [RegionFree B] (l : LensP S S X X) (1 r : Uniq ρ S)
+def Uniq.zoomP {0 ρ : Region} {S : Type} {ω X : Type} {B : Type} [RegionFree B] (l : Optic.LensP S S X X) (1 r : Uniq ρ S)
     (1 body : (0 ρ' : Region) → (0 h : Outlives ρ ρ') → (0 t : Lent ρ' S) → (1 x : Uniq ρ' X) → Result1 B (Uniq ρ' X)) :
     Result1 B (Uniq ρ S) :=
   Uniq.end r (fun v =>
-    let st := LensP.toLens l v;
+    let st := Optic.LensP.toLens l v;
     ResultH.mapHandle (fun (1 x) => Uniq.end x (fun w => Uniq.mk (st.2 w)))
       (body ρ (Outlives.refl ρ) (Lent.mk ()) (Uniq.mk st.1)))
-/-- `&mut r.p` for a place with a lens (the store form the lowering emits; `Uniq.zoomP`
+/-- `&mut r.p` for a place with a Optic.lens (the store form the lowering emits; `Uniq.zoomP`
 is the profunctor form). -/
-def Uniq.zoom {0 ρ : Region} {S X B : Type} [RegionFree B] (l : Lens S X) (1 r : Uniq ρ S)
+def Uniq.zoom {0 ρ : Region} {S X B : Type} [RegionFree B] (l : Optic.Lens S X) (1 r : Uniq ρ S)
     (1 body : (0 ρ' : Region) → (0 h : Outlives ρ ρ') → (0 t : Lent ρ' S) → (1 x : Uniq ρ' X) → Result1 B (Uniq ρ' X)) :
     Result1 B (Uniq ρ S) :=
   Uniq.end r (fun v =>
@@ -284,7 +284,7 @@ def Uniq.zoom {0 ρ : Region} {S X B : Type} [RegionFree B] (l : Lens S X) (1 r 
       (body ρ (Outlives.refl ρ) (Lent.mk ()) (Uniq.mk st.1)))
 
 /-- the same inside a scope that holds other handles `H`, threaded through and back -/
-def Uniq.zoomIn {0 ρ : Region} {S X B H : Type} [RegionFree B] (l : Lens S X) (1 r : Uniq ρ S) (1 outer : H)
+def Uniq.zoomIn {0 ρ : Region} {S X B H : Type} [RegionFree B] (l : Optic.Lens S X) (1 r : Uniq ρ S) (1 outer : H)
     (1 body : (0 ρ' : Region) → (0 h : Outlives ρ ρ') → (0 t : Lent ρ' S) → (1 o : H) → (1 x : Uniq ρ' X) →
       Result1 B ((1 _ : H) × Uniq ρ' X)) :
     Result1 B ((1 _ : H) × Uniq ρ S) :=
@@ -322,12 +322,12 @@ attribute [inline] Uniq.both
 -- ## Returned mutable borrows (cohesion M4b-3c)
 --
 /-- `Mut ρ A S` is a returned `&'a mut A` borrowed from a lender `S`, used at quantity 1:
-the borrow's value and the backward function that rebuilds the lender (`Store A S`,
+the borrow's value and the backward function that rebuilds the lender (`Optic.Store A S`,
 an ω field: the handle is what is linear). `MutOpt` is `Option (&'a mut A)`: a borrow,
 or the lender's handle back. A function that returns a borrow returns a `Borrowed`:
 the borrow, or an error with the lender's handle back (D8). -/
 inductive Mut (ρ : Region) (A S : Type) where
-  | private mk (store : Store A S)
+  | private mk (store : Optic.Store A S)
 /-- `Option (&'a mut A)` from a lender `S`: a borrow, or the lender's handle back. -/
 inductive MutOpt (ρ : Region) (A S : Type) where
   | some (1 m : Mut ρ A S)
@@ -336,34 +336,34 @@ inductive MutOpt (ρ : Region) (A S : Type) where
 back (`err`, D8: no resource is dropped on the error path). -/
 inductive Borrowed (M H : Type) where
   | ok (1 m : M)
-  | err (e : Error) (1 h : H)
+  | err (e : Data.Result.Error) (1 h : H)
 
-/-- `&mut r.p` for a place with a (partial) lens -/
-def Mut.ofLens {0 ρ : Region} {S A : Type} (1 r : Uniq ρ S) (l : Lens S A) : Mut ρ A S :=
+/-- `&mut r.p` for a place with a (partial) Optic.lens -/
+def Mut.ofLens {0 ρ : Region} {S A : Type} (1 r : Uniq ρ S) (l : Optic.Lens S A) : Mut ρ A S :=
   match r with
   | .mk v => Mut.mk (l v)
-/-- `&mut r.p` for a place with a *pure* optic (`LensP`): the class has no lender, so
-the store is recovered from `view`/`set` (`LensP.toLens`). This is the one place the
-profunctor layer reaches the borrow API; `Mut` still stores a `Store` (a `LensP` is
-`Type 1` and cannot be the field). `Mut.ofPLens` stays on `PLens` because its `.err`
-branch hands the lender back; `MutOpt.ofAffine` keeps the `Affine`-valued form, and
+/-- `&mut r.p` for a place with a *pure* optic (`Optic.LensP`): the class has no lender, so
+the store is recovered from `Optic.view`/`Optic.set` (`Optic.LensP.toLens`). This is the one place the
+profunctor layer reaches the borrow API; `Mut` still stores a `Optic.Store` (a `Optic.LensP` is
+`Type 1` and cannot be the field). `Mut.ofPLens` stays on `Optic.PLens` because its `.err`
+branch hands the lender back; `MutOpt.ofAffine` keeps the `Optic.Affine`-valued form, and
 `MutOpt.ofTraversal`/`ofPrism` are its profunctor paths. -/
-def Mut.ofLensP {0 ρ : Region} {S : Type} {ω A : Type} (1 r : Uniq ρ S) (l : LensP S S A A) : Mut ρ A S :=
+def Mut.ofLensP {0 ρ : Region} {S : Type} {ω A : Type} (1 r : Uniq ρ S) (l : Optic.LensP S S A A) : Mut ρ A S :=
   match r with
-  | .mk v => Mut.mk (LensP.toLens l v)
+  | .mk v => Mut.mk (Optic.LensP.toLens l v)
 /-- (a partial place's result as a borrow, or the lender `v` back) -/
-def Mut.ofR {0 ρ : Region} {S A : Type} (v : S) : Result (Store A S) → Borrowed (Mut ρ A S) (Uniq ρ S)
+def Mut.ofR {0 ρ : Region} {S A : Type} (v : S) : Result (Optic.Store A S) → Borrowed (Mut ρ A S) (Uniq ρ S)
   | .ok st => .ok (Mut.mk st)
   | .err e => .err e (Uniq.mk v)
-/-- `&mut r.p` for a place with a partial lens: a borrow, or an error with the lender's
+/-- `&mut r.p` for a place with a partial Optic.lens: a borrow, or an error with the lender's
 handle back. -/
-def Mut.ofPLens {0 ρ : Region} {S A : Type} (1 r : Uniq ρ S) (l : PLens S A) : Borrowed (Mut ρ A S) (Uniq ρ S) :=
+def Mut.ofPLens {0 ρ : Region} {S A : Type} (1 r : Uniq ρ S) (l : Optic.PLens S A) : Borrowed (Mut ρ A S) (Uniq ρ S) :=
   match r with
   | .mk v => Mut.ofR v (l v)
 /-- the whole of `r` (a cursor's start) -/
 def Mut.whole {0 ρ : Region} {S : Type} (1 r : Uniq ρ S) : Mut ρ S S :=
   match r with
-  | .mk v => Mut.mk (Lens.id v)
+  | .mk v => Mut.mk (Optic.Lens.id v)
 /-- `*m`, direct style: the value and the borrow back -/
 def Mut.peek {0 ρ : Region} {A S : Type} (1 m : Mut ρ A S) : (a : A) × Mut ρ A S :=
   match m with
@@ -375,15 +375,15 @@ def Mut.set {0 ρ : Region} {A S : Type} (1 m : Mut ρ A S) (a : A) : Mut ρ A S
 /-- the borrow's last use: the lender's handle back, with the final value -/
 def Mut.release {0 ρ : Region} {A S : Type} (1 m : Mut ρ A S) : Uniq ρ S :=
   match m with
-  | .mk st => Uniq.mk (Store.extract st)
+  | .mk st => Uniq.mk (Optic.Store.extract st)
 /-- the lender, had the final value been `fin` -/
 def Mut.close {0 ρ : Region} {A S : Type} (1 m : Mut ρ A S) (fin : A) : Uniq ρ S :=
   match m with
   | .mk st => Uniq.mk (st.2 fin)
 /-- a cursor moves down -/
-def Mut.comp {0 ρ : Region} {A B S : Type} (1 m : Mut ρ A S) (k : A → Store B A) : Mut ρ B S :=
+def Mut.comp {0 ρ : Region} {A B S : Type} (1 m : Mut ρ A S) (k : A → Optic.Store B A) : Mut ρ B S :=
   match m with
-  | .mk st => Mut.mk (Store.comp st k)
+  | .mk st => Mut.mk (Optic.Store.comp st k)
 /-- shorter region (covariant) -/
 def Mut.weaken {0 ρ ρ' : Region} {A S : Type} (0 h : Outlives ρ ρ') (1 m : Mut ρ A S) : Mut ρ' A S :=
   match m with
@@ -399,31 +399,31 @@ def Mut.mapBack {0 ρ : Region} {A S T : Type} (1 m : Mut ρ A S) (f : S → T) 
 /-- the borrow's last use, when its lender is not one place: whatever comes back -/
 def Mut.finish {0 ρ : Region} {A S : Type} (1 m : Mut ρ A S) : S :=
   match m with
-  | .mk st => Store.extract st
+  | .mk st => Optic.Store.extract st
 /-- `Option (&mut A)` from an affine optic on `r` -/
-def MutOpt.ofAffine {0 ρ : Region} {A S : Type} (1 r : Uniq ρ S) (l : S → Affine A S) : MutOpt ρ A S :=
+def MutOpt.ofAffine {0 ρ : Region} {A S : Type} (1 r : Uniq ρ S) (l : S → Optic.Affine A S) : MutOpt ρ A S :=
   match r with
   | .mk v => (match l v with
     | .some a k => .some (Mut.mk (a, k))
     | .none s => .none (Uniq.mk s))
-/-- `Option (&mut A)` from a zero-or-one-focus profunctor optic (`PrismP`). This is the
-profunctor form of the affine case: `preview` decides the branch and `set` rebuilds the
-lender for the backward function. (The `Affine` type stays because `ALens` adds a
-`Result` error on top of the absence; `PrismP` has no error payload.) -/
-def MutOpt.ofPrism {0 ρ : Region} {ω A : Type} {S : Type} (1 r : Uniq ρ S) (p : PrismP S S A A) : MutOpt ρ A S :=
+/-- `Option (&mut A)` from a zero-or-one-focus profunctor optic (`Optic.PrismP`). This is the
+profunctor form of the affine case: `Optic.preview` decides the branch and `Optic.set` rebuilds the
+lender for the backward function. (The `Optic.Affine` type stays because `Optic.ALens` adds a
+`Result` error on top of the absence; `Optic.PrismP` has no error payload.) -/
+def MutOpt.ofPrism {0 ρ : Region} {ω A : Type} {S : Type} (1 r : Uniq ρ S) (p : Optic.PrismP S S A A) : MutOpt ρ A S :=
   match r with
-  | .mk v => (match preview p v with
-    | .some a => .some (Mut.mk (a, fun a' => overP (S := S) (T := S) (A := A) (B := A) p (fun _ => a') v))
+  | .mk v => (match Optic.preview p v with
+    | .some a => .some (Mut.mk (a, fun a' => Optic.overP (S := S) (T := S) (A := A) (B := A) p (fun _ => a') v))
     | .none => .none (Uniq.mk v))
-/-- `Option (&mut A)` from a zero-or-one-focus `TraversalP` (an *affine* traversal): the
-general profunctor form of `Affine`, including a focus inside a context (which a
-`PrismP` cannot rebuild: its `build : B → T` has no lender). The caller guarantees the
+/-- `Option (&mut A)` from a zero-or-one-focus `Optic.TraversalP` (an *affine* traversal): the
+general profunctor form of `Optic.Affine`, including a focus inside a context (which a
+`Optic.PrismP` cannot rebuild: its `build : B → T` has no lender). The caller guarantees the
 optic has at most one focus. -/
 def MutOpt.ofTraversal {0 ρ : Region} {ω A : Type} {S : Type} (1 r : Uniq ρ S)
-    (t : TraversalP S S A A) : MutOpt ρ A S :=
+    (t : Optic.TraversalP S S A A) : MutOpt ρ A S :=
   match r with
-  | .mk v => (match toListOf t v with
-    | .cons a .nil => .some (Mut.mk (a, fun a' => overT t (fun _ => a') v))
+  | .mk v => (match Optic.toListOf t v with
+    | .cons a .nil => .some (Mut.mk (a, fun a' => Optic.overT t (fun _ => a') v))
     | _ => .none (Uniq.mk v))
 /-- `if let .some x := o then *x := f *x`: the lender, updated or not -/
 def MutOpt.over {0 ρ : Region} {A S : Type} (f : A → A) (1 o : MutOpt ρ A S) : Uniq ρ S :=
@@ -448,7 +448,7 @@ def MutOpt.release {0 ρ : Region} {A S : Type} (1 o : MutOpt ρ A S) : Uniq ρ 
 -- ## Region-free result types: the structural instances
 --
 -- These are the type formers a scope's result `B` may be built from. `Region` itself
--- has none, and there is no instance for a dependent Σ/Π over `Region`; a user type
+-- has none, and there is no instance for a dependent Σ/Π Optic.over `Region`; a user type
 -- (a Feral `struct`, say) gets one from its lowering, where its fields are known.
 
 instance : RegionFree Unit := RegionFree.mk ()
@@ -456,14 +456,14 @@ instance : RegionFree Nat := RegionFree.mk ()
 instance : RegionFree Bool := RegionFree.mk ()
 instance : RegionFree Char := RegionFree.mk ()
 instance : RegionFree String := RegionFree.mk ()
-instance : RegionFree Error := RegionFree.mk ()
+instance : RegionFree Data.Result.Error := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (List A) := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (Option A) := RegionFree.mk ()
 instance {E A : Type} [RegionFree E] [RegionFree A] : RegionFree (Except E A) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (A × B) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (A → B) := RegionFree.mk ()
 instance {A : Type} [RegionFree A] : RegionFree (Result A) := RegionFree.mk ()
-instance {0 q : Qty} {A : Type} [RegionFree A] : RegionFree (ResultQ q A) := RegionFree.mk ()
+instance {0 q : Qty} {A : Type} [RegionFree A] : RegionFree (Data.Result.ResultQ q A) := RegionFree.mk ()
 instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (Result1 A B) := RegionFree.mk ()
 instance {0 q : Qty} {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (ResultH q A B) :=
   RegionFree.mk ()
@@ -475,8 +475,8 @@ instance {0 ρ : Region} {A S : Type} [RegionFree A] [RegionFree S] : RegionFree
   RegionFree.mk ()
 instance {0 ρ : Region} {A S : Type} [RegionFree A] [RegionFree S] : RegionFree (MutOpt ρ A S) :=
   RegionFree.mk ()
-instance {A S : Type} [RegionFree A] [RegionFree S] : RegionFree (Store A S) := RegionFree.mk ()
-instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (Pair2 A B) := RegionFree.mk ()
+instance {A S : Type} [RegionFree A] [RegionFree S] : RegionFree (Optic.Store A S) := RegionFree.mk ()
+instance {A B : Type} [RegionFree A] [RegionFree B] : RegionFree (Optic.Pair2 A B) := RegionFree.mk ()
 
 -- ## Reading handles in specs and proofs
 --
@@ -489,8 +489,8 @@ def Uniq.get {0 ρ : Region} {A : Type} (r : Uniq ρ A) : A :=
   match r with
   | .mk v => v
 /-- a returned borrow's value and backward function -/
-def Mut.store {0 ρ : Region} {A S : Type} (m : Mut ρ A S) : Store A S :=
+def Mut.store {0 ρ : Region} {A S : Type} (m : Mut ρ A S) : Optic.Store A S :=
   match m with
   | .mk st => st
 -- (`Mut.ofPLens r l` is `Mut.ofR (Uniq.get r) (l (Uniq.get r))`, and `Mut.ofR v (.ok st)` is
--- the borrow `st` itself: a spec of a place function is stated on the place's `Store`)
+-- the borrow `st` itself: a spec of a place function is stated on the place's `Optic.Store`)

@@ -49,7 +49,7 @@ def runProbe (imports body : String) : IO (List String) := do
   pure (s.messages.toList.map (·.text))
 
 def proverImports : String :=
-  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\n" ++
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\n" ++
   "import Scry.Bounds\nimport Scry.Interproc\nimport Scry.Prover\nimport Scry.ProverExamples\nimport Text\n"
 
 /-- A fixture's C# text and its checked-in spill. -/
@@ -216,7 +216,7 @@ def group : Group where
          "#eval String.eq (Scry.Property.show Scry.Property.cut) \"cut (every write is preceded by a check)\"\n" ++
          "#eval Nat.beq (List.length Scry.guardFnRows) 1\n" ++
          "#eval match Scry.guardFnRows with\n" ++
-         "  | .cons r _ => Bool.and (Nat.beq (List.getD r 1 99) 0) (Nat.beq (List.getD r 2 99) 16)\n" ++
+         "  | .cons r _ => Bool.and (Nat.beq (WordArray.List.getD r 1 99) 0) (Nat.beq (WordArray.List.getD r 2 99) 16)\n" ++
          "  | .nil => Bool.false\n")
         [".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".true", ".false", ".true", ".true", ".true"] }
   ]

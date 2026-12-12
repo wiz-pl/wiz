@@ -26,6 +26,7 @@ macro_rules
 ## 6b: the prelude, literals and procedural macros
 
 ```wiz
+import Deriving
 import Prelude
 #eval 100 * 100 * 100 - 1          -- 999999, computed natively
 def t : 2 + 2 = 4 := refl 4         -- the kernel computes on literals too
@@ -432,6 +433,13 @@ claim.
   in `attrUses`; the state, not a callback, is the extension. `register_option` supports
   an inclusive range on a `Nat` option through `OptDecl.range` (the command syntax uses
   the default range; host code can set one).
+* **`trace.elab`.** `set_option trace.elab true` turns elaboration tracing on: hole
+  creation (`trace.elab: hole ?3 (the type of a term_elab)`), each instance-search goal
+  (`trace.elab: instance goal: HAdd Nat Nat ?m`), and the unsolved hole that ends a
+  declaration are emitted as info messages at the syntax that produced them. Off by
+  default. A trace is an ordinary info in the info tree, so a trace from a branch that
+  backtracks (a failed `try`/`first`, a unification attempt) is dropped with the branch;
+  traces before an uncaught error are still shown with it.
 * **`local` and modules.** `local attribute [tag] x`, `local register_attribute`,
   `local register_option` and `local set_option` are accepted. A local registration and
   the applications of it end with the module (`CommandState.endModule`), and options are

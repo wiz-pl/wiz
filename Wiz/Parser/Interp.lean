@@ -110,12 +110,36 @@ def tryAlternative (p : P Syntax) (prec priority index : Nat) : P (Option Candid
       let cols := s'.cols
       let state := { s' with memo := {}, toks := {} }
       .ok (some { stx, stop := s'.pos, prec, priority, index, state })
-        { s₀ with err := s'.err, memo, toks, cols }
-    | .error s' => .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols }
+        { s₀ with err := s'.err, memo, toks, cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed, journal := s'.journal, journalLen := s'.journalLen }
+    | .error s' =>
+      -- (the journal matters as much as the memo: an entry added by a failing
+      -- alternative is in both, and a growing pass undoes the two together)
+      .ok none { s₀ with err := s'.err, memo := s'.memo, toks := s'.toks, cols := s'.cols, seeds := s'.seeds, seedsUsed := s'.seedsUsed, journal := s'.journal, journalLen := s'.journalLen }
 
-/-- Commit to a candidate's state, keeping the accumulated errors and memo. -/
+/-- Commit to a candidate's state, keeping the accumulated errors and memo. The journal
+stays the caller's: it holds every entry in `s.memo` (all the alternatives' and the
+candidate's), and the next growing pass undoes exactly those. -/
 def commit (cand : Candidate) : P Unit := fun _ s =>
-  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks }
+  .ok () { cand.state with err := s.err, memo := s.memo, toks := s.toks, seeds := s.seeds, seedsUsed := s.seedsUsed, journal := s.journal, journalLen := s.journalLen }
+
+/-- A parser's first token, as the keys of the dispatch table: an atom by its spelling, an
+identifier by the ident key and its spelling, numerals/strings by their keys. -/
+def tokenKeys : Token → List String
+  | .atom v => [v]
+  | .ident v => [identToken, v]
+  | .num _ => [numToken]
+  | .str _ => [strToken]
+
+/-- The indices to try at the current token: the unindexed fallback first, then the
+table's entries (Lean's `leadingParsers ++ indexed table`). -/
+def tableIndices (table : Std.HashMap String (Array Nat)) (fallback : Array Nat)
+    (tk : Option TokInfo) : Array Nat :=
+  let keys := match tk with
+    | some t => tokenKeys t.tok
+    | none => []
+  keys.foldl (fun (acc : Array Nat) k =>
+    (table.getD k #[]).foldl (fun (a : Array Nat) x => a.push x) acc) fallback
+
 
 mutual
 
@@ -275,32 +299,55 @@ partial def categoryLoop (c : Name) (rbp : Nat) : P Syntax := do
   let some cat := tables.cats[c]? | failAt (← nextPos) s!"declared syntax category {c}"
   --<sol
   let errBefore := (← state).err
-  let mut leading := #[]
-  for lp in cat.leading, i in [0:cat.leading.size] do
-    if lp.prec ≥ rbp then
-      let run := withCtx (fun c => { c with prec := rbp }) (runDescr (.node lp.kind lp.p))
-      if let some cand ← tryAlternative (run >>= fun r => pure r[0]!)
-          lp.prec lp.priority i then
-        leading := leading.push cand
-  let some best := Candidate.best leading | do
-    -- nothing got past the first token: say "expected term", not every token a term
-    -- can start with
-    let p ← nextPos
-    collapseErrAt p errBefore c
-    failAt p c
+  let tk ← peekToken
+  -- the command grammar has layout/equation continuations the first-token table
+  -- does not model (a `def` body's `|` arms, `attribute`'s bracketed name,
+  -- `#eval` after a local attribute): keep the command category on the full loop
+  let idxs :=
+    if c == "command" then Array.range cat.leading.size
+    else tableIndices cat.leadingTable cat.leadingFallback tk
+  let runAlts (idxs : Array Nat) : P (Option Candidate) := do
+    let mut leading := #[]
+    for i in idxs do
+      let lp := cat.leading[i]!
+      if lp.prec ≥ rbp then
+        let run := withCtx (fun c => { c with prec := rbp }) (runDescr (.node lp.kind lp.p))
+        if let some cand ← tryAlternative (run >>= fun r => pure r[0]!)
+            lp.prec lp.priority i then
+          leading := leading.push cand
+    pure (Candidate.best leading)
+  let best? ← runAlts idxs
+  let best ← match best? with
+    | some b => pure b
+    | none =>
+      -- the indexed set found nothing (a local attribute can leave the imported
+      -- category's table stale): retry the full leading array, the pre-table loop
+      let full? ← runAlts (Array.range cat.leading.size)
+      match full? with
+      | some b => pure b
+      | none =>
+        let p ← nextPos
+        collapseErrAt p errBefore c
+        failAt p c
   commit best
-  trailingLoop cat rbp best.stx best.prec
+  trailingLoop c cat rbp best.stx best.prec
   --|ex
   --| sorry
   --sol>
 
 --<sol
-partial def trailingLoop (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) :
+partial def trailingLoop (c : Name) (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : Nat) :
     P Syntax := do
   let start := (← state).pos
   let errBefore := (← state).err
+  let tk ← peekToken
+  -- trailing alternatives are few and their first tokens are mostly `unknown`
+  -- (`term.app` is `many1 (colGt term)`), so the full loop is the safe shape: the
+  -- indexed set let `CellOp V l` parse `CellOp` alone and fail at `V`
+  let idxs := Array.range cat.trailing.size
   let mut cands := #[]
-  for tp in cat.trailing, i in [0:cat.trailing.size] do
+  for i in idxs do
+    let tp := cat.trailing[i]!
     if tp.prec ≥ rbp && tp.lhsPrec ≤ lhsPrec then
       let p : P Syntax := do
         let items ← runDescr tp.p
@@ -317,7 +364,7 @@ partial def trailingLoop (cat : Category) (rbp : Nat) (lhs : Syntax) (lhsPrec : 
     pure lhs
   | some best =>
     commit best
-    trailingLoop cat rbp best.stx best.prec
+    trailingLoop c cat rbp best.stx best.prec
 
 --|ex
 --sol>
@@ -334,10 +381,61 @@ partial def categoryParser (c : Name) (rbp : Nat) : P Syntax := do
   | some (some (stx, stop)) => setPos stop; pure stx
   | some none => failAt (← nextPos) c
   | none =>
-    let reserved := (← ctx).tables.reservedIn c
-    match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
-    | some stx => memoStore key (some (stx, (← state).pos)); pure stx
-    | none => memoStore key none; failAt (← nextPos) c
+    -- a category parse already growing at this key: a left-recursive call. Give it the
+    -- seed (the best parse so far, `none` on the first pass) instead of re-entering.
+    match ← seedLookup key with
+    | some seed =>
+      markSeedUsed key
+      match seed with
+      | some (stx, stop) => setPos stop; pure stx
+      | none => failAt (← nextPos) c
+    | none =>
+      let reserved := (← ctx).tables.reservedIn c
+      let start := (← state).pos
+      -- the memo's journal at entry: a growing pass undoes only the entries added
+      -- after this mark, keeping the caller's (clearing threw them away, and the
+      -- do-block grammar re-parses the rest of a block through two routes). Erasing
+      -- them beats restoring a saved map: a saved map is shared with the state, and an
+      -- insert into a shared `Std.HashMap` copies the whole table.
+      let mark ← journalMark
+      seedStore key none
+      let mut best : Option (Syntax × Nat) := none
+      let mut lastRes : Option (Syntax × Nat) := none
+      let mut more := true
+      -- seed-growing: re-run the category body until its result stops consuming more
+      -- input. An ordinary (non-left-recursive) category runs once: `seedWasUsed` is
+      -- false, so the first result is the answer.
+      while more do
+        undoMemoTo mark
+        setPos start
+        match ← try? (withCtx (fun x => { x with reserved }) (categoryLoop c rbp)) with
+        | none => more := false
+        | some stx =>
+          let stop := (← state).pos
+          -- an ordinary (non-left-recursive) category never used a seed: one pass is
+          -- the answer, and re-running would only double every parse
+          let usedNow ← seedWasUsed key
+          match best with
+          | none =>
+            best := some (stx, stop)
+            seedStore key best
+            unless usedNow do more := false
+          | some (_, bstop) =>
+            if stop > bstop then
+              best := some (stx, stop)
+              seedStore key best
+            else
+              -- equal: the new tree is as good (prefer it); shorter: a non-growing pass
+              -- may pick a *different*, shorter leading alternative (the `num` at the
+              -- start after the chain), and the seed remains the longest parse
+              if stop == bstop then lastRes := some (stx, stop)
+              more := false
+      let used ← seedWasUsed key
+      seedErase key
+      let result := if used && lastRes.isSome then lastRes else best
+      match result with
+      | some (stx, stop) => memoStore key (some (stx, stop)); setPos stop; pure stx
+      | none => memoStore key none; failAt (← nextPos) c
 
 end
 

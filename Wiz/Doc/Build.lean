@@ -107,7 +107,7 @@ def pieceOf (o : Options) (mods : Array Module) (names : List String) (wasm : Bo
     ("d", (docText doc).take 500 |>.toString), ("s", ""), ("u", pageOf m.name)]]
   for e in es do
     for x in #[e] ++ e.children do
-      rows := rows.push (Json.mkObj [("n", x.name), ("m", m.name), ("k", x.kind),
+      rows := rows.push (Json.mkObj [("n", shortOf m.name x.name), ("m", m.name), ("k", x.kind),
         ("d", (docText x.doc).take 500 |>.toString),
         ("s", (x.sigText.take 500).toString), ("u", apiHref m x)])
   let tEnd ← IO.monoMsNow
@@ -171,7 +171,7 @@ def run (elabMod : String → IO (St × Nat)) (mods : Array Module) (o : Options
     discard <| copyFirst o.assets f o.out
   -- the mount contract the two runtimes share (`framework/mount.js` and its imports)
   IO.FS.createDirAll (o.out / "framework")
-  for f in ["mount.js", "driver.js", "runtime.js"] do
+  for f in ["mount.js", "driver.js", "runtime.js", "adopt.js"] do
     discard <| copyFirst (o.assets.map (fun d => d / "framework")) f (o.out / "framework")
   -- (11s) the live client: only with --serve, so a plain site is unchanged
   if o.serve then

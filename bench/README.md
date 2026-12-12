@@ -123,10 +123,9 @@ ratio (a rejection is not a check).  `lib/Prelude.wiz` is interesting because th
 self-hosted frontend embeds its own prelude: a file importing `Prelude` does not
 elaborate the same bytes on the two sides, which is a parity property, not a flag.
 
-A representation difference is not a work difference here: the self-hosted runtime's
-`Nat` is a 63-bit word and the host's is unbounded, but no corpus file evaluates a
-`Nat` at or above 2^63, so both sides do the same arithmetic. A file that crossed the
-boundary would be a correctness difference first, and would not belong in this corpus.
+The two runtimes share one number representation now (62-bit scalars and GMP objects,
+exact), so there is no `Nat`-range caveat in this corpus; a folded constant is exact on
+both sides.
 
 The gate is relative: `selfhost / host` per file and for the corpus total (the sum of
 per-file medians; peak RSS is the maximum, since the files run one after another).

@@ -188,9 +188,12 @@ first, as before.
 `IO.args : IO (List String)` built from them, in `lib/IO.wiz` and in the self-hosted
 Prelude (`selfhost/rt.c`'s natives read the `argv` that `rt_start` saves). The arguments
 exclude the program's name; `#eval`/`#run` can't call them (they are C). With them the
-self-hosted compiler takes its backend mode as a flag: `--rc`, `--rc-owned` or `--gc`
-(`genProgramArgs`). The first-line pragma `-- wiz: rc` still works when no flag is
-given, for one release. `scripts/fixpoint.sh --rc` runs the bootstrap in that mode.
+self-hosted compiler takes its backend mode as a flag: `--rc` or `--rc-owned`
+(`genProgramArgs`). `--gc` was withdrawn on 2026-11-30 — the runtime is
+reference-counted (the host `runtime/` always was), so the no-flag/no-pragma default is
+now the borrowed RC form and `--gc` emits a C `#error`. The first-line pragma
+`-- wiz: rc` still works when no flag is given, for one release. `scripts/fixpoint.sh
+--rc` runs the bootstrap in that mode.
 
 ## 21l: foreign functions and foreign types, self-hosted
 
@@ -344,8 +347,11 @@ self-hosted frontend does the first of those, and only for the ordinary declarat
 * **Re-export is not attempted.** A module's public names are its exported set; a
   private name is never visible through an importer, nor through a public definition that
   mentions it (the imported *term* works, the name does not).
-* **One-shot mode.** `checkFile` (the checker's `--oneshot`, and the old single-file
-  behaviour) is one module, `input`: private names are visible throughout the file.
+* **No single-file mode.** The pre-loader `checkFile`/`--oneshot` path is **retired**: it
+  ran the commands without the loader, so after the embedded prelude went (A9-A23) it
+  could not check any program that named a prelude declaration — its only caller was the
+  case that pinned it. Every check goes through the module loader; a single file is the
+  root module (`Main`).
 * **Cache.** A module's elaborated output is unchanged, so the cache's module key/graph
   key (`moduleGraphKey`, a hash of the modules' names and texts) stays as it is; the
   visibility check is a lookup on every elaboration, so a warm cache hit replays the
@@ -418,8 +424,7 @@ UInt64 is unaffected (its large values are objects).
 checker: a private name used in its module and rejected in an importer (naming the
 module), a private type and constructor rejected in an importer, two modules' private
 names of one spelling allowed, a source name declared once per module (private or
-public), a public name shadowing another module's private one, and the one-shot
-`checkFile` path; group `selfhost-cli`: a private diagnostic cold and warm in the
+public), and a public name shadowing another module's private one; group `selfhost-cli`: a private diagnostic cold and warm in the
 driver's cache; unknown commands named in the error; the
 `export`/`link_lib` checks (9 declarations, same verdicts); one program with exports
 (numbers, strings both ways, `Bool`, `IO`) called from a `link_c` file and `link_lib
@@ -508,7 +513,7 @@ that prints one C file.
   f.c (paths are relative to the .wiz file)"). The frontend is pure, so the compiler's
   driver checks the paths after it (`missingLinks` in `Backend.wiz`, with C's `access`),
   relative to the input's directory, and reports them with the frontend's errors (exit
-  code 1, no C). The checker (`checkerSource`) doesn't check them.
+  code 1, no C). The checker role (the same binary's `check --plain`) doesn't check them.
 * Still not mirrored: `import_c` (9b, 9i: it needs the preprocessed header, which the
   driver would have to get from `cc -E`, and a C parser in Wiz, `FFI/CParse.lean`) and
   `glue` (9c: the checked C subset of `FFI/CGlue.lean`, again a C parser and checker).
@@ -532,17 +537,25 @@ inferred as `A × (B × …)` and annotated, since the kernel can't infer a pair
 hole, a metavariable in `Type`). A hole `_` in a type position is now a metavariable too.
 There is still no `let (x, y) := …` (`Kernel.wiz` has no `split`, §7.1 of CoreSpec).
 
-`#eval t` is `#reduce t` (the value is printed as the kernel's normal form, not as the
-Lean toolchain prints it), and `attribute [inline] f` is checked as in the Lean frontend
+`#eval t` prints the value through its `Repr` instance, as the Lean toolchain does
+(`Repr.reprPrec t 0`, so `#eval 2` prints `2`); a type with no `Repr` instance is a
+refusal (`failed to synthesize an instance of (Repr T)`) in both frontends, never the
+term printer. `#term t` prints the kernel term — what `#eval` printed before: the
+evaluated value read back (`quote`) and `show`n, so a constructor value is its unary
+`con(…)` tree (a source numeral is a kernel literal, and reads back as its digits).
+`attribute [inline] f` is checked as in the Lean frontend
 (`f` must be a declaration with a definition) and otherwise ignored: inlining is a hint
 to the Lean compiler. `[inline]` now parses in the host's generic `command.attr` form
 (TT-04), so this frontend also reports the host's `unknown attribute '<a>' (registered:
 …)` for a name the registry does not know, and `attribute '[inline]' takes no arguments`
-for a payload. Not checked here: a second `attribute [inline]` of the same name (an
-error in the Lean frontend).
+for a payload. Its table is the host's pre-`[term_elab]` built-ins: a `[term_elab]`
+registration is unknown here (the frontend has no evaluator to run the handler), so a
+library that uses one is host-only until FeEval. Not checked here: a second
+`attribute [inline]` of the same name (an error in the Lean frontend).
 
 **Tests** (group `selfhost`): 10 Σ/∀ declarations with the same verdicts in both
-frontends; `#eval` and `attribute [inline]` (5 verdicts and one output).
+frontends; `#eval` (through `Repr`), `#term` (the kernel term) and `attribute [inline]`
+(6 verdicts and two outputs, plus the missing-instance refusal).
 
 ## 21v: a linear variable in every branch of a `match` (`T.casesOnA`)
 
@@ -798,8 +811,9 @@ rejected across modules as within one (the same `newDuplicate` check).
 The cache key (`moduleGraphKey`) is a rolling hash of the loaded modules' names and
 texts in load order; the checker prints it with `--key`. It follows a transitive change
 (a dependency's text) and ignores a file that no module imports. The real cache (D5)
-will key on it, plus the frontend's version. The checker's `--oneshot` runs the
-pre-loader single-file path (`checkFile`) instead, for the old behaviour's own tests.
+will key on it, plus the frontend's version. (The pre-loader `--oneshot` path was
+retired with the embedded prelude: no program naming a prelude declaration could be
+checked through it, and its only caller was its own test.)
 
 **Not done.** `private` is module-scoped now (21n), but only at the declaration level:
 constructor- and field-level `private` is stripped, and a type with private parts is not
@@ -817,7 +831,7 @@ and the cache key (stable for one graph, different when a module's text changes)
 dotted imports (`A.B.C` is `A/B/C.wiz`), `-I` order (the first root with the file wins,
 a root without it is skipped), a cycle through three modules, a duplicate name in two
 imported modules, a transitive cache-key change (and no change for an unimported file),
-`IO`/`Std`/`Sys` loading the embedded Prelude once, the CLI root spellings, and the
+`IO`/`Std`/`Sys` loading the library prelude once, the CLI root spellings, and the
 compiler driver resolving its roots too. `wiz check` of the generated self-hosted
 sources passes, and the self-hosted frontend still checks itself.
 
@@ -1169,7 +1183,9 @@ The anti-vacuity case builds a stub that writes `input.wiz` to standard output a
 the compiler and the checker, runs every `=selfhost` case in a child process with
 `WIZ_SELFHOST_COMPILER`/`WIZ_SELFHOST_CHECKER` pointing at it, and fails if any of them
 passes. That is the audit's measurement turned into a test, so the pipeline group cannot
-regress into cases that do not reach the pipeline. (At `integration/train7` the guard is
+regress into cases that do not reach the pipeline. (The stub has no `.selfhost-id`
+sidecar, so the override is refused rather than trusted — every case that reaches the
+pipeline still fails, which is what the case asserts.) (At `integration/train7` the guard is
 **red**: one of 208 `=selfhost` cases, "Kernel.wiz quantity terms ...", passes with the
 stub, so that case does not reach the pipeline.) Twenty-two cases that used to
 compile a Wiz program with the Lean host (`the lexer in Wiz`, `the parser in Wiz`, the
@@ -1179,11 +1195,19 @@ the cases that cannot — they call the Lean kernel API in process, need the add
 eliminator, or compare two strings. The shard plan (`.github/test-shards.json`, the
 `selfhost` shard split 3) selects both groups.
 
+The pipeline's own build is the content-keyed Nix derivation `.#selfhost-compiler`
+(the checked-in module graph, one C unit per module), not a `/tmp` cache: the `lean` job
+builds it once and every shard takes the store path. The test driver accepts the path
+only when its `<binary>.selfhost-id` sidecar matches `tests --selfhost-identity
+compiler`, so a stale artifact from another tree is refused rather than silently used;
+without `--selfhost-compiler`/`WIZ_SELFHOST_COMPILER` the selfhost cases fail with the
+derivation's name instead of building a second compiler.
+
 ## 21ae: the library against the self-hosted compiler (`=selfhost-libdiff`)
 
 The matrix above counts **features**; this measures the **library**. A new group,
 `selfhost-libdiff`, runs both compilers on every `*.wiz` under `lib/` and `scry/` (the
-file as a root module, its imports under `lib/`, `drafts/feral/lib` and the `scry/`
+file as a root module, its imports under `lib/`, `Tests/fixtures/feral/lib` and the `scry/`
 package roots) and compares
 
 * **acceptance** (does the frontend report an error at all),
@@ -1433,7 +1457,8 @@ partial file checks that a partial definition's body is reached only as an imple
   goes from `Tm` through erasure (`eraseCheck`) straight to C (`Backend.wiz`); there is
   no `lowerProgram`, optimizer or IR printer.
 * `#run`: no IR interpreter or reference-counted checked heap; `#run` runs the host's IR
-  (`IR.runProgram`), which this frontend does not have. `#eval` is `#reduce` here (21u).
+  (`IR.runProgram`), which this frontend does not have. `#eval` prints through `Repr`
+  here too (and `#term` the kernel term, 21u).
 * `#print` (plain), `#guard` and `example`: no such host commands
   (`Wiz/Parser/Builtin.lean` has `#print` only as `#print axioms`), so there is no host
   behaviour to match.
@@ -1935,3 +1960,64 @@ is never served stale). Serializing `Globals` means encoding `Tm` (60 constructo
 flags, and reconstructing them exactly; a cache hit is trusted without a kernel check,
 so a serializer bug would be a soundness bug, not a slow run. That is a separate piece
 of work, sized and deferred rather than approximated.
+
+## 21as: `Desc` and `μ` in the self-hosted frontend (TT-06 step 1)
+
+The self-hosted frontend could write coinductive types (`ν D i`, `out`, `coit`, `cocon`,
+21ap) but not inductive ones by hand: `Desc` is not a library type (the Lean elaborator
+keeps it in its own `builtinNames` table, `Elab/Term.lean`, next to `μ`, `ν` and the
+constructors), so `Desc`, `μ`, `Desc.ret`, `Desc.arg` and `Desc.rec` were "unknown
+identifier" in `selfhost/Frontend.wiz`. Its own `inductive`/`structure` commands build
+descriptions with the kernel's `.descr`/`.darg`/`.drec` formers, but a source that
+*writes* a description — the TT-06 differential case, which runs one μ fixture through
+both frontends — had nothing to resolve the names to.
+
+They are now built-in applications (`builtinApp`), read as the Lean frontend's
+`inferData?`/`checkData?` read them and as the kernel's own data rules check them:
+
+| Form                   | Rule                                                                                      |
+|------------------------|-------------------------------------------------------------------------------------------|
+| `Desc I`               | infers: `I : Sort (l+1)`, the term is `descr l I : Sort (l+2)`                            |
+| `μ D i`, `ν D i`       | infers: `D` to `Desc l I`, `i : I` checked, the term is `μ`/`ν l I D i`, type `Sort (l+1)` |
+| `Desc.ret i`           | checked against the expected `Desc l I`: `i : I`                                           |
+| `Desc.arg q S D`       | checked: `q` a quantity literal, `S : Sort (l+1)`, `D : (s : S) → Desc l I`                |
+| `Desc.rec q j D`       | checked: `q` a literal, `j : I`, `D` again against the expected description                |
+| `Desc.hrec q H j D`    | checked: `q` a literal, `H : Sort (l+1)`, `j : (h : H) → I`, `D` again                      |
+
+The four field formers are *checking* forms only, exactly as `checkData?` has them and as
+the kernel's `dret`/`darg`/`drec`/`dhrec` are checked: their index type is in their type,
+so there is nothing to infer one from. A bare one is reported as "cannot infer the type of
+a description: write its index type" rather than given an invented index type. A written
+description therefore carries its type — `(Desc.arg 1 Unit (fun _ => …) : Desc Unit)` —
+which is also how the Lean frontend's `inferData?` reads a `μ` (infer `D`, then check `i`
+against the index type it found).
+
+The guardedness of `D` is the kernel's own `descGuarded` (`selfhost/Kernel.wiz`, in the
+data rule), which walks a constant to its value — so any alias chain ends at the
+description it names, and an axiom head has no value to walk. There is no second
+guardedness semantics here, and no depth bound.
+
+**Name resolution.** `builtinApp` reads a built-in name only when the scope does not
+resolve it at all (a local, this module's, or an `open`ed one), which is the Lean
+frontend's `builtinApp?` condition (`lookupLocal`, then `globals.contains`): a user's
+`def Desc …` shadows the primitive rather than being read as one.
+
+**The differential.** The TT-06 case (`Tests/Groups/SelfHost.lean`, "the kernel's μ
+guard: a 17-alias chain, an axiom head and the guarded forms") runs both frontends on
+four fixtures and requires them to agree: the 17-alias chain ending in
+`Desc.rec 1 () (Desc.ret ())` under `μ` is rejected, an `axiom D : Desc Unit` under `μ`
+is rejected, the same alias chain ending in `Desc.arg 1 Unit (fun _ => Desc.rec …)` is
+accepted, and a two-name version of it (`T` then `G := Desc.arg … (fun _ => T)`) is
+accepted. The case asserts the two agree with each other on each fixture, so a
+disagreement is a failure, not a pass.
+
+**Not copied from the Lean table.** `Desc.elim` (a definition by recursion on a
+description: this frontend has no `delim`), `Desc.interp`, `Desc.All`, `con`, `ind` and
+`scofix` are in the Lean `builtinNames` table but not in this frontend's list. A source
+that writes one gets "unknown identifier", not a half-checked term. The list is the
+comment above `builtinNames3`; `inductive`/`structure` still build `dhrec` and the kernel
+still checks it, so only *writing* those forms by hand is missing.
+
+**A quantity term.** `Desc.arg %t …` is `qtyErr`: a quantity *term* is not evaluated here
+(the Lean side checks it at `.qty`), and a literal read from the term's head would be a
+guess. The four fixtures write the literal `1`.

@@ -157,6 +157,7 @@ def failsLib (input : String) (fragment : String) : IO Unit := do
     throw (IO.userError s!"error does not mention '{fragment}':\n{errs[0]!}")
 
 def treePrelude : String := "import Prelude
+import Deriving
 inductive Tree where
   | leaf
   | node (k : Nat → Tree)
@@ -165,20 +166,26 @@ def Tree.depthAt : Tree → Nat → Nat
   | .node k, n => Tree.depthAt (k n) n + 1
 "
 
-/-- `import Prelude`, `import Word`, `import Functor` and `import Logic`. -/
+/-- `import Prelude`, `import Word`, `import Functor`, `import Logic` and `import
+Deriving` (21u: `#eval` prints through a `Repr` instance, and the prelude's live in
+Deriving; a source that wants `#eval` says so with the import). -/
 def preludeLoader : IO (Name → Option String) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let word ← IO.FS.readFile "lib/Word.wiz"
   let functor ← IO.FS.readFile "lib/Functor.wiz"
   let logic ← IO.FS.readFile "lib/Logic.wiz"
   let text ← IO.FS.readFile "lib/Text.wiz"
+  let derivingLib ← IO.FS.readFile "lib/Deriving.wiz"
+  let intLib ← IO.FS.readFile "lib/Int.wiz"
   -- (`IO`, `Std` and `Sys`: `#eval`/`#run` of a `Bytes` value needs `lib/IO.wiz`)
   let io ← IO.FS.readFile "lib/IO.wiz"
   let std ← IO.FS.readFile "lib/Std.wiz"
   let sys ← IO.FS.readFile "lib/Sys.wiz"
   pure fun m => if m == "Prelude" then some prelude else if m == "Word" then some word
     else if m == "Functor" then some functor else if m == "Logic" then some logic
-    else if m == "Text" then some text else if m == "IO" then some io
+    else if m == "Text" then some text else if m == "Deriving" then some derivingLib
+    else if m == "Int" then some intLib
+    else if m == "IO" then some io
     else if m == "Std" then some std else if m == "Sys" then some sys else none
 
 /-- `ok`, with `lib/` available to `import` (the tests run from the package root). -/
@@ -437,6 +444,16 @@ def zeroFieldDecls : String :=
   "def e3 : Nat := match S1.mk (loop ()) with\n  | _ => 9\n" ++
   "def e4 : Nat := len (L.cons (ghost := loop ()) 1 (L.cons (ghost := loop ()) 2 L.nil))\n"
 
+/-- Is `node` on the PATH? The JS backend's tests run the emitted module under it (the
+host's and the self-hosted compiler's alike). -/
+def jsNodeAvailable : IO Bool := do
+  -- (`lake test` runs with Lean's LD_LIBRARY_PATH, whose libgcc shadows the system's for
+  -- Node: run Node without it)
+  try
+    let out ← IO.Process.output { cmd := "node", args := #["--version"], env := #[("LD_LIBRARY_PATH", none)] }
+    pure (out.exitCode == 0)
+  catch _ => pure false
+
 /-- Build `main : IO _` with the C backend (and the `IO` library), run it, and hand its
 output to `k`. -/
 def ioRunWith (src : String) (k : String → IO Unit) (args : Array String := #[]) (llvm : Bool := false)
@@ -470,6 +487,45 @@ def ioRun (src : String) (expected : String) (args : Array String := #[]) (llvm 
     (cflags : List String := []) (split : Nat := 0) : IO Unit :=
   ioRunWith src (checkEq expected ·) args llvm cflags (split := split)
 
+/-- `src` with every `import selfhost.X` replaced by the text of `selfhost/X.wiz` (its own
+`selfhost.*` imports inlined recursively); the other `import` lines are dropped because
+the other imports stay because they load the libraries (`import IO` brings the
+Prelude into the state). For tests that run a module's text through the in-process
+loader, which has no file system: the module graph is read from disk here instead of
+through a hand-written module table. -/
+partial def inlineSelfhostImports (src : String) : IO String := do
+  let mut out : Array String := #[]
+  for l in src.splitOn "\n" do
+    if l.startsWith "import selfhost." then
+      let m := (l.drop "import selfhost.".length).toString
+      out := out.push (← inlineSelfhostImports (← IO.FS.readFile s!"selfhost/{m}.wiz"))
+    else
+      out := out.push l
+  return "\n".intercalate out.toList
+
+/-- Run a program through the CLI `wiz run` and compare its stdout. The in-process
+`runFrontend` evaluates closed `match` scrutinees while elaborating them (#422: 30+ min
+where the CLI takes 8 s), so a case whose program has many of those must use the CLI
+path — which is the host compiler's real entry point. `none` (the case should return)
+when there is no `wiz` binary. -/
+def cliIoRun (src : String) (expected : String) (timeoutSecs : Nat := 300) : IO Unit := do
+  let app ← IO.appPath
+  let candidates : List System.FilePath :=
+    [(app.parent.getD ".") / "wiz", System.FilePath.mk ".lake/build/bin/wiz"]
+  let mut wiz? : Option System.FilePath := none
+  for c in candidates do
+    if wiz?.isNone && (← c.pathExists) then wiz? := some c
+  let some wiz := wiz? | do
+    skipMissing "no wiz binary"
+    return
+  let dir ← IO.FS.createTempDir
+  IO.FS.writeFile (dir / "main.wiz") src
+  let out ← IO.Process.output
+    { cmd := "timeout", args := #[toString timeoutSecs, wiz.toString, "run", (dir / "main.wiz").toString, "-I", "lib"] }
+  unless out.exitCode == 0 do
+    throw (IO.userError s!"wiz run failed ({out.exitCode}):\n{out.stderr}")
+  checkEq expected out.stdout
+
 def ioFails (src : String) (fragment : String) : IO Unit := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let ioLib ← IO.FS.readFile "lib/IO.wiz"
@@ -492,7 +548,7 @@ def elabTree (files : List (String × String)) : IO (CommandState ZeroOneMany ×
     IO.FS.writeFile f text
   let src ← IO.FS.readFile (dir / "main.wiz")
   let mods ← Module.loadClosure ["lib", dir] src
-  let sources ← Module.cSourceTable dir src mods
+  let sources ← Module.cSourceTable (← toolchain).linkPath dir src mods
   let includes ← Module.includeTable dir src mods
   let s := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), cSources := some (Module.cSourceResolver sources),
@@ -523,7 +579,7 @@ def elabTreeRoots (roots : List String) (files : List (String × String)) :
     IO.FS.writeFile f text
   let src ← IO.FS.readFile (dir / "main.wiz")
   let mods ← Module.loadClosure ((("lib" :: roots).map System.FilePath.mk) ++ [dir]) src
-  let sources ← Module.cSourceTable dir src mods
+  let sources ← Module.cSourceTable (← toolchain).linkPath dir src mods
   let includes ← Module.includeTable dir src mods
   let s := runFrontend (R := ZeroOneMany) src
     { loader := fun m => (mods[m]?).map (·.2), cSources := some (Module.cSourceResolver sources),
@@ -810,6 +866,14 @@ inductive MTm where
   /-- (P2) the proof marker, at a level -/
   | prf (l : MLvl) (t : MTm)
   deriving Inhabited
+
+/-- A source that defines `D0` as `head` and then a 17-step alias chain `D1 … D17`, each
+name referring to the previous one: longer than the depth bound the `μ` guard used to have
+(`descGuarded`, TT-06 step 1). Shared by the `inductive` group and the selfhost
+differential, so both run the same chain. -/
+def aliasChain (head : String) : String :=
+  "\n" ++ head ++ "\n" ++
+  String.join ((List.range 17).map fun k => s!"def D{k + 1} : Desc Unit := D{k}\n")
 
 namespace MTm
 
@@ -1933,86 +1997,153 @@ it), so `Text` must be here or every selfhost case fails to build the checker. -
 def selfhostLoader : IO (Name → Option String) := do
   let prelude ← IO.FS.readFile "lib/Prelude.wiz"
   let ioLib ← IO.FS.readFile "lib/IO.wiz"
+  let stdLib ← IO.FS.readFile "lib/Std.wiz"
   -- `Std` imports `Text` (its `List.foldl`/`foldr`, used by `Str.join`), so the
   -- self-hosted compiler/checker's source closure needs it too.
-  let textLib ← IO.FS.readFile "lib/Text.wiz"
-  let stdLib ← IO.FS.readFile "lib/Std.wiz"
   let textLib ← IO.FS.readFile "lib/Text.wiz"
   let sysLib ← IO.FS.readFile "lib/Sys.wiz"
   pure fun m => if m == "Prelude" then some prelude else if m == "IO" then some ioLib
     else if m == "Text" then some textLib
     else if m == "Std" then some stdLib else if m == "Sys" then some sysLib else none
 
-/-- A binary to use instead of building the pipeline's `name` (`compiler` or `checker`),
-from `WIZ_SELFHOST_COMPILER`/`WIZ_SELFHOST_CHECKER`; `none` in a normal run. The case
-"an echoing stub compiler fails every =selfhost case" (`Tests/Groups/SelfHost.lean`) sets
-them to a stub, so the pipeline group cannot quietly stop testing the pipeline. -/
-def selfhostBinaryOverride (name : String) : IO (Option System.FilePath) := do
-  let var := "WIZ_SELFHOST_" ++ name.toUpper
-  return (← IO.getEnv var).map System.FilePath.mk
+/-- Every effective-value line this process has already printed (`reportEffectiveValue`).
+A line is per process and per program, not per lookup: a run looks a program up many
+times and one line per lookup would drown the case's stderr. -/
+initialize selfhostReportedRef : IO.Ref (List String) ← IO.mkRef []
+
+/-- Print the value a multi-source override actually used, once per process:
+
+`selfhost-override <program> source=flag|env|build path=<binary> id=<sidecar or -> pid=<pid>`
+
+on **stderr**, so a case can read its own children's stderr and prove that a fault it
+injected reached the code under test.  That is the anti-vacuity rule (docs/building.md,
+`Tests/Harness.lean`): a meta-case asserts an outcome *and* its input; without this
+line the stub meta-case could not tell "every case failed under the stub" from "the
+stub never took effect" -- which is exactly what happened (run 45285555908: 211 of 211
+children exited 0, because the forwarded `--selfhost-compiler` flag won over the
+`WIZ_SELFHOST_*` the case set). -/
+def reportEffectiveValue (program source path id : String) : IO Unit := do
+  let key := program ++ "\n" ++ source ++ "\n" ++ path
+  if (← selfhostReportedRef.get).contains key then return
+  selfhostReportedRef.modify (· ++ [key])
+  IO.eprintln s!"selfhost-override {program} source={source} path={path} id={id} pid={(← IO.Process.getPID)}"
+
+/-- The `--selfhost-compiler` / `WIZ_SELFHOST_COMPILER` override: one program (the
+checker role is its `check --plain`), with its `.selfhost-id` sidecar. The flag wins over
+the environment variable, which the stub meta-case sets for a child.
+
+The binary must be built from *this* tree: the sidecar must hold the identity
+`Selfhost.toolchainId` gives its sources (`tests --selfhost-identity compiler` prints it).
+A missing or different id is refused, not silently used: a stale artifact from another
+commit would make the selfhost cases test a compiler that is not this tree's. The stub
+meta-case sets a stub with no sidecar, so it is refused and every case that reaches the
+pipeline still fails, which is what that case asserts. -/
+def selfhostBinaryOverride (identity : String) : IO (Option System.FilePath) := do
+  let (path?, var, source) ← match ← selfhostCompilerRef.get with
+    | some p => pure (some p.toString, "--selfhost-compiler", "flag")
+    | none => pure ((← IO.getEnv "WIZ_SELFHOST_COMPILER"), "WIZ_SELFHOST_COMPILER", "env")
+  let some path := path? | return none
+  let exe : System.FilePath := System.FilePath.mk path
+  let idFile : System.FilePath := System.FilePath.mk (path ++ ".selfhost-id")
+  let advertised ←
+    if ← idFile.pathExists then pure ((← IO.FS.readFile idFile).trimAscii.toString)
+    else pure ""
+  -- The effective value, before it is checked: this line is what the stub meta-case
+  -- reads in each child to prove the fault reached the pipeline (`source=env` with the
+  -- stub's path), and it names the sidecar, so a refusal says what it saw.
+  reportEffectiveValue "compiler" source path (if advertised.isEmpty then "-" else advertised)
+  unless advertised == identity do
+    throw (IO.userError (s!"{var}={path} is stale: this tree's compiler identity is " ++
+      s!"{identity}, the override's {idFile} says " ++
+      s!"{if advertised.isEmpty then "(nothing)" else advertised}. " ++
+      s!"Build it from this tree (and write the identity beside it) or unset {var}."))
+  unless ← exe.pathExists do
+    throw (IO.userError s!"{var}={path} does not exist")
+  return some exe
+
+/-- The `selfhost/*.wiz` files on disk that the module graph (`Selfhost.compilerPaths`)
+does not reach and that are not standalone modules (a module starts with `import`, e.g.
+`selfhost/Cof.wiz`; `scripts/selfhost-check.sh` checks those on their own). A fragment the
+root does not import is outside the identity: it would not be built, silently. -/
+def unlistedSourcesIn (dir : System.FilePath) (listed dead : List String) : IO (Array String) := do
+  let mut stray : Array String := #[]
+  for e in ← dir.readDir do
+    let p := e.path.toString
+    if p.endsWith ".wiz" && !listed.contains p && !dead.contains p then
+      let first := ((← IO.FS.readFile e.path).splitOn "\n").headD ""
+      unless first.startsWith "import" do stray := stray.push p
+  pure stray
+
+def selfhostUnlistedSources : IO (Array String) := do
+  -- a declared-dead source that is gone must be removed from the declaration, not silently
+  -- stop being one
+  for d in Selfhost.selfhostDeadSources do
+    unless ← (System.FilePath.mk d).pathExists do
+      throw (IO.userError s!"declared-dead selfhost source {d} is gone; remove it from Selfhost.selfhostDeadSources")
+  -- the compiler's own files are the module graph's closure (`Selfhost.compilerPaths`);
+  -- a fragment on disk that the root does not reach is either a stale file or a missing
+  -- import, not something to add to a list
+  let listed ← Selfhost.compilerPaths
+  unlistedSourcesIn "selfhost" listed.toList Selfhost.selfhostDeadSources
+
+/-- The identity of a self-hosted program's sources (the `Wiz.Selfhost.toolchainId` the
+compiler embeds in its own source): what a `WIZ_SELFHOST_*` override's `.selfhost-id`
+sidecar must hold. `tests --selfhost-identity compiler|checker` prints it. -/
+def selfhostIdentity (name : String) : IO (Except String String) := do
+  if name != "compiler" then
+    return .error s!"unknown selfhost program {name} (compiler)"
+  let srcs ← Selfhost.compilerSources
+  return .ok (Selfhost.toolchainId srcs.toList)
+
+/-- `tests --selfhost-identity NAME`: print the identity an override's `.selfhost-id`
+must hold, for the CI job that builds the compiler and checker once and exports them. -/
+def selfhostIdentityMain (name : String) : IO UInt32 := do
+  match ← selfhostIdentity name with
+  | .error e => do IO.eprintln e; return 2
+  | .ok id => do IO.println id; return 0
+
+/-- Build the one self-hosted program (the compiler; the checker role is its
+`check --plain`) is **not** built by the test driver: it is the Nix derivation
+`.#selfhost-compiler`, a content-keyed store path. Return its `--selfhost-ROLE` /
+`WIZ_SELFHOST_ROLE` override, refusing a binary that is not this tree's.
+
+The local `/tmp` build is gone: a store path is substitutable, shared by every case and
+runner, and carries its `.selfhost-id`. A local run builds one first
+(`nix build .#selfhost-compiler`) and passes `--selfhost-compiler $path/bin/compiler`
+(and the same path for `--selfhost-checker`); CI does exactly that. -/
+def selfhostBuild (role : String) : IO (Except String System.FilePath) := do
+  let src ← Selfhost.compilerSources
+  let id := Selfhost.toolchainId src.toList
+  -- the identity is derived from the tree's module graph, so a stale `tests` binary
+  -- cannot name a different source set; a fragment the graph misses is still reported
+  let stray ← selfhostUnlistedSources
+  unless stray.isEmpty do
+    return .error s!"the selfhost module graph does not reach ({stray.size} fragment(s): {stray.toList}); import it from selfhost/Main.wiz or check it as a standalone module"
+  match ← selfhostBinaryOverride id with
+  | some exe =>
+    note "uses compiler"
+    return .ok exe
+  | none =>
+    return .error (s!"no self-hosted {role}: build it with `nix build .#selfhost-compiler` and pass " ++
+      s!"--selfhost-compiler PATH (or set WIZ_SELFHOST_COMPILER); the .selfhost-id beside it must be {id}")
 
 /-- The whole self-hosted pipeline as a compiled program that checks the file `input.wiz`
-in its working directory. It is built once and kept (under `/tmp`, keyed by its source
-and this test binary), since every test that uses it would otherwise compile it again. -/
-def selfhostChecker : IO (Except String System.FilePath) := do
-  if let some exe ← selfhostBinaryOverride "checker" then
-    note "uses checker"
-    return .ok exe
-  let src ← Selfhost.checkerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let prog := Selfhost.checkerSource src
-  let stamp := toString (← (← IO.appPath).metadata).modified.sec
-  let dir : System.FilePath := s!"/tmp/wiz-selfhost-{hash (prog ++ stamp)}"
-  let exe := dir / "checker"
-  note "uses checker"
-  if ← exe.pathExists then return .ok exe
-  let start ← IO.monoMsNow
-  IO.FS.createDirAll dir
-  let loader ← selfhostLoader
-  let s := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
-  let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render prog
-  unless errs.isEmpty do return .error s!"unexpected errors:\n{"\n".intercalate errs.toList}"
-  match Build.irProgram s "main" with
-  | .error e => return .error e
-  | .ok (decls, _) =>
-    -- built under another name and renamed: tests may run at the same time
-    let tmp := dir / s!"checker-{← IO.monoNanosNow}"
-    match ← Build.compileC (← toolchain) (C.program decls true (Build.extraC s)) tmp with
-    | .error e => return .error e
-    | .ok () =>
-      IO.FS.rename tmp exe
-      note s!"built checker {showMs ((← IO.monoMsNow) - start)}"
-      return .ok exe
+in its working directory: the store path's `check --plain` (see `selfhostBuild`). The
+checker role is the compiler's `check --plain`: one source list, one build, one binary. -/
+def selfhostChecker : IO (Except String System.FilePath) :=
+  selfhostBuild "compiler"
 
 /-- The self-hosted compiler (stage 21): the frontend and `Backend.wiz`, printing the C
 program for `input.wiz` (the frontend's own output as comments). -/
-def selfhostCompiler : IO (Except String System.FilePath) := do
-  if let some exe ← selfhostBinaryOverride "compiler" then
-    note "uses compiler"
-    return .ok exe
-  let src ← Selfhost.compilerFiles.mapM (fun (f : String) => IO.FS.readFile f)
-  let prog := Selfhost.compilerSource src
-  let stamp := toString (← (← IO.appPath).metadata).modified.sec
-  let dir : System.FilePath := s!"/tmp/wiz-selfhost-{hash (prog ++ stamp)}"
-  let exe := dir / "compiler"
-  note "uses compiler"
-  if ← exe.pathExists then return .ok exe
-  let start ← IO.monoMsNow
-  IO.FS.createDirAll dir
-  -- (the driver ends with `Process.exit` on a frontend error)
-  let loader ← selfhostLoader
-  let s := runFrontend (R := ZeroOneMany) prog { loader, trustedModule := Tests.libModule }
-  let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render prog
-  unless errs.isEmpty do return .error s!"unexpected errors:\n{"\n".intercalate errs.toList}"
-  match Build.irProgram s "main" with
-  | .error e => return .error e
-  | .ok (decls, _) =>
-    let tmp := dir / s!"compiler-{← IO.monoNanosNow}"
-    match ← Build.compileC (← toolchain) (C.program decls true (Build.extraC s)) tmp with
-    | .error e => return .error e
-    | .ok () =>
-      IO.FS.rename tmp exe
-      note s!"built compiler {showMs ((← IO.monoMsNow) - start)}"
-      return .ok exe
+def selfhostCompiler : IO (Except String System.FilePath) :=
+  selfhostBuild "compiler"
+
+/-- The checkout's `lib/` as a module root for the compiled checker: it runs from a temporary
+directory, and the library root baked into it is only the *seed* search — `import Logic` (or any
+library module outside the five seeded ones) is discovered through `-I` only. -/
+def libRootArgs : IO (Array String) := do
+  let cwd ← IO.currentDir
+  pure #["-I", s!"{cwd}/lib"]
 
 /-- Check a file of commands with the whole self-hosted pipeline (compiled), and compare
 its output. -/
@@ -2023,7 +2154,7 @@ def selfhostCheckFile (file expected : String) : IO Unit := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     checkEq expected out.stdout
 
@@ -2038,7 +2169,7 @@ def selfhostOutput (file : String) : IO (Option String) := do
   | .ok exe =>
     let dir ← IO.FS.createTempDir
     IO.FS.writeFile (dir / "input.wiz") file
-    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString], cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["900", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs), cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
@@ -2058,9 +2189,14 @@ def selfhostOutputPeak (file : String) (boundMB : Nat) : IO (Option String) := d
     IO.FS.writeFile (dir / "input.wiz") file
     let outFile := dir / "out"
     let errFile := dir / "err"
+    -- `check --plain` is the retired checker's own output (the one-program change made it
+    -- `selfhost/Check.wiz`'s `moduleMain`); a bare invocation is the *legacy one-shot*
+    -- mode, which loads the module closure and checks the whole program — it is what made
+    -- the self-check take 2769 s and be killed for memory, while the same input through
+    -- `check --plain` is ~40 s and 670 MB.
     let child ← IO.Process.spawn
       { cmd := "sh",
-        args := #["-c", "exec \"$0\" > \"$1\" 2> \"$2\"", exe.toString, outFile.toString, errFile.toString],
+        args := #["-c", "exec \"$0\" check --plain input.wiz > \"$1\" 2> \"$2\"", exe.toString, outFile.toString, errFile.toString],
         cwd := dir, stdout := .null, stderr := .null }
     let mut code : Option UInt32 := none
     let mut peak := 0
@@ -2100,7 +2236,7 @@ def selfhostModuleOutput (files : List (String × String)) (args : Array String 
     for (name, text) in files do
       if let some parent := (dir / name).parent then IO.FS.createDirAll parent
       IO.FS.writeFile (dir / name) text
-    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString] ++ args, cwd := dir }
+    let out ← IO.Process.output { cmd := "timeout", args := #["120", exe.toString, "check", "--plain", "input.wiz"] ++ (← libRootArgs) ++ args, cwd := dir }
     unless out.exitCode == 0 do throw (IO.userError s!"the checker failed ({out.exitCode}): {out.stderr}")
     pure (some out.stdout)
 
@@ -2127,10 +2263,27 @@ def selfhostModuleCompileFails (files : List (String × String)) (phrases : List
       unless (out.stderr.splitOn phrase).length > 1 do
         throw (IO.userError s!"the compiler's error does not say {repr phrase}:\n{out.stderr}")
 
+/-- Wrap a module fixture's body in `namespace __root__` (unless it already names a
+namespace): the module-feature cases test `private`, imports and the like with bare
+names, which is the root-namespace spelling on both the host and the self-hosted
+frontend. A case that wants the default module qualification calls
+`selfhostModuleOutput` directly. -/
+def rootWrapped (t : String) : String :=
+  if (t.splitOn "\n").any (fun l => l.trimAscii.toString.startsWith "namespace ") then t
+  else
+    let rec splitImports : List String → List String × List String
+      | [] => ([], [])
+      | l :: rest =>
+        if l.startsWith "import " || l.startsWith "open import " then
+          let (a, b) := splitImports rest; (l :: a, b)
+        else ([], l :: rest)
+    let (imps, body) := splitImports (t.splitOn "\n")
+    String.intercalate "\n" (imps ++ ["namespace __root__"] ++ body ++ ["end"])
+
 /-- (A14) Check a set of module files with the self-hosted checker and compare its output. -/
 def selfhostCheckModules (files : List (String × String)) (expected : String)
     (args : Array String := #[]) : IO Unit := do
-  let some out ← selfhostModuleOutput files args | return
+  let some out ← selfhostModuleOutput (files.map fun (n, t) => (n, rootWrapped t)) args | return
   checkEq expected out
 
 /-- (A8, A14) The Lean frontend's error messages for a set of module files: `input.wiz`

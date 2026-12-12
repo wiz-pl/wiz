@@ -1,3 +1,4 @@
+import Deriving
 -- test: check
 import Text
 import Scry.Optics
@@ -38,38 +39,38 @@ def showTuples (ts : List (List Nat)) : String :=
   String.intercalate ";" (List.map (fun t => showNats t) ts)
 
 -- 1. The fixture is the one the rest of the tests use.
-#eval match Scry.Facts.ofText Scry.demoFactsText with
+#eval match Scry.Facts.ofText Scry.OpticsExamples.demoFactsText with
   | .error e => "fixture: " ++ e
   | .ok f => "cst " ++ Nat.repr (Scry.Fold.length Scry.Facts.nodesF f)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.Facts.edgesF f)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.Facts.relationsF f)
 
 -- 2. A Fold composes with a Getter: every node kind, in order.
-#eval "kinds " ++ kindList Scry.demoFacts
+#eval "kinds " ++ kindList Scry.OpticsExamples.demoFacts
 
 -- 3. A zero-or-one focus composes the same way (`node 4` is the call expression).
-#eval "focus4 " ++ focusedKinds Scry.demoFacts 4
+#eval "focus4 " ++ focusedKinds Scry.OpticsExamples.demoFacts 4
 
 -- 4. A filter + Getter path is the one-line edge query, and the additive CLI query
 --    `--edge-src` uses exactly that path (the older `--edge` output is unchanged).
-#eval "edges function " ++ showIds (Scry.CstOptics.edgeSources Scry.demoFacts "function")
-#eval Scry.renderQueryEdge Scry.demoFacts "function"
-#eval Scry.renderQueryEdgeSrc Scry.demoFacts "function"
+#eval "edges function " ++ showIds (Scry.CstOptics.edgeSources Scry.OpticsExamples.demoFacts "function")
+#eval Scry.Query.renderQueryEdge Scry.OpticsExamples.demoFacts "function"
+#eval Scry.Query.renderQueryEdgeSrc Scry.OpticsExamples.demoFacts "function"
 
 -- 5. Relations are folds too; a named relation composes with its tuple list.
-#eval "cfg " ++ showTuples (Scry.CstOptics.relationTuples Scry.demoFacts "cfg")
-#eval "tuples " ++ Nat.repr (Scry.Fold.length Scry.Facts.allTuplesF Scry.demoFacts)
+#eval "cfg " ++ showTuples (Scry.CstOptics.relationTuples Scry.OpticsExamples.demoFacts "cfg")
+#eval "tuples " ++ Nat.repr (Scry.Fold.length Scry.Facts.allTuplesF Scry.OpticsExamples.demoFacts)
 
 -- 6. The Wil analysis: fold statements, then uses and definitions.
-#eval "uses " ++ showNats (Scry.Optics.fnUses Scry.demoFnInfo)
-#eval "defs " ++ showNats (List.map (fun p => p.2) (Scry.Optics.fnDefs Scry.demoFnInfo))
+#eval "uses " ++ showNats (Scry.Optics.fnUses Scry.OpticsExamples.demoFnInfo)
+#eval "defs " ++ showNats (List.map (fun p => p.2) (Scry.Optics.fnDefs Scry.OpticsExamples.demoFnInfo))
 
 -- 7. The traversal over all statement origins, and a pure rewrite of every span.
 #eval "origins " ++ spanStarts (Scry.Fold.toList
-  (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT) Scry.demoWil)
+  (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT) Scry.OpticsExamples.demoWil)
 #eval "shifted " ++ spanStarts (Scry.Fold.toList
   (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT)
-  (Scry.Optics.shiftStmtOrigins 100 Scry.demoWil))
+  (Scry.Optics.shiftStmtOrigins 100 Scry.OpticsExamples.demoWil))
 
 -- 8. Lens and Traversal laws, on the fixture and on the canonical list traversal.
 #eval "lens-id " ++ (match Scry.Lens.over Scry.Wil.stmtOriginL (fun sp => sp) 
@@ -91,7 +92,7 @@ def showTuples (ts : List (List Nat)) : String :=
 #eval "origins-law " ++ spanStarts (Scry.Fold.toList
   (Scry.Traversal.toFold Scry.Wil.funcStmtOriginsT)
   (Scry.Traversal.over Scry.Wil.funcStmtOriginsT
-    (fun sp => Wil.Span.mk sp.file (Nat.add sp.start 7) sp.stop sp.node sp.line sp.col) Scry.demoWil))
+    (fun sp => Wil.Span.mk sp.file (Nat.add sp.start 7) sp.stop sp.node sp.line sp.col) Scry.OpticsExamples.demoWil))
 #eval "traversal-list " ++ showNats
   (Scry.Traversal.over Scry.Traversal.list (fun n => Nat.add n 1) [1, 2, 3])
 #eval "traversal-list-id " ++ showNats
@@ -99,16 +100,16 @@ def showTuples (ts : List (List Nat)) : String :=
 
 -- 9. The native store view is unchanged, and the points-to counts are the same as the
 --    direct analysis (the optics module only reads them).
-#eval match Scry.Facts.ofText Scry.demoFactsText with
+#eval match Scry.Facts.ofText Scry.OpticsExamples.demoFactsText with
   | .error e => "native: " ++ e
   | .ok f =>
     let s := Scry.CstStore.ofFacts f;
     "native " ++ Nat.repr (Scry.Fold.length Scry.CstStore.nodesF s)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.edgesF s)
       ++ "/" ++ Nat.repr (Scry.Fold.length Scry.CstStore.relationsF s)
-#eval "pt " ++ Nat.repr (Scry.ptVarCount Scry.demoPt)
-  ++ "/" ++ Nat.repr (Scry.ptLocCount Scry.demoPt)
+#eval "pt " ++ Nat.repr (Scry.ptVarCount Scry.OpticsExamples.demoPt)
+  ++ "/" ++ Nat.repr (Scry.ptLocCount Scry.OpticsExamples.demoPt)
 
 -- 10. A data-dependence rewrite: rename every edge's register, pure.
 #eval "depvars " ++ showNats (List.map (fun d => d.var)
-  (Scry.Optics.fnDeps (Scry.Optics.renameDepVars (fun n => Nat.add n 10) Scry.demoFnInfo)))
+  (Scry.Optics.fnDeps (Scry.Optics.renameDepVars (fun n => Nat.add n 10) Scry.OpticsExamples.demoFnInfo)))

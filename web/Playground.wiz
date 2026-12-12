@@ -1,0 +1,251 @@
+-- (11ab, 11af) The playground's engine is the self-hosted frontend as a **module
+-- graph**, not a concatenation: `selfhost.Modules` (the module loader, which reaches
+-- `Lex` … `Frontend`, the kernel and the parser) and `selfhost/Tables` (the seed
+-- grammar) are imported, and this file is the root that exports the page's entry points.
+-- `web/build-playground.sh` builds it with `wiz build web/Playground.wiz -I . --no-main`
+-- for Emscripten, exactly as `selfhost/Main.wiz` is built for a native program.
+--
+-- The module sources are a **filesystem** at run time, not text baked into the module's
+-- globals: the build passes each module of the derived frontend closure
+-- (`tests --selfhost-paths frontend`) and the whole `lib/` tree to Emscripten's
+-- `--embed-file`, which writes them into MEMFS before the first call. `IO.readFile` (the
+-- loader's `modHeaderTexts`, `modProbeAt`, `modLibTests`) therefore serves them through
+-- the normal path, and a snippet's `import` is resolved like `selfhost/Main.wiz check`'s.
+-- The reasons this is MEMFS and not OPFS are in `wiz-notes/wasm-filesystem-2026-11-23.md`:
+-- the sync access handle is worker-only, path resolution is a promise, and the playground
+-- is a C→Emscripten module on the page's main thread, where `Atomics.wait` throws. The
+-- design note's "mount before main" is what `--embed-file` is: Emscripten's own preload.
+--
+-- `-O1`/`-O2`, `-sMEMORY64`, the exported symbols and the page's ABI are unchanged.
+
+-- `Prelude` must be imported here, not only through `selfhost.Modules`: the `do` grammar
+-- is a `syntax` declaration of `lib/Prelude.wiz`, and the host frontend registers it in
+-- the importing module's tables. Without this line `do`/`←` parse as commands (the
+-- engine's own `playgroundEval`/`playgroundCheck` are the only `do` blocks in the file).
+import Prelude
+import IO
+import Std
+-- the frontend (its closure is the derived `frontendModules` set) and the seed tables
+import selfhost.Modules
+import selfhost.Tables
+
+-- (a build target is module `""`, so its declarations are bare; the imports open
+-- `namespace __root__` themselves, which is why `cats`, `moduleRootSources` and the rest
+-- are visible here without qualification)
+
+-- The parser tables the run uses: the seed (`selfhost.Tables`) plus the meta parsers
+-- (`withMetaParsers`), as `selfhost/Main.wiz`'s driver does. The loader and the check
+-- must share them: `moduleRootSources` parses only `import` lines with them, and
+-- `moduleCheck`/`modCheckRunHLsp` parse the bodies; without the meta parsers the
+-- Prelude's quote/macro syntax does not parse.
+def pgCats : List Cat := withMetaParsers cats
+
+-- The roots the run-time loader resolves a snippet's imports under: the library is
+-- mounted at `/lib` (the loader seeds `Prelude`/`IO`/`Text`/`Std`/`Sys` from it and any
+-- other `lib/` module a snippet imports), and the frontend's own sources are at
+-- `/selfhost/...`, which a module name `selfhost.X` reaches from the working directory
+-- (`/` in a fresh Emscripten instance). No source path is written here: the roots name
+-- where the build mounts the tree, not which files it mounts.
+def pgRoots : List String := .cons "/lib" .nil
+
+-- The modules loaded before the snippet: the playground's default-instances module
+-- (a root, so its `Repr` instances and their helpers are bare like the seeded library's
+-- declarations) and then `Main`. `PlaygroundDefaults.wiz` is a normal Wiz source mounted
+-- in the same filesystem, not baked into the engine. The page keeps its one-line
+-- `import Prelude` preamble: the instances are what a snippet's `#eval` needs (the
+-- examples print Nat, Bool, lists and strings). `#eval` of a user inductive still needs
+-- its own `deriving Repr`, which the self-hosted frontend's built-in deriver provides.
+def pgLoad : List String := .cons "PlaygroundDefaults" (.cons "Main" .nil)
+
+def pgWithDefaults (tab : List ModSrc) : IO (List ModSrc) := do
+  d ← modProbeAt pgCats tokens "PlaygroundDefaults" ["/web/PlaygroundDefaults.wiz"];
+  IO.pure (.cons d tab)
+
+-- (engine-trampoline) A clean stop is how a program finishes, not a fault. The runtime's
+-- `wiz_stop_run` arms a `setjmp` and applies the closure; `Process.exit`, the
+-- one-threaded build's refusal to fork or block, and a failed `IO.writeFile` longjmp
+-- back to it instead of calling `exit`, so the module stays alive and the page keeps its
+-- state. `wiz_playground_exit` then holds the code + 1 (0: the call ran to the end).
+-- `wiz_panic` (out of memory) and a Wasm trap are not caught: those still cost the
+-- instance, which is the only reliable reset.
+extern "wiz_stop_run" pgStopRun : (String → String) → String
+extern "wiz_stop_code_value" pgStopCode : Nat → Nat
+
+def pgJoin : List String → String
+  | .nil => ""
+  | .cons s ss => String.append s (String.append "\n" (pgJoin ss))
+
+-- The eval export: the loader reads and checks the text as the root module `Main`, with
+-- its imports resolved from the embedded filesystem (`moduleRootSources` seeds the
+-- library and reads the imports; `moduleCheck` strips the `@OFFSET` tags, as the retired
+-- `checkFile` did). One output line per command, so a definition gives its signature,
+-- `#check` a type, `#eval`/`#reduce` the kernel's normal form (`#eval` through the
+-- `Repr` instance, stage 21u), and errors start with `error:` or `parse error`. The page
+-- only moves text in and lines out.
+--
+-- The reads happen in `IO` (the export's C wrapper supplies the world: an `IO` result is
+-- the export ABI's, `C.lean`'s `callIntoWiz`); only the checking is inside the clean-stop
+-- boundary. A snippet's own `Process.exit` therefore still longjmps out of `moduleCheck`.
+-- The page shows the snippet's own lines, not the declarations of the modules it
+-- imports (the defaults' `instance`/`def` signatures are tagged `@PlaygroundDefaults` by
+-- the loader; a library module's lines are dropped by `modRunBody`). `modCheckRun` keeps
+-- each line's `@Module:OFFSET` tag, so this filters by module and hands the page the text
+-- it would have got from the single-module `checkFile` path.
+def pgMainText (l : String) : Option String :=
+  match tlOf l with
+  | .some (.mk n _ text) => match strEq n "Main" with
+    | .true => .some text
+    | .false => .none
+  | .none => .none
+
+def pgMainLines : List String → List String
+  | .nil => .nil
+  | .cons l rest => match pgMainText l with
+    | .some t => .cons t (pgMainLines rest)
+    | .none => pgMainLines rest
+
+def pgEvalText (tab : List ModSrc) : String :=
+  match modCheckRun pgCats tokens tab pgLoad with
+  | .mk run _ _ _ _ _ => match run with
+    | .mk out _ _ _ _ => pgJoin (pgMainLines (List.reverseOf out .nil))
+
+def playgroundEval (text : String) : IO String := do
+  tab ← moduleRootSources pgCats tokens pgRoots text;
+  full ← pgWithDefaults tab;
+  IO.pure (pgStopRun (fun _ => pgEvalText full))
+
+export "wiz_playground_eval" playgroundEval
+
+-- (playground LSP, stage 1) `wiz_playground_check : String → String`: the same check as
+-- `wiz_playground_eval`, as JSON, with the offset of the command each line belongs to.
+-- The loader tags every line `@Module:OFFSET text` (`Macros.wiz`'s `tagFirst`); this
+-- keeps the offset and drops the module name. The answer is
+--
+--   {"v":1,"lines":[{"off":N,"sev":S,"text":"…"}, …]}
+--
+-- `off` is the command's start as a code-point offset into the checked text, `sev` is 1
+-- for `error:`/`parse error`, 2 for `warning:`, else 3, and `text` is the line as
+-- `wiz_playground_eval` prints it (it may contain newlines: a tactic error lists the
+-- goals left). The page's in-page server (web/selfhost-lsp-shim.js) turns this into LSP
+-- diagnostics; the document state stays in JavaScript and this export is pure (text in,
+-- JSON out). (stage 2) The answer also carries `index`, the positions the frontend
+-- recorded while elaborating: each checked node's expected type (a later stage adds
+-- tactic states). The page answers `wiz/plainTermGoal` from it with no further Wasm call.
+
+-- one hexadecimal digit, for `\u00XX`
+def pgcHex (n : Nat) : Char := match Nat.lt n 10 with
+  | .true => Char.mk (Nat.add 48 n)
+  | .false => Char.mk (Nat.add 87 n)
+
+-- a character inside a JSON string: `"`, `\`, newline, tab and the other control
+-- characters escaped
+def pgcEscC (c : Char) : List Char :=
+  let n := Char.code c;
+  match Nat.beq n 34 with
+  | .true => .cons (Char.mk 92) (.cons c .nil)
+  | .false => match Nat.beq n 92 with
+    | .true => .cons (Char.mk 92) (.cons c .nil)
+    | .false => match Nat.beq n 10 with
+      | .true => .cons (Char.mk 92) (.cons (Char.mk 110) .nil)
+      | .false => match Nat.beq n 9 with
+        | .true => .cons (Char.mk 92) (.cons (Char.mk 116) .nil)
+        | .false => match Nat.lt n 32 with
+          | .true => .cons (Char.mk 92) (.cons (Char.mk 117) (.cons (Char.mk 48) (.cons (Char.mk 48)
+              (.cons (pgcHex (Nat.div n 16)) (.cons (pgcHex (Nat.mod n 16)) .nil)))))
+          | .false => .cons c .nil
+
+def pgcEsc : List Char → List Char
+  | .nil => .nil
+  | .cons c cs => List.append (pgcEscC c) (pgcEsc cs)
+
+-- a JSON string literal
+def pgcStr (s : String) : String := match s with
+  | .mk cs => String.mk (.cons (Char.mk 34) (List.append (pgcEsc cs) (.cons (Char.mk 34) .nil)))
+
+def pgcSev (s : String) : String := match strPrefix "error:" s with
+  | .true => "1"
+  | .false => match strPrefix "parse error" s with
+    | .true => "1"
+    | .false => match strPrefix "warning:" s with
+      | .true => "2"
+      | .false => "3"
+
+-- The loader's `@Module:OFFSET text` line as the page's JSON object, for the root module
+-- only (a dependency's line is nested under the root's `import` and still carries its own
+-- module name; the page's offsets are into the document, so those are not its entries).
+def pgcLineOf (l : String) : Option String :=
+  match tlOf l with
+  | .none => .none
+  | .some (.mk n off text) => match strEq n "Main" with
+    | .false => .none
+    | .true => .some ("{\"off\":" +++ Nat.toString off +++ ",\"sev\":" +++ pgcSev text
+        +++ ",\"text\":" +++ pgcStr text +++ "}")
+
+def pgcLineJsons : List String → List String
+  | .nil => .nil
+  | .cons l rest => match pgcLineOf l with
+    | .some j => .cons j (pgcLineJsons rest)
+    | .none => pgcLineJsons rest
+
+def pgcCommaJoin : List String → String
+  | .nil => ""
+  | .cons j rest => match rest with
+    | .nil => j
+    | .cons _ _ => String.append j (String.append "," (pgcCommaJoin rest))
+
+-- (stage 2) the position index beside the lines: each `LspEntry` the frontend recorded
+-- while elaborating, as `{"s","e","kind",…}`. `term` has the checked node's expected
+-- type (`expected`), `goal` the tactic state before a step (`goals`), and `decl` a
+-- declaration of the module being checked (`name`, `detail` its printed type, `ckind`
+-- an LSP CompletionItemKind). `s`/`e` are code-point offsets into the checked text,
+-- end-exclusive; the page's server turns them into UTF-16.
+def pgiGoals : List String → String
+  | .nil => ""
+  | .cons g rest => match rest with
+    | .nil => pgcStr g
+    | .cons _ _ => pgcStr g +++ "," +++ pgiGoals rest
+
+def pgiHead (s e : Nat) : String :=
+  "{\"s\":" +++ Nat.toString s +++ ",\"e\":" +++ Nat.toString e
+
+def pgiEntry (i : LspEntry) : String := match i with
+  | .term s e t => pgiHead s e +++ ",\"kind\":\"term\",\"expected\":" +++ pgcStr t +++ "}"
+  | .goal s e gs _ => pgiHead s e +++ ",\"kind\":\"goal\",\"goals\":[" +++ pgiGoals gs +++ "]}"
+  | .decl s e n ty k => pgiHead s e +++ ",\"kind\":\"decl\",\"name\":" +++ pgcStr n
+      +++ ",\"detail\":" +++ pgcStr ty +++ ",\"ckind\":" +++ Nat.toString k +++ "}"
+
+def pgiEntries : List LspEntry → String
+  | .nil => ""
+  | .cons i rest => match rest with
+    | .nil => pgiEntry i
+    | .cons _ _ => pgiEntry i +++ "," +++ pgiEntries rest
+
+-- The check's run: `modCheckRunHLsp` plus `Globals.watching`, so the index has both the
+-- term entries (`on`) and the tactic snapshots (`watch`). The shape is the loader's own
+-- (`modCheckRunHLsp` builds the same `ModLoad` with `Globals.withLsp`); the playground
+-- asks for the span side table because the page positions diagnostics and goals with it.
+def pgCheckRun (tab : List ModSrc) : ModLoad :=
+  modLoadAll tab (.mk (Run.mk .nil (Globals.watching (Globals.withLsp Globals.empty))
+    pgCats tokens .nil) StrMap.empty .nil .nil .nil .nil) pgLoad
+
+def pgCheckText (tab : List ModSrc) : String :=
+  match pgCheckRun tab with
+  | .mk run _ _ _ _ _ => match run with
+    | .mk out gs _ _ _ =>
+      let lines := pgcCommaJoin (pgcLineJsons (List.reverseOf out .nil));
+      let index := pgiEntries (Globals.lspEntries gs);
+      "{\"v\":1,\"lines\":[" +++ lines +++ "],\"index\":[" +++ index +++ "]}"
+
+def playgroundCheck (text : String) : IO String := do
+  tab ← moduleRootSources pgCats tokens pgRoots text;
+  full ← pgWithDefaults tab;
+  IO.pure (pgStopRun (fun _ => pgCheckText full))
+
+export "wiz_playground_check" playgroundCheck
+
+-- The code of the last eval/check's clean stop, as `code + 1` (0: it ran to the end), so
+-- the page can tell `exit 0` from no stop. The argument is unused: a C export needs a
+-- parameter, and the page passes 0.
+def playgroundExit (n : Nat) : Nat := pgStopCode n
+
+export "wiz_playground_exit" playgroundExit

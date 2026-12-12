@@ -79,10 +79,29 @@ generated adapter must match this table.
 * **Exports.** `memory`, `wiz_main` (the IR entry, `() -> ()`), the three decoders
   `wiz_value_tag : i64 -> i32`, `wiz_value_field` and `wiz_big_digits : i64 -> i64`, and
   the `i32` global `wiz_caf_builds`
-  (`Wiz/Compiler/Wasm.lean:1565-1567`). The stepping shape for an interactive host,
-  `wiz_step : (state : i32, payload_ptr : i32, payload_len : i32) -> i32`, is the
-  intended 1.x entry for a UI loop, with the `i64` entry kept for tests; it is **not
-  emitted yet**, and the module still runs one `main` to completion.
+  (`Wiz/Compiler/Wasm.lean:1565-1567`). This module runs one `main` to completion; it
+  emits no step entry (see the next bullet).
+* **The step entry, in the page runtimes.** A browser page's runtime is not that module:
+  it is a `Web.Loom` app built through the **C backend and Emscripten**
+  (`web/build*-ui.sh`), which has the FFI the app needs (`js_patch`), and it exports
+  `wiz_loom_init`, `wiz_loom_html`, `wiz_loom_effect`, … and **two** step entries:
+
+  * `wiz_step : (state : i32, payload_ptr : i32, payload_len : i32) -> i32`, the one
+    `web/framework/driver.js` calls. `state` is the low 32 bits of the same handle the
+    `i64` entry takes and gives back; the payload is UTF-8 at `payload_ptr` and `len`
+    bytes long (`payload_ptr[len]` must be readable: a NUL there means the runtime's own
+    NUL-terminated conversion is used, otherwise the shim copies exactly `len` bytes). It
+    is `web/step.c`, linked by every page runtime (`link_c "step.c"`); the state and the
+    payload therefore cross as three words and the JavaScript side never builds a
+    `BigInt` for a DOM event.
+  * `wiz_loom_step : (state, payload) -> state`, the app's own `i64` export — kept for
+    the Node tests (`web/framework/driver_test.mjs`, `mount_test.mjs` stub it) and for a
+    host or a module built before the word entry. `driver.js` falls back to it when
+    `wiz_step` is absent, and the other calls (`wiz_loom_html`, `wiz_loom_consume`, …)
+    are still `i64`, so the host normalises the state at each of those.
+
+  The word entry is the ABI's shape, not a measured speedup: the per-event saving is one
+  BigInt allocation in and one out (order-of-magnitude figures only, see "Unverified").
 * **Memory.** One memory, `i32`-addressed, never shrunk (`memory.grow` is one-way). The
   host reads a result by offset and length. `memory64` is neither required nor used.
 * **Failure.** A trap is a trap: no exception crosses the boundary, there is no FFI and
@@ -222,10 +241,23 @@ These are deliberate for this target; none of them affects the C or LLVM backend
   `wiz_apply` frame per step, because that runtime function must free its argument
   buffers after the call; a chain through direct calls and joins is fully flat.
 * **No IO, FFI, exceptions or host imports beyond big integers.** `main` must not be
-  `IO`; foreign functions other than the five `Array` externs are compile errors. Native
+  `IO`; foreign functions other than the five `Array` externs are compile errors. An
+  `extern "host.…"` capability (`lib/Host.wiz`) is refused at compile time here, as is
+  any other name outside the import set: a `host.` capability is a JavaScript-target
+  feature today (next bullet). Native
   `String`/`Bytes`/`StrMap`/`WordArray`/`WordMap`/`Intern` operations, machine words,
   threads and POSIX are not implemented. Wasm exception handling and a GC proposal are
   not used; a future host could provide more imports.
+* **`host.` capabilities are JavaScript-target only.** `lib/Host.wiz` declares a
+  capability boundary (`extern "host.fs.open"` and friends) for a program that runs in a
+  host page or worker. Only `wiz build --target js` accepts the prefix: it resolves the
+  name against the registry the page installs and the emitted `main` checks that every
+  capability the program reaches is registered before any user code runs
+  (`WIZ_HOST_MISSING: …`). This backend refuses a `host.` extern at compile time — it has
+  no import for one — and the C backend has no binding for it (a `host.` cname is not a
+  C identifier), so a program that calls a capability is a JS-target program, not a
+  portable one. Making the three agree (an import here, a mangled or diagnosed name on
+  C) is open. `lib/Host.wiz` says the same and is the canonical text for the boundary.
 * **Call arguments** are copied through a 256-slot scratch buffer: a `pap`/`ap` with more
   than 256 arguments is a compile error. (Direct calls are not limited.)
 * **Big integers** live in the host: shifting by or exponentiating to an enormous number

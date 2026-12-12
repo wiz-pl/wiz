@@ -61,7 +61,7 @@ the group, is what takes the time.
 package's `hdl/src` (which resolves `Hdl.*` from the `hdl/src/Hdl` tree; it is a pending
 walk root, see `libDiffPendingRoots`, not a corpus root yet). -/
 def libDiffRoots : List String :=
-  ["lib", "drafts/feral/lib", "scry/src", "scry/gen", "scry", "scry/tests", "scry/tools",
+  ["lib", "Tests/fixtures/feral/lib", "scry/src", "scry/gen", "scry", "scry/tests", "scry/tools",
    "hdl/src"]
 
 /-- Every `*.wiz` under `dir`, recursively. -/
@@ -180,7 +180,7 @@ def libDiffHostState (file : String) (input : String) : IO (CommandState ZeroOne
   let lib : Std.HashMap Name String := closure.fold (fun m n (_, src) => m.insert n src) {}
   let headers ← Build.preprocessHeaders tc (String.join (input :: lib.values))
   let dir := (System.FilePath.mk file).parent.getD "."
-  let sources ← Module.cSourceTable dir input closure
+  let sources ← Module.cSourceTable tc.linkPath dir input closure
   let includes ← Module.includeTable dir input closure
   let own := Module.fromFirstRoot roots closure
   pure { loader := fun n => lib[n]?,
@@ -305,21 +305,28 @@ def libDiffParseDiag (line : String) : Option LibDiag :=
     | _, _ => none
   | _ => none
 
+/-- An info line that is a **declaration** of `file`, not a projection. A structure
+reports its field accessors too (`Args.Flag.long`), and those lines carry a *synthetic*
+`1:1` position (they have no source span) while every real declaration carries its own
+(`Args.Flag` at 67:1, `Args.Flag.on` at 75:1, `Args.longStep` at 184:1). The old rule
+dropped every dotted head, so a namespaced definition (`Args.longStep`) and a structure
+itself (`Args.Flag : U0`) vanished from the self-side count — `lib/Args.wiz` looked
+`accepted, 0 decls` while the selfhost printed all 23 host types. Drop only the
+span-less dotted lines. -/
+def libDiffSelfKeep (file : String) (d : LibDiag) : Bool :=
+  d.sev == "info" && d.file == file &&
+    (let head := (d.msg.splitOn " : ").headD ""
+     head.contains ' ' || !head.contains '.' || !(d.line == 1 && d.col == 1))
+
 /-- The declaration lines of the self-hosted `--types` report: its info lines for
-`file`, without the projections (`T.f`) a structure also reports. -/
+`file`, without the span-less projections a structure also reports. -/
 def libDiffSelfDecls (file : String) (diags : List LibDiag) : Nat :=
-  (diags.filter fun d =>
-    d.sev == "info" && d.file == file &&
-      (let head := (d.msg.splitOn " : ").headD ""
-       head.contains ' ' || !head.contains '.')).length
+  (diags.filter (libDiffSelfKeep file)).length
 
 /-- The same lines' text, which is the self-hosted side's elaborated types (the driver
 prints one `name : type` per declaration and per `#check`/`#reduce`, in source order). -/
 def libDiffSelfTypes (file : String) (diags : List LibDiag) : List String :=
-  (diags.filter fun d =>
-    d.sev == "info" && d.file == file &&
-      (let head := (d.msg.splitOn " : ").headD ""
-       head.contains ' ' || !head.contains '.')).map (·.msg)
+  (diags.filter (libDiffSelfKeep file)).map (·.msg)
 
 /-- Bounded run: a wall-clock limit (`timeout -k 5`) and, with `memMB > 0`, a
 virtual-memory limit. -/

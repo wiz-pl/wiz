@@ -58,9 +58,9 @@ def route (path : String) : View :=
 
 /-- The patch list of a view: a text update and one attribute. -/
 def patchesFor : View → List Patch
-  | .home => .cons (.text "Home") (.cons (.attr "data-view" "home") .nil)
-  | .about => .cons (.text "About") (.cons (.attr "data-view" "about") .nil)
-  | .notFound => .cons (.text "Not found") (.cons (.attr "data-view" "404") .nil)
+  | .home => [.text "Home", .attr "data-view" "home"]
+  | .about => [.text "About", .attr "data-view" "about"]
+  | .notFound => [.text "Not found", .attr "data-view" "404"]
 
 def applyPatch (el : Elem) : Patch → IO Unit
   | .text s => setText el s

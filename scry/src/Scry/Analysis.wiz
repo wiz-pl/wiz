@@ -53,7 +53,7 @@ computed: taint needs flow dependence only, and the rest belongs to the S4 remai
 (`wiz-notes/scry-taint.md`).
 
 Sets are `List Nat` with membership-based dedup. The point, block and definition indexes
-are `U64Map`s: the model is a sorted list (interpreter and kernel) and the compiled
+are `WordMap.U64Map`s: the model is a sorted list (interpreter and kernel) and the compiled
 representation is a hash table, so a lookup is not a scan of the function.
 -/
 
@@ -116,7 +116,7 @@ def Scry.lookupNatD (d : Nat) (m : List (Nat × Nat)) (n : Nat) : Nat :=
 point → successor/predecessor tables are built **once** by `Scry.flatten`; before this
 they were derived by walking the block list for every query (`locate` was O(blocks) and
 `stmtAt` was `List.nth` into a block's statement list), which made every analysis pass
-quadratic in a large function. The tables use `U64Map`, whose model is a sorted list
+quadratic in a large function. The tables use `WordMap.U64Map`, whose model is a sorted list
 (the interpreter and the kernel) and whose compiled representation is a hash table.
 
 The block-level `blockSuccs`/`blockPreds` tables are what the reaching-definitions
@@ -129,31 +129,31 @@ structure Scry.Fn where
   /-- Number of program points (statements plus one terminator point per block). -/
   count : Nat
   /-- Block index → its base point. -/
-  baseMap : U64Map Nat
+  baseMap : WordMap.U64Map Nat
   /-- Block index → the block itself. -/
-  blockMap : U64Map Wil.Block
+  blockMap : WordMap.U64Map Wil.Block
   /-- Block index → successor block indexes (CFG edges between terminators). -/
-  blockSuccs : U64Map (List Nat)
+  blockSuccs : WordMap.U64Map (List Nat)
   /-- Block index → predecessor block indexes. -/
-  blockPreds : U64Map (List Nat)
+  blockPreds : WordMap.U64Map (List Nat)
   /-- Point → the statement at that point (absent at a terminator point). -/
-  stmtMap : U64Map Wil.Stmt
+  stmtMap : WordMap.U64Map Wil.Stmt
   /-- Point → the terminator at that point (absent at a statement point). -/
-  termMap : U64Map Wil.Term
+  termMap : WordMap.U64Map Wil.Term
   /-- Point → successor points. -/
-  pointSuccs : U64Map (List Nat)
+  pointSuccs : WordMap.U64Map (List Nat)
   /-- Point → predecessor points. -/
-  pointPreds : U64Map (List Nat)
+  pointPreds : WordMap.U64Map (List Nat)
 
 def Scry.u64 (n : Nat) : U64 := U64.ofNat n
 
 /-- The list stored at `k`, or `[]`. -/
-def Scry.mapListGet (m : U64Map (List Nat)) (k : Nat) : List Nat :=
-  U64Map.findD m (Scry.u64 k) List.nil
+def Scry.mapListGet (m : WordMap.U64Map (List Nat)) (k : Nat) : List Nat :=
+  WordMap.U64Map.findD m (Scry.u64 k) List.nil
 
 /-- `m` with `v` added at `k` (a set-like list; the caller adds each value once). -/
-def Scry.mapListPush (m : U64Map (List Nat)) (k v : Nat) : U64Map (List Nat) :=
-  U64Map.insert m (Scry.u64 k) (List.cons v (Scry.mapListGet m k))
+def Scry.mapListPush (m : WordMap.U64Map (List Nat)) (k v : Nat) : WordMap.U64Map (List Nat) :=
+  WordMap.U64Map.insert m (Scry.u64 k) (List.cons v (Scry.mapListGet m k))
 
 /-- The base of every block, and the total point count, in one pass. -/
 def Scry.blockBases : Nat → Nat → List Wil.Block → List (Nat × Nat) × Nat
@@ -164,54 +164,54 @@ def Scry.blockBases : Nat → Nat → List Wil.Block → List (Nat × Nat) × Na
 
 /-- First block pass: the block, its base, and its block-level CFG neighbours. -/
 def Scry.blockMapsGo : Nat → List Wil.Block → List (Nat × Nat) →
-    U64Map Nat → U64Map Wil.Block → U64Map (List Nat) → U64Map (List Nat) →
-    U64Map Nat × U64Map Wil.Block × U64Map (List Nat) × U64Map (List Nat)
+    WordMap.U64Map Nat → WordMap.U64Map Wil.Block → WordMap.U64Map (List Nat) → WordMap.U64Map (List Nat) →
+    WordMap.U64Map Nat × WordMap.U64Map Wil.Block × WordMap.U64Map (List Nat) × WordMap.U64Map (List Nat)
   | _, .nil, _, baseMap, blockMap, succs, preds => (baseMap, blockMap, succs, preds)
   | i, .cons b bs, .cons (_, base) rest, baseMap, blockMap, succs, preds =>
-    let baseMap' := U64Map.insert baseMap (Scry.u64 i) base;
-    let blockMap' := U64Map.insert blockMap (Scry.u64 i) b;
+    let baseMap' := WordMap.U64Map.insert baseMap (Scry.u64 i) base;
+    let blockMap' := WordMap.U64Map.insert blockMap (Scry.u64 i) b;
     let targets := match b.term with
       | .goto t _ => List.cons t.index List.nil
       | .br _ t f _ => List.cons t.index (List.cons f.index List.nil)
       | .ret _ _ => List.nil
       | .unreachable _ => List.nil;
-    let succs' := U64Map.insert succs (Scry.u64 i) targets;
+    let succs' := WordMap.U64Map.insert succs (Scry.u64 i) targets;
     let preds' := List.foldl (fun m t => Scry.mapListPush m t i) preds targets;
     Scry.blockMapsGo (Nat.succ i) bs rest baseMap' blockMap' succs' preds'
   | _, _, _, baseMap, blockMap, succs, preds => (baseMap, blockMap, succs, preds)
 
 /-- The block's target base points. -/
-def Scry.termTargetBases (baseMap : U64Map Nat) (t : Wil.Term) : List Nat :=
+def Scry.termTargetBases (baseMap : WordMap.U64Map Nat) (t : Wil.Term) : List Nat :=
   match t with
-  | .goto b _ => List.cons (U64Map.findD baseMap (Scry.u64 b.index) 0) List.nil
+  | .goto b _ => List.cons (WordMap.U64Map.findD baseMap (Scry.u64 b.index) 0) List.nil
   | .br _ b c _ =>
-    List.cons (U64Map.findD baseMap (Scry.u64 b.index) 0)
-      (List.cons (U64Map.findD baseMap (Scry.u64 c.index) 0) List.nil)
+    List.cons (WordMap.U64Map.findD baseMap (Scry.u64 b.index) 0)
+      (List.cons (WordMap.U64Map.findD baseMap (Scry.u64 c.index) 0) List.nil)
   | .ret _ _ => List.nil
   | .unreachable _ => List.nil
 
 /-- Fill the point tables for one block's statements: each point steps to the next. -/
-def Scry.pointStmtsGo : List Wil.Stmt → Nat → U64Map Wil.Stmt →
-    U64Map (List Nat) → U64Map (List Nat) →
-    U64Map Wil.Stmt × U64Map (List Nat) × U64Map (List Nat)
+def Scry.pointStmtsGo : List Wil.Stmt → Nat → WordMap.U64Map Wil.Stmt →
+    WordMap.U64Map (List Nat) → WordMap.U64Map (List Nat) →
+    WordMap.U64Map Wil.Stmt × WordMap.U64Map (List Nat) × WordMap.U64Map (List Nat)
   | .nil, _, sm, sc, pr => (sm, sc, pr)
   | .cons s rest, p, sm, sc, pr =>
-    let sm' := U64Map.insert sm (Scry.u64 p) s;
-    let sc' := U64Map.insert sc (Scry.u64 p) (List.cons (Nat.succ p) List.nil);
+    let sm' := WordMap.U64Map.insert sm (Scry.u64 p) s;
+    let sc' := WordMap.U64Map.insert sc (Scry.u64 p) (List.cons (Nat.succ p) List.nil);
     let pr' := Scry.mapListPush pr (Nat.succ p) p;
     Scry.pointStmtsGo rest (Nat.succ p) sm' sc' pr'
 
 /-- Second block pass: fill the point tables, now that every block's base is known. -/
-def Scry.pointMapsGo : List Wil.Block → List (Nat × Nat) → U64Map Nat →
-    U64Map Wil.Stmt → U64Map Wil.Term → U64Map (List Nat) → U64Map (List Nat) →
-    U64Map Wil.Stmt × U64Map Wil.Term × U64Map (List Nat) × U64Map (List Nat)
+def Scry.pointMapsGo : List Wil.Block → List (Nat × Nat) → WordMap.U64Map Nat →
+    WordMap.U64Map Wil.Stmt → WordMap.U64Map Wil.Term → WordMap.U64Map (List Nat) → WordMap.U64Map (List Nat) →
+    WordMap.U64Map Wil.Stmt × WordMap.U64Map Wil.Term × WordMap.U64Map (List Nat) × WordMap.U64Map (List Nat)
   | .nil, _, _, sm, tm, sc, pr => (sm, tm, sc, pr)
   | .cons b bs, .cons (_, base) rest, baseMap, sm, tm, sc, pr =>
     let (sm1, sc1, pr1) := Scry.pointStmtsGo b.stmts base sm sc pr;
     let tpoint := Nat.add base (List.length b.stmts);
-    let tm' := U64Map.insert tm (Scry.u64 tpoint) b.term;
+    let tm' := WordMap.U64Map.insert tm (Scry.u64 tpoint) b.term;
     let targets := Scry.termTargetBases baseMap b.term;
-    let sc' := U64Map.insert sc1 (Scry.u64 tpoint) targets;
+    let sc' := WordMap.U64Map.insert sc1 (Scry.u64 tpoint) targets;
     let pr' := List.foldl (fun m t => Scry.mapListPush m t tpoint) pr1 targets;
     Scry.pointMapsGo bs rest baseMap sm1 tm' sc' pr'
   | _, _, _, sm, tm, sc, pr => (sm, tm, sc, pr)
@@ -220,14 +220,14 @@ def Scry.flatten (fn : Wil.Func) : Scry.Fn :=
   match Scry.blockBases 0 0 fn.blocks with
   | (bases, total) =>
     let (baseMap, blockMap, blockSuccs, blockPreds) :=
-      Scry.blockMapsGo 0 fn.blocks bases U64Map.empty U64Map.empty U64Map.empty U64Map.empty;
+      Scry.blockMapsGo 0 fn.blocks bases WordMap.U64Map.empty WordMap.U64Map.empty WordMap.U64Map.empty WordMap.U64Map.empty;
     let (stmtMap, termMap, pointSuccs, pointPreds) :=
-      Scry.pointMapsGo fn.blocks bases baseMap U64Map.empty U64Map.empty U64Map.empty U64Map.empty;
+      Scry.pointMapsGo fn.blocks bases baseMap WordMap.U64Map.empty WordMap.U64Map.empty WordMap.U64Map.empty WordMap.U64Map.empty;
     Scry.Fn.mk fn bases total baseMap blockMap blockSuccs blockPreds
       stmtMap termMap pointSuccs pointPreds
 
 def Scry.baseOf (g : Scry.Fn) (b : Wil.BlockId) : Nat :=
-  U64Map.findD g.baseMap (Scry.u64 b.index) 0
+  WordMap.U64Map.findD g.baseMap (Scry.u64 b.index) 0
 
 def Scry.nodeOf (g : Scry.Fn) (b : Wil.BlockId) (pc : Nat) : Nat :=
   Nat.add (Scry.baseOf g b) pc
@@ -235,7 +235,7 @@ def Scry.nodeOf (g : Scry.Fn) (b : Wil.BlockId) (pc : Nat) : Nat :=
 def Scry.entryNode (g : Scry.Fn) : Nat := Scry.nodeOf g g.fn.entry 0
 
 def Scry.blockAt (g : Scry.Fn) (b : Wil.BlockId) : Option Wil.Block :=
-  U64Map.find g.blockMap (Scry.u64 b.index)
+  WordMap.U64Map.find g.blockMap (Scry.u64 b.index)
 
 def Scry.blockLen (g : Scry.Fn) (b : Wil.BlockId) : Nat :=
   match Scry.blockAt g b with
@@ -266,11 +266,11 @@ def Scry.locate (g : Scry.Fn) (n : Nat) : Option (Wil.BlockId × Nat) :=
 
 /-- The statement at a point, or `none` at a terminator point. -/
 def Scry.nodeStmt (g : Scry.Fn) (n : Nat) : Option Wil.Stmt :=
-  U64Map.find g.stmtMap (Scry.u64 n)
+  WordMap.U64Map.find g.stmtMap (Scry.u64 n)
 
 /-- The terminator at a point, or `none` at a statement point. -/
 def Scry.nodeTerm (g : Scry.Fn) (n : Nat) : Option Wil.Term :=
-  U64Map.find g.termMap (Scry.u64 n)
+  WordMap.U64Map.find g.termMap (Scry.u64 n)
 
 -- ## The CFG
 
@@ -495,69 +495,69 @@ def Scry.dataDeps (g : Scry.Fn) (defs : List (Nat × Nat))
 -- ## A block-level reaching-definitions pass (the production path)
 
 /-- `m[v]` is the set of definition points of register `v` that reach the current point.
-This is a `U64Map` (not a list of point sets): a straight-line function then carries one
+This is a `WordMap.U64Map` (not a list of point sets): a straight-line function then carries one
 entry per live register, not one set of every definition seen so far. -/
-def Scry.flowEmpty : U64Map (List Nat) := U64Map.empty
+def Scry.flowEmpty : WordMap.U64Map (List Nat) := WordMap.U64Map.empty
 
 /-- `dst` with every `(v, def)` of `src` unioned in. -/
-def Scry.flowUnionInto (dst src : U64Map (List Nat)) : U64Map (List Nat) :=
-  U64Map.foldl (fun acc k vs =>
-    let old := U64Map.findD acc k List.nil;
+def Scry.flowUnionInto (dst src : WordMap.U64Map (List Nat)) : WordMap.U64Map (List Nat) :=
+  WordMap.U64Map.foldl (fun acc k vs =>
+    let old := WordMap.U64Map.findD acc k List.nil;
     let merged := List.foldl (fun s v => Scry.insertNat v s) old vs;
-    U64Map.insert acc k merged) dst src
+    WordMap.U64Map.insert acc k merged) dst src
 
 /-- Set equality of two flow maps (one entry per register, sets of def points). -/
-def Scry.flowMapEq (a b : U64Map (List Nat)) : Bool :=
-  match Nat.beq (U64Map.size a) (U64Map.size b) with
+def Scry.flowMapEq (a b : WordMap.U64Map (List Nat)) : Bool :=
+  match Nat.beq (WordMap.U64Map.size a) (WordMap.U64Map.size b) with
   | .false => .false
-  | .true => U64Map.foldl (fun acc k vs =>
-      Bool.and acc (Scry.setEq vs (U64Map.findD b k List.nil))) .true a
+  | .true => WordMap.U64Map.foldl (fun acc k vs =>
+      Bool.and acc (Scry.setEq vs (WordMap.U64Map.findD b k List.nil))) .true a
 
 /-- Add one data edge to a deduplicating map `from → [(to, var)]`. Exact: no hash is
 involved, so a collision cannot drop a real def-use edge. -/
-def Scry.depAdd (m : U64Map (List (Nat × Nat))) (d : Scry.DataDep) :
-    U64Map (List (Nat × Nat)) :=
-  let old := U64Map.findD m (Scry.u64 d.from) List.nil;
+def Scry.depAdd (m : WordMap.U64Map (List (Nat × Nat))) (d : Scry.DataDep) :
+    WordMap.U64Map (List (Nat × Nat)) :=
+  let old := WordMap.U64Map.findD m (Scry.u64 d.from) List.nil;
   match List.any (fun p => Bool.and (Nat.beq p.1 d.to) (Nat.beq p.2 d.var)) old with
   | .true => m
-  | .false => U64Map.insert m (Scry.u64 d.from) (List.cons (d.to, d.var) old)
+  | .false => WordMap.U64Map.insert m (Scry.u64 d.from) (List.cons (d.to, d.var) old)
 
 /-- Every edge of the deduplicating map, as `Scry.DataDep`s. -/
-def Scry.depFlatten (m : U64Map (List (Nat × Nat))) : List Scry.DataDep :=
-  U64Map.foldl (fun acc from edges =>
+def Scry.depFlatten (m : WordMap.U64Map (List (Nat × Nat))) : List Scry.DataDep :=
+  WordMap.U64Map.foldl (fun acc from edges =>
     List.foldl (fun acc2 e => List.cons (Scry.DataDep.mk (UIntN.toNat from) e.1 e.2) acc2)
       acc edges) List.nil m
 
 /-- `(point, var)` extra definitions grouped by point (a tainted parameter at the
 entry, or an argument a source/sanitiser writes at a call). -/
-def Scry.extraByPoint (defs : List (Nat × Nat)) : U64Map (List Nat) :=
-  List.foldl (fun m d => Scry.mapListPush m d.1 d.2) U64Map.empty defs
+def Scry.extraByPoint (defs : List (Nat × Nat)) : WordMap.U64Map (List Nat) :=
+  List.foldl (fun m d => Scry.mapListPush m d.1 d.2) WordMap.U64Map.empty defs
 
 /-- Insert the definitions at `p` for the registers in `vs`. -/
-def Scry.flowDefine (m : U64Map (List Nat)) (vs : List Nat) (p : Nat) : U64Map (List Nat) :=
-  List.foldl (fun a v => U64Map.insert a (Scry.u64 v) (List.cons p List.nil)) m vs
+def Scry.flowDefine (m : WordMap.U64Map (List Nat)) (vs : List Nat) (p : Nat) : WordMap.U64Map (List Nat) :=
+  List.foldl (fun a v => WordMap.U64Map.insert a (Scry.u64 v) (List.cons p List.nil)) m vs
 
 /-- One block's transfer: starting from the reaching-definition map at the block entry,
 walk its statements (uses first, then the definition kills and adds `p`), then its
 terminator's uses. Returns the map at the block exit and the use edges this pass saw. -/
-def Scry.blockTransferGo : List Wil.Stmt → Nat → U64Map (List Nat) →
-    U64Map (List Nat) → List Scry.DataDep → U64Map (List Nat) × List Scry.DataDep
+def Scry.blockTransferGo : List Wil.Stmt → Nat → WordMap.U64Map (List Nat) →
+    WordMap.U64Map (List Nat) → List Scry.DataDep → WordMap.U64Map (List Nat) × List Scry.DataDep
   | .nil, _, mm, _, es => (mm, es)
   | .cons s rest, p, mm, ex, es =>
     let useEdges := Scry.concatLists (fun v =>
       List.map (fun d => Scry.DataDep.mk d p v)
-        (U64Map.findD mm (Scry.u64 v) List.nil)) (Scry.stmtUses s);
+        (WordMap.U64Map.findD mm (Scry.u64 v) List.nil)) (Scry.stmtUses s);
     let m1 := Scry.flowDefine mm (Scry.stmtDefs s) p;
     let m2 := Scry.flowDefine m1 (Scry.mapListGet ex p) p;
     Scry.blockTransferGo rest (Nat.succ p) m2 ex (List.append useEdges es)
 
-def Scry.blockTransfer (block : Wil.Block) (base : Nat) (m : U64Map (List Nat))
-    (extra : U64Map (List Nat)) : U64Map (List Nat) × List Scry.DataDep :=
+def Scry.blockTransfer (block : Wil.Block) (base : Nat) (m : WordMap.U64Map (List Nat))
+    (extra : WordMap.U64Map (List Nat)) : WordMap.U64Map (List Nat) × List Scry.DataDep :=
   let (m1, es) := Scry.blockTransferGo block.stmts base m extra List.nil;
   let tp := Nat.add base (List.length block.stmts);
   let termEdges := Scry.concatLists (fun v =>
     List.map (fun d => Scry.DataDep.mk d tp v)
-      (U64Map.findD m1 (Scry.u64 v) List.nil)) (Scry.termUses block.term);
+      (WordMap.U64Map.findD m1 (Scry.u64 v) List.nil)) (Scry.termUses block.term);
   let m2 := Scry.flowDefine m1 (Scry.mapListGet extra tp) tp;
   (m2, List.append termEdges es)
 
@@ -565,34 +565,34 @@ def Scry.blockTransfer (block : Wil.Block) (base : Nat) (m : U64Map (List Nat))
 `queued` the same as a map (so a block is never queued twice), `outs` the exit map of
 each block, and `deps` the def-use edges collected so far. A straight-line function is
 one block: it is processed once, not once per point. -/
-partial def Scry.flowBlocksGo (g : Scry.Fn) (extra : U64Map (List Nat)) (work : List Nat)
-    (queued : U64Map Unit) (outs : U64Map (U64Map (List Nat)))
-    (deps : U64Map (List (Nat × Nat))) :
-    U64Map (U64Map (List Nat)) × U64Map (List (Nat × Nat)) :=
+partial def Scry.flowBlocksGo (g : Scry.Fn) (extra : WordMap.U64Map (List Nat)) (work : List Nat)
+    (queued : WordMap.U64Map Unit) (outs : WordMap.U64Map (WordMap.U64Map (List Nat)))
+    (deps : WordMap.U64Map (List (Nat × Nat))) :
+    WordMap.U64Map (WordMap.U64Map (List Nat)) × WordMap.U64Map (List (Nat × Nat)) :=
   match work with
   | .nil => (outs, deps)
   | .cons b rest =>
-    let queued1 := U64Map.erase queued (Scry.u64 b);
-    let inMap : U64Map (List Nat) :=
+    let queued1 := WordMap.U64Map.erase queued (Scry.u64 b);
+    let inMap : WordMap.U64Map (List Nat) :=
       if Nat.beq b (g.fn.entry.index) then Scry.flowEmpty
       else List.foldl (fun acc p =>
-          Scry.flowUnionInto acc (U64Map.findD outs (Scry.u64 p) Scry.flowEmpty))
+          Scry.flowUnionInto acc (WordMap.U64Map.findD outs (Scry.u64 p) Scry.flowEmpty))
         Scry.flowEmpty (Scry.mapListGet g.blockPreds b);
-    let block := U64Map.findD g.blockMap (Scry.u64 b)
+    let block := WordMap.U64Map.findD g.blockMap (Scry.u64 b)
       (Wil.Block.mk List.nil (Wil.Term.unreachable Wil.noSpan));
-    let base := U64Map.findD g.baseMap (Scry.u64 b) 0;
+    let base := WordMap.U64Map.findD g.baseMap (Scry.u64 b) 0;
     let (out, newDeps) := Scry.blockTransfer block base inMap extra;
     let deps1 := List.foldl Scry.depAdd deps newDeps;
-    let old := U64Map.findD outs (Scry.u64 b) Scry.flowEmpty;
+    let old := WordMap.U64Map.findD outs (Scry.u64 b) Scry.flowEmpty;
     match Scry.flowMapEq out old with
     | .true => Scry.flowBlocksGo g extra rest queued1 outs deps1
     | .false =>
-      let outs1 := U64Map.insert outs (Scry.u64 b) out;
+      let outs1 := WordMap.U64Map.insert outs (Scry.u64 b) out;
       let succs := Scry.mapListGet g.blockSuccs b;
-      let (work2, queued2) := List.foldl (fun (acc : List Nat × U64Map Unit) s =>
-          match U64Map.contains acc.2 (Scry.u64 s) with
+      let (work2, queued2) := List.foldl (fun (acc : List Nat × WordMap.U64Map Unit) s =>
+          match WordMap.U64Map.contains acc.2 (Scry.u64 s) with
           | .true => acc
-          | .false => (List.cons s acc.1, U64Map.insert acc.2 (Scry.u64 s) ())) (rest, queued1) succs;
+          | .false => (List.cons s acc.1, WordMap.U64Map.insert acc.2 (Scry.u64 s) ())) (rest, queued1) succs;
       Scry.flowBlocksGo g extra work2 queued2 outs1 deps1
 
 /-- Flow-dependence edges computed by the block-level worklist (no point-level
@@ -600,9 +600,9 @@ reaching-definition table is materialised). `extra` are the same caller-supplied
 definitions `Scry.defsOfWith` takes. -/
 def Scry.dataDepsFlow (g : Scry.Fn) (extra : List (Nat × Nat)) : List Scry.DataDep :=
   let blocks := Scry.range (List.length g.fn.blocks);
-  let queued := List.foldl (fun m b => U64Map.insert m (Scry.u64 b) ()) U64Map.empty blocks;
+  let queued := List.foldl (fun m b => WordMap.U64Map.insert m (Scry.u64 b) ()) WordMap.U64Map.empty blocks;
   let (ignored, deps) := Scry.flowBlocksGo g (Scry.extraByPoint extra) blocks queued
-    U64Map.empty U64Map.empty;
+    WordMap.U64Map.empty WordMap.U64Map.empty;
   Scry.depFlatten deps
 
 -- ## A function's analysis
@@ -616,13 +616,13 @@ structure Scry.FnInfo where
   /-- `(use point, var)` → the definition points with an edge to that use. This is the
   index `flowHasVar`/`taintAtUse` query; without it every query scanned all edges. The
   key is exact `to * 2^32 + var` (program points and registers are far below 2^32). -/
-  depIdx : U64Map (List Nat)
+  depIdx : WordMap.U64Map (List Nat)
 
 def Scry.depKey (to var : Nat) : U64 := U64.ofNat (Nat.add (Nat.mul to 4294967296) var)
 
-def Scry.depIdxOf (deps : List Scry.DataDep) : U64Map (List Nat) :=
+def Scry.depIdxOf (deps : List Scry.DataDep) : WordMap.U64Map (List Nat) :=
   List.foldl (fun m d => Scry.mapListPush m (UIntN.toNat (Scry.depKey d.to d.var)) d.from)
-    U64Map.empty deps
+    WordMap.U64Map.empty deps
 
 def Scry.fnInfoWith (fn : Wil.Func) (extraDefs : List (Nat × Nat)) : Scry.FnInfo :=
   let g := Scry.flatten fn;

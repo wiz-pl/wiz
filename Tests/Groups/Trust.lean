@@ -182,7 +182,7 @@ def trustGroup : Group where
           "def double : N → N\n  | .z => .z\n  | .s n => .s (.s (double n))\n" ++
           "inductive V (A : Type) : N → Type where\n  | nil : V A .z\n  | cons {n : N} (x : A) (xs : V A n) : V A (.s n)\n" ++
           "def vlen {A : Type} {0 n : N} : V A n → N\n  | .nil => .z\n  | .cons _ xs => .s (vlen xs)\n" ++
-          "#eval double (add (.s .z) (.s .z))\n"
+          "#term double (add (.s .z) (.s .z))\n"
         let s := runFrontend (R := ZeroOneMany) src
         check (s.messages.all (·.severity != .error)) s!"errors: {s.messages.toList.map (·.text)}"
         for n in ["add", "double", "vlen"] do
@@ -199,7 +199,7 @@ def trustGroup : Group where
     { name := "recursive definitions: a local variable named like the definition is an error", run := fun _ => do
         -- `f n` inside `f`'s equations is the recursive call; with a local `f` in scope that
         -- was ambiguous (the compiled equations once called the local: `f 2 = 0` was proved
-        -- and `#eval f 2` printed `3`), so it is rejected with a hint to rename
+        -- and `#term f 2` printed `3`), so it is rejected with a hint to rename
         let n := "inductive N where\n  | z\n  | s (n : N)\n"
         let msg := "a local variable named f shadows the recursive definition f"
         fails (n ++ "def f : N → N\n  | .z => .z\n  | .s n => (fun (f : N → N) => f n) (fun x => .s (.s x))\n") msg
@@ -209,7 +209,7 @@ def trustGroup : Group where
         fails (n ++ "def f (f : N) : N → N\n  | .z => f\n  | .s n => f n\n") "rename a local variable called f"
         -- renamed, it is the recursive call
         ok (n ++ "def f : N → N\n  | .z => .z\n  | .s n => (fun (g : N → N) => f n) (fun x => .s (.s x))\n" ++
-            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#eval f (.s (.s .z))\n#run f (.s (.s .z))\n")
+            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#term f (.s (.s .z))\n#run f (.s (.s .z))\n")
           [".z", ".z"] },
     { name := "recursive definitions: compiled equations derived from the value agree with it, with and without moving calls out of nested splits", run := fun _ => do
         -- nested patterns revert the hypotheses into an inner split (`last`, `leftmost`), a
@@ -295,16 +295,16 @@ def trustGroup : Group where
         check (!groundEqDesc g 0 I (atL .zero) (atL (.succ .zero))) "Box.desc.{0} and Box.desc.{1} were identified" },
     { name := "recursive definitions: a local variable named like the definition doesn't capture its calls in compiled code", run := fun _ =>
         -- (#82's regression test.) `f n` is a recursive call (the kernel's definition
-        -- recurses, so `f 2 = 0`); the compiled equations called the local `f`, and `#eval f 2`
+        -- recurses, so `f 2 = 0`); the compiled equations called the local `f`, and `#term f 2`
         -- was `3`. Such a local is an error now (the previous case), so the same programs
         -- with the locals renamed: compiled code still computes what `refl` proves
         ok ("inductive N where\n  | z\n  | s (n : N)\n" ++
             "def f : N → N\n  | .z => .z\n  | .s n => (fun (f2 : N → N) => f n) (fun x => .s (.s x))\n" ++
-            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#eval f (.s (.s .z))\n#run f (.s (.s .z))\n" ++
+            "def fThm : f (.s (.s .z)) = .z := refl N.z\n#term f (.s (.s .z))\n#run f (.s (.s .z))\n" ++
             "def g : N → N\n  | .z => .z\n  | .s n => let g2 : N → N := fun x => .s (.s x); g n\n" ++
-            "def gThm : g (.s (.s .z)) = .z := refl N.z\n#eval g (.s (.s .z))\n" ++
+            "def gThm : g (.s (.s .z)) = .z := refl N.z\n#term g (.s (.s .z))\n" ++
             "def h : N → (N → N) → N\n  | .z, _ => .z\n  | .s n, h2 => h n (fun x => .s x)\n" ++
-            "def hThm : h (.s (.s .z)) (fun x => .s x) = .z := refl N.z\n#eval h (.s (.s .z)) (fun x => .s x)\n")
+            "def hThm : h (.s (.s .z)) (fun x => .s x) = .z := refl N.z\n#term h (.s (.s .z)) (fun x => .s x)\n")
           [".z", ".z", ".z", ".z"] },
     { name := "recursive definitions: compiled code keeps an outer index that a method mentions", run := fun _ =>
         -- the value's hypothesis keeps the outer `n` (3 + 3 + 3); the compiled equations
@@ -314,12 +314,12 @@ def trustGroup : Group where
             "  | cons {ω n : Nat} (x : Nat) (xs : V n) : V (Nat.succ n)\n" ++
             "def g {ω n : Nat} : V n → Nat\n  | .nil => 0\n  | .cons _ xs => n + g xs\n" ++
             "def v3 : V 3 := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
-            "def thm : g v3 = 9 := refl 9\n#eval g v3\n#run g v3\n" ++
+            "def thm : g v3 = 9 := refl 9\n#term g v3\n#run g v3\n" ++
             "inductive W : Nat → Type where\n  | nil : W 0\n" ++
             "  | cons {0 n : Nat} (x : Nat) (xs : W n) : W (Nat.succ n)\n" ++
             "def h {ω n : Nat} : W n → Nat\n  | .nil => 0\n  | .cons _ xs => n + h xs\n" ++
             "def w3 : W 3 := .cons 1 (.cons 2 (.cons 3 .nil))\n" ++
-            "def thmW : h w3 = 9 := refl 9\n#eval h w3\n#run h w3\n")
+            "def thmW : h w3 = 9 := refl 9\n#term h w3\n#run h w3\n")
           ["9", "9", "9", "9"] },
     { name := "recursive definitions: compiled equations whose calls are not on fields are rejected (t1-review M1)", run := fun _ => do
         -- probes t1-191-kernel / t1-191-unit: each of these agrees with the value where the
@@ -436,7 +436,7 @@ def trustGroup : Group where
         for r in ["builtin nat.pow := P", "builtin nat := N", "builtin nat.zero := N.zero", "builtin nat.succ := N.succ"] do
           check ((l.splitOn r).length > 1) s!"{r} is not listed: {l}" },
     { name := "Prelude registrations are trusted and compute natively", run := fun _ =>
-        okLib "import Prelude\ndef t : 2 + 2 = 4 := refl 4\n#print axioms t\n#eval 3 * 7 + Nat.pow 2 10\n"
+        okLib "import Prelude\ndef t : 2 + 2 = 4 := refl 4\n#print axioms t\n#term 3 * 7 + Nat.pow 2 10\n"
           ["'t' does not depend on any axioms", "1045"] },
     { name := "#print axioms: the Prelude's castRefl", run := fun _ =>
         okLib ("import Prelude\n#print axioms castRefl\n" ++
@@ -586,7 +586,7 @@ def trustGroup : Group where
           "  (.cons ((UIntN.ofNat 127 (Nat.add (Nat.pow 2 126) 1)).toNat)\n" ++
           "  (.cons ((UIntN.ofNat 128 (Nat.add (Nat.pow 2 127) 1)).toNat)\n" ++
           "  .nil)))))))))\n"
-        okLib (src ++ s!"def t : main = ({expected} : List Nat) := refl main\n#eval main\n#run main\n")
+        okLib (src ++ s!"def t : main = ({expected} : List Nat) := refl main\n#term main\n#run main\n")
           [expected, expected]
         cRun src expected
         cRun src expected (llvm := true)
@@ -608,53 +608,60 @@ def trustGroup : Group where
         for src in bads do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a word was built or coerced outside Word.wiz: {ms}" },
-    { name := "the seal registrations: PMap, InternTable, U8/U32/U64Array, U64Map cannot be forged or coerced", run := fun _ => do
+    { name := "the seal registrations: PMap, InternTable, U8/U32/U64Array, WordMap.U64Map cannot be forged or coerced", run := fun _ => do
         -- Each ledger pair `axiom T.seal✝` + `builtin seal:T := T.seal✝` claims T is
         -- opaque. A private constructor that became reachable, or a look-alike that
         -- became convertible, would leave both rows unchanged.
         let bads := [
-          "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Tree.leaf",
-          "import Intern\ndef bad : InternTable := InternTable.mk PMap.empty",
-          "import WordArray\ndef bad : U8Array := U8Array.mk .nil",
-          "import WordArray\ndef bad : U32Array := U32Array.mk .nil",
-          "import WordArray\ndef bad : U64Array := U64Array.mk .nil",
-          "import WordMap\ndef bad : U64Map Nat := U64Map.mk PMap.empty" ]
+          "import Data.PMap\ndef bad : PMap Nat Nat := PMap.mk Data.PMap.Tree.leaf",
+          "import Intern\ndef bad : Intern.InternTable := Intern.InternTable.mk Data.PMap.empty",
+          "import WordArray\ndef bad : WordArray.U8Array := WordArray.U8Array.mk .nil",
+          "import WordArray\ndef bad : WordArray.U32Array := WordArray.U32Array.mk .nil",
+          "import WordArray\ndef bad : WordArray.U64Array := WordArray.U64Array.mk .nil",
+          "import WordMap\ndef bad : WordMap.U64Map Nat := WordMap.U64Map.mk Data.PMap.empty" ]
         for src in bads do
           let ms ← messagesLib src
           check (ms.any fun m => m.startsWith "error" && (m.splitOn "private").length > 1)
             s!"a private constructor was reachable: {ms}"
         let lookalikes := [
           "import Data.PMap\ninductive Fake where\n  | leaf\ndef bad (m : PMap Nat Nat) : Fake := m",
-          "import Intern\ndef bad (t : InternTable) : PMap String U32 := t",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : U8Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : U32Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : U64Array) : Fake := a",
-          "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : U64Map Nat) : Fake := m" ]
+          "import Intern\ndef bad (t : Intern.InternTable) : PMap String U32 := t",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : WordArray.U8Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : WordArray.U32Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : WordArray.U64Array) : Fake := a",
+          "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : WordMap.U64Map Nat) : Fake := m" ]
         for src in lookalikes do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a look-alike was accepted as the sealed type: {ms}"
         -- and each user of the type still depends on the seal (the two rows together);
-        -- U64Map.empty also names its native registration
+        -- WordMap.U64Map.empty also names its native registration
         let ms ← messagesLib ("import Data.PMap\nimport Intern\nimport WordArray\nimport WordMap\n" ++
-          "#print axioms PMap.empty\n#print axioms InternTable.empty\n" ++
-          "#print axioms U8Array.empty\n#print axioms U32Array.empty\n#print axioms U64Array.empty\n" ++
-          "#print axioms U64Map.empty\n")
-        for n in ["PMap", "InternTable", "U8Array", "U32Array", "U64Array", "U64Map"] do
-          let ax := printAxiomsOf ms s!"{n}.empty"
-          check (ax.any (fun a => a == s!"{n}.seal✝")) s!"{n}.empty does not depend on {n}.seal✝: {ax}"
-        let axMap := printAxiomsOf ms "U64Map.empty"
-        check (axMap.any (fun a => a == "native U64Map.empty := U64Map.emptyNative"))
-          s!"U64Map.empty no longer names its native: {axMap}" },
+          "#print axioms Data.PMap.empty\n#print axioms Intern.InternTable.empty\n" ++
+          "#print axioms WordArray.U8Array.empty\n#print axioms WordArray.U32Array.empty\n#print axioms WordArray.U64Array.empty\n" ++
+          "#print axioms WordMap.U64Map.empty\n")
+        -- (Data.PMap is the migrated spelling of PMap's members; the type itself is
+        -- the principal `PMap`, so its seal keeps the bare name)
+        for (declName, sealName) in [("Data.PMap.empty", "PMap.seal✝"),
+                             ("Intern.InternTable.empty", "Intern.InternTable.seal✝"),
+                             ("WordArray.U8Array.empty", "WordArray.U8Array.seal✝"),
+                             ("WordArray.U32Array.empty", "WordArray.U32Array.seal✝"),
+                             ("WordArray.U64Array.empty", "WordArray.U64Array.seal✝"),
+                             ("WordMap.U64Map.empty", "WordMap.U64Map.seal✝")] do
+          let ax := printAxiomsOf ms declName
+          check (ax.any (fun a => a == sealName)) s!"{declName} does not depend on {sealName}: {ax}"
+        let axMap := printAxiomsOf ms "WordMap.U64Map.empty"
+        check (axMap.any (fun a => a == "native WordMap.U64Map.empty := WordMap.U64Map.emptyNative"))
+          s!"WordMap.U64Map.empty no longer names its native: {axMap}" },
     { name := "WordArray.ofList/toList: the native pair round-trips at 8/32/64 bits (C and LLVM)", run := fun _ => do
         -- The six WordArray native rows claim ofList/toList agree with the model's
         -- reversed-list representation; compile the round-trip with the natives.
         let expected := ".cons 5 (.cons 200 (.cons 70000 (.cons 18446744073709551615 .nil)))"
         let src := "import WordArray\ndef main : List Nat :=\n" ++
-          "  List.append (List.map UIntN.toNat (U8Array.toList (U8Array.ofList\n" ++
+          "  List.append (List.map UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
           "    (.cons (U8.ofNat 5) (.cons (U8.ofNat 200) .nil)))))\n" ++
-          "    (List.append (List.map UIntN.toNat (U32Array.toList (U32Array.ofList\n" ++
+          "    (List.append (List.map UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
           "      (.cons (U32.ofNat 70000) .nil))))\n" ++
-          "      (List.map UIntN.toNat (U64Array.toList (U64Array.ofList\n" ++
+          "      (List.map UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
           "        (.cons (U64.ofNat 18446744073709551615) .nil)))))"
         cRunOnDisk src expected
         cRunOnDisk src expected (llvm := true) },
@@ -664,13 +671,13 @@ def trustGroup : Group where
         -- through its public entry point in compiled code, in both backends.
         let expected := ".cons 1 (.cons 7 (.cons 2 (.cons 2 (.cons 3 .nil))))"
         let src := "import Web.EditorModel\n" ++
-          "def e1 : EditorModel.LspEntry := EditorModel.LspEntry.mk 0 3 \"term\" \"\" \"\" 0 .false \"\" .false .nil .false\n" ++
-          "def main : List Nat :=\n  let i := EditorModel.index \"abc\\ndef\";\n" ++
-          "  (.cons (EditorModel.lineOfOffset i 5)\n" ++
-          "  (.cons (EditorModel.tokenEnd i 5)\n" ++
-          "  (.cons (EditorModel.lineCount i)\n" ++
-          "  (.cons (List.length (EditorModel.splitGoals \"a\\n\\nb\"))\n" ++
-          "  (.cons (match EditorModel.lspLookup (.cons e1 .nil) 1 \"term\" with\n" ++
+          "def e1 : Web.EditorModel.LspEntry := Web.EditorModel.LspEntry.mk 0 3 \"term\" \"\" \"\" 0 .false \"\" .false .nil .false\n" ++
+          "def main : List Nat :=\n  let i := Web.EditorModel.index \"abc\\ndef\";\n" ++
+          "  (.cons (Web.EditorModel.lineOfOffset i 5)\n" ++
+          "  (.cons (Web.EditorModel.tokenEnd i 5)\n" ++
+          "  (.cons (Web.EditorModel.lineCount i)\n" ++
+          "  (.cons (List.length (Web.EditorModel.splitGoals \"a\\n\\nb\"))\n" ++
+          "  (.cons (match Web.EditorModel.lspLookup (.cons e1 .nil) 1 \"term\" with\n" ++
           "    | .some e => e.stop\n    | .none => 0)\n" ++
           "  .nil)))))\n"
         cRunOnDisk src expected
@@ -679,9 +686,9 @@ def trustGroup : Group where
         -- Hover.percentGo is a `partial` list walk on the hover path with no other test.
         let src := "import Web.Hover\ndef b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
           "def main : List Nat :=\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
-          "  (.cons (b2n (String.eq (Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"a%20b\") \"a b\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"%2F%zz\") \"/%zz\"))\n" ++
+          "  (.cons (b2n (String.eq (Web.Hover.percentDecode \"p+q\") \"p+q\"))\n" ++
           "  .nil)))\n"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))"
         cRunOnDisk src ".cons 1 (.cons 1 (.cons 1 .nil))" (llvm := true) },

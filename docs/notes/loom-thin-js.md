@@ -65,9 +65,14 @@ The runtime interface is therefore small and stable:
 wiz_loom_init : S
 wiz_loom_html : S -> String                    -- SSR, first paint
 wiz_loom_ssr_hash : S -> String                -- optional: the adopt hash (see the protocol note)
-wiz_loom_step : S -> String -> IO S            -- one DOM event, patched via js_patch
+wiz_step : i32 -> i32 -> i32 -> i32            -- one DOM event: (state, payload ptr+len) -> state
+wiz_loom_step : S -> String -> IO S            -- the same step as an i64 entry (tests, older modules)
 wiz_loom_<effect> : S -> ... -> IO S           -- the page's effects, if it has any
 ```
+
+`wiz_step` is `web/step.c`: three 32-bit words, so the host passes no `BigInt` per event
+(`docs/stages/08-backend/wasm.md`, "wiz-web/1"); the `i64` entry stays and
+`web/framework/driver.js` falls back to it.
 
 `web/framework/mount.js` is that contract (the first slice); `web/playground.js` is its
 first client. The current driver stays underneath as the DOM seam (event delegation,
@@ -147,8 +152,9 @@ browser half), of which ~3.5k lines were layout/state/rendering/policy and ~1.6k
 host capability. After stages 1–4 it was **4,380** in `web/*.js` plus the 226-line mount
 contract (4,606), with `framework/driver.js` (139) and `runtime.js` (140) the rest of the
 browser half. After the editor remainder (`loom-edit`) it is **4,149** in `web/*.js` plus
-the 318-line mount contract (**4,467**), `driver.js` (147), `runtime.js` (140) and
-`framework/editor-text.js` (23) making **4,777** for the whole browser half. The stage-4
+the 318-line mount contract (**4,467**), `driver.js` (240), `runtime.js` (612: the one
+`OPS` table, the pre-pass that makes a batch all-or-nothing, and the two paths that read
+it) and `framework/editor-text.js` (23) making **5,342** for the whole browser half. The stage-4
 target was 3,733 (4,467 against it: +734); the difference is the mirror, the popup and
 the computed-style copy, which are DOM/measurement, not rules, and so cannot move.
 

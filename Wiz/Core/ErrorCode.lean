@@ -12,6 +12,10 @@ namespace Wiz.ErrorCode
 
 /-- a name that is neither a local nor a global in scope -/
 def unknownIdentifier := "unknown-identifier"
+/-- a name whose own declaration failed to elaborate: its uses say so (and point at the
+declaration's error) instead of `unknown identifier`. The root error is reported once, at
+the declaration; this is the cascade guard for the later references. -/
+def failedDeclaration := "failed-declaration"
 /-- (13v) `__root__` not as the first segment of a name, or a declaration named exactly
 `__root__` (it is the root escape, not a name) -/
 def rootName := "root-name"
@@ -33,6 +37,10 @@ def moduleErrors := "module-errors"
 def noSuchFile := "no-such-file"
 /-- an `import` after a declaration, or nested in a command (the header is fixed) -/
 def importOrder := "import-order"
+/-- (Lean's `unsupportedSyntaxException`) the syntax this kind names is **not** this
+elaborator's: try the next registered elaborator for the same kind. Any other error stops the
+search, as Lean's `elabUsingElabFnsAux` does (`Lean/Elab/Term/TermElabM.lean:1694-1730`). -/
+def unsupportedSyntax := "unsupported-syntax"
 /-- a `match` (or equations) that misses constructors -/
 def missingCase := "missing-case"
 /-- a copattern definition that misses an observation -/
@@ -92,6 +100,8 @@ def simpLemmaConditional := "simp-lemma-conditional"
 def quantity := "quantity"
 /-- any other error of the kernel's -/
 def kernelRejected := "kernel-rejected"
+/-- a `test.runner` case whose expectation failed (`lib/Test.wiz`) -/
+def testFailure := "test-failure"
 /-- the parser's errors -/
 def parseError := "parse-error"
 /-- (internal) unification outside the pattern fragment: the elaborator postpones on it;
@@ -100,13 +110,13 @@ def nonPattern := "non-pattern"
 
 /-- The codes, as `docs/error-codes.md` lists them (`nonPattern` is internal). -/
 def all : List String :=
-  [unknownIdentifier, rootName, ambiguousName, unclosedNamespace, noSuchField, unknownConstructor, unknownModule, importCycle, moduleErrors,
+  [unknownIdentifier, failedDeclaration, rootName, ambiguousName, unclosedNamespace, noSuchField, unknownConstructor, unknownModule, importCycle, moduleErrors,
    noSuchFile, importOrder,
    missingCase, missingCopattern, missingField, typeMismatch, notDefeq, wrongArgumentCount,
    unknownParameter, namedArgument, unsolvedHole, unsolvedLevel, cannotInfer, unsolvedGoals,
-   tacticFailed, typeExpected, binderMismatch, private_, duplicateDeclaration,
+   tacticFailed, typeExpected, binderMismatch, private_, duplicateDeclaration, unsupportedSyntax,
    duplicateHypothesis, duplicateConstructor, shadowedRecursive, notStructural, unknownSyntax, unknownClass,
-   unknownDeclaration, simpLemmaNotEquation, simpLemmaConditional, quantity, kernelRejected, parseError]
+   unknownDeclaration, simpLemmaNotEquation, simpLemmaConditional, quantity, kernelRejected, testFailure, parseError]
 
 /-- The code a message is reported with: internal codes become the public ones. -/
 def reported (code : String) : String :=

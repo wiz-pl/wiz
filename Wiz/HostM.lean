@@ -1,0 +1,206 @@
+import Wiz.HostMFfi
+import Wiz.Elab.Command
+import Wiz.Rig.Instances
+
+/-!
+# The Lean host's implementation of `lib/Elab.wiz`
+
+`lib/Elab.wiz` declares the request chain `Elab.HostM` and the data an upper layer
+(formatter, command loop) needs. `Wiz/HostMFfi.lean` owns the *values*: the checked
+encoders/decoders for `Elab.PD`/`Elab.Format`/`Elab.Stx`/`Elab.Ty` and the validators
+that make a malformed runtime value a named error at the boundary. This module owns the
+*interpreter*: `runHostM` answers `formats` and `source` (the formatter's requests);
+`runHostMIn` also answers the typed witness (`elabTm`/`evalTm`) from a `CommandState`,
+and names every other request as unanswered. Each request's tag **and field count** is
+checked before its continuation is applied.
+
+Tags (`lib/Elab.wiz`, declaration order):
+
+    Elab.HostM: 0 pure | 1 formats | 2 source | 3 spans | 4 lookup | 5 declare
+                6 freshMeta | 7 unify | 8 option | 9 report | 10 elabTm | 11 evalTm
+                12 checkTm
+    Elab.Ty:    0 nat | 1 bool | 2 string | 3 unit | 4 pi | 5 host
+
+The typed witness is the first kernel-wiring slice: `elabTm` elaborates a term `Stx` at a
+base code (nat/bool/string), checks the inferred type's head against the code, and returns
+the term reflected as the Wiz `Expr` (`reflect`, the tactic boundary's encoding); `evalTm`
+reifies it, checks the type index, whnf-normalises it and reflects the normal form. The
+host keeps the handle array (`reflect`'s opaque terms) across the run, so the `Tm`/`Val`
+values it hands back are valid within the same `runHostMIn`; a `Tm` does not carry the
+handles, so carrying it to another host run is not wired (a named error, not a wrong
+term). `checkTm` (inference) and the command-level requests stay unanswered until their
+consumer exists.
+-/
+
+namespace Wiz.HostM
+
+/-- The number of fields each `HostM` request constructor carries. -/
+def requestArity : Nat → Nat
+  | 0 => 1 -- pure a
+  | 1 => 1 -- formats k
+  | 2 => 1 -- source k
+  | 3 => 2 -- spans stx k
+  | 4 => 2 -- lookup n k
+  | 5 => 2 -- declare d k
+  | 6 => 2 -- freshMeta hint k
+  | 7 => 3 -- unify a b k
+  | 8 => 2 -- option key k
+  | 9 => 3 -- report sev msg k
+  | 10 => 3 -- elabTm stx ty k
+  | 11 => 3 -- evalTm ty t k
+  | 12 => 2 -- checkTm stx k
+  | _ => 0
+
+def requestName : Nat → String
+  | 0 => "pure"
+  | 1 => "formats"
+  | 2 => "source"
+  | 3 => "spans"
+  | 4 => "lookup"
+  | 5 => "declare"
+  | 6 => "freshMeta"
+  | 7 => "unify"
+  | 8 => "option"
+  | 9 => "report"
+  | 10 => "elabTm"
+  | 11 => "evalTm"
+  | 12 => "checkTm"
+  | t => s!"request {t}"
+
+/-- The host's state across one `runHostMIn`: the elaborator state the typed witness
+answers from, and the opaque-term handles `reflect`/`reify` share (so a `Tm`/`Val` the
+host built can be read back by the same run). -/
+structure HostCtx where
+  st : CommandState ZeroOneMany := {}
+  handles : Array (Term ZeroOneMany × Nat) := #[]
+
+/-- The head name of a type, when it has one (`Nat`, `Bool`, `String`, …): the same
+inspection `#eval` uses for `Bool`'s constructor readback. -/
+def hintOf (ty : VTy ZeroOneMany) : Option Name :=
+  match whnf ty with
+  | .mu _ _ _ _ _ (some (T, _, _)) _ => some T
+  | .nu _ _ _ _ _ (some (T, _, _)) => some T
+  | _ => none
+
+/-- The three base codes the first typed-witness slice wires, and the kernel type name
+`Elab.El` denotes for each. -/
+def baseHint (tag : Nat) : Except String Name :=
+  match tag with
+  | 0 => .ok "Nat"
+  | 1 => .ok "Bool"
+  | 2 => .ok "String"
+  | _ => .error "the typed witness wires nat, bool and string (the decoder refused this code)"
+
+/-- Run an `ElabM` action with the state's registrations, as the `#eval` command does. -/
+def runSt (st : CommandState ZeroOneMany) (x : ElabM ZeroOneMany α) :
+    Except (ElabError ZeroOneMany) α :=
+  (runElabH (macros := st.macros) (builtins := st.builtins) (procMacros := st.procMacros)
+    (tactics := st.tactics) (termElabs := st.termElabs) (simpLemmas := st.simpLemmas)
+    (matchPats := st.matchPats) (metaCode := st.metaCode) (classes := st.classes)
+    (instances := st.instances) (termInfo := st.termInfo) st.globals x).1
+
+/-- Elaborate `stx` at a base code: infer, zonk, check the inferred type's head against
+the code, and reflect the term as the Wiz `Expr` (returning the updated handles). -/
+def elaborateBase (st : CommandState ZeroOneMany) (tag : Nat) (stx : Syntax) :
+    Except String (RVal × Array (Term ZeroOneMany × Nat)) := do
+  let want ← baseHint tag
+  let t ← match runSt st do
+    let (t, vty) ← Elab.infer {} stx
+    solveSortConstraints
+    let t ← zonk 0 t
+    ensureNoMVars t stx.info
+    match hintOf vty with
+    | some h => if h == want then pure t else throwAt stx.info s!"elabTm: expected {want}, the term has type head {h}"
+    | none => throwAt stx.info s!"elabTm: expected {want}, the term's type has no head name"
+  with
+  | .error e => throw s!"elabTm: {e.msg}"
+  | .ok t => pure t
+  let (expr, hs) := (Elab.reflect t 0).run #[]
+  pure (expr, hs)
+
+/-- Evaluate a `Tm` reflected at a base code: reify it, check the type index, whnf it
+and reflect the normal form. The handles are the run's (the `Tm` was built by it). -/
+def evalBase (ctx : HostCtx) (tag : Nat) (exprR : RVal) :
+    Except String (RVal × Array (Term ZeroOneMany × Nat)) := do
+  let want ← baseHint tag
+  let (expr, hs) ← match runSt ctx.st do
+    let t ← Elab.reify ctx.handles exprR 0
+    match Wiz.infer { globals := ctx.st.globals, proof := true } t with
+    | .error e => throwAt {} s!"evalTm: the kernel type check failed: {e}"
+    | .ok (vty, _) =>
+      match hintOf vty with
+      | some h => if h == want then pure () else throwAt {} s!"evalTm: the term has type head {h}, not {want} (code {tag})"
+      | none => throwAt {} s!"evalTm: the term's type has no head name, not {want}"
+      -- the type-directed reflect: constructor values are encoded by name (the plain
+      -- `reflect` marks data opaque), so a Bool reads back as `Expr.const "Bool.true"`
+      let t ← Elab.whnfTerm {} t
+      let (r, hs) ← (Elab.reflectT (Elab.RCtx.ofLocal {}) t (some vty)).run ctx.handles
+      pure (r, hs)
+  with
+  | .error e => throw s!"evalTm: {e.msg}"
+  | .ok p => pure p
+  pure (expr, hs)
+
+/-- Interpret a `HostM` value from `ctx`: `formats`/`source` from the driver, `pure`
+returns, `elabTm`/`evalTm` from the host elaborator/kernel; every other request says so
+by name. The `HostCtx` (handles) is threaded through the typed requests. -/
+partial def runHostMIn (ctx : HostCtx) (code : Code) (formats source : RVal) (v : RVal) :
+    Except String (RVal × HostCtx) :=
+  match v with
+  | .obj t fs =>
+    let arity := requestArity t
+    if arity == 0 then .error s!"Elab.HostM: unknown request tag {t}"
+    else if fs.size != arity then
+      .error s!"Elab.HostM.{requestName t}: {fs.size} fields, expected {arity}"
+    else match t with
+      | 0 => .ok (fs[0]!, ctx)
+      | 1 => runHostMIn ctx code formats source (apply code fs[0]! formats)
+      | 2 => runHostMIn ctx code formats source (apply code fs[0]! source)
+      | 3 => .error "Elab.HostM.spans: the host has no consumer for this request yet"
+      | 4 => .error "Elab.HostM.lookup: the host has no consumer for this request yet"
+      | 5 => .error "Elab.HostM.declare: the host has no consumer for this request yet"
+      | 6 => .error "Elab.HostM.freshMeta: the host has no consumer for this request yet"
+      | 7 => .error "Elab.HostM.unify: the host has no consumer for this request yet"
+      | 8 => .error "Elab.HostM.option: the host has no consumer for this request yet"
+      | 9 => .error "Elab.HostM.report: the host has no consumer for this request yet"
+      | 10 => do
+        let stx ← HostMFfi.decodeStx fs[0]!
+        let tag ← HostMFfi.decodeTy fs[1]!
+        let (expr, hs) ← elaborateBase ctx.st tag stx
+        let tm := Wiz.Elab.mkCon 0 [expr]
+        runHostMIn { ctx with handles := hs } code formats source (apply code fs[2]! tm)
+      | 11 => do
+        let tag ← HostMFfi.decodeTy fs[0]!
+        let exprR ← HostMFfi.decodeTmExpr fs[1]!
+        let (expr, hs) ← evalBase ctx tag exprR
+        let val := Wiz.Elab.mkCon 0 [expr]
+        runHostMIn { ctx with handles := hs } code formats source (apply code fs[2]! val)
+      | 12 => .error "Elab.HostM.checkTm: inference is not wired yet (elabTm/evalTm are)"
+      | _ => .error s!"Elab.HostM: unknown request tag {t}"
+  | .stuck m => .error s!"Elab.HostM: {m}"
+  | _ => .error "Elab.HostM: malformed request chain (not a constructor value)"
+
+/-- Interpret a `HostM` value with no elaborator state: the formatter's requests
+(`formats`/`source`) and `pure`. A typed request in this mode says it needs the host
+state rather than inventing one. -/
+def runHostM (code : Code) (formats source : RVal) (v : RVal) : Except String RVal :=
+  match runHostMIn {} code formats source v with
+  | .error e => .error e
+  | .ok (r, _) => .ok r
+
+/-- The checked `Option String` a formatter returns. -/
+def decodeOptionString (v : RVal) : Except String (Option String) :=
+  match v with
+  | .obj 0 fs =>
+    if fs.isEmpty then .ok none
+    else .error s!"Elab.HostM result: Option.none has {fs.size} fields"
+  | .obj 1 fs =>
+    if fs.size != 1 then .error s!"Elab.HostM result: Option.some has {fs.size} fields"
+    else do
+      Wiz.HostMFfi.checkString fs[0]!
+      match fs[0]!.toString? with
+      | some s => .ok (some s)
+      | none => .error "Elab.HostM result: Option.some does not hold a String"
+  | _ => .error "Elab.HostM result: not an Option"
+
+end Wiz.HostM

@@ -1,0 +1,16 @@
+# scry's save-presence premise pack (A1: one operation is one save)
+#
+# A `kind forbidden` rule reports each direct commit call. It is a call-presence probe,
+# not the atomicity property: it does not know which context the save is on, whether a
+# caller also saves, or whether two saves are ordered. The count is the premise.
+#
+#   scry cs DIR --rules scry/rules/save-presence.scry
+#
+# Names match with `*` as a wildcard over the whole callee name, so the receiver's
+# spelling (`db.SaveChangesAsync`, `DbContext.SaveChangesAsync`) is irrelevant.
+rule save-presence
+  kind forbidden
+  severity note
+  message A commit call is present (call presence, not the one-operation-one-save property)
+  call *SaveChangesAsync
+end

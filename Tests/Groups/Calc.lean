@@ -62,14 +62,14 @@ def t3 (a b c : Int) (h1 : a = b) (h2 : b ≤ c) : a ≤ c :=
 "
 
 def ratCalc : String := "import Rat
-def t (p q r s : Q) (h1 : p ≈ q) (h2 : q ≤ r) (h3 : r < s) : p < s :=
+def t (p q r s : Rat.Q) (h1 : p ≈ q) (h2 : q ≤ r) (h3 : r < s) : p < s :=
   calc p ≈ q := h1
        _ ≤ r := h2
        _ < s := h3
-def t2 (p q r : Q) (h1 : p ≤ q) (h2 : q ≈ r) : p ≤ r :=
+def t2 (p q r : Rat.Q) (h1 : p ≤ q) (h2 : q ≈ r) : p ≤ r :=
   calc p ≤ q := h1
        _ ≈ r := h2
-def t3 (p q r s : Q) (h1 : p ≈ q) (h2 : q ≈ r) (h3 : r ≈ s) : p ≈ s :=
+def t3 (p q r s : Rat.Q) (h1 : p ≈ q) (h2 : q ≈ r) (h3 : r ≈ s) : p ≈ s :=
   calc p ≈ q := h1
        _ ≈ r := h2
        _ ≈ s := h3
@@ -96,38 +96,38 @@ the carrier a variable, so the equations stay neutral and are not computed away)
 `Type`-only versions cannot check the second use. `calc` stays at `Type`: its `Trans`
 instance must be monomorphic or level inference fails (see `lib/Logic.wiz`). -/
 def levelEquality : String := "import Logic
--- Eq.symm at Type 0 and Type 1
-def symm0 {A : Type} {a b : A} (e : a = b) : b = a := Eq.symm e
-def symm1 {A : Type 1} {a b : A} (e : a = b) : b = a := Eq.symm e
--- Eq.trans at each
-def trans0 {A : Type} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c := Eq.trans e1 e2
-def trans1 {A : Type 1} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c := Eq.trans e1 e2
--- Eq.congrArg at each
-def congr0 {A B : Type} (f : A → B) {a b : A} (e : a = b) : f a = f b := Eq.congrArg f e
-def congr1 {A B : Type 1} (f : A → B) {a b : A} (e : a = b) : f a = f b := Eq.congrArg f e
--- Eq.congrArg2 at each
+-- Logic.Eq.symm at Type 0 and Type 1
+def symm0 {A : Type} {a b : A} (e : a = b) : b = a := Logic.Eq.symm e
+def symm1 {A : Type 1} {a b : A} (e : a = b) : b = a := Logic.Eq.symm e
+-- Logic.Eq.trans at each
+def trans0 {A : Type} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c := Logic.Eq.trans e1 e2
+def trans1 {A : Type 1} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c := Logic.Eq.trans e1 e2
+-- Logic.Eq.congrArg at each
+def congr0 {A B : Type} (f : A → B) {a b : A} (e : a = b) : f a = f b := Logic.Eq.congrArg f e
+def congr1 {A B : Type 1} (f : A → B) {a b : A} (e : a = b) : f a = f b := Logic.Eq.congrArg f e
+-- Logic.Eq.congrArg2 at each
 def congr2a {A B C : Type} (f : A → B → C) {a a' : A} {b b' : B} (e : a = a') (e' : b = b') :
-    f a b = f a' b' := Eq.congrArg2 f e e'
+    f a b = f a' b' := Logic.Eq.congrArg2 f e e'
 def congr2b {A B C : Type 1} (f : A → B → C) {a a' : A} {b b' : B} (e : a = a') (e' : b = b') :
-    f a b = f a' b' := Eq.congrArg2 f e e'
--- Eq.substProp at each
+    f a b = f a' b' := Logic.Eq.congrArg2 f e e'
+-- Logic.Eq.substProp at each
 def subst0 {A : Type} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b :=
-  Eq.substProp P e h
+  Logic.Eq.substProp P e h
 def subst1 {A : Type 1} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b :=
-  Eq.substProp P e h
--- Eq.mp'/Eq.mpr' at each
-def mp0 {A : Type} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b := Eq.mp' P e h
-def mp1 {A : Type 1} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b := Eq.mp' P e h
-def mpr0 {A : Type} {a b : A} (P : A → Prop) (e : a = b) (h : P b) : P a := Eq.mpr' P e h
-def mpr1 {A : Type 1} {a b : A} (P : A → Prop) (e : a = b) (h : P b) : P a := Eq.mpr' P e h
--- Eq.via at each
-def via0 {A : Type} {a b c : A} (h1 : a = b) (h2 : b = c) : a = c := Eq.via b h1 h2
-def via1 {A : Type 1} {a b c : A} (h1 : a = b) (h2 : b = c) : a = c := Eq.via b h1 h2
--- funext and congrFun at each
-def fun0 {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) : f = g := funext h
-def fun1 {A B : Type 1} (f g : A → B) (h : (x : A) → f x = g x) : f = g := funext h
-def cf0 {A B : Type} (f g : A → B) (e : f = g) (x : A) : f x = g x := congrFun e x
-def cf1 {A B : Type 1} (f g : A → B) (e : f = g) (x : A) : f x = g x := congrFun e x
+  Logic.Eq.substProp P e h
+-- Logic.Eq.mp'/Eq.mpr' at each
+def mp0 {A : Type} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b := Logic.Eq.mp' P e h
+def mp1 {A : Type 1} {a b : A} (P : A → Prop) (e : a = b) (h : P a) : P b := Logic.Eq.mp' P e h
+def mpr0 {A : Type} {a b : A} (P : A → Prop) (e : a = b) (h : P b) : P a := Logic.Eq.mpr' P e h
+def mpr1 {A : Type 1} {a b : A} (P : A → Prop) (e : a = b) (h : P b) : P a := Logic.Eq.mpr' P e h
+-- Logic.Eq.via at each
+def via0 {A : Type} {a b c : A} (h1 : a = b) (h2 : b = c) : a = c := Logic.Eq.via b h1 h2
+def via1 {A : Type 1} {a b c : A} (h1 : a = b) (h2 : b = c) : a = c := Logic.Eq.via b h1 h2
+-- Logic.funext and Logic.congrFun at each
+def fun0 {A B : Type} (f g : A → B) (h : (x : A) → f x = g x) : f = g := Logic.funext h
+def fun1 {A B : Type 1} (f g : A → B) (h : (x : A) → f x = g x) : f = g := Logic.funext h
+def cf0 {A B : Type} (f g : A → B) (e : f = g) (x : A) : f x = g x := Logic.congrFun e x
+def cf1 {A B : Type 1} (f g : A → B) (e : f = g) (x : A) : f x = g x := Logic.congrFun e x
 -- calc over = at Type 0 (unchanged: the Trans instance stays monomorphic)
 def chain {A : Type} {a b c : A} (e1 : a = b) (e2 : b = c) : a = c :=
   calc a = b := e1
@@ -155,9 +155,9 @@ def userCalc : String := "import Nat
 def Same (a b : Nat) : Prop := (a ≤ b) ∧ (b ≤ a)
 infix:50 \" ≈≈ \" => Same
 def Same.trans {a b c : Nat} (h1 : a ≈≈ b) (h2 : b ≈≈ c) : a ≈≈ c :=
-  And.intro (Nat.le_trans a b c h1.1 h2.1) (Nat.le_trans c b a h2.2 h1.2)
-instance {a b c : Nat} : Trans (a ≈≈ b) (b ≈≈ c) (a ≈≈ c) :=
-  Trans.mk (fun h h' => Same.trans h h')
+  Logic.And.intro (Nat.le_trans a b c h1.1 h2.1) (Nat.le_trans c b a h2.2 h1.2)
+instance {a b c : Nat} : Logic.Trans (a ≈≈ b) (b ≈≈ c) (a ≈≈ c) :=
+  Logic.Trans.mk (fun h h' => Same.trans h h')
 def t (a b c : Nat) (h1 : a ≈≈ b) (h2 : b ≈≈ c) : a ≈≈ c :=
   calc a ≈≈ b := h1
        _ ≈≈ c := h2

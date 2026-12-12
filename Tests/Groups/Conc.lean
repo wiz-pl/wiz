@@ -12,39 +12,40 @@ namespace Tests.Elab
 
 /-- The dependent protocol of docs/stages/25-concurrency.md: send a length `n`, then `n`
 numbers, receive their sum; the server and client as pure processes and over channels. -/
-def concSum : String := "import IO
+def concSum : String := "import Deriving
+import IO
 import Session
-def sendMany (k : Proto) : Nat → Proto
+def sendMany (k : Session.Proto) : Nat → Session.Proto
   | .zero => k
   | .succ n => .send Nat (fun _ => sendMany k n)
-def ack : Proto := .recv Nat (fun _ => .done)
-def sumProto : Proto := .send Nat (fun n => sendMany ack n)
-def nums : (n : Nat) → Proc Nat (sendMany ack n)
+def ack : Session.Proto := .recv Nat (fun _ => .done)
+def sumProto : Session.Proto := .send Nat (fun n => sendMany ack n)
+def nums : (n : Nat) → Session.Proc Nat (sendMany ack n)
   | .zero => fun s => s
   | .succ n => (n + 1, nums n)
-def client (m : Nat) : Proc Nat sumProto := (m, nums m)
-def serverMany : (n : Nat) → (acc : Nat) → Proc Unit (Proto.dual (sendMany ack n))
+def client (m : Nat) : Session.Proc Nat sumProto := (m, nums m)
+def serverMany : (n : Nat) → (acc : Nat) → Session.Proc Unit (Session.Proto.dual (sendMany ack n))
   | .zero, acc => (acc, ())
   | .succ n, acc => fun x => serverMany n (acc + x)
-def server : Proc Unit (Proto.dual sumProto) := fun n => serverMany n 0
-def serveMany : (n : Nat) → (acc : Nat) → (1 c : Chan (Proto.dual (sendMany ack n))) → IO Unit
-  | .zero, acc => fun c => Chan.send c acc (fun c' => Chan.close c' (IO.pure ()))
+def server : Session.Proc Unit (Session.Proto.dual sumProto) := fun n => serverMany n 0
+def serveMany : (n : Nat) → (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (sendMany ack n))) → IO Unit
+  | .zero, acc => fun c => Session.Chan.send c acc (fun c' => Session.Chan.close c' (IO.pure ()))
   | .succ n, acc => fun c =>
-      Chan.recv c (fun x c' => serveMany n (acc + x) c')
-def serve (1 c : Chan (Proto.dual sumProto)) : IO Unit :=
-  Chan.recv c (fun n c' => serveMany n 0 c')
-def sendNums : (n : Nat) → (1 c : Chan (sendMany ack n)) → IO Nat
-  | .zero => fun c => Chan.recv c (fun s c' => Chan.close c' (IO.pure s))
-  | .succ n => fun c => Chan.send c (n + 1) (fun c' => sendNums n c')
-def runClient (m : Nat) (1 c : Chan sumProto) : IO Nat :=
-  Chan.send c m (fun c' => sendNums m c')
+      Session.Chan.recv c (fun x c' => serveMany n (acc + x) c')
+def serve (1 c : Session.Chan (Session.Proto.dual sumProto)) : IO Unit :=
+  Session.Chan.recv c (fun n c' => serveMany n 0 c')
+def sendNums : (n : Nat) → (1 c : Session.Chan (sendMany ack n)) → IO Nat
+  | .zero => fun c => Session.Chan.recv c (fun s c' => Session.Chan.close c' (IO.pure s))
+  | .succ n => fun c => Session.Chan.send c (n + 1) (fun c' => sendNums n c')
+def runClient (m : Nat) (1 c : Session.Chan sumProto) : IO Nat :=
+  Session.Chan.send c m (fun c' => sendNums m c')
 "
 
 /-- A chain of threads: each adds one to every element of a list and passes it on; the
 last sums, and the sum travels back up. -/
 def concChain : String := "import IO
 import Session
-def Q : Proto := .send (List Nat) (fun _ => .recv Nat (fun _ => .done))
+def Q : Session.Proto := .send (List Nat) (fun _ => .recv Nat (fun _ => .done))
 def bump : List Nat → List Nat
   | .nil => .nil
   | .cons x xs => .cons (x + 1) (bump xs)
@@ -54,42 +55,42 @@ def total : List Nat → Nat
 def upto : Nat → List Nat
   | .zero => .nil
   | .succ n => .cons n (upto n)
-def stage : Nat → (1 c : Chan (Proto.dual Q)) → IO Unit
-  | .zero => fun c => Chan.recv c (fun xs c' =>
-      Chan.send c' (total xs) (fun c'' => Chan.close c'' (IO.pure ())))
-  | .succ n => fun c => Chan.recv c (fun xs c' =>
-      Chan.fork Q (stage n) (fun d => Chan.send d (bump xs) (fun d' =>
-        Chan.recv d' (fun s d'' => Chan.close d''
-          (Chan.send c' s (fun c'' => Chan.close c'' (IO.pure ())))))))
+def stage : Nat → (1 c : Session.Chan (Session.Proto.dual Q)) → IO Unit
+  | .zero => fun c => Session.Chan.recv c (fun xs c' =>
+      Session.Chan.send c' (total xs) (fun c'' => Session.Chan.close c'' (IO.pure ())))
+  | .succ n => fun c => Session.Chan.recv c (fun xs c' =>
+      Session.Chan.fork Q (stage n) (fun d => Session.Chan.send d (bump xs) (fun d' =>
+        Session.Chan.recv d' (fun s d'' => Session.Chan.close d''
+          (Session.Chan.send c' s (fun c'' => Session.Chan.close c'' (IO.pure ())))))))
 def shared : List Nat := upto 100
-def main : IO Unit := Chan.fork Q (stage 50) (fun d =>
-  Chan.send d shared (fun d' => Chan.recv d' (fun s d'' =>
-    Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
+def main : IO Unit := Session.Chan.fork Q (stage 50) (fun d =>
+  Session.Chan.send d shared (fun d' => Session.Chan.recv d' (fun s d'' =>
+    Session.Chan.close d'' (IO.bind (IO.println (Nat.toString s)) (fun _ => IO.println (Nat.toString (total shared)))))))
 "
 
 /-- A cancellable protocol (decision CS13): up to `n` numbers, each one a value or a
 cancel. -/
 def concCancel : String := "import IO
 import Session
-def items : Nat → Proto
+def items : Nat → Session.Proto
   | .zero => .done
-  | .succ n => Proto.sendC Nat (fun _ => items n)
-def onMsg (n acc : Nat) (serve : (acc : Nat) → (1 c : Chan (Proto.dual (items n))) → IO Unit) :
-    (m : Msg Nat) → (1 c : Chan (Proto.dual (Msg.next (fun _ => items n) m))) → IO Unit
+  | .succ n => Session.Proto.sendC Nat (fun _ => items n)
+def onMsg (n acc : Nat) (serve : (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit) :
+    (m : Session.Msg Nat) → (1 c : Session.Chan (Session.Proto.dual (Session.Msg.next (fun _ => items n) m))) → IO Unit
   | .val x => fun c => serve (acc + x) c
-  | .cancel => fun c => Chan.close c (IO.println (String.append \"cancelled after \" (Nat.toString acc)))
-def serveItems : (n : Nat) → (acc : Nat) → (1 c : Chan (Proto.dual (items n))) → IO Unit
-  | .zero, acc => fun c => Chan.close c (IO.println (String.append \"all: \" (Nat.toString acc)))
+  | .cancel => fun c => Session.Chan.close c (IO.println (String.append \"cancelled after \" (Nat.toString acc)))
+def serveItems : (n : Nat) → (acc : Nat) → (1 c : Session.Chan (Session.Proto.dual (items n))) → IO Unit
+  | .zero, acc => fun c => Session.Chan.close c (IO.println (String.append \"all: \" (Nat.toString acc)))
   | .succ n, acc => fun c =>
-      Chan.recv c (fun m c' => onMsg n acc (serveItems n) m c')
-def client (1 c : Chan (items 3)) : IO Unit :=
-  Chan.send c (.val 10) (fun c1 =>
-    Chan.send c1 (.val 20) (fun c2 =>
-      Chan.cancel c2 (IO.pure ())))
-def full (1 c : Chan (items 2)) : IO Unit :=
-  Chan.send c (.val 1) (fun c1 =>
-    Chan.send c1 (.val 2) (fun c2 => Chan.close c2 (IO.pure ())))
-def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
+      Session.Chan.recv c (fun m c' => onMsg n acc (serveItems n) m c')
+def client (1 c : Session.Chan (items 3)) : IO Unit :=
+  Session.Chan.send c (.val 10) (fun c1 =>
+    Session.Chan.send c1 (.val 20) (fun c2 =>
+      Session.Chan.cancel c2 (IO.pure ())))
+def full (1 c : Session.Chan (items 2)) : IO Unit :=
+  Session.Chan.send c (.val 1) (fun c1 =>
+    Session.Chan.send c1 (.val 2) (fun c2 => Session.Chan.close c2 (IO.pure ())))
+def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)
 "
 
 /-- Eight threads bump one counter a thousand times each (MVar.modify: the linear
@@ -99,20 +100,20 @@ two cases below do. -/
 def concCounter : String := "import IO
 import Session
 import MVar
-def worker (m : MVar Nat) (l : Lock) : Nat → IO Unit
+def worker (m : MVar Nat) (l : MVar.Lock) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ n => IO.bind (MVar.modify m (fun x => x + 1)) (fun _ =>
-      IO.bind (Lock.with l (IO.pure ())) (fun _ => worker m l n))
-def spawnN (m : MVar Nat) (l : Lock) (done : MVar Nat) : Nat → IO Unit
+      IO.bind (MVar.Lock.with l (IO.pure ())) (fun _ => worker m l n))
+def spawnN (m : MVar Nat) (l : MVar.Lock) (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
-      (fun c => Chan.close c (spawnN m l done k))
+  | .succ k => Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (IO.bind (worker m l 1000) (fun _ => MVar.put done 1)))
+      (fun c => Session.Chan.close c (spawnN m l done k))
 def waitN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
   | .succ k => IO.bind (MVar.take done) (fun _ => waitN done k)
 def main : IO Unit := do1
   m ← MVar.newFull 0;
-  l ← Lock.new;
+  l ← MVar.Lock.new;
   done ← MVar.new (A := Nat);
   spawnN m l done 8;
   waitN done 8;
@@ -135,8 +136,8 @@ def sumN : Nat → Stream Nat → Nat
   | .succ k, s => s.head + sumN k s.tail
 def main : IO Unit := IO.bind (MVar.new (A := Nat)) (fun r =>
   let s := natsFrom 0;
-  Chan.fork Proto.done (fun c => Chan.close c (MVar.put r (sumN 2000 s)))
-    (fun c => Chan.close c (IO.bind (MVar.take r) (fun a =>
+  Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put r (sumN 2000 s)))
+    (fun c => Session.Chan.close c (IO.bind (MVar.take r) (fun a =>
       IO.println (Nat.toString (a + sumN 2000 s))))))
 "
 
@@ -159,8 +160,8 @@ def work : Nat → Nat → Nat
   | .succ k, acc => work k (acc + sum table + lazySum ())
 def spawnN (done : MVar Nat) : Nat → IO Unit
   | .zero => IO.pure ()
-  | .succ k => Chan.fork Proto.done (fun c => Chan.close c (MVar.put done (work 100 0)))
-      (fun c => Chan.close c (spawnN done k))
+  | .succ k => Session.Chan.fork Session.Proto.done (fun c => Session.Chan.close c (MVar.put done (work 100 0)))
+      (fun c => Session.Chan.close c (spawnN done k))
 def waitN (done : MVar Nat) : Nat → Nat → IO Nat
   | .zero, acc => IO.pure acc
   | .succ k, acc => IO.bind (MVar.take done) (fun n => waitN done k (acc + n))
@@ -186,9 +187,9 @@ def verdict (r : Except String ExitStatus) : Nat :=
     | _ => 0
   | .error _ => 0
 def both (c : Child) (m : MVar Nat) : IO Unit :=
-  Chan.fork Proto.done
-    (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
-    (fun ch => Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
+  Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
+    (fun ch => Session.Chan.close ch (IO.bind (Child.wait c) (fun r => MVar.put m (verdict r))))
 def main : IO Unit := do
   c ← Process.spawnRaw \"sleep\" (.cons \"0.3\" .nil) 0 1 1;
   m ← MVar.new (A := Nat);
@@ -226,9 +227,9 @@ def main : IO Unit := EIO.toIO (do
   FS.writeFile p (fill 400 \"\");
   f ← File.open p \"r\";
   m ← EIO.lift (MVar.new (A := Nat));
-  n ← EIO.lift (Chan.fork Proto.done
-    (fun ch => Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
-    (fun ch => Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
+  n ← EIO.lift (Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (IO.bind (spin f 100000) (fun x => MVar.put m x)))
+    (fun ch => Session.Chan.close ch (IO.bind (Clock.sleep (Duration.millis 10)) (fun _ =>
       IO.bind (File.close f) (fun _ => MVar.take m)))));
   FS.removeAll d;
   EIO.lift (IO.println (match Nat.beq n 1 with | .true => \"closed\" | .false => \"finished\")))
@@ -295,9 +296,9 @@ def main : IO Unit := EIO.toIO (do
   let p := Path.join d \"moved.txt\";
   FS.writeFile p \"moved\\n\";
   m ← EIO.lift (MVar.new (A := String));
-  EIO.lift (Chan.fork Proto.done
-    (fun ch => Chan.close ch (reader p m))
-    (fun ch => Chan.close ch (IO.bind (MVar.take m) (fun s =>
+  EIO.lift (Session.Chan.fork Session.Proto.done
+    (fun ch => Session.Chan.close ch (reader p m))
+    (fun ch => Session.Chan.close ch (IO.bind (MVar.take m) (fun s =>
       IO.bind (FS.removeAll d) (fun _ => IO.println s))))))
 "
 
@@ -349,55 +350,55 @@ def concGroup : Group where
   parallel := true
   cases := [
     { name := "a dependent protocol: the pure semantics `link` runs it", run := fun _ =>
-        okLibs (concSum ++ "#eval (link sumProto (client 100) server).1") ["5050"] },
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 100) server).1") ["5050"] },
     { name := "the same protocol over a channel, server in a new thread", run := fun _ =>
-        cRunLibs (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        cRunLibs (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 1000 c) (fun s => IO.println (Nat.toString s)))") "500500\n" },
-    { name := "Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
-        okLibs (concSum ++ "#eval (link sumProto (client 300) server).1") ["45150"]
-        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Proc.runLinked sumProto (client 300) server)\n" ++
-          "  (fun r => IO.bind Chan.forks (fun k =>\n" ++
+    { name := "Session.Proc.runLinked: the model is `link` and starts no thread; compiled code runs one (differential: the fork count must be 1)", run := fun _ => do
+        okLibs (concSum ++ "#eval (Session.link sumProto (client 300) server).1") ["45150"]
+        cRunLibs (concSum ++ "def main : IO Unit := IO.bind (Session.Proc.runLinked sumProto (client 300) server)\n" ++
+          "  (fun r => IO.bind Session.Chan.forks (fun k =>\n" ++
           "    IO.println (String.append (Nat.toString r.1) (String.append \" forks \" (Nat.toString k)))))")
           "45150 forks 1\n" },
     { name := "a chain of 51 threads; endpoints move into children", run := fun _ =>
         cRunLibs concChain "9950\n4950\n" },
     { name := "cancellation is a branch of the protocol", run := fun _ => do
         cRunLibs concCancel "cancelled after 30\n"
-        cRunLibs (concCancel.replace "def main : IO Unit := Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
-          "def main : IO Unit := Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
+        cRunLibs (concCancel.replace "def main : IO Unit := Session.Chan.fork (items 3) (serveItems 3 0) (fun c => client c)" "" ++
+          "def main : IO Unit := Session.Chan.fork (items 2) (serveItems 2 0) (fun c => full c)") "all: 3\n" },
     { name := "owned handles (lib/Handle.wiz): released exactly once, no use after release", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- write a file through an owned handle, release it, read it back\n" ++
           "def writeLog (p : String) : EIO Unit :=\n" ++
-          "  File.withOwned p \"w\" (fun f o =>\n" ++
+          "  Handle.File.withOwned p \"w\" (fun f o =>\n" ++
           "    Handle.use f o (fun f => File.write f \"one\\n\") (fun r1 o =>\n" ++
           "    Handle.use f o (fun f => File.write f \"two\\n\") (fun r2 o =>\n" ++
-          "    File.releaseOwned f o (fun r => IO.pure r))))\n" ++
+          "    Handle.File.releaseOwned f o (fun r => IO.pure r))))\n" ++
           "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
           "  let p := Path.join d \"log.txt\";\n" ++
           "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
           "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
-        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o => EIO.pure ())" "quantity 1"
-        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o =>\n  File.releaseOwned f o (fun _ => File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
-        failsLibs "import Handle\n-- used after release\ndef after (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o =>\n  File.releaseOwned f o (fun _ => Handle.use f o (fun f => File.write f \"x\") (fun r o => File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
-        failsLibs "import Handle\ndef forge (f : File) : IO (Owned f) := Owned.mint" "private"
-        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : EIO Unit := File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => File.write f \"after release\\n\") (fun r o2 =>\n  File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
-        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : File) : EIO Unit := Handle.with (EIO.pure f) (fun g o => File.releaseOwned g o (fun r => IO.pure r))" "private" },
+        failsLibs "import Handle\n-- a handle that is never released\ndef leak (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => EIO.pure ())" "quantity 1"
+        failsLibs "import Handle\n-- released twice\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.File.releaseOwned f o (fun r => IO.pure r)))" "quantity 1"
+        failsLibs "import Handle\n-- used after release\ndef after (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o (fun f => File.write f \"x\") (fun r o => Handle.File.releaseOwned f o (fun r => IO.pure r))))" "quantity 1"
+        failsLibs "import Handle\ndef forge (f : File) : IO (Handle.Owned f) := Handle.Owned.mint" "private"
+        failsLibs "import Handle\n-- a second token for an owned handle (natives-review M6-1): Handle.own is private\ndef twice (p : String) : EIO Unit := Handle.File.withOwned p \"w\" (fun f o => Handle.own f (fun o2 =>\n  Handle.File.releaseOwned f o (fun _ => Handle.use f o2 (fun f => File.write f \"after release\\n\") (fun r o2 =>\n  Handle.File.releaseOwned f o2 (fun r => IO.pure r)))))" "private"
+        failsLibs "import Handle\n-- re-owning an existing handle through `with` (natives-review M6-1): Handle.with is private\ndef again (f : File) : EIO Unit := Handle.with (EIO.pure f) (fun g o => Handle.File.releaseOwned g o (fun r => IO.pure r))" "private" },
     { name := "IO1: actions with a linear result, `x ⇐ e` in do1; owned handles in direct style", run := fun _ => do
         cRunLibs ("import Handle\n" ++
           "-- direct style: the token is threaded through `do1`\n" ++
           "def writeLog (p : String) : EIO Unit :=\n" ++
-          "  File.withOwned p \"w\" (fun f o => do1\n" ++
-          "    (r1, o) ⇐ File.writeOwned f o \"one\\n\";\n" ++
-          "    (r2, o) ⇐ File.writeOwned f o \"two\\n\";\n" ++
-          "    File.closeOwned f o)\n" ++
+          "  Handle.File.withOwned p \"w\" (fun f o => do1\n" ++
+          "    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n" ++
+          "    (r2, o) ⇐ Handle.File.writeOwned f o \"two\\n\";\n" ++
+          "    Handle.File.closeOwned f o)\n" ++
           "def main : IO Unit := EIO.toIO (EIO.bind FS.createTempDir (fun d =>\n" ++
           "  let p := Path.join d \"log.txt\";\n" ++
           "  EIO.bind (writeLog p) (fun _ => EIO.bind (FS.readFile p) (fun s =>\n" ++
           "    EIO.bind (FS.removeAll d) (fun _ => EIO.lift (IO.print s))))))\n") "one\ntwo\n"
         okLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.use : (1 t : Tok) → (n : Nat) → IO1 ((r : Nat) × Tok)\naxiom Tok.close : (1 t : Tok) → IO Unit\ndef prog : IO Nat := do1\n  t ⇐ Tok.new;\n  (r, t) ⇐ Tok.use t 3;\n  Tok.close t;\n  IO.pure r"
         failsLibs "import IO\naxiom Tok : Type\naxiom Tok.new : IO1 Tok\naxiom Tok.close : (1 t : Tok) → IO Unit\n-- the token is dropped\ndef leak : IO Nat := do1\n  t ⇐ Tok.new;\n  IO.pure 3" "quantity 1"
-        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : EIO Unit :=\n  File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
+        failsLibs "import Handle\n-- the token is not given back to a release (a leak)\ndef leak (p : String) : EIO Unit :=\n  Handle.File.withOwned p \"w\" (fun f o => do1\n    (r1, o) ⇐ Handle.File.writeOwned f o \"one\\n\";\n    IO.pure r1)" "quantity 1" },
     { name := "handles (conc-02): one Child waited on by two threads: both get the status", run := fun _ =>
         cRunLibs concWaitTwice "2\n" },
     { name := "handles (conc-02): a File read while another thread closes it ends in EBADF (stress)", run := fun _ =>
@@ -408,25 +409,25 @@ def concGroup : Group where
         cRunLibs concHandleMoved "moved\n" },
     { name := "handles (conc-02): the ω capture the types allow compiles (the runtime serialises it)", run := fun _ =>
         okLibs ("import Sys\nimport Session\n" ++
-          "def shared (f : File) : IO Unit := Chan.fork Proto.done\n" ++
-          "  (fun c => Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
-          "  (fun c => Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
+          "def shared (f : File) : IO Unit := Session.Chan.fork Session.Proto.done\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (File.readLine f) (fun _ => IO.pure ())))\n" ++
+          "  (fun c => Session.Chan.close c (IO.bind (File.close f) (fun _ => IO.pure ())))") },
     { name := "Ref: cells owned by linear points-to tokens; a function's type is its triple", run := fun _ => do
         cRunLibs ("import Ref\n" ++
           "-- swap through two tokens: the type is the triple {p ↦ a ⋆ q ↦ b} swap {p ↦ b ⋆ q ↦ a}\n" ++
-          "def swap {V B : Type} (p q : Loc V) {0 a b : V} (1 tp : Pts p a) (1 tq : Pts q b)\n" ++
-          "    (1 k : (1 tp : Pts p b) → (1 tq : Pts q a) → IO B) : IO B :=\n" ++
+          "def swap {V B : Type} (p q : Ref.Loc V) {0 a b : V} (1 tp : Ref.Pts p a) (1 tq : Ref.Pts q b)\n" ++
+          "    (1 k : (1 tp : Ref.Pts p b) → (1 tq : Ref.Pts q a) → IO B) : IO B :=\n" ++
           "  Ref.get p tp (fun x ex tp => Ref.get q tq (fun y ey tq =>\n" ++
           "    Ref.set p y tp (fun tp => Ref.set q x tq (fun tq =>\n" ++
-          "      k (Pts.cast ey tp) (Pts.cast ex tq)))))\n" ++
+          "      k (Ref.Pts.cast ey tp) (Ref.Pts.cast ex tq)))))\n" ++
           "def main : IO Unit :=\n" ++
           "  Ref.new 1 (fun p tp => Ref.new 2 (fun q tq =>\n" ++
           "    swap p q tp tq (fun tp tq =>\n" ++
           "      Ref.get p tp (fun x _ tp => Ref.get q tq (fun y _ tq =>\n" ++
           "        Ref.free p tp (Ref.free q tq (IO.println (String.append (Nat.toString x) (String.append \" \" (Nat.toString y))))))))))\n") "2 1\n"
         failsLibs "import Ref\n-- a token can't be dropped\ndef leak : IO Unit := Ref.new 1 (fun p tp => IO.pure ())" "quantity 1"
-        failsLibs "import Ref\n-- the triple in the type is checked: this isn't swap\ndef notSwap {V B : Type} (p q : Loc V) {0 a b : V} (1 tp : Pts p a) (1 tq : Pts q b)\n    (1 k : (1 tp : Pts p b) → (1 tq : Pts q a) → IO B) : IO B := k tp tq" "mismatch"
-        failsLibs "import Ref\n-- tokens can't be forged\ndef forge {V : Type} (l : Loc V) (v : V) : IO ((l : Loc V) × Pts l v) := Ref.newRaw v" "private"
+        failsLibs "import Ref\n-- the triple in the type is checked: this isn't swap\ndef notSwap {V B : Type} (p q : Ref.Loc V) {0 a b : V} (1 tp : Ref.Pts p a) (1 tq : Ref.Pts q b)\n    (1 k : (1 tp : Ref.Pts p b) → (1 tq : Ref.Pts q a) → IO B) : IO B := k tp tq" "mismatch"
+        failsLibs "import Ref\n-- tokens can't be forged\ndef forge {V : Type} (l : Ref.Loc V) (v : V) : IO ((l : Ref.Loc V) × Ref.Pts l v) := Ref.newRaw v" "private"
         -- no use after free: the token is gone
         failsLibs "import Ref\ndef uaf : IO Nat := Ref.new 1 (fun p tp => Ref.free p tp (Ref.get p tp (fun x _ tp => Ref.free p tp (IO.pure x))))" "quantity 1"
         failsLibs "import Ref\n-- a stale token can't read: the cell was written, the old token is gone\ndef stale : IO Nat := Ref.new 1 (fun p tp => Ref.set p 5 tp (fun tp' => Ref.get p tp (fun x _ t => Ref.free p t (Ref.free p tp' (IO.pure x)))))" "quantity 1" },
@@ -446,10 +447,10 @@ def concGroup : Group where
     { name := "closed definitions (CAFs, 15i) used by eight threads at once: a table and a memoised suspension in it", run := fun _ =>
         cRunLibs concCaf "3198400000\n" },
     { name := "WIZ_NO_THREADS (R2): forking, and the waits only another thread could end (empty MVar, full MVar, held lock), stop with a clear message; MVars and locks that never wait work", run := fun _ => do
-        noThreadsFails concCounter "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
-        noThreadsFails (concSum ++ "def main : IO Unit := Chan.fork sumProto serve (fun c =>\n" ++
+        noThreadsFails concCounter "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+        noThreadsFails (concSum ++ "def main : IO Unit := Session.Chan.fork sumProto serve (fun c =>\n" ++
           "  IO.bind (runClient 10 c) (fun s => IO.println (Nat.toString s)))")
-          "wiz: Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
+          "wiz: Session.Chan.fork: threads are not available in this build (WIZ_NO_THREADS)"
         noThreadsFails ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.new (A := Nat);\n" ++
           "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n")
           "wiz: MVar.take of an empty MVar would wait forever: threads are not available in this build"
@@ -460,43 +461,43 @@ def concGroup : Group where
           "  m ← MVar.newFull 1;\n  MVar.put m 2\n")
           "wiz: MVar.put into a full MVar would wait forever: threads are not available in this build"
         noThreadsFails ("import IO\nimport MVar\n-- a contended lock: acquired again while held\ndef main : IO Unit := do1\n" ++
-          "  l ← Lock.new;\n  Lock.acquire l (fun g =>\n    Lock.acquire l (fun g2 =>\n" ++
-          "      Lock.release l g2 (Lock.release l g (IO.pure ()))))\n")
-          "wiz: Lock.acquire of a held lock would wait forever: threads are not available in this build"
+          "  l ← MVar.Lock.new;\n  MVar.Lock.acquire l (fun g =>\n    MVar.Lock.acquire l (fun g2 =>\n" ++
+          "      MVar.Lock.release l g2 (MVar.Lock.release l g (IO.pure ()))))\n")
+          "wiz: MVar.Lock.acquire of a held lock would wait forever: threads are not available in this build"
         match ← cRunLibsFlags ("import IO\nimport MVar\ndef main : IO Unit := do1\n  m ← MVar.newFull 41;\n" ++
-            "  l ← Lock.new;\n  k ← MVar.modify m (fun x => x + 1);\n  u ← Lock.with l (IO.pure ());\n" ++
+            "  l ← MVar.Lock.new;\n  k ← MVar.modify m (fun x => x + 1);\n  u ← MVar.Lock.with l (IO.pure ());\n" ++
             "  n ← MVar.take m;\n  IO.println (Nat.toString n)\n") ["-DWIZ_NO_THREADS"] with
         | some (.ok out) => checkEq "42\n" out
         | some (.error e) => throw (IO.userError e.message)
         | none => pure () },
     { name := "an endpoint can't be used twice, dropped, or closed twice", run := fun _ => do
-        failsLibs (concSum ++ "def twice (1 c : Chan sumProto) : IO Nat :=\n" ++
-          "  Chan.send c 1 (fun c' => runClient 1 c)") "quantity 1"
-        failsLibs "import IO\nimport Session\ndef leak (1 c : Chan Proto.done) : IO Unit := IO.pure ()" "quantity 1"
-        failsLibs "import IO\nimport Session\ndef dupe (1 c : Chan Proto.done) : IO Unit := Chan.close c (Chan.close c (IO.pure ()))" "quantity 1" },
+        failsLibs (concSum ++ "def twice (1 c : Session.Chan sumProto) : IO Nat :=\n" ++
+          "  Session.Chan.send c 1 (fun c' => runClient 1 c)") "quantity 1"
+        failsLibs "import IO\nimport Session\ndef leak (1 c : Session.Chan Session.Proto.done) : IO Unit := IO.pure ()" "quantity 1"
+        failsLibs "import IO\nimport Session\ndef dupe (1 c : Session.Chan Session.Proto.done) : IO Unit := Session.Chan.close c (Session.Chan.close c (IO.pure ()))" "quantity 1" },
     { name := "a closure that captured an endpoint is linear itself", run := fun _ =>
         failsLibs ("import IO\nimport Session\n" ++
-          "def capture (1 c : Chan Proto.done) : Unit → IO Unit := fun _ => Chan.close c (IO.pure ())\n" ++
-          "def dupf (1 c : Chan Proto.done) : IO Unit := let f := capture c; IO.bind (f ()) (fun _ => f ())") "quantity" },
+          "def capture (1 c : Session.Chan Session.Proto.done) : Unit → IO Unit := fun _ => Session.Chan.close c (IO.pure ())\n" ++
+          "def dupf (1 c : Session.Chan Session.Proto.done) : IO Unit := let f := capture c; IO.bind (f ()) (fun _ => f ())") "quantity" },
     { name := "the protocol is checked: wrong message type, wrong step", run := fun _ => do
-        failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit :=\n" ++
-          "  Chan.send c Bool.true (fun c' => Chan.close c' (IO.pure ()))") "mismatch"
-        failsLibs (concSum ++ "def bad (1 c : Chan sumProto) : IO Unit := Chan.close c (IO.pure ())") "mismatch" },
+        failsLibs (concSum ++ "def bad (1 c : Session.Chan sumProto) : IO Unit :=\n" ++
+          "  Session.Chan.send c Bool.true (fun c' => Session.Chan.close c' (IO.pure ()))") "mismatch"
+        failsLibs (concSum ++ "def bad (1 c : Session.Chan sumProto) : IO Unit := Session.Chan.close c (IO.pure ())") "mismatch" },
     { name := "endpoints can't be forged, retyped, sent, or stored", run := fun _ => do
-        failsLibs "import IO\nimport Session\ndef bad (1 c : Chan Proto.done) : Chan (.send Nat (fun _ => .done)) := c" "mismatch"
-        failsLibs ("import IO\nimport Session\ndef bad (1 c : Chan (.send Nat (fun _ => .done))) : IO (Chan (.recv Nat (fun _ => .done))) :=\n" ++
-          "  Chan.sendRaw c 1") "private"
+        failsLibs "import IO\nimport Session\ndef bad (1 c : Session.Chan Session.Proto.done) : Session.Chan (.send Nat (fun _ => .done)) := c" "mismatch"
+        failsLibs ("import IO\nimport Session\ndef bad (1 c : Session.Chan (.send Nat (fun _ => .done))) : IO (Session.Chan (.recv Nat (fun _ => .done))) :=\n" ++
+          "  Session.Chan.sendRaw c 1") "private"
         -- an endpoint is not a message (no delegation: the channel graph stays a forest)
-        failsLibs ("import IO\nimport Session\ndef bad (1 c : Chan (.send (Chan Proto.done) (fun _ => .done))) (1 d : Chan Proto.done) : IO Unit :=\n" ++
-          "  Chan.send c d (fun c' => Chan.close c' (IO.pure ()))") "quantity 1"
-        failsLibs ("import IO\nimport Session\nimport MVar\ndef bad (m : MVar (Chan Proto.done)) (1 d : Chan Proto.done) : IO Unit :=\n" ++
+        failsLibs ("import IO\nimport Session\ndef bad (1 c : Session.Chan (.send (Session.Chan Session.Proto.done) (fun _ => .done))) (1 d : Session.Chan Session.Proto.done) : IO Unit :=\n" ++
+          "  Session.Chan.send c d (fun c' => Session.Chan.close c' (IO.pure ()))") "quantity 1"
+        failsLibs ("import IO\nimport Session\nimport MVar\ndef bad (m : MVar (Session.Chan Session.Proto.done)) (1 d : Session.Chan Session.Proto.done) : IO Unit :=\n" ++
           "  MVar.put m d") "quantity 1" },
     { name := "a lock guard and an MVar hole must be given back exactly once", run := fun _ => do
-        failsLibs "import IO\nimport MVar\ndef bad (l : Lock) : IO Unit := Lock.acquire l (fun g => IO.pure ())" "quantity 1"
-        failsLibs ("import IO\nimport MVar\ndef bad {B : Type} (l : Lock) (b : B) : IO B :=\n" ++
-          "  Lock.acquire l (fun g => Lock.release l g (Lock.release l g (IO.pure b)))") "quantity 1"
+        failsLibs "import IO\nimport MVar\ndef bad (l : MVar.Lock) : IO Unit := MVar.Lock.acquire l (fun g => IO.pure ())" "quantity 1"
+        failsLibs ("import IO\nimport MVar\ndef bad {B : Type} (l : MVar.Lock) (b : B) : IO B :=\n" ++
+          "  MVar.Lock.acquire l (fun g => MVar.Lock.release l g (MVar.Lock.release l g (IO.pure b)))") "quantity 1"
         failsLibs "import IO\nimport MVar\ndef bad (m : MVar Nat) : IO Nat := MVar.borrow m (fun a h => IO.pure a)" "quantity 1"
-        failsLibs "import IO\nimport MVar\ndef forge (l : Lock) : IO (Lock.Guard l) := Lock.acquireRaw l" "private" },
+        failsLibs "import IO\nimport MVar\ndef forge (l : MVar.Lock) : IO (MVar.Lock.Guard l) := MVar.Lock.acquireRaw l" "private" },
     -- (conc-05) The harness used to treat *any* error containing "No such file" as a
     -- missing toolchain: a program that failed at run time with ENOENT (a Handle test, a
     -- missing fixture, a `Process.output` of a command not on PATH) was recorded as
@@ -546,9 +547,9 @@ def concGroup : Group where
           | throw (IO.userError s!"`--list-cases =conc` has no case named {target}")
         let args := #["--run", "conc", toString i, "--cc", "/nonexistent/wiz-test-cc"]
         -- The shard that runs this case may itself be `--allow-missing-deps` (the library
-        -- shard is, for iverilog) and exports WIZ_ALLOW_MISSING_DEPS for its children.
-        -- Drop it for both halves, so the default-failure half tests the default even
-        -- there and the opt-in half tests the flag alone.
+        -- shard is, for iverilog). The flag is per-process argv, not an inherited variable,
+        -- so the child starts without it; the environment is cleared anyway so a stray
+        -- `WIZ_ALLOW_MISSING_DEPS` in the caller's shell cannot change the verdict.
         let noAllowEnv : Array (String × Option String) := #[("WIZ_ALLOW_MISSING_DEPS", none)]
         -- without the flag: exit 1, and the failure names the dependency and the flag
         let r ← IO.Process.output { cmd := self.toString, args, env := noAllowEnv }

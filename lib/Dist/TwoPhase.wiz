@@ -80,7 +80,7 @@ def Phase.eq_complete : (a b : Phase) → a = b → Phase.eq a b = .true
 
 /-- A false `Phase.eq` is a proof of difference. -/
 def Phase.eq_false (a b : Phase) (h : Phase.eq a b = .false) : ¬ a = b :=
-  fun (e : a = b) => Bool.trueNeFalse (Eq.trans (Eq.symm (Phase.eq_complete a b e)) h)
+  fun (e : a = b) => Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm (Phase.eq_complete a b e)) h)
 
 /-- `init` and `committed` differ. -/
 def Phase.init_ne_committed : ¬ Phase.init = Phase.committed := Phase.eq_false .init .committed rfl
@@ -136,10 +136,10 @@ def TwoPC.getDefSetAtNe {A : Type} (d : A) :
   | .succ i, .zero, .cons x xs, y, h => rfl
   | .succ i, .succ j, .nil, y, h =>
       TwoPC.getDefSetAtNe d i j List.nil y
-        (fun (e : i = j) => h (Eq.congrArg Nat.succ e))
+        (fun (e : i = j) => h (Logic.Eq.congrArg Nat.succ e))
   | .succ i, .succ j, .cons x xs, y, h =>
       TwoPC.getDefSetAtNe d i j xs y
-        (fun (e : i = j) => h (Eq.congrArg Nat.succ e))
+        (fun (e : i = j) => h (Logic.Eq.congrArg Nat.succ e))
 
 /-- The actions of two-phase commit. Participant indices are `Nat`; every action that
 uses one has the side condition `i < N`. -/
@@ -240,8 +240,8 @@ def TwoPC.Inv {N : Nat} (s : TwoPC N) : Prop := TwoPC.InvOf N s.c s.p
 def TwoPC.Inv_congr {N : Nat} (s t : TwoPC N) (hc : s.c = t.c) (hp : s.p = t.p) :
     TwoPC.Inv s → TwoPC.Inv t :=
   fun (h : TwoPC.Inv s) =>
-    Eq.substProp (fun (p : List Phase) => TwoPC.InvOf N t.c p) hp
-      (Eq.substProp (fun (c : Phase) => TwoPC.InvOf N c s.p) hc h)
+    Logic.Eq.substProp (fun (p : List Phase) => TwoPC.InvOf N t.c p) hp
+      (Logic.Eq.substProp (fun (c : Phase) => TwoPC.InvOf N c s.p) hc h)
 
 
 /-- All `n` first indices satisfy `p`. -/
@@ -253,11 +253,11 @@ def TwoPC.allN : (p : Nat → Bool) → Nat → Bool
 def TwoPC.allN_spec :
     (p : Nat → Bool) → (n : Nat) → TwoPC.allN p n = .true → (k : Nat) →
     Nat.lt k n = .true → p k = .true
-  | p, .zero, h, k, hk => absurd (Nat.lt_zero_absurd k hk)
-  | p, .succ n, h, .zero, hk => Bool.and_true_left (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h
+  | p, .zero, h, k, hk => absurd (Trace.Nat.lt_zero_absurd k hk)
+  | p, .succ n, h, .zero, hk => Trace.Bool.and_true_left (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h
   | p, .succ n, h, .succ k, hk =>
       TwoPC.allN_spec (fun (i : Nat) => p (Nat.succ i)) n
-        (Bool.and_true_right (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h) k hk
+        (Trace.Bool.and_true_right (p 0) (TwoPC.allN (fun (i : Nat) => p (Nat.succ i)) n) h) k hk
 
 /-- Every participant prepared, as a Boolean check over the `N` indices. -/
 def TwoPC.allPreparedB (N : Nat) (s : TwoPC N) : Bool :=
@@ -277,11 +277,11 @@ def TwoPC.singleIf {N : Nat} (b : Bool) (x : TwoPC N) : List (TwoPC N) :=
 def TwoPC.mem_singleIf {N : Nat} :
     (b : Bool) → (x y : TwoPC N) → y ∈ TwoPC.singleIf b x → b = .true ∧ y = x
   | .true, x, y, h =>
-      And.intro rfl
-        (Or.elim (Iff.mp (List.mem_cons_iff y x ([] : List (TwoPC N))) h)
+      Logic.And.intro rfl
+        (Logic.Or.elim (Logic.Iff.mp (List.mem_cons_iff y x ([] : List (TwoPC N))) h)
           (fun (e : y = x) => e)
-          (fun (hn : y ∈ ([] : List (TwoPC N))) => False.elim hn))
-  | .false, x, y, h => False.elim h
+          (fun (hn : y ∈ ([] : List (TwoPC N))) => Logic.False.elim hn))
+  | .false, x, y, h => Logic.False.elim h
 
 /-- The state after the coordinator commits. -/
 def TwoPC.setCommitted {N : Nat} (s : TwoPC N) : TwoPC N :=
@@ -356,19 +356,19 @@ def TwoPC.lts (N : Nat) : LTS (TwoPC N) (Act N) :=
 
 /-- A true `Bool.not` is a false Boolean. -/
 def TwoPC.not_true (b : Bool) (h : Bool.not b = .true) : b = .false :=
-  Iff.mp (Bool.not_eq_true b) h
+  Logic.Iff.mp (Logic.Bool.not_eq_true b) h
 
 /-- The invariant holds initially. -/
 def TwoPC.init_inv {N : Nat} (s : TwoPC N) (h : TwoPC.Init s) : TwoPC.Inv s :=
-  And.intro
-    (And.intro
+  Logic.And.intro
+    (Logic.And.intro
       (fun (i : Nat) (hi : Nat.lt i N = .true) (hc : TwoPC.getP s i = .committed) =>
-        False.elim (Phase.init_ne_committed (Eq.trans (Eq.symm (h.2.1 i)) hc)))
+        Logic.False.elim (Phase.init_ne_committed (Logic.Eq.trans (Logic.Eq.symm (h.2.1 i)) hc)))
       (fun (hc : s.c = .committed) (i : Nat) (hi : Nat.lt i N = .true) =>
-        False.elim (Phase.init_ne_committed (Eq.trans (Eq.symm h.1) hc))))
+        Logic.False.elim (Phase.init_ne_committed (Logic.Eq.trans (Logic.Eq.symm h.1) hc))))
     (fun (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true)
         (hc : TwoPC.getP s i = .committed) (ha : TwoPC.getP s j = .aborted) =>
-      False.elim (Phase.init_ne_committed (Eq.trans (Eq.symm (h.2.1 i)) hc)))
+      Logic.False.elim (Phase.init_ne_committed (Logic.Eq.trans (Logic.Eq.symm (h.2.1 i)) hc)))
 
 /-- `Nat.beq n n` is true. -/
 def TwoPC.natBeqRefl : (n : Nat) → Nat.beq n n = .true
@@ -378,14 +378,14 @@ def TwoPC.natBeqRefl : (n : Nat) → Nat.beq n n = .true
 /-- A false `Nat.beq` proves inequality. -/
 def TwoPC.natBeqFalse : (a b : Nat) → Nat.beq a b = .false → ¬ a = b :=
   fun (a b : Nat) (h : Nat.beq a b = .false) (e : a = b) =>
-    Bool.trueNeFalse
-      (Eq.trans (Eq.symm (Eq.substProp (fun (z : Nat) => Nat.beq a z = .true) e (TwoPC.natBeqRefl a))) h)
+    Logic.Bool.trueNeFalse
+      (Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.substProp (fun (z : Nat) => Nat.beq a z = .true) e (TwoPC.natBeqRefl a))) h)
 
 /-- Every pair of numbers is equal or not (by `Nat.beq`). -/
 def TwoPC.natEqOrNe (a b : Nat) : a = b ∨ ¬ a = b :=
-  Or.elim (Bool.cases (Nat.beq a b))
-    (fun (h : Nat.beq a b = .true) => Or.inl (Nat.eq_of_beq a b h))
-    (fun (h : Nat.beq a b = .false) => Or.inr (TwoPC.natBeqFalse a b h))
+  Logic.Or.elim (Logic.Bool.cases (Nat.beq a b))
+    (fun (h : Nat.beq a b = .true) => Logic.Or.inl (Trace.Nat.eq_of_beq a b h))
+    (fun (h : Nat.beq a b = .false) => Logic.Or.inr (TwoPC.natBeqFalse a b h))
 
 /-- If the coordinator has not committed, no participant has. -/
 def TwoPC.no_committed {N : Nat} (s : TwoPC N) (h : TwoPC.Inv s) (hc : ¬ s.c = .committed)
@@ -396,46 +396,46 @@ def TwoPC.no_committed {N : Nat} (s : TwoPC N) (h : TwoPC.Inv s) (hc : ¬ s.c = 
 invariant (`p` is unchanged). -/
 def TwoPC.inv_c_prepared {N : Nat} (s : TwoPC N) (h : TwoPC.Inv s) (hc : ¬ s.c = .committed) :
     TwoPC.Inv (TwoPC.setC s .prepared) :=
-  And.intro
-    (And.intro
+  Logic.And.intro
+    (Logic.And.intro
       (fun (i : Nat) (hi : Nat.lt i N = .true) (hp : TwoPC.getP s i = .committed) =>
-        False.elim (TwoPC.no_committed s h hc i hi hp))
+        Logic.False.elim (TwoPC.no_committed s h hc i hi hp))
       (fun (hc' : (.prepared : Phase) = .committed) (i : Nat) (hi : Nat.lt i N = .true) =>
-        False.elim (Phase.prepared_ne_committed hc')))
+        Logic.False.elim (Phase.prepared_ne_committed hc')))
     (fun (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true)
         (hp : TwoPC.getP s i = .committed) (ha : TwoPC.getP s j = .aborted) =>
-      False.elim (TwoPC.no_committed s h hc i hi hp))
+      Logic.False.elim (TwoPC.no_committed s h hc i hi hp))
 
 /-- Changing the coordinator to `aborted` from a non-committed state preserves the
 invariant (`p` is unchanged). -/
 def TwoPC.inv_c_aborted {N : Nat} (s : TwoPC N) (h : TwoPC.Inv s) (hc : ¬ s.c = .committed) :
     TwoPC.Inv (TwoPC.setC s .aborted) :=
-  And.intro
-    (And.intro
+  Logic.And.intro
+    (Logic.And.intro
       (fun (i : Nat) (hi : Nat.lt i N = .true) (hp : TwoPC.getP s i = .committed) =>
-        False.elim (TwoPC.no_committed s h hc i hi hp))
+        Logic.False.elim (TwoPC.no_committed s h hc i hi hp))
       (fun (hc' : (.aborted : Phase) = .committed) (i : Nat) (hi : Nat.lt i N = .true) =>
-        False.elim (Phase.aborted_ne_committed hc')))
+        Logic.False.elim (Phase.aborted_ne_committed hc')))
     (fun (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true)
         (hp : TwoPC.getP s i = .committed) (ha : TwoPC.getP s j = .aborted) =>
-      False.elim (TwoPC.no_committed s h hc i hi hp))
+      Logic.False.elim (TwoPC.no_committed s h hc i hi hp))
 
 /-- Committing after every participant prepared preserves the invariant. -/
 def TwoPC.inv_c_committed {N : Nat} (s : TwoPC N) (h : TwoPC.Inv s)
     (hprep : s.c = .prepared) (hall : TwoPC.allPrepared s) :
     TwoPC.Inv (TwoPC.setC s .committed) :=
-  And.intro
-    (And.intro
+  Logic.And.intro
+    (Logic.And.intro
       (fun (i : Nat) (hi : Nat.lt i N = .true) (hp : TwoPC.getP s i = .committed) =>
-        False.elim (TwoPC.no_committed s h
-          (fun (hc : s.c = .committed) => Phase.prepared_ne_committed (Eq.trans (Eq.symm hprep) hc))
+        Logic.False.elim (TwoPC.no_committed s h
+          (fun (hc : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hprep) hc))
           i hi hp))
       (fun (hc : (.committed : Phase) = .committed) (i : Nat) (hi : Nat.lt i N = .true) =>
-        Or.inl (hall i hi)))
+        Logic.Or.inl (hall i hi)))
     (fun (i j : Nat) (hi : Nat.lt i N = .true) (hj : Nat.lt j N = .true)
         (hp : TwoPC.getP s i = .committed) (ha : TwoPC.getP s j = .aborted) =>
-      False.elim (TwoPC.no_committed s h
-        (fun (hc : s.c = .committed) => Phase.prepared_ne_committed (Eq.trans (Eq.symm hprep) hc))
+      Logic.False.elim (TwoPC.no_committed s h
+        (fun (hc : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hprep) hc))
         i hi hp))
 
 /-- A participant update to a non-committed value, with the coordinator not committed,
@@ -443,33 +443,33 @@ preserves the invariant. -/
 def TwoPC.inv_setP_no_committed {N : Nat} (s : TwoPC N) (i : Nat) (v : Phase)
     (h : TwoPC.Inv s) (hc : ¬ s.c = .committed) (hv : ¬ v = .committed) :
     TwoPC.Inv (TwoPC.setP s i v) :=
-  And.intro
-    (And.intro
+  Logic.And.intro
+    (Logic.And.intro
       (fun (j : Nat) (hj : Nat.lt j N = .true) (hp : TwoPC.getP (TwoPC.setP s i v) j = .committed) =>
-        Or.elim (TwoPC.natEqOrNe j i)
+        Logic.Or.elim (TwoPC.natEqOrNe j i)
           (fun (e : j = i) =>
             let hnew : TwoPC.getP (TwoPC.setP s i v) j = v :=
-              Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i v) z = v)
-                (Eq.symm e) (TwoPC.getP_setP_same s i v)
-            False.elim (hv (Eq.trans (Eq.symm hnew) hp)))
+              Logic.Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i v) z = v)
+                (Logic.Eq.symm e) (TwoPC.getP_setP_same s i v)
+            Logic.False.elim (hv (Logic.Eq.trans (Logic.Eq.symm hnew) hp)))
           (fun (hne : ¬ j = i) =>
             let hold : TwoPC.getP s j = .committed :=
-              Eq.trans (Eq.symm (TwoPC.getP_setP_ne s i j v (fun (e : i = j) => hne (Eq.symm e)))) hp
-            False.elim (TwoPC.no_committed s h hc j hj hold)))
-      (fun (hc' : (TwoPC.setP s i v).c = .committed) => False.elim (hc hc')))
+              Logic.Eq.trans (Logic.Eq.symm (TwoPC.getP_setP_ne s i j v (fun (e : i = j) => hne (Logic.Eq.symm e)))) hp
+            Logic.False.elim (TwoPC.no_committed s h hc j hj hold)))
+      (fun (hc' : (TwoPC.setP s i v).c = .committed) => Logic.False.elim (hc hc')))
     (fun (j k : Nat) (hj : Nat.lt j N = .true) (hk : Nat.lt k N = .true)
         (hp : TwoPC.getP (TwoPC.setP s i v) j = .committed)
         (ha : TwoPC.getP (TwoPC.setP s i v) k = .aborted) =>
-      Or.elim (TwoPC.natEqOrNe j i)
+      Logic.Or.elim (TwoPC.natEqOrNe j i)
         (fun (e : j = i) =>
           let hnew : TwoPC.getP (TwoPC.setP s i v) j = v :=
-            Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i v) z = v)
-              (Eq.symm e) (TwoPC.getP_setP_same s i v)
-          False.elim (hv (Eq.trans (Eq.symm hnew) hp)))
+            Logic.Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i v) z = v)
+              (Logic.Eq.symm e) (TwoPC.getP_setP_same s i v)
+          Logic.False.elim (hv (Logic.Eq.trans (Logic.Eq.symm hnew) hp)))
         (fun (hne : ¬ j = i) =>
           let hold : TwoPC.getP s j = .committed :=
-            Eq.trans (Eq.symm (TwoPC.getP_setP_ne s i j v (fun (e : i = j) => hne (Eq.symm e)))) hp
-          False.elim (TwoPC.no_committed s h hc j hj hold)))
+            Logic.Eq.trans (Logic.Eq.symm (TwoPC.getP_setP_ne s i j v (fun (e : i = j) => hne (Logic.Eq.symm e)))) hp
+          Logic.False.elim (TwoPC.no_committed s h hc j hj hold)))
 
 /-- Invariant clause 1 after committing participant `i`. -/
 def TwoPC.inv_setP_committed_1 {N : Nat} (s : TwoPC N) (i : Nat)
@@ -488,18 +488,18 @@ def TwoPC.inv_setP_committed_2 {N : Nat} (s : TwoPC N) (i : Nat)
     TwoPC.getP (TwoPC.setP s i .committed) j = .prepared ∨
     TwoPC.getP (TwoPC.setP s i .committed) j = .committed :=
   fun (hc' : (TwoPC.setP s i .committed).c = .committed) (j : Nat) (hj : Nat.lt j N = .true) =>
-    Or.elim (TwoPC.natEqOrNe j i)
+    Logic.Or.elim (TwoPC.natEqOrNe j i)
       (fun (e : j = i) =>
         let hnew : TwoPC.getP (TwoPC.setP s i .committed) j = .committed :=
-          Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
-            (Eq.symm e) (TwoPC.getP_setP_same s i .committed)
-        Or.inr hnew)
+          Logic.Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
+            (Logic.Eq.symm e) (TwoPC.getP_setP_same s i .committed)
+        Logic.Or.inr hnew)
       (fun (hne : ¬ j = i) =>
         let hold : TwoPC.getP s j = TwoPC.getP (TwoPC.setP s i .committed) j :=
-          Eq.symm (TwoPC.getP_setP_ne s i j .committed (fun (e : i = j) => hne (Eq.symm e)))
-        Or.elim (h.1.2 hc j hj)
-          (fun (hp : TwoPC.getP s j = .prepared) => Or.inl (Eq.trans (Eq.symm hold) hp))
-          (fun (hp : TwoPC.getP s j = .committed) => Or.inr (Eq.trans (Eq.symm hold) hp)))
+          Logic.Eq.symm (TwoPC.getP_setP_ne s i j .committed (fun (e : i = j) => hne (Logic.Eq.symm e)))
+        Logic.Or.elim (h.1.2 hc j hj)
+          (fun (hp : TwoPC.getP s j = .prepared) => Logic.Or.inl (Logic.Eq.trans (Logic.Eq.symm hold) hp))
+          (fun (hp : TwoPC.getP s j = .committed) => Logic.Or.inr (Logic.Eq.trans (Logic.Eq.symm hold) hp)))
 
 /-- Invariant clause 3 after committing participant `i`. -/
 def TwoPC.inv_setP_committed_3 {N : Nat} (s : TwoPC N) (i : Nat)
@@ -510,41 +510,41 @@ def TwoPC.inv_setP_committed_3 {N : Nat} (s : TwoPC N) (i : Nat)
   fun (j k : Nat) (hj : Nat.lt j N = .true) (hk : Nat.lt k N = .true)
       (hp : TwoPC.getP (TwoPC.setP s i .committed) j = .committed)
       (ha : TwoPC.getP (TwoPC.setP s i .committed) k = .aborted) =>
-    Or.elim (TwoPC.natEqOrNe j i)
+    Logic.Or.elim (TwoPC.natEqOrNe j i)
       (fun (ej : j = i) =>
-        Or.elim (TwoPC.natEqOrNe k i)
+        Logic.Or.elim (TwoPC.natEqOrNe k i)
           (fun (ek : k = i) =>
             let newk : TwoPC.getP (TwoPC.setP s i .committed) k = .committed :=
-              Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
-                (Eq.symm ek) (TwoPC.getP_setP_same s i .committed)
-            False.elim (Phase.committed_ne_aborted (Eq.trans (Eq.symm newk) ha)))
+              Logic.Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
+                (Logic.Eq.symm ek) (TwoPC.getP_setP_same s i .committed)
+            Logic.False.elim (Phase.committed_ne_aborted (Logic.Eq.trans (Logic.Eq.symm newk) ha)))
           (fun (hnek : ¬ k = i) =>
             let oldk : TwoPC.getP s k = .aborted :=
-              Eq.trans (Eq.symm (TwoPC.getP_setP_ne s i k .committed (fun (e : i = k) => hnek (Eq.symm e)))) ha
-            Or.elim (h.1.2 hc k hk)
-              (fun (hpk : TwoPC.getP s k = .prepared) => False.elim (Phase.prepared_ne_aborted (Eq.trans (Eq.symm hpk) oldk)))
-              (fun (hpk : TwoPC.getP s k = .committed) => False.elim (Phase.committed_ne_aborted (Eq.trans (Eq.symm hpk) oldk)))))
+              Logic.Eq.trans (Logic.Eq.symm (TwoPC.getP_setP_ne s i k .committed (fun (e : i = k) => hnek (Logic.Eq.symm e)))) ha
+            Logic.Or.elim (h.1.2 hc k hk)
+              (fun (hpk : TwoPC.getP s k = .prepared) => Logic.False.elim (Phase.prepared_ne_aborted (Logic.Eq.trans (Logic.Eq.symm hpk) oldk)))
+              (fun (hpk : TwoPC.getP s k = .committed) => Logic.False.elim (Phase.committed_ne_aborted (Logic.Eq.trans (Logic.Eq.symm hpk) oldk)))))
       (fun (hnej : ¬ j = i) =>
         let oldj : TwoPC.getP s j = .committed :=
-          Eq.trans (Eq.symm (TwoPC.getP_setP_ne s i j .committed (fun (e : i = j) => hnej (Eq.symm e)))) hp
-        Or.elim (TwoPC.natEqOrNe k i)
+          Logic.Eq.trans (Logic.Eq.symm (TwoPC.getP_setP_ne s i j .committed (fun (e : i = j) => hnej (Logic.Eq.symm e)))) hp
+        Logic.Or.elim (TwoPC.natEqOrNe k i)
           (fun (ek : k = i) =>
             let newk : TwoPC.getP (TwoPC.setP s i .committed) k = .committed :=
-              Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
-                (Eq.symm ek) (TwoPC.getP_setP_same s i .committed)
-            False.elim (Phase.committed_ne_aborted (Eq.trans (Eq.symm newk) ha)))
+              Logic.Eq.substProp (fun (z : Nat) => TwoPC.getP (TwoPC.setP s i .committed) z = .committed)
+                (Logic.Eq.symm ek) (TwoPC.getP_setP_same s i .committed)
+            Logic.False.elim (Phase.committed_ne_aborted (Logic.Eq.trans (Logic.Eq.symm newk) ha)))
           (fun (hnek : ¬ k = i) =>
             let oldk : TwoPC.getP s k = .aborted :=
-              Eq.trans (Eq.symm (TwoPC.getP_setP_ne s i k .committed (fun (e : i = k) => hnek (Eq.symm e)))) ha
-            False.elim (h.2 j k hj hk oldj oldk)))
+              Logic.Eq.trans (Logic.Eq.symm (TwoPC.getP_setP_ne s i k .committed (fun (e : i = k) => hnek (Logic.Eq.symm e)))) ha
+            Logic.False.elim (h.2 j k hj hk oldj oldk)))
 
 /-- A participant update to `committed` when the coordinator is already committed
 preserves the invariant. -/
 def TwoPC.inv_setP_committed {N : Nat} (s : TwoPC N) (i : Nat)
     (h : TwoPC.Inv s) (hc : s.c = .committed) :
     TwoPC.Inv (TwoPC.setP s i .committed) :=
-  And.intro
-    (And.intro (TwoPC.inv_setP_committed_1 s i h hc)
+  Logic.And.intro
+    (Logic.And.intro (TwoPC.inv_setP_committed_1 s i h hc)
       (TwoPC.inv_setP_committed_2 s i h hc))
     (TwoPC.inv_setP_committed_3 s i h hc)
 
@@ -552,8 +552,8 @@ def TwoPC.inv_setP_committed {N : Nat} (s : TwoPC N) (i : Nat)
 phases) to a state with those components. -/
 def TwoPC.Inv_components {N : Nat} (s : TwoPC N) (c : Phase) (p : List Phase)
     (h : TwoPC.InvOf N c p) (hc : s.c = c) (hp : s.p = p) : TwoPC.Inv s :=
-  Eq.substProp (fun (c' : Phase) => TwoPC.InvOf N c' s.p) (Eq.symm hc)
-    (Eq.substProp (fun (p' : List Phase) => TwoPC.InvOf N c p') (Eq.symm hp) h)
+  Logic.Eq.substProp (fun (c' : Phase) => TwoPC.InvOf N c' s.p) (Logic.Eq.symm hc)
+    (Logic.Eq.substProp (fun (p' : List Phase) => TwoPC.InvOf N c p') (Logic.Eq.symm hp) h)
 
 /-- The invariant is preserved by every action. -/
 def TwoPC.preserve (N : Nat) :
@@ -562,7 +562,7 @@ def TwoPC.preserve (N : Nat) :
       let h := TwoPC.mem_singleIf (Phase.eq s.c .init) (TwoPC.setC s .prepared) s' hmem
       TwoPC.Inv_components s' .prepared s.p (TwoPC.inv_c_prepared s hinv
           (fun (hcomm : s.c = .committed) =>
-            Phase.init_ne_committed (Eq.trans (Eq.symm (Phase.eq_sound s.c .init h.1)) hcomm)))
+            Phase.init_ne_committed (Logic.Eq.trans (Logic.Eq.symm (Phase.eq_sound s.c .init h.1)) hcomm)))
           h.2.1 h.2.2.1
   | .deliverPrepare i, s, s', hinv, hmem =>
       let g := Bool.and (Nat.lt i N)
@@ -576,11 +576,11 @@ def TwoPC.preserve (N : Nat) :
           (Bool.and (TwoPC.getPrep s i)
             (Bool.and (Phase.eq (TwoPC.getP s i) .init) (Bool.not (TwoPC.getCrashed s i)))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .prepared) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .prepared)
         (TwoPC.inv_setP_no_committed s i .prepared hinv
-          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Eq.trans (Eq.symm hc) hcomm))
+          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))
           Phase.prepared_ne_committed) h.2.1 h.2.2.1
   | .respondNo i, s, s', hinv, hmem =>
       let g := Bool.and (Nat.lt i N)
@@ -588,11 +588,11 @@ def TwoPC.preserve (N : Nat) :
           (Bool.and (TwoPC.getPrep s i)
             (Bool.and (Phase.eq (TwoPC.getP s i) .init) (Bool.not (TwoPC.getCrashed s i)))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .aborted) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .aborted)
         (TwoPC.inv_setP_no_committed s i .aborted hinv
-          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Eq.trans (Eq.symm hc) hcomm))
+          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))
           Phase.aborted_ne_committed) h.2.1 h.2.2.1
   | .recv i, s, s', hinv, hmem =>
       let g := Bool.and (Nat.lt i N)
@@ -605,9 +605,9 @@ def TwoPC.preserve (N : Nat) :
       let g := Bool.and (Phase.eq s.c .prepared)
         (Bool.and (TwoPC.allHeardB N s) (TwoPC.allPreparedB N s))
       let h := TwoPC.mem_singleIf g (TwoPC.setCommitted s) s' hmem
-      let g2 := Bool.and_true_right (Phase.eq s.c .prepared) _ h.1
-      let hc := Phase.eq_sound s.c .prepared (Bool.and_true_left (Phase.eq s.c .prepared) _ h.1)
-      let hp := Bool.and_true_right (TwoPC.allHeardB N s) _ g2
+      let g2 := Trace.Bool.and_true_right (Phase.eq s.c .prepared) _ h.1
+      let hc := Phase.eq_sound s.c .prepared (Trace.Bool.and_true_left (Phase.eq s.c .prepared) _ h.1)
+      let hp := Trace.Bool.and_true_right (TwoPC.allHeardB N s) _ g2
       let hall : TwoPC.allPrepared s :=
         fun (j : Nat) (hj : Nat.lt j N = .true) =>
           Phase.eq_sound (TwoPC.getP s j) .prepared
@@ -618,14 +618,14 @@ def TwoPC.preserve (N : Nat) :
       let hc := Phase.eq_sound s.c .prepared h.1
       TwoPC.Inv_components s' .aborted s.p
         (TwoPC.inv_c_aborted s hinv
-          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Eq.trans (Eq.symm hc) hcomm))) h.2.1 h.2.2.1
+          (fun (hcomm : s.c = .committed) => Phase.prepared_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))) h.2.1 h.2.2.1
   | .commit i, s, s', hinv, hmem =>
       let g := Bool.and (Nat.lt i N)
         (Bool.and (Phase.eq s.c .committed)
           (Bool.and (Phase.eq (TwoPC.getP s i) .prepared) (Bool.not (TwoPC.getCrashed s i))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .committed) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .committed (Bool.and_true_left (Phase.eq s.c .committed) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .committed (Trace.Bool.and_true_left (Phase.eq s.c .committed) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .committed)
         (TwoPC.inv_setP_committed s i hinv hc) h.2.1 h.2.2.1
   | .abort i, s, s', hinv, hmem =>
@@ -633,11 +633,11 @@ def TwoPC.preserve (N : Nat) :
         (Bool.and (Phase.eq s.c .aborted)
           (Bool.and (Phase.eq (TwoPC.getP s i) .prepared) (Bool.not (TwoPC.getCrashed s i))))
       let h := TwoPC.mem_singleIf g (TwoPC.setP s i .aborted) s' hmem
-      let g2 := Bool.and_true_right (Nat.lt i N) _ h.1
-      let hc := Phase.eq_sound s.c .aborted (Bool.and_true_left (Phase.eq s.c .aborted) _ g2)
+      let g2 := Trace.Bool.and_true_right (Nat.lt i N) _ h.1
+      let hc := Phase.eq_sound s.c .aborted (Trace.Bool.and_true_left (Phase.eq s.c .aborted) _ g2)
       TwoPC.Inv_components s' s.c (TwoPC.listSetAt .init i s.p .aborted)
         (TwoPC.inv_setP_no_committed s i .aborted hinv
-          (fun (hcomm : s.c = .committed) => Phase.aborted_ne_committed (Eq.trans (Eq.symm hc) hcomm))
+          (fun (hcomm : s.c = .committed) => Phase.aborted_ne_committed (Logic.Eq.trans (Logic.Eq.symm hc) hcomm))
           Phase.aborted_ne_committed) h.2.1 h.2.2.1
   | .crash i, s, s', hinv, hmem =>
       let g := Bool.and (Nat.lt i N) (Bool.not (TwoPC.getCrashed s i))

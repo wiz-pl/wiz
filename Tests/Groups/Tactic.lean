@@ -1,4 +1,6 @@
 import Tests.Elab
+import Wiz.HostM
+import Wiz.HostMFfi
 
 open Wiz
 
@@ -97,6 +99,55 @@ def dumpTac : Tactic := fun _ => do
 attribute [tactic tactic.dump] dumpTac
 "
 
+
+/-- The typed witness (`elabTm`/`evalTm`) on the three base codes: compile a Wiz reader
+that elaborates and evaluates a term `Stx`, then run it through the host interpreter with
+the elaborator state. `reader` returns the reflected result's shape: a `Nat` literal's
+number, a `Bool` constructor's name, or `opaque` for a string literal (the Wiz `Expr`
+has no string constructor; the handle is what the first slice hands back). -/
+def checkTypedWitness : IO Unit := do
+  let src := "import Elab\n" ++
+    "def reader (s : Elab.Stx) (ty : Elab.Ty) : Elab.HostM String := do\n" ++
+    "  t ← Elab.elabTmOp s ty;\n" ++
+    "  v ← Elab.evalTmOp ty t;\n" ++
+    "  match v.expr with\n" ++
+    "  | .lit n => Elab.HostM.pure (Nat.repr n)\n" ++
+    "  | .const n => Elab.HostM.pure n\n" ++
+    "  | _ => Elab.HostM.pure \"opaque\"\n"
+  let mods ← Module.loadClosure ["lib"] src
+  let st := runFrontend (R := ZeroOneMany) src
+    { loader := fun m => (mods[m]?).map (·.2), trustedModule := Tests.libModule }
+  let errs := (st.messages.filter (·.severity == .error)).map (·.render src)
+  unless errs.isEmpty do
+    throw (IO.userError s!"typed witness source errors:\n{"\n".intercalate errs.toList}")
+  let code ← match Wiz.compileReachableE st.globals st.builtins ["reader"] (externImpls := false) with
+    | .error e => throw (IO.userError s!"cannot compile reader: {e}")
+    | .ok (code, failed) =>
+      unless failed.isEmpty do
+        throw (IO.userError s!"reader has unerasable declarations: {failed}")
+      pure code
+  let info : SourceInfo := { start := 0, stop := 2 }
+  let runOne (stx : Syntax) (ty : Nat) (want : String) : IO Unit := do
+    let arg := Wiz.HostMFfi.encodeStx stx
+    match Wiz.HostMFfi.checkStx arg with
+    | .error e => throw (IO.userError s!"the Stx FFI value is malformed: {e}")
+    | .ok () => pure ()
+    let f := Wiz.run code [] (.global "reader")
+    let f := Wiz.apply code f arg
+    let f := Wiz.apply code f (Wiz.HostMFfi.encodeBaseTy ty)
+    match Wiz.HostM.runHostMIn { st := st } code (Wiz.Elab.mkCon 0 [])
+        (Wiz.HostMFfi.encodeSource "") f with
+    | .error e => throw (IO.userError s!"runHostMIn: {e}")
+    | .ok (v, _) => match v.toString? with
+      | some s => checkEq want s
+      | none => throw (IO.userError s!"the reader returned a non-String (tag {v.tag?})")
+  -- nat: the elaborated `natLit` reflects to `Expr.lit`; evalTm reifies, whnfs, reflects
+  runOne (.node info "term.num" #[.node info "num" #[.atom info "42"]]) 0 "42"
+  -- bool: the type-directed reflect (`reflectT`) encodes the constructor by name
+  runOne (.node info "term.ident" #[.ident info "Bool.true"]) 1 "Bool.true"
+  -- string: the literal has no `Expr` constructor, so the value is an opaque handle
+  runOne (.node info "term.str" #[.node info "str" #[.atom info "hi"]]) 2 "opaque"
+
 def tacticGroup : Group where
   name := "tactics"
   exercise := "Exercises 6.4–6.6"
@@ -121,7 +172,7 @@ def tacticGroup : Group where
           "def b : Box := by constructor; exact 7\n" ++
           "def whichB : Box → Nat\n  | .mk n => n\n" ++
           "def whichN : Named → Nat\n  | .mk n => n\n" ++
-          "#eval whichB b\n#eval whichN n")
+          "#term whichB b\n#term whichN n")
           ["7", "7"]
         -- fields of a structure are the new goals, in the constructor's order
         failsLib ("import Prelude\nstructure Point where\n  x : Nat\n  y : Bool\n" ++
@@ -130,14 +181,14 @@ def tacticGroup : Group where
     { name := "(D6) constructor: several constructors, the first that applies wins (as the self-hosted op)", run := fun _ =>
         okLib ("import Prelude\ninductive Two where\n  | a\n  | b\n" ++
           "def which : Two → Nat\n  | .a => 1\n  | .b => 2\n" ++
-          "def t : Two := by constructor\n#eval which t")
+          "def t : Two := by constructor\n#term which t")
           ["1"] },
     { name := "(D6) constructor: an indexed family's index is solved by unification; a constructor that does not fit is skipped", run := fun _ => do
         okLib ("import Prelude\ninductive Head (A : Type) : Nat → Type where\n" ++
           "  | atZero : Head A 0\n  | atOne (x : A) : Head A 1\n" ++
           "def h : Head Nat 1 := by constructor; exact 7\n" ++
           "def hv : Head Nat 1 → Nat\n  | .atOne x => x\n" ++
-          "#eval hv h")
+          "#term hv h")
           ["7"]
         -- `atOne` solves the index (1) and leaves its field; a `Vec` cons leaves both
         -- fields, with the index solved in the recursive one
@@ -161,7 +212,7 @@ def tacticGroup : Group where
     { name := "a failing tactic is an error at the tactic", run := fun _ =>
         failsLib "import Prelude\ndef bad : Nat := by assumption" "assumption: no hypothesis matches the goal" },
     { name := "the proof term is checked by the kernel", run := fun _ =>
-        okLib "import Prelude\ndef k : Nat → Nat := by intro n; exact (n + 1)\n#eval k 41" ["42"] },
+        okLib "import Prelude\ndef k : Nat → Nat := by intro n; exact (n + 1)\n#term k 41" ["42"] },
     { name := "a user-defined tactic, written in Wiz", run := fun _ =>
         okLib ("import Prelude\nsyntax (name := intros2) \"intros2\" : tactic\n" ++
           "def myIntros : Tactic := fun _ => do\n  g ← TacticM.mainGoal;\n  g1 ← TacticM.intro g \"a\";\n  g2 ← TacticM.intro g1 \"b\";\n" ++
@@ -301,7 +352,7 @@ def tacticGroup : Group where
           ["a : Nat\nb : Nat\nc : Nat\nh1 : a = b\nh2 : b = c\nP : Nat → Prop\npc : P c\n⊢ P c",
            "a : Nat\nb : Nat\nh : a = b\nP : Nat → Prop\npa : P a\n⊢ P a"]
         okLibs ("import SimpLemmas\n" ++
-          "def sl1 (b : Bool) : (b && Bool.true) = b := by\n  simp [Bool.and_true]\n  rfl\n" ++
+          "def sl1 (b : Bool) : (b && Bool.true) = b := by\n  simp [Logic.Bool.and_true]\n  rfl\n" ++
           "def sl2 {A : Type} (xs : List A) : List.append xs List.nil = xs := by\n  simp [List.append_nil]\n  rfl")
           [] },
     -- simp S2: the default set, `[simp]`, priorities and diagnostics
@@ -340,7 +391,7 @@ def tacticGroup : Group where
           "def loop (n : Nat) : f n = f (f n) := rfl\nattribute [simp] loop") "possibly looping" },
     { name := "simp: local [simp] is dropped at the end of its module", run := fun _ => do
         let loc := "import Nat\ndef locNil {A : Type} : (xs : List A) → List.append xs List.nil = xs\n" ++
-          "  | .nil => rfl\n  | .cons x xs => Eq.congrArg (List.cons x) (locNil xs)\n" ++
+          "  | .nil => rfl\n  | .cons x xs => Logic.Eq.congrArg (List.cons x) (locNil xs)\n" ++
           "local attribute [simp] locNil\n" ++
           "def inside {A : Type} (xs : List A) : List.append xs List.nil = xs := by\n  simp\n  rfl\n"
         okSimpLoc loc ("import SimpLoc\ndef outside {A : Type} (xs : List A) : " ++
@@ -438,7 +489,7 @@ def tacticGroup : Group where
     { name := "auto closes a hypothesis chain and a conjunction", run := fun _ =>
         okLib ("import Logic\n" ++
           "def chain (P Q R : Prop) (h₁ : P → Q) (h₂ : Q → R) (hp : P) : R := by auto\n" ++
-          "attribute [hint intro] And.intro\n" ++
+          "attribute [hint intro] Logic.And.intro\n" ++
           "def both (P Q : Prop) (p : P) (q : Q) : P ∧ Q := by auto\n" ++
           "#print axioms chain\n#print axioms both")
           ["'chain' does not depend on any axioms", "'both' does not depend on any axioms"] },
@@ -495,8 +546,8 @@ def tacticGroup : Group where
         failsLibs "import Omega\ndef bad (n : Nat) : Nat.Lt n n := by\n  omega_cert"
           "omega: no proof" },
     { name := "omega_cert: the real-shadow lemma is proved, not assumed", run := fun _ =>
-        okLibs "import Omega\n#print axioms Nat.omegaFM"
-          ["'Nat.omegaFM' does not depend on any axioms"] },
+        okLibs "import Omega\n#print axioms Omega.Nat.omegaFM"
+          ["'Omega.Nat.omegaFM' does not depend on any axioms"] },
     { name := "omega_cert does not reverse a hypothesis", run := fun _ =>
         failsLibs "import Omega\ndef bad (a b : Nat) (h : Nat.Le a b) : Nat.Le b a := by\n  omega_cert"
           "omega: no proof" },
@@ -506,7 +557,7 @@ def tacticGroup : Group where
     { name := "two subgoals: the second survives the first exact", run := fun _ =>
         okLib ("import Prelude\nstructure Pairish where\n  a : Nat\n  b : Nat\n" ++
           "def p : Pairish := by\n  constructor\n  exact 1\n  exact 2\n" ++
-          "#eval p.a\n#eval p.b")
+          "#term p.a\n#term p.b")
           ["1", "2"] },
     -- case analysis (docs/stages/06-macros.md, 6j)
     { name := "by_cases splits a Bool expression into its two equations", run := fun _ =>
@@ -515,7 +566,7 @@ def tacticGroup : Group where
           "    (hf : p n = .false → R) : R := by\n" ++
           "  by_cases p n\n  exact ht h\n  exact hf h\n" ++
           "def bEq (p : Nat → Bool) (n : Nat) : p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  exact Or.inl h\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  exact Logic.Or.inl h\n  exact Logic.Or.inr h\n" ++
           "#check bC\n#print axioms bC")
           ["bC : (p : Nat → Bool) → (n : Nat) → (R : Prop) → (p n = .true → R) → (p n = .false → R) → R",
            "'bC' does not depend on any axioms"] },
@@ -525,7 +576,7 @@ def tacticGroup : Group where
           "    (hf : p n = .false → R) : R := by\n" ++
           "  by_cases hp : p n\n  exact ht hp\n  exact hf hp\n" ++
           "def bFun (p : Nat → Bool) (n : Nat) : (m : Nat) → p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  intro m\n  exact Or.inl h\n  intro m\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  intro m\n  exact Logic.Or.inl h\n  intro m\n  exact Logic.Or.inr h\n" ++
           "#check bFun")
           ["bFun : (p : Nat → Bool) → (n : Nat) → (m : Nat) → p n = .true ∨ p n = .false"] },
     -- (the fix must keep the names of *every* Π written in the goal's type, not only the
@@ -534,8 +585,8 @@ def tacticGroup : Group where
         okLib ("import Logic\n" ++
           "def bFun2 (p : Nat → Bool) (n : Nat) :\n" ++
           "    (m : Nat) → (k : Nat) → p n = .true ∨ p n = .false := by\n" ++
-          "  by_cases p n\n  intro m\n  intro k\n  exact Or.inl h\n" ++
-          "  intro m\n  intro k\n  exact Or.inr h\n" ++
+          "  by_cases p n\n  intro m\n  intro k\n  exact Logic.Or.inl h\n" ++
+          "  intro m\n  intro k\n  exact Logic.Or.inr h\n" ++
           "#check bFun2")
           ["bFun2 : (p : Nat → Bool) → (n : Nat) → (m : Nat) → (k : Nat) → p n = .true ∨ p n = .false"] },
     { name := "by_cases rejects a non-Bool expression", run := fun _ =>
@@ -551,7 +602,8 @@ def tacticGroup : Group where
         checkEq [3] (ds.map fun d => LSP.getNat d ["range", "start", "line"])
         let (_, r) ← LSP.handle srv ((Lean.Json.parse "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"wiz/plainGoal\",\"params\":{\"textDocument\":{\"uri\":\"file:///t.wiz\"},\"position\":{\"line\":3,\"character\":5}}}").toOption.get!)
         checkEq "```wiz\nn : Nat\n⊢ Nat\n```\n\nn : Nat\n⊢ Nat" (LSP.getStr r[0]! ["result", "rendered"])
-        checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") }
+        checkEq "[\"n : Nat\\n⊢ Nat\"]" (((LSP.get? r[0]! ["result", "messages"]).map (·.compress)).getD "") },
+    { name := "(typed witness) elabTm/evalTm: nat, bool and string literals cross the HostM boundary", run := fun _ => checkTypedWitness }
   ]
 
 builtin_initialize registerGroup tacticGroup

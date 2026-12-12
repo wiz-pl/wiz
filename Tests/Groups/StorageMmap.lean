@@ -9,7 +9,7 @@ set_option compiler.extract_closed false
 
 `lib/Scry/QuireMmap.wiz` is the read-only page decoder (the `mmap` native, the
 32-byte page header and node records, the B+tree walk, the two meta slots, and a page
-checksum that can be skipped). `drafts/storage-engine/MmapTest.wiz` builds a store file
+checksum that can be skipped). `Tests/fixtures/storage-engine/MmapTest.wiz` builds a store file
 in the version-2 format those modules document, maps it read-only and reads it: a torn
 newer meta slot is ignored, three nodes and an index bucket are found, an unaligned load
 is exact, and an out-of-range read is an error rather than a fault. A second file has a
@@ -43,7 +43,7 @@ def storageMmapExpected : String :=
 
 def storageMmap : IO Unit := do
   let decoder ← IO.FS.readFile "lib/Scry/QuireMmap.wiz"
-  let test ← IO.FS.readFile "drafts/storage-engine/MmapTest.wiz"
+  let test ← IO.FS.readFile "Tests/fixtures/storage-engine/MmapTest.wiz"
   let fragment := "\n".intercalate
     ((test.splitOn "\n").filter (fun l => !l.startsWith "import "))
   cRunLibs (decoder ++ "\n" ++ fragment) storageMmapExpected

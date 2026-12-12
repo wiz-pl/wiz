@@ -10,7 +10,9 @@ table lists exactly those. Messages not listed here have no code yet.
 | code | the error | example | quick fixes |
 |---|---|---|---|
 | `root-name` | `__root__` not as the first segment of a name, or a declaration named exactly `__root__` (it is the root escape) | `def A.__root__.x`, `def __root__` | write `__root__.x` for a global, or drop the segment |
+| `unsupported-syntax` | a term elaborator declined the syntax (`TacticM.unsupportedSyntax`): the next registration for the same kind is tried, and the declined attempt's state is discarded | `attribute [term_elab term.τ] other` above a `def f : Nat := τ` | only seen by the elaborator list; anything else fails the term |
 | `unknown-identifier` | a name that is neither a local nor a global in scope | `doubel 2` | did you mean (locals and globals, edit distance ≤ 2); add the missing `import` of a module of the package or the library that declares it |
+| `failed-declaration` | a name whose own declaration failed to elaborate; the root error is reported once, at the declaration | `def broken : Nat := Bool.true` then `def uses : Nat := broken` | fix the declaration the message names (its position is in the message) |
 | `ambiguous-name` | an unqualified name that two `open`s, or an `open` and a declaration, both provide | `open A` and `open B` with `A.x` and `B.x`, then `x` | qualify it with a namespace |
 | `unclosed-namespace` | a `namespace` with no `end` (the error is at the `namespace`) | `namespace A` … end of file | add `end` |
 | `no-such-field` | the type has no field (or name in its namespace) of that name | `p.cuont`, `{ p with cuont := 1 }` | did you mean (a structure's fields; for a data type `T`, the names `T.f` that `t.f` can mean) |
@@ -48,6 +50,7 @@ table lists exactly those. Messages not listed here have no code yet.
 | `simp-lemma-conditional` | `attribute [simp] f` where `f` has a premise before its equation (S3) | `attribute [simp] f` for `f : n = 0 → g n = n` | |
 | `quantity` | a variable used against its quantity (erased, linear) | | |
 | `kernel-rejected` | any other error of the kernel's | | |
+| `test-failure` | a `test.runner` case whose expectation failed (`lib/Test.wiz`) | `test "…" expect success` with an error in its body | fix the body, or the expectation |
 | `parse-error` | the parser's errors | `def := 1` | |
 
 ## Lint codes

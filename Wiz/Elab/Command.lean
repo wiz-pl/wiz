@@ -25,6 +25,10 @@ import Wiz.Elab.Registry
 * `axiom f binders : T`
 * `#check t`: print `t : T` without inserting implicit arguments.
 * `#reduce t`: print the normal form of `t`.
+* `#eval t`: evaluate `t` and print the value through its `Repr` instance; a type with no
+  instance is refused (the instance search's message, at the term).
+* `#term t`: print the evaluated value read back as a term (what `#eval` printed before
+  it printed through `Repr`; the self-hosted frontend prints its kernel's term).
 * `syntax`, `declare_syntax_cat`: update the parser tables.
 
 There is no recursion: a definition can't mention itself, because its name isn't in
@@ -74,6 +78,67 @@ def importErrorsText (m : String) (src : String) (errs : Array Msg) : String :=
   let throughTxt := through.toList.map fun e => s!"imported module {m} → {e.text}"
   "\n".intercalate ((if ownTxt.isEmpty then [] else [ownTxt]) ++ throughTxt)
 
+/-- The normalized options of a `test` line (`lib/Test.wiz`): the implementation(s)
+the case is for, the expectation, its output payload, and the declared time limit.
+Malformed options are collected with their position, not raised: they are reported by
+the command that owns them, and an error in a test file is the file's error. -/
+structure TestOpts where
+  /-- `lean`, `wiz`, `both`; empty is `both` -/
+  impls : List String := []
+  /-- `success`, `failure` or `output` -/
+  expect : String := "success"
+  /-- the payload of `expect output` -/
+  output : Option String := none
+  /-- seconds, for an out-of-process driver; the in-process check is bounded by the
+  checker itself -/
+  timeout : Option Nat := none
+  /-- malformed options, with their position -/
+  errors : Array (SourceInfo × String) := #[]
+  deriving Inhabited
+
+/-- Read the `test_opt` children of a `test` line (`lib/Test.wiz`). -/
+def parseTestOpts (opts : Array Syntax) : TestOpts :=
+  let bad (info : SourceInfo) (text : String) (o : TestOpts) : TestOpts :=
+    { o with errors := o.errors.push (info, text) }
+  let o := opts.foldl (init := {}) fun o opt =>
+    match opt.kind with
+    | "test_opt.optImpl" => match (opt.getArg 1).getId? with
+      | some n => { o with impls := o.impls ++ [n] }
+      | none => bad opt.info "impl needs an implementation (lean, wiz or both)" o
+    | "test_opt.optExpect" | "test_opt.optExpecting" => match (opt.getArg 1).getId? with
+      | some n =>
+        if ["success", "failure"].contains n then
+          { o with expect := n }
+        else bad opt.info s!"unknown expectation '{n}' (use success, failure or `expect output \"text\"`)" o
+      | none => bad opt.info "expect needs success, failure or output" o
+    | "test_opt.optExpectOutput" | "test_opt.optExpectingOutput" =>
+      match (opt.getArg 2).getStr? with
+      | some v => { o with expect := "output", output := some v }
+      | none => bad opt.info "expect output needs a string literal" o
+    | "test_opt.optTimeout" => match (opt.getArg 1).getNat? with
+      | some n => { o with timeout := some n }
+      | none => bad opt.info "timeout needs a number of seconds" o
+    | k => bad opt.info s!"unknown test option '{k}'" o
+  o
+
+/-- The implementation names a `test` line asks for, normalized (`both` when none is
+written). -/
+def TestOpts.implNames (o : TestOpts) : List String :=
+  if o.impls.isEmpty then ["both"] else o.impls
+
+/-- The `impl …` text of a test's result line. -/
+def TestOpts.implText (o : TestOpts) : String := ", ".intercalate o.implNames
+
+/-- Whether the implementation `impl` (`lean` for the Lean host, `wiz` for the
+self-hosted compiler) should run this case. -/
+def TestOpts.wants (o : TestOpts) (impl : String) : Bool :=
+  o.implNames.contains impl || o.implNames.contains "both"
+
+/-- One stable line of `test.runner` output. -/
+def testLine (verdict desc implText detail : String) : String :=
+  let d := if detail.isEmpty then "" else ": " ++ detail
+  s!"test {verdict}: \"{desc}\" (impl {implText}){d}"
+
 /-- (11s) A declaration, for documentation: what made it (`def`, `inductive`,
 `structure`, `class`, `instance`, `axiom`, `coinductive`, `extern`, …, or `constructor`
 and `field` for those of a type, `auxiliary` for what the elaborator adds for its own
@@ -122,6 +187,16 @@ structure LintPackageSet where
   code : Code := {}
   deriving Inhabited
 
+/-- Is a definition's body syntactically a constructor application (an identifier, a dotted
+constructor, an application, a list literal, a tuple, a numeral or a string)? Only those can
+be a `[match_pattern]`: the body is put in place of a pattern, and `patView` needs a
+constructor application there. -/
+def isCtorShapedStx : Syntax → Bool
+  | .node _ k _ =>
+    k == "term.app" || k == "term.ident" || k == "term.dotIdent" || k == "term.listLit" ||
+    k == "term.tuple" || k == "term.num" || k == "term.str" || k == "term.anon"
+  | _ => false
+
 structure CommandState (R : Type) where
   globals : Globals R := {}
   tables : ParserTables := Builtin.tables
@@ -137,9 +212,18 @@ structure CommandState (R : Type) where
   procMacros : List (Name × Name) := []
   /-- `attribute [tactic k] f` registrations, latest first -/
   tactics : List (Name × Name) := []
+  /-- (B1) `attribute [term_elab k] f` registrations, latest first -/
+  termElabs : List (Name × Name) := []
   /-- (6h S2) `attribute [simp] f` registrations, latest first (the default set `simp`
   uses; `local` ones are dropped by `endModule`) -/
   simpLemmas : List SimpLemma := []
+  /-- `[match_pattern]` candidates: a `def` whose body is (syntactically) a constructor
+  application, kept as its parameters and body. Only the attribute makes one usable in a
+  pattern, as in Lean. -/
+  matchPatDefs : List (Name × List Name × Syntax) := []
+  /-- the definitions `attribute [match_pattern]` activated: a pattern `f p…` is read as
+  `f`'s body with `p…` put for its parameters (`expandPattern` in `Wiz/Elab/Term.lean`) -/
+  matchPats : List (Name × List Name × Syntax) := []
   /-- (HD8) `attribute [macro k] f` for `f : CommandMacro`, and `attribute [deriver C] f`,
   latest first -/
   cmdMacros : List (Name × Name) := []
@@ -193,6 +277,12 @@ structure CommandState (R : Type) where
   lintRules : List String := []
   /-- (lint) the target's direct imports, with the `import` command's range -/
   lintImports : Array (Name × SourceInfo) := #[]
+  /-- (test) the `test.runner` cases run, for the per-file summary line -/
+  testPassed : Nat := 0
+  /-- (test) the cases whose expectation failed -/
+  testFailed : Nat := 0
+  /-- (test) the cases skipped because they are for the other implementation -/
+  testSkipped : Nat := 0
   /-- (lint) direct imports that contribute an effect (instance, syntax, notation,
   builtin, attribute, export, FFI/link code), so `W302` never reports them -/
   lintEffectful : Std.HashSet Name := {}
@@ -268,6 +358,13 @@ structure CommandState (R : Type) where
   /-- (6h S2) `local attribute [simp]` registrations: their positions in `simpLemmas`
   (numbered from the oldest) -/
   localSimps : List Nat := []
+  /-- `local attribute [term_elab k] f` registrations: their positions in `termElabs`. Lean's
+  registry is a `ScopedEnvExtension`, so a term elaborator registered `local` is visible only
+  in its own module; without this the attribute was refused outright. -/
+  localTermElabs : List Nat := []
+  /-- `local attribute [tactic k] f` registrations: their positions in `tactics` (the same
+  scoped behaviour, for the sibling registry). -/
+  localTactics : List Nat := []
 
   /-- the attribute registry, latest first: the built-in names and user no-ops
   (`register_attribute`). `[inline]` and every no-op application are looked up here. -/
@@ -278,6 +375,11 @@ structure CommandState (R : Type) where
   /-- the options explicitly set in this module; an option not here has its declared
   default (`CommandState.optValue?`). A module's options end with its import. -/
   optValues : Std.HashMap Name OptValue := {}
+  /-- `--set-option NAME=VALUE` from the command line, as written: read by
+  `optValue?` against the option's declared kind, so the CLI never guesses a type
+  before the module that registers the option is loaded. The CLI wins over a file's
+  `set_option`; a value that does not parse is reported at the `register_option`. -/
+  cliOptions : List (Name × String) := []
   /-- no-op attribute applications `(attribute, target, arguments)`, latest first -/
   attrUses : List (Name × Name × Array String) := []
   /-- (local) the positions of no-op applications that end with the module -/
@@ -326,11 +428,37 @@ def CommandState.attrDecl? (s : CommandState R) (n : Name) : Option AttributeDec
 def CommandState.optDecl? (s : CommandState R) (n : Name) : Option OptDecl :=
   s.optDecls.find? (·.name == n)
 
-/-- The value of an option in this state: what was set, or its declared default. -/
+/-- Parse a command-line option value by its declared kind. `String` and `Name` take the
+text as written; `Bool`/`Nat` must be the literal (`true`, `false`, digits). -/
+def parseOptText (kind : OptKind) (text : String) : Option OptValue :=
+  match kind with
+  | .boolean => match text with
+    | "true" => some (.bool true)
+    | "false" => some (.bool false)
+    | _ => none
+  | .natural => text.toNat?.map .nat
+  | .string => some (.str text)
+  | .name => some (.name text)
+
 def CommandState.optValue? (s : CommandState R) (n : Name) : Option OptValue :=
-  match s.optValues.get? n with
-  | some v => some v
-  | none => (s.optDecl? n).map (·.default)
+  -- a `--set-option` value wins over the file's `set_option` and the default
+  match s.cliOptions.find? (fun kv => kv.1 == n) with
+  | some (_, text) => (s.optDecl? n).bind fun d => parseOptText d.kind text
+  | none =>
+    match s.optValues.get? n with
+    | some v => some v
+    | none => (s.optDecl? n).map (·.default)
+
+/-- (test) The per-file summary line for `test.runner`, appended once by the driver
+that checked the target: a suite that ran no cases and a suite that silently lost them
+look the same otherwise. A module's cases never reach the importer (its `test.runner`
+is its own), so only the target (`module` `""`) is summarized. -/
+def CommandState.finishTests (s : CommandState R) : CommandState R :=
+  if s.module == "" && s.testPassed + s.testFailed + s.testSkipped > 0 then
+    let msg : Msg := { info := {}, severity := .info,
+                       text := s!"test summary: {s.testPassed} passed, {s.testFailed} failed, {s.testSkipped} skipped" }
+    { s with messages := s.messages.push msg }
+  else s
 
 /-- Set an option's value in the state, and apply its action (`pp.notation`/`pp.all`
 update the pretty printer's `useNotation`). -/
@@ -339,6 +467,7 @@ def CommandState.setOptValue (s : CommandState R) (d : OptDecl) (v : OptValue) :
   match d.action, v with
   | .ppNotation, .bool b => { s with globals := { s.globals with pp := { s.globals.pp with useNotation := b } } }
   | .ppAll, .bool b => { s with globals := { s.globals with pp := { s.globals.pp with useNotation := !b } } }
+  | .elabTrace, .bool b => { s with globals := { s.globals with traceElab := b } }
   | _, _ => s
 
 /-- "'n' has already been declared", naming the module that declared it if that is not
@@ -638,7 +767,7 @@ so a recursive call type-checks only on an argument of a smaller size: that is t
 termination check. Nested matches give fields of ever smaller sizes, so
 course-of-values recursion (`fib (n + 2) = fib n + fib (n + 1)`) works. (Non-indexed
 types only, for now.) -/
-def elabSizedDef (name : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (Name × BinderInfo × Term R × Term R))
+def elabSizedDef (name written : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (Name × BinderInfo × Term R × Term R))
     (ty : Term R) (si : Lvl) (clauses : List (MClause R)) : ElabM R (Term R × Term R) := do
   let info := cmd.info
   let g ← getGlobals
@@ -692,7 +821,16 @@ def elabSizedDef (name : Name) (cmd : Syntax) (ctx : LocalCtx R) (tele : Array (
   -- β-reduce `P () y` (the kernel can't infer the type of an applied lambda)
   let fTyTm := quote g L (← evalIn ctxX fTyTm)
   let fValTm : Term R := .lam "j" (.lam "y" (.app (.app (.app (recT.lift 2) (.var 1)) ((q ctxX idx).lift 2)) (.var 0)))
-  let ctxL := ctxX.define name (← evalIn ctxX fTyTm) (← evalIn ctxX fValTm)
+  -- the body writes the *source* name for a recursive call: bind that (and the full name
+  -- too, for a body that writes it qualified); one extra local, same value
+  let fTyV ← evalIn ctxX fTyTm
+  let fValV ← evalIn ctxX fValTm
+  let ctxL0 := ctxX.define written fTyV fValV
+  let ctxL ← if written == name then pure ctxL0
+    else do
+      let ty ← evalIn ctxL0 (fTyTm.lift 1)
+      let v ← evalIn ctxL0 (fValTm.lift 1)
+      pure (ctxL0.define name ty v)
   -- introduce the remaining arguments
   let mut ctx' := ctxL
   let mut goal := goalP
@@ -875,7 +1013,7 @@ def indexEscapes (g : Globals R) (val : Term R) : Bool :=
 
 /-- `def f binders : T | p… => rhs …`: the alternatives match the leading explicit
 arguments of `T`; a right-hand side that calls `f` makes it structurally recursive. -/
-def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
+def elabDefEqns (name written : Name) (cmd : Syntax) (isPartial : Bool := false) :
     ElabM R (Term R × Term R × Option (Term R)) := do
   let info := cmd.info
   let (ctx, tele) ← elabTelescope { info } (((cmd.getArg 3).args.flatMap binderViews)).toList
@@ -888,6 +1026,31 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
   let clauses : List (MClause R) ← alts.toList.mapM fun a => do
     pure { pats := ← ((a.getArg 1).args.filter (!· matches .atom ..)).toList.mapM expandPattern, rhs := a.getArg 3 }
   let n := (clauses.head?.map (·.pats.length)).getD 0
+  -- The alternatives match the last `n` arguments (Lean's rule). If the type after the
+  -- binders has fewer Pis than there are patterns, the missing arguments are the
+  -- signature's trailing binders: `def f (a : A) (b : B) : C | .mk … =>` matches `b`.
+  -- Move them into the type, so that the introduction below sees arrows only.
+  let (ctx, tele, ty) ← do
+    if n == 0 then pure (ctx, tele, ty) else do
+      let mut c := ctx
+      let mut tv ← evalIn ctx ty
+      let mut pis := 0
+      for _ in [0:n] do
+        match ← force tv with
+        | .pi _ _ _ A B _ =>
+          tv ← instM B (Val.var c.lvl)
+          c := c.bind "_" A
+          pis := pis + 1
+        | _ => pure ()
+      let k := n - pis
+      if k == 0 then pure (ctx, tele, ty)
+      else if k > tele.size then
+        throwAt tyStx.info s!"{name} takes fewer than {n} arguments" ErrorCode.wrongArgumentCount
+      else
+        let kept := tele.extract 0 (tele.size - k)
+        let moved := tele.extract (tele.size - k) tele.size
+        pure (ctx.dropNewest k, kept,
+          moved.foldr (fun (x, bi, q, a) b => Term.pi x bi q a b .hole) ty)
   -- introduce `n` arguments of the type
   let mut ctx' := ctx
   let mut tyv ← if clauses.any fun c => hasNamedMatch c.rhs then evalExpected ctx ty else evalIn ctx ty
@@ -904,7 +1067,9 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
     if ((Val.toPoly? xq).bind (·.isConst?)) == some 0 then
       ctx' := { ctx' with erasedLvls := ctx'.lvl :: ctx'.erasedLvls }
     ctx' := ctx'.bindQ x A ((Val.toPoly? xq).bind (·.isConst?))
-  let mentions (stx : Syntax) : Bool := syntaxMentions name stx
+  -- (recursive-name) a call written `f` (the module's own spelling) is as recursive as
+  -- one written `M.f`
+  let mentions (stx : Syntax) : Bool := syntaxMentions name stx || syntaxMentions written stx
   -- (a partial definition calls itself as a declared constant instead)
   let recursive := !isPartial && clauses.any (fun c => mentions c.rhs)
   -- structural recursion is on the first argument the first clause matches: put its
@@ -926,11 +1091,11 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
   let fixedOf (ch : List (Name × Nat)) : List Name :=
     params.filter fun p => !ch.any (·.1 == p)
   let found := if recursive then
-      changedParams g ({ fn := name, params, pos, cols := n, allParams, colExplicit } : RecCtx) clauses
+      changedParams g ({ fn := name, written, params, pos, cols := n, allParams, colExplicit } : RecCtx) clauses
     else []
   let changed := params.zipIdx.filterMap fun (p, i) => if found.any (·.1 == p) then some (p, i) else none
   let rc : Option RecCtx := if recursive then
-    some { fn := name, params := fixedOf changed, pos, cols := n, allParams, colExplicit, changed }
+    some { fn := name, written, params := fixedOf changed, pos, cols := n, allParams, colExplicit, changed }
     else none
   if let some x := vars.head? then recordMatch cmd.info alts clauses ctx'.types[ctx'.lvl - x - 1]! ctx'.types.reverse.toArray
   -- a recursive definition whose first argument has a size-variable size: compile to `sfix`
@@ -938,7 +1103,7 @@ def elabDefEqns (name : Name) (cmd : Syntax) (isPartial : Bool := false) :
     if let some x0 := vars.head? then
       if let .mu _ _ _ _ (.neutral (.local si) #[]) _ _ ← force ctx'.types[ctx'.lvl - x0 - 1]! then
         if si < ctx.lvl then
-          let (t, v) ← elabSizedDef name cmd ctx tele ty si clauses
+          let (t, v) ← elabSizedDef name written cmd ctx tele ty si clauses
           return (t, v, none)
   -- (fixed-params) the changed parameters join the matched arguments (after them): the
   -- motive reverts them, and the recursor is applied to their value, so that a recursive
@@ -988,6 +1153,14 @@ partial def peelFunBinders (t : Syntax) (acc : Array Name := #[]) : Option (Arra
     peelFunBinders (t.getArg 3) acc
   else some (acc, t)
 
+/-- (recursive-name) The name a definition's body writes for a recursive call: the
+declaration is prefixed (`M.f`, `M.N.f`) by `prefixDeclName`, but bodies are untouched,
+so every self-reference test must accept `f` as well as `M.f`. Derived from the same
+prefix, so it cannot drift from the naming rule. -/
+def writtenName (namespacePrefix name : Name) : Name :=
+  if namespacePrefix.isEmpty || !name.startsWith (namespacePrefix ++ ".") then name
+  else (name.drop (namespacePrefix.length + 1)).toString
+
 /-- A recursive `def f bs : T := fun ys => match x₁, …, xₖ with | p… => rhs …` whose
 scrutinees are parameters (of `bs` or `ys`), as the equations it means:
 `def f bs₀ : (bs₁) → T | q… => rhs …`, where `bs₁` are the parameters from the first
@@ -996,9 +1169,10 @@ alternative's pattern for a scrutinee (`x@p` if the right-hand side mentions `x`
 variable itself for any other parameter. A plain `def` can't call itself (it is no
 global yet); its equations are structurally recursive. `none` if the body has another
 shape: it is then elaborated as it is. -/
-def defMatchAsEqns? (name : Name) (cmd : Syntax) : Option Syntax := do
+def defMatchAsEqns? (name written : Name) (cmd : Syntax) : Option Syntax := do
   let val := cmd.getArg 6
-  guard (syntaxMentions name val)
+  -- the body may write the definition qualified (`M.f`) or as it reads in the module (`f`)
+  guard (syntaxMentions name val || syntaxMentions written val)
   let tyStx ← (cmd.getArg 4).args[1]?
   -- the def's binders, one per name: (name, the binder for it alone, explicit with a type)
   let mut items : Array (Name × Option Syntax × Bool) := #[]
@@ -1070,9 +1244,10 @@ def copatternAlt? (alts : List Syntax) (o : Name) : Option Syntax :=
     | none => false
 
 /-- Is `rhs` a corecursive call `f e…` (or a bare `f`)? -/
-def isCorecCall (name : Name) (rhs : Syntax) : Bool :=
+def isCorecCall (name written : Name) (rhs : Syntax) : Bool :=
   let h := if rhs.isOfKind "term.app" then rhs.getArg 0 else rhs
-  h.isOfKind "term.ident" && (h.getArg 0).getId? == some name
+  h.isOfKind "term.ident" &&
+    ((h.getArg 0).getId? == some name || (h.getArg 0).getId? == some written)
 
 /-! ### Sized copatterns → `scofix`
 
@@ -1512,8 +1687,10 @@ def elabCopatterns (name : Name) (cmd : Syntax) (obs : List (Name × Bool)) : El
   let alts := (cmd.getArg 5).args.toList
   for (o, _) in obs do
     if (copatternAlt? alts o).isNone then throwAt cmd.info s!"missing copattern .{o}" ErrorCode.missingCopattern
+  let g ← getGlobals
+  let written := writtenName g.namespacePrefix name
   let corecursive := obs.any fun (o, isRec) =>
-    isRec && ((copatternAlt? alts o).map fun a => isCorecCall name (a.getArg 3)).getD false
+    isRec && ((copatternAlt? alts o).map fun a => isCorecCall name written (a.getArg 3)).getD false
   let sized := corecursive && sizedVarSyntax? ((cmd.getArg 4).getArg 1)
   let r ← if sized then elabCopatternsScofix name cmd obs
     else if corecursive then elabCopatternsCoit name cmd obs else elabCopatternsCocon name cmd obs
@@ -1525,7 +1702,9 @@ that tactics added on success (`ElabState.sideDecls`; the trusted `smt` of 28a w
 def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     (macros : List MacroRule := []) (builtins : List (Name × Name) := [])
     (procMacros : List (Name × Name) := []) (tactics : List (Name × Name) := [])
+    (termElabs : List (Name × Name) := [])
     (simpLemmas : List SimpLemma := [])
+    (matchPats : List (Name × List Name × Syntax) := [])
     (metaCode : Thunk (Except String Code) := Thunk.pure (.ok {}))
     (classes : List ClassInfo := []) (instances : Array InstanceInfo := #[]) (termInfo : Bool := false)
     (smt : Smt.Config := {}) (smtDecl : Name := "") :
@@ -1542,7 +1721,7 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
   -- (mandatory sorts: an elaboration-time type, where a sort may still be a hole)
   let kernelInfer (ctx : Ctx R) (t : Term R) := (Wiz.infer { ctx with proof := true, globals := { ctx.globals with sortHolesOk := true } } t).map (·.1) |>.mapError toString
   -- (13b) structures with a constructor private to another module don't unfold here
-  match x.run { globals := g.elabView, levelParams, macros, builtins, procMacros, runProcMacro, tactics, simpLemmas, compileCode,
+  match x.run { globals := g.elabView, levelParams, macros, builtins, procMacros, runProcMacro, tactics, termElabs, simpLemmas, matchPats, compileCode,
                 kernelInfer, classes, instances, termInfo, smt, smtDecl } with
   | .ok (a, st) => (.ok (a, st.sideDecls), finishInfos st)
   | .error e => (.error e, (e.state?.map finishInfos).getD #[])
@@ -1551,22 +1730,26 @@ def runElabS (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
 def runElabH (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     (macros : List MacroRule := []) (builtins : List (Name × Name) := [])
     (procMacros : List (Name × Name) := []) (tactics : List (Name × Name) := [])
+    (termElabs : List (Name × Name) := [])
     (simpLemmas : List SimpLemma := [])
+    (matchPats : List (Name × List Name × Syntax) := [])
     (metaCode : Thunk (Except String Code) := Thunk.pure (.ok {}))
     (classes : List ClassInfo := []) (instances : Array InstanceInfo := #[]) (termInfo : Bool := false) :
     Except (ElabError R) α × Array (Info R) :=
   -- (one body: `runElabS` without solver settings, so no tactic adds a declaration)
-  match runElabS g x levelParams macros builtins procMacros tactics simpLemmas metaCode classes instances termInfo with
+  match runElabS g x levelParams macros builtins procMacros tactics termElabs simpLemmas matchPats metaCode classes instances termInfo with
   | (.ok (a, _), infos) => (.ok a, infos)
   | (.error e, infos) => (.error e, infos)
 
 def runElab (g : Globals R) (x : ElabM R α) (levelParams : List Name := [])
     (macros : List MacroRule := []) (builtins : List (Name × Name) := [])
     (procMacros : List (Name × Name) := []) (tactics : List (Name × Name) := [])
+    (termElabs : List (Name × Name) := [])
     (simpLemmas : List SimpLemma := [])
+    (matchPats : List (Name × List Name × Syntax) := [])
     (metaCode : Thunk (Except String Code) := Thunk.pure (.ok {}))
     (classes : List ClassInfo := []) (instances : Array InstanceInfo := #[]) : Except (ElabError R) α :=
-  (runElabH g x levelParams macros builtins procMacros tactics simpLemmas metaCode classes instances).1
+  (runElabH g x levelParams macros builtins procMacros tactics termElabs simpLemmas matchPats metaCode classes instances).1
 
 /-- The erased code of the registered macros and tactics (and what they reach), on demand. -/
 def mkMetaCode (g : Globals R) (builtins procMacros tactics : List (Name × Name)) (more : List Name := []) :
@@ -1689,6 +1872,15 @@ def builtinShapeError (g : Globals R) (key : Name) (d : Decl R) : Option String 
   let rec doms : Term R → List (Term R) × Term R
     | .pi _ _ _ a b _ => let (as, r) := doms b; (a :: as, r)
     | t => ([], t)
+  -- the result of a type former after its parameters: `List (A : Type)` is a `Π` whose
+  -- body is the sort
+  let rec peelPis : Term R → Term R
+    | .pi _ _ _ _ b _ => peelPis b
+    | t => t
+  -- the body of a type former after its parameters: `List`'s value is `fun A => μ …`
+  let rec peelLams : Term R → Term R
+    | .lam _ b => peelLams b
+    | t => t
   let isN (N : Name) : Term R → Bool
     | .const c [] => c == N
     | _ => false
@@ -1697,6 +1889,20 @@ def builtinShapeError (g : Globals R) (key : Name) (d : Decl R) : Option String 
     | .sort _, some (.mu _ _ _ _ _ (some (T, _, _)) _) => if T == d.name then none else some "it must be an inductive type"
     | _, _ => some "it must be an inductive type"
   else if key == "memo" then none
+  else if key == "char" || key == "list" then
+    -- (B1) a string literal's character and list types: both are inductive types (with
+    -- parameters, as `List` has), and a list type has the constructors the literal is
+    -- built with
+    match peelPis d.type, d.value.map peelLams with
+    | .sort _, some (.mu _ _ _ _ _ (some (T, _, _)) _) =>
+      if T != d.name then some "it must be an inductive type"
+      else if key == "char" && !(g.contains (d.name ++ ".mk")) then
+        some "it must have a constructor `mk`"
+      else if key == "list" &&
+          (!(g.contains (d.name ++ ".nil")) || !(g.contains (d.name ++ ".cons"))) then
+        some "it must have constructors `nil` and `cons`"
+      else none
+    | _, _ => some "it must be an inductive type"
   else match g.builtinOf? "nat" with
     | none => some "register `builtin nat := …` first"
     | some N =>
@@ -1905,6 +2111,8 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let procs := inner.localProcs.take (inner.localProcs.length - outer.localProcs.length)
   let insts := inner.localInsts.take (inner.localInsts.length - outer.localInsts.length)
   let simps := inner.localSimps.take (inner.localSimps.length - outer.localSimps.length)
+  let telabs := inner.localTermElabs.take (inner.localTermElabs.length - outer.localTermElabs.length)
+  let tacs := inner.localTactics.take (inner.localTactics.length - outer.localTactics.length)
   let pps := inner.localPP.take (inner.localPP.length - outer.localPP.length)
   let useIxs := inner.localAttrUses.take (inner.localAttrUses.length - outer.localAttrUses.length)
   let regAttrs := inner.localAttrDecls.take (inner.localAttrDecls.length - outer.localAttrDecls.length)
@@ -1923,6 +2131,7 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let reset := { inner with localKinds := outer.localKinds, localCats := outer.localCats,
                             localRules := outer.localRules, localProcs := outer.localProcs,
                             localInsts := outer.localInsts, localSimps := outer.localSimps,
+                            localTermElabs := outer.localTermElabs, localTactics := outer.localTactics,
                             localPP := outer.localPP,
                             localAttrUses := outer.localAttrUses,
                             localAttrDecls := outer.localAttrDecls,
@@ -1932,6 +2141,11 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
                             attrUses := (dropAt inner.attrUses useIxs).filter
                               fun (a, _, _) => !localAttrNames.contains a,
                             optValues := outer.optValues,
+                            -- (test) a module's test cases are the module's (`test.runner`
+                            -- is off there unless it sets it); not the importer's summary
+                            testPassed := outer.testPassed,
+                            testFailed := outer.testFailed,
+                            testSkipped := outer.testSkipped,
                             -- (import header) the importer's header is not the module's
                             headerDone := outer.headerDone,
                             nsStack := outer.nsStack,
@@ -1953,6 +2167,7 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let reset := if insts.isEmpty then reset else
     { reset with instances := (reset.instances.zipIdx.filter fun (_, i) => !insts.contains i).map (·.1) }
   if kinds.isEmpty && cats.isEmpty && rules.isEmpty && procs.isEmpty && pps.isEmpty && simps.isEmpty &&
+      telabs.isEmpty && tacs.isEmpty &&
       useIxs.isEmpty && regAttrs.isEmpty && regOpts.isEmpty then reset else
   let t := inner.tables
   let cats' := t.cats.fold (init := ({} : Std.HashMap Name Category)) fun acc c cat =>
@@ -1966,11 +2181,23 @@ def CommandState.endModule (inner outer : CommandState R) : CommandState R :=
   let keep {α : Type} (key : α → Name) (xs : List α) (dropped : List Nat) : List α :=
     let n := xs.length
     (xs.zipIdx.filter fun (x, i) => !kinds.contains (key x) && !dropped.contains (n - 1 - i)).map (·.1)
+  -- (the same drop, by position only: `termElabs` and `tactics` have no kind to key on that
+  -- would not also drop a global registration of the same kind)
+  let keepPos {α : Type} (xs : List α) (dropped : List Nat) : List α :=
+    let n := xs.length
+    (xs.zipIdx.filter fun (_, i) => !dropped.contains (n - 1 - i)).map (·.1)
+  -- `tokenMap` is `tokens`' membership index; filtering one without rebuilding the other
+  -- leaves a dropped token "known" to `addTokens`, which then never re-adds it to
+  -- `tokens`. The importer of a module with a `local` notation then cannot use its own
+  -- `infixr " & "` (`unexpected character '&'`, `=language`).
+  let tokens := t.tokens.filter used.contains
+  let tokenMap := tokens.foldl (fun (m : Std.HashMap String Unit) tok => m.insert tok ()) {}
   let s' := { reset with
-    tables := { t with cats := cats', tokens := t.tokens.filter used.contains }
+    tables := { t with cats := cats', tokens, tokenMap }
     macros := keep (·.kind) inner.macros rules
     procMacros := keep (·.1) inner.procMacros procs
-    tactics := inner.tactics.filter (!kinds.contains ·.1)
+    tactics := (keepPos inner.tactics tacs).filter (!kinds.contains ·.1)
+    termElabs := keepPos inner.termElabs telabs
     simpLemmas := keep (·.name) inner.simpLemmas simps
     cmdMacros := inner.cmdMacros.filter (!kinds.contains ·.1)
     ppUser := keep (·.head) inner.ppUser pps }
@@ -2053,12 +2280,34 @@ and references to `bar` in the body resolve through `Globals.namespacePrefix`
 that declare no name (`open`, `end`, `#check`, …) are unchanged; a command that declares
 several names has one in the position handled here (`mutual` recurses into its members). -/
 partial def prefixDeclName (p : Name) (module : Name) (legacy : Name → String → Bool) (cmd : Syntax) : Syntax :=
+  -- (13t) a name *under* a legacy-kept declaration keeps its absolute name too: the row
+  -- `Node` (bare) means the old world's `Node` subtree, and a derived `Node.countL` is
+  -- written that way at every use. One row per generated declaration would be a table of
+  -- a derivable fact.
+  let legacyUnder (n : Name) : Bool :=
+    let parts := n.splitOn "."
+    (List.range (parts.length - 1)).any fun k => legacy module (String.intercalate "." (parts.take (k + 1)))
   let prefixed (n : Name) : Name :=
     if n == rootEscape then n
     else if n.startsWith (rootEscape ++ ".") then
       (n.drop (rootEscape.length + 1)).toString
     else if (n.splitOn rootEscape).length > 1 then n
+    -- A written name already under this module's prefix is the prefixed name: `def
+    -- Args.Flag` in module `Args` must stay `Args.Flag`, not become `Args.Args.Flag`.
+    -- This is what the `module-prefixed` allowlist rows had to say one name at a time;
+    -- the rule replaces the class, and a batch deletes its rows without touching source.
+    else if n.startsWith (p ++ ".") then n
+    -- the driver's entry names stay bare: `main` is the program entry (looked up
+    -- unqualified in the target file) and `package` is a grail build file's entry; no
+    -- module path applies to either (see `wizdecls.ENTRY_NAMES` for the scanner's half)
+    else if n == "main" || n == "package" then n
+    -- a module's *principal* declaration keeps the bare name: a type named like the
+    -- module's leaf (`lib/BitVec.wiz`'s `BitVec`, `lib/Data/PMap.wiz`'s `PMap`) or like the
+    -- whole module path (`Scry.CstStore`) would otherwise become `M.M`; renaming `Int` to
+    -- `Int.Int` is not a migration, so the name is the rule (the plan's principal class)
+    else if n == p || (match (p.splitOn ".").reverse with | last :: _ => n == last | [] => false) then n
     else if legacy module n then n
+    else if legacyUnder n then n
     else if p.isEmpty then n else p ++ "." ++ n
   let namedAt (i : Nat) : Syntax :=
     match (cmd.getArg i).getId? with
@@ -2127,6 +2376,163 @@ def CommandState.checkUnclosedNamespaces (s : CommandState R) : CommandState R :
       let short := if n.isEmpty then rootEscape else (n.splitOn ".").getLast!
       { info, severity := .error, code := ErrorCode.unclosedNamespace
         text := s!"namespace {shown} is not closed: add `end` (or `end {short}`)" } }
+
+/-! ## (mutual) The group structural check -/
+
+/-- (mutual) The outcome of the first version of the group structural check.
+`notApplicable`: the group's shape is outside this version (not equation-style, a
+column other than the first, an `@` call, …); the caller keeps the current partial
+path. -/
+private inductive MutualCheck where
+  | notApplicable
+  | ok
+  | failed (msg : String)
+
+/-- (mutual) The number of leading explicit `→`s in a type written with arrows. Any
+other leading form (a `∀`/implicit binder, a plain type) gives `none`, so that the
+call's argument positions are known exactly. -/
+private partial def arrowCount : Syntax → Option Nat
+  | .node _ "term.arrow" as => match as[2]? with
+    | some b => (arrowCount b).map (· + 1)
+    | none => none
+  | .node _ "term.paren" as => match as[1]? with
+    | some b => arrowCount b
+    | none => none
+  | _ => some 0
+
+/-- (mutual) The variables of a right-hand side that are structurally smaller than the
+clause's matched structural argument: the clause pattern's fields, plus the fields of a
+`match` whose scrutinee is already one of them (a nested match on a smaller value). -/
+private partial def smallerVars (g : Globals R) (small : List Name) (stx : Syntax) : List Name :=
+  match stx with
+  | .node _ k as =>
+    let small :=
+      if k == "term.match" && as.size >= 4 then
+        let scruts := (as[1]!).args.filter (!· matches .atom ..)
+        let onSmall := scruts.size == 1 &&
+          (scruts[0]!.isOfKind "term.ident" &&
+            (match (scruts[0]!.getArg 0).getId? with
+             | some x => small.contains x
+             | none => false))
+        if onSmall then
+          (as[3]!).args.toList.flatMap (fun a =>
+            (a.getArg 1).args.toList.flatMap (fun p => patBoundNames g p)) ++ small
+        else small
+      else small
+    as.foldl (fun acc s => smallerVars g acc s) small
+  | _ => small
+
+/-- (mutual) The calls to a member of `group` in a right-hand side: the member and the
+application's explicit arguments. `none` for an `@f` call to a member: the check does
+not know which arguments are implicit there, so the group is left to the partial path
+rather than accepting an unchecked call. -/
+private partial def memberCallsIn (group : List Name) (stx : Syntax) :
+    Option (List (Name × Array Syntax)) :=
+  match stx with
+  | .node _ k as =>
+    let here : Option (List (Name × Array Syntax)) :=
+      if k == "term.app" && as.size == 2 then
+        if as[0]!.isOfKind "term.ident" then
+          match (as[0]!.getArg 0).getId? with
+          | some n => some (if group.contains n then [(n, (as[1]!).args)] else [])
+          | none => some []
+        else if as[0]!.isOfKind "term.explicit" && (as[0]!.getArg 1).isOfKind "term.ident" then
+          let n := (as[0]!.getArg 1).getId?.getD ""
+          if group.contains n then none else some []
+        else some []
+      else some []
+    match here with
+    | none => none
+    | some hs => do
+      let rest ← as.toList.mapM (fun s => memberCallsIn group s)
+      pure (hs ++ rest.flatten)
+  | _ => some []
+
+/-- (mutual) The head constant of a type syntax: `Nat` from `Nat`, `Nat` from
+`Nat → Nat` and `List` from `List α`; `none` for anything else. It qualifies a dotted
+constructor in a recursive call's argument (`.succ n` is `Nat.succ`). -/
+private partial def typeHead : Syntax → Option Name
+  | .node _ "term.paren" as => match as[1]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.arrow" as => match as[0]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.app" as => match as[0]? with
+    | some b => typeHead b
+    | none => none
+  | .node _ "term.ident" as => (as[0]?).bind Syntax.getId?
+  | _ => none
+
+/-- (mutual) The first version of the mutual termination check. It applies when every
+plain member is an equation-style definition (`def f : … | …`) whose matched arguments
+are the type's leading explicit arrows and whose structural column is the first; then
+every call to a plain member must pass, at the callee's first matched argument, a
+variable that is structurally smaller in the caller (a field of the caller's first
+pattern, or a field of a nested `match` on one). A group that passes is structurally
+terminating. `notApplicable` for any other shape; the caller keeps the current partial
+path, so this version can only reject groups it fully understands. -/
+private def checkMutualGroup (g : Globals R) (defs : Array Syntax) : MutualCheck := Id.run do
+  let patsOf (a : Syntax) : List Syntax :=
+    (a.getArg 1).args.filter (!· matches .atom ..) |>.toList
+  let mut infos : List (Name × Nat × Option Name × List (List Syntax × Syntax)) := []
+  for d in defs do
+    if !d.isOfKind "command.defEqns" then return .notApplicable
+    let name := ((d.getArg 1).getId?).getD "_"
+    let binders := (d.getArg 3).args.flatMap binderViews
+    unless binders.all (·.bi == .default) do return .notApplicable
+    let some nArrows := arrowCount ((d.getArg 4).getArg 1) | return .notApplicable
+    let alts := (d.getArg 5).args
+    if alts.isEmpty then return .notApplicable
+    let cls := alts.toList.map (fun a => (patsOf a, a.getArg 3))
+    if cls.any (fun (ps, _) => ps.length != nArrows) then return .notApplicable
+    let some first := cls.head? | return .notApplicable
+    -- the structural column is the first argument the first clause matches
+    let pos := (first.1.findIdx? (patIsCtor g)).getD 0
+    if pos != 0 then return .notApplicable
+    -- the structural argument's type head, for qualifying a dotted constructor
+    let domHead := typeHead ((d.getArg 4).getArg 1)
+    infos := infos ++ [(name, binders.size, domHead, cls)]  -- complexity: ok (one entry per clause)
+  let group := infos.map (·.1)
+  for (name, nParams, _, cls) in infos do
+    for (pats, rhs) in cls do
+      let some p0 := pats[0]? | return .notApplicable
+      let small := smallerVars g (patBoundNames g p0) rhs
+      let some calls ← memberCallsIn group rhs | return .notApplicable
+      for (m, args) in calls do
+        let some (_, mParams, mDom, _) := infos.find? (fun i => i.1 == m) | continue
+        let some a := args[mParams]? | return .failed s!"mutual structural recursion: the call to {m} in {name} does not pass its first argument"
+        let a := if a.isOfKind "term.paren" then a.getArg 1 else a
+        let isSmall := a.isOfKind "term.ident" && (match (a.getArg 0).getId? with
+          | some y => small.contains y
+          | none => false)
+        if !isSmall then
+          -- an application the check cannot see through (`kid s 0`, `spList ks`: a
+          -- function of a field) is not a proof of non-decrease: leave the group to the
+          -- partial path, which the comment on this function promises. A constructor
+          -- application (`N.s m`) is provably not smaller, and stays an error.
+          let head? : Option Name :=
+            if a.isOfKind "term.app" then
+              if (a.getArg 0).isOfKind "term.ident" then ((a.getArg 0).getArg 0).getId?
+              else if (a.getArg 0).isOfKind "term.dotIdent" then ((a.getArg 0).getArg 1).getId?
+              else none
+            else none
+          match head? with
+          | some h =>
+            -- `.succ n` at a `Nat` column is `Nat.succ`: qualify a dotted head with
+            -- the callee's structural type
+            let h := if (a.getArg 0).isOfKind "term.dotIdent" then
+                match mDom with
+                | some T => T ++ "." ++ h
+                | none => h
+              else h
+            if (ctorInfo? g h).isSome then
+              return .failed s!"mutual structural recursion: the call to {m} in {name} passes {a.reprint}, which is a constructor applied to a field, not a smaller field\n  (a mutual block is checked like a `def`: a recursive call must be on a field of the matched constructor; for any other recursion, mark the member `partial def`)"
+            else return .notApplicable
+          | none =>
+            if a.isOfKind "term.app" then return .notApplicable
+            else return .failed s!"mutual structural recursion: the call to {m} in {name} passes {a.reprint}, which is not a field of the matched argument\n  (a mutual block is checked like a `def`: a recursive call must be on a field of the matched constructor; for any other recursion, mark the member `partial def`)"
+  return .ok
 
 /-- Elaborate one command, updating the state and adding messages. -/
 partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
@@ -2236,10 +2642,11 @@ partial def elabCommand (cmd : Syntax) : StateM (CommandState R) Unit := do
   let structKind? (n : Name) : Option RVal.FKind :=
     (s.builtins.find? fun (k, x) => x == n && k.startsWith "cstruct:").bind fun (k, _) =>
       (RVal.FKind.parseOne (k.drop 8).toString.toList).map (·.1)
-  -- (HD8) the code of the registered macros, tactics and derivers
+  -- (HD8) the code of the registered macros, tactics, derivers and term elaborators
   let remakeMetaCode : StateM (CommandState R) Unit := modify fun s =>
-    let more := if s.cmdMacros.isEmpty && s.derivers.isEmpty then []
-      else "CommandMacro.run" :: (s.cmdMacros ++ s.derivers).map (·.2)
+    let more := s.termElabs.map (·.2) ++
+      (if s.cmdMacros.isEmpty && s.derivers.isEmpty then []
+       else "CommandMacro.run" :: (s.cmdMacros ++ s.derivers).map (·.2))
     { s with metaCode := mkMetaCode s.globals s.builtins s.procMacros s.tactics more }
   let metaCodeFor (f : Name) (runner : Name := "CommandMacro.run") : Except String Code := match s.metaCode.get with
     | .ok c => if c.contains f && c.contains runner then .ok c
@@ -2457,17 +2864,19 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     if ← rejectImportIn "`local`" inner then return
     unless ["command.syntax", "command.declareSyntaxCat", "command.notation", "command.infix",
             "command.macroRules", "command.attrMacro", "command.attrSimp", "command.attrHint",
-            "command.attrHintKind", "command.attr", "command.instance",
+            "command.attrHintKind", "command.attr", "command.attrTactic", "command.instance",
             "command.appUnexpander", "command.attrUnexpander",
             "command.registerAttribute", "command.registerOption", "command.setOption"].contains inner.kind do
       report .error cmd.info "only `syntax`, `declare_syntax_cat`, `notation`, `infixl`/`infixr`/`infix`, `macro_rules`, `attribute [macro …]`/`[simp]`/`[hint]`/a no-op attribute, `register_attribute`/`register_option`, `set_option`, `instance` and unexpanders can be `local`"
       return
     -- (TT-04) a semantic attribute (`[inline]`, `[macro]`, …) cannot be undone by
-    -- `endModule`; only a no-op registration records data that can be dropped
+    -- `endModule`; a no-op registration records data that can be dropped — and so does a
+    -- registration whose registry has a `local*` list to truncate. Lean's `term_elab`
+    -- extension is a `ScopedEnvExtension`, so `local attribute [term_elab k] f` is legal there.
     if inner.isOfKind "command.attr" then
       match s.attrDecl? ((inner.getArg 2).getId?.getD "_") with
       | some d =>
-        unless d.action == .noop do
+        unless d.action == .noop || d.action == .termElab || d.action == .tactic do
           report .error inner.info s!"only a no-op attribute can be `local`; '{d.name}' has an effect that outlives its module"
           return
       | none => pure ()
@@ -2481,18 +2890,28 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                localProcs := (List.range' before.procMacros.length (s.procMacros.length - before.procMacros.length)).reverse ++ s.localProcs
                localInsts := (List.range' before.instances.size (s.instances.size - before.instances.size)).reverse ++ s.localInsts
                localSimps := (List.range' before.simpLemmas.length (s.simpLemmas.length - before.simpLemmas.length)).reverse ++ s.localSimps
+               localTermElabs := (List.range' before.termElabs.length (s.termElabs.length - before.termElabs.length)).reverse ++ s.localTermElabs
+               localTactics := (List.range' before.tactics.length (s.tactics.length - before.tactics.length)).reverse ++ s.localTactics
                localPP := (List.range' before.ppUser.length (s.ppUser.length - before.ppUser.length)).reverse ++ s.localPP
                localAttrUses := (List.range' before.attrUses.length (s.attrUses.length - before.attrUses.length)).reverse ++ s.localAttrUses
                localAttrDecls := (List.range' before.attrDecls.length (s.attrDecls.length - before.attrDecls.length)).reverse ++ s.localAttrDecls
                localOptDecls := (List.range' before.optDecls.length (s.optDecls.length - before.optDecls.length)).reverse ++ s.localOptDecls }
   | "command.def" | "command.axiom" =>
     let name := ((cmd.getArg 1).getId?).getD "_"
+    let written := writtenName s.globals.namespacePrefix name
     let levelParams := ((cmd.getArg 2).getArg 1).args.toList.filterMap Syntax.getId?
     let binders := (cmd.getArg 3).args
     let typeStx := (cmd.getArg 4).args[1]?
     let valStx := if cmd.isOfKind "command.def" then some (cmd.getArg 6) else none
+    -- (`[match_pattern]`: keep a def whose body is syntactically a constructor application;
+    -- `attribute [match_pattern] f` activates it, and `expandPattern` then reads `f p…` as
+    -- the body with `p…` for the parameters)
+    if let some v := valStx then
+      if isCtorShapedStx v then
+        let params := ((cmd.getArg 3).args.flatMap binderViews).toList.map (·.name)
+        modify fun s => { s with matchPatDefs := (name, params, v) :: s.matchPatDefs }
     -- a recursive `:= match` on the parameters: the equations it means
-    if let some eqns := (if cmd.isOfKind "command.def" && !s.globals.contains name then defMatchAsEqns? name cmd else none) then
+    if let some eqns := (if cmd.isOfKind "command.def" && !s.globals.contains name then defMatchAsEqns? name written cmd else none) then
       elabCommand eqns
       return
     if s.globals.contains name then
@@ -2503,7 +2922,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         report .error nr.info "native evaluation is not enabled: `native_refl` decides an equation by running compiled code, which the kernel does not check; run with --trust-native to allow it"
       else if !binders.isEmpty || !levelParams.isEmpty || typeStx.isNone then
         report .error nr.info "native_refl proves a closed equation: `def X : a = b := native_refl`, with a type and without parameters or universe parameters"
-      else match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDeclTerms binders typeStx none cmd.info (declName? := some (name, (cmd.getArg 1).info, declInsertAt cmd))) [] with
+      else match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDeclTerms binders typeStx none cmd.info (declName? := some (name, (cmd.getArg 1).info, declInsertAt cmd))) [] with
       | (.error e, hv) => addInfos hv; reportErr e
       | (.ok (ty, _), hv) =>
         addInfos hv
@@ -2547,7 +2966,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
                 modify fun s => { s with globals := g'.insert d }
                 report .warning nr.info s!"{name} is accepted on the strength of native evaluation (--trust-native, {v.steps} steps), not checked by the kernel: its proof is the axiom {ax}, which `#print axioms` lists for everything that uses {name}"
         | _ => report .error nr.info "native_refl proves an equation `a = b`; this type is not one"
-    else match runElabS (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) (smt := { s.smt with trustNative := s.trustNative, nativeFuel := s.nativeFuel }) (smtDecl := name) s.globals (elabDeclTerms binders typeStx valStx cmd.info (declName? := some (name, (cmd.getArg 1).info, declInsertAt cmd))) levelParams with
+    else match runElabS (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) (smt := { s.smt with trustNative := s.trustNative, nativeFuel := s.nativeFuel }) (smtDecl := name) s.globals (elabDeclTerms binders typeStx valStx cmd.info (declName? := some (name, (cmd.getArg 1).info, declInsertAt cmd))) levelParams with
       | (.ok ((ty, val), sides), hv) =>
         addInfos hv
         if sides.isEmpty then addDeclChecked name levelParams ty val (typeWritten := typeStx.isSome)
@@ -2612,6 +3031,16 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         modify fun s => { s with mutualCtors := false }
       | .error e => report .error cmd.info e
       return
+    -- a plain `mutual` block is checked structurally (the first version: every member
+    -- equation-style, first column); `partial` members are exempt, and any shape the
+    -- check does not cover keeps the partial path below
+    if cmd.isOfKind "command.mutual" then
+      let plain := (cmd.getArg 1).args.filterMap fun d =>
+        if d.isOfKind "command.partial" then none else some d
+      if !plain.isEmpty then
+        match checkMutualGroup s.globals plain with
+        | .failed msg => report .error cmd.info msg; return
+        | _ => pure ()
     let typeOf (d : Syntax) : Option Syntax :=
       if d.isOfKind "command.defEqns" then some ((d.getArg 4).getArg 1) else (d.getArg 4).args[1]?
     -- the signatures first, as axioms (so the bodies can call each other)
@@ -2627,7 +3056,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         reportDup (d.getArg 1).info name
         return
       let some tyStx := typeOf d | report .error d.info "a partial definition needs a type"; return
-      match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) g (elabDeclTerms (d.getArg 3).args (some tyStx) none d.info) levelParams with
+      match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) g (elabDeclTerms (d.getArg 3).args (some tyStx) none d.info) levelParams with
       | (.ok (ty, _), _) =>
         -- the kernel takes `name : ty` only with a witness of `ty`: the one written, or
         -- one the elaborator finds
@@ -2639,7 +3068,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             ensureNoMVars t w.info
             pure (some t)
           | none => findWitness ty
-        let w ← match runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) g findW levelParams with
+        let w ← match runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) g findW levelParams with
           | .ok (some w) => pure w
           | .ok none =>
             report .error (d.getArg 1).info s!"partial definition {name}: no witness found for its type {ty.pretty [] (some s.globals)}; give one with `partial (default := w) def {name} …` (the kernel takes {name} only if its type is inhabited)"
@@ -2658,12 +3087,12 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     for (d, name, levelParams) in sigs do
       let body : ElabM R (Term R) :=
         if d.isOfKind "command.defEqns" then do
-          let (_, v, _) ← elabDefEqns name d (isPartial := true)
+          let (_, v, _) ← elabDefEqns name (writtenName (s.globals.namespacePrefix) name) d (isPartial := true)
           pure v
         else do
           let (_, v) ← elabDeclTerms (d.getArg 3).args (typeOf d) (some (d.getArg 6)) d.info
           pure (v.getD (.const name []))
-      match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) g body levelParams with
+      match runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) g body levelParams with
       | (.ok v, hv) =>
         addInfos hv
         let v := match g.find? name with
@@ -2678,10 +3107,18 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         match r with
         | .ok g' => g := g'
         | .error e => reportKernel d.info name e; return
-      | (.error e, hv) => addInfos hv; reportErr e; return
+      | (.error e, hv) =>
+        addInfos hv
+        -- a `partial` has no forward references: its body is elaborated where it is
+        -- written, so a call to another `partial` declared *below* is an unknown
+        -- identifier, and the bare message hides the fix (a `mutual` block)
+        if e.code == "unknown-identifier" then
+          report .error e.info s!"{e.msg}\n  (a `partial` definition has no forward references: if it calls another `partial` below, put both in a `mutual … end` block)"
+        else reportErr e
+        return
     modify fun s => { s with globals := g }
   | "command.check" =>
-    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
       let (t, ty) ← Elab.infer {} (cmd.getArg 1)
       solveSortConstraints
       let t ← zonk 0 t
@@ -2704,7 +3141,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | .ok text => report .info cmd.info text
     | .error e => reportErr e
   | "command.reduce" =>
-    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
       let (t, _) ← Elab.infer {} (cmd.getArg 1)
       solveSortConstraints
       let t ← zonk 0 t
@@ -2718,6 +3155,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | .error e => reportErr e
   | "command.defEqns" =>
     let name := ((cmd.getArg 1).getId?).getD "_"
+    let written := writtenName s.globals.namespacePrefix name
     let levelParams := ((cmd.getArg 2).getArg 1).args.toList.filterMap Syntax.getId?
     if s.globals.contains name then
       reportDup (cmd.getArg 1).info name
@@ -2751,8 +3189,8 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             "copatterns outside it")
           return
       let r := match coinductiveOf?.map (·.2) with
-        | some obs => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (do let (t, v) ← elabCopatterns name cmd obs; pure (t, v, none)) levelParams
-        | none => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDefEqns name cmd) levelParams
+        | some obs => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (do let (t, v) ← elabCopatterns name cmd obs; pure (t, v, none)) levelParams
+        | none => runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals (elabDefEqns name written cmd) levelParams
       match r with
       | (.ok (ty, val, impl), hv) =>
         addInfos hv
@@ -2764,7 +3202,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     if s.globals.contains name then
       reportDup (cmd.getArg 1).info name
     else
-      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals (elabCoinductive cmd levelParams) levelParams) with
+      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals (elabCoinductive cmd levelParams) levelParams) with
       | .error e => reportErr e
       | .ok (decls, obs) =>
         let mut g := s.globals
@@ -2792,7 +3230,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     else if let some f := (cmd.getArg 6).args.find? fun f => !(f.getArg 0).args.isEmpty then
       report .error f.info "a class's methods can't be private (make the class private instead)"
     else
-      match runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
+      match runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
           (elabStructure cmd levelParams) levelParams with
       | .error e => reportErr e
       | .ok decls =>
@@ -2879,7 +3317,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     match valStx with
     | .error (e, code, i) => reportC i e code
     | .ok valStx =>
-      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas)
+      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats)
           (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
           (elabDeclTerms binders (some typeStx) (some valStx) cmd.info (checkName? := some name)) levelParams) with
       | .error e => reportErr e
@@ -2911,7 +3349,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     else
       let elabCmd := if cmd.isOfKind "command.inductive" then elabInductive cmd levelParams
         else elabStructure cmd levelParams
-      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals elabCmd levelParams) with
+      match ← withTraces (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals elabCmd levelParams) with
       | .error e => reportErr e
       | .ok decls =>
         -- a structure's projection functions `S.f` (unless the name is taken, as `S.mk`)
@@ -2995,7 +3433,15 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     let n0 := ((cmd.getArg 3).getId?).getD "_"
     let n := (s.globals.resolveName n0).toOption.getD n0
     let known := ["nat", "nat.zero", "nat.succ", "nat.pred", "nat.add", "nat.sub", "nat.mul", "nat.beq", "nat.blt", "string", "memo", "int",
-      "nat.div", "nat.mod", "nat.pow", "nat.land", "nat.lor", "nat.xor", "nat.shiftLeft", "nat.shiftRight", "nat.log2"]
+      "nat.div", "nat.mod", "nat.pow", "nat.land", "nat.lor", "nat.xor", "nat.shiftLeft", "nat.shiftRight", "nat.log2",
+      -- (B1) the data-primitive spellings: what the elaborator writes for a kernel former
+      -- (`unit`, `empty`, `qty`, `size`) or for a string literal (`char`, `list`)
+      "unit", "empty", "qty", "size", "char", "list"]
+    -- (B1) a kernel former's spelling: the name need not be a declaration (there is none
+    -- for `Unit`); it is what the elaborator accepts in place of the former, and a
+    -- declaration of the same name shadows it. `char` and `list` do name declarations.
+    let formerSpellings := ["unit", "empty", "qty", "size"]
+    let spellings := formerSpellings ++ ["char", "list"]
     if !known.contains key then report .error cmd.info s!"unknown builtin {key}; known: {known}"
     -- one registration per key, and one key per constant: a second `builtin nat.add := K`
     -- would redirect how the first one's constant unfolds (the kernel finds the definition
@@ -3004,6 +3450,11 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       report .error cmd.info s!"builtin {key} is already registered (as {m}); a builtin can be registered only once"
     else if let some (k, _) := s.globals.builtins.find? fun (k, m) => m == n && known.contains k then
       report .error cmd.info s!"{n} is already registered as builtin {k}"
+    else if formerSpellings.contains key then
+      -- the spelling of a kernel former: no declaration is needed, and there is nothing
+      -- to compute, so it is not an axiom
+      modify fun s => { s with builtins := (key, n) :: s.builtins,
+                               globals := s.globals.addBuiltin key n }
     else match s.globals.find? n with
     | none => reportC cmd.info s!"unknown declaration '{n}'" ErrorCode.unknownDeclaration
     | some d =>
@@ -3013,8 +3464,9 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         -- the toolchain's library is trusted (its registrations are reviewed: README,
         -- "Trusted base"); anywhere else, nothing checks that `n` computes like the native
         -- operation, so the registration is an axiom of whatever depends on `n`
-        -- (`builtin int` only says how values print: nothing to trust)
-        let trusted := s.trustedModule s.module || key == "int"
+        -- (`builtin int` only says how values print: nothing to trust; the data-primitive
+        -- spellings `char`/`list` only name a type the literal is checked against)
+        let trusted := s.trustedModule s.module || key == "int" || spellings.contains key
         let g := s.globals.addBuiltin key n
         modify fun s => { s with builtins := (key, n) :: s.builtins,
                                  globals := { g with assumed := if trusted then s.globals.assumed
@@ -3278,7 +3730,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     let body := ((cmd.getArg 6).getStr?).getD ""
     if s.globals.contains name then reportDup (cmd.getArg 1).info name
     else
-      let elabTy := runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
+      let elabTy := runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
         (elabDeclTerms binders (some (cmd.getArg 4)) none cmd.info) []
       match elabTy with
       | .error e => reportErr e
@@ -3351,7 +3803,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         let fname := ((f.getArg 2).getId?).getD "_"
         let q0 := !(f.getArg 1).isNone && ((f.getArg 1).getArg 0 |>.getArg 0).getNat? == some 0
         if q0 then return (fname, .k 'e')
-        match runElab (macros := s.macros) (builtins := s.builtins) (classes := s.classes) (instances := s.instances) s.globals
+        match runElab (macros := s.macros) (builtins := s.builtins) (termElabs := s.termElabs) (classes := s.classes) (instances := s.instances) s.globals
             (elabDeclTerms #[] (some (f.getArg 4)) none f.info) [] with
         | .error e => throw (e.info, s!"c_struct field {fname}: {e.msg} (fields may not depend on other fields)")
         | .ok (ty, _) =>
@@ -3407,7 +3859,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     let name := ((cmd.getArg 3).getId?).getD "_"
     if s.globals.contains name then reportDup (cmd.getArg 3).info name
     else
-      let elabTy := runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
+      let elabTy := runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
         (elabDeclTerms #[] (some (cmd.getArg 5)) none cmd.info) []
       match elabTy with
       | .error e => reportErr e
@@ -3492,7 +3944,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       -- an optional type, which must be the definition's
       let ty? : Except (ElabError R) (Term R) :=
         if (cmd.getArg 3).isNone then pure d.type else do
-          let (ty, _) ← runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
+          let (ty, _) ← runElab (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) s.globals
             (elabDeclTerms #[] (some ((cmd.getArg 3).getArg 1)) none cmd.info) []
           pure ty
       match ty? with
@@ -3647,7 +4099,15 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         if n == "_" || n.isEmpty then report .error nameStx.info "register_option needs a name"
         else if let some d := s.optDecl? n then
           report .error nameStx.info s!"option '{d.name}' is already registered"
-        else modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
+        else
+          -- a `--set-option NAME=VALUE` for this option is validated here, where its
+          -- declared type is known (the CLI carries the text, not a typed value)
+          match s.cliOptions.find? (fun kv => kv.1 == n) with
+          | some (_, text) =>
+            match parseOptText kind text with
+            | some _ => modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
+            | none => report .error nameStx.info s!"--set-option {n}={text}: {kind.expects}"
+          | none => modify fun s => { s with optDecls := { name := n, kind, default := v } :: s.optDecls }
   | "command.attr" =>
     -- (TT-04) `attribute [foo args] x`: the registry says what `foo` takes and does
     let aStx := cmd.getArg 2
@@ -3702,6 +4162,32 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             else
               modify fun s => { s with builtins := s.builtins ++ [(inlineKey, f)],
                                        globals := s.globals.addBuiltinBack inlineKey f }
+        | .termElab =>
+          -- (B1) `attribute [term_elab k] f`: `f : TermElab` (Syntax → TacticM Unit)
+          -- elaborates the term syntax `k`, in `check` against the expected type and in
+          -- `infer` against a fresh type metavariable. The kind must be a syntax kind
+          -- declared already (`syntax "τ" : term` is `term.τ`); a registration changes
+          -- how every later term of that kind elaborates, so it is not a `local`
+          -- attribute (the `local` check above refuses it, like `[tactic]`/`[deriver]`).
+          let kindStx := args[0]!
+          let k := (kindStx.getId?).getD "_"
+          let f0 := ((targetStx.getId?).getD "_")
+          -- the kernel name (a namespace or `open` may be needed; a private one keeps
+          -- its private name, which is what the interpreter's `.global` looks up)
+          let f := (s.globals.resolveName f0).toOption.getD (s.globals.resolve f0)
+          if !s.tables.kinds.contains k then
+            reportC kindStx.info
+              s!"attribute [term_elab {k}]: unknown syntax kind '{k}' (declare it with `syntax … : term`)" ErrorCode.unknownSyntax
+          else
+            let ok := runElab s.globals do
+              let (_, ty) ← Elab.infer {} (.node cmd.info "term.ident" #[cmd.getArg 5])
+              let termElabTy ← evalIn {} (.const "TermElab" [])
+              unifyAt {} cmd termElabTy ty
+            match ok with
+            | .error e => reportC e.info s!"{f} is not a term elaborator: {e.msg}" e.code
+            | .ok () =>
+              modify fun s => { s with termElabs := (k, f) :: s.termElabs }
+              remakeMetaCode
         | _ =>
           report .error cmd.info s!"attribute '[{d.name}]' has no generic form"
 
@@ -3717,6 +4203,22 @@ a proposition is not data (proofs are erased and all its proofs are definitional
     | .ok () =>
       modify fun s => { s with tactics := (k, f) :: s.tactics }
       remakeMetaCode
+  | "command.attrMatchPattern" =>
+    -- a definition in pattern position: its body is a constructor application, and
+    -- `expandPattern` puts it in place of `f p…`. The candidate was recorded when the `def`
+    -- was elaborated (`isCtorShapedStx`); a def whose body is not one cannot be a pattern.
+    -- (the rule is `attribute [match_pattern] f`, five slots: the target is 4, unlike
+    -- `[hint …]` which has an optional slot before it)
+    let nStx := cmd.getArg 4
+    let n := (nStx.getId?).getD "_"
+    match s.matchPatDefs.find? (·.1 == n) with
+    | some mp =>
+      if s.matchPats.any (·.1 == n) then
+        report .warning nStx.info s!"duplicate `[match_pattern]` registration for '{n}'"
+      else
+        modify fun s => { s with matchPats := mp :: s.matchPats }
+    | none =>
+      report .error nStx.info s!"'{n}' cannot be used as a pattern: its body is not a constructor application"
   | "command.attrSimp" =>
     -- (6h S2) `attribute [simp] f` / `[simp 500] f`: `f`'s type, after its `∀` binders,
     -- must be an equation; it goes into the default set `simp` reads. The set is data in
@@ -3917,70 +4419,111 @@ a proposition is not data (proofs are erased and all its proofs are definitional
       | some d => match eraseDecl s.globals d with
         | .ok e => report .info cmd.info s!"{n} := {e}"
         | .error err => report .error cmd.info s!"cannot erase {n}: {err}"
-  | "command.eval" =>
-    -- elaborate, erase, run, and read the result back using its type
-    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+  | "command.term" =>
+    -- (21u) the kernel term: elaborate, erase, run, and read the result back as a term.
+    -- This is what `#eval` printed before it printed through `Repr`; the self-hosted
+    -- frontend's `#term` prints the same value as its kernel's term (`con(…)` tree).
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
       let (t, _) ← Elab.infer {} (cmd.getArg 1)
       solveSortConstraints
       let t ← zonk 0 t
       ensureNoMVars t cmd.info
       pure t
-    -- `Repr`: when the value's type has a `Repr` instance (lib/Deriving.wiz), run
-    -- `Repr.repr e` instead of reading the value back as a term, so `#eval [1, 2, 3]`
-    -- prints a list literal. The wrapper is elaborated in its own run; if there is no
-    -- instance (or no `Repr` class in scope) the old readback path is used.
-    let reprStx : Syntax :=
-      .node {} "term.app"
-        #[.node {} "term.ident" #[.ident {} "Repr.repr"], .node {} "null" #[cmd.getArg 1]]
-    let reprTerm? : Option (Term R) :=
-      if s.globals.contains "Repr.repr" then
-        match (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
-            let (t, _) ← Elab.infer {} reprStx
-            solveSortConstraints
-            let t ← zonk 0 t
-            ensureNoMVars t cmd.info
-            pure t).1 with
-        | .ok t => some t
-        | .error _ => none
-      else none
     match r with
     | .error e => reportErr e
     | .ok t =>
       -- (the sorts pass first: the kernel checks the term erasure is given)
       let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
       let ctx : Ctx R := { globals := s.globals, proof := true }
-      let plain : StateM (CommandState R) Unit := do
-        let result := do
-          let (ty, _) ← Wiz.infer ctx t
-          let e ← eraseTop ctx t ty
-          let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
-          pure (ty, e, code, failed)
-        match result with
-        | .ok (_, _, _, (n, err) :: _) =>
-          -- the interpreter can't fail: running a stub would print a wrong value
-          report .error cmd.info s!"cannot run this: cannot erase {n}: {err}"
-        | .ok (ty, e, code, []) =>
-          match run code [] e with
-          | .stuck m => report .error cmd.info s!"cannot run this: {m}"
-          | v => report .info cmd.info ((readback s.globals s.builtins ty v).pretty [] (some s.globals))
-        | .error err => report .error cmd.info s!"cannot run this: {err}"
+      let result := do
+        let (ty, _) ← Wiz.infer ctx t
+        let e ← eraseTop ctx t ty
+        let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
+        pure (ty, e, code, failed)
+      match result with
+      | .ok (_, _, _, (n, err) :: _) =>
+        report .error cmd.info s!"cannot run this: cannot erase {n}: {err}"
+      | .ok (ty, e, code, []) =>
+        match run code [] e with
+        | .stuck m => report .error cmd.info s!"cannot run this: {m}"
+        | v => report .info cmd.info ((readback s.globals s.builtins ty v).pretty [] (some s.globals))
+      | .error err => report .error cmd.info s!"cannot run this: {err}"
+  | "command.eval" =>
+    -- elaborate, erase, run, and read the result back using its type
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+      let (t, _) ← Elab.infer {} (cmd.getArg 1)
+      solveSortConstraints
+      let t ← zonk 0 t
+      ensureNoMVars t cmd.info
+      pure t
+    -- `#eval` prints through the value's `Repr` instance, as the self-hosted frontend
+    -- does (stage 21u): `Repr.repr e` must elaborate and its instance problem must be
+    -- solved. A type with no instance is refused — never read back as a term (`#term`
+    -- prints the readback, and is what `#eval` did before). With no `Repr` class in
+    -- scope there is no elaborator error to re-report, so the refusal is built here from
+    -- the term's type; otherwise the instance search's own message is reported.
+    let reprStx : Syntax :=
+      .node {} "term.app"
+        #[.node {} "term.ident" #[.ident {} "Repr.repr"], .node {} "null" #[cmd.getArg 1]]
+    match r with
+    | .error e => reportErr e
+    | .ok t =>
+      -- (the sorts pass first: the kernel checks the term erasure is given)
+      let t := if t.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } t).1 else t
+      let ctx : Ctx R := { globals := s.globals, proof := true }
+      let reprR : Except (ElabError R) (Term R) :=
+        if s.globals.contains "Repr.repr" then
+          (runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+            let (t, _) ← Elab.infer {} reprStx
+            solveSortConstraints
+            let t ← zonk 0 t
+            ensureNoMVars t cmd.info
+            pure t).1
+        else
+          -- the self-hosted frontend's `noReprMsg` (selfhost/Commands.wiz), from the
+          -- term's inferred type: a Prelude-only `#eval 2` refuses in both toolchains
+          let msg := match (Wiz.infer ctx t).toOption with
+            | some (ty, _) => s!"failed to synthesize an instance of (Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+            | none => "failed to synthesize an instance of Repr"
+          .error { info := (cmd.getArg 1).info, msg := msg }
+      -- (7b) `Bool` keeps its constructor readback (`.true`), the stable spelling, when
+      -- the type *has* a `Repr` (so `#eval` is not refusing): the `=deriving` group's
+      -- `#eval BEq.beq …` goldens pin `.true`, and `Repr Bool` would print `Bool.true`.
+      -- A type with no instance is still refused above, before this choice.
       let hintOf (ty : VTy R) : Option Name := match whnf ty with
         | .mu _ _ _ _ _ (some (T, _, _)) _ => some T
         | .nu _ _ _ _ _ (some (T, _, _)) => some T
         | _ => none
-      -- Inductive types are anonymous `μ`s and `Enum` tags are metadata, so two
-      -- structurally equal types share their instances: a two-constructor enum declared
-      -- after `Bool` shadows `Repr Bool`, and the last instance wins (7b). `Bool` keeps
-      -- its constructor readback (`.true`), the stable spelling; a list of Bools still
-      -- goes through the list instance.
-      let keepReadback : Bool :=
-        match (Wiz.infer ctx t).toOption with
+      let keepReadback : Bool := match (Wiz.infer ctx t).toOption with
         | some (ty, _) => hintOf ty == some "Bool"
         | none => false
-      let reprRun : StateM (CommandState R) Unit := do
-        match reprTerm? with
-        | none => plain
-        | some rt => do
+      match reprR with
+      | .error e =>
+        -- (21u) the search's message can name the problem's metavariables; name the
+        -- term's type instead, as the self-hosted frontend's `evalRepr` does, so both
+        -- toolchains print `(Repr T)`
+        let e := if e.msg.startsWith "failed to synthesize an instance of " then
+            { e with msg := match (Wiz.infer ctx t).toOption with
+              | some (ty, _) => s!"failed to synthesize an instance of (Repr {(quote s.globals 0 ty).pretty [] (some s.globals)})"
+              | none => e.msg }
+          else e
+        reportErr e
+      | .ok rt =>
+        if keepReadback then
+          let result := do
+            let (ty, _) ← Wiz.infer ctx t
+            let e ← eraseTop ctx t ty
+            let (code, failed) ← compileReachableE s.globals s.builtins (e.globals.toList) (externImpls := false)
+            pure (ty, e, code, failed)
+          match result with
+          | .ok (_, _, _, (n, err) :: _) =>
+            report .error cmd.info s!"cannot run this: cannot erase {n}: {err}"
+          | .ok (ty, e, code, []) =>
+            match run code [] e with
+            | .stuck m => report .error cmd.info s!"cannot run this: {m}"
+            | v => report .info cmd.info ((readback s.globals s.builtins ty v).pretty [] (some s.globals))
+          | .error err => report .error cmd.info s!"cannot run this: {err}"
+        else
           let rt := if rt.hasHole then (Mark.infer { globals := s.globals, sortsOnly := true } rt).1 else rt
           let result := do
             let (ty, _) ← Wiz.infer ctx rt
@@ -3994,14 +4537,13 @@ a proposition is not data (proofs are erased and all its proofs are definitional
             -- the Repr method returns a `String`: print its text, not the term readback
             match (run code [] e).toString? with
             | some text => report .info cmd.info text
-            | none => plain
-          | .error _ => plain
-      if keepReadback then plain else reprRun
+            | none => report .error cmd.info "cannot run this: the Repr instance's result is not a string"
+          | .error err => report .error cmd.info s!"cannot run this: {err}"
   | "command.plot" =>
     -- `#plot expr`: elaborate the chart, then run `Plot.widget` on it and report the
     -- `WIZ_WIDGET:` display value as a message at the command (the infoview turns such
     -- a message into a widget item; docs/design/infoview-protocol.md).
-    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
       let (t, _) ← Elab.infer {} (cmd.getArg 1)
       solveSortConstraints
       let t ← zonk 0 t
@@ -4036,7 +4578,7 @@ a proposition is not data (proofs are erased and all its proofs are definitional
         | .error err => report .error cmd.info s!"cannot run this: {err}"
   | "command.run" =>
     -- like `#eval`, but through the IR, with reference counting, on a checked heap
-    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (simpLemmas := s.simpLemmas) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
+    let r ← withTraces <| runElabH (macros := s.macros) (builtins := s.builtins) (procMacros := s.procMacros) (tactics := s.tactics) (termElabs := s.termElabs) (simpLemmas := s.simpLemmas) (matchPats := s.matchPats) (metaCode := s.metaCode) (classes := s.classes) (instances := s.instances) (termInfo := s.termInfo) s.globals do
       let (t, _) ← Elab.infer {} (cmd.getArg 1)
       solveSortConstraints
       let t ← zonk 0 t
@@ -4072,6 +4614,107 @@ a proposition is not data (proofs are erased and all its proofs are definitional
           d.name == n || (d.name.startsWith (n ++ ".") && !d.name.endsWith "._owned")
         report .info cmd.info ("\n".intercalate (mine.toList.map (·.toString)))
       | .error err => report .error cmd.info s!"#ir: {err}"
+  | "command.testBegin" =>
+    -- (test DSL, `lib/Test.wiz`) `test "desc" <opts> <body> end` is quoted by the
+    -- module's `macro_rules` into `_test_begin "desc" <opts> <body>`: the body is a
+    -- `test_body` syntax tree of commands, so it is checked here, not at the line that
+    -- wrote it. With `test.runner` off the body is ordinary code of this file; with it
+    -- on the body is run in a captured scope, compared with the expectation, and only
+    -- the result line is kept (the declarations it made do not leak).
+    let descStx := cmd.getArg 1
+    let desc? := (descStx.getArg 0).getStr?
+    let desc := desc?.getD ""
+    let o := parseTestOpts ((cmd.getArg 2).getArg 0).args
+    let body := ((cmd.getArg 3).getArg 0).args
+    for (info, text) in o.errors do reportC info s!"test: {text}" ErrorCode.testFailure
+    let badImpl := o.implNames.filter fun i => !["lean", "wiz", "both"].contains i
+    for i in badImpl do
+      reportC descStx.info s!"test: unknown implementation \"{i}\" (use lean, wiz or both)" ErrorCode.testFailure
+    -- the host is `lean`; `impl wiz` cases are for the self-hosted compiler and are
+    -- skipped here (the same file, checked by that compiler, runs them)
+    let runnerOn := ((← get).optValue? "test.runner").bind OptValue.asBool? |>.getD false
+    let runBody : StateM (CommandState R) Unit := do
+      for c in body do
+        let st ← get
+        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
+    if desc?.isNone then
+      reportC descStx.info "test: the description must be a string literal" ErrorCode.testFailure
+    if desc?.isNone || !badImpl.isEmpty then
+      pure ()
+    else if !runnerOn then
+      -- an ordinary check: the body is just code, in this file's scope
+      runBody
+    else if !o.wants "lean" then
+      report .info descStx.info (testLine "skipped" desc o.implText "")
+      modify fun st => { st with testSkipped := st.testSkipped + 1 }
+    else
+      let saved ← get
+      let n0 := saved.messages.size
+      runBody
+      let after ← get
+      let msgs : Array Msg := after.messages.extract n0 after.messages.size
+      let errors := msgs.filter (fun m => m.severity == .error)
+      -- what the body printed: the text of every message, one per line (`#eval`'s value,
+      -- `#check`'s type, a declaration's error, …)
+      let outputText := "\n".intercalate (msgs.toList.map (fun m => m.text))
+      let (ok, detail) := match o.expect with
+        | "failure" => if errors.isEmpty then (false, "expected failure, got no error") else (true, "")
+        | "output" =>
+          let want := o.output.getD ""
+          if outputText == want then (true, "") else (false, s!"expected output \"{want}\", got \"{outputText}\"")
+        | _ =>
+          if errors.isEmpty then (true, "")
+          else
+            let first := match errors.toList with
+              | [] => ""
+              | e :: _ => e.text
+            (false, s!"expected success, got {errors.size} error(s): {first}")
+      let line := testLine (if ok then "passed" else "failed") desc o.implText detail
+      let msg : Msg := if ok then { info := descStx.info, severity := .info, text := line }
+        else { info := descStx.info, severity := .error, text := line, code := ErrorCode.testFailure }
+      modify fun _ => { saved with
+        messages := saved.messages.push msg,
+        testPassed := saved.testPassed + (if ok then 1 else 0),
+        testFailed := saved.testFailed + (if ok then 0 else 1) }
+  | "command.expectRun" =>
+    -- `#expect "text"` before any command (`lib/Test.wiz`; `#eval_expecting <cmd> =>
+    -- "text"` expands to the same node): the command's printed messages are captured
+    -- and compared with the string. Off, the command is ordinary code; on, it runs in a
+    -- captured scope and only the result line is kept.
+    let expectedStx := cmd.getArg 1
+    let inner := cmd.getArg 2
+    let expected? := (expectedStx.getArg 0).getStr?
+    let runnerOn := ((← get).optValue? "test.runner").bind OptValue.asBool? |>.getD false
+    match expected? with
+    | none =>
+      reportC expectedStx.info "#expect: the expected text must be a string literal" ErrorCode.testFailure
+    | some expected =>
+      -- the inner command is a command of this file: a declaration in it takes the
+      -- namespace prefix like a written one (the frontend's `step` does the same for
+      -- the commands it reads)
+      let runInner : StateM (CommandState R) Unit := do
+        let st ← get
+        elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy inner)
+      if !runnerOn then
+        runInner
+      else
+        let saved ← get
+        let n0 := saved.messages.size
+        runInner
+        let after ← get
+        let msgs : Array Msg := after.messages.extract n0 after.messages.size
+        let actual := "\n".intercalate (msgs.toList.map (fun m => m.text))
+        let ok := actual == expected
+        -- `reprStr`: a text with quotes or newlines stays unambiguous in the line
+        let what := s!"#expect {reprStr expected} {inner.reprint}"
+        let line := if ok then s!"test passed: {what}"
+          else s!"test failed: {what}: expected {reprStr expected}, got {reprStr actual}"
+        let msg : Msg := if ok then { info := inner.info, severity := .info, text := line }
+          else { info := inner.info, severity := .error, text := line, code := ErrorCode.testFailure }
+        modify fun _ => { saved with
+          messages := saved.messages.push msg,
+          testPassed := saved.testPassed + (if ok then 1 else 0),
+          testFailed := saved.testFailed + (if ok then 0 else 1) }
   | "command.syntax" | "command.declareSyntaxCat" =>
     match updateTables s.tables cmd with
     | .ok tables =>
@@ -4166,7 +4809,12 @@ a proposition is not data (proofs are erased and all its proofs are definitional
               let errorsAfter : Nat := ((← get).messages.filter (·.severity == .error)).size
               if errorsAfter > errorsBefore then
                 report .error info s!"macro {f}: the generated source was rejected (an internal error of the macro, unless reported above); it is:\n{text}"
-            | _ => elabCommand c
+            | _ =>
+              -- a user command macro's declarations take the module prefix like written
+              -- ones (`theorem aTheorem` in package `Kinds.All` is `Kinds.All.aTheorem`,
+              -- not a bare `aTheorem` that collides across modules)
+              let st ← get
+              elabCommand (prefixDeclName st.globals.namespacePrefix st.module st.legacy c)
       | none => match s.procMacros.lookup k with
         | some f =>
           -- a `Macro` for a command kind: one command

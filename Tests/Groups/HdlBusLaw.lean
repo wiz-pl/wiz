@@ -15,9 +15,9 @@ def hdlArbNSynthesis : IO Unit := do
   unless ys do skipMissing "no yosys"; return
   let src ← Tests.hdlRead "examples/hdl-arb-n.wiz"
   let body := "import Hdl.Core\nimport Hdl.Bus\n" ++ src ++
-    "\n#eval Verilog.emit (Circuit.netlist \"arbn2\" (Bus.arbNC 2 8 8))\n" ++
-    "#eval Verilog.emit (Circuit.netlist \"arbn3\" (Bus.arbNC 3 8 8))\n" ++
-    "#eval Verilog.emit (Circuit.netlist \"arbn4\" (Bus.arbNC 4 8 8))\n"
+    "\n#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"arbn2\" (Hdl.Bus.arbNC 2 8 8))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"arbn3\" (Hdl.Bus.arbNC 3 8 8))\n" ++
+    "#eval Hdl.Core.Verilog.emit (Hdl.Core.Circuit.netlist \"arbn4\" (Hdl.Bus.arbNC 4 8 8))\n"
   let s := runFrontend (R := ZeroOneMany) body { trustedModule := Tests.libModule, loader := ← libLoader }
   let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render body
   unless errs.isEmpty do throw (IO.userError s!"unexpected errors: {"\n".intercalate errs.toList}")
@@ -32,7 +32,7 @@ def hdlArbNSynthesis : IO Unit := do
 
 /-- The protocol laws of `Hdl.Bus`: valid/ready stability, arbiter mutual exclusion and
 progress, decode/route correctness, RAM read-after-write/address stability, and the
-`Bus.ReqW` byte strobes. The example calls every law on generated inputs and compares
+`Hdl.Bus.ReqW` byte strobes. The example calls every law on generated inputs and compares
 the value simulation, `Netlist.simulate` and `Circuit.simFast`.
 "Tested, not proved" for everything except the lemmas `Hdl.BusLaw` proves. The N-master
 circuit case also checks the synthesisable `Bus.arbNC` against `Bus.arbNStep` and runs

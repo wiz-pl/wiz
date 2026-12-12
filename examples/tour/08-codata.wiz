@@ -22,5 +22,5 @@ def Stream.take {A : Type} : Nat → Stream A → List A
   | .succ n, s => .cons s.head (Stream.take n s.tail)
 
 def squares : Stream Nat := Stream.map (fun n => n * n) (Stream.from 0)
-#eval Stream.take 6 squares
-#eval squares.tail.tail.tail.head
+#term Stream.take 6 squares
+#term squares.tail.tail.tail.head

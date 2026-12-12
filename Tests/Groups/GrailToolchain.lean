@@ -45,12 +45,16 @@ def toolchainGroup : Group where
   cases := [
     { name := "wiz, grail and the test driver read no environment variables", run := fun _ => do
         -- Every input to `wiz`/`grail` is a flag (Stage 23a): the compiler reads no WIZ_*
-        -- variable, so a build's result cannot change with the shell it runs in. The test
-        -- driver is the one exception, and it is the harness's explicit opt-out rather
-        -- than a compiler input: `WIZ_ALLOW_MISSING_DEPS` is `--allow-missing-deps` by
-        -- another name (the shard driver sets it), and only turns a missing dependency
-        -- from a failure into a reported skip. The driver's own cases check both forms
-        -- (`=testrunner`), and the flag is the form to prefer.
+        -- variable, so a build's result cannot change with the shell it runs in. **Nor does
+        -- the test driver any more**: `--allow-missing-deps` is a flag, and the environment
+        -- variable that used to be its equivalent is gone, because a variable that can turn
+        -- a failure into a skip is the same defect as a `PATH` that silently finds the wrong
+        -- compiler. The one environment read is the CI's cache hit log
+        -- (`WIZ_CACHE_HIT_LOG` in `Wiz/Cache.lean`): a diagnostic sink that records every
+        -- served entry, never an input, and only that file may read it. Every other file,
+        -- including `Tests/Main.lean`, reads no WIZ_* variable.
+        let allowedFor (f : System.FilePath) : List String :=
+          if f.toString == "Wiz/Cache.lean" then ["WIZ_CACHE_HIT_LOG"] else []
         let files := (← leanFiles "Wiz") ++ (← leanFiles "Grail") ++ #[System.FilePath.mk "Main.lean", "Tests/Main.lean"]
         for f in files do
           let text ← IO.FS.readFile f
@@ -59,8 +63,7 @@ def toolchainGroup : Group where
             match s.splitOn "\"" with
             | v :: _ => "WIZ" ++ v
             | [] => "WIZ?"
-          let allowed := if f.toString == "Tests/Main.lean" then ["WIZ_ALLOW_MISSING_DEPS"] else []
-          checkEq allowed reads },
+          checkEq (allowedFor f) reads },
     { name := "wiz: an unknown flag or command is an error (exit 2), the usage alone is not", run := fun _ => do
         let wiz := ".lake/build/bin/wiz"
         let run (args : Array String) := IO.Process.output { cmd := wiz, args }
@@ -152,7 +155,7 @@ def toolchainGroup : Group where
         check ((tc.render.splitOn "cache-verify strict").length > 1) tc.render },
     { name := "wiz cache verify/manifest, and a --cache-ro layer is refused unless opted in", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let run (args : Array String) := IO.Process.output { cmd := wiz, args, cwd := some dir }
@@ -161,14 +164,14 @@ def toolchainGroup : Group where
         checkEq 0 cold.exitCode
         checkEq "main.wiz:2:1: info: 2\n" cold.stdout
         -- (a full scan: the manifests match the bytes)
-        let v0 ← run #["cache", "verify", "--cache", cache.toString]
+        let v0 ← run #["cache", "verify", "--no-cache", "--cache", cache.toString]
         checkEq 0 v0.exitCode
         -- (each layer prints `DIR: N modules, …, N unmanifested`; match the separators too,
         -- or a read-only layer of 120 modules reads as an empty one)
         check ((v0.stdout.splitOn ": 0 modules").length == 1) s!"no modules verified: {v0.stdout}"
         check ((v0.stdout.splitOn ", 0 unmanifested").length > 1) s!"unmanifested: {v0.stdout}"
         -- (the generation index names its predecessor and an expiry)
-        let m ← run #["cache", "manifest", "--cache", cache.toString, "--valid-days", "1"]
+        let m ← run #["cache", "manifest", "--no-cache", "--cache", cache.toString, "--valid-days", "1"]
         checkEq 0 m.exitCode
         let gen ← IO.FS.readFile (cache / "manifest.sexpr")
         check ((gen.splitOn "(valid-until ").length > 1) gen
@@ -178,11 +181,11 @@ def toolchainGroup : Group where
           | throw (IO.userError "no manifest entry")
         checkEq "wizc" ent.kind
         let _ ← flipByte entryFile
-        checkEq 1 (← run #["cache", "verify", "--cache", cache.toString]).exitCode
+        checkEq 1 (← run #["cache", "verify", "--no-cache", "--cache", cache.toString]).exitCode
         let warm ← run (base ++ #["--cache", cache.toString])
         checkEq 0 warm.exitCode
         checkEq cold.stdout warm.stdout
-        checkEq 0 (← run #["cache", "verify", "--cache", cache.toString]).exitCode
+        checkEq 0 (← run #["cache", "verify", "--no-cache", "--cache", cache.toString]).exitCode
         -- (a read-only layer: refused by default, its manifests are self-signed)
         let ro := cache
         let before ← snapshot ro
@@ -252,16 +255,33 @@ def toolchainGroup : Group where
         check ((full.render.splitOn "cache /w\nregion-cache true\n").length > 1) full.render
         check ((fullStats.render.splitOn "region-cache true\nregion-stats true\n").length > 1) fullStats.render
         check ((({} : Toolchain).render.splitOn "region-cache false\nregion-stats false\n").length > 1) ({} : Toolchain).render },
+    { name := "--no-owiz is a toolchain flag and a build-file setting", run := fun _ => do
+        let parse (args : List String) := ({} : Toolchain).parseFlags args
+        let (tc, rest) := parse ["--no-owiz", "check", "x.wiz"]
+        checkEq ["check", "x.wiz"] rest
+        check (!tc.owiz) "the flag did not clear owiz"
+        check ({} : Toolchain).owiz "owiz is off by default"
+        -- (the build-file setting: `(set "owiz" "false")`)
+        checkEq (some "false") ((({} : Toolchain).set "owiz" "false").map fun t => toString t.owiz)
+        checkEq (some "true") ((({} : Toolchain).set "owiz" "true").map fun t => toString t.owiz)
+        -- (forwarded to every job, beside the layered cache flags)
+        let full : Toolchain := { cacheDir := some "/w", readCaches := ["/a"], owiz := false }
+        check (full.toFlags.contains "--no-owiz") "toFlags drops no-owiz"
+        let (back, rest) := parse full.toFlags
+        checkEq [] rest
+        checkEq (repr full).pretty (repr back).pretty
+        check ((full.render.splitOn "owiz false").length > 1) full.render
+        check ((({} : Toolchain).render.splitOn "owiz true").length > 1) ({} : Toolchain).render },
     { name := "-I DIR adds a module root", run := fun _ => do
         let dir ← mkTree [("Pkg/Three.wiz", "import Prelude\ndef three : Nat := 3\n")]
         let (tc, _) := ({} : Toolchain).parseFlags ["check", "main.wiz", "-I", dir.toString]
-        let src := "import Pkg.Three\n#eval three\n"
+        let src := "import Pkg.Three\n#term three\n"
         let ms ← Module.loadClosure ("lib" :: tc.searchPath) src
         let s := runFrontend (R := ZeroOneMany) src { trustedModule := Tests.libModule, loader := loaderOf ms }
         checkEq "[2:1: info: 3]" (toString (s.messages.toList.map (·.render src))) },
     { name := "#262: `wiz check -I src FILE` and `wiz check FILE -I src` both find the package's modules", run := fun _ => do
         let dir ← mkTree [("src/Neutral/B.wiz", "import Prelude\ndef b : Nat := 1\n"),
-                          ("src/Neutral/A.wiz", "import Neutral.B\n#eval b\n")]
+                          ("src/Neutral/A.wiz", "import Neutral.B\n#term Neutral.B.b\n")]
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         for args in [["check", "-I", "src", "src/Neutral/A.wiz"], ["check", "src/Neutral/A.wiz", "-I", "src"],
                      ["-I", "src", "check", "src/Neutral/A.wiz"]] do
@@ -305,7 +325,7 @@ def toolchainGroup : Group where
         checkEq 2 (← run #["cache", "prune", "--bogus"]).exitCode },
     { name := "--cache-prune DAYS prunes the write cache before a run (a pruned entry is a miss)", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let base : Array String := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
@@ -335,7 +355,7 @@ def toolchainGroup : Group where
         checkEq 1 (← go #["--cache-prune", "0"]).exitCode },
     { name := "--cache-ro with --region-cache serves the read-only layer (opted in) and never writes it", run := fun _ => do
         let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"),
-                          ("main.wiz", "import M\n#eval x\n")]
+                          ("main.wiz", "import M\n#term M.x\n")]
         let ro ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let coldArgs : Array String := #["check", "main.wiz", "-I", dir.toString, "--cache", ro.toString,
@@ -458,7 +478,7 @@ def toolchainGroup : Group where
         let storeOff ← Cache.Store.layered (R := ZeroOneMany) (some write) [] binary (.off)
         check (← storeOff.getEntry k).isSome "the explicit off mode lost the old lookup" },
     { name := "wiz check --region-cache: a warm run comes from regions, and corrupt ones are misses", run := fun _ => do
-        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"), ("main.wiz", "import M\n#eval x\n")]
+        let dir ← mkTree [("M.wiz", "import Prelude\ndef x : Nat := 2\n"), ("main.wiz", "import M\n#term M.x\n")]
         let cache ← IO.FS.createTempDir
         let wiz := (← IO.FS.realPath ".lake/build/bin/wiz").toString
         let args := #["check", "main.wiz", "-I", dir.toString, "--cache", cache.toString,
@@ -488,7 +508,7 @@ def toolchainGroup : Group where
         let cache ← IO.FS.createTempDir
         let ms ← Module.loadAll ["lib", dir]
         let init : CommandState ZeroOneMany := { trustedModule := Tests.libModule, loader := loaderOf ms }
-        let src := "import Data.Two\ndef a : Nat := two\n#eval a\n"
+        let src := "import Data.Two\ndef a : Nat := two\n#term a\n"
         let stats ← IO.mkRef ({} : Cache.VerifyCounts)
         let run : IO (CommandState ZeroOneMany) := do
           pure (← Cache.elaborateCached (some cache) [] src init 0 (verify := .warn)

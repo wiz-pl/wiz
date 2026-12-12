@@ -1,0 +1,5 @@
+/-- Fixture: the generated dev-shell file.  It is not a module and must be
+skipped, so neither of these declarations is ever reported. -/
+def Other.leaked : Nat := 1
+
+def alsoLeaked : Nat := 2

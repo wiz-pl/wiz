@@ -1,0 +1,7 @@
+/-- Fixture for `scripts/gen-legacy-names.py --self-test`: a second module, so the
+generated order is pinned on both halves of the `(module, name)` sort.
+
+Scanned first (`Kit.wiz` sorts before it, `Zed.wiz` does not), so its rows must be
+last in the file; its names sort before `Kit`'s, so sorting by name alone puts
+them first. -/
+def alpha : Nat := 0

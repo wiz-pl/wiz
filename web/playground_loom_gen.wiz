@@ -12,19 +12,19 @@ import Web.Playground
 
 def jstr (s : String) : Json := Json.mkStr s
 
-def s0 : Model := Model.empty
-def ok : Model := Model.ofText "ok\n3 : Nat" "done in 4 ms" "ready"
-def bad : Model :=
-  Model.ofText "error: unknown identifier nope\nparse error at 2:1" "done in 3 ms" "error"
-def failure : Model :=
-  Model.ofFailure "error: the program exited with code 3" "failed" "exit code 3" "error"
+def s0 : Web.Playground.Model := Web.Playground.Model.empty
+def ok : Web.Playground.Model := Web.Playground.Model.ofText "ok\n3 : Nat" "done in 4 ms" "ready"
+def bad : Web.Playground.Model :=
+  Web.Playground.Model.ofText "error: unknown identifier nope\nparse error at 2:1" "done in 3 ms" "error"
+def failure : Web.Playground.Model :=
+  Web.Playground.Model.ofFailure "error: the program exited with code 3" "failed" "exit code 3" "error"
 
 -- A line handed to the component: the pane keeps what it is given.
-def marked : Model :=
-  Model.mk [Line.mk "42 : Nat" "val" "42" "42 : Nat"] 0 "done in 1 ms" "ready" "1 line"
+def marked : Web.Playground.Model :=
+  Web.Playground.Model.mk [Web.Playground.Line.mk "42 : Nat" "val" "42" "42 : Nat"] 0 "done in 1 ms" "ready" "1 line"
 
-def nasty : Model :=
-  Model.ofText "<script>alert('x')</script>" "done in 1 ms" "ready"
+def nasty : Web.Playground.Model :=
+  Web.Playground.Model.ofText "<script>alert('x')</script>" "done in 1 ms" "ready"
 
 -- A string from its parts (the fixture does not import Text's helpers for this).
 def cat : List String → String
@@ -62,27 +62,27 @@ def corpus : List String :=
   ]
 
 def lineJson (text : String) : Json :=
-  let l := Line.ofText text;
+  let l := Web.Playground.Line.ofText text;
   Json.mkObj [ Json.field "input" (jstr text), Json.field "kind" (jstr l.kind)
              , Json.field "shown" (jstr l.shown), Json.field "title" (jstr l.title) ]
 
 def fields : List (String × Json) :=
-  [ Json.field "empty" (jstr (Loom.App.html app s0))
+  [ Json.field "empty" (jstr (Web.Loom.App.html Web.Playground.app s0))
   , Json.field "emptyCount" (jstr s0.count)
-  , Json.field "ok" (jstr (Loom.App.html app ok))
+  , Json.field "ok" (jstr (Web.Loom.App.html Web.Playground.app ok))
   , Json.field "okCount" (jstr ok.count)
-  , Json.field "bad" (jstr (Loom.App.html app bad))
+  , Json.field "bad" (jstr (Web.Loom.App.html Web.Playground.app bad))
   , Json.field "badCount" (jstr bad.count)
-  , Json.field "failure" (jstr (Loom.App.html app failure))
+  , Json.field "failure" (jstr (Web.Loom.App.html Web.Playground.app failure))
   , Json.field "failureCount" (jstr failure.count)
   , Json.field "failureStatus" (jstr (String.append failure.status (String.append " /" failure.statusKind)))
-  , Json.field "marked" (jstr (Loom.App.html app marked))
-  , Json.field "nasty" (jstr (Loom.App.html app nasty))
-  , Json.field "emptyToOk" (jstr (Loom.App.patches app s0 ok))
-  , Json.field "okToBad" (jstr (Loom.App.patches app ok bad))
-  , Json.field "badToEmpty" (jstr (Loom.App.patches app bad s0))
-  , Json.field "single" (jstr (Model.ofText "ok" "ready" "ready").count)
-  , Json.field "oneErr" (jstr (Model.ofText "error: x" "error" "error").count)
+  , Json.field "marked" (jstr (Web.Loom.App.html Web.Playground.app marked))
+  , Json.field "nasty" (jstr (Web.Loom.App.html Web.Playground.app nasty))
+  , Json.field "emptyToOk" (jstr (Web.Loom.App.patches Web.Playground.app s0 ok))
+  , Json.field "okToBad" (jstr (Web.Loom.App.patches Web.Playground.app ok bad))
+  , Json.field "badToEmpty" (jstr (Web.Loom.App.patches Web.Playground.app bad s0))
+  , Json.field "single" (jstr (Web.Playground.Model.ofText "ok" "ready" "ready").count)
+  , Json.field "oneErr" (jstr (Web.Playground.Model.ofText "error: x" "error" "error").count)
   , Json.field "values" (Json.mkArr (List.map lineJson corpus))
   ]
 

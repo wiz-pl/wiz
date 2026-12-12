@@ -11,7 +11,7 @@ has its checked-in `scry-cst` spill next to it (`FILE.cs` → `FILE.cst`, regene
 
 * **Spills**: each spill is a `c_sharp` store whose root spans its `.cs` text (a stale
   spill fails here first).
-* **View goldens**: each `parse/*.cs` through `Scry.Cs.ofStore` against its `*.sexp`, a
+* **View goldens**: each `parse/*.cs` through `Scry.CsCst.Cs.ofStore` against its `*.sexp`, a
   tree-sitter-style S-expression with field names: the grammar's tree as the lowering
   sees it (named nodes, field tokens, and the normalised fields of `Scry.CsCst`).
   `parse/contextual` is the grammar-patch case (contextual keywords as identifiers and a
@@ -23,6 +23,10 @@ has its checked-in `scry-cst` spill next to it (`FILE.cs` → `FILE.cst`, regene
   `lower/switch` covers compared int/string/enum labels, stacked labels, a typed
   `case T x` binding, `when` guards and switch-expression arms;
   `lower/toplevel` covers top-level statements (lowered as `<stem>.Main`);
+  `lower/init-order` pins field/property initialisers in declaration order (and runs one
+  under `Wil.runFunction`), `lower/local-function` a local function's captures and direct
+  call, `lower/wrappers` the `lock`/`fixed`/`checked`/`unsafe`/label/`#if` bodies, and
+  `lower/lambda-direct` a direct lambda inlined at a modelled callee;
   `lower/unsupported` is the warning golden for everything out of scope.
 * **Silent skip**: `lower/{modern,toplevel,unsupported}` must each keep the warning that
   names every out-of-scope construct they contain. The case fails when one of them
@@ -35,7 +39,7 @@ has its checked-in `scry-cst` spill next to it (`FILE.cs` → `FILE.cst`, regene
   `scry/cs/nullable-assignment` separately from the dereference), `!`
   (`cwe476-forgiving-safe`), a `T?` field read (`cwe476-field-unsafe`), and the
   `as`/`FirstOrDefault` models (`cwe476-models-unsafe`). The tests run
-  `Scry.Cs.nullWarningsOf` (the `Scry.Nullness` pass over the facts the lowering
+  `Scry.CsNull.Cs.nullWarningsOf` (the `Scry.Nullness` pass over the facts the lowering
   publishes in `Scry.Cs.Lowered.nulls`/`nullPoints`) and pin the annotation EDB
   (`nullable(func, %var)` / `nonnull(func, %var)`) with `nullEdbText`. `coalesce` and
   `forgiving` also have lowering goldens.
@@ -51,14 +55,13 @@ A golden mismatch prints the actual text. Setting `SCRY_CS_WRITE=1` writes the a
 text over the expected file **and still fails the case**, so a regenerated golden is
 always reviewed in the diff and never passes silently.
 
-`lower/lambda.cs` is a port of Joern's `csharpsrc2cpg` `LambdaTests` fixture. It is a
-**characterization case for a known gap**, not a claim of support: the golden records
-what scry does today, and the case is then reported as skipped with the gap as its
-reason. A lambda assigned to a local or field and invoked in the same method is now
-lowered inline (so `Run`'s `Process.Start` is in the program); the gap that remains is a
-lambda passed to a callee whose call site is unknown (`Select` here), which is still an
-opaque `fnptr` plus a warning. When that gap is fixed the golden changes, the case fails,
-and both the golden and the skip must be updated (see `.github/skip-allowlist.json`).
+`lower/lambda.cs` is a port of Joern's `csharpsrc2cpg` `LambdaTests` fixture. Both
+shapes are now lowered: a lambda assigned to a local and invoked in the same method is
+inlined at the call, and a lambda passed directly to a callee whose invocation policy the
+callback table knows (`Select` here) is lowered at the call site too, so `Main`'s body is
+in the program. The golden records the body's operator on the bound element as an
+unknown-typed havoc (`operator * on ? and ?`), because the lowering binds a collection
+operator's parameter to the receiver, not to an element location (generics are erased).
 Joern's `TopLevelStatementTests` fixture is `lower/toplevel.cs`; that gap is fixed, so it
 is an ordinary lowering case (lowered as `<stem>.Main`).
 -/
@@ -99,19 +102,22 @@ def runProbe (imports body : String) : IO (List String) := do
     throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")
   pure (s.messages.toList.map (·.text))
 
-def parseImports : String := "import Scry.CsCst\nimport Scry.CstStore\n"
-def lowerImports : String := "import Scry.CsLower\n"
+def parseImports : String := "import Deriving\nimport Scry.CsCst\nimport Scry.CstStore\n"
+def lowerImports : String := "import Deriving\nimport Scry.CsLower\n"
 def taintImports : String :=
-  "import Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\nimport Scry.Interproc\n"
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Models\nimport Scry.RuleTaint\nimport Scry.Interproc\n"
 
 
 def csCmdImports : String :=
-  "import Scry.CsCmd\nimport Scry.Wil\nimport Scry.Rules\nimport Scry.Interproc\nimport Json\n"
+  "import Deriving\nimport Scry.CsCmd\nimport Scry.Wil\nimport Scry.Rules\nimport Scry.Interproc\nimport Json\n"
 
-def modelImports : String := "import Scry.Models\n"
+def modelImports : String := "import Deriving\nimport Scry.Models\n"
 
 def nullImports : String :=
-  "import Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
+  "import Deriving\nimport Scry.CsLower\nimport Scry.CsNull\nimport Scry.Nullness\nimport Scry.RuleTaint\n"
+
+def readsImports : String :=
+  "import Deriving\nimport Scry.CsLower\nimport Scry.Rules\nimport Scry.Interproc\nimport Scry.Reads\n"
 
 /-- A fixture's C# text and its checked-in spill (`dir/name.cs`, `dir/name.cst`). -/
 def fixture (dir name : String) : IO (String × String) := do
@@ -131,7 +137,12 @@ def fixtures : List (String × String) :=
    ("lower", "patterns"), ("lower", "switch"),
    ("lower", "primary-ctor"), ("lower", "lambda"),
    ("lower", "unicode"), ("lower", "expansions"),
+   ("lower", "init-order"), ("lower", "local-function"),
+   ("lower", "wrappers"), ("lower", "lambda-direct"),
    ("taint", "cwe78-process-unsafe"), ("taint", "cwe78-process-safe"),
+   ("taint", "cwe78-fieldinit-unsafe"), ("taint", "cwe78-lock-unsafe"),
+   ("taint", "cwe78-local-function-unsafe"),
+   ("taint", "cwe78-linq-lambda-unsafe"), ("taint", "cwe78-linq-lambda-safe"),
    ("taint", "cwe78-startinfo-unsafe"), ("taint", "cwe78-helper-unsafe"),
    ("taint", "cwe78-modern-unsafe"), ("taint", "cwe78-modern-safe"),
    ("taint", "cwe78-stringop-unsafe"), ("taint", "cwe78-macro-unsafe"),
@@ -141,7 +152,8 @@ def fixtures : List (String × String) :=
    ("null", "cwe476-deref-unsafe"), ("null", "cwe476-deref-safe"),
    ("null", "cwe476-coalesce-safe"), ("null", "cwe476-annotated-unsafe"),
    ("null", "cwe476-forgiving-safe"), ("null", "cwe476-field-unsafe"),
-   ("null", "cwe476-models-unsafe")]
+   ("null", "cwe476-models-unsafe"),
+   ("reads", "one-read-one-statement")]
 
 /-- Compare `actual` with the golden file `path` (see the module doc for `SCRY_CS_WRITE`). -/
 def golden (path : String) (actual : String) : IO Unit := do
@@ -156,7 +168,7 @@ def golden (path : String) (actual : String) : IO Unit := do
 def parseGolden (name : String) : IO Unit := do
   let (src, spill) ← fixture "parse" name
   match ← runProbe parseImports (fixtureDefs src spill ++
-      s!"#eval Scry.Cs.renderSpill {wizStr (name ++ ".cs")} src spill\n") with
+      s!"#eval Scry.CsCst.Cs.renderSpill {wizStr (name ++ ".cs")} src spill\n") with
   | [m] => golden s!"scry/corpus/csharp/parse/{name}.sexp" (unquote m)
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
@@ -184,12 +196,12 @@ def nullGolden (name : String) : IO Unit := do
   | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
 
 /-- The nullness diagnostics of a `null/*.cs` fixture, as their rules in program order
-(the pass's own `Scry.Cs.nullWarningsOf`; no C toolchain, the spill is checked in). -/
+(the pass's own `Scry.CsNull.Cs.nullWarningsOf`; no C toolchain, the spill is checked in). -/
 def nullWarnings (name : String) : IO (List String) := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.Cs.nullWarningsOf l))\n" ++
+    "  | .ok l => String.intercalate \"|\" (List.map (fun w => Scry.MemWarnKind.ruleId w.kind) (Scry.CsNull.Cs.nullWarningsOf l))\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] =>
@@ -203,7 +215,7 @@ def nullEdb (name : String) : IO String := do
   let (src, spill) ← fixture "null" name
   let body := fixtureDefs src spill ++
     s!"#eval match Scry.Cs.frontend {wizStr (name ++ ".cs")} src spill with\n" ++
-    "  | .ok l => Scry.Cs.nullEdbText l\n" ++
+    "  | .ok l => Scry.CsNull.Cs.nullEdbText l\n" ++
     "  | .err m => m\n"
   match ← runProbe nullImports body with
   | [m] => pure (unquote m)
@@ -224,13 +236,11 @@ from a warning to a **silent skip** (the analysis then says nothing about code i
 looked at), which is the failure mode this table exists to prevent. -/
 def requiredWarnings : List (String × String) :=
   [("modern", "target-typed new() without a declared type"),
-   ("modern", "local function Label not modelled"),
    ("modern", "with expression: the copy's members are not updated"),
    ("unsupported", "indexer_declaration member not modelled"),
    ("unsupported", "operator_declaration member not modelled"),
    ("unsupported", "destructor_declaration member not modelled"),
    ("unsupported", "delegate_declaration not modelled"),
-   ("unsupported", "local function Local not modelled"),
    ("unsupported", "lambda body not lowered"),
    ("unsupported", "passed to Demo.Unsupported.Control.Apply"),
    ("unsupported", "lock_statement not modelled"),
@@ -319,6 +329,41 @@ def taintUnmodelled (name : String) : IO (List String) := do
     pure (if ns.isEmpty then [] else ns.splitOn "|")
   | ms => throw (IO.userError s!"expected one #eval message, got {ms}")
 
+/-- The read sites a `reads/*.cs` fixture lowers, one `function member` line each: the
+facts `Scry.Reads` counts, with the receiver spelling dropped (`?.ToListAsync` and
+`Fixtures.Repo.ToListAsync` both print `ToListAsync`). -/
+def readSites (name : String) : IO (List String) := do
+  let (src, spill) ← fixture "reads" name
+  let body :=
+    fixtureDefs src spill ++
+    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    "def line (s : Scry.Reads.ReadSite) : String := s.func ++ \" \" ++ Scry.Reads.readMember s.callee\n" ++
+    "#eval String.intercalate \"|\" (List.map line (Scry.Reads.readSitesOf prog))\n"
+  match ← runProbe readsImports body with
+  | [m] =>
+    let s := unquote m
+    pure (if s.isEmpty then [] else s.splitOn "|")
+  | ms => throw (IO.userError s!"expected one #eval message, got {ms.length}: {ms}")
+
+/-- The `one-read-one-statement` findings of a `reads/*.cs` fixture under `packPath`,
+one `rule function pathLength` line each. -/
+def readFindings (name packPath : String) : IO (List String) := do
+  let (src, spill) ← fixture "reads" name
+  let pack ← IO.FS.readFile packPath
+  let body :=
+    fixtureDefs src spill ++
+    s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+    s!"def prog : Wil.Program := Scry.Cs.programOf {wizStr (name ++ ".cs")} src spill\n" ++
+    "def line (f : Scry.RuleFinding) : String := f.rule ++ \" \" ++ f.func ++ \" \" ++ Nat.repr (List.length f.path)\n" ++
+    "#eval List.length prog.funcs\n" ++
+    "#eval String.intercalate \"|\" (List.map line (Scry.programFindings (Scry.analyze prog pack)))\n"
+  match ← runProbe readsImports body with
+  | [nf, fs] =>
+    if nf == "0" then throw (IO.userError s!"{name}: the frontend produced no functions")
+    let fs := unquote fs
+    pure (if fs.isEmpty then [] else fs.splitOn "|")
+  | ms => throw (IO.userError s!"expected two #eval messages, got {ms.length}: {ms}")
+
 /-! ## The `scry cs` fixture tree
 
 `scry/corpus/csharp/repo/` is a small tree with two excluded directories and three
@@ -373,7 +418,7 @@ def repoBody (files : List (String × String)) : IO String := do
   let defs ← repoDefs files
   let pack ← IO.FS.readFile "scry/corpus/csharp/csharp.scry"
   pure (defs ++
-    s!"def repoPack : Scry.RulePack := Scry.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
+    s!"def repoPack : Scry.RulePack := Scry.Models.RulePack.withModels (Scry.parseRulePack {wizStr pack})\n" ++
     "def repoWalk : Scry.Cs.Walk := Scry.Cs.walkOfPaths repoPaths\n" ++
     "def repoKept : List Scry.Cs.FileResult := List.filter (fun r => List.any (fun p => String.eq p.1 r.path) repoWalk.files) repoResults\n" ++
     "def repoFuncs : List Wil.Func := List.concat (List.map (fun r => r.funcs) repoKept)\n" ++
@@ -551,10 +596,25 @@ def group : Group where
           "#eval Wil.Result.show (Wil.runFunction prog 10000 \"Demo.Calc.Fact\" [Wil.Val.ofNat 32 .true 5])\n"
         let ms ← runProbe lowerImports body
         checkEq ["\"ok 45\"", "\"ok 120\""] ms },
-    { name := "known gap: a lambda passed to an unknown callee keeps its body out of the program",
+    { name := "lower: a lambda assigned to a local and a direct lambda passed to a known callee",
+      run := fun _ => lowerGolden "lambda" },
+    { name := "lower: field and property initialisers run in declaration order (ctor and synthetic .cctor)",
+      run := fun _ => lowerGolden "init-order" },
+    { name := "lower: the constructors run the initialisers (Seeded.Check = 42 under Wil)",
       run := fun _ => do
-        lowerGolden "lambda"
-        skip "known gap: a lambda passed to an unknown callee (Select) is an opaque fnptr; a lambda assigned to a local and invoked in the same method is lowered inline" },
+        let (src, spill) ← fixture "lower" "init-order"
+        let body :=
+          fixtureDefs src spill ++
+          "def prog : Wil.Program := Scry.Cs.programOf \"init-order.cs\" src spill\n" ++
+          "#eval Wil.Result.show (Wil.runFunction prog 10000 \"Demo.InitOrder.Seeded.Check\" ([] : List Wil.Val))\n"
+        let ms ← runProbe lowerImports body
+        checkEq ["\"ok 42\""] ms },
+    { name := "lower: a local function is a function with its captures as parameters, called directly",
+      run := fun _ => lowerGolden "local-function" },
+    { name := "lower: lock/fixed/checked/unsafe/label/#if bodies are ordinary code",
+      run := fun _ => lowerGolden "wrappers" },
+    { name := "lower: a lambda passed directly to a modelled callee is lowered at the call site",
+      run := fun _ => lowerGolden "lambda-direct" },
     { name := "taint: CWE-78, console input concatenated into Process.Start fires command-injection",
       run := fun _ => do
         let fs ← taintFindings "cwe78-process-unsafe"
@@ -563,6 +623,24 @@ def group : Group where
       run := fun _ => do
         let fs ← taintFindings "cwe78-process-safe"
         checkEq ([] : List String) fs },
+    { name := "taint: CWE-78 through a field initialiser run by the implicit constructor",
+      run := fun _ => do
+        let fs ← taintFindings "cwe78-fieldinit-unsafe"
+        checkEq ["command-injection Fixtures.FieldShell.Run System.Diagnostics.Process.Start arg 1"] fs },
+    { name := "taint: CWE-78 inside a lock body",
+      run := fun _ => do
+        let fs ← taintFindings "cwe78-lock-unsafe"
+        checkEq ["command-injection Fixtures.LockShell.Run System.Diagnostics.Process.Start arg 1"] fs },
+    { name := "taint: CWE-78 across a local function (the sink is in the hoisted function)",
+      run := fun _ => do
+        let fs ← taintFindings "cwe78-local-function-unsafe"
+        checkEq ["command-injection Fixtures.LocalShell.Run.$local:Launch System.Diagnostics.Process.Start arg 1"] fs },
+    { name := "taint: CWE-78 through a direct lambda at a modelled callee (ForEach), safe twin quiet",
+      run := fun _ => do
+        let fs ← taintFindingsEntry "cwe78-linq-lambda-unsafe"
+        checkEq ["command-injection Fixtures.CallbackShell.Run System.Diagnostics.Process.Start arg 1"] fs
+        let safe ← taintFindingsEntry "cwe78-linq-lambda-safe"
+        checkEq ([] : List String) safe },
     { name := "taint: CWE-78 through interpolation and a ProcessStartInfo object (constructor and receiver)",
       run := fun _ => do
         let fs ← taintFindings "cwe78-startinfo-unsafe"
@@ -645,7 +723,35 @@ def group : Group where
     { name := "taint: CWE-78 through a modelled BCL call (Process.get_StartInfo -> set_Arguments)",
       run := fun _ => do
         let fs ← taintFindings "cwe78-bcl-unsafe"
-        checkEq ["command-injection Fixtures.BclShell.Run System.Diagnostics.ProcessStartInfo.set_Arguments arg 1"] fs }
+        checkEq ["command-injection Fixtures.BclShell.Run System.Diagnostics.ProcessStartInfo.set_Arguments arg 1"] fs },
+    { name := "reads: one-read-one-statement counts every read terminal in a method and skips a single read",
+      run := fun _ => do
+        checkEq
+          ["Fixtures.WidgetReader.ReadTwiceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadTwiceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadOnceAsync ToListAsync",
+           "Fixtures.WidgetReader.ReadThroughHelperAsync ReadAsync",
+           "Fixtures.WidgetReader.ReadThroughHelperAsync ToListAsync",
+           "Fixtures.WidgetTotals.ReadAsync ToListAsync"]
+          (← readSites "one-read-one-statement")
+        checkEq
+          ["one-read-one-statement Fixtures.WidgetReader.ReadThroughHelperAsync 2",
+           "one-read-one-statement Fixtures.WidgetReader.ReadTwiceAsync 2"]
+          (← readFindings "one-read-one-statement" "scry/rules/read-count.scry") },
+    { name := "reads: the rule is opt-in (the default C# pack selects no read-count analysis)",
+      run := fun _ => do
+        checkEq ([] : List String)
+          (← readFindings "one-read-one-statement" "scry/corpus/csharp/csharp.scry") },
+    { name := "save-presence: the pack is one forbidden rule matching any SaveChangesAsync",
+      run := fun _ => do
+        let pack ← IO.FS.readFile "scry/rules/save-presence.scry"
+        let body :=
+          s!"def pack : Scry.RulePack := Scry.parseRulePack {wizStr pack}\n" ++
+          "#eval Nat.beq (List.length (Scry.RulePack.forbiddenRules pack)) 1\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"DbContext.SaveChangesAsync\"\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChangesAsync\"\n" ++
+          "#eval Scry.nameMatches \"*SaveChangesAsync\" \"SaveChanges\"\n"
+        checkEq [".true", ".true", ".true", ".false"] (← runProbe readsImports body) }
   ]
 
 builtin_initialize registerGroup group

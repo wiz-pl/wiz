@@ -96,7 +96,7 @@ def group : Group where
       (some "unknown-class") "instance : Nat := 0" "not a class",
     rejected "instance: a cycle is tabulated, not followed"
       (prelude ++ "class Loop (A : Type) where\n  x : A\n" ++
-       "instance {A : Type} [Loop A] : Loop A := Loop.mk Loop.x\n#eval (Loop.x : Nat)\n")
+       "instance {A : Type} [Loop A] : Loop A := Loop.mk Loop.x\n#term (Loop.x : Nat)\n")
       none "Loop.x" "failed to synthesize an instance of Loop Nat",
     rejected "instance: missing field"
       (prelude ++ "class C (A : Type) where\n  x : A\n  y : Nat\n" ++
@@ -120,7 +120,7 @@ def group : Group where
     accepted "accept: a later instance wins"
       (prelude ++ "class Inhabited (A : Type) where\n  default : A\n" ++
        "instance : Inhabited Nat := Inhabited.mk 1\ninstance : Inhabited Nat := Inhabited.mk 2\n" ++
-       "#eval (Inhabited.default : Nat)\n") (cli := true),
+       "#term (Inhabited.default : Nat)\n") (cli := true),
     accepted "accept: a complete instance"
       (prelude ++ "class C (A : Type) where\n  x : A\n  y : Nat\n" ++
        "instance : C Nat where\n  x := 1\n  y := 2\n"),
@@ -150,7 +150,7 @@ def group : Group where
       none "Nat.add" "already has an implementation",
     accepted "accept: a well-typed implementation"
       (prelude ++ "def f (n : Nat) : Nat := n\ndef g (n : Nat) : Nat := Nat.succ n\n" ++
-       "attribute [implemented_by g] f\n#eval f 3\n"),
+       "attribute [implemented_by g] f\n#term f 3\n"),
 
     -- non-structural recursion
     rejected "recursion: not structural" "import Prelude\ndef f : Nat → Nat\n  | n => f n\n"
@@ -168,7 +168,7 @@ def group : Group where
       "import Prelude\ndef f (f : Nat) : Nat → Nat\n  | .zero => f\n  | .succ n => f n\n"
       (some "not-structural") "f" "rename a local variable",
     accepted "accept: structural recursion through a list"
-      "import Prelude\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n#eval len (.cons 1 (.cons 2 .nil))\n" (cli := true),
+      "import Prelude\ndef len : List Nat → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n#term len (.cons 1 (.cons 2 .nil))\n" (cli := true),
     accepted "accept: an explicit partial definition"
       "import Prelude\npartial def f : Nat → Nat\n  | n => f n\n",
     accepted "accept: a mutual block is general recursion"
@@ -196,7 +196,7 @@ def group : Group where
     accepted "accept: a catch-all covers the rest"
       "import Prelude\ndef f (b : Bool) : Nat := match b with\n  | .true => 1\n  | _ => 0\n",
     accepted "accept: complete equations"
-      "import Prelude\ndef f : Bool → Nat\n  | .true => 1\n  | .false => 0\n#eval f .true\n",
+      "import Prelude\ndef f : Bool → Nat\n  | .true => 1\n  | .false => 0\n#term f .true\n",
 
     -- quantities
     rejected "quantity: a linear value is used twice"
@@ -267,6 +267,60 @@ def group : Group where
     rejected "declaration: a constructor declared twice"
       (prelude ++ "inductive X where\n  | x\n  | x\n")
       (some "duplicate-constructor") "x" "declared twice",
+    -- (diagnostics) the cascade guard: a declaration that failed is not later reported as
+    -- an unknown identifier. One root error (`type-mismatch` at `Bool.true`); the use of
+    -- the failed name says which declaration failed and where, and a use of *that* failing
+    -- declaration says the same about it. The record is part of the command's effect, so a
+    -- warm run (a re-read of the failing commands from the cache) says it too.
+    { name := "diagnostics: a failed declaration is not an unknown identifier (cold and warm cache)"
+      run := fun _ => do
+        let src := prelude ++ "def broken : Nat := Bool.true\ndef uses : Nat := broken\n"
+        let described (s : CommandState ZeroOneMany) : String :=
+          "\n".intercalate ((s.messages.filter (·.severity == .error)).toList.map (describe src))
+        let checkRun (what : String) (s : CommandState ZeroOneMany) (declAt : String) : IO Unit := do
+          let errs := s.messages.filter (·.severity == .error)
+          unless (errs.filter (·.code == "type-mismatch")).size == 1 do
+            throw (IO.userError s!"{what}: expected exactly one root `type-mismatch`{described s}")
+          let unknown := errs.filter fun m => m.text.contains "unknown identifier"
+          unless unknown.isEmpty do
+            throw (IO.userError s!"{what}: a name the file declares is reported as unknown{described s}")
+          let named := errs.any fun m =>
+            m.code == "failed-declaration" && m.text.contains "'broken' failed to elaborate" &&
+            m.text.contains s!"at {declAt}" && spanPointsAt src m "broken"
+          unless named do
+            throw (IO.userError s!"{what}: no `failed-declaration` at `broken`, naming its declaration at {declAt}{described s}")
+        let s ← frontend src
+        checkRun "cold" s "2:1"
+        -- a warm run: `broken` and `uses` are replayed from the cache, and `uses2` is new
+        -- (it may only say "'uses' failed to elaborate" if the failing command's record
+        -- was replayed with it)
+        let src2 := src ++ "def uses2 : Nat := Nat.succ uses\n"
+        let s2 ← frontend src2
+        checkRun "warm" s2 "2:1"
+        let namesUses := s2.messages.any fun m =>
+          m.code == "failed-declaration" && m.text.contains "'uses' failed to elaborate" &&
+          spanPointsAt src2 m "uses"
+        unless namesUses do
+          let d := "\n".intercalate ((s2.messages.filter (·.severity == .error)).toList.map (describe src2))
+          throw (IO.userError s!"warm: the use of the failed `uses` in `uses2` is not `failed-declaration`{d}")
+        cliCheck src [] true },
+    -- (diagnostics, P1) a failed *type* explains its constructors/projections: after a
+    -- failed `inductive T`, a use of `T.mk` is `failed-declaration` naming `T`, not
+    -- `unknown identifier` (the exact-name path is the case above; this is the prefix one).
+    { name := "diagnostics: a use of a failed type's constructor is a failed declaration (the prefix lookup)"
+      run := fun _ => do
+        let src := prelude ++ "inductive T where\n  | mk : Nat\ndef u := T.mk\n"
+        let s ← frontend src
+        let errs := s.messages.filter (·.severity == .error)
+        let described := "\n".intercalate (errs.toList.map (describe src))
+        let unknown := errs.filter fun m => m.text.contains "unknown identifier"
+        unless unknown.isEmpty do
+          throw (IO.userError s!"a use of the failed type's constructor is unknown{described}")
+        let named := errs.any fun m =>
+          m.code == "failed-declaration" && m.text.contains "'T.mk' failed to elaborate" &&
+          m.text.contains "its declaration 'T'" && spanPointsAt src m "T.mk"
+        unless named do
+          throw (IO.userError s!"no `failed-declaration` at `T.mk` naming its type `T`{described}") },
     rejected "attribute: unknown attribute"
       (prelude ++ "def f (n : Nat) : Nat := n\nattribute [bogus] f\n")
       none "bogus" "unknown attribute" (cli := true),
@@ -291,6 +345,20 @@ def group : Group where
     rejected "builtin: nat.add with the wrong arity"
       ("inductive N where\n  | z\ndef K (a : N) : N := a\nbuiltin nat := N\nbuiltin nat.add := K\n")
       none "builtin nat.add := K" "must take 2 arguments",
+    rejected "term_elab: an unknown syntax kind is refused"
+      (prelude ++ "def f (stx : Syntax) : TacticM Unit := fun k => Tac.done\n" ++
+       "attribute [term_elab term.nope] f\n")
+      (some "unknown-syntax") "term.nope" "unknown syntax kind" (cli := true),
+    rejected "term_elab: a declaration that is not a TermElab is refused"
+      (prelude ++ "syntax \"τ\" : term\nattribute [term_elab term.τ] Nat.zero\n")
+      (some "type-mismatch") "attribute [term_elab term.τ] Nat.zero" "is not a term elaborator",
+    -- (`local attribute [term_elab …]` is a **scoped** registration now (Lean's
+    -- `ScopedEnvExtension`), not a refusal: the old rule was "only a no-op attribute can be
+    -- `local`". The scope's end is pinned in `=elab`'s `localTermElabs` case, so this only
+    -- checks that the program is accepted.)
+    accepted "term_elab: a local registration is accepted (the extension is scoped)"
+      (prelude ++ "syntax \"τ\" : term\ndef f (stx : Syntax) : TacticM Unit := fun k => Tac.done\n" ++
+       "local attribute [term_elab term.τ] f\n"),
 
     -- deriving
     rejected "deriving: no deriver for the class"
@@ -336,7 +404,7 @@ def group : Group where
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
        "def sel {F : Pos Nat → Type} (p : Pos Nat) (w : F p) : Pos Nat := p\n" ++
        "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n" ++
-       "#eval (forge (Look.mk 11)).val\n")
+       "#term (forge (Look.mk 11)).val\n")
       (some "private") "G.mk x" "hidden outside its module"
       [("Priv", privMod)],
     -- (13b) the message shows the hole, the guess and both types, as a type mismatch does
@@ -372,8 +440,11 @@ def group : Group where
        "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n")
       (some "private") "G.mk x" " x (implicit argument F)\n  expected: Pos Nat → Type\n"
       [("Priv", privMod)],
-    accepted "accept: a module's own private names, through its public API"
-      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#eval x\n") [("Priv", privMod)] (cli := true),
+    accepted "accept: a module's own private names, through its public API (frontend)"
+      ("import Priv\ndef x : Nat := Tok.value (Tok.hide 1)\n#term x\n") [("Priv", privMod)],
+    -- (the CLI's `modulePrefix`: the imported module's declarations are `Priv.Tok…`)
+    acceptedCli "accept: a module's own private names, through its public API (wiz check)"
+      ("import Priv\ndef x : Nat := Priv.Tok.value (Priv.Tok.hide 1)\n#term x\n") [("Priv", privMod)],
     rejected "opaque: a first-order solution in equations cannot forge either"
       ("import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
@@ -386,7 +457,7 @@ def group : Group where
        "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
        "def sel {F : Look Nat → Type} (p : Look Nat) (w : F p) : Look Nat := p\n" ++
        "def forge (x : Look Nat) : Look Nat := sel _ (G.mk x)\n" ++
-       "#eval (forge (Look.mk 11)).val\n") [("Priv", privMod)] (cli := true),
+       "#term (forge (Look.mk 11)).val\n") [("Priv", privMod)] (cli := true),
     -- (#411) where `?F x y := G` is guessed, `?F`'s type is `?A x y → Pos Nat → Type`: the
     -- comparison with `Look Nat → Look Nat → Type` solves `?A` and then fails, so it met a
     -- hole and is not final. It is made again at the end of the declaration, after `q`
@@ -410,14 +481,14 @@ def group : Group where
        "def sel {A : Type} {b : Bool} {F : A → Wrap b → Type} (a : A) (p : Wrap b) (w : F a p) " ++
        "(q : A) (c : Bool) (e : b = c) : Nat := 0\n" ++
        "def ok (x y : Look Nat) : Nat := sel _ _ (G.mk x y) x .true rfl\n" ++
-       "#eval ok (Look.mk 1) (Look.mk 2)\n") [("Priv", privMod)],
+       "#term ok (Look.mk 1) (Look.mk 2)\n") [("Priv", privMod)],
     rejected "inductive props: large elimination of a non-singleton proposition"
       (prelude ++ "inductive Le : Nat → Nat → Prop where\n  | refl (n : Nat) : Le n n\n  | step {n m : Nat} (h : Le n m) : Le n (.succ m)\n" ++
        "def bad (h : Le 0 0) : Nat := match h with\n  | .refl _ => 0\n  | .step _ => 0\n")
       none ".refl _" "large elimination",
     accepted "accept: singleton elimination of an inductive proposition"
       (prelude ++ "inductive EqP {A : Type} (a : A) : A → Prop where\n  | refl : EqP a a\n" ++
-       "def out {A : Type} {a : A} (h : EqP a a) : Nat :=\n  EqP.rec (fun _ _ => Nat) 3 h\n#eval out (A := Nat) (a := 0) EqP.refl\n"),
+       "def out {A : Type} {a : A} (h : EqP a a) : Nat :=\n  EqP.rec (fun _ _ => Nat) 3 h\n#term out (A := Nat) (a := 0) EqP.refl\n"),
     { name := "modules: two modules declaring one name"
       run := fun _ => do
         let dir ← IO.FS.createTempDir
@@ -462,9 +533,10 @@ def group : Group where
         -- `μ (UIntN.desc 1) …`, which has no name once `UIntN` (a sealed type of another
         -- module) has no definition. This is the "legitimate proof that computes through
         -- a library operation" the documentation says the flag is off for (13b; the file
-        -- it names, `drafts/feral/lowered/03_get_mut.wiz`, no longer triggers).
+        -- it names, `Tests/fixtures/feral/lowered/03_get_mut.wiz`, no longer triggers).
         let mem : System.FilePath := System.FilePath.mk "hdl/src/Hdl/Mem.wiz"
-        let some _ ← cliRun ["--cache", cacheDir.toString, "-I", "hdl/src"] mem false | return
+        let cache ← corpusCache
+        let some _ ← cliRun ["--cache", cache.toString, "-I", "hdl/src"] mem false | return
         let some out ← cliRun ["--strict-privacy", "-I", "hdl/src"] mem true | return
         check (out.contains "Mem.ram1_write_read depends on the definition of UIntN (module Word), which is hidden outside its module")
           s!"the --strict-privacy message changed:\n{out}" },
@@ -474,7 +546,7 @@ def group : Group where
         -- one; since a guessed solution is type-checked where it is made, the default
         -- elaborator rejects it, so the flag never gets a declaration to check. Pinned
         -- both ways: the verdict and message are the same with and without it.
-        let src := "import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
+        let src := "open import Priv\nstructure Look (A : Type) where\n  val : A\n" ++
           "inductive G : Look Nat → Type where\n  | mk (l : Look Nat) : G l\n" ++
           "def sel {F : Pos Nat → Type} (p : Pos Nat) (w : F p) : Pos Nat := p\n" ++
           "def forge (x : Look Nat) : Pos Nat := sel _ (G.mk x)\n"

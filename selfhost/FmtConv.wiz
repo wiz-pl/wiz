@@ -1,0 +1,117 @@
+import Prelude
+import selfhost.Parse
+import Elab
+import Fmt
+namespace __root__
+/-!
+# The selfhost side of the formatter interface
+
+`lib/Elab.wiz` is the contract; the Lean host implements it in `Wiz/HostM.lean`. This
+module is the **Wiz** implementation's data conversion: the selfhost parser's span tree
+(`SpF`/`SpT`, `selfhost/Parse.wiz`) and parser tables (`Cat`/`Leading`/`Trailing`/`PD`,
+`selfhost/Tables.wiz`) become `Elab.Stx` and `Elab.Format`. `Elab.run` then interprets
+`Fmt.driver` — no Lean host in the loop.
+
+The spans are a side table beside the syntax tree (`SpT`), so the conversion pairs the
+two trees positionally; a node with no span (a macro expansion, a rewrite) gets `0/0`,
+which is the same "synthetic" convention the host's `encodeStx` uses.
+-/
+
+/-! ### Grammar data -/
+
+/-- `selfhost.Parse.PD` → `Elab.PD`: the same combinators, in the interface's order. -/
+partial def convPD : PD → Elab.PD
+  | .atom t => Elab.PD.atom t
+  | .nonReserved t => Elab.PD.nonReserved t
+  | .ident => Elab.PD.ident
+  | .num => Elab.PD.num
+  | .str => Elab.PD.str
+  | .cat n p => Elab.PD.cat n p
+  | .empty => Elab.PD.empty
+  | .seq p q => Elab.PD.seq (convPD p) (convPD q)
+  | .many p => Elab.PD.many (convPD p)
+  | .many1 p => Elab.PD.many1 (convPD p)
+  | .optional p => Elab.PD.optional (convPD p)
+  | .sepBy p s tr => Elab.PD.sepBy (convPD p) s tr
+  | .sepBy1 p s tr => Elab.PD.sepBy1 (convPD p) s tr
+  | .orelse p q => Elab.PD.orelse (convPD p) (convPD q)
+  | .node k p => Elab.PD.node k (convPD p)
+  | .withPosition p => Elab.PD.withPosition (convPD p)
+  | .withoutPosition p => Elab.PD.withoutPosition (convPD p)
+  | .colGt => Elab.PD.colGt
+  | .colGe => Elab.PD.colGe
+  | .noWs => Elab.PD.noWs
+  | .checkPrec p => Elab.PD.checkPrec p
+
+/-- The declared (quoted) spellings of a rule, in order — the host's `rawAtoms`
+(`stxAtoms` of a `syntax` command): `atom` tokens only, not `nonReserved` keywords
+(those are written as identifiers) and not a nested `cat`'s atoms (a different kind). -/
+partial def pdAtoms : PD → List String
+  | .atom t => .cons t .nil
+  | .seq p q => List.append (pdAtoms p) (pdAtoms q)
+  | .many p => pdAtoms p
+  | .many1 p => pdAtoms p
+  | .optional p => pdAtoms p
+  | .sepBy p _ _ => pdAtoms p
+  | .sepBy1 p _ _ => pdAtoms p
+  | .orelse p q => List.append (pdAtoms p) (pdAtoms q)
+  | .node _ p => pdAtoms p
+  | .withPosition p => pdAtoms p
+  | .withoutPosition p => pdAtoms p
+  | _ => .nil
+
+def convLeading (cat : String) (l : Leading) : Elab.Format :=
+  match l with
+  | .mk kind prec _ p => Elab.Format.mk kind cat Bool.true prec 0 (convPD p) (pdAtoms p)
+
+def convTrailing (cat : String) (t : Trailing) : Elab.Format :=
+  match t with
+  | .mk kind prec lhsPrec _ p =>
+    Elab.Format.mk kind cat Bool.false prec lhsPrec (convPD p) (pdAtoms p)
+
+/-- Every leading and trailing rule of the categories, as the formatter's table. -/
+partial def convCats : List Cat → List Elab.Format
+  | .nil => .nil
+  | .cons (.mk name ls ts) rest =>
+    List.append
+      (List.append (List.map (convLeading name) ls) (List.map (convTrailing name) ts))
+      (convCats rest)
+
+/-! ### Syntax with spans -/
+
+mutual
+
+partial def convStx (s : Syntax) (sp : Option SpT) : Elab.Stx :=
+  match s with
+  | .missing => Elab.StxF.missing
+  | .atom v => match sp with
+    | .some (.leaf a b) => Elab.StxF.atom a b v
+    | _ => Elab.StxF.atom 0 0 v
+  | .ident n => match sp with
+    | .some (.leaf a b) => Elab.StxF.ident a b n
+    | _ => Elab.StxF.ident 0 0 n
+  | .node k as => match sp with
+    | .some (.node _ a b ks) => Elab.StxF.node a b k (convStxList as ks)
+    | _ => Elab.StxF.node 0 0 k (convStxList as .nil)
+
+partial def convStxList : SyntaxF .false → SpF .false → Elab.StxList
+  | .nil, _ => .nil
+  | .cons a rest, .cons k ks => .cons (convStx a (.some k)) (convStxList rest ks)
+  | .cons a rest, .nil => .cons (convStx a .none) (convStxList rest .nil)
+
+end
+
+/-! ### Running the formatter above the interface -/
+
+/-- Format one command from the selfhost parser's data. `Elab.run` answers `formats` and
+`source`; `spans`/`lookup`/`option` have no consumer in the formatter (the ranges are
+already in the `Stx`), so they answer nothing. -/
+def runFmt (width : Nat) (stx : Syntax) (sp : Option SpT) (formats : List Elab.Format)
+    (src : String) : Option String :=
+  let impl : Elab.Impl :=
+    Elab.Impl.mk formats src (fun _ => .nil) (fun _ => .none) (fun _ => .none) 0
+  match Elab.run impl (Fmt.driver (convStx stx sp) width) with
+  | .some r => r.value
+  | .none => .none
+
+end

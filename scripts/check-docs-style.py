@@ -359,7 +359,7 @@ SCOPE_CASES: tuple[tuple[str, bool], ...] = (
     ("CHANGELOG.md", True),
     ("docs/index.md", True),
     ("docs/stages/01-overview.md", True),
-    ("drafts/feral/STATUS.md", False),
+    ("Tests/fixtures/feral/STATUS.md", False),
     ("docs/index.txt", False),
     ("web/README.md", False),
     ("scripts/check-docs-style.py", False),

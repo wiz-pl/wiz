@@ -1,3 +1,4 @@
+import Deriving
 -- test: check
 import Scry.Facts
 import Scry.NativeLink
@@ -29,7 +30,7 @@ def allKinds (s : Scry.CstStore) : Bool :=
     let typed := allKinds s;
     let line := String.intercalate "," [
       Nat.repr st.nodes, Nat.repr st.edges, Nat.repr st.relations, Nat.repr st.roots,
-      Nat.repr st.maxDepth, Nat.repr st.errors, Nat.repr (U32Array.size s.children),
+      Nat.repr st.maxDepth, Nat.repr st.errors, Nat.repr (WordArray.U32Array.size s.children),
       Scry.CstStore.kindName s 3, showSpan (Scry.CstStore.spanOf s 3),
       showOpt (Scry.CstStore.parentOf s 3),
       Nat.repr (List.length (Scry.CstStore.childrenOf s 3)),

@@ -19,7 +19,7 @@ reference under `#nullable enable`, the `!` assertion) as two tables:
   is maybe-null: an `as`, a `T?` field read, a `FirstOrDefault`-shaped call, a `?.`
   result) and `assert` (C#'s `!`).
 
-This module turns those tables into `Scry.NullTables` and runs the S5 nullness pass
+This module turns those tables into `Scry.Nullness.NullTables` and runs the S5 nullness pass
 (`Scry.Nullness`). The dereference check is the existing alarm class; the annotation
 check is the separate `nullableAssign` alarm. The C frontend supplies empty tables, so
 its analysis is unchanged.
@@ -39,7 +39,7 @@ shape. The *annotation* check, which is C#-only, does use the design's family:
 point facts. Parameter registers are the leading `fn.params`; only a parameter's
 annotation affects the entry state (a local is judged from its initialiser and the
 dataflow). -/
-def Scry.Cs.nullTablesOf (l : Scry.Cs.Lowered) (fn : Wil.Func) : Scry.NullTables :=
+def Scry.CsNull.Cs.nullTablesOf (l : Scry.Cs.Lowered) (fn : Wil.Func) : Scry.Nullness.NullTables :=
   let facts := List.filter (fun f => String.eq f.func fn.name) l.nulls;
   let pts := List.filter (fun p => String.eq p.func fn.name) l.nullPoints;
   let inParams := fun (v : Nat) => Nat.lt v (List.length fn.params);
@@ -59,18 +59,18 @@ def Scry.Cs.nullTablesOf (l : Scry.Cs.Lowered) (fn : Wil.Func) : Scry.NullTables
       | _ => .false) pts);
   let nonNull := List.map (fun f => f.var)
     (List.filter (fun f => Scry.Cs.NullAnn.assertsNonNull f.ann) facts);
-  Scry.NullTables.mk maybeParams mayNull derefs asserts nonNull
+  Scry.Nullness.NullTables.mk maybeParams mayNull derefs asserts nonNull
 
 /-- Every nullness warning of one lowered C# file: a dereference of a maybe-null value
 (`scry/memory/null-dereference`) and a maybe-null assignment to a non-null-annotated
 variable (`scry/cs/nullable-assignment`). -/
-def Scry.Cs.nullWarningsOf (l : Scry.Cs.Lowered) : List Scry.MemWarning :=
-  Scry.nullDerefWarningsWith (Wil.program l.funcs) (fun fn => Scry.Cs.nullTablesOf l fn)
+def Scry.CsNull.Cs.nullWarningsOf (l : Scry.Cs.Lowered) : List Scry.MemWarning :=
+  Scry.Nullness.nullDerefWarningsWith (Wil.program l.funcs) (fun fn => Scry.CsNull.Cs.nullTablesOf l fn)
 
 /-- The annotation EDB as text: `nullable(function, %register)` and
 `nonnull(function, %register)` lines only (an oblivious register has no line: it is in
 neither relation). This is what a Datalog consumer reads; the tests pin it. -/
-def Scry.Cs.nullEdbText (l : Scry.Cs.Lowered) : String :=
+def Scry.CsNull.Cs.nullEdbText (l : Scry.Cs.Lowered) : String :=
   String.intercalate "\n" (List.concat (List.map (fun f =>
     match f.ann with
     | .maybeNull => .cons ("nullable(" ++ f.func ++ ", %" ++ Nat.repr f.var ++ ")") .nil
@@ -78,7 +78,7 @@ def Scry.Cs.nullEdbText (l : Scry.Cs.Lowered) : String :=
     | .oblivious => .nil) l.nulls))
 
 /-- The point facts as text, one `kind(function, node, %register)` line each. -/
-def Scry.Cs.nullPointsText (l : Scry.Cs.Lowered) : String :=
+def Scry.CsNull.Cs.nullPointsText (l : Scry.Cs.Lowered) : String :=
   String.intercalate "\n" (List.map (fun p =>
     Scry.Cs.PointKind.show p.kind ++ "(" ++ p.func ++ ", " ++ Nat.repr p.node
       ++ ", %" ++ Nat.repr p.var ++ ")") l.nullPoints)

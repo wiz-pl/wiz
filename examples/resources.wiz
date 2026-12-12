@@ -2,12 +2,13 @@ import FeralCore
 import Feral
 import HeapBorrow
 import HoareExamples
+import Deriving
 -- One program, every resource layer (docs/resources.md): Feral's `swap`, its lowering
--- over lib/Region.wiz, its functional specification, and the same function run on two
+-- Optic.over lib/Region.wiz, its functional specification, and the same function run on two
 -- heap cells and verified with the separation-logic `x`-tactics (lib/HoareTactics.wiz)
 -- through the bridge lib/HeapBorrow.wiz. Checked by test group `feral`.
 
--- ## 1. The surface: two `&mut` borrows (drafts/feral/surface/01_swap.wiz)
+-- ## 1. The surface: two `&mut` borrows (Tests/fixtures/feral/surface/01_swap.wiz)
 
 feral
   fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := {
@@ -42,16 +43,16 @@ end
 def swap_ok (a b : U64) : swap.Spec a b := (rfl, rfl)
 def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
 
-#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
+#term Data.Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) (swap_vals (U64.lit 1) (U64.lit 2))
 
 -- ## 3. On the heap: the same function, its arguments in two cells
 --
--- `Prog.borrowMut2 p q f` reads the two cells, runs `f` on the values and writes the final
--- values back. `swapCells` is the lowered Feral `swap` with its two handles opened over the
+-- `HeapBorrow.Prog.borrowMut2 p q f` reads the two cells, runs `f` on the values and writes the final
+-- values back. `swapCells` is the lowered Feral `swap` with its two handles opened Optic.over the
 -- cells' values (the shape `Uniq.borrow` gives a caller).
 
 def swapCells (p q : Nat) : Prog U64 Unit :=
-  Prog.borrowMut2 p q (fun a b => Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
+  HeapBorrow.Prog.borrowMut2 p q (fun a b => Data.Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
 
 -- (a) by the x-tactics directly: `xgo` steps through the reads, the Feral function (which
 -- computes to `.ok (b, a)`) and the writes
@@ -63,9 +64,9 @@ def swapCells_spec (p q : Nat) (a b : U64) :
 -- reasoning about the heap at all (CS9, Aeneas-style)
 def swapCells_spec' (p q : Nat) (a b : U64) :
     Triple ((p ↦ a) ⋆ (q ↦ b)) (swapCells p q)
-      (fun _ => hexists (fun (v : U64) => hexists (fun (w : U64) =>
-        hpure (v = b ∧ w = a) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) :=
-  Prog.borrowMut2_spec p q a b _ (fun _ v w => v = b ∧ w = a) (rfl, rfl)
+      (fun _ => HProp.hexists (fun (v : U64) => HProp.hexists (fun (w : U64) =>
+        HProp.hpure (v = b ∧ w = a) ⋆ ((p ↦ v) ⋆ (q ↦ w))))) :=
+  HeapBorrow.Prog.borrowMut2_spec p q a b _ (fun _ v w => v = b ∧ w = a) (rfl, rfl)
 
 -- (c) the frame rule: a third cell that `swap` is not given is untouched (the reading of
 -- "a Feral function can't touch what it isn't lent" in separation logic)
@@ -74,4 +75,4 @@ def swapCells_frame (p q r : Nat) (a b c : U64) :
   xapp (swapCells_spec p q a b)
 
 -- and it runs: cells 1 and 2 swapped, cell 3 kept
-#eval Prog.show (swapCells 1 2) (Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4
+#term HoareExamples.Prog.show (swapCells 1 2) (HoareExamples.Heap.ofList (.cons (U64.lit 10) (.cons (U64.lit 20) (.cons (U64.lit 30) .nil))) 1) 4 4

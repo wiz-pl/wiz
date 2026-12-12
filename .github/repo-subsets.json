@@ -3,7 +3,7 @@
   "git": "unstaged",
   "subsets": {
     "docs": {
-      "files": 117,
+      "files": 123,
       "paths": [
         "docs/**",
         "README.md",
@@ -11,10 +11,10 @@
         "AGENTS.md",
         ".github/**"
       ],
-      "sha256": "69ad1427258974367aa79e4fba41052e2c562636c33d673511685ede84b3cba1"
+      "sha256": "689aaef2265090ad43da97fbb3598880fbc5e36c2cfaa2bd3da733b8aaeef82a"
     },
     "lean": {
-      "files": 165,
+      "files": 170,
       "paths": [
         "Wiz/**",
         "Grail/**",
@@ -27,39 +27,39 @@
         "lake-manifest.json",
         "lean-toolchain"
       ],
-      "sha256": "9a5fd3d0f39d1bd124d1553401768183c06594e272b5811029cc32a89e34a906"
+      "sha256": "466a6d4410812d4dfdfb65a3a8b9286de8fe42b4fef282e2d8688254ff892138"
     },
     "packages": {
-      "files": 927,
+      "files": 995,
       "paths": [
         "scry/**",
         "hdl/**",
         "tower/**"
       ],
-      "sha256": "df2a36c135f56b2e37f53a330c3600eda9b8822cafa50b371378d34e46d553eb"
+      "sha256": "a50ac714caace332fd62ee0bce0a0be17fe65c7f264b655a28df9e26413ae9ed"
     },
     "runtime": {
-      "files": 11,
+      "files": 17,
       "paths": [
         "runtime/**",
         "c/**"
       ],
-      "sha256": "936432c49522ea723f3c57dbe0a6492fdb5d41f7cdc03acf07a90aec8e85fa60"
+      "sha256": "967f201133045d0d572916a2faa0a93416c0cfcf55f87a4fbd054d9a695f6f78"
     },
     "tests": {
-      "files": 388,
+      "files": 557,
       "paths": [
         "Tests/**",
         "web/**"
       ],
-      "sha256": "f15c7aa72833be33275c4f83d25b84e6716594adb06af031a657b012f355deb6"
+      "sha256": "4ff2047c815fa0bdc03e68ef880dbdd4b623411dd3821d40575878b3cabefa22"
     },
     "wizlib": {
-      "files": 110,
+      "files": 116,
       "paths": [
         "lib/**"
       ],
-      "sha256": "8ed9ac2c4f10377cfb3b0357a5b6d944ccf3bb1d7a333370b01e4e9903b917d5"
+      "sha256": "7bcb1dcd4643bcffe199ef9eedd1015e510eabefcf257265198d19c373616207"
     }
   }
 }

@@ -15,122 +15,122 @@ The handshake is the usual one: a master asserts `valid` and holds the request u
 the slave answers with `ready` (the request was taken) or, for a read, `rvalid` with
 the data. `err` marks a request the decoder did not map (it is answered at once, so a
 wild pointer cannot hang a machine). A request is one clock cycle at values and one
-netlist cycle in simulation; `Bus.ramC` answers two cycles after the request, which is
+netlist cycle in simulation; `Hdl.Bus.ramC` answers two cycles after the request, which is
 the simple model golem's cache stand-in used.
 
 The parts:
 
-* `Bus.Req aw dw` / `Bus.Resp dw`: the request and response records (`deriving Bundle`);
-* `Bus.ReqW aw dw`: a request with byte enables (`wstrb`, `dw / 8` bits), and
-  `Bus.ReqW.ofReq`/`toReq` to use it where a word-level `Bus.Req` is expected;
-* `Bus.arbC aw dw`: two masters onto one slave, round-robin when both ask and neither
+* `Hdl.Bus.Req aw dw` / `Hdl.Bus.Resp dw`: the request and response records (`deriving Hdl.Core.Bundle`);
+* `Hdl.Bus.ReqW aw dw`: a request with byte enables (`wstrb`, `dw / 8` bits), and
+  `Hdl.Bus.ReqW.ofReq`/`toReq` to use it where a word-level `Hdl.Bus.Req` is expected;
+* `Hdl.Bus.arbC aw dw`: two masters onto one slave, round-robin when both ask and neither
   owns the bus, holding the owner until its answer (so a master that holds `valid`, as
-  a core does, is never starved mid-word); `Bus.arbStepAtBits`/`Bus.arbStepAt` is the
+  a core does, is never starved mid-word); `Hdl.Bus.arbStepAtBits`/`Hdl.Bus.arbStepAt` is the
   same step with the grant (`g`) as an input, which is the form the proofs in
   `Hdl.BusLaw` use;
-* `Bus.arbNStep n aw dw`: the N-master generalisation over value vectors (`Vec`): a
+* `Hdl.Bus.arbNStep n aw dw`: the N-master generalisation over value vectors (`Vec`): a
   round-robin grant over a `last` index, the same hold-until-answered rule, and one
-  response per master. `HwTy` has no vector code, so this is an executable reference
-  model (value-level `Mealy`), not a circuit; `Bus.arbC` remains the synthesisable
+  response per master. `Hdl.Core.HwTy` has no vector code, so this is an executable reference
+  model (value-level `Trace.Mealy`), not a circuit; `Hdl.Bus.arbC` remains the synthesisable
   two-master API;
-* `Bus.routeC aw dw base size`: the address decode: requests inside `[base, base+size)`
+* `Hdl.Bus.routeC aw dw base size`: the address decode: requests inside `[base, base+size)`
   go to the slave, anything else is answered immediately with `err` high and zero data
   (golem's `GBus.route`, without golem's memory map);
-* `Bus.ramC shift aw ab dw`: a behavioural RAM with `2^ab` words of `dw` bits, a
+* `Hdl.Bus.ramC shift aw ab dw`: a behavioural RAM with `2^ab` words of `dw` bits, a
   `shift`-bit word offset inside `addr` (0 for a word-addressed bus, 2 for a 32-bit
   byte-addressed one) and a two-cycle answer;
-* `Bus.ramWC shift aw ab dw`: the same RAM with byte enables (`Bus.ReqW`), a
+* `Hdl.Bus.ramWC shift aw ab dw`: the same RAM with byte enables (`Hdl.Bus.ReqW`), a
   read-modify-write on the addressed word.
 
-All parts are plain `Circuit`s or step functions over bundles, polymorphic in the
+All parts are plain `Hdl.Core.Circuit`s or step functions over bundles, polymorphic in the
 representation, so the same definitions simulate at values, simulate as a netlist and
 synthesise. The example is `examples/hdl-bus.wiz`, checked by the `bus-crc` test group:
-the value simulation, `Netlist.simulate` and `Circuit.simFast` agree cycle for cycle.
+the value simulation, `Hdl.Core.Netlist.simulate` and `Hdl.Core.Circuit.simFast` agree cycle for cycle.
 -/
 
 /-- One bit, the bus's control signals. -/
-def Bus.Bit : HwTy := HwTy.bits 1
+def Hdl.Bus.Bit : Hdl.Core.HwTy := Hdl.Core.HwTy.bits 1
 
 /-- A bus request: `valid` and the request fields. `addr` is a word address for a
 word-addressed bus (or a byte address when the slave's `shift` says so), `we` a write
 when high, and `wdata` the word to write. It has no byte strobes: a cache or a board
 port that needs them keeps them in its own request record (as golem's `CacheReq` does)
 and adapts. -/
-structure Bus.Req (aw dw : Nat) (r : HwTy → Type) where
-  valid : r Bus.Bit
-  we : r Bus.Bit
-  addr : r (HwTy.bits aw)
-  wdata : r (HwTy.bits dw)
-  deriving Bundle
+structure Hdl.Bus.Req (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  valid : r Hdl.Bus.Bit
+  we : r Hdl.Bus.Bit
+  addr : r (Hdl.Core.HwTy.bits aw)
+  wdata : r (Hdl.Core.HwTy.bits dw)
+  deriving Hdl.Core.Bundle
 
 /-- A bus response: `ready` (the request was taken), `rvalid` with `rdata` (a read's
 data), and `err` (the address was not mapped). -/
-structure Bus.Resp (dw : Nat) (r : HwTy → Type) where
-  ready : r Bus.Bit
-  rvalid : r Bus.Bit
-  rdata : r (HwTy.bits dw)
-  err : r Bus.Bit
-  deriving Bundle
+structure Hdl.Bus.Resp (dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  ready : r Hdl.Bus.Bit
+  rvalid : r Hdl.Bus.Bit
+  rdata : r (Hdl.Core.HwTy.bits dw)
+  err : r Hdl.Bus.Bit
+  deriving Hdl.Core.Bundle
 
-/-- A bus request with byte enables: the same fields as `Bus.Req` plus `wstrb`, one bit
+/-- A bus request with byte enables: the same fields as `Hdl.Bus.Req` plus `wstrb`, one bit
 per byte of `wdata` (`dw / 8` bits, low byte first). A write applies byte `k` only when
 bit `k` of `wstrb` is set; a read ignores it. For a data width that is not a multiple of
 8 the strobe covers the low `8 * (dw / 8)` bits and the remaining high bits keep their
-old value; use a multiple of 8 for a byte-addressed bus. `Bus.ReqW.ofReq` turns a plain
-request into one that writes every byte, so `Bus.Req` stays the simple word-level API. -/
-structure Bus.ReqW (aw dw : Nat) (r : HwTy → Type) where
-  valid : r Bus.Bit
-  we : r Bus.Bit
-  addr : r (HwTy.bits aw)
-  wdata : r (HwTy.bits dw)
-  wstrb : r (HwTy.bits (Nat.div dw 8))
-  deriving Bundle
+old value; use a multiple of 8 for a byte-addressed bus. `Hdl.Bus.ReqW.ofReq` turns a plain
+request into one that writes every byte, so `Hdl.Bus.Req` stays the simple word-level API. -/
+structure Hdl.Bus.ReqW (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  valid : r Hdl.Bus.Bit
+  we : r Hdl.Bus.Bit
+  addr : r (Hdl.Core.HwTy.bits aw)
+  wdata : r (Hdl.Core.HwTy.bits dw)
+  wstrb : r (Hdl.Core.HwTy.bits (Nat.div dw 8))
+  deriving Hdl.Core.Bundle
 
 /-- An idle request (at any representation). -/
-def Bus.noReq {r : HwTy → Type} [Hw r] {ω aw dw : Nat} : Bus.Req aw dw r :=
-  Bus.Req.mk (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit aw 0) (Hw.lit dw 0)
+def Hdl.Bus.noReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} : Hdl.Bus.Req aw dw r :=
+  Hdl.Bus.Req.mk (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit aw 0) (Hdl.Core.Hw.lit dw 0)
 
 /-- An idle byte-enabled request: no bytes written. -/
-def Bus.noReqW {r : HwTy → Type} [Hw r] {ω aw dw : Nat} : Bus.ReqW aw dw r :=
-  Bus.ReqW.mk (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit aw 0) (Hw.lit dw 0) (Hw.lit (Nat.div dw 8) 0)
+def Hdl.Bus.noReqW {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} : Hdl.Bus.ReqW aw dw r :=
+  Hdl.Bus.ReqW.mk (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit aw 0) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit (Nat.div dw 8) 0)
 
 /-- Forget the byte enables: the word-level request. -/
-def Bus.ReqW.toReq {r : HwTy → Type} {0 aw dw : Nat} (q : Bus.ReqW aw dw r) : Bus.Req aw dw r :=
-  Bus.Req.mk q.valid q.we q.addr q.wdata
+def Hdl.Bus.ReqW.toReq {r : Hdl.Core.HwTy → Type} {0 aw dw : Nat} (q : Hdl.Bus.ReqW aw dw r) : Hdl.Bus.Req aw dw r :=
+  Hdl.Bus.Req.mk q.valid q.we q.addr q.wdata
 
-/-- The word-level request with every byte enabled (the `Bus.Req` API in `Bus.ReqW`). -/
-def Bus.ReqW.ofReq {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (q : Bus.Req aw dw r) : Bus.ReqW aw dw r :=
-  Bus.ReqW.mk q.valid q.we q.addr q.wdata
-    (Hw.lit (Nat.div dw 8) (Nat.sub (Nat.pow 2 (Nat.div dw 8)) 1))
+/-- The word-level request with every byte enabled (the `Hdl.Bus.Req` API in `Hdl.Bus.ReqW`). -/
+def Hdl.Bus.ReqW.ofReq {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (q : Hdl.Bus.Req aw dw r) : Hdl.Bus.ReqW aw dw r :=
+  Hdl.Bus.ReqW.mk q.valid q.we q.addr q.wdata
+    (Hdl.Core.Hw.lit (Nat.div dw 8) (Nat.sub (Nat.pow 2 (Nat.div dw 8)) 1))
 
 /-- The byte mask of a strobe: bit `8 * k` through `8 * k + 7` are set when strobe bit
-`k` is. It is `Mem.byteMaskAux` (`Hdl.Mem`): one implementation of the mask, in the same
+`k` is. It is `Hdl.Mem.byteMaskAux` (`Hdl.Mem`): one implementation of the mask, in the same
 synthesisable subset as the rest of `Hdl.Bus` (slices, a byte-wide `mux` and constant
 shifts, no loops over widths at run time). -/
-def Bus.byteMaskAux {r : HwTy → Type} [Hw r] (dw nb : Nat) :
-    (fuel i : Nat) → r (HwTy.bits nb) → r (HwTy.bits dw) :=
-  Mem.byteMaskAux (r := r) dw nb
+def Hdl.Bus.byteMaskAux {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (dw nb : Nat) :
+    (fuel i : Nat) → r (Hdl.Core.HwTy.bits nb) → r (Hdl.Core.HwTy.bits dw) :=
+  Hdl.Mem.byteMaskAux (r := r) dw nb
 
-/-- `Bus.byteMask dw nb strb`: a `dw`-bit mask from `nb` byte strobes (`nb = dw / 8`
-for a bus). It is `Mem.byteMask`, so a RAM and a bus agree on what a strobe means. -/
-def Bus.byteMask {r : HwTy → Type} [Hw r] {ω dw nb : Nat} (strb : r (HwTy.bits nb)) : r (HwTy.bits dw) :=
-  Mem.byteMask strb
+/-- `Hdl.Bus.byteMask dw nb strb`: a `dw`-bit mask from `nb` byte strobes (`nb = dw / 8`
+for a bus). It is `Hdl.Mem.byteMask`, so a RAM and a bus agree on what a strobe means. -/
+def Hdl.Bus.byteMask {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw nb : Nat} (strb : r (Hdl.Core.HwTy.bits nb)) : r (Hdl.Core.HwTy.bits dw) :=
+  Hdl.Mem.byteMask strb
 
 /-- A response that is not answering anything. -/
-def Bus.noResp {r : HwTy → Type} [Hw r] {ω dw : Nat} : Bus.Resp dw r :=
-  Bus.Resp.mk (Hw.lit 1 0) (Hw.lit 1 0) (Hw.lit dw 0) (Hw.lit 1 0)
+def Hdl.Bus.noResp {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw : Nat} : Hdl.Bus.Resp dw r :=
+  Hdl.Bus.Resp.mk (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit 1 0)
 
 /-- `x === k`, as one bit (the `isK` of golem's `Rv.Core`). -/
-def Bus.isK {r : HwTy → Type} [Hw r] {ω n : Nat} (x : r (HwTy.bits n)) (k : Nat) : r Bus.Bit :=
-  Hw.eq x (Hw.lit n k)
+def Hdl.Bus.isK {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n : Nat} (x : r (Hdl.Core.HwTy.bits n)) (k : Nat) : r Hdl.Bus.Bit :=
+  Hdl.Core.Hw.eq x (Hdl.Core.Hw.lit n k)
 
 /-- `a` is in `[base, base + size)`: golem's `GMap.addrIn`, at any address width. -/
-def Bus.addrIn {r : HwTy → Type} [Hw r] {ω aw : Nat} (base size : Nat) (a : r (HwTy.bits aw)) : r Bus.Bit :=
-  Hw.and (Hw.not (Hw.ult a (Hw.lit aw base))) (Hw.ult a (Hw.lit aw (base + size)))
+def Hdl.Bus.addrIn {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat} (base size : Nat) (a : r (Hdl.Core.HwTy.bits aw)) : r Hdl.Bus.Bit :=
+  Hdl.Core.Hw.and (Hdl.Core.Hw.not (Hdl.Core.Hw.ult a (Hdl.Core.Hw.lit aw base))) (Hdl.Core.Hw.ult a (Hdl.Core.Hw.lit aw (base + size)))
 
 /-- The decode helper: whether `addr` is in the window `[base, base + size)`. -/
-def Bus.decode {r : HwTy → Type} [Hw r] {ω aw : Nat} (base size : Nat) (addr : r (HwTy.bits aw)) : r Bus.Bit :=
-  Bus.addrIn base size addr
+def Hdl.Bus.decode {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat} (base size : Nat) (addr : r (Hdl.Core.HwTy.bits aw)) : r Hdl.Bus.Bit :=
+  Hdl.Bus.addrIn base size addr
 
 ------------------------------------------------------------------------------------
 -- The round-robin arbiter: two masters, one slave. `last` is the master granted most
@@ -141,311 +141,311 @@ def Bus.decode {r : HwTy → Type} [Hw r] {ω aw : Nat} (base size : Nat) (addr 
 
 /-- The arbiter's state: whether a request is in flight, which master owns it, and which
 -- master was granted last (for the round-robin). -/
-structure Bus.Arb (r : HwTy → Type) where
-  busy : r Bus.Bit
-  owner : r Bus.Bit
-  last : r Bus.Bit
-  deriving Bundle
+structure Hdl.Bus.Arb (r : Hdl.Core.HwTy → Type) where
+  busy : r Hdl.Bus.Bit
+  owner : r Hdl.Bus.Bit
+  last : r Hdl.Bus.Bit
+  deriving Hdl.Core.Bundle
 
 /-- The arbiter at rest: no owner, and master 0 was granted last (so master 1 goes first
 when both ask). -/
-def Bus.arbInit : Bus.Arb HwTy.El :=
-  Bus.Arb.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 0)
+def Hdl.Bus.arbInit : Hdl.Bus.Arb Hdl.Core.HwTy.El :=
+  Hdl.Bus.Arb.mk (BitVec.ofNat 1 0) (BitVec.ofNat 1 0) (BitVec.ofNat 1 0)
 
 /-- Who gets the bus this cycle (0: master `a`, 1: master `b`): the owner while a request
 is in flight, else the master that did not go last, else the other one. -/
-def Bus.pick {r : HwTy → Type} [Hw r] (s : Bus.Arb r) (av bv : r Bus.Bit) : r Bus.Bit :=
-  let preferB := Hw.not s.last;
-  let idlePick := Hw.mux preferB (Hw.mux bv (Hw.lit 1 1) (Hw.lit 1 0))
-    (Hw.mux av (Hw.lit 1 0) (Hw.lit 1 1));
-  Hw.mux s.busy s.owner idlePick
+def Hdl.Bus.pick {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (s : Hdl.Bus.Arb r) (av bv : r Hdl.Bus.Bit) : r Hdl.Bus.Bit :=
+  let preferB := Hdl.Core.Hw.not s.last;
+  let idlePick := Hdl.Core.Hw.mux preferB (Hdl.Core.Hw.mux bv (Hdl.Core.Hw.lit 1 1) (Hdl.Core.Hw.lit 1 0))
+    (Hdl.Core.Hw.mux av (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.lit 1 1));
+  Hdl.Core.Hw.mux s.busy s.owner idlePick
 
 /-- The arbiter's input: the two masters and the slave's answer. -/
-structure Bus.ArbIn (aw dw : Nat) (r : HwTy → Type) where
-  a : Bus.Req aw dw r
-  b : Bus.Req aw dw r
-  slave : Bus.Resp dw r
-  deriving Bundle
+structure Hdl.Bus.ArbIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  a : Hdl.Bus.Req aw dw r
+  b : Hdl.Bus.Req aw dw r
+  slave : Hdl.Bus.Resp dw r
+  deriving Hdl.Core.Bundle
 
 /-- The arbiter's output: the request the slave sees and the answer to each master. -/
-structure Bus.ArbOut (aw dw : Nat) (r : HwTy → Type) where
-  req : Bus.Req aw dw r
-  ra : Bus.Resp dw r
-  rb : Bus.Resp dw r
-  deriving Bundle
+structure Hdl.Bus.ArbOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  req : Hdl.Bus.Req aw dw r
+  ra : Hdl.Bus.Resp dw r
+  rb : Hdl.Bus.Resp dw r
+  deriving Hdl.Core.Bundle
 
 /-- One cycle of the arbiter with the grant already chosen: `g = 0` gives the bus to
-master `a`, `g = 1` to master `b`. This is the indexed form of `Bus.arbStep` (the
+master `a`, `g = 1` to master `b`. This is the indexed form of `Hdl.Bus.arbStep` (the
 arbiter's choice is an input to the step, not part of it), so a proof can fix `g` and
-case-split on the small control bits. `Bus.arbStep` is the definition with
-`g = Bus.pick s a.valid b.valid`. -/
-def Bus.arbStepAtBits {r : HwTy → Type} [Hw r] {ω aw dw : Nat}
-    (busy owner last : r Bus.Bit) (g : r Bus.Bit)
-    (a b : Bus.Req aw dw r) (resp : Bus.Resp dw r) :
-    r (HwTy.prod Bus.Arb.code (Bus.ArbOut.code aw dw)) :=
-  let selV := Hw.mux g b.valid a.valid;
-  let sel := Hw.mux g (Bus.Req.pack aw dw b) (Bus.Req.pack aw dw a);
+case-split on the small control bits. `Hdl.Bus.arbStep` is the definition with
+`g = Hdl.Bus.pick s a.valid b.valid`. -/
+def Hdl.Bus.arbStepAtBits {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat}
+    (busy owner last : r Hdl.Bus.Bit) (g : r Hdl.Bus.Bit)
+    (a b : Hdl.Bus.Req aw dw r) (resp : Hdl.Bus.Resp dw r) :
+    r (Hdl.Core.HwTy.prod Hdl.Bus.Arb.code (Hdl.Bus.ArbOut.code aw dw)) :=
+  let selV := Hdl.Core.Hw.mux g b.valid a.valid;
+  let sel := Hdl.Core.Hw.mux g (Hdl.Bus.Req.pack aw dw b) (Hdl.Bus.Req.pack aw dw a);
   -- the answer ends the request; so does the selected master dropping `valid`
-  let done := Hw.or (Hw.or resp.ready resp.rvalid) (Hw.and busy (Hw.not selV));
-  let zero := Bus.Resp.pack dw (Bus.noResp : Bus.Resp dw r);
-  let one := Bus.Resp.pack dw resp;
-  Hw.pair
-    (Bus.Arb.pack (Bus.Arb.mk
-      (Hw.mux done (Hw.lit 1 0) (Hw.mux busy (Hw.lit 1 1) selV))
-      (Hw.mux busy owner g)
-      (Hw.mux busy last (Hw.mux selV g last))))
-    (Bus.ArbOut.pack aw dw (Bus.ArbOut.mk
-      (Bus.Req.unpack aw dw sel)
-      (Bus.Resp.unpack dw (Hw.mux g zero one))
-      (Bus.Resp.unpack dw (Hw.mux g one zero))))
+  let done := Hdl.Core.Hw.or (Hdl.Core.Hw.or resp.ready resp.rvalid) (Hdl.Core.Hw.and busy (Hdl.Core.Hw.not selV));
+  let zero := Hdl.Bus.Resp.pack dw (Hdl.Bus.noResp : Hdl.Bus.Resp dw r);
+  let one := Hdl.Bus.Resp.pack dw resp;
+  Hdl.Core.Hw.pair
+    (Hdl.Bus.Arb.pack (Hdl.Bus.Arb.mk
+      (Hdl.Core.Hw.mux done (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.mux busy (Hdl.Core.Hw.lit 1 1) selV))
+      (Hdl.Core.Hw.mux busy owner g)
+      (Hdl.Core.Hw.mux busy last (Hdl.Core.Hw.mux selV g last))))
+    (Hdl.Bus.ArbOut.pack aw dw (Hdl.Bus.ArbOut.mk
+      (Hdl.Bus.Req.unpack aw dw sel)
+      (Hdl.Bus.Resp.unpack dw (Hdl.Core.Hw.mux g zero one))
+      (Hdl.Bus.Resp.unpack dw (Hdl.Core.Hw.mux g one zero))))
 
-/-- The indexed step on a packed state: `Bus.arbStepAtBits` of its three bits. -/
-def Bus.arbStepAt {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (s : Bus.Arb r) (g : r Bus.Bit)
-    (a b : Bus.Req aw dw r) (resp : Bus.Resp dw r) :
-    r (HwTy.prod Bus.Arb.code (Bus.ArbOut.code aw dw)) :=
-  Bus.arbStepAtBits s.busy s.owner s.last g a b resp
+/-- The indexed step on a packed state: `Hdl.Bus.arbStepAtBits` of its three bits. -/
+def Hdl.Bus.arbStepAt {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s : Hdl.Bus.Arb r) (g : r Hdl.Bus.Bit)
+    (a b : Hdl.Bus.Req aw dw r) (resp : Hdl.Bus.Resp dw r) :
+    r (Hdl.Core.HwTy.prod Hdl.Bus.Arb.code (Hdl.Bus.ArbOut.code aw dw)) :=
+  Hdl.Bus.arbStepAtBits s.busy s.owner s.last g a b resp
 
 /-- One cycle of the arbiter: choose the grant by the round-robin rule, then run the
-indexed step. Keeping the choice out of `Bus.arbStepAt` makes the properties of one
+indexed step. Keeping the choice out of `Hdl.Bus.arbStepAt` makes the properties of one
 grant a two-case proof (`g = 0` or `g = 1`). -/
-def Bus.arbStep {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (s : Bus.Arb r)
-    (a b : Bus.Req aw dw r) (resp : Bus.Resp dw r) :
-    r (HwTy.prod Bus.Arb.code (Bus.ArbOut.code aw dw)) :=
-  Bus.arbStepAt s (Bus.pick s a.valid b.valid) a b resp
+def Hdl.Bus.arbStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (s : Hdl.Bus.Arb r)
+    (a b : Hdl.Bus.Req aw dw r) (resp : Hdl.Bus.Resp dw r) :
+    r (Hdl.Core.HwTy.prod Hdl.Bus.Arb.code (Hdl.Bus.ArbOut.code aw dw)) :=
+  Hdl.Bus.arbStepAt s (Hdl.Bus.pick s a.valid b.valid) a b resp
 
 /-- The arbiter as a circuit: input `a`, `b` and the slave's answer, output the slave
 request and each master's answer. -/
-def Bus.arbC (aw dw : Nat) : Circuit (Bus.ArbIn.code aw dw) (Bus.ArbOut.code aw dw) :=
-  Circuit.bundled Bus.Arb.bundle (Bus.ArbIn.bundle aw dw) (Bus.ArbOut.bundle aw dw)
-    Bus.arbInit (fun s x => Bus.arbStep s x.a x.b x.slave)
+def Hdl.Bus.arbC (aw dw : Nat) : Hdl.Core.Circuit (Hdl.Bus.ArbIn.code aw dw) (Hdl.Bus.ArbOut.code aw dw) :=
+  Hdl.Core.Circuit.bundled Hdl.Bus.Arb.bundle (Hdl.Bus.ArbIn.bundle aw dw) (Hdl.Bus.ArbOut.bundle aw dw)
+    Hdl.Bus.arbInit (fun s x => Hdl.Bus.arbStep s x.a x.b x.slave)
 
 ------------------------------------------------------------------------------------
--- N masters. `HwTy` is a flat code (no vector), so the N-master arbiter is stated on
+-- N masters. `Hdl.Core.HwTy` is a flat code (no vector), so the N-master arbiter is stated on
 -- value vectors (`Vec`): it is the executable reference model used by the laws and
--- tests. The two-master `Bus.arbC` above remains the synthesisable circuit, and is the
+-- tests. The two-master `Hdl.Bus.arbC` above remains the synthesisable circuit, and is the
 -- `n = 2` special case of the same round-robin rule.
 
 /-- The N-master arbiter's state: whether a request is in flight, which master owns it,
 and which master was granted last (indices, only meaningful while `busy` for `owner`). -/
-structure Bus.ArbN where
+structure Hdl.Bus.ArbN where
   busy : Bool
   owner : Nat
   last : Nat
 
 /-- The N-master arbiter at rest: no owner, master 0 was granted last. -/
-def Bus.arbNInit : Bus.ArbN := Bus.ArbN.mk .false 0 0
+def Hdl.Bus.arbNInit : Hdl.Bus.ArbN := Hdl.Bus.ArbN.mk .false 0 0
 
 /-- `valid` of a request, as a Boolean. -/
-def Bus.reqValid {ω aw dw : Nat} (q : Bus.Req aw dw HwTy.El) : Bool :=
-  BitVec.isTrue q.valid
+def Hdl.Bus.reqValid {ω aw dw : Nat} (q : Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) : Bool :=
+  Hdl.Core.BitVec.isTrue q.valid
 
 /-- The `valid` bits of a vector of requests. -/
-def Bus.validVec {ω n aw dw : Nat} (qs : Vec (Bus.Req aw dw HwTy.El) n) : List Bool :=
-  Hdl.map Bus.reqValid (Vec.toList qs)
+def Hdl.Bus.validVec {ω n aw dw : Nat} (qs : Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n) : List Bool :=
+  Hdl.Core.map Hdl.Bus.reqValid (Vec.toList qs)
 
 /-- The first index in `[i, n)` whose `valid` bit is set, or `n` if none is. `fuel`
 bounds the scan (call it with `n`); recursion is on the fuel. -/
-def Bus.firstFrom (vs : List Bool) : (fuel i n : Nat) → Nat
+def Hdl.Bus.firstFrom (vs : List Bool) : (fuel i n : Nat) → Nat
   | .zero, _, n => n
   | .succ fuel, i, n =>
     if Nat.lt i n then
-      if Hdl.nthD Bool.false vs i then i else Bus.firstFrom vs fuel (Nat.succ i) n
+      if Hdl.Core.nthD Bool.false vs i then i else Hdl.Bus.firstFrom vs fuel (Nat.succ i) n
     else n
 
 /-- The round-robin choice: the first valid master after `last` (wrapping), else the
 first valid master at or before `last`, else `n` (none). -/
-def Bus.pickN (n last : Nat) (vs : List Bool) : Nat :=
+def Hdl.Bus.pickN (n last : Nat) (vs : List Bool) : Nat :=
   let start := if Nat.lt (Nat.succ last) n then Nat.succ last else 0;
-  let r := Bus.firstFrom vs n start n;
+  let r := Hdl.Bus.firstFrom vs n start n;
   if Nat.lt r n then r
   else
-    let r2 := Bus.firstFrom vs n 0 (Nat.succ last);
+    let r2 := Hdl.Bus.firstFrom vs n 0 (Nat.succ last);
     if Nat.lt r2 (Nat.succ last) then r2 else n
 
 /-- The response to master `i`: the granted master (`i = g`) gets `resp`, everyone else
 a quiet response. -/
-def Bus.respAt {ω dw : Nat} (g : Nat) (resp : Bus.Resp dw HwTy.El) (i : Nat) :
-    Bus.Resp dw HwTy.El :=
-  if Nat.beq i g then resp else Bus.noResp
+def Hdl.Bus.respAt {ω dw : Nat} (g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) (i : Nat) :
+    Hdl.Bus.Resp dw Hdl.Core.HwTy.El :=
+  if Nat.beq i g then resp else Hdl.Bus.noResp
 
 /-- The response vector: the granted master gets `resp`, everyone else a quiet response. -/
-def Bus.respN {ω dw : Nat} (n g : Nat) (resp : Bus.Resp dw HwTy.El) : Vec (Bus.Resp dw HwTy.El) n :=
-  Vec.ofFn n (fun (i : Fin n) => Bus.respAt g resp i.val)
+def Hdl.Bus.respN {ω dw : Nat} (n g : Nat) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) : Vec (Hdl.Bus.Resp dw Hdl.Core.HwTy.El) n :=
+  Vec.ofFn n (fun (i : Vec.Fin n) => Hdl.Bus.respAt g resp i.val)
 
-/-- One cycle of the N-master arbiter. It mirrors `Bus.arbStepAtBits` on value vectors:
+/-- One cycle of the N-master arbiter. It mirrors `Hdl.Bus.arbStepAtBits` on value vectors:
 the grant is `owner` while busy, else the round-robin choice; the owner keeps the bus
 until the slave answers or the owner drops `valid`; only the granted master gets the
 slave's response. -/
-def Bus.arbNStep (n aw dw : Nat) (s : Bus.ArbN)
-    (qs : Vec (Bus.Req aw dw HwTy.El) n) (resp : Bus.Resp dw HwTy.El) :
-    Bus.ArbN × Vec (Bus.Resp dw HwTy.El) n :=
-  let vs := Bus.validVec qs;
-  let g := if s.busy then s.owner else Bus.pickN n s.last vs;
-  let selV := Hdl.nthD Bool.false vs g;
-  let ack := Bool.or (BitVec.isTrue resp.ready) (BitVec.isTrue resp.rvalid);
+def Hdl.Bus.arbNStep (n aw dw : Nat) (s : Hdl.Bus.ArbN)
+    (qs : Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n) (resp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El) :
+    Hdl.Bus.ArbN × Vec (Hdl.Bus.Resp dw Hdl.Core.HwTy.El) n :=
+  let vs := Hdl.Bus.validVec qs;
+  let g := if s.busy then s.owner else Hdl.Bus.pickN n s.last vs;
+  let selV := Hdl.Core.nthD Bool.false vs g;
+  let ack := Bool.or (Hdl.Core.BitVec.isTrue resp.ready) (Hdl.Core.BitVec.isTrue resp.rvalid);
   let done := Bool.or ack (Bool.and s.busy (Bool.not selV));
-  let s' := Bus.ArbN.mk
+  let s' := Hdl.Bus.ArbN.mk
     (if done then .false else if s.busy then .true else selV)
     (if s.busy then s.owner else g)
     (if s.busy then s.last else if selV then g else s.last);
-  (s', Bus.respN n g resp)
+  (s', Hdl.Bus.respN n g resp)
 
-/-- The N-master arbiter as a value-level Mealy machine (input: all requests and the
+/-- The N-master arbiter as a value-level Trace.Mealy machine (input: all requests and the
 slave's answer; output: one response per master). -/
-def Bus.arbNMealy (n aw dw : Nat) :
-    Mealy Bus.ArbN (Vec (Bus.Req aw dw HwTy.El) n × Bus.Resp dw HwTy.El)
-      (Vec (Bus.Resp dw HwTy.El) n) :=
-  fun s x => Bus.arbNStep n aw dw s x.1 x.2
+def Hdl.Bus.arbNMealy (n aw dw : Nat) :
+    Trace.Mealy Hdl.Bus.ArbN (Vec (Hdl.Bus.Req aw dw Hdl.Core.HwTy.El) n × Hdl.Bus.Resp dw Hdl.Core.HwTy.El)
+      (Vec (Hdl.Bus.Resp dw Hdl.Core.HwTy.El) n) :=
+  fun s x => Hdl.Bus.arbNStep n aw dw s x.1 x.2
 
 ------------------------------------------------------------------------------------
--- The N-master arbiter as a synthesisable circuit. `HwTy` has no vector code, so the
--- request and response vectors are nested products (`Bus.prodN n t`): one leaf per
+-- The N-master arbiter as a synthesisable circuit. `Hdl.Core.HwTy` has no vector code, so the
+-- request and response vectors are nested products (`Hdl.Bus.prodN n t`): one leaf per
 -- field, no hardware of its own. The control is the same round-robin rule as
--- `Bus.pickN`/`Bus.arbNStep`, written with the signal operations (`Hw.eq`, `Hw.ult`,
--- `Hw.mux`) so the same definition runs at values, builds a netlist and synthesises.
--- The grant is an index (`HwTy.bits n`, `n` meaning "none"); `gntValid` says whether it
+-- `Hdl.Bus.pickN`/`Hdl.Bus.arbNStep`, written with the signal operations (`Hdl.Core.Hw.eq`, `Hdl.Core.Hw.ult`,
+-- `Hdl.Core.Hw.mux`) so the same definition runs at values, builds a netlist and synthesises.
+-- The grant is an index (`Hdl.Core.HwTy.bits n`, `n` meaning "none"); `gntValid` says whether it
 -- is in range.
 
-/-- `n` copies of a code, nested to the right: `Bus.prodN 2 t = HwTy.prod t (HwTy.prod t
-(HwTy.bits 0))`. The empty case is a zero-width leaf, so the code has no ports. -/
-def Bus.prodN : Nat → HwTy → HwTy
-  | .zero, _ => HwTy.bits 0
-  | .succ n, t => HwTy.prod t (Bus.prodN n t)
+/-- `n` copies of a code, nested to the right: `Hdl.Bus.prodN 2 t = Hdl.Core.HwTy.prod t (Hdl.Core.HwTy.prod t
+(Hdl.Core.HwTy.bits 0))`. The empty case is a zero-width leaf, so the code has no ports. -/
+def Hdl.Bus.prodN : Nat → Hdl.Core.HwTy → Hdl.Core.HwTy
+  | .zero, _ => Hdl.Core.HwTy.bits 0
+  | .succ n, t => Hdl.Core.HwTy.prod t (Hdl.Bus.prodN n t)
 
-/-- The elements of a `Bus.prodN n t` signal, in index order (projections: no hardware). -/
-def Bus.prodNToList {r : HwTy → Type} [Hw r] {ω t : HwTy} :
-    (n : Nat) → r (Bus.prodN n t) → List (r t)
+/-- The elements of a `Hdl.Bus.prodN n t` signal, in index order (projections: no hardware). -/
+def Hdl.Bus.prodNToList {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω t : Hdl.Core.HwTy} :
+    (n : Nat) → r (Hdl.Bus.prodN n t) → List (r t)
   | .zero, _ => .nil
-  | .succ n, x => .cons (Hw.fst x) (Bus.prodNToList n (Hw.snd x))
+  | .succ n, x => .cons (Hdl.Core.Hw.fst x) (Hdl.Bus.prodNToList n (Hdl.Core.Hw.snd x))
 
 /-- The nested product of a list of signals. `d` is used for missing elements (the
 circuits below pass exactly `n`); the empty product is a zero-width leaf. -/
-def Bus.listToProdN {r : HwTy → Type} [Hw r] {ω t : HwTy} (d : r t) :
-    (n : Nat) → List (r t) → r (Bus.prodN n t)
-  | .zero, _ => Hw.lit 0 0
-  | .succ n, .cons x xs => Hw.pair x (Bus.listToProdN d n xs)
-  | .succ n, .nil => Hw.pair d (Bus.listToProdN d n .nil)
+def Hdl.Bus.listToProdN {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω t : Hdl.Core.HwTy} (d : r t) :
+    (n : Nat) → List (r t) → r (Hdl.Bus.prodN n t)
+  | .zero, _ => Hdl.Core.Hw.lit 0 0
+  | .succ n, .cons x xs => Hdl.Core.Hw.pair x (Hdl.Bus.listToProdN d n xs)
+  | .succ n, .nil => Hdl.Core.Hw.pair d (Hdl.Bus.listToProdN d n .nil)
 
 /-- The `valid` bit of a packed request (by unpacking its bundle field; no hardware). -/
-def Bus.reqValidHw {r : HwTy → Type} [Hw r] {ω aw dw : Nat}
-    (q : r (Bus.Req.code aw dw)) : r Bus.Bit :=
-  (Bus.Req.unpack aw dw q).valid
+def Hdl.Bus.reqValidHw {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat}
+    (q : r (Hdl.Bus.Req.code aw dw)) : r Hdl.Bus.Bit :=
+  (Hdl.Bus.Req.unpack aw dw q).valid
 
-/-- A zero response at a packed code (the default of `Bus.listToProdN`). -/
-def Bus.zeroResp {r : HwTy → Type} [Hw r] {ω dw : Nat} : r (Bus.Resp.code dw) :=
-  Hw.const (Bus.Resp.code dw)
-    (Bundle.toEl (Bus.Resp.bundle dw) (Bus.noResp : Bus.Resp dw HwTy.El))
+/-- A zero response at a packed code (the default of `Hdl.Bus.listToProdN`). -/
+def Hdl.Bus.zeroResp {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω dw : Nat} : r (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Hw.const (Hdl.Bus.Resp.code dw)
+    (Hdl.Core.Bundle.toEl (Hdl.Bus.Resp.bundle dw) (Hdl.Bus.noResp : Hdl.Bus.Resp dw Hdl.Core.HwTy.El))
 
 /-- `xs` with the element at index `k = g` (a signal): a multiplexer chain. `d` is the
 value when `g` is out of range. -/
-def Bus.muxAt {r : HwTy → Type} [Hw r] {ω t : HwTy} (n : Nat)
-    (g : r (HwTy.bits n)) (d : r t) : (k : Nat) → List (r t) → r t
+def Hdl.Bus.muxAt {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω t : Hdl.Core.HwTy} (n : Nat)
+    (g : r (Hdl.Core.HwTy.bits n)) (d : r t) : (k : Nat) → List (r t) → r t
   | _, .nil => d
-  | k, .cons x xs => Hw.mux (Hw.eq g (Hw.lit n k)) x (Bus.muxAt n g d (Nat.succ k) xs)
+  | k, .cons x xs => Hdl.Core.Hw.mux (Hdl.Core.Hw.eq g (Hdl.Core.Hw.lit n k)) x (Hdl.Bus.muxAt n g d (Nat.succ k) xs)
 
 /-- The first index at or after `lo` whose `valid` is high, or `n`: the scan of
-`Bus.firstFrom` from a signal `lo`. -/
-def Bus.firstGE {r : HwTy → Type} [Hw r] (n : Nat) (lo : r (HwTy.bits n)) :
-    (k : Nat) → List (r Bus.Bit) → r (HwTy.bits n) × r Bus.Bit
-  | _, .nil => (Hw.lit n n, Hw.lit 1 0)
+`Hdl.Bus.firstFrom` from a signal `lo`. -/
+def Hdl.Bus.firstGE {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (lo : r (Hdl.Core.HwTy.bits n)) :
+    (k : Nat) → List (r Hdl.Bus.Bit) → r (Hdl.Core.HwTy.bits n) × r Hdl.Bus.Bit
+  | _, .nil => (Hdl.Core.Hw.lit n n, Hdl.Core.Hw.lit 1 0)
   | k, .cons v vs =>
-    let hit := Hw.and v (Hw.not (Hw.ult (Hw.lit n k) lo));
-    let tl := Bus.firstGE n lo (Nat.succ k) vs;
-    (Hw.mux hit (Hw.lit n k) tl.1, Hw.or hit tl.2)
+    let hit := Hdl.Core.Hw.and v (Hdl.Core.Hw.not (Hdl.Core.Hw.ult (Hdl.Core.Hw.lit n k) lo));
+    let tl := Hdl.Bus.firstGE n lo (Nat.succ k) vs;
+    (Hdl.Core.Hw.mux hit (Hdl.Core.Hw.lit n k) tl.1, Hdl.Core.Hw.or hit tl.2)
 
 /-- The first index at or before `hi` whose `valid` is high, or `n`: the wrapping half of
-`Bus.pickN` (the scan `Bus.firstFrom` from 0 up to `last + 1`). -/
-def Bus.firstLE {r : HwTy → Type} [Hw r] (n : Nat) (hi : r (HwTy.bits n)) :
-    (k : Nat) → List (r Bus.Bit) → r (HwTy.bits n) × r Bus.Bit
-  | _, .nil => (Hw.lit n n, Hw.lit 1 0)
+`Hdl.Bus.pickN` (the scan `Hdl.Bus.firstFrom` from 0 up to `last + 1`). -/
+def Hdl.Bus.firstLE {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (hi : r (Hdl.Core.HwTy.bits n)) :
+    (k : Nat) → List (r Hdl.Bus.Bit) → r (Hdl.Core.HwTy.bits n) × r Hdl.Bus.Bit
+  | _, .nil => (Hdl.Core.Hw.lit n n, Hdl.Core.Hw.lit 1 0)
   | k, .cons v vs =>
-    let hit := Hw.and v (Hw.not (Hw.ult hi (Hw.lit n k)));
-    let tl := Bus.firstLE n hi (Nat.succ k) vs;
-    (Hw.mux hit (Hw.lit n k) tl.1, Hw.or hit tl.2)
+    let hit := Hdl.Core.Hw.and v (Hdl.Core.Hw.not (Hdl.Core.Hw.ult hi (Hdl.Core.Hw.lit n k)));
+    let tl := Hdl.Bus.firstLE n hi (Nat.succ k) vs;
+    (Hdl.Core.Hw.mux hit (Hdl.Core.Hw.lit n k) tl.1, Hdl.Core.Hw.or hit tl.2)
 
-/-- The round-robin choice as a signal: `Bus.pickN` with the `last` index and the
+/-- The round-robin choice as a signal: `Hdl.Bus.pickN` with the `last` index and the
 `valid` bits as signals. The first valid master after `last` (wrapping) wins; if none,
 the first at or before `last`; if none at all, the grant is `n` (out of range). -/
-def Bus.pickNHw {r : HwTy → Type} [Hw r] (n : Nat) (last : r (HwTy.bits n))
-    (vs : List (r Bus.Bit)) : r (HwTy.bits n) :=
-  let lp1 := Hw.add last (Hw.lit n 1);
-  let start := Hw.mux (Hw.ult lp1 (Hw.lit n n)) lp1 (Hw.lit n 0);
-  let a := Bus.firstGE n start 0 vs;
-  let b := Bus.firstLE n last 0 vs;
-  Hw.mux a.2 a.1 (Hw.mux b.2 b.1 (Hw.lit n n))
+def Hdl.Bus.pickNHw {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] (n : Nat) (last : r (Hdl.Core.HwTy.bits n))
+    (vs : List (r Hdl.Bus.Bit)) : r (Hdl.Core.HwTy.bits n) :=
+  let lp1 := Hdl.Core.Hw.add last (Hdl.Core.Hw.lit n 1);
+  let start := Hdl.Core.Hw.mux (Hdl.Core.Hw.ult lp1 (Hdl.Core.Hw.lit n n)) lp1 (Hdl.Core.Hw.lit n 0);
+  let a := Hdl.Bus.firstGE n start 0 vs;
+  let b := Hdl.Bus.firstLE n last 0 vs;
+  Hdl.Core.Hw.mux a.2 a.1 (Hdl.Core.Hw.mux b.2 b.1 (Hdl.Core.Hw.lit n n))
 
 /-- The response to master `i`: the slave's response when `g = i`, else quiet. -/
-def Bus.respAtHw {r : HwTy → Type} [Hw r] {ω n dw : Nat}
-    (g : r (HwTy.bits n)) (resp : Bus.Resp dw r) (i : Nat) : r (Bus.Resp.code dw) :=
-  Hw.mux (Hw.eq g (Hw.lit n i)) (Bus.Resp.pack dw resp) (Bus.zeroResp (dw := dw))
+def Hdl.Bus.respAtHw {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n dw : Nat}
+    (g : r (Hdl.Core.HwTy.bits n)) (resp : Hdl.Bus.Resp dw r) (i : Nat) : r (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Hw.mux (Hdl.Core.Hw.eq g (Hdl.Core.Hw.lit n i)) (Hdl.Bus.Resp.pack dw resp) (Hdl.Bus.zeroResp (dw := dw))
 
 /-- `m` responses from index `k`: one per master, the grant's one the slave's answer. -/
-def Bus.respListHw {r : HwTy → Type} [Hw r] {ω n dw : Nat}
-    (g : r (HwTy.bits n)) (resp : Bus.Resp dw r) :
-    (m k : Nat) → List (r (Bus.Resp.code dw))
+def Hdl.Bus.respListHw {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n dw : Nat}
+    (g : r (Hdl.Core.HwTy.bits n)) (resp : Hdl.Bus.Resp dw r) :
+    (m k : Nat) → List (r (Hdl.Bus.Resp.code dw))
   | .zero, _ => .nil
-  | .succ m, k => .cons (Bus.respAtHw g resp k) (Bus.respListHw g resp m (Nat.succ k))
+  | .succ m, k => .cons (Hdl.Bus.respAtHw g resp k) (Hdl.Bus.respListHw g resp m (Nat.succ k))
 
 /-- The N-master arbiter's circuit state: busy, the owner and the last grant, as indices
 (`owner`/`last` are only meaningful while `busy`). -/
-structure Bus.ArbNS (n : Nat) (r : HwTy → Type) where
-  busy : r Bus.Bit
-  owner : r (HwTy.bits n)
-  last : r (HwTy.bits n)
-  deriving Bundle
+structure Hdl.Bus.ArbNS (n : Nat) (r : Hdl.Core.HwTy → Type) where
+  busy : r Hdl.Bus.Bit
+  owner : r (Hdl.Core.HwTy.bits n)
+  last : r (Hdl.Core.HwTy.bits n)
+  deriving Hdl.Core.Bundle
 
 /-- The circuit's input: the packed request vector and the slave's answer. -/
-structure Bus.ArbNIn (n aw dw : Nat) (r : HwTy → Type) where
-  qs : r (Bus.prodN n (Bus.Req.code aw dw))
-  slave : Bus.Resp dw r
-  deriving Bundle
+structure Hdl.Bus.ArbNIn (n aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  qs : r (Hdl.Bus.prodN n (Hdl.Bus.Req.code aw dw))
+  slave : Hdl.Bus.Resp dw r
+  deriving Hdl.Core.Bundle
 
 /-- The circuit's output: the forwarded request, the grant index, whether it is in range,
 and the packed response vector. -/
-structure Bus.ArbNOut (n aw dw : Nat) (r : HwTy → Type) where
-  req : Bus.Req aw dw r
-  grant : r (HwTy.bits n)
-  gntValid : r Bus.Bit
-  rs : r (Bus.prodN n (Bus.Resp.code dw))
-  deriving Bundle
+structure Hdl.Bus.ArbNOut (n aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  req : Hdl.Bus.Req aw dw r
+  grant : r (Hdl.Core.HwTy.bits n)
+  gntValid : r Hdl.Bus.Bit
+  rs : r (Hdl.Bus.prodN n (Hdl.Bus.Resp.code dw))
+  deriving Hdl.Core.Bundle
 
-/-- One cycle of the N-master circuit: the same rule as `Bus.arbNStep`. The grant is the
-owner while busy, else `Bus.pickNHw`; the owner keeps the bus until the slave answers or
+/-- One cycle of the N-master circuit: the same rule as `Hdl.Bus.arbNStep`. The grant is the
+owner while busy, else `Hdl.Bus.pickNHw`; the owner keeps the bus until the slave answers or
 drops `valid`; the forwarded request is the granted one (quiet when there is none); only
 the granted master gets the response. -/
-def Bus.arbNCStep {r : HwTy → Type} [Hw r] {ω n aw dw : Nat}
-    (busy : r Bus.Bit) (owner last : r (HwTy.bits n))
-    (qs : r (Bus.prodN n (Bus.Req.code aw dw))) (resp : Bus.Resp dw r) :
-    r (HwTy.prod (Bus.ArbNS.code n) (Bus.ArbNOut.code n aw dw)) :=
-  let ql := Bus.prodNToList n qs;
-  let vs := Hdl.map (fun (q : r (Bus.Req.code aw dw)) => Bus.reqValidHw q) ql;
-  let g := Hw.mux busy owner (Bus.pickNHw n last vs);
-  let selV := Bus.muxAt n g (Hw.lit 1 0) 0 vs;
-  let noQ := Bus.Req.pack aw dw (Bus.noReq : Bus.Req aw dw r);
-  let fwd := Hw.mux selV (Bus.muxAt n g noQ 0 ql) noQ;
-  let ack := Hw.or resp.ready resp.rvalid;
-  let done := Hw.or ack (Hw.and busy (Hw.not selV));
-  let busy' := Hw.mux done (Hw.lit 1 0) (Hw.mux busy (Hw.lit 1 1) selV);
-  let owner' := Hw.mux busy owner g;
-  let last' := Hw.mux busy last (Hw.mux selV g last);
-  let rs := Bus.listToProdN (Bus.zeroResp (dw := dw)) n (Bus.respListHw g resp n 0);
-  Hw.pair
-    (Bus.ArbNS.pack n (Bus.ArbNS.mk busy' owner' last'))
-    (Bus.ArbNOut.pack n aw dw (Bus.ArbNOut.mk
-      (Bus.Req.unpack aw dw fwd) g selV rs))
+def Hdl.Bus.arbNCStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω n aw dw : Nat}
+    (busy : r Hdl.Bus.Bit) (owner last : r (Hdl.Core.HwTy.bits n))
+    (qs : r (Hdl.Bus.prodN n (Hdl.Bus.Req.code aw dw))) (resp : Hdl.Bus.Resp dw r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Bus.ArbNS.code n) (Hdl.Bus.ArbNOut.code n aw dw)) :=
+  let ql := Hdl.Bus.prodNToList n qs;
+  let vs := Hdl.Core.map (fun (q : r (Hdl.Bus.Req.code aw dw)) => Hdl.Bus.reqValidHw q) ql;
+  let g := Hdl.Core.Hw.mux busy owner (Hdl.Bus.pickNHw n last vs);
+  let selV := Hdl.Bus.muxAt n g (Hdl.Core.Hw.lit 1 0) 0 vs;
+  let noQ := Hdl.Bus.Req.pack aw dw (Hdl.Bus.noReq : Hdl.Bus.Req aw dw r);
+  let fwd := Hdl.Core.Hw.mux selV (Hdl.Bus.muxAt n g noQ 0 ql) noQ;
+  let ack := Hdl.Core.Hw.or resp.ready resp.rvalid;
+  let done := Hdl.Core.Hw.or ack (Hdl.Core.Hw.and busy (Hdl.Core.Hw.not selV));
+  let busy' := Hdl.Core.Hw.mux done (Hdl.Core.Hw.lit 1 0) (Hdl.Core.Hw.mux busy (Hdl.Core.Hw.lit 1 1) selV);
+  let owner' := Hdl.Core.Hw.mux busy owner g;
+  let last' := Hdl.Core.Hw.mux busy last (Hdl.Core.Hw.mux selV g last);
+  let rs := Hdl.Bus.listToProdN (Hdl.Bus.zeroResp (dw := dw)) n (Hdl.Bus.respListHw g resp n 0);
+  Hdl.Core.Hw.pair
+    (Hdl.Bus.ArbNS.pack n (Hdl.Bus.ArbNS.mk busy' owner' last'))
+    (Hdl.Bus.ArbNOut.pack n aw dw (Hdl.Bus.ArbNOut.mk
+      (Hdl.Bus.Req.unpack aw dw fwd) g selV rs))
 
 /-- The arbiter at rest: no request in flight, all indices zero. -/
-def Bus.arbNSInit (n : Nat) : Bus.ArbNS n HwTy.El :=
-  Bus.ArbNS.mk (BitVec.ofNat 1 0) (BitVec.ofNat n 0) (BitVec.ofNat n 0)
+def Hdl.Bus.arbNSInit (n : Nat) : Hdl.Bus.ArbNS n Hdl.Core.HwTy.El :=
+  Hdl.Bus.ArbNS.mk (BitVec.ofNat 1 0) (BitVec.ofNat n 0) (BitVec.ofNat n 0)
 
 /-- The N-master arbiter as a synthesisable circuit (parameterised by `n`; `n ≥ 1`).
-`Bus.arbNC 2` is the same round-robin rule as `Bus.arbC`, with a grant index and an
+`Hdl.Bus.arbNC 2` is the same round-robin rule as `Hdl.Bus.arbC`, with a grant index and an
 N-wide response vector. -/
-def Bus.arbNC (n aw dw : Nat) :
-    Circuit (Bus.ArbNIn.code n aw dw) (Bus.ArbNOut.code n aw dw) :=
-  Circuit.bundled (Bus.ArbNS.bundle n) (Bus.ArbNIn.bundle n aw dw)
-    (Bus.ArbNOut.bundle n aw dw) (Bus.arbNSInit n)
-    (fun s x => Bus.arbNCStep s.busy s.owner s.last x.qs x.slave)
+def Hdl.Bus.arbNC (n aw dw : Nat) :
+    Hdl.Core.Circuit (Hdl.Bus.ArbNIn.code n aw dw) (Hdl.Bus.ArbNOut.code n aw dw) :=
+  Hdl.Core.Circuit.bundled (Hdl.Bus.ArbNS.bundle n) (Hdl.Bus.ArbNIn.bundle n aw dw)
+    (Hdl.Bus.ArbNOut.bundle n aw dw) (Hdl.Bus.arbNSInit n)
+    (fun s x => Hdl.Bus.arbNCStep s.busy s.owner s.last x.qs x.slave)
 
 ------------------------------------------------------------------------------------
 -- Decode and route. A request inside the window goes to the slave; one outside it is
@@ -453,38 +453,38 @@ def Bus.arbNC (n aw dw : Nat) :
 -- high. The forwarded request's `valid` is low on a miss, so the slave does not see it.
 
 /-- The router's input: the master's request and the slave's answer. -/
-structure Bus.RouteIn (aw dw : Nat) (r : HwTy → Type) where
-  req : Bus.Req aw dw r
-  slave : Bus.Resp dw r
-  deriving Bundle
+structure Hdl.Bus.RouteIn (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  req : Hdl.Bus.Req aw dw r
+  slave : Hdl.Bus.Resp dw r
+  deriving Hdl.Core.Bundle
 
 /-- The router's output: the request the slave sees and the answer to the master. -/
-structure Bus.RouteOut (aw dw : Nat) (r : HwTy → Type) where
-  req : Bus.Req aw dw r
-  resp : Bus.Resp dw r
-  deriving Bundle
+structure Hdl.Bus.RouteOut (aw dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  req : Hdl.Bus.Req aw dw r
+  resp : Hdl.Bus.Resp dw r
+  deriving Hdl.Core.Bundle
 
 /-- The combinational decode/route step. -/
-def Bus.routeStep {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (base size : Nat)
-    (q : Bus.Req aw dw r) (slave : Bus.Resp dw r) :
-    r (HwTy.prod (Bus.Req.code aw dw) (Bus.Resp.code dw)) :=
-  let hit := Bus.decode base size q.addr;
-  let q' := Bus.Req.mk (Hw.and q.valid hit) q.we q.addr q.wdata;
-  let miss := Bus.Resp.mk (Hw.lit 1 1) (Hw.and q.valid (Hw.not q.we)) (Hw.lit dw 0) (Hw.lit 1 1);
-  Hw.pair (Bus.Req.pack aw dw q')
-    (Hw.mux hit (Bus.Resp.pack dw slave) (Bus.Resp.pack dw miss))
+def Hdl.Bus.routeStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (base size : Nat)
+    (q : Hdl.Bus.Req aw dw r) (slave : Hdl.Bus.Resp dw r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Bus.Req.code aw dw) (Hdl.Bus.Resp.code dw)) :=
+  let hit := Hdl.Bus.decode base size q.addr;
+  let q' := Hdl.Bus.Req.mk (Hdl.Core.Hw.and q.valid hit) q.we q.addr q.wdata;
+  let miss := Hdl.Bus.Resp.mk (Hdl.Core.Hw.lit 1 1) (Hdl.Core.Hw.and q.valid (Hdl.Core.Hw.not q.we)) (Hdl.Core.Hw.lit dw 0) (Hdl.Core.Hw.lit 1 1);
+  Hdl.Core.Hw.pair (Hdl.Bus.Req.pack aw dw q')
+    (Hdl.Core.Hw.mux hit (Hdl.Bus.Resp.pack dw slave) (Hdl.Bus.Resp.pack dw miss))
 
-/-- The router as combinational code, for `Circuit.comb`. -/
-def Bus.routeComb (aw dw base size : Nat) {r : HwTy → Type} [Hw r]
-    (x : r (Bus.RouteIn.code aw dw)) : r (Bus.RouteOut.code aw dw) :=
-  let i := Bus.RouteIn.unpack aw dw x;
-  let o := Bus.routeStep base size i.req i.slave;
-  Bus.RouteOut.pack aw dw (Bus.RouteOut.mk
-    (Bus.Req.unpack aw dw (Hw.fst o)) (Bus.Resp.unpack dw (Hw.snd o)))
+/-- The router as combinational code, for `Hdl.Core.Circuit.comb`. -/
+def Hdl.Bus.routeComb (aw dw base size : Nat) {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r]
+    (x : r (Hdl.Bus.RouteIn.code aw dw)) : r (Hdl.Bus.RouteOut.code aw dw) :=
+  let i := Hdl.Bus.RouteIn.unpack aw dw x;
+  let o := Hdl.Bus.routeStep base size i.req i.slave;
+  Hdl.Bus.RouteOut.pack aw dw (Hdl.Bus.RouteOut.mk
+    (Hdl.Bus.Req.unpack aw dw (Hdl.Core.Hw.fst o)) (Hdl.Bus.Resp.unpack dw (Hdl.Core.Hw.snd o)))
 
 /-- The router as a circuit: requests inside `[base, base + size)` go to `slave`. -/
-def Bus.routeC (aw dw base size : Nat) : Circuit (Bus.RouteIn.code aw dw) (Bus.RouteOut.code aw dw) :=
-  Circuit.comb (Bus.routeComb aw dw base size)
+def Hdl.Bus.routeC (aw dw base size : Nat) : Hdl.Core.Circuit (Hdl.Bus.RouteIn.code aw dw) (Hdl.Bus.RouteOut.code aw dw) :=
+  Hdl.Core.Circuit.comb (Hdl.Bus.routeComb aw dw base size)
 
 ------------------------------------------------------------------------------------
 -- A behavioural RAM for simulation: `2^ab` words of `dw` bits, one request at a time,
@@ -493,100 +493,100 @@ def Bus.routeC (aw dw base size : Nat) : Circuit (Bus.RouteIn.code aw dw) (Bus.R
 -- addressed bus, `shift = 2` for a 32-bit byte-addressed one. Reads see the memory before
 -- this cycle's write; `ready`/`rvalid` are high in the answering cycle. `dw` should be a
 -- whole number of bytes for a byte-addressed bus. This word-level model has no strobes;
--- `Bus.ramWC` is the same RAM on `Bus.ReqW`.
+-- `Hdl.Bus.ramWC` is the same RAM on `Hdl.Bus.ReqW`.
 
 /-- The RAM's state: the cells and the number of cycles since the request. -/
-structure Bus.Ram (ab dw : Nat) (r : HwTy → Type) where
-  cells : r (HwTy.mem ab dw)
-  wait : r (HwTy.bits 2)
-  deriving Bundle
+structure Hdl.Bus.Ram (ab dw : Nat) (r : Hdl.Core.HwTy → Type) where
+  cells : r (Hdl.Core.HwTy.mem ab dw)
+  wait : r (Hdl.Core.HwTy.bits 2)
+  deriving Hdl.Core.Bundle
 
 /-- A RAM at rest: every word zero. -/
-def Bus.ramInit (ab dw : Nat) : Bus.Ram ab dw HwTy.El :=
-  Bus.Ram.mk (fun (a : BitVec ab) => BitVec.ofNat dw 0) (BitVec.ofNat 2 0)
+def Hdl.Bus.ramInit (ab dw : Nat) : Hdl.Bus.Ram ab dw Hdl.Core.HwTy.El :=
+  Hdl.Bus.Ram.mk (fun (a : BitVec ab) => BitVec.ofNat dw 0) (BitVec.ofNat 2 0)
 
 /-- One cycle of the RAM: after two cycles of `valid` the request is answered; a write
 is applied then, a read returns the old word. The request must be held until the answer
 (the usual valid/ready rule). -/
-def Bus.ramStep {r : HwTy → Type} [Hw r] {ω aw : Nat} (shift ab dw : Nat)
-    (s : Bus.Ram ab dw r) (q : Bus.Req aw dw r) :
-    r (HwTy.prod (Bus.Ram.code ab dw) (Bus.Resp.code dw)) :=
-  let go := Hw.and q.valid (Bus.isK s.wait 2);
-  let ix : r (HwTy.bits ab) := Hw.slice shift ab q.addr;
-  let old := Hw.memRead s.cells ix;
-  Hw.pair
-    (Bus.Ram.pack ab dw (Bus.Ram.mk
-      (Hw.memWrite s.cells (Hw.and go q.we) ix q.wdata)
-      (Hw.mux q.valid (Hw.mux go (Hw.lit 2 0) (Hw.add s.wait (Hw.lit 2 1))) (Hw.lit 2 0))))
-    (Bus.Resp.pack dw (Bus.Resp.mk go (Hw.and go (Hw.not q.we)) old (Hw.lit 1 0)))
+def Hdl.Bus.ramStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat} (shift ab dw : Nat)
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.Req aw dw r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Bus.Ram.code ab dw) (Hdl.Bus.Resp.code dw)) :=
+  let go := Hdl.Core.Hw.and q.valid (Hdl.Bus.isK s.wait 2);
+  let ix : r (Hdl.Core.HwTy.bits ab) := Hdl.Core.Hw.slice shift ab q.addr;
+  let old := Hdl.Core.Hw.memRead s.cells ix;
+  Hdl.Core.Hw.pair
+    (Hdl.Bus.Ram.pack ab dw (Hdl.Bus.Ram.mk
+      (Hdl.Core.Hw.memWrite s.cells (Hdl.Core.Hw.and go q.we) ix q.wdata)
+      (Hdl.Core.Hw.mux q.valid (Hdl.Core.Hw.mux go (Hdl.Core.Hw.lit 2 0) (Hdl.Core.Hw.add s.wait (Hdl.Core.Hw.lit 2 1))) (Hdl.Core.Hw.lit 2 0))))
+    (Hdl.Bus.Resp.pack dw (Hdl.Bus.Resp.mk go (Hdl.Core.Hw.and go (Hdl.Core.Hw.not q.we)) old (Hdl.Core.Hw.lit 1 0)))
 
 /-- The RAM as a circuit: input `req`, output `resp`. -/
-def Bus.ramC (shift aw ab dw : Nat) : Circuit (Bus.Req.code aw dw) (Bus.Resp.code dw) :=
-  Circuit.bundled (Bus.Ram.bundle ab dw) (Bus.Req.bundle aw dw) (Bus.Resp.bundle dw)
-    (Bus.ramInit ab dw) (fun s q => Bus.ramStep shift ab dw s q)
+def Hdl.Bus.ramC (shift aw ab dw : Nat) : Hdl.Core.Circuit (Hdl.Bus.Req.code aw dw) (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Circuit.bundled (Hdl.Bus.Ram.bundle ab dw) (Hdl.Bus.Req.bundle aw dw) (Hdl.Bus.Resp.bundle dw)
+    (Hdl.Bus.ramInit ab dw) (fun s q => Hdl.Bus.ramStep shift ab dw s q)
 
 /-- The byte-enabled RAM's take signal: the request is answered in this cycle exactly
 when it is offered and the wait counter has reached 2. It is also the write enable, so
 the store of an answered write lands at this cycle's clock edge. Before it is high the
 request is held (the source holds `valid`), and no second request is taken. -/
-def Bus.ramWGo {r : HwTy → Type} [Hw r] {ω aw ab dw : Nat}
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) : r Bus.Bit :=
-  Hw.and q.valid (Bus.isK s.wait 2)
+def Hdl.Bus.ramWGo {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat}
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : r Hdl.Bus.Bit :=
+  Hdl.Core.Hw.and q.valid (Hdl.Bus.isK s.wait 2)
 
 /-- The word index of a byte-enabled request: the `ab` bits of `addr` from bit `shift`. -/
-def Bus.ramWIndex {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (shift ab : Nat)
-    (q : Bus.ReqW aw dw r) : r (HwTy.bits ab) :=
-  Hw.slice shift ab q.addr
+def Hdl.Bus.ramWIndex {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (shift ab : Nat)
+    (q : Hdl.Bus.ReqW aw dw r) : r (Hdl.Core.HwTy.bits ab) :=
+  Hdl.Core.Hw.slice shift ab q.addr
 
-/-- The data-width mask of a request's byte strobes (`Mem.byteMask`). -/
-def Bus.ramWMask {r : HwTy → Type} [Hw r] {ω aw dw : Nat} (q : Bus.ReqW aw dw r) :
-    r (HwTy.bits dw) :=
-  Mem.byteMask (dw := dw) (nb := Nat.div dw 8) q.wstrb
+/-- The data-width mask of a request's byte strobes (`Hdl.Mem.byteMask`). -/
+def Hdl.Bus.ramWMask {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw dw : Nat} (q : Hdl.Bus.ReqW aw dw r) :
+    r (Hdl.Core.HwTy.bits dw) :=
+  Hdl.Mem.byteMask (dw := dw) (nb := Nat.div dw 8) q.wstrb
 
 /-- The word a write stores: `wdata` in the enabled bytes, the old word in the rest
-(`Mem.merge`). -/
-def Bus.ramWMerged {r : HwTy → Type} [Hw r] {ω aw ab dw : Nat} (shift : Nat)
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) : r (HwTy.bits dw) :=
-  Mem.merge (Hw.memRead s.cells (Bus.ramWIndex shift ab q)) q.wdata (Bus.ramWMask q)
+(`Hdl.Mem.merge`). -/
+def Hdl.Bus.ramWMerged {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat} (shift : Nat)
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : r (Hdl.Core.HwTy.bits dw) :=
+  Hdl.Mem.merge (Hdl.Core.Hw.memRead s.cells (Hdl.Bus.ramWIndex shift ab q)) q.wdata (Hdl.Bus.ramWMask q)
 
 /-- The next wait counter: 0 after an answered request or after the source drops
 `valid` (the request is withdrawn, so nothing is left in flight), otherwise the count
 towards 2. -/
-def Bus.ramWWait {r : HwTy → Type} [Hw r] {ω aw ab dw : Nat}
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) : r (HwTy.bits 2) :=
-  Hw.mux q.valid
-    (Hw.mux (Bus.ramWGo s q) (Hw.lit 2 0) (Hw.add s.wait (Hw.lit 2 1)))
-    (Hw.lit 2 0)
+def Hdl.Bus.ramWWait {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat}
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : r (Hdl.Core.HwTy.bits 2) :=
+  Hdl.Core.Hw.mux q.valid
+    (Hdl.Core.Hw.mux (Hdl.Bus.ramWGo s q) (Hdl.Core.Hw.lit 2 0) (Hdl.Core.Hw.add s.wait (Hdl.Core.Hw.lit 2 1)))
+    (Hdl.Core.Hw.lit 2 0)
 
 /-- The next state of the byte-enabled RAM: the masked write when the request is taken,
-else the cells unchanged; the wait counter as `Bus.ramWWait`. -/
-def Bus.ramWNext {r : HwTy → Type} [Hw r] {ω aw ab dw : Nat} (shift : Nat)
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) : Bus.Ram ab dw r :=
-  Bus.Ram.mk
-    (Hw.memWrite s.cells (Hw.and (Bus.ramWGo s q) q.we)
-      (Bus.ramWIndex shift ab q) (Bus.ramWMerged shift s q))
-    (Bus.ramWWait s q)
+else the cells unchanged; the wait counter as `Hdl.Bus.ramWWait`. -/
+def Hdl.Bus.ramWNext {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat} (shift : Nat)
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : Hdl.Bus.Ram ab dw r :=
+  Hdl.Bus.Ram.mk
+    (Hdl.Core.Hw.memWrite s.cells (Hdl.Core.Hw.and (Hdl.Bus.ramWGo s q) q.we)
+      (Hdl.Bus.ramWIndex shift ab q) (Hdl.Bus.ramWMerged shift s q))
+    (Hdl.Bus.ramWWait s q)
 
 /-- The answer of the byte-enabled RAM: `ready` (`and` `rvalid` for a read) in the
 answering cycle, with the word read from the cells *before* this cycle's store. There is
 no read-during-write bypass: a read in the answering cycle sees the old word, and the
 masked write is visible to a request that is offered (and answered) after it. -/
-def Bus.ramWOut {r : HwTy → Type} [Hw r] {ω aw ab dw : Nat} (shift : Nat)
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) : Bus.Resp dw r :=
-  let go := Bus.ramWGo s q;
-  Bus.Resp.mk go (Hw.and go (Hw.not q.we))
-    (Hw.memRead s.cells (Bus.ramWIndex shift ab q)) (Hw.lit 1 0)
+def Hdl.Bus.ramWOut {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw ab dw : Nat} (shift : Nat)
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) : Hdl.Bus.Resp dw r :=
+  let go := Hdl.Bus.ramWGo s q;
+  Hdl.Bus.Resp.mk go (Hdl.Core.Hw.and go (Hdl.Core.Hw.not q.we))
+    (Hdl.Core.Hw.memRead s.cells (Hdl.Bus.ramWIndex shift ab q)) (Hdl.Core.Hw.lit 1 0)
 
-/-- One cycle of the byte-enabled RAM. It is `Bus.ramStep` with a write mask: the word
+/-- One cycle of the byte-enabled RAM. It is `Hdl.Bus.ramStep` with a write mask: the word
 written is `wdata` in the enabled bytes and the old word in the others. Reads answer with
 the old word (the store lands at the clock edge, after this cycle's read). -/
-def Bus.ramWStep {r : HwTy → Type} [Hw r] {ω aw : Nat} (shift ab dw : Nat)
-    (s : Bus.Ram ab dw r) (q : Bus.ReqW aw dw r) :
-    r (HwTy.prod (Bus.Ram.code ab dw) (Bus.Resp.code dw)) :=
-  Hw.pair (Bus.Ram.pack ab dw (Bus.ramWNext shift s q))
-    (Bus.Resp.pack dw (Bus.ramWOut shift s q))
+def Hdl.Bus.ramWStep {r : Hdl.Core.HwTy → Type} [Hdl.Core.Hw r] {ω aw : Nat} (shift ab dw : Nat)
+    (s : Hdl.Bus.Ram ab dw r) (q : Hdl.Bus.ReqW aw dw r) :
+    r (Hdl.Core.HwTy.prod (Hdl.Bus.Ram.code ab dw) (Hdl.Bus.Resp.code dw)) :=
+  Hdl.Core.Hw.pair (Hdl.Bus.Ram.pack ab dw (Hdl.Bus.ramWNext shift s q))
+    (Hdl.Bus.Resp.pack dw (Hdl.Bus.ramWOut shift s q))
 
 /-- The byte-enabled RAM as a circuit. -/
-def Bus.ramWC (shift aw ab dw : Nat) : Circuit (Bus.ReqW.code aw dw) (Bus.Resp.code dw) :=
-  Circuit.bundled (Bus.Ram.bundle ab dw) (Bus.ReqW.bundle aw dw) (Bus.Resp.bundle dw)
-    (Bus.ramInit ab dw) (fun s q => Bus.ramWStep shift ab dw s q)
+def Hdl.Bus.ramWC (shift aw ab dw : Nat) : Hdl.Core.Circuit (Hdl.Bus.ReqW.code aw dw) (Hdl.Bus.Resp.code dw) :=
+  Hdl.Core.Circuit.bundled (Hdl.Bus.Ram.bundle ab dw) (Hdl.Bus.ReqW.bundle aw dw) (Hdl.Bus.Resp.bundle dw)
+    (Hdl.Bus.ramInit ab dw) (fun s q => Hdl.Bus.ramWStep shift ab dw s q)

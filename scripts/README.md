@@ -29,8 +29,9 @@ commit or a push.
 | `test-embed.sh` | checks that Lake re-embeds `runtime/rt_*.inc` after an edit (a temporary copy of the checkout) | local dev shell only (`docs/building.md`); needs an incremental Lake build, so CI does not run it |
 | `check-docs-style.py` | fails on authoring artefacts in user-facing docs: `/workspace` paths, agent roles, status checkmarks, "the user's decision" | `ci.yml` (`docs_style`), `pre-commit.sh --fast` |
 | `check-companion-lists.py` | early `docs_style` gate for generated companion lists: `.github/libdiff-corpus.txt`, `legacy-names.tsv` + `Wiz/LegacyNames.lean`'s digest, stale/expired `.github/name-collisions-baseline.json` entries, and the `.github/repo-subsets.json` hashes; prints one `companion drift:` line naming both sides | `ci.yml` (`docs_style`), `--self-test` |
-| `repo-subsets.py` | the one table of build subsets (`lean`, `runtime`, `wizlib`, `packages`, `tests`, `docs`) and their content hashes over `git ls-files`; `--write` updates `.github/repo-subsets.json`, `--check` is the gate, `--print NAME` is for shell use, `--self-test` proves locality; `.githooks/pre-commit` runs it | `check-companion-lists.py`, `.githooks/pre-commit`, `scripts/lake-cache.sh key` |
-| `lake-cache.sh` | the Lake seed's trust plumbing: `key` (trusted and untrusted Actions keys from `flake.lock`, `lean-toolchain`, the architecture and the `lean`/`runtime` subset hashes), `empty` (the `empty-lake` store path the producer starts from), `save` (a `withLakeCache` `lake` output), `choose` (the restored seed, else `empty-lake`), and `build` of flake.nix's `withLakeCache` | `ci.yml` (`lake_seed` on a push to master; `build` and `web_modules` on a pull request) |
+| `repo-subsets.py` | the one table of build subsets (`lean`, `runtime`, `wizlib`, `packages`, `tests`, `docs`) and their content hashes over `git ls-files`; `--write` updates `.github/repo-subsets.json`, `--check` is the gate, `--print NAME` is for shell use, `--self-test` proves locality; `.githooks/pre-commit` runs it | `check-companion-lists.py`, `.githooks/pre-commit`, `scripts/ci.py subset-key` |
+| `cache-build.sh` | the read-write `.lake` build for a pull request: evaluates flake.nix's `lib.withLakeDir` with the restored cache directory and builds `wiz`/`tests` with the sandbox disabled (the directory is a host path, not a store seed) | `ci.yml` (`lean` on a pull request) |
+| `cache-truncate.py` | caps a read-write cache by **last use** before it is saved: `--hit-log`/`--built-log` move the entries the build served to the current mtime, `--reset-atimes`/`--bump-hits` are the atime fallback, then the oldest files are pruned to `--max-bytes`/`--max-entries`; `--self-test` covers the hit bump and truncation | `ci.yml` (`lean`, `wiz`, `tests`); `--self-test` locally |
 | `check-release-consistency.py` | the release packet (candidate, counts, artifacts, checklist) and the machinery the docs name: versions, channels, `scripts/...` commands and release artifacts must still be produced by the tree | `ci.yml` (`docs_style`); `--for-tag` at the tagging PR |
 | `check-wizc-release.sh` | the chain release gate (R1/R2): runs the packed `wizc` on a fixture with a known stdout, requires a one-byte variant to disagree, and checks `wizc-seed.json` (self.wiz, seed.c, Tables.wiz, rt.c); `--self-test-behaviour`/`--self-test-pin`, `--write-pin` | `bootstrap-chain.yml` (`release` job); `=selfhost-trust` |
 | `gen-libdiff-baseline.py` | rewrites `Tests/libdiff-baseline.tsv` from the checked-in libdiff classification and corpus; `--check` fails when it is stale | by hand when the classification or the corpus changes; `=selfhost-libdiff` reads the baseline |
@@ -39,7 +40,7 @@ commit or a push.
 | `check-boundaries.py` | enforces the one-way Hdl package boundary: `lib/` may not import `Hdl.*`, `hdl/src` imports only `Hdl.*` and std modules, `Hdl.*` consumers outside `hdl/` are in `examples/`, `bench/` or `drafts/`, and no committed `hdl/` file names `../` or `.lake` | `ci.yml` (`docs_style`), `--self-test` |
 | `check-repro.sh` | builds `Tests/ReproPaths` under two absolute paths with different environment and byte-compares the artifacts; `--compiler` also builds the compiler twice | `ci.yml`, `pre-commit.sh --full` |
 | `check-stc.sh` | the STC metatheory gate: builds `STC` and `STC.Prototype.Totality`, requires an `.olean` for every `STC/**.lean`, rejects `sorry`/`admit`/`axiom`; `self-check` runs the two deliberate breaks (each must fail) | `ci.yml` (`stc`) |
-| `ci.py` | helpers for `ci.yml`: `matrix`, `plan`, `changes`, `check-shards`, `balance`, `summary`, `baseline`, `check-skips` | `.github/workflows/ci.yml`, `pre-commit.sh --fast` (skip lint) |
+| `ci.py` | helpers for `ci.yml`: `matrix`, `plan`, `changes`, `check-shards`, `check-ci-shaped`, `balance`, `summary`, `baseline`, `timings`, `check-skips` | `.github/workflows/ci.yml`, `pre-commit.sh --fast` (skip lint) |
 | `check-shards.py` | the shard plan's totality gate: every group in a shard or in `.github/test-shard-exclusions.json` (reason and owner), no stale exclusion, and every skip-allowlist entry matches a case; `--self-test`, `--groups FILE` (a captured `tests --list`), `--json` | `.github/workflows/ci.yml` through `ci.py check-shards`; by hand for a review |
 | `host-unsafe-ledger.py` | checks `.github/host-unsafe.tsv` against the `unsafe`/`extern`/`implemented_by` uses in host Lean; `--print` writes rows | `ci.yml`, `pre-commit.sh --fast`, `Tests/host-unsafe-ledger/run.sh` |
 | `trust-ledger.sh` | runs the test driver's `--trust-ledger` gate over `lib/` (check, print, update); needs `lake build wiz tests` | `ci.yml`, `pre-commit.sh --full`; the gate itself is in `Tests/Native.lean` |
@@ -51,7 +52,8 @@ commit or a push.
 | `test-runtime.sh` | compiles `runtime/wiz_rt.h` plus `runtime/rt_*.inc` in both ABI modes (`WIZ_API=` and `WIZ_API=static`) | `ci.yml` |
 | `test-perf-dashboard.sh` | end-to-end check of `perf-dashboard.py` on `fixtures/perf/` (no network, no toolchain) | docs only (`docs/stages/15-performance.md`) |
 | `flaky.py` | reruns failing test cases, classifies them, and maintains the expiring quarantine | `flaky-ci.sh`, by hand |
-| `checks-ledger.py` | records the light checks that ran on each commit in the gitignored, untrusted `.checks/` ledger (`run`, `status`, `warn`, `--self-test`); keyed by commit + name, so an amend invalidates | `.githooks/pre-push`; by hand |
+| `checks-ledger.py` | records the light checks that ran on each commit in the gitignored, untrusted `.checks/` ledger (`run`, `record`, `status`, `warn`, `require`, `audit`, `--self-test`); keyed by commit + name, so an amend invalidates; `require` refuses a push to `refs/heads/integration/*` without a clean build record for that sha (`heavy:lake`, `heavy:nix-build:<attr>` or `heavy:nix`, and the argv must be a build of the whole tree), reading every worktree's ledger | `.githooks/pre-push`; `heavy` (`record`); by hand |
+| `touched-derivations.sh` | `BASE [HEAD]`: selects the derivations whose `drvPath` changed (or that fail to evaluate at HEAD) through `.github/ci-shaped.nix`, then builds each one through `heavy`; `--select-only`, `--json` | by hand before a push (Guard B) |
 
 ## Local check ledger (advisory, not a gate)
 
@@ -69,7 +71,33 @@ start of the run; the record also keeps `dirty_after`, so an update script that
 writes a file shows as a clean start followed by a change (commit or discard its
 output). `--self-test` builds a throwaway repository and proves the behaviours
 (no record warns, a clean run stops the warning, a dirty run does not count, a
-new SHA warns again).
+new SHA warns again; `require` refuses a push to `integration/*` without a clean
+build record for that sha and accepts the shapes `heavy` writes -- `lake build
+wiz tests`, `lake test`, `nix build` under `heavy:nix-build:*` -- including a
+record in a second worktree, and refuses a single target, a `bash -c` wrapper
+and `nix eval`; the refusal names an untracked file; the hook allows a push it
+cannot answer and blocks a red one; `audit` logs a remote tip no record
+explains).
+
+The ledger also holds **build** records, which are not advisory: `heavy`
+(`/workspace/wiz-tools/heavy`) calls `record --name NAME --commit SHA --exit RC
+--clean|--dirty -- CMD` when its Slurm job ends, naming the record after the
+program (`heavy:lake`, `heavy:nix-build:<attr>`, `heavy:nix`), and `require
+--pre-push --name heavy:lake --name 'heavy:nix-build:*' --name heavy:nix --for
+'refs/heads/integration/*'` makes `.githooks/pre-push` refuse a push whose sha
+has no clean record of a build of the whole tree. What counts is the argv
+(`build_evidence`): the default `lake build`, `lake build wiz tests`, `lake
+test`, or `nix build`; a single target is `partial-build` and `nix eval` is
+`not-a-build`, and a `bash -c` wrapper is not read as a build (run the build
+directly, or set `HEAVY_LEDGER_NAME` when a wrapper passes the words through).
+A dirty tree never counts (the rsync copies the working tree), and the refusal
+names the dirty paths. Records are read from **every worktree** of the checkout
+(`git worktree list`, plus `/workspace/wt/*`), keyed by commit, so a build in
+one tree satisfies a push from another. Every other ref is unchecked, `git push
+--no-verify` still bypasses it (a local guard against mistakes, not a security
+gate), and `audit [--fetch]` lists the remote-tracking tips no worktree's ledger
+can explain. The hook blocks on a red record (exit 1) but warns and allows when
+`require` cannot answer (exit 2: an unreadable ledger, a broken tool).
 
 `.checks/` is gitignored and **untrusted by design**: any process can write it,
 nothing signs it, and CI does not read it. Treat the warning as a fast-fail
@@ -111,11 +139,13 @@ reminder, never as a security or merge gate.
 
 | script | does | called from |
 |---|---|---|
-| `fixpoint.sh` | the three-stage bootstrap fixpoint: stage N's C must equal stage 1's; records time and peak RSS | `ci.yml`, `fixpoint.yml` |
+| `wiz-env.sh` | prints the devShell's `WIZ_*` toolchain variables as shell exports, from the current environment, `grail.local.wiz` or the flake's `packages.wiz-env`; `--check` names an absent variable (exit 2), `--from FILE`, `--self-test` (no build) | `fixpoint.sh`, by hand |
+| `fixpoint.sh` | the three-stage bootstrap fixpoint: stage N's C must equal stage 1's; records time and peak RSS; resolves the toolchain environment first, `--check-env`/`--self-test` for the environment guard | `ci.yml`, `fixpoint.yml` |
 | `GenSelfhost.lean` | writes the fixpoint inputs (`compiler.wiz`, `self.wiz`) into `$OUT` | `fixpoint.sh`, `bench/selfhost-build.sh` |
 | `GenSelfhostTables.lean` | the `genSelfhostTables` Lake target: regenerates `selfhost/Tables.wiz` from the grammar | `lakefile.lean` |
 | `gen-semantics-matrix.py` | regenerates `docs/semantics-matrix.md` and `Tests/Semantics/cells.tsv` from the stage rules | by hand (`docs/semantics-matrix.md`) |
-| `gen-legacy-names.py` | regenerates `legacy-names.tsv` (module, name, reason class, file, line) from the seven library/tool roots (`lib`, `scry/src`, `scry/gen`, `hdl/src`, `tower`, `web`, `selfhost`); `--check`, `--print-digest`, `--update-digest` | by hand (namespace compatibility baseline) |
+| `gen-legacy-names.py` | regenerates `legacy-names.tsv` (module, name, reason class, file, line) from the seven library/tool roots (`lib`, `scry/src`, `scry/gen`, `hdl/src`, `tower`, `web`, `selfhost`); `--self-test` (fixtures, no write), `--check` (the byte-level gate), `--print-digest`, `--update-digest` | by hand (namespace compatibility baseline) |
+| `wizdecls.py` | the one Wiz declaration scanner `check-names.py`, `gen-legacy-names.py` and `check-name-collisions.py` share (the comment/string blanker, the command parser, the namespace/section/mutual stack); `--self-test` | imported by those three |
 
 ## Wasm experiments
 

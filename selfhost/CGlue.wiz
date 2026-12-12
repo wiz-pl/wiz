@@ -1,3 +1,5 @@
+-- (this file is a module: its dependencies, named as such)
+import selfhost.CParse
 namespace __root__
 -- Checked C glue, in Wiz (stage 30b): the subset of `Wiz/FFI/CGlue.lean` that the
 -- self-hosted frontend needs for `glue`. A glue body is a small C program checked before

@@ -26,12 +26,12 @@ bytes or the reason the text is not valid.
 ```
 import Encoding
 
-#eval Encoding.hexEncode (.cons 0xDE (.cons 0xAD (.cons 0xBE (.cons 0xEF .nil))))
+#term Encoding.hexEncode (.cons 0xDE (.cons 0xAD (.cons 0xBE (.cons 0xEF .nil))))
 -- "deadbeef"
-#eval Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F (.cons 0x62 (.cons 0x61 (.cons 0x72 .nil))))))
+#term Encoding.base64Encode (.cons 0x66 (.cons 0x6F (.cons 0x6F (.cons 0x62 (.cons 0x61 (.cons 0x72 .nil))))))
 -- "Zm9vYmFy"
-#eval Encoding.hexDecode "6A"                                   -- .ok (.cons 0x6A .nil)
-#eval Encoding.base64Decode "QQ"                                -- .error "base64: …"
+#term Encoding.hexDecode "6A"                                   -- .ok (.cons 0x6A .nil)
+#term Encoding.base64Decode "QQ"                                -- .error "base64: …"
 ```
 -/
 
@@ -191,16 +191,16 @@ def Encoding.base64Decode (text : String) : Except String (List U8) :=
 -- ## Bytes
 
 /-- `Encoding.hexEncode` over a byte buffer. -/
-def Encoding.hexEncodeBytes (b : Bytes) : String := Encoding.hexEncode (Bytes.toU8s b)
+def Encoding.hexEncodeBytes (b : Bytes) : String := Encoding.hexEncode (Data.WordBytes.Bytes.toU8s b)
 /-- `Encoding.hexDecode` over a byte buffer. -/
 def Encoding.hexDecodeBytes (text : String) : Except String Bytes :=
   match Encoding.hexDecode text with
-  | .ok bs => .ok (Bytes.ofU8s bs)
+  | .ok bs => .ok (Data.WordBytes.Bytes.ofU8s bs)
   | .error e => .error e
 /-- `Encoding.base64Encode` over a byte buffer. -/
-def Encoding.base64EncodeBytes (b : Bytes) : String := Encoding.base64Encode (Bytes.toU8s b)
+def Encoding.base64EncodeBytes (b : Bytes) : String := Encoding.base64Encode (Data.WordBytes.Bytes.toU8s b)
 /-- `Encoding.base64Decode` over a byte buffer. -/
 def Encoding.base64DecodeBytes (text : String) : Except String Bytes :=
   match Encoding.base64Decode text with
-  | .ok bs => .ok (Bytes.ofU8s bs)
+  | .ok bs => .ok (Data.WordBytes.Bytes.ofU8s bs)
   | .error e => .error e

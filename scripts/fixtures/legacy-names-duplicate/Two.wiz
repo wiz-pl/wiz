@@ -1,0 +1,6 @@
+/-- Fixture for the generator's duplicate test: `same` is declared twice in one
+module, which cannot elaborate, so the generator must fail (exit 1) rather than
+write a `legacy-names.tsv` with an ambiguous row. -/
+def same : Nat := 0
+
+def same : Nat := 1

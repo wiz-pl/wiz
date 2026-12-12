@@ -26,25 +26,25 @@ as the FPGA sees it.
 `uart_rxd_out` D10.) The RGB LEDs are bright: drive them at a low duty cycle.
 -/
 
-def Arty.pins : List XPin :=
-  .cons (XPin.bus "led" (.cons "H5" (.cons "J5" (.cons "T9" (.cons "T10" .nil)))))
-  (.cons (XPin.bus "rgb" (.cons "G6" (.cons "F6" (.cons "E1" (.cons "G3" (.cons "J4" (.cons "G4"
+def Hdl.Arty.pins : List Hdl.Xdc.XPin :=
+  .cons (Hdl.Xdc.XPin.bus "led" (.cons "H5" (.cons "J5" (.cons "T9" (.cons "T10" .nil)))))
+  (.cons (Hdl.Xdc.XPin.bus "rgb" (.cons "G6" (.cons "F6" (.cons "E1" (.cons "G3" (.cons "J4" (.cons "G4"
     (.cons "J3" (.cons "J2" (.cons "H4" (.cons "K1" (.cons "H6" (.cons "K2" .nil)))))))))))))
-  (.cons (XPin.bus "btn" (.cons "D9" (.cons "C9" (.cons "B9" (.cons "B8" .nil)))))
-  (.cons (XPin.bus "sw" (.cons "A8" (.cons "C11" (.cons "C10" (.cons "A10" .nil)))))
-  (.cons (XPin.one "uart_rx" "A9")
-  (.cons (XPin.one "uart_tx" "D10")
-  (.cons (XPin.one "ck_rst" "C2")
-  (.cons (XPin.bus "ja" (.cons "G13" (.cons "B11" (.cons "A11" (.cons "D12" (.cons "D13" (.cons "B18" (.cons "A18" (.cons "K16" .nil)))))))))
-  (.cons (XPin.bus "jb" (.cons "E15" (.cons "E16" (.cons "D15" (.cons "C15" (.cons "J17" (.cons "J18" (.cons "K15" (.cons "J15" .nil)))))))))
-  (.cons (XPin.bus "jc" (.cons "U12" (.cons "V12" (.cons "V10" (.cons "V11" (.cons "U14" (.cons "V14" (.cons "T13" (.cons "U13" .nil)))))))))
-  (.cons (XPin.bus "jd" (.cons "D4" (.cons "D3" (.cons "F4" (.cons "F3" (.cons "E2" (.cons "D2" (.cons "H2" (.cons "G2" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "btn" (.cons "D9" (.cons "C9" (.cons "B9" (.cons "B8" .nil)))))
+  (.cons (Hdl.Xdc.XPin.bus "sw" (.cons "A8" (.cons "C11" (.cons "C10" (.cons "A10" .nil)))))
+  (.cons (Hdl.Xdc.XPin.one "uart_rx" "A9")
+  (.cons (Hdl.Xdc.XPin.one "uart_tx" "D10")
+  (.cons (Hdl.Xdc.XPin.one "ck_rst" "C2")
+  (.cons (Hdl.Xdc.XPin.bus "ja" (.cons "G13" (.cons "B11" (.cons "A11" (.cons "D12" (.cons "D13" (.cons "B18" (.cons "A18" (.cons "K16" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jb" (.cons "E15" (.cons "E16" (.cons "D15" (.cons "C15" (.cons "J17" (.cons "J18" (.cons "K15" (.cons "J15" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jc" (.cons "U12" (.cons "V12" (.cons "V10" (.cons "V11" (.cons "U14" (.cons "V14" (.cons "T13" (.cons "U13" .nil)))))))))
+  (.cons (Hdl.Xdc.XPin.bus "jd" (.cons "D4" (.cons "D3" (.cons "F4" (.cons "F3" (.cons "E2" (.cons "D2" (.cons "H2" (.cons "G2" .nil)))))))))
   .nil))))))))))
 
 -- the board with its 100 MHz clock (10 ns)
-def Arty.board : XBoard := XBoard.mk "E3" 10000 "LVCMOS33" Arty.pins
+def Hdl.Arty.board : Hdl.Xdc.XBoard := Hdl.Xdc.XBoard.mk "E3" 10000 "LVCMOS33" Hdl.Arty.pins
 -- the clock in Hz (for baud dividers and the like)
-def Arty.clockHz : Nat := 100000000
+def Hdl.Arty.clockHz : Nat := 100000000
 
 ------------------------------------------------------------------------------------
 -- The devices: an Arty A7-35 carries an XC7A35T (speed grade -1L), an Arty A7-100 an
@@ -55,28 +55,28 @@ def Arty.clockHz : Nat := 100000000
 -- xc7a35tcsg324-1), and nextpnr uses its xc7a50t database for the xc7a35t (the same
 -- silicon, with part of it fenced off).
 
-inductive Arty.Device where
+inductive Hdl.Arty.Device where
   | a35t
   | a100t
 
-def Arty.Device.name : Arty.Device → String
+def Hdl.Arty.Device.name : Hdl.Arty.Device → String
   | .a35t => "a35t"
   | .a100t => "a100t"
-def Arty.Device.part : Arty.Device → String
+def Hdl.Arty.Device.part : Hdl.Arty.Device → String
   | .a35t => "xc7a35ticsg324-1L"
   | .a100t => "xc7a100tcsg324-1"
 -- Project X-Ray's part (fasm2frames, xc7frames2bit)
-def Arty.Device.xrayPart : Arty.Device → String
+def Hdl.Arty.Device.xrayPart : Hdl.Arty.Device → String
   | .a35t => "xc7a35tcsg324-1"
   | .a100t => "xc7a100tcsg324-1"
 -- the name of nextpnr's chip database (openXC7: one per part, speed grade dropped)
-def Arty.Device.chipdb : Arty.Device → String
+def Hdl.Arty.Device.chipdb : Hdl.Arty.Device → String
   | .a35t => "xc7a35tcsg324"
   | .a100t => "xc7a100tcsg324"
-def Arty.Device.ofName (s : String) : Option Arty.Device := match Hdl.strEq s "a35t", Hdl.strEq s "a100t" with
+def Hdl.Arty.Device.ofName (s : String) : Option Hdl.Arty.Device := match Hdl.Core.strEq s "a35t", Hdl.Core.strEq s "a100t" with
   | .true, _ => .some .a35t
   | _, .true => .some .a100t
   | _, _ => .none
 -- the board the user has: an Arty A7-35T
-def Arty.Device.default : Arty.Device := .a35t
-def Arty.devices : List Arty.Device := .cons .a35t (.cons .a100t .nil)
+def Hdl.Arty.Device.default : Hdl.Arty.Device := .a35t
+def Hdl.Arty.devices : List Hdl.Arty.Device := .cons .a35t (.cons .a100t .nil)

@@ -187,6 +187,7 @@ partial def applyInstance (ctx : LocalCtx R) (goal : Term R) (goalTy : VTy R) (e
 /-- Tabled resolution of `ty` in `ctx`: a complete term of that type, or `none`. -/
 partial def synthInstance (ctx : LocalCtx R) (ty : VTy R) : ElabM R (Option (Term R)) := do
   let some (info, us, args) ← classOf? ty | return none
+  traceElab ctx.info s!"instance goal: {← showVal ctx ty}"
   -- output parameters become fresh holes
   let mut args' := #[]
   for a in args, out in info.outParams ++ List.replicate args.size false do

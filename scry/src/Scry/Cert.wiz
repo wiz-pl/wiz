@@ -79,7 +79,7 @@ def Scry.andRight : (a b : Bool) → Bool.and a b = .true → b = .true
 proofs use instead of a dependent match on an intermediate `if`. -/
 def Scry.ifTrueAnd : (c t : Bool) →
     (if c then t else Bool.false) = .true → c = .true ∧ t = .true
-  | .true, t, h => And.intro rfl h
+  | .true, t, h => Logic.And.intro rfl h
   | .false, _, h => absurd h.1
 
 /-- `Nat.beq m n = .true` gives `m = n`. -/
@@ -87,7 +87,7 @@ def Scry.natBeq_true : (m n : Nat) → Nat.beq m n = .true → m = n
   | .zero, .zero, _ => rfl
   | .zero, .succ _, h => absurd h.1
   | .succ _, .zero, h => absurd h.1
-  | .succ m, .succ n, h => Eq.congrArg Nat.succ (Scry.natBeq_true m n h)
+  | .succ m, .succ n, h => Logic.Eq.congrArg Nat.succ (Scry.natBeq_true m n h)
 
 /-- `Scry.eqU64 a b = .true` gives `a = b` (both are `UIntN 64`, compared through
 `UIntN.toNat`). -/
@@ -113,12 +113,12 @@ def Scry.rowEqB_true : (a b : List U64) → Scry.rowEqB a b = .true → a = b
       Scry.andLeft (Scry.eqU64 a b) (Scry.rowEqB as bs) h;
     let e2 : Scry.rowEqB as bs = .true :=
       Scry.andRight (Scry.eqU64 a b) (Scry.rowEqB as bs) h;
-    Eq.trans (Eq.congrArg (fun xs => List.cons a xs) (Scry.rowEqB_true as bs e2))
-      (Eq.congrArg (fun x => List.cons x bs) (Scry.eqU64_true a b e1))
+    Logic.Eq.trans (Logic.Eq.congrArg (fun xs => List.cons a xs) (Scry.rowEqB_true as bs e2))
+      (Logic.Eq.congrArg (fun x => List.cons x bs) (Scry.eqU64_true a b e1))
 
 /-- `n < 0` is impossible. -/
 def Scry.notLtZero (n : Nat) (h : Nat.lt n 0 = .true) : False :=
-  Bool.trueNeFalse (Eq.trans (Eq.symm h) (Nat.lt_zero n))
+  Logic.Bool.trueNeFalse (Logic.Eq.trans (Logic.Eq.symm h) (Nat.lt_zero n))
 
 /-- `List.all` with `Bool.and`, so its head/tail projections are the `Bool.and` ones. -/
 def Scry.allB {A : Type} (f : A → Bool) : List A → Bool
@@ -128,7 +128,7 @@ def Scry.allB {A : Type} (f : A → Bool) : List A → Bool
 /-- `allB f l = .true` and a valid index give `f` at that index. -/
 def Scry.allB_getD {A : Type} (f : A → Bool) (d : A) :
     (l : List A) → Scry.allB f l = .true → (i : Nat) →
-      Nat.lt i (List.length l) = .true → f (List.getD l i d) = .true
+      Nat.lt i (List.length l) = .true → f (WordArray.List.getD l i d) = .true
   | .nil, _, i, hi => absurd (Scry.notLtZero i hi)
   | .cons x xs, h, .zero, _ => Scry.andLeft (f x) (Scry.allB f xs) h
   | .cons x xs, h, .succ j, hi =>
@@ -142,14 +142,14 @@ def Scry.appendAll {A : Type} : List A → List A → List A
 /-- `a ++ [] = a`. -/
 def Scry.append_nil {A : Type} : (l : List A) → Scry.appendAll l [] = l
   | .nil => rfl
-  | .cons x xs => Eq.congrArg (fun ys => List.cons x ys) (Scry.append_nil xs)
+  | .cons x xs => Logic.Eq.congrArg (fun ys => List.cons x ys) (Scry.append_nil xs)
 
 /-- `(a ++ b) ++ c = a ++ (b ++ c)`. -/
 def Scry.append_assoc {A : Type} :
     (a b c : List A) → Scry.appendAll (Scry.appendAll a b) c =
       Scry.appendAll a (Scry.appendAll b c)
   | .nil, _, _ => rfl
-  | .cons x xs, b, c => Eq.congrArg (List.cons x) (Scry.append_assoc xs b c)
+  | .cons x xs, b, c => Logic.Eq.congrArg (List.cons x) (Scry.append_assoc xs b c)
 
 -- ## Facts as propositions
 
@@ -247,8 +247,8 @@ head fact. -/
 def Scry.closed {L : Type} (p : Scry.Program L) (db : Scry.Db L) : Prop :=
   (ri : Nat) → (env : Scry.Env L) →
     Nat.lt ri (List.length p.rules) = .true →
-    Scry.bodyHolds p db (List.getD p.rules ri Scry.defaultRule).body env →
-    Scry.factHolds p.ops db (Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env)
+    Scry.bodyHolds p db (WordArray.List.getD p.rules ri Scry.defaultRule).body env →
+    Scry.factHolds p.ops db (Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env)
 
 /-- `a` entails `b` (used for the EDB-to-closed-database inclusion). -/
 def Scry.dbIncl {L : Type} (ops : Scry.LatOps L) (a b : Scry.Db L) : Prop :=
@@ -263,7 +263,7 @@ def Scry.inLfp {L : Type} (p : Scry.Program L) (edb : Scry.Db L)
 
 /-- The conclusion of a derivation (the fact at its root position). -/
 def Scry.Derivation.concl {L : Type} (d : Scry.Derivation L) : Option (Scry.PFact L) :=
-  .some (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode))
+  .some (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode))
 
 /-- The number of nodes (the certificate's size). -/
 def Scry.Derivation.size {L : Type} (d : Scry.Derivation L) : Nat :=
@@ -324,16 +324,16 @@ def Scry.factEqT_true {L : Type} (rel : Nat) (row : List U64) :
     let e0 : f = Scry.PFact.mk f.rel f.args f.lat := Scry.pfact_etaR f;
     let e1 : Scry.PFact.mk f.rel f.args f.lat =
         Scry.PFact.mk rel f.args f.lat :=
-      Eq.congrArg (fun x => Scry.PFact.mk x f.args f.lat) (Eq.symm s.2.1);
+      Logic.Eq.congrArg (fun x => Scry.PFact.mk x f.args f.lat) (Logic.Eq.symm s.2.1);
     let e2 : Scry.PFact.mk rel f.args f.lat = Scry.PFact.mk rel row f.lat :=
-      Eq.congrArg (fun xs => Scry.PFact.mk rel xs f.lat) (Eq.symm s.2.2);
+      Logic.Eq.congrArg (fun xs => Scry.PFact.mk rel xs f.lat) (Logic.Eq.symm s.2.2);
     let e3 : Scry.PFact.mk rel row f.lat = Scry.PFact.mk rel row .none :=
-      Eq.congrArg (fun l => Scry.PFact.mk rel row l) s.1;
-    @Eq.trans (Scry.PFact L) f (Scry.PFact.mk f.rel f.args f.lat)
+      Logic.Eq.congrArg (fun l => Scry.PFact.mk rel row l) s.1;
+    @Logic.Eq.trans (Scry.PFact L) f (Scry.PFact.mk f.rel f.args f.lat)
       (Scry.PFact.mk rel row .none) e0
-      (@Eq.trans (Scry.PFact L) (Scry.PFact.mk f.rel f.args f.lat)
+      (@Logic.Eq.trans (Scry.PFact L) (Scry.PFact.mk f.rel f.args f.lat)
         (Scry.PFact.mk rel f.args f.lat) (Scry.PFact.mk rel row .none) e1
-        (@Eq.trans (Scry.PFact L) (Scry.PFact.mk rel f.args f.lat)
+        (@Logic.Eq.trans (Scry.PFact L) (Scry.PFact.mk rel f.args f.lat)
           (Scry.PFact.mk rel row f.lat) (Scry.PFact.mk rel row .none) e2 e3))
 
 /-- Head equality for a rule instance: tuple heads use the specialized tuple equality,
@@ -373,7 +373,7 @@ def Scry.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env : Scry
       | .cons pid ps' =>
         if Nat.lt pid (List.length done) then
           if Scry.factEqT rel (Scry.evalTerms env.vals args)
-              (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+              (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           then Scry.checkAtoms p db env done rest ps'
           else .false
         else .false
@@ -387,7 +387,7 @@ def Scry.checkAtoms {L : Type} (p : Scry.Program L) (db : Scry.Db L) (env : Scry
           | .some v =>
             if Scry.factEq p.ops
                 (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-                (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+                (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
             then Scry.checkAtoms p db env done rest ps'
             else .false
         else .false
@@ -425,15 +425,15 @@ def Scry.checkNode {L : Type} (p : Scry.Program L) (db : Scry.Db L)
   | .rule ri env pids =>
     if Nat.lt ri (List.length p.rules) then
       Scry.checkRuleParts p db done fact
-        (List.getD p.rules ri Scry.defaultRule).head
-        (List.getD p.rules ri Scry.defaultRule).body env pids
+        (WordArray.List.getD p.rules ri Scry.defaultRule).head
+        (WordArray.List.getD p.rules ri Scry.defaultRule).body env pids
     else .false
   | .join left right =>
     if Nat.lt left (List.length done) then
       if Nat.lt right (List.length done) then
         Scry.checkJoin p
-          (Scry.ProofNode.fact (List.getD done left Scry.defaultNode))
-          (Scry.ProofNode.fact (List.getD done right Scry.defaultNode))
+          (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode))
+          (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode))
           fact
       else .false
     else .false
@@ -510,7 +510,7 @@ def Scry.Derivation.tuple {L : Type} (d : Scry.Derivation L) : Bool :=
 def Scry.rulePos_of_program {L : Type} (p : Scry.Program L)
     (hp : Scry.Program.posTuple p = .true) (ri : Nat)
     (hri : Nat.lt ri (List.length p.rules) = .true) :
-    Scry.Rule.posTuple (List.getD p.rules ri Scry.defaultRule) = .true :=
+    Scry.Rule.posTuple (WordArray.List.getD p.rules ri Scry.defaultRule) = .true :=
   Scry.allB_getD Scry.Rule.posTuple Scry.defaultRule p.rules hp ri hri
 
 -- ## Folding the node list
@@ -527,19 +527,19 @@ def Scry.allInLfp_append {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
       Scry.allInLfp p db (Scry.appendAll a b)
   | .nil, _, _, hb => hb
   | .cons n rest, b, ha, hb =>
-    And.intro ha.1 (Scry.allInLfp_append p db rest b ha.2 hb)
+    Logic.And.intro ha.1 (Scry.allInLfp_append p db rest b ha.2 hb)
 
 /-- A one-node list is checked when its fact is. -/
 def Scry.allInLfp_single {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     (n : Scry.ProofNode L) (h : Scry.inLfp p db n.fact) :
     Scry.allInLfp p db [n] :=
-  And.intro h True.intro
+  Logic.And.intro h Logic.True.intro
 
 /-- The fact at a valid position of a checked list is in the least fixpoint. -/
 def Scry.allInLfp_getD {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
     (l : List (Scry.ProofNode L)) → Scry.allInLfp p db l → (i : Nat) →
       Nat.lt i (List.length l) = .true →
-      Scry.inLfp p db (Scry.ProofNode.fact (List.getD l i Scry.defaultNode))
+      Scry.inLfp p db (Scry.ProofNode.fact (WordArray.List.getD l i Scry.defaultNode))
   | .nil, _, i, hi => absurd (Scry.notLtZero i hi)
   | .cons n rest, ha, .zero, _ => ha.1
   | .cons n rest, ha, .succ j, hi =>
@@ -549,18 +549,18 @@ def Scry.allInLfp_getD {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
 def Scry.allInLfp_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
     (a b : List (Scry.ProofNode L)) → a = b →
     Scry.allInLfp p db a → Scry.allInLfp p db b :=
-  fun a b e h => @Eq.substProp (List (Scry.ProofNode L)) (fun l => Scry.allInLfp p db l) a b e h
+  fun a b e h => @Logic.Eq.substProp (List (Scry.ProofNode L)) (fun l => Scry.allInLfp p db l) a b e h
 
 /-- Transport a fact's membership along an equality of facts. -/
 def Scry.factHolds_congr {L : Type} (ops : Scry.LatOps L) (db : Scry.Db L) :
     (f g : Scry.PFact L) → f = g →
     Scry.factHolds ops db f → Scry.factHolds ops db g :=
-  fun f g e h => @Eq.substProp (Scry.PFact L) (fun x => Scry.factHolds ops db x) f g e h
+  fun f g e h => @Logic.Eq.substProp (Scry.PFact L) (fun x => Scry.factHolds ops db x) f g e h
 
 /-- Transport `inLfp` along an equality of facts. -/
 def Scry.inLfp_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L) :
     (f g : Scry.PFact L) → f = g → Scry.inLfp p db f → Scry.inLfp p db g :=
-  fun f g e h => @Eq.substProp (Scry.PFact L) (fun x => Scry.inLfp p db x) f g e h
+  fun f g e h => @Logic.Eq.substProp (Scry.PFact L) (fun x => Scry.inLfp p db x) f g e h
 
 -- ## Soundness: the positive tuple fragment
 
@@ -574,42 +574,42 @@ def Scry.checkAtoms_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     Scry.checkAtoms p db env done body pids = .true →
     ∀ (db' : Scry.Db L), Scry.dbIncl p.ops db db' → Scry.closed p db' →
       Scry.bodyHolds p db' body env
-  | .nil, _, _, _, _ => fun _ _ _ => True.intro
+  | .nil, _, _, _, _ => fun _ _ _ => Logic.True.intro
   | .cons (.pos rel args) rest, .nil, _, _, hcheck => absurd hcheck.1
   | .cons (.pos rel args) rest, .cons pid ps, hdone, hbody, hcheck =>
     let hrest : Scry.bodyPos rest = .true :=
       Scry.bodyPos_tail (.pos rel args) rest hbody;
     let hb : Nat.lt pid (List.length done) = .true ∧
         (if Scry.factEqT rel (Scry.evalTerms env.vals args)
-            (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           then Scry.checkAtoms p db env done rest ps else Bool.false) = .true :=
       Scry.ifTrueAnd (Nat.lt pid (List.length done))
         (if Scry.factEqT rel (Scry.evalTerms env.vals args)
-            (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           then Scry.checkAtoms p db env done rest ps else .false) hcheck;
     let hf : Scry.factEqT rel (Scry.evalTerms env.vals args)
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) = .true ∧
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) = .true ∧
         Scry.checkAtoms p db env done rest ps = .true :=
       Scry.ifTrueAnd (Scry.factEqT rel (Scry.evalTerms env.vals args)
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)))
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)))
         (Scry.checkAtoms p db env done rest ps) hb.2;
     let hprem : Scry.inLfp p db
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) :=
       Scry.allInLfp_getD p db done hdone pid hb.1;
-    let heq : Scry.ProofNode.fact (List.getD done pid Scry.defaultNode) =
+    let heq : Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode) =
         Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none :=
       Scry.factEqT_true rel (Scry.evalTerms env.vals args)
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) hf.1;
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) hf.1;
     fun db' hincl hclosed =>
       let hfh : Scry.factHolds p.ops db'
           (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) :=
         Scry.factHolds_congr p.ops db'
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) heq
           (hprem db' hincl hclosed);
       let hrestHolds : Scry.bodyHolds p db' rest env :=
         @Scry.checkAtoms_sound L p db env done rest ps hdone hrest hf.2 db' hincl hclosed;
-      And.intro hfh hrestHolds
+      Logic.And.intro hfh hrestHolds
   | .cons (.neg rel args) rest, _, _, hbody, _hcheck =>
     absurd (Scry.bodyPos_head (.neg rel args) rest hbody).1
   | .cons (.lat rel key vv) rest, _, _, hbody, _hcheck =>
@@ -623,9 +623,9 @@ def Scry.checkRuleParts_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     (hdone : Scry.allInLfp p db done) :
     (ri : Nat) → (hri : Nat.lt ri (List.length p.rules) = .true) →
     (head : Scry.Head L) →
-    (hheadEq : (List.getD p.rules ri Scry.defaultRule).head = head) →
+    (hheadEq : (WordArray.List.getD p.rules ri Scry.defaultRule).head = head) →
     (body : List Scry.Atom) →
-    (hbodyEq : (List.getD p.rules ri Scry.defaultRule).body = body) →
+    (hbodyEq : (WordArray.List.getD p.rules ri Scry.defaultRule).body = body) →
     (env : Scry.Env L) → (pids : List Nat) → (fact : Scry.PFact L) →
     Scry.headTupleB head = .true →
     Scry.bodyPos body = .true →
@@ -641,24 +641,24 @@ def Scry.checkRuleParts_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
         Scry.checkAtoms_sound p db env done body pids hdone hbodyPos hca.1
           db' hincl hclosed;
       let hbGet : Scry.bodyHolds p db'
-          (List.getD p.rules ri Scry.defaultRule).body env :=
-        @Eq.mpr' (List Scry.Atom)
-          (List.getD p.rules ri Scry.defaultRule).body body
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env :=
+        @Logic.Eq.mpr' (List Scry.Atom)
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body body
           (fun b => Scry.bodyHolds p db' b env) hbodyEq hb;
       let hfhGet : Scry.factHolds p.ops db'
-          (Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env) :=
+          (Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env) :=
         hclosed ri env hri hbGet;
       let hfh : Scry.factHolds p.ops db'
           (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) :=
         Scry.factHolds_congr p.ops db'
-          (Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env)
+          (Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env)
           (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none)
-          (Eq.congrArg (fun hd => Scry.headFactOf p hd env) hheadEq) hfhGet;
+          (Logic.Eq.congrArg (fun hd => Scry.headFactOf p hd env) hheadEq) hfhGet;
       let heq : fact = Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none :=
         Scry.factEqT_true rel (Scry.evalTerms env.vals args) fact hca.2;
       Scry.factHolds_congr p.ops db'
         (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) fact
-        (@Eq.symm (Scry.PFact L) fact
+        (@Logic.Eq.symm (Scry.PFact L) fact
           (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) heq) hfh
   | ri, _hri, .lat _ _ _, _hheadEq, _body, _hbodyEq, _env, _pids, _fact, hhead, _hbodyPos, _hcheck =>
     absurd hhead.1
@@ -675,22 +675,22 @@ def Scry.checkNode_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
   | fact, .rule ri env pids, _hfree, hcheck =>
     let hb : Nat.lt ri (List.length p.rules) = .true ∧
         Scry.checkRuleParts p db done fact
-          (List.getD p.rules ri Scry.defaultRule).head
-          (List.getD p.rules ri Scry.defaultRule).body env pids = .true :=
+          (WordArray.List.getD p.rules ri Scry.defaultRule).head
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env pids = .true :=
       Scry.ifTrueAnd (Nat.lt ri (List.length p.rules))
         (Scry.checkRuleParts p db done fact
-          (List.getD p.rules ri Scry.defaultRule).head
-          (List.getD p.rules ri Scry.defaultRule).body env pids) hcheck;
-    let hpos : Scry.Rule.posTuple (List.getD p.rules ri Scry.defaultRule) = .true :=
+          (WordArray.List.getD p.rules ri Scry.defaultRule).head
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env pids) hcheck;
+    let hpos : Scry.Rule.posTuple (WordArray.List.getD p.rules ri Scry.defaultRule) = .true :=
       Scry.rulePos_of_program p hprog ri hb.1;
     Scry.checkRuleParts_sound p db done hprog hdone ri hb.1
-      (List.getD p.rules ri Scry.defaultRule).head rfl
-      (List.getD p.rules ri Scry.defaultRule).body rfl
+      (WordArray.List.getD p.rules ri Scry.defaultRule).head rfl
+      (WordArray.List.getD p.rules ri Scry.defaultRule).body rfl
       env pids fact
-      (Scry.andLeft (Scry.headTupleB (List.getD p.rules ri Scry.defaultRule).head)
-        (Scry.bodyPos (List.getD p.rules ri Scry.defaultRule).body) hpos)
-      (Scry.andRight (Scry.headTupleB (List.getD p.rules ri Scry.defaultRule).head)
-        (Scry.bodyPos (List.getD p.rules ri Scry.defaultRule).body) hpos)
+      (Scry.andLeft (Scry.headTupleB (WordArray.List.getD p.rules ri Scry.defaultRule).head)
+        (Scry.bodyPos (WordArray.List.getD p.rules ri Scry.defaultRule).body) hpos)
+      (Scry.andRight (Scry.headTupleB (WordArray.List.getD p.rules ri Scry.defaultRule).head)
+        (Scry.bodyPos (WordArray.List.getD p.rules ri Scry.defaultRule).body) hpos)
       hb.2
   | _fact, .join _ _, hfree, _hcheck => absurd hfree.1
 
@@ -704,7 +704,7 @@ def Scry.checkNodes_sound {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     Scry.allInLfp p db (Scry.appendAll done nodes)
   | done, .nil, hdone, _, _ =>
     Scry.allInLfp_congr p db done (Scry.appendAll done [])
-      (Eq.symm (Scry.append_nil done)) hdone
+      (Logic.Eq.symm (Scry.append_nil done)) hdone
   | done, .cons n rest, hdone, hfree, hcheck =>
     let hcn : Scry.checkNode p db done n.fact n.kind = .true ∧
         Scry.checkNodes p db (Scry.appendAll done [n]) rest = .true :=
@@ -749,14 +749,14 @@ def Scry.check_sound_posTuple {L : Type} (p : Scry.Program L)
       Scry.ifTrueAnd (Nat.lt d.root (List.length d.nodes))
         (Scry.checkNodes p db [] d.nodes) hcheck;
     let hnodes : Scry.allInLfp p db (Scry.appendAll [] d.nodes) :=
-      Scry.checkNodes_sound p db hprog [] d.nodes True.intro htuple hb.2;
+      Scry.checkNodes_sound p db hprog [] d.nodes Logic.True.intro htuple hb.2;
     let hnodes' : Scry.allInLfp p db d.nodes :=
       Scry.allInLfp_congr p db (Scry.appendAll [] d.nodes) d.nodes rfl hnodes;
     let hroot : Scry.inLfp p db
-        (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) :=
       Scry.allInLfp_getD p db d.nodes hnodes' d.root hb.1;
     Scry.inLfp_congr p db
-      (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) f
+      (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) f
       hconcl.1 hroot
 
 -- ## Rendering and explaining
@@ -852,7 +852,7 @@ def Scry.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofSte
       match pids with
       | .nil => .none
       | .cons pid ps =>
-        match (List.getD steps pid Scry.defaultStep).fact with
+        match (WordArray.List.getD steps pid Scry.defaultStep).fact with
         | .mk _ row .none =>
           match Scry.unifyTerms p.ops args row env with
           | .some env' => Scry.envOfAtoms p steps rest ps env'
@@ -862,7 +862,7 @@ def Scry.envOfAtoms {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofSte
       match pids with
       | .nil => .none
       | .cons pid ps =>
-        match (List.getD steps pid Scry.defaultStep).fact with
+        match (WordArray.List.getD steps pid Scry.defaultStep).fact with
         | .mk _ row (.some v) =>
           match Scry.unifyTerms p.ops key row env with
           | .some env' =>
@@ -879,7 +879,7 @@ def Scry.nodeOfStep {L : Type} (p : Scry.Program L) (steps : List (Scry.ProofSte
   | .none => .some (Scry.ProofNode.mk s.fact .edb)
   | .some ri =>
     if Nat.lt ri (List.length p.rules) then
-      let rule : Scry.Rule L := List.getD p.rules ri Scry.defaultRule;
+      let rule : Scry.Rule L := WordArray.List.getD p.rules ri Scry.defaultRule;
       let pids : List Nat := Scry.renumberPids steps s.premises;
       match Scry.envOfAtoms p steps rule.body pids Scry.Env.empty with
       | .some env => .some (Scry.ProofNode.mk s.fact (.rule ri env pids))
@@ -933,8 +933,8 @@ structure Scry.LatLaws {L : Type} (ops : Scry.LatOps L) where
 /-- `le a a`. -/
 def Scry.le_refl {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
     (a : L) : Scry.LatOps.le ops a a = .true :=
-  @Eq.substProp L (fun x => ops.eq x a = .true) a (ops.join a a)
-    (Eq.symm (laws.join_idem a)) (laws.eq_refl a)
+  @Logic.Eq.substProp L (fun x => ops.eq x a = .true) a (ops.join a a)
+    (Logic.Eq.symm (laws.join_idem a)) (laws.eq_refl a)
 
 /-- `le` is transitive. -/
 def Scry.le_trans {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
@@ -943,43 +943,43 @@ def Scry.le_trans {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
   let e1 : ops.join a b = b := laws.eq_sound (ops.join a b) b hab;
   let e2 : ops.join b c = c := laws.eq_sound (ops.join b c) c hbc;
   let s1 : ops.join a c = ops.join a (ops.join b c) :=
-    Eq.congrArg (fun x => ops.join a x) (Eq.symm e2);
+    Logic.Eq.congrArg (fun x => ops.join a x) (Logic.Eq.symm e2);
   let s2 : ops.join a (ops.join b c) = ops.join (ops.join a b) c :=
-    Eq.symm (laws.join_assoc a b c);
+    Logic.Eq.symm (laws.join_assoc a b c);
   let s3 : ops.join (ops.join a b) c = ops.join b c :=
-    Eq.congrArg (fun x => ops.join x c) e1;
+    Logic.Eq.congrArg (fun x => ops.join x c) e1;
   let s : ops.join a c = c :=
-    Eq.trans s1 (Eq.trans s2 (Eq.trans s3 e2));
-  @Eq.substProp L (fun x => ops.eq x c = .true) c (ops.join a c)
-    (Eq.symm s) (laws.eq_refl c)
+    Logic.Eq.trans s1 (Logic.Eq.trans s2 (Logic.Eq.trans s3 e2));
+  @Logic.Eq.substProp L (fun x => ops.eq x c = .true) c (ops.join a c)
+    (Logic.Eq.symm s) (laws.eq_refl c)
 
 /-- `a` is below `a ⊔ b`. -/
 def Scry.join_ub_left {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
     (a b : L) : Scry.LatOps.le ops a (ops.join a b) = .true :=
   let e1 : ops.join a (ops.join a b) = ops.join (ops.join a a) b :=
-    Eq.symm (laws.join_assoc a a b);
+    Logic.Eq.symm (laws.join_assoc a a b);
   let e2 : ops.join (ops.join a a) b = ops.join a b :=
-    Eq.congrArg (fun x => ops.join x b) (laws.join_idem a);
-  let e : ops.join a (ops.join a b) = ops.join a b := Eq.trans e1 e2;
-  @Eq.substProp L (fun x => ops.eq x (ops.join a b) = .true)
-    (ops.join a b) (ops.join a (ops.join a b)) (Eq.symm e)
+    Logic.Eq.congrArg (fun x => ops.join x b) (laws.join_idem a);
+  let e : ops.join a (ops.join a b) = ops.join a b := Logic.Eq.trans e1 e2;
+  @Logic.Eq.substProp L (fun x => ops.eq x (ops.join a b) = .true)
+    (ops.join a b) (ops.join a (ops.join a b)) (Logic.Eq.symm e)
     (laws.eq_refl (ops.join a b))
 
 /-- `b` is below `a ⊔ b`. -/
 def Scry.join_ub_right {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
     (a b : L) : Scry.LatOps.le ops b (ops.join a b) = .true :=
   let e1 : ops.join b (ops.join a b) = ops.join (ops.join b a) b :=
-    Eq.symm (laws.join_assoc b a b);
+    Logic.Eq.symm (laws.join_assoc b a b);
   let e2 : ops.join (ops.join b a) b = ops.join (ops.join a b) b :=
-    Eq.congrArg (fun x => ops.join x b) (laws.join_comm b a);
+    Logic.Eq.congrArg (fun x => ops.join x b) (laws.join_comm b a);
   let e3 : ops.join (ops.join a b) b = ops.join a (ops.join b b) :=
     laws.join_assoc a b b;
   let e4 : ops.join a (ops.join b b) = ops.join a b :=
-    Eq.congrArg (fun x => ops.join a x) (laws.join_idem b);
+    Logic.Eq.congrArg (fun x => ops.join a x) (laws.join_idem b);
   let e : ops.join b (ops.join a b) = ops.join a b :=
-    Eq.trans e1 (Eq.trans e2 (Eq.trans e3 e4));
-  @Eq.substProp L (fun x => ops.eq x (ops.join a b) = .true)
-    (ops.join a b) (ops.join b (ops.join a b)) (Eq.symm e)
+    Logic.Eq.trans e1 (Logic.Eq.trans e2 (Logic.Eq.trans e3 e4));
+  @Logic.Eq.substProp L (fun x => ops.eq x (ops.join a b) = .true)
+    (ops.join a b) (ops.join b (ops.join a b)) (Logic.Eq.symm e)
     (laws.eq_refl (ops.join a b))
 
 /-- The join is the least upper bound. -/
@@ -992,10 +992,10 @@ def Scry.join_least {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
   let s1 : ops.join (ops.join a b) c = ops.join a (ops.join b c) :=
     laws.join_assoc a b c;
   let s2 : ops.join a (ops.join b c) = ops.join a c :=
-    Eq.congrArg (fun x => ops.join a x) e2;
-  let s : ops.join (ops.join a b) c = c := Eq.trans s1 (Eq.trans s2 e1);
-  @Eq.substProp L (fun x => ops.eq x c = .true) c (ops.join (ops.join a b) c)
-    (Eq.symm s) (laws.eq_refl c)
+    Logic.Eq.congrArg (fun x => ops.join a x) e2;
+  let s : ops.join (ops.join a b) c = c := Logic.Eq.trans s1 (Logic.Eq.trans s2 e1);
+  @Logic.Eq.substProp L (fun x => ops.eq x c = .true) c (ops.join (ops.join a b) c)
+    (Logic.Eq.symm s) (laws.eq_refl c)
 
 /-- A database inclusion is monotone for lattice values: the stored value of a key in
 `db` is below its value in any included `db'`. -/
@@ -1021,12 +1021,12 @@ def Scry.factEq_sound {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
     let ha : Scry.rowEqB arga argb = .true :=
       Scry.andRight (Nat.beq ra rb) (Scry.rowEqB arga argb) h;
     let e1 : @Scry.PFact.mk L ra arga .none = @Scry.PFact.mk L rb arga .none :=
-      Eq.congrArg (fun r => @Scry.PFact.mk L r arga .none)
+      Logic.Eq.congrArg (fun r => @Scry.PFact.mk L r arga .none)
         (Scry.natBeq_true ra rb hr);
     let e2 : @Scry.PFact.mk L rb arga .none = @Scry.PFact.mk L rb argb .none :=
-      Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs .none)
+      Logic.Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs .none)
         (Scry.rowEqB_true arga argb ha);
-    @Eq.trans (Scry.PFact L)
+    @Logic.Eq.trans (Scry.PFact L)
       (@Scry.PFact.mk L ra arga .none) (@Scry.PFact.mk L rb arga .none)
       (@Scry.PFact.mk L rb argb .none) e1 e2
   | ra, arga, (.some va), rb, argb, (.some vb), h =>
@@ -1042,20 +1042,20 @@ def Scry.factEq_sound {L : Type} (ops : Scry.LatOps L) (laws : Scry.LatLaws ops)
       Scry.andRight (Scry.rowEqB arga argb) (ops.eq va vb) hrest;
     let e1 : @Scry.PFact.mk L ra arga (.some va) =
         @Scry.PFact.mk L rb arga (.some va) :=
-      Eq.congrArg (fun r => @Scry.PFact.mk L r arga (.some va))
+      Logic.Eq.congrArg (fun r => @Scry.PFact.mk L r arga (.some va))
         (Scry.natBeq_true ra rb hr);
     let e2 : @Scry.PFact.mk L rb arga (.some va) =
         @Scry.PFact.mk L rb argb (.some va) :=
-      Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs (.some va))
+      Logic.Eq.congrArg (fun xs => @Scry.PFact.mk L rb xs (.some va))
         (Scry.rowEqB_true arga argb ha);
     let e3 : @Scry.PFact.mk L rb argb (.some va) =
         @Scry.PFact.mk L rb argb (.some vb) :=
-      Eq.congrArg (fun x => @Scry.PFact.mk L rb argb (.some x))
+      Logic.Eq.congrArg (fun x => @Scry.PFact.mk L rb argb (.some x))
         (laws.eq_sound va vb he);
-    @Eq.trans (Scry.PFact L)
+    @Logic.Eq.trans (Scry.PFact L)
       (@Scry.PFact.mk L ra arga (.some va)) (@Scry.PFact.mk L rb arga (.some va))
       (@Scry.PFact.mk L rb argb (.some vb)) e1
-      (@Eq.trans (Scry.PFact L)
+      (@Logic.Eq.trans (Scry.PFact L)
         (@Scry.PFact.mk L rb arga (.some va)) (@Scry.PFact.mk L rb argb (.some va))
         (@Scry.PFact.mk L rb argb (.some vb)) e2 e3)
   | _, _, .none, _, _, (.some _), h => absurd h.1
@@ -1070,7 +1070,7 @@ def Scry.checkHeadEq_sound {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws 
   | .tuple rel args, env, fact, h =>
     Scry.factEqT_true rel (Scry.evalTerms env.vals args) fact h
   | .lat rel key val, env, fact, h =>
-    @Eq.symm (Scry.PFact L) (Scry.headFactOf p (.lat rel key val) env) fact
+    @Logic.Eq.symm (Scry.PFact L) (Scry.headFactOf p (.lat rel key val) env) fact
       (Scry.factEq_sound p.ops laws
         (Scry.headFactOf p (.lat rel key val) env).rel
         (Scry.headFactOf p (.lat rel key val) env).args
@@ -1131,13 +1131,13 @@ def Scry.bodyNegRelsOk_true_of_bodyHasNeg_false (frozen : Nat -> Bool) :
       Scry.bodyNegRelsOk frozen body = .true
   | .nil, _ => rfl
   | .cons (.pos rel args) rest, h =>
-    Eq.trans (Scry.bodyNegRelsOk_pos frozen rel args rest)
+    Logic.Eq.trans (Scry.bodyNegRelsOk_pos frozen rel args rest)
       (Scry.bodyNegRelsOk_true_of_bodyHasNeg_false frozen rest
-        (Eq.trans (Eq.symm (Scry.bodyHasNeg_pos rel args rest)) h))
+        (Logic.Eq.trans (Logic.Eq.symm (Scry.bodyHasNeg_pos rel args rest)) h))
   | .cons (.lat rel key vv) rest, h =>
-    Eq.trans (Scry.bodyNegRelsOk_lat frozen rel key vv rest)
+    Logic.Eq.trans (Scry.bodyNegRelsOk_lat frozen rel key vv rest)
       (Scry.bodyNegRelsOk_true_of_bodyHasNeg_false frozen rest
-        (Eq.trans (Eq.symm (Scry.bodyHasNeg_lat rel key vv rest)) h))
+        (Logic.Eq.trans (Logic.Eq.symm (Scry.bodyHasNeg_lat rel key vv rest)) h))
   | .cons (.neg rel args) rest, h => absurd h.1
 
 /-- A predicate on all facts in a node list (generic form of `allInLfp`). -/
@@ -1151,17 +1151,17 @@ def Scry.AllOn_append {L : Type} (P : Scry.PFact L -> Prop) :
       Scry.AllOn P (Scry.appendAll a b)
   | .nil, _, _, hb => hb
   | .cons n rest, b, ha, hb =>
-    And.intro ha.1 (Scry.AllOn_append P rest b ha.2 hb)
+    Logic.And.intro ha.1 (Scry.AllOn_append P rest b ha.2 hb)
 
 def Scry.AllOn_single {L : Type} (P : Scry.PFact L -> Prop)
     (n : Scry.ProofNode L) (h : P n.fact) :
     Scry.AllOn P [n] :=
-  And.intro h True.intro
+  Logic.And.intro h Logic.True.intro
 
 def Scry.AllOn_getD {L : Type} (P : Scry.PFact L -> Prop) :
     (l : List (Scry.ProofNode L)) -> Scry.AllOn P l -> (i : Nat) ->
       Nat.lt i (List.length l) = .true ->
-      P (Scry.ProofNode.fact (List.getD l i Scry.defaultNode))
+      P (Scry.ProofNode.fact (WordArray.List.getD l i Scry.defaultNode))
   | .nil, _, i, hi => absurd (Scry.notLtZero i hi)
   | .cons n rest, ha, .zero, _ => ha.1
   | .cons n rest, ha, .succ j, hi =>
@@ -1170,7 +1170,7 @@ def Scry.AllOn_getD {L : Type} (P : Scry.PFact L -> Prop) :
 def Scry.AllOn_congr {L : Type} (P : Scry.PFact L -> Prop) :
     (a b : List (Scry.ProofNode L)) -> a = b ->
     Scry.AllOn P a -> Scry.AllOn P b :=
-  fun a b e h => @Eq.substProp (List (Scry.ProofNode L)) (fun l => Scry.AllOn P l)
+  fun a b e h => @Logic.Eq.substProp (List (Scry.ProofNode L)) (fun l => Scry.AllOn P l)
     a b e h
 
 /-- A database extension preserves the absences of `db` on the `frozen` relations: a
@@ -1201,17 +1201,17 @@ def Scry.inLfpNeg {L : Type} (p : Scry.Program L) (frozen : Nat -> Bool)
 def Scry.matchNone_eq {A B : Type} (o : Option A) (d : B) (f : A -> B)
     (he : o = .none) :
     (match o with | .none => d | .some a => f a) = d :=
-  @Eq.substProp (Option A)
+  @Logic.Eq.substProp (Option A)
     (fun x => (match x with | .none => d | .some a => f a) = d)
-    .none o (Eq.symm he) rfl
+    .none o (Logic.Eq.symm he) rfl
 
 /-- A `match` on an `Option` known to be `some a` is the `some` branch. -/
 def Scry.matchSome_eq {A B : Type} (o : Option A) (a : A) (d : B) (f : A -> B)
     (he : o = .some a) :
     (match o with | .none => d | .some a => f a) = f a :=
-  @Eq.substProp (Option A)
+  @Logic.Eq.substProp (Option A)
     (fun x => (match x with | .none => d | .some a => f a) = f a)
-    (.some a) o (Eq.symm he) rfl
+    (.some a) o (Logic.Eq.symm he) rfl
 
 /-- The `lat` branch's Boolean test, with the looked-up value passed explicitly (so a
 proof can case on it as a variable). -/
@@ -1224,7 +1224,7 @@ def Scry.checkLatMatchB {L : Type} (p : Scry.Program L) (db : Scry.Db L)
   | .some v =>
     if Scry.factEq p.ops
         (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
       then Scry.checkAtoms p db env done rest ps else .false
 
 /-- The lattice atom's meaning, with its matched value passed explicitly (so the proof can
@@ -1253,30 +1253,30 @@ def Scry.checkLatAtom_sound {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws
   | .some v, hm =>
     let hf : Scry.factEq p.ops
           (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) = .true ∧
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) = .true ∧
         Scry.checkAtoms p db env done rest ps = .true :=
       Scry.ifTrueAnd (Scry.factEq p.ops
           (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)))
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)))
         (Scry.checkAtoms p db env done rest ps) hm;
     let hprem : Scry.inLfpAgree p db agree
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db agree) done hdone pid hbound;
-    let heq : Scry.ProofNode.fact (List.getD done pid Scry.defaultNode) =
+    let heq : Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode) =
         Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v) :=
-      @Eq.symm (Scry.PFact L)
+      @Logic.Eq.symm (Scry.PFact L)
         (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
         (Scry.factEq_sound p.ops laws
           (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v)).rel
           (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v)).args
           (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v)).lat
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)).rel
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)).args
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)).lat hf.1);
-    And.intro
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)).rel
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)).args
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)).lat hf.1);
+    Logic.And.intro
       (Scry.factHolds_congr p.ops db'
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
         (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v)) heq
         (hprem db' hincl hclosed hagree))
       hf.2
@@ -1299,54 +1299,54 @@ def Scry.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLa
     Scry.bodyNegRelsOk frozen body = .true ->
     Scry.checkAtoms p db env done body pids = .true ->
     Scry.bodyHolds p db' body env
-  | .nil, .nil, _, _, _, _ => True.intro
+  | .nil, .nil, _, _, _, _ => Logic.True.intro
   | .nil, .cons _ _, _, _, _, hcheck => absurd hcheck.1
   | .cons (.pos rel args) rest, .nil, _, _, _, hcheck => absurd hcheck.1
   | .cons (.pos rel args) rest, .cons pid ps, hdone, hneg, hok, hcheck =>
     let hokRest : Scry.bodyNegRelsOk frozen rest = .true :=
-      Eq.trans (Eq.symm (Scry.bodyNegRelsOk_pos frozen rel args rest)) hok;
+      Logic.Eq.trans (Logic.Eq.symm (Scry.bodyNegRelsOk_pos frozen rel args rest)) hok;
     let hb : Nat.lt pid (List.length done) = .true ∧
         (if Scry.factEqT rel (Scry.evalTerms env.vals args)
-            (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           then Scry.checkAtoms p db env done rest ps else Bool.false) = .true :=
       Scry.ifTrueAnd (Nat.lt pid (List.length done))
         (if Scry.factEqT rel (Scry.evalTerms env.vals args)
-            (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
           then Scry.checkAtoms p db env done rest ps else .false) hcheck;
     let hf : Scry.factEqT rel (Scry.evalTerms env.vals args)
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) = .true ∧
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) = .true ∧
         Scry.checkAtoms p db env done rest ps = .true :=
       Scry.ifTrueAnd (Scry.factEqT rel (Scry.evalTerms env.vals args)
-          (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)))
+          (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)))
         (Scry.checkAtoms p db env done rest ps) hb.2;
     let hprem : Scry.inLfpAgree p db agree
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db agree) done hdone pid hb.1;
-    let heq : Scry.ProofNode.fact (List.getD done pid Scry.defaultNode) =
+    let heq : Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode) =
         Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none :=
       Scry.factEqT_true rel (Scry.evalTerms env.vals args)
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode)) hf.1;
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode)) hf.1;
     let hfh : Scry.factHolds p.ops db'
         (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) :=
       Scry.factHolds_congr p.ops db'
-        (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+        (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
         (Scry.PFact.mk rel (Scry.evalTerms env.vals args) .none) heq
         (hprem db' hincl hclosed hagree);
     let hrestHolds : Scry.bodyHolds p db' rest env :=
       @Scry.checkAtoms_sound_all L p laws db agree frozen db' hincl hclosed hagree env done
         rest ps hdone hneg hokRest hf.2;
-    And.intro hfh hrestHolds
+    Logic.And.intro hfh hrestHolds
   | .cons (.lat rel key vv) rest, .nil, _, _, _, hcheck => absurd hcheck.1
   | .cons (.lat rel key vv) rest, .cons pid ps, hdone, hneg, hok, hcheck =>
     let hokRest : Scry.bodyNegRelsOk frozen rest = .true :=
-      Eq.trans (Eq.symm (Scry.bodyNegRelsOk_lat frozen rel key vv rest)) hok;
+      Logic.Eq.trans (Logic.Eq.symm (Scry.bodyNegRelsOk_lat frozen rel key vv rest)) hok;
     let hb : Nat.lt pid (List.length done) = .true ∧
         (match Scry.envGet vv env.lats with
          | .none => Bool.false
          | .some v =>
            if Scry.factEq p.ops
                (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-               (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+               (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
              then Scry.checkAtoms p db env done rest ps else .false) = .true :=
       Scry.ifTrueAnd (Nat.lt pid (List.length done))
         (match Scry.envGet vv env.lats with
@@ -1354,14 +1354,14 @@ def Scry.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLa
          | .some v =>
            if Scry.factEq p.ops
                (Scry.PFact.mk rel (Scry.evalTerms env.vals key) (.some v))
-               (Scry.ProofNode.fact (List.getD done pid Scry.defaultNode))
+               (Scry.ProofNode.fact (WordArray.List.getD done pid Scry.defaultNode))
              then Scry.checkAtoms p db env done rest ps else .false) hcheck;
     let hres := Scry.checkLatAtom_sound p laws db agree db' hincl hclosed hagree env done
         rel key vv rest ps pid hdone hb.1 (Scry.envGet vv env.lats) hb.2;
     let hrestHolds : Scry.bodyHolds p db' rest env :=
       @Scry.checkAtoms_sound_all L p laws db agree frozen db' hincl hclosed hagree env done
         rest ps hdone hneg hokRest hres.2;
-    And.intro hres.1 hrestHolds
+    Logic.And.intro hres.1 hrestHolds
   | .cons (.neg rel args) rest, _, hdone, hneg, hok, hcheck =>
     let hb : Scry.Db.memTuple db rel (Scry.evalTerms env.vals args) = .false ∧
         Scry.checkAtoms p db env done rest _ = .true :=
@@ -1374,7 +1374,7 @@ def Scry.checkAtoms_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLa
     let hrestHolds : Scry.bodyHolds p db' rest env :=
       @Scry.checkAtoms_sound_all L p laws db agree frozen db' hincl hclosed hagree env done
         rest _ hdone hneg hfok.2 hb.2;
-    And.intro hnegt hrestHolds
+    Logic.And.intro hnegt hrestHolds
 
 /-- **A checked join's fields**: all three facts are lattice facts and the conclusion is
 their join. -/
@@ -1448,12 +1448,12 @@ def Scry.checkJoin_sound {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.
         (Scry.PFact.mk ra argb (.some vb)) :=
       Scry.factHolds_congr p.ops db'
         (Scry.PFact.mk rb argb (.some vb)) (Scry.PFact.mk ra argb (.some vb))
-        (Eq.congrArg (fun r => Scry.PFact.mk r argb (.some vb)) (Eq.symm erel)) hb0;
+        (Logic.Eq.congrArg (fun r => Scry.PFact.mk r argb (.some vb)) (Logic.Eq.symm erel)) hb0;
     let hb : Scry.factHolds p.ops db'
         (Scry.PFact.mk ra arga (.some vb)) :=
       Scry.factHolds_congr p.ops db'
         (Scry.PFact.mk ra argb (.some vb)) (Scry.PFact.mk ra arga (.some vb))
-        (Eq.congrArg (fun xs => Scry.PFact.mk ra xs (.some vb)) (Eq.symm earg)) hb1;
+        (Logic.Eq.congrArg (fun xs => Scry.PFact.mk ra xs (.some vb)) (Logic.Eq.symm earg)) hb1;
     let hjl : Scry.factHolds p.ops db'
         (Scry.PFact.mk ra arga (.some (p.ops.join va vb))) :=
       Scry.join_least p.ops laws va vb (Scry.latVal p.ops db' ra arga) ha hb;
@@ -1462,13 +1462,13 @@ def Scry.checkJoin_sound {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.
       Scry.factHolds_congr p.ops db'
         (Scry.PFact.mk ra arga (.some (p.ops.join va vb)))
         (Scry.PFact.mk ra arga (.some v))
-        (Eq.congrArg (fun x => Scry.PFact.mk ra arga (.some x)) (Eq.symm ev)) hjl;
-    @Eq.substProp (List U64)
+        (Logic.Eq.congrArg (fun x => Scry.PFact.mk ra arga (.some x)) (Logic.Eq.symm ev)) hjl;
+    @Logic.Eq.substProp (List U64)
       (fun x => Scry.factHolds p.ops db' (Scry.PFact.mk rf x (.some v)))
-      arga argf (Eq.symm efarg)
-      (@Eq.substProp Nat
+      arga argf (Logic.Eq.symm efarg)
+      (@Logic.Eq.substProp Nat
         (fun x => Scry.factHolds p.ops db' (Scry.PFact.mk x arga (.some v)))
-        ra rf (Eq.symm efr) hjoin)
+        ra rf (Logic.Eq.symm efr) hjoin)
 
 /-- `checkJoin_sound` on arbitrary facts: the mixed tuple/lattice cases are rejected by
 the checker. -/
@@ -1496,9 +1496,9 @@ def Scry.checkRuleParts_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.L
     (hdone : Scry.AllOn (Scry.inLfpAgree p db agree) done) :
     (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
     (head : Scry.Head L) ->
-    (hheadEq : (List.getD p.rules ri Scry.defaultRule).head = head) ->
+    (hheadEq : (WordArray.List.getD p.rules ri Scry.defaultRule).head = head) ->
     (body : List Scry.Atom) ->
-    (hbodyEq : (List.getD p.rules ri Scry.defaultRule).body = body) ->
+    (hbodyEq : (WordArray.List.getD p.rules ri Scry.defaultRule).body = body) ->
     (env : Scry.Env L) -> (pids : List Nat) -> (fact : Scry.PFact L) ->
     ((db' : Scry.Db L) -> agree db' -> (rel : Nat) -> (row : List U64) ->
       frozen rel = .true -> Scry.Db.memTuple db rel row = .false ->
@@ -1516,25 +1516,25 @@ def Scry.checkRuleParts_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.L
         Scry.checkAtoms_sound_all p laws db agree frozen db' hincl hclosed hagree env done
           body pids hdone (hnegAll db' hagree) hok hca.1;
       let hbGet : Scry.bodyHolds p db'
-          (List.getD p.rules ri Scry.defaultRule).body env :=
-        @Eq.mpr' (List Scry.Atom)
-          (List.getD p.rules ri Scry.defaultRule).body body
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env :=
+        @Logic.Eq.mpr' (List Scry.Atom)
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body body
           (fun b => Scry.bodyHolds p db' b env) hbodyEq hb;
       let hfhGet : Scry.factHolds p.ops db'
-          (Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env) :=
+          (Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env) :=
         hclosed ri env hri hbGet;
-      let hheadFactEq : Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env =
+      let hheadFactEq : Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env =
           Scry.headFactOf p head env :=
-        Eq.congrArg (fun hd => Scry.headFactOf p hd env) hheadEq;
+        Logic.Eq.congrArg (fun hd => Scry.headFactOf p hd env) hheadEq;
       let hfhHead : Scry.factHolds p.ops db' (Scry.headFactOf p head env) :=
         Scry.factHolds_congr p.ops db'
-          (Scry.headFact p (List.getD p.rules ri Scry.defaultRule) env)
+          (Scry.headFact p (WordArray.List.getD p.rules ri Scry.defaultRule) env)
           (Scry.headFactOf p head env) hheadFactEq hfhGet;
       let heq : fact = Scry.headFactOf p head env :=
         Scry.checkHeadEq_sound p laws head env fact hca.2;
       Scry.factHolds_congr p.ops db'
         (Scry.headFactOf p head env) fact
-        (@Eq.symm (Scry.PFact L) fact (Scry.headFactOf p head env) heq) hfhHead
+        (@Logic.Eq.symm (Scry.PFact L) fact (Scry.headFactOf p head env) heq) hfhHead
 
 /-- **A checked node is in the least fixpoint** (all node kinds). -/
 def Scry.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.ops)
@@ -1544,12 +1544,12 @@ def Scry.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
     (fact : Scry.PFact L) -> (kind : Scry.ProofKind L) ->
     ((db' : Scry.Db L) -> agree db' -> (ri : Nat) ->
       (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true ->
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true ->
       (rel : Nat) -> (row : List U64) -> frozen rel = .true ->
       Scry.Db.memTuple db rel row = .false ->
       Scry.Db.memTuple db' rel row = .false) ->
     ((ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true) ->
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true) ->
     Scry.checkNode p db done fact kind = .true ->
     Scry.inLfpAgree p db agree fact
   | fact, .edb, _hneg, _hokRule, hcheck =>
@@ -1557,16 +1557,16 @@ def Scry.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
   | fact, .rule ri env pids, hneg, hokRule, hcheck =>
     let hb : Nat.lt ri (List.length p.rules) = .true ∧
         Scry.checkRuleParts p db done fact
-          (List.getD p.rules ri Scry.defaultRule).head
-          (List.getD p.rules ri Scry.defaultRule).body env pids = .true :=
+          (WordArray.List.getD p.rules ri Scry.defaultRule).head
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env pids = .true :=
       Scry.ifTrueAnd (Nat.lt ri (List.length p.rules))
         (Scry.checkRuleParts p db done fact
-          (List.getD p.rules ri Scry.defaultRule).head
-          (List.getD p.rules ri Scry.defaultRule).body env pids) hcheck;
+          (WordArray.List.getD p.rules ri Scry.defaultRule).head
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body env pids) hcheck;
     Scry.checkRuleParts_sound_all p laws db agree frozen done hdone
       ri hb.1
-      (List.getD p.rules ri Scry.defaultRule).head rfl
-      (List.getD p.rules ri Scry.defaultRule).body rfl
+      (WordArray.List.getD p.rules ri Scry.defaultRule).head rfl
+      (WordArray.List.getD p.rules ri Scry.defaultRule).body rfl
       env pids fact
       (fun db' ha rel row hfrozen hfalse =>
         hneg db' ha ri hb.1 (hokRule ri hb.1) rel row hfrozen hfalse)
@@ -1576,31 +1576,31 @@ def Scry.checkNode_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
     let h1 : Nat.lt left (List.length done) = .true ∧
         (if Nat.lt right (List.length done) then
           Scry.checkJoin p
-            (Scry.ProofNode.fact (List.getD done left Scry.defaultNode))
-            (Scry.ProofNode.fact (List.getD done right Scry.defaultNode)) fact
+            (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode)) fact
          else Bool.false) = .true :=
       Scry.ifTrueAnd (Nat.lt left (List.length done))
         (if Nat.lt right (List.length done) then
           Scry.checkJoin p
-            (Scry.ProofNode.fact (List.getD done left Scry.defaultNode))
-            (Scry.ProofNode.fact (List.getD done right Scry.defaultNode)) fact
+            (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode))
+            (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode)) fact
          else .false) hcheck;
     let h2 : Nat.lt right (List.length done) = .true ∧
         Scry.checkJoin p
-          (Scry.ProofNode.fact (List.getD done left Scry.defaultNode))
-          (Scry.ProofNode.fact (List.getD done right Scry.defaultNode)) fact = .true :=
+          (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode))
+          (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode)) fact = .true :=
       Scry.ifTrueAnd (Nat.lt right (List.length done))
         (Scry.checkJoin p
-          (Scry.ProofNode.fact (List.getD done left Scry.defaultNode))
-          (Scry.ProofNode.fact (List.getD done right Scry.defaultNode)) fact) h1.2;
+          (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode))
+          (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode)) fact) h1.2;
     let hfa : Scry.inLfpAgree p db agree
-        (Scry.ProofNode.fact (List.getD done left Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db agree) done hdone left h1.1;
     let hfb : Scry.inLfpAgree p db agree
-        (Scry.ProofNode.fact (List.getD done right Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db agree) done hdone right h2.1;
-    let fa := Scry.ProofNode.fact (List.getD done left Scry.defaultNode);
-    let fb := Scry.ProofNode.fact (List.getD done right Scry.defaultNode);
+    let fa := Scry.ProofNode.fact (WordArray.List.getD done left Scry.defaultNode);
+    let fb := Scry.ProofNode.fact (WordArray.List.getD done right Scry.defaultNode);
     Scry.checkJoin_sound_facts p laws db agree
       fa.rel fa.args fa.lat fb.rel fb.args fb.lat fact.rel fact.args fact.lat
       hfa hfb h2.2
@@ -1610,7 +1610,7 @@ def Scry.inLfpAgree_congr {L : Type} (p : Scry.Program L) (db : Scry.Db L)
     (agree : Scry.Db L -> Prop) :
     (f g : Scry.PFact L) -> f = g ->
     Scry.inLfpAgree p db agree f -> Scry.inLfpAgree p db agree g :=
-  fun f g e h => @Eq.substProp (Scry.PFact L)
+  fun f g e h => @Logic.Eq.substProp (Scry.PFact L)
     (fun x => Scry.inLfpAgree p db agree x) f g e h
 
 /-- **Every checked node is in the least fixpoint** (the list induction, all node
@@ -1619,19 +1619,19 @@ def Scry.checkNodes_sound_all {L : Type} (p : Scry.Program L) (laws : Scry.LatLa
     (db : Scry.Db L) (agree : Scry.Db L -> Prop) (frozen : Nat -> Bool)
     (hneg : (db' : Scry.Db L) -> agree db' -> (ri : Nat) ->
       (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true ->
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true ->
       (rel : Nat) -> (row : List U64) -> frozen rel = .true ->
       Scry.Db.memTuple db rel row = .false ->
       Scry.Db.memTuple db' rel row = .false)
     (hokRule : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true) :
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true) :
     (done nodes : List (Scry.ProofNode L)) ->
     Scry.AllOn (Scry.inLfpAgree p db agree) done ->
     Scry.checkNodes p db done nodes = .true ->
     Scry.AllOn (Scry.inLfpAgree p db agree) (Scry.appendAll done nodes)
   | done, .nil, hdone, _ =>
     Scry.AllOn_congr (Scry.inLfpAgree p db agree) done
-      (Scry.appendAll done []) (Eq.symm (Scry.append_nil done)) hdone
+      (Scry.appendAll done []) (Logic.Eq.symm (Scry.append_nil done)) hdone
   | done, .cons n rest, hdone, hcheck =>
     let hcn : Scry.checkNode p db done n.fact n.kind = .true ∧
         Scry.checkNodes p db (Scry.appendAll done [n]) rest = .true :=
@@ -1659,7 +1659,7 @@ conclusion is in the least fixpoint of the extensions that add no absent tuple o
 frozen relation. -/
 def Scry.checkSoundNegStmt {L : Type} (p : Scry.Program L) (frozen : Nat -> Bool)
     (hokRule : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true) :
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true) :
     Prop :=
   (db : Scry.Db L) -> (d : Scry.Derivation L) -> (f : Scry.PFact L) ->
     Scry.Derivation.concl d = .some f ->
@@ -1671,7 +1671,7 @@ def Scry.checkSoundNegStmt {L : Type} (p : Scry.Program L) (frozen : Nat -> Bool
 def Scry.check_sound_neg {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.ops)
     (frozen : Nat -> Bool)
     (hokRule : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-      Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true) :
+      Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true) :
     Scry.checkSoundNegStmt p frozen hokRule :=
   fun db d f hconcl hcheck =>
     let hb : Nat.lt d.root (List.length d.nodes) = .true ∧
@@ -1680,7 +1680,7 @@ def Scry.check_sound_neg {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.
         (Scry.checkNodes p db [] d.nodes) hcheck;
     let hneg : (db' : Scry.Db L) -> Scry.NegTransfer frozen db db' -> (ri : Nat) ->
         (hri : Nat.lt ri (List.length p.rules) = .true) ->
-        Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true ->
+        Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true ->
         (rel : Nat) -> (row : List U64) -> frozen rel = .true ->
         Scry.Db.memTuple db rel row = .false ->
         Scry.Db.memTuple db' rel row = .false :=
@@ -1688,16 +1688,16 @@ def Scry.check_sound_neg {L : Type} (p : Scry.Program L) (laws : Scry.LatLaws p.
     let hnodes : Scry.AllOn (Scry.inLfpAgree p db (Scry.NegTransfer frozen db))
         (Scry.appendAll [] d.nodes) :=
       Scry.checkNodes_sound_all p laws db (Scry.NegTransfer frozen db) frozen hneg hokRule
-        [] d.nodes True.intro hb.2;
+        [] d.nodes Logic.True.intro hb.2;
     let hnodes' : Scry.AllOn (Scry.inLfpAgree p db (Scry.NegTransfer frozen db)) d.nodes :=
       Scry.AllOn_congr (Scry.inLfpAgree p db (Scry.NegTransfer frozen db))
         (Scry.appendAll [] d.nodes) d.nodes rfl hnodes;
     let hroot : Scry.inLfpAgree p db (Scry.NegTransfer frozen db)
-        (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db (Scry.NegTransfer frozen db)) d.nodes hnodes'
         d.root hb.1;
     Scry.inLfpAgree_congr p db (Scry.NegTransfer frozen db)
-      (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) f
+      (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) f
       hconcl.1 hroot
 
 /-- `Bool.not b = true` gives `b = false`. -/
@@ -1717,8 +1717,8 @@ def Scry.Program.negFree {L : Type} (p : Scry.Program L) : Bool :=
 def Scry.ruleNegFree_of_program {L : Type} (p : Scry.Program L)
     (hp : Scry.Program.negFree p = .true) (ri : Nat)
     (hri : Nat.lt ri (List.length p.rules) = .true) :
-    Scry.bodyHasNeg (List.getD p.rules ri Scry.defaultRule).body = .false :=
-  Scry.not_true_false (Scry.bodyHasNeg (List.getD p.rules ri Scry.defaultRule).body)
+    Scry.bodyHasNeg (WordArray.List.getD p.rules ri Scry.defaultRule).body = .false :=
+  Scry.not_true_false (Scry.bodyHasNeg (WordArray.List.getD p.rules ri Scry.defaultRule).body)
     (Scry.allB_getD Scry.Rule.negFree Scry.defaultRule p.rules hp ri hri)
 
 /-- The old, unconditional `inLfp` statement for programs without negation. -/
@@ -1735,10 +1735,10 @@ def Scry.check_sound_negFree {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
   fun db d f hconcl hcheck =>
     let frozen : Nat -> Bool := fun _ => .false;
     let hokRule : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-        Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true :=
+        Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true :=
       fun ri hri =>
         Scry.bodyNegRelsOk_true_of_bodyHasNeg_false frozen
-          (List.getD p.rules ri Scry.defaultRule).body
+          (WordArray.List.getD p.rules ri Scry.defaultRule).body
           (Scry.ruleNegFree_of_program p hp ri hri);
     let hb : Nat.lt d.root (List.length d.nodes) = .true ∧
         Scry.checkNodes p db [] d.nodes = .true :=
@@ -1746,7 +1746,7 @@ def Scry.check_sound_negFree {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
         (Scry.checkNodes p db [] d.nodes) hcheck;
     let hneg : (db' : Scry.Db L) -> True -> (ri : Nat) ->
         (hri : Nat.lt ri (List.length p.rules) = .true) ->
-        Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true ->
+        Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true ->
         (rel : Nat) -> (row : List U64) -> frozen rel = .true ->
         Scry.Db.memTuple db rel row = .false ->
         Scry.Db.memTuple db' rel row = .false :=
@@ -1754,19 +1754,19 @@ def Scry.check_sound_negFree {L : Type} (p : Scry.Program L) (laws : Scry.LatLaw
     let hnodes : Scry.AllOn (Scry.inLfpAgree p db (fun _ => True))
         (Scry.appendAll [] d.nodes) :=
       Scry.checkNodes_sound_all p laws db (fun _ => True) frozen hneg hokRule
-        [] d.nodes True.intro hb.2;
+        [] d.nodes Logic.True.intro hb.2;
     let hnodes' : Scry.AllOn (Scry.inLfpAgree p db (fun _ => True)) d.nodes :=
       Scry.AllOn_congr (Scry.inLfpAgree p db (fun _ => True))
         (Scry.appendAll [] d.nodes) d.nodes rfl hnodes;
     let hroot : Scry.inLfpAgree p db (fun _ => True)
-        (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) :=
+        (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) :=
       Scry.AllOn_getD (Scry.inLfpAgree p db (fun _ => True)) d.nodes hnodes'
         d.root hb.1;
     let hrootOld : Scry.inLfp p db
-        (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) :=
-      fun db' hincl hclosed => hroot db' hincl hclosed True.intro;
+        (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) :=
+      fun db' hincl hclosed => hroot db' hincl hclosed Logic.True.intro;
     Scry.inLfp_congr p db
-      (Scry.ProofNode.fact (List.getD d.nodes d.root Scry.defaultNode)) f
+      (Scry.ProofNode.fact (WordArray.List.getD d.nodes d.root Scry.defaultNode)) f
       hconcl.1 hrootOld
 
 -- ## The full statement
@@ -1781,7 +1781,7 @@ original `Scry.inLfp` statement is proved for negation-free programs by
 def Scry.checkSoundStmt {L : Type} (p : Scry.Program L) : Prop :=
   (frozen : Nat -> Bool) ->
   (hok : (ri : Nat) -> (hri : Nat.lt ri (List.length p.rules) = .true) ->
-    Scry.bodyNegRelsOk frozen (List.getD p.rules ri Scry.defaultRule).body = .true) ->
+    Scry.bodyNegRelsOk frozen (WordArray.List.getD p.rules ri Scry.defaultRule).body = .true) ->
   Scry.checkSoundNegStmt p frozen hok
 
 /-- The full soundness theorem. -/

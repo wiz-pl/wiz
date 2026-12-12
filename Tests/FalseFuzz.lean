@@ -503,7 +503,9 @@ one campaign can be too large for a single program (the frontend elaborates ever
 as a definition), so `runKernel` batches. -/
 def runKernelChunk (qs : Array Query) : IO (Array (Query × String)) := do
   if qs.isEmpty then return #[]
-  let kernel ← IO.FS.readFile "selfhost/Kernel.wiz"
+  -- the kernel's `selfhost.*` imports, inlined by walking them (`Kernel.wiz` imports
+  -- `selfhost.Protected`; `wizRun`'s loader has only the lib modules)
+  let kernel ← Tests.Elab.inlineSelfhostImports (← IO.FS.readFile "selfhost/Kernel.wiz")
   let prog := wizProgram kernel qs
   match ← wizRun prog with
   | none => return #[]

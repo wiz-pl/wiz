@@ -10,7 +10,7 @@ namespace Tests.Elab
 
 /-- Programs for the reuse tests: functions that take a cell apart and rebuild it after one
 or two `case`s on a `Bool` returned by a call; a zipper insertion into a binary tree;
-and a structure updated through calls (`record`, as `drafts/feral/lowered/07`). -/
+and a structure updated through calls (`record`, as `Tests/fixtures/feral/lowered/07`). -/
 def reuseSrc : String := "import Prelude
 inductive T where
   | a (x : Nat) (y : Nat)

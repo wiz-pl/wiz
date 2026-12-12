@@ -116,18 +116,19 @@ partial def findCC (dirs : List String) : IO (Option String) := do
 /-- A C source that round-trips random and boundary `double`s through `wiz_ryu_d2s` and
 `strtod`, from the Ryu block of `runtime/rt_data.inc`. -/
 def ryuRoundTripProgram : IO String := do
+  -- The Ryu implementation moved out of `rt_data.inc` into the shared `rt_ryu.inc`
+  -- (the host runtime and the selfhost's `rt.c` include it); the `wiz_f64_show`
+  -- wrapper stays in `rt_data.inc`.
+  let ryu ← IO.FS.readFile "runtime/rt_ryu.inc"
   let src ← IO.FS.readFile "runtime/rt_data.inc"
-  let start := "#define WIZ_RYU_MANTISSA_BITS"
   let marker := "WIZ_API const char *wiz_f64_show(double a) {"
-  let some head := between? src start marker
-    | throw (IO.userError "runtime/rt_data.inc: no Ryu block (R6): the Float64 printer is not Ryu")
   let tail := (src.splitOn marker).drop 1 |>.headD ""
   let body := (tail.splitOn "}").headD ""
-  if body.isEmpty then
-    throw (IO.userError "runtime/rt_data.inc: wiz_f64_show has no body")
+  if ryu.isEmpty || body.isEmpty then
+    throw (IO.userError "runtime: no Ryu block / wiz_f64_show body (R6)")
   pure <| String.intercalate "" [
     "#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n",
-    "#define WIZ_API static\n", start, head, marker, body, "}\n",
+    "#define WIZ_API static\n", ryu, marker, body, "}\n",
     "static int check(uint64_t bits) {\n",
     "  double d; memcpy(&d, &bits, sizeof d);\n",
     "  char buf[64]; int n = wiz_ryu_d2s(d, buf); buf[n] = 0;\n",

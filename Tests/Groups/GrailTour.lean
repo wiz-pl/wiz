@@ -10,7 +10,7 @@ def tourFiles : List String :=
   ["00-hello", "01-basics", "02-data", "03-structures", "04-classes", "05-vec", "06-proofs",
    "06b-calc", "07-quantities", "08-codata", "09-ffi", "10-hdl", "11-mistakes", "12-scry"]
 
-def tourCase (f : String) : Case :=
+def tourCase (f : String) (limitSecs : Nat := 300) : Case :=
   { name := s!"examples/tour/{f}.wiz", run := fun _ => do
       let p := s!"examples/tour/{f}"
       let dir ← mkTree [
@@ -24,7 +24,7 @@ def tourCase (f : String) : Case :=
       let tc : Toolchain := { tc with
         cacheDir := some (← tc.cacheDir.getDM IO.FS.createTempDir)
         searchPath := tc.searchPath ++ [System.FilePath.mk "hdl/src", System.FilePath.mk "scry/src"] }
-      let (res, _) ← runTests dir tc
+      let (res, _) ← runTests dir tc (testTimeoutMs := some (1000 * limitSecs))
       checkEq 1 res.size
       for t in res do
         if !t.ok && (t.message.splitOn "gmp.h").length > 1 then
@@ -65,7 +65,7 @@ def tourGroup : Group where
           names := names.push e.fileName
         let want := tourFiles.flatMap fun f => [f ++ ".expected", f ++ ".wiz"]
         checkEq (want.toArray.qsort (· < ·)).toList (names.qsort (· < ·)).toList } ::
-    (tourFiles.map tourCase ++ [tourNewCase])
+    (tourFiles.map (fun f => tourCase f (if f == "10-hdl" then 900 else 300)) ++ [tourNewCase])
 
 builtin_initialize registerGroup tourGroup
 

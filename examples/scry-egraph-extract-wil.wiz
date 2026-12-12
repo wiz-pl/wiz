@@ -29,9 +29,9 @@ def fn : Wil.Func :=
 
 def p : Wil.Program := Wil.program [fn]
 
-def s0 : Scry.WgeStats := Scry.wgeRewriteProgram 0 p
-def s1 : Scry.WgeStats := Scry.wgeRewriteProgram 1 p
-def s8 : Scry.WgeStats := Scry.wgeRewriteProgram 8 p
+def s0 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 0 p
+def s1 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 1 p
+def s8 : Scry.EgraphExtract.WgeStats := Scry.EgraphExtract.wgeRewriteProgram 8 p
 
 def stmtAt : List Wil.Stmt → Nat → Option Wil.Stmt
   | .nil, _ => .none

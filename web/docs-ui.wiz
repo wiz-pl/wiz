@@ -7,27 +7,55 @@ import Web.Search
 
 `web/scroll-search.js` mounts this on `#results`; the index and the box's text arrive as
 `wiz_loom_effect "search" kind value`. The matching and the hit markup are
-`Web.Search`'s; the page keeps the input, Enter/Escape and the `location`.
+`Web.Search`'s; the page keeps the input, Enter/Escape and the `location`. The state is a
+`Web.Loom.Session` (`Web.Loom.Shell`), so a result re-renders once: only the hits' subtree
+changes, against the tree the last render produced.
 -/
 link_c "js.c"
+link_c "step.c"   -- the browser ABI's i32 word entry (`wiz_step`, web/step.c)
 extern "js_patch" Js.patch : String → IO Unit
 
+/-- The search has no message of its own: every change arrives as an effect, so the app
+is a `Web.Loom.LiveApp` with one never-dispatched message (the shell needs the app's type). -/
 inductive DocsMsg where
   | none
 
-def app : Loom.App Search.Model DocsMsg := Loom.App.mk Search.initial
-  (fun _ s => s)
-  (fun s => Search.view s)
+def app : Web.Loom.LiveApp Web.Search.Model DocsMsg := Web.Loom.LiveApp.mk Web.Search.initial
+  (fun _ _ s => s)
+  (fun s => Web.Search.view s)
 
-def patched (s s' : Search.Model) : IO Search.Model := do
-  Js.patch (Loom.App.patches app s s');
-  IO.pure s'
+/-- The search's effect interpreter. `web/scroll-search.js` sends the host's results as
+`wiz_loom_effect "search" kind a`, so the `"search"` kind is the page's envelope and the
+`kind` argument inside it is the model's (`"index"`, `"query"`); a flat `"index"`/`"query"`
+kind is accepted too (the fixture in `web/search_gen.wiz` and the tests speak it). Without
+this the host's every effect was `Web.Search.effect`'s unknown kind and the box did nothing. -/
+def applyEffect (s : Web.Search.Model) (kind a b : String) : Web.Search.Model :=
+  match String.eq kind "search" with
+  | .true => Web.Search.effect s a b ""
+  | .false => Web.Search.effect s kind a b
 
-def init : Search.Model := Search.initial
-def html (s : Search.Model) : String := Loom.App.html app s
-def step (s : Search.Model) (_ev : String) : IO Search.Model := IO.pure s
-def effect (s : Search.Model) (kind a b : String) : IO Search.Model :=
-  patched s (Search.effect s kind a b)
+/-- The search's shell: its app and its one effect interpreter. The search asks the host
+for nothing (the box's text arrives as an effect), so its requests are always `[]`; and
+it has no key that consumes the default. The session, the step, the one render per event
+and `"batch"` are `Web.Loom.Shell`'s. -/
+def shell : Web.Loom.Shell Web.Search.Model DocsMsg :=
+  Web.Loom.Shell.mk app applyEffect
+    (fun _ => "[]")
+    (fun _ _ => .false)
+
+def patched (r : Web.Loom.Session Web.Search.Model DocsMsg × String) :
+    IO (Web.Loom.Session Web.Search.Model DocsMsg) := do
+  Js.patch r.2;
+  IO.pure r.1
+
+def init : Web.Loom.Session Web.Search.Model DocsMsg := Web.Loom.Shell.session shell
+def html (s : Web.Loom.Session Web.Search.Model DocsMsg) : String := Web.Loom.Shell.html shell s
+def step (s : Web.Loom.Session Web.Search.Model DocsMsg) (ev : String) :
+    IO (Web.Loom.Session Web.Search.Model DocsMsg) :=
+  patched (Web.Loom.Shell.step shell s ev)
+def effect (s : Web.Loom.Session Web.Search.Model DocsMsg) (kind a b : String) :
+    IO (Web.Loom.Session Web.Search.Model DocsMsg) :=
+  patched (Web.Loom.Shell.apply shell s kind a b)
 
 export "wiz_loom_init" init
 export "wiz_loom_html" html

@@ -26,12 +26,12 @@ namespace Tests.ScryCert
 /-- An example file's `main`, under the interpreter, with every library importable. -/
 def interp (name expected : String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs (src ++ "\n#eval main") [expected]
+  Elab.okLibs ("import Deriving\n" ++ src ++ "\n#eval main") [expected]
 
 /-- The example with extra `#eval` probes appended, expecting their printed values. -/
 def probes (name : String) (extra : String) (expected : List String) : IO Unit := do
   let src ← IO.FS.readFile s!"examples/{name}.wiz"
-  Elab.okLibs (src ++ "\n" ++ extra) expected
+  Elab.okLibs ("import Deriving\n" ++ src ++ "\n" ++ extra) expected
 
 /-- The same example compiled to C and to LLVM. -/
 def compiled (name expected : String) : IO Unit := do

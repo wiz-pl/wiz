@@ -232,7 +232,13 @@ For a machine with no network at all, `grail vendor` copies the lock's registry 
 into `vendor/` (content-addressed, with `vendor/index.sexpr`) without changing the lock;
 commit `vendor/` and use `grail fetch --locked --offline --vendor vendor` (or
 `Package.set "vendor" "vendor"`) and `grail build`. `grail cache path|list|verify`
-inspects the shared archive and package store.
+inspects the shared archive and package store. `grail cache verify` is an integrity
+scan of the download and package stores (it re-hashes every archive and checks every
+unpacked tree's stamp); it is not the elaboration cache's `wiz cache verify`, which is
+a separate store, not the same entries under another name. `wiz cache verify` is the
+one that asks which toolchain, rig and target wrote a manifest and refuses a foreign one
+([building.md](building.md)); `grail cache verify` has no toolchain of its own to ask
+about, it checks the archives and the unpacked trees.
 
 `Package.require` and `Package.dep` are deliberately different: `require` names a
 version range that the index resolves, `dep` names a git source (URL and revision) that

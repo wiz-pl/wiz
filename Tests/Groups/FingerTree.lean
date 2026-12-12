@@ -20,13 +20,13 @@ def fingerTreeGroup : Group where
     { name := "the tree checks: push, pushFront, append, get and ofList read back", run := fun _ =>
         okLibs ("import FingerTree\n" ++
           "def q : Seq Nat := Seq.push (Seq.push (Seq.push Seq.empty 1) 2) 3\n" ++
-          "#eval Seq.toList q\n" ++
-          "#eval Seq.size q\n" ++
-          "#eval Seq.get q 1\n" ++
-          "#eval Seq.get q 9\n" ++
-          "#eval Seq.toList (Seq.ofList [1, 2, 3, 4, 5])\n" ++
-          "#eval Seq.toList (Seq.pushFront q 0)\n" ++
-          "#eval Seq.toList (Seq.append q (Seq.ofList [4, 5]))\n")
+          "#term Seq.toList q\n" ++
+          "#term Seq.size q\n" ++
+          "#term Seq.get q 1\n" ++
+          "#term Seq.get q 9\n" ++
+          "#term Seq.toList (Seq.ofList [1, 2, 3, 4, 5])\n" ++
+          "#term Seq.toList (Seq.pushFront q 0)\n" ++
+          "#term Seq.toList (Seq.append q (Seq.ofList [4, 5]))\n")
           [
             ".cons 1 (.cons 2 (.cons 3 .nil))",
             "3",
@@ -53,9 +53,9 @@ def fingerTreeGroup : Group where
           "  FT.measure_eq listLaw q\n" ++
           "def mq : Nat := Seq.measure q\n" ++
           "def lq : List Nat := Seq.measure q\n" ++
-          "#eval mq\n" ++
-          "#eval lq\n" ++
-          "#eval Nat.beq (Seq.size q) 3\n")
+          "#term mq\n" ++
+          "#term lq\n" ++
+          "#term Nat.beq (Seq.size q) 3\n")
           [
             "6",
             ".cons 1 (.cons 2 (.cons 3 .nil))",
@@ -83,8 +83,8 @@ def fingerTreeGroup : Group where
           "  match Seq.popFront q with\n" ++
           "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
-          "#eval popQ\n" ++
-          "#eval popFrontQ\n")
+          "#term popQ\n" ++
+          "#term popFrontQ\n")
           [
             ".some (.cons 1 (.cons 2 .nil), 3)",
             ".some (.cons 2 (.cons 3 .nil), 1)"
@@ -115,12 +115,12 @@ def fingerTreeGroup : Group where
           "  match popFrontN 4 q with\n" ++
           "  | .some (t, x) => .some (Seq.toList t, x)\n" ++
           "  | .none => .none\n" ++
-          "#eval pop4List\n" ++
-          "#eval front4List\n" ++
-          "#eval Seq.get q 9\n" ++
-          "#eval Seq.get q 10\n" ++
-          "#eval Seq.size q\n" ++
-          "#eval Seq.toList (Seq.pushFront q 100)\n")
+          "#term pop4List\n" ++
+          "#term front4List\n" ++
+          "#term Seq.get q 9\n" ++
+          "#term Seq.get q 10\n" ++
+          "#term Seq.size q\n" ++
+          "#term Seq.toList (Seq.pushFront q 100)\n")
           [
             ".some (.cons 0 (.cons 1 (.cons 2 (.cons 3 (.cons 4 (.cons 5 .nil))))), 6)",
             ".some (.cons 4 (.cons 5 (.cons 6 (.cons 7 (.cons 8 (.cons 9 .nil))))), 3)",

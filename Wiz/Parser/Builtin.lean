@@ -312,6 +312,7 @@ continue onto a line starting at the command's column.
 | `command.axiom`              | "axiom" ident [".{" [us] "}"] [binders] ":" T |
 | `command.check`              | "#check" term |
 | `command.reduce`             | "#reduce" term |
+| `command.term`               | "#term" term (`#eval`'s old printer: the kernel term, stage 21u) |
 | `command.declareSyntaxCat`   | "declare_syntax_cat" ident ["(" "keywords" ":=" ident ")"] |
 | `command.syntax`             | "syntax" [":" prec] [name] [priority] [stx+] ":" ident |
 | `command.inductive`          | "inductive" ident [".{" us "}"] [binders] [":" T] "where" [ctors] ["deriving" C,+] |
@@ -383,6 +384,8 @@ def commandLeading : List LeadingParser := [
   { kind := "command.printAxioms", prec := maxPrec, p := seqs ["#print", nonReserved "axioms", ident] },
   { kind := "command.reduce", prec := maxPrec, p := seqs ["#reduce", term] },
   { kind := "command.eval", prec := maxPrec, p := seqs ["#eval", term] },
+  -- (21u) the kernel term: what `#eval` printed before it printed through `Repr`
+  { kind := "command.term", prec := maxPrec, p := seqs ["#term", term] },
   -- `#plot expr`: evaluate a `Plot.Chart` and emit its infoview widget (lib/Plot.wiz)
   { kind := "command.plot", prec := maxPrec, p := seqs ["#plot", term] },
   { kind := "command.erase", prec := maxPrec, p := seqs ["#erase", ident] },
@@ -440,6 +443,10 @@ def commandLeading : List LeadingParser := [
   -- 6h (S2): `attribute [simp] f` (and `[simp 500] f`) puts a theorem in the default set
   { kind := "command.attrSimp", prec := maxPrec,
     p := seqs ["attribute", "[", nonReserved "simp", optional num, "]", ident] },
+  -- a definition may be used in pattern position (Lean's `match_pattern`): `match x with
+  -- | f p q => …` reads `f`'s body with `p`/`q` for its parameters
+  { kind := "command.attrMatchPattern", prec := maxPrec,
+    p := seqs ["attribute", "[", nonReserved "match_pattern", "]", ident] },
   -- P0: `attribute [hint] f`, `[hint 500] f` (priority) and `[hint intro] f` (kind)
   { kind := "command.attrHint", prec := maxPrec,
     p := seqs ["attribute", "[", nonReserved "hint", optional num, "]", ident] },
@@ -572,7 +579,22 @@ def tables : ParserTables :=
   -- `import` is no longer a `command` rule, but it stays reserved: it is a keyword of the
   -- fixed header (`importDescr`), parsed by `parseCommand` before the command category,
   -- and `def import := 1` is an error as before.
+  -- `import` is PROTECTED, not merely reserved: the header is parsed before any module is
+  -- loaded, so a `syntax` rule claiming `import` (or the `command.import` kind) would make an
+  -- importer unreadable until its dependencies had been elaborated — exactly what the header
+  -- avoids. This is the generic mechanism, and `import` is its first user; `addSyntax`
+  -- enforces it (`Wiz/Parser/SyntaxCmd.lean`).
   let t := t.addTokens ["import"]
+  -- `do` and `←` are the same case as `import`: `lib/Prelude.wiz` declares them
+  -- (`declare_syntax_cat doSeq`, `syntax "do" doSeq`, `syntax (name := bind) ident "←" …`),
+  -- but `readToken` can only read a token that is ALREADY in the table — so the prelude's own
+  -- declarations cannot be read, and its `def`s that use `do` fail with `unknown identifier do`
+  -- (measured: deleting the selfhost's hand-written seed took `=selfhost` from 231/0 to 93/138).
+  -- The token has to come from the fixed table; only the *rules* belong in the prelude.
+  let t := t.addTokens ["do", "←"]
+  let t := { t with
+    protectedKinds := t.protectedKinds.push "command.import"
+    protectedTokens := t.protectedTokens.push "import" }
   ["term", "command", "level", "tactic"].foldl addMetaParsers t
 
 /-- The number of children a descriptor adds to its node, when that is fixed. -/

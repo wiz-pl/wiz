@@ -184,8 +184,14 @@ def lookupVendor (dir : System.FilePath) (sha256 : String) : IO (Option System.F
     let f := dir / (sha256 ++ ext)
     if ← f.pathExists then return some f
   if ← dir.isDir then
+    -- the sidecar is found by PREFIX, and a directory can hold more than one (`HASH.wizr` and
+    -- `HASH.wizc`): take the first in sorted order, not the first the filesystem lists, so the
+    -- answer does not depend on `readDir`'s order
+    let mut hits : Array System.FilePath := #[]
     for e in ← dir.readDir do
-      if e.fileName.startsWith (sha256 ++ ".") then return some e.path
+      if e.fileName.startsWith (sha256 ++ ".") then hits := hits.push e.path
+    if let some p := (hits.qsort (fun a b => a.toString < b.toString)).toList.head? then  -- complexity: ok (a handful of hash files)
+      return some p
   pure none
 
 /-- The `curl` arguments for a download. `--` ends the options before the URL: a

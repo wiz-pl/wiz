@@ -1,0 +1,370 @@
+import Int
+import Nat
+import Text
+import Dist.TwoPhaseFinite
+import Dist.Checker
+/-!
+# CxMachine: the settlement-cycle machine for `Dist.Checker`
+
+The settlement cycle as a finite transition system: one clearing account, the payments
+and their status, the days already closed and the sweep's last balance read. The
+operations are the cycle's (`earn`, `readNet`, `settle`, `complete`, `refuse`); the
+forbidden state is the account paying out, or having on its way, more than it ever held.
+
+`Scry.CxMachine.cxSpecModel` reads the balance again at the on-its-way read (the specification's
+order); `Scry.CxMachine.cxCodeModel` uses the balance the sweep read earlier (the code's order).
+The small alphabet and the initial credit make the reachable set finite, so the proved
+`Dist.Checker` can settle the safe order (`ok`) and print the code order's counterexample
+(`bad path`).
+
+This module is the instantiation the readiness report calls step 3. It does
+not ingest `schedules.json` and does not compare the two machines' states; that is the
+`Correctness.wiz` differential (step 4).
+-/
+
+/-- A payment's state. -/
+inductive Scry.CxMachine.CxStatus where
+  | inFlight
+  | done
+  | refused
+
+/-- One payment: an amount and its state. -/
+structure Scry.CxMachine.CxPay where
+  amt : Int
+  status : Scry.CxMachine.CxStatus
+
+/-- The settlement cycle's state: what the clearing account earned, the payments (and
+whether they are on their way), the days already closed, and the sweep's balance read. -/
+structure Scry.CxMachine.CxState where
+  earned : Int
+  pays : List Scry.CxMachine.CxPay
+  closed : List Nat
+  /-- the sweep's read of the clearing account's balance -/
+  seen : Option Int
+
+/-- The cycle's operations. -/
+inductive Scry.CxMachine.CxOp where
+  | earn (a : Int)
+  | readNet
+  | settle (d : Nat)
+  | complete (i : Nat)
+  | refuse (i : Nat)
+
+/-- `Int.beq` is sound. -/
+def Scry.CxMachine.cxIntBeqSound : (a b : Int) → Int.beq a b = .true → a = b
+  | .ofNat m, .ofNat n, h => Logic.Eq.congrArg Int.ofNat (Nat.beq_eq m n h)
+  | .negSucc m, .negSucc n, h => Logic.Eq.congrArg Int.negSucc (Nat.beq_eq m n h)
+  | .ofNat _, .negSucc _, h => absurd h.1
+  | .negSucc _, .ofNat _, h => absurd h.1
+
+/-- `Int.beq` is reflexive. -/
+def Scry.CxMachine.cxIntBeqRefl : (a : Int) → Int.beq a a = .true
+  | .ofNat n => TwoPC.natBeqRefl n
+  | .negSucc n => TwoPC.natBeqRefl n
+
+-- ## Boolean equality on states
+
+/-- Equality of statuses. -/
+def Scry.CxMachine.cxStatusEq : Scry.CxMachine.CxStatus → Scry.CxMachine.CxStatus → Bool
+  | .inFlight, .inFlight => .true
+  | .done, .done => .true
+  | .refused, .refused => .true
+  | _, _ => .false
+
+/-- `Scry.CxMachine.cxStatusEq` is sound. -/
+def Scry.CxMachine.cxStatusEq_sound : (a b : Scry.CxMachine.CxStatus) → Scry.CxMachine.cxStatusEq a b = .true → a = b
+  | .inFlight, .inFlight, _ => rfl
+  | .done, .done, _ => rfl
+  | .refused, .refused, _ => rfl
+  | .inFlight, .done, h => absurd h.1
+  | .inFlight, .refused, h => absurd h.1
+  | .done, .inFlight, h => absurd h.1
+  | .done, .refused, h => absurd h.1
+  | .refused, .inFlight, h => absurd h.1
+  | .refused, .done, h => absurd h.1
+
+/-- `Scry.CxMachine.cxStatusEq` is reflexive. -/
+def Scry.CxMachine.cxStatusEq_refl : (a : Scry.CxMachine.CxStatus) → Scry.CxMachine.cxStatusEq a a = .true
+  | .inFlight => rfl
+  | .done => rfl
+  | .refused => rfl
+
+/-- `Scry.CxMachine.cxStatusEq` is complete. -/
+def Scry.CxMachine.cxStatusEq_complete : (a b : Scry.CxMachine.CxStatus) → a = b → Scry.CxMachine.cxStatusEq a b = .true :=
+  fun (a b : Scry.CxMachine.CxStatus) (h : a = b) =>
+    Logic.Eq.substProp (fun (z : Scry.CxMachine.CxStatus) => Scry.CxMachine.cxStatusEq a z = .true) h
+      (Scry.CxMachine.cxStatusEq_refl a)
+
+/-- Equality of payments. -/
+def Scry.CxMachine.cxPayEq (a b : Scry.CxMachine.CxPay) : Bool :=
+  Bool.and (Int.beq a.amt b.amt) (Scry.CxMachine.cxStatusEq a.status b.status)
+
+/-- Equality of payments from equal fields. -/
+def Scry.CxMachine.cxPay_mk_congr (a a' : Int) (s s' : Scry.CxMachine.CxStatus) (ha : a = a') (hs : s = s') :
+    Scry.CxMachine.CxPay.mk a s = Scry.CxMachine.CxPay.mk a' s' :=
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => Scry.CxMachine.CxPay.mk z s) ha)
+    (Logic.Eq.congrArg (fun (z : Scry.CxMachine.CxStatus) => Scry.CxMachine.CxPay.mk a' z) hs)
+
+/-- `Scry.CxMachine.cxPayEq` is sound. -/
+def Scry.CxMachine.cxPayEq_sound (a b : Scry.CxMachine.CxPay) (h : Scry.CxMachine.cxPayEq a b = .true) : a = b :=
+  Scry.CxMachine.cxPay_mk_congr a.amt b.amt a.status b.status
+    (Scry.CxMachine.cxIntBeqSound a.amt b.amt
+      (Trace.Bool.and_true_left (Int.beq a.amt b.amt) (Scry.CxMachine.cxStatusEq a.status b.status) h))
+    (Scry.CxMachine.cxStatusEq_sound a.status b.status
+      (Trace.Bool.and_true_right (Int.beq a.amt b.amt) (Scry.CxMachine.cxStatusEq a.status b.status) h))
+
+/-- `Scry.CxMachine.cxPayEq` is reflexive. -/
+def Scry.CxMachine.cxPayEq_refl (a : Scry.CxMachine.CxPay) : Scry.CxMachine.cxPayEq a a = .true :=
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.amt a.amt) (Scry.CxMachine.cxStatusEq a.status a.status))
+    (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.amt) (Scry.CxMachine.cxStatusEq_refl a.status))
+
+/-- `Scry.CxMachine.cxPayEq` is complete. -/
+def Scry.CxMachine.cxPayEq_complete (a b : Scry.CxMachine.CxPay) (h : a = b) : Scry.CxMachine.cxPayEq a b = .true :=
+  Logic.Eq.substProp (fun (z : Scry.CxMachine.CxPay) => Scry.CxMachine.cxPayEq a z = .true) h (Scry.CxMachine.cxPayEq_refl a)
+
+/-- Equality of optional integers. -/
+def Scry.CxMachine.cxOptIntEq : Option Int → Option Int → Bool
+  | .none, .none => .true
+  | .some a, .some b => Int.beq a b
+  | _, _ => .false
+
+/-- `Scry.CxMachine.cxOptIntEq` is sound. -/
+def Scry.CxMachine.cxOptIntEq_sound : (a b : Option Int) → Scry.CxMachine.cxOptIntEq a b = .true → a = b
+  | .none, .none, _ => rfl
+  | .some a, .some b, h => Logic.Eq.congrArg (fun (z : Int) => Option.some z) (Scry.CxMachine.cxIntBeqSound a b h)
+  | .none, .some _, h => absurd h.1
+  | .some _, .none, h => absurd h.1
+
+/-- `Scry.CxMachine.cxOptIntEq` is reflexive. -/
+def Scry.CxMachine.cxOptIntEq_refl : (a : Option Int) → Scry.CxMachine.cxOptIntEq a a = .true
+  | .none => rfl
+  | .some a => Scry.CxMachine.cxIntBeqRefl a
+
+/-- `Scry.CxMachine.cxOptIntEq` is complete. -/
+def Scry.CxMachine.cxOptIntEq_complete : (a b : Option Int) → a = b → Scry.CxMachine.cxOptIntEq a b = .true :=
+  fun (a b : Option Int) (h : a = b) =>
+    Logic.Eq.substProp (fun (z : Option Int) => Scry.CxMachine.cxOptIntEq a z = .true) h
+      (Scry.CxMachine.cxOptIntEq_refl a)
+
+/-- Equality of states. -/
+def Scry.CxMachine.cxStateEq (a b : Scry.CxMachine.CxState) : Bool :=
+  Bool.and (Int.beq a.earned b.earned)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
+        (Scry.CxMachine.cxOptIntEq a.seen b.seen)))
+
+/-- Equality of states from equal fields. -/
+def Scry.CxMachine.cxState_mk_congr (earned earned' : Int) (pays pays' : List Scry.CxMachine.CxPay)
+    (closed closed' : List Nat) (seen seen' : Option Int)
+    (he : earned = earned') (hp : pays = pays') (hc : closed = closed') (hs : seen = seen') :
+    Scry.CxMachine.CxState.mk earned pays closed seen = Scry.CxMachine.CxState.mk earned' pays' closed' seen' :=
+  Logic.Eq.trans (Logic.Eq.congrArg (fun (z : Int) => Scry.CxMachine.CxState.mk z pays closed seen) he)
+    (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : List Scry.CxMachine.CxPay) => Scry.CxMachine.CxState.mk earned' z closed seen) hp)
+      (Logic.Eq.trans (Logic.Eq.congrArg (fun (z : List Nat) => Scry.CxMachine.CxState.mk earned' pays' z seen) hc)
+        (Logic.Eq.congrArg (fun (z : Option Int) => Scry.CxMachine.CxState.mk earned' pays' closed' z) hs)))
+
+/-- `Scry.CxMachine.cxStateEq` is sound. -/
+def Scry.CxMachine.cxStateEq_sound (a b : Scry.CxMachine.CxState) (h : Scry.CxMachine.cxStateEq a b = .true) : a = b :=
+  let h1 := Trace.Bool.and_true_left (Int.beq a.earned b.earned)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (Scry.CxMachine.cxOptIntEq a.seen b.seen))) h;
+  let h2 := Trace.Bool.and_true_right (Int.beq a.earned b.earned)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays b.pays)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (Scry.CxMachine.cxOptIntEq a.seen b.seen))) h;
+  let h2a := Trace.Bool.and_true_left (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays b.pays)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (Scry.CxMachine.cxOptIntEq a.seen b.seen)) h2;
+  let h2b := Trace.Bool.and_true_right (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays b.pays)
+    (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed) (Scry.CxMachine.cxOptIntEq a.seen b.seen)) h2;
+  let h3a := Trace.Bool.and_true_left (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
+    (Scry.CxMachine.cxOptIntEq a.seen b.seen) h2b;
+  let h3b := Trace.Bool.and_true_right (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed b.closed)
+    (Scry.CxMachine.cxOptIntEq a.seen b.seen) h2b;
+  Scry.CxMachine.cxState_mk_congr a.earned b.earned a.pays b.pays a.closed b.closed a.seen b.seen
+    (Scry.CxMachine.cxIntBeqSound a.earned b.earned h1)
+    (Dist.TwoPhaseFinite.List.eqBy_sound Scry.CxMachine.cxPayEq Scry.CxMachine.cxPayEq_sound a.pays b.pays h2a)
+    (Dist.TwoPhaseFinite.List.eqBy_sound Nat.beq Nat.beq_eq a.closed b.closed h3a)
+    (Scry.CxMachine.cxOptIntEq_sound a.seen b.seen h3b)
+
+/-- `Scry.CxMachine.cxStateEq` is reflexive. -/
+def Scry.CxMachine.cxStateEq_refl (a : Scry.CxMachine.CxState) : Scry.CxMachine.cxStateEq a a = .true :=
+  Logic.Iff.mpr (Logic.Bool.and_eq_true (Int.beq a.earned a.earned)
+      (Bool.and (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays a.pays)
+        (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed) (Scry.CxMachine.cxOptIntEq a.seen a.seen))))
+    (Logic.And.intro (Scry.CxMachine.cxIntBeqRefl a.earned)
+      (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhaseFinite.List.eqBy Scry.CxMachine.cxPayEq a.pays a.pays)
+          (Bool.and (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed) (Scry.CxMachine.cxOptIntEq a.seen a.seen)))
+        (Logic.And.intro (Dist.TwoPhaseFinite.List.eqBy_refl Scry.CxMachine.cxPayEq Scry.CxMachine.cxPayEq_refl a.pays)
+          (Logic.Iff.mpr (Logic.Bool.and_eq_true (Dist.TwoPhaseFinite.List.eqBy Nat.beq a.closed a.closed)
+              (Scry.CxMachine.cxOptIntEq a.seen a.seen))
+            (Logic.And.intro
+              (Dist.TwoPhaseFinite.List.eqBy_refl Nat.beq (fun (n : Nat) => TwoPC.natBeqRefl n) a.closed)
+              (Scry.CxMachine.cxOptIntEq_refl a.seen))))))
+
+/-- `Scry.CxMachine.cxStateEq` is complete. -/
+def Scry.CxMachine.cxStateEq_complete (a b : Scry.CxMachine.CxState) (h : a = b) : Scry.CxMachine.cxStateEq a b = .true :=
+  Logic.Eq.substProp (fun (z : Scry.CxMachine.CxState) => Scry.CxMachine.cxStateEq a z = .true) h
+    (Scry.CxMachine.cxStateEq_refl a)
+
+-- ## Reading states
+
+/-- `a ≤ b` on integers, decided. -/
+def Scry.CxMachine.cxIntNonNeg (a : Int) : Bool :=
+  match a with
+  | .ofNat _ => .true
+  | .negSucc _ => .false
+
+/-- `a ≤ b` on integers. -/
+def Scry.CxMachine.cxLe (a b : Int) : Bool := Scry.CxMachine.cxIntNonNeg (b - a)
+
+/-- `a < b` on integers. -/
+def Scry.CxMachine.cxLt (a b : Int) : Bool := Scry.CxMachine.cxLe (a + 1) b
+
+/-- Sum a function over a payment list. -/
+def Scry.CxMachine.cxSum (f : Scry.CxMachine.CxPay → Int) : List Scry.CxMachine.CxPay → Int
+  | .nil => 0
+  | .cons p ps => f p + Scry.CxMachine.cxSum f ps
+
+/-- What has been paid out (completed payments). -/
+def Scry.CxMachine.cxPaidOut (s : Scry.CxMachine.CxState) : Int :=
+  Scry.CxMachine.cxSum (fun (p : Scry.CxMachine.CxPay) => if Scry.CxMachine.cxStatusEq p.status .done then p.amt else 0) s.pays
+
+/-- What is on its way (in flight). -/
+def Scry.CxMachine.cxInFlight (s : Scry.CxMachine.CxState) : Int :=
+  Scry.CxMachine.cxSum (fun (p : Scry.CxMachine.CxPay) => if Scry.CxMachine.cxStatusEq p.status .inFlight then p.amt else 0) s.pays
+
+/-- How many payments are on their way. -/
+def Scry.CxMachine.cxInFlightCount (s : Scry.CxMachine.CxState) : Int :=
+  Scry.CxMachine.cxSum (fun (p : Scry.CxMachine.CxPay) => if Scry.CxMachine.cxStatusEq p.status .inFlight then 1 else 0) s.pays
+
+/-- The clearing account's posted balance. -/
+def Scry.CxMachine.cxPosted (s : Scry.CxMachine.CxState) : Int := s.earned - Scry.CxMachine.cxPaidOut s
+
+/-- The forbidden state: the account pays out, or has on its way, more than it ever held. -/
+def Scry.CxMachine.cxBad (s : Scry.CxMachine.CxState) : Bool := Scry.CxMachine.cxLt (Scry.CxMachine.cxPosted s - Scry.CxMachine.cxInFlight s) 0
+
+/-- Membership of a day in the closed list. -/
+def Scry.CxMachine.cxMemNat (n : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons x xs => if Nat.beq n x then .true else Scry.CxMachine.cxMemNat n xs
+
+/-- No day is closed twice. -/
+def Scry.CxMachine.cxNodup : List Nat → Bool
+  | .nil => .true
+  | .cons x xs => if Scry.CxMachine.cxMemNat x xs then .false else Scry.CxMachine.cxNodup xs
+
+/-- Every payment is positive. -/
+def Scry.CxMachine.cxAllPos : List Scry.CxMachine.CxPay → Bool
+  | .nil => .true
+  | .cons p ps => if Scry.CxMachine.cxLt 0 p.amt then Scry.CxMachine.cxAllPos ps else .false
+
+/-- The payment at `i`, if any. -/
+def Scry.CxMachine.cxPayAt : List Scry.CxMachine.CxPay → Nat → Option Scry.CxMachine.CxPay
+  | .nil, _ => .none
+  | .cons p ps, .zero => .some p
+  | .cons p ps, .succ k => Scry.CxMachine.cxPayAt ps k
+
+/-- Set the status at `i`; out of range is unchanged. -/
+def Scry.CxMachine.cxSetStatus : Nat → Scry.CxMachine.CxStatus → List Scry.CxMachine.CxPay → List Scry.CxMachine.CxPay
+  | _, _, .nil => .nil
+  | .zero, st, .cons p ps => .cons { p with status := st } ps
+  | .succ k, st, .cons p ps => .cons p (Scry.CxMachine.cxSetStatus k st ps)
+
+-- ## The transition relation
+
+/-- One step of the settlement cycle. `atomic = true` re-reads the balance at the
+on-its-way read (the specification's order); `atomic = false` uses the balance the sweep
+read earlier (the code's order). -/
+def Scry.CxMachine.cxStep (atomic : Bool) (s : Scry.CxMachine.CxState) : Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState
+  | .earn a => .some { s with earned := s.earned + a }
+  | .readNet => .some { s with seen := .some (Scry.CxMachine.cxPosted s) }
+  | .settle d =>
+    let net := if atomic then .some (Scry.CxMachine.cxPosted s) else s.seen;
+    match net with
+    | .none => .none
+    | .some n =>
+      if Scry.CxMachine.cxMemNat d s.closed then .none
+      else if Bool.or (Scry.CxMachine.cxLe n 0) (Bool.not (Int.beq (Scry.CxMachine.cxInFlightCount s) 0)) then
+        .some { s with closed := List.append s.closed (List.cons d .nil), seen := .none }
+      else
+        .some { s with
+                pays := List.append s.pays (List.cons (Scry.CxMachine.CxPay.mk n .inFlight) .nil),
+                closed := List.append s.closed (List.cons d .nil),
+                seen := .none }
+  | .complete i =>
+    match Scry.CxMachine.cxPayAt s.pays i with
+    | .some p =>
+      if Scry.CxMachine.cxStatusEq p.status .inFlight then
+        .some { s with pays := Scry.CxMachine.cxSetStatus i .done s.pays }
+      else .none
+    | .none => .none
+  | .refuse i =>
+    match Scry.CxMachine.cxPayAt s.pays i with
+    | .some p =>
+      if Scry.CxMachine.cxStatusEq p.status .inFlight then
+        .some { s with pays := Scry.CxMachine.cxSetStatus i .refused s.pays }
+      else .none
+    | .none => .none
+
+/-- The successors of a state under an operation alphabet (only enabled operations). -/
+def Scry.CxMachine.cxSucc (step : Scry.CxMachine.CxState → Scry.CxMachine.CxOp → Option Scry.CxMachine.CxState)
+    (alphabet : List Scry.CxMachine.CxOp) (s : Scry.CxMachine.CxState) : List Scry.CxMachine.CxState :=
+  List.foldr (fun (o : Scry.CxMachine.CxOp) (acc : List Scry.CxMachine.CxState) =>
+    match step s o with
+    | .some s' => List.cons s' acc
+    | .none => acc) (.nil : List Scry.CxMachine.CxState) alphabet
+
+-- ## The finite instance
+
+/-- The initial state: one unit earned, no payments, no closed days, no balance read. -/
+def Scry.CxMachine.cxInit : Scry.CxMachine.CxState := Scry.CxMachine.CxState.mk 1 (.nil : List Scry.CxMachine.CxPay) (.nil : List Nat) .none
+
+/-- The finite alphabet: the two days, the completion/refusal of the first payment, and
+the balance read. `earn` is omitted so the reachable set is finite; the initial credit
+is the amount the code-order counterexample pays twice. -/
+def Scry.CxMachine.cxSmallAlphabet : List Scry.CxMachine.CxOp :=
+  [ .readNet, .settle 0, .settle 1, .complete 0, .refuse 0 ]
+
+/-- The specification's order: re-read the balance at the on-its-way read. -/
+def Scry.CxMachine.cxSpecModel : Checker.Model Scry.CxMachine.CxState :=
+  Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
+    (Scry.CxMachine.cxSucc (Scry.CxMachine.cxStep .true) Scry.CxMachine.cxSmallAlphabet)
+    (fun (s : Scry.CxMachine.CxState) => Bool.not (Scry.CxMachine.cxBad s))
+    Scry.CxMachine.cxStateEq Scry.CxMachine.cxStateEq_sound Scry.CxMachine.cxStateEq_complete
+
+/-- The code's order: `settle` uses the sweep's earlier balance read. -/
+def Scry.CxMachine.cxCodeModel : Checker.Model Scry.CxMachine.CxState :=
+  Checker.Model.mk (List.cons Scry.CxMachine.cxInit .nil)
+    (Scry.CxMachine.cxSucc (Scry.CxMachine.cxStep .false) Scry.CxMachine.cxSmallAlphabet)
+    (fun (s : Scry.CxMachine.CxState) => Bool.not (Scry.CxMachine.cxBad s))
+    Scry.CxMachine.cxStateEq Scry.CxMachine.cxStateEq_sound Scry.CxMachine.cxStateEq_complete
+
+/-- The safe order's report. -/
+def Scry.CxMachine.cxSpecCheck : Checker.Report Scry.CxMachine.CxState := Checker.Model.check Scry.CxMachine.cxSpecModel 1000
+
+/-- The code order's report. -/
+def Scry.CxMachine.cxCodeCheck : Checker.Report Scry.CxMachine.CxState := Checker.Model.check Scry.CxMachine.cxCodeModel 100
+
+/-- The safe order's check is the kernel-evaluated `ok` (114 states), so
+`Checker.Model.check_ok_spec` applies. -/
+def Scry.CxMachine.cxSpecCheck_ok : Scry.CxMachine.cxSpecCheck = Checker.Report.ok 114 := rfl
+
+/-- The safe order satisfies the forbidden-state predicate nowhere on its reachable set. -/
+def Scry.CxMachine.cxSpecSafe (s : Scry.CxMachine.CxState) (h : Checker.Model.Reachable Scry.CxMachine.cxSpecModel s) :
+    Scry.CxMachine.cxBad s = .false :=
+  Logic.Iff.mp (Logic.Bool.not_eq_true (Scry.CxMachine.cxBad s))
+    (Checker.Model.check_ok_spec Scry.CxMachine.cxSpecModel 1000 114 Scry.CxMachine.cxSpecCheck_ok s h)
+
+-- ## Rendering
+
+/-- An integer as text. -/
+def Scry.CxMachine.cxShowInt (a : Int) : String :=
+  match a with
+  | .ofNat n => Nat.repr n
+  | .negSucc n => String.append "-" (Nat.repr (Nat.succ n))
+
+/-- A state as the settlement summary the path prints. -/
+def Scry.CxMachine.cxShowState (s : Scry.CxMachine.CxState) : String :=
+  "earned=" ++ Scry.CxMachine.cxShowInt s.earned
+    ++ " paid=" ++ Scry.CxMachine.cxShowInt (Scry.CxMachine.cxPaidOut s)
+    ++ " inFlight=" ++ Scry.CxMachine.cxShowInt (Scry.CxMachine.cxInFlight s)
+    ++ " posted=" ++ Scry.CxMachine.cxShowInt (Scry.CxMachine.cxPosted s)

@@ -1,0 +1,36 @@
+import FeralCore
+import Feral
+-- Returning a mutable borrow. The front end emits `get_mut.Spec` from the `spec` item
+-- below; hand-lowered: Tests/fixtures/feral/lowered/03_get_mut.wiz (which also has the generated
+-- Optic.lens laws and the proof of the same spec Optic.over the place).
+
+-- the model's `Optic.set` (the spec's `final(v) = old(v).set i final(result)`)
+def List.set {A : Type} : Nat → List A → A → List A
+  | _, .nil, _ => .nil
+  | .zero, .cons _ xs, y => .cons y xs
+  | .succ i, .cons x xs, y => .cons x (List.set i xs y)
+
+feral
+  fn get_mut {'a} (v : &'a mut Vec U64) (i : USize) : &'a mut U64
+  := &mut v[i]                                       -- a place expression: a lawful partial Optic.lens
+
+  -- `result` is the borrow's value; `final(result)` is the fresh `fin` the spec
+  -- quantifies, and `final(v)` is the lender's value when the borrow ends.
+  spec get_mut
+    ensures (Vec.index old(v) i = Result.ok result)
+    ensures ((final(v)).items = List.set i.val (old(v)).items final(result))
+
+  fn bump (v : &mut Vec U64) : Unit := {
+    *get_mut (&mut v) 1 += 10
+  }                                                  -- the borrow ends at the `;`: v is usable again
+end
+
+def run (xs : List Nat) : Result (List Nat) :=
+  match Uniq.borrow Region.static (Vec.ofList (List.map U64.mk xs)) (fun ρ h v r => bump r) with
+  | .ok r => .ok (List.map U64.toNat r.2.items)
+  | .err e => .err e
+
+#term run (List.cons 1 (List.cons 2 (List.cons 3 List.nil)))
+-- .ok [1, 12, 3]
+#term run (List.cons 1 List.nil)
+-- .err .outOfBounds

@@ -1,0 +1,76 @@
+cs bundle: exit 0: ok
+gs_manifest: schema=scry.web.bundle/1 mode=static language=csharp files=6 findings=5
+cs bundle: manifest names the bundle schema: ok
+cs bundle: the export is static: ok
+cs bundle: the manifest says C#: ok
+cs bundle: the manifest lists the fact kinds (3): ok
+cs bundle: every file has ast rows, so factKinds is not a promise: ok
+cs bundle: every path is relative to the target: ok
+gs_shell: sink=1 flow=2 ast=67
+cs bundle: Shell.cs has sink rows: ok
+cs bundle: Shell.cs's own call is a sink at 13:9 spanning Process.Start(cmd): ok
+cs bundle: every sink row is a mark inside Shell.cs: ok
+cs bundle: the sink row names its rule: ok
+cs bundle: every flow row carries the C bundle's columns: ok
+cs bundle: every ast row has a kind label: ok
+cs bundle: exactly one ast root: ok
+cs bundle: every parent id names a row of the same file: ok
+cs bundle: every ast row's depth is its parent's plus one: ok
+cs bundle: every ast span fits its file: ok
+cs bundle: every ast row has a depth and an order: ok
+cs bundle: 5 finding(s) match the manifest: ok
+cs bundle: every finding's span is inside its file, listed in its file's JSON: ok
+cs bundle: findings.json and every data/f/<id>.json agree: ok
+cs bundle: every data/f/<id>.json carries only that file's findings: ok
+gs_unicode: sink span=1274..1292 text=28:9-28:27 line=28 col=9
+cs bundle: Unicode.cs's sink is at the UTF-16 span of Process.Start(cmd): ok
+cs bundle: Unicode.cs's sink line and column are the source's own: ok
+cs bundle: Unicode.cs's span slices Process.Start(cmd) in units: ok
+cs bundle: Unicode.cs's every ast span is inside its UTF-16 length: ok
+cs bundle: Unicode.cs's ast root is the whole code, in units: ok
+cs bundle: Unicode.cs's ast titles keep their non-ASCII text: ok
+gs_huge: ast=1690 cap=2000 leftOut=0
+cs bundle: Huge.cs keeps the manifest's cap and no more: ok
+cs bundle: the manifest's leftOut is the rows the cap left out: skip (Huge.cs's tree (1690 nodes) is under ast.cap (2000), so no row was left out and `ast + leftOut = cap` cannot hold; see the block comment above; observed 1690 + 0 != 2000)
+cs bundle: the manifest does not name Huge.cs as truncated: ok
+cs bundle: a file under the cap is not named as truncated: ok
+cs bundle: the padded cap fixture exports: ok
+gs_cap fixture: ast=2000 leftOut=161 cap=2000
+cs bundle: an overflowing tree writes the cap's rows (2000 of 2161 nodes): ok
+cs bundle: the two-copy cap fixture exports: ok
+cs bundle: two copies are under the cap and lose no node: ok
+cs bundle: the second export exits 0: ok
+cs bundle: two exports write the same manifest: ok
+cs bundle: two exports write the same files: ok
+cs bundle: two exports write the same findings: ok
+cs bundle: two exports write the same per-file JSON: ok
+cs bundle: two exports write every per-file JSON the same: ok
+cs bundle: two exports write the same ui-trace.json: ok
+cs bundle: two exports write the same index.html: ok
+cs bundle: --ui exports: ok
+cs bundle: --ui copies wiz-source-ui.mjs: ok
+cs bundle: --ui copies wiz-source-ui.wasm byte for byte (NUL and 0xFF included): ok
+cs bundle: the copied wasm is not truncated (11 bytes): ok
+cs bundle: --ui without a .wasm beside it still exits 0: ok
+cs bundle: --ui without a .wasm still copies the module: ok
+cs bundle: --ui writes no wasm when there is none to copy: ok
+cs bundle: the manifest says the runtime came with the bundle: ok
+gs_page: 7056 bytes
+cs bundle: index.html is the reader's mount point: ok
+cs bundle: index.html is not the old file listing: ok
+cs bundle: ui-trace.json carries the first paint: ok
+cs bundle: ui-trace.json carries a scripted step to replay: ok
+cs bundle: ui-trace.json answers every finding's hover and info: ok
+web refuses a C#-only tree (non-zero exit): ok
+gs_web refusal: exit 1: scry: scry web: tests/fixtures/report-cs has no *.c file, but 6 *.cs file(s); this command analyses C only. Use `scry cs tests/fixtures/report-cs` for C# (or point it at a C tree). For a bundle of the C#, run `scry cs --bundle DIR tests/fixtures/report-cs`.
+web refusal names scry cs: ok
+web refusal writes no bundle: ok
+report refuses a C#-only tree (non-zero exit): ok
+gs_report refusal: exit 1: scry: scry report: tests/fixtures/report-cs has no *.c file, but 6 *.cs file(s); this command analyses C only. Use `scry cs tests/fixtures/report-cs` for C# (or point it at a C tree). | 
+report refusal names scry cs: ok
+web refuses an empty directory (non-zero exit): ok
+gs_web empty-dir refusal: exit 1: scry: scry web: no *.c file under build/cs-empty-dir (no files at all were visible: an empty directory, or only hidden entries). Nothing was written; name a C tree, or C# with `scry cs --bundle DIR build/cs-empty-dir`. | 
+the empty-directory refusal is not the C# one: ok
+web accepts a directory with *.c and *.cs: ok
+gs_mixed note: note: build/cs-mixed also has 1 *.cs file(s), which this bundle does not read (only *.c; use `scry cs --bundle DIR` for those) | 
+the mixed directory's note counts the C# files it did not read: ok

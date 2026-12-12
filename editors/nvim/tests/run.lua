@@ -301,7 +301,11 @@ else
   test('the server starts on a wiz file and the infoview opens', function()
     vim.cmd('edit ' .. vim.fn.fnameescape(fixture))
     eq('wiz', vim.bo.filetype, 'filetype')
-    wait(20000, function()
+    -- 60 s: on a loaded CI shard the cold `wiz lsp` start (the fixture, the
+    -- toolchain's lib, the other parallel shards) exceeded the old 20 s
+    -- (run 48624215973's library-3: the case took 88 s and the client was not
+    -- up at 20 s; the infoview cases after it passed). The assertion is the same.
+    wait(60000, function()
       return require('wiz.lsp').client(0) ~= nil
     end, 'the wiz client')
     wait(5000, iv.is_open, 'the infoview window')
@@ -511,6 +515,33 @@ else
       table.insert(msgs, d.message)
     end
     eq({ '4' }, msgs, 'the diagnostics of Main.wiz')
+    -- the server pushes on every `didOpen`/`didChange` *and* advertises
+    -- `diagnosticProvider`; a client that honours the provider too pulls the same
+    -- document and shows it in a second namespace (`nvim.lsp.wiz.N.wiz`), so every
+    -- diagnostic appears twice. wiz.nvim keeps the push and drops the provider, which
+    -- leaves one namespace holding the list.
+    local names = {}
+    for _, d in ipairs(diags) do
+      names[d.namespace] = true
+    end
+    local n = 0
+    for _ in pairs(names) do
+      n = n + 1
+    end
+    eq(1, n, 'the namespaces the diagnostics of Main.wiz are in (one copy per diagnostic)')
+    -- the pulled copy lands asynchronously (a fast machine asserts before it arrives),
+    -- so give it a window: a client that honours the provider ends with two namespaces
+    -- here, and one that does not stays at one.
+    vim.wait(2000)
+    local seen = {}
+    for _, d in ipairs(vim.diagnostic.get(0)) do
+      seen[d.namespace] = true
+    end
+    local later = 0
+    for _ in pairs(seen) do
+      later = later + 1
+    end
+    eq(1, later, 'the namespaces the diagnostics of Main.wiz are in a moment later')
   end)
 
   test('without grail.enable, or outside a package, the command is lsp.cmd', function()

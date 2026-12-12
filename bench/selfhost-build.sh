@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the two toolchains that bench/selfhost-bench.py compares: the Lean host
 # (.lake/build/bin/wiz) and the self-hosted compiler with its driver and cache
-# (bench/.build/selfhost, from scripts/GenSelfhost.lean's compiler.wiz).
+# (bench/.build/selfhost, built from the checked-in module graph).
 #
 #   usage: bench/selfhost-build.sh [OUT]
 #
@@ -17,13 +17,16 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-$ROOT/bench/.build}
 cd "$ROOT"
 
-lake build wiz Tests.Elab
-mkdir -p "$OUT"
-OUT="$OUT" lake lean scripts/GenSelfhost.lean
+lake build wiz
+mkdir -p "$OUT/toolchain"
 
-# compiler.wiz is the self-hosted compiler with selfhost/Cli.wiz and Main.wiz: its
-# `check`/`build` subcommands and --cache/--no-cache are what the harness uses.
-./.lake/build/bin/wiz build "$OUT/compiler.wiz" -o "$OUT/selfhost" \
+# The program is the module graph, so build a copy of the sources under the root the
+# module names are relative to (`import selfhost.Cli` is `selfhost/Cli.wiz`). The build
+# identity keeps its development defaults: "" lets the driver find `lib/` in the
+# checkout's ancestors from `bench/.build/`.
+mkdir -p "$OUT/toolchain/selfhost"
+cp selfhost/*.wiz "$OUT/toolchain/selfhost/"
+./.lake/build/bin/wiz build "$OUT/toolchain/selfhost/Main.wiz" -I "$OUT/toolchain" -o "$OUT/selfhost" \
   --cflags "${WIZ_CFLAGS:-}" --ldflags "${WIZ_LDFLAGS:-}"
 
 echo "built $ROOT/.lake/build/bin/wiz and $OUT/selfhost"

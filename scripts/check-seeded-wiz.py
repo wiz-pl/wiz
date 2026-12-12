@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -75,7 +76,12 @@ def check(derivation: dict, wiz: str) -> None:
         raise GuardError(f"the seeded wiz {wiz} is not an input source")
     if wiz not in derivation.get("env", {}).get("nativeBuildInputs", ""):
         raise GuardError(f"the seeded wiz {wiz} is not in nativeBuildInputs")
-    bad = [p for p in drvs(derivation) if "-wiz-" in p or "-wiz-unwrapped-" in p]
+    # the compiler's own drv is `…-wiz-<version>.drv`; `-wiz-unwrapped-` is its Lean
+    # build. A prefix match on `-wiz-` alone also catches the *package* names that
+    # consume the seed (`wiz-reference`, `wiz-docs-lib`, `wiz-web-bundle`), which are
+    # exactly the seeded chain's inputs, not a pure build (CI 48285463090's docs job).
+    bad = [p for p in drvs(derivation)
+           if re.search(r"-wiz-\d", p) or "-wiz-unwrapped-" in p]
     if bad:
         raise GuardError(f"a wiz derivation is still an input: {', '.join(sorted(bad))}")
 

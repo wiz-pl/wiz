@@ -7,22 +7,25 @@ import MVar
 import Scry.QuireStorage
 import Scry.QuireCore
 import Scry.QuireMmap
-import Scry.QuireDurable
 /-!
 # Quire: the page-backed durable store
 
 `Durable.wiz` (slice 2) rewrites the whole record chain on every commit: a commit is
 `O(nodes)` pages, so appending one record at a time is `O(n²)`. `Mmap.wiz` (slice 3) can
 read pages but the writer never publishes a root it can use, and `StorageCursor.wiz`
-walks the in-memory `U64Map` index. Quire is the engine the benchmark needs: a commit is
+walks the in-memory `WordMap.U64Map` index. Quire is the engine the benchmark needs: a commit is
 `O(1)` pages, an open is a meta pick (no map materialisation, no index rebuild), and a
 query walks index pages and nothing else.
+
+The page constants and the 32-byte `Rec` encoding are shared in `QuireStorage.wiz`; this
+module does not import the old whole-rewrite writer (`QuireDurable.wiz`), which is
+retired under `drafts/storage-engine/retired/` with the drafts that used it.
 
 ## Format (version 2)
 
 Little-endian, 4 KiB pages, the 32-byte header `Mmap.wiz` already decodes
 (`kind u16 | n u16 | free u16 | flags u16 | txid u64 | checksum u64 | right u32 |
-reserved u32`). Checksums are FNV-1a-64 over the page with the checksum field zeroed
+reserved u32`). Checksums are FNV-1a-64 Optic.over the page with the checksum field zeroed
 (the native `wiz_store_bytes_fnv`, so a 4 KiB page is one C loop, not 4096 Wiz steps).
 
 | page | kind | payload |
@@ -41,7 +44,7 @@ touched. That is constant work per commit and constant work per open.
 
 The index is **facts, not a mutable bucket**: an add is `(value, node, add)`, a move is a
 remove fact in the old value's slot and an add fact in the new value's slot, and a query
-folds the chain of the slots a `KeyRange` can reach. A slot's chain is newest first, so
+folds the chain of the slots a `Scry.QuireCore.KeyRange` can reach. A slot's chain is newest first, so
 the first fact for a node wins; a node that moved out of a value cannot be returned for
 that value, and a node that moved in is. The same fold is therefore exact for an
 index-only scan (no primary read), which is what the page cursor in `QuireCursor.wiz`
@@ -65,6 +68,35 @@ published, so they need no index facts and no pages. A rejected transaction is n
 written and does not reject the others (the API is per-transaction; the batch is a
 durability grouping, not a logical unit).
 
+## Multiprocess
+
+The in-process `MVar` only separates threads of one handle. Two processes that open the
+same path have two open file descriptions, and `flock` separates them:
+
+* **open** takes `LOCK_EX` for the meta handshake (create/truncate, the meta pick, the
+  optional root verify, the initial meta) and releases it before returning. It is a
+  handful of page reads, not the life of the handle.
+* **commit** (`putQ`, `putMany`, `tryPutQ`) takes `LOCK_EX` for the commit section only:
+  re-read the meta under the lock (`QRefresh`), validate against that fresh state, write
+  the pages, switch the slot, release. Between the caller's `getQ` and its `putQ` no lock
+  is held and the transaction is pure; a concurrent commit is seen at `putQ` and the
+  per-key/delete rules decide. A transaction that a competitor has superseded is
+  `rejected`, never silently rebased; a transaction on a *different* key commits on the
+  fresh state, so two independent writers cannot publish the same `gen+1` and lose one
+  another's pages. `putMany` holds the lock for the whole batch (one durability point).
+* **read** (`getQ`, and the cursor) holds no lock: pages reachable from a published root
+  are never rewritten, so a snapshot stays valid while a writer appends and switches
+  slots. `openQ`'s share would only be needed if pages were reused.
+* **compaction** is offline and single-writer. `compactQ` takes `LOCK_EX` without
+  waiting and refuses (`compact: another process holds the writer lock`) when a writer is
+  in its section. It rewrites a new file and `rename`s it Optic.over the path; a handle in
+  another process that was opened before the rename still commits to the old inode, so
+  such a handle must be reopened (the draft engine's stated limit, unchanged here).
+  A reader keeps its old inode and keeps reading.
+
+`flock` is advisory: a process that writes the file without taking the lock is outside
+the contract.
+
 ## What is still `O(n)`
 
 `toRecords` walks every live leaf (a test/compaction helper) and `compactQ` walks every
@@ -75,7 +107,7 @@ live record once and writes a fresh image. Neither is on the commit, open or que
 
 link_c "quire_seal.c"
 
-/-- Seal a page: FNV-1a-64 over its bytes with the 8-byte checksum field at `off` read
+/-- Seal a page: FNV-1a-64 Optic.over its bytes with the 8-byte checksum field at `off` read
 as zero, then write the hash there. Takes and returns the page (no copy). A 4 KiB page
 hashed in Wiz would be 4096 interpreter/compiler steps, which dominates a small commit;
 this is the module's C companion (`quire_seal.c` in this directory). The C name has no
@@ -296,7 +328,7 @@ end
 
 /-- Every live record, in chunk order. -/
 def QAllRecords (m : Map) (root : U64) : List Rec :=
-  List.flatMap (QWalkDir m root.toNat (QRootLevel m root.toNat) 0)
+  Functor.List.flatMap (QWalkDir m root.toNat (QRootLevel m root.toNat) 0)
     (fun (e : Nat × Nat) => QLeafRecs m e.2)
 
 /-- Find `id` among the first `k` records of a leaf. -/
@@ -369,7 +401,7 @@ def QReadMeta (m : Map) : Option QMeta :=
 -- ## Snapshots and the handle
 
 /-- A page-backed snapshot: a generation, a mapping, the two roots, the schema, and the
-pending write-set. It is an ordinary value; the mapping is reference-counted. -/
+pending write-Optic.set. It is an ordinary value; the mapping is reference-counted. -/
 structure QSnapshot where
   gen : U64
   map : Map
@@ -398,9 +430,9 @@ structure QHandle where
 
 -- ## Reading a snapshot
 
-/-- A node through the pending write-set (the overlay wins over the pages). -/
+/-- A node through the pending write-Optic.set (the overlay wins Optic.over the pages). -/
 def QSnapshot.getNode (s : QSnapshot) (id : U64) : Option Node :=
-  match U64Map.find s.ws id with
+  match WordMap.U64Map.find s.ws id with
   | .some p => Patch.apply p (QReadNode s.map s.root id)
   | .none => QReadNode s.map s.root id
 
@@ -414,14 +446,14 @@ def QSnapshot.record (s : QSnapshot) (id : U64) (p : Option Patch) : QSnapshot :
   | .none => s
   | .some q => { s with ws := WriteSet.combine s.ws id q }
 
-/-- The place of an existing node (partial lens: the backward function records). -/
-def qnodeAt (id : U64) : PLens QSnapshot Node := fun s =>
+/-- The place of an existing node (partial Optic.lens: the backward function records). -/
+def qnodeAt (id : U64) : Optic.PLens QSnapshot Node := fun s =>
   match QSnapshot.getNode s id with
   | .none => .err .outOfBounds
   | .some n => .ok (n, fun n' => QSnapshot.record s id (Patch.ofChange n n'))
 
 /-- The place of a node with a create-on-first-write default. -/
-def qnodeOr (id : U64) (d : Node) : Lens QSnapshot Node := fun s =>
+def qnodeOr (id : U64) (d : Node) : Optic.Lens QSnapshot Node := fun s =>
   let cur := match QSnapshot.getNode s id with
     | .some n => n
     | .none => d;
@@ -432,13 +464,13 @@ def qnodeOr (id : U64) (d : Node) : Lens QSnapshot Node := fun s =>
       | .false => QSnapshot.record s id (.some (.set n')))
 
 /-- Set a field through the optic (the benchmark's update). -/
-def qsetField (id : U64) (l : Lens Node U32) (v : U32) (s : QSnapshot) : QSnapshot :=
-  Lens.over (Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
+def qsetField (id : U64) (l : Optic.Lens Node U32) (v : U32) (s : QSnapshot) : QSnapshot :=
+  Optic.Lens.over (Optic.Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0))) l)
     (fun _ => v) s
 
 /-- `+1` on the counter through the optic. -/
 def qbump (id : U64) (s : QSnapshot) : QSnapshot :=
-  Lens.over (Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
+  Optic.Lens.over (Optic.Lens.comp (qnodeOr id (Node.mk (U32.ofNat 0) (U64.ofNat 0) (U32.ofNat 0)))
     Node.countL) (fun c => c + 1) s
 
 -- ## Index layout and facts
@@ -479,18 +511,18 @@ partial def QFactsOfDefs (defs : List IndexDef) (ord : Nat) (id : U64)
 /-- Every fact a transaction's entries contribute. -/
 def QFactsOfEntries (defs : List IndexDef) (entries : List (U64 × Patch))
     (oldOf : U64 → Option Node) : List QFact :=
-  List.flatMap entries (fun (e : U64 × Patch) =>
+  Functor.List.flatMap entries (fun (e : U64 × Patch) =>
     let old := oldOf e.1;
     let new := Patch.apply e.2 old;
     QFactsOfDefs defs 0 e.1 old new)
 
 /-- Group facts by global slot; within a slot the newest fact is first. -/
 def QGroupFacts (slots : Nat) (fs : List QFact) : List (U64 × List QFact) :=
-  U64Map.toList (List.foldl (fun m f =>
+  WordMap.U64Map.toList (List.foldl (fun m f =>
     let slot := QSlotOf slots f.ord f.value;
-    match U64Map.find m (U64.ofNat slot) with
-    | .none => U64Map.insert m (U64.ofNat slot) [f]
-    | .some xs => U64Map.insert m (U64.ofNat slot) (List.cons f xs)) U64Map.empty fs)
+    match WordMap.U64Map.find m (U64.ofNat slot) with
+    | .none => WordMap.U64Map.insert m (U64.ofNat slot) [f]
+    | .some xs => WordMap.U64Map.insert m (U64.ofNat slot) (List.cons f xs)) WordMap.U64Map.empty fs)
 
 -- ## Writing pages
 
@@ -545,12 +577,12 @@ def QNewIndexRoot (w : QWriter) (m : Map) (txid : U64) (oldRoot : Nat)
 /-- Group `(chunk, leaf)` by the digit at this level; the child receives the chunk
 modulo the level's span. -/
 def QGroupChunks (div : Nat) (pairs : List (Nat × Nat)) : List (U64 × List (Nat × Nat)) :=
-  U64Map.toList (List.foldl (fun m e =>
+  WordMap.U64Map.toList (List.foldl (fun m e =>
     let digit := Nat.mod (Nat.div e.1 div) QDirCap;
     let child := (Nat.mod e.1 div, e.2);
-    match U64Map.find m (U64.ofNat digit) with
-    | .none => U64Map.insert m (U64.ofNat digit) [child]
-    | .some xs => U64Map.insert m (U64.ofNat digit) (List.cons child xs)) U64Map.empty pairs)
+    match WordMap.U64Map.find m (U64.ofNat digit) with
+    | .none => WordMap.U64Map.insert m (U64.ofNat digit) [child]
+    | .some xs => WordMap.U64Map.insert m (U64.ofNat digit) (List.cons child xs)) WordMap.U64Map.empty pairs)
 
 /-- Write a new directory from the old one, copying only the touched subtrees. It never
 reads a page it has just allocated: every read is of the old image. -/
@@ -607,13 +639,13 @@ def QWriteLeaves (w : QWriter) (m : Map) (txid : U64) (oldRoot : U64) (oldLevel 
 
 /-- The changes of a transaction, grouped by chunk. -/
 def QChangesByChunk (entries : List (U64 × Patch)) (oldOf : U64 → Option Node)
-    : U64Map (List (U64 × Option Node)) :=
+    : WordMap.U64Map (List (U64 × Option Node)) :=
   List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
     let ch := (e.1, Patch.apply e.2 (oldOf e.1));
-    match U64Map.find m (U64.ofNat chunk) with
-    | .none => U64Map.insert m (U64.ofNat chunk) [ch]
-    | .some xs => U64Map.insert m (U64.ofNat chunk) (List.cons ch xs)) U64Map.empty entries
+    match WordMap.U64Map.find m (U64.ofNat chunk) with
+    | .none => WordMap.U64Map.insert m (U64.ofNat chunk) [ch]
+    | .some xs => WordMap.U64Map.insert m (U64.ofNat chunk) (List.cons ch xs)) WordMap.U64Map.empty entries
 
 -- ## Reading index facts (used by the cursor and by unique checks)
 
@@ -672,7 +704,7 @@ partial def QDedup : List Nat → List Nat
 
 /-- The slots a range can reach. Equality is one slot; a narrow range is the distinct
 slots of its values; a wide range is every slot. -/
-def QSlotsFor (slots : Nat) (kr : KeyRange) : List Nat :=
+def QSlotsFor (slots : Nat) (kr : Scry.QuireCore.KeyRange) : List Nat :=
   match kr with
   | .empty => []
   | .eq v => [Nat.mod v.toNat slots]
@@ -723,19 +755,19 @@ def QChangedOf (entries : List (U64 × Patch)) (oldOf : U64 → Option Node)
   List.map (fun e => (e.1, Patch.apply e.2 (oldOf e.1))) entries
 
 /-- The effective node of `id` in the resulting state. -/
-def QEffective (changed : U64Map (Option Node)) (stMap : Map) (stRoot : U64)
+def QEffective (changed : WordMap.U64Map (Option Node)) (stMap : Map) (stRoot : U64)
     (id : U64) : Option Node :=
-  match U64Map.find changed id with
+  match WordMap.U64Map.find changed id with
   | .some n => n
   | .none => QReadNode stMap stRoot id
 
 /-- Fold a fact chain to the live nodes it describes (first fact per node wins). -/
 def QFoldLive (fs : List QFact) : List U64 :=
   let m := List.foldl (fun m f =>
-    match U64Map.find m f.node with
-    | .none => U64Map.insert m f.node f.add
-    | .some _ => m) U64Map.empty fs;
-  List.map (fun e => e.1) (List.filter (fun e => e.2) (U64Map.toList m))
+    match WordMap.U64Map.find m f.node with
+    | .none => WordMap.U64Map.insert m f.node f.add
+    | .some _ => m) WordMap.U64Map.empty fs;
+  List.map (fun e => e.1) (List.filter (fun e => e.2) (WordMap.U64Map.toList m))
 
 /-- A duplicate among the transaction's own writes for `d`. -/
 partial def QDupInChanged (d : IndexDef) (key : U64) (id : U64)
@@ -752,7 +784,7 @@ partial def QDupInChanged (d : IndexDef) (key : U64) (id : U64)
         | .false => QDupInChanged d key id rest
 
 /-- A duplicate against the old index bucket for `d`'s slot. -/
-partial def QDupInBucket (d : IndexDef) (changed : U64Map (Option Node)) (stMap : Map)
+partial def QDupInBucket (d : IndexDef) (changed : WordMap.U64Map (Option Node)) (stMap : Map)
     (stRoot : U64) (key : U64) (id : U64) : List U64 → Option CommitError
   | [] => .none
   | List.cons id2 rest =>
@@ -778,18 +810,18 @@ partial def QFactsOfRecordDefs (defs : List IndexDef) (ord : Nat) (r : Rec) : Li
 
 /-- Every record's add facts (the compacted index is recomputed, not copied). -/
 def QFactsOfRecords (defs : List IndexDef) (recs : List Rec) : List QFact :=
-  List.flatMap recs (fun (r : Rec) => QFactsOfRecordDefs defs 0 r)
+  Functor.List.flatMap recs (fun (r : Rec) => QFactsOfRecordDefs defs 0 r)
 
 /-- Write a fresh image (pages from 2) holding `recs` and the indices recomputed from
 them. Returns `(pageCount, root, indexRoot)`. -/
 def QWriteImage (fd : Fd) (src : Map) (recs : List Rec) (indices : List IndexDef)
     (gen : U64) (del : U64) : EIO (Nat × Nat × Nat) := do
   let slots := QSlotsPer (List.length indices);
-  let byChunk := U64Map.toList (List.foldl (fun m r =>
+  let byChunk := WordMap.U64Map.toList (List.foldl (fun m r =>
     let c := Nat.div r.id.toNat 127;
-    match U64Map.find m (U64.ofNat c) with
-    | .none => U64Map.insert m (U64.ofNat c) [r]
-    | .some xs => U64Map.insert m (U64.ofNat c) (List.cons r xs)) U64Map.empty recs);
+    match WordMap.U64Map.find m (U64.ofNat c) with
+    | .none => WordMap.U64Map.insert m (U64.ofNat c) [r]
+    | .some xs => WordMap.U64Map.insert m (U64.ofNat c) (List.cons r xs)) WordMap.U64Map.empty recs);
   let w0 : QWriter := QWriter.mk 2 [];
   let (w1, pairs) := List.foldl
     (fun (wp : QWriter × List (Nat × Nat)) (e : U64 × List Rec) =>
@@ -809,7 +841,7 @@ def QWriteImage (fd : Fd) (src : Map) (recs : List Rec) (indices : List IndexDef
 
 /-- The unique check for one index: every changed node's key appears nowhere else. -/
 partial def QUniqueForDef (d : IndexDef) (ord : Nat) (slots : Nat)
-    (changed : U64Map (Option Node)) (changedList : List (U64 × Option Node))
+    (changed : WordMap.U64Map (Option Node)) (changedList : List (U64 × Option Node))
     (stMap : Map) (stRoot : U64) (stIndexRoot : Nat) (fuel : Nat)
     : List (U64 × Option Node) → Option CommitError
   | [] => .none
@@ -828,19 +860,19 @@ partial def QUniqueForDef (d : IndexDef) (ord : Nat) (slots : Nat)
         | .none =>
           QUniqueForDef d ord slots changed changedList stMap stRoot stIndexRoot fuel rest
 
-/-- The unique check over the schema (position `ord` is the index's slot block).
-`check` is the set of changes to report; `changed` is the state to resolve them in (for
+/-- The unique check Optic.over the schema (position `ord` is the index's slot block).
+`check` is the Optic.set of changes to report; `changed` is the state to resolve them in (for
 a batch, the accepted prefix plus the current transaction). The sorted list of `changed`
 is built only when a unique index is actually reached: a schema with none (the findings
 store's) pays nothing, which is what keeps the per-transaction cost of a group constant. -/
 partial def QUniqueDefsOver (h : QHandle) (st : QState) (slots : Nat) (fuel : Nat)
-    (changed : U64Map (Option Node))
+    (changed : WordMap.U64Map (Option Node))
     : Nat → List IndexDef → List (U64 × Option Node) → Option CommitError
   | _, [], _ => .none
   | ord, List.cons d ds, check =>
     match d.unique with
     | .false => QUniqueDefsOver h st slots fuel changed (Nat.succ ord) ds check
-    | .true => match QUniqueForDef d ord slots changed (U64Map.toList changed) st.map
+    | .true => match QUniqueForDef d ord slots changed (WordMap.U64Map.toList changed) st.map
         st.root st.indexRoot.toNat fuel check with
       | .some e => .some e
       | .none => QUniqueDefsOver h st slots fuel changed (Nat.succ ord) ds check
@@ -848,7 +880,7 @@ partial def QUniqueDefsOver (h : QHandle) (st : QState) (slots : Nat) (fuel : Na
 /-- The unique check for one transaction: its changes, resolved against the state the
 commit would produce. -/
 def QUniqueCheckOver (h : QHandle) (st : QState) (check : List (U64 × Option Node))
-    (changed : U64Map (Option Node)) : Option CommitError :=
+    (changed : WordMap.U64Map (Option Node)) : Option CommitError :=
   let slots := QSlotsPer (List.length h.indices);
   let fuel := Nat.succ (Nat.div (Map.len st.map) pageSize);
   QUniqueDefsOver h st slots fuel changed 0 h.indices check
@@ -863,10 +895,10 @@ the benchmark is non-unique, and the pure core has the general incremental check
 def QUniqueCheck (h : QHandle) (st : QState) (entries : List (U64 × Patch))
     (oldOf : U64 → Option Node) : Option CommitError :=
   let changedList := QChangedOf entries oldOf;
-  let changed := U64Map.ofList changedList;
+  let changed := WordMap.U64Map.ofList changedList;
   QUniqueCheckOver h st changedList changed
 
-/-- First-committer-wins: `set`/`del` need the version the transaction read, `addCount`
+/-- First-committer-wins: `Optic.set`/`del` need the version the transaction read, `addCount`
 only needs the key to exist. `seen` is read from the transaction's own mapping, `now`
 from the published one. -/
 partial def QCheckOps (txMap : Map) (txRoot : U64) (stMap : Map) (stRoot : U64)
@@ -903,44 +935,44 @@ def QRemap (fd : Fd) (old : Map) (last : Nat) (oldPages : Nat) : IO Map :=
 the effective node of every accepted change, and the pending delete epoch. -/
 structure QBatchAcc where
   outcomes : List Outcome
-  nodes : U64Map (Option Node)
+  nodes : WordMap.U64Map (Option Node)
   del : U64
 
 /-- The effective node of `id` in a batch: the batch's accepted change, else the
 published page. -/
-def QBatchNode (nodes : U64Map (Option Node)) (st : QState) (id : U64) : Option Node :=
-  match U64Map.find nodes id with
+def QBatchNode (nodes : WordMap.U64Map (Option Node)) (st : QState) (id : U64) : Option Node :=
+  match WordMap.U64Map.find nodes id with
   | .some n => n
   | .none => QReadNode st.map st.root id
 
 /-- Add a transaction's changes to the batch's effective state. -/
-def QBatchMerge (nodes : U64Map (Option Node)) (st : QState)
-    (entries : List (U64 × Patch)) : U64Map (Option Node) :=
-  List.foldl (fun m e => U64Map.insert m e.1 (Patch.apply e.2 (QBatchNode m st e.1)))
+def QBatchMerge (nodes : WordMap.U64Map (Option Node)) (st : QState)
+    (entries : List (U64 × Patch)) : WordMap.U64Map (Option Node) :=
+  List.foldl (fun m e => WordMap.U64Map.insert m e.1 (Patch.apply e.2 (QBatchNode m st e.1)))
     nodes entries
 
 /-- First-committer-wins for one key inside a batch. `same` means the transaction's base
 is the published state, so a key the batch has not changed still has the version the
 transaction read: the hot path does no page read. A key the batch *has* changed is at the
-batch's generation, so `set`/`del` from an older base conflict. -/
-def QBatchSetCheck (same : Bool) (st : QState) (nodes : U64Map (Option Node)) (g : U64)
+batch's generation, so `Optic.set`/`del` from an older base conflict. -/
+def QBatchSetCheck (same : Bool) (st : QState) (nodes : WordMap.U64Map (Option Node)) (g : U64)
     (txMap : Map) (txRoot : U64) (id : U64) : Option CommitError :=
   match same with
-  | .true => match U64Map.find nodes id with
+  | .true => match WordMap.U64Map.find nodes id with
     | .some _ => .some (.conflict id (QReadVersion txMap txRoot id) g)
     | .none => .none
   | .false =>
     let seen := QReadVersion txMap txRoot id;
-    let now := match U64Map.find nodes id with
+    let now := match WordMap.U64Map.find nodes id with
       | .some _ => g
       | .none => QReadVersion st.map st.root id;
     match UIntN.beq seen now with
     | .true => .none
     | .false => .some (.conflict id seen now)
 
-/-- The per-key rule over a batch: `addCount` needs the key to exist (and rebases over the
-batch's earlier deltas), `set`/`del` need the version the transaction read. -/
-partial def QCheckBatchOps (same : Bool) (st : QState) (nodes : U64Map (Option Node))
+/-- The per-key rule Optic.over a batch: `addCount` needs the key to exist (and rebases Optic.over the
+batch's earlier deltas), `Optic.set`/`del` need the version the transaction read. -/
+partial def QCheckBatchOps (same : Bool) (st : QState) (nodes : WordMap.U64Map (Option Node))
     (g : U64) (txMap : Map) (txRoot : U64)
     : List (U64 × Patch) → Option CommitError
   | [] => .none
@@ -968,7 +1000,7 @@ def QBatchValidate (h : QHandle) (st : QState) (g : U64) (acc : QBatchAcc)
     | .true =>
       let changes := List.map (fun e =>
         (e.1, Patch.apply e.2 (QBatchNode acc.nodes st e.1))) entries;
-      let after := List.foldl (fun m c => U64Map.insert m c.1 c.2) acc.nodes changes;
+      let after := List.foldl (fun m c => WordMap.U64Map.insert m c.1 c.2) acc.nodes changes;
       QUniqueCheckOver h st changes after
 
 /-- Reject one transaction of a batch (the others are unaffected). -/
@@ -996,26 +1028,26 @@ partial def QBatchFold (h : QHandle) (st : QState) (g : U64) (acc : QBatchAcc)
     match UIntN.lt tx.gen acc.del with
     | .true => QBatchFold h st g (QBatchReject acc (.stale tx.gen st.gen)) rest
     | .false =>
-      match QBatchValidate h st g acc tx (U64Map.toList tx.ws) with
+      match QBatchValidate h st g acc tx (WordMap.U64Map.toList tx.ws) with
       | .some e => QBatchFold h st g (QBatchReject acc e) rest
-      | .none => QBatchFold h st g (QBatchAccept acc st g (U64Map.toList tx.ws)) rest
+      | .none => QBatchFold h st g (QBatchAccept acc st g (WordMap.U64Map.toList tx.ws)) rest
 
 /-- A batch's changes grouped by chunk of 127 records. -/
 def QNodesByChunk (nodes : List (U64 × Option Node))
-    : U64Map (List (U64 × Option Node)) :=
+    : WordMap.U64Map (List (U64 × Option Node)) :=
   List.foldl (fun m e =>
     let chunk := Nat.div e.1.toNat 127;
-    match U64Map.find m (U64.ofNat chunk) with
-    | .none => U64Map.insert m (U64.ofNat chunk) [e]
-    | .some xs => U64Map.insert m (U64.ofNat chunk) (List.cons e xs))
-    U64Map.empty nodes
+    match WordMap.U64Map.find m (U64.ofNat chunk) with
+    | .none => WordMap.U64Map.insert m (U64.ofNat chunk) [e]
+    | .some xs => WordMap.U64Map.insert m (U64.ofNat chunk) (List.cons e xs))
+    WordMap.U64Map.empty nodes
 
 /-- Every fact a batch's changes contribute, from the base node to the final one. A key
 changed twice inside the batch contributes one remove and one add, not two: no
 intermediate state is ever published. -/
 def QFactsOfNodeChanges (defs : List IndexDef) (changes : List (U64 × Option Node))
     (oldOf : U64 → Option Node) : List QFact :=
-  List.flatMap changes (fun (c : U64 × Option Node) =>
+  Functor.List.flatMap changes (fun (c : U64 × Option Node) =>
     QFactsOfDefs defs 0 c.1 (oldOf c.1) c.2)
 
 /-- The pages of a batch and its two new roots. -/
@@ -1029,7 +1061,7 @@ def QBatchPlan (h : QHandle) (st : QState) (g : U64)
     (changes : List (U64 × Option Node)) : QBatchPages :=
   let w0 : QWriter := QWriter.mk st.pageCount.toNat [];
   let level := QRootLevel st.map st.root.toNat;
-  let byChunk := U64Map.toList (QNodesByChunk changes);
+  let byChunk := WordMap.U64Map.toList (QNodesByChunk changes);
   let (w1, pairs) := QWriteLeaves w0 st.map g st.root level byChunk g;
   let (w2, root') := match pairs with
     | [] => (w1, st.root.toNat)
@@ -1059,12 +1091,12 @@ so a reopen still sees the previous root. -/
 def QCommitBatchWith (publish : Bool) (h : QHandle) (st : QState)
     (txs : List QSnapshot) : IO (QState × Except String (List Outcome)) := do
   let g := st.gen + U64.ofNat 1;
-  let acc0 := QBatchAcc.mk [] (U64Map.empty : U64Map (Option Node)) st.delEpoch;
+  let acc0 := QBatchAcc.mk [] (WordMap.U64Map.empty : WordMap.U64Map (Option Node)) st.delEpoch;
   let acc := QBatchFold h st g acc0 txs;
-  match U64Map.size acc.nodes with
+  match WordMap.U64Map.size acc.nodes with
   | 0 => IO.pure (st, .ok acc.outcomes)
   | _ => do
-    let changes := U64Map.toList acc.nodes;
+    let changes := WordMap.U64Map.toList acc.nodes;
     let plan := QBatchPlan h st g changes;
     let last := Nat.add st.pageCount.toNat (List.length plan.writer.pages);
     let meta := QMeta.mk g (U64.ofNat plan.root) (U64.ofNat plan.indexRoot)
@@ -1082,7 +1114,7 @@ def QCommitBatchWith (publish : Bool) (h : QHandle) (st : QState)
 
 /-- The validation of a transaction against the published state. -/
 def QValidate (h : QHandle) (st : QState) (tx : QSnapshot) : Option CommitError :=
-  let entries := U64Map.toList tx.ws;
+  let entries := WordMap.U64Map.toList tx.ws;
   let curOf := fun id => QReadNode st.map st.root id;
   match QCheckOps tx.map tx.root st.map st.root entries with
   | .some e => .some e
@@ -1098,7 +1130,7 @@ def QCommit (h : QHandle) (st : QState) (tx : QSnapshot) :
   match UIntN.lt txGen st.delEpoch with
   | .true => IO.pure (st, .ok (.rejected (.stale txGen st.gen)))
   | .false => do
-    let entries := U64Map.toList tx.ws;
+    let entries := WordMap.U64Map.toList tx.ws;
     let curOf := fun id => QReadNode st.map st.root id;
     let verdict := QValidate h st tx;
     match verdict with
@@ -1109,7 +1141,7 @@ def QCommit (h : QHandle) (st : QState) (tx : QSnapshot) :
         let w0 : QWriter := QWriter.mk st.pageCount.toNat [];
         let level := QRootLevel st.map st.root.toNat;
         let chunks := QChangesByChunk entries curOf;
-        let byChunk := U64Map.toList chunks;
+        let byChunk := WordMap.U64Map.toList chunks;
         let (w1, pairs) := QWriteLeaves w0 st.map g st.root level byChunk g;
         let (w2, root') := match pairs with
           | [] => (w1, st.root.toNat)
@@ -1166,11 +1198,69 @@ def QVerifyRoots (m : Map) (st : QState) : EIO QState := do
         | .error e => EIO.fail (StoreError.message e)
         | .ok _ => EIO.pure st
 
-/-- Open (creating if needed) a store. An open is a `stat`, an `mmap` and a meta pick:
-the primary map is not materialised and no index is rebuilt. With `verify`, the two root
-pages are checksummed as well. -/
-def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHandle := do
-  fd ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
+-- ## Locking and refreshing the published state
+
+/-- Run `body` holding `fd`'s lock, releasing it on success, rejection and error. The
+lock belongs to the open file description, so two `Fd.open` calls contend even inside one
+process, while copies of one handle share it (the in-process `MVar` is what separates
+threads of one handle). A process that dies inside the section leaves the release to the
+kernel. -/
+def QWithLock {A : Type} (fd : Fd) (mode : LockMode) (body : EIO A) : EIO A := do
+  Fd.lock fd mode;
+  IO.bind body (fun out =>
+    IO.bind (Fd.unlock fd) (fun u =>
+      match u with
+      | .error e => IO.pure (.error e)
+      | .ok _ => IO.pure out))
+
+/-- Run `body` holding `fd`'s exclusive lock when it is free; `busy` when another open
+file description holds it. -/
+def QTryWithLock {A : Type} (fd : Fd) (busy : EIO A) (body : EIO A) : EIO A := do
+  l ← Fd.tryLock fd .exclusive;
+  match l with
+  | .busy => busy
+  | .acquired =>
+    IO.bind body (fun out =>
+      IO.bind (Fd.unlock fd) (fun u =>
+        match u with
+        | .error e => IO.pure (.error e)
+        | .ok _ => IO.pure out))
+
+/-- The state the meta slots name, re-read under the caller's exclusive lock. A handle
+that has not seen another process's commit keeps its mapping and state (the common case,
+and the reason a commit pays no remap). A handle that has must re-map to the published
+file length before it validates and reads the competitor's pages; the meta slots
+themselves are in the first two pages, which every mapping covers. -/
+def QRefresh (fd : Fd) (st : QState) : EIO QState := do
+  match QReadMeta st.map with
+  | .none => EIO.pure st
+  | .some meta =>
+    match UIntN.beq meta.txid st.gen with
+    | .true => EIO.pure st
+    | .false => do
+      size ← Fd.seek fd (.fromEnd 0);
+      m ← Store.mapFile fd size;
+      QStateOf fd m size
+
+/-- The commit section: take the exclusive lock, refresh the published state, run
+`body` on it, release the lock. A lock or refresh failure leaves the handle's state
+unchanged and is reported as an error. -/
+def QCommitSection {A : Type} (st : QState)
+    (body : QState → IO (QState × Except String A)) :
+    IO (QState × Except String A) :=
+  IO.bind (QWithLock st.fd .exclusive (do
+      st' ← QRefresh st.fd st;
+      r ← EIO.lift (body st');
+      EIO.pure r))
+    (fun r => match r with
+      | .error e => IO.pure (st, .error e)
+      | .ok x => IO.pure x)
+
+/-- The open handshake: grow a fresh file to the two meta pages, map it, pick the meta
+(or publish a generation-0 slot for a fresh image), and optionally verify the two roots.
+The caller holds the exclusive lock, so a concurrent open cannot truncate or initialize
+the file under this one. -/
+def QOpenState (fd : Fd) (verify : Bool) : EIO QState := do
   size ← Fd.seek fd (.fromEnd 0);
   size' ← match Nat.lt size (Nat.mul 2 pageSize) with
     | .true => do
@@ -1180,10 +1270,19 @@ def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHand
   m ← Store.mapFile fd size';
   st ← QStateOf fd m size';
   st' ← QInitMeta fd st m;
-  st'' ← match verify with
+  match verify with
     | .true => QVerifyRoots m st'
-    | .false => EIO.pure st';
-  cell ← EIO.lift (MVar.newFull st'');
+    | .false => EIO.pure st'
+
+/-- Open (creating if needed) a store. An open is a `stat`, an `mmap` and a meta pick:
+the primary map is not materialised and no index is rebuilt. With `verify`, the two root
+pages are checksummed as well. The handshake takes the exclusive lock (it may create,
+truncate or publish the initial meta) and releases it before returning; the handle does
+not hold a lock between operations. -/
+def openQV (path : String) (indices : List IndexDef) (verify : Bool) : EIO QHandle := do
+  fd ← Fd.open path .readWrite (OpenFlags.mk .true .false .false .false .false .false);
+  st ← QWithLock fd .exclusive (QOpenState fd verify);
+  cell ← EIO.lift (MVar.newFull st);
   EIO.pure (QHandle.mk path cell indices)
 
 /-- Open, verifying the meta and the two root pages (the default). -/
@@ -1195,13 +1294,39 @@ def getQ (h : QHandle) : EIO QSnapshot :=
   EIO.lift (do
     st ← MVar.read h.state;
     IO.pure (QSnapshot.mk st.gen st.map st.root st.indexRoot h.indices st.delEpoch
-      U64Map.empty))
+      WordMap.U64Map.empty))
 
-/-- Commit a transaction. -/
+/-- Commit a transaction: the exclusive lock covers validation against the refreshed
+meta, the page run, the syncs and the slot switch. A competitor's commit is therefore
+either entirely before this section (its pages are in the state this transaction is
+validated against) or entirely after it (this commit is in the state the competitor
+sees). -/
 def putQ (h : QHandle) (tx : QSnapshot) : EIO Outcome :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommit h st tx)
+    IO.bind (QCommitSection st (fun st' => QCommit h st' tx))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
+
+/-- A commit outcome, with success wrapped as `some` (the non-blocking form's result). -/
+def QSomeOutcome (o : Except String Outcome) : Except String (Option Outcome) :=
+  match o with
+  | .ok x => .ok (.some x)
+  | .error e => .error e
+
+/-- Commit one transaction without waiting for the writer lock: `none` when another open
+file description is in its commit section (the caller decides whether to wait or report
+`busy`), `some out` when the section ran. -/
+def tryPutQ (h : QHandle) (tx : QSnapshot) : EIO (Option Outcome) :=
+  MVar.borrow h.state (fun st hole =>
+    IO.bind (QTryWithLock st.fd
+        (EIO.pure ((st, .ok (Option.none : Option Outcome)) :
+          QState × Except String (Option Outcome)))
+        (do
+          st' ← QRefresh st.fd st;
+          r ← EIO.lift (QCommit h st' tx);
+          EIO.pure (r.1, QSomeOutcome r.2)))
+      (fun r => match r with
+        | .error e => MVar.fill h.state hole st (EIO.fail e : EIO (Option Outcome))
+        | .ok (st', out) => MVar.fill h.state hole st' (IO.pure out)))
 
 /-- Commit a batch of independent transactions with **one** durability point: the pages
 of every accepted transaction are one contiguous run, one `fdatasync` makes them durable,
@@ -1217,7 +1342,7 @@ atomic at the page level: all accepted entries appear together at one root, and 
 before the meta leaves the previous root (all or none). -/
 def putMany (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommitBatchWith .true h st txs)
+    IO.bind (QCommitSection st (fun st' => QCommitBatchWith .true h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- Test hook, not an API: write a batch's pages and `dataSync` them, but do not write the
@@ -1225,7 +1350,7 @@ commit record. A reopen must still see the previous root: this is the kill betwe
 batch's pages and its commit record. -/
 def putManyPagesOnly (h : QHandle) (txs : List QSnapshot) : EIO (List Outcome) :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QCommitBatchWith .false h st txs)
+    IO.bind (QCommitSection st (fun st' => QCommitBatchWith .false h st' txs))
       (fun r => MVar.fill h.state hole r.1 (IO.pure r.2)))
 
 /-- Close the descriptor. Outstanding snapshots keep their mapping but not the fd. -/
@@ -1234,7 +1359,7 @@ def closeQ (h : QHandle) : EIO Unit := do
   Fd.close st.fd
 
 /-- Compact: write the live records (and the recomputed indices) to `<path>.compact`,
-fsync it, rename it over the path, and reopen. A mapped old snapshot keeps the old
+fsync it, rename it Optic.over the path, and reopen. A mapped old snapshot keeps the old
 inode (POSIX), so it survives. -/
 def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : EIO QState := do
   let tmp := String.append path ".compact";
@@ -1251,13 +1376,25 @@ def QDoCompact (path : String) (indices : List IndexDef) (st : QState) : EIO QSt
   Fd.close st.fd;
   EIO.pure st2
 
-/-- Compact the store behind a handle, publishing the new state. -/
+/-- Compact the store behind a handle, publishing the new state. Compaction is offline
+and single-writer: it takes the exclusive lock without waiting and refuses when another
+open file description is in its commit section (rewriting and renaming under a live
+writer would leave that writer committing to an unlinked inode). A handle opened before
+the rename must be reopened. On success the old descriptor (and its lock) is closed by
+`QDoCompact`; on failure the lock is released here and the old state is kept. -/
 def compactQ (h : QHandle) : EIO Unit :=
   MVar.borrow h.state (fun st hole =>
-    IO.bind (QDoCompact h.path h.indices st)
-      (fun r => MVar.fill h.state hole
-        (match r with | .ok x => x | .error _ => st)
-        (IO.pure (match r with
-          | .ok _ => .ok ()
-          | .error e => .error e))))
+    IO.bind (Fd.tryLock st.fd .exclusive) (fun l =>
+      match l with
+      | .error e => MVar.fill h.state hole st (EIO.fail e)
+      | .ok .busy =>
+        MVar.fill h.state hole st
+          (EIO.fail "compact: another process holds the writer lock")
+      | .ok .acquired =>
+        IO.bind (QDoCompact h.path h.indices st) (fun r =>
+          match r with
+          | .ok st2 => MVar.fill h.state hole st2 (EIO.pure ())
+          | .error e =>
+            IO.bind (Fd.unlock st.fd) (fun _ =>
+              MVar.fill h.state hole st (EIO.fail e)))))
 

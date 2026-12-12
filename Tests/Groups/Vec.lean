@@ -41,32 +41,32 @@ def vecGroup : Group where
   parallel := true
   cases := [
     { name := "index-refining matches run: #eval, #run and C (regression: erasing a cast)", run := fun _ => do
-        okLib (refinePrelude ++ "#eval V.head v3\n#run V.head v3\n#eval V.sum (V.zipWith Nat.mul v3 w3)\n#run V.sum (V.zipWith Nat.mul v3 w3)")
+        okLib (refinePrelude ++ "#term V.head v3\n#run V.head v3\n#term V.sum (V.zipWith Nat.mul v3 w3)\n#run V.sum (V.zipWith Nat.mul v3 w3)")
           ["10", "10", "140", "140"]
         cRun (refinePrelude ++ "def main : Nat := V.head v3 + V.sum (V.zipWith Nat.mul v3 w3)") "150" },
     { name := "the libraries check, theorems included", run := fun _ =>
         okLibs "import Vec\nimport BitVec" },
     { name := "access by Fin, and update", run := fun _ =>
-        okLibs (vecPrelude ++ "#eval Vec.get v3 (Fin.of 3 2 rfl)\n#eval Vec.toList (Vec.set v3 (Fin.of 3 1 rfl) 99)\n" ++
-          "#eval Vec.head v3\n#eval Vec.toList (Vec.tail v3)\n#eval Vec.last v3\n#eval Vec.toList (Vec.init v3)")
+        okLibs (vecPrelude ++ "#term Vec.get v3 (Vec.Fin.of 3 2 rfl)\n#term Vec.toList (Vec.set v3 (Vec.Fin.of 3 1 rfl) 99)\n" ++
+          "#term Vec.head v3\n#term Vec.toList (Vec.tail v3)\n#term Vec.last v3\n#term Vec.toList (Vec.init v3)")
           ["30", ".cons 10 (.cons 99 (.cons 30 .nil))", "10", ".cons 20 (.cons 30 .nil)", "30", ".cons 10 (.cons 20 .nil)"] },
     { name := "an index out of range is rejected", run := fun _ =>
         -- (13b) the elaborator compares the two sides of `rfl` itself (`3 < 3` is `.false`)
-        failsLibs (vecPrelude ++ "def bad : Nat := Vec.get v3 (Fin.of 3 3 rfl)") "rfl: the two sides are not definitionally equal" },
+        failsLibs (vecPrelude ++ "def bad : Nat := Vec.get v3 (Vec.Fin.of 3 3 rfl)") "rfl: the two sides are not definitionally equal" },
     { name := "maps, zips and folds", run := fun _ =>
-        okLibs (vecPrelude ++ "#eval Vec.toList (Vec.map Nat.succ v3)\n#eval Vec.toList (Vec.zipWith Nat.add v3 w3)\n" ++
-          "#eval Vec.foldr Nat.add 0 v3\n#eval Vec.foldl (fun acc x => acc * 10 + x) 0 w3\n#eval Vec.toList (Vec.zip v3 w3)")
+        okLibs (vecPrelude ++ "#term Vec.toList (Vec.map Nat.succ v3)\n#term Vec.toList (Vec.zipWith Nat.add v3 w3)\n" ++
+          "#term Vec.foldr Nat.add 0 v3\n#term Vec.foldl (fun acc x => acc * 10 + x) 0 w3\n#term Vec.toList (Vec.zip v3 w3)")
           [".cons 11 (.cons 21 (.cons 31 .nil))", ".cons 11 (.cons 22 (.cons 33 .nil))", "60", "123",
            ".cons (10, 1) (.cons (20, 2) (.cons (30, 3) .nil))"] },
     { name := "building and reshaping", run := fun _ =>
-        okLibs (vecPrelude ++ "#eval Vec.toList (Vec.append v3 w3)\n#eval Vec.toList (Vec.reverse v3)\n" ++
-          "#eval Vec.toList (Vec.replicate 2 7)\n#eval Vec.toList (Vec.splitAt 1 v3).2\n#eval Vec.toList (Vec.ofFn 4 Fin.val)\n" ++
-          "#eval Vec.toList (Vec.shiftIn 5 v3)\n#eval Vec.toList (Vec.fromList (.cons 4 (.cons 5 .nil)))")
+        okLibs (vecPrelude ++ "#term Vec.toList (Vec.append v3 w3)\n#term Vec.toList (Vec.reverse v3)\n" ++
+          "#term Vec.toList (Vec.replicate 2 7)\n#term Vec.toList (Vec.splitAt 1 v3).2\n#term Vec.toList (Vec.ofFn 4 Vec.Fin.val)\n" ++
+          "#term Vec.toList (Vec.shiftIn 5 v3)\n#term Vec.toList (Vec.fromList (.cons 4 (.cons 5 .nil)))")
           [".cons 10 (.cons 20 (.cons 30 (.cons 1 (.cons 2 (.cons 3 .nil)))))", ".cons 30 (.cons 20 (.cons 10 .nil))",
            ".cons 7 (.cons 7 .nil)", ".cons 20 (.cons 30 .nil)", ".cons 0 (.cons 1 (.cons 2 (.cons 3 .nil)))",
            ".cons 5 (.cons 10 (.cons 20 .nil))", ".cons 4 (.cons 5 .nil)"] },
     { name := "the length is erased; Vec.length counts", run := fun _ =>
-        okLibs (vecPrelude ++ "#erase Vec.cons\n#eval Vec.length (Vec.append v3 w3)\n" ++
+        okLibs (vecPrelude ++ "#erase Vec.cons\n#term Vec.length (Vec.append v3 w3)\n" ++
           "def lenMap (n : Nat) (v : Vec Nat n) : Vec.length (Vec.map Nat.succ v) = n := Vec.length_eq (Vec.map Nat.succ v)")
           ["Vec.cons := (λA. (λn. (λx. (λxs. ⟨1 ◾ #1 #0⟩))))", "6"] },
     { name := "the kernel computes on literal lengths", run := fun _ =>
@@ -82,28 +82,28 @@ def vecGroup : Group where
           ["fun e => .cons 10 (.cons 20 (.cons 30 .nil))"] },
     { name := "map_map, get_set and get_map, with the castRefl axiom (D1)", run := fun _ =>
         okLibs (vecPrelude ++ "def mm : Vec.map Nat.succ (Vec.map Nat.succ w3) = Vec.map (fun a => Nat.succ (Nat.succ a)) w3 := Vec.map_map Nat.succ Nat.succ w3\n" ++
-          "def gs {A : Type} {0 n : Nat} (v : Vec A n) (i : Fin n) (x : A) : Vec.get (Vec.set v i x) i = x := Vec.get_set v i x\n" ++
-          "def gm {A B : Type} (f : A → B) {0 n : Nat} (v : Vec A n) (i : Fin n) : Vec.get (Vec.map f v) i = f (Vec.get v i) := Vec.get_map f v i\n") },
+          "def gs {A : Type} {0 n : Nat} (v : Vec A n) (i : Vec.Fin n) (x : A) : Vec.get (Vec.set v i x) i = x := Vec.get_set v i x\n" ++
+          "def gm {A B : Type} (f : A → B) {0 n : Nat} (v : Vec A n) (i : Vec.Fin n) : Vec.get (Vec.map f v) i = f (Vec.get v i) := Vec.get_map f v i\n") },
     { name := "compiled, through the IR and C", run := fun _ => do
-        okLibs (vecPrelude ++ "#run Vec.toList (Vec.reverse v3)\n#run Vec.get (Vec.set v3 (Fin.of 3 2 rfl) 7) (Fin.of 3 2 rfl)\n" ++
+        okLibs (vecPrelude ++ "#run Vec.toList (Vec.reverse v3)\n#run Vec.get (Vec.set v3 (Vec.Fin.of 3 2 rfl) 7) (Vec.Fin.of 3 2 rfl)\n" ++
           "#run Vec.toList (Vec.zipWith Nat.mul v3 w3)")
           [".cons 30 (.cons 20 (.cons 10 .nil))", "7", ".cons 10 (.cons 40 (.cons 90 .nil))"]
         cRunLibs (vecPrelude ++ "def main : Nat := Vec.foldl Nat.add 0 (Vec.zipWith Nat.mul (Vec.reverse v3) (Vec.init (Vec.snoc w3 9)))") "100" },
     { name := "Nat division, powers and bits (the Prelude natives BitVec uses)", run := fun _ =>
-        okLibs ("import Prelude\n#eval Nat.div 1000000007 13\n#eval Nat.mod 1000000007 13\n#eval Nat.pow 2 64\n" ++
-          "#eval Nat.land 12 10\n#eval Nat.lor 12 10\n#eval Nat.xor 12 10\n#eval Nat.testBit 5 2\n#eval Nat.div 7 0\n" ++
+        okLibs ("import Prelude\n#term Nat.div 1000000007 13\n#term Nat.mod 1000000007 13\n#term Nat.pow 2 64\n" ++
+          "#term Nat.land 12 10\n#term Nat.lor 12 10\n#term Nat.xor 12 10\n#term Nat.testBit 5 2\n#term Nat.div 7 0\n" ++
           "def t : Nat.mod 300 256 = 44 := rfl\n#run Nat.shiftRight (Nat.pow 2 100) 98")
           ["76923077", "6", "18446744073709551616", "8", "14", "6", ".true", "0", "4"] },
     { name := "bit vectors: wrapping arithmetic", run := fun _ =>
-        okLibs (bvPrelude ++ "#eval (b8 300).toNat\n#eval (BitVec.add (b8 200) (b8 100)).toNat\n#eval (BitVec.sub (b8 3) (b8 5)).toNat\n" ++
-          "#eval (BitVec.neg (b8 1)).toNat\n#eval (BitVec.mul (b8 20) (b8 13)).toNat\n#eval (BitVec.udiv (b8 200) (b8 7)).toNat\n" ++
-          "#eval (BitVec.umod (b8 200) (b8 7)).toNat\ndef t : (BitVec.add (b8 200) (b8 100)).toNat = 44 := rfl")
+        okLibs (bvPrelude ++ "#term (b8 300).toNat\n#term (BitVec.add (b8 200) (b8 100)).toNat\n#term (BitVec.sub (b8 3) (b8 5)).toNat\n" ++
+          "#term (BitVec.neg (b8 1)).toNat\n#term (BitVec.mul (b8 20) (b8 13)).toNat\n#term (BitVec.udiv (b8 200) (b8 7)).toNat\n" ++
+          "#term (BitVec.umod (b8 200) (b8 7)).toNat\ndef t : (BitVec.add (b8 200) (b8 100)).toNat = 44 := rfl")
           ["44", "44", "254", "255", "4", "28", "4"] },
     { name := "bit vectors: bitwise, shifts, comparisons", run := fun _ =>
-        okLibs (bvPrelude ++ "#eval (BitVec.and (b8 12) (b8 10)).toNat\n#eval (BitVec.or (b8 12) (b8 10)).toNat\n" ++
-          "#eval (BitVec.xor (b8 12) (b8 10)).toNat\n#eval (BitVec.not (b8 12)).toNat\n#eval (BitVec.shl (b8 129) 1).toNat\n" ++
-          "#eval (BitVec.lshr (b8 128) 3).toNat\n#eval (BitVec.ashr (b8 128) 3).toNat\n#eval BitVec.getBit (b8 5) 2\n" ++
-          "#eval BitVec.msb (b8 128)\n#eval BitVec.slt (b8 255) (b8 0)\n#eval BitVec.ult (b8 255) (b8 0)")
+        okLibs (bvPrelude ++ "#term (BitVec.and (b8 12) (b8 10)).toNat\n#term (BitVec.or (b8 12) (b8 10)).toNat\n" ++
+          "#term (BitVec.xor (b8 12) (b8 10)).toNat\n#term (BitVec.not (b8 12)).toNat\n#term (BitVec.shl (b8 129) 1).toNat\n" ++
+          "#term (BitVec.lshr (b8 128) 3).toNat\n#term (BitVec.ashr (b8 128) 3).toNat\n#term BitVec.getBit (b8 5) 2\n" ++
+          "#term BitVec.msb (b8 128)\n#term BitVec.slt (b8 255) (b8 0)\n#term BitVec.ult (b8 255) (b8 0)")
           ["8", "14", "6", "243", "2", "16", "240", ".true", ".true", ".true", ".false"] },
     { name := "BitVecShift: barrel-shifter stages in toNat/low form (shl, lshr, high/low)", run := fun _ =>
         okLibs ("import BitVecShift\n" ++
@@ -126,21 +126,21 @@ def vecGroup : Group where
           "Nat.add (Nat.sub (Nat.pow 2 w) (Nat.pow 2 (Nat.sub w k))) (Bits.high k a) := Bits.sub_one_high w k a hk ha\n") },
     { name := "BitVecAdd: the 34-bit carry/borrow adder is add/sub (concatenation, slice)", run := fun _ =>
         okLibs ("import BitVecAdd\n" ++
-          "def a (x y : BitVec 32) : BitVec.adc (BitVec.ofNat 1 0) x y = BitVec.add x y := BitVec.adc_zero x y\n" ++
-          "def b (x y : BitVec 32) : BitVec.adc (BitVec.ofNat 1 1) x y = BitVec.sub x y := BitVec.adc_one x y\n" ++
-          "def c (s : BitVec 1) (x y : BitVec 32) : BitVec.adc s x y = BitVec.muxBit s (BitVec.sub x y) (BitVec.add x y) := BitVec.adc_eq s x y\n" ++
-          "def d (x : BitVec 32) : (BitVec.zext1 (BitVec.concat x (BitVec.ofNat 1 1))).toNat = Nat.add (Nat.mul x.toNat 2) 1 := BitVec.adcW1 x\n" ++
-          "def e (A : Nat) (h : Nat.Lt A (Nat.pow 2 32)) : Bits.low 33 (Nat.add (Nat.mul A 2) 1) = Nat.add (Nat.mul A 2) 1 := Bits.low33_cat A h\n" ++
-          "def f (w n : Nat) : Nat.div (Bits.low (Nat.succ w) n) 2 = Bits.low w (Nat.div n 2) := Bits.div_low_succ w n\n" ++
-          "def g (x y : BitVec 32) : (BitVec.adc (BitVec.ofNat 1 0) x y).toNat = Bits.low 32 (Nat.add x.toNat y.toNat) := BitVec.adc_zero_toNat x y\n" ++
-          "#eval BitVec.toNat (BitVec.adc (BitVec.ofNat 1 0) (BitVec.ofNat 32 4294967295) (BitVec.ofNat 32 2))\n" ++
-          "#eval BitVec.toNat (BitVec.adc (BitVec.ofNat 1 1) (BitVec.ofNat 32 3) (BitVec.ofNat 32 5))")
+          "def a (x y : BitVec 32) : BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) x y = BitVec.add x y := BitVecAdd.BitVec.adc_zero x y\n" ++
+          "def b (x y : BitVec 32) : BitVecAdd.BitVec.adc (BitVec.ofNat 1 1) x y = BitVec.sub x y := BitVecAdd.BitVec.adc_one x y\n" ++
+          "def c (s : BitVec 1) (x y : BitVec 32) : BitVecAdd.BitVec.adc s x y = BitVecAdd.BitVec.muxBit s (BitVec.sub x y) (BitVec.add x y) := BitVecAdd.BitVec.adc_eq s x y\n" ++
+          "def d (x : BitVec 32) : (BitVecAdd.BitVec.zext1 (BitVec.concat x (BitVec.ofNat 1 1))).toNat = Nat.add (Nat.mul x.toNat 2) 1 := BitVecAdd.BitVec.adcW1 x\n" ++
+          "def e (A : Nat) (h : Nat.Lt A (Nat.pow 2 32)) : Bits.low 33 (Nat.add (Nat.mul A 2) 1) = Nat.add (Nat.mul A 2) 1 := BitVecAdd.Bits.low33_cat A h\n" ++
+          "def f (w n : Nat) : Nat.div (Bits.low (Nat.succ w) n) 2 = Bits.low w (Nat.div n 2) := BitVecAdd.Bits.div_low_succ w n\n" ++
+          "def g (x y : BitVec 32) : (BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) x y).toNat = Bits.low 32 (Nat.add x.toNat y.toNat) := BitVecAdd.BitVec.adc_zero_toNat x y\n" ++
+          "#term BitVec.toNat (BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) (BitVec.ofNat 32 4294967295) (BitVec.ofNat 32 2))\n" ++
+          "#term BitVec.toNat (BitVecAdd.BitVec.adc (BitVec.ofNat 1 1) (BitVec.ofNat 32 3) (BitVec.ofNat 32 5))")
           ["1", "4294967294"] },
     { name := "bit vectors: widths and bits as a Vec", run := fun _ =>
-        okLibs (bvPrelude ++ "#eval (BitVec.concat (BitVec.ofNat 4 10) (BitVec.ofNat 4 3)).toNat\n" ++
-          "#eval (BitVec.extract 5 2 (b8 60)).toNat\n#eval (BitVec.zeroExtend 16 (b8 200)).toNat\n" ++
-          "#eval (BitVec.signExtend 16 (b8 200)).toNat\n#eval (BitVec.signExtend 4 (b8 200)).toNat\n" ++
-          "#eval Vec.toList (BitVec.toVec (BitVec.ofNat 4 6))\n#eval (BitVec.ofVec (BitVec.toVec (b8 173))).toNat")
+        okLibs (bvPrelude ++ "#term (BitVec.concat (BitVec.ofNat 4 10) (BitVec.ofNat 4 3)).toNat\n" ++
+          "#term (BitVec.extract 5 2 (b8 60)).toNat\n#term (BitVec.zeroExtend 16 (b8 200)).toNat\n" ++
+          "#term (BitVec.signExtend 16 (b8 200)).toNat\n#term (BitVec.signExtend 4 (b8 200)).toNat\n" ++
+          "#term Vec.toList (BitVec.toVec (BitVec.ofNat 4 6))\n#term (BitVec.ofVec (BitVec.toVec (b8 173))).toNat")
           ["163", "15", "200", "65480", "8", ".cons .false (.cons .true (.cons .true (.cons .false .nil)))", "173"] },
     { name := "bit vectors at 63, 64 and 65 bits, compiled", run := fun _ => do
         okLibs ("import BitVec\n#run (BitVec.mul (BitVec.ofNat 64 18446744073709551615) (BitVec.ofNat 64 3)).toNat\n" ++
@@ -150,7 +150,7 @@ def vecGroup : Group where
         cRunLibs "import BitVec\ndef main : Nat := (BitVec.ashr (BitVec.ofNat 64 9223372036854775808) 63).toNat" "18446744073709551615" },
     { name := "one type family: a BitVec is a UIntN, both ways, and widths still count", run := fun _ => do
         okLibs ("import BitVec\ndef w (x : U32) : BitVec 32 := BitVec.add x (BitVec.ofNat 32 1)\n" ++
-          "def u (x : BitVec 8) : U8 := UIntN.mul x x\n#eval (w (U32.ofNat 4294967295)).toNat\n#eval (u (BitVec.ofNat 8 20)).toNat\n" ++
+          "def u (x : BitVec 8) : U8 := UIntN.mul x x\n#term (w (U32.ofNat 4294967295)).toNat\n#term (u (BitVec.ofNat 8 20)).toNat\n" ++
           "def t : (UIntN.add (BitVec.ofNat 8 200) (U8.ofNat 100)).toNat = 44 := rfl")
           ["0", "144"]
         failsLibs "import BitVec\ndef bad (x : BitVec 8) : U16 := x" "mismatch" },
@@ -165,7 +165,7 @@ def vecGroup : Group where
     { name := "22l: the range is a theorem (toNat_lt, ext, cases1)", run := fun _ =>
         okLibs ("import BitVec\ndef r (x : UIntN 8) : Nat.lt x.toNat 256 = .true := UIntN.toNat_lt x\n" ++
           "def s (x : IntN 8) : Nat.lt x.toNat 256 = .true := IntN.toNat_lt x\n" ++
-          "def c (x : UIntN 1) : x = 0 ∨ x = 1 := UIntN.cases1 x\n" ++
+          "def c (x : UIntN 1) : x = 0 ∨ x = 1 := BitVec.UIntN.cases1 x\n" ++
           "def e : (UIntN.lor (UIntN.max 8) (UIntN.ofNat 8 3) : UIntN 8) = UIntN.ofNat 8 255 := UIntN.ext _ _ rfl\n") },
     { name := "22l: closed words with the same bits are equal by rfl, however their range was proved", run := fun _ => do
         okLibs ("import BitVec\ndef t1 : BitVec.or (BitVec.ofNat 1 1) (BitVec.ofNat 1 0) = BitVec.ofNat 1 1 := rfl\n" ++
@@ -182,7 +182,7 @@ def vecGroup : Group where
         let src := "import BitVec\ndef main : Nat := (BitVec.concat (BitVec.ofNat 4 15) (BitVec.ofNat 4 1)).toNat + " ++
           "1000 * (BitVec.ofVec (Vec.cons Bool.true (Vec.cons Bool.false (Vec.cons Bool.true Vec.nil)))).toNat + " ++
           "10000 * (UIntN.xor (UIntN.max 3) (UIntN.ofNat 3 2)).toNat\n"
-        okLibs (src ++ "#eval main\n") ["55241"]
+        okLibs (src ++ "#term main\n") ["55241"]
         cRunLibs src "55241" }
   ]
 

@@ -18,6 +18,7 @@ def failsDeriving (input : String) (fragment : String) : IO Unit := do
 /-- A command macro that defines `T.shape : List String`: the parameters, then each
 constructor with its fields (`*` marks a recursive one) and indices. -/
 def shapeMacro : String := "import Prelude
+import Deriving
 def strs : List String → Syntax
   | .nil => `(term| List.nil)
   | .cons s rest => let x := Syntax.mkStr s; let r := strs rest; `(term| List.cons $x $r)
@@ -59,12 +60,12 @@ def derivingGroup : Group where
   parallel := true
   cases := [
     { name := "a command macro expands into several commands", run := fun _ =>
-        okLib ("import Prelude\nsyntax (name := two) \"two_defs\" ident ident : command\n" ++
+        okLib ("import Prelude\nimport Deriving\nsyntax (name := two) \"two_defs\" ident ident : command\n" ++
           "def twoM : CommandMacro := fun stx => do\n  let a := Syntax.getArg stx 1;\n  let b := Syntax.getArg stx 2;\n" ++
           "  n ← Syntax.identName a;\n  let av := Syntax.mkVar n;\n  MacroM.pure (.cons `(command| def $a : Nat := 1) (.cons `(command| def $b : Nat := Nat.add $av $av) .nil))\n" ++
           "attribute [macro command.two] twoM\ntwo_defs one two\n#eval two") ["2"] },
     { name := "a `Macro` for a command kind expands to one command", run := fun _ =>
-        okLib ("import Prelude\nsyntax (name := one) \"one_def\" ident : command\n" ++
+        okLib ("import Prelude\nimport Deriving\nsyntax (name := one) \"one_def\" ident : command\n" ++
           "def oneM : Macro := fun stx => do\n  let a := Syntax.getArg stx 1;\n  MacroM.pure `(command| def $a : Nat := 7)\n" ++
           "attribute [macro command.one] oneM\none_def seven\n#eval seven") ["7"] },
     { name := "a failing command macro is an error at the command", run := fun _ =>
@@ -72,12 +73,12 @@ def derivingGroup : Group where
           "def badM : CommandMacro := fun _ => MacroM.throw \"nope\"\nattribute [macro command.bad] badM\nbad_cmd") "macro badM: nope" },
     { name := "reflection: an inductive type's parameters, constructors and fields", run := fun _ =>
         okLib (shapeMacro ++ "inductive T (A : Type) (n : Nat) where\n  | a\n  | b (x : A) (t : T A n) (k : Nat)\nshape T\n#eval T.shape")
-          [".cons \"inductive\" (.cons \"A\" (.cons \"n\" (.cons \"a\" (.cons \"b\" (.cons \"x\" (.cons \"*t\" (.cons \"k\" .nil)))))))"] },
+          ["[\"inductive\", \"A\", \"n\", \"a\", \"b\", \"x\", \"*t\", \"k\"]"] },
     { name := "reflection: a structure, and an indexed family", run := fun _ =>
         okLib (shapeMacro ++ "structure P where\n  x : Nat\n  y : Bool\nshape P\n#eval P.shape\n" ++
           "inductive V (A : Type) : Nat → Type where\n  | nil : V A 0\n  | cons {n : Nat} (x : A) (xs : V A n) : V A (.succ n)\nshape V\n#eval V.shape")
-          [".cons \"structure\" (.cons \"mk\" (.cons \"x\" (.cons \"y\" .nil)))",
-           ".cons \"inductive\" (.cons \"A\" (.cons \"nil\" (.cons \"(indexed)\" (.cons \"cons\" (.cons \"n\" (.cons \"x\" (.cons \"*xs\" (.cons \"(indexed)\" .nil))))))))"] },
+          ["[\"structure\", \"mk\", \"x\", \"y\"]",
+           "[\"inductive\", \"A\", \"nil\", \"(indexed)\", \"cons\", \"n\", \"x\", \"*xs\", \"(indexed)\"]"] },
     { name := "reflection: a declaration's type as syntax", run := fun _ =>
         okLib ("import Prelude\nsyntax (name := alias) \"alias\" ident ident : command\n" ++
           "def aliasM : CommandMacro := fun stx => do\n  let a := Syntax.getArg stx 1;\n  let b := Syntax.getArg stx 2;\n" ++
@@ -106,6 +107,10 @@ def derivingGroup : Group where
         okDeriving ("import Deriving\ninductive Vec (A : Type) : Nat → Type where\n  | nil : Vec A 0\n" ++
           "  | cons {n : Nat} (x : A) (xs : Vec A n) : Vec A (.succ n)\n  deriving Repr\n" ++
           "#eval Repr.repr (Vec.cons 1 (Vec.cons 2 Vec.nil))") ["\"Vec.cons 1 (Vec.cons 2 Vec.nil)\""] },
+    { name := "Repr for a pair: `(a, b)`, nested and inside a list", run := fun _ =>
+        okDeriving ("import Deriving\n#eval Repr.repr ((1, 2) : Nat × Nat)\n" ++
+          "#eval Repr.repr ([(1, \"a\"), (2, \"b\")] : List (Nat × String))")
+          ["\"(1, 2)\"", "\"[(1, \\\"a\\\"), (2, \\\"b\\\")]\""] },
     { name := "Repr for mutual types: the constructors per type (Ev.s, Od.s), derived for the family", run := fun _ =>
         okDeriving ("import Deriving\nmutual\ninductive Ev where\n  | z\n  | s (o : Od)\n  deriving Repr\ninductive Od where\n  | s (e : Ev)\nend\n" ++
           "#eval Repr.repr (Ev.s (Od.s Ev.z))\n#eval Repr.repr (Od.s (.s (.s .z)))") ["\"Ev.s (Od.s Ev.z)\"", "\"Od.s (Ev.s (Od.s Ev.z))\""] },
@@ -121,14 +126,14 @@ def derivingGroup : Group where
           [".true", ".true", ".false",
            "instBEqVecAX : {A : Type} → [inst✝ : BEq A] → {x : Nat} → BEq (Vec A x)"] },
     { name := "deriving instance BEq for lib/Vec and lib/Vec's Fin", run := fun _ =>
-        okLibs ("import Deriving\nimport Vec\nderiving instance BEq for Vec\nderiving instance BEq for Fin\n" ++
+        okLibs ("import Deriving\nimport Vec\nderiving instance BEq for Vec\nderiving instance BEq for Vec.Fin\n" ++
           "def v : Vec Nat 3 := Vec.fromList [1, 2, 3]\n" ++
           "def w : Vec Nat 3 := Vec.fromList [1, 2, 3]\n" ++
           "def u : Vec Nat 3 := Vec.fromList [1, 2, 4]\n" ++
           "#eval BEq.beq v w\n#eval BEq.beq v u\n" ++
           "#eval BEq.beq (Vec.nil : Vec Nat 0) (Vec.nil : Vec Nat 0)\n" ++
-          "#eval BEq.beq (Fin.of 5 3 rfl) (Fin.of 5 3 rfl)\n" ++
-          "#eval BEq.beq (Fin.of 5 3 rfl) (Fin.of 5 4 rfl)")
+          "#eval BEq.beq (Vec.Fin.of 5 3 rfl) (Vec.Fin.of 5 3 rfl)\n" ++
+          "#eval BEq.beq (Vec.Fin.of 5 3 rfl) (Vec.Fin.of 5 4 rfl)")
           [".true", ".false", ".true", ".true", ".false"] },
     { name := "deriving BEq for a width-indexed family: the index is a compared field", run := fun _ =>
         okDeriving ("import Deriving\ninductive Bits : Nat → Type where\n  | mk (w : Nat) (bits : Nat) : Bits w\n" ++
@@ -184,12 +189,15 @@ def derivingGroup : Group where
         let s ← derivingRun src
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render src
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}") },
-    { name := "#eval uses Repr when the type has an instance, and reads back when it doesn't", run := fun _ =>
+    { name := "#eval prints through Repr (and refuses a type with no instance); #term reads back", run := fun _ => do
         okDeriving ("import Deriving\ninductive NoRep where\n  | a\n" ++
           "#eval [1, 2, 3]\n#eval ([] : List Nat)\n#eval [\"a\", \"b\"]\n" ++
-          "#eval (Option.some 1 : Option Nat)\n#eval NoRep.a\n#eval Nat.succ 3\n" ++
+          "#eval (Option.some 1 : Option Nat)\n#term NoRep.a\n#eval Nat.succ 3\n" ++
           "def xs : List Nat := [1, 2, 3]\n#eval xs")
-          ["[1, 2, 3]", "[]", "[\"a\", \"b\"]", "Option.some 1", ".a", "4", "[1, 2, 3]"] }
+          ["[1, 2, 3]", "[]", "[\"a\", \"b\"]", "Option.some 1", ".a", "4", "[1, 2, 3]"]
+        -- (21u) no `Repr NoRep`: `#eval` refuses at the term; the readback is `#term`'s
+        failsDeriving "import Deriving\ninductive NoRep where\n  | a\n#eval NoRep.a"
+          "failed to synthesize an instance of (Repr NoRep)" }
   ]
 
 builtin_initialize registerGroup derivingGroup

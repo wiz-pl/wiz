@@ -102,6 +102,12 @@ def irProgram (s : CommandState R) (n : Name) (lib : Bool := false) : Except Str
       pure ([n], ETerm.global n, d.type)
   let code ← (compileReachable s.globals s.builtins (roots ++ ex.map (·.2))).mapError toString
   let decls ← IR.lowerProgram code main (ex.toArray.map fun (sig, f) => (C.exportEntry sig.cname, .global f))
+  -- the compilation unit of each declaration: the module its global was elaborated in
+  -- (`Globals.declModule`, recorded by `Globals.insert`). `lowerProgram`'s generated
+  -- helpers (a native wrapper, a constructor's inline body) have no global of their own
+  -- and stay in the support unit.
+  let decls := decls.map fun d =>
+    { d with moduleName := (s.globals.declModule[d.name]?).getD "" }
   pure (IR.optimizeProgram (IR.hoistConsts decls), ty)
 
 /-- Header includes and glue functions, in order. -/
@@ -214,41 +220,69 @@ def splitObjectKey (i : SplitObject) : String :=
     ([i.cc, "\n".intercalate i.flags.toList, i.text, i.header] ++
       i.env.toList.map fun (k, v) => k ++ "=" ++ v.getD "")
 
-/-- Compile the C of a program. One translation unit by default; with `--split N` a
-support unit (`-DWIZ_API=`: the runtime and glue are exported) and `N` units of generated
-functions are compiled by `cc -c` in parallel (stage 15k), then linked. `--lib` stays one
-object file. The split is opt-in: it makes the build faster but the C compiler cannot
-inline across unit boundaries, so the generated program runs slower (see 15k). -/
+/-- Compile the C of a program. Without `--split` the unit is the **module**: a support
+unit (`-DWIZ_API=`: the runtime, glue, exported wrappers and `main`) and one unit per
+module, compiled by `cc -c` and linked. `--split N` cuts the declarations into `N`
+contiguous units instead (stage 15k's build-time optimisation; `--split 1` is one unit),
+for a program that was not elaborated as modules. A multi-unit build is faster but the C
+compiler cannot inline across unit boundaries, so the generated program runs a little
+slower (see 15k). `--lib` stays one object file. -/
 def compileDecls (tc : Toolchain) (decls : Array IR.Decl) (io : Bool) (extra : String)
     (unbox : Bool) (exports : List RVal.ExternSig) (link : Link) (lib noMain : Bool)
-    (out : System.FilePath) (split : Nat := 0) : IO (Except String Unit) := do
-  let src := C.program decls io extra unbox exports noMain
-  let n := split
-  if lib || n < 2 || decls.size < 2 then
-    return ← compileC tc src out link lib
-  let dir := (out.parent.getD ".") / ((out.fileName.getD "wiz") ++ ".split")
+    (out : System.FilePath) (split : Nat := 0) (tree : Option System.FilePath := none) :
+    IO (Except String Unit) := do
+  -- (the single-unit C is only built when it is the result: it is the whole program)
+  -- (`split = 0` is the module build; a module-less program, and one with a single
+  -- module, stay one unit — the support unit alone is not worth a link. With `tree`, the
+  -- module parts are the output even for one module: they are named by module path.)
+  let moduleParts? : Option (Array (String × String)) :=
+    if lib || split != 0 then none
+    else
+      let ps := C.moduleParts decls
+      if tree.isNone && ps.size < 2 then none
+      else some (ps.zipIdx.map fun ((m, text), i) =>
+        -- (`m` is a dotted identifier; the index keeps `a.b` and `a_b` apart. In a build
+        -- tree the name is the module path, as a `.olean` is named by its module.)
+        let name := match tree with
+          | some _ => Module.artifactPath m
+          | none =>
+            let safe := String.join (m.toList.map fun c => if c.isAlphanum then c.toString else "_")
+            s!"m{i}-{safe}"
+        (name, text))
+  let chunkParts? : Option (Array (String × String)) :=
+    if lib || split < 2 || decls.size < 2 then none
+    else some ((C.splitParts decls split).zipIdx.map fun (text, i) => (s!"part{i}", text))
+  let some parts := moduleParts? <|> chunkParts? | return ← compileC tc (C.program decls io extra unbox exports noMain) out link lib
+  let dir := match tree with
+    | some d => d
+    | none => (out.parent.getD ".") / ((out.fileName.getD "wiz") ++ ".split")
   IO.FS.createDirAll dir
   let header := "wiz_split.h"
   let headerText := C.splitHeader decls exports
   IO.FS.writeFile (dir / header) headerText
-  let parts := C.splitParts decls n
   -- (deterministic inputs; a part whose inputs are unchanged reuses its object)
   let inputs : Array (String × String × Bool) :=
     #[("support", C.splitSupport decls io extra unbox exports noMain, true)] ++
-    parts.zipIdx.map fun (p : String × Nat) => (s!"part{p.2}", C.splitPartText header p.1, false)
+    parts.map fun (name, text) => (name, C.splitPartText header text, false)
   let cc := tc.cc
   let cflags := tc.cflags.toArray
   let map ← pathMapFlags tc.cflags dir
   let env ← includeEnv
+  -- (a build tree keeps each module's unit beside its module path, so a part's
+  -- `#include "wiz_split.h"` needs the tree root on the include path)
+  let includeDir : Array String := match tree with
+    | some _ => #["-I", dir.toString]
+    | none => #[]
   -- (F36) the key names the *actual* flags `cc -c` is given for the unit (plus its
   -- include environment), not a re-spelling of some of them
   let flagsOf (api : Bool) : Array String :=
-    #["-O2", "-w", "-ffp-contract=off", "-c"] ++ (if api then #["-DWIZ_API="] else #[]) ++ cflags ++ map
+    #["-O2", "-w", "-ffp-contract=off", "-c"] ++ (if api then #["-DWIZ_API="] else #[]) ++ cflags ++ map ++ includeDir
   let keyOf (text header : String) (api : Bool) : String :=
     splitObjectKey { cc, flags := flagsOf api, env, text, header }
-  let ccOne (file obj : String) (api : Bool) : IO (Except String Unit) :=
+  let ccOne (file obj : String) (api : Bool) : IO (Except String Unit) := do
+    if let some d := (dir / file).parent then IO.FS.createDirAll d
     runCC cc (#["-O2", "-w", "-ffp-contract=off", "-c", "-o", (dir / obj).toString, (dir / file).toString] ++
-      (if api then #["-DWIZ_API="] else #[]) ++ cflags ++ map)
+      (if api then #["-DWIZ_API="] else #[]) ++ cflags ++ map ++ includeDir)
   let err ← IO.mkRef (none : Option String)
   let mut todo : Array (String × Bool × String) := #[]
   for (name, text, api) in inputs do
@@ -259,19 +293,27 @@ def compileDecls (tc : Toolchain) (decls : Array IR.Decl) (io : Bool) (extra : S
         pure ((← IO.FS.readFile (dir / (name ++ ".stamp"))).trimAscii.toString == stamp)
       else pure false
     unless hit do
+      if let some d := (dir / name).parent then IO.FS.createDirAll d
       IO.FS.writeFile (dir / (name ++ ".c")) text
       todo := todo.push (name, api, stamp)
-  let tasks ← todo.mapM fun (name, api, stamp) =>
-    IO.asTask (prio := .dedicated) do
-      match ← ccOne (name ++ ".c") (name ++ ".o") api with
-      | .ok () => IO.FS.writeFile (dir / (name ++ ".stamp")) stamp; pure (.ok ())
-      | .error e => pure (.error e)
   let collect (t : Task (Except IO.Error (Except String Unit))) : IO Unit := do
     match t.get with
     | .ok (.ok ()) => pure ()
     | .ok (.error e) => if (← err.get).isNone then err.set (some e)
     | .error e => if (← err.get).isNone then err.set (some (toString e))
-  for t in tasks do collect t
+  -- (each unit's `cc`/`emcc -O2` can take 2-4 GB; compiling every unit at once
+  -- exhausted the 16 GB CI runner in both the selfhost compiler build and the Wasm
+  -- source-ui build. Two at a time stays within memory and still overlaps the work.)
+  let maxParallel := 2
+  let mut i := 0
+  while i < todo.size do
+    let tasks ← (todo.extract i (min todo.size (i + maxParallel))).mapM fun (name, api, stamp) =>
+      IO.asTask (prio := .dedicated) do
+        match ← ccOne (name ++ ".c") (name ++ ".o") api with
+        | .ok () => IO.FS.writeFile (dir / (name ++ ".stamp")) stamp; pure (.ok ())
+        | .error e => pure (.error e)
+    for t in tasks do collect t
+    i := i + maxParallel
   if let some e ← err.get then return .error e
   let objs := inputs.map fun (name, _, _) => (dir / (name ++ ".o")).toString
   let srcArgs := if link.sources.isEmpty then #[] else #["-O2", "-w", "-ffp-contract=off"] ++ link.sources ++ cflags
@@ -328,7 +370,8 @@ exports as an object file, with a header `OUT.h` for them; with `noMain`, the ex
 linked like a program but without a `main` (a Wasm module, a shared library: the
 toolchain's flags say which). -/
 def build (tc : Toolchain) (s : CommandState R) (n : Name) (out : System.FilePath) (llvm lib : Bool)
-    (noMain : Bool := false) (split : Nat := 0) (wasm : Bool := false) : IO (Except String (Term R)) := do
+    (noMain : Bool := false) (split : Nat := 0) (wasm : Bool := false)
+    (tree : Option System.FilePath := none) : IO (Except String (Term R)) := do
   if wasm && llvm then
     return .error "choose one backend: --target wasm, --target llvm, or --target c"
   if wasm && (lib || noMain) then
@@ -350,7 +393,7 @@ def build (tc : Toolchain) (s : CommandState R) (n : Name) (out : System.FilePat
       else if llvm then
         compileLLVM tc (LLVM.program decls io bare) out
           (extraC s ++ "\n" ++ C.glue (C.externs decls) (extraC s) unbox ++ "\n" ++ C.exportWrappers ex true) (linkOf s) lib
-      else compileDecls tc decls io (extraC s) unbox ex (linkOf s) lib bare out split
+      else compileDecls tc decls io (extraC s) unbox ex (linkOf s) lib bare out split tree
     pure (r.map fun () => ty)
 
 /-- Parse the printed result: numbers, `(tag fields…)`, `<fn>`, `#bits`. -/

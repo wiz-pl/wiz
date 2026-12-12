@@ -169,12 +169,16 @@ def selfhostTrustGroup : Group where
             selfArgs := selfArgs ++ #["--selfhost-arg=--ldflags", s!"--selfhost-arg={ldflags}"]
           let dir ← IO.FS.createTempDir
           let json := dir / "cross.json"
+          -- (90 s: the selfhost now gets past the preamble and compiles each program;
+          -- p0, run with a 300 s guard, printed 3 after 22 s on a dev node. The old
+          -- 20 s guard timed out every program before it printed, so the classification
+          -- saw `error`/`timeout` instead of a result.)
           let args : Array String :=
             #["scripts/diff-fuzz.py", "--cross", "--wiz", wiz.toString,
               "--selfhost", exe.toString, "--seed", "20261119", "--cross-programs", "12",
-              "--timeout", "20", "--cross-json", json.toString]
+              "--timeout", "90", "--cross-json", json.toString]
               ++ wizArgs.toArray ++ selfArgs
-          match ← trustRun 1800 "python3" args with
+          match ← trustRun 3600 "python3" args with
           | (0, out) =>
             IO.print out
             let base ← readCrossBaseline "Tests/data/selfhost-trust-cross.tsv"

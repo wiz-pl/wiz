@@ -11,17 +11,38 @@ lake test -- '=selfhost#0,3'          # only cases 0 and 3 of the group "selfhos
 lake test -- --list                   # the group names
 lake test -- --list-cases =selfhost   # the selected cases: GROUP<tab>INDEX<tab>NAME
 lake test -- --timings t.jsonl rig    # also append each case's time to t.jsonl
+lake test -- --selfhost-compiler P  # the self-hosted program (a store path's bin/compiler)
 .lake/build/bin/tests --run selfhost 3  # one case (also selfhost#3): exit 0 passed, 1 failed, 3 skipped
 ```
 
-Every case prints its position among the cases the invocation selected and its wall time
-(`[3/42]   ✓ name (12.345 s)`; a shard's total spans its groups), and every group its
-total.
+Every case prints its position among the cases the invocation selected, how many have
+failed so far and the size of the selection, with its wall time (`[3/0/42]   ✓ name
+(12.345 s)`; a shard's total spans its groups), and every group its total.
 `--timings FILE` (with `--shard NAME` as a label) appends one line of JSON per case:
 `shard`, `group`, `index`, `case`, `seconds`, `ok`, and `notes`, which say which shared
-programs the case used and built (`Tests.note`: `uses checker`, `built checker 331.2`;
-the self-hosted checker and compiler are built by the first case that needs them and
-kept under `/tmp`).
+programs the case used (`Tests.note`: `uses compiler`).
+
+**The self-hosted program.** The suite builds nothing itself: the self-hosted frontend
+is the checked-in **module graph** (`selfhost/Main.wiz` and its imports), and the case
+driver runs the compiler that `nix build .#selfhost-compiler` produces. One program:
+its `check --plain` is the *checker* role (the output the retired `selfhost/Check.wiz`
+printed). `--selfhost-compiler PATH` (or `WIZ_SELFHOST_COMPILER`) names the binary and
+wins over the environment variable (which stays for the case that sets one on a child
+process). The path must be built from *this* tree: its `<binary>.selfhost-id` sidecar
+must hold `tests --selfhost-identity compiler` (the source hash), or the driver refuses
+it. A missing flag is an error naming the derivation, not a case that "could not run":
+
+```
+lake test -- --selfhost-compiler "$(nix build .#selfhost-compiler --no-link --print-out-paths)/bin/compiler"
+```
+
+CI's `wiz` job builds that derivation once (`lib.selfhostWith { wiz; tests; wizCacheDir; }`
+over the `lean` job's build on a pull request, the pure `.#selfhost-compiler` on master)
+and passes the store path to every shard. This replaced the driver's `/tmp` build cache
+(9,257 s, 9.8 % of a suite run; perf H2) and the separate checker build: one source list,
+one binary, one identity.
+`tests --selfhost-buildinfo compiler --lib-root DIR` prints the `BuildInfo` module the
+derivation writes before building the graph.
 
 An unimplemented exercise shows up as `✗ ... not implemented yet (hit a sorry)`. A case
 that cannot run here because a dependency is absent (no C toolchain, no `nix`, …) calls
@@ -156,6 +177,20 @@ needs a shared program the first case builds (the self-hosted checker, the Wiz `
 groups that did not opt in, for auditing one group's isolation — not for CI. On a 4-core
 runner `--jobs 4` is the useful setting; more jobs only add memory pressure (a case that
 compiles C can peak at a few hundred MB).
+
+### The wall limit of a case (`--test-timeout`)
+
+Every case's process runs under `timeout --kill-after=10 N` with `N` from
+`--test-timeout N` (default 3600 s, `0` for none), and its result line prints the limit
+it ran under: `[7/0/412]   ✓ hdl: … (509.1 s / limit 3600 s)`, or `limit none` when there
+is none (a machine without `timeout` says so rather than claiming a limit). A case that
+runs past it fails with "the case ran past its wall limit of N s" instead of holding its
+shard to the job's 120-minute timeout, and `--timings` records `"limit"`, so
+`scripts/ci.py timings LOG|JSONL..` prints the ratio of every case and warns at 80 % of
+its limit (CI's per-shard Summary step runs it; `--max-ratio F` makes it a gate). A
+timeout raised where it never takes effect -- an option placed after a subcommand, the
+hdl case `9ee24e52b` -- leaves the ratio at the old limit, so the no-op is visible
+instead of being read as a fix.
 
 ### Splitting one case into parts (`--part`)
 
@@ -322,6 +357,96 @@ Adding a test group touches no shared file:
   (`groups` at their end, concatenated by `Tests/Main.lean`); a new group goes in
   `Tests/Groups/` all the same.
 
+### Anti-vacuity: prove the injection, then the detection
+
+A case that asserts an outcome must also show that the thing it computed that outcome
+from actually reached the code under test. Two cases shipped red for the lack of it: the
+stub meta-case set `WIZ_SELFHOST_COMPILER` but forwarded the driver's
+`--selfhost-compiler` flag, which wins, so its children ran the **real** compiler and 211
+of 211 "passed" (nothing checked the children's stderr); and an hdl timeout was placed
+after a subcommand, so the timeout it raised never took effect (`9ee24e52b`).
+
+The rule, for every anti-vacuity or meta case:
+
+1. **Inject** a fault that cannot pass: a stub binary, a deliberately wrong value.
+2. **Read back the effective value** and fail the case unless it is the one injected.
+   For the self-hosted pipeline that line already exists on the case's stderr:
+   `selfhost-override compiler source=env|flag|build path=… id=… pid=…`, printed once
+   per process by `Tests.reportEffectiveValue`; `Tests.checkInjection` asserts it in
+   every child of the stub sweep, in seconds ("fault not injected: source=…").
+3. **Then** assert the detection (every case failed, the wrong value was rejected).
+4. Give the case a **mutation self-test** that must fail: the stub sweep's is
+   `WIZ_SELFHOST_STUB_MUTATION=env lake test -- '=selfhost-host#<case>'` (the variable
+   names the real programs instead of the stub) or `=flag` (the real programs arrive as
+   flags, the pre-2a3cfb3ba precedence); the fast half is the synthetic-stderr case next
+   to it. A detector nobody has seen fail is not known to work.
+
+A group that turns any error into a skip does not satisfy this on its own: a skip is
+not a pass, and `scripts/ci.py check-skips` counts it.
+
+### The wall limit of a case, and what it says
+
+The driver gives every case's process a wall limit (`--test-timeout N`, default 3600 s,
+`0` for none) by running it under `timeout --kill-after=10`, so a hang fails *that case*
+with a sentence naming the limit instead of holding its shard to the job's 120 minutes.
+Every case line reports it:
+
+```
+[7/0/412]   ✓ hdl: the memory, simulation and protocol goldens (509.1 s / limit 3600 s)
+```
+
+`scripts/ci.py timings LOG..` prints the same ratio from logs and `--timings` files and
+warns when a case used 80 % or more of its limit (`--max-ratio F` makes that a failure).
+The warning names the shard and the file the line came from, so it can be followed
+straight back to the case:
+
+```
+warning: hdl: the memory, simulation and protocol goldens used 2901.4 s of its 3600 s
+  limit (81 %) [shard 3; 3.jsonl]
+```
+
+That is what makes "raise the timeout" a decision someone sees: a raised timeout whose
+case still reports the old `limit` did not take effect. The tell to read first is a
+timeout at *exactly* the default (3600 s on a case that used to fail at 3000): that is a
+parsed-then-discarded flag -- an option placed after a subcommand, as in `9ee24e52b` --
+not a case that happens to take 59 minutes.
+
+The case line can only show the limit the *driver* gave a case. A case that wraps its
+own children in `timeout N` has a second bound, and if `N` is at or above the case's
+limit the outer `timeout` fires first and changing `N` is a no-op. That is the same
+finding one level down, and it is checked from the source rather than a log:
+
+```sh
+python3 scripts/ci.py timeouts --case-limit 3600 Tests/Groups/*.lean  # the sources
+python3 scripts/ci.py timeouts --intra-run logs/3.log                 # one run's log
+```
+
+The first form fails when a case's internal `timeout N` is above the case limit (it also
+fires on an internal bound above the limit, which is the same no-op written large). The
+second fails a run whose cases say `limit none` or name no limit at all: the
+`--test-timeout` never reached the driver, which is what "parsed then discarded" looks
+like from the outside. CI's per-shard Summary step runs the source sweep, so the
+check runs in the workflow rather than in review. `--self-test` proves both rules on
+synthetic inputs.
+
+### Shrinking a selfhost compiler failure (`scripts/delta-wiz.py`)
+
+The selfhost checker reads `input.wiz` from its working directory and takes `-I DIR`, so a
+failing module can be shrunk with no build: the script removes top-level chunks
+(declarations, comments, commands) and keeps a removal while the checker still prints the
+chosen marker. Take the compiler path from the failing case's
+`selfhost-override compiler path=…` line (the store path CI passed) or from
+`nix build .#selfhost-compiler --no-link --print-out-paths`.
+
+```sh
+python3 scripts/delta-wiz.py --checker "$(nix build .#selfhost-compiler --no-link --print-out-paths)/bin/compiler" --lib lib \
+  --input /tmp/a17-repro.wiz --marker "expected Eq(" --out /tmp/a17-min.wiz
+```
+
+First use: an A17 `Logic` prefix reduced from 215 to 11 lines (`Eq.trans`, `Eq.congrArg`
+and the failing application) in 62 rounds. Keep the marker in the *error text* of the
+failure you are chasing, not a line number (removals shift them).
+
 ### Differential fuzzing for erasure and optimisation (`=diff-fuzz`)
 
 `scripts/diff-fuzz.py` generates closed Wiz programs from a seed and checks that the
@@ -484,6 +609,36 @@ licence, in `share/wiz/cc/LICENSES/lean4-LICENSES` with Lean's third-party licen
 not bundled). A checkout uses `cc` and the system's GMP unless you pass
 `--cc`/`--cflags`/`--ldflags` (the Nix dev shell writes them to `grail.local.wiz`).
 
+**The build command is `lake build wiz tests`.** A bare `lake build` (the default build)
+does not build the test driver, and `lake build wiz` alone is a *partial* build: it
+leaves out `tests` (and `grail`), so it is not evidence for the commit, and the push
+guard (`scripts/checks-ledger.py require --pre-push`, `.githooks/pre-push`) classifies it
+as `partial-build` and refuses the push. Add `grail` when you need the tree's own Grail
+(`lake build wiz grail tests`). Through the job queue (`heavy`, from `wiz-tools`):
+
+```sh
+heavy --rsync -- lake build wiz tests           # the record the push guard wants
+heavy --rsync -- lake build wiz grail tests     # plus the tree's grail (scry goldens, libdiff)
+heavy --rsync --timeout 3600 -- lake build wiz tests   # a cold cache or a new toolchain
+```
+
+`scripts/checks-ledger.py status` prints what HEAD has. `--no-verify` still bypasses the
+hook, but it does not write a record: the commit stays `missing` for the next push (see
+"Build before a push to `integration/*`" below).
+
+**`scry/` is a package, not a `lake` target.** The analysis CLI is its own Grail
+package (`scry/grail.wiz`), so `lake build` — and `lake build wiz grail tests`, the build
+the push guard wants — compiles it not at all: `lake` sees the Lean modules of `Wiz/`,
+`Grail/` and `Tests/` only. The failure looks like a **green Lean build and an
+uncompiled scry package**: `lake build wiz grail tests` passes, the `scry` sources on the
+same commit are never elaborated, and the mistake surfaces later as a `=scry-*` case or a
+`scry.yml` failure on line 1 of a file that never compiled. A change under `scry/`
+therefore needs `grail build scry` in the *same* job as the Lean build — from a checkout
+`cd scry && ../.lake/build/bin/grail build scry` (the package's own `grail.wiz` checks
+`src/` and `gen/`); in CI that job is `.github/workflows/scry.yml`, a workflow of its
+own, not `CI`. A `lake`-only build record for a commit that edits `scry/` does not
+cover the edit.
+
 `wiz build FILE -o OUT --target wasm` is a third path (stage 8f,
 [08-backend/wasm.md](stages/08-backend/wasm.md)): it emits a binary WebAssembly module
 directly from the IR and does not invoke a C compiler, the C runtime or GMP. Values live
@@ -492,7 +647,12 @@ big integers as `BigInt`s and prints the result. It runs IO-less `main`s over `N
 closures, arrays and algebraic data; `wiz run FILE --target wasm` builds and runs it under
 Node. The subset boundary is checked at compile time and every module is structurally
 validated before it is written; the limits (no reference counting, no IO/FFI, no library
-target) are in that section. `--wasm` is the older spelling of the same target.
+target) are in that section. `--wasm` is the older spelling of the same target. A
+`host.` capability — an `extern "host.NAME"` such as those `lib/Host.wiz` declares — is
+**not** part of this target: Wasm refuses it at compile time and the C backend has no
+binding for it, so only `wiz build --target js` accepts one (it checks the page's
+registry before `main` runs). A program that calls a host capability is a JS-target
+program, not a portable one.
 
 **Licences of what is linked into your programs.** The Wiz Runtime Library Exception
 (COPYING.RUNTIME) lets you distribute programs compiled by Wiz under any terms, but it
@@ -666,7 +826,7 @@ python3 scripts/mem-bench.py --from-json bench/mem-bench.json --check  # re-chec
 | `check-json` | `wiz check --no-cache lib/Json.wiz` | 1 GiB |
 | `check-example-hdl` | `wiz check --no-cache -I hdl/src hdl/examples/hdl-temporal.wiz` (a large temporal-properties example) | 2 GiB |
 | `build-stdlib-bench` | `wiz build --no-cache bench/stdlib-bench.wiz -o bench-out/stdlib-bench` (elaborate, lower, C, `cc`) | 2 GiB |
-| `selfhost-checker` | the self-hosted checker checking the whole frontend | 1 GiB |
+| `selfhost-checker` | the self-hosted toolchain's `check --plain` on the whole frontend | 1 GiB |
 
 The `build-stdlib-bench` row is `scripts/mem-bench.py`'s own invocation (its `{out}` is a
 temporary path), and `wiz build` accepts only `FILE -o OUT` (`Main.lean`).
@@ -881,13 +1041,16 @@ not invalidate the others:
 | `.#wasm-fixtures` | the `wasm-fixtures` programs under `scripts/` compiled with `wiz build --target wasm`, the host `web/wasm-host.mjs`, and each module's expected stdout; the check runs every module under Node | the `wasm-fixtures` directory under `scripts/`, `web/wasm-host.mjs` |
 | `.#wiz-web`, `.#wiz-playground`, `.#wiz-playground-ui`, `.#wiz-source-ui` | the Emscripten page modules, each with its own page files (unchanged) | each script's own fileset |
 | `.#web-bundle` | the three page-module outputs merged into one directory (the site's `web/out`) | `wiz-web` + `wiz-playground` + `wiz-playground-ui` |
-| `.#docs-site` | `wiz doc --lib` plus the landing page, guide, benchmark page, playground and licences; `/source/` is absent | `docs/`, `bench/`, `examples/`, `tools/`, `editors/`, `drafts/`, `scry/`, the site scripts under `web/`, `wiz`, `reference`, `web-bundle` |
-| `.#pages` | the exact `doc-site` tree the `deploy-docs` job uploads: `docs-site` plus the `scry` source reader under `/source/` | `docs-site`, `scry/`, `web/source-*` and `web/framework/`, `wiz-source-ui`, `tree-sitter-c-sharp` |
+| `.#docs-lib` | the standard library's API pages: `wiz doc --lib --jobs 4` over the `lib/` **bundled in `wiz`**, plus `.#reference`'s `index.md` as `docs/reference.md` | `wiz` (whose `share/wiz/lib` is what is documented), `reference`, `web-bundle`. Its `src` is `docsSiteSource`, which is declared but **unread**: the tool documents the library beside the binary and takes every asset from `--web $web-bundle`, so a prose edit changes the derivation without changing the pages (narrowing that `src` is an open item) |
+| `.#docs-site` | the site's chrome over `.#docs-lib`'s pages: the landing page, guide, benchmark page, playground and licences; `/source/` is absent | `docsSiteSource` (the same source as `.#docs-lib`, including `web/build-landing.sh` and `web/build-site.sh` through `siteAssetFiles`), `docs-lib`, `web-bundle`, `wiz-landing-ui`, `wiz`; `reference` reaches it through `docs-lib` |
+| `.#pages` | the exact `doc-site` tree the `deploy-docs` job uploads: `docs-site` plus the `scry` source reader under `/source/` | `docs-site`, `scry` (the `.#scry` derivation), `web/source-*` and `web/framework/`, `wiz-source-ui`, `tree-sitter-c-sharp` |
+| `.#scry` | the analysis CLI, `grail build scry` as a store path (`bin/scry`); `.#pages` builds the `/source/` bundle with it, while `packages (scry)` and `scry.yml` still run that build in-tree | `scry/`, `lib/`, `wiz`, `tree-sitter-c-sharp` |
+| `.#selfhost-compiler` | the self-hosted frontend as one binary, built from the checked-in module graph (`selfhost/Main.wiz`); its `check --plain` is the checker role. The derivation writes `BuildInfo.wiz` (`tests --selfhost-buildinfo`) and `wiz build` emits one C unit per module | `wiz`, `tests` |
 | `.#release-bin` | the binary release tarball (`wiz-<arch>-linux.tar.gz` and `.sha256`): portable `wiz`/`grail`/`tower`, `lib/`, `editors/`, licences and the infoview module (`wiz-web`) | `lib/`, `editors/`, the `release-licenses` directory under `scripts/`, the licence files, `web/wasm-host.mjs`, `release-unwrapped`, `release-tower`, `wiz-web` |
 | `.#release-tarball` / `.#source-tarball` | the deterministic source tarball, manifest and SBOM (unchanged) | the source tree |
 
 ```sh
-nix build .#wasm-fixtures .#web-bundle .#docs-site .#pages .#release-bin
+nix build .#wasm-fixtures .#web-bundle .#docs-lib .#docs-site .#pages .#scry .#release-bin
 ```
 
 The release archive's metadata is the flake's commit time (`RELEASE_SOURCE_DATE_EPOCH`,
@@ -978,9 +1141,8 @@ which grail and the test driver read (`Tests/Main.lean`; flags to `lake test -- 
 `wiz` takes flags. Nothing reads environment variables.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on pushes and pull requests to
-`master`. The toolchain is built **once**, with Nix: the `lean` job runs
-`nix build .#wiz .#tests` (nixpkgs' Lean, no Lake artifact cache) and publishes those
-two store paths to Cachix with
+`master`. The toolchain is built **once**, by the `lean` job, which publishes its
+`wiz` and `tests` store paths to Cachix with
 
 ```sh
 nix develop .#ci -c cachix push badlydrawnwizards $(nix path-info .#wiz .#tests)
@@ -988,56 +1150,61 @@ nix develop .#ci -c cachix push badlydrawnwizards $(nix path-info .#wiz .#tests)
 
 The shell `.#ci` carries `cachix` from the flake's locked nixpkgs, so no global
 registry lookup is involved. `CACHIX_AUTH_TOKEN` (the repository secret) is in the
-master push step's environment only. A Nix build has no Lake artifact cache: a commit's
-first build compiles every module in the sandbox (Lean comes from nixpkgs), and a rerun
-of the same commit substitutes the store paths. Only a push to master writes the
-trusted cache; a pull request's `lean` job writes its own untrusted cache instead
+master push step's environment only. Only a push to master writes the trusted cache; a
+pull request publishes its own (cached) paths to its untrusted PR cache
 (`CACHIX_PR_NAME` and `CACHIX_PR_AUTH_TOKEN`), and without that secret it publishes
 nothing and its shards build the paths. A merge-queue run publishes nothing either, so
 its shards build too.
 
-A **pull request**'s `lean` job does not compile from scratch. A push to master's
-`lake_seed` job builds flake.nix's `withLakeCache` with `empty-lake`: a cold compile
-*inside the derivation* (the sandbox enforces it — no cache, no dev shell), whose second
-output `lake` carries what Lake wrote — `.lake/build/lib`, `.lake/build/ir`,
-`.lake/config` and the `toolchain` stamp, without `build/bin` (a consumer relinks) and
-without `.lake/cache` (the build phase keeps that in `$TMPDIR`). The job publishes that
-output's store path — the flake's `.#lake-seed` — to the trusted Cachix. A pull request
-first restores its own PR-scoped `lean` subset cache (`.subset-cache/lean`, keyed by the
-`lean` subset's sha and the toolchain, not by the whole tree), then its own previous
-untrusted seed, then names its **base commit's** `.#lake-seed` derivation and
-**substitutes** that store path from the trusted Cachix (`scripts/lake-cache.sh
-trusted`); it builds `withLakeCache <seed>`: the
-same function, so Lake recompiles only the modules whose inputs changed. The producer's
-`bin` **should** be byte-identical to the pure build's — it is the same sources compiled
-by the same Lake — and the equality is asserted by the seed measurement's `cmp` of all
-three binaries; that measurement has **not yet run in CI**, so the claim is a design
-expectation, not a measured fact. It is what would make the producer a trustworthy
-substitute for the compile; **nothing a pull request writes is read by a
-trusted job** — its only write is that PR-scoped subset cache, never the trusted
-Cachix, and the producer only ever passes `empty-lake` (its job has no restore
-step). A missing seed is `empty-lake`, the same cold
-build, never an error. Those store paths differ from the pure build's — the seed is an
-input — so the shards, `trust-ledger`, `web` and `wasm` ask for the `lean` job's
-paths directly (`nix build /nix/store/…`, which substitutes them from Cachix) instead of
-recomputing the derivation. Pushes, the merge queue and the release workflows keep the
-pure `nix build`: the trusted cache and every release artifact name the pure derivation,
-and nothing in the release path reads `withLakeCache`.
+A **pull request**'s `lean` job does not compile from scratch. It builds in a
+**read-write cache**: the job restores `.cache/lean` (the `.lake` tree) from the
+previous run of the same PR, and the derivation (`flake.nix`'s `lib.withLakeDir`,
+driven by `scripts/cache-build.sh`) symlinks `.lake` at that host directory and lets
+Lake read and write it. The derivation runs with the sandbox disabled because the
+directory is outside the store; only the PR/local path does that. Lake keys an olean on
+its inputs' content hashes, so it recompiles exactly what the branch changed. The cache
+is not a trusted seed and not a store path: a miss is the same cold compile, never a
+failure, and the job saves the directory again with `if: always()`, so a failed build
+still leaves the modules it did compile for the next attempt. The full cache key names
+`flake.lock`, `lean-toolchain`, the architecture and the `lean` subset's sha, and a
+pull request's key is PR-scoped (`pr-<N>`), so a branch never restores another branch's
+entry. The cached build's store paths differ from the pure build's, so the shards,
+`trust-ledger`, `web`, `wiz`, `docs` and `packages` ask for the `lean` job's paths
+directly (`nix build /nix/store/…`, which substitutes them from Cachix) instead of
+recomputing the derivation. Only the PR/local path runs with `sandbox = false` (the cache directory
+is a host path outside the store); a merge-queue, master or release build stays
+sandboxed, and the runner is ephemeral.
 
-The `docs` job builds `.#reference` (the standard library's
-reference manual, made with the cached `wiz`) on a push, off the shards' critical path.
+The `wiz` job needs `lean` and builds the Wiz programs: the self-hosted compiler and
+the four Wasm page modules. On a pull request it restores `~/.cache/wiz` (the Wiz
+elaboration/region cache), passes `--cache` to those derivations (again with the sandbox
+disabled; the cache is a host directory), and saves it with `if: always()`; a
+merge-queue, master or dispatch run builds the pure derivations and no cache. The test
+shards need both jobs: `lean` gives them the driver, `wiz` the self-hosted compiler and
+the page modules. Nothing in `lean` builds a Wiz program.
+
+Before saving, `scripts/cache-truncate.py` caps each cache to its byte/entry budget.
+Eviction is by **last use**: a cache reader records the entries it serves (the Wiz
+`WIZ_CACHE_HIT_LOG`, or the Lean build's `.built-modules` list of rebuilt modules — the
+rest were served), the script moves those entries' mtimes to the current time, and the
+oldest mtimes are removed first. `--reset-atimes`/`--bump-hits` is the fallback for the
+`.grail` and self-hosted `/tmp` caches, which do not write a hit log (a noatime mount
+never updates atime, so the log is the precise path). The budgets are per cache and
+printed in the job.
+
+Pushes, the merge queue and the release workflows keep the pure `nix build`: the
+trusted cache and every release artifact name the pure derivation, and nothing in the
+release path reads a pull request's cache or its store paths.
+
+`.#reference` (the standard library's reference manual, made with the pure `wiz`, the
+cached one on a master push) is an input of `.#docs-lib`, so the `docs` job's
+`nix build .#pages` builds it, off the shards' critical path.
 Every job pulls from Cachix through `cachix-action`, which is set up for substitution
 only (`skipPush: true`); on a pull request it reads the trusted cache anonymously, and
 the jobs that substitute this commit's store paths (the test shards, `trust-ledger`,
-`web`, `wasm`, `lean` and `packages`) also add the PR cache as an extra substituter for
-that job only. No job on the critical path runs `lake build` directly, and the `.lake`
-Actions caches are the `lake_seed` job's cold seed, a pull request's restore of it, and
-the per-subset caches in [ci-runner.md](ci-runner.md) (a PR's `lean`
-`.subset-cache/lean`, a shard's Wiz caches,
-and the docs/package caches); a failed job writes none of them. The shards run the
-Nix-built test driver
-(`packages.tests`), not
-`lake test`, and symlink the store `wiz`
+`web`, `wiz`, `docs`, `lean` and `packages`) also add the PR cache as an extra
+substituter for that job only. The test shards run the Nix-built test driver
+(`packages.tests`), not `lake test`, and symlink the store `wiz`
 and `grail` into the checkout's `.lake/build/bin`, which some cases and
 `scripts/trust-ledger.sh` name directly (the driver also carries the wrapped `wiz` and
 `grail` beside itself, which `Tests/Groups/Grail*.lean` look for). The dev shell (`nix develop`)
@@ -1081,7 +1248,7 @@ setup action keeps the elan cache for those
   the shape its marker produces: program output (such as a bare digest) under a check
   marker, check messages under a run marker, a check-message path that names another
   file, or a missing `.expected`. The shard runs when `examples/`, `lib/` or
-  `drafts/feral/lib/` changes, and (like every shard) when the Lean sources or the
+  `Tests/fixtures/feral/lib/` changes, and (like every shard) when the Lean sources or the
   harness change.
 * **The Hdl package's goldens** (the `hdl` shard, group `hdl-examples`): `hdl/` is a
   package of its own (`hdl/grail.wiz`, `Package.tests "examples" "examples"`), so
@@ -1123,18 +1290,6 @@ setup action keeps the elan cache for those
   those files and in `docs/**/*.html` must resolve, using GitHub's heading slugs. Links
   to `wiz-notes/...` are reported as external notes (the notes live outside the
   repository) and `http(s)` links are reported but not fetched, so CI needs no network.
-* **The preludes** (the `prelude_drift` job): the self-hosted frontend's embedded
-  prelude (`preludeText`, `selfhost/Frontend.wiz`) is a hand-written subset of
-  `lib/Prelude.wiz`, and the Wasm playground compiles that frontend. Every CI run
-  (including docs-only pull requests) runs `scripts/check-prelude-drift.py`, which
-  compares the two semantic surfaces
-  (names, kinds, constructors and fields), fails a `lib/` prelude value declaration
-  that is not mirrored in the embedded copy or reviewed in the script's exception list,
-  and fails when a reviewed exception goes stale. It also reports the names the page
-  promotes without their library import (`List.map`, `String.length`, the
-  `IO`/`Std`/`Bytes` names). No build, well under a second, and `CI result` requires it;
-  the copies, the current gaps and what the real fix costs are in
-  [stages/21-bootstrap.md](stages/21-bootstrap.md#the-two-preludes-and-the-drift-check).
 * **Documentation examples** (the `docs_examples` job, and a step in `lean`):
   `scripts/check-docs-examples.py` checks every fenced block marked `wiz` in `README.md`
   and `docs/**/*.md` with `wiz check` and runs the blocks marked `wiz run`, comparing
@@ -1147,22 +1302,23 @@ setup action keeps the elan cache for those
   `docs_examples`, `lean` in the `lean` job), and the checker keys its entries
   internally by the compiler and the snippet text, so a docs-only run is seconds and a
   toolchain change invalidates the changed blocks.
-* **The documentation site** (the `docs` and `deploy-docs` jobs): on a push to `master`
-  only (not a pull request, the weekly run or a manual run), `docs` copies the two Wasm
-  modules that `wasm` built (`wiz-web`, `wiz-playground`), the standard library's
-  pages with
-  `wiz doc --lib` (source links to the commit; a restored elaboration cache makes this
-  a replay, "Documentation site" below) into `doc-site/docs`, and the landing page
-  and the static playground around them (`web/build-site.sh`); `web/check-site.sh`
-  checks that `/`, `/docs/` and `/playground/` exist and that the landing page's local
-  links resolve. It uploads the tree as the artifact `wiz-docs` (3 days, for debugging),
-  and `deploy-docs` publishes it to GitHub Pages. `deploy-docs` is not a required
-  check, so a Pages outage does not fail the suite; `docs` itself is required on a push.
-  See "Documentation site" below.
+* **The documentation site** (the `docs`, `docs check` and `deploy-docs` jobs): on every
+  event but the weekly schedule, `docs` runs `nix build .#pages` and uploads the result as
+  the artifact `wiz-docs` (3 days, for debugging); `docs check` re-runs the site contract
+  (`web/check-site.sh`) and the Chromium reader test on that artifact. `.#pages` is the
+  derivation chain `.#docs-lib` → `.#docs-site` → `.#pages` ("Nix artifacts for CI and
+  releases"), so the job runs no build command of its own. It can still compile, though:
+  on a pull request `.#docs-lib` names the pure `wiz`, not the cached build the PR's
+  `lean` job made, so that chain is a cold build there (the timeout is sized for it) until
+  a cached `pagesWith` lands. `deploy-docs` is the one master-push-only
+  step: it publishes the same artifact to GitHub Pages, and it is not a required check, so
+  a Pages outage does not fail the suite. `CI result` requires `docs` and `docs check`
+  together whenever code and web changed (the job needs `lean` and `wiz`, which gate the
+  same condition). See "Documentation site" below.
 * **The playground and the site's JavaScript** (the `web` job): on a pull request that
   changes `web/**` (and on a push), `web/test.sh` runs with `WIZ_WEB_NO_BROWSER=1`. The
   three Wasm modules (`web/build.sh`, `web/build-playground.sh` and the playground's Loom
-  UI, `web/build-playground-ui.sh`) are not built here: the `wasm` job builds them
+  UI, `web/build-playground-ui.sh`) are not built here: the `wiz` job builds them
   once as the Nix derivations `packages.wiz-web`, `packages.wiz-playground` and
   `packages.wiz-playground-ui` (flake.nix) and publishes them to Cachix, and `web/test.sh`
   copies those directories (`WIZ_WEB_FROM`, `WIZ_PLAYGROUND_FROM`,
@@ -1181,7 +1337,10 @@ setup action keeps the elan cache for those
   `web/playground-loom-test.sh` (the output pane and editor components) run beside it.
   `CI result` requires the job when `changes` selects it. The Chromium half
   (`web/chrome_test.mjs` and `web/doc_chrome_test.mjs`: a served page over the DevTools
-  protocol) needs a browser and stays local.
+  protocol) needs a browser and stays local. The source reader's smoke
+  (`web/source_chrome_test.mjs`) is local too: it needs a packaged bundle
+  (`web/source-bundle.sh`) and, for its live half, a built `wiz`; the recipe and the
+  design of the `?lsp=` interaction are in `wiz-notes/scry-web-ux.md`.
 * **Source tarball and supply chain** (the `source-tarball` job):
   `scripts/test-source-tarball.sh` builds the release source tarball twice in
   different directories and environments, compares the archives, manifests and
@@ -1202,17 +1361,21 @@ setup action keeps the elan cache for those
 * **Split shards.** A shard with `"split": N` runs as N jobs `NAME-1` … `NAME-N`, each a
   list of `=GROUP#I,J,…` selectors. `scripts/ci.py` balances the parts with the case
   times in `.github/test-timings.json`: the cases that use the same shared program (the
-  self-hosted checker or compiler, which the first case that needs it builds) stay in
-  one part, so each program is built once, and the other cases fill the parts up. A new
-  case counts as its group's median, with the programs most of its group uses.
+  self-hosted compiler) stay in one part, so a local miss pays its build once. In CI the
+  program comes from `lean` as a `--selfhost-compiler` store path, so no part builds it.
+  A new case counts as its group's median, with the programs most of its group uses.
   `"split-cases": true` gives up that first rule for a shard whose cases are siblings
   over disjoint inputs (the four parts of `selfhost-libdiff`, one file range each), where
   spreading them over the jobs is worth a build per part; `part_cost` charges each part
-  that build. The baseline holds only the split shards' cases, one per line
-  (`selfhost`, `library`, `scaling`, `selfhost-libdiff`; the last is split into four cases
-  over `lib/` and `scry/` by file index). `scripts/ci.py plan` shows the parts and their
-  estimates. The heavy groups have shards of their own (`hdl`, `semantics`), so adding a
-  slow case there does not unbalance `library`.
+  that build. The baseline holds every shard's cases, one per line; the split shards'
+  entries (`selfhost`, `library`, `selfhost-libdiff`) are the ones `partition` balances,
+  and an unsplit shard's entries (`scaling` after its merge, `hdl`, `semantics`) price
+  `plan`, `matrix` and the shard budget. `selfhost-libdiff` is split into four cases
+  over `lib/` and `scry/` by file index. `scripts/ci.py plan` shows the parts and their
+  estimates, then the longest predicted job wall, the 75-minute shard budget and the
+  margins to it and to the 120-minute job timeout; it exits 1 when a part is over the
+  budget (`docs/ci-runner.md`, "The shard budget"). The heavy groups have shards of their
+  own (`hdl`, `semantics`), so adding a slow case there does not unbalance `library`.
   To refresh the baseline from a CI run:
   `gh run download RUN -n test-timings && scripts/ci.py baseline timings.jsonl > .github/test-timings.json`.
 * **`"parts"`.** A shard with `"parts": N` splits one case's *work*, not a set of cases:
@@ -1241,8 +1404,11 @@ setup action keeps the elan cache for those
   ```
 
   A case's time is its median over the runs, and each part's prediction is scaled by
-  its shard's measured wall time over its case sum (`"jobs"` overlaps cases: `library`
-  runs at about 0.86 of its case sum). The split counts grow a part at a time, to the
+  its shard's measured wall time over its case sum (`"jobs"` overlaps cases: on the
+  2026-11-23 five-run refresh `library` ran at 0.60 of its case sum and `scaling` at
+  0.47). That ratio is rebalance's own planner, which has the run's real job walls; it is
+  no longer written to the shard, because `plan` and `matrix` now simulate each part
+  (below). The split counts grow a part at a time, to the
   shard with the longest part, until the job budget (`--jobs`, default the current
   number of test jobs) is used or another part would not shorten the longest one; a
   long job that cannot be split does not stop it. It exits with an error if the parts
@@ -1261,35 +1427,51 @@ setup action keeps the elan cache for those
   CPU count, and the sweep's cost is per file, so the lever is fewer files per job — the
   split.) A shard of one long case (`grail-selfhost`, `hdl-verified`) and the shards that
   build a shared program (`selfhost`) keep 1. A case's `seconds` stays its own
-  process's time, so shard balance is unaffected.
+  process's time, so shard balance is unaffected. A shard with `"jobs"` has no
+  `"wall-ratio"` any more: `plan` and `matrix` simulate its parts (below).
+* **The per-part wall simulation.** A shard's predicted wall is not its case sum times
+  one family ratio: that predicted the mean part, not the worst one. `scripts/ci.py`
+  simulates the part: each group runs after the previous one, with a barrier between
+  groups (`Tests/Main.lean:375-378`); a group that opted in to `--jobs N` runs its cases
+  through the driver's in-order pool (`Tests/Harness.lean`, `Group.runJobs`), where case
+  *i* starts when case *i-N* is collected, so slot *i % N*, and the group's wall is the
+  last slot; the other groups are summed. The programs the part builds (the selfhost
+  checker/compiler, `tower-wiz`) are added once, unscaled. `PARALLEL_CONTENTION` is 1.0:
+  against the 8-part library run 45191566067 and the 12-part run's `library-12`, with
+  each run's own per-case times, the model is within 3.5 % with no systematic direction
+  (the residuals are printed by `scripts/ci.py plan --json`). A shard whose baseline is
+  stale still mispredicts, as before: refresh `.github/test-timings.json`.
 * **Shard order.** `scripts/ci.py matrix` lists the shards longest first, by the same
-  estimated case times the split uses (a shard that selects no case goes last, by name).
+  simulated wall (a shard that selects no case goes last, by name).
   GitHub starts a matrix in the listed order and its 20-concurrent-job cap
   leaves the tail waiting: in run 44333554608 `test (prop)` started 16 minutes after the
-  wave did, so the long shards must be at the front. Only the split shards' cases are in
-  the baseline, so a non-split shard is estimated from the cases it selects (a new case
-  counts its group's median, 1 s when the group is unknown); the shards that are one
-  long case without an entry (`grail-selfhost`, `semantics`, `hdl-verified`) therefore
-  estimate low and sort late, and giving them entries in `.github/test-timings.json`
-  would refine the order.
+  wave did, so the long shards must be at the front. Every shard's cases are in the
+  baseline, so a non-split shard (`scaling`, `hdl`, `semantics`) is priced from its own
+  entries; a case with no entry (a new one) counts its group's median, 1 s when the
+  group is unknown. A shard with no entries at all still estimates low and sorts late,
+  so give a new long case an entry by refreshing the baseline.
 * **Shard balance.** CI's wall time is its longest job, so the invariant is that **no
   test shard's job wall is over 1.5× the median shard's job wall**. Every split shard's
   cases have an entry in `.github/test-timings.json`, and no shared program is built by
   two parts of one split shard (a `"split-cases": true` shard excepted: its parts each
-  build it by design, and the estimates charge for it). It is tracked in two places:
+  build it by design, and the estimates charge for it). It is tracked in three places:
   * `scripts/ci.py check-shards` (the `lean` job) warns when a split shard has cases
-    that are not in the baseline.
+    that are not in the baseline, and fails when a job's predicted wall is over the
+    75-minute shard budget (`docs/ci-runner.md`, "The shard budget").
+  * `scripts/ci.py plan` (also in the `lean` job) prints the longest predicted job and
+    its margins to the budget and the 120-minute timeout, and fails on the same budget.
   * `scripts/ci.py balance` (the `CI result` job) takes the run's job list from the API
     and compares each `tests --` step's wall, so a shard that runs cases in parallel
     (`"jobs": N`) is judged on its wall, not on its summed case seconds (which it also
     reports; the two differ by the shard's `--jobs` factor). It adds a "Shard balance"
     table to the run summary and an annotation for each violation.
 
-  Both warn on pull requests; a push to `master` is strict. A new case has no time until
-  a CI run has measured it, so a master run with a split-shard case missing from the
-  baseline is red until the baseline is refreshed (below). That is deliberate: as a
-  warning, the baseline went stale for three current runs while every shard stayed over
-  the limit.
+  `check-shards` and `plan` fail the `lean` job on any run, before the matrix starts;
+  `balance` warns on pull requests, and a push to `master` is strict. A new case has
+  no time until a CI run has measured it, so a master run with a split-shard case
+  missing from the baseline is red until the baseline is refreshed (below). That is
+  deliberate: as a warning, the baseline went stale for three current runs while every
+  shard stayed over the limit.
 
   On a master push whose tests all passed and whose balance drifted, the `CI result`
   job uploads the regenerated baseline as the `test-timings-baseline` artifact (also when
@@ -1397,12 +1579,16 @@ setup action keeps the elan cache for those
   does not show that the C is correct (it is compiled with `-w`), that the compiled
   toolchain behaves correctly (the test suite covers that), or anything about other
   inputs, flags, C compilers or GC versions.
-  The self-compile needs about 6 GiB; the script names that requirement if a stage is
-  killed for memory (exit 137). Run it locally with `nix develop -c
-  scripts/fixpoint.sh` and a 6 GiB reservation.
+  The self-compile needs about 7 GiB (stage 2 peaked at 6.3 GiB); the script names that
+  requirement if a stage is killed for memory (exit 137). Run it locally with
+  `nix develop -c scripts/fixpoint.sh` and a 7 GiB reservation.
+  The script resolves the devShell's `WIZ_*` toolchain flags itself
+  (`scripts/wiz-env.sh`): `nix develop --command` does not run the shellHook, so it
+  reads the generated `grail.local.wiz` or the flake's `packages.wiz-env`, and an
+  absent variable is an error before the first build (`--check-env`, `--self-test`).
   The weekly `fixpoint` job in `ci.yml` runs it on `ubuntu-latest`. The separate
   `.github/workflows/fixpoint.yml` runs it nightly on `master` and from "Run workflow" on
-  the self-hosted runner named by `WIZ_RUNNER_HEAVY`; it checks for 6 GiB free, is skipped
+  the self-hosted runner named by `WIZ_RUNNER_HEAVY`; it checks for 7 GiB free, is skipped
   when the variable is unset, and is not part of `CI result`.
 * **The compiler's own reproducibility** (`.github/workflows/repro.yml`) runs
   `scripts/check-repro.sh --compiler` nightly on `master` on the same self-hosted runner
@@ -1430,6 +1616,18 @@ setup action keeps the elan cache for those
   the build with itself, and "Run workflow" with `bootstrap: true` does that again
   after a deliberate change to the benchmark program. The JSONs, `bench/history.jsonl`
   (one line per run) and the baseline executable are artifacts, not committed files.
+* **The nightly complexity gate** (`.github/workflows/perf.yml`) runs on the same
+  runner and never on a pull request. `scripts/perf-report.py` measures the three
+  cx size sweeps (structure fields, inductive constructors, match columns) at `n`
+  and `2n`, best of three with the start-up floor subtracted, and gates
+  `t(2n)/t(n)`; it also times `scry taint` on the vendored parser, `wiz doc` on one
+  module and `trust-ledger --lib-only` against absolute guards. A ratio row is
+  **red** when it is over its rule (3× per doubling is linear) and fails the gate
+  only when it is over its recorded ceiling, so the known superlinear cases are
+  reported honestly without failing every night. The measurement takes about
+  6 minutes; the workflow substitutes `.#wiz` and `.#tests`, then builds `scry`.
+  The report is a job-summary table and a `perf-report` artifact, not a commit.
+  See [perf.md](perf.md).
 * **The Nix package** (the `lean` job; the old separate `nix package` job is folded
   into it): `nix build .#wiz .#tests` builds `wiz` and `grail` with Lake in the Nix
   sandbox and nixpkgs' Lean (the flake checks that it is the version in `lean-toolchain`)
@@ -1479,6 +1677,16 @@ the generated reference manual (`result/index.md`, and `result/site`).
     Std's closure is elaborated once, into the user cache. Warming *every* `lib` module
     in grail's namespace would add another ~4,100 entries and ~50 MB for about 3
     minutes of build time, which is not worth it for the uncommon imports.
+  The `wiz` prewarm writes the `.owiz` environment deltas while it checks (a later
+  check's module replays from an earlier one's artifact, which is faster than the text
+  cache), then removes them before the store is sealed: the wrapper serves the cache
+  with `--cache-ro`, where the source `.owiz` deltas are off, so an installed `.owiz`
+  would never be served. The small `.iwiz` info files stay beside `share/wiz/lib`'s
+  sources for `wiz symbols` and `wiz doc`. Each check is bounded by
+  `PREWARM_TIMEOUT` (300 s): a timed-out module is skipped with a warning (the cache is
+  best-effort, so a user elaborates that one module), while a real check error still
+  fails the build. The grail warm writes no source artifacts (grail has no source
+  mode).
   Flags parse left to right: a later `--no-cache` turns both the packaged cache and the
   write cache off (and clears the packaged layer's opt-in), and a user's `--cache-ro DIR`
   appends another read-only layer (`--cache-ro` is repeatable and searched in the order
@@ -1492,24 +1700,90 @@ the generated reference manual (`result/index.md`, and `result/site`).
   stale store path is never reused (a new build gets new keys). The cache is
   read-only in the store, so a miss (a user's own module) is elaborated and written to
   the write cache as usual.
+* **The module artifacts (`<source>.owiz` / `<source>.iwiz`).** By default a cached
+  `wiz check`/`wiz build` writes the artifacts a Lean `.olean`/`.ilean` pair would, next
+  to the `.wiz` sources (when no read-only cache layer and no `--region-cache` are in
+  use; those explicit cache modes keep their content `.wizc`/`.wizr` layers only): `<source>.owiz` is the module's environment delta (its cacheable
+  commands' `Effect`s) with the transitive input key, the direct imports' keys and their
+  `open import` flags; `<source>.iwiz` is the info artifact (declaration sites and docs)
+  and is never read to elaborate. The root file's are beside its source too
+  (`selfhost/Main.owiz`). A source outside the working tree (a toolchain's read-only
+  `lib/`) is read but not written. `--build-dir DIR` is the C per-module tree
+  (`<module>.c`/`.o`) only, and cannot be combined with `--split`, `--lib` or
+  `--no-main`. The Nix `selfhost` derivation installs `lib/` and the `selfhost/` source
+  tree under `share/wiz/selfhost`; the packaged `wiz` prewarm writes the `.iwiz` info
+  files beside `share/wiz/lib`'s sources (the `.owiz` deltas are not served by its
+  read-only wrapper cache; see the packaged-cache section).
+  A later run serves a module from its `.owiz` (its imports from their own `.owiz`s, not
+  by replaying the transitive closure's source) when the header matches: the module key,
+  toolchain, target, rig and every direct import key are checked, and a stale or shadowed
+  one is a miss that is re-elaborated and rewritten. The `.owiz`/`.iwiz` writes are a
+  best-effort build output in this default mode (a read-only source is skipped);
+  `--region-cache`'s content `.wizr` layer is still the explicit opt-in and only its
+  files are manifest-gated.
+  `wiz symbols MODULE` is the info consumer: it reads the sibling `<source>.iwiz` (or
+  `DIR/<module>.iwiz` with `--iwiz-dir` for a module-path tree), checks the module key
+  and direct import keys against the source, and falls back to elaboration on a miss;
+  `wiz doc` takes the declaration docs from the same artifact (`--iwiz-dir` overrides
+  its lookup).
+  `--no-owiz` writes only the `.iwiz` info artifact and neither writes nor reads the
+  `.owiz` environment deltas. The packaged `wiz` prewarm writes the `.owiz` while it
+  checks (a later check's module replays from an earlier one's artifact, faster than
+  from the text cache) and removes them before the store is sealed: the wrappers serve
+  that cache with `--cache-ro`, where the source artifacts are off, so an installed
+  `.owiz` would never be served. The `.iwiz` files remain for `wiz symbols` and
+  `wiz doc`.
 * **The Wiz build caches.** Each test shard keeps what the suite builds from Wiz
-  programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`),
-  `.grail`, and the self-hosted checker and compiler that the tests compile
-  (`/tmp/wiz-selfhost-*`). The cache key starts with a hash of everything the compiler
+  programs between runs: the elaboration cache (`tests --cache ~/.cache/wiz …`) and
+  `.grail`. The self-hosted compiler is not built by the suite: in CI the `wiz` job
+  builds it once (`nix build .#selfhost-compiler` on a master push;
+  `lib.selfhostWith { wiz; tests; wizCacheDir; }` over the `lean` job's build on a pull
+  request) and the shard passes the store path as `--selfhost-compiler`; a local run
+  passes the same flag (without one, the selfhost cases fail with the derivation's
+  name). The Wiz cache is restored and saved only on a pull request, saved with
+  `if: always()`, and truncated by last use (`scripts/cache-truncate.py`); the shard's
+  key has the same PR/compiler scope as the `wiz` job's, so the first job warms the
+  cache and every shard extends it. The cache key
+  starts with a hash of everything the compiler
   is made of (the `.lean` files, Lean, `flake.lock`), and partial hits only come from the
   same compiler (the elaboration cache's own keys include the wiz binary's hash, but the
-  test driver's grail runs use a fixed binary id and the `/tmp` programs a timestamp).
+  test driver's grail runs use a fixed binary id). The selfhost programs' `/tmp` key is
+  content-based (`Tests/Elab.lean`): the selfhost sources, the embedded C runtime and the
+  C compiler flags (`Toolchain.id`), not the test binary's mtime, and an exclusive
+  `flock` on the key's directory makes concurrent cases build once. A
+  `WIZ_SELFHOST_COMPILER`/`_CHECKER` override is accepted only with a `.selfhost-id`
+  sidecar matching this tree's sources (`tests --selfhost-identity`).
   The elaboration cache may also have read-only layers (`--cache-ro DIR`, repeatable,
   searched in order after the written `--cache DIR`, never written; each is refused by
   default unless `--cache-ro-unsigned` follows it). The Nix package
   ships one in `$out/share/wiz/cache` and its wrappers pass both flags, so CI and
   users share a warm cache without a writable store path; a run with no write cache
   hashes the wiz executable each time instead of remembering it under `bin/`.
+  `--cache-verify MODE` is the per-read policy (`off`, `warn`, `strict`; the packaged
+  and read-only layers are `strict`), and `wiz cache verify [--strict]` is the audit of
+  every cache directory the invocation resolves (`--cache`, each `--cache-ro`): it
+  re-hashes each manifest's entries against the bytes and prints one line per layer —
+  `N modules, N entries, N regions, N mismatched, N missing, N expired, N foreign,
+  N unmanifested` — and exits 1 on a mismatch, a missing file, an expired manifest or a
+  foreign one, plus unmanifested entries with `--strict`, `--cache-verify strict` or a
+  read-only layer. **A foreign manifest is one written by another toolchain, another
+  rig or another target**: the
+  manifest records the SHA-256 of the executable, the rig and the target tag, and the
+  scan compares them with the running `wiz`'s, so a layer from a different `wiz` build
+  or a `--target wasm` run is counted and refused instead of passing because its file
+  digests happen to match. `wiz cache manifest [--valid-days N]` rebuilds a layer's
+  generation index and leaves a foreign manifest out of it. This identity check is
+  **new in the cache-manifest work and does not exist in a `wiz` built before it**
+  (`bd6a330df`, "cache: refuse foreign layers and unmanifested regions", in
+  `integration/train14`): before it the expected toolchain and rig were empty (read as
+  "do not check") and the target was the manifest's own tag, so `cache verify` reported
+  another toolchain's layer clean. Do not read a green `cache verify` from a binary
+  from an earlier train as a statement about the cache's origin.
 * **Storage.** CI no longer stores the build in the Actions cache: the build lives in the
   Nix store and is shared through Cachix (~350 MB for `wiz` plus its closure; the test
   driver is ~165 MB, with `wiz` in its closure, on x86_64-linux). The Actions cache now
-  holds only the per-shard Wiz build caches (the elaboration cache, `.grail`,
-  `/tmp/wiz-selfhost-*`) and the elan toolchain (~770 MB, saved only by `master`; pull
+  holds only the per-shard Wiz build caches (the elaboration cache, `.grail`)
+  and the elan toolchain (~770 MB, saved only by `master`; pull
   requests restore master's entry), which only the fixpoint/release jobs still need.
   Artifacts are short-lived: test logs 3 days, `test-timings` 7 days on master (2
   elsewhere), `test-timings-baseline` 7 days, the release tarball 90 days for a tag,
@@ -1528,9 +1802,10 @@ the generated reference manual (`result/index.md`, and `result/site`).
   `"inputs"` (backends, library) for any non-docs change. The `lean` job runs whenever
   `code` changed (it emits the shard matrix every non-empty `shards` list needs); the
   `packages` and `runtime` jobs run only when their subset (`scry/`/`hdl/`/`tower/`, or
-  `runtime/`/`c/`) changed, and `web`/`wasm` when a `web/` file did. So a PR touching
-  only, say, `lib/Json.wiz` runs the `lean` job (warm: its sources and seed are
-  unchanged) and the shards, but skips the packages/runtime jobs. `CI result` counts
+  `runtime/`/`c/`) changed, and `web`/`wiz` when a `web/` file did. So a PR touching
+  only, say, `lib/Json.wiz` runs the `lean` job (warm: its sources are unchanged, so the
+  served `.lake` cache recompiles nothing) and the shards, but skips the
+  packages/runtime jobs. `CI result` counts
   a job the filter skipped as fine and a job it wanted only if it succeeded. Pushes to
   `master`, the merge queue and manual runs always run everything, so a missing input
   shows up there at the latest. A test that starts reading a new file belongs in a shard
@@ -1565,7 +1840,7 @@ scripts/pre-commit.sh --self-test      # the tiers on a throwaway repository
 
 | tier | checks |
 |---|---|
-| `--fast` | docs style and links (`scripts/check-docs-style.py`, `scripts/check-doc-links.py`), the embedded prelude's surface (`scripts/check-prelude-drift.py`), `wiz fmt --check` on the changed `.wiz` files, the trust ledger's fixtures (`Tests/trust-ledger/run.sh`), the host-side unsafe ledger and its fixtures (`scripts/host-unsafe-ledger.py --check`, `Tests/host-unsafe-ledger/run.sh`), `scripts/ci.py check-skips --self-test`, the check-repro and check-repro-report self-tests, and a parse of every YAML file under `.github/` |
+| `--fast` | docs style and links (`scripts/check-docs-style.py`, `scripts/check-doc-links.py`), `wiz fmt --check` on the changed `.wiz` files, the trust ledger's fixtures (`Tests/trust-ledger/run.sh`), the host-side unsafe ledger and its fixtures (`scripts/host-unsafe-ledger.py --check`, `Tests/host-unsafe-ledger/run.sh`), `scripts/ci.py check-skips --self-test`, the check-repro and check-repro-report self-tests, and a parse of every YAML file under `.github/` |
 | `--full` | everything in `--fast`, then `scripts/trust-ledger.sh --check`, `scripts/check-repro.sh` when a compiler is built, and the formatter's test group (`=fmt`, or `=format` on a tree from before that group was renamed) |
 
 Without `--staged`, the changed files are what the branch adds since its merge base with
@@ -1606,6 +1881,166 @@ What it cannot check: the test suite beyond the formatter group, generated C or 
 outside the reproducibility corpus, the docs site, the release workflow, sharding
 (`scripts/ci.py check-shards`), or behaviour on another OS or architecture. It is a
 local subset of CI, not a replacement for it.
+
+### Build before a push to `integration/*`
+
+Three reds in the night of 2026-11-23 were pushed without a build of the sha that was
+pushed; one went out three seconds before its own build started. `nix eval` is not a
+build (it never runs `buildPhase`, so a broken heredoc or a missing runtime flag passes),
+and a branch's own build is not a build of its merge commit either: a merge is a new
+sha.
+
+`heavy` now records every job it runs in the worktree's `.checks/` ledger
+(`scripts/checks-ledger.py record`): the commit, whether the tree was clean at submit,
+the command and its exit status. And `.githooks/pre-push` runs
+`checks-ledger.py require --pre-push --name heavy:lake --name 'heavy:nix-build:*'
+--name heavy:nix --for 'refs/heads/integration/*'`, which **refuses** a push to an
+integration branch whose sha has no clean build record for this exact commit -- it
+prints the sha and why (`missing`, `dirty`, `failed`, `stale@COMMIT`, `not-a-build`,
+`partial-build`). Other refs are not checked.
+
+`heavy` names a record after the program it runs (`heavy:lake`, `heavy:nix-build:.#wiz`,
+`heavy:nix`), so all three names are required: the `nix build` the message recommends
+writes `heavy:nix-build:<attr>`, and a `heavy:lake`-only guard refused it.
+
+```sh
+heavy --rsync -- lake build wiz tests      # writes the record for this sha
+heavy --sshfs -- lake test                 # also a build: it compiles, then runs
+heavy --sshfs -- nix build .#wiz .#tests --no-link
+heavy --rsync -- lake build wiz grail      # the compiler half, on its own slot
+heavy --rsync -- lake build tests          # the driver half
+python3 scripts/checks-ledger.py status    # what HEAD has (heavy:* rows included)
+```
+
+What counts is the record's argv, not its name: a bare `lake build` (the default build),
+`lake test` (it compiles and links the driver before it runs a case), or `nix build`. A
+single module (`lake build Wiz.Lexer`) is a partial build and is refused, and `nix eval`
+is not a build at all. A `bash -c '...'` wrapper is refused too -- `heavy` names it
+`heavy:bash`, the element after `-c` is one string, and a shell script can run anything.
+Run the build directly; if a wrapper passes the words through as separate arguments, name
+the record yourself with `HEAVY_LEDGER_NAME=heavy:lake`.
+
+The whole sha is two halves, and the guard accepts them built separately, because a heavy
+slot is one job: `lake build wiz grail` (the compiler, which is also what `nix build .#wiz`
+does) and `lake build tests` (the driver). Both must be clean at the sha; with one of them
+the refusal says which part has no clean build (`partial-build (no clean build of: wiz)`).
+A record of a run that is not a build (`lake exe tests`, the binary after the build) is
+never evidence, and never turns a sha clean.
+
+Measured, by the lane that landed the guard (2026-11-24): `lake build wiz` alone took a
+heavy slot of about a quarter of an hour and was refused; a full `lake build` or
+`nix build .#wiz` satisfies the guard both ways. `lake test` writes one record that
+covers both halves, so a run of the suite before a push is the cheapest evidence there
+is -- and a sha pushed right after `lake test` green is an *accepted* push.
+
+The ledger is per-worktree, but a sha is a sha: `require` reads the records of every
+worktree of the checkout (`git worktree list`) and of every sibling lane checkout on
+this host (the `wt` directory beside the main clone), keyed by commit. A lane builds in
+its own tree and the train is pushed from another one, and that must not be refused.
+
+A dirty tree never counts: `heavy --rsync` copies the working tree, so a dirty run built
+something that is not the commit. "Dirty" includes untracked files, so a stray log or
+probe file is enough -- the refusal names the paths (`git status --porcelain`, including
+`??` entries) and says to commit, stash or `.gitignore` them. Enable the hook once per
+clone with `git config core.hooksPath .githooks`.
+
+`git push --no-verify` still bypasses the hook: this is a guard against mistakes, not a
+security gate, and git offers no hook a way to see a push that skipped the hooks (the
+bypass is logged by `audit` afterwards, on the remote-tracking ref, not at the moment it
+happens). It has to stay that way -- a guard that cannot be escaped when it is wrong
+gets a different workflow (pushing from another machine) rather than a fix.
+
+`checks-ledger.py audit [--fetch]` is the record of a bypass: it lists the
+`origin/integration/*` tips that no worktree's ledger can explain and appends each once
+to `.checks/bypass.log`, one line per (ref, sha):
+
+```
+2026-11-24T04:51:44Z	76a6381f52465bc3fa77872e36b40ab01cab3ae7	refs/heads/integration/train12	missing
+```
+
+(the last field is `require`'s own reason: `missing`, `stale@COMMIT`, `dirty`, `failed`).
+The hook runs it on every push, so the log fills at the next push after the bypassed one;
+`python3 scripts/checks-ledger.py audit --fetch` is the manual sweep. A logged tip is a
+lead to check, not a verdict: another machine may hold that sha's record, and a history
+rewrite moves the tip without a push. The log is append-only, is not trusted by anything,
+and does not block anything. `require` still decides.
+
+`require` exits 1 for a red record, and that blocks. It exits 2 when it cannot answer
+(an unreadable `.checks`, git failing); the hook turns that into a loud warning and
+allows the push, because cannot-answer is a migration state, not a verdict -- a guard
+that blocks when it is broken teaches people `--no-verify`.
+
+### `lib.*With` and the derivations a diff changes
+
+`nix build .#X` evaluates the `packages` path, and CI's builds go through
+`lib.selfhostWith { wiz; tests; wizCacheDir; }`, `lib.webWithCache { wizPkg; wizCacheDir; }`
+and `lib.towerWith wiz` instead; a `lib` call that
+reads an attribute `packages` does not export (`flake.nix:1484`, `:1504`) therefore breaks
+CI while `.#X` stays green. `.github/ci-shaped.nix` names one attribute per derivation CI
+evaluates or builds (every `packages.${system}` derivation plus each `lib.*` call as
+ci.yml and scripts/cache-build.sh write it), and `scripts/ci.py check-ci-shaped` fails
+when ci.yml gains a `lib.` call with no row there, so the set cannot drift.
+
+```sh
+scripts/touched-derivations.sh origin/integration/train13 --select-only   # seconds: eval only
+scripts/touched-derivations.sh origin/integration/train13                 # from a clean tree at HEAD
+```
+
+It compares `drvPath` at BASE and HEAD (each a `git archive` of its commit, so both are
+committed trees and clean) and selects every attribute whose derivation differs, is new,
+or **fails to evaluate at HEAD** -- an eval failure is the finding; then it builds each
+selected one, smallest closure first, through `heavy`, one `heavy:nix-build:<attr>`
+record per build. Evaluation only proves selection: the build is what catches a
+`buildPhase` bug or a missing runtime flag.
+
+#### The drvPath selector vs the clock
+
+`flake.nix` puts the flake's own commit into every package: `revision` in each REVISION
+file and the documentation's `sourceUrl`, the commit time (`epoch`) in the release's
+mtimes and archive metadata. That is what makes an artifact say which commit it is. It
+also made *every* drvPath different between any two commits, so a selector keyed on
+drvPath selected everything -- 32 of 36 attributes on its first real run, and only
+`tree-sitter-c-sharp` (a pinned fetch) survived.
+
+Two things make a comparison mean "the source changed":
+
+* **the epoch is an argument of `outputs`**, `{ self, nixpkgs, ... }@args` with
+  `epoch = args.epoch or toString self.lastModified`. The `...@args` spelling is not
+  decoration: a default *in the argument pattern* (`epoch ? …`) is lazy, and Nix reads a
+  lazy default as a flake input (`cannot find flake 'flake:self'`), and a second
+  argument fails the same way. Optional, strict, one value.
+* **the selector passes one epoch to both sides**: HEAD's commit time (`%ct`, what
+  `scripts/release-tarball.sh` calls the epoch), or `--epoch=N`. Both sides get this
+  worktree's `touched-plan.nix` and `flake.lock` (and `flake.nix`, unless
+  `--keep-flake`), so the compared commit supplies sources and not the tool that
+  measures them.
+
+Nothing a normal build produces changes for 33 of the 36 attributes: on a clean
+checkout, `wiz`, `tests`, `scry`, `pages`, `unwrapped` and `lib.selfhostWith.compiler`
+were byte-identical, and same tree + same epoch gives the identical 36-attribute map.
+The three that *did* change are `release-bin`, `release-tarball` and `source-tarball`,
+and that change is the point: their `buildPhase` writes the release's epoch as a *shell*
+variable (`''${epoch}`), and once `epoch` was in scope in the Nix file, a plain
+`${epoch}` was Nix **interpolation** -- it substituted the value and the shell never saw
+a variable. That is the same class as 9105c0544 (an unquoted heredoc erasing `${…}`),
+and the guard found it on its first real use.
+
+What that selects, measured:
+
+| diff | selected of 36 |
+|---|---|
+| docs only (`docs/building.md`) | `docs-lib`, `docs-site`, `pages`, `release-tarball`, `source-tarball` |
+| `Main.lean`, `Wiz/`, `Tests/` | 33 -- `wiz` and `docs-site` are inputs of nearly everything |
+
+The second row is the dependency graph, not the clock: `pages` composes `wiz`, `scry`
+and `docs-site`, so a change to the compiler is a change to it.
+
+**Fail closed.** `touched-plan.nix` reports `__epoch`, the commit time the packages were
+really built with, and the selector refuses to report a selection when a side says
+anything else: "selected everything" is then a statement about the clock, never a filter
+presented as having worked. The same refusal covers a flake that predates the argument
+(the selector asks `builtins.functionArgs` before passing it, so such a side is called
+without it rather than failing -- and is then reported, not trusted).
 
 ### Golden diffs
 
@@ -1703,20 +2138,20 @@ domain root) works either way:
 | `/bench/` | standard-library timings and the Scry taint corpus | `bench/*.json`, `scry/bench/baseline.json`, `web/build-bench.py` |
 | `/playground/` | the static playground (stage 11ab) | `web/playground.*`, `web/build-playground.sh` |
 
-The `docs` job copies the two Wasm modules that `wasm` built from Cachix
-(`web/build.sh` for the documentation's interactive signatures,
-`web/build-playground.sh` for the playground; the scripts only copy in that mode),
-runs `wiz doc
---lib -o doc-site/docs --web web/out` (source links to the commit), copies the
-reference manual's Markdown from the flake's `reference` package (`nix build
-.#reference`, a Cachix hit when the `lean` job already built it) to
-`doc-site/docs/reference.md`, assembles the
-landing page, the benchmark page, the playground and the guide with `web/build-site.sh
-doc-site web/out`, checks the result with `web/check-site.sh doc-site` (the five entry
-points exist; `web/check-links.py` then crawls every page and fails on a Markdown link,
-an internal link that does not resolve — fragment included — or a module, guide or
-notebook page with no source link), and uploads `doc-site` as the artifact `wiz-docs` (3 days, for
-debugging). `deploy-docs` then publishes that artifact.
+The site is three derivations, and the `docs` job runs the outermost one:
+`nix build .#pages`. `.#docs-lib` is `wiz doc --lib` over `lib/` (the API pages, with
+source links to the commit) plus `.#reference`'s Markdown; `.#docs-site` assembles the
+site's chrome around those pages — the landing page, the guide, the benchmark page, the
+playground from `.#web-bundle`, the licences — with `web/build-site.sh`, and checks the
+result with `web/check-site.sh`; `.#pages` adds `/source/`, a `scry web` bundle built
+with `.#scry` and the reader's module `.#wiz-source-ui`, and checks the whole tree again
+with `SITE_REQUIRE_SOURCE=1 sh web/check-site.sh` (the five entry points exist;
+`web/check-links.py` then crawls every page and fails on a Markdown link, an internal
+link that does not resolve — fragment included — or a module, guide or notebook page
+with no source link). The job uploads `.#pages` as the
+artifact `wiz-docs` (3 days, for debugging); `deploy-docs` publishes that artifact, and
+`docs check` downloads it and re-runs the contract, then loads the reader in headless
+Chromium.
 
 The guide exists because the site must not link a reader to a repository Markdown file:
 a link on the site resolves to a rendered page, and a rendered page may link to its
@@ -1729,26 +2164,15 @@ notebook pages' `.md` links, so `/notebooks/tour.html` points at `/guide/docs/�
 (`git rev-parse HEAD`); `WIZ_SOURCE_URL` overrides the prefix.
 
 `wiz doc --lib` elaborates the whole library when its cache is cold, and that is the bulk
-of the docs job (10-19 min in recent runs). The job therefore restores `wiz`'s
-elaboration cache from the Actions cache into `.wiz-doc-cache/ro` and passes it with
-`--cache-ro`, a layer `wiz` only ever reads: the job cannot corrupt the published layer,
-and this run's misses go to `.wiz-doc-cache/write`. A run that missed publishes its
-write cache as the next run's layer; a hit publishes nothing. The key is
-`wiz-doc-v1-<os>-<SHA-256 of the wiz binary>-<git tree of lib/>`. The first half is the
-cache's own namespace (an entry is named by `binaryId`, a hash of the running binary, and
-manifests carry its SHA-256), so an identical build of the same source hits and a changed
-compiler misses by construction; the second half only decides when a new snapshot is
-saved, and the restore prefix (`wiz-doc-v1-<os>-<binary hash>-`) still serves the modules
-a `lib/` change did not touch. `--cache-verify off` is deliberate. The layer is published
-by a job that runs with it off, so the layer carries no manifests; with verification on
-(the default, `warn`) an entry that no manifest lists is a miss, and a read-only layer is
-only read through its manifests — the restored layer would be ignored. The entries are
-content-keyed and namespaced by the binary's hash anyway (each module's text is in the
-key), and a manifest would also bind each entry to the toolchain's tag, which includes
-the `cc` and `llc` paths (`Wiz/Toolchain.lean`): a rebuild of the same ELF against a
-different store path would throw its entries away. A miss costs one cold elaboration
-(10-19 min on the runner); a hit replays the entries in about 2-4 min. The toolchain's
-own `share/wiz/cache` is read as well (the wrapper's default `--cache-ro`).
+of the work. It happens inside `.#docs-lib`, which is a derivation: the result has a store
+path, so the job substitutes it instead of redoing the elaboration, and Cachix is its
+cache (not an Actions entry — there is no `.wiz-doc-cache` layer any more). Its source is
+`docsSiteSource` (`flake.nix`): the docs, bench, examples, tools, editors, drafts and scry
+trees plus README/ROADMAP/CHANGELOG and `siteAssetFiles` — so a prose edit there **also
+re-renders the whole library**. `wiz`, `reference` and `web-bundle` are inputs too; only a
+change outside all of them is a Cachix hit. The packaged `wiz` still reads its own
+`share/wiz/cache` (the wrapper's default `--cache-ro`), which is what makes a
+`lib/`-changing build replay most of the library.
 
 The benchmark page is **generated, not written**: `web/build-bench.py` renders
 `web/bench/index.html` from the JSON, and `web/build-site.sh` runs its `--check` mode
@@ -1761,7 +2185,10 @@ runtime module, `wiz-playground-ui.mjs`). The `web` job builds and tests it;
 `web/build-site.sh` requires it beside `web/build-playground.sh`'s engine, because the
 page has no static fallback: a missing runtime module is a playground that cannot start.
 The `.#wiz-playground` derivation runs both scripts, so one store path carries the engine
-and the page, and the `docs` job's `build-playground.sh --from` copies both.
+and the page; `.#web-bundle` merges it with the other module outputs, and `.#docs-site`
+copies that bundle (`web/build-site.sh`), so on a master push the docs job runs no
+Emscripten build. On a cached run the pure modules are not in any cache the run wrote,
+so the docs job may build them.
 
 | path | what it is |
 |---|---|
@@ -1785,6 +2212,12 @@ and the page, and the `docs` job's `build-playground.sh --from` copies both.
 | `playground/wiz-playground-ui.mjs` | the playground's runtime (the whole page as a Loom app), from `web/build-playground-ui.sh`; required |
 
 To build the site locally from a checkout (after `nix develop` and `lake build wiz`):
+
+`wiz doc --lib` documents the library **bundled with the binary it runs**
+(`Module.toolchainLib`: `<dir>/lib` beside the binary, and the `$out/bin/wiz` wrapper
+execs `$out/share/wiz/.lake/build/bin/wiz`), not the working tree's `lib/`. So a change
+to `lib/` does not appear in the local pages until `wiz` is rebuilt - if the page you
+are reading disagrees with the source, check the binary's date before the doc comment.
 
 ```sh
 sh web/build.sh web/out                         # the web module, the infoview page, scroll assets
@@ -1866,7 +2299,8 @@ thread-owned counts change atomically too. `scripts/test-runtime.sh` checks all 
 `scripts/rc-cost-bench.sh` times them against each other (the single-thread cost of
 thread-safe counts). Without
 `--source-url`, the local documentation's source links are plain paths. `docs` and
-`deploy-docs` run only on `push` (`workflow_dispatch` runs do not publish). The artifact
+`docs check` run on every event but the weekly schedule (a `workflow_dispatch` run
+included); only `deploy-docs` publishes, and only on a push to `master`. The artifact
 stays for 3 days for debugging; the site keeps the newest deployed tree until the next
 successful deployment, and `deploy-docs` serialises deployments (`concurrency: pages`,
 `cancel-in-progress: false`) so the site ends at the newest commit.

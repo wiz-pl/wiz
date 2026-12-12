@@ -9,7 +9,8 @@
 
 # Lean
 .lake
-.lake-seed*
+# the pull request's read-write .lake cache (CI; local builds use `.lake`)
+.cache/
 .wiz-cache/
 web/out/
 doc-site/
@@ -17,6 +18,20 @@ doc-site/
 # grail
 .grail/
 grail.local.wiz
+# ... except the scanner fixtures: those files exist to prove the skip, so they
+# must be tracked (scripts/wizdecls.py's self-test and every caller's fixtures).
+# The negation is per directory: a fixture in a new directory is dropped again,
+# so a new one needs its line here.  `wizdecls.py --self-test` (and the generator's
+# self-test) fail on a skipped fixture git does not track, rather than pass.
+!scripts/fixtures/names/devshell/grail.local.wiz
+!scripts/fixtures/name-collisions/devshell/grail.local.wiz
+!scripts/fixtures/legacy-names/grail.local.wiz
+!scripts/fixtures/legacy-names-duplicate/grail.local.wiz
+# module artifacts written next to the sources by `wiz check`/`wiz build` (the default)
+*.owiz
+*.owiz.wizs
+*.iwiz
+
 __pycache__/
 /Tests/Groups.lean
 
@@ -29,9 +44,19 @@ bench/history.jsonl
 # benchmark build outputs
 bench/.build/
 
-# scry: the fetched C# grammar, an out-link to `nix build .#tree-sitter-c-sharp` (scry/native/README.md)
-/scry/native/tree-sitter-c-sharp
 .scratch-*.log
+
+# Agent-lane transients (worktree cleanup 2026-11-29): per-worktree logs, probe
+# scripts, one-off measure scripts, scratch trees and benchmark/build dirs left
+# at the repository root.  All root-anchored on purpose: `webgpu/build/` is
+# tracked, so an unanchored `build/` would hide it.
+/.*.log
+/.scratch-*
+/.measure-*
+/scratch/
+/build/
+/.bench/
+/src-node_modules/
 
 # Ad-hoc run and build output at the repository root (repo audit 2026-11-22, F38):
 # Slurm job logs, redirects and compiler output written by a local experiment.

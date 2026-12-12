@@ -106,8 +106,32 @@ input_file wizRuntimeNum where
   path := "runtime/rt_num.inc"
   text := true
 
+input_file wizRuntimeApply where
+  path := "runtime/rt_apply.inc"
+  text := true
+
 input_file wizRuntimeWords where
   path := "runtime/rt_words.inc"
+  text := true
+
+input_file wizRuntimeRyu where
+  path := "runtime/rt_ryu.inc"
+  text := true
+
+input_file wizRuntimeStr where
+  path := "runtime/rt_str.inc"
+  text := true
+
+input_file wizRuntimeArray where
+  path := "runtime/rt_array.inc"
+  text := true
+
+input_file wizRuntimeMap where
+  path := "runtime/rt_map.inc"
+  text := true
+
+input_file wizRuntimeBytes where
+  path := "runtime/rt_bytes.inc"
   text := true
 
 input_file wizRuntimeData where

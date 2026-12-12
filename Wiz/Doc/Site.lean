@@ -83,6 +83,13 @@ structure RunResult where
 /-- A page's file name. -/
 def pageOf (m : String) : String := s!"{m}.html"
 
+/-- A declaration's name relative to its module's page: the migration's qualified global
+names (`Shapes.Basic.Shape.area`) are written `Shape.area` on the `Shapes.Basic` page.
+The site's anchors and links are per module, so the module prefix is the page, not the
+name; the reference page (one page for all modules) keeps the full names. -/
+def shortOf (m : String) (n : Name) : String :=
+  if n.startsWith (m ++ ".") then (n.drop (m.length + 1)).toString else n
+
 /-- What the elaborator makes for its own use, and private names: not documented. -/
 def hidden (n : Name) (d? : Option DeclDoc) : Bool :=
   n.startsWith "_private." || LSP.auxiliaryDecl n || (d?.map (·.kind == "auxiliary")).getD false
@@ -127,7 +134,8 @@ def Ctx.href? (c : Ctx) (n : Name) : Option String := do
   let (_, m) ← c.st.declSites.get? n
   unless c.modules.contains m do none
   if hidden n (c.st.declDocs.get? n) || c.st.globals.privates.contains n then none
-  pure (if m == c.current then s!"#{n}" else s!"{pageOf m}#{n}")
+  let short := shortOf m n
+  pure (if m == c.current then s!"#{short}" else s!"{pageOf m}#{short}")
 
 /-- Tagged text as HTML for readers without JS: text, and a link on every documented
 constant. -/
@@ -150,7 +158,7 @@ def subJson (c : Ctx) (sub : Subterm ZeroOneMany) : Json :=
     | none => Json.null
   let defn := match sub.kind, sub.name with
     | "const", some n => match c.href? n, c.st.declSites.get? n with
-      | some h, some (_, m) => Json.mkObj [("href", h), ("uri", (if m.isEmpty then c.current else m) ++ "." ++ n)]
+      | some h, some (_, _m) => Json.mkObj [("href", h), ("uri", n)]
       | _, _ => Json.null
     | _, _ => Json.null
   Json.mkObj [("kind", sub.kind), ("name", match sub.name with | some n => Json.str n | none => Json.null),
@@ -200,7 +208,7 @@ def entry (c : Ctx) (src : String) (n : Name) (counter : Nat) : Option Entry := 
   let (site, _) ← c.st.declSites.get? n
   let (tt, subs) := (d.type.prettyTagged [] [] (some c.st.globals)).run #[]
   let sigId := s!"sig-{counter}"
-  let data := Json.mkObj [("id", sigId), ("name", n), ("sig", LSP.ttJson subs 0 tt),
+  let data := Json.mkObj [("id", sigId), ("name", shortOf c.current n), ("sig", LSP.ttJson subs 0 tt),
     ("subs", Json.arr (subs.map (subJson c)))]
   let dd := c.st.declDocs.get? n
   let start := match dd with
@@ -253,7 +261,11 @@ def entries (c : Ctx) (src : String) : Array Entry := Id.run do
 
 /-- Code in backticks in a doc comment links to the declaration it names. -/
 def docLink (c : Ctx) (code : String) : Option String :=
-  c.href? code
+  -- (`Shape.area` in a doc comment is a short name; the declaration's key is
+  -- `Shapes.Basic.Shape.area` after the module qualification)
+  match c.href? code with
+  | some h => some h
+  | none => c.modules.findSome? fun m => c.href? (m ++ "." ++ code)
 
 def docHtml (c : Ctx) (doc : Option String) : String :=
   match doc with
@@ -291,8 +303,8 @@ def instancesHtml (c : Ctx) (is : Array Name) : String :=
 def sigBlock (c : Ctx) (e : Entry) (short : String) : String :=
   let d? := c.st.globals.find? e.name
   let shown := match d? with
-    | some d => if short.isEmpty then shownName d else short
-    | none => e.name
+    | some d => if short.isEmpty then shortOf c.current (shownName d) else short
+    | none => shortOf c.current e.name
   s!"<pre class=\"sig\"><code><span class=\"decl-name\">{htmlEscape shown}</span> : <span class=\"sig-type\" id=\"{e.sigId}\">{e.sigHtml}</span></code></pre>"
 
 /-- (11s) With `--serve`, where the declaration's name is in its module's source: the
@@ -307,12 +319,13 @@ def entryHtml (c : Ctx) (o : Options) (m : Module) (e : Entry) : String :=
       let short := match k.name.splitOn "." |>.getLast? with
         | some s => s
         | none => k.name
-      s!"<li class=\"{htmlEscape k.kind}\" id=\"{htmlEscape k.name}\"{declAttrs o k}>{sigBlock c k short}{docHtml c k.doc}</li>"
+      s!"<li class=\"{htmlEscape k.kind}\" id=\"{htmlEscape (shortOf m.name k.name)}\"{declAttrs o k}>{sigBlock c k short}{docHtml c k.doc}</li>"
     let what := if e.children.all (·.kind == "field") then "Fields" else
       if e.children.all (·.kind == "constructor") then "Constructors" else "Constructors and fields"
     s!"<div class=\"children\"><div class=\"children-title\">{what}</div><ul>{String.join items}</ul></div>"
-  s!"<div class=\"decl\" id=\"{htmlEscape e.name}\" data-kind=\"{htmlEscape e.kind}\"{declAttrs o e}>" ++
-  s!"<div class=\"decl-head\"><span class=\"kind\">{htmlEscape e.kind}</span> <a class=\"anchor\" href=\"#{htmlEscape e.name}\">{htmlEscape e.name}</a>" ++
+  let entryShort := shortOf m.name e.name
+  s!"<div class=\"decl\" id=\"{htmlEscape entryShort}\" data-kind=\"{htmlEscape e.kind}\"{declAttrs o e}>" ++
+  s!"<div class=\"decl-head\"><span class=\"kind\">{htmlEscape e.kind}</span> <a class=\"anchor\" href=\"#{htmlEscape entryShort}\">{htmlEscape entryShort}</a>" ++
   s!"<a class=\"ref\" href=\"reference.html#{htmlEscape e.name}\">reference</a>{sourceLink o m e.line}</div>" ++
   sigBlock c e "" ++ docHtml c e.doc ++ kids ++ instancesHtml c e.instances ++ "</div>\n"
 
@@ -331,15 +344,16 @@ def docText (doc : Option String) : String :=
   | none => ""
 
 /-- Where a declaration is documented: always its module's page, even from `api.html`. -/
-def apiHref (m : Module) (e : Entry) : String := s!"{pageOf m.name}#{e.name}"
+def apiHref (m : Module) (e : Entry) : String := s!"{pageOf m.name}#{shortOf m.name e.name}"
 
 /-- One declaration in the API index: kind, name, signature (with cross-links) and the
 first paragraph of its doc. -/
 def apiRow (c : Ctx) (m : Module) (e : Entry) (child : Bool) : String :=
   let cls := if child then "api-decl child" else "api-decl"
-  s!"<tr class=\"{cls}\" id=\"api-{htmlEscape e.name}\">" ++
+  let short := shortOf m.name e.name
+  s!"<tr class=\"{cls}\" id=\"api-{htmlEscape short}\">" ++
   s!"<td class=\"kind\">{htmlEscape e.kind}</td>" ++
-  s!"<td class=\"name\"><a href=\"{htmlEscape (apiHref m e)}\"><code>{htmlEscape e.name}</code></a></td>" ++
+  s!"<td class=\"name\"><a href=\"{htmlEscape (apiHref m e)}\"><code>{htmlEscape short}</code></a></td>" ++
   s!"<td class=\"api-sig\"><code>{fallbackHtml c e.subs e.tt}</code></td>" ++
   s!"<td class=\"summary\">{inline (docLink c) ((docSummary e.doc).take 200 |>.toString)}</td></tr>"
 
@@ -359,7 +373,7 @@ def apiSection (c : Ctx) (m : Module) (es : Array Entry) : String :=
 /-- The API index's rows as JSON (`api.json`): the machine-readable form of `api.html`. -/
 def apiRows (m : Module) (es : Array Entry) : Array Json :=
   es.flatMap fun e => (#[e] ++ e.children).map fun x =>
-    Json.mkObj [("name", x.name), ("module", m.name), ("kind", x.kind),
+    Json.mkObj [("name", shortOf m.name x.name), ("module", m.name), ("kind", x.kind),
       ("sig", x.sigText), ("doc", docText x.doc), ("href", apiHref m x)]
 
 /-- JSON inside `<script>`: `</` can't end the element. -/
@@ -395,7 +409,7 @@ def modulePage (c : Ctx) (o : Options) (m : Module) (es : Array Entry) (wasm : B
   let data := Json.mkObj ([("module", Json.str m.name),
     ("decls", Json.arr (es.flatMap fun e => #[e.data] ++ e.children.map (·.data)))] ++
     (if o.highlight then [("wizHighlight", highlightData hlBlocks)] else []))
-  let toc := es.toList.map fun e => s!"<li><a href=\"#{htmlEscape e.name}\">{htmlEscape e.name}</a></li>"
+  let toc := es.toList.map fun e => s!"<li><a href=\"#{htmlEscape (shortOf m.name e.name)}\">{htmlEscape (shortOf m.name e.name)}</a></li>"
   -- (11s) the live client: where it asks, and the source it opens in the server
   let live := o.serve
   let serveData := Json.mkObj [("module", m.name), ("src", s!"sources/{m.name}.wiz"),

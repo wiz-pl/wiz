@@ -39,40 +39,40 @@ structure WSt where
   col : Nat
   session : Nat
   version : Nat
-  goals : Option TacView
-  term : Option Goal
+  goals : Option Infoview.TacView
+  term : Option Infoview.Goal
   sel : Nat
   -- (11w) what else is at the cursor (`wiz/interactiveInfo`)
-  items : List InfoItem
+  items : List Infoview.InfoItem
 
 def WSt.empty : WSt := WSt.mk .nil 1 .nil "" 0 0 0 0 .none .none 0 .nil
 def WSt.setConn (s : WSt) (buf : List Char) (next : Nat) (pending : List (Nat × Nat)) : WSt :=
   WSt.mk buf next pending s.uri s.line s.col s.session s.version s.goals s.term s.sel s.items
 def WSt.setDoc (s : WSt) (uri : String) (line col version : Nat) : WSt :=
   WSt.mk s.buf s.next s.pending uri line col s.session version s.goals s.term s.sel s.items
-def WSt.setGoals (s : WSt) (goals : Option TacView) (session : Nat) : WSt :=
+def WSt.setGoals (s : WSt) (goals : Option Infoview.TacView) (session : Nat) : WSt :=
   WSt.mk s.buf s.next s.pending s.uri s.line s.col session s.version goals s.term 0 s.items
-def WSt.setTerm (s : WSt) (term : Option Goal) : WSt :=
+def WSt.setTerm (s : WSt) (term : Option Infoview.Goal) : WSt :=
   WSt.mk s.buf s.next s.pending s.uri s.line s.col s.session s.version s.goals term 0 s.items
 def WSt.setSel (s : WSt) (sel : Nat) : WSt :=
   WSt.mk s.buf s.next s.pending s.uri s.line s.col s.session s.version s.goals s.term sel s.items
 
-def WSt.setItems (s : WSt) (items : List InfoItem) : WSt :=
+def WSt.setItems (s : WSt) (items : List Infoview.InfoItem) : WSt :=
   WSt.mk s.buf s.next s.pending s.uri s.line s.col s.session s.version s.goals s.term 0 items
-def WSt.view (s : WSt) : View := View.ofInfo 80 s.goals s.term s.items
+def WSt.view (s : WSt) : Infoview.View := Infoview.View.ofInfo 80 s.goals s.term s.items
 
 def WSt.render (s : WSt) : IO Unit := Js.setHtml "goals" (Infoview.htmlInfo s.sel s.goals s.term s.items)
 
 def WSt.send (s : WSt) (method : String) (params : Json) (kind : Nat) : IO WSt := do
-  Js.send (Rpc.frame (Rpc.request s.next method params));
+  Js.send (Infoview.Rpc.frame (Infoview.Rpc.request s.next method params));
   IO.pure (WSt.setConn s s.buf (s.next + 1) (.cons (s.next, kind) s.pending))
 def WSt.notify (method : String) (params : Json) : IO Unit :=
-  Js.send (Rpc.frame (Json.render (Json.mkObj (.cons (Json.field "jsonrpc" (Json.mkStr "2.0"))
+  Js.send (Infoview.Rpc.frame (Json.render (Json.mkObj (.cons (Json.field "jsonrpc" (Json.mkStr "2.0"))
     (.cons (Json.field "method" (Json.mkStr method)) (.cons (Json.field "params" params) .nil))))))
 def WSt.refresh (s : WSt) : IO WSt := do
-  s1 ← WSt.send s "wiz/interactiveGoals" (Rpc.position s.uri s.line s.col) 1;
-  s2 ← WSt.send s1 "wiz/interactiveTermGoal" (Rpc.position s.uri s.line s.col) 2;
-  WSt.send s2 "wiz/interactiveInfo" (Rpc.position s.uri s.line s.col) 4
+  s1 ← WSt.send s "wiz/interactiveGoals" (Infoview.Rpc.position s.uri s.line s.col) 1;
+  s2 ← WSt.send s1 "wiz/interactiveTermGoal" (Infoview.Rpc.position s.uri s.line s.col) 2;
+  WSt.send s2 "wiz/interactiveInfo" (Infoview.Rpc.position s.uri s.line s.col) 4
 
 def Web.lookup : List (Nat × Nat) → Nat → Nat
   | .nil, _ => 0
@@ -90,7 +90,7 @@ def WSt.onResponse (s : WSt) (j : Json) : IO WSt :=
   let kind := Web.lookup s.pending id;
   let s1 := WSt.setConn s s.buf s.next (Web.remove s.pending id);
   match Json.get j "error" with
-  | .some e => match Rpc.contentModified e with
+  | .some e => match Infoview.Rpc.contentModified e with
     | .true => WSt.refresh s1
     | .false => do
       Js.setHtml "status" (String.mk (Tagged.htmlText (Json.getStr e "message") .nil));
@@ -102,17 +102,17 @@ def WSt.onResponse (s : WSt) (j : Json) : IO WSt :=
     match Nat.beq kind 1 with
     | .true => match Json.isNull r with
       | .true => IO.pure (WSt.setGoals s1 .none s1.session)
-      | .false => IO.pure (WSt.setGoals s1 (.some (TacView.ofJson r)) (Json.getNat r "session"))
+      | .false => IO.pure (WSt.setGoals s1 (.some (Infoview.TacView.ofJson r)) (Json.getNat r "session"))
     | .false => match Nat.beq kind 2 with
       | .true => match Json.get r "goal" with
-        | .some g => IO.pure (WSt.setTerm s1 (.some (Goal.ofJson g)))
+        | .some g => IO.pure (WSt.setTerm s1 (.some (Infoview.Goal.ofJson g)))
         | .none => IO.pure (WSt.setTerm s1 .none)
       | .false => match Nat.beq kind 3 with
         | .true => do
           Js.setHtml "info" (Tagged.infoHtml r);
           IO.pure s1
         | .false => match Nat.beq kind 4 with
-          | .true => IO.pure (WSt.setItems s1 (Items.ofJson r))
+          | .true => IO.pure (WSt.setItems s1 (Infoview.Items.ofJson r))
           | .false => IO.pure s1
 
 def WSt.onMessage (s : WSt) (j : Json) : IO WSt := match Json.get j "method" with
@@ -123,7 +123,7 @@ def WSt.onMessage (s : WSt) (j : Json) : IO WSt := match Json.get j "method" wit
     | .some _ => WSt.onResponse s j
     | .none => IO.pure s
 
-partial def WSt.drain (s : WSt) : IO WSt := match Rpc.unframe s.buf with
+partial def WSt.drain (s : WSt) : IO WSt := match Infoview.Rpc.unframe s.buf with
   | .none => IO.pure s
   | .some m =>
     let s1 := WSt.setConn s m.2 s.next s.pending;
@@ -136,10 +136,10 @@ partial def WSt.drain (s : WSt) : IO WSt := match Rpc.unframe s.buf with
 -- select a tag (index + 1) and ask what it is
 def WSt.select (s : WSt) (sel : Nat) : IO WSt :=
   let s1 := WSt.setSel s sel;
-  match Tagged.nthTag (View.tags (WSt.view s)) (sel - 1) with
+  match Tagged.nthTag (Infoview.View.tags (WSt.view s)) (sel - 1) with
   | .none => do Js.setHtml "info" ""; IO.pure s1
   | .some t => WSt.send s1 "wiz/subtermInfo" (Json.mkObj (.cons (Json.field "textDocument" (Json.mkObj (.cons (Json.field "uri" (Json.mkStr s.uri)) .nil)))
-      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (TagInfo.ref t))) .nil)))) 3
+      (.cons (Json.field "session" (Json.ofNat s.session)) (.cons (Json.field "ref" (Json.ofNat (Tagged.TagInfo.ref t))) .nil)))) 3
 
 -- an event: its kind (the first line) and the rest
 def Web.splitLine : List Char → List Char → String × List Char
@@ -191,16 +191,16 @@ def WSt.onEvent (s : WSt) (ev : String) : IO WSt :=
             | .true =>
               let v := WSt.view s;
               let key := String.mk rest;
-              let nav : Nav := match String.eq key "ArrowRight" with
-                | .true => Nav.next
+              let nav : Tagged.Nav := match String.eq key "ArrowRight" with
+                | .true => Tagged.Nav.next
                 | .false => match String.eq key "ArrowLeft" with
-                  | .true => Nav.prev
+                  | .true => Tagged.Nav.prev
                   | .false => match String.eq key "ArrowUp" with
-                    | .true => Nav.out
+                    | .true => Tagged.Nav.out
                     | .false => match String.eq key "ArrowDown" with
-                      | .true => Nav.into
-                      | .false => Nav.clear;
-              WSt.select s (View.navigate v s.sel nav)
+                      | .true => Tagged.Nav.into
+                      | .false => Tagged.Nav.clear;
+              WSt.select s (Infoview.View.navigate v s.sel nav)
             | .false => IO.pure s
 
 -- One step: State → Event → State, the actions (messages, HTML) done in IO.
@@ -212,8 +212,8 @@ def Web.step (s : WSt) (ev : String) : IO WSt := do
 export "wiz_web_init" WSt.empty
 export "wiz_web_step" Web.step
 
--- (11s) A documentation page: its events (`DocPage.step`), the page's actions done here.
-def Doc.act : List DocAct → IO Unit
+-- (11s) A documentation page: its events (`Tagged.DocPage.step`), the page's actions done here.
+def Doc.act : List Tagged.DocAct → IO Unit
   | .nil => IO.pure ()
   | .cons a rest => do
     (match a with
@@ -221,11 +221,11 @@ def Doc.act : List DocAct → IO Unit
       | .info h => Js.setHtml "info" h
       | .go u => Js.go u);
     Doc.act rest
-def Doc.step (s : DocSt) (ev : String) : IO DocSt :=
-  let r := DocPage.step s ev;
+def Doc.step (s : Tagged.DocSt) (ev : String) : IO Tagged.DocSt :=
+  let r := Tagged.DocPage.step s ev;
   do
     Doc.act r.2;
     IO.pure r.1
 
-export "wiz_doc_init" DocSt.empty
+export "wiz_doc_init" Tagged.DocSt.empty
 export "wiz_doc_step" Doc.step

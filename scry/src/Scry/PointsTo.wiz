@@ -74,7 +74,7 @@ the whole program is one fixpoint: context-insensitive and field-sensitive.
   field of a heap object is `field (heap …) k`, so the two spaces stay apart.
 * A function pointer is a value (`fnptr`); it can be copied, passed to a function and
   stored in memory, and the resolution follows the pointer sets.
-* Not modelled: interprocedural *heap shape* (a linked list through two allocation
+* Logic.Not modelled: interprocedural *heap shape* (a linked list through two allocation
   sites is one set per site, not a shape), external call effects (`strcpy` writing
   through its argument), `realloc`, and offsets beyond one `anyOff` level. Those widen
   to `Loc.unknown` where the lowering cannot express them, never to a wrong exact cell.
@@ -181,7 +181,7 @@ def Scry.locInsert (l : Scry.Loc) (ls : List Scry.Loc) : List Scry.Loc :=
 
 -- ## The abstract state
 
--- `Scry.fnvStr` (the key hash the maps below use) is `Scry.Identity`'s: the one
+-- `Scry.Identity.fnvStr` (the key hash the maps below use) is `Scry.Identity`'s: the one
 -- 64-bit hash, over a string's code points, in `Word`. O(length of the name) per lookup.
 
 /-- Mix two words into one (a 64-bit odd multiplier and add). -/
@@ -194,14 +194,14 @@ name hash is 64-bit, so a collision is negligible. A collision can only **merge*
 abstract registers (or two memory locations), which over-approximates: both are
 may-analyses, so a merge adds possible flow and never removes a real one. -/
 def Scry.vkKey (k : Scry.VarKey) : U64 :=
-  Scry.mix64 (Scry.fnvStr k.func) (U64.ofNat k.var)
+  Scry.mix64 (Scry.Identity.fnvStr k.func) (U64.ofNat k.var)
 
 /-- The map key of an abstract location. -/
 def Scry.locHash : Scry.Loc → U64
-  | .stack f s => Scry.mix64 (Scry.mix64 (Scry.fnvStr f) (U64.ofNat 1)) (U64.ofNat s)
-  | .glob n => Scry.mix64 (Scry.fnvStr n) (U64.ofNat 2)
-  | .heap f s => Scry.mix64 (Scry.mix64 (Scry.fnvStr f) (U64.ofNat 3)) (U64.ofNat s)
-  | .fn n => Scry.mix64 (Scry.fnvStr n) (U64.ofNat 4)
+  | .stack f s => Scry.mix64 (Scry.mix64 (Scry.Identity.fnvStr f) (U64.ofNat 1)) (U64.ofNat s)
+  | .glob n => Scry.mix64 (Scry.Identity.fnvStr n) (U64.ofNat 2)
+  | .heap f s => Scry.mix64 (Scry.mix64 (Scry.Identity.fnvStr f) (U64.ofNat 3)) (U64.ofNat s)
+  | .fn n => Scry.mix64 (Scry.Identity.fnvStr n) (U64.ofNat 4)
   | .field b k => Scry.mix64 (Scry.mix64 (Scry.locHash b) (U64.ofNat 5)) (U64.ofNat k)
   | .anyOff b => Scry.mix64 (Scry.locHash b) (U64.ofNat 6)
   | .unknown => U64.ofNat 7
@@ -209,14 +209,14 @@ def Scry.locHash : Scry.Loc → U64
 /-- A hash-bucket set of locations: hash → the locations with that hash (normally one).
 Exact (`locEq` inside a bucket). `locTable` uses it to deduplicate a few thousand
 locations without the old O(n²) `locInsert` scan. -/
-def Scry.locSetBuild : U64Map (List Scry.Loc) → List Scry.Loc → U64Map (List Scry.Loc)
+def Scry.locSetBuild : WordMap.U64Map (List Scry.Loc) → List Scry.Loc → WordMap.U64Map (List Scry.Loc)
   | m, .nil => m
   | m, .cons l ls =>
     let k := Scry.locHash l;
-    let b := U64Map.findD m k List.nil;
+    let b := WordMap.U64Map.findD m k List.nil;
     let m' := match List.any (Scry.locEq l) b with
       | .true => m
-      | .false => U64Map.insert m k (List.cons l b);
+      | .false => WordMap.U64Map.insert m k (List.cons l b);
     Scry.locSetBuild m' ls
 
 /-- Union of two location sets (the list model; most sets are tiny). -/
@@ -232,54 +232,54 @@ def Scry.locSetEq (a b : List Scry.Loc) : Bool :=
 location to the *pointer* values stored in it (for pointer-to-pointer and stored
 function pointers), `freed` collects the locations `free` was called on.
 
-`pt`/`mem` are `U64Map`s (a sorted-list model, a native hash table when compiled). The
+`pt`/`mem` are `WordMap.U64Map`s (a sorted-list model, a native hash table when compiled). The
 old association lists made every lookup linear in the whole state, so a function with
 tens of thousands of registers spent quadratic time per pass. A hash collision merges
 keys; both maps are may-analyses, so the result stays sound (see `Scry.vkKey`). -/
 structure Scry.PtState where
   /-- hash → `(register, its locations)`. The register is kept (as `mem` keeps the
   location) so a reader can list the registers without inverting the hash. -/
-  pt : U64Map (Scry.VarKey × List Scry.Loc)
+  pt : WordMap.U64Map (Scry.VarKey × List Scry.Loc)
   /-- hash → `(location, the pointer values stored in it)`. The location is kept so the
   table and state comparisons do not have to invert the hash. -/
-  mem : U64Map (Scry.Loc × List Scry.Loc)
+  mem : WordMap.U64Map (Scry.Loc × List Scry.Loc)
   freed : List Scry.Loc
 
 def Scry.ptEmpty : Scry.PtState :=
-  Scry.PtState.mk (U64Map.empty : U64Map (Scry.VarKey × List Scry.Loc))
-    (U64Map.empty : U64Map (Scry.Loc × List Scry.Loc)) .nil
+  Scry.PtState.mk (WordMap.U64Map.empty : WordMap.U64Map (Scry.VarKey × List Scry.Loc))
+    (WordMap.U64Map.empty : WordMap.U64Map (Scry.Loc × List Scry.Loc)) .nil
 
 def Scry.ptGet (st : Scry.PtState) (k : Scry.VarKey) : List Scry.Loc :=
-  match U64Map.find st.pt (Scry.vkKey k) with
+  match WordMap.U64Map.find st.pt (Scry.vkKey k) with
   | .none => List.nil
   | .some p => p.2
 
 def Scry.ptPut (st : Scry.PtState) (k : Scry.VarKey) (ls : List Scry.Loc) : Scry.PtState :=
-  { st with pt := U64Map.insert st.pt (Scry.vkKey k) (k, ls) }
+  { st with pt := WordMap.U64Map.insert st.pt (Scry.vkKey k) (k, ls) }
 
 /-- Union `ls` into the set of `k`. -/
 def Scry.ptAdd (st : Scry.PtState) (k : Scry.VarKey) (ls : List Scry.Loc) : Scry.PtState :=
   Scry.ptPut st k (Scry.locUnion ls (Scry.ptGet st k))
 
 def Scry.memGet (st : Scry.PtState) (l : Scry.Loc) : List Scry.Loc :=
-  match U64Map.find st.mem (Scry.locHash l) with
+  match WordMap.U64Map.find st.mem (Scry.locHash l) with
   | .none => List.nil
   | .some p => p.2
 
 def Scry.memAdd (st : Scry.PtState) (l : Scry.Loc) (ls : List Scry.Loc) : Scry.PtState :=
   let k := Scry.locHash l;
-  let old := match U64Map.find st.mem k with
+  let old := match WordMap.U64Map.find st.mem k with
     | .none => List.nil
     | .some p => p.2;
-  { st with mem := U64Map.insert st.mem k (l, Scry.locUnion ls old) }
+  { st with mem := WordMap.U64Map.insert st.mem k (l, Scry.locUnion ls old) }
 
 def Scry.freedAdd (st : Scry.PtState) (ls : List Scry.Loc) : Scry.PtState :=
   { st with freed := Scry.locUnion ls st.freed }
 
 /-- Every key of `a` has the same set in `b`, a missing key reading as the empty set. -/
-def Scry.locMapCovers (a b : U64Map (Scry.VarKey × List Scry.Loc)) : Bool :=
-  U64Map.foldl (fun acc k v =>
-    Bool.and acc (Scry.locSetEq v.2 (match U64Map.find b k with
+def Scry.locMapCovers (a b : WordMap.U64Map (Scry.VarKey × List Scry.Loc)) : Bool :=
+  WordMap.U64Map.foldl (fun acc k v =>
+    Bool.and acc (Scry.locSetEq v.2 (match WordMap.U64Map.find b k with
       | .none => List.nil
       | .some w => w.2))) .true a
 
@@ -288,20 +288,20 @@ a missing key are the same (both read as empty through `Scry.ptGet`). Comparing 
 counts instead would count the first round's empty entries (a statement whose
 contribution is empty still inserts its key) as a change, and run one extra round on a
 pointer-free unit. -/
-def Scry.locMapEq (a b : U64Map (Scry.VarKey × List Scry.Loc)) : Bool :=
+def Scry.locMapEq (a b : WordMap.U64Map (Scry.VarKey × List Scry.Loc)) : Bool :=
   Bool.and (Scry.locMapCovers a b) (Scry.locMapCovers b a)
 
 /-- `Scry.locMapCovers` for memory maps. -/
-def Scry.memMapCovers (a b : U64Map (Scry.Loc × List Scry.Loc)) : Bool :=
-  U64Map.foldl (fun acc k v =>
-    Bool.and acc (Scry.locSetEq v.2 (match U64Map.find b k with
+def Scry.memMapCovers (a b : WordMap.U64Map (Scry.Loc × List Scry.Loc)) : Bool :=
+  WordMap.U64Map.foldl (fun acc k v =>
+    Bool.and acc (Scry.locSetEq v.2 (match WordMap.U64Map.find b k with
       | .none => List.nil
       | .some w => w.2))) .true a
 
 /-- Equality of two memory maps as maps to sets (the stored pointer sets; the key entry
 keeps the location for the table, which is the same if the hashes agree and the sets
 agree). Missing and empty agree, as in `Scry.locMapEq`. -/
-def Scry.memMapEq (a b : U64Map (Scry.Loc × List Scry.Loc)) : Bool :=
+def Scry.memMapEq (a b : WordMap.U64Map (Scry.Loc × List Scry.Loc)) : Bool :=
   Bool.and (Scry.memMapCovers a b) (Scry.memMapCovers b a)
 
 /-- Set equality of two states: every key of either side has the same set. -/
@@ -601,10 +601,10 @@ not an unknown one, and is the distinction the taint layer reports. -/
 def Scry.ptSeeds (p : Wil.Program) (st : Scry.PtState) : Scry.PtState :=
   List.foldr (fun fn acc =>
     let defs := Scry.fnDefVars fn;
-    let dset := List.foldl (fun m v => U64Map.insert m (Scry.u64 v) ())
-      (U64Map.empty : U64Map Unit) defs;
+    let dset := List.foldl (fun m v => WordMap.U64Map.insert m (Scry.u64 v) ())
+      (WordMap.U64Map.empty : WordMap.U64Map Unit) defs;
     let acc1 := List.foldr (fun v a => Scry.seedUnknown a fn.name v) acc fn.params;
-    List.foldr (fun v a => match U64Map.contains dset (Scry.u64 v.index) with
+    List.foldr (fun v a => match WordMap.U64Map.contains dset (Scry.u64 v.index) with
       | .true => a
       | .false => Scry.seedUnknown a fn.name v) acc1 fn.locals) st p.funcs
 
@@ -643,11 +643,11 @@ def Scry.ptSolveBounded (p : Wil.Program) (maxRounds : Option Nat) :
 
 /-- Every location the solution mentions, deduplicated. -/
 def Scry.locTable (st : Scry.PtState) : List Scry.Loc :=
-  let fromPt := List.concat (List.map (fun p => p.2.2) (U64Map.toList st.pt));
-  let fromMem := List.concat (List.map (fun m => List.cons m.2.1 m.2.2) (U64Map.toList st.mem));
-  let m := Scry.locSetBuild U64Map.empty
+  let fromPt := List.concat (List.map (fun p => p.2.2) (WordMap.U64Map.toList st.pt));
+  let fromMem := List.concat (List.map (fun m => List.cons m.2.1 m.2.2) (WordMap.U64Map.toList st.mem));
+  let m := Scry.locSetBuild WordMap.U64Map.empty
     (List.append (List.append fromPt fromMem) st.freed);
-  U64Map.foldl (fun acc _ bucket => List.append bucket acc) List.nil m
+  WordMap.U64Map.foldl (fun acc _ bucket => List.append bucket acc) List.nil m
 
 /-- Insertion sort by `locShow`, so ids are deterministic (goldens and tests). -/
 def Scry.locSortInsert (p : String × Scry.Loc) : List (String × Scry.Loc) → List (String × Scry.Loc)
@@ -683,9 +683,9 @@ structure Scry.PtResult where
   locs : List Scry.Loc
   /-- Location hash → the `(location, id)` entries with that hash (normally one). Exact
   `locId` without the old linear scan of the whole location table. -/
-  locIdx : U64Map (List (Scry.Loc × Nat))
+  locIdx : WordMap.U64Map (List (Scry.Loc × Nat))
   /-- Base-location hash → the ids of its `field base k` cells, for the alias closure. -/
-  fieldsOf : U64Map (List Nat)
+  fieldsOf : WordMap.U64Map (List Nat)
   indirect : List (Scry.CallKey × Scry.IndirectTargets)
   /-- The number of fixpoint rounds the solution took. -/
   rounds : Nat
@@ -694,24 +694,24 @@ structure Scry.PtResult where
   complete : Bool
 
 def Scry.locId (r : Scry.PtResult) (l : Scry.Loc) : Option Nat :=
-  match U64Map.find r.locIdx (Scry.locHash l) with
+  match WordMap.U64Map.find r.locIdx (Scry.locHash l) with
   | .none => .none
   | .some bucket => match List.find (fun p => Scry.locEq p.1 l) bucket with
     | .none => .none
     | .some p => .some p.2
 
-def Scry.locIdxAdd (m : U64Map (List (Scry.Loc × Nat))) (l : Scry.Loc) (i : Nat) :
-    U64Map (List (Scry.Loc × Nat)) :=
+def Scry.locIdxAdd (m : WordMap.U64Map (List (Scry.Loc × Nat))) (l : Scry.Loc) (i : Nat) :
+    WordMap.U64Map (List (Scry.Loc × Nat)) :=
   let k := Scry.locHash l;
-  U64Map.insert m k (List.cons (l, i) (U64Map.findD m k .nil))
+  WordMap.U64Map.insert m k (List.cons (l, i) (WordMap.U64Map.findD m k .nil))
 
-def Scry.locIdxOf : List Scry.Loc → Nat → U64Map (List (Scry.Loc × Nat))
-  | .nil, _ => U64Map.empty
+def Scry.locIdxOf : List Scry.Loc → Nat → WordMap.U64Map (List (Scry.Loc × Nat))
+  | .nil, _ => WordMap.U64Map.empty
   | .cons l ls, i => Scry.locIdxAdd (Scry.locIdxOf ls (Nat.succ i)) l i
 
 /-- The ids of `field base k` cells, grouped by the base's hash. -/
-def Scry.fieldsIdxOf : List Scry.Loc → Nat → U64Map (List Nat)
-  | .nil, _ => U64Map.empty
+def Scry.fieldsIdxOf : List Scry.Loc → Nat → WordMap.U64Map (List Nat)
+  | .nil, _ => WordMap.U64Map.empty
   | .cons l ls, i =>
     let rest := Scry.fieldsIdxOf ls (Nat.succ i);
     match l with
@@ -795,7 +795,7 @@ def Scry.indirectAt (r : Scry.PtResult) (func : String) (point : Nat) : Scry.Ind
 
 /-- How many registers have a non-empty location set. -/
 def Scry.ptVarCount (r : Scry.PtResult) : Nat :=
-  List.length (List.filter (fun p => Bool.not (List.isEmpty p.2.2)) (U64Map.toList r.state.pt))
+  List.length (List.filter (fun p => Bool.not (List.isEmpty p.2.2)) (WordMap.U64Map.toList r.state.pt))
 
 def Scry.ptLocCount (r : Scry.PtResult) : Nat := List.length r.locs
 
