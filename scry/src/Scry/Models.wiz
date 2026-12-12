@@ -1383,7 +1383,7 @@ def Scry.Models.RulePack.taintRuleById (p : Scry.RulePack) (id : String) : Optio
 does not add source/sink/sanitiser lines: the sink facts come from the model table. -/
 def Scry.Models.RulePack.withModels (p : Scry.RulePack) : Scry.RulePack :=
   let step : Scry.RulePack → Scry.Models.SinkClass → Scry.RulePack :=
-    fun acc c => match acc.hasRule (Scry.Models.SinkClass.ruleId c) with
+    fun acc c => match Scry.Models.RulePack.hasRule acc (Scry.Models.SinkClass.ruleId c) with
       | .true => acc
       | .false => Scry.RulePack.mk (List.append acc.rules [(Scry.Models.modelRule c)]);
   List.foldl step p Scry.Models.modelSinkClasses

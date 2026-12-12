@@ -503,7 +503,7 @@ sanitiser argument are definitions at the call point, exactly like the rule pack
 `source read arg 1`. A result source is an ordinary definition and is not included. -/
 def Scry.modelExtraDefsAt (models : Scry.Models.ModelPack) (pack : Scry.RulePack) (n : Nat)
     (name : String) (args : List Wil.Var) : List (Nat × Nat) :=
-  let sans : List (Nat × Nat) := match pack.trustsSanitiser name with
+  let sans : List (Nat × Nat) := match Scry.Models.RulePack.trustsSanitiser pack name with
     | .true => Scry.modelSansAt models n .none name args
     | .false => .nil;
   Scry.dedupPairs (List.append (Scry.modelSourcesAt models n .none name args) sans)
@@ -526,10 +526,10 @@ def Scry.modelSinkFactsAt (models : Scry.Models.ModelPack) (n : Nat) (name : Str
       | .true => .nil
       | .false =>
         let id := Scry.Models.SinkClass.ruleId cls;
-        let sev := match pack.taintRuleById id with
+        let sev := match Scry.Models.RulePack.taintRuleById pack id with
           | .some r => r.severity
           | .none => Scry.Models.SinkClass.severity cls;
-        let msg := match pack.taintRuleById id with
+        let msg := match Scry.Models.RulePack.taintRuleById pack id with
           | .some r => r.message
           | .none => Scry.Models.SinkClass.message cls;
         List.cons (Scry.RuleSinkFact.mk n arg v.index name id sev msg) .nil)
@@ -652,7 +652,7 @@ def Scry.prepareFuncWithModels (models : Scry.Models.ModelPack) (fn : Wil.Func)
             (Scry.dedupPairs (List.append (Scry.ruleSourcesAt n rv name args taintRules)
               (Scry.modelSourcesAt models n rv name args)))
             (Scry.dedupPairs (List.append (Scry.ruleSansAt n rv name args taintRules)
-              (match pack.trustsSanitiser name with
+              (match Scry.Models.RulePack.trustsSanitiser pack name with
                 | .true => Scry.modelSansAt models n rv name args
                 | .false => (.nil : List (Nat × Nat)))))
             (Scry.dedupSinks (List.append (Scry.ruleSinksAt n name args taintRules)
