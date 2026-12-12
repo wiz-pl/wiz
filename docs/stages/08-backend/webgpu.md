@@ -22,31 +22,31 @@ checkout without a Wiz binary.
 ## The subset
 
 A kernel file is a sequence of `def`s. The entry has a `Nat` index first and one or more
-`Array U32` buffers after it:
+`Array Word.U32` buffers after it:
 
 ```wiz no-check
-def add (i : Nat) (a b : Array U32) : U32 :=
-  addScalar (Array.getD a i (U32.ofNat 0)) (Array.getD b i (U32.ofNat 0))
+def add (i : Nat) (a b : Array Word.U32) : Word.U32 :=
+  addScalar (Array.getD a i (Word.U32.ofNat 0)) (Array.getD b i (Word.U32.ofNat 0))
 ```
 
 | Wiz | WGSL | where |
 | --- | --- | --- |
-| `U32` | `u32` | scalar parameter, local, result, buffer element |
+| `Word.U32` | `u32` | scalar parameter, local, result, buffer element |
 | `Bool` | `bool` | local, `match` scrutinee, helper result |
 | `Nat` | `u32` | the entry index only (no arithmetic) |
-| `Array U32` | `array<u32>` storage binding | entry parameters only |
+| `Array Word.U32` | `array<u32>` storage binding | entry parameters only |
 
 Accepted terms are variables, `let x : T := e; body` (emitted as a WGSL `let`; bindings
 are alpha-renamed because WGSL has one scope per function), application of a **name**,
-`match` on `Bool` (emitted as `select`, so both arms are evaluated), `U32.ofNat N`,
-`UIntN.add`, `UIntN.sub`, `UIntN.mul`, `UIntN.land`, `UIntN.lor`, `UIntN.xor`,
-`UIntN.lt`, `UIntN.le`, `UIntN.beq`, and `Array.getD buf i (U32.ofNat 0)`. Helpers take
+`match` on `Bool` (emitted as `select`, so both arms are evaluated), `Word.U32.ofNat N`,
+`Word.UIntN.add`, `Word.UIntN.sub`, `Word.UIntN.mul`, `Word.UIntN.land`, `Word.UIntN.lor`, `Word.UIntN.xor`,
+`Word.UIntN.lt`, `Word.UIntN.le`, `Word.UIntN.beq`, and `Array.getD buf i (Word.U32.ofNat 0)`. Helpers take
 scalars only and must be acyclic; any name that is a WGSL keyword or reserved word is
 refused, as are duplicate parameter names.
 
 Everything else is refused with a message naming the construct: `Float64`/`Float32`,
-`String`, `U64`/`I64`, `IO` and FFI, `Nat` arithmetic and `Nat` results, `UIntN.div` and
-`UIntN.mod` (Wiz defines `a / 0 = 0`, WGSL leaves a zero divisor unspecified),
+`String`, `Word.U64`/`Word.I64`, `IO` and FFI, `Nat` arithmetic and `Nat` results, `Word.UIntN.div` and
+`Word.UIntN.mod` (Wiz defines `a / 0 = 0`, WGSL leaves a zero divisor unspecified),
 `Array.push`/`set`/`size` and any allocation, constructors, lambdas and higher-order
 application, direct and mutual recursion, implicit/instance binders, a nonzero
 `Array.getD` default, and malformed entries (no buffer, `Bool` or `Nat` result).
@@ -142,7 +142,7 @@ no recursion. Three blockers follow:
 
 1. **Numbers and data.** `Nat` is unbounded and every aggregate is an RC object; WGSL has
    only `bool`, `i32`, `u32`, `f32` (and optional `f16`). This subset is honest but it
-   means a kernel must use `U32` and fixed-length buffers, not Wiz's default `Nat`, lists
+   means a kernel must use `Word.U32` and fixed-length buffers, not Wiz's default `Nat`, lists
    or `Vec`.
 2. **Control.** WGSL forbids recursion (mutual too) and has no indirect calls. Wiz's
    structural recursion, type-class dictionaries and closures all need a call stack or a

@@ -47,9 +47,9 @@ structure Scry.AnalysisRun.RunManifest where
   inputDigest : String
   /-- The store's basename (`findings-<project>.quire`), relative to the manifest. -/
   store : String
-  generation : U64
+  generation : Word.U64
   rows : Nat
-  fingerprint : U64
+  fingerprint : Word.U64
   report : String
   human : String
   sarif : String
@@ -61,9 +61,9 @@ def Scry.AnalysisRun.runManifestJson (m : Scry.AnalysisRun.RunManifest) : Json :
     , ("project", Json.mkStr m.project)
     , ("inputDigest", Json.mkStr m.inputDigest)
     , ("store", Json.mkStr m.store)
-    , ("generation", Json.ofNat (UIntN.toNat m.generation))
+    , ("generation", Json.ofNat (Word.UIntN.toNat m.generation))
     , ("rows", Json.ofNat m.rows)
-    , ("fingerprint", Json.ofNat (UIntN.toNat m.fingerprint))
+    , ("fingerprint", Json.ofNat (Word.UIntN.toNat m.fingerprint))
     , ("report", Json.mkStr m.report)
     , ("human", Json.mkStr m.human)
     , ("sarif", Json.mkStr m.sarif)
@@ -88,7 +88,7 @@ def Scry.AnalysisRun.runManifestOfText (text : String) : Except String Scry.Anal
       | .some gen, .some rows, .some fp, .some status =>
         .ok (Scry.AnalysisRun.RunManifest.mk "scry-analysis-run/1"
           (Json.getStr j "project") (Json.getStr j "inputDigest")
-          (Json.getStr j "store") (U64.ofNat gen) rows (U64.ofNat fp)
+          (Json.getStr j "store") (Word.U64.ofNat gen) rows (Word.U64.ofNat fp)
           (Json.getStr j "report") (Json.getStr j "human") (Json.getStr j "sarif") status)
       | _, _, _, _ => .error "analysis run: a numeric field is missing"
     | s => .error (String.append "analysis run: schema \""
@@ -122,9 +122,9 @@ def Scry.AnalysisRun.runSarifPath (cache : Scry.ProjectCache.CacheOpts) (id : St
   String.append cache.dir (String.append "/findings-" (String.append id ".sarif"))
 
 /-- Fold a string into a running digest. -/
-def Scry.AnalysisRun.runDigestStr (h : U64) (s : String) : U64 :=
-  List.foldl (fun acc c => Scry.Identity.fnvStep acc (U64.ofNat (Char.code c)))
-    (Scry.Identity.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
+def Scry.AnalysisRun.runDigestStr (h : Word.U64) (s : String) : Word.U64 :=
+  List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (String.length s))) (String.chars s)
 
 /-- The run's input identity: project root, every unit's path, preprocessing and full
 CST digests, the original file paths/texts (origins), and the rule pack. The lowering's
@@ -140,13 +140,13 @@ def Scry.AnalysisRun.runInputDigest (p : Scry.Project) (pack : Scry.RulePack) : 
     List.foldl (fun x s => Scry.AnalysisRun.runDigestStr x s) d u.tu.files) h0 p.units;
   let h2 := List.foldl (fun acc r =>
     Scry.AnalysisRun.runDigestStr acc (Json.render (Scry.ruleJson "c" r))) h1 pack.rules;
-  Nat.repr (UIntN.toNat h2)
+  Nat.repr (Word.UIntN.toNat h2)
 
 /-- Write the run's projections and manifest for the generation `cacheFindings` already
 committed. The rows are the same `QuireFindings` rows the index holds; the store basename
 is the one `cacheFindings` wrote. -/
 def Scry.AnalysisRun.saveAnalysisRun (cache : Scry.ProjectCache.CacheOpts) (id : String) (digest : String)
-    (gen : U64) (status : Nat) (rep : Scry.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
+    (gen : Word.U64) (status : Nat) (rep : Scry.ProjectReport) : Sys.EIO Scry.AnalysisRun.RunManifest := do
   Scry.ProjectCache.mkdirp cache.dir;
   let rows := Scry.QuireFindings.fiDedupe (Scry.rowsOfReport rep);
   let keys := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
@@ -193,7 +193,7 @@ def Scry.AnalysisRun.loadRunAt (manifestPath : String) :
       match loaded with
       | .error e => Sys.EIO.pure (.error e)
       | .ok (keys, count, fp) =>
-        match Bool.and (Nat.beq count m.rows) (UIntN.beq fp m.fingerprint) with
+        match Bool.and (Nat.beq count m.rows) (Word.UIntN.beq fp m.fingerprint) with
         | .false => Sys.EIO.pure (.error "stale")
         | .true => do
           report ← Sys.FS.readFile (Sys.Path.join dir m.report);

@@ -145,7 +145,7 @@ def rxM : Trace.Mealy (Hdl.Core.HwTy.El (rxC 4).st) (Hdl.Core.HwTy.El Line.code)
 
 ------------------------------------------------------------------------------------
 -- 1. Generic tools: from lib/Trace.wiz (Trace.Mealy.simulatesInv, Trace.Mealy.follows, Trace.Mealy.seq,
--- Trace.Nat.All, Trace.Bool.forall9, Trace.Bool.indP) and UIntN.ext (lib/Word.wiz) for word equality.
+-- Trace.Nat.All, Trace.Bool.forall9, Trace.Bool.indP) and Word.UIntN.ext (lib/Word.wiz) for word equality.
 
 ------------------------------------------------------------------------------------
 -- 2. Data as Booleans
@@ -236,21 +236,21 @@ def Uart.shiftQb (a b c d e f g i j k : Bool) : Bool :=
 def Uart.shiftQb_all : Bool.all10 Uart.shiftQb = .true := refl Bool.true
 def Uart.shift_reg9_gen (r : Reg9) (b : Bool) :
     @Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 r)) = reg9 (Reg9.shiftBit r b) :=
-  UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 r))) (reg9 (Reg9.shiftBit r b))
+  Word.UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (@Hdl.Core.Hw.slice Hdl.Core.HwTy.El _ 1 8 9 (reg9 r))) (reg9 (Reg9.shiftBit r b))
     (Trace.Nat.eq_of_beq _ _ (Bool.forall10 Uart.shiftQb Uart.shiftQb_all b r.r0 r.r1 r.r2 r.r3 r.r4 r.r5 r.r6 r.r7 r.r8))
 def Uart.shift_reg9 (r : Reg9) : shift9 (reg9 r) = reg9 (Reg9.shift r) :=
   Uart.shift_reg9_gen r .true
 def Uart.bit0_reg9 (r : Reg9) : bit0 (reg9 r) = Hdl.Core.Bool.toBits r.r0 :=
-  UIntN.ext (bit0 (reg9 r)) (Hdl.Core.Bool.toBits r.r0)
+  Word.UIntN.ext (bit0 (reg9 r)) (Hdl.Core.Bool.toBits r.r0)
     (Trace.Nat.eq_of_beq _ _ (Trace.Bool.forall9 Uart.bit0Q Uart.bit0Q_all r.r0 r.r1 r.r2 r.r3 r.r4 r.r5 r.r6 r.r7 r.r8))
 def Uart.frame_bit (d : Bits8) (b : Bool) :
     @Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (byte d) = reg9 (Reg9.frameBit d b) :=
-  UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (byte d)) (reg9 (Reg9.frameBit d b))
+  Word.UIntN.ext (@Hdl.Core.Hw.cat Hdl.Core.HwTy.El _ 1 8 (Hdl.Core.Bool.toBits b) (byte d)) (reg9 (Reg9.frameBit d b))
     (Trace.Nat.eq_of_beq _ _ (Trace.Bool.forall9 Uart.frameQb Uart.frameQb_all b d.b0 d.b1 d.b2 d.b3 d.b4 d.b5 d.b6 d.b7))
 def Uart.frame_byte (d : Bits8) : @frame9 Hdl.Core.HwTy.El _ (byte d) = reg9 (Reg9.frame d) :=
   Uart.frame_bit d .true
 def Uart.shift8_byte (d : Bits8) (b : Bool) : shift8 (byte d) (Hdl.Core.Bool.toBits b) = byte (Bits8.shiftIn d b) :=
-  UIntN.ext (shift8 (byte d) (Hdl.Core.Bool.toBits b)) (byte (Bits8.shiftIn d b))
+  Word.UIntN.ext (shift8 (byte d) (Hdl.Core.Bool.toBits b)) (byte (Bits8.shiftIn d b))
     (Trace.Nat.eq_of_beq _ _ (Trace.Bool.forall9 Uart.shift8Q Uart.shift8Q_all d.b0 d.b1 d.b2 d.b3 d.b4 d.b5 d.b6 d.b7 b))
 
 ------------------------------------------------------------------------------------

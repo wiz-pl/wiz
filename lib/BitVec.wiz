@@ -10,11 +10,11 @@ construction (every operation reduces mod `2^n`), not by a proof (decision HD3; 
 proof-carrying subtype may come later). Arithmetic wraps around. Bit 0 is the least
 significant.
 
-One type family (stage 22h): `BitVec n` *is* `UIntN n` (lib/Word.wiz), the
+One type family (stage 22h): `BitVec n` *is* `Word.UIntN n` (lib/Word.wiz), the
 machine-integer type, under the names hardware and proofs use. A bit vector and a word
 are interchangeable (no conversion); the kernel and proofs see the definitions below,
 each of which unfolds to Word's model (`BitVec.add a b` is
-`UIntN.ofNat n (a.toNat + b.toNat)`); compiled code gets Word's native representation (a
+`Word.UIntN.ofNat n (a.toNat + b.toNat)`); compiled code gets Word's native representation (a
 word is its bits: no allocation below 2^63) and Word's natives, through the operation
 each one calls.
 
@@ -35,18 +35,18 @@ import BitVec
 ```
 -/
 
-/-- `BitVec n`: `n` bits, the number they spell below `2^n`. It is `UIntN n` itself. -/
-def BitVec (n : Nat) : Type := UIntN n
+/-- `BitVec n`: `n` bits, the number they spell below `2^n`. It is `Word.UIntN n` itself. -/
+def BitVec (n : Nat) : Type := Word.UIntN n
 
 -- the bits as a number, and a number as bits (modulo `2^n`; `mk` is `ofNat` with the
 -- width inferred)
 /-- The bits as a number, below `2^n`. -/
-def BitVec.toNat {0 n : Nat} (a : BitVec n) : Nat := UIntN.toNat a
+def BitVec.toNat {0 n : Nat} (a : BitVec n) : Nat := Word.UIntN.toNat a
 /-- A number as bits, modulo `2^n`: `mk` is `ofNat` with the width inferred. -/
-def BitVec.mk {ω n : Nat} (x : Nat) : BitVec n := UIntN.ofNat n x
+def BitVec.mk {ω n : Nat} (x : Nat) : BitVec n := Word.UIntN.ofNat n x
 
 /-- `x` mod `2^n` as an `n`-bit vector: `BitVec.ofNat 4 17` is `1`. -/
-def BitVec.ofNat (n x : Nat) : BitVec n := UIntN.ofNat n x
+def BitVec.ofNat (n x : Nat) : BitVec n := Word.UIntN.ofNat n x
 /-- A bit vector as Wiz source: `BitVec.ofNat n k` (the width, then the value below it).
 The class's universe is written out (`Repr.{0}`) for the same reason as the pair's: an
 unannotated `Repr` at a type family's universe does not unify. -/
@@ -54,62 +54,62 @@ instance {n : Nat} : Repr.{0} (BitVec n) := Repr.mk (fun b _ =>
   String.append "BitVec.ofNat " (String.append (Nat.repr n) (String.append " " (Nat.repr (BitVec.toNat b)))))
 
 /-- All bits clear. -/
-def BitVec.zero (n : Nat) : BitVec n := UIntN.zero n
+def BitVec.zero (n : Nat) : BitVec n := Word.UIntN.zero n
 /-- All bits set: `2^n - 1`. -/
-def BitVec.allOnes (n : Nat) : BitVec n := UIntN.max n
+def BitVec.allOnes (n : Nat) : BitVec n := Word.UIntN.max n
 
 -- Arithmetic, modulo `2^n`.
 /-- `a + b` mod `2^n`. -/
-def BitVec.add {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.add a b
+def BitVec.add {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.add a b
 /-- `a - b` mod `2^n`. -/
-def BitVec.sub {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.sub a b
+def BitVec.sub {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.sub a b
 /-- `-a` mod `2^n` (two's complement negation). -/
-def BitVec.neg {ω n : Nat} (a : BitVec n) : BitVec n := UIntN.neg a
+def BitVec.neg {ω n : Nat} (a : BitVec n) : BitVec n := Word.UIntN.neg a
 /-- `a * b` mod `2^n`. -/
-def BitVec.mul {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.mul a b
+def BitVec.mul {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.mul a b
 /-- Unsigned division (`x / 0 = 0`). -/
-def BitVec.udiv {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.div a b
+def BitVec.udiv {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.div a b
 /-- Unsigned remainder (`x % 0 = x`). -/
-def BitVec.umod {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.mod a b
+def BitVec.umod {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.mod a b
 
 -- Bitwise operations.
 /-- Bitwise and. -/
-def BitVec.and {0 n : Nat} (a b : BitVec n) : BitVec n := UIntN.land a b
+def BitVec.and {0 n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.land a b
 /-- Bitwise or. -/
-def BitVec.or {0 n : Nat} (a b : BitVec n) : BitVec n := UIntN.lor a b
+def BitVec.or {0 n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.lor a b
 /-- Bitwise exclusive or. -/
-def BitVec.xor {0 n : Nat} (a b : BitVec n) : BitVec n := UIntN.xor a b
+def BitVec.xor {0 n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.xor a b
 /-- Bitwise complement. -/
-def BitVec.not {ω n : Nat} (a : BitVec n) : BitVec n := UIntN.not a
+def BitVec.not {ω n : Nat} (a : BitVec n) : BitVec n := Word.UIntN.not a
 
 -- Shifts by a number of places.
 /-- Shift left by `k` places; bits shifted out at the top are lost. -/
-def BitVec.shl {ω n : Nat} (a : BitVec n) (k : Nat) : BitVec n := UIntN.shiftLeft a k
+def BitVec.shl {ω n : Nat} (a : BitVec n) (k : Nat) : BitVec n := Word.UIntN.shiftLeft a k
 /-- Logical shift right by `k` places: zeros come in at the top. -/
-def BitVec.lshr {0 n : Nat} (a : BitVec n) (k : Nat) : BitVec n := UIntN.shiftRight a k
+def BitVec.lshr {0 n : Nat} (a : BitVec n) (k : Nat) : BitVec n := Word.UIntN.shiftRight a k
 
 -- Bits.
 /-- Bit `i` (bit 0 is the least significant); `false` past the width. -/
-def BitVec.getBit {0 n : Nat} (a : BitVec n) (i : Nat) : Bool := UIntN.testBit a i
+def BitVec.getBit {0 n : Nat} (a : BitVec n) (i : Nat) : Bool := Word.UIntN.testBit a i
 /-- The most significant bit (the sign, read as two's complement); `false` at width 0. -/
-def BitVec.msb {ω n : Nat} (a : BitVec n) : Bool := UIntN.msb a
+def BitVec.msb {ω n : Nat} (a : BitVec n) : Bool := Word.UIntN.msb a
 
 /-- Arithmetic shift right: shift in copies of the sign bit. Signed operations read the same
-bits as an `IntN n` (`UIntN.toIntN` is free). -/
+bits as an `Word.IntN n` (`Word.UIntN.toIntN` is free). -/
 def BitVec.ashr {ω n : Nat} (a : BitVec n) (k : Nat) : BitVec n :=
-  IntN.toUIntN (IntN.shiftRight (UIntN.toIntN a) k)
+  Word.IntN.toUIntN (Word.IntN.shiftRight (Word.UIntN.toIntN a) k)
 
 -- Comparisons.
 /-- Equality test. -/
-def BitVec.beq {0 n : Nat} (a b : BitVec n) : Bool := UIntN.beq a b
+def BitVec.beq {0 n : Nat} (a b : BitVec n) : Bool := Word.UIntN.beq a b
 /-- Unsigned `a < b`. -/
-def BitVec.ult {0 n : Nat} (a b : BitVec n) : Bool := UIntN.lt a b
+def BitVec.ult {0 n : Nat} (a b : BitVec n) : Bool := Word.UIntN.lt a b
 /-- Unsigned `a ≤ b`. -/
-def BitVec.ule {0 n : Nat} (a b : BitVec n) : Bool := UIntN.le a b
+def BitVec.ule {0 n : Nat} (a b : BitVec n) : Bool := Word.UIntN.le a b
 /-- Signed (two's complement) `a < b`. -/
-def BitVec.slt {ω n : Nat} (a b : BitVec n) : Bool := IntN.lt (UIntN.toIntN a) (UIntN.toIntN b)
+def BitVec.slt {ω n : Nat} (a b : BitVec n) : Bool := Word.IntN.lt (Word.UIntN.toIntN a) (Word.UIntN.toIntN b)
 /-- Signed (two's complement) `a ≤ b`. -/
-def BitVec.sle {ω n : Nat} (a b : BitVec n) : Bool := IntN.le (UIntN.toIntN a) (UIntN.toIntN b)
+def BitVec.sle {ω n : Nat} (a b : BitVec n) : Bool := Word.IntN.le (Word.UIntN.toIntN a) (Word.UIntN.toIntN b)
 
 -- Widths.
 /-- `hi` on top of `lo`: an `m + n`-bit vector whose low `n` bits are `lo`. -/
@@ -118,14 +118,14 @@ def BitVec.concat {ω m n : Nat} (hi : BitVec m) (lo : BitVec n) : BitVec (m + n
 /-- Bits `hi` down to `lo` (inclusive), as in Verilog `a[hi:lo]`:
 `BitVec.extract 3 2 (BitVec.ofNat 8 12)` is `3` (12 is `1100` in binary). -/
 def BitVec.extract {0 n : Nat} (hi lo : Nat) (a : BitVec n) : BitVec (hi + 1 - lo) :=
-  UIntN.resize (hi + 1 - lo) (UIntN.shiftRight a lo)
+  Word.UIntN.resize (hi + 1 - lo) (Word.UIntN.shiftRight a lo)
 /-- To width `m`, adding zeros at the top (or truncating). -/
-def BitVec.zeroExtend {0 n : Nat} (m : Nat) (a : BitVec n) : BitVec m := UIntN.resize m a
+def BitVec.zeroExtend {0 n : Nat} (m : Nat) (a : BitVec n) : BitVec m := Word.UIntN.resize m a
 /-- To width `m`, dropping the top bits (or adding zeros); the same as `BitVec.zeroExtend`. -/
-def BitVec.truncate {0 n : Nat} (m : Nat) (a : BitVec n) : BitVec m := UIntN.resize m a
+def BitVec.truncate {0 n : Nat} (m : Nat) (a : BitVec n) : BitVec m := Word.UIntN.resize m a
 /-- To width `m`, copying the sign bit into the new top bits (or truncating). -/
 def BitVec.signExtend {ω n : Nat} (m : Nat) (a : BitVec n) : BitVec m :=
-  IntN.toUIntN (IntN.resize m (UIntN.toIntN a))
+  Word.IntN.toUIntN (Word.IntN.resize m (Word.UIntN.toIntN a))
 
 -- As vectors of bits, least significant first.
 /-- The low `n` bits of a number as a vector, least significant first (a helper for
@@ -145,25 +145,25 @@ def BitVec.ofVec {ω n : Nat} (v : Vec Bool n) : BitVec n :=
 
 -- Theorems. A bit vector is a word, by definition: the operations are Word's.
 /-- A bit vector as a word: the identity. -/
-def BitVec.toUIntN {0 n : Nat} (a : BitVec n) : UIntN n := a
+def BitVec.toUIntN {0 n : Nat} (a : BitVec n) : Word.UIntN n := a
 /-- A word as a bit vector: the identity. -/
-def BitVec.ofUIntN {0 n : Nat} (a : UIntN n) : BitVec n := a
-/-- `BitVec.add` is `UIntN.add`, by definition. -/
-def BitVec.add_eq {ω n : Nat} (a b : BitVec n) : BitVec.add a b = UIntN.add a b :=
+def BitVec.ofUIntN {0 n : Nat} (a : Word.UIntN n) : BitVec n := a
+/-- `BitVec.add` is `Word.UIntN.add`, by definition. -/
+def BitVec.add_eq {ω n : Nat} (a b : BitVec n) : BitVec.add a b = Word.UIntN.add a b :=
   refl (BitVec.add a b)
-/-- `BitVec.toNat` is `UIntN.toNat`, by definition. -/
-def BitVec.toNat_eq {0 n : Nat} (a : BitVec n) : BitVec.toNat a = UIntN.toNat (BitVec.toUIntN a) :=
+/-- `BitVec.toNat` is `Word.UIntN.toNat`, by definition. -/
+def BitVec.toNat_eq {0 n : Nat} (a : BitVec n) : BitVec.toNat a = Word.UIntN.toNat (BitVec.toUIntN a) :=
   refl (BitVec.toNat a)
 /-- Addition of bit vectors is commutative. -/
 def BitVec.add_comm {ω n : Nat} (a b : BitVec n) : BitVec.add a b = BitVec.add b a :=
-  Logic.Eq.congrArg (UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
-/-- A one-bit word is 0 or 1 (its bits are below 2: `UIntN.toNat_lt`). -/
+  Logic.Eq.congrArg (Word.UIntN.ofNat n) (Nat.add_comm a.toNat b.toNat)
+/-- A one-bit word is 0 or 1 (its bits are below 2: `Word.UIntN.toNat_lt`). -/
 def BitVec.lt2_cases : (n : Nat) → Nat.lt n 2 = .true → (n = 0) ∨ (n = 1)
   | .zero, _ => Logic.Or.inl rfl
   | .succ .zero, _ => Logic.Or.inr rfl
   | .succ (.succ .zero), h => absurd h.1
   | .succ (.succ (.succ _)), h => absurd h.1
-/-- A `UIntN 1` is `0` or `1`. -/
-def BitVec.UIntN.cases1 (x : UIntN 1) : x = 0 ∨ x = 1 :=
-  Logic.Or.elim (BitVec.lt2_cases x.toNat (UIntN.toNat_lt x))
-    (fun e => Logic.Or.inl (UIntN.ext x 0 e)) (fun e => Logic.Or.inr (UIntN.ext x 1 e))
+/-- A `Word.UIntN 1` is `0` or `1`. -/
+def BitVec.UIntN.cases1 (x : Word.UIntN 1) : x = 0 ∨ x = 1 :=
+  Logic.Or.elim (BitVec.lt2_cases x.toNat (Word.UIntN.toNat_lt x))
+    (fun e => Logic.Or.inl (Word.UIntN.ext x 0 e)) (fun e => Logic.Or.inr (Word.UIntN.ext x 1 e))

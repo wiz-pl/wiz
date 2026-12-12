@@ -87,10 +87,10 @@ extern "wiz_store_map_len" Map.len : Map → Nat
 /-- The little-endian `u64` at byte offset `off`, or `none` when the eight bytes are not
 all inside the mapping. This is the safe load: an out-of-range offset is a value, not a
 fault. Unaligned offsets are fine (`memcpy` in C). -/
-extern "wiz_store_get_u64_at" Map.getU64At : Map → Nat → Option U64
+extern "wiz_store_get_u64_at" Map.getU64At : Map → Nat → Option Word.U64
 /-- The same load without the bounds check. Only for offsets the caller has checked
 against `Map.len` (the decoder checks the page once, then reads the page's fields). -/
-extern "wiz_store_get_u64" Map.getU64 : Map → Nat → U64
+extern "wiz_store_get_u64" Map.getU64 : Map → Nat → Word.U64
 
 /-- `mmap` a descriptor, failing with the C library's message (`Sys.check`). -/
 def Store.mapFile (fd : Sys.Fd) (length : Nat) : Sys.EIO Map := Sys.check "mmap" (Map.ofFd fd length)
@@ -111,7 +111,7 @@ def Store.internalRecordSize : Nat := 16
 offset 40; the read path ignores it, so the fields it uses are unchanged. -/
 def Store.formatVersion : Nat := 2
 /-- The on-disk magic (`store-durable`'s `metaMagic`). -/
-def Store.metaMagic : U64 := U64.ofNat 0x57495a53544f5245
+def Store.metaMagic : Word.U64 := Word.U64.ofNat 0x57495a53544f5245
 /-- The offsets a meta slot may start at (page 0, its second 64-byte slot, page 1). -/
 def Store.metaOffsets : List Nat := [0, 64, 4096]
 /-- The deepest tree walk accepted before the file is called cyclic/corrupt. -/
@@ -155,11 +155,11 @@ def PageKind.code : PageKind → Nat
 safe path instead of a fault; `corrupt` is a checksum mismatch. -/
 inductive StoreError where
   | outOfRange (what : String) (offset : Nat) (length : Nat)
-  | corrupt (page : U64) (expected : U64) (found : U64)
-  | badKind (page : U64) (kind : Nat)
+  | corrupt (page : Word.U64) (expected : Word.U64) (found : Word.U64)
+  | badKind (page : Word.U64) (kind : Nat)
   | badMeta
   | badFormat (format : Nat)
-  | tooDeep (page : U64)
+  | tooDeep (page : Word.U64)
 
 /-- A readable message (the test prints it; a real caller matches instead). -/
 def StoreError.message : StoreError → String
@@ -168,16 +168,16 @@ def StoreError.message : StoreError → String
       (String.append " at " (String.append (Nat.toString off)
         (String.append " + " (Nat.toString len)))))
   | .corrupt page expected found =>
-    String.append "corrupt page " (String.append (Nat.toString (UIntN.toNat page))
-      (String.append ": checksum " (String.append (Nat.toString (UIntN.toNat expected))
-        (String.append " != " (Nat.toString (UIntN.toNat found))))))
+    String.append "corrupt page " (String.append (Nat.toString (Word.UIntN.toNat page))
+      (String.append ": checksum " (String.append (Nat.toString (Word.UIntN.toNat expected))
+        (String.append " != " (Nat.toString (Word.UIntN.toNat found))))))
   | .badKind page kind =>
-    String.append "page " (String.append (Nat.toString (UIntN.toNat page))
+    String.append "page " (String.append (Nat.toString (Word.UIntN.toNat page))
       (String.append " has kind " (Nat.toString kind)))
   | .badMeta => "no valid meta slot"
   | .badFormat f => String.append "format " (String.append (Nat.toString f) ", expected 2")
   | .tooDeep page =>
-    String.append "walk too deep at page " (Nat.toString (UIntN.toNat page))
+    String.append "walk too deep at page " (Nat.toString (Word.UIntN.toNat page))
 
 -- ## The page header
 
@@ -188,28 +188,28 @@ structure PageHeader where
   n : Nat
   free : Nat
   flags : Nat
-  txid : U64
-  checksum : U64
-  right : U64
+  txid : Word.U64
+  checksum : Word.U64
+  right : Word.U64
 
 /-- The header at an already-bounds-checked page base. -/
 def Store.headerAt (m : Map) (base : Nat) : PageHeader :=
-  let w0 := UIntN.toNat (Map.getU64 m base);
+  let w0 := Word.UIntN.toNat (Map.getU64 m base);
   let kind := Nat.land w0 0xffff;
-  let right := Nat.land (UIntN.toNat (Map.getU64 m (Nat.add base 24))) 0xffffffff;
+  let right := Nat.land (Word.UIntN.toNat (Map.getU64 m (Nat.add base 24))) 0xffffffff;
   PageHeader.mk (PageKind.ofNat kind) kind
     (Nat.land (Nat.shiftRight w0 16) 0xffff)
-    (Nat.land (UIntN.toNat (Map.getU64 m (Nat.add base 4))) 0xffff)
-    (Nat.land (Nat.shiftRight (UIntN.toNat (Map.getU64 m (Nat.add base 4))) 16) 0xffff)
+    (Nat.land (Word.UIntN.toNat (Map.getU64 m (Nat.add base 4))) 0xffff)
+    (Nat.land (Nat.shiftRight (Word.UIntN.toNat (Map.getU64 m (Nat.add base 4))) 16) 0xffff)
     (Map.getU64 m (Nat.add base 8))
     (Map.getU64 m (Nat.add base 16))
-    (U64.ofNat right)
+    (Word.U64.ofNat right)
 
 /-- The byte offset of page `page`, or `outOfRange` when the whole page is not inside
 the mapping. Every tree read starts here; the unchecked `Map.getU64` calls after it are
 inside the page. -/
-def Store.pageBase (m : Map) (page : U64) : Except StoreError Nat :=
-  let off := Nat.mul (UIntN.toNat page) Store.pageSize;
+def Store.pageBase (m : Map) (page : Word.U64) : Except StoreError Nat :=
+  let off := Nat.mul (Word.UIntN.toNat page) Store.pageSize;
   match Nat.le (Nat.add off Store.pageSize) (Map.len m) with
   | .true => .ok off
   | .false => .error (.outOfRange "page" off Store.pageSize)
@@ -231,7 +231,7 @@ def Store.capSlots (n cap : Nat) : Nat :=
   | .false => cap
 
 /-- The header of a page, bounds-checked. -/
-def Store.header (m : Map) (page : U64) : Except StoreError PageHeader :=
+def Store.header (m : Map) (page : Word.U64) : Except StoreError PageHeader :=
   match Store.pageBase m page with
   | .error e => .error e
   | .ok base => .ok (Store.headerAt m base)
@@ -239,25 +239,25 @@ def Store.header (m : Map) (page : U64) : Except StoreError PageHeader :=
 -- ## Checksums: FNV-1a-64, over the page with the checksum field zeroed
 
 /-- FNV-1a-64's offset basis. -/
-def Store.fnvOffset : U64 := U64.ofNat 0xcbf29ce484222325
+def Store.fnvOffset : Word.U64 := Word.U64.ofNat 0xcbf29ce484222325
 /-- FNV-1a-64's prime. -/
-def Store.fnvPrime : U64 := U64.ofNat 0x100000001b3
+def Store.fnvPrime : Word.U64 := Word.U64.ofNat 0x100000001b3
 /-- One FNV-1a-64 byte (the number's low eight bits). -/
-def Store.fnvByte (h : U64) (b : Nat) : U64 :=
-  UIntN.mul (UIntN.xor h (U64.ofNat (Nat.mod b 256))) Store.fnvPrime
+def Store.fnvByte (h : Word.U64) (b : Nat) : Word.U64 :=
+  Word.UIntN.mul (Word.UIntN.xor h (Word.U64.ofNat (Nat.mod b 256))) Store.fnvPrime
 
 /-- FNV-1a-64 over a byte list (the reference definition; the test builds its fixture
 with this one). -/
-def Store.fnvBytesFrom : U64 → List Nat → U64
+def Store.fnvBytesFrom : Word.U64 → List Nat → Word.U64
   | h, .nil => h
   | h, .cons b bs => Store.fnvBytesFrom (Store.fnvByte h b) bs
 
 /-- FNV-1a-64 over a byte list. -/
-def Store.fnvBytes (bs : List Nat) : U64 := Store.fnvBytesFrom Store.fnvOffset bs
+def Store.fnvBytes (bs : List Nat) : Word.U64 := Store.fnvBytesFrom Store.fnvOffset bs
 
 /-- FNV-1a-64 over `bs` with the `skipLen` bytes at `skip` read as zero (the checksum
 field): the writer's definition. -/
-def Store.fnvExceptFrom : U64 → Nat → Nat → Nat → List Nat → U64
+def Store.fnvExceptFrom : Word.U64 → Nat → Nat → Nat → List Nat → Word.U64
   | h, i, skip, skipLen, .nil => h
   | h, i, skip, skipLen, .cons b bs =>
     let inSkip := if Nat.le skip i then Nat.lt i (Nat.add skip skipLen) else Bool.false;
@@ -265,24 +265,24 @@ def Store.fnvExceptFrom : U64 → Nat → Nat → Nat → List Nat → U64
       (Nat.succ i) skip skipLen bs
 
 /-- FNV-1a-64 over `bs`, with the checksum field at `skip` zeroed. -/
-def Store.fnvExcept (bs : List Nat) (skip : Nat) (skipLen : Nat) : U64 :=
+def Store.fnvExcept (bs : List Nat) (skip : Nat) (skipLen : Nat) : Word.U64 :=
   Store.fnvExceptFrom Store.fnvOffset 0 skip skipLen bs
 
 /-- The checksum of a page image (the field at byte 16 is zeroed). -/
-def Store.pageChecksum (bytes : List Nat) : U64 := Store.fnvExcept bytes 16 8
+def Store.pageChecksum (bytes : List Nat) : Word.U64 := Store.fnvExcept bytes 16 8
 
 /-- The checksum of a meta record of `width` bytes (the field in its last eight bytes
 is zeroed). Only the record's `width` bytes are folded: the rest of the page is not
 part of it. -/
-def Store.metaChecksumBytes (bytes : List Nat) (width : Nat) : U64 :=
+def Store.metaChecksumBytes (bytes : List Nat) (width : Nat) : Word.U64 :=
   Store.fnvExcept (List.take width bytes) (Nat.sub width 8) 8
 
 /-- Byte `k` of a little-endian word. -/
-def Store.wordByte (w : U64) (k : Nat) : Nat :=
-  UIntN.toNat (UIntN.land (UIntN.shiftRight w (Nat.mul 8 k)) (U64.ofNat 255))
+def Store.wordByte (w : Word.U64) (k : Nat) : Nat :=
+  Word.UIntN.toNat (Word.UIntN.land (Word.UIntN.shiftRight w (Nat.mul 8 k)) (Word.U64.ofNat 255))
 
 /-- One FNV-1a-64 word: its eight little-endian bytes, in order. -/
-def Store.fnvWord (h0 : U64) (w : U64) : U64 :=
+def Store.fnvWord (h0 : Word.U64) (w : Word.U64) : Word.U64 :=
   let h1 := Store.fnvByte h0 (Store.wordByte w 0);
   let h2 := Store.fnvByte h1 (Store.wordByte w 1);
   let h3 := Store.fnvByte h2 (Store.wordByte w 2);
@@ -294,34 +294,34 @@ def Store.fnvWord (h0 : U64) (w : U64) : U64 :=
 
 /-- The page's checksum, folded eight bytes at a time. `i` is the word index, `fuel` the
 words left; word 2 (byte 16, the checksum field) reads as zero. -/
-def Store.pageChecksumFrom : Map → Nat → Nat → Nat → U64 → U64
+def Store.pageChecksumFrom : Map → Nat → Nat → Nat → Word.U64 → Word.U64
   | m, base, i, .zero, h => h
   | m, base, i, .succ f, h =>
     let w := match Nat.beq i 2 with
-      | .true => U64.ofNat 0
+      | .true => Word.U64.ofNat 0
       | .false => Map.getU64 m (Nat.add base (Nat.mul i 8));
     Store.pageChecksumFrom m base (Nat.succ i) f (Store.fnvWord h w)
 
 /-- The checksum stored in the header of a page (bounds-checked). -/
-def Store.pageChecksumAt (m : Map) (page : U64) : Except StoreError U64 :=
+def Store.pageChecksumAt (m : Map) (page : Word.U64) : Except StoreError Word.U64 :=
   match Store.pageBase m page with
   | .error e => .error e
   | .ok base => .ok (Store.pageChecksumFrom m base 0 (Nat.div Store.pageSize 8) Store.fnvOffset)
 
 /-- Verify a page's checksum. -/
-def Store.verifyPage (m : Map) (page : U64) : Except StoreError Unit :=
+def Store.verifyPage (m : Map) (page : Word.U64) : Except StoreError Unit :=
   match Store.pageBase m page with
   | .error e => .error e
   | .ok base =>
     let hdr := Store.headerAt m base;
     let found := Store.pageChecksumFrom m base 0 (Nat.div Store.pageSize 8) Store.fnvOffset;
-    match UIntN.beq hdr.checksum found with
+    match Word.UIntN.beq hdr.checksum found with
     | .true => .ok ()
     | .false => .error (.corrupt page hdr.checksum found)
 
 /-- Bounds-check a page, and verify its checksum when `verify` (the option the hot path
 turns off; the callers below default it on). -/
-def Store.checkPage (m : Map) (page : U64) (verify : Bool) : Except StoreError Unit :=
+def Store.checkPage (m : Map) (page : Word.U64) (verify : Bool) : Except StoreError Unit :=
   match verify with
   | .true => Store.verifyPage m page
   | .false => match Store.pageBase m page with
@@ -332,24 +332,24 @@ def Store.checkPage (m : Map) (page : U64) (verify : Bool) : Except StoreError U
 
 /-- The 32-byte record: the key (the node id) is stored first, then the fields. -/
 structure NodeRecord where
-  id : U64
-  kind : U64
-  label : U64
-  count : U64
-  version : U64
+  id : Word.U64
+  kind : Word.U64
+  label : Word.U64
+  count : Word.U64
+  version : Word.U64
 
 /-- The record at slot `i` of an already-checked leaf page. -/
 def Store.recordAt (m : Map) (base : Nat) (i : Nat) : NodeRecord :=
   let off := Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.recordSize));
   let kindLabel := Map.getU64 m (Nat.add off 8);
   NodeRecord.mk (Map.getU64 m off)
-    (UIntN.resize 64 (UIntN.land kindLabel (U64.ofNat 0xffffffff)))
-    (UIntN.resize 64 (UIntN.shiftRight kindLabel 32))
+    (Word.UIntN.resize 64 (Word.UIntN.land kindLabel (Word.U64.ofNat 0xffffffff)))
+    (Word.UIntN.resize 64 (Word.UIntN.shiftRight kindLabel 32))
     (Map.getU64 m (Nat.add off 16))
     (Map.getU64 m (Nat.add off 24))
 
 /-- Record `i` of a leaf page, checking the kind and the slot. -/
-def Store.nodeInLeaf (m : Map) (page : U64) (i : Nat) : Except StoreError NodeRecord :=
+def Store.nodeInLeaf (m : Map) (page : Word.U64) (i : Nat) : Except StoreError NodeRecord :=
   match Store.header m page with
   | .error e => .error e
   | .ok hdr =>
@@ -363,16 +363,16 @@ def Store.nodeInLeaf (m : Map) (page : U64) (i : Nat) : Except StoreError NodeRe
     | _ => .error (.badKind page hdr.kindCode)
 
 /-- Scan a leaf from slot `i`, `fuel` slots left, for `key`. -/
-def Store.findInLeafFrom : Map → Nat → Nat → Nat → U64 → Option NodeRecord
+def Store.findInLeafFrom : Map → Nat → Nat → Nat → Word.U64 → Option NodeRecord
   | m, base, i, .zero, key => .none
   | m, base, i, .succ f, key =>
     let rec := Store.recordAt m base i;
-    match UIntN.beq rec.id key with
+    match Word.UIntN.beq rec.id key with
     | .true => .some rec
     | .false => Store.findInLeafFrom m base (Nat.succ i) f key
 
 /-- The node with `key` in a leaf page (linear in `n`, at most 127 slots). -/
-def Store.findInLeaf (m : Map) (page : U64) (key : U64) : Except StoreError (Option NodeRecord) :=
+def Store.findInLeaf (m : Map) (page : Word.U64) (key : Word.U64) : Except StoreError (Option NodeRecord) :=
   match Store.header m page with
   | .error e => .error e
   | .ok hdr =>
@@ -386,7 +386,7 @@ def Store.findInLeaf (m : Map) (page : U64) (key : U64) : Except StoreError (Opt
 /-- Scan a leaf, then its `right` siblings: `store-durable` writes the primary records as
 one chained run of leaf pages (no internal pages yet), so a lookup that is not in the
 first page follows the chain. `fuel` bounds a corrupt cycle. -/
-def Store.findInChain : Map → U64 → U64 → Bool → Nat → Except StoreError (Option NodeRecord)
+def Store.findInChain : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (Option NodeRecord)
   | _, _, _, _, .zero => .error (.tooDeep 0)
   | m, page, key, verify, .succ f => match Store.checkPage m page verify with
     | .error e => .error e
@@ -396,7 +396,7 @@ def Store.findInChain : Map → U64 → U64 → Bool → Nat → Except StoreErr
         | .leaf => match Store.findInLeaf m page key with
           | .error e => .error e
           | .ok (.some r) => .ok (.some r)
-          | .ok .none => match UIntN.beq hdr.right (U64.ofNat 0) with
+          | .ok .none => match Word.UIntN.beq hdr.right (Word.U64.ofNat 0) with
             | .true => .ok .none
             | .false => Store.findInChain m hdr.right key verify f
         | _ => .error (.badKind page hdr.kindCode)
@@ -405,35 +405,35 @@ def Store.findInChain : Map → U64 → U64 → Bool → Nat → Except StoreErr
 
 /-- The child for `key`: the last internal entry whose key is `<= key`, or the first
 entry when every key is greater (which the leaf search then answers with `none`). -/
-def Store.childFrom : Map → Nat → Nat → Nat → U64 → Option U64 → Option U64
+def Store.childFrom : Map → Nat → Nat → Nat → Word.U64 → Option Word.U64 → Option Word.U64
   | m, base, i, .zero, key, best => best
   | m, base, i, .succ f, key, best =>
     let ekey := Map.getU64 m (Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.internalRecordSize)));
-    let echild := UIntN.resize 64 (UIntN.land
+    let echild := Word.UIntN.resize 64 (Word.UIntN.land
       (Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Store.internalRecordSize))))
-      (U64.ofNat 0xffffffff));
-    let best' := match UIntN.le ekey key with
+      (Word.U64.ofNat 0xffffffff));
+    let best' := match Word.UIntN.le ekey key with
       | .true => .some echild
       | .false => best;
     Store.childFrom m base (Nat.succ i) f key best'
 
 /-- The child of an internal page with `n` entries (primary or index: same shape). `n` is
 capped to the 254 slots that fit before any unchecked load. -/
-def Store.findChildOf (m : Map) (page : U64) (n : Nat) (key : U64) : Except StoreError U64 :=
+def Store.findChildOf (m : Map) (page : Word.U64) (n : Nat) (key : Word.U64) : Except StoreError Word.U64 :=
   let n := Store.capSlots n Store.internalRecCap;
   match n with
   | 0 => .error (.outOfRange "internal entry" 0 0)
   | _ => match Store.pageBase m page with
     | .error e => .error e
     | .ok base =>
-      let first := UIntN.resize 64 (UIntN.land
-        (Map.getU64 m (Nat.add base 40)) (U64.ofNat 0xffffffff));
+      let first := Word.UIntN.resize 64 (Word.UIntN.land
+        (Map.getU64 m (Nat.add base 40)) (Word.U64.ofNat 0xffffffff));
       .ok (match Store.childFrom m base 0 n key .none with
         | .some c => c
         | .none => first)
 
 /-- The child page of an internal page for `key`. -/
-def Store.findChild (m : Map) (page : U64) (key : U64) : Except StoreError U64 :=
+def Store.findChild (m : Map) (page : Word.U64) (key : Word.U64) : Except StoreError Word.U64 :=
   match Store.header m page with
   | .error e => .error e
   | .ok hdr =>
@@ -444,7 +444,7 @@ def Store.findChild (m : Map) (page : U64) (key : U64) : Except StoreError U64 :
 
 /-- Walk from `page` to the node with `key`, `fuel` pages deep. Every page is checked
 (and, with `verify`, checksummed) on the way down. -/
-def Store.walkFrom : Map → U64 → U64 → Bool → Nat → Except StoreError (Option NodeRecord)
+def Store.walkFrom : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (Option NodeRecord)
   | m, page, key, verify, .zero => .error (.tooDeep page)
   | m, page, key, verify, .succ f => match Store.checkPage m page verify with
     | .error e => .error e
@@ -459,33 +459,33 @@ def Store.walkFrom : Map → U64 → U64 → Bool → Nat → Except StoreError 
 
 /-- The node with `key` under `root`: the snapshot root → pages path, verifying every
 page (the option is `walkFrom`'s). -/
-def Store.getNode (m : Map) (root : U64) (key : U64) (verify : Bool) :
+def Store.getNode (m : Map) (root : Word.U64) (key : Word.U64) (verify : Bool) :
     Except StoreError (Option NodeRecord) :=
   Store.walkFrom m root key verify Store.maxDepth
 
 -- ## Index leaves
 
 /-- The `value` of index slot `i` of an already-checked leaf. -/
-def Store.indexValueAt (m : Map) (base : Nat) (i : Nat) : U64 :=
+def Store.indexValueAt (m : Map) (base : Nat) (i : Nat) : Word.U64 :=
   Map.getU64 m (Nat.add base (Nat.add Store.headerSize (Nat.mul i Store.indexRecordSize)))
 
 /-- The `node` of index slot `i` of an already-checked leaf. -/
-def Store.indexNodeAt (m : Map) (base : Nat) (i : Nat) : U64 :=
+def Store.indexNodeAt (m : Map) (base : Nat) (i : Nat) : Word.U64 :=
   Map.getU64 m (Nat.add base (Nat.add 40 (Nat.mul i Store.indexRecordSize)))
 
 /-- Collect the nodes whose value is `target` from slot `i`, `fuel` slots left, into
 `acc` (reversed). -/
-def Store.collectBucketFrom : Map → Nat → Nat → Nat → U64 → List U64 → List U64
+def Store.collectBucketFrom : Map → Nat → Nat → Nat → Word.U64 → List Word.U64 → List Word.U64
   | m, base, i, .zero, target, acc => acc
   | m, base, i, .succ f, target, acc =>
     let v := Store.indexValueAt m base i;
-    let acc' := match UIntN.beq v target with
+    let acc' := match Word.UIntN.beq v target with
       | .true => List.cons (Store.indexNodeAt m base i) acc
       | .false => acc;
     Store.collectBucketFrom m base (Nat.succ i) f target acc'
 
 /-- An index leaf's bucket, following the `right` sibling links while they last. -/
-def Store.collectLeafChain : Map → U64 → U64 → Bool → Nat → Except StoreError (List U64)
+def Store.collectLeafChain : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (List Word.U64)
   | m, page, target, verify, .zero => .error (.tooDeep page)
   | m, page, target, verify, .succ f => match Store.checkPage m page verify with
     | .error e => .error e
@@ -498,7 +498,7 @@ def Store.collectLeafChain : Map → U64 → U64 → Bool → Nat → Except Sto
             let here := List.reverse
               (Store.collectBucketFrom m base 0
                 (Store.capSlots hdr.n Store.internalRecCap) target []);
-            match UIntN.beq hdr.right (U64.ofNat 0) with
+            match Word.UIntN.beq hdr.right (Word.U64.ofNat 0) with
             | .true => .ok here
             | .false => match Store.collectLeafChain m hdr.right target verify f with
               | .error e => .error e
@@ -507,7 +507,7 @@ def Store.collectLeafChain : Map → U64 → U64 → Bool → Nat → Except Sto
 
 /-- The nodes in the index bucket for `value`, from an index root. Index internal pages
 have the primary internal shape. -/
-def Store.indexWalk : Map → U64 → U64 → Bool → Nat → Except StoreError (List U64)
+def Store.indexWalk : Map → Word.U64 → Word.U64 → Bool → Nat → Except StoreError (List Word.U64)
   | m, page, target, verify, .zero => .error (.tooDeep page)
   | m, page, target, verify, .succ f => match Store.checkPage m page verify with
     | .error e => .error e
@@ -528,42 +528,42 @@ structure MetaSlot where
   offset : Nat
   width : Nat
   format : Nat
-  txid : U64
-  root : U64
-  indexRoot : U64
-  pageCount : U64
-  delEpoch : U64
+  txid : Word.U64
+  root : Word.U64
+  indexRoot : Word.U64
+  pageCount : Word.U64
+  delEpoch : Word.U64
 
 /-- FNV-1a-64 over a meta record (`width` bytes), the last word zeroed. -/
-def Store.metaChecksumFrom : Map → Nat → Nat → Nat → Nat → U64 → U64
+def Store.metaChecksumFrom : Map → Nat → Nat → Nat → Nat → Word.U64 → Word.U64
   | m, off, i, .zero, last, h => h
   | m, off, i, .succ f, last, h =>
     let w := match Nat.beq i last with
-      | .true => U64.ofNat 0
+      | .true => Word.U64.ofNat 0
       | .false => Map.getU64 m (Nat.add off (Nat.mul i 8));
     Store.metaChecksumFrom m off (Nat.succ i) f last (Store.fnvWord h w)
 
 /-- The checksum a `width`-byte meta record should have. -/
-def Store.metaChecksum (m : Map) (off : Nat) (width : Nat) : U64 :=
+def Store.metaChecksum (m : Map) (off : Nat) (width : Nat) : Word.U64 :=
   let words := Nat.div width 8;
   Store.metaChecksumFrom m off 0 words (Nat.sub words 1) Store.fnvOffset
 
 /-- The record's checksum field. -/
-def Store.metaStoredChecksum (m : Map) (off : Nat) (width : Nat) : U64 :=
+def Store.metaStoredChecksum (m : Map) (off : Nat) (width : Nat) : Word.U64 :=
   Map.getU64 m (Nat.add off (Nat.sub width 8))
 
 /-- The record's fields (the caller has bounds-checked `width` bytes). -/
 def Store.metaRecord (m : Map) (off : Nat) (width : Nat) : MetaSlot :=
-  let w1 := UIntN.toNat (Map.getU64 m (Nat.add off 8));
+  let w1 := Word.UIntN.toNat (Map.getU64 m (Nat.add off 8));
   MetaSlot.mk off width (Nat.land w1 0xffffffff)
     (Map.getU64 m (Nat.add off 16))
     (Map.getU64 m (Nat.add off 24))
     (Map.getU64 m (Nat.add off 32))
     (match Nat.beq width 64 with
-      | .true => U64.ofNat 0
+      | .true => Word.U64.ofNat 0
       | .false => Map.getU64 m (Nat.add off 80))
     (match Nat.beq width 64 with
-      | .true => U64.ofNat 0
+      | .true => Word.U64.ofNat 0
       | .false => Map.getU64 m (Nat.add off 56))
 
 /-- The slot at `off`: a nonzero magic and a checksum that matches 96 bytes (the full
@@ -572,17 +572,17 @@ def Store.metaSlotAt (m : Map) (off : Nat) : Except StoreError MetaSlot :=
   match Nat.le (Nat.add off 64) (Map.len m) with
   | .false => .error (.outOfRange "meta slot" off 64)
   | .true =>
-    match UIntN.beq (Map.getU64 m off) (U64.ofNat 0) with
+    match Word.UIntN.beq (Map.getU64 m off) (Word.U64.ofNat 0) with
     | .true => .error .badMeta
     | .false =>
       let ok96 := match Nat.le (Nat.add off 96) (Map.len m) with
-        | .true => UIntN.beq (Store.metaStoredChecksum m off 96)
+        | .true => Word.UIntN.beq (Store.metaStoredChecksum m off 96)
             (Store.metaChecksum m off 96)
         | .false => Bool.false;
       match ok96 with
       | .true => .ok (Store.metaRecord m off 96)
       | .false =>
-        let ok64 := UIntN.beq (Store.metaStoredChecksum m off 64)
+        let ok64 := Word.UIntN.beq (Store.metaStoredChecksum m off 64)
           (Store.metaChecksum m off 64);
         match ok64 with
         | .true => .ok (Store.metaRecord m off 64)
@@ -596,7 +596,7 @@ def Store.pickMetaFrom : Map → Option MetaSlot → List Nat → Option MetaSlo
       | .error _ => best
       | .ok s => match best with
         | .none => .some s
-        | .some b => match UIntN.lt b.txid s.txid with
+        | .some b => match Word.UIntN.lt b.txid s.txid with
           | .true => .some s
           | .false => best;
     Store.pickMetaFrom m best' offs
@@ -614,14 +614,14 @@ def Store.pickMeta (m : Map) : Except StoreError MetaSlot :=
 The map is a reference-counted handle; copying the root does not copy a page. -/
 structure MapRoot where
   map : Map
-  page : U64
+  page : Word.U64
 
 /-- An immutable snapshot: a generation and a root page into the mapping. `getDb`
 returns one; reads go through `MappedSnapshot.getNode`/`MappedSnapshot.indexBucket`. -/
 structure MappedSnapshot where
-  gen : U64
+  gen : Word.U64
   root : MapRoot
-  indexRoot : U64
+  indexRoot : Word.U64
 
 /-- Open a snapshot: pick the valid meta slot, require format 1, and (with `verify`)
 checksum the root page. The meta checksums are always checked. -/
@@ -643,22 +643,22 @@ def MappedSnapshot.open (m : Map) : Except StoreError MappedSnapshot := MappedSn
 
 /-- The node with `id` in the snapshot, verifying every page on the way (the first
 slice's default). -/
-def MappedSnapshot.getNode (s : MappedSnapshot) (id : U64) : Except StoreError (Option NodeRecord) :=
+def MappedSnapshot.getNode (s : MappedSnapshot) (id : Word.U64) : Except StoreError (Option NodeRecord) :=
   Store.getNode s.root.map s.root.page id .true
 
 /-- The node with `id`, skipping page checksums on the hot path (`verify := false` only
 for pages the caller trusts). -/
-def MappedSnapshot.getNodeWith (s : MappedSnapshot) (id : U64) (verify : Bool) :
+def MappedSnapshot.getNodeWith (s : MappedSnapshot) (id : Word.U64) (verify : Bool) :
     Except StoreError (Option NodeRecord) :=
   Store.getNode s.root.map s.root.page id verify
 
 /-- The nodes in the index bucket for `value`, verifying every page (the default). -/
-def MappedSnapshot.indexBucket (s : MappedSnapshot) (value : U64) : Except StoreError (List U64) :=
+def MappedSnapshot.indexBucket (s : MappedSnapshot) (value : Word.U64) : Except StoreError (List Word.U64) :=
   Store.indexWalk s.root.map s.indexRoot value .true Store.maxDepth
 
 /-- The index bucket, skipping page checksums on the hot path. -/
-def MappedSnapshot.indexBucketWith (s : MappedSnapshot) (value : U64) (verify : Bool) :
-    Except StoreError (List U64) :=
+def MappedSnapshot.indexBucketWith (s : MappedSnapshot) (value : Word.U64) (verify : Bool) :
+    Except StoreError (List Word.U64) :=
   Store.indexWalk s.root.map s.indexRoot value verify Store.maxDepth
 
 /-- Map a file and open a snapshot from it: the IO shell the engine's `getDb` uses

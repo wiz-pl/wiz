@@ -8,9 +8,9 @@ import WordMap
 -- `#run` and compiled (C and LLVM): group `persistent`.
 
 def next (x : Nat) : Nat := Nat.mod (x * 1103515245 + 12345) 2147483648
-def key (y : Nat) : U64 :=
+def key (y : Nat) : Word.U64 :=
   let k := Nat.mod (Nat.div y 8) 300;
-  if Nat.beq (Nat.mod k 3) 0 then UIntN.not (U64.ofNat k) else U64.ofNat (k * 1000003)
+  if Nat.beq (Nat.mod k 3) 0 then Word.UIntN.not (Word.U64.ofNat k) else Word.U64.ofNat (k * 1000003)
 
 -- ## checks
 
@@ -27,10 +27,10 @@ def samePairs : List (Nat × Nat) → List (Nat × Nat) → Bool
     Bool.and (Nat.beq x.1 y.1) (Bool.and (Nat.beq x.2 y.2) (samePairs xs ys))
   | _, _ => .false
 
-def sameU64NatPairs : List (U64 × Nat) → List (U64 × Nat) → Bool
+def sameU64NatPairs : List (Word.U64 × Nat) → List (Word.U64 × Nat) → Bool
   | .nil, .nil => .true
   | .cons x xs, .cons y ys =>
-    Bool.and (UIntN.beq x.1 y.1) (Bool.and (Nat.beq x.2 y.2) (sameU64NatPairs xs ys))
+    Bool.and (Word.UIntN.beq x.1 y.1) (Bool.and (Nat.beq x.2 y.2) (sameU64NatPairs xs ys))
   | _, _ => .false
 
 def sortedNatPairs : List (Nat × Nat) → Bool
@@ -39,11 +39,11 @@ def sortedNatPairs : List (Nat × Nat) → Bool
     | .nil => .true
     | .cons y _ => Bool.and (Nat.lt x.1 y.1) (sortedNatPairs rest)
 
-def sortedU64Pairs : List (U64 × Nat) → Bool
+def sortedU64Pairs : List (Word.U64 × Nat) → Bool
   | .nil => .true
   | .cons x rest => match rest with
     | .nil => .true
-    | .cons y _ => Bool.and (UIntN.lt x.1 y.1) (sortedU64Pairs rest)
+    | .cons y _ => Bool.and (Word.UIntN.lt x.1 y.1) (sortedU64Pairs rest)
 
 def sortedNats : List Nat → Bool
   | .nil => .true
@@ -118,7 +118,7 @@ def checkOrder : Nat :=
 
 -- ## 3. differential against the WordMap.U64Map model (interpreted) and native backend (compiled)
 
-def diffSteps : Nat → Nat → PMap U64 Nat → WordMap.U64Map Nat → Nat → Nat
+def diffSteps : Nat → Nat → PMap Word.U64 Nat → WordMap.U64Map Nat → Nat → Nat
   | .zero, _, _, _, bad => bad
   | .succ n, x, pm, um, bad =>
     let y := next x;
@@ -137,7 +137,7 @@ def diffSteps : Nat → Nat → PMap U64 Nat → WordMap.U64Map Nat → Nat → 
       diffSteps n y pm um (if sameC then bad2 else Nat.succ bad2)
 
 def checkDifferential : Nat :=
-  let m : PMap U64 Nat := Data.PMap.fromList [(key 8, 1), (key 16, 2), (key 24, 3)];
+  let m : PMap Word.U64 Nat := Data.PMap.fromList [(key 8, 1), (key 16, 2), (key 24, 3)];
   addChk (if sortedU64Pairs (Data.PMap.toList m) then 0 else 1024)
     (addChk (if Nat.beq (Data.PMap.size (Data.PMap.insert m (key 32) 4)) 4 then 0 else 2048)
       (addChk (if Nat.beq (Data.PMap.findD (Data.PMap.insert m (key 32) 4) (key 32) 0) 4 then 0 else 4096)

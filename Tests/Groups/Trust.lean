@@ -454,11 +454,11 @@ def trustGroup : Group where
           ["'use' depends on axioms: [native slow := fast]" ++ note, "'fast' does not depend on any axioms",
            "'len' does not depend on any axioms", "'spin' does not depend on any axioms"]
         -- the library's are listed too: words run natively, in a native representation
-        okLib ("import Prelude\nimport Word\ndef idW (x : UIntN 8) : UIntN 8 := x\n#print axioms idW\n" ++
-            "def w : UIntN 8 := UIntN.add (UIntN.ofNat 8 3) (UIntN.ofNat 8 4)\n#print axioms w\n")
-          ["'idW' depends on axioms: [native UIntN := UIntN.ofBits/UIntN.toBits, UIntN.seal✝]" ++ note,
-           "'w' depends on axioms: [native UIntN.ofNat := UIntN.ofNatNative, native UIntN := UIntN.ofBits/UIntN.toBits, UIntN.seal✝, " ++
-             "native UIntN.add := UIntN.addNative, native UIntN.toNat := UIntN.toBits]" ++ note] },
+        okLib ("import Prelude\nimport Word\ndef idW (x : Word.UIntN 8) : Word.UIntN 8 := x\n#print axioms idW\n" ++
+            "def w : Word.UIntN 8 := Word.UIntN.add (Word.UIntN.ofNat 8 3) (Word.UIntN.ofNat 8 4)\n#print axioms w\n")
+          ["'idW' depends on axioms: [native Word.UIntN := Word.UIntN.ofBits/UIntN.toBits, Word.UIntN.seal✝]" ++ note,
+           "'w' depends on axioms: [native Word.UIntN.ofNat := Word.UIntN.ofNatNative, native Word.UIntN := Word.UIntN.ofBits/UIntN.toBits, Word.UIntN.seal✝, " ++
+             "native Word.UIntN.add := Word.UIntN.addNative, native Word.UIntN.toNat := Word.UIntN.toBits]" ++ note] },
     { name := "#print axioms follows a whole implemented_by chain (t1-review L2)", run := fun _ => do
         let note := "\n(native: an implementation that compiled code runs, trusted to agree with its definition)"
         okLib ("import Prelude\naxiom secret : Nat\naxiom ext (n : Nat) : Nat\naxiom fx (n : Nat) : Nat\n" ++
@@ -576,15 +576,15 @@ def trustGroup : Group where
           "(.cons 85070591730234615865843651857942052865 " ++
           "(.cons 170141183460469231731687303715884105729 .nil))))))))"
         let src := "import Word\ndef main : List Nat :=\n" ++
-          "  (.cons ((UIntN.ofNat 0 5).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 1 5).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 7 133).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 8 261).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 63 (Nat.add (Nat.pow 2 62) 1)).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 64 (Nat.add (Nat.pow 2 63) 1)).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 65 (Nat.add (Nat.pow 2 64) 1)).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 127 (Nat.add (Nat.pow 2 126) 1)).toNat)\n" ++
-          "  (.cons ((UIntN.ofNat 128 (Nat.add (Nat.pow 2 127) 1)).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 0 5).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 1 5).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 7 133).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 8 261).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 63 (Nat.add (Nat.pow 2 62) 1)).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 64 (Nat.add (Nat.pow 2 63) 1)).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 65 (Nat.add (Nat.pow 2 64) 1)).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 127 (Nat.add (Nat.pow 2 126) 1)).toNat)\n" ++
+          "  (.cons ((Word.UIntN.ofNat 128 (Nat.add (Nat.pow 2 127) 1)).toNat)\n" ++
           "  .nil)))))))))\n"
         okLib (src ++ s!"def t : main = ({expected} : List Nat) := refl main\n#term main\n#run main\n")
           [expected, expected]
@@ -592,19 +592,19 @@ def trustGroup : Group where
         cRun src expected (llvm := true)
         -- the fast path is still the native one: `#print axioms` names it, and the IR has
         -- no word constructor or projection
-        let ms ← messagesLib ("import Word\ndef bits (a : UIntN 128) : Nat := a.toNat\n#print axioms bits\n" ++
-          "def f (a : UIntN 128) : Nat := a.toNat\n#ir f\n")
+        let ms ← messagesLib ("import Word\ndef bits (a : Word.UIntN 128) : Nat := a.toNat\n#print axioms bits\n" ++
+          "def f (a : Word.UIntN 128) : Nat := a.toNat\n#ir f\n")
         let ax := printAxiomsOf ms "bits"
-        check (ax.contains "native UIntN.toNat := UIntN.toBits") s!"UIntN.toNat is no longer the native fast path: {ax}"
-        check (ax.any (· == "UIntN.seal✝")) s!"UIntN.seal✝ is not a dependency: {ax}"
+        check (ax.contains "native Word.UIntN.toNat := Word.UIntN.toBits") s!"Word.UIntN.toNat is no longer the native fast path: {ax}"
+        check (ax.any (· == "Word.UIntN.seal✝")) s!"Word.UIntN.seal✝ is not a dependency: {ax}"
         let out := String.intercalate "\n" ms
         check ((out.splitOn "wiz_word_to_bits").length > 1) s!"toNat does not read the bits natively:\n{out}"
         check ((out.splitOn "ctor").length == 1 && (out.splitOn "proj").length == 1) s!"a word object in the IR:\n{out}"
         -- the two word seals: no constructor outside lib/Word.wiz, and no look-alike
-        let bads := ["import Word\ndef bad : UIntN 8 := UIntN.mk 5 rfl",
-          "import Word\ndef bad : IntN 8 := IntN.mk 5 rfl",
-          "import Word\ninductive Fake where\n  | mk (n : Nat) (0 h : Nat.lt n (Nat.pow 2 8) = .true)\ndef bad (w : UIntN 8) : Fake := w",
-          "import Word\ninductive Fake where\n  | mk (n : Nat) (0 h : Nat.lt n (Nat.pow 2 8) = .true)\ndef bad (w : IntN 8) : Fake := w"]
+        let bads := ["import Word\ndef bad : Word.UIntN 8 := Word.UIntN.mk 5 rfl",
+          "import Word\ndef bad : Word.IntN 8 := Word.IntN.mk 5 rfl",
+          "import Word\ninductive Fake where\n  | mk (n : Nat) (0 h : Nat.lt n (Nat.pow 2 8) = .true)\ndef bad (w : Word.UIntN 8) : Fake := w",
+          "import Word\ninductive Fake where\n  | mk (n : Nat) (0 h : Nat.lt n (Nat.pow 2 8) = .true)\ndef bad (w : Word.IntN 8) : Fake := w"]
         for src in bads do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a word was built or coerced outside Word.wiz: {ms}" },
@@ -625,11 +625,11 @@ def trustGroup : Group where
             s!"a private constructor was reachable: {ms}"
         let lookalikes := [
           "import Data.PMap\ninductive Fake where\n  | leaf\ndef bad (m : PMap Nat Nat) : Fake := m",
-          "import Intern\ndef bad (t : Intern.InternTable) : PMap String U32 := t",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U8)\ndef bad (a : WordArray.U8Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U32)\ndef bad (a : WordArray.U32Array) : Fake := a",
-          "import WordArray\ninductive Fake where\n  | mk (l : List U64)\ndef bad (a : WordArray.U64Array) : Fake := a",
-          "import WordMap\ninductive Fake where\n  | mk (m : PMap U64 Nat)\ndef bad (m : WordMap.U64Map Nat) : Fake := m" ]
+          "import Intern\ndef bad (t : Intern.InternTable) : PMap String Word.U32 := t",
+          "import WordArray\ninductive Fake where\n  | mk (l : List Word.U8)\ndef bad (a : WordArray.U8Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List Word.U32)\ndef bad (a : WordArray.U32Array) : Fake := a",
+          "import WordArray\ninductive Fake where\n  | mk (l : List Word.U64)\ndef bad (a : WordArray.U64Array) : Fake := a",
+          "import WordMap\ninductive Fake where\n  | mk (m : PMap Word.U64 Nat)\ndef bad (m : WordMap.U64Map Nat) : Fake := m" ]
         for src in lookalikes do
           let ms ← messagesLib src
           check (ms.any (·.startsWith "error")) s!"a look-alike was accepted as the sealed type: {ms}"
@@ -657,12 +657,12 @@ def trustGroup : Group where
         -- reversed-list representation; compile the round-trip with the natives.
         let expected := ".cons 5 (.cons 200 (.cons 70000 (.cons 18446744073709551615 .nil)))"
         let src := "import WordArray\ndef main : List Nat :=\n" ++
-          "  List.append (List.map UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
-          "    (.cons (U8.ofNat 5) (.cons (U8.ofNat 200) .nil)))))\n" ++
-          "    (List.append (List.map UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
-          "      (.cons (U32.ofNat 70000) .nil))))\n" ++
-          "      (List.map UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
-          "        (.cons (U64.ofNat 18446744073709551615) .nil)))))"
+          "  List.append (List.map Word.UIntN.toNat (WordArray.U8Array.toList (WordArray.U8Array.ofList\n" ++
+          "    (.cons (Word.U8.ofNat 5) (.cons (Word.U8.ofNat 200) .nil)))))\n" ++
+          "    (List.append (List.map Word.UIntN.toNat (WordArray.U32Array.toList (WordArray.U32Array.ofList\n" ++
+          "      (.cons (Word.U32.ofNat 70000) .nil))))\n" ++
+          "      (List.map Word.UIntN.toNat (WordArray.U64Array.toList (WordArray.U64Array.ofList\n" ++
+          "        (.cons (Word.U64.ofNat 18446744073709551615) .nil)))))"
         cRunOnDisk src expected
         cRunOnDisk src expected (llvm := true) },
     { name := "EditorModel partials: the compiled editor path runs them (C and LLVM)", run := fun _ => do

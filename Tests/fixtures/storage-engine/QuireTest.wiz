@@ -40,15 +40,15 @@ def succeeded (o : Scry.QuireStorage.Outcome) : Bool :=
 def attempt {A : Type} (x : Sys.EIO A) : Sys.EIO (Except String A) :=
   IO.bind x (fun r => IO.pure (.ok r))
 
-def u64 (n : Nat) : U64 := U64.ofNat n
-def u32 (n : Nat) : U32 := U32.ofNat n
+def u64 (n : Nat) : Word.U64 := Word.U64.ofNat n
+def u32 (n : Nat) : Word.U32 := Word.U32.ofNat n
 
-def stateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 3) (U32.ofNat 2) .false
+def stateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 3) (Word.U32.ofNat 2) .false
 def schema : List Scry.QuireStorage.IndexDef := [Scry.QuireStorage.kindIndex, stateIndex]
 
 /-- Scry.QuireStorage.Node `i`: kind `i % 10` (rule), count `i` (line), label `i % 5` (state). -/
 def seedNode (i : Nat) : Scry.QuireStorage.Node :=
-  Scry.QuireStorage.Node.mk (U32.ofNat (Nat.mod i 10)) (u64 i) (U32.ofNat (Nat.mod i 5))
+  Scry.QuireStorage.Node.mk (Word.U32.ofNat (Nat.mod i 10)) (u64 i) (Word.U32.ofNat (Nat.mod i 5))
 
 partial def seedGo (s : Scry.Quire.QSnapshot) (n : Nat) (i : Nat) : Scry.Quire.QSnapshot :=
   match Nat.le i n with
@@ -73,7 +73,7 @@ def has (s : Scry.Quire.QSnapshot) (i : Nat) : Bool :=
   | .none => .false
 
 /-- The equality query the benchmark runs: `indexCursor` + `filterKey`. -/
-def eqCost (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) (v : U64) : Nat × Scry.QuireCore.Cost :=
+def eqCost (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) (v : Word.U64) : Nat × Scry.QuireCore.Cost :=
   Scry.QuireCursor.QCursor.foldWith (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.eq v) (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
 
@@ -109,7 +109,7 @@ def countRejected (os : List Scry.QuireStorage.Outcome) : Nat :=
 def allCost (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) : Nat × Scry.QuireCore.Cost :=
   Scry.QuireCursor.QCursor.foldWith (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s) (fun n _ => Nat.succ n) 0
 
-def rangeCost (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) (lo hi : U64) : Nat × Scry.QuireCore.Cost :=
+def rangeCost (s : Scry.Quire.QSnapshot) (d : Scry.QuireStorage.IndexDef) (lo hi : Word.U64) : Nat × Scry.QuireCore.Cost :=
   Scry.QuireCursor.QCursor.foldWith
     (Scry.QuireCursor.QCursor.filterKey (Scry.QuireCore.KeyPred.between lo hi) (Scry.QuireCursor.QSnapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s))
     (fun n _ => Nat.succ n) 0
@@ -305,7 +305,7 @@ def main : IO Unit := Sys.EIO.toIO (do
 
   -- Update node 7: state 2 -> 3 through the Optic.lens.
   s2 ← Scry.Quire.getQ h;
-  oUp ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 7) Scry.QuireStorage.Node.labelL (U32.ofNat 3) s2);
+  oUp ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 7) Scry.QuireStorage.Node.labelL (Word.U32.ofNat 3) s2);
   r14 ← expect r13 "the update commits" (succeeded oUp);
   s3 ← Scry.Quire.getQ h;
   r15 ← expect r14 "the update is visible" (Nat.beq (labelOf s3 7) 3);
@@ -320,7 +320,7 @@ def main : IO Unit := Sys.EIO.toIO (do
   r20 ← expect r19 "state 3 excludes the deleted node" (Nat.beq (eqCost s4 stateIndex (u64 3)).1 100);
 
   -- A snapshot taken before the update is stale for a `Optic.set`.
-  oStale ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 7) Scry.QuireStorage.Node.labelL (U32.ofNat 4) s2);
+  oStale ← Scry.Quire.putQ h (Scry.Quire.qsetField (u64 7) Scry.QuireStorage.Node.labelL (Word.U32.ofNat 4) s2);
   r21 ← expect r20 "a stale Optic.set is rejected" (Bool.not (succeeded oStale));
 
   -- Reopen: a meta pick, then the same reads.

@@ -23,7 +23,7 @@ import Scry.Eval
 -- deterministic, timings are informational. The measured comparison and its
 -- pinned input hash are `scry/bench/datalog/` (README, results.json).
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def irange : Nat → List Nat → List Nat
   | .zero, acc => acc
@@ -124,7 +124,7 @@ def dumpRel (st : Scry.Eval.State Nat) (rel : Nat) : List String :=
   List.map (fun row =>
     String.append (Nat.repr rel)
       (List.foldl (fun acc v => String.append acc
-        (String.append "\t" (Nat.repr (UIntN.toNat v)))) "" row))
+        (String.append "\t" (Nat.repr (Word.UIntN.toNat v)))) "" row))
     (Scry.Store.Db.tupleAt st.db rel).toList
 
 partial def dumpRels (st : Scry.Eval.State Nat) (rel : Nat) (max : Nat) : List String :=

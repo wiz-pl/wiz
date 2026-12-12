@@ -6,32 +6,32 @@ import BitBlast
 `bv_decide` (stage 28d): an equation of words decided by SAT, with no new trust.
 `import BvDecide`.
 
-    def t (x y : UIntN 8) : UIntN.land x (UIntN.lor x y) = x := by bv_decide
+    def t (x y : Word.UIntN 8) : Word.UIntN.land x (Word.UIntN.lor x y) = x := by bv_decide
 
-The goal `lhs = rhs` at `UIntN w` (or `BitVec w`), `w` a numeral, is bit-blasted into
+The goal `lhs = rhs` at `Word.UIntN w` (or `BitVec w`), `w` a numeral, is bit-blasted into
 28c's circuit: bit `i` of a word expression `e` is the node whose value is
-`BitBlast.Bits.bit (UIntN.toNat e) i`; an operation's bit is a gate over its operands' bits, and
+`BitBlast.Bits.bit (Word.UIntN.toNat e) i`; an operation's bit is a gate over its operands' bits, and
 the node's proof is the operation's lemma (`BitBlast.Bits.wland_bit`, …), checked by the kernel
 like any other gate. Words the tactic does not look into are inputs (their bits are
 variables of the formula). The output is `BitBlast.Bits.eqUpTo (toNat lhs) (toNat rhs) w`, and
 `BitBlast.Bits.word_ext` turns it into `lhs = rhs`.
 
-The fragment: `UIntN.land/lor/xor/not/add/sub/neg` and shifts by numerals
+The fragment: `Word.UIntN.land/lor/xor/not/add/sub/neg` and shifts by numerals
 (`shiftLeft`, `shiftRight`), the same under `BitVec`'s names, and closed words
-(numerals, `UIntN.ofNat 8 13`: their bits are computed). Boolean goals may compare
-words (`UIntN.lt/le`, `BitVec.ult/ule`) under the connectives `sat_decide` reads.
+(numerals, `Word.UIntN.ofNat 8 13`: their bits are computed). Boolean goals may compare
+words (`Word.UIntN.lt/le`, `BitVec.ult/ule`) under the connectives `sat_decide` reads.
 -/
 
-def BvDecide.BvD.toNatE (w : Nat) (e : Expr) : Expr := Expr.mkApp (.const "UIntN.toNat") (.cons (.lit w) (.cons e .nil))
+def BvDecide.BvD.toNatE (w : Nat) (e : Expr) : Expr := Expr.mkApp (.const "Word.UIntN.toNat") (.cons (.lit w) (.cons e .nil))
 def BvDecide.BvD.bitE (w : Nat) (e : Expr) (i : Nat) : Expr := Expr.mkApp (.const "BitBlast.Bits.bit") (.cons (BvDecide.BvD.toNatE w e) (.cons (.lit i) .nil))
 
 -- the bitwise operation `e` is an application of (its gate and its lemma), if any
 def BvDecide.BvD.bitwise (n : String) : Option ((Nat → Nat → Sat.Gate) × String) :=
-  match Bool.or (Expr.nameEq n "UIntN.land") (Expr.nameEq n "BitVec.and") with
+  match Bool.or (Expr.nameEq n "Word.UIntN.land") (Expr.nameEq n "BitVec.and") with
   | .true => .some (Sat.Gate.and, "BitBlast.Bits.wland_bit")
-  | .false => match Bool.or (Expr.nameEq n "UIntN.lor") (Expr.nameEq n "BitVec.or") with
+  | .false => match Bool.or (Expr.nameEq n "Word.UIntN.lor") (Expr.nameEq n "BitVec.or") with
     | .true => .some (Sat.Gate.or, "BitBlast.Bits.wlor_bit")
-    | .false => match Bool.or (Expr.nameEq n "UIntN.xor") (Expr.nameEq n "BitVec.xor") with
+    | .false => match Bool.or (Expr.nameEq n "Word.UIntN.xor") (Expr.nameEq n "BitVec.xor") with
       | .true => .some (Sat.Gate.xor, "BitBlast.Bits.wxor_bit")
       | .false => .none
 
@@ -139,7 +139,7 @@ def BvDecide.BvD.shr (w : Nat) (e a : Expr) (k : Nat) (xs : List Nat) : Nat → 
     match BvDecide.BvD.shr w e a k xs m (Nat.succ j) r.2 with
     | (vs, st2) => (.cons r.1 vs, st2)
 def BvDecide.BvD.isAny (n : String) (a b : String) : Bool := Bool.or (Expr.nameEq n a) (Expr.nameEq n b)
-def BvDecide.BvD.zeroE (w : Nat) : Expr := Expr.mkApp (.const "UIntN.zero") (.cons (.lit w) .nil)
+def BvDecide.BvD.zeroE (w : Nat) : Expr := Expr.mkApp (.const "Word.UIntN.zero") (.cons (.lit w) .nil)
 
 -- the bit nodes of the word expression `e` (memo: the words seen, with their bits)
 mutual
@@ -160,7 +160,7 @@ def BvDecide.BvD.word (g : Nat) (w : Nat) : Nat → Expr → SatT.St → TacticM
         | _ => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
 -- `op a b` with two word operands, or a word and a numeral (shifts)
 def BvDecide.BvD.word3 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a b : Expr) (st : SatT.St) : TacticM (List Nat × SatT.St) :=
-  match BvDecide.BvD.isAny n "UIntN.add" "BitVec.add" with
+  match BvDecide.BvD.isAny n "Word.UIntN.add" "BitVec.add" with
   | .true => do
     r1 ← BvDecide.BvD.word g w fuel a st;
     r2 ← BvDecide.BvD.word g w fuel b r1.2;
@@ -169,14 +169,14 @@ def BvDecide.BvD.word3 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) 
     match SatT.St.add (BvDecide.BvD.carryE 0 .false A B) (.const .false) r2.2 with
     | (c0, st3) => TacticM.pure (BvDecide.BvD.adder w e A B .false
         (fun i => BvDecide.BvD.lemE "BitBlast.Bits.wadd_bit" (.cons (.lit w) (.cons a (.cons b (.cons (.lit i) (.cons BvDecide.BvD.tt .nil)))))) 0 c0 r1.1 r2.1 st3)
-  | .false => match BvDecide.BvD.isAny n "UIntN.sub" "BitVec.sub" with
+  | .false => match BvDecide.BvD.isAny n "Word.UIntN.sub" "BitVec.sub" with
     | .true => BvDecide.BvD.subNodes g w fuel e a b st
     | .false => match Expr.view b with
-      | .lit k => match BvDecide.BvD.isAny n "UIntN.shiftLeft" "BitVec.shl" with
+      | .lit k => match BvDecide.BvD.isAny n "Word.UIntN.shiftLeft" "BitVec.shl" with
         | .true => do
           r1 ← BvDecide.BvD.word g w fuel a st;
           TacticM.pure (BvDecide.BvD.shl w e a k r1.1 w 0 r1.2)
-        | .false => match BvDecide.BvD.isAny n "UIntN.shiftRight" "BitVec.lshr" with
+        | .false => match BvDecide.BvD.isAny n "Word.UIntN.shiftRight" "BitVec.lshr" with
           | .true => do
             r1 ← BvDecide.BvD.word g w fuel a st;
             TacticM.pure (BvDecide.BvD.shr w e a k r1.1 w 0 r1.2)
@@ -195,11 +195,11 @@ def BvDecide.BvD.subNodes (g : Nat) (w : Nat) (fuel : Nat) (e a b : Expr) (st : 
         (fun i => BvDecide.BvD.lemE "BitBlast.Bits.wsub_bit" (.cons (.lit w) (.cons a (.cons b (.cons (.lit i) (.cons BvDecide.BvD.tt .nil)))))) 0 c0 r1.1 nbs st4)
 -- `op a` with one word operand
 def BvDecide.BvD.word2 (g : Nat) (w : Nat) (fuel : Nat) (e : Expr) (n : String) (a : Expr) (st : SatT.St) : TacticM (List Nat × SatT.St) :=
-  match BvDecide.BvD.isAny n "UIntN.not" "BitVec.not" with
+  match BvDecide.BvD.isAny n "Word.UIntN.not" "BitVec.not" with
   | .true => do
     r1 ← BvDecide.BvD.word g w fuel a st;
     TacticM.pure (BvDecide.BvD.nots w e a 0 r1.1 r1.2)
-  | .false => match BvDecide.BvD.isAny n "UIntN.neg" "BitVec.neg" with
+  | .false => match BvDecide.BvD.isAny n "Word.UIntN.neg" "BitVec.neg" with
     | .true => BvDecide.BvD.subNodes g w fuel e (BvDecide.BvD.zeroE w) a st
     | .false => TacticM.pure (BvDecide.BvD.inputs w e w 0 st)
 
@@ -216,9 +216,9 @@ def BvDecide.BvD.chain (A B : Expr) : Nat → Nat → List Nat → List Nat → 
       | (ev, st2) => BvDecide.BvD.chain A B ev (Nat.succ k) xs ys st2
   | prev, _, _, _, st => (prev, st)
 
--- the width of `UIntN w` or `BitVec w`
+-- the width of `Word.UIntN w` or `BitVec w`
 def BvDecide.BvD.width (A : Expr) : Option Nat := match Expr.view A with
-  | .const n (.cons (.lit w) .nil) => match Bool.or (Expr.nameEq n "UIntN") (Expr.nameEq n "BitVec") with
+  | .const n (.cons (.lit w) .nil) => match Bool.or (Expr.nameEq n "Word.UIntN") (Expr.nameEq n "BitVec") with
     | .true => .some w
     | .false => .none
   | _ => .none
@@ -270,9 +270,9 @@ def BvDecide.BvD.cmps (g : Nat) (e : Expr) (st : SatT.St) : TacticM SatT.St := m
   | .const n args => match args with
     | .cons (.lit w) (.cons x (.cons y .nil)) => match SatT.St.find e st with
       | .some _ => TacticM.pure st
-      | .none => match BvDecide.BvD.isAny n "UIntN.lt" "BitVec.ult" with
+      | .none => match BvDecide.BvD.isAny n "Word.UIntN.lt" "BitVec.ult" with
         | .true => BvDecide.BvD.cmpNode g w e x y .false "BitBlast.Bits.wlt_bits" st
-        | .false => match BvDecide.BvD.isAny n "UIntN.le" "BitVec.ule" with
+        | .false => match BvDecide.BvD.isAny n "Word.UIntN.le" "BitVec.ule" with
           | .true => BvDecide.BvD.cmpNode g w e x y .true "BitBlast.Bits.wle_bits" st
           | .false => BvDecide.BvD.cmpsL g args st
     | _ => BvDecide.BvD.cmpsL g args st
@@ -302,5 +302,5 @@ def BvDecide.Tactic.bvDecide : Tactic := fun _ => do
         st2 ← BvDecide.BvD.cmps g eq.2.2 st1;
         SatT.decideDagFrom g .false st2 eq.2.1 eq.2.2;
         TacticM.replaceMainGoal .nil
-      | .false => TacticM.fail "bv_decide: the goal is an equation, but not of words UIntN w or BitVec w with a numeral width, nor of booleans"
+      | .false => TacticM.fail "bv_decide: the goal is an equation, but not of words Word.UIntN w or BitVec w with a numeral width, nor of booleans"
 attribute [tactic tactic.bvDecide] BvDecide.Tactic.bvDecide

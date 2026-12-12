@@ -97,7 +97,7 @@ queued by an open PR is listed.
   terms only), and **IS** (#104: two imported modules declaring one name, the second
   replaced the first while proofs about it stayed). Also fixed: **R5** (#119: an
   out-of-range machine word, so definitions and compiled code disagreed; a proof of
-  `False` only once `native_refl` exists). R5's remaining hole, `UIntN.ofBitsTrusted`
+  `False` only once `native_refl` exists). R5's remaining hole, `Word.UIntN.ofBitsTrusted`
   building an out-of-range word from any module, is closed by #145: every word now
   carries the kernel-checked range proof (O4).
 * **Compiled code of recursive definitions is now checked** (T1, #82 and #126): the
@@ -132,7 +132,7 @@ set the status (open PRs in *italics*). Sections: §3 fixed, §4 open, §5 stuck
 | T1 | compiled equations of recursive definitions | **fixed**, partial correctness (M1 fixed in `e4779a99d`); L1 doc fixed here | #82, #98, #126 | §3 |
 | T1-L2 | `#print axioms` names only the first link of an `implemented_by` chain | **fixed** | #129 | §4 |
 | O1 | `Kernel.wiz` `Size ≡ Size` was `False` | **fixed** | (`c079d1b`) | §4 |
-| O4 | `UIntN.ofBitsTrusted`: out-of-range words from any module (probe `a3-word-ofbitstrusted`) | **fixed** (the range is a kernel-checked field) | #145 | §4 |
+| O4 | `Word.UIntN.ofBitsTrusted`: out-of-range words from any module (probe `a3-word-ofbitstrusted`) | **fixed** (the range is a kernel-checked field) | #145 | §4 |
 | D1 | regularity + impredicative `Prop` looped; inert regularity | **fixed** (off); inert rule **conjecture** | P1 #46 | §4 |
 | P1 | inert regularity stable under substitution (`groundEqTy`) | **fixed** | #46 | §4 D1 |
 | P2 | the kernel never evaluates proofs | step 1 **fixed** (`cast`/`transp` proofs) #61; step 2, the proof marker, **fixed** #128, #138; the elaborator's own evaluation of unmarked terms **open issue** | #128, #138 | §4 D1 |
@@ -185,7 +185,7 @@ set the status (open PRs in *italics*). Sections: §3 fixed, §4 open, §5 stuck
 | QTT + descriptions | **conjecture** | Fields carry quantities; the payload Σ uses them; methods are scaled. No paper. |
 | QTT + sized types + coinduction | **conjecture** | Sizes are erased (always quantity 0). No paper. |
 | Observational equality + impredicative `Prop` + regularity | **resolved by D1 (a)**: regularity off; at inert types **conjecture** (argued, see D1) | D1, below. |
-| Observational equality + descriptions (`eq` at `μ` and at `Desc`, `cast` between `μ` types) | **conjecture** (model obligation E1) | `cast` between any two `μ` types computes on constructors along the decomposed equation (PT22/CIC-obs style, CoreSpec §8.4, §8.4b). `List A ≡ List B` computes, and gives `A ≡ B`; `UIntN 8 ≡ UIntN 16` is refutable. Makes `μ` injective in its description (Hur's shape, D4): argued in §8.4b. |
+| Observational equality + descriptions (`eq` at `μ` and at `Desc`, `cast` between `μ` types) | **conjecture** (model obligation E1) | `cast` between any two `μ` types computes on constructors along the decomposed equation (PT22/CIC-obs style, CoreSpec §8.4, §8.4b). `List A ≡ List B` computes, and gives `A ≡ B`; `Word.UIntN 8 ≡ Word.UIntN 16` is refutable. Makes `μ` injective in its description (Hur's shape, D4): argued in §8.4b. |
 | Observational equality + sized types | **conjecture** | Subtyping is not reflected in type equality (`μ^s ≡ μ^t` stuck). |
 | Sized types + `∞` | **fixed** (D2) for `∞ < ∞`; **conjecture** otherwise | F2 below. |
 | Sort annotations + level polymorphism | **conjecture** | Annotations are checked symbolically (`Level.equiv`), so they stay right under instantiation if `Level.equiv` is sound (it is designed to be). |
@@ -683,19 +683,19 @@ set the status (open PRs in *italics*). Sections: §3 fixed, §4 open, §5 stuck
 ### F14. Native representations found by display name; out-of-range words (R3 open 2, R5) — **fixed** (PR #119, sealed types, stage 22k)
 
 * **The bugs.** Erasure found a native representation (`attribute [implemented_by mk get]
-  T.mk`) by the `μ`'s display name, so a copy of `UIntN`'s declaration, convertible to
+  T.mk`) by the `μ`'s display name, so a copy of `Word.UIntN`'s declaration, convertible to
   it, got the native object and compiled code computed wrong values (R3 open 2). And
-  `.mk (n + 300) : UIntN 8` built an out-of-range word on which the kernel's definitions
+  `.mk (n + 300) : Word.UIntN 8` built an out-of-range word on which the kernel's definitions
   and compiled code disagreed (R5, audit 2). Neither involves the kernel; with a trusted
   evaluator (`native_refl`, §7.1) such a disagreement would be a proof of `False`.
 * **The fix.** `sealed inductive T` declares an axiom `T.seal✝ : Type` (not writable) at
-  the head of `T`'s index tail, so no look-alike is convertible to `T`; `UIntN` and
-  `IntN` are sealed. Native representations are found by the seal, never by name. A
+  the head of `T`'s index tail, so no look-alike is convertible to `T`; `Word.UIntN` and
+  `Word.IntN` are sealed. Native representations are found by the seal, never by name. A
   native representation requires a sealed type and a private constructor, so only
   `lib/Word.wiz` builds words. Three layers keep a look-alike out: opacity (13b), the
   unwritable seal name, and erasure refusing a native value built outside its module.
   num-classes' nominal instance resolution is removed (the kernel tells the types apart).
-* **What remains.** Nothing of this kind: #145 (22l) removed `UIntN.ofBitsTrusted` and
+* **What remains.** Nothing of this kind: #145 (22l) removed `Word.UIntN.ofBitsTrusted` and
   gives both word types an erased field `toNat < 2^w` that the kernel checks, so
   `BitVec.mk` takes the width at run time (O4, §4, is closed).
 * **Tests.** Group *repr*: the "22k: …" cases (look-alikes, a native sealed type in its
@@ -1143,7 +1143,7 @@ on 2026-11-10 showed both are unstable under substitution). The cost is that `μ
 i'` is no longer `i = i'` (README 4g).
 
 **Tests.** `Tests/Elab.lean`, group `desceq` (both kernels where the self-hosted kernel
-is reachable): `List Nat ≡ List Bool` refuted through `Nat ≡ Bool`; `UIntN 8 ≡ UIntN 16`
+is reachable): `List Nat ≡ List Bool` refuted through `Nat ≡ Bool`; `Word.UIntN 8 ≡ Word.UIntN 16`
 refuted; casts between `List A` and `List B` compute elementwise; the Abel–Coquand box
 with two different but equal descriptions checks; the Hur-style encoding over `Type` at
 `l = 0` is rejected by the field-level rule.
@@ -1169,23 +1169,23 @@ with two different but equal descriptions checks; the Hur-style encoding over `T
   generic code over `A × B` meets a structure's bare field. It is off by default
   (`--unbox-structs`, 22i); the layout needs a new structure encoding to come back.
 * **Open 2, fixed (PR #119): native representations** (`attribute [implemented_by mk get]
-  T.mk`, 22d) were found by the `μ`'s display name: a copy of `UIntN`'s declaration was
+  T.mk`, 22d) were found by the `μ`'s display name: a copy of `Word.UIntN`'s declaration was
   convertible to it and had the model's object, and compiled code then computed wrong
   values. Shape cannot decide this one; the seal attaches it to something conversion
   compares (F14). `wiz-notes/repr-shape.md`, §4. Kernel brands
   (`structural-vs-nominal.md` §6b) would later replace the seal's axiom.
 
-### O4. `UIntN.ofBitsTrusted` built out-of-range words from any module — **fixed** (PR #145, stage 22l)
+### O4. `Word.UIntN.ofBitsTrusted` built out-of-range words from any module — **fixed** (PR #145, stage 22l)
 
-`UIntN.ofBitsTrusted {0 w} (n : Nat) : UIntN w := .mk n` (`lib/Word.wiz`) was public and
+`Word.UIntN.ofBitsTrusted {0 w} (n : Nat) : Word.UIntN w := .mk n` (`lib/Word.wiz`) was public and
 unchecked; #119 kept it for `BitVec.mk`, whose callers have the width erased. With `bad :=
-UIntN.ofBitsTrusted 5 : UIntN 1`, `#reduce` and `wiz run` disagreed on `sub bad bad`,
-`IntN.resize 8`, `IntN.div`, and on `not`/`div` of an out-of-range `UIntN 64` (probe
+Word.UIntN.ofBitsTrusted 5 : Word.UIntN 1`, `#reduce` and `wiz run` disagreed on `sub bad bad`,
+`Word.IntN.resize 8`, `Word.IntN.div`, and on `not`/`div` of an out-of-range `Word.UIntN 64` (probe
 `soundness-probes/a3-word-ofbitstrusted.wiz`, master `6ec079f`; found by hdl-temporal).
 The kernel never runs the natives, so it was not a proof of `False` on its own; with
 `native_refl` it would have been one.
 PR #145 removes `ofBitsTrusted` and gives both word types an erased field
-`toNat < 2^w`, so every `UIntN`/`IntN` is built with a proof the kernel checks (the
+`toNat < 2^w`, so every `Word.UIntN`/`Word.IntN` is built with a proof the kernel checks (the
 constructor is private), and `BitVec.mk`/`ofVec`/`concat` and `HwTy.El.cat` take the width
 at run time. trust-review found the hole closed (8 900 expressions, `#eval` against C, 0
 differences); its finding B0 (the pushed head did not check `lib/Word.wiz`) was resolved
@@ -1404,8 +1404,8 @@ that checks everything. Wiz's situation:
 * **Implementations for compiled code** are outside the kernel: `attribute
   [implemented_by g] f` (stage 22b), including the native representations it registers
   for a type (`attribute [implemented_by mk get] T.mk`, builtin keys `repr:T:…`, used by
-  `UIntN`/`IntN` in `lib/Word.wiz`; since #119 only for a sealed type with a private
-  constructor, found by the seal) and the word natives (`UIntN.addNative` …,
+  `Word.UIntN`/`Word.IntN` in `lib/Word.wiz`; since #119 only for a sealed type with a private
+  constructor, found by the seal) and the word natives (`Word.UIntN.addNative` …,
   `runtime/`). The kernel never sees them (`vBuiltin?` acts only on `nat.*` keys),
   so they can't prove anything; they are trusted to agree with the definitions, as in
   Lean, and the tests compare the two (`#eval` runs the definitions, compiled code the

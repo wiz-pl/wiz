@@ -170,8 +170,8 @@ module of its own: `W` is a byte, compiled as its bits. -/
 def sealNat8 : String := "import Word
 sealed inductive W where
   | private mk (toNat : Nat)
-extern \"wiz_word_of_bits\" W.ofBits : NatObj → W
-extern \"wiz_word_to_bits\" W.toBits : W → NatObj
+extern \"wiz_word_of_bits\" W.ofBits : Word.NatObj → W
+extern \"wiz_word_to_bits\" W.toBits : W → Word.NatObj
 attribute [implemented_by W.ofBits W.toBits] W.mk
 def W.of (n : Nat) : W := .mk (Nat.mod n 256)
 def W.get : W → Nat
@@ -281,17 +281,17 @@ def reprGroup : Group where
     { name := "22k: the words are sealed: UIntN 8 is not IntN 8 or a look-alike, and out-of-range words can't be built (R5)", run := fun _ => do
         -- the R5 probe: `.mk (n + 300) : UIntN 8` built an out-of-range word, on which the
         -- kernel's definitions and the compiled natives disagreed; this case is its regression
-        let errs ← sealErrors ("import Word\ndef big (n : Nat) : UIntN 8 := .mk (n + 300)\n" ++
-          "def main : Nat := (big 0).toNat + (UIntN.not (big 0)).toNat\n")
-        check (errs.size > 0 && (errs[0]!.splitOn "'UIntN.mk' is private to module Word").length > 1) s!"{errs}"
-        for d in ["def f (x : IntN 8) : UIntN 8 := x", "def f (x : UIntN 8) : IntN 8 := x",
-            "inductive MyU (w : Nat) where\n  | mk (toNat : Nat)\ndef f (x : MyU 8) : UIntN 8 := x"] do
+        let errs ← sealErrors ("import Word\ndef big (n : Nat) : Word.UIntN 8 := .mk (n + 300)\n" ++
+          "def main : Nat := (big 0).toNat + (Word.UIntN.not (big 0)).toNat\n")
+        check (errs.size > 0 && (errs[0]!.splitOn "'Word.UIntN.mk' is private to module Word").length > 1) s!"{errs}"
+        for d in ["def f (x : Word.IntN 8) : Word.UIntN 8 := x", "def f (x : Word.UIntN 8) : Word.IntN 8 := x",
+            "inductive MyU (w : Nat) where\n  | mk (toNat : Nat)\ndef f (x : MyU 8) : Word.UIntN 8 := x"] do
           sealFails ("import Word\n" ++ d ++ "\n") "type mismatch"
-        sealFails "import Word\ndef e : UIntN 8 = IntN 8 := rfl\n" "not definitionally equal"
+        sealFails "import Word\ndef e : Word.UIntN 8 = Word.IntN 8 := rfl\n" "not definitionally equal"
         -- the conversions are the identity on the bits
-        okLib "import Word\n#term (UIntN.toIntN (UIntN.ofNat 8 200)).toNat\n#term (IntN.toUIntN (IntN.ofNeg 8 1)).toNat\n" ["200", "255"] },
+        okLib "import Word\n#term (Word.UIntN.toIntN (Word.UIntN.ofNat 8 200)).toNat\n#term (Word.IntN.toUIntN (Word.IntN.ofNeg 8 1)).toNat\n" ["200", "255"] },
     { name := "22k: a native representation needs a sealed type and a private constructor", run := fun _ => do
-        let natives := "extern \"wiz_word_of_bits\" W.ofBits : NatObj → W\nextern \"wiz_word_to_bits\" W.toBits : W → NatObj\n" ++
+        let natives := "extern \"wiz_word_of_bits\" W.ofBits : Word.NatObj → W\nextern \"wiz_word_to_bits\" W.toBits : W → Word.NatObj\n" ++
           "attribute [implemented_by W.ofBits W.toBits] W.mk\n"
         sealFails ("import Word\ninductive W where\n  | private mk (toNat : Nat)\n" ++ natives) "needs `sealed inductive W`"
         sealFails ("import Word\nsealed inductive W where\n  | mk (toNat : Nat)\n" ++ natives) "needs a private constructor" },

@@ -56,7 +56,7 @@ So `find` on a path of length k went from Θ(k·N) to Θ(k); a union from Θ(N) 
 `U64Array`, not `Array`: `Array` (`lib/Std.wiz`) is an axiom whose operations are
 `extern`, so `#eval` of the e-graph would panic ("foreign functions only run in compiled
 code"), and the `scry-egraph` cases run most graphs under the interpreter. `U64Array` is
-a sealed `List U64` *model* with `implemented_by` natives: the interpreter and the
+a sealed `List Word.U64` *model* with `implemented_by` natives: the interpreter and the
 kernel see the model (the same list as before, so the examples' `#eval` still works),
 compiled code (C, LLVM) uses the runtime's `uint64_t` array. The natives are registered
 once in `lib/WordArray.wiz` and already have ledger rows, so using the type here adds no
@@ -68,7 +68,7 @@ The store's relation tuples were already a `U32Array` (`relTuples`), but both re
 converted the whole column to a list and then sliced it once per row:
 
 ```wiz no-check
-let flat := List.map UIntN.toNat (U32Array.toList s.relTuples);   -- O(tuples)
+let flat := List.map Word.UIntN.toNat (U32Array.toList s.relTuples);   -- O(tuples)
 List.take arity (List.drop (lo + j * arity) flat)                  -- O(tuples) per row
 ```
 
@@ -95,7 +95,7 @@ with its `.expected` golden) and the `=scry-c2wil` spill fixtures.
 | `scry/src/Scry/CstStore.wiz` (222, two reads; 558) | `rowAt row i` / `List.getD row (i + 1)` on a *tuple* row passed in as a list | Θ(arity) per column read; rows are per token | the columns already are `U32Array`; the list is the per-token row handed to the optic, and making rows arrays is a cross-package change (`CstOptics`, the taint passes) |
 | `scry/src/Scry/CstOptics.wiz` (70) | a tuple column (`t.tuples`, by index) | Θ(#tuples) per column | the tuple table is a list in the CST store's public record |
 | `scry/src/Scry/Lower.wiz` (106–107, 125, 1636, 2477) | `blocks i`, `b.stmts p`, `pre.texts f` | Θ(#blocks) per terminator; Θ(#stmts) per position | the lowering pass holds the block/statement tables |
-| `lib/Scry/Analysis.wiz` `Scry.Analysis.nthD` (91–94; used at `RuleTaint.wiz:746`, `Taint.wiz:255`) | row columns in taint transfer | Θ(arity) per column | a U64 row's arity is small and fixed by the relation |
+| `lib/Scry/Analysis.wiz` `Scry.Analysis.nthD` (91–94; used at `RuleTaint.wiz:746`, `Taint.wiz:255`) | row columns in taint transfer | Θ(arity) per column | a Word.U64 row's arity is small and fixed by the relation |
 | `hdl/src/Hdl/Display.wiz` `Display.romGo` | `List.take`/`List.drop` at each binary-search level | Θ(N) per level, Θ(N log N) | small circuit tables, and the result is a proof-carrying ROM |
 | `lib/Plot.wiz` `Plot.thin` | `List.drop` per sampled point | Θ(N) per point, Θ(N²) for the pass | plotting only; the input is a sampled list |
 

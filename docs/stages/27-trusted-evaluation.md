@@ -19,7 +19,7 @@ Lean's `native_decide` (`Lean.ofReduceBool`).
 * as the **whole body of a definition** with a type and no parameters or universe
   parameters, whose type is an equation `a = b` between closed terms;
 * at a **first-order data** type: inductive data, enumerations, `Unit`, pairs and
-  structures, numbers, words (`UIntN`, `BitVec`, through their native representation's
+  structures, numbers, words (`Word.UIntN`, `BitVec`, through their native representation's
   model). Functions, codata, types and erased (quantity-0) fields that are not proofs
   are refused. An erased proof (a constructor's index equation, a word's range proof
   `Nat.lt n (2^w) = .true`) is not at run time: the read-back builds it, from `Unit`,

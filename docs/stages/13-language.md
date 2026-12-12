@@ -690,10 +690,10 @@ def cls : Nat → Nat
 def sum : Nat → Nat
   | 0 => 0
   | n + 1 => n + 1 + sum n      -- structural: `n + 1` is `.succ n`
-def op (b : U8) : Nat := match b with
+def op (b : Word.U8) : Nat := match b with
   | 0x3F => 1
   | 0 => 2
-  | _ => 3                      -- required: numerals don't cover U8
+  | _ => 3                      -- required: numerals don't cover Word.U8
 ```
 
 **At `Nat`** (the `builtin nat` type) a numeral pattern is its constructors, peeled one
@@ -711,12 +711,12 @@ numeral patterns this way (`patOf`, `selfhost/Frontend.wiz`).
 **At other types** a literal is an equality test. For a column of type `T` whose first
 row has a literal `l`, the column is compared with `T.beq x l`, where `T` is the first
 type in the chain of definitions the column's type unfolds through that has a `T.beq`
-(`BitVec 8`, then `UIntN 8`; `IntN w`; `String`, with `import Text`). The literal is
+(`BitVec 8`, then `Word.UIntN 8`; `Word.IntN w`; `String`, with `import Text`). The literal is
 elaborated at the column's type (numerals through `OfNat`, 7e). The test is a new
 `Bool` column in front of the column (`compileLitTest`): rows with `l` want `.true`
 (and `_` in the column), rows with another literal `.false` (keeping theirs for the next
 test), and catch-all rows `_`. The branches learn nothing about `x`. Literals don't
-cover a type, so the column needs a catch-all row: "a match on literals of type U8 needs
+cover a type, so the column needs a catch-all row: "a match on literals of type Word.U8 needs
 a catch-all case (`_` or a variable) after them". In the same column only literals,
 `_` and variables are allowed; `n + k` is for `Nat` only; a literal on a data type
 without `T.beq` is "a literal pattern needs Nat, or a type T with literals and an

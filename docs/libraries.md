@@ -28,7 +28,7 @@ structural recursion. `map_map`, `get_set` and `get_map` go through equations su
 `Vec.map_cons : map f (cons x xs) = cons (f x) (map f xs)`, which hold only up to casts at
 the element type and are proved with the Prelude's axiom `castRefl` (below).
 
-`lib/BitVec.wiz` (`import BitVec`): `BitVec n` (since [22h](stages/22-numbers.md), `UIntN n` under another name), a `Nat` below `2^n` by construction
+`lib/BitVec.wiz` (`import BitVec`): `BitVec n` (since [22h](stages/22-numbers.md), `Word.UIntN n` under another name), a `Nat` below `2^n` by construction
 (every operation reduces mod `2^n`). Wrapping `add`/`sub`/`neg`/`mul`, `udiv`/`umod`,
 `and`/`or`/`xor`/`not`, `shl`/`lshr`/`ashr`, `getBit`, `msb`, `beq`/`ult`/`ule`/`slt`/`sle`,
 `concat`, `extract hi lo`, `zeroExtend`, `signExtend`, and `toVec`/`ofVec` (to and
@@ -66,9 +66,9 @@ lemmas `BitVec.and_zero_left`/`and_one_left`/`and_zero_toNat` and the fill-by-va
 stage `BitVec.fillWord`/`shrStageK` (a symbolic fill value, so a probe's `Nat` steps are
 genuine equations). For arithmetic shifts `Bits.sub_one_high` and `Bits.sub_pow_ones` are
 the ones-fill identities, `Bits.pow_add`/`pow_sub`/`dec_mul`/`add_sub_one` are its `Nat`
-lemmas, and `IntN.shiftRight_pos_toNat`/`neg_toNat`/`neg_ones_toNat` read
-`IntN.shiftRight` (the `BitVec.ashr` of `lib/BitVec.wiz`) in `toNat` form; they use the
-now-public `IntN.shiftRightBody`/`IntN.below_toNat` of `lib/Word.wiz`. This is the lemma set the RV core's barrel shifter proofs need (SLLI is closed;
+lemmas, and `Word.IntN.shiftRight_pos_toNat`/`neg_toNat`/`neg_ones_toNat` read
+`Word.IntN.shiftRight` (the `BitVec.ashr` of `lib/BitVec.wiz`) in `toNat` form; they use the
+now-public `Word.IntN.shiftRightBody`/`Word.IntN.below_toNat` of `lib/Word.wiz`. This is the lemma set the RV core's barrel shifter proofs need (SLLI is closed;
 the right-shift instruction probes are blocked on a conversion limitation, see
 `wiz-notes/rv-shift-lemmas.md`). It imports `BitBlast` for `Bits.low`, so it is a proof
 module, not part of `BitVec` itself.
@@ -265,7 +265,7 @@ Signals are written with operators: `c + 1`, `x &&& ~~~y`, `s.left === 0`,
 
 * **Classes.** `+ - * -x` and numerals are the numeric classes (`Add` … `OfNat`, HD9).
   The bitwise operators are new classes in the prelude, as in Lean: `AndOp`, `OrOp`,
-  `XorOp`, `Complement`, `ShiftLeft`, `ShiftRight`, with instances for `Nat`, `UIntN w`
+  `XorOp`, `Complement`, `ShiftLeft`, `ShiftRight`, with instances for `Nat`, `Word.UIntN w`
   (and so `BitVec n`) and signals. The shifts take the amount as a `Nat`: a fixed amount
   is what hardware shifts by wiring (a concatenation with `k` zeros and a slice; no
   shifter; by `n` or more places, `0`).
@@ -342,9 +342,9 @@ def Uart.onlyThat_a5 :     -- the loopback reports byte 0xa5 and nothing else, f
   `P 0 … P (n-1)` gives `∀ k < n, P k`), `Bool.all`/`Bool.forall9` (a Boolean check of all
   2^9 inputs, `refl Bool.true`, holds at every input), `Bool.indP` (Bool elimination into
   `Prop`), and small Nat facts (`Nat.lt_succ_split`, `Nat.lt_to_succ`, `Nat.lt_self_succ`,
-  `Nat.eq_of_beq`). Word equality from numbers is `UIntN.ext` (lib/Word.wiz): since
+  `Nat.eq_of_beq`). Word equality from numbers is `Word.UIntN.ext` (lib/Word.wiz): since
   words carry their range (stage 22k), a word is not definitionally `BitVec.mk` of its
-  number, so the H14 T2 proofs call `UIntN.ext` directly.
+  number, so the H14 T2 proofs call `Word.UIntN.ext` directly.
 
 The examples: the UART transmitter's line is high whenever it is idle, at every cycle;
 the loopback delivers the byte sent within 45 cycles and reports no other, for ever
@@ -361,7 +361,7 @@ delivers each byte 41 cycles after it is accepted, for every input trace and byt
 
 Not done: sequences with repetition (SEREs; planned as monitor circuits), stuttering
 invariance as a theorem, a deep embedding printable as SVA, notation (□, ◇, `|->`:
-dsl-ergo, stacked on this), case splits on neutral bits (they need the range of `UIntN` in
+dsl-ergo, stacked on this), case splits on neutral bits (they need the range of `Word.UIntN` in
 the sealed type; wishful `uintn-range-proof`), a tactic for the Bool case splits.
 
 ## H14 T2: the iCEstick UART, temporal properties
@@ -439,7 +439,7 @@ counter (the counter lemmas `Rx.incs` are already per value).
   (one field) composes fine (`Tx.frame`).
 * Missing in the library, now in lib/Trace.wiz (see H14 T): `Mealy.simulatesInv`,
   `Mealy.follows`, `Mealy.seq`, `Nat.All`, `Bool.forall9`, `Bool.indP`. (Word equality
-  from numbers is `UIntN.ext`, lib/Word.wiz; the old `BitVec.eqOfNat` helper is gone:
+  from numbers is `Word.UIntN.ext`, lib/Word.wiz; the old `BitVec.eqOfNat` helper is gone:
   its `rfl` premises do not hold once a word carries its range.)
 * The temporal vocabulary had no *rigid (local) variables* (SVA's `(go, v = data) |=> …`):
   `Tx.frameTL` quantifies the byte outside the formula. `TL.during` reads its formula at
@@ -1391,7 +1391,7 @@ checks (about ten minutes) are `hdl/examples/hdl-verified-full.wiz`, run on dema
 `wiz check --trust-native hdl/examples/hdl-verified-full.wiz`.
 
 **What was hard (findings).** `sat_decide` (28b/28c, PRs #197/#208) was meant to do the word-level
-units, but: (F1) it is Boolean only, and nothing bit-blasts `UIntN`/`BitVec` (the bit
+units, but: (F1) it is Boolean only, and nothing bit-blasts `Word.UIntN`/`BitVec` (the bit
 library, #167, is one-bit; the Nat div/mod lemmas a bridge needs don't exist); (F2) `unfold`
 left a definition by cases on a numeral as a raw eliminator (PR #224); (F5) its
 certificate check costs about 0.3 s per LRAT step, so a 6-bit adder's commutativity
@@ -1758,7 +1758,7 @@ bytes.
 
 `Bytes.ofArray a`/`Bytes.toArray b` (in `Std`, where `Array` is) convert to and from an
 `Array Nat`, each element mod 256. `import Data.WordBytes` adds `Bytes.ofU8s`/`toU8s`
-(`List U8`); `U8Array ↔ Bytes` is not there yet (stage 29). `FS.readBytes`,
+(`List Word.U8`); `U8Array ↔ Bytes` is not there yet (stage 29). `FS.readBytes`,
 `File.readBytes` and `Fd.read` hand back `Bytes` (9k).
 
 **The interpreters.** `#eval` and `#run` cannot call C, so they implement the nine
@@ -1778,12 +1778,12 @@ computed by the same code a proof can see. Both are checked by the `library` gro
 
 | module | contents | test group |
 |--------|----------|------------|
-| `lib/Sha.wiz` (`import Sha`) | SHA-256 (FIPS 180-4) of a byte string: `Sha.sha256 : List U8 → List U8` is the 32-byte digest, big-endian as the standard writes it; `Sha.sha256Hex` renders it in lower-case hex (64 characters); `Sha.sha256Bytes` and `Sha.sha256BytesHex` are the same over a `Bytes` buffer | `=library` |
-| `lib/Encoding.wiz` (`import Encoding`) | base64 (RFC 4648, standard alphabet with `=` padding) and hex, in both directions, over `List U8` and over `Bytes`: `hexEncode`/`hexDecode`, `base64Encode`/`base64Decode`, and the four `…Bytes` forms | `=library` |
+| `lib/Sha.wiz` (`import Sha`) | SHA-256 (FIPS 180-4) of a byte string: `Sha.sha256 : List Word.U8 → List Word.U8` is the 32-byte digest, big-endian as the standard writes it; `Sha.sha256Hex` renders it in lower-case hex (64 characters); `Sha.sha256Bytes` and `Sha.sha256BytesHex` are the same over a `Bytes` buffer | `=library` |
+| `lib/Encoding.wiz` (`import Encoding`) | base64 (RFC 4648, standard alphabet with `=` padding) and hex, in both directions, over `List Word.U8` and over `Bytes`: `hexEncode`/`hexDecode`, `base64Encode`/`base64Decode`, and the four `…Bytes` forms | `=library` |
 
 The two directions are separate functions, not a `Codec` class: a decoder has to report
 why the text is not valid, so it returns `Except String` — the bytes in `.ok`, the reason
-in `.error`. A byte is a `U8`, a `Nat` below 256 (`lib/Word.wiz`); `Sha` imports
+in `.error`. A byte is a `Word.U8`, a `Nat` below 256 (`lib/Word.wiz`); `Sha` imports
 `Encoding` (for `sha256Hex`), and neither module needs I/O.
 
 **Lengths and padding.** `Sha.sha256` pads the bytes it is given (a `1` bit, zeros up to
@@ -1806,12 +1806,12 @@ import Deriving
 import Sha
 import Encoding
 
-def toBytes : List Char → List U8
+def toBytes : List Char → List Word.U8
   | .nil => .nil
-  | .cons c cs => .cons (U8.ofNat (Char.code c)) (toBytes cs)
-def bytes (s : String) : List U8 := toBytes (String.chars s)
+  | .cons c cs => .cons (Word.U8.ofNat (Char.code c)) (toBytes cs)
+def bytes (s : String) : List Word.U8 := toBytes (String.chars s)
 
-def hexOf (r : Except String (List U8)) : String := match r with
+def hexOf (r : Except String (List Word.U8)) : String := match r with
   | .ok bs => Encoding.hexEncode bs
   | .error e => e
 
@@ -1937,8 +1937,8 @@ library gives an `Add` instance and gets `+`; it may also give a mixed one (`HMu
 |------|-------|----------|-----------|
 | `Nat` | Prelude | native literals | `+ - * / %` (natural subtraction: `2 - 3 = 0`) |
 | `Int` | `lib/Int.wiz` | `5`, `-5` | `+ - * / %`, prefix `-` |
-| `UIntN w` (`U8` … `U64`, `USize`, `BitVec n`) | `lib/Word.wiz` | wrap around, with a warning: `(300 : U8) = 44` | `+ - * / %`, `-` (wrapping) |
-| `IntN w` (`I8` … `I64`) | `lib/Word.wiz` | `-7 : I32` | `+ - * -`, signed `/ %` (truncating, as Rust) |
+| `Word.UIntN w` (`Word.U8` … `Word.U64`, `Word.USize`, `BitVec n`) | `lib/Word.wiz` | wrap around, with a warning: `(300 : Word.U8) = 44` | `+ - * / %`, `-` (wrapping) |
+| `Word.IntN w` (`Word.I8` … `Word.I64`) | `lib/Word.wiz` | `-7 : Word.I32` | `+ - * -`, signed `/ %` (truncating, as Rust) |
 | `UInt64`, `Float64` | `lib/IO.wiz` | through `ofNat` | `+ - * /` (and `%` for `UInt64`) |
 
 * **`Int`** is `ofNat n | negSucc n`, as in Lean. Arithmetic is defined by cases on the
@@ -1947,20 +1947,20 @@ library gives an `Add` instance and gets `+`; it may also give a mixed one (`HMu
   magnitudes (an `Int` is a small object holding a number; no native signed numbers
   yet). `builtin int := Int` makes `#eval`, `#run` and compiled `main` print `-10`
   instead of `.negSucc 9` (a printing hint, not an axiom: `#print axioms` lists nothing
-  for it). Division truncates (`-7 / 2 = -3`, `-7 % 2 = -1`), like `IntN` and C. Also
+  for it). Division truncates (`-7 / 2 = -3`, `-7 % 2 = -1`), like `Word.IntN` and C. Also
   `Int.natAbs`, `Int.toNat` (negatives to 0), `Int.lt`/`le`/`beq`, and lemmas
   `Int.neg_neg`, `Int.add_zero`, `Int.zero_add`, `Int.mul_one`, `Int.one_mul`,
   `Int.mul_zero`, `Int.zero_mul`, `Int.sub_zero`, `Int.natAbs_neg`, `Int.lt_irrefl`,
   `Int.abs` with `Int.abs_mul`, `Int.abs_neg`. The ring laws, `int_ring!` and the order
   are in lib/IntRing.wiz and lib/IntOrder.wiz ("Arithmetic", below).
-* **Words.** One set of instances at `UIntN w` serves `U8 … U64` and `BitVec n` (aliases
-  are seen through). `UIntN w` and `IntN w` have the same shape but are sealed, different
-  types (22k), so `-7 / 2 : I32` is signed division and `x / 2 : U32` unsigned. Their
+* **Words.** One set of instances at `Word.UIntN w` serves `Word.U8 … Word.U64` and `BitVec n` (aliases
+  are seen through). `Word.UIntN w` and `Word.IntN w` have the same shape but are sealed, different
+  types (22k), so `-7 / 2 : Word.I32` is signed division and `x / 2 : Word.U32` unsigned. Their
   constructors are private to `lib/Word.wiz` and carry the proof that the bits are below
   `2^w` (22l, erased): build a word with `ofNat`, read it with `toNat`, and use
-  `UIntN.toNat_lt` for the range (`UIntN.ext`: same bits, same word; `UIntN.cases1`, in
-  `lib/BitVec.wiz`: a one-bit word is 0 or 1). Compiled, `a + b : U32` is the native `wiz_word_add` (the dictionary is
-  inlined away), as `UIntN.add a b` was.
+  `Word.UIntN.toNat_lt` for the range (`Word.UIntN.ext`: same bits, same word; `Word.UIntN.cases1`, in
+  `lib/BitVec.wiz`: a one-bit word is 0 or 1). Compiled, `a + b : Word.U32` is the native `wiz_word_add` (the dictionary is
+  inlined away), as `Word.UIntN.add a b` was.
 
 ## Arithmetic: laws, orders and ring normalisers
 
@@ -2103,8 +2103,8 @@ instead of one `rw` per step.
 
 `lib/WordArray.wiz` (`U8Array`, `U32Array`, `U64Array`): list models with laws, run
 natively in compiled code, updated in place when unique. `lib/WordMap.wiz`
-(`U64Map V`) and `lib/Intern.wiz` (`InternTable`, ids as `U32`) use the persistent map
-as the model (`PMap U64 V` and `PMap String U32`) and a native hash table in compiled
+(`U64Map V`) and `lib/Intern.wiz` (`InternTable`, ids as `Word.U32`) use the persistent map
+as the model (`PMap Word.U64 V` and `PMap String Word.U32`) and a native hash table in compiled
 code, so `insert`, `find` and `erase` (and `intern`) are O(log n) in the kernel,
 `#eval` and `#run`, and the natives `empty`/`insert`/`erase`/`find`/`size`/`ofList`/
 `toList` (and `intern`/`lookup`/`find` for a table) are the compiled representation.
@@ -2124,9 +2124,9 @@ wins).
 
 Keys are ordered by a `Compare` instance (`compare : K → K → Ordering`), declared in
 `lib/Compare.wiz` with instances for `Nat` (through the native `Nat.lt`/`Nat.beq`),
-`U64` (`U64.cmp`, unsigned) and `String` (`String.compare`, lexicographic); define one
+`Word.U64` (`Word.U64.cmp`, unsigned) and `String` (`String.compare`, lexicographic); define one
 instance to use any other key type. `PSet` and the map
-algorithms are key-generic, and so is `U64Map` now (its model is `PMap U64 V`). `size`
+algorithms are key-generic, and so is `U64Map` now (its model is `PMap Word.U64 V`). `size`
 and the balance checks are O(1) (the
 subtree size is stored in each node), so `insert`, `erase`, `find` and `contains` are
 O(log n) worst case, `toList`, `keys` and `foldl` are O(n), and `fromList` is
@@ -2135,7 +2135,7 @@ O(n log n) for a list in arbitrary order.
 Only `find_empty` and `size_empty` are proved on the definitions; `find_insert`,
 `find_erase` and `size_insert` (and the sortedness and balance invariants across
 rotations) are checked by the tests rather than proved — for `PMap`, `PSet` and
-`U64Map` (which is `PMap U64 V`). Examples: `examples/persistent.wiz`
+`U64Map` (which is `PMap Word.U64 V`). Examples: `examples/persistent.wiz`
 (the checks, group `persistent`) and `examples/persistent-bench.wiz`. The representation,
 complexity, persistence guarantees and the benchmark plan are in
 `wiz-notes/persistent-data.md`.

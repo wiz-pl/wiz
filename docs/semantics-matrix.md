@@ -48,9 +48,9 @@ listed below. A cell with no comparison is not evidence.
 Every shift count is a `Nat`, so no count is negative (`lib/Int.wiz`'s unbounded
 `Int` has no shift operation). The rules are total for every count `k`:
 
-* `UIntN.shiftLeft a k = (a * 2^k) mod 2^w` and `UIntN.shiftRight a k = a / 2^k`;
+* `Word.UIntN.shiftLeft a k = (a * 2^k) mod 2^w` and `Word.UIntN.shiftRight a k = a / 2^k`;
   both are `0` for `k >= w`.
-* `IntN.shiftLeft` is the same bits as unsigned; `IntN.shiftRight` is
+* `Word.IntN.shiftLeft` is the same bits as unsigned; `Word.IntN.shiftRight` is
   arithmetic, `floor(a / 2^k)`, so it is `0` for `k >= w` when `a >= 0` and
   `-1` (all ones) when `a < 0`.
 * `Nat.shiftLeft a k = a * 2^k` and `Nat.shiftRight a k = a / 2^k` (floor).
@@ -62,10 +62,10 @@ Every shift count is a `Nat`, so no count is negative (`lib/Int.wiz`'s unbounded
   `(a << k) | (a >> (w - k))`: for `k >= w` the left shift is `0` and
   `Nat.sub w k` is `0`, so the composition is `a` (also at `k = 0`).
 
-### `UIntN w` (unsigned words, widths 0 … 128)
+### `Word.UIntN w` (unsigned words, widths 0 … 128)
 
 One row per boundary pattern; the columns are the widths. `expected` is
-the value of `.toNat` (for `IntN`, the bits), so a negative number shows
+the value of `.toNat` (for `Word.IntN`, the bits), so a negative number shows
 its two's-complement pattern.
 
 | cell | 0 | 1 | 7 | 8 | 15 | 16 | 31 | 32 | 63 | 64 | 128 | sources | derivation |
@@ -241,10 +241,10 @@ its two's-complement pattern.
 | `p64>>64` | – | – | – | – | – | – | – | – | – | – | `1` | W L | a representation boundary of the runtime (2^63 or 2^64) |
 | `p64<<64` | – | – | – | – | – | – | – | – | – | – | `0` | W L | a representation boundary of the runtime (2^63 or 2^64) |
 
-### `IntN w` (two's complement, widths 0 … 128)
+### `Word.IntN w` (two's complement, widths 0 … 128)
 
 One row per boundary pattern; the columns are the widths. `expected` is
-the value of `.toNat` (for `IntN`, the bits), so a negative number shows
+the value of `.toNat` (for `Word.IntN`, the bits), so a negative number shows
 its two's-complement pattern.
 
 | cell | 0 | 1 | 7 | 8 | 15 | 16 | 31 | 32 | 63 | 64 | 128 | sources | derivation |
@@ -716,13 +716,13 @@ its two's-complement pattern.
   shifts by `0, 1, w-1, w, w+1, 2^32-1, 2^32, 2^64-1`, div/mod by zero, the
   runtime's representation boundaries (`2^63`, `2^64`) and the
   UTF-8/NUL/astral text cases.
-* **Huge shifts agree in the model now.** `UIntN.shiftLeft` used to unfold to
+* **Huge shifts agree in the model now.** `Word.UIntN.shiftLeft` used to unfold to
   `ofNat w (Nat.shiftLeft a.toNat k)` for every `k`, so the model built `2^k`
   even when `k >= w` made the result `0`; at `k >= 2^32` Lean's `Nat.shiftLeft`
   panicked ("Nat.shiftl exponent is too big") while compiled code returned `0`.
   The definition now caps the exponent at the width (`Word.min k w`,
   `lib/Word.wiz`), so `[W]`, `[L]` and the kernel all give `0` (and `-1` for
-  a negative `IntN.shiftRight`).
+  a negative `Word.IntN.shiftRight`).
   Huge `Nat.shiftRight` counts are short-circuited to `0` in the model's native
   table (`natNative?`), so `a >> 2^64-1` no longer walks `2^64-1` steps.
 * **The self-hosted frontend cannot import `Word`.** It has no `term.eq`, so
@@ -738,7 +738,7 @@ its two's-complement pattern.
 | `intn.1.1>> huge` | the matrix expected `0`, C gave `1` | the **matrix** was wrong: at width 1 the numeral `1` is the signed value `-1`, so an arithmetic shift keeps `1` (all ones). The generator now reads the signed value; C was right |
 | `uintn.0.1%max`, `uintn.0.0 lt 1`, … | the matrix expected the values of 1 at width 0 | the **matrix** was wrong: width 0 has one value, `0`; the generator now masks every unsigned operand at its width |
 | `text..surrogate round trip` | the harness used `String.length (Bytes.toUtf8 …)` (`Except String String`) | the **harness** expression was wrong; the value (`1`, U+FFFD) was right |
-| `uintn.*.max<<huge`, `intn.*.*<<huge` (and the new `2^32-1`/`2^32`/`2^64-1` rows) | the model panicked with "Nat.shiftl exponent is too big"; C gave `0` / all ones | the **model** was wrong: `UIntN.shiftLeft` now caps the exponent at the width (`Word.min k w`, the documented word rule). The huge word cells are no longer compiled-only |
+| `uintn.*.max<<huge`, `intn.*.*<<huge` (and the new `2^32-1`/`2^32`/`2^64-1` rows) | the model panicked with "Nat.shiftl exponent is too big"; C gave `0` / all ones | the **model** was wrong: `Word.UIntN.shiftLeft` now caps the exponent at the width (`Word.min k w`, the documented word rule). The huge word cells are no longer compiled-only |
 | `nat..(2^100)>>2^32`, `nat..1>>2^32-1`, … | the model walked `2^32` steps (or hung) | the **native table** was too literal: `a >> k` is `0` once `k` is past `a`'s bit length, which is now tested before the shift. `0 << k` is likewise `0` without building `2^k` |
 
 After those fixes every cell that a backend can express agrees; the run report
@@ -777,7 +777,7 @@ kernel` on this machine).
   part of its value), `-0.0` keeps its sign as `-0E0`, and infinity prints
   `Infinity`/`-Infinity`. The cells pin the observable values (including
   subnormals, overflow and the round-to-even ties at `2^53`).
-* **No rotate primitive.** Neither `UIntN`/`IntN` nor `BitVec` has
+* **No rotate primitive.** Neither `Word.UIntN`/`Word.IntN` nor `BitVec` has
   `rotateLeft`/`rotateRight`. The `rotl` cells pin the composition
   `(a << k) | (a >> (w - k))`. It is total: for `k >= w` the left shift is `0`
   and `Nat.sub w k` is `0`, so the composition is `a` (the same as `k = 0`);
@@ -817,7 +817,7 @@ kernel` on this machine).
   `Bytes.size` counts UTF-8 bytes. The trap is that an astral character is 1
   `String` character and 4 bytes. `Bytes.get` past the end is `0` (the total
   `Bytes.at` is `none`).
-* **Width 0** is an inhabited type (`UIntN 0` has one value, `0`); all arithmetic
+* **Width 0** is an inhabited type (`Word.UIntN 0` has one value, `0`); all arithmetic
   gives `0`, `2^0 - 1 = 0`, and `min = max = 0`. The docs only say "a number of
   bits below `2^w`", so the width-0 row is the specification by construction.
 * **The self-hosted backend's `Nat` is 63 bits and wraps** (`selfhost/rt.c:51-54`,

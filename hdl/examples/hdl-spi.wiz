@@ -116,7 +116,7 @@ def loopSweep : Bool :=
 def transferBytes : Bool :=
   allTrue (Hdl.Core.map (fun (mode : Nat) =>
     allTrue (Hdl.Core.map (fun (n : Nat) =>
-      Nat.beq (BitVec.toNat (Hdl.Spi.transferLoop mode (U8.ofNat n))) n) (units 256)))
+      Nat.beq (BitVec.toNat (Hdl.Spi.transferLoop mode (Word.U8.ofNat n))) n) (units 256)))
     (units 4))
 
 ------------------------------------------------------------------------------------

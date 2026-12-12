@@ -169,10 +169,10 @@ def group : Group where
           "def c (x y : Nat) : Nat := Nat.add (x).succ y\n#term b 5 2\n#term c 1 1") ["3", "3"] },
     { name := "an equation whose sides have holes solved later (eq-pending-metas)", run := fun _ =>
         okLib ("import Word\n" ++
-          "def wraps : (UIntN.add (U8.ofNat 250) (U8.ofNat 10)).toNat = 4 := refl 4\n" ++
-          "def w {ω n : Nat} (a : UIntN n) : Nat := n\n" ++
-          "def t : w (U8.ofNat 3) = 8 := refl 8\n" ++
-          "def t' : w (U8.ofNat 3) = 8 := rfl") },
+          "def wraps : (Word.UIntN.add (Word.U8.ofNat 250) (Word.U8.ofNat 10)).toNat = 4 := refl 4\n" ++
+          "def w {ω n : Nat} (a : Word.UIntN n) : Nat := n\n" ++
+          "def t : w (Word.U8.ofNat 3) = 8 := refl 8\n" ++
+          "def t' : w (Word.U8.ofNat 3) = 8 := rfl") },
     { name := "an instance problem in a definition's type is solved before its body", run := fun _ =>
         okLib ("import Prelude\nclass C (A : Type) where\n  f : A → Nat\n" ++
           "instance : C Bool := C.mk (fun _ => 3)\ndef t5 : C.f Bool.true = 3 := refl 3") },

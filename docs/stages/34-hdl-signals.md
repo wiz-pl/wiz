@@ -230,7 +230,7 @@ about the size is computed at run time — sizes stay erased bounds.
 The `hdl-signal` group pins the proved statements with `#check` (the rendered text, so a
 changed statement fails) and `#print axioms` (none for the algebraic ones; the
 four that mention a `Circuit` or compute `BitVec` literals inherit the library's trusted
-`Hw HwTy.El`/`UIntN` natives, exactly as `ofCircuit_at`/`ofCircuit_delay` do).
+`Hw HwTy.El`/`Word.UIntN` natives, exactly as `ofCircuit_at`/`ofCircuit_delay` do).
 
 A `partial def` knot is not a substitute: it has neither the delay discipline (a
 combinational loop diverges) nor a totality story, and it is opaque to the kernel, so a

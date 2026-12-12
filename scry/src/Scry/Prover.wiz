@@ -194,7 +194,7 @@ def Scry.Prover.invLocAdd (l : Nat) (M : List Nat) : List Nat :=
   if Scry.Prover.invLocMem l M then M else List.cons l M
 
 /-- Insert a row, keeping the relation (the flag is not needed here). -/
-def Scry.Prover.tupleInsert (t : Scry.Store.TupleRel) (row : List U64) : Scry.Store.TupleRel :=
+def Scry.Prover.tupleInsert (t : Scry.Store.TupleRel) (row : List Word.U64) : Scry.Store.TupleRel :=
   match Scry.Store.TupleRel.insert t row with
   | (t', _) => t'
 
@@ -202,11 +202,11 @@ def Scry.Prover.tupleInsert (t : Scry.Store.TupleRel) (row : List U64) : Scry.St
 and relation 13 is the EDB's location seeds **union** the invariant's derived locations. -/
 def Scry.Prover.invDb (db : Scry.Store.Db Nat) (inv : Scry.Prover.Inv) : Scry.Store.Db Nat :=
   let tRows := List.foldr (fun (p : Nat × Nat) (acc : Scry.Store.TupleRel) =>
-      Scry.Prover.tupleInsert acc [U64.ofNat p.1, U64.ofNat p.2])
+      Scry.Prover.tupleInsert acc [Word.U64.ofNat p.1, Word.U64.ofNat p.2])
     Scry.Store.TupleRel.empty inv.tainted;
   let dbT := Scry.Store.Db.setTupleAt db Scry.RuleTaint.rtTainted tRows;
   let lRows := List.foldr (fun (l : Nat) (acc : Scry.Store.TupleRel) =>
-      Scry.Prover.tupleInsert acc [U64.ofNat l])
+      Scry.Prover.tupleInsert acc [Word.U64.ofNat l])
     (Scry.Store.Db.tupleAt dbT Scry.RuleTaint.rtMTainted) inv.locations;
   Scry.Store.Db.setTupleAt dbT Scry.RuleTaint.rtMTainted lRows
 
@@ -232,11 +232,11 @@ def Scry.Prover.selectSources (db : Scry.Store.Db Nat) (selected : List Nat) : S
 /-- A claim row's column as a `Nat` (absent columns read as 0). `Scry.Taint` also
 declares a `rowNat`, and the trust ledger imports the whole library at once, where a name
 two modules declare is an error; this copy is named for the claim. -/
-def Scry.Prover.claimRowNat (row : List U64) (i : Nat) : Nat :=
-  UIntN.toNat (WordArray.List.getD row i (U64.ofNat 0))
+def Scry.Prover.claimRowNat (row : List Word.U64) (i : Nat) : Nat :=
+  Word.UIntN.toNat (WordArray.List.getD row i (Word.U64.ofNat 0))
 
 /-- The first two columns of a row. -/
-def Scry.Prover.rowPair (row : List U64) : Nat × Nat :=
+def Scry.Prover.rowPair (row : List Word.U64) : Nat × Nat :=
   (Scry.Prover.claimRowNat row 0, Scry.Prover.claimRowNat row 1)
 
 def Scry.Prover.showPair (p : Nat × Nat) : String :=
@@ -314,7 +314,7 @@ def Scry.Prover.checkLocationsClosed (p : Scry.Program Nat) (stI : Scry.Eval.Sta
 
 /-- A row's columns, rendered. An alert's path is a sequence of rows, so the whole row
 matters, not only the sink and its argument. -/
-def Scry.Prover.renderClaimRow (row : List U64) : String :=
+def Scry.Prover.renderClaimRow (row : List Word.U64) : String :=
   "(" ++ String.intercalate ","
     (List.map (fun i => Nat.repr (Scry.Prover.claimRowNat row i)) (Scry.Analysis.range (List.length row))) ++ ")"
 
@@ -344,8 +344,8 @@ def Scry.Prover.renderAtoms (m : Scry.Eval.Env Nat × List Nat) : List Scry.Atom
 -- ## Provenance witnesses through memory
 
 /-- A term variable's value as a `Nat` at a match. -/
-def Scry.Prover.termNat (env : List (Nat × U64)) (n : Nat) : Nat :=
-  UIntN.toNat (Scry.Eval.Term.eval env (Scry.Term.var n))
+def Scry.Prover.termNat (env : List (Nat × Word.U64)) (n : Nat) : Nat :=
+  Word.UIntN.toNat (Scry.Eval.Term.eval env (Scry.Term.var n))
 
 /-- The head row of a match, for a taint relation's argument list. -/
 def Scry.Prover.matchHeadPair (m : Scry.Eval.Env Nat × List Nat) (args : List Scry.Term) : Nat × Nat :=
@@ -364,7 +364,7 @@ def Scry.Prover.taintedAtomPair (body : List Scry.Atom) (env : Scry.Eval.Env Nat
 
 /-- A seed fact at `(n,v)`, with its relation name. -/
 def Scry.Prover.seedStep (st : Scry.Eval.State Nat) (n v : Nat) : Option String :=
-  let row := [U64.ofNat n, U64.ofNat v];
+  let row := [Word.U64.ofNat n, Word.U64.ofNat v];
   if Scry.Store.Db.memTuple st.db Scry.RuleTaint.rtSrc row then .some ("src" ++ Scry.Prover.showPair (n, v))
   else if Scry.Store.Db.memTuple st.db Scry.RuleTaint.rtParam row then .some ("param" ++ Scry.Prover.showPair (n, v))
   else if Scry.Store.Db.memTuple st.db Scry.RuleTaint.rtRetSrc row then
@@ -508,7 +508,7 @@ def Scry.Prover.cutMem (p : Nat) (cut : List Nat) : Bool := List.any (Nat.beq p)
 
 /-- Is `node` before `usePoint` in the EDB's dominance relation? -/
 def Scry.Prover.beforeHolds (st : Scry.Eval.State Nat) (node usePoint : Nat) : Bool :=
-  Scry.Store.Db.memTuple st.db Scry.RuleTaint.rtBefore [U64.ofNat node, U64.ofNat usePoint]
+  Scry.Store.Db.memTuple st.db Scry.RuleTaint.rtBefore [Word.U64.ofNat node, Word.U64.ofNat usePoint]
 
 /-- Is this use a write? The cut quantifies over writes (an index store and a copy
 destination); reads are facts for a future read property. -/

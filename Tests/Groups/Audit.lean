@@ -466,32 +466,32 @@ def wordProgram (ws : List (Nat × List Nat)) : String :=
   "def b2n : Bool → Nat\n  | .true => 1\n  | .false => 0\n" ++
   "def ks : List Nat := .cons 0 (.cons 1 (.cons 7 (.cons 31 (.cons 63 (.cons 64 (.cons 200 .nil))))))\n" ++
   "def vs : List Nat := .cons 1 (.cons 8 (.cons 33 (.cons 64 (.cons 100 .nil))))\n" ++
-  "def uPair (ω w : Nat) (a b : UIntN w) (rest : List Nat) : List Nat :=\n" ++
-  "  .cons (UIntN.add a b).toNat (.cons (UIntN.sub a b).toNat (.cons (UIntN.mul a b).toNat\n" ++
-  "  (.cons (UIntN.div a b).toNat (.cons (UIntN.mod a b).toNat (.cons (b2n (UIntN.beq a b))\n" ++
-  "  (.cons (b2n (UIntN.lt a b)) (.cons (b2n (UIntN.le a b)) (.cons (UIntN.land a b).toNat\n" ++
-  "  (.cons (UIntN.lor a b).toNat (.cons (UIntN.xor a b).toNat rest))))))))))\n" ++
-  "def iPair (ω w : Nat) (a b : IntN w) (rest : List Nat) : List Nat :=\n" ++
-  "  .cons (IntN.add a b).toNat (.cons (IntN.sub a b).toNat (.cons (IntN.mul a b).toNat\n" ++
-  "  (.cons (IntN.div a b).toNat (.cons (IntN.rem a b).toNat (.cons (b2n (IntN.beq a b))\n" ++
-  "  (.cons (b2n (IntN.lt a b)) (.cons (b2n (IntN.le a b)) (.cons (IntN.land a b).toNat\n" ++
-  "  (.cons (IntN.lor a b).toNat (.cons (IntN.xor a b).toNat rest))))))))))\n" ++
-  "def uShift (ω w : Nat) (a : UIntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
-  "  | .cons k ks, rest => .cons (UIntN.shiftLeft a k).toNat (.cons (UIntN.shiftRight a k).toNat\n" ++
-  "      (.cons (b2n (UIntN.testBit a k)) (uShift w a ks rest)))\n" ++
-  "def iShift (ω w : Nat) (a : IntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
-  "  | .cons k ks, rest => .cons (IntN.shiftLeft a k).toNat (.cons (IntN.shiftRight a k).toNat (iShift w a ks rest))\n" ++
-  "def uResize (ω w : Nat) (a : UIntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
-  "  | .cons v vs, rest => .cons (UIntN.resize v a).toNat (.cons (IntN.resize v a.toIntN).toNat (uResize w a vs rest))\n" ++
-  "def uOne (ω w : Nat) (a : UIntN w) (rest : List Nat) : List Nat :=\n" ++
-  "  .cons (UIntN.neg a).toNat (.cons (UIntN.not a).toNat (.cons (b2n (UIntN.msb a))\n" ++
-  "  (.cons (IntN.neg a.toIntN).toNat (.cons (IntN.not a.toIntN).toNat (.cons (b2n (IntN.isNeg a.toIntN))\n" ++
-  "  (.cons (IntN.natAbs a.toIntN) (.cons (IntN.ofNeg w a.toNat).toNat (.cons (a.toIntN.toUIntN).toNat\n" ++
+  "def uPair (ω w : Nat) (a b : Word.UIntN w) (rest : List Nat) : List Nat :=\n" ++
+  "  .cons (Word.UIntN.add a b).toNat (.cons (Word.UIntN.sub a b).toNat (.cons (Word.UIntN.mul a b).toNat\n" ++
+  "  (.cons (Word.UIntN.div a b).toNat (.cons (Word.UIntN.mod a b).toNat (.cons (b2n (Word.UIntN.beq a b))\n" ++
+  "  (.cons (b2n (Word.UIntN.lt a b)) (.cons (b2n (Word.UIntN.le a b)) (.cons (Word.UIntN.land a b).toNat\n" ++
+  "  (.cons (Word.UIntN.lor a b).toNat (.cons (Word.UIntN.xor a b).toNat rest))))))))))\n" ++
+  "def iPair (ω w : Nat) (a b : Word.IntN w) (rest : List Nat) : List Nat :=\n" ++
+  "  .cons (Word.IntN.add a b).toNat (.cons (Word.IntN.sub a b).toNat (.cons (Word.IntN.mul a b).toNat\n" ++
+  "  (.cons (Word.IntN.div a b).toNat (.cons (Word.IntN.rem a b).toNat (.cons (b2n (Word.IntN.beq a b))\n" ++
+  "  (.cons (b2n (Word.IntN.lt a b)) (.cons (b2n (Word.IntN.le a b)) (.cons (Word.IntN.land a b).toNat\n" ++
+  "  (.cons (Word.IntN.lor a b).toNat (.cons (Word.IntN.xor a b).toNat rest))))))))))\n" ++
+  "def uShift (ω w : Nat) (a : Word.UIntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
+  "  | .cons k ks, rest => .cons (Word.UIntN.shiftLeft a k).toNat (.cons (Word.UIntN.shiftRight a k).toNat\n" ++
+  "      (.cons (b2n (Word.UIntN.testBit a k)) (uShift w a ks rest)))\n" ++
+  "def iShift (ω w : Nat) (a : Word.IntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
+  "  | .cons k ks, rest => .cons (Word.IntN.shiftLeft a k).toNat (.cons (Word.IntN.shiftRight a k).toNat (iShift w a ks rest))\n" ++
+  "def uResize (ω w : Nat) (a : Word.UIntN w) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
+  "  | .cons v vs, rest => .cons (Word.UIntN.resize v a).toNat (.cons (Word.IntN.resize v a.toIntN).toNat (uResize w a vs rest))\n" ++
+  "def uOne (ω w : Nat) (a : Word.UIntN w) (rest : List Nat) : List Nat :=\n" ++
+  "  .cons (Word.UIntN.neg a).toNat (.cons (Word.UIntN.not a).toNat (.cons (b2n (Word.UIntN.msb a))\n" ++
+  "  (.cons (Word.IntN.neg a.toIntN).toNat (.cons (Word.IntN.not a.toIntN).toNat (.cons (b2n (Word.IntN.isNeg a.toIntN))\n" ++
+  "  (.cons (Word.IntN.natAbs a.toIntN) (.cons (Word.IntN.ofNeg w a.toNat).toNat (.cons (a.toIntN.toUIntN).toNat\n" ++
   "  (uShift w a ks (iShift w a.toIntN ks (uResize w a vs rest)))))))))))\n" ++
   "def uRow (ω w : Nat) (a : Nat) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
-  "  | .cons b bs, rest => uPair w (UIntN.ofNat w a) (UIntN.ofNat w b) (iPair w (IntN.ofNat w a) (IntN.ofNat w b) (uRow w a bs rest))\n" ++
+  "  | .cons b bs, rest => uPair w (Word.UIntN.ofNat w a) (Word.UIntN.ofNat w b) (iPair w (Word.IntN.ofNat w a) (Word.IntN.ofNat w b) (uRow w a bs rest))\n" ++
   "def uAll (ω w : Nat) (bs : List Nat) : List Nat → List Nat → List Nat\n  | .nil, rest => rest\n" ++
-  "  | .cons a as, rest => uOne w (UIntN.ofNat w a) (uRow w a bs (uAll w bs as rest))\n" ++
+  "  | .cons a as, rest => uOne w (Word.UIntN.ofNat w a) (uRow w a bs (uAll w bs as rest))\n" ++
   String.join (ws.map fun (w, xs) => s!"def xs{w} : List Nat := {wizList xs}\n") ++
   "def main : List Nat :=\n  " ++
   String.join (ws.map fun (w, _) => s!"uAll {w} xs{w} xs{w} (") ++ ".nil" ++ String.ofList (List.replicate ws.length ')') ++ "\n"
@@ -1057,7 +1057,7 @@ def cases (long : Bool) : List Case := [
   -- out-of-range word can't be built with `.mk` outside it (before, the definitions and the
   -- compiled natives disagreed on such a word: `not` gave 0 and 211)
   { name := "words: R5, a word can't be built with .mk outside lib/Word.wiz (the seal)", run := fun _ =>
-      Elab.failsLibs "import Word\ndef big (n : Nat) : UIntN 8 := .mk (n + 300)\n" "is private to module Word" }] ++
+      Elab.failsLibs "import Word\ndef big (n : Nat) : Word.UIntN 8 := .mk (n + 300)\n" "is private to module Word" }] ++
   paradoxCases
 
 def group : Group where

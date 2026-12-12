@@ -516,7 +516,7 @@ def Hdl.Spi.linkC (mode div : Nat) : Hdl.Core.Circuit (Hdl.Spi.LinkInW.code 8) (
 -- `miso = mosi`, so the received byte is the sent byte, in every mode.
 
 /-- The MSB-first bit sequence of a byte. -/
-def Hdl.Spi.bitsOf (x : U8) : List Bool :=
+def Hdl.Spi.bitsOf (x : Word.U8) : List Bool :=
   Hdl.Core.map (fun (k : Nat) => BitVec.getBit x (Nat.sub 7 k)) (Hdl.Core.upto 8 0)
 
 /-- Shift the first `k` bits of `bs` into `acc`, MSB first. -/
@@ -527,14 +527,14 @@ def Hdl.Spi.receiveGo : Nat → Nat → List Bool → Nat
     Hdl.Spi.receiveGo k (Nat.add (Nat.mul 2 acc) (if b then 1 else 0)) bs
 
 /-- The byte shifted in from a bit sequence, MSB first (the first eight bits). -/
-def Hdl.Spi.receiveBits (bs : List Bool) : U8 := U8.ofNat (Hdl.Spi.receiveGo 8 0 bs)
+def Hdl.Spi.receiveBits (bs : List Bool) : Word.U8 := Word.U8.ofNat (Hdl.Spi.receiveGo 8 0 bs)
 
 /-- The byte-level transfer model: the byte received when `miso` presents `bs` on the
 sample edges, MSB first. The mode does not change the bit order; it changes only when
 the sample edges occur. -/
-def Hdl.Spi.transfer (mode : Nat) (tx : U8) (bs : List Bool) : U8 := Hdl.Spi.receiveBits bs
+def Hdl.Spi.transfer (mode : Nat) (tx : Word.U8) (bs : List Bool) : Word.U8 := Hdl.Spi.receiveBits bs
 
 /-- The loopback transfer model: the slave's `miso` is the master's `mosi`, so the byte
 received is the byte sent. -/
-def Hdl.Spi.transferLoop (mode : Nat) (tx : U8) : U8 :=
+def Hdl.Spi.transferLoop (mode : Nat) (tx : Word.U8) : Word.U8 :=
   Hdl.Spi.transfer mode tx (Hdl.Spi.bitsOf tx)

@@ -22,7 +22,7 @@ are cases of the same fold, not copies of the loop:
 
 * `fnvStr` / `fnv` — a string's code points (the finding identities, cache keys and
   content digests);
-* `fnvWords` — a row of `U64`s (the Datalog store's bucket keys; a row element is one
+* `fnvWords` — a row of `Word.U64`s (the Datalog store's bucket keys; a row element is one
   word, not eight bytes);
 * `hex16` — the 16-digit lower-case rendering.
 
@@ -42,22 +42,22 @@ threaded per run and never guessed from a file extension.
 -- ## The hash
 
 /-- One FNV-style step over a word: `h * prime + w`, modulo 2^64. -/
-def Scry.Identity.fnvStep (h w : U64) : U64 :=
-  UIntN.add (UIntN.mul h (U64.ofNat 1099511628211)) w
+def Scry.Identity.fnvStep (h w : Word.U64) : Word.U64 :=
+  Word.UIntN.add (Word.UIntN.mul h (Word.U64.ofNat 1099511628211)) w
 
 /-- Fold a row of words into a hash, starting from `seed`. -/
-def Scry.Identity.fnvWords (seed : U64) (ws : List U64) : U64 := List.foldl Scry.Identity.fnvStep seed ws
+def Scry.Identity.fnvWords (seed : Word.U64) (ws : List Word.U64) : Word.U64 := List.foldl Scry.Identity.fnvStep seed ws
 
 /-- FNV's 64-bit offset basis. -/
-def Scry.Identity.fnvOffset : U64 := U64.ofNat 14695981039346656037
+def Scry.Identity.fnvOffset : Word.U64 := Word.U64.ofNat 14695981039346656037
 
 /-- A string's code points, hashed with `fnvWords`. -/
-def Scry.Identity.fnvStr (s : String) : U64 :=
+def Scry.Identity.fnvStr (s : String) : Word.U64 :=
   Scry.Identity.fnvWords Scry.Identity.fnvOffset
-    (List.map (fun c => U64.ofNat (Char.code c)) (String.chars s))
+    (List.map (fun c => Word.U64.ofNat (Char.code c)) (String.chars s))
 
 /-- The 64-bit hash of a string, as a `Nat`. -/
-def Scry.Identity.fnv (s : String) : Nat := UIntN.toNat (Scry.Identity.fnvStr s)
+def Scry.Identity.fnv (s : String) : Nat := Word.UIntN.toNat (Scry.Identity.fnvStr s)
 
 /-- One lower-case hex digit. -/
 def Scry.Identity.idHexDigit (d : Nat) : Char :=

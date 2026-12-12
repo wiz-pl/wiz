@@ -39,7 +39,7 @@ loop and provenance.
 /-- A fact: relation number and columns. `lat` is `.some v` for a lattice fact. -/
 structure Scry.Eval.PFact (L : Type) where
   rel : Nat
-  args : List U64
+  args : List Word.U64
   lat : Option L
 
 /-- One node of the provenance: `id`, the fact, the rule that derived it (`.none` for
@@ -89,8 +89,8 @@ def Scry.Eval.pfactEq {L : Type} (eqL : L → L → Bool) (a b : Scry.Eval.PFact
 
 /-- A fact's index key: relation and columns. The lattice value is deliberately not
 hashed (a key can have several historical values); bucket equality still checks it. -/
-def Scry.Eval.factHash {L : Type} (fact : Scry.Eval.PFact L) : U64 :=
-  Scry.Store.rowHash (U64.ofNat fact.rel) fact.args
+def Scry.Eval.factHash {L : Type} (fact : Scry.Eval.PFact L) : Word.U64 :=
+  Scry.Store.rowHash (Word.U64.ofNat fact.rel) fact.args
 
 /-- Find a fact's id in one hash bucket, newest first, exactly like `findStepL` over the
 whole heap. -/
@@ -159,7 +159,7 @@ def Scry.Eval.State.findStep {L : Type} (st : Scry.Eval.State L) (ops : Scry.Lat
 def Scry.Eval.ProofStep.rel {L : Type} (s : Scry.Eval.ProofStep L) : Nat := s.fact.rel
 
 def Scry.Eval.State.premiseTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rel : Nat) (row : List U64) : List Nat :=
+    (rel : Nat) (row : List Word.U64) : List Nat :=
   match st.stepIdOf ops (Scry.Eval.PFact.mk rel row .none) with
   | .some id => .cons id .nil
   | .none => match st.findStep ops (Scry.Eval.PFact.mk rel row .none) with
@@ -167,7 +167,7 @@ def Scry.Eval.State.premiseTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry
     | .none => .nil
 
 def Scry.Eval.State.premiseLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rel : Nat) (key : List U64) (v : L) : List Nat :=
+    (rel : Nat) (key : List Word.U64) (v : L) : List Nat :=
   match st.stepIdOf ops (Scry.Eval.PFact.mk rel key (.some v)) with
   | .some id => .cons id .nil
   | .none => match st.findStep ops (Scry.Eval.PFact.mk rel key (.some v)) with
@@ -177,7 +177,7 @@ def Scry.Eval.State.premiseLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.L
 -- ## Adding facts
 
 /-- Add an EDB tuple (no rule), recording its provenance step. -/
-def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (row : List U64) : Scry.Eval.State L :=
+def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (row : List Word.U64) : Scry.Eval.State L :=
   match st with
   | .mk db steps next idx =>
     match Scry.Store.Db.insertTuple db rel row with
@@ -191,7 +191,7 @@ def Scry.Eval.State.addTuple {L : Type} (st : Scry.Eval.State L) (rel : Nat) (ro
 /-- Add an EDB lattice fact (no rule): join its value in and record a step when the value
 moves. -/
 def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rel : Nat) (key : List U64) (v : L) : Scry.Eval.State L :=
+    (rel : Nat) (key : List Word.U64) (v : L) : Scry.Eval.State L :=
   match st with
   | .mk db steps next idx =>
     let old := match Scry.Store.Db.findLat db rel key with
@@ -208,7 +208,7 @@ def Scry.Eval.State.addLatFact {L : Type} (st : Scry.Eval.State L) (ops : Scry.L
 
 /-- A derived tuple. The flag says whether it was new. -/
 def Scry.Eval.State.addDerivedTuple {L : Type} (st : Scry.Eval.State L) (rule : Nat) (premises : List Nat)
-    (rel : Nat) (row : List U64) : Scry.Eval.State L × Bool :=
+    (rel : Nat) (row : List Word.U64) : Scry.Eval.State L × Bool :=
   match st with
   | .mk db steps next idx =>
     match Scry.Store.Db.insertTuple db rel row with
@@ -221,7 +221,7 @@ def Scry.Eval.State.addDerivedTuple {L : Type} (st : Scry.Eval.State L) (rule : 
 
 /-- A derived lattice value: join it in and record a step if the value moved. -/
 def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rule : Nat) (premises : List Nat) (rel : Nat) (key : List U64) (v : L) : Scry.Eval.State L × Bool :=
+    (rule : Nat) (premises : List Nat) (rel : Nat) (key : List Word.U64) (v : L) : Scry.Eval.State L × Bool :=
   match st with
   | .mk db steps next idx =>
     let old := match Scry.Store.Db.findLat db rel key with
@@ -239,14 +239,14 @@ def Scry.Eval.State.addDerivedLat {L : Type} (st : Scry.Eval.State L) (ops : Scr
 -- ## Environments
 
 structure Scry.Eval.Env (L : Type) where
-  vals : List (Nat × U64)
+  vals : List (Nat × Word.U64)
   lats : List (Nat × L)
 
 def Scry.Eval.envGet {A : Type} (n : Nat) : List (Nat × A) → Option A
   | .nil => .none
   | .cons e rest => if Nat.beq n e.1 then .some e.2 else Scry.Eval.envGet n rest
 
-def Scry.Eval.Env.bindVal {L : Type} (env : Scry.Eval.Env L) (n : Nat) (v : U64) : Option (Scry.Eval.Env L) :=
+def Scry.Eval.Env.bindVal {L : Type} (env : Scry.Eval.Env L) (n : Nat) (v : Word.U64) : Option (Scry.Eval.Env L) :=
   match Scry.Eval.envGet n env.vals with
   | .none => .some (Scry.Eval.Env.mk (.cons (n, v) env.vals) env.lats)
   | .some old => if Scry.Store.eqU64 old v then .some env else .none
@@ -261,9 +261,9 @@ def Scry.Eval.Env.empty {L : Type} : Scry.Eval.Env L := Scry.Eval.Env.mk .nil .n
 
 -- ## Term and lattice-expression evaluation
 
-def Scry.Eval.Term.eval (env : List (Nat × U64)) : Scry.Term → U64
+def Scry.Eval.Term.eval (env : List (Nat × Word.U64)) : Scry.Term → Word.U64
   | .var n => match Scry.Eval.envGet n env with
-    | .none => U64.ofNat 0
+    | .none => Word.U64.ofNat 0
     | .some v => v
   | .lit v => v
 
@@ -282,7 +282,7 @@ def Scry.Eval.LExpr.eval {L : Type} (ops : Scry.LatOps L) (funcs : List (L → L
 -- ## Matching a body
 
 def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
-    List Scry.Term → List U64 → Scry.Eval.Env L → Option (Scry.Eval.Env L)
+    List Scry.Term → List Word.U64 → Scry.Eval.Env L → Option (Scry.Eval.Env L)
   | .nil, .nil, env => .some env
   | .nil, .cons _ _, _ => .none
   | .cons _ _, .nil, _ => .none
@@ -296,8 +296,8 @@ def Scry.Eval.unifyTerms {L : Type} (ops : Scry.LatOps L) :
 /-- The `(column, value)` pairs an atom already knows: a literal, or a variable bound by
 an earlier atom. The fold keeps every bound column; the store picks the shortest index
 bucket (deterministically breaking ties by the fold's order). -/
-def Scry.Eval.boundArgs (vals : List (Nat × U64)) (args : List Scry.Term) : List (Nat × U64) :=
-  (List.foldl (fun (acc : Nat × List (Nat × U64)) (t : Scry.Term) =>
+def Scry.Eval.boundArgs (vals : List (Nat × Word.U64)) (args : List Scry.Term) : List (Nat × Word.U64) :=
+  (List.foldl (fun (acc : Nat × List (Nat × Word.U64)) (t : Scry.Term) =>
     match t with
     | .lit v => (Nat.succ acc.1, .cons (acc.1, v) acc.2)
     | .var n => match Scry.Eval.envGet n vals with
@@ -309,14 +309,14 @@ def Scry.Eval.boundArgs (vals : List (Nat × U64)) (args : List Scry.Term) : Lis
 columns, or the whole relation when no bound column is indexed. Candidate order inside a
 bucket is the relation's order, so matching results are unchanged. -/
 def Scry.Eval.candidateRows {L : Type} (st : Scry.Eval.State L) (rel : Nat) (args : List Scry.Term)
-    (env : Scry.Eval.Env L) : List (List U64) :=
+    (env : Scry.Eval.Env L) : List (List Word.U64) :=
   let t := Scry.Store.Db.tupleAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals args) with
   | .some rows => rows
   | .none => t.toList
 
 def Scry.Eval.candidateLatEntries {L : Type} (st : Scry.Eval.State L) (rel : Nat)
-    (key : List Scry.Term) (env : Scry.Eval.Env L) : List (List U64 × L) :=
+    (key : List Scry.Term) (env : Scry.Eval.Env L) : List (List Word.U64 × L) :=
   let t := Scry.Store.Db.latAt st.db rel;
   match t.candidates (Scry.Eval.boundArgs env.vals key) with
   | .some es => es
@@ -325,7 +325,7 @@ def Scry.Eval.candidateLatEntries {L : Type} (st : Scry.Eval.State L) (rel : Nat
 /-- Does any row match? For a negation only existence matters, so stop at the first
 solution instead of building every environment and provenance list. -/
 def Scry.Eval.anyMatchRows {L : Type} (ops : Scry.LatOps L) (args : List Scry.Term) :
-    List (List U64) → Scry.Eval.Env L → Bool
+    List (List Word.U64) → Scry.Eval.Env L → Bool
   | .nil, _ => .false
   | .cons row rows, env =>
     match Scry.Eval.unifyTerms ops args row env with
@@ -334,7 +334,7 @@ def Scry.Eval.anyMatchRows {L : Type} (ops : Scry.LatOps L) (args : List Scry.Te
 
 /-- Match a positive tuple atom against a list of rows. -/
 def Scry.Eval.matchRows {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
-    (args : List Scry.Term) : List (List U64) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
+    (args : List Scry.Term) : List (List Word.U64) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, _ => .nil
   | .cons row rows, env =>
     match Scry.Eval.unifyTerms ops args row env with
@@ -345,7 +345,7 @@ def Scry.Eval.matchRows {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L
 /-- Match a lattice atom against `(key, value)` entries. -/
 def Scry.Eval.matchLatEntries {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L) (rel : Nat)
     (keyTerms : List Scry.Term) (vvar : Nat) :
-    List (List U64 × L) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
+    List (List Word.U64 × L) → Scry.Eval.Env L → List (Scry.Eval.Env L × List Nat)
   | .nil, _ => .nil
   | .cons e rest, env =>
     match Scry.Eval.unifyTerms ops keyTerms e.1 env with
@@ -382,7 +382,7 @@ def Scry.Eval.evalAtoms {L : Type} (ops : Scry.LatOps L) (st : Scry.Eval.State L
 /-- A round's new facts: tuples, and lattice keys whose value moved. -/
 structure Scry.Eval.Delta (L : Type) where
   tuples : List (Scry.Eval.PFact L)
-  lats : List (Nat × List U64)
+  lats : List (Nat × List Word.U64)
 
 def Scry.Eval.Delta.empty {L : Type} : Scry.Eval.Delta L := Scry.Eval.Delta.mk .nil .nil
 
@@ -403,28 +403,28 @@ def Scry.Eval.deltaHasRel {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : Bool 
 /-- Drop repeated lattice keys from a round's delta. The value is read from the current
 relation when the next round matches the key, so one occurrence is enough; keeping the
 first preserves the round's order. -/
-def Scry.Eval.latKeyMem (e : Nat × List U64) : List (Nat × List U64) → Bool
+def Scry.Eval.latKeyMem (e : Nat × List Word.U64) : List (Nat × List Word.U64) → Bool
   | .nil => .false
   | .cons x rest =>
     if Nat.beq e.1 x.1 then
       (if Scry.Store.rowEq e.2 x.2 then .true else Scry.Eval.latKeyMem e rest)
     else Scry.Eval.latKeyMem e rest
 
-def Scry.Eval.dedupLatKeys (ks : List (Nat × List U64)) : List (Nat × List U64) :=
-  let rev := (List.foldl (fun (acc : WordMap.U64Map (List (Nat × List U64)) × List (Nat × List U64))
-      (e : Nat × List U64) =>
-    let h := Scry.Store.rowHash (U64.ofNat e.1) e.2;
+def Scry.Eval.dedupLatKeys (ks : List (Nat × List Word.U64)) : List (Nat × List Word.U64) :=
+  let rev := (List.foldl (fun (acc : WordMap.U64Map (List (Nat × List Word.U64)) × List (Nat × List Word.U64))
+      (e : Nat × List Word.U64) =>
+    let h := Scry.Store.rowHash (Word.U64.ofNat e.1) e.2;
     let bucket := WordMap.U64Map.findD acc.1 h .nil;
     if Scry.Eval.latKeyMem e bucket then acc
     else (WordMap.U64Map.insert acc.1 h (.cons e bucket), .cons e acc.2))
     (WordMap.U64Map.empty, []) ks).2;
   List.revOnto rev []
 
-def Scry.Eval.deltaRows {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : List (List U64) :=
+def Scry.Eval.deltaRows {L : Type} (d : Scry.Eval.Delta L) (rel : Nat) : List (List Word.U64) :=
   List.foldr (fun f acc => if Nat.beq f.rel rel then .cons f.args acc else acc) .nil d.tuples
 
 def Scry.Eval.deltaLatEntries {L : Type} (st : Scry.Eval.State L) (d : Scry.Eval.Delta L) (rel : Nat) :
-    List (List U64 × L) :=
+    List (List Word.U64 × L) :=
   List.foldr (fun e acc =>
     if Nat.beq e.1 rel then
       match Scry.Store.Db.findLat st.db rel e.2 with
@@ -458,7 +458,7 @@ new tuple facts and lattice keys. -/
 structure Scry.Eval.Round (L : Type) where
   st : Scry.Eval.State L
   newTuples : List (Scry.Eval.PFact L)
-  newLats : List (Nat × List U64)
+  newLats : List (Nat × List Word.U64)
 
 def Scry.Eval.Round.empty {L : Type} (st : Scry.Eval.State L) : Scry.Eval.Round L :=
   Scry.Eval.Round.mk st .nil .nil
@@ -527,7 +527,7 @@ def Scry.Eval.initialDeltaTuples {L : Type} (strat : List Nat) (s : Nat) :
     else Scry.Eval.initialDeltaTuples strat s rest
 
 def Scry.Eval.initialDeltaLats {L : Type} (strat : List Nat) (s : Nat) :
-    List (Nat × Scry.Store.LatRel L) → List (Nat × List U64)
+    List (Nat × Scry.Store.LatRel L) → List (Nat × List Word.U64)
   | .nil => .nil
   | .cons e rest =>
     if Scry.Eval.inStratum strat s e.1 then
@@ -698,11 +698,11 @@ def Scry.Eval.evalBudget {L : Type} (p : Scry.Program L) (decl : Option Scry.Mon
 -- ## Provenance queries
 
 def Scry.Eval.State.whyTuple {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rel : Nat) (row : List U64) : Option (Scry.Eval.ProofStep L) :=
+    (rel : Nat) (row : List Word.U64) : Option (Scry.Eval.ProofStep L) :=
   st.findStep ops (Scry.Eval.PFact.mk rel row .none)
 
 def Scry.Eval.State.whyLat {L : Type} (st : Scry.Eval.State L) (ops : Scry.LatOps L)
-    (rel : Nat) (key : List U64) : Option (Scry.Eval.ProofStep L) :=
+    (rel : Nat) (key : List Word.U64) : Option (Scry.Eval.ProofStep L) :=
   match Scry.Store.Db.findLat st.db rel key with
   | .none => .none
   | .some v => st.findStep ops (Scry.Eval.PFact.mk rel key (.some v))

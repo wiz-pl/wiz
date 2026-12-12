@@ -780,7 +780,7 @@ def Scry.RuleTaint.ruleTaintProgramFor (plan : Scry.RuleTaint.FuncPlan) : Scry.P
 
 -- ## EDB construction
 
-def Scry.RuleTaint.rtU (n : Nat) : U64 := U64.ofNat n
+def Scry.RuleTaint.rtU (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def Scry.RuleTaint.rtAddTuples (rel : Nat) (rows : List (List Nat)) (st : Scry.Eval.State Nat) :
     Scry.Eval.State Nat :=
@@ -826,13 +826,13 @@ def Scry.RuleTaint.planInput (plan : Scry.RuleTaint.FuncPlan) (paramTaint : List
 
 -- ## Reading a result
 
-def Scry.RuleTaint.rtRows (st : Scry.Eval.State Nat) (rel : Nat) : List (List U64) :=
+def Scry.RuleTaint.rtRows (st : Scry.Eval.State Nat) (rel : Nat) : List (List Word.U64) :=
   (Scry.Store.Db.tupleAt st.db rel).toList
 
-def Scry.RuleTaint.rtRowNat (row : List U64) (i : Nat) : Nat :=
-  UIntN.toNat (Scry.Analysis.nthD (U64.ofNat 0) row i)
+def Scry.RuleTaint.rtRowNat (row : List Word.U64) (i : Nat) : Nat :=
+  Word.UIntN.toNat (Scry.Analysis.nthD (Word.U64.ofNat 0) row i)
 
-def Scry.RuleTaint.rtNats (row : List U64) : List Nat := List.map (fun x => UIntN.toNat x) row
+def Scry.RuleTaint.rtNats (row : List Word.U64) : List Nat := List.map (fun x => Word.UIntN.toNat x) row
 
 def Scry.RuleTaint.taintRows (st : Scry.Eval.State Nat) : List (Nat × Nat) :=
   List.map (fun row => (Scry.RuleTaint.rtRowNat row 0, Scry.RuleTaint.rtRowNat row 1)) (Scry.RuleTaint.rtRows st Scry.RuleTaint.rtTainted)
@@ -845,7 +845,7 @@ def Scry.RuleTaint.badAlertRows (st : Scry.Eval.State Nat) : List Nat :=
 
 def Scry.RuleTaint.flowHasVar (info : Scry.Analysis.FnInfo) (d u v : Nat) : Bool :=
   List.any (Nat.beq d)
-    (Scry.Analysis.mapListGet info.depIdx (UIntN.toNat (Scry.Analysis.depKey u v)))
+    (Scry.Analysis.mapListGet info.depIdx (Word.UIntN.toNat (Scry.Analysis.depKey u v)))
 
 /-- Taint rows indexed by register: `v → the points where v is tainted`. Building this
 once per function result keeps `argTainted`/`returnsTainted` from scanning every row for
@@ -857,7 +857,7 @@ def Scry.RuleTaint.taintIdxOf (rows : List (Nat × Nat)) : WordMap.U64Map (List 
 def Scry.RuleTaint.taintAtUseIdx (info : Scry.Analysis.FnInfo) (idx : WordMap.U64Map (List Nat)) (u v : Nat) : Bool :=
   let taintedHere := Scry.Analysis.mapListGet idx v;
   List.any (fun d => List.any (Nat.beq d) taintedHere)
-    (Scry.Analysis.mapListGet info.depIdx (UIntN.toNat (Scry.Analysis.depKey u v)))
+    (Scry.Analysis.mapListGet info.depIdx (Word.UIntN.toNat (Scry.Analysis.depKey u v)))
 
 /-- Whether register `v` is tainted at use point `u` (a definition reaching `u` is
 tainted). This is the query parameter taint, return summaries and call arguments use. -/
@@ -933,7 +933,7 @@ partial def Scry.RuleTaint.rtChainKinds {L : Type} (st : Scry.Eval.State L) (see
 /-- The seed kind of a tainted fact, read from the rule that introduced it. -/
 def Scry.RuleTaint.rtSeedKind (st : Scry.Eval.State Nat) (n v : Nat) : Scry.PathKind :=
   match Scry.Eval.State.whyTuple st (Scry.RuleTaint.rtOps) Scry.RuleTaint.rtTainted
-      [U64.ofNat n, U64.ofNat v] with
+      [Word.U64.ofNat n, Word.U64.ofNat v] with
   | .none => .assumed
   | .some step =>
     match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtSrc with
@@ -952,7 +952,7 @@ engine's provenance (through memory when the definition is a load, and across fu
 through a memory seed). The last node is `(n, v)`; an untainted query gives `[]`. -/
 def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSeed) (st : Scry.Eval.State Nat)
     (n v : Nat) : List Scry.PathNode :=
-  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtTainted [U64.ofNat n, U64.ofNat v] with
+  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtTainted [Word.U64.ofNat n, Word.U64.ofNat v] with
   | .none => .nil
   | .some step =>
     match Scry.RuleTaint.rtChainKinds st seeds step.id with
@@ -965,7 +965,7 @@ def Scry.RuleTaint.chainToDef (func : String) (seeds : List Scry.RuleTaint.MemSe
 
 /-- The tainted definition reaching a sink argument, from the alert's provenance. -/
 def Scry.RuleTaint.alertDef (st : Scry.Eval.State Nat) (sink arg : Nat) : Option (Nat × Nat) :=
-  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtAlert [U64.ofNat sink, U64.ofNat arg] with
+  match Scry.Eval.State.whyTuple st Scry.RuleTaint.rtOps Scry.RuleTaint.rtAlert [Word.U64.ofNat sink, Word.U64.ofNat arg] with
   | .none => .none
   | .some step =>
     match Scry.RuleTaint.rtPremiseOfRel st step Scry.RuleTaint.rtTainted with

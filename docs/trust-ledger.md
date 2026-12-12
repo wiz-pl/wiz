@@ -213,18 +213,18 @@ all structural, not a loosening of the gate:
 
 | what was removed | rows | why it was not trust |
 | --- | --- | --- |
-| signed-word natives (`IntN.*Native`, `IntN.toNat`) | 52 | every other `IntN` operation has a Wiz body that delegates to a retained `UIntN` native or reads the representation (`IntN.toNat`); signed `shiftRight` and `lt` are kept native below |
+| signed-word natives (`Word.IntN.*Native`, `Word.IntN.toNat`) | 52 | every other `Word.IntN` operation has a Wiz body that delegates to a retained `Word.UIntN` native or reads the representation (`Word.IntN.toNat`); signed `shiftRight` and `lt` are kept native below |
 | `toList`/`ofList` projections on arrays, maps and intern tables | 8 | the constructor's `repr:` registration already gives the native representation; the separate projection registration proved nothing new |
 | `InternTable.empty`/`size` and `U64Map.contains` natives | 9 | their Wiz bodies are `.mk .nil`, a length and a match on the (still native) `find`/`toList`; all are cheaper to review than to trust twice |
 | `partial` definitions that the kernel accepts as total | 2 | `Json.digits` recurses on the list tail, `Ring.synEq` on the syntax tree (`Json.sub` stays partial as an elaboration fence and is now reasoned) |
 | `Scry.Analysis.rdLoop` and `Scry.Analysis.domLoop` fuel loops | 2 | their only recursive argument is `fuel`, a `Nat` predecessor, so removing `partial` is checked structural recursion (see the group below) |
 
 The rule the BitVec IR test encodes: **a native is removed only if the Wiz body emits
-the same primitive**. `IntN.shiftRight` and `IntN.lt` fail that test: their Wiz
-bodies allocate (`IntN.not`/`IntN.below`, `IntN.isNeg`/`IntN.toNat`), so their
+the same primitive**. `Word.IntN.shiftRight` and `Word.IntN.lt` fail that test: their Wiz
+bodies allocate (`Word.IntN.not`/`Word.IntN.below`, `Word.IntN.isNeg`/`Word.IntN.toNat`), so their
 `wiz_word_ashr`/`wiz_word_slt` registrations and externs are back, with reasons.
-`IntN.isNeg`, `IntN.shiftLeft` and `IntN.toNat` stay removed: their bodies read the
-representation or delegate to a retained `UIntN` native and the IR has no word
+`Word.IntN.isNeg`, `Word.IntN.shiftLeft` and `Word.IntN.toNat` stay removed: their bodies read the
+representation or delegate to a retained `Word.UIntN` native and the IR has no word
 constructor or projection.
 
 The reviewed base falls into these groups:
@@ -260,7 +260,7 @@ The reviewed base falls into these groups:
   not been through this review.
 * **`implemented_by`/`repr:`, 76 rows** (71 `implemented_by` and 5 `repr:`). The
   remaining ones are the performance-critical
-  `UIntN`, array, map, intern and channel fast paths. They are covered by the
+  `Word.UIntN`, array, map, intern and channel fast paths. They are covered by the
   differential `=word`/`=natives`/`=conc` tests; each reason names the Wiz model it
   replaces and the group that compares the two.
 * **`builtin`, 254 rows.** 226 are the FFI marshalling registrations counted above;
@@ -274,7 +274,7 @@ The reviewed base falls into these groups:
 
 The 34 non-extern axiom rows are 26 foreign types/`Region`/`castRefl` rows (the extra
 one is Quire's `Map`) plus the 8 seal axioms. They carry a specific reason and the owner `Reuben Steenekamp`; so do
-the kept `UIntN.toNat` native (the word tests pin it in the compiled IR) and the six
+the kept `Word.UIntN.toNat` native (the word tests pin it in the compiled IR) and the six
 signed shift/compare rows. The last migration rows are gone: `Float64.ofNat` was
 renamed `Float64.ofNatU64` when the rounding moved into Wiz and is reasoned under the
 new name; the twenty `Prelude` numeral/`memo` registrations, the `PMap`, `Intern`,
@@ -355,7 +355,7 @@ it.
 Not established by this pass: whether a *word* scalar in [2⁶², 2⁶³) can ever reach a
 runtime path that assumes every scalar is a `Nat` (a word's representation is its bits,
 so `wiz_word_out` boxes up to 2⁶³−1, while `wiz_out_nat` boxes only to 2⁶²−1); the
-answer turns on the type discipline between `UIntN w` and `Nat` at every C entry point,
+answer turns on the type discipline between `Word.UIntN w` and `Nat` at every C entry point,
 not on any one function. `UInt64`/`Float64`/`Array`/`Str`/`StrMap` externs are in
 `IO`/`Std` (the OS audit's modules), so their reasons are not in this pass.
 
@@ -374,10 +374,10 @@ The `trust` group pins the *meaning* of the rows ranked highest by the ledger au
 rather than adding their names: `#check` signatures and negative elaborations for
 `castRefl` (`Tests/Groups/Trust.lean`), the `Region.Outlives` statement set and
 derivable/non-derivable pairs, the `Str.push` copy-on-write case in C and LLVM,
-`UIntN.toNat` at widths 0/1/7/8/63/64/65/127/128 in the kernel, both interpreters, C
+`Word.UIntN.toNat` at widths 0/1/7/8/63/64/65/127/128 in the kernel, both interpreters, C
 and LLVM plus its IR lowering, a private-constructor/look-alike case for each seal
 registration (`PMap`, `InternTable`, `UInt8Array`, `UInt32Array`, `UInt64Array`,
-`UInt64Map`, with `UIntN`/`IntN` in the word case), the compiled editor-model path
+`UInt64Map`, with `Word.UIntN`/`Word.IntN` in the word case), the compiled editor-model path
 (the five `Web.EditorModel` partials), the `WordArray` `ofList`/`toList` round-trip at
 three widths, `Web.Hover.percentGo`'s URI decoder, and the Scry review record (each of
 its 8 rows must still be a `partial def` in `scry/src/Scry/`). These are the tests a

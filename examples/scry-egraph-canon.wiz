@@ -5,7 +5,7 @@ import Scry.EqPlan
 -- Canonicalising a second time changes nothing. `main` is the digest.
 
 -- relations: 0 = eq (eqsort 0, eqsort 0), 1 = q (ordinary)
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def ops : Scry.LatOps Nat :=
   Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq

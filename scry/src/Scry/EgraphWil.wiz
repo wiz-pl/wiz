@@ -303,7 +303,7 @@ def Scry.wgBuildProgram (p : Scry.Wil.Program) : Scry.WgBuild :=
 /-- The Datalog surface: merge equality rows (the first two columns) into a built graph.
 The rows are facts the Datalog engine derived; the e-graph consumes them and does not
 change the facts. -/
-def Scry.wgMergeEqRows (b : Scry.WgBuild) (rows : List (List U64)) : Scry.WgBuild :=
+def Scry.wgMergeEqRows (b : Scry.WgBuild) (rows : List (List Word.U64)) : Scry.WgBuild :=
   let r := Scry.Egraph.EGraph.mergeFacts b.g rows;
   Scry.WgBuild.mk r.1 b.funcs b.stmts
 

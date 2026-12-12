@@ -108,14 +108,14 @@ structure Web.Source.Span.Source.Span.LineTable where
 
 partial def Web.Source.Span.Source.Span.lineTableGo (off : Nat) (starts ends : WordArray.U32Array) :
     List Nat → Web.Source.Span.Source.Span.LineTable
-  | .nil => Web.Source.Span.Source.Span.LineTable.mk starts (WordArray.U32Array.push ends (U32.ofNat off)) off
+  | .nil => Web.Source.Span.Source.Span.LineTable.mk starts (WordArray.U32Array.push ends (Word.U32.ofNat off)) off
   | .cons u rest => match Nat.beq u 10 with
-    | .true => Web.Source.Span.Source.Span.lineTableGo (off + 1) (WordArray.U32Array.push starts (U32.ofNat (off + 1)))
-        (WordArray.U32Array.push ends (U32.ofNat off)) rest
+    | .true => Web.Source.Span.Source.Span.lineTableGo (off + 1) (WordArray.U32Array.push starts (Word.U32.ofNat (off + 1)))
+        (WordArray.U32Array.push ends (Word.U32.ofNat off)) rest
     | .false => Web.Source.Span.Source.Span.lineTableGo (off + 1) starts ends rest
 
 def Web.Source.Span.Source.Span.lineTableOf (text : String) : Web.Source.Span.Source.Span.LineTable :=
-  Web.Source.Span.Source.Span.lineTableGo 0 (WordArray.U32Array.ofList [U32.ofNat 0]) WordArray.U32Array.empty
+  Web.Source.Span.Source.Span.lineTableGo 0 (WordArray.U32Array.ofList [Word.U32.ofNat 0]) WordArray.U32Array.empty
     (Web.EditorModel.units text)
 
 /-- The 0-based line and the UTF-16 offset of its start in `t`, clamped into the text. -/

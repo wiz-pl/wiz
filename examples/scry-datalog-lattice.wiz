@@ -21,7 +21,7 @@ def step (p : Nat × Nat) : Nat × Nat :=
 -- 0 = edge (a, b), 1 = val (node) : Nat × Nat
 def seed : Scry.Rule (Nat × Nat) :=
   Scry.Rule.mk
-    (Scry.Head.lat 1 [Scry.Term.lit (U64.ofNat 0)] (Scry.LExpr.lit (1000, 0))) []
+    (Scry.Head.lat 1 [Scry.Term.lit (Word.U64.ofNat 0)] (Scry.LExpr.lit (1000, 0))) []
 def move : Scry.Rule (Nat × Nat) :=
   Scry.Rule.mk
     (Scry.Head.lat 1 [Scry.Term.var 1] (Scry.LExpr.map 0 (Scry.LExpr.var 0)))
@@ -30,7 +30,7 @@ def move : Scry.Rule (Nat × Nat) :=
 def latProg : Scry.Program (Nat × Nat) :=
   Scry.Program.mk prodOps [2, 1] [1] [step] [seed, move]
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 def ed (st : Scry.Eval.State (Nat × Nat)) (a b : Nat) : Scry.Eval.State (Nat × Nat) :=
   Scry.Eval.State.addTuple st 0 [u a, u b]
 

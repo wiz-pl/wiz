@@ -27,7 +27,7 @@ The language is a finite, closed-world fragment of Datalog with negation, read a
 property over `(point, register)` nodes:
 
 ```
-atomic     R(t₁, …, tₙ)        R an EDB relation, tᵢ a logical variable or a U64
+atomic     R(t₁, …, tₙ)        R an EDB relation, tᵢ a logical variable or a Word.U64
 formula    φ ::= R(t⃗) | ¬R(t⃗) | φ ∧ φ | ∀x⃗. φ
 claim      noFlow f I M S      I : tainted (point, register) rows
                                M : derived tainted locations

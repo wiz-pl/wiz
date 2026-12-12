@@ -28,10 +28,10 @@ The target is **verifier-shaped by construction**, not "Wiz on eBPF":
 
 Implemented in P0:
 
-* `UIntN 8/16/32/64`, `IntN 8/16/32/64` **without signed `/` and `%`**, `Bool`, nullary
+* `Word.UIntN 8/16/32/64`, `Word.IntN 8/16/32/64` **without signed `/` and `%`**, `Bool`, nullary
   enums, flat structs (≤ 64 B), `Option` of those, `unit`;
 * `add sub mul and or xor`, unsigned `div/mod` (the ISA and Wiz agree at zero), shifts
-  with a literal amount below the width, `UIntN.resize`, `==/!=/< /<=` (signed by the
+  with a literal amount below the width, `Word.UIntN.resize`, `==/!=/< /<=` (signed by the
   operand type, i.e. sign-bit/`__sN` comparison);
 * `let` (with a mandatory type), `proj`, struct construction, `some`/`none`,
   `if`, `match` on `Option`, exhaustive enum switch;
@@ -47,7 +47,7 @@ Rejected with an explicit `bpf:` message (the negative corpus):
 
 * `Nat` as a runtime value (a literal that folds is accepted as an offset);
 * `String`, `Bytes`, `List`, `Array`, `Ref`, `Task`, `Float64`, `IO`, closures;
-* `UIntN`/`IntN`/`BitVec` at a width outside `{8,16,32,64}`;
+* `Word.UIntN`/`Word.IntN`/`BitVec` at a width outside `{8,16,32,64}`;
 * signed `/` and `%` (the message names `INT_MIN / -1`);
 * a shift amount that is not a literal below the width (the ISA's 63/31 mask is not
   Wiz's `k >= w = 0` rule);
@@ -165,8 +165,8 @@ program kind is a target capability, selected before any module is read.
 |---|---|---|---|---|
 | `xdp` | 6 `BPF_PROG_TYPE_XDP` | `xdp` | `struct xdp_md` | `XdpAction` enum |
 | `tc` | 3 `BPF_PROG_TYPE_SCHED_CLS` | `tc`/`classifier`/`sched_cls` | `struct __sk_buff` | `TcAction` enum |
-| `tracepoint` | 5 `BPF_PROG_TYPE_TRACEPOINT` | `tracepoint/<category>/<event>` | `struct bpf_trace_event` | `Unit` or `UIntN 32` |
-| `uprobe` | 2 `BPF_PROG_TYPE_KPROBE` | `uprobe/<binary>:<symbol>` | `struct bpf_pt_regs` (x86_64) | `Unit` or `UIntN 32` |
+| `tracepoint` | 5 `BPF_PROG_TYPE_TRACEPOINT` | `tracepoint/<category>/<event>` | `struct bpf_trace_event` | `Unit` or `Word.UIntN 32` |
+| `uprobe` | 2 `BPF_PROG_TYPE_KPROBE` | `uprobe/<binary>:<symbol>` | `struct bpf_pt_regs` (x86_64) | `Unit` or `Word.UIntN 32` |
 
 The helper table grew by `Bpf.pidTgid` (14). The emitter also calls
 `bpf_probe_read_user` (112, GPL-only), `bpf_probe_read_user_str` (115, GPL-only),

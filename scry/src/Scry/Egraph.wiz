@@ -95,7 +95,7 @@ def Scry.Egraph.egConcatMap {A B : Type} (f : A → List B) : List A → List B
 /-- `n` copies of `v` as a `WordArray.U64Array` (the dense union-find / cost tables). -/
 def Scry.Egraph.egU64Rep : Nat → Nat → WordArray.U64Array
   | .zero, _ => WordArray.U64Array.empty
-  | .succ k, v => WordArray.U64Array.push (Scry.Egraph.egU64Rep k v) (U64.ofNat v)
+  | .succ k, v => WordArray.U64Array.push (Scry.Egraph.egU64Rep k v) (Word.U64.ofNat v)
 
 def Scry.Egraph.egCountUp : Nat → Nat → List Nat
   | .zero, _ => .nil
@@ -246,7 +246,7 @@ bound rather than looping). -/
 def Scry.Egraph.EGraph.findGo (g : Scry.Egraph.EGraph) : Nat → Nat → Nat
   | .zero, x => x
   | .succ k, x =>
-    let p := UIntN.toNat (WordArray.U64Array.getD g.parent x (U64.ofNat x));
+    let p := Word.UIntN.toNat (WordArray.U64Array.getD g.parent x (Word.U64.ofNat x));
     if Nat.beq p x then x else Scry.Egraph.EGraph.findGo g k p
 
 def Scry.Egraph.EGraph.find (g : Scry.Egraph.EGraph) (x : Nat) : Nat :=
@@ -262,7 +262,7 @@ def Scry.Egraph.etableFindL (n : Scry.Egraph.ENode) : List (Scry.Egraph.ENode ×
 
 /-- The hash-cons lookup: find the canonical e-node in its bucket. -/
 def Scry.Egraph.EGraph.etableFind (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Option Nat :=
-  match WordMap.U64Map.find g.etable (U64.ofNat (Scry.Egraph.ENode.hash n)) with
+  match WordMap.U64Map.find g.etable (Word.U64.ofNat (Scry.Egraph.ENode.hash n)) with
   | .none => .none
   | .some bucket => Scry.Egraph.etableFindL n bucket
 
@@ -291,11 +291,11 @@ def Scry.Egraph.EGraph.add (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) : Sc
     | .mk parent rank nodes etable next log =>
       let id := next;
       let h := Scry.Egraph.ENode.hash c;
-      let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
-      let etable' := WordMap.U64Map.insert etable (U64.ofNat h) (.cons (c, id) bucket);
+      let bucket := WordMap.U64Map.findD etable (Word.U64.ofNat h) .nil;
+      let etable' := WordMap.U64Map.insert etable (Word.U64.ofNat h) (.cons (c, id) bucket);
       (Scry.Egraph.EGraph.mk
-        (WordArray.U64Array.push parent (U64.ofNat id))
-        (WordArray.U64Array.push rank (U64.ofNat 0))
+        (WordArray.U64Array.push parent (Word.U64.ofNat id))
+        (WordArray.U64Array.push rank (Word.U64.ofNat 0))
         (.cons (id, c) nodes) etable' (Nat.succ id) log, id)
 
 -- ## Union, rebuild, congruence closure
@@ -310,18 +310,18 @@ def Scry.Egraph.EGraph.unionWhy (g : Scry.Egraph.EGraph) (a b : Nat) (why : Scry
   else
     match g with
     | .mk parent rank nodes etable next log =>
-      let rka := UIntN.toNat (WordArray.U64Array.getD rank ra (U64.ofNat 0));
-      let rkb := UIntN.toNat (WordArray.U64Array.getD rank rb (U64.ofNat 0));
+      let rka := Word.UIntN.toNat (WordArray.U64Array.getD rank ra (Word.U64.ofNat 0));
+      let rkb := Word.UIntN.toNat (WordArray.U64Array.getD rank rb (Word.U64.ofNat 0));
       let log' := List.cons (Scry.Egraph.UnionStep.mk ra rb why) log;
       if Nat.lt rka rkb then
-        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent ra (U64.ofNat rb)) rank nodes etable
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent ra (Word.U64.ofNat rb)) rank nodes etable
           next log', .true)
       else if Nat.lt rkb rka then
-        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra)) rank nodes etable
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (Word.U64.ofNat ra)) rank nodes etable
           next log', .true)
       else
-        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (U64.ofNat ra))
-          (WordArray.U64Array.set rank ra (U64.ofNat (Nat.succ rka))) nodes etable next log', .true)
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent rb (Word.U64.ofNat ra))
+          (WordArray.U64Array.set rank ra (Word.U64.ofNat (Nat.succ rka))) nodes etable next log', .true)
 
 /-- `union`: link two roots by rank, recording an explicit merge. -/
 def Scry.Egraph.EGraph.union (g : Scry.Egraph.EGraph) (a b : Nat) : Scry.Egraph.EGraph × Bool :=
@@ -334,7 +334,7 @@ def Scry.Egraph.EGraph.compressFrom : Nat → Nat → Scry.Egraph.EGraph → Scr
     match g with
     | .mk parent rank nodes etable next log =>
       Scry.Egraph.EGraph.compressFrom k (Nat.succ i)
-        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent i (U64.ofNat r)) rank nodes etable next log)
+        (Scry.Egraph.EGraph.mk (WordArray.U64Array.set parent i (Word.U64.ofNat r)) rank nodes etable next log)
 
 /-- Point every id at its root (path compression, done once per rebuild pass). -/
 def Scry.Egraph.EGraph.compress (g : Scry.Egraph.EGraph) : Scry.Egraph.EGraph :=
@@ -358,9 +358,9 @@ def Scry.Egraph.EGraph.rebuildNodes :
       match acc with
       | .mk parent rank nodes etable next log =>
         let h := Scry.Egraph.ENode.hash key;
-        let bucket := WordMap.U64Map.findD etable (U64.ofNat h) .nil;
+        let bucket := WordMap.U64Map.findD etable (Word.U64.ofNat h) .nil;
         let acc' := Scry.Egraph.EGraph.mk parent rank nodes
-          (WordMap.U64Map.insert etable (U64.ofNat h) (.cons (key, cls) bucket)) next log;
+          (WordMap.U64Map.insert etable (Word.U64.ofNat h) (.cons (key, cls) bucket)) next log;
         Scry.Egraph.EGraph.rebuildNodes rest (.cons (cls, key) accNodes) acc' changed
     | .some other =>
       let other' := Scry.Egraph.EGraph.find acc other;
@@ -446,8 +446,8 @@ partial def Scry.Egraph.EGraph.ensureFrom (g : Scry.Egraph.EGraph) (fuel : Nat) 
       | .mk parent rank nodes etable next log =>
         let i := WordArray.U64Array.size parent;
         Scry.Egraph.EGraph.ensureFrom
-          (Scry.Egraph.EGraph.mk (WordArray.U64Array.push parent (U64.ofNat i))
-            (WordArray.U64Array.push rank (U64.ofNat 0)) nodes etable
+          (Scry.Egraph.EGraph.mk (WordArray.U64Array.push parent (Word.U64.ofNat i))
+            (WordArray.U64Array.push rank (Word.U64.ofNat 0)) nodes etable
             (Nat.max next (Nat.succ i)) log) k target
 
 def Scry.Egraph.EGraph.ensure (g : Scry.Egraph.EGraph) (id : Nat) : Scry.Egraph.EGraph :=
@@ -456,30 +456,30 @@ def Scry.Egraph.EGraph.ensure (g : Scry.Egraph.EGraph) (id : Nat) : Scry.Egraph.
 -- ## A merge usable from Datalog / lattice relations
 
 /-- Union the first two columns of every row (rows with fewer than two columns are
-ignored). Datalog equality facts are `List U64` rows of e-class ids; an id the graph has
+ignored). Datalog equality facts are `List Word.U64` rows of e-class ids; an id the graph has
 not interned yet is grown first. The loop is tail-recursive in the graph and the flag:
 a non-tail `(rest.1, …)` keeps every intermediate graph alive in the caller's frame, so
 the next union's `WordArray.U64Array.set` sees a shared parent array and copies it (O(n²)). -/
-def Scry.Egraph.EGraph.mergeRowsGo : List (List U64) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
+def Scry.Egraph.EGraph.mergeRowsGo : List (List Word.U64) → Scry.Egraph.EGraph → Bool → Scry.Egraph.EGraph × Bool
   | .nil, g, ch => (g, ch)
   | .cons row rows, g, ch =>
     match row with
     | .cons a (.cons b _) =>
-      let ai := UIntN.toNat a;
-      let bi := UIntN.toNat b;
+      let ai := Word.UIntN.toNat a;
+      let bi := Word.UIntN.toNat b;
       let g1 := Scry.Egraph.EGraph.ensure (Scry.Egraph.EGraph.ensure g ai) bi;
       let u := Scry.Egraph.EGraph.union g1 ai bi;
       Scry.Egraph.EGraph.mergeRowsGo rows u.1 (if u.2 then .true else ch)
     | _ => Scry.Egraph.EGraph.mergeRowsGo rows g ch
 
-def Scry.Egraph.EGraph.mergeRows (rows : List (List U64)) (g : Scry.Egraph.EGraph) :
+def Scry.Egraph.EGraph.mergeRows (rows : List (List Word.U64)) (g : Scry.Egraph.EGraph) :
     Scry.Egraph.EGraph × Bool :=
   Scry.Egraph.EGraph.mergeRowsGo rows g .false
 
 /-- A batch of equality facts: all unions, then one rebuild. This is what a Datalog
 stratum calls after it has derived equality tuples (or a lattice relation after its
 joins have collected a set of pairs). -/
-def Scry.Egraph.EGraph.mergeFacts (g : Scry.Egraph.EGraph) (rows : List (List U64)) :
+def Scry.Egraph.EGraph.mergeFacts (g : Scry.Egraph.EGraph) (rows : List (List Word.U64)) :
     Scry.Egraph.EGraph × Bool :=
   let r := Scry.Egraph.EGraph.mergeRows rows g;
   let g1 := Scry.Egraph.EGraph.rebuild r.1;
@@ -517,7 +517,7 @@ def Scry.Egraph.egCodeLt (a b : Nat) : Bool :=
 
 /-- The encoded cost at class `i` (an absent class has no finite term). -/
 def Scry.Egraph.egCodeAt (costs : WordArray.U64Array) (i : Nat) : Option Nat :=
-  Scry.Egraph.egCodeOpt (UIntN.toNat (WordArray.U64Array.getD costs i (U64.ofNat 0)))
+  Scry.Egraph.egCodeOpt (Word.UIntN.toNat (WordArray.U64Array.getD costs i (Word.U64.ofNat 0)))
 
 /-- The sum of the children's costs, if all are finite. -/
 def Scry.Egraph.ENode.argsCost (costs : WordArray.U64Array) : List Nat → Option Nat
@@ -534,10 +534,10 @@ def Scry.Egraph.EGraph.costPass (g : Scry.Egraph.EGraph) (w : Nat → Nat) :
   | .nil, costs => costs
   | .cons p rest, costs =>
     let cls := Scry.Egraph.EGraph.find g p.1;
-    let old := UIntN.toNat (WordArray.U64Array.getD costs cls (U64.ofNat 0));
+    let old := Word.UIntN.toNat (WordArray.U64Array.getD costs cls (Word.U64.ofNat 0));
     let code := Scry.Egraph.egOptCode (Scry.Egraph.ENode.costOpt w costs p.2);
     let costs' := if Scry.Egraph.egCodeLt code old then
-      WordArray.U64Array.set costs cls (U64.ofNat code) else costs;
+      WordArray.U64Array.set costs cls (Word.U64.ofNat code) else costs;
     Scry.Egraph.EGraph.costPass g w rest costs'
 
 def Scry.Egraph.EGraph.costIter (g : Scry.Egraph.EGraph) (w : Nat → Nat) : Nat → WordArray.U64Array → WordArray.U64Array
@@ -570,7 +570,7 @@ def Scry.Egraph.egCostsArray : List (Option Nat) → WordArray.U64Array → Word
     let c := match o with
       | .none => Scry.Egraph.EGraph.inf
       | .some n => if Nat.lt n Scry.Egraph.EGraph.inf then n else Scry.Egraph.EGraph.inf;
-    Scry.Egraph.egCostsArray os (WordArray.U64Array.push acc (U64.ofNat c))
+    Scry.Egraph.egCostsArray os (WordArray.U64Array.push acc (Word.U64.ofNat c))
 
 /-- A cost per class id (`inf` when nothing finite reaches it, and for a cost at or
 above `inf`). -/
@@ -586,7 +586,7 @@ def Scry.Egraph.EGraph.cost (g : Scry.Egraph.EGraph) (w : Nat → Nat) (cls : Na
 This is the reference cost of a node (the `Option` form is `ENode.costOpt`). -/
 def Scry.Egraph.ENode.cost (w : Nat → Nat) (costs : WordArray.U64Array) (n : Scry.Egraph.ENode) : Nat :=
   List.foldr (fun a acc => Nat.add
-    (UIntN.toNat (WordArray.U64Array.getD costs a (U64.ofNat Scry.Egraph.EGraph.inf))) acc)
+    (Word.UIntN.toNat (WordArray.U64Array.getD costs a (Word.U64.ofNat Scry.Egraph.EGraph.inf))) acc)
     (Nat.succ (w n.op)) n.args
 
 /-- The cheapest node of a list under fixed costs (the first one on a tie; `nodes` is
@@ -733,7 +733,7 @@ def Scry.Egraph.EClassAn.empty : Scry.Egraph.EClassAn :=
   Scry.Egraph.EClassAn.mk WordMap.U64Map.empty
 
 def Scry.Egraph.EClassAn.get (an : Scry.Egraph.EClassAn) (cls : Nat) : Interval :=
-  WordMap.U64Map.findD an.vals (U64.ofNat cls) Interval.ebot
+  WordMap.U64Map.findD an.vals (Word.U64.ofNat cls) Interval.ebot
 
 /-- How a node's analysis value is computed from its operator and its children's
 values. Leaves are just nodes with no arguments. -/
@@ -746,7 +746,7 @@ not-yet-analysed child being read as `top`). -/
 def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → Option (List Interval)
   | .nil => .some .nil
   | .cons a as =>
-    match WordMap.U64Map.find an.vals (U64.ofNat a) with
+    match WordMap.U64Map.find an.vals (Word.U64.ofNat a) with
     | .none => .none
     | .some v =>
       match Scry.Egraph.AnSpec.childValsOpt an as with
@@ -757,7 +757,7 @@ def Scry.Egraph.AnSpec.childValsOpt (an : Scry.Egraph.EClassAn) : List Nat → O
 the `if` is known). -/
 def Scry.Egraph.egAnStep (same : Bool) (vals : WordMap.U64Map Interval) (changed : Bool) (cls : Nat)
     (nv : Interval) : WordMap.U64Map Interval × Bool :=
-  if same then (vals, changed) else (WordMap.U64Map.insert vals (U64.ofNat cls) nv, .true)
+  if same then (vals, changed) else (WordMap.U64Map.insert vals (Word.U64.ofNat cls) nv, .true)
 
 /-- One join pass over every node: raise each class's value to the join with each of its
 nodes' values. -/
@@ -770,7 +770,7 @@ def Scry.Egraph.EGraph.anPass (g : Scry.Egraph.EGraph) (spec : Scry.Egraph.AnSpe
     | .none => Scry.Egraph.EGraph.anPass g spec rest vals changed
     | .some cvals =>
       let v := spec.node p.2.op cvals;
-      let old := WordMap.U64Map.findD vals (U64.ofNat cls) Interval.ebot;
+      let old := WordMap.U64Map.findD vals (Word.U64.ofNat cls) Interval.ebot;
       let nv := Interval.join old v;
       let same := Bool.and (Interval.le nv old) (Interval.le old nv);
       let r := Scry.Egraph.egAnStep same vals changed cls nv;

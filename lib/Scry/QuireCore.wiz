@@ -63,8 +63,8 @@ def Scry.QuireCore.Cost.show (c : Scry.QuireCore.Cost) : String :=
 /-- One index or table entry before projection: the index `key` and the primary `id`.
 The primary node itself is fetched only when the plan needs it. -/
 structure Scry.QuireCore.Entry where
-  key : U64
-  id : U64
+  key : Word.U64
+  id : Word.U64
 
 /-- `Option` as 0 or 1 element (a `filterMap` helper, shared by the write and read
 halves). -/
@@ -77,24 +77,24 @@ whole index. `empty` makes tightening composable (`eq 1` tightened by `eq 2`). -
 inductive Scry.QuireCore.KeyRange where
   | all
   | empty
-  | eq (v : U64)
-  | between (lo : U64) (hi : U64)
+  | eq (v : Word.U64)
+  | between (lo : Word.U64) (hi : Word.U64)
 
 /-- Membership in a range. -/
-def Scry.QuireCore.KeyRange.contains (r : Scry.QuireCore.KeyRange) (v : U64) : Bool :=
+def Scry.QuireCore.KeyRange.contains (r : Scry.QuireCore.KeyRange) (v : Word.U64) : Bool :=
   match r with
   | .all => .true
   | .empty => .false
-  | .eq x => UIntN.beq x v
-  | .between lo hi => Bool.and (UIntN.le lo v) (UIntN.le v hi)
+  | .eq x => Word.UIntN.beq x v
+  | .between lo hi => Bool.and (Word.UIntN.le lo v) (Word.UIntN.le v hi)
 
 /-- The greater of two words. -/
-def Scry.QuireCore.U64.max (a b : U64) : U64 := match UIntN.le a b with
+def Scry.QuireCore.U64.max (a b : Word.U64) : Word.U64 := match Word.UIntN.le a b with
   | .true => b
   | .false => a
 
 /-- The lesser of two words. -/
-def Scry.QuireCore.U64.min (a b : U64) : U64 := match UIntN.le a b with
+def Scry.QuireCore.U64.min (a b : Word.U64) : Word.U64 := match Word.UIntN.le a b with
   | .true => a
   | .false => b
 
@@ -106,7 +106,7 @@ def Scry.QuireCore.KeyRange.intersect (a b : Scry.QuireCore.KeyRange) : Scry.Qui
   | _, .empty => .empty
   | .all, r => r
   | r, .all => r
-  | .eq x, .eq y => match UIntN.beq x y with
+  | .eq x, .eq y => match Word.UIntN.beq x y with
     | .true => .eq x
     | .false => .empty
   | .eq x, .between lo hi => match Scry.QuireCore.KeyRange.contains (.between lo hi) x with
@@ -118,15 +118,15 @@ def Scry.QuireCore.KeyRange.intersect (a b : Scry.QuireCore.KeyRange) : Scry.Qui
   | .between lo1 hi1, .between lo2 hi2 =>
     let lo := Scry.QuireCore.U64.max lo1 lo2;
     let hi := Scry.QuireCore.U64.min hi1 hi2;
-    match UIntN.le lo hi with
+    match Word.UIntN.le lo hi with
     | .true => .between lo hi
     | .false => .empty
 
 /-- An inspectable predicate on an index key. This is what pushdown understands; an
 opaque function is a post-filter instead. -/
 inductive Scry.QuireCore.KeyPred where
-  | eq (v : U64)
-  | between (lo : U64) (hi : U64)
+  | eq (v : Word.U64)
+  | between (lo : Word.U64) (hi : Word.U64)
 
 /-- The predicate as a range. -/
 def Scry.QuireCore.KeyPred.toRange : Scry.QuireCore.KeyPred → Scry.QuireCore.KeyRange
@@ -134,10 +134,10 @@ def Scry.QuireCore.KeyPred.toRange : Scry.QuireCore.KeyPred → Scry.QuireCore.K
   | .between lo hi => .between lo hi
 
 /-- Direct evaluation of the predicate (used by the fallback filter and by tests). -/
-def Scry.QuireCore.KeyPred.test (p : Scry.QuireCore.KeyPred) (v : U64) : Bool :=
+def Scry.QuireCore.KeyPred.test (p : Scry.QuireCore.KeyPred) (v : Word.U64) : Bool :=
   match p with
-  | .eq x => UIntN.beq x v
-  | .between lo hi => Bool.and (UIntN.le lo v) (UIntN.le v hi)
+  | .eq x => Word.UIntN.beq x v
+  | .between lo hi => Bool.and (Word.UIntN.le lo v) (Word.UIntN.le v hi)
 
 /-- Tighten a range by a predicate. -/
 def Scry.QuireCore.KeyRange.tighten (r : Scry.QuireCore.KeyRange) (p : Scry.QuireCore.KeyPred) : Scry.QuireCore.KeyRange :=
@@ -184,7 +184,7 @@ is unique; the range lives in the plan's `Scry.QuireCore.Rerange`. -/
 inductive Scry.QuireCore.Source where
   | literal
   | table
-  | index (field : U32) (unique : Bool)
+  | index (field : Word.U32) (unique : Bool)
 
 /-- `literal`, `table`, or `index(field=0,nonunique)`. -/
 def Scry.QuireCore.Source.show : Scry.QuireCore.Source → String
@@ -200,6 +200,6 @@ def Scry.QuireCore.Source.show : Scry.QuireCore.Source → String
 the full entry list for a new range; it captures the snapshot and index definition, so
 the plan is rebuilt rather than filtered (no node fetches). -/
 structure Scry.QuireCore.Rerange where
-  field : U32
+  field : Word.U32
   range : Scry.QuireCore.KeyRange
   rebuild : Scry.QuireCore.KeyRange → List Scry.QuireCore.Entry

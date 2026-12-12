@@ -8,7 +8,7 @@ import Scry.Store
 The **deep embedding** of scry's lattice-valued Datalog (`import Scry.Datalog`), with
 no surface syntax and no parser. A program is a value of `Program L`:
 
-* `Term` is a variable (`var n`) or a literal (`lit v`); every column is a `U64`, as in
+* `Term` is a variable (`var n`) or a literal (`lit v`); every column is a `Word.U64`, as in
   `Scry.Store`;
 * `Atom` is a positive relation atom (`pos`), a negated one (`neg`), or a
   lattice-valued atom (`lat rel key valueVar`, which reads the relation's value for a
@@ -41,7 +41,7 @@ semantics and its reference implementation.
 /-- A term: a variable or a column value. -/
 inductive Scry.Term where
   | var (n : Nat)
-  | lit (v : U64)
+  | lit (v : Word.U64)
 
 /-- A lattice's operations, as a record passed explicitly (no type-class search in the
 evaluator): bottom, join, and equality for deciding whether a value moved. `le` is

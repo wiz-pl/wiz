@@ -4093,14 +4093,14 @@ def Hdl.Core.HdlDerive.checkFieldTypes (n : String) : List CtorView → MacroM U
 -- before the kernel reduces `T.decode`, and the field decoders with
 -- `Hdl.BitPack.Bits.pack_field`/`Hdl.BitPack.BitVec.ofNat_low` (and a derived field's own `unpack_pack`).
 
-/-- A field's value fits its width: `UIntN.toNat_lt x`, `Hdl.Core.Bool.toBits_lt x`, or
-`UIntN.toNat_lt (F.pack x)`. -/
+/-- A field's value fits its width: `Word.UIntN.toNat_lt x`, `Hdl.Core.Bool.toBits_lt x`, or
+`Word.UIntN.toNat_lt (F.pack x)`. -/
 def Hdl.Core.HdlDerive.fieldRange (t : Syntax) (x : Syntax) : Syntax :=
   match Hdl.Core.HdlDerive.isAppHead "BitVec" t with
-  | .true => `(term| UIntN.toNat_lt $x)
+  | .true => `(term| Word.UIntN.toNat_lt $x)
   | .false => (match Hdl.Core.HdlDerive.isVar "Bool" t with
     | .true => `(term| Hdl.Core.Bool.toBits_lt $x)
-    | .false => let p := Hdl.Core.HdlDerive.suffixed ".pack" t; `(term| UIntN.toNat_lt ($p $x)))
+    | .false => let p := Hdl.Core.HdlDerive.suffixed ".pack" t; `(term| Word.UIntN.toNat_lt ($p $x)))
 
 /-- The fields' values as variables (`f✝0`, `f✝1`, …). -/
 def Hdl.Core.HdlDerive.fieldVars : Nat → List FieldView → List Syntax
@@ -4267,7 +4267,7 @@ def Hdl.Core.HdlDerive.inductivePack (v : IndView) (n : String) : MacroM (List S
   let chain := Hdl.Core.HdlDerive.unpackChain v first tagvv payvv payV 0 cs;
   let unpackBody := `(term| $decodeV (BitBlast.Bits.high $payV (BitVec.toNat $xv))
     (BitBlast.Bits.low $payV (BitVec.toNat $xv)));
-  let packLtBody := `(term| UIntN.toNat_lt ($packV $xv));
+  let packLtBody := `(term| Word.UIntN.toNat_lt ($packV $xv));
   let widthEqBody := `(term| rfl);
   MacroM.pure (.cons `(command| def $tagN : Nat := $tagW)
     (.cons `(command| def $payN : Nat := $payloadS)

@@ -203,8 +203,8 @@ def Hdl.SpiLaw.Spi.Law.divN_3 : Hdl.Spi.divN 3 = 3 := rfl
 
 /-- The loopback transfer model is the identity on a concrete byte. -/
 def Hdl.SpiLaw.Spi.Law.transferLoop_165 :
-    Hdl.Spi.transferLoop 0 (U8.ofNat 165) = U8.ofNat 165 := rfl
+    Hdl.Spi.transferLoop 0 (Word.U8.ofNat 165) = Word.U8.ofNat 165 := rfl
 
 /-- The loopback transfer model is the identity on all-ones in mode 3. -/
 def Hdl.SpiLaw.Spi.Law.transferLoop_ff :
-    Hdl.Spi.transferLoop 3 (U8.ofNat 255) = U8.ofNat 255 := rfl
+    Hdl.Spi.transferLoop 3 (Word.U8.ofNat 255) = Word.U8.ofNat 255 := rfl

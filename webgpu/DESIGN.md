@@ -52,12 +52,12 @@ because it must run without a Lean build.
 A kernel file is a sequence of `def`s. The **entry** kernel has the form
 
 ```
-def add (i : Nat) (a b : Array U32) : U32 := ...
+def add (i : Nat) (a b : Array Word.U32) : Word.U32 := ...
 ```
 
 * first parameter: the index, type `Nat`, supplied by `@builtin(global_invocation_id).x`;
-* remaining parameters: `Array U32` buffers, all the same length as the output;
-* result: `U32` (or `Bool`); the host writes it to `out[i]`.
+* remaining parameters: `Array Word.U32` buffers, all the same length as the output;
+* result: `Word.U32` (or `Bool`); the host writes it to `out[i]`.
 
 Helper kernels may be called; they take **scalars only** (not buffers) and must be
 acyclic. The buffers are module-scope WGSL bindings, so an entry's `Array` parameters are
@@ -67,13 +67,13 @@ names for bindings, not values.
 
 | Wiz | WGSL | allowed as |
 | --- | --- | --- |
-| `U32` | `u32` | scalar parameter/local/result, buffer element |
+| `Word.U32` | `u32` | scalar parameter/local/result, buffer element |
 | `Bool` | `bool` | scalar/local, `match` scrutinee, result |
 | `Nat` | `u32` at the boundary | the entry index only; no arithmetic |
-| `Array U32` | `array<u32>` storage binding | entry parameter only |
+| `Array Word.U32` | `array<u32>` storage binding | entry parameter only |
 | anything else | — | rejected |
 
-`U32` is Wiz's `UIntN 32`, whose operations reduce mod 2³²; WGSL `u32` wraps too, so
+`Word.U32` is Wiz's `Word.UIntN 32`, whose operations reduce mod 2³²; WGSL `u32` wraps too, so
 addition/subtraction/multiplication agree exactly. That agreement is tested at the
 overflow boundary, not assumed (§5).
 
@@ -85,11 +85,11 @@ Accepted:
   alpha-renamed, because WGSL has one flat scope per function and the emitter hoists the
   declarations, so a shadowing Wiz `let` cannot reuse an outer name);
 * application of a **name** (no higher-order application);
-* `U32.ofNat N` for `N < 2³²` (a `u32` literal; Wiz reduces it mod 2³², and the subset
+* `Word.U32.ofNat N` for `N < 2³²` (a `u32` literal; Wiz reduces it mod 2³², and the subset
   rejects a literal that already exceeds the width so a typo is not silently wrapped);
-* `UIntN.add`, `UIntN.sub`, `UIntN.mul`, `UIntN.land`, `UIntN.lor`, `UIntN.xor`;
-* `UIntN.lt`, `UIntN.le`, `UIntN.beq` (to `Bool`);
-* `Array.getD buf i (U32.ofNat 0)` — the only buffer read. The zero default is required
+* `Word.UIntN.add`, `Word.UIntN.sub`, `Word.UIntN.mul`, `Word.UIntN.land`, `Word.UIntN.lor`, `Word.UIntN.xor`;
+* `Word.UIntN.lt`, `Word.UIntN.le`, `Word.UIntN.beq` (to `Bool`);
+* `Array.getD buf i (Word.U32.ofNat 0)` — the only buffer read. The zero default is required
   because WGSL's robust-access rule returns 0 for an out-of-range read; any other default
   would make the two runtimes differ, so it is rejected;
 * `match` on `Bool` with `.true`/`.false` arms, compiled to WGSL `select(false, true,
@@ -101,9 +101,9 @@ Rejected, each with a message naming the construct:
 * `Array.push`, `Array.set`, `Array.size`, any constructor, any `let`-bound array: these
   allocate or inspect the heap;
 * `Nat.add`/`Nat.succ`/any `Nat` arithmetic, and a `Nat` result;
-* `UIntN.div`/`UIntN.mod`: Wiz defines `a / 0 = 0` and `a % 0 = a`; WGSL leaves a zero
+* `Word.UIntN.div`/`Word.UIntN.mod`: Wiz defines `a / 0 = 0` and `a % 0 = a`; WGSL leaves a zero
   divisor unspecified, so the semantics do not agree;
-* `Float64`, `UInt64`, `IntN`, `String`, `IO`, `Str`, `Bytes`, `Ref`, `Task`, ...;
+* `Float64`, `UInt64`, `Word.IntN`, `String`, `IO`, `Str`, `Bytes`, `Ref`, `Task`, ...;
 * lambdas, partial application, a call whose callee is not a name;
 * recursion (direct, and mutual recursion: the reachable call graph is checked for
   cycles);
@@ -167,8 +167,8 @@ entry signature. A real design needs a kernel declaration with buffer modes
   no types beyond the annotation it checks. Elaboration would let a real backend erase
   proofs and quantities (as the existing erasure does), but it would also force it to
   decide what a `Vec A n` kernel means. The prototype sidesteps this by allowing only
-  `Array U32` and a `Nat` index.
-* **Numbers.** `Nat` is unbounded; the GPU has 32-bit scalars. Restricting to `U32` is
+  `Array Word.U32` and a `Nat` index.
+* **Numbers.** `Nat` is unbounded; the GPU has 32-bit scalars. Restricting to `Word.U32` is
   honest (the operations agree, including wrap), but it means a kernel cannot use Wiz's
   default numeric type, and Wiz currently has **no `Float32`**: `Float64` is the only
   float, and core WebGPU has no `f64`. A float kernel needs a new Wiz fixed-width float
@@ -191,10 +191,10 @@ the prototype and are worth knowing:
 
 * it prints **builtin syntax only**. `+`, `[a, b]` and `if … then … else` are macros
   declared in `lib/Prelude.wiz`; a file parsed by `wiz parse` alone does not have them.
-  That is why the kernel uses `UIntN.add`, fully applied, and `match` rather than `if`.
+  That is why the kernel uses `Word.UIntN.add`, fully applied, and `match` rather than `if`.
   A real backend would run after elaboration and would accept the surface syntax.
 * it is **unelaborated**: names are resolved by the prototype's own checker, and the
-  result type is printed as a *list* (`[(term.ident U32)]`, Wiz has multiple results).
+  result type is printed as a *list* (`[(term.ident Word.U32)]`, Wiz has multiple results).
   The prototype requires exactly one.
 
 ## 5. The worked example
@@ -205,32 +205,32 @@ Source (`webgpu/kernels/add.wiz`), complete:
 import Word
 import Std
 
-def addScalar (x y : U32) : U32 := UIntN.add x y
+def addScalar (x y : Word.U32) : Word.U32 := Word.UIntN.add x y
 
-def maxMulScalar (x y : U32) : U32 :=
-  match UIntN.lt x y with
-  | .true => UIntN.mul y (U32.ofNat 3)
+def maxMulScalar (x y : Word.U32) : Word.U32 :=
+  match Word.UIntN.lt x y with
+  | .true => Word.UIntN.mul y (Word.U32.ofNat 3)
   | .false => x
 
-def mixScalar (x y : U32) : U32 :=
-  let z : U32 := UIntN.add (UIntN.land x y) (UIntN.lor x y);
-  let w : U32 := UIntN.xor z (UIntN.mul (UIntN.sub x y) (U32.ofNat 5));
-  let same : Bool := UIntN.beq x y;
+def mixScalar (x y : Word.U32) : Word.U32 :=
+  let z : Word.U32 := Word.UIntN.add (Word.UIntN.land x y) (Word.UIntN.lor x y);
+  let w : Word.U32 := Word.UIntN.xor z (Word.UIntN.mul (Word.UIntN.sub x y) (Word.U32.ofNat 5));
+  let same : Bool := Word.UIntN.beq x y;
   match same with
-  | .true => UIntN.land w (U32.ofNat 65535)
+  | .true => Word.UIntN.land w (Word.U32.ofNat 65535)
   | .false =>
-    match UIntN.le w (UIntN.add x (U32.ofNat 1)) with
+    match Word.UIntN.le w (Word.UIntN.add x (Word.U32.ofNat 1)) with
     | .true => w
-    | .false => UIntN.lor w (U32.ofNat 1)
+    | .false => Word.UIntN.lor w (Word.U32.ofNat 1)
 
-def add (i : Nat) (a b : Array U32) : U32 :=
-  addScalar (Array.getD a i (U32.ofNat 0)) (Array.getD b i (U32.ofNat 0))
+def add (i : Nat) (a b : Array Word.U32) : Word.U32 :=
+  addScalar (Array.getD a i (Word.U32.ofNat 0)) (Array.getD b i (Word.U32.ofNat 0))
 
-def maxMul (i : Nat) (a b : Array U32) : U32 :=
-  maxMulScalar (Array.getD a i (U32.ofNat 0)) (Array.getD b i (U32.ofNat 0))
+def maxMul (i : Nat) (a b : Array Word.U32) : Word.U32 :=
+  maxMulScalar (Array.getD a i (Word.U32.ofNat 0)) (Array.getD b i (Word.U32.ofNat 0))
 
-def mix (i : Nat) (a b : Array U32) : U32 :=
-  mixScalar (Array.getD a i (U32.ofNat 0)) (Array.getD b i (U32.ofNat 0))
+def mix (i : Nat) (a b : Array Word.U32) : Word.U32 :=
+  mixScalar (Array.getD a i (Word.U32.ofNat 0)) (Array.getD b i (Word.U32.ofNat 0))
 ```
 
 Generated `webgpu/build/add.wgsl`:
@@ -312,7 +312,7 @@ The WGSL was validated and executed with **wgpu/naga** through Deno 2.9.8's
 and `check.mjs` exited 0. The rejection harness (`webgpu/tests/reject/`) checks 18
 fixtures; each is refused *and* its diagnostic contains the construct named in the
 fixture's `-- expect:` line (float, IO, `Nat` arithmetic, direct and mutual recursion,
-allocation, closures, division, non-zero default, `String`, `U64`, implicit binders and
+allocation, closures, division, non-zero default, `String`, `Word.U64`, implicit binders and
 malformed entries). The page was driven in headless Chromium 157 when the prototype was
 written; `check-browser.mjs` is optional and was not part of this re-run.
 
@@ -331,7 +331,7 @@ proof.
 **Blocker 1: `Nat` is unbounded, and the runtime it needs is a heap.** A `Nat` is a
 GMP-style bignum above 62 bits and every aggregate is an RC object. WebGPU has neither
 bignums (no 128-bit, let alone arbitrary precision) nor allocation. The prototype can only
-accept `U32`; any program whose types are `Nat`, `List`, `Vec`, trees, or `String` cannot
+accept `Word.U32`; any program whose types are `Nat`, `List`, `Vec`, trees, or `String` cannot
 be a kernel. Making this work would mean a monomorphised, bounds-proven machine-number
 subset and host-preallocated buffers — a different language surface, not a backend
 lowering.
@@ -368,7 +368,7 @@ prototype makes no proof claims and no optimisation claims.
 2. **Elaboration and erasure**: run after `wiz check`, erase proofs and quantities, and
    monomorphise. That is where `Vec A n` and type classes become usable or are rejected
    with a type error rather than a syntax-shape error.
-3. **A machine-number fragment**: `U32`/`I32`/`F32` with explicit wrap/rounding semantics,
+3. **A machine-number fragment**: `Word.U32`/`Word.I32`/`F32` with explicit wrap/rounding semantics,
    and a `Float32` primitive in Wiz if floats are wanted.
 4. **A host runtime and ABI**: buffer descriptors, dispatch, readback; the same shape as
    `web/wasm-host.mjs`, but asynchronous and with limits.
@@ -413,6 +413,6 @@ node webgpu/serve.mjs 8080                             # the page
 * naga is not a nixpkgs attribute (`naga-cli` does not exist); Deno 2.9.8's WebGPU is the
   practical way to get naga validation *and* a headless GPU run here. Chromium 157 is in
   the store; headless WebGPU is optional and less reliable than Deno.
-* Wiz's `U32` (=`UIntN 32`) wraps exactly like WGSL `u32`, so unsigned integer kernels
+* Wiz's `Word.U32` (=`Word.UIntN 32`) wraps exactly like WGSL `u32`, so unsigned integer kernels
   are numerically exact. That is a genuinely favourable mismatch; the unbounded `Nat`
   default is not.

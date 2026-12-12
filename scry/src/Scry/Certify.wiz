@@ -69,9 +69,9 @@ def Scry.Certify.certifyFinding (pr : Scry.Interproc.ProgramResult) (f : Scry.Ru
       | .none => .none
       | .some st =>
         let row := match f.kind with
-          | .taint => [U64.ofNat f.sink, U64.ofNat f.arg]
-          | .forbidden => [U64.ofNat f.sink]
-          | .memory => (.nil : List U64);
+          | .taint => [Word.U64.ofNat f.sink, Word.U64.ofNat f.arg]
+          | .forbidden => [Word.U64.ofNat f.sink]
+          | .memory => (.nil : List Word.U64);
         let rel := match f.kind with
           | .taint => Scry.RuleTaint.rtAlert
           | .forbidden => Scry.RuleTaint.rtBadAlert

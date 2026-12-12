@@ -43,28 +43,28 @@ attribute in the self-hosted backend.
 
 ## 22c: machine integers
 
-`import Word` (`lib/Word.wiz`): `UIntN w`, a w-bit unsigned integer, and `IntN w`, w-bit
+`import Word` (`lib/Word.wiz`): `Word.UIntN w`, a w-bit unsigned integer, and `Word.IntN w`, w-bit
 two's complement, both a number of bits below `2^w` (normalised by construction, so
 arithmetic wraps around), with `ofNat`/`toNat`, wrapping `add`/`sub`/`mul`/`neg`,
 `div`/`mod` (signed: `div` truncates towards zero and `rem` takes the dividend's sign,
 as Rust; `x / 0 = 0` and `x % 0 = x` as Lean, where Rust panics), comparisons, bitwise
-operations, shifts (`shiftLeft` by `k ≥ w` gives `0`; `IntN.shiftRight` is
+operations, shifts (`shiftLeft` by `k ≥ w` gives `0`; `Word.IntN.shiftRight` is
 arithmetic), `resize` (zero- or sign-extending, or truncating) and `toIntN`/`toUIntN`.
 The shift rules hold for every `Nat` count `k`, including counts far beyond the
-width: `UIntN.shiftLeft a k = (a * 2^k) mod 2^w` and `UIntN.shiftRight a k = a / 2^k`
-are both `0` for `k ≥ w`; `IntN.shiftLeft` is the same bits as `UIntN.shiftLeft`, and
-`IntN.shiftRight a k = floor(a / 2^k)` (arithmetic) is `0` for `k ≥ w` when `a ≥ 0`
+width: `Word.UIntN.shiftLeft a k = (a * 2^k) mod 2^w` and `Word.UIntN.shiftRight a k = a / 2^k`
+are both `0` for `k ≥ w`; `Word.IntN.shiftLeft` is the same bits as `Word.UIntN.shiftLeft`, and
+`Word.IntN.shiftRight a k = floor(a / 2^k)` (arithmetic) is `0` for `k ≥ w` when `a ≥ 0`
 and `-1` (all ones) when `a < 0`. The model (`lib/Word.wiz`) caps the exponent at `w`
 (`Word.min k w`), so it never asks `Nat.shiftLeft` to materialise `2^k` for a result
 that is `0`.
 `lib/Int.wiz`'s unbounded `Int` has no shift operation.
 
 * **One width-indexed type** serves both clients: the HDL's `Unsigned n` needs any
-  width (1, 5, 65, …) and Rust's `u32` is `U32 := UIntN 32` (also `U8 … U64`, `USize`,
-  `I8 … I64`, with `U32.ofNat`, `I32.ofNeg`, …). Operations are named functions
-  (`UIntN.add a b`, or `a.add b`) until the numeric classes (HD9) arrive.
-* **The width is a phantom parameter** (`inductive UIntN (w : Nat) where | mk (toNat :
-  Nat)`, since 22e/22h): no field mentions it, yet `UIntN 8` and `UIntN 16` are different
+  width (1, 5, 65, …) and Rust's `u32` is `Word.U32 := Word.UIntN 32` (also `Word.U8 … Word.U64`, `Word.USize`,
+  `Word.I8 … Word.I64`, with `Word.U32.ofNat`, `Word.I32.ofNeg`, …). Operations are named functions
+  (`Word.UIntN.add a b`, or `a.add b`) until the numeric classes (HD9) arrive.
+* **The width is a phantom parameter** (`inductive Word.UIntN (w : Nat) where | mk (toNat :
+  Nat)`, since 22e/22h): no field mentions it, yet `Word.UIntN 8` and `Word.UIntN 16` are different
   types and `w` is inferred. (Before 22e it had to be an index, `mk {0 w : Nat} …`,
   leaving an erased slot in the object.)
 * **Natives.** The kernel computes with the definitions, quickly on numerals (22a), and
@@ -89,7 +89,7 @@ The kernel and every proof keep the model. As with function-level `implemented_b
 the natives are trusted, and the interpreters (`#eval`, `#run`) keep the model's
 objects when `mk` or `get` is foreign, so the tables below compare the two.
 
-`lib/Word.wiz` uses it for `UIntN w` and `IntN w` (and `NatObj`, a `Nat` passed to C
+`lib/Word.wiz` uses it for `Word.UIntN w` and `Word.IntN w` (and `Word.NatObj`, a `Nat` passed to C
 as the runtime number itself, possibly big). **A word is its bits**:
 
 | bits b | representation | allocation |
@@ -99,7 +99,7 @@ as the runtime number itself, possibly big). **A word is its bits**:
 | `b ≥ 2^64` (widths above 64) | a GMP number | as `Nat` |
 
 * **Width-independent.** The representation depends only on b, so generic code over
-  `UIntN w` (unknown `w`, any width: `BitVec n`, the HDL's `Unsigned n`) needs no width
+  `Word.UIntN w` (unknown `w`, any width: `BitVec n`, the HDL's `Unsigned n`) needs no width
   to build or read a word, and each value has exactly one representation (equality is
   a comparison of bits). `ofBits`/`toBits` convert from and to `Nat` (free below
   `2^62`).
@@ -118,15 +118,15 @@ as the runtime number itself, possibly big). **A word is its bits**:
 ## 22e: phantom parameters
 
 ```wiz no-check
-inductive UIntN (w : Nat) where
+inductive Word.UIntN (w : Nat) where
   | mk (toNat : Nat)                     -- no field mentions `w`
-def f (x : UIntN 8) : UIntN 16 := x      -- type mismatch
-def width {ω w : Nat} (a : UIntN w) : Nat := w
-#eval width (UIntN.mk 3 : UIntN 8)       -- 8: `w` is inferred
+def f (x : Word.UIntN 8) : Word.UIntN 16 := x      -- type mismatch
+def width {ω w : Nat} (a : Word.UIntN w) : Nat := w
+#eval width (Word.UIntN.mk 3 : Word.UIntN 8)       -- 8: `w` is inferred
 ```
 
 Types are structural, so a parameter that no field mentions used to be forgotten:
-`UIntN 8` and `UIntN 16` were one type, `w` couldn't be inferred, and an HDL `Signal d A`
+`Word.UIntN 8` and `Word.UIntN 16` were one type, `w` couldn't be inferred, and an HDL `Signal d A`
 didn't keep clock domains apart. Now, for each such parameter `p : P`, the elaborator
 (`phantomTail`, `Elab/Inductive.lean`) ends the type with `(0 phantom✝ : D) → Unit`
 instead of `Unit`. That `Unit` is the end of the index type of an `inductive` or
@@ -154,7 +154,7 @@ instead of `Unit`. That `Unit` is the end of the index type of an `inductive` or
 * For structures, `S 8 = S 16` computes through the Σ to `(x = 8) ↔ (x = 16)` under
   a binder `x`, so it is refutable (`Tests/Elab.lean`, group `phantom`). For an
   `inductive` the phantom is in the index type, and since 4g equality of two `μ` types
-  compares their codes, index types first: `UIntN 8 = UIntN 16` is refutable too
+  compares their codes, index types first: `Word.UIntN 8 = Word.UIntN 16` is refutable too
   (`e.1` is the index types' equation, which at the phantom is `(x = 16) ↔ (x = 8)`), and
   a `cast` between them computes.
 * A `def` alias (`def Mut (ρ : Region) (A : Type) : Type := A`) unfolds, so its
@@ -186,7 +186,7 @@ Two ways to prove `False` without writing `axiom` are closed.
   `nat` registrations). It also lists, marked `native`, the implementations compiled code
   runs instead of the definitions: `native f := g` for `attribute [implemented_by g] f`
   and `native T := mk/get` for a native representation (22d), the library's included
-  (`UIntN.add`, `UIntN`). The kernel never runs them, so they prove nothing; they are
+  (`Word.UIntN.add`, `Word.UIntN`). The kernel never runs them, so they prove nothing; they are
   trusted to agree with the definitions. Registrations are also checked for shape
   (`nat.add : N → N → N`, each operation a definition), and numerals need `nat.zero` and `nat.succ`: `builtin
   nat := E` for an empty `E` and then `(0 : E)` used to overflow the stack (the kernel
@@ -215,12 +215,12 @@ Two ways to prove `False` without writing `axiom` are closed.
 ## 22g: regions: borrow checking as typing
 
 ```wiz no-check
-def longest {ρa ρb : Region} (0 h : Outlives ρa ρb) (x : Shr ρa U64) (y : Shr ρb U64) : Result (Shr ρb U64) :=
-  match U64.lt x.val y.val with
+def longest {ρa ρb : Region} (0 h : Outlives ρa ρb) (x : Shr ρa Word.U64) (y : Shr ρb Word.U64) : Result (Shr ρb Word.U64) :=
+  match Word.U64.lt x.val y.val with
   | .true => .ok y
   | .false => .ok (Shr.weaken h x)                       -- without `h`: type mismatch
-def bad {ρ : Region} (x : Shr ρ U64) : Result (Shr ρ U64) :=
-  Shr.borrow ρ (U64.lit 5) (fun ρy hy y => .ok y)         -- E0515: type mismatch
+def bad {ρ : Region} (x : Shr ρ Word.U64) : Result (Shr ρ Word.U64) :=
+  Shr.borrow ρ (Word.U64.lit 5) (fun ρy hy y => .ok y)         -- E0515: type mismatch
 ```
 
 `lib/Region.wiz` (`import Region`) is the lifetime layer of Feral's lowering
@@ -328,35 +328,35 @@ Feral front-end case *"the lender is unusable while a named borrow of it lives"*
 
 ## 22h: one bit-vector family
 
-`BitVec n` (`lib/BitVec.wiz`) and `UIntN n` (`lib/Word.wiz`) are one type:
+`BitVec n` (`lib/BitVec.wiz`) and `Word.UIntN n` (`lib/Word.wiz`) are one type:
 
 ```wiz no-check
-inductive UIntN (w : Nat) where | mk (toNat : Nat)   -- lib/Word.wiz: the model + natives
-def BitVec (n : Nat) : Type := UIntN n               -- lib/BitVec.wiz: the HDL/proof names
-def BitVec.add {ω n : Nat} (a b : BitVec n) : BitVec n := UIntN.add a b
-def w (x : U32) : BitVec 32 := BitVec.add x (BitVec.ofNat 32 1)   -- no conversion
+inductive Word.UIntN (w : Nat) where | mk (toNat : Nat)   -- lib/Word.wiz: the model + natives
+def BitVec (n : Nat) : Type := Word.UIntN n               -- lib/BitVec.wiz: the HDL/proof names
+def BitVec.add {ω n : Nat} (a b : BitVec n) : BitVec n := Word.UIntN.add a b
+def w (x : Word.U32) : BitVec 32 := BitVec.add x (BitVec.ofNat 32 1)   -- no conversion
 ```
 
-* **Design.** `UIntN` is the implementation: one model (a number below `2^w`), one set
+* **Design.** `Word.UIntN` is the implementation: one model (a number below `2^w`), one set
   of natives (22c-d), one runtime representation (a word is its bits). `BitVec` is a
   view of it: a `def` alias plus the hardware vocabulary (`udiv`, `and`, `shl`, `lshr`,
   `ashr`, `slt`, `concat`, `extract`, `zeroExtend`, `signExtend`, `toVec`/`ofVec`, …),
-  each defined as the `UIntN`/`IntN` operation it is (signed ones read the bits as
-  `IntN n`, a free cast). The alias is enough because the width counts through
-  `UIntN`'s phantom parameter (a `def` alias's own parameters never count, 22e):
-  `BitVec 8` is not `U16`. The reverse (a `BitVec` structure `implemented_by` words)
+  each defined as the `Word.UIntN`/`Word.IntN` operation it is (signed ones read the bits as
+  `Word.IntN n`, a free cast). The alias is enough because the width counts through
+  `Word.UIntN`'s phantom parameter (a `def` alias's own parameters never count, 22e):
+  `BitVec 8` is not `Word.U16`. The reverse (a `BitVec` structure `implemented_by` words)
   would need a second representation registration and conversions at every Feral/HDL
   boundary.
 * **Proofs** see the definitions, which unfold to Word's model, so the BitVec lemmas
-  are stated as before (`BitVec.add_comm` is `congrArg (UIntN.ofNat n)
-  (Nat.add_comm …)`); `BitVec.add_eq : BitVec.add a b = UIntN.add a b` is `refl`.
+  are stated as before (`BitVec.add_comm` is `congrArg (Word.UIntN.ofNat n)
+  (Nat.add_comm …)`); `BitVec.add_eq : BitVec.add a b = Word.UIntN.add a b` is `refl`.
   The literal tables (group `vec`) and the 34-operation and 64-bit word tables (group
   `word`) agree in the kernel, `#eval`, `#run`, C and LLVM.
 * **Compiled**, a bit vector is a native word: no constructor or projection in the IR
   (group `vec`), no allocation below `2^63`. The model's object is now `⟨0 bits⟩`
   (the width no longer takes a slot), so a word read back prints as `.mk 18446744073709551613`.
 * **For the HDL**: `Unsigned n`/`Signed n` (hdl-plan §2.2) can reuse the same
-  representation as aliases (`def Unsigned (n : Nat) := UIntN n`, `Signed n := IntN n`);
+  representation as aliases (`def Unsigned (n : Nat) := Word.UIntN n`, `Signed n := Word.IntN n`);
   a `structure` wrapper would instead need its own `implemented_by mk get` to avoid a box.
   (Since 22i a one-field `structure` is unboxed anyway.)
 
@@ -433,7 +433,7 @@ the default has 22i's inlining on the boxed layout, not measured here):
 
 | program (`Tests/fixtures/feral/lowered`) | before | unboxed | + inline |
 |---|---|---|---|
-| 01 `main` (swap two `U64`s) | 12 | 6 | 4 |
+| 01 `main` (swap two `Word.U64`s) | 12 | 6 | 4 |
 | 01 `swapLists` | 11 | 7 | 5 |
 | 02 `fill 5` | 106 | 82 | 32 |
 | 02 `fill 50` | 5506 | 5302 | 302 |
@@ -453,19 +453,19 @@ design). The self-hosted toolchain doesn't have phantom tails at all yet.
 import FeralCore
 import Feral
 feral
-  fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := {
+  fn swap {'a 'b} (x : &'a mut Word.U64) (y : &'b mut Word.U64) : Unit := {
     let t := *x;
     *x := *y;
     *y := t
   }
-  fn main () : U64 × U64 := {
-    let mut a : U64 := 1;
-    let mut b : U64 := 2;
+  fn main () : Word.U64 × Word.U64 := {
+    let mut a : Word.U64 := 1;
+    let mut b : Word.U64 := 2;
     swap (&mut a) (&mut b);
     (a, b)
   }
 end
-#eval Result.map (fun (p : U64 × U64) => (p.1.val, p.2.val)) main     -- .ok (2, 1)
+#eval Result.map (fun (p : Word.U64 × Word.U64) => (p.1.val, p.2.val)) main     -- .ok (2, 1)
 ```
 
 **Feral** is the Rust-like language of the plan (it was "the Rust DSL"; its syntax is
@@ -473,7 +473,7 @@ Wiz's, its semantics Rust's). Until now it was a design, with programs lowered b
 (22g). `lib/Feral.wiz` makes the surface real for the fragment the lowering rules cover:
 functions with lifetime parameters and `'a : 'b` bounds, `let`/`let mut`, `&`/`&mut`
 borrows and reborrows, structs and enums, `match`/`if let`, calls and library methods,
-loops, `?`, `U64`, and functions that return borrows.
+loops, `?`, `Word.U64`, and functions that return borrows.
 
 * **A command macro written in Wiz.** `feral … end` is ordinary `syntax` (categories
   `feral_item`, `feral_expr`, `feral_ty`, …) with a `CommandMacro` (7c) that runs in the
@@ -482,7 +482,7 @@ loops, `?`, `U64`, and functions that return borrows.
   function above becomes
 
   ```wiz no-check
-  def swap {ρa ρb : Region} (x : (Uniq ρa U64)) (y : (Uniq ρb U64)) : Result (Unit × ((Uniq ρa U64) × (Uniq ρb U64))) :=
+  def swap {ρa ρb : Region} (x : (Uniq ρa Word.U64)) (y : (Uniq ρb Word.U64)) : Result (Unit × ((Uniq ρa Word.U64) × (Uniq ρb Word.U64))) :=
     let t := x.val;
     let x := (Uniq.set x y.val);
     let y := (Uniq.set y t);
@@ -564,8 +564,8 @@ loops, `?`, `U64`, and functions that return borrows.
   text, not by the lowering's `v_…`) or a `&mut` argument (its handle); go to definition
   on a call goes to the `fn` item (what a generated command declares is declared at its
   item); and a type error of the generated Wiz (say, of an `#unchecked` lowering) is at
-  the Feral expression it is about. Types are those of the lowering (`Uniq ρ (Vec U64)`,
-  `Result U64`); a method call on a variable (`r.push`) is one identifier, so it shows the
+  the Feral expression it is about. Types are those of the lowering (`Uniq ρ (Vec Word.U64)`,
+  `Result Word.U64`); a method call on a variable (`r.push`) is one identifier, so it shows the
   receiver.
 
 Specifications: a function's clauses are written inline (`fn f … requires (P) ensures (Q) : R := e`)
@@ -579,7 +579,7 @@ scopes hand back; see [Resources in Wiz](../resources.md).
 
 Limitations: the fragment (LOWERING.md §1a); loop invariants, `decreases` and `final result`
 (a returned borrow) in specs are not supported, nor (with linear handles) a spec for a
-function with an outlives bound or three or more `&mut` arguments; `U64` and `Vec`
+function with an outlives bound or three or more `&mut` arguments; `Word.U64` and `Vec`
 are the stand-ins of `Tests/fixtures/feral/lib/FeralCore.wiz`; keywords such as `if` and `mut`
 are reserved only inside `feral … end` (13j), and only `feral` itself elsewhere; one borrow error per function; stricter than rustc where a `&mut` would be
 implicitly reborrowed at a shorter lifetime.
@@ -588,8 +588,8 @@ implicitly reborrowed at a shorter lifetime.
 
 Types are structural (stage 4): two `inductive` declarations of the same shape are one
 type. For a type with a native representation (22d) that is wrong twice over: a
-look-alike of `UIntN 8` would be a `UIntN 8` built as the model's object, and `IntN w`
-and `UIntN w` would be one type with two meanings. **`sealed inductive T …`** makes `T`
+look-alike of `Word.UIntN 8` would be a `Word.UIntN 8` built as the model's object, and `Word.IntN w`
+and `Word.UIntN w` would be one type with two meanings. **`sealed inductive T …`** makes `T`
 a type of its own:
 
 * the command declares an axiom `T.seal✝ : Type` (a name no source file can write) and
@@ -605,11 +605,11 @@ a type of its own:
   block). A sealed type without a native representation is still useful: it has no
   look-alikes (a brand).
 
-**The words.** `lib/Word.wiz` declares `sealed inductive UIntN` and `IntN` with
-`| private mk`: they are different types (`IntN.toUIntN`/`UIntN.toIntN` convert, natively
-the identity on the bits), so instance resolution needs no special rule to give `I32`
-signed and `U32` unsigned division (7e). Outside the module a word is built with `ofNat`.
-(An unchecked builder for callers without the width at runtime, `UIntN.ofBitsTrusted`,
+**The words.** `lib/Word.wiz` declares `sealed inductive Word.UIntN` and `Word.IntN` with
+`| private mk`: they are different types (`Word.IntN.toUIntN`/`Word.UIntN.toIntN` convert, natively
+the identity on the bits), so instance resolution needs no special rule to give `Word.I32`
+signed and `Word.U32` unsigned division (7e). Outside the module a word is built with `ofNat`.
+(An unchecked builder for callers without the width at runtime, `Word.UIntN.ofBitsTrusted`,
 was a hole of its own and is gone: 22l.)
 
 **Native representations are found by the seal.** `attribute [implemented_by mk get]
@@ -634,7 +634,7 @@ conversion; the display name is no longer consulted.
    would treat a native value as the model's object). Erasure needs to know each
    declaration's module: `Globals.declModule`.
 
-**R5 (out-of-range words).** `.mk (n + 300) : UIntN 8` built a word whose model is not
+**R5 (out-of-range words).** `.mk (n + 300) : Word.UIntN 8` built a word whose model is not
 below `2^8`, on which the kernel and compiled code disagree. A native type's constructor
 is private, so only its module builds values, and the module keeps the invariant the
 natives rely on (for words, `n < 2^w`); this joins the natives' claim in the trusted base
@@ -649,8 +649,8 @@ terms) and `selfhost` (the two frontends agree). Kernel rules: none, in either k
 
 22k made the word constructors private so that `lib/Word.wiz` alone builds words and
 keeps `toNat < 2^w`, the invariant the natives rely on. But the module also exported an
-unchecked builder, `UIntN.ofBitsTrusted {0 w} (n : Nat) : UIntN w`, for `BitVec.concat`
-and `BitVec.ofVec`, whose width was erased: `UIntN.ofBitsTrusted 5 : UIntN 1` had
+unchecked builder, `Word.UIntN.ofBitsTrusted {0 w} (n : Nat) : Word.UIntN w`, for `BitVec.concat`
+and `BitVec.ofVec`, whose width was erased: `Word.UIntN.ofBitsTrusted 5 : Word.UIntN 1` had
 `toNat = 5` in the kernel while compiled code computed on other bits, the out-of-range
 disagreement of R5 again, from any module (the regression is the case "22l: a word
 carries its range: …" of the group `word`).
@@ -658,10 +658,10 @@ carries its range: …" of the group `word`).
 Now the invariant is a field: `| private mk (toNat : Nat) (0 isLt : Nat.lt toNat (2^w) =
 .true)`. The proof is erased, so a word is still just its bits at runtime (the native
 representation, 22d, counts runtime fields: still one), and `implemented_by` gives the
-native constructor the constructor's type (`UIntN.ofBits` takes the erased proof too).
+native constructor the constructor's type (`Word.UIntN.ofBits` takes the erased proof too).
 The kernel now checks the range of every word, so the module invariant of 22k is a
-theorem, available to users as `UIntN.toNat_lt` (and `IntN.toNat_lt`); `UIntN.ext`
-(same bits, same word: the proofs don't count) and `UIntN.cases1 : (x : UIntN 1) → x = 0
+theorem, available to users as `Word.UIntN.toNat_lt` (and `Word.IntN.toNat_lt`); `Word.UIntN.ext`
+(same bits, same word: the proofs don't count) and `Word.UIntN.cases1 : (x : Word.UIntN 1) → x = 0
 ∨ x = 1` follow.
 
 What the proofs cost, without a `Nat` lemma library: every word the module builds is
@@ -673,7 +673,7 @@ agree with the definitions. Bitwise or and xor have no such bound from an argume
 `Word.lor_lt`/`Word.xor_lt` prove it bit by bit (halving both arguments, as
 `Nat.bitwise` does). `BitVec.concat` and `BitVec.ofVec` take their widths at runtime
 (`{ω m n}`; the HDL's `Hw.cat` already did) and go through `ofNat`, and `BitVec.mk` is
-`ofNat` with the width inferred. `IntN.min`/`IntN.max` are `ofNat` too (at width 0 they
+`ofNat` with the width inferred. `Word.IntN.min`/`Word.IntN.max` are `ofNat` too (at width 0 they
 used to be out of range). The kernel compares erased fields like any other, so every word
 is built through one private constructor whose proof is canonical (`Word.canon`: for
 closed numbers it computes to `refl`), and two closed words with the same bits are equal

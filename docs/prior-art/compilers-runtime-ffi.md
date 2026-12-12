@@ -291,9 +291,9 @@ were adopted as "ABI v1" in the self-hosted `--header` (stage 21aa). Values are 
 | Wiz type | kind | C param | C result | ownership | note |
 |---|---|---|---|---|---|
 | `Nat` | `n` | `uint64_t` | `uint64_t` | value | a value above 64 bits stops the program (Lean toolchain); from 2^63 in the self-hosted runtime |
-| `NatObj` | `w` | `wiz_val` | `wiz_val` | +0 in, +1 out | the runtime number itself, possibly big (`lib/Word.wiz`) |
+| `Word.NatObj` | `w` | `wiz_val` | `wiz_val` | +0 in, +1 out | the runtime number itself, possibly big (`lib/Word.wiz`) |
 | `UInt64` | `u` | `uint64_t` | `uint64_t` | value | exact |
-| `UIntN w` / `IntN w` | `w` | `wiz_val` | `wiz_val` | +0 / +1 | tagged scalar below 2^63, `WIZ_TAG_RAW` box, GMP above 64 bits |
+| `Word.UIntN w` / `Word.IntN w` | `w` | `wiz_val` | `wiz_val` | +0 / +1 | tagged scalar below 2^63, `WIZ_TAG_RAW` box, GMP above 64 bits |
 | `Float64` | `f` | `double` | `double` | value | |
 | `Bool` | `b` | `int` | `int` | value | 0/1 |
 | `String` | `s` | `const char *` | `char *` | borrowed in, caller-owned out | UTF-8, NUL-terminated |
@@ -324,7 +324,7 @@ tables, and GMP above `WIZ_MAX_SMALL` (2^62 − 1). The runtime is pasted into e
 generated C file (`runtime/WizRuntime.lean`, by `include_str`), so `cc -O2` inlines the
 word operations. Type-level native representation is `attribute [implemented_by mk get]
 T.mk` (stage 22d): erasure never builds the model's object, a constructor becomes `mk`
-and a match reads the field with `get`, while the kernel keeps the model. `UIntN w` is
+and a match reads the field with `get`, while the kernel keeps the model. `Word.UIntN w` is
 width-independent: the representation depends only on the bits.
 
 **Comparison.**
@@ -663,7 +663,7 @@ new, stated as narrowly as possible.
 | 1 | A dependent core with QTT, OTT, impredicative `Prop`, descriptions and sizes, without definitional regularity, with `cast` computing on data ([CoreSpec](../CoreSpec.md) §8.4) | Pujet–Tabareau [pt22] [pt23], Abel–Coquand [ac20] (the loop that forced regularity off), levitation [cdmm10], sized NbE [avw17] | the combination, specifically the μ/ν/Desc `cast` rules, the inert-type identity and a propositional `castRefl`. The survey knows of no published system with this rule; [Status](../Status.md) records regularity at inert types as a conjecture | medium-high that it is new; medium-low that it is sound as stated (no normalisation proof) |
 | 2 | Independent checkers (Lean kernel, `Kernel.wiz`, the WizMeta reference checker) compared on random and hand-picked terms | lean4checker, Lean4Lean, Nanoda; `coqchk`; CompCert's validators | automated differential checking between implementations of the same calculus, including a self-hosted one. A variant, not a first | medium |
 | 3 | Checked inline C (`glue`), a typed subset rejecting pointers, casts, indexing, `goto`, `asm`, `sizeof` | Checked C, Cyclone; inline-c and `hsc2hs` (unchecked); Swift's importer (unchecked mapping); CakeML's byte-array oracle | a C statement subset type-checked against imported prototypes and emitted inline from a dependently typed language. The most defensible novelty claim in the engineering half | medium-high |
-| 4 | Type-level native representation, width-independent `UIntN w` | Lean `@[implemented_by]` and built-in `UInt64`; GHC/MLton representation passes; Swift `@frozen` | user-definable unboxed representation with a kernel-side model, one rule for all widths, sealing for coherence | medium-high |
+| 4 | Type-level native representation, width-independent `Word.UIntN w` | Lean `@[implemented_by]` and built-in `UInt64`; GHC/MLton representation passes; Swift `@frozen` | user-definable unboxed representation with a kernel-side model, one rule for all widths, sealing for coherence | medium-high |
 | 5 | Byte-identical bootstrap fixpoint in two memory modes | Appel; GHC and Rust stage discipline; CakeML; Chez boot files | byte equality of C across stages and modes; the idea is old, the discipline is good | low novelty, high assurance value |
 | 6 | Per-command content-addressed cache, mmapped regions with checksums, layered read-only caches, SHA-256 output manifests | ccache, Lean `.olean`, GHC `.hi`, Nix, Bazel | the text/region split with text as authority, per-command granularity. Engineering, not research | low |
 | 7 | Rust-style borrowing as erased type indices plus `Outlives` evidence in a dependent language | Launchbury–Peyton Jones `ST`, Fluet–Morrisett–Ahmed, Cyclone, Rust NLL, Idris 2 | a library (no new typing rules, no inference); its value is as a stress test of QTT | low as a system; medium as evidence that QTT suffices |

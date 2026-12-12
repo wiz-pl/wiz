@@ -16,7 +16,7 @@ def tcStep : Scry.Rule Nat :=
      Scry.Atom.pos 0 [Scry.Term.var 1, Scry.Term.var 2]]
 def tc : Scry.Program Nat := Scry.Program.mk tcOps [2, 2] [] [] [tcBase, tcStep]
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 def ed (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple st 0 [u a, u b]
 

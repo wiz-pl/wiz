@@ -30,21 +30,21 @@ The cases, in the order the note's plan asks for them:
 
 -- ## Fixtures
 
-def u64 (n : Nat) : U64 := U64.ofNat n
+def u64 (n : Nat) : Word.U64 := Word.U64.ofNat n
 
-def node1 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (U32.ofNat 1) (U64.ofNat 0) (U32.ofNat 7)
-def node2 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (U32.ofNat 2) (U64.ofNat 0) (U32.ofNat 8)
-def node3 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (U32.ofNat 1) (U64.ofNat 0) (U32.ofNat 9)
+def node1 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (Word.U32.ofNat 1) (Word.U64.ofNat 0) (Word.U32.ofNat 7)
+def node2 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (Word.U32.ofNat 2) (Word.U64.ofNat 0) (Word.U32.ofNat 8)
+def node3 : Scry.QuireStorage.Node := Scry.QuireStorage.Node.mk (Word.U32.ofNat 1) (Word.U64.ofNat 0) (Word.U32.ofNat 9)
 
 -- `Scry.QuireStorage.kindIndex` (id 0) and `Scry.QuireStorage.uniqueLabel` (id 1) come from `Storage.wiz` (the union
 -- module); `countIndex` is this file's own index, so it takes the next id.
-def countIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 2) (U32.ofNat 1) .false
+def countIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 2) (Word.U32.ofNat 1) .false
 def indexDefs : List Scry.QuireStorage.IndexDef := [Scry.QuireStorage.kindIndex, countIndex, Scry.QuireStorage.uniqueLabel]
 
 def root0 : Scry.QuireStorage.Root :=
   Scry.QuireStorage.Root.mk (WordMap.U64Map.ofList [(u64 1, node1), (u64 2, node2), (u64 3, node3)])
-    (WordMap.U64Map.empty : WordMap.U64Map U64)
-    (WordMap.U64Map.empty : WordMap.U64Map (WordMap.U64Map (List U64)))
+    (WordMap.U64Map.empty : WordMap.U64Map Word.U64)
+    (WordMap.U64Map.empty : WordMap.U64Map (WordMap.U64Map (List Word.U64)))
     (u64 0)
 
 def db0 : Scry.QuireStorage.Db := Scry.QuireStorage.Db.mk (u64 0) (Scry.QuireStorage.Root.rebuildIndex root0 indexDefs) indexDefs
@@ -68,12 +68,12 @@ def isOk : Result Scry.QuireStorage.Snapshot → Nat
   | .ok _ => 1
   | .err _ => 0
 
-def countOf (db : Scry.QuireStorage.Db) (id : U64) : Nat :=
+def countOf (db : Scry.QuireStorage.Db) (id : Word.U64) : Nat :=
   match WordMap.U64Map.find db.root.pages id with
   | .none => 0
   | .some n => n.count.toNat
 
-def countOfSnapshot (s : Scry.QuireStorage.Snapshot) (id : U64) : Nat :=
+def countOfSnapshot (s : Scry.QuireStorage.Snapshot) (id : Word.U64) : Nat :=
   match Scry.QuireStorage.Snapshot.getNode s id with
   | .none => 0
   | .some n => n.count.toNat
@@ -89,20 +89,20 @@ def patchDelta : Option Scry.QuireStorage.Patch → Nat
   | .none => 0
   | .some p => p.deltaOf.toNat
 
-def bucketLen (r : Scry.QuireStorage.Root) (ix : U64) (v : U64) : Nat :=
+def bucketLen (r : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) : Nat :=
   List.length (Scry.QuireStorage.Root.lookupIndex r ix v)
 
-def sameIds (a b : List U64) : Bool :=
+def sameIds (a b : List Word.U64) : Bool :=
   Bool.and (List.all (fun x => Scry.QuireStorage.List.hasU64 x b) a) (List.all (fun x => Scry.QuireStorage.List.hasU64 x a) b)
 
 /-- Two roots agree on one bucket (Optic.set equality; insertion order is not observable). -/
-def bucketEq (a b : Scry.QuireStorage.Root) (ix : U64) (v : U64) : Bool :=
+def bucketEq (a b : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) : Bool :=
   sameIds (Scry.QuireStorage.Root.lookupIndex a ix v) (Scry.QuireStorage.Root.lookupIndex b ix v)
 
-def sameIndex (a b : Scry.QuireStorage.Root) (d : Scry.QuireStorage.IndexDef) (keys : List U64) : Bool :=
+def sameIndex (a b : Scry.QuireStorage.Root) (d : Scry.QuireStorage.IndexDef) (keys : List Word.U64) : Bool :=
   List.all (fun v => bucketEq a b (Scry.QuireStorage.IndexDef.uid d) v) keys
 
-def entriesOf (s : Scry.QuireStorage.Snapshot) : List (U64 × Scry.QuireStorage.Patch) := WordMap.U64Map.toList s.ws
+def entriesOf (s : Scry.QuireStorage.Snapshot) : List (Word.U64 × Scry.QuireStorage.Patch) := WordMap.U64Map.toList s.ws
 
 /-- The index delta the commit of `s` would apply (against the current `db0`). -/
 def deltaOf (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.IndexDelta := Scry.QuireStorage.Db.indexDeltaOf db0 (entriesOf s)
@@ -171,17 +171,17 @@ def dbB : Scry.QuireStorage.Db × Scry.QuireStorage.Outcome := Scry.QuireStorage
 
 -- ## 4. A stale `Optic.set` is rejected; a fresh one commits
 
-#eval isRejected (Scry.QuireStorage.Db.commit dbA (Scry.QuireStorage.setLabel (u64 1) (U32.ofNat 9) s0)).2 -- 1
-#eval isCommitted (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 1) (U32.ofNat 9) s0)).2 -- 1
+#eval isRejected (Scry.QuireStorage.Db.commit dbA (Scry.QuireStorage.setLabel (u64 1) (Word.U32.ofNat 9) s0)).2 -- 1
+#eval isCommitted (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 1) (Word.U32.ofNat 9) s0)).2 -- 1
 
 -- ## 5. Unique indices
 
 -- node 2's new label 7 is node 1's
-#eval isRejected (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 2) (U32.ofNat 7) s0)).2 -- 1
+#eval isRejected (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 2) (Word.U32.ofNat 7) s0)).2 -- 1
 
 -- both nodes moved to label 5 in one transaction: the transaction's own writes collide
-#eval isRejected (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 2) (U32.ofNat 5)
-  (Scry.QuireStorage.setLabel (u64 1) (U32.ofNat 5) s0))).2                              -- 1
+#eval isRejected (Scry.QuireStorage.Db.commit db0 (Scry.QuireStorage.setLabel (u64 2) (Word.U32.ofNat 5)
+  (Scry.QuireStorage.setLabel (u64 1) (Word.U32.ofNat 5) s0))).2                              -- 1
 
 -- a non-unique index allows the same key for two nodes (kind 1: nodes 1 and 3)
 #eval bucketLen db0.root (Scry.QuireStorage.IndexDef.uid Scry.QuireStorage.kindIndex) (u64 1)               -- 2
@@ -206,7 +206,7 @@ def dbDel : Scry.QuireStorage.Db := (Scry.QuireStorage.Db.commit db0 sDel3).1
 
 -- ## 7. An index delta's fold
 
-def sMove2 : Scry.QuireStorage.Snapshot := Scry.QuireStorage.setLabel (u64 2) (U32.ofNat 9) s0
+def sMove2 : Scry.QuireStorage.Snapshot := Scry.QuireStorage.setLabel (u64 2) (Word.U32.ofNat 9) s0
 
 #eval Scry.QuireStorage.IndexDelta.size (deltaOf sBump1)        -- 2 (countIndex: one remove, one add)
 #eval Scry.QuireStorage.IndexDelta.size (deltaOf sMove2)        -- 2 (Scry.QuireStorage.uniqueLabel: one remove, one add)
@@ -263,7 +263,7 @@ def scanLength (1 c : Cursor Scry.QuireStorage.Node) : Nat := Cursor.length c
 #eval Cursor.fold (Scry.QuireStorage.Snapshot.indexNodes Scry.QuireStorage.kindIndex (u64 1) s0)
   (fun acc n => acc + n.kind.toNat) 0          -- 2 (nodes 1 and 3, kind 1 each)
 
--- Index-only projection in the plan (no `follow`): the same `Cursor U64`.
+-- Index-only projection in the plan (no `follow`): the same `Cursor Word.U64`.
 #eval Cursor.fold (Scry.QuireStorage.Snapshot.indexCursor Scry.QuireStorage.kindIndex (u64 1) s0)
   (fun acc k => acc + k.toNat) 0               -- 4 (keys 1 and 3)
 
@@ -304,24 +304,24 @@ def tableCost (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
 def indexAllCost (d : Scry.QuireStorage.IndexDef) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Scry.QuireStorage.Snapshot.indexNodesAll d s) (fun n _ => n + 1) 0).2
 
-def indexOnlyEqCost (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
+def indexOnlyEqCost (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Scry.QuireStorage.Snapshot.indexOnlyWhere d (Scry.QuireCore.KeyPred.eq v) s)
     (fun n _ => n + 1) 0).2
 
-def pushedEqCost (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
+def pushedEqCost (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Cursor.filterOnNode d (Scry.QuireCore.KeyPred.eq v) (Scry.QuireStorage.Snapshot.indexNodesAll d s))
     (fun n _ => n + 1) 0).2
 
-def pushedRangeCost (d : Scry.QuireStorage.IndexDef) (lo hi : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
+def pushedRangeCost (d : Scry.QuireStorage.IndexDef) (lo hi : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Cursor.filterOnNode d (Scry.QuireCore.KeyPred.between lo hi)
     (Scry.QuireStorage.Snapshot.indexNodesAll d s)) (fun n _ => n + 1) 0).2
 
 /-- One index bucket, followed to nodes. -/
-def indexBucketCost (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
+def indexBucketCost (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Scry.QuireStorage.Snapshot.indexNodes d v s) (fun n _ => n + 1) 0).2
 
 /-- A key predicate pushed before `follow`: only matching entries are fetched. -/
-def keyFilteredFollowCost (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
+def keyFilteredFollowCost (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireCore.Cost :=
   (Cursor.foldWith (Cursor.follow s
     (Cursor.filterKey (Scry.QuireCore.KeyPred.eq v) (Scry.QuireStorage.Snapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s)))
     (fun n _ => n + 1) 0).2
@@ -374,7 +374,7 @@ def labelInRange (n : Scry.QuireStorage.Node) : Bool :=
 
 #eval boolToNat (sameIds
   (Cursor.toList (Scry.QuireStorage.Snapshot.indexOnlyWhere Scry.QuireStorage.kindIndex (Scry.QuireCore.KeyPred.eq (u64 1)) s0))
-  (Cursor.toList (Cursor.filter (fun k => UIntN.beq k (u64 1))
+  (Cursor.toList (Cursor.filter (fun k => Word.UIntN.beq k (u64 1))
     (Scry.QuireStorage.Snapshot.indexOnlyRange Scry.QuireStorage.kindIndex Scry.QuireCore.KeyRange.all s0))))     -- 1
 #eval boolToNat (sameNodes
   (Cursor.toList (Cursor.filterOnNode Scry.QuireStorage.kindIndex (Scry.QuireCore.KeyPred.eq (u64 1))

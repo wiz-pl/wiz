@@ -19,7 +19,7 @@ def dcStep : Scry.Rule Nat :=
 def dcProg : Scry.Program Nat :=
   Scry.Program.mk dcOps [2, 2] [] [] [dcBase, dcStep]
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def tcState : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple

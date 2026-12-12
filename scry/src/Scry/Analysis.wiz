@@ -145,7 +145,7 @@ structure Scry.Analysis.Fn where
   /-- Point → predecessor points. -/
   pointPreds : WordMap.U64Map (List Nat)
 
-def Scry.Analysis.u64 (n : Nat) : U64 := U64.ofNat n
+def Scry.Analysis.u64 (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 /-- The list stored at `k`, or `[]`. -/
 def Scry.Analysis.mapListGet (m : WordMap.U64Map (List Nat)) (k : Nat) : List Nat :=
@@ -525,7 +525,7 @@ def Scry.Analysis.depAdd (m : WordMap.U64Map (List (Nat × Nat))) (d : Scry.Anal
 /-- Every edge of the deduplicating map, as `Scry.Analysis.DataDep`s. -/
 def Scry.Analysis.depFlatten (m : WordMap.U64Map (List (Nat × Nat))) : List Scry.Analysis.DataDep :=
   WordMap.U64Map.foldl (fun acc from edges =>
-    List.foldl (fun acc2 e => List.cons (Scry.Analysis.DataDep.mk (UIntN.toNat from) e.1 e.2) acc2)
+    List.foldl (fun acc2 e => List.cons (Scry.Analysis.DataDep.mk (Word.UIntN.toNat from) e.1 e.2) acc2)
       acc edges) List.nil m
 
 /-- `(point, var)` extra definitions grouped by point (a tainted parameter at the
@@ -618,10 +618,10 @@ structure Scry.Analysis.FnInfo where
   key is exact `to * 2^32 + var` (program points and registers are far below 2^32). -/
   depIdx : WordMap.U64Map (List Nat)
 
-def Scry.Analysis.depKey (to var : Nat) : U64 := U64.ofNat (Nat.add (Nat.mul to 4294967296) var)
+def Scry.Analysis.depKey (to var : Nat) : Word.U64 := Word.U64.ofNat (Nat.add (Nat.mul to 4294967296) var)
 
 def Scry.Analysis.depIdxOf (deps : List Scry.Analysis.DataDep) : WordMap.U64Map (List Nat) :=
-  List.foldl (fun m d => Scry.Analysis.mapListPush m (UIntN.toNat (Scry.Analysis.depKey d.to d.var)) d.from)
+  List.foldl (fun m d => Scry.Analysis.mapListPush m (Word.UIntN.toNat (Scry.Analysis.depKey d.to d.var)) d.from)
     WordMap.U64Map.empty deps
 
 def Scry.Analysis.fnInfoWith (fn : Scry.Wil.Func) (extraDefs : List (Nat × Nat)) : Scry.Analysis.FnInfo :=

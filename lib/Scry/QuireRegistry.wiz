@@ -29,12 +29,12 @@ This module is pure; `Compact.wiz` is the page walk and the two-file rewrite tha
 
 /-- One retained root and the readers pinning it. `root = 0` is the empty store. -/
 structure Scry.QuireRegistry.RootRef where
-  gen : U64
-  root : U64
+  gen : Word.U64
+  root : Word.U64
   /-- The chain's length in pages (the walk's bound). -/
   pages : Nat
   /-- The delete epoch this root carried (the meta slot needs it). -/
-  delEpoch : U64
+  delEpoch : Word.U64
   /-- Live leases. A root with `pins > 0` is never dropped by the count policy. -/
   pins : Nat
 
@@ -47,14 +47,14 @@ structure Scry.QuireRegistry.Registry where
 def Scry.QuireRegistry.Registry.empty (keep : Nat) : Scry.QuireRegistry.Registry := Scry.QuireRegistry.Registry.mk [] keep
 
 /-- The entry for `gen`, if it is registered. -/
-def Scry.QuireRegistry.Registry.find (r : Scry.QuireRegistry.Registry) (gen : U64) : Option Scry.QuireRegistry.RootRef :=
-  List.find (fun e => UIntN.beq e.gen gen) r.refs
+def Scry.QuireRegistry.Registry.find (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Option Scry.QuireRegistry.RootRef :=
+  List.find (fun e => Word.UIntN.beq e.gen gen) r.refs
 
 /-- Insert a root so the list stays newest generation first. -/
 def Scry.QuireRegistry.Registry.insertRef (e : Scry.QuireRegistry.RootRef) : List Scry.QuireRegistry.RootRef → List Scry.QuireRegistry.RootRef
   | .nil => List.cons e []
   | .cons x xs =>
-    match UIntN.lt e.gen x.gen with
+    match Word.UIntN.lt e.gen x.gen with
     | .true => List.cons x (Scry.QuireRegistry.Registry.insertRef e xs)
     | .false => List.cons e (List.cons x xs)
 
@@ -65,18 +65,18 @@ def Scry.QuireRegistry.Registry.add (r : Scry.QuireRegistry.Registry) (e : Scry.
     | .none => e
     | .some o => { e with pins := o.pins };
   Scry.QuireRegistry.Registry.mk
-    (Scry.QuireRegistry.Registry.insertRef old (List.filter (fun x => Bool.not (UIntN.beq x.gen e.gen)) r.refs))
+    (Scry.QuireRegistry.Registry.insertRef old (List.filter (fun x => Bool.not (Word.UIntN.beq x.gen e.gen)) r.refs))
     r.keep
 
 /-- Take a lease on `gen`: it stays live however many newer roots commit. -/
-def Scry.QuireRegistry.Registry.lease (r : Scry.QuireRegistry.Registry) (gen : U64) : Scry.QuireRegistry.Registry :=
-  Scry.QuireRegistry.Registry.mk (List.map (fun e => match UIntN.beq e.gen gen with
+def Scry.QuireRegistry.Registry.lease (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Scry.QuireRegistry.Registry :=
+  Scry.QuireRegistry.Registry.mk (List.map (fun e => match Word.UIntN.beq e.gen gen with
       | .true => { e with pins := Nat.succ e.pins }
       | .false => e) r.refs) r.keep
 
 /-- Release a lease on `gen` (a no-op at zero: a double release cannot underflow). -/
-def Scry.QuireRegistry.Registry.release (r : Scry.QuireRegistry.Registry) (gen : U64) : Scry.QuireRegistry.Registry :=
-  Scry.QuireRegistry.Registry.mk (List.map (fun e => match UIntN.beq e.gen gen with
+def Scry.QuireRegistry.Registry.release (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Scry.QuireRegistry.Registry :=
+  Scry.QuireRegistry.Registry.mk (List.map (fun e => match Word.UIntN.beq e.gen gen with
       | .true => match e.pins with
         | .zero => e
         | .succ k => { e with pins := k }
@@ -95,30 +95,30 @@ def Scry.QuireRegistry.Registry.liveGo (keep : Nat) : Nat → List Scry.QuireReg
 def Scry.QuireRegistry.Registry.live (r : Scry.QuireRegistry.Registry) : List Scry.QuireRegistry.RootRef := Scry.QuireRegistry.Registry.liveGo r.keep 0 r.refs
 
 /-- Exactly what a commit is allowed to build on: `gen` is live. -/
-def Scry.QuireRegistry.Registry.retained (r : Scry.QuireRegistry.Registry) (gen : U64) : Bool :=
-  List.any (fun e => UIntN.beq e.gen gen) (Scry.QuireRegistry.Registry.live r)
+def Scry.QuireRegistry.Registry.retained (r : Scry.QuireRegistry.Registry) (gen : Word.U64) : Bool :=
+  List.any (fun e => Word.UIntN.beq e.gen gen) (Scry.QuireRegistry.Registry.live r)
 
 /-- The oldest live generation (0 when nothing is registered), the meta's `min_gen`. -/
-def Scry.QuireRegistry.Registry.minGen (r : Scry.QuireRegistry.Registry) : U64 :=
-  List.foldl (fun a e => match UIntN.lt e.gen a with
+def Scry.QuireRegistry.Registry.minGen (r : Scry.QuireRegistry.Registry) : Word.U64 :=
+  List.foldl (fun a e => match Word.UIntN.lt e.gen a with
     | .true => e.gen
-    | .false => a) (U64.ofNat 0) (Scry.QuireRegistry.Registry.live r)
+    | .false => a) (Word.U64.ofNat 0) (Scry.QuireRegistry.Registry.live r)
 
 /-- Optic.Forget every root the policy no longer keeps. -/
 def Scry.QuireRegistry.Registry.trim (r : Scry.QuireRegistry.Registry) : Scry.QuireRegistry.Registry := Scry.QuireRegistry.Registry.mk (Scry.QuireRegistry.Registry.live r) r.keep
 
 /-- Point the registry at a compacted image: keep only the roots the plan copied, with
 their new first pages (a `(gen, newRoot)` list). -/
-def Scry.QuireRegistry.Registry.remapFrom (roots : List (U64 × U64)) : List Scry.QuireRegistry.RootRef → List Scry.QuireRegistry.RootRef
+def Scry.QuireRegistry.Registry.remapFrom (roots : List (Word.U64 × Word.U64)) : List Scry.QuireRegistry.RootRef → List Scry.QuireRegistry.RootRef
   | .nil => []
   | .cons e es =>
     let rest := Scry.QuireRegistry.Registry.remapFrom roots es;
-    match List.find (fun p => UIntN.beq p.1 e.gen) roots with
+    match List.find (fun p => Word.UIntN.beq p.1 e.gen) roots with
     | .none => rest
     | .some p => List.cons { e with root := p.2 } rest
 
 /-- `Scry.QuireRegistry.Registry.remap r roots`: the registry after compaction moved every live root. -/
-def Scry.QuireRegistry.Registry.remap (r : Scry.QuireRegistry.Registry) (roots : List (U64 × U64)) : Scry.QuireRegistry.Registry :=
+def Scry.QuireRegistry.Registry.remap (r : Scry.QuireRegistry.Registry) (roots : List (Word.U64 × Word.U64)) : Scry.QuireRegistry.Registry :=
   Scry.QuireRegistry.Registry.mk (Scry.QuireRegistry.Registry.remapFrom roots (Scry.QuireRegistry.Registry.live r)) r.keep
 
 /-- The live roots as `(gen, root, pages)`; the compactor's input. -/

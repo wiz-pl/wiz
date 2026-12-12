@@ -168,9 +168,9 @@ class Add (A : Type) where
   add : A → A → A                      -- also Sub, Mul, Div, Mod, Neg
 class OfNat (A : Type) (n : Nat) where
   ofNat : A
-instance {ω w : Nat} : Add (UIntN w) := Add.mk UIntN.add
-def mac {ω w : Nat} (a b c : UIntN w) : UIntN w := a * b + c
-def x : U8 := 200                      -- OfNat (UIntN 8) 200
+instance {ω w : Nat} : Add (Word.UIntN w) := Add.mk Word.UIntN.add
+def mac {ω w : Nat} (a b c : Word.UIntN w) : Word.UIntN w := a * b + c
+def x : Word.U8 := 200                      -- OfNat (Word.UIntN 8) 200
 ```
 
 Decision HD9: `+ - * / %` and prefix `-` are the methods of the Prelude's classes `Add`,
@@ -190,11 +190,11 @@ with instances for `Nat` that are the natively computed functions (`Add.mk Nat.a
 * **Elaboration order.** An application of a class method with a numeral argument
   (`1 + x`, `Add.add x 1`, `-3`) is elaborated expected type first (in infer mode against
   a fresh type), and a numeral whose type is still a hole waits for the other arguments:
-  `1 + x` with `x : U8`, `0 + a` with `a : Int`, `(-3 : Int)` and `def x : U8 := 1 + 2`
+  `1 + x` with `x : Word.U8`, `0 + a` with `a : Int`, `(-3 : Int)` and `def x : Word.U8 := 1 + 2`
   put the numerals at the right type, with no search (a small Lean `binop%`).
-* **Signed and unsigned words.** `UIntN w` and `IntN w` have one shape but are sealed
+* **Signed and unsigned words.** `Word.UIntN w` and `Word.IntN w` have one shape but are sealed
   (22k, docs/stages/22-numbers.md), so they are different types and ordinary resolution
-  tells their instances apart: `/` at `I32` is signed and at `U32` unsigned. (An
+  tells their instances apart: `/` at `Word.I32` is signed and at `Word.U32` unsigned. (An
   interim nominal rule in `Class.lean` did this before the seal; it is gone, so ordinary
   look-alike types still share instances, as they share everything else.)
 * **Declared types.** A definition by equations, a copattern definition, an inductive
@@ -206,16 +206,16 @@ with instances for `Nat` that are the natively computed functions (`Add.mk Nat.a
   trivial definitions wherever they are applied (`ETerm.trivialBody`: a variable, a
   projection, a global, `◾`, or a forwarder `f x y`) and projects a method out of an
   instance with several (`ETerm.objBody`, `projOf`): `a * b + a` at `Nat` compiles to
-  `prim nat.mul`/`prim nat.add`, as before, with no dictionary; at `U32` it is
-  `wiz_word_mul`/`wiz_word_add` (numerals `wiz_word_of_nat`), as `UIntN.add` was. Inlined
+  `prim nat.mul`/`prim nat.add`, as before, with no dictionary; at `Word.U32` it is
+  `wiz_word_mul`/`wiz_word_add` (numerals `wiz_word_of_nat`), as `Word.UIntN.add` was. Inlined
   arguments float out of `let`s, and a partial application used once is substituted, so
   the inlined call meets its arguments.
 * **Instances** (docs/libraries.md, "Numbers"): `Int` (lib/Int.wiz, printed `-10` through
-  `builtin int`), `UIntN w`/`IntN w` and their aliases (lib/Word.wiz), `UInt64`,
+  `builtin int`), `Word.UIntN w`/`Word.IntN w` and their aliases (lib/Word.wiz), `UInt64`,
   `Float64` (lib/IO.wiz).
-* **Literals that don't fit.** A numeral at `UIntN w` above `2^w - 1`, or at `IntN w`
-  above `2^(w-1)` (so `-128 : I8` is fine), still wraps around (`OfNat (UIntN w) n` is
-  `UIntN.ofNat`), but with a warning: "the numeral 300 does not fit in UIntN 8 (at most
+* **Literals that don't fit.** A numeral at `Word.UIntN w` above `2^w - 1`, or at `Word.IntN w`
+  above `2^(w-1)` (so `-128 : Word.I8` is fine), still wraps around (`OfNat (Word.UIntN w) n` is
+  `Word.UIntN.ofNat`), but with a warning: "the numeral 300 does not fit in Word.UIntN 8 (at most
   255): it wraps around to 44" (the elaborator knows these two families by name; an
   `Info.warning` carries it to the command's messages).
 * **Errors.** `"a" + 1`: "failed to synthesize an instance of Add String"; `(1 : Bool)`:
@@ -257,7 +257,7 @@ the homogeneous classes of 7e, whose instances are unchanged. `^` is `HPow A B C
   (`(rfl : 1 + 1 = 2)`), as Lean elaborates a type to the end.
 * **Numerals.** A numeral at an unsolved type `?T` is `@OfNat.ofNat ?T n ?i` with a
   pending problem `OfNat ?T n` (it was a `Nat` at once, 7e): its type is decided by what
-  it meets later (`List.cons 1 xs` with `xs : List U8`). One that meets nothing becomes a
+  it meets later (`List.cons 1 xs` with `xs : List Word.U8`). One that meets nothing becomes a
   `Nat` through the default instance `instOfNatNat` (priority 100, so `instHAdd` decides
   first: `x + 1` is homogeneous). Zonking turns `@OfNat.ofNat Nat n instOfNatNat` back into
   the literal `n`, so kernel terms, native arithmetic, `rfl` and erasure see what they did
@@ -265,10 +265,10 @@ the homogeneous classes of 7e, whose instances are unchanged. `^` is `HPow A B C
   a numeral at a hole is a `Nat` at once, as before.)
 * **`binop`** (Lean's `binop%`, without coercions). `attribute [binop] HAdd.hAdd` marks an
   operator whose numeral operands and constructor operands (`.succ n`) take the type of
-  its other operands, or else of its result: `x + 1` and `1 + x` at `x : U8` are
-  `HAdd U8 U8 ?C` at once (resolved by the ordinary instance `instHAdd`, no default
-  needed), `m * .succ n` at `m : Nat` finds `.succ`, and `def x : U8 := 1 + 2` puts both
-  numerals at `U8`. `^` is not a `binop`: `x ^ 2` has a `Nat` exponent. The defaults are
+  its other operands, or else of its result: `x + 1` and `1 + x` at `x : Word.U8` are
+  `HAdd Word.U8 Word.U8 ?C` at once (resolved by the ordinary instance `instHAdd`, no default
+  needed), `m * .succ n` at `m : Nat` finds `.succ`, and `def x : Word.U8 := 1 + 2` puts both
+  numerals at `Word.U8`. `^` is not a `binop`: `x ^ 2` has a `Nat` exponent. The defaults are
   what is left for operands with no known type: `fun x => x + 1` is `Nat → Nat`.
   (Why both: default instances alone would decide `x + 1` at the end of the command,
   so its type would be unknown in between, and every such numeral would be a stuck

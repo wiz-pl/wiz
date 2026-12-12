@@ -57,32 +57,32 @@ def Scry.adPad3 (n : Nat) : String :=
 
 /-- A name from an intern table, by numeric id. -/
 def Scry.adIntern (t : Intern.InternTable) (i : Nat) : String :=
-  Intern.InternTable.lookup t (U32.ofNat i)
+  Intern.InternTable.lookup t (Word.U32.ofNat i)
 
 /-- One node row: kind id, field id, flags, parent+1, file, span, nextSib+1. -/
 def Scry.adNodeRow (s : Scry.CstStore) (i : Nat) : String :=
   let sp := Scry.CstStore.spanOf s i;
   Scry.ProjectCache.adLine
-    [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.kindCol i))
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.flags i))
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.parent i))
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.fileCol i))
+    [ Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.kindCol i))
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fieldCol i))
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.flags i))
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.parent i))
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.fileCol i))
     , Nat.repr sp.start
     , Nat.repr sp.stop
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.nextSib i)) ]
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.nextSib i)) ]
 
 /-- One child-CSR row: `lo`, `hi`, then `child:fieldId:fieldName` for each arc. The
 field name is the point of the dump: `finish` puts the interned `child` name there while
 a cold native store used to write id 0 (`""`). -/
 def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
-  let lo := UIntN.toNat (WordArray.U32Array.get s.childOff i);
-  let hi := UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
+  let lo := Word.UIntN.toNat (WordArray.U32Array.get s.childOff i);
+  let hi := Word.UIntN.toNat (WordArray.U32Array.get s.childOff (Nat.succ i));
   let arcs := Scry.ProjectCache.adRange (Nat.sub hi lo) (fun k =>
     let j := Nat.add lo k;
     let f := WordArray.U32Array.get s.childField j;
-    Nat.repr (UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
-      ++ Nat.repr (UIntN.toNat f) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields f));
+    Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.children j)) ++ ":"
+      ++ Nat.repr (Word.UIntN.toNat f) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields f));
   String.append (Nat.repr lo) (String.append "\t" (String.append (Nat.repr hi)
     (String.append "\t" (String.intercalate " " arcs))))
 
@@ -90,24 +90,24 @@ def Scry.adChildRow (s : Scry.CstStore) (i : Nat) : String :=
 def Scry.adEdgeRow (s : Scry.CstStore) (i : Nat) : String :=
   let l := WordArray.U32Array.get s.edgeLabel i;
   Scry.ProjectCache.adLine
-    [ Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
-    , Nat.repr (UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
-    , Nat.repr (UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
+    [ Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeSrc i))
+    , Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.edgeDst i))
+    , Nat.repr (Word.UIntN.toNat l) ++ ":" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.fields l) ]
 
 /-- One relation's header and tuples. -/
 def Scry.adRelRows (s : Scry.CstStore) (i : Nat) : List String :=
-  let arity := UIntN.toNat (WordArray.U32Array.get s.relArity i);
-  let lo := UIntN.toNat (WordArray.U32Array.get s.relOff i);
-  let hi := UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
+  let arity := Word.UIntN.toNat (WordArray.U32Array.get s.relArity i);
+  let lo := Word.UIntN.toNat (WordArray.U32Array.get s.relOff i);
+  let hi := Word.UIntN.toNat (WordArray.U32Array.get s.relOff (Nat.succ i));
   let count := match arity with
     | .zero => 0
     | .succ _ => Nat.div (Nat.sub hi lo) arity;
   let tupleRow := fun (j : Nat) =>
     Scry.ProjectCache.adLine (Scry.ProjectCache.adRange arity (fun k =>
-      Nat.repr (UIntN.toNat (WordArray.U32Array.get s.relTuples
+      Nat.repr (Word.UIntN.toNat (WordArray.U32Array.get s.relTuples
         (Nat.add lo (Nat.add (Nat.mul j arity) k))))));
   List.append
-    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (U32.ofNat i))
+    [ "rel\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Intern.InternTable.lookup s.relNames (Word.U32.ofNat i))
         ++ "\t" ++ Nat.repr arity ++ "\t" ++ Nat.repr count ]
     (List.map (fun j => "tuple\t" ++ Nat.repr j ++ "\t" ++ tupleRow j)
       (Scry.schemaRange count))
@@ -130,7 +130,7 @@ def Scry.adStoreDump (s : Scry.CstStore) : String :=
   let paths := Scry.ProjectCache.adRange np (fun i =>
     "path\t" ++ Nat.repr i ++ "\t" ++ Scry.CstStore.cstEnc (Scry.adIntern s.paths i));
   let bytes := Scry.ProjectCache.adRange nb (fun i =>
-    "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (UIntN.toNat (WordArray.U64Array.get s.bytes i)));
+    "bytes\t" ++ Nat.repr i ++ "\t" ++ Nat.repr (Word.UIntN.toNat (WordArray.U64Array.get s.bytes i)));
   let nodes := Scry.ProjectCache.adRange n (fun i =>
     "node\t" ++ Nat.repr i ++ "\t" ++ Scry.adNodeRow s i);
   let children := Scry.ProjectCache.adRange n (fun i =>

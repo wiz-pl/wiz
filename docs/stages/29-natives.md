@@ -16,7 +16,7 @@ pattern:
   through the usual extern wrappers, so the LLVM backend needed no changes;
 * **laws** proved on the model where that is cheap;
 * a **trust story**. The natives are trusted to agree with the definitions, as
-  `UIntN.add` is. `#print axioms` lists each one, marked `native` (22f). The C code is
+  `Word.UIntN.add` is. `#print axioms` lists each one, marked `native` (22f). The C code is
   small (about 490 lines for all three), and the tests run every program both ways.
 
 Tests: group `natives` (in CI's `library` shard). Its differential programs are
@@ -28,15 +28,15 @@ Tests: group `natives` (in CI's `library` shard). Its differential programs are
 `U8Array`, `U32Array` and `U64Array`, with `empty`, `ofList`/`toList`, `size`,
 `get`/`getD`, `set`, `push`, `pop`, `slice` (`[start, start + n)`, cut at the end),
 `append`, `replicate` and `foldl`. In the model a `U32Array` is
-`mk (toList : List U32)`. Out-of-range indices behave as they do there: `getD` gives
+`mk (toList : List Word.U32)`. Out-of-range indices behave as they do there: `getD` gives
 the default (`get` gives 0) and `set` changes nothing.
 
 * **Compiled.** An array is a header plus one C array of `uint8_t`, `uint32_t` or
   `uint64_t`, with its length and capacity (`wiz_warray`, tag `WIZ_TAG_WARRAY`). No
   element is a Wiz object, so reference counting never visits the elements and freeing
-  the array is one `free`. A million `U32`s take 4 MB. As an `Array U32` they take 8 MB
-  of `wiz_val`s, and a `List U32` needs 24 MB of cells. Elements leave and enter as
-  words (22d): scalars, plus a raw box for a `U64` of 2^63 or more.
+  the array is one `free`. A million `Word.U32`s take 4 MB. As an `Array Word.U32` they take 8 MB
+  of `wiz_val`s, and a `List Word.U32` needs 24 MB of cells. Elements leave and enter as
+  words (22d): scalars, plus a raw box for a `Word.U64` of 2^63 or more.
 * **In place when unique.** As with `Array`, `set`, `push`, `pop` and `append` change
   the array itself when its count is 1. Otherwise they copy it first, so old versions
   stay valid. A slice of a unique array starting at 0 truncates in place; any other
@@ -59,9 +59,9 @@ the default (`get` gives 0) and `set` changes nothing.
 
 `U64Map V`, with `empty`, `insert`, `erase`, `find` (an `Option`), `findD`,
 `contains`, `size`, `toList`, `ofList`, `foldl` and `keys`. Other word types, typed ids
-(22e) and interned strings go through `U64`.
+(22e) and interned strings go through `Word.U64`.
 
-* **The model** is `mk (entries : List (U64 × V))` with the keys strictly increasing.
+* **The model** is `mk (entries : List (Word.U64 × V))` with the keys strictly increasing.
   The module keeps this invariant: the constructor is private and `insertL` and
   `eraseL` preserve sortedness. So every map has exactly one model, and `toList` and
   `foldl` see the entries by increasing key in the kernel, in the interpreters and in
@@ -83,7 +83,7 @@ the default (`get` gives 0) and `set` changes nothing.
 ## 29c: interned strings (`lib/Intern.wiz`)
 
 `InternTable`, with `empty`, `intern` (the table with the string, and the string's
-id), `internAll`, `find`, `lookup`, `size` and `toList`. An id is a `U32`, so ids
+id), `internAll`, `find`, `lookup`, `size` and `toList`. An id is a `Word.U32`, so ids
 compare and hash as words. Ids are stable (a string keeps its id) and handed out in
 order 0, 1, 2, … A table is a functional value that is updated in place when unique.
 It is not a global pool: a global pool can't have a model in pure Wiz, since its ids
@@ -97,7 +97,7 @@ analysis, threaded through like a `StrMap`.
   (FNV-1a) and compared by code point, walking the `String.mk (List Char)` cells.
   `intern` and `find` take time proportional to the string's length, and `lookup`
   takes constant time. An extern passes the `String` as a Wiz value through
-  `StringObj` (`def StringObj : Type := String`, as `NatObj` does for numbers), not as
+  `StringObj` (`def StringObj : Type := String`, as `Word.NatObj` does for numbers), not as
   a C string.
 * **Laws:** `size_empty` and `find_empty`. That `lookup` returns the interned string
   needs `String.eq` to be equality, which `lib/Text.wiz` doesn't prove yet, and fewer
@@ -147,7 +147,7 @@ attribute, or these names in `nativeNames` and their functions in `selfhost/rt.c
 
 ## Not yet
 
-Arrays of other widths (`U16`, `I32`; each takes about 60 lines), slices that share
+Arrays of other widths (`Word.U16`, `Word.I32`; each takes about 60 lines), slices that share
 storage, sorting, and `U8Array` ↔ `Bytes`. Passing a word array to an `import_c`
 function as a pointer and a length directly (as `Bytes` is, kind `y`, 9i) instead of
 through `wiz_warray_data`. A general `HashMap` (see 29b). Union-find and bitsets, the

@@ -5,7 +5,7 @@ import Data.WordBytes
 # Encoding
 
 Text encodings of bytes (`import Encoding`): base64 (RFC 4648) and hexadecimal, over
-`List U8` (and `Bytes`, at the end). They are pure and total, so `#eval` runs them and a
+`List Word.U8` (and `Bytes`, at the end). They are pure and total, so `#eval` runs them and a
 program needs no I/O to use them; tower's `.sha256` files and archive hashes are hex or
 base64, and this is the module that reads and writes them.
 
@@ -43,7 +43,7 @@ def Encoding.hexDigit (d : Nat) : Char := match Nat.lt d 10 with
   | .false => Char.mk (87 + d)
 
 /-- `Encoding.hexEncode`'s loop: the digits of `bs`, reversed, in front of `acc`. -/
-def Encoding.hexChars : List U8 → List Char → List Char
+def Encoding.hexChars : List Word.U8 → List Char → List Char
   | .nil, acc => acc
   | .cons b bs, acc =>
     let n := b.toNat;
@@ -51,7 +51,7 @@ def Encoding.hexChars : List U8 → List Char → List Char
       (.cons (Encoding.hexDigit (Nat.div n 16)) acc))
 
 /-- The bytes of `bs` as lower-case hex: `"deadbeef"` for four bytes. -/
-def Encoding.hexEncode (bs : List U8) : String :=
+def Encoding.hexEncode (bs : List Word.U8) : String :=
   String.ofChars (List.reverse (Encoding.hexChars bs .nil))
 
 /-- The value of a hex digit, upper or lower case; `none` for anything else. -/
@@ -66,7 +66,7 @@ def Encoding.hexValue (c : Char) : Option Nat :=
       | .false => .none
 
 /-- `Encoding.hexDecode`'s loop: `hi` is the high nibble of the next byte, if read. -/
-def Encoding.hexDecodeGo : List Char → Option Nat → Except String (List U8)
+def Encoding.hexDecodeGo : List Char → Option Nat → Except String (List Word.U8)
   | .nil, hi => match hi with
     | .none => .ok .nil
     | .some _ => .error "hex: odd number of digits"
@@ -77,11 +77,11 @@ def Encoding.hexDecodeGo : List Char → Option Nat → Except String (List U8)
       | .none => Encoding.hexDecodeGo rest (.some v)
       | .some h =>
         match Encoding.hexDecodeGo rest .none with
-        | .ok tail => .ok (.cons (U8.ofNat (Nat.add (Nat.mul h 16) v)) tail)
+        | .ok tail => .ok (.cons (Word.U8.ofNat (Nat.add (Nat.mul h 16) v)) tail)
         | .error e => .error e
 
 /-- The bytes spelled by hex `text` (either case), or why it is not hex. -/
-def Encoding.hexDecode (text : String) : Except String (List U8) :=
+def Encoding.hexDecode (text : String) : Except String (List Word.U8) :=
   Encoding.hexDecodeGo (String.chars text) .none
 
 -- ## Base64
@@ -122,7 +122,7 @@ def Encoding.base64Quad (n : Nat) (acc : List Char) : List Char :=
 
 /-- `Encoding.base64Encode`'s loop: `count` bytes (`0`, `1` or `2`) are pending in `n`
 as a big-endian number, and `acc` holds the output characters reversed. -/
-def Encoding.base64Chars : List U8 → Nat → Nat → List Char → List Char
+def Encoding.base64Chars : List Word.U8 → Nat → Nat → List Char → List Char
   | .nil, count, n, acc => match count with
     | .zero => acc
     | .succ .zero =>
@@ -143,30 +143,30 @@ def Encoding.base64Chars : List U8 → Nat → Nat → List Char → List Char
     | _ => Encoding.base64Chars rest 0 0 (Encoding.base64Quad n' acc)
 
 /-- The bytes of `bs` as standard base64 with padding: `"Zm9vYmFy"` for `foobar`. -/
-def Encoding.base64Encode (bs : List U8) : String :=
+def Encoding.base64Encode (bs : List Word.U8) : String :=
   String.ofChars (List.reverse (Encoding.base64Chars bs 0 0 .nil))
 
 /-- The three bytes of a full base64 group whose four values are `v0`–`v3`. -/
-def Encoding.base64Bytes (v0 v1 v2 v3 : Nat) : List U8 :=
-  .cons (U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16)))
-    (.cons (U8.ofNat (Nat.add (Nat.mul (Nat.mod v1 16) 16) (Nat.div v2 4)))
-    (.cons (U8.ofNat (Nat.add (Nat.mul (Nat.mod v2 4) 64) v3)) .nil))
+def Encoding.base64Bytes (v0 v1 v2 v3 : Nat) : List Word.U8 :=
+  .cons (Word.U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16)))
+    (.cons (Word.U8.ofNat (Nat.add (Nat.mul (Nat.mod v1 16) 16) (Nat.div v2 4)))
+    (.cons (Word.U8.ofNat (Nat.add (Nat.mul (Nat.mod v2 4) 64) v3)) .nil))
 
 /-- `Encoding.base64Decode`'s loop: `quad` holds the values of the current group in
 reverse (newest first), `pad` its `=` characters; `rest` is what is left to read. -/
-def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (List U8)
+def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (List Word.U8)
   | .nil, quad, pad => match pad with
     | .zero => match quad with
       | .nil => .ok .nil
       | _ => .error "base64: length is not a multiple of 4"
     | .succ .zero => match quad with
       | .cons v2 (.cons v1 (.cons v0 .nil)) =>
-        .ok (.cons (U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16)))
-          (.cons (U8.ofNat (Nat.add (Nat.mul (Nat.mod v1 16) 16) (Nat.div v2 4))) .nil))
+        .ok (.cons (Word.U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16)))
+          (.cons (Word.U8.ofNat (Nat.add (Nat.mul (Nat.mod v1 16) 16) (Nat.div v2 4))) .nil))
       | _ => .error "base64: length is not a multiple of 4"
     | .succ (.succ .zero) => match quad with
       | .cons v1 (.cons v0 .nil) =>
-        .ok (.cons (U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16))) .nil)
+        .ok (.cons (Word.U8.ofNat (Nat.add (Nat.mul v0 4) (Nat.div v1 16))) .nil)
       | _ => .error "base64: length is not a multiple of 4"
     | _ => .error "base64: misplaced padding"
   | .cons c rest, quad, pad =>
@@ -185,7 +185,7 @@ def Encoding.base64DecodeGo : List Char → List Nat → Nat → Except String (
         | _ => Encoding.base64DecodeGo rest (.cons v quad) pad
 
 /-- The bytes spelled by base64 `text`, or why it is not base64. -/
-def Encoding.base64Decode (text : String) : Except String (List U8) :=
+def Encoding.base64Decode (text : String) : Except String (List Word.U8) :=
   Encoding.base64DecodeGo (String.chars text) .nil 0
 
 -- ## Bytes

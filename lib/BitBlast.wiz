@@ -263,19 +263,19 @@ def BitBlast.Bits.min_of_le : (L a : Nat) → Nat.le L a = .true → Word.min L 
   | .succ L, .succ a, h => Logic.Eq.trans (BitBlast.Bits.pick_succ (Nat.lt L a) L a) (BitBlast.Bits.congr Nat.succ (BitBlast.Bits.min_of_le L a h))
 
 -- the bits of the bitwise operations on words
-def BitBlast.Bits.wland_bit {0 w : Nat} (x y : UIntN w) (i : Nat) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.land x y)) i = Bool.and (BitBlast.Bits.bit (UIntN.toNat x) i) (BitBlast.Bits.bit (UIntN.toNat y) i) :=
+def BitBlast.Bits.wland_bit {0 w : Nat} (x y : Word.UIntN w) (i : Nat) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.land x y)) i = Bool.and (BitBlast.Bits.bit (Word.UIntN.toNat x) i) (BitBlast.Bits.bit (Word.UIntN.toNat y) i) :=
   Logic.Eq.trans
     (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i)
-      (BitBlast.Bits.min_of_le (Nat.land (UIntN.toNat x) (UIntN.toNat y)) (UIntN.toNat x)
-        (BitBlast.Bits.land_le (Nat.add (UIntN.toNat x) (UIntN.toNat y)) (UIntN.toNat x) (UIntN.toNat y))))
-    (BitBlast.Bits.land_bit (UIntN.toNat x) (UIntN.toNat y) i)
-def BitBlast.Bits.wlor_bit {0 w : Nat} (x y : UIntN w) (i : Nat) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.lor x y)) i = Bool.or (BitBlast.Bits.bit (UIntN.toNat x) i) (BitBlast.Bits.bit (UIntN.toNat y) i) :=
-  BitBlast.Bits.lor_bit (UIntN.toNat x) (UIntN.toNat y) i
-def BitBlast.Bits.wxor_bit {0 w : Nat} (x y : UIntN w) (i : Nat) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.xor x y)) i = Bool.xor (BitBlast.Bits.bit (UIntN.toNat x) i) (BitBlast.Bits.bit (UIntN.toNat y) i) :=
-  BitBlast.Bits.xor_bit (UIntN.toNat x) (UIntN.toNat y) i
+      (BitBlast.Bits.min_of_le (Nat.land (Word.UIntN.toNat x) (Word.UIntN.toNat y)) (Word.UIntN.toNat x)
+        (BitBlast.Bits.land_le (Nat.add (Word.UIntN.toNat x) (Word.UIntN.toNat y)) (Word.UIntN.toNat x) (Word.UIntN.toNat y))))
+    (BitBlast.Bits.land_bit (Word.UIntN.toNat x) (Word.UIntN.toNat y) i)
+def BitBlast.Bits.wlor_bit {0 w : Nat} (x y : Word.UIntN w) (i : Nat) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.lor x y)) i = Bool.or (BitBlast.Bits.bit (Word.UIntN.toNat x) i) (BitBlast.Bits.bit (Word.UIntN.toNat y) i) :=
+  BitBlast.Bits.lor_bit (Word.UIntN.toNat x) (Word.UIntN.toNat y) i
+def BitBlast.Bits.wxor_bit {0 w : Nat} (x y : Word.UIntN w) (i : Nat) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.xor x y)) i = Bool.xor (BitBlast.Bits.bit (Word.UIntN.toNat x) i) (BitBlast.Bits.bit (Word.UIntN.toNat y) i) :=
+  BitBlast.Bits.xor_bit (Word.UIntN.toNat x) (Word.UIntN.toNat y) i
 
 -- bits `0 … k-1` of `a` and `b` agree (the top one first)
 def BitBlast.Bits.eqUpTo (a b : Nat) : Nat → Bool
@@ -325,9 +325,9 @@ def BitBlast.Bits.nat_ext : (w a b : Nat) → Nat.lt a (Nat.pow 2 w) = .true →
     let eo : BitBlast.Bits.odd a = BitBlast.Bits.odd b := Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.isOdd a)) (Logic.Eq.trans (h 0 rfl) (BitBlast.Bits.isOdd b));
     Logic.Eq.trans (Logic.Eq.symm (BitBlast.Bits.decomp a)) (Logic.Eq.trans (BitBlast.Bits.congr2 BitBlast.Bits.cons eo eh) (BitBlast.Bits.decomp b))
 -- **words are equal when their bits are** (what `bv_decide` proves, by SAT)
-def BitBlast.Bits.word_ext {ω w : Nat} (x y : UIntN w) (h : BitBlast.Bits.eqUpTo (UIntN.toNat x) (UIntN.toNat y) w = .true) : x = y :=
-  UIntN.ext x y (BitBlast.Bits.nat_ext w (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y)
-    (BitBlast.Bits.eqUpTo_bits (UIntN.toNat x) (UIntN.toNat y) w h))
+def BitBlast.Bits.word_ext {ω w : Nat} (x y : Word.UIntN w) (h : BitBlast.Bits.eqUpTo (Word.UIntN.toNat x) (Word.UIntN.toNat y) w = .true) : x = y :=
+  Word.UIntN.ext x y (BitBlast.Bits.nat_ext w (Word.UIntN.toNat x) (Word.UIntN.toNat y) (Word.UIntN.toNat_lt x) (Word.UIntN.toNat_lt y)
+    (BitBlast.Bits.eqUpTo_bits (Word.UIntN.toNat x) (Word.UIntN.toNat y) w h))
 
 -- # Arithmetic (28d, part 2)
 --
@@ -432,10 +432,10 @@ def BitBlast.Bits.mod_pow (w n : Nat) : Nat.mod n (Nat.pow 2 w) = BitBlast.Bits.
 def BitBlast.Bits.lt_le_pred : (x P : Nat) → Nat.lt x P = .true → Nat.le x (BitBlast.Bits.dec P) = .true
   | x, .zero, h => absurd (Sat.contra (Nat.lt x 0) h (BitBlast.Bits.ltz x))
   | _, .succ _, h => h
-def BitBlast.Bits.wofNat_val (w n : Nat) : UIntN.toNat (UIntN.ofNat w n) = BitBlast.Bits.low w n :=
+def BitBlast.Bits.wofNat_val (w n : Nat) : Word.UIntN.toNat (Word.UIntN.ofNat w n) = BitBlast.Bits.low w n :=
   Logic.Eq.trans (BitBlast.Bits.congr2 Word.min (BitBlast.Bits.mod_pow w n) (BitBlast.Bits.sub_one (Nat.pow 2 w)))
     (BitBlast.Bits.min_of_le (BitBlast.Bits.low w n) (BitBlast.Bits.dec (Nat.pow 2 w)) (BitBlast.Bits.lt_le_pred (BitBlast.Bits.low w n) (Nat.pow 2 w) (BitBlast.Bits.low_lt w n)))
-def BitBlast.Bits.wofNat_bit (w n i : Nat) (hi : Nat.lt i w = .true) : BitBlast.Bits.bit (UIntN.toNat (UIntN.ofNat w n)) i = BitBlast.Bits.bit n i :=
+def BitBlast.Bits.wofNat_bit (w n i : Nat) (hi : Nat.lt i w = .true) : BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.ofNat w n)) i = BitBlast.Bits.bit n i :=
   Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (BitBlast.Bits.wofNat_val w n)) (BitBlast.Bits.low_bit w n i hi)
 
 -- ## Addition: a ripple of carries
@@ -502,12 +502,12 @@ def BitBlast.Bits.add_bit : (i : Nat) → (c : Bool) → (a b : Nat) → BitBlas
   | .succ i, c, a, b =>
     BitBlast.Bits.add_bit_of (Nat.succ i) c a b
       (BitBlast.Bits.add_bit_consS i (fun c' x y => BitBlast.Bits.add_bit i c' x y) c (Nat.isOdd a) (Nat.isOdd b) (Nat.div a 2) (Nat.div b 2))
-def BitBlast.Bits.wadd_bit {ω w : Nat} (x y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.add x y)) i =
-      Bool.xor (Bool.xor (BitBlast.Bits.bit (UIntN.toNat x) i) (BitBlast.Bits.bit (UIntN.toNat y) i)) (BitBlast.Bits.carry i .false (UIntN.toNat x) (UIntN.toNat y)) :=
-  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.add (UIntN.toNat x) (UIntN.toNat y)) i hi)
-    (Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (Logic.Eq.symm (BitBlast.Bits.add_zero (Nat.add (UIntN.toNat x) (UIntN.toNat y)))))
-      (BitBlast.Bits.add_bit i .false (UIntN.toNat x) (UIntN.toNat y)))
+def BitBlast.Bits.wadd_bit {ω w : Nat} (x y : Word.UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.add x y)) i =
+      Bool.xor (Bool.xor (BitBlast.Bits.bit (Word.UIntN.toNat x) i) (BitBlast.Bits.bit (Word.UIntN.toNat y) i)) (BitBlast.Bits.carry i .false (Word.UIntN.toNat x) (Word.UIntN.toNat y)) :=
+  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.add (Word.UIntN.toNat x) (Word.UIntN.toNat y)) i hi)
+    (Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (Logic.Eq.symm (BitBlast.Bits.add_zero (Nat.add (Word.UIntN.toNat x) (Word.UIntN.toNat y)))))
+      (BitBlast.Bits.add_bit i .false (Word.UIntN.toNat x) (Word.UIntN.toNat y)))
 
 -- ## Complement: `2^w - 1 - a` flips the low `w` bits
 def BitBlast.Bits.cc_t (h D : Nat) : Nat.succ (2 * h) + 2 * D = Nat.succ (2 * (h + D)) := nat_ring! Nat.succ (2 * h) + 2 * D = Nat.succ (2 * (h + D))
@@ -568,18 +568,18 @@ def BitBlast.Bits.pred_le : (y : Nat) → Nat.le (Nat.pred y) y = .true
 def BitBlast.Bits.subFrom_le : (A X : Nat) → Nat.le (Nat.subFrom A X) X = .true
   | .zero, X => BitBlast.Bits.le_refl X
   | .succ A, X => BitBlast.Bits.le_trans (Nat.pred (Nat.subFrom A X)) (Nat.subFrom A X) X (BitBlast.Bits.pred_le (Nat.subFrom A X)) (BitBlast.Bits.subFrom_le A X)
-def BitBlast.Bits.wnot_val {ω w : Nat} (x : UIntN w) : UIntN.toNat (UIntN.not x) = Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) (UIntN.toNat x) :=
-  Logic.Eq.trans (BitBlast.Bits.congr (fun t => Word.min (Nat.sub t (UIntN.toNat x)) t) (BitBlast.Bits.sub_one (Nat.pow 2 w)))
-    (BitBlast.Bits.min_of_le (Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) (UIntN.toNat x)) (BitBlast.Bits.dec (Nat.pow 2 w))
-      (BitBlast.Bits.subFrom_le (UIntN.toNat x) (BitBlast.Bits.dec (Nat.pow 2 w))))
-def BitBlast.Bits.wnot_bit {ω w : Nat} (x : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.not x)) i = Bool.not (BitBlast.Bits.bit (UIntN.toNat x) i) :=
-  Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (BitBlast.Bits.wnot_val x)) (BitBlast.Bits.not_bits w (UIntN.toNat x) i (UIntN.toNat_lt x) hi)
+def BitBlast.Bits.wnot_val {ω w : Nat} (x : Word.UIntN w) : Word.UIntN.toNat (Word.UIntN.not x) = Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) (Word.UIntN.toNat x) :=
+  Logic.Eq.trans (BitBlast.Bits.congr (fun t => Word.min (Nat.sub t (Word.UIntN.toNat x)) t) (BitBlast.Bits.sub_one (Nat.pow 2 w)))
+    (BitBlast.Bits.min_of_le (Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) (Word.UIntN.toNat x)) (BitBlast.Bits.dec (Nat.pow 2 w))
+      (BitBlast.Bits.subFrom_le (Word.UIntN.toNat x) (BitBlast.Bits.dec (Nat.pow 2 w))))
+def BitBlast.Bits.wnot_bit {ω w : Nat} (x : Word.UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.not x)) i = Bool.not (BitBlast.Bits.bit (Word.UIntN.toNat x) i) :=
+  Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (BitBlast.Bits.wnot_val x)) (BitBlast.Bits.not_bits w (Word.UIntN.toNat x) i (Word.UIntN.toNat_lt x) hi)
 -- the complement of `b`, as a number: `2^w - 1 - b`
 def BitBlast.Bits.ncompl (w b : Nat) : Nat := Nat.sub (BitBlast.Bits.dec (Nat.pow 2 w)) b
-def BitBlast.Bits.compl_bit {ω w : Nat} (y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
-    BitBlast.Bits.bit (BitBlast.Bits.ncompl w (UIntN.toNat y)) i = Bool.not (BitBlast.Bits.bit (UIntN.toNat y) i) :=
-  BitBlast.Bits.not_bits w (UIntN.toNat y) i (UIntN.toNat_lt y) hi
+def BitBlast.Bits.compl_bit {ω w : Nat} (y : Word.UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
+    BitBlast.Bits.bit (BitBlast.Bits.ncompl w (Word.UIntN.toNat y)) i = Bool.not (BitBlast.Bits.bit (Word.UIntN.toNat y) i) :=
+  BitBlast.Bits.not_bits w (Word.UIntN.toNat y) i (Word.UIntN.toNat_lt y) hi
 -- `P - B = (P - 1 - B) + 1` for `B < P`
 def BitBlast.Bits.sub_succ (E B : Nat) (h : Nat.le B E = .true) : Nat.sub (Nat.succ E) B = Nat.succ (Nat.sub E B) :=
   let eE : Nat.add B (Nat.sub E B) = E := Nat.add_sub_of_le B E h;
@@ -594,14 +594,14 @@ def BitBlast.Bits.sub_pow (w B : Nat) (h : Nat.lt B (Nat.pow 2 w) = .true) : Nat
   Logic.Eq.substProp (fun (t : Nat) => Nat.sub t B = Nat.succ (Nat.sub (BitBlast.Bits.dec t) B)) (Logic.Eq.symm e)
     (BitBlast.Bits.sub_succ (BitBlast.Bits.dec P) B (BitBlast.Bits.lt_le_pred B P h))
 def BitBlast.Bits.add_succ1 (A N : Nat) : Nat.add A (Nat.succ N) = Nat.add (Nat.add A N) 1 := nat_ring! A + Nat.succ N = A + N + 1
-def BitBlast.Bits.wsub_bit {ω w : Nat} (x y : UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.sub x y)) i =
-      Bool.xor (Bool.xor (BitBlast.Bits.bit (UIntN.toNat x) i) (BitBlast.Bits.bit (BitBlast.Bits.ncompl w (UIntN.toNat y)) i))
-        (BitBlast.Bits.carry i .true (UIntN.toNat x) (BitBlast.Bits.ncompl w (UIntN.toNat y))) :=
-  let A := UIntN.toNat x;
-  let NB := BitBlast.Bits.ncompl w (UIntN.toNat y);
-  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.add A (Nat.sub (Nat.pow 2 w) (UIntN.toNat y))) i hi)
-    (Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit (Nat.add A t) i) (BitBlast.Bits.sub_pow w (UIntN.toNat y) (UIntN.toNat_lt y)))
+def BitBlast.Bits.wsub_bit {ω w : Nat} (x y : Word.UIntN w) (i : Nat) (hi : Nat.lt i w = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.sub x y)) i =
+      Bool.xor (Bool.xor (BitBlast.Bits.bit (Word.UIntN.toNat x) i) (BitBlast.Bits.bit (BitBlast.Bits.ncompl w (Word.UIntN.toNat y)) i))
+        (BitBlast.Bits.carry i .true (Word.UIntN.toNat x) (BitBlast.Bits.ncompl w (Word.UIntN.toNat y))) :=
+  let A := Word.UIntN.toNat x;
+  let NB := BitBlast.Bits.ncompl w (Word.UIntN.toNat y);
+  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.add A (Nat.sub (Nat.pow 2 w) (Word.UIntN.toNat y))) i hi)
+    (Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit (Nat.add A t) i) (BitBlast.Bits.sub_pow w (Word.UIntN.toNat y) (Word.UIntN.toNat_lt y)))
       (Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t i) (BitBlast.Bits.add_succ1 A NB)) (BitBlast.Bits.add_bit i .true A NB)))
 
 -- ## Shifts by a number of places
@@ -642,18 +642,18 @@ def BitBlast.Bits.lt_min {0 i k w : Nat} (hk : Nat.lt i k = .true) (hi : Nat.lt 
   Logic.Or.elim (Logic.Bool.cases (Nat.lt k w))
     (fun ht => transp (fun t _ => Nat.lt i t = .true) hk (Word.symm (Word.min_left ht)))
     (fun hf => transp (fun t _ => Nat.lt i t = .true) hi (Word.symm (Word.min_right hf)))
-def BitBlast.Bits.wshl_hi {ω w : Nat} (x : UIntN w) (k j : Nat) (hi : Nat.lt (Nat.add k j) w = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.shiftLeft x k)) (Nat.add k j) = Bool.and (BitBlast.Bits.bit (UIntN.toNat x) j) (BitBlast.Bits.bit (UIntN.toNat x) j) :=
+def BitBlast.Bits.wshl_hi {ω w : Nat} (x : Word.UIntN w) (k j : Nat) (hi : Nat.lt (Nat.add k j) w = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.shiftLeft x k)) (Nat.add k j) = Bool.and (BitBlast.Bits.bit (Word.UIntN.toNat x) j) (BitBlast.Bits.bit (Word.UIntN.toNat x) j) :=
   let hk : Nat.lt k w = .true := BitBlast.Bits.lt_add_right k j w hi;
-  let hshift : Nat.shiftLeft (UIntN.toNat x) (Word.min k w) = Nat.shiftLeft (UIntN.toNat x) k :=
-    BitBlast.Bits.congr (fun t => Nat.shiftLeft (UIntN.toNat x) t) (Word.min_left hk);
-  Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit (UIntN.toNat (UIntN.ofNat w t)) (Nat.add k j)) hshift)
-    (Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 k)) (Nat.add k j) hi)
-      (Logic.Eq.trans (BitBlast.Bits.shl_hi k (UIntN.toNat x) j) (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.bit (UIntN.toNat x) j)))))
-def BitBlast.Bits.wshl_lo {ω w : Nat} (x : UIntN w) (k i : Nat) (hi : Nat.lt i w = .true) (hk : Nat.lt i k = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.shiftLeft x k)) i = .false :=
-  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.mul (UIntN.toNat x) (Nat.pow 2 (Word.min k w))) i hi)
-    (BitBlast.Bits.shl_lo (Word.min k w) (UIntN.toNat x) i (BitBlast.Bits.lt_min hk hi))
+  let hshift : Nat.shiftLeft (Word.UIntN.toNat x) (Word.min k w) = Nat.shiftLeft (Word.UIntN.toNat x) k :=
+    BitBlast.Bits.congr (fun t => Nat.shiftLeft (Word.UIntN.toNat x) t) (Word.min_left hk);
+  Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.ofNat w t)) (Nat.add k j)) hshift)
+    (Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.mul (Word.UIntN.toNat x) (Nat.pow 2 k)) (Nat.add k j) hi)
+      (Logic.Eq.trans (BitBlast.Bits.shl_hi k (Word.UIntN.toNat x) j) (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.bit (Word.UIntN.toNat x) j)))))
+def BitBlast.Bits.wshl_lo {ω w : Nat} (x : Word.UIntN w) (k i : Nat) (hi : Nat.lt i w = .true) (hk : Nat.lt i k = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.shiftLeft x k)) i = .false :=
+  Logic.Eq.trans (BitBlast.Bits.wofNat_bit w (Nat.mul (Word.UIntN.toNat x) (Nat.pow 2 (Word.min k w))) i hi)
+    (BitBlast.Bits.shl_lo (Word.min k w) (Word.UIntN.toNat x) i (BitBlast.Bits.lt_min hk hi))
 
 def BitBlast.Bits.div_pow (k A : Nat) : Nat.div A (Nat.pow 2 k) = BitBlast.Bits.high k A :=
   let P := Nat.pow 2 k;
@@ -680,17 +680,17 @@ def BitBlast.Bits.bit_ge : (w A m : Nat) → Nat.lt A (Nat.pow 2 w) = .true → 
   | .succ w, A, .succ m, ha, h =>
     BitBlast.Bits.bit_ge w (Nat.div A 2) m
       (transp (fun t _ => Nat.lt t (Nat.pow 2 w) = .true) (BitBlast.Bits.half_lt A (Nat.pow 2 w) ha) (Logic.Eq.symm (BitBlast.Bits.div2 A))) h
-def BitBlast.Bits.wshr_val {0 w : Nat} (x : UIntN w) (k : Nat) : UIntN.toNat (UIntN.shiftRight x k) = BitBlast.Bits.high k (UIntN.toNat x) :=
-  Logic.Eq.trans (BitBlast.Bits.congr (fun t => Word.min t (UIntN.toNat x)) (BitBlast.Bits.div_pow k (UIntN.toNat x)))
-    (BitBlast.Bits.min_of_le (BitBlast.Bits.high k (UIntN.toNat x)) (UIntN.toNat x) (BitBlast.Bits.high_le k (UIntN.toNat x)))
-def BitBlast.Bits.wshr_in {0 w : Nat} (x : UIntN w) (k j : Nat) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.shiftRight x k)) j = Bool.and (BitBlast.Bits.bit (UIntN.toNat x) (Nat.add k j)) (BitBlast.Bits.bit (UIntN.toNat x) (Nat.add k j)) :=
+def BitBlast.Bits.wshr_val {0 w : Nat} (x : Word.UIntN w) (k : Nat) : Word.UIntN.toNat (Word.UIntN.shiftRight x k) = BitBlast.Bits.high k (Word.UIntN.toNat x) :=
+  Logic.Eq.trans (BitBlast.Bits.congr (fun t => Word.min t (Word.UIntN.toNat x)) (BitBlast.Bits.div_pow k (Word.UIntN.toNat x)))
+    (BitBlast.Bits.min_of_le (BitBlast.Bits.high k (Word.UIntN.toNat x)) (Word.UIntN.toNat x) (BitBlast.Bits.high_le k (Word.UIntN.toNat x)))
+def BitBlast.Bits.wshr_in {0 w : Nat} (x : Word.UIntN w) (k j : Nat) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.shiftRight x k)) j = Bool.and (BitBlast.Bits.bit (Word.UIntN.toNat x) (Nat.add k j)) (BitBlast.Bits.bit (Word.UIntN.toNat x) (Nat.add k j)) :=
   Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t j) (BitBlast.Bits.wshr_val x k))
-    (Logic.Eq.trans (BitBlast.Bits.high_bit k (UIntN.toNat x) j) (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.bit (UIntN.toNat x) (Nat.add k j)))))
-def BitBlast.Bits.wshr_out {ω w : Nat} (x : UIntN w) (k j : Nat) (h : Nat.le w (Nat.add k j) = .true) :
-    BitBlast.Bits.bit (UIntN.toNat (UIntN.shiftRight x k)) j = .false :=
+    (Logic.Eq.trans (BitBlast.Bits.high_bit k (Word.UIntN.toNat x) j) (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.bit (Word.UIntN.toNat x) (Nat.add k j)))))
+def BitBlast.Bits.wshr_out {ω w : Nat} (x : Word.UIntN w) (k j : Nat) (h : Nat.le w (Nat.add k j) = .true) :
+    BitBlast.Bits.bit (Word.UIntN.toNat (Word.UIntN.shiftRight x k)) j = .false :=
   Logic.Eq.trans (BitBlast.Bits.congr (fun t => BitBlast.Bits.bit t j) (BitBlast.Bits.wshr_val x k))
-    (Logic.Eq.trans (BitBlast.Bits.high_bit k (UIntN.toNat x) j) (BitBlast.Bits.bit_ge w (UIntN.toNat x) (Nat.add k j) (UIntN.toNat_lt x) h))
+    (Logic.Eq.trans (BitBlast.Bits.high_bit k (Word.UIntN.toNat x) j) (BitBlast.Bits.bit_ge w (Word.UIntN.toNat x) (Nat.add k j) (Word.UIntN.toNat_lt x) h))
 
 -- ## Comparisons
 -- `A < B` on the low `i` bits, from the low bit up: `c` before any bit (`ltc .false`
@@ -785,13 +785,13 @@ def BitBlast.Bits.le_or : (A B : Nat) → Nat.lt A (Nat.succ B) = Bool.or (Nat.l
   | .succ A, .zero => BitBlast.Bits.ltz A
   | .succ A, .succ B => BitBlast.Bits.le_or A B
 -- the word comparisons, as `bv_decide`'s gates (an `and` of the result with itself)
-def BitBlast.Bits.wlt_bits {ω w : Nat} (x y : UIntN w) :
-    UIntN.lt x y = Bool.and (BitBlast.Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w) (BitBlast.Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w) :=
-  Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.trans (BitBlast.Bits.ltc_lt w .false (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))
-      (BitBlast.Bits.or_and_false (Nat.lt (UIntN.toNat x) (UIntN.toNat y)) (Nat.beq (UIntN.toNat x) (UIntN.toNat y)))))
-    (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.ltc .false (UIntN.toNat x) (UIntN.toNat y) w)))
-def BitBlast.Bits.wle_bits {ω w : Nat} (x y : UIntN w) :
-    UIntN.le x y = Bool.and (BitBlast.Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w) (BitBlast.Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w) :=
-  Logic.Eq.trans (Logic.Eq.trans (BitBlast.Bits.le_or (UIntN.toNat x) (UIntN.toNat y))
-      (Logic.Eq.symm (BitBlast.Bits.ltc_lt w .true (UIntN.toNat x) (UIntN.toNat y) (UIntN.toNat_lt x) (UIntN.toNat_lt y))))
-    (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.ltc .true (UIntN.toNat x) (UIntN.toNat y) w)))
+def BitBlast.Bits.wlt_bits {ω w : Nat} (x y : Word.UIntN w) :
+    Word.UIntN.lt x y = Bool.and (BitBlast.Bits.ltc .false (Word.UIntN.toNat x) (Word.UIntN.toNat y) w) (BitBlast.Bits.ltc .false (Word.UIntN.toNat x) (Word.UIntN.toNat y) w) :=
+  Logic.Eq.trans (Logic.Eq.symm (Logic.Eq.trans (BitBlast.Bits.ltc_lt w .false (Word.UIntN.toNat x) (Word.UIntN.toNat y) (Word.UIntN.toNat_lt x) (Word.UIntN.toNat_lt y))
+      (BitBlast.Bits.or_and_false (Nat.lt (Word.UIntN.toNat x) (Word.UIntN.toNat y)) (Nat.beq (Word.UIntN.toNat x) (Word.UIntN.toNat y)))))
+    (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.ltc .false (Word.UIntN.toNat x) (Word.UIntN.toNat y) w)))
+def BitBlast.Bits.wle_bits {ω w : Nat} (x y : Word.UIntN w) :
+    Word.UIntN.le x y = Bool.and (BitBlast.Bits.ltc .true (Word.UIntN.toNat x) (Word.UIntN.toNat y) w) (BitBlast.Bits.ltc .true (Word.UIntN.toNat x) (Word.UIntN.toNat y) w) :=
+  Logic.Eq.trans (Logic.Eq.trans (BitBlast.Bits.le_or (Word.UIntN.toNat x) (Word.UIntN.toNat y))
+      (Logic.Eq.symm (BitBlast.Bits.ltc_lt w .true (Word.UIntN.toNat x) (Word.UIntN.toNat y) (Word.UIntN.toNat_lt x) (Word.UIntN.toNat_lt y))))
+    (Logic.Eq.symm (BitBlast.Bits.and_self (BitBlast.Bits.ltc .true (Word.UIntN.toNat x) (Word.UIntN.toNat y) w)))

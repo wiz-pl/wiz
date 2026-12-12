@@ -38,12 +38,12 @@ it isn't given; in optics, a zoom through `l` keeps any place `m` with `Lens.Ind
 
 ```
 feral
-  fn swap {'a 'b} (x : &'a mut U64) (y : &'b mut U64) : Unit := {
+  fn swap {'a 'b} (x : &'a mut Word.U64) (y : &'b mut Word.U64) : Unit := {
     let t := *x;
     *x := *y;
     *y := t
   }
-  fn swap_vals (a : U64) (b : U64) : U64 × U64 := {
+  fn swap_vals (a : Word.U64) (b : Word.U64) : Word.U64 × Word.U64 := {
     let mut x := a;
     let mut y := b;
     swap (&mut x) (&mut y);
@@ -61,7 +61,7 @@ in the lowered program, by the kernel ([22j](stages/22-numbers.md)).
 once, handed back on every path, `Result1`) that hands both back.
 
 ```wiz no-check
-def swap {ρa ρb : Region} (1 x : (Uniq1 ρa U64)) (1 y : (Uniq1 ρb U64)) : Result1 Unit ((1 _ : (Uniq1 ρa U64)) × (Uniq1 ρb U64)) :=
+def swap {ρa ρb : Region} (1 x : (Uniq1 ρa Word.U64)) (1 y : (Uniq1 ρb Word.U64)) : Result1 Unit ((1 _ : (Uniq1 ρa Word.U64)) × (Uniq1 ρb Word.U64)) :=
   let 1 (d_2, x) := Uniq1.peek x;
   let t := d_2;
   let 1 (d_5, y) := Uniq1.peek y;
@@ -81,8 +81,8 @@ feral
   spec swap ensures (final x = old y) ensures (final y = old x)
   spec swap_vals ensures (result = (b, a))
 end
-def swap_ok (a b : U64) : swap.Spec a b := (rfl, rfl)
-def swap_vals_spec (a b : U64) : swap_vals.Spec a b := rfl
+def swap_ok (a b : Word.U64) : swap.Spec a b := (rfl, rfl)
+def swap_vals_spec (a b : Word.U64) : swap_vals.Spec a b := rfl
 ```
 
 A `spec` item states a function's specification as a Wiz proposition, `f.Spec`, which
@@ -95,8 +95,8 @@ clauses on the values the scopes hand back (`final x` is the lender's final valu
 prophecy is needed). `swap.Spec a b` is
 
 ```wiz no-check
-def swap.Spec (x : U64) (y : U64) : Prop :=
-  Result.Holds (fun (r : ((Unit × U64) × U64)) => (r.2 = y) × (r.1.2 = x)) (
+def swap.Spec (x : Word.U64) (y : Word.U64) : Prop :=
+  Result.Holds (fun (r : ((Unit × Word.U64) × Word.U64)) => (r.2 = y) × (r.1.2 = x)) (
     Uniq1.borrow Region.static x (fun ρ1 h1 l1 x =>
       Uniq1.borrowIn ρ1 y x (fun ρ2 h2 l2 x y => swap x y)))
 ```
@@ -111,15 +111,15 @@ cells, run it, write the final values back. `lib/HeapBorrow.wiz` names that
 (`Prog.borrowMut`, `Prog.borrowMut2`, and `Prog.borrowShr` for a `&`):
 
 ```wiz no-check
-def swapCells (p q : Nat) : Prog U64 Unit :=
-  Prog.borrowMut2 p q (fun a b => Result.map (fun (r : U64 × U64) => ((), r)) (swap_vals a b))
+def swapCells (p q : Nat) : Prog Word.U64 Unit :=
+  Prog.borrowMut2 p q (fun a b => Result.map (fun (r : Word.U64 × Word.U64) => ((), r)) (swap_vals a b))
 ```
 
 It can be verified two ways. The `x`-tactics ([24d](stages/24-separation-logic.md)) step
 through it, computing the Feral function as they go:
 
 ```wiz no-check
-def swapCells_spec (p q : Nat) (a b : U64) :
+def swapCells_spec (p q : Nat) (a b : Word.U64) :
     Triple ((p ↦ a) ⋆ (q ↦ b)) (swapCells p q) (fun _ => (p ↦ b) ⋆ (q ↦ a)) := by
   xgo
 ```

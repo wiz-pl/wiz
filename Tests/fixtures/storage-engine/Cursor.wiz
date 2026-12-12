@@ -47,7 +47,7 @@ structure Plan (a : Type) where
   pre : List (Scry.QuireCore.Entry → Bool)
   post : List (a → Bool)
   project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option a
-  fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost
+  fetch : Word.U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost
   needNode : Bool
   indexOnly : Bool
   projection : Scry.QuireCore.Projection
@@ -83,7 +83,7 @@ and the counted fetcher. `indexOnly` records that `project` never needs the node
 `projection` records which field the plan yields (`key`, `id`, `node`, `other`). -/
 def Cursor.fromEntries {a : Type} (source : Scry.QuireCore.Source) (es : List Scry.QuireCore.Entry)
     (project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option a)
-    (fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
+    (fetch : Word.U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
     (needNode : Bool) (indexOnly : Bool) (projection : Scry.QuireCore.Projection)
     (rerange : Option Scry.QuireCore.Rerange) : Cursor a :=
   Cursor.mk (Plan.mk source (State.entries es) [] [] project fetch
@@ -288,11 +288,11 @@ def Cursor.pushKeyAny {a : Type} (pred : Scry.QuireCore.KeyPred) (test : a → B
 /-- Push a predicate on `field` into an index scan of that field (a tightened key
 range, no post-filter), or keep it as a post-filter when the source is not that index
 (a non-indexed field, the table, or a literal). -/
-def Cursor.pushKey {a : Type} (field : U32) (pred : Scry.QuireCore.KeyPred) (test : a → Bool)
+def Cursor.pushKey {a : Type} (field : Word.U32) (pred : Scry.QuireCore.KeyPred) (test : a → Bool)
     (needsNode : Bool) (1 c : Cursor a) : Cursor a :=
   match c with
   | .mk p => match p.rerange with
-    | .some r => match UIntN.beq r.field field with
+    | .some r => match Word.UIntN.beq r.field field with
       | .true => match Nat.beq p.cost.keys 0 with
         | .true =>
           let r' := Scry.QuireCore.KeyRange.tighten r.range pred;
@@ -302,16 +302,16 @@ def Cursor.pushKey {a : Type} (field : U32) (pred : Scry.QuireCore.KeyPred) (tes
       | .false => Cursor.mk (Plan.addFilter p test needsNode)
     | .none => Cursor.mk (Plan.addFilter p test needsNode)
 
-/-- The composite index→primary step: every entry of a `Cursor U64` (index keys) is
+/-- The composite index→primary step: every entry of a `Cursor Word.U64` (index keys) is
 followed to its node. The old key filters become *entry* pre-filters, so a key the plan
 rejects is not fetched. `project` sees the fetched node (`none` skips a lagging index
 entry). -/
-def Cursor.followKeys {b : Type} (fetch : U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
+def Cursor.followKeys {b : Type} (fetch : Word.U64 → Option Scry.QuireStorage.Node × Scry.QuireCore.Cost)
     (project : Scry.QuireCore.Entry → Option Scry.QuireStorage.Node → Option b)
-    (1 c : Cursor U64) : Cursor b :=
+    (1 c : Cursor Word.U64) : Cursor b :=
   match c with
   | .mk p =>
-    let keepKey : U64 → Bool := fun k => List.all (fun q => q k) p.post;
+    let keepKey : Word.U64 → Bool := fun k => List.all (fun q => q k) p.post;
     let preKey : Scry.QuireCore.Entry → Bool := fun e =>
       match p.project e Option.none with
       | .some k => keepKey k

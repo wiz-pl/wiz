@@ -26,10 +26,10 @@ def stdGroup : Group where
     { name := "integers: compiled (C)", run := fun _ =>
         cRunLibs "import Int\ndef main : Int := (-3 : Int) * 4 + 2" "-10" },
     { name := "7f: x + 1 and 1 + x at words, Int and BitVec: the numeral takes the operand's type", run := fun _ =>
-        okLibs ("import Deriving\nimport Word\nimport Int\nimport BitVec\ndef a (x : U8) : U8 := x + 1\ndef b (x : U8) : U8 := 1 + x\n" ++
-          "def c (x : Int) : Int := 1 - x * 2\ndef d (x : BitVec 8) : BitVec 8 := x + 1\ndef e (x : U32) : U32 := x + (1 + 2) * 3\n" ++
-          "def f (xs : List U8) : List U8 := List.cons 1 xs\n#eval (a 255).toNat\n#eval (b 1).toNat\n#eval c 5\n#eval (d 7).toNat\n#eval (e 1).toNat\n" ++
-          "def g (x : I16) := 2 * x - 1\n#eval (g 3).toNat")
+        okLibs ("import Deriving\nimport Word\nimport Int\nimport BitVec\ndef a (x : Word.U8) : Word.U8 := x + 1\ndef b (x : Word.U8) : Word.U8 := 1 + x\n" ++
+          "def c (x : Int) : Int := 1 - x * 2\ndef d (x : BitVec 8) : BitVec 8 := x + 1\ndef e (x : Word.U32) : Word.U32 := x + (1 + 2) * 3\n" ++
+          "def f (xs : List Word.U8) : List Word.U8 := List.cons 1 xs\n#eval (a 255).toNat\n#eval (b 1).toNat\n#eval c 5\n#eval (d 7).toNat\n#eval (e 1).toNat\n" ++
+          "def g (x : Word.I16) := 2 * x - 1\n#eval (g 3).toNat")
           ["0", "2", "-9", "8", "10", "5"] },
     { name := "order notation: ≤, < and ≈ are classes (lib/Data/Order.wiz)", run := fun _ =>
         okLibs ("import Data.Order\ndef Bool.Le (a b : Bool) : Prop := Bool.or (Bool.not a) b = .true\n" ++

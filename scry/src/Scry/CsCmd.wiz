@@ -666,9 +666,9 @@ def Scry.CsCmd.Cs.unitTable (text : String) : Scry.CsCmd.Cs.UnitTable :=
   let cs := String.chars text;
   let rows := Scry.CsCmd.Cs.unitRowsGo cs 0 0 (.nil : List (Nat × Nat × Nat));
   Scry.CsCmd.Cs.UnitTable.mk
-    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.1) rows.1))
-    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.2.1) rows.1))
-    (WordArray.U32Array.ofList (List.map (fun r => U32.ofNat r.2.2) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.1) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.2.1) rows.1))
+    (WordArray.U32Array.ofList (List.map (fun r => Word.U32.ofNat r.2.2) rows.1))
     rows.2 cs
 
 /-- The first character (in `[lo, hi)`) whose UTF-16 range reaches unit `u`, by binary
@@ -770,7 +770,7 @@ def Scry.CsCmd.Cs.placeOf (store : Scry.CstStore) (t : Scry.CsCmd.Cs.UnitTable)
   match Scry.CsCmd.Cs.tableSpan t (Scry.CstStore.spanOf store i) with
   | .none => .none
   | .some span =>
-    let p := UIntN.toNat (WordArray.U32Array.get store.parent i);
+    let p := Word.UIntN.toNat (WordArray.U32Array.get store.parent i);
     let parent : Option Nat := match Nat.beq p 0 with
       | .true => .none
       | .false => .some (Nat.sub p 1);

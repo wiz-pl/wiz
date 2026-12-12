@@ -207,7 +207,7 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : Scry.Native.S
   -- loader) derives `childField` from the edge rows, so leaving 0 here made a cache hit's
   -- CST differ from a cold parse's in this column.
   let childField := WordArray.U32Array.foldl (fun acc x =>
-    WordArray.U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
+    WordArray.U32Array.push acc (match Word.UIntN.beq x (Word.U32.ofNat 0) with
       | .true => childId
       | .false => x)) WordArray.U32Array.empty childField0;
   edgeSrc ← Scry.Native.edgeSrcColumn st;
@@ -218,15 +218,15 @@ def Scry.Native.toCstStoreIn (lang : String) (path : String) (st : Scry.Native.S
   millions of cons cells, which dominated the peak RSS. `foldl` + `push` stay in the
   native array. -/
   let edgeLabel := WordArray.U32Array.foldl (fun acc x =>
-    WordArray.U32Array.push acc (match UIntN.beq x (U32.ofNat 0) with
+    WordArray.U32Array.push acc (match Word.UIntN.beq x (Word.U32.ofNat 0) with
       | .true => childId
       | .false => x)) WordArray.U32Array.empty edgeLabel0;
   let bytes := WordArray.U64Array.ofList
-    [(U64.ofNat (Scry.Native.storeBytes st))];
+    [(Word.U64.ofNat (Scry.Native.storeBytes st))];
   IO.pure (Scry.CstStore.mk lang kinds fields paths kindCol fieldCol flags parent spans
-    (WordArray.U32Array.replicate n (U32.ofNat 0)) nextSib childOff children childField
+    (WordArray.U32Array.replicate n (Word.U32.ofNat 0)) nextSib childOff children childField
     edgeSrc edgeDst edgeLabel bytes Intern.InternTable.empty WordArray.U32Array.empty
-    (WordArray.U32Array.ofList [(U32.ofNat 0)]) WordArray.U32Array.empty)
+    (WordArray.U32Array.ofList [(Word.U32.ofNat 0)]) WordArray.U32Array.empty)
 
 /-- The `scry-cst` model store for the shim's columns. One file (`path`); no relations
 (the CST layer has none). Edge labels are the field names, with `child` for an arc that

@@ -194,57 +194,57 @@ def group : Group where
         expect ms "sat_decide: the goal is not an equation of booleans" },
     { name := "bv_decide (28d): word equations by bit-blasting, checked by the kernel", run := fun _ => needs "cadical" do
         let ms ← msgs ("import BvDecide\nimport BitVec\n" ++
-          "def t1 (x y : UIntN 4) : UIntN.land x (UIntN.lor x y) = x := by bv_decide\n" ++
-          "def t2 (x y : UIntN 4) : UIntN.xor x (UIntN.xor y x) = y := by bv_decide\n" ++
-          "def t3 (x : UIntN 4) : UIntN.lor x (UIntN.ofNat 4 15) = UIntN.ofNat 4 15 := by bv_decide\n" ++
+          "def t1 (x y : Word.UIntN 4) : Word.UIntN.land x (Word.UIntN.lor x y) = x := by bv_decide\n" ++
+          "def t2 (x y : Word.UIntN 4) : Word.UIntN.xor x (Word.UIntN.xor y x) = y := by bv_decide\n" ++
+          "def t3 (x : Word.UIntN 4) : Word.UIntN.lor x (Word.UIntN.ofNat 4 15) = Word.UIntN.ofNat 4 15 := by bv_decide\n" ++
           "def t4 (x y : BitVec 4) : BitVec.and x y = BitVec.and y x := by bv_decide\n" ++
           "#print axioms t1\n")
         noErrors ms
         -- (UIntN's own seal and natives only: no axiom from the proof)
-        expect ms "info: 't1' depends on axioms: [native UIntN.toNat := UIntN.toBits, UIntN.seal✝"
+        expect ms "info: 't1' depends on axioms: [native Word.UIntN.toNat := Word.UIntN.toBits, Word.UIntN.seal✝"
         check (!(has ms "smt✝") && !(has ms "native✝")) s!"bv_decide used an axiom: {ms}"
-        let ms ← msgs ("import BvDecide\ndef bad (x y : UIntN 4) : UIntN.land x y = UIntN.lor x y := by bv_decide\n")
+        let ms ← msgs ("import BvDecide\ndef bad (x y : Word.UIntN 4) : Word.UIntN.land x y = Word.UIntN.lor x y := by bv_decide\n")
         expect ms "the goal is false; a counterexample" },
     { name := "bv_decide (28d): + - ~~~ neg and shifts, at widths 1, 3 and 4 (their BitVec names and the shift boundaries too)", run := fun _ => needs "cadical" do
         let ms ← msgs ("import BvDecide\nimport BitVec\n" ++
-          "def a1 (x y : UIntN 4) : UIntN.add x y = UIntN.add y x := by bv_decide\n" ++
-          "def a2 (x : UIntN 4) : UIntN.not (UIntN.not x) = x := by bv_decide\n" ++
-          "def a3 (x y : UIntN 3) : UIntN.sub (UIntN.add x y) y = x := by bv_decide\n" ++
-          "def a4 (x : UIntN 4) : UIntN.add x (UIntN.neg x) = UIntN.zero 4 := by bv_decide\n" ++
-          "def a5 (x : UIntN 3) : UIntN.shiftLeft x 1 = UIntN.add x x := by bv_decide\n" ++
-          "def a6 (x : UIntN 4) : UIntN.shiftRight (UIntN.shiftLeft x 2) 2 = UIntN.land x (UIntN.ofNat 4 3) := by bv_decide\n" ++
-          "def a7 (x : UIntN 4) : UIntN.add x (UIntN.not x) = UIntN.ofNat 4 15 := by bv_decide\n" ++
-          "def a8 (x y : UIntN 1) : UIntN.add x y = UIntN.xor x y := by bv_decide\n" ++
+          "def a1 (x y : Word.UIntN 4) : Word.UIntN.add x y = Word.UIntN.add y x := by bv_decide\n" ++
+          "def a2 (x : Word.UIntN 4) : Word.UIntN.not (Word.UIntN.not x) = x := by bv_decide\n" ++
+          "def a3 (x y : Word.UIntN 3) : Word.UIntN.sub (Word.UIntN.add x y) y = x := by bv_decide\n" ++
+          "def a4 (x : Word.UIntN 4) : Word.UIntN.add x (Word.UIntN.neg x) = Word.UIntN.zero 4 := by bv_decide\n" ++
+          "def a5 (x : Word.UIntN 3) : Word.UIntN.shiftLeft x 1 = Word.UIntN.add x x := by bv_decide\n" ++
+          "def a6 (x : Word.UIntN 4) : Word.UIntN.shiftRight (Word.UIntN.shiftLeft x 2) 2 = Word.UIntN.land x (Word.UIntN.ofNat 4 3) := by bv_decide\n" ++
+          "def a7 (x : Word.UIntN 4) : Word.UIntN.add x (Word.UIntN.not x) = Word.UIntN.ofNat 4 15 := by bv_decide\n" ++
+          "def a8 (x y : Word.UIntN 1) : Word.UIntN.add x y = Word.UIntN.xor x y := by bv_decide\n" ++
           "def a9 (x y : BitVec 4) : BitVec.sub x y = BitVec.add x (BitVec.neg y) := by bv_decide\n" ++
           "def a10 (x : BitVec 4) : BitVec.not (BitVec.not x) = x := by bv_decide\n" ++
           "def a11 (x : BitVec 4) : BitVec.shl x 0 = x := by bv_decide\n" ++
           "def a12 (x : BitVec 4) : BitVec.shl x 4 = BitVec.zero 4 := by bv_decide\n" ++
           "def a13 (x : BitVec 4) : BitVec.lshr x 4 = BitVec.zero 4 := by bv_decide\n" ++
-          "def a14 : UIntN.add (UIntN.ofNat 4 3) (UIntN.ofNat 4 5) = UIntN.ofNat 4 8 := by bv_decide\n" ++
+          "def a14 : Word.UIntN.add (Word.UIntN.ofNat 4 3) (Word.UIntN.ofNat 4 5) = Word.UIntN.ofNat 4 8 := by bv_decide\n" ++
           "#print axioms a3\n#print axioms BitBlast.Bits.wadd_bit\n#print axioms BitBlast.Bits.wsub_bit\n#print axioms BitBlast.Bits.wshr_out\n")
         noErrors ms
         check (!(has ms "smt✝") && !(has ms "native✝") && !(has ms "sorry")) s!"bv_decide used an axiom: {ms}"
         -- only Word's own natives (not the solver, not a new axiom):
         expect ms "info: 'a3' depends on axioms:"
-        check (has ms "native UIntN.add := UIntN.addNative") s!"a3's proof does not rest on UIntN.add: {ms}"
-        check (has ms "native UIntN.sub := UIntN.subNative") s!"a3's proof does not rest on UIntN.sub: {ms}"
+        check (has ms "native Word.UIntN.add := Word.UIntN.addNative") s!"a3's proof does not rest on Word.UIntN.add: {ms}"
+        check (has ms "native Word.UIntN.sub := Word.UIntN.subNative") s!"a3's proof does not rest on Word.UIntN.sub: {ms}"
         expect ms "info: 'BitBlast.Bits.wadd_bit' depends on axioms:"
-        check (has ms "native UIntN.add := UIntN.addNative") s!"wadd_bit's proof does not rest on UIntN.add: {ms}"
+        check (has ms "native Word.UIntN.add := Word.UIntN.addNative") s!"wadd_bit's proof does not rest on Word.UIntN.add: {ms}"
         expect ms "info: 'BitBlast.Bits.wshr_out' depends on axioms:"
-        check (has ms "native UIntN.shiftRight := UIntN.shiftRightNative") s!"wshr_out's proof does not rest on UIntN.shiftRight: {ms}"
-        let ms ← msgs ("import BvDecide\ndef bad (x y : UIntN 4) : UIntN.add x y = UIntN.sub x y := by bv_decide\n")
+        check (has ms "native Word.UIntN.shiftRight := Word.UIntN.shiftRightNative") s!"wshr_out's proof does not rest on Word.UIntN.shiftRight: {ms}"
+        let ms ← msgs ("import BvDecide\ndef bad (x y : Word.UIntN 4) : Word.UIntN.add x y = Word.UIntN.sub x y := by bv_decide\n")
         expect ms "the goal is false; a counterexample" },
     { name := "bv_decide (28d): unsigned comparisons in boolean goals", run := fun _ => needs "cadical" do
         let ms ← msgs ("import BvDecide\nimport BitVec\n" ++
-          "def c1 (x y : UIntN 4) : Bool.or (UIntN.lt x y) (UIntN.le y x) = .true := by bv_decide\n" ++
-          "def c2 (x : UIntN 4) : UIntN.lt x x = .false := by bv_decide\n" ++
-          "def c3 (x : UIntN 4) : UIntN.lt x (UIntN.add x (UIntN.ofNat 4 1)) = Bool.not (UIntN.le (UIntN.ofNat 4 15) x) := by bv_decide\n" ++
-          "def c4 (x y : UIntN 3) : UIntN.le (UIntN.land x y) x = .true := by bv_decide\n" ++
+          "def c1 (x y : Word.UIntN 4) : Bool.or (Word.UIntN.lt x y) (Word.UIntN.le y x) = .true := by bv_decide\n" ++
+          "def c2 (x : Word.UIntN 4) : Word.UIntN.lt x x = .false := by bv_decide\n" ++
+          "def c3 (x : Word.UIntN 4) : Word.UIntN.lt x (Word.UIntN.add x (Word.UIntN.ofNat 4 1)) = Bool.not (Word.UIntN.le (Word.UIntN.ofNat 4 15) x) := by bv_decide\n" ++
+          "def c4 (x y : Word.UIntN 3) : Word.UIntN.le (Word.UIntN.land x y) x = .true := by bv_decide\n" ++
           "def c5 (x y : BitVec 4) : BitVec.ult x y = Bool.not (BitVec.ule y x) := by bv_decide\n" ++
           "#print axioms c3\n#print axioms BitBlast.Bits.wlt_bits\n")
         noErrors ms
         check (!(has ms "smt✝") && !(has ms "native✝") && !(has ms "sorry")) s!"bv_decide used an axiom: {ms}"
-        let ms ← msgs ("import BvDecide\ndef bad (x y : UIntN 4) : UIntN.lt x (UIntN.add x y) = .true := by bv_decide\n")
+        let ms ← msgs ("import BvDecide\ndef bad (x y : Word.UIntN 4) : Word.UIntN.lt x (Word.UIntN.add x y) = .true := by bv_decide\n")
         expect ms "the goal is false; a counterexample" },
     { name := "sat_decide: a false goal fails with a counterexample", run := fun _ => needs "cadical" do
         let ms ← msgs ("import SatTactic\ndef wrong (a b : Bool) : Bool.and a b = Bool.or a b := by sat_decide\n")
@@ -293,22 +293,22 @@ def smtGroup : Group where
         let ms ← msgs ("import Prelude\ndef wrong (a b : Nat) : Nat.add (Nat.sub a b) b = a := by smt\n") trusted
         expect ms "smt: the solver found a counterexample"
         -- SMT-LIB's `bvudiv x 0` is all ones; Wiz's `x / 0` is 0
-        let ms ← msgs ("import Word\ndef d (x : UIntN 8) : UIntN.div x (UIntN.zero 8) = UIntN.zero 8 := by smt\n") trusted
+        let ms ← msgs ("import Word\ndef d (x : Word.UIntN 8) : Word.UIntN.div x (Word.UIntN.zero 8) = Word.UIntN.zero 8 := by smt\n") trusted
         noErrors ms },
     { name := "smt: words, with no range hypotheses (every UIntN is in range, 22l)", run := fun _ => needs "z3" do
         let ms ← msgs ("import Word\n" ++
-          "def nn (x : UIntN 8) : UIntN.not (UIntN.not x) = x := by smt\n" ++
-          "def ac (x y : UIntN 16) : UIntN.add x y = UIntN.add y x := by smt\n" ++
-          "def xs (x : UIntN 32) : UIntN.xor x x = UIntN.zero 32 := by smt\n" ++
-          "def lt (x : UIntN 8) : Nat.lt (UIntN.toNat x) 256 = .true := by smt\n") trusted
+          "def nn (x : Word.UIntN 8) : Word.UIntN.not (Word.UIntN.not x) = x := by smt\n" ++
+          "def ac (x y : Word.UIntN 16) : Word.UIntN.add x y = Word.UIntN.add y x := by smt\n" ++
+          "def xs (x : Word.UIntN 32) : Word.UIntN.xor x x = Word.UIntN.zero 32 := by smt\n" ++
+          "def lt (x : Word.UIntN 8) : Nat.lt (Word.UIntN.toNat x) 256 = .true := by smt\n") trusted
         noErrors ms
-        let ms ← msgs ("import Word\ndef bad (x : UIntN 8) : UIntN.add x x = x := by smt\n") trusted
+        let ms ← msgs ("import Word\ndef bad (x : Word.UIntN 8) : Word.UIntN.add x x = x := by smt\n") trusted
         expect ms "smt: the solver found a counterexample" },
     { name := "smt: only the library's definitions are read as SMT operations", run := fun _ => needs "z3" do
         -- a file of its own `UIntN` (no `import Word`): not bit vectors
-        let ms ← msgs ("import Prelude\ninductive UIntN (w : Nat) where\n  | mk (n : Nat)\n" ++
-          "def UIntN.toNat {w : Nat} : UIntN w → Nat\n  | .mk n => n\ndef UIntN.not {w : Nat} : UIntN w → UIntN w\n  | .mk n => .mk 0\n" ++
-          "def fake (x : UIntN 8) : UIntN.not (UIntN.not x) = x := by smt\n") trusted
+        let ms ← msgs ("import Prelude\ninductive Word.UIntN (w : Nat) where\n  | mk (n : Nat)\n" ++
+          "def Word.UIntN.toNat {w : Nat} : Word.UIntN w → Nat\n  | .mk n => n\ndef Word.UIntN.not {w : Nat} : Word.UIntN w → Word.UIntN w\n  | .mk n => .mk 0\n" ++
+          "def fake (x : Word.UIntN 8) : Word.UIntN.not (Word.UIntN.not x) = x := by smt\n") trusted
         expect ms "smt: the goal is not in the fragment" },
     { name := "R3: a word type that is not sealed with a private constructor is refused, not assumed in range", run := fun _ => needs "z3" do
         -- The fake `Word`'s `UIntN` has a public constructor and no range proof; its
@@ -318,17 +318,17 @@ def smtGroup : Group where
         let lib ← Elab.libLoader
         let loader : Name → Option String := fun m => if m == "Word" then some fakeWord else lib m
         let ms ← msgsWith loader ("import Word\n" ++
-          "def bad (x : UIntN 8) : UIntN.not (UIntN.not x) = x := by smt\n") ["Word"] trusted
-        expect ms "error: smt: UIntN is not sealed with a private constructor"
+          "def bad (x : Word.UIntN 8) : Word.UIntN.not (Word.UIntN.not x) = x := by smt\n") ["Word"] trusted
+        expect ms "error: smt: Word.UIntN is not sealed with a private constructor"
         -- the library's sealed `UIntN` still translates (the words case above checks
         -- that the translated goal is actually proved by the solver)
-        let ms ← msgs ("import Word\ndef ok (x : UIntN 8) : UIntN.not (UIntN.not x) = x := by smt\n") trusted
+        let ms ← msgs ("import Word\ndef ok (x : Word.UIntN 8) : Word.UIntN.not (Word.UIntN.not x) = x := by smt\n") trusted
         noErrors ms },
     { name := "R3: the seal/private-constructor predicate holds for lib/Word's UIntN (and not for an unsealed type)", run := fun _ => do
         let loader ← Elab.libLoader
         let s := runFrontend (R := ZeroOneMany) "import Word\n" { loader, trustedModule := Tests.libModule }
-        check (Smt.sealedPrivate s.globals "UIntN")
-          "lib/Word's UIntN does not look sealed: the SMT range check would refuse every word"
+        check (Smt.sealedPrivate s.globals "Word.UIntN")
+          "lib/Word's Word.UIntN does not look sealed: the SMT range check would refuse every word"
         check (!Smt.sealedPrivate s.globals "Nat") "Nat (no seal, no private constructor) satisfies the seal check" },
     { name := "smt: a false goal fails with a counterexample in the user's names", run := fun _ => needs "z3" do
         let ms ← msgs ("import Prelude\ndef wrong (apples pears : Nat) (h : Nat.lt apples pears = .true) : Nat.lt pears apples = .true := by smt\n") trusted

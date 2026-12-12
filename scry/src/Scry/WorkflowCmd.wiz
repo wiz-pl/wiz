@@ -405,28 +405,28 @@ def Scry.WorkflowCmd.wfHexVal (c : Char) : Option Nat :=
       | .true, .true => .some (Nat.add 10 (Nat.sub n 65))
       | _, _ => .none
 
-def Scry.WorkflowCmd.wfHexFold (acc : Option U64) (c : Char) : Option U64 :=
+def Scry.WorkflowCmd.wfHexFold (acc : Option Word.U64) (c : Char) : Option Word.U64 :=
   match acc with
   | .none => .none
   | .some h => match Scry.WorkflowCmd.wfHexVal c with
     | .none => .none
-    | .some d => .some (UIntN.add (UIntN.mul h (U64.ofNat 16)) (U64.ofNat d))
+    | .some d => .some (Word.UIntN.add (Word.UIntN.mul h (Word.U64.ofNat 16)) (Word.U64.ofNat d))
 
-def Scry.WorkflowCmd.wfIdKey (id : String) : Option U64 :=
+def Scry.WorkflowCmd.wfIdKey (id : String) : Option Word.U64 :=
   match String.stripPrefix id "f_" with
   | .none => .none
   | .some hex =>
     match Nat.beq (List.length (String.chars hex)) 16 with
     | .false => .none
-    | .true => match List.foldl Scry.WorkflowCmd.wfHexFold (.some (U64.ofNat 0))
+    | .true => match List.foldl Scry.WorkflowCmd.wfHexFold (.some (Word.U64.ofNat 0))
         (String.chars hex) with
       | .none => .none
-      | .some k => match Nat.beq (UIntN.toNat k) 0 with
+      | .some k => match Nat.beq (Word.UIntN.toNat k) 0 with
         | .true => .none
         | .false => .some k
 
-def Scry.WorkflowCmd.wqIdOf (k : U64) : String :=
-  String.append "f_" (Scry.Identity.hex16 (UIntN.toNat k))
+def Scry.WorkflowCmd.wqIdOf (k : Word.U64) : String :=
+  String.append "f_" (Scry.Identity.hex16 (Word.UIntN.toNat k))
 
 /-- The index row's `label`: the triage state. -/
 def Scry.WorkflowCmd.wqLabel : Scry.Workflow.WfState → Nat
@@ -445,31 +445,31 @@ def Scry.WorkflowCmd.wqState : Nat → Option Scry.Workflow.WfState
   | _ => .none
 
 /-- The row's `kind`: the rule name's low 32 bits. The full rule string is in the body. -/
-def Scry.WorkflowCmd.wqRuleKey (r : Scry.Workflow.WfRecord) : U32 :=
-  U32.ofNat (Nat.mod (Scry.Workflow.wfFnv (Json.getStr r.finding "rule")) 4294967296)
+def Scry.WorkflowCmd.wqRuleKey (r : Scry.Workflow.WfRecord) : Word.U32 :=
+  Word.U32.ofNat (Nat.mod (Scry.Workflow.wfFnv (Json.getStr r.finding "rule")) 4294967296)
 
 /-- The row's `count`: the normalized source path's 64-bit hash, the file index. -/
-def Scry.WorkflowCmd.wqFileKey (r : Scry.Workflow.WfRecord) : U64 :=
-  U64.ofNat (Scry.Workflow.wfFnv (Scry.Workflow.wfNormalizePath r.source))
+def Scry.WorkflowCmd.wqFileKey (r : Scry.Workflow.WfRecord) : Word.U64 :=
+  Word.U64.ofNat (Scry.Workflow.wfFnv (Scry.Workflow.wfNormalizePath r.source))
 
 def Scry.WorkflowCmd.wqNodeOf (r : Scry.Workflow.WfRecord) : Scry.QuireStorage.Node :=
-  Scry.QuireStorage.Node.mk (Scry.WorkflowCmd.wqRuleKey r) (Scry.WorkflowCmd.wqFileKey r) (U32.ofNat (Scry.WorkflowCmd.wqLabel r.state))
+  Scry.QuireStorage.Node.mk (Scry.WorkflowCmd.wqRuleKey r) (Scry.WorkflowCmd.wqFileKey r) (Word.U32.ofNat (Scry.WorkflowCmd.wqLabel r.state))
 
 /-- `"WQF1"`: the schema sentinel's kind. -/
-def Scry.WorkflowCmd.wqMagic : U32 := U32.ofNat 0x57514631
+def Scry.WorkflowCmd.wqMagic : Word.U32 := Word.U32.ofNat 0x57514631
 /-- The store schema version (the sentinel's `count`), independent of the page format. -/
-def Scry.WorkflowCmd.wqSchema : U64 := U64.ofNat 1
+def Scry.WorkflowCmd.wqSchema : Word.U64 := Word.U64.ofNat 1
 /-- The sentinel's label, outside the 0–4 state range. -/
-def Scry.WorkflowCmd.wqSentinelLabel : U32 := U32.ofNat 0xFFFFFF00
+def Scry.WorkflowCmd.wqSentinelLabel : Word.U32 := Word.U32.ofNat 0xFFFFFF00
 /-- The reserved key. `wfIdKey` refuses a real id that hashes to it. -/
-def Scry.WorkflowCmd.wqSentinelId : U64 := U64.ofNat 0
+def Scry.WorkflowCmd.wqSentinelId : Word.U64 := Word.U64.ofNat 0
 def Scry.WorkflowCmd.wqSentinel : Scry.QuireStorage.Node :=
   Scry.QuireStorage.Node.mk Scry.WorkflowCmd.wqMagic Scry.WorkflowCmd.wqSchema Scry.WorkflowCmd.wqSentinelLabel
 
 def Scry.WorkflowCmd.wqIsSentinel (n : Scry.QuireStorage.Node) : Bool :=
-  Bool.and (UIntN.beq n.kind Scry.WorkflowCmd.wqMagic)
-    (Bool.and (UIntN.beq n.label Scry.WorkflowCmd.wqSentinelLabel)
-      (UIntN.beq n.count Scry.WorkflowCmd.wqSchema))
+  Bool.and (Word.UIntN.beq n.kind Scry.WorkflowCmd.wqMagic)
+    (Bool.and (Word.UIntN.beq n.label Scry.WorkflowCmd.wqSentinelLabel)
+      (Word.UIntN.beq n.count Scry.WorkflowCmd.wqSchema))
 
 /-- A committed store carries the schema sentinel at the reserved key. -/
 def Scry.WorkflowCmd.wqSentinelOk (s : Scry.Quire.QSnapshot) : Bool :=
@@ -478,7 +478,7 @@ def Scry.WorkflowCmd.wqSentinelOk (s : Scry.Quire.QSnapshot) : Bool :=
   | .none => .false
 
 /-- The state index (`label`); `list --state` and future state queries use it. -/
-def Scry.WorkflowCmd.wqStateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 2) .false
+def Scry.WorkflowCmd.wqStateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 0) (Word.U32.ofNat 2) .false
 def Scry.WorkflowCmd.wqIndices : List Scry.QuireStorage.IndexDef := [Scry.WorkflowCmd.wqStateIndex]
 
 /-- Where a row's body lives: the store's directory is the artifact directory (the
@@ -550,7 +550,7 @@ def Scry.WorkflowCmd.wqRecordOfBody (id : String) (state : Scry.Workflow.WfState
 partial def Scry.WorkflowCmd.wqBodies (db : String) : List Scry.QuireStorage.Rec → Sys.EIO (List Scry.Workflow.WfRecord)
   | .nil => Sys.EIO.pure .nil
   | .cons rec rest => do
-    match Scry.WorkflowCmd.wqState (UIntN.toNat rec.node.label) with
+    match Scry.WorkflowCmd.wqState (Word.UIntN.toNat rec.node.label) with
     | .none => Sys.EIO.fail (String.append (Scry.WorkflowCmd.wqIdOf rec.id)
         ": the index row has no triage state")
     | .some state => do
@@ -583,7 +583,7 @@ def Scry.WorkflowCmd.wqLoadWith (path : String) : Sys.EIO (Scry.Workflow.WfStore
   | .true => do
     h ← Scry.Quire.openQ path Scry.WorkflowCmd.wqIndices;
     s ← Scry.Quire.getQ h;
-    match Nat.beq (UIntN.toNat s.gen) 0 with
+    match Nat.beq (Word.UIntN.toNat s.gen) 0 with
     | .true => do
       -- A generation-0 file holds no commit (an open may have created it); treat it as
       -- absent so the first-use import still sees a sibling findings.json.
@@ -591,7 +591,7 @@ def Scry.WorkflowCmd.wqLoadWith (path : String) : Sys.EIO (Scry.Workflow.WfStore
       Sys.EIO.pure (Scry.Workflow.wfEmptyStore, .none)
     | .false => do
       let recs := Scry.Quire.QAllRecords s.map s.root;
-      let sentinel := List.find (fun r => UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId) recs;
+      let sentinel := List.find (fun r => Word.UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId) recs;
       let good := match sentinel with
         | .some r => Scry.WorkflowCmd.wqIsSentinel r.node
         | .none => (.false : Bool);
@@ -601,7 +601,7 @@ def Scry.WorkflowCmd.wqLoadWith (path : String) : Sys.EIO (Scry.Workflow.WfStore
         Sys.EIO.fail (String.append path ": not a scry workflow store (sentinel missing)")
       | .true => do
         let rows := List.filter (fun r =>
-          Bool.not (UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId)) recs;
+          Bool.not (Word.UIntN.beq r.id Scry.WorkflowCmd.wqSentinelId)) recs;
         recs ← Scry.WorkflowCmd.wqBodies path rows;
         Scry.Quire.closeQ h;
         Sys.EIO.pure (Scry.Workflow.WfStore.mk recs, .some s)
@@ -678,7 +678,7 @@ def Scry.WorkflowCmd.wqSave (path : String) (base : Option Scry.Quire.QSnapshot)
   txs ← Scry.WorkflowCmd.wqTxsOf b rs;
   match Scry.WorkflowCmd.wqSentinelOk s with
   | .true => Scry.WorkflowCmd.wqCommitRows path h txs
-  | .false => match Nat.beq (UIntN.toNat s.gen) 0 with
+  | .false => match Nat.beq (Word.UIntN.toNat s.gen) 0 with
     | .true => Scry.WorkflowCmd.wqCommitRows path h (List.append
         [Scry.Quire.QSnapshot.record s Scry.WorkflowCmd.wqSentinelId (.some (.set Scry.WorkflowCmd.wqSentinel))] txs)
     | .false => do

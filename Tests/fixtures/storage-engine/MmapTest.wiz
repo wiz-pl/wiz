@@ -20,10 +20,10 @@ Run it with the built `wiz`: `wiz run -I Tests/fixtures/storage-engine Tests/fix
 
 -- ## Building pages (the fixture writer: `WordArray.U8Array` and the reference checksum)
 
-def blankPage : WordArray.U8Array := WordArray.U8Array.replicate Store.pageSize (U8.ofNat 0)
+def blankPage : WordArray.U8Array := WordArray.U8Array.replicate Store.pageSize (Word.U8.ofNat 0)
 
 def putU8 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
-  WordArray.U8Array.set a off (U8.ofNat (Nat.land v 255))
+  WordArray.U8Array.set a off (Word.U8.ofNat (Nat.land v 255))
 
 def putU16 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
   let a := putU8 a off v;
@@ -33,7 +33,7 @@ def putU32 (a : WordArray.U8Array) (off : Nat) (v : Nat) : WordArray.U8Array :=
   let a := putU16 a off v;
   putU16 a (Nat.add off 2) (Nat.shiftRight v 16)
 
-def putU64 (a : WordArray.U8Array) (off : Nat) (v : U64) : WordArray.U8Array :=
+def putU64 (a : WordArray.U8Array) (off : Nat) (v : Word.U64) : WordArray.U8Array :=
   let a := putU8 a off (Store.wordByte v 0);
   let a := putU8 a (Nat.add off 1) (Store.wordByte v 1);
   let a := putU8 a (Nat.add off 2) (Store.wordByte v 2);
@@ -51,8 +51,8 @@ def pageBytes (a : WordArray.U8Array) : Bytes :=
 def setPageChecksum (a : WordArray.U8Array) : WordArray.U8Array :=
   putU64 a 16 (Store.pageChecksum (pageNats a))
 
-def nodeRecord (a : WordArray.U8Array) (i : Nat) (id : U64) (kind : Nat) (label : Nat)
-    (count : U64) (version : U64) : WordArray.U8Array :=
+def nodeRecord (a : WordArray.U8Array) (i : Nat) (id : Word.U64) (kind : Nat) (label : Nat)
+    (count : Word.U64) (version : Word.U64) : WordArray.U8Array :=
   let off := Nat.add Store.headerSize (Nat.mul i Store.recordSize);
   let a := putU64 a off id;
   let a := putU32 a (Nat.add off 8) kind;
@@ -60,21 +60,21 @@ def nodeRecord (a : WordArray.U8Array) (i : Nat) (id : U64) (kind : Nat) (label 
   let a := putU64 a (Nat.add off 16) count;
   putU64 a (Nat.add off 24) version
 
-def pageHeader (a : WordArray.U8Array) (kind : Nat) (n : Nat) (txid : U64) (right : Nat) : WordArray.U8Array :=
+def pageHeader (a : WordArray.U8Array) (kind : Nat) (n : Nat) (txid : Word.U64) (right : Nat) : WordArray.U8Array :=
   let a := putU16 a 0 kind;
   let a := putU16 a 2 n;
   let a := putU16 a 4 0;
   let a := putU16 a 6 0;
   let a := putU64 a 8 txid;
-  putU64 a 24 (U64.ofNat right)
+  putU64 a 24 (Word.U64.ofNat right)
 
 /-- The primary leaf: nodes 10, 20, 30. -/
 def leafPage : WordArray.U8Array :=
   let a := blankPage;
-  let a := pageHeader a 1 3 (U64.ofNat 5) 0;
-  let a := nodeRecord a 0 (U64.ofNat 10) 1 100 (U64.ofNat 7) (U64.ofNat 5);
-  let a := nodeRecord a 1 (U64.ofNat 20) 2 200 (U64.ofNat 8) (U64.ofNat 5);
-  let a := nodeRecord a 2 (U64.ofNat 30) 1 300 (U64.ofNat 9) (U64.ofNat 5);
+  let a := pageHeader a 1 3 (Word.U64.ofNat 5) 0;
+  let a := nodeRecord a 0 (Word.U64.ofNat 10) 1 100 (Word.U64.ofNat 7) (Word.U64.ofNat 5);
+  let a := nodeRecord a 1 (Word.U64.ofNat 20) 2 200 (Word.U64.ofNat 8) (Word.U64.ofNat 5);
+  let a := nodeRecord a 2 (Word.U64.ofNat 30) 1 300 (Word.U64.ofNat 9) (Word.U64.ofNat 5);
   setPageChecksum a
 
 /-- The same leaf with node 10's count byte torn (`7` becomes `99`) after its checksum
@@ -86,26 +86,26 @@ def leafPageTorn : WordArray.U8Array :=
 /-- The index leaf for `kind`: (1, 10), (1, 30), (2, 20). -/
 def indexLeafPage : WordArray.U8Array :=
   let a := blankPage;
-  let a := pageHeader a 3 3 (U64.ofNat 5) 0;
-  let a := putU64 a 32 (U64.ofNat 1);
-  let a := putU64 a 40 (U64.ofNat 10);
-  let a := putU64 a 48 (U64.ofNat 1);
-  let a := putU64 a 56 (U64.ofNat 30);
-  let a := putU64 a 64 (U64.ofNat 2);
-  let a := putU64 a 72 (U64.ofNat 20);
+  let a := pageHeader a 3 3 (Word.U64.ofNat 5) 0;
+  let a := putU64 a 32 (Word.U64.ofNat 1);
+  let a := putU64 a 40 (Word.U64.ofNat 10);
+  let a := putU64 a 48 (Word.U64.ofNat 1);
+  let a := putU64 a 56 (Word.U64.ofNat 30);
+  let a := putU64 a 64 (Word.U64.ofNat 2);
+  let a := putU64 a 72 (Word.U64.ofNat 20);
   setPageChecksum a
 
 /-- An internal page with one (key, child) entry (`kind` 2 primary, 4 index). -/
-def internalPage (kind : Nat) (key : U64) (child : Nat) : WordArray.U8Array :=
+def internalPage (kind : Nat) (key : Word.U64) (child : Nat) : WordArray.U8Array :=
   let a := blankPage;
-  let a := pageHeader a kind 1 (U64.ofNat 5) 0;
+  let a := pageHeader a kind 1 (Word.U64.ofNat 5) 0;
   let a := putU64 a 32 key;
   let a := putU32 a 40 child;
   setPageChecksum a
 
 /-- A 96-byte meta slot (`txid`, `root`, `index_root`, `page_count`); `torn` flips a
 byte in `page_count` after the checksum, so the slot must be ignored. -/
-def metaPage (txid : U64) (root : U64) (indexRoot : U64) (pageCount : U64)
+def metaPage (txid : Word.U64) (root : Word.U64) (indexRoot : Word.U64) (pageCount : Word.U64)
     (torn : Bool) : WordArray.U8Array :=
   let a := blankPage;
   let a := putU64 a 0 Store.metaMagic;
@@ -114,11 +114,11 @@ def metaPage (txid : U64) (root : U64) (indexRoot : U64) (pageCount : U64)
   let a := putU64 a 16 txid;
   let a := putU64 a 24 root;
   let a := putU64 a 32 indexRoot;
-  let a := putU64 a 40 (U64.ofNat 0);
-  let a := putU64 a 48 (U64.ofNat 0);
-  let a := putU64 a 56 (U64.ofNat 0);
-  let a := putU64 a 64 (U64.ofNat 0);
-  let a := putU64 a 72 (U64.ofNat 0);
+  let a := putU64 a 40 (Word.U64.ofNat 0);
+  let a := putU64 a 48 (Word.U64.ofNat 0);
+  let a := putU64 a 56 (Word.U64.ofNat 0);
+  let a := putU64 a 64 (Word.U64.ofNat 0);
+  let a := putU64 a 72 (Word.U64.ofNat 0);
   let a := putU64 a 80 pageCount;
   let a := putU64 a 88 (Store.metaChecksumBytes (pageNats a) 96);
   match torn with
@@ -129,12 +129,12 @@ def metaPage (txid : U64) (root : U64) (indexRoot : U64) (pageCount : U64)
 2: primary leaf; 3: index leaf; 4: primary root; 5: index root. -/
 def storeImage (leaf : WordArray.U8Array) : Bytes :=
   let pages := [
-    metaPage (U64.ofNat 5) (U64.ofNat 4) (U64.ofNat 5) (U64.ofNat 6) .false,
-    metaPage (U64.ofNat 6) (U64.ofNat 2) (U64.ofNat 3) (U64.ofNat 6) .true,
+    metaPage (Word.U64.ofNat 5) (Word.U64.ofNat 4) (Word.U64.ofNat 5) (Word.U64.ofNat 6) .false,
+    metaPage (Word.U64.ofNat 6) (Word.U64.ofNat 2) (Word.U64.ofNat 3) (Word.U64.ofNat 6) .true,
     leaf,
     indexLeafPage,
-    internalPage 2 (U64.ofNat 10) 2,
-    internalPage 4 (U64.ofNat 1) 3];
+    internalPage 2 (Word.U64.ofNat 10) 2,
+    internalPage 4 (Word.U64.ofNat 1) 3];
   List.foldl (fun b a => Bytes.append b (pageBytes a)) Bytes.empty pages
 
 -- ## Showing results
@@ -147,7 +147,7 @@ def joinSpaces : List String → String
     | .nil => x
     | .cons _ _ => String.append x (String.append " " (joinSpaces xs))
 
-def showOpt (o : Option U64) : String :=
+def showOpt (o : Option Word.U64) : String :=
   match o with
   | .none => "none"
   | .some v => showNat v.toNat
@@ -160,10 +160,10 @@ def showNode (r : Except StoreError (Option NodeRecord)) : String :=
     joinSpaces [showNat n.id.toNat, showNat n.kind.toNat, showNat n.label.toNat,
       showNat n.count.toNat, showNat n.version.toNat]
 
-def showIds (ids : List U64) : String :=
+def showIds (ids : List Word.U64) : String :=
   List.foldl (fun s x => String.append s (String.append " " (showNat x.toNat))) "" ids
 
-def showBucket (ids : List U64) : String :=
+def showBucket (ids : List Word.U64) : String :=
   String.append (showNat (List.length ids)) (showIds ids)
 
 def report (label : String) (value : String) : IO Unit :=
@@ -189,28 +189,28 @@ def main : IO Unit := Sys.EIO.toIO (do
     Sys.EIO.lift (report "gen" (showNat s.gen.toNat));
     Sys.EIO.lift (report "root" (String.append (showNat s.root.page.toNat)
       (String.append " index " (showNat s.indexRoot.toNat))));
-    Sys.EIO.lift (report "n10" (showNode (MappedSnapshot.getNode s (U64.ofNat 10))));
-    Sys.EIO.lift (report "n20" (showNode (MappedSnapshot.getNode s (U64.ofNat 20))));
-    Sys.EIO.lift (report "n30" (showNode (MappedSnapshot.getNode s (U64.ofNat 30))));
-    Sys.EIO.lift (report "absent" (showNode (MappedSnapshot.getNode s (U64.ofNat 99))));
-    Sys.EIO.lift (report "bucket1" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 1) with
+    Sys.EIO.lift (report "n10" (showNode (MappedSnapshot.getNode s (Word.U64.ofNat 10))));
+    Sys.EIO.lift (report "n20" (showNode (MappedSnapshot.getNode s (Word.U64.ofNat 20))));
+    Sys.EIO.lift (report "n30" (showNode (MappedSnapshot.getNode s (Word.U64.ofNat 30))));
+    Sys.EIO.lift (report "absent" (showNode (MappedSnapshot.getNode s (Word.U64.ofNat 99))));
+    Sys.EIO.lift (report "bucket1" (showBucket (match MappedSnapshot.indexBucket s (Word.U64.ofNat 1) with
       | .error _ => [] | .ok ids => ids)));
-    Sys.EIO.lift (report "bucket2" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 2) with
+    Sys.EIO.lift (report "bucket2" (showBucket (match MappedSnapshot.indexBucket s (Word.U64.ofNat 2) with
       | .error _ => [] | .ok ids => ids)));
-    Sys.EIO.lift (report "bucket3" (showBucket (match MappedSnapshot.indexBucket s (U64.ofNat 3) with
+    Sys.EIO.lift (report "bucket3" (showBucket (match MappedSnapshot.indexBucket s (Word.U64.ofNat 3) with
       | .error _ => [] | .ok ids => ids)));
     Sys.EIO.lift (report "oob" (showOpt (Map.getU64At m (Nat.sub st.size 4))));
     -- The unaligned load at byte 3 spans the meta's magic (bytes 0–7) and its format
     -- (bytes 8–11): magic's bytes 3–7, then the format's low three bytes.
-    let expected := UIntN.lor (UIntN.shiftRight Store.metaMagic 24)
-      (UIntN.shiftLeft (U64.ofNat Store.formatVersion) 40);
+    let expected := Word.UIntN.lor (Word.UIntN.shiftRight Store.metaMagic 24)
+      (Word.UIntN.shiftLeft (Word.U64.ofNat Store.formatVersion) 40);
     let unaligned := match Map.getU64At m 3 with
       | .none => "out"
-      | .some v => match UIntN.beq v expected with
+      | .some v => match Word.UIntN.beq v expected with
         | .true => "ok"
         | .false => "wrong";
     Sys.EIO.lift (report "unaligned" unaligned);
-    let bad := match Store.nodeInLeaf m (U64.ofNat 999) 0 with
+    let bad := match Store.nodeInLeaf m (Word.U64.ofNat 999) 0 with
       | .error (.outOfRange _ _ _) => "outOfRange"
       | .error _ => "other"
       | .ok _ => "ok";
@@ -222,11 +222,11 @@ def main : IO Unit := Sys.EIO.toIO (do
   match MappedSnapshot.open m2 with
   | .error e => Sys.EIO.lift (report "torn open" (StoreError.message e))
   | .ok s => do
-    let checked := match MappedSnapshot.getNode s (U64.ofNat 10) with
+    let checked := match MappedSnapshot.getNode s (Word.U64.ofNat 10) with
       | .error (.corrupt _ _ _) => "corrupt"
       | .error e => StoreError.message e
       | .ok _ => "ok";
     Sys.EIO.lift (report "verify" checked);
-    Sys.EIO.lift (report "skip" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 10) .false)));
-    Sys.EIO.lift (report "clean" (showNode (MappedSnapshot.getNodeWith s (U64.ofNat 20) .false)));
+    Sys.EIO.lift (report "skip" (showNode (MappedSnapshot.getNodeWith s (Word.U64.ofNat 10) .false)));
+    Sys.EIO.lift (report "clean" (showNode (MappedSnapshot.getNodeWith s (Word.U64.ofNat 20) .false)));
   Sys.FS.removeAll dir)

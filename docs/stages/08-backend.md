@@ -147,8 +147,8 @@ the validator and the 34-case `wasm` test group are in
 device, comparing every value with the interpreter. This is a **prototype, not a
 `--target`**: `wiz build --target wgpu` does not exist and the C/LLVM/Wasm backends are
 untouched. It reads the syntax tree from `wiz parse` (so it is pre-elaboration and sees
-builtin syntax only), accepts `U32`/`Bool`/`Nat`-index/`Array U32` values with `let`,
-`match` on `Bool`, acyclic scalar helpers and the `UIntN` arithmetic/comparison
+builtin syntax only), accepts `Word.U32`/`Bool`/`Nat`-index/`Array Word.U32` values with `let`,
+`match` on `Bool`, acyclic scalar helpers and the `Word.UIntN` arithmetic/comparison
 primitives, and refuses everything else (floats, IO, strings, `Nat` arithmetic,
 allocation, closures, recursion, division) with a diagnostic naming the construct.
 

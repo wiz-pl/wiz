@@ -211,7 +211,7 @@ Expected: ~40 lines and clearer reset/enable ports now; CDC unblocks multi-clock
 
 * `lib/Scry/Store.wiz:30-95`: keep the list model for the kernel, add native implementations for
   `TupleRel.insert`/`mem` and `LatRel.set`/`find` backed by `U64Map`/`U64Array` under
-  `implemented_by` (the pattern of `lib/WordMap.wiz`/`lib/Intern.wiz`); a tuple is a `List U64`,
+  `implemented_by` (the pattern of `lib/WordMap.wiz`/`lib/Intern.wiz`); a tuple is a `List Word.U64`,
   so key it by a hash and compare the row (or intern to a `U32Array` of columns).
 * `lib/Scry/Egraph.wiz:177-250`: `parent`/`rank` are appended per node and searched linearly;
   use `U32Array` for parent/rank and the same native-backend pattern, keeping the list model and

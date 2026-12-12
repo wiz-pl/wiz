@@ -75,12 +75,12 @@ def monoCase : IO Unit := do
   let base := "import Deriving\nimport Scry.Eval\n" ++
     "def ops : Scry.LatOps Nat := Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq\n" ++
     "def bump (x : Nat) : Nat := if Nat.lt x 5 then Nat.add x 1 else 5\n" ++
-    "def grow : Scry.Rule Nat := Scry.Rule.mk (Scry.Head.lat 0 [Scry.Term.lit (U64.ofNat 0)] (Scry.LExpr.map 0 (Scry.LExpr.var 0))) [Scry.Atom.lat 0 [Scry.Term.lit (U64.ofNat 0)] 0]\n" ++
+    "def grow : Scry.Rule Nat := Scry.Rule.mk (Scry.Head.lat 0 [Scry.Term.lit (Word.U64.ofNat 0)] (Scry.LExpr.map 0 (Scry.LExpr.var 0))) [Scry.Atom.lat 0 [Scry.Term.lit (Word.U64.ofNat 0)] 0]\n" ++
     "def prog : Scry.Program Nat := Scry.Program.mk ops [1] [0] [bump] [grow]\n" ++
     "def good : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.true]\n" ++
     "def bad : Scry.MonoDecl := Scry.MonoDecl.mk [.true] [.false]\n" ++
-    "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Store.Db.findLat st.db 0 [U64.ofNat 0] with | .some v => v | .none => 0\n" ++
-    "def db : Scry.Eval.State Nat := Scry.Eval.State.addLatFact Scry.Eval.State.empty ops 0 [U64.ofNat 0] 1\n";
+    "def valAt (st : Scry.Eval.State Nat) : Nat := match Scry.Store.Db.findLat st.db 0 [Word.U64.ofNat 0] with | .some v => v | .none => 0\n" ++
+    "def db : Scry.Eval.State Nat := Scry.Eval.State.addLatFact Scry.Eval.State.empty ops 0 [Word.U64.ofNat 0] 1\n";
   -- A complete registration has no gap; the bad one names the undeclared transfer.
   Elab.okLibs (base ++
     "#eval (match Scry.Program.obligationError prog good with | .none => 1 | .some _ => 0)") ["1"];
@@ -95,7 +95,7 @@ def monoCase : IO Unit := do
   -- With enough rounds the fixpoint is reached, the value is 5, and the result is
   -- certified (complete + registered).
   Elab.okLibs (base ++
-    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Store.Db.findLat o.state.db 0 [U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.Eval.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
+    "#eval (match Scry.Eval.evalBudget prog (.some good) (.some 10) db with | .none => 0 | .some o => match o.termination with | .fixpoint => (match Scry.Store.Db.findLat o.state.db 0 [Word.U64.ofNat 0] with | .some v => if Nat.beq v 5 then (if Scry.Eval.EvalOutcome.certified o then 1 else 2) else 3 | .none => 4) | .rounds _ _ => 5)") ["1"];
   -- Without a declaration the run is allowed but its outcome says the obligation is
   -- not covered.
   Elab.okLibs (base ++

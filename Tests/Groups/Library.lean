@@ -20,10 +20,10 @@ def libraryGroup : Group where
     { name := "sha256: the empty message, \"abc\", the 448-bit message, 64 bytes (FIPS 180-4)", run := fun _ =>
         let src := r#"import Sha
 import Deriving
-def toBytes : List Char → List U8
+def toBytes : List Char → List Word.U8
   | .nil => .nil
-  | .cons c cs => .cons (U8.ofNat (Char.code c)) (toBytes cs)
-def b (s : String) : List U8 := toBytes (String.chars s)
+  | .cons c cs => .cons (Word.U8.ofNat (Char.code c)) (toBytes cs)
+def b (s : String) : List Word.U8 := toBytes (String.chars s)
 #eval Sha.sha256Hex .nil
 #eval Sha.sha256Hex (b "abc")
 #eval Sha.sha256Hex (b "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
@@ -41,7 +41,7 @@ def b (s : String) : List U8 := toBytes (String.chars s)
     { name := "encoding: hex and base64 both ways; every invalid input is an error", run := fun _ =>
         let src := r#"import Encoding
 import Deriving
-def showDec (r : Except String (List U8)) : String := match r with
+def showDec (r : Except String (List Word.U8)) : String := match r with
   | .ok bs => Encoding.hexEncode bs
   | .error e => e
 #eval Encoding.hexEncode .nil

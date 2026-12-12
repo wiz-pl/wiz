@@ -271,7 +271,7 @@ import Word
 
 #eval (2 : Int) - 5                        -- -3
 #eval (-3 : Int) * 4 + 2                   -- -10
-#eval UIntN.toNat ((250 : U8) + 10)        -- 4: words wrap around
+#eval Word.UIntN.toNat ((250 : Word.U8) + 10)        -- 4: words wrap around
 def sum {A : Type} [Add A] [OfNat A 0] : List A → A
   | .nil => 0
   | .cons x xs => x + sum xs
@@ -279,8 +279,8 @@ def sum {A : Type} [Add A] [OfNat A 0] : List A → A
 #eval sum [(1 : Int), -2, -3]              -- -4
 ```
 
-`Nat` subtraction stops at zero (`2 - 3 = 0`); `Int`, the machine words `U8` … `U64`
-and `I8` … `I64` (`lib/Word.wiz`) and bit vectors (`lib/BitVec.wiz`) are in the library.
+`Nat` subtraction stops at zero (`2 - 3 = 0`); `Int`, the machine words `Word.U8` … `Word.U64`
+and `Word.I8` … `Word.I64` (`lib/Word.wiz`) and bit vectors (`lib/BitVec.wiz`) are in the library.
 At `Nat` a numeral is a native number and `+` runs as native arithmetic, both in the
 checker and in compiled code. (`examples/tour/04-classes.wiz`;
 [stages/07-type-classes.md](stages/07-type-classes.md); the table of numeric types in

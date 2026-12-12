@@ -15,7 +15,7 @@ import Scry.EqPlan
 -- relations: 0 = leaf (class, value), 1 = un (term, op, child), 2 = itv (class -> L);
 -- class columns are eqsort 0, `itv`'s key is eqsort 0, and no relation asserts
 -- equalities (the rewrite is the only source of unions)
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def iops : Scry.LatOps Interval :=
   Scry.LatOps.mk Interval.ebot Interval.join (fun a b => BEq.beq a b)
@@ -69,7 +69,7 @@ def ga : Scry.Egraph.EGraph :=
 
 def sorts0 : Scry.EqSorts := Scry.EqSorts.setGraph (Scry.Plan.sorts plan) 0 ga
 
-def ed (st : Scry.Eval.State Interval) (rel : Nat) (row : List U64) : Scry.Eval.State Interval :=
+def ed (st : Scry.Eval.State Interval) (rel : Nat) (row : List Word.U64) : Scry.Eval.State Interval :=
   Scry.Eval.State.addTuple st rel row
 
 def db : Scry.Eval.State Interval :=

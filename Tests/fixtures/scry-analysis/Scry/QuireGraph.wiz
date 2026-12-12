@@ -79,11 +79,11 @@ partial def Scry.G.ensureDir (p : String) : Sys.EIO Unit :=
 -- ## The schema and the id space
 
 /-- The kind index (field 0). -/
-def Scry.G.kindIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
+def Scry.G.kindIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 0) (Word.U32.ofNat 0) .false
 /-- The count/column-0 index (field 1). -/
-def Scry.G.countIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 1) .false
+def Scry.G.countIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 1) (Word.U32.ofNat 1) .false
 /-- The label/column-1 index (field 2). -/
-def Scry.G.labelIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 2) (U32.ofNat 2) .false
+def Scry.G.labelIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 2) (Word.U32.ofNat 2) .false
 
 /-- The indices a graph file is opened with. -/
 def Scry.G.indices : List Scry.QuireStorage.IndexDef :=
@@ -96,7 +96,7 @@ def Scry.G.edgeBase : Nat := 1000
 /-- Relation ids start here (above the edge range). -/
 def Scry.G.relBase : Nat := 2000
 
-/-- `n < 2^32` (the record's `kind`/`label` and a span end are `U32` columns). -/
+/-- `n < 2^32` (the record's `kind`/`label` and a span end are `Word.U32` columns). -/
 def Scry.G.fits32 (n : Nat) : Bool := Nat.lt n 4294967296
 
 /-- The distinct strings of a list, in first-appearance order. -/
@@ -155,8 +155,8 @@ partial def Scry.G.relationRows (next : Nat) (rels : List (String × Nat))
     let rid := Scry.G.lookupId rels r.name;
     let rows := Scry.AnalysisFile.mapIdxFrom next (fun i t => match t with
       | List.cons a (List.cons b _) =>
-        (i, Scry.QuireStorage.Node.mk (U32.ofNat rid) (U64.ofNat a) (U32.ofNat b))
-      | _ => (i, Scry.QuireStorage.Node.mk (U32.ofNat rid) (U64.ofNat 0) (U32.ofNat 0))) r.tuples;
+        (i, Scry.QuireStorage.Node.mk (Word.U32.ofNat rid) (Word.U64.ofNat a) (Word.U32.ofNat b))
+      | _ => (i, Scry.QuireStorage.Node.mk (Word.U32.ofNat rid) (Word.U64.ofNat 0) (Word.U32.ofNat 0))) r.tuples;
     let more := Scry.G.relationRows (Nat.add next (List.length r.tuples)) rels rest;
     (List.append rows more.1, more.2)
 
@@ -182,11 +182,11 @@ def Scry.G.encode (revision : Scry.AnalysisFile.Revision) (source graphPath : St
             | .none => n.kind), n.id.n)) fileNodes;
     let n := List.length facts.nodes;
     let nodeRecs := Scry.AnalysisFile.mapIdxFrom 0 (fun i nd =>
-      (nd.id.n, Scry.QuireStorage.Node.mk (U32.ofNat (Scry.G.lookupId kinds nd.kind))
-        (U64.ofNat nd.span.start) (U32.ofNat nd.span.stop))) facts.nodes;
+      (nd.id.n, Scry.QuireStorage.Node.mk (Word.U32.ofNat (Scry.G.lookupId kinds nd.kind))
+        (Word.U64.ofNat nd.span.start) (Word.U32.ofNat nd.span.stop))) facts.nodes;
     let edgeRecs := Scry.AnalysisFile.mapIdxFrom 0 (fun i e =>
-      (Nat.add n i, Scry.QuireStorage.Node.mk (U32.ofNat (Scry.G.lookupId edgeLabels e.label))
-        (U64.ofNat e.src.n) (U32.ofNat e.dst.n))) facts.edges;
+      (Nat.add n i, Scry.QuireStorage.Node.mk (Word.U32.ofNat (Scry.G.lookupId edgeLabels e.label))
+        (Word.U64.ofNat e.src.n) (Word.U32.ofNat e.dst.n))) facts.edges;
     let relRecs := Scry.G.relationRows (Nat.add n (List.length facts.edges)) rels facts.relations;
     let oldIds : List Nat := match old with
       | .none => []
@@ -204,17 +204,17 @@ def Scry.G.encode (revision : Scry.AnalysisFile.Revision) (source graphPath : St
 
 /-- The ids in an index bucket (index-only: no primary read). -/
 def Scry.G.idsOfKind (s : Scry.Quire.QSnapshot) (kindId : Nat) : List Nat :=
-  Scry.QuireCursor.QCursor.fold (Scry.QuireCursor.QSnapshot.indexCursorRange Scry.G.kindIndex (Scry.QuireCore.KeyRange.eq (U64.ofNat kindId)) s)
+  Scry.QuireCursor.QCursor.fold (Scry.QuireCursor.QSnapshot.indexCursorRange Scry.G.kindIndex (Scry.QuireCore.KeyRange.eq (Word.U64.ofNat kindId)) s)
     (fun acc id => List.cons id.toNat acc) []
 
 /-- The record for `id`. -/
 def Scry.G.nodeOf (s : Scry.Quire.QSnapshot) (id : Nat) : Option Scry.QuireStorage.Node :=
-  Scry.Quire.QSnapshot.getNode s (U64.ofNat id)
+  Scry.Quire.QSnapshot.getNode s (Word.U64.ofNat id)
 
 /-- The file path of `id`, through the `file_of` relation (`[node, fileId]`). -/
 def Scry.G.fileOf (s : Scry.Quire.QSnapshot) (m : Scry.AnalysisFile.Manifest) (fileRel id : Nat) : String :=
   let rows := Scry.QuireCursor.QCursor.fold
-    (Scry.QuireCursor.QSnapshot.indexCursorRange Scry.G.countIndex (Scry.QuireCore.KeyRange.eq (U64.ofNat id)) s)
+    (Scry.QuireCursor.QSnapshot.indexCursorRange Scry.G.countIndex (Scry.QuireCore.KeyRange.eq (Word.U64.ofNat id)) s)
     (fun acc r => List.cons r.toNat acc) [];
   let hit := List.find (fun r => match Scry.G.nodeOf s r with
     | .some n => Nat.beq n.kind.toNat fileRel
@@ -284,9 +284,9 @@ def Scry.G.commit (path : String) (eg : Scry.G.Encoded) : Sys.EIO Nat := do
   h ← Scry.Quire.openQ path Scry.G.indices;
   s ← Scry.Quire.getQ h;
   let s1 := List.foldl (fun tx id =>
-    Scry.Quire.QSnapshot.record tx (U64.ofNat id) (.some .del)) s eg.oldIds;
+    Scry.Quire.QSnapshot.record tx (Word.U64.ofNat id) (.some .del)) s eg.oldIds;
   let s2 := List.foldl (fun tx r =>
-    Scry.Quire.QSnapshot.record tx (U64.ofNat r.1) (.some (.set r.2))) s1 eg.records;
+    Scry.Quire.QSnapshot.record tx (Word.U64.ofNat r.1) (.some (.set r.2))) s1 eg.records;
   o ← Scry.Quire.putQ h s2;
   Scry.Quire.closeQ h;
   match o with

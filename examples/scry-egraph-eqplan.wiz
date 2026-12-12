@@ -8,7 +8,7 @@ import Scry.EqPlan
 
 -- relations: 0 = edge, 1 = eq (eqsort 0, eqsort 0), 2 = q, 3 = p, 4 = r;
 -- every e-class column of q/p/r is also an eqsort column, as in a real IR schema
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def ops : Scry.LatOps Nat :=
   Scry.LatOps.mk 0 (fun a b => if Nat.lt a b then b else a) Nat.beq
@@ -41,9 +41,9 @@ def plan : Scry.Plan Nat :=
 def db : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple (Scry.Eval.State.addTuple Scry.Eval.State.empty 0 [u 1, u 2]) 2 [u 2]
 
-def headNat : List U64 → Nat
+def headNat : List Word.U64 → Nat
   | .nil => 99
-  | .cons x _ => UIntN.toNat x
+  | .cons x _ => Word.UIntN.toNat x
 
 def firstRow (db : Scry.Store.Db Nat) (rel : Nat) : Nat :=
   match (Scry.Store.Db.tupleAt db rel).toList with

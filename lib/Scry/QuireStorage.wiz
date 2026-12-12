@@ -44,21 +44,21 @@ path hands the lender back. See the note, §5.2 and §12.
 
 /-- A fixed-size flatgraph node. Production stores this in 32 bytes (see the note). -/
 structure Scry.QuireStorage.Node where
-  kind : U32
-  count : U64
-  label : U32
+  kind : Word.U32
+  count : Word.U64
+  label : Word.U32
   deriving Optic.Lens
 
 /-- Field equality (there is no `BEq` instance for `Scry.QuireStorage.Node` in the prototype). -/
 def Scry.QuireStorage.Node.beq (a b : Scry.QuireStorage.Node) : Bool :=
-  Bool.and (UIntN.beq a.kind b.kind)
-    (Bool.and (UIntN.beq a.count b.count) (UIntN.beq a.label b.label))
+  Bool.and (Word.UIntN.beq a.kind b.kind)
+    (Bool.and (Word.UIntN.beq a.count b.count) (Word.UIntN.beq a.label b.label))
 
 /-- The value of a field, by the schema's field number: 0 kind, 1 count, 2 label. -/
-def Scry.QuireStorage.Node.field (n : Scry.QuireStorage.Node) : Nat → U64
-  | 0 => UIntN.resize 64 n.kind
+def Scry.QuireStorage.Node.field (n : Scry.QuireStorage.Node) : Nat → Word.U64
+  | 0 => Word.UIntN.resize 64 n.kind
   | 1 => n.count
-  | _ => UIntN.resize 64 n.label
+  | _ => Word.UIntN.resize 64 n.label
 
 -- ## The on-disk record format
 --
@@ -86,9 +86,9 @@ def Scry.QuireStorage.LE.pushAux : Nat → Bytes → Nat → Bytes
 def Scry.QuireStorage.LE.push (b : Bytes) (n x : Nat) : Bytes := Scry.QuireStorage.LE.pushAux n b x
 
 /-- A 64-bit word, little-endian. -/
-def Scry.QuireStorage.LE.u64 (b : Bytes) (x : U64) : Bytes := Scry.QuireStorage.LE.push b 8 x.toNat
+def Scry.QuireStorage.LE.u64 (b : Bytes) (x : Word.U64) : Bytes := Scry.QuireStorage.LE.push b 8 x.toNat
 /-- A 32-bit word, little-endian. -/
-def Scry.QuireStorage.LE.u32 (b : Bytes) (x : U32) : Bytes := Scry.QuireStorage.LE.push b 4 x.toNat
+def Scry.QuireStorage.LE.u32 (b : Bytes) (x : Word.U32) : Bytes := Scry.QuireStorage.LE.push b 4 x.toNat
 /-- A 16-bit word, little-endian. -/
 def Scry.QuireStorage.LE.u16 (b : Bytes) (x : Nat) : Bytes := Scry.QuireStorage.LE.push b 2 x
 
@@ -100,7 +100,7 @@ def Scry.QuireStorage.LE.readAux (b : Bytes) (off : Nat) : Nat → Nat → Nat
 def Scry.QuireStorage.LE.read (b : Bytes) (off n : Nat) : Nat := Scry.QuireStorage.LE.readAux b off n 0
 
 /-- `b` with the 8 bytes at `off` replaced by `x` (little-endian). -/
-def Scry.QuireStorage.LE.setU64 (b : Bytes) (off : Nat) (x : U64) : Bytes :=
+def Scry.QuireStorage.LE.setU64 (b : Bytes) (off : Nat) (x : Word.U64) : Bytes :=
   Bytes.append
     (Bytes.append (Bytes.take b off) (Scry.QuireStorage.LE.u64 Bytes.empty x))
     (Bytes.drop b (Nat.add off 8))
@@ -113,9 +113,9 @@ def Scry.QuireStorage.Bytes.zeros (n : Nat) : Bytes := Scry.QuireStorage.Bytes.z
 
 /-- One fixed-size node record, with the generation of its last write. -/
 structure Scry.QuireStorage.Rec where
-  id : U64
+  id : Word.U64
   node : Scry.QuireStorage.Node
-  version : U64
+  version : Word.U64
 
 /-- A 32-byte record. -/
 def Scry.QuireStorage.Rec.encode (b : Bytes) (r : Scry.QuireStorage.Rec) : Bytes :=
@@ -127,11 +127,11 @@ def Scry.QuireStorage.Rec.encode (b : Bytes) (r : Scry.QuireStorage.Rec) : Bytes
 
 /-- Read the record at byte `off` (32 bytes are available). -/
 def Scry.QuireStorage.Rec.decodeAt (b : Bytes) (off : Nat) : Scry.QuireStorage.Rec :=
-  let id := U64.ofNat (Scry.QuireStorage.LE.read b off 8);
-  let kind := U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 8) 4);
-  let label := U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 12) 4);
-  let count := U64.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 16) 8);
-  let version := U64.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 24) 8);
+  let id := Word.U64.ofNat (Scry.QuireStorage.LE.read b off 8);
+  let kind := Word.U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 8) 4);
+  let label := Word.U32.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 12) 4);
+  let count := Word.U64.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 16) 8);
+  let version := Word.U64.ofNat (Scry.QuireStorage.LE.read b (Nat.add off 24) 8);
   Scry.QuireStorage.Rec.mk id (Scry.QuireStorage.Node.mk kind count label) version
 
 -- ## The write-Optic.set: the transaction is a diff
@@ -140,7 +140,7 @@ def Scry.QuireStorage.Rec.decodeAt (b : Bytes) (off : Nat) : Scry.QuireStorage.R
 and rebase Optic.over anything); `Optic.set` and `del` are not commutative. -/
 inductive Scry.QuireStorage.Patch where
   | set (node : Scry.QuireStorage.Node)
-  | addCount (d : U64)
+  | addCount (d : Word.U64)
   | del
 
 /-- Apply a patch to a record (absent is `none`). -/
@@ -174,10 +174,10 @@ def Scry.QuireStorage.Patch.ofChange (old new : Scry.QuireStorage.Node) : Option
   match Scry.QuireStorage.Node.beq old new with
   | .true => .none
   | .false =>
-    let ok1 := Bool.and (UIntN.beq old.kind new.kind) (UIntN.beq old.label new.label);
+    let ok1 := Bool.and (Word.UIntN.beq old.kind new.kind) (Word.UIntN.beq old.label new.label);
     match ok1 with
     | .true =>
-      match UIntN.lt new.count old.count with
+      match Word.UIntN.lt new.count old.count with
       | .false => .some (.addCount (new.count - old.count))
       | .true => .some (.set new)
     | .false => .some (.set new)
@@ -198,15 +198,15 @@ def Scry.QuireStorage.Patch.isDel : Scry.QuireStorage.Patch → Bool
   | _ => .false
 
 /-- The counter delta a patch carries (0 for `Optic.set`/`del`). -/
-def Scry.QuireStorage.Patch.deltaOf : Scry.QuireStorage.Patch → U64
+def Scry.QuireStorage.Patch.deltaOf : Scry.QuireStorage.Patch → Word.U64
   | .addCount d => d
-  | _ => U64.ofNat 0
+  | _ => Word.U64.ofNat 0
 
 /-- Scry.QuireStorage.Patch equality (the expected patch in a test, without a `BEq` instance). -/
 def Scry.QuireStorage.Patch.beq (a b : Scry.QuireStorage.Patch) : Bool :=
   match a, b with
   | .set x, .set y => Scry.QuireStorage.Node.beq x y
-  | .addCount x, .addCount y => UIntN.beq x y
+  | .addCount x, .addCount y => Word.UIntN.beq x y
   | .del, .del => .true
   | _, _ => .false
 
@@ -214,7 +214,7 @@ def Scry.QuireStorage.Patch.beq (a b : Scry.QuireStorage.Patch) : Bool :=
 def Scry.QuireStorage.WriteSet : Type := WordMap.U64Map Scry.QuireStorage.Patch
 
 /-- Record a patch for `id`, composing with what the transaction already has. -/
-def Scry.QuireStorage.WriteSet.combine (m : Scry.QuireStorage.WriteSet) (id : U64) (p : Scry.QuireStorage.Patch) : Scry.QuireStorage.WriteSet :=
+def Scry.QuireStorage.WriteSet.combine (m : Scry.QuireStorage.WriteSet) (id : Word.U64) (p : Scry.QuireStorage.Patch) : Scry.QuireStorage.WriteSet :=
   match WordMap.U64Map.find m id with
   | .none => WordMap.U64Map.insert m id p
   | .some q => WordMap.U64Map.insert m id (Scry.QuireStorage.Patch.seq q p)
@@ -223,7 +223,7 @@ def Scry.QuireStorage.WriteSet.combine (m : Scry.QuireStorage.WriteSet) (id : U6
 def Scry.QuireStorage.WriteSet.size (ws : Scry.QuireStorage.WriteSet) : Nat := WordMap.U64Map.size ws
 
 /-- The pending patch for `id`, if any. -/
-def Scry.QuireStorage.WriteSet.patchOf (ws : Scry.QuireStorage.WriteSet) (id : U64) : Option Scry.QuireStorage.Patch := WordMap.U64Map.find ws id
+def Scry.QuireStorage.WriteSet.patchOf (ws : Scry.QuireStorage.WriteSet) (id : Word.U64) : Option Scry.QuireStorage.Patch := WordMap.U64Map.find ws id
 
 -- ## Roots and snapshots
 
@@ -231,19 +231,19 @@ def Scry.QuireStorage.WriteSet.patchOf (ws : Scry.QuireStorage.WriteSet) (id : U
 registry: index id → (key → node ids). -/
 structure Scry.QuireStorage.Root where
   pages : WordMap.U64Map Scry.QuireStorage.Node
-  versions : WordMap.U64Map U64
-  index : WordMap.U64Map (WordMap.U64Map (List U64))
-  delEpoch : U64
+  versions : WordMap.U64Map Word.U64
+  index : WordMap.U64Map (WordMap.U64Map (List Word.U64))
+  delEpoch : Word.U64
 
 /-- An immutable snapshot: a base root, its generation, and the pending write-Optic.set.
 `getDb` returns one with an empty `ws`; each `Optic.over` extends `ws`; `putDb` commits it. -/
 structure Scry.QuireStorage.Snapshot where
-  gen : U64
+  gen : Word.U64
   root : Scry.QuireStorage.Root
   ws : Scry.QuireStorage.WriteSet
 
 /-- Read a node through the pending write-Optic.set: the overlay wins Optic.over the base. -/
-def Scry.QuireStorage.Snapshot.getNode (s : Scry.QuireStorage.Snapshot) (id : U64) : Option Scry.QuireStorage.Node :=
+def Scry.QuireStorage.Snapshot.getNode (s : Scry.QuireStorage.Snapshot) (id : Word.U64) : Option Scry.QuireStorage.Node :=
   match WordMap.U64Map.find s.ws id with
   | .some p => Scry.QuireStorage.Patch.apply p (WordMap.U64Map.find s.root.pages id)
   | .none => WordMap.U64Map.find s.root.pages id
@@ -251,14 +251,14 @@ def Scry.QuireStorage.Snapshot.getNode (s : Scry.QuireStorage.Snapshot) (id : U6
 /-- The store's counted read path: one primary-node fetch, recorded as `Scry.QuireCore.Cost.node`.
 A query that never reaches this function (an index-only scan) reads no primary node,
 so its `Scry.QuireCore.Cost.nodes` is zero. -/
-def Scry.QuireStorage.Snapshot.fetch (s : Scry.QuireStorage.Snapshot) (id : U64) : Option Scry.QuireStorage.Node × Scry.QuireCore.Cost :=
+def Scry.QuireStorage.Snapshot.fetch (s : Scry.QuireStorage.Snapshot) (id : Word.U64) : Option Scry.QuireStorage.Node × Scry.QuireCore.Cost :=
   (Scry.QuireStorage.Snapshot.getNode s id, Scry.QuireCore.Cost.node)
 
 /-- The primary keys in the snapshot's base pages (a table scan's entries). -/
-def Scry.QuireStorage.Snapshot.nodeIds (s : Scry.QuireStorage.Snapshot) : List U64 := WordMap.U64Map.keys s.root.pages
+def Scry.QuireStorage.Snapshot.nodeIds (s : Scry.QuireStorage.Snapshot) : List Word.U64 := WordMap.U64Map.keys s.root.pages
 
 /-- Extend the write-Optic.set (a no-op patch leaves the snapshot alone, keeping GetPut). -/
-def Scry.QuireStorage.Snapshot.record (s : Scry.QuireStorage.Snapshot) (id : U64) (p : Option Scry.QuireStorage.Patch) : Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.Snapshot.record (s : Scry.QuireStorage.Snapshot) (id : Word.U64) (p : Option Scry.QuireStorage.Patch) : Scry.QuireStorage.Snapshot :=
   match p with
   | .none => s
   | .some q => { s with ws := Scry.QuireStorage.WriteSet.combine s.ws id q }
@@ -267,7 +267,7 @@ def Scry.QuireStorage.Snapshot.record (s : Scry.QuireStorage.Snapshot) (id : U64
 
 /-- The place of an existing node: a partial Optic.lens whose backward function records the
 change in the snapshot's write-Optic.set. -/
-def Scry.QuireStorage.nodeAt (id : U64) : Optic.PLens Scry.QuireStorage.Snapshot Scry.QuireStorage.Node := fun s =>
+def Scry.QuireStorage.nodeAt (id : Word.U64) : Optic.PLens Scry.QuireStorage.Snapshot Scry.QuireStorage.Node := fun s =>
   match Scry.QuireStorage.Snapshot.getNode s id with
   | .none => .err .outOfBounds
   | .some n => .ok (n, fun n' => Scry.QuireStorage.Snapshot.record s id (Scry.QuireStorage.Patch.ofChange n n'))
@@ -275,7 +275,7 @@ def Scry.QuireStorage.nodeAt (id : U64) : Optic.PLens Scry.QuireStorage.Snapshot
 /-- The place of a node, with a default for an absent one (create-on-first-write).
 Lawful on the nodes that exist; on a missing node it creates one, so it is
 create-on-write, not a lawful total Optic.lens for the empty case. -/
-def Scry.QuireStorage.nodeOr (id : U64) (d : Scry.QuireStorage.Node) : Optic.Lens Scry.QuireStorage.Snapshot Scry.QuireStorage.Node := fun s =>
+def Scry.QuireStorage.nodeOr (id : Word.U64) (d : Scry.QuireStorage.Node) : Optic.Lens Scry.QuireStorage.Snapshot Scry.QuireStorage.Node := fun s =>
   let cur := match Scry.QuireStorage.Snapshot.getNode s id with
     | .some n => n
     | .none => d;
@@ -288,68 +288,68 @@ def Scry.QuireStorage.nodeOr (id : U64) (d : Scry.QuireStorage.Node) : Optic.Len
 /-- The owner's shape, pure and total: `Optic.over (Scry.QuireStorage.nodeOr id d ∘ Scry.QuireStorage.Node.countL) (+1) db`. The
 composite's backward function runs inside the outer store, so the write-Optic.set gets one
 record-level patch, not one per field and not a diff Optic.over the map. -/
-def Scry.QuireStorage.bumpCount (id : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.bumpCount (id : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
   Optic.Lens.over (Optic.Lens.comp (Scry.QuireStorage.nodeOr id (Scry.QuireStorage.Node.mk 0 0 0)) Scry.QuireStorage.Node.countL) (fun c => c + 1) s
 
 /-- The same through the partial place, with the absent case explicit. -/
-def Scry.QuireStorage.bumpCountAt (id : U64) (s : Scry.QuireStorage.Snapshot) : Result Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.bumpCountAt (id : Word.U64) (s : Scry.QuireStorage.Snapshot) : Result Scry.QuireStorage.Snapshot :=
   Optic.PLens.over (Optic.PLens.comp (Scry.QuireStorage.nodeAt id) (Optic.Lens.toP Scry.QuireStorage.Node.countL)) (fun c => c + 1) s
 
 -- ## Secondary indices
 
 /-- An index: a numbered field, non-unique or unique. A string name is parsed once by the
-schema loader and interned; the runtime uses the `U32`. -/
+schema loader and interned; the runtime uses the `Word.U32`. -/
 structure Scry.QuireStorage.IndexDef where
-  id : U32
-  field : U32
+  id : Word.U32
+  field : Word.U32
   unique : Bool
 
 /-- The index key of a node for `d`. -/
-def Scry.QuireStorage.IndexDef.key (d : Scry.QuireStorage.IndexDef) (n : Scry.QuireStorage.Node) : U64 := Scry.QuireStorage.Node.field n d.field.toNat
+def Scry.QuireStorage.IndexDef.key (d : Scry.QuireStorage.IndexDef) (n : Scry.QuireStorage.Node) : Word.U64 := Scry.QuireStorage.Node.field n d.field.toNat
 
 /-- `d`'s number as a map key. -/
-def Scry.QuireStorage.IndexDef.uid (d : Scry.QuireStorage.IndexDef) : U64 := U64.ofNat d.id.toNat
+def Scry.QuireStorage.IndexDef.uid (d : Scry.QuireStorage.IndexDef) : Word.U64 := Word.U64.ofNat d.id.toNat
 
 /-- The bucket map of one index. -/
-def Scry.QuireStorage.Root.indexOf (r : Scry.QuireStorage.Root) (ix : U64) : WordMap.U64Map (List U64) :=
+def Scry.QuireStorage.Root.indexOf (r : Scry.QuireStorage.Root) (ix : Word.U64) : WordMap.U64Map (List Word.U64) :=
   WordMap.U64Map.findD r.index ix WordMap.U64Map.empty
 
 /-- The node ids in a bucket. -/
-def Scry.QuireStorage.Root.lookupIndex (r : Scry.QuireStorage.Root) (ix : U64) (v : U64) : List U64 :=
+def Scry.QuireStorage.Root.lookupIndex (r : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) : List Word.U64 :=
   WordMap.U64Map.findD (Scry.QuireStorage.Root.indexOf r ix) v []
 
 /-- Whether `id` is already in a bucket list. -/
-def Scry.QuireStorage.List.hasU64 (id : U64) (ids : List U64) : Bool :=
-  List.any (fun x => UIntN.beq x id) ids
+def Scry.QuireStorage.List.hasU64 (id : Word.U64) (ids : List Word.U64) : Bool :=
+  List.any (fun x => Word.UIntN.beq x id) ids
 
 /-- Add `id` to a bucket list (Optic.set insertion). -/
-def Scry.QuireStorage.List.addU64 (ids : List U64) (id : U64) : List U64 :=
+def Scry.QuireStorage.List.addU64 (ids : List Word.U64) (id : Word.U64) : List Word.U64 :=
   match Scry.QuireStorage.List.hasU64 id ids with
   | .true => ids
   | .false => List.append ids [id]
 
 /-- Remove `id` from a bucket list. -/
-def Scry.QuireStorage.List.removeU64 (ids : List U64) (id : U64) : List U64 :=
-  List.filter (fun x => Bool.not (UIntN.beq x id)) ids
+def Scry.QuireStorage.List.removeU64 (ids : List Word.U64) (id : Word.U64) : List Word.U64 :=
+  List.filter (fun x => Bool.not (Word.UIntN.beq x id)) ids
 
 /-- Add `id` to key `v`'s bucket. -/
-def Scry.QuireStorage.Root.addBucket (b : WordMap.U64Map (List U64)) (v : U64) (id : U64) : WordMap.U64Map (List U64) :=
+def Scry.QuireStorage.Root.addBucket (b : WordMap.U64Map (List Word.U64)) (v : Word.U64) (id : Word.U64) : WordMap.U64Map (List Word.U64) :=
   WordMap.U64Map.insert b v (Scry.QuireStorage.List.addU64 (WordMap.U64Map.findD b v []) id)
 
 /-- Add `id` to `ix`'s bucket `v`. -/
-def Scry.QuireStorage.Root.addIndex (r : Scry.QuireStorage.Root) (ix : U64) (v : U64) (id : U64) : Scry.QuireStorage.Root :=
+def Scry.QuireStorage.Root.addIndex (r : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) (id : Word.U64) : Scry.QuireStorage.Root :=
   { r with index := WordMap.U64Map.insert r.index ix (Scry.QuireStorage.Root.addBucket (Scry.QuireStorage.Root.indexOf r ix) v id) }
 
 /-- Remove `id` from key `v`'s bucket. -/
-def Scry.QuireStorage.Root.removeBucket (b : WordMap.U64Map (List U64)) (v : U64) (id : U64) : WordMap.U64Map (List U64) :=
+def Scry.QuireStorage.Root.removeBucket (b : WordMap.U64Map (List Word.U64)) (v : Word.U64) (id : Word.U64) : WordMap.U64Map (List Word.U64) :=
   WordMap.U64Map.insert b v (Scry.QuireStorage.List.removeU64 (WordMap.U64Map.findD b v []) id)
 
 /-- Remove `id` from `ix`'s bucket `v`. -/
-def Scry.QuireStorage.Root.removeIndex (r : Scry.QuireStorage.Root) (ix : U64) (v : U64) (id : U64) : Scry.QuireStorage.Root :=
+def Scry.QuireStorage.Root.removeIndex (r : Scry.QuireStorage.Root) (ix : Word.U64) (v : Word.U64) (id : Word.U64) : Scry.QuireStorage.Root :=
   { r with index := WordMap.U64Map.insert r.index ix (Scry.QuireStorage.Root.removeBucket (Scry.QuireStorage.Root.indexOf r ix) v id) }
 
 /-- Build one index's bucket map from a primary map (the repair/computation path). -/
-def Scry.QuireStorage.Root.buildBuckets (d : Scry.QuireStorage.IndexDef) (pages : WordMap.U64Map Scry.QuireStorage.Node) : WordMap.U64Map (List U64) :=
+def Scry.QuireStorage.Root.buildBuckets (d : Scry.QuireStorage.IndexDef) (pages : WordMap.U64Map Scry.QuireStorage.Node) : WordMap.U64Map (List Word.U64) :=
   WordMap.U64Map.foldl (fun b id n => Scry.QuireStorage.Root.addBucket b (Scry.QuireStorage.IndexDef.key d n) id) WordMap.U64Map.empty pages
 
 /-- Recompute the given indices from the primary map: the repair path, and how a new
@@ -363,7 +363,7 @@ def Scry.QuireStorage.Root.rebuildIndex (r : Scry.QuireStorage.Root) (defs : Lis
 /-- The first unique bucket holding more than one node, if any. Run on the *resulting*
 primary map, so two nodes moving to one unique key in the same transaction are caught
 (and a node moving away frees its old key for the same transaction). -/
-def Scry.QuireStorage.Root.uniqueViolation (d : Scry.QuireStorage.IndexDef) (pages : WordMap.U64Map Scry.QuireStorage.Node) : Option (U32 × U64) :=
+def Scry.QuireStorage.Root.uniqueViolation (d : Scry.QuireStorage.IndexDef) (pages : WordMap.U64Map Scry.QuireStorage.Node) : Option (Word.U32 × Word.U64) :=
   WordMap.U64Map.foldl (fun acc v ids =>
     match acc with
     | .some e => .some e
@@ -376,14 +376,14 @@ def Scry.QuireStorage.Root.uniqueViolation (d : Scry.QuireStorage.IndexDef) (pag
 /-- One index fact: index `index`, key `key`, node `node`. An entry is an `add` fact; a
 delete is a `remove` fact (the tombstone). -/
 structure Scry.QuireStorage.IndexFact where
-  index : U64
-  key : U64
-  node : U64
+  index : Word.U64
+  key : Word.U64
+  node : Word.U64
 
 /-- Fact equality (all three components). -/
 def Scry.QuireStorage.IndexFact.beq (a b : Scry.QuireStorage.IndexFact) : Bool :=
-  Bool.and (UIntN.beq a.index b.index)
-    (Bool.and (UIntN.beq a.key b.key) (UIntN.beq a.node b.node))
+  Bool.and (Word.UIntN.beq a.index b.index)
+    (Bool.and (Word.UIntN.beq a.key b.key) (Word.UIntN.beq a.node b.node))
 
 /-- Whether the fact is in the list (Optic.set membership). -/
 def Scry.QuireStorage.IndexFact.mem (f : Scry.QuireStorage.IndexFact) (fs : List Scry.QuireStorage.IndexFact) : Bool :=
@@ -432,13 +432,13 @@ def Scry.QuireStorage.IndexDelta.size (d : Scry.QuireStorage.IndexDelta) : Nat :
 
 /-- The facts one changed record contributes to index `d`. A movement (old key ≠ new
 key) is a remove plus an add; an in-place change is nothing. -/
-def Scry.QuireStorage.IndexDelta.ofChange (d : Scry.QuireStorage.IndexDef) (id : U64) (old new : Option Scry.QuireStorage.Node) : Scry.QuireStorage.IndexDelta :=
+def Scry.QuireStorage.IndexDelta.ofChange (d : Scry.QuireStorage.IndexDef) (id : Word.U64) (old new : Option Scry.QuireStorage.Node) : Scry.QuireStorage.IndexDelta :=
   match old, new with
   | .none, .none => Scry.QuireStorage.IndexDelta.empty
   | .some a, .none => Scry.QuireStorage.IndexDelta.mk [] [Scry.QuireStorage.IndexFact.mk (Scry.QuireStorage.IndexDef.uid d) (Scry.QuireStorage.IndexDef.key d a) id]
   | .none, .some b => Scry.QuireStorage.IndexDelta.mk [Scry.QuireStorage.IndexFact.mk (Scry.QuireStorage.IndexDef.uid d) (Scry.QuireStorage.IndexDef.key d b) id] []
   | .some a, .some b =>
-    match UIntN.beq (Scry.QuireStorage.IndexDef.key d a) (Scry.QuireStorage.IndexDef.key d b) with
+    match Word.UIntN.beq (Scry.QuireStorage.IndexDef.key d a) (Scry.QuireStorage.IndexDef.key d b) with
     | .true => Scry.QuireStorage.IndexDelta.empty
     | .false => Scry.QuireStorage.IndexDelta.mk
       [Scry.QuireStorage.IndexFact.mk (Scry.QuireStorage.IndexDef.uid d) (Scry.QuireStorage.IndexDef.key d b) id]
@@ -448,7 +448,7 @@ def Scry.QuireStorage.IndexDelta.ofChange (d : Scry.QuireStorage.IndexDef) (id :
 facts. `base` is the *current* primary map (the commit rebases deltas onto it), not the
 transaction's base root. -/
 def Scry.QuireStorage.IndexDelta.ofEntries (defs : List Scry.QuireStorage.IndexDef) (base : WordMap.U64Map Scry.QuireStorage.Node)
-    (entries : List (U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.IndexDelta :=
+    (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.IndexDelta :=
   Scry.QuireStorage.IndexDelta.fold (Functor.List.flatMap entries (fun e =>
     let old := WordMap.U64Map.find base e.1;
     let new := Scry.QuireStorage.Patch.apply e.2 old;
@@ -482,77 +482,77 @@ def Scry.QuireStorage.Root.applyDeltas (r : Scry.QuireStorage.Root) (ds : List S
 /-- Walk the bucket's keys, running `f` on each `(key, node)` and putting the result
 back through the snapshot's recording store. The applicative sequences the deltas (at
 `Optic.Writer`) or the reads (at `Optic.ForgetList`). -/
-def Scry.QuireStorage.indexWanderGo (d : Scry.QuireStorage.IndexDef) (v : U64) {F : Type → Type} [i : Functor.Applicative F]
-    (f : U64 × Scry.QuireStorage.Node → F (U64 × Scry.QuireStorage.Node)) : List U64 → Scry.QuireStorage.Snapshot → F Scry.QuireStorage.Snapshot
+def Scry.QuireStorage.indexWanderGo (d : Scry.QuireStorage.IndexDef) (v : Word.U64) {F : Type → Type} [i : Functor.Applicative F]
+    (f : Word.U64 × Scry.QuireStorage.Node → F (Word.U64 × Scry.QuireStorage.Node)) : List Word.U64 → Scry.QuireStorage.Snapshot → F Scry.QuireStorage.Snapshot
   | .nil, s => @Functor.Applicative.pure F i Scry.QuireStorage.Snapshot s
   | .cons id ids, s =>
     match Scry.QuireStorage.Snapshot.getNode s id with
     | .none => Scry.QuireStorage.indexWanderGo d v f ids s
     | .some n =>
       @Functor.Applicative.seq F i Scry.QuireStorage.Snapshot Scry.QuireStorage.Snapshot
-        (@Functor.Applicative.seq F i (U64 × Scry.QuireStorage.Node) (Scry.QuireStorage.Snapshot → Scry.QuireStorage.Snapshot)
-          (@Functor.Applicative.pure F i (U64 × Scry.QuireStorage.Node → Scry.QuireStorage.Snapshot → Scry.QuireStorage.Snapshot)
+        (@Functor.Applicative.seq F i (Word.U64 × Scry.QuireStorage.Node) (Scry.QuireStorage.Snapshot → Scry.QuireStorage.Snapshot)
+          (@Functor.Applicative.pure F i (Word.U64 × Scry.QuireStorage.Node → Scry.QuireStorage.Snapshot → Scry.QuireStorage.Snapshot)
             (fun p => fun s' => Scry.QuireStorage.Snapshot.record s' id (Scry.QuireStorage.Patch.ofChange n p.2)))
           (f (id, n)))
         (Scry.QuireStorage.indexWanderGo d v f ids s)
 
 /-- The bucket's traversal function, named so it can be passed to `Optic.traversalOf`. -/
-def Scry.QuireStorage.indexTrav (d : Scry.QuireStorage.IndexDef) (v : U64) :
+def Scry.QuireStorage.indexTrav (d : Scry.QuireStorage.IndexDef) (v : Word.U64) :
     {F : Type → Type} → [i : Functor.Applicative F] →
-      (U64 × Scry.QuireStorage.Node → F (U64 × Scry.QuireStorage.Node)) → Scry.QuireStorage.Snapshot → F Scry.QuireStorage.Snapshot :=
+      (Word.U64 × Scry.QuireStorage.Node → F (Word.U64 × Scry.QuireStorage.Node)) → Scry.QuireStorage.Snapshot → F Scry.QuireStorage.Snapshot :=
   fun {F : Type → Type} [i : Functor.Applicative F] f s =>
     Scry.QuireStorage.indexWanderGo d v f (Scry.QuireStorage.Root.lookupIndex s.root (Scry.QuireStorage.IndexDef.uid d) v) s
 
 /-- Every node in the bucket of index `d` at key `v`, as a profunctor traversal. The
 focus is `(key, node)` so an update can name the patch it records. -/
-def Scry.QuireStorage.indexTraversalP (d : Scry.QuireStorage.IndexDef) (v : U64) :
-    Optic.TraversalP Scry.QuireStorage.Snapshot Scry.QuireStorage.Snapshot (U64 × Scry.QuireStorage.Node) (U64 × Scry.QuireStorage.Node) :=
+def Scry.QuireStorage.indexTraversalP (d : Scry.QuireStorage.IndexDef) (v : Word.U64) :
+    Optic.TraversalP Scry.QuireStorage.Snapshot Scry.QuireStorage.Snapshot (Word.U64 × Scry.QuireStorage.Node) (Word.U64 × Scry.QuireStorage.Node) :=
   Optic.traversalOf (Scry.QuireStorage.indexTrav d v)
 
 /-- The bucket's nodes, as the store-encoding `Optic.Traversal` (the `Optic.view`/`overAll` shim Optic.over
 `Scry.QuireStorage.indexTraversalP`; `overAll` updates the node and keeps the key). -/
-def Scry.QuireStorage.indexTraversal (d : Scry.QuireStorage.IndexDef) (v : U64) : Optic.Traversal Scry.QuireStorage.Snapshot Scry.QuireStorage.Node :=
+def Scry.QuireStorage.indexTraversal (d : Scry.QuireStorage.IndexDef) (v : Word.U64) : Optic.Traversal Scry.QuireStorage.Snapshot Scry.QuireStorage.Node :=
   Optic.Traversal.mk
     (fun s => List.map (fun p => p.2) (Optic.toListOf (Scry.QuireStorage.indexTraversalP d v) s))
     (fun f s => Optic.overT (Scry.QuireStorage.indexTraversalP d v) (fun p => (p.1, f p.2)) s)
 
 /-- The demo indices the tests build a store with: kind (field 0) and a unique label. -/
-def Scry.QuireStorage.kindIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
-def Scry.QuireStorage.uniqueLabel : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .true
+def Scry.QuireStorage.kindIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 0) (Word.U32.ofNat 0) .false
+def Scry.QuireStorage.uniqueLabel : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 1) (Word.U32.ofNat 2) .true
 
 /-- Bump every node whose indexed field is `v` (the profunctor traversal at `Optic.Hom`). -/
-def Scry.QuireStorage.bumpOfKind (v : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.bumpOfKind (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
   Optic.overT (Scry.QuireStorage.indexTraversalP Scry.QuireStorage.kindIndex v)
-    (fun (p : U64 × Scry.QuireStorage.Node) => let n : Scry.QuireStorage.Node := p.2; (p.1, { n with count := n.count + 1 })) s
+    (fun (p : Word.U64 × Scry.QuireStorage.Node) => let n : Scry.QuireStorage.Node := p.2; (p.1, { n with count := n.count + 1 })) s
 
 /-- Delete a node (a tombstone in the write-Optic.set; the commit bumps the delete epoch). -/
-def Scry.QuireStorage.delNode (id : U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.delNode (id : Word.U64) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
   { s with ws := Scry.QuireStorage.WriteSet.combine s.ws id .del }
 
 /-- Set a node's label through the Optic.lens (the update records a `Optic.set` patch). -/
-def Scry.QuireStorage.setLabel (id : U64) (v : U32) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
+def Scry.QuireStorage.setLabel (id : Word.U64) (v : Word.U32) (s : Scry.QuireStorage.Snapshot) : Scry.QuireStorage.Snapshot :=
   Optic.Lens.over (Optic.Lens.comp (Scry.QuireStorage.nodeOr id (Scry.QuireStorage.Node.mk 0 0 0)) Scry.QuireStorage.Node.labelL) (fun _ => v) s
 
 -- ## Commit and validation
 
 /-- Why a commit was rejected. -/
 inductive Scry.QuireStorage.CommitError where
-  | stale (base : U64) (current : U64)
-  | conflict (id : U64) (expected : U64) (actual : U64)
-  | missing (id : U64)
-  | duplicate (ix : U32) (value : U64)
+  | stale (base : Word.U64) (current : Word.U64)
+  | conflict (id : Word.U64) (expected : Word.U64) (actual : Word.U64)
+  | missing (id : Word.U64)
+  | duplicate (ix : Word.U32) (value : Word.U64)
   /-- The retention policy no longer keeps the transaction's base generation
   (its root's pages may since have been compacted away). -/
-  | expired (base : U64) (floor : U64)
+  | expired (base : Word.U64) (floor : Word.U64)
 
 /-- A commit's outcome. -/
 inductive Scry.QuireStorage.Outcome where
-  | committed (gen : U64)
+  | committed (gen : Word.U64)
   | rejected (e : Scry.QuireStorage.CommitError)
 
 /-- The committed database (the in-memory stand-in for the handle's root). -/
 structure Scry.QuireStorage.Db where
-  gen : U64
+  gen : Word.U64
   root : Scry.QuireStorage.Root
   indices : List Scry.QuireStorage.IndexDef
 
@@ -560,27 +560,27 @@ structure Scry.QuireStorage.Db where
 def Scry.QuireStorage.Db.snapshot (db : Scry.QuireStorage.Db) : Scry.QuireStorage.Snapshot := Scry.QuireStorage.Snapshot.mk db.gen db.root WordMap.U64Map.empty
 
 /-- The version a root records for a key (0: never written). -/
-def Scry.QuireStorage.Root.versionOf (r : Scry.QuireStorage.Root) (id : U64) : U64 := WordMap.U64Map.findD r.versions id (U64.ofNat 0)
+def Scry.QuireStorage.Root.versionOf (r : Scry.QuireStorage.Root) (id : Word.U64) : Word.U64 := WordMap.U64Map.findD r.versions id (Word.U64.ofNat 0)
 
 /-- The delete barrier: a transaction that began before a delete is stale, whatever
 keys it touches (the conservative global rule; the note refines it per key). -/
 def Scry.QuireStorage.Db.checkStale (db : Scry.QuireStorage.Db) (tx : Scry.QuireStorage.Snapshot) : Option Scry.QuireStorage.CommitError :=
-  match UIntN.lt tx.gen db.root.delEpoch with
+  match Word.UIntN.lt tx.gen db.root.delEpoch with
   | .true => .some (.stale tx.gen db.gen)
   | .false => .none
 
 /-- The per-key rule: `addCount` rebases; `Optic.set`/`del` need the version the tx read. -/
-def Scry.QuireStorage.Db.checkOp (db : Scry.QuireStorage.Db) (tx : Scry.QuireStorage.Snapshot) (id : U64) (p : Scry.QuireStorage.Patch) : Option Scry.QuireStorage.CommitError :=
+def Scry.QuireStorage.Db.checkOp (db : Scry.QuireStorage.Db) (tx : Scry.QuireStorage.Snapshot) (id : Word.U64) (p : Scry.QuireStorage.Patch) : Option Scry.QuireStorage.CommitError :=
   let seen := Scry.QuireStorage.Root.versionOf tx.root id;
   let now := Scry.QuireStorage.Root.versionOf db.root id;
   match p with
   | .addCount _ => match WordMap.U64Map.find db.root.pages id with
     | .none => .some (.missing id)
     | .some _ => .none
-  | .set _ => match UIntN.beq seen now with
+  | .set _ => match Word.UIntN.beq seen now with
     | .true => .none
     | .false => .some (.conflict id seen now)
-  | .del => match UIntN.beq seen now with
+  | .del => match Word.UIntN.beq seen now with
     | .true => .none
     | .false => .some (.conflict id seen now)
 
@@ -599,7 +599,7 @@ def Scry.QuireStorage.Db.checkUnique (db : Scry.QuireStorage.Db) (pages : WordMa
 
 /-- The first failing op of a write-Optic.set, if any (the version checks; uniqueness is a
 whole-result check, `Scry.QuireStorage.Db.checkUnique`). -/
-def Scry.QuireStorage.Db.firstError (db : Scry.QuireStorage.Db) (tx : Scry.QuireStorage.Snapshot) : List (U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
+def Scry.QuireStorage.Db.firstError (db : Scry.QuireStorage.Db) (tx : Scry.QuireStorage.Snapshot) : List (Word.U64 × Scry.QuireStorage.Patch) → Option Scry.QuireStorage.CommitError
   | .nil => .none
   | .cons e es =>
     match Scry.QuireStorage.Db.checkOp db tx e.1 e.2 with
@@ -607,25 +607,25 @@ def Scry.QuireStorage.Db.firstError (db : Scry.QuireStorage.Db) (tx : Scry.Quire
     | .none => Scry.QuireStorage.Db.firstError db tx es
 
 /-- The new primary map: apply every patch in the write-Optic.set. -/
-def Scry.QuireStorage.Db.applyPages (db : Scry.QuireStorage.Db) (entries : List (U64 × Scry.QuireStorage.Patch)) : WordMap.U64Map Scry.QuireStorage.Node :=
+def Scry.QuireStorage.Db.applyPages (db : Scry.QuireStorage.Db) (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : WordMap.U64Map Scry.QuireStorage.Node :=
   List.foldl (fun m e => match Scry.QuireStorage.Patch.apply e.2 (WordMap.U64Map.find m e.1) with
     | .none => WordMap.U64Map.erase m e.1
     | .some n => WordMap.U64Map.insert m e.1 n) db.root.pages entries
 
 /-- The index delta the commit will apply (derived from the current primary map). -/
-def Scry.QuireStorage.Db.indexDeltaOf (db : Scry.QuireStorage.Db) (entries : List (U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.IndexDelta :=
+def Scry.QuireStorage.Db.indexDeltaOf (db : Scry.QuireStorage.Db) (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.IndexDelta :=
   Scry.QuireStorage.IndexDelta.ofEntries db.indices db.root.pages entries
 
 /-- The new index roots, derived incrementally from the primary change. -/
-def Scry.QuireStorage.Db.applyIndex (db : Scry.QuireStorage.Db) (entries : List (U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.Root :=
+def Scry.QuireStorage.Db.applyIndex (db : Scry.QuireStorage.Db) (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : Scry.QuireStorage.Root :=
   Scry.QuireStorage.Root.applyDelta db.root (Scry.QuireStorage.Db.indexDeltaOf db entries)
 
 /-- The new version table: every touched key gets the new generation. -/
-def Scry.QuireStorage.Db.applyVersions (db : Scry.QuireStorage.Db) (entries : List (U64 × Scry.QuireStorage.Patch)) (g : U64) : WordMap.U64Map U64 :=
+def Scry.QuireStorage.Db.applyVersions (db : Scry.QuireStorage.Db) (entries : List (Word.U64 × Scry.QuireStorage.Patch)) (g : Word.U64) : WordMap.U64Map Word.U64 :=
   List.foldl (fun m e => WordMap.U64Map.insert m e.1 g) db.root.versions entries
 
 /-- Whether the write-Optic.set contains a delete. -/
-def Scry.QuireStorage.Db.hasDelete (entries : List (U64 × Scry.QuireStorage.Patch)) : Bool :=
+def Scry.QuireStorage.Db.hasDelete (entries : List (Word.U64 × Scry.QuireStorage.Patch)) : Bool :=
   List.any (fun e => match e.2 with | .del => .true | _ => .false) entries
 
 /-- The pure commit: validate, then materialise. The single-writer critical section of

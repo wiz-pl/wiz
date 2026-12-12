@@ -1045,7 +1045,7 @@ conversion ignores.
 ### 8.4b Equality of descriptions (4g)
 
 Decision (2026-11-10): the kernel computes equality between *different* descriptions, so
-that `List A = List B` computes down to `A = B`, and `UIntN 8 = UIntN 16` is refutable.
+that `List A = List B` computes down to `A = B`, and `Word.UIntN 8 = Word.UIntN 16` is refutable.
 Before, `μ ≡ μ` computed only for one family (`sameFamily?`, syntactic) and stayed stuck
 otherwise. `vEqDesc`, `vEqType`, `famPayloadEq?` in `Eval.lean`; `vEqDesc`, `famEqTy`,
 `famPayload` in `Kernel.wiz`.
@@ -1123,8 +1123,8 @@ e.2.1.2 'cons       : E 'cons = E' 'cons          (after the cast at Enum and at
 ```
 
 so `List Nat ≡ List Bool` is refuted through `Nat ≡ Bool` (by their descriptions: at the
-tag `succ`, `rec` against `ret` is `False`). For `UIntN w` the width is in the index type
-(phantom tails, README 22e), so `e.1 : I₈ ≡ I₁₆` already refutes `UIntN 8 ≡ UIntN 16`.
+tag `succ`, `rec` against `ret` is `False`). For `Word.UIntN w` the width is in the index type
+(phantom tails, README 22e), so `e.1 : I₈ ≡ I₁₆` already refutes `Word.UIntN 8 ≡ Word.UIntN 16`.
 A cast between `L A` and `L B` along `e` computes to the list of the casts of its elements
 (`cast A B _ x`, stuck at type variables as always).
 

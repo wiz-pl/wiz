@@ -942,7 +942,7 @@ multi-module program can do it).
 
 **Tests** (group `selfhost`): an `import_c` header whose functions are called from Wiz
 and from `glue`, and a native representation on a sealed constructor that runs through
-`wiz_u32array_*`, in GC and RC modes. A `UIntN`-like sealed type whose `mk`/`get` are
+`wiz_u32array_*`, in GC and RC modes. A `Word.UIntN`-like sealed type whose `mk`/`get` are
 externs is compiled and run by the Lean host and by the self-hosted compiler, with the
 same output in GC and RC modes; the registrations' verdicts and the errors' wording are
 differential too.
@@ -958,7 +958,7 @@ whose constructor's `mk`/`get` are registered, so values of the type are the run
 natives. The generated `--header` now defines `WIZ_ABI_MAJOR`/`WIZ_ABI_MINOR` (1/0)
 and carries the ownership table as comments. Deferred (documented, not implemented):
 a linked `wiz_abi_version` symbol, `_Static_assert`s for `c_struct` layouts, boxed
-`Nat`/`NatObj` by default, callback roots on both collectors, and the preprocessor or
+`Nat`/`Word.NatObj` by default, callback roots on both collectors, and the preprocessor or
 automatic struct/pointer import for `import_c`.
 
 ## 21ac: notation and macros in the self-hosted frontend (A12, first milestone)
@@ -1344,7 +1344,7 @@ slice/append/eq boundaries, a `char *`/`uint8_t *`/`unsigned char *` buffer argu
 self-hosted one (collector and reference counting); `=ffi` has `#eval`/`#run` of the
 operations in the host interpreters.
 
-**Not done:** `Bytes.ofU8s`/`toU8s` (`lib/Data/WordBytes.wiz`, no `U8` in the Prelude),
+**Not done:** `Bytes.ofU8s`/`toU8s` (`lib/Data/WordBytes.wiz`, no `Word.U8` in the Prelude),
 `U8Array ↔ Bytes` (29), byte I/O on files and descriptors (`FS.readBytes`,
 `File.readBytes`, `Fd.read`), and the rest of the native surface (22l/29).
 

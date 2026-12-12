@@ -14,7 +14,7 @@ and `Word`; this module imports those two and `Text` (for `Compare.String.compar
 no cycle. `Text` owns `BEq`/`DecidableEq` (lib/Text.wiz) and `Class.wiz` owns
 `LE`/`LT`/`Equiv`, one level below `Nat`; neither needs `Compare`.
 
-Instances are provided for `Nat` (through the native `Nat.lt`/`Nat.beq`), `U64`
+Instances are provided for `Nat` (through the native `Nat.lt`/`Nat.beq`), `Word.U64`
 (unsigned) and `String` (lexicographic); any other key type gets one by defining its
 `Compare` instance.
 
@@ -41,13 +41,13 @@ def Compare.Nat.compare (a b : Nat) : Nat.Ordering := match Nat.lt a b with
 instance : Compare Nat := Compare.mk Compare.Nat.compare
 
 /-- Three-way comparison of 64-bit words (unsigned). -/
-def Compare.U64.cmp (a b : U64) : Nat.Ordering := match UIntN.lt a b with
+def Compare.U64.cmp (a b : Word.U64) : Nat.Ordering := match Word.UIntN.lt a b with
   | .true => .lt
-  | .false => match UIntN.beq a b with
+  | .false => match Word.UIntN.beq a b with
     | .true => .eq
     | .false => .gt
 /-- 64-bit words are compared unsigned, by `Compare.U64.cmp`. -/
-instance : Compare U64 := Compare.mk Compare.U64.cmp
+instance : Compare Word.U64 := Compare.mk Compare.U64.cmp
 
 /-- Three-way comparison of strings, lexicographic by code point (a proper prefix is
 smaller). -/

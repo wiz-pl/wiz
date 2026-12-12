@@ -37,59 +37,59 @@ The relation numbers are `Scry.RuleTaint.rtFlow`/`rtSrc`/`rtSink`/`rtSan`/`rtGen
 
 def Scry.proverSafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 0, U64.ofNat 1, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [U64.ofNat 1, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSan [U64.ofNat 1, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 1, U64.ofNat 2, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [U64.ofNat 2, U64.ofNat 0, U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [Word.U64.ofNat 1, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSan [Word.U64.ofNat 1, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 1, Word.U64.ofNat 2, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [Word.U64.ofNat 2, Word.U64.ofNat 0, Word.U64.ofNat 1];
   st
 
 def Scry.proverUnsafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 0, U64.ofNat 1, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [U64.ofNat 1, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 1, U64.ofNat 2, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [U64.ofNat 2, U64.ofNat 0, U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [Word.U64.ofNat 1, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 1, Word.U64.ofNat 2, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [Word.U64.ofNat 2, Word.U64.ofNat 0, Word.U64.ofNat 1];
   st
 
 /-- A source that is stored into a location and loaded at a later point. -/
 def Scry.proverMemoryUnsafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 0, U64.ofNat 1, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtMStore [U64.ofNat 7, U64.ofNat 1, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtMLoad [U64.ofNat 7, U64.ofNat 2, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 2, U64.ofNat 3, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [U64.ofNat 3, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 3, U64.ofNat 4, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [U64.ofNat 4, U64.ofNat 0, U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 1, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtMStore [Word.U64.ofNat 7, Word.U64.ofNat 1, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtMLoad [Word.U64.ofNat 7, Word.U64.ofNat 2, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 2, Word.U64.ofNat 3, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [Word.U64.ofNat 3, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 3, Word.U64.ofNat 4, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [Word.U64.ofNat 4, Word.U64.ofNat 0, Word.U64.ofNat 0];
   st
 
 /-- The same program with the load result sanitised: the store still taints location 7,
 but the load cannot carry it to the sink. -/
 def Scry.proverMemorySafe : Scry.Eval.State Nat :=
-  Scry.Eval.State.addTuple Scry.proverMemoryUnsafe Scry.RuleTaint.rtSan [U64.ofNat 2, U64.ofNat 0]
+  Scry.Eval.State.addTuple Scry.proverMemoryUnsafe Scry.RuleTaint.rtSan [Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- A sink with no source at all: sound but vacuous. -/
 def Scry.proverVacuous : Scry.Eval.State Nat :=
-  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSink [U64.ofNat 4, U64.ofNat 0, U64.ofNat 0]
+  Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtSink [Word.U64.ofNat 4, Word.U64.ofNat 0, Word.U64.ofNat 0]
 
 /-- A parameter flow reaches the sink; the `src` in the same EDB does not. -/
 def Scry.proverSelect : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [U64.ofNat 0, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtParam [U64.ofNat 0, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 0, U64.ofNat 2, U64.ofNat 1];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [U64.ofNat 2, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [U64.ofNat 2, U64.ofNat 3, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [U64.ofNat 3, U64.ofNat 0, U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSrc [Word.U64.ofNat 0, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtParam [Word.U64.ofNat 0, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 1];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGen [Word.U64.ofNat 2, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtFlow [Word.U64.ofNat 2, Word.U64.ofNat 3, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtSink [Word.U64.ofNat 3, Word.U64.ofNat 0, Word.U64.ofNat 0];
   st
 
 /-- The `src` also reaches the same sink argument: `constantOrBound` must refute. -/
 def Scry.proverSelectUnsafe : Scry.Eval.State Nat :=
-  Scry.Eval.State.addTuple Scry.proverSelect Scry.RuleTaint.rtFlow [U64.ofNat 0, U64.ofNat 2, U64.ofNat 0]
+  Scry.Eval.State.addTuple Scry.proverSelect Scry.RuleTaint.rtFlow [Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- The cover script: seed the sources and take the closure, without the final check.
 It is used to read the invariant a refutation would have produced. -/
@@ -183,46 +183,46 @@ the bound, or make the length a constant. -/
 def Scry.proverCutSafe : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
-    [U64.ofNat 0, U64.ofNat 3, U64.ofNat 32, U64.ofNat 1];
+    [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 32, U64.ofNat 2, U64.ofNat 0];
-  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [U64.ofNat 0, U64.ofNat 1];
-  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [U64.ofNat 1, U64.ofNat 1]
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 0];
+  let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 0, Word.U64.ofNat 1];
+  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 1, Word.U64.ofNat 1]
 
 /-- The same guard and use, but the check does not dominate the copy (it is after it). -/
 def Scry.proverCutUnordered : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
-    [U64.ofNat 0, U64.ofNat 3, U64.ofNat 32, U64.ofNat 1];
+    [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
   Scry.Eval.State.addTuple st Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 32, U64.ofNat 2, U64.ofNat 0]
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 0]
 
 /-- The guard is before the copy but its bound (64) exceeds the buffer (32 cells). -/
 def Scry.proverCutWeak : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.empty;
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
-    [U64.ofNat 0, U64.ofNat 3, U64.ofNat 64, U64.ofNat 1];
+    [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 64, Word.U64.ofNat 1];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 32, U64.ofNat 2, U64.ofNat 0];
-  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [U64.ofNat 0, U64.ofNat 1]
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 0];
+  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 0, Word.U64.ofNat 1]
 
 /-- A constant length 32 into a 32-cell buffer: in range without a guard. -/
 def Scry.proverCutConstOk : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 32, U64.ofNat 2, U64.ofNat 33]
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 33]
 
 /-- A constant length 64 into a 32-cell buffer. -/
 def Scry.proverCutConstBad : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 32, U64.ofNat 2, U64.ofNat 65]
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 32, Word.U64.ofNat 2, Word.U64.ofNat 65]
 
 /-- A write with no statically known capacity. -/
 def Scry.proverCutUnknownCap : Scry.Eval.State Nat :=
   let st := Scry.Eval.State.addTuple Scry.Eval.State.empty Scry.RuleTaint.rtUse
-    [U64.ofNat 1, U64.ofNat 3, U64.ofNat 7, U64.ofNat 0, U64.ofNat 2, U64.ofNat 0];
+    [Word.U64.ofNat 1, Word.U64.ofNat 3, Word.U64.ofNat 7, Word.U64.ofNat 0, Word.U64.ofNat 2, Word.U64.ofNat 0];
   let st := Scry.Eval.State.addTuple st Scry.RuleTaint.rtGuard
-    [U64.ofNat 0, U64.ofNat 3, U64.ofNat 32, U64.ofNat 1];
-  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [U64.ofNat 0, U64.ofNat 1]
+    [Word.U64.ofNat 0, Word.U64.ofNat 3, Word.U64.ofNat 32, Word.U64.ofNat 1];
+  Scry.Eval.State.addTuple st Scry.RuleTaint.rtBefore [Word.U64.ofNat 0, Word.U64.ofNat 1]
 
 def Scry.proverCutSafeVerdict : Scry.Prover.Verdict :=
   Scry.Prover.proveFor Scry.RuleTaint.ruleTaintProgram Scry.proverCutSafe (Scry.Prover.Claim.cut "cut" [0])

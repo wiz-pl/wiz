@@ -149,11 +149,11 @@ def vecGroup : Group where
           ["18446744073709551613", "1", "9223372036854775807"]
         cRunLibs "import BitVec\ndef main : Nat := (BitVec.ashr (BitVec.ofNat 64 9223372036854775808) 63).toNat" "18446744073709551615" },
     { name := "one type family: a BitVec is a UIntN, both ways, and widths still count", run := fun _ => do
-        okLibs ("import BitVec\ndef w (x : U32) : BitVec 32 := BitVec.add x (BitVec.ofNat 32 1)\n" ++
-          "def u (x : BitVec 8) : U8 := UIntN.mul x x\n#term (w (U32.ofNat 4294967295)).toNat\n#term (u (BitVec.ofNat 8 20)).toNat\n" ++
-          "def t : (UIntN.add (BitVec.ofNat 8 200) (U8.ofNat 100)).toNat = 44 := rfl")
+        okLibs ("import BitVec\ndef w (x : Word.U32) : BitVec 32 := BitVec.add x (BitVec.ofNat 32 1)\n" ++
+          "def u (x : BitVec 8) : Word.U8 := Word.UIntN.mul x x\n#term (w (Word.U32.ofNat 4294967295)).toNat\n#term (u (BitVec.ofNat 8 20)).toNat\n" ++
+          "def t : (Word.UIntN.add (BitVec.ofNat 8 200) (Word.U8.ofNat 100)).toNat = 44 := rfl")
           ["0", "144"]
-        failsLibs "import BitVec\ndef bad (x : BitVec 8) : U16 := x" "mismatch" },
+        failsLibs "import BitVec\ndef bad (x : BitVec 8) : Word.U16 := x" "mismatch" },
     { name := "a BitVec compiles to native words: no word object in the IR", run := fun _ => do
         let src := "import BitVec\ndef f (a b : BitVec 64) : BitVec 64 := BitVec.add (BitVec.xor a b) (BitVec.ashr a 3)\n" ++
           "def g (a : BitVec 64) : Bool := BitVec.slt a (BitVec.signExtend 64 (BitVec.extract 7 0 a))\n#ir f\n#ir g\n" ++
@@ -163,25 +163,25 @@ def vecGroup : Group where
         check ((out.splitOn "ctor").length == 1 && (out.splitOn "proj").length == 1) s!"a word object in:\n{out}"
         check ((out.splitOn "wiz_word_ashr").length > 1 && (out.splitOn "wiz_word_slt").length > 1) s!"no natives in:\n{out}" },
     { name := "22l: the range is a theorem (toNat_lt, ext, cases1)", run := fun _ =>
-        okLibs ("import BitVec\ndef r (x : UIntN 8) : Nat.lt x.toNat 256 = .true := UIntN.toNat_lt x\n" ++
-          "def s (x : IntN 8) : Nat.lt x.toNat 256 = .true := IntN.toNat_lt x\n" ++
-          "def c (x : UIntN 1) : x = 0 ∨ x = 1 := BitVec.UIntN.cases1 x\n" ++
-          "def e : (UIntN.lor (UIntN.max 8) (UIntN.ofNat 8 3) : UIntN 8) = UIntN.ofNat 8 255 := UIntN.ext _ _ rfl\n") },
+        okLibs ("import BitVec\ndef r (x : Word.UIntN 8) : Nat.lt x.toNat 256 = .true := Word.UIntN.toNat_lt x\n" ++
+          "def s (x : Word.IntN 8) : Nat.lt x.toNat 256 = .true := Word.IntN.toNat_lt x\n" ++
+          "def c (x : Word.UIntN 1) : x = 0 ∨ x = 1 := BitVec.UIntN.cases1 x\n" ++
+          "def e : (Word.UIntN.lor (Word.UIntN.max 8) (Word.UIntN.ofNat 8 3) : Word.UIntN 8) = Word.UIntN.ofNat 8 255 := Word.UIntN.ext _ _ rfl\n") },
     { name := "22l: closed words with the same bits are equal by rfl, however their range was proved", run := fun _ => do
         okLibs ("import BitVec\ndef t1 : BitVec.or (BitVec.ofNat 1 1) (BitVec.ofNat 1 0) = BitVec.ofNat 1 1 := rfl\n" ++
           "def t2 : BitVec.and (BitVec.ofNat 4 12) (BitVec.ofNat 4 10) = BitVec.ofNat 4 8 := rfl\n" ++
           "def t3 : BitVec.xor (BitVec.ofNat 4 12) (BitVec.ofNat 4 10) = BitVec.ofNat 4 6 := rfl\n" ++
           "def t4 : BitVec.not (BitVec.ofNat 4 12) = BitVec.ofNat 4 3 := rfl\n" ++
           "def t5 : BitVec.or (BitVec.ofNat 4 12) (BitVec.ofNat 4 10) = BitVec.ofNat 4 14 := rfl\n" ++
-          "def t6 : UIntN.toIntN (UIntN.ofNat 1 1) = IntN.ofNat 1 1 := rfl\n" ++
-          "def t7 : IntN.toUIntN (IntN.ofNeg 8 1) = UIntN.max 8 := rfl\n" ++
+          "def t6 : Word.UIntN.toIntN (Word.UIntN.ofNat 1 1) = Word.IntN.ofNat 1 1 := rfl\n" ++
+          "def t7 : Word.IntN.toUIntN (Word.IntN.ofNeg 8 1) = Word.UIntN.max 8 := rfl\n" ++
           "def t8 : BitVec.concat (BitVec.ofNat 4 15) (BitVec.ofNat 4 1) = BitVec.ofNat 8 241 := rfl\n" ++
-          "def t9 : UIntN.zero 3 = UIntN.ofNat 3 0 := rfl\n")
+          "def t9 : Word.UIntN.zero 3 = Word.UIntN.ofNat 3 0 := rfl\n")
         failsLibs "import BitVec\ndef bad : BitVec.or (BitVec.ofNat 1 1) (BitVec.ofNat 1 0) = BitVec.ofNat 1 0 := rfl\n" "not definitionally equal" },
     { name := "22l: concat and ofVec go through ofNat: interpreted and compiled agree", run := fun _ => do
         let src := "import BitVec\ndef main : Nat := (BitVec.concat (BitVec.ofNat 4 15) (BitVec.ofNat 4 1)).toNat + " ++
           "1000 * (BitVec.ofVec (Vec.cons Bool.true (Vec.cons Bool.false (Vec.cons Bool.true Vec.nil)))).toNat + " ++
-          "10000 * (UIntN.xor (UIntN.max 3) (UIntN.ofNat 3 2)).toNat\n"
+          "10000 * (Word.UIntN.xor (Word.UIntN.max 3) (Word.UIntN.ofNat 3 2)).toNat\n"
         okLibs (src ++ "#term main\n") ["55241"]
         cRunLibs src "55241" }
   ]

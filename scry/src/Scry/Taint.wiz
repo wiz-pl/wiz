@@ -35,7 +35,7 @@ deliberately tiny: S4's rule pack will replace it with a real `.scry` spec file.
 
 ## The Datalog program
 
-Relations (all columns are `U64` in `Scry.Store`):
+Relations (all columns are `Word.U64` in `Scry.Store`):
 
 | # | relation | arity | kind |
 |---|---|---|---|
@@ -223,7 +223,7 @@ def Scry.Taint.taintProgram : Scry.Program Nat :=
 
 -- ## EDB construction
 
-def Scry.Taint.u (n : Nat) : U64 := U64.ofNat n
+def Scry.Taint.u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def Scry.Taint.addPairFacts (rel : Nat) (pairs : List (Nat × Nat)) (st : Scry.Eval.State Nat) :
     Scry.Eval.State Nat :=
@@ -251,8 +251,8 @@ structure Scry.Taint.Finding where
   arg : Nat
   path : List Nat
 
-def Scry.Taint.rowNat (row : List U64) (i : Nat) : Nat :=
-  UIntN.toNat (Scry.Analysis.nthD (U64.ofNat 0) row i)
+def Scry.Taint.rowNat (row : List Word.U64) (i : Nat) : Nat :=
+  Word.UIntN.toNat (Scry.Analysis.nthD (Word.U64.ofNat 0) row i)
 
 def Scry.Taint.singleNat (x : Nat) : List Nat := .cons x .nil
 

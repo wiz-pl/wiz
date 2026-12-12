@@ -57,8 +57,8 @@ kernel takes seconds for this many steps (it unfolds `UIntN`'s model on every st
 the interpreter a fraction of one. -/
 def lcg : String :=
   "import Prelude\nimport Word\n" ++
-  "def step (x : UIntN 16) : UIntN 16 := UIntN.add (UIntN.mul x (UIntN.ofNat 16 25173)) (UIntN.ofNat 16 13849)\n" ++
-  "def iter : Nat → UIntN 16 → UIntN 16\n  | .zero, x => x\n  | .succ k, x => iter k (step x)\n"
+  "def step (x : Word.UIntN 16) : Word.UIntN 16 := Word.UIntN.add (Word.UIntN.mul x (Word.UIntN.ofNat 16 25173)) (Word.UIntN.ofNat 16 13849)\n" ++
+  "def iter : Nat → Word.UIntN 16 → Word.UIntN 16\n  | .zero, x => x\n  | .succ k, x => iter k (step x)\n"
 
 /-- The value `iter n 1` computes, by Lean's arithmetic. -/
 def lcgValue (n : Nat) : Nat := Id.run do
@@ -777,13 +777,13 @@ def group : Group where
         -- a word carries an erased proof `toNat < 2^w`: the read-back builds it, and the
         -- marking pass marks it (`prf`) before the kernel checks the value
         let ms ← msgs ("import Prelude\nimport Word\n" ++
-          "def w : UIntN.add (UIntN.ofNat 8 200) (UIntN.ofNat 8 100) = UIntN.ofNat 8 44 := native_refl\n" ++
-          "def p : (UIntN.mul (UIntN.ofNat 8 16) (UIntN.ofNat 8 16), UIntN.ofNat 4 15) = (UIntN.ofNat 8 0, UIntN.max 4) := native_refl\n" ++
+          "def w : Word.UIntN.add (Word.UIntN.ofNat 8 200) (Word.UIntN.ofNat 8 100) = Word.UIntN.ofNat 8 44 := native_refl\n" ++
+          "def p : (Word.UIntN.mul (Word.UIntN.ofNat 8 16) (Word.UIntN.ofNat 8 16), Word.UIntN.ofNat 4 15) = (Word.UIntN.ofNat 8 0, Word.UIntN.max 4) := native_refl\n" ++
           "#print axioms w\n")
         noErrors ms
         expect ms "'w' depends on axioms: [w.native✝"
         let ms ← msgs ("import Prelude\nimport Word\n" ++
-          "def w : UIntN.add (UIntN.ofNat 8 200) (UIntN.ofNat 8 100) = UIntN.ofNat 8 45 := native_refl\n")
+          "def w : Word.UIntN.add (Word.UIntN.ofNat 8 200) (Word.UIntN.ofNat 8 100) = Word.UIntN.ofNat 8 45 := native_refl\n")
         expect ms "native evaluation refutes it" },
     { name := "rejected without --trust-native", run := fun _ => do
         let ms ← msgs (sumTo ++ "def s : sumTo 4 = 10 := native_refl\n") (trust := false)

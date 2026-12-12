@@ -5,28 +5,28 @@ import Prelude
 
 Machine integers (`import Word`).
 
-`UIntN w` is a `w`-bit unsigned integer and `IntN w` a `w`-bit two's-complement integer.
+`Word.UIntN w` is a `w`-bit unsigned integer and `Word.IntN w` a `w`-bit two's-complement integer.
 Both are a number of bits, below `2^w` (normalised by construction: every operation here
 reduces mod `2^w`, so arithmetic wraps around). The kernel computes with these
 definitions (fast on numerals: `Nat.mod`, `Nat.pow`, … are native), proofs see them, and
 compiled code runs native implementations instead (`implemented_by`, at the end of the
 module).
 
-One width-indexed type serves the HDL's bit vectors (`BitVec n := UIntN n`,
-lib/BitVec.wiz; any width: 1, 5, 65, …) and Rust's `u32` (`U32 := UIntN 32`). Division
+One width-indexed type serves the HDL's bit vectors (`BitVec n := Word.UIntN n`,
+lib/BitVec.wiz; any width: 1, 5, 65, …) and Rust's `u32` (`Word.U32 := Word.UIntN 32`). Division
 by zero follows Lean: `a / 0 = 0` and `a % 0 = a` (Rust panics; a Rust front end checks
 first).
 
-Main definitions: `UIntN` and `IntN`, built with `UIntN.ofNat`/`IntN.ofNat`/`IntN.ofNeg`
-and read with `UIntN.toNat`; wrapping arithmetic, comparisons, bitwise operations and
-shifts; `UIntN.resize`/`IntN.resize` between widths; the operator instances (`+`, `*`,
-`/`, numerals, …); Rust's fixed widths `U8` … `I64`; and the natives compiled code uses.
+Main definitions: `Word.UIntN` and `Word.IntN`, built with `Word.UIntN.ofNat`/`Word.IntN.ofNat`/`Word.IntN.ofNeg`
+and read with `Word.UIntN.toNat`; wrapping arithmetic, comparisons, bitwise operations and
+shifts; `Word.UIntN.resize`/`Word.IntN.resize` between widths; the operator instances (`+`, `*`,
+`/`, numerals, …); Rust's fixed widths `Word.U8` … `Word.I64`; and the natives compiled code uses.
 
 ```
 import Word
 
-#term UIntN.toNat (UIntN.add (U8.ofNat 250) (U8.ofNat 10))       -- 4, it wraps
-#term IntN.toNat (IntN.div (I8.ofNeg 7) (I8.ofNat 2))            -- 253, the bits of -3
+#term Word.UIntN.toNat (Word.UIntN.add (Word.U8.ofNat 250) (Word.U8.ofNat 10))       -- 4, it wraps
+#term Word.IntN.toNat (Word.IntN.div (Word.I8.ofNeg 7) (Word.I8.ofNat 2))            -- 253, the bits of -3
 ```
 -/
 
@@ -182,43 +182,43 @@ def Word.xor_lt : (fuel k a b : Nat) → Nat.lt a (Nat.pow 2 k) = .true → Nat.
     Word.bit_lt (Bool.xor (Nat.isOdd a) (Nat.isOdd b)) (Nat.bitwise Bool.xor f (Nat.div a 2) (Nat.div b 2)) (Nat.pow 2 k)
       (Word.xor_lt f k (Nat.div a 2) (Nat.div b 2) (Word.div2_lt a (Nat.pow 2 k) ha) (Word.div2_lt b (Nat.pow 2 k) hb))
 
-/-- `UIntN w`: a `w`-bit unsigned integer, a number below `2^w`.
+/-- `Word.UIntN w`: a `w`-bit unsigned integer, a number below `2^w`.
 
 No field mentions the width, but it is part of the type all the same (a phantom
-parameter, stage 22e): `UIntN 8` and `UIntN 16` are different types, and `w` is inferred
+parameter, stage 22e): `Word.UIntN 8` and `Word.UIntN 16` are different types, and `w` is inferred
 from an argument. At runtime a word is `⟨0 bits⟩` in the model (or just its bits,
 compiled: see the end of the module).
 
-Both `UIntN` and `IntN` are sealed (22k): they have the same shape but are different
-types (`UIntN.toIntN`/`IntN.toUIntN` convert, for free), and no look-alike is either. A
+Both `Word.UIntN` and `Word.IntN` are sealed (22k): they have the same shape but are different
+types (`Word.UIntN.toIntN`/`Word.IntN.toUIntN` convert, for free), and no look-alike is either. A
 word carries the proof that its bits are below `2^w` (22l: an erased field, so at
 runtime it is still just its bits), which the natives rely on: the kernel's definitions
 and compiled code agree on every word there is. The constructors are private: this
 module keeps the invariant `toNat < 2^w` (every function here returns an in-range word
-if its arguments are), so outside it a word is built with `UIntN.ofNat` and read with
-`UIntN.toNat` (`UIntN.toNat_lt` gives the range). -/
-sealed inductive UIntN (w : Nat) where
+if its arguments are), so outside it a word is built with `Word.UIntN.ofNat` and read with
+`Word.UIntN.toNat` (`Word.UIntN.toNat_lt` gives the range). -/
+sealed inductive Word.UIntN (w : Nat) where
   | private mk (toNat : Nat) (0 isLt : Nat.lt toNat (Nat.pow 2 w) = .true)
-/-- `IntN w`: a `w`-bit two's-complement integer, stored as its bits (a number below `2^w`;
-`-1` is `2^w - 1`). Sealed, with a private constructor, like `UIntN`. -/
-sealed inductive IntN (w : Nat) where
+/-- `Word.IntN w`: a `w`-bit two's-complement integer, stored as its bits (a number below `2^w`;
+`-1` is `2^w - 1`). Sealed, with a private constructor, like `Word.UIntN`. -/
+sealed inductive Word.IntN (w : Nat) where
   | private mk (toNat : Nat) (0 isLt : Nat.lt toNat (Nat.pow 2 w) = .true)
 
 /-- The bits as a number. -/
-def UIntN.toNat {0 w : Nat} : UIntN w → Nat
+def Word.UIntN.toNat {0 w : Nat} : Word.UIntN w → Nat
   | .mk n _ => n
 /-- The two's-complement bits as a number: `-1` is `2^w - 1`. -/
-def IntN.toNat {0 w : Nat} : IntN w → Nat
+def Word.IntN.toNat {0 w : Nat} : Word.IntN w → Nat
   | .mk n _ => n
 -- (the field is erased: it is used only as the equation `transp` rewrites along)
 /-- The range: `a.toNat < 2^w`. -/
-def UIntN.toNat_lt {0 w : Nat} : (a : UIntN w) → Nat.lt a.toNat (Nat.pow 2 w) = .true
+def Word.UIntN.toNat_lt {0 w : Nat} : (a : Word.UIntN w) → Nat.lt a.toNat (Nat.pow 2 w) = .true
   | .mk n h => transp (fun t _ => Nat.lt n (Nat.pow 2 w) = t) (refl (Nat.lt n (Nat.pow 2 w))) h
 /-- The range: `a.toNat < 2^w` (a signed word is stored as its bits). -/
-def IntN.toNat_lt {0 w : Nat} : (a : IntN w) → Nat.lt a.toNat (Nat.pow 2 w) = .true
+def Word.IntN.toNat_lt {0 w : Nat} : (a : Word.IntN w) → Nat.lt a.toNat (Nat.pow 2 w) = .true
   | .mk n h => transp (fun t _ => Nat.lt n (Nat.pow 2 w) = t) (refl (Nat.lt n (Nat.pow 2 w))) h
 /-- Two words with the same bits are equal (the proofs don't count). -/
-def UIntN.ext {0 w : Nat} : (a b : UIntN w) → a.toNat = b.toNat → a = b
+def Word.UIntN.ext {0 w : Nat} : (a b : Word.UIntN w) → a.toNat = b.toNat → a = b
   | .mk _ _, .mk _ _, e => (e, (), (), ())
 -- Every word is built with `mkR`, whose proof is `Word.canon`'s: for closed numbers it
 -- computes to `refl`, so two closed words with the same bits are convertible however
@@ -230,272 +230,272 @@ def Word.canonAux (x M : Nat) : (b : Bool) → Nat.lt x M = b → b = .true → 
 /-- The range proof every word is built with (see the note above). -/
 def Word.canon (x M : Nat) (h : Nat.lt x M = .true) : Nat.lt x M = .true :=
   Word.canonAux x M (Nat.lt x M) (refl (Nat.lt x M)) h
-private def UIntN.mkR {0 w : Nat} (x : Nat) (0 h : Nat.lt x (Nat.pow 2 w) = .true) : UIntN w :=
+private def Word.UIntN.mkR {0 w : Nat} (x : Nat) (0 h : Nat.lt x (Nat.pow 2 w) = .true) : Word.UIntN w :=
   .mk x (Word.canon x (Nat.pow 2 w) h)
-private def IntN.mkR {0 w : Nat} (x : Nat) (0 h : Nat.lt x (Nat.pow 2 w) = .true) : IntN w :=
+private def Word.IntN.mkR {0 w : Nat} (x : Nat) (0 h : Nat.lt x (Nat.pow 2 w) = .true) : Word.IntN w :=
   .mk x (Word.canon x (Nat.pow 2 w) h)
 -- `x`, or `b` if that is smaller: below `2^w` when `b` is. Every word this module builds
 -- that `ofNat` doesn't is `below x b` with `x ≤ b`, so it is `x`.
-private def UIntN.below {0 w : Nat} (x b : Nat) (0 h : Nat.lt b (Nat.pow 2 w) = .true) : UIntN w :=
-  UIntN.mkR (Word.min x b) (Word.min_lt x b (Nat.pow 2 w) h)
-private def IntN.below {0 w : Nat} (x b : Nat) (0 h : Nat.lt b (Nat.pow 2 w) = .true) : IntN w :=
-  IntN.mkR (Word.min x b) (Word.min_lt x b (Nat.pow 2 w) h)
+private def Word.UIntN.below {0 w : Nat} (x b : Nat) (0 h : Nat.lt b (Nat.pow 2 w) = .true) : Word.UIntN w :=
+  Word.UIntN.mkR (Word.min x b) (Word.min_lt x b (Nat.pow 2 w) h)
+private def Word.IntN.below {0 w : Nat} (x b : Nat) (0 h : Nat.lt b (Nat.pow 2 w) = .true) : Word.IntN w :=
+  Word.IntN.mkR (Word.min x b) (Word.min_lt x b (Nat.pow 2 w) h)
 
-/-- `IntN.below`'s bits: `min x b`, which is how `IntN.shiftRight`'s value is read (the
+/-- `Word.IntN.below`'s bits: `min x b`, which is how `Word.IntN.shiftRight`'s value is read (the
 constructor is private, so this is where its `toNat` is stated). -/
-def IntN.below_toNat {0 w : Nat} (x b : Nat) (h : Nat.lt b (Nat.pow 2 w) = .true) :
-    (IntN.below x b h).toNat = Word.min x b := rfl
+def Word.IntN.below_toNat {0 w : Nat} (x b : Nat) (h : Nat.lt b (Nat.pow 2 w) = .true) :
+    (Word.IntN.below x b h).toNat = Word.min x b := rfl
 
-/-- `n` mod `2^w` as a word: `UIntN.ofNat 8 300` is `44`. -/
-def UIntN.ofNat (w n : Nat) : UIntN w :=
-  UIntN.below (Nat.mod n (Nat.pow 2 w)) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
+/-- `n` mod `2^w` as a word: `Word.UIntN.ofNat 8 300` is `44`. -/
+def Word.UIntN.ofNat (w n : Nat) : Word.UIntN w :=
+  Word.UIntN.below (Nat.mod n (Nat.pow 2 w)) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
 /-- Zero. -/
-def UIntN.zero (w : Nat) : UIntN w := UIntN.mkR 0 (Word.pow_pos w)
+def Word.UIntN.zero (w : Nat) : Word.UIntN w := Word.UIntN.mkR 0 (Word.pow_pos w)
 /-- The largest word, `2^w - 1` (all bits set). -/
-def UIntN.max (w : Nat) : UIntN w := UIntN.mkR (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
+def Word.UIntN.max (w : Nat) : Word.UIntN w := Word.UIntN.mkR (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
 
 -- Wrapping arithmetic.
 /-- `a + b` mod `2^w`. -/
-def UIntN.add {ω w : Nat} (a b : UIntN w) : UIntN w := UIntN.ofNat w (a.toNat + b.toNat)
+def Word.UIntN.add {ω w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.ofNat w (a.toNat + b.toNat)
 /-- `a - b` mod `2^w`. -/
-def UIntN.sub {ω w : Nat} (a b : UIntN w) : UIntN w := UIntN.ofNat w (a.toNat + (Nat.pow 2 w - b.toNat))
+def Word.UIntN.sub {ω w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.ofNat w (a.toNat + (Nat.pow 2 w - b.toNat))
 /-- `a * b` mod `2^w`. -/
-def UIntN.mul {ω w : Nat} (a b : UIntN w) : UIntN w := UIntN.ofNat w (a.toNat * b.toNat)
+def Word.UIntN.mul {ω w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.ofNat w (a.toNat * b.toNat)
 /-- `-a` mod `2^w`. -/
-def UIntN.neg {ω w : Nat} (a : UIntN w) : UIntN w := UIntN.sub (UIntN.zero w) a
+def Word.UIntN.neg {ω w : Nat} (a : Word.UIntN w) : Word.UIntN w := Word.UIntN.sub (Word.UIntN.zero w) a
 /-- Unsigned division; `a / 0 = 0`. -/
-def UIntN.div {ω w : Nat} (a b : UIntN w) : UIntN w := UIntN.below (Nat.div a.toNat b.toNat) a.toNat a.toNat_lt
+def Word.UIntN.div {ω w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.below (Nat.div a.toNat b.toNat) a.toNat a.toNat_lt
 /-- Unsigned remainder; `a % 0 = a`. -/
-def UIntN.mod {ω w : Nat} (a b : UIntN w) : UIntN w := UIntN.below (Nat.mod a.toNat b.toNat) a.toNat a.toNat_lt
+def Word.UIntN.mod {ω w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.below (Nat.mod a.toNat b.toNat) a.toNat a.toNat_lt
 
 -- Comparisons.
 /-- Equality test. -/
-def UIntN.beq {0 w : Nat} (a b : UIntN w) : Bool := Nat.beq a.toNat b.toNat
+def Word.UIntN.beq {0 w : Nat} (a b : Word.UIntN w) : Bool := Nat.beq a.toNat b.toNat
 /-- Unsigned `a < b`. -/
-def UIntN.lt {0 w : Nat} (a b : UIntN w) : Bool := Nat.lt a.toNat b.toNat
+def Word.UIntN.lt {0 w : Nat} (a b : Word.UIntN w) : Bool := Nat.lt a.toNat b.toNat
 /-- Unsigned `a ≤ b`. -/
-def UIntN.le {0 w : Nat} (a b : UIntN w) : Bool := Nat.le a.toNat b.toNat
+def Word.UIntN.le {0 w : Nat} (a b : Word.UIntN w) : Bool := Nat.le a.toNat b.toNat
 
 -- Bits. Shifts by `k ≥ w` give `0` (as Lean's `BitVec`; Rust's `<<` panics there and
 -- `wrapping_shl` shifts by `k % w`).
 /-- Bitwise and. -/
-def UIntN.land {0 w : Nat} (a b : UIntN w) : UIntN w := UIntN.below (Nat.land a.toNat b.toNat) a.toNat a.toNat_lt
+def Word.UIntN.land {0 w : Nat} (a b : Word.UIntN w) : Word.UIntN w := Word.UIntN.below (Nat.land a.toNat b.toNat) a.toNat a.toNat_lt
 /-- Bitwise or. -/
-def UIntN.lor {0 w : Nat} (a b : UIntN w) : UIntN w :=
-  UIntN.mkR (Nat.lor a.toNat b.toNat) (Word.lor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
+def Word.UIntN.lor {0 w : Nat} (a b : Word.UIntN w) : Word.UIntN w :=
+  Word.UIntN.mkR (Nat.lor a.toNat b.toNat) (Word.lor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
 /-- Bitwise exclusive or. -/
-def UIntN.xor {0 w : Nat} (a b : UIntN w) : UIntN w :=
-  UIntN.mkR (Nat.xor a.toNat b.toNat) (Word.xor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
+def Word.UIntN.xor {0 w : Nat} (a b : Word.UIntN w) : Word.UIntN w :=
+  Word.UIntN.mkR (Nat.xor a.toNat b.toNat) (Word.xor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
 /-- Bitwise complement. -/
-def UIntN.not {ω w : Nat} (a : UIntN w) : UIntN w :=
-  UIntN.below (Nat.pow 2 w - 1 - a.toNat) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
+def Word.UIntN.not {ω w : Nat} (a : Word.UIntN w) : Word.UIntN w :=
+  Word.UIntN.below (Nat.pow 2 w - 1 - a.toNat) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
 /-- Shift left by `k` places, wrapping (bits shifted out at the top are lost). The
 exponent is capped at the width: for `k >= w` the result is `(a * 2^w) mod 2^w = 0`, and
 the cap keeps the model from building `2^k` (which panics at large `k`) for a result
 that is `0`. -/
-def UIntN.shiftLeft {ω w : Nat} (a : UIntN w) (k : Nat) : UIntN w :=
-  UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))
-/-- `UIntN.shiftLeft` below the width is `ofNat w (a * 2^k)` (the capped exponent is `k`). -/
-def UIntN.shiftLeft_of_lt {ω w : Nat} (a : UIntN w) (k : Nat) (h : Nat.lt k w = .true) :
-    UIntN.shiftLeft a k = UIntN.ofNat w (Nat.shiftLeft a.toNat k) :=
-  transp (fun m _ => UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))
-      = UIntN.ofNat w (Nat.shiftLeft a.toNat m))
-    (refl (UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))))
+def Word.UIntN.shiftLeft {ω w : Nat} (a : Word.UIntN w) (k : Nat) : Word.UIntN w :=
+  Word.UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))
+/-- `Word.UIntN.shiftLeft` below the width is `ofNat w (a * 2^k)` (the capped exponent is `k`). -/
+def Word.UIntN.shiftLeft_of_lt {ω w : Nat} (a : Word.UIntN w) (k : Nat) (h : Nat.lt k w = .true) :
+    Word.UIntN.shiftLeft a k = Word.UIntN.ofNat w (Nat.shiftLeft a.toNat k) :=
+  transp (fun m _ => Word.UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))
+      = Word.UIntN.ofNat w (Nat.shiftLeft a.toNat m))
+    (refl (Word.UIntN.ofNat w (Nat.shiftLeft a.toNat (Word.min k w))))
     (Word.min_left h)
 /-- Logical shift right by `k` places. -/
-def UIntN.shiftRight {0 w : Nat} (a : UIntN w) (k : Nat) : UIntN w := UIntN.below (Nat.shiftRight a.toNat k) a.toNat a.toNat_lt
+def Word.UIntN.shiftRight {0 w : Nat} (a : Word.UIntN w) (k : Nat) : Word.UIntN w := Word.UIntN.below (Nat.shiftRight a.toNat k) a.toNat a.toNat_lt
 /-- Bit `i` (bit 0 is the least significant). -/
-def UIntN.testBit {0 w : Nat} (a : UIntN w) (i : Nat) : Bool := Nat.testBit a.toNat i
+def Word.UIntN.testBit {0 w : Nat} (a : Word.UIntN w) (i : Nat) : Bool := Nat.testBit a.toNat i
 /-- The most significant bit, bit `w - 1`. -/
-def UIntN.msb {ω w : Nat} (a : UIntN w) : Bool := Nat.testBit a.toNat (w - 1)
+def Word.UIntN.msb {ω w : Nat} (a : Word.UIntN w) : Bool := Nat.testBit a.toNat (w - 1)
 
 -- Conversions: to another width (zero-extending or truncating), and the same bits as
 -- a signed number (Rust's `as`).
-/-- To width `v`, zero-extending or truncating: `UIntN.resize 4 (U8.ofNat 255)` is `15`. -/
-def UIntN.resize {0 w : Nat} (ω v : Nat) (a : UIntN w) : UIntN v := UIntN.ofNat v a.toNat
+/-- To width `v`, zero-extending or truncating: `Word.UIntN.resize 4 (Word.U8.ofNat 255)` is `15`. -/
+def Word.UIntN.resize {0 w : Nat} (ω v : Nat) (a : Word.UIntN w) : Word.UIntN v := Word.UIntN.ofNat v a.toNat
 /-- The same bits as a signed number (Rust's `as`): free. -/
-def UIntN.toIntN {0 w : Nat} (a : UIntN w) : IntN w := IntN.mkR a.toNat a.toNat_lt
+def Word.UIntN.toIntN {0 w : Nat} (a : Word.UIntN w) : Word.IntN w := Word.IntN.mkR a.toNat a.toNat_lt
 /-- The same bits as an unsigned number (Rust's `as`): free. -/
-def IntN.toUIntN {0 w : Nat} (a : IntN w) : UIntN w := UIntN.mkR a.toNat a.toNat_lt
+def Word.IntN.toUIntN {0 w : Nat} (a : Word.IntN w) : Word.UIntN w := Word.UIntN.mkR a.toNat a.toNat_lt
 
 -- Signed numbers: `n` and `-n`, the sign, and the magnitude.
 /-- `n` mod `2^w` as a signed word. -/
-def IntN.ofNat (w n : Nat) : IntN w :=
-  IntN.below (Nat.mod n (Nat.pow 2 w)) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
-/-- `-n` as a signed word (mod `2^w`): `IntN.ofNeg 8 1` is `-1`, bits `255`. -/
-def IntN.ofNeg (w n : Nat) : IntN w := IntN.ofNat w (Nat.pow 2 w - Nat.mod n (Nat.pow 2 w))
+def Word.IntN.ofNat (w n : Nat) : Word.IntN w :=
+  Word.IntN.below (Nat.mod n (Nat.pow 2 w)) (Nat.sub (Nat.pow 2 w) 1) (Word.pow_pred_lt w)
+/-- `-n` as a signed word (mod `2^w`): `Word.IntN.ofNeg 8 1` is `-1`, bits `255`. -/
+def Word.IntN.ofNeg (w n : Nat) : Word.IntN w := Word.IntN.ofNat w (Nat.pow 2 w - Nat.mod n (Nat.pow 2 w))
 /-- Whether the number is negative: its top bit. -/
-def IntN.isNeg {ω w : Nat} (a : IntN w) : Bool := Nat.testBit a.toNat (w - 1)
-/-- The magnitude `|a|` (for `IntN.min`, `2^(w-1)`). -/
-def IntN.natAbs {ω w : Nat} (a : IntN w) : Nat := match IntN.isNeg a with
+def Word.IntN.isNeg {ω w : Nat} (a : Word.IntN w) : Bool := Nat.testBit a.toNat (w - 1)
+/-- The magnitude `|a|` (for `Word.IntN.min`, `2^(w-1)`). -/
+def Word.IntN.natAbs {ω w : Nat} (a : Word.IntN w) : Nat := match Word.IntN.isNeg a with
   | .true => Nat.pow 2 w - a.toNat
   | .false => a.toNat
 /-- The smallest value, `-2^(w-1)` (at width 0 both bounds are 0). -/
-def IntN.min (w : Nat) : IntN w := IntN.ofNat w (Nat.pow 2 (w - 1))
+def Word.IntN.min (w : Nat) : Word.IntN w := Word.IntN.ofNat w (Nat.pow 2 (w - 1))
 /-- The largest value, `2^(w-1) - 1` (at width 0 both bounds are 0). -/
-def IntN.max (w : Nat) : IntN w := IntN.ofNat w (Nat.pow 2 (w - 1) - 1)
+def Word.IntN.max (w : Nat) : Word.IntN w := Word.IntN.ofNat w (Nat.pow 2 (w - 1) - 1)
 
 -- The same bits as unsigned arithmetic: wrapping `+ - *`, bits, left shifts.
 /-- Wrapping `a + b` (the same bits as unsigned addition). -/
-def IntN.add {ω w : Nat} (a b : IntN w) : IntN w := (UIntN.add a.toUIntN b.toUIntN).toIntN
+def Word.IntN.add {ω w : Nat} (a b : Word.IntN w) : Word.IntN w := (Word.UIntN.add a.toUIntN b.toUIntN).toIntN
 /-- Wrapping `a - b`. -/
-def IntN.sub {ω w : Nat} (a b : IntN w) : IntN w := (UIntN.sub a.toUIntN b.toUIntN).toIntN
+def Word.IntN.sub {ω w : Nat} (a b : Word.IntN w) : Word.IntN w := (Word.UIntN.sub a.toUIntN b.toUIntN).toIntN
 /-- Wrapping `a * b`. -/
-def IntN.mul {ω w : Nat} (a b : IntN w) : IntN w := (UIntN.mul a.toUIntN b.toUIntN).toIntN
-/-- Wrapping `-a` (`-IntN.min` is `IntN.min`). -/
-def IntN.neg {ω w : Nat} (a : IntN w) : IntN w := (UIntN.neg a.toUIntN).toIntN
+def Word.IntN.mul {ω w : Nat} (a b : Word.IntN w) : Word.IntN w := (Word.UIntN.mul a.toUIntN b.toUIntN).toIntN
+/-- Wrapping `-a` (`-Word.IntN.min` is `Word.IntN.min`). -/
+def Word.IntN.neg {ω w : Nat} (a : Word.IntN w) : Word.IntN w := (Word.UIntN.neg a.toUIntN).toIntN
 /-- Equality test. -/
-def IntN.beq {0 w : Nat} (a b : IntN w) : Bool := Nat.beq a.toNat b.toNat
+def Word.IntN.beq {0 w : Nat} (a b : Word.IntN w) : Bool := Nat.beq a.toNat b.toNat
 /-- Bitwise and. -/
-def IntN.land {0 w : Nat} (a b : IntN w) : IntN w := IntN.below (Nat.land a.toNat b.toNat) a.toNat a.toNat_lt
+def Word.IntN.land {0 w : Nat} (a b : Word.IntN w) : Word.IntN w := Word.IntN.below (Nat.land a.toNat b.toNat) a.toNat a.toNat_lt
 /-- Bitwise or. -/
-def IntN.lor {0 w : Nat} (a b : IntN w) : IntN w :=
-  IntN.mkR (Nat.lor a.toNat b.toNat) (Word.lor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
+def Word.IntN.lor {0 w : Nat} (a b : Word.IntN w) : Word.IntN w :=
+  Word.IntN.mkR (Nat.lor a.toNat b.toNat) (Word.lor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
 /-- Bitwise exclusive or. -/
-def IntN.xor {0 w : Nat} (a b : IntN w) : IntN w :=
-  IntN.mkR (Nat.xor a.toNat b.toNat) (Word.xor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
+def Word.IntN.xor {0 w : Nat} (a b : Word.IntN w) : Word.IntN w :=
+  Word.IntN.mkR (Nat.xor a.toNat b.toNat) (Word.xor_lt (Nat.add a.toNat b.toNat) w a.toNat b.toNat a.toNat_lt b.toNat_lt)
 /-- Bitwise complement. -/
-def IntN.not {ω w : Nat} (a : IntN w) : IntN w := (UIntN.not a.toUIntN).toIntN
+def Word.IntN.not {ω w : Nat} (a : Word.IntN w) : Word.IntN w := (Word.UIntN.not a.toUIntN).toIntN
 /-- Shift left by `k` places, wrapping. -/
-def IntN.shiftLeft {ω w : Nat} (a : IntN w) (k : Nat) : IntN w := (UIntN.shiftLeft a.toUIntN k).toIntN
+def Word.IntN.shiftLeft {ω w : Nat} (a : Word.IntN w) (k : Nat) : Word.IntN w := (Word.UIntN.shiftLeft a.toUIntN k).toIntN
 
 /-- Signed division, truncating towards zero as in Rust: `-7 / 2 = -3`; `a / 0 = 0`;
 `min / -1` wraps to `min` (`wrapping_div`). -/
-def IntN.div {ω w : Nat} (a b : IntN w) : IntN w := match Nat.beq b.toNat 0 with
-  | .true => IntN.mkR 0 (Word.pow_pos w)
+def Word.IntN.div {ω w : Nat} (a b : Word.IntN w) : Word.IntN w := match Nat.beq b.toNat 0 with
+  | .true => Word.IntN.mkR 0 (Word.pow_pos w)
   | .false =>
-    let q := Nat.div (IntN.natAbs a) (IntN.natAbs b);
-    match Bool.xor (IntN.isNeg a) (IntN.isNeg b) with
-    | .true => IntN.ofNeg w q
-    | .false => IntN.ofNat w q
-/-- The remainder of `IntN.div`: it takes the dividend's sign, `-7 % 2 = -1`; `a % 0 = a`. -/
-def IntN.rem {ω w : Nat} (a b : IntN w) : IntN w := match Nat.beq b.toNat 0 with
+    let q := Nat.div (Word.IntN.natAbs a) (Word.IntN.natAbs b);
+    match Bool.xor (Word.IntN.isNeg a) (Word.IntN.isNeg b) with
+    | .true => Word.IntN.ofNeg w q
+    | .false => Word.IntN.ofNat w q
+/-- The remainder of `Word.IntN.div`: it takes the dividend's sign, `-7 % 2 = -1`; `a % 0 = a`. -/
+def Word.IntN.rem {ω w : Nat} (a b : Word.IntN w) : Word.IntN w := match Nat.beq b.toNat 0 with
   | .true => a
   | .false =>
-    let r := Nat.mod (IntN.natAbs a) (IntN.natAbs b);
-    match IntN.isNeg a with
-    | .true => IntN.ofNeg w r
-    | .false => IntN.ofNat w r
+    let r := Nat.mod (Word.IntN.natAbs a) (Word.IntN.natAbs b);
+    match Word.IntN.isNeg a with
+    | .true => Word.IntN.ofNeg w r
+    | .false => Word.IntN.ofNat w r
 /-- Signed `a < b`. -/
-def IntN.lt {ω w : Nat} (a b : IntN w) : Bool := match IntN.isNeg a, IntN.isNeg b with
+def Word.IntN.lt {ω w : Nat} (a b : Word.IntN w) : Bool := match Word.IntN.isNeg a, Word.IntN.isNeg b with
   | .true, .false => .true
   | .false, .true => .false
   | _, _ => Nat.lt a.toNat b.toNat
 /-- Signed `a ≤ b`. -/
-def IntN.le {ω w : Nat} (a b : IntN w) : Bool := Bool.not (IntN.lt b a)
-/-- The body of `IntN.shiftRight`, by the sign (so proofs can split on it). -/
-def IntN.shiftRightBody (w k : Nat) (b : Bool) (a : IntN w) : IntN w := match b with
+def Word.IntN.le {ω w : Nat} (a b : Word.IntN w) : Bool := Bool.not (Word.IntN.lt b a)
+/-- The body of `Word.IntN.shiftRight`, by the sign (so proofs can split on it). -/
+def Word.IntN.shiftRightBody (w k : Nat) (b : Bool) (a : Word.IntN w) : Word.IntN w := match b with
   | .true =>
-    let n := IntN.not a;
-    IntN.not (IntN.below (Nat.shiftRight n.toNat k) n.toNat n.toNat_lt)
-  | .false => IntN.below (Nat.shiftRight a.toNat k) a.toNat a.toNat_lt
+    let n := Word.IntN.not a;
+    Word.IntN.not (Word.IntN.below (Nat.shiftRight n.toNat k) n.toNat n.toNat_lt)
+  | .false => Word.IntN.below (Nat.shiftRight a.toNat k) a.toNat a.toNat_lt
 /-- Arithmetic shift right: copies of the sign bit come in. -/
-def IntN.shiftRight {ω w : Nat} (a : IntN w) (k : Nat) : IntN w := IntN.shiftRightBody w k (IntN.isNeg a) a
-/-- `IntN.not`'s bits: `2^w - 1 - a` (the min is `Word.below`'s). -/
-def IntN.not_toNat {0 w : Nat} (a : IntN w) :
-    (IntN.not a).toNat = Word.min (Nat.sub (Nat.sub (Nat.pow 2 w) 1) a.toNat) (Nat.sub (Nat.pow 2 w) 1) := rfl
-/-- `IntN.shiftRightBody`'s value when the sign is clear: `a >> k` (the min is `below`'s). -/
-def IntN.shiftRightBody_pos_toNat (w k : Nat) (a : IntN w) :
-    (IntN.shiftRightBody w k .false a).toNat = Word.min (Nat.shiftRight a.toNat k) a.toNat := rfl
-/-- `IntN.shiftRightBody`'s value when the sign is set: `2^w - 1 - (n >> k)` with
+def Word.IntN.shiftRight {ω w : Nat} (a : Word.IntN w) (k : Nat) : Word.IntN w := Word.IntN.shiftRightBody w k (Word.IntN.isNeg a) a
+/-- `Word.IntN.not`'s bits: `2^w - 1 - a` (the min is `Word.below`'s). -/
+def Word.IntN.not_toNat {0 w : Nat} (a : Word.IntN w) :
+    (Word.IntN.not a).toNat = Word.min (Nat.sub (Nat.sub (Nat.pow 2 w) 1) a.toNat) (Nat.sub (Nat.pow 2 w) 1) := rfl
+/-- `Word.IntN.shiftRightBody`'s value when the sign is clear: `a >> k` (the min is `below`'s). -/
+def Word.IntN.shiftRightBody_pos_toNat (w k : Nat) (a : Word.IntN w) :
+    (Word.IntN.shiftRightBody w k .false a).toNat = Word.min (Nat.shiftRight a.toNat k) a.toNat := rfl
+/-- `Word.IntN.shiftRightBody`'s value when the sign is set: `2^w - 1 - (n >> k)` with
 `n = ~a` (all three mins are `below`'s). -/
-def IntN.shiftRightBody_neg_toNat (w k : Nat) (a : IntN w) :
-    (IntN.shiftRightBody w k .true a).toNat
+def Word.IntN.shiftRightBody_neg_toNat (w k : Nat) (a : Word.IntN w) :
+    (Word.IntN.shiftRightBody w k .true a).toNat
       = Word.min (Nat.sub (Nat.sub (Nat.pow 2 w) 1)
-          (Word.min (Nat.shiftRight (IntN.not a).toNat k) (IntN.not a).toNat))
+          (Word.min (Nat.shiftRight (Word.IntN.not a).toNat k) (Word.IntN.not a).toNat))
         (Nat.sub (Nat.pow 2 w) 1) := rfl
 /-- To width `v`: sign-extending or truncating. -/
-def IntN.resize {ω w : Nat} (ω v : Nat) (a : IntN w) : IntN v := match IntN.isNeg a with
-  | .true => IntN.ofNeg v (IntN.natAbs a)
-  | .false => IntN.ofNat v a.toNat
+def Word.IntN.resize {ω w : Nat} (ω v : Nat) (a : Word.IntN w) : Word.IntN v := match Word.IntN.isNeg a with
+  | .true => Word.IntN.ofNeg v (Word.IntN.natAbs a)
+  | .false => Word.IntN.ofNat v a.toNat
 
-/-- Numerals at every width; a numeral wraps around (`(300 : U8) = 44`). -/
-instance {ω w n : Nat} : OfNat (UIntN w) n := OfNat.mk (UIntN.ofNat w n)
-/-- `a + b` on `UIntN w`. -/
-instance {ω w : Nat} : Add (UIntN w) := Add.mk UIntN.add
-/-- `a - b` on `UIntN w`. -/
-instance {ω w : Nat} : Sub (UIntN w) := Sub.mk UIntN.sub
-/-- `a * b` on `UIntN w`. -/
-instance {ω w : Nat} : Mul (UIntN w) := Mul.mk UIntN.mul
-/-- `-a` on `UIntN w`. -/
-instance {ω w : Nat} : Neg (UIntN w) := Neg.mk UIntN.neg
-/-- `a / b` on `UIntN w` (unsigned). -/
-instance {ω w : Nat} : Div (UIntN w) := Div.mk UIntN.div
-/-- `a % b` on `UIntN w` (unsigned). -/
-instance {ω w : Nat} : Mod (UIntN w) := Mod.mk UIntN.mod
+/-- Numerals at every width; a numeral wraps around (`(300 : Word.U8) = 44`). -/
+instance {ω w n : Nat} : OfNat (Word.UIntN w) n := OfNat.mk (Word.UIntN.ofNat w n)
+/-- `a + b` on `Word.UIntN w`. -/
+instance {ω w : Nat} : Add (Word.UIntN w) := Add.mk Word.UIntN.add
+/-- `a - b` on `Word.UIntN w`. -/
+instance {ω w : Nat} : Sub (Word.UIntN w) := Sub.mk Word.UIntN.sub
+/-- `a * b` on `Word.UIntN w`. -/
+instance {ω w : Nat} : Mul (Word.UIntN w) := Mul.mk Word.UIntN.mul
+/-- `-a` on `Word.UIntN w`. -/
+instance {ω w : Nat} : Neg (Word.UIntN w) := Neg.mk Word.UIntN.neg
+/-- `a / b` on `Word.UIntN w` (unsigned). -/
+instance {ω w : Nat} : Div (Word.UIntN w) := Div.mk Word.UIntN.div
+/-- `a % b` on `Word.UIntN w` (unsigned). -/
+instance {ω w : Nat} : Mod (Word.UIntN w) := Mod.mk Word.UIntN.mod
 /-- Numerals for signed words; a numeral wraps around. -/
-instance {ω w n : Nat} : OfNat (IntN w) n := OfNat.mk (IntN.ofNat w n)
-/-- `a + b` on `IntN w`. -/
-instance {ω w : Nat} : Add (IntN w) := Add.mk IntN.add
-/-- `a - b` on `IntN w`. -/
-instance {ω w : Nat} : Sub (IntN w) := Sub.mk IntN.sub
-/-- `a * b` on `IntN w`. -/
-instance {ω w : Nat} : Mul (IntN w) := Mul.mk IntN.mul
-/-- `-a` on `IntN w`. -/
-instance {ω w : Nat} : Neg (IntN w) := Neg.mk IntN.neg
-/-- `a / b` on `IntN w` (signed, truncating, as Rust's). -/
-instance {ω w : Nat} : Div (IntN w) := Div.mk IntN.div
-/-- `a % b` on `IntN w` (signed: `IntN.rem`). -/
-instance {ω w : Nat} : Mod (IntN w) := Mod.mk IntN.rem
+instance {ω w n : Nat} : OfNat (Word.IntN w) n := OfNat.mk (Word.IntN.ofNat w n)
+/-- `a + b` on `Word.IntN w`. -/
+instance {ω w : Nat} : Add (Word.IntN w) := Add.mk Word.IntN.add
+/-- `a - b` on `Word.IntN w`. -/
+instance {ω w : Nat} : Sub (Word.IntN w) := Sub.mk Word.IntN.sub
+/-- `a * b` on `Word.IntN w`. -/
+instance {ω w : Nat} : Mul (Word.IntN w) := Mul.mk Word.IntN.mul
+/-- `-a` on `Word.IntN w`. -/
+instance {ω w : Nat} : Neg (Word.IntN w) := Neg.mk Word.IntN.neg
+/-- `a / b` on `Word.IntN w` (signed, truncating, as Rust's). -/
+instance {ω w : Nat} : Div (Word.IntN w) := Div.mk Word.IntN.div
+/-- `a % b` on `Word.IntN w` (signed: `Word.IntN.rem`). -/
+instance {ω w : Nat} : Mod (Word.IntN w) := Mod.mk Word.IntN.rem
 -- bitwise (H14 S2): `&&& ||| ^^^ ~~~ <<< >>>` on unsigned words
-/-- `a &&& b` on words is `UIntN.land`. -/
-instance {ω w : Nat} : AndOp (UIntN w) := AndOp.mk UIntN.land
-/-- `a ||| b` on words is `UIntN.lor`. -/
-instance {ω w : Nat} : OrOp (UIntN w) := OrOp.mk UIntN.lor
-/-- `a ^^^ b` on words is `UIntN.xor`. -/
-instance {ω w : Nat} : XorOp (UIntN w) := XorOp.mk UIntN.xor
-/-- `~~~a` on words is `UIntN.not`. -/
-instance {ω w : Nat} : Complement (UIntN w) := Complement.mk UIntN.not
-/-- `a <<< k` on words is `UIntN.shiftLeft`. -/
-instance {ω w : Nat} : ShiftLeft (UIntN w) := ShiftLeft.mk UIntN.shiftLeft
-/-- `a >>> k` on words is `UIntN.shiftRight`. -/
-instance {ω w : Nat} : ShiftRight (UIntN w) := ShiftRight.mk UIntN.shiftRight
+/-- `a &&& b` on words is `Word.UIntN.land`. -/
+instance {ω w : Nat} : AndOp (Word.UIntN w) := AndOp.mk Word.UIntN.land
+/-- `a ||| b` on words is `Word.UIntN.lor`. -/
+instance {ω w : Nat} : OrOp (Word.UIntN w) := OrOp.mk Word.UIntN.lor
+/-- `a ^^^ b` on words is `Word.UIntN.xor`. -/
+instance {ω w : Nat} : XorOp (Word.UIntN w) := XorOp.mk Word.UIntN.xor
+/-- `~~~a` on words is `Word.UIntN.not`. -/
+instance {ω w : Nat} : Complement (Word.UIntN w) := Complement.mk Word.UIntN.not
+/-- `a <<< k` on words is `Word.UIntN.shiftLeft`. -/
+instance {ω w : Nat} : ShiftLeft (Word.UIntN w) := ShiftLeft.mk Word.UIntN.shiftLeft
+/-- `a >>> k` on words is `Word.UIntN.shiftRight`. -/
+instance {ω w : Nat} : ShiftRight (Word.UIntN w) := ShiftRight.mk Word.UIntN.shiftRight
 
 -- Rust's fixed widths. Operations come from the width-indexed types (`x.add y`).
-/-- Rust's `u8`: an 8-bit unsigned integer, `UIntN 8`. -/
-def U8 : Type := UIntN 8
-/-- Rust's `u16`: a 16-bit unsigned integer, `UIntN 16`. -/
-def U16 : Type := UIntN 16
-/-- Rust's `u32`: a 32-bit unsigned integer, `UIntN 32`. -/
-def U32 : Type := UIntN 32
-/-- Rust's `u64`: a 64-bit unsigned integer, `UIntN 64`. -/
-def U64 : Type := UIntN 64
-/-- Rust's `usize`: a 64-bit unsigned integer, `UIntN 64`. -/
-def USize : Type := UIntN 64
-/-- Rust's `i8`: an 8-bit signed integer, `IntN 8`. -/
-def I8 : Type := IntN 8
-/-- Rust's `i16`: a 16-bit signed integer, `IntN 16`. -/
-def I16 : Type := IntN 16
-/-- Rust's `i32`: a 32-bit signed integer, `IntN 32`. -/
-def I32 : Type := IntN 32
-/-- Rust's `i64`: a 64-bit signed integer, `IntN 64`. -/
-def I64 : Type := IntN 64
-/-- `n` mod `2^8` as a `U8`. -/
-def U8.ofNat (n : Nat) : U8 := UIntN.ofNat 8 n
-/-- `n` mod `2^16` as a `U16`. -/
-def U16.ofNat (n : Nat) : U16 := UIntN.ofNat 16 n
-/-- `n` mod `2^32` as a `U32`. -/
-def U32.ofNat (n : Nat) : U32 := UIntN.ofNat 32 n
-/-- `n` mod `2^64` as a `U64`. -/
-def U64.ofNat (n : Nat) : U64 := UIntN.ofNat 64 n
-/-- `n` mod `2^64` as a `USize`. -/
-def USize.ofNat (n : Nat) : USize := UIntN.ofNat 64 n
-/-- `n` mod `2^8` as a `I8`. -/
-def I8.ofNat (n : Nat) : I8 := IntN.ofNat 8 n
-/-- `n` mod `2^16` as a `I16`. -/
-def I16.ofNat (n : Nat) : I16 := IntN.ofNat 16 n
-/-- `n` mod `2^32` as a `I32`. -/
-def I32.ofNat (n : Nat) : I32 := IntN.ofNat 32 n
-/-- `n` mod `2^64` as a `I64`. -/
-def I64.ofNat (n : Nat) : I64 := IntN.ofNat 64 n
-/-- `-n` as an `I8` (mod `2^8`): `I8.ofNeg 1` is `-1`. -/
-def I8.ofNeg (n : Nat) : I8 := IntN.ofNeg 8 n
-/-- `-n` as an `I16` (mod `2^16`): `I16.ofNeg 1` is `-1`. -/
-def I16.ofNeg (n : Nat) : I16 := IntN.ofNeg 16 n
-/-- `-n` as an `I32` (mod `2^32`): `I32.ofNeg 1` is `-1`. -/
-def I32.ofNeg (n : Nat) : I32 := IntN.ofNeg 32 n
-/-- `-n` as an `I64` (mod `2^64`): `I64.ofNeg 1` is `-1`. -/
-def I64.ofNeg (n : Nat) : I64 := IntN.ofNeg 64 n
+/-- Rust's `u8`: an 8-bit unsigned integer, `Word.UIntN 8`. -/
+def Word.U8 : Type := Word.UIntN 8
+/-- Rust's `u16`: a 16-bit unsigned integer, `Word.UIntN 16`. -/
+def Word.U16 : Type := Word.UIntN 16
+/-- Rust's `u32`: a 32-bit unsigned integer, `Word.UIntN 32`. -/
+def Word.U32 : Type := Word.UIntN 32
+/-- Rust's `u64`: a 64-bit unsigned integer, `Word.UIntN 64`. -/
+def Word.U64 : Type := Word.UIntN 64
+/-- Rust's `usize`: a 64-bit unsigned integer, `Word.UIntN 64`. -/
+def Word.USize : Type := Word.UIntN 64
+/-- Rust's `i8`: an 8-bit signed integer, `Word.IntN 8`. -/
+def Word.I8 : Type := Word.IntN 8
+/-- Rust's `i16`: a 16-bit signed integer, `Word.IntN 16`. -/
+def Word.I16 : Type := Word.IntN 16
+/-- Rust's `i32`: a 32-bit signed integer, `Word.IntN 32`. -/
+def Word.I32 : Type := Word.IntN 32
+/-- Rust's `i64`: a 64-bit signed integer, `Word.IntN 64`. -/
+def Word.I64 : Type := Word.IntN 64
+/-- `n` mod `2^8` as a `Word.U8`. -/
+def Word.U8.ofNat (n : Nat) : Word.U8 := Word.UIntN.ofNat 8 n
+/-- `n` mod `2^16` as a `Word.U16`. -/
+def Word.U16.ofNat (n : Nat) : Word.U16 := Word.UIntN.ofNat 16 n
+/-- `n` mod `2^32` as a `Word.U32`. -/
+def Word.U32.ofNat (n : Nat) : Word.U32 := Word.UIntN.ofNat 32 n
+/-- `n` mod `2^64` as a `Word.U64`. -/
+def Word.U64.ofNat (n : Nat) : Word.U64 := Word.UIntN.ofNat 64 n
+/-- `n` mod `2^64` as a `Word.USize`. -/
+def Word.USize.ofNat (n : Nat) : Word.USize := Word.UIntN.ofNat 64 n
+/-- `n` mod `2^8` as a `Word.I8`. -/
+def Word.I8.ofNat (n : Nat) : Word.I8 := Word.IntN.ofNat 8 n
+/-- `n` mod `2^16` as a `Word.I16`. -/
+def Word.I16.ofNat (n : Nat) : Word.I16 := Word.IntN.ofNat 16 n
+/-- `n` mod `2^32` as a `Word.I32`. -/
+def Word.I32.ofNat (n : Nat) : Word.I32 := Word.IntN.ofNat 32 n
+/-- `n` mod `2^64` as a `Word.I64`. -/
+def Word.I64.ofNat (n : Nat) : Word.I64 := Word.IntN.ofNat 64 n
+/-- `-n` as an `Word.I8` (mod `2^8`): `Word.I8.ofNeg 1` is `-1`. -/
+def Word.I8.ofNeg (n : Nat) : Word.I8 := Word.IntN.ofNeg 8 n
+/-- `-n` as an `Word.I16` (mod `2^16`): `Word.I16.ofNeg 1` is `-1`. -/
+def Word.I16.ofNeg (n : Nat) : Word.I16 := Word.IntN.ofNeg 16 n
+/-- `-n` as an `Word.I32` (mod `2^32`): `Word.I32.ofNeg 1` is `-1`. -/
+def Word.I32.ofNeg (n : Nat) : Word.I32 := Word.IntN.ofNeg 32 n
+/-- `-n` as an `Word.I64` (mod `2^64`): `Word.I64.ofNeg 1` is `-1`. -/
+def Word.I64.ofNeg (n : Nat) : Word.I64 := Word.IntN.ofNeg 64 n
 
 -- Native implementations for compiled code (runtime/). `#eval` and `#run` run the
 -- definitions above; the word group's tables check that both agree.
@@ -507,84 +507,84 @@ def I64.ofNeg (n : Nat) : I64 := IntN.ofNeg 64 n
 -- field with `toBits`. Every operation below works on that representation directly.
 
 /-- A `Nat` passed to C as the runtime number itself (it may be big), not as a `uint64_t`. -/
-def NatObj : Type := Nat
+def Word.NatObj : Type := Nat
 
 /-- Native constructor (compiled code): a word *is* its bits, so this builds nothing (it
-takes the range proof, erased, like `UIntN.mk`). -/
-extern "wiz_word_of_bits" UIntN.ofBits : {0 w : Nat} → (n : NatObj) → (0 h : Nat.lt n (Nat.pow 2 w) = .true) → UIntN w
+takes the range proof, erased, like `Word.UIntN.mk`). -/
+extern "wiz_word_of_bits" Word.UIntN.ofBits : {0 w : Nat} → (n : Word.NatObj) → (0 h : Nat.lt n (Nat.pow 2 w) = .true) → Word.UIntN w
 /-- Native field access: the bits of a word. -/
-extern "wiz_word_to_bits" UIntN.toBits : {0 w : Nat} → UIntN w → NatObj
-/-- Native constructor of `IntN` (compiled code): its bits. -/
-extern "wiz_word_of_bits" IntN.ofBits : {0 w : Nat} → (n : NatObj) → (0 h : Nat.lt n (Nat.pow 2 w) = .true) → IntN w
+extern "wiz_word_to_bits" Word.UIntN.toBits : {0 w : Nat} → Word.UIntN w → Word.NatObj
+/-- Native constructor of `Word.IntN` (compiled code): its bits. -/
+extern "wiz_word_of_bits" Word.IntN.ofBits : {0 w : Nat} → (n : Word.NatObj) → (0 h : Nat.lt n (Nat.pow 2 w) = .true) → Word.IntN w
 /-- Native field access: the bits of a signed word. -/
-extern "wiz_word_to_bits" IntN.toBits : {0 w : Nat} → IntN w → NatObj
-attribute [implemented_by UIntN.ofBits UIntN.toBits] UIntN.mk
-attribute [implemented_by IntN.ofBits IntN.toBits] IntN.mk
-attribute [implemented_by UIntN.toBits] UIntN.toNat
+extern "wiz_word_to_bits" Word.IntN.toBits : {0 w : Nat} → Word.IntN w → Word.NatObj
+attribute [implemented_by Word.UIntN.ofBits Word.UIntN.toBits] Word.UIntN.mk
+attribute [implemented_by Word.IntN.ofBits Word.IntN.toBits] Word.IntN.mk
+attribute [implemented_by Word.UIntN.toBits] Word.UIntN.toNat
 
-/-- The native `UIntN.ofNat` for compiled code (`wiz_word_of_nat`, runtime/). -/
-extern "wiz_word_of_nat" UIntN.ofNatNative : (w : Nat) → NatObj → UIntN w
-/-- The native `UIntN.add` for compiled code (`wiz_word_add`, runtime/). -/
-extern "wiz_word_add" UIntN.addNative : {ω w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.sub` for compiled code (`wiz_word_sub`, runtime/). -/
-extern "wiz_word_sub" UIntN.subNative : {ω w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.mul` for compiled code (`wiz_word_mul`, runtime/). -/
-extern "wiz_word_mul" UIntN.mulNative : {ω w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.div` for compiled code (`wiz_word_udiv`, runtime/). -/
-extern "wiz_word_udiv" UIntN.divNative : {ω w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.mod` for compiled code (`wiz_word_umod`, runtime/). -/
-extern "wiz_word_umod" UIntN.modNative : {ω w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.beq` for compiled code (`wiz_word_eq`, runtime/). -/
-extern "wiz_word_eq" UIntN.beqNative : {0 w : Nat} → UIntN w → UIntN w → Bool
-/-- The native `UIntN.lt` for compiled code (`wiz_word_ult`, runtime/). -/
-extern "wiz_word_ult" UIntN.ltNative : {0 w : Nat} → UIntN w → UIntN w → Bool
-/-- The native `UIntN.le` for compiled code (`wiz_word_ule`, runtime/). -/
-extern "wiz_word_ule" UIntN.leNative : {0 w : Nat} → UIntN w → UIntN w → Bool
-/-- The native `UIntN.land` for compiled code (`wiz_word_and`, runtime/). -/
-extern "wiz_word_and" UIntN.landNative : {0 w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.lor` for compiled code (`wiz_word_or`, runtime/). -/
-extern "wiz_word_or" UIntN.lorNative : {0 w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.xor` for compiled code (`wiz_word_xor`, runtime/). -/
-extern "wiz_word_xor" UIntN.xorNative : {0 w : Nat} → UIntN w → UIntN w → UIntN w
-/-- The native `UIntN.not` for compiled code (`wiz_word_not`, runtime/). -/
-extern "wiz_word_not" UIntN.notNative : {ω w : Nat} → UIntN w → UIntN w
-/-- The native `UIntN.shiftLeft` for compiled code (`wiz_word_shl`, runtime/). -/
-extern "wiz_word_shl" UIntN.shiftLeftNative : {ω w : Nat} → UIntN w → NatObj → UIntN w
-/-- The native `UIntN.shiftRight` for compiled code (`wiz_word_lshr`, runtime/). -/
-extern "wiz_word_lshr" UIntN.shiftRightNative : {0 w : Nat} → UIntN w → NatObj → UIntN w
-/-- The native `UIntN.testBit` for compiled code (`wiz_word_bit`, runtime/). -/
-extern "wiz_word_bit" UIntN.testBitNative : {0 w : Nat} → UIntN w → NatObj → Bool
-/-- The native `UIntN.msb` for compiled code (`wiz_word_msb`, runtime/). -/
-extern "wiz_word_msb" UIntN.msbNative : {ω w : Nat} → UIntN w → Bool
-/-- The native `UIntN.resize` for compiled code (`wiz_word_zext`, runtime/). -/
-extern "wiz_word_zext" UIntN.resizeNative : {0 w : Nat} → (ω v : Nat) → UIntN w → UIntN v
-/-- The native `UIntN.toIntN` for compiled code (`wiz_word_cast`, runtime/). -/
-extern "wiz_word_cast" UIntN.toIntNNative : {0 w : Nat} → UIntN w → IntN w
-/-- The native `IntN.shiftRight` for compiled code (`wiz_word_ashr`, runtime/): its Wiz
-body allocates through `IntN.not`/`IntN.below`. -/
-extern "wiz_word_ashr" IntN.shiftRightNative : {ω w : Nat} → IntN w → NatObj → IntN w
-/-- The native `IntN.lt` for compiled code (`wiz_word_slt`, runtime/): its Wiz body
-allocates through `IntN.isNeg`/`IntN.toNat`. -/
-extern "wiz_word_slt" IntN.ltNative : {ω w : Nat} → IntN w → IntN w → Bool
-attribute [implemented_by UIntN.ofNatNative] UIntN.ofNat
-attribute [implemented_by UIntN.addNative] UIntN.add
-attribute [implemented_by UIntN.subNative] UIntN.sub
-attribute [implemented_by UIntN.mulNative] UIntN.mul
-attribute [implemented_by UIntN.divNative] UIntN.div
-attribute [implemented_by UIntN.modNative] UIntN.mod
-attribute [implemented_by UIntN.beqNative] UIntN.beq
-attribute [implemented_by UIntN.ltNative] UIntN.lt
-attribute [implemented_by UIntN.leNative] UIntN.le
-attribute [implemented_by UIntN.landNative] UIntN.land
-attribute [implemented_by UIntN.lorNative] UIntN.lor
-attribute [implemented_by UIntN.xorNative] UIntN.xor
-attribute [implemented_by UIntN.notNative] UIntN.not
-attribute [implemented_by UIntN.shiftLeftNative] UIntN.shiftLeft
-attribute [implemented_by UIntN.shiftRightNative] UIntN.shiftRight
-attribute [implemented_by UIntN.testBitNative] UIntN.testBit
-attribute [implemented_by UIntN.msbNative] UIntN.msb
-attribute [implemented_by UIntN.resizeNative] UIntN.resize
-attribute [implemented_by UIntN.toIntNNative] UIntN.toIntN
+/-- The native `Word.UIntN.ofNat` for compiled code (`wiz_word_of_nat`, runtime/). -/
+extern "wiz_word_of_nat" Word.UIntN.ofNatNative : (w : Nat) → Word.NatObj → Word.UIntN w
+/-- The native `Word.UIntN.add` for compiled code (`wiz_word_add`, runtime/). -/
+extern "wiz_word_add" Word.UIntN.addNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.sub` for compiled code (`wiz_word_sub`, runtime/). -/
+extern "wiz_word_sub" Word.UIntN.subNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.mul` for compiled code (`wiz_word_mul`, runtime/). -/
+extern "wiz_word_mul" Word.UIntN.mulNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.div` for compiled code (`wiz_word_udiv`, runtime/). -/
+extern "wiz_word_udiv" Word.UIntN.divNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.mod` for compiled code (`wiz_word_umod`, runtime/). -/
+extern "wiz_word_umod" Word.UIntN.modNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.beq` for compiled code (`wiz_word_eq`, runtime/). -/
+extern "wiz_word_eq" Word.UIntN.beqNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Bool
+/-- The native `Word.UIntN.lt` for compiled code (`wiz_word_ult`, runtime/). -/
+extern "wiz_word_ult" Word.UIntN.ltNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Bool
+/-- The native `Word.UIntN.le` for compiled code (`wiz_word_ule`, runtime/). -/
+extern "wiz_word_ule" Word.UIntN.leNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Bool
+/-- The native `Word.UIntN.land` for compiled code (`wiz_word_and`, runtime/). -/
+extern "wiz_word_and" Word.UIntN.landNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.lor` for compiled code (`wiz_word_or`, runtime/). -/
+extern "wiz_word_or" Word.UIntN.lorNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.xor` for compiled code (`wiz_word_xor`, runtime/). -/
+extern "wiz_word_xor" Word.UIntN.xorNative : {0 w : Nat} → Word.UIntN w → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.not` for compiled code (`wiz_word_not`, runtime/). -/
+extern "wiz_word_not" Word.UIntN.notNative : {ω w : Nat} → Word.UIntN w → Word.UIntN w
+/-- The native `Word.UIntN.shiftLeft` for compiled code (`wiz_word_shl`, runtime/). -/
+extern "wiz_word_shl" Word.UIntN.shiftLeftNative : {ω w : Nat} → Word.UIntN w → Word.NatObj → Word.UIntN w
+/-- The native `Word.UIntN.shiftRight` for compiled code (`wiz_word_lshr`, runtime/). -/
+extern "wiz_word_lshr" Word.UIntN.shiftRightNative : {0 w : Nat} → Word.UIntN w → Word.NatObj → Word.UIntN w
+/-- The native `Word.UIntN.testBit` for compiled code (`wiz_word_bit`, runtime/). -/
+extern "wiz_word_bit" Word.UIntN.testBitNative : {0 w : Nat} → Word.UIntN w → Word.NatObj → Bool
+/-- The native `Word.UIntN.msb` for compiled code (`wiz_word_msb`, runtime/). -/
+extern "wiz_word_msb" Word.UIntN.msbNative : {ω w : Nat} → Word.UIntN w → Bool
+/-- The native `Word.UIntN.resize` for compiled code (`wiz_word_zext`, runtime/). -/
+extern "wiz_word_zext" Word.UIntN.resizeNative : {0 w : Nat} → (ω v : Nat) → Word.UIntN w → Word.UIntN v
+/-- The native `Word.UIntN.toIntN` for compiled code (`wiz_word_cast`, runtime/). -/
+extern "wiz_word_cast" Word.UIntN.toIntNNative : {0 w : Nat} → Word.UIntN w → Word.IntN w
+/-- The native `Word.IntN.shiftRight` for compiled code (`wiz_word_ashr`, runtime/): its Wiz
+body allocates through `Word.IntN.not`/`Word.IntN.below`. -/
+extern "wiz_word_ashr" Word.IntN.shiftRightNative : {ω w : Nat} → Word.IntN w → Word.NatObj → Word.IntN w
+/-- The native `Word.IntN.lt` for compiled code (`wiz_word_slt`, runtime/): its Wiz body
+allocates through `Word.IntN.isNeg`/`Word.IntN.toNat`. -/
+extern "wiz_word_slt" Word.IntN.ltNative : {ω w : Nat} → Word.IntN w → Word.IntN w → Bool
+attribute [implemented_by Word.UIntN.ofNatNative] Word.UIntN.ofNat
+attribute [implemented_by Word.UIntN.addNative] Word.UIntN.add
+attribute [implemented_by Word.UIntN.subNative] Word.UIntN.sub
+attribute [implemented_by Word.UIntN.mulNative] Word.UIntN.mul
+attribute [implemented_by Word.UIntN.divNative] Word.UIntN.div
+attribute [implemented_by Word.UIntN.modNative] Word.UIntN.mod
+attribute [implemented_by Word.UIntN.beqNative] Word.UIntN.beq
+attribute [implemented_by Word.UIntN.ltNative] Word.UIntN.lt
+attribute [implemented_by Word.UIntN.leNative] Word.UIntN.le
+attribute [implemented_by Word.UIntN.landNative] Word.UIntN.land
+attribute [implemented_by Word.UIntN.lorNative] Word.UIntN.lor
+attribute [implemented_by Word.UIntN.xorNative] Word.UIntN.xor
+attribute [implemented_by Word.UIntN.notNative] Word.UIntN.not
+attribute [implemented_by Word.UIntN.shiftLeftNative] Word.UIntN.shiftLeft
+attribute [implemented_by Word.UIntN.shiftRightNative] Word.UIntN.shiftRight
+attribute [implemented_by Word.UIntN.testBitNative] Word.UIntN.testBit
+attribute [implemented_by Word.UIntN.msbNative] Word.UIntN.msb
+attribute [implemented_by Word.UIntN.resizeNative] Word.UIntN.resize
+attribute [implemented_by Word.UIntN.toIntNNative] Word.UIntN.toIntN
 -- The signed operations whose Wiz bodies allocate: keep the native instructions.
-attribute [implemented_by IntN.shiftRightNative] IntN.shiftRight
-attribute [implemented_by IntN.ltNative] IntN.lt
+attribute [implemented_by Word.IntN.shiftRightNative] Word.IntN.shiftRight
+attribute [implemented_by Word.IntN.ltNative] Word.IntN.lt

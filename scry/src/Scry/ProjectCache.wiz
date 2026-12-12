@@ -248,28 +248,28 @@ def Scry.ProjectCache.preDigest (pre : String) : String := Nat.repr (Scry.Identi
 
 /-- Mix a string into a running hash (scry's identity hash: multiply then add; the
 constants are FNV's, see `Scry.Identity`). -/
-def Scry.ProjectCache.digestStr (h : U64) (s : String) : U64 :=
-  List.foldl (fun acc c => Scry.Identity.fnvStep acc (U64.ofNat (Char.code c)))
-    (Scry.Identity.fnvStep h (U64.ofNat (String.length s))) (String.chars s)
+def Scry.ProjectCache.digestStr (h : Word.U64) (s : String) : Word.U64 :=
+  List.foldl (fun acc c => Scry.Identity.fnvStep acc (Word.U64.ofNat (Char.code c)))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (String.length s))) (String.chars s)
 
 /-- Mix an intern table (its names, in id order) into a running hash. -/
-def Scry.ProjectCache.digestTable (h : U64) (t : Intern.InternTable) : U64 :=
+def Scry.ProjectCache.digestTable (h : Word.U64) (t : Intern.InternTable) : Word.U64 :=
   List.foldl (fun acc s => Scry.ProjectCache.digestStr acc s) h (Intern.InternTable.toList t)
 
-/-- Mix a `U32` column, with its length, into a running hash. -/
-def Scry.ProjectCache.digestU32 (h : U64) (a : WordArray.U32Array) : U64 :=
-  WordArray.U32Array.foldl (fun acc x => Scry.Identity.fnvStep acc (U64.ofNat (UIntN.toNat x)))
-    (Scry.Identity.fnvStep h (U64.ofNat (WordArray.U32Array.size a))) a
+/-- Mix a `Word.U32` column, with its length, into a running hash. -/
+def Scry.ProjectCache.digestU32 (h : Word.U64) (a : WordArray.U32Array) : Word.U64 :=
+  WordArray.U32Array.foldl (fun acc x => Scry.Identity.fnvStep acc (Word.U64.ofNat (Word.UIntN.toNat x)))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (WordArray.U32Array.size a))) a
 
-/-- Mix a `U64` column, with its length, into a running hash. -/
-def Scry.ProjectCache.digestU64 (h : U64) (a : WordArray.U64Array) : U64 :=
+/-- Mix a `Word.U64` column, with its length, into a running hash. -/
+def Scry.ProjectCache.digestU64 (h : Word.U64) (a : WordArray.U64Array) : Word.U64 :=
   WordArray.U64Array.foldl (fun acc x => Scry.Identity.fnvStep acc x)
-    (Scry.Identity.fnvStep h (U64.ofNat (WordArray.U64Array.size a))) a
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (WordArray.U64Array.size a))) a
 
 /-- Mix a list of naturals (with its length) into a running hash. -/
-def Scry.ProjectCache.digestNats (h : U64) (xs : List Nat) : U64 :=
-  List.foldl (fun acc n => Scry.Identity.fnvStep acc (U64.ofNat n))
-    (Scry.Identity.fnvStep h (U64.ofNat (List.length xs))) xs
+def Scry.ProjectCache.digestNats (h : Word.U64) (xs : List Nat) : Word.U64 :=
+  List.foldl (fun acc n => Scry.Identity.fnvStep acc (Word.U64.ofNat n))
+    (Scry.Identity.fnvStep h (Word.U64.ofNat (List.length xs))) xs
 
 /-- The lowering cache's preprocessing digest: the preprocessed text **and the line map**
 (`lineStart`/`lineFile`/`lineOrig`), the original paths and texts. `Scry.ProjectCache.preDigest` (the
@@ -283,7 +283,7 @@ def Scry.ProjectCache.lowerPreDigest (pre : Scry.Preprocessed) : String :=
   let h3 := Scry.ProjectCache.digestNats h2 pre.lineStart;
   let h4 := Scry.ProjectCache.digestNats h3 pre.lineFile;
   let h5 := Scry.ProjectCache.digestNats h4 pre.lineOrig;
-  Nat.repr (UIntN.toNat h5)
+  Nat.repr (Word.UIntN.toNat h5)
 
 /-- A digest of **every** column of a CST store, including the intern tables and the
 child CSR. `CstStore.render`/`ofText` does not write `nextSib` or the child CSR
@@ -316,7 +316,7 @@ def Scry.ProjectCache.cstFullDigest (s : Scry.CstStore) : String :=
   let h19 := Scry.ProjectCache.digestU32 h18 s.relArity;
   let h20 := Scry.ProjectCache.digestU32 h19 s.relOff;
   let h21 := Scry.ProjectCache.digestU32 h20 s.relTuples;
-  Nat.repr (UIntN.toNat h21)
+  Nat.repr (Word.UIntN.toNat h21)
 
 /-- Create a directory and its missing parents. -/
 partial def Scry.ProjectCache.mkdirp (dir : String) : Sys.EIO Unit :=
@@ -1352,13 +1352,13 @@ structure Scry.ProjectCache.FindingsCacheStats where
   rows : Nat
   bySeverity : List (Nat × Nat)
   /-- The Quire generation this run's rows were committed at (0 for JSON/disabled). -/
-  generation : U64
+  generation : Word.U64
 
 /-- The human findings-index line (`findings index: backend=quire reason=hit rows=2 …`). -/
 def Scry.ProjectCache.FindingsCacheStats.line (s : Scry.ProjectCache.FindingsCacheStats) : String :=
   "findings index: backend=" ++ s.backend ++ " reason=" ++ s.reason
     ++ " rows=" ++ Nat.repr s.rows
-    ++ " gen=" ++ Nat.repr (UIntN.toNat s.generation)
+    ++ " gen=" ++ Nat.repr (Word.UIntN.toNat s.generation)
     ++ " bySeverity=" ++ String.intercalate ","
       (List.map (fun p => Nat.repr p.2) s.bySeverity)
 
@@ -1393,7 +1393,7 @@ def Scry.ProjectCache.findingsSave (cache : Scry.ProjectCache.CacheOpts) (id : S
 (a warm run is O(1), not a page walk); JSON parses the document, which is the format's
 cost. A missing, truncated or garbage file is a clean `error`. -/
 def Scry.ProjectCache.findingsProbe (cache : Scry.ProjectCache.CacheOpts) (id : String) :
-    Sys.EIO (Except String (Nat × U64 × U64)) :=
+    Sys.EIO (Except String (Nat × Word.U64 × Word.U64)) :=
   let p := Scry.ProjectCache.findingsCachePath cache id;
   match cache.backend with
   | .json => do
@@ -1402,7 +1402,7 @@ def Scry.ProjectCache.findingsProbe (cache : Scry.ProjectCache.CacheOpts) (id : 
     | .error e => Sys.EIO.pure (.error e)
     | .ok rows =>
       let ks := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
-      Sys.EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, U64.ofNat 0))
+      Sys.EIO.pure (.ok (List.length ks, Scry.QuireFindings.fiPrint ks, Word.U64.ofNat 0))
   | .quire => Scry.QuireFindings.fiProbe p
 
 /-- The index hit: how many findings have `severity`. `quire` answers through the
@@ -1412,7 +1412,7 @@ def Scry.ProjectCache.findingsQuery (cache : Scry.ProjectCache.CacheOpts) (id : 
   let p := Scry.ProjectCache.findingsCachePath cache id;
   match cache.backend with
   | .json => Scry.QuireFindings.fiCountSeverityJson p severity
-  | .quire => Scry.QuireFindings.fiCountSeverityQuire p (U32.ofNat severity)
+  | .quire => Scry.QuireFindings.fiCountSeverityQuire p (Word.U32.ofNat severity)
 
 /-- The severity counts of `rows`: the numbers a query must reproduce. -/
 def Scry.ProjectCache.severityCounts (rows : List Scry.QuireFindings.FindingsIndexRow) : List (Nat × Nat) :=
@@ -1423,11 +1423,11 @@ def Scry.ProjectCache.severityCounts (rows : List Scry.QuireFindings.FindingsInd
 JSON). `corrupt` removes a damaged Quire image before the fresh commit; a valid store or
 a cold file is appended to. -/
 def Scry.ProjectCache.findingsSaveRun (cache : Scry.ProjectCache.CacheOpts) (id : String)
-    (rows : List Scry.QuireFindings.FindingsIndexRow) (corrupt : Bool) : Sys.EIO U64 :=
+    (rows : List Scry.QuireFindings.FindingsIndexRow) (corrupt : Bool) : Sys.EIO Word.U64 :=
   match cache.backend with
   | .json => do
     Scry.ProjectCache.findingsSave cache id rows;
-    Sys.EIO.pure (U64.ofNat 0)
+    Sys.EIO.pure (Word.U64.ofNat 0)
   | .quire => do
     match corrupt with
     | .true => Sys.FS.removeAll (Scry.ProjectCache.findingsCachePath cache id)
@@ -1444,14 +1444,14 @@ def Scry.ProjectCache.cacheFindings (cache : Scry.ProjectCache.CacheOpts) (id : 
   let rows := Scry.QuireFindings.fiDedupe rows0;
   let want := List.map Scry.QuireFindings.FindingsIndexRow.key rows;
   let stats := Scry.ProjectCache.FindingsCacheStats.mk (Scry.ProjectCache.CacheBackend.show cache.backend) ""
-    (List.length rows) (Scry.ProjectCache.severityCounts rows) (U64.ofNat 0);
+    (List.length rows) (Scry.ProjectCache.severityCounts rows) (Word.U64.ofNat 0);
   match cache.enabled with
   | .false => Sys.EIO.pure { stats with reason := "disabled" }
   | .true => do
     loaded ← Scry.ProjectCache.findingsProbe cache id;
     match loaded with
     | .ok pr => match Bool.and (Nat.beq pr.1 (List.length want))
-          (UIntN.beq pr.2.1 (Scry.QuireFindings.fiPrint want)) with
+          (Word.UIntN.beq pr.2.1 (Scry.QuireFindings.fiPrint want)) with
       | .true => Sys.EIO.pure { stats with reason := "hit", generation := pr.2.2 }
       | .false => do
         Scry.ProjectCache.mkdirp cache.dir;

@@ -126,14 +126,14 @@ def Hdl.BitPack.BitVec.toNat_ofNat_lt (W n : Nat) (h : Nat.lt n (Nat.pow 2 W) = 
 
 /-- `BitVec.ofNat W x.toNat = x`. -/
 def Hdl.BitPack.BitVec.ofNat_toNat {0 W : Nat} (x : BitVec W) : BitVec.ofNat W x.toNat = x :=
-  UIntN.ext (BitVec.ofNat W x.toNat) x
+  Word.UIntN.ext (BitVec.ofNat W x.toNat) x
     (Logic.Eq.trans (BitVec.toNat_ofNat W x.toNat)
-      (Logic.Eq.trans (BitBlast.Bits.mod_pow W x.toNat) (Bits.low_of_lt W x.toNat (UIntN.toNat_lt x))))
+      (Logic.Eq.trans (BitBlast.Bits.mod_pow W x.toNat) (Bits.low_of_lt W x.toNat (Word.UIntN.toNat_lt x))))
 
 /-- `BitVec.ofNat w n = v` when the low `w` bits of `n` are `v`'s bits. -/
 def Hdl.BitPack.BitVec.ofNat_low {0 w : Nat} (n : Nat) (v : BitVec w)
     (h : BitBlast.Bits.low w n = BitVec.toNat v) : BitVec.ofNat w n = v :=
-  UIntN.ext (BitVec.ofNat w n) v
+  Word.UIntN.ext (BitVec.ofNat w n) v
     (Logic.Eq.trans (BitVec.toNat_ofNat w n) (Logic.Eq.trans (BitBlast.Bits.mod_pow w n) h))
 
 -- ## One field

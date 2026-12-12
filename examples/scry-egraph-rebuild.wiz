@@ -20,7 +20,7 @@ def ga : Scry.Egraph.EGraph :=
   let gd := Scry.Egraph.EGraph.add gc.1 (Scry.Egraph.ENode.mk 5 [fd.2]);
   gd.1
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
   match Scry.Egraph.EGraph.classOf g n with
@@ -28,7 +28,7 @@ def classOfD (g : Scry.Egraph.EGraph) (n : Scry.Egraph.ENode) (d : Nat) : Nat :=
   | .some c => c
 
 def main : Nat :=
-  let rows : List (List U64) := [[u 0, u 1], [u 1, u 2], [u 2, u 3]];
+  let rows : List (List Word.U64) := [[u 0, u 1], [u 1, u 2], [u 2, u 3]];
   let before := Scry.Egraph.EGraph.numClasses ga;
   let m := Scry.Egraph.EGraph.mergeFacts ga rows;
   let cfa := classOfD m.1 (Scry.Egraph.ENode.mk 4 [0]) 900;

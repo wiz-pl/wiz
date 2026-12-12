@@ -233,8 +233,8 @@ def jsGroup : Group where
         jsRun ("import IO\ndef main : Nat := UInt64.toNat (UInt64.add " ++
           "(UInt64.ofNat 18446744073709551615) (UInt64.ofNat 2))") "1" },
     { name := "UIntN is a masked BigInt at its width", run := fun _ =>
-        jsRun ("import Word\ndef main : Nat := UIntN.toNat " ++
-          "(UIntN.add (UIntN.ofNat 8 250) (UIntN.ofNat 8 10))") "4" },
+        jsRun ("import Word\ndef main : Nat := Word.UIntN.toNat " ++
+          "(Word.UIntN.add (Word.UIntN.ofNat 8 250) (Word.UIntN.ofNat 8 10))") "4" },
     { name := "IO.println and IO.print (do, the world, wiz_io_*)", run := fun _ =>
         jsStdout ("import Prelude\nimport IO\ndef main : IO Unit := do\n  IO.println \"hello\";\n" ++
           "  IO.println (Nat.toString 42);\n  IO.print \"no newline\"") "hello\n42\nno newline" },

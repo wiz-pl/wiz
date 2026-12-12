@@ -17,7 +17,7 @@ differ in what is trusted:
 
     def trans (a b c : Nat) (h₁ : Nat.lt a b = .true) (h₂ : Nat.lt b c = .true) :
         Nat.lt a c = .true := by smt
-    def nn (x : UIntN 8) : UIntN.not (UIntN.not x) = x := by smt
+    def nn (x : Word.UIntN 8) : Word.UIntN.not (Word.UIntN.not x) = x := by smt
 
 `smt` is a tactic (lib/Prelude.wiz, over the request `Tac.smt`). It is accepted only
 
@@ -51,19 +51,19 @@ SMT operations or sorts.
 **The fragment.** Propositions (`→`, `¬`, `∧`, `∨`, `↔`, `True`, `False`, equations),
 `Bool` (`Bool.and/or/not/xor`, comparisons), `Nat` as integers `≥ 0` (`+ *`, `succ`,
 `pred`, `max`, truncated `-`, and `/`, `%` with Wiz's `x / 0 = 0`, `x % 0 = x`), and words
-`UIntN w` with a numeral width as `(_ BitVec w)` (arithmetic, bitwise operations, shifts and
+`Word.UIntN w` with a numeral width as `(_ BitVec w)` (arithmetic, bitwise operations, shifts and
 `testBit` by numerals, comparisons, `ofNat`, `toNat`). A subterm outside it becomes an
 *atom* (a fresh constant; equal terms are the same constant): sound, since a formula valid
 for an arbitrary value is valid for this one. Hypotheses outside it are dropped.
 
 **Words are bit vectors because they are in range — and the translation checks it.**
-Mapping `UIntN w` to `(_ BitVec w)` is sound only if every value is below `2^w`, where
+Mapping `Word.UIntN w` to `(_ BitVec w)` is sound only if every value is below `2^w`, where
 Word's definitions are the bit-vector operations. Since 22l the constructor carries that
 proof. The translator does not assume it: `Smt.sealedPrivate` requires both the
-`seal:UIntN` registration and the private constructor, `sortOfChecked` refuses any other
-`UIntN`-sorted type, and a `Nat` literal outside `[0, 2^w)` at a word sort is an error
-(R3; group *smt* has the negative control). Before 22l the kernel's `UIntN 8` had values
-like `ofBitsTrusted 300`, on which `UIntN.not (UIntN.not x) = x` is false (the kernel
+`seal:Word.UIntN` registration and the private constructor, `sortOfChecked` refuses any other
+`Word.UIntN`-sorted type, and a `Nat` literal outside `[0, 2^w)` at a word sort is an error
+(R3; group *smt* has the negative control). Before 22l the kernel's `Word.UIntN 8` had values
+like `ofBitsTrusted 300`, on which `Word.UIntN.not (Word.UIntN.not x) = x` is false (the kernel
 refuted it), so the prototype required a range hypothesis per word.
 
 **What is trusted**: the solver (named in the axiom) and the translation (one Lean file,
@@ -179,17 +179,17 @@ clauses hold under `σ` itself). No axioms.
 ## 28d: `bv_decide`: words, bit-blasted (a fragment: bitwise, `+ -`, shifts, `<ᵤ ≤ᵤ`)
 
     import BvDecide
-    def t (x y z : UIntN 8) : UIntN.land x (UIntN.lor y z) = UIntN.lor (UIntN.land x y) (UIntN.land x z) := by bv_decide
+    def t (x y z : Word.UIntN 8) : Word.UIntN.land x (Word.UIntN.lor y z) = Word.UIntN.lor (Word.UIntN.land x y) (Word.UIntN.land x z) := by bv_decide
 
-An equation of words `UIntN w` / `BitVec w` (`w` a numeral) becomes 28c's circuit: bit `i`
-of a word expression `e` is the node whose value is `Bits.bit (UIntN.toNat e) i`, an
+An equation of words `Word.UIntN w` / `BitVec w` (`w` a numeral) becomes 28c's circuit: bit `i`
+of a word expression `e` is the node whose value is `Bits.bit (Word.UIntN.toNat e) i`, an
 operation's bit is a gate over its operands' bits, and **the node's proof is the
 operation's lemma** (`Bits.wland_bit x y i : bit (land x y) i = bit x i && bit y i`), which
 the kernel checks like any gate. Other words are inputs; closed words (numerals) are
 constants, their bits computed (`refl`). The output node is `Bits.eqUpTo (toNat lhs)
 (toNat rhs) w`, and `Bits.word_ext` turns it into `lhs = rhs` (two numbers below `2^w`
 with the same bits are equal; the range comes from 22l). No axioms: `#print axioms` lists
-only `UIntN`'s seal and its natives, as for any use of words.
+only `Word.UIntN`'s seal and its natives, as for any use of words.
 
 lib/BitBlast.wiz has the lemmas, all at any width: `n = 2 (half n) + odd n`, `Nat.div n 2
 = half n` and `Nat.isOdd n = odd n` (through `Nat.divGo`'s fuel), the bits of
@@ -207,13 +207,13 @@ Shifts by a numeral `k` move bits (`Bits.wshl_hi`/`wshr_in`) and fill with `fals
 numerals, which the kernel computes, so the tactic passes `Sat.trivial`.
 
 **Comparisons.** A goal may also be an equation of booleans (as for `sat_decide`) that
-compares words: `UIntN.lt/le` (`BitVec.ult/ule`) become a chain from the low bit up,
+compares words: `Word.UIntN.lt/le` (`BitVec.ult/ule`) become a chain from the low bit up,
 `Bits.ltc c A B (i+1) = (¬a_i ∧ b_i) ∨ (a_i = b_i ∧ ltc c A B i)`, and
 `Bits.wlt_bits`/`wle_bits` (by induction on the width, through `n = 2 (half n) + odd n`)
 say the chain is `<` (`c = false`) or `≤` (`c = true`) of numbers below `2^w`. The
 comparisons become nodes first, and `sat_decide`'s reflection of the connectives finds them.
 
-    def c (x : UIntN 8) : UIntN.lt x (UIntN.add x (UIntN.ofNat 8 1)) = Bool.not (UIntN.le (UIntN.ofNat 8 255) x) := by bv_decide
+    def c (x : Word.UIntN 8) : Word.UIntN.lt x (Word.UIntN.add x (Word.UIntN.ofNat 8 1)) = Bool.not (Word.UIntN.le (Word.UIntN.ofNat 8 255) x) := by bv_decide
 
 **Fragment**: `land/lor/xor/not/add/sub/neg`, `shiftLeft/shiftRight` by numerals,
 `lt/le`, under their `BitVec` names too, and closed words. Not yet: `*`, `/`, `%`, signed
@@ -230,9 +230,9 @@ there is no equation of `Bool` to bit-blast. A closed *word* equation is fine (i
 numerals are bits, computed by `refl`).
 
 **Tests.** The group *smt* keeps the cases: bitwise goals, arithmetic and shifts at widths
-1, 3 and 4 (both the `UIntN` and the `BitVec` names, and the shift boundaries `k = 0`
+1, 3 and 4 (both the `Word.UIntN` and the `BitVec` names, and the shift boundaries `k = 0`
 and `k = w`), and comparisons in Boolean goals; `#print axioms` checks that a proof rests
-only on `UIntN`'s seal and its natives, never on `smt`'s axiom or a `sorry`.
+only on `Word.UIntN`'s seal and its natives, never on `smt`'s axiom or a `sorry`.
 
 **Kernel cost** (light probes, noise-level; distributivity of `&&&` over `|||`, three
 words, over the time to import the libraries): 4 bits ≈ 2 s, 8 bits ≈ 10 s, 16 bits ≈ 58 s.

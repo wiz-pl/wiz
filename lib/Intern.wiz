@@ -6,13 +6,13 @@ import Logic
 # Intern
 
 Interned strings (`import Intern`): an `Intern.InternTable` gives each distinct string a
-small id, a `U32`, so that strings compare and hash as words (equal ids, equal
+small id, a `Word.U32`, so that strings compare and hash as words (equal ids, equal
 strings, within one table). Ids are stable: a string keeps its id as more are
 interned, and ids are handed out in order, 0, 1, 2, … A table is a functional value,
 updated in place when it is unique (as `StrMap`); keep one per program or per
 analysis, and key `U64Map`s (lib/WordMap.wiz) or index `U32Array`s by the ids.
 
-The model. A table is a map from a string to its id, `mk (ids : PMap String U32)`: ids
+The model. A table is a map from a string to its id, `mk (ids : PMap String Word.U32)`: ids
 are `0, 1, 2, …`, handed out in order, and the module keeps them distinct and contiguous
 (the constructor is private). `intern` is a `PMap` lookup and insert, so it is O(log n)
 comparisons in the kernel, under `#eval` and under `#run`, not a scan of all the strings.
@@ -37,42 +37,42 @@ the map from a string to its id, in first-occurrence order
 
 -- the strings by first occurrence, each with the next id (so duplicates keep the id of
 -- their first occurrence, as the C `of_list` does)
-private def Intern.InternTable.addStrs : PMap String U32 → List String → PMap String U32
+private def Intern.InternTable.addStrs : PMap String Word.U32 → List String → PMap String Word.U32
   | m, .nil => m
   | m, .cons s rest => match Data.PMap.find m s with
     | .some _ => Intern.InternTable.addStrs m rest
-    | .none => Intern.InternTable.addStrs (Data.PMap.insert m s (U32.ofNat (Data.PMap.size m))) rest
+    | .none => Intern.InternTable.addStrs (Data.PMap.insert m s (Word.U32.ofNat (Data.PMap.size m))) rest
 
 sealed inductive Intern.InternTable where
-  | private mk (ids : PMap String U32)
+  | private mk (ids : PMap String Word.U32)
 
 -- the map from a string to its id
-private def Intern.InternTable.ids : Intern.InternTable → PMap String U32
+private def Intern.InternTable.ids : Intern.InternTable → PMap String Word.U32
   | .mk m => m
 -- the map of a list of strings, indexed from 0
-private def Intern.InternTable.ofStrs (strs : List String) : PMap String U32 :=
+private def Intern.InternTable.ofStrs (strs : List String) : PMap String Word.U32 :=
   Intern.InternTable.addStrs Data.PMap.empty strs
 -- the ids of a map, as a map from the id to the string
-private def Intern.InternTable.byId (m : PMap String U32) : PMap Nat String :=
+private def Intern.InternTable.byId (m : PMap String Word.U32) : PMap Nat String :=
   Data.PMap.foldl (fun acc s id => Data.PMap.insert acc id.toNat s) Data.PMap.empty m
 -- the strings of a map, by id
-private def Intern.InternTable.strsOf (m : PMap String U32) : List String :=
+private def Intern.InternTable.strsOf (m : PMap String Word.U32) : List String :=
   List.map (fun e => e.2) (Data.PMap.toList (Intern.InternTable.byId m))
 
 -- the table of a list of strings: ids in list order, 0, 1, 2, …
 def Intern.InternTable.ofList (strs : List String) : Intern.InternTable := .mk (Intern.InternTable.ofStrs strs)
 def Intern.InternTable.empty : Intern.InternTable := Intern.InternTable.ofList .nil
 -- `s`'s id, if it has one
-def Intern.InternTable.find (t : Intern.InternTable) (s : String) : Option U32 := Data.PMap.find t.ids s
+def Intern.InternTable.find (t : Intern.InternTable) (s : String) : Option Word.U32 := Data.PMap.find t.ids s
 -- the table with `s`, and `s`'s id (a new one, `size t`, if `s` is new)
-def Intern.InternTable.intern (t : Intern.InternTable) (s : String) : Intern.InternTable × U32 :=
+def Intern.InternTable.intern (t : Intern.InternTable) (s : String) : Intern.InternTable × Word.U32 :=
   match Intern.InternTable.find t s with
   | .some i => (t, i)
   | .none =>
-    let i := U32.ofNat (Data.PMap.size t.ids);
+    let i := Word.U32.ofNat (Data.PMap.size t.ids);
     (.mk (Data.PMap.insert t.ids s i), i)
 -- the string with id `i`, or ""
-def Intern.InternTable.lookupL : List (String × U32) → Nat → String
+def Intern.InternTable.lookupL : List (String × Word.U32) → Nat → String
   | .nil, _ => ""
   | .cons e rest, i => match Nat.beq e.2.toNat i with
     | .true => e.1
@@ -80,18 +80,18 @@ def Intern.InternTable.lookupL : List (String × U32) → Nat → String
 -- the strings, by id (compiled code calls `toListNative`, the C list directly)
 def Intern.InternTable.toList (t : Intern.InternTable) : List String := Intern.InternTable.strsOf t.ids
 def Intern.InternTable.size (t : Intern.InternTable) : Nat := List.length (Intern.InternTable.toList t)
-def Intern.InternTable.lookup (t : Intern.InternTable) (i : U32) : String :=
+def Intern.InternTable.lookup (t : Intern.InternTable) (i : Word.U32) : String :=
   Intern.InternTable.lookupL (Data.PMap.toList t.ids) i.toNat
 -- (Wiz functions over the operations above)
 -- the ids of a list of strings, interning each
-def Intern.InternTable.internAll : Intern.InternTable → List String → Intern.InternTable × List U32
+def Intern.InternTable.internAll : Intern.InternTable → List String → Intern.InternTable × List Word.U32
   | t, .nil => (t, .nil)
   | t, .cons s rest =>
     let p := Intern.InternTable.intern t s;
     let q := Intern.InternTable.internAll p.1 rest;
     (q.1, .cons p.2 q.2)
 
--- a `String` passed to C as the Wiz value itself (as `NatObj`), not as a C string
+-- a `String` passed to C as the Wiz value itself (as `Word.NatObj`), not as a C string
 def Intern.StringObj : Type := String
 -- The C table is the compiled representation of a table: `ofList` builds it from the
 -- strings in id order, and `toList` reads them back. `empty`, `ofList`, `toList` and the
@@ -101,9 +101,9 @@ extern "wiz_itab_of_list" Intern.InternTable.ofListNative : List String → Inte
 extern "wiz_itab_to_list" Intern.InternTable.toListNative : Intern.InternTable → List String
 attribute [implemented_by Intern.InternTable.ofListNative] Intern.InternTable.ofList
 attribute [implemented_by Intern.InternTable.toListNative] Intern.InternTable.toList
-extern "wiz_itab_find" Intern.InternTable.findNative : Intern.InternTable → Intern.StringObj → Option U32
-extern "wiz_itab_intern" Intern.InternTable.internNative : Intern.InternTable → Intern.StringObj → Intern.InternTable × U32
-extern "wiz_itab_lookup" Intern.InternTable.lookupNative : Intern.InternTable → U32 → Intern.StringObj
+extern "wiz_itab_find" Intern.InternTable.findNative : Intern.InternTable → Intern.StringObj → Option Word.U32
+extern "wiz_itab_intern" Intern.InternTable.internNative : Intern.InternTable → Intern.StringObj → Intern.InternTable × Word.U32
+extern "wiz_itab_lookup" Intern.InternTable.lookupNative : Intern.InternTable → Word.U32 → Intern.StringObj
 attribute [implemented_by Intern.InternTable.findNative] Intern.InternTable.find
 attribute [implemented_by Intern.InternTable.internNative] Intern.InternTable.intern
 attribute [implemented_by Intern.InternTable.lookupNative] Intern.InternTable.lookup

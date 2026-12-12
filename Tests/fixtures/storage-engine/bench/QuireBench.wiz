@@ -23,8 +23,8 @@ line, a path id and a function id. Strings are interned (the design's `lib/Inter
 precedent), so the record is the numeric projection a findings query uses.
 -/
 
-def u64 (n : Nat) : U64 := U64.ofNat n
-def u32 (n : Nat) : U32 := U32.ofNat n
+def u64 (n : Nat) : Word.U64 := Word.U64.ofNat n
+def u32 (n : Nat) : Word.U32 := Word.U32.ofNat n
 
 /-- Whether a commit outcome succeeded. -/
 def succeeded (o : Scry.QuireStorage.Outcome) : Bool :=
@@ -33,8 +33,8 @@ def succeeded (o : Scry.QuireStorage.Outcome) : Bool :=
   | .rejected _ => .false
 
 /-- Findings schema: rule (field 0) and state (field 2), both non-unique. -/
-def ruleIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 0) (U32.ofNat 0) .false
-def stateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (U32.ofNat 1) (U32.ofNat 2) .false
+def ruleIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 0) (Word.U32.ofNat 0) .false
+def stateIndex : Scry.QuireStorage.IndexDef := Scry.QuireStorage.IndexDef.mk (Word.U32.ofNat 1) (Word.U32.ofNat 2) .false
 def schema : List Scry.QuireStorage.IndexDef := [ruleIndex, stateIndex]
 
 /-- `count = line + path*2^20 + function*2^34 + severity*2^48`. -/

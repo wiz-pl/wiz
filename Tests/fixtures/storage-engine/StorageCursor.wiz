@@ -15,9 +15,9 @@ cursor is linear, so a query does not make the transaction linear.
 Three shapes, one type:
 
 * a table scan is `Cursor Scry.QuireStorage.Node` and fetches every primary node;
-* an index scan is `Cursor U64` Optic.over the index entries (keys and primary ids, no node
+* an index scan is `Cursor Word.U64` Optic.over the index entries (keys and primary ids, no node
   fetch), and `Cursor.follow` is the composite optic that follows each key to its node;
-* an index-only scan is the same `Cursor U64` with the projection in the plan and no
+* an index-only scan is the same `Cursor Word.U64` with the projection in the plan and no
   `follow`: the plan records `indexOnly = true` and never calls `Scry.QuireStorage.Snapshot.fetch`, so
   its `Scry.QuireCore.Cost.nodes` is zero.
 
@@ -36,7 +36,7 @@ pages; the API does not change.
 
 /-- The index keys in `kr`, in increasing order (the index is ordered, so a range is a
 contiguous slice of `WordMap.U64Map.keys`). -/
-def Scry.QuireStorage.Root.indexKeysInRange (r : Scry.QuireStorage.Root) (ix : U64) (kr : Scry.QuireCore.KeyRange) : List U64 :=
+def Scry.QuireStorage.Root.indexKeysInRange (r : Scry.QuireStorage.Root) (ix : Word.U64) (kr : Scry.QuireCore.KeyRange) : List Word.U64 :=
   List.filter (fun v => Scry.QuireCore.KeyRange.contains kr v) (WordMap.U64Map.keys (Scry.QuireStorage.Root.indexOf r ix))
 
 /-- The index entries in `kr`: `(key, primary id)` pairs. This reads no primary node;
@@ -70,9 +70,9 @@ def Scry.QuireStorage.Snapshot.tableCursor (s : Scry.QuireStorage.Snapshot) : Cu
 -- ## Index scans (primary keys, then the composite)
 
 /-- An index scan Optic.over `kr` yielding the **primary keys** in the index entries (the
-prototype's `Cursor U64` for an index scan). No primary node is fetched; `indexOnly` is
+prototype's `Cursor Word.U64` for an index scan). No primary node is fetched; `indexOnly` is
 true because the projection is a field of the index entry. -/
-def Scry.QuireStorage.Snapshot.indexCursorRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.QuireStorage.Snapshot) : Cursor U64 :=
+def Scry.QuireStorage.Snapshot.indexCursorRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.QuireStorage.Snapshot) : Cursor Word.U64 :=
   Cursor.fromEntries (Scry.QuireCore.Source.index d.field d.unique)
     (Scry.QuireStorage.Snapshot.indexEntries d kr s)
     (fun e _ => Option.some e.id)
@@ -83,7 +83,7 @@ def Scry.QuireStorage.Snapshot.indexCursorRange (d : Scry.QuireStorage.IndexDef)
 /-- An index-only scan Optic.over `kr` yielding the **indexed field** (the index key). This
 is the projection the brief means by an index-only scan: the entry carries the value,
 so the primary node is never touched. -/
-def Scry.QuireStorage.Snapshot.indexOnlyRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.QuireStorage.Snapshot) : IndexOnly U64 :=
+def Scry.QuireStorage.Snapshot.indexOnlyRange (d : Scry.QuireStorage.IndexDef) (kr : Scry.QuireCore.KeyRange) (s : Scry.QuireStorage.Snapshot) : IndexOnly Word.U64 :=
   Cursor.fromEntries (Scry.QuireCore.Source.index d.field d.unique)
     (Scry.QuireStorage.Snapshot.indexEntries d kr s)
     (fun e _ => Option.some e.key)
@@ -92,13 +92,13 @@ def Scry.QuireStorage.Snapshot.indexOnlyRange (d : Scry.QuireStorage.IndexDef) (
     (Option.some (Scry.QuireStorage.Snapshot.rerangeOf d s kr))
 
 /-- An index scan for one key (equality range). -/
-def Scry.QuireStorage.Snapshot.indexCursor (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Cursor U64 :=
+def Scry.QuireStorage.Snapshot.indexCursor (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Cursor Word.U64 :=
   Scry.QuireStorage.Snapshot.indexCursorRange d (Scry.QuireCore.KeyRange.eq v) s
 
 /-- The composite: follow each primary key to its node (the index→table optic). A key
 the primary map does not have is skipped: the index is derived, so under repair it can
 lag, and the primary map is the source of truth. -/
-def Cursor.follow (s : Scry.QuireStorage.Snapshot) (1 c : Cursor U64) : Cursor Scry.QuireStorage.Node :=
+def Cursor.follow (s : Scry.QuireStorage.Snapshot) (1 c : Cursor Word.U64) : Cursor Scry.QuireStorage.Node :=
   Cursor.followKeys (Scry.QuireStorage.Snapshot.fetch s) (fun _ n => n) c
 
 /-- An index scan whose elements are nodes. -/
@@ -111,14 +111,14 @@ def Scry.QuireStorage.Snapshot.indexNodesAll (d : Scry.QuireStorage.IndexDef) (s
   Scry.QuireStorage.Snapshot.indexNodesRange d Scry.QuireCore.KeyRange.all s
 
 /-- An index scan whose elements are nodes, for one key. -/
-def Scry.QuireStorage.Snapshot.indexNodes (d : Scry.QuireStorage.IndexDef) (v : U64) (s : Scry.QuireStorage.Snapshot) : Cursor Scry.QuireStorage.Node :=
+def Scry.QuireStorage.Snapshot.indexNodes (d : Scry.QuireStorage.IndexDef) (v : Word.U64) (s : Scry.QuireStorage.Snapshot) : Cursor Scry.QuireStorage.Node :=
   Scry.QuireStorage.Snapshot.indexNodesRange d (Scry.QuireCore.KeyRange.eq v) s
 
 -- ## Pushdown
 
 /-- Push an inspectable predicate into an index-only plan (the key *is* the indexed
 field); a literal plan keeps it as a post-filter. -/
-def Cursor.filterKey (pred : Scry.QuireCore.KeyPred) (1 c : Cursor U64) : Cursor U64 :=
+def Cursor.filterKey (pred : Scry.QuireCore.KeyPred) (1 c : Cursor Word.U64) : Cursor Word.U64 :=
   Cursor.pushKeyAny pred (fun k => Scry.QuireCore.KeyPred.test pred k) .false c
 
 /-- Push a predicate on `d.field` into a followed index scan: the range tightens and the
@@ -130,7 +130,7 @@ def Cursor.filterOnNode (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.
     (fun n => Scry.QuireCore.KeyPred.test pred (Scry.QuireStorage.Node.field n d.field.toNat)) .true c
 
 /-- An index-only query with a pushed predicate: the plan has the range, no node read. -/
-def Scry.QuireStorage.Snapshot.indexOnlyWhere (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.QuireStorage.Snapshot) : IndexOnly U64 :=
+def Scry.QuireStorage.Snapshot.indexOnlyWhere (d : Scry.QuireStorage.IndexDef) (pred : Scry.QuireCore.KeyPred) (s : Scry.QuireStorage.Snapshot) : IndexOnly Word.U64 :=
   Cursor.filterKey pred (Scry.QuireStorage.Snapshot.indexOnlyRange d Scry.QuireCore.KeyRange.all s)
 
 /-- An index→primary query with a pushed predicate. -/

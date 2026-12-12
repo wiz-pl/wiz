@@ -319,14 +319,14 @@ def runTextSuffix (n : Nat) : Nat := suffixPasses (textOf n) chunk 3 0
 
 -- ## sorting (the read-back of `U64Map`, whose keys are sorted)
 
-def sortKey (n y : Nat) : U64 := U64.ofNat (Nat.mod y (Nat.mul 4 n))
+def sortKey (n y : Nat) : Word.U64 := Word.U64.ofNat (Nat.mod y (Nat.mul 4 n))
 def sortInsert (n : Nat) : Nat → Nat → U64Map Nat → U64Map Nat
   | .zero, _, m => m
   | .succ k, x, m =>
     let y := next x;
     sortInsert n k y (U64Map.insert m (sortKey n y) k)
 
-def digestPairs : List (U64 × Nat) → Nat → Nat
+def digestPairs : List (Word.U64 × Nat) → Nat → Nat
   | .nil, acc => acc
   | .cons e es, acc => digestPairs es (digest acc (Nat.add e.1.toNat e.2))
 

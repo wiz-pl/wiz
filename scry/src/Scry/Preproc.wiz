@@ -215,12 +215,12 @@ structure Scry.ByteMap where
 
 /-- `a` with one character index per byte of `c` (a helper of `Scry.ByteMap.ofString`). -/
 def Scry.byteMapChar (c : Char) (i : Nat) (a : WordArray.U32Array) : WordArray.U32Array :=
-  WordArray.U32Array.pushN (U32.ofNat i) (Scry.utf8Length (Char.code c)) a
+  WordArray.U32Array.pushN (Word.U32.ofNat i) (Scry.utf8Length (Char.code c)) a
 
 /-- Push one index per byte of each character, then the character count (a helper of
 `Scry.ByteMap.ofString`). -/
 def Scry.byteMapGo : List Char → Nat → WordArray.U32Array → WordArray.U32Array
-  | .nil, i, a => WordArray.U32Array.push a (U32.ofNat i)
+  | .nil, i, a => WordArray.U32Array.push a (Word.U32.ofNat i)
   | .cons c cs, i, a => Scry.byteMapGo cs (Nat.succ i) (Scry.byteMapChar c i a)
 
 /-- The byte→character map of `text`, built in one pass over its characters. -/
@@ -236,7 +236,7 @@ count). -/
 def Scry.ByteMap.charOfByte (m : Scry.ByteMap) (offset : Nat) : Nat :=
   let n := WordArray.U32Array.size m.byteToChar;
   match Nat.lt offset n with
-  | .true => UIntN.toNat (WordArray.U32Array.get m.byteToChar offset)
+  | .true => Word.UIntN.toNat (WordArray.U32Array.get m.byteToChar offset)
   | .false => Nat.sub n 1
 
 /-- The number of characters. -/
@@ -473,11 +473,11 @@ structure Scry.SpanIndex where
 
 /-- The characters of `s` as words. -/
 def Scry.wordsOf (s : String) : WordArray.U32Array :=
-  List.foldl (fun a c => WordArray.U32Array.push a (U32.ofNat (Char.code c))) WordArray.U32Array.empty (String.chars s)
+  List.foldl (fun a c => WordArray.U32Array.push a (Word.U32.ofNat (Char.code c))) WordArray.U32Array.empty (String.chars s)
 
 /-- A list of naturals as a `WordArray.U64Array`. -/
 def Scry.u64sOf (l : List Nat) : WordArray.U64Array :=
-  List.foldl (fun a n => WordArray.U64Array.push a (U64.ofNat n)) WordArray.U64Array.empty l
+  List.foldl (fun a n => WordArray.U64Array.push a (Word.U64.ofNat n)) WordArray.U64Array.empty l
 
 /-- One `Scry.FileIndex` per file (texts, line tables and byte maps are parallel lists). -/
 def Scry.fileIndexes : List String → List (List Nat) → List Scry.ByteMap → List Scry.FileIndex
@@ -509,7 +509,7 @@ def Scry.SpanIndex.file (ix : Scry.SpanIndex) (f : Nat) : Scry.FileIndex :=
 /-- `WordArray.U64Array.getD` as a `Nat`. -/
 def Scry.u64At (a : WordArray.U64Array) (i : Nat) (d : Nat) : Nat :=
   match Nat.lt i (WordArray.U64Array.size a) with
-  | .true => UIntN.toNat (WordArray.U64Array.get a i)
+  | .true => Word.UIntN.toNat (WordArray.U64Array.get a i)
   | .false => d
 
 /-- Binary search: the largest `i` in `[lo, hi]` with `starts[i] <= off` (`lo` when none). -/
@@ -518,7 +518,7 @@ partial def Scry.lineIndexAt (starts : WordArray.U64Array) (off : Nat) (lo hi : 
   | .false => lo
   | .true =>
     let mid := Nat.div (Nat.add (Nat.add lo hi) 1) 2;
-    match Nat.le (UIntN.toNat (WordArray.U64Array.get starts mid)) off with
+    match Nat.le (Word.UIntN.toNat (WordArray.U64Array.get starts mid)) off with
     | .true => Scry.lineIndexAt starts off mid hi
     | .false => Scry.lineIndexAt starts off lo (Nat.sub mid 1)
 
@@ -552,14 +552,14 @@ def Scry.cutLen (size s k : Nat) : Nat :=
 def Scry.sliceText (a : WordArray.U32Array) (start len : Nat) : String :=
   match Nat.beq len 0 with
   | .true => ""
-  | .false => String.ofChars (List.map (fun x => Char.mk (UIntN.toNat x))
+  | .false => String.ofChars (List.map (fun x => Char.mk (Word.UIntN.toNat x))
       (WordArray.U32Array.toList (WordArray.U32Array.slice a start len)))
 
 /-- Are words `a[i, i+n)` and `b[j, j+n)` equal? -/
 partial def Scry.wordsEqGo (a b : WordArray.U32Array) (i j n : Nat) : Bool :=
   match n with
   | .zero => .true
-  | .succ k => match UIntN.beq (WordArray.U32Array.get a i) (WordArray.U32Array.get b j) with
+  | .succ k => match Word.UIntN.beq (WordArray.U32Array.get a i) (WordArray.U32Array.get b j) with
     | .false => .false
     | .true => Scry.wordsEqGo a b (Nat.succ i) (Nat.succ j) k
 

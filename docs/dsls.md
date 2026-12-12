@@ -155,7 +155,7 @@ command macro reports at the node it names (`Syntax.errorAt path`, 22j). Message
 what the DSL expects: `if n then …` at `n : Nat` is
 `the value matched has type Nat, which has no constructor .true (…); the condition of
 `if`, `&&` and `||` is a Bool`; Feral's front end reports in Feral's terms (`type
-mismatch: expected Bool, found U64`, E0499 …); an x-tactic's failure starts with its name
+mismatch: expected Bool, found Word.U64`, E0499 …); an x-tactic's failure starts with its name
 (`xsimpl: …`).
 
 ## Writing a DSL: the conventions

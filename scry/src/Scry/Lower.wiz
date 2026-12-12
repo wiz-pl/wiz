@@ -87,7 +87,7 @@ structure Scry.Lower.Cst where
 
 /-- The text of words `[start, start + len)` as a string. -/
 def Scry.Lower.Cst.wordsText (a : WordArray.U32Array) (start len : Nat) : String :=
-  String.ofChars (List.map (fun x => Char.mk (UIntN.toNat x))
+  String.ofChars (List.map (fun x => Char.mk (Word.UIntN.toNat x))
     (WordArray.U32Array.toList (WordArray.U32Array.slice a start len)))
 
 /-- The view of a *preprocessed* shim store: every node's span is mapped back through

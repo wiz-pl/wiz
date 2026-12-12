@@ -29,10 +29,10 @@ second representation.
 /-- FNV-1a over a string's code points, starting from the offset basis. A hash is only a
 bucket selector: `Scry.Index.NameMap` compares the stored names with `String.eq`, so a
 collision cannot change an answer. -/
-def Scry.Index.hashName (s : String) : U64 :=
+def Scry.Index.hashName (s : String) : Word.U64 :=
   List.foldl (fun h c =>
-    UIntN.mul (UIntN.xor h (U64.ofNat (Char.code c))) (U64.ofNat 1099511628211))
-    (U64.ofNat 14695981039346656037) (String.chars s)
+    Word.UIntN.mul (Word.UIntN.xor h (Word.U64.ofNat (Char.code c))) (Word.U64.ofNat 1099511628211))
+    (Word.U64.ofNat 14695981039346656037) (String.chars s)
 
 /-- A string-keyed map. The `buckets` field is private to this module's operations; the
 stored lists are the authoritative values. Insertion prepends to a bucket, so building

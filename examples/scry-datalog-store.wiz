@@ -3,7 +3,7 @@ import Scry.Store
 -- and grow by relation number, lattice relations keep one value per key, and a lattice
 -- key that was never set reads as the caller's bottom. `main` is the digest.
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 
 def main : Nat :=
   let r0 := Scry.Store.TupleRel.insert Scry.Store.TupleRel.empty [u 1, u 2];

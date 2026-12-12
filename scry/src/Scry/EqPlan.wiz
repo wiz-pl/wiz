@@ -117,12 +117,12 @@ def Scry.Plan.pairsFor {L : Type} (p : Scry.Plan L) (rel : Nat) : List Scry.EqPa
 
 /-- The rows an equality relation contributes to sort `s`: for every fact in a relation
 with two `eqsort` columns of sort `s`, the two column values. -/
-def Scry.eqPairRow (args : List U64) (pr : Scry.EqPair) : List U64 :=
-  List.cons (WordArray.List.getD args pr.a (U64.ofNat 0))
-    (List.cons (WordArray.List.getD args pr.b (U64.ofNat 0)) .nil)
+def Scry.eqPairRow (args : List Word.U64) (pr : Scry.EqPair) : List Word.U64 :=
+  List.cons (WordArray.List.getD args pr.a (Word.U64.ofNat 0))
+    (List.cons (WordArray.List.getD args pr.b (Word.U64.ofNat 0)) .nil)
 
 def Scry.Plan.rowsForSort {L : Type} (p : Scry.Plan L) (s : Nat)
-    (facts : List (Scry.Eval.PFact L)) : List (List U64) :=
+    (facts : List (Scry.Eval.PFact L)) : List (List Word.U64) :=
   List.foldr (fun f acc =>
     List.append (List.map (Scry.eqPairRow f.args)
       (List.filter (fun pr => Nat.beq pr.sort s) (Scry.Plan.pairsFor p f.rel))) acc)
@@ -148,13 +148,13 @@ def Scry.Plan.mergeTuples {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
 /-- Rewrite one column value through its sort's union-find (ordinary columns pass
 through). -/
 def Scry.Plan.canonValue {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (rel col : Nat) (v : U64) : U64 :=
+    (rel col : Nat) (v : Word.U64) : Word.U64 :=
   match Scry.EqCols.sortAt p.eqs rel col with
   | .none => v
-  | .some s => U64.ofNat (Scry.Egraph.EGraph.find (sorts.graph s) (UIntN.toNat v))
+  | .some s => Word.U64.ofNat (Scry.Egraph.EGraph.find (sorts.graph s) (Word.UIntN.toNat v))
 
 def Scry.Plan.canonRowFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (rel : Nat) : Nat → List U64 → List U64
+    (rel : Nat) : Nat → List Word.U64 → List Word.U64
   | _, .nil => .nil
   | i, .cons v vs =>
     .cons (Scry.Plan.canonValue p sorts rel i v)
@@ -162,12 +162,12 @@ def Scry.Plan.canonRowFrom {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
 
 /-- A row with every `eqsort` column replaced by its class representative. -/
 def Scry.Plan.canonRow {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts)
-    (rel : Nat) (row : List U64) : List U64 :=
+    (rel : Nat) (row : List Word.U64) : List Word.U64 :=
   Scry.Plan.canonRowFrom p sorts rel 0 row
 
 /-- Rewrite and deduplicate one tuple relation. -/
 def Scry.Plan.canonRowsGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat) :
-    List (List U64) → Scry.Store.TupleRel → Bool → Scry.Store.TupleRel × Bool
+    List (List Word.U64) → Scry.Store.TupleRel → Bool → Scry.Store.TupleRel × Bool
   | .nil, acc, changed => (acc, changed)
   | .cons row rest, acc, changed =>
     let row' := Scry.Plan.canonRow p sorts rel row;
@@ -187,7 +187,7 @@ def Scry.emptyLat {L : Type} (rel : Nat) : Scry.Store.LatRel L :=
   Scry.Store.Db.latAt (Scry.Store.Db.empty) rel
 
 def Scry.Plan.canonLatGo {L : Type} (p : Scry.Plan L) (sorts : Scry.EqSorts) (rel : Nat) :
-    List (List U64 × L) → Scry.Store.LatRel L → Bool → Scry.Store.LatRel L × Bool
+    List (List Word.U64 × L) → Scry.Store.LatRel L → Bool → Scry.Store.LatRel L × Bool
   | .nil, acc, changed => (acc, changed)
   | .cons e rest, acc, changed =>
     let key' := Scry.Plan.canonRow p sorts rel e.1;

@@ -29,7 +29,7 @@ def rowsOf : List Scry.QuireFindings.FindingsIndexRow :=
 
 def sameKeys (a b : List Scry.QuireFindings.FindingKey) : Bool :=
   Bool.and (Nat.beq (List.length a) (List.length b))
-    (UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))
+    (Word.UIntN.beq (Scry.QuireFindings.fiPrint a) (Scry.QuireFindings.fiPrint b))
 
 def main : IO Unit := Sys.EIO.toIO (do
   tmp ← Sys.FS.createTempDir;

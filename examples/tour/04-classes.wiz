@@ -27,7 +27,7 @@ def shout {A : Type} [Describe A] (a : A) : String := Describe.describe a ++ "!"
 -- `+` is `Add.add` and a numeral is `OfNat.ofNat`: the same syntax at every numeric type
 #term (2 : Int) - 5
 #term (-3 : Int) * 4 + 2
-#term UIntN.toNat ((250 : U8) + 10)      -- words wrap around
+#term Word.UIntN.toNat ((250 : Word.U8) + 10)      -- words wrap around
 def sum {A : Type} [Add A] [OfNat A 0] : List A → A
   | .nil => 0
   | .cons x xs => x + sum xs

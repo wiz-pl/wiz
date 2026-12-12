@@ -82,11 +82,11 @@ line.
 
 ## The subset, in one paragraph
 
-A kernel is a scalar function `f (i : Nat) (a b : Array U32) : U32`; the host applies it
+A kernel is a scalar function `f (i : Nat) (a b : Array Word.U32) : Word.U32`; the host applies it
 at every index, and `i < arrayLength(&out)` is the only control flow the emitter adds.
-Types are `U32`, `Bool`, `Nat` (index only) and `Array U32` (parameters only). Terms are
+Types are `Word.U32`, `Bool`, `Nat` (index only) and `Array Word.U32` (parameters only). Terms are
 variables, `let` (emitted as a WGSL `let`), `match` on `Bool`, acyclic calls to other
-kernels, `U32.ofNat`, `UIntN.add/sub/mul/land/lor/xor/lt/le/beq`, and
+kernels, `Word.U32.ofNat`, `Word.UIntN.add/sub/mul/land/lor/xor/lt/le/beq`, and
 `Array.getD buf i 0` (the zero default is the WGSL out-of-range read). There is no
 allocation, no recursion (direct or mutual), no closure, no constructor, no `Nat`
 arithmetic, no division (Wiz defines `a / 0 = 0`, WGSL does not), no float, and no

@@ -137,7 +137,7 @@ query here is at a point that uses `var` (an access's pointer, a copy's source, 
 condition), which is exactly where the index has the reaching definitions. -/
 def Scry.Bounds.boundsReaching (info : Scry.Analysis.FnInfo) (point var : Nat) : List Nat :=
   match info.rd with
-  | .nil => Scry.Analysis.mapListGet info.depIdx (UIntN.toNat (Scry.Analysis.depKey point var))
+  | .nil => Scry.Analysis.mapListGet info.depIdx (Word.UIntN.toNat (Scry.Analysis.depKey point var))
   | _ => Scry.Analysis.rdForVar info.defs info.rd point var
 
 def Scry.Bounds.boundsValNat (v : Scry.Wil.Val) : Option Nat :=
@@ -705,8 +705,8 @@ def Scry.Bounds.boundsFactsOfFunc (pt : Scry.PointsTo.PtResult) (r : Scry.RuleTa
 /-- Add the guard/use/before rows to a function's EDB. -/
 def Scry.Bounds.addBoundsFacts (st : Scry.Eval.State Nat) (f : Scry.Bounds.BoundsFacts) : Scry.Eval.State Nat :=
   let st := List.foldr (fun row acc =>
-    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtGuard (List.map U64.ofNat row)) st f.guards;
+    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtGuard (List.map Word.U64.ofNat row)) st f.guards;
   let st := List.foldr (fun row acc =>
-    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtUse (List.map U64.ofNat row)) st f.uses;
+    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtUse (List.map Word.U64.ofNat row)) st f.uses;
   List.foldr (fun row acc =>
-    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtBefore (List.map U64.ofNat row)) st f.before
+    Scry.Eval.State.addTuple acc Scry.RuleTaint.rtBefore (List.map Word.U64.ofNat row)) st f.before

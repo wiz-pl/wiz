@@ -299,13 +299,13 @@ def Scry.TaintCmd.lineStartsBytesGo (b : Bytes) (n : Nat) : Nat → WordArray.U3
   | .succ k, acc =>
     let i := Nat.sub n (Nat.succ k);
     let acc' := match Nat.beq (Bytes.get b i) 10 with
-      | .true => WordArray.U32Array.push acc (U32.ofNat (Nat.succ i))
+      | .true => WordArray.U32Array.push acc (Word.U32.ofNat (Nat.succ i))
       | .false => acc;
     Scry.TaintCmd.lineStartsBytesGo b n k acc'
 
 def Scry.TaintCmd.lineStartsOf (text : String) : WordArray.U32Array :=
   let b := Bytes.ofString text;
-  Scry.TaintCmd.lineStartsBytesGo b (Bytes.size b) (Bytes.size b) (WordArray.U32Array.ofList [(U32.ofNat 0)])
+  Scry.TaintCmd.lineStartsBytesGo b (Bytes.size b) (Bytes.size b) (WordArray.U32Array.ofList [(Word.U32.ofNat 0)])
 
 /-- A text with the two indexes a span→location conversion needs: the byte→character
 map (columns are characters, spans are bytes) and the byte offset of each line start.
@@ -329,7 +329,7 @@ def Scry.TaintCmd.lineColFrom (idx : Scry.TaintCmd.TextIndex) (off : Nat) : Nat 
   | .true => (1, Nat.succ (Scry.ByteMap.charOfByte idx.map off))
   | .false =>
     let i := Scry.CstStore.lineIndexGo starts off 0 (Nat.sub n 1);
-    let lo := UIntN.toNat (WordArray.U32Array.get starts i);
+    let lo := Word.UIntN.toNat (WordArray.U32Array.get starts i);
     (Nat.succ i, Scry.ByteMap.colOf idx.map off lo)
 
 /-- The old signature, kept for callers that only have the text (it builds the byte map

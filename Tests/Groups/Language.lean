@@ -546,17 +546,17 @@ def languageGroup : Group where
           "def F : Nat → Type\n  | 0 => Bool\n  | _ => Nat\ndef f0 : F 0 := .true\ndef f5 : F 5 := 7")
           ["10", "11", "5", "10", "5", "4", "1", "1", "2", "3", "0"] },
     { name := "13q: literal patterns on words (UIntN, a definition of it) and strings, with a catch-all", run := fun _ =>
-        okLib ("import Word\nimport Text\ndef op (b : U8) : Nat := match b with\n  | 0x3F => 1\n  | 0 => 2\n  | _ => 3\n" ++
+        okLib ("import Word\nimport Text\ndef op (b : Word.U8) : Nat := match b with\n  | 0x3F => 1\n  | 0 => 2\n  | _ => 3\n" ++
           "#term op 63\n#term op 0\n#term op 9\n" ++
-          "def BV (n : Nat) : Type := UIntN n\ndef g : BV 4 → Nat\n  | 15 => 1\n  | x => Nat.add 100 x.toNat\n#term g 15\n#term g 3\n" ++
-          "def two (a : U8) (n : Nat) : Nat := match a, n with\n  | 1, 0 => 10\n  | 1, k+1 => k\n  | _, _ => 0\n" ++
+          "def BV (n : Nat) : Type := Word.UIntN n\ndef g : BV 4 → Nat\n  | 15 => 1\n  | x => Nat.add 100 x.toNat\n#term g 15\n#term g 3\n" ++
+          "def two (a : Word.U8) (n : Nat) : Nat := match a, n with\n  | 1, 0 => 10\n  | 1, k+1 => k\n  | _, _ => 0\n" ++
           "#term two 1 0\n#term two 1 5\n#term two 2 0\n" ++
           "def s : String → Nat\n  | \"a\" => 1\n  | \"bc\" => 2\n  | _ => 0\n#term s \"bc\"\n#term s \"b\"")
           ["1", "2", "3", "1", "103", "10", "4", "0", "2", "0"] },
     { name := "13q: literal pattern errors", run := fun _ => do
-        failsLibW "import Word\ndef f (b : U8) : Nat := match b with\n  | 0 => 1\n  | 1 => 2"
-          "a match on literals of type U8 needs a catch-all case"
-        failsLibW "import Word\ndef f (b : U8) : Nat := match b with\n  | n + 1 => 1\n  | _ => 2"
+        failsLibW "import Word\ndef f (b : Word.U8) : Nat := match b with\n  | 0 => 1\n  | 1 => 2"
+          "a match on literals of type Word.U8 needs a catch-all case"
+        failsLibW "import Word\ndef f (b : Word.U8) : Nat := match b with\n  | n + 1 => 1\n  | _ => 2"
           "a pattern `n + k` needs a Nat"
         failsLib "import Prelude\ninductive Color where\n  | red\n  | green\ndef f : Color → Nat\n  | 0 => 1\n  | _ => 2"
           "a literal pattern needs Nat, or a type T with literals and an equality test"
@@ -566,7 +566,7 @@ def languageGroup : Group where
           "the numeral pattern 300 is too large"
         failsLib "import Prelude\ndef f (m : Nat) : Nat → Nat\n  | n + m => 1\n  | _ => 2"
           "a pattern `p + k` needs a numeral `k`"
-        failsLibW "import Word\ndef f (b : U8) : Nat := match b with\n  | 0 => 1\n  | .mk _ => 2\n  | _ => 3"
+        failsLibW "import Word\ndef f (b : Word.U8) : Nat := match b with\n  | 0 => 1\n  | .mk _ => 2\n  | _ => 3"
           "can't be mixed with other patterns" },
     { name := "recursion over a family at a concrete index", run := fun _ =>
         okLib ("import Prelude\ndef len : SyntaxF .false → Nat\n  | .nil => 0\n  | .cons _ xs => Nat.succ (len xs)\n" ++
@@ -684,8 +684,8 @@ def languageGroup : Group where
     { name := "... numerals in a list literal are elaborated at the element type (7e)", run := fun _ => do
         let lib ← preludeLoader
         let int ← IO.FS.readFile "lib/Int.wiz"
-        let input := "import Word\nimport Int\n#term ([1, 2] : List U8)\n#term ([1, 2] : List Int)\n" ++
-          "def w : List U8 := [255, 1 + 2]\n#term w"
+        let input := "import Word\nimport Int\n#term ([1, 2] : List Word.U8)\n#term ([1, 2] : List Int)\n" ++
+          "def w : List Word.U8 := [255, 1 + 2]\n#term w"
         let s := runFrontend (R := ZeroOneMany) input { trustedModule := Tests.libModule, loader := fun m => if m == "Int" then some int else lib m }
         let errs := (s.messages.filter (·.severity == .error)).map fun m => m.render input
         unless errs.isEmpty do throw (IO.userError s!"unexpected errors:\n{"\n".intercalate errs.toList}")

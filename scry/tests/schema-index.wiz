@@ -20,7 +20,7 @@ def allowedNames (specs : List C.FieldSpec) : List String :=
 
 def round : String := match C.Kind.ofName "call_expression" with
   | .none => "no call_expression"
-  | .some k => match C.Kind.ofIdx (UIntN.toNat (C.Kind.sym k)) with
+  | .some k => match C.Kind.ofIdx (Word.UIntN.toNat (C.Kind.sym k)) with
     | .none => "no ofIdx"
     | .some k2 => match C.Kind.beq k k2 with
       | .true => C.Kind.name k

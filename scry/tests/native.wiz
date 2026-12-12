@@ -61,5 +61,5 @@ def main : IO Unit := Sys.EIO.toIO (do
   Sys.EIO.lift (checkNat "csr offsets" (WordArray.U32Array.size cst.childOff) 56);
   Sys.EIO.lift (checkNat "csr arcs" (WordArray.U32Array.size cst.children) 54);
   first ← Sys.EIO.lift (Scry.Native.firstChildColumn st);
-  Sys.EIO.lift (checkNat "root first child" (UIntN.toNat (WordArray.U32Array.get first 0)) 2);
+  Sys.EIO.lift (checkNat "root first child" (Word.UIntN.toNat (WordArray.U32Array.get first 0)) 2);
   malformed)

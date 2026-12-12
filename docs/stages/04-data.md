@@ -567,13 +567,13 @@ As-patterns at the same size (`x@.zero`) are accepted.
 
 ```wiz no-check
 def refute (e : List Nat = List Bool) : Empty := absurd (((e.2.1.2 'cons).1).2.1.2 'succ)
-def ne (e : UIntN 8 = UIntN 16) : Empty := absurd ((e.1.1.2 16).1 (refl 16))
+def ne (e : Word.UIntN 8 = Word.UIntN 16) : Empty := absurd ((e.1.1.2 16).1 (refl 16))
 #reduce fun (h : List A = List B) (x y : A) => (cast h [x, y] : List B)   -- [cast _ x, cast _ y]
 ```
 
 Until now `μ D i = μ D' i'` computed only for one family (the same description,
 compared syntactically) and was stuck otherwise, so `List Nat = List Bool` could be
-neither proved nor refuted, and neither could `UIntN 8 = UIntN 16`. Now the kernel
+neither proved nor refuted, and neither could `Word.UIntN 8 = Word.UIntN 16`. Now the kernel
 compares the **codes** (as in Pujet–Tabareau's universe of codes), in both kernels:
 
 | equation | computes to |

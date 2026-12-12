@@ -13,7 +13,7 @@ rebalancing rotations).
 The representation is a size-balanced binary search tree (a weight-balanced tree, after
 Adams; the same scheme as Haskell's `Data.Map`), with the subtree size stored in each
 node. Keys are ordered by a `Compare` instance: `compare k k'` is `.lt`, `.eq` or `.gt`
-(lib/Compare.wiz, which also has the `Nat`, `U64` and `String` instances). Any other key
+(lib/Compare.wiz, which also has the `Nat`, `Word.U64` and `String` instances). Any other key
 type gets one by defining its `Compare` instance. (`U64Map` in lib/WordMap.wiz is the
 specialised, in-place when unique map with a native hash-table backend; `PMap` is the
 pure model `U64Map` is defined against, see `wiz-notes/persistent-data.md`.)

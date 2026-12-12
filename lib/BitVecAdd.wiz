@@ -9,7 +9,7 @@ The 34-bit carry/borrow adder in word form (`import BitVecAdd`).
 computation: the carry in is a low bit, the operands are `{a, 1}` and `{b', sub}`
 (`b' = b`, or `~b` when subtracting), and the result is bits 1 … 32 of the sum
 (`slice 1 32`). At values this is not `BitVec.add`/`BitVec.sub` for symbolic `a b`: the
-kernel sees a `concat`/`slice` over a 34-bit `UIntN` and two `BitBlast.Bits.low`s. The bridge
+kernel sees a `concat`/`slice` over a 34-bit `Word.UIntN` and two `BitBlast.Bits.low`s. The bridge
 here is the *same* normal form as `lib/BitVecShift.wiz`: everything is a `BitBlast.Bits.low` of a
 `Nat` expression, and the two steps that matter are
 
@@ -230,7 +230,7 @@ def BitVecAdd.BitVec.adcW1 (a : BitVec 32) :
       (BitBlast.Bits.congr (fun t => BitBlast.Bits.low 34 t) (BitVecAdd.BitVec.catToNat a (BitVec.ofNat 1 1)))
       (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul a.toNat 2) 1) rfl)
-        (BitVecAdd.Bits.low33_cat a.toNat (UIntN.toNat_lt a))))
+        (BitVecAdd.Bits.low33_cat a.toNat (Word.UIntN.toNat_lt a))))
 
 /-- The adding operand's value: `2 b` (`{b, 0}`). -/
 def BitVecAdd.BitVec.adcW2_zero (b : BitVec 32) :
@@ -243,7 +243,7 @@ def BitVecAdd.BitVec.adcW2_zero (b : BitVec 32) :
         (BitVecAdd.BitVec.catToNat (BitVecAdd.BitVec.adcB (BitVec.ofNat 1 0) b) (BitVec.ofNat 1 0)))
       (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul (BitVecAdd.BitVec.adcB (BitVec.ofNat 1 0) b).toNat 2) 0) rfl)
-        (BitVecAdd.Bits.low33_cat0 b.toNat (UIntN.toNat_lt b))))
+        (BitVecAdd.Bits.low33_cat0 b.toNat (Word.UIntN.toNat_lt b))))
 
 /-- The subtracting operand's value: `2 ~b` (`{~b, 1}`). -/
 def BitVecAdd.BitVec.adcW2_one (b : BitVec 32) :
@@ -256,7 +256,7 @@ def BitVecAdd.BitVec.adcW2_one (b : BitVec 32) :
         (BitVecAdd.BitVec.catToNat (BitVecAdd.BitVec.adcB (BitVec.ofNat 1 1) b) (BitVec.ofNat 1 1)))
       (Logic.Eq.trans
         (Bits.low_low_rev 33 34 (Nat.add (Nat.mul (BitVecAdd.BitVec.adcB (BitVec.ofNat 1 1) b).toNat 2) 1) rfl)
-        (BitVecAdd.Bits.low33_cat (BitVec.not b).toNat (UIntN.toNat_lt (BitVec.not b)))))
+        (BitVecAdd.Bits.low33_cat (BitVec.not b).toNat (Word.UIntN.toNat_lt (BitVec.not b)))))
 
 -- ## The 34-bit sum's value
 
@@ -321,7 +321,7 @@ def BitVecAdd.BitVec.adc_one_toNat (a b : BitVec 32) :
   let eWnot : NB = BitBlast.Bits.ncompl 32 B := BitBlast.Bits.wnot_val b;
   let eNB : Nat.add NB 1 = Nat.sub (Nat.pow 2 32) B :=
     Logic.Eq.trans (Nat.add_one NB)
-      (Logic.Eq.trans (BitBlast.Bits.congr Nat.succ eWnot) (Logic.Eq.symm (BitBlast.Bits.sub_pow 32 B (UIntN.toNat_lt b))));
+      (Logic.Eq.trans (BitBlast.Bits.congr Nat.succ eWnot) (Logic.Eq.symm (BitBlast.Bits.sub_pow 32 B (Word.UIntN.toNat_lt b))));
   Logic.Eq.trans
     (BitBlast.Bits.wofNat_val 32 (Nat.div (BitVecAdd.BitVec.adcForm (BitVec.ofNat 1 1) a b).toNat 2))
     (Logic.Eq.trans
@@ -345,14 +345,14 @@ def BitVecAdd.BitVec.adc_one_toNat (a b : BitVec 32) :
 /-- The 34-bit adder with carry-in 0 is `BitVec.add`. -/
 def BitVecAdd.BitVec.adc_zero (a b : BitVec 32) :
     BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) a b = BitVec.add a b :=
-  UIntN.ext (BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) a b) (BitVec.add a b)
+  Word.UIntN.ext (BitVecAdd.BitVec.adc (BitVec.ofNat 1 0) a b) (BitVec.add a b)
     (Logic.Eq.trans (BitVecAdd.BitVec.adc_zero_toNat a b)
       (Logic.Eq.symm (BitBlast.Bits.wofNat_val 32 (Nat.add a.toNat b.toNat))))
 
 /-- The 34-bit adder with carry-in 1 is `BitVec.sub`. -/
 def BitVecAdd.BitVec.adc_one (a b : BitVec 32) :
     BitVecAdd.BitVec.adc (BitVec.ofNat 1 1) a b = BitVec.sub a b :=
-  UIntN.ext (BitVecAdd.BitVec.adc (BitVec.ofNat 1 1) a b) (BitVec.sub a b)
+  Word.UIntN.ext (BitVecAdd.BitVec.adc (BitVec.ofNat 1 1) a b) (BitVec.sub a b)
     (Logic.Eq.trans (BitVecAdd.BitVec.adc_one_toNat a b)
       (Logic.Eq.symm (BitBlast.Bits.wofNat_val 32 (Nat.add a.toNat (Nat.sub (Nat.pow 2 32) b.toNat)))))
 

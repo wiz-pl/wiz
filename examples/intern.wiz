@@ -1,6 +1,6 @@
 import Intern
 -- Interned strings (lib/Intern.wiz): ids by first occurrence, lookups, the same under
--- the interpreter (the model: `PMap String U32`) and compiled (the natives: a hash
+-- the interpreter (the model: `PMap String Word.U32`) and compiled (the natives: a hash
 -- index). Group `natives`.
 
 def next (x : Nat) : Nat := Nat.mod (x * 1103515245 + 12345) 2147483648
@@ -28,4 +28,4 @@ def main : Nat :=
   let u := (Intern.InternTable.intern t "new").1;
   r.2 + 3 * Intern.InternTable.size t + 5 * Intern.InternTable.size u +
     7 * List.foldl (fun a s => Nat.mod (a * 17 + strsum s) 1000000007) 0 (Intern.InternTable.toList t) +
-    11 * strsum (Intern.InternTable.lookup t (U32.ofNat 3)) + 13 * strsum (Intern.InternTable.lookup u (U32.ofNat 999))
+    11 * strsum (Intern.InternTable.lookup t (Word.U32.ofNat 3)) + 13 * strsum (Intern.InternTable.lookup u (Word.U32.ofNat 999))

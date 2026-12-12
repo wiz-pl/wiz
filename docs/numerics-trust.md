@@ -39,33 +39,33 @@ block plus the one assert in `unwrapped` and the `gmpSrcHash` helper, nothing el
 
 ## R3 — make the SMT range assumption explicit
 
-`UIntN w` is proof-carrying since 22l: a sealed inductive whose private constructor
+`Word.UIntN w` is proof-carrying since 22l: a sealed inductive whose private constructor
 takes an erased proof `toNat < 2^w` (`lib/Word.wiz`). `Wiz/Smt/Translate.lean` maps it
 to `(_ BitVec w)`, where the range is a *sort* invariant. That invariant was assumed;
 it is now **checked**:
 
-* `Smt.sealedPrivate g "UIntN"` requires both halves of the seal: the `seal:UIntN`
-  registration and `UIntN.mk` in `Globals.privates`.
-* `sortOfChecked` wraps every `sortOf` use in the translator: a `UIntN`-sorted type
+* `Smt.sealedPrivate g "Word.UIntN"` requires both halves of the seal: the `seal:Word.UIntN`
+  registration and `Word.UIntN.mk` in `Globals.privates`.
+* `sortOfChecked` wraps every `sortOf` use in the translator: a `Word.UIntN`-sorted type
   that is not the library's sealed, privately-constructed type is refused with
-  "`UIntN` is not sealed with a private constructor; its range invariant … would be
+  "`Word.UIntN` is not sealed with a private constructor; its range invariant … would be
   assumed, not checked". Without the check, a look-alike `Word` module with a public
   constructor would be read as an in-range bit vector: a hypothesis that cannot hold
   becomes satisfiable, and its negation is an **unsound `unsat`** that closes a false
   goal.
 * A `Nat` literal met at a bit-vector sort is emitted exactly (`(_ bv n w)`) when
   `n < 2^w` and is an **error** otherwise, rather than abstracted to a fresh variable.
-  This is unreachable while `UIntN` is sealed; it is the second, local belt.
+  This is unreachable while `Word.UIntN` is sealed; it is the second, local belt.
 
 Tests (`Tests/Smt.lean`, group `smt`):
 
 * "R3: a word type that is not sealed with a private constructor is refused…": a fake
-  `Word` whose `UIntN.not` is constant 0. With the range assumed, Z3 proves
+  `Word` whose `Word.UIntN.not` is constant 0. With the range assumed, Z3 proves
   `not (not x) = x` unsat and `smt` accepts it; with the check, the translation refuses
   the type. This is the negative control (revert the check and the test fails).
-* "R3: the seal/private-constructor predicate holds for lib/Word's `UIntN`…": the real
+* "R3: the seal/private-constructor predicate holds for lib/Word's `Word.UIntN`…": the real
   library passes and an unsealed type does not.
-* The existing words case still proves `not (not x) = x` for the real `UIntN 8`, so the
+* The existing words case still proves `not (not x) = x` for the real `Word.UIntN 8`, so the
   check is not simply refusing everything.
 
 There is no non-vacuous SMT assertion to add for a `(_ BitVec w)` value (`x ≤ 2^w − 1`
@@ -77,7 +77,7 @@ condition.
 | Path | Checked by | Trusted | Cached | In `lib/`? |
 |---|---|---|---|---|
 | `sat_decide` | reflection, CNF, LRAT; the kernel checks `Sat.lratCheck` | the blaster and LRAT parser are untrusted (bad output only fails) | proof (R5) | no use; `SatTactic.wiz` implements it, adds no axiom |
-| `bv_decide` | the same SAT path, bit-blasting words | `UIntN`'s seal and its native rows in the ledger; the blaster | proof (R5) | no use; `BvDecide.wiz`/`BitBlast.wiz` implement it |
+| `bv_decide` | the same SAT path, bit-blasting words | `Word.UIntN`'s seal and its native rows in the ledger; the blaster | proof (R5) | no use; `BvDecide.wiz`/`BitBlast.wiz` implement it |
 | `sat_decide_native` | the LRAT check compiled (native evaluation) | the compiler, erasure, the interpreter | proof; the native acceptance is an axiom per use | declaration only (`SatTactic.wiz`), no use |
 | `smt` | nothing | solver + translation + this cache | **no verdict is cached** (R5) | declaration only (`Prelude.wiz`), no use |
 | `native_refl` | nothing | compiler, erasure, interpreter, Lean `Nat`/GMP, every reached `implemented_by` | key includes the binary and flag; the acceptance is an axiom | no use |
@@ -87,8 +87,8 @@ condition.
 `native`, case "every library source of trust is a reviewed ledger row"): every source
 must be a row in `.github/trust-baseline.tsv`, and that file has **no**
 `smt …`/`native_refl …` rows. The rows that `bv_decide`'s proofs do use are the
-`UIntN` representation's: `Word UIntN.seal✝ axiom UIntN.seal✝` and
-`Word UIntN.seal✝ builtin seal:UIntN := UIntN.seal✝` (plus the `UIntN.*Native`
+`Word.UIntN` representation's: `Word Word.UIntN.seal✝ axiom Word.UIntN.seal✝` and
+`Word Word.UIntN.seal✝ builtin seal:Word.UIntN := Word.UIntN.seal✝` (plus the `Word.UIntN.*Native`
 registrations for the operations the bit-blaster reflects). Those are reviewed,
 representation-level rows, not solver trust.
 

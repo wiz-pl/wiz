@@ -9,10 +9,10 @@ def negOps : Scry.LatOps Nat :=
 
 -- 0 = node (n), 1 = edge (a, b), 2 = reach (n), 3 = unreach (n)
 def reachBase : Scry.Rule Nat :=
-  Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.lit (U64.ofNat 1)]) []
+  Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.lit (Word.U64.ofNat 1)]) []
 def reachEdge : Scry.Rule Nat :=
   Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.var 0])
-    [Scry.Atom.pos 1 [Scry.Term.lit (U64.ofNat 1), Scry.Term.var 0]]
+    [Scry.Atom.pos 1 [Scry.Term.lit (Word.U64.ofNat 1), Scry.Term.var 0]]
 def reachStep : Scry.Rule Nat :=
   Scry.Rule.mk (Scry.Head.tuple 2 [Scry.Term.var 1])
     [Scry.Atom.pos 2 [Scry.Term.var 0],
@@ -33,7 +33,7 @@ def qRule : Scry.Rule Nat :=
 def bad : Scry.Program Nat :=
   Scry.Program.mk negOps [1, 1, 1, 1, 1, 1, 1] [] [] [pRule, qRule]
 
-def u (n : Nat) : U64 := U64.ofNat n
+def u (n : Nat) : Word.U64 := Word.U64.ofNat n
 def node (st : Scry.Eval.State Nat) (n : Nat) : Scry.Eval.State Nat :=
   Scry.Eval.State.addTuple st 0 [u n]
 def edge (st : Scry.Eval.State Nat) (a b : Nat) : Scry.Eval.State Nat :=

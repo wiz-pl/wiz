@@ -10,7 +10,7 @@ wiz-notes/cohesion-hardware.md, 2.3.
 
 * `Hdl.Bits.Bit.ind`: a property of every bit is a property of 0 and of 1. With it, every
   law of one-bit logic is two (or four, eight) closed evaluations: `Hdl.Bits.Bit.ind` and `rfl`.
-  It rests on the words' range (stage 22l: a `UIntN 1` is 0 or 1, `BitVec.UIntN.cases1`).
+  It rests on the words' range (stage 22l: a `Word.UIntN 1` is 0 or 1, `BitVec.UIntN.cases1`).
 * The laws as named lemmas (`Hdl.Bits.Bit.and_zero`, `Hdl.Bits.Bit.or_one`, `Hdl.Bits.Bit.not_not`, …), and the
   multiplexer normal form: `Hdl.Bits.Bit.and_mux` (`a & b = a ? b : 0`), `Hdl.Bits.Bit.or_mux`,
   `Hdl.Bits.Bit.not_mux`, so a proof can turn gate-level control logic into the multiplexers
@@ -27,7 +27,7 @@ def Hdl.Bits.Bit.one : BitVec 1 := BitVec.ofNat 1 1
 
 /-- two bits are equal when their numbers are (a closed equation of bits: `Hdl.Bits.Bit.eqv _ _ rfl`;
 plain `rfl` can fail where two equal words were built with different range proofs) -/
-def Hdl.Bits.Bit.eqv (x y : BitVec 1) (h : BitVec.toNat x = BitVec.toNat y) : x = y := UIntN.ext x y h
+def Hdl.Bits.Bit.eqv (x y : BitVec 1) (h : BitVec.toNat x = BitVec.toNat y) : x = y := Word.UIntN.ext x y h
 
 /-- the case split -/
 def Hdl.Bits.Bit.cases (x : BitVec 1) : x = Hdl.Bits.Bit.zero ∨ x = Hdl.Bits.Bit.one := BitVec.UIntN.cases1 x

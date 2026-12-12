@@ -44,7 +44,7 @@ stamps `Scry.Wil.noSpan`; S2's C lowering (`scry/src/Scry/Lower.wiz`) stamps the
 
 -- An entity kind. Block, function and statement ids are *indexed* by it, so an id of
 -- one kind cannot be passed where another is expected (the index is phantom: erased at
--- run time, like `UIntN`'s width).
+-- run time, like `Word.UIntN`'s width).
 inductive Scry.Wil.Entity where
   | block
   | func

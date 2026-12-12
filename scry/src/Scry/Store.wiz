@@ -12,8 +12,8 @@ model** of the relations a Datalog program derives.
 
 A `Db L` has one `TupleRel` for each ordinary (set-valued) relation and one `LatRel L`
 for each lattice-valued relation, both looked up by the relation's number (the schema's
-`arities` list fixes the arities; nothing here checks them). A tuple is a `List U64`, so
-ids, `U32`/`U64` columns and interned-string ids all use one representation.
+`arities` list fixes the arities; nothing here checks them). A tuple is a `List Word.U64`, so
+ids, `Word.U32`/`Word.U64` columns and interned-string ids all use one representation.
 
 The model keeps each tuple relation as a list of distinct rows, and each lattice
 relation as one entry per key. The interface is still the pure list model: the row list
@@ -48,30 +48,30 @@ user cannot break the distinctness invariant.
 /-- Relations smaller than this are cheaper to scan than to index. -/
 def Scry.Store.indexThreshold : Nat := 24
 
-def Scry.Store.eqU64 (a b : U64) : Bool := UIntN.beq a b
+def Scry.Store.eqU64 (a b : Word.U64) : Bool := Word.UIntN.beq a b
 
-/-- Whether two rows (`List U64`) are equal, element by element. -/
-def Scry.Store.rowEq : List U64 → List U64 → Bool
+/-- Whether two rows (`List Word.U64`) are equal, element by element. -/
+def Scry.Store.rowEq : List Word.U64 → List Word.U64 → Bool
   | .nil, .nil => .true
   | .nil, .cons _ _ => .false
   | .cons _ _, .nil => .false
-  | .cons a as, .cons b bs => if UIntN.beq a b then Scry.Store.rowEq as bs else .false
+  | .cons a as, .cons b bs => if Word.UIntN.beq a b then Scry.Store.rowEq as bs else .false
 
 /-- Whether `row` is one of `rows`. -/
-def Scry.Store.memRow (row : List U64) (rows : List (List U64)) : Bool :=
+def Scry.Store.memRow (row : List Word.U64) (rows : List (List Word.U64)) : Bool :=
   List.any (fun r => Scry.Store.rowEq row r) rows
 
 /-- A row hashed starting from `seed` (`Scry.Identity.fnvWords`; one row element is one
 word). A hash is only a bucket selector: equality is always checked against the stored
 rows, so collisions cannot change an answer. -/
-def Scry.Store.rowHash (seed : U64) (row : List U64) : U64 := Scry.Identity.fnvWords seed row
+def Scry.Store.rowHash (seed : Word.U64) (row : List Word.U64) : Word.U64 := Scry.Identity.fnvWords seed row
 
 /-- A row's hash. The seed is the hash's offset basis. -/
-def Scry.Store.hashRow (row : List U64) : U64 := Scry.Store.rowHash Scry.Identity.fnvOffset row
+def Scry.Store.hashRow (row : List Word.U64) : Word.U64 := Scry.Store.rowHash Scry.Identity.fnvOffset row
 
 /-- The index key for column `c` holding `v`. -/
-def Scry.Store.colKey (c : Nat) (v : U64) : U64 :=
-  Scry.Store.hashRow [(U64.ofNat c), v]
+def Scry.Store.colKey (c : Nat) (v : Word.U64) : Word.U64 :=
+  Scry.Store.hashRow [(Word.U64.ofNat c), v]
 
 /-- The first element at index `n`, if any. -/
 def Scry.Store.listGetOpt {A : Type} : List A → Nat → Option A
@@ -80,7 +80,7 @@ def Scry.Store.listGetOpt {A : Type} : List A → Nat → Option A
   | .cons _ xs, .succ n => Scry.Store.listGetOpt xs n
 
 /-- The first row equal to `row`, if any. -/
-def Scry.Store.findRow (row : List U64) (rows : List (List U64)) : Option (List U64) :=
+def Scry.Store.findRow (row : List Word.U64) (rows : List (List Word.U64)) : Option (List Word.U64) :=
   match rows with
   | .nil => .none
   | .cons r rest => if Scry.Store.rowEq row r then .some r else Scry.Store.findRow row rest
@@ -101,21 +101,21 @@ def Scry.Store.assocTake {A : Type} (k : Nat) : List (Nat × A) → List (Nat ×
 column indexes described above. `arity` is `0` when the column index is not usable
 (a zero-column row, or a relation that mixed arities); the hash index is independent. -/
 sealed inductive Scry.Store.TupleRel where
-  | private mk (rows : List (List U64)) (hashes : WordMap.U64Map (List (List U64)))
-      (cols : WordMap.U64Map (List (List U64))) (arity : Nat) (count : Nat)
+  | private mk (rows : List (List Word.U64)) (hashes : WordMap.U64Map (List (List Word.U64)))
+      (cols : WordMap.U64Map (List (List Word.U64))) (arity : Nat) (count : Nat)
 
-def Scry.Store.TupleRel.rows : Scry.Store.TupleRel → List (List U64)
+def Scry.Store.TupleRel.rows : Scry.Store.TupleRel → List (List Word.U64)
   | .mk rows _ _ _ _ => rows
-def Scry.Store.TupleRel.hashesOf : Scry.Store.TupleRel → WordMap.U64Map (List (List U64))
+def Scry.Store.TupleRel.hashesOf : Scry.Store.TupleRel → WordMap.U64Map (List (List Word.U64))
   | .mk _ hashes _ _ _ => hashes
-def Scry.Store.TupleRel.colsOf : Scry.Store.TupleRel → WordMap.U64Map (List (List U64))
+def Scry.Store.TupleRel.colsOf : Scry.Store.TupleRel → WordMap.U64Map (List (List Word.U64))
   | .mk _ _ cols _ _ => cols
 def Scry.Store.TupleRel.arityOf : Scry.Store.TupleRel → Nat
   | .mk _ _ _ arity _ => arity
 def Scry.Store.TupleRel.countOf : Scry.Store.TupleRel → Nat
   | .mk _ _ _ _ count => count
 
-def Scry.Store.TupleRel.toList (t : Scry.Store.TupleRel) : List (List U64) :=
+def Scry.Store.TupleRel.toList (t : Scry.Store.TupleRel) : List (List Word.U64) :=
   Scry.Store.TupleRel.rows t
 def Scry.Store.TupleRel.empty : Scry.Store.TupleRel := .mk .nil WordMap.U64Map.empty WordMap.U64Map.empty 0 0
 def Scry.Store.TupleRel.size (t : Scry.Store.TupleRel) : Nat := Scry.Store.TupleRel.countOf t
@@ -124,31 +124,31 @@ def Scry.Store.TupleRel.size (t : Scry.Store.TupleRel) : Nat := Scry.Store.Tuple
 def Scry.Store.TupleRel.indexed (t : Scry.Store.TupleRel) : Bool :=
   Nat.le Scry.Store.indexThreshold (Scry.Store.TupleRel.countOf t)
 
-def Scry.Store.TupleRel.hasRowIn (count : Nat) (rows : List (List U64))
-    (hashes : WordMap.U64Map (List (List U64))) (row : List U64) : Bool :=
+def Scry.Store.TupleRel.hasRowIn (count : Nat) (rows : List (List Word.U64))
+    (hashes : WordMap.U64Map (List (List Word.U64))) (row : List Word.U64) : Bool :=
   if Nat.le Scry.Store.indexThreshold count then
     Scry.Store.memRow row (WordMap.U64Map.findD hashes (Scry.Store.hashRow row) .nil)
   else Scry.Store.memRow row rows
 
-def Scry.Store.TupleRel.hasRow (t : Scry.Store.TupleRel) (row : List U64) : Bool :=
+def Scry.Store.TupleRel.hasRow (t : Scry.Store.TupleRel) (row : List Word.U64) : Bool :=
   Scry.Store.TupleRel.hasRowIn (Scry.Store.TupleRel.countOf t) (Scry.Store.TupleRel.rows t)
     (Scry.Store.TupleRel.hashesOf t) row
 
-def Scry.Store.TupleRel.mem (t : Scry.Store.TupleRel) (row : List U64) : Bool :=
+def Scry.Store.TupleRel.mem (t : Scry.Store.TupleRel) (row : List Word.U64) : Bool :=
   Scry.Store.TupleRel.hasRow t row
 
 /-- Add `row` to the hash bucket. -/
-def Scry.Store.TupleRel.addHash (m : WordMap.U64Map (List (List U64))) (row : List U64) :
-    WordMap.U64Map (List (List U64)) :=
+def Scry.Store.TupleRel.addHash (m : WordMap.U64Map (List (List Word.U64))) (row : List Word.U64) :
+    WordMap.U64Map (List (List Word.U64)) :=
   let h := Scry.Store.hashRow row;
   WordMap.U64Map.insert m h (.cons row (WordMap.U64Map.findD m h .nil))
 
 /-- Add `row` to every column's index. A `foldl` with the column number as the
 accumulator keeps the recursion in the library (the store's own well-founded checker does
 not have to relate two decreasing lists). -/
-def Scry.Store.TupleRel.addCols (cols : WordMap.U64Map (List (List U64))) (row : List U64) :
-    WordMap.U64Map (List (List U64)) :=
-  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List U64))) (v : U64) =>
+def Scry.Store.TupleRel.addCols (cols : WordMap.U64Map (List (List Word.U64))) (row : List Word.U64) :
+    WordMap.U64Map (List (List Word.U64)) :=
+  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64))) (v : Word.U64) =>
     let key := Scry.Store.colKey acc.1 v;
     (Nat.succ acc.1,
       WordMap.U64Map.insert acc.2 key (.cons row (WordMap.U64Map.findD acc.2 key .nil))))
@@ -157,30 +157,30 @@ def Scry.Store.TupleRel.addCols (cols : WordMap.U64Map (List (List U64))) (row :
 /-- Build both indexes from an insertion-ordered row list (newest first). Folding from
 the right processes the oldest row first, so each bucket ends newest-first like the
 authoritative list. -/
-def Scry.Store.TupleRel.buildHashes (rows : List (List U64)) : WordMap.U64Map (List (List U64)) :=
-  List.foldr (fun (row : List U64) (m : WordMap.U64Map (List (List U64))) =>
+def Scry.Store.TupleRel.buildHashes (rows : List (List Word.U64)) : WordMap.U64Map (List (List Word.U64)) :=
+  List.foldr (fun (row : List Word.U64) (m : WordMap.U64Map (List (List Word.U64))) =>
     let h := Scry.Store.hashRow row;
     WordMap.U64Map.insert m h (.cons row (WordMap.U64Map.findD m h .nil))) WordMap.U64Map.empty rows
 
 /-- Does every row have `arity` columns? A store user can bypass `Program.check`, so
 the index builder verifies this instead of returning incomplete buckets. -/
-def Scry.Store.TupleRel.sameArity (arity : Nat) : List (List U64) → Bool
+def Scry.Store.TupleRel.sameArity (arity : Nat) : List (List Word.U64) → Bool
   | .nil => .true
   | .cons row rest =>
     if Nat.beq (List.length row) arity then Scry.Store.TupleRel.sameArity arity rest
     else .false
 
-def Scry.Store.TupleRel.buildCols (arity : Nat) (rows : List (List U64)) :
-    WordMap.U64Map (List (List U64)) :=
+def Scry.Store.TupleRel.buildCols (arity : Nat) (rows : List (List Word.U64)) :
+    WordMap.U64Map (List (List Word.U64)) :=
   if Scry.Store.TupleRel.sameArity arity rows then
-    List.foldr (fun (row : List U64) (cs : WordMap.U64Map (List (List U64))) =>
+    List.foldr (fun (row : List Word.U64) (cs : WordMap.U64Map (List (List Word.U64))) =>
       Scry.Store.TupleRel.addCols cs row) WordMap.U64Map.empty rows
   else WordMap.U64Map.empty
 
 /-- `t` with `row`; the flag says whether it was new. Below `indexThreshold` the
 relation is a plain list; crossing it builds the indexes once, and later inserts update
 them. -/
-def Scry.Store.TupleRel.insert (t : Scry.Store.TupleRel) (row : List U64) : Scry.Store.TupleRel × Bool :=
+def Scry.Store.TupleRel.insert (t : Scry.Store.TupleRel) (row : List Word.U64) : Scry.Store.TupleRel × Bool :=
   match t with
   | .mk oldRows hashes cols arity count =>
     if Scry.Store.TupleRel.hasRowIn count oldRows hashes row then
@@ -206,8 +206,8 @@ def Scry.Store.TupleRel.insert (t : Scry.Store.TupleRel) (row : List U64) : Scry
       else (.mk rows WordMap.U64Map.empty WordMap.U64Map.empty 0 count', .true)
 
 /-- The candidate rows whose column `c` is `v`, if that column is indexed. -/
-def Scry.Store.TupleRel.candidatesAt (t : Scry.Store.TupleRel) (c : Nat) (v : U64) :
-    Option (List (List U64)) :=
+def Scry.Store.TupleRel.candidatesAt (t : Scry.Store.TupleRel) (c : Nat) (v : Word.U64) :
+    Option (List (List Word.U64)) :=
   if Scry.Store.TupleRel.indexed t then
     (if Nat.beq (Scry.Store.TupleRel.arityOf t) 0 then .none
      else match WordMap.U64Map.find (Scry.Store.TupleRel.colsOf t) (Scry.Store.colKey c v) with
@@ -219,7 +219,7 @@ def Scry.Store.TupleRel.candidatesAt (t : Scry.Store.TupleRel) (c : Nat) (v : U6
 no such column is indexed. A `some []` short-circuits: no row can match. Ties keep the
 earlier column, so the choice is deterministic. -/
 def Scry.Store.TupleRel.candidatesGo (t : Scry.Store.TupleRel) :
-    List (Nat × U64) → Option (List (List U64)) → Option (List (List U64))
+    List (Nat × Word.U64) → Option (List (List Word.U64)) → Option (List (List Word.U64))
   | .nil, best => best
   | .cons (c, v) rest, best =>
     match Scry.Store.TupleRel.candidatesAt t c v with
@@ -235,8 +235,8 @@ def Scry.Store.TupleRel.candidatesGo (t : Scry.Store.TupleRel) :
           then Scry.Store.TupleRel.candidatesGo t rest (.some rows)
           else Scry.Store.TupleRel.candidatesGo t rest (.some b)
 
-def Scry.Store.TupleRel.candidates (t : Scry.Store.TupleRel) (bound : List (Nat × U64)) :
-    Option (List (List U64)) :=
+def Scry.Store.TupleRel.candidates (t : Scry.Store.TupleRel) (bound : List (Nat × Word.U64)) :
+    Option (List (List Word.U64)) :=
   Scry.Store.TupleRel.candidatesGo t bound .none
 
 -- ## Lattice relations
@@ -245,21 +245,21 @@ def Scry.Store.TupleRel.candidates (t : Scry.Store.TupleRel) (bound : List (Nat 
 `bot` is the value of a key that is not stored (see `Scry.Datalog.LatOps`). Entries and
 the key-hash/column indexes are kept in step; the entry list is authoritative. -/
 sealed inductive Scry.Store.LatRel (L : Type) where
-  | private mk (entries : List (List U64 × L)) (hashes : WordMap.U64Map (List (List U64 × L)))
-      (cols : WordMap.U64Map (List (List U64 × L))) (arity : Nat) (count : Nat)
+  | private mk (entries : List (List Word.U64 × L)) (hashes : WordMap.U64Map (List (List Word.U64 × L)))
+      (cols : WordMap.U64Map (List (List Word.U64 × L))) (arity : Nat) (count : Nat)
 
-def Scry.Store.LatRel.entries {L : Type} : Scry.Store.LatRel L → List (List U64 × L)
+def Scry.Store.LatRel.entries {L : Type} : Scry.Store.LatRel L → List (List Word.U64 × L)
   | .mk es _ _ _ _ => es
-def Scry.Store.LatRel.hashesOf {L : Type} : Scry.Store.LatRel L → WordMap.U64Map (List (List U64 × L))
+def Scry.Store.LatRel.hashesOf {L : Type} : Scry.Store.LatRel L → WordMap.U64Map (List (List Word.U64 × L))
   | .mk _ hashes _ _ _ => hashes
-def Scry.Store.LatRel.colsOf {L : Type} : Scry.Store.LatRel L → WordMap.U64Map (List (List U64 × L))
+def Scry.Store.LatRel.colsOf {L : Type} : Scry.Store.LatRel L → WordMap.U64Map (List (List Word.U64 × L))
   | .mk _ _ cols _ _ => cols
 def Scry.Store.LatRel.arityOf {L : Type} : Scry.Store.LatRel L → Nat
   | .mk _ _ _ arity _ => arity
 def Scry.Store.LatRel.countOf {L : Type} : Scry.Store.LatRel L → Nat
   | .mk _ _ _ _ count => count
 
-def Scry.Store.LatRel.toList {L : Type} (t : Scry.Store.LatRel L) : List (List U64 × L) :=
+def Scry.Store.LatRel.toList {L : Type} (t : Scry.Store.LatRel L) : List (List Word.U64 × L) :=
   Scry.Store.LatRel.entries t
 def Scry.Store.LatRel.empty {L : Type} : Scry.Store.LatRel L :=
   .mk .nil WordMap.U64Map.empty WordMap.U64Map.empty 0 0
@@ -267,83 +267,83 @@ def Scry.Store.LatRel.size {L : Type} (t : Scry.Store.LatRel L) : Nat := Scry.St
 
 /-- The first entry whose key is `key` (the old list model, kept for callers that hold
 the entry list directly). -/
-def Scry.Store.LatRel.findL {L : Type} (key : List U64) : List (List U64 × L) → Option L
+def Scry.Store.LatRel.findL {L : Type} (key : List Word.U64) : List (List Word.U64 × L) → Option L
   | .nil => .none
   | .cons e rest => if Scry.Store.rowEq key e.1 then .some e.2 else Scry.Store.LatRel.findL key rest
 
-def Scry.Store.LatRel.hashBucket {L : Type} (t : Scry.Store.LatRel L) (h : U64) :
-    List (List U64 × L) :=
+def Scry.Store.LatRel.hashBucket {L : Type} (t : Scry.Store.LatRel L) (h : Word.U64) :
+    List (List Word.U64 × L) :=
   WordMap.U64Map.findD (Scry.Store.LatRel.hashesOf t) h .nil
 
 /-- Is this lattice relation large enough to be index-maintained? -/
 def Scry.Store.LatRel.indexed {L : Type} (t : Scry.Store.LatRel L) : Bool :=
   Nat.le Scry.Store.indexThreshold (Scry.Store.LatRel.countOf t)
 
-def Scry.Store.LatRel.find {L : Type} (t : Scry.Store.LatRel L) (key : List U64) : Option L :=
+def Scry.Store.LatRel.find {L : Type} (t : Scry.Store.LatRel L) (key : List Word.U64) : Option L :=
   if Scry.Store.LatRel.indexed t then
     Scry.Store.LatRel.findL key (Scry.Store.LatRel.hashBucket t (Scry.Store.hashRow key))
   else Scry.Store.LatRel.findL key (Scry.Store.LatRel.entries t)
 
-def Scry.Store.LatRel.mem {L : Type} (t : Scry.Store.LatRel L) (key : List U64) : Bool :=
+def Scry.Store.LatRel.mem {L : Type} (t : Scry.Store.LatRel L) (key : List Word.U64) : Bool :=
   match Scry.Store.LatRel.find t key with
   | .none => .false
   | .some _ => .true
 
 /-- `es` with `key` mapped to `v`, replacing an existing entry (the first one). -/
-def Scry.Store.LatRel.setL {L : Type} : List (List U64 × L) → List U64 → L → List (List U64 × L)
+def Scry.Store.LatRel.setL {L : Type} : List (List Word.U64 × L) → List Word.U64 → L → List (List Word.U64 × L)
   | .nil, k, v => .cons (k, v) .nil
   | .cons e rest, k, v =>
     if Scry.Store.rowEq k e.1 then .cons (k, v) rest else .cons e (Scry.Store.LatRel.setL rest k v)
 
 /-- Replace the entry for `key` in a bucket (in place), or add it at the front. -/
 def Scry.Store.LatRel.setBucket {L : Type} :
-    List (List U64 × L) → List U64 → L → List (List U64 × L)
+    List (List Word.U64 × L) → List Word.U64 → L → List (List Word.U64 × L)
   | .nil, k, v => .cons (k, v) .nil
   | .cons e rest, k, v =>
     if Scry.Store.rowEq k e.1 then .cons (k, v) rest
     else .cons e (Scry.Store.LatRel.setBucket rest k v)
 
-def Scry.Store.LatRel.setHashes {L : Type} (m : WordMap.U64Map (List (List U64 × L))) (k : List U64)
-    (v : L) : WordMap.U64Map (List (List U64 × L)) :=
+def Scry.Store.LatRel.setHashes {L : Type} (m : WordMap.U64Map (List (List Word.U64 × L))) (k : List Word.U64)
+    (v : L) : WordMap.U64Map (List (List Word.U64 × L)) :=
   let h := Scry.Store.hashRow k;
   WordMap.U64Map.insert m h (Scry.Store.LatRel.setBucket (WordMap.U64Map.findD m h .nil) k v)
 
 /-- Put the new value at every column's index for `key`. -/
-def Scry.Store.LatRel.addCols {L : Type} (cols : WordMap.U64Map (List (List U64 × L)))
-    (key : List U64) (v : L) : WordMap.U64Map (List (List U64 × L)) :=
-  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List U64 × L))) (x : U64) =>
+def Scry.Store.LatRel.addCols {L : Type} (cols : WordMap.U64Map (List (List Word.U64 × L)))
+    (key : List Word.U64) (v : L) : WordMap.U64Map (List (List Word.U64 × L)) :=
+  (List.foldl (fun (acc : Nat × WordMap.U64Map (List (List Word.U64 × L))) (x : Word.U64) =>
     let ck := Scry.Store.colKey acc.1 x;
     (Nat.succ acc.1,
       WordMap.U64Map.insert acc.2 ck
         (Scry.Store.LatRel.setBucket (WordMap.U64Map.findD acc.2 ck .nil) key v)))
     (0, cols) key).2
 
-def Scry.Store.LatRel.buildHashes {L : Type} (es : List (List U64 × L)) :
-    WordMap.U64Map (List (List U64 × L)) :=
-  List.foldr (fun (e : List U64 × L) (m : WordMap.U64Map (List (List U64 × L))) =>
+def Scry.Store.LatRel.buildHashes {L : Type} (es : List (List Word.U64 × L)) :
+    WordMap.U64Map (List (List Word.U64 × L)) :=
+  List.foldr (fun (e : List Word.U64 × L) (m : WordMap.U64Map (List (List Word.U64 × L))) =>
     let h := Scry.Store.hashRow e.1;
     WordMap.U64Map.insert m h (.cons e (WordMap.U64Map.findD m h .nil))) WordMap.U64Map.empty es
 
-def Scry.Store.LatRel.sameArity {L : Type} (arity : Nat) : List (List U64 × L) → Bool
+def Scry.Store.LatRel.sameArity {L : Type} (arity : Nat) : List (List Word.U64 × L) → Bool
   | .nil => .true
   | .cons e rest =>
     if Nat.beq (List.length e.1) arity then Scry.Store.LatRel.sameArity arity rest
     else .false
 
-def Scry.Store.LatRel.buildCols {L : Type} (arity : Nat) (es : List (List U64 × L)) :
-    WordMap.U64Map (List (List U64 × L)) :=
+def Scry.Store.LatRel.buildCols {L : Type} (arity : Nat) (es : List (List Word.U64 × L)) :
+    WordMap.U64Map (List (List Word.U64 × L)) :=
   if Scry.Store.LatRel.sameArity arity es then
-    List.foldr (fun (e : List U64 × L) (cs : WordMap.U64Map (List (List U64 × L))) =>
+    List.foldr (fun (e : List Word.U64 × L) (cs : WordMap.U64Map (List (List Word.U64 × L))) =>
       Scry.Store.LatRel.addCols cs e.1 e.2) WordMap.U64Map.empty es
   else WordMap.U64Map.empty
 
-def Scry.Store.LatRel.hasKeyL {L : Type} (key : List U64) : List (List U64 × L) → Bool
+def Scry.Store.LatRel.hasKeyL {L : Type} (key : List Word.U64) : List (List Word.U64 × L) → Bool
   | .nil => .false
   | .cons e rest => if Scry.Store.rowEq key e.1 then .true else Scry.Store.LatRel.hasKeyL key rest
 
 /-- Candidate entries whose key column `c` is `v`, if indexed. -/
-def Scry.Store.LatRel.candidatesAt {L : Type} (t : Scry.Store.LatRel L) (c : Nat) (v : U64) :
-    Option (List (List U64 × L)) :=
+def Scry.Store.LatRel.candidatesAt {L : Type} (t : Scry.Store.LatRel L) (c : Nat) (v : Word.U64) :
+    Option (List (List Word.U64 × L)) :=
   if Scry.Store.LatRel.indexed t then
     (if Nat.beq (Scry.Store.LatRel.arityOf t) 0 then .none
      else match WordMap.U64Map.find (Scry.Store.LatRel.colsOf t) (Scry.Store.colKey c v) with
@@ -352,7 +352,7 @@ def Scry.Store.LatRel.candidatesAt {L : Type} (t : Scry.Store.LatRel L) (c : Nat
   else .none
 
 def Scry.Store.LatRel.candidatesGo {L : Type} (t : Scry.Store.LatRel L) :
-    List (Nat × U64) → Option (List (List U64 × L)) → Option (List (List U64 × L))
+    List (Nat × Word.U64) → Option (List (List Word.U64 × L)) → Option (List (List Word.U64 × L))
   | .nil, best => best
   | .cons (c, v) rest, best =>
     match Scry.Store.LatRel.candidatesAt t c v with
@@ -368,11 +368,11 @@ def Scry.Store.LatRel.candidatesGo {L : Type} (t : Scry.Store.LatRel L) :
           then Scry.Store.LatRel.candidatesGo t rest (.some es)
           else Scry.Store.LatRel.candidatesGo t rest (.some b)
 
-def Scry.Store.LatRel.candidates {L : Type} (t : Scry.Store.LatRel L) (bound : List (Nat × U64)) :
-    Option (List (List U64 × L)) :=
+def Scry.Store.LatRel.candidates {L : Type} (t : Scry.Store.LatRel L) (bound : List (Nat × Word.U64)) :
+    Option (List (List Word.U64 × L)) :=
   Scry.Store.LatRel.candidatesGo t bound .none
 
-def Scry.Store.LatRel.set {L : Type} (t : Scry.Store.LatRel L) (key : List U64) (v : L) :
+def Scry.Store.LatRel.set {L : Type} (t : Scry.Store.LatRel L) (key : List Word.U64) (v : L) :
     Scry.Store.LatRel L :=
   match t with
   | .mk oldEs hashes cols arity count =>
@@ -444,18 +444,18 @@ def Scry.Store.Db.takeLatAt {L : Type} (db : Scry.Store.Db L) (r : Nat) :
 /-- Add `row` to relation `r`; the flag says whether it was new. The relation is taken
 out before the insert so the update owns the maps (the reference evaluator would
 otherwise copy a shared `WordMap.U64Map` on every insert, which is quadratic). -/
-def Scry.Store.Db.insertTuple {L : Type} (db : Scry.Store.Db L) (r : Nat) (row : List U64) : Scry.Store.Db L × Bool :=
+def Scry.Store.Db.insertTuple {L : Type} (db : Scry.Store.Db L) (r : Nat) (row : List Word.U64) : Scry.Store.Db L × Bool :=
   match Scry.Store.Db.takeTupleAt db r with
   | (db1, t) => match Scry.Store.TupleRel.insert t row with
     | (t', new) => (Scry.Store.Db.setTupleAt db1 r t', new)
 
-def Scry.Store.Db.memTuple {L : Type} (db : Scry.Store.Db L) (r : Nat) (row : List U64) : Bool :=
+def Scry.Store.Db.memTuple {L : Type} (db : Scry.Store.Db L) (r : Nat) (row : List Word.U64) : Bool :=
   Scry.Store.TupleRel.mem (Scry.Store.Db.tupleAt db r) row
 
-def Scry.Store.Db.findLat {L : Type} (db : Scry.Store.Db L) (r : Nat) (key : List U64) : Option L :=
+def Scry.Store.Db.findLat {L : Type} (db : Scry.Store.Db L) (r : Nat) (key : List Word.U64) : Option L :=
   Scry.Store.LatRel.find (Scry.Store.Db.latAt db r) key
 
-def Scry.Store.Db.setLat {L : Type} (db : Scry.Store.Db L) (r : Nat) (key : List U64) (v : L) : Scry.Store.Db L :=
+def Scry.Store.Db.setLat {L : Type} (db : Scry.Store.Db L) (r : Nat) (key : List Word.U64) (v : L) : Scry.Store.Db L :=
   match Scry.Store.Db.takeLatAt db r with
   | (db1, t) => Scry.Store.Db.setLatAt db1 r (Scry.Store.LatRel.set t key v)
 
