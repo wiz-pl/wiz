@@ -32,6 +32,7 @@ def failsLoc (loc input fragment : String) : IO Unit := do
 /-- A module with `local` notation (an operator, a keyword with its macro rule) and an
 exported operator that is defined with them. -/
 def locMod : String := "import Prelude
+namespace __root__
 local infixr:67 \" & \" => String.append
 local infixr:67 \" :> \" => List.cons
 local syntax (name := shout) \"shout\" term : term
@@ -40,6 +41,7 @@ local macro_rules
 infixr:67 \" &&& \" => String.append
 def greet (s : String) : String := shout (\"hi \" & s)
 def three : List Nat := 1 :> 2 :> 3 :> .nil
+end
 "
 
 /-- A term language with identifiers, juxtaposition and `if … then … else`, run by macros
@@ -721,7 +723,7 @@ def languageGroup : Group where
         okLoc locMod "import Loc\ninfixr:67 \" & \" => List.append\n#term [1] & [2]\nsyntax (name := shout) \"shout\" term : term\nmacro_rules\n  | `(term| shout $x) => `(term| [$x])\n#term shout 1"
           [".cons 1 (.cons 2 .nil)", ".cons 1 .nil"] },
     { name := "local instance: found in its module, not by importers (11w)", run := fun _ => do
-        let m := "import Prelude\nclass Dflt (A : Type) where\n  dflt : A\nlocal instance : Dflt Nat := Dflt.mk 7\ndef seven : Nat := Dflt.dflt\n"
+        let m := "import Prelude\nnamespace __root__\nclass Dflt (A : Type) where\n  dflt : A\nlocal instance : Dflt Nat := Dflt.mk 7\ndef seven : Nat := Dflt.dflt\nend\n"
         okLoc m "import Loc\n#term seven" ["7"]
         failsLoc m "import Loc\ndef x : Nat := Dflt.dflt" "failed to synthesize an instance of Dflt Nat"
         -- the importer may give its own
